@@ -447,5 +447,61 @@
       "volume": 0
     },
     "why": "zero volume"
+  },
+  {
+    "table": "company_fundamentals",
+    "row": {
+      "accessionNumber": "0000320193-26-000026",
+      "cik": "320193",
+      "filedOn": "2026-11-03",
+      "fiscalPeriod": "FY",
+      "fiscalYear": 2026,
+      "formType": "10-K",
+      "metric": "net_income",
+      "periodEnd": "2026-09-26",
+      "source": "sec_edgar",
+      "symbol": "AAPL",
+      "unit": "USD",
+      "value": -500000.0
+    },
+    "why": "negative net income is valid"
+  },
+  {
+    "table": "corporate_actions",
+    "row": {
+      "actionType": "split",
+      "amount": 0.1,
+      "currency": null,
+      "exDate": "2026-11-10",
+      "source": "yahoo",
+      "splitDenominator": 10.0,
+      "splitNumerator": 1.0,
+      "symbol": "XYZ"
+    },
+    "why": "reverse split with null currency"
+  },
+  {
+    "table": "ais_vessels",
+    "row": {
+      "callSign": null,
+      "cogDegrees": 0.0,
+      "coverageRegion": "baltic_nordic",
+      "destination": null,
+      "draughtMeters": 0.0,
+      "headingDegrees": 0,
+      "imo": null,
+      "isMoving": false,
+      "latitude": -90.0,
+      "longitude": 180.0,
+      "mmsi": "000000001",
+      "navStatus": 0,
+      "observedAt": "2026-11-28T21:00:00Z",
+      "shipCategory": "other",
+      "shipTypeCode": 0,
+      "sogKnots": 0.0,
+      "source": "digitraffic",
+      "vesselName": null
+    },
+    "why": "boundary coordinates, zero heading/speed/draught and all-null optional fields"
   }
 ]

@@ -70,9 +70,14 @@ ARGV: dict[str, list[str]] = {
     "congress-house": ["congress-house", "--since", "2025-12-20", "--until", "2026-01-10"],
     "congress-senate": ["congress-senate", "--since", "2026-11-01"],
     "cme-futures-oi": ["cme-futures-oi", "--since", "2026-09-03", "--until", "2026-09-09"],
+    "sovereign-yields": ["sovereign-yields", "--since", "2026-09-01"],
+    "global-macro": ["global-macro", "--since", "2024-01-01"],
+    "sec-fundamentals": ["sec-fundamentals", "--since", "2026-01-01", "--symbols", "AAPL"],
+    "yahoo-dividends": ["yahoo-dividends", "--since", "2024-01-01", "--symbols", "AAPL,NVDA"],
+    "ais-vessels": ["ais-vessels"],
 }
 # Jobs with made-up fixtures: no live recording.
-MADE_UP = ("congress-house", "congress-senate", "daily-prices", "cme-futures-oi")
+MADE_UP = ("congress-house", "congress-senate", "daily-prices", "cme-futures-oi", "yahoo-dividends")
 DATE_KEYS = ("date", "week_start_date", "settlement_date", "filing_date", "auction_date", "period_ending", "month")
 MAX_LIST = 60
 UNIVERSE_CUSIPS = set(CUSIPS.values())
@@ -214,7 +219,57 @@ def trim(key: str, result: Any) -> Any:
                   "highYield", "highRate", "highInvestmentRate", "interestRate", "bidToCoverRatio", "totalAccepted")
         return json.dumps([{k: r[k] for k in fields if k in r} for r in json.loads(result or "[]")])
     if key.startswith("http:https://fred.stlouisfed.org/"):
-        return None if result is None else _trim_text_tail(result, 25)
+        lines = 6 if ("IRLTLT01" in key or "IR3TIB01" in key) else 25
+        return None if result is None else _trim_text_tail(result, lines)
+    if key.startswith("http:https://data-api.ecb.europa.eu/"):
+        return None if result is None else _trim_text_tail(result, 5)
+    if key.startswith("http:https://api.worldbank.org/"):
+        if not result:
+            return result
+        payload = json.loads(result)
+        if isinstance(payload, list) and len(payload) >= 2 and isinstance(payload[1], list):
+            kept = [r for r in payload[1] if isinstance(r, dict) and r.get("value") is not None][:30]
+            return json.dumps([payload[0], kept])
+        return result
+    if key == "http:https://www.sec.gov/files/company_tickers.json":
+        payload = json.loads(result or "{}")
+        kept = {k: v for k, v in payload.items() if isinstance(v, dict) and v.get("ticker") in ("AAPL", "MSFT")}
+        return json.dumps(kept)
+    if key.startswith("http:https://data.sec.gov/api/xbrl/companyfacts/"):
+        from vertex_openbb.jobs.fundamentals import METRIC_TAGS
+
+        payload = json.loads(result or "{}")
+        facts = payload.get("facts") or {}
+        trimmed_facts: dict[str, dict[str, Any]] = {}
+        for _metric, (unit, _is_flow, candidates) in METRIC_TAGS.items():
+            for ns, tag in candidates:
+                tag_obj = (facts.get(ns) or {}).get(tag)
+                if not isinstance(tag_obj, dict):
+                    continue
+                entries = (tag_obj.get("units") or {}).get(unit)
+                if not isinstance(entries, list):
+                    continue
+                recent = [
+                    e for e in entries
+                    if isinstance(e, dict) and str(e.get("end") or "") >= "2026-01-01" and e.get("form") in ("10-K", "10-Q")
+                ][-8:]
+                if recent:
+                    trimmed_facts.setdefault(ns, {})[tag] = {"units": {unit: recent}}
+        return json.dumps({"cik": payload.get("cik"), "entityName": payload.get("entityName"), "facts": trimmed_facts})
+    if key == "http:https://meri.digitraffic.fi/api/ais/v1/locations":
+        payload = json.loads(result or "{}")
+        feats = sorted(
+            (payload.get("features") or []),
+            key=lambda f: int((f.get("properties") or {}).get("timestampExternal") or 0),
+            reverse=True,
+        )[:12]
+        _AIS_KEPT_MMSI.clear()
+        _AIS_KEPT_MMSI.update(int((f.get("properties") or {}).get("mmsi") or f.get("mmsi") or 0) for f in feats)
+        return json.dumps({"type": "FeatureCollection", "features": feats})
+    if key == "http:https://meri.digitraffic.fi/api/ais/v1/vessels":
+        items = json.loads(result or "[]")
+        matched = [v for v in items if isinstance(v, dict) and v.get("mmsi") in _AIS_KEPT_MMSI]
+        return json.dumps(matched if matched else items[:20])
     if key == "helper:federal_reserve:release_schedule":
         low, high = (TODAY - timedelta(days=35)).isoformat(), (TODAY + timedelta(days=30)).isoformat()
         return [r for r in result if low <= str(r.get("date")) <= high]
@@ -244,6 +299,7 @@ def scrub(value: Any, secret: str) -> Any:
 
 
 TODAY = date.today()
+_AIS_KEPT_MMSI: set[int] = set()
 
 
 def record(job: str, env: dict[str, str]) -> None:

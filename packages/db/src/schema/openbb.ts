@@ -876,3 +876,213 @@ export const openbbSecForm4IndexDays = pgTable(
     ),
   ]
 );
+
+export const OPENBB_FUNDAMENTAL_FORM_TYPES = ["10-K", "10-Q"] as const;
+export const OPENBB_FUNDAMENTAL_PERIODS = [
+  "FY",
+  "Q1",
+  "Q2",
+  "Q3",
+  "Q4",
+] as const;
+export const OPENBB_FUNDAMENTAL_METRICS = [
+  "revenue",
+  "gross_profit",
+  "operating_income",
+  "net_income",
+  "eps_diluted",
+  "research_and_development",
+  "total_assets",
+  "total_liabilities",
+  "stockholders_equity",
+  "cash_and_equivalents",
+  "long_term_debt",
+  "shares_outstanding",
+  "operating_cash_flow",
+  "capex",
+  "free_cash_flow",
+  "dividends_paid",
+] as const;
+export const OPENBB_FUNDAMENTAL_UNITS = [
+  "USD",
+  "USD/shares",
+  "shares",
+] as const;
+
+export type OpenbbFundamentalFormType =
+  (typeof OPENBB_FUNDAMENTAL_FORM_TYPES)[number];
+export type OpenbbFundamentalPeriod =
+  (typeof OPENBB_FUNDAMENTAL_PERIODS)[number];
+export type OpenbbFundamentalMetric =
+  (typeof OPENBB_FUNDAMENTAL_METRICS)[number];
+export type OpenbbFundamentalUnit = (typeof OPENBB_FUNDAMENTAL_UNITS)[number];
+
+/** SEC EDGAR XBRL CompanyFacts normalized GAAP financial statement metrics (sec-fundamentals). */
+export const openbbCompanyFundamentals = pgTable(
+  "openbb_company_fundamentals",
+  {
+    accessionNumber: text("accession_number").notNull(),
+    cik: text("cik").notNull(),
+    filedOn: date("filed_on", { mode: "string" }).notNull(),
+    fiscalPeriod: text("fiscal_period")
+      .$type<OpenbbFundamentalPeriod>()
+      .notNull(),
+    fiscalYear: integer("fiscal_year").notNull(),
+    formType: text("form_type").$type<OpenbbFundamentalFormType>().notNull(),
+    metric: text("metric").$type<OpenbbFundamentalMetric>().notNull(),
+    periodEnd: date("period_end", { mode: "string" }).notNull(),
+    source: text("source").notNull(),
+    symbol: text("symbol").notNull(),
+    unit: text("unit").$type<OpenbbFundamentalUnit>().notNull(),
+    updatedAt: utcTimestamp("updated_at").notNull().defaultNow(),
+    value: doublePrecision("value").notNull(),
+  },
+  (table) => [
+    primaryKey({
+      columns: [table.symbol, table.periodEnd, table.formType, table.metric],
+    }),
+    index("openbb_company_fundamentals_symbol_period_idx").on(
+      table.symbol,
+      table.periodEnd.desc()
+    ),
+    check(
+      "openbb_company_fundamentals_check",
+      all([
+        symbol(table.symbol),
+        cikRule(table.cik),
+        inList(table.formType, OPENBB_FUNDAMENTAL_FORM_TYPES),
+        inList(table.fiscalPeriod, OPENBB_FUNDAMENTAL_PERIODS),
+        sql`${table.fiscalYear} between 1900 and 2200`,
+        inList(table.metric, OPENBB_FUNDAMENTAL_METRICS),
+        finite(table.value),
+        inList(table.unit, OPENBB_FUNDAMENTAL_UNITS),
+        accessionRule(table.accessionNumber),
+        sql`${table.source} = 'sec_edgar'`,
+      ])
+    ),
+  ]
+);
+
+export const OPENBB_CORPORATE_ACTION_TYPES = ["dividend", "split"] as const;
+export type OpenbbCorporateActionType =
+  (typeof OPENBB_CORPORATE_ACTION_TYPES)[number];
+
+/** Historical cash dividends and stock splits (yahoo-dividends, Yahoo Finance v8 chart events). */
+export const openbbCorporateActions = pgTable(
+  "openbb_corporate_actions",
+  {
+    actionType: text("action_type")
+      .$type<OpenbbCorporateActionType>()
+      .notNull(),
+    amount: doublePrecision("amount").notNull(),
+    currency: text("currency"),
+    exDate: date("ex_date", { mode: "string" }).notNull(),
+    source: text("source").notNull(),
+    splitDenominator: doublePrecision("split_denominator"),
+    splitNumerator: doublePrecision("split_numerator"),
+    symbol: text("symbol").notNull(),
+    updatedAt: utcTimestamp("updated_at").notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.symbol, table.exDate, table.actionType] }),
+    index("openbb_corporate_actions_symbol_date_idx").on(
+      table.symbol,
+      table.exDate.desc()
+    ),
+    index("openbb_corporate_actions_type_date_idx").on(
+      table.actionType,
+      table.exDate.desc()
+    ),
+    check(
+      "openbb_corporate_actions_check",
+      all([
+        symbol(table.symbol),
+        inList(table.actionType, OPENBB_CORPORATE_ACTION_TYPES),
+        finite(table.amount),
+        sql`${table.amount} > 0`,
+        finite(table.splitNumerator),
+        finite(table.splitDenominator),
+        sql`((${table.actionType} = 'dividend' and ${table.splitNumerator} is null and ${table.splitDenominator} is null) or (${table.actionType} = 'split' and ${table.splitNumerator} > 0 and ${table.splitDenominator} > 0))`,
+        sql`(${table.currency} is null or ${table.currency} ~ '^[A-Z]{3}$')`,
+        sql`${table.source} = 'yahoo'`,
+      ])
+    ),
+  ]
+);
+
+export const OPENBB_AIS_CATEGORIES = [
+  "cargo",
+  "tanker",
+  "passenger",
+  "fishing",
+  "tug",
+  "pleasure",
+  "high_speed",
+  "other",
+] as const;
+export const OPENBB_AIS_COVERAGE_REGIONS = ["baltic_nordic"] as const;
+
+export type OpenbbAisCategory = (typeof OPENBB_AIS_CATEGORIES)[number];
+export type OpenbbAisCoverageRegion =
+  (typeof OPENBB_AIS_COVERAGE_REGIONS)[number];
+
+/** Live AIS vessel snapshots (ais-vessels, Fintraffic Digitraffic Marine AIS CC BY 4.0, Baltic/Nordic). */
+export const openbbAisVessels = pgTable(
+  "openbb_ais_vessels",
+  {
+    callSign: text("call_sign"),
+    cogDegrees: doublePrecision("cog_degrees"),
+    coverageRegion: text("coverage_region")
+      .$type<OpenbbAisCoverageRegion>()
+      .notNull(),
+    destination: text("destination"),
+    draughtMeters: doublePrecision("draught_meters"),
+    headingDegrees: integer("heading_degrees"),
+    imo: integer("imo"),
+    isMoving: boolean("is_moving").notNull(),
+    latitude: doublePrecision("latitude").notNull(),
+    longitude: doublePrecision("longitude").notNull(),
+    mmsi: text("mmsi").primaryKey(),
+    navStatus: integer("nav_status"),
+    observedAt: utcTimestamp("observed_at").notNull(),
+    shipCategory: text("ship_category").$type<OpenbbAisCategory>().notNull(),
+    shipTypeCode: integer("ship_type_code"),
+    sogKnots: doublePrecision("sog_knots"),
+    source: text("source").notNull(),
+    updatedAt: utcTimestamp("updated_at").notNull().defaultNow(),
+    vesselName: text("vessel_name"),
+  },
+  (table) => [
+    index("openbb_ais_vessels_category_observed_idx").on(
+      table.shipCategory,
+      table.observedAt.desc()
+    ),
+    index("openbb_ais_vessels_observed_idx").on(table.observedAt.desc()),
+    check(
+      "openbb_ais_vessels_check",
+      all([
+        sql`${table.mmsi} ~ '^[0-9]{9}$'`,
+        textLength(table.vesselName, 120),
+        sql`(${table.imo} is null or ${table.imo} >= 1)`,
+        textLength(table.callSign, 32),
+        sql`(${table.shipTypeCode} is null or ${table.shipTypeCode} between 0 and 255)`,
+        inList(table.shipCategory, OPENBB_AIS_CATEGORIES),
+        finite(table.latitude),
+        sql`${table.latitude} between -90 and 90`,
+        finite(table.longitude),
+        sql`${table.longitude} between -180 and 180`,
+        finite(table.sogKnots),
+        nonNegative(table.sogKnots),
+        finite(table.cogDegrees),
+        sql`(${table.cogDegrees} is null or ${table.cogDegrees} between 0 and 360)`,
+        sql`(${table.headingDegrees} is null or ${table.headingDegrees} between 0 and 359)`,
+        sql`(${table.navStatus} is null or ${table.navStatus} between 0 and 15)`,
+        finite(table.draughtMeters),
+        nonNegative(table.draughtMeters),
+        textLength(table.destination, 120),
+        inList(table.coverageRegion, OPENBB_AIS_COVERAGE_REGIONS),
+        sql`${table.source} = 'digitraffic'`,
+      ])
+    ),
+  ]
+);

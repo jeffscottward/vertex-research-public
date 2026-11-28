@@ -63,6 +63,12 @@ const secInsiderDropMigrationSql = read(
 const secInsiderDropRollbackSql = read(
   "../../../packages/db/rollback/0102_drop_openbb_sec_insider_trades.down.sql"
 );
+const lseFeedsMigrationSql = read(
+  "../../../packages/db/migrations/0105_openbb_lse_data_gap_feeds.sql"
+);
+const lseFeedsRollbackSql = read(
+  "../../../packages/db/rollback/0105_openbb_lse_data_gap_feeds.down.sql"
+);
 const SHA = "e".repeat(64);
 
 let testDatabase: PostgresTestDatabase | undefined;
@@ -1347,6 +1353,99 @@ describe("OpenBB IV provenance and sources (Postgres)", () => {
     expect(await countRows("openbb_vx_curve")).toBe(2);
   });
 
+  it("upserts and reads company_fundamentals, corporate_actions and ais_vessels idempotently", async () => {
+    const repository = createOpenbbRepository(db());
+    const fundamental = {
+      accessionNumber: "0000320193-26-000026",
+      cik: "320193",
+      filedOn: "2026-11-03",
+      fiscalPeriod: "FY" as const,
+      fiscalYear: 2026,
+      formType: "10-K" as const,
+      metric: "revenue" as const,
+      periodEnd: "2026-09-26",
+      source: "sec_edgar",
+      symbol: "AAPL",
+      unit: "USD" as const,
+      value: 478_834_000_000,
+    };
+    await repository.upsertRows("company_fundamentals", [fundamental]);
+    await repository.upsertRows("company_fundamentals", [
+      { ...fundamental, value: 478_835_000_000 },
+    ]);
+    const fundRows = await repository.companyFundamentals("AAPL", "10-K", 10);
+    expect(fundRows).toHaveLength(1);
+    expect(fundRows[0]?.value).toBe(478_835_000_000);
+
+    const divRow = {
+      actionType: "dividend" as const,
+      amount: 0.27,
+      currency: "USD",
+      exDate: "2026-11-12",
+      source: "yahoo",
+      splitDenominator: null,
+      splitNumerator: null,
+      symbol: "AAPL",
+    };
+    await repository.upsertRows("corporate_actions", [divRow, divRow]);
+    const actionRows = await repository.corporateActions(
+      "AAPL",
+      "dividend",
+      "2026-01-01",
+      10
+    );
+    expect(actionRows).toHaveLength(1);
+    expect(actionRows[0]?.amount).toBe(0.27);
+
+    const vesselRow = {
+      callSign: "CQIG7",
+      cogDegrees: 204.6,
+      coverageRegion: "baltic_nordic" as const,
+      destination: "HULL",
+      draughtMeters: 5.9,
+      headingDegrees: 204,
+      imo: 9_101_144,
+      isMoving: true,
+      latitude: 57.949_127,
+      longitude: 20.228_992,
+      mmsi: "255805955",
+      navStatus: 0,
+      observedAt: new Date("2026-11-28T21:00:00.000Z"),
+      shipCategory: "cargo" as const,
+      shipTypeCode: 70,
+      sogKnots: 12.3,
+      source: "digitraffic",
+      vesselName: "ODIN",
+    };
+    await repository.upsertRows("ais_vessels", [vesselRow, vesselRow]);
+    // A subsequent degraded run without /vessels metadata keeps static fields and shipCategory.
+    await repository.upsertRows("ais_vessels", [
+      {
+        ...vesselRow,
+        callSign: null,
+        destination: null,
+        draughtMeters: null,
+        imo: null,
+        observedAt: new Date("2026-11-28T21:05:00.000Z"),
+        shipCategory: "other" as const,
+        shipTypeCode: null,
+        sogKnots: 13.1,
+        vesselName: null,
+      },
+    ]);
+    const vesselRows = await repository.aisVessels("cargo", true, 10);
+    expect(vesselRows).toHaveLength(1);
+    expect(vesselRows[0]?.vesselName).toBe("ODIN");
+    expect(vesselRows[0]?.shipCategory).toBe("cargo");
+    expect(vesselRows[0]?.shipTypeCode).toBe(70);
+    expect(vesselRows[0]?.sogKnots).toBe(13.1);
+
+    await expect(postgres().query(lseFeedsRollbackSql)).rejects.toThrow(
+      /openbb LSE data-gap tables are not empty/u
+    );
+    await postgres().query("ROLLBACK");
+  });
+
   return it("guards IV-source rollback and reapplies migrations when empty", async () => {
     const tables = async () =>
       (
@@ -1384,6 +1483,7 @@ describe("OpenBB IV provenance and sources (Postgres)", () => {
     await postgres().query(secInsiderDropRollbackSql);
     for (const table of await tables())
       await postgres().query(`delete from ${table}`);
+    await postgres().query(lseFeedsRollbackSql);
     await postgres().query(rollbackSql);
     expect(await tables()).toEqual([]);
     expect(await countRows("market_daily_points")).toBe(7);
@@ -1395,5 +1495,7 @@ describe("OpenBB IV provenance and sources (Postgres)", () => {
     expect(await tables()).toHaveLength(24);
     await postgres().query(secInsiderDropMigrationSql);
     expect(await tables()).toHaveLength(23);
+    await postgres().query(lseFeedsMigrationSql);
+    expect(await tables()).toHaveLength(26);
   });
 });

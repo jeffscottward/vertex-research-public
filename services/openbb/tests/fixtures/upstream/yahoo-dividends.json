@@ -1,0 +1,21 @@
+{
+  "argv": [
+    "yahoo-dividends",
+    "--since",
+    "2024-01-01",
+    "--symbols",
+    "AAPL,NVDA"
+  ],
+  "calls": [
+    {
+      "key": "http:https://query1.finance.yahoo.com/v8/finance/chart/AAPL?period1=1704067200&period2=1795910399&interval=1d&events=div,splits",
+      "result": "{\"chart\": {\"result\": [{\"meta\": {\"currency\": \"USD\", \"symbol\": \"AAPL\"}, \"events\": {\"dividends\": {\"1754827200\": {\"amount\": 0.25, \"date\": 1754827200}, \"1762776000\": {\"amount\": 0.26, \"date\": 1762776000}}}}]}}"
+    },
+    {
+      "key": "http:https://query1.finance.yahoo.com/v8/finance/chart/NVDA?period1=1704067200&period2=1795910399&interval=1d&events=div,splits",
+      "result": "{\"chart\": {\"result\": [{\"meta\": {\"currency\": \"USD\", \"symbol\": \"NVDA\"}, \"events\": {\"dividends\": {\"1757592000\": {\"amount\": 0.01, \"date\": 1757592000}}, \"splits\": {\"1718026200\": {\"date\": 1718026200, \"numerator\": 10.0, \"denominator\": 1.0, \"splitRatio\": \"10:1\"}}}}]}}"
+    }
+  ],
+  "env": {},
+  "today": "2026-11-28"
+}

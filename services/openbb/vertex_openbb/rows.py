@@ -57,6 +57,20 @@ CHAMBERS = ("house", "senate")
 _TIMESTAMP = re.compile(r"^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d:[0-5]\d(\.\d{1,6})?(Z|[+-]([01]\d|2[0-3]):[0-5]\d)$", re.ASCII)
 # SEC Form 4 transaction codes (OpenBB transaction_code_map plus K and V).
 FORM4_CODES = tuple("ACDEFGHIJKLMOPSUVWXZ")
+FUNDAMENTAL_FORM_TYPES = ("10-K", "10-Q")
+FUNDAMENTAL_PERIODS = ("FY", "Q1", "Q2", "Q3", "Q4")
+FUNDAMENTAL_METRICS = (
+    "revenue", "gross_profit", "operating_income", "net_income", "eps_diluted",
+    "research_and_development", "total_assets", "total_liabilities", "stockholders_equity",
+    "cash_and_equivalents", "long_term_debt", "shares_outstanding", "operating_cash_flow",
+    "capex", "free_cash_flow", "dividends_paid",
+)
+FUNDAMENTAL_UNITS = ("USD", "USD/shares", "shares")
+CORPORATE_ACTION_TYPES = ("dividend", "split")
+AIS_CATEGORIES = ("cargo", "tanker", "passenger", "fishing", "tug", "pleasure", "high_speed", "other")
+AIS_COVERAGE_REGIONS = ("baltic_nordic",)
+_CURRENCY = re.compile(r"^[A-Z]{3}$", re.ASCII)
+_MMSI = re.compile(r"^[0-9]{9}$", re.ASCII)
 
 
 class Field:
@@ -84,6 +98,11 @@ class Field:
             return (low is None or value >= low) and (high is None or value <= high)
         if kind == "count":
             return isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= MAX_SAFE_INTEGER
+        if kind == "int":
+            if not isinstance(value, int) or isinstance(value, bool):
+                return False
+            low, high = self.options.get("min"), self.options.get("max")
+            return (low is None or value >= low) and (high is None or value <= high)
         if kind == "regex":
             return isinstance(value, str) and bool(self.options["pattern"].fullmatch(value))
         if kind == "enum":
@@ -258,6 +277,42 @@ TABLES: dict[str, dict[str, Field]] = {
     "sec_form4_index_days": {
         "complete": Field("boolean"), "entriesDone": C, "entriesListed": C, "indexDay": D,
     },
+    "company_fundamentals": {
+        "accessionNumber": Field("regex", pattern=_ACCESSION), "cik": Field("regex", pattern=_CIK),
+        "filedOn": D, "fiscalPeriod": Field("enum", values=FUNDAMENTAL_PERIODS),
+        "fiscalYear": Field("int", min=1900, max=2200), "formType": Field("enum", values=FUNDAMENTAL_FORM_TYPES),
+        "metric": Field("enum", values=FUNDAMENTAL_METRICS), "periodEnd": D,
+        "source": Field("enum", values=("sec_edgar",)), "symbol": SYM,
+        "unit": Field("enum", values=FUNDAMENTAL_UNITS), "value": F,
+    },
+    "corporate_actions": {
+        "actionType": Field("enum", values=CORPORATE_ACTION_TYPES), "amount": PRICE,
+        "currency": Field("regex", nullable=True, pattern=_CURRENCY), "exDate": D,
+        "source": Field("enum", values=("yahoo",)),
+        "splitDenominator": Field("finite", nullable=True, positive=True),
+        "splitNumerator": Field("finite", nullable=True, positive=True),
+        "symbol": SYM,
+    },
+    "ais_vessels": {
+        "callSign": _label(32, nullable=True),
+        "cogDegrees": Field("finite", nullable=True, min=0, max=360),
+        "coverageRegion": Field("enum", values=AIS_COVERAGE_REGIONS),
+        "destination": _label(120, nullable=True),
+        "draughtMeters": Field("finite", nullable=True, nonnegative=True),
+        "headingDegrees": Field("int", nullable=True, min=0, max=359),
+        "imo": Field("int", nullable=True, min=1, max=2_147_483_647),
+        "isMoving": Field("boolean"),
+        "latitude": Field("finite", min=-90, max=90),
+        "longitude": Field("finite", min=-180, max=180),
+        "mmsi": Field("regex", pattern=_MMSI),
+        "navStatus": Field("int", nullable=True, min=0, max=15),
+        "observedAt": Field("timestamp"),
+        "shipCategory": Field("enum", values=AIS_CATEGORIES),
+        "shipTypeCode": Field("int", nullable=True, min=0, max=255),
+        "sogKnots": Field("finite", nullable=True, nonnegative=True),
+        "source": Field("enum", values=("digitraffic",)),
+        "vesselName": _label(120, nullable=True),
+    },
 }
 
 # Primary keys (docs/vertex-rebuild/openbb.md, migration 0064); rows are de-duplicated on them.
@@ -285,6 +340,9 @@ KEYS: dict[str, tuple[str, ...]] = {
     "sec_form4_transactions": ("accessionNumber", "rowNumber"),
     "sec_form4_owners": ("accessionNumber", "ownerCik"),
     "sec_form4_index_days": ("indexDay",),
+    "company_fundamentals": ("symbol", "periodEnd", "formType", "metric"),
+    "corporate_actions": ("symbol", "exDate", "actionType"),
+    "ais_vessels": ("mmsi",),
 }
 
 
@@ -306,6 +364,12 @@ def row_problem(table: str, row: dict[str, Any]) -> str | None:
         return _congress_problem(table, row)
     if table.startswith("sec_form4_"):
         return _form4_problem(table, row)
+    if table == "corporate_actions":
+        is_div = row["actionType"] == "dividend"
+        if is_div and (row["splitNumerator"] is not None or row["splitDenominator"] is not None):
+            return "dividend must have null splitNumerator and splitDenominator"
+        if not is_div and (row["splitNumerator"] is None or row["splitDenominator"] is None):
+            return "split must set splitNumerator and splitDenominator"
     return None
 
 
