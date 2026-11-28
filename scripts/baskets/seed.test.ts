@@ -121,6 +121,31 @@ describe("parseBasketSeeds", () => {
     ]);
   });
 
+  it("normalizes symbols and gives equal weights for 4-member Non-AI basket", () => {
+    const seed = JSON.stringify({
+      baskets: [
+        {
+          members: ["VSXY", "CAKE", "MNST", "WM"],
+          name: "Non-AI",
+          symbol: "NONAI",
+          weighting: "equal",
+        },
+      ],
+    });
+    expect(parseBasketSeeds(seed)).toEqual([
+      {
+        members: [
+          { symbol: "VSXY", weight: "0.25000000" },
+          { symbol: "CAKE", weight: "0.25000000" },
+          { symbol: "MNST", weight: "0.25000000" },
+          { symbol: "WM", weight: "0.25000000" },
+        ],
+        name: "Non-AI",
+        symbol: "NONAI",
+      },
+    ]);
+  });
+
   it("normalizes symbols and accepts custom weights that sum to 1", () => {
     const [basket] = parseBasketSeeds(CUSTOM_SEED);
     expect(basket?.symbol).toBe("AROBO");
