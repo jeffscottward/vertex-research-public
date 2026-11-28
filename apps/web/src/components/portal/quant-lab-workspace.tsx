@@ -91,6 +91,13 @@ const CalculatorPanel = ({
           })}
         </div>
         <div>
+          <div role="status">
+            {outcome.ok ? null : (
+              <p className="rounded-md border border-destructive/50 px-3 py-2 text-sm">
+                {outcome.message}
+              </p>
+            )}
+          </div>
           {outcome.ok ? (
             <dl className="grid gap-2 text-sm" data-slot="quant-lab-results">
               {outcome.rows.map((r) => (
@@ -105,14 +112,7 @@ const CalculatorPanel = ({
                 </div>
               ))}
             </dl>
-          ) : (
-            <p
-              className="rounded-md border border-destructive/50 px-3 py-2 text-sm"
-              role="status"
-            >
-              {outcome.message}
-            </p>
-          )}
+          ) : null}
         </div>
       </div>
     </Panel>

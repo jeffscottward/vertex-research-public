@@ -84,6 +84,7 @@ describe("QuantLabWorkspace", () => {
     expect(win.value).toBe("0.6");
     expect(section.textContent).toContain("Full Kelly");
     expect(section.textContent).toContain("33.33%");
+    expect(section.querySelector('[role="status"]')?.textContent).toBe("");
     await typeInto(win, "abc");
     expect(section.querySelector('[role="status"]')?.textContent).toBe(
       "Win rate must be a number."

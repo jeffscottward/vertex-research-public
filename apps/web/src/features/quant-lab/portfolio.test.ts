@@ -112,6 +112,8 @@ describe("risk parity", () => {
 
   it("throws when the sweep budget runs out", () => {
     expect(() => riskParity([a, b, c], 0)).toThrow("did not converge");
+    expect(() => riskParity([a, b, c], -1)).toThrow("did not converge");
+    expect(() => riskParity([a, b, c], 2.5)).toThrow("did not converge");
   });
 
   it("rejects a flat asset", () => {

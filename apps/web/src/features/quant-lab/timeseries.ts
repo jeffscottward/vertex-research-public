@@ -107,7 +107,7 @@ export type GarchReport = Readonly<{
   /** Unconditional (long-run) variance omega / (1 - alpha - beta). */
   longRunVariance: number;
   logLikelihood: number;
-  /** True when the best grid point is on the grid edge (beta 0 or alpha 0.30), so the fit may be weak. */
+  /** True when the best grid point is on any grid edge (alpha 0 or 0.30, beta 0, or alpha + beta at its limit), so the fit may be weak. */
   onGridEdge: boolean;
   /** Conditional variance at each observed step, then the forecast. */
   conditionalVariance: readonly number[];
@@ -184,7 +184,13 @@ export const fitGarch = (
     logLikelihood: best.ll,
     longRunVariance: sampleVariance,
     omega,
-    onGridEdge: beta === 0 || alpha === 0.3,
+    // Any edge of the grid: no ARCH term, no GARCH term, the alpha cap or the stationarity limit.
+    onGridEdge: [
+      alpha === 0,
+      beta === 0,
+      alpha === 0.3,
+      alpha + beta + 0.01 >= 0.999,
+    ].some(Boolean),
   };
 };
 
@@ -207,12 +213,13 @@ export const dickeyFuller = (series: readonly number[]): StationarityReport => {
   const statistic =
     slopeStdError === 0 ? Number.NEGATIVE_INFINITY : slope / slopeStdError;
   const t = series.length - 1;
-  const mackinnon = (a: number, b: number, c: number) =>
-    a + b / t + c / (t * t);
+  // MacKinnon (2010) table 2, constant, one variable: tau = b0 + b1/T + b2/T^2 + b3/T^3.
+  const mackinnon = (b0: number, b1: number, b2: number, b3: number) =>
+    b0 + b1 / t + b2 / t ** 2 + b3 / t ** 3;
   const criticalValues = {
-    "1%": mackinnon(-3.430_35, -6.5393, -16.786),
-    "5%": mackinnon(-2.861_54, -2.8903, -4.234),
-    "10%": mackinnon(-2.566_77, -1.5384, -2.809),
+    "1%": mackinnon(-3.430_35, -6.5393, -16.786, -79.433),
+    "5%": mackinnon(-2.861_54, -2.8903, -4.234, -40.04),
+    "10%": mackinnon(-2.566_77, -1.5384, -2.809, 0),
   };
   return {
     criticalValues,

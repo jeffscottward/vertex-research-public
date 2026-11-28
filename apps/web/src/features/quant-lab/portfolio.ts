@@ -181,7 +181,7 @@ export const riskParity = (
   const x = [...inverseVolatility];
   let iterations = 0;
   while (!contributions(x).every((c) => Math.abs(c - target) < 1e-9)) {
-    if (iterations === maxSweeps) {
+    if (iterations >= maxSweeps) {
       throw new RangeError("risk parity did not converge");
     }
     for (let i = 0; i < x.length; i += 1) {

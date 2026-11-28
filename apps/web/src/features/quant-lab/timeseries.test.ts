@@ -122,8 +122,8 @@ describe("Dickey-Fuller", () => {
       3
     );
     const short = dickeyFuller(randomWalk.slice(0, 20)).criticalValues;
-    expect(short["1%"]).toBeCloseTo(-3.821, 3);
-    expect(short["5%"]).toBeCloseTo(-3.0254, 3);
+    expect(short["1%"]).toBeCloseTo(-3.8326, 3);
+    expect(short["5%"]).toBeCloseTo(-3.0312, 3);
     expect(short["10%"]).toBeCloseTo(-2.6555, 3);
   });
 
