@@ -66,6 +66,7 @@ const PORTAL_PATH_ROOTS = [
   "/smart-money",
   "/insider-clusters",
   "/risk-allocator",
+  "/quant-lab",
   "/markets",
   "/knowledge",
   "/optimizations",
