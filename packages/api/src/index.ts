@@ -183,6 +183,8 @@ export * from "./contracts/vertex-chart-read.ts";
 export * from "./contracts/vertex-experience.ts";
 export * from "./contracts/vertex-notification-read.ts";
 export * from "./contracts/vertex-orders.ts";
+export * from "./contracts/paper-orders.ts";
+export * from "./paper-replay.ts";
 export * from "./contracts/vertex-research-chat.ts";
 export * from "./contracts/vertex-research-chat-conversation.ts";
 export * from "./contracts/vertex-research-chat-debate.ts";

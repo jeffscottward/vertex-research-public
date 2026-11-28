@@ -887,3 +887,20 @@ export {
   OPTION_CHAIN_SNAPSHOT_QUOTE_BATCH,
   optionChainSnapshotId,
 } from "./option-chain-snapshots.ts";
+export type {
+  CreatePaperOrderInput,
+  CreatePaperOrderResult,
+  FillPaperOrderInput,
+  FillPaperOrderResult,
+  PaperAccountRecord,
+  PaperFillRecord,
+  PaperLedgerState,
+  PaperOrderRecord,
+  PaperOrdersRepository,
+  PaperPositionRecord,
+} from "./paper-orders.ts";
+export {
+  createPaperOrdersRepository,
+  PaperOrderNotFoundError,
+  PaperOrderStateError,
+} from "./paper-orders.ts";

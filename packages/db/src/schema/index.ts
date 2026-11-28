@@ -37,6 +37,7 @@ export * from "./golive.ts";
 export * from "./leveraged-etf.ts";
 export * from "./option-chain-snapshots.ts";
 export * from "./vertex-order-claims.ts";
+export * from "./paper-orders.ts";
 
 import type { DeploymentRequestOptions } from "../server/deployment-requests.ts";
 import { sql } from "drizzle-orm";
