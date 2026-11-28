@@ -967,6 +967,13 @@ export const STATUS_LANGUAGE_ALLOWLIST: readonly StatusLanguageEntry[] = [
       "Error or reason code, not a sentence. Code compares it and maps it to a typed contract error. The message of that error is a text of its own, with its own entry when it is vague.",
   },
   {
+    file: "server/options-chain.ts",
+    text: "UNAVAILABLE",
+    count: 1,
+    reason:
+      "Error or reason code, not a sentence. Code compares it and maps it to a typed contract error. The message of that error is a text of its own, with its own entry when it is vague.",
+  },
+  {
     file: "server/pick-lists.ts",
     text: "-",
     count: 1,
@@ -1303,7 +1310,7 @@ export const STATUS_LANGUAGE_ALLOWLIST: readonly StatusLanguageEntry[] = [
   {
     file: "server/vertex-orders.ts",
     text: "unknown",
-    count: 4,
+    count: 3,
     reason:
       "Wire or stored value: a state or reason code that code compares. It is not a sentence. Recorded as it was on 2026-11-22: a rename is a contract change of its own.",
   },
