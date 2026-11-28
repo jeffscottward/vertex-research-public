@@ -79,7 +79,11 @@ SHORT_3M_FRED: tuple[tuple[str, str], ...] = (
 
 def parse_ecb_csv(series_id: str, text: str, first: str) -> list[dict[str, Any]]:
     """Parse ECB SDMX csvdata response using TIME_PERIOD and OBS_VALUE columns."""
+    if not text.strip():
+        return []
     reader = csv.DictReader(io.StringIO(text))
+    if not reader.fieldnames or "TIME_PERIOD" not in reader.fieldnames or "OBS_VALUE" not in reader.fieldnames:
+        raise ValueError("ECB CSV missing TIME_PERIOD or OBS_VALUE columns")
     rows = []
     for record in reader:
         day = iso_date(record.get("TIME_PERIOD"))
@@ -92,8 +96,16 @@ def parse_ecb_csv(series_id: str, text: str, first: str) -> list[dict[str, Any]]
 def parse_worldbank_json(prefix: str, text: str, first_year: int) -> list[dict[str, Any]]:
     """Parse World Bank API v2 JSON response into annual macro_points rows (YYYY-12-31)."""
     payload = json.loads(text)
-    if not isinstance(payload, list) or len(payload) < 2 or not isinstance(payload[1], list):
+    if not isinstance(payload, list) or not payload or not isinstance(payload[0], dict):
+        raise ValueError("unexpected World Bank JSON envelope")
+    if "message" in payload[0]:
+        raise ValueError(f"World Bank API error: {payload[0]['message']}")
+    if len(payload) < 2:
+        raise ValueError("World Bank JSON missing data array")
+    if payload[1] is None and payload[0].get("total") == 0:
         return []
+    if not isinstance(payload[1], list):
+        raise ValueError("unexpected World Bank data array")
     allowed = frozenset(WB_COUNTRIES)
     rows = []
     for item in payload[1]:

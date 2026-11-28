@@ -192,6 +192,8 @@ async def ais_vessels(ctx: Context) -> dict[str, list[dict[str, Any]]]:
     vessels_text: str | None = None
     try:
         vessels_text = await ctx.up.http_text(DIGITRAFFIC_VESSELS_URL, headers=DIGITRAFFIC_HEADERS)
+        if vessels_text is None:
+            ctx.warn("digitraffic ais vessels metadata: HTTP 404 (continuing without static metadata)")
     except UpstreamError as exc:
         ctx.warn(f"digitraffic ais vessels metadata: {exc}")
 

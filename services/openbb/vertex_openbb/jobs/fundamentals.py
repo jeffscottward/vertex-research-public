@@ -19,7 +19,13 @@ COMPANY_FACTS_URL = "https://data.sec.gov/api/xbrl/companyfacts/CIK{cik:010d}.js
 _ACCESSION = re.compile(r"^\d{10}-\d{2}-\d{6}$", re.ASCII)
 
 ALLOWED_FORMS = frozenset(("10-K", "10-Q"))
-ALLOWED_PERIODS = frozenset(("FY", "Q1", "Q2", "Q3", "Q4"))
+ALLOWED_PERIODS_BY_FORM: dict[str, frozenset[str]] = {
+    "10-K": frozenset(("FY",)),
+    "10-Q": frozenset(("Q1", "Q2", "Q3")),
+}
+# 10-Q filings are due within 40-45 days of quarter end; Reg S-X comparative prior-FY-end balance
+# sheets carried on 10-Q filings are filed ~120-310 days after the prior fiscal year-end.
+MAX_10Q_POINT_IN_TIME_LAG_DAYS = 100
 
 # metric -> (unit, is_flow, [(namespace, xbrl_tag), ...]) in priority order.
 METRIC_TAGS: dict[str, tuple[str, bool, tuple[tuple[str, str], ...]]] = {
@@ -99,7 +105,7 @@ METRIC_TAGS: dict[str, tuple[str, bool, tuple[tuple[str, str], ...]]] = {
 
 
 def parse_ticker_ciks(text: str) -> dict[str, int]:
-    """Map uppercase ticker symbol -> integer CIK from SEC company_tickers.json."""
+    """Map uppercase ticker symbol -> integer CIK from the SEC company tickers feed."""
     payload = json.loads(text)
     if not isinstance(payload, dict):
         return {}
@@ -163,13 +169,18 @@ def parse_company_facts(
                 filed_on = iso_date(item.get("filed"))
                 if period_end is None or filed_on is None or period_end < first:
                     continue
-                if is_flow and not _duration_matches(form_type, iso_date(item.get("start")), period_end):
-                    continue
+                if is_flow:
+                    if not _duration_matches(form_type, iso_date(item.get("start")), period_end):
+                        continue
+                elif form_type == "10-Q":
+                    lag_days = (date.fromisoformat(filed_on) - date.fromisoformat(period_end)).days
+                    if not (0 <= lag_days <= MAX_10Q_POINT_IN_TIME_LAG_DAYS):
+                        continue
                 fy = item.get("fy")
                 fp = str(item.get("fp") or "").strip()
                 if not isinstance(fy, int) or isinstance(fy, bool) or not (1900 <= fy <= 2200):
                     continue
-                if fp not in ALLOWED_PERIODS:
+                if fp not in ALLOWED_PERIODS_BY_FORM[form_type]:
                     continue
                 accn = str(item.get("accn") or "").strip()
                 if not _ACCESSION.fullmatch(accn):
@@ -179,9 +190,10 @@ def parse_company_facts(
                     continue
                 key = (period_end, form_type, metric)
                 prev = best.get(key)
-                # Prefer higher-priority tag (lower index), then earliest original filing (so later
-                # comparative filings do not overwrite the period's own fy/fp), tie-broken by accn.
-                rank = (priority, filed_on, accn)
+                # Prefer earliest original filing first (so later comparative filings never
+                # overwrite the period's own fy/fp even if the issuer changes XBRL tags), then
+                # higher-priority tag (lower index) within the same filing, tie-broken by accn.
+                rank = (filed_on, priority, accn)
                 if prev is not None and prev[0] <= rank:
                     continue
                 best[key] = (
@@ -244,17 +256,21 @@ async def sec_fundamentals(ctx: Context) -> dict[str, list[dict[str, Any]]]:
     try:
         tickers_text = await ctx.up.http_text(COMPANY_TICKERS_URL)
         if not tickers_text:
-            ctx.failed("sec company_tickers", UpstreamError("error", "empty company_tickers.json"))
+            ctx.failed("sec company_tickers", UpstreamError("error", "empty SEC company tickers response"))
             return {"company_fundamentals": rows}
         ticker_map = parse_ticker_ciks(tickers_text)
-    except UpstreamError as exc:
-        ctx.failed("sec company_tickers", exc)
+        if not ticker_map:
+            ctx.failed("sec company_tickers", UpstreamError("error", "empty SEC company tickers map"))
+            return {"company_fundamentals": rows}
+    except (UpstreamError, ValueError) as exc:
+        err = exc if isinstance(exc, UpstreamError) else UpstreamError("error", f"malformed SEC company tickers payload: {exc}")
+        ctx.failed("sec company_tickers", err)
         return {"company_fundamentals": rows}
 
     for sym in symbols:
         cik_int = ticker_map.get(sym)
         if cik_int is None:
-            ctx.warn(f"sec-fundamentals {sym}: ticker not in SEC company_tickers.json")
+            ctx.warn(f"sec-fundamentals {sym}: ticker not in SEC company tickers index")
             continue
         url = COMPANY_FACTS_URL.format(cik=cik_int)
         try:

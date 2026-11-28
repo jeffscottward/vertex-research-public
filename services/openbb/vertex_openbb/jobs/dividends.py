@@ -32,10 +32,14 @@ def _unix_to_iso_date(ts: Any) -> str | None:
 def parse_yahoo_events(symbol: str, text: str, first: str) -> list[dict[str, Any]]:
     """Parse Yahoo Finance v8 chart JSON into corporate_actions rows (dividends and splits)."""
     payload = json.loads(text)
-    chart = payload.get("chart") if isinstance(payload, dict) else None
-    results = chart.get("result") if isinstance(chart, dict) else None
+    if not isinstance(payload, dict) or not isinstance(payload.get("chart"), dict):
+        raise ValueError("unexpected Yahoo chart JSON envelope")
+    chart = payload["chart"]
+    if chart.get("error") is not None:
+        raise ValueError(f"Yahoo chart API error: {chart['error']}")
+    results = chart.get("result")
     if not isinstance(results, list) or not results or not isinstance(results[0], dict):
-        return []
+        raise ValueError("Yahoo chart JSON missing result")
     result = results[0]
     meta = result.get("meta") if isinstance(result.get("meta"), dict) else {}
     raw_currency = str(meta.get("currency") or "").strip().upper()
