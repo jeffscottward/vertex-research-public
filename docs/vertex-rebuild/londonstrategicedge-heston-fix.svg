@@ -9,9 +9,10 @@
   <title id="t">Heston call price across correlation: before vs after</title>
   <desc id="d">
     Before: characteristic(p, T, -i) divided by zero whenever mean reversion is
-    at or below correlation times vol of vol, turning Heston prices and implied
-    vols into NaN for rho &gt;= 0.5 (kappa = 0.5, xi = 1.0). After: analytical
-    forward S exp((r - q)T) produces continuous prices across all valid rho.
+    at or below correlation times vol of vol, turning Heston prices into NaN and
+    implied vols into "no IV" for rho &gt;= 0.5 (kappa = 0.5, xi = 1.0). After:
+    analytical forward S exp((r - q)T) produces continuous prices across all
+    valid rho.
   </desc>
   <rect fill="#0b0d10" height="380" width="960" />
   <text
@@ -62,9 +63,9 @@
     x="62"
     y="146"
   >
-    0 / 0 NaN whenever κ ≤ ρξ (ρ ≥ 0.5) → blank "—" surface
+    0 / 0 NaN whenever κ ≤ ρξ (ρ ≥ 0.5) → "no IV" across surface
   </text>
-  <!-- Plot area left: x in [92, 435], y in [168, 294] -->
+  <!-- Plot area left: x in [92, 435] (x = 238 + 180*rho), y in [168, 294] (y = 168 + 360*(3.70 - price)) -->
   <rect
     fill="#3a1920"
     height="126"
@@ -83,17 +84,17 @@
     y1="168"
     y2="294"
   />
-  <!-- Valid part rho = -0.7, -0.3, 0, 0.3 -->
+  <!-- Valid part rho = -0.7 (3.6210), -0.3 (3.6692), 0 (3.6638), 0.3 (3.6209) -->
   <polyline
     fill="none"
-    points="112,208 184,191 238,193 292,208"
+    points="112,196 184,179 238,181 292,196"
     stroke="#c8a96a"
     stroke-width="2.5"
   />
-  <circle cx="112" cy="208" fill="#c8a96a" r="4" />
-  <circle cx="184" cy="191" fill="#c8a96a" r="4" />
-  <circle cx="238" cy="193" fill="#c8a96a" r="4" />
-  <circle cx="292" cy="208" fill="#c8a96a" r="4" />
+  <circle cx="112" cy="196" fill="#c8a96a" r="4" />
+  <circle cx="184" cy="179" fill="#c8a96a" r="4" />
+  <circle cx="238" cy="181" fill="#c8a96a" r="4" />
+  <circle cx="292" cy="196" fill="#c8a96a" r="4" />
   <text
     fill="#f28b94"
     font-family="Manrope, sans-serif"
@@ -103,7 +104,7 @@
     x="381"
     y="228"
   >
-    NaN / —
+    NaN / no IV
   </text>
   <text
     fill="#d2a1a6"
@@ -150,7 +151,7 @@
     font-family="Public Sans, sans-serif"
     font-size="11"
     text-anchor="middle"
-    x="410"
+    x="400"
     y="314"
   >
     0.9 (ρ)
@@ -161,7 +162,7 @@
     font-size="11"
     text-anchor="end"
     x="84"
-    y="188"
+    y="172"
   >
     3.70
   </text>
@@ -171,7 +172,7 @@
     font-size="11"
     text-anchor="end"
     x="84"
-    y="290"
+    y="298"
   >
     3.35
   </text>
@@ -218,17 +219,17 @@
   <!-- Full curve rho = -0.7 (3.6210), -0.3 (3.6692), 0 (3.6638), 0.3 (3.6209), 0.5 (3.5689), 0.7 (3.4948), 0.9 (3.3973) -->
   <polyline
     fill="none"
-    points="567,208 639,191 693,193 747,208 783,227 819,254 855,289"
+    points="567,196 639,179 693,181 747,196 783,215 819,242 855,277"
     stroke="#73c991"
     stroke-width="2.5"
   />
-  <circle cx="567" cy="208" fill="#73c991" r="4" />
-  <circle cx="639" cy="191" fill="#73c991" r="4" />
-  <circle cx="693" cy="193" fill="#73c991" r="4" />
-  <circle cx="747" cy="208" fill="#73c991" r="4" />
+  <circle cx="567" cy="196" fill="#73c991" r="4" />
+  <circle cx="639" cy="179" fill="#73c991" r="4" />
+  <circle cx="693" cy="181" fill="#73c991" r="4" />
+  <circle cx="747" cy="196" fill="#73c991" r="4" />
   <circle
     cx="783"
-    cy="227"
+    cy="215"
     fill="#e8e2d0"
     r="4.5"
     stroke="#73c991"
@@ -236,7 +237,7 @@
   />
   <circle
     cx="819"
-    cy="254"
+    cy="242"
     fill="#e8e2d0"
     r="4.5"
     stroke="#73c991"
@@ -244,7 +245,7 @@
   />
   <circle
     cx="855"
-    cy="289"
+    cy="277"
     fill="#e8e2d0"
     r="4.5"
     stroke="#73c991"
@@ -256,7 +257,7 @@
     font-size="11"
     text-anchor="middle"
     x="783"
-    y="214"
+    y="202"
   >
     3.57
   </text>
@@ -265,8 +266,8 @@
     font-family="Public Sans, sans-serif"
     font-size="11"
     text-anchor="start"
-    x="831"
-    y="244"
+    x="829"
+    y="236"
   >
     3.49
   </text>
@@ -276,7 +277,7 @@
     font-size="11"
     text-anchor="start"
     x="864"
-    y="282"
+    y="273"
   >
     3.40
   </text>
@@ -326,7 +327,7 @@
     font-size="11"
     text-anchor="end"
     x="539"
-    y="188"
+    y="172"
   >
     3.70
   </text>
@@ -336,7 +337,7 @@
     font-size="11"
     text-anchor="end"
     x="539"
-    y="290"
+    y="298"
   >
     3.35
   </text>

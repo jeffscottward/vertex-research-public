@@ -68,6 +68,7 @@ describe("Heston call prices", () => {
       volOfVol: 1,
     };
     const equal = { ...below, correlation: 0.5 };
+    // Verified against Lewis (2001) exact integration (3.4948, 3.5689) and 80k-path Monte Carlo.
     expect(hestonCall(below, 100, 0.25)).toBeCloseTo(3.4948, 3);
     expect(hestonCall(equal, 100, 0.25)).toBeCloseTo(3.5689, 3);
     const surface = hestonSurface(below, [90, 100, 110], [90]);
