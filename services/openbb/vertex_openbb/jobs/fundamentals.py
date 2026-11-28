@@ -24,10 +24,10 @@ ALLOWED_PERIODS_BY_FORM: dict[str, frozenset[str]] = {
     "10-Q": frozenset(("Q1", "Q2", "Q3")),
 }
 # 10-Q filings are due within 40-45 days of quarter end; Reg S-X comparative prior-FY-end balance
-# sheets and prior-year comparative 10-Q YTD cash flows are filed ~120-410 days after period end.
-MAX_10Q_POINT_IN_TIME_LAG_DAYS = 100
-# Under Reg S-X Rule 10-01(c)(3), 10-Q statements of cash flows are reported cumulatively YTD
-# (3M Q1, 6M Q2, 9M Q3), so standalone Q2/Q3 values are derived as Q2_6M - Q1_3M and Q3_9M - Q2_6M.
+# sheets and prior-year comparative 10-Q flow/YTD columns are filed ~120-410 days after period end
+# and carry the later filing's fy/fp. Rejecting 10-Q facts with lag outside [0, 100] days prevents
+# comparative columns from leaking corrupted fiscal years or overriding point-in-time YTD diffs.
+MAX_10Q_FILING_LAG_DAYS = 100
 CASH_FLOW_METRICS = frozenset(("operating_cash_flow", "capex", "dividends_paid"))
 
 _Rank = tuple[str, int, str]
@@ -249,6 +249,10 @@ def parse_company_facts(
                 filed_on = iso_date(item.get("filed"))
                 if period_end is None or filed_on is None:
                     continue
+                if form_type == "10-Q":
+                    lag_days = _span_days(period_end, filed_on)
+                    if lag_days is None or not (0 <= lag_days <= MAX_10Q_FILING_LAG_DAYS):
+                        continue
                 fy = item.get("fy")
                 fp = str(item.get("fp") or "").strip()
                 if not isinstance(fy, int) or isinstance(fy, bool) or not (1900 <= fy <= 2200):
@@ -273,13 +277,7 @@ def parse_company_facts(
                 start_day = iso_date(item.get("start")) if is_flow else None
                 if is_cash_flow and form_type == "10-Q":
                     ytd_idx = _ytd_quarter_index(fp, start_day, period_end)
-                    lag_days = _span_days(period_end, filed_on)
-                    if (
-                        ytd_idx is not None
-                        and start_day is not None
-                        and lag_days is not None
-                        and 0 <= lag_days <= MAX_10Q_POINT_IN_TIME_LAG_DAYS
-                    ):
+                    if ytd_idx is not None and start_day is not None:
                         ytd_key = (metric, priority, start_day, ytd_idx)
                         prev_ytd = ytd_cash_flows.get(ytd_key)
                         if prev_ytd is None or rank < prev_ytd[0]:
@@ -297,13 +295,8 @@ def parse_company_facts(
                             )
                 if period_end < first:
                     continue
-                if is_flow:
-                    if not _duration_matches(form_type, start_day, period_end):
-                        continue
-                elif form_type == "10-Q":
-                    lag_days = _span_days(period_end, filed_on)
-                    if lag_days is None or not (0 <= lag_days <= MAX_10Q_POINT_IN_TIME_LAG_DAYS):
-                        continue
+                if is_flow and not _duration_matches(form_type, start_day, period_end):
+                    continue
                 key = (period_end, form_type, metric)
                 prev = best.get(key)
                 if prev is not None and prev[0] <= rank:
