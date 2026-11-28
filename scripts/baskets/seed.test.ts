@@ -44,6 +44,34 @@ const SEED = JSON.stringify({
   ],
 });
 
+const CUSTOM_SEED = JSON.stringify({
+  baskets: [
+    {
+      members: [
+        { symbol: "ant", weight: "0.09" },
+        { symbol: "NVDA", weight: "0.08" },
+        { symbol: "TSLA", weight: "0.08" },
+        { symbol: "GOOG", weight: "0.07" },
+        { symbol: "SYM", weight: "0.08" },
+        { symbol: "AMZN", weight: "0.07" },
+        { symbol: "ISRG", weight: "0.07" },
+        { symbol: "AGLT", weight: "0.06" },
+        { symbol: "TER", weight: "0.06" },
+        { symbol: "ROK", weight: "0.05" },
+        { symbol: "CGNX", weight: "0.05" },
+        { symbol: "ADSK", weight: "0.04" },
+        { symbol: "RRX", weight: "0.05" },
+        { symbol: "TDY", weight: "0.05" },
+        { symbol: "ADI", weight: "0.05" },
+        { symbol: "NXPI", weight: "0.05" },
+      ],
+      name: " Aschenbrenner Robotics & Physical AI ",
+      symbol: "arobo",
+      weighting: "custom",
+    },
+  ],
+});
+
 let directory = "";
 let out: string[] = [];
 let err: string[] = [];
@@ -118,6 +146,15 @@ describe("parseBasketSeeds", () => {
     ]);
   });
 
+  it("normalizes symbols and accepts custom weights that sum to 1", () => {
+    const [basket] = parseBasketSeeds(CUSTOM_SEED);
+    expect(basket?.symbol).toBe("AROBO");
+    expect(basket?.name).toBe("Aschenbrenner Robotics & Physical AI");
+    expect(basket?.members).toHaveLength(16);
+    expect(basket?.members[0]).toEqual({ symbol: "ANT", weight: "0.09" });
+    expect(basket?.members[15]).toEqual({ symbol: "NXPI", weight: "0.05" });
+  });
+
   it.each([
     [{ baskets: [] }, "non-empty baskets"],
     [{ baskets: [{ symbol: "bad symbol" }] }, "invalid symbol"],
@@ -128,8 +165,8 @@ describe("parseBasketSeeds", () => {
       "name is required",
     ],
     [
-      { baskets: [{ name: "A", symbol: "A", weighting: "custom" }] },
-      'weighting must be "equal"',
+      { baskets: [{ name: "A", symbol: "A", weighting: "cap" }] },
+      'weighting must be "equal" or "custom"',
     ],
     [
       {
@@ -142,6 +179,58 @@ describe("parseBasketSeeds", () => {
         baskets: [{ members: [], name: "A", symbol: "A", weighting: "equal" }],
       },
       "1 to 50 members",
+    ],
+    [
+      {
+        baskets: [
+          {
+            members: "ANT",
+            name: "A",
+            symbol: "A",
+            weighting: "custom",
+          },
+        ],
+      },
+      "custom members must be a list",
+    ],
+    [
+      {
+        baskets: [
+          {
+            members: [null],
+            name: "A",
+            symbol: "A",
+            weighting: "custom",
+          },
+        ],
+      },
+      "custom members must be a list",
+    ],
+    [
+      {
+        baskets: [
+          {
+            members: [{ symbol: "ANT", weight: 0.5 }],
+            name: "A",
+            symbol: "A",
+            weighting: "custom",
+          },
+        ],
+      },
+      "custom members must be a list",
+    ],
+    [
+      {
+        baskets: [
+          {
+            members: [{ symbol: "ANT", weight: "0.5" }],
+            name: "A",
+            symbol: "A",
+            weighting: "custom",
+          },
+        ],
+      },
+      "weights must sum to 1",
     ],
     [
       {
@@ -176,11 +265,19 @@ describe("runBasketSeed", () => {
     expect(fakes.close).toHaveBeenCalledTimes(1);
   });
 
-  it("dry run validates without touching the database", async () => {
+  it("dry run validates both equal and custom seeds without touching the database", async () => {
     await expect(runScript([write(SEED), "--dry-run"], {})).resolves.toBe(0);
     expect(fakes.createNodeDatabase).not.toHaveBeenCalled();
     expect(JSON.parse(out.join(""))).toEqual({
       baskets: [{ members: 3, symbol: "TITY" }],
+      dryRun: true,
+    });
+    out = [];
+    await expect(
+      runScript([write(CUSTOM_SEED), "--dry-run"], {})
+    ).resolves.toBe(0);
+    expect(JSON.parse(out.join(""))).toEqual({
+      baskets: [{ members: 16, symbol: "AROBO" }],
       dryRun: true,
     });
   });

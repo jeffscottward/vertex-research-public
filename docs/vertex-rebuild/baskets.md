@@ -1,6 +1,6 @@
 # Custom baskets
 
-Updated: 2026-11-02. Tracking only. A basket is a private, named list of symbols with weights, shown as a price index ("fake ETF"). It places no order, creates no intent, holds no quantity and has no broker link.
+Updated: 2026-11-28. Tracking only. A basket is a private, named list of symbols with weights, shown as a price index ("fake ETF"). It places no order, creates no intent, holds no quantity and has no broker link.
 
 ## Purpose
 
@@ -50,6 +50,8 @@ A cold 21-member basket fills in over a few loads. The cache is in memory only, 
 ## Seed
 
 The owner's baskets (TITY, NONAI, and the "unique winners" tiers UW10Y, UW5Y, UW2Y, UW1Y) live in Postgres; production has every basket and member (checked 2026-11-08; NONAI added 2026-11-28 with members VSXY, CAKE, MNST, WM). The seed file is no longer in the repository (AGENTS.md rule 13): pass a private seed file to the command. The seed matches baskets by symbol and never changes an existing basket, so a rerun is safe.
+
+Each basket entry accepts either equal weighting (`"weighting": "equal"` with `"members": ["VSXY", ...]`) or explicit custom weights (`"weighting": "custom"` with `"members": [{ "symbol": "ANT", "weight": "0.09" }, ...]`, where decimal weights are greater than 0, at most 1, and sum to 1).
 
 ```sh
 DATABASE_URL=... VERTEX_BASKET_OWNER_EMAIL=... bun run vertex:baskets:seed -- /path/to/baskets.json --dry-run
