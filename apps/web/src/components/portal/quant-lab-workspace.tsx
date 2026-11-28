@@ -129,7 +129,11 @@ const homeCell = (home: ToolHome) => {
   }
   if (home.kind === "vertex") {
     return (
-      <Link className="underline underline-offset-4" href={home.href}>
+      <Link
+        className="underline underline-offset-4"
+        href={home.href}
+        prefetch={false}
+      >
         {home.href}
       </Link>
     );
