@@ -26,6 +26,7 @@ import {
   OPENBB_DAILY_BAR_SYMBOLS,
   OPENBB_DAILY_PRICES_SOURCE,
   OPENBB_JOBS,
+  OpenbbAisVesselsInputSchema,
   OPENBB_PRICE_SERIES_IDS,
   OPENBB_ROW_SCHEMAS,
   OPENBB_TABLES,
@@ -95,9 +96,12 @@ const fakes = (): Fakes => ({
     latestBars: vi.fn(async () => []),
   },
   openbb: {
+    aisVessels: vi.fn(async () => []),
     blockedStreaks: vi.fn(async () => []),
     changes13fMarket: vi.fn(async () => []),
+    companyFundamentals: vi.fn(async () => []),
     congressFeed: vi.fn(async () => ({ filings: [], trades: [] })),
+    corporateActions: vi.fn(async () => []),
     cot: vi.fn(async () => []),
     cusipsForSymbol: vi.fn(async () => []),
     events: vi.fn(async () => []),
@@ -2167,5 +2171,159 @@ describe("openbb.changes13f and openbb.status overdue", () => {
     });
     const flowStatus = await withFlow.openbb.status({});
     expect(flowStatus.sources.some((s) => s.kind === "flow")).toBe(true);
+  });
+
+  it("ingests and serves fundamentals, dividends and aisVessels (LSE data-gap feeds)", async () => {
+    const repos = fakes();
+    const writer = clientFor({
+      apiKey: PLAINTEXT,
+      fakes: repos,
+      keyAccess: "write",
+    });
+    const aisRow = {
+      callSign: "CQIG7",
+      cogDegrees: 204.6,
+      coverageRegion: "baltic_nordic" as const,
+      destination: "HULL",
+      draughtMeters: 5.9,
+      headingDegrees: 204,
+      imo: 9_101_144,
+      isMoving: true,
+      latitude: 57.949_127,
+      longitude: 20.228_992,
+      mmsi: "255805955",
+      navStatus: 0,
+      observedAt: "2026-11-28T21:00:00.000Z",
+      shipCategory: "cargo" as const,
+      shipTypeCode: 70,
+      sogKnots: 12.3,
+      source: "digitraffic" as const,
+      vesselName: "ODIN",
+    };
+    const ingestAis = await writer.openbb.ingest({
+      batch: {
+        rows: [aisRow],
+        table: "ais_vessels",
+      },
+      job: "ais-vessels",
+    });
+    expect(ingestAis).toEqual({
+      received: 1,
+      table: "ais_vessels",
+      written: 1,
+    });
+    expect(repos.openbb.upsertRows).toHaveBeenCalledWith("ais_vessels", [
+      expect.objectContaining({
+        mmsi: "255805955",
+        observedAt: new Date("2026-11-28T21:00:00.000Z"),
+      }),
+    ]);
+
+    const reader = clientFor({ fakes: repos });
+    repos.openbb.companyFundamentals.mockResolvedValueOnce([
+      {
+        accessionNumber: "0000320193-26-000026",
+        cik: "320193",
+        filedOn: "2026-11-03",
+        fiscalPeriod: "FY",
+        fiscalYear: 2026,
+        formType: "10-K",
+        metric: "revenue",
+        periodEnd: "2026-09-26",
+        source: "sec_edgar",
+        symbol: "AAPL",
+        unit: "USD",
+        updatedAt: new Date("2026-11-28T21:00:00.000Z"),
+        value: 478_834_000_000,
+      },
+    ]);
+    const fundDefault = await reader.openbb.fundamentals({ symbol: "aapl" });
+    expect(repos.openbb.companyFundamentals).toHaveBeenLastCalledWith(
+      "AAPL",
+      null,
+      200
+    );
+    expect(fundDefault.rows).toHaveLength(1);
+    expect(fundDefault.symbol).toBe("AAPL");
+
+    await reader.openbb.fundamentals({
+      formType: "10-K",
+      limit: 25,
+      symbol: "AAPL",
+    });
+    expect(repos.openbb.companyFundamentals).toHaveBeenLastCalledWith(
+      "AAPL",
+      "10-K",
+      25
+    );
+
+    repos.openbb.corporateActions.mockResolvedValueOnce([
+      {
+        actionType: "dividend",
+        amount: 0.27,
+        currency: "USD",
+        exDate: "2026-11-12",
+        source: "yahoo",
+        splitDenominator: null,
+        splitNumerator: null,
+        symbol: "AAPL",
+        updatedAt: new Date("2026-11-28T21:00:00.000Z"),
+      },
+    ]);
+    const divDefault = await reader.openbb.dividends({});
+    expect(repos.openbb.corporateActions).toHaveBeenLastCalledWith(
+      null,
+      null,
+      null,
+      200
+    );
+    expect(divDefault.rows).toHaveLength(1);
+
+    await reader.openbb.dividends({
+      actionType: "split",
+      from: "2024-01-01",
+      limit: 10,
+      symbol: "nvda",
+    });
+    expect(repos.openbb.corporateActions).toHaveBeenLastCalledWith(
+      "NVDA",
+      "split",
+      "2024-01-01",
+      10
+    );
+
+    repos.openbb.aisVessels.mockResolvedValueOnce([
+      {
+        ...aisRow,
+        observedAt: new Date("2026-11-28T21:00:00.000Z"),
+        updatedAt: new Date("2026-11-28T21:01:00.000Z"),
+      },
+    ]);
+    const aisDefault = await reader.openbb.aisVessels({});
+    expect(repos.openbb.aisVessels).toHaveBeenLastCalledWith(null, false, 200);
+    expect(aisDefault.vessels).toHaveLength(1);
+    expect(aisDefault.categoryCounts.cargo).toBe(1);
+    expect(aisDefault.categoryCounts.tanker).toBe(0);
+    expect(aisDefault.coverageRegion).toBe("baltic_nordic");
+    expect(aisDefault.coverageNote).toContain("Digitraffic");
+
+    await reader.openbb.aisVessels({
+      category: "cargo",
+      limit: 50,
+      movingOnly: true,
+    });
+    expect(repos.openbb.aisVessels).toHaveBeenLastCalledWith("cargo", true, 50);
+    expect(OpenbbAisVesselsInputSchema.parse({ movingOnly: "false" })).toEqual({
+      movingOnly: false,
+    });
+    expect(OpenbbAisVesselsInputSchema.parse({ movingOnly: "0" })).toEqual({
+      movingOnly: false,
+    });
+    expect(OpenbbAisVesselsInputSchema.parse({ movingOnly: "true" })).toEqual({
+      movingOnly: true,
+    });
+    expect(OpenbbAisVesselsInputSchema.parse({ movingOnly: "1" })).toEqual({
+      movingOnly: true,
+    });
   });
 });

@@ -21,11 +21,17 @@ import {
 import { alias, type PgColumn, type PgTable } from "drizzle-orm/pg-core";
 
 import {
+  type OpenbbAisCategory,
   type OpenbbCongressChamber,
+  type OpenbbCorporateActionType,
   type OpenbbFactorFrequency,
+  type OpenbbFundamentalFormType,
   type OpenbbOptionType,
+  openbbAisVessels,
+  openbbCompanyFundamentals,
   openbbCongressFilings,
   openbbCongressTrades,
+  openbbCorporateActions,
   openbbCotPositions,
   openbbCusipSymbols,
   openbbEventCalendar,
@@ -62,6 +68,11 @@ type Insert<T extends PgTable> = T["$inferInsert"];
 type Select<T extends PgTable> = T["$inferSelect"];
 
 const UPSERT_TABLES = {
+  ais_vessels: { keys: ["mmsi"], table: openbbAisVessels },
+  company_fundamentals: {
+    keys: ["symbol", "periodEnd", "formType", "metric"],
+    table: openbbCompanyFundamentals,
+  },
   // first_seen_at keeps its insert-time value: it is when Vertex first saw the row.
   congress_filings: {
     keepOnConflict: ["firstSeenAt"],
@@ -72,6 +83,10 @@ const UPSERT_TABLES = {
     keepOnConflict: ["firstSeenAt"],
     keys: ["chamber", "docId", "rowNumber"],
     table: openbbCongressTrades,
+  },
+  corporate_actions: {
+    keys: ["symbol", "exDate", "actionType"],
+    table: openbbCorporateActions,
   },
   cot_positions: {
     keys: ["reportDate", "marketCode", "category"],
@@ -250,6 +265,11 @@ export type Openbb13fMarketChangeRow = Readonly<{
   symbol: string | null;
   value: number | null;
 }>;
+export type OpenbbAisVesselRow = Select<typeof openbbAisVessels>;
+export type OpenbbCompanyFundamentalRow = Select<
+  typeof openbbCompanyFundamentals
+>;
+export type OpenbbCorporateActionRow = Select<typeof openbbCorporateActions>;
 export type OpenbbFactorRow = Select<typeof openbbFactorReturns>;
 export type OpenbbCongressFilingRow = Select<typeof openbbCongressFilings>;
 /** A trade row with its filing's link and amendment flag. */
@@ -412,6 +432,22 @@ export type OpenbbRepository = Readonly<{
   changes13fMarket: (
     query: Openbb13fMarketChangeQuery
   ) => Promise<Openbb13fMarketChangeRow[]>;
+  aisVessels: (
+    category: OpenbbAisCategory | null,
+    movingOnly: boolean,
+    limit: number
+  ) => Promise<OpenbbAisVesselRow[]>;
+  companyFundamentals: (
+    symbol: string,
+    formType: OpenbbFundamentalFormType | null,
+    limit: number
+  ) => Promise<OpenbbCompanyFundamentalRow[]>;
+  corporateActions: (
+    symbol: string | null,
+    actionType: OpenbbCorporateActionType | null,
+    from: string | null,
+    limit: number
+  ) => Promise<OpenbbCorporateActionRow[]>;
   factors: (
     frequency: OpenbbFactorFrequency,
     from: string | null
@@ -476,6 +512,17 @@ const STAT_TABLES: ReadonlyArray<readonly [string, PgTable, PgColumn]> = [
     openbbCongressFilings,
     openbbCongressFilings.filedOn,
   ],
+  [
+    "openbb_company_fundamentals",
+    openbbCompanyFundamentals,
+    openbbCompanyFundamentals.periodEnd,
+  ],
+  [
+    "openbb_corporate_actions",
+    openbbCorporateActions,
+    openbbCorporateActions.exDate,
+  ],
+  ["openbb_ais_vessels", openbbAisVessels, openbbAisVessels.observedAt],
 ];
 
 /** `%text%` for ILIKE with the LIKE wildcards in `text` escaped. */
@@ -538,6 +585,21 @@ export const createOpenbbRepository = (
   database: DatabaseExecutor,
   now: () => Date = () => new Date()
 ): OpenbbRepository => ({
+  aisVessels: async (category, movingOnly, limit) => {
+    const filters: SQL[] = [];
+    if (category !== null) {
+      filters.push(eq(openbbAisVessels.shipCategory, category));
+    }
+    if (movingOnly) {
+      filters.push(eq(openbbAisVessels.isMoving, true));
+    }
+    return await database
+      .select()
+      .from(openbbAisVessels)
+      .where(filters.length > 0 ? and(...filters) : undefined)
+      .orderBy(desc(openbbAisVessels.observedAt), asc(openbbAisVessels.mmsi))
+      .limit(limit);
+  },
   blockedStreaks: async () => {
     // Blocked runs that started after the job's newest run with a different status. Such a run
     // exists only when the newest run of the job is blocked.
@@ -715,6 +777,22 @@ export const createOpenbbRepository = (
       value: row["value"] === null ? null : Number(row["value"]),
     }));
   },
+  companyFundamentals: async (symbol, formType, limit) => {
+    const filters: SQL[] = [eq(openbbCompanyFundamentals.symbol, symbol)];
+    if (formType !== null) {
+      filters.push(eq(openbbCompanyFundamentals.formType, formType));
+    }
+    return await database
+      .select()
+      .from(openbbCompanyFundamentals)
+      .where(and(...filters))
+      .orderBy(
+        desc(openbbCompanyFundamentals.periodEnd),
+        asc(openbbCompanyFundamentals.formType),
+        asc(openbbCompanyFundamentals.metric)
+      )
+      .limit(limit);
+  },
   congressFeed: async ({ chamber, from, member, ticker }) => {
     const trades = openbbCongressTrades;
     const filings = openbbCongressFilings;
@@ -769,6 +847,28 @@ export const createOpenbbRepository = (
         url,
       })),
     };
+  },
+  corporateActions: async (symbol, actionType, from, limit) => {
+    const filters: SQL[] = [];
+    if (symbol !== null) {
+      filters.push(eq(openbbCorporateActions.symbol, symbol));
+    }
+    if (actionType !== null) {
+      filters.push(eq(openbbCorporateActions.actionType, actionType));
+    }
+    if (from !== null) {
+      filters.push(gte(openbbCorporateActions.exDate, from));
+    }
+    return await database
+      .select()
+      .from(openbbCorporateActions)
+      .where(filters.length > 0 ? and(...filters) : undefined)
+      .orderBy(
+        desc(openbbCorporateActions.exDate),
+        asc(openbbCorporateActions.symbol),
+        asc(openbbCorporateActions.actionType)
+      )
+      .limit(limit);
   },
   cot: async (market, from) =>
     await database

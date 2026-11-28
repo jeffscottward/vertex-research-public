@@ -1314,5 +1314,99 @@
       "weight": null
     },
     "why": "bad accession on a 13F row"
+  },
+  {
+    "table": "company_fundamentals",
+    "row": {
+      "accessionNumber": "0000320193-26-000026",
+      "cik": "320193",
+      "filedOn": "2026-11-03",
+      "fiscalPeriod": "FY",
+      "fiscalYear": 1899,
+      "formType": "10-K",
+      "metric": "revenue",
+      "periodEnd": "2026-09-26",
+      "source": "sec_edgar",
+      "symbol": "AAPL",
+      "unit": "USD",
+      "value": 100.0
+    },
+    "why": "fiscalYear below 1900"
+  },
+  {
+    "table": "corporate_actions",
+    "row": {
+      "actionType": "dividend",
+      "amount": 0.25,
+      "currency": "USD",
+      "exDate": "2026-11-10",
+      "source": "yahoo",
+      "splitDenominator": 1.0,
+      "splitNumerator": 2.0,
+      "symbol": "AAPL"
+    },
+    "why": "dividend with non-null split ratio"
+  },
+  {
+    "table": "corporate_actions",
+    "row": {
+      "actionType": "split",
+      "amount": 4.0,
+      "currency": "USD",
+      "exDate": "2026-11-10",
+      "source": "yahoo",
+      "splitDenominator": null,
+      "splitNumerator": null,
+      "symbol": "AAPL"
+    },
+    "why": "split with null split ratio"
+  },
+  {
+    "table": "ais_vessels",
+    "row": {
+      "callSign": null,
+      "cogDegrees": 180.0,
+      "coverageRegion": "baltic_nordic",
+      "destination": null,
+      "draughtMeters": null,
+      "headingDegrees": 360,
+      "imo": null,
+      "isMoving": true,
+      "latitude": 60.0,
+      "longitude": 21.0,
+      "mmsi": "230011480",
+      "navStatus": 0,
+      "observedAt": "2026-11-28T21:00:00Z",
+      "shipCategory": "cargo",
+      "shipTypeCode": 70,
+      "sogKnots": 10.0,
+      "source": "digitraffic",
+      "vesselName": "TEST"
+    },
+    "why": "headingDegrees above 359"
+  },
+  {
+    "table": "ais_vessels",
+    "row": {
+      "callSign": null,
+      "cogDegrees": 180.0,
+      "coverageRegion": "baltic_nordic",
+      "destination": null,
+      "draughtMeters": null,
+      "headingDegrees": 180,
+      "imo": 3000000000,
+      "isMoving": true,
+      "latitude": 60.0,
+      "longitude": 21.0,
+      "mmsi": "230011480",
+      "navStatus": 0,
+      "observedAt": "2026-11-28T21:00:00Z",
+      "shipCategory": "cargo",
+      "shipTypeCode": 70,
+      "sogKnots": 10.0,
+      "source": "digitraffic",
+      "vesselName": "TEST"
+    },
+    "why": "imo above int4 max (2147483647)"
   }
 ]

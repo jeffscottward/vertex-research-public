@@ -1,0 +1,616 @@
+{
+  "schemaVersion": "openbb-batch.v1",
+  "job": "sovereign-yields",
+  "openbbVersion": "2.0.1",
+  "tables": [
+    {
+      "table": "macro_points",
+      "rows": [
+        {
+          "date": "2026-11-20",
+          "frequency": "daily",
+          "name": "Euro area AAA sovereign spot yield 10 years",
+          "seriesId": "EUR_AAA_10Y",
+          "source": "ecb",
+          "unit": "percent",
+          "value": 3.360778
+        },
+        {
+          "date": "2026-11-23",
+          "frequency": "daily",
+          "name": "Euro area AAA sovereign spot yield 10 years",
+          "seriesId": "EUR_AAA_10Y",
+          "source": "ecb",
+          "unit": "percent",
+          "value": 3.320907
+        },
+        {
+          "date": "2026-11-24",
+          "frequency": "daily",
+          "name": "Euro area AAA sovereign spot yield 10 years",
+          "seriesId": "EUR_AAA_10Y",
+          "source": "ecb",
+          "unit": "percent",
+          "value": 3.312081
+        },
+        {
+          "date": "2026-11-25",
+          "frequency": "daily",
+          "name": "Euro area AAA sovereign spot yield 10 years",
+          "seriesId": "EUR_AAA_10Y",
+          "source": "ecb",
+          "unit": "percent",
+          "value": 3.259181
+        },
+        {
+          "date": "2026-11-26",
+          "frequency": "daily",
+          "name": "Euro area AAA sovereign spot yield 10 years",
+          "seriesId": "EUR_AAA_10Y",
+          "source": "ecb",
+          "unit": "percent",
+          "value": 3.305334
+        },
+        {
+          "date": "2026-11-20",
+          "frequency": "daily",
+          "name": "Euro area AAA sovereign spot yield 1 year",
+          "seriesId": "EUR_AAA_1Y",
+          "source": "ecb",
+          "unit": "percent",
+          "value": 2.937526
+        },
+        {
+          "date": "2026-11-23",
+          "frequency": "daily",
+          "name": "Euro area AAA sovereign spot yield 1 year",
+          "seriesId": "EUR_AAA_1Y",
+          "source": "ecb",
+          "unit": "percent",
+          "value": 2.942203
+        },
+        {
+          "date": "2026-11-24",
+          "frequency": "daily",
+          "name": "Euro area AAA sovereign spot yield 1 year",
+          "seriesId": "EUR_AAA_1Y",
+          "source": "ecb",
+          "unit": "percent",
+          "value": 2.945248
+        },
+        {
+          "date": "2026-11-25",
+          "frequency": "daily",
+          "name": "Euro area AAA sovereign spot yield 1 year",
+          "seriesId": "EUR_AAA_1Y",
+          "source": "ecb",
+          "unit": "percent",
+          "value": 2.923872
+        },
+        {
+          "date": "2026-11-26",
+          "frequency": "daily",
+          "name": "Euro area AAA sovereign spot yield 1 year",
+          "seriesId": "EUR_AAA_1Y",
+          "source": "ecb",
+          "unit": "percent",
+          "value": 2.966911
+        },
+        {
+          "date": "2026-11-20",
+          "frequency": "daily",
+          "name": "Euro area AAA sovereign spot yield 20 years",
+          "seriesId": "EUR_AAA_20Y",
+          "source": "ecb",
+          "unit": "percent",
+          "value": 3.666527
+        },
+        {
+          "date": "2026-11-23",
+          "frequency": "daily",
+          "name": "Euro area AAA sovereign spot yield 20 years",
+          "seriesId": "EUR_AAA_20Y",
+          "source": "ecb",
+          "unit": "percent",
+          "value": 3.621401
+        },
+        {
+          "date": "2026-11-24",
+          "frequency": "daily",
+          "name": "Euro area AAA sovereign spot yield 20 years",
+          "seriesId": "EUR_AAA_20Y",
+          "source": "ecb",
+          "unit": "percent",
+          "value": 3.613048
+        },
+        {
+          "date": "2026-11-25",
+          "frequency": "daily",
+          "name": "Euro area AAA sovereign spot yield 20 years",
+          "seriesId": "EUR_AAA_20Y",
+          "source": "ecb",
+          "unit": "percent",
+          "value": 3.575478
+        },
+        {
+          "date": "2026-11-26",
+          "frequency": "daily",
+          "name": "Euro area AAA sovereign spot yield 20 years",
+          "seriesId": "EUR_AAA_20Y",
+          "source": "ecb",
+          "unit": "percent",
+          "value": 3.607345
+        },
+        {
+          "date": "2026-11-20",
+          "frequency": "daily",
+          "name": "Euro area AAA sovereign spot yield 2 years",
+          "seriesId": "EUR_AAA_2Y",
+          "source": "ecb",
+          "unit": "percent",
+          "value": 3.030264
+        },
+        {
+          "date": "2026-11-23",
+          "frequency": "daily",
+          "name": "Euro area AAA sovereign spot yield 2 years",
+          "seriesId": "EUR_AAA_2Y",
+          "source": "ecb",
+          "unit": "percent",
+          "value": 3.027139
+        },
+        {
+          "date": "2026-11-24",
+          "frequency": "daily",
+          "name": "Euro area AAA sovereign spot yield 2 years",
+          "seriesId": "EUR_AAA_2Y",
+          "source": "ecb",
+          "unit": "percent",
+          "value": 3.016778
+        },
+        {
+          "date": "2026-11-25",
+          "frequency": "daily",
+          "name": "Euro area AAA sovereign spot yield 2 years",
+          "seriesId": "EUR_AAA_2Y",
+          "source": "ecb",
+          "unit": "percent",
+          "value": 2.968699
+        },
+        {
+          "date": "2026-11-26",
+          "frequency": "daily",
+          "name": "Euro area AAA sovereign spot yield 2 years",
+          "seriesId": "EUR_AAA_2Y",
+          "source": "ecb",
+          "unit": "percent",
+          "value": 3.030748
+        },
+        {
+          "date": "2026-11-20",
+          "frequency": "daily",
+          "name": "Euro area AAA sovereign spot yield 30 years",
+          "seriesId": "EUR_AAA_30Y",
+          "source": "ecb",
+          "unit": "percent",
+          "value": 3.654779
+        },
+        {
+          "date": "2026-11-23",
+          "frequency": "daily",
+          "name": "Euro area AAA sovereign spot yield 30 years",
+          "seriesId": "EUR_AAA_30Y",
+          "source": "ecb",
+          "unit": "percent",
+          "value": 3.615457
+        },
+        {
+          "date": "2026-11-24",
+          "frequency": "daily",
+          "name": "Euro area AAA sovereign spot yield 30 years",
+          "seriesId": "EUR_AAA_30Y",
+          "source": "ecb",
+          "unit": "percent",
+          "value": 3.602527
+        },
+        {
+          "date": "2026-11-25",
+          "frequency": "daily",
+          "name": "Euro area AAA sovereign spot yield 30 years",
+          "seriesId": "EUR_AAA_30Y",
+          "source": "ecb",
+          "unit": "percent",
+          "value": 3.576453
+        },
+        {
+          "date": "2026-11-26",
+          "frequency": "daily",
+          "name": "Euro area AAA sovereign spot yield 30 years",
+          "seriesId": "EUR_AAA_30Y",
+          "source": "ecb",
+          "unit": "percent",
+          "value": 3.59631
+        },
+        {
+          "date": "2026-11-20",
+          "frequency": "daily",
+          "name": "Euro area AAA sovereign spot yield 3 months",
+          "seriesId": "EUR_AAA_3M",
+          "source": "ecb",
+          "unit": "percent",
+          "value": 2.682079
+        },
+        {
+          "date": "2026-11-23",
+          "frequency": "daily",
+          "name": "Euro area AAA sovereign spot yield 3 months",
+          "seriesId": "EUR_AAA_3M",
+          "source": "ecb",
+          "unit": "percent",
+          "value": 2.684866
+        },
+        {
+          "date": "2026-11-24",
+          "frequency": "daily",
+          "name": "Euro area AAA sovereign spot yield 3 months",
+          "seriesId": "EUR_AAA_3M",
+          "source": "ecb",
+          "unit": "percent",
+          "value": 2.692057
+        },
+        {
+          "date": "2026-11-25",
+          "frequency": "daily",
+          "name": "Euro area AAA sovereign spot yield 3 months",
+          "seriesId": "EUR_AAA_3M",
+          "source": "ecb",
+          "unit": "percent",
+          "value": 2.677029
+        },
+        {
+          "date": "2026-11-26",
+          "frequency": "daily",
+          "name": "Euro area AAA sovereign spot yield 3 months",
+          "seriesId": "EUR_AAA_3M",
+          "source": "ecb",
+          "unit": "percent",
+          "value": 2.692793
+        },
+        {
+          "date": "2026-11-20",
+          "frequency": "daily",
+          "name": "Euro area AAA sovereign spot yield 5 years",
+          "seriesId": "EUR_AAA_5Y",
+          "source": "ecb",
+          "unit": "percent",
+          "value": 3.101044
+        },
+        {
+          "date": "2026-11-23",
+          "frequency": "daily",
+          "name": "Euro area AAA sovereign spot yield 5 years",
+          "seriesId": "EUR_AAA_5Y",
+          "source": "ecb",
+          "unit": "percent",
+          "value": 3.076298
+        },
+        {
+          "date": "2026-11-24",
+          "frequency": "daily",
+          "name": "Euro area AAA sovereign spot yield 5 years",
+          "seriesId": "EUR_AAA_5Y",
+          "source": "ecb",
+          "unit": "percent",
+          "value": 3.058552
+        },
+        {
+          "date": "2026-11-25",
+          "frequency": "daily",
+          "name": "Euro area AAA sovereign spot yield 5 years",
+          "seriesId": "EUR_AAA_5Y",
+          "source": "ecb",
+          "unit": "percent",
+          "value": 2.99258
+        },
+        {
+          "date": "2026-11-26",
+          "frequency": "daily",
+          "name": "Euro area AAA sovereign spot yield 5 years",
+          "seriesId": "EUR_AAA_5Y",
+          "source": "ecb",
+          "unit": "percent",
+          "value": 3.052845
+        },
+        {
+          "date": "2026-09-01",
+          "frequency": "monthly",
+          "name": "10-year government bond yield, Australia (OECD/FRED)",
+          "seriesId": "SOV10Y_AUS",
+          "source": "fred",
+          "unit": "percent",
+          "value": 5.283
+        },
+        {
+          "date": "2026-10-01",
+          "frequency": "monthly",
+          "name": "10-year government bond yield, Australia (OECD/FRED)",
+          "seriesId": "SOV10Y_AUS",
+          "source": "fred",
+          "unit": "percent",
+          "value": 5.265
+        },
+        {
+          "date": "2026-09-01",
+          "frequency": "monthly",
+          "name": "10-year government bond yield, Canada (OECD/FRED)",
+          "seriesId": "SOV10Y_CAN",
+          "source": "fred",
+          "unit": "percent",
+          "value": 3.8825
+        },
+        {
+          "date": "2026-10-01",
+          "frequency": "monthly",
+          "name": "10-year government bond yield, Canada (OECD/FRED)",
+          "seriesId": "SOV10Y_CAN",
+          "source": "fred",
+          "unit": "percent",
+          "value": 3.874762
+        },
+        {
+          "date": "2026-09-01",
+          "frequency": "monthly",
+          "name": "10-year government bond yield, Switzerland (OECD/FRED)",
+          "seriesId": "SOV10Y_CHE",
+          "source": "fred",
+          "unit": "percent",
+          "value": 0.59
+        },
+        {
+          "date": "2026-10-01",
+          "frequency": "monthly",
+          "name": "10-year government bond yield, Switzerland (OECD/FRED)",
+          "seriesId": "SOV10Y_CHE",
+          "source": "fred",
+          "unit": "percent",
+          "value": 0.51
+        },
+        {
+          "date": "2026-09-01",
+          "frequency": "monthly",
+          "name": "10-year government bond yield, Germany (OECD/FRED)",
+          "seriesId": "SOV10Y_DEU",
+          "source": "fred",
+          "unit": "percent",
+          "value": 3.474091
+        },
+        {
+          "date": "2026-10-01",
+          "frequency": "monthly",
+          "name": "10-year government bond yield, Germany (OECD/FRED)",
+          "seriesId": "SOV10Y_DEU",
+          "source": "fred",
+          "unit": "percent",
+          "value": 3.415909
+        },
+        {
+          "date": "2026-09-01",
+          "frequency": "monthly",
+          "name": "10-year government bond yield, Spain (OECD/FRED)",
+          "seriesId": "SOV10Y_ESP",
+          "source": "fred",
+          "unit": "percent",
+          "value": 3.931409
+        },
+        {
+          "date": "2026-10-01",
+          "frequency": "monthly",
+          "name": "10-year government bond yield, Spain (OECD/FRED)",
+          "seriesId": "SOV10Y_ESP",
+          "source": "fred",
+          "unit": "percent",
+          "value": 4.071455
+        },
+        {
+          "date": "2026-09-01",
+          "frequency": "monthly",
+          "name": "10-year government bond yield, France (OECD/FRED)",
+          "seriesId": "SOV10Y_FRA",
+          "source": "fred",
+          "unit": "percent",
+          "value": 4.44
+        },
+        {
+          "date": "2026-10-01",
+          "frequency": "monthly",
+          "name": "10-year government bond yield, France (OECD/FRED)",
+          "seriesId": "SOV10Y_FRA",
+          "source": "fred",
+          "unit": "percent",
+          "value": 4.89
+        },
+        {
+          "date": "2026-09-01",
+          "frequency": "monthly",
+          "name": "10-year government bond yield, United Kingdom (OECD/FRED)",
+          "seriesId": "SOV10Y_GBR",
+          "source": "fred",
+          "unit": "percent",
+          "value": 5.2421
+        },
+        {
+          "date": "2026-10-01",
+          "frequency": "monthly",
+          "name": "10-year government bond yield, United Kingdom (OECD/FRED)",
+          "seriesId": "SOV10Y_GBR",
+          "source": "fred",
+          "unit": "percent",
+          "value": 5.3393
+        },
+        {
+          "date": "2026-09-01",
+          "frequency": "monthly",
+          "name": "10-year government bond yield, Italy (OECD/FRED)",
+          "seriesId": "SOV10Y_ITA",
+          "source": "fred",
+          "unit": "percent",
+          "value": 4.362
+        },
+        {
+          "date": "2026-10-01",
+          "frequency": "monthly",
+          "name": "10-year government bond yield, Italy (OECD/FRED)",
+          "seriesId": "SOV10Y_ITA",
+          "source": "fred",
+          "unit": "percent",
+          "value": 4.68
+        },
+        {
+          "date": "2026-09-01",
+          "frequency": "monthly",
+          "name": "10-year government bond yield, Japan (OECD/FRED)",
+          "seriesId": "SOV10Y_JPN",
+          "source": "fred",
+          "unit": "percent",
+          "value": 3.05
+        },
+        {
+          "date": "2026-10-01",
+          "frequency": "monthly",
+          "name": "10-year government bond yield, Japan (OECD/FRED)",
+          "seriesId": "SOV10Y_JPN",
+          "source": "fred",
+          "unit": "percent",
+          "value": 2.755
+        },
+        {
+          "date": "2026-09-01",
+          "frequency": "monthly",
+          "name": "10-year government bond yield, South Korea (OECD/FRED)",
+          "seriesId": "SOV10Y_KOR",
+          "source": "fred",
+          "unit": "percent",
+          "value": 4.454
+        },
+        {
+          "date": "2026-10-01",
+          "frequency": "monthly",
+          "name": "10-year government bond yield, South Korea (OECD/FRED)",
+          "seriesId": "SOV10Y_KOR",
+          "source": "fred",
+          "unit": "percent",
+          "value": 4.21
+        },
+        {
+          "date": "2026-09-01",
+          "frequency": "monthly",
+          "name": "10-year government bond yield, Mexico (OECD/FRED)",
+          "seriesId": "SOV10Y_MEX",
+          "source": "fred",
+          "unit": "percent",
+          "value": 9.35
+        },
+        {
+          "date": "2026-10-01",
+          "frequency": "monthly",
+          "name": "10-year government bond yield, Mexico (OECD/FRED)",
+          "seriesId": "SOV10Y_MEX",
+          "source": "fred",
+          "unit": "percent",
+          "value": 9.25
+        },
+        {
+          "date": "2026-09-01",
+          "frequency": "monthly",
+          "name": "10-year government bond yield, Netherlands (OECD/FRED)",
+          "seriesId": "SOV10Y_NLD",
+          "source": "fred",
+          "unit": "percent",
+          "value": 3.564
+        },
+        {
+          "date": "2026-10-01",
+          "frequency": "monthly",
+          "name": "10-year government bond yield, Netherlands (OECD/FRED)",
+          "seriesId": "SOV10Y_NLD",
+          "source": "fred",
+          "unit": "percent",
+          "value": 3.535
+        },
+        {
+          "date": "2026-09-01",
+          "frequency": "monthly",
+          "name": "10-year government bond yield, Norway (OECD/FRED)",
+          "seriesId": "SOV10Y_NOR",
+          "source": "fred",
+          "unit": "percent",
+          "value": 4.409318
+        },
+        {
+          "date": "2026-10-01",
+          "frequency": "monthly",
+          "name": "10-year government bond yield, Norway (OECD/FRED)",
+          "seriesId": "SOV10Y_NOR",
+          "source": "fred",
+          "unit": "percent",
+          "value": 4.433045
+        },
+        {
+          "date": "2026-09-01",
+          "frequency": "monthly",
+          "name": "10-year government bond yield, New Zealand (OECD/FRED)",
+          "seriesId": "SOV10Y_NZL",
+          "source": "fred",
+          "unit": "percent",
+          "value": 4.94
+        },
+        {
+          "date": "2026-10-01",
+          "frequency": "monthly",
+          "name": "10-year government bond yield, New Zealand (OECD/FRED)",
+          "seriesId": "SOV10Y_NZL",
+          "source": "fred",
+          "unit": "percent",
+          "value": 5.01
+        },
+        {
+          "date": "2026-09-01",
+          "frequency": "monthly",
+          "name": "10-year government bond yield, Sweden (OECD/FRED)",
+          "seriesId": "SOV10Y_SWE",
+          "source": "fred",
+          "unit": "percent",
+          "value": 3.19236
+        },
+        {
+          "date": "2026-10-01",
+          "frequency": "monthly",
+          "name": "10-year government bond yield, Sweden (OECD/FRED)",
+          "seriesId": "SOV10Y_SWE",
+          "source": "fred",
+          "unit": "percent",
+          "value": 3.16832
+        },
+        {
+          "date": "2026-09-01",
+          "frequency": "monthly",
+          "name": "10-year government bond yield, United States (OECD/FRED)",
+          "seriesId": "SOV10Y_USA",
+          "source": "fred",
+          "unit": "percent",
+          "value": 4.99
+        },
+        {
+          "date": "2026-10-01",
+          "frequency": "monthly",
+          "name": "10-year government bond yield, United States (OECD/FRED)",
+          "seriesId": "SOV10Y_USA",
+          "source": "fred",
+          "unit": "percent",
+          "value": 5.13
+        }
+      ]
+    }
+  ],
+  "warnings": []
+}
