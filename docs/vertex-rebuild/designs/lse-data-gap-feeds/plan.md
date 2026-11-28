@@ -58,3 +58,25 @@ All 13 were fixed before commit:
    counts (`27`), SEC stages (`3-7`), and schedule table, updated `vertex-openbb.steps` comments,
    scoped FRED fixture trimming to the new sovereign/short-rate series, and preserved literal UTF-8
    in row-validation fixtures.
+
+Fresh-context diff review (round 2) found 0 major (P1), 4 minor (P2), and 3 nit (P3) findings, plus
+the `json-data.test.ts` gate flagged bare `company_tickers.json` mentions in `fundamentals.py`. All
+8 were fixed:
+
+1. Filtered `sec-fundamentals` to match `10-K -> FY` and `10-Q -> Q1|Q2|Q3`, rejected comparative
+   prior-FY-end balance sheets on `10-Q` filings (`filed - end > 100 days`), and ranked candidates
+   by `(filed_on, priority, accn)` so later comparative filings never overwrite earlier `fiscalYear`
+   on an XBRL tag switch.
+2. Handled malformed or empty SEC company tickers payloads as upstream failures (`exit 3`) rather
+   than unhandled exceptions (`exit 1`) or silent empty runs (`exit 0`), and replaced bare JSON
+   filename text in docstrings/messages so `scripts/ci/json-data.test.ts` stays green.
+3. Added `keepWhenNull` and `keepWhenColumnNull` (`ship_type_code`) to `ais_vessels` conflict
+   upserts in `packages/db/src/server/openbb.ts` so a transient `/vessels` metadata outage never
+   erases stored static vessel fields or downgrades `ship_category` to `"other"`, and warned on
+   `/vessels` HTTP 404 in `ais.py`.
+4. Validated ECB CSV headers (`TIME_PERIOD`, `OBS_VALUE`), World Bank v2 error envelopes, and Yahoo
+   v8 `chart.error` envelopes so HTTP 200 upstream error payloads fail the source instead of
+   succeeding silently with zero rows.
+5. Updated `openbb_macro` MCP tool description to list the 91 new sovereign yield and global macro
+   heatmap series, added the 3 new MCP tools to the `docs/vertex-rebuild/openbb.md` MCP table, and
+   wrapped the `before-after.svg` footer cleanly inside the AFTER panel with `<tspan>`.

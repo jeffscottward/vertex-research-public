@@ -1060,6 +1060,41 @@ describe("openbb repository reads", () => {
     expect(argOf(calls, "limit", 5)).toBe(50);
   });
 
+  it("preserves AIS static metadata and ship_category when excluded.ship_type_code is null", async () => {
+    const { calls, database } = createDouble();
+    const repository = createOpenbbRepository(database);
+    await repository.upsertRows("ais_vessels", [
+      {
+        callSign: null,
+        cogDegrees: 180,
+        coverageRegion: "baltic_nordic",
+        destination: null,
+        draughtMeters: null,
+        headingDegrees: 180,
+        imo: null,
+        isMoving: true,
+        latitude: 60.1,
+        longitude: 20.5,
+        mmsi: "255805955",
+        navStatus: 0,
+        observedAt: new Date("2026-11-28T21:00:00.000Z"),
+        shipCategory: "other",
+        shipTypeCode: null,
+        sogKnots: 11.2,
+        source: "digitraffic",
+        vesselName: null,
+      },
+    ]);
+    const conflict = argOf(calls, "onConflictDoUpdate", 0) as {
+      set: Record<string, unknown>;
+    };
+    expect(render(conflict.set["vesselName"]).sql).toContain("coalesce(");
+    expect(render(conflict.set["imo"]).sql).toContain("coalesce(");
+    expect(render(conflict.set["shipCategory"]).sql).toContain(
+      'case when excluded."ship_type_code" is null then'
+    );
+  });
+
   it("is wired into createRepositories", () => {
     const { database } = createDouble();
     expect(createRepositories(database as never).openbb?.upsertRows).toBeTypeOf(

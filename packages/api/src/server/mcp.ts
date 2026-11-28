@@ -786,7 +786,7 @@ export const MCP_TOOLS: readonly McpTool[] = Object.freeze([
     name: "openbb_macro",
     title: "Macro series",
     description:
-      "Fed, Treasury, OECD and FRED series (EFFR, SOFR, Treasury yields, NFCI, KCFSI, GSCPI, nowcasts, TGA, OECD CLI, HY/IG OAS, ...) with metadata (source, unit, frequency, first/last date) and points. Optional ids and from (YYYY-MM-DD, default 400 days ago). Rates in percent; values in each series' unit. Research input only, not a trade signal; nothing here places or changes orders.",
+      "Fed, Treasury, OECD, FRED, ECB and World Bank series (EFFR, SOFR, US Treasury yields, ECB Euro-area AAA yield curve EUR_AAA_*, 16 sovereign 10Y yields SOV10Y_*, global macro heatmap WB_GDP_GROWTH_*/WB_CPI_YOY_*/WB_UNEMP_*/WB_CA_GDP_*, G10/KR 3M short rates SHORT3M_*, NFCI, KCFSI, GSCPI, nowcasts, TGA, OECD CLI, HY/IG OAS, ...) with metadata (source, unit, frequency, first/last date) and points. Optional ids and from (YYYY-MM-DD, default 400 days ago; pass an earlier from such as 2022-01-01 for annual World Bank indicators). Rates in percent; values in each series' unit. Research input only, not a trade signal; nothing here places or changes orders.",
     procedure: "openbb/macro",
     input: OpenbbMacroInputSchema,
     readOnly: true,

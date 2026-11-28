@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import pytest
 from datetime import date
 
 from conftest import TEST_CONTACT, call, error, run
@@ -315,3 +316,130 @@ def test_http_404_fails_lse_jobs_instead_of_exiting_ok() -> None:
         env={CONTACT_ENV: TEST_CONTACT},
     )
     assert res_sec.code == 3
+
+
+def test_sec_fundamentals_rejects_comparative_10q_balance_sheet_and_tag_switch_overwrite() -> None:
+    facts = {
+        "facts": {
+            "us-gaap": {
+                "Assets": {
+                    "units": {
+                        "USD": [
+                            # Prior FY-end balance sheet repeated in Q1 10-Q (lag > 100 days): must be ignored
+                            {
+                                "end": "2025-09-27", "val": 360000000, "fy": 2026, "fp": "Q1",
+                                "form": "10-Q", "filed": "2026-01-30", "accn": "0000320193-26-000007",
+                            },
+                            # Quarter's own Q1 10-Q balance sheet (lag ~34 days): must be kept
+                            {
+                                "end": "2025-12-27", "val": 370000000, "fy": 2026, "fp": "Q1",
+                                "form": "10-Q", "filed": "2026-01-30", "accn": "0000320193-26-000007",
+                            },
+                            # 10-K balance sheet with mismatched fp=Q1: must be ignored
+                            {
+                                "end": "2025-09-27", "val": 360000000, "fy": 2025, "fp": "Q1",
+                                "form": "10-K", "filed": "2025-10-31", "accn": "0000320193-25-000077",
+                            },
+                        ]
+                    }
+                },
+                # Issuer used lower-priority Revenues in FY2024 10-K, then switched to higher-priority
+                # RevenueFromContractWithCustomerExcludingAssessedTax in FY2025 10-K comparative row.
+                "Revenues": {
+                    "units": {
+                        "USD": [
+                            {
+                                "start": "2023-10-01", "end": "2024-09-28", "val": 391000000, "fy": 2024, "fp": "FY",
+                                "form": "10-K", "filed": "2024-11-01", "accn": "0000320193-24-000123",
+                            }
+                        ]
+                    }
+                },
+                "RevenueFromContractWithCustomerExcludingAssessedTax": {
+                    "units": {
+                        "USD": [
+                            {
+                                "start": "2023-10-01", "end": "2024-09-28", "val": 391000000, "fy": 2025, "fp": "FY",
+                                "form": "10-K", "filed": "2025-10-31", "accn": "0000320193-25-000077",
+                            }
+                        ]
+                    }
+                },
+            }
+        }
+    }
+    rows = parse_company_facts("AAPL", 320193, json.dumps(facts), "2024-01-01")
+    assets = [r for r in rows if r["metric"] == "total_assets"]
+    assert len(assets) == 1
+    assert assets[0]["periodEnd"] == "2025-12-27"
+    assert assets[0]["fiscalPeriod"] == "Q1"
+
+    rev = [r for r in rows if r["metric"] == "revenue"]
+    assert len(rev) == 1
+    assert rev[0]["fiscalYear"] == 2024
+    assert rev[0]["filedOn"] == "2024-11-01"
+
+
+def test_sec_fundamentals_malformed_or_empty_tickers_fails_upstream() -> None:
+    res_html = run(
+        ["sec-fundamentals", "--since", "2026-01-01", "--symbols", "AAPL"],
+        [call("http:https://www.sec.gov/files/company_tickers.json", "<html>WAF Maintenance</html>")],
+        today=date(2026, 11, 28),
+        env={CONTACT_ENV: TEST_CONTACT},
+    )
+    assert res_html.code == 3
+
+    res_empty = run(
+        ["sec-fundamentals", "--since", "2026-01-01", "--symbols", "AAPL"],
+        [call("http:https://www.sec.gov/files/company_tickers.json", "{}")],
+        today=date(2026, 11, 28),
+        env={CONTACT_ENV: TEST_CONTACT},
+    )
+    assert res_empty.code == 3
+
+
+def test_ais_vessels_warns_on_vessels_404() -> None:
+    loc = json.dumps({
+        "type": "FeatureCollection",
+        "features": [
+            {
+                "mmsi": 255805955,
+                "geometry": {"type": "Point", "coordinates": [20.5, 60.1]},
+                "properties": {"mmsi": 255805955, "sog": 10.0, "timestampExternal": 1795899000000},
+            }
+        ],
+    })
+    res = run(
+        ["ais-vessels"],
+        [
+            call("http:https://meri.digitraffic.fi/api/ais/v1/locations", loc),
+            call("http:https://meri.digitraffic.fi/api/ais/v1/vessels", None),
+        ],
+        today=date(2026, 11, 28),
+    )
+    assert res.code == 0
+    assert any("HTTP 404" in w for w in res.document["warnings"])
+    assert len(res.document["tables"][0]["rows"]) == 1
+
+
+def test_http_200_error_envelopes_raise_in_ecb_worldbank_and_yahoo() -> None:
+    with pytest.raises(ValueError, match="TIME_PERIOD"):
+        parse_ecb_csv("EUR_AAA_10Y", "<html><body>Service Unavailable</body></html>", "2026-01-01")
+    assert parse_ecb_csv("EUR_AAA_10Y", "   ", "2026-01-01") == []
+
+    with pytest.raises(ValueError, match="World Bank API error"):
+        parse_worldbank_json("WB_GDP_GROWTH", json.dumps([{"message": [{"id": "120", "value": "Invalid value"}]}]), 2020)
+    with pytest.raises(ValueError, match="envelope"):
+        parse_worldbank_json("WB_GDP_GROWTH", json.dumps({"unexpected": True}), 2020)
+    with pytest.raises(ValueError, match="data array"):
+        parse_worldbank_json("WB_GDP_GROWTH", json.dumps([{"total": 5}]), 2020)
+    with pytest.raises(ValueError, match="data array"):
+        parse_worldbank_json("WB_GDP_GROWTH", json.dumps([{"total": 5}, None]), 2020)
+    assert parse_worldbank_json("WB_GDP_GROWTH", json.dumps([{"total": 0}, None]), 2020) == []
+
+    with pytest.raises(ValueError, match="Yahoo chart API error"):
+        parse_yahoo_events("AAPL", json.dumps({"chart": {"result": None, "error": {"code": "Not Found"}}}), "2020-01-01")
+    with pytest.raises(ValueError, match="envelope"):
+        parse_yahoo_events("AAPL", json.dumps({"unexpected": 1}), "2020-01-01")
+    with pytest.raises(ValueError, match="missing result"):
+        parse_yahoo_events("AAPL", json.dumps({"chart": {"result": []}}), "2020-01-01")

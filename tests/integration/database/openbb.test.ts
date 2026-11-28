@@ -1418,9 +1418,27 @@ describe("OpenBB IV provenance and sources (Postgres)", () => {
       vesselName: "ODIN",
     };
     await repository.upsertRows("ais_vessels", [vesselRow, vesselRow]);
+    // A subsequent degraded run without /vessels metadata keeps static fields and shipCategory.
+    await repository.upsertRows("ais_vessels", [
+      {
+        ...vesselRow,
+        callSign: null,
+        destination: null,
+        draughtMeters: null,
+        imo: null,
+        observedAt: new Date("2026-11-28T21:05:00.000Z"),
+        shipCategory: "other" as const,
+        shipTypeCode: null,
+        sogKnots: 13.1,
+        vesselName: null,
+      },
+    ]);
     const vesselRows = await repository.aisVessels("cargo", true, 10);
     expect(vesselRows).toHaveLength(1);
     expect(vesselRows[0]?.vesselName).toBe("ODIN");
+    expect(vesselRows[0]?.shipCategory).toBe("cargo");
+    expect(vesselRows[0]?.shipTypeCode).toBe(70);
+    expect(vesselRows[0]?.sogKnots).toBe(13.1);
 
     await expect(postgres().query(lseFeedsRollbackSql)).rejects.toThrow(
       /openbb LSE data-gap tables are not empty/u

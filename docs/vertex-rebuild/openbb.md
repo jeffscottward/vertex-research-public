@@ -523,6 +523,9 @@ the same name with the caller's agent key (read keys allowed; `openbb.*` is an a
 | `openbb_smart_money_ranking` | `smartMoney.ranking` (bounded to 50 rows) |
 | `openbb_insider_clusters` | `openbb.insiderClusters` (optional `symbol`, bounded to 50 clusters) |
 | `openbb_13f_changes` | `openbb.changes13f` (bounded to 50 rows, text capped at 300 chars) |
+| `openbb_fundamentals` | `openbb.fundamentals` (SEC EDGAR XBRL 10-K/10-Q GAAP facts, limit 1-500) |
+| `openbb_dividends` | `openbb.dividends` (Yahoo Finance v8 dividends and splits, limit 1-500) |
+| `openbb_ais_vessels` | `openbb.aisVessels` (Digitraffic Baltic/Nordic AIS vessels, limit 1-500) |
 
 Descriptions name the sources and say the data is research input, not a trade signal. No tool
 writes, and no tool places or changes orders.

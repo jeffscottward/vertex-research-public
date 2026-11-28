@@ -68,7 +68,20 @@ type Insert<T extends PgTable> = T["$inferInsert"];
 type Select<T extends PgTable> = T["$inferSelect"];
 
 const UPSERT_TABLES = {
-  ais_vessels: { keys: ["mmsi"], table: openbbAisVessels },
+  ais_vessels: {
+    // A transient /vessels metadata failure never erases stored static vessel metadata.
+    keepWhenColumnNull: { shipCategory: "ship_type_code" },
+    keepWhenNull: [
+      "vesselName",
+      "imo",
+      "callSign",
+      "shipTypeCode",
+      "draughtMeters",
+      "destination",
+    ],
+    keys: ["mmsi"],
+    table: openbbAisVessels,
+  },
   company_fundamentals: {
     keys: ["symbol", "periodEnd", "formType", "metric"],
     table: openbbCompanyFundamentals,
@@ -550,7 +563,8 @@ const excludedSet = (
   keys: readonly string[],
   keepWhenNull: readonly string[],
   keepOnConflict: readonly string[],
-  keepGreatest: readonly string[] = []
+  keepGreatest: readonly string[],
+  keepWhenColumnNull: Readonly<Record<string, string>>
 ): Record<string, SQL> =>
   Object.fromEntries(
     Object.entries(getTableColumns(table))
@@ -558,14 +572,19 @@ const excludedSet = (
         ([property]) =>
           !(keys.includes(property) || keepOnConflict.includes(property))
       )
-      .map(([property, column]) => [
-        property,
-        keepWhenNull.includes(property)
-          ? sql`coalesce(${sql.raw(`excluded."${column.name}"`)}, ${column})`
-          : keepGreatest.includes(property)
-            ? sql`greatest(${sql.raw(`excluded."${column.name}"`)}, ${column})`
-            : sql.raw(`excluded."${column.name}"`),
-      ])
+      .map(([property, column]) => {
+        const guardColumn = keepWhenColumnNull[property];
+        return [
+          property,
+          guardColumn === undefined
+            ? keepWhenNull.includes(property)
+              ? sql`coalesce(${sql.raw(`excluded."${column.name}"`)}, ${column})`
+              : keepGreatest.includes(property)
+                ? sql`greatest(${sql.raw(`excluded."${column.name}"`)}, ${column})`
+                : sql.raw(`excluded."${column.name}"`)
+            : sql`case when ${sql.raw(`excluded."${guardColumn}"`)} is null then ${column} else ${sql.raw(`excluded."${column.name}"`)} end`,
+        ];
+      })
   );
 
 const NEW_YORK_DAY = new Intl.DateTimeFormat("en-CA", {
@@ -1474,12 +1493,14 @@ export const createOpenbbRepository = (
     const {
       keepGreatest = [],
       keepOnConflict = [],
+      keepWhenColumnNull = {},
       keepWhenNull = [],
       keys,
       table,
     }: Readonly<{
       keepGreatest?: readonly string[];
       keepOnConflict?: readonly string[];
+      keepWhenColumnNull?: Readonly<Record<string, string>>;
       keepWhenNull?: readonly string[];
       keys: readonly string[];
       table: PgTable;
@@ -1495,7 +1516,8 @@ export const createOpenbbRepository = (
           keys,
           keepWhenNull,
           keepOnConflict,
-          keepGreatest
+          keepGreatest,
+          keepWhenColumnNull
         ),
         target: keys.map((key) => columns[key] as PgColumn),
       });

@@ -847,12 +847,17 @@
   <!-- Footer note -->
   <text
     x="422"
-    y="514"
+    y="506"
     fill="#94a3b8"
     font-family="system-ui, sans-serif"
     font-size="11"
   >
-    Research only (no orders/risk changes) · Regional Baltic/Nordic AIS live;
-    global satellite AIS stays an explicit commercial-provider option.
+    <tspan x="422" dy="0">
+      Research only (no orders or risk changes) · Regional Baltic/Nordic AIS
+      live;
+    </tspan>
+    <tspan x="422" dy="15">
+      global satellite AIS stays an explicit commercial-provider option.
+    </tspan>
   </text>
 </svg>
