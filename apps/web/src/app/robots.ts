@@ -46,6 +46,7 @@ export default function robots() {
         "/smart-money",
         "/insider-clusters",
         "/risk-allocator",
+        "/quant-lab",
         "/markets",
         "/knowledge",
         "/optimizations",
