@@ -164,7 +164,7 @@ export const QuantLabWorkspace = ({
   return (
     <div className="space-y-6">
       <PageHeader
-        description="Research calculators for risk, portfolios, time series, options theory and model checks. Every result is computed in your browser from the numbers you type; nothing reads accounts or places orders."
+        description="Research calculators for risk, portfolios, time series, options theory and model checks, plus the US Treasury yield curve from stored OpenBB fed-rates data. Calculator math runs in your browser; nothing reads accounts or places orders."
         title="Quant lab"
       />
       <nav aria-label="Quant lab calculators">

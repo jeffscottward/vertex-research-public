@@ -132,7 +132,7 @@ const hestonCalls = (
   if (!(years > 0 && strikes.every((strike) => strike > 0))) {
     throw new RangeError("strike and time to expiry must be > 0");
   }
-  const forward = characteristic(p, years, c(0, -1));
+  const forward = c(p.spot * Math.exp((p.rate - p.dividendYield) * years));
   const { steps, upper } = integrationGrid(p, years);
   const h = upper / steps;
   const grid = Array.from({ length: steps + 1 }, (_, k) => {

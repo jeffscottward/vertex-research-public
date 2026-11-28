@@ -1,0 +1,343 @@
+<svg
+  aria-labelledby="t d"
+  height="380"
+  role="img"
+  viewBox="0 0 960 380"
+  width="960"
+  xmlns="http://www.w3.org/2000/svg"
+>
+  <title id="t">Heston call price across correlation: before vs after</title>
+  <desc id="d">
+    Before: characteristic(p, T, -i) divided by zero whenever mean reversion is
+    at or below correlation times vol of vol, turning Heston prices and implied
+    vols into NaN for rho &gt;= 0.5 (kappa = 0.5, xi = 1.0). After: analytical
+    forward S exp((r - q)T) produces continuous prices across all valid rho.
+  </desc>
+  <rect fill="#0b0d10" height="380" width="960" />
+  <text
+    fill="#e8e2d0"
+    font-family="Manrope, sans-serif"
+    font-size="22"
+    font-weight="700"
+    x="40"
+    y="44"
+  >
+    Quant lab · Heston forward singularity fix (before vs after)
+  </text>
+  <text
+    fill="#8a8f98"
+    font-family="Public Sans, sans-serif"
+    font-size="13"
+    x="40"
+    y="70"
+  >
+    ATM call (S=K=100, T=0.25y, r=3%, v0=θ=0.04, κ=0.5, ξ=1.0) · verified via
+    hestonCall + 80k-path Monte Carlo
+  </text>
+
+  <!-- Left panel: BEFORE -->
+  <rect
+    fill="#12161c"
+    height="248"
+    rx="10"
+    stroke="#2a313c"
+    width="425"
+    x="40"
+    y="96"
+  />
+  <text
+    fill="#e06c75"
+    font-family="Manrope, sans-serif"
+    font-size="15"
+    font-weight="700"
+    x="62"
+    y="126"
+  >
+    BEFORE · characteristic(p, T, -i)
+  </text>
+  <text
+    fill="#8a8f98"
+    font-family="Public Sans, sans-serif"
+    font-size="12"
+    x="62"
+    y="146"
+  >
+    0 / 0 NaN whenever κ ≤ ρξ (ρ ≥ 0.5) → blank "—" surface
+  </text>
+  <!-- Plot area left: x in [92, 435], y in [168, 294] -->
+  <rect
+    fill="#3a1920"
+    height="126"
+    opacity="0.65"
+    width="107"
+    x="328"
+    y="168"
+  />
+  <line stroke="#363f4d" x1="92" x2="435" y1="294" y2="294" />
+  <line stroke="#363f4d" x1="92" x2="92" y1="168" y2="294" />
+  <line
+    stroke="#e06c75"
+    stroke-dasharray="4 4"
+    x1="328"
+    x2="328"
+    y1="168"
+    y2="294"
+  />
+  <!-- Valid part rho = -0.7, -0.3, 0, 0.3 -->
+  <polyline
+    fill="none"
+    points="112,208 184,191 238,193 292,208"
+    stroke="#c8a96a"
+    stroke-width="2.5"
+  />
+  <circle cx="112" cy="208" fill="#c8a96a" r="4" />
+  <circle cx="184" cy="191" fill="#c8a96a" r="4" />
+  <circle cx="238" cy="193" fill="#c8a96a" r="4" />
+  <circle cx="292" cy="208" fill="#c8a96a" r="4" />
+  <text
+    fill="#f28b94"
+    font-family="Manrope, sans-serif"
+    font-size="16"
+    font-weight="700"
+    text-anchor="middle"
+    x="381"
+    y="228"
+  >
+    NaN / —
+  </text>
+  <text
+    fill="#d2a1a6"
+    font-family="Public Sans, sans-serif"
+    font-size="11"
+    text-anchor="middle"
+    x="381"
+    y="248"
+  >
+    ρ = 0.5, 0.7, 0.9
+  </text>
+  <text
+    fill="#8a8f98"
+    font-family="Public Sans, sans-serif"
+    font-size="11"
+    text-anchor="middle"
+    x="112"
+    y="314"
+  >
+    -0.7
+  </text>
+  <text
+    fill="#8a8f98"
+    font-family="Public Sans, sans-serif"
+    font-size="11"
+    text-anchor="middle"
+    x="238"
+    y="314"
+  >
+    0.0
+  </text>
+  <text
+    fill="#e06c75"
+    font-family="Public Sans, sans-serif"
+    font-size="11"
+    text-anchor="middle"
+    x="328"
+    y="314"
+  >
+    0.5
+  </text>
+  <text
+    fill="#8a8f98"
+    font-family="Public Sans, sans-serif"
+    font-size="11"
+    text-anchor="middle"
+    x="410"
+    y="314"
+  >
+    0.9 (ρ)
+  </text>
+  <text
+    fill="#8a8f98"
+    font-family="Public Sans, sans-serif"
+    font-size="11"
+    text-anchor="end"
+    x="84"
+    y="188"
+  >
+    3.70
+  </text>
+  <text
+    fill="#8a8f98"
+    font-family="Public Sans, sans-serif"
+    font-size="11"
+    text-anchor="end"
+    x="84"
+    y="290"
+  >
+    3.35
+  </text>
+
+  <!-- Right panel: AFTER -->
+  <rect
+    fill="#12161c"
+    height="248"
+    rx="10"
+    stroke="#2a313c"
+    width="425"
+    x="495"
+    y="96"
+  />
+  <text
+    fill="#73c991"
+    font-family="Manrope, sans-serif"
+    font-size="15"
+    font-weight="700"
+    x="517"
+    y="126"
+  >
+    AFTER · S · exp((r − q)T)
+  </text>
+  <text
+    fill="#8a8f98"
+    font-family="Public Sans, sans-serif"
+    font-size="12"
+    x="517"
+    y="146"
+  >
+    Exact analytical forward · finite prices &amp; IVs for all ρ ∈ (−1, 1)
+  </text>
+  <line stroke="#363f4d" x1="547" x2="890" y1="294" y2="294" />
+  <line stroke="#363f4d" x1="547" x2="547" y1="168" y2="294" />
+  <line
+    stroke="#363f4d"
+    stroke-dasharray="4 4"
+    x1="783"
+    x2="783"
+    y1="168"
+    y2="294"
+  />
+  <!-- Full curve rho = -0.7 (3.6210), -0.3 (3.6692), 0 (3.6638), 0.3 (3.6209), 0.5 (3.5689), 0.7 (3.4948), 0.9 (3.3973) -->
+  <polyline
+    fill="none"
+    points="567,208 639,191 693,193 747,208 783,227 819,254 855,289"
+    stroke="#73c991"
+    stroke-width="2.5"
+  />
+  <circle cx="567" cy="208" fill="#73c991" r="4" />
+  <circle cx="639" cy="191" fill="#73c991" r="4" />
+  <circle cx="693" cy="193" fill="#73c991" r="4" />
+  <circle cx="747" cy="208" fill="#73c991" r="4" />
+  <circle
+    cx="783"
+    cy="227"
+    fill="#e8e2d0"
+    r="4.5"
+    stroke="#73c991"
+    stroke-width="2"
+  />
+  <circle
+    cx="819"
+    cy="254"
+    fill="#e8e2d0"
+    r="4.5"
+    stroke="#73c991"
+    stroke-width="2"
+  />
+  <circle
+    cx="855"
+    cy="289"
+    fill="#e8e2d0"
+    r="4.5"
+    stroke="#73c991"
+    stroke-width="2"
+  />
+  <text
+    fill="#e8e2d0"
+    font-family="Public Sans, sans-serif"
+    font-size="11"
+    text-anchor="middle"
+    x="783"
+    y="214"
+  >
+    3.57
+  </text>
+  <text
+    fill="#e8e2d0"
+    font-family="Public Sans, sans-serif"
+    font-size="11"
+    text-anchor="start"
+    x="831"
+    y="244"
+  >
+    3.49
+  </text>
+  <text
+    fill="#e8e2d0"
+    font-family="Public Sans, sans-serif"
+    font-size="11"
+    text-anchor="start"
+    x="864"
+    y="282"
+  >
+    3.40
+  </text>
+  <text
+    fill="#8a8f98"
+    font-family="Public Sans, sans-serif"
+    font-size="11"
+    text-anchor="middle"
+    x="567"
+    y="314"
+  >
+    -0.7
+  </text>
+  <text
+    fill="#8a8f98"
+    font-family="Public Sans, sans-serif"
+    font-size="11"
+    text-anchor="middle"
+    x="693"
+    y="314"
+  >
+    0.0
+  </text>
+  <text
+    fill="#73c991"
+    font-family="Public Sans, sans-serif"
+    font-size="11"
+    text-anchor="middle"
+    x="783"
+    y="314"
+  >
+    0.5
+  </text>
+  <text
+    fill="#8a8f98"
+    font-family="Public Sans, sans-serif"
+    font-size="11"
+    text-anchor="middle"
+    x="855"
+    y="314"
+  >
+    0.9 (ρ)
+  </text>
+  <text
+    fill="#8a8f98"
+    font-family="Public Sans, sans-serif"
+    font-size="11"
+    text-anchor="end"
+    x="539"
+    y="188"
+  >
+    3.70
+  </text>
+  <text
+    fill="#8a8f98"
+    font-family="Public Sans, sans-serif"
+    font-size="11"
+    text-anchor="end"
+    x="539"
+    y="290"
+  >
+    3.35
+  </text>
+</svg>

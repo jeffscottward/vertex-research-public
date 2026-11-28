@@ -199,7 +199,7 @@ const GROUP = "Markets & Research";
 
 export const LENSES_LAB_ENTRIES: readonly LabEntry[] = [
   {
-    group: GROUP,
+    group: "Strategies & Backtests",
     id: "quant-lab",
     render: () => (
       <QuantLabWorkspace gateway={labYieldCurveGateway} now={() => LAB_NOW} />
