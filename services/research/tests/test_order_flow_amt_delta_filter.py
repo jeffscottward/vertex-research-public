@@ -256,21 +256,34 @@ def test_verdict_order_enforces_sample_cost_stress_and_bonferroni_alpha():
     assert v == "promising" and "confirmation study needed" in text
 
 
-def test_bar_coverage_problems_allows_early_close_prior_day():
-    # Monday 2026-11-30 follows Black Friday 2026-11-27 (early close).
+def test_bar_coverage_problems_enforces_order_prior_day_and_atr14_warmup():
+    # Monday 2026-11-30 follows Black Friday 2026-11-27 (early close) -> allowed without prior full day.
     sessions = {
         "SPY": [_flat_session(date(2026, 11, 30))],
         "QQQ": [_flat_session(date(2026, 11, 30))],
     }
     assert delta_filter.bar_coverage_problems(sessions, ["2026-11-30"]) == []
-    # Tuesday 2026-12-01 needs Monday 2026-11-30 (full day) AND 2026-12-01 itself.
+    # Tuesday 2026-12-01 missing -> flagged.
     problems = delta_filter.bar_coverage_problems(sessions, ["2026-12-01"])
     assert len(problems) == 2 and all("missing full 78-bar" in p for p in problems)
     # Only 2026-12-01 present without 2026-11-30 -> missing prior day flagged.
     only_tue = {"SPY": [_flat_session(date(2026, 12, 1))], "QQQ": [_flat_session(date(2026, 12, 1))]}
     prior_problems = delta_filter.bar_coverage_problems(only_tue, ["2026-12-01"])
     assert len(prior_problems) == 2 and all("missing prior" in p for p in prior_problems)
-
+    # Both 2026-11-30 and 2026-12-01 present, but < 15 prior sessions -> ATR14 warm-up flagged!
+    two_days = {
+        "SPY": [_flat_session(date(2026, 11, 30)), _flat_session(date(2026, 12, 1))],
+        "QQQ": [_flat_session(date(2026, 11, 30)), _flat_session(date(2026, 12, 1))],
+    }
+    warmup_problems = delta_filter.bar_coverage_problems(two_days, ["2026-12-01"])
+    assert len(warmup_problems) == 2 and all("ATR14 warm-up" in p for p in warmup_problems)
+    # Unsorted or duplicate sessions -> flagged immediately.
+    unsorted = {
+        "SPY": [_flat_session(date(2026, 12, 1)), _flat_session(date(2026, 11, 30))],
+        "QQQ": [_flat_session(date(2026, 11, 30)), _flat_session(date(2026, 11, 30))],
+    }
+    order_problems = delta_filter.bar_coverage_problems(unsorted, ["2026-12-01"])
+    assert len(order_problems) == 2 and all("strictly ascending" in p for p in order_problems)
 
 def test_run_is_strictly_time_gated_below_60_sessions():
     flow: dict[str, dict[int, FlowMinute]] = {"ES": {}, "NQ": {}}
@@ -496,4 +509,135 @@ def test_unmeasured_trades_no_edge_verdict_and_missing_bar_refusal(tmp_path, mon
         "--flow-minutes", str(csv_65), "--ib", str(ib_dir),
         "--yahoo", str(tmp_path / "no-yahoo"), "--dividends", str(div_dir),
         "--out", str(tmp_path / "bad-spec"), "--allow-dirty",
+    ]) == 2
+
+
+def test_strict_iso_dates_minute_alignment_and_dst_spring_forward():
+    for bad_day in ("20261119", "2026-W47-1"):
+        with pytest.raises(ValueError, match="canonical YYYY-MM-DD"):
+            delta_filter.readiness({}, first_day=bad_day)
+        with pytest.raises(ValueError, match="canonical YYYY-MM-DD"):
+            delta_filter.readiness({}, as_of=bad_day)
+        with pytest.raises(ValueError, match="canonical YYYY-MM-DD"):
+            delta_filter.earliest_ready_day(1, bad_day)
+
+    # Non-minute-aligned timestamp is rejected by readiness() so readiness and delta_reading stay aligned.
+    bad_ms = int(ms_at("2026-11-20", OPEN_MINUTE_OF_DAY)) + 500
+    with pytest.raises(ValueError, match="non-minute-aligned"):
+        delta_filter.readiness({"ES": {bad_ms: FlowMinute("ES", bad_ms, 1.0, 10.0, 60)}, "NQ": {}})
+
+    # DST Spring Forward occurs 2027-03-14; Monday 2027-03-15 is EDT (UTC-4).
+    edt_day = "2027-03-15"
+    flow_edt = {
+        "ES": _make_flow_day(edt_day, "ES", covered_minutes=390, delta_per_minute=4.0),
+        "NQ": _make_flow_day(edt_day, "NQ", covered_minutes=390, delta_per_minute=-3.0),
+    }
+    status = delta_filter.readiness(flow_edt, as_of=edt_day)
+    assert status["qualifyingDays"] == [edt_day]
+    spy_trade = Trade("SPY", edt_day, "A", 1, 10, 11, 20, 100.0, 101.0, 99.0, 101.0, 1.0, 1.0, "target")
+    reading = delta_filter.delta_reading(spy_trade, flow_edt)
+    assert reading["measured"] is True and reading["coveredMinutes"] == 30 and reading["delta"] == 120.0
+    assert reading["agrees"] is True
+
+
+def _rule_c_session(day: date, *, winner: bool, base: float = 100.0) -> Session:
+    """Build a 78-bar session triggering Rule C (acceptance above VAH ~102.08) on bar 5, entry bar 6."""
+    bars: list[Bar] = []
+    for k in range(FULL_BARS):
+        minute = BAR_MINUTES * k
+        if k <= 5:
+            # Six closes well above prior VAH (~102.08) with high volume so developing POC is above VAH.
+            bars.append(Bar(minute, base + 2.5, base + 2.7, base + 2.4, base + 2.6, 500.0))
+        elif k == 6:
+            # Entry at open (base + 2.6). Target is ~VAH + VA_width (~105.0); stop is VAH - 0.01 (~102.07).
+            if winner:
+                bars.append(Bar(minute, base + 2.6, base + 6.0, base + 2.5, base + 5.5, 10.0))
+            else:
+                bars.append(Bar(minute, base + 2.6, base + 2.7, base + 1.5, base + 1.8, 10.0))
+        else:
+            # Rest of day stays centered at base with heavy volume so next day's prior profile stays centered.
+            bars.append(Bar(minute, base, base + 2.0, base - 2.0, base, 1000.0))
+    return Session(day, tuple(bars))
+
+
+def test_rule_c_end_to_end_and_extra_cli_negative_paths(tmp_path, monkeypatch):
+    prior_days: list[date] = []
+    probe = date(2026, 11, 19)
+    while len(prior_days) < 16:
+        if not is_closed(probe) and not is_early_close(probe):
+            prior_days.append(probe)
+        probe -= timedelta(days=1)
+    prior_days.reverse()
+
+    stream_days = _full_rth_days("2026-11-20", 65)
+    all_days: list[date] = list(prior_days)
+    cur = date(2026, 11, 20)
+    while cur <= stream_days[-1]:
+        if not is_closed(cur):
+            all_days.append(cur)
+        cur += timedelta(days=1)
+
+    stream_idx = {d: i for i, d in enumerate(stream_days)}
+    sessions = {"SPY": [], "QQQ": []}
+    flow: dict[str, dict[int, FlowMinute]] = {"ES": {}, "NQ": {}}
+    for d in all_days:
+        if is_early_close(d):
+            half = tuple(Bar(BAR_MINUTES * i, 100.0, 100.5, 99.5, 100.0, 1000.0) for i in range(42))
+            sessions["SPY"].append(Session(d, half, False, False))
+            sessions["QQQ"].append(Session(d, half, False, False))
+            continue
+        if d not in stream_idx:
+            sessions["SPY"].append(_flat_session(d))
+            sessions["QQQ"].append(_flat_session(d))
+            continue
+        winner = stream_idx[d] % 2 == 0
+        sessions["SPY"].append(_rule_c_session(d, winner=winner))
+        sessions["QQQ"].append(_rule_c_session(d, winner=winner))
+        delta_val = 20.0 if winner else -20.0
+        flow["ES"].update(_make_flow_day(d.isoformat(), "ES", covered_minutes=390, delta_per_minute=delta_val))
+        flow["NQ"].update(_make_flow_day(d.isoformat(), "NQ", covered_minutes=390, delta_per_minute=delta_val))
+
+    out = delta_filter.run(sessions, flow, permutations=1000, seed=11)
+    assert out["status"] == "completed"
+    assert out["rules"]["C"]["counts"]["kept"] >= 30
+    assert out["rules"]["C"]["counts"]["dropped"] >= 30
+    assert out["verdicts"]["C"]["verdict"] == "promising"
+    assert out["verdict"] == "promising"
+
+    # Additional CLI negative paths: --dry-run while time-gated (exit 3), dirty tree without --allow-dirty (exit 2),
+    # missing ex-dividend CSVs (exit 2), and parent rules.SPEC_SHA256 mismatch (exit 2).
+    runner = _load_runner()
+    csv_1 = tmp_path / "flow1.csv"
+    _write_flow_csv(csv_1, {s: _make_flow_day("2026-11-20", s) for s in ("ES", "NQ")})
+    assert runner.main(["--dry-run", "--flow-minutes", str(csv_1), "--out", str(tmp_path / "tg_dry")]) == 3
+
+    ib_dir = tmp_path / "ib"
+    div_dir = tmp_path / "div"
+    div_dir.mkdir()
+    for symbol in ("SPY", "QQQ"):
+        _write_bar_csv(ib_dir / symbol / "bars.csv", sessions[symbol])
+    csv_65 = tmp_path / "flow65.csv"
+    _write_flow_csv(csv_65, flow)
+
+    # Missing ex-dividend CSVs -> exit 2
+    assert runner.main([
+        "--flow-minutes", str(csv_65), "--ib", str(ib_dir), "--yahoo", str(tmp_path / "no-yahoo"),
+        "--dividends", str(div_dir), "--out", str(tmp_path / "no-div"), "--allow-dirty",
+    ]) == 2
+
+    for symbol in ("SPY", "QQQ"):
+        (div_dir / f"{symbol}.csv").write_text("ex_date,amount\n2025-01-02,1.0\n")
+
+    # Dirty git tree without --allow-dirty -> exit 2
+    monkeypatch.setattr(runner, "git_state", lambda: ("a" * 40, [" M docs/specs/strategies/order-flow-amt-delta-filter.md"]))
+    assert runner.main([
+        "--flow-minutes", str(csv_65), "--ib", str(ib_dir), "--yahoo", str(tmp_path / "no-yahoo"),
+        "--dividends", str(div_dir), "--out", str(tmp_path / "dirty"),
+    ]) == 2
+
+    # Parent rules.SPEC_SHA256 mismatch -> exit 2
+    monkeypatch.setattr(runner.rules, "SPEC_SHA256", "0" * 64)
+    assert runner.main([
+        "--flow-minutes", str(csv_65), "--ib", str(ib_dir), "--yahoo", str(tmp_path / "no-yahoo"),
+        "--dividends", str(div_dir), "--out", str(tmp_path / "bad-parent"), "--allow-dirty",
     ]) == 2

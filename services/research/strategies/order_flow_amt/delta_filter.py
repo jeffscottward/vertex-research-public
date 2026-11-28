@@ -30,7 +30,7 @@ from strategies.flow_control.study import row_stats
 from strategies.imom.data import is_closed, is_early_close, ms_at
 from strategies.noise_band import Session
 
-from . import rules
+from . import profile, rules
 from .data import SYMBOLS, FlowMinute
 from .options import OPEN_MINUTE_OF_DAY
 from .rules import BAR_MINUTES, RESULTS_HEADING, RULES, Trade
@@ -93,11 +93,18 @@ def spec_sha256(path: Path = SPEC) -> str:
     return hashlib.sha256(frozen.encode()).hexdigest()
 
 
+def _parse_iso_day(name: str, value: str) -> date:
+    parsed = date.fromisoformat(value)
+    if parsed.isoformat() != value:
+        raise ValueError(f"{name} must be canonical YYYY-MM-DD, got {value!r}")
+    return parsed
+
+
 def earliest_ready_day(remaining: int, after_day: str) -> str | None:
     """Earliest calendar date on which `remaining` additional full NYSE RTH sessions can finish after `after_day`."""
     if remaining <= 0:
         return None
-    cur = date.fromisoformat(after_day) + timedelta(days=1)
+    cur = _parse_iso_day("after_day", after_day) + timedelta(days=1)
     count = 0
     while True:
         if not is_closed(cur) and not is_early_close(cur):
@@ -108,8 +115,8 @@ def earliest_ready_day(remaining: int, after_day: str) -> str | None:
 
 
 def _validate_gate_floor(first_day: str, min_sessions: int, min_covered_minutes: int) -> None:
-    date.fromisoformat(first_day)
-    if first_day < FIRST_STREAMED_DAY:
+    parsed_first = _parse_iso_day("first_day", first_day)
+    if parsed_first < date.fromisoformat(FIRST_STREAMED_DAY):
         raise ValueError(f"first_day {first_day} is before streamed tape start {FIRST_STREAMED_DAY}")
     if min_sessions < MIN_SESSIONS:
         raise ValueError(f"min_sessions {min_sessions} is below the zero-peeking floor {MIN_SESSIONS}")
@@ -131,12 +138,14 @@ def readiness(
     """Count qualifying streamed ES+NQ RTH sessions without reading prices, trades or delta values."""
     _validate_gate_floor(first_day, min_sessions, min_covered_minutes)
     if as_of is not None:
-        date.fromisoformat(as_of)
+        _parse_iso_day("as_of", as_of)
 
     covered_by_day: dict[str, dict[str, set[int]]] = {symbol: {} for symbol in STREAM_SYMBOLS}
     all_days: set[str] = set()
     for symbol in STREAM_SYMBOLS:
         for minute_ms, row in flow.get(symbol, {}).items():
+            if minute_ms % 60_000 != 0:
+                raise ValueError(f"{symbol}: non-minute-aligned timestamp {minute_ms}")
             ts = datetime.fromtimestamp(minute_ms / 1000.0, tz=UTC)
             loc = ny_session_minute(ts)
             if loc is None:
@@ -145,7 +154,6 @@ def readiness(
             all_days.add(day)
             if row.covered_seconds >= MIN_COVERED_SECONDS:
                 covered_by_day[symbol].setdefault(day, set()).add(offset)
-
     pre_stream_days = sorted(day for day in all_days if day < first_day)
     candidate_days = sorted(day for day in all_days if day >= first_day)
 
@@ -192,22 +200,30 @@ def bar_coverage_problems(
     sessions: Mapping[str, Sequence[Session]],
     qualifying_days: Sequence[str],
 ) -> list[str]:
-    """Verify every qualifying day and its non-early-close prior trading day have full 78-bar sessions."""
+    """Verify sessions are strictly ascending with unique dates, every qualifying day and its non-early-close prior
+    trading day have full 78-bar sessions, and at least profile.ATR_SESSIONS + 1 prior sessions exist for ATR14."""
     problems: list[str] = []
+    min_atr_index = profile.ATR_SESSIONS + 1
     for symbol in SYMBOLS:
-        by_day = {session.day.isoformat(): session for session in sessions.get(symbol, ())}
+        seq = sessions.get(symbol, ())
+        if any(seq[i].day <= seq[i - 1].day for i in range(1, len(seq))):
+            problems.append(f"{symbol}: sessions are not strictly ascending with unique dates")
+            continue
+        index_by_day = {session.day.isoformat(): i for i, session in enumerate(seq)}
         missing_days: list[str] = []
         missing_prior: list[str] = []
+        missing_warmup: list[str] = []
         for day in qualifying_days:
-            cur = by_day.get(day)
-            if cur is None or not rules.tradable(cur):
+            idx = index_by_day.get(day)
+            if idx is None or not rules.tradable(seq[idx]):
                 missing_days.append(day)
                 continue
             prev = rules.previous_trading_day(date.fromisoformat(day))
             if not is_early_close(prev):
-                prev_session = by_day.get(prev.isoformat())
-                if prev_session is None or not rules.tradable(prev_session):
+                if idx < 1 or seq[idx - 1].day != prev or not rules.tradable(seq[idx - 1]):
                     missing_prior.append(prev.isoformat())
+                elif idx < min_atr_index:
+                    missing_warmup.append(day)
         if missing_days:
             sample = ", ".join(missing_days[:5])
             suffix = f" (+{len(missing_days) - 5} more)" if len(missing_days) > 5 else ""
@@ -217,6 +233,13 @@ def bar_coverage_problems(
             sample = ", ".join(unique_prior[:5])
             suffix = f" (+{len(unique_prior) - 5} more)" if len(unique_prior) > 5 else ""
             problems.append(f"{symbol}: missing prior full 78-bar sessions for {len(unique_prior)} day(s): {sample}{suffix}")
+        if missing_warmup:
+            sample = ", ".join(missing_warmup[:5])
+            suffix = f" (+{len(missing_warmup) - 5} more)" if len(missing_warmup) > 5 else ""
+            problems.append(
+                f"{symbol}: fewer than {min_atr_index} prior sessions for ATR14 warm-up on "
+                f"{len(missing_warmup)} qualifying day(s): {sample}{suffix}"
+            )
     return problems
 
 

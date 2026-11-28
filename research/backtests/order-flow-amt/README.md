@@ -59,7 +59,7 @@ ssh quantvps "docker exec vertex-postgres psql -U postgres -d vertex_research_de
 python3 research/backtests/order-flow-amt/run_delta_filter.py --check \
   --flow-minutes ~/.local/share/vertex-research-data/order-flow-amt/flow-minutes-<date>.csv
 
-# 5. Delta-filter run (once >= 60 qualifying streamed sessions exist and SPY/QQQ 5-minute bars are refreshed).
+# 5. Delta-filter run (once >= 60 qualifying streamed sessions exist; refresh SPY/QQQ 5-minute bars and dividends/{SPY,QQQ}.csv first).
 python3 research/backtests/order-flow-amt/run_delta_filter.py \
   --flow-minutes ~/.local/share/vertex-research-data/order-flow-amt/flow-minutes-<date>.csv \
   --out ~/Documents/reports/web/vertex-orderflow-amt/delta-filter-run
@@ -70,5 +70,5 @@ when the study files have uncommitted changes (`--allow-dirty` skips this check;
 row), when the IBKR bars do not end on 2026-11-06 or when an ex-dividend file is missing. The delta-filter runner
 likewise verifies both `delta_filter.SPEC_SHA256` and `rules.SPEC_SHA256`, refuses lowered floor flags (`--min-sessions`
 below 60 or `--min-covered` below 370), exits `3` below 60 qualifying streamed sessions without computing trades or
-P&L, and aborts when any qualifying session or non-early-close prior day is missing full 78-bar SPY/QQQ bars. Output:
-`results.json` and `summary.md`.
+P&L, and aborts when any qualifying session lacks full 78-bar SPY/QQQ bars, its non-early-close prior day, or the
+15-session ATR14 warm-up. Output: `results.json` and `summary.md`.
