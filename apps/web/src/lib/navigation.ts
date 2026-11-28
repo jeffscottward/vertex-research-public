@@ -57,6 +57,7 @@ import {
   Settings,
   ShieldCheck,
   ShoppingBasket,
+  Sigma,
   SlidersHorizontal,
   Sparkles,
   SpellCheck,
@@ -215,6 +216,8 @@ export const PORTAL_STRATEGY_NAVIGATION: readonly NavigationItem[] =
     { href: "/strategy-builder", icon: Blocks, label: "Strategy builder" },
     { href: "/autopilot", icon: Dna, label: "Autopilot" },
     { href: "/optimizations", icon: SlidersHorizontal, label: "Optimizations" },
+    // In this group, not Markets & Research: that group is at its 1440x900 sidebar limit.
+    { href: "/quant-lab", icon: Sigma, label: "Quant lab" },
   ]);
 
 /** Agents & Automation: agent runs and deployments. */
@@ -347,6 +350,7 @@ const VERTEX_PORTAL_ROUTE_PATHS = Object.freeze([
   "/smart-money",
   "/insider-clusters",
   "/risk-allocator",
+  "/quant-lab",
   "/markets",
   "/knowledge",
   "/optimizations",
@@ -422,6 +426,7 @@ export const OPERATOR_PORTAL_ROUTE_PATHS = Object.freeze([
   "/smart-money",
   "/insider-clusters",
   "/risk-allocator",
+  "/quant-lab",
   "/price-alerts",
   "/news",
   "/markets",

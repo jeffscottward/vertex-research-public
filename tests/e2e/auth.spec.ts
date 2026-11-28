@@ -223,6 +223,7 @@ const OPERATOR_ONLY_SIDEBAR_HREFS = [
   "/news",
   "/markets",
   "/optimizations",
+  "/quant-lab",
   "/autopilot",
   "/charts",
   "/flow",

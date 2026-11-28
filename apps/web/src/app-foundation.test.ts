@@ -304,6 +304,7 @@ describe("application navigation manifest", () => {
           "/strategy-builder",
           "/autopilot",
           "/optimizations",
+          "/quant-lab",
         ],
       ],
       [
@@ -845,6 +846,7 @@ describe("root metadata and theme contract", () => {
       "/smart-money",
       "/insider-clusters",
       "/risk-allocator",
+      "/quant-lab",
       "/markets",
       "/knowledge",
       "/optimizations",
