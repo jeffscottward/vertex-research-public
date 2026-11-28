@@ -9,6 +9,7 @@ import {
   runCalculator,
 } from "./calculators.ts";
 import { LSE_TOOLS } from "./inventory.ts";
+import { gaussian, seededRandom } from "./stats.ts";
 
 const bySection = (section: Calculator["section"]) => {
   const calculator = CALCULATORS.find((c) => c.section === section);
@@ -103,6 +104,22 @@ describe("quant lab calculators", () => {
         ? outcome.rows.map((r) => r.value).join(" | ")
         : outcome.message;
     };
+    const alternating = Array.from({ length: 20 }, (_, i) =>
+      i % 2 === 0 ? "0.01" : "-0.01"
+    ).join(" ");
+    expect(rows("garch", { returns: alternating })).toContain("grid edge");
+    const draw = gaussian(seededRandom(21));
+    const clustered: string[] = [];
+    let variance = 1e-4;
+    let previous = 0;
+    for (let i = 0; i < 600; i += 1) {
+      variance = 1e-5 + 0.15 * previous ** 2 + 0.75 * variance;
+      previous = Math.sqrt(variance) * draw();
+      clustered.push(previous.toFixed(6));
+    }
+    expect(rows("garch", { returns: clustered.join(" ") })).not.toContain(
+      "grid edge"
+    );
     expect(rows("drawdown", { returns: "0.1 -0.2 0.01" })).toContain(
       "Not recovered"
     );

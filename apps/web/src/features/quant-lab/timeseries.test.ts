@@ -70,6 +70,37 @@ describe("GARCH(1,1)", () => {
     expect(Number.isFinite(r.logLikelihood)).toBe(true);
   });
 
+  it("flags a fit on the grid edge and accepts one inside it", () => {
+    const flatVariance = Array.from({ length: 40 }, (_, i) =>
+      i % 2 === 0 ? 0.01 : -0.01
+    );
+    expect(fitGarch(flatVariance, 1)).toMatchObject({
+      alpha: 0,
+      beta: 0,
+      onGridEdge: true,
+    });
+    const draw = gaussian(seededRandom(21));
+    const clustered: number[] = [];
+    let variance = 1e-4;
+    let previous = 0;
+    for (let i = 0; i < 600; i += 1) {
+      variance = 1e-5 + 0.15 * previous ** 2 + 0.75 * variance;
+      previous = Math.sqrt(variance) * draw();
+      clustered.push(previous);
+    }
+    const fit = fitGarch(clustered, 1);
+    expect(fit.onGridEdge).toBe(false);
+    expect(fit.alpha + fit.beta).toBeGreaterThan(0.6);
+  });
+
+  it("rejects bad forecast steps", () => {
+    expect(() => fitGarch(whiteNoise, 0)).toThrow("forecast steps");
+    expect(() => fitGarch(whiteNoise, 251)).toThrow("1 to 250");
+    expect(() => autoregression([1, 3, 2, 4, 3], 2.5)).toThrow(
+      "forecast steps"
+    );
+  });
+
   it("rejects short or constant returns", () => {
     expect(() => fitGarch([0.1, 0.2], 1)).toThrow("at least 10");
     expect(() =>
@@ -85,7 +116,15 @@ describe("Dickey-Fuller", () => {
   it("rejects a unit root for white noise but not for a random walk", () => {
     expect(dickeyFuller(whiteNoise).stationaryAt5Percent).toBe(true);
     expect(dickeyFuller(randomWalk).stationaryAt5Percent).toBe(false);
-    expect(dickeyFuller(whiteNoise).criticalValues["5%"]).toBe(-2.86);
+    // MacKinnon (2010) finite-sample values: T = 199 here; T = 19 for a 20-point series.
+    expect(dickeyFuller(whiteNoise).criticalValues["5%"]).toBeCloseTo(
+      -2.876,
+      3
+    );
+    const short = dickeyFuller(randomWalk.slice(0, 20)).criticalValues;
+    expect(short["1%"]).toBeCloseTo(-3.821, 3);
+    expect(short["5%"]).toBeCloseTo(-3.0254, 3);
+    expect(short["10%"]).toBeCloseTo(-2.6555, 3);
   });
 
   it("handles a perfect fit and rejects short data", () => {
@@ -115,6 +154,25 @@ describe("walk-forward windows", () => {
       trainSize: 4,
     });
     expect(anchored.every((w) => w.trainStart === 0)).toBe(true);
+  });
+
+  it("caps the number of folds", () => {
+    expect(() =>
+      walkForwardWindows({
+        anchored: false,
+        length: 1_000_000,
+        testSize: 1,
+        trainSize: 10,
+      })
+    ).toThrow("more than 500 folds");
+    expect(
+      walkForwardWindows({
+        anchored: false,
+        length: 510,
+        testSize: 1,
+        trainSize: 10,
+      })
+    ).toHaveLength(500);
   });
 
   it("rejects bad sizes", () => {

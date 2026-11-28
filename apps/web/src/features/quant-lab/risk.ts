@@ -12,6 +12,9 @@ import {
   stdev,
 } from "./stats.ts";
 
+/** Simulation count cap, so a typo cannot freeze the browser tab. */
+export const MAX_SIMULATIONS = 100_000;
+
 export type VarMethodResult = Readonly<{
   /** Loss threshold as a positive fraction of value (0.02 = 2%). */
   valueAtRisk: number;
@@ -75,8 +78,14 @@ export const valueAtRisk = (input: VarInput): VarReport => {
   if (horizonDays > returns.length) {
     throw new RangeError("horizon is longer than the return series");
   }
-  if (!Number.isInteger(simulations) || simulations < 100) {
-    throw new RangeError("simulations must be a whole number ≥ 100");
+  if (
+    !Number.isInteger(simulations) ||
+    simulations < 100 ||
+    simulations > MAX_SIMULATIONS
+  ) {
+    throw new RangeError(
+      `simulations must be a whole number from 100 to ${MAX_SIMULATIONS}`
+    );
   }
   const mu = mean(returns) * horizonDays;
   const sigma = stdev(returns) * Math.sqrt(horizonDays);

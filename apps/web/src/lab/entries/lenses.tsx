@@ -22,8 +22,8 @@ import { MarketContextPage } from "../../components/portal/market-context-page.t
 import type { MarketContextGateway } from "../../components/portal/market-context-workspace.tsx";
 import type { MarketFeedsGateway } from "../../components/portal/market-feeds-workspace.tsx";
 import type { MarketRegimeGateway } from "../../components/portal/market-regime-section.tsx";
-import type { ResearchLensesGateway } from "../../components/portal/research-lenses-client.ts";
 import { QuantLabWorkspace } from "../../components/portal/quant-lab-workspace.tsx";
+import type { ResearchLensesGateway } from "../../components/portal/research-lenses-client.ts";
 import type { RiskAllocatorGateway } from "../../components/portal/risk-allocator-client.ts";
 import { parseRiskAllocatorParams } from "../../components/portal/risk-allocator-params.ts";
 import {

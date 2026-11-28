@@ -84,6 +84,9 @@ describe("efficient frontier", () => {
     expect(() =>
       efficientFrontier([a, b], { ...options, samples: 10.5 })
     ).toThrow("samples");
+    expect(() =>
+      efficientFrontier([a, b], { ...options, samples: 20_001 })
+    ).toThrow("20000");
   });
 });
 
@@ -98,6 +101,17 @@ describe("risk parity", () => {
 
   it("stops at once when inverse volatility is already equal risk", () => {
     expect(riskParity([a, a.map((x) => x * 2)]).iterations).toBe(0);
+  });
+
+  it("converges when an asset hedges the others", () => {
+    const r = riskParity([a, b, c]);
+    expect(Math.min(...r.equalRiskContribution)).toBeGreaterThan(0);
+    for (const share of r.riskContributions)
+      expect(share).toBeCloseTo(1 / 3, 6);
+  });
+
+  it("throws when the sweep budget runs out", () => {
+    expect(() => riskParity([a, b, c], 0)).toThrow("did not converge");
   });
 
   it("rejects a flat asset", () => {

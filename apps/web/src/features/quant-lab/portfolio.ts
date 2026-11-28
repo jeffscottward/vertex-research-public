@@ -48,6 +48,9 @@ export const portfolioVariance = (
   weights: readonly number[]
 ): number => sum(covTimes(cov, weights).map((x, i) => x * at(weights, i)));
 
+/** Sampled-portfolio cap, so a typo cannot freeze the browser tab. */
+export const MAX_SAMPLES = 20_000;
+
 export type FrontierPoint = Readonly<{
   weights: readonly number[];
   /** Annualised expected return and volatility. */
@@ -77,8 +80,10 @@ export const efficientFrontier = (
 ): FrontierReport => {
   const cov = covarianceMatrix(series);
   const { buckets, periodsPerYear, riskFree, samples, seed } = options;
-  if (!Number.isInteger(samples) || samples < 10) {
-    throw new RangeError("samples must be a whole number ≥ 10");
+  if (!Number.isInteger(samples) || samples < 10 || samples > MAX_SAMPLES) {
+    throw new RangeError(
+      `samples must be a whole number from 10 to ${MAX_SAMPLES}`
+    );
   }
   const means = series.map((xs) => mean(xs));
   const random = seededRandom(seed);
@@ -148,8 +153,15 @@ export type RiskParityReport = Readonly<{
   iterations: number;
 }>;
 
-/** Inverse-volatility and equal-risk-contribution (ERC) weights, long-only, summing to 1. */
-export const riskParity = (series: Matrix): RiskParityReport => {
+/**
+ * Inverse-volatility and equal-risk-contribution (ERC) weights, long-only, summing to 1.
+ * ERC uses cyclical coordinate descent on ½·xᵀΣx − b·Σ ln xᵢ (b = 1/n), which is convex and
+ * converges even when an asset hedges the others; it throws if `maxSweeps` is not enough.
+ */
+export const riskParity = (
+  series: Matrix,
+  maxSweeps = 10_000
+): RiskParityReport => {
   const cov = covarianceMatrix(series);
   const vols = series.map((xs) => stdev(xs));
   if (vols.some((v) => v === 0)) {
@@ -159,24 +171,31 @@ export const riskParity = (series: Matrix): RiskParityReport => {
   }
   const inverse = vols.map((v) => 1 / v);
   const inverseTotal = sum(inverse);
-  const inverseVolatility = inverse.map((x) => x / inverseTotal);
-  let weights = [...inverseVolatility];
-  let iterations = 0;
+  const inverseVolatility = inverse.map((v) => v / inverseTotal);
   const contributions = (w: readonly number[]) => {
     const marginal = covTimes(cov, w);
     const total = sum(marginal.map((m, i) => m * at(w, i)));
     return marginal.map((m, i) => (m * at(w, i)) / total);
   };
   const target = 1 / series.length;
-  for (; iterations < 500; iterations += 1) {
-    const rc = contributions(weights);
-    if (rc.every((c) => Math.abs(c - target) < 1e-10)) break;
-    const next = weights.map(
-      (w, i) => w * Math.sqrt(target / Math.max(at(rc, i), 1e-12))
-    );
-    const total = sum(next);
-    weights = next.map((w) => w / total);
+  const x = [...inverseVolatility];
+  let iterations = 0;
+  while (!contributions(x).every((c) => Math.abs(c - target) < 1e-9)) {
+    if (iterations === maxSweeps) {
+      throw new RangeError("risk parity did not converge");
+    }
+    for (let i = 0; i < x.length; i += 1) {
+      const covRow = row(cov, i);
+      const variance = at(covRow, i);
+      const cross = sum(covRow.map((c, j) => (i === j ? 0 : c * at(x, j))));
+      x[i] =
+        (-cross + Math.sqrt(cross * cross + 4 * variance * target)) /
+        (2 * variance);
+    }
+    iterations += 1;
   }
+  const total = sum(x);
+  const weights = x.map((w) => w / total);
   return {
     equalRiskContribution: weights,
     inverseVolatility,

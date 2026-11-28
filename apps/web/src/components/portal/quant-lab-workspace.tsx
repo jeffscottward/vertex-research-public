@@ -49,6 +49,9 @@ const CalculatorPanel = ({
         <div className="grid gap-3 sm:grid-cols-2">
           {calculator.fields.map((f) => {
             const id = `${calculator.section}-${f.key}`;
+            const hintId = `${id}-hint`;
+            const describedBy =
+              f.hint === undefined ? {} : { "aria-describedby": hintId };
             const update = (value: string) =>
               setValues((current) => ({ ...current, [f.key]: value }));
             return (
@@ -64,12 +67,14 @@ const CalculatorPanel = ({
                 {f.kind === "series" ? (
                   <Textarea
                     className="min-h-20 font-mono text-xs"
+                    {...describedBy}
                     id={id}
                     onChange={(event) => update(event.target.value)}
                     value={values[f.key]}
                   />
                 ) : (
                   <Input
+                    {...describedBy}
                     id={id}
                     inputMode="decimal"
                     onChange={(event) => update(event.target.value)}
@@ -77,13 +82,15 @@ const CalculatorPanel = ({
                   />
                 )}
                 {f.hint === undefined ? null : (
-                  <p className="text-muted-foreground text-xs">{f.hint}</p>
+                  <p className="text-muted-foreground text-xs" id={hintId}>
+                    {f.hint}
+                  </p>
                 )}
               </div>
             );
           })}
         </div>
-        <div aria-live="polite">
+        <div>
           {outcome.ok ? (
             <dl className="grid gap-2 text-sm" data-slot="quant-lab-results">
               {outcome.rows.map((r) => (
@@ -101,7 +108,7 @@ const CalculatorPanel = ({
           ) : (
             <p
               className="rounded-md border border-destructive/50 px-3 py-2 text-sm"
-              role="alert"
+              role="status"
             >
               {outcome.message}
             </p>

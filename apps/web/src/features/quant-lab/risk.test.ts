@@ -74,6 +74,9 @@ describe("value at risk", () => {
     expect(() => valueAtRisk({ ...base, simulations: 100.5 })).toThrow(
       "simulations"
     );
+    expect(() => valueAtRisk({ ...base, simulations: 100_001 })).toThrow(
+      "100000"
+    );
   });
 });
 

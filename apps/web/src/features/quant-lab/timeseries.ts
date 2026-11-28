@@ -57,6 +57,19 @@ const ols = (x: readonly number[], y: readonly number[]): Regression => {
   return { intercept, slope, slopeStdError: Math.sqrt(sigma2 / sxx) };
 };
 
+/** Forecast horizons are capped so a typo cannot freeze the browser tab. */
+export const MAX_FORECAST_STEPS = 250;
+/** Walk-forward plans are capped for the same reason. */
+export const MAX_WALK_FORWARD_FOLDS = 500;
+
+const checkSteps = (steps: number): void => {
+  if (!Number.isInteger(steps) || steps < 1 || steps > MAX_FORECAST_STEPS) {
+    throw new RangeError(
+      `forecast steps must be a whole number from 1 to ${MAX_FORECAST_STEPS}`
+    );
+  }
+};
+
 export type ArReport = Readonly<{
   intercept: number;
   phi: number;
@@ -71,6 +84,7 @@ export const autoregression = (
   steps: number
 ): ArReport => {
   if (series.length < 4) throw new RangeError("AR(1) needs at least 4 values");
+  checkSteps(steps);
   const { intercept, slope: phi } = ols(series.slice(0, -1), series.slice(1));
   const forecast: number[] = [];
   let last = series.at(-1) as number;
@@ -93,6 +107,8 @@ export type GarchReport = Readonly<{
   /** Unconditional (long-run) variance omega / (1 - alpha - beta). */
   longRunVariance: number;
   logLikelihood: number;
+  /** True when the best grid point is on the grid edge (beta 0 or alpha 0.30), so the fit may be weak. */
+  onGridEdge: boolean;
   /** Conditional variance at each observed step, then the forecast. */
   conditionalVariance: readonly number[];
   forecastVariance: readonly number[];
@@ -112,21 +128,24 @@ const garchPath = (
   return path;
 };
 
-/** GARCH(1,1) by a grid search of the Gaussian likelihood with variance targeting (omega from the sample variance). */
+/** GARCH(1,1) by a grid search (alpha 0-0.30, beta 0-0.99, step 0.01, alpha + beta < 0.999) of the Gaussian likelihood with variance targeting (omega from the sample variance). */
 export const fitGarch = (
   returns: readonly number[],
   steps: number
 ): GarchReport => {
   if (returns.length < 10)
     throw new RangeError("GARCH needs at least 10 returns");
+  checkSteps(steps);
   const m = mean(returns);
   const centred = returns.map((r) => r - m);
   const sampleVariance = sum(centred.map((r) => r * r)) / centred.length;
   if (returns.every((r) => r === returns[0]))
     throw new RangeError("the series is constant");
   let best = { alpha: 0, beta: 0, ll: Number.NEGATIVE_INFINITY };
-  for (let a = 0.01; a < 0.31; a += 0.01) {
-    for (let b = 0.5; a + b < 0.999; b += 0.01) {
+  for (let ai = 0; ai <= 30; ai += 1) {
+    const a = ai / 100;
+    for (let bi = 0; a + bi / 100 < 0.999; bi += 1) {
+      const b = bi / 100;
       const omega = sampleVariance * (1 - a - b);
       const path = garchPath(centred, omega, a, b, sampleVariance);
       const ll =
@@ -165,13 +184,14 @@ export const fitGarch = (
     logLikelihood: best.ll,
     longRunVariance: sampleVariance,
     omega,
+    onGridEdge: beta === 0 || alpha === 0.3,
   };
 };
 
 export type StationarityReport = Readonly<{
   /** t-statistic of gamma in Δy_t = a + gamma * y_{t-1} + e. */
   statistic: number;
-  /** MacKinnon asymptotic critical values for the test with a constant. */
+  /** MacKinnon (2010) finite-sample critical values for the test with a constant, T = n - 1. */
   criticalValues: Readonly<{ "1%": number; "5%": number; "10%": number }>;
   /** True when the statistic is below the 5% critical value (reject the unit root). */
   stationaryAt5Percent: boolean;
@@ -186,7 +206,14 @@ export const dickeyFuller = (series: readonly number[]): StationarityReport => {
   const { slope, slopeStdError } = ols(lagged, diffs);
   const statistic =
     slopeStdError === 0 ? Number.NEGATIVE_INFINITY : slope / slopeStdError;
-  const criticalValues = { "1%": -3.43, "5%": -2.86, "10%": -2.57 } as const;
+  const t = series.length - 1;
+  const mackinnon = (a: number, b: number, c: number) =>
+    a + b / t + c / (t * t);
+  const criticalValues = {
+    "1%": mackinnon(-3.430_35, -6.5393, -16.786),
+    "5%": mackinnon(-2.861_54, -2.8903, -4.234),
+    "10%": mackinnon(-2.566_77, -1.5384, -2.809),
+  };
   return {
     criticalValues,
     stationaryAt5Percent: statistic < criticalValues["5%"],
@@ -217,6 +244,11 @@ export const walkForwardWindows = (
   ) {
     throw new RangeError(
       "length, train and test sizes must be whole numbers > 0"
+    );
+  }
+  if (Math.floor((length - trainSize) / testSize) > MAX_WALK_FORWARD_FOLDS) {
+    throw new RangeError(
+      `the plan would have more than ${MAX_WALK_FORWARD_FOLDS} folds`
     );
   }
   const windows: WalkForwardWindow[] = [];

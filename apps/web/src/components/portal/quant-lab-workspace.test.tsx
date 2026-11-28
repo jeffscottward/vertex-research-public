@@ -85,7 +85,7 @@ describe("QuantLabWorkspace", () => {
     expect(section.textContent).toContain("Full Kelly");
     expect(section.textContent).toContain("33.33%");
     await typeInto(win, "abc");
-    expect(section.querySelector('[role="alert"]')?.textContent).toBe(
+    expect(section.querySelector('[role="status"]')?.textContent).toBe(
       "Win rate must be a number."
     );
 
@@ -96,6 +96,16 @@ describe("QuantLabWorkspace", () => {
     if (returns === null) throw new Error("missing series");
     await typeInto(returns, "1% -2% 0.5%");
     expect(vaR.textContent).toContain("Historical");
+    const hint = vaR.querySelector("#value-at-risk-returns-hint");
+    expect(returns.getAttribute("aria-describedby")).toBe(
+      "value-at-risk-returns-hint"
+    );
+    expect(hint?.textContent).toContain("Space or comma separated");
+    expect(
+      vaR
+        .querySelector("#value-at-risk-confidence")
+        ?.hasAttribute("aria-describedby")
+    ).toBe(false);
   });
 
   it("lists every LSE tool with its Vertex home", async () => {

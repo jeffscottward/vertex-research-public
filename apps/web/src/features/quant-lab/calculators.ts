@@ -371,7 +371,7 @@ export const CALCULATORS: readonly Calculator[] = Object.freeze([
         { label: "AR(1) forecast", value: list(ar.forecast, (x) => pct(x, 3)) },
         {
           label: "GARCH alpha · beta",
-          value: `${fixed(g.alpha, 2)} · ${fixed(g.beta, 2)}`,
+          value: `${fixed(g.alpha, 2)} · ${fixed(g.beta, 2)}${g.onGridEdge ? " (grid edge: weak fit)" : ""}`,
         },
         {
           label: "Forecast daily vol",
@@ -384,7 +384,7 @@ export const CALCULATORS: readonly Calculator[] = Object.freeze([
       ];
     },
     description:
-      "AR(1) mean forecast and GARCH(1,1) volatility forecast fitted by likelihood.",
+      "AR(1) mean forecast fitted by least squares and GARCH(1,1) volatility forecast fitted by grid likelihood.",
     fields: [
       returnsField("returns", "Daily returns", SAMPLE_RETURNS_A),
       field("steps", "Forecast steps", "5"),
@@ -430,11 +430,11 @@ export const CALCULATORS: readonly Calculator[] = Object.freeze([
       }
       return windows.map((w) => ({
         label: `Fold ${w.fold}`,
-        value: `train ${w.trainStart}–${w.trainEnd} · test ${w.testStart}–${w.testEnd}`,
+        value: `train ${w.trainStart}–${w.trainEnd - 1} · test ${w.testStart}–${w.testEnd - 1}`,
       }));
     },
     description:
-      "Train and test windows for out-of-sample validation, anchored or sliding.",
+      "Train and test windows (inclusive point ranges) for out-of-sample validation, anchored or sliding.",
     fields: [
       field("length", "Data points", "1000"),
       field("train", "Train size", "500"),

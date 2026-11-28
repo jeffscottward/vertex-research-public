@@ -28,10 +28,10 @@ The source of truth is `LSE_TOOLS` in `apps/web/src/features/quant-lab/inventory
 |Position sizing|Quant lab: Kelly, fractional Kelly, fixed-fractional, volatility target|
 |Correlation matrix; correlation and portfolio risk|Quant lab: Pearson matrix|
 |Efficient frontier; Modern Portfolio Theory|Quant lab: long-only sampled frontier, min-variance and max-Sharpe|
-|Risk parity|Quant lab: inverse volatility and equal risk contribution|
+|Risk parity|Quant lab: inverse volatility and equal risk contribution (convex coordinate descent; works with hedging assets)|
 |Kalman filter|Quant lab: local-level filter|
-|ARIMA and GARCH|Quant lab: AR(1) and GARCH(1,1) likelihood fit with forecasts|
-|Stationarity|Quant lab: Dickey-Fuller with MacKinnon critical values|
+|ARIMA and GARCH|Quant lab: AR(1) by least squares; GARCH(1,1) by grid likelihood, flagged when the fit is on the grid edge|
+|Stationarity|Quant lab: Dickey-Fuller with MacKinnon (2010) finite-sample critical values|
 |Walk-forward analysis|Quant lab: anchored or sliding fold plan|
 |Moneyness, intrinsic and time value|Quant lab: Black-Scholes-Merton prices and greeks|
 |Put-call parity|Quant lab: parity gap, conversion or reversal (before costs)|
@@ -54,6 +54,7 @@ The source of truth is `LSE_TOOLS` in `apps/web/src/features/quant-lab/inventory
 - **Registry:** `calculators.ts` binds each section to its fields, defaults (fictional sample data) and result rows. `runCalculator` turns input errors into an alert; any other error still throws.
 - **UI:** `components/portal/quant-lab-workspace.tsx`, one `Panel` per calculator with labelled fields, live results (`aria-live`), anchor navigation, and the coverage table. Design-system tokens only; light, dark and system themes.
 - **Randomness:** simulations use a seeded generator, so results repeat for the same inputs.
+- **Bounds:** results recompute on every keystroke, so loop sizes are capped: 100,000 Monte Carlo paths, 20,000 sampled portfolios, 250 forecast steps and 500 walk-forward folds. A larger value shows a message instead of freezing the tab.
 
 ## Data gaps
 
@@ -66,9 +67,20 @@ These LSE tools need a feed Vertex does not have. Adding one is a provider decis
 
 ## Review
 
-A fresh-context reviewer read this plan and the diff. The EGM plugin is not installed in the Boat sandbox that ran this card, so the review followed the EGM rubric by hand (scope, safety, correctness, tests, docs) instead of the `egm-review` skill. Findings and fixes are in the PR.
+The EGM plugin is not installed in the Boat sandbox that ran this card, so the plan and diff review followed the EGM rubric by hand (scope, safety, correctness, tests, docs) with a fresh-context reviewer agent instead of the `egm-review` skill.
+
+Round 1 found 2 major, 4 minor and 2 nit findings. All 8 were fixed:
+
+1. The equal-risk-contribution loop failed when an asset hedges the others (the default sample does). It now uses convex coordinate descent and throws if it does not converge.
+2. Unbounded loop sizes could freeze the tab. They are now capped (see Design).
+3. Import order in the UI lab entry.
+4. Dickey-Fuller used asymptotic critical values on short series. It now uses MacKinnon finite-sample values.
+5. Hints are linked with `aria-describedby`; input errors use `role="status"`, and the results list is no longer a live region.
+6. Walk-forward ranges are shown inclusive.
+7. The GARCH grid now starts at 0 and flags a fit on its edge.
+8. This document now says how AR(1) is fitted and records the review.
 
 ## Verification
 
 - `pnpm exec vitest run apps/web/src/features/quant-lab apps/web/src/components/portal/quant-lab-workspace.test.tsx "apps/web/src/app/(portal)/quant-lab" apps/web/src/lab` passes; the new files are at 100% statements, branches, functions and lines.
-- Reference values are checked in tests: BSM at-the-money call 10.4506 and put 5.5735, normal quantiles, Kelly 25% at p = 0.55 and b = 1.5, Dickey-Fuller rejects white noise and keeps a random walk.
+- Reference values are checked in tests: BSM at-the-money call 10.4506 and put 5.5735, normal quantiles, Kelly 25% at p = 0.55 and b = 1.5, Dickey-Fuller rejects white noise and keeps a random walk, ERC risk shares are 1/3 each with a hedging asset.
