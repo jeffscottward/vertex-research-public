@@ -84,6 +84,7 @@ const PORTAL_NAVIGATION_HREFS = [
   "/congress-trades",
   "/smart-money",
   "/risk-allocator",
+  "/quant-lab",
   "/markets",
   "/library",
   "/academy",

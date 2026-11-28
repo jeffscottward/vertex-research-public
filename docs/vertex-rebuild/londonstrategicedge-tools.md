@@ -49,7 +49,7 @@ The source of truth is `LSE_TOOLS` in `apps/web/src/features/quant-lab/inventory
 
 ## Design
 
-- **Route:** `/quant-lab` in the portal, listed under Markets & Research next to the risk allocator, with a UI lab entry.
+- **Route:** `/quant-lab` in the portal. In the sidebar it shares a collapsible "Risk and quant tools" entry with the risk allocator (Markets & Research), so the sidebar still fits a 1440x900 window. It also has a UI lab entry.
 - **Math:** pure functions in `apps/web/src/features/quant-lab/` (`stats`, `risk`, `portfolio`, `timeseries`, `options`, `models`). Each validates input and throws `RangeError` with a plain message.
 - **Registry:** `calculators.ts` binds each section to its fields, defaults (fictional sample data) and result rows. `runCalculator` turns input errors into a status message; any other error still throws.
 - **UI:** `components/portal/quant-lab-workspace.tsx`, one `Panel` per calculator with labelled fields and linked hints, an always-present `role="status"` region for input errors, anchor navigation, and the coverage table. Design-system tokens only; light, dark and system themes.

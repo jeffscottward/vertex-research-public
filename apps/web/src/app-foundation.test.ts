@@ -113,6 +113,7 @@ import {
   PORTAL_OVERVIEW_NAVIGATION,
   PORTAL_PORTFOLIO_NAVIGATION,
   PORTAL_RESEARCH_NAVIGATION,
+  PORTAL_RISK_TOOLS,
   PORTAL_SIDEBAR_GROUPS,
   PORTAL_SMART_MONEY,
   PORTAL_STRATEGY_NAVIGATION,
@@ -336,6 +337,12 @@ describe("application navigation manifest", () => {
         smartStart + PORTAL_SMART_MONEY.hrefs.length
       )
     ).toEqual([...PORTAL_SMART_MONEY.hrefs]);
+    // The same for the "Risk and quant tools" entry in Markets & Research.
+    expect(PORTAL_RISK_TOOLS.label).toBe("Risk and quant tools");
+    const riskStart = researchHrefs.indexOf("/risk-allocator");
+    expect(
+      researchHrefs.slice(riskStart, riskStart + PORTAL_RISK_TOOLS.hrefs.length)
+    ).toEqual([...PORTAL_RISK_TOOLS.hrefs]);
     expect(PORTAL_NAVIGATION).toEqual([
       ...PORTAL_OVERVIEW_NAVIGATION,
       ...PORTAL_PORTFOLIO_NAVIGATION,
