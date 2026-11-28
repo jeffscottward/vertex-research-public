@@ -2,6 +2,7 @@
 // Used by: apps/web/src/components/portal/quant-lab-workspace.tsx.
 // See: apps/web/src/features/quant-lab/inventory.ts (which LSE tool each section replaces).
 // Every calculator runs in the browser on numbers the user types; none reads account, order or engine data.
+import { hestonSurface } from "./heston.ts";
 import type { QuantLabSection } from "./inventory.ts";
 import { avellanedaStoikov, classificationMetrics } from "./models.ts";
 import { blackScholes, gammaScalping, putCallParity } from "./options.ts";
@@ -578,6 +579,59 @@ export const CALCULATORS: readonly Calculator[] = Object.freeze([
     ],
     section: "market-making",
     title: "Avellaneda-Stoikov quotes",
+  },
+  {
+    compute: (v) => {
+      const strikes = readSeries(v, "strikes", "Strikes");
+      const days = readSeries(v, "days", "Expiries (days)");
+      const surface = hestonSurface(
+        {
+          correlation: readNumber(v, "rho", "Correlation"),
+          dividendYield: readNumber(v, "dividend", "Dividend yield"),
+          initialVariance: readNumber(v, "v0", "Initial variance"),
+          longRunVariance: readNumber(v, "theta", "Long-run variance"),
+          meanReversion: readNumber(v, "kappa", "Mean reversion"),
+          rate: readNumber(v, "rate", "Risk-free rate"),
+          spot: readNumber(v, "spot", "Spot"),
+          volOfVol: readNumber(v, "xi", "Vol of vol"),
+        },
+        strikes,
+        days
+      );
+      return [
+        {
+          label: "Feller condition (2κθ > ξ²)",
+          value: surface.fellerSatisfied
+            ? "Met: variance stays above 0"
+            : "Not met: variance can touch 0",
+        },
+        ...surface.rows.map((row) => ({
+          label: `Implied vol, ${row.days} days`,
+          value: row.vols
+            .map(
+              (vol, i) =>
+                `K${surface.strikes[i]} ${vol === null ? "—" : pct(vol, 1)}`
+            )
+            .join(" · "),
+        })),
+      ];
+    },
+    description:
+      "Heston (1993) stochastic-volatility prices turned into a Black-Scholes implied-volatility surface over strikes and expiries. — marks a price under 0.01% of spot.",
+    fields: [
+      field("spot", "Spot", "100"),
+      field("rate", "Risk-free rate (annual)", "0.03"),
+      field("dividend", "Dividend yield (annual)", "0"),
+      field("v0", "Initial variance v₀", "0.04"),
+      field("kappa", "Mean reversion κ", "2"),
+      field("theta", "Long-run variance θ", "0.04"),
+      field("xi", "Vol of vol ξ", "0.3"),
+      field("rho", "Correlation ρ", "-0.7"),
+      field("strikes", "Strikes", "80 90 100 110 120", "series"),
+      field("days", "Expiries (days)", "30 90 365", "series"),
+    ],
+    section: "heston",
+    title: "Heston volatility surface",
   },
   {
     compute: (v) => {

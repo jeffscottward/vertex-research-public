@@ -35,7 +35,7 @@ describe("quant lab calculators", () => {
     expect(new Set(sections).size).toBe(sections.length);
     for (const tool of LSE_TOOLS) {
       if (tool.home.kind === "quant-lab")
-        expect(sections).toContain(tool.home.section);
+        expect([...sections, "yield-curve"]).toContain(tool.home.section);
     }
     expect(new Set(LSE_TOOLS.map((t) => t.lsePath)).size).toBe(
       LSE_TOOLS.length
@@ -133,6 +133,10 @@ describe("quant lab calculators", () => {
       })
     ).toContain("Stationary (unit root rejected)");
     expect(rows("stationarity", {})).toContain("Not shown stationary");
+    expect(rows("heston", {})).toContain("Met: variance stays above 0");
+    const wild = rows("heston", { days: "7", strikes: "100 1000", xi: "1" });
+    expect(wild).toContain("Not met");
+    expect(wild).toContain("K1000 —");
     expect(rows("parity", {})).toContain("Conversion");
     expect(rows("parity", { call: "2.5" })).toContain("Reversal");
     expect(

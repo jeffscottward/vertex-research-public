@@ -23,6 +23,7 @@ import type { MarketContextGateway } from "../../components/portal/market-contex
 import type { MarketFeedsGateway } from "../../components/portal/market-feeds-workspace.tsx";
 import type { MarketRegimeGateway } from "../../components/portal/market-regime-section.tsx";
 import { QuantLabWorkspace } from "../../components/portal/quant-lab-workspace.tsx";
+import type { YieldCurveGateway } from "../../components/portal/quant-lab-yield-curve.tsx";
 import type { ResearchLensesGateway } from "../../components/portal/research-lenses-client.ts";
 import type { RiskAllocatorGateway } from "../../components/portal/risk-allocator-client.ts";
 import { parseRiskAllocatorParams } from "../../components/portal/risk-allocator-params.ts";
@@ -160,13 +161,49 @@ const labMarketRegimeGateway: MarketRegimeGateway = {
   get: () => Promise.resolve(LAB_MARKET_REGIME),
 };
 
+/** Fictional Treasury yields (percent): latest, then a year earlier. */
+const LAB_TREASURY: readonly (readonly [string, number, number])[] = [
+  ["UST1M", 4.31, 5.52],
+  ["UST3M", 4.22, 5.45],
+  ["UST6M", 4.05, 5.3],
+  ["UST1Y", 3.86, 5.02],
+  ["UST2Y", 3.62, 4.71],
+  ["UST5Y", 3.71, 4.38],
+  ["UST10Y", 4.12, 4.45],
+  ["UST30Y", 4.58, 4.63],
+];
+
+const labYieldCurveGateway: YieldCurveGateway = {
+  macro: (from) =>
+    Promise.resolve({
+      from,
+      series: LAB_TREASURY.map(([id, latest, yearAgo]) => ({
+        firstDate: labDaysAgo(366),
+        frequency: "daily",
+        id,
+        lastDate: labDaysAgo(1),
+        name: `${id} (fake)`,
+        pointCount: 2,
+        points: [
+          { date: labDaysAgo(366), value: yearAgo },
+          { date: labDaysAgo(1), value: latest },
+        ],
+        source: "lab",
+        unit: "percent",
+        updatedAt: LAB_NOW,
+      })),
+    }),
+};
+
 const GROUP = "Markets & Research";
 
 export const LENSES_LAB_ENTRIES: readonly LabEntry[] = [
   {
     group: GROUP,
     id: "quant-lab",
-    render: () => <QuantLabWorkspace />,
+    render: () => (
+      <QuantLabWorkspace gateway={labYieldCurveGateway} now={() => LAB_NOW} />
+    ),
     route: "/quant-lab",
     title: "Quant lab",
   },

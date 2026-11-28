@@ -18,6 +18,7 @@ import {
 import Link from "next/link";
 import { useState } from "react";
 
+import { createBrowserOpenbbGateway } from "../../features/openbb/gateway.ts";
 import {
   CALCULATORS,
   type Calculator,
@@ -28,6 +29,10 @@ import {
   LSE_TOOLS,
   type ToolHome,
 } from "../../features/quant-lab/inventory.ts";
+import {
+  QuantLabYieldCurve,
+  type YieldCurveGateway,
+} from "./quant-lab-yield-curve.tsx";
 
 const CalculatorPanel = ({
   calculator,
@@ -138,58 +143,77 @@ const homeCell = (home: ToolHome) => {
       </Link>
     );
   }
+  if (home.kind === "not-rebuilt") {
+    return (
+      <span className="text-muted-foreground">Not rebuilt: {home.note}</span>
+    );
+  }
   return <span className="text-muted-foreground">Data gap: {home.note}</span>;
 };
 
-export const QuantLabWorkspace = () => (
-  <div className="space-y-6">
-    <PageHeader
-      description="Research calculators for risk, portfolios, time series, options theory and model checks. Every result is computed in your browser from the numbers you type; nothing reads accounts or places orders."
-      title="Quant lab"
-    />
-    <nav aria-label="Quant lab calculators">
-      <ul className="flex list-none flex-wrap gap-2 p-0">
-        {CALCULATORS.map((c) => (
-          <li key={c.section}>
-            <a
-              className="inline-flex min-h-11 items-center rounded-md border px-3 text-sm hover:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring/50"
-              href={`#${c.section}`}
-            >
-              {c.title}
+const NAV_LINK_CLASS =
+  "inline-flex min-h-11 items-center rounded-md border px-3 text-sm hover:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring/50";
+
+const systemNow = () => new Date();
+
+export const QuantLabWorkspace = ({
+  gateway: supplied,
+  now = systemNow,
+}: Readonly<{ gateway?: YieldCurveGateway; now?: () => Date }>) => {
+  const [gateway] = useState(() => supplied ?? createBrowserOpenbbGateway());
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        description="Research calculators for risk, portfolios, time series, options theory and model checks. Every result is computed in your browser from the numbers you type; nothing reads accounts or places orders."
+        title="Quant lab"
+      />
+      <nav aria-label="Quant lab calculators">
+        <ul className="flex list-none flex-wrap gap-2 p-0">
+          {CALCULATORS.map((c) => (
+            <li key={c.section}>
+              <a className={NAV_LINK_CLASS} href={`#${c.section}`}>
+                {c.title}
+              </a>
+            </li>
+          ))}
+          <li>
+            <a className={NAV_LINK_CLASS} href="#yield-curve">
+              US Treasury yield curve
             </a>
           </li>
-        ))}
-      </ul>
-    </nav>
-    {CALCULATORS.map((c) => (
-      <CalculatorPanel calculator={c} key={c.section} />
-    ))}
-    <Panel
-      description="Every public tool found on londonstrategicedge.com (scraped 2026-11-28) and where it lives in Vertex."
-      flush
-      headingId="quant-lab-coverage"
-      title="London Strategic Edge coverage"
-    >
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>LSE tool</TableHead>
-            <TableHead>LSE path</TableHead>
-            <TableHead>In Vertex</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {LSE_TOOLS.map((t) => (
-            <TableRow key={t.lsePath}>
-              <TableCell>{t.name}</TableCell>
-              <TableCell className="font-mono text-xs">{t.lsePath}</TableCell>
-              <TableCell className="whitespace-normal">
-                {homeCell(t.home)}
-              </TableCell>
+        </ul>
+      </nav>
+      {CALCULATORS.map((c) => (
+        <CalculatorPanel calculator={c} key={c.section} />
+      ))}
+      <QuantLabYieldCurve gateway={gateway} now={now} />
+      <Panel
+        description="Every public tool found on londonstrategicedge.com (scraped 2026-11-28) and where it lives in Vertex."
+        flush
+        headingId="quant-lab-coverage"
+        title="London Strategic Edge coverage"
+      >
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>LSE tool</TableHead>
+              <TableHead>LSE path</TableHead>
+              <TableHead>In Vertex</TableHead>
             </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    </Panel>
-  </div>
-);
+          </TableHeader>
+          <TableBody>
+            {LSE_TOOLS.map((t) => (
+              <TableRow key={t.lsePath}>
+                <TableCell>{t.name}</TableCell>
+                <TableCell className="font-mono text-xs">{t.lsePath}</TableCell>
+                <TableCell className="whitespace-normal">
+                  {homeCell(t.home)}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </Panel>
+    </div>
+  );
+};

@@ -12,7 +12,6 @@ import {
   Bot,
   BotMessageSquare,
   Boxes,
-  Calculator,
   CalendarDays,
   ChartCandlestick,
   ChartLine,
@@ -147,7 +146,6 @@ export const PORTAL_RESEARCH_NAVIGATION: readonly NavigationItem[] =
     { href: "/congress-trades", icon: Landmark, label: "Congress trades" },
     { href: "/smart-money", icon: Coins, label: "Smart money" },
     { href: "/risk-allocator", icon: Scale, label: "Risk allocator" },
-    { href: "/quant-lab", icon: Sigma, label: "Quant lab" },
     { href: "/markets", icon: Waves, label: "Market context" },
   ]);
 
@@ -194,20 +192,9 @@ export const PORTAL_SMART_MONEY: NavigationDisclosure = Object.freeze({
   label: "Smart money lists",
 });
 
-/**
- * Risk and quant tools: the risk allocator and the Quant lab calculators under one collapsible
- * sidebar entry, for the same 1440x900 fit. The items stay in PORTAL_RESEARCH_NAVIGATION, adjacent.
- */
-export const PORTAL_RISK_TOOLS: NavigationDisclosure = Object.freeze({
-  hrefs: Object.freeze(["/risk-allocator", "/quant-lab"]),
-  icon: Calculator,
-  id: "risk-tools",
-  label: "Risk and quant tools",
-});
-
 /** Every collapsible sidebar entry. */
 export const PORTAL_SIDEBAR_DISCLOSURES: readonly NavigationDisclosure[] =
-  Object.freeze([PORTAL_BACKTEST_LAB, PORTAL_SMART_MONEY, PORTAL_RISK_TOOLS]);
+  Object.freeze([PORTAL_BACKTEST_LAB, PORTAL_SMART_MONEY]);
 
 /** Strategies & Backtests: strategy records, reviews, backtests and optimizations. */
 export const PORTAL_STRATEGY_NAVIGATION: readonly NavigationItem[] =
@@ -229,6 +216,8 @@ export const PORTAL_STRATEGY_NAVIGATION: readonly NavigationItem[] =
     { href: "/strategy-builder", icon: Blocks, label: "Strategy builder" },
     { href: "/autopilot", icon: Dna, label: "Autopilot" },
     { href: "/optimizations", icon: SlidersHorizontal, label: "Optimizations" },
+    // In this group, not Markets & Research: that group is at its 1440x900 sidebar limit.
+    { href: "/quant-lab", icon: Sigma, label: "Quant lab" },
   ]);
 
 /** Agents & Automation: agent runs and deployments. */

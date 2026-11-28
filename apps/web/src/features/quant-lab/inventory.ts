@@ -5,7 +5,8 @@
 export type ToolHome =
   | Readonly<{ kind: "quant-lab"; section: QuantLabSection }>
   | Readonly<{ kind: "vertex"; href: `/${string}` }>
-  | Readonly<{ kind: "data-gap"; note: string }>;
+  | Readonly<{ kind: "data-gap"; note: string }>
+  | Readonly<{ kind: "not-rebuilt"; note: string }>;
 
 export type QuantLabSection =
   | "value-at-risk"
@@ -23,7 +24,9 @@ export type QuantLabSection =
   | "parity"
   | "gamma-scalping"
   | "market-making"
-  | "model-evaluation";
+  | "model-evaluation"
+  | "heston"
+  | "yield-curve";
 
 export type LseTool = Readonly<{
   /** Path on londonstrategicedge.com, without tracking parameters. */
@@ -38,6 +41,7 @@ const lab = (section: QuantLabSection): ToolHome => ({
 });
 const page = (href: `/${string}`): ToolHome => ({ href, kind: "vertex" });
 const gap = (note: string): ToolHome => ({ kind: "data-gap", note });
+const skip = (note: string): ToolHome => ({ kind: "not-rebuilt", note });
 
 export const LSE_TOOLS: readonly LseTool[] = Object.freeze([
   {
@@ -180,11 +184,11 @@ export const LSE_TOOLS: readonly LseTool[] = Object.freeze([
   {
     home: page("/markets"),
     lsePath: "/macro-data/",
-    name: "Macro data dashboard",
+    name: "Macro data dashboard (Macro regime panel: Fed and Treasury rates, FRED spreads, OECD CLI)",
   },
   {
     home: gap(
-      "No fundamentals feed is configured; needs a statements provider adapter."
+      "Stock pages list SEC filings (OpenBB sec-filings); statement line items need a fundamentals provider."
     ),
     lsePath: "/financial-statements/",
     name: "Financial statements",
@@ -195,12 +199,14 @@ export const LSE_TOOLS: readonly LseTool[] = Object.freeze([
     name: "Dividend history",
   },
   {
-    home: gap("No sovereign yield-curve feed is configured."),
+    home: lab("yield-curve"),
     lsePath: "/macro-data/government-yields/",
-    name: "Government bond yields",
+    name: "Government bond yields (US Treasury curve; other countries are a data gap)",
   },
   {
-    home: gap("No cross-country macro series feed is configured."),
+    home: gap(
+      "OpenBB oecd-cli stores the USA only; a country heatmap needs more OECD series."
+    ),
     lsePath: "/global-economic-heatmap/",
     name: "Global economic heatmap",
   },
@@ -213,5 +219,42 @@ export const LSE_TOOLS: readonly LseTool[] = Object.freeze([
     home: gap("LSE's own archive and API; Vertex keeps its own providers."),
     lsePath: "/data/",
     name: "Databank downloads and market data API",
+  },
+  {
+    home: lab("heston"),
+    lsePath: "/model-visualisation/",
+    name: "Model visualisation: Heston stochastic volatility and volatility surfaces",
+  },
+  {
+    home: lab("correlation"),
+    lsePath: "/correlation-quant/",
+    name: "Correlation (quant view)",
+  },
+  {
+    home: lab("correlation"),
+    lsePath: "/correlation/",
+    name: "Correlation",
+  },
+  {
+    home: page("/flow"),
+    lsePath: "/l2orderflow/",
+    name: "Live L2 market depth",
+  },
+  {
+    home: page("/academy"),
+    lsePath: "/options/learn/",
+    name: "Options course (pricing, Greeks, volatility)",
+  },
+  {
+    home: page("/papers"),
+    lsePath: "/research/",
+    name: "Research articles",
+  },
+  {
+    home: skip(
+      "A text glossary; LSE's wording is not copied. Vertex Academy covers education."
+    ),
+    lsePath: "/reference/",
+    name: "Market microstructure glossary",
   },
 ]);

@@ -1,11 +1,22 @@
 // @vitest-environment jsdom
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { CALCULATORS } from "../../features/quant-lab/calculators.ts";
 import { LSE_TOOLS } from "../../features/quant-lab/inventory.ts";
 import { QuantLabWorkspace } from "./quant-lab-workspace.tsx";
+
+const browserMacro = vi.fn(() =>
+  Promise.resolve({ from: "2025-11-13", series: [] })
+);
+vi.mock("../../features/openbb/gateway.ts", () => ({
+  createBrowserOpenbbGateway: () => ({ macro: browserMacro }),
+}));
+
+const fakeGateway = {
+  macro: vi.fn(() => Promise.resolve({ from: "2025-11-13", series: [] })),
+};
 
 const testGlobal: typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean } =
   globalThis;
@@ -23,7 +34,9 @@ const render = async () => {
   document.body.append(container);
   const root = createRoot(container);
   roots.push(root);
-  await act(async () => root.render(<QuantLabWorkspace />));
+  await act(async () =>
+    root.render(<QuantLabWorkspace gateway={fakeGateway} />)
+  );
   return container;
 };
 
@@ -72,7 +85,12 @@ describe("QuantLabWorkspace", () => {
     }
     expect(
       container.querySelectorAll('nav[aria-label="Quant lab calculators"] a')
-    ).toHaveLength(CALCULATORS.length);
+    ).toHaveLength(CALCULATORS.length + 1);
+    expect(container.querySelector("#yield-curve h2")?.textContent).toBe(
+      "US Treasury yield curve"
+    );
+    expect(fakeGateway.macro).toHaveBeenCalled();
+    expect(browserMacro).not.toHaveBeenCalled();
   });
 
   it("recomputes as the user types and shows an alert for bad input", async () => {
@@ -109,6 +127,15 @@ describe("QuantLabWorkspace", () => {
     ).toBe(false);
   });
 
+  it("reads Treasury yields through the browser OpenBB gateway by default", async () => {
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+    roots.push(root);
+    await act(async () => root.render(<QuantLabWorkspace />));
+    expect(browserMacro).toHaveBeenCalledTimes(1);
+  });
+
   it("lists every LSE tool with its Vertex home", async () => {
     const container = await render();
     const rows = container.querySelectorAll(
@@ -117,6 +144,7 @@ describe("QuantLabWorkspace", () => {
     expect(rows).toHaveLength(LSE_TOOLS.length);
     const text = container.textContent;
     expect(text).toContain("Data gap: Needs an AIS vessel-position feed");
+    expect(text).toContain("Not rebuilt: A text glossary");
     expect(container.querySelector('a[href="#value-at-risk"]')).not.toBeNull();
     expect(
       container.querySelector('tbody a[href="/calendar"]')?.textContent

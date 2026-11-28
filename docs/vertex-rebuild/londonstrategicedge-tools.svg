@@ -8,9 +8,9 @@
 >
   <title id="t">London Strategic Edge tools in Vertex: before and after</title>
   <desc id="d">
-    Before: 39 LSE tools, 19 calculators missing from Vertex. After: 16 Quant
-    lab calculators cover 19 tools, 14 map to existing Vertex pages, 6 are
-    recorded data gaps.
+    Before: 46 LSE tools, 23 calculators missing from Vertex. After: 17 Quant
+    lab calculators and a Treasury curve cover 23 tools, 17 map to existing
+    Vertex pages, 5 are recorded data gaps and 1 glossary is not copied.
   </desc>
   <rect width="960" height="420" fill="#0b0d10" />
   <text
@@ -30,7 +30,7 @@
     font-family="Public Sans, sans-serif"
     font-size="13"
   >
-    39 public tools scraped 2026-11-28 · research math only · no orders, arming
+    46 public tools scraped 2026-11-28 · research math only · no orders, arming
     or risk settings
   </text>
   <!-- before -->
@@ -47,10 +47,10 @@
   <g font-family="Public Sans, sans-serif" font-size="12">
     <rect x="40" y="124" width="400" height="34" rx="6" fill="#3a1d1d" />
     <rect x="40" y="124" width="195" height="34" rx="6" fill="#7a2e2e" />
-    <text x="52" y="146" fill="#f3d6d6">19 calculators missing</text>
-    <text x="250" y="146" fill="#c9ccd1">14 pages already in Vertex</text>
+    <text x="52" y="146" fill="#f3d6d6">23 calculators missing</text>
+    <text x="250" y="146" fill="#c9ccd1">17 pages already in Vertex</text>
     <rect x="40" y="168" width="62" height="34" rx="6" fill="#2a2d33" />
-    <text x="112" y="190" fill="#8a8f98">6 need feeds Vertex lacks</text>
+    <text x="112" y="190" fill="#8a8f98">5 gaps + 1 not copied</text>
   </g>
   <!-- arrow -->
   <path
@@ -84,11 +84,13 @@
   </text>
   <g font-family="Public Sans, sans-serif" font-size="12">
     <rect x="540" y="124" width="195" height="34" rx="6" fill="#1f4d3a" />
-    <text x="552" y="146" fill="#d4f1e2">19 → /quant-lab (16 panels)</text>
+    <text x="552" y="146" fill="#d4f1e2">23 → /quant-lab (18 panels)</text>
     <rect x="740" y="124" width="160" height="34" rx="6" fill="#26303d" />
-    <text x="752" y="146" fill="#c9ccd1">14 linked pages</text>
+    <text x="752" y="146" fill="#c9ccd1">17 linked pages</text>
     <rect x="540" y="168" width="62" height="34" rx="6" fill="#3b3420" />
-    <text x="612" y="190" fill="#e8d9a8">6 data gaps, recorded</text>
+    <text x="612" y="190" fill="#e8d9a8">
+      5 data gaps, 1 glossary not copied
+    </text>
   </g>
   <!-- flow -->
   <g font-family="Public Sans, sans-serif" font-size="12" fill="#c9ccd1">
@@ -149,7 +151,7 @@
     font-family="Public Sans, sans-serif"
     font-size="11"
   >
-    Counts from apps/web/src/features/quant-lab/inventory.ts (LSE_TOOLS, 39
+    Counts from apps/web/src/features/quant-lab/inventory.ts (LSE_TOOLS, 46
     rows).
   </text>
 </svg>
