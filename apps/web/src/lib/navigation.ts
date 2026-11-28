@@ -57,6 +57,7 @@ import {
   Settings,
   ShieldCheck,
   ShoppingBasket,
+  Sigma,
   SlidersHorizontal,
   Sparkles,
   SpellCheck,
@@ -145,6 +146,7 @@ export const PORTAL_RESEARCH_NAVIGATION: readonly NavigationItem[] =
     { href: "/congress-trades", icon: Landmark, label: "Congress trades" },
     { href: "/smart-money", icon: Coins, label: "Smart money" },
     { href: "/risk-allocator", icon: Scale, label: "Risk allocator" },
+    { href: "/quant-lab", icon: Sigma, label: "Quant lab" },
     { href: "/markets", icon: Waves, label: "Market context" },
   ]);
 
@@ -347,6 +349,7 @@ const VERTEX_PORTAL_ROUTE_PATHS = Object.freeze([
   "/smart-money",
   "/insider-clusters",
   "/risk-allocator",
+  "/quant-lab",
   "/markets",
   "/knowledge",
   "/optimizations",
@@ -422,6 +425,7 @@ export const OPERATOR_PORTAL_ROUTE_PATHS = Object.freeze([
   "/smart-money",
   "/insider-clusters",
   "/risk-allocator",
+  "/quant-lab",
   "/price-alerts",
   "/news",
   "/markets",

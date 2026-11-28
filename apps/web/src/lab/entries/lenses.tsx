@@ -23,6 +23,7 @@ import type { MarketContextGateway } from "../../components/portal/market-contex
 import type { MarketFeedsGateway } from "../../components/portal/market-feeds-workspace.tsx";
 import type { MarketRegimeGateway } from "../../components/portal/market-regime-section.tsx";
 import type { ResearchLensesGateway } from "../../components/portal/research-lenses-client.ts";
+import { QuantLabWorkspace } from "../../components/portal/quant-lab-workspace.tsx";
 import type { RiskAllocatorGateway } from "../../components/portal/risk-allocator-client.ts";
 import { parseRiskAllocatorParams } from "../../components/portal/risk-allocator-params.ts";
 import {
@@ -162,6 +163,13 @@ const labMarketRegimeGateway: MarketRegimeGateway = {
 const GROUP = "Markets & Research";
 
 export const LENSES_LAB_ENTRIES: readonly LabEntry[] = [
+  {
+    group: GROUP,
+    id: "quant-lab",
+    render: () => <QuantLabWorkspace />,
+    route: "/quant-lab",
+    title: "Quant lab",
+  },
   {
     group: GROUP,
     id: "rotation-matrix",

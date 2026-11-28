@@ -1,0 +1,131 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  CALCULATORS,
+  type Calculator,
+  defaultValues,
+  readNumber,
+  readSeries,
+  runCalculator,
+} from "./calculators.ts";
+import { LSE_TOOLS } from "./inventory.ts";
+
+const bySection = (section: Calculator["section"]) => {
+  const calculator = CALCULATORS.find((c) => c.section === section);
+  if (calculator === undefined) throw new Error(section);
+  return calculator;
+};
+
+describe("quant lab calculators", () => {
+  it("computes every calculator from its defaults", () => {
+    for (const calculator of CALCULATORS) {
+      const outcome = runCalculator(calculator, defaultValues(calculator));
+      expect(outcome, calculator.section).toMatchObject({ ok: true });
+      if (outcome.ok) {
+        expect(outcome.rows.length).toBeGreaterThan(0);
+        for (const row of outcome.rows)
+          expect(row.value).not.toMatch(/NaN|undefined/);
+      }
+    }
+  });
+
+  it("has a unique section per calculator and a home for every LSE tool section", () => {
+    const sections = CALCULATORS.map((c) => c.section);
+    expect(new Set(sections).size).toBe(sections.length);
+    for (const tool of LSE_TOOLS) {
+      if (tool.home.kind === "quant-lab")
+        expect(sections).toContain(tool.home.section);
+    }
+    expect(new Set(LSE_TOOLS.map((t) => t.lsePath)).size).toBe(
+      LSE_TOOLS.length
+    );
+  });
+
+  it("turns bad field text and range errors into messages", () => {
+    const vaR = bySection("value-at-risk");
+    expect(
+      runCalculator(vaR, { ...defaultValues(vaR), confidence: "x" })
+    ).toEqual({
+      message: "Confidence must be a number.",
+      ok: false,
+    });
+    expect(
+      runCalculator(vaR, { ...defaultValues(vaR), returns: "1 two" })
+    ).toEqual({
+      message: "Daily returns must be a list of numbers.",
+      ok: false,
+    });
+    expect(
+      runCalculator(vaR, { ...defaultValues(vaR), confidence: "0.2" })
+    ).toMatchObject({
+      ok: false,
+    });
+    const walk = bySection("walk-forward");
+    expect(
+      runCalculator(walk, { ...defaultValues(walk), train: "2000" })
+    ).toEqual({
+      message: "Train plus test size is longer than the data.",
+      ok: false,
+    });
+  });
+
+  it("rethrows unexpected errors", () => {
+    const broken: Calculator = {
+      ...bySection("drawdown"),
+      compute: () => {
+        throw new TypeError("boom");
+      },
+    };
+    expect(() => runCalculator(broken, {})).toThrow("boom");
+  });
+
+  it("reads missing fields as invalid", () => {
+    expect(() => readNumber({}, "x", "X")).toThrow("X must be a number.");
+    expect(() => readNumber({ x: " " }, "x", "X")).toThrow(
+      "X must be a number."
+    );
+    expect(() => readSeries({}, "x", "X")).toThrow(
+      "X must be a list of numbers."
+    );
+  });
+
+  it("shows alternate wording for unrecovered drawdowns, stationarity and parity", () => {
+    const rows = (
+      section: Calculator["section"],
+      patch: Record<string, string>
+    ) => {
+      const calculator = bySection(section);
+      const outcome = runCalculator(calculator, {
+        ...defaultValues(calculator),
+        ...patch,
+      });
+      return outcome.ok
+        ? outcome.rows.map((r) => r.value).join(" | ")
+        : outcome.message;
+    };
+    expect(rows("drawdown", { returns: "0.1 -0.2 0.01" })).toContain(
+      "Not recovered"
+    );
+    expect(rows("drawdown", { returns: "0.1 -0.2 0.5" })).not.toContain(
+      "Not recovered"
+    );
+    expect(
+      rows("stationarity", {
+        series:
+          "0.01 -0.02 0.015 -0.01 0.02 -0.015 0.01 -0.02 0.012 -0.011 0.009 -0.013",
+      })
+    ).toContain("Stationary (unit root rejected)");
+    expect(rows("stationarity", {})).toContain("Not shown stationary");
+    expect(rows("parity", {})).toContain("Conversion");
+    expect(rows("parity", { call: "2.5" })).toContain("Reversal");
+    expect(
+      rows("parity", {
+        call: "2.70",
+        put: "2.70",
+        rate: "0",
+        spot: "100",
+        strike: "100",
+      })
+    ).toContain("None inside tolerance");
+  });
+});

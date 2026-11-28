@@ -35,6 +35,7 @@ const EXPECTED: Readonly<Record<string, readonly [string, string]>> = {
   "deep-value": ["Deep value screen", "SLV"],
   "insider-clusters": ["Insider cluster buys", "Demo Widgets Inc (fake)"],
   markets: ["Market context", "Demo headline"],
+  "quant-lab": ["Quant lab", "Value at Risk and Expected Shortfall"],
   "risk-allocator": ["Risk allocator", "Owner risk caps"],
   "rotation-matrix": ["Rotation matrix", "Demo Semiconductors"],
   "sector-rotation": ["Sector rotation", "Technology"],
