@@ -180,6 +180,7 @@ tests/test_order_flow_amt_rules.py
 tests/test_order_flow_amt_options.py
 tests/test_order_flow_amt_study.py
 tests/test_order_flow_amt_data.py
+tests/test_order_flow_amt_delta_filter.py
 tests/test_order_flow_amt_nautilus.py
 tests/test_smart_money_backtests.py
 tests/test_stoploss_premium.py
