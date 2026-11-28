@@ -184,6 +184,10 @@ import {
   type OptionChainSnapshotsRepository,
 } from "./option-chain-snapshots.ts";
 import {
+  createPaperOrdersRepository,
+  type PaperOrdersRepository,
+} from "./paper-orders.ts";
+import {
   type AgentModelRunsRepository,
   createAgentModelRunsRepository,
 } from "./agent-model-runs.ts";
@@ -4511,6 +4515,7 @@ export type Repositories = Readonly<{
   marketNotes?: MarketNotesRepository;
   researchScreen?: ResearchScreenRepository;
   optionChainSnapshots?: OptionChainSnapshotsRepository;
+  paperOrders?: PaperOrdersRepository;
 }>;
 
 export const createRepositories = (
@@ -4628,5 +4633,9 @@ export const createRepositories = (
   optionChainSnapshots: createOptionChainSnapshotsRepository(
     database,
     dependencies.now
+  ),
+  paperOrders: createPaperOrdersRepository(
+    database,
+    resolveDependencies(dependencies)
   ),
 });

@@ -1133,6 +1133,7 @@ describe("feature item mutation repository", () => {
       "marketNotes",
       "researchScreen",
       "optionChainSnapshots",
+      "paperOrders",
     ]);
     return expect(repositories.generated).toEqual({});
   });
