@@ -98,6 +98,7 @@ const PORTAL_NAVIGATION_HREFS = [
   "/strategy-builder",
   "/autopilot",
   "/optimizations",
+  "/quant-lab",
   "/agents",
   "/agents/benchmark",
   "/deployments",

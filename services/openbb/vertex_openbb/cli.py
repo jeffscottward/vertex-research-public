@@ -25,7 +25,7 @@ from zoneinfo import ZoneInfo
 from . import rows as row_rules
 from . import sec_guard
 from .context import STOCKS, UNIVERSE_ENV, ArgumentError, Context, all_blocked, all_failed, parse_list
-from .jobs import cboe, cftc, cme, congress, daily_prices, fed, finra, form4, sec, series, treasury
+from .jobs import ais, cboe, cftc, cme, congress, daily_prices, dividends, fed, finra, form4, fundamentals, sec, series, sovereign, treasury
 from .upstream import Upstream
 
 SCHEMA_VERSION = "openbb-batch.v1"
@@ -58,6 +58,11 @@ JOBS: dict[str, Job] = {
     "congress-senate": congress.senate,
     "daily-prices": daily_prices.daily_prices,
     "cme-futures-oi": cme.futures_oi,
+    "sovereign-yields": sovereign.sovereign_yields,
+    "global-macro": sovereign.global_macro,
+    "sec-fundamentals": fundamentals.sec_fundamentals,
+    "yahoo-dividends": dividends.yahoo_dividends,
+    "ais-vessels": ais.ais_vessels,
 }
 # Tables each job prints (always present, possibly empty).
 JOB_TABLES: dict[str, tuple[str, ...]] = {
@@ -85,6 +90,11 @@ JOB_TABLES: dict[str, tuple[str, ...]] = {
     "congress-senate": ("congress_trades", "congress_filings"),
     "daily-prices": ("daily_series", "daily_bars"),
     "cme-futures-oi": ("macro_points",),
+    "sovereign-yields": ("macro_points",),
+    "global-macro": ("macro_points",),
+    "sec-fundamentals": ("company_fundamentals",),
+    "yahoo-dividends": ("corporate_actions",),
+    "ais-vessels": ("ais_vessels",),
 }
 # Every OpenBB provider fetcher a job calls (checked by --warm).
 FETCHERS_USED = (
@@ -181,7 +191,7 @@ UNTIL_JOBS = {
 STATE_JOBS = ("sec-form4", "cboe-option-iv", "daily-prices")
 SYMBOL_JOBS = {
     "cboe-vol-indices", "cboe-option-iv", "cftc-cot", "finra-otc", "finra-short-interest",
-    "finra-short-volume", "sec-filings", "sec-ftd", "sec-13f",
+    "finra-short-volume", "sec-filings", "sec-ftd", "sec-13f", "sec-fundamentals", "yahoo-dividends",
 }
 
 

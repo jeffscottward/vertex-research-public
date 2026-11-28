@@ -12,6 +12,8 @@ import { implement } from "@orpc/server";
 
 import { appContract } from "../contract.ts";
 import {
+  OPENBB_AIS_CATEGORIES,
+  OPENBB_AIS_COVERAGE_NOTE,
   OPENBB_CORE7,
   OPENBB_DAILY_BAR_SYMBOLS,
   OPENBB_DAILY_PRICES_SOURCE,
@@ -19,6 +21,7 @@ import {
   OPENBB_IV_PERCENTILE_MIN_SESSIONS,
   OPENBB_IV_PERCENTILE_SESSIONS,
   OPENBB_JOB_METADATA,
+  OPENBB_LSE_READ_DEFAULT_LIMIT,
   OPENBB_PRICE_SERIES_IDS,
   OPENBB_PRICE_SERIES_KINDS,
   OPENBB_VOL_INDEX_IDS,
@@ -378,6 +381,14 @@ const ingest = api.openbb.ingest
         batch.rows.map((row) => ({
           ...row,
           acceptedAt: row.acceptedAt === null ? null : new Date(row.acceptedAt),
+        }))
+      );
+    else if (batch.table === "ais_vessels")
+      written = await openbb.upsertRows(
+        batch.table,
+        batch.rows.map((row) => ({
+          ...row,
+          observedAt: new Date(row.observedAt),
         }))
       );
     else if (batch.table === "option_iv_daily")
@@ -854,13 +865,80 @@ const insiderClustersProcedure = api.openbb.insiderClusters
     };
   });
 
+const fundamentals = api.openbb.fundamentals
+  .use(requireOperator)
+  .handler(async ({ context, input, errors }) => {
+    const { openbb } = repositoriesFor(context, errors as unknown as Failures);
+    const rows = await openbb.companyFundamentals(
+      input.symbol,
+      input.formType ?? null,
+      input.limit ?? OPENBB_LSE_READ_DEFAULT_LIMIT
+    );
+    return {
+      rows: rows.map(({ updatedAt: _updatedAt, ...row }) => ({
+        ...row,
+        source: "sec_edgar" as const,
+      })),
+      symbol: input.symbol,
+    };
+  });
+
+const dividends = api.openbb.dividends
+  .use(requireOperator)
+  .handler(async ({ context, input, errors }) => {
+    const { openbb } = repositoriesFor(context, errors as unknown as Failures);
+    const rows = await openbb.corporateActions(
+      input.symbol ?? null,
+      input.actionType ?? null,
+      input.from ?? null,
+      input.limit ?? OPENBB_LSE_READ_DEFAULT_LIMIT
+    );
+    return {
+      rows: rows.map(({ updatedAt: _updatedAt, ...row }) => ({
+        ...row,
+        source: "yahoo" as const,
+      })),
+    };
+  });
+
+const aisVessels = api.openbb.aisVessels
+  .use(requireOperator)
+  .handler(async ({ context, input, errors }) => {
+    const { openbb } = repositoriesFor(context, errors as unknown as Failures);
+    const rows = await openbb.aisVessels(
+      input.category ?? null,
+      input.movingOnly ?? false,
+      input.limit ?? OPENBB_LSE_READ_DEFAULT_LIMIT
+    );
+    const categoryCounts = Object.fromEntries(
+      OPENBB_AIS_CATEGORIES.map((category) => [category, 0])
+    ) as Record<(typeof OPENBB_AIS_CATEGORIES)[number], number>;
+    for (const row of rows) {
+      categoryCounts[row.shipCategory] += 1;
+    }
+    return {
+      categoryCounts,
+      coverageNote: OPENBB_AIS_COVERAGE_NOTE,
+      coverageRegion: "baltic_nordic" as const,
+      source: "digitraffic" as const,
+      vessels: rows.map(({ updatedAt: _updatedAt, observedAt, ...row }) => ({
+        ...row,
+        observedAt: observedAt.toISOString(),
+        source: "digitraffic" as const,
+      })),
+    };
+  });
+
 export const openbbRouter = {
+  aisVessels,
   changes13f,
   cot,
   dailyPricesState,
+  dividends,
   events,
   factors,
   form4State,
+  fundamentals,
   ingest,
   insiderClusters: insiderClustersProcedure,
   ivHistory,

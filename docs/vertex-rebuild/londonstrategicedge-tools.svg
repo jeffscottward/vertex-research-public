@@ -1,0 +1,157 @@
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  width="960"
+  height="420"
+  viewBox="0 0 960 420"
+  role="img"
+  aria-labelledby="t d"
+>
+  <title id="t">London Strategic Edge tools in Vertex: before and after</title>
+  <desc id="d">
+    Before: 46 LSE tools, 23 calculators missing from Vertex. After: 17 Quant
+    lab calculators and a Treasury curve cover 23 tools, 17 map to existing
+    Vertex pages, 5 are recorded data gaps and 1 glossary is not copied.
+  </desc>
+  <rect width="960" height="420" fill="#0b0d10" />
+  <text
+    x="40"
+    y="44"
+    fill="#e8e2d0"
+    font-family="Manrope, sans-serif"
+    font-size="22"
+    font-weight="700"
+  >
+    London Strategic Edge → Vertex Quant lab
+  </text>
+  <text
+    x="40"
+    y="70"
+    fill="#8a8f98"
+    font-family="Public Sans, sans-serif"
+    font-size="13"
+  >
+    46 public tools scraped 2026-11-28 · research math only · no orders, arming
+    or risk settings
+  </text>
+  <!-- before -->
+  <text
+    x="40"
+    y="112"
+    fill="#c9a24a"
+    font-family="Manrope, sans-serif"
+    font-size="15"
+    font-weight="700"
+  >
+    BEFORE
+  </text>
+  <g font-family="Public Sans, sans-serif" font-size="12">
+    <rect x="40" y="124" width="400" height="34" rx="6" fill="#3a1d1d" />
+    <rect x="40" y="124" width="195" height="34" rx="6" fill="#7a2e2e" />
+    <text x="52" y="146" fill="#f3d6d6">23 calculators missing</text>
+    <text x="250" y="146" fill="#c9ccd1">17 pages already in Vertex</text>
+    <rect x="40" y="168" width="62" height="34" rx="6" fill="#2a2d33" />
+    <text x="112" y="190" fill="#8a8f98">5 gaps + 1 not copied</text>
+  </g>
+  <!-- arrow -->
+  <path
+    d="M460 170 H520"
+    stroke="#c9a24a"
+    stroke-width="3"
+    marker-end="url(#a)"
+  />
+  <defs>
+    <marker
+      id="a"
+      markerWidth="10"
+      markerHeight="10"
+      refX="8"
+      refY="5"
+      orient="auto"
+    >
+      <path d="M0 0 L10 5 L0 10 z" fill="#c9a24a" />
+    </marker>
+  </defs>
+  <!-- after -->
+  <text
+    x="540"
+    y="112"
+    fill="#c9a24a"
+    font-family="Manrope, sans-serif"
+    font-size="15"
+    font-weight="700"
+  >
+    AFTER
+  </text>
+  <g font-family="Public Sans, sans-serif" font-size="12">
+    <rect x="540" y="124" width="195" height="34" rx="6" fill="#1f4d3a" />
+    <text x="552" y="146" fill="#d4f1e2">23 → /quant-lab (18 panels)</text>
+    <rect x="740" y="124" width="160" height="34" rx="6" fill="#26303d" />
+    <text x="752" y="146" fill="#c9ccd1">17 linked pages</text>
+    <rect x="540" y="168" width="62" height="34" rx="6" fill="#3b3420" />
+    <text x="612" y="190" fill="#e8d9a8">
+      5 data gaps, 1 glossary not copied
+    </text>
+  </g>
+  <!-- flow -->
+  <g font-family="Public Sans, sans-serif" font-size="12" fill="#c9ccd1">
+    <circle cx="90" cy="300" r="34" fill="#1a1e24" stroke="#c9a24a" />
+    <text x="90" y="296" text-anchor="middle">⌨</text>
+    <text x="90" y="314" text-anchor="middle">numbers</text>
+    <path
+      d="M128 300 H232"
+      stroke="#8a8f98"
+      stroke-width="2"
+      marker-end="url(#a)"
+    />
+    <rect
+      x="240"
+      y="262"
+      width="170"
+      height="76"
+      rx="10"
+      fill="#1a1e24"
+      stroke="#3a4250"
+    />
+    <text x="325" y="292" text-anchor="middle">pure TypeScript math</text>
+    <text x="325" y="312" text-anchor="middle" fill="#8a8f98">
+      VaR · MPT · GARCH · BSM
+    </text>
+    <path
+      d="M414 300 H518"
+      stroke="#8a8f98"
+      stroke-width="2"
+      marker-end="url(#a)"
+    />
+    <rect
+      x="526"
+      y="262"
+      width="170"
+      height="76"
+      rx="10"
+      fill="#1a1e24"
+      stroke="#3a4250"
+    />
+    <text x="611" y="292" text-anchor="middle">live result rows</text>
+    <text x="611" y="312" text-anchor="middle" fill="#8a8f98">
+      in the browser
+    </text>
+    <path
+      d="M700 300 H790"
+      stroke="#5a2e2e"
+      stroke-width="2"
+      stroke-dasharray="6 5"
+    />
+    <text x="800" y="296" fill="#d98c8c">✕ no broker,</text>
+    <text x="800" y="314" fill="#d98c8c">orders or engine</text>
+  </g>
+  <text
+    x="40"
+    y="396"
+    fill="#5f6570"
+    font-family="Public Sans, sans-serif"
+    font-size="11"
+  >
+    Counts from apps/web/src/features/quant-lab/inventory.ts (LSE_TOOLS, 46
+    rows).
+  </text>
+</svg>

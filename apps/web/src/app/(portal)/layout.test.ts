@@ -270,6 +270,7 @@ describe("portal route manifests", () =>
       "/smart-money",
       "/insider-clusters",
       "/risk-allocator",
+      "/quant-lab",
       "/markets",
       "/knowledge",
       "/optimizations",

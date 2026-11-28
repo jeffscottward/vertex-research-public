@@ -50,6 +50,12 @@ const render = (value: unknown) => dialect.sqlToQuery(value as SQL);
 
 /** Tables that migration 0086 (smart-money PR 5) adds. */
 const PR5_TABLES = ["openbb_sec_13f_filings", "openbb_cusip_symbols"];
+/** Tables that migration 0105 (LSE data-gap feeds) adds. */
+const LSE_FEED_TABLES = [
+  "openbb_company_fundamentals",
+  "openbb_corporate_actions",
+  "openbb_ais_vessels",
+];
 /** Columns that migration 0086 adds to 0064 tables. */
 const PR5_COLUMNS = ["accession_number", "filed_on"];
 
@@ -75,7 +81,8 @@ describe("0064 openbb migration", () => {
         config.name.startsWith("openbb_") &&
         !config.name.startsWith("openbb_congress_") &&
         !config.name.startsWith("openbb_sec_form4_") &&
-        !PR5_TABLES.includes(config.name)
+        !PR5_TABLES.includes(config.name) &&
+        !LSE_FEED_TABLES.includes(config.name)
     );
 
   it("creates every openbb table with its columns and checks, and grants them", () => {
@@ -147,6 +154,38 @@ describe("0064 openbb migration", () => {
     expect(rollback).toContain(
       'REVOKE UPDATE ON TABLE "public"."market_daily_series", "public"."market_daily_points"'
     );
+  });
+});
+
+describe("0105 lse data-gap feeds migration", () => {
+  const migration = readFileSync(
+    new URL(
+      "../../migrations/0105_openbb_lse_data_gap_feeds.sql",
+      import.meta.url
+    ),
+    "utf8"
+  );
+  const rollback = readFileSync(
+    new URL(
+      "../../rollback/0105_openbb_lse_data_gap_feeds.down.sql",
+      import.meta.url
+    ),
+    "utf8"
+  );
+  it("creates all three tables with checks, role-guarded grants, and safe rollback", () => {
+    for (const name of LSE_FEED_TABLES) {
+      expect(migration).toContain(`CREATE TABLE "${name}"`);
+      expect(migration).toContain(`"${name}"`);
+      expect(rollback).toContain(`DROP TABLE "public"."${name}"`);
+      expect(rollback).toContain(`SELECT 1 FROM "public"."${name}"`);
+    }
+    expect(migration).toContain(
+      "IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'vertex_research') THEN"
+    );
+    expect(migration).toContain(
+      'GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE "openbb_company_fundamentals", "openbb_corporate_actions", "openbb_ais_vessels" TO "vertex_research"'
+    );
+    expect(rollback).not.toMatch(/CASCADE|TRUNCATE/iu);
   });
 });
 
@@ -336,7 +375,7 @@ describe("openbb repository writes", () => {
       'coalesce(excluded."symbol", "openbb_sec_13f_holdings"."symbol")'
     );
     expect(render(holdingsSet["issuer"]).sql).toBe('excluded."issuer"');
-    expect(OPENBB_UPSERT_TABLES).toHaveLength(20);
+    expect(OPENBB_UPSERT_TABLES).toHaveLength(23);
     const map = createDouble();
     await createOpenbbRepository(map.database).upsertRows("cusip_symbols", [
       { cusip: "78462F103", lastSeen: "2026-10-15", symbol: "SPY" },
@@ -515,7 +554,7 @@ describe("openbb repository writes", () => {
 
 describe("openbb repository reads", () => {
   it("reads runs and table stats", async () => {
-    const stats = Array.from({ length: 21 }, (_, index) => [
+    const stats = Array.from({ length: 24 }, (_, index) => [
       { newestDate: index === 0 ? null : "2026-11-06", rows: index },
     ]);
     const { calls, database } = createDouble([[{ job: "cftc-cot" }], ...stats]);
@@ -534,8 +573,8 @@ describe("openbb repository reads", () => {
     });
     expect(tableStats.at(-1)).toEqual({
       newestDate: "2026-11-06",
-      rows: 20,
-      table: "openbb_congress_filings",
+      rows: 23,
+      table: "openbb_ais_vessels",
     });
   });
 
@@ -987,6 +1026,73 @@ describe("openbb repository reads", () => {
     const sqlFiltered = render(argOf(calls, "execute", 1));
     expect(sqlFiltered.sql).toContain("change = $");
     expect(sqlFiltered.params).toContain("AAPL");
+  });
+
+  it("queries companyFundamentals, corporateActions and aisVessels with and without filters", async () => {
+    const { calls, database } = createDouble([
+      [{ metric: "revenue", symbol: "AAPL" }],
+      [{ metric: "revenue", symbol: "AAPL" }],
+      [{ actionType: "dividend", symbol: "AAPL" }],
+      [{ actionType: "split", symbol: "NVDA" }],
+      [{ mmsi: "255805955" }],
+      [{ mmsi: "255805955" }],
+    ]);
+    const repository = createOpenbbRepository(database);
+    expect(await repository.companyFundamentals("AAPL", null, 50)).toHaveLength(
+      1
+    );
+    expect(
+      await repository.companyFundamentals("AAPL", "10-K", 25)
+    ).toHaveLength(1);
+    expect(
+      await repository.corporateActions(null, null, null, 100)
+    ).toHaveLength(1);
+    expect(
+      await repository.corporateActions("NVDA", "split", "2024-01-01", 20)
+    ).toHaveLength(1);
+    expect(await repository.aisVessels(null, false, 100)).toHaveLength(1);
+    expect(await repository.aisVessels("cargo", true, 50)).toHaveLength(1);
+    expect(argOf(calls, "limit", 0)).toBe(50);
+    expect(argOf(calls, "limit", 1)).toBe(25);
+    expect(argOf(calls, "limit", 2)).toBe(100);
+    expect(argOf(calls, "limit", 3)).toBe(20);
+    expect(argOf(calls, "limit", 4)).toBe(100);
+    expect(argOf(calls, "limit", 5)).toBe(50);
+  });
+
+  it("preserves AIS static metadata and ship_category when excluded.ship_type_code is null", async () => {
+    const { calls, database } = createDouble();
+    const repository = createOpenbbRepository(database);
+    await repository.upsertRows("ais_vessels", [
+      {
+        callSign: null,
+        cogDegrees: 180,
+        coverageRegion: "baltic_nordic",
+        destination: null,
+        draughtMeters: null,
+        headingDegrees: 180,
+        imo: null,
+        isMoving: true,
+        latitude: 60.1,
+        longitude: 20.5,
+        mmsi: "255805955",
+        navStatus: 0,
+        observedAt: new Date("2026-11-28T21:00:00.000Z"),
+        shipCategory: "other",
+        shipTypeCode: null,
+        sogKnots: 11.2,
+        source: "digitraffic",
+        vesselName: null,
+      },
+    ]);
+    const conflict = argOf(calls, "onConflictDoUpdate", 0) as {
+      set: Record<string, unknown>;
+    };
+    expect(render(conflict.set["vesselName"]).sql).toContain("coalesce(");
+    expect(render(conflict.set["imo"]).sql).toContain("coalesce(");
+    expect(render(conflict.set["shipCategory"]).sql).toContain(
+      'case when excluded."ship_type_code" is null then'
+    );
   });
 
   it("is wired into createRepositories", () => {

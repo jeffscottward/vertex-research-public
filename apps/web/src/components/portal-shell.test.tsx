@@ -404,6 +404,7 @@ describe("PortalShell", () => {
       "Backtests",
       "Backtest lab",
       "Optimizations",
+      "Quant lab",
     ]);
     act(() => root?.unmount());
     host?.remove();

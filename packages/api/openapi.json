@@ -149415,6 +149415,553 @@
         ]
       }
     },
+    "/openbb/ais-vessels": {
+      "get": {
+        "operationId": "openbb.aisVessels",
+        "parameters": [
+          {
+            "allowEmptyValue": true,
+            "allowReserved": true,
+            "in": "query",
+            "name": "category",
+            "schema": {
+              "enum": [
+                "cargo",
+                "tanker",
+                "passenger",
+                "fishing",
+                "tug",
+                "pleasure",
+                "high_speed",
+                "other"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "allowEmptyValue": true,
+            "allowReserved": true,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "maximum": 500,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "allowEmptyValue": true,
+            "allowReserved": true,
+            "in": "query",
+            "name": "movingOnly",
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "enum": [
+                    "0",
+                    "1",
+                    "true",
+                    "false"
+                  ],
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "categoryCounts": {
+                      "additionalProperties": {
+                        "maximum": 9007199254740991,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "propertyNames": {
+                        "enum": [
+                          "cargo",
+                          "tanker",
+                          "passenger",
+                          "fishing",
+                          "tug",
+                          "pleasure",
+                          "high_speed",
+                          "other"
+                        ],
+                        "type": "string"
+                      },
+                      "type": "object"
+                    },
+                    "coverageNote": {
+                      "type": "string"
+                    },
+                    "coverageRegion": {
+                      "enum": [
+                        "baltic_nordic"
+                      ],
+                      "type": "string"
+                    },
+                    "source": {
+                      "const": "digitraffic"
+                    },
+                    "vessels": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "callSign": {
+                            "anyOf": [
+                              {
+                                "maxLength": 32,
+                                "minLength": 1,
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "cogDegrees": {
+                            "anyOf": [
+                              {
+                                "maximum": 360,
+                                "minimum": 0,
+                                "type": "number"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "coverageRegion": {
+                            "enum": [
+                              "baltic_nordic"
+                            ],
+                            "type": "string"
+                          },
+                          "destination": {
+                            "anyOf": [
+                              {
+                                "maxLength": 120,
+                                "minLength": 1,
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "draughtMeters": {
+                            "anyOf": [
+                              {
+                                "minimum": 0,
+                                "type": "number"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "headingDegrees": {
+                            "anyOf": [
+                              {
+                                "maximum": 359,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "imo": {
+                            "anyOf": [
+                              {
+                                "maximum": 2147483647,
+                                "minimum": 1,
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "isMoving": {
+                            "type": "boolean"
+                          },
+                          "latitude": {
+                            "maximum": 90,
+                            "minimum": -90,
+                            "type": "number"
+                          },
+                          "longitude": {
+                            "maximum": 180,
+                            "minimum": -180,
+                            "type": "number"
+                          },
+                          "mmsi": {
+                            "pattern": "^[0-9]{9}$",
+                            "type": "string"
+                          },
+                          "navStatus": {
+                            "anyOf": [
+                              {
+                                "maximum": 15,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "observedAt": {
+                            "format": "date-time",
+                            "type": "string"
+                          },
+                          "shipCategory": {
+                            "enum": [
+                              "cargo",
+                              "tanker",
+                              "passenger",
+                              "fishing",
+                              "tug",
+                              "pleasure",
+                              "high_speed",
+                              "other"
+                            ],
+                            "type": "string"
+                          },
+                          "shipTypeCode": {
+                            "anyOf": [
+                              {
+                                "maximum": 255,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "sogKnots": {
+                            "anyOf": [
+                              {
+                                "minimum": 0,
+                                "type": "number"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "source": {
+                            "const": "digitraffic"
+                          },
+                          "vesselName": {
+                            "anyOf": [
+                              {
+                                "maxLength": 120,
+                                "minLength": 1,
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "callSign",
+                          "cogDegrees",
+                          "coverageRegion",
+                          "destination",
+                          "draughtMeters",
+                          "headingDegrees",
+                          "imo",
+                          "isMoving",
+                          "latitude",
+                          "longitude",
+                          "mmsi",
+                          "navStatus",
+                          "observedAt",
+                          "shipCategory",
+                          "shipTypeCode",
+                          "sogKnots",
+                          "source",
+                          "vesselName"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "categoryCounts",
+                    "coverageNote",
+                    "coverageRegion",
+                    "source",
+                    "vessels"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "BAD_REQUEST"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Invalid request",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 400
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "400"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "UNAUTHORIZED"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Authentication required",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 401
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "401"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "FORBIDDEN"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Forbidden",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 403
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "403"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "STORAGE_ERROR"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "OpenBB storage: database request failed; request not confirmed; reload to check, then retry",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 503
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "503"
+          }
+        },
+        "summary": "Live public AIS vessel snapshots (Baltic/Nordic via Digitraffic Marine AIS)",
+        "tags": [
+          "OpenBB"
+        ]
+      }
+    },
     "/openbb/changes-13f": {
       "get": {
         "operationId": "openbb.changes13f",
@@ -150687,6 +151234,393 @@
         ]
       }
     },
+    "/openbb/dividends": {
+      "get": {
+        "operationId": "openbb.dividends",
+        "parameters": [
+          {
+            "allowEmptyValue": true,
+            "allowReserved": true,
+            "in": "query",
+            "name": "actionType",
+            "schema": {
+              "enum": [
+                "dividend",
+                "split"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "allowEmptyValue": true,
+            "allowReserved": true,
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$",
+              "type": "string"
+            }
+          },
+          {
+            "allowEmptyValue": true,
+            "allowReserved": true,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "maximum": 500,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "allowEmptyValue": true,
+            "allowReserved": true,
+            "in": "query",
+            "name": "symbol",
+            "schema": {
+              "maxLength": 16,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "rows": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "actionType": {
+                            "enum": [
+                              "dividend",
+                              "split"
+                            ],
+                            "type": "string"
+                          },
+                          "amount": {
+                            "exclusiveMinimum": 0,
+                            "type": "number"
+                          },
+                          "currency": {
+                            "anyOf": [
+                              {
+                                "pattern": "^[A-Z]{3}$",
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "exDate": {
+                            "pattern": "^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$",
+                            "type": "string"
+                          },
+                          "source": {
+                            "const": "yahoo"
+                          },
+                          "splitDenominator": {
+                            "anyOf": [
+                              {
+                                "exclusiveMinimum": 0,
+                                "type": "number"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "splitNumerator": {
+                            "anyOf": [
+                              {
+                                "exclusiveMinimum": 0,
+                                "type": "number"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "symbol": {
+                            "pattern": "^[A-Z0-9.^=-]{1,16}$",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "actionType",
+                          "amount",
+                          "currency",
+                          "exDate",
+                          "source",
+                          "splitDenominator",
+                          "splitNumerator",
+                          "symbol"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "rows"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "BAD_REQUEST"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Invalid request",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 400
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "400"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "UNAUTHORIZED"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Authentication required",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 401
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "401"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "FORBIDDEN"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Forbidden",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 403
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "403"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "STORAGE_ERROR"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "OpenBB storage: database request failed; request not confirmed; reload to check, then retry",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 503
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "503"
+          }
+        },
+        "summary": "Historical cash dividends and stock splits (Yahoo Finance v8 chart events)",
+        "tags": [
+          "OpenBB"
+        ]
+      }
+    },
     "/openbb/events": {
       "get": {
         "operationId": "openbb.events",
@@ -151737,6 +152671,417 @@
           }
         },
         "summary": "Scheduler: finished Form 4 index days and accessions of a window",
+        "tags": [
+          "OpenBB"
+        ]
+      }
+    },
+    "/openbb/fundamentals": {
+      "get": {
+        "operationId": "openbb.fundamentals",
+        "parameters": [
+          {
+            "allowEmptyValue": true,
+            "allowReserved": true,
+            "in": "query",
+            "name": "formType",
+            "required": false,
+            "schema": {
+              "enum": [
+                "10-K",
+                "10-Q"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "allowEmptyValue": true,
+            "allowReserved": true,
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "maximum": 500,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "allowEmptyValue": true,
+            "allowReserved": true,
+            "in": "query",
+            "name": "symbol",
+            "required": true,
+            "schema": {
+              "maxLength": 16,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "rows": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "accessionNumber": {
+                            "pattern": "^\\d{10}-\\d{2}-\\d{6}$",
+                            "type": "string"
+                          },
+                          "cik": {
+                            "pattern": "^\\d{1,10}$",
+                            "type": "string"
+                          },
+                          "filedOn": {
+                            "pattern": "^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$",
+                            "type": "string"
+                          },
+                          "fiscalPeriod": {
+                            "enum": [
+                              "FY",
+                              "Q1",
+                              "Q2",
+                              "Q3",
+                              "Q4"
+                            ],
+                            "type": "string"
+                          },
+                          "fiscalYear": {
+                            "maximum": 2200,
+                            "minimum": 1900,
+                            "type": "integer"
+                          },
+                          "formType": {
+                            "enum": [
+                              "10-K",
+                              "10-Q"
+                            ],
+                            "type": "string"
+                          },
+                          "metric": {
+                            "enum": [
+                              "revenue",
+                              "gross_profit",
+                              "operating_income",
+                              "net_income",
+                              "eps_diluted",
+                              "research_and_development",
+                              "total_assets",
+                              "total_liabilities",
+                              "stockholders_equity",
+                              "cash_and_equivalents",
+                              "long_term_debt",
+                              "shares_outstanding",
+                              "operating_cash_flow",
+                              "capex",
+                              "free_cash_flow",
+                              "dividends_paid"
+                            ],
+                            "type": "string"
+                          },
+                          "periodEnd": {
+                            "pattern": "^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$",
+                            "type": "string"
+                          },
+                          "source": {
+                            "const": "sec_edgar"
+                          },
+                          "symbol": {
+                            "pattern": "^[A-Z0-9.^=-]{1,16}$",
+                            "type": "string"
+                          },
+                          "unit": {
+                            "enum": [
+                              "USD",
+                              "USD/shares",
+                              "shares"
+                            ],
+                            "type": "string"
+                          },
+                          "value": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "accessionNumber",
+                          "cik",
+                          "filedOn",
+                          "fiscalPeriod",
+                          "fiscalYear",
+                          "formType",
+                          "metric",
+                          "periodEnd",
+                          "source",
+                          "symbol",
+                          "unit",
+                          "value"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "symbol": {
+                      "pattern": "^[A-Z0-9.^=-]{1,16}$",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "rows",
+                    "symbol"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "BAD_REQUEST"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Invalid request",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 400
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "400"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "UNAUTHORIZED"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Authentication required",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 401
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "401"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "FORBIDDEN"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Forbidden",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 403
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "403"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "STORAGE_ERROR"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "OpenBB storage: database request failed; request not confirmed; reload to check, then retry",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 503
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "503"
+          }
+        },
+        "summary": "SEC EDGAR XBRL CompanyFacts normalized GAAP financial statements (10-K / 10-Q)",
         "tags": [
           "OpenBB"
         ]
@@ -153817,6 +155162,415 @@
                           "table"
                         ],
                         "type": "object"
+                      },
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "rows": {
+                            "items": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "accessionNumber": {
+                                  "pattern": "^\\d{10}-\\d{2}-\\d{6}$",
+                                  "type": "string"
+                                },
+                                "cik": {
+                                  "pattern": "^\\d{1,10}$",
+                                  "type": "string"
+                                },
+                                "filedOn": {
+                                  "pattern": "^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$",
+                                  "type": "string"
+                                },
+                                "fiscalPeriod": {
+                                  "enum": [
+                                    "FY",
+                                    "Q1",
+                                    "Q2",
+                                    "Q3",
+                                    "Q4"
+                                  ],
+                                  "type": "string"
+                                },
+                                "fiscalYear": {
+                                  "maximum": 2200,
+                                  "minimum": 1900,
+                                  "type": "integer"
+                                },
+                                "formType": {
+                                  "enum": [
+                                    "10-K",
+                                    "10-Q"
+                                  ],
+                                  "type": "string"
+                                },
+                                "metric": {
+                                  "enum": [
+                                    "revenue",
+                                    "gross_profit",
+                                    "operating_income",
+                                    "net_income",
+                                    "eps_diluted",
+                                    "research_and_development",
+                                    "total_assets",
+                                    "total_liabilities",
+                                    "stockholders_equity",
+                                    "cash_and_equivalents",
+                                    "long_term_debt",
+                                    "shares_outstanding",
+                                    "operating_cash_flow",
+                                    "capex",
+                                    "free_cash_flow",
+                                    "dividends_paid"
+                                  ],
+                                  "type": "string"
+                                },
+                                "periodEnd": {
+                                  "pattern": "^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$",
+                                  "type": "string"
+                                },
+                                "source": {
+                                  "const": "sec_edgar"
+                                },
+                                "symbol": {
+                                  "pattern": "^[A-Z0-9.^=-]{1,16}$",
+                                  "type": "string"
+                                },
+                                "unit": {
+                                  "enum": [
+                                    "USD",
+                                    "USD/shares",
+                                    "shares"
+                                  ],
+                                  "type": "string"
+                                },
+                                "value": {
+                                  "type": "number"
+                                }
+                              },
+                              "required": [
+                                "accessionNumber",
+                                "cik",
+                                "filedOn",
+                                "fiscalPeriod",
+                                "fiscalYear",
+                                "formType",
+                                "metric",
+                                "periodEnd",
+                                "source",
+                                "symbol",
+                                "unit",
+                                "value"
+                              ],
+                              "type": "object"
+                            },
+                            "maxItems": 2000,
+                            "minItems": 1,
+                            "type": "array"
+                          },
+                          "table": {
+                            "const": "company_fundamentals"
+                          }
+                        },
+                        "required": [
+                          "rows",
+                          "table"
+                        ],
+                        "type": "object"
+                      },
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "rows": {
+                            "items": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "actionType": {
+                                  "enum": [
+                                    "dividend",
+                                    "split"
+                                  ],
+                                  "type": "string"
+                                },
+                                "amount": {
+                                  "exclusiveMinimum": 0,
+                                  "type": "number"
+                                },
+                                "currency": {
+                                  "anyOf": [
+                                    {
+                                      "pattern": "^[A-Z]{3}$",
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "exDate": {
+                                  "pattern": "^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$",
+                                  "type": "string"
+                                },
+                                "source": {
+                                  "const": "yahoo"
+                                },
+                                "splitDenominator": {
+                                  "anyOf": [
+                                    {
+                                      "exclusiveMinimum": 0,
+                                      "type": "number"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "splitNumerator": {
+                                  "anyOf": [
+                                    {
+                                      "exclusiveMinimum": 0,
+                                      "type": "number"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "symbol": {
+                                  "pattern": "^[A-Z0-9.^=-]{1,16}$",
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "actionType",
+                                "amount",
+                                "currency",
+                                "exDate",
+                                "source",
+                                "splitDenominator",
+                                "splitNumerator",
+                                "symbol"
+                              ],
+                              "type": "object"
+                            },
+                            "maxItems": 2000,
+                            "minItems": 1,
+                            "type": "array"
+                          },
+                          "table": {
+                            "const": "corporate_actions"
+                          }
+                        },
+                        "required": [
+                          "rows",
+                          "table"
+                        ],
+                        "type": "object"
+                      },
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "rows": {
+                            "items": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "callSign": {
+                                  "anyOf": [
+                                    {
+                                      "maxLength": 32,
+                                      "minLength": 1,
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "cogDegrees": {
+                                  "anyOf": [
+                                    {
+                                      "maximum": 360,
+                                      "minimum": 0,
+                                      "type": "number"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "coverageRegion": {
+                                  "enum": [
+                                    "baltic_nordic"
+                                  ],
+                                  "type": "string"
+                                },
+                                "destination": {
+                                  "anyOf": [
+                                    {
+                                      "maxLength": 120,
+                                      "minLength": 1,
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "draughtMeters": {
+                                  "anyOf": [
+                                    {
+                                      "minimum": 0,
+                                      "type": "number"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "headingDegrees": {
+                                  "anyOf": [
+                                    {
+                                      "maximum": 359,
+                                      "minimum": 0,
+                                      "type": "integer"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "imo": {
+                                  "anyOf": [
+                                    {
+                                      "maximum": 2147483647,
+                                      "minimum": 1,
+                                      "type": "integer"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "isMoving": {
+                                  "type": "boolean"
+                                },
+                                "latitude": {
+                                  "maximum": 90,
+                                  "minimum": -90,
+                                  "type": "number"
+                                },
+                                "longitude": {
+                                  "maximum": 180,
+                                  "minimum": -180,
+                                  "type": "number"
+                                },
+                                "mmsi": {
+                                  "pattern": "^[0-9]{9}$",
+                                  "type": "string"
+                                },
+                                "navStatus": {
+                                  "anyOf": [
+                                    {
+                                      "maximum": 15,
+                                      "minimum": 0,
+                                      "type": "integer"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "observedAt": {
+                                  "format": "date-time",
+                                  "type": "string"
+                                },
+                                "shipCategory": {
+                                  "enum": [
+                                    "cargo",
+                                    "tanker",
+                                    "passenger",
+                                    "fishing",
+                                    "tug",
+                                    "pleasure",
+                                    "high_speed",
+                                    "other"
+                                  ],
+                                  "type": "string"
+                                },
+                                "shipTypeCode": {
+                                  "anyOf": [
+                                    {
+                                      "maximum": 255,
+                                      "minimum": 0,
+                                      "type": "integer"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "sogKnots": {
+                                  "anyOf": [
+                                    {
+                                      "minimum": 0,
+                                      "type": "number"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "source": {
+                                  "const": "digitraffic"
+                                },
+                                "vesselName": {
+                                  "anyOf": [
+                                    {
+                                      "maxLength": 120,
+                                      "minLength": 1,
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "callSign",
+                                "cogDegrees",
+                                "coverageRegion",
+                                "destination",
+                                "draughtMeters",
+                                "headingDegrees",
+                                "imo",
+                                "isMoving",
+                                "latitude",
+                                "longitude",
+                                "mmsi",
+                                "navStatus",
+                                "observedAt",
+                                "shipCategory",
+                                "shipTypeCode",
+                                "sogKnots",
+                                "source",
+                                "vesselName"
+                              ],
+                              "type": "object"
+                            },
+                            "maxItems": 2000,
+                            "minItems": 1,
+                            "type": "array"
+                          },
+                          "table": {
+                            "const": "ais_vessels"
+                          }
+                        },
+                        "required": [
+                          "rows",
+                          "table"
+                        ],
+                        "type": "object"
                       }
                     ]
                   },
@@ -153843,7 +155597,12 @@
                       "congress-senate",
                       "sec-form4",
                       "daily-prices",
-                      "cme-futures-oi"
+                      "cme-futures-oi",
+                      "sovereign-yields",
+                      "global-macro",
+                      "sec-fundamentals",
+                      "yahoo-dividends",
+                      "ais-vessels"
                     ],
                     "type": "string"
                   }
@@ -153893,7 +155652,10 @@
                         "sec_form4_transactions",
                         "sec_form4_owners",
                         "sec_form4_filings",
-                        "sec_form4_index_days"
+                        "sec_form4_index_days",
+                        "company_fundamentals",
+                        "corporate_actions",
+                        "ais_vessels"
                       ],
                       "type": "string"
                     },
@@ -157043,7 +158805,12 @@
                       "congress-senate",
                       "sec-form4",
                       "daily-prices",
-                      "cme-futures-oi"
+                      "cme-futures-oi",
+                      "sovereign-yields",
+                      "global-macro",
+                      "sec-fundamentals",
+                      "yahoo-dividends",
+                      "ais-vessels"
                     ],
                     "type": "string"
                   },

@@ -110,7 +110,7 @@ One rig user timer (`infra/openbb/rig/vertex-openbb.timer`, 5 minutes after the 
 The steps file (`infra/openbb/rig/vertex-openbb.steps`, format `name timeout_s every_s stage command`)
 holds one step per job: tick-runner runs a step when `every_s` has passed since its last run, steps
 of one stage in parallel and stages one after another (stage 1 Cboe/CFTC/Fed, stage 2
-Treasury/OECD/FRED/FINRA/Fama-French/Congress/CME, SEC jobs alone in stages 3-6). Each step runs the wrapper
+Treasury/OECD/FRED/FINRA/Fama-French/Congress/CME/LSE feeds, SEC jobs alone in stages 3-7). Each step runs the wrapper
 `vertex-openbb-run <job> [--window <days>@<HH:MM>-<HH:MM>]`; outside its window the tick prints
 `skip: outside window` and exits 0. The wrapper holds `~/.cache/vertex-openbb/sec.lock` for `sec-*`
 jobs, so a manual SEC backfill never overlaps the timer's SEC stages: a manual run waits for the lock;
@@ -159,6 +159,11 @@ worktree so bulk worktree cleanup leaves it intact, and syncs the venv with `uv 
 | `congress-house` | House Clerk yearly index `financial-pdfs/<YEAR>FD.zip` and PTR PDFs `ptr-pdfs/<YEAR>/<docId>.pdf` (not OpenBB) | `congress_trades`, `congress_filings` | 2, 6 h, any time, 330 s | 21 days (`--until` default today) |
 | `congress-senate` | Senate eFD search (`efdsearch.senate.gov`, report type 11 = PTR) and PTR pages (not OpenBB) | `congress_trades`, `congress_filings` | 2, 6 h, any time, 330 s | 21 days (`--until` default today) |
 | `cme-futures-oi` | CME "Daily Volume and Open Interest" workbook, anonymous FTP `ftp.cmegroup.com`, `/daily_volume/daily_volume_<YYYYMMDD>.xlsx` (not OpenBB): preliminary open interest of the ES and NQ futures, all contract months | `macro_points` | 2, 2 h, `mon-fri@05:00-09:00`, 330 s | 4 days: today and the 4 days before (`--until` default today; at most 370 days per run) |
+| `sovereign-yields` | ECB Data Portal SDMX daily EUR AAA curve (7 tenors) + FRED keyless OECD MEI 10Y yields (16 countries) | `macro_points` | 2, 6 h, any time, 330 s | 365 days |
+| `global-macro` | World Bank API v2 (15 economies × 4 macro indicators) + FRED keyless 3M short rates (8 economies) | `macro_points` | 2, 24 h, any time, 330 s | 5 years |
+| `sec-fundamentals` | SEC EDGAR CompanyFacts XBRL 10-K/10-Q normalized GAAP facts (`sec_guard`) | `company_fundamentals` | 7, 12 h, any time, 350 s | 5 years |
+| `yahoo-dividends` | Yahoo Finance v8 chart `events=div,splits` (Core 7 ETFs + stocks) | `corporate_actions` | 2, 12 h, any time, 330 s | 10 years |
+| `ais-vessels` | Fintraffic Digitraffic Marine AIS live locations + vessel metadata (CC BY 4.0, Baltic/Nordic regional scope, 500-vessel cap) | `ais_vessels` | 2, 1 h, any time, 330 s | live snapshot |
 
 `flow.control` reads the `openbb_event_calendar` rows of kind `fomc_meeting` and source `federal_reserve` for the session date to set `session.event`; when the job has not run there is no FOMC mark, and the document says "not read" only when the read itself failed.
 
@@ -424,7 +429,7 @@ Writes (operator + agent API key, like `sectorRotation.collect`):
 Reads (operator, read-only):
 
 - `openbb.status`: per job last run and status, per-source overdue evaluation (`checkedAt`,
-  `overdueCount`, `sources[]` covering all 22 `OPENBB_JOBS` via `OPENBB_JOB_METADATA` plus QuantVPS
+  `overdueCount`, `sources[]` covering all 27 `OPENBB_JOBS` via `OPENBB_JOB_METADATA` plus QuantVPS
   flow sources via `FLOW_SOURCE_METADATA`, with `market_premium` read from
   `flow_market_premium_sessions` and the remaining 5 flow sources read from SPY `flow_samples`),
   per table newest date and row count, and nullable `lastFallbackAt`. The newest run of a job in a blocked streak has
@@ -437,7 +442,7 @@ Reads (operator, read-only):
 - `openbb.checkSourceOverdue` `{ dryRun? }` and `openbb.recordSourceOverdueChat`
   `{ eventId, delivery }` (scheduler, agent write key): QuantVPS 15-minute overdue alert check
   (`infra/openbb-overdue/quantvps/vertex-openbb-overdue.timer`, `scripts/openbb-overdue/tick.ts`)
-  monitoring the 22 OpenBB jobs + `flow:market_premium` via `price_freshness_state`
+  monitoring the 27 OpenBB jobs + `flow:market_premium` via `price_freshness_state`
   (`monitor = "openbb-overdue"`), sending one alert per incident via `sendPriceAlertsNtfy` (with
   `#omp-alerts` fallback outbox) and one recovery notice when all overdue sources catch up.
 - `openbb.volContext` `{ asOf? }`: latest vol index closes (within 30 calendar days of `asOf`) with
@@ -518,6 +523,9 @@ the same name with the caller's agent key (read keys allowed; `openbb.*` is an a
 | `openbb_smart_money_ranking` | `smartMoney.ranking` (bounded to 50 rows) |
 | `openbb_insider_clusters` | `openbb.insiderClusters` (optional `symbol`, bounded to 50 clusters) |
 | `openbb_13f_changes` | `openbb.changes13f` (bounded to 50 rows, text capped at 300 chars) |
+| `openbb_fundamentals` | `openbb.fundamentals` (SEC EDGAR XBRL 10-K/10-Q GAAP facts, limit 1-500) |
+| `openbb_dividends` | `openbb.dividends` (Yahoo Finance v8 dividends and splits, limit 1-500) |
+| `openbb_ais_vessels` | `openbb.aisVessels` (Digitraffic Baltic/Nordic AIS vessels, limit 1-500) |
 
 Descriptions name the sources and say the data is research input, not a trade signal. No tool
 writes, and no tool places or changes orders.
@@ -568,6 +576,33 @@ writes, and no tool places or changes orders.
   ([design](designs/futures-oi-change-bars/design.md)). The macro regime table of `/markets` lists
   the two series as whole numbers of contracts.
 
+## LSE data-gap feeds (card `vertex-lse-data-gap-feeds`)
+
+Five free, keyless, public feeds extend the OpenBB pipeline to close the data gaps recorded for the
+London Strategic Edge tools (migration `0105_openbb_lse_data_gap_feeds`, research only, no orders):
+
+- `sovereign-yields` -> `macro_points`: daily Euro-area AAA sovereign spot yield curve across 7
+  tenors (`EUR_AAA_3M`..`EUR_AAA_30Y`, ECB Data Portal SDMX CSV) plus 16 major sovereign 10-year
+  yields (`SOV10Y_*`, OECD MEI via FRED keyless CSV). Read through `openbb.macro`.
+- `global-macro` -> `macro_points`: World Bank API v2 annual macro heatmap across 15 major economies
+  (`WB_GDP_GROWTH_*`, `WB_CPI_YOY_*`, `WB_UNEMP_*`, `WB_CA_GDP_*`) plus 8 monthly 3-month short
+  rates (`SHORT3M_*`, FRED keyless CSV). Read through `openbb.macro`.
+- `sec-fundamentals` -> `openbb_company_fundamentals`: SEC EDGAR CompanyFacts XBRL 10-K/10-Q
+  normalized GAAP metrics (`revenue`, `gross_profit`, `operating_income`, `net_income`,
+  `eps_diluted`, `research_and_development`, `total_assets`, `total_liabilities`,
+  `stockholders_equity`, `cash_and_equivalents`, `long_term_debt`, `shares_outstanding`,
+  `operating_cash_flow`, `capex`, `free_cash_flow`, `dividends_paid`), guarded by `sec_guard` in
+  its own SEC scheduler stage (stage 7). Read through `openbb.fundamentals` / MCP
+  `openbb_fundamentals`.
+- `yahoo-dividends` -> `openbb_corporate_actions`: Yahoo Finance v8 chart `events=div,splits`
+  historical cash dividends and stock splits for Core 7 ETFs and tracked equities. Fixture data is
+  synthetic (Yahoo figures are not redistributed). Read through `openbb.dividends` / MCP
+  `openbb_dividends`.
+- `ais-vessels` -> `openbb_ais_vessels`: Fintraffic Digitraffic Marine AIS live vessel positions
+  and static vessel metadata (CC BY 4.0, capped at 500 freshest vessels per snapshot). Coverage is
+  explicitly regional (`baltic_nordic`); global worldwide satellite/chokepoint AIS remains a paid
+  or keyed commercial provider decision. Read through `openbb.aisVessels` / MCP `openbb_ais_vessels`.
+
 ## Terms
 
 OpenBB Platform is Apache-2.0 (notice kept in `services/openbb/NOTICE`). Data terms per source:
@@ -575,4 +610,4 @@ Cboe delayed data for personal, non-commercial use; CFTC, Fed, Treasury, SEC, FI
 (SEC fair access: declared User-Agent, <= 10 requests/s); OECD and Ken French data library with
 attribution. CME Group publishes its "Daily Volume and Open Interest" report on its public FTP
 server; Vertex stores two figures per file for research and does not redistribute the file.
-Paid providers are not used.
+ECB Data Portal, World Bank API v2, and Fintraffic Digitraffic Marine AIS are public open data (Digitraffic under CC BY 4.0). Paid providers are not used.
