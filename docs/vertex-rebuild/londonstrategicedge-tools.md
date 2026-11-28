@@ -59,7 +59,7 @@ The source of truth is `LSE_TOOLS` in `apps/web/src/features/quant-lab/inventory
 - **UI:** `components/portal/quant-lab-workspace.tsx`, one `Panel` per calculator with labelled fields and linked hints, an always-present `role="status"` region for input errors, anchor navigation, and the coverage table. Design-system tokens only; light, dark and system themes.
 - **Randomness:** simulations use a seeded generator, so results repeat for the same inputs.
 - **Yield curve:** `components/portal/quant-lab-yield-curve.tsx` reads `openbb.macro` for the eight `UST*` series (about 380 days) and shows loading, error (the read is operator-only), empty and ready states. `features/quant-lab/yield-curve.ts` builds the rows.
-- **Heston:** characteristic function in the Albrecher et al. (2007) form, Simpson integration (2,000 steps to u = 200). Checked against Black-Scholes (vol of vol → 0) and a 100,000-path Monte Carlo (7.617 vs 7.616). Prices under 0.01% of spot show no implied volatility, because the integration error is that large.
+- **Heston:** characteristic function in the Albrecher et al. (2007) form, Simpson integration with step ≤ 0.1 up to u = max(200, 10/√(vT)), so short expiries and low variance stay accurate (at most 20,000 steps). Checked against Black-Scholes (vol of vol → 0, including a 1-day expiry) and a 100,000-path Monte Carlo (7.617 vs 7.616). A time value under 0.01% of spot shows no implied volatility, because the integration error is that large; repeated strikes or expiries are rejected.
 - **Bounds:** results recompute on every keystroke, so loop sizes are capped: 100,000 Monte Carlo paths, 20,000 sampled portfolios, 250 forecast steps and 500 walk-forward folds. A larger value shows a message instead of freezing the tab.
 
 ## Data gaps
@@ -88,6 +88,8 @@ Round 1 found 2 major, 4 minor and 2 nit findings. All 8 were fixed:
 8. This document now says how AR(1) is fitted and records the review.
 
 Round 2 reviewed only the new diff and found 2 P2 and 3 P3 findings. All 5 were fixed: the Dickey-Fuller values now include MacKinnon's 1/T³ term, the GARCH flag covers every grid edge, the risk-parity sweep cap accepts any number, the status region is always present so screen readers announce the first error, and the UI lines above match the code.
+
+After an inventory re-check (Model visualisation, correlation pages, glossary) and an OpenBB feed check, the Heston surface and the Treasury curve were added. Their review found 1 P2 (short expiries and low variance mis-priced by a fixed integration limit) and 1 P3 (repeated expiries, "—" wording). Both were fixed. CI's browser lane also showed that Markets & Research is at its 1440x900 sidebar limit, so the Quant lab link sits last in Strategies & Backtests.
 
 ## Verification
 

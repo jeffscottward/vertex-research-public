@@ -28,6 +28,33 @@ describe("Heston call prices", () => {
     expect(hestonCall(flat, 100, 1)).toBeCloseTo(bs, 3);
   });
 
+  it("stays accurate for a 1-day expiry and a low variance", () => {
+    const flat = { ...base, correlation: 0, volOfVol: 1e-3 };
+    const days = 1 / 365;
+    for (const strike of [95, 98, 100, 102, 105]) {
+      const bs = blackScholes({
+        dividendYield: 0,
+        rate: 0,
+        spot: 100,
+        strike,
+        volatility: 0.2,
+        years: days,
+      }).call.price;
+      expect(hestonCall(flat, strike, days)).toBeCloseTo(bs, 3);
+    }
+    const quiet = { ...flat, initialVariance: 0.0025, longRunVariance: 0.0025 };
+    const week = 7 / 365;
+    const bs = blackScholes({
+      dividendYield: 0,
+      rate: 0,
+      spot: 100,
+      strike: 99,
+      volatility: 0.05,
+      years: week,
+    }).call.price;
+    expect(hestonCall(quiet, 99, week)).toBeCloseTo(bs, 3);
+  });
+
   it("matches a Monte Carlo reference (100k paths, 200 steps: 7.617)", () => {
     expect(hestonCall(base, 100, 1)).toBeCloseTo(7.6157, 3);
   });
@@ -90,7 +117,7 @@ describe("Heston surface", () => {
     const [low, mid, high] = down.rows[0]?.vols ?? [];
     expect(low).toBeGreaterThan(mid as number);
     expect(mid).toBeGreaterThan(high as number);
-    const up = hestonSurface({ ...base, correlation: 0.7 }, [80, 120], [90]);
+    const up = hestonSurface({ ...base, correlation: 0.7 }, [90, 110], [90]);
     const [upLow, upHigh] = up.rows[0]?.vols ?? [];
     expect(upHigh).toBeGreaterThan(upLow as number);
     expect(down.fellerSatisfied).toBe(true);

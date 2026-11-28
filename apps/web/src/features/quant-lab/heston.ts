@@ -95,9 +95,24 @@ const characteristic = (
   return exp(add(add(drift, varianceTerm), initialTerm));
 };
 
-/** Simpson integration steps and upper limit of the Fourier integrals. */
-const STEPS = 2000;
-const UPPER = 200;
+/**
+ * Fourier integration grid. The integrand decays like exp(-v T u^2 / 2), so the upper limit grows
+ * as the variance or the time to expiry shrinks; the step stays at most 0.1 (for the e^{-iu ln K}
+ * oscillation) until the step count cap.
+ */
+const MIN_UPPER = 200;
+const MAX_STEP = 0.1;
+const MAX_STEPS = 20_000;
+
+const integrationGrid = (
+  p: HestonParameters,
+  years: number
+): Readonly<{ steps: number; upper: number }> => {
+  const variance = Math.min(p.initialVariance, p.longRunVariance);
+  const upper = Math.max(MIN_UPPER, 10 / Math.sqrt(variance * years));
+  const wanted = 2 * Math.ceil(upper / MAX_STEP / 2);
+  return { steps: Math.min(wanted, MAX_STEPS), upper };
+};
 
 /** European call price under Heston: S e^{-qT} P1 - K e^{-rT} P2. */
 export const hestonCall = (
@@ -111,12 +126,13 @@ export const hestonCall = (
   }
   const lnK = Math.log(strike);
   const forward = characteristic(p, years, c(0, -1));
-  const h = UPPER / STEPS;
+  const { steps, upper } = integrationGrid(p, years);
+  const h = upper / steps;
   let p1 = 0;
   let p2 = 0;
-  for (let k = 0; k <= STEPS; k += 1) {
+  for (let k = 0; k <= steps; k += 1) {
     const u = k === 0 ? 1e-8 : k * h;
-    const weight = k === 0 || k === STEPS ? 1 : k % 2 === 1 ? 4 : 2;
+    const weight = k === 0 || k === steps ? 1 : k % 2 === 1 ? 4 : 2;
     const shift = exp(c(0, -u * lnK));
     const iu = c(0, u);
     const f2 = div(mul(shift, characteristic(p, years, c(u))), iu);
@@ -160,12 +176,12 @@ export const impliedVolatility = (
   return (low + high) / 2;
 };
 
-/** Prices under this fraction of spot get no implied volatility. */
+/** Time values under this fraction of spot get no implied volatility. */
 const PRICE_FLOOR = 1e-4;
 
 export type SurfaceRow = Readonly<{
   days: number;
-  /** Implied volatility per strike; null where the price is under 0.01% of spot or has no implied volatility. */
+  /** Implied volatility per strike; null where the time value is under 0.01% of spot or no volatility fits. */
   vols: readonly (number | null)[];
 }>;
 
@@ -196,8 +212,13 @@ export const hestonSurface = (
         days: d,
         vols: strikes.map((strike) => {
           const price = hestonCall(p, strike, years);
-          // Below 0.01% of spot the Fourier integral's error is the same size as the price.
-          if (price < PRICE_FLOOR * p.spot) return null;
+          const lowerBound = Math.max(
+            0,
+            p.spot * Math.exp(-p.dividendYield * years) -
+              strike * Math.exp(-p.rate * years)
+          );
+          // Below 0.01% of spot the Fourier integral's error is the same size as the time value.
+          if (price - lowerBound < PRICE_FLOOR * p.spot) return null;
           return impliedVolatility(price, {
             dividendYield: p.dividendYield,
             rate: p.rate,

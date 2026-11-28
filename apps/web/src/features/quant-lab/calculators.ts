@@ -584,6 +584,12 @@ export const CALCULATORS: readonly Calculator[] = Object.freeze([
     compute: (v) => {
       const strikes = readSeries(v, "strikes", "Strikes");
       const days = readSeries(v, "days", "Expiries (days)");
+      if (new Set(strikes).size !== strikes.length) {
+        throw new CalculatorInputError("Strikes must differ.");
+      }
+      if (new Set(days).size !== days.length) {
+        throw new CalculatorInputError("Expiries must differ.");
+      }
       const surface = hestonSurface(
         {
           correlation: readNumber(v, "rho", "Correlation"),
@@ -617,7 +623,7 @@ export const CALCULATORS: readonly Calculator[] = Object.freeze([
       ];
     },
     description:
-      "Heston (1993) stochastic-volatility prices turned into a Black-Scholes implied-volatility surface over strikes and expiries. — marks a price under 0.01% of spot.",
+      "Heston (1993) stochastic-volatility prices turned into a Black-Scholes implied-volatility surface over strikes and expiries. — marks a time value under 0.01% of spot or a price with no implied volatility.",
     fields: [
       field("spot", "Spot", "100"),
       field("rate", "Risk-free rate (annual)", "0.03"),
