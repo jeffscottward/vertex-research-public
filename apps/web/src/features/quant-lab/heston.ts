@@ -96,9 +96,9 @@ const characteristic = (
 };
 
 /**
- * Fourier integration grid. The integrand decays like exp(-v T u^2 / 2), so the upper limit grows
- * as the variance or the time to expiry shrinks; the step stays at most 0.1 (for the e^{-iu ln K}
- * oscillation) until the step count cap.
+ * Fourier integration grid. The integrand decays like exp(-v T u^2 / 2) with v = min(v0, theta),
+ * so the upper limit grows as v or the time to expiry shrinks; the step stays at most 0.1 (for the
+ * e^{-iu ln K} oscillation). Inputs that would need more than MAX_STEPS steps are rejected.
  */
 const MIN_UPPER = 200;
 const MAX_STEP = 0.1;
@@ -110,47 +110,64 @@ const integrationGrid = (
 ): Readonly<{ steps: number; upper: number }> => {
   const variance = Math.min(p.initialVariance, p.longRunVariance);
   const upper = Math.max(MIN_UPPER, 10 / Math.sqrt(variance * years));
-  const wanted = 2 * Math.ceil(upper / MAX_STEP / 2);
-  return { steps: Math.min(wanted, MAX_STEPS), upper };
+  const steps = 2 * Math.ceil(upper / MAX_STEP / 2);
+  if (steps > MAX_STEPS) {
+    throw new RangeError(
+      "expiry too short for this variance: min(v0, theta) x years must be at least 2.5e-5"
+    );
+  }
+  return { steps, upper };
 };
 
-/** European call price under Heston: S e^{-qT} P1 - K e^{-rT} P2. */
+/**
+ * European call prices under Heston, S e^{-qT} P1 - K e^{-rT} P2, for several strikes of one
+ * expiry. The characteristic-function grid is built once and shared by every strike.
+ */
+const hestonCalls = (
+  p: HestonParameters,
+  strikes: readonly number[],
+  years: number
+): number[] => {
+  checkParameters(p);
+  if (!(years > 0 && strikes.every((strike) => strike > 0))) {
+    throw new RangeError("strike and time to expiry must be > 0");
+  }
+  const forward = characteristic(p, years, c(0, -1));
+  const { steps, upper } = integrationGrid(p, years);
+  const h = upper / steps;
+  const grid = Array.from({ length: steps + 1 }, (_, k) => {
+    const u = k === 0 ? 1e-8 : k * h;
+    const iu = c(0, u);
+    return {
+      f1: div(characteristic(p, years, c(u, -1)), mul(iu, forward)),
+      f2: div(characteristic(p, years, c(u)), iu),
+      u,
+      weight: k === 0 || k === steps ? 1 : k % 2 === 1 ? 4 : 2,
+    };
+  });
+  const factor = h / 3 / Math.PI;
+  return strikes.map((strike) => {
+    const lnK = Math.log(strike);
+    let p1 = 0;
+    let p2 = 0;
+    for (const { f1, f2, u, weight } of grid) {
+      const shift = exp(c(0, -u * lnK));
+      p1 += weight * mul(shift, f1).re;
+      p2 += weight * mul(shift, f2).re;
+    }
+    return (
+      p.spot * Math.exp(-p.dividendYield * years) * (0.5 + factor * p1) -
+      strike * Math.exp(-p.rate * years) * (0.5 + factor * p2)
+    );
+  });
+};
+
+/** European call price under Heston for one strike. */
 export const hestonCall = (
   p: HestonParameters,
   strike: number,
   years: number
-): number => {
-  checkParameters(p);
-  if (!(strike > 0 && years > 0)) {
-    throw new RangeError("strike and time to expiry must be > 0");
-  }
-  const lnK = Math.log(strike);
-  const forward = characteristic(p, years, c(0, -1));
-  const { steps, upper } = integrationGrid(p, years);
-  const h = upper / steps;
-  let p1 = 0;
-  let p2 = 0;
-  for (let k = 0; k <= steps; k += 1) {
-    const u = k === 0 ? 1e-8 : k * h;
-    const weight = k === 0 || k === steps ? 1 : k % 2 === 1 ? 4 : 2;
-    const shift = exp(c(0, -u * lnK));
-    const iu = c(0, u);
-    const f2 = div(mul(shift, characteristic(p, years, c(u))), iu);
-    const f1 = div(
-      mul(shift, characteristic(p, years, c(u, -1))),
-      mul(iu, forward)
-    );
-    p1 += weight * f1.re;
-    p2 += weight * f2.re;
-  }
-  const factor = h / 3 / Math.PI;
-  const prob1 = 0.5 + factor * p1;
-  const prob2 = 0.5 + factor * p2;
-  return (
-    p.spot * Math.exp(-p.dividendYield * years) * prob1 -
-    strike * Math.exp(-p.rate * years) * prob2
-  );
-};
+): number => hestonCalls(p, [strike], years)[0] as number;
 
 /** Black-Scholes implied volatility of a call price by bisection; null when no volatility in (0.1%, 500%) fits. */
 export const impliedVolatility = (
@@ -208,10 +225,11 @@ export const hestonSurface = (
     fellerSatisfied: 2 * p.meanReversion * p.longRunVariance > p.volOfVol ** 2,
     rows: days.map((d) => {
       const years = d / 365;
+      const prices = hestonCalls(p, strikes, years);
       return {
         days: d,
-        vols: strikes.map((strike) => {
-          const price = hestonCall(p, strike, years);
+        vols: strikes.map((strike, i) => {
+          const price = prices[i] as number;
           const lowerBound = Math.max(
             0,
             p.spot * Math.exp(-p.dividendYield * years) -

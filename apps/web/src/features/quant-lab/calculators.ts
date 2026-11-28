@@ -616,14 +616,14 @@ export const CALCULATORS: readonly Calculator[] = Object.freeze([
           value: row.vols
             .map(
               (vol, i) =>
-                `K${surface.strikes[i]} ${vol === null ? "—" : pct(vol, 1)}`
+                `K${surface.strikes[i]} ${vol === null ? "no IV" : pct(vol, 1)}`
             )
             .join(" · "),
         })),
       ];
     },
     description:
-      "Heston (1993) stochastic-volatility prices turned into a Black-Scholes implied-volatility surface over strikes and expiries. — marks a time value under 0.01% of spot or a price with no implied volatility.",
+      "Heston (1993) stochastic-volatility prices turned into a Black-Scholes implied-volatility surface over strikes and expiries. “no IV” marks a time value under 0.01% of spot or a price with no implied volatility.",
     fields: [
       field("spot", "Spot", "100"),
       field("rate", "Risk-free rate (annual)", "0.03"),

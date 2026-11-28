@@ -69,12 +69,12 @@ describe("QuantLabYieldCurve", () => {
     expect(container.querySelectorAll("tbody tr")).toHaveLength(2);
     expect(container.textContent).toContain("3.90%");
     expect(container.textContent).toContain("-0.20 pp");
-    expect(container.textContent).toContain("—");
+    expect(container.textContent).toContain("No stored point");
     const spreads = container.querySelector(
       '[data-slot="yield-curve-spreads"]'
     )?.textContent;
     expect(spreads).toContain("2s10s +0.30 pp");
-    expect(spreads).toContain("3m10y —");
+    expect(spreads).toContain("3m10y needs 3M and 10Y");
     expect(spreads).not.toContain("inverted");
   });
 

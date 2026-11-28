@@ -88,6 +88,13 @@ describe("Heston call prices", () => {
     );
     expect(() => hestonCall(base, 0, 1)).toThrow("strike");
     expect(() => hestonCall(base, 100, 0)).toThrow("strike");
+    expect(() =>
+      hestonCall(
+        { ...base, initialVariance: 1e-6, longRunVariance: 1e-6 },
+        100,
+        1 / 365
+      )
+    ).toThrow("expiry too short");
   });
 });
 

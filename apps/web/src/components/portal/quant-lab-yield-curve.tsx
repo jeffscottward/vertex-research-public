@@ -30,8 +30,8 @@ type State =
   | Readonly<{ kind: "ready"; view: YieldCurveView }>;
 
 const percent = (value: number) => `${value.toFixed(2)}%`;
-const points = (value: number | null) =>
-  value === null ? "—" : `${value >= 0 ? "+" : ""}${value.toFixed(2)} pp`;
+const points = (value: number | null, missing: string) =>
+  value === null ? missing : `${value >= 0 ? "+" : ""}${value.toFixed(2)} pp`;
 
 export const QuantLabYieldCurve = ({
   gateway,
@@ -86,8 +86,8 @@ export const QuantLabYieldCurve = ({
       {state.kind === "ready" && state.view.rows.length > 0 ? (
         <div className="space-y-3">
           <p className="text-sm" data-slot="yield-curve-spreads">
-            2s10s {points(state.view.spread2s10s)} · 3m10y{" "}
-            {points(state.view.spread3m10y)}
+            2s10s {points(state.view.spread2s10s, "needs 2Y and 10Y")} · 3m10y{" "}
+            {points(state.view.spread3m10y, "needs 3M and 10Y")}
             {state.view.inverted ? " · inverted" : ""}
           </p>
           <Table>
@@ -107,9 +107,11 @@ export const QuantLabYieldCurve = ({
                   <TableCell>{percent(row.latest)}</TableCell>
                   <TableCell>{row.latestDate}</TableCell>
                   <TableCell>
-                    {row.yearAgo === null ? "—" : percent(row.yearAgo)}
+                    {row.yearAgo === null
+                      ? "No stored point"
+                      : percent(row.yearAgo)}
                   </TableCell>
-                  <TableCell>{points(row.change)}</TableCell>
+                  <TableCell>{points(row.change, "No stored point")}</TableCell>
                 </TableRow>
               ))}
             </TableBody>

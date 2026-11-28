@@ -136,7 +136,7 @@ describe("quant lab calculators", () => {
     expect(rows("heston", {})).toContain("Met: variance stays above 0");
     const wild = rows("heston", { days: "7", strikes: "100 1000", xi: "1" });
     expect(wild).toContain("Not met");
-    expect(wild).toContain("K1000 —");
+    expect(wild).toContain("K1000 no IV");
     expect(rows("heston", { days: "30 30" })).toBe("Expiries must differ.");
     expect(rows("heston", { strikes: "100 100" })).toBe("Strikes must differ.");
     expect(rows("parity", {})).toContain("Conversion");
