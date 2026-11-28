@@ -49,7 +49,7 @@ export const portfolioVariance = (
 ): number => sum(covTimes(cov, weights).map((x, i) => x * at(weights, i)));
 
 /** Sampled-portfolio cap, so a typo cannot freeze the browser tab. */
-export const MAX_SAMPLES = 20_000;
+const MAX_SAMPLES = 20_000;
 
 export type FrontierPoint = Readonly<{
   weights: readonly number[];

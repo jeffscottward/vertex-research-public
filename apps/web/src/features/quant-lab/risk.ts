@@ -13,7 +13,7 @@ import {
 } from "./stats.ts";
 
 /** Simulation count cap, so a typo cannot freeze the browser tab. */
-export const MAX_SIMULATIONS = 100_000;
+const MAX_SIMULATIONS = 100_000;
 
 export type VarMethodResult = Readonly<{
   /** Loss threshold as a positive fraction of value (0.02 = 2%). */

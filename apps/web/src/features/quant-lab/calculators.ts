@@ -48,16 +48,16 @@ export type Calculator = Readonly<{
 }>;
 
 /** Illustrative daily returns (fictional sample data, not a real instrument). */
-export const SAMPLE_RETURNS_A =
+const SAMPLE_RETURNS_A =
   "0.012 -0.008 0.004 0.015 -0.021 0.007 0.003 -0.012 0.018 -0.004 0.009 -0.015 0.006 0.011 -0.007 0.002 -0.019 0.013 0.005 -0.003 0.008 -0.010 0.014 -0.006";
-export const SAMPLE_RETURNS_B =
+const SAMPLE_RETURNS_B =
   "0.006 -0.004 0.001 0.009 -0.012 0.002 0.004 -0.005 0.010 -0.001 0.003 -0.009 0.004 0.007 -0.002 0.001 -0.011 0.006 0.003 -0.002 0.005 -0.004 0.008 -0.003";
-export const SAMPLE_RETURNS_C =
+const SAMPLE_RETURNS_C =
   "-0.003 0.005 0.002 -0.006 0.008 -0.001 0.004 0.006 -0.007 0.003 -0.002 0.007 -0.004 0.001 0.005 -0.003 0.009 -0.005 0.002 0.004 -0.006 0.003 -0.001 0.006";
 const SAMPLE_PRICES =
   "100 101.2 100.6 101.9 101.1 102.4 101.8 102.9 102.2 103.5 102.7 103.9 103.1 104.4 103.6 104.8 104.0 105.3 104.5 105.9";
 
-export class CalculatorInputError extends Error {}
+class CalculatorInputError extends Error {}
 
 /** Reads a finite number from a field; the error names the field for the user. */
 export const readNumber = (

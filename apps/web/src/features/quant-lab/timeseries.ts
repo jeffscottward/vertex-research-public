@@ -58,9 +58,9 @@ const ols = (x: readonly number[], y: readonly number[]): Regression => {
 };
 
 /** Forecast horizons are capped so a typo cannot freeze the browser tab. */
-export const MAX_FORECAST_STEPS = 250;
+const MAX_FORECAST_STEPS = 250;
 /** Walk-forward plans are capped for the same reason. */
-export const MAX_WALK_FORWARD_FOLDS = 500;
+const MAX_WALK_FORWARD_FOLDS = 500;
 
 const checkSteps = (steps: number): void => {
   if (!Number.isInteger(steps) || steps < 1 || steps > MAX_FORECAST_STEPS) {
