@@ -249,10 +249,12 @@ def trim(key: str, result: Any) -> Any:
                 entries = (tag_obj.get("units") or {}).get(unit)
                 if not isinstance(entries, list):
                     continue
+                # Retain one quarter prior to --since (2026-01-01) so Q2 6M YTD cash flows
+                # can be differenced against Q1 3M when re-recording live SEC fixtures.
                 recent = [
                     e for e in entries
-                    if isinstance(e, dict) and str(e.get("end") or "") >= "2026-01-01" and e.get("form") in ("10-K", "10-Q")
-                ][-8:]
+                    if isinstance(e, dict) and str(e.get("end") or "") >= "2025-10-01" and e.get("form") in ("10-K", "10-Q")
+                ][-10:]
                 if recent:
                     trimmed_facts.setdefault(ns, {})[tag] = {"units": {unit: recent}}
         return json.dumps({"cik": payload.get("cik"), "entityName": payload.get("entityName"), "facts": trimmed_facts})

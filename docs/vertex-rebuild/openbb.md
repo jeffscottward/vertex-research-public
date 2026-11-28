@@ -592,8 +592,11 @@ London Strategic Edge tools (migration `0105_openbb_lse_data_gap_feeds`, researc
   `eps_diluted`, `research_and_development`, `total_assets`, `total_liabilities`,
   `stockholders_equity`, `cash_and_equivalents`, `long_term_debt`, `shares_outstanding`,
   `operating_cash_flow`, `capex`, `free_cash_flow`, `dividends_paid`), guarded by `sec_guard` in
-  its own SEC scheduler stage (stage 7). Read through `openbb.fundamentals` / MCP
-  `openbb_fundamentals`.
+  its own SEC scheduler stage (stage 7). Because 10-Q cash-flow statements are reported cumulatively
+  YTD under Reg S-X Rule 10-01(c)(3), standalone Q2 and Q3 cash flows (`operating_cash_flow`,
+  `capex`, `dividends_paid`, and derived `free_cash_flow`) are computed by differencing same-tag
+  cumulative YTD facts (`Q2_6M - Q1_3M`, `Q3_9M - Q2_6M`) whenever no direct 3-month standalone
+  fact is reported. Read through `openbb.fundamentals` / MCP `openbb_fundamentals`.
 - `yahoo-dividends` -> `openbb_corporate_actions`: Yahoo Finance v8 chart `events=div,splits`
   historical cash dividends and stock splits for Core 7 ETFs and tracked equities. Fixture data is
   synthetic (Yahoo figures are not redistributed). Read through `openbb.dividends` / MCP
