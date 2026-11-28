@@ -38,6 +38,11 @@ export const OPENBB_JOBS = [
   "sec-form4",
   "daily-prices",
   "cme-futures-oi",
+  "sovereign-yields",
+  "global-macro",
+  "sec-fundamentals",
+  "yahoo-dividends",
+  "ais-vessels",
 ] as const;
 export const OPENBB_TABLES = [
   "daily_series",
@@ -63,6 +68,9 @@ export const OPENBB_TABLES = [
   "sec_form4_owners",
   "sec_form4_filings",
   "sec_form4_index_days",
+  "company_fundamentals",
+  "corporate_actions",
+  "ais_vessels",
 ] as const;
 /** Cboe vol indices stored as market daily series (kind `index`, source `cboe`). */
 export const OPENBB_VOL_INDEX_IDS = [
@@ -223,6 +231,12 @@ export type OpenbbJobMetadata = Readonly<{
 }>;
 /** Maximum age and schedule metadata per OpenBB job (single source of truth for overdue checks). */
 export const OPENBB_JOB_METADATA = {
+  "ais-vessels": {
+    label: "AIS vessels (Baltic/Nordic)",
+    maxAgeHours: 6,
+    schedule: "calendar",
+    smartMoney: false,
+  },
   "cboe-option-iv": {
     label: "Cboe option IV",
     maxAgeHours: 30,
@@ -319,6 +333,12 @@ export const OPENBB_JOB_METADATA = {
     schedule: "calendar",
     smartMoney: false,
   },
+  "global-macro": {
+    label: "Global macro heatmap",
+    maxAgeHours: 72,
+    schedule: "calendar",
+    smartMoney: false,
+  },
   "oecd-cli": {
     label: "OECD CLI",
     maxAgeHours: 72,
@@ -349,9 +369,27 @@ export const OPENBB_JOB_METADATA = {
     schedule: "calendar",
     smartMoney: false,
   },
+  "sec-fundamentals": {
+    label: "SEC fundamentals",
+    maxAgeHours: 72,
+    schedule: "calendar",
+    smartMoney: false,
+  },
+  "sovereign-yields": {
+    label: "Sovereign yields",
+    maxAgeHours: 30,
+    schedule: "calendar",
+    smartMoney: false,
+  },
   "treasury-tga": {
     label: "Treasury TGA",
     maxAgeHours: 30,
+    schedule: "calendar",
+    smartMoney: false,
+  },
+  "yahoo-dividends": {
+    label: "Dividends & splits",
+    maxAgeHours: 48,
     schedule: "calendar",
     smartMoney: false,
   },
@@ -361,6 +399,7 @@ export const OPENBB_JOB_METADATA = {
 export const OPENBB_JOB_TABLES: Readonly<
   Record<OpenbbJob, readonly OpenbbTable[]>
 > = {
+  "ais-vessels": ["ais_vessels"],
   "cboe-option-iv": ["option_iv_daily", "option_iv_term"],
   "cboe-vol-indices": ["daily_series"],
   "cboe-vx-curve": ["vx_curve"],
@@ -379,6 +418,7 @@ export const OPENBB_JOB_TABLES: Readonly<
   "finra-short-interest": ["short_interest"],
   "finra-short-volume": ["short_volume_daily"],
   "fred-keyless": ["macro_points"],
+  "global-macro": ["macro_points"],
   "oecd-cli": ["macro_points"],
   "sec-13f": ["sec_13f_holdings", "sec_13f_filings"],
   "sec-filings": ["sec_filings"],
@@ -390,7 +430,10 @@ export const OPENBB_JOB_TABLES: Readonly<
     "sec_form4_index_days",
   ],
   "sec-ftd": ["sec_ftd", "cusip_symbols"],
+  "sec-fundamentals": ["company_fundamentals"],
+  "sovereign-yields": ["macro_points"],
   "treasury-tga": ["macro_points", "event_calendar"],
+  "yahoo-dividends": ["corporate_actions"],
 };
 /**
  * Tables that the tick posts only when every chunk of each named earlier table was stored: a ledger
@@ -844,10 +887,122 @@ export const OpenbbForm4IndexDayRowSchema = z
     path: ["complete"],
   });
 
+export const OPENBB_FUNDAMENTAL_FORM_TYPES = ["10-K", "10-Q"] as const;
+export const OPENBB_FUNDAMENTAL_PERIODS = [
+  "FY",
+  "Q1",
+  "Q2",
+  "Q3",
+  "Q4",
+] as const;
+export const OPENBB_FUNDAMENTAL_METRICS = [
+  "revenue",
+  "gross_profit",
+  "operating_income",
+  "net_income",
+  "eps_diluted",
+  "research_and_development",
+  "total_assets",
+  "total_liabilities",
+  "stockholders_equity",
+  "cash_and_equivalents",
+  "long_term_debt",
+  "shares_outstanding",
+  "operating_cash_flow",
+  "capex",
+  "free_cash_flow",
+  "dividends_paid",
+] as const;
+export const OPENBB_FUNDAMENTAL_UNITS = [
+  "USD",
+  "USD/shares",
+  "shares",
+] as const;
+
+export const OpenbbCompanyFundamentalRowSchema = z.strictObject({
+  accessionNumber: accession,
+  cik,
+  filedOn: date,
+  fiscalPeriod: z.enum(OPENBB_FUNDAMENTAL_PERIODS),
+  fiscalYear: z.number().int().min(1900).max(2200),
+  formType: z.enum(OPENBB_FUNDAMENTAL_FORM_TYPES),
+  metric: z.enum(OPENBB_FUNDAMENTAL_METRICS),
+  periodEnd: date,
+  source: z.literal("sec_edgar"),
+  symbol,
+  unit: z.enum(OPENBB_FUNDAMENTAL_UNITS),
+  value: finite,
+});
+
+export const OPENBB_CORPORATE_ACTION_TYPES = ["dividend", "split"] as const;
+const currencyCode = z.string().regex(/^[A-Z]{3}$/);
+
+export const OpenbbCorporateActionRowSchema = z
+  .strictObject({
+    actionType: z.enum(OPENBB_CORPORATE_ACTION_TYPES),
+    amount: price,
+    currency: currencyCode.nullable(),
+    exDate: date,
+    source: z.literal("yahoo"),
+    splitDenominator: price.nullable(),
+    splitNumerator: price.nullable(),
+    symbol,
+  })
+  .refine(
+    (row) =>
+      row.actionType === "dividend"
+        ? row.splitNumerator === null && row.splitDenominator === null
+        : row.splitNumerator !== null && row.splitDenominator !== null,
+    {
+      message:
+        "splitNumerator and splitDenominator must be set for splits and null for dividends",
+      path: ["splitNumerator"],
+    }
+  );
+
+export const OPENBB_AIS_CATEGORIES = [
+  "cargo",
+  "tanker",
+  "passenger",
+  "fishing",
+  "tug",
+  "pleasure",
+  "high_speed",
+  "other",
+] as const;
+export const OPENBB_AIS_COVERAGE_REGIONS = ["baltic_nordic"] as const;
+export const OPENBB_AIS_COVERAGE_NOTE =
+  "Live public AIS feed via Fintraffic Digitraffic Marine AIS (CC BY 4.0, Baltic/Nordic region). Global worldwide satellite/chokepoint AIS requires a keyed or commercial AIS provider.";
+const mmsi = z.string().regex(/^[0-9]{9}$/);
+
+export const OpenbbAisVesselRowSchema = z.strictObject({
+  callSign: label(32).nullable(),
+  cogDegrees: finite.min(0).max(360).nullable(),
+  coverageRegion: z.enum(OPENBB_AIS_COVERAGE_REGIONS),
+  destination: label(120).nullable(),
+  draughtMeters: finite.min(0).nullable(),
+  headingDegrees: z.number().int().min(0).max(359).nullable(),
+  imo: z.number().int().min(1).max(2_147_483_647).nullable(),
+  isMoving: z.boolean(),
+  latitude: finite.min(-90).max(90),
+  longitude: finite.min(-180).max(180),
+  mmsi,
+  navStatus: z.number().int().min(0).max(15).nullable(),
+  observedAt: z.iso.datetime({ offset: true }),
+  shipCategory: z.enum(OPENBB_AIS_CATEGORIES),
+  shipTypeCode: z.number().int().min(0).max(255).nullable(),
+  sogKnots: finite.min(0).nullable(),
+  source: z.literal("digitraffic"),
+  vesselName: label(120).nullable(),
+});
+
 /** Row schema of each ingest table. */
 export const OPENBB_ROW_SCHEMAS = {
+  ais_vessels: OpenbbAisVesselRowSchema,
+  company_fundamentals: OpenbbCompanyFundamentalRowSchema,
   congress_filings: OpenbbCongressFilingRowSchema,
   congress_trades: OpenbbCongressTradeRowSchema,
+  corporate_actions: OpenbbCorporateActionRowSchema,
   cot_positions: OpenbbCotRowSchema,
   cusip_symbols: OpenbbCusipSymbolRowSchema,
   daily_bars: OpenbbDailyBarRowSchema,
@@ -967,6 +1122,18 @@ const tableRows = (max?: number) => {
     z.strictObject({
       rows: rows(OpenbbForm4IndexDayRowSchema),
       table: z.literal("sec_form4_index_days"),
+    }),
+    z.strictObject({
+      rows: rows(OpenbbCompanyFundamentalRowSchema),
+      table: z.literal("company_fundamentals"),
+    }),
+    z.strictObject({
+      rows: rows(OpenbbCorporateActionRowSchema),
+      table: z.literal("corporate_actions"),
+    }),
+    z.strictObject({
+      rows: rows(OpenbbAisVesselRowSchema),
+      table: z.literal("ais_vessels"),
     }),
   ]);
 };
@@ -1483,6 +1650,64 @@ export const OpenbbFactorsOutputSchema = z.object({
   rows: z.array(OpenbbFactorRowSchema),
 });
 
+export const OPENBB_LSE_READ_DEFAULT_LIMIT = 200;
+export const OPENBB_LSE_READ_MAX_LIMIT = 500;
+
+export const OpenbbFundamentalsInputSchema = z.object({
+  formType: z.enum(OPENBB_FUNDAMENTAL_FORM_TYPES).optional(),
+  limit: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(OPENBB_LSE_READ_MAX_LIMIT)
+    .optional(),
+  symbol: inputSymbol,
+});
+export const OpenbbFundamentalsOutputSchema = z.object({
+  rows: z.array(OpenbbCompanyFundamentalRowSchema),
+  symbol,
+});
+
+export const OpenbbDividendsInputSchema = z.object({
+  actionType: z.enum(OPENBB_CORPORATE_ACTION_TYPES).optional(),
+  from: historyFrom.optional(),
+  limit: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(OPENBB_LSE_READ_MAX_LIMIT)
+    .optional(),
+  symbol: inputSymbol.optional(),
+});
+export const OpenbbDividendsOutputSchema = z.object({
+  rows: z.array(OpenbbCorporateActionRowSchema),
+});
+
+export const OpenbbAisVesselsInputSchema = z.object({
+  category: z.enum(OPENBB_AIS_CATEGORIES).optional(),
+  limit: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(OPENBB_LSE_READ_MAX_LIMIT)
+    .optional(),
+  movingOnly: z
+    .union([
+      z.boolean(),
+      z
+        .enum(["true", "false", "1", "0"])
+        .transform((value) => value === "true" || value === "1"),
+    ])
+    .optional(),
+});
+export const OpenbbAisVesselsOutputSchema = z.object({
+  categoryCounts: z.record(z.enum(OPENBB_AIS_CATEGORIES), count),
+  coverageNote: z.string(),
+  coverageRegion: z.enum(OPENBB_AIS_COVERAGE_REGIONS),
+  source: z.literal("digitraffic"),
+  vessels: z.array(OpenbbAisVesselRowSchema),
+});
+
 export const OPENBB_API_ERRORS = {
   BAD_REQUEST: { message: "Invalid request", status: 400 },
   FORBIDDEN: { message: "Forbidden", status: 403 },
@@ -1511,6 +1736,14 @@ const route = (
   });
 
 export const openbbContract = {
+  aisVessels: route(
+    "GET",
+    "aisVessels",
+    "ais-vessels",
+    "Live public AIS vessel snapshots (Baltic/Nordic via Digitraffic Marine AIS)"
+  )
+    .input(OpenbbAisVesselsInputSchema)
+    .output(OpenbbAisVesselsOutputSchema),
   changes13f: route(
     "GET",
     "changes13f",
@@ -1535,6 +1768,14 @@ export const openbbContract = {
   )
     .input(z.strictObject({}))
     .output(OpenbbDailyPricesStateOutputSchema),
+  dividends: route(
+    "GET",
+    "dividends",
+    "dividends",
+    "Historical cash dividends and stock splits (Yahoo Finance v8 chart events)"
+  )
+    .input(OpenbbDividendsInputSchema)
+    .output(OpenbbDividendsOutputSchema),
   events: route(
     "GET",
     "events",
@@ -1559,6 +1800,14 @@ export const openbbContract = {
   )
     .input(OpenbbForm4StateInputSchema)
     .output(OpenbbForm4StateOutputSchema),
+  fundamentals: route(
+    "GET",
+    "fundamentals",
+    "fundamentals",
+    "SEC EDGAR XBRL CompanyFacts normalized GAAP financial statements (10-K / 10-Q)"
+  )
+    .input(OpenbbFundamentalsInputSchema)
+    .output(OpenbbFundamentalsOutputSchema),
   ingest: route(
     "POST",
     "ingest",
@@ -1676,4 +1925,18 @@ export type OpenbbMarket13fChange = z.infer<typeof OpenbbMarket13fChangeSchema>;
 export type OpenbbChanges13fInput = z.input<typeof OpenbbChanges13fInputSchema>;
 export type OpenbbChanges13fOutput = z.infer<
   typeof OpenbbChanges13fOutputSchema
+>;
+export type OpenbbCompanyFundamentalRow = z.infer<
+  typeof OpenbbCompanyFundamentalRowSchema
+>;
+export type OpenbbCorporateActionRow = z.infer<
+  typeof OpenbbCorporateActionRowSchema
+>;
+export type OpenbbAisVesselRow = z.infer<typeof OpenbbAisVesselRowSchema>;
+export type OpenbbFundamentalsOutput = z.infer<
+  typeof OpenbbFundamentalsOutputSchema
+>;
+export type OpenbbDividendsOutput = z.infer<typeof OpenbbDividendsOutputSchema>;
+export type OpenbbAisVesselsOutput = z.infer<
+  typeof OpenbbAisVesselsOutputSchema
 >;

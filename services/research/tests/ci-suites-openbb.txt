@@ -9,3 +9,4 @@
 ../openbb/tests/test_form4.py
 ../openbb/tests/test_cme.py
 ../openbb/tests/test_daily_prices.py
+../openbb/tests/test_lse_feeds.py
