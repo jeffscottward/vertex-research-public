@@ -23,8 +23,8 @@ import {
   type SystemStatusEntitiesInput,
   type SystemStatusFeedRecords,
   type SystemStatusIbkrMonitorSample,
-  type SystemStatusListSample,
   type SystemStatusProbe,
+  type SystemStatusStatusCounts,
 } from "./system-status.ts";
 
 const NOW = new Date("2026-11-23T16:00:00.000Z");
@@ -41,10 +41,16 @@ const unwired = (reason: string): SystemStatusProbe<never> => ({
   kind: "unconfigured",
   reason,
 });
-const list = <Row>(
-  rows: readonly Row[],
-  limit: number | null = 100
-): SystemStatusProbe<SystemStatusListSample<Row>> => ok({ limit, rows });
+// The exact counts of one record type, one entry for each status: [status, count, newest time].
+const counted = (
+  ...entries: readonly (readonly [string, number, string | null])[]
+): SystemStatusStatusCounts => ({
+  counts: entries.map(([status, count, newestAt]) => ({
+    count,
+    newestAt,
+    status,
+  })),
+});
 
 const ALL_CONFIGURED: ConnectivityRuntimeConfigSummary = {
   deployStatus: true,
@@ -216,29 +222,27 @@ const healthyEntities = (): SystemStatusEntitiesInput => ({
     paperStageCounts: { queued: 1, verdict: 2 },
     statusCounts: { queued: 1, running: 1, succeeded: 5 },
   }),
-  autopilotCampaigns: list([
-    { status: "running", updatedAt: isoBefore(HOUR_MS) },
-  ]),
-  backtestRuns: list([
-    { status: "succeeded", updatedAt: isoBefore(2 * HOUR_MS) },
-  ]),
-  deploymentRequests: list([
-    { status: "approved", updatedAt: isoBefore(5 * HOUR_MS) },
-  ]),
+  autopilotCampaigns: ok({
+    ...counted(["running", 1, isoBefore(HOUR_MS)]),
+    failedInWindow: 0,
+  }),
+  backtestRuns: ok({
+    ...counted(["succeeded", 1, isoBefore(2 * HOUR_MS)]),
+    failedInWindow: 0,
+  }),
+  deploymentRequests: ok(counted(["approved", 1, isoBefore(5 * HOUR_MS)])),
   goLiveDrafts: ok({
-    limit: null,
-    rows: [{ status: "approved", updatedAt: isoBefore(2 * HOUR_MS) }],
+    ...counted(["approved", 1, isoBefore(2 * HOUR_MS)]),
     tradingDay: "2026-11-23",
   }),
-  optimizationRuns: list([
-    { createdAt: isoBefore(7 * HOUR_MS), storedTrialCount: 25 },
-  ]),
-  priceAlerts: list([{ updatedAt: isoBefore(60_000) }]),
-  signalAlerts: list([{ fireCount: 2, updatedAt: isoBefore(120_000) }]),
-  strategies: list(
-    [{ status: "paper", updatedAt: isoBefore(10 * HOUR_MS) }],
-    500
-  ),
+  optimizationRuns: ok({
+    count: 1,
+    newestAt: isoBefore(7 * HOUR_MS),
+    trialCount: 25,
+  }),
+  priceAlerts: ok({ count: 1, newestAt: isoBefore(60_000) }),
+  signalAlerts: ok({ count: 1, fireCount: 2, newestAt: isoBefore(120_000) }),
+  strategies: ok(counted(["paper", 1, isoBefore(10 * HOUR_MS)])),
 });
 
 const healthyInput = (
@@ -397,9 +401,10 @@ describe("evaluateSystemStatus: overall rule", () => {
   it("never changes the overall state for failed records, and names them after the headline", () => {
     const one = evaluate(
       withEntities({
-        backtestRuns: list([
-          { status: "failed", updatedAt: isoBefore(HOUR_MS) },
-        ]),
+        backtestRuns: ok({
+          ...counted(["failed", 1, isoBefore(HOUR_MS)]),
+          failedInWindow: 1,
+        }),
       })
     );
     expect(one.overall.state).toBe("operational");
@@ -415,9 +420,10 @@ describe("evaluateSystemStatus: overall rule", () => {
           paperStageCounts: {},
           statusCounts: { failed: 2 },
         }),
-        backtestRuns: list([
-          { status: "failed", updatedAt: isoBefore(HOUR_MS) },
-        ]),
+        backtestRuns: ok({
+          ...counted(["failed", 1, isoBefore(HOUR_MS)]),
+          failedInWindow: 1,
+        }),
       })
     );
     expect(three.overall.state).toBe("operational");
@@ -521,7 +527,7 @@ describe("evaluateSystemStatus: PostgreSQL reads", () => {
       evaluate(
         withEntities({
           priceAlerts: unwired("The price alerts repository is not wired"),
-          strategies: failedProbe("Strategies list read failed"),
+          strategies: failedProbe("Strategy counts read failed"),
         })
       ),
       "postgres-storage"
@@ -539,7 +545,7 @@ describe("evaluateSystemStatus: PostgreSQL reads", () => {
     expect(
       service.subItems.find((item) => item.id === "repo-strategies")
     ).toEqual({
-      detail: "Strategies list read failed",
+      detail: "Strategy counts read failed",
       id: "repo-strategies",
       name: "Strategy library",
       since: null,
@@ -1859,18 +1865,14 @@ describe("evaluateSystemStatus: rows without a probe", () => {
 type EntityFacts = Readonly<{
   active: number | null;
   attention: number | null;
-  capped: boolean;
   failed: number | null;
   state: string;
   total: number | null;
 }>;
 
 const facts = (result: SystemStatusOverviewOutput, id: string): EntityFacts => {
-  const { active, attention, capped, failed, state, total } = entityOf(
-    result,
-    id
-  );
-  return { active, attention, capped, failed, state, total };
+  const { active, attention, failed, state, total } = entityOf(result, id);
+  return { active, attention, failed, state, total };
 };
 
 describe("evaluateSystemStatus: record types", () => {
@@ -1897,7 +1899,6 @@ describe("evaluateSystemStatus: record types", () => {
     expect(facts(result, "agent-tasks")).toEqual({
       active: 9,
       attention: 5,
-      capped: false,
       failed: 1,
       state: "failed",
       total: 28,
@@ -1920,7 +1921,6 @@ describe("evaluateSystemStatus: record types", () => {
     expect(facts(result, "research-papers")).toEqual({
       active: 5,
       attention: 0,
-      capped: false,
       failed: 0,
       state: "healthy",
       total: 9,
@@ -1950,7 +1950,6 @@ describe("evaluateSystemStatus: record types", () => {
     expect(facts(attention, "agent-tasks")).toEqual({
       active: 0,
       attention: 1,
-      capped: false,
       failed: 0,
       state: "attention",
       total: 1,
@@ -1973,7 +1972,6 @@ describe("evaluateSystemStatus: record types", () => {
     expect(facts(empty, "agent-tasks")).toEqual({
       active: 0,
       attention: 0,
-      capped: false,
       failed: 0,
       state: "idle",
       total: 0,
@@ -1995,17 +1993,15 @@ describe("evaluateSystemStatus: record types", () => {
     const at = isoBefore(HOUR_MS);
     const result = evaluate(
       withEntities({
-        strategies: list(
-          [
-            { status: "live_candidate", updatedAt: at },
-            { status: "paper", updatedAt: at },
-            { status: "paper", updatedAt: isoBefore(60_000) },
-            { status: "backtested", updatedAt: at },
-            { status: "idea", updatedAt: at },
-            { status: "researching", updatedAt: at },
-            { status: "retired", updatedAt: at },
-          ],
-          500
+        strategies: ok(
+          counted(
+            ["live_candidate", 1, at],
+            ["paper", 2, isoBefore(60_000)],
+            ["backtested", 1, at],
+            ["idea", 1, at],
+            ["researching", 1, at],
+            ["retired", 1, at]
+          )
         ),
       })
     );
@@ -2013,7 +2009,6 @@ describe("evaluateSystemStatus: record types", () => {
     expect(facts(result, "strategies")).toEqual({
       active: 3,
       attention: 0,
-      capped: false,
       failed: 0,
       state: "healthy",
       total: 7,
@@ -2032,16 +2027,15 @@ describe("evaluateSystemStatus: record types", () => {
     });
 
     const one = evaluate(
-      withEntities({ strategies: list([{ status: "idea", updatedAt: at }]) })
+      withEntities({ strategies: ok(counted(["idea", 1, at])) })
     );
     expect(entityOf(one, "strategies").summary).toBe(
       "1 strategy (0 live candidate, 0 paper, 0 backtested)"
     );
-    const empty = evaluate(withEntities({ strategies: list([]) }));
+    const empty = evaluate(withEntities({ strategies: ok(counted()) }));
     expect(facts(empty, "strategies")).toEqual({
       active: 0,
       attention: 0,
-      capped: false,
       failed: 0,
       state: "idle",
       total: 0,
@@ -2055,24 +2049,22 @@ describe("evaluateSystemStatus: record types", () => {
   it("counts a failed backtest run as a failure for 24 hours only", () => {
     const result = evaluate(
       withEntities({
-        backtestRuns: list([
-          { status: "running", updatedAt: isoBefore(60_000) },
-          { status: "queued", updatedAt: isoBefore(120_000) },
-          { status: "queued", updatedAt: isoBefore(180_000) },
-          { status: "succeeded", updatedAt: isoBefore(HOUR_MS) },
-          // Exactly 24 hours old: inside the window.
-          { status: "failed", updatedAt: isoBefore(24 * HOUR_MS) },
-          // One millisecond older: outside.
-          { status: "failed", updatedAt: isoBefore(24 * HOUR_MS + 1) },
-          { status: "failed", updatedAt: isoBefore(200 * HOUR_MS) },
-        ]),
+        // The count read gives the failed runs of the last 24 hours: 1 of the 3 failed runs.
+        backtestRuns: ok({
+          ...counted(
+            ["running", 1, isoBefore(60_000)],
+            ["queued", 2, isoBefore(120_000)],
+            ["succeeded", 1, isoBefore(HOUR_MS)],
+            ["failed", 3, isoBefore(24 * HOUR_MS)]
+          ),
+          failedInWindow: 1,
+        }),
       })
     );
 
     expect(facts(result, "backtest-runs")).toEqual({
       active: 3,
       attention: 0,
-      capped: false,
       failed: 1,
       state: "failed",
       total: 7,
@@ -2086,31 +2078,32 @@ describe("evaluateSystemStatus: record types", () => {
         { count: 2, label: "Failed (older)", tone: "neutral" },
       ],
       href: "/backtest-runs",
-      summary:
-        "7 runs read (3 active, 1 succeeded, 1 failed in the last 24 hours)",
+      summary: "7 runs (3 active, 1 succeeded, 1 failed in the last 24 hours)",
       updatedAt: isoBefore(60_000),
     });
 
     // Only old failures: the record type is not `failed`.
     const old = evaluate(
       withEntities({
-        backtestRuns: list([
-          { status: "failed", updatedAt: isoBefore(30 * HOUR_MS) },
-        ]),
+        backtestRuns: ok({
+          ...counted(["failed", 1, isoBefore(30 * HOUR_MS)]),
+          failedInWindow: 0,
+        }),
       })
     );
     expect(facts(old, "backtest-runs")).toEqual({
       active: 0,
       attention: 0,
-      capped: false,
       failed: 0,
       state: "healthy",
       total: 1,
     });
     expect(entityOf(old, "backtest-runs").summary).toBe(
-      "1 run read (0 active, 0 succeeded, 0 failed in the last 24 hours)"
+      "1 run (0 active, 0 succeeded, 0 failed in the last 24 hours)"
     );
-    const empty = evaluate(withEntities({ backtestRuns: list([]) }));
+    const empty = evaluate(
+      withEntities({ backtestRuns: ok({ ...counted(), failedInWindow: 0 }) })
+    );
     expect(facts(empty, "backtest-runs")).toMatchObject({
       state: "idle",
       total: 0,
@@ -2124,20 +2117,20 @@ describe("evaluateSystemStatus: record types", () => {
     const at = isoBefore(HOUR_MS);
     const result = evaluate(
       withEntities({
-        deploymentRequests: list([
-          { status: "requested", updatedAt: at },
-          { status: "requested", updatedAt: at },
-          { status: "approved", updatedAt: at },
-          { status: "draft", updatedAt: at },
-          { status: "rejected", updatedAt: at },
-        ]),
+        deploymentRequests: ok(
+          counted(
+            ["requested", 2, at],
+            ["approved", 1, at],
+            ["draft", 1, at],
+            ["rejected", 1, at]
+          )
+        ),
       })
     );
 
     expect(facts(result, "deployment-requests")).toEqual({
       active: 1,
       attention: 2,
-      capped: false,
       failed: 0,
       state: "attention",
       total: 5,
@@ -2152,7 +2145,7 @@ describe("evaluateSystemStatus: record types", () => {
       href: "/deployments?view=requests",
       summary: "2 awaiting owner approval, 1 approved, 1 draft",
     });
-    const empty = evaluate(withEntities({ deploymentRequests: list([]) }));
+    const empty = evaluate(withEntities({ deploymentRequests: ok(counted()) }));
     expect(facts(empty, "deployment-requests")).toMatchObject({
       state: "idle",
       total: 0,
@@ -2165,20 +2158,21 @@ describe("evaluateSystemStatus: record types", () => {
   it("counts a failed autopilot campaign as a failure for 24 hours only", () => {
     const result = evaluate(
       withEntities({
-        autopilotCampaigns: list([
-          { status: "running", updatedAt: isoBefore(60_000) },
-          { status: "completed", updatedAt: isoBefore(HOUR_MS) },
-          { status: "stopped", updatedAt: isoBefore(HOUR_MS) },
-          { status: "failed", updatedAt: isoBefore(2 * HOUR_MS) },
-          { status: "failed", updatedAt: isoBefore(25 * HOUR_MS) },
-        ]),
+        autopilotCampaigns: ok({
+          ...counted(
+            ["running", 1, isoBefore(60_000)],
+            ["completed", 1, isoBefore(HOUR_MS)],
+            ["stopped", 1, isoBefore(HOUR_MS)],
+            ["failed", 2, isoBefore(2 * HOUR_MS)]
+          ),
+          failedInWindow: 1,
+        }),
       })
     );
 
     expect(facts(result, "autopilot-campaigns")).toEqual({
       active: 1,
       attention: 0,
-      capped: false,
       failed: 1,
       state: "failed",
       total: 5,
@@ -2193,7 +2187,11 @@ describe("evaluateSystemStatus: record types", () => {
       ],
       summary: "1 running, 1 completed, 1 failed in the last 24 hours",
     });
-    const empty = evaluate(withEntities({ autopilotCampaigns: list([]) }));
+    const empty = evaluate(
+      withEntities({
+        autopilotCampaigns: ok({ ...counted(), failedInWindow: 0 }),
+      })
+    );
     expect(facts(empty, "autopilot-campaigns")).toMatchObject({
       state: "idle",
       total: 0,
@@ -2206,17 +2204,17 @@ describe("evaluateSystemStatus: record types", () => {
   it("counts optimization runs and their stored trials", () => {
     const result = evaluate(
       withEntities({
-        optimizationRuns: list([
-          { createdAt: isoBefore(HOUR_MS), storedTrialCount: 25 },
-          { createdAt: isoBefore(2 * HOUR_MS), storedTrialCount: 0 },
-        ]),
+        optimizationRuns: ok({
+          count: 2,
+          newestAt: isoBefore(HOUR_MS),
+          trialCount: 25,
+        }),
       })
     );
 
     expect(facts(result, "optimization-runs")).toEqual({
       active: 0,
       attention: 0,
-      capped: false,
       failed: 0,
       state: "healthy",
       total: 2,
@@ -2229,7 +2227,11 @@ describe("evaluateSystemStatus: record types", () => {
       summary: "2 runs with 25 stored trials",
       updatedAt: isoBefore(HOUR_MS),
     });
-    const empty = evaluate(withEntities({ optimizationRuns: list([]) }));
+    const empty = evaluate(
+      withEntities({
+        optimizationRuns: ok({ count: 0, newestAt: null, trialCount: 0 }),
+      })
+    );
     expect(facts(empty, "optimization-runs")).toMatchObject({
       state: "idle",
       total: 0,
@@ -2242,22 +2244,18 @@ describe("evaluateSystemStatus: record types", () => {
   it("counts active price alerts and signal alerts", () => {
     const result = evaluate(
       withEntities({
-        priceAlerts: list([
-          { updatedAt: isoBefore(60_000) },
-          { updatedAt: isoBefore(HOUR_MS) },
-        ]),
-        signalAlerts: list([
-          { fireCount: 2, updatedAt: isoBefore(120_000) },
-          { fireCount: 0, updatedAt: isoBefore(HOUR_MS) },
-          { fireCount: 5, updatedAt: isoBefore(2 * HOUR_MS) },
-        ]),
+        priceAlerts: ok({ count: 2, newestAt: isoBefore(60_000) }),
+        signalAlerts: ok({
+          count: 3,
+          fireCount: 7,
+          newestAt: isoBefore(120_000),
+        }),
       })
     );
 
     expect(facts(result, "price-alerts")).toEqual({
       active: 2,
       attention: 0,
-      capped: false,
       failed: 0,
       state: "healthy",
       total: 2,
@@ -2270,7 +2268,6 @@ describe("evaluateSystemStatus: record types", () => {
     expect(facts(result, "signal-alerts")).toEqual({
       active: 3,
       attention: 0,
-      capped: false,
       failed: 0,
       state: "healthy",
       total: 3,
@@ -2285,7 +2282,10 @@ describe("evaluateSystemStatus: record types", () => {
     });
 
     const empty = evaluate(
-      withEntities({ priceAlerts: list([]), signalAlerts: list([]) })
+      withEntities({
+        priceAlerts: ok({ count: 0, newestAt: null }),
+        signalAlerts: ok({ count: 0, fireCount: 0, newestAt: null }),
+      })
     );
     expect(facts(empty, "price-alerts")).toMatchObject({
       state: "idle",
@@ -2302,25 +2302,25 @@ describe("evaluateSystemStatus: record types", () => {
   it("needs review for a proposed go-live draft of the session day", () => {
     const at = isoBefore(HOUR_MS);
     const drafts = (
-      rows: readonly Readonly<{ status: string; updatedAt: string }>[]
+      counts: SystemStatusStatusCounts
     ): SystemStatusEntitiesInput["goLiveDrafts"] =>
-      ok({ limit: null, rows, tradingDay: "2026-11-24" });
+      ok({ ...counts, tradingDay: "2026-11-24" });
     const result = evaluate(
       withEntities({
-        goLiveDrafts: drafts([
-          { status: "proposed", updatedAt: at },
-          { status: "proposed", updatedAt: at },
-          { status: "approved", updatedAt: at },
-          { status: "rejected", updatedAt: at },
-          { status: "expired", updatedAt: at },
-        ]),
+        goLiveDrafts: drafts(
+          counted(
+            ["proposed", 2, at],
+            ["approved", 1, at],
+            ["rejected", 1, at],
+            ["expired", 1, at]
+          )
+        ),
       })
     );
 
     expect(facts(result, "golive-drafts")).toEqual({
       active: 1,
       attention: 2,
-      capped: false,
       failed: 0,
       state: "attention",
       total: 5,
@@ -2336,7 +2336,7 @@ describe("evaluateSystemStatus: record types", () => {
       summary:
         "Session day 2026-11-24: 2 proposed awaiting a decision, 1 approved, 2 closed",
     });
-    const empty = evaluate(withEntities({ goLiveDrafts: drafts([]) }));
+    const empty = evaluate(withEntities({ goLiveDrafts: drafts(counted()) }));
     expect(facts(empty, "golive-drafts")).toMatchObject({
       state: "idle",
       total: 0,
@@ -2353,14 +2353,13 @@ describe("evaluateSystemStatus: record types that were not read", () => {
       withEntities({
         agentOps: failedProbe("Agent operations summary read failed"),
         backtestRuns: unwired("The backtest runs repository is not wired"),
-        strategies: failedProbe("Strategies list read failed"),
+        strategies: failedProbe("Strategy counts read failed"),
       })
     );
 
     const unread = {
       active: null,
       attention: null,
-      capped: false,
       failed: null,
       state: "unread",
       total: null,
@@ -2374,7 +2373,7 @@ describe("evaluateSystemStatus: record types that were not read", () => {
     });
     expect(facts(result, "strategies")).toEqual(unread);
     expect(entityOf(result, "strategies").summary).toBe(
-      "Not read: Strategies list read failed"
+      "Not read: Strategy counts read failed"
     );
     expect(facts(result, "backtest-runs")).toEqual({
       ...unread,
@@ -2389,7 +2388,6 @@ describe("evaluateSystemStatus: record types that were not read", () => {
     expect(result.overall.entityTotals).toEqual({
       active: 5,
       attention: 0,
-      cappedTypes: 0,
       failed: 0,
       totalRecords: 6,
       trackedTypes: 10,
@@ -2416,57 +2414,63 @@ describe("evaluateSystemStatus: record types that were not read", () => {
   });
 });
 
-describe("evaluateSystemStatus: capped list reads", () => {
-  const rows = (count: number) =>
-    Array.from({ length: count }, () => ({
-      status: "succeeded",
-      updatedAt: isoBefore(HOUR_MS),
-    }));
-
-  it("is capped when a list returned as many rows as its limit", () => {
+describe("evaluateSystemStatus: exact counts", () => {
+  it("reports every total exactly, without a row limit note", () => {
     const result = evaluate(
       withEntities({
-        backtestRuns: list(rows(100), 100),
-        deploymentRequests: list(rows(99), 100),
-        priceAlerts: list(
-          Array.from({ length: 3 }, () => ({ updatedAt: isoBefore(HOUR_MS) })),
-          3
-        ),
-        signalAlerts: list(
-          Array.from({ length: 2 }, () => ({
-            fireCount: 1,
-            updatedAt: isoBefore(HOUR_MS),
-          })),
-          2
+        backtestRuns: ok({
+          ...counted(["succeeded", 250, isoBefore(HOUR_MS)]),
+          failedInWindow: 0,
+        }),
+        priceAlerts: ok({ count: 640, newestAt: isoBefore(HOUR_MS) }),
+        signalAlerts: ok({
+          count: 120,
+          fireCount: 9,
+          newestAt: isoBefore(HOUR_MS),
+        }),
+        strategies: ok(counted(["paper", 700, isoBefore(HOUR_MS)])),
+      })
+    );
+
+    expect(facts(result, "backtest-runs")).toMatchObject({ total: 250 });
+    expect(entityOf(result, "backtest-runs").summary).toBe(
+      "250 runs (0 active, 250 succeeded, 0 failed in the last 24 hours)"
+    );
+    expect(entityOf(result, "price-alerts").summary).toBe(
+      "640 active price alert rules of operators"
+    );
+    expect(entityOf(result, "signal-alerts").summary).toBe(
+      "120 active signal alert rules of operators, 9 recorded fires"
+    );
+    expect(facts(result, "strategies")).toMatchObject({
+      active: 700,
+      total: 700,
+    });
+    expect(result.overall.entityTotals).not.toHaveProperty("cappedTypes");
+    for (const entity of result.entities) {
+      expect(entity).not.toHaveProperty("capped");
+    }
+  });
+
+  it("adds the counts of a status that is listed twice, and keeps the newest time", () => {
+    const result = evaluate(
+      withEntities({
+        deploymentRequests: ok(
+          counted(
+            ["requested", 1, isoBefore(2 * HOUR_MS)],
+            ["requested", 2, isoBefore(HOUR_MS)]
+          )
         ),
       })
     );
 
-    expect(facts(result, "backtest-runs")).toMatchObject({
-      capped: true,
-      total: 100,
-    });
-    expect(entityOf(result, "backtest-runs").summary).toBe(
-      "100 runs read (0 active, 100 succeeded, 0 failed in the last 24 hours); latest 100 rows counted; older rows are not counted"
-    );
     expect(facts(result, "deployment-requests")).toMatchObject({
-      capped: false,
-      total: 99,
+      attention: 3,
+      total: 3,
     });
-    // The alert lists are read least recently attempted first, so the text does not say "latest".
-    expect(entityOf(result, "price-alerts")).toMatchObject({
-      capped: true,
-      summary:
-        "3 active price alert rules of operators; the 3 least recently attempted rows counted; other rows are not counted",
-    });
-    expect(entityOf(result, "signal-alerts")).toMatchObject({
-      capped: true,
-      summary:
-        "2 active signal alert rules of operators, 2 recorded fires; the 2 least recently attempted rows counted; other rows are not counted",
-    });
-    // A read without a limit is never capped.
-    expect(facts(result, "golive-drafts").capped).toBe(false);
-    expect(result.overall.entityTotals.cappedTypes).toBe(3);
+    expect(entityOf(result, "deployment-requests").updatedAt).toBe(
+      isoBefore(HOUR_MS)
+    );
   });
 });
 
@@ -2482,15 +2486,28 @@ describe("evaluateSystemStatus: times", () => {
           paperStageCounts: { queued: 1 },
           statusCounts: { queued: 1 },
         }),
-        autopilotCampaigns: list([
-          { status: "running", updatedAt: "not a date" },
-          { status: "running", updatedAt: "1970-01-01T00:00:00.000Z" },
-        ]),
-        backtestRuns: list([
-          { status: "succeeded", updatedAt: farFuture },
-          { status: "succeeded", updatedAt: isoBefore(HOUR_MS) },
-        ]),
-        strategies: list([{ status: "paper", updatedAt: lastValid }]),
+        autopilotCampaigns: ok({
+          ...counted(
+            ["running", 1, "not a date"],
+            ["stopped", 1, "1970-01-01T00:00:00.000Z"]
+          ),
+          failedInWindow: 0,
+        }),
+        backtestRuns: ok({
+          ...counted(
+            ["succeeded", 1, farFuture],
+            ["queued", 1, isoBefore(HOUR_MS)]
+          ),
+          failedInWindow: 0,
+        }),
+        optimizationRuns: ok({
+          count: 1,
+          newestAt: farFuture,
+          trialCount: 0,
+        }),
+        priceAlerts: ok({ count: 1, newestAt: "not a date" }),
+        signalAlerts: ok({ count: 1, fireCount: 0, newestAt: null }),
+        strategies: ok(counted(["paper", 1, lastValid])),
       }),
       enginesStatus: ok({
         engines: [
@@ -2504,11 +2521,14 @@ describe("evaluateSystemStatus: times", () => {
 
     expect(entityOf(result, "agent-tasks").updatedAt).toBeNull();
     expect(entityOf(result, "autopilot-campaigns").updatedAt).toBeNull();
-    // The far-future row is skipped; the newest valid row gives the time.
+    // The far-future status is skipped; the newest valid status gives the time.
     expect(entityOf(result, "backtest-runs").updatedAt).toBe(
       isoBefore(HOUR_MS)
     );
     expect(entityOf(result, "strategies").updatedAt).toBe(lastValid);
+    expect(entityOf(result, "optimization-runs").updatedAt).toBeNull();
+    expect(entityOf(result, "price-alerts").updatedAt).toBeNull();
+    expect(entityOf(result, "signal-alerts").updatedAt).toBeNull();
     const rig = serviceOf(result, "rig-engines");
     expect(rig.since).toBeNull();
     expect(rig.metrics).toContainEqual({

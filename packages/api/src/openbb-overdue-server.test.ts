@@ -166,13 +166,11 @@ const makeDeps = (overrides?: {
       { complete: true, done: 10, indexDay: "2026-11-20", listed: 10 },
     ]),
     lastRunsFor: vi.fn(async () => runs),
-    tableStats: vi.fn(async () => [
-      {
-        newestDate: "2026-11-20",
-        rows: 100,
-        table: "openbb_short_volume_daily",
-      },
-    ]),
+    // The scheduler check reads the newest short volume date only, not the stats of every table.
+    tableNewestDates: vi.fn(async (tables: readonly string[]) => {
+      expect(tables).toEqual(["openbb_short_volume_daily"]);
+      return [{ newestDate: "2026-11-20", table: "openbb_short_volume_daily" }];
+    }),
   };
   const flow = {
     latestSamples: vi.fn(async () => ({ latest: [], latestOk: [] })),

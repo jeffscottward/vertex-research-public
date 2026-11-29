@@ -356,6 +356,13 @@ export type OpenbbRepository = Readonly<{
   blockedStreaks: () => Promise<OpenbbBlockedStreak[]>;
   /** Row count and newest date of every OpenBB table. */
   tableStats: () => Promise<OpenbbTableStat[]>;
+  /**
+   * The newest date of each named OpenBB table, without a row count: one statement for each
+   * table. A name that is not an OpenBB table is left out.
+   */
+  tableNewestDates: (
+    tables: readonly string[]
+  ) => Promise<Readonly<{ newestDate: string | null; table: string }>[]>;
   /** Up to `limit` stored VX curve dates on or before `asOf`, newest first. */
   vxCurveDates: (asOf: string | null, limit: number) => Promise<string[]>;
   vxCurve: (asOfs: readonly string[]) => Promise<OpenbbVxCurveRow[]>;
@@ -1413,6 +1420,20 @@ export const createOpenbbRepository = (
         )
       )
       .orderBy(asc(openbbShortVolumeDaily.date)),
+  tableNewestDates: async (tables) =>
+    await Promise.all(
+      STAT_TABLES.filter(([name]) => tables.includes(name)).map(
+        async ([name, table, column]) => {
+          const [row] = await database
+            .select({
+              newestDate: sql<string | null>`max(${column})::date::text`,
+            })
+            .from(table);
+          // An aggregate without GROUP BY always returns exactly one row.
+          return { newestDate: row?.newestDate ?? null, table: name };
+        }
+      )
+    ),
   tableStats: async () =>
     await Promise.all(
       STAT_TABLES.map(async ([name, table, column]) => {

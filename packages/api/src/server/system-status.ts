@@ -1,4 +1,4 @@
-import { STRATEGIES_MAX_LISTED } from "@darkfactory/db/server";
+import type { RecordStatusCount } from "@darkfactory/db/server";
 import { implement } from "@orpc/server";
 import { Effect } from "effect";
 
@@ -11,13 +11,16 @@ import type { OpenbbPriceFreshnessOutput } from "../contracts/price-freshness.ts
 import type { SystemStatusOverviewOutput } from "../contracts/system-status.ts";
 import {
   evaluateSystemStatus,
+  SYSTEM_STATUS_RECORD_WINDOW_MS,
   type SystemStatusConnectivitySample,
   type SystemStatusDeploySample,
   type SystemStatusEntitiesInput,
+  type SystemStatusFailureCounts,
   type SystemStatusFeedRecords,
   type SystemStatusIbkrMonitorSample,
   type SystemStatusOpenbbSourcesSample,
   type SystemStatusProbe,
+  type SystemStatusStatusCount,
 } from "../system-status.ts";
 import { handleConnectivityHealth, runtimeConfigOf } from "./connectivity.ts";
 import type { ApiContext } from "./context.ts";
@@ -45,8 +48,6 @@ import { handlePriceFreshness } from "./price-freshness.ts";
 // another; no per-query latency is reported, because it would include the wait behind other
 // queries.
 
-// Row limit of the list reads below. The evaluator gets it with the rows and sets `capped`.
-const ENTITY_LIST_LIMIT = 100;
 const DEFAULT_PROBE_DEADLINE_MS = 12_000;
 // The stale rule of the Portfolio page (`staleAfterSeconds` in
 // apps/web/src/components/portal/portfolio-monitor-model.ts: 3 refresh intervals, at least 30 s)
@@ -333,9 +334,11 @@ const probeOpenbbSources = (
     env,
     { id: "openbb-sources", text: "OpenBB source schedule read failed" },
     async () => {
+      // The flow samples add rows to the source list of openbb.status only: they never enter the
+      // monitored keys or the overdue list that this page reads, so they are not read here.
       const evaluated = await loadOpenbbSourceEvaluation({
         flow,
-        includeFlowSamples: true,
+        includeFlowSamples: false,
         now,
         openbb,
       });
@@ -513,6 +516,45 @@ const probeIbkrMonitor = (
   );
 };
 
+const isoOrNull = (value: Date | null): string | null =>
+  value === null ? null : value.toISOString();
+
+// Merges the counts of one status (a read may return a status once, or once for each record) and
+// keeps the newest time of each status.
+const statusCountsOf = (
+  entries: readonly Readonly<{
+    count: number;
+    newestAt: Date | null;
+    status: string;
+  }>[]
+): SystemStatusStatusCount[] => {
+  const merged = new Map<string, { count: number; newestMs: number }>();
+  for (const entry of entries) {
+    const current = merged.get(entry.status) ?? { count: 0, newestMs: 0 };
+    const ms = entry.newestAt?.getTime() ?? 0;
+    merged.set(entry.status, {
+      count: current.count + entry.count,
+      newestMs: Math.max(current.newestMs, ms),
+    });
+  }
+  return [...merged].map(([status, value]) => ({
+    count: value.count,
+    newestAt:
+      value.newestMs > 0 ? new Date(value.newestMs).toISOString() : null,
+    status,
+  }));
+};
+
+// The failed records whose time is in the window come from the `failed` status of the read.
+const failureCountsOf = (
+  entries: readonly RecordStatusCount[]
+): SystemStatusFailureCounts => ({
+  counts: statusCountsOf(entries),
+  failedInWindow: entries
+    .filter((entry) => entry.status === "failed")
+    .reduce((sum, entry) => sum + entry.countSince, 0),
+});
+
 const notWired = (name: string): SystemStatusProbe<never> => ({
   kind: "unconfigured",
   reason: `The ${name} repository is not wired on this server`,
@@ -537,6 +579,8 @@ const probeEntities = async (
   // The session day of the draft queue (/drafts, goLiveDrafts.queue): today before 16:00 New
   // York time on an NYSE trading day, else the next NYSE trading day.
   const tradingDay = orderSessionDay(now);
+  // Start of the failure window of the count reads.
+  const since = new Date(now.getTime() - SYSTEM_STATUS_RECORD_WINDOW_MS);
 
   const [
     agentOps,
@@ -568,34 +612,20 @@ const probeEntities = async (
       ? notWired("strategy library")
       : runProbe(
           env,
-          { id: "strategies", text: "Strategies list read failed" },
+          { id: "strategies", text: "Strategy counts read failed" },
           async () => ({
-            // `list()` without a limit returns at most STRATEGIES_MAX_LISTED rows.
-            limit: STRATEGIES_MAX_LISTED,
-            rows: (await strategyLibraryRepo.list()).map((row) => ({
-              status: row.status,
-              updatedAt: row.updatedAt.toISOString(),
-            })),
+            counts: statusCountsOf(
+              await strategyLibraryRepo.countByStatus(since)
+            ),
           })
         ),
     backtestRunsRepo === undefined
       ? notWired("backtest runs")
       : runProbe(
           env,
-          { id: "backtest-runs", text: "Backtest runs list read failed" },
-          async () => ({
-            limit: ENTITY_LIST_LIMIT,
-            rows: (
-              await backtestRunsRepo.list({ limit: ENTITY_LIST_LIMIT })
-            ).map((row) => ({
-              status: row.status,
-              updatedAt: (
-                row.finishedAt ??
-                row.startedAt ??
-                row.createdAt
-              ).toISOString(),
-            })),
-          })
+          { id: "backtest-runs", text: "Backtest run counts read failed" },
+          async () =>
+            failureCountsOf(await backtestRunsRepo.countByStatus(since))
         ),
     deploymentRequestsRepo === undefined
       ? notWired("deployment requests")
@@ -603,16 +633,12 @@ const probeEntities = async (
           env,
           {
             id: "deployment-requests",
-            text: "Deployment requests list read failed",
+            text: "Deployment request counts read failed",
           },
           async () => ({
-            limit: ENTITY_LIST_LIMIT,
-            rows: (
-              await deploymentRequestsRepo.list({ limit: ENTITY_LIST_LIMIT })
-            ).map((row) => ({
-              status: row.status,
-              updatedAt: row.updatedAt.toISOString(),
-            })),
+            counts: statusCountsOf(
+              await deploymentRequestsRepo.countByStatus(since)
+            ),
           })
         ),
     autopilotRepo === undefined
@@ -621,17 +647,10 @@ const probeEntities = async (
           env,
           {
             id: "autopilot-campaigns",
-            text: "Autopilot campaigns list read failed",
+            text: "Autopilot campaign counts read failed",
           },
-          async () => ({
-            limit: ENTITY_LIST_LIMIT,
-            rows: (await autopilotRepo.listCampaigns(ENTITY_LIST_LIMIT)).map(
-              (row) => ({
-                status: row.status,
-                updatedAt: row.updatedAt.toISOString(),
-              })
-            ),
-          })
+          async () =>
+            failureCountsOf(await autopilotRepo.countCampaignsByStatus(since))
         ),
     optimizationRunsRepo === undefined
       ? notWired("optimization runs")
@@ -639,63 +658,43 @@ const probeEntities = async (
           env,
           {
             id: "optimization-runs",
-            text: "Optimization runs list read failed",
+            text: "Optimization run totals read failed",
           },
-          async () => ({
-            limit: ENTITY_LIST_LIMIT,
-            rows: (
-              await optimizationRunsRepo.list({ limit: ENTITY_LIST_LIMIT })
-            ).map((row) => ({
-              createdAt: row.createdAt.toISOString(),
-              storedTrialCount: row.storedTrialCount,
-            })),
-          })
+          async () => {
+            const totals = await optimizationRunsRepo.totals();
+            return {
+              count: totals.count,
+              newestAt: isoOrNull(totals.newestAt),
+              trialCount: totals.trialCount,
+            };
+          }
         ),
     priceAlertsRepo === undefined
       ? notWired("price alerts")
       : runProbe(
           env,
-          { id: "price-alerts", text: "Price alerts list read failed" },
-          async () => ({
-            limit: ENTITY_LIST_LIMIT,
-            rows: (
-              await priceAlertsRepo.listActive(
-                ENTITY_LIST_LIMIT,
-                operatorEmails
-              )
-            ).map((row) => {
-              // `listActive` returns active rules only: the last check, else the creation.
-              const state: Readonly<{
-                lastCheckedAt?: Date | null;
-                status: string;
-              }> = row.state;
-              return {
-                updatedAt: (state.lastCheckedAt ?? row.createdAt).toISOString(),
-              };
-            }),
-          })
+          { id: "price-alerts", text: "Price alert counts read failed" },
+          async () => {
+            const totals = await priceAlertsRepo.countActive(operatorEmails);
+            return {
+              count: totals.count,
+              newestAt: isoOrNull(totals.newestAt),
+            };
+          }
         ),
     signalAlertsRepo === undefined
       ? notWired("signal alerts")
       : runProbe(
           env,
-          { id: "signal-alerts", text: "Signal alerts list read failed" },
-          async () => ({
-            limit: ENTITY_LIST_LIMIT,
-            rows: (
-              await signalAlertsRepo.listActive(
-                ENTITY_LIST_LIMIT,
-                operatorEmails
-              )
-            ).map((row) => ({
-              fireCount: row.fireCount,
-              updatedAt: (
-                row.lastFiredAt ??
-                row.lastCheckedAt ??
-                row.createdAt
-              ).toISOString(),
-            })),
-          })
+          { id: "signal-alerts", text: "Signal alert counts read failed" },
+          async () => {
+            const totals = await signalAlertsRepo.countActive(operatorEmails);
+            return {
+              count: totals.count,
+              fireCount: totals.fireCount,
+              newestAt: isoOrNull(totals.newestAt),
+            };
+          }
         ),
     goLiveDraftsRepo === undefined
       ? notWired("go-live drafts")
@@ -703,13 +702,16 @@ const probeEntities = async (
           env,
           { id: "golive-drafts", text: "Go-live drafts list read failed" },
           async () => ({
-            // The drafts of one session day are read without a row limit.
-            limit: null,
-            rows: (await goLiveDraftsRepo.listDrafts({ tradingDay })).map(
-              (row) => ({
-                status: row.state,
-                updatedAt: (row.decidedAt ?? row.createdAt).toISOString(),
-              })
+            // The drafts of one session day are few and are read without a row limit; they are
+            // counted here. The time of a draft is its decision, else its creation.
+            counts: statusCountsOf(
+              (await goLiveDraftsRepo.listDrafts({ tradingDay })).map(
+                (row) => ({
+                  count: 1,
+                  newestAt: row.decidedAt ?? row.createdAt,
+                  status: row.state,
+                })
+              )
             ),
             tradingDay,
           })

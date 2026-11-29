@@ -6,9 +6,10 @@ import {
   type PriceAlertRoleValue,
   type PriceAlertRuleRow,
   priceAlertRules,
-  users,
 } from "../schema/index.ts";
 import type { DatabaseExecutor } from "./client.ts";
+import { operatorOwnerCondition } from "./operator-owner.ts";
+import { decodeRecordTime } from "./record-counts.ts";
 
 // Owner price alert rules (priceAlerts.*). Every owner query is scoped by user id. A rule is active
 // until one evaluation reaches its level; trigger moves it to triggered exactly once (the update
@@ -55,6 +56,12 @@ export type PriceAlertTriggerInput = Readonly<{
   triggerPrice: string;
 }>;
 
+/** Exact count and newest time (last check, else creation) of the active rules of `listActive`. */
+export type PriceAlertActiveTotals = Readonly<{
+  count: number;
+  newestAt: Date | null;
+}>;
+
 export type PriceAlertRepository = Readonly<{
   listByUser: (userId: string) => Promise<PriceAlertRuleRecord[]>;
   /** One owner's active rules, least recently attempted first. */
@@ -67,6 +74,10 @@ export type PriceAlertRepository = Readonly<{
     limit: number,
     operatorEmails: readonly string[] | undefined
   ) => Promise<PriceAlertRuleRecord[]>;
+  /** Exact totals of the rules that `listActive` reads, without a row limit. */
+  countActive: (
+    operatorEmails: readonly string[] | undefined
+  ) => Promise<PriceAlertActiveTotals>;
   create: (input: PriceAlertRuleCreateInput) => Promise<PriceAlertRuleRecord>;
   remove: (id: string, userId: string) => Promise<boolean>;
   markChecked: (ids: readonly string[], checkedAt: Date) => Promise<void>;
@@ -137,6 +148,28 @@ export const createPriceAlertRepository = (
 ): PriceAlertRepository => {
   const active = eq(priceAlertRules.status, "active");
   return {
+    countActive: async (operatorEmails) => {
+      const operatorOwner = operatorOwnerCondition(
+        priceAlertRules.userId,
+        operatorEmails
+      );
+      if (operatorOwner === null) return { count: 0, newestAt: null };
+      const [row] = await database
+        .select({
+          count: sql<number>`count(*)::int`,
+          newestAt:
+            sql<Date | null>`max(coalesce(${priceAlertRules.lastCheckedAt}, ${priceAlertRules.createdAt}))`.mapWith(
+              decodeRecordTime(priceAlertRules.createdAt)
+            ),
+        })
+        .from(priceAlertRules)
+        .where(and(active, operatorOwner));
+      // An aggregate without GROUP BY returns exactly one row.
+      return {
+        count: Number(row?.count ?? 0),
+        newestAt: row?.newestAt ?? null,
+      };
+    },
     create: async (input) => {
       const [existing] = await database
         .select({ rules: count() })
@@ -168,18 +201,11 @@ export const createPriceAlertRepository = (
     // updated_at moves on every check and attempt, so ordering by it is a round robin: a rule
     // whose quote keeps failing goes to the back instead of blocking the rules behind it.
     listActive: async (limit, operatorEmails) => {
-      const emails = [
-        ...new Set(
-          (operatorEmails ?? [])
-            .map((email) => email.trim().toLowerCase())
-            .filter((email) => email.length > 0)
-        ),
-      ];
-      if (emails.length === 0) return [];
-      const operatorOwner = sql`${priceAlertRules.userId} in (select ${users.id} from ${users} where ${users.status} = 'active' and ${users.emailVerified} = true and lower(${users.email}) in (${sql.join(
-        emails.map((email) => sql`${email}`),
-        sql`, `
-      )}))`;
+      const operatorOwner = operatorOwnerCondition(
+        priceAlertRules.userId,
+        operatorEmails
+      );
+      if (operatorOwner === null) return [];
       const rows = await database
         .select()
         .from(priceAlertRules)

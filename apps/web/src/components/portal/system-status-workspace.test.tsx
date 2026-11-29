@@ -36,7 +36,6 @@ const makeOverview = (
         { count: 2, label: "Running", tone: "info" },
         { count: 1, label: "Needs review", tone: "warning" },
       ],
-      capped: false,
       failed: 0,
       group: "operations",
       href: "/agents",
@@ -53,9 +52,8 @@ const makeOverview = (
       attention: 0,
       breakdown: [
         { count: 1, label: "Running", tone: "info" },
-        { count: 99, label: "Succeeded", tone: "success" },
+        { count: 1239, label: "Succeeded", tone: "success" },
       ],
-      capped: true,
       failed: 0,
       group: "strategies",
       href: "/backtests",
@@ -63,15 +61,14 @@ const makeOverview = (
       name: "Backtest runs",
       state: "healthy",
       summary:
-        "100 runs read (1 active, 99 succeeded, 0 failed in the last 24 hours); latest 100 rows counted; older rows are not counted",
-      total: 100,
+        "1240 runs (1 active, 1239 succeeded, 0 failed in the last 24 hours)",
+      total: 1240,
       updatedAt: NOW_ISO,
     },
     {
       active: null,
       attention: null,
       breakdown: [],
-      capped: false,
       failed: null,
       group: "research",
       href: "/research",
@@ -86,7 +83,6 @@ const makeOverview = (
       active: 0,
       attention: 0,
       breakdown: [],
-      capped: false,
       failed: 0,
       group: "portfolio",
       href: "/drafts",
@@ -111,9 +107,8 @@ const makeOverview = (
     entityTotals: {
       active: 3,
       attention: 1,
-      cappedTypes: 1,
       failed: 0,
-      totalRecords: 103,
+      totalRecords: 1243,
       trackedTypes: 4,
       unreadTypes: 1,
     },
@@ -443,7 +438,7 @@ describe("SystemStatusWorkspace", () => {
     expect(stack.querySelector("ul")).toBeNull();
   });
 
-  it("prints Not read for a count that no query returned and marks a capped count", async () => {
+  it("prints Not read for a count that no query returned and every other count exactly", async () => {
     const container = await readyWorkspace("degraded");
     const totalOf = (id: string) =>
       row(container, id).querySelector("[data-entity-total]")?.textContent;
@@ -462,18 +457,11 @@ describe("SystemStatusWorkspace", () => {
     expect(papers.textContent).not.toMatch(/\d/u);
 
     const runs = row(container, "backtest-runs");
-    expect(totalOf("backtest-runs")).toBe("100+");
-    // One neutral line: the summary above it names the rows that were counted.
-    const cappedNote = [...runs.querySelectorAll("p")].find(
-      (line) =>
-        line.textContent ===
-        "Row limit reached; the summary says which rows were counted"
-    );
-    expect(cappedNote?.className).toBe("text-muted-foreground text-xs");
-    expect(runs.textContent).toContain(
-      "latest 100 rows counted; older rows are not counted"
-    );
-    expect(runs.textContent).toContain("Status:99 Succeeded");
+    // Counts are exact: no plus sign and no row limit line.
+    expect(totalOf("backtest-runs")).toBe("1240");
+    expect(runs.textContent).not.toContain("+");
+    expect(runs.textContent).not.toContain("Row limit");
+    expect(runs.textContent).toContain("Status:1239 Succeeded");
     // Records were read and none needs review: the badge claims no activity and is not green.
     const runsBadge = runs.querySelector('[data-slot="badge"]');
     expect(runsBadge?.textContent).toBe("Status:Read");
@@ -481,7 +469,6 @@ describe("SystemStatusWorkspace", () => {
 
     const tasks = row(container, "agent-tasks");
     expect(totalOf("agent-tasks")).toBe("3");
-    expect(tasks.textContent).not.toContain("Row limit reached");
     expect(tasks.textContent).toContain("Updated 03:00 UTC");
     const inspect = tasks.querySelector("a");
     expect(inspect?.getAttribute("href")).toBe("/agents");
@@ -491,7 +478,7 @@ describe("SystemStatusWorkspace", () => {
     expect(totalOf("golive-drafts")).toBe("0");
   });
 
-  it("writes the summary cards with a lower-bound mark and the record types that the sums cover", async () => {
+  it("writes the summary cards with exact sums and the record types that the sums cover", async () => {
     const container = await readyWorkspace("degraded");
     const cards = [...container.querySelectorAll("dl")].map(
       (card) => card.textContent
@@ -499,8 +486,8 @@ describe("SystemStatusWorkspace", () => {
     expect(cards).toEqual([
       "Operational services2/61 not probed, 1 idle, 1 not configured",
       "Service problems10 outage, 1 degraded",
-      "Records103+3+ active in 3 of 4 record types; 1 type not read; 1 type at the row limit",
-      "Records needing review1+1 needing review, 0 failed in the last 24 hours in 3 of 4 record types; 1 type not read; 1 type at the row limit",
+      "Records12433 active in 3 of 4 record types; 1 type not read",
+      "Records needing review11 needing review, 0 failed in the last 24 hours in 3 of 4 record types; 1 type not read",
     ]);
   });
 

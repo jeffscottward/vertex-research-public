@@ -302,6 +302,10 @@ import {
 import { createFlowRepository, type FlowRepository } from "./flow.ts";
 import { required } from "./required.ts";
 import {
+  countRecordsByStatus,
+  type RecordStatusCount,
+} from "./record-counts.ts";
+import {
   DatabaseConflictError,
   DatabasePersistenceError,
   databaseErrorDetails,
@@ -3026,6 +3030,14 @@ export type OptimizationRunsRepository = Readonly<{
     filters?: OptimizationRunListFilters
   ) => Promise<OptimizationRunSummary[]>;
   get: (id: string) => Promise<OptimizationRunDetail | null>;
+  /** Exact totals of all stored runs: the run count, the stored trial count, the newest creation time. */
+  totals: () => Promise<OptimizationRunTotals>;
+}>;
+
+export type OptimizationRunTotals = Readonly<{
+  count: number;
+  newestAt: Date | null;
+  trialCount: number;
 }>;
 
 export const createOptimizationRunsRepository = (
@@ -3127,6 +3139,28 @@ export const createOptimizationRunsRepository = (
         return mapAgentOpsReadError(error, "optimization run");
       }
     },
+    totals: async () => {
+      try {
+        const [row] = await database
+          .select({
+            count: sql<number>`count(*)::int`,
+            newestAt:
+              sql<Date | null>`max(${optimizationRuns.createdAt})`.mapWith(
+                optimizationRuns.createdAt
+              ),
+            trialCount: sql<number>`coalesce(sum(jsonb_array_length(${trials})), 0)::int`,
+          })
+          .from(optimizationRuns);
+        // An aggregate without GROUP BY returns exactly one row.
+        return {
+          count: Number(row?.count ?? 0),
+          newestAt: row?.newestAt ?? null,
+          trialCount: Number(row?.trialCount ?? 0),
+        };
+      } catch (error) {
+        return mapAgentOpsReadError(error, "optimization run totals");
+      }
+    },
   };
 };
 
@@ -3226,6 +3260,8 @@ export type StrategyLibraryRepository = Readonly<{
   latestBacktests: (
     strategyIds: readonly string[]
   ) => Promise<StrategyLatestBacktest[]>;
+  /** Exact count and newest update time of every strategy, for each status. */
+  countByStatus: (since: Date) => Promise<RecordStatusCount[]>;
 }>;
 
 const strategyInput = <T>(operation: () => T): T => {
@@ -3285,6 +3321,20 @@ export const createStrategyLibraryRepository = (
   const dependencies = resolveDependencies(repositoryDependencies);
 
   return {
+    countByStatus: async (since) => {
+      try {
+        return await countRecordsByStatus(database, {
+          since,
+          status: strategies.status,
+          table: strategies,
+          time: strategies.updatedAt,
+          timeColumn: strategies.updatedAt,
+        });
+      } catch (error) {
+        return mapAgentOpsReadError(error, "strategy counts");
+      }
+    },
+
     list: async (filters = {}) => {
       const limit = clampLimit(
         filters.limit,
@@ -3700,6 +3750,8 @@ export type DeploymentRequestsRepository = Readonly<{
   transition: (
     input: TransitionDeploymentRequestInput
   ) => Promise<DeploymentRequestRow | null>;
+  /** Exact count and newest update time of every request, for each status. */
+  countByStatus: (since: Date) => Promise<RecordStatusCount[]>;
 }>;
 
 const deploymentInput = <T>(operation: () => T): T => {
@@ -3773,6 +3825,19 @@ export const createDeploymentRequestsRepository = (
   const dependencies = resolveDependencies(repositoryDependencies);
 
   return {
+    countByStatus: async (since) => {
+      try {
+        return await countRecordsByStatus(database, {
+          since,
+          status: deploymentRequests.status,
+          table: deploymentRequests,
+          time: deploymentRequests.updatedAt,
+          timeColumn: deploymentRequests.updatedAt,
+        });
+      } catch (error) {
+        return mapAgentOpsReadError(error, "deployment request counts");
+      }
+    },
     list: async (filters = {}) => {
       const limit = clampLimit(
         filters.limit,

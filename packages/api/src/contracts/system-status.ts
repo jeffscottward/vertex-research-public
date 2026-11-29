@@ -107,13 +107,11 @@ export const SystemEntityBreakdownSchema = z.strictObject({
 });
 
 // Counts are null when the query for this record type failed or the repository is not wired.
-// `capped` is true when a list read reached its row limit: the counts then cover the read rows
-// only, and the true total is at least `total`.
+// Every count is exact: the server reads counts for each status, never a list with a row limit.
 export const SystemEntityItemSchema = z.strictObject({
   active: count.nullable(),
   attention: count.nullable(),
   breakdown: z.array(SystemEntityBreakdownSchema).max(12),
-  capped: z.boolean(),
   failed: count.nullable(),
   group: z.enum(SYSTEM_ENTITY_GROUPS),
   href: portalHref,
@@ -140,7 +138,6 @@ const SystemStatusServiceCountsSchema = z.strictObject({
 const SystemStatusEntityTotalsSchema = z.strictObject({
   active: count,
   attention: count,
-  cappedTypes: count,
   failed: count,
   totalRecords: count,
   trackedTypes: count,

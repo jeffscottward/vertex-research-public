@@ -230,6 +230,8 @@ const memoryRuns = (): BacktestRunsRepository & {
     },
     complete: async (id, report) =>
       update(id, ["running"], { finishedAt: at, report, status: "succeeded" }),
+    // The status page reads these counts; no backtest procedure does.
+    countByStatus: async () => [],
     create: async (input) => {
       next += 1;
       const row: BacktestRunRecord = {

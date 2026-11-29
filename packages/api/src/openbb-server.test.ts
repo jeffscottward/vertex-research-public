@@ -132,6 +132,7 @@ const fakes = (): Fakes => ({
     secFilings: vi.fn(async () => []),
     shortInterest: vi.fn(async () => []),
     shortVolume: vi.fn(async () => []),
+    tableNewestDates: vi.fn(async () => []),
     tableStats: vi.fn(async () => []),
     upsertMacroPoints: vi.fn(async (rows: unknown[]) => rows.length),
     upsertRows: vi.fn(async (_table: string, rows: unknown[]) => rows.length),

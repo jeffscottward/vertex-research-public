@@ -133,7 +133,6 @@ describe("data and settings lab entries", () => {
     expect(overall.entityTotals).toEqual({
       active: sum("active"),
       attention: sum("attention"),
-      cappedTypes: entities.filter((entity) => entity.capped).length,
       failed: sum("failed"),
       totalRecords: sum("total"),
       trackedTypes: entities.length,
@@ -187,16 +186,16 @@ describe("data and settings lab entries", () => {
     ).toBe("Not read");
     expect(
       text('[data-entity-id="demo-backtest-runs"] [data-entity-total]')
-    ).toBe("100+");
+    ).toBe("1240");
     expect(
       text('[data-entity-id="demo-order-drafts"] [data-entity-total]')
     ).toBe("Not read");
-    // The read record type prints "Read", and the capped one adds the neutral row limit line.
+    // The read record type prints "Read" and an exact count, with no row limit line.
     expect(text('[data-entity-id="demo-backtest-runs"]')).toContain(
       "Status:Read"
     );
-    expect(text('[data-entity-id="demo-backtest-runs"]')).toContain(
-      "Row limit reached; the summary says which rows were counted"
+    expect(text('[data-entity-id="demo-backtest-runs"]')).not.toContain(
+      "Row limit"
     );
     // Times that are not the start of a state print as metrics, with no "Since".
     expect(text('[data-service-id="demo-execution-host"]')).toMatch(
