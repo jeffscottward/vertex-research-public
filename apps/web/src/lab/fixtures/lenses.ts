@@ -19,6 +19,7 @@ import {
   REGIME_GAMMA_PUSH_STALE_SECONDS,
   REGIME_INDEX_SYMBOLS,
   REGIME_RESEARCH_ONLY_NOTE,
+  type SectorBreadthCalendar,
   type RotationCell,
   type RotationIndustry,
   type RotationMatrixOutput,
@@ -857,4 +858,88 @@ export const LAB_MARKET_REGIME: MarketRegimeOutput = {
     summary: "risk_on",
   },
   researchOnlyNote: REGIME_RESEARCH_ONLY_NOTE,
+};
+
+// ---------------------------------------------------------------- sector breadth
+
+/** The 65 weekdays that end today (fictional sessions; holidays are not skipped in the lab). */
+const labBreadthSessions = (): string[] => {
+  const out: string[] = [];
+  for (let back = 0; out.length < 65; back += 1) {
+    const day = labDaysAgo(back);
+    const weekday = new Date(`${day}T00:00:00Z`).getUTCDay();
+    if (weekday !== 0 && weekday !== 6) out.unshift(day);
+  }
+  return out;
+};
+
+/**
+ * A fake breadth calendar: a seeded walk per sector, a launch session 20 sessions back, one
+ * low-coverage cell and one empty session column. MOCK data, not market data.
+ */
+export const labSectorBreadthCalendar = (): SectorBreadthCalendar => {
+  const sessions = labBreadthSessions();
+  const gap = sessions[30] as string;
+  const sectors = SECTOR_ROTATION_SECTORS.map((sector, index) => {
+    const random = createSeededRandom(`breadth:${sector.symbol}`);
+    const members = 20 + ((index * 7) % 60);
+    let share = 0.3 + random() * 0.4;
+    return {
+      cells: sessions.map((session, at) => {
+        share = Math.min(1, Math.max(0, share + (random() - 0.5) * 0.18));
+        if (session === gap)
+          return {
+            above: 0,
+            eligible: 0,
+            members,
+            session,
+            status: "no-data" as const,
+            value: null,
+          };
+        if (index === 2 && at === sessions.length - 3)
+          return {
+            above: 3,
+            eligible: Math.floor(members * 0.7),
+            members,
+            session,
+            status: "low-coverage" as const,
+            value: null,
+          };
+        const above = Math.round(share * members);
+        return {
+          above,
+          eligible: members,
+          members,
+          session,
+          status: "ok" as const,
+          value: Math.round((100 * above) / members),
+        };
+      }),
+      name: sector.name,
+      symbol: sector.symbol,
+    };
+  });
+  return {
+    asOf: sessions.at(-1) as string,
+    expectedSession: sessions.at(-1) as string,
+    freshness: "current",
+    lastRun: {
+      at: LAB_NOW.toISOString(),
+      status: "complete",
+      summary: "503 of 503 due members read, 0 failed, 0 not reached",
+    },
+    launchSession: sessions[45] as string,
+    membership: {
+      acceptedAt: LAB_NOW.toISOString(),
+      lastAttempt: {
+        at: LAB_NOW.toISOString(),
+        reason: null,
+        status: "accepted",
+      },
+      memberCount: 503,
+      revisionId: 1_000_001,
+    },
+    sectors,
+    sessions,
+  };
 };

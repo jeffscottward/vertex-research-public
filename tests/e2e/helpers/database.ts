@@ -8,6 +8,7 @@ import {
 import {
   createAgentModelRunsRepository,
   createNodeDatabase,
+  createSectorBreadthRepository,
   createSectorRotationRepository,
   type Database,
   resetDevelopment,
@@ -93,6 +94,7 @@ export const resetDatabase = (
       throw new Error("E2E seed did not create exactly three identities");
     }
     await seedSectorRotation(database);
+    await seedSectorBreadth(database);
   });
 
 // The 11 sector ETFs of SECTOR_ROTATION_SECTORS (packages/api). Technology moves from
@@ -149,6 +151,44 @@ const seedSectorRotation = async (database: Database): Promise<void> => {
           ...QUADRANT_POINT[stored],
         };
       })
+    )
+  );
+};
+
+/**
+ * Stores a one-member-per-sector breadth list and one row per member for each of the last 14
+ * calendar days, so the sector rotation page draws its breadth heat calendar without Yahoo. Days
+ * that are not NYSE sessions are not calendar columns. Even sectors are above their average.
+ */
+const seedSectorBreadth = async (database: Database): Promise<void> => {
+  const now = new Date();
+  const today = now.toISOString().slice(0, 10);
+  const repository = createSectorBreadthRepository(database);
+  const rows = E2E_SECTOR_QUADRANTS.map(([sector]) => ({
+    sector,
+    symbol: `E${sector}`,
+  }));
+  await repository.acceptMembership({
+    at: now,
+    day: today,
+    revisionId: 1,
+    rows,
+    sha256: "e".repeat(64),
+  });
+  await repository.insertMemberDays(
+    rows.flatMap((row, index) =>
+      Array.from({ length: 14 }, (_, back) => ({
+        above: index % 2 === 0,
+        basis: "adjclose" as const,
+        close: 100 + index,
+        fetchedAt: now,
+        sector: row.sector,
+        session: new Date(now.getTime() - back * 86_400_000)
+          .toISOString()
+          .slice(0, 10),
+        sma20: 100,
+        symbol: row.symbol,
+      }))
     )
   );
 };

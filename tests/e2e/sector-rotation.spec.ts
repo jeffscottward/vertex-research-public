@@ -89,3 +89,24 @@ test("the sector rotation page fits a 375px screen", async ({
   );
   expect(overflow).toBeLessThanOrEqual(0);
 });
+
+test("the sector rotation page draws the sector breadth heat calendar", async ({
+  page,
+}) => {
+  await signInAs(page, E2E_IDENTITIES.alice);
+  await page.goto("/sector-rotation");
+  const card = page.getByRole("region", {
+    name: "Sector breadth heat calendar",
+  });
+  await expect(card).toBeVisible();
+  await expect(card.getByRole("table")).toBeVisible();
+  await expect(card.getByRole("row")).toHaveCount(13);
+  await expect(card.getByText("Too few members with prices")).toBeVisible();
+  await expect(card.locator('td[data-status="ok"]').first()).toHaveAttribute(
+    "aria-label",
+    /above the 20-day average/u
+  );
+  await expect(
+    card.getByLabel("Sectors on the selected session")
+  ).toBeVisible();
+});

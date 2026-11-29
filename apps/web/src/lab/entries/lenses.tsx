@@ -33,6 +33,7 @@ import {
 } from "../../components/portal/risk-allocator-workspace.tsx";
 import { parseRotationMatrixParams } from "../../components/portal/rotation-matrix-params.ts";
 import { RotationMatrixWorkspace } from "../../components/portal/rotation-matrix-workspace.tsx";
+import type { SectorBreadthGateway } from "../../components/portal/sector-breadth-client.ts";
 import type { SectorRotationGateway } from "../../components/portal/sector-rotation-client.ts";
 import { parseSectorRotationParams } from "../../components/portal/sector-rotation-params.ts";
 import { SectorRotationWorkspace } from "../../components/portal/sector-rotation-workspace.tsx";
@@ -49,6 +50,7 @@ import {
   labDeepValue,
   labDeepValueScore,
   labRotationMatrix,
+  labSectorBreadthCalendar,
   labSectorRotationMap,
   labSmartMoneyRanking,
 } from "../fixtures/lenses.ts";
@@ -59,6 +61,10 @@ export const labResearchLensesGateway: ResearchLensesGateway = {
   deepValue: () => Promise.resolve(labDeepValue()),
   rotationMatrix: (period) => Promise.resolve(labRotationMatrix(period)),
   score: (symbol) => Promise.resolve(labDeepValueScore(symbol)),
+};
+
+export const labSectorBreadthGateway: SectorBreadthGateway = {
+  calendar: () => Promise.resolve(labSectorBreadthCalendar()),
 };
 
 export const labSectorRotationGateway: SectorRotationGateway = {
@@ -224,6 +230,7 @@ export const LENSES_LAB_ENTRIES: readonly LabEntry[] = [
     id: "sector-rotation",
     render: (params) => (
       <SectorRotationWorkspace
+        breadthGateway={labSectorBreadthGateway}
         gateway={labSectorRotationGateway}
         initial={parseSectorRotationParams(Object.fromEntries(params))}
       />
