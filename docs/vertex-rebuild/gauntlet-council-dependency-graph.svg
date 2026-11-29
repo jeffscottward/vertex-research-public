@@ -1,0 +1,205 @@
+<svg
+  aria-label="Vertex Research Service, Brick, and Entity Dependency Graph with Verified Boundary Violations"
+  height="760"
+  role="img"
+  viewBox="0 0 1280 760"
+  width="1280"
+  xmlns="http://www.w3.org/2000/svg"
+>
+  <title>Vertex Research — Polyglot Brick, Service, and Infra Dependency Graph</title>
+  <desc>Four-layer architecture map covering 24 JS/TS workspace bricks, 12 polyglot Python and Rust services, 21 operational infra modules, and sibling subsystems, highlighting verified boundary violations.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" x2="1" y1="0" y2="1">
+      <stop offset="0%" stop-color="#09090b" />
+      <stop offset="100%" stop-color="#111116" />
+    </linearGradient>
+    <linearGradient id="gold" x1="0" x2="1" y1="0" y2="0">
+      <stop offset="0%" stop-color="#feda00" />
+      <stop offset="100%" stop-color="#eab308" />
+    </linearGradient>
+    <marker id="arr-clean" markerHeight="7" markerWidth="7" orient="auto-start-reverse" refX="6" refY="3.5" viewBox="0 0 7 7">
+      <path d="M 0 1 L 6 3.5 L 0 6 z" fill="#71717a" />
+    </marker>
+    <marker id="arr-bad" markerHeight="7" markerWidth="7" orient="auto-start-reverse" refX="6" refY="3.5" viewBox="0 0 7 7">
+      <path d="M 0 1 L 6 3.5 L 0 6 z" fill="#f87171" />
+    </marker>
+  </defs>
+
+  <rect width="1280" height="760" fill="url(#bg)" rx="16" />
+  <rect x="0" y="0" width="1280" height="5" fill="url(#gold)" rx="2" />
+
+  <!-- Header (Title left, Legend right-aligned on row 2 clear of subtitle) -->
+  <g font-family="Manrope, Public Sans, system-ui, sans-serif">
+    <text x="36" y="40" fill="#fafafa" font-size="19" font-weight="800" letter-spacing="-0.02em">
+      VERTEX RESEARCH — POLYGLOT BRICK, SERVICE &amp; INFRA DEPENDENCY GRAPH
+    </text>
+    <text x="36" y="64" fill="#a1a1aa" font-size="12">
+      24 JS/TS Bricks (989K LOC) · 12 Polyglot Services (303K LOC) · 21 Infra Modules (60.5K LOC)
+    </text>
+    <!-- Legend on right, well clear of subtitle -->
+    <line x1="848" y1="60" x2="880" y2="60" stroke="#71717a" stroke-width="1.8" marker-end="url(#arr-clean)" />
+    <text x="888" y="64" fill="#d4d4d8" font-size="10.5">Valid contract dep</text>
+    <line x1="1024" y1="60" x2="1056" y2="60" stroke="#f87171" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#arr-bad)" />
+    <text x="1064" y="64" fill="#fca5a5" font-size="10.5" font-weight="700">Boundary violation</text>
+  </g>
+  <line x1="0" y1="80" x2="1280" y2="80" stroke="#27272a" stroke-width="1" />
+
+  <!-- LAYER 1: APPS -->
+  <g font-family="Public Sans, system-ui, sans-serif">
+    <text x="36" y="104" fill="#feda00" font-size="10.5" font-weight="800" letter-spacing="0.08em">LAYER 1 · APPLICATIONS (4 WORKSPACE APPS)</text>
+
+    <rect x="36" y="114" width="380" height="72" rx="10" fill="#18181b" stroke="#feda00" stroke-width="1.4" />
+    <text x="50" y="137" fill="#fafafa" font-size="13.5" font-weight="800">@darkfactory/web</text>
+    <text x="402" y="137" text-anchor="end" fill="#feda00" font-size="10.5" font-weight="700">670 src · 161K LOC</text>
+    <text x="50" y="156" fill="#a1a1aa" font-size="10">Vinext + CF Workers (cpu_ms: 500) · 63 portal RSC routes</text>
+    <text x="50" y="173" fill="#fca5a5" font-size="9.5">⚠ apps/** skips noUndeclaredDeps · 1.31 MB static rules</text>
+
+    <rect x="440" y="114" width="236" height="72" rx="10" fill="#18181b" stroke="#3f3f46" stroke-width="1.2" />
+    <text x="454" y="137" fill="#fafafa" font-size="13" font-weight="700">@darkfactory/desktop</text>
+    <text x="454" y="156" fill="#a1a1aa" font-size="10">Electron shell · 13 src (1.4K LOC)</text>
+    <text x="454" y="173" fill="#34d399" font-size="9.5">Clean: depends only on api</text>
+
+    <rect x="700" y="114" width="266" height="72" rx="10" fill="#18181b" stroke="#3f3f46" stroke-width="1.2" />
+    <text x="714" y="137" fill="#fafafa" font-size="13" font-weight="700">@darkfactory/operator-app</text>
+    <text x="714" y="156" fill="#a1a1aa" font-size="10">Opt-in Agent-SDLC UI · 28 src</text>
+    <text x="714" y="173" fill="#a1a1aa" font-size="9.5">Depends on operator + jobs (4.6K omp)</text>
+
+    <rect x="990" y="114" width="254" height="72" rx="10" fill="#18181b" stroke="#3f3f46" stroke-width="1.2" />
+    <text x="1004" y="137" fill="#fafafa" font-size="13" font-weight="700">@darkfactory/academy-video</text>
+    <text x="1004" y="156" fill="#a1a1aa" font-size="10">Remotion renderer · 4 src</text>
+    <text x="1004" y="173" fill="#34d399" font-size="9.5">Clean: depends only on academy</text>
+  </g>
+
+  <!-- LAYER 2: PRODUCT & CAPABILITY BRICKS -->
+  <g font-family="Public Sans, system-ui, sans-serif">
+    <text x="36" y="218" fill="#38bdf8" font-size="10.5" font-weight="800" letter-spacing="0.08em">LAYER 2 · PRODUCT, CAPABILITY &amp; SDLC BRICKS (20 PACKAGES)</text>
+
+    <!-- API -->
+    <rect x="36" y="228" width="320" height="106" rx="10" fill="#18181b" stroke="#38bdf8" stroke-width="1.4" />
+    <text x="50" y="250" fill="#fafafa" font-size="13.5" font-weight="800">@darkfactory/api</text>
+    <text x="342" y="250" text-anchor="end" fill="#38bdf8" font-size="10.5" font-weight="700">403 src · 190K LOC</text>
+    <text x="50" y="269" fill="#d4d4d8" font-size="10">92 contracts · 304 paths · 11.38 MB openapi.json</text>
+    <text x="50" y="286" fill="#fca5a5" font-size="9.5">⚠ 12 prod (+1 test) files run raw SQL + locks</text>
+    <text x="50" y="303" fill="#fca5a5" font-size="9.5">⚠ 97 files in baseline · 3-file Biome cycle</text>
+    <text x="50" y="320" fill="#fde68a" font-size="9.5">⚠ 0 Effect files · 0/21 fetchers w/ breaker</text>
+
+    <!-- DB -->
+    <rect x="390" y="228" width="330" height="106" rx="10" fill="#18181b" stroke="#f87171" stroke-width="1.5" />
+    <text x="404" y="250" fill="#fafafa" font-size="13.5" font-weight="800">@darkfactory/db</text>
+    <text x="706" y="250" text-anchor="end" fill="#fca5a5" font-size="10.5" font-weight="700">149 src · 236 tables</text>
+    <text x="404" y="269" fill="#d4d4d8" font-size="10">107 SQL migrations (15 no rollback) · 92 jsonb</text>
+    <text x="404" y="286" fill="#fca5a5" font-size="9.5">⚠ vertex-worker-store.ts 9,862 LOC (35.6% L)</text>
+    <text x="404" y="303" fill="#fca5a5" font-size="9.5">⚠ Layer inversion: academy/notif/storage</text>
+    <text x="404" y="320" fill="#fde68a" font-size="9.5">⚠ 6 openbb PK mismatches · 4 unindexed FKs</text>
+
+    <!-- UI / State / Obs / Auth -->
+    <rect x="754" y="228" width="244" height="106" rx="10" fill="#18181b" stroke="#52525b" stroke-width="1.2" />
+    <text x="768" y="250" fill="#fafafa" font-size="12.5" font-weight="800">UI · State · Auth · Obs</text>
+    <text x="768" y="269" fill="#d4d4d8" font-size="9.5">ui (31f) + effect-ui* (43K vendored)</text>
+    <text x="768" y="286" fill="#fca5a5" font-size="9.5">⚠ state: 3f (0 prod XState) vs 51 FSMs</text>
+    <text x="768" y="303" fill="#34d399" font-size="9.5">✓ auth: Better Auth + HIBP + rate limit</text>
+    <text x="768" y="320" fill="#fca5a5" font-size="9.5">⚠ obs: 851L redact, OTel no-op</text>
+
+    <!-- Domain & Capability Bricks -->
+    <rect x="1020" y="228" width="224" height="106" rx="10" fill="#18181b" stroke="#52525b" stroke-width="1.2" />
+    <text x="1034" y="250" fill="#fafafa" font-size="12.5" font-weight="800">Domain &amp; Capabilities</text>
+    <text x="1034" y="269" fill="#d4d4d8" font-size="9.5">academy · storage · notifications</text>
+    <text x="1034" y="286" fill="#d4d4d8" font-size="9.5">scripting · shared · config · jobs</text>
+    <text x="1034" y="303" fill="#fde68a" font-size="9.5">⚠ 4 bricks omitted in ARCHITECTURE</text>
+    <text x="1034" y="320" fill="#fde68a" font-size="9.5">⚠ 157 PENDING_JSON (156 academy)</text>
+  </g>
+
+  <!-- Dependency Arrows Layer 1 -> Layer 2 -->
+  <path d="M 196 186 L 196 226" stroke="#71717a" stroke-width="1.8" marker-end="url(#arr-clean)" />
+  <path d="M 356 286 L 388 286" stroke="#71717a" stroke-width="1.8" marker-end="url(#arr-clean)" />
+  <path d="M 356 266 L 388 266" stroke="#f87171" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#arr-bad)" />
+  <path d="M 720 258 C 760 206, 990 206, 1020 252" fill="none" stroke="#f87171" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#arr-bad)" />
+  <rect x="812" y="198" width="192" height="18" rx="4" fill="#450a0a" stroke="#f87171" stroke-width="0.8" />
+  <text x="908" y="210" text-anchor="middle" fill="#fca5a5" font-family="Public Sans, sans-serif" font-size="9" font-weight="700">DB LAYER INVERSION (3 BRICKS)</text>
+
+  <!-- Cross-boundary contract parity callout routed cleanly right of Layer 3 label -->
+  <path d="M 196 334 L 196 355 L 760 355 L 760 398" fill="none" stroke="#f87171" stroke-width="1.8" stroke-dasharray="5 3" marker-end="url(#arr-bad)" />
+  <rect x="290" y="344" width="340" height="20" rx="4" fill="#450a0a" stroke="#f87171" stroke-width="0.9" />
+  <text x="460" y="357" text-anchor="middle" fill="#fca5a5" font-family="Public Sans, sans-serif" font-size="9.5" font-weight="700">ONLY 7 / 92 API CONTRACTS IN PY/RS CONFORMANCE</text>
+
+  <!-- LAYER 3: POLYGLOT NATIVE SERVICES -->
+  <g font-family="Public Sans, system-ui, sans-serif">
+    <text x="36" y="388" fill="#34d399" font-size="10.5" font-weight="800" letter-spacing="0.08em">LAYER 3 · POLYGLOT NATIVE SERVICES (12 PACKAGES · 303K LOC · 0% CODEQL)</text>
+
+    <!-- Rust Services -->
+    <rect x="36" y="400" width="584" height="122" rx="10" fill="#141817" stroke="#10b981" stroke-width="1.4" />
+    <text x="50" y="422" fill="#6ee7b7" font-size="12" font-weight="800">Rust Crates (4 Cargo.toml · 0 workspaces · 1 Cargo.lock)</text>
+
+    <rect x="50" y="434" width="176" height="74" rx="8" fill="#18181b" stroke="#34d399" stroke-width="1" />
+    <text x="60" y="452" fill="#fafafa" font-size="11" font-weight="700">execution-kernel</text>
+    <text x="60" y="469" fill="#6ee7b7" font-size="9.5">✓ forbid(unsafe_code)</text>
+    <text x="60" y="484" fill="#6ee7b7" font-size="9.5">✓ 0 unwrap · 80 checked_*</text>
+    <text x="60" y="498" fill="#a1a1aa" font-size="9">1,319 LOC · paper-only</text>
+
+    <rect x="238" y="434" width="178" height="74" rx="8" fill="#18181b" stroke="#eab308" stroke-width="1" />
+    <text x="248" y="452" fill="#fafafa" font-size="11" font-weight="700">kernel-bridge + contracts</text>
+    <text x="248" y="469" fill="#a7f3d0" font-size="9.5">✓ catch_unwind + memfd</text>
+    <text x="248" y="484" fill="#fde68a" font-size="9.5">⚠ Rs v0.1.0 vs Py v1.0.0</text>
+    <text x="248" y="498" fill="#fde68a" font-size="9">0 clippy/fmt/audit in CI</text>
+
+    <rect x="428" y="434" width="178" height="74" rx="8" fill="#1c1215" stroke="#f87171" stroke-width="1.2" />
+    <text x="438" y="452" fill="#fafafa" font-size="11" font-weight="700">ibkr-history</text>
+    <text x="438" y="469" fill="#fca5a5" font-size="9.5">✗ NO Cargo.lock</text>
+    <text x="438" y="484" fill="#fca5a5" font-size="9.5">✗ 0 first-party tests</text>
+    <text x="438" y="498" fill="#fca5a5" font-size="9">✗ Skipped in native-rust.sh</text>
+
+    <!-- Python Services -->
+    <rect x="644" y="400" width="600" height="122" rx="10" fill="#15161e" stroke="#38bdf8" stroke-width="1.4" />
+    <text x="658" y="422" fill="#7dd3fc" font-size="12" font-weight="800">Python Services (8 Py-only + 2 hybrid · 7 CI suites · 0% cov/CodeQL)</text>
+
+    <rect x="658" y="434" width="178" height="74" rx="8" fill="#18181b" stroke="#38bdf8" stroke-width="1" />
+    <text x="668" y="452" fill="#fafafa" font-size="11" font-weight="700">research (507 files)</text>
+    <text x="668" y="469" fill="#a1a1aa" font-size="9.5">Nautilus 1.227 · QuantLab</text>
+    <text x="668" y="484" fill="#fca5a5" font-size="9.5">⚠ imom/data.py pickle.load</text>
+    <text x="668" y="498" fill="#fde68a" font-size="9">142 print() · 0 logging.*</text>
+
+    <rect x="848" y="434" width="186" height="74" rx="8" fill="#18181b" stroke="#34d399" stroke-width="1" />
+    <text x="858" y="452" fill="#fafafa" font-size="11" font-weight="700">execution + host (87f)</text>
+    <text x="858" y="469" fill="#6ee7b7" font-size="9.5">✓ SQLite WAL+FULL+flock</text>
+    <text x="858" y="484" fill="#fde68a" font-size="9.5">⚠ Duplicate epoch FSMs</text>
+    <text x="858" y="498" fill="#fde68a" font-size="9">No PRAGMA busy_timeout</text>
+
+    <rect x="1046" y="434" width="184" height="74" rx="8" fill="#18181b" stroke="#52525b" stroke-width="1" />
+    <text x="1056" y="452" fill="#fafafa" font-size="11" font-weight="700">openbb + gateway + data</text>
+    <text x="1056" y="469" fill="#a1a1aa" font-size="9.5">OpenBB 2.0.1 · control-client</text>
+    <text x="1056" y="484" fill="#a1a1aa" font-size="9.5">market-data · vibe-trading</text>
+    <text x="1056" y="498" fill="#fca5a5" font-size="9">0% traceparent propagation</text>
+  </g>
+
+  <!-- LAYER 4: OPERATIONAL INFRA & SIBLING ECOSYSTEM -->
+  <g font-family="Public Sans, system-ui, sans-serif">
+    <text x="36" y="558" fill="#f59e0b" font-size="10.5" font-weight="800" letter-spacing="0.08em">LAYER 4 · OPERATIONAL INFRA (21 MODULES · 66 SYSTEMD UNITS) &amp; SIBLING SUBSYSTEMS</text>
+
+    <rect x="36" y="570" width="406" height="160" rx="10" fill="#1c1215" stroke="#ef4444" stroke-width="1.4" />
+    <text x="50" y="592" fill="#fafafa" font-size="12.5" font-weight="800">Split QuantVPS Topology (2 dirs · 52.8K LOC)</text>
+    <text x="50" y="612" fill="#fca5a5" font-size="9.5">1. infra/quant-vps/ (134f): exec-node, arm_gate, recovery</text>
+    <text x="50" y="629" fill="#fca5a5" font-size="9.5">2. infra/quantvps/ (33f): vertex-web (root), restart-when-idle</text>
+    <text x="50" y="649" fill="#fde68a" font-size="9.5">• compose: portfolio-ui RW docker.sock + 5 floating tags</text>
+    <text x="50" y="666" fill="#fde68a" font-size="9.5">• 0/37 services set OnFailure= · 0 automated PG backups</text>
+    <text x="50" y="683" fill="#fde68a" font-size="9.5">• policy.json drifted: Node 22.13.1 / Bun 1.3.14 (null hash)</text>
+    <text x="50" y="704" fill="#34d399" font-size="9.5">✓ Strong: NYSE guard + vertex_ibkr_recovery HMAC/argv</text>
+
+    <rect x="464" y="570" width="374" height="160" rx="10" fill="#18181b" stroke="#52525b" stroke-width="1.2" />
+    <text x="478" y="592" fill="#fafafa" font-size="12.5" font-weight="800">Rig, Docker &amp; Timers (19 infra/* modules)</text>
+    <text x="478" y="612" fill="#d4d4d8" font-size="9.5">QuantVPS timers (6): flow, openbb, screen, rot, paper</text>
+    <text x="478" y="629" fill="#d4d4d8" font-size="9.5">Rig workers (12) + infra/docker (1): PG + research</text>
+    <text x="478" y="649" fill="#fca5a5" font-size="9.5">• Missing: connectivity timer (0/66 units invoke tick)</text>
+    <text x="478" y="666" fill="#fde68a" font-size="9.5">• NYSE calendar duplicated in 4 files (expires 2028)</text>
+    <text x="478" y="683" fill="#fde68a" font-size="9.5">• 4 live JSON feeds (status/markets/lenses) loopback</text>
+    <text x="478" y="704" fill="#a1a1aa" font-size="9.5">• 97 relative ../../../ imports bypassing exports</text>
+
+    <rect x="860" y="570" width="384" height="160" rx="10" fill="#18181b" stroke="#38bdf8" stroke-width="1.2" />
+    <text x="874" y="592" fill="#fafafa" font-size="12.5" font-weight="800">Sibling Packages &amp; External Subsystems</text>
+    <text x="874" y="612" fill="#7dd3fc" font-size="9.5">Upstream: darkfactory (c7f3c36f) · Backup: vertex-research</text>
+    <text x="874" y="629" fill="#d4d4d8" font-size="9.5">Vendored: Effect-TS/ui (4.61 MB), ibapi 3.3, ai-hedge-fund</text>
+    <text x="874" y="649" fill="#d4d4d8" font-size="9.5">Engines: Nautilus 1.227 / 2.0rc5, OpenBB 2.0.1, gs-quant</text>
+    <text x="874" y="666" fill="#d4d4d8" font-size="9.5">Providers: IBKR TWS/GW, QuantData, FD.ai, Yahoo, JEV</text>
+    <text x="874" y="683" fill="#a1a1aa" font-size="9.5">Benchmarks: Vibe-Trading, quantjourney-bt, TradingAgents,</text>
+    <text x="874" y="704" fill="#a1a1aa" font-size="9.5">QuantMind, LangAlpha, glassbench, calibrain-harness</text>
+  </g>
+</svg>
