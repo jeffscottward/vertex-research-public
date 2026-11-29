@@ -79,6 +79,7 @@ export const AGENT_API_KEY_PROCEDURE_PATHS: readonly string[] = Object.freeze([
   "connectivity.health",
   "connectivity.checkAlerts",
   "connectivity.recordAlertChat",
+  "systemStatus.overview",
   "breadth90.collect",
   "breadth90.get",
   "goLiveDrafts.collect",

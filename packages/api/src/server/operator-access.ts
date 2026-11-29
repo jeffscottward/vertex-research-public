@@ -103,6 +103,7 @@ export const AGENT_API_KEY_READ_PROCEDURES: ReadonlySet<string> = new Set([
   "optionsChain.chain",
   "optionsChain.snapshot",
   "connectivity.health",
+  "systemStatus.overview",
 ]);
 
 type OperatorErrorFactories = Readonly<{

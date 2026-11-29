@@ -4,6 +4,7 @@ import {
   AddressSchema,
   AdminUsersListOutputSchema,
   PreferencesSchema,
+  SystemStatusOverviewOutputSchema,
 } from "@darkfactory/api";
 import {
   BrokerRecoveryStatusSchema,
@@ -19,6 +20,7 @@ import {
   LAB_GATEWAYS,
   LAB_PREFERENCES,
   LAB_PROFILE,
+  LAB_SYSTEM_STATUS,
   LAB_USERS,
   labAuditProjections,
   labGatewayStatus,
@@ -68,6 +70,7 @@ const content = (host: HTMLElement): string =>
   ].join("\n");
 
 const CASES: ReadonlyArray<readonly [string, string, string]> = [
+  ["status", "System status", "QuantData options & flow feed"],
   ["audit", "Audit", "demo-intent-spy-call-spread"],
   ["modules", "Modules", "demo-momentum-scanner"],
   ["connections", "Connections", "demo-gateway-paper"],
@@ -100,6 +103,7 @@ describe("data and settings lab entries", () => {
     for (const address of LAB_ADDRESSES) AddressSchema.parse(address);
     PreferencesSchema.parse(LAB_PREFERENCES);
     AdminUsersListOutputSchema.parse(LAB_USERS);
+    SystemStatusOverviewOutputSchema.parse(LAB_SYSTEM_STATUS);
   });
 
   it("filters the fictional directory and ignores appearance choices", async () => {

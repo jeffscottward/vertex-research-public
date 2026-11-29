@@ -26,6 +26,7 @@ import {
   GitCompareArrows,
   GraduationCap,
   Grid3x3,
+  HeartPulse,
   History,
   House,
   Inbox,
@@ -236,6 +237,7 @@ export const PORTAL_AUTOMATION_NAVIGATION: readonly NavigationItem[] =
 
 /** Data & Ops: scoped readers of governed records. */
 export const PORTAL_DATA_NAVIGATION: readonly NavigationItem[] = Object.freeze([
+  { href: "/status", icon: HeartPulse, label: "System status" },
   { href: "/audit", icon: History, label: "Audit" },
   { href: "/modules", icon: Boxes, label: "Modules" },
   { href: "/connections", icon: Plug, label: "Connections" },
@@ -373,6 +375,7 @@ const VERTEX_PORTAL_ROUTE_PATHS = Object.freeze([
   "/journal",
   "/calendar",
   "/strategies",
+  "/status",
   "/audit",
   "/modules",
   "/connections",

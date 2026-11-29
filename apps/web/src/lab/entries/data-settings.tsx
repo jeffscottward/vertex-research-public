@@ -19,6 +19,10 @@ import { AdminUsersPageClient } from "../../components/admin/admin-users-page-cl
 import { FeatureFlagsPanel } from "../../components/feature-flags-panel.tsx";
 import { FeatureFlagsProvider } from "../../components/feature-flags-provider.tsx";
 import {
+  type SystemStatusGateway,
+  SystemStatusWorkspace,
+} from "../../components/portal/system-status-workspace.tsx";
+import {
   createResearchReadScope,
   ResearchReadScopeProvider,
   ResearchScopedWorkspace,
@@ -49,6 +53,7 @@ import {
   LAB_PROFILE,
   LAB_SCOPE,
   LAB_SESSIONS,
+  LAB_SYSTEM_STATUS,
   LAB_USERS,
   labAuditProjections,
   labGatewayStatus,
@@ -70,6 +75,10 @@ const labDataServices: ExperienceServices = {
 
 const labModulesGateway: VertexReadGateway = {
   modules: () => Promise.resolve(LAB_MODULES),
+};
+
+const labSystemStatusGateway: SystemStatusGateway = {
+  overview: () => Promise.resolve(LAB_SYSTEM_STATUS),
 };
 
 const labAccountGateway: AccountGateway = {
@@ -170,6 +179,18 @@ const SettingsSection = ({
 );
 
 export const DATA_SETTINGS_LAB_ENTRIES: readonly LabEntry[] = [
+  {
+    group: "Data & Ops",
+    id: "status",
+    render: () => (
+      <div className="space-y-8">
+        <PageHeader title="System status" />
+        <SystemStatusWorkspace gateway={labSystemStatusGateway} refreshMs={0} />
+      </div>
+    ),
+    route: "/status",
+    title: "System status",
+  },
   {
     group: "Data & Ops",
     id: "audit",

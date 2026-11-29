@@ -1,0 +1,197 @@
+import { oc } from "@orpc/contract";
+import { z } from "zod";
+
+// Read-only oRPC contract for the unified Vertex System Status Page (/status).
+// Aggregates health across all Vertex services (control plane, QuantVPS execution stack,
+// market data & broker feeds, rig trading engine timers, platform capabilities) and all
+// governed Vertex entities (agent tasks, papers, strategies, backtest runs, deployment
+// requests, autopilot campaigns, optimizations, alerts, go-live drafts).
+// Strictly read-only: no orders, arming, service restarts, or writes.
+
+const count = z.number().int().nonnegative();
+const isoDatetime = z.iso.datetime();
+const shortText = (max: number) => z.string().trim().min(1).max(max);
+const portalHref = z
+  .string()
+  .trim()
+  .min(1)
+  .max(160)
+  .regex(/^\/[A-Za-z0-9/_?=&-]*$/u, "must be a relative portal path");
+
+export const SYSTEM_STATUS_OVERALL_STATES = [
+  "operational",
+  "degraded",
+  "outage",
+] as const;
+
+export const SYSTEM_SERVICE_STATES = [
+  "operational",
+  "degraded",
+  "outage",
+  "idle",
+  "unconfigured",
+] as const;
+
+export const SYSTEM_SERVICE_GROUPS = [
+  "control_plane",
+  "execution_infra",
+  "market_feeds",
+  "engines_timers",
+  "capabilities",
+] as const;
+
+export const SYSTEM_ENTITY_STATES = [
+  "healthy",
+  "attention",
+  "failed",
+  "idle",
+  "unconfigured",
+] as const;
+
+export const SYSTEM_ENTITY_GROUPS = [
+  "operations",
+  "strategies",
+  "research",
+  "alerts",
+  "portfolio",
+] as const;
+
+export const SYSTEM_STATUS_TONES = [
+  "neutral",
+  "info",
+  "success",
+  "warning",
+  "destructive",
+] as const;
+
+export const SystemStatusMetricSchema = z.strictObject({
+  label: shortText(60),
+  value: shortText(120),
+});
+
+export const SystemServiceSubItemSchema = z.strictObject({
+  detail: shortText(300),
+  id: shortText(120),
+  name: shortText(120),
+  since: isoDatetime.nullable(),
+  state: z.enum(SYSTEM_SERVICE_STATES),
+});
+
+export const SystemServiceItemSchema = z.strictObject({
+  group: z.enum(SYSTEM_SERVICE_GROUPS),
+  href: portalHref,
+  id: shortText(120),
+  lastCheckedAt: isoDatetime,
+  metrics: z.array(SystemStatusMetricSchema).max(8),
+  name: shortText(120),
+  nextStep: shortText(240),
+  reason: shortText(400),
+  since: isoDatetime.nullable(),
+  state: z.enum(SYSTEM_SERVICE_STATES),
+  subItems: z.array(SystemServiceSubItemSchema).max(120),
+});
+
+export const SystemEntityBreakdownSchema = z.strictObject({
+  count,
+  label: shortText(60),
+  tone: z.enum(SYSTEM_STATUS_TONES),
+});
+
+export const SystemEntityItemSchema = z.strictObject({
+  active: count,
+  attention: count,
+  breakdown: z.array(SystemEntityBreakdownSchema).max(12),
+  failed: count,
+  group: z.enum(SYSTEM_ENTITY_GROUPS),
+  href: portalHref,
+  id: shortText(80),
+  name: shortText(120),
+  state: z.enum(SYSTEM_ENTITY_STATES),
+  summary: shortText(320),
+  total: count,
+  updatedAt: isoDatetime.nullable(),
+});
+
+const SystemStatusServiceCountsSchema = z.strictObject({
+  degraded: count,
+  idle: count,
+  operational: count,
+  outage: count,
+  total: count,
+  unconfigured: count,
+});
+
+const SystemStatusEntityTotalsSchema = z.strictObject({
+  active: count,
+  attention: count,
+  failed: count,
+  totalRecords: count,
+  trackedTypes: count,
+});
+
+const SystemStatusOverallSchema = z.strictObject({
+  counts: SystemStatusServiceCountsSchema,
+  entityTotals: SystemStatusEntityTotalsSchema,
+  headline: shortText(300),
+  state: z.enum(SYSTEM_STATUS_OVERALL_STATES),
+});
+
+export const SystemStatusOverviewInputSchema = z.strictObject({});
+
+export const SystemStatusOverviewOutputSchema = z.strictObject({
+  checkedAt: isoDatetime,
+  entities: z.array(SystemEntityItemSchema).max(40),
+  overall: SystemStatusOverallSchema,
+  services: z.array(SystemServiceItemSchema).max(80),
+});
+
+export type SystemStatusOverallState =
+  (typeof SYSTEM_STATUS_OVERALL_STATES)[number];
+export type SystemServiceState = (typeof SYSTEM_SERVICE_STATES)[number];
+export type SystemServiceGroup = (typeof SYSTEM_SERVICE_GROUPS)[number];
+export type SystemEntityState = (typeof SYSTEM_ENTITY_STATES)[number];
+export type SystemEntityGroup = (typeof SYSTEM_ENTITY_GROUPS)[number];
+export type SystemStatusTone = (typeof SYSTEM_STATUS_TONES)[number];
+export type SystemStatusMetric = z.infer<typeof SystemStatusMetricSchema>;
+export type SystemServiceSubItem = z.infer<typeof SystemServiceSubItemSchema>;
+export type SystemServiceItem = z.infer<typeof SystemServiceItemSchema>;
+export type SystemEntityBreakdown = z.infer<typeof SystemEntityBreakdownSchema>;
+export type SystemEntityItem = z.infer<typeof SystemEntityItemSchema>;
+export type SystemStatusServiceCounts = z.infer<
+  typeof SystemStatusServiceCountsSchema
+>;
+export type SystemStatusEntityTotals = z.infer<
+  typeof SystemStatusEntityTotalsSchema
+>;
+export type SystemStatusOverall = z.infer<typeof SystemStatusOverallSchema>;
+export type SystemStatusOverviewOutput = z.infer<
+  typeof SystemStatusOverviewOutputSchema
+>;
+
+export const SYSTEM_STATUS_API_ERRORS = {
+  BAD_REQUEST: { message: "Invalid system status request", status: 400 },
+  FORBIDDEN: { message: "Forbidden", status: 403 },
+  STORAGE_ERROR: {
+    message:
+      "System status check failed before aggregating probes; no state changed; retry",
+    status: 503,
+  },
+  UNAUTHORIZED: { message: "Authentication required", status: 401 },
+} as const;
+
+const systemStatus = oc.errors(SYSTEM_STATUS_API_ERRORS);
+const tags = ["System Status"];
+
+export const systemStatusContract = {
+  overview: systemStatus
+    .route({
+      method: "GET",
+      operationId: "systemStatus.overview",
+      path: "/system-status/overview",
+      summary:
+        "Read-only unified status overview across all Vertex services and governed entities",
+      tags,
+    })
+    .input(SystemStatusOverviewInputSchema)
+    .output(SystemStatusOverviewOutputSchema),
+};

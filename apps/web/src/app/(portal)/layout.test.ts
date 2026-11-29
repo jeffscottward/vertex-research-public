@@ -293,6 +293,7 @@ describe("portal route manifests", () =>
       "/journal",
       "/calendar",
       "/strategies",
+      "/status",
       "/audit",
       "/modules",
       "/connections",

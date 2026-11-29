@@ -89,6 +89,7 @@ const PORTAL_PATH_ROOTS = [
   "/today",
   "/portfolio",
   "/strategies",
+  "/status",
   "/audit",
   "/modules",
   "/connections",

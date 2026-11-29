@@ -281,6 +281,7 @@ describe("agent API key scope", () => {
       "connectivity.health",
       "connectivity.checkAlerts",
       "connectivity.recordAlertChat",
+      "systemStatus.overview",
       "breadth90.collect",
       "breadth90.get",
       "goLiveDrafts.collect",
