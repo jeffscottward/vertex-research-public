@@ -31,6 +31,18 @@ describe("vertex-web-tailnet Caddyfile", () => {
     );
   });
 
+  it("states the fallback policy once, as a default that the app's own header replaces", () => {
+    const policies = caddyfile
+      .split("\n")
+      .map((line) => line.trim())
+      .filter((line) => /^[?+-]?Content-Security-Policy\b/u.test(line));
+    return expect(policies).toEqual([`?Content-Security-Policy "${BASE_CSP}"`]);
+  });
+
+  it("keeps the fallback policy free of host names", () => {
+    return expect(BASE_CSP).not.toMatch(/[a-z0-9-]+\.[a-z]{2,}|https?:/u);
+  });
+
   it("takes every host value from the server-side environment", () => {
     // The public tree names no host: Caddy reads the tailnet name and address from
     // /etc/vertex/hosts.env (container --env-file). An unset value falls back to a

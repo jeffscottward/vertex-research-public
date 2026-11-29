@@ -480,7 +480,7 @@ const appendEvents = api.agentModelRuns.appendEvents
   .handler(async ({ context, input, errors }) => {
     const repository = repositoryFor(context, errors);
     // Model text is stored scrubbed by the shared redaction detectors (the run gets the "redacted"
-    // flag). Only a high-precision credential (private key, Bearer/Basic, URL password) refuses
+    // flag). Only a high-precision credential (private key, Bearer/Basic, URL password, provider API key) refuses
     // the batch, naming the event to fix.
     const leaked = input.events.find((event) =>
       [event.title, event.body, event.agent, event.model, event.toolName].some(
