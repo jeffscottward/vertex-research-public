@@ -445,6 +445,7 @@ export const OPERATOR_PORTAL_ROUTE_PATHS = Object.freeze([
   "/plays",
   "/engines",
   "/semantic-terms",
+  "/status",
   "/journal",
   "/calendar",
 ] as const);

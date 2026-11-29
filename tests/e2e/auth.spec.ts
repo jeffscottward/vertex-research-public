@@ -231,6 +231,7 @@ const OPERATOR_ONLY_SIDEBAR_HREFS = [
   "/drafts",
   "/engines",
   "/semantic-terms",
+  "/status",
   "/plays",
   "/journal",
   "/calendar",
