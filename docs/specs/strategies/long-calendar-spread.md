@@ -2,6 +2,8 @@
 
 Status: research only. No live or paper orders. No broker changes. No engine is armed by this file.
 
+Entry checklist (research only) from the creator's YouTube guide of 2026-11-28: [calendar-spread-entry-checklist.md](calendar-spread-entry-checklist.md).
+
 ## Source
 
 - Instagram reel DfcycUDCjgD (Harry, "Spreads Trading", 75 s), sent by the owner on 2026-11-07 (card vertex-calendar-spread): "add this to our plays; if calendar spread is not one of our strategies, add it". An earlier reel from the same account, DfaV7HMCWJE, gave the SOXL 45C calendar (card potential-plays-board). The claims below are the creator's; they are checked, not trusted.
