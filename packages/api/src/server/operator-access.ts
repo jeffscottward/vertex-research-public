@@ -57,6 +57,7 @@ export const AGENT_API_KEY_READ_PROCEDURES: ReadonlySet<string> = new Set([
   "priceAlerts.signals.list",
   "priceAlerts.signals.events",
   "priceAlerts.signals.backfill",
+  "sectorBreadth.calendar",
   "sectorRotation.snapshot",
   "semanticTerms.list",
   "semanticTerms.query",

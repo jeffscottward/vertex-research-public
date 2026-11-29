@@ -172,6 +172,7 @@ export * from "./contracts/research-screen.ts";
 export * from "./contracts/observability.ts";
 export * from "./contracts/research-studies.ts";
 export * from "./contracts/risk-allocator.ts";
+export * from "./contracts/sector-breadth.ts";
 export * from "./contracts/sector-rotation.ts";
 export { SEMANTIC_GRAIN_LABELS } from "./contracts/semantic-terms.ts";
 export * from "./contracts/setup-replay.ts";

@@ -70,14 +70,14 @@ const inputSymbol = z
   .pipe(z.string().regex(WATCHLIST_SYMBOL_PATTERN));
 
 export const SectorRotationParamsSchema = z.object({
-  /** Periods between the two ratio values of the rate of change. */
-  momentumLag: z.number().int().min(1),
-  /** EMA span applied to the rate of change. */
-  momentumSmoothing: z.number().int().min(1),
   /** EMA span applied to the raw relative strength 100 × price ÷ benchmark. */
   rsSmoothing: z.number().int().min(1),
   /** Simple moving average window of the smoothed relative strength (the trend). */
   trendWindow: z.number().int().min(2),
+  /** Periods between the two ratio values of the rate of change. */
+  momentumLag: z.number().int().min(1),
+  /** EMA span applied to the rate of change. */
+  momentumSmoothing: z.number().int().min(1),
 });
 
 export const SectorRotationPointSchema = z.object({
@@ -191,10 +191,10 @@ export const SECTOR_ROTATION_CHAT_DELIVERIES = ["sent", "failed"] as const;
 
 export const SectorRotationChatDeliveryInputSchema = z
   .object({
-    /** "sent" = the chat endpoint accepted the line; "failed" = it did not. */
-    delivery: z.enum(SECTOR_ROTATION_CHAT_DELIVERIES),
     /** YYYY-MM-DD of the first period in the new quadrant (the alert's `date`). */
     enteredOn: date,
+    /** "sent" = the chat endpoint accepted the line; "failed" = it did not. */
+    delivery: z.enum(SECTOR_ROTATION_CHAT_DELIVERIES),
     /** The quadrant entered (the alert's `to`). */
     quadrant,
     symbol: inputSymbol,
