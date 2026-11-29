@@ -1,0 +1,108 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 675" width="1200" height="675" role="img" aria-labelledby="t d">
+<title id="t">Calendar spread entry checklist: before, after and the eight steps</title>
+<desc id="d">Before: one 51-minute video with rules spread through the talk, and a modeled Vertex verdict of FAIL. After: one checklist with eight steps in order: research only, thesis, structure, implied-volatility term structure, events, risk graph, size at most 2 percent of net liquidation value, written exit plan. Each row is a gate (pass or fail) or a record. A failed gate stops the entry.</desc>
+<style>
+text{font-family:Manrope,"Public Sans",system-ui,sans-serif;fill:#e8edf2}
+.h{font-size:34px;font-weight:800}.s{font-size:18px;fill:#9aa5b1}.k{font-size:15px;font-weight:700;fill:#9aa5b1;letter-spacing:2px}
+.n{font-size:16px;font-weight:700}.m{font-size:14px;fill:#c3ccd6}.g{fill:none;stroke:#e6b84a;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+.w{fill:none;stroke:#e8edf2;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}.d{fill:none;stroke:#5b6673;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
+.c{fill:#121922;stroke:#2a3541;stroke-width:2}
+</style>
+<rect width="1200" height="675" fill="#0b0f14"/>
+<text x="60" y="58" class="h">Calendar spread: eight steps before entry</text>
+<text x="60" y="90" class="s">One 51-minute video turned into a checklist. Research only: it places no order.</text>
+
+<!-- BEFORE -->
+<text x="60" y="140" class="k">BEFORE</text>
+<rect x="60" y="156" width="150" height="96" rx="12" class="c"/>
+<path d="M120 182 L120 226 L158 204 Z" fill="#5b6673"/>
+<text x="135" y="276" text-anchor="middle" class="m">51 min talk</text>
+<g class="d">
+<path d="M248 176 h70"/><path d="M262 200 h96"/><path d="M240 224 h54"/><path d="M330 178 h60"/><path d="M312 224 h84"/><path d="M380 200 h40"/>
+</g>
+<text x="330" y="276" text-anchor="middle" class="m">rules spread through the talk</text>
+<path d="M470 240 L520 172 L570 240" class="d"/>
+<path d="M452 240 H588" class="d"/>
+<text x="520" y="222" text-anchor="middle" style="font-size:15px;font-weight:800;fill:#e2685f">FAIL</text>
+<text x="520" y="276" text-anchor="middle" class="m">modeled verdict, no entry list</text>
+
+<!-- arrow -->
+<path d="M622 204 H700 M684 190 L702 204 L684 218" class="g"/>
+
+<!-- AFTER -->
+<text x="740" y="140" class="k">AFTER</text>
+<rect x="740" y="156" width="124" height="116" rx="12" class="c"/>
+<rect x="778" y="148" width="48" height="18" rx="6" fill="#e6b84a"/>
+<g class="g"><path d="M760 190 l8 8 l14 -16"/><path d="M760 218 l8 8 l14 -16"/><path d="M760 246 l8 8 l14 -16"/></g>
+<g class="w" style="stroke-width:2.5"><path d="M796 192 h48"/><path d="M796 220 h48"/><path d="M796 248 h48"/></g>
+<text x="890" y="196" class="n">8 steps: gates and records</text>
+<text x="890" y="222" class="m">a gate passes or fails, a record</text>
+<text x="890" y="242" class="m">is written; every row names its basis</text>
+<text x="890" y="268" class="m" style="fill:#e6b84a">conflicts with Vertex rules listed</text>
+
+<!-- GATES -->
+<line x1="60" y1="318" x2="1140" y2="318" stroke="#1f2832" stroke-width="2"/>
+<path d="M118 420 H1082" stroke="#2a3541" stroke-width="3"/>
+<g>
+<!-- 1 lock -->
+<circle cx="118" cy="420" r="48" class="c"/>
+<rect x="100" y="416" width="36" height="28" rx="5" class="g"/><path d="M106 416 v-10 a12 12 0 0 1 24 0 v10" class="g"/>
+<text x="118" y="498" text-anchor="middle" class="n">1 Research only</text>
+<text x="118" y="520" text-anchor="middle" class="m">verdict FAIL; order gate</text>
+<text x="118" y="538" text-anchor="middle" class="m">refuses two expiries</text>
+<!-- 2 thesis -->
+<circle cx="256" cy="420" r="48" class="c"/>
+<path d="M232 440 L248 424 L260 432 L280 404" class="w"/><path d="M268 402 h14 v14" class="w"/>
+<text x="256" y="498" text-anchor="middle" class="n">2 Thesis</text>
+<text x="256" y="520" text-anchor="middle" class="m">target price</text>
+<text x="256" y="538" text-anchor="middle" class="m">and date written</text>
+<!-- 3 structure -->
+<circle cx="394" cy="420" r="48" class="c"/>
+<rect x="370" y="402" width="28" height="32" rx="4" class="w"/><path d="M370 412 h28" class="w"/>
+<rect x="392" y="412" width="28" height="32" rx="4" fill="#121922" class="g"/><path d="M392 422 h28" class="g"/>
+<text x="394" y="498" text-anchor="middle" class="n">3 Structure</text>
+<text x="394" y="520" text-anchor="middle" class="m">calls, one strike,</text>
+<text x="394" y="538" text-anchor="middle" class="m">sell near, buy far</text>
+<!-- 4 IV term -->
+<circle cx="532" cy="420" r="48" class="c"/>
+<path d="M508 446 H556" class="d"/><rect x="514" y="412" width="14" height="34" class="w"/><rect x="536" y="404" width="14" height="42" class="g"/>
+<text x="532" y="498" text-anchor="middle" class="n">4 IV term</text>
+<text x="532" y="520" text-anchor="middle" class="m">far IV at most</text>
+<text x="532" y="538" text-anchor="middle" class="m">1.10 x near IV</text>
+<!-- 5 events -->
+<circle cx="670" cy="420" r="48" class="c"/>
+<rect x="648" y="402" width="44" height="40" rx="5" class="w"/><path d="M648 414 h44 M658 396 v10 M682 396 v10" class="w"/>
+<path d="M664 434 v-14 l14 5 l-14 5" class="g"/>
+<text x="670" y="498" text-anchor="middle" class="n">5 Events</text>
+<text x="670" y="520" text-anchor="middle" class="m">earnings, ex-dividend</text>
+<text x="670" y="538" text-anchor="middle" class="m">dates listed</text>
+<!-- 6 risk graph -->
+<circle cx="808" cy="420" r="48" class="c"/>
+<path d="M782 436 H834" class="d"/><path d="M786 446 L808 398 L830 446" class="g"/>
+<text x="808" y="498" text-anchor="middle" class="n">6 Risk graph</text>
+<text x="808" y="520" text-anchor="middle" class="m">break-evens, P&amp;L if</text>
+<text x="808" y="538" text-anchor="middle" class="m">price does not move</text>
+<!-- 7 size -->
+<circle cx="946" cy="420" r="48" class="c"/>
+<circle cx="946" cy="420" r="24" class="w"/><path d="M946 420 V396 A24 24 0 0 1 951 396.5 Z" fill="#e6b84a" stroke="#e6b84a" stroke-width="3" stroke-linejoin="round"/>
+<text x="946" y="498" text-anchor="middle" class="n">7 Size</text>
+<text x="946" y="520" text-anchor="middle" class="m">debit at most</text>
+<text x="946" y="538" text-anchor="middle" class="m">2% of NLV</text>
+<!-- 8 exit -->
+<circle cx="1084" cy="420" r="48" class="c"/>
+<circle cx="1084" cy="420" r="24" class="w"/><path d="M1084 406 v14 l10 8" class="g"/>
+<text x="1084" y="498" text-anchor="middle" class="n">8 Exit plan</text>
+<text x="1084" y="520" text-anchor="middle" class="m">loser: 3 sessions before</text>
+<text x="1084" y="538" text-anchor="middle" class="m">winner: 15:45 ET</text>
+</g>
+<g class="g" style="stroke-width:2.5">
+<path d="M181 414 l8 6 l-8 6"/><path d="M319 414 l8 6 l-8 6"/><path d="M457 414 l8 6 l-8 6"/><path d="M595 414 l8 6 l-8 6"/><path d="M733 414 l8 6 l-8 6"/><path d="M871 414 l8 6 l-8 6"/><path d="M1009 414 l8 6 l-8 6"/>
+</g>
+
+<!-- STOP -->
+<path d="M118 574 V610 H500" stroke="#e2685f" stroke-width="2.5" fill="none" stroke-dasharray="6 6"/>
+<path d="M1084 574 V610 H780" stroke="#e2685f" stroke-width="2.5" fill="none" stroke-dasharray="6 6"/>
+<polygon points="528,594 552,594 566,608 566,628 552,642 528,642 514,628 514,608" fill="#e2685f"/>
+<text x="540" y="624" text-anchor="middle" style="font-size:13px;font-weight:800;fill:#0b0f14">STOP</text>
+<text x="582" y="624" class="n">a failed gate: no entry</text>
+</svg>
