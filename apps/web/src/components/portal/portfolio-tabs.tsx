@@ -19,6 +19,11 @@ import {
   writeStored,
 } from "./portfolio-monitor-controls.tsx";
 import { MONITOR_SECTIONS } from "./portfolio-monitor-model.ts";
+import { PaperOrders } from "./paper-orders.tsx";
+import {
+  createBrowserPaperOrdersGateway,
+  type PaperOrdersGateway,
+} from "./paper-orders-client.ts";
 import { VertexOrders } from "./vertex-orders.tsx";
 import {
   createBrowserVertexOrdersGateway,
@@ -31,7 +36,12 @@ export const LEGACY_PORTFOLIO_VIEW_STORAGE_KEY = "vertex.portfolio.view.v1";
 /** Query parameter of the open view (StickyTabs default). */
 const PORTFOLIO_VIEW_PARAM = "tab";
 
-const PORTFOLIO_VIEWS = [...MONITOR_SECTIONS, "projection", "orders"] as const;
+const PORTFOLIO_VIEWS = [
+  ...MONITOR_SECTIONS,
+  "projection",
+  "orders",
+  "paper",
+] as const;
 export type PortfolioView = (typeof PORTFOLIO_VIEWS)[number];
 
 // v1 "ibkr" (the whole live monitor) maps to Positions, its old default section;
@@ -70,6 +80,7 @@ interface PortfolioTabsProps {
   readonly ordersGateway?: VertexOrdersGateway;
   /** From the server session. Order status, position buttons and Vertex orders are owner-only (admin operator, never agent viewer). */
   readonly owner?: boolean;
+  readonly paperOrdersGateway?: PaperOrdersGateway;
   readonly projection: ReactNode;
 }
 
@@ -81,6 +92,7 @@ export const PortfolioTabs = ({
   projection,
   gateway: suppliedGateway,
   ordersGateway: suppliedOrdersGateway,
+  paperOrdersGateway: suppliedPaperOrdersGateway,
   draftsGateway: suppliedDraftsGateway,
   initialTab,
   operator = false,
@@ -99,6 +111,9 @@ export const PortfolioTabs = ({
   );
   const [defaultOrdersGateway] = useState(createBrowserVertexOrdersGateway);
   const [defaultGoLiveGateway] = useState(createBrowserGoLiveDraftsGateway);
+  const [paperOrdersGateway] = useState(
+    () => suppliedPaperOrdersGateway ?? createBrowserPaperOrdersGateway()
+  );
   const ordersGateway = owner
     ? (suppliedOrdersGateway ?? defaultOrdersGateway)
     : undefined;
@@ -135,6 +150,11 @@ export const PortfolioTabs = ({
             content: <VertexOrders gateway={ordersGateway} />,
           },
         ]),
+    {
+      value: "paper",
+      label: "Paper orders",
+      content: <PaperOrders gateway={paperOrdersGateway} />,
+    },
   ];
   return (
     <div className="space-y-4">

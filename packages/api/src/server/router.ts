@@ -56,6 +56,7 @@ import { marketRegimeRouter } from "./market-regime.ts";
 import { ibkrMonitorRouter } from "./ibkr-monitor.ts";
 import { ibkrRecoveryRouter } from "./ibkr-recovery.ts";
 import { nautilusArmRouter } from "./nautilus-arm.ts";
+import { paperOrdersRouter } from "./paper-orders.ts";
 import { vertexOrdersRouter } from "./vertex-orders.ts";
 import type { ApiContext } from "./context.ts";
 import {
@@ -1812,6 +1813,7 @@ export const appRouter = api.router({
   ibkrRecovery: ibkrRecoveryRouter,
   nautilusArm: nautilusArmRouter,
   vertexOrders: vertexOrdersRouter,
+  paperOrders: paperOrdersRouter,
   assistant: assistantRouter,
   vertexWorker: vertexWorkerRouter,
   vertex: {

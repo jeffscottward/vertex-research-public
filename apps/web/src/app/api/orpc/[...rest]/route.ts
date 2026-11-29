@@ -360,6 +360,8 @@ const vertexContextDependencies = (
     // Academy rule overrides: Better Auth checks the signed-in user's own password (session-bound).
     verifyPassword: async (headers, password) =>
       await verifyOwnPassword(scope.auth.api, headers, password),
+    // Isolated paper order screen (LuxAlgo P7): raw secret checked for >= 32 chars and domain-separated in paper-orders.ts.
+    paperOrdersConfirmSecret: env.BETTER_AUTH_SECRET,
     // Owner order screen: off by default (mock gateway only). The auth secret signs confirm tokens.
     vertexOrders: {
       bridgeToken: env.VERTEX_ORDER_BRIDGE_TOKEN ?? null,
