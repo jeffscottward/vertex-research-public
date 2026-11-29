@@ -61,7 +61,7 @@ Context is sufficient. The objective is clear: per-sector participation (the sha
 - **Affected Scope:** Detailed Plan item 3, `GICS_TO_SECTOR_KEY` (line 315); Membership gates (line 160).
 - **Discrepancy Description:** The same 11 sectors are already mapped in two places:
   - `SECTOR_ROTATION_SECTORS` (`packages/api/src/contracts/sector-rotation.ts:21`, ETF keys and display names);
-  - `SECTOR_ALIASES` with `sectorEtfFor` (`packages/api/src/pick-list-screen.ts:166–211`, which already accepts the exact GICS names, for example "information technology" maps to XLK).
+  - `SECTOR_ALIASES` with `sectorEtfFor` (`packages/api/src/pick-list-screen.ts` lines 166–211, which already accepts the exact GICS names, for example "information technology" maps to XLK).
 
   A new standalone `GICS_TO_SECTOR_KEY` constant is a third copy that can drift.
 - **Rationale & Recommendation:** Keep the exact-name gate (a closed list of 11 strings). Map accepted names through `sectorEtfFor`, which is safe once the exact-name gate has passed. Or add a `gics` field to `SECTOR_ROTATION_SECTORS` and derive both from it. Do not add another table.

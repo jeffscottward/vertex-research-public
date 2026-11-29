@@ -398,7 +398,7 @@ Every phase ends with its gate command. A phase leaves the repository buildable 
 - **Type / Scope**: Constant.
 - **Proposed Changes**: Each `SECTOR_ROTATION_SECTORS` entry gains `gics` (exact GICS name: XLB "Materials", XLC "Communication Services", XLE "Energy", XLF "Financials", XLI "Industrials", XLK "Information Technology", XLP "Consumer Staples", XLRE "Real Estate", XLU "Utilities", XLV "Health Care", XLY "Consumer Discretionary").
 
-#### 2.2 `packages/api/src/sector-breadth.ts` (Create), `packages/api/src/sector-breadth.test.ts` (Create), `packages/api/src/fixtures/sp500-wikitext.txt` (Create)
+#### 2.2 `packages/api/src/sector-breadth.ts` (Create), `packages/api/src/sector-breadth.test.ts` (Create) (the wikitext samples are inline in the test; no fixture file)
 
 - **Type / Scope**: Pure functions and a test fixture.
 - **Proposed Changes**:
@@ -471,7 +471,7 @@ export const minEligible = (members: number): number;                           
 | `.launch_session` | `date` | yes | |
 | `.last_attempt_status`, `.last_attempt_reason`, `.last_collect_status`, `.last_collect_summary` | `text` | yes | |
 
-#### 3.3 `packages/db/migrations/NNNN_sector_breadth.sql` and `packages/db/migrations/meta/*` (Generated), `packages/db/rollback/NNNN_sector_breadth.down.sql` (Create)
+#### 3.3 `packages/db/migrations/0107_sector_breadth.sql` and `packages/db/migrations/meta/*` (Generated), `packages/db/rollback/0107_sector_breadth.down.sql` (Create)
 
 - **Proposed Changes**: `pnpm db:generate --name sector_breadth`; append the guarded grant block of `0047_sector_rotation.sql` for the three tables. The rollback follows the 0047 header and structure: `BEGIN`, `SET LOCAL lock_timeout`, `LOCK TABLE` the three tables `ACCESS EXCLUSIVE`, refuse with an exception while `sector_breadth_member_days` has rows, `DROP INDEX sector_breadth_member_days_session_idx`, `DROP TABLE` status, member days, members, `COMMIT`. The number is assigned at merge (`pnpm db:renumber` on a conflict).
 
@@ -501,7 +501,7 @@ export type SectorBreadthRepository = Readonly<{
 
 ### Phase 4: Server procedures and access
 
-#### 4.1 `packages/api/src/server/sector-breadth.ts` (Create), `packages/api/src/server/sector-breadth.test.ts` (Create), `packages/api/src/server/router.ts` (Modify)
+#### 4.1 `packages/api/src/server/sector-breadth.ts` (Create), `packages/api/src/sector-breadth-server.test.ts` (Create), `packages/api/src/server/router.ts` (Modify)
 
 - **Proposed Changes**: Both procedures use `.use(requireOperator)`. `collect` throws `FORBIDDEN` when `context.agentApiKeyPresented !== true` (the `sectorRotation.collect` pattern). A missing repository gives `STORAGE_ERROR` (`repositoryFor` pattern). `collect` runs the membership step, then the budgeted fetch loop (concurrency 4, breaker, `fillFromQuote: false`, `userAgent: researchUserAgent("sector-breadth")`), inserts rows after each batch of 20 finished members, then records the run. `calendar` builds the 65 sessions, calls `countCells`, applies `cellOf`, `asOf` and `freshnessOf`, and maps the status row. Test seam `setSectorBreadthOptionsForTesting({ fetch, now })`. Tests: access (session `FORBIDDEN` for collect, read key allowed for calendar), every membership outcome (first list, kept, accepted, rejected budget, rejected rows, failed with and without a stored list, pinned override with matching and other revision), the daily read rule, partial by budget, throttled on 429 and on 3 timeouts, a member without a final bar for T, `NOT_FOUND`, every freshness state, and the summary text.
 
@@ -551,7 +551,7 @@ export const footerText = (calendar: SectorBreadthCalendar): string;
 
   Texts: `ok` "Technology, 2026-11-28: 64% above the 20-day average (49 of 76 eligible, 76 members)"; `low-coverage` "Energy, 2026-11-28: not enough prices, 17 of 21 members (needs 19)"; `no-data` "Energy, 2026-11-28: no stored prices". Tests: each band edge (19, 20, 39, 40, 59, 60, 79, 80, 100), each cell text, month spans across a year end, every badge, the footer with and without a rejected last check, and before and after the launch session.
 
-#### 6.2 `apps/web/src/components/portal/sector-breadth-calendar.tsx` (Create), `apps/web/src/components/portal/sector-breadth-calendar.test.tsx` (Create), `apps/web/src/components/portal/sector-breadth-client.ts` (Create), `apps/web/src/components/portal/sector-breadth-client.test.ts` (Create)
+#### 6.2 `apps/web/src/components/portal/sector-breadth-calendar.tsx` (Create), `apps/web/src/components/portal/sector-breadth-calendar.test.tsx` (Create), `apps/web/src/components/portal/sector-breadth-client.ts` (Create), `apps/web/src/components/portal/sector-breadth-calendar.test.tsx` (client tests included) (Create)
 
 - **Proposed Changes**: `SectorBreadthGateway { calendar(): Promise<SectorBreadthCalendar> }` and `createBrowserSectorBreadthGateway()` (calls `sectorBreadth.calendar` through `createApiClient`). The card from [The card](#the-card): states loading (fixed-height skeleton), error (inline message with a Retry button), not yet collected (`isNotYetCollected`: "No breadth data stored yet. The scheduler stores it after the US close.", a status line, not `role="alert"`), and ready. Tests: each state, a gap cell, the legend, the session picker, the scroll-to-newest effect (`scrollLeft` set to `scrollWidth`), the badge and the footer.
 

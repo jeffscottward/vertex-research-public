@@ -294,7 +294,7 @@ Claims that hold up:
 - **Affected Scope:** Items 7, 8 and 16 (lines 337–346, 380–382); Verification Plan line 394
 - **Discrepancy Description:** The planned changes fail `verify:prepush` in files missing from the allowlist:
   - `packages/api/src/agent-viewer.test.ts:388-393` asserts `REVIEWED_READS` equals every GET procedure. The new GET `/sector-breadth/calendar` is picked up automatically by `collectGetProcedures` (`agent-viewer.ts:47-65`), so the exact list fails.
-  - `packages/db/src/server/repositories.test.ts:~1095-1137` asserts the exact list of repository keys. Adding `sectorBreadth` fails it.
+  - `packages/db/src/server/repositories.test.ts` lines ~1095-1137 asserts the exact list of repository keys. Adding `sectorBreadth` fails it.
   - `apps/web/src/lab/entries/lenses.tsx:64-67` declares `labSectorRotationGateway: SectorRotationGateway` with only `map` and `universes`. Adding a required `breadth()` (item 16) fails `typecheck`. A lab calendar fixture would also be needed in `apps/web/src/lab/fixtures/lenses.ts`.
 - **Rationale & Recommendation:**
   - Add these files as Modify, with the exact change for each:
@@ -474,7 +474,7 @@ Claims that hold up:
 - **Discrepancy Description:** Several markers are written as "Modify if …" when the repository already settles the question:
   - `packages/api/src/index.ts` does re-export contracts (`:124`, `:175`), so it must be Modify.
   - `packages/api/src/server/context.ts` only holds `repositories: Repositories`, so it needs no change.
-  - `infra/.../install.test.ts` asserts directives only, so a comment line needs no change.
+  - the install test under `infra/` asserts directives only, so a comment line needs no change.
   - `tests/e2e/helpers/database.ts` lists no tables, so it needs no change.
   
   Two test paths are also missing:

@@ -30,7 +30,7 @@
 ### Insert-once rows freeze provisional or incomplete first writes, and nothing can repair them - Severity: Blocker
 
 - **Reviewer Lens:** Design Critic (assumptions and failure modes)
-- **Affected Scope:** "Why rows are frozen" (L107–109); "Target session and fetch range" (L111–117); Storage (L159–160, L164); `packages/api/src/server/sector-rotation.ts:184–193`
+- **Affected Scope:** "Why rows are frozen" (L107–109); "Target session and fetch range" (L111–117); Storage (L159–160, L164); `packages/api/src/server/sector-rotation.ts` lines 184–193
 - **Discrepancy Description:**
   - **The 16:50 run can freeze a provisional close.** `fetchDailyBars` fills an empty newest close with `meta.regularMarketPrice` ("Yahoo leaves its close empty for some hours after the session", L184–193). A 16:50 run can therefore store a quote, not the final adjusted close, and the row is insert-once.
   - **The 18:40 run can no longer correct bars.** Per `sector-rotation.md` and the timer comment, the 18:40 run exists "to pick up late or corrected bars". Under this design the 18:40 run can only fill missing members.
@@ -50,7 +50,7 @@
 ### Early-close sessions are never written on the day: the "same rule as fetchDailyBars" drops their final bar - Severity: Major
 
 - **Reviewer Lens:** Design Critic (faulty assumption inherited from brief C3/N4)
-- **Affected Scope:** L113, L116; Freshness (L210); `packages/api/src/server/sector-rotation.ts:188–192`
+- **Affected Scope:** L113, L116; Freshness (L210); `packages/api/src/server/sector-rotation.ts` lines 188–192
 - **Discrepancy Description:**
   - The drop rule is `quoted < opened + 6.5 h`. Here `quoted` is `meta.regularMarketTime`: the time of the last *regular* trade, not the wall clock.
   - The repo fixture `yahoo-AAPL.json` confirms this: `regularMarketTime` is 2026-10-13 16:00:01 ET for a bar that opened at 09:30.
@@ -131,7 +131,7 @@
 ### Tick coupling and the client-side time limit are unspecified - Severity: Major
 
 - **Reviewer Lens:** Design Critic (failure modes; Goal 5 "never changes … exit code")
-- **Affected Scope:** Data flow steps 1–2 (L69–70); Budget (L123); `scripts/sector-rotation/tick.ts:233–252`
+- **Affected Scope:** Data flow steps 1–2 (L69–70); Budget (L123); `scripts/sector-rotation/tick.ts` lines 233–252
 - **Discrepancy Description:**
   - **When collect fails:** `runSectorRotationTick` throws on any collect or chat failure and returns 1. The design does not say whether breadth still runs when step 1 fails (a collect outage, or a chat post failure). Brief B1 flagged "a collect failure would silently skip breadth".
   - **No client timeout:** the server budget does not bound the HTTP call. It excludes the membership fetch (up to 10 s), in-flight requests, row inserts, point recompute and Caddy/Node queuing, and the tick's `callApi` has no timeout today.

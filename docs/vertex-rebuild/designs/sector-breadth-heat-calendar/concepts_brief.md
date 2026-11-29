@@ -288,7 +288,7 @@ The [recommended concept shape](#recommended-concept-shape) below resolves all t
     - pure math, `packages/api/src/sector-breadth.ts`, with tests;
     - the server module, `packages/api/src/server/sector-breadth.ts`;
     - the repository, `packages/db/src/server/sector-breadth.ts`;
-    - the card, `apps/web/src/components/portal/sector-rotation-breadth-calendar.tsx`, behind an error boundary so a breadth failure cannot break the rotation map;
+    - the card, `sector-rotation-breadth-calendar.tsx` (proposed name; built as `apps/web/src/components/portal/sector-breadth-calendar.tsx`), behind an error boundary so a breadth failure cannot break the rotation map;
     - a view-model under `apps/web/src/features/`.
   - Add a test that fails if the strategy DSL, the sector-quadrant series or the alerts import the breadth modules.
   - Hard-code SMA20 and 60 sessions. Add no configuration knobs until someone asks for one.
