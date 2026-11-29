@@ -109,5 +109,29 @@ describe("providerGateMachine", () => {
       kind: "rate_limited",
       retryAfterSeconds: 10,
     });
+
+    // Zero-duration auth failure during active rate limit stays rate_limited
+    state = transitionProviderGate(state, {
+      cooldownSeconds: 0,
+      nowMs: 35_000,
+      status: 401,
+      type: "AUTH_FAILED",
+    });
+    expect(state.phase).toBe("rate_limited");
+
+    // Non-positive rate-limit and quota-low durations after expiry remain open
+    state = transitionProviderGate(state, {
+      nowMs: 50_000,
+      retryAfterSeconds: 0,
+      type: "RATE_LIMITED",
+    });
+    expect(state.phase).toBe("open");
+
+    state = transitionProviderGate(state, {
+      nowMs: 50_000,
+      resetSeconds: 0,
+      type: "QUOTA_LOW",
+    });
+    expect(state.phase).toBe("open");
   });
 });

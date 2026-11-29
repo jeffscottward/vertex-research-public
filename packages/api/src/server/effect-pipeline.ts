@@ -3,8 +3,7 @@
 // Used by: packages/api/src/server/options-chain-yahoo.ts,
 //          packages/api/src/server/quantdata-client.ts,
 //          packages/api/src/server/flow-collect.ts.
-import { Data, Effect } from "effect";
-
+import { Data, Effect, Exit } from "effect";
 export class PipelineTimeoutError extends Data.TaggedError(
   "PipelineTimeoutError"
 )<{
@@ -37,7 +36,7 @@ export type PipelineFetch = (
 
 /**
  * Runs an Effect under a scoped AbortController timeout, guaranteeing timer cleanup
- * via `Effect.acquireUseRelease` on success, typed failure, defect, or interruption.
+ * via `Effect.acquireUseRelease` on every exit and aborting in-flight work on failure or interruption.
  */
 export const withAbortTimeoutEffect = <A, E>(
   timeoutMs: number,
@@ -50,12 +49,12 @@ export const withAbortTimeoutEffect = <A, E>(
       return { controller, timer };
     }),
     ({ controller }) => use(controller.signal),
-    ({ timer }) =>
+    ({ controller, timer }, exit) =>
       Effect.sync(() => {
         clearTimeout(timer);
+        if (Exit.isFailure(exit)) controller.abort();
       })
   );
-
 /**
  * Executes an HTTP fetch with an existing AbortSignal, mapping abort into
  * `PipelineTimeoutError` and any other rejection into `PipelineTransportError`.

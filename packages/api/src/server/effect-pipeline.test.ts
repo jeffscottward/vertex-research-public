@@ -1,4 +1,4 @@
-import { Effect } from "effect";
+import { Effect, Fiber } from "effect";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -38,6 +38,18 @@ describe("effect-pipeline", () => {
       )
     );
     expect(timedOut).toBeInstanceOf(PipelineTimeoutError);
+
+    // External fiber interruption aborts the scoped AbortController cleanly
+    let observedSignal: AbortSignal | null = null;
+    const fiber = Effect.runFork(
+      withAbortTimeoutEffect(60_000, (signal) => {
+        observedSignal = signal;
+        return Effect.never;
+      })
+    );
+    await Effect.runPromise(Fiber.interrupt(fiber));
+    expect(observedSignal).not.toBeNull();
+    expect((observedSignal as unknown as AbortSignal).aborted).toBe(true);
   });
 
   it("maps transport failures distinct from abort timeouts", async () => {

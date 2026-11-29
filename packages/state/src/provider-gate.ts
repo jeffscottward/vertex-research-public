@@ -150,6 +150,12 @@ export const providerGateMachine = providerGateSetup.createMachine({
       },
       {
         actions: recordAuthStatusOnly,
+        guard: ({ context, event }) => hasActiveRateLimit(context, event.nowMs),
+        target: ".rate_limited",
+      },
+      {
+        actions: recordAuthStatusOnly,
+        target: ".open",
       },
     ],
     CHECK: [
@@ -175,7 +181,16 @@ export const providerGateMachine = providerGateSetup.createMachine({
       },
       {
         actions: recordQuotaYield,
+        guard: ({ context, event }) =>
+          Math.max(
+            rateLimitUntil(context),
+            event.nowMs + event.resetSeconds * 1000
+          ) > event.nowMs,
         target: ".rate_limited",
+      },
+      {
+        actions: recordQuotaYield,
+        target: ".open",
       },
     ],
     RATE_LIMITED: [
@@ -187,7 +202,16 @@ export const providerGateMachine = providerGateSetup.createMachine({
       },
       {
         actions: recordRateLimit,
+        guard: ({ context, event }) =>
+          Math.max(
+            rateLimitUntil(context),
+            event.nowMs + event.retryAfterSeconds * 1000
+          ) > event.nowMs,
         target: ".rate_limited",
+      },
+      {
+        actions: recordRateLimit,
+        target: ".open",
       },
     ],
     SUCCEEDED: [

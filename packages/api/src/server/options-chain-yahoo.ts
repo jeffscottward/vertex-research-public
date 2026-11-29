@@ -183,37 +183,18 @@ export const createYahooOptionsSource = (
     options.fetch ?? ((input, init) => globalThis.fetch(input, init));
   const timeoutMs = options.timeoutMs ?? TIMEOUT_MS;
   let session: Promise<Session> | null = null;
-
-  const getEffect = (
-    url: string,
-    headers: Record<string, string>
-  ): Effect.Effect<Response, OptionsChainSourceError> =>
-    withAbortTimeoutEffect(timeoutMs, (signal) =>
-      fetchWithSignalEffect(
-        doFetch,
-        url,
-        {
-          headers: { "user-agent": USER_AGENT, ...headers },
-          method: "GET",
-          redirect: "manual",
-        },
-        signal
-      )
-    ).pipe(
-      Effect.mapError(
-        () =>
-          new OptionsChainSourceError(
-            "UNAVAILABLE",
-            "Yahoo options request failed or timed out"
-          )
-      )
+  const requestFailedError = () =>
+    new OptionsChainSourceError(
+      "UNAVAILABLE",
+      "Yahoo options request failed or timed out"
     );
 
   const readTextEffect = (
     response: Response
   ): Effect.Effect<string, OptionsChainSourceError> =>
     Effect.tryPromise({
-      catch: (error) => error as OptionsChainSourceError,
+      catch: (error) =>
+        error instanceof OptionsChainSourceError ? error : requestFailedError(),
       try: () =>
         readCappedText(
           response,
@@ -226,11 +207,30 @@ export const createYahooOptionsSource = (
         ),
     });
 
+  /** Keeps one timeout scope active across both response headers and body streaming. */
+  const scopedGetEffect = <A>(
+    url: string,
+    headers: Record<string, string>,
+    consume: (response: Response) => Effect.Effect<A, OptionsChainSourceError>
+  ): Effect.Effect<A, OptionsChainSourceError> =>
+    withAbortTimeoutEffect(timeoutMs, (signal) =>
+      fetchWithSignalEffect(
+        doFetch,
+        url,
+        {
+          headers: { "user-agent": USER_AGENT, ...headers },
+          method: "GET",
+          redirect: "manual",
+        },
+        signal
+      ).pipe(Effect.mapError(requestFailedError), Effect.flatMap(consume))
+    );
   const openSessionEffect: Effect.Effect<Session, OptionsChainSourceError> =
     Effect.gen(function* () {
       // fc.yahoo.com answers 404 but sets the session cookie.
-      const cookieResponse = yield* getEffect(COOKIE_URL, {});
-      const cookie = cookieHeader(cookieResponse);
+      const cookie = yield* scopedGetEffect(COOKIE_URL, {}, (response) =>
+        Effect.succeed(cookieHeader(response))
+      );
       if (cookie === "") {
         return yield* Effect.fail(
           new OptionsChainSourceError(
@@ -239,9 +239,11 @@ export const createYahooOptionsSource = (
           )
         );
       }
-      const response = yield* getEffect(CRUMB_URL, { cookie });
-      const crumb =
-        response.status === 200 ? (yield* readTextEffect(response)).trim() : "";
+      const crumb = yield* scopedGetEffect(CRUMB_URL, { cookie }, (response) =>
+        response.status === 200
+          ? readTextEffect(response).pipe(Effect.map((text) => text.trim()))
+          : Effect.succeed("")
+      );
       if (!/^[\w./-]{1,64}$/u.test(crumb)) {
         return yield* Effect.fail(
           new OptionsChainSourceError(
@@ -279,20 +281,57 @@ export const createYahooOptionsSource = (
     return await currentSession(session === shared);
   };
 
-  const requestEffect = (
+  type YahooBodyResult =
+    | Readonly<{ kind: "retry_401" }>
+    | Readonly<{ kind: "text"; text: string }>;
+
+  const fetchBodyEffect = (
     url: string,
+    symbol: string,
     renew: boolean
-  ): Effect.Effect<Response, OptionsChainSourceError> =>
+  ): Effect.Effect<YahooBodyResult, OptionsChainSourceError> =>
     Effect.gen(function* () {
       const current = yield* Effect.tryPromise({
         catch: (error) => error as OptionsChainSourceError,
         try: () => currentSession(renew),
       });
-      return yield* getEffect(
+      return yield* scopedGetEffect<YahooBodyResult>(
         `${url}&crumb=${encodeURIComponent(current.crumb)}`,
         {
           accept: "application/json",
           cookie: current.cookie,
+        },
+        (response): Effect.Effect<YahooBodyResult, OptionsChainSourceError> => {
+          if (!renew && response.status === 401) {
+            return Effect.succeed({ kind: "retry_401" as const });
+          }
+          if (response.status === 404) {
+            return Effect.fail(
+              new OptionsChainSourceError(
+                "NOT_FOUND",
+                `Yahoo has no options data for ${symbol}`
+              )
+            );
+          }
+          if (response.status === 429 || response.status >= 500) {
+            return Effect.fail(
+              new OptionsChainSourceError(
+                "UNAVAILABLE",
+                `Yahoo options returned HTTP ${response.status}`
+              )
+            );
+          }
+          if (response.status !== 200) {
+            return Effect.fail(
+              new OptionsChainSourceError(
+                "UPSTREAM_ERROR",
+                `Yahoo options returned HTTP ${response.status}`
+              )
+            );
+          }
+          return readTextEffect(response).pipe(
+            Effect.map((text) => ({ kind: "text" as const, text }))
+          );
         }
       );
     });
@@ -308,34 +347,14 @@ export const createYahooOptionsSource = (
             ? ""
             : `&date=${Date.parse(`${expiry}T00:00:00Z`) / 1000}`;
         const url = `${OPTIONS_URL}${encodeURIComponent(symbol)}?formatted=false${date}`;
-        let response = yield* requestEffect(url, false);
-        if (response.status === 401) response = yield* requestEffect(url, true);
-        if (response.status === 404) {
-          return yield* Effect.fail(
-            new OptionsChainSourceError(
-              "NOT_FOUND",
-              `Yahoo has no options data for ${symbol}`
-            )
-          );
-        }
-        if (response.status === 429 || response.status >= 500) {
-          return yield* Effect.fail(
-            new OptionsChainSourceError(
-              "UNAVAILABLE",
-              `Yahoo options returned HTTP ${response.status}`
-            )
-          );
-        }
-        if (response.status !== 200) {
-          return yield* Effect.fail(
-            new OptionsChainSourceError(
-              "UPSTREAM_ERROR",
-              `Yahoo options returned HTTP ${response.status}`
-            )
-          );
-        }
-        const text = yield* readTextEffect(response);
-        const body = yield* parseJsonEffect(text).pipe(
+        const first = yield* fetchBodyEffect(url, symbol, false);
+        const settled =
+          first.kind === "retry_401"
+            ? yield* fetchBodyEffect(url, symbol, true)
+            : first;
+        const body = yield* parseJsonEffect(
+          (settled as Readonly<{ kind: "text"; text: string }>).text
+        ).pipe(
           Effect.mapError(
             () =>
               new OptionsChainSourceError(
@@ -344,7 +363,10 @@ export const createYahooOptionsSource = (
               )
           )
         );
-        return parseYahooOptions(body, symbol);
+        return yield* Effect.try({
+          catch: (error) => error,
+          try: () => parseYahooOptions(body, symbol),
+        });
       })
     );
 
