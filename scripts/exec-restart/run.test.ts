@@ -40,7 +40,14 @@ const snapshot = (
   nowMs: number,
   orders: readonly unknown[] = []
 ): ProbeOutput =>
-  ok(JSON.stringify({ ...SAMPLE, orders, ordersAsOf: nowMs / 1000 }));
+  ok(
+    JSON.stringify({
+      ...SAMPLE,
+      generatedAt: nowMs / 1000,
+      orders,
+      ordersAsOf: nowMs / 1000,
+    })
+  );
 
 /** Fixture answers of an idle QuantVPS: nothing in flight anywhere. */
 const idle = (nowMs: number): Record<string, ProbeOutput> => ({

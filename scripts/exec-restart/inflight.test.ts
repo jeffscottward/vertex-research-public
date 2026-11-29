@@ -223,8 +223,22 @@ describe("broker open orders", () => {
       /IBKR session not live \(state live\)/u,
     ],
     [{ ...SAMPLE, ordersAsOf: null }, NOW_MS, /no open-order read yet/u],
-    [SAMPLE, NOW_MS + 120_000, /open orders read 125 s ago \(limit 90 s\)/u],
-    [SAMPLE, NOW_MS - 200_000, /open orders read -195 s ago/u],
+    [
+      { ...SAMPLE, generatedAt: 1_800_000_091 },
+      NOW_MS + 91_000,
+      /open orders read 91 s before the snapshot \(limit 0-90 s\)/u,
+    ],
+    [
+      { ...SAMPLE, generatedAt: 1_799_999_999 },
+      NOW_MS,
+      /open orders read -1 s before the snapshot/u,
+    ],
+    [
+      SAMPLE,
+      NOW_MS + 30_000,
+      /differs from this host's clock by 35 s \(limit 30 s/u,
+    ],
+    [SAMPLE, NOW_MS - 40_000, /differs from this host's clock by -35 s/u],
   ])("blocks on a snapshot it cannot trust %#", (snapshot, now, message) => {
     const [reason] = checkBrokerOrders(
       json(snapshot),

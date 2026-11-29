@@ -19,6 +19,9 @@ export type CheckResult = Readonly<{
 /** The broker snapshot must be at most this old (vertex-portfolio reads open orders every 15 s). */
 const BROKER_MAX_AGE_SECONDS = 90;
 
+/** The snapshot must be this fresh on this host's clock; also bounds rig/QuantVPS clock skew. */
+const MAX_CLOCK_SKEW_SECONDS = 30;
+
 /** IBKR order statuses after which the order no longer works. Inactive can be a hold: not final. */
 const FINAL_ORDER_STATUSES: ReadonlySet<string> = new Set([
   "ApiCancelled",
@@ -170,6 +173,7 @@ const BrokerOrderSchema = z.object({
 
 const BrokerSnapshotSchema = z.object({
   connected: z.boolean(),
+  generatedAt: z.number(),
   orders: z.array(BrokerOrderSchema),
   ordersAsOf: z.number().nullable(),
   schema: z.literal("vertex-portfolio-snapshot-v1"),
@@ -200,11 +204,20 @@ export const checkBrokerOrders = (
   if (snapshot.ordersAsOf === null) {
     return blocked(name, `${name}: no open-order read yet`);
   }
-  const age = nowMs / 1000 - snapshot.ordersAsOf;
-  if (age > BROKER_MAX_AGE_SECONDS || age < -BROKER_MAX_AGE_SECONDS) {
+  // Both times are QuantVPS clock times, so the age does not depend on the rig clock. The order
+  // journal's 120 s window (engines.ts) is on the QuantVPS clock too.
+  const age = snapshot.generatedAt - snapshot.ordersAsOf;
+  if (age > BROKER_MAX_AGE_SECONDS || age < 0) {
     return blocked(
       name,
-      `${name}: open orders read ${Math.round(age)} s ago (limit ${BROKER_MAX_AGE_SECONDS} s)`
+      `${name}: open orders read ${Math.round(age)} s before the snapshot (limit 0-${BROKER_MAX_AGE_SECONDS} s)`
+    );
+  }
+  const skew = nowMs / 1000 - snapshot.generatedAt;
+  if (Math.abs(skew) > MAX_CLOCK_SKEW_SECONDS) {
+    return blocked(
+      name,
+      `${name}: snapshot time differs from this host's clock by ${Math.round(skew)} s (limit ${MAX_CLOCK_SKEW_SECONDS} s; check both clocks)`
     );
   }
   const working = snapshot.orders.filter(
