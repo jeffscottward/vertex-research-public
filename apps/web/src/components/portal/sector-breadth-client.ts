@@ -15,7 +15,7 @@ export interface SectorBreadthGateway {
   readonly calendar: () => Promise<SectorBreadthCalendar>;
 }
 
-export const createSectorBreadthGateway = (
+const createSectorBreadthGateway = (
   client: ApiClient
 ): SectorBreadthGateway => ({
   calendar: () => client.sectorBreadth.calendar({}),

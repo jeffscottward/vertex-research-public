@@ -14,12 +14,11 @@ import {
 import type { ClosePoint } from "./sector-rotation.ts";
 import { newYorkClock } from "./signal-alerts.ts";
 
-export const SECTOR_BREADTH_SMA_WINDOW = 20;
-export const SECTOR_BREADTH_SESSIONS = 65;
+const SECTOR_BREADTH_SMA_WINDOW = 20;
 /** Members a list may hold before it is accepted. */
-export const SECTOR_BREADTH_ROWS = { max: 510, min: 495 } as const;
+const SECTOR_BREADTH_ROWS = { max: 510, min: 495 } as const;
 /** Added, removed and moved members one accepted list may change without an override. */
-export const SECTOR_BREADTH_CHANGE_BUDGET = 10;
+const SECTOR_BREADTH_CHANGE_BUDGET = 10;
 /** Minutes after the NYSE close at which a session counts as finished (prices settled). */
 const SESSION_SETTLE_MINUTES = 30;
 /** New York minute until which the evening runs (16:50 and 18:40) may still store today. */
