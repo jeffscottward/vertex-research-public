@@ -26,7 +26,7 @@ import { FlaskConical, RotateCcw } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 
 import { formatTimestamp } from "./agent-ops-client.tsx";
-import { describePortfolioMonitorFailure } from "./portfolio-monitor-client.ts";
+import { describeApiFailure } from "./api-failure.ts";
 
 // Quant Lab section of the Backtests page (quantLab.list): SSRN papers turned into frozen strategy
 // specs and walk-forward backtests. Read-only. Records come from `bun run vertex:quantlab:record`.
@@ -521,7 +521,7 @@ export const QuantLabPanel = ({
     try {
       return setState({ data: await gateway.list(), type: "ready" });
     } catch (error) {
-      const failure = describePortfolioMonitorFailure(error);
+      const failure = describeApiFailure(error);
       return setState(
         failure.kind === "forbidden"
           ? { type: "forbidden" }

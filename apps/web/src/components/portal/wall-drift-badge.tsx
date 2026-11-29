@@ -19,7 +19,7 @@ import {
   type WallDriftView,
   wallDriftGroupOf,
 } from "../../features/flow/wall-drift-view-model.ts";
-import { describePortfolioMonitorFailure } from "./portfolio-monitor-client.ts";
+import { describeApiFailure } from "./api-failure.ts";
 
 export const WallDriftBadge = ({
   heading = "h3",
@@ -127,7 +127,7 @@ export const StockWallDrift = ({
       },
       (reason: unknown) => {
         if (!live) return;
-        const described = describePortfolioMonitorFailure(reason);
+        const described = describeApiFailure(reason);
         setState({
           kind: "failed",
           message: `${described.code}: ${described.message}`,

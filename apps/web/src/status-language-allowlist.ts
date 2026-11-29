@@ -162,6 +162,12 @@ export const STATUS_LANGUAGE_ALLOWLIST: readonly StatusLanguageEntry[] = [
     open: true,
   },
   {
+    file: "components/portal/api-failure.ts",
+    text: "unavailable",
+    count: 1,
+    reason: "Not displayed: TypeScript discriminant, never rendered.",
+  },
+  {
     file: "components/portal/basket-chart.tsx",
     text: "–",
     count: 1,
@@ -200,7 +206,7 @@ export const STATUS_LANGUAGE_ALLOWLIST: readonly StatusLanguageEntry[] = [
     text: "Economic releases unavailable.",
     count: 1,
     reason:
-      "Kept: state.message is `${failure.code}: ${failure.message}` from describePortfolioMonitorFailure: the server error code and message (fallback 'ERROR: Request failed' only when the error has neither). A retry button follows.",
+      "Kept: state.message is `${failure.code}: ${failure.message}` from describeApiFailure: the server error code and message (fallback 'ERROR: Request failed' only when the error has neither). A retry button follows.",
   },
   {
     file: "components/portal/congress-trades-workspace.tsx",
@@ -250,14 +256,14 @@ export const STATUS_LANGUAGE_ALLOWLIST: readonly StatusLanguageEntry[] = [
     text: "Engine status unavailable.",
     count: 1,
     reason:
-      "Kept: state.message is `${failure.code}: ${failure.message}` from describePortfolioMonitorFailure: the server error code and message (fallback 'ERROR: Request failed' only when the error has neither). A retry button follows.",
+      "Kept: state.message is `${failure.code}: ${failure.message}` from describeApiFailure: the server error code and message (fallback 'ERROR: Request failed' only when the error has neither). A retry button follows.",
   },
   {
     file: "components/portal/filter-studies-section.tsx",
     text: "Filter studies unavailable.",
     count: 1,
     reason:
-      "Kept: state.message is `${failure.code}: ${failure.message}` from describePortfolioMonitorFailure: the server error code and message (fallback 'ERROR: Request failed' only when the error has neither). A retry button follows. A timeout gives 'No answer in N s'.",
+      "Kept: state.message is `${failure.code}: ${failure.message}` from describeApiFailure: the server error code and message (fallback 'ERROR: Request failed' only when the error has neither). A retry button follows. A timeout gives 'No answer in N s'.",
   },
   {
     file: "components/portal/flow-workspace.tsx",
@@ -393,14 +399,14 @@ export const STATUS_LANGUAGE_ALLOWLIST: readonly StatusLanguageEntry[] = [
     text: "Market context unavailable.",
     count: 1,
     reason:
-      "Kept: state.message is `${failure.code}: ${failure.message}` from describePortfolioMonitorFailure: the server error code and message (fallback 'ERROR: Request failed' only when the error has neither). A retry button follows.",
+      "Kept: state.message is `${failure.code}: ${failure.message}` from describeApiFailure: the server error code and message (fallback 'ERROR: Request failed' only when the error has neither). A retry button follows.",
   },
   {
     file: "components/portal/market-feeds-workspace.tsx",
     text: "GEX, macro and news unavailable.",
     count: 1,
     reason:
-      "Kept: state.message is `${failure.code}: ${failure.message}` from describePortfolioMonitorFailure: the server error code and message (fallback 'ERROR: Request failed' only when the error has neither). A retry button follows.",
+      "Kept: state.message is `${failure.code}: ${failure.message}` from describeApiFailure: the server error code and message (fallback 'ERROR: Request failed' only when the error has neither). A retry button follows.",
   },
   {
     file: "components/portal/market-news-workspace.tsx",
@@ -460,13 +466,7 @@ export const STATUS_LANGUAGE_ALLOWLIST: readonly StatusLanguageEntry[] = [
     text: "Plays list unavailable.",
     count: 1,
     reason:
-      "Kept: state.message is `${failure.code}: ${failure.message}` from describePortfolioMonitorFailure: the server error code and message (fallback 'ERROR: Request failed' only when the error has neither). A retry button follows.",
-  },
-  {
-    file: "components/portal/portfolio-monitor-client.ts",
-    text: "unavailable",
-    count: 1,
-    reason: "Not displayed: TypeScript discriminant, never rendered.",
+      "Kept: state.message is `${failure.code}: ${failure.message}` from describeApiFailure: the server error code and message (fallback 'ERROR: Request failed' only when the error has neither). A retry button follows.",
   },
   {
     file: "components/portal/portfolio-monitor.tsx",
@@ -480,7 +480,7 @@ export const STATUS_LANGUAGE_ALLOWLIST: readonly StatusLanguageEntry[] = [
     text: "Quant Lab unavailable.",
     count: 1,
     reason:
-      "Kept: state.message is `${failure.code}: ${failure.message}` from describePortfolioMonitorFailure: the server error code and message (fallback 'ERROR: Request failed' only when the error has neither). A retry button follows.",
+      "Kept: state.message is `${failure.code}: ${failure.message}` from describeApiFailure: the server error code and message (fallback 'ERROR: Request failed' only when the error has neither). A retry button follows.",
   },
   {
     file: "components/portal/sector-rotation-workspace.tsx",
@@ -501,7 +501,7 @@ export const STATUS_LANGUAGE_ALLOWLIST: readonly StatusLanguageEntry[] = [
     text: "Backtest study unavailable.",
     count: 1,
     reason:
-      "Kept: state.message is `${failure.code}: ${failure.message}` from describePortfolioMonitorFailure: the server error code and message (fallback 'ERROR: Request failed' only when the error has neither). A retry button follows. The kind mismatch gives 'Study <slug> is not a <kind> study.'",
+      "Kept: state.message is `${failure.code}: ${failure.message}` from describeApiFailure: the server error code and message (fallback 'ERROR: Request failed' only when the error has neither). A retry button follows. The kind mismatch gives 'Study <slug> is not a <kind> study.'",
   },
   {
     file: "components/portal/strategy-builder-model.ts",
@@ -880,7 +880,7 @@ export const STATUS_LANGUAGE_ALLOWLIST: readonly StatusLanguageEntry[] = [
     text: "unavailable.",
     count: 1,
     reason:
-      "Kept: The following state.message is `${failure.code}: ${failure.message}` (or 'Operator access required') from describePortfolioMonitorFailure.",
+      "Kept: The following state.message is `${failure.code}: ${failure.message}` (or 'Operator access required') from describeApiFailure.",
   },
   {
     file: "features/stock-detail/fake-gateways.ts",

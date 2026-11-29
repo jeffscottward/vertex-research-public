@@ -66,8 +66,8 @@ import {
   toDatasetViewModel,
 } from "../../features/research-reports/view-model.ts";
 import { TickerLink } from "../ticker-link.tsx";
+import { describeApiFailure } from "./api-failure.ts";
 import { utcTime } from "./owner-market-notes-model.ts";
-import { describePortfolioMonitorFailure } from "./portfolio-monitor-client.ts";
 
 // Research dossier pages (researchReports.*): the imported workspace catalog and one report's
 // datasets. Read-only and operator-only. Rows come from `bun run vertex:research-reports:import`.
@@ -123,7 +123,7 @@ const useLoad = <T,>(read: () => Promise<T>, key: string) => {
       if (request === latest.current) setState({ data, type: "ready" });
     } catch (error) {
       if (request !== latest.current) return;
-      const failure = describePortfolioMonitorFailure(error);
+      const failure = describeApiFailure(error);
       setState(
         failure.kind === "forbidden"
           ? { type: "forbidden" }

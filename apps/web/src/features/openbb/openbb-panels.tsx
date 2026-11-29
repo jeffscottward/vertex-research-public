@@ -23,8 +23,8 @@ import {
 } from "@darkfactory/ui";
 import { type ReactNode, useEffect, useState } from "react";
 
+import { describeApiFailure } from "../../components/portal/api-failure.ts";
 import { IvRankHistoryPanel } from "../../components/portal/iv-rank-history-panel.tsx";
-import { describePortfolioMonitorFailure } from "../../components/portal/portfolio-monitor-client.ts";
 import { localClock } from "../../components/portal/portfolio-monitor-model.ts";
 import {
   createBrowserOpenbbGateway,
@@ -106,7 +106,7 @@ const useLoad = <T,>(load: () => Promise<T>, key: string): Load<T> => {
       (error: unknown) => {
         window.clearTimeout(deadline);
         if (!active) return;
-        const failure = describePortfolioMonitorFailure(error);
+        const failure = describeApiFailure(error);
         setState({
           message:
             failure.kind === "forbidden"

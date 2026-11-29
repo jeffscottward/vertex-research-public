@@ -2,6 +2,7 @@
 
 import {
   createApiClient,
+  SYSTEM_STATUS_REFRESH_SECONDS,
   type SystemStatusOverviewOutput,
 } from "@darkfactory/api";
 import {
@@ -32,10 +33,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { loadFailedLabel, statusTime } from "../status-time.ts";
 import { OperatorAccessRequired } from "./agent-ops-client.tsx";
-import {
-  describePortfolioMonitorFailure,
-  type PortfolioMonitorFailure,
-} from "./portfolio-monitor-client.ts";
+import { type ApiFailure, describeApiFailure } from "./api-failure.ts";
 import {
   ENTITY_STATE_BADGE,
   entityTotalText,
@@ -67,7 +65,8 @@ import {
 // - a clock that a timer advances shows a warning when the status on the page is older than two
 //   refresh intervals, also while a request is pending.
 
-const SYSTEM_STATUS_REFRESH_MS = 60_000;
+// The contract interval: the IBKR stale limit of the overview is derived from it.
+const SYSTEM_STATUS_REFRESH_MS = SYSTEM_STATUS_REFRESH_SECONDS * 1000;
 const REQUEST_DEADLINE_MS = 20_000;
 const REQUEST_DEADLINE_TEXT =
   "The status request did not answer within 20 seconds";
@@ -405,7 +404,7 @@ const useStatusLoader = (
       setClock(at);
       apply(at);
     };
-    const fail = (failure: PortfolioMonitorFailure) =>
+    const fail = (failure: ApiFailure) =>
       settle((at) => {
         if (failure.kind === "forbidden" || failure.kind === "unauthorized") {
           setState({ kind: failure.kind });
@@ -442,7 +441,7 @@ const useStatusLoader = (
             refreshError: null,
           })
         ),
-      (error: unknown) => fail(describePortfolioMonitorFailure(error))
+      (error: unknown) => fail(describeApiFailure(error))
     );
   }, [gateway]);
 

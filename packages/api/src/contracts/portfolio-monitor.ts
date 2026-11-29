@@ -30,6 +30,10 @@ export const PORTFOLIO_GATEWAY_STATES = [
   "live",
   "disconnected",
 ] as const;
+// The last IBKR data is stale when it is older than this many refresh intervals of the page that
+// reads it, and never before the minimum. The Portfolio page and the Status page use this limit.
+export const IBKR_DATA_STALE_REFRESH_INTERVALS = 3;
+export const IBKR_DATA_STALE_MIN_SECONDS = 30;
 
 const money = z.number().finite().nullable();
 const shortText = (max: number) => z.string().max(max);

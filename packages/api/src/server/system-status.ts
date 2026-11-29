@@ -8,7 +8,11 @@ import type { DeploymentStatusOutput } from "../contracts/agent-ops.ts";
 import type { EnginesStatusOutput } from "../contracts/engines.ts";
 import type { PortfolioMonitorOutput } from "../contracts/portfolio-monitor.ts";
 import type { OpenbbPriceFreshnessOutput } from "../contracts/price-freshness.ts";
-import type { SystemStatusOverviewOutput } from "../contracts/system-status.ts";
+import {
+  SYSTEM_STATUS_REFRESH_SECONDS,
+  type SystemStatusOverviewOutput,
+} from "../contracts/system-status.ts";
+import { ibkrStaleAfterSeconds, isIbkrDataStale } from "../service-health.ts";
 import {
   evaluateSystemStatus,
   SYSTEM_STATUS_RECORD_WINDOW_MS,
@@ -49,10 +53,11 @@ import { handlePriceFreshness } from "./price-freshness.ts";
 // queries.
 
 const DEFAULT_PROBE_DEADLINE_MS = 12_000;
-// The stale rule of the Portfolio page (`staleAfterSeconds` in
-// apps/web/src/components/portal/portfolio-monitor-model.ts: 3 refresh intervals, at least 30 s)
-// with the 60 s refresh interval of the Status page.
-const IBKR_STALE_AFTER_SECONDS = 180;
+// The stale rule of the Portfolio page (ibkrStaleAfterSeconds) with the refresh interval of the
+// Status page: 180 s.
+const IBKR_STALE_AFTER_SECONDS = ibkrStaleAfterSeconds(
+  SYSTEM_STATUS_REFRESH_SECONDS
+);
 const PROBE_DEADLINE_ERROR_CLASS = "ProbeDeadlineError";
 const ERROR_CLASS_PATTERN = /^[A-Za-z_$][A-Za-z0-9_$]{0,79}$/u;
 
@@ -477,18 +482,18 @@ const toIbkrSample = (
   snapshot: PortfolioMonitorOutput,
   now: Date
 ): SystemStatusIbkrMonitorSample => {
-  const dataMs =
-    snapshot.status.dataAsOf === null
-      ? Number.NaN
-      : Date.parse(snapshot.status.dataAsOf);
   return {
     connected: snapshot.status.connected,
     gateway: snapshot.status.gateway,
     mode: snapshot.account.mode,
     modeError: snapshot.account.modeError,
     since: snapshot.status.since,
-    // A missing or unreadable data time gives NaN, and NaN is never inside the limit.
-    stale: !(now.getTime() - dataMs <= IBKR_STALE_AFTER_SECONDS * 1000),
+    // A missing or unreadable data time counts as stale.
+    stale: isIbkrDataStale(
+      snapshot.status.dataAsOf,
+      now.getTime(),
+      IBKR_STALE_AFTER_SECONDS
+    ),
     staleAfterSeconds: IBKR_STALE_AFTER_SECONDS,
   };
 };

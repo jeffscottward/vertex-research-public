@@ -10,11 +10,9 @@ import type { PortfolioMonitorPosition } from "@darkfactory/api";
 import { Button, Panel } from "@darkfactory/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import {
-  describePortfolioMonitorFailure,
-  type PortfolioMonitorFailure,
-  type PortfolioMonitorGateway,
-} from "./portfolio-monitor-client.ts";
+import { type ApiFailure, describeApiFailure } from "./api-failure.ts";
+import type { PortfolioMonitorGateway } from "./portfolio-monitor-client.ts";
+import { accountDataWithheld } from "./portfolio-monitor-model.ts";
 import {
   annularSectorPath,
   buildSunburst,
@@ -26,7 +24,6 @@ import {
   toExposurePosition,
   totalReturn,
 } from "./watchlist-analytics.ts";
-import { accountDataWithheld } from "./portfolio-monitor-model.ts";
 import { BarsStatusList, type WatchlistBars } from "./watchlist-bars.tsx";
 
 export interface WatchlistExposureProps {
@@ -47,7 +44,7 @@ type PositionsState =
       // Why the positions are not shown (gateway not live, account mode mismatch); null when they are.
       withheld: string | null;
     }>
-  | Readonly<{ type: "error"; failure: PortfolioMonitorFailure }>;
+  | Readonly<{ type: "error"; failure: ApiFailure }>;
 
 const SUNBURST_SIZE = 260;
 const CENTER = SUNBURST_SIZE / 2;
@@ -348,7 +345,7 @@ export const WatchlistExposure = ({
         withheld: accountDataWithheld(snapshot),
       };
     } catch (error) {
-      next = { failure: describePortfolioMonitorFailure(error), type: "error" };
+      next = { failure: describeApiFailure(error), type: "error" };
     }
     if (mine === generation.current) setPositions(next);
   }, [portfolio]);

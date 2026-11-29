@@ -1,11 +1,13 @@
 "use client";
 
-import type {
-  DeployServiceStatusOutput,
-  DeploymentStatusOutput,
+import {
+  containerHealth,
+  type DeploymentStatusOutput,
+  type DeployServiceStatusOutput,
 } from "@darkfactory/api";
 import {
   Button,
+  cn,
   Table,
   TableBody,
   TableCaption,
@@ -13,30 +15,29 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-  cn,
 } from "@darkfactory/ui";
 import { RotateCcw } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import {
-  OperatorAccessRequired,
   createBrowserDeploymentGateway,
+  type DeploymentGateway,
   describeAgentOpsFailure,
   isOperatorAccessDenied,
-  type DeploymentGateway,
+  OperatorAccessRequired,
 } from "./agent-ops-client.tsx";
 import {
   DEFAULT_DEPLOYMENT_TAB,
+  type DeploymentTab,
   DeploymentTabs,
   EquityPanel,
   FillsPanel,
+  isDeploymentTab,
   LogsPanel,
   OrdersPanel,
   PositionsPanel,
   RiskPanel,
   StatusStrip,
-  isDeploymentTab,
-  type DeploymentTab,
 } from "./deployments-snapshot.tsx";
 
 // Read-only QuantVPS trading-stack monitor. Renders agentOps.deployment.status; there are no
@@ -186,13 +187,9 @@ const stateText = (service: DeployServiceStatusOutput): string => {
   return `${base}${exit}${service.oomKilled ? " OOM" : ""}`;
 };
 
-const isProblem = (service: DeployServiceStatusOutput): boolean => {
-  return (
-    !(service.present && service.running) ||
-    service.health === "unhealthy" ||
-    service.oomKilled
-  );
-};
+// The container rule shared with the Status page: missing, stopped, OOM-killed or unhealthy.
+const isProblem = (service: DeployServiceStatusOutput): boolean =>
+  containerHealth(service) !== "ok";
 
 const cell = "whitespace-nowrap px-2 py-1.5 align-top";
 

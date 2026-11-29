@@ -1,8 +1,11 @@
-import type {
-  PortfolioMonitorExecution,
-  PortfolioMonitorOrder,
-  PortfolioMonitorOutput,
-  PortfolioMonitorPosition,
+import {
+  ibkrGatewayHealth,
+  ibkrStaleAfterSeconds,
+  isIbkrDataStale,
+  type PortfolioMonitorExecution,
+  type PortfolioMonitorOrder,
+  type PortfolioMonitorOutput,
+  type PortfolioMonitorPosition,
 } from "@darkfactory/api";
 
 // Pure formatting and derivation for the read-only IBKR monitor. No React, no I/O.
@@ -187,10 +190,6 @@ export type HealthInput = Readonly<{
   retrying?: boolean;
 }>;
 
-// Data older than this is stale (same rule as the reference monitor).
-export const staleAfterSeconds = (intervalS: number): number =>
-  Math.max(30, intervalS * 3);
-
 // A failed snapshot request is often transient: iOS Safari aborts fetches ("Load failed") when
 // the page is suspended or the network changes, e.g. while the owner places an order in another
 // app (2026-11-05). The server answered every request it got. So a failure is shown only after
@@ -237,30 +236,41 @@ export const monitorHealth = ({
     return { key: "loading", label: "Loading", tone: "neutral" };
   if (retrying) return { key: "updating", label: "Updating…", tone: "warning" };
   const { status } = snapshot;
+  // The gateway rule shared with the Status page (ibkrGatewayHealth in @darkfactory/api); the
+  // stale limit is ibkrStaleAfterSeconds of the refresh interval chosen on this page.
+  const health = ibkrGatewayHealth({
+    connected: status.connected,
+    gateway: status.gateway,
+    modeError: snapshot.account.modeError,
+    stale: isIbkrDataStale(
+      status.dataAsOf,
+      nowMs,
+      ibkrStaleAfterSeconds(intervalS)
+    ),
+  });
   // Not live: say which state, since when, and that the reader reconnects on its own.
   const since = sinceClock(status.since, nowMs);
   const sinceText = since === null ? "" : ` since ${since}`;
   // The gateway serves accounts of the other mode: nothing from it is shown, whatever the connection.
-  if (snapshot.account.modeError === "mismatch")
+  if (health === "mode_mismatch")
     return {
       key: "mode-mismatch",
       label: `Account data withheld${sinceText} · account mode mismatch`,
       tone: "destructive",
     };
-  if (status.gateway === "starting")
+  if (health === "starting")
     return {
       key: "starting",
       label: `Gateway connecting${sinceText} · retrying`,
       tone: "warning",
     };
-  if (status.gateway !== "live" || !status.connected)
+  if (health === "disconnected")
     return {
       key: "disconnected",
       label: `Gateway disconnected${sinceText} · retrying`,
       tone: "destructive",
     };
-  const age = ageSeconds(status.dataAsOf, nowMs);
-  if (age === null || age > staleAfterSeconds(intervalS))
+  if (health === "stale")
     return { key: "stale", label: "Stale", tone: "warning" };
   return { key: "live", label: "Live", tone: "success" };
 };

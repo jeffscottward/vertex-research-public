@@ -17,6 +17,7 @@ import Link from "next/link";
 import { type ReactNode, useState } from "react";
 
 import { TickerLink } from "../ticker-link.tsx";
+import { describeApiFailure } from "./api-failure.ts";
 import { easternDate } from "./calendar-model.ts";
 import {
   DASHBOARD_WIDGETS,
@@ -29,7 +30,6 @@ import {
   upcomingEvents,
   WIDGETS_STORAGE_KEY,
 } from "./dashboard-widgets-model.ts";
-import { describePortfolioMonitorFailure } from "./portfolio-monitor-client.ts";
 import { useStoredState } from "./portfolio-monitor-controls.tsx";
 import { accountDataWithheld, sinceClock } from "./portfolio-monitor-model.ts";
 import {
@@ -126,7 +126,7 @@ const describeSnapshotFailure = (
   error: unknown,
   lastLoaded: string | null
 ): string => {
-  const failure = describePortfolioMonitorFailure(error);
+  const failure = describeApiFailure(error);
   if (failure.kind === "forbidden") return "Operator access required.";
   const last = lastLoaded === null ? "" : ` · last loaded ${lastLoaded}`;
   return `Snapshot not loaded (${failure.code}): ${failure.message}${last} · reload the page to try again`;

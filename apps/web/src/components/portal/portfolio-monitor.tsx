@@ -20,10 +20,9 @@ import {
   PnlChart,
   StopLadders,
 } from "./portfolio-monitor-charts.tsx";
+import { type ApiFailure, describeApiFailure } from "./api-failure.ts";
 import {
   createBrowserPortfolioMonitorGateway,
-  describePortfolioMonitorFailure,
-  type PortfolioMonitorFailure,
   type PortfolioMonitorGateway,
 } from "./portfolio-monitor-client.ts";
 import { usePositionActions } from "./position-actions.tsx";
@@ -96,7 +95,7 @@ type PositionActionCell = (
   positions: readonly PortfolioMonitorPosition[]
 ) => ReactNode;
 
-const NOT_CONFIGURED_FAILURE: PortfolioMonitorFailure = Object.freeze({
+const NOT_CONFIGURED_FAILURE: ApiFailure = Object.freeze({
   kind: "not-configured",
   code: "NOT_CONFIGURED",
   message: "VERTEX_PORTFOLIO_URL is not set on this server",
@@ -111,7 +110,7 @@ const TERMINAL_FAILURES: Readonly<Partial<Record<string, true>>> = {
 
 type Feed = Readonly<{
   snapshot: PortfolioMonitorOutput | null;
-  failure: PortfolioMonitorFailure | null;
+  failure: ApiFailure | null;
   fetchedAt: number | null;
   // Time of the first failure since the last success; null while requests succeed.
   failingSince: number | null;
@@ -154,7 +153,7 @@ export const useSnapshotFeed = (
   intervalS: number,
   reloadKey: number,
   enabled: boolean,
-  notConfigured: PortfolioMonitorFailure = NOT_CONFIGURED_FAILURE
+  notConfigured: ApiFailure = NOT_CONFIGURED_FAILURE
 ): Feed => {
   const [feed, setFeed] = useState<Feed>({
     snapshot: null,
@@ -174,7 +173,7 @@ export const useSnapshotFeed = (
     let retried = false;
     // A terminal failure stops polling; a transient one gets one quick retry per failure run.
     const onFailure = (error: unknown): void => {
-      const failure = describePortfolioMonitorFailure(error);
+      const failure = describeApiFailure(error);
       if (TERMINAL_FAILURES[failure.kind]) {
         stopped = true;
         window.clearInterval(timer);
@@ -230,7 +229,7 @@ const ROUND_HANDLE_INTERVAL_MS = 60_000;
 type RoundHandleFeed = Readonly<{
   flags: RoundHandleFlags | null;
   // The last failed check and when it failed; null after a check succeeds.
-  failure: PortfolioMonitorFailure | null;
+  failure: ApiFailure | null;
   failedAt: number | null;
 }>;
 
@@ -261,7 +260,7 @@ const useRoundHandles = (
         if (alive)
           setFeed({
             flags: null,
-            failure: describePortfolioMonitorFailure(error),
+            failure: describeApiFailure(error),
             failedAt: Date.now(),
           });
       }
@@ -360,7 +359,7 @@ export const Banner = ({
   snapshot,
 }: {
   readonly age: number | null;
-  readonly failure: PortfolioMonitorFailure | null;
+  readonly failure: ApiFailure | null;
   readonly fetchedAt: number | null;
   readonly health: Health;
   readonly nowMs: number;
@@ -421,7 +420,7 @@ export const FailureState = ({
   failure,
   onRetry,
 }: {
-  readonly failure: PortfolioMonitorFailure;
+  readonly failure: ApiFailure;
   readonly onRetry: () => void;
 }) => {
   const notConfigured = failure.kind === "not-configured";

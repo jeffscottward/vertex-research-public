@@ -28,6 +28,11 @@ import type {
   SystemStatusOverviewOutput,
   SystemStatusServiceCounts,
 } from "./contracts/system-status.ts";
+import {
+  containerHealth,
+  engineUnitHealth,
+  ibkrGatewayHealth,
+} from "./service-health.ts";
 
 // Pure evaluator for the Vertex System Status page (/status). It turns the results of the
 // read-only probes of packages/api/src/server/system-status.ts into one SystemStatusOverviewOutput.
@@ -722,10 +727,8 @@ const buildPriceFreshnessService = (
   };
 };
 
-// Mirrors `isProblem` and `stateText` of the Deployments page
-// (apps/web/src/components/portal/deployments-workspace.tsx): a container is a problem when it is
-// missing, not running, unhealthy or OOM-killed. The restart count and the log error count are
-// metrics there and here; they never change a state.
+// The container rule is `containerHealth` (service-health.ts), the rule of the Deployments page.
+// The restart count and the log error count are metrics there and here; they never change a state.
 const classifyDeployContainer = (
   container: SystemStatusDeployContainer
 ): SystemServiceSubItem => {
@@ -733,7 +736,8 @@ const classifyDeployContainer = (
     id: clampText(`deploy-${container.service}`, 120),
     name: clampText(container.service, 120),
   };
-  if (!container.present) {
+  const health = containerHealth(container);
+  if (health === "missing") {
     return {
       ...item,
       detail: "Container missing on the QuantVPS host",
@@ -741,11 +745,11 @@ const classifyDeployContainer = (
       state: "outage",
     };
   }
-  const exit =
-    container.exitCode === null
-      ? "exit code not reported"
-      : `exit ${container.exitCode}`;
-  if (!container.running) {
+  if (health === "stopped") {
+    const exit =
+      container.exitCode === null
+        ? "exit code not reported"
+        : `exit ${container.exitCode}`;
     return {
       ...item,
       detail: clampText(
@@ -765,7 +769,7 @@ const classifyDeployContainer = (
     startedAt === null
       ? "Running, start time not reported"
       : `Running since ${utcMinuteText(startedAt)}`;
-  if (container.oomKilled) {
+  if (health === "oom_killed") {
     return {
       ...item,
       detail: `${runningText}; Docker reports an OOM kill`,
@@ -773,7 +777,7 @@ const classifyDeployContainer = (
       state: "outage",
     };
   }
-  if (container.health === "unhealthy") {
+  if (health === "unhealthy") {
     return {
       ...item,
       detail: `${runningText}; the Docker healthcheck reports unhealthy`,
@@ -789,14 +793,14 @@ const classifyDeployContainer = (
       ? "no log read"
       : plural(container.logErrorLines, "log error line"),
   ].join(", ");
-  const health =
+  const healthText =
     container.health ?? container.status ?? "health and status not reported";
   return {
     ...item,
     detail: clampText(
       startedAt === null
-        ? `Running (${health}), start time not reported; ${counters}`
-        : `Running since ${utcMinuteText(startedAt)} (${health}); ${counters}`,
+        ? `Running (${healthText}), start time not reported; ${counters}`
+        : `Running since ${utcMinuteText(startedAt)} (${healthText}); ${counters}`,
       280
     ),
     since: null,
@@ -915,9 +919,9 @@ const buildQuantVpsService = (
   };
 };
 
-// Mirrors `engineHealth` of the Engines page
-// (apps/web/src/components/portal/engines-workspace.tsx), in the same order: Failed, Running,
-// Timer off, OK. A unit that runs now with its timer off is "Running" there and operational here.
+// The engine unit rule is `engineUnitHealth` (service-health.ts), the rule of the Engines page:
+// Failed, Running, Timer off, OK. A unit that runs now with its timer off is "Running" there and
+// operational here.
 const classifyEngineUnit = (engine: EngineStatus): SystemServiceSubItem => {
   const item = {
     id: clampText(`engine-${engine.unit}`, 120),
@@ -933,8 +937,9 @@ const classifyEngineUnit = (engine: EngineStatus): SystemServiceSubItem => {
         ? "no exit or run time reported"
         : `last run ${utcMinuteText(lastRun)}`
       : `last exit ${utcMinuteText(lastExit)}`;
+  const health = engineUnitHealth(engine);
 
-  if (engine.serviceState === "failed" || engine.result !== "success") {
+  if (health === "failed") {
     const exit =
       engine.exitStatus === null
         ? "exit status not reported"
@@ -949,10 +954,7 @@ const classifyEngineUnit = (engine: EngineStatus): SystemServiceSubItem => {
       state: "outage",
     };
   }
-  if (
-    engine.serviceState === "active" ||
-    engine.serviceState === "activating"
-  ) {
+  if (health === "running") {
     return {
       ...item,
       detail: `Running now (timer ${engine.timerActive ? "on" : "off"})`,
@@ -960,7 +962,7 @@ const classifyEngineUnit = (engine: EngineStatus): SystemServiceSubItem => {
       state: "operational",
     };
   }
-  if (!engine.timerActive) {
+  if (health === "timer_off") {
     // The rig reports no time for the timer switch, so this state has no start time.
     return {
       ...item,
@@ -1268,10 +1270,9 @@ const buildRecordFeedService = (
   };
 };
 
-// The first four steps mirror `monitorHealth` of the Portfolio page
-// (apps/web/src/components/portal/portfolio-monitor-model.ts), in the same order: mode mismatch,
-// gateway starting, gateway disconnected, stale data. The fifth step is a rule of this page only:
-// a live gateway with current data and no stated account mode is degraded.
+// The first four steps are `ibkrGatewayHealth` (service-health.ts), the rule of the Portfolio
+// page: mode mismatch, gateway starting, gateway disconnected, stale data. The fifth step is a
+// rule of this page only: a live gateway with current data and no stated account mode is degraded.
 const buildIbkrMonitorService = (
   probe: SystemStatusProbe<SystemStatusIbkrMonitorSample>
 ): SystemServiceItem => {
@@ -1303,24 +1304,25 @@ const buildIbkrMonitorService = (
   // the gateway state alone decides it (connecting, disconnected). A mode problem, stale data or
   // their end may come after the gateway start, so the other states have no `since`.
   let gatewayStateShown = false;
-  if (data.modeError === "mismatch") {
+  const health = ibkrGatewayHealth(data);
+  if (health === "mode_mismatch") {
     state = "outage";
     reason =
       "IBKR account mode mismatch: the configured mode and the IBKR account list disagree; account data is withheld";
     nextStep =
       "Open /portfolio and check the IBKR gateway trading mode before any session";
-  } else if (data.gateway === "starting") {
+  } else if (health === "starting") {
     state = "degraded";
     gatewayStateShown = true;
     reason = "The IBKR gateway is connecting; the bridge retries";
     nextStep = "Open /portfolio to follow the gateway connection";
-  } else if (data.gateway === "disconnected" || !data.connected) {
+  } else if (health === "disconnected") {
     state = "outage";
     gatewayStateShown = true;
     reason = "The IBKR gateway is disconnected; the bridge retries";
     nextStep =
       "Open /portfolio for the gateway state and the human recovery step";
-  } else if (data.stale) {
+  } else if (health === "stale") {
     state = "degraded";
     reason = `The gateway is live and the last IBKR data is older than ${data.staleAfterSeconds} s, or the bridge reports no data time`;
     nextStep = "Check the IBKR bridge on /portfolio";

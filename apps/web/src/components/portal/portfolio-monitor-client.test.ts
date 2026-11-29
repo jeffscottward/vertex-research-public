@@ -22,7 +22,6 @@ import { fixtureSnapshot } from "./portfolio-monitor-fixture.ts";
 import {
   createBrowserPortfolioMonitorGateway,
   createPortfolioMonitorGateway,
-  describePortfolioMonitorFailure,
 } from "./portfolio-monitor-client.ts";
 
 afterEach(() => {
@@ -57,64 +56,5 @@ describe("portfolio monitor gateway", () => {
     expect(runtime.origins).toEqual([window.location.origin]);
     expect(snapshot).toHaveBeenCalledTimes(2);
     return expect(Object.isFrozen(gateway)).toBe(true);
-  });
-});
-
-describe("portfolio monitor failures", () => {
-  it("keeps the oRPC code and message and classifies the failure", () => {
-    expect(
-      describePortfolioMonitorFailure({
-        code: "NOT_CONFIGURED",
-        message: "Portfolio monitor endpoint not configured",
-      })
-    ).toEqual({
-      kind: "not-configured",
-      code: "NOT_CONFIGURED",
-      message: "Portfolio monitor endpoint not configured",
-    });
-    expect(
-      describePortfolioMonitorFailure({
-        code: "UNAVAILABLE",
-        message: "IBKR portfolio service unavailable",
-      }).kind
-    ).toBe("unavailable");
-    expect(
-      describePortfolioMonitorFailure({
-        code: "UPSTREAM_ERROR",
-        message: "Portfolio snapshot request failed",
-      }).kind
-    ).toBe("unavailable");
-    expect(
-      describePortfolioMonitorFailure({
-        code: "UNAUTHORIZED",
-        message: "Authentication required",
-      }).kind
-    ).toBe("unauthorized");
-    return expect(
-      describePortfolioMonitorFailure({
-        code: "FORBIDDEN",
-        message: "Forbidden",
-      })
-    ).toEqual({
-      kind: "forbidden",
-      code: "FORBIDDEN",
-      message: "Operator access required",
-    });
-  });
-
-  return it("falls back for unknown errors", () => {
-    expect(describePortfolioMonitorFailure(new Error("network down"))).toEqual({
-      kind: "error",
-      code: "ERROR",
-      message: "network down",
-    });
-    expect(describePortfolioMonitorFailure("text")).toEqual({
-      kind: "error",
-      code: "ERROR",
-      message: "Request failed",
-    });
-    return expect(
-      describePortfolioMonitorFailure({ code: "  ", message: "" })
-    ).toEqual({ kind: "error", code: "ERROR", message: "Request failed" });
   });
 });
