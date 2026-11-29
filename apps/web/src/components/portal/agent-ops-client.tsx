@@ -388,6 +388,8 @@ export const OPERATOR_FEATURE_COPY = Object.freeze({
   plays: "The plays list is limited to operators.",
   "semantic-terms": "The semantic term catalog is limited to operators.",
   "strategy-library": "The strategy library is limited to operators.",
+  "system-status":
+    "Unified system status across Vertex services and entities is limited to operators.",
   "watchlist-analysis":
     "Watchlist relationships and exposure (IBKR bars and positions) are limited to operators.",
 } as const);

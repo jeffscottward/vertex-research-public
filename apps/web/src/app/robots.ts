@@ -12,6 +12,7 @@ export default function robots() {
         "/portfolio",
         "/strategies",
         "/agents",
+        "/status",
         "/connections",
         "/audit",
         "/modules",

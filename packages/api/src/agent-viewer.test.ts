@@ -353,6 +353,7 @@ const REVIEWED_READS: readonly string[] = [
   "smartMoney.ranking",
   "strategyLibrary.get",
   "strategyLibrary.list",
+  "systemStatus.overview",
   "todos.list",
   "vertex.experience.agent",
   "vertex.experience.agents",

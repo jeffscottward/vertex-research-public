@@ -115,7 +115,12 @@ export type ConnectivityRuntimeConfigSummary = Readonly<{
   researchLenses: boolean;
 }>;
 
-const flowProviderMeta = (
+/**
+ * The provider of one flow source: the QuantData sources belong to `quantdata`, every other
+ * source (ticks, depth) to `ibkr-history`. Also read by systemStatus.overview, which counts the
+ * flow records of each provider.
+ */
+export const flowProviderMeta = (
   source: string
 ): Readonly<{ envVars: string[]; provider: string }> =>
   Object.hasOwn(QUANTDATA_FLOW_SOURCES, source)

@@ -33,6 +33,7 @@ import { observabilityContract } from "./contracts/observability.ts";
 import { researchStudiesContract } from "./contracts/research-studies.ts";
 import { flowContract } from "./contracts/flow.ts";
 import { connectivityContract } from "./contracts/connectivity.ts";
+import { systemStatusContract } from "./contracts/system-status.ts";
 import { semanticTermsContract } from "./contracts/semantic-terms.ts";
 import { masterRulesContract } from "./contracts/master-rules.ts";
 import { clickLogContract } from "./contracts/click-log.ts";
@@ -326,6 +327,7 @@ export const appContract = {
   observability: observabilityContract,
   flow: flowContract,
   connectivity: connectivityContract,
+  systemStatus: systemStatusContract,
   semanticTerms: semanticTermsContract,
   masterRules: masterRulesContract,
   clickLog: clickLogContract,

@@ -12,6 +12,7 @@ import { fileURLToPath } from "node:url";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { scaledTimeout } from "../lib/test-timeout-scale.ts";
 import {
   buildCapnpConfig,
   discoverOutboundFetchFiles,
@@ -242,52 +243,60 @@ describe("workerd-replay helpers", () => {
     expect(capnp).toContain('globalOutbound = "loopback"');
   });
 
-  it("detects runtime outbound fetch and HTTP SDK calls via TypeScript AST without string/comment corruption", () => {
-    // Regression: accept header containing */* followed by JSDoc must not hide a fetch below it.
-    expect(
-      sourceHasOutboundFetch(
-        "adapter.ts",
-        [
-          'const accept = "application/json, text/plain, */*";',
-          "/** doc comment */",
-          "export const run = () => globalThis.fetch(accept);",
-        ].join("\n")
-      )
-    ).toBe(true);
-    expect(
-      sourceHasOutboundFetch("view.tsx", "export const A = () => <div />;")
-    ).toBe(false);
-    expect(
-      sourceHasOutboundFetch("sdk.ts", "export const r = new Resend('k');")
-    ).toBe(true);
-    expect(
-      sourceHasOutboundFetch("sdk2.ts", "export const g = new Groq({});")
-    ).toBe(true);
-    expect(
-      sourceHasOutboundFetch(
-        "prop.ts",
-        "export const run = (c: { fetch: typeof fetch }) => c.fetch('https://a.test');"
-      )
-    ).toBe(true);
-    expect(
-      sourceHasOutboundFetch(
-        "comment-only.ts",
-        "// globalThis.fetch() and fetch() in comments only\nexport const x = 1;"
-      )
-    ).toBe(false);
+  // The scan parses every tracked source file. Under coverage on a CI
+  // runner it takes 5 to 7 s, above the default 5 s budget.
+  it(
+    "detects runtime outbound fetch and HTTP SDK calls via TypeScript AST without string/comment corruption",
+    () => {
+      // Regression: accept header containing */* followed by JSDoc must not hide a fetch below it.
+      expect(
+        sourceHasOutboundFetch(
+          "adapter.ts",
+          [
+            'const accept = "application/json, text/plain, */*";',
+            "/** doc comment */",
+            "export const run = () => globalThis.fetch(accept);",
+          ].join("\n")
+        )
+      ).toBe(true);
+      expect(
+        sourceHasOutboundFetch("view.tsx", "export const A = () => <div />;")
+      ).toBe(false);
+      expect(
+        sourceHasOutboundFetch("sdk.ts", "export const r = new Resend('k');")
+      ).toBe(true);
+      expect(
+        sourceHasOutboundFetch("sdk2.ts", "export const g = new Groq({});")
+      ).toBe(true);
+      expect(
+        sourceHasOutboundFetch(
+          "prop.ts",
+          "export const run = (c: { fetch: typeof fetch }) => c.fetch('https://a.test');"
+        )
+      ).toBe(true);
+      expect(
+        sourceHasOutboundFetch(
+          "comment-only.ts",
+          "// globalThis.fetch() and fetch() in comments only\nexport const x = 1;"
+        )
+      ).toBe(false);
 
-    const files = discoverOutboundFetchFiles();
-    expect(files).toContain("packages/api/src/server/options-chain-nasdaq.ts");
-    expect(files).toContain("packages/analytics/src/server/posthog.ts");
-    expect(files).toContain("packages/email/src/server/notification.ts");
-    expect(files).toContain("packages/email/src/server/provider.ts");
-    expect(files).toContain("packages/email/src/server/contact.ts");
-    expect(files).toContain("packages/notifications/src/server/ntfy.ts");
-    expect(files).toContain("packages/ai/src/server/groq.ts");
-    expect(files).toContain("apps/web/src/lib/theme-api-timeout.ts");
-    expect(files).not.toContain("packages/api/src/server/agent-ops.ts");
-    expect(files).not.toContain("packages/api/src/server/flow-collect.ts");
-  });
+      const files = discoverOutboundFetchFiles();
+      expect(files).toContain(
+        "packages/api/src/server/options-chain-nasdaq.ts"
+      );
+      expect(files).toContain("packages/analytics/src/server/posthog.ts");
+      expect(files).toContain("packages/email/src/server/notification.ts");
+      expect(files).toContain("packages/email/src/server/provider.ts");
+      expect(files).toContain("packages/email/src/server/contact.ts");
+      expect(files).toContain("packages/notifications/src/server/ntfy.ts");
+      expect(files).toContain("packages/ai/src/server/groq.ts");
+      expect(files).toContain("apps/web/src/lib/theme-api-timeout.ts");
+      expect(files).not.toContain("packages/api/src/server/agent-ops.ts");
+      expect(files).not.toContain("packages/api/src/server/flow-collect.ts");
+    },
+    scaledTimeout(30_000)
+  );
 });
 
 describe("workerd replay harness runtime", () => {

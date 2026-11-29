@@ -90,6 +90,7 @@ import { observabilityRouter } from "./observability.ts";
 import { researchStudiesRouter } from "./research-studies.ts";
 import { flowRouter } from "./flow.ts";
 import { connectivityRouter } from "./connectivity.ts";
+import { systemStatusRouter } from "./system-status.ts";
 import { semanticTermsRouter } from "./semantic-terms.ts";
 import { smartMoneyRouter } from "./smart-money.ts";
 import { masterRulesRouter } from "./master-rules.ts";
@@ -1779,6 +1780,7 @@ export const appRouter = api.router({
   observability: observabilityRouter,
   flow: flowRouter,
   connectivity: connectivityRouter,
+  systemStatus: systemStatusRouter,
   semanticTerms: semanticTermsRouter,
   masterRules: masterRulesRouter,
   clickLog: clickLogRouter,

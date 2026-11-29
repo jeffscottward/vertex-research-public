@@ -1,0 +1,665 @@
+<svg
+  aria-label="Before vs After: Unified Vertex System Status Page"
+  role="img"
+  viewBox="0 0 1200 660"
+  xmlns="http://www.w3.org/2000/svg"
+>
+  <defs>
+    <linearGradient id="bg" x1="0" x2="1" y1="0" y2="1">
+      <stop offset="0%" stop-color="#090d16" />
+      <stop offset="100%" stop-color="#111827" />
+    </linearGradient>
+    <linearGradient id="gold" x1="0" x2="1" y1="0" y2="0">
+      <stop offset="0%" stop-color="#d4a74a" />
+      <stop offset="100%" stop-color="#f5d380" />
+    </linearGradient>
+    <marker
+      id="arrowRed"
+      markerHeight="6"
+      markerWidth="6"
+      orient="auto-start-reverse"
+      refX="8"
+      refY="5"
+      viewBox="0 0 10 10"
+    >
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#f87171" />
+    </marker>
+    <marker
+      id="arrowGreen"
+      markerHeight="6"
+      markerWidth="6"
+      orient="auto-start-reverse"
+      refX="8"
+      refY="5"
+      viewBox="0 0 10 10"
+    >
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#34d399" />
+    </marker>
+    <marker
+      id="arrowGold"
+      markerHeight="6"
+      markerWidth="6"
+      orient="auto-start-reverse"
+      refX="8"
+      refY="5"
+      viewBox="0 0 10 10"
+    >
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#e5bd63" />
+    </marker>
+  </defs>
+
+  <rect fill="url(#bg)" height="660" width="1200" />
+
+  <!-- Top Header -->
+  <text
+    fill="#f8fafc"
+    font-family="system-ui, -apple-system, sans-serif"
+    font-size="24"
+    font-weight="700"
+    x="44"
+    y="48"
+  >
+    Vertex Research — Unified System Status Page (/status)
+  </text>
+  <text
+    fill="#94a3b8"
+    font-family="system-ui, -apple-system, sans-serif"
+    font-size="14"
+    x="44"
+    y="74"
+  >
+    Before: 7+ disconnected operational views · After: 1 fail-isolated oRPC
+    overview across 15 services and 10 record types
+  </text>
+  <rect
+    fill="#1e293b"
+    height="28"
+    rx="14"
+    stroke="#334155"
+    width="116"
+    x="1040"
+    y="26"
+  />
+  <text
+    fill="#e5bd63"
+    font-family="ui-monospace, monospace"
+    font-size="12"
+    font-weight="600"
+    text-anchor="middle"
+    x="1098"
+    y="45"
+  >
+    READ-ONLY
+  </text>
+
+  <!-- BEFORE Panel -->
+  <rect
+    fill="#0f1624"
+    height="522"
+    rx="16"
+    stroke="#334155"
+    stroke-width="1.5"
+    width="540"
+    x="36"
+    y="102"
+  />
+  <rect
+    fill="#451a1a"
+    height="26"
+    rx="13"
+    stroke="#dc2626"
+    width="96"
+    x="56"
+    y="122"
+  />
+  <text
+    fill="#fca5a5"
+    font-family="system-ui, sans-serif"
+    font-size="12"
+    font-weight="700"
+    text-anchor="middle"
+    x="104"
+    y="140"
+  >
+    BEFORE
+  </text>
+  <text
+    fill="#cbd5e1"
+    font-family="system-ui, sans-serif"
+    font-size="15"
+    font-weight="600"
+    x="166"
+    y="140"
+  >
+    Fragmented per-route health checks
+  </text>
+
+  <!-- Operator node (Before) -->
+  <circle
+    cx="116"
+    cy="360"
+    fill="#1e293b"
+    r="36"
+    stroke="#f87171"
+    stroke-width="2"
+  />
+  <circle
+    cx="116"
+    cy="348"
+    fill="none"
+    r="10"
+    stroke="#fca5a5"
+    stroke-width="2"
+  />
+  <path
+    d="M98 378 C100 364, 132 364, 134 378"
+    fill="none"
+    stroke="#fca5a5"
+    stroke-width="2"
+  />
+  <text
+    fill="#e2e8f0"
+    font-family="system-ui, sans-serif"
+    font-size="12"
+    font-weight="600"
+    text-anchor="middle"
+    x="116"
+    y="416"
+  >
+    Operator
+  </text>
+  <text
+    fill="#f87171"
+    font-family="system-ui, sans-serif"
+    font-size="11"
+    text-anchor="middle"
+    x="116"
+    y="432"
+  >
+    7+ tab hops
+  </text>
+
+  <!-- 7 scattered routes -->
+  <g font-family="ui-monospace, monospace" font-size="12">
+    <rect
+      fill="#162033"
+      height="44"
+      rx="8"
+      stroke="#475569"
+      width="272"
+      x="278"
+      y="170"
+    />
+    <circle cx="298" cy="192" fill="#fbbf24" r="5" />
+    <text fill="#e2e8f0" x="312" y="196">/connections · feed health</text>
+
+    <rect
+      fill="#162033"
+      height="44"
+      rx="8"
+      stroke="#475569"
+      width="272"
+      x="278"
+      y="228"
+    />
+    <circle cx="298" cy="250" fill="#f87171" r="5" />
+    <text fill="#e2e8f0" x="312" y="254">/deployments · QuantVPS</text>
+
+    <rect
+      fill="#162033"
+      height="44"
+      rx="8"
+      stroke="#475569"
+      width="272"
+      x="278"
+      y="286"
+    />
+    <circle cx="298" cy="308" fill="#34d399" r="5" />
+    <text fill="#e2e8f0" x="312" y="312">/engines · rig timers</text>
+
+    <rect
+      fill="#162033"
+      height="44"
+      rx="8"
+      stroke="#475569"
+      width="272"
+      x="278"
+      y="344"
+    />
+    <circle cx="298" cy="366" fill="#34d399" r="5" />
+    <text fill="#e2e8f0" x="312" y="370">/portfolio · IBKR bridge</text>
+
+    <rect
+      fill="#162033"
+      height="44"
+      rx="8"
+      stroke="#475569"
+      width="272"
+      x="278"
+      y="402"
+    />
+    <circle cx="298" cy="424" fill="#fbbf24" r="5" />
+    <text fill="#e2e8f0" x="312" y="428">/agents · task queue</text>
+
+    <rect
+      fill="#162033"
+      height="44"
+      rx="8"
+      stroke="#475569"
+      width="272"
+      x="278"
+      y="460"
+    />
+    <circle cx="298" cy="482" fill="#94a3b8" r="5" />
+    <text fill="#e2e8f0" x="312" y="486">/library &amp; /backtest-runs</text>
+
+    <rect
+      fill="#162033"
+      height="44"
+      rx="8"
+      stroke="#475569"
+      width="272"
+      x="278"
+      y="518"
+    />
+    <circle cx="298" cy="540" fill="#94a3b8" r="5" />
+    <text fill="#e2e8f0" x="312" y="544">/price-alerts · alert rules</text>
+  </g>
+
+  <!-- Tangled arrows (Before) -->
+  <g
+    fill="none"
+    marker-end="url(#arrowRed)"
+    stroke="#f87171"
+    stroke-dasharray="5 4"
+    stroke-width="1.5"
+  >
+    <path d="M150 342 C200 290, 220 205, 272 192" />
+    <path d="M152 348 C205 315, 220 258, 272 250" />
+    <path d="M154 354 C210 335, 225 312, 272 308" />
+    <path d="M154 360 L272 366" />
+    <path d="M154 366 C210 385, 225 418, 272 424" />
+    <path d="M152 374 C205 410, 220 472, 272 482" />
+    <path d="M150 382 C200 445, 220 530, 272 540" />
+  </g>
+
+  <text
+    fill="#fca5a5"
+    font-family="system-ui, sans-serif"
+    font-size="12"
+    x="56"
+    y="592"
+  >
+    <tspan dy="0" x="56">
+      No single overall banner · No cross-entity failure rollup
+    </tspan>
+    <tspan dy="16" x="56">
+      No unified search, state filter, or single triage surface
+    </tspan>
+  </text>
+
+  <!-- AFTER Panel -->
+  <rect
+    fill="#0f1624"
+    height="522"
+    rx="16"
+    stroke="#d4a74a"
+    stroke-width="1.8"
+    width="560"
+    x="604"
+    y="102"
+  />
+  <rect
+    fill="#064e3b"
+    height="26"
+    rx="13"
+    stroke="#10b981"
+    width="90"
+    x="624"
+    y="122"
+  />
+  <text
+    fill="#6ee7b7"
+    font-family="system-ui, sans-serif"
+    font-size="12"
+    font-weight="700"
+    text-anchor="middle"
+    x="669"
+    y="140"
+  >
+    AFTER
+  </text>
+  <text
+    fill="#f8fafc"
+    font-family="system-ui, sans-serif"
+    font-size="15"
+    font-weight="600"
+    x="728"
+    y="140"
+  >
+    Unified /status + systemStatus.overview
+  </text>
+
+  <!-- Unified /status UI Mock Card -->
+  <rect
+    fill="#131c2e"
+    height="178"
+    rx="12"
+    stroke="#334155"
+    width="520"
+    x="624"
+    y="166"
+  />
+  <rect
+    fill="#1e293b"
+    height="18"
+    rx="4"
+    stroke="#475569"
+    width="48"
+    x="1086"
+    y="176"
+  />
+  <text
+    fill="#94a3b8"
+    font-family="ui-monospace, monospace"
+    font-size="10"
+    text-anchor="middle"
+    x="1110"
+    y="189"
+  >
+    MOCK
+  </text>
+
+  <!-- Status Banner inside mock -->
+  <rect
+    fill="#0b2922"
+    height="36"
+    rx="8"
+    stroke="#10b981"
+    width="434"
+    x="640"
+    y="178"
+  />
+  <circle cx="658" cy="196" fill="#34d399" r="6" />
+  <text
+    fill="#d1fae5"
+    font-family="system-ui, sans-serif"
+    font-size="12"
+    font-weight="600"
+    x="674"
+    y="200"
+  >
+    All 9 probed services operational; 6 not probed
+  </text>
+
+  <!-- 4 KPI tiles inside mock -->
+  <g font-family="system-ui, sans-serif">
+    <rect
+      fill="#0f172a"
+      height="52"
+      rx="8"
+      stroke="#334155"
+      width="114"
+      x="640"
+      y="226"
+    />
+    <text fill="#94a3b8" font-size="10" x="652" y="244">Operational</text>
+    <text fill="#f8fafc" font-size="17" font-weight="700" x="652" y="266">
+      9/15
+    </text>
+
+    <rect
+      fill="#0f172a"
+      height="52"
+      rx="8"
+      stroke="#334155"
+      width="114"
+      x="764"
+      y="226"
+    />
+    <text fill="#94a3b8" font-size="10" x="776" y="244">Service problems</text>
+    <text fill="#f8fafc" font-size="17" font-weight="700" x="776" y="266">
+      0
+    </text>
+
+    <rect
+      fill="#0f172a"
+      height="52"
+      rx="8"
+      stroke="#334155"
+      width="114"
+      x="888"
+      y="226"
+    />
+    <text fill="#94a3b8" font-size="10" x="900" y="244">Records</text>
+    <text fill="#e5bd63" font-size="17" font-weight="700" x="900" y="266">
+      142
+    </text>
+
+    <rect
+      fill="#0f172a"
+      height="52"
+      rx="8"
+      stroke="#334155"
+      width="116"
+      x="1012"
+      y="226"
+    />
+    <text fill="#94a3b8" font-size="10" x="1024" y="244">Needs review</text>
+    <text fill="#fbbf24" font-size="17" font-weight="700" x="1024" y="266">
+      2
+    </text>
+  </g>
+
+  <!-- Filter pills inside mock -->
+  <rect
+    fill="#0f172a"
+    height="34"
+    rx="8"
+    stroke="#475569"
+    width="188"
+    x="640"
+    y="292"
+  />
+  <text
+    fill="#64748b"
+    font-family="system-ui, sans-serif"
+    font-size="11"
+    x="654"
+    y="313"
+  >
+    Filter service, unit, record
+  </text>
+  <rect fill="#e5bd63" height="34" rx="8" width="58" x="838" y="292" />
+  <text
+    fill="#090d16"
+    font-family="system-ui, sans-serif"
+    font-size="11"
+    font-weight="700"
+    text-anchor="middle"
+    x="867"
+    y="313"
+  >
+    All
+  </text>
+  <rect
+    fill="#1e293b"
+    height="34"
+    rx="8"
+    stroke="#475569"
+    width="76"
+    x="904"
+    y="292"
+  />
+  <text
+    fill="#cbd5e1"
+    font-family="system-ui, sans-serif"
+    font-size="11"
+    text-anchor="middle"
+    x="942"
+    y="313"
+  >
+    Issues
+  </text>
+  <rect
+    fill="#1e293b"
+    height="34"
+    rx="8"
+    stroke="#475569"
+    width="66"
+    x="988"
+    y="292"
+  />
+  <text
+    fill="#cbd5e1"
+    font-family="system-ui, sans-serif"
+    font-size="11"
+    text-anchor="middle"
+    x="1021"
+    y="313"
+  >
+    Services
+  </text>
+  <rect
+    fill="#1e293b"
+    height="34"
+    rx="8"
+    stroke="#475569"
+    width="66"
+    x="1062"
+    y="292"
+  />
+  <text
+    fill="#cbd5e1"
+    font-family="system-ui, sans-serif"
+    font-size="11"
+    text-anchor="middle"
+    x="1095"
+    y="313"
+  >
+    Records
+  </text>
+
+  <!-- oRPC hub -->
+  <rect
+    fill="#1e293b"
+    height="44"
+    rx="10"
+    stroke="url(#gold)"
+    stroke-width="1.8"
+    width="280"
+    x="744"
+    y="378"
+  />
+  <text
+    fill="#f5d380"
+    font-family="ui-monospace, monospace"
+    font-size="12"
+    font-weight="700"
+    text-anchor="middle"
+    x="884"
+    y="398"
+  >
+    GET /system-status/overview
+  </text>
+  <text
+    fill="#94a3b8"
+    font-family="system-ui, sans-serif"
+    font-size="10"
+    text-anchor="middle"
+    x="884"
+    y="414"
+  >
+    Fail-isolated probes · 12 s deadline · no API key
+  </text>
+
+  <path
+    d="M884 378 L884 350"
+    fill="none"
+    marker-end="url(#arrowGold)"
+    stroke="#e5bd63"
+    stroke-width="2"
+  />
+
+  <!-- Fan-in columns: Services + Entities -->
+  <g font-family="system-ui, sans-serif" font-size="11">
+    <rect
+      fill="#131c2e"
+      height="122"
+      rx="10"
+      stroke="#10b981"
+      width="250"
+      x="624"
+      y="460"
+    />
+    <text fill="#34d399" font-size="12" font-weight="700" x="640" y="482">
+      5 Service Groups (15 services)
+    </text>
+    <text fill="#cbd5e1" x="640" y="502">
+      • Control plane (Postgres, ntfy, OpenBB)
+    </text>
+    <text fill="#cbd5e1" x="640" y="520">
+      • QuantVPS stack (+ container sub-items)
+    </text>
+    <text fill="#cbd5e1" x="640" y="538">
+      • Market &amp; broker feeds (QD, IBKR)
+    </text>
+    <text fill="#cbd5e1" x="640" y="556">
+      • Rig engine timers (+ systemd units)
+    </text>
+    <text fill="#cbd5e1" x="640" y="574">
+      • Platform capabilities (not probed)
+    </text>
+
+    <rect
+      fill="#131c2e"
+      height="122"
+      rx="10"
+      stroke="#38bdf8"
+      width="250"
+      x="894"
+      y="460"
+    />
+    <text fill="#7dd3fc" font-size="12" font-weight="700" x="910" y="482">
+      10 Governed Record Types
+    </text>
+    <text fill="#cbd5e1" x="910" y="502">
+      • Agent tasks &amp; Research papers
+    </text>
+    <text fill="#cbd5e1" x="910" y="520">• Strategies &amp; Backtest runs</text>
+    <text fill="#cbd5e1" x="910" y="538">
+      • Deployment requests &amp; Autopilot
+    </text>
+    <text fill="#cbd5e1" x="910" y="556">
+      • Optimization runs &amp; Go-live drafts
+    </text>
+    <text fill="#cbd5e1" x="910" y="574">
+      • Price alerts &amp; Technical signal alerts
+    </text>
+  </g>
+
+  <path
+    d="M749 460 L840 426"
+    fill="none"
+    marker-end="url(#arrowGreen)"
+    stroke="#34d399"
+    stroke-width="2"
+  />
+  <path
+    d="M1019 460 L928 426"
+    fill="none"
+    marker-end="url(#arrowGreen)"
+    stroke="#34d399"
+    stroke-width="2"
+  />
+
+  <text
+    fill="#6ee7b7"
+    font-family="system-ui, sans-serif"
+    font-size="12"
+    x="624"
+    y="604"
+  >
+    100% test coverage · No state without evidence · Links only to detail pages
+  </text>
+</svg>
