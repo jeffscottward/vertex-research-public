@@ -839,7 +839,8 @@ describe("systemStatus.overview: exact counts", () => {
   it("reports totals above the old row limits exactly, with failures of the window", async () => {
     const repositories = healthyRepositories();
     vi.mocked(repositories.strategyLibrary.countByStatus).mockResolvedValue(
-      statusCounts(["idea", 812, 3, before(HOUR_MS)])
+      // A status without a readable newest time sends no time.
+      statusCounts(["idea", 812, 3, null])
     );
     vi.mocked(repositories.backtestRuns.countByStatus).mockResolvedValue(
       statusCounts(
@@ -868,6 +869,7 @@ describe("systemStatus.overview: exact counts", () => {
     expect(entityOf(result, "strategies").summary).toBe(
       "812 strategies (0 live candidate, 0 paper, 0 backtested)"
     );
+    expect(entityOf(result, "strategies").updatedAt).toBeNull();
     expect(entityFacts(result, "backtest-runs")).toEqual({
       active: 0,
       attention: 0,
