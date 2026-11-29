@@ -32,7 +32,10 @@ let listCount = 0;
 afterAll(() => rm(listDirectory, { force: true, recursive: true }));
 
 // Files below 100% when Vertex moved to TypeScript (2026-10-11). Lower only.
-const COVERAGE_RATCHET_LIMIT = 305;
+// Set to the list length after each `bun run coverage:ratchet --write`, so a
+// new entry fails here (2026-11-29: 280 -> 223). Only a proved pure-move
+// split (ADR-017) raises it, by the entries that `coverage:split-proof` adds.
+const COVERAGE_RATCHET_LIMIT = 223;
 
 // Every coverage exclusion is reviewed here. Editing vitest.config.ts alone fails this test.
 const COVERAGE_EXCLUDE_ALLOWLIST = [
