@@ -17,7 +17,7 @@ flowchart LR
     darkfactory_config["<b>config</b><br/>Zod-validated environment, database profiles and the capabilities.yaml loader."]
     darkfactory_db["<b>db</b><br/>Drizzle schema, migrations, seeds and repositories for Postgres."]
     darkfactory_notifications["<b>notifications</b><br/>Vertex operator notifications: ntfy and email ports with dispatch policy."]
-    darkfactory_observability["<b>observability</b><br/>Telemetry port: OpenTelemetry traces and metrics, evlog events and redaction."]
+    darkfactory_observability["<b>observability</b><br/>Telemetry port, OTel and evlog adapters, redaction, logger and chat tracing."]
     darkfactory_scripting["<b>scripting</b><br/>Pine v5 subset parser and bar-by-bar interpreter for chart scripts."]
     darkfactory_shared["<b>shared</b><br/>Vertex shared primitives: canonical JSON, hashing and artifact helpers."]
     darkfactory_state["<b>state</b><br/>UI-free state: XState lifecycles and Zustand stores."]
@@ -130,7 +130,7 @@ flowchart LR
 | [`@darkfactory/config`](../../packages/config/package.json) | product | Zod-validated environment, database profiles and the capabilities.yaml loader. | `@darkfactory/ai`, `@darkfactory/analytics`, `@darkfactory/email` | `.`, `./database`, `./server`, `./server/capabilities`, `./vertex` |
 | [`@darkfactory/db`](../../packages/db/package.json) | product | Drizzle schema, migrations, seeds and repositories for Postgres. | `@darkfactory/academy`, `@darkfactory/config`, `@darkfactory/notifications`, `@darkfactory/shared`, `@darkfactory/state`, `@darkfactory/storage` | `./schema`, `./server`, `./server/migration`, `./server/vertex`, `./server/vertex-epoch`, `./server/vertex-research-chat-runtime`, `./server/vertex-worker` |
 | [`@darkfactory/notifications`](../../packages/notifications/package.json) | product | Vertex operator notifications: ntfy and email ports with dispatch policy. | `@darkfactory/email`, `@darkfactory/shared` | `.`, `./server`, `./server/dispatch`, `./test` |
-| [`@darkfactory/observability`](../../packages/observability/package.json) | product | Telemetry port: OpenTelemetry traces and metrics, evlog events and redaction. | — | `.`, `./port`, `./redaction`, `./server/evlog`, `./server/fanout`, `./server/otel`, `./test` |
+| [`@darkfactory/observability`](../../packages/observability/package.json) | product | Telemetry port, OTel and evlog adapters, redaction, logger and chat tracing. | — | `.`, `./chat-trace`, `./logger`, `./port`, `./redaction`, `./server/evlog`, `./server/fanout`, `./server/otel`, `./telemetry-hooks`, `./test` |
 | [`@darkfactory/scripting`](../../packages/scripting/package.json) | product | Pine v5 subset parser and bar-by-bar interpreter for chart scripts. | — | `.` |
 | [`@darkfactory/shared`](../../packages/shared/package.json) | product | Vertex shared primitives: canonical JSON, hashing and artifact helpers. | — | `./indicators`, `./universes`, `./vertex` |
 | [`@darkfactory/state`](../../packages/state/package.json) | product | UI-free state: XState lifecycles and Zustand stores. | — | `.`, `./agent-model-run`, `./backtest-run`, `./client`, `./flow`, `./live-dom-stream`, `./provider-gate` |
