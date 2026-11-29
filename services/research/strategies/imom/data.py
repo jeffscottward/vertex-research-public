@@ -29,9 +29,10 @@ from __future__ import annotations
 import csv
 import gzip
 import hashlib
+import json
 import os
-import pickle
 import statistics
+import tempfile
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
@@ -54,7 +55,12 @@ MIN_SESSION_BARS = 30
 # April 2020); it is dropped.
 MAX_GAP = 0.30
 IS_FRACTION = 0.6
-CACHE_VERSION = 2
+CACHE_VERSION = 3
+# Cache files use a data-only format: one JSON document with the stamp, the spread and the six columns.
+# A cache file is a generated artifact, not a data source: it is derived from the bar files and rebuilt from them.
+CACHE_SUFFIX = ".json"
+LEGACY_CACHE_SUFFIX = ".pkl"
+CACHE_COLUMNS = ("t", "o", "h", "l", "c", "v")
 # NYSE full-day closures outside the regular holiday rules (Hurricane Sandy; national days of mourning for
 # Presidents Reagan 2004-06-11, Ford 2007-01-02, G. H. W. Bush 2018-12-05 and Carter 2025-01-09).
 SPECIAL_CLOSURES = frozenset({date(2004, 6, 11), date(2007, 1, 2), date(2012, 10, 29), date(2012, 10, 30),
@@ -386,28 +392,69 @@ def data_hash(keys: Sequence[str], root: str | os.PathLike | None = None, source
 def _cache_path(key: str, root: str | os.PathLike | None) -> tuple[Path, tuple]:
     bid, ask = files_of(key, root)
     stamp = (CACHE_VERSION, bid.stat().st_size, bid.stat().st_mtime_ns, ask.stat().st_size, ask.stat().st_mtime_ns)
-    return data_root(root).parent / "m5-cache" / f"{BY_KEY[key].source}.pkl", stamp
+    return data_root(root).parent / "m5-cache" / f"{BY_KEY[key].source}{CACHE_SUFFIX}", stamp
 
 
 def _ibkr_cache_path(key: str, root: str | os.PathLike | None) -> tuple[Path, tuple]:
     files = (*ibkr_files(key, root), *ibkr_files(IBKR_PRIMARY, root))
     stamp = (CACHE_VERSION, IBKR, *(_stat(path) for path in files))
-    return data_root(root, IBKR).parent / "m5-cache" / f"ibkr-{IBKR_BY_KEY[key].source}.pkl", stamp
+    return data_root(root, IBKR).parent / "m5-cache" / f"ibkr-{IBKR_BY_KEY[key].source}{CACHE_SUFFIX}", stamp
+
+
+def _stamp_json(stamp: tuple) -> object:
+    """The stamp as it reads back from the cache file (tuples become lists)."""
+    return json.loads(json.dumps(stamp))
+
+
+def _write_cache(path: Path, stamp: tuple, bars: SessionBars) -> None:
+    # Floats are written with their shortest exact form, so they read back unchanged (NaN and infinity use the
+    # tokens of Python's json module).
+    saved = {"stamp": stamp, "spread_bps": float(bars.spread_bps),
+             "columns": {name: [float(x) for x in getattr(bars, name)] for name in CACHE_COLUMNS}}
+    text = json.dumps(saved, separators=(",", ":"))
+    # The temp file is unique per process and sits in the cache folder, so the replace is one rename.
+    fh = tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, prefix=path.name + ".",
+                                     suffix=".tmp", delete=False)
+    tmp = Path(fh.name)
+    try:
+        with fh:
+            fh.write(text)
+        tmp.replace(path)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
+
+
+def _read_cache(path: Path, stamp: tuple) -> SessionBars | None:
+    """The cached bars, or None when the file is missing, has another stamp or does not have the cache shape."""
+    try:
+        with path.open("r", encoding="utf-8") as fh:
+            saved = json.load(fh)
+    except (OSError, ValueError, RecursionError):
+        return None
+    if not isinstance(saved, dict) or saved.get("stamp") != _stamp_json(stamp):
+        return None
+    spread, columns = saved.get("spread_bps"), saved.get("columns")
+    if type(spread) is not float or not isinstance(columns, dict) or set(columns) != set(CACHE_COLUMNS):
+        return None
+    cols = [columns[name] for name in CACHE_COLUMNS]
+    if not all(isinstance(col, list) and len(col) == len(cols[0]) and all(type(x) is float for x in col)
+               for col in cols):
+        return None
+    return SessionBars(*(tuple(col) for col in cols), spread_bps=spread)
 
 
 def _cached(path: Path, stamp: tuple, build: Callable[[], SessionBars], cache: bool) -> SessionBars:
-    if cache and path.exists():
-        with path.open("rb") as fh:
-            saved = pickle.load(fh)  # noqa: S301 - our own cache file on the rig
-        if saved.get("stamp") == stamp:
-            return saved["bars"]
+    if cache:
+        # A file of the earlier cache format is never read; it is removed and the bars are rebuilt.
+        path.with_name(path.name.removesuffix(CACHE_SUFFIX) + LEGACY_CACHE_SUFFIX).unlink(missing_ok=True)
+        saved = _read_cache(path, stamp)
+        if saved is not None:
+            return saved
     bars = build()
     if cache:
         path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_suffix(".tmp")
-        with tmp.open("wb") as fh:
-            pickle.dump({"stamp": stamp, "bars": bars}, fh)
-        tmp.replace(path)
+        _write_cache(path, stamp, bars)
     return bars
 
 
