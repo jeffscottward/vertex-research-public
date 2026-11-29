@@ -166,7 +166,7 @@ describe("agent API key plugin configuration", () => {
     );
   });
 
-  return it("hides the plugin's own HTTP endpoints", async () => {
+  it("hides the plugin's own HTTP endpoints", async () => {
     expect(
       isApiKeyPluginRequest(
         new Request("https://darkfactory.localhost/api/auth/api-key/create", {
@@ -191,6 +191,56 @@ describe("agent API key plugin configuration", () => {
       new Request("https://darkfactory.localhost/api/auth/api-key/list")
     );
     return expect(response.status).toBe(404);
+  });
+
+  it.each([
+    "/api/auth/api-key",
+    "/api/auth/api-key/",
+    "/API/Auth/Api-Key/List",
+    "/api/auth//api-key//create",
+    "//api/auth/api-key/list//",
+    "/api/auth/api%2Dkey/create",
+    "/api/auth/%61pi-key/list",
+  ])("hides the plugin endpoint spelled %s", async (pathname) => {
+    const request = () =>
+      new Request(`https://darkfactory.localhost${pathname}`, {
+        method: "POST",
+      });
+    expect(isApiKeyPluginRequest(request())).toBe(true);
+    const { typedAuth } = createMemoryAuth();
+    const response = await createAuthHandler(typedAuth)(request());
+    return expect(response.status).toBe(404);
+  });
+
+  it.each([
+    "/api/auth/api-key%2Fcreate",
+    "/api/auth/sign-in%5Cemail",
+    "/api/auth/get-session%00",
+    "/api/auth/sign-in/email%",
+    "/api/auth/%E0%A4%A",
+  ])("refuses %s, which has no canonical path", async (pathname) => {
+    const request = () =>
+      new Request(`https://darkfactory.localhost${pathname}`);
+    expect(isApiKeyPluginRequest(request())).toBe(true);
+    const { typedAuth } = createMemoryAuth();
+    const response = await createAuthHandler(typedAuth)(request());
+    return expect(response.status).toBe(404);
+  });
+
+  return it.each([
+    "/api/auth/sign-in/email",
+    "/API/AUTH/Sign-In/Email",
+    "/api/auth//sign-in//email/",
+    "/api/auth/sign%2Din/email",
+    "/api/auth/get-session/",
+    "/api/auth/api-keys",
+    "/api/auth/api-key-list",
+  ])("does not hide %s", (pathname) => {
+    return expect(
+      isApiKeyPluginRequest(
+        new Request(`https://darkfactory.localhost${pathname}`)
+      )
+    ).toBe(false);
   });
 });
 
