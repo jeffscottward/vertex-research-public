@@ -373,8 +373,8 @@ describe("sectorBreadth.collect", () => {
       throttled: false,
       timeouts: 0,
     });
-    // 130 closes give 111 sessions with a 20-day average for each member.
-    expect(result.rowsInserted).toBe(500 * 111);
+    // Only the 65 calendar sessions are built (130 closes would give 111 with a 20-day average).
+    expect(result.rowsInserted).toBe(500 * 65);
     const wikiCall = fetch.mock.calls.find(([url]) =>
       url.startsWith("https://en.wikipedia.org/")
     );
@@ -404,6 +404,36 @@ describe("sectorBreadth.collect", () => {
     expect(cell?.value).toBe(
       Math.round((100 * (cell?.above ?? 0)) / (cell?.eligible ?? 1))
     );
+  });
+
+  it("builds a later member's rows from the oldest calendar column at most", async () => {
+    useWorld();
+    const fake = fakeRepository();
+    await scheduler(fake.repository).sectorBreadth.collect({});
+    const member = fake.members.get("A0001") as SectorBreadthMemberRecord;
+    fake.members.set("A0001", { ...member, firstSeenOn: "2026-01-02" });
+    for (const key of [...fake.days.keys()])
+      if (key.startsWith("A0001 ")) fake.days.delete(key);
+    const again = await scheduler(fake.repository).sectorBreadth.collect({});
+    expect(again).toMatchObject({ requested: 1, rowsInserted: 65 });
+  });
+
+  it("stops every reader when an insert fails", async () => {
+    const fetch = useWorld();
+    const fake = fakeRepository();
+    const failing = {
+      ...fake.repository,
+      insertMemberDays: async () => {
+        throw new Error("database down");
+      },
+    };
+    await expect(
+      scheduler(failing).sectorBreadth.collect({})
+    ).rejects.toBeDefined();
+    const yahooCalls = fetch.mock.calls.filter(([url]) =>
+      url.includes("/chart/")
+    ).length;
+    expect(yahooCalls).toBeLessThan(40);
   });
 
   it("reads nothing again on the evening's second run", async () => {

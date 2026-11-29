@@ -134,8 +134,14 @@ const refreshMembership = async (
     kind: "rejected" | "failed",
     reason: string
   ): Promise<MembershipOutcome> => {
-    await repository.recordMembershipAttempt({ at: now, reason, status: kind });
-    return { memberCount: active.length, reason, status: kind };
+    // The response field holds at most 300 characters, like the stored copy.
+    const short = reason.slice(0, 300);
+    await repository.recordMembershipAttempt({
+      at: now,
+      reason: short,
+      status: kind,
+    });
+    return { memberCount: active.length, reason: short, status: kind };
   };
   let raw: unknown;
   try {
@@ -188,7 +194,12 @@ interface FetchTally {
   failures: { symbol: string; reason: string }[];
 }
 
-type MemberWindow = Readonly<{ launchSession: string; target: string }>;
+/** oldest: the oldest calendar column; older rows are never shown, so they are not built. */
+type MemberWindow = Readonly<{
+  launchSession: string;
+  oldest: string;
+  target: string;
+}>;
 
 /** Counts one failed member and trips the breaker on a throttle answer or 3 outages in a row. */
 const recordFailure = (
@@ -230,7 +241,10 @@ const readMember = async (
   const fetchedAt = clock();
   return memberDays(result.bars.closes, {
     from:
-      member.firstSeenOn === window.launchSession ? null : member.firstSeenOn,
+      member.firstSeenOn === window.launchSession ||
+      member.firstSeenOn < window.oldest
+        ? window.oldest
+        : member.firstSeenOn,
     to: window.target,
   }).map((day) => ({
     ...day,
@@ -270,19 +284,30 @@ const fetchMembers = async (
     rowsInserted += await repository.insertMemberDays(rows);
   };
   let next = 0;
+  // A failed insert stops the other workers too, so none keeps reading after the call failed.
+  let stopped = false;
+  const step = async (): Promise<void> => {
+    const member = due[next] as SectorBreadthMemberRecord;
+    next += 1;
+    const rows = await readMember(member, window, tally);
+    if (rows === null) return;
+    pending.push(...rows);
+    pendingMembers += 1;
+    if (pendingMembers >= INSERT_EVERY_MEMBERS) await flush();
+  };
   const worker = async (): Promise<void> => {
     while (
+      !stopped &&
       next < due.length &&
       !tally.throttled &&
       clock().getTime() < lastStartAt
     ) {
-      const member = due[next] as SectorBreadthMemberRecord;
-      next += 1;
-      const rows = await readMember(member, window, tally);
-      if (rows === null) continue;
-      pending.push(...rows);
-      pendingMembers += 1;
-      if (pendingMembers >= INSERT_EVERY_MEMBERS) await flush();
+      try {
+        await step();
+      } catch (error) {
+        stopped = true;
+        throw error;
+      }
     }
   };
   await Promise.all(Array.from({ length: FETCH_CONCURRENCY }, () => worker()));
@@ -346,7 +371,14 @@ const collect = api.sectorBreadth.collect
     const tally = await fetchMembers(
       repository,
       due,
-      { launchSession, target },
+      {
+        launchSession,
+        oldest: calendarSessions(
+          target,
+          SECTOR_BREADTH_CALENDAR_SESSIONS
+        )[0] as string,
+        target,
+      },
       lastStartAt
     );
     const notReached = due.length - tally.requested;
