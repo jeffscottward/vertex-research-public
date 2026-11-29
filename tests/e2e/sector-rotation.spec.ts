@@ -96,6 +96,7 @@ test("the sector rotation page draws the sector breadth heat calendar", async ({
   await signInAs(page, E2E_IDENTITIES.alice);
   await page.goto("/sector-rotation");
   const card = page.getByRole("region", {
+    exact: true,
     name: "Sector breadth heat calendar",
   });
   await expect(card).toBeVisible();

@@ -79,7 +79,7 @@ const Grid = ({ calendar }: { readonly calendar: Calendar }) => {
   }, []);
   return (
     <TableScroll
-      label="Sector breadth heat calendar"
+      label="Breadth by sector and session"
       minWidth={`${8 + calendar.sessions.length * 2.25}rem`}
       ref={scroll}
     >
@@ -187,12 +187,15 @@ const SelectedSession = ({ calendar }: { readonly calendar: Calendar }) => {
         className="grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2 lg:grid-cols-3"
       >
         {sessionRows(calendar, shown).map((row) => (
-          <li className="flex justify-between gap-3" key={row.symbol}>
+          <li
+            className="flex items-baseline justify-between gap-3 border-border border-b py-1"
+            key={row.symbol}
+          >
             <span>{row.name}</span>
-            <span className="tabular-nums">
-              {row.value}{" "}
-              <span className="text-muted-foreground">
-                ({row.counts} above / eligible / members)
+            <span className="text-right tabular-nums">
+              <span className="font-medium">{row.value}</span>
+              <span className="block text-muted-foreground text-xs">
+                {row.counts}
               </span>
             </span>
           </li>
@@ -262,7 +265,9 @@ export const SectorBreadthCalendarCard = ({
           <span className="text-muted-foreground text-sm">
             Loading sector breadth…
           </span>
-          <Skeleton className="h-80 w-full" />
+          <Skeleton className="h-5 w-2/3" />
+          <Skeleton className="h-[23rem] w-full" />
+          <Skeleton className="h-64 w-full" />
         </div>
       ) : null}
       {state.type === "missing" ? (

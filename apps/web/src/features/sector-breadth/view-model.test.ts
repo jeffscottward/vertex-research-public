@@ -108,7 +108,7 @@ describe("calendar texts", () => {
     expect(rows[2]?.value).toBe("Not enough prices");
     const gap = sessionRows(calendar, calendar.sessions[30] as string);
     expect(gap[0]).toMatchObject({ value: "No stored prices" });
-    expect(gap[0]?.counts).toMatch(/^0 \/ 0 \/ \d+$/u);
+    expect(gap[0]?.counts).toMatch(/^0 of 0 above, \d+ members$/u);
   });
 
   it("names freshness, the data date and the last run", () => {
@@ -147,7 +147,7 @@ describe("calendar texts", () => {
 
   it("states the sources, a failed list check and the backfill", () => {
     expect(footerText(calendar)).toBe(
-      `Prices: Yahoo daily adjusted closes. Members: Wikipedia S&P 500 list, revision 1000001, accepted 2026-10-30 (503 members). Sessions before ${calendar.launchSession} use the member list of ${calendar.launchSession}. Research only.`
+      `Prices: Yahoo daily adjusted closes (raw closes when Yahoo sends none). Members: Wikipedia S&P 500 list, revision 1000001, accepted 2026-10-30 (503 members). Sessions before ${calendar.launchSession} use the member list of ${calendar.launchSession}. Research only.`
     );
     const rejected = {
       ...calendar,
@@ -170,7 +170,7 @@ describe("calendar texts", () => {
       membership: {
         ...rejected.membership,
         lastAttempt: {
-          ...rejected.membership.lastAttempt,
+          at: "2026-11-02T02:00:00.000Z",
           reason: null,
           status: "failed" as const,
         },

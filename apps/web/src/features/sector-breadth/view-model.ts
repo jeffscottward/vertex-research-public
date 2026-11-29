@@ -112,7 +112,7 @@ export type SessionRow = Readonly<{
   name: string;
   /** "64%" or "Not enough prices" or "No stored prices". */
   value: string;
-  /** "49 / 76 / 76" (above / eligible / members). */
+  /** "49 of 76 above, 76 members" (above, eligible, members). */
   counts: string;
 }>;
 
@@ -125,7 +125,7 @@ export const sessionRows = (
   return calendar.sectors.map((sector) => {
     const cell = sector.cells[index] as SectorBreadthCell;
     return {
-      counts: `${cell.above} / ${cell.eligible} / ${cell.members}`,
+      counts: `${cell.above} of ${cell.eligible} above, ${cell.members} members`,
       name: sector.name,
       symbol: sector.symbol,
       value:
@@ -170,16 +170,26 @@ export const lastRunText = (calendar: SectorBreadthCalendar): string =>
     ? "No collection run recorded yet"
     : `Last run ${calendar.lastRun.at.slice(0, 16).replace("T", " ")} UTC: ${calendar.lastRun.status}. ${calendar.lastRun.summary}`;
 
+const NEW_YORK_DAY = new Intl.DateTimeFormat("en-CA", {
+  day: "2-digit",
+  month: "2-digit",
+  timeZone: "America/New_York",
+  year: "numeric",
+});
+
+/** YYYY-MM-DD in New York of an ISO time, like every session date on the card. */
+const newYorkDay = (iso: string): string => NEW_YORK_DAY.format(new Date(iso));
+
 export const footerText = (calendar: SectorBreadthCalendar): string => {
   const { membership } = calendar;
   const check =
     membership.lastAttempt.status === "accepted"
       ? ""
-      : ` Last check ${membership.lastAttempt.at.slice(0, 10)}: ${membership.lastAttempt.status}${membership.lastAttempt.reason === null ? "" : ` (${membership.lastAttempt.reason})`}.`;
+      : ` Last check ${newYorkDay(membership.lastAttempt.at)}: ${membership.lastAttempt.status}${membership.lastAttempt.reason === null ? "" : ` (${membership.lastAttempt.reason})`}.`;
   const backfill =
     calendar.sessions[0] !== undefined &&
     calendar.sessions[0] < calendar.launchSession
       ? ` Sessions before ${calendar.launchSession} use the member list of ${calendar.launchSession}.`
       : "";
-  return `Prices: Yahoo daily adjusted closes. Members: Wikipedia S&P 500 list, revision ${membership.revisionId}, accepted ${membership.acceptedAt.slice(0, 10)} (${membership.memberCount} members).${check}${backfill} Research only.`;
+  return `Prices: Yahoo daily adjusted closes (raw closes when Yahoo sends none). Members: Wikipedia S&P 500 list, revision ${membership.revisionId}, accepted ${newYorkDay(membership.acceptedAt)} (${membership.memberCount} members).${check}${backfill} Research only.`;
 };
