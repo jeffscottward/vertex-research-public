@@ -33,9 +33,11 @@ const harnessFor = (
   return { err, io, out, post };
 };
 
+// The breadth step is tested on its own below; the rotation tests turn it off.
 const env = {
   VERTEX_AGENT_API_KEY: "test-key",
   VERTEX_ORIGIN: "https://vertex.test/path",
+  VERTEX_SECTOR_BREADTH: "off",
 };
 
 describe("runSectorRotationTick", () => {
@@ -404,5 +406,164 @@ describe("runSectorRotationTick", () => {
       "could not record sent for XLK leading 2026-11-02 (HTTP 503)\n",
       "sector rotation tick failed: 2 chat delivery result(s) could not be recorded (lines were posted once; not reposted)\n",
     ]);
+  });
+});
+
+const BREADTH = {
+  failed: 1,
+  failures: [{ reason: "Yahoo chart returned HTTP 500", symbol: "XOM" }],
+  fetched: 502,
+  lowCoverageSectors: [],
+  membership: { memberCount: 503, reason: null, status: "kept" },
+  notReached: 0,
+  requested: 503,
+  rowsInserted: 502,
+  status: "complete",
+  targetSession: "2026-11-30",
+  throttled: false,
+  timeouts: 0,
+};
+
+/** A run whose collect succeeds; the breadth call gets `breadthAnswer`. */
+const breadthRun = (
+  breadthAnswer: () => Promise<Response>,
+  options: Readonly<{
+    env?: Record<string, string | undefined>;
+    argv?: readonly string[];
+    clock?: readonly number[];
+    collect?: () => Response;
+  }> = {}
+) => {
+  const out: string[] = [];
+  const err: string[] = [];
+  const post = vi.fn(async (url: string, _init: RequestInit) =>
+    url.includes("/sectorBreadth/")
+      ? breadthAnswer()
+      : (options.collect ?? (() => Response.json({ json: RESULT })))()
+  );
+  const ticks = [...(options.clock ?? [0, 0])];
+  const io: SectorRotationTickIo = {
+    argv: options.argv ?? [],
+    env: options.env ?? {
+      VERTEX_AGENT_API_KEY: "test-key",
+      VERTEX_ORIGIN: "https://vertex.test",
+    },
+    now: () => ticks.shift() ?? 0,
+    post,
+    stderr: { write: (text: string) => err.push(text) },
+    stdout: { write: (text: string) => out.push(text) },
+  };
+  return { err, io, out, post };
+};
+
+describe("sector breadth step", () => {
+  it("calls sectorBreadth.collect after the collection and prints one line", async () => {
+    const run = breadthRun(async () => Response.json({ json: BREADTH }));
+    await expect(runSectorRotationTick(run.io)).resolves.toBe(0);
+    const call = run.post.mock.calls[1];
+    expect(call?.[0]).toBe(
+      "https://vertex.test/api/orpc/sectorBreadth/collect"
+    );
+    expect(call?.[1].body).toBe(
+      JSON.stringify({ json: { budgetMs: 240_000 } })
+    );
+    expect(call?.[1].signal).toBeInstanceOf(AbortSignal);
+    const {
+      failures: _failures,
+      lowCoverageSectors: _low,
+      ...line
+    } = {
+      ...BREADTH,
+      membership: { reason: null, status: "kept" },
+    };
+    expect(run.out.at(-1)).toBe(`sector breadth: ${JSON.stringify(line)}\n`);
+    expect(run.err).toEqual([]);
+  });
+
+  it("gives the step only the time left in the run, and skips it below a minute", async () => {
+    const short = breadthRun(async () => Response.json({ json: BREADTH }), {
+      clock: [0, 400_000],
+    });
+    await runSectorRotationTick(short.io);
+    expect(short.post.mock.calls[1]?.[1].body).toBe(
+      JSON.stringify({ json: { budgetMs: 140_000 } })
+    );
+    const late = breadthRun(async () => Response.json({ json: BREADTH }), {
+      clock: [0, 500_000],
+    });
+    await expect(runSectorRotationTick(late.io)).resolves.toBe(0);
+    expect(late.post).toHaveBeenCalledTimes(1);
+    expect(late.out.at(-1)).toBe(
+      "sector breadth: skipped, 40 s left in this run\n"
+    );
+    const over = breadthRun(async () => Response.json({ json: BREADTH }), {
+      clock: [0, 700_000],
+    });
+    await runSectorRotationTick(over.io);
+    expect(over.out.at(-1)).toBe(
+      "sector breadth: skipped, 0 s left in this run\n"
+    );
+  });
+
+  it("is skipped by --dry-run and by the off switch", async () => {
+    const dry = breadthRun(async () => Response.json({ json: BREADTH }), {
+      argv: ["--dry-run"],
+    });
+    await runSectorRotationTick(dry.io);
+    const off = breadthRun(async () => Response.json({ json: BREADTH }), {
+      env: {
+        VERTEX_AGENT_API_KEY: "test-key",
+        VERTEX_ORIGIN: "https://vertex.test",
+        VERTEX_SECTOR_BREADTH: " OFF ",
+      },
+    });
+    await runSectorRotationTick(off.io);
+    for (const run of [dry, off]) {
+      expect(run.post).toHaveBeenCalledTimes(1);
+      expect(run.out.join("")).not.toContain("sector breadth");
+    }
+  });
+
+  it.each([
+    [
+      "an HTTP error",
+      async () => new Response("down", { status: 404 }),
+      "HTTP 404: down",
+    ],
+    ["a body that is not JSON", async () => new Response("<html>"), "JSON"],
+    [
+      "a changed shape",
+      async () => Response.json({ json: { status: "complete" } }),
+      "unexpected shape (json.failed: Invalid input",
+    ],
+    [
+      "a timeout",
+      async () => Promise.reject(new Error("The operation timed out.")),
+      "timed out",
+    ],
+  ])(
+    "only warns on %s and keeps the exit code",
+    async (_name, answer, text) => {
+      const run = breadthRun(answer);
+      await expect(runSectorRotationTick(run.io)).resolves.toBe(0);
+      expect(run.err.join("")).toContain("sector breadth: warning: ");
+      expect(run.err.join("")).toContain(text);
+    }
+  );
+
+  it("still runs when the collection failed, and keeps its exit code", async () => {
+    const run = breadthRun(async () => Response.json({ json: BREADTH }), {
+      collect: () => new Response("nope", { status: 503 }),
+    });
+    await expect(runSectorRotationTick(run.io)).resolves.toBe(1);
+    expect(run.err.join("")).toContain("sector rotation tick failed");
+    expect(run.out.at(-1)).toContain("sector breadth: {");
+  });
+
+  it("uses the real clock when the caller passes none", async () => {
+    const run = breadthRun(async () => Response.json({ json: BREADTH }));
+    const { now: _now, ...io } = run.io;
+    await expect(runSectorRotationTick(io)).resolves.toBe(0);
+    expect(run.out.at(-1)).toContain("sector breadth: {");
   });
 });
