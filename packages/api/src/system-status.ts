@@ -24,6 +24,7 @@ import type {
   SystemStatusEntityTotals,
   SystemStatusMetric,
   SystemStatusOverall,
+  SystemStatusOverallState,
   SystemStatusOverviewOutput,
   SystemStatusServiceCounts,
 } from "./contracts/system-status.ts";
@@ -38,23 +39,34 @@ import type {
 // - `idle`: the source answered and reports nothing to run.
 // - `unconfigured`: the setting is absent, the repository is not wired, or the capability is off.
 // - A record type whose query failed is `unread` and its counts are null, never zero.
-// A `since` or `updatedAt` value is a time that the source reports. It is null when the source
-// reports none; the time of this check is never used in its place.
+// A `since` value is the start of the current state as the source reports it (a container start
+// or stop, the start of the gateway state, the time a source became overdue). It is null when the
+// source reports no start: a snapshot time, the newest record time and the last failure time are
+// metrics or text. The time of this check is never used in place of a source time.
 
 export type SystemStatusProbe<T> =
   | Readonly<{ kind: "ok"; value: T }>
   | Readonly<{ kind: "unconfigured"; reason: string }>
   | Readonly<{ kind: "error"; message: string }>;
 
+// The collector records of one feed that the connectivity read returned.
+export type SystemStatusFeedRecords = Readonly<{
+  count: number;
+  // The time of the newest of these records. Null when no record was read.
+  newestAt: string | null;
+}>;
+
 export type SystemStatusConnectivitySample = Readonly<{
   // False when the alert state repository is not wired: `health.pendingDelivery` is then null
   // without a read.
   deliveryStateRead: boolean;
-  // Rows that the connectivity read got from the flow repository. Null: repository not wired.
-  flowSampleCount: number | null;
+  // The flow collector records by provider id of the connectivity result (`quantdata`,
+  // `ibkr-history`). A provider without an entry has no record. Null: the flow repository is not
+  // wired.
+  flowRecords: Readonly<Record<string, SystemStatusFeedRecords>> | null;
   health: ConnectivityHealthOutput;
-  // Rows that the connectivity read got from the OpenBB repository. Null: repository not wired.
-  openbbRunCount: number | null;
+  // The OpenBB ingest runs. Null: the OpenBB repository is not wired.
+  openbbRuns: SystemStatusFeedRecords | null;
 }>;
 
 export type SystemStatusDeployContainer = Pick<
@@ -182,7 +194,12 @@ type FailedProbe = Exclude<SystemStatusProbe<unknown>, { kind: "ok" }>;
 
 const NO_ACTION = "No action needed";
 const SUB_ITEM_LIMIT = 120;
-const RECORD_WINDOW_MS = 24 * 60 * 60 * 1000;
+const HOUR_MS = 60 * 60 * 1000;
+const RECORD_WINDOW_MS = 24 * HOUR_MS;
+// A record feed whose newest collector record is older than this has no current evidence. The
+// collectors run in market sessions, and 96 hours covers a three-day weekend: from the Friday
+// close (16:00 New York time) to the Tuesday open (09:30) is 89.5 hours.
+const FEED_RECORD_MAX_AGE_HOURS = 96;
 // `z.iso.datetime()` accepts four-digit years only. A time outside (0, year 10000) is not sent.
 const ISO_END_MS = Date.UTC(10_000, 0, 1);
 
@@ -209,6 +226,12 @@ const newestIso = (values: readonly (string | null)[]): string | null => {
   }
   return msToIsoOrNull(bestMs);
 };
+
+// A time for a metric or a text: "2026-11-23 15:59 UTC".
+const utcMinuteText = (iso: string | null): string =>
+  iso === null
+    ? "no time reported"
+    : `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC`;
 
 const plural = (count: number, singular: string, pluralWord?: string): string =>
   `${count} ${count === 1 ? singular : (pluralWord ?? `${singular}s`)}`;
@@ -833,6 +856,10 @@ const buildQuantVpsService = (
     metrics: [
       { label: "Running", value: `${runningCount}/${total}` },
       { label: "Snapshot age", value: `${data.snapshotAgeSeconds} s` },
+      {
+        label: "Snapshot time",
+        value: utcMinuteText(toIsoOrNull(data.snapshotGeneratedAt)),
+      },
       { label: "Freshness", value: data.snapshotStale ? "Stale" : "Current" },
       { label: "Reported restarts", value: String(restarts) },
       { label: "Log error lines", value: String(logErrorLines) },
@@ -840,7 +867,8 @@ const buildQuantVpsService = (
     name: "QuantVPS execution stack",
     nextStep,
     reason,
-    since: toIsoOrNull(data.snapshotGeneratedAt),
+    // The snapshot time moves with each push: it is a metric, not the start of the state.
+    since: null,
     state,
     subItems: subItems.slice(0, SUB_ITEM_LIMIT),
   };
@@ -884,10 +912,11 @@ const classifyEngineUnit = (engine: EngineStatus): SystemServiceSubItem => {
     };
   }
   if (!engine.timerActive) {
+    // The rig reports no time for the timer switch, so this state has no start time.
     return {
       ...item,
       detail: clampText(`Timer off (service ${engine.serviceState})`, 280),
-      since: lastExitOrRun,
+      since: null,
       state: "degraded",
     };
   }
@@ -957,11 +986,16 @@ const buildRigEnginesService = (
       { label: "Failed", value: String(failedCount) },
       { label: "Timer off", value: String(offCount) },
       { label: "Freshness", value: data.stale ? "Stale" : "Current" },
+      {
+        label: "Snapshot time",
+        value: utcMinuteText(toIsoOrNull(data.generatedAt)),
+      },
     ],
     name: "Rig trading engine timers",
     nextStep,
     reason,
-    since: toIsoOrNull(data.generatedAt),
+    // The snapshot time moves with each push: it is a metric, not the start of the state.
+    since: null,
     state,
     subItems: subItems.slice(0, SUB_ITEM_LIMIT),
   };
@@ -998,18 +1032,83 @@ const RECORD_FEEDS: readonly RecordFeedSpec[] = [
   },
 ];
 
+const NO_FEED_RECORDS: SystemStatusFeedRecords = { count: 0, newestAt: null };
+
 const issueSubItem = (issue: ConnectivityIssue): SystemServiceSubItem => ({
-  // A stored collector error text. Operators already read it on the Connections page.
-  detail: clampText(issue.message, 280),
+  // The message is a stored collector error text. Operators already read it on the Connections
+  // page. The time is the last failure, not the start of the failing state, so it is text here.
+  detail: clampText(
+    `Last failure ${utcMinuteText(dateToIsoOrNull(issue.lastFailureAt))}: ${issue.message}`,
+    280
+  ),
   id: clampText(`issue-${issue.key}`, 120),
   name: clampText(issue.source, 120),
-  since: dateToIsoOrNull(issue.lastFailureAt),
+  since: null,
   state: issue.category === "auth_failed" ? "outage" : "degraded",
 });
 
+type FeedVerdict = Readonly<{
+  nextStep: string;
+  reason: string;
+  state: SystemServiceState;
+}>;
+
+// The state of a record feed whose provider is in the connectivity result. Recorded problems
+// come first; then the feed needs a record of its own that is not older than the limit.
+const recordFeedVerdict = (
+  provider: ConnectivityHealthOutput["providers"][number],
+  records: SystemStatusFeedRecords,
+  newestRecord: string | null,
+  checkedAtMs: number,
+  repositoryName: string
+): FeedVerdict => {
+  // A stored collector summary. Operators already read it on the Connections page.
+  const reason = `${provider.summary} (${plural(records.count, "collector record")} of this feed read)`;
+  if (provider.status === "not_configured") {
+    return {
+      nextStep: "Add the provider credentials to the server configuration",
+      reason,
+      state: "unconfigured",
+    };
+  }
+  if (provider.status === "auth_failed") {
+    return {
+      nextStep: "Rotate the provider credentials, then check /connections",
+      reason,
+      state: "outage",
+    };
+  }
+  if (provider.status === "degraded") {
+    return {
+      nextStep: "Review the failing samples and rate limits on /connections",
+      reason,
+      state: "degraded",
+    };
+  }
+  if (records.count === 0) {
+    return {
+      nextStep: "Check that the collector timer of this feed runs",
+      reason: `The ${repositoryName} repository answered with no collector record of this feed; no result of this feed is recorded`,
+      state: "idle",
+    };
+  }
+  if (
+    newestRecord === null ||
+    checkedAtMs - Date.parse(newestRecord) > FEED_RECORD_MAX_AGE_HOURS * HOUR_MS
+  ) {
+    return {
+      nextStep: "Check that the collector timer of this feed runs",
+      reason: `No collector record in the last ${FEED_RECORD_MAX_AGE_HOURS} hours (newest: ${utcMinuteText(newestRecord)})`,
+      state: "idle",
+    };
+  }
+  return { nextStep: NO_ACTION, reason, state: "operational" };
+};
+
 const buildRecordFeedService = (
   spec: RecordFeedSpec,
-  connectivity: SystemStatusProbe<SystemStatusConnectivitySample>
+  connectivity: SystemStatusProbe<SystemStatusConnectivitySample>,
+  checkedAtMs: number
 ): SystemServiceItem => {
   const base = {
     group: "market_feeds",
@@ -1033,9 +1132,14 @@ const buildRecordFeedService = (
 
   const sample = connectivity.value;
   const repositoryName = spec.repository === "flow" ? "flow" : "OpenBB";
-  const recordCount =
-    spec.repository === "flow" ? sample.flowSampleCount : sample.openbbRunCount;
-  if (recordCount === null) {
+  // Each flow feed reads the records of its own provider, never the sum of the repository.
+  const records =
+    spec.repository === "openbb"
+      ? sample.openbbRuns
+      : sample.flowRecords === null
+        ? null
+        : (sample.flowRecords[spec.providerId] ?? NO_FEED_RECORDS);
+  if (records === null) {
     return {
       ...base,
       metrics: [{ label: "Repository", value: "Not wired" }],
@@ -1053,61 +1157,64 @@ const buildRecordFeedService = (
   const issues = sample.health.issues.filter(
     (issue) => issue.provider === spec.providerId
   );
-  const recordsText = `${plural(recordCount, `recent ${repositoryName} collector record`)} read`;
+  const newestRecord = toIsoOrNull(records.newestAt);
+  const verdict: FeedVerdict =
+    provider === undefined
+      ? {
+          nextStep: "Open /connections to review the feed diagnostics",
+          reason: `The connectivity result has no entry for provider ${spec.providerId}; ${plural(records.count, "collector record")} of this feed read`,
+          state: "not_probed",
+        }
+      : recordFeedVerdict(
+          provider,
+          records,
+          newestRecord,
+          checkedAtMs,
+          repositoryName
+        );
 
-  let state: SystemServiceState = "not_probed";
-  let reason = `The connectivity result has no entry for provider ${spec.providerId}; ${recordsText}`;
-  let nextStep = "Open /connections to review the feed diagnostics";
-  if (provider !== undefined) {
-    // A stored collector summary. Operators already read it on the Connections page.
-    reason = `${provider.summary} (${recordsText})`;
-    if (provider.status === "not_configured") {
-      state = "unconfigured";
-      nextStep = "Add the provider credentials to the server configuration";
-    } else if (provider.status === "auth_failed") {
-      state = "outage";
-      nextStep = "Rotate the provider credentials, then check /connections";
-    } else if (provider.status === "degraded") {
-      state = "degraded";
-      nextStep = "Review the failing samples and rate limits on /connections";
-    } else if (recordCount === 0) {
-      state = "idle";
-      reason = `The ${repositoryName} repository answered with no collector record; no result of this feed is recorded`;
-      nextStep = "Check that the collector timer of this feed runs";
-    } else {
-      state = "operational";
-      nextStep = NO_ACTION;
-    }
+  const metrics: SystemStatusMetric[] = [
+    {
+      label: "Server configuration",
+      value:
+        provider === undefined
+          ? "Not reported by the connectivity result"
+          : provider.configured
+            ? "Present"
+            : "Absent",
+    },
+    { label: "Records read", value: String(records.count) },
+    {
+      label: "Newest record",
+      value: records.count === 0 ? "None read" : utcMinuteText(newestRecord),
+    },
+    { label: "Recorded issues", value: String(issues.length) },
+  ];
+  if (issues.length > 0) {
+    metrics.push({
+      label: "Last failure",
+      value: utcMinuteText(
+        newestIso(issues.map((issue) => dateToIsoOrNull(issue.lastFailureAt)))
+      ),
+    });
   }
 
   return {
     ...base,
-    metrics: [
-      {
-        label: "Server configuration",
-        value:
-          provider === undefined
-            ? "Not reported by the connectivity result"
-            : provider.configured
-              ? "Present"
-              : "Absent",
-      },
-      { label: "Records read", value: String(recordCount) },
-      { label: "Recorded issues", value: String(issues.length) },
-    ],
-    nextStep,
-    reason: clampText(reason, 380),
-    since: newestIso(
-      issues.map((issue) => dateToIsoOrNull(issue.lastFailureAt))
-    ),
-    state,
+    metrics,
+    nextStep: verdict.nextStep,
+    reason: clampText(verdict.reason, 380),
+    // The records report the last failure, not the start of the failing state.
+    since: null,
+    state: verdict.state,
     subItems: issues.slice(0, SUB_ITEM_LIMIT).map(issueSubItem),
   };
 };
 
-// Mirrors the gateway rule of the Portfolio page (`gatewayHealth` in
-// apps/web/src/components/portal/portfolio-monitor-model.ts), in the same order: mode mismatch,
-// gateway starting, gateway disconnected, stale data.
+// The first four steps mirror `monitorHealth` of the Portfolio page
+// (apps/web/src/components/portal/portfolio-monitor-model.ts), in the same order: mode mismatch,
+// gateway starting, gateway disconnected, stale data. The fifth step is a rule of this page only:
+// a live gateway with current data and no stated account mode is degraded.
 const buildIbkrMonitorService = (
   probe: SystemStatusProbe<SystemStatusIbkrMonitorSample>
 ): SystemServiceItem => {
@@ -1796,7 +1903,7 @@ const buildOverall = (
     if (entity.state === "unread") entityTotals.unreadTypes += 1;
   }
 
-  let state: SystemStatusOverall["state"] = "operational";
+  let state: SystemStatusOverallState = "operational";
   let headline: string;
   if (counts.outage > 0) {
     state = "outage";
@@ -1832,7 +1939,11 @@ export const evaluateSystemStatus = (
     buildPriceFreshnessService(input.priceFreshness),
     buildQuantVpsService(input.deployStatus),
     ...RECORD_FEEDS.map((spec) =>
-      buildRecordFeedService(spec, input.connectivity)
+      buildRecordFeedService(
+        spec,
+        input.connectivity,
+        input.checkedAt.getTime()
+      )
     ),
     buildIbkrMonitorService(input.ibkrMonitor),
     buildPortfolioSnapshotService(

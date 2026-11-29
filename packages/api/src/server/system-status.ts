@@ -2,6 +2,7 @@ import { STRATEGIES_MAX_LISTED } from "@darkfactory/db/server";
 import { implement } from "@orpc/server";
 import { Effect } from "effect";
 
+import { flowProviderMeta } from "../connectivity-health.ts";
 import { appContract } from "../contract.ts";
 import type { DeploymentStatusOutput } from "../contracts/agent-ops.ts";
 import type { EnginesStatusOutput } from "../contracts/engines.ts";
@@ -13,6 +14,7 @@ import {
   type SystemStatusConnectivitySample,
   type SystemStatusDeploySample,
   type SystemStatusEntitiesInput,
+  type SystemStatusFeedRecords,
   type SystemStatusIbkrMonitorSample,
   type SystemStatusOpenbbSourcesSample,
   type SystemStatusProbe,
@@ -85,42 +87,53 @@ const sanitizeProbeError = (error: unknown, probeText: string): string =>
     ? `${probeText}: ${error.message}`
     : probeText;
 
-// One semantic event for each failed or late probe: the probe id and the error class name, never
-// the error message. A failed emit never fails the request.
+// One semantic event for each failed or late probe: the probe id and the error class, never the
+// error message. The class is the name of the thrown error, the type name for a rejection that is
+// not an Error, or `ProbeDeadlineError` for a late probe.
+// The event repeats on each request while a probe keeps failing (one for each refresh of each
+// open tab); there is no limit by time.
+// The emit is started and not awaited, so a slow or broken sink never holds the response and
+// never fails the request. The promise goes to the `waitUntil` of the request when the context
+// has one. Without it the emit runs unattended, and a runtime that ends the request with the
+// response may cut it.
 const reportProbeFailure = (
   env: ProbeEnv,
   spec: ProbeSpec,
   errorClass: string,
   durationMs: number
-): Promise<void> => {
-  const events = env.context.semanticEvents;
-  if (events === undefined) return Promise.resolve();
-  return Effect.runPromise(
+): void => {
+  const { semanticEvents, waitUntil } = env.context;
+  if (semanticEvents === undefined) return;
+  const emitted = Effect.runPromise(
     isolateStepEffect(
       async () => {
-        await events.emit({
-          action: "overview",
-          attributes: { errorClass, probeId: spec.id },
-          correlation: {
-            procedure: "systemStatus.overview",
-            requestId: env.context.requestId,
+        await semanticEvents.emit(
+          {
+            action: "overview",
+            attributes: { errorClass, probeId: spec.id },
+            correlation: {
+              procedure: "systemStatus.overview",
+              requestId: env.context.requestId,
+            },
+            durationMs,
+            entityType: "system-status",
+            errorCategory:
+              errorClass === PROBE_DEADLINE_ERROR_CLASS
+                ? "probe-deadline"
+                : "probe-error",
+            eventId: crypto.randomUUID(),
+            name: "system_status.probe_failed",
+            occurredAt: env.clock().toISOString(),
+            outcome: "failure",
+            source: "api",
           },
-          durationMs,
-          entityType: "system-status",
-          errorCategory:
-            errorClass === PROBE_DEADLINE_ERROR_CLASS
-              ? "probe-deadline"
-              : "probe-error",
-          eventId: crypto.randomUUID(),
-          name: "system_status.probe_failed",
-          occurredAt: env.clock().toISOString(),
-          outcome: "failure",
-          source: "api",
-        });
+          waitUntil === undefined ? {} : { waitUntil }
+        );
       },
       () => undefined
     )
   );
+  waitUntil?.(emitted);
 };
 
 type SettledProbe<T> = Readonly<{
@@ -168,7 +181,7 @@ const runProbe = async <T>(
     )
   );
   if (settled.errorClass !== null) {
-    await reportProbeFailure(
+    reportProbeFailure(
       env,
       spec,
       settled.errorClass,
@@ -178,7 +191,46 @@ const runProbe = async <T>(
   return settled.probe;
 };
 
-const storageProbeError = (): Error => new Error("Storage probe failed");
+// The connectivity and price freshness handlers replace a storage error by the error of their
+// failure factory, and the factory gets a text only. So each repository read of these two probes
+// records the class of the error it throws, and the factory gives that name to the replacement:
+// the probe-failed event then names the real class.
+interface SeenFailure {
+  errorClass: string;
+}
+
+const recordingFailure =
+  <Args extends unknown[], Result>(
+    seen: SeenFailure,
+    read: (...args: Args) => Promise<Result>
+  ) =>
+  async (...args: Args): Promise<Result> => {
+    try {
+      return await read(...args);
+    } catch (error) {
+      seen.errorClass = error instanceof Error ? error.name : typeof error;
+      throw error;
+    }
+  };
+
+const storageFailure = (seen: SeenFailure) => (): Error => {
+  const error = new Error("Storage probe failed");
+  error.name = seen.errorClass;
+  return error;
+};
+
+// The count and the newest time of the collector records of one feed.
+const feedRecordsOf = (times: readonly Date[]): SystemStatusFeedRecords => {
+  let newestMs = 0;
+  for (const time of times) {
+    const ms = time.getTime();
+    if (ms > newestMs) newestMs = ms;
+  }
+  return {
+    count: times.length,
+    newestAt: newestMs > 0 ? new Date(newestMs).toISOString() : null,
+  };
+};
 
 const probeConnectivity = (
   env: ProbeEnv
@@ -188,49 +240,75 @@ const probeConnectivity = (
     env,
     { id: "connectivity", text: "Connectivity health storage read failed" },
     async () => {
-      // The connectivity handler returns issues only. The row counts say whether a collector
-      // result exists at all: a feed with no recorded result is not shown as operational.
-      const counts: { flow: number | null; openbb: number | null } = {
-        flow: null,
-        openbb: null,
-      };
+      // The connectivity handler returns issues only. The records of each feed say whether a
+      // collector result exists at all and how old the newest one is: a feed with no record of
+      // its own, or with old records only, is not shown as operational. The flow rows are
+      // counted for each provider with the source rule of the connectivity evaluator.
+      const records: {
+        flow: Record<string, SystemStatusFeedRecords> | null;
+        openbb: SystemStatusFeedRecords | null;
+      } = { flow: null, openbb: null };
+      const seen: SeenFailure = { errorClass: "Error" };
+      const failure = storageFailure(seen);
       const health = await handleConnectivityHealth({
         clock: env.clock,
         config: runtimeConfigOf(env.context),
-        failures: {
-          FORBIDDEN: storageProbeError,
-          STORAGE_ERROR: storageProbeError,
-        },
+        failures: { FORBIDDEN: failure, STORAGE_ERROR: failure },
         flow:
           flow === undefined
             ? undefined
             : {
                 ...flow,
-                recentSamples: async (limitPerSource) => {
-                  const rows = await flow.recentSamples(limitPerSource);
-                  counts.flow = rows.length;
-                  return rows;
-                },
+                recentSamples: recordingFailure(
+                  seen,
+                  async (limitPerSource) => {
+                    const rows = await flow.recentSamples(limitPerSource);
+                    const times: Record<string, Date[]> = {};
+                    for (const row of rows) {
+                      const { provider } = flowProviderMeta(row.source);
+                      const list = times[provider] ?? [];
+                      list.push(row.at);
+                      times[provider] = list;
+                    }
+                    records.flow = Object.fromEntries(
+                      Object.entries(times).map(([provider, list]) => [
+                        provider,
+                        feedRecordsOf(list),
+                      ])
+                    );
+                    return rows;
+                  }
+                ),
               },
-        freshness: openbbFreshness,
+        freshness:
+          openbbFreshness === undefined
+            ? undefined
+            : {
+                ...openbbFreshness,
+                getFreshnessState: recordingFailure(seen, (monitor) =>
+                  openbbFreshness.getFreshnessState(monitor)
+                ),
+              },
         ntfy: env.context.priceAlertsNtfy ?? null,
         openbb:
           openbb === undefined
             ? undefined
             : {
                 ...openbb,
-                latestRuns: async () => {
+                latestRuns: recordingFailure(seen, async () => {
                   const rows = await openbb.latestRuns();
-                  counts.openbb = rows.length;
+                  records.openbb = feedRecordsOf(
+                    rows.map((row) => row.finishedAt)
+                  );
                   return rows;
-                },
+                }),
               },
       });
       return {
         deliveryStateRead: openbbFreshness !== undefined,
-        flowSampleCount: counts.flow,
+        flowRecords: records.flow,
         health,
-        openbbRunCount: counts.openbb,
+        openbbRuns: records.openbb,
       };
     }
   );
@@ -284,15 +362,32 @@ const probePriceFreshness = (
   return runProbe(
     env,
     { id: "price-freshness", text: "Price freshness storage read failed" },
-    () =>
-      handlePriceFreshness({
-        bars: marketBars,
+    () => {
+      const seen: SeenFailure = { errorClass: "Error" };
+      return handlePriceFreshness({
+        bars: {
+          ...marketBars,
+          latestBars: recordingFailure(seen, (timeframe) =>
+            marketBars.latestBars(timeframe)
+          ),
+        },
         clock: env.clock,
         context: env.context,
-        failures: { STORAGE_ERROR: storageProbeError },
-        freshness: openbbFreshness,
-        series: marketDailySeries,
-      })
+        failures: { STORAGE_ERROR: storageFailure(seen) },
+        freshness: {
+          ...openbbFreshness,
+          getFreshnessState: recordingFailure(seen, (monitor) =>
+            openbbFreshness.getFreshnessState(monitor)
+          ),
+        },
+        series: {
+          ...marketDailySeries,
+          latestPoints: recordingFailure(seen, (ids) =>
+            marketDailySeries.latestPoints(ids)
+          ),
+        },
+      });
+    }
   );
 };
 
@@ -367,8 +462,8 @@ const probeEnginesStatus = (
   );
 };
 
-// Keeps five status fields. Balances, positions, orders, executions and PnL do not enter the
-// evaluator. `stale` reads `dataAsOf`, the time of the last IBKR data: `generatedAt` is the clock
+// Reads six status fields (connected, gateway, since, dataAsOf, mode, modeError). Balances,
+// positions, orders, executions and PnL do not enter the evaluator. `stale` reads `dataAsOf`, the time of the last IBKR data: `generatedAt` is the clock
 // of the bridge, which is current whenever the bridge answers.
 const toIbkrSample = (
   snapshot: PortfolioMonitorOutput,

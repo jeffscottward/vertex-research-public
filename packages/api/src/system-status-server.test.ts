@@ -621,8 +621,11 @@ const entityFacts = (result: SystemStatusOverviewOutput, id: string) => {
   return { active, attention, capped, failed, state, total };
 };
 
+// The sink of the probe-failed events with the `waitUntil` of the request. The handler starts an
+// emit and does not await it, so a test awaits `settled()` before it reads the events.
 const semanticEventSink = () => {
   const events: SemanticEvent[] = [];
+  const tasks: Promise<unknown>[] = [];
   const port: SemanticEventPort = {
     emit: vi.fn(async (event: SemanticEvent) => {
       events.push(event);
@@ -633,7 +636,15 @@ const semanticEventSink = () => {
       };
     }),
   };
-  return { events, port };
+  return {
+    events,
+    port,
+    settled: () => Promise.all(tasks),
+    tasks,
+    waitUntil: (task: Promise<unknown>): void => {
+      tasks.push(task);
+    },
+  };
 };
 
 afterEach(() => {
@@ -707,10 +718,31 @@ describe("systemStatus.overview: all wired and healthy", () => {
     expect(repositories.openbbFreshness.getFreshnessState).toHaveBeenCalledWith(
       CONNECTIVITY_ALERT_MONITOR
     );
-    expect(serviceOf(result, "feed-quantdata").metrics).toContainEqual({
+    // Each flow feed counts the records of its own provider: one gex row, one ticks row.
+    expect(serviceOf(result, "feed-quantdata").metrics).toEqual([
+      { label: "Server configuration", value: "Present" },
+      { label: "Records read", value: "1" },
+      { label: "Newest record", value: "2026-11-23 15:59 UTC" },
+      { label: "Recorded issues", value: "0" },
+    ]);
+    expect(serviceOf(result, "feed-ibkr-history").metrics).toContainEqual({
       label: "Records read",
-      value: "2",
+      value: "1",
     });
+    expect(serviceOf(result, "feed-openbb").metrics).toContainEqual({
+      label: "Newest record",
+      value: "2026-11-23 15:00 UTC",
+    });
+    // A snapshot time is a metric; `since` is kept for a start that the source reports.
+    expect(serviceOf(result, "quantvps-stack")).toMatchObject({ since: null });
+    expect(serviceOf(result, "quantvps-stack").metrics).toContainEqual({
+      label: "Snapshot time",
+      value: "2026-11-23 15:59 UTC",
+    });
+    expect(serviceOf(result, "rig-engines")).toMatchObject({ since: null });
+    expect(serviceOf(result, "quantvps-stack").subItems[0]?.since).toBe(
+      before(48 * HOUR_MS).toISOString()
+    );
     expect(serviceOf(result, "feed-ibkr-monitor").since).toBe(
       before(HOUR_MS).toISOString()
     );
@@ -1106,6 +1138,91 @@ describe("systemStatus.overview: nothing wired", () => {
     );
   });
 
+  it("reports a flow feed with no record of its own as idle while the other flow feed is operational", async () => {
+    const repositories = healthyRepositories();
+    // Only QuantData rows are stored; the history collector recorded nothing.
+    vi.mocked(repositories.flow.recentSamples).mockResolvedValue(
+      flowSampleRows([
+        {
+          at: before(60_000),
+          message: null,
+          source: "gex",
+          status: "ok",
+          symbol: "SPY",
+        },
+        {
+          at: before(3 * HOUR_MS),
+          message: null,
+          source: "gex",
+          status: "ok",
+          symbol: "QQQ",
+        },
+        {
+          at: before(2 * HOUR_MS),
+          message: null,
+          source: "options",
+          status: "ok",
+          symbol: "SPY",
+        },
+      ])
+    );
+    const result = await handleSystemStatusOverview(
+      baseContext({
+        marketHistory: WIRED.marketHistory,
+        quantData: WIRED.quantData,
+        repositories: asRepositories({ flow: repositories.flow }),
+      }),
+      { clock: () => NOW }
+    );
+
+    const history = serviceOf(result, "feed-ibkr-history");
+    expect(history.state).toBe("idle");
+    expect(history.metrics).toEqual([
+      { label: "Server configuration", value: "Present" },
+      { label: "Records read", value: "0" },
+      { label: "Newest record", value: "None read" },
+      { label: "Recorded issues", value: "0" },
+    ]);
+    const quantData = serviceOf(result, "feed-quantdata");
+    expect(quantData.state).toBe("operational");
+    expect(quantData.reason).toBe(
+      "Configured; no active feed errors (3 collector records of this feed read)"
+    );
+    expect(quantData.metrics).toEqual([
+      { label: "Server configuration", value: "Present" },
+      { label: "Records read", value: "3" },
+      { label: "Newest record", value: "2026-11-23 15:59 UTC" },
+      { label: "Recorded issues", value: "0" },
+    ]);
+  });
+
+  it("reports a feed whose newest record is older than 96 hours as idle", async () => {
+    const repositories = healthyRepositories();
+    vi.mocked(repositories.openbb.latestRuns).mockResolvedValue([
+      ...openbbRunRows([
+        {
+          error: null,
+          finishedAt: before(97 * HOUR_MS),
+          job: "daily-prices",
+          startedAt: before(98 * HOUR_MS),
+          status: "ok",
+        },
+      ]),
+    ]);
+    const result = await handleSystemStatusOverview(
+      baseContext({
+        repositories: asRepositories({ openbb: repositories.openbb }),
+      }),
+      { clock: () => NOW }
+    );
+
+    expect(serviceOf(result, "feed-openbb")).toMatchObject({
+      reason:
+        "No collector record in the last 96 hours (newest: 2026-11-19 15:00 UTC)",
+      state: "idle",
+    });
+  });
+
   it("reports a feed whose repository answered with no record as idle, never operational", async () => {
     const repositories = healthyRepositories();
     vi.mocked(repositories.flow.recentSamples).mockResolvedValue([]);
@@ -1125,7 +1242,7 @@ describe("systemStatus.overview: nothing wired", () => {
     expect(serviceOf(result, "feed-ibkr-history").state).toBe("idle");
     expect(serviceOf(result, "feed-openbb")).toMatchObject({
       reason:
-        "The OpenBB repository answered with no collector record; no result of this feed is recorded",
+        "The OpenBB repository answered with no collector record of this feed; no result of this feed is recorded",
       state: "idle",
     });
     // The alert state repository is not wired: no delivery state was read.
@@ -1162,16 +1279,16 @@ const failingSetup = () => {
   oddName.name = "odd name; drop table";
   vi.mocked(repositories.backtestRuns.list).mockRejectedValue(oddName);
   vi.mocked(repositories.openbbFreshness.getFreshnessState).mockRejectedValue(
-    new Error("freshness db error")
+    new RangeError("freshness db error")
   );
   vi.mocked(repositories.openbb.latestRuns).mockRejectedValue(
-    new Error("openbb db error")
+    new RangeError("openbb db error")
   );
   vi.mocked(repositories.openbb.lastRunsFor).mockRejectedValue(
     new Error("openbb overdue error")
   );
   vi.mocked(repositories.marketBars.latestBars).mockRejectedValue(
-    new Error("bars boom")
+    new RangeError("bars boom")
   );
   const options = {
     clock: () => NOW,
@@ -1275,9 +1392,11 @@ describe("systemStatus.overview: failed probes", () => {
         ...WIRED,
         repositories: asRepositories(repositories),
         semanticEvents: sink.port,
+        waitUntil: sink.waitUntil,
       }),
       options
     );
+    await sink.settled();
 
     const byProbe = Object.fromEntries(
       sink.events.map((event) => [
@@ -1287,18 +1406,25 @@ describe("systemStatus.overview: failed probes", () => {
     );
     expect(byProbe).toEqual({
       "agent-ops": "TypeError",
-      // A rejection that is not an Error reports its type; a name that is not an identifier
-      // is replaced.
+      // A name that is not an identifier is replaced.
       "backtest-runs": "Error",
-      connectivity: "Error",
+      // The connectivity and price freshness handlers replace the storage error; the event
+      // still names the class of the error that the repository read threw.
+      connectivity: "RangeError",
       "deploy-status": "DeployStatusUpstreamError",
       "engines-status": "LoopbackStatusError",
       "ibkr-monitor": "IbkrMonitorError",
       "openbb-sources": "Error",
-      "price-freshness": "Error",
+      "price-freshness": "RangeError",
+      // A rejection that is not an Error reports its type.
       strategies: "string",
     });
     expect(sink.events).toHaveLength(9);
+    // Each emit gets the `waitUntil` of the request, and each started emit is handed to it.
+    expect(sink.tasks).toHaveLength(9);
+    expect(sink.port.emit).toHaveBeenCalledWith(expect.anything(), {
+      waitUntil: sink.waitUntil,
+    });
     for (const event of sink.events) {
       expect(event).toMatchObject({
         action: "overview",
@@ -1321,8 +1447,47 @@ describe("systemStatus.overview: failed probes", () => {
     }
   });
 
+  it("names the class of a storage error that a reused handler replaces", async () => {
+    class PoolExhaustedError extends Error {
+      override name = "PoolExhaustedError";
+    }
+    const repositories = healthyRepositories();
+    vi.mocked(repositories.flow.recentSamples).mockRejectedValue(
+      "flow rejection text"
+    );
+    vi.mocked(repositories.marketDailySeries.latestPoints).mockRejectedValue(
+      new PoolExhaustedError("series boom")
+    );
+    const sink = semanticEventSink();
+    const result = await handleSystemStatusOverview(
+      baseContext({
+        repositories: asRepositories(repositories),
+        semanticEvents: sink.port,
+        waitUntil: sink.waitUntil,
+      }),
+      { clock: () => NOW }
+    );
+    await sink.settled();
+
+    expect(
+      Object.fromEntries(
+        sink.events.map((event) => [
+          event.attributes?.["probeId"],
+          event.attributes?.["errorClass"],
+        ])
+      )
+    ).toEqual({
+      connectivity: "string",
+      "price-freshness": "PoolExhaustedError",
+    });
+    const serialized = `${JSON.stringify(result)}${JSON.stringify(sink.events)}`;
+    expect(serialized).not.toContain("series boom");
+    expect(serialized).not.toContain("flow rejection text");
+  });
+
   it("answers when the event sink itself fails", async () => {
     const { options, repositories } = failingSetup();
+    const sink = semanticEventSink();
     const emit = vi.fn<SemanticEventPort["emit"]>(async () => {
       throw new Error("sink down");
     });
@@ -1331,13 +1496,62 @@ describe("systemStatus.overview: failed probes", () => {
         ...WIRED,
         repositories: asRepositories(repositories),
         semanticEvents: { emit },
+        waitUntil: sink.waitUntil,
       }),
       options
     );
 
+    // The failure of the sink stays inside the started emit: no task rejects.
+    await expect(sink.settled()).resolves.toHaveLength(9);
     expect(emit).toHaveBeenCalledTimes(9);
     expect(result.overall.state).toBe("outage");
     expect(JSON.stringify(result)).not.toContain("sink down");
+  });
+
+  it("does not wait for a sink that never settles, with and without waitUntil", async () => {
+    const neverSettles = () =>
+      vi.fn<SemanticEventPort["emit"]>(
+        () =>
+          new Promise(() => {
+            // Never settles: a sink that hangs.
+          })
+      );
+
+    const withWaitUntil = failingSetup();
+    const sink = semanticEventSink();
+    const hangingEmit = neverSettles();
+    const result = await handleSystemStatusOverview(
+      baseContext({
+        ...WIRED,
+        repositories: asRepositories(withWaitUntil.repositories),
+        semanticEvents: { emit: hangingEmit },
+        waitUntil: sink.waitUntil,
+      }),
+      withWaitUntil.options
+    );
+    // The response is here while every emit is still pending.
+    expect(result.overall.state).toBe("outage");
+    expect(sink.tasks).toHaveLength(9);
+    await vi.waitFor(() => expect(hangingEmit).toHaveBeenCalledTimes(9));
+    const pending = Symbol("pending");
+    await expect(
+      Promise.race([sink.settled(), Promise.resolve(pending)])
+    ).resolves.toBe(pending);
+
+    // A context without waitUntil: the emit is started and left unattended.
+    const withoutWaitUntil = failingSetup();
+    const unattendedEmit = neverSettles();
+    const second = await handleSystemStatusOverview(
+      baseContext({
+        ...WIRED,
+        repositories: asRepositories(withoutWaitUntil.repositories),
+        semanticEvents: { emit: unattendedEmit },
+      }),
+      withoutWaitUntil.options
+    );
+    expect(second.overall.state).toBe("outage");
+    await vi.waitFor(() => expect(unattendedEmit).toHaveBeenCalledTimes(9));
+    expect(unattendedEmit).toHaveBeenCalledWith(expect.anything(), {});
   });
 
   it("passes the fixed text of a typed upstream error", async () => {
@@ -1372,6 +1586,7 @@ describe("systemStatus.overview: probe deadline", () => {
           strategyLibrary: repositories.strategyLibrary,
         }),
         semanticEvents: sink.port,
+        waitUntil: sink.waitUntil,
       })
     );
     let settled = false;
@@ -1399,6 +1614,7 @@ describe("systemStatus.overview: probe deadline", () => {
       state: "healthy",
       total: 4,
     });
+    await sink.settled();
     expect(sink.events).toHaveLength(1);
     expect(sink.events[0]).toMatchObject({
       attributes: { errorClass: "ProbeDeadlineError", probeId: "strategies" },

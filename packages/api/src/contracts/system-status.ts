@@ -169,7 +169,6 @@ export type SystemServiceState = (typeof SYSTEM_SERVICE_STATES)[number];
 export type SystemServiceGroup = (typeof SYSTEM_SERVICE_GROUPS)[number];
 export type SystemEntityState = (typeof SYSTEM_ENTITY_STATES)[number];
 export type SystemEntityGroup = (typeof SYSTEM_ENTITY_GROUPS)[number];
-export type SystemStatusTone = (typeof SYSTEM_STATUS_TONES)[number];
 export type SystemStatusMetric = z.infer<typeof SystemStatusMetricSchema>;
 export type SystemServiceSubItem = z.infer<typeof SystemServiceSubItemSchema>;
 export type SystemServiceItem = z.infer<typeof SystemServiceItemSchema>;
@@ -188,6 +187,8 @@ export type SystemStatusOverviewOutput = z.infer<
 
 // A failed probe is reported inside a 200 response, as the state of its service or record type.
 // The handler itself throws no storage error, so the contract declares none.
+// The handler never throws `BAD_REQUEST` itself: the entry documents the answer of the input check
+// (the input is an empty strict object) in the OpenAPI document.
 export const SYSTEM_STATUS_API_ERRORS = {
   BAD_REQUEST: { message: "Invalid system status request", status: 400 },
   FORBIDDEN: { message: "Forbidden", status: 403 },

@@ -21,6 +21,7 @@ import {
   type SystemStatusDeployContainer,
   type SystemStatusDeploySample,
   type SystemStatusEntitiesInput,
+  type SystemStatusFeedRecords,
   type SystemStatusIbkrMonitorSample,
   type SystemStatusListSample,
   type SystemStatusProbe,
@@ -85,14 +86,20 @@ const healthOf = (
   ...delivery,
 });
 
+// The records of one feed, as the connectivity probe counts them.
+const feedRecords = (
+  count: number,
+  newestAt: string | null = count === 0 ? null : isoBefore(60_000)
+): SystemStatusFeedRecords => ({ count, newestAt });
+
 const connectivity = (
   overrides: Partial<SystemStatusConnectivitySample> = {}
 ): SystemStatusProbe<SystemStatusConnectivitySample> =>
   ok({
     deliveryStateRead: true,
-    flowSampleCount: 24,
+    flowRecords: { "ibkr-history": feedRecords(8), quantdata: feedRecords(16) },
     health: healthOf(),
-    openbbRunCount: 23,
+    openbbRuns: feedRecords(23, isoBefore(HOUR_MS)),
     ...overrides,
   });
 
@@ -365,10 +372,7 @@ describe("evaluateSystemStatus: overall rule", () => {
   it("names the one operational service in the singular", () => {
     const result = evaluate({
       ...NOTHING_TO_PROBE,
-      connectivity: connectivity({
-        flowSampleCount: null,
-        openbbRunCount: null,
-      }),
+      connectivity: connectivity({ flowRecords: null, openbbRuns: null }),
       deployStatus: unwired("no deploy url"),
       enginesStatus: unwired("no engine url"),
       entities: {
@@ -452,7 +456,10 @@ describe("evaluateSystemStatus: overall rule", () => {
 
   it("is degraded when no service is confirmed operational", () => {
     const result = evaluate({
-      connectivity: connectivity({ flowSampleCount: 0, openbbRunCount: 0 }),
+      connectivity: connectivity({
+        flowRecords: {},
+        openbbRuns: feedRecords(0),
+      }),
       deployStatus: deploy({ containers: [] }),
       enginesStatus: engines([]),
       entities: {
@@ -909,11 +916,13 @@ describe("evaluateSystemStatus: QuantVPS containers", () => {
     expect(service.metrics).toEqual([
       { label: "Running", value: "4/4" },
       { label: "Snapshot age", value: "20 s" },
+      { label: "Snapshot time", value: "2026-11-23 15:59 UTC" },
       { label: "Freshness", value: "Current" },
       { label: "Reported restarts", value: "3" },
       { label: "Log error lines", value: "7" },
     ]);
-    expect(service.since).toBe(isoBefore(20_000));
+    // The snapshot time moves with each push: it is a metric, never the start of the state.
+    expect(service.since).toBeNull();
     expect(
       service.subItems.map((item) => [item.name, item.state, item.detail])
     ).toEqual([
@@ -1140,12 +1149,7 @@ describe("evaluateSystemStatus: rig engine units", () => {
         "Running now (timer on)",
         isoBefore(90_000),
       ],
-      [
-        "timer-off.service",
-        "degraded",
-        "Timer off (service inactive)",
-        isoBefore(60_000),
-      ],
+      ["timer-off.service", "degraded", "Timer off (service inactive)", null],
       [
         "in-order.service",
         "operational",
@@ -1159,6 +1163,7 @@ describe("evaluateSystemStatus: rig engine units", () => {
         { label: "Failed", value: "2" },
         { label: "Timer off", value: "1" },
         { label: "Freshness", value: "Current" },
+        { label: "Snapshot time", value: "2026-11-23 15:59 UTC" },
       ],
       reason: "2 rig engine units failed on the last run",
       state: "outage",
@@ -1195,7 +1200,7 @@ describe("evaluateSystemStatus: rig engine units", () => {
     expect(serviceOf(evaluate(), "rig-engines")).toMatchObject({
       reason:
         "1 rig trading-engine unit read: each runs now or reports a successful last run",
-      since: isoBefore(10_000),
+      since: null,
       state: "operational",
     });
   });
@@ -1247,63 +1252,172 @@ describe("evaluateSystemStatus: recorded feeds", () => {
     expect(history.state).toBe("outage");
     expect(history.metrics).toEqual([
       { label: "Server configuration", value: "Present" },
-      { label: "Records read", value: "24" },
+      { label: "Records read", value: "8" },
+      { label: "Newest record", value: "2026-11-23 15:59 UTC" },
       { label: "Recorded issues", value: "2" },
+      { label: "Last failure", value: "2026-11-23 15:59 UTC" },
     ]);
+    // The records report the last failure, not the start of the failing state: the time is
+    // text and a metric, and `since` is null.
     expect(history.subItems).toEqual([
       {
-        detail: "history HTTP 403",
+        detail: "Last failure 2026-11-23 15:59 UTC: history HTTP 403",
         id: "issue-flow:NQ:depth:auth_failed",
         name: "NQ depth",
-        since: isoBefore(60_000),
+        since: null,
         state: "outage",
       },
       {
-        detail: "history request timed out",
+        detail: "Last failure 2026-11-23 15:59 UTC: history request timed out",
         id: "issue-flow:ES:ticks:unreachable",
         name: "ES ticks",
-        since: isoBefore(60_000),
+        since: null,
         state: "degraded",
       },
     ]);
-    expect(history.since).toBe(isoBefore(60_000));
+    expect(history.since).toBeNull();
 
     expect(serviceOf(result, "feed-quantdata").state).toBe("outage");
     const openbb = serviceOf(result, "feed-openbb");
     expect(openbb.state).toBe("degraded");
     expect(openbb.reason).toBe(
-      "1 degraded feed(s): FRED HTTP 502 (23 recent OpenBB collector records read)"
+      "1 degraded feed(s): FRED HTTP 502 (23 collector records of this feed read)"
     );
-    expect(openbb.since).toBe(isoBefore(HOUR_MS));
+    expect(openbb.since).toBeNull();
+    expect(openbb.metrics).toContainEqual({
+      label: "Last failure",
+      value: "2026-11-23 15:00 UTC",
+    });
     expect(result.overall.state).toBe("outage");
   });
 
-  it("is operational when records were read and none reports a problem", () => {
+  it("is operational when records of the feed were read and none reports a problem", () => {
     const result = evaluate();
 
-    expect(serviceOf(result, "feed-quantdata")).toMatchObject({
+    expect(serviceOf(result, "feed-quantdata")).toEqual({
+      group: "market_feeds",
+      href: "/connections",
+      id: "feed-quantdata",
+      metrics: [
+        { label: "Server configuration", value: "Present" },
+        { label: "Records read", value: "16" },
+        { label: "Newest record", value: "2026-11-23 15:59 UTC" },
+        { label: "Recorded issues", value: "0" },
+      ],
+      name: "QuantData options & flow feed",
       nextStep: "No action needed",
       reason:
-        "Configured; no active feed errors (24 recent flow collector records read)",
+        "Configured; no active feed errors (16 collector records of this feed read)",
       since: null,
       state: "operational",
       subItems: [],
     });
-    expect(serviceOf(result, "feed-openbb").reason).toBe(
-      "Latest recorded ingest runs healthy (23 recent OpenBB collector records read)"
-    );
+    // Each flow feed shows the count of its own provider.
+    expect(serviceOf(result, "feed-ibkr-history")).toMatchObject({
+      reason:
+        "Configured; no active feed errors (8 collector records of this feed read)",
+      state: "operational",
+    });
+    expect(serviceOf(result, "feed-openbb")).toMatchObject({
+      reason:
+        "Latest recorded ingest runs healthy (23 collector records of this feed read)",
+      state: "operational",
+    });
+    expect(serviceOf(result, "feed-openbb").metrics).toContainEqual({
+      label: "Newest record",
+      value: "2026-11-23 15:00 UTC",
+    });
   });
 
-  it("is not configured when the repository of the feed is not wired, never operational", () => {
+  it("is idle for a flow feed with no record of its own, while the other flow feed is operational", () => {
     const result = evaluate({
       connectivity: connectivity({
-        flowSampleCount: null,
-        openbbRunCount: null,
+        flowRecords: { quantdata: feedRecords(16) },
+      }),
+    });
+
+    expect(serviceOf(result, "feed-quantdata").state).toBe("operational");
+    const history = serviceOf(result, "feed-ibkr-history");
+    expect(history).toMatchObject({
+      reason:
+        "The flow repository answered with no collector record of this feed; no result of this feed is recorded",
+      state: "idle",
+    });
+    expect(history.metrics).toEqual([
+      { label: "Server configuration", value: "Present" },
+      { label: "Records read", value: "0" },
+      { label: "Newest record", value: "None read" },
+      { label: "Recorded issues", value: "0" },
+    ]);
+  });
+
+  it("is operational for a newest record of 96 hours and idle for an older one", () => {
+    const atLimit = isoBefore(96 * HOUR_MS);
+    const pastLimit = isoBefore(96 * HOUR_MS + 1);
+    const result = evaluate({
+      connectivity: connectivity({
+        flowRecords: {
+          "ibkr-history": feedRecords(8, pastLimit),
+          quantdata: feedRecords(16, atLimit),
+        },
+        openbbRuns: feedRecords(23, isoBefore(200 * HOUR_MS)),
+      }),
+    });
+
+    expect(serviceOf(result, "feed-quantdata")).toMatchObject({
+      reason:
+        "Configured; no active feed errors (16 collector records of this feed read)",
+      state: "operational",
+    });
+    expect(serviceOf(result, "feed-quantdata").metrics).toContainEqual({
+      label: "Newest record",
+      value: "2026-11-19 16:00 UTC",
+    });
+    expect(serviceOf(result, "feed-ibkr-history")).toMatchObject({
+      nextStep: "Check that the collector timer of this feed runs",
+      reason:
+        "No collector record in the last 96 hours (newest: 2026-11-19 15:59 UTC)",
+      state: "idle",
+    });
+    expect(serviceOf(result, "feed-openbb")).toMatchObject({
+      reason:
+        "No collector record in the last 96 hours (newest: 2026-11-15 08:00 UTC)",
+      state: "idle",
+    });
+  });
+
+  it("is idle when the records carry no readable time", () => {
+    const result = evaluate({
+      connectivity: connectivity({
+        flowRecords: {
+          "ibkr-history": feedRecords(8, "not a date"),
+          quantdata: feedRecords(16, null),
+        },
       }),
     });
 
     for (const id of ["feed-quantdata", "feed-ibkr-history"]) {
+      const feed = serviceOf(result, id);
+      expect(feed).toMatchObject({
+        reason:
+          "No collector record in the last 96 hours (newest: no time reported)",
+        state: "idle",
+      });
+      expect(feed.metrics).toContainEqual({
+        label: "Newest record",
+        value: "no time reported",
+      });
+    }
+  });
+
+  it("is not configured when the repository of the feed is not wired, never operational", () => {
+    const result = evaluate({
+      connectivity: connectivity({ flowRecords: null, openbbRuns: null }),
+    });
+
+    for (const id of ["feed-quantdata", "feed-ibkr-history"]) {
       expect(serviceOf(result, id)).toMatchObject({
+        metrics: [{ label: "Repository", value: "Not wired" }],
         reason:
           "The flow repository is not wired on this server; no collector record of this feed was read",
         state: "unconfigured",
@@ -1318,18 +1432,35 @@ describe("evaluateSystemStatus: recorded feeds", () => {
 
   it("is idle when the repository answered with no record", () => {
     const result = evaluate({
-      connectivity: connectivity({ flowSampleCount: 0, openbbRunCount: 1 }),
+      connectivity: connectivity({
+        flowRecords: {},
+        openbbRuns: feedRecords(1, isoBefore(HOUR_MS)),
+      }),
     });
 
-    expect(serviceOf(result, "feed-quantdata")).toMatchObject({
-      reason:
-        "The flow repository answered with no collector record; no result of this feed is recorded",
-      state: "idle",
-    });
+    for (const id of ["feed-quantdata", "feed-ibkr-history"]) {
+      expect(serviceOf(result, id)).toMatchObject({
+        reason:
+          "The flow repository answered with no collector record of this feed; no result of this feed is recorded",
+        state: "idle",
+      });
+    }
     expect(serviceOf(result, "feed-openbb")).toMatchObject({
       reason:
-        "Latest recorded ingest runs healthy (1 recent OpenBB collector record read)",
+        "Latest recorded ingest runs healthy (1 collector record of this feed read)",
       state: "operational",
+    });
+    expect(
+      serviceOf(
+        evaluate({
+          connectivity: connectivity({ openbbRuns: feedRecords(0) }),
+        }),
+        "feed-openbb"
+      )
+    ).toMatchObject({
+      reason:
+        "The OpenBB repository answered with no collector record of this feed; no result of this feed is recorded",
+      state: "idle",
     });
   });
 
@@ -1345,11 +1476,12 @@ describe("evaluateSystemStatus: recorded feeds", () => {
     expect(serviceOf(quiet, "feed-quantdata")).toMatchObject({
       metrics: [
         { label: "Server configuration", value: "Absent" },
-        { label: "Records read", value: "24" },
+        { label: "Records read", value: "16" },
+        { label: "Newest record", value: "2026-11-23 15:59 UTC" },
         { label: "Recorded issues", value: "0" },
       ],
       reason:
-        "Not configured on this server (QUANTDATA_API_KEY) (24 recent flow collector records read)",
+        "Not configured on this server (QUANTDATA_API_KEY) (16 collector records of this feed read)",
       state: "unconfigured",
     });
 
@@ -1370,7 +1502,7 @@ describe("evaluateSystemStatus: recorded feeds", () => {
       nextStep:
         "Open the details of this row and review the sub-items that report a problem",
       reason:
-        "2 sub-items report a problem. Not configured on this server (VERTEX_HISTORY_URL, VERTEX_DEPLOY_STATUS_TOKEN) (24 recent flow collector records read)",
+        "2 sub-items report a problem. Not configured on this server (VERTEX_HISTORY_URL, VERTEX_DEPLOY_STATUS_TOKEN) (8 collector records of this feed read)",
       state: "degraded",
     });
     const single = evaluate({
@@ -1421,16 +1553,17 @@ describe("evaluateSystemStatus: recorded feeds", () => {
           label: "Server configuration",
           value: "Not reported by the connectivity result",
         },
-        { label: "Records read", value: "24" },
+        { label: "Records read", value: "16" },
+        { label: "Newest record", value: "2026-11-23 15:59 UTC" },
         { label: "Recorded issues", value: "0" },
       ],
       reason:
-        "The connectivity result has no entry for provider quantdata; 24 recent flow collector records read",
+        "The connectivity result has no entry for provider quantdata; 16 collector records of this feed read",
       state: "not_probed",
     });
   });
 
-  it("sends no time for a failure time that is not a date", () => {
+  it("names a failure time that is not a date, and sends no time for it", () => {
     const [issue] = failingHealth.issues;
     if (issue === undefined) throw new Error("no issue");
     const service = serviceOf(
@@ -1446,7 +1579,14 @@ describe("evaluateSystemStatus: recorded feeds", () => {
     );
 
     expect(service.since).toBeNull();
-    expect(service.subItems[0]?.since).toBeNull();
+    expect(service.metrics).toContainEqual({
+      label: "Last failure",
+      value: "no time reported",
+    });
+    expect(service.subItems[0]).toMatchObject({
+      detail: `Last failure no time reported: ${issue.message}`,
+      since: null,
+    });
   });
 });
 
@@ -2095,7 +2235,7 @@ describe("evaluateSystemStatus: record types that were not read", () => {
       withEntities({
         agentOps: failedProbe("Agent operations summary read failed"),
         backtestRuns: unwired("The backtest runs repository is not wired"),
-        strategies: failedProbe("   "),
+        strategies: failedProbe("Strategies list read failed"),
       })
     );
 
@@ -2114,9 +2254,10 @@ describe("evaluateSystemStatus: record types that were not read", () => {
       summary: "Not read: Agent operations summary read failed",
       updatedAt: null,
     });
-    // An empty probe text still gives a definite text.
     expect(facts(result, "strategies")).toEqual(unread);
-    expect(entityOf(result, "strategies").summary).toBe("Not read:");
+    expect(entityOf(result, "strategies").summary).toBe(
+      "Not read: Strategies list read failed"
+    );
     expect(facts(result, "backtest-runs")).toEqual({
       ...unread,
       state: "unconfigured",
@@ -2142,10 +2283,18 @@ describe("evaluateSystemStatus: record types that were not read", () => {
     );
   });
 
-  it("gives a definite text for an empty reason of a service probe", () => {
-    expect(
-      serviceOf(evaluate({ enginesStatus: unwired("") }), "rig-engines").reason
-    ).toBe("No detail reported by source");
+  it("gives a definite text for an overdue source whose stored reason is empty", () => {
+    const service = serviceOf(
+      evaluate({
+        openbbSources: ok({
+          monitoredCount: 24,
+          overdue: [overdueSource({ reason: "" })],
+        }),
+      }),
+      "openbb-sources"
+    );
+
+    expect(service.subItems[0]?.detail).toBe("No detail reported by source");
   });
 });
 
@@ -2244,6 +2393,10 @@ describe("evaluateSystemStatus: times", () => {
     expect(entityOf(result, "strategies").updatedAt).toBe(lastValid);
     const rig = serviceOf(result, "rig-engines");
     expect(rig.since).toBeNull();
+    expect(rig.metrics).toContainEqual({
+      label: "Snapshot time",
+      value: "no time reported",
+    });
     expect(rig.subItems[0]?.since).toBeNull();
     expect(serviceOf(result, "feed-ibkr-monitor").since).toBeNull();
   });
