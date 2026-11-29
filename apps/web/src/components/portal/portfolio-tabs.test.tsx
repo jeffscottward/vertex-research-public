@@ -217,6 +217,7 @@ describe("Portfolio tab", () => {
         "Options",
         "Projection",
         "Vertex orders",
+        "Paper orders",
       ]);
       expect(container.textContent).toContain("Positions (");
       await act(async () => {
@@ -417,6 +418,7 @@ describe("Portfolio tab", () => {
         "Allocation",
         "Options",
         "Projection",
+        "Paper orders",
       ]);
       expect(
         tabNamed(container, "Positions").getAttribute("aria-selected")
@@ -517,6 +519,57 @@ describe("Portfolio tab", () => {
       expect(bar?.className).toContain("sticky");
       expect(bar?.getAttribute("aria-label")).toBe("Portfolio views");
       expect(panel?.textContent).toContain("Positions (");
+    });
+  });
+
+  it("opens the isolated Paper orders tab and persists ?tab=paper", async () => {
+    const paperOrdersGateway = {
+      cancel: vi.fn(),
+      comboPreview: vi.fn(),
+      comboSubmit: vi.fn(),
+      fill: vi.fn(),
+      preview: vi.fn(),
+      reset: vi.fn(),
+      status: vi.fn(async () => ({
+        account: {
+          buyingPower: 100_000,
+          cash: 100_000,
+          identity: "paper" as const,
+          netLiquidation: 100_000,
+          openPositionValue: 0,
+          realizedPnl: 0,
+          reservedCollateral: 0,
+          resetCount: 0,
+          startingCash: 100_000,
+          valuationNote: "Marked at entry · no live IBKR option feed",
+        },
+        fills: [],
+        identity: "paper" as const,
+        orders: [],
+        positions: [],
+      })),
+      submit: vi.fn(),
+    };
+    await withRoot(async (container, root) => {
+      await act(async () =>
+        root.render(
+          <PortfolioTabs
+            gateway={{ snapshot: vi.fn(async () => fixtureSnapshot()) }}
+            operator
+            paperOrdersGateway={paperOrdersGateway}
+            projection={<p>Projection body</p>}
+          />
+        )
+      );
+      await act(async () => {
+        tabNamed(container, "Paper orders").click();
+      });
+      expect(container.querySelector("[data-paper-orders]")).not.toBeNull();
+      expect(paperOrdersGateway.status).toHaveBeenCalledTimes(1);
+      expect(window.location.search).toBe("?tab=paper");
+      expect(window.localStorage.getItem(PORTFOLIO_VIEW_STORAGE_KEY)).toBe(
+        '"paper"'
+      );
     });
   });
 

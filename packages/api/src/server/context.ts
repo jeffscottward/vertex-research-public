@@ -132,6 +132,7 @@ export type ApiContext = Readonly<{
   verifyPassword?: (password: string) => Promise<boolean>;
   // Owner order screen (VERTEX_ORDERS_ENABLED, VERTEX_ORDER_BRIDGE_URL). Absent => disabled, mock only.
   vertexOrders?: VertexOrdersConfig;
+  paperOrdersConfirmSecret?: string;
   // Live IBKR spread quotes for the go-live drafts (bridge POST /quotes, read only). Absent => none.
   goLiveQuotes?: GoLiveQuotesPort;
   // Research assistant (OpenRouter client + session-bound tool caller). Server-only; absent => not wired.
@@ -194,6 +195,7 @@ export type ApiContextDependencies = Readonly<{
   verifyPassword?: (headers: Headers, password: string) => Promise<boolean>;
   // Owner order screen (VERTEX_ORDERS_ENABLED, VERTEX_ORDER_BRIDGE_URL). Absent => disabled, mock only.
   vertexOrders?: VertexOrdersConfig;
+  paperOrdersConfirmSecret?: string;
   // Live IBKR spread quotes for the go-live drafts (bridge POST /quotes, read only). Absent => none.
   goLiveQuotes?: GoLiveQuotesPort;
   assistant?: AssistantDependencies;
@@ -336,6 +338,9 @@ export const createApiContext = (
     ...(dependencies.vertexOrders === undefined
       ? {}
       : { vertexOrders: dependencies.vertexOrders }),
+    ...(dependencies.paperOrdersConfirmSecret === undefined
+      ? {}
+      : { paperOrdersConfirmSecret: dependencies.paperOrdersConfirmSecret }),
     ...(dependencies.goLiveQuotes === undefined
       ? {}
       : { goLiveQuotes: dependencies.goLiveQuotes }),

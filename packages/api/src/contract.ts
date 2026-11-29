@@ -67,6 +67,7 @@ import { marketRegimeContract } from "./contracts/market-regime.ts";
 import { ibkrRecoveryContract } from "./contracts/ibkr-recovery.ts";
 import { nautilusArmContract } from "./contracts/nautilus-arm.ts";
 import { vertexOrdersContract } from "./contracts/vertex-orders.ts";
+import { paperOrdersContract } from "./contracts/paper-orders.ts";
 import { assistantContract } from "./contracts/assistant.ts";
 import { generatedFeatureContracts } from "./generated/contract-registry.ts";
 
@@ -362,6 +363,7 @@ export const appContract = {
   ibkrRecovery: ibkrRecoveryContract,
   nautilusArm: nautilusArmContract,
   vertexOrders: vertexOrdersContract,
+  paperOrders: paperOrdersContract,
   assistant: assistantContract,
 };
 

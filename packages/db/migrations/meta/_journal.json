@@ -743,6 +743,13 @@
       "when": 1795899840255,
       "tag": "0105_openbb_lse_data_gap_feeds",
       "breakpoints": true
+    },
+    {
+      "idx": 106,
+      "version": "7",
+      "when": 1795899840256,
+      "tag": "0106_vertex_paper_orders",
+      "breakpoints": true
     }
   ]
 }
