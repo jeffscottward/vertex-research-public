@@ -11,6 +11,8 @@
 # 2026-11-05 (sec-20 items 1 and 7): Better Auth and the contact throttle key on
 #  cf-connecting-ip and no Cloudflare is in front, so the proxy overwrites that header
 #  with the peer address; the CSP adds object-src, base-uri and form-action.
+# The fallback CSP equals BASE_CSP in apps/web/src/security-headers.ts;
+#  infra/quantvps/caddyfile.test.ts compares the two.
 # 2026-11-05 (public repository): the host values are server-side config, never committed.
 #  Caddy reads VERTEX_TAILNET_HOST (the MagicDNS name) and VERTEX_TAILNET_IPV4 (the VPS
 #  tailnet IPv4) from its environment when it loads this file; the container gets them
@@ -35,7 +37,7 @@ https://{$VERTEX_TAILNET_HOST:unset-vertex-tailnet-host.invalid}:3451 {
     X-Frame-Options "DENY"
     # "?" sets the fallback only when the app sent none: app pages carry a
     # per-request script nonce that this static value must not replace.
-    ?Content-Security-Policy "frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'"
+    ?Content-Security-Policy "default-src 'self'; connect-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self'; worker-src 'self'; frame-src 'none'; media-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'"
     Referrer-Policy "strict-origin-when-cross-origin"
     -Server
   }

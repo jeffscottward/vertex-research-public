@@ -1,0 +1,159 @@
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  width="960"
+  height="420"
+  viewBox="0 0 960 420"
+  font-family="Manrope, Public Sans, sans-serif"
+  role="img"
+>
+  <title>
+    Before and after: exec engine restarts wait until no order is in flight
+  </title>
+  <rect width="960" height="420" fill="#0f1115" />
+  <text
+    x="480"
+    y="38"
+    fill="#e8e3d3"
+    font-size="22"
+    font-weight="700"
+    text-anchor="middle"
+  >
+    Exec engine restart: before vs after
+  </text>
+  <!-- before -->
+  <rect
+    x="24"
+    y="64"
+    width="420"
+    height="330"
+    rx="14"
+    fill="#171a21"
+    stroke="#5a2d2d"
+  />
+  <text
+    x="234"
+    y="96"
+    fill="#f08a8a"
+    font-size="18"
+    font-weight="700"
+    text-anchor="middle"
+  >
+    BEFORE
+  </text>
+  <circle cx="90" cy="170" r="34" fill="#232833" stroke="#8a8f9c" />
+  <text x="90" y="176" fill="#e8e3d3" font-size="13" text-anchor="middle">
+    restart
+  </text>
+  <path d="M128 170 H300" stroke="#f08a8a" stroke-width="3" />
+  <polygon points="300,162 316,170 300,178" fill="#f08a8a" />
+  <rect
+    x="320"
+    y="138"
+    width="100"
+    height="64"
+    rx="10"
+    fill="#2a1d1d"
+    stroke="#f08a8a"
+  />
+  <text x="370" y="166" fill="#f08a8a" font-size="13" text-anchor="middle">
+    engine
+  </text>
+  <text x="370" y="184" fill="#f08a8a" font-size="13" text-anchor="middle">
+    down
+  </text>
+  <text x="234" y="248" fill="#c9c3b3" font-size="14" text-anchor="middle">
+    any time, no check:
+  </text>
+  <text x="234" y="272" fill="#c9c3b3" font-size="14" text-anchor="middle">
+    an order being sent can lose its status
+  </text>
+  <text x="234" y="330" fill="#f08a8a" font-size="34" text-anchor="middle">
+    ⚠
+  </text>
+  <!-- after -->
+  <rect
+    x="516"
+    y="64"
+    width="420"
+    height="330"
+    rx="14"
+    fill="#171a21"
+    stroke="#2d5a3a"
+  />
+  <text
+    x="726"
+    y="96"
+    fill="#8ad9a0"
+    font-size="18"
+    font-weight="700"
+    text-anchor="middle"
+  >
+    AFTER
+  </text>
+  <circle cx="568" cy="160" r="28" fill="#232833" stroke="#d4b25a" />
+  <text x="568" y="166" fill="#d4b25a" font-size="20" text-anchor="middle">
+    🕓
+  </text>
+  <text x="568" y="208" fill="#c9c3b3" font-size="11" text-anchor="middle">
+    16:00-07:00 ET
+  </text>
+  <path d="M598 160 H624" stroke="#d4b25a" stroke-width="3" />
+  <circle cx="656" cy="160" r="28" fill="#232833" stroke="#d4b25a" />
+  <text x="656" y="166" fill="#d4b25a" font-size="20" text-anchor="middle">
+    📒
+  </text>
+  <text x="656" y="208" fill="#c9c3b3" font-size="11" text-anchor="middle">
+    engine ledger
+  </text>
+  <path d="M686 160 H712" stroke="#d4b25a" stroke-width="3" />
+  <circle cx="744" cy="160" r="28" fill="#232833" stroke="#d4b25a" />
+  <text x="744" y="166" fill="#d4b25a" font-size="20" text-anchor="middle">
+    🏦
+  </text>
+  <text x="744" y="208" fill="#c9c3b3" font-size="11" text-anchor="middle">
+    IBKR open (GTC)
+  </text>
+  <path d="M774 160 H800" stroke="#d4b25a" stroke-width="3" />
+  <polygon points="800,152 816,160 800,168" fill="#d4b25a" />
+  <rect
+    x="822"
+    y="132"
+    width="96"
+    height="56"
+    rx="10"
+    fill="#1d2a21"
+    stroke="#8ad9a0"
+  />
+  <text x="870" y="165" fill="#8ad9a0" font-size="13" text-anchor="middle">
+    restart ✓
+  </text>
+  <path
+    d="M656 228 V268"
+    stroke="#f08a8a"
+    stroke-width="2"
+    stroke-dasharray="5 4"
+  />
+  <rect
+    x="586"
+    y="270"
+    width="140"
+    height="44"
+    rx="10"
+    fill="#2a1d1d"
+    stroke="#f08a8a"
+  />
+  <text x="656" y="297" fill="#f08a8a" font-size="13" text-anchor="middle">
+    order in flight
+  </text>
+  <path d="M726 292 H790" stroke="#c9c3b3" stroke-width="2" />
+  <polygon points="790,286 802,292 790,298" fill="#c9c3b3" />
+  <text x="862" y="288" fill="#c9c3b3" font-size="13" text-anchor="middle">
+    wait, retry
+  </text>
+  <text x="862" y="306" fill="#c9c3b3" font-size="13" text-anchor="middle">
+    exit 3 + reason
+  </text>
+  <text x="726" y="362" fill="#8a8f9c" font-size="12" text-anchor="middle">
+    read-only checks · unknown = blocked · never touches ib-gateway
+  </text>
+</svg>

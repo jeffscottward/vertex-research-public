@@ -14,6 +14,7 @@ import {
 import {
   type ApiContextDependencies,
   bridgeQuotesReaderFor,
+  bufferBoundedRequest,
   createApiContext,
   createVertexLocalSetupService,
   createVertexPlatformRequestDependencies,
@@ -48,7 +49,7 @@ import {
 import { createSemanticEventFanout } from "@darkfactory/observability/server/fanout";
 import { initializeTelemetry } from "@darkfactory/observability/server/otel";
 
-import { bufferBoundedRequest } from "../../../../lib/bounded-request-body.ts";
+import { withApiSecurityHeaders } from "../../../../lib/api-security-headers.ts";
 import { resolveE2eAssistantModelOverride } from "../../../../lib/e2e-fixtures.ts";
 import { resolveEmailPreviewOptions } from "../../../../lib/email-preview-options.ts";
 import { createVertexObjectsForScope } from "../../../../lib/server-vertex-objects.ts";
@@ -519,9 +520,11 @@ export const handleOrpcRuntimeRequest = async (
   });
 };
 
-const handleOrpc = (request: Request): Promise<Response> => {
-  return handleOrpcRuntimeRequest(request, workerWaitUntil);
-};
+// Internal dispatch calls handleOrpcRuntimeRequest directly; only the route exports add the API
+// response headers. A header the handler set (the private chat Referrer-Policy) is kept.
+const handleOrpc = withApiSecurityHeaders((request) =>
+  handleOrpcRuntimeRequest(request, workerWaitUntil)
+);
 
 export const GET = handleOrpc;
 export const POST = handleOrpc;

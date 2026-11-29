@@ -52,6 +52,8 @@ When `completeMany` fails with a network error or a 5xx answer, the worker tries
 
 The agent key limiter (better-auth api-key plugin, `rate_limit_max` 600 and `rate_limit_time_window` 60000 on the key row) counts accepted requests per key. It resets the count only when more than 60 s passed since the last accepted request on that key; a gap of exactly 60 s does not reset it. It is not 600 per minute: clients that call the key at least once every 60 s never reset it, so the key refuses every request after 600 accepted ones until more than 60 s pass without an accepted request. On 2026-11-05 the worker (3 s polling) and the QuantVPS Autopilot tick (1/min) shared one key: after 600 requests (30 min) the next 19 requests of the worker and the tick got HTTP 429. A unit test of the plugin with these settings shows the same numbers (`packages/auth/src/agent-key-rate-limit.test.ts`).
 
+MCP (`/api/mcp`): a forwarded tool call costs one unit; any other MCP request costs one unit (a batch that holds both kinds pays one unit for each forwarded tool call and one more for the rest).
+
 The worker therefore:
 
 - Backs off when idle: 3 s after an empty claim, then 6, 12 and 24 s up to `VERTEX_WORKER_IDLE_MAX_MS` (45 s). A claim that returns work resets the wait to 3 s.
