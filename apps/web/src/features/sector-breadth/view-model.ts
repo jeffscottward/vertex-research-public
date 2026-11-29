@@ -3,9 +3,10 @@
 // the footer. Colours are theme tokens mixed at 45% or less, as in the options heatmap, so the
 // printed number keeps its contrast in light, dark and every palette.
 // Used by: apps/web/src/components/portal/sector-breadth-calendar.tsx. Research only: no order path.
-import type {
-  SectorBreadthCalendar,
-  SectorBreadthCell,
+import {
+  type SectorBreadthCalendar,
+  type SectorBreadthCell,
+  sectorBreadthMinEligible,
 } from "@darkfactory/api";
 
 export const SECTOR_BREADTH_BANDS = [
@@ -66,7 +67,7 @@ export const cellText = (
   if (cell.status === "ok")
     return `${head}: ${cell.value}% above the 20-day average (${cell.above} of ${cell.eligible} eligible, ${cell.members} members)`;
   if (cell.status === "low-coverage")
-    return `${head}: not enough prices, ${cell.eligible} of ${cell.members} members (needs ${Math.ceil((9 * cell.members) / 10)})`;
+    return `${head}: not enough prices, ${cell.eligible} of ${cell.members} members (needs ${sectorBreadthMinEligible(cell.members)})`;
   return `${head}: no stored prices`;
 };
 
@@ -165,11 +166,6 @@ export const dataDateText = (calendar: SectorBreadthCalendar): string =>
     ? "No session in the window has prices for every sector yet"
     : `Data through ${calendar.asOf}`;
 
-export const lastRunText = (calendar: SectorBreadthCalendar): string =>
-  calendar.lastRun === null
-    ? "No collection run recorded yet"
-    : `Last run ${calendar.lastRun.at.slice(0, 16).replace("T", " ")} UTC: ${calendar.lastRun.status}. ${calendar.lastRun.summary}`;
-
 const NEW_YORK_DAY = new Intl.DateTimeFormat("en-CA", {
   day: "2-digit",
   month: "2-digit",
@@ -179,6 +175,19 @@ const NEW_YORK_DAY = new Intl.DateTimeFormat("en-CA", {
 
 /** YYYY-MM-DD in New York of an ISO time, like every session date on the card. */
 const newYorkDay = (iso: string): string => NEW_YORK_DAY.format(new Date(iso));
+
+const NEW_YORK_TIME = new Intl.DateTimeFormat("en-GB", {
+  hour: "2-digit",
+  hourCycle: "h23",
+  minute: "2-digit",
+  timeZone: "America/New_York",
+});
+
+export const lastRunText = (calendar: SectorBreadthCalendar): string => {
+  if (calendar.lastRun === null) return "No collection run recorded yet";
+  const { at, status, summary } = calendar.lastRun;
+  return `Last run ${newYorkDay(at)} ${NEW_YORK_TIME.format(new Date(at))} ET: ${status}. ${summary}`;
+};
 
 export const footerText = (calendar: SectorBreadthCalendar): string => {
   const { membership } = calendar;

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { sectorBreadthMinEligible } from "./contracts/sector-breadth.ts";
 import { SECTOR_ROTATION_SECTORS } from "./contracts/sector-rotation.ts";
 import {
   calendarSessions,
@@ -10,7 +11,6 @@ import {
   type MembershipRow,
   memberDays,
   membershipSha256Input,
-  minEligible,
   parseSp500Wikitext,
   type SectorKey,
   targetSession,
@@ -293,7 +293,7 @@ describe("sessions and freshness", () => {
 
 describe("cells", () => {
   it("needs 90% of the members, rounded up", () => {
-    expect([0, 10, 20, 21, 60, 76].map(minEligible)).toEqual([
+    expect([0, 10, 20, 21, 60, 76].map(sectorBreadthMinEligible)).toEqual([
       0, 9, 18, 19, 54, 69,
     ]);
   });

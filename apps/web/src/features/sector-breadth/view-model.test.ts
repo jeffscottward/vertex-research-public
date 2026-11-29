@@ -138,7 +138,7 @@ describe("calendar texts", () => {
       "No session in the window has prices for every sector yet"
     );
     expect(lastRunText(calendar)).toBe(
-      "Last run 2026-10-30 20:00 UTC: complete. 503 of 503 due members read, 0 failed, 0 not reached"
+      "Last run 2026-10-30 16:00 ET: complete. 503 of 503 due members read, 0 failed, 0 not reached"
     );
     expect(lastRunText({ ...calendar, lastRun: null })).toBe(
       "No collection run recorded yet"

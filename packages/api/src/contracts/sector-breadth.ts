@@ -11,6 +11,10 @@ import { SECTOR_ROTATION_SECTORS } from "./sector-rotation.ts";
 
 /** Columns of the calendar: the NYSE sessions that end at the target session. */
 export const SECTOR_BREADTH_CALENDAR_SESSIONS = 65;
+
+/** Eligible members a cell needs for a value: 90% of the sector's members, rounded up. */
+export const sectorBreadthMinEligible = (members: number): number =>
+  Math.ceil((9 * members) / 10);
 /** Failed members one collect run lists by name. */
 export const SECTOR_BREADTH_MAX_FAILURES = 50;
 export const SECTOR_BREADTH_BUDGET_MS = {

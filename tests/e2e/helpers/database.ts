@@ -162,7 +162,8 @@ const seedSectorRotation = async (database: Database): Promise<void> => {
  */
 const seedSectorBreadth = async (database: Database): Promise<void> => {
   const now = new Date();
-  const today = now.toISOString().slice(0, 10);
+  const dayOf = (back: number) =>
+    new Date(now.getTime() - back * 86_400_000).toISOString().slice(0, 10);
   const repository = createSectorBreadthRepository(database);
   const rows = E2E_SECTOR_QUADRANTS.map(([sector]) => ({
     sector,
@@ -170,7 +171,8 @@ const seedSectorBreadth = async (database: Database): Promise<void> => {
   }));
   await repository.acceptMembership({
     at: now,
-    day: today,
+    // The list starts on the oldest seeded day, so no seeded session is a backfill.
+    day: dayOf(13),
     revisionId: 1,
     rows,
     sha256: "e".repeat(64),
@@ -183,9 +185,7 @@ const seedSectorBreadth = async (database: Database): Promise<void> => {
         close: 100 + index,
         fetchedAt: now,
         sector: row.sector,
-        session: new Date(now.getTime() - back * 86_400_000)
-          .toISOString()
-          .slice(0, 10),
+        session: dayOf(back),
         sma20: 100,
         symbol: row.symbol,
       }))

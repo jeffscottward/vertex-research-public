@@ -4,6 +4,7 @@
 // Used by: packages/api/src/server/sector-breadth.ts.
 // Research only: a cell describes past closes; nothing here places, routes or sizes an order.
 // See: docs/vertex-rebuild/designs/sector-breadth-heat-calendar/design.md, docs/vertex-rebuild/sector-rotation.md.
+import { sectorBreadthMinEligible } from "./contracts/sector-breadth.ts";
 import { SECTOR_ROTATION_SECTORS } from "./contracts/sector-rotation.ts";
 import {
   isNyseTradingDay,
@@ -249,10 +250,6 @@ export const calendarSessions = (target: string, count: number): string[] => {
   return out.reverse();
 };
 
-/** The smallest eligible count that gives a cell a value: 90% of the members, rounded up. */
-export const minEligible = (members: number): number =>
-  Math.ceil((9 * members) / 10);
-
 export type BreadthCounts = Readonly<{
   above: number;
   eligible: number;
@@ -266,7 +263,7 @@ export const cellOf = (
   counts: BreadthCounts
 ): Readonly<{ status: BreadthCellStatus; value: number | null }> => {
   if (counts.eligible === 0) return { status: "no-data", value: null };
-  if (counts.eligible < minEligible(counts.members))
+  if (counts.eligible < sectorBreadthMinEligible(counts.members))
     return { status: "low-coverage", value: null };
   return {
     status: "ok",
