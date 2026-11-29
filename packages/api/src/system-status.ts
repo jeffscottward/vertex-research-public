@@ -756,20 +756,27 @@ const classifyDeployContainer = (
       state: "outage",
     };
   }
-  const since = toIsoOrNull(container.startedAt);
+  const startedAt = toIsoOrNull(container.startedAt);
+  // A healthcheck turns unhealthy and healthy again, and an OOM kill hits a process, without a
+  // restart; Docker reports no time for either. The start time is text in the detail, never
+  // the start of the state of a running container.
+  const runningText =
+    startedAt === null
+      ? "Running, start time not reported"
+      : `Running since ${utcMinuteText(startedAt)}`;
   if (container.oomKilled) {
     return {
       ...item,
-      detail: "Running; Docker reports an OOM kill",
-      since,
+      detail: `${runningText}; Docker reports an OOM kill`,
+      since: null,
       state: "outage",
     };
   }
   if (container.health === "unhealthy") {
     return {
       ...item,
-      detail: "Running; the Docker healthcheck reports unhealthy",
-      since,
+      detail: `${runningText}; the Docker healthcheck reports unhealthy`,
+      since: null,
       state: "outage",
     };
   }
@@ -781,15 +788,38 @@ const classifyDeployContainer = (
       ? "no log read"
       : plural(container.logErrorLines, "log error line"),
   ].join(", ");
+  const health =
+    container.health ?? container.status ?? "health and status not reported";
   return {
     ...item,
     detail: clampText(
-      `Running (${container.health ?? container.status ?? "health and status not reported"}); ${counters}`,
+      startedAt === null
+        ? `Running (${health}), start time not reported; ${counters}`
+        : `Running since ${utcMinuteText(startedAt)} (${health}); ${counters}`,
       280
     ),
-    since,
+    since: null,
     state: "operational",
   };
+};
+
+// A sum over the containers whose value was read, with the count of those containers. A value
+// that was not read never counts as 0, and no value read prints `noneText`, never 0.
+const readSumText = (
+  values: readonly (number | null)[],
+  readText: string,
+  noneText: string
+): string => {
+  let sum = 0;
+  let read = 0;
+  for (const value of values) {
+    if (value === null) continue;
+    sum += value;
+    read += 1;
+  }
+  return read === 0
+    ? noneText
+    : `${sum} in ${read} of ${values.length} ${readText}`;
 };
 
 const buildQuantVpsService = (
@@ -819,12 +849,8 @@ const buildQuantVpsService = (
   ).length;
   const total = data.containers.length;
   let runningCount = 0;
-  let restarts = 0;
-  let logErrorLines = 0;
   for (const container of data.containers) {
     if (container.running) runningCount += 1;
-    restarts += container.restartCount ?? 0;
-    logErrorLines += container.logErrorLines ?? 0;
   }
 
   let state: SystemServiceState = "operational";
@@ -861,8 +887,22 @@ const buildQuantVpsService = (
         value: utcMinuteText(toIsoOrNull(data.snapshotGeneratedAt)),
       },
       { label: "Freshness", value: data.snapshotStale ? "Stale" : "Current" },
-      { label: "Reported restarts", value: String(restarts) },
-      { label: "Log error lines", value: String(logErrorLines) },
+      {
+        label: "Reported restarts",
+        value: readSumText(
+          data.containers.map((container) => container.restartCount),
+          "containers reporting",
+          "Not reported"
+        ),
+      },
+      {
+        label: "Log error lines",
+        value: readSumText(
+          data.containers.map((container) => container.logErrorLines),
+          "logs read",
+          "No log read"
+        ),
+      },
     ],
     name: "QuantVPS execution stack",
     nextStep,
@@ -883,7 +923,15 @@ const classifyEngineUnit = (engine: EngineStatus): SystemServiceSubItem => {
     name: clampText(engine.unit, 120),
   };
   const lastRun = toIsoOrNull(engine.lastRunAt);
-  const lastExitOrRun = toIsoOrNull(engine.lastExitAt) ?? lastRun;
+  const lastExit = toIsoOrNull(engine.lastExitAt);
+  // The last exit or run is the time of one run. A failure or a run of successes may have
+  // started on an earlier run, so the time is text in the detail, never the start of the state.
+  const lastRunText =
+    lastExit === null
+      ? lastRun === null
+        ? "no exit or run time reported"
+        : `last run ${utcMinuteText(lastRun)}`
+      : `last exit ${utcMinuteText(lastExit)}`;
 
   if (engine.serviceState === "failed" || engine.result !== "success") {
     const exit =
@@ -893,10 +941,10 @@ const classifyEngineUnit = (engine: EngineStatus): SystemServiceSubItem => {
     return {
       ...item,
       detail: clampText(
-        `Failed (service ${engine.serviceState}, result ${engine.result}, ${exit})`,
+        `Failed (service ${engine.serviceState}, result ${engine.result}, ${exit}); ${lastRunText}`,
         280
       ),
-      since: lastExitOrRun,
+      since: null,
       state: "outage",
     };
   }
@@ -922,8 +970,8 @@ const classifyEngineUnit = (engine: EngineStatus): SystemServiceSubItem => {
   }
   return {
     ...item,
-    detail: "Timer on; the last run succeeded",
-    since: lastExitOrRun,
+    detail: `Timer on; the last run succeeded; ${lastRunText}`,
+    since: null,
     state: "operational",
   };
 };
@@ -1092,9 +1140,17 @@ const recordFeedVerdict = (
       state: "idle",
     };
   }
+  if (newestRecord === null) {
+    // The real repositories always return a date; a source that does not is named, not hidden.
+    return {
+      nextStep: "Check that the collector of this feed writes a record time",
+      reason: `${plural(records.count, "collector record")} of this feed read, none with a readable time`,
+      state: "idle",
+    };
+  }
   if (
-    newestRecord === null ||
-    checkedAtMs - Date.parse(newestRecord) > FEED_RECORD_MAX_AGE_HOURS * HOUR_MS
+    checkedAtMs - Date.parse(newestRecord) >
+    FEED_RECORD_MAX_AGE_HOURS * HOUR_MS
   ) {
     return {
       nextStep: "Check that the collector timer of this feed runs",
@@ -1238,9 +1294,14 @@ const buildIbkrMonitorService = (
   const data = probe.value;
   const modeText =
     data.mode ?? `not stated (${data.modeError ?? "no reason reported"})`;
+  const gatewaySince = toIsoOrNull(data.since);
   let state: SystemServiceState = "operational";
   let reason = `Gateway live (${modeText} account); the last IBKR data is at most ${data.staleAfterSeconds} s old`;
   let nextStep = NO_ACTION;
+  // `data.since` is the start of the gateway state. It is the start of the shown state only when
+  // the gateway state alone decides it (connecting, disconnected). A mode problem, stale data or
+  // their end may come after the gateway start, so the other states have no `since`.
+  let gatewayStateShown = false;
   if (data.modeError === "mismatch") {
     state = "outage";
     reason =
@@ -1249,10 +1310,12 @@ const buildIbkrMonitorService = (
       "Open /portfolio and check the IBKR gateway trading mode before any session";
   } else if (data.gateway === "starting") {
     state = "degraded";
+    gatewayStateShown = true;
     reason = "The IBKR gateway is connecting; the bridge retries";
     nextStep = "Open /portfolio to follow the gateway connection";
   } else if (data.gateway === "disconnected" || !data.connected) {
     state = "outage";
+    gatewayStateShown = true;
     reason = "The IBKR gateway is disconnected; the bridge retries";
     nextStep =
       "Open /portfolio for the gateway state and the human recovery step";
@@ -1274,11 +1337,12 @@ const buildIbkrMonitorService = (
       { label: "Gateway", value: data.gateway },
       { label: "Account mode", value: clampText(modeText, 120) },
       { label: "Freshness", value: data.stale ? "Stale" : "Current" },
+      { label: "Gateway state since", value: utcMinuteText(gatewaySince) },
     ],
     name: "IBKR read-only monitor",
     nextStep,
     reason,
-    since: toIsoOrNull(data.since),
+    since: gatewayStateShown ? gatewaySince : null,
     state,
     subItems: [],
   };
