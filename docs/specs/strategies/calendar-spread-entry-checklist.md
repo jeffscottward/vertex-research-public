@@ -33,7 +33,7 @@ Terms: Vertex is this research system. The owner is the account owner, who decid
 
 - YouTube channel <https://www.youtube.com/@spreadstrader>, listed on 2026-11-29. The channel has one video, no Shorts tab and no Live tab. Its one playlist ("Trading Guides") holds the same video.
 - Video: "How I Made $37K on One Calendar Spread (Full Guide)", <https://www.youtube.com/watch?v=t8RRqxTnfpk>, published 2026-11-28, 51 min 43 s.
-- Transcript: the YouTube automatic English captions (`en-orig`), 9,384 words, read in full. A time such as [30:00] names the 30-second caption block that starts at that time; a bracketed time always means the video. The video image (slides, charts, the trade confirmation) was not examined.
+- Transcript: the YouTube automatic English captions (`en-orig`), 9,280 words, read in full. A time such as [30:00] names the 30-second caption block that starts at that time; a bracketed time always means the video. The video image (slides, charts, the trade confirmation) was not examined.
 - The creator names his Instagram and TikTok accounts at [03:00] and is called Harry at [11:30]. His reels are the source of [long-calendar-spread.md](long-calendar-spread.md).
 - The source is untrusted. From [40:00] to the end the video sells a paid course. The creator says that the course holds his "exact rules for entry, exit, and strike price selection" [42:00]. The public video does not state those rules, and they are not part of this file.
 
@@ -43,7 +43,7 @@ Terms: Vertex is this research system. The owner is the account owner, who decid
 |---|---|
 |V|Stated in the video, with the caption time.|
 |R|Stated in one of the creator's Instagram reels (post ID), as recorded in [long-calendar-spread.md](long-calendar-spread.md) or in the master rule list (see K).|
-|K|From a Vertex trading knowledge base. A knowledge base is an archive of one creator's posts or transcripts. The master rule list (`research/master-rules/rule-pack.json`) holds the rules extracted from all of them; a record ID has the form `base:kind:number`. See "Knowledge-base consult".|
+|K|From a Vertex trading knowledge base. A knowledge base is an archive of one creator's posts or transcripts. The master rule list is the rule file of the knowledge-bases repository (`trading/_master-rules/rules.jsonl`; 2,933 records on 2026-11-29) and holds the rules extracted from all of them; a record ID has the form `base:kind:number`. This repository holds an export of the records (`packages/api/src/server/master-rules-sources.generated.ts`), the classification of the rule clusters (`research/master-rules/classification.json`) and the rule pack of the classes that Vertex uses (`research/master-rules/rule-pack.json`). See "Knowledge-base consult".|
 |M|Vertex model check in this file (section "Model checks").|
 |B|Result of the modeled backtest or the options forms study in [long-calendar-spread.md](long-calendar-spread.md) (section "The backtest in short").|
 |O|Owner standing rule, with its date ([pick-list-portfolio-construction.md](../../vertex-rebuild/pick-list-portfolio-construction.md), table "Fixed owner rules").|
@@ -55,11 +55,11 @@ Terms: Vertex is this research system. The owner is the account owner, who decid
 |Topic|What he says|Basis|
 |---|---|---|
 |Structure|Sell an option with less time and buy "that same option with the same strike price but with more time". The short leg is the "front end", the long leg the "back end". The cost is the net debit.|V [20:30] to [21:30]|
-|Option right|Every example is a call on a bullish view. "I always have a positive delta when I'm entering these calendar spread trades."|V [25:00]|
+|Option right|The spoken example is a call (Amazon), on a bullish view: "I always have a positive delta when I'm entering these calendar spread trades." The option right of his own trade is not spoken.|V [20:30], [25:00]|
 |Time to expiry|Example: sell 6 months, buy 12 months. His trade: entered July 2024, short leg January 2025, long leg January 2026. "Six months to two years for my trade ideas to play out."|V [20:30], [32:00], [39:00], [48:00]|
 |Strike|His trade: strike 35 with the ETF near 20. The strike is the price where the maximum profit is. No delta or distance rule is given.|V [31:00]|
 |Thesis|"A potential trade we have high conviction in", supported by fundamental and technical analysis. His example: expected rate cuts and legislation, a trend-line break and a bounce on a long-term trend line. "The edge is in the spread itself."|V [28:30] to [29:30]|
-|Profit range|The price should already be inside the break-even range at entry. He wants "massive landing zones". In his trade the range was about 16 to 50 with the price near 20.|V [13:30], [14:30], [32:30]|
+|Profit range|A calendar can be built so that the price is already inside the break-even range at entry. He wants "massive landing zones". In his trade the range was about 16 to 50 with the price near 20.|V [13:30], [14:30], [32:30]|
 |Reward|"I usually like to target 300% or more profit potential" (maximum profit against the debit).|V [36:00]|
 |Implied volatility|General idea: "sell into high volatility and buy low volatility". He states that a calendar is long vega: a rise in IV widens the range and a fall narrows it. He says that he also enters when IV is high, because with long expiries the volatility curve "smooths out". No IV level, IV rank or term-structure rule is given.|V [10:30], [33:30] to [35:00]|
 |Events|"Fear is always really high before" earnings and Fed meetings; "we can sell into that fear". No rule is given.|V [11:00]|
@@ -67,7 +67,7 @@ Terms: Vertex is this research system. The owner is the account owner, who decid
 |Size|His trade: about USD 20,000. He enters "25 to 30% of my position at a time", waits "a few weeks to a few months" and looks again. Aggressive trades get "a very very small amount". No rule in percent of the account.|V [02:30], [30:00], [48:00]|
 |Management|Check "once every week, two weeks, maybe even a month". When a position is down he decides "either to cut it or buy more if nothing has changed". When the price reaches the strike he takes "a good chunk" of profit and leaves the rest.|V [14:30], [18:30], [26:00]|
 |After the near expiry|He keeps the long leg alone, or sells new calls against it.|V [39:00]|
-|Complete exit rule, stop, assignment, liquidity|Not stated in the video. Among the 41 reel rules in the master rule list, one is an exit rule for calendars: "Take profit on a calendar once the stock price crosses the strike."|R CMNA9r7hKYo (`spreadstrader:exit:1`)|
+|Complete exit rule, stop, assignment, liquidity|Not stated in the video. Among the 41 reel rules in the master rule list, two are exit rules for calendars: "Take profit on a calendar once the stock price crosses the strike" and "Hold the calendar while the stock trades between the two break-even points".|R CMNA9r7hKYo (`spreadstrader:exit:1`), R DfNe90Rir_k (`spreadstrader:exit:2`)|
 
 Risks that the video names:
 
@@ -147,7 +147,7 @@ One question went to four Vertex trading knowledge bases: what to check before e
 |Knowledge base|Result|
 |---|---|
 |`define-your-risk-instagram`|One post (DbY5IZqNwNh), about an earnings diagonal of 1 week against 1 month: a "vol term structure bet" for when short-dated IV is high against longer-dated IV; net long vega. No strike, expiry or liquidity rule for calendars.|
-|`breadth-gamma-iv`|`inverted-iv.md`: a front-month inversion usually comes from a scheduled event in the front expiry; it often mean-reverts but can widen first under systemic stress. Nothing on strike, expiry or liquidity.|
+|`breadth-gamma-iv`|No source on calendar spreads. `inverted-iv.md`: a front-month inversion usually comes from a scheduled event in the front expiry; it often mean-reverts but can widen first under systemic stress. Nothing on strike, expiry or liquidity.|
 |`quantfinancetogo`|Pricing basics only: each option has its own IV; theta is income for the short option; vega is the IV risk. No calendar rules.|
 |`bridgingcycles-instagram`|Nothing on calendars; general Greek risks only.|
 
@@ -279,10 +279,10 @@ The checklist is not the rule set that the backtest ran. A PASS for row 1.1 cove
 |Stop at the FAIL verdict and write no checklist.|Rejected|The owner asked for the checklist. The claim checks and the conflict table are needed to judge later ideas from this creator. The cost is a procedure that cannot be used for an entry yet; step 1 and the status line say so.|
 |Add the rows as rules to [long-calendar-spread.md](long-calendar-spread.md) and rerun its backtest.|Rejected for now|The rules and the pass rule of that file were fixed before its first run. New rules after the result are a new trial. "What is still missing" plans one such test, after a real-chain PASS.|
 |Check the rows in code (in the `play` command).|Deferred|No candidate can be entered while step 1 fails. Code for a structure that the order gate refuses is speculative.|
-|Allow only the tested configuration (config C on SPY and QQQ).|Adopted in part|Row 1.1 asks for a PASS of the candidate's own configuration and row 3.4 records "tested" or "no Vertex test". A hard gate on config C would rest on the modeled result that its own file calls the weakest part of the model.|
+|Allow only the tested configuration (config C on SPY and QQQ).|Adopted in part|Row 1.1 asks for a PASS of the candidate's own configuration and row 3.4 records "near config C" or "no Vertex test". A hard gate on config C would rest on the modeled result that its own file calls the weakest part of the model.|
 |Express the view with a structure that Vertex already allows (call debit vertical, long call).|Kept visible|Row 2.4 records the comparison. As of 2026-11-29 it is the only way to a real position.|
 |Use the creator's numbers as gates: 300% target, break-even 10 to 15% below the price, profit exit at the strike.|Rejected as gates|They are recorded or named (6.6, 6.4, 8.4). In the model the 300% target selects far strikes at IV 30%, the buffer exists only near the money, and the exit is untested.|
-|Follow the opposing rule of the master rule list and avoid calendars (`define-your-risk-instagram:options_structure:15`: they win in 3 of 5 scenarios).|Not adopted as a rule|It agrees with the result as of 2026-11-29 (no entry). The decision on the strategy belongs to the real-chain test, not to one creator's rule.|
+|Follow the opposing rule of the master rule list and avoid calendars (`define-your-risk-instagram:options_structure:15`: they win in 3 of 5 scenarios).|Not adopted as a rule|It agrees with the result as of 2026-11-29 (no entry). The Vertex classification puts its rule cluster (C386) in class D, replaced by the outcome of debate X08, so it is not in the rule pack. The decision on the strategy belongs to the real-chain test, not to one creator's rule.|
 
 ## Risks and mitigations
 

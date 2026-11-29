@@ -114,18 +114,16 @@ This is research context only, not trading advice (`index.md`).
 
 ### `spreadstrader` (the creator's own reels)
 
-No answer. The chat service refused the run twice with HTTP 403: "Cloud inference is blocked by an excluded or unapproved knowledge origin". This knowledge base is not on the service's approved list. Its 41 records in the master rule list were read directly instead (rule IDs `spreadstrader:*` in `research/master-rules/rule-pack.json`). Approving the knowledge base for the chat service is an access decision for the owner; it is not part of this job.
+No answer. The chat service refused the run twice with HTTP 403: "Cloud inference is blocked by an excluded or unapproved knowledge origin". This knowledge base is not on the service's approved list. Its 41 records in the master rule list were read directly instead (rule IDs `spreadstrader:*`). Approving the knowledge base for the chat service is an access decision for the owner; it is not part of this job.
 
 ## Master rule list
 
-Read on 2026-11-29: 2,933 records, 27 of them mention a calendar, a diagonal or a term structure. The ones used:
+The master rule list is the rule file of the knowledge-bases repository (`trading/_master-rules/rules.jsonl`). Read on 2026-11-29: 2,933 records, 27 of them mention a calendar, a diagonal or a term structure. This repository holds an export of the records in `packages/api/src/server/master-rules-sources.generated.ts`. The ones used:
 
 |Record|Statement|
 |---|---|
-|`define-your-risk-instagram:options_structure:12`|Use the IV term structure to choose expirations for calendars and diagonals.|
 |`define-your-risk-instagram:options_structure:15`|Favor trades that win in 4 of 5 scenarios; avoid condors, butterflies and calendars, which win in 3 of 5.|
 |`breadth-gamma-iv:regime:5`|VIX/VIX3M above 1.00 is an inverted (stressed) volatility term structure; above 1.10 to 1.20 is severe stress.|
-|`skydweller:sizing:3`|Check the VIX term structure; backwardation signals stress now, so adjust size.|
 |`skydweller:time_filter:3`|Expect IV to build before CPI, FOMC, NFP and OPEX and get crushed after.|
 |`spreadstrader:exit:1`|Take profit on a calendar once the stock price crosses the strike (reel CMNA9r7hKYo).|
 |`spreadstrader:risk:3`|Choose strikes and expiries so that the lower break-even sits about 10 to 15% below the price (reel DfNe90Rir_k).|
@@ -137,11 +135,11 @@ The step and row numbers are those of the checklist.
 
 |#|Question|Decision|Why|Sources|
 |---|---|---|---|---|
-|1|Does the checklist need an IV term-structure step? The video gives none.|Yes: step 4. Row 4.2 reuses rule 4 of the strategy definition (far-leg IV at most 1.10 x near-leg IV). Row 4.3 records an inversion and its named cause; it is not a gate, because every candidate has a Fed decision date before a near expiry of 100 days or more. Row 4.4 records VIX/VIX3M.|Two knowledge bases treat the structure as a term-structure bet; an inversion usually has a scheduled cause and can widen first.|`define-your-risk-instagram` (DbY5IZqNwNh), `breadth-gamma-iv` (`inverted-iv.md`), `breadth-gamma-iv:regime:5`|
+|1|Does the checklist need an IV term-structure step? The video gives none.|Yes: step 4. Row 4.2 reuses rule 4 of the strategy definition (far-leg IV at most 1.10 x near-leg IV). Row 4.3 records an inversion and its named cause; it is not a gate, because every candidate has a Fed decision date before a near expiry of 100 days or more. Row 4.4 records VIX/VIX3M.|`define-your-risk-instagram` treats the structure as a term-structure bet. `breadth-gamma-iv` has no source on calendars; it says that an inversion usually has a scheduled cause and can widen first.|`define-your-risk-instagram` (DbY5IZqNwNh), `breadth-gamma-iv` (`inverted-iv.md`), `breadth-gamma-iv:regime:5`|
 |2|Does the checklist gate entries before earnings or Fed decisions? The video only says "we can sell into that fear".|No gate. Row 5.1 records the dates and whether one is within 5 sessions.|The knowledge bases say that IV builds before scheduled events and falls after them, but their evidence is for short horizons. For legs of 100 days or more, a fall of IV on both legs hurts the spread and a fall in the near leg alone helps it. No Vertex test separates the two, so a fixed waiting period would be an untested number.|`skydweller:time_filter:3`, `spreadstrader:risk:2`, `define-your-risk-instagram` (DbY5IZqNwNh), model checks in the checklist|
 |3|Is the creator's "300% or more profit potential" an entry rule?|No. Row 6.6 records the ratio.|In the model at IV 30% only a strike far above the price reaches 300%, and there the spread loses at an unchanged price and has negative theta at entry.|Model checks in the checklist|
-|4|Are liquidity and early assignment covered by a knowledge base?|No. Row 3.5 reuses the quote limits that the pick-list design proposes and row 6.7 records the round-trip cost; rows 5.2, 7.4 and 8.5 are Vertex defaults (basis A).|All four answers mark both points "not covered".|The four answers above; `docs/vertex-rebuild/pick-list-portfolio-construction.md`|
-|5|Is the opposing view (avoid calendars) shown?|Yes, in "Alternatives considered" of the checklist.|The master rule list holds it with high confidence. It agrees with the result as of 2026-11-29 (no entry).|`define-your-risk-instagram:options_structure:15`|
+|4|Are liquidity and early assignment covered by a knowledge base?|No. Row 3.5 reuses the quote limits that the pick-list design proposes and row 6.7 records the round-trip cost; rows 5.2, 7.4 and 8.5 are Vertex defaults (basis A).|None of the four answers gives a liquidity rule or an assignment rule for calendars.|The four answers above; `docs/vertex-rebuild/pick-list-portfolio-construction.md`|
+|5|Is the opposing view (avoid calendars) shown?|Yes, in "Alternatives considered" of the checklist.|The record is in the master rule list (confidence "high" in the rule file). The Vertex classification (`research/master-rules/classification.json`, cluster C386) puts it in class D, replaced by the outcome of debate X08. It agrees with the result as of 2026-11-29 (no entry).|`define-your-risk-instagram:options_structure:15`|
 
 ## Pathway to proving the strategy
 

@@ -88,7 +88,7 @@ Raw finding IDs are the reviewer name and the finding number in its report (B = 
 | --- | --- |
 | CB1 | Structural B1; Design B1 |
 | CB2 | Design B2; Zoom out S5 M2, M3; Catalyst 1; Readiness N3; Codebase M4 |
-| CB3 | Style S9 B1, M5; Style S7 M7; Design M7; Readiness M6; Codebase M7; Zoom out S5 N2; Structural N6; Comprehension 7 |
+| CB3 | Style S9 B1, M5; Style S7 M7; Design M7; Readiness M6; Codebase M7; Zoom out S5 N2; Structural N6; Comprehension 7; Readiness N4 |
 | CB4 | Readiness B1; Codebase M1; Style S7 M6; Style S9 M7; Zoom out S5 N1; Comprehension 4; Design N7 |
 | CB5 | Readiness B2; Codebase M3; Style S9 N2; Design M5 (5), N3 |
 | CM1 | Comprehension 5; Style S7 M1; Style S9 M3; Structural M4; Codebase N10 |
@@ -99,14 +99,14 @@ Raw finding IDs are the reviewer name and the finding number in its report (B = 
 | CM6 | Readiness M4; Codebase M6; Style S9 B1; Design M3 |
 | CM7 | Readiness M5; Codebase M2; Style S9 M8; Catalyst 2; Design M9; Zoom out S5 M5 |
 | CM8 | Readiness M9; Catalyst 2; Style S7 N11; Codebase N9; Design N5 |
-| CM9 | Style S9 B1, N1; Style S7 M7; Readiness M6; Design M7; Codebase M7; Zoom out S8 M2 |
+| CM9 | Style S9 B1, N1; Style S7 M7; Readiness M6; Design M7; Codebase M7; Zoom out S8 M2; Codebase N6 |
 | CM10 | Comprehension 3; Catalyst 6; Style S9 N1; Codebase N1 |
 | CM11 | Readiness M7; Style S9 M6; Design M5; Catalyst 7 |
 | CM12 | Readiness M8; Codebase M5; Style S9 B1; Design M4, M6; Zoom out S5 M6; Zoom out S8 N4 |
-| CM13 | Design M2, N2; Catalyst 4; Style S7 M5, N2; Codebase N7 |
+| CM13 | Design M2, N2; Catalyst 4; Style S7 M5, N2; Codebase N7; Style S7 N4 |
 | CM14 | Design M3; Catalyst 5; Zoom out S5 M5; Style S9 M2; Style S7 M4; Codebase M8; Zoom out S8 M1 |
 | CM15 | Style S7 M2; Style S9 M9; Structural M3; Codebase N1, M8; Zoom out S5 N5; Comprehension 6; Design M8; Zoom out S8 N6 |
-| CM16 | Style S9 M1; Style S7 M3; Design M7; Codebase N2 |
+| CM16 | Style S9 M1; Style S7 M3; Design M7; Codebase N2; Readiness N2 |
 | CM17 | Zoom out S5 M4, M6; Design M8, M4; Style S7 N12, N1; Codebase N8; Zoom out S8 N3 |
 | CM18 | Comprehension 1, 2; Design N1 |
 | CM19 | Structural M2; Zoom out S5 N3 |
@@ -116,7 +116,7 @@ Raw finding IDs are the reviewer name and the finding number in its report (B = 
 | CM23 | Zoom out S8 M1 |
 | CM24 | Zoom out S8 M3 |
 | CN1 | Style S7 N5, N6, N7, N8, N14; Codebase N3, N4, N5; Structural N10; Zoom out S8 N7 |
-| CN2 | Style S7 N9, N10; Structural N4, N5; Codebase N11; Style S9 N3 |
+| CN2 | Style S7 N9, N10; Structural N4, N5; Codebase N11; Style S9 N3; Structural N7 |
 | CN3 | Structural N2, N9; Design N4; Codebase N12; Comprehension 12 |
 | CN4 | Structural N1 |
 | CN5 | Structural N3 |

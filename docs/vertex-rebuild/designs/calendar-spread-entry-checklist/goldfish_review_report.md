@@ -22,7 +22,7 @@ Resolution gate: "Auto accept" (standing owner rule for this gate, owner decisio
 
 ### [CB3] Gate rows without a measurable pass condition - Severity: Blocker
 
-* **Reviewers:** Style S9 B1, M5; Style S7 M7; Design M7; Readiness M6; Codebase M7; Zoom out S5 N2; Structural N6; Comprehension 7
+* **Reviewers:** Style S9 B1, M5; Style S7 M7; Design M7; Readiness M6; Codebase M7; Zoom out S5 N2; Structural N6; Comprehension 7; Readiness N4
 * ***AI Suggestion:*** PROPOSE FIX
 * ***Applied edit:*** Rows 3.2, 4.3, 4.4, 7.1, 7.5, 8.1 and 8.4 were rewritten with one rule each or retyped as records. The checklist intro defines gate, record and plan row.
 
@@ -88,7 +88,7 @@ Resolution gate: "Auto accept" (standing owner rule for this gate, owner decisio
 
 ### [CM9] Row 4.4 was a record with an action; row 4.3 passed on any text - Severity: Major
 
-* **Reviewers:** Style S9 B1, N1; Style S7 M7; Readiness M6; Design M7; Codebase M7; Zoom out S8 M2
+* **Reviewers:** Style S9 B1, N1; Style S7 M7; Readiness M6; Design M7; Codebase M7; Zoom out S8 M2; Codebase N6
 * ***AI Suggestion:*** PROPOSE FIX
 * ***Applied edit:*** Row 4.4 is a plain record with the 1.10 to 1.20 level. Row 4.3 is a record; the file says that an inverted term structure passes row 4.2 and has no tested gate.
 
@@ -112,7 +112,7 @@ Resolution gate: "Auto accept" (standing owner rule for this gate, owner decisio
 
 ### [CM13] Model checks covered one regime; absolute IV shock; general verdicts - Severity: Major
 
-* **Reviewers:** Design M2, N2; Catalyst 4; Style S7 M5, N2; Codebase N7
+* **Reviewers:** Design M2, N2; Catalyst 4; Style S7 M5, N2; Codebase N7; Style S7 N4
 * ***AI Suggestion:*** PROPOSE FIX
 * ***Applied edit:*** Added model row 4 (IV 70%, far leg 3 x the near leg). The IV shock is one fifth of the level. The claim results say "holds in this model at the stated IV".
 
@@ -130,7 +130,7 @@ Resolution gate: "Auto accept" (standing owner rule for this gate, owner decisio
 
 ### [CM16] Row 2.2 generalized from one config and misattributed a statement - Severity: Major
 
-* **Reviewers:** Style S9 M1; Style S7 M3; Design M7; Codebase N2
+* **Reviewers:** Style S9 M1; Style S7 M3; Design M7; Codebase N2; Readiness N2
 * ***AI Suggestion:*** PROPOSE FIX
 * ***Applied edit:*** Row 2.2 states what was tested and that the 100 days are a Vertex default. The quote at [48:00] is given as spoken.
 
@@ -190,7 +190,7 @@ Resolution gate: "Auto accept" (standing owner rule for this gate, owner decisio
 
 ### [CN2] Heading names, relative time words, reference style - Severity: Nit
 
-* **Reviewers:** Style S7 N9, N10; Structural N4, N5; Codebase N11; Style S9 N3
+* **Reviewers:** Style S7 N9, N10; Structural N4, N5; Codebase N11; Style S9 N3; Structural N7
 * ***AI Suggestion:*** PROPOSE FIX
 * ***Applied edit:*** Exact heading names; "as of 2026-11-29"; one URL style; a bracketed time always means the video.
 
