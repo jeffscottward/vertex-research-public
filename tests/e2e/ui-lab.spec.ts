@@ -125,3 +125,53 @@ test("panel actions, settings drawer and return analysis fit at 375 px without h
   expect(drawerBounds.panelOverflow).toBe(0);
   expect(drawerBounds.panelScrollLeft).toBe(0);
 });
+
+test("status rows at 375 px put Details and Open below the summary instead of squeezing it", async ({
+  page,
+}) => {
+  await page.setViewportSize({ height: 812, width: 375 });
+  await page.goto("/lab/status");
+  await expectHydrated(page.locator("[data-lab-frame]"));
+  const hostRow = page.locator('[data-service-id="demo-execution-host"]');
+  await expect(hostRow.getByRole("button", { name: /Details/ })).toBeVisible();
+  await expect(
+    hostRow.getByRole("link", { name: "Open Demo execution host" })
+  ).toBeVisible();
+
+  const measure = () =>
+    hostRow.evaluate((article) => {
+      const summary = article.querySelector<HTMLElement>(
+        "[data-service-summary]"
+      );
+      const actions = article.querySelector<HTMLElement>(
+        "[data-service-actions]"
+      );
+      if (summary === null || actions === null) {
+        throw new Error(
+          "Expected data-service-summary and data-service-actions"
+        );
+      }
+      const articleRect = article.getBoundingClientRect();
+      const summaryRect = summary.getBoundingClientRect();
+      const actionsRect = actions.getBoundingClientRect();
+      return {
+        actionsBelowSummary: actionsRect.top >= summaryRect.bottom,
+        actionsOverflowRight: Math.round(actionsRect.right - articleRect.right),
+        docOverflow: document.documentElement.scrollWidth - window.innerWidth,
+        summaryWidth: summaryRect.width,
+      };
+    });
+
+  // 16rem: the summary keeps a readable width, and the buttons take the next line.
+  const narrow = await measure();
+  expect(narrow.summaryWidth).toBeGreaterThanOrEqual(256);
+  expect(narrow.actionsBelowSummary).toBe(true);
+  expect(narrow.actionsOverflowRight).toBeLessThanOrEqual(0);
+  expect(narrow.docOverflow).toBe(0);
+
+  // On a wide screen the buttons stay beside the summary.
+  await page.setViewportSize({ height: 812, width: 1024 });
+  const wide = await measure();
+  expect(wide.actionsBelowSummary).toBe(false);
+  expect(wide.actionsOverflowRight).toBeLessThanOrEqual(0);
+});
