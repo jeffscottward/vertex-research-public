@@ -61,6 +61,9 @@ export const AGENT_API_KEY_PROCEDURE_ROOTS: readonly string[] = Object.freeze([
 // stored snapshots with a read key (optionsChain.snapshot).
 // Research agents read the unified market regime view with a read key (marketRegime.get, research
 // only: Postgres and loopback reads, no order path).
+// systemStatus.overview is not a key path: no script or MCP tool reads it, and its payload holds
+// the rig unit names, the IBKR gateway state and the account mode. It answers operator sessions
+// and read-only agent viewer sessions only.
 export const AGENT_API_KEY_PROCEDURE_PATHS: readonly string[] = Object.freeze([
   "autopilot.campaigns.tick",
   "sectorRotation.collect",
@@ -79,7 +82,6 @@ export const AGENT_API_KEY_PROCEDURE_PATHS: readonly string[] = Object.freeze([
   "connectivity.health",
   "connectivity.checkAlerts",
   "connectivity.recordAlertChat",
-  "systemStatus.overview",
   "breadth90.collect",
   "breadth90.get",
   "goLiveDrafts.collect",

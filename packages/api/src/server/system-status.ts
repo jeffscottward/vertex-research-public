@@ -1,28 +1,32 @@
+import { STRATEGIES_MAX_LISTED } from "@darkfactory/db/server";
 import { implement } from "@orpc/server";
+import { Effect } from "effect";
 
-import type { ConnectivityRuntimeConfigSummary } from "../connectivity-health.ts";
 import { appContract } from "../contract.ts";
 import type { DeploymentStatusOutput } from "../contracts/agent-ops.ts";
-import type { ConnectivityHealthOutput } from "../contracts/connectivity.ts";
 import type { EnginesStatusOutput } from "../contracts/engines.ts";
 import type { PortfolioMonitorOutput } from "../contracts/portfolio-monitor.ts";
 import type { OpenbbPriceFreshnessOutput } from "../contracts/price-freshness.ts";
 import type { SystemStatusOverviewOutput } from "../contracts/system-status.ts";
 import {
   evaluateSystemStatus,
+  type SystemStatusConnectivitySample,
+  type SystemStatusDeploySample,
   type SystemStatusEntitiesInput,
   type SystemStatusIbkrMonitorSample,
   type SystemStatusOpenbbSourcesSample,
   type SystemStatusProbe,
 } from "../system-status.ts";
-import { handleConnectivityHealth } from "./connectivity.ts";
+import { handleConnectivityHealth, runtimeConfigOf } from "./connectivity.ts";
 import type { ApiContext } from "./context.ts";
 import {
   DeployStatusUpstreamError,
   type FetchDeployStatusOptions,
   fetchDeploymentSnapshot,
 } from "./deploy-status.ts";
+import { isolateStepEffect } from "./effect-pipeline.ts";
 import { fetchEnginesStatus } from "./engines.ts";
+import { orderSessionDay } from "./golive-drafts-sizing.ts";
 import { fetchIbkrMonitorSnapshot, IbkrMonitorError } from "./ibkr-monitor.ts";
 import {
   LoopbackStatusError,
@@ -33,124 +37,239 @@ import { requireOperator } from "./operator-access.ts";
 import { handlePriceFreshness } from "./price-freshness.ts";
 
 // Read-only server aggregator for systemStatus.overview (GET /system-status/overview).
-// Runs all service probes and governed entity queries concurrently with strict error
-// isolation so one unreachable upstream or unwired repository degrades cleanly instead
-// of blocking the unified Status Page.
+// Every probe is isolated: a failed or late probe becomes the state of its own service or record
+// type, and the request still answers. The upstream fetches (QuantVPS, rig, IBKR monitor) run in
+// parallel. The database statements of one request share one connection, so they run one after
+// another; no per-query latency is reported, because it would include the wait behind other
+// queries.
 
+// Row limit of the list reads below. The evaluator gets it with the rows and sets `capped`.
 const ENTITY_LIST_LIMIT = 100;
-const IBKR_STALE_AFTER_MS = 180_000;
+const DEFAULT_PROBE_DEADLINE_MS = 12_000;
+// The stale rule of the Portfolio page (`staleAfterSeconds` in
+// apps/web/src/components/portal/portfolio-monitor-model.ts: 3 refresh intervals, at least 30 s)
+// with the 60 s refresh interval of the Status page.
+const IBKR_STALE_AFTER_SECONDS = 180;
+const PROBE_DEADLINE_ERROR_CLASS = "ProbeDeadlineError";
+const ERROR_CLASS_PATTERN = /^[A-Za-z_$][A-Za-z0-9_$]{0,79}$/u;
 
 export type SystemStatusServerOptions = Readonly<{
   clock?: () => Date;
   deployStatus?: FetchDeployStatusOptions;
   enginesStatus?: LoopbackStatusOptions;
   ibkrMonitor?: FetchDeployStatusOptions;
+  // A probe that does not settle inside this time is reported as failed. Default 12 000 ms.
+  probeDeadlineMs?: number;
 }>;
 
-// Return safe typed upstream errors verbatim; replace unexpected DB/driver/network
-// throws with a fixed non-leaking summary so SQL queries, params, or internal URLs
-// never reach clients.
-const sanitizeProbeError = (error: unknown, fallbackMessage: string): string =>
+type ProbeEnv = Readonly<{
+  clock: () => Date;
+  context: ApiContext;
+  deadlineMs: number;
+}>;
+
+// `text` is the fixed text that a client reads when the probe fails.
+type ProbeSpec = Readonly<{ id: string; text: string }>;
+
+// A thrown error of a probe never reaches a client as it is: an error of the database driver or
+// of fetch can hold SQL, parameters or an internal URL, so it is replaced by the fixed text of
+// the probe. Only the three typed upstream errors add their text; these texts are fixed strings
+// with at most an HTTP status or the name of an environment variable.
+// This covers thrown errors only. Stored collector error texts (the connectivity issues and
+// provider summaries, the OpenBB source reasons) are not thrown here: they pass through the
+// evaluator with a length limit. Operators already read these texts on the Connections page.
+const sanitizeProbeError = (error: unknown, probeText: string): string =>
   error instanceof DeployStatusUpstreamError ||
   error instanceof LoopbackStatusError ||
   error instanceof IbkrMonitorError
-    ? error.message
-    : fallbackMessage;
+    ? `${probeText}: ${error.message}`
+    : probeText;
 
-const runProbe = async <T>(
-  clock: () => Date,
-  fallbackMessage: string,
-  task: () => Promise<T>
-): Promise<SystemStatusProbe<T>> => {
-  const startMs = clock().getTime();
-  try {
-    const value = await task();
-    const latencyMs = Math.max(0, clock().getTime() - startMs);
-    return { kind: "ok", latencyMs, value };
-  } catch (error) {
-    return {
-      kind: "error",
-      message: sanitizeProbeError(error, fallbackMessage),
-      since: clock().toISOString(),
-    };
-  }
+// One semantic event for each failed or late probe: the probe id and the error class name, never
+// the error message. A failed emit never fails the request.
+const reportProbeFailure = (
+  env: ProbeEnv,
+  spec: ProbeSpec,
+  errorClass: string,
+  durationMs: number
+): Promise<void> => {
+  const events = env.context.semanticEvents;
+  if (events === undefined) return Promise.resolve();
+  return Effect.runPromise(
+    isolateStepEffect(
+      async () => {
+        await events.emit({
+          action: "overview",
+          attributes: { errorClass, probeId: spec.id },
+          correlation: {
+            procedure: "systemStatus.overview",
+            requestId: env.context.requestId,
+          },
+          durationMs,
+          entityType: "system-status",
+          errorCategory:
+            errorClass === PROBE_DEADLINE_ERROR_CLASS
+              ? "probe-deadline"
+              : "probe-error",
+          eventId: crypto.randomUUID(),
+          name: "system_status.probe_failed",
+          occurredAt: env.clock().toISOString(),
+          outcome: "failure",
+          source: "api",
+        });
+      },
+      () => undefined
+    )
+  );
 };
 
-const nyTradingDay = (now: Date): string =>
-  new Intl.DateTimeFormat("en-CA", {
-    day: "2-digit",
-    month: "2-digit",
-    timeZone: "America/New_York",
-    year: "numeric",
-  }).format(now);
+type SettledProbe<T> = Readonly<{
+  errorClass: string | null;
+  probe: SystemStatusProbe<T>;
+}>;
 
-const runtimeConfigOf = (
-  context: ApiContext
-): ConnectivityRuntimeConfigSummary => ({
-  deployStatus: Boolean(context.deployStatus || context.deployStatusV2),
-  engineStatus: Boolean(context.engineStatus),
-  ibkrMonitor: Boolean(context.ibkrMonitor),
-  ibkrRecovery: Boolean(context.ibkrRecovery),
-  marketHistory: Boolean(context.marketHistory),
-  portfolioMonitor: Boolean(context.portfolioMonitor),
-  priceAlertsNtfy: Boolean(context.priceAlertsNtfy),
-  quantData: Boolean(context.quantData),
-  researchLenses: Boolean(context.researchLenses),
-});
+// Runs one probe on the Effect helpers of effect-pipeline.ts (ADR-018): `isolateStepEffect` turns
+// a rejection into an error result, and the Effect timeout turns a probe that does not settle
+// into an error result. Effect removes the timer on every exit of the race.
+const runProbe = async <T>(
+  env: ProbeEnv,
+  spec: ProbeSpec,
+  task: () => Promise<T>
+): Promise<SystemStatusProbe<T>> => {
+  const startMs = env.clock().getTime();
+  const settled = await Effect.runPromise(
+    isolateStepEffect<SettledProbe<T>>(
+      async () => ({
+        errorClass: null,
+        probe: { kind: "ok", value: await task() },
+      }),
+      (error) => {
+        const name = error instanceof Error ? error.name : typeof error;
+        return {
+          errorClass: ERROR_CLASS_PATTERN.test(name) ? name : "Error",
+          probe: {
+            kind: "error",
+            message: sanitizeProbeError(error, spec.text),
+          },
+        };
+      }
+    ).pipe(
+      Effect.timeoutOrElse({
+        duration: env.deadlineMs,
+        orElse: () =>
+          Effect.succeed<SettledProbe<T>>({
+            errorClass: PROBE_DEADLINE_ERROR_CLASS,
+            probe: {
+              kind: "error",
+              message: `${spec.text}: no answer within ${env.deadlineMs / 1000} s`,
+            },
+          }),
+      })
+    )
+  );
+  if (settled.errorClass !== null) {
+    await reportProbeFailure(
+      env,
+      spec,
+      settled.errorClass,
+      Math.max(0, env.clock().getTime() - startMs)
+    );
+  }
+  return settled.probe;
+};
 
 const storageProbeError = (): Error => new Error("Storage probe failed");
+
 const probeConnectivity = (
-  context: ApiContext,
-  clock: () => Date
-): Promise<SystemStatusProbe<ConnectivityHealthOutput>> =>
-  runProbe(clock, "Connectivity health storage probe failed", () =>
-    handleConnectivityHealth({
-      clock,
-      config: runtimeConfigOf(context),
-      failures: {
-        FORBIDDEN: storageProbeError,
-        STORAGE_ERROR: storageProbeError,
-      },
-      flow: context.repositories.flow,
-      freshness: context.repositories.openbbFreshness,
-      ntfy: context.priceAlertsNtfy ?? null,
-      openbb: context.repositories.openbb,
-    })
+  env: ProbeEnv
+): Promise<SystemStatusProbe<SystemStatusConnectivitySample>> => {
+  const { flow, openbb, openbbFreshness } = env.context.repositories;
+  return runProbe(
+    env,
+    { id: "connectivity", text: "Connectivity health storage read failed" },
+    async () => {
+      // The connectivity handler returns issues only. The row counts say whether a collector
+      // result exists at all: a feed with no recorded result is not shown as operational.
+      const counts: { flow: number | null; openbb: number | null } = {
+        flow: null,
+        openbb: null,
+      };
+      const health = await handleConnectivityHealth({
+        clock: env.clock,
+        config: runtimeConfigOf(env.context),
+        failures: {
+          FORBIDDEN: storageProbeError,
+          STORAGE_ERROR: storageProbeError,
+        },
+        flow:
+          flow === undefined
+            ? undefined
+            : {
+                ...flow,
+                recentSamples: async (limitPerSource) => {
+                  const rows = await flow.recentSamples(limitPerSource);
+                  counts.flow = rows.length;
+                  return rows;
+                },
+              },
+        freshness: openbbFreshness,
+        ntfy: env.context.priceAlertsNtfy ?? null,
+        openbb:
+          openbb === undefined
+            ? undefined
+            : {
+                ...openbb,
+                latestRuns: async () => {
+                  const rows = await openbb.latestRuns();
+                  counts.openbb = rows.length;
+                  return rows;
+                },
+              },
+      });
+      return {
+        deliveryStateRead: openbbFreshness !== undefined,
+        flowSampleCount: counts.flow,
+        health,
+        openbbRunCount: counts.openbb,
+      };
+    }
   );
+};
 
 const probeOpenbbSources = (
-  context: ApiContext,
-  clock: () => Date,
+  env: ProbeEnv,
   now: Date
 ): Promise<SystemStatusProbe<SystemStatusOpenbbSourcesSample>> => {
-  const openbb = context.repositories.openbb;
+  const { flow, openbb } = env.context.repositories;
   if (openbb === undefined) {
     return Promise.resolve({
       kind: "unconfigured",
-      reason: "OpenBB repository is not wired in this server context",
+      reason: "The OpenBB repository is not wired on this server",
     });
   }
-  return runProbe(clock, "OpenBB source schedule query failed", async () => {
-    const evaluated = await loadOpenbbSourceEvaluation({
-      flow: context.repositories.flow,
-      includeFlowSamples: true,
-      now,
-      openbb,
-    });
-    return {
-      checkedAt: now.toISOString(),
-      monitoredCount: evaluated.monitoredKeys.length,
-      overdue: evaluated.overdueMonitored,
-    };
-  });
+  return runProbe(
+    env,
+    { id: "openbb-sources", text: "OpenBB source schedule read failed" },
+    async () => {
+      const evaluated = await loadOpenbbSourceEvaluation({
+        flow,
+        includeFlowSamples: true,
+        now,
+        openbb,
+      });
+      return {
+        monitoredCount: evaluated.monitoredKeys.length,
+        overdue: evaluated.overdueMonitored,
+      };
+    }
+  );
 };
 
 const probePriceFreshness = (
-  context: ApiContext,
-  clock: () => Date
+  env: ProbeEnv
 ): Promise<SystemStatusProbe<OpenbbPriceFreshnessOutput>> => {
   const { marketBars, marketDailySeries, openbbFreshness } =
-    context.repositories;
+    env.context.repositories;
   if (
     marketBars === undefined ||
     marketDailySeries === undefined ||
@@ -159,30 +278,54 @@ const probePriceFreshness = (
     return Promise.resolve({
       kind: "unconfigured",
       reason:
-        "Market bars, daily series, or freshness store is not wired on this server",
+        "The market bars, daily series or alert state store is not wired on this server",
     });
   }
-  return runProbe(clock, "Price freshness storage query failed", () =>
-    handlePriceFreshness({
-      bars: marketBars,
-      clock,
-      context,
-      failures: {
-        STORAGE_ERROR: storageProbeError,
-      },
-      freshness: openbbFreshness,
-      series: marketDailySeries,
-    })
+  return runProbe(
+    env,
+    { id: "price-freshness", text: "Price freshness storage read failed" },
+    () =>
+      handlePriceFreshness({
+        bars: marketBars,
+        clock: env.clock,
+        context: env.context,
+        failures: { STORAGE_ERROR: storageProbeError },
+        freshness: openbbFreshness,
+        series: marketDailySeries,
+      })
   );
 };
 
+// Keeps the container states and the snapshot time. Positions, orders, fills, equity, risk, logs
+// and the host label of the v2 document do not enter the evaluator.
+const toDeploySample = (
+  snapshot: DeploymentStatusOutput
+): SystemStatusDeploySample => ({
+  containers: snapshot.services.map((service) => ({
+    exitCode: service.exitCode,
+    finishedAt: service.finishedAt,
+    health: service.health,
+    logErrorLines: service.log === null ? null : service.log.errorLines,
+    oomKilled: service.oomKilled,
+    present: service.present,
+    restartCount: service.restartCount,
+    running: service.running,
+    service: service.service,
+    startedAt: service.startedAt,
+    status: service.status,
+  })),
+  snapshotAgeSeconds: snapshot.source.ageSeconds,
+  snapshotGeneratedAt: snapshot.source.generatedAt,
+  snapshotStale: snapshot.source.stale,
+  v2SnapshotFailed: snapshot.snapshotError !== undefined,
+});
+
 const probeDeployStatus = (
-  context: ApiContext,
-  clock: () => Date,
+  env: ProbeEnv,
   options?: FetchDeployStatusOptions
-): Promise<SystemStatusProbe<DeploymentStatusOutput>> => {
-  const v1 = context.deployStatus ?? null;
-  const v2 = context.deployStatusV2 ?? null;
+): Promise<SystemStatusProbe<SystemStatusDeploySample>> => {
+  const v1 = env.context.deployStatus ?? null;
+  const v2 = env.context.deployStatusV2 ?? null;
   if (v1 === null && v2 === null) {
     return Promise.resolve({
       kind: "unconfigured",
@@ -190,70 +333,93 @@ const probeDeployStatus = (
         "VERTEX_DEPLOY_STATUS_URL and VERTEX_DEPLOY_STATUS_V2_URL are not configured on this server",
     });
   }
-  return runProbe(clock, "QuantVPS deployment status probe failed", () =>
-    fetchDeploymentSnapshot(v1, v2, { now: clock, ...options })
+  return runProbe(
+    env,
+    {
+      id: "deploy-status",
+      text: "QuantVPS deployment status read failed",
+    },
+    async () =>
+      toDeploySample(
+        await fetchDeploymentSnapshot(v1, v2, { now: env.clock, ...options })
+      )
   );
 };
 
 const probeEnginesStatus = (
-  context: ApiContext,
-  clock: () => Date,
+  env: ProbeEnv,
   options?: LoopbackStatusOptions
 ): Promise<SystemStatusProbe<EnginesStatusOutput>> => {
-  const base = context.engineStatus ?? null;
+  const base = env.context.engineStatus ?? null;
   if (base === null) {
     return Promise.resolve({
       kind: "unconfigured",
       reason: "ENGINE_STATUS_URL is not configured on this server",
     });
   }
-  return runProbe(clock, "Rig trading-engine status probe failed", () =>
-    fetchEnginesStatus(base, { now: clock, ...options })
+  return runProbe(
+    env,
+    {
+      id: "engines-status",
+      text: "Rig trading-engine status read failed",
+    },
+    () => fetchEnginesStatus(base, { now: env.clock, ...options })
   );
 };
 
+// Keeps five status fields. Balances, positions, orders, executions and PnL do not enter the
+// evaluator. `stale` reads `dataAsOf`, the time of the last IBKR data: `generatedAt` is the clock
+// of the bridge, which is current whenever the bridge answers.
 const toIbkrSample = (
   snapshot: PortfolioMonitorOutput,
   now: Date
 ): SystemStatusIbkrMonitorSample => {
-  const generatedMs = Date.parse(snapshot.status.generatedAt);
-  const stale =
-    !Number.isFinite(generatedMs) ||
-    generatedMs <= 0 ||
-    now.getTime() - generatedMs > IBKR_STALE_AFTER_MS;
+  const dataMs =
+    snapshot.status.dataAsOf === null
+      ? Number.NaN
+      : Date.parse(snapshot.status.dataAsOf);
   return {
-    fetchedAt: snapshot.status.generatedAt,
+    connected: snapshot.status.connected,
     gateway: snapshot.status.gateway,
     mode: snapshot.account.mode,
     modeError: snapshot.account.modeError,
-    stale,
+    since: snapshot.status.since,
+    // A missing or unreadable data time gives NaN, and NaN is never inside the limit.
+    stale: !(now.getTime() - dataMs <= IBKR_STALE_AFTER_SECONDS * 1000),
+    staleAfterSeconds: IBKR_STALE_AFTER_SECONDS,
   };
 };
 
 const probeIbkrMonitor = (
-  context: ApiContext,
-  clock: () => Date,
+  env: ProbeEnv,
   now: Date,
   options?: FetchDeployStatusOptions
 ): Promise<SystemStatusProbe<SystemStatusIbkrMonitorSample>> => {
-  const base = context.ibkrMonitor ?? null;
+  const base = env.context.ibkrMonitor ?? null;
   if (base === null) {
     return Promise.resolve({
       kind: "unconfigured",
       reason: "IBKR_MONITOR_URL is not configured on this server",
     });
   }
-  return runProbe(clock, "IBKR read-only monitor probe failed", async () =>
-    toIbkrSample(
-      await fetchIbkrMonitorSnapshot(base, { now: clock, ...options }),
-      now
-    )
+  return runProbe(
+    env,
+    { id: "ibkr-monitor", text: "IBKR read-only monitor read failed" },
+    async () =>
+      toIbkrSample(
+        await fetchIbkrMonitorSnapshot(base, { now: env.clock, ...options }),
+        now
+      )
   );
 };
 
+const notWired = (name: string): SystemStatusProbe<never> => ({
+  kind: "unconfigured",
+  reason: `The ${name} repository is not wired on this server`,
+});
+
 const probeEntities = async (
-  context: ApiContext,
-  clock: () => Date,
+  env: ProbeEnv,
   now: Date
 ): Promise<SystemStatusEntitiesInput> => {
   const {
@@ -266,8 +432,11 @@ const probeEntities = async (
     priceAlerts: priceAlertsRepo,
     signalAlerts: signalAlertsRepo,
     strategyLibrary: strategyLibraryRepo,
-  } = context.repositories;
-  const tradingDay = nyTradingDay(now);
+  } = env.context.repositories;
+  const { operatorEmails } = env.context;
+  // The session day of the draft queue (/drafts, goLiveDrafts.queue): today before 16:00 New
+  // York time on an NYSE trading day, else the next NYSE trading day.
+  const tradingDay = orderSessionDay(now);
 
   const [
     agentOps,
@@ -281,146 +450,169 @@ const probeEntities = async (
     goLiveDrafts,
   ] = await Promise.all([
     agentOpsRepo === undefined
-      ? Promise.resolve<SystemStatusEntitiesInput["agentOps"]>({
-          kind: "unconfigured",
-          reason: "Agent ops repository is not wired on this server",
-        })
+      ? notWired("agent ops")
       : runProbe(
-          clock,
-          "Agent operations repository query failed",
+          env,
+          { id: "agent-ops", text: "Agent operations summary read failed" },
           async () => {
             const summary = await agentOpsRepo.summary();
-            const latestEventAt =
-              summary.latestEvents[0]?.at.toISOString() ?? null;
             return {
               failedLast24h: summary.failedLast24h,
-              latestEventAt,
+              latestEventAt: summary.latestEvents[0]?.at.toISOString() ?? null,
               paperStageCounts: summary.paperStageCounts,
               statusCounts: summary.statusCounts,
             };
           }
         ),
     strategyLibraryRepo === undefined
-      ? Promise.resolve<SystemStatusEntitiesInput["strategies"]>({
-          kind: "unconfigured",
-          reason: "Strategy library repository is not wired on this server",
-        })
-      : runProbe(clock, "Strategies repository query failed", async () =>
-          (await strategyLibraryRepo.list()).map((row) => ({
-            status: row.status,
-            updatedAt: row.updatedAt.toISOString(),
-          }))
+      ? notWired("strategy library")
+      : runProbe(
+          env,
+          { id: "strategies", text: "Strategies list read failed" },
+          async () => ({
+            // `list()` without a limit returns at most STRATEGIES_MAX_LISTED rows.
+            limit: STRATEGIES_MAX_LISTED,
+            rows: (await strategyLibraryRepo.list()).map((row) => ({
+              status: row.status,
+              updatedAt: row.updatedAt.toISOString(),
+            })),
+          })
         ),
     backtestRunsRepo === undefined
-      ? Promise.resolve<SystemStatusEntitiesInput["backtestRuns"]>({
-          kind: "unconfigured",
-          reason: "Backtest runs repository is not wired on this server",
-        })
-      : runProbe(clock, "Backtest runs repository query failed", async () =>
-          (await backtestRunsRepo.list({ limit: ENTITY_LIST_LIMIT })).map(
-            (row) => ({
+      ? notWired("backtest runs")
+      : runProbe(
+          env,
+          { id: "backtest-runs", text: "Backtest runs list read failed" },
+          async () => ({
+            limit: ENTITY_LIST_LIMIT,
+            rows: (
+              await backtestRunsRepo.list({ limit: ENTITY_LIST_LIMIT })
+            ).map((row) => ({
               status: row.status,
               updatedAt: (
                 row.finishedAt ??
                 row.startedAt ??
                 row.createdAt
               ).toISOString(),
-            })
-          )
+            })),
+          })
         ),
     deploymentRequestsRepo === undefined
-      ? Promise.resolve<SystemStatusEntitiesInput["deploymentRequests"]>({
-          kind: "unconfigured",
-          reason: "Deployment requests repository is not wired on this server",
-        })
+      ? notWired("deployment requests")
       : runProbe(
-          clock,
-          "Deployment requests repository query failed",
-          async () =>
-            (
+          env,
+          {
+            id: "deployment-requests",
+            text: "Deployment requests list read failed",
+          },
+          async () => ({
+            limit: ENTITY_LIST_LIMIT,
+            rows: (
               await deploymentRequestsRepo.list({ limit: ENTITY_LIST_LIMIT })
             ).map((row) => ({
               status: row.status,
               updatedAt: row.updatedAt.toISOString(),
-            }))
+            })),
+          })
         ),
     autopilotRepo === undefined
-      ? Promise.resolve<SystemStatusEntitiesInput["autopilotCampaigns"]>({
-          kind: "unconfigured",
-          reason: "Autopilot repository is not wired on this server",
-        })
+      ? notWired("autopilot")
       : runProbe(
-          clock,
-          "Autopilot campaigns repository query failed",
-          async () =>
-            (await autopilotRepo.listCampaigns(ENTITY_LIST_LIMIT)).map(
+          env,
+          {
+            id: "autopilot-campaigns",
+            text: "Autopilot campaigns list read failed",
+          },
+          async () => ({
+            limit: ENTITY_LIST_LIMIT,
+            rows: (await autopilotRepo.listCampaigns(ENTITY_LIST_LIMIT)).map(
               (row) => ({
                 status: row.status,
                 updatedAt: row.updatedAt.toISOString(),
               })
-            )
+            ),
+          })
         ),
     optimizationRunsRepo === undefined
-      ? Promise.resolve<SystemStatusEntitiesInput["optimizationRuns"]>({
-          kind: "unconfigured",
-          reason: "Optimization runs repository is not wired on this server",
-        })
-      : runProbe(clock, "Optimization runs repository query failed", async () =>
-          (await optimizationRunsRepo.list({ limit: ENTITY_LIST_LIMIT })).map(
-            (row) => ({
+      ? notWired("optimization runs")
+      : runProbe(
+          env,
+          {
+            id: "optimization-runs",
+            text: "Optimization runs list read failed",
+          },
+          async () => ({
+            limit: ENTITY_LIST_LIMIT,
+            rows: (
+              await optimizationRunsRepo.list({ limit: ENTITY_LIST_LIMIT })
+            ).map((row) => ({
               createdAt: row.createdAt.toISOString(),
               storedTrialCount: row.storedTrialCount,
-            })
-          )
+            })),
+          })
         ),
     priceAlertsRepo === undefined
-      ? Promise.resolve<SystemStatusEntitiesInput["priceAlerts"]>({
-          kind: "unconfigured",
-          reason: "Price alerts repository is not wired on this server",
-        })
-      : runProbe(clock, "Price alerts repository query failed", async () =>
-          (
-            await priceAlertsRepo.listActive(
-              ENTITY_LIST_LIMIT,
-              context.operatorEmails
-            )
-          ).map((row) => ({
-            updatedAt: (row.state.status === "active"
-              ? (row.state.lastCheckedAt ?? row.createdAt)
-              : row.state.triggeredAt
-            ).toISOString(),
-          }))
+      ? notWired("price alerts")
+      : runProbe(
+          env,
+          { id: "price-alerts", text: "Price alerts list read failed" },
+          async () => ({
+            limit: ENTITY_LIST_LIMIT,
+            rows: (
+              await priceAlertsRepo.listActive(
+                ENTITY_LIST_LIMIT,
+                operatorEmails
+              )
+            ).map((row) => {
+              // `listActive` returns active rules only: the last check, else the creation.
+              const state: Readonly<{
+                lastCheckedAt?: Date | null;
+                status: string;
+              }> = row.state;
+              return {
+                updatedAt: (state.lastCheckedAt ?? row.createdAt).toISOString(),
+              };
+            }),
+          })
         ),
     signalAlertsRepo === undefined
-      ? Promise.resolve<SystemStatusEntitiesInput["signalAlerts"]>({
-          kind: "unconfigured",
-          reason: "Signal alerts repository is not wired on this server",
-        })
-      : runProbe(clock, "Signal alerts repository query failed", async () =>
-          (
-            await signalAlertsRepo.listActive(
-              ENTITY_LIST_LIMIT,
-              context.operatorEmails
-            )
-          ).map((row) => ({
-            fireCount: row.fireCount,
-            updatedAt: (
-              row.lastFiredAt ??
-              row.lastCheckedAt ??
-              row.createdAt
-            ).toISOString(),
-          }))
+      ? notWired("signal alerts")
+      : runProbe(
+          env,
+          { id: "signal-alerts", text: "Signal alerts list read failed" },
+          async () => ({
+            limit: ENTITY_LIST_LIMIT,
+            rows: (
+              await signalAlertsRepo.listActive(
+                ENTITY_LIST_LIMIT,
+                operatorEmails
+              )
+            ).map((row) => ({
+              fireCount: row.fireCount,
+              updatedAt: (
+                row.lastFiredAt ??
+                row.lastCheckedAt ??
+                row.createdAt
+              ).toISOString(),
+            })),
+          })
         ),
     goLiveDraftsRepo === undefined
-      ? Promise.resolve<SystemStatusEntitiesInput["goLiveDrafts"]>({
-          kind: "unconfigured",
-          reason: "Go-live drafts repository is not wired on this server",
-        })
-      : runProbe(clock, "Go-live drafts repository query failed", async () =>
-          (await goLiveDraftsRepo.listDrafts({ tradingDay })).map((row) => ({
-            status: row.state,
-            updatedAt: (row.decidedAt ?? row.createdAt).toISOString(),
-          }))
+      ? notWired("go-live drafts")
+      : runProbe(
+          env,
+          { id: "golive-drafts", text: "Go-live drafts list read failed" },
+          async () => ({
+            // The drafts of one session day are read without a row limit.
+            limit: null,
+            rows: (await goLiveDraftsRepo.listDrafts({ tradingDay })).map(
+              (row) => ({
+                status: row.state,
+                updatedAt: (row.decidedAt ?? row.createdAt).toISOString(),
+              })
+            ),
+            tradingDay,
+          })
         ),
   ]);
 
@@ -444,6 +636,11 @@ export const handleSystemStatusOverview = async (
 ): Promise<SystemStatusOverviewOutput> => {
   const clock = options.clock ?? (() => new Date());
   const now = clock();
+  const env: ProbeEnv = {
+    clock,
+    context,
+    deadlineMs: options.probeDeadlineMs ?? DEFAULT_PROBE_DEADLINE_MS,
+  };
 
   const [
     connectivity,
@@ -454,13 +651,13 @@ export const handleSystemStatusOverview = async (
     ibkrMonitor,
     entities,
   ] = await Promise.all([
-    probeConnectivity(context, clock),
-    probeOpenbbSources(context, clock, now),
-    probePriceFreshness(context, clock),
-    probeDeployStatus(context, clock, options.deployStatus),
-    probeEnginesStatus(context, clock, options.enginesStatus),
-    probeIbkrMonitor(context, clock, now, options.ibkrMonitor),
-    probeEntities(context, clock, now),
+    probeConnectivity(env),
+    probeOpenbbSources(env, now),
+    probePriceFreshness(env),
+    probeDeployStatus(env, options.deployStatus),
+    probeEnginesStatus(env, options.enginesStatus),
+    probeIbkrMonitor(env, now, options.ibkrMonitor),
+    probeEntities(env, now),
   ]);
 
   return evaluateSystemStatus({
@@ -474,7 +671,7 @@ export const handleSystemStatusOverview = async (
     openbbSources,
     priceFreshness,
     runtimeFlags: {
-      ibkrHistoryConfigured: Boolean(context.marketHistory),
+      ntfyConfigured: Boolean(context.priceAlertsNtfy),
       portfolioMonitorConfigured: Boolean(context.portfolioMonitor),
     },
   });
@@ -482,7 +679,7 @@ export const handleSystemStatusOverview = async (
 
 let serverOptions: SystemStatusServerOptions = {};
 
-/** Test seam: overrides clock and upstream fetch options for systemStatusRouter. */
+/** Test seam: overrides the clock, the probe deadline and the upstream fetch options. */
 export const setSystemStatusOptionsForTesting = (
   options: SystemStatusServerOptions = {}
 ): void => {

@@ -25,6 +25,7 @@ import {
   handleApiRequest,
   isAgentApiKeyProcedurePath,
 } from "./server/handler.ts";
+import { AGENT_API_KEY_READ_PROCEDURES } from "./server/operator-access.ts";
 
 const at = new Date("2026-01-02T03:04:05.000Z");
 const PLAINTEXT = `vrk_${"A".repeat(64)}`;
@@ -281,7 +282,6 @@ describe("agent API key scope", () => {
       "connectivity.health",
       "connectivity.checkAlerts",
       "connectivity.recordAlertChat",
-      "systemStatus.overview",
       "breadth90.collect",
       "breadth90.get",
       "goLiveDrafts.collect",
@@ -313,6 +313,12 @@ describe("agent API key scope", () => {
       true
     );
     expect(isAgentApiKeyProcedurePath(["sectorRotation", "map"])).toBe(false);
+    expect(isAgentApiKeyProcedurePath(["systemStatus", "overview"])).toBe(
+      false
+    );
+    expect(AGENT_API_KEY_READ_PROCEDURES.has("systemStatus.overview")).toBe(
+      false
+    );
     expect(isAgentApiKeyProcedurePath(["instantBacktest", "run"])).toBe(true);
     expect(isAgentApiKeyProcedurePath(["instantBacktest", "series"])).toBe(
       false
@@ -391,6 +397,17 @@ describe("agent API key scope", () => {
     const keyed = client({ apiKey: PLAINTEXT });
     await expectCode(keyed.watchlist.list({}), "FORBIDDEN", 403);
     await expectCode(keyed.agentApiKeys.list({}), "FORBIDDEN", 403);
+    // The System Status overview is for operator sessions and agent viewer sessions only.
+    await expectCode(keyed.systemStatus.overview({}), "FORBIDDEN", 403);
+    // The refusal names every key root and every single key path of the two lists.
+    await expect(keyed.watchlist.list({})).rejects.toMatchObject({
+      message: `API keys may call only ${AGENT_API_KEY_PROCEDURE_ROOTS.map((root) => `${root}.*`).join(", ")} procedures, and ${AGENT_API_KEY_PROCEDURE_PATHS.join(", ")}`,
+    });
+    await expect(keyed.watchlist.list({})).rejects.toMatchObject({
+      message: expect.stringMatching(
+        /^API keys may call only agentOps\.\*, papers\.\*, .*openbb\.\* procedures, and autopilot\.campaigns\.tick, .*connectivity\.health, .*optionsChain\.snapshot$/u
+      ),
+    });
     await expectCode(
       keyed.agentApiKeys.create({ name: "escalate" }),
       "FORBIDDEN",

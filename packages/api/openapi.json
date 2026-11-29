@@ -230805,14 +230805,28 @@
                         "additionalProperties": false,
                         "properties": {
                           "active": {
-                            "maximum": 9007199254740991,
-                            "minimum": 0,
-                            "type": "integer"
+                            "anyOf": [
+                              {
+                                "maximum": 9007199254740991,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
                           },
                           "attention": {
-                            "maximum": 9007199254740991,
-                            "minimum": 0,
-                            "type": "integer"
+                            "anyOf": [
+                              {
+                                "maximum": 9007199254740991,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
                           },
                           "breakdown": {
                             "items": {
@@ -230849,10 +230863,20 @@
                             "maxItems": 12,
                             "type": "array"
                           },
+                          "capped": {
+                            "type": "boolean"
+                          },
                           "failed": {
-                            "maximum": 9007199254740991,
-                            "minimum": 0,
-                            "type": "integer"
+                            "anyOf": [
+                              {
+                                "maximum": 9007199254740991,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
                           },
                           "group": {
                             "enum": [
@@ -230867,7 +230891,7 @@
                           "href": {
                             "maxLength": 160,
                             "minLength": 1,
-                            "pattern": "^\\/[A-Za-z0-9/_?=&-]*$",
+                            "pattern": "^\\/(?!\\/)[A-Za-z0-9/_?=&-]*$",
                             "type": "string"
                           },
                           "id": {
@@ -230885,6 +230909,7 @@
                               "healthy",
                               "attention",
                               "failed",
+                              "unread",
                               "idle",
                               "unconfigured"
                             ],
@@ -230896,9 +230921,16 @@
                             "type": "string"
                           },
                           "total": {
-                            "maximum": 9007199254740991,
-                            "minimum": 0,
-                            "type": "integer"
+                            "anyOf": [
+                              {
+                                "maximum": 9007199254740991,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
                           },
                           "updatedAt": {
                             "anyOf": [
@@ -230916,6 +230948,7 @@
                           "active",
                           "attention",
                           "breakdown",
+                          "capped",
                           "failed",
                           "group",
                           "href",
@@ -230928,7 +230961,7 @@
                         ],
                         "type": "object"
                       },
-                      "maxItems": 40,
+                      "maxItems": 16,
                       "type": "array"
                     },
                     "overall": {
@@ -230943,6 +230976,11 @@
                               "type": "integer"
                             },
                             "idle": {
+                              "maximum": 9007199254740991,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            "notProbed": {
                               "maximum": 9007199254740991,
                               "minimum": 0,
                               "type": "integer"
@@ -230971,6 +231009,7 @@
                           "required": [
                             "degraded",
                             "idle",
+                            "notProbed",
                             "operational",
                             "outage",
                             "total",
@@ -230991,6 +231030,11 @@
                               "minimum": 0,
                               "type": "integer"
                             },
+                            "cappedTypes": {
+                              "maximum": 9007199254740991,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
                             "failed": {
                               "maximum": 9007199254740991,
                               "minimum": 0,
@@ -231005,14 +231049,21 @@
                               "maximum": 9007199254740991,
                               "minimum": 0,
                               "type": "integer"
+                            },
+                            "unreadTypes": {
+                              "maximum": 9007199254740991,
+                              "minimum": 0,
+                              "type": "integer"
                             }
                           },
                           "required": [
                             "active",
                             "attention",
+                            "cappedTypes",
                             "failed",
                             "totalRecords",
-                            "trackedTypes"
+                            "trackedTypes",
+                            "unreadTypes"
                           ],
                           "type": "object"
                         },
@@ -231053,18 +231104,21 @@
                             "type": "string"
                           },
                           "href": {
-                            "maxLength": 160,
-                            "minLength": 1,
-                            "pattern": "^\\/[A-Za-z0-9/_?=&-]*$",
-                            "type": "string"
+                            "anyOf": [
+                              {
+                                "maxLength": 160,
+                                "minLength": 1,
+                                "pattern": "^\\/(?!\\/)[A-Za-z0-9/_?=&-]*$",
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
                           },
                           "id": {
                             "maxLength": 120,
                             "minLength": 1,
-                            "type": "string"
-                          },
-                          "lastCheckedAt": {
-                            "format": "date-time",
                             "type": "string"
                           },
                           "metrics": {
@@ -231122,6 +231176,7 @@
                               "operational",
                               "degraded",
                               "outage",
+                              "not_probed",
                               "idle",
                               "unconfigured"
                             ],
@@ -231162,6 +231217,7 @@
                                     "operational",
                                     "degraded",
                                     "outage",
+                                    "not_probed",
                                     "idle",
                                     "unconfigured"
                                   ],
@@ -231185,7 +231241,6 @@
                           "group",
                           "href",
                           "id",
-                          "lastCheckedAt",
                           "metrics",
                           "name",
                           "nextStep",
@@ -231196,7 +231251,7 @@
                         ],
                         "type": "object"
                       },
-                      "maxItems": 80,
+                      "maxItems": 24,
                       "type": "array"
                     }
                   },
@@ -231391,66 +231446,6 @@
               }
             },
             "description": "403"
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "oneOf": [
-                    {
-                      "properties": {
-                        "code": {
-                          "const": "STORAGE_ERROR"
-                        },
-                        "data": {},
-                        "defined": {
-                          "const": true
-                        },
-                        "message": {
-                          "default": "System status check failed before aggregating probes; no state changed; retry",
-                          "type": "string"
-                        },
-                        "status": {
-                          "const": 503
-                        }
-                      },
-                      "required": [
-                        "defined",
-                        "code",
-                        "status",
-                        "message"
-                      ],
-                      "type": "object"
-                    },
-                    {
-                      "properties": {
-                        "code": {
-                          "type": "string"
-                        },
-                        "data": {},
-                        "defined": {
-                          "const": false
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "status": {
-                          "type": "number"
-                        }
-                      },
-                      "required": [
-                        "defined",
-                        "code",
-                        "status",
-                        "message"
-                      ],
-                      "type": "object"
-                    }
-                  ]
-                }
-              }
-            },
-            "description": "503"
           }
         },
         "summary": "Read-only unified status overview across all Vertex services and governed entities",

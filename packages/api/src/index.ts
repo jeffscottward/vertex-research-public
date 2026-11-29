@@ -267,6 +267,8 @@ export * from "./signal-alerts.ts";
 export * from "./strategy-deployment-eligibility.ts";
 export * from "./strategy-dsl.ts";
 export * from "./strategy-study-tags.ts";
+// The contract types of the System Status page (apps/web); its lab fixture test parses with the
+// schema. The evaluator and its input types stay inside this package.
 export type {
   SystemEntityBreakdown,
   SystemEntityGroup,
@@ -284,17 +286,4 @@ export type {
   SystemStatusServiceCounts,
   SystemStatusTone,
 } from "./contracts/system-status.ts";
-export {
-  SYSTEM_ENTITY_GROUPS,
-  SYSTEM_ENTITY_STATES,
-  SYSTEM_SERVICE_GROUPS,
-  SYSTEM_SERVICE_STATES,
-  SYSTEM_STATUS_OVERALL_STATES,
-  SYSTEM_STATUS_TONES,
-  SystemStatusOverviewOutputSchema,
-} from "./contracts/system-status.ts";
-export {
-  type EvaluateSystemStatusInput,
-  evaluateSystemStatus,
-  type SystemStatusProbe,
-} from "./system-status.ts";
+export { SystemStatusOverviewOutputSchema } from "./contracts/system-status.ts";

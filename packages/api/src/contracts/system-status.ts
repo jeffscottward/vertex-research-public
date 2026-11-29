@@ -7,16 +7,22 @@ import { z } from "zod";
 // governed Vertex entities (agent tasks, papers, strategies, backtest runs, deployment
 // requests, autopilot campaigns, optimizations, alerts, go-live drafts).
 // Strictly read-only: no orders, arming, service restarts, or writes.
+//
+// A state is a statement about evidence. `operational`, `degraded` and `outage` need an answer
+// from a probe or from recorded collector results. `not_probed` means the service is configured
+// and this page has no check for it. A record type whose query failed is `unread` and its counts
+// are null: the page never prints zero for a number that was not read.
 
 const count = z.number().int().nonnegative();
 const isoDatetime = z.iso.datetime();
 const shortText = (max: number) => z.string().trim().min(1).max(max);
+// A relative portal path. `//host` is refused: a browser reads it as another site.
 const portalHref = z
   .string()
   .trim()
   .min(1)
   .max(160)
-  .regex(/^\/[A-Za-z0-9/_?=&-]*$/u, "must be a relative portal path");
+  .regex(/^\/(?!\/)[A-Za-z0-9/_?=&-]*$/u, "must be a relative portal path");
 
 export const SYSTEM_STATUS_OVERALL_STATES = [
   "operational",
@@ -28,6 +34,7 @@ export const SYSTEM_SERVICE_STATES = [
   "operational",
   "degraded",
   "outage",
+  "not_probed",
   "idle",
   "unconfigured",
 ] as const;
@@ -44,6 +51,7 @@ export const SYSTEM_ENTITY_STATES = [
   "healthy",
   "attention",
   "failed",
+  "unread",
   "idle",
   "unconfigured",
 ] as const;
@@ -79,13 +87,14 @@ export const SystemServiceSubItemSchema = z.strictObject({
 
 export const SystemServiceItemSchema = z.strictObject({
   group: z.enum(SYSTEM_SERVICE_GROUPS),
-  href: portalHref,
+  // Null when no portal page shows more detail than this row.
+  href: portalHref.nullable(),
   id: shortText(120),
-  lastCheckedAt: isoDatetime,
   metrics: z.array(SystemStatusMetricSchema).max(8),
   name: shortText(120),
   nextStep: shortText(240),
   reason: shortText(400),
+  // The time the source reports for the current state. Null when the source reports none.
   since: isoDatetime.nullable(),
   state: z.enum(SYSTEM_SERVICE_STATES),
   subItems: z.array(SystemServiceSubItemSchema).max(120),
@@ -97,36 +106,45 @@ export const SystemEntityBreakdownSchema = z.strictObject({
   tone: z.enum(SYSTEM_STATUS_TONES),
 });
 
+// Counts are null when the query for this record type failed or the repository is not wired.
+// `capped` is true when a list read reached its row limit: the counts then cover the read rows
+// only, and the true total is at least `total`.
 export const SystemEntityItemSchema = z.strictObject({
-  active: count,
-  attention: count,
+  active: count.nullable(),
+  attention: count.nullable(),
   breakdown: z.array(SystemEntityBreakdownSchema).max(12),
-  failed: count,
+  capped: z.boolean(),
+  failed: count.nullable(),
   group: z.enum(SYSTEM_ENTITY_GROUPS),
   href: portalHref,
   id: shortText(80),
   name: shortText(120),
   state: z.enum(SYSTEM_ENTITY_STATES),
   summary: shortText(320),
-  total: count,
+  total: count.nullable(),
   updatedAt: isoDatetime.nullable(),
 });
 
 const SystemStatusServiceCountsSchema = z.strictObject({
   degraded: count,
   idle: count,
+  notProbed: count,
   operational: count,
   outage: count,
   total: count,
   unconfigured: count,
 });
 
+// Sums over the record types that were read. `failed` counts records, never failed queries;
+// `unreadTypes` counts the record types whose query failed.
 const SystemStatusEntityTotalsSchema = z.strictObject({
   active: count,
   attention: count,
+  cappedTypes: count,
   failed: count,
   totalRecords: count,
   trackedTypes: count,
+  unreadTypes: count,
 });
 
 const SystemStatusOverallSchema = z.strictObject({
@@ -140,9 +158,9 @@ export const SystemStatusOverviewInputSchema = z.strictObject({});
 
 export const SystemStatusOverviewOutputSchema = z.strictObject({
   checkedAt: isoDatetime,
-  entities: z.array(SystemEntityItemSchema).max(40),
+  entities: z.array(SystemEntityItemSchema).max(16),
   overall: SystemStatusOverallSchema,
-  services: z.array(SystemServiceItemSchema).max(80),
+  services: z.array(SystemServiceItemSchema).max(24),
 });
 
 export type SystemStatusOverallState =
@@ -168,14 +186,11 @@ export type SystemStatusOverviewOutput = z.infer<
   typeof SystemStatusOverviewOutputSchema
 >;
 
+// A failed probe is reported inside a 200 response, as the state of its service or record type.
+// The handler itself throws no storage error, so the contract declares none.
 export const SYSTEM_STATUS_API_ERRORS = {
   BAD_REQUEST: { message: "Invalid system status request", status: 400 },
   FORBIDDEN: { message: "Forbidden", status: 403 },
-  STORAGE_ERROR: {
-    message:
-      "System status check failed before aggregating probes; no state changed; retry",
-    status: 503,
-  },
   UNAUTHORIZED: { message: "Authentication required", status: 401 },
 } as const;
 
