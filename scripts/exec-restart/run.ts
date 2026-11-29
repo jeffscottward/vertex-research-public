@@ -77,7 +77,9 @@ export const parseOptions = (argv: readonly string[]): Options | string => {
     values.set(flag, value);
     index += 1;
   }
-  const engine = ENGINES[values.get("--engine") ?? ""];
+  const name = values.get("--engine") ?? "";
+  // Own keys only: "constructor" or "__proto__" are not engines.
+  const engine = Object.hasOwn(ENGINES, name) ? ENGINES[name] : undefined;
   if (engine === undefined) return "--engine must name a known engine";
   const wait = number(values.get("--wait") ?? "30", 0, 1440);
   if (wait === null) return "--wait must be 0-1440 minutes";
@@ -187,15 +189,21 @@ export const runSafeRestart = async (io: SafeRestartIo): Promise<number> => {
   return EXIT_OK;
 };
 
-/** Runs `command` on QuantVPS: `<VERTEX_EXEC_SSH or DEFAULT_SSH> <command>`. */
+/** The argv that runs `command` on QuantVPS: `<VERTEX_EXEC_SSH or DEFAULT_SSH> <command>`. */
+export const sshArgv = (
+  env: Readonly<Record<string, string | undefined>>,
+  command: string
+): readonly string[] => [
+  ...(env["VERTEX_EXEC_SSH"] ?? DEFAULT_SSH).trim().split(/\s+/u),
+  command,
+];
+
 export const sshRemote =
   (env: Readonly<Record<string, string | undefined>>) =>
   (command: string, timeoutMs: number): Promise<ProbeOutput> => {
-    const [program, ...args] = (env["VERTEX_EXEC_SSH"] ?? DEFAULT_SSH)
-      .trim()
-      .split(/\s+/u);
+    const [program, ...args] = sshArgv(env, command);
     const { promise, resolve } = Promise.withResolvers<ProbeOutput>();
-    const child = spawn(program as string, [...args, command], {
+    const child = spawn(program as string, args, {
       stdio: ["ignore", "pipe", "pipe"],
       timeout: timeoutMs,
     });

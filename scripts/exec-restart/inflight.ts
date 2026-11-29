@@ -74,12 +74,12 @@ const blocked = (name: string, error: string): CheckResult => ({
 const ArmStatusSchema = z.object({
   armed: z.boolean(),
   kill_switch_active: z.boolean(),
-  schema: z.literal("nautilus-arm-status-v1"),
+  schema: z.literal("vertex-exec-arm-read-v1"),
 });
 
 /** Engine state: the Nautilus arm gate answers. Arming itself never blocks and is never changed. */
 export const checkEngineState = (output: ProbeOutput): CheckResult => {
-  const name = "engine state (arm_cli status)";
+  const name = "engine state (arm record read)";
   const result = parseJson(name, output, ArmStatusSchema);
   if (!result.ok) return blocked(name, result.error);
   const { armed, kill_switch_active: kill } = result.value;
@@ -256,25 +256,34 @@ export const checkBridgeConnections = (output: ProbeOutput): CheckResult => {
   };
 };
 
-const ORDER_REF = /^[A-Za-z0-9._:-]{1,80}$/u;
+const INTENT_LINE = /^([A-Za-z0-9._:-]{1,80}) (pending|unknown|recent)$/u;
+const INTENT_STATE: Readonly<Record<string, string>> = {
+  pending: "has no outcome yet (submitting)",
+  recent:
+    "was written in the last 120 s (the order may not be in the broker snapshot yet)",
+  unknown: "has an unknown outcome (the order may have reached IBKR)",
+};
 
-/** Vertex order journal: order intents of the last 7 days with no final outcome (pending or unknown). */
+/** Vertex order journal: order intents in flight, with an unknown outcome, or written just now. */
 export const checkOrderIntents = (output: ProbeOutput): CheckResult => {
   const name = "order journal (Vertex order intents)";
   const failed = probeFailure(name, output);
   if (failed !== null) return blocked(name, failed);
-  const refs = output.stdout
+  const lines = output.stdout
     .split("\n")
     .map((line) => line.trim())
     .filter((line) => line !== "");
-  const bad = refs.find((ref) => !ORDER_REF.test(ref));
-  if (bad !== undefined)
-    return blocked(name, `${name}: unexpected output: ${shortText(bad)}`);
+  const blocking: string[] = [];
+  for (const line of lines) {
+    const match = INTENT_LINE.exec(line);
+    if (match === null)
+      return blocked(name, `${name}: unexpected output: ${shortText(line)}`);
+    blocking.push(
+      `order intent ${match[1]} ${INTENT_STATE[match[2] as string]}`
+    );
+  }
   return {
-    blocking: refs.map(
-      (ref) =>
-        `order intent ${ref} has no final outcome (submitting, or outcome unknown)`
-    ),
+    blocking,
     name,
     notes: [],
   };

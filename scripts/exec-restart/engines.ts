@@ -51,11 +51,17 @@ export const PROBES = {
   nautilusReservations: inNautilus(
     "python -m nautilus.arm_gate reservations --json"
   ),
-  nautilusState: inNautilus("python -m nautilus.arm_cli status --json"),
-  // Order refs of the last 7 days whose last row is an intent without outcome, or whose last
-  // outcome is unknown or not one this guard knows as final (packages/db/src/server/order-intents.ts).
+  // A pure read of the arm record and the kill switch. `arm_cli status` is not used: with the kill
+  // switch on it deletes the arm record (arm_gate.py ArmGate.status).
+  nautilusState: inNautilus(
+    'python -c \'import json;from nautilus.arm_gate import gate_from_env;g=gate_from_env();r,d=g._read_record();k=g._kill_switch_active();print(json.dumps({"schema":"vertex-exec-arm-read-v1","armed":r is not None and not k,"kill_switch_active":k}))\''
+  ),
+  // One line "<orderRef> <pending|unknown|recent>" per Vertex order ref of the last 7 days whose last
+  // row (packages/db/src/server/order-intents.ts; on a time tie the intent row counts as last) is an
+  // intent without outcome, an unknown or unrecognised outcome, or any row of the last 120 s: a
+  // fresh "placed" order may not be in the broker snapshot yet (it may be up to 90 s old).
   orderIntents:
-    "docker exec -i vertex-postgres psql -U postgres -d vertex_research_development -X -A -t -v ON_ERROR_STOP=1 -c \"SELECT entity_id FROM (SELECT DISTINCT ON (entity_id) entity_id, action, metadata->>'outcome' AS outcome FROM audit_records WHERE entity_type = 'vertex_order' AND created_at >= now() - interval '7 days' ORDER BY entity_id, created_at DESC, (action = 'vertex.order.intent') ASC) last WHERE action = 'vertex.order.intent' OR outcome IS NULL OR outcome NOT IN ('placed', 'open', 'position-changed', 'not-found', 'refused', 'not-taken') ORDER BY entity_id\"",
+    "docker exec -i vertex-postgres psql -U postgres -d vertex_research_development -X -A -t -v ON_ERROR_STOP=1 -c \"SELECT entity_id || ' ' || CASE WHEN action = 'vertex.order.intent' THEN 'pending' WHEN outcome IS NULL OR outcome NOT IN ('placed', 'open', 'position-changed', 'not-found', 'refused', 'not-taken') THEN 'unknown' ELSE 'recent' END FROM (SELECT DISTINCT ON (entity_id) entity_id, action, created_at, metadata->>'outcome' AS outcome FROM audit_records WHERE entity_type = 'vertex_order' AND action IN ('vertex.order.intent', 'vertex.order.result', 'vertex.order.reconciled') AND created_at >= now() - interval '7 days' ORDER BY entity_id, created_at DESC, (action = 'vertex.order.intent') DESC) last WHERE action = 'vertex.order.intent' OR outcome IS NULL OR outcome NOT IN ('placed', 'open', 'position-changed', 'not-found', 'refused', 'not-taken') OR created_at > now() - interval '120 seconds' ORDER BY entity_id\"",
 } as const;
 
 const nautilus: EngineSpec = {

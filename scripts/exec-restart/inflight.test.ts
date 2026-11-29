@@ -80,7 +80,7 @@ describe("engine state", () => {
     const status = {
       armed: false,
       kill_switch_active: false,
-      schema: "nautilus-arm-status-v1",
+      schema: "vertex-exec-arm-read-v1",
     };
     expect(checkEngineState(json(status))).toMatchObject({
       blocking: [],
@@ -252,11 +252,16 @@ describe("order bridge requests", () => {
 });
 
 describe("order journal", () => {
-  it("blocks on intents without a final outcome", () => {
+  it("blocks on intents in flight, with an unknown outcome, or written just now", () => {
     expect(checkOrderIntents(ok("")).blocking).toEqual([]);
-    expect(checkOrderIntents(ok("vertex-a1\n vertex-b2 \n")).blocking).toEqual([
-      "order intent vertex-a1 has no final outcome (submitting, or outcome unknown)",
-      "order intent vertex-b2 has no final outcome (submitting, or outcome unknown)",
+    expect(
+      checkOrderIntents(
+        ok("vertex-a1 pending\n vertex-b2 unknown \nvertex-c3 recent\n")
+      ).blocking
+    ).toEqual([
+      "order intent vertex-a1 has no outcome yet (submitting)",
+      "order intent vertex-b2 has an unknown outcome (the order may have reached IBKR)",
+      "order intent vertex-c3 was written in the last 120 s (the order may not be in the broker snapshot yet)",
     ]);
   });
 
@@ -264,6 +269,7 @@ describe("order journal", () => {
     expect(
       checkOrderIntents(ok("ERROR: relation does not exist")).blocking[0]
     ).toMatch(UNKNOWN);
+    expect(checkOrderIntents(ok("vertex-a1")).blocking[0]).toMatch(UNKNOWN);
   });
 });
 

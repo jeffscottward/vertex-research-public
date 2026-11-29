@@ -13,6 +13,7 @@ import {
   parseOptions,
   runSafeRestart,
   type SafeRestartIo,
+  sshArgv,
   sshRemote,
   systemSafeRestartIo,
 } from "./run.ts";
@@ -52,7 +53,7 @@ const idle = (nowMs: number): Record<string, ProbeOutput> => ({
     JSON.stringify({
       armed: false,
       kill_switch_active: false,
-      schema: "nautilus-arm-status-v1",
+      schema: "vertex-exec-arm-read-v1",
     })
   ),
   [PROBES.orderIntents]: ok(""),
@@ -148,6 +149,7 @@ describe("parseOptions", () => {
   it.each([
     [[], "--engine must name a known engine"],
     [["--engine", "ib-gateway"], "--engine must name a known engine"],
+    [["--engine", "constructor"], "--engine must name a known engine"],
     [["--engine"], "unknown or incomplete argument: --engine"],
     [["--force"], "unknown or incomplete argument: --force"],
     [["--engine", "nautilus", "--wait", "-1"], "--wait must be 0-1440 minutes"],
@@ -251,7 +253,7 @@ describe("runSafeRestart", () => {
       {
         answers: (round, now) => ({
           ...idle(now),
-          [PROBES.orderIntents]: ok(round < 2 ? "vertex-abc\n" : ""),
+          [PROBES.orderIntents]: ok(round < 2 ? "vertex-abc pending\n" : ""),
         }),
       }
     );
@@ -267,13 +269,15 @@ describe("runSafeRestart", () => {
       {
         answers: (_, now) => ({
           ...idle(now),
-          [PROBES.orderIntents]: ok("vertex-abc\n"),
+          [PROBES.orderIntents]: ok("vertex-abc unknown\n"),
         }),
       }
     );
     expect(await runSafeRestart(h.io)).toBe(EXIT_BLOCKED);
     expect(h.sleeps).toEqual([60_000, 60_000]);
-    expect(h.out()).toContain("- order intent vertex-abc has no final outcome");
+    expect(h.out()).toContain(
+      "- order intent vertex-abc has an unknown outcome"
+    );
   });
 
   it("--check reports and never restarts", async () => {
@@ -327,13 +331,30 @@ describe("engine registry", () => {
     expect(ENGINES["nautilus"]?.restart).toMatch(/ nautilus-trader$/u);
     for (const probe of Object.values(PROBES)) {
       expect(probe).not.toMatch(
-        /release|placeOrder|cancel|arm_cli (arm|disarm)|restart|INSERT|UPDATE|DELETE/iu
+        /release|placeOrder|cancel|arm_cli|status\(|unlink|restart|INSERT|UPDATE|DELETE/iu
       );
     }
   });
 });
 
 describe("sshRemote", () => {
+  it("uses ssh to quantvps by default", () => {
+    expect(sshArgv({}, "true")).toEqual([
+      "ssh",
+      "-o",
+      "BatchMode=yes",
+      "-o",
+      "ConnectTimeout=15",
+      "quantvps",
+      "true",
+    ]);
+    expect(sshArgv({ VERTEX_EXEC_SSH: " sh  -c " }, "x")).toEqual([
+      "sh",
+      "-c",
+      "x",
+    ]);
+  });
+
   it("runs the command through VERTEX_EXEC_SSH and returns its output", async () => {
     const remote = sshRemote({ VERTEX_EXEC_SSH: "sh -c" });
     expect(await remote("echo out; echo err >&2", 5000)).toEqual({
@@ -353,9 +374,9 @@ describe("sshRemote", () => {
     expect(result.stderr).toContain("ENOENT");
   });
 
-  it("uses ssh to quantvps by default and stops at the timeout", async () => {
-    const result = await sshRemote({ PATH: "" })("true", 1);
-    expect(result.code === null || result.code !== 0).toBe(true);
+  it("stops a command at the timeout", async () => {
+    const result = await sshRemote({ VERTEX_EXEC_SSH: "sleep" })("5", 50);
+    expect(result.code).not.toBe(0);
   });
 });
 
@@ -363,7 +384,7 @@ describe("systemSafeRestartIo", () => {
   it("wires the process", async () => {
     const host = {
       argv: ["bun", "script", "--check"],
-      env: {},
+      env: { VERTEX_EXEC_SSH: "sh -c" },
       stderr: process.stderr,
       stdout: process.stdout,
     };
@@ -373,6 +394,6 @@ describe("systemSafeRestartIo", () => {
     expect(typeof io.now()).toBe("number");
     expect(await io.readText(DEFAULT_CALENDAR)).toBe(CALENDAR);
     await io.sleep(1);
-    expect((await io.remote("true", 1)).code === 0).toBe(false);
+    expect((await io.remote("exit 7", 5000)).code).toBe(7);
   });
 });
