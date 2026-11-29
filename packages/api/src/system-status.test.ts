@@ -969,5 +969,118 @@ describe("evaluateSystemStatus", () => {
     expect(
       modeOtherErr.services.find((s) => s.id === "feed-ibkr-monitor")?.reason
     ).toContain("not-configured");
+
+    // 120-char rig engine unit name, long price freshness ID, malformed probe.since,
+    // empty QuantVPS/rig snapshots (-> idle), and plural entity failure grammar
+    const longUnit = `${"a".repeat(114)}.timer`;
+    const longFreshnessId = `SERIES_${"X".repeat(130)}`;
+    const edgeResult = evaluateSystemStatus({
+      ...base,
+      deployStatus: {
+        kind: "ok",
+        value: {
+          ...healthyDeployStatus(),
+          services: [],
+        },
+      },
+      enginesStatus: {
+        kind: "ok",
+        value: {
+          engines: [
+            {
+              exitStatus: 0,
+              lastExitAt: NOW_ISO,
+              lastRunAt: NOW_ISO,
+              nextRunAt: NOW_ISO,
+              result: "success",
+              serviceState: "inactive",
+              timerActive: true,
+              unit: longUnit,
+            },
+          ],
+          generatedAt: NOW_ISO,
+          stale: false,
+        },
+      },
+      entities: {
+        ...base.entities,
+        backtestRuns: {
+          kind: "ok",
+          value: [
+            { status: "failed", updatedAt: NOW_ISO },
+            { status: "failed", updatedAt: NOW_ISO },
+          ],
+        },
+        strategies: {
+          kind: "error",
+          message: "query failed",
+          since: "not-a-timestamp",
+        },
+      },
+      priceFreshness: {
+        kind: "ok",
+        value: {
+          ...healthyPriceFreshness(),
+          stale: [
+            {
+              id: longFreshnessId,
+              lastDate: "2026-11-25",
+              maxSessionsBehind: 1,
+              sessionsBehind: 2,
+              table: "daily_series",
+            },
+          ],
+        },
+      },
+    });
+    expect(SystemStatusOverviewOutputSchema.parse(edgeResult)).toEqual(
+      edgeResult
+    );
+    expect(
+      edgeResult.services.find((s) => s.id === "quantvps-stack")?.state
+    ).toBe("idle");
+    const rigSub = edgeResult.services.find((s) => s.id === "rig-engines")
+      ?.subItems[0];
+    expect(rigSub?.id.length).toBeLessThanOrEqual(120);
+    expect(rigSub?.name.length).toBeLessThanOrEqual(120);
+    const freshSub = edgeResult.services.find((s) => s.id === "price-freshness")
+      ?.subItems[0];
+    expect(freshSub?.id.length).toBeLessThanOrEqual(120);
+    expect(
+      edgeResult.entities.find((e) => e.id === "strategies")?.updatedAt
+    ).toBeNull();
+
+    // Empty rig engines -> idle + plural entity failures headline ("need review")
+    const emptyEnginesAndMultiFail = evaluateSystemStatus({
+      ...base,
+      enginesStatus: {
+        kind: "ok",
+        value: {
+          engines: [],
+          generatedAt: NOW_ISO,
+          stale: false,
+        },
+      },
+      entities: {
+        ...base.entities,
+        backtestRuns: {
+          kind: "ok",
+          value: [
+            { status: "failed", updatedAt: NOW_ISO },
+            { status: "failed", updatedAt: NOW_ISO },
+          ],
+        },
+      },
+    });
+    expect(
+      SystemStatusOverviewOutputSchema.parse(emptyEnginesAndMultiFail)
+    ).toEqual(emptyEnginesAndMultiFail);
+    expect(
+      emptyEnginesAndMultiFail.services.find((s) => s.id === "rig-engines")
+        ?.state
+    ).toBe("idle");
+    expect(emptyEnginesAndMultiFail.overall.headline).toContain(
+      "2 entity failures need review"
+    );
   });
 });

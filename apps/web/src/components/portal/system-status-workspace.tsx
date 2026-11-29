@@ -468,23 +468,25 @@ export const SystemStatusWorkspace = ({
       <Panel
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <Button
-              aria-pressed={autoRefresh}
-              className="min-h-11 gap-1.5"
-              onClick={() => setAutoRefresh((enabled) => !enabled)}
-              size="sm"
-              type="button"
-              variant="outline"
-            >
-              {autoRefresh ? (
-                <PauseCircle aria-hidden="true" className="size-4" />
-              ) : (
-                <PlayCircle aria-hidden="true" className="size-4" />
-              )}
-              <span>
-                {autoRefresh ? "Auto-refresh on" : "Auto-refresh paused"}
-              </span>
-            </Button>
+            {refreshMs > 0 ? (
+              <Button
+                aria-pressed={autoRefresh}
+                className="min-h-11 gap-1.5"
+                onClick={() => setAutoRefresh((enabled) => !enabled)}
+                size="sm"
+                type="button"
+                variant="outline"
+              >
+                {autoRefresh ? (
+                  <PauseCircle aria-hidden="true" className="size-4" />
+                ) : (
+                  <PlayCircle aria-hidden="true" className="size-4" />
+                )}
+                <span>
+                  {autoRefresh ? "Auto-refresh on" : "Auto-refresh paused"}
+                </span>
+              </Button>
+            ) : null}
             <Button
               className="min-h-11 gap-1.5"
               disabled={refreshing}
@@ -614,7 +616,7 @@ export const SystemStatusWorkspace = ({
             {STATUS_SECTION_VIEWS.map((view) => (
               <Button
                 aria-pressed={sectionView === view}
-                className="min-h-11"
+                className="min-h-11 min-w-11"
                 key={view}
                 onClick={() => setSectionView(view)}
                 size="sm"

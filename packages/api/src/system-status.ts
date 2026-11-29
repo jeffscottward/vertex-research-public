@@ -189,7 +189,7 @@ const inactiveService = (
     name: meta.name,
     nextStep: meta.errorNextStep,
     reason: clampText(probe.message, 380),
-    since: probe.since ?? checkedAtIso,
+    since: toIsoOrNull(probe.since) ?? checkedAtIso,
     state: meta.errorState,
     subItems: [],
   };
@@ -275,7 +275,7 @@ const buildPostgresService = (
         detail: clampText(entry.probe.message, 280),
         id: entry.id,
         name: entry.name,
-        since: entry.probe.since ?? checkedAtIso,
+        since: toIsoOrNull(entry.probe.since) ?? checkedAtIso,
         state: "outage",
       });
     } else {
@@ -514,12 +514,14 @@ const buildPriceFreshnessService = (
     since: data.checkedAt.toISOString(),
     state: staleCount === 0 ? "operational" : "degraded",
     subItems: data.stale.slice(0, 40).map((entry) => ({
-      detail:
+      detail: clampText(
         entry.lastDate === null
           ? `No stored bars yet in ${entry.table} (budget ${entry.maxSessionsBehind} sessions)`
           : `Last date ${entry.lastDate} (${entry.sessionsBehind ?? 0} sessions behind, max ${entry.maxSessionsBehind})`,
-      id: `stale-${entry.table}-${entry.id}`,
-      name: `${entry.id} (${entry.table})`,
+        280
+      ),
+      id: clampText(`stale-${entry.table}-${entry.id}`, 120),
+      name: clampText(`${entry.id} (${entry.table})`, 120),
       since: null,
       state: "degraded",
     })),
@@ -615,6 +617,10 @@ const buildQuantVpsService = (
     state = "degraded";
     reason = `v2 telemetry snapshot fell back to v1: ${clampText(data.snapshotError, 240)}`;
     nextStep = "Check v2 snapshot endpoint on /deployments";
+  } else if (data.services.length === 0) {
+    state = "idle";
+    reason = `No QuantVPS services reported in host snapshot from ${data.source.host}`;
+    nextStep = "Verify QuantVPS status collector configuration on /deployments";
   }
 
   const metrics: SystemStatusMetric[] = [
@@ -642,21 +648,29 @@ const buildQuantVpsService = (
 };
 
 const classifyEngineUnit = (engine: EngineStatus): SystemServiceSubItem => {
+  const id = clampText(`engine-${engine.unit}`, 120);
+  const name = clampText(engine.unit, 120);
+  const lastRun = toIsoOrNull(engine.lastRunAt);
+  const lastExitOrRun = toIsoOrNull(engine.lastExitAt) ?? lastRun;
+
   if (engine.serviceState === "failed" || engine.result !== "success") {
     return {
-      detail: `Failed (${engine.serviceState}, result ${engine.result}, exit ${engine.exitStatus ?? 1})`,
-      id: `engine-${engine.unit}`,
-      name: engine.unit,
-      since: engine.lastExitAt ?? engine.lastRunAt,
+      detail: clampText(
+        `Failed (${engine.serviceState}, result ${engine.result}, exit ${engine.exitStatus ?? 1})`,
+        280
+      ),
+      id,
+      name,
+      since: lastExitOrRun,
       state: "outage",
     };
   }
   if (!engine.timerActive) {
     return {
-      detail: `Timer inactive (service ${engine.serviceState})`,
-      id: `engine-${engine.unit}`,
-      name: engine.unit,
-      since: engine.lastExitAt ?? engine.lastRunAt,
+      detail: clampText(`Timer inactive (service ${engine.serviceState})`, 280),
+      id,
+      name,
+      since: lastExitOrRun,
       state: "degraded",
     };
   }
@@ -666,17 +680,17 @@ const classifyEngineUnit = (engine: EngineStatus): SystemServiceSubItem => {
   ) {
     return {
       detail: "Running now (timer active)",
-      id: `engine-${engine.unit}`,
-      name: engine.unit,
-      since: engine.lastRunAt,
+      id,
+      name,
+      since: lastRun,
       state: "operational",
     };
   }
   return {
     detail: "Timer active and last run succeeded",
-    id: `engine-${engine.unit}`,
-    name: engine.unit,
-    since: engine.lastExitAt ?? engine.lastRunAt,
+    id,
+    name,
+    since: lastExitOrRun,
     state: "operational",
   };
 };
@@ -725,6 +739,10 @@ const buildRigEnginesService = (
     state = "degraded";
     reason = `${plural(offCount, "rig engine timer")} turned off while ${okCount} remain active`;
     nextStep = "Confirm on /engines whether paused timers are intentional";
+  } else if (data.engines.length === 0) {
+    state = "idle";
+    reason = "No rig trading-engine timers reported in snapshot";
+    nextStep = "Verify rig engine-status collector unit list on /engines";
   }
 
   return {
@@ -1015,7 +1033,7 @@ const failedEntity = (
     300
   ),
   total: 0,
-  updatedAt: probe.kind === "error" ? (probe.since ?? null) : null,
+  updatedAt: probe.kind === "error" ? toIsoOrNull(probe.since) : null,
 });
 
 const entityStateFromCounts = (
@@ -1340,7 +1358,7 @@ const buildPriceAlertsEntity = (
   if (probe.kind !== "ok") {
     return failedEntity(
       "price-alerts",
-      "Price alerts",
+      "Active price alerts",
       "alerts",
       "/price-alerts",
       probe
@@ -1559,7 +1577,7 @@ export const evaluateSystemStatus = (
     headline = `${plural(counts.degraded, "service")} degraded: ${names}`;
   } else if (entityTotals.failed > 0) {
     overallState = "degraded";
-    headline = `${plural(counts.operational, "service")} operational; ${plural(entityTotals.failed, "entity failure")} need review`;
+    headline = `${plural(counts.operational, "service")} operational; ${plural(entityTotals.failed, "entity failure")} ${entityTotals.failed === 1 ? "needs" : "need"} review`;
   }
 
   return {

@@ -285,13 +285,13 @@
 
   <text
     x="56"
-    y="600"
+    y="592"
     fill="#fca5a5"
     font-family="system-ui, sans-serif"
     font-size="12"
   >
-    No single overall banner · No cross-entity failure rollup · No unified
-    search/filter
+    <tspan x="56" dy="0">No single overall banner · No cross-entity failure rollup</tspan>
+    <tspan x="56" dy="16">No unified search, state filter, or single triage surface</tspan>
   </text>
 
   <!-- AFTER Panel -->
