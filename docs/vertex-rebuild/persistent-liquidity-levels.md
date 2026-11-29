@@ -53,9 +53,9 @@ Each recorded column of the document holds one L2 snapshot (the newest in its ti
 8. Each column above the threshold adds `columnSeconds` and clears the misses. Heat is `intensity = min(1, seconds / horizon) × clamp((size / mean − ratio) / (4 − ratio), 0, 1)`: the size weight starts at 0 at the threshold and is full at 4× the average.
 9. Cells with `intensity < MIN_DRAWN_INTENSITY = 0.05` are not drawn, so most of the map stays transparent; their time still counts. Drawn cells use the five heat colors of the depth view (Cold to Hottest) with its ratio stops (15%, 35%, 55%, 80%).
 
-The persistent-levels table lists up to 8 drawn bins of the newest recorded column, hottest first (then size, then price): price bin, side, size, size vs average, time above average and weight. A visible line above it names that column's time and the number of drawn bins (with "top 8 shown" when there are more), or says that no bin qualifies.
+The persistent-levels table lists up to 8 drawn bins of the newest recorded column, hottest first (then size, then price): price bin, side, size, size vs average, time above the threshold and weight. A visible line above it names that column's time and the number of drawn bins (with "top 8 shown" when there are more), or says that no bin qualifies.
 
-"Time above avg" is the sum of the observed periods above the threshold. A held timer can join two periods with time away from price (or a no-data gap) between them, so it is not proof that one order rested without a break.
+"Time above threshold" is the sum of the observed periods above the threshold. A held timer can join two periods with time away from price (or a no-data gap) between them, so it is not proof that one order rested without a break.
 
 ### Defaults
 
@@ -68,7 +68,7 @@ The persistent-levels table lists up to 8 drawn bins of the newest recorded colu
 ### Limits
 
 - Time only counts while the recorded top-10 book sees the whole bin. Heat therefore measures observed time above average near price, not the full life of an order. The rule line under the chart says so.
-- When the recorded columns of the window are shorter than the horizon, a note states the highest time weight any level can reach and suggests a longer window (the 6.5 h `390` window) or a shorter horizon. Gap columns do not count toward this.
+- When the recorded columns of the window are shorter than the horizon, a note states the highest time weight any level can reach and suggests a longer window (the 6.5 h `390` window) or a shorter horizon. Gap columns do not count toward this. With no recorded column at all, only the empty-window message shows.
 - Bins at the touch are left out, so a large order exactly at the best bid or ask is not shown while price touches its bin.
 - The view switch stays visible when a refresh brings an empty window, so the user can always switch back.
 
@@ -106,7 +106,7 @@ Design review: a fresh-context reviewer read this document and the two source fi
 | m2 one miss wipes the timer | Fixed: reset after 2 misses in a row (step 7). |
 | m3 gaps counted in the reachable weight | Fixed: only recorded columns count. |
 | m4 caption count capped at 8 | Fixed: `levelCount`. |
-| m5 "resting" overstates one order | Fixed: header "Time above avg" and the note in Algorithm. |
+| m5 "resting" overstates one order | Fixed: header "Time above threshold" and the note in Algorithm. |
 | m6 inspection shows depth only | Fixed: hottest persistent bin in the strip and `aria-valuetext`. |
 | m7 no visible empty state | Fixed: visible line above the table. |
 | m8 defaults not documented | Fixed: Defaults section. |
@@ -129,7 +129,7 @@ Code review: a fresh-context reviewer read the full diff (no blockers, 1 major, 
 | F9 weak test assertions | Fixed. |
 | F10 full third-party transcript committed | Fixed: removed; the doc keeps short quotes. |
 
-Round 2 (fix diff only): F1–F10 confirmed fixed; one new finding (a bin above the threshold could take the run of an adjacent wall that missed one column) was fixed with a test.
+Round 2 (fix diff only): F1–F10 confirmed fixed; one new finding (a bin above the threshold could take the run of an adjacent wall that missed one column) was fixed with a test. Exact-head review: no blockers; the empty window no longer shows the horizon and levels notes, the table header says "Time above threshold", and the empty-window test re-renders from a full window.
 
 ## Rollback
 
