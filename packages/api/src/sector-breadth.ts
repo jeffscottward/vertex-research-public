@@ -35,11 +35,16 @@ const sectorByGics: ReadonlyMap<string, SectorKey> = new Map(
 
 export type MembershipRow = Readonly<{ symbol: string; sector: SectorKey }>;
 
-/** Text of a wikitext cell: link labels instead of links, no markup at the ends. */
+/**
+ * Text of a wikitext cell: link labels instead of links, no tags. A "<" or ">" left after the tag
+ * removal (a broken or nested tag) is removed too, so no tag text survives. The text is only
+ * matched against symbol and sector patterns, never shown as HTML.
+ */
 const cellText = (cell: string): string =>
   cell
     .replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/gu, "$1")
     .replace(/<[^>]*>/gu, "")
+    .replace(/[<>]/gu, "")
     .trim();
 
 /** Cells of one row: lines that start with "|" or "!", split on the double separator. */

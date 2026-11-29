@@ -49,6 +49,8 @@ describe("parseSp500Wikitext", () => {
         row("BRK.B", "Berkshire Hathaway", "Financials"),
         "|| [[Alphabet Inc.|GOOGL]]\n|| Alphabet <small>(Class A)</small>\n|| Communication Services",
         "| GOOG\n| Alphabet (Class C)\n| Communication Services",
+        // A broken nested tag leaves no "<" or ">" in the cell text.
+        row("NEE", "NextEra", "Utilities<br<br>>"),
       ])
     );
     expect(result).toEqual({
@@ -59,6 +61,7 @@ describe("parseSp500Wikitext", () => {
         { sector: "XLF", symbol: "BRK-B" },
         { sector: "XLC", symbol: "GOOGL" },
         { sector: "XLC", symbol: "GOOG" },
+        { sector: "XLU", symbol: "NEE" },
       ],
     });
   });
