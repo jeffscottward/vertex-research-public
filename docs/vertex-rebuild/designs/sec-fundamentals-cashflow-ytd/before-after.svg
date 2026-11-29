@@ -1,0 +1,722 @@
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  viewBox="0 0 1120 520"
+  width="1120"
+  height="520"
+  role="img"
+  aria-label="Before and after: SEC 10-Q Q2 and Q3 cumulative YTD cash-flow differencing in sec-fundamentals"
+>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b0f14" />
+      <stop offset="100%" stop-color="#111824" />
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#d4a74a" />
+      <stop offset="100%" stop-color="#f0c869" />
+    </linearGradient>
+    <linearGradient id="emerald" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#10b981" />
+      <stop offset="100%" stop-color="#34d399" />
+    </linearGradient>
+    <linearGradient id="rose" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#ef4444" />
+      <stop offset="100%" stop-color="#f87171" />
+    </linearGradient>
+    <linearGradient id="slateBar" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#334155" />
+      <stop offset="100%" stop-color="#475569" />
+    </linearGradient>
+    <marker
+      id="arrowGold"
+      viewBox="0 0 10 10"
+      refX="8"
+      refY="5"
+      markerWidth="7"
+      markerHeight="7"
+      orient="auto-start-reverse"
+    >
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#f0c869" />
+    </marker>
+    <marker
+      id="arrowGreen"
+      viewBox="0 0 10 10"
+      refX="8"
+      refY="5"
+      markerWidth="7"
+      markerHeight="7"
+      orient="auto-start-reverse"
+    >
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#34d399" />
+    </marker>
+  </defs>
+
+  <rect width="1120" height="520" rx="16" fill="url(#bg)" />
+
+  <!-- Title -->
+  <text
+    x="36"
+    y="44"
+    fill="#f8fafc"
+    font-family="Manrope, system-ui, sans-serif"
+    font-size="22"
+    font-weight="700"
+  >
+    sec-fundamentals: 10-Q Q2/Q3 Cash-Flow YTD Differencing
+  </text>
+  <text
+    x="36"
+    y="68"
+    fill="#94a3b8"
+    font-family="Public Sans, system-ui, sans-serif"
+    font-size="13"
+  >
+    SEC Reg S-X 10-01(c)(3) reports 10-Q cash flows cumulatively YTD (3M / 6M /
+    9M)
+  </text>
+
+  <!-- BEFORE Panel -->
+  <rect
+    x="32"
+    y="90"
+    width="496"
+    height="396"
+    rx="12"
+    fill="#0f1722"
+    stroke="#1e293b"
+    stroke-width="1.5"
+  />
+  <rect
+    x="48"
+    y="108"
+    width="84"
+    height="24"
+    rx="12"
+    fill="#3b161b"
+    stroke="#ef4444"
+    stroke-width="1"
+  />
+  <text
+    x="90"
+    y="124"
+    text-anchor="middle"
+    fill="#fca5a5"
+    font-family="Public Sans, system-ui, sans-serif"
+    font-size="11"
+    font-weight="700"
+  >
+    BEFORE
+  </text>
+  <text
+    x="146"
+    y="125"
+    fill="#cbd5e1"
+    font-family="Public Sans, system-ui, sans-serif"
+    font-size="13"
+    font-weight="600"
+  >
+    Only 60-120 d spans kept on 10-Q
+  </text>
+
+  <!-- Timeline axis (Before) -->
+  <line x1="88" y1="164" x2="424" y2="164" stroke="#334155" stroke-width="1" />
+  <text
+    x="88"
+    y="156"
+    fill="#64748b"
+    font-family="Public Sans, system-ui, sans-serif"
+    font-size="11"
+  >
+    FY Start
+  </text>
+  <text
+    x="172"
+    y="156"
+    text-anchor="middle"
+    fill="#64748b"
+    font-family="Public Sans, system-ui, sans-serif"
+    font-size="11"
+  >
+    3M
+  </text>
+  <text
+    x="256"
+    y="156"
+    text-anchor="middle"
+    fill="#64748b"
+    font-family="Public Sans, system-ui, sans-serif"
+    font-size="11"
+  >
+    6M
+  </text>
+  <text
+    x="340"
+    y="156"
+    text-anchor="middle"
+    fill="#64748b"
+    font-family="Public Sans, system-ui, sans-serif"
+    font-size="11"
+  >
+    9M
+  </text>
+  <text
+    x="424"
+    y="156"
+    text-anchor="middle"
+    fill="#64748b"
+    font-family="Public Sans, system-ui, sans-serif"
+    font-size="11"
+  >
+    12M
+  </text>
+
+  <!-- Q1 3M -->
+  <text
+    x="52"
+    y="200"
+    fill="#e2e8f0"
+    font-family="Public Sans, system-ui, sans-serif"
+    font-size="12"
+    font-weight="600"
+  >
+    Q1
+  </text>
+  <rect x="88" y="182" width="84" height="26" rx="5" fill="url(#emerald)" />
+  <text
+    x="130"
+    y="199"
+    text-anchor="middle"
+    fill="#052e16"
+    font-family="Public Sans, system-ui, sans-serif"
+    font-size="11"
+    font-weight="700"
+  >
+    3M
+  </text>
+  <circle
+    cx="468"
+    cy="195"
+    r="11"
+    fill="#064e3b"
+    stroke="#34d399"
+    stroke-width="1.5"
+  />
+  <path
+    d="M 463 195 L 467 199 L 474 191"
+    fill="none"
+    stroke="#34d399"
+    stroke-width="2"
+    stroke-linecap="round"
+  />
+
+  <!-- Q2 6M YTD (dropped) -->
+  <text
+    x="52"
+    y="252"
+    fill="#e2e8f0"
+    font-family="Public Sans, system-ui, sans-serif"
+    font-size="12"
+    font-weight="600"
+  >
+    Q2
+  </text>
+  <rect
+    x="88"
+    y="234"
+    width="168"
+    height="26"
+    rx="5"
+    fill="#2a161b"
+    stroke="#ef4444"
+    stroke-dasharray="5 4"
+    stroke-width="1.5"
+  />
+  <text
+    x="172"
+    y="251"
+    text-anchor="middle"
+    fill="#fca5a5"
+    font-family="Public Sans, system-ui, sans-serif"
+    font-size="11"
+    font-weight="600"
+  >
+    6M YTD (~181 d)
+  </text>
+  <circle
+    cx="468"
+    cy="247"
+    r="11"
+    fill="#450a0a"
+    stroke="#f87171"
+    stroke-width="1.5"
+  />
+  <path
+    d="M 464 243 L 472 251 M 472 243 L 464 251"
+    stroke="#f87171"
+    stroke-width="2"
+    stroke-linecap="round"
+  />
+
+  <!-- Q3 9M YTD (dropped) -->
+  <text
+    x="52"
+    y="304"
+    fill="#e2e8f0"
+    font-family="Public Sans, system-ui, sans-serif"
+    font-size="12"
+    font-weight="600"
+  >
+    Q3
+  </text>
+  <rect
+    x="88"
+    y="286"
+    width="252"
+    height="26"
+    rx="5"
+    fill="#2a161b"
+    stroke="#ef4444"
+    stroke-dasharray="5 4"
+    stroke-width="1.5"
+  />
+  <text
+    x="214"
+    y="303"
+    text-anchor="middle"
+    fill="#fca5a5"
+    font-family="Public Sans, system-ui, sans-serif"
+    font-size="11"
+    font-weight="600"
+  >
+    9M YTD (~272 d)
+  </text>
+  <circle
+    cx="468"
+    cy="299"
+    r="11"
+    fill="#450a0a"
+    stroke="#f87171"
+    stroke-width="1.5"
+  />
+  <path
+    d="M 464 295 L 472 303 M 472 295 L 464 303"
+    stroke="#f87171"
+    stroke-width="2"
+    stroke-linecap="round"
+  />
+
+  <!-- FY 12M -->
+  <text
+    x="52"
+    y="356"
+    fill="#e2e8f0"
+    font-family="Public Sans, system-ui, sans-serif"
+    font-size="12"
+    font-weight="600"
+  >
+    FY
+  </text>
+  <rect x="88" y="338" width="336" height="26" rx="5" fill="url(#emerald)" />
+  <text
+    x="256"
+    y="355"
+    text-anchor="middle"
+    fill="#052e16"
+    font-family="Public Sans, system-ui, sans-serif"
+    font-size="11"
+    font-weight="700"
+  >
+    12M (10-K)
+  </text>
+  <circle
+    cx="468"
+    cy="351"
+    r="11"
+    fill="#064e3b"
+    stroke="#34d399"
+    stroke-width="1.5"
+  />
+  <path
+    d="M 463 351 L 467 355 L 474 347"
+    fill="none"
+    stroke="#34d399"
+    stroke-width="2"
+    stroke-linecap="round"
+  />
+
+  <!-- Before KPI strip -->
+  <rect
+    x="52"
+    y="394"
+    width="456"
+    height="72"
+    rx="10"
+    fill="#161f2d"
+    stroke="#263347"
+    stroke-width="1"
+  />
+  <text
+    x="72"
+    y="421"
+    fill="#94a3b8"
+    font-family="Public Sans, system-ui, sans-serif"
+    font-size="12"
+  >
+    AAPL Q3 10-Q cash-flow rows
+  </text>
+  <text
+    x="72"
+    y="449"
+    fill="#f87171"
+    font-family="Manrope, system-ui, sans-serif"
+    font-size="24"
+    font-weight="700"
+  >
+    0 / 4
+  </text>
+  <line x1="276" y1="408" x2="276" y2="454" stroke="#263347" stroke-width="1" />
+  <text
+    x="296"
+    y="421"
+    fill="#94a3b8"
+    font-family="Public Sans, system-ui, sans-serif"
+    font-size="12"
+  >
+    Recorded fixture rows
+  </text>
+  <text
+    x="296"
+    y="449"
+    fill="#e2e8f0"
+    font-family="Manrope, system-ui, sans-serif"
+    font-size="24"
+    font-weight="700"
+  >
+    40
+  </text>
+
+  <!-- Center transition arrow -->
+  <line
+    x1="538"
+    y1="288"
+    x2="582"
+    y2="288"
+    stroke="#f0c869"
+    stroke-width="3"
+    marker-end="url(#arrowGold)"
+  />
+
+  <!-- AFTER Panel -->
+  <rect
+    x="592"
+    y="90"
+    width="496"
+    height="396"
+    rx="12"
+    fill="#0f1722"
+    stroke="#d4a74a"
+    stroke-opacity="0.55"
+    stroke-width="1.5"
+  />
+  <rect
+    x="608"
+    y="108"
+    width="76"
+    height="24"
+    rx="12"
+    fill="#064e3b"
+    stroke="#34d399"
+    stroke-width="1"
+  />
+  <text
+    x="646"
+    y="124"
+    text-anchor="middle"
+    fill="#6ee7b7"
+    font-family="Public Sans, system-ui, sans-serif"
+    font-size="11"
+    font-weight="700"
+  >
+    AFTER
+  </text>
+  <text
+    x="698"
+    y="125"
+    fill="#f8fafc"
+    font-family="Public Sans, system-ui, sans-serif"
+    font-size="13"
+    font-weight="600"
+  >
+    Same-tag YTD differencing -> standalone Q2 &amp; Q3
+  </text>
+
+  <!-- Differencing bars (After) -->
+  <!-- Q2 = 6M - 3M -->
+  <text
+    x="612"
+    y="182"
+    fill="#e2e8f0"
+    font-family="Public Sans, system-ui, sans-serif"
+    font-size="12"
+    font-weight="600"
+  >
+    Q2
+  </text>
+  <rect x="648" y="164" width="84" height="26" rx="5" fill="url(#slateBar)" />
+  <text
+    x="690"
+    y="181"
+    text-anchor="middle"
+    fill="#cbd5e1"
+    font-family="Public Sans, system-ui, sans-serif"
+    font-size="11"
+  >
+    - Q1 3M
+  </text>
+  <rect x="734" y="164" width="84" height="26" rx="5" fill="url(#gold)" />
+  <text
+    x="776"
+    y="181"
+    text-anchor="middle"
+    fill="#1e1504"
+    font-family="Public Sans, system-ui, sans-serif"
+    font-size="11"
+    font-weight="700"
+  >
+    Q2 3M
+  </text>
+  <line
+    x1="826"
+    y1="177"
+    x2="862"
+    y2="177"
+    stroke="#34d399"
+    stroke-width="2"
+    marker-end="url(#arrowGreen)"
+  />
+  <text
+    x="872"
+    y="181"
+    fill="#6ee7b7"
+    font-family="Public Sans, system-ui, sans-serif"
+    font-size="11"
+    font-weight="600"
+  >
+    6M - 3M
+  </text>
+
+  <!-- Q3 = 9M - 6M -->
+  <text
+    x="612"
+    y="232"
+    fill="#e2e8f0"
+    font-family="Public Sans, system-ui, sans-serif"
+    font-size="12"
+    font-weight="600"
+  >
+    Q3
+  </text>
+  <rect x="648" y="214" width="168" height="26" rx="5" fill="url(#slateBar)" />
+  <text
+    x="732"
+    y="231"
+    text-anchor="middle"
+    fill="#cbd5e1"
+    font-family="Public Sans, system-ui, sans-serif"
+    font-size="11"
+  >
+    - Q2 6M YTD
+  </text>
+  <rect x="818" y="214" width="84" height="26" rx="5" fill="url(#gold)" />
+  <text
+    x="860"
+    y="231"
+    text-anchor="middle"
+    fill="#1e1504"
+    font-family="Public Sans, system-ui, sans-serif"
+    font-size="11"
+    font-weight="700"
+  >
+    Q3 3M
+  </text>
+  <line
+    x1="910"
+    y1="227"
+    x2="946"
+    y2="227"
+    stroke="#34d399"
+    stroke-width="2"
+    marker-end="url(#arrowGreen)"
+  />
+  <text
+    x="956"
+    y="231"
+    fill="#6ee7b7"
+    font-family="Public Sans, system-ui, sans-serif"
+    font-size="11"
+    font-weight="600"
+  >
+    9M - 6M
+  </text>
+
+  <!-- AAPL Verified Q3 FY2026 Bar Chart -->
+  <rect
+    x="612"
+    y="262"
+    width="456"
+    height="122"
+    rx="10"
+    fill="#131c29"
+    stroke="#263347"
+    stroke-width="1"
+  />
+  <text
+    x="628"
+    y="284"
+    fill="#f0c869"
+    font-family="Public Sans, system-ui, sans-serif"
+    font-size="12"
+    font-weight="700"
+  >
+    Verified AAPL Q3 FY2026 (2026-06-27) Standalone Cash Flows
+  </text>
+
+  <!-- OCF $34.37B -->
+  <text
+    x="628"
+    y="308"
+    fill="#cbd5e1"
+    font-family="Public Sans, system-ui, sans-serif"
+    font-size="11"
+  >
+    OCF
+  </text>
+  <rect x="676" y="297" width="290" height="14" rx="4" fill="url(#emerald)" />
+  <text
+    x="974"
+    y="308"
+    fill="#f8fafc"
+    font-family="Public Sans, system-ui, sans-serif"
+    font-size="11"
+    font-weight="600"
+  >
+    $34.37B
+  </text>
+
+  <!-- FCF $31.91B -->
+  <text
+    x="628"
+    y="330"
+    fill="#cbd5e1"
+    font-family="Public Sans, system-ui, sans-serif"
+    font-size="11"
+  >
+    FCF
+  </text>
+  <rect x="676" y="319" width="269" height="14" rx="4" fill="url(#gold)" />
+  <text
+    x="953"
+    y="330"
+    fill="#f8fafc"
+    font-family="Public Sans, system-ui, sans-serif"
+    font-size="11"
+    font-weight="600"
+  >
+    $31.91B
+  </text>
+
+  <!-- Div $4.04B -->
+  <text
+    x="628"
+    y="352"
+    fill="#cbd5e1"
+    font-family="Public Sans, system-ui, sans-serif"
+    font-size="11"
+  >
+    Div
+  </text>
+  <rect x="676" y="341" width="34" height="14" rx="4" fill="#38bdf8" />
+  <text
+    x="718"
+    y="352"
+    fill="#f8fafc"
+    font-family="Public Sans, system-ui, sans-serif"
+    font-size="11"
+    font-weight="600"
+  >
+    $4.04B
+  </text>
+
+  <!-- CapEx $2.46B -->
+  <text
+    x="628"
+    y="374"
+    fill="#cbd5e1"
+    font-family="Public Sans, system-ui, sans-serif"
+    font-size="11"
+  >
+    CapEx
+  </text>
+  <rect x="676" y="363" width="21" height="14" rx="4" fill="#a78bfa" />
+  <text
+    x="705"
+    y="374"
+    fill="#f8fafc"
+    font-family="Public Sans, system-ui, sans-serif"
+    font-size="11"
+    font-weight="600"
+  >
+    $2.46B
+  </text>
+
+  <!-- After KPI strip -->
+  <rect
+    x="612"
+    y="394"
+    width="456"
+    height="72"
+    rx="10"
+    fill="#161f2d"
+    stroke="#263347"
+    stroke-width="1"
+  />
+  <text
+    x="632"
+    y="421"
+    fill="#94a3b8"
+    font-family="Public Sans, system-ui, sans-serif"
+    font-size="12"
+  >
+    AAPL Q3 10-Q cash-flow rows
+  </text>
+  <text
+    x="632"
+    y="449"
+    fill="#34d399"
+    font-family="Manrope, system-ui, sans-serif"
+    font-size="24"
+    font-weight="700"
+  >
+    4 / 4
+  </text>
+  <line x1="836" y1="408" x2="836" y2="454" stroke="#263347" stroke-width="1" />
+  <text
+    x="856"
+    y="421"
+    fill="#94a3b8"
+    font-family="Public Sans, system-ui, sans-serif"
+    font-size="12"
+  >
+    Recorded fixture rows
+  </text>
+  <text
+    x="856"
+    y="449"
+    fill="#f0c869"
+    font-family="Manrope, system-ui, sans-serif"
+    font-size="24"
+    font-weight="700"
+  >
+    40 -> 44
+  </text>
+</svg>

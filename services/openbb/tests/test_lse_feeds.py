@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import pytest
 from datetime import date
 
@@ -443,3 +444,371 @@ def test_http_200_error_envelopes_raise_in_ecb_worldbank_and_yahoo() -> None:
         parse_yahoo_events("AAPL", json.dumps({"unexpected": 1}), "2020-01-01")
     with pytest.raises(ValueError, match="missing result"):
         parse_yahoo_events("AAPL", json.dumps({"chart": {"result": []}}), "2020-01-01")
+
+
+def test_sec_fundamentals_differences_q2_and_q3_ytd_cash_flows_and_derives_fcf() -> None:
+    facts = {
+        "facts": {
+            "us-gaap": {
+                "NetCashProvidedByUsedInOperatingActivities": {
+                    "units": {
+                        "USD": [
+                            # Q1 3M (ends before first="2026-01-01", needed to difference Q2)
+                            {
+                                "start": "2025-09-28", "end": "2025-12-27", "val": 42000000000,
+                                "fy": 2026, "fp": "Q1", "form": "10-Q", "filed": "2026-01-30",
+                                "accn": "0000320193-26-000006",
+                            },
+                            # Q2 6M YTD -> standalone Q2 = 82627M - 42000M = 40627M
+                            {
+                                "start": "2025-09-28", "end": "2026-03-28", "val": 82627000000,
+                                "fy": 2026, "fp": "Q2", "form": "10-Q", "filed": "2026-05-01",
+                                "accn": "0000320193-26-000013",
+                            },
+                            # Q3 9M YTD -> standalone Q3 = 116996M - 82627M = 34369M
+                            {
+                                "start": "2025-09-28", "end": "2026-06-27", "val": 116996000000,
+                                "fy": 2026, "fp": "Q3", "form": "10-Q", "filed": "2026-07-31",
+                                "accn": "0000320193-26-000020",
+                            },
+                        ]
+                    }
+                },
+                "PaymentsToAcquirePropertyPlantAndEquipment": {
+                    "units": {
+                        "USD": [
+                            {
+                                "start": "2025-09-28", "end": "2025-12-27", "val": 2100000000,
+                                "fy": 2026, "fp": "Q1", "form": "10-Q", "filed": "2026-01-30",
+                                "accn": "0000320193-26-000006",
+                            },
+                            {
+                                "start": "2025-09-28", "end": "2026-03-28", "val": 4344000000,
+                                "fy": 2026, "fp": "Q2", "form": "10-Q", "filed": "2026-05-01",
+                                "accn": "0000320193-26-000013",
+                            },
+                            {
+                                "start": "2025-09-28", "end": "2026-06-27", "val": 6799000000,
+                                "fy": 2026, "fp": "Q3", "form": "10-Q", "filed": "2026-07-31",
+                                "accn": "0000320193-26-000020",
+                            },
+                        ]
+                    }
+                },
+                "PaymentsOfDividends": {
+                    "units": {
+                        "USD": [
+                            {
+                                "start": "2025-09-28", "end": "2025-12-27", "val": 3850000000,
+                                "fy": 2026, "fp": "Q1", "form": "10-Q", "filed": "2026-01-30",
+                                "accn": "0000320193-26-000006",
+                            },
+                            {
+                                "start": "2025-09-28", "end": "2026-03-28", "val": 7743000000,
+                                "fy": 2026, "fp": "Q2", "form": "10-Q", "filed": "2026-05-01",
+                                "accn": "0000320193-26-000013",
+                            },
+                            {
+                                "start": "2025-09-28", "end": "2026-06-27", "val": 11778000000,
+                                "fy": 2026, "fp": "Q3", "form": "10-Q", "filed": "2026-07-31",
+                                "accn": "0000320193-26-000020",
+                            },
+                        ]
+                    }
+                },
+            }
+        }
+    }
+
+    rows_since_2026 = parse_company_facts("AAPL", 320193, json.dumps(facts), "2026-01-01")
+    by_key = {(r["periodEnd"], r["formType"], r["metric"]): r for r in rows_since_2026}
+
+    # Q1 ended 2025-12-27 (< first) so it is NOT emitted, yet Q2 still differences against it.
+    assert all(r["periodEnd"] >= "2026-01-01" for r in rows_since_2026)
+    assert by_key[("2026-03-28", "10-Q", "operating_cash_flow")]["value"] == 40627000000.0
+    assert by_key[("2026-03-28", "10-Q", "operating_cash_flow")]["accessionNumber"] == "0000320193-26-000013"
+    assert by_key[("2026-03-28", "10-Q", "operating_cash_flow")]["filedOn"] == "2026-05-01"
+    assert by_key[("2026-03-28", "10-Q", "operating_cash_flow")]["fiscalPeriod"] == "Q2"
+    assert by_key[("2026-03-28", "10-Q", "capex")]["value"] == 2244000000.0
+    assert by_key[("2026-03-28", "10-Q", "free_cash_flow")]["value"] == 38383000000.0
+    assert by_key[("2026-03-28", "10-Q", "dividends_paid")]["value"] == 3893000000.0
+
+    assert by_key[("2026-06-27", "10-Q", "operating_cash_flow")]["value"] == 34369000000.0
+    assert by_key[("2026-06-27", "10-Q", "operating_cash_flow")]["accessionNumber"] == "0000320193-26-000020"
+    assert by_key[("2026-06-27", "10-Q", "operating_cash_flow")]["filedOn"] == "2026-07-31"
+    assert by_key[("2026-06-27", "10-Q", "operating_cash_flow")]["fiscalPeriod"] == "Q3"
+    assert by_key[("2026-06-27", "10-Q", "capex")]["value"] == 2455000000.0
+    assert by_key[("2026-06-27", "10-Q", "free_cash_flow")]["value"] == 31914000000.0
+    assert by_key[("2026-06-27", "10-Q", "dividends_paid")]["value"] == 4035000000.0
+
+    # With an earlier first date, Q1 standalone is emitted alongside Q2/Q3 differenced rows.
+    rows_all = parse_company_facts("AAPL", 320193, json.dumps(facts), "2025-12-01")
+    by_key_all = {(r["periodEnd"], r["formType"], r["metric"]): r for r in rows_all}
+    assert by_key_all[("2025-12-27", "10-Q", "operating_cash_flow")]["value"] == 42000000000.0
+    assert by_key_all[("2025-12-27", "10-Q", "free_cash_flow")]["value"] == 39900000000.0
+    assert by_key_all[("2026-03-28", "10-Q", "free_cash_flow")]["value"] == 38383000000.0
+    assert by_key_all[("2026-06-27", "10-Q", "free_cash_flow")]["value"] == 31914000000.0
+
+    # With first after Q2 end (2026-04-01), neither Q1 nor Q2 is emitted, yet Q3 still differences against Q2.
+    rows_q3_only = parse_company_facts("AAPL", 320193, json.dumps(facts), "2026-04-01")
+    by_key_q3 = {(r["periodEnd"], r["formType"], r["metric"]): r for r in rows_q3_only}
+    assert all(r["periodEnd"] >= "2026-04-01" for r in rows_q3_only)
+    assert by_key_q3[("2026-06-27", "10-Q", "operating_cash_flow")]["value"] == 34369000000.0
+    assert by_key_q3[("2026-06-27", "10-Q", "free_cash_flow")]["value"] == 31914000000.0
+
+
+def test_sec_fundamentals_ytd_cash_flow_guards_and_precedence() -> None:
+    facts = {
+        "facts": {
+            "us-gaap": {
+                # Direct standalone Q2 3M wins over YTD difference, while Q2 6M YTD still feeds Q3.
+                "NetCashProvidedByUsedInOperatingActivities": {
+                    "units": {
+                        "USD": [
+                            {
+                                "start": "2026-01-01", "end": "2026-03-31", "val": 100.0,
+                                "fy": 2026, "fp": "Q1", "form": "10-Q", "filed": "2026-05-01",
+                                "accn": "0000000001-26-000001",
+                            },
+                            {
+                                "start": "2026-04-01", "end": "2026-06-30", "val": 155.0,
+                                "fy": 2026, "fp": "Q2", "form": "10-Q", "filed": "2026-08-01",
+                                "accn": "0000000001-26-000002",
+                            },
+                            {
+                                "start": "2026-01-01", "end": "2026-06-30", "val": 250.0,
+                                "fy": 2026, "fp": "Q2", "form": "10-Q", "filed": "2026-08-01",
+                                "accn": "0000000001-26-000002",
+                            },
+                            {
+                                "start": "2026-01-01", "end": "2026-09-30", "val": 420.0,
+                                "fy": 2026, "fp": "Q3", "form": "10-Q", "filed": "2026-11-01",
+                                "accn": "0000000001-26-000003",
+                            },
+                            # Comparative prior-year 6M YTD on Q2 2026 10-Q (lag > 100 days): must be ignored
+                            {
+                                "start": "2025-01-01", "end": "2025-03-31", "val": 80.0,
+                                "fy": 2026, "fp": "Q1", "form": "10-Q", "filed": "2026-05-01",
+                                "accn": "0000000001-26-000001",
+                            },
+                            {
+                                "start": "2025-01-01", "end": "2025-06-30", "val": 190.0,
+                                "fy": 2026, "fp": "Q2", "form": "10-Q", "filed": "2026-08-01",
+                                "accn": "0000000001-26-000002",
+                            },
+                        ]
+                    }
+                },
+                # Missing prior Q2 6M YTD -> Q3 9M must NOT subtract Q1 3M or emit 9M as standalone.
+                # Also Q2 6M without Q1 3M (different fiscal year start) must NOT emit 6M.
+                "PaymentsToAcquirePropertyPlantAndEquipment": {
+                    "units": {
+                        "USD": [
+                            {
+                                "start": "2026-01-01", "end": "2026-03-31", "val": 20.0,
+                                "fy": 2026, "fp": "Q1", "form": "10-Q", "filed": "2026-05-01",
+                                "accn": "0000000001-26-000001",
+                            },
+                            {
+                                "start": "2026-01-01", "end": "2026-09-30", "val": 90.0,
+                                "fy": 2026, "fp": "Q3", "form": "10-Q", "filed": "2026-11-01",
+                                "accn": "0000000001-26-000003",
+                            },
+                            # Mismatched start date on Q2 -> cannot pair with 2026-01-01 Q1
+                            {
+                                "start": "2026-01-02", "end": "2026-06-30", "val": 50.0,
+                                "fy": 2026, "fp": "Q2", "form": "10-Q", "filed": "2026-08-01",
+                                "accn": "0000000001-26-000002",
+                            },
+                        ]
+                    }
+                },
+                # Same-tag requirement: Q1 only has PaymentsOfDividendsCommonStock (priority 1),
+                # Q2 has both PaymentsOfDividends (priority 0) and PaymentsOfDividendsCommonStock
+                # (priority 1). Must difference priority 1 against priority 1 (25 - 10 = 15),
+                # NOT priority 0 minus priority 1 (30 - 10 = 20).
+                # In Q3, both tags have Q2+Q3 pairs -> priority 0 wins (42 - 30 = 12).
+                "PaymentsOfDividends": {
+                    "units": {
+                        "USD": [
+                            {
+                                "start": "2026-01-01", "end": "2026-06-30", "val": 30.0,
+                                "fy": 2026, "fp": "Q2", "form": "10-Q", "filed": "2026-08-01",
+                                "accn": "0000000001-26-000002",
+                            },
+                            {
+                                "start": "2026-01-01", "end": "2026-09-30", "val": 42.0,
+                                "fy": 2026, "fp": "Q3", "form": "10-Q", "filed": "2026-11-01",
+                                "accn": "0000000001-26-000003",
+                            },
+                        ]
+                    }
+                },
+                "PaymentsOfDividendsCommonStock": {
+                    "units": {
+                        "USD": [
+                            {
+                                "start": "2026-01-01", "end": "2026-03-31", "val": 10.0,
+                                "fy": 2026, "fp": "Q1", "form": "10-Q", "filed": "2026-05-01",
+                                "accn": "0000000001-26-000001",
+                            },
+                            {
+                                "start": "2026-01-01", "end": "2026-06-30", "val": 25.0,
+                                "fy": 2026, "fp": "Q2", "form": "10-Q", "filed": "2026-08-01",
+                                "accn": "0000000001-26-000002",
+                            },
+                            {
+                                "start": "2026-01-01", "end": "2026-09-30", "val": 40.0,
+                                "fy": 2026, "fp": "Q3", "form": "10-Q", "filed": "2026-11-01",
+                                "accn": "0000000001-26-000003",
+                            },
+                        ]
+                    }
+                },
+                # Non-cash-flow metrics (revenue, eps_diluted) must NEVER be YTD-differenced.
+                "Revenues": {
+                    "units": {
+                        "USD": [
+                            {
+                                "start": "2026-01-01", "end": "2026-03-31", "val": 500.0,
+                                "fy": 2026, "fp": "Q1", "form": "10-Q", "filed": "2026-05-01",
+                                "accn": "0000000001-26-000001",
+                            },
+                            {
+                                "start": "2026-01-01", "end": "2026-06-30", "val": 1100.0,
+                                "fy": 2026, "fp": "Q2", "form": "10-Q", "filed": "2026-08-01",
+                                "accn": "0000000001-26-000002",
+                            },
+                        ]
+                    }
+                },
+                "EarningsPerShareDiluted": {
+                    "units": {
+                        "USD/shares": [
+                            {
+                                "start": "2026-01-01", "end": "2026-03-31", "val": 1.0,
+                                "fy": 2026, "fp": "Q1", "form": "10-Q", "filed": "2026-05-01",
+                                "accn": "0000000001-26-000001",
+                            },
+                            {
+                                "start": "2026-01-01", "end": "2026-06-30", "val": 2.2,
+                                "fy": 2026, "fp": "Q2", "form": "10-Q", "filed": "2026-08-01",
+                                "accn": "0000000001-26-000002",
+                            },
+                        ]
+                    }
+                },
+            }
+        }
+    }
+
+    rows = parse_company_facts("TEST", 1, json.dumps(facts), "2025-01-01")
+    by_key = {(r["periodEnd"], r["formType"], r["metric"]): r for r in rows}
+
+    # Direct 3M Q2 OCF wins over YTD difference; Q3 still uses Q2 6M YTD (420 - 250 = 170).
+    assert by_key[("2026-06-30", "10-Q", "operating_cash_flow")]["value"] == 155.0
+    assert by_key[("2026-09-30", "10-Q", "operating_cash_flow")]["value"] == 170.0
+    # Comparative prior-year 10-Q flow/YTD rows (lag > 100 d) are rejected for both 3M and 6M.
+    assert ("2025-03-31", "10-Q", "operating_cash_flow") not in by_key
+    assert ("2025-06-30", "10-Q", "operating_cash_flow") not in by_key
+    # Missing/mismatched capex Q2/Q3 not emitted.
+    assert ("2026-06-30", "10-Q", "capex") not in by_key
+    assert ("2026-09-30", "10-Q", "capex") not in by_key
+    # Same-tag dividends: Q2 uses priority-1 pair (25 - 10 = 15), Q3 uses priority-0 pair (42 - 30 = 12).
+    assert by_key[("2026-06-30", "10-Q", "dividends_paid")]["value"] == 15.0
+    assert by_key[("2026-09-30", "10-Q", "dividends_paid")]["value"] == 12.0
+    # Non-cash-flow metrics never YTD-differenced.
+    assert ("2026-06-30", "10-Q", "revenue") not in by_key
+    assert ("2026-06-30", "10-Q", "eps_diluted") not in by_key
+
+
+def test_sec_fundamentals_ytd_edge_cases_negative_zero_span_and_comparative_3m() -> None:
+    facts = {
+        "facts": {
+            "us-gaap": {
+                # Comparative year-later direct 3M Q2 (fy=2027, lag ~397 d) must NOT suppress
+                # the genuine FY2026 point-in-time YTD-differenced Q2 (negative diff: 30 - 50 = -20).
+                "NetCashProvidedByUsedInOperatingActivities": {
+                    "units": {
+                        "USD": [
+                            {
+                                "start": "2026-01-01", "end": "2026-03-31", "val": 50.0,
+                                "fy": 2026, "fp": "Q1", "form": "10-Q", "filed": "2026-05-01",
+                                "accn": "0000000002-26-000001",
+                            },
+                            {
+                                "start": "2026-01-01", "end": "2026-06-30", "val": 30.0,
+                                "fy": 2026, "fp": "Q2", "form": "10-Q", "filed": "2026-08-01",
+                                "accn": "0000000002-26-000002",
+                            },
+                            {
+                                "start": "2026-04-01", "end": "2026-06-30", "val": 999.0,
+                                "fy": 2027, "fp": "Q2", "form": "10-Q", "filed": "2027-08-01",
+                                "accn": "0000000002-27-000002",
+                            },
+                        ]
+                    }
+                },
+                # Negative-signed capex YTD (-10 -> -25 => standalone Q2 = -15; FCF = -20 - abs(-15) = -35)
+                "PaymentsToAcquirePropertyPlantAndEquipment": {
+                    "units": {
+                        "USD": [
+                            {
+                                "start": "2026-01-01", "end": "2026-03-31", "val": -10.0,
+                                "fy": 2026, "fp": "Q1", "form": "10-Q", "filed": "2026-05-01",
+                                "accn": "0000000002-26-000001",
+                            },
+                            {
+                                "start": "2026-01-01", "end": "2026-06-30", "val": -25.0,
+                                "fy": 2026, "fp": "Q2", "form": "10-Q", "filed": "2026-08-01",
+                                "accn": "0000000002-26-000002",
+                            },
+                        ]
+                    }
+                },
+                # Zero-difference normalization (-0.0 -> +0.0) and invalid implied quarter span (30 d < 60 d)
+                "PaymentsOfDividends": {
+                    "units": {
+                        "USD": [
+                            {
+                                "start": "2026-01-01", "end": "2026-03-31", "val": 12.5,
+                                "fy": 2026, "fp": "Q1", "form": "10-Q", "filed": "2026-05-01",
+                                "accn": "0000000002-26-000001",
+                            },
+                            {
+                                "start": "2026-01-01", "end": "2026-06-30", "val": 12.5,
+                                "fy": 2026, "fp": "Q2", "form": "10-Q", "filed": "2026-08-01",
+                                "accn": "0000000002-26-000002",
+                            },
+                            # Different fiscal year with Q1 span=120 d and Q2 span=150 d -> 30 d implied quarter
+                            {
+                                "start": "2024-01-01", "end": "2024-04-30", "val": 5.0,
+                                "fy": 2024, "fp": "Q1", "form": "10-Q", "filed": "2024-05-15",
+                                "accn": "0000000002-24-000001",
+                            },
+                            {
+                                "start": "2024-01-01", "end": "2024-05-30", "val": 8.0,
+                                "fy": 2024, "fp": "Q2", "form": "10-Q", "filed": "2024-06-20",
+                                "accn": "0000000002-24-000002",
+                            },
+                        ]
+                    }
+                },
+            }
+        }
+    }
+
+    rows = parse_company_facts("EDGE", 2, json.dumps(facts), "2024-01-01")
+    by_key = {(r["periodEnd"], r["formType"], r["metric"]): r for r in rows}
+
+    ocf_q2 = by_key[("2026-06-30", "10-Q", "operating_cash_flow")]
+    assert ocf_q2["value"] == -20.0
+    assert ocf_q2["fiscalYear"] == 2026
+    assert by_key[("2026-06-30", "10-Q", "capex")]["value"] == -15.0
+    assert by_key[("2026-06-30", "10-Q", "free_cash_flow")]["value"] == -35.0
+
+    div_q2 = by_key[("2026-06-30", "10-Q", "dividends_paid")]["value"]
+    assert div_q2 == 0.0
+    assert math.copysign(1.0, div_q2) == 1.0
+    # Implied 30-day Q2 span (2024-04-30 -> 2024-05-30) rejected.
+    assert ("2024-05-30", "10-Q", "dividends_paid") not in by_key
