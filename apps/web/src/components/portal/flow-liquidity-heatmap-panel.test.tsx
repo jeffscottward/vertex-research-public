@@ -428,4 +428,173 @@ describe("FlowLiquidityHeatmapPanel", () => {
       );
     });
   });
+
+  it("switches to persistent levels, changes its settings, and switches back", async () => {
+    const container = await mount(
+      <FlowLiquidityHeatmapPanel
+        document={es}
+        failure={null}
+        refreshMs={60_000}
+        symbol="ES"
+      />
+    );
+    const viewButton = (value: string) =>
+      container.querySelector<HTMLButtonElement>(
+        `[data-flow-heatmap-view="${value}"]`
+      );
+    const depthCells = container.querySelectorAll(
+      "[data-flow-heatmap-cell]"
+    ).length;
+    expect(viewButton("depth")?.getAttribute("aria-pressed")).toBe("true");
+    expect(container.querySelector("[data-flow-heatmap-horizon]")).toBeNull();
+    expect(
+      container.querySelector("[data-flow-heatmap-wall-row]")
+    ).not.toBeNull();
+
+    await act(async () => viewButton("persistent")?.click());
+    expect(viewButton("persistent")?.getAttribute("aria-pressed")).toBe("true");
+    expect(container.textContent).toContain("Persistence");
+    expect(
+      container.querySelector("[data-flow-heatmap-legend]")?.textContent
+    ).toContain("Hottest");
+    expect(
+      container.querySelector("[data-flow-heatmap-rule]")?.textContent
+    ).toContain("Persistent levels:");
+    expect(container.querySelector("[data-flow-heatmap-wall-row]")).toBeNull();
+    expect(
+      container.querySelector("[data-flow-heatmap-caption]")?.textContent
+    ).toContain("ES persistent levels:");
+    // The 2 h window is longer than the default 1 h horizon: no note.
+    expect(
+      container.querySelector("[data-flow-heatmap-horizon-note]")
+    ).toBeNull();
+    const persistentCells = container.querySelectorAll(
+      "[data-flow-heatmap-cell]"
+    ).length;
+    expect(persistentCells).toBeLessThan(depthCells);
+    expect(persistentCells).toBeGreaterThan(0);
+    const select = (name: string) =>
+      container.querySelector<HTMLSelectElement>(`[data-flow-heatmap-${name}]`);
+    const choose = async (name: string, value: string) => {
+      const element = select(name);
+      if (element === null) throw new Error(`missing ${name} select`);
+      element.value = value;
+      await act(async () =>
+        element.dispatchEvent(new Event("change", { bubbles: true }))
+      );
+    };
+    // The fixture's price swings flip sides often: a 30 min horizon shows levels in its last column.
+    await choose("horizon", "30");
+    expect(
+      container.querySelectorAll("[data-flow-heatmap-persistent-row]").length
+    ).toBeGreaterThan(0);
+    expect(
+      container.querySelector("[data-flow-heatmap-levels-note]")?.textContent
+    ).toContain("in the newest recorded column");
+    expect(
+      container.querySelector("[data-flow-heatmap-inspect-persistent]")
+        ?.textContent
+    ).toContain("Hottest level");
+    expect(
+      container
+        .querySelector("[data-flow-heatmap-interactive]")
+        ?.getAttribute("aria-valuetext")
+    ).toContain("hottest level");
+
+    await choose("horizon", "360");
+    expect(select("horizon")?.value).toBe("360");
+    expect(
+      container.querySelector("[data-flow-heatmap-horizon-note]")?.textContent
+    ).toContain("shorter than the 6h horizon");
+    await choose("bin", "0");
+    expect(select("bin")?.value).toBe("0");
+    expect(
+      container.querySelector("[data-flow-heatmap-rule]")?.textContent
+    ).toContain("0.25 price bins");
+    await choose("threshold", "2");
+    expect(select("threshold")?.value).toBe("2");
+    expect(
+      container.querySelector("[data-flow-heatmap-rule]")?.textContent
+    ).toContain("more than 2× the average bin size");
+
+    await act(async () => viewButton("depth")?.click());
+    expect(container.querySelectorAll("[data-flow-heatmap-cell]").length).toBe(
+      depthCells
+    );
+    expect(container.querySelector("[data-flow-heatmap-horizon]")).toBeNull();
+  });
+
+  it("shows no persistent table when no bin is above the threshold and keeps print rows", async () => {
+    const flat: FlowLiquidityHeatmap = {
+      ...es,
+      columns: es.columns.map((column) => ({
+        ...column,
+        // One cell per column: one bin is its own average, so none is above it.
+        cells: column.cells.slice(0, 1),
+      })),
+    };
+    const container = await mount(
+      <FlowLiquidityHeatmapPanel
+        document={flat}
+        failure={null}
+        refreshMs={60_000}
+        symbol="ES"
+      />
+    );
+    await act(async () =>
+      container
+        .querySelector<HTMLButtonElement>(
+          '[data-flow-heatmap-view="persistent"]'
+        )
+        ?.click()
+    );
+    expect(container.querySelectorAll("[data-flow-heatmap-cell]").length).toBe(
+      0
+    );
+    expect(
+      container.querySelector("[data-flow-heatmap-persistent-row]")
+    ).toBeNull();
+    expect(
+      container.querySelector("[data-flow-heatmap-levels-note]")?.textContent
+    ).toContain("No price bin is above the threshold");
+    expect(
+      container.querySelector("[data-flow-heatmap-trade-row]")
+    ).not.toBeNull();
+    const noTrades = await mount(
+      <FlowLiquidityHeatmapPanel
+        document={{ ...flat, trades: [] }}
+        failure={null}
+        refreshMs={60_000}
+        symbol="ES"
+      />
+    );
+    await act(async () =>
+      noTrades
+        .querySelector<HTMLButtonElement>(
+          '[data-flow-heatmap-view="persistent"]'
+        )
+        ?.click()
+    );
+    expect(noTrades.querySelector("table")).toBeNull();
+  });
+
+  it("keeps the view switch when a refresh brings an empty window", async () => {
+    const container = await mount(
+      <FlowLiquidityHeatmapPanel
+        document={emptyDoc}
+        failure={null}
+        refreshMs={60_000}
+        symbol="NQ"
+      />
+    );
+    const button = (value: string) =>
+      container.querySelector<HTMLButtonElement>(
+        `[data-flow-heatmap-view="${value}"]`
+      );
+    await act(async () => button("persistent")?.click());
+    expect(container.querySelector("[data-flow-heatmap-empty]")).not.toBeNull();
+    expect(container.querySelector("[data-flow-heatmap-bin]")).not.toBeNull();
+    await act(async () => button("depth")?.click());
+    expect(button("depth")?.getAttribute("aria-pressed")).toBe("true");
+  });
 });
