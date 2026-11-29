@@ -238,7 +238,7 @@ Manual repair of a wrong row is a runbook step: delete the rows of that symbol a
   expectedSession: string;        // T at request time
   freshness: "current" | "pending" | "stale";
   sessions: string[];             // exactly 65 NYSE sessions ending at T, oldest first
-  launchSession: string | null;   // sessions before it are backfilled
+  launchSession: string;          // sessions before it are backfilled (the calendar answers NOT_FOUND until a list is stored)
   sectors: Array<{                // 11, in SECTOR_ROTATION_SECTORS order
     symbol: string;               // "XLK"
     name: string;                 // "Technology"
