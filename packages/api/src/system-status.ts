@@ -114,7 +114,7 @@ const clampText = (value: string, max: number): string => {
 const toIsoOrNull = (value: string | null | undefined): string | null => {
   if (typeof value !== "string" || value.length === 0) return null;
   const ms = Date.parse(value);
-  return Number.isFinite(ms) ? new Date(ms).toISOString() : null;
+  return Number.isFinite(ms) && ms > 0 ? new Date(ms).toISOString() : null;
 };
 
 const newestIso = (
@@ -124,7 +124,7 @@ const newestIso = (
   for (const value of values) {
     if (typeof value !== "string" || value.length === 0) continue;
     const ms = Date.parse(value);
-    if (Number.isFinite(ms) && ms > bestMs) {
+    if (Number.isFinite(ms) && ms > 0 && ms > bestMs) {
       bestMs = ms;
     }
   }
@@ -941,16 +941,21 @@ const buildRuntimeFlagService = (
   href,
   id,
   lastCheckedAt: checkedAtIso,
-  metrics: [{ label: "Configuration", value: configured ? "Wired" : "Off" }],
+  metrics: configured
+    ? [
+        { label: "Configuration", value: "Wired" },
+        { label: "Probe", value: "Config only" },
+      ]
+    : [{ label: "Configuration", value: "Off" }],
   name,
   nextStep: configured
-    ? "No action needed"
+    ? `Open ${href} to verify live upstream response`
     : `Set ${envVar} in server environment to enable this endpoint`,
   reason: configured
-    ? `${envVar} is configured and wired in the server runtime`
+    ? `${envVar} is configured in the server runtime; live reachability is verified on demand`
     : `${envVar} is not configured on this server`,
-  since: configured ? checkedAtIso : null,
-  state: configured ? "operational" : "unconfigured",
+  since: null,
+  state: configured ? "idle" : "unconfigured",
   subItems: [],
 });
 
@@ -962,31 +967,31 @@ const buildCapabilityServices = (
     enabled: boolean;
     id: string;
     name: string;
-    provider: string;
+    portLabel: string;
   }>[] = [
     {
       enabled: capabilities.ai,
       id: "capability-ai",
       name: "AI research assistant",
-      provider: "Groq adapter",
+      portLabel: "AI assistant port",
     },
     {
       enabled: capabilities.emailDelivery,
       id: "capability-email",
       name: "Email delivery",
-      provider: "Resend adapter",
+      portLabel: "Email delivery port",
     },
     {
       enabled: capabilities.analytics,
       id: "capability-analytics",
       name: "Product analytics",
-      provider: "PostHog adapter",
+      portLabel: "Product analytics port",
     },
     {
       enabled: capabilities.telemetryExport,
       id: "capability-telemetry",
       name: "Telemetry export",
-      provider: "OpenTelemetry exporter",
+      portLabel: "Telemetry export port",
     },
   ];
 
@@ -996,7 +1001,7 @@ const buildCapabilityServices = (
     id: entry.id,
     lastCheckedAt: checkedAtIso,
     metrics: [
-      { label: "Adapter", value: entry.provider },
+      { label: "Port", value: entry.portLabel },
       { label: "Mode", value: entry.enabled ? "Enabled" : "Disabled" },
     ],
     name: entry.name,
@@ -1004,8 +1009,8 @@ const buildCapabilityServices = (
       ? "No action needed"
       : "Enable capability credentials when required for this deployment",
     reason: entry.enabled
-      ? `${entry.provider} is enabled and active in this runtime`
-      : `${entry.provider} is disabled in current environment configuration`,
+      ? `${entry.portLabel} is enabled in this runtime`
+      : `${entry.portLabel} is disabled in current environment configuration`,
     since: null,
     state: entry.enabled ? "operational" : "idle",
     subItems: [],
@@ -1020,7 +1025,7 @@ const failedEntity = (
   probe: Exclude<SystemStatusProbe<unknown>, { kind: "ok" }>
 ): SystemEntityItem => ({
   active: 0,
-  attention: probe.kind === "error" ? 1 : 0,
+  attention: 0,
   breakdown: [],
   failed: probe.kind === "error" ? 1 : 0,
   group,

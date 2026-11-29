@@ -530,14 +530,14 @@ export const LAB_SYSTEM_STATUS: SystemStatusOverviewOutput = {
       id: "capability-analytics",
       lastCheckedAt: LAB_STATUS_TIME,
       metrics: [
-        { label: "Adapter", value: "PostHog adapter" },
+        { label: "Port", value: "Product analytics port" },
         { label: "Mode", value: "Disabled" },
       ],
       name: "Product analytics",
       nextStep:
         "Enable capability credentials when required for this deployment",
       reason:
-        "PostHog adapter is disabled in current environment configuration",
+        "Product analytics port is disabled in current environment configuration",
       since: null,
       state: "idle",
       subItems: [],

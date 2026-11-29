@@ -448,11 +448,39 @@ describe("systemStatus server aggregator and router", () => {
     expect(result.entities.find((e) => e.id === "strategies")?.state).toBe(
       "failed"
     );
+    // Raw DB/rejection internals must not leak to clients
+    expect(result.entities.find((e) => e.id === "strategies")?.summary).toBe(
+      "Strategies repository query failed"
+    );
+    expect(result.entities.find((e) => e.id === "agent-tasks")?.summary).toBe(
+      "Agent operations repository query failed"
+    );
+    expect(result.entities.find((e) => e.id === "strategies")?.attention).toBe(
+      0
+    );
     expect(
       result.services
         .find((s) => s.id === "feed-ibkr-monitor")
         ?.metrics.find((m) => m.label === "Mode")?.value
     ).toBe("error (not-configured)");
+
+    // Verify IbkrMonitorError is surfaced cleanly as an outage without leaking raw fetch details
+    const ibkrErrResult = await handleSystemStatusOverview(
+      baseContext({
+        ibkrMonitor: "http://127.0.0.1:3461",
+      }),
+      {
+        clock: () => NOW,
+        ibkrMonitor: {
+          fetch: vi.fn(async () => {
+            throw new Error("socket hang up");
+          }),
+        },
+      }
+    );
+    expect(
+      ibkrErrResult.services.find((s) => s.id === "feed-ibkr-monitor")?.state
+    ).toBe("outage");
   });
 
   it("enforces operator auth over HTTP while allowing operator sessions, read-only agent viewers, and read-only API keys", async () => {

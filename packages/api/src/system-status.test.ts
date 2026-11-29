@@ -242,11 +242,12 @@ describe("evaluateSystemStatus", () => {
     expect(result.overall.state).toBe("operational");
     expect(result.overall.counts.outage).toBe(0);
     expect(result.overall.counts.degraded).toBe(0);
-    expect(result.overall.counts.operational).toBe(15);
+    expect(result.overall.counts.operational).toBe(13);
+    expect(result.overall.counts.idle).toBe(2);
     expect(result.overall.counts.total).toBe(15);
     expect(result.overall.entityTotals.trackedTypes).toBe(10);
     expect(result.overall.entityTotals.failed).toBe(0);
-    expect(result.overall.headline).toContain("15 active services operational");
+    expect(result.overall.headline).toContain("13 active services operational");
   });
 
   it("handles completely unconfigured and empty environments cleanly", () => {
@@ -1082,5 +1083,60 @@ describe("evaluateSystemStatus", () => {
     expect(emptyEnginesAndMultiFail.overall.headline).toContain(
       "2 entity failures need review"
     );
+
+    // +00:00 offsets normalize to UTC Z, Docker zero-sentinel 0001-01-01T00:00:00Z becomes null,
+    // and failedEntity never double-counts into attention
+    const offsetAndZeroSentinel = evaluateSystemStatus({
+      ...base,
+      deployStatus: {
+        kind: "ok",
+        value: {
+          ...healthyDeployStatus(),
+          services: [
+            {
+              ...healthyDeployStatus().services[0]!,
+              finishedAt: "0001-01-01T00:00:00Z",
+              startedAt: "0001-01-01T00:00:00Z",
+            },
+          ],
+          source: {
+            ...healthyDeployStatus().source,
+            generatedAt: "2026-10-03T11:18:30+00:00",
+          },
+        },
+      },
+      entities: {
+        ...base.entities,
+        backtestRuns: {
+          kind: "ok",
+          value: [
+            { status: "succeeded", updatedAt: "0001-01-01T00:00:00Z" },
+            { status: "succeeded", updatedAt: "2026-10-03T11:18:30+00:00" },
+          ],
+        },
+        strategies: {
+          kind: "error",
+          message: "Strategies repository query failed",
+          since: NOW_ISO,
+        },
+      },
+    });
+    expect(
+      SystemStatusOverviewOutputSchema.parse(offsetAndZeroSentinel)
+    ).toEqual(offsetAndZeroSentinel);
+    const qvpsSvc = offsetAndZeroSentinel.services.find(
+      (s) => s.id === "quantvps-stack"
+    );
+    expect(qvpsSvc?.since).toBe("2026-10-03T11:18:30.000Z");
+    expect(qvpsSvc?.subItems[0]?.since).toBeNull();
+    expect(
+      offsetAndZeroSentinel.entities.find((e) => e.id === "backtest-runs")
+        ?.updatedAt
+    ).toBe("2026-10-03T11:18:30.000Z");
+    const failedStrat = offsetAndZeroSentinel.entities.find(
+      (e) => e.id === "strategies"
+    );
+    expect(failedStrat?.failed).toBe(1);
+    expect(failedStrat?.attention).toBe(0);
   });
 });
