@@ -91,8 +91,15 @@ test("the sector rotation page fits a 375px screen", async ({
 });
 
 test("the sector rotation page draws the sector breadth heat calendar", async ({
+  browserErrors,
   page,
 }) => {
+  // The weekly map is not seeded, so the rotation map answers 404 (its not-yet-collected state).
+  browserErrors.allowHttpError({
+    method: "POST",
+    pathname: "/api/orpc/sectorRotation/map",
+    status: 404,
+  });
   await signInAs(page, E2E_IDENTITIES.alice);
   await page.goto("/sector-rotation");
   const card = page.getByRole("region", {
