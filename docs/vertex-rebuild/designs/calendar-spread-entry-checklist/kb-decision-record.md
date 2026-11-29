@@ -118,7 +118,7 @@ No answer. The chat service refused the run twice with HTTP 403: "Cloud inferenc
 
 ## Master rule list
 
-The master rule list is the rule file of the knowledge-bases repository (`trading/_master-rules/rules.jsonl`). Read on 2026-11-29: 2,933 records, 27 of them mention a calendar, a diagonal or a term structure. This repository holds an export of the records in `packages/api/src/server/master-rules-sources.generated.ts`. The ones used:
+The master rule list is the rule file of the knowledge-bases repository (`trading/_master-rules/rules.jsonl`). Read on 2026-11-29: 2,933 records; 27 of them mention a calendar, a diagonal, a time spread or a term structure in the statement or the quote. This repository holds an export of the records that belong to a rule cluster (2,646 of the 2,933) in `packages/api/src/server/master-rules-sources.generated.ts`. The ones used:
 
 |Record|Statement|
 |---|---|
@@ -126,6 +126,7 @@ The master rule list is the rule file of the knowledge-bases repository (`tradin
 |`breadth-gamma-iv:regime:5`|VIX/VIX3M above 1.00 is an inverted (stressed) volatility term structure; above 1.10 to 1.20 is severe stress.|
 |`skydweller:time_filter:3`|Expect IV to build before CPI, FOMC, NFP and OPEX and get crushed after.|
 |`spreadstrader:exit:1`|Take profit on a calendar once the stock price crosses the strike (reel CMNA9r7hKYo).|
+|`spreadstrader:exit:2`|Hold the calendar while the stock trades between the two break-even points (reel DfNe90Rir_k).|
 |`spreadstrader:risk:3`|Choose strikes and expiries so that the lower break-even sits about 10 to 15% below the price (reel DfNe90Rir_k).|
 |`spreadstrader:risk:2`|Expect an earnings calendar's maximum profit to shrink after the report, because IV falls on both legs (reel DYkiW1BxYEt).|
 
