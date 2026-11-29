@@ -118,7 +118,7 @@ No answer. The chat service refused the run twice with HTTP 403: "Cloud inferenc
 
 ## Master rule list
 
-The master rule list is the rule file of the knowledge-bases repository (`trading/_master-rules/rules.jsonl`). Read on 2026-11-29: 2,933 records; 27 of them mention a calendar, a diagonal, a time spread or a term structure in the statement or the quote. This repository holds an export of the records that belong to a rule cluster (2,646 of the 2,933) in `packages/api/src/server/master-rules-sources.generated.ts`. The ones used:
+The master rule list is the rule file of the knowledge-bases repository (`trading/_master-rules/rules.jsonl`). Read on 2026-11-29: 2,933 records; 27 of them mention a calendar, a diagonal, a time spread or a term structure in the statement or the quote. This repository holds an export of at most 8 cited records per rule cluster (2,646 of the 2,933) in `packages/api/src/server/master-rules-sources.generated.ts`. The ones used:
 
 |Record|Statement|
 |---|---|
