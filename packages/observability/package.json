@@ -1,7 +1,7 @@
 {
   "name": "@darkfactory/observability",
   "brick": "product",
-  "description": "Telemetry port: OpenTelemetry traces and metrics, evlog events and redaction.",
+  "description": "Telemetry port, OTel and evlog adapters, redaction, logger and chat tracing.",
   "version": "0.3.1",
   "license": "MIT",
   "repository": {
@@ -18,6 +18,14 @@
       "import": "./src/index.ts",
       "default": "./src/index.ts"
     },
+    "./chat-trace": {
+      "import": "./src/chat-trace.ts",
+      "default": "./src/chat-trace.ts"
+    },
+    "./logger": {
+      "import": "./src/logger.ts",
+      "default": "./src/logger.ts"
+    },
     "./port": {
       "import": "./src/port.ts",
       "default": "./src/port.ts"
@@ -25,6 +33,10 @@
     "./redaction": {
       "import": "./src/redaction.ts",
       "default": "./src/redaction.ts"
+    },
+    "./telemetry-hooks": {
+      "import": "./src/telemetry-hooks.ts",
+      "default": "./src/telemetry-hooks.ts"
     },
     "./server/otel": {
       "workerd": "./src/server/otel.ts",

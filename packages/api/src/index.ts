@@ -169,6 +169,7 @@ export * from "./contracts/quant-lab.ts";
 export * from "./contracts/research-lenses.ts";
 export * from "./contracts/research-reports.ts";
 export * from "./contracts/research-screen.ts";
+export * from "./contracts/observability.ts";
 export * from "./contracts/research-studies.ts";
 export * from "./contracts/risk-allocator.ts";
 export * from "./contracts/sector-rotation.ts";

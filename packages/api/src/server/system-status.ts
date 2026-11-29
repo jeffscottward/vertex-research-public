@@ -138,7 +138,11 @@ const reportProbeFailure = (
       () => undefined
     )
   );
-  waitUntil?.(emitted);
+  try {
+    waitUntil?.(emitted);
+  } catch {
+    // A `waitUntil` that throws must not fail the request: the emit then runs unattended.
+  }
 };
 
 type SettledProbe<T> = Readonly<{
@@ -468,8 +472,9 @@ const probeEnginesStatus = (
 };
 
 // Reads six status fields (connected, gateway, since, dataAsOf, mode, modeError). Balances,
-// positions, orders, executions and PnL do not enter the evaluator. `stale` reads `dataAsOf`, the time of the last IBKR data: `generatedAt` is the clock
-// of the bridge, which is current whenever the bridge answers.
+// positions, orders, executions and PnL do not enter the evaluator. `stale` reads `dataAsOf`,
+// the time of the last IBKR data: `generatedAt` is the clock of the bridge, which is current
+// whenever the bridge answers.
 const toIbkrSample = (
   snapshot: PortfolioMonitorOutput,
   now: Date

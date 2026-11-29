@@ -299,6 +299,8 @@ const REVIEWED_READS: readonly string[] = [
   "marketRegime.get",
   "masterRules.search",
   "nautilusArm.status",
+  // GET without side effects; the handler itself refuses viewers (operator chat traces).
+  "observability.snapshot",
   "openbb.aisVessels",
   "openbb.changes13f",
   "openbb.cot",
