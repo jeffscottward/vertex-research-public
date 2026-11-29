@@ -17,19 +17,30 @@ export const SECTOR_ROTATION_QUADRANTS = [
 ] as const;
 export const SECTOR_ROTATION_TIMEFRAMES = ["daily", "weekly"] as const;
 export const SECTOR_ROTATION_BENCHMARK = "SPY";
-/** The 11 Select Sector SPDR ETFs: the stored, nightly universe. */
+/**
+ * The 11 Select Sector SPDR ETFs: the stored, nightly universe. `gics` is the exact GICS sector name
+ * that the S&P 500 member list uses (sector breadth maps members to these keys).
+ */
 export const SECTOR_ROTATION_SECTORS = [
-  { name: "Materials", symbol: "XLB" },
-  { name: "Communication Services", symbol: "XLC" },
-  { name: "Energy", symbol: "XLE" },
-  { name: "Financials", symbol: "XLF" },
-  { name: "Industrials", symbol: "XLI" },
-  { name: "Technology", symbol: "XLK" },
-  { name: "Consumer Staples", symbol: "XLP" },
-  { name: "Real Estate", symbol: "XLRE" },
-  { name: "Utilities", symbol: "XLU" },
-  { name: "Health Care", symbol: "XLV" },
-  { name: "Consumer Discretionary", symbol: "XLY" },
+  { gics: "Materials", name: "Materials", symbol: "XLB" },
+  {
+    gics: "Communication Services",
+    name: "Communication Services",
+    symbol: "XLC",
+  },
+  { gics: "Energy", name: "Energy", symbol: "XLE" },
+  { gics: "Financials", name: "Financials", symbol: "XLF" },
+  { gics: "Industrials", name: "Industrials", symbol: "XLI" },
+  { gics: "Information Technology", name: "Technology", symbol: "XLK" },
+  { gics: "Consumer Staples", name: "Consumer Staples", symbol: "XLP" },
+  { gics: "Real Estate", name: "Real Estate", symbol: "XLRE" },
+  { gics: "Utilities", name: "Utilities", symbol: "XLU" },
+  { gics: "Health Care", name: "Health Care", symbol: "XLV" },
+  {
+    gics: "Consumer Discretionary",
+    name: "Consumer Discretionary",
+    symbol: "XLY",
+  },
 ] as const;
 /** Symbols one custom map may hold (watchlist, basket or typed list). */
 export const SECTOR_ROTATION_MAX_CUSTOM_SYMBOLS = 30;
@@ -59,14 +70,14 @@ const inputSymbol = z
   .pipe(z.string().regex(WATCHLIST_SYMBOL_PATTERN));
 
 export const SectorRotationParamsSchema = z.object({
-  /** EMA span applied to the raw relative strength 100 × price ÷ benchmark. */
-  rsSmoothing: z.number().int().min(1),
-  /** Simple moving average window of the smoothed relative strength (the trend). */
-  trendWindow: z.number().int().min(2),
   /** Periods between the two ratio values of the rate of change. */
   momentumLag: z.number().int().min(1),
   /** EMA span applied to the rate of change. */
   momentumSmoothing: z.number().int().min(1),
+  /** EMA span applied to the raw relative strength 100 × price ÷ benchmark. */
+  rsSmoothing: z.number().int().min(1),
+  /** Simple moving average window of the smoothed relative strength (the trend). */
+  trendWindow: z.number().int().min(2),
 });
 
 export const SectorRotationPointSchema = z.object({
@@ -180,10 +191,10 @@ export const SECTOR_ROTATION_CHAT_DELIVERIES = ["sent", "failed"] as const;
 
 export const SectorRotationChatDeliveryInputSchema = z
   .object({
-    /** YYYY-MM-DD of the first period in the new quadrant (the alert's `date`). */
-    enteredOn: date,
     /** "sent" = the chat endpoint accepted the line; "failed" = it did not. */
     delivery: z.enum(SECTOR_ROTATION_CHAT_DELIVERIES),
+    /** YYYY-MM-DD of the first period in the new quadrant (the alert's `date`). */
+    enteredOn: date,
     /** The quadrant entered (the alert's `to`). */
     quadrant,
     symbol: inputSymbol,

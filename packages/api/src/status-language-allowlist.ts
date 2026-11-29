@@ -560,6 +560,13 @@ export const STATUS_LANGUAGE_ALLOWLIST: readonly StatusLanguageEntry[] = [
       "Kept: note in prose that names the cause before or after the colon.",
   },
   {
+    file: "sector-breadth.ts",
+    text: "-",
+    count: 1,
+    reason:
+      "Not a status: the character that replaces '.' or '/' in a ticker symbol for a Yahoo request or a ticker lookup.",
+  },
+  {
     file: "server/academy.ts",
     text: "-",
     count: 1,
