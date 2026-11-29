@@ -41,6 +41,10 @@ If coverage drops, write the missing test. Do not add ignore pragmas or exclusio
 
 Vitest always runs under Node through `pnpm exec`, even when Bun orchestrates the script: Bun does not implement the `node:inspector` coverage APIs that `@vitest/coverage-v8` needs. The raw report goes to the ignored `coverage/` directory.
 
+### Tighten the ratchet
+
+`bun run coverage:ratchet --summary <coverage-summary.json>` reads the merged summary of a full coverage run and prints, for every file in `scripts/ci/coverage-baseline.json`, which minimums can rise and which entries can go because the file is at 100%. Add `--write` to update the baseline. It never adds an entry and never lowers a minimum, and it keeps the entry of a file that the summary does not measure. The summary of a full run (`bun run verify:coverage`, or the CI shard reports of an exact commit merged with `COVERAGE_MERGE_DIR`) tightens the most. A run of a few test files is safe too: its numbers are never higher than those of the full run, so it only removes or raises what it proves. After a write, set `COVERAGE_RATCHET_LIMIT` in `scripts/ci/test-invariants.test.ts` to the new number of entries. [docs/vertex-rebuild/sdlc-gauntlet.md](vertex-rebuild/sdlc-gauntlet.md#coverage-ratchet) shows the steps with the CI shard reports.
+
 ### Pure-move split of a listed file
 
 A file in `scripts/ci/coverage-baseline.json` may be split into new files without raising its coverage first (owner decision 2026-11-11, ADR-017). The split must only move code. Commit it, then prove it with `bun run coverage:split-proof`:
