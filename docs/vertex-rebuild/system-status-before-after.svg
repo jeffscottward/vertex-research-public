@@ -290,8 +290,12 @@
     font-family="system-ui, sans-serif"
     font-size="12"
   >
-    <tspan x="56" dy="0">No single overall banner · No cross-entity failure rollup</tspan>
-    <tspan x="56" dy="16">No unified search, state filter, or single triage surface</tspan>
+    <tspan x="56" dy="0">
+      No single overall banner · No cross-entity failure rollup
+    </tspan>
+    <tspan x="56" dy="16">
+      No unified search, state filter, or single triage surface
+    </tspan>
   </text>
 
   <!-- AFTER Panel -->
