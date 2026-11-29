@@ -17,7 +17,7 @@ Keep DarkFactory a small, truthful, swappable product template. Build features a
 | `packages/db` | Drizzle schema, migrations, repositories, seeds, request database scope |
 | `packages/auth` | Better Auth server and client, generated auth schema |
 | `packages/config` | Zod env schema (`src/server.ts`), database profiles, `capabilities.yaml` loader |
-| `packages/observability` | Event and telemetry ports, evlog and OTel adapters, redaction |
+| `packages/observability` | Event and telemetry ports, evlog and OTel adapters, redaction, `[module:op]` logger, telemetry recorder, chat tracer |
 | `packages/ui`, `packages/state` | Presentational components; XState machines and Zustand stores |
 | `packages/email`, `analytics`, `ai` | Capability bricks: a port, adapters, an adapter registry (`./adapters`) and `./test` fakes |
 | `packages/jobs`, `packages/operator` | Agent-SDLC workflow runtime, schema and API |
