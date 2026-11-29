@@ -295,6 +295,20 @@ describe("runCoverageBaselineGuard", () => {
     expect(result.code).toBe(0);
   });
 
+  it("leaves the limit line of test-invariants to the split proof", async () => {
+    const result = await guard({
+      head: baseline(SPLIT_FILES),
+      nameStatus: `M\tsrc/a.ts\nA\tsrc/part.ts\nM\t${BASELINE}\nM\tscripts/ci/test-invariants.test.ts\n`,
+    });
+
+    expect(result.output.slice(-2)).toEqual([
+      "Result: PROVED",
+      "Result: LOOSENED BY A PROVED SPLIT",
+    ]);
+    expect(result.proofCalls).toHaveLength(1);
+    expect(result.code).toBe(0);
+  });
+
   it("fails a split whose files together fall below the original minimums", async () => {
     const result = await guard({
       head: baseline(SPLIT_FILES),

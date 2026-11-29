@@ -32,7 +32,7 @@ All four gates run on the exact head commit of the pull request. A gate that is 
 | # | Gate | What runs | What it proves | Where it is defined |
 | --- | --- | --- | --- | --- |
 | 1 | Pre-push | `bun run verify:prepush`: format, lint (Biome, markdownlint, knip), auth schema, OpenAPI, typecheck, docs, gateway, unit, contract and operations tests | The commit builds, types and passes the fast tests on the author's machine | `package.json`, Husky `pre-push` |
-| 2 | Hosted CI | `ci.yml`: Changes (lane plan and public-name scan), core lane with the Python and Rust service tests, 14 to 16 coverage shards and their merge, integration, browser when selected, Merge conditions, then `ci-gate` | The same checks on a clean GitHub-hosted runner, plus 100% coverage of every file not in the ratchet list and the per-file minimums of the listed ones | [ARCHITECTURE.md](../../ARCHITECTURE.md#ci-lanes), [docs/testing.md](../testing.md) |
+| 2 | Hosted CI | `ci.yml`: Changes (lane plan and public-name scan), core lane with the Python and Rust service tests, 14 to 16 coverage shards and their merge (thresholds, then `coverage:baseline-guard`), integration, browser when selected, Merge conditions, then `ci-gate` | The same checks on a clean GitHub-hosted runner, plus 100% coverage of every file not in the ratchet list and the per-file minimums of the listed ones | [ARCHITECTURE.md](../../ARCHITECTURE.md#ci-lanes), [docs/testing.md](../testing.md) |
 | 3 | Fresh-context review | A reviewer that did not write the change reads the full diff at the head SHA. The PR body carries `Agent review: <head SHA>`, and `Owner decision: <link>` when an owner-decision path changes | Findings are fixed or answered; owner-decision items have the owner's decision | [AGENTS.md](../../AGENTS.md#code-review-practice), `scripts/ci/merge-conditions.ts` |
 | 4 | Merge | `scripts/merge-pr <pr> --card <card> --head <reviewed SHA>` | The base branch was claimed, the required checks passed on the head, and the merge tree equals the PR head tree | [AGENTS.md](../../AGENTS.md#lifecycle-gates) |
 
@@ -113,7 +113,7 @@ bun run coverage:ratchet --summary coverage/coverage-summary.json --write
 
 Then set `COVERAGE_RATCHET_LIMIT` to the new list length.
 
-## Not done here
+## Related and not done here
 
-- **Base-diff guard:** CI does not yet compare `coverage-baseline.json` with the base branch, so only review catches a PR that lowers a minimum (audit finding Q1). A guard needs a rule for the ADR-017 split exception; card `vertex-coverage-baseline-base-diff-guard` tracks it.
+- **Base-diff guard:** card `vertex-coverage-baseline-base-diff-guard` (PR #529) added `bun run coverage:baseline-guard` to the merged coverage lane: a baseline that loosens against the base fails unless it is a proved split (audit finding Q1, [docs/testing.md](../testing.md#ci-check-the-baseline-never-loosens)). The guard leaves the `COVERAGE_RATCHET_LIMIT` line to the split proof.
 - **Python and Rust coverage ratchets** (audit item P1-8) and the **six proposed roles** (audit item P3-1) are not part of this card.
