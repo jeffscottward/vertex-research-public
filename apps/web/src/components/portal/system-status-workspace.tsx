@@ -158,8 +158,13 @@ const ServiceRow = ({
       data-service-id={service.id}
       data-service-state={service.state}
     >
+      {/* The text asks for 16rem before the buttons: on a narrow screen they wrap below it instead
+          of squeezing the summary into a thin column (card vertex-status-mobile-row-wrap). */}
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0 flex-1 space-y-1">
+        <div
+          className="min-w-0 grow basis-64 space-y-1"
+          data-service-summary=""
+        >
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="font-medium text-sm" id={headingId}>
               {service.name}
@@ -172,7 +177,10 @@ const ServiceRow = ({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div
+          className="flex flex-wrap items-center gap-2"
+          data-service-actions=""
+        >
           {hasDetails ? (
             // One label for both states (the state is aria-expanded and the chevron), so the
             // button keeps its width. aria-controls names the list only while it is in the page.

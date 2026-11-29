@@ -405,6 +405,45 @@ describe("coverage measures every authored source file", () => {
     }
   });
 
+  // Card vertex-coverage-baseline-base-diff-guard: the merged coverage lane fails
+  // a baseline that loosens against the base (scripts/lib/coverage-baseline-guard.ts).
+  it("checks the coverage baseline against the base after the coverage merge", async () => {
+    type Step = Readonly<{
+      "continue-on-error"?: unknown;
+      env?: Readonly<Record<string, string>>;
+      if?: string;
+      run?: string;
+      with?: Readonly<Record<string, unknown>>;
+    }>;
+    const workflow = parse(
+      await readFile(join(root, ".github/workflows/ci.yml"), "utf8")
+    ) as Readonly<{
+      jobs: Readonly<Record<string, Readonly<{ steps: readonly Step[] }>>>;
+    }>;
+    const steps = workflow.jobs["verification-coverage"]?.steps ?? [];
+    // The guard reads the base commit, so the job checks out the full history.
+    expect(steps[0]?.with?.["fetch-depth"]).toBe(0);
+    const lane = steps.findIndex((step) =>
+      /^bun run "verify:\$\{\{ matrix\.lane \}\}"$/u.test(step.run ?? "")
+    );
+    const guard = steps.findIndex((step) =>
+      /^bun run coverage:baseline-guard .*--coverage-summary coverage\/coverage-summary\.json$/mu.test(
+        step.run ?? ""
+      )
+    );
+    expect(lane).toBeGreaterThan(0);
+    expect(guard).toBe(lane + 1);
+    expect(steps[guard]?.if).toBeUndefined();
+    expect(steps[guard]?.["continue-on-error"]).toBeUndefined();
+    // A pull request runs on its test merge commit, whose first parent is the base.
+    expect(steps[guard]?.run).toContain('base="$(git rev-parse HEAD^1)"');
+    expect(steps[guard]?.env).toEqual({
+      EVENT: "${{ github.event_name }}",
+      PUSH_BEFORE: "${{ github.event.before }}",
+    });
+    return expect(steps[guard]?.run).not.toContain("||");
+  });
+
   it("tracks no retired Civet sources that coverage would silently skip", async () => {
     return expect(
       [...(await trackedFiles)].filter((file) => /\.civet$/iu.test(file))
