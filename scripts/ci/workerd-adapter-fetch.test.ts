@@ -43,6 +43,7 @@ import { createResendEmailPort } from "../../packages/email/src/server/provider.
 import { createRemotePreviewEmailPort } from "../../packages/email/src/server/remote-preview.ts";
 import { createNtfyNotificationAdapter } from "../../packages/notifications/src/server/ntfy.ts";
 
+import { scaledTimeout } from "../lib/test-timeout-scale.ts";
 import {
   discoverOutboundFetchFiles,
   type LoopbackResponseConfig,
@@ -933,28 +934,34 @@ describe("workerd outbound adapter RequestInit runtime replay", () => {
     }
   );
 
-  it("covers every tracked workerd-reachable fetch/SDK file in packages/ and apps/", () => {
-    const discovered = discoverOutboundFetchFiles();
-    const covered = new Set(ADAPTER_CASES.map((entry) => entry.file));
-    const excluded = new Set(Object.keys(NON_WORKERD_OR_CLIENT_FETCH_FILES));
+  // The scan parses every tracked source file. Under coverage on a CI
+  // runner it takes 5 to 7 s, above the default 5 s budget.
+  it(
+    "covers every tracked workerd-reachable fetch/SDK file in packages/ and apps/",
+    () => {
+      const discovered = discoverOutboundFetchFiles();
+      const covered = new Set(ADAPTER_CASES.map((entry) => entry.file));
+      const excluded = new Set(Object.keys(NON_WORKERD_OR_CLIENT_FETCH_FILES));
 
-    const uncovered = discovered.filter(
-      (file) => !(covered.has(file) || excluded.has(file))
-    );
-    expect(
-      uncovered,
-      "Add new workerd outbound adapters to ADAPTER_CASES (or document non-workerd files in NON_WORKERD_OR_CLIENT_FETCH_FILES)"
-    ).toEqual([]);
+      const uncovered = discovered.filter(
+        (file) => !(covered.has(file) || excluded.has(file))
+      );
+      expect(
+        uncovered,
+        "Add new workerd outbound adapters to ADAPTER_CASES (or document non-workerd files in NON_WORKERD_OR_CLIENT_FETCH_FILES)"
+      ).toEqual([]);
 
-    const staleExclusions = [...excluded].filter(
-      (file) => workspacePackageExists(file) && !discovered.includes(file)
-    );
-    expect(
-      staleExclusions,
-      "Remove stale entries from NON_WORKERD_OR_CLIENT_FETCH_FILES"
-    ).toEqual([]);
+      const staleExclusions = [...excluded].filter(
+        (file) => workspacePackageExists(file) && !discovered.includes(file)
+      );
+      expect(
+        staleExclusions,
+        "Remove stale entries from NON_WORKERD_OR_CLIENT_FETCH_FILES"
+      ).toEqual([]);
 
-    const overlapping = [...covered].filter((file) => excluded.has(file));
-    expect(overlapping).toEqual([]);
-  });
+      const overlapping = [...covered].filter((file) => excluded.has(file));
+      expect(overlapping).toEqual([]);
+    },
+    scaledTimeout(30_000)
+  );
 });

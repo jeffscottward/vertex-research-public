@@ -95,7 +95,7 @@ const MAIN = "/home/u/Github/trading/vertex-research-public";
 const STAMP = "20261101-1100";
 const BRANCH = `ws/janitor-${STAMP}`;
 const SCRATCH = `/tmp/vertex-research-janitor-${STAMP}`;
-const WT = `/home/u/.cache/vertex-research-janitor/${STAMP}`;
+const WT = `/home/u/.local/state/vertex-research-janitor/${STAMP}`;
 const MOVE = "R100\tapps/web/old-name.ts\tapps/web/new-name.ts\n";
 
 describe("default branch", () => {
@@ -381,22 +381,33 @@ describe("busy files", () => {
 });
 
 describe("worktree path", () => {
-  it("uses absolute XDG_CACHE_HOME when set and strips trailing slashes", () => {
+  it("uses absolute XDG_STATE_HOME when set and strips trailing slashes", () => {
     expect(
       resolveWorktreePath(
-        { HOME: "/home/u", XDG_CACHE_HOME: "/var/cache/u///" },
+        { HOME: "/home/u", XDG_STATE_HOME: "/var/state/u///" },
         STAMP
       )
-    ).toBe(`/var/cache/u/vertex-research-janitor/${STAMP}`);
+    ).toBe(`/var/state/u/vertex-research-janitor/${STAMP}`);
   });
 
-  it("ignores relative XDG_CACHE_HOME and falls back to HOME/.cache", () => {
+  it("ignores relative XDG_STATE_HOME and falls back to HOME/.local/state", () => {
     expect(
-      resolveWorktreePath({ HOME: "/home/u/", XDG_CACHE_HOME: ".cache" }, STAMP)
-    ).toBe(`/home/u/.cache/vertex-research-janitor/${STAMP}`);
+      resolveWorktreePath(
+        { HOME: "/home/u/", XDG_STATE_HOME: ".local/state" },
+        STAMP
+      )
+    ).toBe(`/home/u/.local/state/vertex-research-janitor/${STAMP}`);
   });
 
-  it("falls back to /tmp only when neither XDG_CACHE_HOME nor HOME is absolute", () => {
+  it("never uses a .cache path, which the Biome preset ignores", () => {
+    const path = resolveWorktreePath(
+      { HOME: "/home/u", XDG_CACHE_HOME: "/home/u/.cache" },
+      STAMP
+    );
+    expect(path.split("/")).not.toContain(".cache");
+  });
+
+  it("falls back to /tmp only when neither XDG_STATE_HOME nor HOME is absolute", () => {
     expect(resolveWorktreePath({}, STAMP)).toBe(SCRATCH);
     expect(resolveWorktreePath({ HOME: "relative" }, STAMP)).toBe(SCRATCH);
   });

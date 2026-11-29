@@ -382,23 +382,26 @@ const openDraftPr = (
 };
 
 /**
- * Place the ephemeral janitor worktree under the host XDG cache directory so
+ * Place the ephemeral janitor worktree under the host XDG state directory so
  * it shares a filesystem with the pnpm store (enabling native hardlinks and
- * avoiding a RAM-backed `/tmp/.pnpm-store`). Ignore relative `XDG_CACHE_HOME`
- * values and fall back to `/tmp` only when neither `XDG_CACHE_HOME` nor `HOME`
- * is an absolute path.
+ * avoiding a RAM-backed `/tmp/.pnpm-store`). Never under `~/.cache`: the
+ * ultracite Biome preset ignores every `.cache` path segment, so `biome format .` in such a
+ * worktree processes no files and the model pass cannot format its moves,
+ * while the pre-commit hook (explicit paths) still rejects them (2026-11-29).
+ * Ignore relative `XDG_STATE_HOME` values and fall back to `/tmp` only when
+ * neither `XDG_STATE_HOME` nor `HOME` is an absolute path.
  */
 export const resolveWorktreePath = (
   env: Readonly<Record<string, string | undefined>>,
   stamp: string
 ): string => {
-  const xdg = env["XDG_CACHE_HOME"]?.trim();
+  const xdg = env["XDG_STATE_HOME"]?.trim();
   if (xdg?.startsWith("/")) {
     return `${xdg.replace(/\/+$/u, "")}/vertex-research-janitor/${stamp}`;
   }
   const home = env["HOME"]?.trim();
   if (home?.startsWith("/")) {
-    return `${home.replace(/\/+$/u, "")}/.cache/vertex-research-janitor/${stamp}`;
+    return `${home.replace(/\/+$/u, "")}/.local/state/vertex-research-janitor/${stamp}`;
   }
   return `/tmp/vertex-research-janitor-${stamp}`;
 };
