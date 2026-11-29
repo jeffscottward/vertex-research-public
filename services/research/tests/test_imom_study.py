@@ -7,6 +7,7 @@ import io
 import json
 import math
 import shutil
+import stat
 import subprocess
 import unittest
 import unittest.mock
@@ -133,10 +134,160 @@ class DataTest(unittest.TestCase):
             self.assertTrue(data.available("SPY", root))
             self.assertFalse(data.available("QQQ", root))
             first = data.load_bars("SPY", root)
-            self.assertTrue((Path(tmp) / "m5-cache" / "spyususd.pkl").exists())
+            self.assertTrue((Path(tmp) / "m5-cache" / "spyususd.json").exists())
             self.assertEqual(data.load_bars("SPY", root), first)
             self.assertEqual(len(first), 78)
             self.assertTrue(data.data_hash(["SPY"], root).startswith("sha256:"))
+
+    def _cache_case(self, tmp: str) -> tuple[Path, tuple, data.SessionBars, list[int]]:
+        bars = replace(bars_from(flat_day("2024-01-10") + flat_day("2024-01-11")), spread_bps=1.25)
+        bars = replace(bars, o=(0.1 + 0.2, *bars.o[1:]), v=(5e-324, 1.7976931348623157e308, *bars.v[2:]),
+                       t=(float(2**53 + 2), 1e22, *bars.t[2:]))
+        builds: list[int] = []
+        self.build = lambda: builds.append(1) or bars
+        return Path(tmp) / "m5-cache" / "spy.json", (data.CACHE_VERSION, "ibkr", (10, 20), None), bars, builds
+
+    def test_cache_round_trip_keeps_values_order_and_types(self) -> None:
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path, stamp, bars, builds = self._cache_case(tmp)
+            self.assertEqual(data._cached(path, stamp, self.build, True), bars)
+            loaded = data._cached(path, stamp, self.build, True)
+            self.assertEqual(builds, [1])
+            self.assertEqual(loaded, bars)
+            self.assertEqual(loaded.t[:2], (float(2**53 + 2), 1e22))
+            for name in ("t", "o", "h", "l", "c", "v"):
+                column = getattr(loaded, name)
+                self.assertIsInstance(column, tuple)
+                self.assertEqual({type(x) for x in column}, {float})
+            self.assertIs(type(loaded.spread_bps), float)
+            self.assertEqual(json.loads(path.read_text())["stamp"], [data.CACHE_VERSION, "ibkr", [10, 20], None])
+            self.assertFalse(list(path.parent.glob("*.tmp")))
+            self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
+            # Another stamp rebuilds; cache=False neither reads nor writes.
+            data._cached(path, (*stamp, 1), self.build, True)
+            self.assertEqual(builds, [1, 1])
+            data._cached(path, (*stamp, 1), self.build, False)
+            self.assertEqual(builds, [1, 1, 1])
+
+    def test_cache_write_uses_its_own_temp_file(self) -> None:
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path, stamp, bars, builds = self._cache_case(tmp)
+            path.parent.mkdir(parents=True)
+            leftovers = [path.with_name(path.name + ".tmp"), path.with_name(path.name + ".earlier.tmp")]
+            for leftover in leftovers:
+                leftover.write_bytes(b"partial")
+            self.assertEqual(data._cached(path, stamp, self.build, True), bars)
+            self.assertEqual(data._cached(path, stamp, self.build, True), bars)
+            self.assertEqual(builds, [1])
+            self.assertEqual([leftover.read_bytes() for leftover in leftovers], [b"partial", b"partial"])
+            self.assertEqual(sorted(path.parent.iterdir()), sorted([path, *leftovers]))
+            # A write that fails leaves no temp file and keeps the file of the earlier write.
+            good = path.read_bytes()
+            with unittest.mock.patch.object(Path, "replace", side_effect=OSError("replace failed")), \
+                    self.assertRaises(OSError):
+                data._cached(path, (*stamp, 1), self.build, True)
+            self.assertEqual(sorted(path.parent.iterdir()), sorted([path, *leftovers]))
+            self.assertEqual(path.read_bytes(), good)
+
+    def test_cache_write_that_fails_leaves_no_temp_file(self) -> None:
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path, stamp, bars, builds = self._cache_case(tmp)
+            data._cached(path, stamp, self.build, True)
+            good = path.read_bytes()
+            real = tempfile.NamedTemporaryFile
+
+            def failing(*args: object, **kwargs: object):
+                fh = real(*args, **kwargs)
+                fh.write = unittest.mock.Mock(side_effect=OSError("write failed"))
+                return fh
+
+            with unittest.mock.patch.object(data.tempfile, "NamedTemporaryFile", failing), \
+                    self.assertRaises(OSError):
+                data._cached(path, (*stamp, 1), self.build, True)
+            self.assertEqual(builds, [1, 1])
+            self.assertEqual(list(path.parent.iterdir()), [path])
+            self.assertEqual(path.read_bytes(), good)
+            self.assertEqual(data._cached(path, stamp, self.build, True), bars)
+            self.assertEqual(builds, [1, 1])
+
+    def test_cache_round_trip_keeps_non_finite_values(self) -> None:
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path, stamp, bars, builds = self._cache_case(tmp)
+            odd = replace(bars, v=(math.nan, math.inf, -math.inf, -0.0, *bars.v[4:]))
+            self.build = lambda: builds.append(1) or odd
+            data._cached(path, stamp, self.build, True)
+            loaded = data._cached(path, stamp, self.build, True)
+            self.assertEqual(builds, [1])
+            self.assertTrue(math.isnan(loaded.v[0]))
+            self.assertEqual(loaded.v[1:3], (math.inf, -math.inf))
+            self.assertEqual(math.copysign(1.0, loaded.v[3]), -1.0)
+            self.assertEqual(loaded.v[4:], odd.v[4:])
+            self.assertEqual((loaded.t, loaded.o, loaded.c), (odd.t, odd.o, odd.c))
+
+    def test_cache_file_of_the_earlier_format_is_removed_and_not_read(self) -> None:
+        import tempfile
+
+        self.assertFalse(hasattr(data, "pickle"))
+        with tempfile.TemporaryDirectory() as tmp:
+            path, stamp, bars, builds = self._cache_case(tmp)
+            old = path.with_suffix(".pkl")
+            old.parent.mkdir(parents=True)
+            old.write_bytes(b"not a cache file")
+            self.assertEqual(data._cached(path, stamp, self.build, True), bars)
+            self.assertEqual(data._cached(path, stamp, self.build, True), bars)
+            self.assertFalse(old.exists())
+            self.assertTrue(path.exists())
+            self.assertEqual(builds, [1])
+
+    def test_cache_loads_when_the_earlier_format_path_cannot_be_removed(self) -> None:
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path, stamp, bars, builds = self._cache_case(tmp)
+            old = path.with_suffix(".pkl")
+            old.mkdir(parents=True)
+            self.assertEqual(data._cached(path, stamp, self.build, True), bars)
+            self.assertEqual(data._cached(path, stamp, self.build, True), bars)
+            self.assertEqual(builds, [1])
+            self.assertTrue(old.is_dir())
+
+    def test_cache_file_without_the_cache_shape_is_rebuilt(self) -> None:
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path, stamp, bars, builds = self._cache_case(tmp)
+            data._cached(path, stamp, self.build, True)
+            good = path.read_bytes()
+            saved = json.loads(good)
+
+            def changed(**columns: object) -> bytes:
+                return json.dumps({**saved, "columns": {**saved["columns"], **columns}}).encode()
+
+            short = saved["columns"]["v"][:-1]
+            broken_files = (
+                b"", b"\x80\x04 not json", good[:-3], b"[1, 2]", b"[" * 100_000,
+                json.dumps({**saved, "spread_bps": "1.25"}).encode(),
+                json.dumps({**saved, "spread_bps": 1}).encode(),
+                json.dumps({**saved, "columns": [saved["columns"][n] for n in "tohlcv"]}).encode(),
+                json.dumps({k: v for k, v in saved.items() if k != "columns"}).encode(),
+                changed(v=short), changed(v=[*short, 1]), changed(v=[*short, "1.0"]), changed(v=[*short, None]),
+                changed(v=[*short, True]), changed(v="x" * len(bars)), changed(extra=[]),
+                json.dumps({**saved, "columns": {n: saved["columns"][n] for n in "tohlc"}}).encode(),
+            )
+            for broken in broken_files:
+                path.write_bytes(broken)
+                builds.clear()
+                self.assertEqual(data._cached(path, stamp, self.build, True), bars, broken[:40])
+                self.assertEqual(builds, [1], broken[:40])
+                self.assertEqual(path.read_bytes(), good)
 
 
 class DefinitionTest(unittest.TestCase):
@@ -599,7 +750,7 @@ class IbkrSourceTest(unittest.TestCase):
         first = ibkr_bars_of("2024-07-01")[0]
         self.assertEqual((bars.t[0], bars.o[0], bars.h[0], bars.l[0], bars.c[0], bars.v[0]),
                          (float(first[0]), *first[1:]))
-        self.assertTrue((self.root.parent / "m5-cache" / "ibkr-SPY.pkl").exists())
+        self.assertTrue((self.root.parent / "m5-cache" / "ibkr-SPY.json").exists())
         self.assertEqual(data.load_bars("SPY", self.root, source="ibkr"), bars)
         self.assertEqual(data.load_bars("SPY", self.root, source="ibkr", cache=False), bars)
 
