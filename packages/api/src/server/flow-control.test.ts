@@ -9,14 +9,14 @@ import type { FlowDeepTradeRow } from "../flow-deep-trades.ts";
 import type { FlowEventRow, FlowMinuteRow } from "../flow-features.ts";
 import type { FlowNetDriftRow } from "../flow-net-drift.ts";
 import type { FlowOptionPrintRow } from "../flow-options.ts";
+import { buildFlowControl } from "./flow-control.ts";
+import { flowCaptureOf } from "./flow-control/futures-side.ts";
 import {
-  buildFlowControl,
   etClock,
   type FlowControlRows,
-  flowCaptureOf,
   futuresSessionRange,
   optionsSessionRange,
-} from "./flow-control.ts";
+} from "./flow-control/shared.ts";
 import type { FlowSampleRow } from "./flow-snapshot.ts";
 
 // Monday 2026-11-09; New York is UTC−5. 09:30 New York = 14:30Z.

@@ -42,7 +42,22 @@
 //   gives a cache hit.
 // - Timeout, 2 MiB body cap, redirects never followed.
 
+import {
+  createInitialProviderGateState,
+  evaluateProviderGate,
+  type ProviderGateState,
+  providerGateCooldownSeconds,
+  transitionProviderGate,
+} from "@darkfactory/state/provider-gate";
+import { Effect } from "effect";
+
 import { waitAtMost } from "./bounded-wait.ts";
+import {
+  fetchWithSignalEffect,
+  parseJsonEffect,
+  readCappedBodyEffect,
+  withAbortTimeoutEffect,
+} from "./effect-pipeline.ts";
 
 const QUANTDATA_DEFAULT_BASE_URL = "https://api.quantdata.us";
 export const QUANTDATA_ENDPOINTS = {
@@ -179,36 +194,8 @@ export const parseRetryAfter = (
   return Math.min(Math.max(0, (at - nowMs) / 1000), MAX_COOLDOWN_S);
 };
 
-const readCapped = async (
-  response: Response,
-  maxBytes: number
-): Promise<string | null> => {
-  const reader = response.body?.getReader();
-  if (reader === undefined) return "";
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    size += value.byteLength;
-    if (size > maxBytes) {
-      await reader.cancel();
-      return null;
-    }
-    chunks.push(value);
-  }
-  const merged = new Uint8Array(size);
-  let offset = 0;
-  for (const chunk of chunks) {
-    merged.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return new TextDecoder().decode(merged);
-};
-
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
-
 export const createQuantDataClient = (
   config: QuantDataConfig,
   options: QuantDataClientOptions = {}
@@ -234,10 +221,7 @@ export const createQuantDataClient = (
     string,
     { expires: number; fetchedAt: number; body: Record<string, unknown> }
   >();
-  let authCooldownUntil = 0;
-  let lastAuthStatus: 401 | 403 | null = null;
-  let cooldownUntil = 0;
-  let yieldUntil = 0;
+  let gate: ProviderGateState = createInitialProviderGateState();
   const starts: number[] = [];
   let lastStart: number | null = null;
   let lastRemaining: number | null = null;
@@ -297,7 +281,7 @@ export const createQuantDataClient = (
   };
 
   const cooldownSeconds = (): number =>
-    Math.max(0, (Math.max(cooldownUntil, yieldUntil) - now()) / 1000);
+    providerGateCooldownSeconds(gate, now());
 
   const authMessage = (
     endpoint: QuantDataEndpoint,
@@ -320,26 +304,27 @@ export const createQuantDataClient = (
     ...(httpStatus === undefined ? {} : { httpStatus }),
   });
 
-  // An auth-failure cooldown (HTTP 401/403), provider cooldown (HTTP 429) or low shared quota
-  // stops requests before they start.
+  // Auth cooldown (401/403), provider cooldown (429), and shared quota yield are managed by
+  // `providerGateMachine` in `@darkfactory/state/provider-gate`.
   const blocked = (endpoint: QuantDataEndpoint): QuantDataResult | null => {
-    const at = now();
-    if (authCooldownUntil > at && lastAuthStatus !== null) {
+    const evaluation = evaluateProviderGate(gate, now());
+    gate = evaluation.state;
+    const { block } = evaluation;
+    if (block === null) return null;
+    if (block.kind === "auth_failed") {
       return failure(
         "auth_failed",
-        authMessage(endpoint, lastAuthStatus),
-        (authCooldownUntil - at) / 1000,
-        lastAuthStatus
+        authMessage(endpoint, block.status),
+        block.retryAfterSeconds,
+        block.status
       );
     }
-    const until = Math.max(cooldownUntil, yieldUntil);
-    if (until <= at) return null;
     return failure(
       "rate_limited",
-      cooldownUntil >= yieldUntil
+      gate.context.cooldownUntil >= gate.context.yieldUntil
         ? `QuantData ${endpoint}: provider cooldown is active.`
         : `QuantData ${endpoint}: the shared QuantData quota is low; vertex-web waits so trading jobs keep headroom.`,
-      (until - at) / 1000
+      block.retryAfterSeconds
     );
   };
 
@@ -357,9 +342,12 @@ export const createQuantDataClient = (
     const seconds = WHOLE_NUMBER.test(reset)
       ? Math.min(Math.max(Number(reset), 1), WINDOW_S)
       : WINDOW_S;
-    yieldUntil = Math.max(yieldUntil, now() + seconds * 1000);
+    gate = transitionProviderGate(gate, {
+      nowMs: now(),
+      resetSeconds: seconds,
+      type: "QUOTA_LOW",
+    });
   };
-
   const freeStarts = (): number => {
     const at = now();
     return (
@@ -404,100 +392,119 @@ export const createQuantDataClient = (
       );
     lastStart = startAt;
     starts.push(startAt);
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
-    try {
-      let response: Response;
-      try {
-        response = await doFetch(
-          config.baseUrl + QUANTDATA_ENDPOINTS[endpoint],
-          {
-            body: JSON.stringify(payload),
-            headers: {
-              accept: "application/json",
-              authorization: `Bearer ${config.apiKey}`,
-              "content-type": "application/json",
+    return await Effect.runPromise(
+      withAbortTimeoutEffect(timeoutMs, (signal) =>
+        Effect.gen(function* () {
+          const response = yield* fetchWithSignalEffect(
+            doFetch,
+            config.baseUrl + QUANTDATA_ENDPOINTS[endpoint],
+            {
+              body: JSON.stringify(payload),
+              headers: {
+                accept: "application/json",
+                authorization: `Bearer ${config.apiKey}`,
+                "content-type": "application/json",
+              },
+              method: "POST",
+              redirect: "manual",
             },
-            method: "POST",
-            redirect: "manual",
-            signal: controller.signal,
-          }
-        );
-      } catch {
-        return controller.signal.aborted
-          ? failure("timeout", `QuantData ${endpoint}: request timed out.`)
-          : failure("http", `QuantData ${endpoint}: request failed.`);
-      }
-      noteQuota(response.headers, response.status === 429);
-      if (response.status === 429) {
-        const seconds = parseRetryAfter(
-          response.headers.get("retry-after"),
-          now()
-        );
-        cooldownUntil = Math.max(cooldownUntil, now() + seconds * 1000);
-        return failure(
-          "rate_limited",
-          `QuantData ${endpoint}: HTTP 429.`,
-          seconds,
-          429
-        );
-      }
-      if (response.status === 401 || response.status === 403) {
-        const authStatus = response.status;
-        lastAuthStatus = authStatus;
-        if (authCooldownS > 0) {
-          authCooldownUntil = Math.max(
-            authCooldownUntil,
-            now() + authCooldownS * 1000
+            signal
+          ).pipe(
+            Effect.mapError((err) =>
+              err._tag === "PipelineTimeoutError"
+                ? failure(
+                    "timeout",
+                    `QuantData ${endpoint}: request timed out.`
+                  )
+                : failure("http", `QuantData ${endpoint}: request failed.`)
+            )
           );
-        }
-        return failure(
-          "auth_failed",
-          authMessage(endpoint, authStatus),
-          authCooldownS > 0 ? authCooldownS : null,
-          authStatus
-        );
-      }
-      if (response.status !== 200)
-        return failure(
-          "http",
-          `QuantData ${endpoint}: HTTP ${response.status}.`,
-          null,
-          response.status
-        );
-      let text: string | null;
-      try {
-        text = await readCapped(response, maxBytes);
-      } catch {
-        return controller.signal.aborted
-          ? failure("timeout", `QuantData ${endpoint}: request timed out.`)
-          : failure(
-              "http",
-              `QuantData ${endpoint}: response could not be read.`
+          noteQuota(response.headers, response.status === 429);
+          if (response.status === 429) {
+            const seconds = parseRetryAfter(
+              response.headers.get("retry-after"),
+              now()
             );
-      }
-      if (text === null)
-        return failure("invalid", `QuantData ${endpoint}: response too large.`);
-      let parsed: unknown;
-      try {
-        parsed = JSON.parse(text) as unknown;
-      } catch {
-        return failure(
-          "invalid",
-          `QuantData ${endpoint}: response is not JSON.`
-        );
-      }
-      if (!(isRecord(parsed) && "data" in parsed))
-        return failure(
-          "invalid",
-          `QuantData ${endpoint}: unsupported response format.`
-        );
-      authCooldownUntil = 0;
-      lastAuthStatus = null;
-      return { body: parsed, data: parsed["data"], fetchedAt: now(), ok: true };
-    } finally {
-      clearTimeout(timer);
-    }
+            gate = transitionProviderGate(gate, {
+              nowMs: now(),
+              retryAfterSeconds: seconds,
+              type: "RATE_LIMITED",
+            });
+            return failure(
+              "rate_limited",
+              `QuantData ${endpoint}: HTTP 429.`,
+              seconds,
+              429
+            );
+          }
+          if (response.status === 401 || response.status === 403) {
+            const authStatus = response.status;
+            gate = transitionProviderGate(gate, {
+              cooldownSeconds: authCooldownS,
+              nowMs: now(),
+              status: authStatus,
+              type: "AUTH_FAILED",
+            });
+            return failure(
+              "auth_failed",
+              authMessage(endpoint, authStatus),
+              authCooldownS > 0 ? authCooldownS : null,
+              authStatus
+            );
+          }
+          if (response.status !== 200) {
+            return failure(
+              "http",
+              `QuantData ${endpoint}: HTTP ${response.status}.`,
+              null,
+              response.status
+            );
+          }
+          const text = yield* readCappedBodyEffect(
+            response,
+            maxBytes,
+            signal
+          ).pipe(
+            Effect.mapError((err) => {
+              if (err._tag === "PipelineResponseTooLargeError") {
+                return failure(
+                  "invalid",
+                  `QuantData ${endpoint}: response too large.`
+                );
+              }
+              return err._tag === "PipelineTimeoutError"
+                ? failure(
+                    "timeout",
+                    `QuantData ${endpoint}: request timed out.`
+                  )
+                : failure(
+                    "http",
+                    `QuantData ${endpoint}: response could not be read.`
+                  );
+            })
+          );
+          const parsed = yield* parseJsonEffect(text).pipe(
+            Effect.mapError(() =>
+              failure("invalid", `QuantData ${endpoint}: response is not JSON.`)
+            )
+          );
+          if (!(isRecord(parsed) && "data" in parsed)) {
+            return failure(
+              "invalid",
+              `QuantData ${endpoint}: unsupported response format.`
+            );
+          }
+          const at = now();
+          gate = transitionProviderGate(gate, { nowMs: at, type: "SUCCEEDED" });
+          return {
+            body: parsed,
+            data: parsed["data"],
+            fetchedAt: at,
+            ok: true,
+          } satisfies QuantDataResult;
+        }).pipe(Effect.catch((result) => Effect.succeed(result)))
+      )
+    );
   };
 
   // A live cache entry of `key`, as the answer QuantData gave (it keeps its `fetchedAt`).

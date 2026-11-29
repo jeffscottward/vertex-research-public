@@ -23,6 +23,8 @@ import {
   type FlowInstrument,
 } from "../flow-features.ts";
 import { netDriftRequest as netDriftRequestFor } from "../flow-net-drift.ts";
+import { flowQuantDataRunWorstCase, runFlowCollect } from "./flow-collect.ts";
+import { netDriftTurn } from "./flow-collect/analytics.ts";
 import {
   FLOW_DUE_SECONDS,
   FLOW_OPTION_LOOKBACK_MS,
@@ -38,11 +40,8 @@ import {
   FLOW_TICKS_STAGGER_SECONDS,
   FLOW_TICKS_STARVED_SECONDS,
   type FlowCollectDeps,
-  flowQuantDataRunWorstCase,
-  flowTickTurns,
-  netDriftTurn,
-  runFlowCollect,
-} from "./flow-collect.ts";
+} from "./flow-collect/shared.ts";
+import { flowTickTurns } from "./flow-collect/ticks.ts";
 import type { MarketTape } from "./market-data.ts";
 import {
   DEFAULT_MAX_PER_MINUTE,

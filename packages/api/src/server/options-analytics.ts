@@ -11,7 +11,7 @@ import type {
 } from "../contracts/options-analytics.ts";
 import { FLOW_INSTRUMENTS } from "../flow-features.ts";
 import type { ApiContext } from "./context.ts";
-import { optionsSessionRange } from "./flow-control.ts";
+import { optionsSessionRange } from "./flow-control/shared.ts";
 import { unreadOf } from "./flow-hedging-pressure.ts";
 import {
   buildSourceFreshness,

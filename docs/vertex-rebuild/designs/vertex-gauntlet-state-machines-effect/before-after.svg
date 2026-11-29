@@ -1,0 +1,768 @@
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  viewBox="0 0 1200 680"
+  width="1200"
+  height="680"
+  font-family="'Public Sans', system-ui, -apple-system, sans-serif"
+>
+  <title>Vertex Gauntlet 4/6: Before vs After Architecture</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b0f17" />
+      <stop offset="100%" stop-color="#111827" />
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#f59e0b" />
+      <stop offset="100%" stop-color="#fbbf24" />
+    </linearGradient>
+    <linearGradient id="emerald" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#10b981" />
+      <stop offset="100%" stop-color="#34d399" />
+    </linearGradient>
+    <linearGradient id="rose" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#f43f5e" />
+      <stop offset="100%" stop-color="#fb7185" />
+    </linearGradient>
+    <linearGradient id="sky" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#38bdf8" />
+      <stop offset="100%" stop-color="#818cf8" />
+    </linearGradient>
+    <marker
+      id="arrowGold"
+      viewBox="0 0 10 10"
+      refX="8"
+      refY="5"
+      markerWidth="7"
+      markerHeight="7"
+      orient="auto-start-reverse"
+    >
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#fbbf24" />
+    </marker>
+    <marker
+      id="arrowEmerald"
+      viewBox="0 0 10 10"
+      refX="8"
+      refY="5"
+      markerWidth="7"
+      markerHeight="7"
+      orient="auto-start-reverse"
+    >
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#34d399" />
+    </marker>
+    <marker
+      id="arrowSky"
+      viewBox="0 0 10 10"
+      refX="8"
+      refY="5"
+      markerWidth="7"
+      markerHeight="7"
+      orient="auto-start-reverse"
+    >
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8" />
+    </marker>
+    <marker
+      id="arrowMuted"
+      viewBox="0 0 10 10"
+      refX="8"
+      refY="5"
+      markerWidth="6"
+      markerHeight="6"
+      orient="auto-start-reverse"
+    >
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748b" />
+    </marker>
+  </defs>
+
+  <!-- Canvas -->
+  <rect width="1200" height="680" rx="16" fill="url(#bg)" />
+  <rect
+    x="1"
+    y="1"
+    width="1198"
+    height="678"
+    rx="15"
+    fill="none"
+    stroke="#1f2937"
+    stroke-width="2"
+  />
+
+  <!-- Header -->
+  <text x="40" y="48" fill="#f8fafc" font-size="22" font-weight="700">
+    Vertex Gauntlet 4/6 — XState v5 Lifecycles, Effect-TS Pipelines &amp;
+    Hyper-Modularity
+  </text>
+  <rect
+    x="920"
+    y="24"
+    width="240"
+    height="32"
+    rx="16"
+    fill="#064e3b"
+    stroke="#10b981"
+    stroke-width="1.2"
+  />
+  <text
+    x="1040"
+    y="45"
+    fill="#6ee7b7"
+    font-size="13"
+    font-weight="700"
+    text-anchor="middle"
+  >
+    100% COVERAGE · ZERO RISK PATHS
+  </text>
+
+  <!-- Column headers -->
+  <text
+    x="40"
+    y="88"
+    fill="#fb7185"
+    font-size="14"
+    font-weight="700"
+    letter-spacing="1.2"
+  >
+    BEFORE — IMPLICIT STATE &amp; MONOLITHS
+  </text>
+  <text
+    x="630"
+    y="88"
+    fill="#34d399"
+    font-size="14"
+    font-weight="700"
+    letter-spacing="1.2"
+  >
+    AFTER — XSTATE v5 · EFFECT-TS · MODULAR DAG
+  </text>
+  <line
+    x1="595"
+    y1="74"
+    x2="595"
+    y2="646"
+    stroke="#1f2937"
+    stroke-width="2"
+    stroke-dasharray="6 6"
+  />
+
+  <!-- ==================== ROW 1: STATE MACHINES ==================== -->
+  <text x="40" y="122" fill="#94a3b8" font-size="12" font-weight="700">
+    1. STATE LIFECYCLES
+  </text>
+  <text x="630" y="122" fill="#94a3b8" font-size="12" font-weight="700">
+    1. EXPLICIT XSTATE v5 IN @darkfactory/state
+  </text>
+
+  <!-- Before: Tangled state variables -->
+  <g transform="translate(40,136)">
+    <rect
+      width="525"
+      height="142"
+      rx="12"
+      fill="#131926"
+      stroke="#334155"
+      stroke-width="1"
+    />
+    <!-- Scattered nodes with tangled dashed lines -->
+    <circle
+      cx="72"
+      cy="46"
+      r="20"
+      fill="#3f1d2b"
+      stroke="#f43f5e"
+      stroke-width="1.5"
+    />
+    <text x="72" y="50" fill="#fda4af" font-size="10" text-anchor="middle">
+      paused
+    </text>
+    <circle
+      cx="164"
+      cy="34"
+      r="20"
+      fill="#3f1d2b"
+      stroke="#f43f5e"
+      stroke-width="1.5"
+    />
+    <text x="164" y="38" fill="#fda4af" font-size="10" text-anchor="middle">
+      phase
+    </text>
+    <circle
+      cx="122"
+      cy="102"
+      r="20"
+      fill="#3f1d2b"
+      stroke="#f43f5e"
+      stroke-width="1.5"
+    />
+    <text x="122" y="106" fill="#fda4af" font-size="10" text-anchor="middle">
+      retry
+    </text>
+    <circle
+      cx="222"
+      cy="96"
+      r="20"
+      fill="#3f1d2b"
+      stroke="#f43f5e"
+      stroke-width="1.5"
+    />
+    <text x="222" y="100" fill="#fda4af" font-size="10" text-anchor="middle">
+      hidden
+    </text>
+    <path
+      d="M 90 42 Q 126 12 144 34"
+      fill="none"
+      stroke="#f43f5e"
+      stroke-width="1.2"
+      stroke-dasharray="3 3"
+    />
+    <path
+      d="M 86 60 L 108 86"
+      fill="none"
+      stroke="#f43f5e"
+      stroke-width="1.2"
+      stroke-dasharray="3 3"
+    />
+    <path
+      d="M 158 54 L 136 86"
+      fill="none"
+      stroke="#f43f5e"
+      stroke-width="1.2"
+      stroke-dasharray="3 3"
+    />
+    <path
+      d="M 180 48 L 208 80"
+      fill="none"
+      stroke="#f43f5e"
+      stroke-width="1.2"
+      stroke-dasharray="3 3"
+    />
+    <path
+      d="M 142 102 L 202 98"
+      fill="none"
+      stroke="#f43f5e"
+      stroke-width="1.2"
+      stroke-dasharray="3 3"
+    />
+
+    <!-- Hardcoded SQL arrays & cooldown vars -->
+    <rect
+      x="278"
+      y="20"
+      width="228"
+      height="32"
+      rx="6"
+      fill="#1e293b"
+      stroke="#475569"
+    />
+    <text x="292" y="40" fill="#cbd5e1" font-size="11" font-family="monospace">
+      ["queued", "running"]
+    </text>
+    <rect
+      x="278"
+      y="60"
+      width="228"
+      height="32"
+      rx="6"
+      fill="#1e293b"
+      stroke="#475569"
+    />
+    <text x="292" y="80" fill="#cbd5e1" font-size="11" font-family="monospace">
+      authCooldown + yieldUntil
+    </text>
+    <text x="278" y="118" fill="#94a3b8" font-size="11">
+      6 useState hooks · inline string arrays
+    </text>
+  </g>
+
+  <!-- After: 4 clean XState state graphs -->
+  <g transform="translate(630,136)">
+    <rect
+      width="530"
+      height="142"
+      rx="12"
+      fill="#0f1b24"
+      stroke="#10b981"
+      stroke-width="1.2"
+    />
+    <!-- Mini state machine 1: backtest-run -->
+    <text x="16" y="24" fill="#fbbf24" font-size="11" font-weight="700">
+      backtest-run
+    </text>
+    <rect
+      x="16"
+      y="34"
+      width="54"
+      height="22"
+      rx="11"
+      fill="#1e293b"
+      stroke="#fbbf24"
+    />
+    <text x="43" y="49" fill="#fef3c7" font-size="10" text-anchor="middle">
+      queued
+    </text>
+    <line
+      x1="70"
+      y1="45"
+      x2="94"
+      y2="45"
+      stroke="#fbbf24"
+      stroke-width="1.4"
+      marker-end="url(#arrowGold)"
+    />
+    <rect
+      x="96"
+      y="34"
+      width="56"
+      height="22"
+      rx="11"
+      fill="#1e293b"
+      stroke="#fbbf24"
+    />
+    <text x="124" y="49" fill="#fef3c7" font-size="10" text-anchor="middle">
+      running
+    </text>
+    <line
+      x1="152"
+      y1="45"
+      x2="176"
+      y2="45"
+      stroke="#34d399"
+      stroke-width="1.4"
+      marker-end="url(#arrowEmerald)"
+    />
+    <rect
+      x="178"
+      y="34"
+      width="66"
+      height="22"
+      rx="11"
+      fill="#064e3b"
+      stroke="#34d399"
+    />
+    <text x="211" y="49" fill="#d1fae5" font-size="10" text-anchor="middle">
+      succeeded
+    </text>
+
+    <!-- Mini state machine 2: agent-model-run -->
+    <text x="274" y="24" fill="#fbbf24" font-size="11" font-weight="700">
+      agent-model-run
+    </text>
+    <rect
+      x="274"
+      y="34"
+      width="52"
+      height="22"
+      rx="11"
+      fill="#1e293b"
+      stroke="#fbbf24"
+    />
+    <text x="300" y="49" fill="#fef3c7" font-size="10" text-anchor="middle">
+      queued
+    </text>
+    <line
+      x1="326"
+      y1="45"
+      x2="346"
+      y2="45"
+      stroke="#fbbf24"
+      stroke-width="1.4"
+      marker-end="url(#arrowGold)"
+    />
+    <rect
+      x="348"
+      y="34"
+      width="54"
+      height="22"
+      rx="11"
+      fill="#1e293b"
+      stroke="#fbbf24"
+    />
+    <text x="375" y="49" fill="#fef3c7" font-size="10" text-anchor="middle">
+      running
+    </text>
+    <line
+      x1="402"
+      y1="45"
+      x2="422"
+      y2="45"
+      stroke="#34d399"
+      stroke-width="1.4"
+      marker-end="url(#arrowEmerald)"
+    />
+    <rect
+      x="424"
+      y="34"
+      width="88"
+      height="22"
+      rx="11"
+      fill="#064e3b"
+      stroke="#34d399"
+    />
+    <text x="468" y="49" fill="#d1fae5" font-size="10" text-anchor="middle">
+      final (3 states)
+    </text>
+
+    <!-- Mini state machine 3: live-dom-stream -->
+    <text x="16" y="88" fill="#38bdf8" font-size="11" font-weight="700">
+      live-dom-stream (8 phases)
+    </text>
+    <rect
+      x="16"
+      y="98"
+      width="66"
+      height="22"
+      rx="11"
+      fill="#0c2d48"
+      stroke="#38bdf8"
+    />
+    <text x="49" y="113" fill="#bae6fd" font-size="10" text-anchor="middle">
+      connecting
+    </text>
+    <line
+      x1="82"
+      y1="109"
+      x2="104"
+      y2="109"
+      stroke="#38bdf8"
+      stroke-width="1.4"
+      marker-end="url(#arrowSky)"
+    />
+    <rect
+      x="106"
+      y="98"
+      width="64"
+      height="22"
+      rx="11"
+      fill="#064e3b"
+      stroke="#34d399"
+    />
+    <text x="138" y="113" fill="#d1fae5" font-size="10" text-anchor="middle">
+      streaming
+    </text>
+    <line
+      x1="170"
+      y1="109"
+      x2="192"
+      y2="109"
+      stroke="#38bdf8"
+      stroke-width="1.4"
+      marker-end="url(#arrowSky)"
+    />
+    <rect
+      x="194"
+      y="98"
+      width="58"
+      height="22"
+      rx="11"
+      fill="#1e293b"
+      stroke="#818cf8"
+    />
+    <text x="223" y="113" fill="#e0e7ff" font-size="10" text-anchor="middle">
+      backoff
+    </text>
+
+    <!-- Mini state machine 4: provider-gate -->
+    <text x="274" y="88" fill="#38bdf8" font-size="11" font-weight="700">
+      provider-gate (precedence)
+    </text>
+    <rect
+      x="274"
+      y="98"
+      width="52"
+      height="22"
+      rx="11"
+      fill="#064e3b"
+      stroke="#34d399"
+    />
+    <text x="300" y="113" fill="#d1fae5" font-size="10" text-anchor="middle">
+      open
+    </text>
+    <line
+      x1="326"
+      y1="109"
+      x2="346"
+      y2="109"
+      stroke="#fbbf24"
+      stroke-width="1.4"
+      marker-end="url(#arrowGold)"
+    />
+    <rect
+      x="348"
+      y="98"
+      width="70"
+      height="22"
+      rx="11"
+      fill="#422006"
+      stroke="#f59e0b"
+    />
+    <text x="383" y="113" fill="#fde68a" font-size="10" text-anchor="middle">
+      rate_limit
+    </text>
+    <line
+      x1="418"
+      y1="109"
+      x2="438"
+      y2="109"
+      stroke="#fbbf24"
+      stroke-width="1.4"
+      marker-end="url(#arrowGold)"
+    />
+    <rect
+      x="440"
+      y="98"
+      width="74"
+      height="22"
+      rx="11"
+      fill="#3f1d2b"
+      stroke="#f43f5e"
+    />
+    <text x="477" y="113" fill="#fecdd3" font-size="10" text-anchor="middle">
+      auth_cool
+    </text>
+  </g>
+
+  <!-- ==================== ROW 2: EFFECT-TS PIPELINES ==================== -->
+  <text x="40" y="314" fill="#94a3b8" font-size="12" font-weight="700">
+    2. ASYNC INFRASTRUCTURE
+  </text>
+  <text x="630" y="314" fill="#94a3b8" font-size="12" font-weight="700">
+    2. COMPOSABLE EFFECT-TS PIPELINES (WORKERD-SAFE)
+  </text>
+
+  <!-- Before: Nested try/catch/finally -->
+  <g transform="translate(40,328)">
+    <rect width="525" height="124" rx="12" fill="#131926" stroke="#334155" />
+    <rect
+      x="18"
+      y="18"
+      width="489"
+      height="88"
+      rx="8"
+      fill="#1c1926"
+      stroke="#f43f5e"
+      stroke-dasharray="4 3"
+    />
+    <text x="32" y="38" fill="#fda4af" font-size="11" font-family="monospace">
+      try { setTimeout(abort) → try { fetch } catch
+    </text>
+    <rect
+      x="38"
+      y="48"
+      width="448"
+      height="44"
+      rx="6"
+      fill="#23192a"
+      stroke="#fb7185"
+      stroke-dasharray="3 3"
+    />
+    <text x="52" y="68" fill="#fecdd3" font-size="11" font-family="monospace">
+      try { readCapped } catch → try { JSON.parse } catch
+    </text>
+    <text x="52" y="84" fill="#94a3b8" font-size="10">
+      } finally { clearTimeout(timer) } · duplicated across adapters
+    </text>
+  </g>
+
+  <!-- After: Linear Effect-TS pipeline -->
+  <g transform="translate(630,328)">
+    <rect
+      width="530"
+      height="124"
+      rx="12"
+      fill="#0f1b24"
+      stroke="#38bdf8"
+      stroke-width="1.2"
+    />
+    <rect
+      x="16"
+      y="24"
+      width="110"
+      height="44"
+      rx="8"
+      fill="#172554"
+      stroke="#38bdf8"
+    />
+    <text
+      x="71"
+      y="43"
+      fill="#bae6fd"
+      font-size="10"
+      font-weight="700"
+      text-anchor="middle"
+    >
+      acquireUseRelease
+    </text>
+    <text x="71" y="58" fill="#7dd3fc" font-size="9" text-anchor="middle">
+      AbortTimeout
+    </text>
+    <line
+      x1="126"
+      y1="46"
+      x2="146"
+      y2="46"
+      stroke="#38bdf8"
+      stroke-width="1.6"
+      marker-end="url(#arrowSky)"
+    />
+
+    <rect
+      x="148"
+      y="24"
+      width="110"
+      height="44"
+      rx="8"
+      fill="#172554"
+      stroke="#38bdf8"
+    />
+    <text
+      x="203"
+      y="43"
+      fill="#bae6fd"
+      font-size="10"
+      font-weight="700"
+      text-anchor="middle"
+    >
+      fetchWithSignal
+    </text>
+    <text x="203" y="58" fill="#7dd3fc" font-size="9" text-anchor="middle">
+      Timeout | Transport
+    </text>
+    <line
+      x1="258"
+      y1="46"
+      x2="278"
+      y2="46"
+      stroke="#38bdf8"
+      stroke-width="1.6"
+      marker-end="url(#arrowSky)"
+    />
+
+    <rect
+      x="280"
+      y="24"
+      width="110"
+      height="44"
+      rx="8"
+      fill="#172554"
+      stroke="#38bdf8"
+    />
+    <text
+      x="335"
+      y="43"
+      fill="#bae6fd"
+      font-size="10"
+      font-weight="700"
+      text-anchor="middle"
+    >
+      readCappedBody
+    </text>
+    <text x="335" y="58" fill="#7dd3fc" font-size="9" text-anchor="middle">
+      SizeCap | Stream
+    </text>
+    <line
+      x1="390"
+      y1="46"
+      x2="410"
+      y2="46"
+      stroke="#34d399"
+      stroke-width="1.6"
+      marker-end="url(#arrowEmerald)"
+    />
+
+    <rect
+      x="412"
+      y="24"
+      width="102"
+      height="44"
+      rx="8"
+      fill="#064e3b"
+      stroke="#34d399"
+    />
+    <text
+      x="463"
+      y="43"
+      fill="#d1fae5"
+      font-size="10"
+      font-weight="700"
+      text-anchor="middle"
+    >
+      parseJson
+    </text>
+    <text x="463" y="58" fill="#6ee7b7" font-size="9" text-anchor="middle">
+      TaggedError
+    </text>
+
+    <text x="16" y="102" fill="#94a3b8" font-size="11">
+      Powers: options-chain-yahoo · quantdata-client · flow-collect isolation
+      (33/33 workerd replay)
+    </text>
+  </g>
+
+  <!-- ==================== ROW 3: HYPER-MODULARITY BAR CHART ==================== -->
+  <text x="40" y="488" fill="#94a3b8" font-size="12" font-weight="700">
+    3. MONOLITH SIZE (LINES PER ENTRYPOINT)
+  </text>
+  <text x="630" y="488" fill="#94a3b8" font-size="12" font-weight="700">
+    3. HYPER-MODULAR DAG (ZERO CYCLES · ZERO BARRELS)
+  </text>
+
+  <!-- Before bars -->
+  <g transform="translate(40,502)">
+    <rect width="525" height="142" rx="12" fill="#131926" stroke="#334155" />
+    <text x="18" y="34" fill="#e2e8f0" font-size="12" font-weight="700">
+      flow-collect.ts
+    </text>
+    <rect x="148" y="20" width="320" height="22" rx="5" fill="url(#rose)" />
+    <text x="476" y="36" fill="#fda4af" font-size="12" font-weight="700">
+      2,241
+    </text>
+
+    <text x="18" y="76" fill="#e2e8f0" font-size="12" font-weight="700">
+      flow-control.ts
+    </text>
+    <rect x="148" y="62" width="147" height="22" rx="5" fill="url(#rose)" />
+    <text x="304" y="78" fill="#fda4af" font-size="12" font-weight="700">
+      1,027
+    </text>
+
+    <text x="18" y="118" fill="#94a3b8" font-size="11">
+      Single-file collectors &amp; pure assemblers · 3,268 LOC in 2 files
+    </text>
+  </g>
+
+  <!-- After bars + module fan-out -->
+  <g transform="translate(630,502)">
+    <rect
+      width="530"
+      height="142"
+      rx="12"
+      fill="#0f1b24"
+      stroke="#10b981"
+      stroke-width="1.2"
+    />
+    <text x="18" y="34" fill="#e2e8f0" font-size="12" font-weight="700">
+      flow-collect.ts
+    </text>
+    <rect x="148" y="20" width="49" height="22" rx="5" fill="url(#emerald)" />
+    <text x="206" y="36" fill="#6ee7b7" font-size="12" font-weight="700">
+      345 (−85%)
+    </text>
+    <text x="300" y="36" fill="#94a3b8" font-size="11">
+      → 6 modules (shared/ticks/tape/depth/options/analytics)
+    </text>
+
+    <text x="18" y="76" fill="#e2e8f0" font-size="12" font-weight="700">
+      flow-control.ts
+    </text>
+    <rect x="148" y="62" width="16" height="22" rx="5" fill="url(#emerald)" />
+    <text x="174" y="78" fill="#6ee7b7" font-size="12" font-weight="700">
+      113 (−89%)
+    </text>
+    <text x="270" y="78" fill="#94a3b8" font-size="11">
+      → 4 modules (shared/options/futures/deep-trades)
+    </text>
+
+    <text x="18" y="118" fill="#6ee7b7" font-size="11" font-weight="600">
+      12 focused modules · 100% statements / branches / functions / lines ·
+      Biome DAG clean
+    </text>
+  </g>
+</svg>

@@ -1,4 +1,9 @@
 import {
+  agentModelRunSourcesFor,
+  isAgentModelRunClosed,
+  isTerminalAgentModelRunState,
+} from "@darkfactory/state/agent-model-run";
+import {
   and,
   asc,
   count,
@@ -7,17 +12,16 @@ import {
   getTableColumns,
   gte,
   inArray,
+  is,
   isNull,
   lte,
   max,
   or,
-  is,
   SQL,
   sql,
 } from "drizzle-orm";
 
 import {
-  AGENT_MODEL_RUN_TERMINAL_STATUSES,
   type AgentModelRun,
   type AgentModelRunEvent,
   type AgentModelRunEventKind,
@@ -362,9 +366,7 @@ export const isModelRunClosed = (
   }>,
   now: Date
 ): boolean =>
-  isTerminalModelRunStatus(run.status) &&
-  now.getTime() - (run.finishedAt ?? run.updatedAt).getTime() >
-    AGENT_MODEL_RUN_EVENTS_CLOSE_AFTER_MS;
+  isAgentModelRunClosed(run, now, AGENT_MODEL_RUN_EVENTS_CLOSE_AFTER_MS);
 
 export class AgentModelRunStorageError extends Error {
   constructor(operation: string) {
@@ -373,19 +375,10 @@ export class AgentModelRunStorageError extends Error {
   }
 }
 
-export const isTerminalModelRunStatus = (
-  status: AgentModelRunStatus
-): boolean =>
-  (AGENT_MODEL_RUN_TERMINAL_STATUSES as readonly string[]).includes(status);
+export const isTerminalModelRunStatus = isTerminalAgentModelRunState;
 
-// Source statuses from which a run may move to `to`. Forward only; a terminal status only repeats.
-export const modelRunSourcesFor = (
-  to: AgentModelRunStatus
-): AgentModelRunStatus[] => {
-  if (to === "queued") return ["queued"];
-  if (to === "running") return ["queued", "running"];
-  return ["queued", "running", to];
-};
+// Source statuses from which a run may move to `to`, derived from `agentModelRunLifecycleMachine`.
+export const modelRunSourcesFor = agentModelRunSourcesFor;
 
 const TERMINAL_EDITABLE: ReadonlySet<string> = new Set([
   "updatedAt",

@@ -677,29 +677,64 @@ export const STATUS_LANGUAGE_ALLOWLIST: readonly StatusLanguageEntry[] = [
   },
   {
     file: "server/flow-collect.ts",
-    text: "market closed; gaps unavailable: ${}",
-    count: 1,
-    reason:
-      "Kept: collector note. It names the state (market closed) and the storage error follows the colon.",
-  },
-  {
-    file: "server/flow-collect.ts",
     text: "unavailable",
-    count: 6,
+    count: 1,
     reason:
       "Wire or stored value: a state or reason code that code compares. It is not a sentence. Recorded as it was on 2026-11-22: a rename is a contract change of its own.",
   },
   {
-    file: "server/flow-collect.ts",
+    file: "server/flow-collect/analytics.ts",
+    text: "unavailable",
+    count: 2,
+    reason:
+      "Wire or stored value: a state or reason code that code compares. It is not a sentence. Recorded as it was on 2026-11-22: a rename is a contract change of its own.",
+  },
+  {
+    file: "server/flow-collect/analytics.ts",
     text: "unknown",
     count: 1,
     reason:
       "Stored word of a GEX row without IV term data. The stored word does not change; the response maps it to no_term_data (server/flow-snapshot.ts).",
   },
   {
-    file: "server/flow-control.ts",
+    file: "server/flow-collect/options.ts",
+    text: "market closed; gaps unavailable: ${}",
+    count: 1,
+    reason:
+      "Kept: collector note. It names the state (market closed) and the storage error follows the colon.",
+  },
+  {
+    file: "server/flow-collect/shared.ts",
+    text: "unavailable",
+    count: 1,
+    reason:
+      "Wire or stored value: a state or reason code that code compares. It is not a sentence. Recorded as it was on 2026-11-22: a rename is a contract change of its own.",
+  },
+  {
+    file: "server/flow-collect/tape.ts",
+    text: "unavailable",
+    count: 1,
+    reason:
+      "Wire or stored value: a state or reason code that code compares. It is not a sentence. Recorded as it was on 2026-11-22: a rename is a contract change of its own.",
+  },
+  {
+    file: "server/flow-collect/ticks.ts",
+    text: "unavailable",
+    count: 1,
+    reason:
+      "Wire or stored value: a state or reason code that code compares. It is not a sentence. Recorded as it was on 2026-11-22: a rename is a contract change of its own.",
+  },
+  {
+    file: "server/flow-control/futures-side.ts",
     text: "source_unavailable",
-    count: 2,
+    count: 1,
+    reason:
+      "Wire or stored value: a state or reason code that code compares. It is not a sentence. Recorded as it was on 2026-11-22: a rename is a contract change of its own.",
+  },
+  {
+    file: "server/flow-control/options-side.ts",
+    text: "source_unavailable",
+    count: 1,
     reason:
       "Wire or stored value: a state or reason code that code compares. It is not a sentence. Recorded as it was on 2026-11-22: a rename is a contract change of its own.",
   },

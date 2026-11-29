@@ -18,7 +18,7 @@ import {
   type PutCallDayRow,
   type PutCallMinuteRow,
 } from "../flow-put-call-ratio-rules.ts";
-import { optionsSessionRange } from "./flow-control.ts";
+import { optionsSessionRange } from "./flow-control/shared.ts";
 import { buildSourceFreshness, type FlowSampleRow } from "./flow-snapshot.ts";
 
 const DAY_MS = 86_400_000;

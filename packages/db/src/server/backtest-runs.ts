@@ -1,4 +1,8 @@
 import {
+  BACKTEST_RUN_REUSABLE_STATES,
+  backtestRunSourceStatesFor,
+} from "@darkfactory/state/backtest-run";
+import {
   and,
   asc,
   desc,
@@ -19,10 +23,14 @@ import {
 } from "../schema/index.ts";
 import { type DatabaseExecutor, withTransaction } from "./client.ts";
 
-// Backtest runs started from the portal or MCP. The repository exposes only these transitions:
+// Backtest runs started from the portal or MCP. State transitions are defined by
+// `backtestRunLifecycleMachine` in `@darkfactory/state/backtest-run`:
 // create (queued), claim and claimNext (queued -> running), complete (running -> succeeded), fail
 // (queued or running -> failed). The spec and strategy revision columns are written once by create
 // and no method updates them, so a stored run stays tied to the revision it ran against.
+
+const FAIL_SOURCE_STATES = [...backtestRunSourceStatesFor("FAIL")];
+const REUSABLE_STATES = [...BACKTEST_RUN_REUSABLE_STATES];
 
 export const BACKTEST_RUNS_LIST_MAX = 100;
 export const BACKTEST_RUN_ERROR_MAX_LENGTH = 500;
@@ -232,11 +240,7 @@ export const createBacktestRunsRepository = (
                     eq(comparisonGroup, input.groupId),
                     gte(backtestRuns.createdAt, reuseSince),
                     // Failed runs (superseded or any other error) do not make a group reusable.
-                    inArray(backtestRuns.status, [
-                      "queued",
-                      "running",
-                      "succeeded",
-                    ])
+                    inArray(backtestRuns.status, REUSABLE_STATES)
                   )
                 )
                 .limit(1);
@@ -437,8 +441,8 @@ export const createBacktestRunsRepository = (
         .where(
           and(
             eq(backtestRuns.id, id),
-            // Terminal runs are never rewritten.
-            inArray(backtestRuns.status, ["queued", "running"])
+            // Terminal runs are never rewritten (derived from backtestRunLifecycleMachine).
+            inArray(backtestRuns.status, FAIL_SOURCE_STATES)
           )
         )
         .returning();
