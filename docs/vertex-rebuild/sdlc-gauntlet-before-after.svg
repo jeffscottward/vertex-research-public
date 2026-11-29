@@ -9,10 +9,10 @@
 >
   <title id="title">Gauntlet 6/6 before and after</title>
   <desc id="desc">
-    Markdown lint falls from 26.5 to 9.8 seconds. The native TypeScript 7
-    compiler, already in use, typechecks in 62 seconds against 269 for the
-    JavaScript compiler. The coverage ratchet list falls from 280 to 223 files,
-    153 minimums rise, and the list limit falls from 305 to 223.
+    Markdown lint of the whole tree falls from 12.2 to 9.6 seconds. The native
+    TypeScript 7 compiler, already in use, typechecks in 62.8 seconds against
+    272.0 for the JavaScript compiler. The coverage ratchet list falls from 280
+    to 223 files, 153 minimums rise, and the list limit falls from 305 to 223.
   </desc>
   <defs>
     <style>
@@ -90,25 +90,27 @@
   </text>
   <text x="48" y="204" class="lbl">Bun</text>
   <rect x="120" y="186" width="400" height="28" rx="6" class="before" />
-  <text x="530" y="206" class="val">26.5 s</text>
+  <text x="530" y="206" class="val">12.2 s</text>
   <text x="48" y="262" class="lbl">Node</text>
-  <rect x="120" y="244" width="148" height="28" rx="6" class="after" />
-  <text x="278" y="264" class="val">9.8 s</text>
-  <text x="48" y="310" class="tag">ADOPTED · 2.7× faster</text>
+  <rect x="120" y="244" width="316" height="28" rx="6" class="after" />
+  <text x="446" y="264" class="val">9.6 s</text>
+  <text x="48" y="310" class="tag">
+    ADOPTED for the whole tree · 21% less time
+  </text>
 
   <!-- Panel 2: typecheck -->
   <rect class="card" x="616" y="96" width="560" height="240" rx="14" />
-  <text x="640" y="132" class="h">Typecheck (25 projects, serial)</text>
+  <text x="640" y="132" class="h">Typecheck (26 projects, serial)</text>
   <text x="640" y="154" class="sub">0 errors with every compiler</text>
   <text x="640" y="196" class="lbl">TS 6 (JS)</text>
   <rect x="740" y="180" width="340" height="24" rx="6" class="before" />
-  <text x="1090" y="198" class="val">269 s</text>
+  <text x="1090" y="198" class="val">272.0 s</text>
   <text x="640" y="238" class="lbl">TS 7 (Go)</text>
   <rect x="740" y="222" width="79" height="24" rx="6" class="ok" />
-  <text x="829" y="240" class="val">62 s</text>
+  <text x="829" y="240" class="val">62.8 s</text>
   <text x="640" y="280" class="lbl">tsgo preview</text>
   <rect x="740" y="264" width="77" height="24" rx="6" class="before" />
-  <text x="827" y="282" class="val">61 s</text>
+  <text x="827" y="282" class="val">61.4 s</text>
   <text x="640" y="316" class="tag">
     NATIVE COMPILER ALREADY IN USE · preview not adopted
   </text>
@@ -141,5 +143,5 @@
   <text x="640" y="560" class="sub">
     raises minimums, drops 100% files; never adds or lowers
   </text>
-  <text x="640" y="590" class="tag">100% covered · 15 tests</text>
+  <text x="640" y="590" class="tag">100% covered · 16 tests</text>
 </svg>

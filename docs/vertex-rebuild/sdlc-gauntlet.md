@@ -1,6 +1,6 @@
 # Role-based SDLC and pre-merge gauntlet
 
-![Before and after of this card: markdown lint 26.5 s to 9.8 s, native TypeScript 7 already in use, coverage ratchet list 280 to 223 files](./sdlc-gauntlet-before-after.svg)
+![Before and after of this card: markdown lint 12.2 s to 9.6 s, native TypeScript 7 already in use, coverage ratchet list 280 to 223 files](./sdlc-gauntlet-before-after.svg)
 
 ![Role-based SDLC and pre-merge gauntlet: roles hand artifacts from plan to merge; four gates stand before every merge; owner decisions stay outside the agent flow](./sdlc-gauntlet-workflow.svg)
 
@@ -31,7 +31,7 @@ All four gates run on the exact head commit of the pull request. A gate that is 
 
 | # | Gate | What runs | What it proves | Where it is defined |
 | --- | --- | --- | --- | --- |
-| 1 | Pre-push | `bun run verify:prepush`: format, lint (Biome, markdownlint, knip), auth schema, OpenAPI, typecheck, docs, unit, contract and operations tests | The commit builds, types and passes the fast tests on the author's machine | `package.json`, Husky `pre-push` |
+| 1 | Pre-push | `bun run verify:prepush`: format, lint (Biome, markdownlint, knip), auth schema, OpenAPI, typecheck, docs, gateway, unit, contract and operations tests | The commit builds, types and passes the fast tests on the author's machine | `package.json`, Husky `pre-push` |
 | 2 | Hosted CI | `ci.yml`: Changes (lane plan and public-name scan), core lane with the Python and Rust service tests, 14 to 16 coverage shards and their merge, integration, browser when selected, Merge conditions, then `ci-gate` | The same checks on a clean GitHub-hosted runner, plus 100% coverage of every file not in the ratchet list and the per-file minimums of the listed ones | [ARCHITECTURE.md](../../ARCHITECTURE.md#ci-lanes), [docs/testing.md](../testing.md) |
 | 3 | Fresh-context review | A reviewer that did not write the change reads the full diff at the head SHA. The PR body carries `Agent review: <head SHA>`, and `Owner decision: <link>` when an owner-decision path changes | Findings are fixed or answered; owner-decision items have the owner's decision | [AGENTS.md](../../AGENTS.md#code-review-practice), `scripts/ci/merge-conditions.ts` |
 | 4 | Merge | `scripts/merge-pr <pr> --card <card> --head <reviewed SHA>` | The base branch was claimed, the required checks passed on the head, and the merge tree equals the PR head tree | [AGENTS.md](../../AGENTS.md#lifecycle-gates) |
@@ -45,22 +45,23 @@ Rules that hold at every gate:
 
 ## Toolchain benchmark
 
-Question of the card: is a native (Go or Rust) TypeScript toolchain faster here, and can it replace what runs today? Measured on a Boat sandbox (8 vCPU, 15 GB, Node 24.22.1, Bun 1.4.2) at `f038af50`, each tool against the same tree.
+Question of the card: is a native (Go or Rust) TypeScript toolchain faster here, and can it replace what runs today? Measured on a Boat sandbox (8 vCPU, 15 GB, Node 24.22.1, Bun 1.4.2 as pinned in `.bun-version`) at `f038af50`, each tool against the same tree.
 
 ### Typecheck
 
 The repository already runs TypeScript 7.0.2, the Go port of the compiler that was previewed as `tsgo`. The `tsc` binary in `node_modules/.bin` is the native compiler.
 
-| Compiler | 25 projects, one after another | Errors |
+| Compiler | 26 projects, one after another | Errors |
 | --- | ---: | ---: |
-| TypeScript 6.0.3 (JavaScript compiler, for comparison) | 269.4 s | 0 |
-| TypeScript 7.0.2 (Go, current) | 62.3 s | 0 |
-| `@typescript/native-preview` 7.0.0-dev.20260707.2 (`tsgo`) | 60.8 s | 0 |
+| TypeScript 6.0.3 (JavaScript compiler, for comparison) | 272.0 s | 0 |
+| TypeScript 7.0.2 (Go, current) | 62.8 s | 0 |
+| `@typescript/native-preview` 7.0.0-dev.20260707.2 (`tsgo`) | 61.4 s | 0 |
 
+- The 26 projects are the 22 packages with a `typecheck` script and the four root projects (`tsconfig.json`, `scripts/`, `tests/`, `infra/`) that `bun run typecheck` checks.
 - The native compiler is 4.3 times faster than the JavaScript compiler on this repository. It is in use; nothing to adopt.
 - The nightly `tsgo` preview is within 2.5% of the release (one run each) and adds a second compiler version. Not adopted.
-- `bun run typecheck` runs `turbo run typecheck` (22 packages, 39.0 s and 40.6 s) and then three root projects one after another (19.3 s to 19.7 s). Without the `^typecheck` ordering (`turbo --only`) the packages took 39.0 s and 38.8 s: the step is CPU-bound, not ordering-bound. Not changed.
-- Running the three root projects at the same time took 12.9 s to 13.3 s (6.5 s less). Not adopted: their error output would interleave, and on the 2- to 4-vCPU CI runners the gain is smaller.
+- `bun run typecheck` runs `turbo run typecheck` (22 packages, 39.0 s and 40.6 s) and then the four root projects one after another (about 20 s). Without the `^typecheck` ordering (`turbo --only`) the packages took 39.0 s and 38.8 s: the step is CPU-bound, not ordering-bound. Not changed.
+- Running the three largest root projects (`tsconfig.json`, `scripts/`, `tests/`) at the same time took 12.9 s to 13.3 s instead of 19.3 s to 19.7 s. Not adopted: their error output would interleave, and on the 2- to 4-vCPU CI runners the gain is smaller.
 
 ### Lint and format
 
@@ -68,13 +69,15 @@ The repository already runs TypeScript 7.0.2, the Go port of the compiler that w
 | --- | --- | ---: | --- |
 | Lint | Biome 2.5.15 (Rust, current) | 6.55 s | Kept |
 | Lint | oxlint 1.95.0 (Rust), default rules | 0.22 s | Not adopted |
-| Format check | Biome 2.5.15 (current) | 2.25 s | Kept |
-| Unused code | knip 6.44.0 (current) | 6.93 s | Kept |
-| Markdown | markdownlint-cli2 0.24.0 under Bun (before) | 26.47 s | Replaced |
-| Markdown | markdownlint-cli2 0.24.0 under Node (after) | 9.81 s | **Adopted** |
+| Format check | Biome 2.5.15 (current) | 2.23 s | Kept |
+| Unused code | knip 6.44.0 (current) | 7.37 s | Kept |
+| Markdown, whole tree | markdownlint-cli2 0.24.0 under Bun (before) | 12.18 s | Replaced |
+| Markdown, whole tree | markdownlint-cli2 0.24.0 under Node (after) | 9.64 s | **Adopted** |
+| Markdown, one file (staged) | markdownlint-cli2 0.24.0 under Bun / Node, mean of 10 | 0.32 s / 0.44 s | Bun kept |
 
-- **Adopted:** `lint:markdown` and `lint:markdown:staged` run markdownlint-cli2 under Node (`bunx --no-install`, no `--bun`). The 495 files lint 2.7 times faster with the same output: 0 issues on the tree, and the same four findings on a test file with known errors.
-- oxlint with its default rules is fast because it runs about a hundred correctness rules. The Biome configuration has more rules, including `noImportCycles` (a lint error by repository rule). Replacing Biome would drop rules, and running both adds a second linter. Not adopted.
+- **Adopted:** `lint:markdown` runs markdownlint-cli2 under Node (`bunx --no-install`, no `--bun`). The 495 files lint in 21% less time with the same output: 0 issues on the tree, and the same four findings on a test file with known errors. `lint:markdown:staged` (the pre-commit hook, a few files) keeps `--bun`, because Bun starts faster.
+- A sandbox with Bun 1.3.14 instead of the pinned 1.4.2 took 26.47 s for the same markdown run; use the pinned Bun for every timing.
+- oxlint with its default rules is fast because it runs only its default rule set. The Biome configuration enables other rules, including `noImportCycles` (a lint error by repository rule). Replacing Biome would drop rules, and running both adds a second linter. Not adopted.
 
 ### Tests
 
@@ -94,7 +97,7 @@ The ratchet is the one from [AGENTS.md](../../AGENTS.md#golden-rules) rule 4 and
 
 - **New command:** `bun run coverage:ratchet --summary <coverage-summary.json> [--write]` ([docs/testing.md](../testing.md#tighten-the-ratchet)). It raises minimums to measured values and removes entries at 100%; it never adds an entry or lowers a minimum.
 - **Gap tests:** `apps/web/src/app/(portal)/route-wrappers.test.tsx` covers the 17 portal route files that had 0%: ten `page.tsx` wrappers and seven `loading.tsx` states.
-- **Limit:** `COVERAGE_RATCHET_LIMIT` in `scripts/ci/test-invariants.test.ts` now equals the list length, so a new entry fails that test. The audit's 25-entry headroom is gone. A proved pure-move split (ADR-017) raises it by the entries that the split proof adds.
+- **Limit:** `COVERAGE_RATCHET_LIMIT` in `scripts/ci/test-invariants.test.ts` now equals the list length, and the test requires the two to be equal: a new entry fails, and a removed entry needs the limit lowered in the same change. The audit's 25-entry headroom is gone. A proved pure-move split (ADR-017) sets it to the number of entries after the split; `coverage:split-proof` now accepts that one line of the test file and checks the value.
 - **Evidence:** the numbers come from the merged CI shard reports of run `46288789887` at `f038af50`. The merge of run `46284790318` (`546cd9a4`) gave the same counts for every file that did not change between the two commits, so the measurement is stable.
 
 Steps to tighten from CI, with the checkout at the run's head commit:
@@ -112,5 +115,5 @@ Then set `COVERAGE_RATCHET_LIMIT` to the new list length.
 
 ## Not done here
 
-- **Base-diff guard:** CI does not yet compare `coverage-baseline.json` with the base branch, so a PR that lowers a minimum fails only in review (audit finding Q1). A guard needs a rule for the ADR-017 split exception; it is tracked as its own card.
-- **Python and Rust coverage ratchets** (audit P1-8) and the **six proposed roles** (audit P3-1) are separate cards.
+- **Base-diff guard:** CI does not yet compare `coverage-baseline.json` with the base branch, so only review catches a PR that lowers a minimum (audit finding Q1). A guard needs a rule for the ADR-017 split exception; card `vertex-coverage-baseline-base-diff-guard` tracks it.
+- **Python and Rust coverage ratchets** (audit item P1-8) and the **six proposed roles** (audit item P3-1) are not part of this card.
