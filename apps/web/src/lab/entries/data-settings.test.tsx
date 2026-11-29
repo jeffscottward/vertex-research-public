@@ -144,8 +144,9 @@ describe("data and settings lab entries", () => {
       expect([entity.id, entity.total !== null]).toEqual([entity.id, read]);
       expect([entity.id, entity.active !== null]).toEqual([entity.id, read]);
     }
-    // As the evaluator writes it: no breakdown line with count 0, and `since` only on the
-    // sub-items whose source reports the start of the state (the demo containers).
+    // As the evaluator writes it: no breakdown line with count 0, and no `since`, because no
+    // fixture item has a time that is the start of its state (a running container names its
+    // start in the detail).
     for (const entity of entities) {
       expect(entity.breakdown.filter((line) => line.count === 0)).toEqual([]);
     }
@@ -156,7 +157,7 @@ describe("data and settings lab entries", () => {
           .filter((sub) => sub.since !== null)
           .map((sub) => sub.id)
       )
-    ).toEqual(["deploy-demo-exec-node", "deploy-demo-web"]);
+    ).toEqual([]);
     // No real service name or id: the lab shows fictional data only.
     for (const item of [...services, ...entities]) {
       expect(item.id).toMatch(/^demo-/u);

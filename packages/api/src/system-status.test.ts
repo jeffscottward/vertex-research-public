@@ -924,8 +924,9 @@ describe("evaluateSystemStatus: QuantVPS containers", () => {
       { label: "Snapshot age", value: "20 s" },
       { label: "Snapshot time", value: "2026-11-23 15:59 UTC" },
       { label: "Freshness", value: "Current" },
-      { label: "Reported restarts", value: "3" },
-      { label: "Log error lines", value: "7" },
+      // Sums over the containers whose value was read: redis reports neither value.
+      { label: "Reported restarts", value: "3 in 3 of 4 containers reporting" },
+      { label: "Log error lines", value: "7 in 3 of 4 logs read" },
     ]);
     // The snapshot time moves with each push: it is a metric, never the start of the state.
     expect(service.since).toBeNull();
@@ -935,25 +936,94 @@ describe("evaluateSystemStatus: QuantVPS containers", () => {
       [
         "exec-node",
         "operational",
-        "Running (healthy); 3 restarts, 7 log error lines",
+        "Running since 2026-11-21 16:00 UTC (healthy); 3 restarts, 7 log error lines",
       ],
       [
         "redis",
         "operational",
-        "Running (running); restart count not reported, no log read",
+        "Running since 2026-11-21 16:00 UTC (running); restart count not reported, no log read",
       ],
       [
         "ib-gateway",
         "operational",
-        "Running (health and status not reported); 0 restarts, 0 log error lines",
+        "Running since 2026-11-21 16:00 UTC (health and status not reported); 0 restarts, 0 log error lines",
       ],
       [
         "warmup",
         "operational",
-        "Running (starting); 0 restarts, 0 log error lines",
+        "Running since 2026-11-21 16:00 UTC (starting); 0 restarts, 0 log error lines",
       ],
     ]);
-    expect(service.subItems[0]?.since).toBe(isoBefore(48 * HOUR_MS));
+    // A healthcheck can turn healthy again without a restart: the start is text, not `since`.
+    expect(service.subItems.map((item) => item.since)).toEqual([
+      null,
+      null,
+      null,
+      null,
+    ]);
+  });
+
+  it("prints no 0 for restarts or log error lines that were not read", () => {
+    const unread = serviceOf(
+      evaluate({
+        deployStatus: deploy({
+          containers: [
+            container({ logErrorLines: null, restartCount: null }),
+            container({
+              logErrorLines: null,
+              present: false,
+              restartCount: null,
+              running: false,
+              service: "missing",
+            }),
+          ],
+        }),
+      }),
+      "quantvps-stack"
+    );
+    expect(unread.metrics).toContainEqual({
+      label: "Reported restarts",
+      value: "Not reported",
+    });
+    expect(unread.metrics).toContainEqual({
+      label: "Log error lines",
+      value: "No log read",
+    });
+
+    const empty = serviceOf(
+      evaluate({ deployStatus: deploy({ containers: [] }) }),
+      "quantvps-stack"
+    );
+    expect(empty.metrics).toContainEqual({
+      label: "Log error lines",
+      value: "No log read",
+    });
+  });
+
+  it("names a running container without a start time", () => {
+    const service = serviceOf(
+      evaluate({
+        deployStatus: deploy({
+          containers: [
+            container({ health: "unhealthy", startedAt: null }),
+            container({ oomKilled: true, service: "oom", startedAt: null }),
+            container({ service: "fine", startedAt: null }),
+          ],
+        }),
+      }),
+      "quantvps-stack"
+    );
+    expect(service.subItems.map((item) => [item.detail, item.since])).toEqual([
+      [
+        "Running, start time not reported; the Docker healthcheck reports unhealthy",
+        null,
+      ],
+      ["Running, start time not reported; Docker reports an OOM kill", null],
+      [
+        "Running (healthy), start time not reported; 0 restarts, 0 log error lines",
+        null,
+      ],
+    ]);
   });
 
   it("is in outage for a missing, stopped, unhealthy or OOM-killed container", () => {
@@ -1009,23 +1079,25 @@ describe("evaluateSystemStatus: QuantVPS containers", () => {
         "Stopped by the OOM killer (status not reported, exit code not reported)",
         null,
       ],
+      // An OOM kill and a failed healthcheck start after the container started: the start time
+      // is text in the detail, never the start of the state.
       [
         "oom-running",
         "outage",
-        "Running; Docker reports an OOM kill",
-        isoBefore(48 * HOUR_MS),
+        "Running since 2026-11-21 16:00 UTC; Docker reports an OOM kill",
+        null,
       ],
       [
         "unhealthy",
         "outage",
-        "Running; the Docker healthcheck reports unhealthy",
-        isoBefore(48 * HOUR_MS),
+        "Running since 2026-11-21 16:00 UTC; the Docker healthcheck reports unhealthy",
+        null,
       ],
       [
         "fine",
         "operational",
-        "Running (healthy); 0 restarts, 0 log error lines",
-        isoBefore(48 * HOUR_MS),
+        "Running since 2026-11-21 16:00 UTC (healthy); 0 restarts, 0 log error lines",
+        null,
       ],
     ]);
     expect(service.metrics).toContainEqual({
@@ -1131,17 +1203,18 @@ describe("evaluateSystemStatus: rig engine units", () => {
         item.since,
       ])
     ).toEqual([
+      // The last exit or run is the time of one run, not the start of the state: it is text.
       [
         "failed-no-exit.service",
         "outage",
-        "Failed (service failed, result exit-code, exit status not reported)",
-        isoBefore(90_000),
+        "Failed (service failed, result exit-code, exit status not reported); last run 2026-11-23 15:58 UTC",
+        null,
       ],
       [
         "failed-result.service",
         "outage",
-        "Failed (service inactive, result exit-code, exit 2)",
-        isoBefore(60_000),
+        "Failed (service inactive, result exit-code, exit 2); last exit 2026-11-23 15:59 UTC",
+        null,
       ],
       [
         "running-timer-off.service",
@@ -1159,8 +1232,8 @@ describe("evaluateSystemStatus: rig engine units", () => {
       [
         "in-order.service",
         "operational",
-        "Timer on; the last run succeeded",
-        isoBefore(60_000),
+        "Timer on; the last run succeeded; last exit 2026-11-23 15:59 UTC",
+        null,
       ],
     ]);
     expect(service).toMatchObject({
@@ -1174,6 +1247,25 @@ describe("evaluateSystemStatus: rig engine units", () => {
       reason: "2 rig engine units failed on the last run",
       state: "outage",
     });
+  });
+
+  it("says when a unit reports neither an exit time nor a run time", () => {
+    const service = serviceOf(
+      evaluate({
+        enginesStatus: engines([
+          engine({ lastExitAt: null, lastRunAt: null, result: "exit-code" }),
+          engine({ lastExitAt: null, lastRunAt: null, unit: "fine.service" }),
+        ]),
+      }),
+      "rig-engines"
+    );
+    expect(service.subItems.map((item) => [item.detail, item.since])).toEqual([
+      [
+        "Failed (service inactive, result exit-code, exit 0); no exit or run time reported",
+        null,
+      ],
+      ["Timer on; the last run succeeded; no exit or run time reported", null],
+    ]);
   });
 
   it("is degraded for a stale push or a timer that is off, idle without units", () => {
@@ -1402,11 +1494,15 @@ describe("evaluateSystemStatus: recorded feeds", () => {
       }),
     });
 
-    for (const id of ["feed-quantdata", "feed-ibkr-history"]) {
+    for (const [id, count] of [
+      ["feed-quantdata", 16],
+      ["feed-ibkr-history", 8],
+    ] as const) {
       const feed = serviceOf(result, id);
+      // Records were read, so the text names them and does not say that none exists.
       expect(feed).toMatchObject({
-        reason:
-          "No collector record in the last 96 hours (newest: no time reported)",
+        nextStep: "Check that the collector of this feed writes a record time",
+        reason: `${count} collector records of this feed read, none with a readable time`,
         state: "idle",
       });
       expect(feed.metrics).toContainEqual({
@@ -1606,10 +1702,12 @@ describe("evaluateSystemStatus: IBKR monitor", () => {
         { label: "Gateway", value: "live" },
         { label: "Account mode", value: "paper" },
         { label: "Freshness", value: "Current" },
+        { label: "Gateway state since", value: "2026-11-23 15:00 UTC" },
       ],
       reason:
         "Gateway live (paper account); the last IBKR data is at most 180 s old",
-      since: isoBefore(HOUR_MS),
+      // Live and in order may start after the gateway start (stale data or a mode problem ended).
+      since: null,
       state: "operational",
     });
   });
@@ -1623,19 +1721,36 @@ describe("evaluateSystemStatus: IBKR monitor", () => {
         stale: true,
       })
     ).toMatchObject({
+      // The gateway state does not decide this state, so its start is a metric only.
+      metrics: expect.arrayContaining([
+        { label: "Gateway state since", value: "2026-11-23 15:00 UTC" },
+      ]),
       reason:
         "IBKR account mode mismatch: the configured mode and the IBKR account list disagree; account data is withheld",
+      since: null,
       state: "outage",
     });
     expect(
       ibkrService({ connected: false, gateway: "starting", stale: true })
     ).toMatchObject({
       reason: "The IBKR gateway is connecting; the bridge retries",
+      since: isoBefore(HOUR_MS),
       state: "degraded",
+    });
+    // The gateway state alone decides a disconnected row, so its start is `since`.
+    expect(
+      ibkrService({ connected: false, gateway: "disconnected" })
+    ).toMatchObject({
+      reason: "The IBKR gateway is disconnected; the bridge retries",
+      since: isoBefore(HOUR_MS),
+      state: "outage",
     });
     expect(
       ibkrService({ connected: false, gateway: "disconnected", since: null })
     ).toMatchObject({
+      metrics: expect.arrayContaining([
+        { label: "Gateway state since", value: "no time reported" },
+      ]),
       reason: "The IBKR gateway is disconnected; the bridge retries",
       since: null,
       state: "outage",
@@ -1650,9 +1765,11 @@ describe("evaluateSystemStatus: IBKR monitor", () => {
         { label: "Gateway", value: "live" },
         { label: "Account mode", value: "not stated (not-reported)" },
         { label: "Freshness", value: "Stale" },
+        { label: "Gateway state since", value: "2026-11-23 15:00 UTC" },
       ],
       reason:
         "The gateway is live and the last IBKR data is older than 180 s, or the bridge reports no data time",
+      since: null,
       state: "degraded",
     });
     expect(
@@ -1660,6 +1777,7 @@ describe("evaluateSystemStatus: IBKR monitor", () => {
     ).toMatchObject({
       reason:
         "The gateway is live and the IBKR account mode is not stated (not-configured)",
+      since: null,
       state: "degraded",
     });
   });

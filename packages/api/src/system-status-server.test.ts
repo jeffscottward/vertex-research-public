@@ -682,19 +682,31 @@ describe("systemStatus.overview: all wired and healthy", () => {
       label: "Newest record",
       value: "2026-11-23 15:00 UTC",
     });
-    // A snapshot time is a metric; `since` is kept for a start that the source reports.
+    // A snapshot time is a metric. A start that the source reports is `since` only when it is
+    // the start of the shown state; else it is text or a metric.
     expect(serviceOf(result, "quantvps-stack")).toMatchObject({ since: null });
     expect(serviceOf(result, "quantvps-stack").metrics).toContainEqual({
       label: "Snapshot time",
       value: "2026-11-23 15:59 UTC",
     });
     expect(serviceOf(result, "rig-engines")).toMatchObject({ since: null });
-    expect(serviceOf(result, "quantvps-stack").subItems[0]?.since).toBe(
-      before(48 * HOUR_MS).toISOString()
-    );
-    expect(serviceOf(result, "feed-ibkr-monitor").since).toBe(
-      before(HOUR_MS).toISOString()
-    );
+    const containerStart = before(48 * HOUR_MS).toISOString();
+    expect(serviceOf(result, "quantvps-stack").subItems[0]).toMatchObject({
+      detail: expect.stringContaining(
+        `Running since ${containerStart.slice(0, 10)} ${containerStart.slice(11, 16)} UTC`
+      ),
+      since: null,
+    });
+    const gatewayStart = before(HOUR_MS).toISOString();
+    expect(serviceOf(result, "feed-ibkr-monitor")).toMatchObject({
+      metrics: expect.arrayContaining([
+        {
+          label: "Gateway state since",
+          value: `${gatewayStart.slice(0, 10)} ${gatewayStart.slice(11, 16)} UTC`,
+        },
+      ]),
+      since: null,
+    });
     // The execution host label of the deployment document is not sent.
     expect(JSON.stringify(result)).not.toContain("quantvps-prod");
   });
@@ -1467,6 +1479,29 @@ describe("systemStatus.overview: failed probes", () => {
     expect(JSON.stringify(result)).not.toContain("sink down");
   });
 
+  it("answers when the waitUntil of the request throws, and still emits each event", async () => {
+    const { options, repositories } = failingSetup();
+    const sink = semanticEventSink();
+    const waitUntil = vi.fn((_task: Promise<unknown>): void => {
+      throw new Error("waitUntil down");
+    });
+    const result = await handleSystemStatusOverview(
+      baseContext({
+        ...WIRED,
+        repositories: asRepositories(repositories),
+        semanticEvents: sink.port,
+        waitUntil,
+      }),
+      options
+    );
+
+    expect(result.overall.state).toBe("outage");
+    expect(waitUntil).toHaveBeenCalledTimes(9);
+    // The emit runs unattended when the hook throws: each event still arrives.
+    await vi.waitFor(() => expect(sink.events).toHaveLength(9));
+    expect(JSON.stringify(result)).not.toContain("waitUntil down");
+  });
+
   it("does not wait for a sink that never settles, with and without waitUntil", async () => {
     const neverSettles = () =>
       vi.fn<SemanticEventPort["emit"]>(
@@ -1634,8 +1669,14 @@ describe("systemStatus.overview: IBKR monitor", () => {
       label: "Freshness",
       value: "Stale",
     });
-    // `since` is the start of the gateway state, not the bridge clock.
-    expect(service.since).toBe(before(HOUR_MS).toISOString());
+    // Stale data may start after the gateway state, so `since` is null. The metric holds the
+    // start of the gateway state, not the bridge clock.
+    expect(service.since).toBeNull();
+    const gatewaySince = before(HOUR_MS).toISOString();
+    expect(service.metrics).toContainEqual({
+      label: "Gateway state since",
+      value: `${gatewaySince.slice(0, 10)} ${gatewaySince.slice(11, 16)} UTC`,
+    });
   });
 
   it("is current at the limit of 180 s and stale when the bridge reports no data time", async () => {
