@@ -105,19 +105,19 @@ The brainstorm's five owner-type questions were decided on 2026-11-29 under the 
 
 - **Given**: The Wikipedia table is vandalized or restructured (for example 380 rows, or a 12th sector name).
 - **When**: The scheduler runs.
-- **Then**: The server keeps the last accepted list and records the rejection with its reason. The card footer shows "Members: Wikipedia S&P 500 list, revision 1384572480, accepted 2026-11-30. Last check 2026-12-01: rejected (380 rows)". The run log line names the failed gate.
+- **Then**: The server keeps the last accepted list and records the rejection with its reason. The card footer shows "Members: Wikipedia S&P 500 list, revision 1384572480, accepted 2026-11-30 (503 members). Last check 2026-12-01: rejected (380 rows (expected 495 to 510))". The footer shows "Last check" only when the last check was not accepted. The run log line names the failed gate.
 
 ### CUJ 6: Quarterly rebalance larger than the change budget
 
 - **Given**: The index changed 7 symbols (14 additions and removals), above the change budget of 10.
 - **When**: The scheduler runs.
-- **Then**: The list is rejected with the diff ("7 added, 7 removed, 0 moved: ..."). An operator reviews revision R on Wikipedia and calls `sectorBreadth.collect` once with `acceptMembershipChanges: { revisionId: R }` and the write key (runbook). If the page still has revision R, the server accepts it; if the page changed, the call is rejected again.
+- **Then**: The list is rejected with the diff ("14 changes (budget 10): 7 added, 7 removed, 0 moved: +ABC, -XYZ, ..."; moved symbols carry `~`). An operator reviews revision R on Wikipedia and calls `sectorBreadth.collect` once with `acceptMembershipChanges: { revisionId: R }` and the write key (runbook). If the page still has revision R, the server accepts it; if the page changed, the call is rejected again.
 
 ### CUJ 7: Today pending
 
 - **Given**: It is 16:40 New York time on a session day; the 16:50 run has not run yet.
 - **When**: The operator opens the page.
-- **Then**: T is today, the newest column is a gap, the data date is the previous session and the badge says `Pending` ("today's prices are stored by 19:30 ET").
+- **Then**: T is today, the newest column is a gap, the data date is the previous session and the badge says "Pending: T is stored by 19:30 ET" (with T as a date).
 
 ## Technical Plan (Architecture)
 
@@ -167,7 +167,7 @@ value    = Math.round(100 × above ÷ eligible)                    only when eli
 
 - `eligible ≤ members` holds by construction.
 - A member of the first accepted list counts for every earlier session (the launch backfill). A member added later counts from its `first_seen_on`.
-- A sector change of an existing member (a GICS reclassification) moves the member: from then on its rows and population count in the new sector; its older rows keep the old sector key and still count in the old sector only through the population rule of the old sector. Accepted limitation: a reclassified member counts in its new sector for sessions before the move as well; reclassifications of S&P 500 members are rare and pass through the change budget.
+- A sector change of an existing member (a GICS reclassification) moves the member. `countCells` groups by the member's current sector (`sector_breadth_members.sector`) and does not read the `sector` column of its stored rows, so the member counts in its current sector for every session, also for sessions before the move, and no longer counts in its old sector. Accepted limitation: reclassifications of S&P 500 members are rare and pass through the change budget. The stored row keeps the sector of its write for manual checks.
 - Accepted limitation: a symbol removed and later re-added counts as a member during its gap.
 - Backfill: a session is backfilled when it is before the launch session. It is derived, not stored.
 
@@ -199,7 +199,7 @@ Manual repair of a wrong row is a runbook step: delete the rows of that symbol a
 ### Membership
 
 - Read through `fetchBoundedJson` with `researchUserAgent("sector-breadth")` (descriptive User-Agent with the `VERTEX_RESEARCH_CONTACT_EMAIL` contact address, as the MediaWiki API policy asks).
-- When: no list is stored, or the last attempt is `failed`, or the last attempt (`last_attempt_at`) is on an earlier New York date. So an accepted or rejected list is read once per New York day, and a failed read is retried by the next run.
+- When: no list is stored, or the last attempt is `failed`, or the last attempt (`last_attempt_at`) is on an earlier New York date, or the call carries `acceptMembershipChanges`. So an accepted or rejected list is read once per New York day, a failed read is retried by the next run, and an override call always reads the page.
 - Parse by header: find the columns `Symbol` and `GICS Sector` in the table's header row (parser details in the [plan](#phase-2-pure-module)).
 - Gates (all must pass to accept a new list):
   - 495 to 510 rows;
@@ -221,7 +221,7 @@ Manual repair of a wrong row is a runbook step: delete the rows of that symbol a
 
 - Sectors are stored by their Select Sector SPDR symbol (`XLK` for Information Technology), the keys of `SECTOR_ROTATION_SECTORS`. Display names come from the same constant.
 - The migration grants `vertex_research` `SELECT, INSERT, UPDATE` on the three tables. Nothing is pruned or deleted by the app.
-- Size: about 54 000 member-day rows after the first run (503 × about 107 sessions with an SMA20), then about 503 a session (about 127 000 a year).
+- Size: about 33 000 member-day rows after the first run (503 × 65 calendar sessions; a read builds rows only from the oldest calendar column), then about 503 a session (about 127 000 a year).
 
 ### Procedures (new namespace `sectorBreadth`)
 
@@ -275,22 +275,22 @@ Manual repair of a wrong row is a runbook step: delete the rows of that symbol a
 }
 ```
 
-Errors (both procedures): `BAD_REQUEST`, `FORBIDDEN`, `NOT_FOUND`, `STORAGE_ERROR`, `UNAUTHORIZED`, `UNAVAILABLE` (no stored list and the Wikipedia read failed).
+Errors (both procedures): `BAD_REQUEST`, `FORBIDDEN`, `NOT_FOUND`, `STORAGE_ERROR`, `UNAUTHORIZED`, `UNAVAILABLE` (no stored list, and the Wikipedia read failed or the read list failed a gate).
 
 ### Shared Yahoo daily closes
 
-`fetchDailyBars` moves from `packages/api/src/server/sector-rotation.ts` to `packages/api/src/server/yahoo-daily-closes.ts` in a pure move (same name and behaviour). A second commit changes behaviour: the result carries `basis`; options `fillFromQuote` (sector rotation keeps `true`, breadth uses `false`) and `userAgent`; failures carry a typed `kind` built from the new `ResearchLensError.status`; and the early-close rule. `displayName` stays in `sector-rotation.ts`. `pick-lists.ts` `fetchDailyOhlcv` is a second Yahoo chart reader with unadjusted OHLCV; it is not merged in this change.
+`fetchDailyBars` moves from `packages/api/src/server/sector-rotation.ts` to `packages/api/src/server/yahoo-daily-closes.ts` in a pure move (same name and behaviour). A second commit changes behaviour: the result carries `basis`; options `fillFromQuote` (sector rotation keeps `true`, breadth uses `false`) and `userAgent`; failures carry a typed `kind` built from the new `ResearchLensError.status` and its error code; and the early-close rule. `displayName` (the trimmed chart name) moves with it into `yahoo-daily-closes.ts`. `pick-lists.ts` `fetchDailyOhlcv` is a second Yahoo chart reader with unadjusted OHLCV; it is not merged in this change.
 
 ### The card
 
-- `apps/web/src/components/portal/sector-breadth-calendar.tsx`: a `Panel` titled "Sector breadth heat calendar", description "Share of each sector's S&P 500 members above their 20-day average, by trading day". It loads on its own (loading, error with a Retry button, not-yet-collected, ready), so a breadth failure never blocks the rotation map.
+- `apps/web/src/components/portal/sector-breadth-calendar.tsx`: `SectorBreadthCalendarCard`, a `Panel` titled "Sector breadth heat calendar", description "Share of each sector's S&P 500 members above their 20-day average, by trading day". It loads on its own (loading, error with a "Try again" button, not-yet-collected, ready), so a breadth failure never blocks the rotation map.
 - Placement: in `SectorRotationWorkspace`, directly after the "Rotation map" panel and before the table panel.
 - Grid: a `<table>` inside `TableScroll` with a caption, sticky sector row headers, one column per session (newest at the right), a month label row, fixed column widths, and the scroll position set to the newest column on first render.
 - Cell (`ok`): the number on its band fill. Cell (`low-coverage`, `no-data`): no number, no fill, a hatched outline. Every cell has an `aria-label` and a `title` with the full text.
 - Legend: the five bands and the hatched gap ("too few members with prices").
-- Header: "Data through <asOf>", the freshness badge (`Current`, `Pending`, `Stale`, with "expected <T>"), and "Last run <time>: <status>".
+- Header: "Data through <asOf>", the freshness badge (`Current`, "Pending: <T> is stored by 19:30 ET", "Stale: expected <T>"), and "Last run <time>: <status>".
 - "Selected session" list: a native session picker (default: newest session) and, for that session, one line per sector: value or gap text, `above / eligible / members`.
-- Footer: "Prices: Yahoo daily adjusted closes. Members: Wikipedia S&P 500 list, revision <id>, accepted <date>. Last check <date>: <status> (<reason>). Sessions before <launch session> use the member list of <launch session>. Research only."
+- Footer: "Prices: Yahoo daily adjusted closes (raw closes when Yahoo sends none). Members: Wikipedia S&P 500 list, revision <id>, accepted <date> (<count> members). Last check <date>: <status> (<reason>). Sessions before <launch session> use the member list of <launch session>. Research only." The "Last check" sentence appears only when the last check was not accepted, and the "Sessions before" sentence only when the oldest column is before the launch session.
 - Colour bands and text contrast: theme-token fills mixed at 45% or less (the `options-heatmap` mechanism). The browser check records a manual contrast check in light and dark.
 
 ## Alternatives Considered
@@ -384,8 +384,8 @@ Every phase ends with its gate command. A phase leaves the repository buildable 
 - **Proposed Changes**:
   - `ResearchLensError` gains `readonly status: number | null` (constructor `(code, message, status = null)`); `fetchBoundedJson` sets it on every non-200 path (404, 502–504, other).
   - `DailyBars` gains `basis: "adjclose" | "close"`.
-  - Options: `fillFromQuote?: boolean` (default `true`), `userAgent?: string` (default the current sector-rotation agent).
-  - Failure result: `{ ok: false; reason: string; unknown: boolean; kind: "throttle" | "timeout" | "server-error" | "not-found" | "bad-document" }`; mapping: status 429, 403 or 300–399, or the message "returned an unexpected content type" → `throttle`; "request timed out" → `timeout`; status 500–599 or "request failed" → `server-error`; 404 or no bars → `not-found`; schema failure → `bad-document`.
+  - Options: `fillFromQuote?: boolean` (default `true`), `userAgent?: string` (default `SECTOR_ROTATION_USER_AGENT`, the former `YAHOO_USER_AGENT`). `REGULAR_SESSION_SECONDS` is removed with the early-close rule.
+  - Failure result: `{ ok: false; reason: string; unknown: boolean; kind: "throttle" | "timeout" | "server-error" | "not-found" | "bad-document" }`; mapping: error code `NOT_FOUND` (HTTP 404) or no bars → `not-found`; status 429, 403 or 300–399, or the message "returned an unexpected content type" or "response is not valid JSON" → `throttle`; "request timed out" → `timeout`; error code `UNAVAILABLE`, status 500–599 or "request failed" → `server-error`; schema failure or any other error → `bad-document`.
   - Final-bar rule: keep the newest bar when `quoted ≥ close instant of that day` (`nyseCloseMinute(utcDayOfIso(day), 960)` minutes after New York midnight), else drop it.
   - Tests: each failure kind, both bases, `fillFromQuote` on and off, a normal close, a 13:00 early close (bar kept at 13:05 New York time, dropped at 12:55).
   - Changelog: "Sector rotation keeps the final bar of NYSE early-close days (it was dropped until the next session)."
@@ -404,11 +404,13 @@ Every phase ends with its gate command. A phase leaves the repository buildable 
 - **Proposed Changes**:
 
 ```ts
-export const SECTOR_BREADTH_SMA_WINDOW = 20;
-export const SECTOR_BREADTH_SESSIONS = 65;
-export const SECTOR_BREADTH_MIN_ELIGIBLE_SHARE = 0.9;
-export const SECTOR_BREADTH_CHANGE_BUDGET = 10;
-export const SECTOR_BREADTH_ROWS = { min: 495, max: 510 } as const;
+// Module-private constants (not exported):
+const SECTOR_BREADTH_SMA_WINDOW = 20;
+const SECTOR_BREADTH_CHANGE_BUDGET = 10;
+const SECTOR_BREADTH_ROWS = { min: 495, max: 510 } as const;
+// The column count is SECTOR_BREADTH_CALENDAR_SESSIONS = 65 in contracts/sector-breadth.ts.
+// The 90% coverage rule is sectorBreadthMinEligible(members) = ceil(0.9 × members) in
+// contracts/sector-breadth.ts; cellOf and the web cell text both use it.
 
 export type MembershipRow = { symbol: string; sector: SectorKey };   // SectorKey = SECTOR_ROTATION_SECTORS[number]["symbol"]
 export const parseSp500Wikitext = (wikitext: string):
@@ -419,20 +421,19 @@ export const checkMembership = (rows: readonly MembershipRow[], stored: readonly
   options: { skipChangeBudget: boolean }): { ok: true; diff: MembershipDiff } | { ok: false; reason: string };
 export const membershipSha256Input = (rows: readonly MembershipRow[]): string;   // sorted "SYMBOL,XLK" lines
 
-export type MemberDay = { symbol: string; session: string; close: number; sma20: number; above: boolean };
-export const memberDays = (symbol: string, closes: readonly { date: string; close: number }[],
-  window: { from: string | null; to: string }): MemberDay[];
+export type MemberDay = { session: string; close: number; sma20: number; above: boolean };
+export const memberDays = (closes: readonly ClosePoint[],                        // { date, close }
+  window: { from: string | null; to: string }): MemberDay[];                    // the caller adds symbol, sector, basis, fetchedAt
 
 export const targetSession = (now: Date): string;
 export const calendarSessions = (target: string, count: number): string[];       // oldest first
 export const cellOf = (counts: { above: number; eligible: number; members: number }):
   { status: "ok" | "low-coverage" | "no-data"; value: number | null };
 export const freshnessOf = (asOf: string | null, target: string, now: Date): "current" | "pending" | "stale";
-export const minEligible = (members: number): number;                             // ceil(0.9 × members)
 ```
 
 - `parseSp500Wikitext`: take the first `{| ... |}` table; the header row is the first row whose cells start with `!`; find the column indexes whose header text contains `Symbol` and `GICS Sector`; rows are split on lines that start with `|-`; cells are split on `||` and on new lines that start with `|`; the symbol comes from `{{NyseSymbol|X}}` or `{{NasdaqSymbol|X}}` or the plain text; `.` and `/` become `-`; a symbol must match `^[A-Z][A-Z0-9-]{0,9}$`; a sector must be one of the 11 `gics` names. Any failure returns `{ ok: false, reason }`.
-- `checkMembership` applies the row-count, sector-name, uniqueness and change-budget gates; the reason text of a budget failure is "7 added, 7 removed, 0 moved: +ABC, -XYZ, ..." with at most 20 symbols.
+- `checkMembership` applies the row-count, sector-name, uniqueness and change-budget gates; the reason text of a row-count failure is "380 rows (expected 495 to 510)", and of a budget failure "14 changes (budget 10): 7 added, 7 removed, 0 moved: +ABC, -XYZ, ~DEF, ..." with at most 20 symbols.
 - `memberDays` keeps only sessions where `isNyseTradingDay` is true, `from === null || session ≥ from`, `session ≤ to`, and at least 20 closes of the fetch end at that session.
 - `targetSession` and `freshnessOf` use `newYorkClock`, `isNyseTradingDay`, `previousNyseTradingDay`, `utcDayOfIso`, `isoDayOf` and `nyseCloseMinute` (close + 30 min; pending until 19:30 New York time on T's date).
 - The fixture is a trimmed copy of revision 1384572480 with the case "a row whose `||` separator follows the company name on the same line" (the EMCOR row) and the dual-class pairs GOOGL/GOOG, FOXA/FOX, NWSA/NWS.
@@ -473,7 +474,7 @@ export const minEligible = (members: number): number;                           
 
 #### 3.3 `packages/db/migrations/0107_sector_breadth.sql` and `packages/db/migrations/meta/*` (Generated), `packages/db/rollback/0107_sector_breadth.down.sql` (Create)
 
-- **Proposed Changes**: `pnpm db:generate --name sector_breadth`; append the guarded grant block of `0047_sector_rotation.sql` for the three tables. The rollback follows the 0047 header and structure: `BEGIN`, `SET LOCAL lock_timeout`, `LOCK TABLE` the three tables `ACCESS EXCLUSIVE`, refuse with an exception while `sector_breadth_member_days` has rows, `DROP INDEX sector_breadth_member_days_session_idx`, `DROP TABLE` status, member days, members, `COMMIT`. The number is assigned at merge (`pnpm db:renumber` on a conflict).
+- **Proposed Changes**: `pnpm db:generate --name sector_breadth`; append the guarded grant block of `0047_sector_rotation.sql` for the three tables. The rollback follows the 0047 header and structure: `BEGIN`, `SET LOCAL search_path = pg_catalog, public`, `SET LOCAL row_security = off`, `LOCK TABLE` the three tables `ACCESS EXCLUSIVE`, refuse with an exception while `sector_breadth_member_days` has rows, `DROP INDEX sector_breadth_member_days_session_idx`, `DROP TABLE` status, member days, members, `COMMIT`. The number is assigned at merge (`pnpm db:renumber` on a conflict).
 
 #### 3.4 `packages/db/src/server/sector-breadth.ts` (Create), `packages/db/src/server/sector-breadth.test.ts` (Create), `packages/db/src/server/repositories.ts`, `packages/db/src/server/index.ts`, `packages/db/src/server/repositories.test.ts` (Modify), `tests/integration/database/database.test.ts` (Modify)
 
@@ -516,13 +517,13 @@ export type SectorBreadthRepository = Readonly<{
 #### 4.4 `packages/api/src/server/sector-breadth.boundaries.test.ts` (Create)
 
 - **Proposed Changes**: Follows `packages/api/src/server/market-notes.boundaries.test.ts` (direct imports, `FORBIDDEN_IMPORT` style regex `/sector-breadth/u`). Sources that must not import breadth: `packages/api/src/strategy-dsl.ts`, `packages/api/src/strategy-dsl-compile.ts`, `packages/api/src/server/sector-quadrant-series.ts`, `packages/api/src/signal-alerts.ts`, `packages/api/src/server/signal-alerts.ts`, `packages/api/src/price-alerts.ts`, `packages/api/src/server/price-alerts.ts`, `packages/api/src/server/price-alerts-ntfy.ts` and every file matching `packages/api/src/**/autopilot*.ts`. Reverse direction: `sector-breadth.ts`, `server/sector-breadth.ts` and `contracts/sector-breadth.ts` import no module whose path contains `order`, `broker`, `arming`, `autopilot` or `execution`.
-- **Gate**: `pnpm exec vitest run packages/api/src/server/sector-breadth.test.ts packages/api/src/server/sector-breadth.boundaries.test.ts packages/api/src/agent-api-keys.test.ts packages/api/src/agent-viewer.test.ts packages/api/src/status-language.test.ts`, `bun run openapi:check`, `bun run check`.
+- **Gate**: `pnpm exec vitest run packages/api/src/sector-breadth-server.test.ts packages/api/src/server/sector-breadth.boundaries.test.ts packages/api/src/agent-api-keys.test.ts packages/api/src/agent-viewer.test.ts packages/api/src/status-language.test.ts`, `bun run openapi:check`, `bun run check`.
 
 ### Phase 5: Scheduler
 
 #### 5.1 `scripts/sector-rotation/tick.ts`, `scripts/sector-rotation/tick.test.ts`, `scripts/vertex-sector-rotation-tick.ts` (Modify)
 
-- **Proposed Changes**: `SectorRotationTickIo` gains `now: () => number`; the entry file passes `Date.now`. `callApi(io, api, namespace, procedure, input, signal?)`. Control flow: record `start = io.now()`; run the existing collect and chat steps inside their own `try` and keep their exit code; then, unless `--dry-run` or `VERTEX_SECTOR_BREADTH=off`, compute `budgetMs` (rule in [Budget](#budget-and-throttling)) and call `sectorBreadth/collect` with `AbortSignal.timeout(budgetMs + 30 000)`; parse `{ json: { status, targetSession, requested, fetched, failed, throttled, timeouts, notReached, rowsInserted, membership: { status, reason } } }` with Zod; print `sector breadth: <json of those fields>`; on any error print `sector breadth: warning: <message>` to stderr; return the collect exit code. Tests: skipped (dry run, off switch, under 60 s), success, HTTP 404, abort timeout, bad shape, collect failed then breadth still runs, exit code unchanged in every case.
+- **Proposed Changes**: `SectorRotationTickIo` gains an optional `now?: () => number` (default `Date.now`; the entry file passes nothing). `callApi(io, api, procedure, input, signal?, namespace = "sectorRotation")`. Control flow: record `start = now()`; run the existing collect and chat steps inside their own `try` and keep their exit code; then, unless `--dry-run` or `VERTEX_SECTOR_BREADTH=off`, compute `budgetMs` (rule in [Budget](#budget-and-throttling)) and call `sectorBreadth/collect` with `AbortSignal.timeout(budgetMs + 30 000)`; parse `{ json: { status, targetSession, requested, fetched, failed, throttled, timeouts, notReached, rowsInserted, membership: { status, reason } } }` with Zod; print `sector breadth: <json of those fields>`; on any error print `sector breadth: warning: <message>` to stderr; return the collect exit code. Tests: skipped (dry run, off switch, under 60 s), success, HTTP 404, abort timeout, bad shape, collect failed then breadth still runs, exit code unchanged in every case.
 - **Gate**: `pnpm exec vitest run scripts/sector-rotation/tick.test.ts infra/sector-rotation/quantvps/install.test.ts`.
 - `infra/sector-rotation/quantvps/*`: no change (`install.test.ts` asserts only directives; the off switch is an operator-local override).
 
@@ -541,7 +542,7 @@ export const SECTOR_BREADTH_BANDS = [
   { min: 80, maxExclusive: 101, token: "--color-success",     mix: 45, label: "80 to 100%" },
 ] as const;
 export const bandOf = (value: number): (typeof SECTOR_BREADTH_BANDS)[number];
-export const cellFill = (value: number): string;          // `color-mix(in oklab, var(<token>) <mix>%, transparent)`
+export const bandFill = (band: SectorBreadthBand): string;  // `color-mix(in oklab, var(<token>) <mix>%, transparent)`
 export const cellText = (sectorName: string, cell: Cell): string;   // aria-label and title
 export const monthSpans = (sessions: readonly string[]): { label: string; span: number }[];
 export const sessionRows = (calendar: SectorBreadthCalendar, session: string): SessionRow[];
@@ -553,16 +554,16 @@ export const footerText = (calendar: SectorBreadthCalendar): string;
 
 #### 6.2 `apps/web/src/components/portal/sector-breadth-calendar.tsx` (Create), `apps/web/src/components/portal/sector-breadth-calendar.test.tsx` (Create), `apps/web/src/components/portal/sector-breadth-client.ts` (Create), `apps/web/src/components/portal/sector-breadth-calendar.test.tsx` (client tests included) (Create)
 
-- **Proposed Changes**: `SectorBreadthGateway { calendar(): Promise<SectorBreadthCalendar> }` and `createBrowserSectorBreadthGateway()` (calls `sectorBreadth.calendar` through `createApiClient`). The card from [The card](#the-card): states loading (fixed-height skeleton), error (inline message with a Retry button), not yet collected (`isNotYetCollected`: "No breadth data stored yet. The scheduler stores it after the US close.", a status line, not `role="alert"`), and ready. Tests: each state, a gap cell, the legend, the session picker, the scroll-to-newest effect (`scrollLeft` set to `scrollWidth`), the badge and the footer.
+- **Proposed Changes**: `SectorBreadthGateway { calendar(): Promise<SectorBreadthCalendar> }` and `createBrowserSectorBreadthGateway()` (calls `sectorBreadth.calendar` through `createApiClient`). The card `SectorBreadthCalendarCard` from [The card](#the-card) takes an optional `gateway` (default `createBrowserSectorBreadthGateway()`, built in the card): states loading (fixed-height skeleton), error (inline message with a "Try again" button), not yet collected (`isNotYetCollected`: "No breadth data stored yet. The scheduler stores it after the US close.", a status line, not `role="alert"`), and ready. Tests (the client tests are in the card test): each state, a gap cell, the legend, the session picker, the scroll-to-newest effect (`scrollLeft` set to `scrollWidth`), the badge and the footer.
 
 #### 6.3 `apps/web/src/components/portal/sector-rotation-workspace.tsx`, `sector-rotation-workspace.test.tsx`, `sector-rotation-test-fixtures.ts`, `apps/web/src/lab/entries/lenses.tsx`, `apps/web/src/lab/entries/lenses.test.tsx`, `apps/web/src/lab/fixtures/lenses.ts`, `apps/web/src/status-language-allowlist.ts` (Modify)
 
-- **Proposed Changes**: The workspace takes an optional `breadthGateway?: SectorBreadthGateway` (default `createBrowserSectorBreadthGateway()`) and renders `<SectorBreadthCalendar gateway={breadthGateway} />` after the map panel; the workspace test passes a fake. The fixtures gain `sectorBreadthCalendarFixture()`. The lab entry passes `labSectorBreadthGateway` built on `labSectorBreadthCalendar()`. The web allowlist changes only if a new text matches the scanner; the card texts above avoid dashes and "unknown".
+- **Proposed Changes**: The workspace takes an optional `breadthGateway?: SectorBreadthGateway` and renders `<SectorBreadthCalendarCard gateway={breadthGateway} />` after the map panel; when it is absent the card builds the browser gateway. The workspace test passes a fake gateway that never resolves, so the card stays in its loading state; there is no separate calendar fixture in `sector-rotation-test-fixtures.ts`. The lab entry passes `labSectorBreadthGateway` built on `labSectorBreadthCalendar()`. The web allowlist changes only if a new text matches the scanner; the card texts above avoid dashes and "unknown".
 
 #### 6.4 `tests/e2e/sector-rotation.spec.ts`, `tests/e2e/helpers/database.ts` (Modify)
 
 - **Proposed Changes**: The seed adds 11 members (one per sector, launch session = the first seeded date), member-day rows for the seeded sessions and a status row. The spec checks the card heading, the legend and one cell's aria-label; existing alert assertions are scoped to the rotation map region.
-- **Gate**: `pnpm exec vitest run apps/web/src/features/sector-breadth apps/web/src/components/portal/sector-breadth-calendar.test.tsx apps/web/src/components/portal/sector-breadth-client.test.ts apps/web/src/components/portal/sector-rotation-workspace.test.tsx apps/web/src/lab apps/web/src/status-language.test.ts`, `bun run check`.
+- **Gate**: `pnpm exec vitest run apps/web/src/features/sector-breadth apps/web/src/components/portal/sector-breadth-calendar.test.tsx apps/web/src/components/portal/sector-rotation-workspace.test.tsx apps/web/src/lab apps/web/src/status-language.test.ts`, `bun run check`.
 
 ### Phase 7: Documentation
 
