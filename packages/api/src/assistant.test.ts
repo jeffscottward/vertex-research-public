@@ -16,6 +16,7 @@ import type {
   SemanticEvent,
   SemanticEventPort,
 } from "@darkfactory/observability/port";
+import { createChatTracer } from "@darkfactory/observability/chat-trace";
 import { ORPCError } from "@orpc/client";
 import { call } from "@orpc/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -4022,5 +4023,229 @@ describe("assistant market notes context", () => {
       expect(
         assistantToolsFor(mode).map((tool) => tool.function.name)
       ).not.toContain("market_notes_list");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Chat tracing (observability.snapshot)
+
+describe("assistant chat tracing", () => {
+  it("records prompt, model, step and tool spans with tokens and no text", async () => {
+    const tracer = createChatTracer();
+    const model = scriptedModel([
+      () =>
+        completion({
+          content: "SECRET-STEP-TEXT",
+          tool_calls: [
+            toolCall("tasks_list", { limit: 3 }),
+            toolCall("not_a_tool", { secret: "SECRET-ARG" }),
+          ],
+        }),
+      () => completion({ content: "SECRET-REPLY-TEXT" }),
+    ]);
+    const callProcedure = vi.fn<CallProcedure>(async () => ({
+      ok: true,
+      value: { tasks: [{ title: "SECRET-TOOL-RESULT" }] },
+    }));
+    const result = await runAssistantTurn({
+      budget: allowAll(),
+      callProcedure,
+      client: clientWith(model.fetch),
+      history: [{ content: "SECRET-HISTORY", role: "user" }],
+      log: () => undefined,
+      message: "SECRET-PROMPT-TEXT",
+      mode: "plan",
+      requestId: "req-trace-1",
+      tracer,
+    });
+    expect(result.stopReason).toBe("completed");
+    const [trace] = tracer.list();
+    expect(trace).toMatchObject({
+      attributes: {
+        mode: "plan",
+        modelCalls: 2,
+        steps: 1,
+        stopReason: "completed",
+        teach: false,
+      },
+      inputTokens: 200,
+      model: MODEL,
+      name: "assistant.turn",
+      outputTokens: 40,
+      requestId: "req-trace-1",
+      status: "ok",
+    });
+    const spans = trace?.spans ?? [];
+    expect(spans.map((span) => [span.kind, span.name, span.status])).toEqual([
+      ["prompt", "prompt.build", "ok"],
+      ["model", "model.call.1", "ok"],
+      ["step", "step.1", "ok"],
+      ["tool", "tool.tasks_list", "ok"],
+      ["tool", "tool.not_a_tool", "error"],
+      ["model", "model.call.2", "ok"],
+    ]);
+    const step = spans[2];
+    expect(spans[3]?.parentSpanId).toBe(step?.spanId);
+    expect(spans[0]?.attributes).toEqual({ messages: 3, userChars: 18 });
+    expect(spans[1]).toMatchObject({
+      attributes: { toolCalls: 2, toolChoice: "auto" },
+      inputTokens: 100,
+      outputTokens: 20,
+    });
+    expect(spans[4]?.errorCode).toBe("tool_error");
+    const serialized = JSON.stringify(trace);
+    for (const secret of [
+      KEY,
+      "SECRET-PROMPT-TEXT",
+      "SECRET-HISTORY",
+      "SECRET-STEP-TEXT",
+      "SECRET-REPLY-TEXT",
+      "SECRET-TOOL-RESULT",
+      "SECRET-ARG",
+    ])
+      expect(serialized).not.toContain(secret);
+  });
+
+  it("marks the model span and the trace as failed when the model call fails", async () => {
+    const tracer = createChatTracer();
+    const model = scriptedModel([
+      () => new Response("upstream down", { status: 500 }),
+    ]);
+    await expect(
+      runAssistantTurn({
+        budget: allowAll(),
+        callProcedure: okProcedure(),
+        client: clientWith(model.fetch),
+        history: [],
+        log: () => undefined,
+        message: "hello",
+        mode: "act",
+        teach: true,
+        tracer,
+      })
+    ).rejects.toBeInstanceOf(AssistantTurnError);
+    const [trace] = tracer.list();
+    expect(trace).toMatchObject({
+      attributes: { mode: "act", stopReason: "error", teach: true },
+      requestId: null,
+      status: "error",
+    });
+    expect(trace?.errorCode).toMatch(/^[A-Z_]+$/u);
+    expect(trace?.spans[1]).toMatchObject({
+      errorCode: trace?.errorCode,
+      kind: "model",
+      status: "error",
+    });
+  });
+
+  it("closes the trace when the budget refuses or its store fails", async () => {
+    const tracer = createChatTracer();
+    const refused = allowAll();
+    refused.reserve.mockResolvedValue(false);
+    await expect(
+      runAssistantTurn({
+        budget: refused,
+        callProcedure: okProcedure(),
+        client: clientWith(scriptedModel([]).fetch),
+        history: [],
+        log: () => undefined,
+        message: "hello",
+        mode: "plan",
+        tracer,
+      })
+    ).rejects.toBeInstanceOf(AssistantBudgetError);
+    expect(tracer.list()[0]).toMatchObject({
+      errorCode: "BUDGET_EXCEEDED",
+      status: "error",
+    });
+    const broken = allowAll();
+    broken.reserve.mockRejectedValue(new Error("budget store down"));
+    await expect(
+      runAssistantTurn({
+        budget: broken,
+        callProcedure: okProcedure(),
+        client: clientWith(scriptedModel([]).fetch),
+        history: [],
+        log: () => undefined,
+        message: "hello",
+        mode: "plan",
+        tracer,
+      })
+    ).rejects.toThrow("budget store down");
+    expect(tracer.list()[0]).toMatchObject({
+      errorCode: "INTERNAL",
+      status: "error",
+    });
+    // Without a tracer the failure passes through unchanged.
+    await expect(
+      runAssistantTurn({
+        budget: broken,
+        callProcedure: okProcedure(),
+        client: clientWith(scriptedModel([]).fetch),
+        history: [],
+        log: () => undefined,
+        message: "hello",
+        mode: "plan",
+      })
+    ).rejects.toThrow("budget store down");
+  });
+
+  it("closes the open step span when a step fails unexpectedly", async () => {
+    const tracer = createChatTracer();
+    let explode = false;
+    const model = scriptedModel([
+      () => completion({ tool_calls: [toolCall("tasks_list", { limit: 1 })] }),
+    ]);
+    await expect(
+      runAssistantTurn({
+        budget: allowAll(),
+        callProcedure: vi.fn<CallProcedure>(async () => {
+          explode = true;
+          return { ok: true, value: {} };
+        }),
+        client: clientWith(model.fetch),
+        // The clock fails once the tool ran: an unexpected failure inside the step.
+        clock: () => {
+          if (explode) throw new Error("clock down");
+          return 0;
+        },
+        history: [],
+        log: () => undefined,
+        message: "hello",
+        mode: "plan",
+        tracer,
+      })
+    ).rejects.toThrow("clock down");
+    const [trace] = tracer.list();
+    expect(trace).toMatchObject({ errorCode: "INTERNAL", status: "error" });
+    const step = trace?.spans.find((span) => span.kind === "step");
+    expect(step).toMatchObject({ errorCode: "INTERNAL", status: "error" });
+  });
+
+  it("logs the default turn line with the [assistant:turn] tag", async () => {
+    const info = vi.spyOn(console, "info").mockImplementation(() => undefined);
+    const model = scriptedModel([() => completion({ content: "done" })]);
+    await runAssistantTurn({
+      budget: allowAll(),
+      callProcedure: okProcedure(),
+      client: clientWith(model.fetch),
+      history: [],
+      message: "hello",
+      mode: "plan",
+    });
+    const line = JSON.parse(String(info.mock.calls[0]?.[0])) as Record<
+      string,
+      unknown
+    >;
+    expect(line).toMatchObject({
+      fields: {
+        event: "assistant.turn",
+        inputTokens: 100,
+        model: MODEL,
+        outputTokens: 20,
+      },
+      level: "info",
+      tag: "[assistant:turn]",
+    });
   });
 });

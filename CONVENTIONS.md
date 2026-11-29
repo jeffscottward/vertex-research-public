@@ -57,6 +57,7 @@ Code rules. Workflow is in [AGENTS.md](AGENTS.md), boundaries in [ARCHITECTURE.m
 - An event has `eventId`, `name`, `occurredAt` and `correlation` (request id), and optionally `action`, `entityId`, `entityType`, `outcome`, `source`, `errorCategory`, `durationMs` and `attributes`. See `SemanticEvent` in `packages/observability/src/port.ts`.
 - Pass attributes through `redact` (`packages/observability/src/redaction.ts`). Never log secrets, tokens, cookies, emails or message bodies.
 - Traces and metrics go through `TelemetryPort`, product analytics through `AnalyticsPort`.
+- Operational log lines go through `createLogger` (`@darkfactory/observability/logger`). Every line starts with the `[module:op]` tag (for example `[orpc:todos.list]`), carries the request or trace id when known, and prints as JSON (default) or a pretty line. Fields pass `redact` plus the logger's account-id and provider-key pass. Its `consoleLogWriter` is the only console sink. Procedure latency and agent chat traces are described in [docs/vertex-rebuild/observability-tracing.md](docs/vertex-rebuild/observability-tracing.md).
 
 ## Testing
 
