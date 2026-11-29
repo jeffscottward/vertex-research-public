@@ -111,6 +111,9 @@ catalogs:
     drizzle-orm:
       specifier: 0.45.4
       version: 0.45.4
+    effect:
+      specifier: 4.1.7
+      version: 4.1.7
     esbuild:
       specifier: 0.28.2
       version: 0.28.2
@@ -661,6 +664,9 @@ importers:
       '@darkfactory/shared':
         specifier: workspace:*
         version: link:../shared
+      '@darkfactory/state':
+        specifier: workspace:*
+        version: link:../state
       '@darkfactory/storage':
         specifier: workspace:*
         version: link:../storage
@@ -682,6 +688,9 @@ importers:
       drizzle-orm:
         specifier: 'catalog:'
         version: 0.45.4(@opentelemetry/api@1.10.0)(@types/pg@8.23.1)(kysely@0.29.4)(pg@8.23.1)
+      effect:
+        specifier: 'catalog:'
+        version: 4.1.7
       zod:
         specifier: 'catalog:'
         version: 4.6.7
@@ -769,6 +778,9 @@ importers:
       '@darkfactory/shared':
         specifier: workspace:*
         version: link:../shared
+      '@darkfactory/state':
+        specifier: workspace:*
+        version: link:../state
       '@darkfactory/storage':
         specifier: workspace:*
         version: link:../storage

@@ -17,11 +17,11 @@ import {
   type FlowLiveDomWindowSeconds,
   type FlowTapeSymbol,
 } from "@darkfactory/api";
+import type { LiveDomConnectionPhase } from "@darkfactory/state/live-dom-stream";
 
 import { formatEtSeconds, formatNyDateTime } from "./format.ts";
 import { tapeSymbolOf } from "./tape-speed-view-model.ts";
 import type { FlowSymbol } from "./view-model.ts";
-
 type LiveDomRequest = Readonly<{
   rows?: number;
   since?: number;
@@ -33,17 +33,6 @@ export type LiveDomStreamRequest = LiveDomRequest &
   Readonly<{
     cadenceMs: FlowLiveDomCadenceMs;
   }>;
-
-export type LiveDomConnectionPhase =
-  | "connecting"
-  | "streaming"
-  | "paused"
-  | "hidden"
-  | "reconnecting"
-  | "interrupted"
-  | "auth_error"
-  | "error";
-
 export type BookLevelSizes = Readonly<{
   askSize: number;
   bidSize: number;
@@ -88,9 +77,6 @@ export type LiveDomStatusBanner = Readonly<{
 }>;
 
 const LIVE_DOM_DEFAULT_VISIBLE_ROWS = 25;
-const LIVE_DOM_BACKOFF_BASE_MS = 1000;
-const LIVE_DOM_BACKOFF_MAX_MS = 15_000;
-
 export const LIVE_DOM_WINDOW_OPTIONS: readonly Readonly<{
   label: string;
   seconds: FlowLiveDomWindowSeconds;
@@ -141,15 +127,6 @@ export const formatSignedContracts = (value: number): string => {
   if (rounded > 0) return `+${wholeFmt.format(rounded)}`;
   if (rounded < 0) return `-${wholeFmt.format(Math.abs(rounded))}`;
   return "0";
-};
-
-/** Exponential reconnect backoff (1 s -> 2 s -> 4 s -> 8 s -> capped at 15 s). */
-export const nextDomBackoffMs = (attempt: number): number => {
-  const bounded = Math.max(0, Math.min(attempt, 4));
-  return Math.min(
-    LIVE_DOM_BACKOFF_MAX_MS,
-    LIVE_DOM_BACKOFF_BASE_MS * 2 ** bounded
-  );
 };
 
 /** Snapshots current resting bid/ask sizes keyed by integer tickIndex for next-frame diffing. */

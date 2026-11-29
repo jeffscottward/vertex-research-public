@@ -248,6 +248,7 @@ describe("createYahooOptionsSource", () => {
       [json({}, { status: 503 }), "UNAVAILABLE"],
       [json({}, { status: 403 }), "UPSTREAM_ERROR"],
       [new Response("not json", { status: 200 }), "UPSTREAM_ERROR"],
+      [json({ optionChain: { result: [] } }), "NOT_FOUND"],
       [
         new Response("x", {
           headers: { "content-length": String(7 * 1024 * 1024) },
@@ -307,8 +308,26 @@ describe("createYahooOptionsSource", () => {
       code: "UNAVAILABLE",
       message: "Yahoo options request failed or timed out",
     });
-  });
 
+    // Stalled / broken response body stream stays inside the timeout scope and maps to UNAVAILABLE
+    const brokenBody = createYahooOptionsSource({
+      fetch: yahooFetch(
+        () =>
+          new Response(
+            new ReadableStream<Uint8Array>({
+              pull() {
+                return Promise.reject(new TypeError("stream aborted"));
+              },
+            }),
+            { status: 200 }
+          )
+      ),
+    });
+    await expect(brokenBody.read("DEMO")).rejects.toMatchObject({
+      code: "UNAVAILABLE",
+      message: "Yahoo options request failed or timed out",
+    });
+  });
   it("starts one new session when a shared session start never settles", async () => {
     // A session start of a request whose workerd context ended stays pending, and its own
     // abort timers never fire. The first cookie fetch below ignores its signal to model it.

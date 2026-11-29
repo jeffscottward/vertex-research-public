@@ -19,7 +19,7 @@ import {
   type StrikeHeatmapGapRow,
   type StrikeHeatmapSlotPriceRow,
 } from "../flow-strike-heatmap-rules.ts";
-import { optionsSessionRange } from "./flow-control.ts";
+import { optionsSessionRange } from "./flow-control/shared.ts";
 import { buildSourceFreshness, type FlowSampleRow } from "./flow-snapshot.ts";
 
 export type FlowStrikeHeatmapRows = Readonly<{

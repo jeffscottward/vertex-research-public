@@ -17,7 +17,7 @@ import {
   HEDGING_READ_CAP,
   type HedgingPrint,
 } from "../flow-hedging-pressure-rules.ts";
-import { optionsSessionRange } from "./flow-control.ts";
+import { optionsSessionRange } from "./flow-control/shared.ts";
 import { buildSourceFreshness, type FlowSampleRow } from "./flow-snapshot.ts";
 
 /** An unread range of the collector (flow_option_gaps): from startTime to endTime. */

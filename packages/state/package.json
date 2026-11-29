@@ -16,6 +16,14 @@
       "import": "./src/index.ts",
       "default": "./src/index.ts"
     },
+    "./agent-model-run": {
+      "import": "./src/agent-model-run-lifecycle.ts",
+      "default": "./src/agent-model-run-lifecycle.ts"
+    },
+    "./backtest-run": {
+      "import": "./src/backtest-run-lifecycle.ts",
+      "default": "./src/backtest-run-lifecycle.ts"
+    },
     "./client": {
       "import": "./src/client.ts",
       "default": "./src/client.ts"
@@ -23,6 +31,14 @@
     "./flow": {
       "import": "./src/setup-flow.ts",
       "default": "./src/setup-flow.ts"
+    },
+    "./live-dom-stream": {
+      "import": "./src/live-dom-stream.ts",
+      "default": "./src/live-dom-stream.ts"
+    },
+    "./provider-gate": {
+      "import": "./src/provider-gate.ts",
+      "default": "./src/provider-gate.ts"
     }
   },
   "scripts": {

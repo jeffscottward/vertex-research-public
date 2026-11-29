@@ -16,6 +16,11 @@ import type {
   FlowLiveDomWindowSeconds,
 } from "@darkfactory/api";
 import {
+  createInitialLiveDomStreamState,
+  nextDomBackoffMs,
+  transitionLiveDomStream,
+} from "@darkfactory/state/live-dom-stream";
+import {
   Button,
   Panel,
   StatusBadge,
@@ -34,6 +39,7 @@ import {
   useEffect,
   useId,
   useMemo,
+  useReducer,
   useRef,
   useState,
 } from "react";
@@ -49,11 +55,9 @@ import {
   inspectLiveDomRow,
   LIVE_DOM_CADENCE_OPTIONS,
   LIVE_DOM_WINDOW_OPTIONS,
-  type LiveDomConnectionPhase,
   type LiveDomDisplayRow,
   type LiveDomStreamRequest,
   liveDomTitle,
-  nextDomBackoffMs,
   shouldResetDomClientState,
 } from "../../features/flow/live-dom-view-model.ts";
 import type { FlowSymbol } from "../../features/flow/view-model.ts";
@@ -400,12 +404,18 @@ export const FlowLiveDomPanel = ({
     Readonly<{ symbol: string; value: number | null }>
   >({ symbol: domSymbol, value: null });
   const since = sinceState.symbol === domSymbol ? sinceState.value : null;
-  const [paused, setPaused] = useState(false);
-  const [pausedAtMs, setPausedAtMs] = useState<number | null>(null);
   const [tabHidden, setTabHidden] = useState(
     () =>
       typeof document !== "undefined" && document.visibilityState === "hidden"
   );
+  const [streamState, dispatchStream] = useReducer(
+    transitionLiveDomStream,
+    tabHidden,
+    createInitialLiveDomStreamState
+  );
+  const { phase, context: streamCtx } = streamState;
+  const paused = phase === "paused";
+  const { errorAtMs, errorMessage, pausedAtMs, retryInMs } = streamCtx;
   const [lockedCenterTick, setLockedCenterTick] = useState<number | null>(null);
   const [selectedTick, setSelectedTick] = useState<number | null>(null);
 
@@ -413,10 +423,6 @@ export const FlowLiveDomPanel = ({
   const [prevBookSizes, setPrevBookSizes] = useState<BookSizesByTick | null>(
     null
   );
-  const [phase, setPhase] = useState<LiveDomConnectionPhase>("connecting");
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [errorAtMs, setErrorAtMs] = useState<number | null>(null);
-  const [retryInMs, setRetryInMs] = useState<number | null>(null);
 
   const prevFrameRef = useRef<FlowLiveDom | null>(null);
   const rowRefs = useRef<Map<number, HTMLTableRowElement | null>>(new Map());
@@ -424,7 +430,9 @@ export const FlowLiveDomPanel = ({
   // Track browser tab visibility so hidden tabs pause streaming automatically.
   useEffect(() => {
     const onVisibilityChange = () => {
-      setTabHidden(document.visibilityState === "hidden");
+      const hidden = document.visibilityState === "hidden";
+      setTabHidden(hidden);
+      dispatchStream({ type: hidden ? "TAB_HIDDEN" : "TAB_VISIBLE" });
     };
     document.addEventListener("visibilitychange", onVisibilityChange);
     return () => {
@@ -439,30 +447,19 @@ export const FlowLiveDomPanel = ({
     setPrevBookSizes(null);
     setLockedCenterTick(null);
     setSelectedTick(null);
-    setErrorMessage(null);
-    setErrorAtMs(null);
-    setRetryInMs(null);
+    dispatchStream({ type: "RESET_SYMBOL" });
   }, [domSymbol]);
 
-  // Bounded SSE stream consumer with automatic lease renewal and exponential backoff.
+  // Bounded SSE stream consumer driven by the XState `liveDomStreamMachine`.
   useEffect(() => {
-    if (paused) {
-      setPhase("paused");
-      return;
-    }
-    if (tabHidden) {
-      setPhase("hidden");
-      return;
-    }
+    if (paused || tabHidden) return;
 
     const controller = new AbortController();
     const { signal } = controller;
 
     const runLoop = async () => {
       let attempt = 0;
-      setPhase((current) =>
-        current === "streaming" ? "reconnecting" : "connecting"
-      );
+      dispatchStream({ type: "CONNECT" });
 
       while (!signal.aborted) {
         let nextDelayMs = 250;
@@ -482,9 +479,6 @@ export const FlowLiveDomPanel = ({
             if (signal.aborted) return;
             if (event.type === "frame") {
               attempt = 0;
-              setErrorMessage(null);
-              setErrorAtMs(null);
-              setRetryInMs(null);
               const previous = prevFrameRef.current;
               if (
                 previous === null ||
@@ -497,21 +491,16 @@ export const FlowLiveDomPanel = ({
               }
               prevFrameRef.current = event.frame;
               setFrame(event.frame);
-              setPhase("streaming");
+              dispatchStream({ type: "FRAME_RECEIVED" });
             } else if (event.type === "heartbeat") {
-              setPhase("streaming");
+              dispatchStream({ type: "HEARTBEAT_RECEIVED" });
             } else {
               nextDelayMs = event.retryAfterMs;
-              if (event.reason === "upstream_interrupted") {
-                setRetryInMs(event.retryAfterMs);
-                setPhase("interrupted");
-              } else {
-                setPhase(
-                  event.reason === "lease_expired"
-                    ? "reconnecting"
-                    : "streaming"
-                );
-              }
+              dispatchStream({
+                reason: event.reason,
+                retryAfterMs: event.retryAfterMs,
+                type: "STREAM_END",
+              });
             }
           }
         } catch (error) {
@@ -521,18 +510,12 @@ export const FlowLiveDomPanel = ({
               ? error.message
               : "Live DOM stream request failed";
           if (isTerminalAuthError(error)) {
-            setPhase("auth_error");
-            setErrorAtMs(now());
-            setRetryInMs(null);
-            setErrorMessage(message);
+            dispatchStream({ atMs: now(), message, type: "AUTH_ERROR" });
             return;
           }
           const delay = nextDomBackoffMs(attempt);
           attempt += 1;
-          setPhase("error");
-          setErrorAtMs(now());
-          setRetryInMs(delay);
-          setErrorMessage(message);
+          dispatchStream({ atMs: now(), message, type: "TRANSPORT_ERROR" });
           nextDelayMs = delay;
         }
 
@@ -599,11 +582,9 @@ export const FlowLiveDomPanel = ({
 
   const handleTogglePause = () => {
     if (paused) {
-      setPaused(false);
-      setPausedAtMs(null);
+      dispatchStream({ tabHidden, type: "RESUME" });
     } else {
-      setPaused(true);
-      setPausedAtMs(now());
+      dispatchStream({ atMs: now(), type: "PAUSE" });
     }
   };
 
