@@ -192,7 +192,7 @@ Manual repair of a wrong row is a runbook step: delete the rows of that symbol a
 
 - `collect` input `budgetMs` (30 000 to 300 000, default 240 000). The server starts no new Yahoo request after `budgetMs − 15 000` ms (the Yahoo request timeout is 10 s), lets requests in flight finish, writes their rows, and returns `status: "partial"` with the number of due members not reached.
 - Concurrency 4, the same as `sectorRotation.collect`.
-- Circuit breaker: the shared function returns a typed failure kind. The breaker stops new requests for the rest of the call on the first `throttle` failure (HTTP 429, 403 or 3xx, or a non-JSON answer) or after 3 consecutive `timeout` or `unavailable` (5xx) failures, and returns `status: "throttled"`.
+- Circuit breaker: the shared function returns a typed failure kind. The breaker stops new requests for the rest of the call on the first `throttle` failure (HTTP 429, 403 or 3xx, or a non-JSON answer) or after 3 consecutive `timeout` or `server-error` (5xx) failures, and returns `status: "throttled"`.
 - The scheduler gives breadth `budgetMs = min(240 000, 540 000 − elapsed)`, where `elapsed` is measured from the start of the run and 540 000 ms is the unit's `TimeoutStartSec=600` minus a 60 s margin. With less than 60 000 ms left it logs "sector breadth: skipped, 37 s left in this run" and the 18:40 run fills in. The breadth HTTP call has a client timeout of `budgetMs + 30 000` ms.
 - Off switch: an operator-local override, `systemctl edit vertex-sector-rotation.service` with `Environment=VERTEX_SECTOR_BREADTH=off`, makes the scheduler skip the step. It is not part of the repository; the runbook documents it.
 
@@ -385,7 +385,7 @@ Every phase ends with its gate command. A phase leaves the repository buildable 
   - `ResearchLensError` gains `readonly status: number | null` (constructor `(code, message, status = null)`); `fetchBoundedJson` sets it on every non-200 path (404, 502–504, other).
   - `DailyBars` gains `basis: "adjclose" | "close"`.
   - Options: `fillFromQuote?: boolean` (default `true`), `userAgent?: string` (default the current sector-rotation agent).
-  - Failure result: `{ ok: false; reason: string; unknown: boolean; kind: "throttle" | "timeout" | "unavailable" | "not-found" | "bad-document" }`; mapping: status 429, 403 or 300–399, or the message "returned an unexpected content type" → `throttle`; "request timed out" → `timeout`; status 500–599 or "request failed" → `unavailable`; 404 or no bars → `not-found`; schema failure → `bad-document`.
+  - Failure result: `{ ok: false; reason: string; unknown: boolean; kind: "throttle" | "timeout" | "server-error" | "not-found" | "bad-document" }`; mapping: status 429, 403 or 300–399, or the message "returned an unexpected content type" → `throttle`; "request timed out" → `timeout`; status 500–599 or "request failed" → `server-error`; 404 or no bars → `not-found`; schema failure → `bad-document`.
   - Final-bar rule: keep the newest bar when `quoted ≥ close instant of that day` (`nyseCloseMinute(utcDayOfIso(day), 960)` minutes after New York midnight), else drop it.
   - Tests: each failure kind, both bases, `fillFromQuote` on and off, a normal close, a 13:00 early close (bar kept at 13:05 New York time, dropped at 12:55).
   - Changelog: "Sector rotation keeps the final bar of NYSE early-close days (it was dropped until the next session)."

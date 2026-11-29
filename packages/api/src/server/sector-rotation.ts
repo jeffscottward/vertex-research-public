@@ -48,7 +48,7 @@ import {
 } from "./merged-bars.ts";
 import { requireOperator } from "./operator-access.ts";
 import { sendPriceAlertsNtfy } from "./price-alerts-ntfy.ts";
-import { type BarsResult, fetchDailyBars } from "./yahoo-daily-closes.ts";
+import { fetchDailyBars } from "./yahoo-daily-closes.ts";
 
 // Sector rotation procedures (sectorRotation.*). Operator-only. collect (scheduler, operator agent
 // write key) reads five years of daily adjusted closes for SPY and the 11 sector ETFs, stores daily
@@ -116,6 +116,14 @@ type Failures = Readonly<{
 }>;
 
 type SymbolError = Readonly<{ symbol: string; reason: string }>;
+
+/** Merged IBKR and Yahoo closes of one symbol, or why there are none. */
+type BarsResult =
+  | Readonly<{
+      ok: true;
+      bars: Readonly<{ closes: ClosePoint[]; name: string | null }>;
+    }>
+  | Readonly<{ ok: false; reason: string; unknown: boolean }>;
 
 type CloseRange = typeof COLLECT_RANGE | typeof MAP_RANGE;
 
