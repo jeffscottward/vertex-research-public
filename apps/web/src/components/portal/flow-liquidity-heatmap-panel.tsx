@@ -1,15 +1,19 @@
 // What: the Bookmap-style liquidity heatmap panel of /flow (flow.liquidityHeatmap): recorded CME
 // L2 resting depth over time behind the price line, large futures trade dots, right-edge current
 // DOM bars, hover/keyboard column inspection, persistent resting walls, and recent large prints.
+// A view switch shows "Persistent levels" instead of raw depth: only price bins above the column
+// average, heated by how long they have rested (persistent-liquidity-view-model.ts).
 // It has its own loading and failure state, so a fault of its call changes no other panel.
 // Research only: resting depth and trade dots describe the book and tape, never a trade signal.
 // Used by: apps/web/src/components/portal/flow-workspace.tsx.
 // See: apps/web/src/features/flow/liquidity-heatmap-view-model.ts;
-// docs/vertex-rebuild/designs/vertex-viz-liquidity-heatmap/design.md.
+// docs/vertex-rebuild/designs/vertex-viz-liquidity-heatmap/design.md;
+// docs/vertex-rebuild/persistent-liquidity-levels.md.
 "use client";
 
 import type { FlowLiquidityHeatmap } from "@darkfactory/api";
 import {
+  Button,
   Panel,
   StatusBadge,
   Table,
@@ -36,10 +40,8 @@ import {
   columnCenterX,
   columnIndexFromRatio,
   depthStatusLine,
-  HEAT_TIER_STOPS,
   HEAT_TIER_STYLE,
-  heatmapAriaLabel,
-  heatmapRuleLine,
+  type HeatTierStop,
   heatmapSymbolOf,
   inspectColumnSummary,
   LIQUIDITY_HEATMAP_EMPTY,
@@ -53,8 +55,26 @@ import {
   tradeRows,
   wallRows,
 } from "../../features/flow/liquidity-heatmap-view-model.ts";
+import {
+  DEFAULT_PERSISTENCE_SETTINGS,
+  HEATMAP_VIEW_OPTIONS,
+  type HeatmapView,
+  heatmapLayer,
+  PERSISTENCE_BIN_OPTIONS,
+  PERSISTENCE_HORIZON_OPTIONS,
+  PERSISTENCE_THRESHOLD_OPTIONS,
+  PERSISTENT_LEVEL_HEADERS,
+  type PersistenceBinPoints,
+  type PersistenceHorizonMinutes,
+  type PersistenceSettings,
+  type PersistenceThresholdRatio,
+  type PersistentLevelRow,
+  persistenceBinLabel,
+  persistentInspectLabel,
+} from "../../features/flow/persistent-liquidity-view-model.ts";
 import type { FlowSymbol } from "../../features/flow/view-model.ts";
 import { loadFailedLabel } from "../status-time.ts";
+import { FLOW_SELECT_CLASS } from "./flow-control-panel.tsx";
 
 /** A failed flow.liquidityHeatmap call: error code, message, and timestamp. */
 export type FlowLiquidityHeatmapFailure = FlowControlFailure &
@@ -73,14 +93,17 @@ const nextKeyIndex = (
   return null;
 };
 
-const HeatmapLegend = () => (
+const HeatmapLegend = ({
+  stops,
+  title,
+}: Readonly<{ stops: readonly HeatTierStop[]; title: string }>) => (
   <div
     className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-muted-foreground text-xs"
     data-flow-heatmap-legend=""
   >
     <div className="flex flex-wrap items-center gap-1.5">
-      <span>Depth</span>
-      {HEAT_TIER_STOPS.map((stop) => (
+      <span>{title}</span>
+      {stops.map((stop) => (
         <span className="inline-flex items-center gap-1" key={stop.tier}>
           <span
             aria-hidden="true"
@@ -135,7 +158,11 @@ const HeatmapLegend = () => (
 
 const InspectionStrip = ({
   inspection,
-}: Readonly<{ inspection: ColumnInspection | null }>) => {
+  persistentLabel,
+}: Readonly<{
+  inspection: ColumnInspection | null;
+  persistentLabel: string | null;
+}>) => {
   if (inspection === null) return null;
   return (
     <div
@@ -177,6 +204,14 @@ const InspectionStrip = ({
           {inspection.topLevelLabel}
         </strong>
       </span>
+      {persistentLabel === null ? null : (
+        <span data-flow-heatmap-inspect-persistent="">
+          Hottest level{" "}
+          <strong className="font-medium text-foreground">
+            {persistentLabel}
+          </strong>
+        </span>
+      )}
     </div>
   );
 };
@@ -496,11 +531,201 @@ const TradesTable = ({
   );
 };
 
+const PersistentLevelsTable = ({
+  rows,
+  symbol,
+}: Readonly<{ rows: readonly PersistentLevelRow[]; symbol: string }>) => {
+  if (rows.length === 0) return null;
+  return (
+    <Table
+      className="text-sm"
+      containerClassName="max-h-64 max-w-full overflow-auto"
+      containerProps={{
+        "aria-label": `Persistent price levels for ${symbol}`,
+        role: "region",
+        tabIndex: 0,
+      }}
+    >
+      <TableCaption className="sr-only">
+        Price bins of {symbol} whose resting size is above the threshold in the
+        newest column, hottest first
+      </TableCaption>
+      <TableHeader>
+        <TableRow>
+          {PERSISTENT_LEVEL_HEADERS.map((header, index) => (
+            <TableHead
+              className={index >= 2 ? "text-right" : undefined}
+              key={header}
+              scope="col"
+            >
+              {header}
+            </TableHead>
+          ))}
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {rows.map((row) => (
+          <TableRow data-flow-heatmap-persistent-row="" key={row.key}>
+            <TableCell className="tabular-nums">{row.price}</TableCell>
+            <TableCell>{row.side}</TableCell>
+            <TableCell className="text-right tabular-nums">
+              {row.size}
+            </TableCell>
+            <TableCell className="text-right tabular-nums">
+              {row.relative}
+            </TableCell>
+            <TableCell className="text-right tabular-nums">
+              {row.resting}
+            </TableCell>
+            <TableCell className="text-right tabular-nums">
+              {row.weight}
+            </TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
+  );
+};
+
+const ViewControls = ({
+  onSettingsChange,
+  onViewChange,
+  priceStep,
+  settings,
+  view,
+}: Readonly<{
+  onSettingsChange: (next: PersistenceSettings) => void;
+  onViewChange: (next: HeatmapView) => void;
+  priceStep: number;
+  settings: PersistenceSettings;
+  view: HeatmapView;
+}>) => {
+  const horizonId = useId();
+  const binId = useId();
+  const thresholdId = useId();
+  return (
+    <div
+      className="flex flex-wrap items-end gap-3"
+      data-flow-heatmap-controls=""
+    >
+      <fieldset className="inline-flex gap-1 rounded-md border border-border p-0.5">
+        <legend className="sr-only">Heatmap view</legend>
+        {HEATMAP_VIEW_OPTIONS.map((option) => (
+          <Button
+            aria-pressed={option.value === view}
+            className="min-h-11"
+            data-flow-heatmap-view={option.value}
+            key={option.value}
+            onClick={() => onViewChange(option.value)}
+            size="sm"
+            type="button"
+            variant={option.value === view ? "secondary" : "ghost"}
+          >
+            {option.label}
+          </Button>
+        ))}
+      </fieldset>
+      {view === "persistent" ? (
+        <>
+          <label className="space-y-1" htmlFor={horizonId}>
+            <span className="block text-muted-foreground text-xs">
+              Full heat after
+            </span>
+            <select
+              className={FLOW_SELECT_CLASS}
+              data-flow-heatmap-horizon=""
+              id={horizonId}
+              onChange={(event) =>
+                onSettingsChange({
+                  ...settings,
+                  horizonMinutes: Number(
+                    event.target.value
+                  ) as PersistenceHorizonMinutes,
+                })
+              }
+              value={settings.horizonMinutes}
+            >
+              {PERSISTENCE_HORIZON_OPTIONS.map((option) => (
+                <option key={option.minutes} value={option.minutes}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="space-y-1" htmlFor={binId}>
+            <span className="block text-muted-foreground text-xs">
+              Price bin
+            </span>
+            <select
+              className={FLOW_SELECT_CLASS}
+              data-flow-heatmap-bin=""
+              id={binId}
+              onChange={(event) =>
+                onSettingsChange({
+                  ...settings,
+                  binPoints: Number(event.target.value) as PersistenceBinPoints,
+                })
+              }
+              value={settings.binPoints}
+            >
+              {PERSISTENCE_BIN_OPTIONS.map((option) => (
+                <option key={option.points} value={option.points}>
+                  {persistenceBinLabel(option, priceStep)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="space-y-1" htmlFor={thresholdId}>
+            <span className="block text-muted-foreground text-xs">
+              Show bins
+            </span>
+            <select
+              className={FLOW_SELECT_CLASS}
+              data-flow-heatmap-threshold=""
+              id={thresholdId}
+              onChange={(event) =>
+                onSettingsChange({
+                  ...settings,
+                  thresholdRatio: Number(
+                    event.target.value
+                  ) as PersistenceThresholdRatio,
+                })
+              }
+              value={settings.thresholdRatio}
+            >
+              {PERSISTENCE_THRESHOLD_OPTIONS.map((option) => (
+                <option key={option.ratio} value={option.ratio}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        </>
+      ) : null}
+    </div>
+  );
+};
+
 const HeatmapDocument = ({
   document,
 }: Readonly<{ document: FlowLiquidityHeatmap }>) => {
   const captionId = useId();
-  const plot = useMemo(() => buildLiquidityHeatmapPlot(document), [document]);
+  const depthPlot = useMemo(
+    () => buildLiquidityHeatmapPlot(document),
+    [document]
+  );
+  const [view, setView] = useState<HeatmapView>("depth");
+  const [settings, setSettings] = useState<PersistenceSettings>(
+    DEFAULT_PERSISTENCE_SETTINGS
+  );
+  const layer = useMemo(
+    () => heatmapLayer(document, depthPlot, view, settings),
+    [depthPlot, document, settings, view]
+  );
+  const plot = useMemo(
+    () => ({ ...depthPlot, cells: layer.cells }),
+    [depthPlot, layer.cells]
+  );
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
   const badge = captureBadge(document.capture);
   const walls = useMemo(() => wallRows(document), [document]);
@@ -511,6 +736,10 @@ const HeatmapDocument = ({
       : plot.defaultInspectIndex;
   const inspection =
     activeIndex === null ? null : inspectColumnSummary(document, activeIndex);
+  const persistentLabel =
+    layer.persistent === null || activeIndex === null
+      ? null
+      : persistentInspectLabel(layer.persistent, activeIndex);
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (plot.columnCount === 0) return;
@@ -540,6 +769,23 @@ const HeatmapDocument = ({
         </p>
       </div>
 
+      <ViewControls
+        onSettingsChange={setSettings}
+        onViewChange={setView}
+        priceStep={document.priceStep}
+        settings={settings}
+        view={view}
+      />
+      {layer.horizonNote === null ? null : (
+        <p
+          className="text-muted-foreground text-xs"
+          data-flow-heatmap-horizon-note=""
+          role="status"
+        >
+          {layer.horizonNote}
+        </p>
+      )}
+
       {document.totals.recordedColumns === 0 ? (
         <p className="text-sm" data-flow-heatmap-empty="" role="status">
           {LIQUIDITY_HEATMAP_EMPTY}
@@ -551,9 +797,9 @@ const HeatmapDocument = ({
             data-flow-heatmap-caption=""
             id={captionId}
           >
-            {heatmapAriaLabel(document)}
+            {layer.caption}
           </figcaption>
-          <HeatmapLegend />
+          <HeatmapLegend stops={layer.legendStops} title={layer.legendTitle} />
           <div
             aria-describedby={captionId}
             aria-label={`Inspect ${document.symbol} liquidity heatmap columns with Left, Right, Home, End, or Escape`}
@@ -563,7 +809,7 @@ const HeatmapDocument = ({
             aria-valuetext={
               inspection === null
                 ? undefined
-                : `${inspection.timeLabel}, ${inspection.captureLabel}, mid ${inspection.midLabel}, top wall ${inspection.topLevelLabel}`
+                : `${inspection.timeLabel}, ${inspection.captureLabel}, mid ${inspection.midLabel}, top wall ${inspection.topLevelLabel}${persistentLabel === null ? "" : `, hottest level ${persistentLabel}`}`
             }
             className="overflow-x-auto rounded-md border border-border bg-card p-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             data-flow-heatmap-interactive=""
@@ -578,17 +824,34 @@ const HeatmapDocument = ({
               plot={plot}
             />
           </div>
-          <InspectionStrip inspection={inspection} />
+          <InspectionStrip
+            inspection={inspection}
+            persistentLabel={persistentLabel}
+          />
         </figure>
       )}
 
       <p className="text-muted-foreground text-xs" data-flow-heatmap-rule="">
-        {heatmapRuleLine(document)}
+        {layer.ruleLine}
       </p>
 
-      {walls.length > 0 || trades.length > 0 ? (
+      {layer.levelsNote === null ||
+      document.totals.recordedColumns === 0 ? null : (
+        <p className="text-sm" data-flow-heatmap-levels-note="">
+          {layer.levelsNote}
+        </p>
+      )}
+
+      {(layer.persistentRows ?? walls).length > 0 || trades.length > 0 ? (
         <div className="grid gap-4 lg:grid-cols-2">
-          <WallsTable rows={walls} symbol={document.symbol} />
+          {layer.persistentRows === null ? (
+            <WallsTable rows={walls} symbol={document.symbol} />
+          ) : (
+            <PersistentLevelsTable
+              rows={layer.persistentRows}
+              symbol={document.symbol}
+            />
+          )}
           <TradesTable rows={trades} symbol={document.symbol} />
         </div>
       ) : null}
