@@ -37,8 +37,10 @@ import { haveIBeenPwned } from "better-auth/plugins/haveibeenpwned";
 import { eq } from "drizzle-orm";
 
 import { createAtomicAuthRateLimitStorage } from "./rate-limit-storage.ts";
+import { canonicalRequestPath } from "./request-path.ts";
 
 export { createAtomicAuthRateLimitStorage } from "./rate-limit-storage.ts";
+export { canonicalRequestPath } from "./request-path.ts";
 
 import {
   AGENT_API_KEY_HEADER,
@@ -1274,10 +1276,14 @@ export const createAgentApiKeyService = (
 // The plugin's own /api/auth/api-key/* endpoints are not exposed: keys are
 // issued, listed and revoked only through the session-gated oRPC
 // agentApiKeys.* procedures, which attach the ledger-only permission.
+// The path is compared in canonical form (request-path.ts). A path without a canonical form
+// counts as a plugin request, so it is refused too.
 export const isApiKeyPluginRequest = (request: Request): boolean => {
-  const path = new URL(request.url).pathname;
+  const path = canonicalRequestPath(new URL(request.url).pathname);
   return (
-    path.includes("/api/auth/api-key/") || path.endsWith("/api/auth/api-key")
+    path === null ||
+    path.includes("/api/auth/api-key/") ||
+    path.endsWith("/api/auth/api-key")
   );
 };
 

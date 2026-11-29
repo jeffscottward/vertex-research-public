@@ -1,7 +1,9 @@
 // Model Context Protocol endpoint for agents (Streamable HTTP transport, stateless JSON responses).
 // Every tool forwards to an existing oRPC procedure with the caller's agent API key, so the
 // procedure's operator check, read/write key access and validation stay the only authority.
-// This module holds no credentials and performs no I/O itself; the route injects `call`.
+// This module holds no credentials. Its only I/O is the bounded read of the request body. The
+// route injects `callerFor` (procedure calls with the presented key) and `authenticate` (the key
+// check for a request that holds a message this module answers by itself).
 import { z } from "zod";
 
 import {
@@ -86,6 +88,7 @@ import {
   AgentModelRunSearchInputSchema,
   AgentModelRunUpdateInputSchema,
 } from "../contracts/agent-model-runs.ts";
+import { bufferBoundedRequest } from "./bounded-request-body.ts";
 import type { McpTool } from "./mcp-tool.ts";
 import { present } from "./present.ts";
 import { ASSISTANT_ONLY_TOOLS, RESEARCH_TOOLS } from "./research-tools.ts";
@@ -1111,24 +1114,40 @@ const toolText = (
   return result;
 };
 
-export const callMcpTool = async (
-  name: unknown,
-  args: unknown,
-  call: CallProcedure
-): Promise<Record<string, unknown>> => {
+type McpToolCallPlan =
+  | Readonly<{ args: unknown; ok: true; tool: McpTool }>
+  | Readonly<{ ok: false; result: Record<string, unknown> }>;
+
+// Finds the tool and validates the arguments. Nothing is called here.
+const planToolCall = (name: unknown, args: unknown): McpToolCallPlan => {
   const tool = typeof name === "string" ? toolByName.get(name) : undefined;
   if (tool === undefined)
-    return toolText(`Unknown tool: ${String(name).slice(0, 80)}`, true);
+    return {
+      ok: false,
+      result: toolText(`Unknown tool: ${String(name).slice(0, 80)}`, true),
+    };
   const parsed = tool.input.safeParse(args ?? {});
   if (!parsed.success) {
     const issues = parsed.error.issues
       .slice(0, 10)
       .map((issue) => `${issue.path.join(".") || "(input)"}: ${issue.message}`);
-    return toolText(
-      `Invalid arguments for ${tool.name}: ${issues.join("; ")}`,
-      true
-    );
+    return {
+      ok: false,
+      result: toolText(
+        `Invalid arguments for ${tool.name}: ${issues.join("; ")}`,
+        true
+      ),
+    };
   }
+  return { args, ok: true, tool };
+};
+
+// Calls the tool's procedure with validated arguments and presents the result.
+const forwardToolCall = async (
+  tool: McpTool,
+  args: unknown,
+  call: CallProcedure
+): Promise<Record<string, unknown>> => {
   const rawArgs = (
     typeof args === "object" && args !== null ? args : {}
   ) as Record<string, unknown>;
@@ -1148,20 +1167,43 @@ export const callMcpTool = async (
   );
 };
 
+export const callMcpTool = async (
+  name: unknown,
+  args: unknown,
+  call: CallProcedure
+): Promise<Record<string, unknown>> => {
+  const plan = planToolCall(name, args);
+  return plan.ok
+    ? await forwardToolCall(plan.tool, plan.args, call)
+    : plan.result;
+};
+
 const isRecord = (value: unknown): value is Record<string, unknown> => {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 };
 
-export const handleMcpMessage = async (
-  message: unknown,
-  call: CallProcedure
-): Promise<JsonRpcResponse | null> => {
+// What one message needs.
+// - "local": this module answers it by itself (a notification gets no answer). No procedure runs,
+//   so nothing verifies the caller's key for it: the HTTP entry checks the key for such a request.
+// - "forward": one procedure call with the caller's key, which the procedure layer verifies.
+// handleMcpMessage and the HTTP entry both work from this plan, so the two cannot differ on
+// which messages are forwarded.
+type McpMessagePlan =
+  | Readonly<{ kind: "local"; response: JsonRpcResponse | null }>
+  | Readonly<{ args: unknown; id: JsonRpcId; kind: "forward"; tool: McpTool }>;
+
+const local = (response: JsonRpcResponse | null): McpMessagePlan => ({
+  kind: "local",
+  response,
+});
+
+const planMcpMessage = (message: unknown): McpMessagePlan => {
   if (
     !isRecord(message) ||
     message["jsonrpc"] !== "2.0" ||
     typeof message["method"] !== "string"
   ) {
-    return rpcError(null, -32_600, "Invalid Request");
+    return local(rpcError(null, -32_600, "Invalid Request"));
   }
   const hasId = Object.hasOwn(message, "id");
   const id = hasId ? (message["id"] as JsonRpcId) : null;
@@ -1171,12 +1213,12 @@ export const handleMcpMessage = async (
     typeof id !== "string" &&
     typeof id !== "number"
   ) {
-    return rpcError(null, -32_600, "Invalid Request");
+    return local(rpcError(null, -32_600, "Invalid Request"));
   }
   const method = message["method"] as string;
   // Notifications (no id) never get a response body.
   if (!hasId) {
-    return null;
+    return local(null);
   }
   const params = isRecord(message["params"]) ? message["params"] : {};
   switch (method) {
@@ -1187,51 +1229,104 @@ export const handleMcpMessage = async (
       )
         ? requested
         : MCP_PROTOCOL_VERSIONS[0];
-      return rpcResult(id, {
-        protocolVersion: version,
-        capabilities: { tools: { listChanged: false } },
-        serverInfo: {
-          name: MCP_SERVER_NAME,
-          title: "Vertex Research",
-          version: MCP_SERVER_VERSION,
-        },
-        instructions:
-          "Vertex Research agent ledger: tasks, papers, backtests, optimizer runs, the strategy library and read-only deployment status. Read keys can only list and get. Backtest and optimizer values are agent-reported; analytics are derived by the server.",
-      });
+      return local(
+        rpcResult(id, {
+          protocolVersion: version,
+          capabilities: { tools: { listChanged: false } },
+          serverInfo: {
+            name: MCP_SERVER_NAME,
+            title: "Vertex Research",
+            version: MCP_SERVER_VERSION,
+          },
+          instructions:
+            "Vertex Research agent ledger: tasks, papers, backtests, optimizer runs, the strategy library and read-only deployment status. Read keys can only list and get. Backtest and optimizer values are agent-reported; analytics are derived by the server.",
+        })
+      );
     }
     case "ping": {
-      return rpcResult(id, {});
+      return local(rpcResult(id, {}));
     }
     case "tools/list": {
-      return rpcResult(id, {
-        tools: listMcpTools().filter(
-          (tool) => !ASSISTANT_ONLY_TOOLS.includes(tool["name"] as string)
-        ),
-      });
+      return local(
+        rpcResult(id, {
+          tools: listMcpTools().filter(
+            (tool) => !ASSISTANT_ONLY_TOOLS.includes(tool["name"] as string)
+          ),
+        })
+      );
     }
     case "tools/call": {
       const name = params["name"];
       if (typeof name === "string" && ASSISTANT_ONLY_TOOLS.includes(name))
-        return rpcResult(
-          id,
-          toolText(
-            `Tool ${name} needs a confirm card in the Vertex assistant; it is not available on the MCP endpoint`,
-            true
+        return local(
+          rpcResult(
+            id,
+            toolText(
+              `Tool ${name} needs a confirm card in the Vertex assistant; it is not available on the MCP endpoint`,
+              true
+            )
           )
         );
-      return rpcResult(id, await callMcpTool(name, params["arguments"], call));
+      const toolCall = planToolCall(name, params["arguments"]);
+      return toolCall.ok
+        ? { args: toolCall.args, id, kind: "forward", tool: toolCall.tool }
+        : local(rpcResult(id, toolCall.result));
     }
     default: {
-      return rpcError(id, -32_601, `Method not found: ${method.slice(0, 80)}`);
+      return local(
+        rpcError(id, -32_601, `Method not found: ${method.slice(0, 80)}`)
+      );
     }
   }
 };
 
+const runMcpMessagePlan = async (
+  plan: McpMessagePlan,
+  call: CallProcedure
+): Promise<JsonRpcResponse | null> =>
+  plan.kind === "local"
+    ? plan.response
+    : rpcResult(plan.id, await forwardToolCall(plan.tool, plan.args, call));
+
+export const handleMcpMessage = async (
+  message: unknown,
+  call: CallProcedure
+): Promise<JsonRpcResponse | null> =>
+  await runMcpMessagePlan(planMcpMessage(message), call);
+
 // ---------------------------------------------------------------------------
 // HTTP
 
+// The outcome of checking a presented agent API key:
+// - "accepted": the procedure layer accepts the key; the request is answered.
+// - "rejected": the key is unknown, revoked, expired or disabled (401).
+// - "forbidden": the key is valid, and its owner is suspended, deactivated or not an operator (403).
+// - "rate-limited": the key is valid and over its request limit (429).
+// - "check-failed": the check itself could not be completed (503, retry-after).
+const MCP_KEY_CHECK_RESULTS = [
+  "accepted",
+  "rejected",
+  "forbidden",
+  "rate-limited",
+  "check-failed",
+] as const;
+export type McpKeyCheckResult = (typeof MCP_KEY_CHECK_RESULTS)[number];
+
+const MCP_KEY_CHECK_RETRY_AFTER_SECONDS = 5;
+// The message of the procedure layer for a caller that is not an operator
+// (operator-access.ts#OPERATOR_ACCESS_REQUIRED_MESSAGE; mcp.test.ts compares the two).
+const OPERATOR_ACCESS_REQUIRED_MESSAGE = "Operator access required";
+
 export type McpHttpOptions = Readonly<{
   appOrigin: string;
+  // Checks the presented agent API key for a request that holds a message this module answers by
+  // itself: initialize, ping, tools/list, a notification, a tool call that is not forwarded, or
+  // an invalid message. It runs at most once per request, after the body is read and parsed. A
+  // request of forwarded tool calls only is not checked here, because the procedure layer verifies
+  // the key on each call. Cost against the key's request limit: one unit for each forwarded tool
+  // call, and one unit for this check. Only "accepted" lets the request through; a thrown error
+  // or any other value counts as "check-failed".
+  authenticate: (apiKey: string) => Promise<McpKeyCheckResult>;
   // Builds a procedure caller bound to the presented agent API key.
   callerFor: (apiKey: string) => CallProcedure;
 }>;
@@ -1259,6 +1354,51 @@ export const presentedApiKey = (headers: Headers): string | null => {
   return match === null ? null : present(match[1]);
 };
 
+const keyRequiredResponse = (): Response =>
+  json(
+    401,
+    rpcError(
+      null,
+      -32_001,
+      "Agent API key required (x-api-key or Authorization: Bearer)"
+    ),
+    { "www-authenticate": 'Bearer realm="vertex-research"' }
+  );
+
+const isKeyCheckResult = (value: unknown): value is McpKeyCheckResult =>
+  MCP_KEY_CHECK_RESULTS.some((result) => result === value);
+
+const checkKey = async (
+  options: McpHttpOptions,
+  apiKey: string
+): Promise<McpKeyCheckResult> => {
+  try {
+    const result: unknown = await options.authenticate(apiKey);
+    return isKeyCheckResult(result) ? result : "check-failed";
+  } catch {
+    return "check-failed";
+  }
+};
+
+// The answer for a key check that did not accept the key. Each outcome has its own status: 401
+// asks for another key, 403 says that the owner of this key may not use the endpoint, and 429
+// and 503 ask the caller to send the same request again later.
+const KEY_REFUSALS: Readonly<
+  Record<Exclude<McpKeyCheckResult, "accepted">, () => Response>
+> = {
+  forbidden: () =>
+    json(403, rpcError(null, -32_000, OPERATOR_ACCESS_REQUIRED_MESSAGE)),
+  "rate-limited": () =>
+    json(429, rpcError(null, -32_000, "Agent API key rate limit exceeded")),
+  rejected: keyRequiredResponse,
+  "check-failed": () =>
+    json(
+      503,
+      rpcError(null, -32_000, "Agent API key check failed; retry later"),
+      { "retry-after": String(MCP_KEY_CHECK_RETRY_AFTER_SECONDS) }
+    ),
+};
+
 export const handleMcpHttp = async (
   request: Request,
   options: McpHttpOptions
@@ -1274,46 +1414,37 @@ export const handleMcpHttp = async (
     return json(403, rpcError(null, -32_000, "Origin not allowed"));
   }
   const apiKey = presentedApiKey(request.headers);
-  if (apiKey === null) {
-    return json(
-      401,
-      rpcError(
-        null,
-        -32_001,
-        "Agent API key required (x-api-key or Authorization: Bearer)"
-      ),
-      { "www-authenticate": 'Bearer realm="vertex-research"' }
-    );
-  }
-  const length = Number(request.headers.get("content-length") ?? "0");
-  if (Number.isFinite(length) && length > MCP_REQUEST_MAX_BYTES) {
+  if (apiKey === null) return keyRequiredResponse();
+  // Bounded body read: a declared all-digits length over the limit is answered first, then the
+  // stream is counted in bytes and cancelled at the limit.
+  const bounded = await bufferBoundedRequest(request, MCP_REQUEST_MAX_BYTES);
+  if (bounded.tooLarge) {
     return json(413, rpcError(null, -32_000, "Request too large"));
   }
-  const text = await request.text();
-  if (text.length > MCP_REQUEST_MAX_BYTES) {
-    return json(413, rpcError(null, -32_000, "Request too large"));
-  }
+  const text = await bounded.request.text();
   let body: unknown;
   try {
     body = JSON.parse(text);
   } catch {
     return json(400, rpcError(null, -32_700, "Parse error"));
   }
-  const call = options.callerFor(apiKey);
-  if (Array.isArray(body)) {
-    if (body.length === 0 || body.length > MCP_BATCH_MAX)
-      return json(400, rpcError(null, -32_600, "Invalid Request"));
-    const responses = (
-      await Promise.all(body.map((message) => handleMcpMessage(message, call)))
-    ).filter((entry) => entry !== null);
-    return responses.length === 0
-      ? new Response(null, { status: 202 })
-      : json(200, responses);
+  // A batch is answered with a list; a single message with its one answer.
+  const messages: readonly unknown[] = Array.isArray(body) ? body : [body];
+  const batch = Array.isArray(body);
+  if (batch && (messages.length === 0 || messages.length > MCP_BATCH_MAX))
+    return json(400, rpcError(null, -32_600, "Invalid Request"));
+  const plans = messages.map(planMcpMessage);
+  // The key check runs once, and only for a request that this module answers in part by itself.
+  if (plans.some((plan) => plan.kind === "local")) {
+    const keyCheck = await checkKey(options, apiKey);
+    if (keyCheck !== "accepted") return KEY_REFUSALS[keyCheck]();
   }
-  const response = await handleMcpMessage(body, call);
-  return response === null
-    ? new Response(null, { status: 202 })
-    : json(200, response);
+  const call = options.callerFor(apiKey);
+  const responses = (
+    await Promise.all(plans.map((plan) => runMcpMessagePlan(plan, call)))
+  ).filter((entry) => entry !== null);
+  if (responses.length === 0) return new Response(null, { status: 202 });
+  return json(200, batch ? responses : responses[0]);
 };
 
 // Parses an oRPC RPC-protocol response ({ json, meta }) into a ProcedureResult.
