@@ -97,7 +97,7 @@ export const PERSISTENT_LEVEL_HEADERS = Object.freeze([
   "Side",
   "Size",
   "Vs avg",
-  "Time above avg",
+  "Time above threshold",
   "Weight",
 ] as const);
 
@@ -509,11 +509,12 @@ export const persistenceRuleLine = (
   ].join(" · ");
 };
 
-/** Warning when the recorded columns are shorter than the horizon, else null. */
+/** Warning when the recorded columns are shorter than the horizon, else null (also with none). */
 export const persistenceHorizonNote = (
   persistent: PersistentLiquidity
 ): string | null => {
-  if (persistent.maxReachableWeight >= 1) return null;
+  if (persistent.maxReachableWeight >= 1 || persistent.maxReachableWeight <= 0)
+    return null;
   return `The recorded columns of this window are shorter than the ${formatDuration(persistent.horizonSeconds)} horizon, so no level can reach more than ${Math.round(persistent.maxReachableWeight * 100)}% time weight. Choose a longer window or a shorter horizon.`;
 };
 

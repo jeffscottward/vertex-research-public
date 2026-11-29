@@ -835,7 +835,8 @@ const HeatmapDocument = ({
         {layer.ruleLine}
       </p>
 
-      {layer.levelsNote === null ? null : (
+      {layer.levelsNote === null ||
+      document.totals.recordedColumns === 0 ? null : (
         <p className="text-sm" data-flow-heatmap-levels-note="">
           {layer.levelsNote}
         </p>

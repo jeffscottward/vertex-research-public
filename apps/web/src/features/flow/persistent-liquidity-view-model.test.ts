@@ -572,6 +572,9 @@ describe("text helpers", () => {
       persistenceRuleLine(three, { ...rowSettings, thresholdRatio: 1.5 })
     ).toContain("more than 1.5× the average bin size");
     expect(persistenceHorizonNote(three)).toBeNull();
+    expect(
+      persistenceHorizonNote(buildPersistentLiquidity(doc([gap]), rowSettings))
+    ).toBeNull();
     const short = buildPersistentLiquidity(doc([bigBidColumn, gap]), {
       ...rowSettings,
       horizonMinutes: 60,

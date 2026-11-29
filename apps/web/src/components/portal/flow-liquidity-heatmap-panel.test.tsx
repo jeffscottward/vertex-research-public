@@ -579,21 +579,37 @@ describe("FlowLiquidityHeatmapPanel", () => {
   });
 
   it("keeps the view switch when a refresh brings an empty window", async () => {
-    const container = await mount(
-      <FlowLiquidityHeatmapPanel
-        document={emptyDoc}
-        failure={null}
-        refreshMs={60_000}
-        symbol="NQ"
-      />
-    );
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+    roots.push(root);
+    const render = (doc: FlowLiquidityHeatmap) =>
+      act(async () =>
+        root.render(
+          <FlowLiquidityHeatmapPanel
+            document={doc}
+            failure={null}
+            refreshMs={60_000}
+            symbol="ES"
+          />
+        )
+      );
     const button = (value: string) =>
       container.querySelector<HTMLButtonElement>(
         `[data-flow-heatmap-view="${value}"]`
       );
+    await render(es);
     await act(async () => button("persistent")?.click());
+    await render(emptyDoc);
     expect(container.querySelector("[data-flow-heatmap-empty]")).not.toBeNull();
+    expect(button("persistent")?.getAttribute("aria-pressed")).toBe("true");
     expect(container.querySelector("[data-flow-heatmap-bin]")).not.toBeNull();
+    expect(
+      container.querySelector("[data-flow-heatmap-horizon-note]")
+    ).toBeNull();
+    expect(
+      container.querySelector("[data-flow-heatmap-levels-note]")
+    ).toBeNull();
     await act(async () => button("depth")?.click());
     expect(button("depth")?.getAttribute("aria-pressed")).toBe("true");
   });
