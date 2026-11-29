@@ -128,58 +128,51 @@ export type SystemStatusAgentOpsSample = Readonly<{
   statusCounts: Readonly<Record<string, number>>;
 }>;
 
-export type SystemStatusEntityRow = Readonly<{
+// The exact count of the records of one status and the newest record time of that status.
+export type SystemStatusStatusCount = Readonly<{
+  count: number;
+  newestAt: string | null;
   status: string;
-  updatedAt: string;
 }>;
 
-export type SystemStatusPriceAlertSample = Readonly<{
-  updatedAt: string;
+// The counts of every status of one record type, read without a row limit.
+export type SystemStatusStatusCounts = Readonly<{
+  counts: readonly SystemStatusStatusCount[];
 }>;
 
-export type SystemStatusSignalAlertSample = Readonly<{
+// Status counts plus the count of failed records whose time is in the last 24 hours.
+export type SystemStatusFailureCounts = SystemStatusStatusCounts &
+  Readonly<{ failedInWindow: number }>;
+
+export type SystemStatusOptimizationTotals = Readonly<{
+  count: number;
+  newestAt: string | null;
+  trialCount: number;
+}>;
+
+export type SystemStatusPriceAlertTotals = Readonly<{
+  count: number;
+  newestAt: string | null;
+}>;
+
+export type SystemStatusSignalAlertTotals = Readonly<{
+  count: number;
   fireCount: number;
-  updatedAt: string;
-}>;
-
-export type SystemStatusOptimizationSample = Readonly<{
-  createdAt: string;
-  storedTrialCount: number;
-}>;
-
-// The rows of one list read with the row limit that the read used. The evaluator sets `capped`
-// from these two values, so a limit is written in one place only (the server probe).
-export type SystemStatusListSample<Row> = Readonly<{
-  // Null when the read has no row limit.
-  limit: number | null;
-  rows: readonly Row[];
+  newestAt: string | null;
 }>;
 
 export type SystemStatusEntitiesInput = Readonly<{
   agentOps: SystemStatusProbe<SystemStatusAgentOpsSample>;
-  autopilotCampaigns: SystemStatusProbe<
-    SystemStatusListSample<SystemStatusEntityRow>
-  >;
-  backtestRuns: SystemStatusProbe<
-    SystemStatusListSample<SystemStatusEntityRow>
-  >;
-  deploymentRequests: SystemStatusProbe<
-    SystemStatusListSample<SystemStatusEntityRow>
-  >;
+  autopilotCampaigns: SystemStatusProbe<SystemStatusFailureCounts>;
+  backtestRuns: SystemStatusProbe<SystemStatusFailureCounts>;
+  deploymentRequests: SystemStatusProbe<SystemStatusStatusCounts>;
   goLiveDrafts: SystemStatusProbe<
-    SystemStatusListSample<SystemStatusEntityRow> &
-      Readonly<{ tradingDay: string }>
+    SystemStatusStatusCounts & Readonly<{ tradingDay: string }>
   >;
-  optimizationRuns: SystemStatusProbe<
-    SystemStatusListSample<SystemStatusOptimizationSample>
-  >;
-  priceAlerts: SystemStatusProbe<
-    SystemStatusListSample<SystemStatusPriceAlertSample>
-  >;
-  signalAlerts: SystemStatusProbe<
-    SystemStatusListSample<SystemStatusSignalAlertSample>
-  >;
-  strategies: SystemStatusProbe<SystemStatusListSample<SystemStatusEntityRow>>;
+  optimizationRuns: SystemStatusProbe<SystemStatusOptimizationTotals>;
+  priceAlerts: SystemStatusProbe<SystemStatusPriceAlertTotals>;
+  signalAlerts: SystemStatusProbe<SystemStatusSignalAlertTotals>;
+  strategies: SystemStatusProbe<SystemStatusStatusCounts>;
 }>;
 
 export type EvaluateSystemStatusInput = Readonly<{
@@ -200,7 +193,9 @@ type FailedProbe = Exclude<SystemStatusProbe<unknown>, { kind: "ok" }>;
 const NO_ACTION = "No action needed";
 const SUB_ITEM_LIMIT = 120;
 const HOUR_MS = 60 * 60 * 1000;
-const RECORD_WINDOW_MS = 24 * HOUR_MS;
+// Failed backtest runs, campaigns and agent tasks count as failures for this window. The server
+// passes its start to the count reads.
+export const SYSTEM_STATUS_RECORD_WINDOW_MS = 24 * HOUR_MS;
 // A record feed whose newest collector record is older than this has no current evidence. The
 // collectors run in market sessions, and 96 hours covers a three-day weekend: from the Friday
 // close (16:00 New York time) to the Tuesday open (09:30) is 89.5 hours.
@@ -241,15 +236,21 @@ const utcMinuteText = (iso: string | null): string =>
 const plural = (count: number, singular: string, pluralWord?: string): string =>
   `${count} ${count === 1 ? singular : (pluralWord ?? `${singular}s`)}`;
 
-const countByStatus = (
-  rows: readonly Readonly<{ status: string }>[]
+const statusCountMap = (
+  sample: SystemStatusStatusCounts
 ): ReadonlyMap<string, number> => {
   const counts = new Map<string, number>();
-  for (const row of rows) {
-    counts.set(row.status, (counts.get(row.status) ?? 0) + 1);
+  for (const entry of sample.counts) {
+    counts.set(entry.status, (counts.get(entry.status) ?? 0) + entry.count);
   }
   return counts;
 };
+
+const statusTotal = (sample: SystemStatusStatusCounts): number =>
+  sample.counts.reduce((sum, entry) => sum + entry.count, 0);
+
+const statusNewest = (sample: SystemStatusStatusCounts): string | null =>
+  newestIso(sample.counts.map((entry) => entry.newestAt));
 
 const PROBLEM_STATES: readonly SystemServiceState[] = ["degraded", "outage"];
 
@@ -1442,7 +1443,6 @@ const notReadEntity = (
   active: null,
   attention: null,
   breakdown: [],
-  capped: false,
   failed: null,
   state: probe.kind === "error" ? "unread" : "unconfigured",
   summary: clampText(
@@ -1464,33 +1464,12 @@ const entityStateFromCounts = (
   return "healthy";
 };
 
-type ListOrder = "newest_first" | "least_recently_attempted_first";
-
-// The read returned as many rows as its limit: the counts cover those rows only.
-const capOf = (sample: SystemStatusListSample<unknown>): number | null =>
-  sample.limit !== null && sample.rows.length >= sample.limit
-    ? sample.limit
-    : null;
-
-const withCapNote = (
-  summary: string,
-  cap: number | null,
-  order: ListOrder
-): string => {
-  if (cap === null) return summary;
-  return order === "newest_first"
-    ? `${summary}; latest ${cap} rows counted; older rows are not counted`
-    : `${summary}; the ${cap} least recently attempted rows counted; other rows are not counted`;
-};
-
 type ReadEntity = Readonly<{
   active: number;
   attention: number;
   breakdown: readonly SystemEntityBreakdown[];
-  cap: number | null;
   emptySummary: string;
   failed: number;
-  order: ListOrder;
   summary: string;
   total: number;
   updatedAt: string | null;
@@ -1501,15 +1480,9 @@ const readEntity = (meta: EntityMeta, read: ReadEntity): SystemEntityItem => ({
   active: read.active,
   attention: read.attention,
   breakdown: read.breakdown.filter((item) => item.count > 0),
-  capped: read.cap !== null,
   failed: read.failed,
   state: entityStateFromCounts(read.total, read.failed, read.attention),
-  summary: clampText(
-    read.total === 0
-      ? read.emptySummary
-      : withCapNote(read.summary, read.cap, read.order),
-    300
-  ),
+  summary: clampText(read.total === 0 ? read.emptySummary : read.summary, 300),
   total: read.total,
   updatedAt: read.updatedAt,
 });
@@ -1569,10 +1542,8 @@ const buildAgentOpsEntities = (
         },
         { count: succeeded, label: "Succeeded", tone: "success" },
       ],
-      cap: null,
       emptySummary: "No agent task is recorded in the workspace ledger",
       failed: ops.failedLast24h,
-      order: "newest_first",
       summary: `${taskActive} active, ${taskAttention} needing review or blocked, ${ops.failedLast24h} failed in the last 24 hours`,
       total: sumCounts(sc),
       updatedAt: toIsoOrNull(ops.latestEventAt),
@@ -1584,10 +1555,8 @@ const buildAgentOpsEntities = (
         { count: inPipeline, label: "In pipeline", tone: "info" },
         { count: verdict, label: "Verdict reached", tone: "success" },
       ],
-      cap: null,
       emptySummary: "No research paper is stored",
       failed: 0,
-      order: "newest_first",
       summary: `${plural(paperTotal, "paper")} tracked (${inPipeline} in pipeline, ${verdict} with verdict)`,
       total: paperTotal,
       // The summary read returns paper counts only. No paper time is read, so none is shown.
@@ -1607,8 +1576,8 @@ const buildStrategiesEntity = (
   probe: SystemStatusEntitiesInput["strategies"]
 ): SystemEntityItem => {
   if (probe.kind !== "ok") return notReadEntity(STRATEGIES_META, probe);
-  const { rows } = probe.value;
-  const counts = countByStatus(rows);
+  const counts = statusCountMap(probe.value);
+  const total = statusTotal(probe.value);
   const liveCand = counts.get("live_candidate") ?? 0;
   const paper = counts.get("paper") ?? 0;
   const backtested = counts.get("backtested") ?? 0;
@@ -1626,26 +1595,13 @@ const buildStrategiesEntity = (
       { count: researching, label: "Researching", tone: "neutral" },
       { count: retired, label: "Retired", tone: "neutral" },
     ],
-    cap: capOf(probe.value),
     emptySummary: "No strategy is stored in the library",
     failed: 0,
-    order: "newest_first",
-    summary: `${plural(rows.length, "strategy", "strategies")} (${liveCand} live candidate, ${paper} paper, ${backtested} backtested)`,
-    total: rows.length,
-    updatedAt: newestIso(rows.map((row) => row.updatedAt)),
+    summary: `${plural(total, "strategy", "strategies")} (${liveCand} live candidate, ${paper} paper, ${backtested} backtested)`,
+    total,
+    updatedAt: statusNewest(probe.value),
   });
 };
-
-// Failed runs and failed campaigns count as failures for 24 hours, the same window as agent
-// tasks. An older failed record stays in the total and in a neutral breakdown line.
-const failedInWindow = (
-  rows: readonly SystemStatusEntityRow[],
-  windowStartMs: number
-): number =>
-  rows.filter(
-    (row) =>
-      row.status === "failed" && Date.parse(row.updatedAt) >= windowStartMs
-  ).length;
 
 const BACKTEST_RUNS_META: EntityMeta = {
   group: "strategies",
@@ -1654,18 +1610,20 @@ const BACKTEST_RUNS_META: EntityMeta = {
   name: "Backtest runs",
 };
 
+// Failed runs and failed campaigns count as failures for 24 hours, the same window as agent
+// tasks: the count read returns the failed records whose time is in the window. An older failed
+// record stays in the total and in a neutral breakdown line.
 const buildBacktestRunsEntity = (
-  probe: SystemStatusEntitiesInput["backtestRuns"],
-  windowStartMs: number
+  probe: SystemStatusEntitiesInput["backtestRuns"]
 ): SystemEntityItem => {
   if (probe.kind !== "ok") return notReadEntity(BACKTEST_RUNS_META, probe);
-  const { rows } = probe.value;
-  const counts = countByStatus(rows);
+  const counts = statusCountMap(probe.value);
+  const total = statusTotal(probe.value);
   const running = counts.get("running") ?? 0;
   const queued = counts.get("queued") ?? 0;
   const succeeded = counts.get("succeeded") ?? 0;
-  const failed = failedInWindow(rows, windowStartMs);
-  const failedOlder = (counts.get("failed") ?? 0) - failed;
+  const failed = probe.value.failedInWindow;
+  const failedOlder = Math.max(0, (counts.get("failed") ?? 0) - failed);
   const active = running + queued;
 
   return readEntity(BACKTEST_RUNS_META, {
@@ -1678,13 +1636,11 @@ const buildBacktestRunsEntity = (
       { count: failed, label: "Failed (24h)", tone: "destructive" },
       { count: failedOlder, label: "Failed (older)", tone: "neutral" },
     ],
-    cap: capOf(probe.value),
     emptySummary: "No backtest run is recorded",
     failed,
-    order: "newest_first",
-    summary: `${plural(rows.length, "run")} read (${active} active, ${succeeded} succeeded, ${failed} failed in the last 24 hours)`,
-    total: rows.length,
-    updatedAt: newestIso(rows.map((row) => row.updatedAt)),
+    summary: `${plural(total, "run")} (${active} active, ${succeeded} succeeded, ${failed} failed in the last 24 hours)`,
+    total,
+    updatedAt: statusNewest(probe.value),
   });
 };
 
@@ -1701,8 +1657,7 @@ const buildDeploymentRequestsEntity = (
   if (probe.kind !== "ok") {
     return notReadEntity(DEPLOYMENT_REQUESTS_META, probe);
   }
-  const { rows } = probe.value;
-  const counts = countByStatus(rows);
+  const counts = statusCountMap(probe.value);
   const requested = counts.get("requested") ?? 0;
   const approved = counts.get("approved") ?? 0;
   const draft = counts.get("draft") ?? 0;
@@ -1717,13 +1672,11 @@ const buildDeploymentRequestsEntity = (
       { count: draft, label: "Draft", tone: "neutral" },
       { count: rejected, label: "Rejected", tone: "destructive" },
     ],
-    cap: capOf(probe.value),
     emptySummary: "No paper deployment request is filed",
     failed: 0,
-    order: "newest_first",
     summary: `${requested} awaiting owner approval, ${approved} approved, ${draft} draft`,
-    total: rows.length,
-    updatedAt: newestIso(rows.map((row) => row.updatedAt)),
+    total: statusTotal(probe.value),
+    updatedAt: statusNewest(probe.value),
   });
 };
 
@@ -1735,17 +1688,15 @@ const AUTOPILOT_META: EntityMeta = {
 };
 
 const buildAutopilotEntity = (
-  probe: SystemStatusEntitiesInput["autopilotCampaigns"],
-  windowStartMs: number
+  probe: SystemStatusEntitiesInput["autopilotCampaigns"]
 ): SystemEntityItem => {
   if (probe.kind !== "ok") return notReadEntity(AUTOPILOT_META, probe);
-  const { rows } = probe.value;
-  const counts = countByStatus(rows);
+  const counts = statusCountMap(probe.value);
   const running = counts.get("running") ?? 0;
   const completed = counts.get("completed") ?? 0;
   const stopped = counts.get("stopped") ?? 0;
-  const failed = failedInWindow(rows, windowStartMs);
-  const failedOlder = (counts.get("failed") ?? 0) - failed;
+  const failed = probe.value.failedInWindow;
+  const failedOlder = Math.max(0, (counts.get("failed") ?? 0) - failed);
 
   return readEntity(AUTOPILOT_META, {
     active: running,
@@ -1757,13 +1708,11 @@ const buildAutopilotEntity = (
       { count: failed, label: "Failed (24h)", tone: "destructive" },
       { count: failedOlder, label: "Failed (older)", tone: "neutral" },
     ],
-    cap: capOf(probe.value),
     emptySummary: "No autopilot search campaign is stored",
     failed,
-    order: "newest_first",
     summary: `${running} running, ${completed} completed, ${failed} failed in the last 24 hours`,
-    total: rows.length,
-    updatedAt: newestIso(rows.map((row) => row.updatedAt)),
+    total: statusTotal(probe.value),
+    updatedAt: statusNewest(probe.value),
   });
 };
 
@@ -1778,24 +1727,21 @@ const buildOptimizationRunsEntity = (
   probe: SystemStatusEntitiesInput["optimizationRuns"]
 ): SystemEntityItem => {
   if (probe.kind !== "ok") return notReadEntity(OPTIMIZATION_RUNS_META, probe);
-  const { rows } = probe.value;
-  const trialTotal = rows.reduce((sum, row) => sum + row.storedTrialCount, 0);
+  const { count, newestAt, trialCount } = probe.value;
 
   return readEntity(OPTIMIZATION_RUNS_META, {
     // A stored optimization run is a finished study: the record has no status.
     active: 0,
     attention: 0,
     breakdown: [
-      { count: rows.length, label: "Recorded runs", tone: "success" },
-      { count: trialTotal, label: "Stored trials", tone: "info" },
+      { count, label: "Recorded runs", tone: "success" },
+      { count: trialCount, label: "Stored trials", tone: "info" },
     ],
-    cap: capOf(probe.value),
     emptySummary: "No optimization study is recorded",
     failed: 0,
-    order: "newest_first",
-    summary: `${plural(rows.length, "run")} with ${plural(trialTotal, "stored trial")}`,
-    total: rows.length,
-    updatedAt: newestIso(rows.map((row) => row.createdAt)),
+    summary: `${plural(count, "run")} with ${plural(trialCount, "stored trial")}`,
+    total: count,
+    updatedAt: toIsoOrNull(newestAt),
   });
 };
 
@@ -1810,19 +1756,17 @@ const buildPriceAlertsEntity = (
   probe: SystemStatusEntitiesInput["priceAlerts"]
 ): SystemEntityItem => {
   if (probe.kind !== "ok") return notReadEntity(PRICE_ALERTS_META, probe);
-  const { rows } = probe.value;
+  const { count, newestAt } = probe.value;
 
   return readEntity(PRICE_ALERTS_META, {
-    active: rows.length,
+    active: count,
     attention: 0,
-    breakdown: [{ count: rows.length, label: "Active rules", tone: "success" }],
-    cap: capOf(probe.value),
+    breakdown: [{ count, label: "Active rules", tone: "success" }],
     emptySummary: "No active price alert rule of an operator is stored",
     failed: 0,
-    order: "least_recently_attempted_first",
-    summary: `${plural(rows.length, "active price alert rule")} of operators`,
-    total: rows.length,
-    updatedAt: newestIso(rows.map((row) => row.updatedAt)),
+    summary: `${plural(count, "active price alert rule")} of operators`,
+    total: count,
+    updatedAt: toIsoOrNull(newestAt),
   });
 };
 
@@ -1837,23 +1781,20 @@ const buildSignalAlertsEntity = (
   probe: SystemStatusEntitiesInput["signalAlerts"]
 ): SystemEntityItem => {
   if (probe.kind !== "ok") return notReadEntity(SIGNAL_ALERTS_META, probe);
-  const { rows } = probe.value;
-  const fires = rows.reduce((sum, row) => sum + row.fireCount, 0);
+  const { count, fireCount, newestAt } = probe.value;
 
   return readEntity(SIGNAL_ALERTS_META, {
-    active: rows.length,
+    active: count,
     attention: 0,
     breakdown: [
-      { count: rows.length, label: "Active rules", tone: "success" },
-      { count: fires, label: "Recorded fires", tone: "info" },
+      { count, label: "Active rules", tone: "success" },
+      { count: fireCount, label: "Recorded fires", tone: "info" },
     ],
-    cap: capOf(probe.value),
     emptySummary: "No active signal alert rule of an operator is stored",
     failed: 0,
-    order: "least_recently_attempted_first",
-    summary: `${plural(rows.length, "active signal alert rule")} of operators, ${plural(fires, "recorded fire")}`,
-    total: rows.length,
-    updatedAt: newestIso(rows.map((row) => row.updatedAt)),
+    summary: `${plural(count, "active signal alert rule")} of operators, ${plural(fireCount, "recorded fire")}`,
+    total: count,
+    updatedAt: toIsoOrNull(newestAt),
   });
 };
 
@@ -1868,8 +1809,8 @@ const buildGoLiveDraftsEntity = (
   probe: SystemStatusEntitiesInput["goLiveDrafts"]
 ): SystemEntityItem => {
   if (probe.kind !== "ok") return notReadEntity(GOLIVE_DRAFTS_META, probe);
-  const { rows, tradingDay } = probe.value;
-  const counts = countByStatus(rows);
+  const { tradingDay } = probe.value;
+  const counts = statusCountMap(probe.value);
   const proposed = counts.get("proposed") ?? 0;
   const approved = counts.get("approved") ?? 0;
   const rejected = counts.get("rejected") ?? 0;
@@ -1884,25 +1825,22 @@ const buildGoLiveDraftsEntity = (
       { count: rejected, label: "Rejected", tone: "neutral" },
       { count: expired, label: "Expired", tone: "neutral" },
     ],
-    cap: capOf(probe.value),
     emptySummary: `No go-live order draft for session day ${tradingDay}`,
     failed: 0,
-    order: "newest_first",
     summary: `Session day ${tradingDay}: ${proposed} proposed awaiting a decision, ${approved} approved, ${rejected + expired} closed`,
-    total: rows.length,
-    updatedAt: newestIso(rows.map((row) => row.updatedAt)),
+    total: statusTotal(probe.value),
+    updatedAt: statusNewest(probe.value),
   });
 };
 
 const buildEntitySummaries = (
-  entities: SystemStatusEntitiesInput,
-  windowStartMs: number
+  entities: SystemStatusEntitiesInput
 ): SystemEntityItem[] => [
   ...buildAgentOpsEntities(entities.agentOps),
   buildStrategiesEntity(entities.strategies),
-  buildBacktestRunsEntity(entities.backtestRuns, windowStartMs),
+  buildBacktestRunsEntity(entities.backtestRuns),
   buildDeploymentRequestsEntity(entities.deploymentRequests),
-  buildAutopilotEntity(entities.autopilotCampaigns, windowStartMs),
+  buildAutopilotEntity(entities.autopilotCampaigns),
   buildOptimizationRunsEntity(entities.optimizationRuns),
   buildPriceAlertsEntity(entities.priceAlerts),
   buildSignalAlertsEntity(entities.signalAlerts),
@@ -1954,7 +1892,6 @@ const buildOverall = (
   const entityTotals: SystemStatusEntityTotals = {
     active: 0,
     attention: 0,
-    cappedTypes: 0,
     failed: 0,
     totalRecords: 0,
     trackedTypes: entities.length,
@@ -1965,7 +1902,6 @@ const buildOverall = (
     entityTotals.attention += entity.attention ?? 0;
     entityTotals.failed += entity.failed ?? 0;
     entityTotals.totalRecords += entity.total ?? 0;
-    if (entity.capped) entityTotals.cappedTypes += 1;
     if (entity.state === "unread") entityTotals.unreadTypes += 1;
   }
 
@@ -2019,10 +1955,7 @@ export const evaluateSystemStatus = (
     ...buildCapabilityServices(input.capabilities),
   ].map(withSubItemFloor);
 
-  const entities = buildEntitySummaries(
-    input.entities,
-    input.checkedAt.getTime() - RECORD_WINDOW_MS
-  );
+  const entities = buildEntitySummaries(input.entities);
 
   return {
     checkedAt: input.checkedAt.toISOString(),

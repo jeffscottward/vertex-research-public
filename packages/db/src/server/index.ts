@@ -196,6 +196,7 @@ export {
 export {
   createPriceAlertRepository,
   PRICE_ALERT_RULES_PER_USER_MAX,
+  type PriceAlertActiveTotals,
   PriceAlertLimitError,
   type PriceAlertRepository,
   type PriceAlertRuleCreateInput,
@@ -210,6 +211,7 @@ export {
   type SignalAlertEventRecord,
   type SignalAlertFireInput,
   SignalAlertLimitError,
+  type SignalAlertActiveTotals,
   type SignalAlertRepository,
   type SignalAlertRuleCreateInput,
   type SignalAlertRuleRecord,
@@ -707,6 +709,12 @@ export {
   QuantLabStoreError,
   recordQuantLab,
 } from "./quant-lab-store.ts";
+export {
+  type CountRecordsByStatusInput,
+  countRecordsByStatus,
+  decodeRecordTime,
+  type RecordStatusCount,
+} from "./record-counts.ts";
 export type {
   AddResearchPaperInput,
   AddressRepository,
@@ -743,6 +751,7 @@ export type {
   OptimizationRunListFilters,
   OptimizationRunSummary,
   OptimizationRunsRepository,
+  OptimizationRunTotals,
   ProfileRepository,
   RemoveStrategyPresetInput,
   Repositories,

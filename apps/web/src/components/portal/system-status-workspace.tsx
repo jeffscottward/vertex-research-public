@@ -35,7 +35,6 @@ import { loadFailedLabel, statusTime } from "../status-time.ts";
 import { OperatorAccessRequired } from "./agent-ops-client.tsx";
 import { type ApiFailure, describeApiFailure } from "./api-failure.ts";
 import {
-  CAPPED_NOTE_TEXT,
   ENTITY_STATE_BADGE,
   entityTotalText,
   filterBucketCounts,
@@ -298,9 +297,6 @@ const EntityCard = ({
         </div>
 
         <p className="text-muted-foreground text-xs">{entity.summary}</p>
-        {entity.capped ? (
-          <p className="text-muted-foreground text-xs">{CAPPED_NOTE_TEXT}</p>
-        ) : null}
 
         {entity.breakdown.length > 0 ? (
           <div className="flex flex-wrap gap-1.5">

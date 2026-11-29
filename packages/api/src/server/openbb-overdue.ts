@@ -88,7 +88,11 @@ export const loadOpenbbSourceEvaluation = async (
     await Promise.all([
       input.openbb.lastRunsFor(OPENBB_JOBS),
       input.openbb.form4IndexDays(from7d),
-      input.tables === undefined ? input.openbb.tableStats() : input.tables,
+      // The evaluation reads the newest short volume date only. Without the table list of a
+      // caller, that one date is read: one statement instead of the stats of every table.
+      input.tables === undefined
+        ? input.openbb.tableNewestDates([SHORT_VOLUME_TABLE])
+        : input.tables,
       input.flow === undefined
         ? Promise.resolve(undefined)
         : input.flow.marketPremiumLedger({ from: from7d, to: today }),

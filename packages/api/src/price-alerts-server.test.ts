@@ -81,6 +81,8 @@ const memoryRules = (initial: PriceAlertRuleRecord[] = []) => {
     return next;
   };
   const repository = {
+    // The status page reads this count; no price alert procedure does.
+    countActive: vi.fn(async () => ({ count: 0, newestAt: null })),
     create: vi.fn(async (input) => {
       const created = record({ ...input, id: `rule-${rows.length + 1}` });
       rows.push(created);

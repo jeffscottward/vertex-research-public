@@ -19,6 +19,10 @@ import {
   autopilotCandidates,
 } from "../schema/index.ts";
 import type { DatabaseExecutor } from "./client.ts";
+import {
+  countRecordsByStatus,
+  type RecordStatusCount,
+} from "./record-counts.ts";
 
 // Autopilot campaigns and candidates (research only). The campaign status lifecycle is guarded here
 // with conditional updates: running <-> stopped, running -> completed | failed; completed and failed
@@ -117,6 +121,8 @@ export type AutopilotRepository = Readonly<{
     input: AutopilotCampaignInput
   ) => Promise<AutopilotCampaignRecord>;
   listCampaigns: (limit: number) => Promise<AutopilotCampaignRecord[]>;
+  /** Exact count, newest update time and count updated since `since` of all campaigns, by status. */
+  countCampaignsByStatus: (since: Date) => Promise<RecordStatusCount[]>;
   getCampaign: (id: string) => Promise<AutopilotCampaignRecord | null>;
   /** Null when the campaign does not exist or its status does not allow the move. */
   transitionCampaign: (
@@ -236,6 +242,14 @@ export const createAutopilotRepository = (
       .limit(
         bound(limit, AUTOPILOT_CANDIDATE_LIST_MAX)
       )) as AutopilotCandidateSummary[],
+  countCampaignsByStatus: async (since) =>
+    await countRecordsByStatus(database, {
+      since,
+      status: campaigns.status,
+      table: campaigns,
+      time: campaigns.updatedAt,
+      timeColumn: campaigns.updatedAt,
+    }),
   createCampaign: async (input) => {
     const now = dependencies.now();
     const [row] = await database

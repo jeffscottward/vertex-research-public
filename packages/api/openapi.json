@@ -231316,9 +231316,6 @@
                             "maxItems": 12,
                             "type": "array"
                           },
-                          "capped": {
-                            "type": "boolean"
-                          },
                           "failed": {
                             "anyOf": [
                               {
@@ -231401,7 +231398,6 @@
                           "active",
                           "attention",
                           "breakdown",
-                          "capped",
                           "failed",
                           "group",
                           "href",
@@ -231483,11 +231479,6 @@
                               "minimum": 0,
                               "type": "integer"
                             },
-                            "cappedTypes": {
-                              "maximum": 9007199254740991,
-                              "minimum": 0,
-                              "type": "integer"
-                            },
                             "failed": {
                               "maximum": 9007199254740991,
                               "minimum": 0,
@@ -231512,7 +231503,6 @@
                           "required": [
                             "active",
                             "attention",
-                            "cappedTypes",
                             "failed",
                             "totalRecords",
                             "trackedTypes",
