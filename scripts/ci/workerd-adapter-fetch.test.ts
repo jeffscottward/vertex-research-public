@@ -812,10 +812,11 @@ const NON_WORKERD_OR_CLIENT_FETCH_FILES: Readonly<Record<string, string>> = {
     "Browser client click telemetry helper, not workerd",
   "apps/web/src/features/experience/browser-provider.tsx":
     "Browser client oRPC provider, not workerd",
+  "packages/effect-ui/vendor/Query.js":
+    "Vendored browser client Effect UI query module (dynamically loaded in browser useEffect, not workerd)",
   "packages/jobs/src/server/model-relay.ts":
     "Node/Linux sandbox worker (packages/jobs maps workerd export to unsupported.ts)",
 };
-
 /**
  * True when the workspace package (`apps/<name>` or `packages/<name>`) that holds `file` exists.
  * `bun run init --without-operator` deletes the agent-SDLC packages (e.g. packages/jobs) and keeps

@@ -35,11 +35,14 @@
     "@darkfactory/state": "workspace:*",
     "@darkfactory/storage": "workspace:*",
     "@darkfactory/ui": "workspace:*",
+    "@effect/ui": "workspace:*",
+    "@effect/ui-kit": "workspace:*",
     "@tanstack/charts": "0.18.0",
     "@tanstack/react-form": "catalog:",
     "@vinext/cloudflare": "catalog:",
     "cmdk": "catalog:",
     "d3-scale": "4.0.2",
+    "effect": "4.1.7",
     "klinecharts": "9.8.12",
     "lucide-react": "catalog:",
     "react": "catalog:",
@@ -50,6 +53,7 @@
   "devDependencies": {
     "@cloudflare/vite-plugin": "catalog:",
     "@tailwindcss/vite": "catalog:",
+    "@types/d3-scale": "4.0.9",
     "@types/node": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
@@ -60,7 +64,6 @@
     "typescript-api": "catalog:",
     "vite": "catalog:",
     "vitest": "catalog:",
-    "wrangler": "catalog:",
-    "@types/d3-scale": "4.0.9"
+    "wrangler": "catalog:"
   }
 }

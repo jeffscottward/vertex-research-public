@@ -16,6 +16,9 @@
       "!!services/research/tests/fixtures/pure-research.json",
       // Verbatim third-party MIT fixtures (see its NOTICE.md); reformatting would change the copies.
       "!!packages/api/src/fixtures/day-trader-skill",
+      // Verbatim third-party MIT compiled artifacts (Effect-TS/ui@77391ee; see NOTICE.md).
+      "!!packages/effect-ui/vendor",
+      "!!packages/effect-ui-kit/vendor",
       // Written by scripts/research/nautilus-golden.ts and nautilus-parity.ts; regenerate, do not reformat.
       "!!services/research/tests/fixtures/nautilus_backtest/golden.json",
       // Written by scripts/research/academy-golden.ts; regenerate, do not reformat.
