@@ -253,7 +253,7 @@ Manual repair of a wrong row is a runbook step: delete the rows of that symbol a
     revisionId: number; memberCount: number; acceptedAt: string;
     lastAttempt: { at: string; status: "accepted" | "rejected" | "failed"; reason: string | null };
   };
-  lastRun: { at: string; status: "complete" | "partial" | "throttled" | "failed"; summary: string } | null;
+  lastRun: { at: string; status: "complete" | "partial" | "throttled"; summary: string } | null; // a call that throws records no run; the scheduler logs a warning
 }
 ```
 
@@ -490,12 +490,12 @@ export type SectorBreadthRepository = Readonly<{
   recordCollect: (input: { status: string; summary: string; at: Date }) => Promise<void>;
   symbolsWithRow: (session: string) => Promise<Set<string>>;
   insertMemberDays: (rows: SectorBreadthMemberDayRecord[]) => Promise<number>; // batches of 500, DO NOTHING
-  countCells: (input: { from: string; to: string; launchSession: string }) =>
+  countCells: (input: { sessions: string[]; launchSession: string }) =>
     Promise<Array<{ sector: string; session: string; members: number; eligible: number; above: number }>>;
 }>;
 ```
 
-  `countCells` is one SQL statement: the sessions come from `sector_breadth_member_days` and from a values list of the 65 calendar sessions; the population join applies the [Metric](#metric) rule; it groups by sector and session. `Repositories` gains `sectorBreadth?: SectorBreadthRepository`; `repositories.test.ts` lists `"sectorBreadth"` after `"sectorRotation"`; the integration test's primary-key map gains the three tables. Repository tests use the chainable query double of `packages/db/src/server/sector-rotation.test.ts` and assert the SQL text of `countCells` with `PgDialect`.
+  `countCells` is one SQL statement: the 65 calendar sessions arrive as one date-array parameter (`unnest`); the population join applies the [Metric](#metric) rule; it groups by sector and session. `Repositories` gains `sectorBreadth?: SectorBreadthRepository`; `repositories.test.ts` lists `"sectorBreadth"` after `"sectorRotation"`; the integration test's primary-key map gains the three tables. Repository tests use the chainable query double of `packages/db/src/server/sector-rotation.test.ts` and assert the SQL text of `countCells` with `PgDialect`.
 
 - **Gate**: `pnpm exec vitest run packages/db/src/server/sector-breadth.test.ts packages/db/src/server/repositories.test.ts packages/api/src/sector-breadth.contract.test.ts`, `bun run check`; integration: `bun run db:test:up && bun run test:integration`.
 
