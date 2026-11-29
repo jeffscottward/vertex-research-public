@@ -26,6 +26,7 @@ spread is charged per side (as for Dukascopy) plus 0.25 bp slippage per side.
 """
 from __future__ import annotations
 
+import contextlib
 import csv
 import gzip
 import hashlib
@@ -412,7 +413,9 @@ def _write_cache(path: Path, stamp: tuple, bars: SessionBars) -> None:
     saved = {"stamp": stamp, "spread_bps": float(bars.spread_bps),
              "columns": {name: [float(x) for x in getattr(bars, name)] for name in CACHE_COLUMNS}}
     text = json.dumps(saved, separators=(",", ":"))
-    # The temp file is unique per process and sits in the cache folder, so the replace is one rename.
+    # The temp file is unique per process and sits in the cache folder, so the replace is one rename. The cache
+    # file is readable by the owner only (mode 0600).
+    # A temp file of an interrupted write stays in the cache folder (a scratch area) until someone clears it.
     fh = tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, prefix=path.name + ".",
                                      suffix=".tmp", delete=False)
     tmp = Path(fh.name)
@@ -446,8 +449,10 @@ def _read_cache(path: Path, stamp: tuple) -> SessionBars | None:
 
 def _cached(path: Path, stamp: tuple, build: Callable[[], SessionBars], cache: bool) -> SessionBars:
     if cache:
-        # A file of the earlier cache format is never read; it is removed and the bars are rebuilt.
-        path.with_name(path.name.removesuffix(CACHE_SUFFIX) + LEGACY_CACHE_SUFFIX).unlink(missing_ok=True)
+        # A file of the earlier cache format is never read; it is removed and the bars are rebuilt. One that cannot
+        # be removed is left alone.
+        with contextlib.suppress(OSError):
+            path.with_name(path.name.removesuffix(CACHE_SUFFIX) + LEGACY_CACHE_SUFFIX).unlink(missing_ok=True)
         saved = _read_cache(path, stamp)
         if saved is not None:
             return saved

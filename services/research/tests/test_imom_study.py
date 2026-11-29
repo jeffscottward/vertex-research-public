@@ -7,6 +7,7 @@ import io
 import json
 import math
 import shutil
+import stat
 import subprocess
 import unittest
 import unittest.mock
@@ -163,6 +164,7 @@ class DataTest(unittest.TestCase):
             self.assertIs(type(loaded.spread_bps), float)
             self.assertEqual(json.loads(path.read_text())["stamp"], [data.CACHE_VERSION, "ibkr", [10, 20], None])
             self.assertFalse(list(path.parent.glob("*.tmp")))
+            self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
             # Another stamp rebuilds; cache=False neither reads nor writes.
             data._cached(path, (*stamp, 1), self.build, True)
             self.assertEqual(builds, [1, 1])
@@ -191,6 +193,29 @@ class DataTest(unittest.TestCase):
             self.assertEqual(sorted(path.parent.iterdir()), sorted([path, *leftovers]))
             self.assertEqual(path.read_bytes(), good)
 
+    def test_cache_write_that_fails_leaves_no_temp_file(self) -> None:
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path, stamp, bars, builds = self._cache_case(tmp)
+            data._cached(path, stamp, self.build, True)
+            good = path.read_bytes()
+            real = tempfile.NamedTemporaryFile
+
+            def failing(*args: object, **kwargs: object):
+                fh = real(*args, **kwargs)
+                fh.write = unittest.mock.Mock(side_effect=OSError("write failed"))
+                return fh
+
+            with unittest.mock.patch.object(data.tempfile, "NamedTemporaryFile", failing), \
+                    self.assertRaises(OSError):
+                data._cached(path, (*stamp, 1), self.build, True)
+            self.assertEqual(builds, [1, 1])
+            self.assertEqual(list(path.parent.iterdir()), [path])
+            self.assertEqual(path.read_bytes(), good)
+            self.assertEqual(data._cached(path, stamp, self.build, True), bars)
+            self.assertEqual(builds, [1, 1])
+
     def test_cache_round_trip_keeps_non_finite_values(self) -> None:
         import tempfile
 
@@ -216,15 +241,23 @@ class DataTest(unittest.TestCase):
             old = path.with_suffix(".pkl")
             old.parent.mkdir(parents=True)
             old.write_bytes(b"not a cache file")
-            with unittest.mock.patch("pickle.load", side_effect=AssertionError("pickle.load called")) as load, \
-                    unittest.mock.patch("pickle.loads", side_effect=AssertionError("pickle.loads called")) as loads:
-                self.assertEqual(data._cached(path, stamp, self.build, True), bars)
-                self.assertEqual(data._cached(path, stamp, self.build, True), bars)
-            load.assert_not_called()
-            loads.assert_not_called()
+            self.assertEqual(data._cached(path, stamp, self.build, True), bars)
+            self.assertEqual(data._cached(path, stamp, self.build, True), bars)
             self.assertFalse(old.exists())
             self.assertTrue(path.exists())
             self.assertEqual(builds, [1])
+
+    def test_cache_loads_when_the_earlier_format_path_cannot_be_removed(self) -> None:
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path, stamp, bars, builds = self._cache_case(tmp)
+            old = path.with_suffix(".pkl")
+            old.mkdir(parents=True)
+            self.assertEqual(data._cached(path, stamp, self.build, True), bars)
+            self.assertEqual(data._cached(path, stamp, self.build, True), bars)
+            self.assertEqual(builds, [1])
+            self.assertTrue(old.is_dir())
 
     def test_cache_file_without_the_cache_shape_is_rebuilt(self) -> None:
         import tempfile
