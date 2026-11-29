@@ -87,6 +87,7 @@ catalog:
   cmdk: 1.1.1
   drizzle-kit: 0.31.11
   drizzle-orm: 0.45.4
+  effect: 4.1.7
   esbuild: 0.28.2
   evlog: 2.34.0
   groq-sdk: 1.6.0

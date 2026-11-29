@@ -68,6 +68,7 @@
     "@darkfactory/observability": "workspace:*",
     "@darkfactory/scripting": "workspace:*",
     "@darkfactory/shared": "workspace:*",
+    "@darkfactory/state": "workspace:*",
     "@darkfactory/storage": "workspace:*",
     "@orpc/client": "catalog:",
     "@orpc/contract": "catalog:",
@@ -75,6 +76,7 @@
     "@orpc/server": "catalog:",
     "@orpc/zod": "catalog:",
     "drizzle-orm": "catalog:",
+    "effect": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {
