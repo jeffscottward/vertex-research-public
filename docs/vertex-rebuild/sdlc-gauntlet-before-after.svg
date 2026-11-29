@@ -1,0 +1,147 @@
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  viewBox="0 0 1200 640"
+  width="1200"
+  height="640"
+  role="img"
+  aria-labelledby="title desc"
+  font-family="Manrope, 'Public Sans', sans-serif"
+>
+  <title id="title">Gauntlet 6/6 before and after</title>
+  <desc id="desc">
+    Markdown lint of the whole tree falls from 12.2 to 9.6 seconds. The native
+    TypeScript 7 compiler, already in use, typechecks in 62.8 seconds against
+    272.0 for the JavaScript compiler. The coverage ratchet list falls from 280
+    to 223 files, 153 minimums rise, and the list limit falls from 305 to 223.
+  </desc>
+  <defs>
+    <style>
+    .bg {
+      fill: #0d1117;
+    }
+    .card {
+      fill: #161b22;
+      stroke: #30363d;
+      stroke-width: 1.5;
+    }
+    .h {
+      fill: #f0f6fc;
+      font-size: 20px;
+      font-weight: 800;
+    }
+    .sub {
+      fill: #8b949e;
+      font-size: 13px;
+    }
+    .lbl {
+      fill: #c9d1d9;
+      font-size: 14px;
+      font-weight: 600;
+    }
+    .val {
+      fill: #f0f6fc;
+      font-size: 15px;
+      font-weight: 800;
+    }
+    .before {
+      fill: #6e7681;
+    }
+    .after {
+      fill: #c9a227;
+    }
+    .ok {
+      fill: #3fb950;
+    }
+    .big {
+      fill: #c9a227;
+      font-size: 44px;
+      font-weight: 800;
+    }
+    .bigg {
+      fill: #6e7681;
+      font-size: 44px;
+      font-weight: 800;
+    }
+    .tag {
+      fill: #3fb950;
+      font-size: 13px;
+      font-weight: 700;
+    }
+    </style>
+  </defs>
+  <rect class="bg" width="1200" height="640" />
+  <text x="40" y="48" fill="#f0f6fc" font-size="26" font-weight="800">
+    Gauntlet 6/6 · toolchain, coverage ratchet, SDLC
+  </text>
+  <text x="40" y="74" class="sub">
+    Before = vertex/rebuild-darkfactory-20260921 at f038af50 · After = this PR ·
+    Boat sandbox, 8 vCPU
+  </text>
+  <rect x="900" y="34" width="22" height="14" class="before" rx="3" />
+  <text x="930" y="46" class="sub">before</text>
+  <rect x="990" y="34" width="22" height="14" class="after" rx="3" />
+  <text x="1020" y="46" class="sub">after</text>
+
+  <!-- Panel 1: markdown lint -->
+  <rect class="card" x="24" y="96" width="560" height="240" rx="14" />
+  <text x="48" y="132" class="h">Markdown lint (495 files)</text>
+  <text x="48" y="154" class="sub">
+    markdownlint-cli2 0.24.0 · same findings · mean of 3 runs
+  </text>
+  <text x="48" y="204" class="lbl">Bun</text>
+  <rect x="120" y="186" width="400" height="28" rx="6" class="before" />
+  <text x="530" y="206" class="val">12.2 s</text>
+  <text x="48" y="262" class="lbl">Node</text>
+  <rect x="120" y="244" width="316" height="28" rx="6" class="after" />
+  <text x="446" y="264" class="val">9.6 s</text>
+  <text x="48" y="310" class="tag">
+    ADOPTED for the whole tree · 21% less time
+  </text>
+
+  <!-- Panel 2: typecheck -->
+  <rect class="card" x="616" y="96" width="560" height="240" rx="14" />
+  <text x="640" y="132" class="h">Typecheck (26 projects, serial)</text>
+  <text x="640" y="154" class="sub">0 errors with every compiler</text>
+  <text x="640" y="196" class="lbl">TS 6 (JS)</text>
+  <rect x="740" y="180" width="340" height="24" rx="6" class="before" />
+  <text x="1090" y="198" class="val">272.0 s</text>
+  <text x="640" y="238" class="lbl">TS 7 (Go)</text>
+  <rect x="740" y="222" width="79" height="24" rx="6" class="ok" />
+  <text x="829" y="240" class="val">62.8 s</text>
+  <text x="640" y="280" class="lbl">tsgo preview</text>
+  <rect x="740" y="264" width="77" height="24" rx="6" class="before" />
+  <text x="827" y="282" class="val">61.4 s</text>
+  <text x="640" y="316" class="tag">
+    NATIVE COMPILER ALREADY IN USE · preview not adopted
+  </text>
+
+  <!-- Panel 3: ratchet list -->
+  <rect class="card" x="24" y="356" width="560" height="260" rx="14" />
+  <text x="48" y="392" class="h">Coverage ratchet list</text>
+  <text x="48" y="414" class="sub">
+    files allowed below 100% (only shrinks)
+  </text>
+  <text x="48" y="482" class="bigg">280</text>
+  <text x="150" y="476" fill="#c9a227" font-size="34">→</text>
+  <text x="200" y="482" class="big">223</text>
+  <text x="330" y="458" class="lbl">−40 already at 100%</text>
+  <text x="330" y="482" class="lbl">−17 by new tests</text>
+  <rect x="48" y="510" width="500" height="20" rx="5" class="before" />
+  <rect x="48" y="540" width="398" height="20" rx="5" class="after" />
+  <text x="48" y="590" class="tag">153 entries got higher minimums</text>
+
+  <!-- Panel 4: limit + tool -->
+  <rect class="card" x="616" y="356" width="560" height="260" rx="14" />
+  <text x="640" y="392" class="h">Regression headroom</text>
+  <text x="640" y="414" class="sub">COVERAGE_RATCHET_LIMIT vs list length</text>
+  <text x="640" y="482" class="bigg">+25</text>
+  <text x="742" y="476" fill="#c9a227" font-size="34">→</text>
+  <text x="792" y="482" class="big">0</text>
+  <text x="850" y="458" class="lbl">limit 305 → 223</text>
+  <text x="850" y="482" class="lbl">a new entry now fails</text>
+  <text x="640" y="536" class="lbl">New: bun run coverage:ratchet</text>
+  <text x="640" y="560" class="sub">
+    raises minimums, drops 100% files; never adds or lowers
+  </text>
+  <text x="640" y="590" class="tag">100% covered · 16 tests</text>
+</svg>

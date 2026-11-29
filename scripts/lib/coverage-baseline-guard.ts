@@ -3,6 +3,7 @@ import { parseArgs } from "node:util";
 import {
   BASELINE,
   type CoverageSplitProofDependencies,
+  INVARIANTS,
   type CoverageSummary,
   type FileCoverage,
   METRICS,
@@ -21,9 +22,11 @@ import { required } from "./required.ts";
 //
 // 1. Nothing loosened (entries removed, minimums raised or unchanged): pass.
 // 2. Something loosened: the commits since the base must have the shape of a
-//    split. Besides the baseline they change exactly one file that exists at
-//    the base and is listed in its baseline (the original file) and only add
-//    new files (the files after the split). Any other shape fails.
+//    split. Besides the baseline (and the COVERAGE_RATCHET_LIMIT line of
+//    scripts/ci/test-invariants.test.ts, which the split proof checks) they
+//    change exactly one file that exists at the base and is listed in its
+//    baseline (the original file) and only add new files (the files after the
+//    split). Any other shape fails.
 // 3. For that shape the guard needs the coverage summary of HEAD (the merged
 //    json-summary of the coverage lane). Together, the files of the split
 //    must still meet each minimum the original file had at the base. Then it
@@ -110,7 +113,9 @@ const splitOf = (
   const problems: string[] = [];
   for (const line of nameStatus.split("\n")) {
     const [status = "", path = ""] = line.split("\t");
-    if (path === "" || path === BASELINE) continue;
+    // The split proof checks the one line of INVARIANTS a split may change
+    // (COVERAGE_RATCHET_LIMIT), so it does not count as a changed file here.
+    if (path === "" || path === BASELINE || path === INVARIANTS) continue;
     if (status === "M") modified.push(path);
     else if (status === "A") added.push(path);
     else

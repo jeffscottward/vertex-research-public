@@ -31,8 +31,12 @@ let listCount = 0;
 
 afterAll(() => rm(listDirectory, { force: true, recursive: true }));
 
-// Files below 100% when Vertex moved to TypeScript (2026-10-11). Lower only.
-const COVERAGE_RATCHET_LIMIT = 305;
+// The number of files in the coverage ratchet list (below 100% since the move
+// to TypeScript, 2026-10-11). It equals the list length, so a new entry fails
+// here: lower it after each `bun run coverage:ratchet --write` (2026-11-29:
+// 280 -> 223). Only a proved pure-move split (ADR-017) raises it, to the list
+// length after the split; `coverage:split-proof` checks that value.
+const COVERAGE_RATCHET_LIMIT = 223;
 
 // Every coverage exclusion is reviewed here. Editing vitest.config.ts alone fails this test.
 const COVERAGE_EXCLUDE_ALLOWLIST = [
@@ -379,7 +383,7 @@ describe("coverage measures every authored source file", () => {
   it("keeps the coverage ratchet list to legacy files below 100%", async () => {
     const tracked = await trackedFiles;
     const entries = Object.entries(coverageBaseline.files);
-    expect(entries.length).toBeLessThanOrEqual(COVERAGE_RATCHET_LIMIT);
+    expect(entries.length).toBe(COVERAGE_RATCHET_LIMIT);
     for (const [file, minimums] of entries) {
       // `bun run init` deletes its own scripts and the operator plane; the
       // entry of a deleted file matches nothing.
