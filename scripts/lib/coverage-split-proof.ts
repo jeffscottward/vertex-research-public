@@ -86,15 +86,20 @@ export type CoverageSplitProofDependencies = Readonly<{
 const USAGE =
   "Usage: bun scripts/coverage-split-proof.ts [--base <git ref>] --from <file> --to <new file> [--to <new file>...] --coverage-before <coverage-summary.json> --coverage-after <coverage-summary.json>";
 
-const TARGET_BRANCH = "origin/vertex/rebuild-darkfactory-20260921";
-const BASELINE = "scripts/ci/coverage-baseline.json";
+export const TARGET_BRANCH = "origin/vertex/rebuild-darkfactory-20260921";
+export const BASELINE = "scripts/ci/coverage-baseline.json";
 
 // The key order of an entry in scripts/ci/coverage-baseline.json.
-const METRICS = ["lines", "branches", "functions", "statements"] as const;
-type Metric = (typeof METRICS)[number];
+export const METRICS = [
+  "lines",
+  "branches",
+  "functions",
+  "statements",
+] as const;
+export type Metric = (typeof METRICS)[number];
 type Counts = Readonly<{ total: number; covered: number; pct: number }>;
-type FileCoverage = Readonly<Record<Metric, Counts>>;
-type CoverageSummary = Readonly<Record<string, FileCoverage>>;
+export type FileCoverage = Readonly<Record<Metric, Counts>>;
+export type CoverageSummary = Readonly<Record<string, FileCoverage>>;
 type Baseline = Readonly<{ files: Readonly<Record<string, unknown>> }>;
 
 type Statement = Readonly<{
@@ -1083,11 +1088,11 @@ const compareExports = (
 };
 
 /** The percentage of istanbul-lib-coverage: two decimals, rounded down. */
-const percent = (covered: number, total: number): number =>
+export const percent = (covered: number, total: number): number =>
   total > 0 ? Math.floor((1000 * 100 * covered) / total / 10) / 100 : 100;
 
 /** The entry of a json-summary report: the exact path or its one suffix match. */
-const measured = (
+export const measured = (
   summary: CoverageSummary,
   path: string,
   when: "before" | "after"

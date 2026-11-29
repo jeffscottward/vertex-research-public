@@ -407,10 +407,12 @@ jobs:
       COVERAGE_MERGE_DIR: .vitest-reports
 
     steps:
+      # Full history: the coverage baseline guard below compares with the base commit.
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
 
       - name: Set up pnpm
         uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
@@ -459,6 +461,25 @@ jobs:
 
       - name: Run verification lane
         run: bun run "verify:${{ matrix.lane }}"
+
+      # The coverage ratchet only tightens (AGENTS.md rule 4): against the base, no new
+      # entry and no lower minimum in scripts/ci/coverage-baseline.json, except a pure-move
+      # split that scripts/coverage-split-proof.ts proves (ADR-017). A pull request runs on
+      # its test merge commit, whose first parent is the base (the event's base sha can be
+      # older); a push compares with the commit before the push; scheduled and manual runs
+      # (or a pull request without a merge commit) use the merge base with the target
+      # branch. See scripts/lib/coverage-baseline-guard.ts.
+      - name: Check the coverage baseline against the base
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          base=""
+          if [[ "${EVENT}" == push ]]; then base="${PUSH_BEFORE}"; fi
+          if [[ "${EVENT}" == pull_request ]] && git rev-parse --verify --quiet HEAD^2 >/dev/null; then base="$(git rev-parse HEAD^1)"; fi
+          if [[ -n "${base}" && ! "${base}" =~ ^0+$ ]]; then set -- --base "${base}"; else set --; fi
+          bun run coverage:baseline-guard "$@" --coverage-summary coverage/coverage-summary.json
 
   # Merge conditions (card vertex-agent-review-enforcement, AGENTS.md "Code review
   # practice"): every ready PR needs "Agent review: <head SHA>" in its body, and one that
