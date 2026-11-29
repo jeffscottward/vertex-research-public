@@ -59,6 +59,22 @@ describe("Heston call prices", () => {
     expect(hestonCall(base, 100, 1)).toBeCloseTo(7.6157, 3);
   });
 
+  it("stays finite when mean reversion is at or below correlation times vol of vol", () => {
+    const below = {
+      ...base,
+      correlation: 0.7,
+      meanReversion: 0.5,
+      rate: 0.03,
+      volOfVol: 1,
+    };
+    const equal = { ...below, correlation: 0.5 };
+    // Verified against Lewis (2001) exact integration (3.4948, 3.5689) and 80k-path Monte Carlo.
+    expect(hestonCall(below, 100, 0.25)).toBeCloseTo(3.4948, 3);
+    expect(hestonCall(equal, 100, 0.25)).toBeCloseTo(3.5689, 3);
+    const surface = hestonSurface(below, [90, 100, 110], [90]);
+    expect(surface.rows[0]?.vols.every((v) => v !== null && v > 0)).toBe(true);
+  });
+
   it("respects put-call parity bounds with a dividend", () => {
     const price = hestonCall(
       { ...base, dividendYield: 0.02, rate: 0.03 },
