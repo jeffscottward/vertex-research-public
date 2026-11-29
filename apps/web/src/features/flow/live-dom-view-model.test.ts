@@ -1,6 +1,6 @@
 import { buildFlowLiveDom, type FlowLiveDom } from "@darkfactory/api";
+import { nextDomBackoffMs } from "@darkfactory/state/live-dom-stream";
 import { describe, expect, it } from "vitest";
-
 import {
   buildLiveDomDisplayRows,
   buildLiveDomKpis,
@@ -15,7 +15,6 @@ import {
   LIVE_DOM_CADENCE_OPTIONS,
   LIVE_DOM_WINDOW_OPTIONS,
   liveDomTitle,
-  nextDomBackoffMs,
   shouldResetDomClientState,
   sliceDomRows,
 } from "./live-dom-view-model.ts";
