@@ -25,11 +25,11 @@ const setup = (
   );
   const headers = new Headers({ "content-type": "application/json" });
   if (options.cookie !== false) headers.set("cookie", "session=x");
-  // A path that starts with the origin is used as the whole URL.
-  const url = path.startsWith(ORIGIN) ? path : `${base}${path}`;
+  // An absolute URL is used as it is; a path is appended to the base.
+  const url = URL.canParse(path) ? path : `${base}${path}`;
   const request = new Request(url, {
-    method: options.body === undefined ? "GET" : "POST",
     headers,
+    method: options.body === undefined ? "GET" : "POST",
     ...(options.body === undefined
       ? {}
       : {
@@ -42,7 +42,8 @@ const setup = (
   const sessionLookup = vi.fn(async () => sessionEmail);
   const response = guardAgentViewerAuth({
     request,
-    viewerEmails: options.viewers ?? [VIEWER.toUpperCase()],
+    requestId: "request-1",
+    run,
     sessionEmail: sessionLookup,
     sink: {
       emit: (event) => {
@@ -50,10 +51,9 @@ const setup = (
         events.push(event);
       },
     },
-    requestId: "request-1",
-    run,
+    viewerEmails: options.viewers ?? [VIEWER.toUpperCase()],
   });
-  return { response, run, events, sessionLookup };
+  return { events, response, run, sessionLookup };
 };
 
 describe("agent viewer on Better Auth routes", () => {
@@ -112,18 +112,18 @@ describe("agent viewer on Better Auth routes", () => {
     expect((await ok.response).status).toBe(200);
     expect(ok.events).toEqual([
       {
-        eventId: expect.any(String),
-        name: "vertex.agent-viewer.sign-in",
-        occurredAt: expect.any(String),
+        action: "sign-in",
+        attributes: { email: VIEWER, status: 200 },
         correlation: {
           requestId: "request-1",
           route: "/api/auth/sign-in/email",
         },
-        action: "sign-in",
         entityType: "agent-viewer",
+        eventId: expect.any(String),
+        name: "vertex.agent-viewer.sign-in",
+        occurredAt: expect.any(String),
         outcome: "success",
         source: "web",
-        attributes: { email: VIEWER, status: 200 },
       },
     ]);
     expect(JSON.stringify(ok.events)).not.toContain("fictional-password");
@@ -133,8 +133,8 @@ describe("agent viewer on Better Auth routes", () => {
     });
     await failed.response;
     expect(failed.events[0]).toMatchObject({
-      outcome: "failure",
       attributes: { status: 401 },
+      outcome: "failure",
     });
     // A sink failure never blocks the sign-in.
     const sinkDown = setup("/sign-in/email", null, {

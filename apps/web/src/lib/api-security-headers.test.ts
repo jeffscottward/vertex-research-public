@@ -44,10 +44,12 @@ const unwrappedExports = (source: string): string[] => {
     const direct = value === "withApiSecurityHeaders" && call === "(";
     const viaConstant =
       call === "" &&
-      new RegExp(
-        `^const ${value.replace(/\$/gu, "\\$")} = withApiSecurityHeaders\\(`,
-        "mu"
-      ).test(source);
+      // The constant name is compared as text, not as a pattern.
+      source
+        .split("\n")
+        .some((line) =>
+          line.startsWith(`const ${value} = withApiSecurityHeaders(`)
+        );
     if (direct || viaConstant) wrapped.add(method);
     else problems.push(`${method} is not wrapped`);
   }
