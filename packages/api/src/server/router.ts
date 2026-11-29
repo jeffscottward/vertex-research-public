@@ -86,6 +86,7 @@ import { optimizationsRouter } from "./optimizations.ts";
 import { quantLabRouter } from "./quant-lab.ts";
 import { researchReportsRouter } from "./research-reports.ts";
 import { researchScreenRouter } from "./research-screen.ts";
+import { observabilityRouter } from "./observability.ts";
 import { researchStudiesRouter } from "./research-studies.ts";
 import { flowRouter } from "./flow.ts";
 import { connectivityRouter } from "./connectivity.ts";
@@ -1775,6 +1776,7 @@ export const appRouter = api.router({
   researchReports: researchReportsRouter,
   researchScreen: researchScreenRouter,
   researchStudies: researchStudiesRouter,
+  observability: observabilityRouter,
   flow: flowRouter,
   connectivity: connectivityRouter,
   semanticTerms: semanticTermsRouter,

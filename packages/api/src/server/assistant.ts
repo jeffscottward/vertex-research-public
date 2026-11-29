@@ -8,6 +8,7 @@ import {
   type AssistantUsageTotals,
 } from "@darkfactory/db/server";
 import type { AssistantMessage, AssistantThread } from "@darkfactory/db/schema";
+import { createLogger } from "@darkfactory/observability/logger";
 import { ORPCError, implement } from "@orpc/server";
 
 import { appContract } from "../contract.ts";
@@ -32,6 +33,7 @@ import {
 import { storableTrace } from "./assistant-chart-tools.ts";
 import type { ApiContext } from "./context.ts";
 import { marketNoteAssistantLines } from "./market-notes.ts";
+import { processChatTracer } from "./observability.ts";
 import {
   AGENT_VIEWER_PLAN_ONLY_MESSAGE,
   isAgentViewerEmail,
@@ -46,6 +48,10 @@ import { storageNotConfiguredMessage } from "./storage-not-configured.ts";
 // actions.decide runs an approved card once with the deciding operator's session.
 
 const api = implement(appContract).$context<ApiContext>();
+const assistantActionLogger = createLogger({
+  module: "assistant",
+  op: "action",
+});
 
 export const ASSISTANT_SESSION_REQUIRED_MESSAGE =
   "The assistant requires a signed-in operator session; API keys are refused";
@@ -538,6 +544,9 @@ export const assistantSend = api.assistant.send
           now: runtime.now,
           signal: stopper.signal,
           onEvent: (event) => stream.push(event),
+          // Chat trace for observability.snapshot: spans with counts and timings, no text.
+          tracer: processChatTracer,
+          requestId: context.requestId,
           ...(runtime.log === undefined ? {} : { log: runtime.log }),
         });
       } catch (error) {
@@ -656,7 +665,8 @@ const assistantActionsDecide = api.assistant.actions.decide
       durationMs: Math.max(0, Date.now() - started),
     };
     try {
-      if (runtime.log === undefined) console.info(JSON.stringify(entry));
+      if (runtime.log === undefined)
+        assistantActionLogger.info("assistant action", entry);
       else runtime.log(entry);
     } catch {
       // Logging never changes the action.
