@@ -252,7 +252,7 @@ const ServiceRow = ({
                 </div>
                 <span className="text-muted-foreground tabular-nums">
                   {sub.since === null
-                    ? "No start time reported"
+                    ? "No state start reported"
                     : `Since ${statusTime(sub.since, now)}`}
                 </span>
               </li>

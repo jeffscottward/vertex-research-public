@@ -434,7 +434,7 @@ describe("SystemStatusWorkspace", () => {
       "exec-nodeStatus:OutageStopped (exited, exit status not reported)Since 03:00 UTC"
     );
     expect(list?.textContent).toContain(
-      "vertex-webStatus:OperationalRunning (healthy)No start time reported"
+      "vertex-webStatus:OperationalRunning (healthy)No state start reported"
     );
 
     await click(stack, "Details (2)");

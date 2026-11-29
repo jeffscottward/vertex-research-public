@@ -1014,7 +1014,7 @@ describe("evaluateSystemStatus: QuantVPS containers", () => {
       ],
       ["Running, start time not reported; Docker reports an OOM kill", null],
       [
-        "Running, start time not reported (healthy); 0 restarts, 0 log error lines",
+        "Running (healthy), start time not reported; 0 restarts, 0 log error lines",
         null,
       ],
     ]);
@@ -1730,6 +1730,14 @@ describe("evaluateSystemStatus: IBKR monitor", () => {
       reason: "The IBKR gateway is connecting; the bridge retries",
       since: isoBefore(HOUR_MS),
       state: "degraded",
+    });
+    // The gateway state alone decides a disconnected row, so its start is `since`.
+    expect(
+      ibkrService({ connected: false, gateway: "disconnected" })
+    ).toMatchObject({
+      reason: "The IBKR gateway is disconnected; the bridge retries",
+      since: isoBefore(HOUR_MS),
+      state: "outage",
     });
     expect(
       ibkrService({ connected: false, gateway: "disconnected", since: null })

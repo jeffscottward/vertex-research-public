@@ -788,10 +788,14 @@ const classifyDeployContainer = (
       ? "no log read"
       : plural(container.logErrorLines, "log error line"),
   ].join(", ");
+  const health =
+    container.health ?? container.status ?? "health and status not reported";
   return {
     ...item,
     detail: clampText(
-      `${runningText} (${container.health ?? container.status ?? "health and status not reported"}); ${counters}`,
+      startedAt === null
+        ? `Running (${health}), start time not reported; ${counters}`
+        : `Running since ${utcMinuteText(startedAt)} (${health}); ${counters}`,
       280
     ),
     since: null,
