@@ -60,6 +60,14 @@
       "entry": ["drizzle.config.ts"],
       "drizzle": false
     },
+    "packages/effect-ui": {
+      // Verbatim third-party MIT compiled artifacts (Effect-TS/ui@77391ee; see NOTICE.md).
+      "ignore": ["vendor/**"]
+    },
+    "packages/effect-ui-kit": {
+      // Verbatim third-party MIT compiled artifacts (Effect-TS/ui@77391ee; see NOTICE.md).
+      "ignore": ["vendor/**"]
+    },
     "packages/jobs": {
       // Copied into the verifier container image and run there by Bun.
       "entry": ["verifier/runner.ts"]

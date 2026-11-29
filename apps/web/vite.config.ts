@@ -188,6 +188,10 @@ const CLIENT_OPTIMIZE_DEPS_INCLUDE = [
   "@tanstack/charts/react",
   "d3-scale",
   "klinecharts",
+  "@effect/ui",
+  "@effect/ui/html",
+  "@effect/ui-kit",
+  "effect",
 ] as const;
 const CLIENT_OPTIMIZE_DEPS_EXCLUDE = ["next/link"] as const;
 const SERVER_OPTIMIZE_DEPS_INCLUDE = [
@@ -218,10 +222,7 @@ export const keepFontFilesExternal = (filePath: string): false | undefined =>
   FONT_FILE_PATTERN.test(filePath) ? false : undefined;
 
 const environmentOptimizerPolicy = (): Plugin => ({
-  name: "darkfactory:environment-optimizer-policy",
-  enforce: "post",
   configEnvironment: {
-    order: "post",
     handler(name, environment) {
       if (name === "client") {
         environment.optimizeDeps = {
@@ -254,7 +255,10 @@ const environmentOptimizerPolicy = (): Plugin => ({
       // `upload_source_maps`, so production stack traces stay readable.
       environment.build = { ...environment.build, sourcemap: true };
     },
+    order: "post",
   },
+  enforce: "post",
+  name: "darkfactory:environment-optimizer-policy",
 });
 
 // The commit the bundle is built from, for the UI click log (apps/web/src/features/click-log).
@@ -285,6 +289,51 @@ export default defineConfig({
   define: {
     __VERTEX_BUILD_SHA__: JSON.stringify(buildSha),
   },
+  plugins: [
+    tailwindcss(),
+    vinext({
+      nextConfig: {
+        pageExtensions: ["tsx", "ts", "jsx", "js"],
+      },
+    }),
+    cloudflare({
+      ...(localDevelopment
+        ? {
+            configPath: join(localDirectory, "wrangler.jsonc"),
+            inspectorPort: false as const,
+            persistState: { path: join(localDirectory, "state") },
+            remoteBindings: false,
+            tunnel: false,
+          }
+        : {}),
+      ...(localNamed
+        ? {
+            configPath: join(localNamedDirectory, "wrangler.jsonc"),
+            inspectorPort: false as const,
+            persistState: { path: join(localNamedDirectory, "state") },
+            remoteBindings: false,
+            tunnel: false,
+          }
+        : {}),
+      // Self-hosted preview: no Workers inspector and no /__debug devtools page.
+      ...(selfHostedAllowedHosts === undefined
+        ? {}
+        : { inspectorPort: false as const, remoteBindings: false }),
+      viteEnvironment: {
+        childEnvironments: ["ssr"],
+        name: "rsc",
+      },
+    }),
+    environmentOptimizerPolicy(),
+  ],
+  preview: {
+    host,
+    ...(port === undefined ? {} : { port }),
+    strictPort: true,
+    ...(selfHostedAllowedHosts === undefined
+      ? {}
+      : { allowedHosts: selfHostedAllowedHosts }),
+  },
   resolve: {
     dedupe: [
       "react",
@@ -300,19 +349,19 @@ export default defineConfig({
     ...(localHttps === undefined
       ? {}
       : {
+          allowedHosts: ["localhost"],
+          fs: { deny: LOCAL_FS_DENY, strict: true },
           https: localHttps,
           open: false,
           origin: localAppUrl,
-          allowedHosts: ["localhost"],
-          fs: { strict: true, deny: LOCAL_FS_DENY },
         }),
     ...(localNamed
       ? {
+          allowedHosts: ["vertex.localhost"],
+          fs: { deny: LOCAL_FS_DENY, strict: true },
+          hmr: { clientPort: 80, host: "vertex.localhost", protocol: "ws" },
           open: false,
           origin: localNamedUrl,
-          allowedHosts: ["vertex.localhost"],
-          hmr: { protocol: "ws", host: "vertex.localhost", clientPort: 80 },
-          fs: { strict: true, deny: LOCAL_FS_DENY },
         }
       : {}),
     // Reduces dev transform latency; the native popover remains the SSR fallback.
@@ -323,49 +372,4 @@ export default defineConfig({
       ],
     },
   },
-  preview: {
-    host,
-    ...(port === undefined ? {} : { port }),
-    strictPort: true,
-    ...(selfHostedAllowedHosts === undefined
-      ? {}
-      : { allowedHosts: selfHostedAllowedHosts }),
-  },
-  plugins: [
-    tailwindcss(),
-    vinext({
-      nextConfig: {
-        pageExtensions: ["tsx", "ts", "jsx", "js"],
-      },
-    }),
-    cloudflare({
-      ...(localDevelopment
-        ? {
-            configPath: join(localDirectory, "wrangler.jsonc"),
-            inspectorPort: false as const,
-            remoteBindings: false,
-            tunnel: false,
-            persistState: { path: join(localDirectory, "state") },
-          }
-        : {}),
-      ...(localNamed
-        ? {
-            configPath: join(localNamedDirectory, "wrangler.jsonc"),
-            inspectorPort: false as const,
-            remoteBindings: false,
-            tunnel: false,
-            persistState: { path: join(localNamedDirectory, "state") },
-          }
-        : {}),
-      // Self-hosted preview: no Workers inspector and no /__debug devtools page.
-      ...(selfHostedAllowedHosts === undefined
-        ? {}
-        : { inspectorPort: false as const, remoteBindings: false }),
-      viteEnvironment: {
-        name: "rsc",
-        childEnvironments: ["ssr"],
-      },
-    }),
-    environmentOptimizerPolicy(),
-  ],
 });
