@@ -10,9 +10,9 @@ import {
   type SignalAlertTimeframeValue,
   signalAlertEvents,
   signalAlertRules,
-  users,
 } from "../schema/index.ts";
 import { type DatabaseExecutor, withTransaction } from "./client.ts";
+import { operatorOwnerCondition } from "./operator-owner.ts";
 
 // Owner signal alerts and watches (priceAlerts.signals.*). Every owner query is scoped by user id.
 // The condition document is validated by the oRPC contract before it is stored and again when it is
@@ -215,18 +215,11 @@ export const createSignalAlertRepository = (
       }),
 
     listActive: async (limit, operatorEmails) => {
-      const emails = [
-        ...new Set(
-          (operatorEmails ?? [])
-            .map((email) => email.trim().toLowerCase())
-            .filter((email) => email.length > 0)
-        ),
-      ];
-      if (emails.length === 0) return [];
-      const operatorOwner = sql`${signalAlertRules.userId} in (select ${users.id} from ${users} where ${users.status} = 'active' and ${users.emailVerified} = true and lower(${users.email}) in (${sql.join(
-        emails.map((email) => sql`${email}`),
-        sql`, `
-      )}))`;
+      const operatorOwner = operatorOwnerCondition(
+        signalAlertRules.userId,
+        operatorEmails
+      );
+      if (operatorOwner === null) return [];
       const rows = await database
         .select()
         .from(signalAlertRules)

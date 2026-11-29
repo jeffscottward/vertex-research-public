@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray } from "drizzle-orm";
 
 import {
   type PriceAlertDeliveryValue,
@@ -6,9 +6,9 @@ import {
   type PriceAlertRoleValue,
   type PriceAlertRuleRow,
   priceAlertRules,
-  users,
 } from "../schema/index.ts";
 import type { DatabaseExecutor } from "./client.ts";
+import { operatorOwnerCondition } from "./operator-owner.ts";
 
 // Owner price alert rules (priceAlerts.*). Every owner query is scoped by user id. A rule is active
 // until one evaluation reaches its level; trigger moves it to triggered exactly once (the update
@@ -168,18 +168,11 @@ export const createPriceAlertRepository = (
     // updated_at moves on every check and attempt, so ordering by it is a round robin: a rule
     // whose quote keeps failing goes to the back instead of blocking the rules behind it.
     listActive: async (limit, operatorEmails) => {
-      const emails = [
-        ...new Set(
-          (operatorEmails ?? [])
-            .map((email) => email.trim().toLowerCase())
-            .filter((email) => email.length > 0)
-        ),
-      ];
-      if (emails.length === 0) return [];
-      const operatorOwner = sql`${priceAlertRules.userId} in (select ${users.id} from ${users} where ${users.status} = 'active' and ${users.emailVerified} = true and lower(${users.email}) in (${sql.join(
-        emails.map((email) => sql`${email}`),
-        sql`, `
-      )}))`;
+      const operatorOwner = operatorOwnerCondition(
+        priceAlertRules.userId,
+        operatorEmails
+      );
+      if (operatorOwner === null) return [];
       const rows = await database
         .select()
         .from(priceAlertRules)
