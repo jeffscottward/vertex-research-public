@@ -35,17 +35,24 @@ const sectorByGics: ReadonlyMap<string, SectorKey> = new Map(
 
 export type MembershipRow = Readonly<{ symbol: string; sector: SectorKey }>;
 
+/** The text of a cell outside tags: every character from "<" to the next ">" is dropped. */
+const withoutTags = (text: string): string => {
+  let out = "";
+  let inTag = false;
+  for (const char of text) {
+    if (char === "<") inTag = true;
+    else if (char === ">") inTag = false;
+    else if (!inTag) out += char;
+  }
+  return out;
+};
+
 /**
- * Text of a wikitext cell: link labels instead of links, no tags. A "<" or ">" left after the tag
- * removal (a broken or nested tag) is removed too, so no tag text survives. The text is only
- * matched against symbol and sector patterns, never shown as HTML.
+ * Text of a wikitext cell: link labels instead of links, no tags. The text is only matched against
+ * symbol and sector patterns, never shown as HTML.
  */
 const cellText = (cell: string): string =>
-  cell
-    .replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/gu, "$1")
-    .replace(/<[^>]*>/gu, "")
-    .replace(/[<>]/gu, "")
-    .trim();
+  withoutTags(cell.replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/gu, "$1")).trim();
 
 /** Cells of one row: lines that start with "|" or "!", split on the double separator. */
 const rowCells = (row: string, marker: "|" | "!"): string[] =>
