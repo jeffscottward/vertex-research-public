@@ -80,8 +80,14 @@ vi.mock("../../../../server/request-scope.ts", () => ({
 }));
 // Inert Vertex stubs shaped as route.ts consumes them: no runtime options, no
 // extra context dependencies and no local setup service.
-vi.mock("@darkfactory/api/server", () => ({
+// The body limit helper is the real one: these tests cover the route's 413 answers.
+vi.mock("@darkfactory/api/server", async () => ({
   bridgeQuotesReaderFor: vi.fn(() => async () => null),
+  bufferBoundedRequest: (
+    await import(
+      "../../../../../../../packages/api/src/server/bounded-request-body.ts"
+    )
+  ).bufferBoundedRequest,
   createApiContext: mocks.createApiContext,
   createVertexLocalSetupService: vi.fn(() => undefined),
   createVertexPlatformRequestDependencies: vi.fn(() => ({

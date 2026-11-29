@@ -31,6 +31,8 @@ export {
   assistantToolsFor,
   createSessionProcedureCaller,
 } from "./assistant-runtime.ts";
+export type { BufferedBoundedRequest } from "./bounded-request-body.ts";
+export { bufferBoundedRequest } from "./bounded-request-body.ts";
 export type {
   ContactDeliveryPort,
   ContactDeliveryResult,
@@ -76,7 +78,11 @@ export {
 export { clearInstantBacktestCacheForTesting } from "./instant-backtest.ts";
 export { resolveJevConfig } from "./jev-client.ts";
 export { resolveMarketHistoryConfig } from "./market-data.ts";
-export type { CallProcedure, ProcedureResult } from "./mcp.ts";
+export type {
+  CallProcedure,
+  McpKeyCheckResult,
+  ProcedureResult,
+} from "./mcp.ts";
 export {
   handleMcpHttp,
   MCP_PROTOCOL_VERSIONS,

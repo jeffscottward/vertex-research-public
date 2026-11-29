@@ -80,6 +80,43 @@ describe("proxy", () => {
     expect(second.headers.get("Content-Security-Policy")).not.toBe(csp);
   });
 
+  it("keeps the strict frame, media and image sources when no external host is configured", () => {
+    vi.stubEnv("VERTEX_KB_CHAT_URL", "");
+    vi.stubEnv("VERTEX_ACADEMY_MEDIA_BASE_URL", "");
+    const csp = proxy(new NextRequest("http://app.test/dashboard")).headers.get(
+      "Content-Security-Policy"
+    );
+    vi.unstubAllEnvs();
+    expect(csp).toContain("; frame-src 'none'; media-src 'self'; ");
+    expect(csp).toContain("; img-src 'self' data:; ");
+    expect(csp).not.toContain("https:");
+  });
+
+  it("admits https frames, media and images when the hosts are configured, without naming them", () => {
+    vi.stubEnv("VERTEX_KB_CHAT_URL", "https://kb.example.test");
+    vi.stubEnv("VERTEX_ACADEMY_MEDIA_BASE_URL", "https://media.example.test");
+    const response = proxy(new NextRequest("http://app.test/dashboard"));
+    vi.unstubAllEnvs();
+    const csp = response.headers.get("Content-Security-Policy");
+    expect(csp).toContain("; frame-src https:; media-src 'self' https:; ");
+    expect(csp).toContain("; img-src 'self' data: https:; ");
+    expect(csp).not.toContain("example.test");
+    expect(
+      response.headers.get("x-middleware-request-content-security-policy")
+    ).toBe(csp);
+  });
+
+  it("treats an invalid configured host as not configured", () => {
+    vi.stubEnv("VERTEX_KB_CHAT_URL", "http://kb.example.test");
+    vi.stubEnv("VERTEX_ACADEMY_MEDIA_BASE_URL", "not a url");
+    const csp = proxy(new NextRequest("http://app.test/dashboard")).headers.get(
+      "Content-Security-Policy"
+    );
+    vi.unstubAllEnvs();
+    expect(csp).toContain("; frame-src 'none'; media-src 'self'; ");
+    expect(csp).not.toContain("https:");
+  });
+
   it("does not run for API, build asset or framework paths", () => {
     const [matcher] = config.matcher;
     const pattern = new RegExp(`^${matcher}$`, "u");

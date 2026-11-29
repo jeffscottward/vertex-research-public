@@ -1,12 +1,6 @@
 {
   "_comment": "Coverage ratchet (user decision, 2026-10-11). Each file listed here was below 100% when Vertex moved to TypeScript; its numbers are minimums that may only rise. Every file not listed must stay at 100%. Raise a file's numbers when its tests improve, and remove it when it reaches 100%. One exception (owner decision, 2026-11-11, ADR-017): after a proved pure-move split (bun run coverage:split-proof) the files after the split get the entries the command prints: the original file's minimums may fall only to those values, and everything else in this list is unchanged.",
   "files": {
-    "apps/web/src/app/api/mcp/route.ts": {
-      "lines": 0.0,
-      "branches": 100.0,
-      "functions": 0.0,
-      "statements": 0.0
-    },
     "apps/web/src/app/api/orpc/[...rest]/route.ts": {
       "lines": 79.43,
       "branches": 82.5,
@@ -470,10 +464,10 @@
       "statements": 96.69
     },
     "packages/api/src/server/mcp.ts": {
-      "lines": 97.87,
-      "branches": 90.95,
+      "lines": 100.0,
+      "branches": 96.31,
       "functions": 100.0,
-      "statements": 96.76
+      "statements": 98.93
     },
     "packages/api/src/server/native-evidence.test-support.ts": {
       "lines": 95.12,

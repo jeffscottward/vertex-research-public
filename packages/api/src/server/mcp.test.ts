@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 
 import { MARKET_NOTE_CONTEXT_HEADER } from "../market-notes.ts";
@@ -8,6 +9,7 @@ import {
   handleMcpMessage,
   listMcpTools,
   MCP_TOOLS,
+  type McpHttpOptions,
   presentBacktest,
   presentedApiKey,
   presentGexContext,
@@ -15,6 +17,7 @@ import {
   presentSweep,
   procedureResultFromResponse,
 } from "./mcp.ts";
+import { ASSISTANT_ONLY_TOOLS } from "./research-tools.ts";
 
 const ORIGIN = "http://vertex.localhost";
 
@@ -997,10 +1000,59 @@ describe("handleMcpMessage", () => {
 });
 
 describe("handleMcpHttp", () => {
-  const options = (call: CallProcedure = okCall()) => ({
+  const options = (
+    call: CallProcedure = okCall(),
+    authenticate: McpHttpOptions["authenticate"] = async () => "accepted"
+  ) => ({
     appOrigin: ORIGIN,
+    authenticate: vi.fn(authenticate),
     callerFor: vi.fn(() => call),
   });
+
+  // The zero high-water mark makes the stream pull only when the handler reads.
+  const chunkedPost = (
+    chunks: readonly string[],
+    onCancel: () => void,
+    headers: Record<string, string> = {},
+    onPull: () => void = () => undefined
+  ) => {
+    const encoder = new TextEncoder();
+    let index = 0;
+    return new Request(`${ORIGIN}/api/mcp`, {
+      body: new ReadableStream<Uint8Array>(
+        {
+          cancel: onCancel,
+          pull: (controller) => {
+            onPull();
+            const chunk = chunks[index];
+            index += 1;
+            if (chunk === undefined) {
+              controller.close();
+              return;
+            }
+            controller.enqueue(encoder.encode(chunk));
+          },
+        },
+        { highWaterMark: 0 }
+      ),
+      duplex: "half",
+      headers: {
+        "content-type": "application/json",
+        "x-api-key": "vrk_test",
+        ...headers,
+      },
+      method: "POST",
+    } as RequestInit);
+  };
+
+  const KEY_REQUIRED_BODY = {
+    error: {
+      code: -32_001,
+      message: "Agent API key required (x-api-key or Authorization: Bearer)",
+    },
+    id: null,
+    jsonrpc: "2.0",
+  };
 
   it("requires POST, a matching Origin and an agent key", async () => {
     expect(
@@ -1057,6 +1109,529 @@ describe("handleMcpHttp", () => {
     );
   });
 
+  it("answers 413 for a chunked body over the byte limit that has no content-length", async () => {
+    const onCancel = vi.fn();
+    const opts = options();
+    const megabyteChunk = "x".repeat(1024 * 1024);
+    const request = chunkedPost(
+      ['{"padding":"', megabyteChunk, "y", "never read"],
+      onCancel
+    );
+    expect(request.headers.has("content-length")).toBe(false);
+    const response = await handleMcpHttp(request, opts);
+    expect(response.status).toBe(413);
+    expect(await response.json()).toMatchObject({
+      error: { code: -32_000, message: "Request too large" },
+    });
+    expect(onCancel).toHaveBeenCalledTimes(1);
+    expect(opts.authenticate).not.toHaveBeenCalled();
+    return expect(opts.callerFor).not.toHaveBeenCalled();
+  });
+
+  it("answers 413 for a declared over-limit length and measures the body when the declared length is not all digits", async () => {
+    const onCancel = vi.fn();
+    const declared = await handleMcpHttp(
+      chunkedPost(["{}"], onCancel, {
+        "content-length": String(1024 * 1024 + 1),
+      }),
+      options()
+    );
+    expect(declared.status).toBe(413);
+    expect(onCancel).toHaveBeenCalledTimes(1);
+    const opts = options();
+    const measured = await handleMcpHttp(
+      chunkedPost(
+        [JSON.stringify({ id: 7, jsonrpc: "2.0", method: "ping" })],
+        vi.fn(),
+        { "content-length": "1e9" }
+      ),
+      opts
+    );
+    expect(measured.status).toBe(200);
+    return expect(await measured.json()).toEqual({
+      id: 7,
+      jsonrpc: "2.0",
+      result: {},
+    });
+  });
+
+  it("counts the body limit in bytes", async () => {
+    // 400,000 three-byte characters: under the limit in characters, over it in bytes.
+    const response = await handleMcpHttp(
+      chunkedPost(['"', "€".repeat(400_000), '"'], vi.fn()),
+      options()
+    );
+    return expect(response.status).toBe(413);
+  });
+
+  // A tool call that is forwarded: a request with an id that names a registered tool, is not
+  // assistant-only and has valid arguments. The procedure layer verifies the key for it.
+  const FORWARDED = {
+    id: 9,
+    jsonrpc: "2.0",
+    method: "tools/call",
+    params: { arguments: { limit: 5 }, name: "tasks_list" },
+  };
+  // Every other kind of message: this module answers it by itself (or answers nothing).
+  const LOCAL_MESSAGES: ReadonlyArray<readonly [string, unknown]> = [
+    [
+      "initialize",
+      {
+        id: 1,
+        jsonrpc: "2.0",
+        method: "initialize",
+        params: { protocolVersion: "2025-06-18" },
+      },
+    ],
+    ["ping", { id: 1, jsonrpc: "2.0", method: "ping" }],
+    ["tools/list", { id: 1, jsonrpc: "2.0", method: "tools/list" }],
+    ["an unknown method", { id: 1, jsonrpc: "2.0", method: "resources/list" }],
+    ["a notification", { jsonrpc: "2.0", method: "notifications/initialized" }],
+    [
+      "a tool call sent as a notification",
+      { jsonrpc: "2.0", method: "tools/call", params: FORWARDED.params },
+    ],
+    [
+      "a call of an unknown tool",
+      {
+        id: 1,
+        jsonrpc: "2.0",
+        method: "tools/call",
+        params: { arguments: {}, name: "no_such_tool" },
+      },
+    ],
+    [
+      "a call of an assistant-only tool",
+      {
+        id: 1,
+        jsonrpc: "2.0",
+        method: "tools/call",
+        params: { arguments: {}, name: ASSISTANT_ONLY_TOOLS[0] },
+      },
+    ],
+    [
+      "a tool call with invalid arguments",
+      {
+        id: 1,
+        jsonrpc: "2.0",
+        method: "tools/call",
+        params: { arguments: { limit: "many" }, name: "tasks_list" },
+      },
+    ],
+    [
+      "a tool call without a tool name",
+      { id: 1, jsonrpc: "2.0", method: "tools/call", params: { name: 7 } },
+    ],
+    [
+      "a tool call without params",
+      { id: 1, jsonrpc: "2.0", method: "tools/call" },
+    ],
+    ["a tool call with an invalid id", { ...FORWARDED, id: { nested: true } }],
+    ["a message of another protocol version", { ...FORWARDED, jsonrpc: "1.0" }],
+    ["a message without a method", { id: 1, jsonrpc: "2.0" }],
+    ["a message that is not an object", 42],
+    ["a null message", null],
+  ];
+
+  it("reads and parses the body before the key check and checks the key once", async () => {
+    const order: string[] = [];
+    const opts = options(okCall(), async (apiKey) => {
+      order.push(`authenticate:${apiKey}`);
+      return "accepted";
+    });
+    const response = await handleMcpHttp(
+      chunkedPost(
+        [JSON.stringify({ id: 1, jsonrpc: "2.0", method: "ping" })],
+        vi.fn(),
+        {},
+        () => order.push("body")
+      ),
+      opts
+    );
+    expect(response.status).toBe(200);
+    expect(order.at(0)).toBe("body");
+    expect(order.at(-1)).toBe("authenticate:vrk_test");
+    return expect(opts.authenticate).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves the body unread when no key is presented", async () => {
+    const onPull = vi.fn();
+    const opts = options();
+    const response = await handleMcpHttp(
+      chunkedPost(
+        [JSON.stringify(FORWARDED)],
+        vi.fn(),
+        { "x-api-key": "" },
+        onPull
+      ),
+      opts
+    );
+    expect(response.status).toBe(401);
+    expect(onPull).not.toHaveBeenCalled();
+    return expect(opts.authenticate).not.toHaveBeenCalled();
+  });
+
+  it("answers a body that cannot be parsed and a batch of a refused size without a key check", async () => {
+    const opts = options(okCall(), async () => "rejected");
+    const statuses = [
+      (await handleMcpHttp(post("{not json"), opts)).status,
+      (await handleMcpHttp(post([]), opts)).status,
+      (
+        await handleMcpHttp(
+          post(Array.from({ length: 21 }, () => FORWARDED)),
+          opts
+        )
+      ).status,
+    ];
+    expect(statuses).toEqual([400, 400, 400]);
+    expect(opts.authenticate).not.toHaveBeenCalled();
+    return expect(opts.callerFor).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["one forwarded tool call", FORWARDED, 1],
+    ["a batch of forwarded tool calls", [FORWARDED, FORWARDED, FORWARDED], 3],
+    [
+      "a batch of the largest size",
+      Array.from({ length: 20 }, () => FORWARDED),
+      20,
+    ],
+  ])(
+    "never checks the key for %s: the procedure layer verifies it on each call",
+    async (_label, body, calls) => {
+      // The injected check would refuse; it is not asked.
+      const call = okCall();
+      const opts = options(call, async () => "rejected");
+      const response = await handleMcpHttp(post(body), opts);
+      expect(response.status).toBe(200);
+      expect(opts.authenticate).not.toHaveBeenCalled();
+      expect(opts.callerFor).toHaveBeenCalledTimes(1);
+      expect(opts.callerFor).toHaveBeenCalledWith("vrk_test");
+      expect(call).toHaveBeenCalledTimes(calls);
+      return expect(call).toHaveBeenCalledWith("agentOps/tasks/list", {
+        limit: 5,
+      });
+    }
+  );
+
+  it("forwards a tool call without arguments as an empty input, without a key check", async () => {
+    const call = okCall();
+    const opts = options(call);
+    const response = await handleMcpHttp(
+      post({
+        id: 3,
+        jsonrpc: "2.0",
+        method: "tools/call",
+        params: { name: "tasks_list" },
+      }),
+      opts
+    );
+    expect(response.status).toBe(200);
+    expect(opts.authenticate).not.toHaveBeenCalled();
+    return expect(call).toHaveBeenCalledWith("agentOps/tasks/list", {});
+  });
+
+  it("returns the procedure layer's refusal of a forwarded tool call as that call's result", async () => {
+    const refusing = vi.fn(async () => ({
+      code: "UNAUTHORIZED",
+      message: "Authentication required",
+      ok: false as const,
+      status: 401,
+    })) as unknown as CallProcedure;
+    const opts = options(refusing);
+    const response = await handleMcpHttp(post(FORWARDED), opts);
+    expect(opts.authenticate).not.toHaveBeenCalled();
+    expect(response.status).toBe(200);
+    return expect(await response.json()).toEqual({
+      id: 9,
+      jsonrpc: "2.0",
+      result: {
+        content: [
+          { text: "UNAUTHORIZED (401): Authentication required", type: "text" },
+        ],
+        isError: true,
+      },
+    });
+  });
+
+  it.each(LOCAL_MESSAGES)(
+    "checks the key exactly once for a request that holds %s",
+    async (_label, message) => {
+      // This module answers the message without a procedure call...
+      const direct = okCall();
+      await handleMcpMessage(message, direct);
+      expect(direct).not.toHaveBeenCalled();
+      // ...so the request needs the key check: alone, and next to forwarded tool calls.
+      const alone = options();
+      await handleMcpHttp(post(message), alone);
+      expect(alone.authenticate).toHaveBeenCalledTimes(1);
+      expect(alone.authenticate).toHaveBeenCalledWith("vrk_test");
+      const mixed = options();
+      await handleMcpHttp(
+        post([FORWARDED, message, message, FORWARDED]),
+        mixed
+      );
+      return expect(mixed.authenticate).toHaveBeenCalledTimes(1);
+    }
+  );
+
+  it.each(LOCAL_MESSAGES)(
+    "answers 401 and nothing else for a rejected key and a request that holds %s",
+    async (_label, message) => {
+      const call = okCall();
+      const opts = options(call, async () => "rejected");
+      const response = await handleMcpHttp(
+        post([FORWARDED, message], { "x-api-key": "vrk_unknown" }),
+        opts
+      );
+      expect(opts.authenticate).toHaveBeenCalledWith("vrk_unknown");
+      expect(response.status).toBe(401);
+      expect(response.headers.get("www-authenticate")).toBe(
+        'Bearer realm="vertex-research"'
+      );
+      expect(await response.json()).toEqual(KEY_REQUIRED_BODY);
+      expect(opts.callerFor).not.toHaveBeenCalled();
+      return expect(call).not.toHaveBeenCalled();
+    }
+  );
+
+  // The methods that the message handler names, read from its source. Each one is sent as a bare
+  // request: when the handler answers it without a procedure call, the HTTP entry must check the
+  // key. A method added to the handler later is covered here without a new row.
+  const handledMethods = (): string[] => {
+    const source = readFileSync(new URL("./mcp.ts", import.meta.url), "utf8");
+    const start = source.indexOf("const planMcpMessage = ");
+    const end = source.indexOf("export const handleMcpMessage = ");
+    expect(start).toBeGreaterThan(0);
+    expect(end).toBeGreaterThan(start);
+    return [
+      ...source.slice(start, end).matchAll(/^\s*case "([^"]+)": \{$/gmu),
+    ].map((match) => String(match[1]));
+  };
+
+  it("checks the key for every method that the message handler answers without a procedure call", async () => {
+    const methods = handledMethods();
+    expect(methods).toEqual(["initialize", "ping", "tools/list", "tools/call"]);
+    for (const method of [...methods, "a/method/of/the/default/branch"]) {
+      for (const params of [undefined, {}, FORWARDED.params]) {
+        const message = { id: 1, jsonrpc: "2.0", method, params };
+        const direct = okCall();
+        await handleMcpMessage(message, direct);
+        const opts = options();
+        await handleMcpHttp(post(message), opts);
+        // Exactly one of the two verifies the key: the procedure call or the key check.
+        expect([
+          method,
+          direct.mock.calls.length,
+          opts.authenticate.mock.calls.length,
+        ]).toEqual(
+          direct.mock.calls.length === 1 ? [method, 1, 0] : [method, 0, 1]
+        );
+      }
+    }
+    return expect(
+      LOCAL_MESSAGES.filter(
+        ([, message]) =>
+          typeof message === "object" &&
+          message !== null &&
+          "id" in message &&
+          "method" in message &&
+          methods.includes(String(message.method))
+      ).length
+    ).toBeGreaterThanOrEqual(methods.length);
+  });
+
+  it("answers a rejected key exactly as a missing key", async () => {
+    const ping = { id: 1, jsonrpc: "2.0", method: "ping" };
+    const missing = await handleMcpHttp(post(ping, {}), options());
+    const rejected = await handleMcpHttp(
+      post(ping),
+      options(okCall(), async () => "rejected")
+    );
+    const answers = await Promise.all(
+      [missing, rejected].map(async (response) => ({
+        body: await response.json(),
+        headers: Object.fromEntries(response.headers),
+        status: response.status,
+      }))
+    );
+    expect(answers[0]).toEqual({
+      body: KEY_REQUIRED_BODY,
+      headers: {
+        "cache-control": "no-store",
+        "content-type": "application/json",
+        "www-authenticate": 'Bearer realm="vertex-research"',
+      },
+      status: 401,
+    });
+    return expect(answers[1]).toEqual(answers[0]);
+  });
+
+  // One row per key check outcome that is not "accepted". The request is a batch that names every
+  // method, so an answered method would show as a result entry.
+  const EVERY_METHOD = [
+    { id: 1, jsonrpc: "2.0", method: "initialize" },
+    { id: 2, jsonrpc: "2.0", method: "ping" },
+    { id: 3, jsonrpc: "2.0", method: "tools/list" },
+    {
+      id: 4,
+      jsonrpc: "2.0",
+      method: "tools/call",
+      params: { arguments: {}, name: "tasks_list" },
+    },
+  ];
+  const JSON_HEADERS = {
+    "cache-control": "no-store",
+    "content-type": "application/json",
+  };
+  const refusalBody = (message: string) => ({
+    error: { code: -32_000, message },
+    id: null,
+    jsonrpc: "2.0",
+  });
+  const FORBIDDEN = {
+    body: refusalBody("Operator access required"),
+    headers: JSON_HEADERS,
+    status: 403,
+  };
+  const RATE_LIMITED = {
+    body: refusalBody("Agent API key rate limit exceeded"),
+    headers: JSON_HEADERS,
+    status: 429,
+  };
+  const CHECK_FAILED = {
+    body: refusalBody("Agent API key check failed; retry later"),
+    headers: { ...JSON_HEADERS, "retry-after": "5" },
+    status: 503,
+  };
+  const otherResult = (value: unknown): McpHttpOptions["authenticate"] =>
+    (() => Promise.resolve(value)) as McpHttpOptions["authenticate"];
+  type ExpectedAnswer = Readonly<{
+    body: unknown;
+    headers: Readonly<Record<string, string>>;
+    status: number;
+  }>;
+  const keyChecks: ReadonlyArray<
+    readonly [string, McpHttpOptions["authenticate"], ExpectedAnswer]
+  > = [
+    [
+      "a valid key whose owner may not use the endpoint with 403 and no key challenge",
+      async () => "forbidden",
+      FORBIDDEN,
+    ],
+    [
+      "a rate-limited key with 429 and no retry-after",
+      async () => "rate-limited",
+      RATE_LIMITED,
+    ],
+    [
+      "a failed key check with 503 and retry-after",
+      async () => "check-failed",
+      CHECK_FAILED,
+    ],
+    [
+      "a key check that rejects with 503",
+      async () => {
+        throw new Error("key store unavailable");
+      },
+      CHECK_FAILED,
+    ],
+    [
+      "a key check that throws before it returns a promise with 503",
+      () => {
+        throw new Error("key store unavailable");
+      },
+      CHECK_FAILED,
+    ],
+    ["a key check that returns true with 503", otherResult(true), CHECK_FAILED],
+    [
+      "a key check that returns another word with 503",
+      otherResult("ok"),
+      CHECK_FAILED,
+    ],
+    [
+      "a key check that returns nothing with 503",
+      otherResult(undefined),
+      CHECK_FAILED,
+    ],
+  ];
+
+  it.each(keyChecks)(
+    "answers %s and answers no method",
+    async (_label, authenticate, expected) => {
+      const call = okCall();
+      const opts = options(call, authenticate);
+      const response = await handleMcpHttp(post(EVERY_METHOD), opts);
+      expect({
+        body: await response.json(),
+        headers: Object.fromEntries(response.headers),
+        status: response.status,
+      }).toEqual(expected);
+      expect(opts.authenticate).toHaveBeenCalledTimes(1);
+      expect(opts.callerFor).not.toHaveBeenCalled();
+      return expect(call).not.toHaveBeenCalled();
+    }
+  );
+
+  it("answers a forbidden key with the operator message of the procedure layer", async () => {
+    const declared =
+      /^const OPERATOR_ACCESS_REQUIRED_MESSAGE = "([^"]+)";$/mu.exec(
+        readFileSync(new URL("./operator-access.ts", import.meta.url), "utf8")
+      )?.[1];
+    expect(declared).toBeDefined();
+    const response = await handleMcpHttp(
+      post({ id: 1, jsonrpc: "2.0", method: "ping" }),
+      options(okCall(), async () => "forbidden")
+    );
+    return expect(await response.json()).toEqual(refusalBody(String(declared)));
+  });
+
+  it("answers every method of the same batch for an accepted key", async () => {
+    const call = okCall();
+    const response = await handleMcpHttp(
+      chunkedPost([JSON.stringify(EVERY_METHOD)], vi.fn()),
+      options(call)
+    );
+    expect(response.status).toBe(200);
+    const answered: unknown = await response.json();
+    expect(Array.isArray(answered) ? answered.length : 0).toBe(4);
+    return expect(call).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not check a key when none is presented or the origin is refused", async () => {
+    const opts = options();
+    await handleMcpHttp(
+      post({ id: 1, jsonrpc: "2.0", method: "ping" }, {}),
+      opts
+    );
+    await handleMcpHttp(
+      post(
+        { id: 1, jsonrpc: "2.0", method: "ping" },
+        { origin: "https://other.test", "x-api-key": "k" }
+      ),
+      opts
+    );
+    return expect(opts.authenticate).not.toHaveBeenCalled();
+  });
+
+  it("refuses an empty batch and a batch over the message limit", async () => {
+    const ping = { id: 1, jsonrpc: "2.0", method: "ping" };
+    const empty = await handleMcpHttp(post([]), options());
+    const oversize = await handleMcpHttp(
+      post(Array.from({ length: 21 }, () => ping)),
+      options()
+    );
+    const notificationsOnly = await handleMcpHttp(
+      post([{ jsonrpc: "2.0", method: "notifications/initialized" }]),
+      options()
+    );
+    return expect([
+      empty.status,
+      oversize.status,
+      notificationsOnly.status,
+    ]).toEqual([400, 400, 202]);
+  });
+
   return it("reads the key from x-api-key first, then a bearer token", () => {
     expect(
       presentedApiKey(
@@ -1087,6 +1662,10 @@ describe("procedureResultFromResponse", () =>
         )
       )
     ).toEqual({ code: "FORBIDDEN", message: "no", ok: false, status: 403 });
+    // A success answer without a `json` value has the value null.
+    expect(
+      await procedureResultFromResponse(Response.json({ meta: [] }))
+    ).toEqual({ ok: true, value: null });
     return expect(
       await procedureResultFromResponse(new Response("x", { status: 502 }))
     ).toEqual({ code: "ERROR", message: "HTTP 502", ok: false, status: 502 });
