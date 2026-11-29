@@ -113,6 +113,16 @@ describe("planRatchet", () => {
     );
     expect(plan).toEqual({ changes: [], files: {}, unmeasured: [] });
   });
+  it("removes a file whose old and measured values reach 100% together", () => {
+    const plan = planRatchet(
+      { "a.ts": minimums(90, 100, 100, 100) },
+      new Map([["a.ts", minimums(100, 95, 100, 100)]])
+    );
+    expect(plan.files).toEqual({});
+    expect(plan.changes).toEqual([
+      { kind: "remove", file: "a.ts", before: minimums(90, 100, 100, 100) },
+    ]);
+  });
 });
 
 describe("formatBaseline", () => {

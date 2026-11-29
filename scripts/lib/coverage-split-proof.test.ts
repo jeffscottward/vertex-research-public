@@ -837,9 +837,57 @@ describe("runCoverageSplitProof", () => {
     const result = await prove({ changed: [...CHANGED, "src/other.ts"] });
 
     expect(result.problems).toEqual([
-      "src/other.ts changed: a split changes only src/a.tsx, src/part.ts, src/shape.ts, src/view.tsx, scripts/ci/coverage-baseline.json",
+      "src/other.ts changed: a split changes only src/a.tsx, src/part.ts, src/shape.ts, src/view.tsx, scripts/ci/coverage-baseline.json and the COVERAGE_RATCHET_LIMIT line of scripts/ci/test-invariants.test.ts",
     ]);
     expect(result.code).toBe(1);
+  });
+
+  describe("ratchet list limit", () => {
+    const INVARIANTS = "scripts/ci/test-invariants.test.ts";
+    const invariants = (limit: string, extra = "") =>
+      `import x from "y";\n// Lower only.\n${limit}\n${extra}expect(x).toBe(1);\n`;
+    const limitSplit = (head: string) =>
+      prove({
+        base: { [INVARIANTS]: invariants("const COVERAGE_RATCHET_LIMIT = 2;") },
+        head: { [INVARIANTS]: head },
+        changed: [...CHANGED, INVARIANTS],
+      });
+
+    it("accepts a limit raised to the number of entries after the split", async () => {
+      const result = await limitSplit(
+        invariants("const COVERAGE_RATCHET_LIMIT = 4;")
+      );
+
+      expect(result.problems).toEqual([]);
+      expect(result.output.at(-1)).toBe("Result: PROVED");
+      expect(result.gitCalls.slice(-2)).toEqual([
+        ["show", `main:${INVARIANTS}`],
+        ["show", `HEAD:${INVARIANTS}`],
+      ]);
+      expect(result.code).toBe(0);
+    });
+
+    it("rejects another limit and any other change to the file", async () => {
+      const result = await limitSplit(
+        invariants("const COVERAGE_RATCHET_LIMIT = 9;", "it.skip();\n")
+      );
+
+      expect(result.problems).toEqual([
+        `${INVARIANTS} changed outside the line const COVERAGE_RATCHET_LIMIT = <n>;`,
+        `${INVARIANTS}: COVERAGE_RATCHET_LIMIT is 9 and must be 4, the number of baseline entries after the split`,
+      ]);
+      expect(result.code).toBe(1);
+    });
+
+    it("rejects a file without the limit line", async () => {
+      const result = await limitSplit(invariants("// no limit"));
+
+      expect(result.problems).toEqual([
+        `${INVARIANTS} changed outside the line const COVERAGE_RATCHET_LIMIT = <n>;`,
+        `${INVARIANTS}: COVERAGE_RATCHET_LIMIT is missing and must be 4, the number of baseline entries after the split`,
+      ]);
+      expect(result.code).toBe(1);
+    });
   });
 
   describe("moved statements", () => {

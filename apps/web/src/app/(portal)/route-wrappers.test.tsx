@@ -131,7 +131,7 @@ describe("portal route wrappers", () => {
     expect(html(AssistantPage)).toContain("data-assistant-page");
   });
 
-  it("links the strategy library to the academy without prefetch", () => {
+  it("links the strategy library to the academy lessons", () => {
     const markup = html(LibraryPage);
     expect(markup).toMatch(/<a[^>]*href="\/academy"/u);
     expect(markup).toContain("Academy lessons");

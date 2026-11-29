@@ -95,16 +95,18 @@ export const planRatchet = (
       next[file] = before;
       continue;
     }
-    if (METRICS.every((metric) => coverage[metric] === 100)) {
-      changes.push({ before, file, kind: "remove" });
-      continue;
-    }
     const after = Object.fromEntries(
       METRICS.map((metric) => [
         metric,
         Math.max(before[metric], coverage[metric]),
       ])
     ) as Minimums;
+    // The full run meets every old minimum, so it is at least `after`. When
+    // `after` is 100% on all four measures, the file is at 100%.
+    if (METRICS.every((metric) => after[metric] === 100)) {
+      changes.push({ before, file, kind: "remove" });
+      continue;
+    }
     next[file] = after;
     if (METRICS.some((metric) => after[metric] !== before[metric])) {
       changes.push({ after, before, file, kind: "raise" });

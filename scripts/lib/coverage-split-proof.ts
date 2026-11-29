@@ -68,6 +68,9 @@ import { required } from "./required.ts";
 //    original file equal the sums over the files after the split. The
 //    baseline entries of the files after the split are the values the command
 //    prints, and every other part of the baseline is unchanged.
+// 7. Limit: the split may change one line of scripts/ci/test-invariants.test.ts,
+//    `const COVERAGE_RATCHET_LIMIT = <n>;`, and only to the number of
+//    baseline entries after the split (the limit equals the list length).
 //
 // The coverage summaries are supplied by the caller; the reviewer reruns the
 // command with summaries from their own `bun run verify:coverage` runs.
@@ -88,6 +91,8 @@ const USAGE =
 
 const TARGET_BRANCH = "origin/vertex/rebuild-darkfactory-20260921";
 const BASELINE = "scripts/ci/coverage-baseline.json";
+const INVARIANTS = "scripts/ci/test-invariants.test.ts";
+const LIMIT_LINE = /^const COVERAGE_RATCHET_LIMIT = (\d+);$/mu;
 
 // The key order of an entry in scripts/ci/coverage-baseline.json.
 const METRICS = ["lines", "branches", "functions", "statements"] as const;
@@ -1197,23 +1202,25 @@ const parseOptions = (arguments_: readonly string[]): Options => {
   };
 };
 
-/** Changed files, new files that exist at the base, files in another folder. */
+/** Changed files, new files that exist at the base, files in another folder; and the changed files. */
 const treeProblems = async (
   options: Options,
   base: string,
   git: CoverageSplitProofDependencies["git"]
-): Promise<string[]> => {
+): Promise<Readonly<{ problems: string[]; changed: string[] }>> => {
   const { from, to } = options;
   const allowed = [from, ...to, BASELINE];
   const changed = required(
     await git(["diff", "--name-only", "--no-renames", `${base}..HEAD`]),
     `the files changed between ${base} and HEAD`
-  );
-  const problems = changed
+  )
     .split("\n")
-    .filter((path) => path !== "" && !allowed.includes(path))
+    .filter((path) => path !== "");
+  const problems = changed
+    .filter((path) => !allowed.includes(path) && path !== INVARIANTS)
     .map(
-      (path) => `${path} changed: a split changes only ${allowed.join(", ")}`
+      (path) =>
+        `${path} changed: a split changes only ${allowed.join(", ")} and the COVERAGE_RATCHET_LIMIT line of ${INVARIANTS}`
     );
   for (const path of to) {
     if (posix.dirname(path) !== posix.dirname(from)) {
@@ -1242,6 +1249,27 @@ const treeProblems = async (
       );
     }
   }
+  return { problems, changed };
+};
+
+/** The ratchet list limit, the one line of INVARIANTS a split may change. */
+const limitProblems = (
+  before: string,
+  after: string,
+  entries: number
+): string[] => {
+  const problems: string[] = [];
+  if (before.replace(LIMIT_LINE, "") !== after.replace(LIMIT_LINE, "")) {
+    problems.push(
+      `${INVARIANTS} changed outside the line const COVERAGE_RATCHET_LIMIT = <n>;`
+    );
+  }
+  const limit = LIMIT_LINE.exec(after)?.[1];
+  if (limit !== String(entries)) {
+    problems.push(
+      `${INVARIANTS}: COVERAGE_RATCHET_LIMIT is ${limit ?? "missing"} and must be ${entries}, the number of baseline entries after the split`
+    );
+  }
   return problems;
 };
 
@@ -1261,7 +1289,7 @@ const prove = async (
     await git(["rev-parse", "--verify", `${ref}^{commit}`]),
     `the commit ${ref}`
   ).trim();
-  const problems = await treeProblems(options, base, git);
+  const { problems, changed } = await treeProblems(options, base, git);
   if (
     (await git(["merge-base", "--is-ancestor", base, "HEAD"])) === undefined
   ) {
@@ -1352,13 +1380,20 @@ const prove = async (
   }
   const baseline = async (commit: string): Promise<Baseline> =>
     JSON.parse(await show(commit, BASELINE)) as Baseline;
+  const baselineBefore = await baseline(base);
+  const baselineAfter = await baseline("HEAD");
   problems.push(
-    ...baselineProblems(
-      await baseline(base),
-      await baseline("HEAD"),
-      coverageAfter
-    )
+    ...baselineProblems(baselineBefore, baselineAfter, coverageAfter)
   );
+  if (changed.includes(INVARIANTS)) {
+    problems.push(
+      ...limitProblems(
+        await show(base, INVARIANTS),
+        await show("HEAD", INVARIANTS),
+        Object.keys(baselineAfter.files).length
+      )
+    );
+  }
 
   if (problems.length === 0) {
     output("Result: PROVED");
