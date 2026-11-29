@@ -218,8 +218,8 @@ const recordFailure = (
 };
 
 /**
- * Reads one member and returns its rows: sessions from its first day on the list (any session for a
- * member of the first accepted list) to the target. Null when the read failed (counted in `tally`).
+ * Reads one member and returns its rows: sessions from the later of its first day on the list and
+ * the oldest calendar column (the oldest column for a member of the first accepted list) to the target. Null when the read failed (counted in `tally`).
  */
 const readMember = async (
   member: SectorBreadthMemberRecord,

@@ -45,7 +45,7 @@ The data comes from two free public sources: the Wikipedia list of S&P 500 compa
 1. The card shows 11 sector rows by 65 session columns (the 65 NYSE sessions ending at T). Fewer columns never appear; sessions without data show as gaps.
 2. Every cell is one of: a number with its colour band (`ok`), or a hatched gap with a text that gives the counts (`low-coverage` or `no-data`).
 3. The card shows the data date, the member-list date and a freshness state (`current`, `pending`, `stale`), and the last run's status.
-4. A cell's `above`, `eligible` and value can be recomputed by hand from stored rows with the same population rule. SMA20 itself can be recomputed from stored closes only for launch-backfill sessions, because later rows come from different fetches (see [Why rows are frozen](#why-rows-are-frozen)).
+4. A cell's `above`, `eligible` and value can be recomputed by hand from stored rows with the same population rule. SMA20 itself can be recomputed from stored closes only for launch-backfill sessions, from the 20th stored session on, because later rows come from different fetches (see [Why rows are frozen](#why-rows-are-frozen)).
 5. The daily data path makes at most one Yahoo request per due member per run, and its outcome never changes the exit code of the sector-rotation scheduler run.
 6. 100% line, branch, function and statement coverage on every new non-test TypeScript source file, and every gate of `bun run verify:prepush`.
 
@@ -133,7 +133,7 @@ QuantVPS timer 16:50 / 18:40 New York time, weekdays (existing unit vertex-secto
        a. member list: at most one accepted or rejected Wikipedia read per New York day, gated
        b. T = newest session whose close + 30 min has passed (nyse-calendar.ts)
        c. due members = active members without a row for T; fetch each (Yahoo chart, 6mo)
-       d. per member: rows for every session of that one fetch with a chart close and a defined SMA20,
+       d. per member: rows for the 65 calendar sessions (from `first_seen_on` for a later member) with a chart close and a defined SMA20,
           inside the member's population window → insert-once
        e. status row: last run time, status and summary
              ▼
@@ -576,7 +576,7 @@ export const footerText = (calendar: SectorBreadthCalendar): string;
 - **Build and static checks**: `bun run check`; `bun run verify:prepush` (format, lint, typecheck, docs, OpenAPI, unit, contract and operations tests).
 - **Coverage**: 100% on every new non-test TypeScript source file; the per-file gate of `bun run verify:coverage` (run by CI) enforces it for files outside `scripts/ci/coverage-baseline.json`.
 - **Integration**: `bun run db:test:up && bun run test:integration` applies the migration to an isolated Postgres.
-- **Real data (hand check)**: after deploy, one `sectorBreadth.collect` call with the write key (the first run writes the 6-month backfill). Choose 2 sectors and 2 sessions: one before and one on or after the launch session. For each, run the population query by hand on `sector_breadth_member_days` and `sector_breadth_members`. Pass: `above`, `eligible` and `members` equal the page's counts and the value equals `Math.round(100 × above ÷ eligible)`. For the backfilled session, recompute SMA20 for 3 members from their stored closes; pass: equal within 1e-9.
+- **Real data (hand check)**: after deploy, one `sectorBreadth.collect` call with the write key (the first run writes the 65 calendar sessions). Choose 2 sectors and 2 sessions: one before and one on or after the launch session. For each, run the population query by hand on `sector_breadth_member_days` and `sector_breadth_members`. Pass: `above`, `eligible` and `members` equal the page's counts and the value equals `Math.round(100 × above ÷ eligible)`. For the backfilled session, recompute SMA20 for 3 members from their stored closes; pass: equal within 1e-9.
 - **Browser**: headless Chrome on the rig against the deployed page, dark mode, 375, 768 and 1440 px. Pass: 65 columns; the newest column visible after load; no horizontal page overflow; legend and footer present; one gap cell (if any) has its aria-label; light and dark text on every band readable by a manual check recorded in the job receipt.
 
 --------------------------------------------------------------------------------
