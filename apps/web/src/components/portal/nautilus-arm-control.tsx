@@ -9,6 +9,7 @@ import { Button, StatusBadge } from "@darkfactory/ui";
 import { ShieldCheck, ShieldOff } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
+import { type ApiFailure, describeApiFailure } from "./api-failure.ts";
 import {
   createBrowserNautilusArmGateway,
   type NautilusArmGateway,
@@ -20,10 +21,6 @@ import {
   reasonProblem,
   UNREACHABLE_BADGE,
 } from "./nautilus-arm-model.ts";
-import {
-  describePortfolioMonitorFailure,
-  type PortfolioMonitorFailure,
-} from "./portfolio-monitor-client.ts";
 
 // Nautilus node arm switch (Mission control, operator view). Owner decision 2026-10-30: the node runs
 // 24/7 and is disarmed by default. Arm opens a dialog: typed reason, the owner's password and the exact
@@ -46,7 +43,7 @@ export type NautilusArmModel = Readonly<{
   status: NautilusArmStatusOutput | null;
   // The last badge other than "unknown" this page saw; null when none yet.
   lastConfirmed: NautilusConfirmed | null;
-  failure: PortfolioMonitorFailure | null;
+  failure: ApiFailure | null;
   hidden: boolean;
   dialogOpen: boolean;
   reason: string;
@@ -63,7 +60,7 @@ export type NautilusArmModel = Readonly<{
 }>;
 
 const failureText = (error: unknown, action: "arm" | "disarm"): string => {
-  const described = describePortfolioMonitorFailure(error);
+  const described = describeApiFailure(error);
   // A refused password is FORBIDDEN too; show the server's own message, not "Operator access required".
   const raw = (error as { message?: unknown } | null | undefined)?.message;
   const reason = `${described.code}: ${typeof raw === "string" && raw !== "" ? raw : described.message}`;
@@ -83,7 +80,7 @@ export const useNautilusArm = ({
   const [lastConfirmed, setLastConfirmed] = useState<NautilusConfirmed | null>(
     null
   );
-  const [failure, setFailure] = useState<PortfolioMonitorFailure | null>(null);
+  const [failure, setFailure] = useState<ApiFailure | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [reason, setReason] = useState("");
   const [password, setPassword] = useState("");
@@ -107,7 +104,7 @@ export const useNautilusArm = ({
         setFailure(null);
       } catch (caught) {
         if (!alive) return;
-        const described = describePortfolioMonitorFailure(caught);
+        const described = describeApiFailure(caught);
         setFailure(described);
         if (SILENT_FAILURES[described.kind]) return;
       }

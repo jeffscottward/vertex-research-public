@@ -10,10 +10,7 @@ import { RotateCcw } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
 import { statusTime } from "../status-time.ts";
-import {
-  describePortfolioMonitorFailure,
-  type PortfolioMonitorFailure,
-} from "./portfolio-monitor-client.ts";
+import { type ApiFailure, describeApiFailure } from "./api-failure.ts";
 
 // Read-only Vertex feed connectivity & credential health diagnostics panel on /connections
 // (card vertex-connectivity-audit-autofix). Surfaces QuantData, OpenBB, IBKR read-only feeds,
@@ -46,7 +43,7 @@ type LoadState =
   | Readonly<{ kind: "loading" }>
   | Readonly<{ kind: "ready"; data: ConnectivityHealthOutput }>
   | Readonly<{ kind: "forbidden" }>
-  | Readonly<{ kind: "error"; failure: PortfolioMonitorFailure }>;
+  | Readonly<{ kind: "error"; failure: ApiFailure }>;
 
 const OVERALL_BADGE: Readonly<
   Record<
@@ -151,7 +148,7 @@ export const ConnectivityHealthPanel = ({
       const data = await gateway.health();
       setState({ data, kind: "ready" });
     } catch (error) {
-      const failure = describePortfolioMonitorFailure(error);
+      const failure = describeApiFailure(error);
       setState(
         failure.kind === "forbidden"
           ? { kind: "forbidden" }

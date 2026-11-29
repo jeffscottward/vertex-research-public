@@ -32,10 +32,7 @@ import { useState } from "react";
 
 import { TickerLink } from "../ticker-link.tsx";
 import { OperatorAccessRequired } from "./agent-ops-client.tsx";
-import {
-  describePortfolioMonitorFailure,
-  type PortfolioMonitorFailureKind,
-} from "./portfolio-monitor-client.ts";
+import { type ApiFailureKind, describeApiFailure } from "./api-failure.ts";
 import { accountDataWithheld } from "./portfolio-monitor-model.ts";
 import { CumulativeRealizedChart } from "./trade-journal-chart.tsx";
 import {
@@ -53,9 +50,9 @@ import {
   formatPercent,
   formatSignedMoney,
   journalKpis,
-  latestExecutions,
   journalSymbolRows,
   journalTime,
+  latestExecutions,
   NO_LOSING_TRADES,
   NO_WINNING_TRADES,
   pnlTextClass,
@@ -66,7 +63,7 @@ export const JOURNAL_WINDOW_NOTICE =
   "IBKR only returns the current execution window (fills since the gateway's last reset, usually the current session). Older fills are not shown, so every total here covers this window only.";
 
 const FAILURE_COPY: Readonly<
-  Record<Exclude<PortfolioMonitorFailureKind, "forbidden">, string>
+  Record<Exclude<ApiFailureKind, "forbidden">, string>
 > = Object.freeze({
   error: "The journal could not load.",
   "not-configured":
@@ -77,7 +74,7 @@ const FAILURE_COPY: Readonly<
 });
 
 const FAILURE_TITLE: Readonly<
-  Record<Exclude<PortfolioMonitorFailureKind, "forbidden">, string>
+  Record<Exclude<ApiFailureKind, "forbidden">, string>
 > = Object.freeze({
   error: "Journal request failed",
   "not-configured": "Not configured",
@@ -89,7 +86,7 @@ const JournalFailure = ({
   kind,
   detail,
 }: Readonly<{
-  kind: Exclude<PortfolioMonitorFailureKind, "forbidden">;
+  kind: Exclude<ApiFailureKind, "forbidden">;
   detail: string | null;
 }>) => (
   <div
@@ -370,7 +367,7 @@ export const TradeJournal = ({ source, load: supplied }: TradeJournalProps) => {
         </div>
       );
     if (state.type === "error") {
-      const failure = describePortfolioMonitorFailure(state.error);
+      const failure = describeApiFailure(state.error);
       if (failure.kind === "forbidden")
         return <OperatorAccessRequired feature="ibkr-monitor" />;
       return (

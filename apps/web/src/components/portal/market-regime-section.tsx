@@ -30,8 +30,8 @@ import {
 import { utcClock } from "../status-time.ts";
 import { TickerLink } from "../ticker-link.tsx";
 import { OperatorAccessRequired } from "./agent-ops-client.tsx";
+import { describeApiFailure } from "./api-failure.ts";
 import type { MarketSourceStatus } from "./market-source-status.ts";
-import { describePortfolioMonitorFailure } from "./portfolio-monitor-client.ts";
 
 // Unified market regime section (card vertex-regime-view, marketRegime.get): joins trend
 // (50/200d SMA), Breadth-90, dealer gamma, credit (HY OAS), and volatility (level + term
@@ -137,7 +137,7 @@ export const MarketRegimeSection = ({
       }
     } catch (error) {
       if (request !== latest.current) return;
-      const failure = describePortfolioMonitorFailure(error);
+      const failure = describeApiFailure(error);
       if (failure.kind === "forbidden") {
         setState({ type: "forbidden" });
       } else {

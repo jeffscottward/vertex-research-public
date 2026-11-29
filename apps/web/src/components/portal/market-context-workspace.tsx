@@ -11,12 +11,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { utcClock } from "../status-time.ts";
 import { OperatorAccessRequired } from "./agent-ops-client.tsx";
+import { describeApiFailure } from "./api-failure.ts";
 import {
   isSpxQuoteStale,
   type MarketSourceStatus,
   volatilitySourceStatus,
 } from "./market-source-status.ts";
-import { describePortfolioMonitorFailure } from "./portfolio-monitor-client.ts";
 
 // Market context (audit phase 5): public volatility read by ibkr-monitor through
 // ibkrMonitor.volatility. Read-only; it shows numbers and never acts on them.
@@ -194,7 +194,7 @@ export const MarketContextWorkspace = ({
         setState({ data, receivedAt: Date.now(), type: "ready" });
     } catch (error) {
       if (request !== latest.current) return;
-      const failure = describePortfolioMonitorFailure(error);
+      const failure = describeApiFailure(error);
       setState(
         failure.kind === "forbidden"
           ? { type: "forbidden" }

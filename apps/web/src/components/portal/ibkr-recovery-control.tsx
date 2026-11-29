@@ -6,6 +6,7 @@ import { Button, StatusBadge } from "@darkfactory/ui";
 import { Smartphone } from "lucide-react";
 import { type RefObject, useEffect, useRef, useState } from "react";
 
+import { type ApiFailure, describeApiFailure } from "./api-failure.ts";
 import {
   createBrowserIbkrRecoveryGateway,
   type IbkrRecoveryGateway,
@@ -15,10 +16,6 @@ import {
   pollIntervalMs,
   recoveryView,
 } from "./ibkr-recovery-model.ts";
-import {
-  describePortfolioMonitorFailure,
-  type PortfolioMonitorFailure,
-} from "./portfolio-monitor-client.ts";
 import type { HealthTone } from "./portfolio-monitor-model.ts";
 
 // "Send IBKR 2FA request" (Mission control account card). The operator presses the button, confirms the
@@ -44,8 +41,7 @@ const LAST_KNOWN_SUFFIX = " (last known)";
 
 // The latest failed poll, with the browser-clock time of the first failed poll of the current run
 // of failures. A successful poll ends the run.
-export type IbkrRecoveryFailure = PortfolioMonitorFailure &
-  Readonly<{ sinceMs: number }>;
+export type IbkrRecoveryFailure = ApiFailure & Readonly<{ sinceMs: number }>;
 
 export type IbkrRecoveryModel = Readonly<{
   status: IbkrRecoveryStatusOutput | null;
@@ -91,7 +87,7 @@ export const useIbkrRecovery = ({
         setFailure(null);
       } catch (error) {
         if (!alive) return;
-        const described = describePortfolioMonitorFailure(error);
+        const described = describeApiFailure(error);
         const at = Date.now();
         setFailure((current) => ({
           ...described,
@@ -117,7 +113,7 @@ export const useIbkrRecovery = ({
       // The trigger button is disabled now; the progress region takes focus.
       progress.current?.focus();
     } catch (error) {
-      const described = describePortfolioMonitorFailure(error);
+      const described = describeApiFailure(error);
       const reason = `${described.code}: ${described.message}`;
       // No answer from the VPS: the request may have started. The progress shows the real state.
       setSendError(

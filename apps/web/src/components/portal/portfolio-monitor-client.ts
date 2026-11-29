@@ -1,13 +1,11 @@
 "use client";
 
 import {
-  createApiClient,
   type ApiClient,
+  createApiClient,
   type PortfolioMonitorOutput,
   type RoundHandleCheckOutput,
 } from "@darkfactory/api";
-
-import { isOperatorAccessDenied } from "./agent-ops-client.tsx";
 
 // Read-only IBKR portfolio snapshot (portfolioMonitor.snapshot). No write procedure exists.
 export interface PortfolioMonitorGateway {
@@ -59,52 +57,4 @@ export const createBrowserIbkrMonitorGateway = (): IbkrMonitorGateway => {
     snapshot: () => current().snapshot(),
     roundHandles: () => current().roundHandles(),
   });
-};
-
-// forbidden: not an operator. not-configured: server has no VERTEX_PORTFOLIO_URL.
-// unavailable: the VPS service or IB Gateway did not answer. unauthorized: session ended.
-export type PortfolioMonitorFailureKind =
-  | "forbidden"
-  | "not-configured"
-  | "unavailable"
-  | "unauthorized"
-  | "error";
-
-export type PortfolioMonitorFailure = Readonly<{
-  kind: PortfolioMonitorFailureKind;
-  code: string;
-  message: string;
-}>;
-
-const field = (value: unknown, key: string): unknown => {
-  return typeof value === "object" && value !== null
-    ? Reflect.get(value, key)
-    : undefined;
-};
-
-const text = (value: unknown): string | null => {
-  return typeof value === "string" && value.trim().length > 0
-    ? value.trim()
-    : null;
-};
-
-const kindFor = (error: unknown, code: string): PortfolioMonitorFailureKind => {
-  if (isOperatorAccessDenied(error)) return "forbidden";
-  if (code === "NOT_CONFIGURED") return "not-configured";
-  if (code === "UNAVAILABLE" || code === "UPSTREAM_ERROR") return "unavailable";
-  if (code === "UNAUTHORIZED") return "unauthorized";
-  return "error";
-};
-
-// Keeps the server's oRPC code and message so the operator can see the real cause.
-export const describePortfolioMonitorFailure = (
-  error: unknown
-): PortfolioMonitorFailure => {
-  const code = text(field(error, "code")) ?? "ERROR";
-  const kind = kindFor(error, code);
-  const message =
-    kind === "forbidden"
-      ? "Operator access required"
-      : (text(field(error, "message")) ?? "Request failed");
-  return { kind, code, message };
 };

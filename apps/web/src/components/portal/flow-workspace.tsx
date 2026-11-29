@@ -123,6 +123,7 @@ import {
 import { flowWallDriftView } from "../../features/flow/wall-drift-view-model.ts";
 import { loadFailedLabel } from "../status-time.ts";
 import { OperatorAccessRequired } from "./agent-ops-client.tsx";
+import { describeApiFailure } from "./api-failure.ts";
 import { FLOW_SELECT_CLASS, FlowControlPanel } from "./flow-control-panel.tsx";
 import { FlowGammaLevelsChart } from "./flow-gamma-levels-chart.tsx";
 import {
@@ -149,7 +150,6 @@ import {
   type FlowTradeBubblesFailure,
   FlowTradeBubblesPanel,
 } from "./flow-trade-bubbles-panel.tsx";
-import { describePortfolioMonitorFailure } from "./portfolio-monitor-client.ts";
 import { WallDriftBadge } from "./wall-drift-badge.tsx";
 
 export interface FlowGateway {
@@ -837,7 +837,7 @@ export const FlowWorkspace = ({
           (reason: unknown) => {
             if (heatmapRequest !== heatmapLatest.current) return;
             setStrikeHeatmapPending(false);
-            const described = describePortfolioMonitorFailure(reason);
+            const described = describeApiFailure(reason);
             strikeHeatmapForbidden.current = described.kind === "forbidden";
             if (described.kind === "forbidden")
               setFailure({ kind: "forbidden" });
@@ -885,7 +885,7 @@ export const FlowWorkspace = ({
           (reason: unknown) => {
             if (bubblesRequest !== bubblesLatest.current) return;
             setOptionBubblesPending(false);
-            const described = describePortfolioMonitorFailure(reason);
+            const described = describeApiFailure(reason);
             optionBubblesForbidden.current = described.kind === "forbidden";
             if (described.kind === "forbidden")
               setFailure({ kind: "forbidden" });
@@ -930,7 +930,7 @@ export const FlowWorkspace = ({
           (reason: unknown) => {
             if (offExchangeRequest !== offExchangeLatest.current) return;
             setOffExchangePending(false);
-            const described = describePortfolioMonitorFailure(reason);
+            const described = describeApiFailure(reason);
             offExchangeForbidden.current = described.kind === "forbidden";
             if (described.kind === "forbidden")
               setFailure({ kind: "forbidden" });
@@ -962,7 +962,7 @@ export const FlowWorkspace = ({
       },
       (reason: unknown) => {
         if (request !== latest.current) return;
-        const described = describePortfolioMonitorFailure(reason);
+        const described = describeApiFailure(reason);
         // Any other answer of the newest request ends the hold of an earlier forbidden answer.
         tapeForbidden.current = described.kind === "forbidden";
         if (described.kind === "forbidden") setFailure({ kind: "forbidden" });
@@ -983,7 +983,7 @@ export const FlowWorkspace = ({
       },
       (reason: unknown) => {
         if (request !== latest.current) return;
-        const described = describePortfolioMonitorFailure(reason);
+        const described = describeApiFailure(reason);
         tradeBubblesForbidden.current = described.kind === "forbidden";
         if (described.kind === "forbidden") setFailure({ kind: "forbidden" });
         else
@@ -1005,7 +1005,7 @@ export const FlowWorkspace = ({
         },
         (reason: unknown) => {
           if (request !== latest.current) return;
-          const described = describePortfolioMonitorFailure(reason);
+          const described = describeApiFailure(reason);
           heatmapForbidden.current = described.kind === "forbidden";
           if (described.kind === "forbidden") setFailure({ kind: "forbidden" });
           else
@@ -1033,7 +1033,7 @@ export const FlowWorkspace = ({
         },
         (reason: unknown) => {
           if (request !== latest.current) return;
-          const described = describePortfolioMonitorFailure(reason);
+          const described = describeApiFailure(reason);
           hedgingForbidden.current = described.kind === "forbidden";
           if (described.kind === "forbidden") setFailure({ kind: "forbidden" });
           else
@@ -1060,7 +1060,7 @@ export const FlowWorkspace = ({
         },
         (reason: unknown) => {
           if (request !== latest.current) return;
-          const described = describePortfolioMonitorFailure(reason);
+          const described = describeApiFailure(reason);
           putCallForbidden.current = described.kind === "forbidden";
           if (described.kind === "forbidden") setFailure({ kind: "forbidden" });
           else
@@ -1087,7 +1087,7 @@ export const FlowWorkspace = ({
       setSnapshot(snapshotResult.value);
       setFailure(null);
     } else {
-      const described = describePortfolioMonitorFailure(snapshotResult.reason);
+      const described = describeApiFailure(snapshotResult.reason);
       setFailure(
         described.kind === "forbidden"
           ? { kind: "forbidden" }
@@ -1102,7 +1102,7 @@ export const FlowWorkspace = ({
       setControl(controlResult.value);
       setControlFailure(null);
     } else {
-      const described = describePortfolioMonitorFailure(controlResult.reason);
+      const described = describeApiFailure(controlResult.reason);
       if (described.kind === "forbidden") setFailure({ kind: "forbidden" });
       else
         setControlFailure({ code: described.code, message: described.message });

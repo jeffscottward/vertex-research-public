@@ -41,7 +41,7 @@ An operator who checked only some of these pages could miss an outage on another
 3. Show the counts of each record type with a link to its page.
 4. Never show a healthy state or a number for something that was not read.
 5. Keep the page useful when one upstream, one repository or the request itself fails or does not answer.
-6. Reuse the existing read functions and repositories for every read. Add no write, no table and no new service. This goal covers the reads only. The state rules are a second copy of the rules of three detail pages (see "Services").
+6. Reuse the existing read functions and repositories for every read. Add no write, no table and no new service. This goal covers the reads only. The state rules of the containers, engine units and the IBKR gateway are shared with three detail pages (see "Services").
 
 ## Alternatives Considered
 
@@ -106,7 +106,7 @@ The response lists 15 services. In each row the first rule that matches gives th
 | `rig-engines` | engines_timers | The rig engine status document. | `/engines` | `unconfigured` without the status URL. `outage` when the fetch failed or a unit failed. `degraded` when the push is stale. `degraded` when a timer is off. `idle` when the document lists no unit. Else `operational`. |
 | `capability-ai`, `capability-email`, `capability-analytics`, `capability-telemetry` | capabilities | The capability projection. | None | `not_probed` when the capability is on. Else `unconfigured`. |
 
-Sub-item rules and mirrored rules, with the page that owns each mirrored rule:
+Sub-item rules and the shared rules (`packages/api/src/service-health.ts`), with the detail page of each shared rule:
 
 - QuantVPS container (Deployments page): `outage` when the container is missing, not running, killed for memory, or its health check reports unhealthy. Else `operational`. The restart count and the count of log error lines are metrics. They do not change a state.
 - Rig engine unit (Engines page), in this order: `outage` when the unit failed or its last result is not a success; `operational` when it runs now; `degraded` when its timer is off; else `operational`.
@@ -117,7 +117,7 @@ Sub-item rules and mirrored rules, with the page that owns each mirrored rule:
 - Overdue OpenBB source in `openbb-sources` and stale price series in `price-freshness`: each is a sub-item with the fixed state `degraded`. A stale series has no `since`.
 - `since`: of the 15 services, only `feed-ibkr-monitor` has one, the start of the gateway state. `quantvps-stack` and `rig-engines` show the snapshot time as the metric "Snapshot time". A record feed shows the metrics "Newest record" and "Last failure", and each issue sub-item starts its text with the time of the last failure. Sub-items with `since`: a container (its start, or its stop when it does not run), an engine unit (its last exit or last run; none for a timer that is off) and an overdue OpenBB source (the time it became overdue).
 
-The connectivity health read returns stored results of the collectors. It calls no provider, sends no alert and writes no state. The scheduled alert check is a different procedure. Thresholds are in the "Constants" table of the implementation section. The state rules are a second copy: the Deployments page owns the container rule, the Engines page the engine unit rule, and the Portfolio page the gateway rule. One shared function for the copies changes those three pages, so it is deferred to follow-up card `vertex-status-shared-health-rules`. Evidence: the service groups of `packages/api/src/system-status.test.ts` ("service list", "PostgreSQL reads", "alert delivery", "OpenBB schedules and price freshness", "QuantVPS containers", "rig engine units", "recorded feeds", "IBKR monitor", "rows without a probe").
+The connectivity health read returns stored results of the collectors. It calls no provider, sends no alert and writes no state. The scheduled alert check is a different procedure. Thresholds are in the "Constants" table of the implementation section. The container rule, the engine unit rule and the gateway rule are one shared function each in `packages/api/src/service-health.ts` (`containerHealth`, `engineUnitHealth`, `ibkrGatewayHealth`). This page and the Deployments, Engines and Portfolio pages call the same function (follow-up card `vertex-status-shared-health-rules`, done 2026-11-29). Evidence: the service groups of `packages/api/src/system-status.test.ts` ("service list", "PostgreSQL reads", "alert delivery", "OpenBB schedules and price freshness", "QuantVPS containers", "rig engine units", "recorded feeds", "IBKR monitor", "rows without a probe").
 
 ### Record types
 
@@ -274,7 +274,7 @@ The status-language tests (`packages/api/src/status-language.test.ts`, `apps/web
 | Failure | A session check that fails for a storage reason, or a defect in the pure function, fails the whole request. | The page shows the error panel, or keeps the last status with a warning. | No status is shown on a first load. |
 | Failure | The 12 s deadline is a group deadline for the database probes. One slow statement delays the probes behind it, so several can pass the deadline together. | Each late probe is reported as not read, never as zero. | Several record types read "Not read" for one slow statement. |
 | Failure | A probe event is lost, or events pile up while a probe keeps failing. | The response never waits for the sink. With a `waitUntil` in the context the emit outlives the response. | Without `waitUntil` the runtime can cut the emit. One event for each failed probe, each request and each open tab, with no limit by time. |
-| Failure | The state rules are a copy of the rules on three detail pages and can drift. | Comments name the owner page of each rule, and tests name the order. | Drift until the follow-up card `vertex-status-shared-health-rules` is done. |
+| Failure | The state rules could drift from the rules on three detail pages. | One shared function per rule in `packages/api/src/service-health.ts`, with tests of the order (follow-up card `vertex-status-shared-health-rules`, done 2026-11-29). | None known. |
 | Failure | A record feed is `idle` after 96 hours without a record. | The limit covers a three-day weekend: 89.5 hours from the Friday close to the Tuesday open. | A longer market closure shows a working feed as idle. |
 | Security and privacy | Error text with SQL, parameters or internal URLs reaches a client. | Fixed probe texts. The test "isolates every failed probe and sends no thrown error text" searches the response for the thrown texts. | Stored collector texts pass with a length limit, as on the Connections page. |
 | Security and privacy | Account data reaches the response. | Reduction at the probe (see "Data reduction") and the test "sends no balance, position, order, fill, equity or PnL value". | None known. |
@@ -292,7 +292,7 @@ Rollback: revert the commits of this change and deploy the web app with the norm
 - Status history, uptime numbers, incident notes, alerts from this page, and a public status page.
 - A live check of ntfy, of the portfolio snapshot endpoint and of the capabilities. They show as not probed.
 - A server cache or a shared in-flight request (alternative 6). Exact record totals and narrower reads: follow-up card `vertex-status-exact-record-counts`.
-- One shared rule function for this page and the detail pages, and a neutral name for the failure helper that this page borrows from the portfolio monitor: follow-up card `vertex-status-shared-health-rules`.
+- One shared rule function for this page and the detail pages, and a neutral name for the failure helper that this page borrows from the portfolio monitor: follow-up card `vertex-status-shared-health-rules` (done 2026-11-29: `packages/api/src/service-health.ts` and `describeApiFailure` in `apps/web/src/components/portal/api-failure.ts`).
 - The deployment of the web app with this change and the measurement of one live request: card `vertex-gauntlet-status-page-deploy`. The three cards named in this list are cards of the job tracker.
 - Changes to the Connections, Deployments, Engines or Portfolio pages.
 
@@ -404,8 +404,8 @@ pnpm exec vitest run --project unit apps/web/src/components/portal/system-status
 
 - `runProbe` runs one probe. The isolation is `isolateStepEffect` of `packages/api/src/server/effect-pipeline.ts`. The deadline is `Effect.timeoutOrElse` of the Effect library; the timeout helper of that file is not used. `sanitizeProbeError` applies the error text rule. `reportProbeFailure` starts the event and does not await it. `recordingFailure` and `storageFailure` keep the error class of a read inside a reused handler. `recordFeedVerdict` holds the feed rule. `clampText` bounds a text. `withSubItemFloor` raises a service for a sub-item problem.
 - Reused reads, none of which writes: `handleConnectivityHealth`, `loadOpenbbSourceEvaluation`, `handlePriceFreshness`, `fetchDeploymentSnapshot`, `fetchEnginesStatus`, `fetchIbkrMonitorSnapshot`, `orderSessionDay`, `runtimeConfigOf`, `flowProviderMeta`, and the nine repository calls of the "Record types" table.
-- Mirrored page rules: `isProblem` in `apps/web/src/components/portal/deployments-workspace.tsx`, `engineHealth` in `apps/web/src/components/portal/engines-workspace.tsx`, and the first four steps of `monitorHealth` in `apps/web/src/components/portal/portfolio-monitor-model.ts`.
-- The page classifies a failed request with `describePortfolioMonitorFailure` from `apps/web/src/components/portal/portfolio-monitor-client.ts`. The name stays in this change (see "Out of scope").
+- Shared page rules (2026-11-29): `containerHealth`, `engineUnitHealth` and `ibkrGatewayHealth` in `packages/api/src/service-health.ts`, called by `isProblem` in `apps/web/src/components/portal/deployments-workspace.tsx`, `engineHealth` in `apps/web/src/components/portal/engines-workspace.tsx` and `monitorHealth` in `apps/web/src/components/portal/portfolio-monitor-model.ts`. The IBKR stale limit is `ibkrStaleAfterSeconds` of the contract constants `IBKR_DATA_STALE_REFRESH_INTERVALS` and `IBKR_DATA_STALE_MIN_SECONDS`.
+- The page classifies a failed request with `describeApiFailure` from `apps/web/src/components/portal/api-failure.ts` (named `describePortfolioMonitorFailure` in `portfolio-monitor-client.ts` until 2026-11-29).
 
 ### Constants
 
@@ -414,13 +414,16 @@ pnpm exec vitest run --project unit apps/web/src/components/portal/system-status
 | `DEFAULT_PROBE_DEADLINE_MS` | 12 000 ms | `packages/api/src/server/system-status.ts` |
 | `ENTITY_LIST_LIMIT` | 100 rows | `packages/api/src/server/system-status.ts` |
 | `STRATEGIES_MAX_LISTED` | 500 rows | `packages/db/src/server/repositories.ts` |
-| `IBKR_STALE_AFTER_SECONDS` | 180 s | `packages/api/src/server/system-status.ts` |
+| `IBKR_STALE_AFTER_SECONDS` | 180 s: `ibkrStaleAfterSeconds(SYSTEM_STATUS_REFRESH_SECONDS)` | `packages/api/src/server/system-status.ts` |
+| `IBKR_DATA_STALE_REFRESH_INTERVALS` | 3 intervals | `packages/api/src/contracts/portfolio-monitor.ts` |
+| `IBKR_DATA_STALE_MIN_SECONDS` | 30 s | `packages/api/src/contracts/portfolio-monitor.ts` |
+| `SYSTEM_STATUS_REFRESH_SECONDS` | 60 s | `packages/api/src/contracts/system-status.ts` |
 | `DEPLOY_STALE_AFTER_SECONDS` | 120 s | `packages/api/src/contracts/agent-ops.ts` |
 | `ENGINE_STATUS_STALE_SECONDS` | 180 s | `packages/api/src/contracts/engines.ts` |
 | `RECORD_WINDOW_MS` | 24 hours | `packages/api/src/system-status.ts` |
 | `FEED_RECORD_MAX_AGE_HOURS` | 96 hours | `packages/api/src/system-status.ts` |
 | `SUB_ITEM_LIMIT` | 120 sub-items | `packages/api/src/system-status.ts` |
-| `SYSTEM_STATUS_REFRESH_MS` | 60 000 ms | `apps/web/src/components/portal/system-status-workspace.tsx` |
+| `SYSTEM_STATUS_REFRESH_MS` | `SYSTEM_STATUS_REFRESH_SECONDS` × 1000 (60 000 ms) | `apps/web/src/components/portal/system-status-workspace.tsx` |
 | `REQUEST_DEADLINE_MS` | 20 000 ms | `apps/web/src/components/portal/system-status-workspace.tsx` |
 | `CLOCK_TICK_MS` | 5000 ms | `apps/web/src/components/portal/system-status-workspace.tsx` |
 | `STALE_AFTER_INTERVALS` | 2 intervals | `apps/web/src/components/portal/system-status-model.ts` |

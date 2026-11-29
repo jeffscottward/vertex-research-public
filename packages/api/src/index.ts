@@ -263,13 +263,16 @@ export {
 } from "./options-expected-move.ts";
 export * from "./pick-list-sources.ts";
 export { OWNER_RISK_CAPS, suggestAllocation } from "./risk-allocator.ts";
+export * from "./service-health.ts";
 export * from "./signal-alerts.ts";
 export * from "./strategy-deployment-eligibility.ts";
 export * from "./strategy-dsl.ts";
 export * from "./strategy-study-tags.ts";
 // The System Status page (apps/web) derives its types from the output type; its lab fixture test
-// parses with the schema. Nothing else of the feature is read outside this package.
+// parses with the schema, and it refreshes at the contract interval. Nothing else of the feature
+// is read outside this package.
 export {
+  SYSTEM_STATUS_REFRESH_SECONDS,
   type SystemStatusOverviewOutput,
   SystemStatusOverviewOutputSchema,
 } from "./contracts/system-status.ts";

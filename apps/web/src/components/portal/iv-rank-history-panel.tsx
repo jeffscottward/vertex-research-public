@@ -25,6 +25,7 @@ import {
   type IvHistoryGateway,
   OPENBB_REQUEST_TIMEOUT_MS,
 } from "../../features/openbb/gateway.ts";
+import { describeApiFailure } from "./api-failure.ts";
 import {
   basisBadgeText,
   basisCaveatText,
@@ -38,7 +39,6 @@ import {
   IV_HISTORY_HORIZON_LABELS,
   ivHistoryAriaLabel,
 } from "./iv-rank-history-model.ts";
-import { describePortfolioMonitorFailure } from "./portfolio-monitor-client.ts";
 import { localClock } from "./portfolio-monitor-model.ts";
 
 // O20 IV rank / percentile history chart panel (openbb.ivHistory).
@@ -510,7 +510,7 @@ export const IvRankHistoryPanel = ({
         clearTimeout(timer);
         if (mine === generation.current) {
           setState({
-            message: describePortfolioMonitorFailure(error).message,
+            message: describeApiFailure(error).message,
             type: "error",
           });
         }

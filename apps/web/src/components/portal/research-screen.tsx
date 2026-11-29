@@ -40,7 +40,7 @@ import {
   type ResearchScreenViewModel,
   toResearchScreenViewModel,
 } from "../../features/research-screen/view-model.ts";
-import { describePortfolioMonitorFailure } from "./portfolio-monitor-client.ts";
+import { describeApiFailure } from "./api-failure.ts";
 
 // Research screen page (researchScreen.status): the scheduler, the runs, the slots, the stored
 // rows and the third-party context. Read-only and operator-only. Research only: no order path.
@@ -96,7 +96,7 @@ const useScreenStatus = (gateway: ResearchScreenGateway) => {
         setReloadFailedAt(null);
       } catch (error) {
         if (request !== latest.current) return;
-        const failure = describePortfolioMonitorFailure(error);
+        const failure = describeApiFailure(error);
         if (failure.kind === "forbidden") setState({ type: "forbidden" });
         else if (quiet) setReloadFailedAt(new Date());
         else

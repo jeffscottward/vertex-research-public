@@ -26,11 +26,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { statusTime, TIME_NOT_REPORTED } from "../status-time.ts";
 import { TickerLink } from "../ticker-link.tsx";
 import { OperatorAccessRequired } from "./agent-ops-client.tsx";
+import { describeApiFailure } from "./api-failure.ts";
 import {
   feedsSourceStatus,
   type MarketSourceStatus,
 } from "./market-source-status.ts";
-import { describePortfolioMonitorFailure } from "./portfolio-monitor-client.ts";
 
 // Market feeds (card vertex-markets-gex-macro-news): GEX for SPY/QQQ, macro series and macro news from
 // market-watch-bot on the rig (marketContext.get). Read-only public market data; it never acts on it.
@@ -543,7 +543,7 @@ export const MarketFeedsWorkspace = ({
       if (request === latest.current) setState({ data, type: "ready" });
     } catch (error) {
       if (request !== latest.current) return;
-      const failure = describePortfolioMonitorFailure(error);
+      const failure = describeApiFailure(error);
       setState(
         failure.kind === "forbidden"
           ? { type: "forbidden" }

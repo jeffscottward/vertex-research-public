@@ -59,7 +59,6 @@ import {
   sortPositions,
   modeConfirmedText,
   sinceClock,
-  staleAfterSeconds,
   stopLadder,
   summaryStats,
   toggleColumn,
@@ -184,9 +183,7 @@ describe("portfolio monitor health rule", () => {
     ).toBe("Stale");
     expect(health({ nowMs: NOW + 40_000 })).toBe("Stale");
     expect(health({ nowMs: NOW + 40_000, intervalS: 15 })).toBe("Live");
-    expect(health({})).toBe("Live");
-    expect(staleAfterSeconds(5)).toBe(30);
-    return expect(staleAfterSeconds(30)).toBe(90);
+    return expect(health({})).toBe("Live");
   });
 
   it("says Updating during a retry and shows a failure only after its grace window", () => {

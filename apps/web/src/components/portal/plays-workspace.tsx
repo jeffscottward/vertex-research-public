@@ -22,7 +22,7 @@ import { RotateCcw } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
 import { OperatorAccessRequired } from "./agent-ops-client.tsx";
-import { describePortfolioMonitorFailure } from "./portfolio-monitor-client.ts";
+import { describeApiFailure } from "./api-failure.ts";
 
 // Plays view (plays.list): potential option trades stored in Postgres (plays table). Read-only
 // ideas: nothing on this page places, stages, approves or sizes an order.
@@ -74,7 +74,7 @@ export const PlaysWorkspace = ({
     try {
       return setState({ data: await gateway.list(), type: "ready" });
     } catch (error) {
-      const failure = describePortfolioMonitorFailure(error);
+      const failure = describeApiFailure(error);
       return setState(
         failure.kind === "forbidden"
           ? { type: "forbidden" }

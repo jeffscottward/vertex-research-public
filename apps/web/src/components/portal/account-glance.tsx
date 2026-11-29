@@ -5,6 +5,7 @@ import { buttonVariants, cn, Skeleton, StatusBadge } from "@darkfactory/ui";
 import Link from "next/link";
 import { useState } from "react";
 
+import type { ApiFailure } from "./api-failure.ts";
 import {
   IbkrRecoveryButton,
   IbkrRecoveryPanel,
@@ -28,7 +29,6 @@ import {
 } from "./portfolio-monitor.tsx";
 import {
   createBrowserIbkrMonitorGateway,
-  type PortfolioMonitorFailure,
   type PortfolioMonitorGateway,
 } from "./portfolio-monitor-client.ts";
 import {
@@ -52,7 +52,7 @@ export const GLANCE_STAT_KEYS = [
   "maintMargin",
 ] as const;
 
-const NOT_CONFIGURED: PortfolioMonitorFailure = Object.freeze({
+const NOT_CONFIGURED: ApiFailure = Object.freeze({
   kind: "not-configured",
   code: "NOT_CONFIGURED",
   message: "IBKR_MONITOR_URL is not set on this server",

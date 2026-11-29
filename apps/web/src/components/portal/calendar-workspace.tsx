@@ -15,6 +15,7 @@ import { useEffect, useState } from "react";
 
 import { statusTime } from "../status-time.ts";
 import { OperatorAccessRequired } from "./agent-ops-client.tsx";
+import { describeApiFailure } from "./api-failure.ts";
 import { CalendarAgenda } from "./calendar-agenda.tsx";
 import {
   CALENDAR_NEWS_HOURS,
@@ -32,15 +33,14 @@ import {
   createBrowserMarketNewsGateway,
   describeMarketNewsFailure,
   type MarketNewsFailure,
-  marketNewsFailureLine,
   type MarketNewsGateway,
+  marketNewsFailureLine,
 } from "./market-news-client.ts";
 import { formatNewsTime } from "./market-news-workspace.tsx";
 import {
   type MarketSourceStatus,
   summarizeMarketStatus,
 } from "./market-source-status.ts";
-import { describePortfolioMonitorFailure } from "./portfolio-monitor-client.ts";
 
 type ContextState =
   | Readonly<{ type: "loading" }>
@@ -192,7 +192,7 @@ export const CalendarWorkspace = ({
       },
       (error: unknown) => {
         if (!current) return;
-        const failure = describePortfolioMonitorFailure(error);
+        const failure = describeApiFailure(error);
         setContext(
           failure.kind === "forbidden"
             ? { type: "forbidden" }

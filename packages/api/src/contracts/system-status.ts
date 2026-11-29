@@ -24,6 +24,10 @@ const portalHref = z
   .max(160)
   .regex(/^\/(?!\/)[A-Za-z0-9/_?=&-]*$/u, "must be a relative portal path");
 
+// The Status page reads the overview once in this many seconds while its tab is visible. The
+// IBKR stale limit of the overview is derived from it (ibkrStaleAfterSeconds).
+export const SYSTEM_STATUS_REFRESH_SECONDS = 60;
+
 export const SYSTEM_STATUS_OVERALL_STATES = [
   "operational",
   "degraded",
