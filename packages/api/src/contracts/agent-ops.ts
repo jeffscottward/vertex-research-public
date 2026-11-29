@@ -913,10 +913,8 @@ export const DEPLOY_SERVICE_NAMES = [
   "nautilus-trader",
   "ib-gateway",
   "watchdog",
-  "portfolio-ui",
   "postgres",
   "redis",
-  "caddy",
 ] as const;
 export const DEPLOY_STALE_AFTER_SECONDS = 120;
 export const DEPLOY_LOG_WINDOW_LINES = 500;
