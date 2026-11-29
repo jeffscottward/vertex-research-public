@@ -103,7 +103,7 @@ The ratchet is the one from [AGENTS.md](../../AGENTS.md#golden-rules) rule 4 and
 Steps to tighten from CI, with the checkout at the run's head commit:
 
 ```bash
-gh run download <run id> --repo jeffscottward/vertex-research-public --pattern 'coverage-blob-*' --dir /tmp/coverage-blobs
+gh run download <run id> --repo <owner>/vertex-research-public --pattern 'coverage-blob-*' --dir /tmp/coverage-blobs
 mkdir -p .vitest-reports && find /tmp/coverage-blobs -type f -exec cp {} .vitest-reports/ \;
 COVERAGE_MERGE_DIR=.vitest-reports bun scripts/coverage-lane.ts pnpm exec vitest run --config vitest.config.ts \
   --project unit --project contract --project operations --project e2e-helpers --project acceptance \
