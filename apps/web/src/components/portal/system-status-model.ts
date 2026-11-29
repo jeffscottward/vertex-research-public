@@ -1,18 +1,24 @@
-import type {
-  SystemEntityGroup,
-  SystemEntityItem,
-  SystemEntityState,
-  SystemServiceGroup,
-  SystemServiceItem,
-  SystemServiceState,
-  SystemStatusOverallState,
-  SystemStatusOverviewOutput,
-  SystemStatusTone,
-} from "@darkfactory/api";
+import type { SystemStatusOverviewOutput } from "@darkfactory/api";
 
-// Pure view-model for the unified Vertex System Status Page (/status).
-// Provides deterministic filtering, grouping, badge metadata, and search across
-// every Vertex service, sub-item, and governed entity. No React or DOM imports.
+// Pure view-model for the unified Vertex System Status Page (/status): labels, filter buckets,
+// search, grouping and the texts of the summary cards. No React or DOM imports.
+//
+// A state is a statement about evidence. The page prints "Operational", "Active" or a number
+// (also zero) only for something that was read: a service that has no check prints "Not probed",
+// and a record type whose query failed prints "Not read".
+
+// The item types are read from the response type, so this file needs one import only.
+export type SystemServiceItem = SystemStatusOverviewOutput["services"][number];
+export type SystemEntityItem = SystemStatusOverviewOutput["entities"][number];
+export type SystemServiceState = SystemServiceItem["state"];
+export type SystemServiceGroup = SystemServiceItem["group"];
+export type SystemEntityState = SystemEntityItem["state"];
+export type SystemEntityGroup = SystemEntityItem["group"];
+export type SystemStatusOverallState =
+  SystemStatusOverviewOutput["overall"]["state"];
+export type SystemStatusTone = SystemEntityItem["breakdown"][number]["tone"];
+
+type Badge = Readonly<{ label: string; tone: SystemStatusTone }>;
 
 export const STATUS_STATE_FILTERS = [
   "all",
@@ -28,50 +34,43 @@ export type StatusSectionView = (typeof STATUS_SECTION_VIEWS)[number];
 export const STATE_FILTER_LABELS: Readonly<Record<StatusStateFilter, string>> =
   {
     all: "All",
-    healthy: "Operational",
-    inactive: "Idle & off",
+    healthy: "Operational or active",
+    inactive: "Not probed or off",
     issues: "Needs attention",
   };
 
 export const SECTION_VIEW_LABELS: Readonly<Record<StatusSectionView, string>> =
   {
     all: "All",
-    entities: "Entities",
+    entities: "Records",
     services: "Services",
   };
 
-export const OVERALL_BADGE: Readonly<
-  Record<
-    SystemStatusOverallState,
-    Readonly<{ label: string; tone: SystemStatusTone }>
-  >
-> = {
-  degraded: { label: "Degraded", tone: "warning" },
-  operational: { label: "All systems operational", tone: "success" },
-  outage: { label: "Service outage", tone: "destructive" },
-};
+// "operational" is true for the probed services only, so the label says so.
+export const OVERALL_BADGE: Readonly<Record<SystemStatusOverallState, Badge>> =
+  {
+    degraded: { label: "Degraded", tone: "warning" },
+    operational: { label: "Probed services operational", tone: "success" },
+    outage: { label: "Service outage", tone: "destructive" },
+  };
 
-export const SERVICE_STATE_BADGE: Readonly<
-  Record<
-    SystemServiceState,
-    Readonly<{ label: string; tone: SystemStatusTone }>
-  >
-> = {
-  degraded: { label: "Degraded", tone: "warning" },
-  idle: { label: "Disabled", tone: "neutral" },
-  operational: { label: "Operational", tone: "success" },
-  outage: { label: "Outage", tone: "destructive" },
-  unconfigured: { label: "Not configured", tone: "neutral" },
-};
+export const SERVICE_STATE_BADGE: Readonly<Record<SystemServiceState, Badge>> =
+  {
+    degraded: { label: "Degraded", tone: "warning" },
+    idle: { label: "Idle", tone: "neutral" },
+    not_probed: { label: "Not probed", tone: "neutral" },
+    operational: { label: "Operational", tone: "success" },
+    outage: { label: "Outage", tone: "destructive" },
+    unconfigured: { label: "Not configured", tone: "neutral" },
+  };
 
-export const ENTITY_STATE_BADGE: Readonly<
-  Record<SystemEntityState, Readonly<{ label: string; tone: SystemStatusTone }>>
-> = {
+export const ENTITY_STATE_BADGE: Readonly<Record<SystemEntityState, Badge>> = {
   attention: { label: "Needs review", tone: "warning" },
-  failed: { label: "Failures", tone: "destructive" },
+  failed: { label: "Failures (24h)", tone: "destructive" },
   healthy: { label: "Active", tone: "success" },
   idle: { label: "Empty", tone: "neutral" },
-  unconfigured: { label: "Unwired", tone: "neutral" },
+  unconfigured: { label: "Not configured", tone: "neutral" },
+  unread: { label: "Not read", tone: "warning" },
 };
 
 const SERVICE_GROUP_ORDER: readonly SystemServiceGroup[] = [
@@ -86,7 +85,8 @@ export const SERVICE_GROUP_META: Readonly<
   Record<SystemServiceGroup, Readonly<{ description: string; label: string }>>
 > = {
   capabilities: {
-    description: "Optional platform capabilities declared in capabilities.yaml",
+    description:
+      "Optional platform capabilities declared in capabilities.yaml. This page has no check for them.",
     label: "Platform capabilities",
   },
   control_plane: {
@@ -129,7 +129,7 @@ export const ENTITY_GROUP_META: Readonly<
     label: "Operations & approvals",
   },
   portfolio: {
-    description: "Current trading-day go-live order drafts awaiting review",
+    description: "Go-live order drafts of the current order session day",
     label: "Portfolio & drafts",
   },
   research: {
@@ -157,68 +157,102 @@ export type GroupedEntities = Readonly<{
   label: string;
 }>;
 
-const matchesServiceState = (
-  state: SystemServiceState,
-  filter: StatusStateFilter
-): boolean => {
-  if (filter === "all") return true;
-  if (filter === "issues") return state === "outage" || state === "degraded";
-  if (filter === "healthy") return state === "operational";
-  return state === "idle" || state === "unconfigured";
+// A service without a check belongs to no health bucket: it sits with the idle and the
+// unconfigured ones, never with the operational ones.
+const SERVICE_BUCKET: Readonly<
+  Record<SystemServiceState, Exclude<StatusStateFilter, "all">>
+> = {
+  degraded: "issues",
+  idle: "inactive",
+  not_probed: "inactive",
+  operational: "healthy",
+  outage: "issues",
+  unconfigured: "inactive",
 };
 
-const matchesEntityState = (
-  state: SystemEntityState,
-  filter: StatusStateFilter
-): boolean => {
-  if (filter === "all") return true;
-  if (filter === "issues") return state === "failed" || state === "attention";
-  if (filter === "healthy") return state === "healthy";
-  return state === "idle" || state === "unconfigured";
+// A record type whose query failed needs attention: its counts are not on the page.
+const ENTITY_BUCKET: Readonly<
+  Record<SystemEntityState, Exclude<StatusStateFilter, "all">>
+> = {
+  attention: "issues",
+  failed: "issues",
+  healthy: "healthy",
+  idle: "inactive",
+  unconfigured: "inactive",
+  unread: "issues",
 };
 
-const normalizedQuery = (query: string): string => query.trim().toLowerCase();
+const matchesQuery = (fields: readonly string[], query: string): boolean => {
+  const needle = query.trim().toLowerCase();
+  return (
+    needle.length === 0 ||
+    fields.some((field) => field.toLowerCase().includes(needle))
+  );
+};
 
 /** Filters Vertex services by health bucket and free-text query (including sub-items). */
 export const filterServices = (
   services: readonly SystemServiceItem[],
   stateFilter: StatusStateFilter,
   query: string
-): readonly SystemServiceItem[] => {
-  const needle = normalizedQuery(query);
-  return services.filter((service) => {
-    if (!matchesServiceState(service.state, stateFilter)) return false;
-    if (needle.length === 0) return true;
-    const fields = [
-      service.name,
-      service.id,
-      service.reason,
-      service.nextStep,
-      ...service.subItems.flatMap((sub) => [sub.name, sub.detail]),
-    ];
-    return fields.some((field) => field.toLowerCase().includes(needle));
-  });
-};
+): readonly SystemServiceItem[] =>
+  services.filter(
+    (service) =>
+      (stateFilter === "all" ||
+        SERVICE_BUCKET[service.state] === stateFilter) &&
+      matchesQuery(
+        [
+          service.name,
+          service.id,
+          service.reason,
+          service.nextStep,
+          ...service.subItems.flatMap((sub) => [sub.name, sub.detail]),
+        ],
+        query
+      )
+  );
 
-/** Filters governed Vertex entities by health bucket and free-text query. */
+/** Filters record types by health bucket and free-text query. */
 export const filterEntities = (
   entities: readonly SystemEntityItem[],
   stateFilter: StatusStateFilter,
   query: string
-): readonly SystemEntityItem[] => {
-  const needle = normalizedQuery(query);
-  return entities.filter((entity) => {
-    if (!matchesEntityState(entity.state, stateFilter)) return false;
-    if (needle.length === 0) return true;
-    const fields = [
-      entity.name,
-      entity.id,
-      entity.summary,
-      ...entity.breakdown.map((entry) => entry.label),
-    ];
-    return fields.some((field) => field.toLowerCase().includes(needle));
-  });
-};
+): readonly SystemEntityItem[] =>
+  entities.filter(
+    (entity) =>
+      (stateFilter === "all" || ENTITY_BUCKET[entity.state] === stateFilter) &&
+      matchesQuery(
+        [
+          entity.name,
+          entity.id,
+          entity.summary,
+          ...entity.breakdown.map((entry) => entry.label),
+        ],
+        query
+      )
+  );
+
+export type VisibleStatusItems = Readonly<{
+  entities: readonly SystemEntityItem[];
+  services: readonly SystemServiceItem[];
+}>;
+
+/** The rows that the section view, the health bucket and the query leave on the page. */
+export const visibleStatusItems = (
+  data: SystemStatusOverviewOutput,
+  sectionView: StatusSectionView,
+  stateFilter: StatusStateFilter,
+  query: string
+): VisibleStatusItems => ({
+  entities:
+    sectionView === "services"
+      ? []
+      : filterEntities(data.entities, stateFilter, query),
+  services:
+    sectionView === "entities"
+      ? []
+      : filterServices(data.services, stateFilter, query),
+});
 
 /** Groups services in canonical operational order, omitting empty groups. */
 export const groupServices = (
@@ -231,7 +265,7 @@ export const groupServices = (
     return [{ description: meta.description, group, items, label: meta.label }];
   });
 
-/** Groups governed entities in canonical domain order, omitting empty groups. */
+/** Groups record types in canonical domain order, omitting empty groups. */
 export const groupEntities = (
   entities: readonly SystemEntityItem[]
 ): readonly GroupedEntities[] =>
@@ -242,20 +276,118 @@ export const groupEntities = (
     return [{ description: meta.description, group, items, label: meta.label }];
   });
 
-/** Counts how many total services + entities fall into each state filter bucket. */
+/**
+ * The number on each health bucket button: the rows a click on it shows under the current
+ * section view and query.
+ */
 export const filterBucketCounts = (
+  data: SystemStatusOverviewOutput,
+  sectionView: StatusSectionView,
+  query: string
+): Readonly<Record<StatusStateFilter, number>> => {
+  const countOf = (filter: StatusStateFilter): number => {
+    const visible = visibleStatusItems(data, sectionView, filter, query);
+    return visible.services.length + visible.entities.length;
+  };
+  return {
+    all: countOf("all"),
+    healthy: countOf("healthy"),
+    inactive: countOf("inactive"),
+    issues: countOf("issues"),
+  };
+};
+
+/** Printed in place of a count that no query returned. */
+export const NOT_READ_TEXT = "Not read";
+
+/** Printed on a record type whose list read reached its row limit. */
+export const CAPPED_NOTE_TEXT = "Latest rows only; older rows are not counted";
+
+/** The big number of a record card: never 0 for a count that was not read. */
+export const entityTotalText = (entity: SystemEntityItem): string => {
+  if (entity.total === null) return NOT_READ_TEXT;
+  return entity.capped ? `${entity.total}+` : String(entity.total);
+};
+
+const typeCount = (count: number, noun = "type"): string =>
+  `${count} ${count === 1 ? noun : `${noun}s`}`;
+
+export type StatusSummaryCard = Readonly<{
+  description: string;
+  label: string;
+  value: string;
+}>;
+
+/**
+ * The four summary cards. Record sums cover the record types that were read: they print "+" when
+ * a type reached its row limit (the true sum is at least the number), they name the types that
+ * were not read, and they print "Not read" when no type was read.
+ */
+export const statusSummaryCards = (
   data: SystemStatusOverviewOutput
-): Readonly<Record<StatusStateFilter, number>> => ({
-  all: data.services.length + data.entities.length,
-  healthy:
-    data.services.filter((s) => matchesServiceState(s.state, "healthy"))
-      .length +
-    data.entities.filter((e) => matchesEntityState(e.state, "healthy")).length,
-  inactive:
-    data.services.filter((s) => matchesServiceState(s.state, "inactive"))
-      .length +
-    data.entities.filter((e) => matchesEntityState(e.state, "inactive")).length,
-  issues:
-    data.services.filter((s) => matchesServiceState(s.state, "issues")).length +
-    data.entities.filter((e) => matchesEntityState(e.state, "issues")).length,
-});
+): readonly StatusSummaryCard[] => {
+  const { counts, entityTotals } = data.overall;
+  const noneRead = data.entities.every((entity) => entity.total === null);
+  const atLeast = entityTotals.cappedTypes > 0 ? "+" : "";
+  const notes = [
+    ...(entityTotals.unreadTypes > 0
+      ? [`${typeCount(entityTotals.unreadTypes)} not read`]
+      : []),
+    ...(entityTotals.cappedTypes > 0
+      ? [`${typeCount(entityTotals.cappedTypes)} with latest rows only`]
+      : []),
+  ];
+  const recordDescription = (read: string): string =>
+    [
+      noneRead
+        ? `0 of ${typeCount(entityTotals.trackedTypes, "record type")} read`
+        : read,
+      ...notes,
+    ].join("; ");
+  return [
+    {
+      description: `${counts.notProbed} not probed, ${counts.idle} idle, ${counts.unconfigured} not configured`,
+      label: "Operational services",
+      value: `${counts.operational}/${counts.total}`,
+    },
+    {
+      description: `${counts.outage} outage, ${counts.degraded} degraded`,
+      label: "Service problems",
+      value: String(counts.outage + counts.degraded),
+    },
+    {
+      description: recordDescription(
+        `${entityTotals.active}${atLeast} active in ${typeCount(entityTotals.trackedTypes, "record type")}`
+      ),
+      label: "Records",
+      value: noneRead
+        ? NOT_READ_TEXT
+        : `${entityTotals.totalRecords}${atLeast}`,
+    },
+    {
+      description: recordDescription(
+        `${entityTotals.attention} needing review, ${entityTotals.failed} failed in the last 24 hours`
+      ),
+      label: "Records needing review",
+      value: noneRead
+        ? NOT_READ_TEXT
+        : `${entityTotals.attention + entityTotals.failed}${atLeast}`,
+    },
+  ];
+};
+
+/** The shown status is stale when it is older than this many refresh intervals. */
+const STALE_AFTER_INTERVALS = 2;
+
+/**
+ * True when the status on the page was loaded more than two refresh intervals ago. Both times are
+ * read from the browser clock (the load time is the moment the answer arrived), so a difference
+ * between the browser clock and the server clock cannot hide or fake the warning. A page with no
+ * refresh interval (the UI lab) has no such limit.
+ */
+export const isStatusStale = (
+  loadedAtMs: number,
+  nowMs: number,
+  refreshMs: number
+): boolean =>
+  refreshMs > 0 && nowMs - loadedAtMs > refreshMs * STALE_AFTER_INTERVALS;

@@ -2,30 +2,28 @@
 
 import {
   createApiClient,
-  type SystemEntityItem,
-  type SystemServiceItem,
   type SystemStatusOverviewOutput,
 } from "@darkfactory/api";
 import {
   Button,
+  cn,
   EmptyState,
+  IconButton,
   Input,
   Panel,
   Skeleton,
   StatCard,
   StatusBadge,
-  cn,
 } from "@darkfactory/ui";
 import {
   AlertTriangle,
+  ArrowRight,
   CheckCircle2,
   ChevronDown,
-  ChevronUp,
-  ExternalLink,
-  PauseCircle,
-  PlayCircle,
   RotateCcw,
   Search,
+  Timer,
+  TimerOff,
   X,
   XCircle,
 } from "lucide-react";
@@ -39,7 +37,13 @@ import {
   type PortfolioMonitorFailure,
 } from "./portfolio-monitor-client.ts";
 import {
+  CAPPED_NOTE_TEXT,
   ENTITY_STATE_BADGE,
+  entityTotalText,
+  filterBucketCounts,
+  groupEntities,
+  groupServices,
+  isStatusStale,
   OVERALL_BADGE,
   SECTION_VIEW_LABELS,
   SERVICE_STATE_BADGE,
@@ -48,36 +52,48 @@ import {
   STATUS_STATE_FILTERS,
   type StatusSectionView,
   type StatusStateFilter,
-  filterBucketCounts,
-  filterEntities,
-  filterServices,
-  groupEntities,
-  groupServices,
+  type SystemEntityItem,
+  type SystemServiceItem,
+  statusSummaryCards,
+  visibleStatusItems,
 } from "./system-status-model.ts";
 
-// Unified read-only Status Page workspace (/status).
-// Surfaces live health across all Vertex services (control plane, QuantVPS containers,
-// market/broker feeds, rig trading engines, platform capabilities) and all governed
-// Vertex entities (agent tasks, papers, strategies, backtests, deployment requests,
-// autopilot campaigns, optimizations, alerts, go-live drafts) in one filterable view.
+// Unified read-only Status Page workspace (/status): the state of every Vertex service and the
+// counts of every governed record type, in one filterable view.
+//
+// The page shares the web app and the control-plane database with what it reports, so its own
+// requests can fail or hang. Three rules keep an old answer from reading as the current state:
+// - every request has a deadline; no answer in time is a refresh failure,
+// - the Refresh button stays enabled and a click replaces the pending request,
+// - a clock that a timer advances shows a warning when the status on the page is older than two
+//   refresh intervals, also while a request is pending.
 
-const SYSTEM_STATUS_REFRESH_MS = 30_000;
+const SYSTEM_STATUS_REFRESH_MS = 60_000;
+const REQUEST_DEADLINE_MS = 20_000;
+const REQUEST_DEADLINE_TEXT =
+  "The status request did not answer within 20 seconds";
+// How often the page clock advances. The stale warning appears at most this long after its limit.
+const CLOCK_TICK_MS = 5000;
 
 export interface SystemStatusGateway {
-  readonly overview: () => Promise<SystemStatusOverviewOutput>;
+  /** `signal` aborts when the page stops waiting for this request. */
+  readonly overview: (
+    signal: AbortSignal
+  ) => Promise<SystemStatusOverviewOutput>;
 }
 
 export const createBrowserSystemStatusGateway = (): SystemStatusGateway => {
   let gateway: SystemStatusGateway | undefined;
   return Object.freeze({
-    overview: () => {
+    overview: (signal: AbortSignal) => {
       if (gateway === undefined) {
         const client = createApiClient({ baseUrl: window.location.origin });
         gateway = {
-          overview: () => client.systemStatus.overview({}),
+          overview: (requestSignal) =>
+            client.systemStatus.overview({}, { signal: requestSignal }),
         };
       }
-      return gateway.overview();
+      return gateway.overview(signal);
     },
   });
 };
@@ -89,14 +105,13 @@ type LoadState =
   | Readonly<{
       kind: "ready";
       data: SystemStatusOverviewOutput;
+      // Browser clock time at which this answer arrived.
+      loadedAt: number;
       refreshError: string | null;
     }>
   | Readonly<{ kind: "forbidden" }>
-  | Readonly<{
-      kind: "error";
-      failedAt: number;
-      failure: PortfolioMonitorFailure;
-    }>;
+  | Readonly<{ kind: "unauthorized" }>
+  | Readonly<{ kind: "error"; failedAt: number; message: string }>;
 
 const OverallIcon = ({
   state,
@@ -135,9 +150,12 @@ const ServiceRow = ({
 }>) => {
   const badge = SERVICE_STATE_BADGE[service.state];
   const hasDetails = service.subItems.length > 0;
+  const headingId = `service-name-${service.id}`;
+  const detailsId = `service-subitems-${service.id}`;
 
   return (
     <article
+      aria-labelledby={headingId}
       className="space-y-3 border-b p-4 last:border-b-0"
       data-service-id={service.id}
       data-service-state={service.state}
@@ -145,7 +163,9 @@ const ServiceRow = ({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h3 className="font-medium text-sm">{service.name}</h3>
+            <h3 className="font-medium text-sm" id={headingId}>
+              {service.name}
+            </h3>
             <StatusBadge status={badge.tone}>{badge.label}</StatusBadge>
           </div>
           <p className="text-foreground text-sm">{service.reason}</p>
@@ -156,34 +176,36 @@ const ServiceRow = ({
 
         <div className="flex flex-wrap items-center gap-2">
           {hasDetails ? (
+            // One label for both states (the state is aria-expanded and the chevron), so the
+            // button keeps its width. aria-controls names the list only while it is in the page.
             <Button
-              aria-controls={`service-subitems-${service.id}`}
+              {...(expanded ? { "aria-controls": detailsId } : {})}
               aria-expanded={expanded}
-              className="min-h-11 gap-1.5"
+              className="tabular-nums"
               onClick={() => onToggle(service.id)}
               size="sm"
               type="button"
               variant="outline"
             >
-              {expanded ? (
-                <ChevronUp aria-hidden="true" className="size-4" />
-              ) : (
-                <ChevronDown aria-hidden="true" className="size-4" />
-              )}
-              <span>
-                {expanded ? "Hide" : "Details"} ({service.subItems.length})
-              </span>
+              <ChevronDown
+                aria-hidden="true"
+                className={cn("size-4", expanded && "rotate-180")}
+              />
+              <span>Details ({service.subItems.length})</span>
             </Button>
           ) : null}
-          <Link
-            aria-label={`Open ${service.name}`}
-            className="inline-flex min-h-11 items-center gap-1.5 rounded-md border px-3 text-foreground text-xs transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            href={service.href}
-            prefetch={false}
-          >
-            <span>Open</span>
-            <ExternalLink aria-hidden="true" className="size-3.5" />
-          </Link>
+          {service.href === null ? null : (
+            <Button asChild size="sm" variant="outline">
+              <Link
+                aria-label={`Open ${service.name}`}
+                href={service.href}
+                prefetch={false}
+              >
+                <span>Open</span>
+                <ArrowRight aria-hidden="true" className="size-3.5" />
+              </Link>
+            </Button>
+          )}
         </div>
       </div>
 
@@ -199,8 +221,8 @@ const ServiceRow = ({
         ))}
         <span className="text-muted-foreground tabular-nums">
           {service.since === null
-            ? "No prior state timestamp"
-            : `Updated ${statusTime(service.since, now)}`}
+            ? "Source reports no time for this state"
+            : `Since ${statusTime(service.since, now)}`}
         </span>
       </div>
 
@@ -208,7 +230,7 @@ const ServiceRow = ({
         <ul
           aria-label={`${service.name} sub-items`}
           className="space-y-1.5 rounded-lg border bg-muted/20 p-3"
-          id={`service-subitems-${service.id}`}
+          id={detailsId}
         >
           {service.subItems.map((sub) => {
             const subBadge = SERVICE_STATE_BADGE[sub.state];
@@ -230,8 +252,8 @@ const ServiceRow = ({
                 </div>
                 <span className="text-muted-foreground tabular-nums">
                   {sub.since === null
-                    ? "No event timestamp"
-                    : statusTime(sub.since, now)}
+                    ? "No time reported"
+                    : `Since ${statusTime(sub.since, now)}`}
                 </span>
               </li>
             );
@@ -247,8 +269,10 @@ const EntityCard = ({
   now,
 }: Readonly<{ entity: SystemEntityItem; now: Date }>) => {
   const badge = ENTITY_STATE_BADGE[entity.state];
+  const headingId = `record-name-${entity.id}`;
   return (
     <article
+      aria-labelledby={headingId}
       className="flex flex-col justify-between gap-3 rounded-lg border bg-card p-4"
       data-entity-id={entity.id}
       data-entity-state={entity.state}
@@ -256,15 +280,28 @@ const EntityCard = ({
       <div className="space-y-2">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div className="min-w-0 space-y-1">
-            <h3 className="font-medium text-sm">{entity.name}</h3>
+            <h3 className="font-medium text-sm" id={headingId}>
+              {entity.name}
+            </h3>
             <StatusBadge status={badge.tone}>{badge.label}</StatusBadge>
           </div>
-          <span className="font-semibold text-2xl tabular-nums">
-            {entity.total}
+          <span
+            className={cn(
+              "font-semibold tabular-nums",
+              entity.total === null
+                ? "text-base text-muted-foreground"
+                : "text-2xl"
+            )}
+            data-entity-total=""
+          >
+            {entityTotalText(entity)}
           </span>
         </div>
 
         <p className="text-muted-foreground text-xs">{entity.summary}</p>
+        {entity.capped ? (
+          <p className="text-warning-foreground text-xs">{CAPPED_NOTE_TEXT}</p>
+        ) : null}
 
         {entity.breakdown.length > 0 ? (
           <div className="flex flex-wrap gap-1.5">
@@ -283,106 +320,296 @@ const EntityCard = ({
       <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-2.5 text-xs">
         <span className="text-muted-foreground tabular-nums">
           {entity.updatedAt === null
-            ? "No activity timestamp"
+            ? "No record time read"
             : `Updated ${statusTime(entity.updatedAt, now)}`}
         </span>
-        <Link
-          aria-label={`Inspect ${entity.name}`}
-          className="inline-flex min-h-11 items-center gap-1 font-medium text-foreground underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          href={entity.href}
-          prefetch={false}
-        >
-          <span>Inspect</span>
-          <ExternalLink aria-hidden="true" className="size-3.5" />
-        </Link>
+        <Button asChild size="sm" variant="ghost">
+          <Link
+            aria-label={`Inspect ${entity.name}`}
+            href={entity.href}
+            prefetch={false}
+          >
+            <span>Inspect</span>
+            <ArrowRight aria-hidden="true" className="size-3.5" />
+          </Link>
+        </Button>
       </div>
     </article>
   );
 };
 
-export interface SystemStatusWorkspaceProps {
-  readonly gateway?: SystemStatusGateway;
-  readonly now?: () => Date;
-  readonly refreshMs?: number;
-}
+// Never disabled: a click while a request is pending replaces that request. The label does not
+// change with the request state (aria-busy and the turning icon show it), so the row keeps its
+// width. A native button under asChild, because Button sets aria-busy only with `loading`,
+// which also disables it.
+const RefreshButton = ({
+  label,
+  onRefresh,
+  pending,
+}: Readonly<{
+  label: "Refresh" | "Retry";
+  onRefresh: () => void;
+  pending: boolean;
+}>) => (
+  <Button asChild size="sm" variant="outline">
+    <button aria-busy={pending} onClick={onRefresh} type="button">
+      <RotateCcw
+        aria-hidden="true"
+        className={cn("size-4", pending && "motion-safe:animate-spin")}
+      />
+      <span>{label}</span>
+    </button>
+  </Button>
+);
 
-const DEFAULT_NOW = (): Date => new Date();
+type StatusLoader = Readonly<{
+  autoRefresh: boolean;
+  /** Browser clock in epoch milliseconds; a timer and every answer advance it. */
+  clock: number;
+  load: () => void;
+  pending: boolean;
+  state: LoadState;
+  toggleAutoRefresh: () => void;
+}>;
 
-export const SystemStatusWorkspace = ({
-  gateway = DEFAULT_GATEWAY,
-  now = DEFAULT_NOW,
-  refreshMs = SYSTEM_STATUS_REFRESH_MS,
-}: SystemStatusWorkspaceProps) => {
+/** Loads the overview, repeats the load on a timer and keeps the page clock. */
+const useStatusLoader = (
+  gateway: SystemStatusGateway,
+  now: () => Date,
+  refreshMs: number
+): StatusLoader => {
   const [state, setState] = useState<LoadState>({ kind: "loading" });
-  const [refreshing, setRefreshing] = useState(false);
+  const [pending, setPending] = useState(false);
   const [autoRefresh, setAutoRefresh] = useState(true);
+  // State, so the stale warning appears when the timer advances it and not only on a render.
+  const [clock, setClock] = useState(() => now().getTime());
+
+  const nowRef = useRef(now);
+  nowRef.current = now;
+  // Stops the wait for the pending request. Null when no request is pending.
+  const cancelPendingRef = useRef<(() => void) | null>(null);
+  const lastAnswerAtRef = useRef(0);
+
+  const load = useCallback(() => {
+    // A new request replaces the pending one: the answer of the replaced request is ignored.
+    cancelPendingRef.current?.();
+    const controller = new AbortController();
+    let waiting = true;
+    const stopWaiting = () => {
+      waiting = false;
+      window.clearTimeout(deadline);
+    };
+    const settle = (apply: (at: number) => void) => {
+      if (!waiting) return;
+      stopWaiting();
+      cancelPendingRef.current = null;
+      const at = nowRef.current().getTime();
+      lastAnswerAtRef.current = at;
+      setPending(false);
+      setClock(at);
+      apply(at);
+    };
+    const fail = (failure: PortfolioMonitorFailure) =>
+      settle((at) => {
+        if (failure.kind === "forbidden" || failure.kind === "unauthorized") {
+          setState({ kind: failure.kind });
+          return;
+        }
+        setState((previous) =>
+          previous.kind === "ready"
+            ? { ...previous, refreshError: failure.message }
+            : { failedAt: at, kind: "error", message: failure.message }
+        );
+      });
+    // The page stops waiting at the deadline, also when the request itself never settles.
+    const deadline = window.setTimeout(() => {
+      fail({
+        code: "CLIENT_DEADLINE",
+        kind: "error",
+        message: REQUEST_DEADLINE_TEXT,
+      });
+      controller.abort();
+    }, REQUEST_DEADLINE_MS);
+    cancelPendingRef.current = () => {
+      stopWaiting();
+      controller.abort();
+    };
+    setPending(true);
+    // The async call turns a gateway that throws before it returns a promise into a rejection.
+    (async () => await gateway.overview(controller.signal))().then(
+      (overview) =>
+        settle((at) =>
+          setState({
+            data: overview,
+            kind: "ready",
+            loadedAt: at,
+            refreshError: null,
+          })
+        ),
+      (error: unknown) => fail(describePortfolioMonitorFailure(error))
+    );
+  }, [gateway]);
+
+  useEffect(() => {
+    load();
+    return () => cancelPendingRef.current?.();
+  }, [load]);
+
+  useEffect(() => {
+    const timer = window.setInterval(
+      () => setClock(nowRef.current().getTime()),
+      CLOCK_TICK_MS
+    );
+    return () => window.clearInterval(timer);
+  }, []);
+
+  // 401 and 403 cannot be fixed by asking again: the timer stops (as on the Deployments page).
+  const polling =
+    autoRefresh &&
+    refreshMs > 0 &&
+    state.kind !== "forbidden" &&
+    state.kind !== "unauthorized";
+
+  useEffect(() => {
+    if (!polling) return;
+    // A tick starts no second request: only a click on Refresh replaces a pending request.
+    const refreshIfIdle = () => {
+      if (
+        document.visibilityState === "visible" &&
+        cancelPendingRef.current === null
+      ) {
+        load();
+      }
+    };
+    // Ticks are skipped while the tab is hidden, so a return to the tab asks at once when the
+    // last answer is at least one interval old.
+    const onVisibility = () => {
+      if (nowRef.current().getTime() - lastAnswerAtRef.current >= refreshMs) {
+        refreshIfIdle();
+      }
+    };
+    const timer = window.setInterval(refreshIfIdle, refreshMs);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [load, polling, refreshMs]);
+
+  const toggleAutoRefresh = useCallback(
+    () => setAutoRefresh((enabled) => !enabled),
+    []
+  );
+
+  return { autoRefresh, clock, load, pending, state, toggleAutoRefresh };
+};
+
+type ReadyState = Extract<LoadState, { kind: "ready" }>;
+
+const StatusSummaryPanel = ({
+  loader,
+  ready,
+  refreshMs,
+}: Readonly<{
+  loader: StatusLoader;
+  ready: ReadyState;
+  refreshMs: number;
+}>) => {
+  const { data, refreshError } = ready;
+  const overallBadge = OVERALL_BADGE[data.overall.state];
+  const dataTime = statusTime(data.checkedAt, new Date(loader.clock));
+  const stale = isStatusStale(ready.loadedAt, loader.clock, refreshMs);
+  const timerOn = refreshMs > 0;
+  const refreshText = loader.autoRefresh
+    ? ` Auto-refresh every ${Math.round(refreshMs / 1000)} s.`
+    : " Auto-refresh paused.";
+
+  return (
+    <Panel
+      actions={
+        <div className="flex flex-wrap items-center gap-2">
+          {timerOn ? (
+            // One label for both states: the state is aria-pressed, the icon and the description
+            // text of the panel.
+            <Button
+              aria-pressed={loader.autoRefresh}
+              onClick={loader.toggleAutoRefresh}
+              size="sm"
+              type="button"
+              variant="outline"
+            >
+              {loader.autoRefresh ? (
+                <Timer aria-hidden="true" className="size-4" />
+              ) : (
+                <TimerOff aria-hidden="true" className="size-4" />
+              )}
+              <span>Auto-refresh</span>
+            </Button>
+          ) : null}
+          <RefreshButton
+            label="Refresh"
+            onRefresh={loader.load}
+            pending={loader.pending}
+          />
+        </div>
+      }
+      description={`Checked ${dataTime}: ${data.overall.counts.total} services and ${data.overall.entityTotals.trackedTypes} record types.${timerOn ? refreshText : ""}`}
+      headingId="system-status-summary-heading"
+      title={
+        // A refresh that changes the headline or the badge is announced, not only painted.
+        <span
+          aria-atomic="true"
+          aria-live="polite"
+          className="inline-flex flex-wrap items-center gap-2"
+          data-status-overall={data.overall.state}
+        >
+          <OverallIcon state={data.overall.state} />
+          <span>{data.overall.headline}</span>
+          <StatusBadge status={overallBadge.tone}>
+            {overallBadge.label}
+          </StatusBadge>
+        </span>
+      }
+    >
+      <div className="space-y-3">
+        {refreshError === null && !stale ? null : (
+          <div
+            className="rounded-lg border border-warning-border bg-warning-subtle px-3 py-2 text-sm text-warning-foreground"
+            data-status-warning={
+              refreshError === null ? "stale" : "refresh-failed"
+            }
+            role={refreshError === null ? "status" : "alert"}
+          >
+            {refreshError === null ? "" : `Refresh failed: ${refreshError}. `}
+            Status below is from {dataTime}; newer status is not loaded.
+          </div>
+        )}
+        <p className="text-muted-foreground text-sm">
+          Read-only. A service state comes from a probe or from recorded
+          collector results; a service that this page has no check for is shown
+          as not probed. A record count that no query returned is shown as not
+          read.
+        </p>
+      </div>
+    </Panel>
+  );
+};
+
+const StatusOverview = ({
+  loader,
+  ready,
+  refreshMs,
+}: Readonly<{
+  loader: StatusLoader;
+  ready: ReadyState;
+  refreshMs: number;
+}>) => {
   const [stateFilter, setStateFilter] = useState<StatusStateFilter>("all");
   const [sectionView, setSectionView] = useState<StatusSectionView>("all");
   const [query, setQuery] = useState("");
   const [expandedIds, setExpandedIds] = useState<
     Readonly<Record<string, true>>
   >({});
-
-  const mountedRef = useRef(true);
-  const requestIdRef = useRef(0);
-  const inFlightRef = useRef(false);
-  const nowRef = useRef(now);
-  nowRef.current = now;
-
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
-
-  const load = useCallback(
-    async (background = false) => {
-      const requestId = requestIdRef.current + 1;
-      requestIdRef.current = requestId;
-      inFlightRef.current = true;
-      if (background) {
-        setRefreshing(true);
-      }
-      try {
-        const data = await gateway.overview();
-        if (!mountedRef.current || requestId !== requestIdRef.current) return;
-        setState({ data, kind: "ready", refreshError: null });
-      } catch (error) {
-        if (!mountedRef.current || requestId !== requestIdRef.current) return;
-        const failure = describePortfolioMonitorFailure(error);
-        if (failure.kind === "forbidden") {
-          setState({ kind: "forbidden" });
-        } else {
-          setState((previous) =>
-            previous.kind === "ready"
-              ? { ...previous, refreshError: failure.message }
-              : { failedAt: nowRef.current().getTime(), failure, kind: "error" }
-          );
-        }
-      } finally {
-        if (mountedRef.current && requestId === requestIdRef.current) {
-          inFlightRef.current = false;
-          setRefreshing(false);
-        }
-      }
-    },
-    [gateway]
-  );
-
-  useEffect(() => {
-    void load(false);
-  }, [load]);
-
-  useEffect(() => {
-    if (!autoRefresh || refreshMs <= 0 || state.kind === "forbidden") return;
-    const timer = window.setInterval(() => {
-      if (document.visibilityState === "visible" && !inFlightRef.current) {
-        void load(true);
-      }
-    }, refreshMs);
-    return () => window.clearInterval(timer);
-  }, [autoRefresh, load, refreshMs, state.kind]);
 
   const toggleExpanded = useCallback((id: string) => {
     setExpandedIds((current) => {
@@ -394,11 +621,184 @@ export const SystemStatusWorkspace = ({
     });
   }, []);
 
+  const { data } = ready;
+  const currentNow = new Date(loader.clock);
+  const bucketCounts = filterBucketCounts(data, sectionView, query);
+  const visible = visibleStatusItems(data, sectionView, stateFilter, query);
+  const serviceGroups = groupServices(visible.services);
+  const entityGroups = groupEntities(visible.entities);
+
+  return (
+    <div className="space-y-6">
+      <StatusSummaryPanel loader={loader} ready={ready} refreshMs={refreshMs} />
+
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {statusSummaryCards(data).map((card) => (
+          <StatCard
+            description={card.description}
+            key={card.label}
+            label={card.label}
+            value={card.value}
+          />
+        ))}
+      </div>
+
+      <section
+        aria-label="Status filters"
+        className="flex flex-col gap-3 rounded-xl border bg-card p-4 lg:flex-row lg:items-center lg:justify-between"
+      >
+        <div className="relative w-full lg:max-w-sm">
+          <Search
+            aria-hidden="true"
+            className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+          />
+          <Input
+            aria-label="Filter services and records"
+            className="min-h-11 pr-11 pl-9"
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Filter by service, container, unit, or record type"
+            type="text"
+            value={query}
+          />
+          {query.length > 0 ? (
+            <IconButton
+              aria-label="Clear filter query"
+              className="absolute top-1/2 right-0 m-0 -translate-y-1/2"
+              onClick={() => setQuery("")}
+              type="button"
+            >
+              <X aria-hidden="true" className="size-4" />
+            </IconButton>
+          ) : null}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <div
+            aria-label="Filter by state"
+            className="flex flex-wrap items-center gap-1.5"
+            role="group"
+          >
+            {STATUS_STATE_FILTERS.map((filter) => (
+              <Button
+                aria-pressed={stateFilter === filter}
+                key={filter}
+                onClick={() => setStateFilter(filter)}
+                size="sm"
+                type="button"
+                variant={stateFilter === filter ? "default" : "outline"}
+              >
+                <span>{STATE_FILTER_LABELS[filter]}</span>
+                {/* Width for two digits: the counter changes with the query and each refresh. */}
+                <span className="min-w-[4ch] text-right tabular-nums">
+                  ({bucketCounts[filter]})
+                </span>
+              </Button>
+            ))}
+          </div>
+
+          <div
+            aria-label="Filter by section"
+            className="flex flex-wrap items-center gap-1.5 sm:border-l sm:pl-2"
+            role="group"
+          >
+            {STATUS_SECTION_VIEWS.map((view) => (
+              <Button
+                aria-pressed={sectionView === view}
+                key={view}
+                onClick={() => setSectionView(view)}
+                size="sm"
+                type="button"
+                variant={sectionView === view ? "secondary" : "ghost"}
+              >
+                {SECTION_VIEW_LABELS[view]}
+              </Button>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {serviceGroups.length > 0 || entityGroups.length > 0 ? null : (
+        <EmptyState
+          action={
+            <Button
+              onClick={() => {
+                setQuery("");
+                setStateFilter("all");
+                setSectionView("all");
+              }}
+              type="button"
+              variant="outline"
+            >
+              Reset filters
+            </Button>
+          }
+          description="No service or record type matches the query and the selected filters."
+          title="No matching status items"
+        />
+      )}
+
+      {serviceGroups.map((group) => (
+        <Panel
+          description={group.description}
+          flush
+          headingId={`status-group-${group.group}`}
+          key={group.group}
+          title={`${group.label} (${group.items.length})`}
+        >
+          <div>
+            {group.items.map((service) => (
+              <ServiceRow
+                expanded={Boolean(expandedIds[service.id])}
+                key={service.id}
+                now={currentNow}
+                onToggle={toggleExpanded}
+                service={service}
+              />
+            ))}
+          </div>
+        </Panel>
+      ))}
+
+      {entityGroups.map((group) => (
+        <Panel
+          description={group.description}
+          headingId={`status-entity-group-${group.group}`}
+          key={group.group}
+          title={`${group.label} (${group.items.length})`}
+        >
+          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+            {group.items.map((entity) => (
+              <EntityCard entity={entity} key={entity.id} now={currentNow} />
+            ))}
+          </div>
+        </Panel>
+      ))}
+    </div>
+  );
+};
+
+export interface SystemStatusWorkspaceProps {
+  readonly gateway?: SystemStatusGateway;
+  readonly now?: () => Date;
+  /** Refresh interval in milliseconds. 0 switches the timer and the stale warning off. */
+  readonly refreshMs?: number;
+}
+
+const DEFAULT_NOW = (): Date => new Date();
+
+export const SystemStatusWorkspace = ({
+  gateway = DEFAULT_GATEWAY,
+  now = DEFAULT_NOW,
+  refreshMs = SYSTEM_STATUS_REFRESH_MS,
+}: SystemStatusWorkspaceProps) => {
+  const loader = useStatusLoader(gateway, now, refreshMs);
+  const { state } = loader;
+
   if (state.kind === "loading") {
     return (
       <div aria-busy="true" className="space-y-6" role="status">
         <span className="sr-only">
-          Checking status across all Vertex services and entities
+          Loading the status of Vertex services and records
         </span>
         <Skeleton className="h-28 w-full rounded-xl" />
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -414,291 +814,50 @@ export const SystemStatusWorkspace = ({
   if (state.kind === "forbidden") {
     return <OperatorAccessRequired feature="system-status" />;
   }
-  if (state.kind === "error") {
-    const currentNow = now();
+  if (state.kind === "unauthorized") {
+    // Asking again cannot help an ended session; signing in again does.
     return (
       <Panel
         actions={
-          <Button
-            className="min-h-11 gap-1.5"
-            disabled={refreshing}
-            onClick={() => void load(true)}
-            size="sm"
-            type="button"
-            variant="outline"
-          >
-            <RotateCcw aria-hidden="true" className="size-4" />
-            <span>Retry</span>
+          <Button asChild size="sm" variant="outline">
+            <a href="/sign-in?callbackURL=%2Fstatus">Sign in again</a>
           </Button>
         }
-        description={state.failure.message}
+        data-status-load="unauthorized"
+        description="The server answered that this browser session is not signed in."
         role="alert"
-        title={loadFailedLabel(state.failedAt, currentNow)}
+        title="Session ended"
       >
         <p className="text-muted-foreground text-sm">
-          System status could not be loaded. No trading state or configuration
-          was changed.
+          Status refresh is stopped and no status is shown. After sign-in this
+          page opens again.
         </p>
       </Panel>
     );
   }
-
-  const currentNow = now();
-  const { data, refreshError } = state;
-  const overallBadge = OVERALL_BADGE[data.overall.state];
-  const bucketCounts = filterBucketCounts(data);
-  const visibleServices =
-    sectionView === "entities"
-      ? []
-      : filterServices(data.services, stateFilter, query);
-  const visibleEntities =
-    sectionView === "services"
-      ? []
-      : filterEntities(data.entities, stateFilter, query);
-  const serviceGroups = groupServices(visibleServices);
-  const entityGroups = groupEntities(visibleEntities);
-  const hasVisibleResults = serviceGroups.length > 0 || entityGroups.length > 0;
-  const issueServices =
-    data.overall.counts.outage + data.overall.counts.degraded;
-  const entityIssues =
-    data.overall.entityTotals.attention + data.overall.entityTotals.failed;
-
-  return (
-    <div className="space-y-6">
+  if (state.kind === "error") {
+    return (
       <Panel
         actions={
-          <div className="flex flex-wrap items-center gap-2">
-            {refreshMs > 0 ? (
-              <Button
-                aria-pressed={autoRefresh}
-                className="min-h-11 gap-1.5"
-                onClick={() => setAutoRefresh((enabled) => !enabled)}
-                size="sm"
-                type="button"
-                variant="outline"
-              >
-                {autoRefresh ? (
-                  <PauseCircle aria-hidden="true" className="size-4" />
-                ) : (
-                  <PlayCircle aria-hidden="true" className="size-4" />
-                )}
-                <span>
-                  {autoRefresh ? "Auto-refresh on" : "Auto-refresh paused"}
-                </span>
-              </Button>
-            ) : null}
-            <Button
-              className="min-h-11 gap-1.5"
-              disabled={refreshing}
-              onClick={() => void load(true)}
-              size="sm"
-              type="button"
-              variant="outline"
-            >
-              <RotateCcw
-                aria-hidden="true"
-                className={cn(
-                  "size-4",
-                  refreshing && "motion-safe:animate-spin"
-                )}
-              />
-              <span>{refreshing ? "Refreshing" : "Refresh"}</span>
-            </Button>
-          </div>
+          <RefreshButton
+            label="Retry"
+            onRefresh={loader.load}
+            pending={loader.pending}
+          />
         }
-        description={`Checked ${statusTime(data.checkedAt, currentNow)} across ${data.overall.counts.total} services and ${data.overall.entityTotals.trackedTypes} entity domains`}
-        headingId="system-status-summary-heading"
-        title={
-          <span className="inline-flex flex-wrap items-center gap-2">
-            <OverallIcon state={data.overall.state} />
-            <span>{data.overall.headline}</span>
-            <StatusBadge status={overallBadge.tone}>
-              {overallBadge.label}
-            </StatusBadge>
-          </span>
-        }
+        data-status-load="error"
+        description={state.message}
+        role="alert"
+        title={loadFailedLabel(state.failedAt, new Date(loader.clock))}
       >
-        {refreshError === null ? (
-          <p className="text-muted-foreground text-sm">
-            Read-only operational overview of Vertex control plane, QuantVPS
-            execution stack, market data feeds, rig engine timers, platform
-            capabilities, and governed database entities.
-          </p>
-        ) : (
-          <div
-            className="rounded-lg border border-warning-border bg-warning-subtle px-3 py-2 text-sm text-warning-foreground"
-            role="alert"
-          >
-            Background refresh failed ({refreshError}). Showing last verified
-            snapshot from {statusTime(data.checkedAt, currentNow)}.
-          </div>
-        )}
+        <p className="text-muted-foreground text-sm">
+          System status could not be loaded. This page reads the control-plane
+          database through the web app, so a failed first load can mean that the
+          database or the web app itself is down. No trading state or
+          configuration was changed.
+        </p>
       </Panel>
-
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard
-          description={`${data.overall.counts.idle} disabled, ${data.overall.counts.unconfigured} unconfigured`}
-          label="Operational services"
-          value={`${data.overall.counts.operational}/${data.overall.counts.total}`}
-        />
-        <StatCard
-          description={`${data.overall.counts.outage} outage, ${data.overall.counts.degraded} degraded`}
-          label="Service issues"
-          value={issueServices}
-        />
-        <StatCard
-          description={`${data.overall.entityTotals.active} active across ${data.overall.entityTotals.trackedTypes} domains`}
-          label="Governed entities"
-          value={data.overall.entityTotals.totalRecords}
-        />
-        <StatCard
-          description={`${data.overall.entityTotals.attention} awaiting review, ${data.overall.entityTotals.failed} failed`}
-          label="Entity attention"
-          value={entityIssues}
-        />
-      </div>
-
-      <section
-        aria-label="Status filters"
-        className="flex flex-col gap-3 rounded-xl border bg-card p-4 lg:flex-row lg:items-center lg:justify-between"
-      >
-        <div className="relative w-full lg:max-w-sm">
-          <Search
-            aria-hidden="true"
-            className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
-          />
-          <Input
-            aria-label="Filter services and entities"
-            className="min-h-11 pr-11 pl-9"
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="Filter by service, container, unit, or entity"
-            type="text"
-            value={query}
-          />
-          {query.length > 0 ? (
-            <button
-              aria-label="Clear filter query"
-              className="absolute top-1/2 right-0 inline-flex size-11 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              onClick={() => setQuery("")}
-              type="button"
-            >
-              <X aria-hidden="true" className="size-4" />
-            </button>
-          ) : null}
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <div
-            aria-label="Filter by health state"
-            className="flex flex-wrap items-center gap-1.5"
-            role="group"
-          >
-            {STATUS_STATE_FILTERS.map((filter) => (
-              <Button
-                aria-pressed={stateFilter === filter}
-                className="min-h-11 tabular-nums"
-                key={filter}
-                onClick={() => setStateFilter(filter)}
-                size="sm"
-                type="button"
-                variant={stateFilter === filter ? "default" : "outline"}
-              >
-                {STATE_FILTER_LABELS[filter]} ({bucketCounts[filter]})
-              </Button>
-            ))}
-          </div>
-
-          <div
-            aria-label="Filter by section"
-            className="flex flex-wrap items-center gap-1.5 sm:border-l sm:pl-2"
-            role="group"
-          >
-            {STATUS_SECTION_VIEWS.map((view) => (
-              <Button
-                aria-pressed={sectionView === view}
-                className="min-h-11 min-w-11"
-                key={view}
-                onClick={() => setSectionView(view)}
-                size="sm"
-                type="button"
-                variant={sectionView === view ? "secondary" : "ghost"}
-              >
-                {SECTION_VIEW_LABELS[view]}
-              </Button>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {hasVisibleResults ? null : (
-        <EmptyState
-          action={
-            <Button
-              className="min-h-11"
-              onClick={() => {
-                setQuery("");
-                setStateFilter("all");
-                setSectionView("all");
-              }}
-              type="button"
-              variant="outline"
-            >
-              Reset filters
-            </Button>
-          }
-          description="No Vertex services or entities match the active search and filter criteria."
-          title="No matching status items"
-        />
-      )}
-
-      {serviceGroups.length > 0 ? (
-        <div className="space-y-4">
-          {serviceGroups.map((group) => (
-            <Panel
-              description={group.description}
-              flush
-              headingId={`status-group-${group.group}`}
-              key={group.group}
-              title={`${group.label} (${group.items.length})`}
-            >
-              <div>
-                {group.items.map((service) => (
-                  <ServiceRow
-                    expanded={Boolean(expandedIds[service.id])}
-                    key={service.id}
-                    now={currentNow}
-                    onToggle={toggleExpanded}
-                    service={service}
-                  />
-                ))}
-              </div>
-            </Panel>
-          ))}
-        </div>
-      ) : null}
-
-      {entityGroups.length > 0 ? (
-        <div className="space-y-4">
-          {entityGroups.map((group) => (
-            <Panel
-              description={group.description}
-              headingId={`status-entity-group-${group.group}`}
-              key={group.group}
-              title={`${group.label} (${group.items.length})`}
-            >
-              <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-                {group.items.map((entity) => (
-                  <EntityCard
-                    entity={entity}
-                    key={entity.id}
-                    now={currentNow}
-                  />
-                ))}
-              </div>
-            </Panel>
-          ))}
-        </div>
-      ) : null}
-    </div>
-  );
+    );
+  }
+  return <StatusOverview loader={loader} ready={state} refreshMs={refreshMs} />;
 };

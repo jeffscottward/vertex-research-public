@@ -12,11 +12,22 @@ import {
 
 const NOW = new Date("2026-11-29T03:00:00.000Z");
 const NOW_ISO = NOW.toISOString();
+const DEADLINE_TEXT = "The status request did not answer within 20 seconds";
 
+type Overall = SystemStatusOverviewOutput["overall"]["state"];
+
+const HEADLINES: Readonly<Record<Overall, string>> = {
+  degraded: "1 service degraded: Demo execution stack",
+  operational: "All 2 probed services operational; 1 not probed",
+  outage: "1 service in outage: Demo execution stack",
+};
+
+// One example of every service state and every record state that has its own print rule.
 const makeOverview = (
-  state: "operational" | "degraded" | "outage" = "degraded"
+  state: Overall = "degraded",
+  checkedAt: string = NOW_ISO
 ): SystemStatusOverviewOutput => ({
-  checkedAt: NOW_ISO,
+  checkedAt,
   entities: [
     {
       active: 2,
@@ -25,27 +36,59 @@ const makeOverview = (
         { count: 2, label: "Running", tone: "info" },
         { count: 1, label: "Needs review", tone: "warning" },
       ],
+      capped: false,
       failed: 0,
       group: "operations",
       href: "/agents",
       id: "agent-tasks",
       name: "Agent tasks",
       state: "attention",
-      summary: "2 active, 1 needing review",
+      summary: "2 active, 1 needing review or blocked, 0 failed in last 24h",
       total: 3,
       updatedAt: NOW_ISO,
+    },
+    {
+      active: 1,
+      attention: 0,
+      breakdown: [{ count: 99, label: "Succeeded", tone: "success" }],
+      capped: true,
+      failed: 0,
+      group: "strategies",
+      href: "/backtests",
+      id: "backtest-runs",
+      name: "Backtest runs",
+      state: "healthy",
+      summary: "latest 100 rows counted; older rows are not counted",
+      total: 100,
+      updatedAt: NOW_ISO,
+    },
+    {
+      active: null,
+      attention: null,
+      breakdown: [],
+      capped: false,
+      failed: null,
+      group: "research",
+      href: "/research",
+      id: "research-papers",
+      name: "Research papers",
+      state: "unread",
+      summary: "Not read: research paper query failed",
+      total: null,
+      updatedAt: null,
     },
     {
       active: 0,
       attention: 0,
       breakdown: [],
+      capped: false,
       failed: 0,
       group: "portfolio",
       href: "/drafts",
       id: "golive-drafts",
       name: "Go-live order drafts",
       state: "idle",
-      summary: "No go-live order drafts for current trading day",
+      summary: "No go-live order drafts for the current order session day",
       total: 0,
       updatedAt: null,
     },
@@ -54,36 +97,33 @@ const makeOverview = (
     counts: {
       degraded: state === "degraded" ? 1 : 0,
       idle: 1,
-      operational: 1,
+      notProbed: 1,
+      operational: state === "operational" ? 2 : 1,
       outage: state === "outage" ? 1 : 0,
-      total: 3,
-      unconfigured: 0,
+      total: 5,
+      unconfigured: 1,
     },
     entityTotals: {
-      active: 2,
+      active: 3,
       attention: 1,
+      cappedTypes: 1,
       failed: 0,
-      totalRecords: 3,
-      trackedTypes: 2,
+      totalRecords: 103,
+      trackedTypes: 4,
+      unreadTypes: 1,
     },
-    headline:
-      state === "operational"
-        ? "All 1 active service operational"
-        : state === "degraded"
-          ? "1 service degraded: QuantVPS execution stack"
-          : "1 service in outage: QuantVPS execution stack",
+    headline: HEADLINES[state],
     state,
   },
   services: [
     {
       group: "control_plane",
-      href: "/connections",
+      href: null,
       id: "postgres-storage",
-      lastCheckedAt: NOW_ISO,
-      metrics: [{ label: "Healthy repos", value: "9/9" }],
+      metrics: [{ label: "Answered repositories", value: "9/9" }],
       name: "PostgreSQL & governed stores",
       nextStep: "No action needed",
-      reason: "All 9 governed repositories answered in 4 ms",
+      reason: "9 of 9 governed repositories answered",
       since: NOW_ISO,
       state: "operational",
       subItems: [],
@@ -92,23 +132,19 @@ const makeOverview = (
       group: "execution_infra",
       href: "/deployments",
       id: "quantvps-stack",
-      lastCheckedAt: NOW_ISO,
-      metrics: [
-        { label: "Host", value: "quantvps-prod" },
-        { label: "Running", value: "2/2" },
-      ],
-      name: "QuantVPS execution stack",
-      nextStep: "Inspect service logs on /deployments",
-      reason: "1 QuantVPS service reported restarts",
+      metrics: [{ label: "Running", value: "1/2" }],
+      name: "Demo execution stack",
+      nextStep: "Inspect the stopped service on /deployments",
+      reason: "1 service stopped",
       since: NOW_ISO,
-      state: state === "outage" ? "outage" : "degraded",
+      state: state === "operational" ? "operational" : state,
       subItems: [
         {
-          detail: "Running with 1 restart and 0 log errors",
+          detail: "Stopped (exited, exit status not reported)",
           id: "deploy-exec-node",
           name: "exec-node",
           since: NOW_ISO,
-          state: "degraded",
+          state: "outage",
         },
         {
           detail: "Running (healthy)",
@@ -120,20 +156,67 @@ const makeOverview = (
       ],
     },
     {
-      group: "capabilities",
-      href: "/modules",
-      id: "capability-analytics",
-      lastCheckedAt: NOW_ISO,
-      metrics: [{ label: "Mode", value: "Disabled" }],
-      name: "Product analytics",
-      nextStep: "Enable capability credentials when required",
-      reason: "PostHog adapter is disabled in current environment",
+      group: "market_feeds",
+      href: "/portfolio",
+      id: "feed-ibkr-portfolio",
+      metrics: [],
+      name: "IBKR portfolio snapshot endpoint",
+      nextStep: "Open /portfolio to read a live answer",
+      reason: "Endpoint is configured; this page has no check for it",
+      since: null,
+      state: "not_probed",
+      subItems: [],
+    },
+    {
+      group: "engines_timers",
+      href: "/engines",
+      id: "rig-engines",
+      metrics: [],
+      name: "Rig trading engine timers",
+      nextStep: "No action needed",
+      reason: "The rig answered and reports no units",
       since: null,
       state: "idle",
       subItems: [],
     },
+    {
+      group: "capabilities",
+      href: null,
+      id: "capability-email",
+      metrics: [],
+      name: "Email delivery",
+      nextStep: "Switch the capability on when it is needed",
+      reason: "Switched off in capabilities.yaml",
+      since: null,
+      state: "unconfigured",
+      subItems: [],
+    },
   ],
 });
+
+type Deferred = Readonly<{
+  reject: (reason: unknown) => void;
+  resolve: (value: SystemStatusOverviewOutput) => void;
+  signal: AbortSignal;
+}>;
+
+/** A gateway whose requests answer only when the test says so. */
+const manualGateway = () => {
+  const requests: Deferred[] = [];
+  // The web lib target predates Promise.withResolvers, so the executor form stays.
+  const overview = vi.fn<SystemStatusGateway["overview"]>(
+    (signal) =>
+      new Promise<SystemStatusOverviewOutput>((resolve, reject) => {
+        requests.push({ reject, resolve, signal });
+      })
+  );
+  const request = (index: number): Deferred => {
+    const found = requests[index];
+    if (found === undefined) throw new Error(`No request ${index}`);
+    return found;
+  };
+  return { gateway: { overview }, overview, request };
+};
 
 const testGlobal: typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean } =
   globalThis;
@@ -145,6 +228,7 @@ beforeAll(() => {
 
 afterEach(async () => {
   vi.useRealTimers();
+  vi.restoreAllMocks();
   for (const root of roots.splice(0)) {
     await act(async () => root.unmount());
   }
@@ -166,364 +250,633 @@ const flush = async () => {
   });
 };
 
-const clickButton = async (
-  container: HTMLElement,
-  labelIncludes: string
-): Promise<void> => {
-  const button = [...container.querySelectorAll("button")].find((candidate) =>
-    candidate.textContent?.includes(labelIncludes)
-  );
-  if (button === undefined) {
-    throw new Error(`Button not found: ${labelIncludes}`);
-  }
+const advance = async (milliseconds: number) => {
   await act(async () => {
-    button.click();
+    vi.advanceTimersByTime(milliseconds);
   });
+  await flush();
+};
+
+const answer = async (deferred: Deferred, state: Overall) => {
+  await act(async () => deferred.resolve(makeOverview(state)));
+  await flush();
+};
+
+/** The button whose whole text is `text` (a counter is part of the text: "All(9)"). */
+const button = (container: HTMLElement, text: string): HTMLButtonElement => {
+  const found = [...container.querySelectorAll("button")].find(
+    (candidate) => candidate.textContent === text
+  );
+  if (found === undefined) throw new Error(`Button not found: ${text}`);
+  return found;
+};
+
+const click = async (container: HTMLElement, text: string) => {
+  await act(async () => button(container, text).click());
+};
+
+const row = (container: HTMLElement, id: string): HTMLElement => {
+  const found = container.querySelector<HTMLElement>(
+    `[data-service-id="${id}"], [data-entity-id="${id}"]`
+  );
+  if (found === null) throw new Error(`Row not found: ${id}`);
+  return found;
+};
+
+const readyWorkspace = async (
+  state: Overall = "degraded",
+  refreshMs = 0
+): Promise<HTMLElement> => {
+  const container = await render(
+    <SystemStatusWorkspace
+      gateway={{ overview: () => Promise.resolve(makeOverview(state)) }}
+      now={() => NOW}
+      refreshMs={refreshMs}
+    />
+  );
+  await flush();
+  return container;
+};
+
+const setVisibility = (state: "hidden" | "visible") => {
+  Object.defineProperty(document, "visibilityState", {
+    configurable: true,
+    get: () => state,
+  });
+  document.dispatchEvent(new Event("visibilitychange"));
 };
 
 describe("SystemStatusWorkspace", () => {
-  it("renders loading skeleton, then full services and entities, supports search, filters, section views, and sub-item drill-down", async () => {
-    let resolveLoad: ((value: SystemStatusOverviewOutput) => void) | undefined;
-    const gateway: SystemStatusGateway = {
-      overview: vi.fn(
-        () =>
-          new Promise<SystemStatusOverviewOutput>((resolve) => {
-            resolveLoad = resolve;
-          })
-      ),
-    };
+  afterEach(() => {
+    Reflect.deleteProperty(document, "visibilityState");
+  });
 
+  it("shows a loading status, then the headline and the overall badge in a polite live region", async () => {
+    const { gateway, request } = manualGateway();
     const container = await render(
       <SystemStatusWorkspace gateway={gateway} now={() => NOW} refreshMs={0} />
     );
-
-    expect(container.querySelector('[role="status"]')?.textContent).toContain(
-      "Checking status across all Vertex services and entities"
+    const loading = container.querySelector('[role="status"]');
+    expect(loading?.getAttribute("aria-busy")).toBe("true");
+    expect(loading?.textContent).toBe(
+      "Loading the status of Vertex services and records"
     );
 
-    await act(async () => {
-      resolveLoad?.(makeOverview("degraded"));
-    });
-    await flush();
+    await answer(request(0), "operational");
+    const live = container.querySelector('[aria-live="polite"]');
+    expect(live?.getAttribute("aria-atomic")).toBe("true");
+    expect(live?.getAttribute("data-status-overall")).toBe("operational");
+    expect(live?.textContent).toBe(
+      "All 2 probed services operational; 1 not probedStatus:Probed services operational"
+    );
+    expect(live?.closest("h2")).not.toBeNull();
+    // No timer: the description names no auto-refresh and the page has no pause control.
     expect(container.textContent).toContain(
-      "1 service degraded: QuantVPS execution stack"
+      "Checked 03:00 UTC: 5 services and 4 record types."
     );
-    expect(container.textContent).toContain("PostgreSQL & governed stores");
-    expect(container.textContent).toContain("Agent tasks");
-    expect(container.textContent).toContain("No prior state timestamp");
-    expect(container.textContent).toContain("No activity timestamp");
+    expect(container.textContent).not.toContain("Auto-refresh");
+  });
 
-    // Expand and collapse sub-items drawer
-    await clickButton(container, "Details (2)");
-    expect(container.textContent).toContain("exec-node");
-    expect(container.textContent).toContain("No event timestamp");
-    await clickButton(container, "Hide (2)");
-    expect(container.textContent).not.toContain("No event timestamp");
+  it.each([
+    ["degraded", "Degraded"],
+    ["outage", "Service outage"],
+  ] as const)("labels the overall state %s as %s", async (state, label) => {
+    const container = await readyWorkspace(state);
+    const live = container.querySelector('[aria-live="polite"]');
+    expect(live?.getAttribute("data-status-overall")).toBe(state);
+    expect(live?.textContent).toBe(`${HEADLINES[state]}Status:${label}`);
+  });
 
-    // Filter by state pills
-    await clickButton(container, "Needs attention");
-    expect(container.querySelectorAll("[data-service-id]")).toHaveLength(1);
-    expect(container.querySelectorAll("[data-entity-id]")).toHaveLength(1);
+  it("prints every service state with its own label and a link only for a row with a page", async () => {
+    const container = await readyWorkspace("degraded");
+    const badgeOf = (id: string) =>
+      row(container, id).querySelector('[data-slot="badge"]')?.textContent;
+    expect(badgeOf("postgres-storage")).toBe("Status:Operational");
+    expect(badgeOf("quantvps-stack")).toBe("Status:Degraded");
+    expect(badgeOf("feed-ibkr-portfolio")).toBe("Status:Not probed");
+    expect(badgeOf("rig-engines")).toBe("Status:Idle");
+    expect(badgeOf("capability-email")).toBe("Status:Not configured");
+    expect(
+      row(container, "quantvps-stack").getAttribute("data-service-state")
+    ).toBe("degraded");
 
-    // Switch section views: Services only, Entities only, back to All
-    await clickButton(container, "Services");
-    expect(container.querySelectorAll("[data-service-id]")).toHaveLength(1);
-    expect(container.querySelectorAll("[data-entity-id]")).toHaveLength(0);
+    // href null: no link at all, not a link to nowhere.
+    expect(row(container, "postgres-storage").querySelector("a")).toBeNull();
+    expect(row(container, "capability-email").querySelector("a")).toBeNull();
+    const link = row(container, "quantvps-stack").querySelector("a");
+    expect(link?.getAttribute("href")).toBe("/deployments");
+    expect(link?.getAttribute("aria-label")).toBe("Open Demo execution stack");
+    expect(link?.textContent).toBe("Open");
 
-    await clickButton(container, "Entities");
-    expect(container.querySelectorAll("[data-service-id]")).toHaveLength(0);
-    expect(container.querySelectorAll("[data-entity-id]")).toHaveLength(1);
+    expect(row(container, "postgres-storage").textContent).toContain(
+      "Answered repositories:9/9"
+    );
+    expect(row(container, "postgres-storage").textContent).toContain(
+      "Since 03:00 UTC"
+    );
+    expect(row(container, "rig-engines").textContent).toContain(
+      "Source reports no time for this state"
+    );
+  });
 
-    await clickButton(container, "All");
+  it("opens the sub-items with one stable label and names the list only while it is in the page", async () => {
+    const container = await readyWorkspace("outage");
+    const stack = row(container, "quantvps-stack");
+    const details = button(stack, "Details (2)");
+    expect(details.getAttribute("aria-expanded")).toBe("false");
+    expect(details.hasAttribute("aria-controls")).toBe(false);
+    expect(stack.querySelector("ul")).toBeNull();
+    // A row without sub-items has no such button.
+    expect(
+      row(container, "postgres-storage").querySelector("button")
+    ).toBeNull();
 
-    // Search query, empty state, reset filters, and clear button
-    const input = container.querySelector(
-      'input[aria-label="Filter services and entities"]'
-    ) as HTMLInputElement;
-    const setInputValue = async (next: string) => {
+    await click(stack, "Details (2)");
+    expect(details.getAttribute("aria-expanded")).toBe("true");
+    const listId = details.getAttribute("aria-controls");
+    expect(listId).toBe("service-subitems-quantvps-stack");
+    const list = container.ownerDocument.getElementById(listId ?? "");
+    expect(list?.getAttribute("aria-label")).toBe(
+      "Demo execution stack sub-items"
+    );
+    expect(list?.textContent).toContain(
+      "exec-nodeStatus:OutageStopped (exited, exit status not reported)Since 03:00 UTC"
+    );
+    expect(list?.textContent).toContain(
+      "vertex-webStatus:OperationalRunning (healthy)No time reported"
+    );
+
+    await click(stack, "Details (2)");
+    expect(details.getAttribute("aria-expanded")).toBe("false");
+    expect(details.hasAttribute("aria-controls")).toBe(false);
+    expect(stack.querySelector("ul")).toBeNull();
+  });
+
+  it("prints Not read for a count that no query returned and marks a capped count", async () => {
+    const container = await readyWorkspace("degraded");
+    const totalOf = (id: string) =>
+      row(container, id).querySelector("[data-entity-total]")?.textContent;
+
+    const papers = row(container, "research-papers");
+    expect(totalOf("research-papers")).toBe("Not read");
+    expect(papers.querySelector('[data-slot="badge"]')?.textContent).toBe(
+      "Status:Not read"
+    );
+    expect(papers.getAttribute("data-entity-state")).toBe("unread");
+    expect(papers.textContent).toContain(
+      "Not read: research paper query failed"
+    );
+    expect(papers.textContent).toContain("No record time read");
+    // No digit at all in a card whose counts were not read.
+    expect(papers.textContent).not.toMatch(/\d/u);
+
+    const runs = row(container, "backtest-runs");
+    expect(totalOf("backtest-runs")).toBe("100+");
+    expect(runs.textContent).toContain(
+      "Latest rows only; older rows are not counted"
+    );
+    expect(runs.textContent).toContain("Status:99 Succeeded");
+
+    const tasks = row(container, "agent-tasks");
+    expect(totalOf("agent-tasks")).toBe("3");
+    expect(tasks.textContent).not.toContain("Latest rows only");
+    expect(tasks.textContent).toContain("Updated 03:00 UTC");
+    const inspect = tasks.querySelector("a");
+    expect(inspect?.getAttribute("href")).toBe("/agents");
+    expect(inspect?.getAttribute("aria-label")).toBe("Inspect Agent tasks");
+
+    // A count of zero that was read stays a zero.
+    expect(totalOf("golive-drafts")).toBe("0");
+  });
+
+  it("writes the summary cards with a lower-bound mark and the types that were not read", async () => {
+    const container = await readyWorkspace("degraded");
+    const cards = [...container.querySelectorAll("dl")].map(
+      (card) => card.textContent
+    );
+    expect(cards).toEqual([
+      "Operational services1/51 not probed, 1 idle, 1 not configured",
+      "Service problems10 outage, 1 degraded",
+      "Records103+3+ active in 4 record types; 1 type not read; 1 type with latest rows only",
+      "Records needing review1+1 needing review, 0 failed in the last 24 hours; 1 type not read; 1 type with latest rows only",
+    ]);
+  });
+
+  it("filters by state bucket, section and query, and the counters follow the section and the query", async () => {
+    const container = await readyWorkspace("degraded");
+    const rows = () => ({
+      entities: container.querySelectorAll("[data-entity-id]").length,
+      services: container.querySelectorAll("[data-service-id]").length,
+    });
+    expect(rows()).toEqual({ entities: 4, services: 5 });
+    expect(button(container, "All(9)").getAttribute("aria-pressed")).toBe(
+      "true"
+    );
+
+    // The degraded service, the record type needing review and the one that was not read.
+    await click(container, "Needs attention(3)");
+    expect(rows()).toEqual({ entities: 2, services: 1 });
+    expect(
+      button(container, "Needs attention(3)").getAttribute("aria-pressed")
+    ).toBe("true");
+
+    await click(container, "Not probed or off(4)");
+    expect(rows()).toEqual({ entities: 1, services: 3 });
+    expect(row(container, "feed-ibkr-portfolio")).not.toBeNull();
+
+    await click(container, "Operational or active(2)");
+    expect(rows()).toEqual({ entities: 1, services: 1 });
+
+    await click(container, "Services");
+    expect(rows()).toEqual({ entities: 0, services: 1 });
+    expect(button(container, "All(5)")).not.toBeNull();
+    await click(container, "Records");
+    expect(rows()).toEqual({ entities: 1, services: 0 });
+    expect(button(container, "Needs attention(2)")).not.toBeNull();
+    await click(container, "All");
+    await click(container, "All(9)");
+
+    const input = container.querySelector<HTMLInputElement>(
+      'input[aria-label="Filter services and records"]'
+    );
+    const type = async (next: string) => {
       await act(async () => {
-        const setter = Object.getOwnPropertyDescriptor(
+        Object.getOwnPropertyDescriptor(
           HTMLInputElement.prototype,
           "value"
-        )?.set;
-        setter?.call(input, next);
-        input.dispatchEvent(new Event("input", { bubbles: true }));
+        )?.set?.call(input, next);
+        input?.dispatchEvent(new Event("input", { bubbles: true }));
       });
     };
+    expect(
+      container.querySelector('button[aria-label="Clear filter query"]')
+    ).toBeNull();
 
-    await setInputValue("no-such-vertex-service");
+    await type("exec-node");
+    expect(rows()).toEqual({ entities: 0, services: 1 });
+    expect(button(container, "All(1)")).not.toBeNull();
+    expect(button(container, "Operational or active(0)")).not.toBeNull();
+
+    await type("no-such-vertex-service");
+    expect(rows()).toEqual({ entities: 0, services: 0 });
     expect(container.textContent).toContain("No matching status items");
+    await act(async () =>
+      container
+        .querySelector<HTMLButtonElement>(
+          'button[aria-label="Clear filter query"]'
+        )
+        ?.click()
+    );
+    expect(input?.value).toBe("");
+    expect(rows()).toEqual({ entities: 4, services: 5 });
 
-    const clearButton = container.querySelector(
-      'button[aria-label="Clear filter query"]'
-    ) as HTMLButtonElement;
-    await act(async () => {
-      clearButton.click();
-    });
-    expect(input.value).toBe("");
-
-    await setInputValue("no-such-vertex-service");
-    await clickButton(container, "Reset filters");
-    expect(container.querySelectorAll("[data-service-id]")).toHaveLength(3);
+    await type("no-such-vertex-service");
+    await click(container, "Services");
+    await click(container, "Reset filters");
+    expect(rows()).toEqual({ entities: 4, services: 5 });
+    expect(container.textContent).not.toContain("No matching status items");
   });
 
-  it("renders operational and outage banners, supports auto-refresh toggle, background refresh error recovery, initial error retry, and forbidden access", async () => {
-    vi.useFakeTimers();
-
-    const opGateway: SystemStatusGateway = {
-      overview: vi
-        .fn()
-        .mockResolvedValueOnce(makeOverview("operational"))
-        .mockRejectedValueOnce(new Error("temporary poll error"))
-        .mockResolvedValueOnce(makeOverview("outage")),
-    };
-
+  it("keeps Refresh enabled with one label and a click replaces the pending request: the older answer arrives last and the newer data stays", async () => {
+    const { gateway, overview, request } = manualGateway();
     const container = await render(
-      <SystemStatusWorkspace
-        gateway={opGateway}
-        now={() => NOW}
-        refreshMs={5000}
-      />
+      <SystemStatusWorkspace gateway={gateway} now={() => NOW} refreshMs={0} />
     );
+    await answer(request(0), "operational");
+    const refresh = button(container, "Refresh");
+    expect(refresh.getAttribute("aria-busy")).toBe("false");
+
+    await click(container, "Refresh");
+    expect(overview).toHaveBeenCalledTimes(2);
+    expect(button(container, "Refresh")).toBe(refresh);
+    expect(refresh.getAttribute("aria-busy")).toBe("true");
+    expect(refresh.disabled).toBe(false);
+    expect(request(1).signal.aborted).toBe(false);
+
+    // Second click while request 1 is pending: request 2 replaces it.
+    await click(container, "Refresh");
+    expect(overview).toHaveBeenCalledTimes(3);
+    expect(request(1).signal.aborted).toBe(true);
+    expect(request(2).signal.aborted).toBe(false);
+
+    await answer(request(2), "outage");
+    expect(container.textContent).toContain(HEADLINES.outage);
+    expect(refresh.getAttribute("aria-busy")).toBe("false");
+
+    // The older request answers last, with another state: the page keeps the newer answer.
+    await answer(request(1), "degraded");
+    expect(container.textContent).toContain(HEADLINES.outage);
+    expect(container.textContent).not.toContain(HEADLINES.degraded);
+    // A late failure of the replaced request changes nothing either.
+    await act(async () => request(1).reject(new Error("late failure")));
     await flush();
+    expect(container.querySelector("[data-status-warning]")).toBeNull();
+  });
 
-    expect(container.textContent).toContain("All 1 active service operational");
+  it("stops waiting for a first request after 20 seconds and says what may be down", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+    const { gateway, request } = manualGateway();
+    const container = await render(
+      <SystemStatusWorkspace gateway={gateway} refreshMs={0} />
+    );
+    await advance(19_999);
+    expect(container.querySelector('[role="status"]')).not.toBeNull();
+    expect(request(0).signal.aborted).toBe(false);
 
-    // Visible tab interval triggers background refresh -> fails with warning banner
-    await act(async () => {
-      vi.advanceTimersByTime(5000);
-    });
+    await advance(1);
+    const alert = container.querySelector('[role="alert"]');
+    expect(alert?.getAttribute("data-status-load")).toBe("error");
+    expect(alert?.textContent).toContain("Load failed 03:00 UTC");
+    expect(alert?.textContent).toContain(DEADLINE_TEXT);
+    expect(alert?.textContent).toContain(
+      "This page reads the control-plane database through the web app, so a failed first load can mean that the database or the web app itself is down."
+    );
+    expect(request(0).signal.aborted).toBe(true);
+
+    // The answer that arrives after the deadline is ignored.
+    await answer(request(0), "operational");
+    expect(
+      container.querySelector('[data-status-load="error"]')
+    ).not.toBeNull();
+    expect(container.textContent).not.toContain(HEADLINES.operational);
+  });
+
+  it("retries a failed first load with a button that stays enabled", async () => {
+    const { gateway, request } = manualGateway();
+    const container = await render(
+      <SystemStatusWorkspace gateway={gateway} now={() => NOW} refreshMs={0} />
+    );
+    await act(async () => request(0).reject(new Error("upstream timed out")));
     await flush();
     expect(container.querySelector('[role="alert"]')?.textContent).toContain(
-      "Background refresh failed"
+      "upstream timed out"
     );
+    const retry = button(container, "Retry");
+    expect(retry.getAttribute("aria-busy")).toBe("false");
 
-    // Pause auto-refresh -> interval does not fire
-    await clickButton(container, "Auto-refresh on");
-    expect(container.textContent).toContain("Auto-refresh paused");
-    await act(async () => {
-      vi.advanceTimersByTime(10_000);
-    });
-    expect(opGateway.overview).toHaveBeenCalledTimes(2);
-
-    // Manual refresh recovers and shows outage banner
-    await clickButton(container, "Refresh");
-    await flush();
-    expect(container.textContent).toContain(
-      "1 service in outage: QuantVPS execution stack"
-    );
-
-    // Initial error state + retry
-    const errGateway: SystemStatusGateway = {
-      overview: vi
-        .fn()
-        .mockRejectedValueOnce(new Error("upstream timed out"))
-        .mockResolvedValueOnce(makeOverview("operational")),
-    };
-    const errContainer = await render(
-      <SystemStatusWorkspace
-        gateway={errGateway}
-        now={() => NOW}
-        refreshMs={0}
-      />
-    );
-    await flush();
-    expect(errContainer.textContent).toContain("Load failed");
-    await clickButton(errContainer, "Retry");
-    await flush();
-    expect(errContainer.textContent).toContain(
-      "All 1 active service operational"
-    );
-
-    // Forbidden state stops auto-refresh polling
-    const forbiddenGateway: SystemStatusGateway = {
-      overview: vi.fn().mockRejectedValue({ code: "FORBIDDEN" }),
-    };
-    const forbiddenContainer = await render(
-      <SystemStatusWorkspace
-        gateway={forbiddenGateway}
-        now={() => NOW}
-        refreshMs={5000}
-      />
-    );
-    await flush();
-    expect(forbiddenContainer.textContent).toContain("Operator access");
-    await act(async () => {
-      vi.advanceTimersByTime(10_000);
-    });
-    expect(forbiddenGateway.overview).toHaveBeenCalledTimes(1);
+    await click(container, "Retry");
+    expect(retry.getAttribute("aria-busy")).toBe("true");
+    expect(retry.disabled).toBe(false);
+    await answer(request(1), "operational");
+    expect(container.textContent).toContain(HEADLINES.operational);
+    expect(container.querySelector('[role="alert"]')).toBeNull();
   });
 
-  it("ignores stale out-of-order responses, skips overlapping interval polls, and stays safe across unmount", async () => {
-    vi.useFakeTimers();
-
-    let resolveFirst: ((value: SystemStatusOverviewOutput) => void) | undefined;
-    let resolveSecond:
-      | ((value: SystemStatusOverviewOutput) => void)
-      | undefined;
-    let rejectThird: ((reason: unknown) => void) | undefined;
-
-    const gateway: SystemStatusGateway = {
-      overview: vi
-        .fn()
-        .mockImplementationOnce(
-          () =>
-            new Promise<SystemStatusOverviewOutput>((resolve) => {
-              resolveFirst = resolve;
-            })
-        )
-        .mockImplementationOnce(
-          () =>
-            new Promise<SystemStatusOverviewOutput>((resolve) => {
-              resolveSecond = resolve;
-            })
-        )
-        .mockImplementationOnce(
-          () =>
-            new Promise<SystemStatusOverviewOutput>((_resolve, reject) => {
-              rejectThird = reject;
-            })
-        ),
-    };
-
+  it("turns a gateway that throws before it returns a promise into a load failure", async () => {
     const container = await render(
       <SystemStatusWorkspace
-        gateway={gateway}
-        now={() => NOW}
-        refreshMs={5000}
-      />
-    );
-
-    // While first request is still in-flight, interval tick must not overlap
-    await act(async () => {
-      vi.advanceTimersByTime(5000);
-    });
-    expect(gateway.overview).toHaveBeenCalledTimes(1);
-
-    // Resolve first request so UI becomes ready
-    await act(async () => {
-      resolveFirst?.(makeOverview("operational"));
-    });
-    await flush();
-    expect(container.textContent).toContain("All 1 active service operational");
-
-    // Start manual refresh (#2) then immediately start another (#3) — #2 becomes stale
-    await clickButton(container, "Refresh");
-    expect(gateway.overview).toHaveBeenCalledTimes(2);
-
-    // Trigger interval while #2 is still in flight: skipped because inFlightRef is true
-    await act(async () => {
-      vi.advanceTimersByTime(5000);
-    });
-    expect(gateway.overview).toHaveBeenCalledTimes(2);
-
-    // Resolve #2 with outage; UI updates
-    await act(async () => {
-      resolveSecond?.(makeOverview("outage"));
-    });
-    await flush();
-    expect(container.textContent).toContain(
-      "1 service in outage: QuantVPS execution stack"
-    );
-
-    // Start #3, then unmount before it rejects — error handler must ignore post-unmount rejection
-    await clickButton(container, "Refresh");
-    expect(gateway.overview).toHaveBeenCalledTimes(3);
-    await act(async () => {
-      roots.pop()?.unmount();
-    });
-    await act(async () => {
-      rejectThird?.(new Error("late failure after unmount"));
-    });
-    await flush();
-
-    // Also test stale success ignored when a newer request supersedes an earlier one
-    let resolveSlow: ((value: SystemStatusOverviewOutput) => void) | undefined;
-    let resolveFast: ((value: SystemStatusOverviewOutput) => void) | undefined;
-    const raceGateway: SystemStatusGateway = {
-      overview: vi
-        .fn()
-        .mockImplementationOnce(
-          () =>
-            new Promise<SystemStatusOverviewOutput>((resolve) => {
-              resolveSlow = resolve;
-            })
-        )
-        .mockImplementationOnce(
-          () =>
-            new Promise<SystemStatusOverviewOutput>((resolve) => {
-              resolveFast = resolve;
-            })
-        ),
-    };
-    const raceContainer = await render(
-      <SystemStatusWorkspace
-        gateway={raceGateway}
+        gateway={{
+          overview: () => {
+            throw new Error("client could not be created");
+          },
+        }}
         now={() => NOW}
         refreshMs={0}
       />
     );
-    // Unmount while slow request is still pending, then resolve slow request — ignored cleanly
-    await act(async () => {
-      roots.pop()?.unmount();
-    });
-    await act(async () => {
-      resolveSlow?.(makeOverview("outage"));
-    });
     await flush();
-    expect(raceContainer.innerHTML).toBe("");
-    expect(resolveFast).toBeUndefined();
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain(
+      "client could not be created"
+    );
   });
 
-  it("skips interval polling while document is hidden and creates a reusable browser gateway", async () => {
+  it("warns that the status is old while a refresh is pending, on a clock that a timer advances", async () => {
     vi.useFakeTimers();
-    const originalVisibility = Object.getOwnPropertyDescriptor(
-      Document.prototype,
-      "visibilityState"
+    vi.setSystemTime(NOW);
+    const { gateway, overview, request } = manualGateway();
+    const container = await render(
+      <SystemStatusWorkspace gateway={gateway} refreshMs={5000} />
     );
-    Object.defineProperty(document, "visibilityState", {
-      configurable: true,
-      get: () => "hidden",
-    });
+    await answer(request(0), "operational");
+    expect(container.textContent).toContain("Auto-refresh every 5 s.");
 
-    try {
-      const gateway: SystemStatusGateway = {
-        overview: vi.fn().mockResolvedValue(makeOverview("operational")),
-      };
-      await render(
-        <SystemStatusWorkspace gateway={gateway} refreshMs={5000} />
-      );
-      await flush();
-      await act(async () => {
-        vi.advanceTimersByTime(5000);
-      });
-      expect(gateway.overview).toHaveBeenCalledTimes(1);
-    } finally {
-      if (originalVisibility !== undefined) {
-        Object.defineProperty(document, "visibilityState", originalVisibility);
-      }
-    }
+    // 5 s: the timer starts request 1, which never answers. 10 s: exactly two intervals old.
+    await advance(10_000);
+    expect(overview).toHaveBeenCalledTimes(2);
+    expect(container.querySelector("[data-status-warning]")).toBeNull();
+    expect(container.textContent).toContain(HEADLINES.operational);
 
-    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
-      new Response(JSON.stringify({ json: makeOverview("operational") }), {
-        headers: { "content-type": "application/json" },
-        status: 200,
+    // 15 s: nothing rendered the page in between; the clock tick alone shows the warning.
+    await advance(5000);
+    expect(overview).toHaveBeenCalledTimes(2);
+    expect(button(container, "Refresh").getAttribute("aria-busy")).toBe("true");
+    const stale = container.querySelector('[data-status-warning="stale"]');
+    expect(stale?.getAttribute("role")).toBe("status");
+    expect(stale?.textContent).toBe(
+      "Status below is from 03:00 UTC; newer status is not loaded."
+    );
+
+    // 25 s: the deadline of request 1. The warning now names the failure too.
+    await advance(10_000);
+    const failed = container.querySelector(
+      '[data-status-warning="refresh-failed"]'
+    );
+    expect(failed?.getAttribute("role")).toBe("alert");
+    expect(failed?.textContent).toBe(
+      `Refresh failed: ${DEADLINE_TEXT}. Status below is from 03:00 UTC; newer status is not loaded.`
+    );
+    expect(request(1).signal.aborted).toBe(true);
+    // The late answer of the timed-out request does not replace the shown status.
+    await answer(request(1), "outage");
+    expect(container.textContent).toContain(HEADLINES.operational);
+
+    // The next tick asks again; its answer clears the warning.
+    await advance(5000);
+    expect(overview).toHaveBeenCalledTimes(3);
+    await answer(request(2), "degraded");
+    expect(container.querySelector("[data-status-warning]")).toBeNull();
+    expect(container.textContent).toContain(HEADLINES.degraded);
+  });
+
+  it("keeps the last status and names its time when a refresh fails", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+    const { gateway, overview, request } = manualGateway();
+    const container = await render(
+      <SystemStatusWorkspace gateway={gateway} refreshMs={5000} />
+    );
+    await answer(request(0), "operational");
+
+    await advance(5000);
+    await act(async () => request(1).reject(new Error("temporary poll error")));
+    await flush();
+    expect(overview).toHaveBeenCalledTimes(2);
+    const warning = container.querySelector('[role="alert"]');
+    expect(warning?.textContent).toBe(
+      "Refresh failed: temporary poll error. Status below is from 03:00 UTC; newer status is not loaded."
+    );
+    expect(container.textContent).toContain(HEADLINES.operational);
+    expect(container.querySelectorAll("[data-service-id]")).toHaveLength(5);
+  });
+
+  it("pauses the timer with one stable label, and the paused status becomes stale", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+    const { gateway, overview, request } = manualGateway();
+    const container = await render(
+      <SystemStatusWorkspace gateway={gateway} refreshMs={5000} />
+    );
+    await answer(request(0), "operational");
+    const toggle = button(container, "Auto-refresh");
+    expect(toggle.getAttribute("aria-pressed")).toBe("true");
+
+    await click(container, "Auto-refresh");
+    expect(button(container, "Auto-refresh")).toBe(toggle);
+    expect(toggle.getAttribute("aria-pressed")).toBe("false");
+    expect(container.textContent).toContain("Auto-refresh paused.");
+    expect(container.textContent).not.toContain("Auto-refresh every");
+
+    await advance(15_000);
+    expect(overview).toHaveBeenCalledTimes(1);
+    expect(
+      container.querySelector('[data-status-warning="stale"]')?.textContent
+    ).toBe("Status below is from 03:00 UTC; newer status is not loaded.");
+
+    await click(container, "Auto-refresh");
+    expect(toggle.getAttribute("aria-pressed")).toBe("true");
+    await advance(5000);
+    expect(overview).toHaveBeenCalledTimes(2);
+  });
+
+  it("starts no second request from the timer while one is pending", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+    const { gateway, overview } = manualGateway();
+    await render(<SystemStatusWorkspace gateway={gateway} refreshMs={5000} />);
+    await advance(15_000);
+    expect(overview).toHaveBeenCalledTimes(1);
+  });
+
+  it("stops the timer and shows the sign-in step when the session ended", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+    const { gateway, overview, request } = manualGateway();
+    const container = await render(
+      <SystemStatusWorkspace gateway={gateway} refreshMs={5000} />
+    );
+    await answer(request(0), "operational");
+    expect(container.querySelectorAll("[data-service-id]")).toHaveLength(5);
+
+    await advance(5000);
+    await act(async () =>
+      request(1).reject({
+        code: "UNAUTHORIZED",
+        message: "Authentication required",
       })
     );
-    try {
-      const browserGateway = createBrowserSystemStatusGateway();
-      const first = await browserGateway.overview();
-      expect(first.overall.state).toBe("operational");
-      fetchSpy.mockResolvedValueOnce(
-        new Response(JSON.stringify({ json: makeOverview("degraded") }), {
+    await flush();
+    const panel = container.querySelector('[data-status-load="unauthorized"]');
+    expect(panel?.getAttribute("role")).toBe("alert");
+    expect(panel?.textContent).toContain("Session ended");
+    expect(panel?.textContent).toContain(
+      "Status refresh is stopped and no status is shown."
+    );
+    const signIn = panel?.querySelector("a");
+    expect(signIn?.getAttribute("href")).toBe("/sign-in?callbackURL=%2Fstatus");
+    expect(signIn?.textContent).toBe("Sign in again");
+    // The old status is gone and nothing asks again.
+    expect(container.querySelectorAll("[data-service-id]")).toHaveLength(0);
+    expect(container.querySelector('[aria-live="polite"]')).toBeNull();
+    await advance(60_000);
+    setVisibility("visible");
+    expect(overview).toHaveBeenCalledTimes(2);
+  });
+
+  it("stops the timer and shows the operator access panel on 403", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+    const overview = vi
+      .fn<SystemStatusGateway["overview"]>()
+      .mockRejectedValue({ code: "FORBIDDEN" });
+    const container = await render(
+      <SystemStatusWorkspace gateway={{ overview }} refreshMs={5000} />
+    );
+    await flush();
+    const panel = container.querySelector('[data-operator-access="required"]');
+    expect(panel?.getAttribute("data-operator-feature")).toBe("system-status");
+    expect(container.querySelectorAll("[data-service-id]")).toHaveLength(0);
+    await advance(60_000);
+    expect(overview).toHaveBeenCalledTimes(1);
+  });
+
+  it("skips ticks in a hidden tab and asks at once on return when the last answer is one interval old", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+    const { gateway, overview, request } = manualGateway();
+    await render(<SystemStatusWorkspace gateway={gateway} refreshMs={5000} />);
+    await answer(request(0), "operational");
+
+    setVisibility("hidden");
+    await advance(4999);
+    // Back before one interval passed: the last answer is new enough.
+    setVisibility("visible");
+    expect(overview).toHaveBeenCalledTimes(1);
+
+    setVisibility("hidden");
+    await advance(10_000);
+    expect(overview).toHaveBeenCalledTimes(1);
+    await act(async () => setVisibility("visible"));
+    expect(overview).toHaveBeenCalledTimes(2);
+    // A second event while that request is pending starts no other one.
+    await act(async () => setVisibility("visible"));
+    expect(overview).toHaveBeenCalledTimes(2);
+  });
+
+  it("aborts the pending request on unmount and ignores its answer", async () => {
+    const { gateway, request } = manualGateway();
+    const container = await render(
+      <SystemStatusWorkspace gateway={gateway} now={() => NOW} refreshMs={0} />
+    );
+    await act(async () => roots.pop()?.unmount());
+    expect(request(0).signal.aborted).toBe(true);
+    const errors = vi.spyOn(console, "error");
+    await answer(request(0), "outage");
+    expect(container.innerHTML).toBe("");
+    expect(errors).not.toHaveBeenCalled();
+  });
+
+  it("prints the date of a status that is not from the current UTC day", async () => {
+    const container = await render(
+      <SystemStatusWorkspace
+        gateway={{
+          overview: () =>
+            Promise.resolve(
+              makeOverview("operational", "2026-11-28T23:58:00.000Z")
+            ),
+        }}
+        now={() => NOW}
+        refreshMs={0}
+      />
+    );
+    await flush();
+    expect(container.textContent).toContain("Checked 2026-11-28 23:58 UTC:");
+  });
+
+  it("sends the abort signal with the browser request and builds the client once", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(() =>
+      Promise.resolve(
+        new Response(JSON.stringify({ json: makeOverview("operational") }), {
           headers: { "content-type": "application/json" },
           status: 200,
         })
-      );
-      const second = await browserGateway.overview();
-      expect(second.overall.state).toBe("degraded");
-    } finally {
-      fetchSpy.mockRestore();
-    }
+      )
+    );
+    const browserGateway = createBrowserSystemStatusGateway();
+    const controller = new AbortController();
+    const first = await browserGateway.overview(controller.signal);
+    expect(first.overall.state).toBe("operational");
+    const second = await browserGateway.overview(controller.signal);
+    expect(second.services).toHaveLength(5);
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+
+    controller.abort();
+    const requestOf = (call: readonly unknown[]): Request | undefined =>
+      call.find((argument): argument is Request => argument instanceof Request);
+    const sent = requestOf(fetchSpy.mock.calls[0] ?? []);
+    expect(sent?.url).toBe(
+      "http://localhost:3000/api/orpc/systemStatus/overview"
+    );
+    expect(sent?.signal.aborted).toBe(true);
   });
 });

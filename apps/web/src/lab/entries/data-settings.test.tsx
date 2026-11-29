@@ -70,7 +70,7 @@ const content = (host: HTMLElement): string =>
   ].join("\n");
 
 const CASES: ReadonlyArray<readonly [string, string, string]> = [
-  ["status", "System status", "QuantData options & flow feed"],
+  ["status", "System status", "Demo options feed"],
   ["audit", "Audit", "demo-intent-spy-call-spread"],
   ["modules", "Modules", "demo-momentum-scanner"],
   ["connections", "Connections", "demo-gateway-paper"],
@@ -104,6 +104,82 @@ describe("data and settings lab entries", () => {
     PreferencesSchema.parse(LAB_PREFERENCES);
     AdminUsersListOutputSchema.parse(LAB_USERS);
     SystemStatusOverviewOutputSchema.parse(LAB_SYSTEM_STATUS);
+  });
+
+  it("shows a system status that the status rules can produce, with every evidence state", async () => {
+    const { entities, overall, services } = LAB_SYSTEM_STATUS;
+    const servicesIn = (state: (typeof services)[number]["state"]): number =>
+      services.filter((service) => service.state === state).length;
+    expect(overall.counts).toEqual({
+      degraded: servicesIn("degraded"),
+      idle: servicesIn("idle"),
+      notProbed: servicesIn("not_probed"),
+      operational: servicesIn("operational"),
+      outage: servicesIn("outage"),
+      total: services.length,
+      unconfigured: servicesIn("unconfigured"),
+    });
+    // Outage 0 and degraded 2: rule 2 of the overall state, with the names in the headline.
+    expect(overall.state).toBe("degraded");
+    expect(overall.headline).toBe(
+      `2 services degraded: ${services
+        .filter((service) => service.state === "degraded")
+        .map((service) => service.name)
+        .join(", ")}`
+    );
+    // The record sums cover the record types that were read.
+    const sum = (key: "active" | "attention" | "failed" | "total"): number =>
+      entities.reduce((total, entity) => total + (entity[key] ?? 0), 0);
+    expect(overall.entityTotals).toEqual({
+      active: sum("active"),
+      attention: sum("attention"),
+      cappedTypes: entities.filter((entity) => entity.capped).length,
+      failed: sum("failed"),
+      totalRecords: sum("total"),
+      trackedTypes: entities.length,
+      unreadTypes: entities.filter((entity) => entity.state === "unread")
+        .length,
+    });
+    for (const entity of entities) {
+      const read = entity.state !== "unread" && entity.state !== "unconfigured";
+      expect([entity.id, entity.total !== null]).toEqual([entity.id, read]);
+      expect([entity.id, entity.active !== null]).toEqual([entity.id, read]);
+    }
+    // No real service name or id: the lab shows fictional data only.
+    for (const item of [...services, ...entities]) {
+      expect(item.id).toMatch(/^demo-/u);
+      expect(item.name).toMatch(/^Demo /u);
+    }
+
+    const entry = findLabEntry(DATA_SETTINGS_LAB_ENTRIES, "status");
+    const host = await mountLab(themed(entry?.render(new URLSearchParams())));
+    await vi.waitFor(() =>
+      expect(host.querySelectorAll("[data-service-id]")).toHaveLength(7)
+    );
+    const text = (selector: string): string =>
+      host.querySelector(selector)?.textContent ?? "";
+    // One example of each state that says what was not checked or not read.
+    expect(text('[data-service-id="demo-broker-snapshot"]')).toContain(
+      "Status:Not probed"
+    );
+    expect(
+      host.querySelector('[data-service-id="demo-ledger-store"] a')
+    ).toBeNull();
+    expect(text('[data-entity-id="demo-research-papers"]')).toContain(
+      "Status:Not read"
+    );
+    expect(
+      text('[data-entity-id="demo-research-papers"] [data-entity-total]')
+    ).toBe("Not read");
+    expect(
+      text('[data-entity-id="demo-backtest-runs"] [data-entity-total]')
+    ).toBe("100+");
+    expect(
+      text('[data-entity-id="demo-order-drafts"] [data-entity-total]')
+    ).toBe("Not read");
+    // The lab has no refresh timer, so the fixed fixture time never reads as a stale status.
+    expect(host.querySelector("[data-status-warning]")).toBeNull();
+    expect(host.textContent).not.toContain("Auto-refresh");
   });
 
   it("filters the fictional directory and ignores appearance choices", async () => {
