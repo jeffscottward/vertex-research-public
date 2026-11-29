@@ -300,7 +300,7 @@ const EntityCard = ({
 
         <p className="text-muted-foreground text-xs">{entity.summary}</p>
         {entity.capped ? (
-          <p className="text-warning-foreground text-xs">{CAPPED_NOTE_TEXT}</p>
+          <p className="text-muted-foreground text-xs">{CAPPED_NOTE_TEXT}</p>
         ) : null}
 
         {entity.breakdown.length > 0 ? (
@@ -455,13 +455,25 @@ const useStatusLoader = (
     return () => cancelPendingRef.current?.();
   }, [load]);
 
+  // Only these two states print a time that depends on the clock; the loading, sign-in and
+  // operator access panels are fixed texts and must not render again every tick.
+  const clockRuns = state.kind === "ready" || state.kind === "error";
+
   useEffect(() => {
-    const timer = window.setInterval(
-      () => setClock(nowRef.current().getTime()),
-      CLOCK_TICK_MS
-    );
-    return () => window.clearInterval(timer);
-  }, []);
+    if (!clockRuns) return;
+    const readClock = () => setClock(nowRef.current().getTime());
+    // A browser slows the timers of a hidden tab, so a return to the tab reads the clock at
+    // once: old status then shows its warning without a wait for the next tick.
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") readClock();
+    };
+    const timer = window.setInterval(readClock, CLOCK_TICK_MS);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [clockRuns]);
 
   // 401 and 403 cannot be fixed by asking again: the timer stops (as on the Deployments page).
   const polling =

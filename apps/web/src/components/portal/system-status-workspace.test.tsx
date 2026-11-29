@@ -18,7 +18,7 @@ type Overall = SystemStatusOverviewOutput["overall"]["state"];
 
 const HEADLINES: Readonly<Record<Overall, string>> = {
   degraded: "1 service degraded: Demo execution stack",
-  operational: "All 2 probed services operational; 1 not probed",
+  operational: "All 3 probed services operational; 1 not probed",
   outage: "1 service in outage: Demo execution stack",
 };
 
@@ -43,14 +43,18 @@ const makeOverview = (
       id: "agent-tasks",
       name: "Agent tasks",
       state: "attention",
-      summary: "2 active, 1 needing review or blocked, 0 failed in last 24h",
+      summary:
+        "2 active, 1 needing review or blocked, 0 failed in the last 24 hours",
       total: 3,
       updatedAt: NOW_ISO,
     },
     {
       active: 1,
       attention: 0,
-      breakdown: [{ count: 99, label: "Succeeded", tone: "success" }],
+      breakdown: [
+        { count: 1, label: "Running", tone: "info" },
+        { count: 99, label: "Succeeded", tone: "success" },
+      ],
       capped: true,
       failed: 0,
       group: "strategies",
@@ -58,7 +62,8 @@ const makeOverview = (
       id: "backtest-runs",
       name: "Backtest runs",
       state: "healthy",
-      summary: "latest 100 rows counted; older rows are not counted",
+      summary:
+        "100 runs read (1 active, 99 succeeded, 0 failed in the last 24 hours); latest 100 rows counted; older rows are not counted",
       total: 100,
       updatedAt: NOW_ISO,
     },
@@ -73,7 +78,7 @@ const makeOverview = (
       id: "research-papers",
       name: "Research papers",
       state: "unread",
-      summary: "Not read: research paper query failed",
+      summary: "Not read: Agent operations summary read failed",
       total: null,
       updatedAt: null,
     },
@@ -98,9 +103,9 @@ const makeOverview = (
       degraded: state === "degraded" ? 1 : 0,
       idle: 1,
       notProbed: 1,
-      operational: state === "operational" ? 2 : 1,
+      operational: state === "operational" ? 3 : 2,
       outage: state === "outage" ? 1 : 0,
-      total: 5,
+      total: 6,
       unconfigured: 1,
     },
     entityTotals: {
@@ -120,11 +125,12 @@ const makeOverview = (
       group: "control_plane",
       href: null,
       id: "postgres-storage",
-      metrics: [{ label: "Answered repositories", value: "9/9" }],
+      metrics: [{ label: "Answered reads", value: "9/9" }],
       name: "PostgreSQL & governed stores",
       nextStep: "No action needed",
-      reason: "9 of 9 governed repositories answered",
-      since: NOW_ISO,
+      reason: "9 of 9 governed record reads answered",
+      // The store reports no time for its state.
+      since: null,
       state: "operational",
       subItems: [],
     },
@@ -132,11 +138,15 @@ const makeOverview = (
       group: "execution_infra",
       href: "/deployments",
       id: "quantvps-stack",
-      metrics: [{ label: "Running", value: "1/2" }],
+      metrics: [
+        { label: "Running", value: "1/2" },
+        { label: "Snapshot time", value: "2026-11-29 03:00 UTC" },
+      ],
       name: "Demo execution stack",
       nextStep: "Inspect the stopped service on /deployments",
       reason: "1 service stopped",
-      since: NOW_ISO,
+      // The snapshot time is a metric: it is not the start of the state.
+      since: null,
       state: state === "operational" ? "operational" : state,
       subItems: [
         {
@@ -154,6 +164,19 @@ const makeOverview = (
           state: "operational",
         },
       ],
+    },
+    {
+      group: "market_feeds",
+      href: "/portfolio",
+      id: "feed-ibkr-monitor",
+      metrics: [{ label: "Gateway", value: "live" }],
+      name: "IBKR read-only monitor",
+      nextStep: "No action needed",
+      reason: "The IBKR gateway is live",
+      // The gateway reports the start of its state.
+      since: NOW_ISO,
+      state: "operational",
+      subItems: [],
     },
     {
       group: "market_feeds",
@@ -262,7 +285,7 @@ const answer = async (deferred: Deferred, state: Overall) => {
   await flush();
 };
 
-/** The button whose whole text is `text` (a counter is part of the text: "All(9)"). */
+/** The button whose whole text is `text` (a counter is part of the text: "All(10)"). */
 const button = (container: HTMLElement, text: string): HTMLButtonElement => {
   const found = [...container.querySelectorAll("button")].find(
     (candidate) => candidate.textContent === text
@@ -327,12 +350,12 @@ describe("SystemStatusWorkspace", () => {
     expect(live?.getAttribute("aria-atomic")).toBe("true");
     expect(live?.getAttribute("data-status-overall")).toBe("operational");
     expect(live?.textContent).toBe(
-      "All 2 probed services operational; 1 not probedStatus:Probed services operational"
+      "All 3 probed services operational; 1 not probedStatus:Probed services operational"
     );
     expect(live?.closest("h2")).not.toBeNull();
     // No timer: the description names no auto-refresh and the page has no pause control.
     expect(container.textContent).toContain(
-      "Checked 03:00 UTC: 5 services and 4 record types."
+      "Checked 03:00 UTC: 6 services and 4 record types."
     );
     expect(container.textContent).not.toContain("Auto-refresh");
   });
@@ -368,15 +391,23 @@ describe("SystemStatusWorkspace", () => {
     expect(link?.getAttribute("aria-label")).toBe("Open Demo execution stack");
     expect(link?.textContent).toBe("Open");
 
+    // Every metric of a row is printed as "label:value", whatever its label.
     expect(row(container, "postgres-storage").textContent).toContain(
-      "Answered repositories:9/9"
+      "Answered reads:9/9"
     );
-    expect(row(container, "postgres-storage").textContent).toContain(
-      "Since 03:00 UTC"
+    expect(row(container, "quantvps-stack").textContent).toContain(
+      "Running:1/2Snapshot time:2026-11-29 03:00 UTC"
     );
-    expect(row(container, "rig-engines").textContent).toContain(
-      "Source reports no time for this state"
+    // "Since" is printed only for a time that the source reports for the state.
+    expect(row(container, "feed-ibkr-monitor").textContent).toContain(
+      "Gateway:liveSince 03:00 UTC"
     );
+    for (const id of ["postgres-storage", "quantvps-stack", "rig-engines"]) {
+      expect(row(container, id).textContent).toContain(
+        "Source reports no time for this state"
+      );
+      expect(row(container, id).textContent).not.toContain("Since");
+    }
   });
 
   it("opens the sub-items with one stable label and names the list only while it is in the page", async () => {
@@ -424,7 +455,7 @@ describe("SystemStatusWorkspace", () => {
     );
     expect(papers.getAttribute("data-entity-state")).toBe("unread");
     expect(papers.textContent).toContain(
-      "Not read: research paper query failed"
+      "Not read: Agent operations summary read failed"
     );
     expect(papers.textContent).toContain("No record time read");
     // No digit at all in a card whose counts were not read.
@@ -432,14 +463,25 @@ describe("SystemStatusWorkspace", () => {
 
     const runs = row(container, "backtest-runs");
     expect(totalOf("backtest-runs")).toBe("100+");
+    // One neutral line: the summary above it names the rows that were counted.
+    const cappedNote = [...runs.querySelectorAll("p")].find(
+      (line) =>
+        line.textContent ===
+        "Row limit reached; the summary says which rows were counted"
+    );
+    expect(cappedNote?.className).toBe("text-muted-foreground text-xs");
     expect(runs.textContent).toContain(
-      "Latest rows only; older rows are not counted"
+      "latest 100 rows counted; older rows are not counted"
     );
     expect(runs.textContent).toContain("Status:99 Succeeded");
+    // Records were read and none needs review: the badge claims no activity and is not green.
+    const runsBadge = runs.querySelector('[data-slot="badge"]');
+    expect(runsBadge?.textContent).toBe("Status:Read");
+    expect(runsBadge?.getAttribute("data-status")).toBe("neutral");
 
     const tasks = row(container, "agent-tasks");
     expect(totalOf("agent-tasks")).toBe("3");
-    expect(tasks.textContent).not.toContain("Latest rows only");
+    expect(tasks.textContent).not.toContain("Row limit reached");
     expect(tasks.textContent).toContain("Updated 03:00 UTC");
     const inspect = tasks.querySelector("a");
     expect(inspect?.getAttribute("href")).toBe("/agents");
@@ -449,16 +491,16 @@ describe("SystemStatusWorkspace", () => {
     expect(totalOf("golive-drafts")).toBe("0");
   });
 
-  it("writes the summary cards with a lower-bound mark and the types that were not read", async () => {
+  it("writes the summary cards with a lower-bound mark and the record types that the sums cover", async () => {
     const container = await readyWorkspace("degraded");
     const cards = [...container.querySelectorAll("dl")].map(
       (card) => card.textContent
     );
     expect(cards).toEqual([
-      "Operational services1/51 not probed, 1 idle, 1 not configured",
+      "Operational services2/61 not probed, 1 idle, 1 not configured",
       "Service problems10 outage, 1 degraded",
-      "Records103+3+ active in 4 record types; 1 type not read; 1 type with latest rows only",
-      "Records needing review1+1 needing review, 0 failed in the last 24 hours; 1 type not read; 1 type with latest rows only",
+      "Records103+3+ active in 3 of 4 record types; 1 type not read; 1 type at the row limit",
+      "Records needing review1+1 needing review, 0 failed in the last 24 hours in 3 of 4 record types; 1 type not read; 1 type at the row limit",
     ]);
   });
 
@@ -468,8 +510,8 @@ describe("SystemStatusWorkspace", () => {
       entities: container.querySelectorAll("[data-entity-id]").length,
       services: container.querySelectorAll("[data-service-id]").length,
     });
-    expect(rows()).toEqual({ entities: 4, services: 5 });
-    expect(button(container, "All(9)").getAttribute("aria-pressed")).toBe(
+    expect(rows()).toEqual({ entities: 4, services: 6 });
+    expect(button(container, "All(10)").getAttribute("aria-pressed")).toBe(
       "true"
     );
 
@@ -484,17 +526,17 @@ describe("SystemStatusWorkspace", () => {
     expect(rows()).toEqual({ entities: 1, services: 3 });
     expect(row(container, "feed-ibkr-portfolio")).not.toBeNull();
 
-    await click(container, "Operational or active(2)");
-    expect(rows()).toEqual({ entities: 1, services: 1 });
+    await click(container, "Operational or read(3)");
+    expect(rows()).toEqual({ entities: 1, services: 2 });
 
     await click(container, "Services");
-    expect(rows()).toEqual({ entities: 0, services: 1 });
-    expect(button(container, "All(5)")).not.toBeNull();
+    expect(rows()).toEqual({ entities: 0, services: 2 });
+    expect(button(container, "All(6)")).not.toBeNull();
     await click(container, "Records");
     expect(rows()).toEqual({ entities: 1, services: 0 });
     expect(button(container, "Needs attention(2)")).not.toBeNull();
     await click(container, "All");
-    await click(container, "All(9)");
+    await click(container, "All(10)");
 
     const input = container.querySelector<HTMLInputElement>(
       'input[aria-label="Filter services and records"]'
@@ -515,7 +557,7 @@ describe("SystemStatusWorkspace", () => {
     await type("exec-node");
     expect(rows()).toEqual({ entities: 0, services: 1 });
     expect(button(container, "All(1)")).not.toBeNull();
-    expect(button(container, "Operational or active(0)")).not.toBeNull();
+    expect(button(container, "Operational or read(0)")).not.toBeNull();
 
     await type("no-such-vertex-service");
     expect(rows()).toEqual({ entities: 0, services: 0 });
@@ -528,12 +570,12 @@ describe("SystemStatusWorkspace", () => {
         ?.click()
     );
     expect(input?.value).toBe("");
-    expect(rows()).toEqual({ entities: 4, services: 5 });
+    expect(rows()).toEqual({ entities: 4, services: 6 });
 
     await type("no-such-vertex-service");
     await click(container, "Services");
     await click(container, "Reset filters");
-    expect(rows()).toEqual({ entities: 4, services: 5 });
+    expect(rows()).toEqual({ entities: 4, services: 6 });
     expect(container.textContent).not.toContain("No matching status items");
   });
 
@@ -707,7 +749,7 @@ describe("SystemStatusWorkspace", () => {
       "Refresh failed: temporary poll error. Status below is from 03:00 UTC; newer status is not loaded."
     );
     expect(container.textContent).toContain(HEADLINES.operational);
-    expect(container.querySelectorAll("[data-service-id]")).toHaveLength(5);
+    expect(container.querySelectorAll("[data-service-id]")).toHaveLength(6);
   });
 
   it("pauses the timer with one stable label, and the paused status becomes stale", async () => {
@@ -756,7 +798,7 @@ describe("SystemStatusWorkspace", () => {
       <SystemStatusWorkspace gateway={gateway} refreshMs={5000} />
     );
     await answer(request(0), "operational");
-    expect(container.querySelectorAll("[data-service-id]")).toHaveLength(5);
+    expect(container.querySelectorAll("[data-service-id]")).toHaveLength(6);
 
     await advance(5000);
     await act(async () =>
@@ -798,6 +840,70 @@ describe("SystemStatusWorkspace", () => {
     expect(container.querySelectorAll("[data-service-id]")).toHaveLength(0);
     await advance(60_000);
     expect(overview).toHaveBeenCalledTimes(1);
+  });
+
+  it("reads the clock at once on return to the tab, so old status shows its warning without a wait for the tick", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+    const { gateway, request } = manualGateway();
+    const container = await render(
+      <SystemStatusWorkspace gateway={gateway} refreshMs={5000} />
+    );
+    await answer(request(0), "operational");
+
+    // 10.001 s: one millisecond past two intervals, and the last clock tick was at 10 s.
+    setVisibility("hidden");
+    await advance(10_001);
+    expect(container.querySelector("[data-status-warning]")).toBeNull();
+    // A change to hidden reads no clock.
+    await act(async () => setVisibility("hidden"));
+    expect(container.querySelector("[data-status-warning]")).toBeNull();
+
+    await act(async () => setVisibility("visible"));
+    expect(
+      container.querySelector('[data-status-warning="stale"]')?.textContent
+    ).toBe("Status below is from 03:00 UTC; newer status is not loaded.");
+  });
+
+  it("runs the clock timer only while a state that prints a time is shown", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+    const renderWith = async (overview: SystemStatusGateway["overview"]) => {
+      const container = await render(
+        <SystemStatusWorkspace gateway={{ overview }} refreshMs={0} />
+      );
+      await flush();
+      return container;
+    };
+
+    // Loading: the request deadline is the only timer.
+    const pending = manualGateway();
+    await renderWith(pending.overview);
+    expect(vi.getTimerCount()).toBe(1);
+    // Ready: the deadline is cleared and the clock runs.
+    await answer(pending.request(0), "operational");
+    expect(vi.getTimerCount()).toBe(1);
+    await act(async () => roots.pop()?.unmount());
+    expect(vi.getTimerCount()).toBe(0);
+
+    // Operator access panel and sign-in step: fixed texts, no timer at all.
+    for (const code of ["FORBIDDEN", "UNAUTHORIZED"]) {
+      const container = await renderWith(() => Promise.reject({ code }));
+      expect(
+        container.querySelector(
+          '[data-operator-access="required"], [data-status-load="unauthorized"]'
+        )
+      ).not.toBeNull();
+      expect(vi.getTimerCount()).toBe(0);
+      await act(async () => roots.pop()?.unmount());
+    }
+
+    // Load failure: the title prints the failure time, so the clock runs.
+    const failed = await renderWith(() =>
+      Promise.reject(new Error("no route"))
+    );
+    expect(failed.querySelector('[data-status-load="error"]')).not.toBeNull();
+    expect(vi.getTimerCount()).toBe(1);
   });
 
   it("skips ticks in a hidden tab and asks at once on return when the last answer is one interval old", async () => {
@@ -867,7 +973,7 @@ describe("SystemStatusWorkspace", () => {
     const first = await browserGateway.overview(controller.signal);
     expect(first.overall.state).toBe("operational");
     const second = await browserGateway.overview(controller.signal);
-    expect(second.services).toHaveLength(5);
+    expect(second.services).toHaveLength(6);
     expect(fetchSpy).toHaveBeenCalledTimes(2);
 
     controller.abort();

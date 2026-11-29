@@ -362,9 +362,15 @@ export const LAB_USERS: AdminUsersListOutput = {
 // Fictional names, with the states, counts and text forms that the evaluator
 // (packages/api/src/system-status.ts) writes: the overall counts tally the services below, the
 // record sums cover the three record types that were read, and the record type that was not read
-// shows as a failed read of the demo store.
+// shows as a failed read of the demo store. As in the evaluator, a breakdown has no line with
+// count 0, and a snapshot time or a last failure time is a metric: `since` is set only where the
+// source reports the start of the state (the demo containers).
 
-const LAB_STATUS_TIME = `${labDaysAgo(0)}T14:30:00.000Z`;
+const LAB_STATUS_DAY = labDaysAgo(0);
+const LAB_STATUS_TIME = `${LAB_STATUS_DAY}T14:30:00.000Z`;
+// The evaluator's text form of a time in a metric or a detail text.
+const LAB_STATUS_MINUTE = `${LAB_STATUS_DAY} 14:30 UTC`;
+const LAB_STATUS_LAST_FAILURE = `${LAB_STATUS_DAY} 14:20 UTC`;
 
 export const LAB_SYSTEM_STATUS: SystemStatusOverviewOutput = {
   checkedAt: LAB_STATUS_TIME,
@@ -384,7 +390,8 @@ export const LAB_SYSTEM_STATUS: SystemStatusOverviewOutput = {
       id: "demo-agent-tasks",
       name: "Demo agent tasks",
       state: "attention",
-      summary: "2 active, 1 needing review or blocked, 0 failed in last 24h",
+      summary:
+        "2 active, 1 needing review or blocked, 0 failed in the last 24 hours",
       total: 11,
       updatedAt: LAB_STATUS_TIME,
     },
@@ -393,10 +400,7 @@ export const LAB_SYSTEM_STATUS: SystemStatusOverviewOutput = {
       attention: 0,
       breakdown: [
         { count: 3, label: "Running", tone: "info" },
-        { count: 0, label: "Queued", tone: "neutral" },
         { count: 97, label: "Succeeded", tone: "success" },
-        { count: 0, label: "Failed (24h)", tone: "destructive" },
-        { count: 0, label: "Failed (older)", tone: "neutral" },
       ],
       capped: true,
       failed: 0,
@@ -539,6 +543,7 @@ export const LAB_SYSTEM_STATUS: SystemStatusOverviewOutput = {
       metrics: [
         { label: "Running", value: "2/2" },
         { label: "Snapshot age", value: "10 s" },
+        { label: "Snapshot time", value: LAB_STATUS_MINUTE },
         { label: "Freshness", value: "Current" },
         { label: "Reported restarts", value: "0" },
         { label: "Log error lines", value: "0" },
@@ -546,7 +551,7 @@ export const LAB_SYSTEM_STATUS: SystemStatusOverviewOutput = {
       name: "Demo execution host",
       nextStep: "No action needed",
       reason: "2/2 demo containers running; the snapshot is 10 s old",
-      since: LAB_STATUS_TIME,
+      since: null,
       state: "operational",
       subItems: [
         {
@@ -572,20 +577,22 @@ export const LAB_SYSTEM_STATUS: SystemStatusOverviewOutput = {
       metrics: [
         { label: "Server configuration", value: "Present" },
         { label: "Records read", value: "4" },
+        { label: "Newest record", value: LAB_STATUS_MINUTE },
         { label: "Recorded issues", value: "1" },
+        { label: "Last failure", value: LAB_STATUS_LAST_FAILURE },
       ],
       name: "Demo options feed",
       nextStep: "Review the failing samples and rate limits on /connections",
       reason:
-        "1 demo collector reports a rate limit (4 recent demo flow collector records read)",
-      since: LAB_STATUS_TIME,
+        "1 demo collector reports a rate limit (4 collector records of this feed read)",
+      since: null,
       state: "degraded",
       subItems: [
         {
-          detail: "HTTP 429 on the demo gex collector",
+          detail: `Last failure ${LAB_STATUS_LAST_FAILURE}: HTTP 429 on the demo gex collector`,
           id: "issue-demo-gex",
           name: "demo-gex",
-          since: LAB_STATUS_TIME,
+          since: null,
           state: "degraded",
         },
       ],
@@ -612,6 +619,7 @@ export const LAB_SYSTEM_STATUS: SystemStatusOverviewOutput = {
         { label: "Failed", value: "0" },
         { label: "Timer off", value: "0" },
         { label: "Freshness", value: "Current" },
+        { label: "Snapshot time", value: LAB_STATUS_MINUTE },
       ],
       name: "Demo engine timers",
       nextStep: "Check the unit list of the demo engine-status collector",

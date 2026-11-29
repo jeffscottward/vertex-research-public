@@ -50,6 +50,10 @@ export const E2E_IDENTITIES = Object.freeze({
   }),
 } satisfies Record<string, E2EIdentity>);
 
+/** The one answer of sign-up and of the recovery forms, whatever the state of the address. */
+export const SAFE_ACCOUNT_EMAIL_MESSAGE =
+  "If the address can receive this email, a message is on its way. Check your inbox and spam folder.";
+
 export const signInAs = async (
   page: Page,
   identity: E2EIdentity
@@ -65,7 +69,7 @@ export const signInAs = async (
       url.pathname === "/api/auth/sign-in/email"
     );
   });
-  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await page.getByRole("button", { exact: true, name: "Sign in" }).click();
   const response = await responsePromise;
   playwrightExpect(response.ok()).toBe(true);
   await playwrightExpect(page).toHaveURL(

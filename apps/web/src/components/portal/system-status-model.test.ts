@@ -181,7 +181,7 @@ describe("system-status-model", () => {
     ).toEqual({
       attention: "Needs review",
       failed: "Failures (24h)",
-      healthy: "Active",
+      healthy: "Read",
       idle: "Empty",
       unconfigured: "Not configured",
       unread: "Not read",
@@ -189,9 +189,11 @@ describe("system-status-model", () => {
     // Only a state with a confirmed good answer is green.
     expect(SERVICE_STATE_BADGE.not_probed.tone).toBe("neutral");
     expect(ENTITY_STATE_BADGE.unread.tone).toBe("warning");
+    // "Read" claims no activity, so it is not green either.
+    expect(ENTITY_STATE_BADGE.healthy.tone).toBe("neutral");
     expect(STATE_FILTER_LABELS).toEqual({
       all: "All",
-      healthy: "Operational or active",
+      healthy: "Operational or read",
       inactive: "Not probed or off",
       issues: "Needs attention",
     });
@@ -304,13 +306,15 @@ describe("system-status-model", () => {
     expect(
       entityTotalText(entity("e", "healthy", { capped: true, total: 100 }))
     ).toBe("100+");
+    // The line names no row order: the API summary of the type does.
     expect(CAPPED_NOTE_TEXT).toBe(
-      "Latest rows only; older rows are not counted"
+      "Row limit reached; the summary says which rows were counted"
     );
   });
 
-  it("writes the summary cards from the service counts and the read record types", () => {
-    expect(statusSummaryCards(overviewOf(ENTITIES))).toEqual([
+  it("writes the summary cards from the service counts and the record sums", () => {
+    const allRead = ENTITIES.filter((item) => item.total !== null);
+    expect(statusSummaryCards(overviewOf(allRead))).toEqual([
       {
         description: "1 not probed, 1 idle, 1 not configured",
         label: "Operational services",
@@ -322,49 +326,90 @@ describe("system-status-model", () => {
         value: "2",
       },
       {
-        description: "3 active in 6 record types",
+        description: "3 active in 4 record types",
         label: "Records",
         value: "12",
       },
       {
-        description: "1 needing review, 2 failed in the last 24 hours",
+        description:
+          "1 needing review, 2 failed in the last 24 hours in 4 record types",
         label: "Records needing review",
         value: "3",
       },
     ]);
+    expect(
+      statusSummaryCards(overviewOf([entity("only", "healthy")]))[2]
+    ).toMatchObject({ description: "3 active in 1 record type" });
   });
 
-  it("marks record sums as lower bounds and names the types that were not read", () => {
-    const cards = statusSummaryCards(
-      overviewOf(ENTITIES, { cappedTypes: 1, unreadTypes: 2 })
-    );
+  it("says how many record types the sums cover and why a type is missing", () => {
+    // ENTITIES: four types with counts, one that was not read, one that is not configured.
+    const cards = statusSummaryCards(overviewOf(ENTITIES, { unreadTypes: 1 }));
     expect(cards[2]).toEqual({
       description:
-        "3+ active in 6 record types; 2 types not read; 1 type with latest rows only",
+        "3 active in 4 of 6 record types; 1 type not read; 1 type not configured",
+      label: "Records",
+      value: "12",
+    });
+    expect(cards[3]).toEqual({
+      description:
+        "1 needing review, 2 failed in the last 24 hours in 4 of 6 record types; 1 type not read; 1 type not configured",
+      label: "Records needing review",
+      value: "3",
+    });
+
+    const unwired = (id: string) => entity(id, "unconfigured", { total: null });
+    expect(
+      statusSummaryCards(
+        overviewOf([entity("a", "healthy"), unwired("b"), unwired("c")])
+      )[2]
+    ).toMatchObject({
+      description: "3 active in 1 of 3 record types; 2 types not configured",
+    });
+    const unread = (id: string) => entity(id, "unread", { total: null });
+    expect(
+      statusSummaryCards(
+        overviewOf([entity("a", "healthy"), unread("b"), unread("c")], {
+          unreadTypes: 2,
+        })
+      )[2]
+    ).toMatchObject({
+      description: "3 active in 1 of 3 record types; 2 types not read",
+    });
+  });
+
+  it("marks record sums as lower bounds when a type reached its row limit", () => {
+    const allRead = ENTITIES.filter((item) => item.total !== null);
+    const cards = statusSummaryCards(overviewOf(allRead, { cappedTypes: 1 }));
+    expect(cards[2]).toEqual({
+      description: "3+ active in 4 record types; 1 type at the row limit",
       label: "Records",
       value: "12+",
     });
     expect(cards[3]).toEqual({
       description:
-        "1 needing review, 2 failed in the last 24 hours; 2 types not read; 1 type with latest rows only",
+        "1 needing review, 2 failed in the last 24 hours in 4 record types; 1 type at the row limit",
       label: "Records needing review",
       value: "3+",
     });
     expect(
-      statusSummaryCards(overviewOf(ENTITIES, { unreadTypes: 1 }))[2]
+      statusSummaryCards(
+        overviewOf(ENTITIES, { cappedTypes: 2, unreadTypes: 1 })
+      )[2]
     ).toMatchObject({
-      description: "3 active in 6 record types; 1 type not read",
-      value: "12",
+      description:
+        "3+ active in 4 of 6 record types; 1 type not read; 1 type not configured; 2 types at the row limit",
+      value: "12+",
     });
   });
 
   it("prints no record sum when no record type was read", () => {
-    const unreadOnly = [
+    const noCounts = [
       entity("a", "unread", { total: null }),
       entity("b", "unconfigured", { total: null }),
     ];
     const cards = statusSummaryCards(
-      overviewOf(unreadOnly, {
+      overviewOf(noCounts, {
         active: 0,
         attention: 0,
         failed: 0,
@@ -373,12 +418,14 @@ describe("system-status-model", () => {
       })
     );
     expect(cards[2]).toEqual({
-      description: "0 of 2 record types read; 1 type not read",
+      description:
+        "0 of 2 record types read; 1 type not read; 1 type not configured",
       label: "Records",
       value: "Not read",
     });
     expect(cards[3]).toEqual({
-      description: "0 of 2 record types read; 1 type not read",
+      description:
+        "0 of 2 record types read; 1 type not read; 1 type not configured",
       label: "Records needing review",
       value: "Not read",
     });
@@ -387,7 +434,7 @@ describe("system-status-model", () => {
         overviewOf([entity("only", "unconfigured", { total: null })])
       )[2]
     ).toMatchObject({
-      description: "0 of 1 record type read",
+      description: "0 of 1 record type read; 1 type not configured",
       value: "Not read",
     });
   });

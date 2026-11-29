@@ -5,6 +5,7 @@ import type { Browser, Cookie, Page, Response } from "@playwright/test";
 import {
   E2E_IDENTITIES,
   expect,
+  SAFE_ACCOUNT_EMAIL_MESSAGE,
   signInAs,
   test,
   waitForPreviewLink,
@@ -15,8 +16,6 @@ import { assertNoSensitiveData } from "./helpers/sensitive-data.ts";
 // Each file starts from the seeded identities, whatever ran before it.
 test.beforeAll(() => resetDatabase());
 
-const SAFE_ACCOUNT_EMAIL_MESSAGE =
-  "If the address can receive this email, a message is on its way. Check your inbox and spam folder.";
 const STARTING_PASSWORD = "BrowserAuth123!";
 const REPLACEMENT_PASSWORD = "BrowserReset123!";
 const SECURE_COOKIE_NAME_PATTERN = /^__Secure-/u;

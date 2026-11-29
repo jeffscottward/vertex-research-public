@@ -3,25 +3,29 @@ import { randomUUID } from "node:crypto";
 import {
   E2E_IDENTITIES,
   expect,
+  SAFE_ACCOUNT_EMAIL_MESSAGE,
   signInAs,
   test,
   waitForPreviewLink,
 } from "./fixtures.ts";
 import { resetDatabase } from "./helpers/database.ts";
 
-// System status page (/status; read-only, no order path). The E2E server configures no upstream
-// (no QuantVPS, rig, IBKR or feed endpoint), so the page shows the control-plane store from its
-// repository probes and the upstream services as not configured.
-// - An operator sees the overall badge, the store row and a row that is not configured.
-// - A signed-up member is not on VERTEX_OPERATOR_EMAILS (tests/e2e/env.ts): the overview answers
-//   403 and the page shows the operator access panel and no service row.
+// System status page (/status; read-only, no order path).
+// The E2E server (tests/e2e/env.ts) has one upstream setting: ENGINE_STATUS_URL names the capture
+// server, which serves the market context file and answers 404 for status.json
+// (tests/e2e/helpers/preview-capture.ts). So the rig engines row is an outage in every run, and
+// by rule 1 the overall state is `outage`. Each load of /status therefore writes one
+// "[preview-capture] rejected 404" line to the runner log; it is this read, not a failed email
+// capture. No QuantVPS, IBKR, feed or ntfy setting exists, and the database is seeded and wired.
+// - An operator sees the overall outage, the rig engines row in outage, the store row
+//   operational and the alert delivery row not configured.
+// - A signed-up member is not on VERTEX_OPERATOR_EMAILS: the overview answers 403 and the page
+//   shows the operator access panel and no service row.
 
 // Each file starts from the seeded identities, whatever ran before it.
 test.beforeAll(() => resetDatabase());
 
 const OVERVIEW_PATH = "/api/orpc/systemStatus/overview";
-const SAFE_ACCOUNT_EMAIL_MESSAGE =
-  "If the address can receive this email, a message is on its way. Check your inbox and spam folder.";
 const MEMBER_PASSWORD = "StatusMember123!";
 const memberId = randomUUID();
 const member = Object.freeze({
@@ -29,7 +33,7 @@ const member = Object.freeze({
   name: `Status Member ${memberId.slice(0, 8)}`,
 });
 
-test("an operator reads the overall state, the store row and a row that is not configured", async ({
+test("an operator reads the overall outage, the rig engines outage, the store row and a row that is not configured", async ({
   page,
 }) => {
   await signInAs(page, E2E_IDENTITIES.admin);
@@ -39,24 +43,34 @@ test("an operator reads the overall state, the store row and a row that is not c
   ).toBeVisible();
 
   const overall = page.locator("[data-status-overall]");
-  await expect(overall).toBeVisible();
-  await expect(overall).toHaveAttribute(
-    "data-status-overall",
-    /^(operational|degraded|outage)$/u
-  );
-  await expect(overall).toContainText(
-    /Probed services operational|Degraded|Service outage/u
+  await expect(overall).toHaveAttribute("data-status-overall", "outage");
+  await expect(overall.locator('[data-slot="badge"]')).toHaveText(
+    "Status:Service outage"
   );
 
-  const store = page.locator('[data-service-id="postgres-storage"]');
-  await expect(store).toHaveAttribute("data-service-state", "operational");
-  await expect(store).toContainText("Operational");
+  const stateBadge = (serviceId: string) =>
+    page
+      .locator(`[data-service-id="${serviceId}"]`)
+      .locator('[data-slot="badge"]')
+      .first();
 
-  const notConfigured = page
-    .locator('[data-service-state="unconfigured"]')
-    .first();
-  await expect(notConfigured).toBeVisible();
-  await expect(notConfigured).toContainText("Not configured");
+  await expect(page.locator('[data-service-id="rig-engines"]')).toHaveAttribute(
+    "data-service-state",
+    "outage"
+  );
+  await expect(stateBadge("rig-engines")).toHaveText("Status:Outage");
+
+  await expect(
+    page.locator('[data-service-id="postgres-storage"]')
+  ).toHaveAttribute("data-service-state", "operational");
+  await expect(stateBadge("postgres-storage")).toHaveText("Status:Operational");
+
+  await expect(
+    page.locator('[data-service-id="alert-delivery"]')
+  ).toHaveAttribute("data-service-state", "unconfigured");
+  await expect(stateBadge("alert-delivery")).toHaveText(
+    "Status:Not configured"
+  );
 });
 
 test("a member who is not an operator sees the operator access panel and no service row", async ({

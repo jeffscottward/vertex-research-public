@@ -145,6 +145,19 @@ describe("data and settings lab entries", () => {
       expect([entity.id, entity.total !== null]).toEqual([entity.id, read]);
       expect([entity.id, entity.active !== null]).toEqual([entity.id, read]);
     }
+    // As the evaluator writes it: no breakdown line with count 0, and `since` only on the
+    // sub-items whose source reports the start of the state (the demo containers).
+    for (const entity of entities) {
+      expect(entity.breakdown.filter((line) => line.count === 0)).toEqual([]);
+    }
+    expect(services.filter((service) => service.since !== null)).toEqual([]);
+    expect(
+      services.flatMap((service) =>
+        service.subItems
+          .filter((sub) => sub.since !== null)
+          .map((sub) => sub.id)
+      )
+    ).toEqual(["deploy-demo-exec-node", "deploy-demo-web"]);
     // No real service name or id: the lab shows fictional data only.
     for (const item of [...services, ...entities]) {
       expect(item.id).toMatch(/^demo-/u);
@@ -177,6 +190,23 @@ describe("data and settings lab entries", () => {
     expect(
       text('[data-entity-id="demo-order-drafts"] [data-entity-total]')
     ).toBe("Not read");
+    // The read record type prints "Read", and the capped one adds the neutral row limit line.
+    expect(text('[data-entity-id="demo-backtest-runs"]')).toContain(
+      "Status:Read"
+    );
+    expect(text('[data-entity-id="demo-backtest-runs"]')).toContain(
+      "Row limit reached; the summary says which rows were counted"
+    );
+    // Times that are not the start of a state print as metrics, with no "Since".
+    expect(text('[data-service-id="demo-execution-host"]')).toMatch(
+      /Snapshot time:\d{4}-\d{2}-\d{2} 14:30 UTC/u
+    );
+    expect(text('[data-service-id="demo-options-feed"]')).toMatch(
+      /Last failure:\d{4}-\d{2}-\d{2} 14:20 UTC/u
+    );
+    expect(text('[data-service-id="demo-options-feed"]')).not.toContain(
+      "Since"
+    );
     // The lab has no refresh timer, so the fixed fixture time never reads as a stale status.
     expect(host.querySelector("[data-status-warning]")).toBeNull();
     expect(host.textContent).not.toContain("Auto-refresh");
