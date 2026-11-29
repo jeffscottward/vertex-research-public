@@ -19,7 +19,7 @@ import { handleConnectivityHealth } from "./connectivity.ts";
 import type { ApiContext } from "./context.ts";
 import {
   type FetchDeployStatusOptions,
-  fetchDeploymentStatus,
+  fetchDeploymentSnapshot,
 } from "./deploy-status.ts";
 import { fetchEnginesStatus } from "./engines.ts";
 import { fetchIbkrMonitorSnapshot } from "./ibkr-monitor.ts";
@@ -170,15 +170,17 @@ const probeDeployStatus = (
   clock: () => Date,
   options?: FetchDeployStatusOptions
 ): Promise<SystemStatusProbe<DeploymentStatusOutput>> => {
-  const config = context.deployStatus ?? null;
-  if (config === null) {
+  const v1 = context.deployStatus ?? null;
+  const v2 = context.deployStatusV2 ?? null;
+  if (v1 === null && v2 === null) {
     return Promise.resolve({
       kind: "unconfigured",
-      reason: "VERTEX_DEPLOY_STATUS_URL is not configured on this server",
+      reason:
+        "VERTEX_DEPLOY_STATUS_URL and VERTEX_DEPLOY_STATUS_V2_URL are not configured on this server",
     });
   }
   return runProbe(clock, () =>
-    fetchDeploymentStatus(config, { now: clock, ...options })
+    fetchDeploymentSnapshot(v1, v2, { now: clock, ...options })
   );
 };
 
@@ -210,9 +212,8 @@ const toIbkrSample = (
   return {
     fetchedAt: snapshot.status.generatedAt,
     gateway: snapshot.status.gateway,
-    mode: snapshot.account.mode ?? "unconfirmed",
-    openOrdersCount: snapshot.orders.length,
-    positionsCount: snapshot.positions.length,
+    mode: snapshot.account.mode,
+    modeError: snapshot.account.modeError,
     stale,
   };
 };
@@ -360,12 +361,9 @@ const probeEntities = async (
               context.operatorEmails
             )
           ).map((row) => ({
-            delivery:
-              row.state.status === "triggered" ? row.state.delivery : null,
-            status: row.state.status,
-            updatedAt: (row.state.status === "triggered"
-              ? row.state.triggeredAt
-              : (row.state.lastCheckedAt ?? row.createdAt)
+            updatedAt: (row.state.status === "active"
+              ? (row.state.lastCheckedAt ?? row.createdAt)
+              : row.state.triggeredAt
             ).toISOString(),
           }))
         ),
@@ -382,7 +380,6 @@ const probeEntities = async (
             )
           ).map((row) => ({
             fireCount: row.fireCount,
-            status: row.status,
             updatedAt: (
               row.lastFiredAt ??
               row.lastCheckedAt ??

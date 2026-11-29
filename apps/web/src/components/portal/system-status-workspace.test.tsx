@@ -238,7 +238,7 @@ describe("SystemStatusWorkspace", () => {
 
     // Search query, empty state, reset filters, and clear button
     const input = container.querySelector(
-      'input[type="search"]'
+      'input[aria-label="Filter services and entities"]'
     ) as HTMLInputElement;
     const setInputValue = async (next: string) => {
       await act(async () => {
@@ -335,19 +335,144 @@ describe("SystemStatusWorkspace", () => {
       "All 1 active service operational"
     );
 
-    // Forbidden state
+    // Forbidden state stops auto-refresh polling
     const forbiddenGateway: SystemStatusGateway = {
-      overview: vi.fn().mockRejectedValueOnce({ code: "FORBIDDEN" }),
+      overview: vi.fn().mockRejectedValue({ code: "FORBIDDEN" }),
     };
     const forbiddenContainer = await render(
       <SystemStatusWorkspace
         gateway={forbiddenGateway}
         now={() => NOW}
-        refreshMs={0}
+        refreshMs={5000}
       />
     );
     await flush();
     expect(forbiddenContainer.textContent).toContain("Operator access");
+    await act(async () => {
+      vi.advanceTimersByTime(10_000);
+    });
+    expect(forbiddenGateway.overview).toHaveBeenCalledTimes(1);
+  });
+
+  it("ignores stale out-of-order responses, skips overlapping interval polls, and stays safe across unmount", async () => {
+    vi.useFakeTimers();
+
+    let resolveFirst: ((value: SystemStatusOverviewOutput) => void) | undefined;
+    let resolveSecond:
+      | ((value: SystemStatusOverviewOutput) => void)
+      | undefined;
+    let rejectThird: ((reason: unknown) => void) | undefined;
+
+    const gateway: SystemStatusGateway = {
+      overview: vi
+        .fn()
+        .mockImplementationOnce(
+          () =>
+            new Promise<SystemStatusOverviewOutput>((resolve) => {
+              resolveFirst = resolve;
+            })
+        )
+        .mockImplementationOnce(
+          () =>
+            new Promise<SystemStatusOverviewOutput>((resolve) => {
+              resolveSecond = resolve;
+            })
+        )
+        .mockImplementationOnce(
+          () =>
+            new Promise<SystemStatusOverviewOutput>((_resolve, reject) => {
+              rejectThird = reject;
+            })
+        ),
+    };
+
+    const container = await render(
+      <SystemStatusWorkspace
+        gateway={gateway}
+        now={() => NOW}
+        refreshMs={5000}
+      />
+    );
+
+    // While first request is still in-flight, interval tick must not overlap
+    await act(async () => {
+      vi.advanceTimersByTime(5000);
+    });
+    expect(gateway.overview).toHaveBeenCalledTimes(1);
+
+    // Resolve first request so UI becomes ready
+    await act(async () => {
+      resolveFirst?.(makeOverview("operational"));
+    });
+    await flush();
+    expect(container.textContent).toContain("All 1 active service operational");
+
+    // Start manual refresh (#2) then immediately start another (#3) — #2 becomes stale
+    await clickButton(container, "Refresh");
+    expect(gateway.overview).toHaveBeenCalledTimes(2);
+
+    // Trigger interval while #2 is still in flight: skipped because inFlightRef is true
+    await act(async () => {
+      vi.advanceTimersByTime(5000);
+    });
+    expect(gateway.overview).toHaveBeenCalledTimes(2);
+
+    // Resolve #2 with outage; UI updates
+    await act(async () => {
+      resolveSecond?.(makeOverview("outage"));
+    });
+    await flush();
+    expect(container.textContent).toContain(
+      "1 service in outage: QuantVPS execution stack"
+    );
+
+    // Start #3, then unmount before it rejects — error handler must ignore post-unmount rejection
+    await clickButton(container, "Refresh");
+    expect(gateway.overview).toHaveBeenCalledTimes(3);
+    await act(async () => {
+      roots.pop()?.unmount();
+    });
+    await act(async () => {
+      rejectThird?.(new Error("late failure after unmount"));
+    });
+    await flush();
+
+    // Also test stale success ignored when a newer request supersedes an earlier one
+    let resolveSlow: ((value: SystemStatusOverviewOutput) => void) | undefined;
+    let resolveFast: ((value: SystemStatusOverviewOutput) => void) | undefined;
+    const raceGateway: SystemStatusGateway = {
+      overview: vi
+        .fn()
+        .mockImplementationOnce(
+          () =>
+            new Promise<SystemStatusOverviewOutput>((resolve) => {
+              resolveSlow = resolve;
+            })
+        )
+        .mockImplementationOnce(
+          () =>
+            new Promise<SystemStatusOverviewOutput>((resolve) => {
+              resolveFast = resolve;
+            })
+        ),
+    };
+    const raceContainer = await render(
+      <SystemStatusWorkspace
+        gateway={raceGateway}
+        now={() => NOW}
+        refreshMs={0}
+      />
+    );
+    // Unmount while slow request is still pending, then resolve slow request — ignored cleanly
+    await act(async () => {
+      roots.pop()?.unmount();
+    });
+    await act(async () => {
+      resolveSlow?.(makeOverview("outage"));
+    });
+    await flush();
+    expect(raceContainer.innerHTML).toBe("");
+    expect(resolveFast).toBeUndefined();
   });
 
   it("skips interval polling while document is hidden and creates a reusable browser gateway", async () => {

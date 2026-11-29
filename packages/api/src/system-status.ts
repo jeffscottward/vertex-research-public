@@ -36,9 +36,8 @@ export type SystemStatusProbe<T> =
 export type SystemStatusIbkrMonitorSample = Readonly<{
   fetchedAt: string;
   gateway: string;
-  mode: string;
-  openOrdersCount: number;
-  positionsCount: number;
+  mode: string | null;
+  modeError: string | null;
   stale: boolean;
 }>;
 
@@ -66,14 +65,11 @@ export type SystemStatusEntityRow = Readonly<{
 }>;
 
 export type SystemStatusPriceAlertSample = Readonly<{
-  delivery: string | null;
-  status: string;
   updatedAt: string | null;
 }>;
 
 export type SystemStatusSignalAlertSample = Readonly<{
   fireCount: number;
-  status: string;
   updatedAt: string | null;
 }>;
 
@@ -115,22 +111,25 @@ const clampText = (value: string, max: number): string => {
   return clean.length <= max ? clean : clean.slice(0, max);
 };
 
+const toIsoOrNull = (value: string | null | undefined): string | null => {
+  if (typeof value !== "string" || value.length === 0) return null;
+  const ms = Date.parse(value);
+  return Number.isFinite(ms) ? new Date(ms).toISOString() : null;
+};
+
 const newestIso = (
   values: readonly (string | null | undefined)[]
 ): string | null => {
-  let best: string | null = null;
   let bestMs = Number.NEGATIVE_INFINITY;
   for (const value of values) {
     if (typeof value !== "string" || value.length === 0) continue;
     const ms = Date.parse(value);
     if (Number.isFinite(ms) && ms > bestMs) {
       bestMs = ms;
-      best = value;
     }
   }
-  return best;
+  return Number.isFinite(bestMs) ? new Date(bestMs).toISOString() : null;
 };
-
 const plural = (count: number, singular: string, pluralWord?: string): string =>
   `${count} ${count === 1 ? singular : (pluralWord ?? `${singular}s`)}`;
 
@@ -349,7 +348,7 @@ const buildAlertDeliveryService = (
         id: "alert-delivery",
         name: "Alert delivery (ntfy)",
         unconfiguredNextStep:
-          "Configure VERTEX_PRICE_ALERTS_NTFY_URL to enable push alerts",
+          "Configure VERTEX_PRICE_ALERTS_NTFY_ORIGIN and VERTEX_PRICE_ALERTS_NTFY_TOPIC to enable push alerts",
       },
       connectivity,
       checkedAtIso
@@ -371,8 +370,9 @@ const buildAlertDeliveryService = (
   if (!data.ntfyConfigured) {
     state = "unconfigured";
     reason =
-      "VERTEX_PRICE_ALERTS_NTFY_URL is not configured on this server; outbound push alerts are disabled";
-    nextStep = "Set VERTEX_PRICE_ALERTS_NTFY_URL and token in server secrets";
+      "VERTEX_PRICE_ALERTS_NTFY_ORIGIN and VERTEX_PRICE_ALERTS_NTFY_TOPIC are not configured on this server; outbound push alerts are disabled";
+    nextStep =
+      "Set VERTEX_PRICE_ALERTS_NTFY_ORIGIN, VERTEX_PRICE_ALERTS_NTFY_TOPIC, and optional VERTEX_PRICE_ALERTS_NTFY_TOKEN in server secrets";
   } else if (data.pendingDelivery === "failed") {
     state = "degraded";
     reason = `Pending ${data.pendingKind ?? "alert"} delivery failed on last attempt`;
@@ -398,10 +398,10 @@ const buildAlertDeliveryService = (
     reason,
     since: data.checkedAt.toISOString(),
     state,
-    subItems: data.activeAlertKeys.map((key) => ({
+    subItems: data.activeAlertKeys.slice(0, 120).map((key) => ({
       detail: "Active connectivity alert key tracked in durable outbox",
-      id: `alert-key-${key}`,
-      name: key,
+      id: clampText(`alert-key-${key}`, 120),
+      name: clampText(key, 120),
       since: data.checkedAt.toISOString(),
       state: "degraded",
     })),
@@ -451,16 +451,16 @@ const buildOpenbbSourcesService = (
       overdueCount === 0
         ? `All ${monitoredCount} scheduled OpenBB and Smart Money sources are on schedule`
         : `${plural(overdueCount, "source")} overdue out of ${monitoredCount} monitored schedules`,
-    since: checkedAt,
+    since: toIsoOrNull(checkedAt),
     state: overdueCount === 0 ? "operational" : "degraded",
-    subItems: overdue.map((source) => ({
+    subItems: overdue.slice(0, 120).map((source) => ({
       detail: clampText(
         source.reason ??
           `Overdue (${source.kind} source; last status ${source.lastStatus ?? "no run recorded"})`,
         280
       ),
-      id: `openbb-source-${source.source}`,
-      name: source.label,
+      id: clampText(`openbb-source-${source.source}`, 120),
+      name: clampText(source.label, 120),
       since: (source.overdueSince ?? source.lastOkAt)?.toISOString() ?? null,
       state: "degraded",
     })),
@@ -558,9 +558,9 @@ const classifyDeployContainer = (
 
   return {
     detail,
-    id: `deploy-${container.service}`,
-    name: container.service,
-    since: container.startedAt ?? container.finishedAt ?? null,
+    id: clampText(`deploy-${container.service}`, 120),
+    name: clampText(container.service, 120),
+    since: toIsoOrNull(container.startedAt ?? container.finishedAt),
     state,
   };
 };
@@ -618,7 +618,7 @@ const buildQuantVpsService = (
   }
 
   const metrics: SystemStatusMetric[] = [
-    { label: "Host", value: data.source.host },
+    { label: "Host", value: clampText(data.source.host, 120) },
     { label: "Running", value: `${runningCount}/${data.services.length}` },
     { label: "Snapshot age", value: `${data.source.ageSeconds}s` },
   ];
@@ -634,10 +634,10 @@ const buildQuantVpsService = (
     metrics,
     name: "QuantVPS execution stack",
     nextStep,
-    reason,
-    since: data.source.generatedAt,
+    reason: clampText(reason, 380),
+    since: toIsoOrNull(data.source.generatedAt),
     state,
-    subItems,
+    subItems: subItems.slice(0, 120),
   };
 };
 
@@ -740,9 +740,9 @@ const buildRigEnginesService = (
     name: "Rig trading engine timers",
     nextStep,
     reason,
-    since: data.generatedAt,
+    since: toIsoOrNull(data.generatedAt),
     state,
-    subItems,
+    subItems: subItems.slice(0, 120),
   };
 };
 
@@ -828,10 +828,10 @@ const buildConnectivityFeedService = (
     reason: clampText(provider.summary, 380),
     since: latestIssueAt ?? data.checkedAt.toISOString(),
     state,
-    subItems: matchingIssues.map((issue) => ({
+    subItems: matchingIssues.slice(0, 120).map((issue) => ({
       detail: clampText(issue.message, 280),
-      id: `issue-${issue.key}`,
-      name: issue.source,
+      id: clampText(`issue-${issue.key}`, 120),
+      name: clampText(issue.source, 120),
       since: issue.lastFailureAt.toISOString(),
       state: issue.category === "auth_failed" ? "outage" : "degraded",
     })),
@@ -861,17 +861,29 @@ const buildIbkrMonitorService = (
   }
 
   const data = probe.value;
+  const modeLabel =
+    data.mode ?? `error (${data.modeError ?? "mode omitted by bridge"})`;
   let state: SystemServiceState = "operational";
-  let reason = `Gateway ${data.gateway} (${data.mode} mode) responding cleanly`;
+  let reason = `Gateway ${data.gateway} (${modeLabel} mode) responding cleanly`;
   let nextStep = "No action needed";
 
   const gatewayHealthy =
     data.gateway === "live" || data.gateway === "connected";
   if (data.gateway === "disconnected" || data.gateway === "offline") {
     state = "outage";
-    reason = `IBKR gateway is ${data.gateway} (${data.mode} mode)`;
+    reason = `IBKR gateway is ${data.gateway} (${modeLabel})`;
     nextStep =
       "Open /portfolio to check IBKR gateway status and human recovery";
+  } else if (data.modeError === "mismatch") {
+    state = "outage";
+    reason =
+      "IBKR account mode mismatch: configured mode and IBKR account list disagree";
+    nextStep =
+      "Open /portfolio and verify IBKR gateway trading mode before any session";
+  } else if (data.modeError !== null || data.mode === null) {
+    state = "degraded";
+    reason = `IBKR account mode check reported ${data.modeError ?? "missing mode"} (gateway ${data.gateway})`;
+    nextStep = "Inspect IBKR monitor mode configuration on /portfolio";
   } else if (data.stale || !gatewayHealthy) {
     state = "degraded";
     reason = data.stale
@@ -886,15 +898,14 @@ const buildIbkrMonitorService = (
     id: "feed-ibkr-monitor",
     lastCheckedAt: checkedAtIso,
     metrics: [
-      { label: "Gateway", value: data.gateway },
-      { label: "Mode", value: data.mode },
-      { label: "Positions", value: String(data.positionsCount) },
-      { label: "Open orders", value: String(data.openOrdersCount) },
+      { label: "Gateway", value: clampText(data.gateway, 120) },
+      { label: "Mode", value: clampText(modeLabel, 120) },
+      { label: "Freshness", value: data.stale ? "Stale" : "Current" },
     ],
     name: "IBKR read-only monitor",
     nextStep,
-    reason,
-    since: data.fetchedAt,
+    reason: clampText(reason, 380),
+    since: toIsoOrNull(data.fetchedAt),
     state,
     subItems: [],
   };
@@ -1067,10 +1078,14 @@ const buildAgentOpsEntities = (
         { count: queued, label: "Queued", tone: "neutral" },
         { count: needsReview, label: "Needs review", tone: "warning" },
         { count: blocked, label: "Blocked", tone: "warning" },
-        { count: failed, label: "Failed", tone: "destructive" },
+        {
+          count: ops.failedLast24h,
+          label: "Failed (24h)",
+          tone: "destructive",
+        },
         { count: succeeded, label: "Succeeded", tone: "success" },
       ]),
-      failed,
+      failed: ops.failedLast24h,
       group: "operations",
       href: "/agents",
       id: "agent-tasks",
@@ -1081,7 +1096,7 @@ const buildAgentOpsEntities = (
           ? "No agent tasks recorded in workspace ledger"
           : `${taskActive} active, ${taskAttention} needing review or blocked, ${ops.failedLast24h} failed in last 24h`,
       total: taskTotal,
-      updatedAt: ops.latestEventAt,
+      updatedAt: toIsoOrNull(ops.latestEventAt),
     },
     {
       active: inPipeline,
@@ -1101,7 +1116,7 @@ const buildAgentOpsEntities = (
           ? "No research papers ingested yet"
           : `${plural(paperTotal, "paper")} tracked (${inPipeline} in pipeline, ${verdict} with verdict)`,
       total: paperTotal,
-      updatedAt: ops.latestEventAt,
+      updatedAt: toIsoOrNull(ops.latestEventAt),
     },
   ];
 };
@@ -1298,7 +1313,7 @@ const buildOptimizationRunsEntity = (
   const trialTotal = rows.reduce((sum, r) => sum + r.storedTrialCount, 0);
 
   return {
-    active: rows.length,
+    active: 0,
     attention: 0,
     breakdown: nonZeroBreakdown([
       { count: rows.length, label: "Recorded runs", tone: "success" },
@@ -1332,34 +1347,25 @@ const buildPriceAlertsEntity = (
     );
   }
   const rows = probe.value;
-  let active = 0;
-  let triggered = 0;
-  let deliveryFailed = 0;
-  for (const row of rows) {
-    if (row.status === "active") active += 1;
-    else triggered += 1;
-    if (row.delivery === "failed") deliveryFailed += 1;
-  }
+  const active = rows.length;
 
   return {
     active,
     attention: 0,
     breakdown: nonZeroBreakdown([
-      { count: active, label: "Active", tone: "success" },
-      { count: triggered, label: "Triggered", tone: "info" },
-      { count: deliveryFailed, label: "Delivery failed", tone: "destructive" },
+      { count: active, label: "Active rules", tone: "success" },
     ]),
-    failed: deliveryFailed,
+    failed: 0,
     group: "alerts",
     href: "/price-alerts",
     id: "price-alerts",
-    name: "Price alerts",
-    state: entityStateFromCounts(rows.length, deliveryFailed, 0),
+    name: "Active price alerts",
+    state: entityStateFromCounts(active, 0, 0),
     summary:
-      rows.length === 0
-        ? "No price alert rules configured"
-        : `${active} active, ${triggered} triggered, ${deliveryFailed} with delivery failures`,
-    total: rows.length,
+      active === 0
+        ? "No active operator price alert rules monitored"
+        : `${plural(active, "active price alert rule")} monitored`,
+    total: active,
     updatedAt: newestIso(rows.map((r) => r.updatedAt)),
   };
 };
@@ -1370,38 +1376,34 @@ const buildSignalAlertsEntity = (
   if (probe.kind !== "ok") {
     return failedEntity(
       "signal-alerts",
-      "Signal alerts",
+      "Active signal alerts",
       "alerts",
       "/price-alerts",
       probe
     );
   }
   const rows = probe.value;
-  const counts = countByStatus(rows);
-  const active = counts.get("active") ?? 0;
-  const proposed = counts.get("proposed") ?? 0;
-  const paused = counts.get("paused") ?? 0;
+  const active = rows.length;
   const fires = rows.reduce((sum, r) => sum + r.fireCount, 0);
 
   return {
     active,
-    attention: proposed,
+    attention: 0,
     breakdown: nonZeroBreakdown([
-      { count: active, label: "Active", tone: "success" },
-      { count: proposed, label: "Proposed", tone: "warning" },
-      { count: paused, label: "Paused", tone: "neutral" },
+      { count: active, label: "Active rules", tone: "success" },
+      { count: fires, label: "Recorded fires", tone: "info" },
     ]),
     failed: 0,
     group: "alerts",
     href: "/price-alerts",
     id: "signal-alerts",
-    name: "Signal alerts",
-    state: entityStateFromCounts(rows.length, 0, proposed),
+    name: "Active signal alerts",
+    state: entityStateFromCounts(active, 0, 0),
     summary:
-      rows.length === 0
-        ? "No technical signal alert rules configured"
-        : `${active} active, ${proposed} proposed, ${plural(fires, "total fire")}`,
-    total: rows.length,
+      active === 0
+        ? "No active technical signal alert rules monitored"
+        : `${plural(active, "active signal alert rule")} monitored, ${plural(fires, "total fire")}`,
+    total: active,
     updatedAt: newestIso(rows.map((r) => r.updatedAt)),
   };
 };
@@ -1420,16 +1422,16 @@ const buildGoLiveDraftsEntity = (
   }
   const rows = probe.value;
   const counts = countByStatus(rows);
-  const pending = counts.get("pending") ?? 0;
+  const proposed = counts.get("proposed") ?? 0;
   const approved = counts.get("approved") ?? 0;
   const rejected = counts.get("rejected") ?? 0;
   const expired = counts.get("expired") ?? 0;
 
   return {
     active: approved,
-    attention: pending,
+    attention: proposed,
     breakdown: nonZeroBreakdown([
-      { count: pending, label: "Pending review", tone: "warning" },
+      { count: proposed, label: "Proposed", tone: "warning" },
       { count: approved, label: "Approved", tone: "success" },
       { count: rejected, label: "Rejected", tone: "neutral" },
       { count: expired, label: "Expired", tone: "neutral" },
@@ -1439,11 +1441,11 @@ const buildGoLiveDraftsEntity = (
     href: "/drafts",
     id: "golive-drafts",
     name: "Go-live order drafts",
-    state: entityStateFromCounts(rows.length, 0, pending),
+    state: entityStateFromCounts(rows.length, 0, proposed),
     summary:
       rows.length === 0
         ? "No go-live order drafts for current trading day"
-        : `${pending} pending owner decision, ${approved} approved, ${rejected + expired} closed`,
+        : `${proposed} proposed awaiting decision, ${approved} approved, ${rejected + expired} closed`,
     total: rows.length,
     updatedAt: newestIso(rows.map((r) => r.updatedAt)),
   };

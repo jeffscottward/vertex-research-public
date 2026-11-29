@@ -452,7 +452,7 @@ describe("systemStatus server aggregator and router", () => {
       result.services
         .find((s) => s.id === "feed-ibkr-monitor")
         ?.metrics.find((m) => m.label === "Mode")?.value
-    ).toBe("unconfirmed");
+    ).toBe("error (not-configured)");
   });
 
   it("enforces operator auth over HTTP while allowing operator sessions, read-only agent viewers, and read-only API keys", async () => {

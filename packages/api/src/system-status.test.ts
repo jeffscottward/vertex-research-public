@@ -171,13 +171,9 @@ const healthyInput = (): EvaluateSystemStatusInput => ({
       latencyMs: 3,
       value: [
         {
-          delivery: null,
-          status: "active",
           updatedAt: "2026-11-29T02:45:00.000Z",
         },
         {
-          delivery: "sent",
-          status: "triggered",
           updatedAt: "2026-11-29T01:15:00.000Z",
         },
       ],
@@ -188,12 +184,10 @@ const healthyInput = (): EvaluateSystemStatusInput => ({
       value: [
         {
           fireCount: 3,
-          status: "active",
           updatedAt: "2026-11-29T02:40:00.000Z",
         },
         {
           fireCount: 1,
-          status: "paused",
           updatedAt: "2026-11-28T11:00:00.000Z",
         },
       ],
@@ -217,8 +211,7 @@ const healthyInput = (): EvaluateSystemStatusInput => ({
       fetchedAt: NOW_ISO,
       gateway: "connected",
       mode: "paper",
-      openOrdersCount: 2,
-      positionsCount: 5,
+      modeError: null,
       stale: false,
     },
   },
@@ -521,19 +514,17 @@ describe("evaluateSystemStatus", () => {
         goLiveDrafts: {
           kind: "ok",
           value: [
-            { status: "pending", updatedAt: NOW_ISO },
+            { status: "proposed", updatedAt: NOW_ISO },
             { status: "expired", updatedAt: null },
           ],
         },
         priceAlerts: {
           kind: "ok",
-          value: [
-            { delivery: "failed", status: "triggered", updatedAt: NOW_ISO },
-          ],
+          value: [{ updatedAt: NOW_ISO }],
         },
         signalAlerts: {
           kind: "ok",
-          value: [{ fireCount: 1, status: "proposed", updatedAt: NOW_ISO }],
+          value: [{ fireCount: 1, updatedAt: NOW_ISO }],
         },
         strategies: {
           kind: "error",
@@ -547,8 +538,7 @@ describe("evaluateSystemStatus", () => {
           fetchedAt: NOW_ISO,
           gateway: "reconnecting",
           mode: "live",
-          openOrdersCount: 0,
-          positionsCount: 0,
+          modeError: null,
           stale: false,
         },
       },
@@ -786,8 +776,7 @@ describe("evaluateSystemStatus", () => {
           fetchedAt: NOW_ISO,
           gateway: "disconnected",
           mode: "paper",
-          openOrdersCount: 0,
-          positionsCount: 0,
+          modeError: null,
           stale: false,
         },
       },
@@ -854,8 +843,7 @@ describe("evaluateSystemStatus", () => {
           fetchedAt: NOW_ISO,
           gateway: "connected",
           mode: "paper",
-          openOrdersCount: 0,
-          positionsCount: 0,
+          modeError: null,
           stale: true,
         },
       },
@@ -916,5 +904,70 @@ describe("evaluateSystemStatus", () => {
     });
     expect(entityOnlyFailure.overall.state).toBe("degraded");
     expect(entityOnlyFailure.overall.headline).toContain("entity failure");
+
+    // IBKR modeError branches (mismatch => outage; missing mode / non-mismatch => degraded)
+    const modeMismatch = evaluateSystemStatus({
+      ...base,
+      ibkrMonitor: {
+        kind: "ok",
+        value: {
+          fetchedAt: "not-a-timestamp",
+          gateway: "connected",
+          mode: null,
+          modeError: "mismatch",
+          stale: false,
+        },
+      },
+    });
+    expect(SystemStatusOverviewOutputSchema.parse(modeMismatch)).toEqual(
+      modeMismatch
+    );
+    const mismatchSvc = modeMismatch.services.find(
+      (s) => s.id === "feed-ibkr-monitor"
+    );
+    expect(mismatchSvc?.state).toBe("outage");
+    expect(mismatchSvc?.since).toBeNull();
+
+    const modeMissing = evaluateSystemStatus({
+      ...base,
+      ibkrMonitor: {
+        kind: "ok",
+        value: {
+          fetchedAt: "",
+          gateway: "live",
+          mode: null,
+          modeError: null,
+          stale: false,
+        },
+      },
+    });
+    const missingSvc = modeMissing.services.find(
+      (s) => s.id === "feed-ibkr-monitor"
+    );
+    expect(missingSvc?.state).toBe("degraded");
+    expect(missingSvc?.metrics.find((m) => m.label === "Mode")?.value).toBe(
+      "error (mode omitted by bridge)"
+    );
+    expect(missingSvc?.reason).toContain("missing mode");
+
+    const modeOtherErr = evaluateSystemStatus({
+      ...base,
+      ibkrMonitor: {
+        kind: "ok",
+        value: {
+          fetchedAt: NOW_ISO,
+          gateway: "connected",
+          mode: null,
+          modeError: "not-configured",
+          stale: false,
+        },
+      },
+    });
+    expect(
+      modeOtherErr.services.find((s) => s.id === "feed-ibkr-monitor")?.state
+    ).toBe("degraded");
+    expect(
+      modeOtherErr.services.find((s) => s.id === "feed-ibkr-monitor")?.reason
+    ).toContain("not-configured");
   });
 });

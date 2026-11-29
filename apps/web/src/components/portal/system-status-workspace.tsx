@@ -30,7 +30,7 @@ import {
   XCircle,
 } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { loadFailedLabel, statusTime } from "../status-time.ts";
 import { OperatorAccessRequired } from "./agent-ops-client.tsx";
@@ -157,6 +157,7 @@ const ServiceRow = ({
         <div className="flex flex-wrap items-center gap-2">
           {hasDetails ? (
             <Button
+              aria-controls={`service-subitems-${service.id}`}
               aria-expanded={expanded}
               className="min-h-11 gap-1.5"
               onClick={() => onToggle(service.id)}
@@ -175,6 +176,7 @@ const ServiceRow = ({
             </Button>
           ) : null}
           <Link
+            aria-label={`Open ${service.name}`}
             className="inline-flex min-h-11 items-center gap-1.5 rounded-md border px-3 text-foreground text-xs transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             href={service.href}
             prefetch={false}
@@ -206,6 +208,7 @@ const ServiceRow = ({
         <ul
           aria-label={`${service.name} sub-items`}
           className="space-y-1.5 rounded-lg border bg-muted/20 p-3"
+          id={`service-subitems-${service.id}`}
         >
           {service.subItems.map((sub) => {
             const subBadge = SERVICE_STATE_BADGE[sub.state];
@@ -284,6 +287,7 @@ const EntityCard = ({
             : `Updated ${statusTime(entity.updatedAt, now)}`}
         </span>
         <Link
+          aria-label={`Inspect ${entity.name}`}
           className="inline-flex min-h-11 items-center gap-1 font-medium text-foreground underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           href={entity.href}
           prefetch={false}
@@ -319,15 +323,33 @@ export const SystemStatusWorkspace = ({
     Readonly<Record<string, true>>
   >({});
 
+  const mountedRef = useRef(true);
+  const requestIdRef = useRef(0);
+  const inFlightRef = useRef(false);
+  const nowRef = useRef(now);
+  nowRef.current = now;
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
   const load = useCallback(
     async (background = false) => {
+      const requestId = requestIdRef.current + 1;
+      requestIdRef.current = requestId;
+      inFlightRef.current = true;
       if (background) {
         setRefreshing(true);
       }
       try {
         const data = await gateway.overview();
+        if (!mountedRef.current || requestId !== requestIdRef.current) return;
         setState({ data, kind: "ready", refreshError: null });
       } catch (error) {
+        if (!mountedRef.current || requestId !== requestIdRef.current) return;
         const failure = describePortfolioMonitorFailure(error);
         if (failure.kind === "forbidden") {
           setState({ kind: "forbidden" });
@@ -335,14 +357,17 @@ export const SystemStatusWorkspace = ({
           setState((previous) =>
             previous.kind === "ready"
               ? { ...previous, refreshError: failure.message }
-              : { failedAt: now().getTime(), failure, kind: "error" }
+              : { failedAt: nowRef.current().getTime(), failure, kind: "error" }
           );
         }
       } finally {
-        setRefreshing(false);
+        if (mountedRef.current && requestId === requestIdRef.current) {
+          inFlightRef.current = false;
+          setRefreshing(false);
+        }
       }
     },
-    [gateway, now]
+    [gateway]
   );
 
   useEffect(() => {
@@ -350,14 +375,14 @@ export const SystemStatusWorkspace = ({
   }, [load]);
 
   useEffect(() => {
-    if (!autoRefresh || refreshMs <= 0) return;
+    if (!autoRefresh || refreshMs <= 0 || state.kind === "forbidden") return;
     const timer = window.setInterval(() => {
-      if (document.visibilityState === "visible") {
+      if (document.visibilityState === "visible" && !inFlightRef.current) {
         void load(true);
       }
     }, refreshMs);
     return () => window.clearInterval(timer);
-  }, [autoRefresh, load, refreshMs]);
+  }, [autoRefresh, load, refreshMs, state.kind]);
 
   const toggleExpanded = useCallback((id: string) => {
     setExpandedIds((current) => {
@@ -396,6 +421,7 @@ export const SystemStatusWorkspace = ({
         actions={
           <Button
             className="min-h-11 gap-1.5"
+            disabled={refreshing}
             onClick={() => void load(true)}
             size="sm"
             type="button"
@@ -406,6 +432,7 @@ export const SystemStatusWorkspace = ({
           </Button>
         }
         description={state.failure.message}
+        role="alert"
         title={loadFailedLabel(state.failedAt, currentNow)}
       >
         <p className="text-muted-foreground text-sm">
@@ -468,7 +495,10 @@ export const SystemStatusWorkspace = ({
             >
               <RotateCcw
                 aria-hidden="true"
-                className={cn("size-4", refreshing && "animate-spin")}
+                className={cn(
+                  "size-4",
+                  refreshing && "motion-safe:animate-spin"
+                )}
               />
               <span>{refreshing ? "Refreshing" : "Refresh"}</span>
             </Button>
@@ -537,16 +567,16 @@ export const SystemStatusWorkspace = ({
           />
           <Input
             aria-label="Filter services and entities"
-            className="min-h-11 pr-10 pl-9"
+            className="min-h-11 pr-11 pl-9"
             onChange={(event) => setQuery(event.target.value)}
             placeholder="Filter by service, container, unit, or entity"
-            type="search"
+            type="text"
             value={query}
           />
           {query.length > 0 ? (
             <button
               aria-label="Clear filter query"
-              className="absolute top-1/2 right-2 inline-flex size-8 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="absolute top-1/2 right-0 inline-flex size-11 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               onClick={() => setQuery("")}
               type="button"
             >
@@ -578,7 +608,7 @@ export const SystemStatusWorkspace = ({
 
           <div
             aria-label="Filter by section"
-            className="flex flex-wrap items-center gap-1.5 border-l pl-2"
+            className="flex flex-wrap items-center gap-1.5 sm:border-l sm:pl-2"
             role="group"
           >
             {STATUS_SECTION_VIEWS.map((view) => (
