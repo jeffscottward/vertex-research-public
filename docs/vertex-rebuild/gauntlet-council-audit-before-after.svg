@@ -1,0 +1,945 @@
+<svg
+  aria-label="Vertex Research Gauntlet Council Audit: Before vs After Architecture and 7-Role Health Scorecard"
+  height="780"
+  role="img"
+  viewBox="0 0 1280 780"
+  width="1280"
+  xmlns="http://www.w3.org/2000/svg"
+>
+  <title>Vertex Research — Gauntlet Council Audit (Before vs. After)</title>
+  <desc>
+    Side-by-side comparison of Vertex Research current verified production and
+    architecture gaps against the Omarchy, Cloudflare, and Rust fail-closed
+    target, plus the 7-role Council health scorecard averaging 61.0 out of 100.
+  </desc>
+  <defs>
+    <linearGradient id="bg-grad" x1="0" x2="1" y1="0" y2="1">
+      <stop offset="0%" stop-color="#09090b" />
+      <stop offset="100%" stop-color="#111116" />
+    </linearGradient>
+    <linearGradient id="gold-bar" x1="0" x2="1" y1="0" y2="0">
+      <stop offset="0%" stop-color="#feda00" />
+      <stop offset="100%" stop-color="#eab308" />
+    </linearGradient>
+    <linearGradient id="before-panel" x1="0" x2="0" y1="0" y2="1">
+      <stop offset="0%" stop-color="#1c1215" />
+      <stop offset="100%" stop-color="#131015" />
+    </linearGradient>
+    <linearGradient id="after-panel" x1="0" x2="0" y1="0" y2="1">
+      <stop offset="0%" stop-color="#0f1b17" />
+      <stop offset="100%" stop-color="#0e1416" />
+    </linearGradient>
+    <marker
+      id="arr-red"
+      markerHeight="8"
+      markerWidth="8"
+      orient="auto-start-reverse"
+      refX="7"
+      refY="4"
+      viewBox="0 0 8 8"
+    >
+      <path d="M 0 1 L 7 4 L 0 7 z" fill="#f87171" />
+    </marker>
+    <marker
+      id="arr-emerald"
+      markerHeight="8"
+      markerWidth="8"
+      orient="auto-start-reverse"
+      refX="7"
+      refY="4"
+      viewBox="0 0 8 8"
+    >
+      <path d="M 0 1 L 7 4 L 0 7 z" fill="#34d399" />
+    </marker>
+    <marker
+      id="arr-gold"
+      markerHeight="8"
+      markerWidth="8"
+      orient="auto-start-reverse"
+      refX="7"
+      refY="4"
+      viewBox="0 0 8 8"
+    >
+      <path d="M 0 1 L 7 4 L 0 7 z" fill="#feda00" />
+    </marker>
+  </defs>
+
+  <!-- Canvas Background -->
+  <rect width="1280" height="780" fill="url(#bg-grad)" rx="16" />
+  <rect x="0" y="0" width="1280" height="5" fill="url(#gold-bar)" rx="2" />
+
+  <!-- Subtle Grid Lines -->
+  <g stroke="#27272a" stroke-opacity="0.35" stroke-width="1">
+    <line x1="0" y1="92" x2="1280" y2="92" />
+    <line x1="0" y1="536" x2="1280" y2="536" />
+  </g>
+
+  <!-- Header -->
+  <g font-family="Manrope, Public Sans, system-ui, -apple-system, sans-serif">
+    <rect
+      x="32"
+      y="24"
+      width="38"
+      height="38"
+      rx="10"
+      fill="#18181b"
+      stroke="#feda00"
+      stroke-width="1.5"
+    />
+    <path
+      d="M 43 35 L 51 51 L 59 35"
+      fill="none"
+      stroke="#feda00"
+      stroke-width="2.5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <circle cx="51" cy="33" r="2.2" fill="#feda00" />
+
+    <text
+      x="84"
+      y="42"
+      fill="#fafafa"
+      font-size="21"
+      font-weight="800"
+      letter-spacing="-0.02em"
+    >
+      VERTEX RESEARCH — GAUNTLET COUNCIL AUDIT
+    </text>
+    <text x="84" y="64" fill="#a1a1aa" font-size="12.5" font-weight="500">
+      7 Parallel Staff/CTO Audits · Current Baseline vs. Omarchy + Cloudflare +
+      Rust Fail-Closed Target
+    </text>
+
+    <!-- Composite Score Pill -->
+    <rect
+      x="978"
+      y="22"
+      width="270"
+      height="50"
+      rx="12"
+      fill="#18181b"
+      stroke="#3f3f46"
+      stroke-width="1.2"
+    />
+    <text
+      x="996"
+      y="42"
+      fill="#a1a1aa"
+      font-size="10.5"
+      font-weight="700"
+      letter-spacing="0.06em"
+    >
+      COUNCIL COMPOSITE
+    </text>
+    <text x="996" y="62" fill="#f59e0b" font-size="17" font-weight="800">
+      61.0 / 100
+    </text>
+    <path
+      d="M 1102 55 L 1124 55"
+      stroke="#feda00"
+      stroke-width="2"
+      marker-end="url(#arr-gold)"
+    />
+    <text x="1140" y="62" fill="#34d399" font-size="17" font-weight="800">
+      90+ Goal
+    </text>
+  </g>
+
+  <!-- ==================== BEFORE COLUMN ==================== -->
+  <rect
+    x="32"
+    y="110"
+    width="560"
+    height="408"
+    rx="14"
+    fill="url(#before-panel)"
+    stroke="#7f1d1d"
+    stroke-width="1.5"
+  />
+  <rect
+    x="48"
+    y="124"
+    width="108"
+    height="24"
+    rx="6"
+    fill="#450a0a"
+    stroke="#f87171"
+    stroke-width="1"
+  />
+  <text
+    x="102"
+    y="140"
+    text-anchor="middle"
+    fill="#fca5a5"
+    font-family="Manrope, Public Sans, sans-serif"
+    font-size="10.5"
+    font-weight="800"
+    letter-spacing="0.06em"
+  >
+    BEFORE (NOW)
+  </text>
+  <text
+    x="168"
+    y="141"
+    fill="#f4f4f5"
+    font-family="Manrope, Public Sans, sans-serif"
+    font-size="14"
+    font-weight="700"
+  >
+    Verified Production &amp; Architecture Gaps
+  </text>
+
+  <!-- Before Nodes -->
+  <g font-family="Public Sans, system-ui, sans-serif">
+    <!-- Tier 1 -->
+    <rect
+      x="52"
+      y="164"
+      width="520"
+      height="56"
+      rx="10"
+      fill="#18181b"
+      stroke="#52525b"
+      stroke-width="1"
+    />
+    <g
+      transform="translate(66,178)"
+      stroke="#f87171"
+      fill="none"
+      stroke-width="1.8"
+    >
+      <rect x="0" y="0" width="28" height="22" rx="3" />
+      <line x1="0" y1="6" x2="28" y2="6" />
+      <circle cx="5" cy="3" r="1" fill="#f87171" />
+      <circle cx="9" cy="3" r="1" fill="#f59e0b" />
+    </g>
+    <text x="108" y="185" fill="#fafafa" font-size="12.5" font-weight="700">
+      Web UI (670 src · 63 portal routes)
+    </text>
+    <text x="108" y="205" fill="#fca5a5" font-size="10">
+      17/19 unpaused pollers · 824 useState · 20 routes lack error/loading ·
+      7/63 axe
+    </text>
+
+    <!-- Tier 2 -->
+    <line
+      x1="312"
+      y1="220"
+      x2="312"
+      y2="234"
+      stroke="#f87171"
+      stroke-width="1.8"
+      marker-end="url(#arr-red)"
+    />
+    <rect
+      x="52"
+      y="236"
+      width="520"
+      height="56"
+      rx="10"
+      fill="#18181b"
+      stroke="#ef4444"
+      stroke-width="1.2"
+    />
+    <g
+      transform="translate(66,250)"
+      stroke="#f59e0b"
+      fill="none"
+      stroke-width="1.8"
+    >
+      <path
+        d="M 4 20 L 24 20 M 6 16 C 2 16 2 9 7 9 C 8 4 17 3 20 8 C 25 8 26 16 21 16 Z"
+      />
+    </g>
+    <text x="108" y="257" fill="#fafafa" font-size="12.5" font-weight="700">
+      Edge &amp; QuantVPS Web Runtime
+    </text>
+    <text x="108" y="277" fill="#fca5a5" font-size="10">
+      web service finding D1 open · 1.31 MB static rules · OTel traces: false
+    </text>
+
+    <!-- Tier 3 -->
+    <line
+      x1="312"
+      y1="292"
+      x2="312"
+      y2="306"
+      stroke="#f87171"
+      stroke-width="1.8"
+      marker-end="url(#arr-red)"
+    />
+    <rect
+      x="52"
+      y="308"
+      width="520"
+      height="56"
+      rx="10"
+      fill="#18181b"
+      stroke="#ef4444"
+      stroke-width="1.2"
+    />
+    <g
+      transform="translate(66,321)"
+      stroke="#f87171"
+      fill="none"
+      stroke-width="1.8"
+    >
+      <ellipse cx="14" cy="5" rx="12" ry="4" />
+      <path
+        d="M 2 5 L 2 21 C 2 23.5 7.4 25 14 25 C 20.6 25 26 23.5 26 21 L 26 5"
+      />
+      <path d="M 2 13 C 2 15.5 7.4 17 14 17 C 20.6 17 26 15.5 26 13" />
+    </g>
+    <text x="108" y="329" fill="#fafafa" font-size="12.5" font-weight="700">
+      oRPC API &amp; Postgres (236 tables · 107 migrations)
+    </text>
+    <text x="108" y="349" fill="#fca5a5" font-size="10">
+      Re-entrant 420s slot deadlock · global lock + R2 I/O + 1,024 N+1 · 9.8K
+      store
+    </text>
+
+    <!-- Tier 4 -->
+    <line
+      x1="312"
+      y1="364"
+      x2="312"
+      y2="378"
+      stroke="#f87171"
+      stroke-width="1.8"
+      marker-end="url(#arr-red)"
+    />
+    <rect
+      x="52"
+      y="380"
+      width="520"
+      height="56"
+      rx="10"
+      fill="#18181b"
+      stroke="#ef4444"
+      stroke-width="1.2"
+    />
+    <g
+      transform="translate(66,393)"
+      stroke="#f87171"
+      fill="none"
+      stroke-width="1.8"
+    >
+      <path
+        d="M 14 1 L 26 6 L 26 15 C 26 21 20.5 25 14 27 C 7.5 25 2 21 2 15 L 2 6 Z"
+      />
+      <line x1="14" y1="9" x2="14" y2="16" />
+      <circle cx="14" cy="20" r="1.2" fill="#f87171" />
+    </g>
+    <text x="108" y="401" fill="#fafafa" font-size="12.5" font-weight="700">
+      QuantVPS Exec-Node &amp; Ops (37 services · 0/37 OnFailure)
+    </text>
+    <text x="108" y="421" fill="#fca5a5" font-size="10">
+      isolation + arming findings S1, S2 open · 0 PG backups · no conn timer
+    </text>
+
+    <!-- Tier 5 -->
+    <rect
+      x="52"
+      y="448"
+      width="520"
+      height="56"
+      rx="10"
+      fill="#18181b"
+      stroke="#52525b"
+      stroke-width="1"
+    />
+    <g
+      transform="translate(66,462)"
+      stroke="#f59e0b"
+      fill="none"
+      stroke-width="1.8"
+    >
+      <circle cx="14" cy="13" r="10" />
+      <path d="M 10 10 L 18 16 M 18 10 L 10 16" />
+    </g>
+    <text x="108" y="469" fill="#fafafa" font-size="12.5" font-weight="700">
+      Polyglot CI, Coverage &amp; Agent SDLC
+    </text>
+    <text x="108" y="489" fill="#fde68a" font-size="10">
+      0% Py/Rs CodeQL · ibkr-history unlocked · BROWSER_TESTS off · 280 baseline
+    </text>
+  </g>
+
+  <!-- Center Gold Transformation Arrows -->
+  <g>
+    <rect
+      x="606"
+      y="256"
+      width="68"
+      height="116"
+      rx="12"
+      fill="#18181b"
+      stroke="#feda00"
+      stroke-width="1.5"
+    />
+    <text
+      x="640"
+      y="284"
+      text-anchor="middle"
+      fill="#feda00"
+      font-family="Manrope, sans-serif"
+      font-size="11"
+      font-weight="800"
+    >
+      P0-P3
+    </text>
+    <text
+      x="640"
+      y="300"
+      text-anchor="middle"
+      fill="#fafafa"
+      font-family="Manrope, sans-serif"
+      font-size="9.5"
+      font-weight="700"
+    >
+      REBUILD
+    </text>
+    <path
+      d="M 618 324 L 656 324"
+      stroke="#feda00"
+      stroke-width="2.5"
+      marker-end="url(#arr-gold)"
+    />
+    <path
+      d="M 618 346 L 656 346"
+      stroke="#34d399"
+      stroke-width="2.5"
+      marker-end="url(#arr-emerald)"
+    />
+  </g>
+
+  <!-- ==================== AFTER COLUMN ==================== -->
+  <rect
+    x="688"
+    y="110"
+    width="560"
+    height="408"
+    rx="14"
+    fill="url(#after-panel)"
+    stroke="#065f46"
+    stroke-width="1.5"
+  />
+  <rect
+    x="704"
+    y="124"
+    width="128"
+    height="24"
+    rx="6"
+    fill="#064e3b"
+    stroke="#34d399"
+    stroke-width="1"
+  />
+  <text
+    x="768"
+    y="140"
+    text-anchor="middle"
+    fill="#6ee7b7"
+    font-family="Manrope, Public Sans, sans-serif"
+    font-size="10.5"
+    font-weight="800"
+    letter-spacing="0.06em"
+  >
+    AFTER (TARGET)
+  </text>
+  <text
+    x="844"
+    y="141"
+    fill="#f4f4f5"
+    font-family="Manrope, Public Sans, sans-serif"
+    font-size="14"
+    font-weight="700"
+  >
+    Omarchy · Cloudflare · Rust Target
+  </text>
+
+  <!-- After Nodes -->
+  <g font-family="Public Sans, system-ui, sans-serif">
+    <!-- Tier 1 -->
+    <rect
+      x="708"
+      y="164"
+      width="520"
+      height="56"
+      rx="10"
+      fill="#18181b"
+      stroke="#059669"
+      stroke-width="1.2"
+    />
+    <g
+      transform="translate(722,178)"
+      stroke="#34d399"
+      fill="none"
+      stroke-width="1.8"
+    >
+      <rect x="0" y="0" width="28" height="22" rx="3" />
+      <path
+        d="M 8 12 L 12 16 L 20 8"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      />
+    </g>
+    <text x="764" y="185" fill="#fafafa" font-size="12.5" font-weight="700">
+      Resilient Web UI &amp; Effect UI Islands
+    </text>
+    <text x="764" y="205" fill="#a7f3d0" font-size="10">
+      Visibility polling + Abort · 63/63 boundaries &amp; axe · Select +
+      semantic tokens
+    </text>
+
+    <!-- Tier 2 -->
+    <line
+      x1="968"
+      y1="220"
+      x2="968"
+      y2="234"
+      stroke="#34d399"
+      stroke-width="1.8"
+      marker-end="url(#arr-emerald)"
+    />
+    <rect
+      x="708"
+      y="236"
+      width="520"
+      height="56"
+      rx="10"
+      fill="#18181b"
+      stroke="#059669"
+      stroke-width="1.2"
+    />
+    <g
+      transform="translate(722,250)"
+      stroke="#34d399"
+      fill="none"
+      stroke-width="1.8"
+    >
+      <path
+        d="M 4 20 L 24 20 M 6 16 C 2 16 2 9 7 9 C 8 4 17 3 20 8 C 25 8 26 16 21 16 Z"
+      />
+    </g>
+    <text x="764" y="257" fill="#fafafa" font-size="12.5" font-weight="700">
+      Hardened Edge &amp; Immutable /opt/vertex-web
+    </text>
+    <text x="764" y="277" fill="#a7f3d0" font-size="10">
+      Hardened unit + atomic symlink · R2 master-rules · OTel histograms +
+      traceparent
+    </text>
+
+    <!-- Tier 3 -->
+    <line
+      x1="968"
+      y1="292"
+      x2="968"
+      y2="306"
+      stroke="#34d399"
+      stroke-width="1.8"
+      marker-end="url(#arr-emerald)"
+    />
+    <rect
+      x="708"
+      y="308"
+      width="520"
+      height="56"
+      rx="10"
+      fill="#18181b"
+      stroke="#059669"
+      stroke-width="1.2"
+    />
+    <g
+      transform="translate(722,321)"
+      stroke="#34d399"
+      fill="none"
+      stroke-width="1.8"
+    >
+      <ellipse cx="14" cy="5" rx="12" ry="4" />
+      <path
+        d="M 2 5 L 2 21 C 2 23.5 7.4 25 14 25 C 20.6 25 26 23.5 26 21 L 26 5"
+      />
+      <path d="M 8 15 L 12 19 L 20 11" stroke-linecap="round" />
+    </g>
+    <text x="764" y="329" fill="#fafafa" font-size="12.5" font-weight="700">
+      Bounded oRPC + Hyperdrive + Modular Postgres
+    </text>
+    <text x="764" y="349" fill="#a7f3d0" font-size="10">
+      Lazy &lt;=30s slots + web timeouts · batched CAS · &lt;=600L repos ·
+      CONCURRENTLY
+    </text>
+
+    <!-- Tier 4 -->
+    <line
+      x1="968"
+      y1="364"
+      x2="968"
+      y2="378"
+      stroke="#34d399"
+      stroke-width="1.8"
+      marker-end="url(#arr-emerald)"
+    />
+    <rect
+      x="708"
+      y="380"
+      width="520"
+      height="56"
+      rx="10"
+      fill="#18181b"
+      stroke="#059669"
+      stroke-width="1.2"
+    />
+    <g
+      transform="translate(722,393)"
+      stroke="#34d399"
+      fill="none"
+      stroke-width="1.8"
+    >
+      <path
+        d="M 14 1 L 26 6 L 26 15 C 26 21 20.5 25 14 27 C 7.5 25 2 21 2 15 L 2 6 Z"
+      />
+      <path d="M 9 14 L 13 18 L 20 10" stroke-linecap="round" />
+    </g>
+    <text x="764" y="401" fill="#fafafa" font-size="12.5" font-weight="700">
+      Zero-Privilege Exec-Node &amp; Verified Recovery
+    </text>
+    <text x="764" y="421" fill="#a7f3d0" font-size="10">
+      S1 + S2 closed · daily pg_dump + restore · 37/37 OnFailure
+    </text>
+
+    <!-- Tier 5 -->
+    <rect
+      x="708"
+      y="448"
+      width="520"
+      height="56"
+      rx="10"
+      fill="#18181b"
+      stroke="#eab308"
+      stroke-width="1.2"
+    />
+    <g
+      transform="translate(722,462)"
+      stroke="#feda00"
+      fill="none"
+      stroke-width="1.8"
+    >
+      <circle cx="14" cy="13" r="10" />
+      <path
+        d="M 9 13 L 13 17 L 19 9"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      />
+    </g>
+    <text x="764" y="469" fill="#fafafa" font-size="12.5" font-weight="700">
+      Polyglot Gates, Automated Ratchet &amp; 15 SDLC Roles
+    </text>
+    <text x="764" y="489" fill="#fef08a" font-size="10">
+      TS+Py+Rs SAST/clippy/audit · BROWSER_TESTS=on · CI ratchet + 6 new roles
+    </text>
+  </g>
+
+  <!-- ==================== BOTTOM HEALTH SCORECARD BAR CHART ==================== -->
+  <g font-family="Manrope, Public Sans, sans-serif">
+    <text
+      x="36"
+      y="564"
+      fill="#fafafa"
+      font-size="13"
+      font-weight="800"
+      letter-spacing="0.02em"
+    >
+      7-ROLE COUNCIL HEALTH SCORECARD (BASELINE)
+    </text>
+    <text x="476" y="564" fill="#a1a1aa" font-size="11">
+      Dashed gold = 90+ target (95+ Security) · Composite = 61.0/100
+    </text>
+
+    <!-- Legend -->
+    <rect x="978" y="553" width="10" height="10" rx="2" fill="#34d399" />
+    <text x="994" y="562" fill="#d4d4d8" font-size="10.5">&gt;=70</text>
+    <rect x="1044" y="553" width="10" height="10" rx="2" fill="#f59e0b" />
+    <text x="1060" y="562" fill="#d4d4d8" font-size="10.5">50-69</text>
+    <rect x="1116" y="553" width="10" height="10" rx="2" fill="#f87171" />
+    <text x="1132" y="562" fill="#d4d4d8" font-size="10.5">
+      &lt;50 (Urgent)
+    </text>
+
+    <!-- Chart Frame -->
+    <rect
+      x="32"
+      y="580"
+      width="1216"
+      height="176"
+      rx="12"
+      fill="#121217"
+      stroke="#27272a"
+      stroke-width="1.2"
+    />
+
+    <!-- Target 90 line (ends clearly left of 90 label) -->
+    <line
+      x1="64"
+      y1="610"
+      x2="1196"
+      y2="610"
+      stroke="#feda00"
+      stroke-width="1.2"
+      stroke-dasharray="6 5"
+      opacity="0.85"
+    />
+    <text
+      x="1228"
+      y="614"
+      fill="#feda00"
+      font-size="10.5"
+      font-weight="700"
+      text-anchor="end"
+    >
+      90
+    </text>
+
+    <!-- Baseline 0% line -->
+    <line
+      x1="64"
+      y1="718"
+      x2="1196"
+      y2="718"
+      stroke="#3f3f46"
+      stroke-width="1"
+    />
+
+    <!-- 7 Bars -->
+    <rect
+      x="86"
+      y="633"
+      width="104"
+      height="85"
+      rx="6"
+      fill="#34d399"
+      fill-opacity="0.88"
+    />
+    <text
+      x="138"
+      y="625"
+      text-anchor="middle"
+      fill="#6ee7b7"
+      font-size="14"
+      font-weight="800"
+    >
+      71
+    </text>
+    <text
+      x="138"
+      y="736"
+      text-anchor="middle"
+      fill="#e4e4e7"
+      font-size="11"
+      font-weight="700"
+    >
+      QA &amp; Coverage
+    </text>
+    <text x="138" y="750" text-anchor="middle" fill="#71717a" font-size="9.5">
+      280 ratchet · 0 Py/Rs
+    </text>
+
+    <rect
+      x="248"
+      y="636"
+      width="104"
+      height="82"
+      rx="6"
+      fill="#f59e0b"
+      fill-opacity="0.88"
+    />
+    <text
+      x="300"
+      y="628"
+      text-anchor="middle"
+      fill="#fcd34d"
+      font-size="14"
+      font-weight="800"
+    >
+      68
+    </text>
+    <text
+      x="300"
+      y="736"
+      text-anchor="middle"
+      fill="#e4e4e7"
+      font-size="11"
+      font-weight="700"
+    >
+      Frontend / UI
+    </text>
+    <text x="300" y="750" text-anchor="middle" fill="#71717a" font-size="9.5">
+      17 pollers · 824 state
+    </text>
+
+    <rect
+      x="410"
+      y="636"
+      width="104"
+      height="82"
+      rx="6"
+      fill="#f59e0b"
+      fill-opacity="0.88"
+    />
+    <text
+      x="462"
+      y="628"
+      text-anchor="middle"
+      fill="#fcd34d"
+      font-size="14"
+      font-weight="800"
+    >
+      68
+    </text>
+    <text
+      x="462"
+      y="736"
+      text-anchor="middle"
+      fill="#e4e4e7"
+      font-size="11"
+      font-weight="700"
+    >
+      Cybersecurity
+    </text>
+    <text x="462" y="750" text-anchor="middle" fill="#71717a" font-size="9.5">
+      findings S1 · S2 · S3
+    </text>
+
+    <rect
+      x="572"
+      y="639"
+      width="104"
+      height="79"
+      rx="6"
+      fill="#f59e0b"
+      fill-opacity="0.88"
+    />
+    <text
+      x="624"
+      y="631"
+      text-anchor="middle"
+      fill="#fcd34d"
+      font-size="14"
+      font-weight="800"
+    >
+      66
+    </text>
+    <text
+      x="624"
+      y="736"
+      text-anchor="middle"
+      fill="#e4e4e7"
+      font-size="11"
+      font-weight="700"
+    >
+      DevOps/SRE/Rust
+    </text>
+    <text x="624" y="750" text-anchor="middle" fill="#71717a" font-size="9.5">
+      finding D1 · 0 backups
+    </text>
+
+    <rect
+      x="734"
+      y="644"
+      width="104"
+      height="74"
+      rx="6"
+      fill="#f59e0b"
+      fill-opacity="0.88"
+    />
+    <text
+      x="786"
+      y="636"
+      text-anchor="middle"
+      fill="#fcd34d"
+      font-size="14"
+      font-weight="800"
+    >
+      62
+    </text>
+    <text
+      x="786"
+      y="736"
+      text-anchor="middle"
+      fill="#e4e4e7"
+      font-size="11"
+      font-weight="700"
+    >
+      CTO / Architect
+    </text>
+    <text x="786" y="750" text-anchor="middle" fill="#71717a" font-size="9.5">
+      monoliths · 51 FSMs
+    </text>
+
+    <rect
+      x="896"
+      y="653"
+      width="104"
+      height="65"
+      rx="6"
+      fill="#f59e0b"
+      fill-opacity="0.78"
+    />
+    <text
+      x="948"
+      y="645"
+      text-anchor="middle"
+      fill="#fbbf24"
+      font-size="14"
+      font-weight="800"
+    >
+      54
+    </text>
+    <text
+      x="948"
+      y="736"
+      text-anchor="middle"
+      fill="#e4e4e7"
+      font-size="11"
+      font-weight="700"
+    >
+      Backend &amp; DB
+    </text>
+    <text x="948" y="750" text-anchor="middle" fill="#71717a" font-size="9.5">
+      420s slot · 1024 N+1
+    </text>
+
+    <rect
+      x="1058"
+      y="672"
+      width="104"
+      height="46"
+      rx="6"
+      fill="#f87171"
+      fill-opacity="0.9"
+    />
+    <text
+      x="1110"
+      y="664"
+      text-anchor="middle"
+      fill="#fca5a5"
+      font-size="14"
+      font-weight="800"
+    >
+      38
+    </text>
+    <text
+      x="1110"
+      y="736"
+      text-anchor="middle"
+      fill="#fca5a5"
+      font-size="11"
+      font-weight="800"
+    >
+      Observability
+    </text>
+    <text x="1110" y="750" text-anchor="middle" fill="#f87171" font-size="9.5">
+      OTel no-op · 0 SLOs
+    </text>
+  </g>
+</svg>
