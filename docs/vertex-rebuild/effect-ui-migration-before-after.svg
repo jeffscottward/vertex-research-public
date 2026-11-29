@@ -1,0 +1,832 @@
+<svg
+  aria-label="Before and after architecture and UI comparison for upgrading apps/web to Effect UI with ShadCn dark tokens"
+  height="660"
+  role="img"
+  viewBox="0 0 1200 660"
+  width="1200"
+  xmlns="http://www.w3.org/2000/svg"
+>
+  <defs>
+    <linearGradient id="bg-grad" x1="0" x2="1" y1="0" y2="1">
+      <stop offset="0%" stop-color="#09090b" />
+      <stop offset="100%" stop-color="#111115" />
+    </linearGradient>
+    <linearGradient id="accent-gold" x1="0" x2="1" y1="0" y2="0">
+      <stop offset="0%" stop-color="#feda00" />
+      <stop offset="100%" stop-color="#eab308" />
+    </linearGradient>
+    <marker
+      id="arrow-muted"
+      markerHeight="8"
+      markerWidth="8"
+      orient="auto-start-reverse"
+      refX="7"
+      refY="4"
+      viewBox="0 0 8 8"
+    >
+      <path d="M 0 1 L 7 4 L 0 7 z" fill="#71717a" />
+    </marker>
+    <marker
+      id="arrow-emerald"
+      markerHeight="8"
+      markerWidth="8"
+      orient="auto-start-reverse"
+      refX="7"
+      refY="4"
+      viewBox="0 0 8 8"
+    >
+      <path d="M 0 1 L 7 4 L 0 7 z" fill="#34d399" />
+    </marker>
+    <marker
+      id="arrow-gold"
+      markerHeight="8"
+      markerWidth="8"
+      orient="auto-start-reverse"
+      refX="7"
+      refY="4"
+      viewBox="0 0 8 8"
+    >
+      <path d="M 0 1 L 7 4 L 0 7 z" fill="#feda00" />
+    </marker>
+  </defs>
+
+  <!-- Canvas -->
+  <rect fill="url(#bg-grad)" height="660" rx="16" width="1200" />
+  <rect fill="url(#accent-gold)" height="4" width="1200" x="0" y="0" />
+
+  <!-- Title bar -->
+  <g transform="translate(36, 38)">
+    <!-- Vertex mark -->
+    <polygon fill="#feda00" points="0,24 14,0 28,24 21,24 14,11 7,24" />
+    <text
+      fill="#fafafa"
+      font-family="ui-sans-serif, system-ui, -apple-system, sans-serif"
+      font-size="22"
+      font-weight="700"
+      x="40"
+      y="20"
+    >
+      apps/web · Effect UI Upgrade + ShadCn Dark Token Bridge
+    </text>
+    <text
+      fill="#a1a1aa"
+      font-family="ui-sans-serif, system-ui, -apple-system, sans-serif"
+      font-size="13"
+      x="40"
+      y="40"
+    >
+      @effect/ui + @effect/ui-kit (snapshot 77391ee, effect 4.1.7) embedded in
+      Vinext/React 19 with full [data-theme] parity
+    </text>
+  </g>
+
+  <!-- Divider -->
+  <line
+    stroke="#27272a"
+    stroke-dasharray="6 6"
+    stroke-width="1.5"
+    x1="560"
+    x2="560"
+    y1="96"
+    y2="628"
+  />
+
+  <!-- ==================== BEFORE COLUMN ==================== -->
+  <g transform="translate(36, 102)">
+    <rect
+      fill="#271417"
+      height="28"
+      rx="14"
+      stroke="#7f1d1d"
+      width="96"
+      x="0"
+      y="0"
+    />
+    <circle cx="16" cy="14" fill="#f87171" r="4.5" />
+    <text
+      fill="#fecaca"
+      font-family="ui-sans-serif, system-ui, sans-serif"
+      font-size="12"
+      font-weight="700"
+      letter-spacing="0.08em"
+      x="28"
+      y="18"
+    >
+      BEFORE
+    </text>
+    <text
+      fill="#a1a1aa"
+      font-family="ui-sans-serif, system-ui, sans-serif"
+      font-size="13"
+      x="110"
+      y="18"
+    >
+      Hand-rolled React controls &amp; Radix-only primitives
+    </text>
+
+    <!-- Architecture flow BEFORE -->
+    <g transform="translate(0, 44)">
+      <!-- React shell node -->
+      <rect
+        fill="#18181b"
+        height="62"
+        rx="10"
+        stroke="#3f3f46"
+        width="488"
+        x="0"
+        y="0"
+      />
+      <!-- React atom pictogram -->
+      <g
+        stroke="#71717a"
+        stroke-width="1.4"
+        fill="none"
+        transform="translate(26, 31)"
+      >
+        <circle cx="0" cy="0" fill="#71717a" r="2.6" />
+        <ellipse rx="13" ry="5" />
+        <ellipse rx="13" ry="5" transform="rotate(60)" />
+        <ellipse rx="13" ry="5" transform="rotate(120)" />
+      </g>
+      <text
+        fill="#e4e4e7"
+        font-family="ui-sans-serif, system-ui, sans-serif"
+        font-size="14"
+        font-weight="600"
+        x="52"
+        y="26"
+      >
+        Vinext / React 19 Page (Settings Workspace)
+      </text>
+      <text
+        fill="#a1a1aa"
+        font-family="ui-monospace, SFMono-Regular, monospace"
+        font-size="11.5"
+        x="52"
+        y="46"
+      >
+        Ad-hoc &lt;button role="switch"&gt; + inline click handlers
+      </text>
+
+      <!-- Down arrow -->
+      <line
+        marker-end="url(#arrow-muted)"
+        stroke="#71717a"
+        stroke-width="1.8"
+        x1="244"
+        x2="244"
+        y1="62"
+        y2="94"
+      />
+
+      <!-- Hand-rolled pilot UI miniature -->
+      <rect
+        fill="#121215"
+        height="196"
+        rx="12"
+        stroke="#3f3f46"
+        width="488"
+        x="0"
+        y="98"
+      />
+      <text
+        fill="#71717a"
+        font-family="ui-monospace, SFMono-Regular, monospace"
+        font-size="10.5"
+        x="16"
+        y="118"
+      >
+        PILOT SURFACE · FeatureFlagsPanel (MOCK)
+      </text>
+      <rect fill="#27272a" height="1" width="456" x="16" y="128" />
+
+      <!-- Row 1 -->
+      <text
+        fill="#f4f4f5"
+        font-family="ui-sans-serif, system-ui, sans-serif"
+        font-size="13"
+        font-weight="600"
+        x="18"
+        y="156"
+      >
+        UI Experiments Panel
+      </text>
+      <rect fill="#27272a" height="18" rx="9" width="32" x="158" y="143" />
+      <text
+        fill="#d4d4d8"
+        font-family="ui-sans-serif, system-ui, sans-serif"
+        font-size="10"
+        x="168"
+        y="155"
+      >
+        UI
+      </text>
+      <text
+        fill="#71717a"
+        font-family="ui-monospace, SFMono-Regular, monospace"
+        font-size="10.5"
+        x="18"
+        y="174"
+      >
+        manual aria-checked · no hidden form input
+      </text>
+      <!-- Switch off -->
+      <rect
+        fill="#27272a"
+        height="22"
+        rx="11"
+        stroke="#3f3f46"
+        width="42"
+        x="424"
+        y="146"
+      />
+      <circle cx="435" cy="157" fill="#09090b" r="7.5" />
+
+      <rect fill="#27272a" height="1" width="456" x="16" y="190" />
+
+      <!-- Row 2 -->
+      <text
+        fill="#f4f4f5"
+        font-family="ui-sans-serif, system-ui, sans-serif"
+        font-size="13"
+        font-weight="600"
+        x="18"
+        y="218"
+      >
+        Research Prototype Slot
+      </text>
+      <rect fill="#27272a" height="18" rx="9" width="60" x="174" y="205" />
+      <text
+        fill="#d4d4d8"
+        font-family="ui-sans-serif, system-ui, sans-serif"
+        font-size="10"
+        x="182"
+        y="217"
+      >
+        Research
+      </text>
+      <text
+        fill="#71717a"
+        font-family="ui-monospace, SFMono-Regular, monospace"
+        font-size="10.5"
+        x="18"
+        y="236"
+      >
+        no area tabs · no data-checked / data-disabled
+      </text>
+      <!-- Switch off -->
+      <rect
+        fill="#27272a"
+        height="22"
+        rx="11"
+        stroke="#3f3f46"
+        width="42"
+        x="424"
+        y="208"
+      />
+      <circle cx="435" cy="219" fill="#09090b" r="7.5" />
+
+      <!-- Bottom gaps strip -->
+      <g transform="translate(0, 314)">
+        <rect
+          fill="#1c1416"
+          height="154"
+          rx="10"
+          stroke="#522529"
+          width="488"
+          x="0"
+          y="0"
+        />
+        <text
+          fill="#fca5a5"
+          font-family="ui-sans-serif, system-ui, sans-serif"
+          font-size="12.5"
+          font-weight="700"
+          x="18"
+          y="26"
+        >
+          ARCHITECTURAL GAPS
+        </text>
+
+        <!-- Gap icon 1 -->
+        <circle cx="28" cy="54" fill="#ef4444" fill-opacity="0.2" r="9" />
+        <path
+          d="M 24 50 L 32 58 M 32 50 L 24 58"
+          stroke="#f87171"
+          stroke-width="1.8"
+        />
+        <text
+          fill="#e4e4e7"
+          font-family="ui-sans-serif, system-ui, sans-serif"
+          font-size="12.5"
+          x="46"
+          y="58"
+        >
+          No Effect runtime or headless @effect/ui-kit primitives
+        </text>
+
+        <!-- Gap icon 2 -->
+        <circle cx="28" cy="86" fill="#ef4444" fill-opacity="0.2" r="9" />
+        <path
+          d="M 24 82 L 32 90 M 32 82 L 24 90"
+          stroke="#f87171"
+          stroke-width="1.8"
+        />
+        <text
+          fill="#e4e4e7"
+          font-family="ui-sans-serif, system-ui, sans-serif"
+          font-size="12.5"
+          x="46"
+          y="90"
+        >
+          DOM-coupled tests only (jsdom); no browserless Play host
+        </text>
+
+        <!-- Gap icon 3 -->
+        <circle cx="28" cy="118" fill="#ef4444" fill-opacity="0.2" r="9" />
+        <path
+          d="M 24 114 L 32 122 M 32 114 L 24 122"
+          stroke="#f87171"
+          stroke-width="1.8"
+        />
+        <text
+          fill="#e4e4e7"
+          font-family="ui-sans-serif, system-ui, sans-serif"
+          font-size="12.5"
+          x="46"
+          y="122"
+        >
+          Hand-coded switch ARIA / keyboard / data-state glue
+        </text>
+      </g>
+    </g>
+  </g>
+
+  <!-- ==================== AFTER COLUMN ==================== -->
+  <g transform="translate(592, 102)">
+    <rect
+      fill="#0c261d"
+      height="28"
+      rx="14"
+      stroke="#065f46"
+      width="88"
+      x="0"
+      y="0"
+    />
+    <circle cx="16" cy="14" fill="#34d399" r="4.5" />
+    <text
+      fill="#a7f3d0"
+      font-family="ui-sans-serif, system-ui, sans-serif"
+      font-size="12"
+      font-weight="700"
+      letter-spacing="0.08em"
+      x="28"
+      y="18"
+    >
+      AFTER
+    </text>
+    <text
+      fill="#d4d4d8"
+      font-family="ui-sans-serif, system-ui, sans-serif"
+      font-size="13"
+      x="102"
+      y="18"
+    >
+      Effect UI Islands + @effect/ui-kit + ShadCn Dark Bridge
+    </text>
+
+    <!-- Architecture flow AFTER -->
+    <g transform="translate(0, 44)">
+      <!-- Top layer: React host + Island Bridge -->
+      <rect
+        fill="#18181b"
+        height="66"
+        rx="10"
+        stroke="#059669"
+        width="272"
+        x="0"
+        y="0"
+      />
+      <text
+        fill="#fafafa"
+        font-family="ui-sans-serif, system-ui, sans-serif"
+        font-size="13.5"
+        font-weight="600"
+        x="14"
+        y="24"
+      >
+        EffectUiIsland (React 19)
+      </text>
+      <text
+        fill="#6ee7b7"
+        font-family="ui-monospace, SFMono-Regular, monospace"
+        font-size="10.5"
+        x="14"
+        y="44"
+      >
+        mountEffect · setProps · onEmit
+      </text>
+      <text
+        fill="#a1a1aa"
+        font-family="ui-monospace, SFMono-Regular, monospace"
+        font-size="10"
+        x="14"
+        y="58"
+      >
+        head: false · Scope.close cleanup
+      </text>
+
+      <!-- Bidirectional arrow between Island and ShadCn Bridge -->
+      <line
+        marker-end="url(#arrow-gold)"
+        stroke="#feda00"
+        stroke-width="1.8"
+        x1="274"
+        x2="306"
+        y1="33"
+        y2="33"
+      />
+
+      <!-- ShadCn Dark Token Bridge -->
+      <rect
+        fill="#18181b"
+        height="66"
+        rx="10"
+        stroke="#ca8a04"
+        width="262"
+        x="310"
+        y="0"
+      />
+      <text
+        fill="#fef08a"
+        font-family="ui-sans-serif, system-ui, sans-serif"
+        font-size="13.5"
+        font-weight="600"
+        x="324"
+        y="24"
+      >
+        ShadCn Dark Token Bridge
+      </text>
+      <!-- Theme color dots -->
+      <circle cx="330" cy="43" fill="#09090b" r="5" stroke="#52525b" />
+      <circle cx="344" cy="43" fill="#18181b" r="5" stroke="#52525b" />
+      <circle cx="358" cy="43" fill="#fafafa" r="5" />
+      <circle cx="372" cy="43" fill="#feda00" r="5" />
+      <text
+        fill="#a1a1aa"
+        font-family="ui-monospace, SFMono-Regular, monospace"
+        font-size="10.5"
+        x="386"
+        y="47"
+      >
+        --card --primary --ring
+      </text>
+      <text
+        fill="#a1a1aa"
+        font-family="ui-monospace, SFMono-Regular, monospace"
+        font-size="10"
+        x="324"
+        y="60"
+      >
+        data-checked / data-selected / 44px
+      </text>
+
+      <!-- Arrows down into ui-kit primitives -->
+      <line
+        marker-end="url(#arrow-emerald)"
+        stroke="#34d399"
+        stroke-width="1.8"
+        x1="136"
+        x2="136"
+        y1="66"
+        y2="94"
+      />
+      <line
+        marker-end="url(#arrow-gold)"
+        stroke="#feda00"
+        stroke-width="1.8"
+        x1="440"
+        x2="440"
+        y1="66"
+        y2="94"
+      />
+
+      <!-- Pilot surface AFTER miniature -->
+      <rect
+        fill="#0d0d10"
+        height="236"
+        rx="12"
+        stroke="#27272a"
+        width="572"
+        x="0"
+        y="98"
+      />
+      <!-- Header + Effect Tabs filter + Effect Button reset -->
+      <text
+        fill="#fafafa"
+        font-family="ui-sans-serif, system-ui, sans-serif"
+        font-size="13"
+        font-weight="600"
+        x="16"
+        y="122"
+      >
+        Experimental UI flags
+      </text>
+      <text
+        fill="#6ee7b7"
+        font-family="ui-monospace, SFMono-Regular, monospace"
+        font-size="10"
+        x="164"
+        y="122"
+      >
+        MOCK · @effect/ui-kit
+      </text>
+      <!-- Reset button (ui-kit Button) -->
+      <rect
+        fill="#18181b"
+        height="24"
+        rx="6"
+        stroke="#3f3f46"
+        width="112"
+        x="444"
+        y="106"
+      />
+      <text
+        fill="#fafafa"
+        font-family="ui-sans-serif, system-ui, sans-serif"
+        font-size="11"
+        font-weight="500"
+        x="458"
+        y="122"
+      >
+        Reset overrides
+      </text>
+
+      <!-- Tabs bar (ui-kit Tabs) -->
+      <rect fill="#27272a" height="28" rx="7" width="212" x="16" y="136" />
+      <rect
+        fill="#09090b"
+        height="22"
+        rx="5"
+        stroke="#3f3f46"
+        width="58"
+        x="19"
+        y="139"
+      />
+      <text
+        fill="#fafafa"
+        font-family="ui-sans-serif, system-ui, sans-serif"
+        font-size="11"
+        font-weight="600"
+        x="39"
+        y="154"
+      >
+        All
+      </text>
+      <text
+        fill="#a1a1aa"
+        font-family="ui-sans-serif, system-ui, sans-serif"
+        font-size="11"
+        x="98"
+        y="154"
+      >
+        UI
+      </text>
+      <text
+        fill="#a1a1aa"
+        font-family="ui-sans-serif, system-ui, sans-serif"
+        font-size="11"
+        x="148"
+        y="154"
+      >
+        Research
+      </text>
+      <text
+        fill="#71717a"
+        font-family="ui-monospace, SFMono-Regular, monospace"
+        font-size="10"
+        x="238"
+        y="154"
+      >
+        Tabs (roving tabindex + arrows)
+      </text>
+
+      <!-- Separator (ui-kit Separator) -->
+      <rect fill="#27272a" height="1" width="540" x="16" y="174" />
+
+      <!-- Row 1 ON -->
+      <text
+        fill="#fafafa"
+        font-family="ui-sans-serif, system-ui, sans-serif"
+        font-size="13"
+        font-weight="600"
+        x="18"
+        y="198"
+      >
+        UI Experiments Panel
+      </text>
+      <rect fill="#27272a" height="18" rx="9" width="32" x="158" y="185" />
+      <text
+        fill="#e4e4e7"
+        font-family="ui-sans-serif, system-ui, sans-serif"
+        font-size="10"
+        x="168"
+        y="197"
+      >
+        UI
+      </text>
+      <rect fill="#fafafa" height="18" rx="9" width="96" x="196" y="185" />
+      <text
+        fill="#09090b"
+        font-family="ui-sans-serif, system-ui, sans-serif"
+        font-size="10"
+        font-weight="600"
+        x="204"
+        y="197"
+      >
+        Browser override
+      </text>
+      <text
+        fill="#a1a1aa"
+        font-family="ui-monospace, SFMono-Regular, monospace"
+        font-size="10"
+        x="18"
+        y="216"
+      >
+        ui-kit Switch · data-checked · hidden input · 44px target
+      </text>
+      <text
+        fill="#fafafa"
+        font-family="ui-sans-serif, system-ui, sans-serif"
+        font-size="11"
+        font-weight="600"
+        x="482"
+        y="202"
+      >
+        On
+      </text>
+      <!-- Switch ON (ShadCn dark primary = #fafafa, thumb = #09090b) -->
+      <rect fill="#fafafa" height="22" rx="11" width="42" x="510" y="188" />
+      <circle cx="541" cy="199" fill="#09090b" r="7.5" />
+
+      <rect fill="#27272a" height="1" width="540" x="16" y="232" />
+
+      <!-- Row 2 OFF -->
+      <text
+        fill="#fafafa"
+        font-family="ui-sans-serif, system-ui, sans-serif"
+        font-size="13"
+        font-weight="600"
+        x="18"
+        y="256"
+      >
+        Research Prototype Slot
+      </text>
+      <rect fill="#27272a" height="18" rx="9" width="60" x="174" y="243" />
+      <text
+        fill="#e4e4e7"
+        font-family="ui-sans-serif, system-ui, sans-serif"
+        font-size="10"
+        x="182"
+        y="255"
+      >
+        Research
+      </text>
+      <rect
+        fill="none"
+        height="18"
+        rx="9"
+        stroke="#3f3f46"
+        width="52"
+        x="240"
+        y="243"
+      />
+      <text
+        fill="#a1a1aa"
+        font-family="ui-sans-serif, system-ui, sans-serif"
+        font-size="10"
+        x="249"
+        y="255"
+      >
+        Default
+      </text>
+      <text
+        fill="#a1a1aa"
+        font-family="ui-monospace, SFMono-Regular, monospace"
+        font-size="10"
+        x="18"
+        y="274"
+      >
+        ui-kit Switch · data-unchecked · Space/Enter keyboard
+      </text>
+      <text
+        fill="#71717a"
+        font-family="ui-sans-serif, system-ui, sans-serif"
+        font-size="11"
+        x="480"
+        y="260"
+      >
+        Off
+      </text>
+      <!-- Switch OFF -->
+      <rect
+        fill="#27272a"
+        height="22"
+        rx="11"
+        stroke="#3f3f46"
+        width="42"
+        x="510"
+        y="246"
+      />
+      <circle cx="521" cy="257" fill="#09090b" r="7.5" />
+
+      <!-- Core primitives bar -->
+      <rect
+        fill="#18181b"
+        height="32"
+        rx="8"
+        stroke="#27272a"
+        width="540"
+        x="16"
+        y="290"
+      />
+      <text
+        fill="#34d399"
+        font-family="ui-monospace, SFMono-Regular, monospace"
+        font-size="11"
+        font-weight="600"
+        x="28"
+        y="310"
+      >
+        CORE PRIMITIVES:
+      </text>
+      <text
+        fill="#e4e4e7"
+        font-family="ui-monospace, SFMono-Regular, monospace"
+        font-size="11"
+        x="148"
+        y="310"
+      >
+        Button · Switch · Tabs · Separator · Badge
+      </text>
+
+      <!-- Verification strip -->
+      <g transform="translate(0, 354)">
+        <rect
+          fill="#0c1f18"
+          height="114"
+          rx="10"
+          stroke="#065f46"
+          width="572"
+          x="0"
+          y="0"
+        />
+        <text
+          fill="#6ee7b7"
+          font-family="ui-sans-serif, system-ui, sans-serif"
+          font-size="12.5"
+          font-weight="700"
+          x="18"
+          y="26"
+        >
+          DUAL VERIFICATION &amp; GUARANTEES
+        </text>
+
+        <circle cx="28" cy="52" fill="#10b981" fill-opacity="0.2" r="8.5" />
+        <path
+          d="M 24 52 L 27 55 L 33 48"
+          fill="none"
+          stroke="#34d399"
+          stroke-width="1.8"
+        />
+        <text
+          fill="#e4e4e7"
+          font-family="ui-sans-serif, system-ui, sans-serif"
+          font-size="12.5"
+          x="45"
+          y="56"
+        >
+          HtmlPlay headless tests + jsdom React island tests (100% coverage)
+        </text>
+
+        <circle cx="28" cy="84" fill="#10b981" fill-opacity="0.2" r="8.5" />
+        <path
+          d="M 24 84 L 27 87 L 33 80"
+          fill="none"
+          stroke="#34d399"
+          stroke-width="1.8"
+        />
+        <text
+          fill="#e4e4e7"
+          font-family="ui-sans-serif, system-ui, sans-serif"
+          font-size="12.5"
+          x="45"
+          y="88"
+        >
+          Zero breaking changes · all 11 DarkFactory themes + 44px targets
+          preserved
+        </text>
+      </g>
+    </g>
+  </g>
+</svg>

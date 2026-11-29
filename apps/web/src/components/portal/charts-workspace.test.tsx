@@ -1701,4 +1701,80 @@ describe("ChartsWorkspace order-flow marks", () => {
     expect(chartProps.last?.["gammaLevels"]).toBeNull();
     expect(host.querySelector("[data-gamma-levels-bar]")).toBeNull();
   });
+
+  it("opens the Trade (Paper) drawer and loads a replay option setup into the paper ticket", async () => {
+    const paperOrders = {
+      cancel: vi.fn(),
+      comboPreview: vi.fn(),
+      comboSubmit: vi.fn(),
+      fill: vi.fn(),
+      preview: vi.fn(),
+      reset: vi.fn(),
+      status: vi.fn(async () => ({
+        account: {
+          buyingPower: 100_000,
+          cash: 100_000,
+          identity: "paper" as const,
+          netLiquidation: 100_000,
+          openPositionValue: 0,
+          realizedPnl: 0,
+          reservedCollateral: 0,
+          resetCount: 0,
+          startingCash: 100_000,
+          valuationNote: "Marked at entry · no live IBKR option feed",
+        },
+        fills: [],
+        identity: "paper" as const,
+        orders: [],
+        positions: [],
+      })),
+      submit: vi.fn(),
+    };
+    const market = marketGateway(async () => output());
+    const host = await mount(
+      <ChartsWorkspace
+        backtests={backtestsGateway()}
+        flowEvents={pendingFlowEventsGateway()}
+        jevVerdict={jevGateway()}
+        marketData={market}
+        optionsAnalytics={optionsGateway()}
+        paperOrders={paperOrders}
+      />
+    );
+    const tradeBtn = [...host.querySelectorAll("button")].find((b) =>
+      b.textContent?.includes("Trade (Paper)")
+    );
+    expect(tradeBtn).toBeDefined();
+    await act(async () => {
+      tradeBtn?.click();
+      await flush();
+    });
+    expect(host.querySelector("[data-chart-paper-drawer]")).not.toBeNull();
+    expect(paperOrders.status).toHaveBeenCalled();
+
+    // Close drawer, start bar replay, verify ReplayTradingPanel appears and Load into Paper ticket opens drawer
+    await act(async () => {
+      tradeBtn?.click();
+      await flush();
+    });
+    expect(host.querySelector("[data-chart-paper-drawer]")).toBeNull();
+
+    const startReplay = [...host.querySelectorAll("button")].find((b) =>
+      b.textContent?.includes("Start bar replay")
+    );
+    await act(async () => {
+      startReplay?.click();
+      await flush();
+    });
+    expect(host.querySelector('[data-replay-trading="active"]')).not.toBeNull();
+
+    const loadBtn = [...host.querySelectorAll("button")].find((b) =>
+      b.textContent?.includes("Load into Paper ticket")
+    );
+    await act(async () => {
+      loadBtn?.click();
+      await flush();
+    });
+    expect(host.querySelector("[data-chart-paper-drawer]")).not.toBeNull();
+  });
 });

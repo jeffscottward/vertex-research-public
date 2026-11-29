@@ -2,6 +2,10 @@
 
 import {
   type BacktestResultSummaryOutput,
+  createInitialReplayPaperState,
+  futurePaperExpiryFromDte,
+  replayPaperReducer,
+  replayTradesToChartMarkers,
   MARKET_BAR_SIZES,
   MARKET_SEC_TYPES,
   MARKET_WHAT_TO_SHOW,
@@ -20,6 +24,7 @@ import {
   useEffect,
   useId,
   useMemo,
+  useReducer,
   useRef,
   useState,
 } from "react";
@@ -133,7 +138,13 @@ import {
   type FlowEventsLoadState,
   OrderFlowMarksBar,
 } from "./order-flow-marks-bar.tsx";
+import { ReplayTradingPanel } from "../../features/charts/replay-trading-panel.tsx";
 import { OrderFlowPanel } from "./order-flow-panel.tsx";
+import { PaperOrders, type PaperTicketDraft } from "./paper-orders.tsx";
+import {
+  createBrowserPaperOrdersGateway,
+  type PaperOrdersGateway,
+} from "./paper-orders-client.ts";
 import { useExpectedMoveView } from "./use-expected-move.ts";
 import { useFuturesOi } from "./use-futures-oi.ts";
 import {
@@ -795,6 +806,7 @@ export interface ChartsWorkspaceProps {
   readonly optionsAnalytics?: OptionsAnalyticsGateway;
   readonly optionsChain?: Pick<OptionsChainGateway, "expectedMove">;
   readonly orderFlow?: OrderFlowGateway;
+  readonly paperOrders?: PaperOrdersGateway;
 }
 
 export const ChartsWorkspace = ({
@@ -804,6 +816,7 @@ export const ChartsWorkspace = ({
   jevVerdict,
   ivHistory,
   orderFlow,
+  paperOrders: suppliedPaperOrders,
   flowEvents: suppliedFlowEvents,
   flowSnapshot: suppliedFlowSnapshot,
   backtests: suppliedBacktests,
@@ -819,6 +832,16 @@ export const ChartsWorkspace = ({
   );
   const [openbb] = useState(
     () => suppliedOpenbb ?? createBrowserOpenbbGateway()
+  );
+  const [paperOrders] = useState(
+    () => suppliedPaperOrders ?? createBrowserPaperOrdersGateway()
+  );
+  const [paperDrawerOpen, setPaperDrawerOpen] = useState(false);
+  const [paperDraft, setPaperDraft] = useState<PaperTicketDraft | null>(null);
+  const [replayPaper, dispatchReplayPaper] = useReducer(
+    replayPaperReducer,
+    "",
+    createInitialReplayPaperState
   );
   const [flowEvents] = useState(
     () => suppliedFlowEvents ?? createBrowserFlowEventsGateway()
@@ -1058,12 +1081,17 @@ export const ChartsWorkspace = ({
       barSeconds
     );
   }, [showFlowMarks, flowEventsState, data, display, barSeconds]);
+  const replayMarkers = useMemo(
+    () => replayTradesToChartMarkers(replayPaper),
+    [replayPaper]
+  );
   const allMarkers = useMemo(
     () => [
       ...(overlay?.markers ?? NO_MARKERS),
       ...(flowMarkerOverlay?.markers ?? NO_MARKERS),
+      ...replayMarkers,
     ],
-    [overlay, flowMarkerOverlay]
+    [overlay, flowMarkerOverlay, replayMarkers]
   );
   const {
     candles: replayCandles,
@@ -1105,6 +1133,19 @@ export const ChartsWorkspace = ({
   });
 
   const shown = marketLabel(data?.request ?? form);
+  const activeIntervalKey = interval ?? form.barSize;
+  const activeReplayBar = replay.active ? replayCandles.at(-1) : undefined;
+  useEffect(() => {
+    dispatchReplayPaper({ symbol: shown, type: "reset" });
+  }, [shown, activeIntervalKey, replay.active]);
+  useEffect(() => {
+    if (activeReplayBar === undefined) return;
+    dispatchReplayPaper({
+      spot: activeReplayBar.close,
+      timestamp: activeReplayBar.timestamp,
+      type: "sync-bar",
+    });
+  }, [activeReplayBar]);
   const stockLink =
     data !== null && data.request.secType === "STK"
       ? data.request.symbol
@@ -1130,6 +1171,32 @@ export const ChartsWorkspace = ({
                 Options chain
               </Link>
             )}
+            <Button
+              aria-expanded={paperDrawerOpen}
+              className="min-h-11"
+              onClick={() => {
+                setPaperDrawerOpen((open) => {
+                  const next = !open;
+                  if (next && paperDraft === null) {
+                    setPaperDraft({
+                      expiry: futurePaperExpiryFromDte(30),
+                      limitPrice: "",
+                      mode: "single",
+                      quantity: "1",
+                      right: "C",
+                      side: "BUY",
+                      strike: "",
+                      symbol: shown,
+                    });
+                  }
+                  return next;
+                });
+              }}
+              type="button"
+              variant={paperDrawerOpen ? "default" : "outline"}
+            >
+              Trade (Paper)
+            </Button>
           </>
         }
         data-chart-panel=""
@@ -1301,6 +1368,18 @@ export const ChartsWorkspace = ({
                     state={replay}
                     total={display.candles.length}
                   />
+                  {replay.active ? (
+                    <ReplayTradingPanel
+                      dispatch={dispatchReplayPaper}
+                      onLoadTicket={(draft) => {
+                        setPaperDraft(draft);
+                        setPaperDrawerOpen(true);
+                      }}
+                      secType={data.request.secType}
+                      state={replayPaper}
+                      symbol={data.request.symbol}
+                    />
+                  ) : null}
                   <Suspense
                     fallback={
                       <p className="text-muted-foreground text-xs">
@@ -1339,6 +1418,15 @@ export const ChartsWorkspace = ({
           ) : null}
         </div>
       </Panel>
+      {paperDrawerOpen ? (
+        <Panel
+          data-chart-paper-drawer=""
+          description="Isolated PostgreSQL paper trading ticket pre-filled from this chart (no IBKR connection)."
+          title={`Trade (Paper) · ${shown}`}
+        >
+          <PaperOrders gateway={paperOrders} initialDraft={paperDraft} />
+        </Panel>
+      ) : null}
       {data === null ? null : (
         <Panel data-return-analysis="" title="Return analysis">
           <Analysis data={data} />

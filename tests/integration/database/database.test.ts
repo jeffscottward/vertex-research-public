@@ -233,7 +233,11 @@ const VERTEX_PRIMARY_KEYS: Readonly<Record<string, string>> = {
   vertex_object_metadata: "account_alias,environment,collection_key,object_key",
   vertex_order_send_claims: "order_ref,attempt",
   vertex_outbox: "account_alias,environment,event_id",
+  vertex_paper_accounts: "user_id",
+  vertex_paper_fills: "id",
   vertex_paper_jobs: "account_alias,environment,admission_id",
+  vertex_paper_orders: "id",
+  vertex_paper_positions: "id",
   vertex_policy_heads: "account_alias,environment",
   vertex_policy_history: "account_alias,environment,command_id",
   vertex_policy_ownership_pins: "account_alias,environment,holder_id",
@@ -803,7 +807,8 @@ describe("DF-031 through DF-039 ordinary Postgres persistence", {
       "u:academy_lesson_sources:source_id,course",
       "u:rate_limit:key",
       "u:session:token",
-      "u:user:email"
+      "u:user:email",
+      "u:vertex_paper_orders:order_ref"
     );
     expectedKeys.sort();
 
