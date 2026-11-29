@@ -3,7 +3,7 @@
 # and adds /vertex-portfolio/v1/* to the tailnet Caddy site. Run as root on QuantVPS through the rig-side
 # deployer, which substitutes __TS__ and the base64 payloads. Touches only /opt/vertex-portfolio, the
 # vertex-portfolio unit, /opt/vertex-status/Caddyfile.tailnet and a graceful reload of vertex-status-tailnet.
-# Never touches ib-gateway, nautilus-trader, watchdog, portfolio-ui, postgres, redis, compose or main Caddy.
+# Never touches ib-gateway, nautilus-trader, watchdog, postgres, redis or compose.
 # Rollback: systemctl disable --now vertex-portfolio; restore $R/Caddyfile.tailnet.before in place and reload.
 set -euo pipefail
 TS=__TS__
@@ -15,7 +15,7 @@ H=/opt/vertex-portfolio
 R=$H/rollback-$TS
 IBAPI_URL=https://files.pythonhosted.org/packages/cc/78/8f1322aa1be1fe7d747d06d445ede80141e873525120bde809ccae5484fa/ibapi-9.81.1.post1.tar.gz
 IBAPI_SHA=49f6678bf4cced996920f32ad4b48e6897749ac30ba14a661082285f4ec09cd6
-PROTECTED="ibkr-nautilus-exec-node-ib-gateway-1 ibkr-nautilus-exec-node-nautilus-trader-1 ibkr-nautilus-exec-node-watchdog-1 ibkr-nautilus-exec-node-portfolio-ui-1 ibkr-nautilus-exec-node-postgres-1 ibkr-nautilus-exec-node-redis-1 ibkr-nautilus-exec-node-caddy-1"
+PROTECTED="ibkr-nautilus-exec-node-ib-gateway-1 ibkr-nautilus-exec-node-nautilus-trader-1 ibkr-nautilus-exec-node-watchdog-1 ibkr-nautilus-exec-node-postgres-1 ibkr-nautilus-exec-node-redis-1"
 starts() { for c in $PROTECTED; do echo "$c $(docker inspect -f '{{.State.StartedAt}} {{.RestartCount}} {{.State.Status}}' "$c")"; done; }
 compose_hash() { sha256sum /opt/vertex-exec-node/docker-compose.yml /opt/vertex-exec-node/deploy/Caddyfile | awk '{print $1}' | tr '\n' ' '; }
 

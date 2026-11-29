@@ -50,7 +50,7 @@ IBKR_MONITOR_SOURCE = "ibkr-monitor.service (/api/snapshot)"
 IBKR_UNSET = 1e300
 LOOPBACK_HOSTS = ("127.0.0.1", "localhost", "::1")
 PREFIX = "ibkr-nautilus-exec-node-"
-SERVICES = ["nautilus-trader", "ib-gateway", "watchdog", "portfolio-ui", "postgres", "redis", "caddy"]
+SERVICES = ["nautilus-trader", "ib-gateway", "watchdog", "postgres", "redis"]
 ROOT = "/opt/vertex-exec-node"
 DATA = ROOT + "/data"
 NAUT = DATA + "/nautilus"
@@ -58,8 +58,8 @@ LOGS = NAUT + "/logs"
 HEALTH_FILE = NAUT + "/health.json"
 RUNNER_LOG = LOGS + "/prototype-runner.log"
 WATCHDOG_LOG = LOGS + "/watchdog.log"
-# KILL_SWITCH_PATH resolves to data/KILL_SWITCH for nautilus/watchdog (/app/data) and, through the
-# relative default, to portfolio-ui/data/KILL_SWITCH for portfolio-ui (working dir /app/portfolio-ui).
+# KILL_SWITCH_PATH resolves to data/KILL_SWITCH for nautilus/watchdog (/app/data). portfolio-ui/data is the
+# state directory of the frozen portfolio-ui; a kill-switch file there is still reported.
 KILL_SWITCH_FILES = [DATA + "/KILL_SWITCH", ROOT + "/portfolio-ui/data/KILL_SWITCH"]
 REDIS_HEARTBEAT_KEY = "vertex_quant:nautilus:heartbeat:state"
 PG_CACHE_SECONDS = 300
@@ -1152,7 +1152,7 @@ def collect_logs(inp, now, wd_lines, running_services):
         detail = " ".join(str(j[k]) for k in ("reason", "detail", "error", "message", "symbol") if j.get(k) not in (None, ""))
         add(j.get("timestamp"), level, "nautilus-trader", (ev + " " + detail).strip())
     # container stdout/stderr (docker json-file logs)
-    for svc in ("ib-gateway", "portfolio-ui", "nautilus-trader", "watchdog"):
+    for svc in ("ib-gateway", "nautilus-trader", "watchdog"):
         if svc not in running_services:
             continue
         text = inp.docker_logs(svc, DOCKER_LOG_TAIL)

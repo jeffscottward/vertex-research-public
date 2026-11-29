@@ -118,7 +118,7 @@ Up to 50 items, newest first: `{time, level: WARNING|ERROR, source, message, cou
 | --- | --- |
 | watchdog | every failing check in `watchdog.log` (ERROR if required, otherwise WARNING) |
 | nautilus-trader | `prototype-runner.log` events whose level, or whose event name if no level is present, signals an error or warning |
-| ib-gateway, portfolio-ui, nautilus-trader (when running) | `docker logs --tail 300` lines matching error or warning patterns |
+| ib-gateway, nautilus-trader, watchdog (when running) | `docker logs --tail 300` lines matching error or warning patterns |
 
 ## Compatibility
 

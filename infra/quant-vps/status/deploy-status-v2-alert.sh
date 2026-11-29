@@ -52,8 +52,7 @@ fi
 # Record protected trading container start times before touching Caddy.
 protected_starts() {
   for c in ibkr-nautilus-exec-node-ib-gateway-1 ibkr-nautilus-exec-node-nautilus-trader-1 \
-           ibkr-nautilus-exec-node-watchdog-1 ibkr-nautilus-exec-node-portfolio-ui-1 \
-           ibkr-nautilus-exec-node-caddy-1 vertex-postgres vertex-web-tailnet; do
+           ibkr-nautilus-exec-node-watchdog-1 vertex-postgres vertex-web-tailnet; do
     printf '%s=%s\n' "$c" "$(docker inspect --format '{{.State.StartedAt}}' "$c" 2>/dev/null || echo absent)"
   done
 }

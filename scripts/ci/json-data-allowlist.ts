@@ -365,12 +365,6 @@ export const RUNTIME_JSON_READERS: Readonly<Record<string, readonly string[]>> =
       "staged-protection-plan.json",
       "staged-protection-state.json",
     ],
-    "infra/quant-vps/exec-node/runtime/portfolio-ui/server.mjs": [
-      "ibkr-fills.json",
-      "ibkr-open-orders.json",
-      "market-snapshot.json",
-      "}.json",
-    ],
     "infra/quant-vps/exec-node/runtime/scripts/healthcheck.sh": [
       "${NAUTILUS_HEALTH_FILE:-./data/nautilus/health.json",
     ],

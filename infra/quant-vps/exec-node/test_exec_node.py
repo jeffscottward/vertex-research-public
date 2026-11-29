@@ -39,14 +39,12 @@ def compose_config(root: str) -> dict:
             "environment": {"SECRET_LIKE": "s3cr3t-value"},
         }
     services["postgres"]["volumes"] = [{"type": "bind", "source": f"{root}/data/postgres", "target": "/var/lib/x"}]
-    services["portfolio-ui"]["environment"]["VERTEX_QUANT_HOST_ROOT"] = root
-    services["caddy"]["env_file"] = [{"path": f"{root}/.env", "required": True}]
+    services["watchdog"]["volumes"] = [{"type": "bind", "source": f"{root}/watchdog", "target": "/app/watchdog"}]
     services["nautilus-trader"]["build"] = {"context": root, "dockerfile": "nautilus/Dockerfile"}
     return {
         "name": en.PROJECT,
         "services": services,
         "networks": {"prototype": {"name": en.PROJECT + "_prototype", "driver": "bridge"}},
-        "volumes": {"caddy_data": {"name": en.PROJECT + "_caddy_data"}, "caddy_config": {"name": en.PROJECT + "_caddy_config"}},
     }
 
 
@@ -55,7 +53,7 @@ HASHES = {svc: f"h-{svc}" for svc in en.SERVICES}
 
 def new_hashes() -> dict:
     changed = dict(HASHES)
-    for svc in ("postgres", "portfolio-ui", "caddy", "nautilus-trader"):
+    for svc in ("postgres", "watchdog", "nautilus-trader"):
         changed[svc] = "x-" + svc
     return changed
 
@@ -80,11 +78,13 @@ class GateTests(unittest.TestCase):
         self.assertIn("container names differ", result["problems"])
         self.assertIn("network names differ", result["problems"])
 
-    def test_volume_rename_blocks(self):
+    def test_named_volume_blocks(self):
+        # The owned compose file defines no named volume; a root that adds one is refused.
         new = compose_config(NEW)
-        new["volumes"]["caddy_data"]["name"] = "other_caddy_data"
+        new["volumes"] = {"extra_data": {"name": "other_extra_data"}}
         result = en.gate(compose_config(OLD), new, HASHES, new_hashes(), OLD, NEW)
         self.assertIn("volume names differ", result["problems"])
+        self.assertTrue(any("volume names differ from" in p for p in result["problems"]))
 
     def test_container_name_override_blocks(self):
         new = compose_config(NEW)
@@ -152,12 +152,12 @@ class GateTests(unittest.TestCase):
         self.assertIn("services.watchdog.environment.CHARAN_LIVE_TRANSMIT_ENABLED", " ".join(result["problems"]))
         self.assertNotIn("retired-flag-value", json.dumps(result))
 
-    def test_portfolio_ui_keeps_its_login(self):
+    def test_retired_login_keys_are_ignored_for_the_node_only(self):
         old = compose_config(OLD)
-        old["services"]["portfolio-ui"]["environment"]["PORTFOLIO_AUTH_PASSWORD"] = "pw-value"
+        old["services"]["watchdog"]["environment"]["PORTFOLIO_AUTH_PASSWORD"] = "pw-value"
         result = en.gate(old, compose_config(NEW), HASHES, new_hashes(), OLD, NEW)
         self.assertFalse(result["ok"])
-        self.assertIn("services.portfolio-ui.environment.PORTFOLIO_AUTH_PASSWORD", " ".join(result["problems"]))
+        self.assertIn("services.watchdog.environment.PORTFOLIO_AUTH_PASSWORD", " ".join(result["problems"]))
 
     def test_removed_files_in_the_new_root_block(self):
         result = en.gate(compose_config(OLD), compose_config(NEW), HASHES, new_hashes(), OLD, NEW,
@@ -310,10 +310,14 @@ class OwnedRuntimeTests(unittest.TestCase):
     # dev fallback password; both come from the root .env (card sec20-exec-node-db-hardening).
     signal_removal = {
         "nautilus/run_live.py": "75fba631b5bc5e495fc3dba20911def6822551ece986a7f8d74117914b2a5bed",
-        "docker-compose.yml": "f05d2222c7961bfaae3df49c82d9bd2fe9233352619182f9c1bb8997467009f5",
-        # Card move-close-off-charan-scripts: /api/position-close runs scripts/position_close.py; the
-        # rescan request write for the retired intake (nothing reads it) is gone.
-        "portfolio-ui/server.mjs": "2639b8126c88c2fd5fe896a01968832ad51ed97e83e07484ebece20cb3f73110",
+        "docker-compose.yml": "bbae302dd6c878195e753d898fe9d3019aef1d50e4361dd694a35f0f1d4ec531",
+    }
+    # 2026-11-29: the compose file defines seven services and no named volume, pins every external
+    # image to a digest and sets memory, swap, CPU, process and OOM-score limits on every service.
+    # The socket bind for the watchdog restart path is the opt-in second compose file below (an
+    # owned file that is not in the frozen manifest). Test: compose-invariants.test.ts.
+    opt_in = {
+        "docker-compose.watchdog-docker.yml": "28f2982d91279906ffcdc290399d779c80966851a3397146444c9122c8ea9bae",
     }
 
     def test_compose_has_no_retired_environment(self):
@@ -355,7 +359,7 @@ class OwnedRuntimeTests(unittest.TestCase):
             self.assertNotIn(rel, en.owned_files(RUNTIME), rel)
 
     def test_live_dependencies_are_not_removed(self):
-        # portfolio-ui's market refresh runs these (see en.REMOVED).
+        # Frozen files that a staged root keeps (see en.REMOVED).
         for rel in ("src/signal-event-parser.ts", "src/update-market-data.ts", "portfolio-ui/server.mjs"):
             self.assertIn(rel, self.manifest, rel)
             self.assertNotIn(rel, en.REMOVED, rel)
@@ -364,6 +368,15 @@ class OwnedRuntimeTests(unittest.TestCase):
         for rel, digest in self.signal_removal.items():
             self.assertEqual(en.sha256_file(RUNTIME / rel), digest, rel)
             self.assertNotEqual(digest, self.manifest[rel], rel)
+
+    def test_opt_in_files_are_pinned_and_new(self):
+        for rel, digest in self.opt_in.items():
+            self.assertEqual(en.sha256_file(RUNTIME / rel), digest, rel)
+            self.assertNotIn(rel, self.manifest, rel)
+
+    def test_base_compose_file_mounts_no_docker_socket(self):
+        self.assertNotIn("docker.sock", (RUNTIME / "docker-compose.yml").read_text())
+        self.assertIn("/var/run/docker.sock", (RUNTIME / "docker-compose.watchdog-docker.yml").read_text())
 
     def test_status_text_fix_files_are_pinned(self):
         for rel, digest in self.status_text_fix.items():
@@ -401,7 +414,7 @@ class OwnedRuntimeTests(unittest.TestCase):
 
     def test_overlay_is_exactly_the_listed_files(self):
         listed = (set(self.unchanged) | set(self.path_changed) | set(self.status_text_fix) | set(self.reader_fix)
-                  | set(self.safety_fix) | set(self.signal_removal) | {"watchdog/.gitkeep"})
+                  | set(self.safety_fix) | set(self.signal_removal) | set(self.opt_in) | {"watchdog/.gitkeep"})
         self.assertEqual(set(en.owned_files(RUNTIME)), listed)
 
     def test_compose_keeps_the_project_name(self):
@@ -568,7 +581,7 @@ class PlanTests(unittest.TestCase):
                 self.assertEqual(argv[2:4], ["-p", "ibkr-nautilus-exec-node"])
                 self.assertNotIn("ib-gateway", argv)
                 self.assertNotIn("down", argv)
-                self.assertEqual(argv[-8:], list(en.STOP_ORDER))
+                self.assertEqual(argv[-len(en.STOP_ORDER):], list(en.STOP_ORDER))
         stops = [(argv, cwd) for argv, cwd, _ in plan if "stop" in argv and argv[0] == "docker"]
         self.assertEqual(stops[0][1], OLD)
         self.assertIn(self.move_data, argvs)
@@ -744,6 +757,30 @@ class VerifyLogicTests(unittest.TestCase):
             NEW)
         self.assertFalse(ok)
         self.assertIn("redis=wrong-root", detail)
+
+    def test_containers_may_run_from_the_base_file_plus_files_of_the_same_root(self):
+        both = f"{NEW}/docker-compose.yml,{NEW}/docker-compose.watchdog-docker.yml"
+        ok, _ = en.evaluate_containers(
+            self.states(watchdog={"status": "running", "health": "healthy", "configFiles": both}), NEW)
+        self.assertTrue(ok)
+        for label in (f"{NEW}/docker-compose.watchdog-docker.yml,{NEW}/docker-compose.yml",
+                      f"{NEW}/docker-compose.yml,{OLD}/docker-compose.watchdog-docker.yml",
+                      f"{NEW}/docker-compose.yml,/tmp/extra.yml", "", None):
+            ok, detail = en.evaluate_containers(
+                self.states(watchdog={"status": "running", "health": "healthy", "configFiles": label}), NEW)
+            self.assertFalse(ok, label)
+            self.assertIn("watchdog=wrong-root", detail)
+
+    def test_retired_containers_must_be_absent(self):
+        missing = {svc: {"status": "missing"} for svc in en.RETIRED_SERVICES}
+        self.assertEqual(en.evaluate_retired(missing), (True, "none present"))
+        ok, detail = en.evaluate_retired(dict(missing, caddy={"status": "running", "health": ""}))
+        self.assertFalse(ok)
+        self.assertEqual(detail, "caddy")
+        ok, detail = en.evaluate_retired({"portfolio-ui": {"status": "exited"}})
+        self.assertFalse(ok)
+        self.assertEqual(detail, "caddy, portfolio-ui")
+        self.assertFalse(set(en.RETIRED_SERVICES) & set(en.SERVICES))
 
     def test_pm2_heartbeat_must_be_online_in_the_root(self):
         procs = [{"name": en.PM2_NAME, "pm2_env": {"status": "online", "pm_cwd": NEW}}]
