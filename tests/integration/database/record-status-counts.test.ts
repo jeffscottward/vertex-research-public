@@ -176,6 +176,10 @@ describe("exact record counts on real Postgres", { concurrent: false }, () => {
     const old = await create(T0 - 48 * HOUR_MS);
     clock = T0 - 47 * HOUR_MS;
     await runs.fail(old.id, "old failure");
+    // Failed exactly at the window start: inside the window (`>=`).
+    const boundary = await create(T0 - 30 * HOUR_MS);
+    clock = T0 - 24 * HOUR_MS;
+    await runs.fail(boundary.id, "boundary failure");
     const recent = await create(T0 - 2 * HOUR_MS);
     clock = T0 - HOUR_MS;
     await runs.fail(recent.id, "recent failure");
@@ -188,8 +192,8 @@ describe("exact record counts on real Postgres", { concurrent: false }, () => {
       [...counts].sort((left, right) => left.status.localeCompare(right.status))
     ).toEqual([
       {
-        count: 2,
-        countSince: 1,
+        count: 3,
+        countSince: 2,
         newestAt: at(T0 - HOUR_MS),
         status: "failed",
       },
@@ -275,6 +279,107 @@ describe("exact record counts on real Postgres", { concurrent: false }, () => {
       count: 0,
       newestAt: null,
     });
+  });
+
+  it("counts deployment requests by status with the newest update", async () => {
+    const { db } = databaseResource;
+    const strategies = createStrategyLibraryRepository(db, dependencies);
+    const requests = createDeploymentRequestsRepository(db, dependencies);
+    clock = T0 - 5 * HOUR_MS;
+    const strategy = await strategies.create({
+      kind: "native",
+      name: "Deploy target",
+    });
+    const draft = (symbol: string) =>
+      requests.create({
+        limits: {
+          dailyLossLimit: 500,
+          maxOrderSize: 1,
+          maxOrdersPerMinute: 5,
+          maxPosition: 2,
+        },
+        requestedBy: "operator",
+        strategyId: strategy.id,
+        symbol,
+        timeframe: "5m",
+      });
+    await draft("SPY");
+    clock = T0 - 4 * HOUR_MS;
+    const submitted = await draft("QQQ");
+    if (submitted === null) throw new Error("no deployment request");
+    clock = T0 - 3 * HOUR_MS;
+    await requests.transition({
+      action: "submit",
+      actorId: "operator",
+      id: submitted.id,
+    });
+
+    const counts = await requests.countByStatus(at(T0 - 24 * HOUR_MS));
+    expect(
+      [...counts].sort((left, right) => left.status.localeCompare(right.status))
+    ).toEqual([
+      {
+        count: 1,
+        countSince: 1,
+        newestAt: at(T0 - 5 * HOUR_MS),
+        status: "draft",
+      },
+      {
+        count: 1,
+        countSince: 1,
+        newestAt: at(T0 - 3 * HOUR_MS),
+        status: "requested",
+      },
+    ]);
+  });
+
+  it("counts only the active signal alert rules of operators, with their recorded fires", async () => {
+    const { db } = databaseResource;
+    const alerts = createSignalAlertRepository(db, dependencies);
+    const rule = (
+      userId: string,
+      symbol: string,
+      status: "active" | "proposed"
+    ) =>
+      alerts.create({
+        condition: { kind: "price-above", level: 100 },
+        frequency: "once",
+        kind: "alert",
+        name: `${symbol} rule`,
+        origin: "manual",
+        status,
+        symbol,
+        timeframe: "1d",
+        userId,
+      });
+    clock = T0 - 6 * HOUR_MS;
+    const fired = await rule("operator", "SPY", "active");
+    const checked = await rule("operator", "QQQ", "active");
+    const memberRule = await rule("member", "IWM", "active");
+    const proposed = await rule("operator", "DIA", "proposed");
+    // The fire counters are set directly: a recorded fire takes the database clock.
+    const setFires = (
+      id: string,
+      fireCount: number,
+      column: "last_checked_at" | "last_fired_at",
+      time: Date
+    ) =>
+      db.execute(
+        `update signal_alert_rules set fire_count = ${fireCount}, ${column} = '${time.toISOString()}' where id = '${id}'`
+      );
+    await setFires(fired.id, 3, "last_fired_at", at(T0 - 2 * HOUR_MS));
+    await setFires(checked.id, 4, "last_checked_at", at(T0 - HOUR_MS));
+    // Neither the rule of a member nor a proposed rule is counted.
+    await setFires(memberRule.id, 50, "last_fired_at", at(T0));
+    await setFires(proposed.id, 50, "last_fired_at", at(T0));
+
+    await expect(alerts.countActive(["operator@domain.test"])).resolves.toEqual(
+      {
+        count: 2,
+        fireCount: 7,
+        newestAt: at(T0 - HOUR_MS),
+      }
+    );
   });
 
   it("reads the newest flow samples of every pair in one statement, in symbol then source order", async () => {

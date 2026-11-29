@@ -148,8 +148,6 @@ export const createPriceAlertRepository = (
 ): PriceAlertRepository => {
   const active = eq(priceAlertRules.status, "active");
   return {
-    // updated_at moves on every check and attempt, so ordering by it is a round robin: a rule
-    // whose quote keeps failing goes to the back instead of blocking the rules behind it.
     countActive: async (operatorEmails) => {
       const operatorOwner = operatorOwnerCondition(
         priceAlertRules.userId,
@@ -200,6 +198,8 @@ export const createPriceAlertRepository = (
       return priceAlertRecordOf(row);
     },
 
+    // updated_at moves on every check and attempt, so ordering by it is a round robin: a rule
+    // whose quote keeps failing goes to the back instead of blocking the rules behind it.
     listActive: async (limit, operatorEmails) => {
       const operatorOwner = operatorOwnerCondition(
         priceAlertRules.userId,

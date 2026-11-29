@@ -63,7 +63,7 @@ const unreadEntity = {
   failed: null,
   id: "strategies",
   state: "unread" as const,
-  summary: "Not read: Strategies list read failed",
+  summary: "Not read: Strategy counts read failed",
   total: null,
   updatedAt: null,
 };
