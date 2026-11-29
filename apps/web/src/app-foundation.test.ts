@@ -317,7 +317,7 @@ describe("application navigation manifest", () => {
           "/semantic-terms",
         ],
       ],
-      ["Data & Ops", ["/audit", "/modules", "/connections"]],
+      ["Data & Ops", ["/status", "/audit", "/modules", "/connections"]],
     ]);
     // The sidebar shows these under one collapsible "Backtest lab" entry; they stay adjacent.
     expect(PORTAL_BACKTEST_LAB.label).toBe("Backtest lab");
@@ -812,6 +812,7 @@ describe("root metadata and theme contract", () => {
       "/portfolio",
       "/strategies",
       "/agents",
+      "/status",
       "/connections",
       "/audit",
       "/modules",

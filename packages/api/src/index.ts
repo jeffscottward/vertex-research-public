@@ -267,3 +267,9 @@ export * from "./signal-alerts.ts";
 export * from "./strategy-deployment-eligibility.ts";
 export * from "./strategy-dsl.ts";
 export * from "./strategy-study-tags.ts";
+// The System Status page (apps/web) derives its types from the output type; its lab fixture test
+// parses with the schema. Nothing else of the feature is read outside this package.
+export {
+  type SystemStatusOverviewOutput,
+  SystemStatusOverviewOutputSchema,
+} from "./contracts/system-status.ts";

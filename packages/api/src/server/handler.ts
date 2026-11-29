@@ -61,6 +61,9 @@ export const AGENT_API_KEY_PROCEDURE_ROOTS: readonly string[] = Object.freeze([
 // stored snapshots with a read key (optionsChain.snapshot).
 // Research agents read the unified market regime view with a read key (marketRegime.get, research
 // only: Postgres and loopback reads, no order path).
+// systemStatus.overview is not a key path: no script or MCP tool reads it, and its payload holds
+// the rig unit names, the IBKR gateway state and the account mode. It answers operator sessions
+// and read-only agent viewer sessions only.
 export const AGENT_API_KEY_PROCEDURE_PATHS: readonly string[] = Object.freeze([
   "autopilot.campaigns.tick",
   "sectorRotation.collect",
@@ -127,8 +130,7 @@ export const agentApiKeyScopeInterceptor = (
   ) {
     return Promise.reject(
       new ORPCError("FORBIDDEN", {
-        message:
-          "API keys may call only agentOps.*, papers.*, strategyLibrary.*, marketData.*, backtestRuns.*, todos.*, priceAlerts.*, agentModelRuns.* and openbb.* procedures, and autopilot.campaigns.tick, sectorRotation.collect, sectorRotation.recordChatDelivery, sectorRotation.snapshot, clickLog.query, pickLists.import, pickLists.list, pickLists.proposal, pickLists.screen, flow.collect, flow.snapshot, flow.control, flow.events, flow.optionPrints, breadth90.collect, breadth90.get, goLiveDrafts.collect, goLiveDrafts.queue, instantBacktest.run, academy.backtest, marketNotes.add, marketNotes.get, marketNotes.list, marketNotes.recordChecks, marketNotes.review, researchScreen.tick, congressTrades.feed, smartMoney.ranking, marketRegime.get, optionsChain.expiries, optionsChain.chain, optionsChain.ingestSnapshot and optionsChain.snapshot",
+        message: `API keys may call only ${AGENT_API_KEY_PROCEDURE_ROOTS.map((root) => `${root}.*`).join(", ")} procedures, and ${AGENT_API_KEY_PROCEDURE_PATHS.join(", ")}`,
       })
     );
   }

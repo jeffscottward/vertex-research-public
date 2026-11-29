@@ -228,6 +228,8 @@ describe("operator route filter", () =>
       expect(member).not.toContain(path);
       expect(admin).not.toContain(path);
     }
+    // The system status read is operator-only (`requireOperator`), so the page is hidden too.
+    expect(member).not.toContain("/status");
     expect(member).toEqual(
       expect.arrayContaining(["/dashboard", "/research", "/portfolio"])
     );
@@ -293,6 +295,7 @@ describe("portal route manifests", () =>
       "/journal",
       "/calendar",
       "/strategies",
+      "/status",
       "/audit",
       "/modules",
       "/connections",

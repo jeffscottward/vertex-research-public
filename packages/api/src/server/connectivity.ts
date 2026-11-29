@@ -57,7 +57,8 @@ const errorMessage = (error: unknown): string =>
 
 const newEventId = (): string => `conn-${crypto.randomUUID()}`;
 
-const runtimeConfigOf = (
+/** Which upstream settings this server has, as booleans. Also read by systemStatus.overview. */
+export const runtimeConfigOf = (
   context: ApiContext
 ): ConnectivityRuntimeConfigSummary => ({
   deployStatus: Boolean(context.deployStatus || context.deployStatusV2),

@@ -104,6 +104,7 @@ const PORTAL_NAVIGATION_HREFS = [
   "/deployments",
   "/engines",
   "/semantic-terms",
+  "/status",
   "/audit",
   "/modules",
   "/connections",
