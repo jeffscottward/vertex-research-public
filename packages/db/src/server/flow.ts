@@ -537,7 +537,11 @@ export type FlowRepository = Readonly<{
       latestOk: FlowSampleRecord[];
     }>
   >;
-  /** Newest flow collector samples per (symbol, source) pair, newest first (bounded 1..20 per pair). */
+  /**
+   * Newest flow collector samples per (symbol, source) pair, newest first (bounded 1..20 per
+   * pair), in symbol then source order. One statement: a lateral read of the primary key for each
+   * pair.
+   */
   recentSamples: (limitPerSource: number) => Promise<FlowSampleRecord[]>;
   readWindow: (query: FlowWindowQuery) => Promise<FlowWindowRows>;
   /** Stored flow events for a symbol in [from, to], optionally filtered by kind, newest first. */
@@ -813,24 +817,42 @@ export const createFlowRepository = (
     },
     recentSamples: async (limitPerSource) => {
       const bounded = Math.min(Math.max(Math.trunc(limitPerSource), 1), 20);
-      const rows: FlowSampleRecord[] = [];
-      for (const symbol of FLOW_SYMBOL_VALUES) {
-        for (const source of FLOW_SOURCE_VALUES) {
-          const batch = await database
-            .select()
-            .from(flowSamples)
-            .where(
-              and(
-                eq(flowSamples.symbol, symbol),
-                eq(flowSamples.source, source)
-              )
-            )
-            .orderBy(desc(flowSamples.at))
-            .limit(bounded);
-          rows.push(...batch);
-        }
-      }
-      return rows;
+      const pairs = FLOW_SYMBOL_VALUES.flatMap((symbol) =>
+        FLOW_SOURCE_VALUES.map((source) => ({ source, symbol }))
+      );
+      // One row for each (symbol, source) pair, with its place in the symbol then source order.
+      const pairList = sql`(values ${sql.join(
+        pairs.map(
+          (pair, index) =>
+            sql`(${index}::int, ${pair.symbol}::text, ${pair.source}::text)`
+        ),
+        sql`, `
+      )}) as "pair"("ord", "symbol", "source")`;
+      // The newest rows of one pair: a read of the primary key (symbol, source, at).
+      const recent = database
+        .select()
+        .from(flowSamples)
+        .where(
+          and(
+            sql`${flowSamples.symbol} = "pair"."symbol"`,
+            sql`${flowSamples.source} = "pair"."source"`
+          )
+        )
+        .orderBy(desc(flowSamples.at))
+        .limit(bounded)
+        .as("recent");
+      return await database
+        .select({
+          at: recent.at,
+          items: recent.items,
+          message: recent.message,
+          source: recent.source,
+          status: recent.status,
+          symbol: recent.symbol,
+        })
+        .from(pairList)
+        .crossJoinLateral(recent)
+        .orderBy(sql`"pair"."ord"`, desc(recent.at));
     },
     marketPremiumLedger: async ({ from, to }) =>
       await database

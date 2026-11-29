@@ -43,7 +43,6 @@ const readEntity = {
     { count: 2, label: "Running", tone: "info" as const },
     { count: 1, label: "Needs review", tone: "warning" as const },
   ],
-  capped: false,
   failed: 0,
   group: "operations" as const,
   href: "/agents",
@@ -85,7 +84,6 @@ const overview = {
     entityTotals: {
       active: 2,
       attention: 1,
-      cappedTypes: 0,
       failed: 0,
       totalRecords: 3,
       trackedTypes: 2,
@@ -199,8 +197,19 @@ describe("system-status contract", () => {
     expect(
       SystemEntityItemSchema.safeParse({ ...readEntity, total: -1 }).success
     ).toBe(false);
-    const { capped: _capped, ...withoutCapped } = readEntity;
-    expect(SystemEntityItemSchema.safeParse(withoutCapped).success).toBe(false);
+    // Every count is exact: the row limit flag and its total are gone.
+    expect(
+      SystemEntityItemSchema.safeParse({ ...readEntity, capped: false }).success
+    ).toBe(false);
+    expect(
+      SystemStatusOverviewOutputSchema.safeParse({
+        ...overview,
+        overall: {
+          ...overview.overall,
+          entityTotals: { ...overview.overall.entityTotals, cappedTypes: 0 },
+        },
+      }).success
+    ).toBe(false);
     // A six-digit year is not an ISO time of this contract.
     expect(
       SystemEntityItemSchema.safeParse({

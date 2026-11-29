@@ -22,6 +22,10 @@ import {
   backtestRuns,
 } from "../schema/index.ts";
 import { type DatabaseExecutor, withTransaction } from "./client.ts";
+import {
+  countRecordsByStatus,
+  type RecordStatusCount,
+} from "./record-counts.ts";
 
 // Backtest runs started from the portal or MCP. State transitions are defined by
 // `backtestRunLifecycleMachine` in `@darkfactory/state/backtest-run`:
@@ -107,6 +111,12 @@ export type BacktestRunsRepository = Readonly<{
   list: (
     filter: Readonly<{ strategyId?: string; limit: number }>
   ) => Promise<BacktestRunSummaryRecord[]>;
+  /**
+   * Exact count of the runs of `list` (comparison runs left out) for each status, with the newest
+   * time and the count since `since`. The time of a run is its finish, else its start, else its
+   * creation.
+   */
+  countByStatus: (since: Date) => Promise<RecordStatusCount[]>;
   /** Comparison runs, newest first, optionally of one feature or group. */
   listComparisons: (
     filter: Readonly<{ feature?: string; groupId?: string; limit: number }>
@@ -314,6 +324,15 @@ export const createBacktestRunsRepository = (
         .limit(
           Math.min(Math.max(filter.limit, 1), BACKTEST_RUNS_LIST_MAX)
         )) as BacktestRunSummaryRecord[],
+    countByStatus: async (since) =>
+      await countRecordsByStatus(database, {
+        since,
+        status: backtestRuns.status,
+        table: backtestRuns,
+        time: sql`coalesce(${backtestRuns.finishedAt}, ${backtestRuns.startedAt}, ${backtestRuns.createdAt})`,
+        timeColumn: backtestRuns.createdAt,
+        where: sql`${backtestRuns.spec}->'comparison' is null`,
+      }),
     listComparisons: async (filter) =>
       (await database
         .select({

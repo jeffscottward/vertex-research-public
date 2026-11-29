@@ -302,19 +302,9 @@ export const filterBucketCounts = (
 /** Printed in place of a count that no query returned. */
 export const NOT_READ_TEXT = "Not read";
 
-/**
- * Printed on a record type whose list read reached its row limit. The API summary of the type
- * names the rows that were counted (the latest ones, or the least recently attempted ones for
- * the alert lists), so this line does not repeat an order.
- */
-export const CAPPED_NOTE_TEXT =
-  "Row limit reached; the summary says which rows were counted";
-
-/** The big number of a record card: never 0 for a count that was not read. */
-export const entityTotalText = (entity: SystemEntityItem): string => {
-  if (entity.total === null) return NOT_READ_TEXT;
-  return entity.capped ? `${entity.total}+` : String(entity.total);
-};
+/** The big number of a record card: exact, and never 0 for a count that was not read. */
+export const entityTotalText = (entity: SystemEntityItem): string =>
+  entity.total === null ? NOT_READ_TEXT : String(entity.total);
 
 const typeCount = (count: number, noun = "type"): string =>
   `${count} ${count === 1 ? noun : `${noun}s`}`;
@@ -328,8 +318,8 @@ export type StatusSummaryCard = Readonly<{
 /**
  * The four summary cards. Record sums cover the record types that were read (a type that was not
  * read or is not configured has no count): the text says "in N of M record types" and names both
- * reasons when a type is missing. The sums print "+" when a type reached its row limit (the true
- * sum is at least the number) and "Not read" when no type was read.
+ * reasons when a type is missing. Every count is exact; the sums print "Not read" when no type
+ * was read.
  */
 export const statusSummaryCards = (
   data: SystemStatusOverviewOutput
@@ -343,7 +333,6 @@ export const statusSummaryCards = (
     (entity) => entity.state === "unconfigured"
   ).length;
   const noneRead = readTypes === 0;
-  const atLeast = entityTotals.cappedTypes > 0 ? "+" : "";
   const scope =
     readTypes === typeTotal
       ? typeCount(typeTotal, "record type")
@@ -354,9 +343,6 @@ export const statusSummaryCards = (
       : []),
     ...(notConfiguredTypes > 0
       ? [`${typeCount(notConfiguredTypes)} not configured`]
-      : []),
-    ...(entityTotals.cappedTypes > 0
-      ? [`${typeCount(entityTotals.cappedTypes)} at the row limit`]
       : []),
   ];
   const recordDescription = (read: string): string =>
@@ -373,11 +359,9 @@ export const statusSummaryCards = (
       value: String(counts.outage + counts.degraded),
     },
     {
-      description: recordDescription(`${entityTotals.active}${atLeast} active`),
+      description: recordDescription(`${entityTotals.active} active`),
       label: "Records",
-      value: noneRead
-        ? NOT_READ_TEXT
-        : `${entityTotals.totalRecords}${atLeast}`,
+      value: noneRead ? NOT_READ_TEXT : String(entityTotals.totalRecords),
     },
     {
       description: recordDescription(
@@ -386,7 +370,7 @@ export const statusSummaryCards = (
       label: "Records needing review",
       value: noneRead
         ? NOT_READ_TEXT
-        : `${entityTotals.attention + entityTotals.failed}${atLeast}`,
+        : String(entityTotals.attention + entityTotals.failed),
     },
   ];
 };

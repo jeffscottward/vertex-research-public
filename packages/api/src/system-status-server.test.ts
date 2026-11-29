@@ -3,25 +3,25 @@ import {
   AUTHORIZATION_ERROR_CODES,
   AuthAuthorizationError,
 } from "@darkfactory/auth/server";
-import {
-  type AgentOpsRepository,
-  type AgentOpsSummary,
-  type AutopilotRepository,
-  type BacktestRunsRepository,
-  type DeploymentRequestsRepository,
-  type FlowRepository,
-  type GoLiveDraftsRepository,
-  type MarketBarsRepository,
-  type MarketDailySeriesRepository,
-  type OpenbbFreshnessRepository,
-  type OpenbbFreshnessState,
-  type OpenbbRepository,
-  type OptimizationRunsRepository,
-  type PriceAlertRepository,
-  type Repositories,
-  type SignalAlertRepository,
-  STRATEGIES_MAX_LISTED,
-  type StrategyLibraryRepository,
+import type {
+  AgentOpsRepository,
+  AgentOpsSummary,
+  AutopilotRepository,
+  BacktestRunsRepository,
+  DeploymentRequestsRepository,
+  FlowRepository,
+  GoLiveDraftsRepository,
+  MarketBarsRepository,
+  MarketDailySeriesRepository,
+  OpenbbFreshnessRepository,
+  OpenbbFreshnessState,
+  OpenbbRepository,
+  OptimizationRunsRepository,
+  PriceAlertRepository,
+  RecordStatusCount,
+  Repositories,
+  SignalAlertRepository,
+  StrategyLibraryRepository,
 } from "@darkfactory/db/server";
 import type {
   SemanticEvent,
@@ -65,25 +65,23 @@ const before = (ms: number): Date => new Date(NOW.getTime() - ms);
 // type check.
 interface StatusRepositories {
   agentOps: Pick<AgentOpsRepository, "summary">;
-  autopilot: Pick<AutopilotRepository, "listCampaigns">;
-  backtestRuns: Pick<BacktestRunsRepository, "list">;
-  deploymentRequests: Pick<DeploymentRequestsRepository, "list">;
-  flow: Pick<
-    FlowRepository,
-    "latestSamples" | "marketPremiumLedger" | "recentSamples"
-  >;
+  autopilot: Pick<AutopilotRepository, "countCampaignsByStatus">;
+  backtestRuns: Pick<BacktestRunsRepository, "countByStatus">;
+  deploymentRequests: Pick<DeploymentRequestsRepository, "countByStatus">;
+  // No `latestSamples`: the status page reads no flow sample a second time.
+  flow: Pick<FlowRepository, "marketPremiumLedger" | "recentSamples">;
   goLiveDrafts: Pick<GoLiveDraftsRepository, "listDrafts">;
   marketBars: Pick<MarketBarsRepository, "latestBars">;
   marketDailySeries: Pick<MarketDailySeriesRepository, "latestPoints">;
   openbb: Pick<
     OpenbbRepository,
-    "form4IndexDays" | "lastRunsFor" | "latestRuns" | "tableStats"
+    "form4IndexDays" | "lastRunsFor" | "latestRuns" | "tableNewestDates"
   >;
   openbbFreshness: Pick<OpenbbFreshnessRepository, "getFreshnessState">;
-  optimizationRuns: Pick<OptimizationRunsRepository, "list">;
-  priceAlerts: Pick<PriceAlertRepository, "listActive">;
-  signalAlerts: Pick<SignalAlertRepository, "listActive">;
-  strategyLibrary: Pick<StrategyLibraryRepository, "list">;
+  optimizationRuns: Pick<OptimizationRunsRepository, "totals">;
+  priceAlerts: Pick<PriceAlertRepository, "countActive">;
+  signalAlerts: Pick<SignalAlertRepository, "countActive">;
+  strategyLibrary: Pick<StrategyLibraryRepository, "countByStatus">;
 }
 
 const asRepositories = (fakes: Partial<StatusRepositories>): Repositories =>
@@ -100,13 +98,17 @@ const rowsOf =
   <Key extends keyof Row>(rows: readonly Pick<Row, Key>[]): Row[] =>
     rows as unknown as Row[];
 
-const strategyRows = rowsOf<RowOf<StrategyLibraryRepository["list"]>>();
-const backtestRows = rowsOf<RowOf<BacktestRunsRepository["list"]>>();
-const requestRows = rowsOf<RowOf<DeploymentRequestsRepository["list"]>>();
-const campaignRows = rowsOf<RowOf<AutopilotRepository["listCampaigns"]>>();
-const optimizationRows = rowsOf<RowOf<OptimizationRunsRepository["list"]>>();
-const priceAlertRows = rowsOf<RowOf<PriceAlertRepository["listActive"]>>();
-const signalAlertRows = rowsOf<RowOf<SignalAlertRepository["listActive"]>>();
+// The counts of one status as a count read returns them: [status, count, count since the start
+// of the 24-hour window, newest time].
+const statusCounts = (
+  ...entries: readonly (readonly [string, number, number, Date | null])[]
+): RecordStatusCount[] =>
+  entries.map(([status, count, countSince, newestAt]) => ({
+    count,
+    countSince,
+    newestAt,
+    status,
+  }));
 const draftRows = rowsOf<RowOf<GoLiveDraftsRepository["listDrafts"]>>();
 const flowSampleRows = rowsOf<RowOf<FlowRepository["recentSamples"]>>();
 const openbbRunRows = rowsOf<RowOf<OpenbbRepository["latestRuns"]>>();
@@ -171,58 +173,37 @@ const healthyRepositories = (): StatusRepositories => ({
     })),
   },
   autopilot: {
-    listCampaigns: vi.fn<AutopilotRepository["listCampaigns"]>(async () =>
-      campaignRows([
-        { status: "running", updatedAt: before(HOUR_MS) },
-        { status: "completed", updatedAt: before(30 * HOUR_MS) },
+    countCampaignsByStatus: vi.fn<
+      AutopilotRepository["countCampaignsByStatus"]
+    >(async () =>
+      statusCounts(
+        ["running", 1, 1, before(HOUR_MS)],
+        ["completed", 1, 0, before(30 * HOUR_MS)],
         // Failed more than 24 hours ago: in the total, not a failure of the window.
-        { status: "failed", updatedAt: before(25 * HOUR_MS) },
-      ])
+        ["failed", 1, 0, before(25 * HOUR_MS)]
+      )
     ),
   },
   backtestRuns: {
-    list: vi.fn<BacktestRunsRepository["list"]>(async () =>
-      backtestRows([
-        {
-          createdAt: before(3 * HOUR_MS),
-          finishedAt: before(2 * HOUR_MS),
-          startedAt: before(3 * HOUR_MS),
-          status: "succeeded",
-        },
-        {
-          createdAt: before(HOUR_MS),
-          finishedAt: null,
-          startedAt: before(HOUR_MS / 2),
-          status: "running",
-        },
-        {
-          createdAt: before(HOUR_MS / 4),
-          finishedAt: null,
-          startedAt: null,
-          status: "queued",
-        },
-        {
-          createdAt: before(50 * HOUR_MS),
-          finishedAt: before(49 * HOUR_MS),
-          startedAt: before(50 * HOUR_MS),
-          status: "failed",
-        },
-      ])
+    countByStatus: vi.fn<BacktestRunsRepository["countByStatus"]>(async () =>
+      statusCounts(
+        ["succeeded", 1, 1, before(2 * HOUR_MS)],
+        ["running", 1, 1, before(HOUR_MS / 2)],
+        ["queued", 1, 1, before(HOUR_MS / 4)],
+        ["failed", 1, 0, before(49 * HOUR_MS)]
+      )
     ),
   },
   deploymentRequests: {
-    list: vi.fn<DeploymentRequestsRepository["list"]>(async () =>
-      requestRows([
-        { status: "approved", updatedAt: before(5 * HOUR_MS) },
-        { status: "draft", updatedAt: before(6 * HOUR_MS) },
-      ])
+    countByStatus: vi.fn<DeploymentRequestsRepository["countByStatus"]>(
+      async () =>
+        statusCounts(
+          ["approved", 1, 1, before(5 * HOUR_MS)],
+          ["draft", 1, 1, before(6 * HOUR_MS)]
+        )
     ),
   },
   flow: {
-    latestSamples: vi.fn<FlowRepository["latestSamples"]>(async () => ({
-      latest: [],
-      latestOk: [],
-    })),
     marketPremiumLedger: vi.fn<FlowRepository["marketPremiumLedger"]>(
       async () =>
         premiumRows([
@@ -311,12 +292,8 @@ const healthyRepositories = (): StatusRepositories => ({
     latestRuns: vi.fn<OpenbbRepository["latestRuns"]>(async () =>
       okRun("daily-prices")
     ),
-    tableStats: vi.fn<OpenbbRepository["tableStats"]>(async () => [
-      {
-        newestDate: "2026-11-20",
-        rows: 100,
-        table: "openbb_short_volume_daily",
-      },
+    tableNewestDates: vi.fn<OpenbbRepository["tableNewestDates"]>(async () => [
+      { newestDate: "2026-11-20", table: "openbb_short_volume_daily" },
     ]),
   },
   openbbFreshness: {
@@ -325,56 +302,31 @@ const healthyRepositories = (): StatusRepositories => ({
     ),
   },
   optimizationRuns: {
-    list: vi.fn<OptimizationRunsRepository["list"]>(async () =>
-      optimizationRows([
-        { createdAt: before(7 * HOUR_MS), storedTrialCount: 25 },
-      ])
-    ),
+    totals: vi.fn<OptimizationRunsRepository["totals"]>(async () => ({
+      count: 1,
+      newestAt: before(7 * HOUR_MS),
+      trialCount: 25,
+    })),
   },
   priceAlerts: {
-    listActive: vi.fn<PriceAlertRepository["listActive"]>(async () =>
-      priceAlertRows([
-        {
-          createdAt: before(9 * HOUR_MS),
-          state: { lastCheckedAt: before(60_000), status: "active" },
-        },
-        {
-          createdAt: before(8 * HOUR_MS),
-          state: { lastCheckedAt: null, status: "active" },
-        },
-      ])
-    ),
+    countActive: vi.fn<PriceAlertRepository["countActive"]>(async () => ({
+      count: 2,
+      newestAt: before(60_000),
+    })),
   },
   signalAlerts: {
-    listActive: vi.fn<SignalAlertRepository["listActive"]>(async () =>
-      signalAlertRows([
-        {
-          createdAt: before(9 * HOUR_MS),
-          fireCount: 2,
-          lastCheckedAt: before(60_000),
-          lastFiredAt: before(5 * HOUR_MS),
-        },
-        {
-          createdAt: before(8 * HOUR_MS),
-          fireCount: 0,
-          lastCheckedAt: before(120_000),
-          lastFiredAt: null,
-        },
-        {
-          createdAt: before(7 * HOUR_MS),
-          fireCount: 0,
-          lastCheckedAt: null,
-          lastFiredAt: null,
-        },
-      ])
-    ),
+    countActive: vi.fn<SignalAlertRepository["countActive"]>(async () => ({
+      count: 3,
+      fireCount: 2,
+      newestAt: before(120_000),
+    })),
   },
   strategyLibrary: {
-    list: vi.fn<StrategyLibraryRepository["list"]>(async () =>
-      strategyRows([
-        { status: "paper", updatedAt: before(10 * HOUR_MS) },
-        { status: "backtested", updatedAt: before(11 * HOUR_MS) },
-      ])
+    countByStatus: vi.fn<StrategyLibraryRepository["countByStatus"]>(async () =>
+      statusCounts(
+        ["paper", 1, 1, before(10 * HOUR_MS)],
+        ["backtested", 1, 1, before(11 * HOUR_MS)]
+      )
     ),
   },
 });
@@ -614,11 +566,8 @@ const entityOf = (result: SystemStatusOverviewOutput, id: string) => {
 };
 
 const entityFacts = (result: SystemStatusOverviewOutput, id: string) => {
-  const { active, attention, capped, failed, state, total } = entityOf(
-    result,
-    id
-  );
-  return { active, attention, capped, failed, state, total };
+  const { active, attention, failed, state, total } = entityOf(result, id);
+  return { active, attention, failed, state, total };
 };
 
 // The sink of the probe-failed events with the `waitUntil` of the request. The handler starts an
@@ -750,7 +699,7 @@ describe("systemStatus.overview: all wired and healthy", () => {
     expect(JSON.stringify(result)).not.toContain("quantvps-prod");
   });
 
-  it("reports the counts of every record type from the rows that were read", async () => {
+  it("reports the exact counts of every record type", async () => {
     const repositories = healthyRepositories();
     const result = await handleSystemStatusOverview(
       baseContext({ ...WIRED, repositories: asRepositories(repositories) }),
@@ -769,7 +718,7 @@ describe("systemStatus.overview: all wired and healthy", () => {
       "signal-alerts",
       "golive-drafts",
     ]);
-    const healthy = { capped: false, failed: 0, state: "healthy" };
+    const healthy = { failed: 0, state: "healthy" };
     expect(entityFacts(result, "agent-tasks")).toEqual({
       ...healthy,
       active: 2,
@@ -834,14 +783,13 @@ describe("systemStatus.overview: all wired and healthy", () => {
     expect(result.overall.entityTotals).toEqual({
       active: 14,
       attention: 0,
-      cappedTypes: 0,
       failed: 0,
       totalRecords: 30,
       trackedTypes: 10,
       unreadTypes: 0,
     });
 
-    // Times come from the rows: the newest row time of each list.
+    // Times come from the reads: the newest time of each record type.
     expect(entityOf(result, "agent-tasks").updatedAt).toBe(
       before(2 * HOUR_MS).toISOString()
     );
@@ -859,59 +807,51 @@ describe("systemStatus.overview: all wired and healthy", () => {
       before(2 * HOUR_MS).toISOString()
     );
 
-    // The list reads use the limit that the evaluator gets, and the operator list.
-    expect(repositories.backtestRuns.list).toHaveBeenCalledWith({ limit: 100 });
-    expect(repositories.deploymentRequests.list).toHaveBeenCalledWith({
-      limit: 100,
-    });
-    expect(repositories.autopilot.listCampaigns).toHaveBeenCalledWith(100);
-    expect(repositories.optimizationRuns.list).toHaveBeenCalledWith({
-      limit: 100,
-    });
-    expect(repositories.priceAlerts.listActive).toHaveBeenCalledWith(100, [
+    // The count reads get the start of the 24-hour failure window, and the alert counts the
+    // operator list.
+    const windowStart = before(24 * HOUR_MS);
+    expect(repositories.backtestRuns.countByStatus).toHaveBeenCalledWith(
+      windowStart
+    );
+    expect(repositories.deploymentRequests.countByStatus).toHaveBeenCalledWith(
+      windowStart
+    );
+    expect(repositories.autopilot.countCampaignsByStatus).toHaveBeenCalledWith(
+      windowStart
+    );
+    expect(repositories.strategyLibrary.countByStatus).toHaveBeenCalledWith(
+      windowStart
+    );
+    expect(repositories.optimizationRuns.totals).toHaveBeenCalledWith();
+    expect(repositories.priceAlerts.countActive).toHaveBeenCalledWith([
       OPERATOR.email,
     ]);
-    expect(repositories.signalAlerts.listActive).toHaveBeenCalledWith(100, [
+    expect(repositories.signalAlerts.countActive).toHaveBeenCalledWith([
       OPERATOR.email,
     ]);
-    expect(repositories.strategyLibrary.list).toHaveBeenCalledWith();
     expect(repositories.goLiveDrafts.listDrafts).toHaveBeenCalledWith({
       tradingDay: "2026-11-23",
     });
   });
 });
 
-describe("systemStatus.overview: capped list reads", () => {
-  it("marks a list that returned as many rows as its limit", async () => {
-    // The strategy list has no limit argument here: the repository cuts it at this number.
-    expect(STRATEGIES_MAX_LISTED).toBe(500);
+describe("systemStatus.overview: exact counts", () => {
+  it("reports totals above the old row limits exactly, with failures of the window", async () => {
     const repositories = healthyRepositories();
-    vi.mocked(repositories.strategyLibrary.list).mockResolvedValue(
-      strategyRows(
-        Array.from({ length: STRATEGIES_MAX_LISTED }, () => ({
-          status: "idea" as const,
-          updatedAt: before(HOUR_MS),
-        }))
+    vi.mocked(repositories.strategyLibrary.countByStatus).mockResolvedValue(
+      statusCounts(["idea", 812, 3, before(HOUR_MS)])
+    );
+    vi.mocked(repositories.backtestRuns.countByStatus).mockResolvedValue(
+      statusCounts(
+        ["succeeded", 140, 9, before(HOUR_MS / 2)],
+        // Two of the 31 failed runs failed in the last 24 hours.
+        ["failed", 31, 2, before(HOUR_MS)]
       )
     );
-    vi.mocked(repositories.backtestRuns.list).mockResolvedValue(
-      backtestRows(
-        Array.from({ length: 100 }, () => ({
-          createdAt: before(HOUR_MS),
-          finishedAt: before(HOUR_MS / 2),
-          startedAt: before(HOUR_MS),
-          status: "succeeded" as const,
-        }))
-      )
-    );
-    vi.mocked(repositories.optimizationRuns.list).mockResolvedValue(
-      optimizationRows(
-        Array.from({ length: 99 }, () => ({
-          createdAt: before(HOUR_MS),
-          storedTrialCount: 1,
-        }))
-      )
-    );
+    vi.mocked(repositories.priceAlerts.countActive).mockResolvedValue({
+      count: 260,
+      newestAt: null,
+    });
 
     const result = await handleSystemStatusOverview(
       baseContext({ repositories: asRepositories(repositories) }),
@@ -921,27 +861,43 @@ describe("systemStatus.overview: capped list reads", () => {
     expect(entityFacts(result, "strategies")).toEqual({
       active: 0,
       attention: 0,
-      capped: true,
       failed: 0,
       state: "healthy",
-      total: 500,
+      total: 812,
     });
     expect(entityOf(result, "strategies").summary).toBe(
-      "500 strategies (0 live candidate, 0 paper, 0 backtested); latest 500 rows counted; older rows are not counted"
+      "812 strategies (0 live candidate, 0 paper, 0 backtested)"
     );
-    expect(entityFacts(result, "backtest-runs")).toMatchObject({
-      capped: true,
-      total: 100,
+    expect(entityFacts(result, "backtest-runs")).toEqual({
+      active: 0,
+      attention: 0,
+      failed: 2,
+      state: "failed",
+      total: 171,
     });
-    expect(entityOf(result, "backtest-runs").summary).toContain(
-      "latest 100 rows counted; older rows are not counted"
+    expect(entityOf(result, "backtest-runs").breakdown).toContainEqual({
+      count: 29,
+      label: "Failed (older)",
+      tone: "neutral",
+    });
+    expect(entityFacts(result, "price-alerts")).toMatchObject({ total: 260 });
+    expect(entityOf(result, "price-alerts").updatedAt).toBeNull();
+    expect(result.overall.entityTotals).not.toHaveProperty("cappedTypes");
+  });
+
+  it("reads the newest short volume date only, and no flow sample a second time", async () => {
+    const repositories = healthyRepositories();
+    await handleSystemStatusOverview(
+      baseContext({ repositories: asRepositories(repositories) }),
+      { clock: () => NOW }
     );
-    // One row below the limit is not capped.
-    expect(entityFacts(result, "optimization-runs")).toMatchObject({
-      capped: false,
-      total: 99,
-    });
-    expect(result.overall.entityTotals.cappedTypes).toBe(2);
+
+    expect(repositories.openbb.tableNewestDates).toHaveBeenCalledTimes(1);
+    expect(repositories.openbb.tableNewestDates).toHaveBeenCalledWith([
+      "openbb_short_volume_daily",
+    ]);
+    // The connectivity probe reads the recent flow samples once.
+    expect(repositories.flow.recentSamples).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -1029,6 +985,11 @@ describe("systemStatus.overview: records that wait", () => {
           state: "proposed",
         },
         {
+          createdAt: before(6 * HOUR_MS),
+          decidedAt: null,
+          state: "proposed",
+        },
+        {
           createdAt: before(5 * HOUR_MS),
           decidedAt: before(4 * HOUR_MS),
           state: "expired",
@@ -1063,13 +1024,13 @@ describe("systemStatus.overview: records that wait", () => {
       { clock: () => NOW }
     );
 
+    // The drafts of the session day are counted on the server: two proposed, one expired.
     expect(entityFacts(result, "golive-drafts")).toEqual({
       active: 0,
-      attention: 1,
-      capped: false,
+      attention: 2,
       failed: 0,
       state: "attention",
-      total: 2,
+      total: 3,
     });
     // An undecided draft reports the time it was created.
     expect(entityOf(result, "golive-drafts").updatedAt).toBe(
@@ -1078,7 +1039,6 @@ describe("systemStatus.overview: records that wait", () => {
     expect(entityFacts(result, "agent-tasks")).toEqual({
       active: 0,
       attention: 0,
-      capped: false,
       failed: 0,
       state: "idle",
       total: 0,
@@ -1118,7 +1078,6 @@ describe("systemStatus.overview: nothing wired", () => {
       expect(entity).toMatchObject({
         active: null,
         attention: null,
-        capped: false,
         failed: null,
         state: "unconfigured",
         total: null,
@@ -1127,7 +1086,6 @@ describe("systemStatus.overview: nothing wired", () => {
     expect(result.overall.entityTotals).toEqual({
       active: 0,
       attention: 0,
-      cappedTypes: 0,
       failed: 0,
       totalRecords: 0,
       trackedTypes: 10,
@@ -1272,12 +1230,12 @@ const failingSetup = () => {
   vi.mocked(repositories.agentOps.summary).mockRejectedValue(
     new TypeError("agentOps boom: select * from agent_tasks")
   );
-  vi.mocked(repositories.strategyLibrary.list).mockRejectedValue(
+  vi.mocked(repositories.strategyLibrary.countByStatus).mockRejectedValue(
     "string rejection with postgres://user:pw@db.internal/vertex"
   );
   const oddName = new Error("odd name boom");
   oddName.name = "odd name; drop table";
-  vi.mocked(repositories.backtestRuns.list).mockRejectedValue(oddName);
+  vi.mocked(repositories.backtestRuns.countByStatus).mockRejectedValue(oddName);
   vi.mocked(repositories.openbbFreshness.getFreshnessState).mockRejectedValue(
     new RangeError("freshness db error")
   );
@@ -1349,14 +1307,13 @@ describe("systemStatus.overview: failed probes", () => {
       expect(entityFacts(result, id)).toEqual({
         active: null,
         attention: null,
-        capped: false,
         failed: null,
         state: "unread",
         total: null,
       });
     }
     expect(entityOf(result, "strategies").summary).toBe(
-      "Not read: Strategies list read failed"
+      "Not read: Strategy counts read failed"
     );
     expect(entityOf(result, "agent-tasks").summary).toBe(
       "Not read: Agent operations summary read failed"
@@ -1573,7 +1530,7 @@ describe("systemStatus.overview: probe deadline", () => {
   it("reports a probe that does not settle as failed after 12 s and clears its timer", async () => {
     vi.useFakeTimers({ now: NOW });
     const repositories = healthyRepositories();
-    vi.mocked(repositories.strategyLibrary.list).mockReturnValue(
+    vi.mocked(repositories.strategyLibrary.countByStatus).mockReturnValue(
       new Promise(() => {
         // Never settles: a statement that waits behind a blocked connection.
       })
@@ -1608,7 +1565,7 @@ describe("systemStatus.overview: probe deadline", () => {
       total: null,
     });
     expect(entityOf(result, "strategies").summary).toBe(
-      "Not read: Strategies list read failed: no answer within 12 s"
+      "Not read: Strategy counts read failed: no answer within 12 s"
     );
     expect(entityFacts(result, "backtest-runs")).toMatchObject({
       state: "healthy",

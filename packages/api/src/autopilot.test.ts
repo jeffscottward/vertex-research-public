@@ -186,6 +186,8 @@ const memoryAutopilot = () => {
         .map((row) => row.genomeKey),
     children: async (id) =>
       candidates.filter((row) => row.parentIds.includes(id)).map(summary),
+    // The status page reads these counts; no autopilot procedure does.
+    countCampaignsByStatus: async () => [],
     createCampaign: async (input) => {
       next += 1;
       const row: AutopilotCampaignRecord = {

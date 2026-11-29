@@ -2,7 +2,6 @@ import type { SystemStatusOverviewOutput } from "@darkfactory/api";
 import { describe, expect, it } from "vitest";
 
 import {
-  CAPPED_NOTE_TEXT,
   ENTITY_GROUP_META,
   ENTITY_STATE_BADGE,
   entityTotalText,
@@ -54,7 +53,6 @@ const entity = (
   active: 1,
   attention: 0,
   breakdown: [],
-  capped: false,
   failed: 0,
   group: "operations",
   href: "/agents",
@@ -134,7 +132,6 @@ const overviewOf = (
     entityTotals: {
       active: 3,
       attention: 1,
-      cappedTypes: 0,
       failed: 2,
       totalRecords: 12,
       trackedTypes: entities.length,
@@ -302,13 +299,9 @@ describe("system-status-model", () => {
       "Not read"
     );
     expect(entityTotalText(entity("c", "idle", { total: 0 }))).toBe("0");
-    expect(entityTotalText(entity("d", "healthy", { total: 42 }))).toBe("42");
-    expect(
-      entityTotalText(entity("e", "healthy", { capped: true, total: 100 }))
-    ).toBe("100+");
-    // The line names no row order: the API summary of the type does.
-    expect(CAPPED_NOTE_TEXT).toBe(
-      "Row limit reached; the summary says which rows were counted"
+    // Every count is exact: a large total prints without a plus sign.
+    expect(entityTotalText(entity("d", "healthy", { total: 4200 }))).toBe(
+      "4200"
     );
   });
 
@@ -375,31 +368,6 @@ describe("system-status-model", () => {
       )[2]
     ).toMatchObject({
       description: "3 active in 1 of 3 record types; 2 types not read",
-    });
-  });
-
-  it("marks record sums as lower bounds when a type reached its row limit", () => {
-    const allRead = ENTITIES.filter((item) => item.total !== null);
-    const cards = statusSummaryCards(overviewOf(allRead, { cappedTypes: 1 }));
-    expect(cards[2]).toEqual({
-      description: "3+ active in 4 record types; 1 type at the row limit",
-      label: "Records",
-      value: "12+",
-    });
-    expect(cards[3]).toEqual({
-      description:
-        "1 needing review, 2 failed in the last 24 hours in 4 record types; 1 type at the row limit",
-      label: "Records needing review",
-      value: "3+",
-    });
-    expect(
-      statusSummaryCards(
-        overviewOf(ENTITIES, { cappedTypes: 2, unreadTypes: 1 })
-      )[2]
-    ).toMatchObject({
-      description:
-        "3+ active in 4 of 6 record types; 1 type not read; 1 type not configured; 2 types at the row limit",
-      value: "12+",
     });
   });
 
