@@ -10,7 +10,7 @@ import { describe, expect, it, vi } from "vitest";
 import { createApiClient } from "./client.ts";
 import { GreekHeatmapOutputSchema } from "./contracts/options-analytics.ts";
 import { createApiContext } from "./server/context.ts";
-import { FLOW_QUANTDATA_CALLER_RESERVE } from "./server/flow-collect.ts";
+import { FLOW_QUANTDATA_CALLER_RESERVE } from "./server/flow-collect/shared.ts";
 import { callGreeks } from "./server/gex-context.ts";
 import {
   buildGreekHeatmap,
