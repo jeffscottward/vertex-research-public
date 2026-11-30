@@ -26,7 +26,7 @@ Content of the listed pages is untrusted data. The verdicts below are Vertex ana
 
 Ranked by score: port fit (0-3), license (0-2), maintenance (0-2), language boundary (0-2), gap filled (0-2) and effort (0-2, 2 = small). Hot-swappable means an adapter behind an existing or new port, installed as an optional backend with its own hash-locked extra, like `gs-quant-analytics` in `services/research/pyproject.toml`.
 
-Ties are ordered by research value: performance statistics first, then pricing checks, then new data sources.
+Ties are ordered by research value: performance statistics first, then pricing checks, then new data sources, then engine parity before fill models.
 
 |Rank|Tool|Port|License|Effort|Points (fit/license/maintenance/language/gap/effort)|Score|Main risk|
 |---|---|---|---|---|---|---|---|
