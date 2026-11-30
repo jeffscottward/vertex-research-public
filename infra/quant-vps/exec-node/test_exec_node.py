@@ -308,9 +308,12 @@ class OwnedRuntimeTests(unittest.TestCase):
     # It also passes TWS_COLD_RESTART to ib-gateway (IBC weekly cold restart; owner 2026-11-16, card
     # ibkr-weekly-cold-restart); empty by default. Redis requires a password and Postgres has no
     # dev fallback password; both come from the root .env (card sec20-exec-node-db-hardening).
+    # Signed arm record (7-day lifetime): nautilus-trader reads the record, public key and host void mark
+    # from arm/ (read-only) and the void marks from arm-state/; the watchdog writes only its own mark.
+    # Test: test_compose_mounts_arm_dirs and compose-invariants.test.ts.
     signal_removal = {
         "nautilus/run_live.py": "75fba631b5bc5e495fc3dba20911def6822551ece986a7f8d74117914b2a5bed",
-        "docker-compose.yml": "bbae302dd6c878195e753d898fe9d3019aef1d50e4361dd694a35f0f1d4ec531",
+        "docker-compose.yml": "f1a4b30fc0b517383531bf395f7d5d13a7c13cf623ea641dbfe4f22e3d03fe90",
     }
     # 2026-11-29: the compose file defines seven services and no named volume, pins every external
     # image to a digest and sets memory, swap, CPU, process and OOM-score limits on every service.
@@ -377,6 +380,18 @@ class OwnedRuntimeTests(unittest.TestCase):
     def test_base_compose_file_mounts_no_docker_socket(self):
         self.assertNotIn("docker.sock", (RUNTIME / "docker-compose.yml").read_text())
         self.assertIn("/var/run/docker.sock", (RUNTIME / "docker-compose.watchdog-docker.yml").read_text())
+
+    def test_compose_mounts_arm_dirs(self):
+        text = (RUNTIME / "docker-compose.yml").read_text()
+        root = "${VERTEX_QUANT_HOST_ROOT:-.}"
+        for line in (f"{root}/arm:/app/arm:ro", f"{root}/arm-state/node:/app/arm-state/node",
+                     f"{root}/arm-state/watchdog:/app/arm-state/watchdog:ro",
+                     f"{root}/arm-state/watchdog:/app/arm-state/watchdog\n"):
+            self.assertEqual(text.count(f"- {line}"), 1, line)
+        self.assertEqual(text.count(f"{root}/arm:"), 1)
+        self.assertIn("NAUTILUS_ARMED_PATH: /app/arm/ARMED\n", text)
+        self.assertNotIn("/app/data/nautilus/ARMED", text)
+        self.assertEqual(text.count("NAUTILUS_ARM_WATCHDOG_VOID_PATH: /app/arm-state/watchdog/VOID_BEFORE"), 2)
 
     def test_status_text_fix_files_are_pinned(self):
         for rel, digest in self.status_text_fix.items():
@@ -626,8 +641,18 @@ class PlanTests(unittest.TestCase):
     def test_tool_never_arms_or_orders(self):
         source = (HERE / "exec_node.py").read_text()
         self.assertIn('"nautilus.arm_cli", "status", "--json"', source)
-        for forbidden in ('"arm",', "arm_cli\", \"arm", "placeOrder", "place_order", "down\""):
+        for forbidden in ('"nautilus.arm_cli", "arm"', '"arm", "--by"', "arm_cli\", \"arm\"", "placeOrder",
+                          "place_order", "down\""):
             self.assertNotIn(forbidden, source)
+
+    def test_switch_moves_arm_state_when_present(self):
+        plan = [argv for argv, _, _ in en.switch_plan(OLD, NEW, "/bundle", {})]
+        back = [argv for argv, _, _ in en.rollback_plan(OLD, NEW, "/backup", "/bundle")]
+        for rel in ("arm", "arm-state"):
+            self.assertIn([en.MOVE, f"{OLD}/{rel}", f"{NEW}/{rel}", "optional", "strict"], plan)
+            self.assertIn([en.MOVE, f"{NEW}/{rel}", f"{OLD}/{rel}", "optional", "resume"], back)
+        ups = [argv for argv in plan if "up" in argv]
+        self.assertLess(plan.index([en.MOVE, f"{OLD}/arm", f"{NEW}/arm", "optional", "strict"]), plan.index(ups[0]))
 
     def test_paused_forced_command_denies(self):
         result = subprocess.run(["sh", str(HERE / "consumers" / "ibkr-monitor-forced-2fa.paused.sh")],
@@ -828,6 +853,79 @@ class VerifyLogicTests(unittest.TestCase):
         self.assertEqual(en.diff_paths({"a": [1, 2]}, {"a": [1, 3], "b": 1}), ["a[1]", "b"])
         self.assertEqual(en.diff_paths([1], [1, 2]), ["$"])
         self.assertEqual(en.replace_strings(copy.deepcopy({"a": [OLD + "/x", 1]}), OLD, NEW), {"a": [NEW + "/x", 1]})
+
+    def fake_verify(self, root: str, before):
+        class FakeRunner:
+            def run(self, argv, **_kwargs):
+                return (0, "")
+
+        patches = {
+            "container_state": lambda _runner, _name: {},
+            "arm_status": lambda _runner: {"armed": False, "detail": "no_arm_record"},
+            "http_json": lambda *_args, **_kwargs: {},
+            "token_header": lambda *_args: {},
+            "ibkr_monitor_health_url": lambda: "http://127.0.0.1/",
+            "recovery_points_at": lambda _root: (True, "stub"),
+            "unit_state": lambda _runner, _unit: "active/enabled",
+            "references": lambda _paths, _needle: [],
+        }
+        saved = {name: getattr(en, name) for name in patches}
+        try:
+            for name, fn in patches.items():
+                setattr(en, name, fn)
+            return en.verify(FakeRunner(), root, before)["checks"]
+        finally:
+            for name, fn in saved.items():
+                setattr(en, name, fn)
+
+    def test_no_arm_record_checks_both_paths(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertTrue(en.evaluate_no_arm_record(tmp)[0])
+            self.assertTrue(self.fake_verify(tmp, None)["no_arm_record"]["ok"])
+            for rel in ("arm/ARMED", "data/nautilus/ARMED"):
+                path = Path(tmp) / rel
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text("{}\n")
+                ok, detail = en.evaluate_no_arm_record(tmp)
+                self.assertFalse(ok, rel)
+                self.assertIn(rel, detail)
+                self.assertFalse(self.fake_verify(tmp, None)["no_arm_record"]["ok"], rel)
+                path.unlink()
+
+    def test_signer_audit_digest_compared(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            before = {"armAudit": None, "armSignerAudit": None}
+            self.assertNotIn("arm_signer_audit_unchanged", self.fake_verify(tmp, None))
+            self.assertTrue(self.fake_verify(tmp, before)["arm_signer_audit_unchanged"]["ok"])
+            (Path(tmp) / "arm").mkdir()
+            (Path(tmp) / "arm" / "arm-audit.log").write_text('{"event":"arm"}\n')
+            self.assertFalse(self.fake_verify(tmp, before)["arm_signer_audit_unchanged"]["ok"])
+            before["armSignerAudit"] = en.signer_audit_digest(tmp)
+            self.assertTrue(self.fake_verify(tmp, before)["arm_signer_audit_unchanged"]["ok"])
+
+
+class ArmStateTests(unittest.TestCase):
+    def test_state_paths_include_arm_dirs(self):
+        self.assertIn(("arm", False), en.STATE_PATHS)
+        self.assertIn(("arm-state", False), en.STATE_PATHS)
+        for rel in ("arm/ARMED", "arm/arm-audit.log", "arm-state/node/VOID_BEFORE"):
+            self.assertTrue(en.is_state(rel), rel)
+        self.assertFalse(en.is_state("armory/x"))
+
+    def test_arm_record_paths(self):
+        self.assertEqual(en.ARM_RECORD_PATHS, ("arm/ARMED", "data/nautilus/ARMED"))
+
+    def test_signer_audit_digest(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertIsNone(en.signer_audit_digest(tmp))
+            (Path(tmp) / "arm").mkdir()
+            (Path(tmp) / "arm" / "arm-audit.log").write_bytes(b"line\n")
+            self.assertEqual(en.signer_audit_digest(tmp), sha(b"line\n"))
+
+    def test_consumers_include_signer(self):
+        dest = "/opt/vertex-ibkr-recovery/vertex_arm_signer.py"
+        self.assertEqual(en.CONSUMERS["recovery/vertex_arm_signer.py"], dest)
+        self.assertIn(dest, en.REFERENCE_SCAN)
 
 
 

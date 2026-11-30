@@ -16,7 +16,8 @@ Rules (Vertex constitution and owner decisions):
   The gate also proves the running gateway's config hash equals the new root's hash. The network keeps its ID,
   so the gateway keeps its bridge IP.
 - The Nautilus node stays DISARMED. This tool never arms, never sends orders and never prints secrets
-  (.env values, tokens, compose config values). It prints JSON paths and names only.
+  (.env values, tokens, compose config values). It prints JSON paths and names only. The signed arm record
+  lives in arm/ and only the host signer (recovery/vertex_arm_signer.py) writes it.
 
 Subcommands (run as root on QuantVPS; `--dry-run` prints the commands of switch/rollback without running them):
   stage     build /opt/vertex-exec-node from the frozen /opt/vertex-quant tree, without the REMOVED files, plus
@@ -72,8 +73,12 @@ EXPECTED_VOLUMES: Dict[str, str] = {}
 RETIRED_SERVICES = ("caddy", "portfolio-ui")
 HOST_ROOT_KEY = "VERTEX_QUANT_HOST_ROOT"
 # Runtime state under the root: (relative path, required). portfolio-ui/data is the state directory of the
-# frozen portfolio-ui (its ./data/KILL_SWITCH); it moves with the root when it exists.
-STATE_PATHS = (("data", True), ("portfolio-ui/data", False))
+# frozen portfolio-ui (its ./data/KILL_SWITCH); it moves with the root when it exists. arm/ (signed arm record,
+# public key, host void mark, signer audit) and arm-state/ (node and watchdog void marks) move with the root
+# when present; they are never copied by `stage` and never pinned by the manifest.
+STATE_PATHS = (("data", True), ("portfolio-ui/data", False), ("arm", False), ("arm-state", False))
+# Paths of an arm record (current and old location). `verify` requires all of them absent: a deploy never arms.
+ARM_RECORD_PATHS = ("arm/ARMED", "data/nautilus/ARMED")
 
 # Top-level entries of /opt/vertex-quant that are not runtime code. State moves at switch time; .env is
 # rewritten (one key); backups, caches and secret backups (.env.bak-*) never enter the new root.
@@ -151,6 +156,7 @@ CONSUMERS = {
     "recovery/vertex_ibkr_recovery.py": "/opt/vertex-ibkr-recovery/vertex_ibkr_recovery.py",
     "recovery/test_vertex_ibkr_recovery.py": "/opt/vertex-ibkr-recovery/test_vertex_ibkr_recovery.py",
     "status/collect.py": "/opt/vertex-status/collect.py",
+    "recovery/vertex_arm_signer.py": "/opt/vertex-ibkr-recovery/vertex_arm_signer.py",
 }
 PM2_DUMP = "/root/.pm2/dump.pm2"
 # Live host files scanned for the other root after a switch or rollback (rollback-* history dirs excluded).
@@ -160,6 +166,7 @@ REFERENCE_SCAN = (
     "/etc/crontab",
     "/var/spool/cron",
     "/opt/vertex-ibkr-recovery/vertex_ibkr_recovery.py",
+    "/opt/vertex-ibkr-recovery/vertex_arm_signer.py",
     "/opt/vertex-status/collect.py",
     "/opt/vertex-status/Caddyfile",
     "/opt/vertex-status/Caddyfile.tailnet",
@@ -933,7 +940,9 @@ def verify(runner: Runner, root: str, before: Optional[Dict[str, Any]] = None) -
     checks["nautilus_disarmed"] = evaluate_arm(arm_status(runner))
     if before:
         checks["arm_audit_unchanged"] = (audit_digest(root) == before.get("armAudit"), "arm-audit.jsonl digest")
-    checks["no_arm_record"] = (not os.path.exists(f"{root}/data/nautilus/ARMED"), "data/nautilus/ARMED absent")
+        checks["arm_signer_audit_unchanged"] = (
+            signer_audit_digest(root) == before.get("armSignerAudit"), "arm/arm-audit.log digest")
+    checks["no_arm_record"] = evaluate_no_arm_record(root)
     checks["removed_files_absent"] = evaluate_removed(root)
     code, _ = runner.run(
         ["docker", "exec", f"{PROJECT}-watchdog-1", "python", "-c", WATCHDOG_HEALTH], check=False, mutating=False
@@ -1006,6 +1015,19 @@ def audit_digest(root: str) -> Optional[str]:
     return sha256_file(path) if path.is_file() else None
 
 
+def signer_audit_digest(root: str) -> Optional[str]:
+    """SHA-256 of the host signer audit arm/arm-audit.log; None when missing."""
+    path = Path(root) / "arm" / "arm-audit.log"
+    return sha256_file(path) if path.is_file() else None
+
+
+def evaluate_no_arm_record(root: str) -> Tuple[bool, str]:
+    present = [rel for rel in ARM_RECORD_PATHS if os.path.lexists(f"{root}/{rel}")]
+    if present:
+        return (False, "present: " + ", ".join(present))
+    return (True, " and ".join(ARM_RECORD_PATHS) + " absent")
+
+
 def snapshot_before(runner: Runner, root: str) -> Dict[str, Any]:
     gw = container_state(runner, f"{PROJECT}-ib-gateway-1")
     _, net = runner.run(["docker", "network", "inspect", "-f", "{{.Id}}", PROJECT + "_prototype"], mutating=False)
@@ -1016,6 +1038,7 @@ def snapshot_before(runner: Runner, root: str) -> Dict[str, Any]:
         "networkId": net.strip(),
         "arm": {"armed": arm.get("armed"), "detail": arm.get("detail")},
         "armAudit": audit_digest(root),
+        "armSignerAudit": signer_audit_digest(root),
         "gate8am": unit_state(runner, GATE_8AM_TIMER),
     }
 
