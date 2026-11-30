@@ -4,7 +4,7 @@
   "ignoreExportsUsedInFile": { "interface": true, "type": true },
   // System binaries, not npm packages: mkcert (installed by `mise`/Homebrew) and flock
   // (util-linux; the Nautilus worker checks the web restart lock with it).
-  "ignoreBinaries": ["mkcert", "flock", "omp"],
+  "ignoreBinaries": ["mkcert", "flock", "omp", "unshare"],
   "workspaces": {
     ".": {
       // Loading playwright.config.ts provisions the E2E environment, so list its entries instead.

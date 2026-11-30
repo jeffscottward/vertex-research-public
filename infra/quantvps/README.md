@@ -2,8 +2,10 @@
 
 This folder runs the production build of the web app on QuantVPS:
 
-- `vertex-web.service`: the systemd unit. It serves the prebuilt `dist/` folder of `apps/web` with `vite preview` on `127.0.0.1:3450`.
-- `run-preview.mjs`: the runner that the unit starts. It checks the private bindings and needs `apps/web/dist/` and `apps/web/.wrangler/deploy/config.json`.
+- `vertex-web.service`: the systemd unit. It serves the prebuilt `dist/` folder of `apps/web` with `vite preview` on `127.0.0.1:3450`, as the sandboxed service user `vertex-web` from `/opt/vertex-web/app` (see "Web service account").
+- `run-preview.mjs`: the runner that the unit starts. It checks the private bindings, waits for PostgreSQL, refuses a database login that owns or administers the database, and needs `apps/web/dist/` and `apps/web/.wrangler/deploy/config.json`. It logs to stdout only (journald).
+- `install-web-unit.sh`: installs the committed unit on QuantVPS after its prerequisite checks (no restart); `--check` is read-only, `--rollback <TS>` restores the saved unit.
+- `web-db-role.sql`: gives the database login `vertex_web` exactly the data privileges of `vertex_research` in schema `public`, and nothing else.
 - `Caddyfile`: the `vertex-web-tailnet` proxy. It serves `https://<VERTEX_TAILNET_HOST>:3451` on the tailnet only. The host values come from the server (see "Host config" below).
 - `recreate-tailnet-proxies.sh`: installs the committed `Caddyfile` on QuantVPS (`--caddyfile-only`: with a reload, no container removed) and recreates `vertex-web-tailnet` and `vertex-status-tailnet` with the tailscaled socket directory mount (see below).
 - `tailscaled-preserve-runtime-dir.conf`: the tailscaled drop-in that keeps `/run/tailscale` across tailscaled restarts.
@@ -58,6 +60,7 @@ Before pausing the worker or waiting for idle (right after the runtime guard), `
 - When any build migration is missing — or when `vertex-postgres` cannot be read, the snapshot is truncated, or the build commit's migrations cannot be loaded — the script stops with exit 15, prints each missing migration and why it is missing, and never restarts `vertex-web`. Apply the missing migration SQL file(s) with `psql -v ON_ERROR_STOP=1 --single-transaction` in `vertex-postgres`, then run the deploy again.
 - `--allow-unapplied-migrations "<reason>"` skips only the refusal for unapplied migrations (never a failed database read, truncated snapshot, unknown build SHA, or unreadable commit), prints the missing migrations and the reason, and sends one notice to `#omp-alerts` (none in `--dry-run`).
 - `--dry-run` prints the migration guard decision (`migrations: all ...` or `migration guard would refuse: ...`) without refusing or alerting.
+- Web role parity: when the role `vertex_web` exists, its data privileges (SELECT, INSERT, UPDATE, DELETE) on every public table must equal those of `vertex_research`. A difference refuses the deploy (exit 15) and names each table; `--allow-unapplied-migrations` does not skip it. After you apply a migration by hand, run `infra/quantvps/web-db-role.sql` as `postgres` in the same transaction (see "Web service account").
 
 ### Idle signal
 
@@ -88,7 +91,7 @@ Nautilus backtests never run on QuantVPS (owner decision 2026-11-05): `vertex-we
 
 Locks of a deploy: the stage, restart and prune scripts take the restart lock themselves (`${XDG_STATE_HOME:-$HOME/.local/state}/vertex-web-restart.lock` on the rig), without waiting. Never wrap a deploy step in another lock. A deploy does not take the git locks of the rig jobs, `/tmp/vertex-research-public-integrate.lock` (merges) and `/tmp/vertex-research-public-prepush.lock` (pushes): on 2026-11-19 a restart waited 27 minutes behind a merge lock. The deploy claim of step 2 is the only thing that orders two deploys.
 
-Host values (2026-11-05, public repository): the committed tree names no real host. The real values are server-side config on QuantVPS and never committed: `run-preview.mjs` takes the tailnet origin from `APP_URL` in `private/basic-app-named/.prod.vars`, and the research fetch User-Agent takes its contact from `VERTEX_RESEARCH_CONTACT_EMAIL`. The proxy and install scripts read `/etc/vertex/hosts.env` (see "Host config"). Copy no build file by hand: `stage-build.sh` copies `apps/web/dist/` and `.wrangler/deploy/config.json`, and nothing else. Do not copy the committed unit over the installed one (`/etc/systemd/system/vertex-web.service`; the copy in the checkout is not the installed file), and install the committed Caddyfile only with `recreate-tailnet-proxies.sh` (step 6). The runner `run-preview.mjs` is part of the runtime tree since 2026-11-15: `stage-runtime.sh` brings the committed runner with every build, so a server-side edit of it does not survive the next deploy.
+Host values (2026-11-05, public repository): the committed tree names no real host. The real values are server-side config on QuantVPS and never committed: `run-preview.mjs` takes the tailnet origin from `APP_URL` in `private/basic-app-named/.prod.vars`, and the research fetch User-Agent takes its contact from `VERTEX_RESEARCH_CONTACT_EMAIL`. The proxy and install scripts read `/etc/vertex/hosts.env` (see "Host config"). Copy no build file by hand: `stage-build.sh` copies `apps/web/dist/` and `.wrangler/deploy/config.json`, and nothing else. Install the committed unit only with `install-web-unit.sh` (it backs up `/etc/systemd/system/vertex-web.service` first), and install the committed Caddyfile only with `recreate-tailnet-proxies.sh` (step 6). The runner `run-preview.mjs` is part of the runtime tree since 2026-11-15: `stage-runtime.sh` brings the committed runner with every build, so a server-side edit of it does not survive the next deploy.
 
 Version guard across repositories: when the deployed SHA comes from another repository (the first public deploy after private `c328e600`), fetch that repository into the rig checkout so both commits exist in one git directory, for example `git fetch <private-checkout> <deployed-sha>`. Unrelated histories count as diverged, so the guard passes; set `VERTEX_DEPLOY_GIT_DIR` to use another checkout.
 
@@ -272,6 +275,52 @@ docker run -d --name vertex-web-tailnet --restart unless-stopped --network host 
 ```
 
 The script does not restart tailscaled, `vertex-web` or any trading container. Exit codes: 0 done (full mode: the inodes match); 2 usage error; 3 a precondition or the `caddy validate` check failed (nothing changed); 4 a container does not see the host socket inode; 5 the drop-in was written but systemd does not report it (containers unchanged); 6 a `docker run` failed or `vertex-web-tailnet` did not stay up, and that proxy is down; 7 (`--caddyfile-only`) `caddy reload` failed, Caddy keeps the old config and its file is back. Check after a tailscaled restart: `docker exec <container> stat -c %i /var/run/tailscale/tailscaled.sock` must equal `stat -c %i /var/run/tailscale/tailscaled.sock` on the host.
+
+## Web service account
+
+Roadmap P0-2 (2026-11-30). `vertex-web` runs as the system user `vertex-web` (nologin shell), not as root, and the web app logs in to PostgreSQL as `vertex_web`, not as the database owner `vertex_research`.
+
+| Path on QuantVPS | Owner, mode | Purpose |
+| --- | --- | --- |
+| `/opt/vertex-web/bin/node` | root, 0755 | Node binary of the unit (a copy; the unit cannot read `/home`) |
+| `/opt/vertex-web/app` | root, read-only to `vertex-web` | Runtime tree in the checkout shape; the deploy scripts find it from the unit's `WorkingDirectory` |
+| `/opt/vertex-web/app/private` | root, 0711 | Searchable, not listable, by the service user |
+| `/opt/vertex-web/app/private/basic-app-named` | `vertex-web`, 0700 | State of the service user: `.prod.vars` (0600), `home`, `tmp`, `cache`, `config`, `registry` |
+| `/opt/vertex-web/app/apps/web/dist/server/.dev.vars` | `vertex-web`, 0600 | Bindings copy; root creates it empty at each start (`ExecStartPre=+`), the runner writes it |
+| `/opt/vertex-web/app/apps/web/.wrangler/state` | `vertex-web` | Worker cache state of `vite preview` |
+| `/var/lib/vertex-web/unit-backup-<TS>/` | root, 0700 | Unit backups of `install-web-unit.sh` |
+
+Rules:
+
+- The unit applies a systemd sandbox (`ProtectSystem=strict`, `ProtectHome=yes`, no capabilities, `SystemCallFilter=@system-service` plus the `pkey_*` calls that V8 in `workerd` needs, and more; `systemd-analyze security` exposure 1.5). Tested on the rig on 2026-11-30 under that sandbox with a throwaway PostgreSQL: `/` 200, `/dashboard` 307, sign-in request answered from the database. It writes only to the three paths above. It has no `MemoryDenyWriteExecute`, because the JavaScript engines need writable executable memory.
+- `vite preview` loads `vite.config.ts` with `--configLoader runner`, because the default loader writes a bundled copy into `node_modules/.vite-temp`, which is read-only to the service user. Miniflare cannot cache `node_modules/.mf/cf.json` either; it logs one warning and uses its placeholder `Request.cf` object.
+- The unit needs no Docker access. The runner waits up to 120 s for PostgreSQL to answer a query. With `Type=simple`, `TimeoutStartSec=150` limits only the `ExecStartPre` step; the deploy health check of `restart-when-idle.sh` waits 120 s.
+- The runner refuses to start when the database login is not `vertex_web`, or when the login role is a superuser, can create roles or databases, bypasses row security, is a member of another role, or owns the database or any object in it (`VERTEX_WEB_DATABASE_ROLE_REFUSED <reasons>` in the journal). Exception: the legacy root unit (the old tree in the home folder, the rollback route until it is removed) may still log in as `vertex_research`; it starts with a `VERTEX_WEB_DATABASE_ROLE_WARNING` line.
+- `stage-build.sh` and `stage-runtime.sh` copy files as root-owned (`--chown=0:0`) and readable by all, not writable by group or others.
+- Under `APP_ENV=production`, `packages/config` applies its self-hosted database profile. The bindings then need `DATABASE_SELF_HOSTED_ENDPOINT=127.0.0.1:5433` and `DATABASE_PRIVILEGED_ROLES=vertex_research`; the runner adds `VERTEX_SELF_HOSTED_ORIGIN`. Production refuses `postgres` and every role in `DATABASE_PRIVILEGED_ROLES` as the login.
+- Apply a migration by hand together with `web-db-role.sql`, in one transaction, so the running app never loses a privilege; otherwise the next deploy stops at the migration guard. The script copies privileges exactly; it sets no default privileges, because those would also grant UPDATE and DELETE on append-only tables:
+
+```sh
+cat packages/db/migrations/<NNNN_name>.sql infra/quantvps/web-db-role.sql |
+  ssh quantvps docker exec -i vertex-postgres psql -U postgres -d vertex_research_development \
+    -v ON_ERROR_STOP=1 --single-transaction
+```
+
+  The grants script alone, for example after a migration that was applied without it:
+
+```sh
+ssh quantvps docker exec -i vertex-postgres psql -U postgres -d vertex_research_development \
+  -v ON_ERROR_STOP=1 --single-transaction < infra/quantvps/web-db-role.sql
+```
+
+- `install-web-unit.sh` never restarts the unit. Restart only with `restart-when-idle.sh`.
+
+First install (done once, 2026-11-30; the private cutover runbook has the exact commands and checks):
+
+1. Deploy a commit that contains this change to the old root unit (normal deploy). Its runner starts with the owner login and a `VERTEX_WEB_DATABASE_ROLE_WARNING` line.
+2. As root on QuantVPS: create the system user `vertex-web` (`useradd --system --user-group --home-dir /opt/vertex-web --no-create-home --shell /usr/sbin/nologin vertex-web`); copy the node binary to `/opt/vertex-web/bin/node`; copy the runtime tree to `/opt/vertex-web/app` (root-owned, readable, not writable by others); create the private state with the owners of the table above.
+3. Create the login role `vertex_web` with a password (send a SCRAM verifier, not the plain password), run `web-db-role.sql` in the same transaction, and write `.prod.vars` for the service user with `DATABASE_URL` for `vertex_web` and `DATABASE_PRIVILEGED_ROLES=vertex_research`.
+4. `install-web-unit.sh --check`, `install-web-unit.sh`, then `restart-when-idle.sh`. Rollback: `install-web-unit.sh --rollback <TS>`, then `restart-when-idle.sh`; the old tree and its root unit stay as the rollback route until they are removed.
 
 ## Host config (`/etc/vertex/hosts.env`)
 

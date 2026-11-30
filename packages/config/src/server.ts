@@ -14,6 +14,8 @@ import {
   DATABASE_PROVIDERS,
   isLocalHostname,
   parseDatabaseAllowedHosts,
+  parseDatabasePrivilegedRoles,
+  parseSelfHostedDatabaseEndpoint,
   RequestDatabaseEndpointError,
   validateRequestDatabaseEndpoint,
 } from "./database.ts";
@@ -507,6 +509,50 @@ const databaseAllowedHostsSchema = z
     }
   });
 
+// Roles that own or administer the database; production refuses them as the DATABASE_URL login.
+const databasePrivilegedRolesSchema = z
+  .string()
+  .default("")
+  .transform((value, context): readonly string[] => {
+    try {
+      return parseDatabasePrivilegedRoles(value);
+    } catch (error) {
+      if (!(error instanceof RequestDatabaseEndpointError)) throw error;
+      context.addIssue({ code: "custom", message: error.diagnostic });
+      return z.NEVER;
+    }
+  });
+
+// Self-hosted profile (QuantVPS): the exact loopback address and port of the database.
+const databaseSelfHostedEndpointSchema = z.preprocess(
+  emptyStringToUndefined,
+  z
+    .string()
+    .trim()
+    .superRefine((value, context): void => {
+      try {
+        parseSelfHostedDatabaseEndpoint(value);
+      } catch (error) {
+        if (!(error instanceof RequestDatabaseEndpointError)) throw error;
+        context.addIssue({ code: "custom", message: error.diagnostic });
+      }
+    })
+    .optional()
+);
+
+// Self-hosted web origin; only infra/quantvps/run-preview.mjs writes this binding.
+const selfHostedOriginSchema = z.preprocess(
+  emptyStringToUndefined,
+  z
+    .string()
+    .trim()
+    .refine((value) => {
+      const url = parseUrl(value);
+      return url?.protocol === "https:" && url.origin === value;
+    }, "VERTEX_SELF_HOSTED_ORIGIN must be an https origin without a path")
+    .optional()
+);
+
 const secretSchema = (name: string) => {
   return z
     .string({ error: `${name} is required` })
@@ -573,9 +619,10 @@ const baseServerEnvSchema = z.object({
   CONTACT_THROTTLE_SECRET: secretSchema("CONTACT_THROTTLE_SECRET"),
   CROWN_CORPUS_PATH: optionalString,
   DATABASE_ALLOWED_HOSTS: databaseAllowedHostsSchema,
-
+  DATABASE_PRIVILEGED_ROLES: databasePrivilegedRolesSchema,
   DATABASE_PROVIDER: z.enum(DATABASE_PROVIDERS).default("postgres"),
   DATABASE_URL: databaseUrlSchema,
+  DATABASE_SELF_HOSTED_ENDPOINT: databaseSelfHostedEndpointSchema,
   DEFINE_YOUR_RISK_CORPUS_PATH: optionalString,
   DELTATREND_CORPUS_PATH: optionalString,
   DEV_EMAIL_PREVIEW_ENDPOINT: optionalString,
@@ -726,6 +773,7 @@ const baseServerEnvSchema = z.object({
   // Tailnet-only read-only research lens documents (researchLenses.*), e.g.
   // https://<vps>.ts.net:8443/vertex-research-lenses/v1. Same token and URL rules as VERTEX_DEPLOY_STATUS_URL.
   VERTEX_RESEARCH_LENSES_URL: tailnetServiceUrl("VERTEX_RESEARCH_LENSES_URL"),
+  VERTEX_SELF_HOSTED_ORIGIN: selfHostedOriginSchema,
   VERTEX_UI_FLAGS: uiFlagsSchema,
   VERTEX_UI_LAB: uiLabSchema,
   WORKFLOW_REPOSITORY_GRANTS: optionalString,
@@ -794,8 +842,11 @@ const addSemanticDatabaseEndpointIssue = (
     z.infer<typeof baseServerEnvSchema>,
     | "APP_ENV"
     | "DATABASE_ALLOWED_HOSTS"
+    | "DATABASE_PRIVILEGED_ROLES"
     | "DATABASE_PROVIDER"
+    | "DATABASE_SELF_HOSTED_ENDPOINT"
     | "SEMANTIC_DATABASE_URL"
+    | "VERTEX_SELF_HOSTED_ORIGIN"
   >,
   context: z.RefinementCtx
 ): void => {
@@ -806,6 +857,9 @@ const addSemanticDatabaseEndpointIssue = (
     try {
       validateRequestDatabaseEndpoint({
         allowedHosts: env.DATABASE_ALLOWED_HOSTS,
+        privilegedRoles: env.DATABASE_PRIVILEGED_ROLES,
+        selfHostedEndpoint: env.DATABASE_SELF_HOSTED_ENDPOINT,
+        selfHostedOrigin: env.VERTEX_SELF_HOSTED_ORIGIN,
         appEnvironment: env.APP_ENV,
         connectionString: env.SEMANTIC_DATABASE_URL,
         // Hyperdrive only fronts DATABASE_URL; the semantic login is a direct
@@ -907,6 +961,9 @@ export const serverEnvSchema = baseServerEnvSchema
         try {
           validateRequestDatabaseEndpoint({
             allowedHosts: env.DATABASE_ALLOWED_HOSTS,
+            privilegedRoles: env.DATABASE_PRIVILEGED_ROLES,
+            selfHostedEndpoint: env.DATABASE_SELF_HOSTED_ENDPOINT,
+            selfHostedOrigin: env.VERTEX_SELF_HOSTED_ORIGIN,
             appEnvironment: env.APP_ENV,
             connectionString: env.DATABASE_URL,
             provider: env.DATABASE_PROVIDER,

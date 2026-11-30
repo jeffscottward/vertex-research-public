@@ -5,6 +5,7 @@ import {
   type DatabaseProvider,
   isDatabaseProvider,
   parseDatabaseAllowedHosts,
+  parseDatabasePrivilegedRoles,
   RequestDatabaseEndpointError,
   validateRequestDatabaseEndpoint,
 } from "@darkfactory/config/database";
@@ -113,6 +114,16 @@ export const checkProductionWebDatabaseEndpoint = (
   if (provider !== "hyperdrive" && connectionString === undefined) {
     return failed("DATABASE_URL is required for production web deployment");
   }
+  // The self-hosted profile belongs to the QuantVPS runner (infra/quantvps/run-preview.mjs).
+  for (const name of [
+    "DATABASE_SELF_HOSTED_ENDPOINT",
+    "VERTEX_SELF_HOSTED_ORIGIN",
+  ]) {
+    if (!source[name]?.trim()) continue;
+    return failed(
+      `${name} is for the QuantVPS runner only; a Cloudflare web deployment must not set it`
+    );
+  }
 
   try {
     validateRequestDatabaseEndpoint({
@@ -122,6 +133,9 @@ export const checkProductionWebDatabaseEndpoint = (
       // Vertex: production postgres must match the operator-reviewed allowlist.
       allowedHosts: parseDatabaseAllowedHosts(
         source["DATABASE_ALLOWED_HOSTS"] ?? ""
+      ),
+      privilegedRoles: parseDatabasePrivilegedRoles(
+        source["DATABASE_PRIVILEGED_ROLES"] ?? ""
       ),
     });
   } catch (error) {

@@ -84,10 +84,14 @@ prepare_rc=$?
 [ "$prepare_rc" = 0 ] || refuse "cannot prepare $WEB/.build-next on QuantVPS: ${prepared:-no answer}" 5
 
 TARGET="${VERTEX_BUILD_RSYNC_TARGET:-quantvps:$WEB}"
+# The build output is owned by root and readable, not writable, by the service user vertex-web
+# (roadmap P0-2). A local test target cannot chown, so --chown applies only to QuantVPS.
+OWNERSHIP=(--chmod=a+rX,go-w)
+[ -n "${VERTEX_BUILD_RSYNC_TARGET:-}" ] || OWNERSHIP+=(--chown=0:0)
 echo "copying the build output of $SHA to $TARGET/.build-next"
-timeout 1800 rsync -a --checksum --delete --exclude server/.dev.vars apps/web/dist/ "$TARGET/.build-next/dist/" ||
+timeout 1800 rsync -a "${OWNERSHIP[@]}" --checksum --delete --exclude server/.dev.vars apps/web/dist/ "$TARGET/.build-next/dist/" ||
   refuse "rsync of the build output failed (exit $?); .build-next has no marker and will not be used" 5
-timeout 300 rsync -a --checksum "apps/web/$CONF" "$TARGET/.build-next/$CONF" ||
+timeout 300 rsync -a "${OWNERSHIP[@]}" --checksum "apps/web/$CONF" "$TARGET/.build-next/$CONF" ||
   refuse "rsync of the deploy config failed (exit $?); .build-next has no marker and will not be used" 5
 
 MARK=": mark; cd '$WEB/.build-next' || exit 1
