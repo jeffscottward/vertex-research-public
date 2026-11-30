@@ -471,6 +471,22 @@ class VoidMarkTest(GateCase):
         finally:
             os.chmod(directory, 0o755)
 
+    def test_symlinked_mark_file_is_unreadable(self) -> None:
+        target = self.fixture.node_void_path.parent / "elsewhere"
+        target.write_text(common.format_utc(T0 - 10) + "\n")
+        self.fixture.watchdog_void_path.symlink_to(target)
+        self.assertEqual(common.read_void_mark(self.fixture.watchdog_void_path, T0), (None, False))
+        self.fixture.arm()
+        self.assertEqual(self.detail(), "void_mark_unreadable")
+
+    def test_fifo_mark_file_is_unreadable_without_blocking(self) -> None:
+        os.mkfifo(self.fixture.host_void_path)
+        started = time.monotonic()
+        self.assertEqual(common.read_void_mark(self.fixture.host_void_path, T0), (None, False))
+        self.assertLess(time.monotonic() - started, 2)
+        self.fixture.arm()
+        self.assertEqual(self.detail(), "void_mark_unreadable")
+
     def test_mark_written_is_read_back(self) -> None:
         path = self.fixture.node_void_path
         self.assertTrue(common.raise_void_mark(path, T0))

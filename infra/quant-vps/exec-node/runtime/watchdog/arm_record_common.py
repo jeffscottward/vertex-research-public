@@ -77,20 +77,29 @@ def read_void_mark(path: Path | None, now: int) -> tuple[int | None, bool]:
     """``(value, readable)`` of one mark.
 
     No path or a missing file in an existing directory: ``(None, True)``. A
-    missing directory, any other read error, a file over 64 bytes, bad content
-    or a time more than ``CLOCK_SKEW_SECONDS`` ahead of ``now``: ``(None, False)``.
+    missing directory, a symlink or non-regular file, any other read error, a
+    file over 64 bytes, bad content or a time more than ``CLOCK_SKEW_SECONDS``
+    ahead of ``now``: ``(None, False)``.
     """
 
     if path is None:
         return None, True
     path = Path(path)
+    flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
     try:
-        with open(path, "rb") as handle:
-            raw = handle.read(MARK_MAX_BYTES + 1)
+        fd = os.open(path, flags)
     except FileNotFoundError:
         return (None, True) if path.parent.is_dir() else (None, False)
     except OSError:
         return None, False
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            return None, False
+        raw = os.read(fd, MARK_MAX_BYTES + 1)
+    except OSError:
+        return None, False
+    finally:
+        os.close(fd)
     if len(raw) > MARK_MAX_BYTES:
         return None, False
     if raw.endswith(b"\n"):

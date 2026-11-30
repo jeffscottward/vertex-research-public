@@ -394,6 +394,20 @@ class ArmTest(SignerCase):
             self.assertIn(name, result[1]["detail"])
         self.assertFalse(self.paths.record.exists())
 
+    def test_symlinked_mark_file_is_not_followed(self) -> None:
+        target = self.tmp / "elsewhere"
+        target.write_text(common.format_utc(int(self.clock()) - 10) + "\n")
+        self.paths.node_void.symlink_to(target)
+        self.assert_error(self.arm(), 2, "void_mark_unreadable")
+        self.assertFalse(self.paths.record.exists())
+
+    def test_fifo_mark_file_does_not_block(self) -> None:
+        os.mkfifo(self.paths.watchdog_void)
+        started = time.monotonic()
+        self.assert_error(self.arm(), 2, "void_mark_unreadable")
+        self.assertLess(time.monotonic() - started, 5)
+        self.assertFalse(self.paths.record.exists())
+
     def test_kill_switch_refuses(self) -> None:
         self.paths.kill_switch.write_text("")
         self.assert_error(self.arm(), 2, "kill_switch_active")
