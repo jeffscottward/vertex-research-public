@@ -345,6 +345,7 @@ const REVIEWED_READS: readonly string[] = [
   "researchScreen.status",
   "researchStudies.get",
   "riskAllocator.caps",
+  "sectorBreadth.calendar",
   "sectorRotation.snapshot",
   "semanticTerms.catalog",
   "semanticTerms.list",

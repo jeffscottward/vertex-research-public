@@ -1,6 +1,6 @@
 # Sector rotation map
 
-Updated: 2026-11-04. Research only. The sector rotation map shows how strong each sector (or each symbol of a custom list) is against a benchmark, and whether that strength is rising or falling. A quadrant describes past prices. It is not an instruction to trade, it places no order and it has no broker client.
+Updated: 2026-11-29. Research only. The sector rotation map shows how strong each sector (or each symbol of a custom list) is against a benchmark, and whether that strength is rising or falling. A quadrant describes past prices. It is not an instruction to trade, it places no order and it has no broker client.
 
 ## Purpose
 
@@ -46,12 +46,18 @@ Every map response returns the parameters it used (`params`).
 | --- | --- |
 | oRPC contract `sectorRotation.map`, `.collect`, `.recordChatDelivery`, `.snapshot` | `packages/api/src/contracts/sector-rotation.ts` |
 | Pure math (formula, weekly bars, quadrants, streaks, changes) | `packages/api/src/sector-rotation.ts` |
-| Procedures, Yahoo fetch, cache and alert delivery | `packages/api/src/server/sector-rotation.ts` |
+| Procedures, cache and alert delivery | `packages/api/src/server/sector-rotation.ts` |
+| Yahoo daily closes (shared with sector breadth) | `packages/api/src/server/yahoo-daily-closes.ts` |
 | Tables `sector_rotation_points` and `sector_rotation_alerts`, repository | `packages/db/src/schema/index.ts`, `packages/db/src/server/sector-rotation.ts`, migration `0047_sector_rotation`, rollback `packages/db/rollback/0047_sector_rotation.down.sql` |
 | Scheduler client | `scripts/sector-rotation/tick.ts`, `bun run vertex:sector-rotation:tick` |
 | QuantVPS system units and install script (live) | `infra/sector-rotation/quantvps/` |
 | Rig user units (not used) | `infra/sector-rotation/vertex-sector-rotation.{service,timer}` |
 | Snapshot compatibility fixture | `packages/api/src/fixtures/sector-rotation-snapshot.v1.json` |
+| Sector breadth: contract `sectorBreadth.calendar`, `.collect` | `packages/api/src/contracts/sector-breadth.ts` |
+| Sector breadth: pure rules (member list gates, SMA20 rows, sessions, cells) | `packages/api/src/sector-breadth.ts` |
+| Sector breadth: procedures | `packages/api/src/server/sector-breadth.ts` |
+| Sector breadth: tables `sector_breadth_members`, `sector_breadth_member_days`, `sector_breadth_status`, repository | `packages/db/src/schema/sector-breadth.ts`, `packages/db/src/server/sector-breadth.ts`, migration `0107_sector_breadth`, rollback `packages/db/rollback/0107_sector_breadth.down.sql` |
+| Sector breadth: card and view-model | `apps/web/src/components/portal/sector-breadth-calendar.tsx`, `apps/web/src/features/sector-breadth/view-model.ts` |
 
 ## Data path
 
@@ -71,6 +77,8 @@ All procedures require an operator (`VERTEX_OPERATOR_EMAILS`).
 | `sectorRotation.collect` | no (`FORBIDDEN`) | write key only (the scheduler) |
 | `sectorRotation.recordChatDelivery` | no (`FORBIDDEN`) | write key only (the scheduler) |
 | `sectorRotation.snapshot` | yes | read or write key |
+| `sectorBreadth.calendar` | yes | read or write key |
+| `sectorBreadth.collect` | no (`FORBIDDEN`) | write key only (the scheduler) |
 
 Errors: `BAD_REQUEST`, `FORBIDDEN`, `NOT_FOUND` ("Sector rotation not yet collected"), `STORAGE_ERROR` (no repository), `UNAUTHORIZED`, `UNAVAILABLE` (SPY or every sector failed in collect; benchmark outage in a computed map). In collect, a single sector that fails is reported in `fetchErrors` and the others are still stored.
 
@@ -140,8 +148,40 @@ To remove the chat route: delete the drop-in and `alert.env`, then run `systemct
 
 The user units `infra/sector-rotation/vertex-sector-rotation.{service,timer}` were the first plan for the rig. They run `bun run vertex:sector-rotation:tick` from a checkout at `~/Github/trading/vertex-research-public` with `~/.config/vertex/sector-rotation.env` (mode 0600, the same keys as above). On the rig, a local drop-in (`runner.conf`, not in the repository) ran a wrapper from a separate runner checkout instead, which read the key from its own 0600 file. On 2026-11-05 (card vertex-sector-rotation-key) the rig timer was enabled with the collection's new key, beside the QuantVPS timer, so each slot ran the collection twice. That did no harm: the alert table keeps one row per `(symbol, quadrant, entered_on)`, so only the run that inserts the row returns and posts the alert. On 2026-11-10 (card vertex-sector-rotation-two-schedulers) the key moved to QuantVPS and the rig timer was disabled with `systemctl --user disable --now vertex-sector-rotation.timer`; the unit files stay installed on the rig. Do not enable them beside the QuantVPS timer.
 
+## Sector breadth
+
+The page also has a "Sector breadth heat calendar" card under the rotation map (card vertex-sector-breadth-heat-calendar, design [designs/sector-breadth-heat-calendar/design.md](designs/sector-breadth-heat-calendar/design.md)). For each of the 11 GICS sectors and each of the newest 65 NYSE sessions, a cell is the share of the sector's S&P 500 members whose adjusted close is above their own 20-day simple moving average. It is a research display: no strategy filter, alert or Autopilot input reads it (`packages/api/src/server/sector-breadth.boundaries.test.ts`).
+
+### Formula and cells
+
+```text
+sma20_d  = mean of the 20 closes of one Yahoo fetch ending at d   (no row with fewer than 20)
+above_d  = close_d > sma20_d                                      (equal is not above)
+members  = members of the sector on the list on session d         (first list: every earlier session)
+eligible = those members with a stored row for d
+value    = Math.round(100 × above ÷ eligible)                     only when eligible ≥ ceil(0.9 × members)
+```
+
+A cell with fewer eligible members is "Not enough prices" (`low-coverage`); a cell without rows is "No stored prices" (`no-data`). Both are hatched and have no number, so missing data never reads as 0%. Columns are the 65 NYSE sessions that end at the target session T (the newest session whose close plus 30 minutes has passed in New York; 13:00 closes count). The data date is the newest session whose 11 cells all have a value. Freshness: `current` when the data date is T; `pending` until 19:30 New York time on T's day; then `stale`. Sessions before the first accepted list (the launch session) use that first list. One vote per listed symbol (GOOGL and GOOG count as two).
+
+### Sources and member list
+
+- Members and GICS sectors: the Wikipedia "List of S&P 500 companies" section, read through the MediaWiki API with `researchUserAgent("sector-breadth")` (the `VERTEX_RESEARCH_CONTACT_EMAIL` contact). It is read when no list is stored, after a failed read, or once per New York day. Columns are found by header name.
+- Gates for a new list: 495 to 510 rows, all 11 sectors, unique symbols, and at most 10 added, removed or moved (sector changed) members against the stored list. A failed gate keeps the stored list and records the reason (with the diff) on the status row; the card footer shows it.
+- Override after review of a larger rebalance: call `sectorBreadth.collect` once with `{"acceptMembershipChanges":{"revisionId":<revid>}}` and the write key. It skips only the change budget and only when Wikipedia still serves that revision.
+- Closes: Yahoo daily charts, `range=6mo`, adjusted closes, no quote fill. Rows are insert-once: the first stored row of a member and session is kept. To repair a wrong row, delete it as the database owner (the app role has no `DELETE`). A member is read again only when it has no row for the target session, so the row comes back with the first run after the next session closes; delete the member's row for the target session as well to force a read in the next run. Each read builds rows only for the 65 calendar sessions (and, for a later member, from its first day).
+
+### Schedule, budget and off switch
+
+The QuantVPS scheduler run (`vertex-sector-rotation.service`, 16:50 and 18:40 New York time) calls `sectorBreadth.collect` after the collection and its chat posts, whether or not they succeeded. The client gives it `budgetMs = min(240 s, 540 s − time used)` (540 s is the unit's 600 s start timeout minus 60 s), skips it with less than 60 s left, and waits `budgetMs + 30 s`. It prints one `sector breadth: {...}` line; a failure is a `sector breadth: warning:` line on stderr and never changes the exit code. The server reads only members without a row for T, 4 at a time, starts no read in the last 15 s of the budget, and stops on the first throttle answer (HTTP 429, 403, a redirect or a page that is not JSON) or after 3 timeouts or 5xx answers in a row (`status: "throttled"`); the next run continues.
+
+To turn the step off without a redeploy, add an override on QuantVPS: `systemctl edit vertex-sector-rotation.service` with `[Service]` and `Environment=VERTEX_SECTOR_BREADTH=off`, then `systemctl daemon-reload`. Remove the override to turn it on again. `--dry-run` also skips the step.
+
+Rollout order: migration, web deploy, then the scheduler bundle (`infra/sector-rotation/quantvps/install.sh`). An older web app answers the breadth call with HTTP 404, which the client only logs.
+
 ## Rollback
 
 1. Stop the timer on QuantVPS: `systemctl disable --now vertex-sector-rotation.timer`. To go back to the previous bundle instead, copy `vertex-sector-rotation-tick.mjs.prev` and `SOURCE_SHA.prev` in `/opt/vertex-sector-rotation` over the current files.
 2. Revert the application change.
 3. Run `packages/db/rollback/0047_sector_rotation.down.sql`. It refuses while `sector_rotation_alerts` has rows, because that table is the record that stops repeat alerts; export or delete those rows on purpose first. Stored points are derived from market bars and do not block the rollback. Reconcile the Drizzle migration ledger separately before re-applying `0047`.
+4. Sector breadth: reinstall the previous scheduler bundle (`*.prev`) first, then revert the web change, then run `packages/db/rollback/0107_sector_breadth.down.sql`. It refuses while `sector_breadth_member_days` has rows, because those rows are the point-in-time history since the launch session and Yahoo cannot serve the same frozen values again; export or delete them on purpose first.

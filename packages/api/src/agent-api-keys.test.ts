@@ -266,6 +266,8 @@ describe("agent API key scope", () => {
     ]);
     expect(AGENT_API_KEY_PROCEDURE_PATHS).toEqual([
       "autopilot.campaigns.tick",
+      "sectorBreadth.calendar",
+      "sectorBreadth.collect",
       "sectorRotation.collect",
       "sectorRotation.recordChatDelivery",
       "sectorRotation.snapshot",
@@ -317,6 +319,13 @@ describe("agent API key scope", () => {
       false
     );
     expect(AGENT_API_KEY_READ_PROCEDURES.has("systemStatus.overview")).toBe(
+      false
+    );
+    // Sector breadth: a read key may read the calendar; only the write key runs the collection.
+    expect(AGENT_API_KEY_READ_PROCEDURES.has("sectorBreadth.calendar")).toBe(
+      true
+    );
+    expect(AGENT_API_KEY_READ_PROCEDURES.has("sectorBreadth.collect")).toBe(
       false
     );
     expect(isAgentApiKeyProcedurePath(["instantBacktest", "run"])).toBe(true);

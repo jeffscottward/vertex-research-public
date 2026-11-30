@@ -750,6 +750,13 @@
       "when": 1795899840256,
       "tag": "0106_vertex_paper_orders",
       "breakpoints": true
+    },
+    {
+      "idx": 107,
+      "version": "7",
+      "when": 1795988021787,
+      "tag": "0107_sector_breadth",
+      "breakpoints": true
     }
   ]
 }

@@ -152,6 +152,7 @@ import { priceAlertsRouter } from "./price-alerts.ts";
 import { openbbRouter } from "./openbb.ts";
 import { openbbOverdueRouter } from "./openbb-overdue.ts";
 import { openbbPriceFreshnessRouter } from "./price-freshness.ts";
+import { sectorBreadthRouter } from "./sector-breadth.ts";
 import { sectorRotationRouter } from "./sector-rotation.ts";
 import { breadth90Router } from "./breadth-90.ts";
 import { goLiveDraftsRouter } from "./golive-drafts.ts";
@@ -1764,6 +1765,7 @@ export const appRouter = api.router({
     ...openbbOverdueRouter,
     ...openbbPriceFreshnessRouter,
   },
+  sectorBreadth: sectorBreadthRouter,
   sectorRotation: sectorRotationRouter,
   breadth90: breadth90Router,
   goLiveDrafts: goLiveDraftsRouter,

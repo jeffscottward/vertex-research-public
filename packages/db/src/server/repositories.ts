@@ -296,6 +296,10 @@ import {
   createAcademyContentRepository,
 } from "./academy-content.ts";
 import {
+  createSectorBreadthRepository,
+  type SectorBreadthRepository,
+} from "./sector-breadth.ts";
+import {
   createSectorRotationRepository,
   type SectorRotationRepository,
 } from "./sector-rotation.ts";
@@ -4571,6 +4575,7 @@ export type Repositories = Readonly<{
   priceAlerts?: PriceAlertRepository;
   signalAlerts?: SignalAlertRepository;
   researchReports?: ResearchReportsRepository;
+  sectorBreadth?: SectorBreadthRepository;
   sectorRotation?: SectorRotationRepository;
   clickLog?: ClickLogRepository;
   semanticLayer?: SemanticLayerRepository;
@@ -4669,6 +4674,7 @@ export const createRepositories = (
     resolveDependencies(dependencies)
   ),
   researchReports: createResearchReportsRepository(database, dependencies.now),
+  sectorBreadth: createSectorBreadthRepository(database),
   sectorRotation: createSectorRotationRepository(
     database,
     resolveDependencies(dependencies)

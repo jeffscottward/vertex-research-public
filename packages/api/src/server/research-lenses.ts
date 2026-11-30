@@ -69,10 +69,17 @@ export type ResearchLensErrorCode =
 
 export class ResearchLensError extends Error {
   code: ResearchLensErrorCode;
-  constructor(code: ResearchLensErrorCode, message: string) {
+  /** HTTP status of a non-200 answer; null when no answer arrived or the answer was 200. */
+  readonly status: number | null;
+  constructor(
+    code: ResearchLensErrorCode,
+    message: string,
+    status: number | null = null
+  ) {
     super(message);
     this.name = "ResearchLensError";
     this.code = code;
+    this.status = status;
   }
 }
 
@@ -104,8 +111,11 @@ export const fetchBoundedJson = async (
     () => controller.abort(),
     options.timeoutMs ?? LENS_TIMEOUT_MS
   );
-  const fail = (code: ResearchLensErrorCode, detail: string) =>
-    new ResearchLensError(code, `${request.label} ${detail}`);
+  const fail = (
+    code: ResearchLensErrorCode,
+    detail: string,
+    status: number | null = null
+  ) => new ResearchLensError(code, `${request.label} ${detail}`, status);
   try {
     let response: Response;
     try {
@@ -121,11 +131,20 @@ export const fetchBoundedJson = async (
         controller.signal.aborted ? "request timed out" : "request failed"
       );
     }
-    if (response.status === 404) throw fail("NOT_FOUND", "returned HTTP 404");
+    if (response.status === 404)
+      throw fail("NOT_FOUND", "returned HTTP 404", 404);
     if ([502, 503, 504].includes(response.status))
-      throw fail("UNAVAILABLE", `returned HTTP ${response.status}`);
+      throw fail(
+        "UNAVAILABLE",
+        `returned HTTP ${response.status}`,
+        response.status
+      );
     if (response.status !== 200)
-      throw fail("UPSTREAM_ERROR", `returned HTTP ${response.status}`);
+      throw fail(
+        "UPSTREAM_ERROR",
+        `returned HTTP ${response.status}`,
+        response.status
+      );
     if (
       !/^application\/json\b/iu.test(response.headers.get("content-type") ?? "")
     )

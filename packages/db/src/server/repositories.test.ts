@@ -1124,6 +1124,7 @@ describe("feature item mutation repository", () => {
       "priceAlerts",
       "signalAlerts",
       "researchReports",
+      "sectorBreadth",
       "sectorRotation",
       "clickLog",
       "semanticLayer",

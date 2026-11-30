@@ -11,6 +11,10 @@
 // run never posts it again. After each post the client records the result on the alert row through
 // sectorRotation.recordChatDelivery ("sent" on a 2xx {ok:true} reply, else "failed"). A failed
 // write-back is reported but never causes a second post.
+// Sector breadth: after the collect and its chat posts (whether or not they succeeded), the client
+// calls sectorBreadth.collect with a time budget that keeps the whole run inside the unit's 600 s
+// start timeout, and prints one `sector breadth:` line. A breadth failure is a warning on stderr and
+// never changes the exit code. --dry-run and VERTEX_SECTOR_BREADTH=off skip the step.
 
 import { z } from "zod";
 
@@ -20,6 +24,8 @@ export type SectorRotationTickIo = Readonly<{
   post: (url: string, init: RequestInit) => Promise<Response>;
   stdout: Readonly<{ write: (text: string) => unknown }>;
   stderr: Readonly<{ write: (text: string) => unknown }>;
+  /** Milliseconds since the epoch (default Date.now); measures the run for the breadth budget. */
+  now?: () => number;
 }>;
 
 const EnvelopeSchema = z.object({ json: z.unknown().optional() });
@@ -89,9 +95,10 @@ const callApi = (
   api: Api,
   procedure: string,
   input: unknown,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  namespace = "sectorRotation"
 ): Promise<Response> =>
-  io.post(`${api.origin}/api/orpc/sectorRotation/${procedure}`, {
+  io.post(`${api.origin}/api/orpc/${namespace}/${procedure}`, {
     body: JSON.stringify({ json: input }),
     headers: {
       "content-type": "application/json",
@@ -105,9 +112,6 @@ const callApi = (
 const tick = async (
   io: SectorRotationTickIo
 ): Promise<Readonly<{ lines: string[]; alerts: TickAlert[] }>> => {
-  const unknown = io.argv.filter((argument) => argument !== "--dry-run");
-  if (unknown.length > 0)
-    throw new Error(`unknown argument: ${unknown.join(" ")}`);
   const response = await callApi(io, apiOf(io), "collect", {
     dryRun: io.argv.includes("--dry-run"),
   });
@@ -230,10 +234,81 @@ const forward = async (
   return { failed, unrecorded };
 };
 
-/** Runs one collection and returns the process exit code (0 on success). */
-export const runSectorRotationTick = async (
-  io: SectorRotationTickIo
-): Promise<number> => {
+/** The unit's start timeout (600 s) minus a 60 s margin: the run must end before it. */
+const RUN_LIMIT_MS = 540_000;
+const BREADTH_MAX_BUDGET_MS = 240_000;
+/** Below this much time left the breadth step is skipped; the evening's second run fills in. */
+const BREADTH_MIN_LEFT_MS = 60_000;
+/** The server may finish requests in flight and store their rows after its budget. */
+const BREADTH_TIMEOUT_MARGIN_MS = 30_000;
+
+const BreadthSchema = z.object({
+  json: z.object({
+    failed: z.number(),
+    fetched: z.number(),
+    membership: z.object({
+      reason: z.string().nullable(),
+      status: z.string(),
+    }),
+    notReached: z.number(),
+    requested: z.number(),
+    rowsInserted: z.number(),
+    status: z.string(),
+    targetSession: z.string(),
+    throttled: z.boolean(),
+    timeouts: z.number(),
+  }),
+});
+
+/** Runs sectorBreadth.collect and prints one line; every failure is a warning (stderr). */
+const breadth = async (
+  io: SectorRotationTickIo,
+  startedAt: number,
+  now: () => number
+): Promise<void> => {
+  if (
+    io.argv.includes("--dry-run") ||
+    io.env["VERTEX_SECTOR_BREADTH"]?.trim().toLowerCase() === "off"
+  )
+    return;
+  const left = RUN_LIMIT_MS - (now() - startedAt);
+  if (left < BREADTH_MIN_LEFT_MS) {
+    io.stdout.write(
+      `sector breadth: skipped, ${Math.max(0, Math.round(left / 1000))} s left in this run\n`
+    );
+    return;
+  }
+  const budgetMs = Math.min(BREADTH_MAX_BUDGET_MS, left);
+  try {
+    const response = await callApi(
+      io,
+      apiOf(io),
+      "collect",
+      { budgetMs },
+      AbortSignal.timeout(budgetMs + BREADTH_TIMEOUT_MARGIN_MS),
+      "sectorBreadth"
+    );
+    const text = await response.text();
+    if (!response.ok)
+      throw new Error(`HTTP ${response.status}: ${text.slice(0, 300)}`);
+    const parsed = BreadthSchema.safeParse(JSON.parse(text));
+    if (!parsed.success)
+      throw new Error(
+        `unexpected shape (${parsed.error.issues
+          .slice(0, 5)
+          .map(
+            (issue) => `${issue.path.map(String).join(".")}: ${issue.message}`
+          )
+          .join("; ")})`
+      );
+    io.stdout.write(`sector breadth: ${JSON.stringify(parsed.data.json)}\n`);
+  } catch (error) {
+    io.stderr.write(`sector breadth: warning: ${messageOf(error)}\n`);
+  }
+};
+
+/** Runs the sector rotation collection, then sector breadth; returns the collection's exit code. */
+const collectRotation = async (io: SectorRotationTickIo): Promise<number> => {
   try {
     const { alerts, lines } = await tick(io);
     for (const line of lines) io.stdout.write(`${line}\n`);
@@ -249,4 +324,22 @@ export const runSectorRotationTick = async (
     io.stderr.write(`sector rotation tick failed: ${messageOf(error)}\n`);
     return 1;
   }
+};
+
+/** Runs one collection and the breadth step; returns the collection's exit code (0 on success). */
+export const runSectorRotationTick = async (
+  io: SectorRotationTickIo
+): Promise<number> => {
+  const unknown = io.argv.filter((argument) => argument !== "--dry-run");
+  if (unknown.length > 0) {
+    io.stderr.write(
+      `sector rotation tick failed: unknown argument: ${unknown.join(" ")}\n`
+    );
+    return 1;
+  }
+  const now = io.now ?? Date.now;
+  const startedAt = now();
+  const code = await collectRotation(io);
+  await breadth(io, startedAt, now);
+  return code;
 };

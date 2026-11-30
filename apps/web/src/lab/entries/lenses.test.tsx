@@ -22,6 +22,7 @@ import {
   labCongressTradesGateway,
   labResearchLensesGateway,
   labRiskAllocatorGateway,
+  labSectorBreadthGateway,
   labSectorRotationGateway,
   labSmartMoneyGateway,
 } from "./lenses.tsx";
@@ -82,6 +83,9 @@ describe("lenses lab entries", () => {
       "SLV",
     ]);
     expect(await labSectorRotationGateway.universes()).toHaveLength(3);
+    expect((await labSectorBreadthGateway.calendar()).sessions).toHaveLength(
+      65
+    );
     expect([
       labQuadrant(101, 101),
       labQuadrant(101, 99),
