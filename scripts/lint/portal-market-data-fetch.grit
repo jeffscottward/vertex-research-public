@@ -1,0 +1,15 @@
+// Rule vertex/market-data-entitlement, portal half (card trust-layers-checks).
+// Portal pages and components reach market data only through the oRPC client, whose server
+// procedures run requireOperator. A raw fetch() or a server-side market reader skips that guard.
+// biome.jsonc runs this plugin on apps/web portal pages and components, not tests.
+// Messages use join(): see order-state-writes.grit.
+language js
+
+`$reader($...)` where {
+  $reader <: r"(?:(?:window|globalThis)\.)?(?:fetch|resolveMarketHistoryConfig|bridgeQuotesReaderFor|fetchMarketBars|fetchMarketTicks|fetchMarketDepth)",
+  register_diagnostic(span=$reader, message=join(list=[
+    "Wrong: this portal code fetches data directly, so the request skips the operator entitlement guard.",
+
+    "Fix: read market data through the oRPC client (market-data-client.ts, client.marketData.*), whose procedures run requireOperator.",
+  ], separator="\n"), severity="error")
+}

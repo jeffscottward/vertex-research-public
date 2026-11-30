@@ -1,0 +1,29 @@
+// Rule vertex/market-data-entitlement, server half (card trust-layers-checks).
+// Portal pages read market data only through these oRPC procedures. Each procedure must run the
+// operator entitlement guard (requireOperator) before its handler. biome.jsonc runs this plugin
+// on packages/api/src/server. Messages use join(): see order-state-writes.grit.
+language js
+
+`$procedure.handler($_)` where {
+  $procedure <: contains `api.$namespace.$_` where {
+    $namespace <: or {
+      `marketData`,
+      `optionsChain`,
+      `optionsAnalytics`,
+      `flow`,
+      `openbb`,
+      `marketContext`,
+      `marketRegime`,
+      `marketNews`,
+      `sectorRotation`,
+      `congressTrades`,
+      `smartMoney`
+    }
+  },
+  $procedure <: not contains `$_.use(requireOperator)`,
+  register_diagnostic(span=$procedure, message=join(list=[
+    "Wrong: this market data procedure has no operator entitlement guard, so any signed-in portal page can read it.",
+
+    "Fix: add .use(requireOperator) before .handler(), as the other marketData and optionsChain procedures do.",
+  ], separator="\n"), severity="error")
+}
