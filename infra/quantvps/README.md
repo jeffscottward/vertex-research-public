@@ -284,6 +284,7 @@ Roadmap P0-2 (2026-11-30). `vertex-web` runs as the system user `vertex-web` (no
 | --- | --- | --- |
 | `/opt/vertex-web/bin/node` | root, 0755 | Node binary of the unit (a copy; the unit cannot read `/home`) |
 | `/opt/vertex-web/app` | root, read-only to `vertex-web` | Runtime tree in the checkout shape; the deploy scripts find it from the unit's `WorkingDirectory` |
+| `/opt/vertex-web/app/private` | root, 0711 | Searchable, not listable, by the service user |
 | `/opt/vertex-web/app/private/basic-app-named` | `vertex-web`, 0700 | State of the service user: `.prod.vars` (0600), `home`, `tmp`, `cache`, `config`, `registry` |
 | `/opt/vertex-web/app/apps/web/dist/server/.dev.vars` | `vertex-web`, 0600 | Bindings copy; root creates it empty at each start (`ExecStartPre=+`), the runner writes it |
 | `/opt/vertex-web/app/apps/web/.wrangler/state` | `vertex-web` | Worker cache state of `vite preview` |
@@ -291,7 +292,8 @@ Roadmap P0-2 (2026-11-30). `vertex-web` runs as the system user `vertex-web` (no
 
 Rules:
 
-- The unit applies a systemd sandbox (`ProtectSystem=strict`, `ProtectHome=yes`, no capabilities, `SystemCallFilter=@system-service` and more; `systemd-analyze security` exposure 1.5). It writes only to the three paths above. It has no `MemoryDenyWriteExecute`, because the JavaScript engines need writable executable memory.
+- The unit applies a systemd sandbox (`ProtectSystem=strict`, `ProtectHome=yes`, no capabilities, `SystemCallFilter=@system-service` plus the `pkey_*` calls that V8 in `workerd` needs, and more; `systemd-analyze security` exposure 1.5). Tested on the rig on 2026-11-30 under that sandbox with a throwaway PostgreSQL: `/` 200, `/dashboard` 307, sign-in request answered from the database. It writes only to the three paths above. It has no `MemoryDenyWriteExecute`, because the JavaScript engines need writable executable memory.
+- `vite preview` loads `vite.config.ts` with `--configLoader runner`, because the default loader writes a bundled copy into `node_modules/.vite-temp`, which is read-only to the service user. Miniflare cannot cache `node_modules/.mf/cf.json` either; it logs one warning and uses its placeholder `Request.cf` object.
 - The unit needs no Docker access. The runner waits up to 120 s for PostgreSQL to answer a query (`TimeoutStartSec=150`).
 - The runner refuses to start when the database login is not `vertex_web`, or when the login role is a superuser, can create roles or databases, bypasses row security, is a member of another role, or owns the database or any object in it (`VERTEX_WEB_DATABASE_ROLE_REFUSED <reasons>` in the journal).
 - `stage-build.sh` and `stage-runtime.sh` copy files as root-owned (`--chown=0:0`) and readable by all, not writable by group or others.

@@ -203,6 +203,14 @@ describe("install-web-unit.sh", () => {
     expect(existsSync(join(host.root, "var/lib/vertex-web"))).toBe(false);
   });
 
+  it("refuses a private folder that the service user cannot search", () => {
+    const host = fakeHost();
+    chmodSync(join(host.root, "opt/vertex-web/app/private"), 0o700);
+    const result = run(["--check"], host);
+    expect(result.status).toBe(3);
+    expect(result.output).toContain("searchable by the service user");
+  });
+
   it("refuses an app tree or node binary that others can write", () => {
     const host = fakeHost();
     chmodSync(join(host.root, "opt/vertex-web/app"), 0o777);

@@ -273,6 +273,10 @@ const child = spawn(
     "preview",
     "--mode",
     "production",
+    // The default loader writes the bundled config to node_modules/.vite-temp; the runtime tree
+    // is read-only to the service user, so load it with the module runner instead.
+    "--configLoader",
+    "runner",
   ],
   {
     cwd: web,

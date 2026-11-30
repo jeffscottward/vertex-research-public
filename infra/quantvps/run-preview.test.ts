@@ -151,7 +151,13 @@ describe("run-preview.mjs", () => {
       "VERTEX_WEB_DATABASE_READY role=vertex_web attempts=1"
     );
     expect(result.output).toContain("VERTEX_WEB_PREVIEW_STARTING");
-    expect(result.vite?.argv).toEqual(["preview", "--mode", "production"]);
+    expect(result.vite?.argv).toEqual([
+      "preview",
+      "--mode",
+      "production",
+      "--configLoader",
+      "runner",
+    ]);
     expect(result.vite?.env["NODE_ENV"]).toBe("production");
     expect(result.vite?.env["VERTEX_SELF_HOSTED_ORIGIN"]).toBe(ORIGIN);
     expect(result.vite?.env).not.toHaveProperty("FAKE_PG");

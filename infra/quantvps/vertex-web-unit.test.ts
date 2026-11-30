@@ -63,7 +63,11 @@ describe("vertex-web.service", () => {
       ["RemoveIPC", "yes"],
       ["CapabilityBoundingSet", ""],
       ["AmbientCapabilities", ""],
-      ["SystemCallFilter", "@system-service"],
+      [
+        "SystemCallFilter",
+        "@system-service pkey_alloc pkey_free pkey_mprotect",
+      ],
+      ["SystemCallErrorNumber", "EPERM"],
       ["SystemCallArchitectures", "native"],
       ["DevicePolicy", "closed"],
       ["UMask", "0077"],

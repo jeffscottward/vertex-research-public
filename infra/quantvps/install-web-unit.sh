@@ -10,6 +10,7 @@
 #   - user vertex-web: a system account (UID below 1000) with a nologin shell;
 #   - /opt/vertex-web and /opt/vertex-web/app owned by root and not writable by others;
 #     /opt/vertex-web/bin/node owned by root, executable, and not writable by others;
+#   - /opt/vertex-web/app/private owned by root with mode 0711 or 0755;
 #   - /opt/vertex-web/app/private/basic-app-named owned by vertex-web (mode 0700), with .prod.vars
 #     (mode 0600) owned by vertex-web; apps/web/.wrangler/state owned by vertex-web;
 #   - the build output apps/web/dist/server/wrangler.json and the runner, both owned by root;
@@ -75,6 +76,7 @@ if owned "$opt/bin/node" "$root_owner" '7[05][05]'; then
 else
   problem "$opt/bin/node must be an executable owned by $root_owner and not writable by others"
 fi
+owned "$app/private" "$root_owner" '7[15][15]' || problem "$app/private must be owned by $root_owner and searchable by the service user (mode 0711 or 0755)"
 owned "$state" "$web_owner" 700 || problem "$state must be owned by $web_owner with mode 0700"
 owned "$state/.prod.vars" "$web_owner" 600 || problem "$state/.prod.vars must be owned by $web_owner with mode 0600"
 owned "$app/apps/web/.wrangler/state" "$web_owner" '7[0-7][0-7]' || problem "$app/apps/web/.wrangler/state must be owned by $web_owner"

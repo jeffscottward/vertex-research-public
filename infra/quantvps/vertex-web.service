@@ -43,7 +43,10 @@ RemoveIPC=yes
 CapabilityBoundingSet=
 AmbientCapabilities=
 RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
-SystemCallFilter=@system-service
+# V8 in workerd allocates memory protection keys (pkey_alloc is outside @system-service; the rig
+# test of 2026-11-30 saw SIGSYS on syscall 330). Other denied calls fail with EPERM, not a kill.
+SystemCallFilter=@system-service pkey_alloc pkey_free pkey_mprotect
+SystemCallErrorNumber=EPERM
 SystemCallArchitectures=native
 DevicePolicy=closed
 ReadWritePaths=/opt/vertex-web/app/private/basic-app-named
