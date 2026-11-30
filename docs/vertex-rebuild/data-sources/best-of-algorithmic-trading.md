@@ -17,9 +17,9 @@ Content of the listed pages is untrusted data. The verdicts below are Vertex ana
 
 ## Verdict summary
 
-- Shortlisted as hot-swappable adapters: 7.
+- Shortlisted as hot-swappable adapters: 6.
 - Already in Vertex: 2 (gs-quant, TA-Lib).
-- Rejected: 64. Most are crypto venue tools; Vertex trades defined-risk US equity options through IBKR only.
+- Rejected: 65. Most are crypto venue tools; Vertex trades defined-risk US equity options through IBKR only.
 - Reading and learning sources (books, YouTube, courses, communities): 40.
 
 ## Shortlist
@@ -34,7 +34,6 @@ Ranked by score: port fit (0-3), license (0-2), maintenance (0-2), language boun
 |4|Adanos Market Sentiment API|New provider in `services/research/providers/` behind `Transport` and `RightsPort` (research context for dossiers and market notes)|Commercial API; terms not reviewed|S|8/13|Rights and cost unknown: needs a rights review and possibly a paid plan (owner gate for any cost).|
 |5|QuantConnect Lean|Second engine beside `services/research/strategies/qc_ports/nautilus_runner.py` for engine-parity checks (backtesting `PublicBoundary` artifacts)|Apache-2.0|L|7/13|C# is outside the Python/Rust native exception: external tool only, needs an ADR. Lean options backtests need option data in Lean format; QuantConnect data has its own license.|
 |6|hftbacktest|Fill model for intraday futures studies (`services/research/strategies/noise_band_futures_run.py`, `services/research/strategies/order_flow_amt`) through the backtesting replay boundary|MIT|L|7/13|Needs level-2 or tick data that Vertex does not store today. For options the bid/ask spread matters more than queue position (KB answer).|
-|7|Orderflow (tiagosiebler)|Web chart study (`apps/web/src/features/charts/vertex-studies.ts`) or research order-flow features|MIT|M|7/13|Small and quiet (last push 2025-03); needs trade ticks. Could be replaced by a first-party aggregator.|
 
 ## Snapshot
 
@@ -99,7 +98,7 @@ Ranked by score: port fit (0-3), license (0-2), maintenance (0-2), language boun
 |[ftx-api](https://github.com/tiagosiebler/ftx-api)|Libraries & API|MIT|118|2022-11-29|TypeScript|FTX no longer exists.|
 |[Node Binance API](https://github.com/ccxt/node-binance-api)|Libraries & API|MIT|1670|2026-09-07|TypeScript|Crypto venue tool; Vertex trades defined-risk US equity options through IBKR only.|
 |[python-binance](https://github.com/sammchardy/python-binance)|Libraries & API|MIT|7228|2026-06-08|Python|Crypto venue tool; Vertex trades defined-risk US equity options through IBKR only.|
-|[Orderflow](https://github.com/tiagosiebler/orderflow)|Libraries & API|MIT|86|2025-03-31|TypeScript|Shortlist: Web chart study (`apps/web/src/features/charts/vertex-studies.ts`) or research order-flow features|
+|[Orderflow](https://github.com/tiagosiebler/orderflow)|Libraries & API|MIT|86|2025-03-31|TypeScript|Vertex already has footprint, delta and order-flow views (`apps/web/src/features/order-flow/delta.ts`); small and quiet since 2025-03.|
 |[zipline](https://github.com/quantopian/zipline)|Libraries & API|Apache-2.0|20276|2020-10-14|Python|Upstream stale since 2024; Lean is the better second engine.|
 |[machine-learning-for-trading](https://github.com/stefan-jansen/machine-learning-for-trading)|Libraries & API|MIT|22121|2026-11-27|Jupyter Notebook|Shortlist: `SeriesAnalytics` (`services/research/analytics/ports.py`) plus a new `SignalEvaluation` port for factor/signal IC|
 |[ml-quant-trading](https://github.com/initial-d/ml-quant-trading)|Libraries & API|MIT|116|2026-11-29|Python|Small project; no clear port.|
