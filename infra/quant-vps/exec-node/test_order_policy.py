@@ -27,7 +27,9 @@ from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE / "runtime" / "nautilus"))
+sys.path.insert(0, str(HERE / "fixtures"))
 import arm_gate  # noqa: E402
+from arm_record import ArmFixture  # noqa: E402
 
 REASON = "owner test arm for the order policy"
 SNAPSHOT_ENV = "NAUTILUS_ACCOUNT_SNAPSHOT_DIR"
@@ -150,13 +152,9 @@ class OrderPolicyTest(unittest.TestCase):
         self.reports = self.tmp / "nautilus" / "reports"
         self.reports.mkdir(parents=True)
         self.audit = self.tmp / "nautilus" / "arm-audit.jsonl"
-        self.gate = arm_gate.ArmGate(
-            self.tmp / "nautilus" / "ARMED",
-            "img-1",
-            kill_switch_path=self.tmp / "KILL_SWITCH",
-            audit_path=self.audit,
-        )
-        self.gate.arm(actor="owner", reason=REASON, confirm_image_version="img-1")
+        self.fixture = ArmFixture(self.tmp, "img-1")
+        self.gate = self.fixture.gate(kill_switch_path=self.tmp / "KILL_SWITCH", audit_path=self.audit)
+        self.fixture.arm(reason=REASON)
         previous = arm_gate.current()
         arm_gate.configure(self.gate)
         self.addCleanup(arm_gate.configure, previous)
@@ -289,6 +287,32 @@ class OrderPolicyTest(unittest.TestCase):
         self.place(option(), order("BUY", Decimal(1)))
         self.place(option(right="PUT"), order("BUY", Decimal(2), whatIf=True))
         self.assertEqual(len(self.client.placed), 2)
+
+    def expire_arm_record(self) -> None:
+        """A valid record whose 7-day lifetime ended now: the node is close-only."""
+
+        self.fixture.arm(issued_at=int(time.time()) - 604800, reason=REASON)
+        self.assertEqual(self.gate.status().detail, "arm_record_expired")
+
+    def test_expired_record_allows_close_and_refuses_open(self) -> None:
+        self.write_snapshot([held_stock(100)])
+        self.expire_arm_record()
+        refusal = self.assert_refused(option(), order("BUY", Decimal(1)), "disarmed")
+        self.assertIn("arm_record_expired", refusal.detail)
+        self.place(stock(), order("SELL", Decimal(100)))
+        self.assertEqual(len(self.client.placed), 1)
+
+    def test_expired_record_allows_cancel(self) -> None:
+        self.expire_arm_record()
+        arm_gate.cancel_order(self.client, 1, source="test-order-policy")
+        self.assertEqual(self.client.cancelled, [1])
+        self.kill_switch_on()
+        with self.assertRaises(arm_gate.DisarmedError):
+            arm_gate.cancel_order(self.client, 2, source="test-order-policy")
+        self.assertEqual(self.client.cancelled, [1])
+
+    def kill_switch_on(self) -> None:
+        (self.tmp / "KILL_SWITCH").write_text("stop\n")
 
     def test_short_option_open_is_blocked(self) -> None:
         self.write_snapshot([])
@@ -1129,7 +1153,7 @@ class OrderPolicyTest(unittest.TestCase):
 
         with mock.patch.object(arm_gate, "_reservations_lock", lock_then_disarm):
             refusal = self.assert_refused(stock(), order("SELL", Decimal(1)), "disarmed")
-        self.assertIn("no_arm_record", refusal.detail)
+        self.assertIn("arm_record_voided", refusal.detail)
         self.assertFalse(self.reservations.exists())
 
     def test_ibapi_shaped_client_is_observed_through_its_wrapper(self) -> None:
@@ -1157,9 +1181,9 @@ class OrderPolicyTest(unittest.TestCase):
 
     def run_tool(self, *argv: str) -> tuple[int, dict]:
         env = {
+            **self.fixture.env(),
             RESERVATIONS_ENV: str(self.reservations),
             "NAUTILUS_ARM_AUDIT_PATH": str(self.audit),
-            "NAUTILUS_ARMED_PATH": str(self.tmp / "nautilus" / "ARMED"),
         }
         out = io.StringIO()
         with redirect_stdout(out):

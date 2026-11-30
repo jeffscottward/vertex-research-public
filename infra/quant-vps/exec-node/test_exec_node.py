@@ -251,7 +251,6 @@ class OwnedRuntimeTests(unittest.TestCase):
         "watchdog/Dockerfile",
         "watchdog/__init__.py",
         "watchdog/requirements.txt",
-        "nautilus/arm_cli.py",
         "scripts/request-ibkr-2fa-until-ready.sh",
         "scripts/ibkr-account-heartbeat.sh",
         "scripts/ibkr-account-heartbeat-pm2.sh",
@@ -259,7 +258,7 @@ class OwnedRuntimeTests(unittest.TestCase):
         "scripts/load-env-defaults.sh",
         "scripts/healthcheck.sh",
     )
-    path_changed = ("scripts/nautilus-arm.sh",)
+    path_changed: tuple[str, ...] = ()
     # Owner rule 2026-11-11 (card vertex-no-unknown-status; card vertex-status-b1-quantvps): the health
     # alert names each state it cannot decide (no arm state, no Docker healthcheck) with its cause, the
     # last known arm state and the last healthy check, instead of "unknown". It also changed the root
@@ -275,9 +274,13 @@ class OwnedRuntimeTests(unittest.TestCase):
     # records each position's tradingClass (not in the v1 JSON shape) for the class sidecar below.
     reader_fix = {"nautilus/ibkr_account.py": "d65e0d32247bee9e0734cf35eaadbfa66e30caa4ed6655d1d50f5d344794e9c3"}
 
-    # State-machine audit 2026-11-03 (card sma-vertex-arm-killswitch): a kill switch deletes the
-    # owner arm record (gate and watchdog), so removing the kill switch never re-arms the node.
-    # Test: test_arm_killswitch.py. arm_gate.py also carries the options-only, defined-risk order
+    # Signed arm record with a 7-day lifetime: only the host arm signer writes arm/ARMED (Ed25519,
+    # nautilus-arm-record-v2); the gate verifies it with openssl, refuses risk-adding orders after
+    # expires_at and treats a record issued at or before any void mark as void. The node and the
+    # watchdog raise their own void mark while the kill switch exists, so removing the kill switch
+    # never re-arms the node. arm_cli.py has no arm command; nautilus-arm.sh runs the host signer
+    # for arm and disarm; arm_record_common.py is shared by the gate, the watchdog and the signer.
+    # Tests: test_arm_record.py, test_arm_killswitch.py. arm_gate.py also carries the options-only, defined-risk order
     # policy in place_order (owner rule 2026-11-04: options only, risk always defined, max loss per
     # order <= 2% NLV, one working close per contract). Test: test_order_policy.py.
     # Order policy v3 (owner decision 2026-11-11, card vertex-golive-spread-gate): defined-risk vertical
@@ -290,8 +293,12 @@ class OwnedRuntimeTests(unittest.TestCase):
     # position) beside each snapshot, which keeps the v1 shape that staged protection checks key by
     # key. arm_gate.py needs it to tell option classes apart. Test: test_order_policy.py.
     safety_fix = {
-        "watchdog/watchdog.py": "215229586079adeb034d912f955d39770d6817dcff8acbb347b4fdb1fe96afe9",
-        "nautilus/arm_gate.py": "18506c58530db4a79901087ffce38ccfacb7cd03e67d30c561833e2e119147f4",
+        "watchdog/watchdog.py": "f59aab584708207289ec151707c20237ee83d6a93d1b7fa2cee515b9591d7e20",
+        "watchdog/arm_record_common.py": "d1648e35e80c85472d92b159e4f32a4c058b6abb81f204d2ffa1b03d5fd268bc",
+        "nautilus/arm_gate.py": "ef4d7c552e2d8d454e3d4f3ec015246b6d2af46db00c611ae54f00f745bac824",
+        "nautilus/arm_cli.py": "1b67e24d87940142dc1bc1a5dae843584c851634d321139b593cace9c39256b7",
+        "nautilus/arm_record_common.py": "d1648e35e80c85472d92b159e4f32a4c058b6abb81f204d2ffa1b03d5fd268bc",
+        "scripts/nautilus-arm.sh": "d28d497951d575bf16fdddd203b534ec683ac5cf3c28bc7942411911a88a57f3",
         "scripts/ibkr_account_snapshot.py": "42265a912c610a676c604692437d68612642884f6d1e20f7de3d82a87d35d2f4",
         "scripts/position_close.py": "c4052f9678f89bf0304807897c4c656674a117fc2e86fbc768bd97af50ecad7c",
     }
@@ -310,9 +317,12 @@ class OwnedRuntimeTests(unittest.TestCase):
     # dev fallback password; both come from the root .env (card sec20-exec-node-db-hardening).
     # Signed arm record (7-day lifetime): nautilus-trader reads the record, public key and host void mark
     # from arm/ (read-only) and the void marks from arm-state/; the watchdog writes only its own mark.
-    # Test: test_compose_mounts_arm_dirs and compose-invariants.test.ts.
+    # run_live.py observes the arm state at start (retrying a signature check that could not run), on the
+    # heartbeat, on /health and after its synthetic-stop kill switch, and starts the protection daemons
+    # when armed or close-only. Tests: test_compose_mounts_arm_dirs, compose-invariants.test.ts,
+    # RunLiveArmTests.
     signal_removal = {
-        "nautilus/run_live.py": "75fba631b5bc5e495fc3dba20911def6822551ece986a7f8d74117914b2a5bed",
+        "nautilus/run_live.py": "fe5c655cd2ebfd2c15fd789bb64f0dcff301bb7764604b1b47f980a0f71148ca",
         "docker-compose.yml": "f1a4b30fc0b517383531bf395f7d5d13a7c13cf623ea641dbfe4f22e3d03fe90",
     }
     # 2026-11-29: the compose file defines seven services and no named volume, pins every external
@@ -927,6 +937,222 @@ class ArmStateTests(unittest.TestCase):
         self.assertEqual(en.CONSUMERS["recovery/vertex_arm_signer.py"], dest)
         self.assertIn(dest, en.REFERENCE_SCAN)
 
+
+
+class RunLiveArmTests(unittest.TestCase):
+    """run_live.py and the signed arm record. run_live needs pydantic, so its functions are lifted by AST."""
+
+    source = (RUNTIME / "nautilus" / "run_live.py").read_text(encoding="utf-8")
+    tree = __import__("ast").parse(source)
+
+    @classmethod
+    def setUpClass(cls):
+        sys.path.insert(0, str(HERE / "fixtures"))
+        from arm_record import ArmFixture  # noqa: PLC0415 - needs openssl; loaded only here
+
+        cls.ArmFixture = ArmFixture
+        import arm_gate  # noqa: PLC0415 - top-level module of runtime/nautilus (added by the fixture)
+
+        cls.arm_gate = arm_gate
+
+    def function(self, name, owner=None):
+        import ast
+
+        for node in ast.walk(self.tree):
+            if isinstance(node, ast.ClassDef) and owner and node.name == owner:
+                for item in node.body:
+                    if isinstance(item, ast.FunctionDef) and item.name == name:
+                        return item
+            if owner is None and isinstance(node, ast.FunctionDef) and node.name == name:
+                return node
+        self.fail(f"{owner}.{name} not found")
+
+    def lift(self, name, owner=None, **namespace):
+        import ast
+        import textwrap
+
+        node = self.function(name, owner)
+        code = textwrap.dedent(ast.get_source_segment(self.source, node))
+        scope = {"arm_gate": self.arm_gate, "Callable": object, "time": __import__("time"), **namespace}
+        exec(compile("from __future__ import annotations\n" + code, "run_live.py", "exec"), scope)
+        return scope[name]
+
+    def test_main_calls_observe_with_retries(self):
+        import ast
+
+        main = ast.unparse(self.function("main"))
+        self.assertIn("observe_arm_at_start(gate)", main)
+        self.assertNotIn("invalidate_stale_record", self.source)
+        self.assertIn("STARTUP_VERIFY_ATTEMPTS = 3", self.source)
+        observe_at_start = self.lift("observe_arm_at_start", STARTUP_VERIFY_ATTEMPTS=3,
+                                     STARTUP_VERIFY_PAUSE_SECONDS=1.0)
+        unchecked = self.arm_gate.DETAIL_SIGNATURE_UNCHECKED
+
+        class FakeGate:
+            def __init__(self, details):
+                self.details = list(details)
+                self.calls = []
+
+            def observe(self):
+                self.calls.append("observe")
+                return self.status(self.details.pop(0))
+
+            def retry_verify_now(self):
+                self.calls.append("retry")
+
+            @staticmethod
+            def status(detail):
+                return type("S", (), {"detail": detail})()
+
+        sleeps = []
+        gate = FakeGate([unchecked, unchecked, unchecked, "armed"])
+        self.assertEqual(observe_at_start(gate, sleep=sleeps.append).detail, unchecked)
+        self.assertEqual(gate.calls, ["observe", "retry", "observe", "retry", "observe"])
+        self.assertEqual(sleeps, [1.0, 1.0])
+        gate = FakeGate([unchecked, "armed"])
+        self.assertEqual(observe_at_start(gate, sleep=sleeps.append).detail, "armed")
+        gate = FakeGate(["no_arm_record"])
+        self.assertEqual(observe_at_start(gate, sleep=sleeps.append).detail, "no_arm_record")
+        self.assertEqual(gate.calls, ["observe"])
+
+    def test_synthetic_stop_kill_switch_writes_node_mark(self):
+        from types import SimpleNamespace
+
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, True)
+        fixture = self.ArmFixture(tmp, "img-1")
+        fixture.arm()
+        previous = self.arm_gate.current()
+        self.addCleanup(self.arm_gate.configure, previous)
+        self.arm_gate.configure(fixture.gate())
+        activate = self.lift("activate_synthetic_stop_kill_switch", "PrototypeRunner", json=json,
+                             utc_now=lambda: "2030-01-01T00:00:00Z")
+        runner = SimpleNamespace(
+            state=SimpleNamespace(synthetic_stops_armed=True, synthetic_stops_detail="armed"),
+            kill_switch_path=fixture.kill_switch_path,
+            log_event=lambda *a, **k: None,
+            write_health_file=lambda **k: None,
+        )
+        activate(runner, "daemon failed")
+        self.assertTrue(fixture.kill_switch_path.exists())
+        self.assertTrue(fixture.node_void_path.exists())
+        events = [json.loads(line)["event"] for line in fixture.audit_path.read_text().splitlines()]
+        self.assertIn("arm_voided", events)
+        fixture.kill_switch_path.unlink()
+        self.assertEqual(fixture.gate().status().detail, "arm_record_voided")
+
+    def test_daemons_start_when_close_only(self):
+        import ast
+
+        init = ast.unparse(self.function("__init__", "PrototypeRunner"))
+        self.assertIn("arm_status = arm_gate.current_status()", init)
+        self.assertIn("not (arm_status.armed or arm_status.close_only)", init)
+        self.assertIn("self.synthetic_stop_daemon = self.build_synthetic_stop_daemon()", init)
+
+    def test_health_degraded_when_protection_enabled_and_disarmed(self):
+        import ast
+
+        init = ast.unparse(self.function("__init__", "PrototypeRunner"))
+        disarmed = init.split("not (arm_status.armed or arm_status.close_only)")[1].split("elif")[0]
+        self.assertIn("self.state.synthetic_stops_required = True", disarmed)
+        self.assertIn("self.state.synthetic_stops_detail = 'disarmed'", disarmed)
+        health = ast.unparse(self.function("build_health_payload"))
+        self.assertIn("state.synthetic_stops_required and (not state.synthetic_stops_armed)", health)
+        start = ast.unparse(self.function("start_synthetic_stop_thread", "PrototypeRunner"))
+        self.assertIn("self.state.synthetic_stops_detail != 'disarmed'", start)
+        block = ast.unparse(self.function("arm_health_block"))
+        self.assertIn("arm_gate.current_observe()", block)
+        heartbeat = ast.unparse(self.function("record_arm_state", "PrototypeRunner"))
+        self.assertIn("'expires_at'", heartbeat)
+        self.assertIn("'close_only'", heartbeat)
+
+
+class RigScriptTests(unittest.TestCase):
+    """scripts/nautilus-arm.sh with stub ssh and omp-approve that record their argv."""
+
+    SCRIPT = RUNTIME / "scripts" / "nautilus-arm.sh"
+    REASON = """weekly arm "quoted" and 'single' $HOME; spaces"""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.log = self.tmp / "log"
+        bin_dir = self.tmp / "bin"
+        bin_dir.mkdir()
+        (bin_dir / "ssh").write_text(
+            "#!/bin/sh\n"
+            'python3 -c \'import json, os, sys; open(os.environ["STUB_LOG"], "a").write(json.dumps(sys.argv[1:]) + "\\n")\' "$@"\n'
+            'case "$2" in\n'
+            '  *vertex_arm_signer.py*) exit "${SIGNER_EXIT:-0}" ;;\n'
+            '  *"arm_cli status"*) printf \'{"image_version":"img+0123"}\\n\' ;;\n'
+            "esac\n"
+        )
+        (bin_dir / "omp-approve").write_text(
+            "#!/bin/sh\n" 'python3 -c \'import json, os, sys; open(os.environ["STUB_LOG"], "a").write(json.dumps(sys.argv[1:]) + "\\n")\' "$@"\n'
+        )
+        for name in ("ssh", "omp-approve"):
+            (bin_dir / name).chmod(0o755)
+        self.env = {"PATH": f"{bin_dir}:{os.environ['PATH']}", "STUB_LOG": str(self.log), "HOME": str(self.tmp)}
+
+    def run_script(self, *args, **env):
+        return subprocess.run(["bash", str(self.SCRIPT), *args], env={**self.env, **env},
+                              capture_output=True, text=True, timeout=30, check=False)
+
+    def calls(self):
+        if not self.log.exists():
+            return []
+        return [json.loads(line) for line in self.log.read_text().splitlines()]
+
+    @staticmethod
+    def shell_words(text):
+        out = subprocess.run(["bash", "-c", 'eval "set -- $1"; printf "%s\\0" "$@"', "_", text],
+                             capture_output=True, text=True, check=True).stdout
+        return out.split("\0")[:-1]
+
+    def test_arm_runs_the_signer_only_through_omp_approve(self):
+        result = self.run_script("arm", "--reason", self.REASON)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        calls = self.calls()
+        approve = [c for c in self.calls() if c and c[0] == "--reason"][0]
+        self.assertIn("The arm lasts 7 days.", approve[1])
+        self.assertIn(f"Reason: {self.REASON}", approve[1])
+        exact = approve[-1]
+        ssh_words = self.shell_words(exact)
+        self.assertEqual(ssh_words[:2], ["ssh", "quantvps"])
+        signer = self.shell_words(ssh_words[2])
+        self.assertEqual(signer, ["/usr/bin/python3", "-I", "-W", "ignore",
+                                  "/opt/vertex-ibkr-recovery/vertex_arm_signer.py", "arm", "--by", "owner-cli",
+                                  "--reason", self.REASON, "--confirm-image-version", "img+0123", "--json"])
+        self.assertTrue(calls)
+        self.assertFalse([c for c in self.calls() if len(c) > 1 and "vertex_arm_signer.py" in c[1]])
+
+    def test_arm_refused_without_omp_approve(self):
+        os.remove(self.tmp / "bin" / "omp-approve")
+        result = self.run_script("arm", "--reason", self.REASON, NAUTILUS_ARM_OMP_APPROVE="no-such-approve")
+        self.assertEqual(result.returncode, 2)
+        self.assertFalse([c for c in self.calls() if len(c) > 1 and "vertex_arm_signer.py" in c[1]])
+
+    def test_disarm_runs_the_signer(self):
+        result = self.run_script("disarm", "--reason", self.REASON)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        calls = self.calls()
+        self.assertEqual(len(calls), 1)
+        signer = self.shell_words(calls[0][1])
+        self.assertEqual(signer[5:], ["disarm", "--by", "owner-cli", "--reason", self.REASON, "--json"])
+        self.run_script("disarm")
+        self.assertIn("Disarmed from the rig command line", self.shell_words(self.calls()[-1][1]))
+
+    def test_disarm_falls_back_to_the_node(self):
+        result = self.run_script("disarm", "--reason", self.REASON, SIGNER_EXIT="3")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("disarming inside the node instead", result.stderr)
+        fallback = self.calls()[-1][1]
+        self.assertIn("python -m nautilus.arm_cli disarm", fallback)
+        words = self.shell_words(fallback.split("nautilus.arm_cli", 1)[1])
+        self.assertEqual(words, ["disarm", "--by", "owner-cli", "--reason", self.REASON, "--json"])
+        source = self.SCRIPT.read_text()
+        self.assertNotIn("HOST_AUDIT", source)
+        self.assertNotIn("data/nautilus/ARMED", source)
 
 
 class HostConfigTests(unittest.TestCase):

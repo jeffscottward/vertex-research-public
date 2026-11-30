@@ -5,21 +5,21 @@
 #   scripts/nautilus-arm.sh disarm [--reason TEXT]
 #   scripts/nautilus-arm.sh arm --reason TEXT
 #
-# status and disarm run directly. arm never runs directly: it sends the exact
-# command to omp-approve, and the command runs only after the owner presses
-# Approve. Without omp-approve the script refuses to arm.
+# arm and disarm run the host arm signer as root over ssh. status and disarm
+# run directly. arm never runs directly: it sends the exact command to
+# omp-approve, and the command runs only after the owner presses Approve.
+# Without omp-approve the script refuses to arm. An arm lasts 7 days; arming
+# while armed renews the record for 7 days.
 set -Eeuo pipefail
 
 HOST="${NAUTILUS_ARM_SSH_HOST:-quantvps}"
 ACTOR="${NAUTILUS_ARM_ACTOR:-owner-cli}"
 OMP_APPROVE="${NAUTILUS_ARM_OMP_APPROVE:-omp-approve}"
 FIND_CONTAINER='docker ps -q --filter label=com.docker.compose.project=ibkr-nautilus-exec-node --filter label=com.docker.compose.service=nautilus-trader --filter label=com.docker.compose.oneoff=False'
-# Host fallback for disarm when the container is stopped or restarting.
-HOST_ARMED='/opt/vertex-exec-node/data/nautilus/ARMED'
-HOST_AUDIT='/opt/vertex-exec-node/data/nautilus/arm-audit.jsonl'
+SIGNER='/usr/bin/python3 -I -W ignore /opt/vertex-ibkr-recovery/vertex_arm_signer.py'
 
 usage() {
-  sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//' >&2
+  sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//' >&2
 }
 
 remote_cli() {
@@ -29,6 +29,15 @@ remote_cli() {
     args+=" $(printf '%q' "${arg}")"
   done
   printf 'docker exec "$(%s)" python -m nautilus.arm_cli%s' "${FIND_CONTAINER}" "${args}"
+}
+
+signer_cmd() {
+  local args=""
+  local arg
+  for arg in "$@"; do
+    args+=" $(printf '%q' "${arg}")"
+  done
+  printf '%s%s' "${SIGNER}" "${args}"
 }
 
 command="${1:-}"
@@ -61,10 +70,10 @@ case "${command}" in
     ssh "${HOST}" "$(remote_cli status --json)"
     ;;
   disarm)
-    if ! ssh "${HOST}" "$(remote_cli disarm --by "${ACTOR}" --reason "${reason}" --json)"; then
-      printf 'Container disarm failed; removing the arm record on the host instead.\n' >&2
-      ssh "${HOST}" "rm -f ${HOST_ARMED} && printf '%s\\n' '{\"schema\":\"nautilus-arm-audit-v1\",\"event\":\"disarmed\",\"actor\":\"${ACTOR}\",\"via\":\"host-fallback\"}' >> ${HOST_AUDIT} && { chown 10001:10001 ${HOST_AUDIT} 2>/dev/null || true; } && test ! -e ${HOST_ARMED}"
-      printf '{"state":"disarmed","detail":"host_fallback"}\n'
+    [[ -n "${reason}" ]] || reason="Disarmed from the rig command line"
+    if ! ssh "${HOST}" "$(signer_cmd disarm --by "${ACTOR}" --reason "${reason}" --json)"; then
+      printf 'Host signer disarm failed; disarming inside the node instead.\n' >&2
+      ssh "${HOST}" "$(remote_cli disarm --by "${ACTOR}" --reason "${reason}" --json)"
     fi
     ;;
   arm)
@@ -74,14 +83,14 @@ case "${command}" in
     }
     status_json="$(ssh "${HOST}" "$(remote_cli status --json)")"
     version="$(python3 -c 'import json,sys; print(json.loads(sys.stdin.read())["image_version"])' <<<"${status_json}")"
-    remote="$(remote_cli arm --by "${ACTOR}" --reason "${reason}" --confirm-image-version "${version}" --json)"
+    remote="$(signer_cmd arm --by "${ACTOR}" --reason "${reason}" --confirm-image-version "${version}" --json)"
     exact="ssh ${HOST} $(printf '%q' "${remote}")"
     if ! command -v "${OMP_APPROVE}" >/dev/null 2>&1; then
       printf 'Refused: omp-approve is not available here. Arming needs the owner Approve button.\n' >&2
       printf 'Exact command for omp-approve:\n%s\n' "${exact}" >&2
       exit 2
     fi
-    "${OMP_APPROVE}" --reason "Arm the Nautilus node (it may submit live orders). Version ${version}. Reason: ${reason}" --wait -- "${exact}"
+    "${OMP_APPROVE}" --reason "Arm the Nautilus node (it may submit live orders). Version ${version}. Reason: ${reason} The arm lasts 7 days." --wait -- "${exact}"
     ;;
   *)
     usage

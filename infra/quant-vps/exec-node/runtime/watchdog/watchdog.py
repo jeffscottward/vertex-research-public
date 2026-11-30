@@ -16,6 +16,8 @@ from pathlib import Path
 from typing import Any, Callable
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
+from watchdog.arm_record_common import format_utc, kill_switch_present, raise_void_mark
+
 
 SENSITIVE_KEY_PARTS = (
     "account",
@@ -179,9 +181,10 @@ class WatchdogConfig:
     socket_timeout_seconds: float = 3.0
     log_dir: Path = Path("./data/nautilus/logs")
     kill_switch_path: Path = Path("./data/KILL_SWITCH")
-    # The Nautilus owner arm record. A kill switch deletes it, so removing the
-    # kill switch never re-arms the node without the owner.
-    nautilus_armed_path: Path = Path("./data/nautilus/ARMED")
+    # The watchdog void mark of the signed arm record. While the kill switch
+    # exists the watchdog raises it to now, so removing the kill switch never
+    # re-arms the node. The watchdog never reads or deletes an arm record.
+    arm_void_mark_path: Path = Path("./arm-state/watchdog/VOID_BEFORE")
     create_kill_switch_on_critical: bool = False
     kill_switch_failure_threshold: int = 6
     redis_url: str = "redis://redis:6379/0"
@@ -251,7 +254,9 @@ class WatchdogConfig:
             socket_timeout_seconds=max(0.1, float(value("WATCHDOG_SOCKET_TIMEOUT_SECONDS", 3))),
             log_dir=Path(str(value("WATCHDOG_LOG_DIR", value("NAUTILUS_LOG_DIR", "./data/nautilus/logs")))),
             kill_switch_path=Path(str(value("KILL_SWITCH_PATH", "./data/KILL_SWITCH"))),
-            nautilus_armed_path=Path(str(value("NAUTILUS_ARMED_PATH", "./data/nautilus/ARMED"))),
+            arm_void_mark_path=Path(
+                str(value("NAUTILUS_ARM_WATCHDOG_VOID_PATH", "./arm-state/watchdog/VOID_BEFORE"))
+            ),
             create_kill_switch_on_critical=kill_switch_on_failure,
             kill_switch_failure_threshold=max(
                 failure_threshold,
@@ -468,11 +473,14 @@ class WatchdogService:
         config: WatchdogConfig,
         docker_manager: DockerManager | None = None,
         monotonic: Callable[[], float] = time.monotonic,
+        wall_clock: Callable[[], float] = time.time,
     ) -> None:
         self.config = config
         self.state = WatchdogState()
         self.docker_manager = docker_manager or DockerManager(config)
         self.monotonic = monotonic
+        self.wall_clock = wall_clock
+        self._void_mark_episode = False
         self.lock = threading.Lock()
         self.last_status_log_at = 0.0
 
@@ -707,20 +715,24 @@ class WatchdogService:
     def maybe_restart_ib_gateway(self, reason: str) -> None:
         self.maybe_restart_service("ib-gateway", reason, self.docker_manager.restart_ib_gateway)
 
-    def clear_arm_record_on_kill_switch(self) -> None:
-        """While the kill switch exists, the owner arm record must not exist."""
-        if not self.config.kill_switch_path.exists():
+    def advance_arm_void_mark_on_kill_switch(self) -> None:
+        """While the kill switch exists, raise the watchdog void mark to now.
+
+        Every arm record issued so far stays void after the kill switch is
+        removed. An unreadable own mark is replaced.
+        """
+        observed = int(self.wall_clock())  # taken before the kill-switch check
+        if not kill_switch_present(self.config.kill_switch_path):
+            self._void_mark_episode = False
             return
         try:
-            self.config.nautilus_armed_path.unlink()
-        except FileNotFoundError:
-            return
+            written = raise_void_mark(self.config.arm_void_mark_path, observed, now=observed)
         except OSError as exc:
-            self.log_event({"event": "arm_record_clear_failed", "detail": safe_detail(exc)})
+            self.log_event({"event": "arm_void_mark_write_failed", "detail": safe_detail(exc)})
             return
-        self.log_event(
-            {"event": "arm_record_cleared_by_kill_switch", "path": str(self.config.nautilus_armed_path)}
-        )
+        if written and not self._void_mark_episode:
+            self._void_mark_episode = True
+            self.log_event({"event": "arm_void_mark_advanced", "void_before": format_utc(observed)})
 
     def maybe_create_kill_switch(self) -> None:
         if not self.config.create_kill_switch_on_critical:
@@ -792,7 +804,7 @@ class WatchdogService:
                 self.maybe_restart_ib_gateway("ib_gateway_api_failed")
 
             self.maybe_create_kill_switch()
-            self.clear_arm_record_on_kill_switch()
+            self.advance_arm_void_mark_on_kill_switch()
 
             summary = self.status_payload()
             now = self.monotonic()
