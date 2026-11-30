@@ -48,7 +48,8 @@ test("the sector rotation page reports a map that is not yet collected", async (
   await expect(
     page.getByRole("cell", { exact: true, name: "Technology" })
   ).toBeVisible();
-  await expect(rotationMap.getByRole("alert")).toHaveCount(0);
+  // Page-wide: a failure on any card (the breadth calendar included) fails this check.
+  await expect(page.getByRole("alert")).toHaveCount(0);
   // Settings are kept in the URL and restored on reload.
   await expect(page).toHaveURL(/[?&]timeframe=daily/u);
   await page.getByLabel("Tail length").selectOption("20");
