@@ -5,7 +5,8 @@ import { z } from "zod";
 // Nautilus node runs 24/7 and is DISARMED by default. Arming is an explicit owner action: the owner's
 // password, a typed reason and this exact statement, with an audit record before and after. Disarm is
 // one click, no password. Source: the QuantVPS recovery bridge (VERTEX_IBKR_RECOVERY_URL, same token),
-// routes /nautilus/status|arm|disarm. The bridge runs only the vertex-quant arm CLI in the node container.
+// routes /nautilus/status|arm|disarm. The bridge runs the host arm signer for arm and disarm and the
+// node arm CLI for status. A signed arm record lasts 7 days; void marks end it earlier.
 
 export const NAUTILUS_ARM_STATEMENT =
   "I arm the Nautilus node; it may submit live orders." as const;
@@ -49,6 +50,10 @@ export const NAUTILUS_ARM_DETAILS = [
   "invalid_arm_record",
   "image_version_changed",
   "kill_switch_active",
+  "arm_record_expired",
+  "arm_record_voided",
+  "void_mark_unreadable",
+  "arm_signature_unchecked",
 ] as const;
 
 const isoTime = z.string().max(40);
@@ -58,7 +63,10 @@ export const NautilusArmStateSchema = z
     armed: z.boolean(),
     armedAt: isoTime.nullable(),
     armedBy: z.string().max(64).nullable(),
+    closeOnly: z.boolean().optional(),
     detail: z.enum(NAUTILUS_ARM_DETAILS),
+    // Optional so this app still reads a bridge without the signed arm record.
+    expiresAt: isoTime.nullable().optional(),
     imageVersion: z.string().max(64),
     killSwitchActive: z.boolean(),
     reason: z.string().max(NAUTILUS_ARM_REASON_MAX).nullable(),

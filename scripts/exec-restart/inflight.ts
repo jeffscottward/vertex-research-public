@@ -76,23 +76,29 @@ const blocked = (name: string, error: string): CheckResult => ({
 
 const ArmStatusSchema = z.object({
   armed: z.boolean(),
+  detail: z.string().max(40).optional(),
+  expires_at: z.string().max(40).nullable().optional(),
   kill_switch_active: z.boolean(),
   schema: z.literal("vertex-exec-arm-read-v1"),
 });
+
+const armNote = (arm: z.infer<typeof ArmStatusSchema>): string => {
+  const kill = `kill switch ${arm.kill_switch_active ? "on" : "off"}`;
+  if (arm.armed)
+    return typeof arm.expires_at === "string"
+      ? `node ARMED until ${arm.expires_at}, ${kill}`
+      : `node ARMED, ${kill}`;
+  return arm.detail === undefined
+    ? `node disarmed, ${kill}`
+    : `node disarmed (${arm.detail}), ${kill}`;
+};
 
 /** Engine state: the Nautilus arm gate answers. Arming itself never blocks and is never changed. */
 export const checkEngineState = (output: ProbeOutput): CheckResult => {
   const name = "engine state (arm record read)";
   const result = parseJson(name, output, ArmStatusSchema);
   if (!result.ok) return blocked(name, result.error);
-  const { armed, kill_switch_active: kill } = result.value;
-  return {
-    blocking: [],
-    name,
-    notes: [
-      `node ${armed ? "ARMED" : "disarmed"}, kill switch ${kill ? "on" : "off"}`,
-    ],
-  };
+  return { blocking: [], name, notes: [armNote(result.value)] };
 };
 
 const IdText = z.union([z.string(), z.number()]).transform(String);
