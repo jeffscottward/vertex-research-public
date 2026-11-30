@@ -61,10 +61,21 @@ the last `Login has completed` was 6,000 lines from the end (a `--tail 4000` rea
 
 A test fails on any other docker verb, any other subprocess/`os.system`/exec call, or strings such as
 `nautilus`, `placeOrder`, `compose up` outside docstrings and comments. The one exception is the Nautilus arm
-switch (owner decision 2026-10-30, see SCHEMA.md): `docker exec <node container id> python -m nautilus.arm_cli`
-in exactly three forms (status, arm, disarm), built only by `nautilus_exec_argv` and checked again by
-`is_nautilus_exec` before `nautilus_cli_run` runs it. The scan allows only that list and a fixed set of string
-constants; the tests prove that every other exec argv is refused before any process starts.
+switch (owner decision 2026-10-30, see SCHEMA.md):
+
+- status: `docker exec <node container id> python -m nautilus.arm_cli status --json`, built only by
+  `nautilus_exec_argv` and checked again by `is_nautilus_exec` before `nautilus_cli_run` runs it;
+- arm and disarm: the host arm signer (`/usr/bin/python3 -I -W ignore
+  /opt/vertex-ibkr-recovery/vertex_arm_signer.py arm|disarm ... --json`, timeout 12 s), built by `signer_argv`
+  and checked again by `is_signer_argv` before `signer_run` runs it. The signer is the only writer of the signed
+  arm record (`/opt/vertex-exec-node/arm/ARMED`, 7-day lifetime); disarm works while the node is stopped.
+
+The scan allows only those calls and a fixed set of string constants; the tests prove that every other exec or
+signer argv is refused before any process starts.
+
+Host-side stop: to stop the node from the host, run the signer `disarm`
+(`/usr/bin/python3 -I -W ignore /opt/vertex-ibkr-recovery/vertex_arm_signer.py disarm --by <actor> --reason
+<text> --json` as root); it voids the record at once.
 
 ## Gateway login state
 
@@ -141,16 +152,20 @@ the token and never script output beyond the 200-char detail.
 
 ## Test
 
-    python3 infra/quant-vps/recovery/test_vertex_ibkr_recovery.py
+    cd infra/quant-vps/recovery && python3 -B -I -W ignore test_vertex_ibkr_recovery.py
 
-No docker, no real script, no network beyond a loopback test server.
+No docker, no real script, no real signer, no network beyond a loopback test server.
 
 ## Deploy
 
 The rig-side deployer substitutes `__TS__` and the base64 payloads `__SERVICE_PY__`
 (`vertex_ibkr_recovery.py`), `__TEST_PY__` (`test_vertex_ibkr_recovery.py`), `__UNIT__`
-(`vertex-ibkr-recovery.service`) and `__TAILCADDY__` (`../status/Caddyfile.tailnet`) into
-`install-recovery.sh` and runs it as root over SSH. The installer runs the tests with the VPS python3, prints
+(`vertex-ibkr-recovery.service`), `__TAILCADDY__` (`../status/Caddyfile.tailnet`), `__SIGNER_PY__`
+(`vertex_arm_signer.py`), `__SIGNER_COMMON_PY__` (`arm_record_common.py`) and `__SIGNER_TEST_PY__`
+(`test_vertex_arm_signer.py`) into `install-recovery.sh` and runs it as root over SSH. It needs
+`/usr/bin/openssl`. The installer runs the bridge tests and the signer tests (as root, with the host python3 and
+openssl) and installs nothing when either fails. It backs up a previous signer into the rollback directory and
+installs the three signer files with mode 644; it never runs the signer (no `init-key`, `arm` or `disarm`). It prints
 `script env-file overrides: none|<keys>` and `script env-file bash-source: ok|FAILED`,
 validates the Caddy config, and stops with exit code 4 (nothing installed) when the deployed
 `Caddyfile.tailnet` differs from the staged one outside the recovery block, so routes added by other sessions are
@@ -169,6 +184,9 @@ The installer prints `rollback=/opt/vertex-ibkr-recovery/rollback-<ts>`. On the 
     systemctl daemon-reload
     cat <rollback>/Caddyfile.tailnet.before > /opt/vertex-status/Caddyfile.tailnet
     docker exec vertex-status-tailnet caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile --address unix//tmp/caddy-admin.sock
+
+To restore a previous service or signer, copy `vertex_ibkr_recovery.py`, `vertex_arm_signer.py`,
+`arm_record_common.py` and their tests from `<rollback>` to `/opt/vertex-ibkr-recovery` and restart the unit.
 
 `/opt/vertex-ibkr-recovery/token.env` and `/var/lib/vertex-ibkr-recovery` (state, run logs) stay; remove them
 by hand if the service is retired.
