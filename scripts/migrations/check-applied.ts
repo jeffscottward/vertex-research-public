@@ -15,6 +15,13 @@ const TAG_PATTERN = /^\d{4}_[a-z0-9_]+$/u;
 const SAFE_CHECK_LITERAL = /^[A-Za-z0-9_.^=:@/-]{1,80}$/u;
 const PG_MAX_IDENT_BYTES = 63;
 const APP_ROLE = "vertex_research";
+/**
+ * The least-privilege login of the QuantVPS web app (roadmap P0-2). When it exists, its data
+ * privileges on every public table must equal those of APP_ROLE; infra/quantvps/web-db-role.sql
+ * copies them after a migration.
+ */
+const WEB_ROLE = "vertex_web";
+const DATA_PRIVILEGES = ["SELECT", "INSERT", "UPDATE", "DELETE"] as const;
 const MAX_REASONS_PER_MIGRATION = 4;
 
 export const EXIT_APPLIED = 0;
@@ -114,7 +121,14 @@ FROM (
   WHERE ns.nspname = 'public'
     AND NOT tg.tgisinternal
   UNION ALL
-  SELECT 10 AS ord, '@@END'::text AS kind, ''::text AS a, ''::text AS b, ''::text AS c
+  SELECT 10 AS ord, 'W'::text AS kind, tbl.tablename::text AS a, priv.p::text AS b, ''::text AS c
+  FROM pg_catalog.pg_roles r
+  JOIN pg_catalog.pg_tables tbl ON tbl.schemaname = 'public'
+  CROSS JOIN (VALUES ('SELECT'), ('INSERT'), ('UPDATE'), ('DELETE')) AS priv(p)
+  WHERE r.rolname = '${WEB_ROLE}'
+    AND has_table_privilege(r.oid, format('%I.%I', 'public', tbl.tablename), priv.p)
+  UNION ALL
+  SELECT 11 AS ord, '@@END'::text AS kind, ''::text AS a, ''::text AS b, ''::text AS c
 ) snapshot
 ORDER BY ord, a, b;`;
 
@@ -135,6 +149,7 @@ export function makeTriggerKey(table: string, trigger: string): string {
 
 export interface DatabaseSnapshot {
   readonly appGrants: ReadonlySet<string>;
+  readonly webGrants: ReadonlySet<string>;
   readonly columns: ReadonlyMap<string, string>;
   readonly constraints: ReadonlyMap<string, string>;
   readonly functions: ReadonlySet<string>;
@@ -160,6 +175,8 @@ export interface MigrationCheckReport {
   readonly missing: readonly MissingMigration[];
   readonly ok: boolean;
   readonly structuralCount: number;
+  /** checkWebRoleParity lines; the deploy refuses until web-db-role.sql has copied the privileges. */
+  readonly webRoleProblems: readonly string[];
 }
 
 export type GitRunner = (
@@ -219,6 +236,7 @@ interface ExtractionState extends MigrationExpectations {
 
 interface MutableSnapshot {
   readonly appGrants: Set<string>;
+  readonly webGrants: Set<string>;
   readonly columns: Map<string, string>;
   readonly constraints: Map<string, string>;
   readonly functions: Set<string>;
@@ -976,30 +994,34 @@ function applyTriggerRecord(
   return null;
 }
 
+// Snapshot record kinds that carry one name in column a.
+const NAME_RECORD_SETS = {
+  F: "functions",
+  H: "ledgerHashes",
+  I: "indexes",
+  R: "roles",
+  T: "tables",
+} as const;
+
+function isNameRecordKind(kind: string): kind is keyof typeof NAME_RECORD_SETS {
+  return Object.hasOwn(NAME_RECORD_SETS, kind);
+}
+
 function applySnapshotRecord(
   line: string,
   snap: MutableSnapshot
 ): string | null {
   const [kind = "", a = "", b = "", c = ""] = line.split("\t");
+  if (isNameRecordKind(kind)) {
+    if (a) {
+      snap[NAME_RECORD_SETS[kind]].add(a);
+    }
+    return null;
+  }
   switch (kind) {
-    case "H":
-      if (a) {
-        snap.ledgerHashes.add(a);
-      }
-      return null;
-    case "T":
-      if (a) {
-        snap.tables.add(a);
-      }
-      return null;
     case "C":
       if (a && b) {
         snap.columns.set(`${a}.${b}`, c);
-      }
-      return null;
-    case "I":
-      if (a) {
-        snap.indexes.add(a);
       }
       return null;
     case "K":
@@ -1007,19 +1029,10 @@ function applySnapshotRecord(
         snap.constraints.set(`${a}.${b}`, c);
       }
       return null;
-    case "R":
-      if (a) {
-        snap.roles.add(a);
-      }
-      return null;
     case "G":
+    case "W":
       if (a && b) {
-        snap.appGrants.add(`${a}:${b}`);
-      }
-      return null;
-    case "F":
-      if (a) {
-        snap.functions.add(a);
+        (kind === "G" ? snap.appGrants : snap.webGrants).add(`${a}:${b}`);
       }
       return null;
     case "TR":
@@ -1044,6 +1057,7 @@ export function parsePostgresSnapshot(raw: string): SnapshotParseResult {
 
   const snap: MutableSnapshot = {
     appGrants: new Set(),
+    webGrants: new Set(),
     columns: new Map(),
     constraints: new Map(),
     functions: new Set(),
@@ -1178,6 +1192,37 @@ function checkAppGrants(
   }
 }
 
+/** One line per public table where WEB_ROLE's data privileges differ from APP_ROLE's. */
+export function checkWebRoleParity(snapshot: DatabaseSnapshot): string[] {
+  if (!snapshot.roles.has(WEB_ROLE)) {
+    return [];
+  }
+  const problems: string[] = [];
+  for (const table of [...snapshot.tables].sort()) {
+    const missing = DATA_PRIVILEGES.filter(
+      (priv) =>
+        snapshot.appGrants.has(`${table}:${priv}`) &&
+        !snapshot.webGrants.has(`${table}:${priv}`)
+    );
+    const extra = DATA_PRIVILEGES.filter(
+      (priv) =>
+        snapshot.webGrants.has(`${table}:${priv}`) &&
+        !snapshot.appGrants.has(`${table}:${priv}`)
+    );
+    if (missing.length > 0 || extra.length > 0) {
+      problems.push(
+        `${table}: ${[
+          missing.length > 0 ? `missing ${missing.join(", ")}` : "",
+          extra.length > 0 ? `extra ${extra.join(", ")}` : "",
+        ]
+          .filter(Boolean)
+          .join("; ")}`
+      );
+    }
+  }
+  return problems;
+}
+
 function checkFunctionsAndTriggers(
   expectations: MigrationExpectations,
   snapshot: DatabaseSnapshot,
@@ -1257,12 +1302,14 @@ export function checkAppliedMigrations(
     }
   }
 
+  const webRoleProblems = checkWebRoleParity(snapshot);
   return {
     checkedCount: migrations.length,
     ledgerCount,
     missing,
-    ok: missing.length === 0,
+    ok: missing.length === 0 && webRoleProblems.length === 0,
     structuralCount: structuralTags.size,
+    webRoleProblems,
   };
 }
 
@@ -1442,14 +1489,30 @@ export function runMigrationCheckCli(
     return EXIT_APPLIED;
   }
 
-  deps.stdout(
-    `${report.missing.length} build migration(s) not applied on prod:`
-  );
+  if (report.missing.length > 0) {
+    deps.stdout(
+      `${report.missing.length} build migration(s) not applied on prod:`
+    );
+  }
   for (const item of report.missing) {
     const shown = item.reasons.slice(0, MAX_REASONS_PER_MIGRATION);
     const extra = item.reasons.length - shown.length;
     const suffix = extra > 0 ? ` (+${extra} more)` : "";
     deps.stdout(`  - ${item.tag}: ${shown.join("; ")}${suffix}`);
+  }
+  if (report.webRoleProblems.length > 0) {
+    deps.stdout(
+      `${WEB_ROLE} privileges differ from ${APP_ROLE} on ${report.webRoleProblems.length} table(s); run infra/quantvps/web-db-role.sql as postgres:`
+    );
+    const shown = report.webRoleProblems.slice(0, MAX_REASONS_PER_MIGRATION);
+    for (const line of shown) {
+      deps.stdout(`  - ${line}`);
+    }
+    if (report.webRoleProblems.length > shown.length) {
+      deps.stdout(
+        `  (+${report.webRoleProblems.length - shown.length} more tables)`
+      );
+    }
   }
   return EXIT_UNAPPLIED;
 }

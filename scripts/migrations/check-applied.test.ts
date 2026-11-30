@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   checkAppliedMigrations,
+  checkWebRoleParity,
   type DatabaseSnapshot,
   defaultRunGit,
   EXIT_APPLIED,
@@ -37,6 +38,7 @@ const emptySnapshot = (): DatabaseSnapshot => ({
   roles: new Set(),
   tables: new Set(),
   triggers: new Map(),
+  webGrants: new Set(),
 });
 
 const buildSnapshot = (
@@ -50,6 +52,7 @@ const buildSnapshot = (
     roles: string[];
     tables: string[];
     triggers: [string, SnapshotTrigger][];
+    webGrants: string[];
   }>
 ): DatabaseSnapshot => ({
   appGrants: new Set(overrides.appGrants ?? []),
@@ -61,6 +64,7 @@ const buildSnapshot = (
   roles: new Set(overrides.roles ?? []),
   tables: new Set(overrides.tables ?? []),
   triggers: new Map(overrides.triggers ?? []),
+  webGrants: new Set(overrides.webGrants ?? []),
 });
 
 describe("SQL and identifier helpers", () => {
@@ -544,6 +548,8 @@ describe("parsePostgresSnapshot", () => {
       "R\t\t\t",
       "G\tresearch_screen_rows\tSELECT\t",
       "G\t\t\t",
+      "W\tresearch_screen_rows\tINSERT\t",
+      "W\t\t\t",
       "F\tjev_verdict_log_reject_mutation\t\t",
       "F\tfn_space \t\t",
       "F\t\t\t",
@@ -575,6 +581,9 @@ describe("parsePostgresSnapshot", () => {
     expect(parsed.snapshot.appGrants.has("research_screen_rows:SELECT")).toBe(
       true
     );
+    expect([...parsed.snapshot.webGrants]).toEqual([
+      "research_screen_rows:INSERT",
+    ]);
     expect(
       parsed.snapshot.functions.has("jev_verdict_log_reject_mutation")
     ).toBe(true);
@@ -690,6 +699,7 @@ describe("checkAppliedMigrations", () => {
       missing: [],
       ok: true,
       structuralCount: 2,
+      webRoleProblems: [],
     });
   });
 
@@ -782,6 +792,7 @@ describe("checkAppliedMigrations", () => {
       missing: [],
       ok: true,
       structuralCount: 0,
+      webRoleProblems: [],
     });
   });
 
@@ -1099,6 +1110,92 @@ describe("runMigrationCheckCli", () => {
     expect(partial.code).toBe(EXIT_UNAPPLIED);
     expect(partial.lines[1]).toBe("  - 0000_many: missing table t5");
     expect(partial.lines[1]).not.toContain("more)");
+  });
+
+  it("refuses until the web role holds exactly the data privileges of the app role", () => {
+    const fakeGit: GitRunner = (_dir, args) =>
+      args[1]?.endsWith("_journal.json")
+        ? {
+            ok: true,
+            stderr: "",
+            stdout: JSON.stringify({ entries: [{ tag: "0000_t" }] }),
+          }
+        : { ok: true, stderr: "", stdout: 'CREATE TABLE "t1" ("id" text);' };
+    const snapshot = (extra: string[]) =>
+      [
+        "@@START\t\t\t",
+        "T\tt1\t\t",
+        "C\tt1\tid\tYES",
+        "R\tvertex_research\t\t",
+        "G\tt1\tSELECT\t",
+        "G\tt1\tINSERT\t",
+        ...extra,
+        "@@END\t\t\t",
+      ].join("\n");
+    const args = ["--git-dir", "/repo", "--sha", "abc1234"];
+
+    // No web role yet: nothing to compare.
+    expect(runCli(args, snapshot([]), fakeGit).code).toBe(EXIT_APPLIED);
+    expect(
+      runCli(
+        args,
+        snapshot(["R\tvertex_web\t\t", "W\tt1\tSELECT\t", "W\tt1\tINSERT\t"]),
+        fakeGit
+      ).code
+    ).toBe(EXIT_APPLIED);
+
+    const drift = runCli(
+      args,
+      snapshot(["R\tvertex_web\t\t", "W\tt1\tSELECT\t", "W\tt1\tDELETE\t"]),
+      fakeGit
+    );
+    expect(drift.code).toBe(EXIT_UNAPPLIED);
+    expect(drift.lines).toEqual([
+      "vertex_web privileges differ from vertex_research on 1 table(s); run infra/quantvps/web-db-role.sql as postgres:",
+      "  - t1: missing INSERT; extra DELETE",
+    ]);
+  });
+
+  it("lists at most four web role tables", () => {
+    const tables = ["a", "b", "c", "d", "e"];
+    expect(
+      checkWebRoleParity(
+        buildSnapshot({
+          roles: ["vertex_web"],
+          tables,
+          appGrants: tables.map((table) => `${table}:SELECT`),
+        })
+      )
+    ).toEqual(tables.map((table) => `${table}: missing SELECT`));
+    expect(
+      checkWebRoleParity(buildSnapshot({ tables, webGrants: ["a:UPDATE"] }))
+    ).toEqual([]);
+    const lines: string[] = [];
+    runMigrationCheckCli(["--git-dir", "/repo", "--sha", "abc1234"], {
+      readStdin: () =>
+        [
+          "@@START\t\t\t",
+          "R\tvertex_web\t\t",
+          ...tables.map((table) => `W\t${table}\tUPDATE\t`),
+          ...tables.map((table) => `T\t${table}\t\t`),
+          "@@END\t\t\t",
+        ].join("\n"),
+      runGit: (_dir, gitArgs) =>
+        gitArgs[1]?.endsWith("_journal.json")
+          ? { ok: true, stderr: "", stdout: '{"entries":[]}' }
+          : { ok: true, stderr: "", stdout: "" },
+      stdout: (line) => {
+        lines.push(line);
+      },
+    });
+    expect(lines).toEqual([
+      "vertex_web privileges differ from vertex_research on 5 table(s); run infra/quantvps/web-db-role.sql as postgres:",
+      "  - a: extra UPDATE",
+      "  - b: extra UPDATE",
+      "  - c: extra UPDATE",
+      "  - d: extra UPDATE",
+      "  (+1 more tables)",
+    ]);
   });
 
   it("preserves surviving required literals across multiple CHECK constraint widenings", () => {
