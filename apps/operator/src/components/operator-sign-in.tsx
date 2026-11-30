@@ -4,7 +4,7 @@ import { createAuthClient } from "@darkfactory/auth/client";
 import { Button, Input, Label } from "@darkfactory/ui";
 import { useState } from "react";
 
-import { safeOperatorCallbackPath } from "../server/operator-environment.ts";
+import { safeOperatorCallbackPath } from "../lib/operator-callback.ts";
 
 export type OperatorSignInResult = Readonly<{
   error: unknown | null;

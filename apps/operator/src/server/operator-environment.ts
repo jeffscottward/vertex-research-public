@@ -1,5 +1,7 @@
-export const OPERATOR_APP_ORIGIN =
-  "https://operator.darkfactory.localhost" as const;
+// `safeOperatorCallbackPath` and `OPERATOR_APP_ORIGIN` live in the pure lib module
+// (../lib/operator-callback.ts) so the client sign-in component imports isomorphic code, not
+// server code (card trust-layers-checks). Import them from ../lib/operator-callback.ts directly.
+import { OPERATOR_APP_ORIGIN } from "../lib/operator-callback.ts";
 
 export const assertLocalOperatorEnvironment = (
   env: Readonly<{ APP_ENV: string }>
@@ -22,36 +24,4 @@ export const isOperatorMutationDenied = (request: Request): boolean => {
   if (request.headers.get("origin") !== OPERATOR_APP_ORIGIN) return true;
   const fetchSite = request.headers.get("sec-fetch-site");
   return fetchSite !== null && fetchSite !== "same-origin";
-};
-
-export const safeOperatorCallbackPath = (
-  value: string | null | undefined
-): string => {
-  if (
-    value === undefined ||
-    value === null ||
-    value === "/" ||
-    value.length === 0 ||
-    value.length > 2048 ||
-    !value.startsWith("/") ||
-    value.startsWith("//") ||
-    value.includes("\\") ||
-    value.includes("#") ||
-    /[\u0000-\u001f\u007f]/.test(value)
-  )
-    return "/operator";
-
-  try {
-    const parsed = new URL(value, OPERATOR_APP_ORIGIN);
-    if (
-      parsed.origin !== OPERATOR_APP_ORIGIN ||
-      (parsed.pathname !== "/operator" &&
-        !parsed.pathname.startsWith("/operator/"))
-    ) {
-      return "/operator";
-    }
-    return `${parsed.pathname}${parsed.search}`;
-  } catch {
-    return "/operator";
-  }
 };

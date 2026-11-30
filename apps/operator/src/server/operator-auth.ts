@@ -9,16 +9,13 @@ import {
   requestDatabaseCapacityResponse,
 } from "@darkfactory/db/server";
 import { selectEmailPort } from "@darkfactory/email/server";
-
-import {
-  assertLocalOperatorEnvironment,
-  OPERATOR_APP_ORIGIN,
-} from "./operator-environment.ts";
+import { OPERATOR_APP_ORIGIN } from "../lib/operator-callback.ts";
+import { assertLocalOperatorEnvironment } from "./operator-environment.ts";
 
 export interface OperatorRequestScope {
-  readonly env: ServerEnv;
-  readonly db: Database;
   readonly auth: DarkFactoryAuth;
+  readonly db: Database;
+  readonly env: ServerEnv;
 }
 
 export const createOperatorAuthForDatabase = (
@@ -29,20 +26,20 @@ export const createOperatorAuthForDatabase = (
   assertLocalOperatorEnvironment(env);
   const email = selectEmailPort({
     environment: env.APP_ENV,
-    transport: env.EMAIL_TRANSPORT,
-    resendApiKey: env.RESEND_API_KEY,
     from: env.EMAIL_FROM,
+    resendApiKey: env.RESEND_API_KEY,
+    transport: env.EMAIL_TRANSPORT,
     trustedAppOrigin: OPERATOR_APP_ORIGIN,
   });
   return createAuth({
+    baseURL: OPERATOR_APP_ORIGIN,
     database,
     email,
-    secret: env.BETTER_AUTH_SECRET,
-    baseURL: OPERATOR_APP_ORIGIN,
-    trustedOrigins: [OPERATOR_APP_ORIGIN],
-    rateLimitEnabled: env.APP_ENV !== "test",
     passwordBreachCheck: env.APP_ENV !== "test",
+    rateLimitEnabled: env.APP_ENV !== "test",
     scheduleBackgroundTask,
+    secret: env.BETTER_AUTH_SECRET,
+    trustedOrigins: [OPERATOR_APP_ORIGIN],
   });
 };
 
@@ -68,7 +65,7 @@ export const withOperatorScope = async <Result>(
   });
   try {
     const auth = createOperatorAuthForDatabase(scope.db, env, scope.schedule);
-    return await run({ env, db: scope.db, auth });
+    return await run({ auth, db: scope.db, env });
   } finally {
     await scope.finalize();
   }

@@ -1,0 +1,24 @@
+// Rule vertex/portal-effect-fetch (card trust-layers-checks).
+// A portal component must not start a data request inside useEffect. An awaited call, a .then()
+// chain or a fetch() inside the effect callback counts as a request. biome.jsonc runs this plugin
+// on portal component files (.tsx); use-*.ts data hooks may own the request and its cancellation.
+// Messages use join(): see order-state-writes.grit.
+language js
+
+or {
+  `useEffect($effect, $_)`,
+  `useEffect($effect)`,
+  `React.useEffect($effect, $_)`,
+  `React.useEffect($effect)`
+} where {
+  $effect <: contains or {
+    `fetch($...)`,
+    `await $_`,
+    `$_.then($...)`
+  },
+  register_diagnostic(span=$effect, message=join(list=[
+    "Wrong: this portal component starts a data request inside useEffect, which races, double-fetches and shows stale data.",
+
+    "Fix: load the data in the server page through oRPC and pass it as a prop, or move the request into a use-*.ts hook that cancels stale responses.",
+  ], separator="\n"), severity="error")
+}
