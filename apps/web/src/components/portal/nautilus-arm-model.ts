@@ -108,6 +108,8 @@ const DETAIL_HINT: Readonly<Record<string, string>> = {
     "A kill switch or a disarm ended this arm; arm again to trade.",
   arm_signature_unchecked:
     "The node could not check the arm signature, so it stays disarmed.",
+  gate_not_configured:
+    "The node's arm gate is not configured, so it stays disarmed; check the node image.",
   image_version_changed:
     "The arm record was for another image version; the node treats it as disarmed.",
   invalid_arm_record:

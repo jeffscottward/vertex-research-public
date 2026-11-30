@@ -54,6 +54,8 @@ export const NAUTILUS_ARM_DETAILS = [
   "arm_record_voided",
   "void_mark_unreadable",
   "arm_signature_unchecked",
+  // The node's arm gate has no configuration; the node stays disarmed.
+  "gate_not_configured",
 ] as const;
 
 const isoTime = z.string().max(40);

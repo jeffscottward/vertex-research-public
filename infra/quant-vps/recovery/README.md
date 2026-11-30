@@ -184,6 +184,11 @@ starts the unit, checks health (200, no token 401, wrong token 401), sends one `
 from the VPS itself, and checks that the protected containers and compose files did not change.
 It never runs the 2FA script.
 
+Deploy order: the web app first, then this bridge, then the node image. The new web reads both the old and the
+new bridge status (the 1.3.0 fields `expiresAt` and `closeOnly`); the old web's strict schema refuses the 1.3.0
+bridge, and the old bridge refuses the new node's details (such as `arm_record_voided`) as `cli-bad-output`. Each
+mismatch fails closed (no arm, the send gate refuses), but shows errors until the next part is deployed.
+
 ## Rollback
 
 The installer prints `rollback=/opt/vertex-ibkr-recovery/rollback-<ts>`. On the VPS:

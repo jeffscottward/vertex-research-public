@@ -372,6 +372,8 @@ describe("nautilusArmView", () => {
         "A kill switch or a disarm ended this arm; arm again to trade.",
       arm_signature_unchecked:
         "The node could not check the arm signature, so it stays disarmed.",
+      gate_not_configured:
+        "The node's arm gate is not configured, so it stays disarmed; check the node image.",
       void_mark_unreadable:
         "A void mark on the trading host cannot be read; disarm once, then arm again.",
     } as const;

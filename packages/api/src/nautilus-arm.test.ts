@@ -384,6 +384,7 @@ describe("nautilusArm.status", () => {
       "arm_record_voided",
       "void_mark_unreadable",
       "arm_signature_unchecked",
+      "gate_not_configured",
     ]) {
       routes.status = () =>
         json(upstreamStatus({ arm: { ...armState(false), detail } }));

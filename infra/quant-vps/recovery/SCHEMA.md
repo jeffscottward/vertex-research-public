@@ -234,6 +234,13 @@ Result (`vertex-nautilus-arm-result-v1`):
 `{"schema", "action": "arm|disarm", "requestId", "auditId", "arm": {...same as status...}}`. After a disarm the
 detail is `no_arm_record` or `arm_record_voided`.
 
+Deploy order (1.3.0 and the signed arm record): the web app first, then this bridge, then the node image. The new
+web reads the 1.3.0 status and the older one (`expiresAt` and `closeOnly` are optional there) and knows every
+detail above, including `gate_not_configured`. The other orders fail closed but show errors: the old web's strict
+status schema refuses the 1.3.0 fields, so every status and result reads as "does not match the expected schema"
+(a disarm still happens; the send gate refuses); the old bridge does not know the new node's details (such as
+`arm_record_voided`), so the status reads `cli-bad-output` with `arm` null.
+
 ## Logging
 
 JSON lines to stdout: `listening`, `request_started` (requestId, actorId), `request_state` (requestId, state),

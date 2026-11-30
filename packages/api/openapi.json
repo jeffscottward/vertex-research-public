@@ -147760,7 +147760,8 @@
                             "arm_record_expired",
                             "arm_record_voided",
                             "void_mark_unreadable",
-                            "arm_signature_unchecked"
+                            "arm_signature_unchecked",
+                            "gate_not_configured"
                           ],
                           "type": "string"
                         },
@@ -148322,7 +148323,8 @@
                             "arm_record_expired",
                             "arm_record_voided",
                             "void_mark_unreadable",
-                            "arm_signature_unchecked"
+                            "arm_signature_unchecked",
+                            "gate_not_configured"
                           ],
                           "type": "string"
                         },
@@ -148869,7 +148871,8 @@
                                 "arm_record_expired",
                                 "arm_record_voided",
                                 "void_mark_unreadable",
-                                "arm_signature_unchecked"
+                                "arm_signature_unchecked",
+                                "gate_not_configured"
                               ],
                               "type": "string"
                             },
