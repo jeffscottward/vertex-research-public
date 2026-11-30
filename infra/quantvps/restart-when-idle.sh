@@ -1152,7 +1152,8 @@ $BUILD_LIB
 build_back . $RT_TS"
 fi
 echo "restarting $UNIT"
-# ExecStartPre waits up to 120 s for Postgres, so the restart call gets 300 s.
+# The runner (not ExecStartPre) waits up to 120 s for Postgres, so systemctl returns at once and the
+# health check below covers that wait and the vite preview start; the restart call gets 300 s.
 restart_out="$(remote "$RESTART" 300 2>&1)"; restart_rc=$?
 [ -z "$restart_out" ] || printf '%s\n' "$restart_out"
 [ "$restart_rc" = 0 ] || echo "warning: restart command failed (exit $restart_rc); checking health"

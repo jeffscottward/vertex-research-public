@@ -80,7 +80,11 @@ The database host is swapped with `DATABASE_PROVIDER`, not a port, because every
 | `planetscale` | PlanetScale Postgres | `verify-full`, pooled PgBouncer host `*.pg.psdb.cloud` on port 6432 |
 | `hyperdrive` | Cloudflare Hyperdrive in front of any Postgres | `HYPERDRIVE` binding required; `DATABASE_URL` must be absent |
 
-Every profile also rejects `host`, `hostaddr` and `port` query overrides. The profiles live in `DATABASE_PROVIDER_PROFILES` in `packages/config/src/database.ts`. See [deploy.md](deploy.md#hyperdrive) for Hyperdrive setup.
+Every profile also rejects `host`, `hostaddr` and `port` query overrides. The profiles live in `DATABASE_PROVIDER_PROFILES` in `packages/config/src/database.ts`.
+
+Production also refuses a `DATABASE_URL` that logs in as `postgres` (also PlanetScale's `postgres.<branch>`) or as a role listed in `DATABASE_PRIVILEGED_ROLES`. Name the roles that own or administer the database there, and connect with a role that has only data privileges. On Cloudflare, set `DATABASE_PRIVILEGED_ROLES` both as a Worker var (the runtime check) and in the deploy shell (the deploy check).
+
+The self-hosted profile (`SELF_HOSTED_DATABASE_PROFILE`) applies only to the QuantVPS runner: with `DATABASE_SELF_HOSTED_ENDPOINT` (one loopback address and port), the runner-only `VERTEX_SELF_HOSTED_ORIGIN` binding and a nonempty `DATABASE_PRIVILEGED_ROLES`, production accepts that exact loopback endpoint without `sslmode=verify-full`, the port rule or `DATABASE_ALLOWED_HOSTS`. The Cloudflare deploy check refuses both self-hosted settings. See [deploy.md](deploy.md#hyperdrive) for Hyperdrive setup.
 
 ## Roadmap: capability candidates
 

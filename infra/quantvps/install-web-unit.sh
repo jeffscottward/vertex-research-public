@@ -126,6 +126,9 @@ case "${1:-}" in
 esac
 
 # Install only the committed unit: a local edit must not reach the host.
+if [ "${VERTEX_WEB_UNIT_ALLOW_DIRTY:-}" = 1 ]; then
+  echo "WARNING: VERTEX_WEB_UNIT_ALLOW_DIRTY=1: the unit file is not checked against HEAD (tests only)" >&2
+fi
 if [ "$mode" != rollback ] && [ "${VERTEX_WEB_UNIT_ALLOW_DIRTY:-}" != 1 ] &&
   ! git -C "$here" diff --quiet HEAD -- vertex-web.service; then
   echo "NOT INSTALLED: infra/quantvps/vertex-web.service differs from HEAD; commit it first" >&2

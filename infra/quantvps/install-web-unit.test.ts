@@ -240,6 +240,63 @@ describe("install-web-unit.sh", () => {
     );
   });
 
+  it("exits 4 when the daemon-reload fails after the install", () => {
+    const host = fakeHost();
+    executable(join(host.base, "systemctl"), "exit 1");
+    const result = run([], host);
+    expect(result.status).toBe(4);
+    expect(result.unit).toBe(committedUnit);
+  });
+
+  it("refuses a unit file that differs from HEAD unless the test override is set", () => {
+    const host = fakeHost();
+    const repo = join(host.base, "repo");
+    mkdirSync(repo);
+    for (const name of ["install-web-unit.sh", "vertex-web.service"])
+      writeFileSync(join(repo, name), readFileSync(join(script, "..", name)));
+    const git = (...args: string[]) =>
+      spawnSync("git", ["-C", repo, ...args], {
+        encoding: "utf8",
+        env: {
+          ...process.env,
+          GIT_AUTHOR_NAME: "t",
+          GIT_AUTHOR_EMAIL: "t@example.test",
+          GIT_COMMITTER_NAME: "t",
+          GIT_COMMITTER_EMAIL: "t@example.test",
+          GIT_CONFIG_GLOBAL: "/dev/null",
+          GIT_CONFIG_NOSYSTEM: "1",
+        },
+      });
+    git("init", "-q");
+    git("add", ".");
+    git("commit", "-q", "-m", "unit");
+    writeFileSync(
+      join(repo, "vertex-web.service"),
+      `${committedUnit}# local edit\n`
+    );
+    const result = spawnSync("bash", [join(repo, "install-web-unit.sh")], {
+      encoding: "utf8",
+      env: { ...process.env, VERTEX_WEB_UNIT_SSH: join(host.base, "ssh") },
+    });
+    expect(result.status).toBe(3);
+    expect(result.stderr).toContain("differs from HEAD");
+    expect(existsSync(host.calls)).toBe(false);
+    const allowed = spawnSync(
+      "bash",
+      [join(repo, "install-web-unit.sh"), "--check"],
+      {
+        encoding: "utf8",
+        env: {
+          ...process.env,
+          VERTEX_WEB_UNIT_ALLOW_DIRTY: "1",
+          VERTEX_WEB_UNIT_SSH: join(host.base, "ssh"),
+        },
+      }
+    );
+    expect(allowed.status, allowed.stdout).toBe(0);
+    expect(allowed.stderr).toContain("WARNING: VERTEX_WEB_UNIT_ALLOW_DIRTY=1");
+  });
+
   it.each([
     [["--check", "extra"]],
     [["--rollback"]],

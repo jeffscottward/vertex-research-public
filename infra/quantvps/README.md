@@ -315,6 +315,13 @@ ssh quantvps docker exec -i vertex-postgres psql -U postgres -d vertex_research_
 
 - `install-web-unit.sh` never restarts the unit. Restart only with `restart-when-idle.sh`.
 
+First install (done once, 2026-11-30; the private cutover runbook has the exact commands and checks):
+
+1. Deploy a commit that contains this change to the old root unit (normal deploy). Its runner starts with the owner login and a `VERTEX_WEB_DATABASE_ROLE_WARNING` line.
+2. As root on QuantVPS: create the system user `vertex-web` (`useradd --system --user-group --home-dir /opt/vertex-web --no-create-home --shell /usr/sbin/nologin vertex-web`); copy the node binary to `/opt/vertex-web/bin/node`; copy the runtime tree to `/opt/vertex-web/app` (root-owned, readable, not writable by others); create the private state with the owners of the table above.
+3. Create the login role `vertex_web` with a password (send a SCRAM verifier, not the plain password), run `web-db-role.sql` in the same transaction, and write `.prod.vars` for the service user with `DATABASE_URL` for `vertex_web` and `DATABASE_PRIVILEGED_ROLES=vertex_research`.
+4. `install-web-unit.sh --check`, `install-web-unit.sh`, then `restart-when-idle.sh`. Rollback: `install-web-unit.sh --rollback <TS>`, then `restart-when-idle.sh`; the old tree and its root unit stay as the rollback route until they are removed.
+
 ## Host config (`/etc/vertex/hosts.env`)
 
 The committed templates name no real host. QuantVPS keeps the values in `/etc/vertex/hosts.env` (root, mode 0644, not in git; created 2026-11-05). The file has `KEY=value` lines without quotes, so that both `docker --env-file` and the scripts read it:

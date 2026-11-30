@@ -5,8 +5,9 @@
 -- USAGE, SELECT, UPDATE) that vertex_research holds on each object in schema public, and nothing
 -- else: no ownership, no membership, no DDL, no TRUNCATE, no access to schema drizzle.
 --
--- Run as postgres in vertex-postgres after creating the role (infra/quantvps/README.md, "Web
--- service account") and after every migration that is applied by hand:
+-- Run as postgres in vertex-postgres after creating the login role vertex_web (see "First
+-- install" in infra/quantvps/README.md, "Web service account") and after every migration that
+-- is applied by hand:
 --   docker exec -i vertex-postgres psql -U postgres -d vertex_research_development \
 --     -v ON_ERROR_STOP=1 --single-transaction < infra/quantvps/web-db-role.sql
 -- The deploy migration guard (scripts/migrations/check-applied.ts) refuses a deploy while the

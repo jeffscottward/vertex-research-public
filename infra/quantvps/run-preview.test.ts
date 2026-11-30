@@ -109,25 +109,33 @@ const fakeCheckout = (bindings: string) => {
   return base;
 };
 
+// `unshare -r` maps the test user to UID 0 in a user namespace, so the runner sees itself as root.
+const canRunAsRoot =
+  spawnSync("unshare", ["-r", "true"], { encoding: "utf8" }).status === 0;
+
 const run = (
   base: string,
   plan: Record<string, unknown> = { rows: [LEAST_PRIVILEGE_ROW] },
-  env: Record<string, string> = {}
+  env: Record<string, string> = {},
+  asRoot = false
 ) => {
-  const result = spawnSync(
+  const runner = [
     process.execPath,
-    [join(base, "infra/quantvps/run-preview.mjs")],
-    {
-      encoding: "utf8",
-      env: {
-        PATH: process.env["PATH"] ?? "/usr/bin:/bin",
-        FAKE_PG: JSON.stringify(plan),
-        FAKE_PG_COUNTER: join(base, "pg-calls"),
-        ...env,
-      },
-      timeout: 30_000,
-    }
-  );
+    join(base, "infra/quantvps/run-preview.mjs"),
+  ];
+  const [command = "", ...args] = asRoot
+    ? ["unshare", "-r", ...runner]
+    : runner;
+  const result = spawnSync(command, args, {
+    encoding: "utf8",
+    env: {
+      PATH: process.env["PATH"] ?? "/usr/bin:/bin",
+      FAKE_PG: JSON.stringify(plan),
+      FAKE_PG_COUNTER: join(base, "pg-calls"),
+      ...env,
+    },
+    timeout: 30_000,
+  });
   return {
     status: result.status,
     output: `${result.stdout}\n${result.stderr}`,
@@ -218,7 +226,7 @@ describe("run-preview.mjs", () => {
   });
 
   it.each([
-    // The owner login is allowed only for the legacy root unit (the tests never run as root).
+    // The owner login is allowed only for the legacy root unit (this test does not run as root).
     WEB_URL.replace("vertex_web", "vertex_research"),
     // An unparseable URL: the error must not print it (it holds the password).
     `postgresql://vertex_web:${PASSWORD}@[::1`,
@@ -236,6 +244,53 @@ describe("run-preview.mjs", () => {
     expect(result.output).not.toContain(PASSWORD);
     expect(result.calls).toBe(0);
   });
+
+  it.skipIf(!canRunAsRoot)(
+    "lets only the legacy root unit log in as the owner, with a warning",
+    () => {
+      const ownerUrl = WEB_URL.replace("vertex_web", "vertex_research");
+      const ownerRow = {
+        ...LEAST_PRIVILEGE_ROW,
+        owns_database: true,
+        owns_relation: true,
+      };
+      const asRoot = run(
+        fakeCheckout(bindingsText({ DATABASE_URL: ownerUrl })),
+        { rows: [ownerRow] },
+        {},
+        true
+      );
+      expect(asRoot.status, asRoot.output).toBe(0);
+      expect(asRoot.output).toContain(
+        "VERTEX_WEB_DATABASE_ROLE_WARNING legacy root unit logs in as vertex_research: owns_database,owns_relation"
+      );
+      expect(asRoot.output).toContain(
+        "VERTEX_WEB_DATABASE_READY role=vertex_research attempts=1"
+      );
+      // As root with the web login, the role check stays strict.
+      const strict = run(
+        fakeCheckout(bindingsText()),
+        { rows: [ownerRow] },
+        {},
+        true
+      );
+      expect(strict.status).not.toBe(0);
+      expect(strict.output).toContain("VERTEX_WEB_DATABASE_ROLE_REFUSED");
+      // Root with another privileged login is still refused before any database call.
+      const other = run(
+        fakeCheckout(
+          bindingsText({
+            DATABASE_URL: WEB_URL.replace("vertex_web", "postgres"),
+          })
+        ),
+        { rows: [ownerRow] },
+        {},
+        true
+      );
+      expect(other.output).toContain("Unexpected local database binding.");
+      expect(other.calls).toBe(0);
+    }
+  );
 
   it("refuses a login role that owns or administers the database, without exposing the bindings", () => {
     const base = fakeCheckout(bindingsText());
