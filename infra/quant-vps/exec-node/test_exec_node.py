@@ -15,6 +15,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -913,6 +914,13 @@ class VerifyLogicTests(unittest.TestCase):
             before["armSignerAudit"] = en.signer_audit_digest(tmp)
             self.assertTrue(self.fake_verify(tmp, before)["arm_signer_audit_unchanged"]["ok"])
 
+    def test_arm_mark_dirs_checked(self):
+        owner = (os.getuid(), os.getgid())
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(en, "ARM_MARK_OWNER", owner):
+            self.assertFalse(self.fake_verify(tmp, None)["arm_mark_dirs"]["ok"])
+            en.ensure_arm_mark_dirs(tmp)
+            self.assertTrue(self.fake_verify(tmp, None)["arm_mark_dirs"]["ok"])
+
 
 class ArmStateTests(unittest.TestCase):
     def test_state_paths_include_arm_dirs(self):
@@ -936,6 +944,85 @@ class ArmStateTests(unittest.TestCase):
         dest = "/opt/vertex-ibkr-recovery/vertex_arm_signer.py"
         self.assertEqual(en.CONSUMERS["recovery/vertex_arm_signer.py"], dest)
         self.assertIn(dest, en.REFERENCE_SCAN)
+
+    def test_switch_creates_arm_mark_dirs_before_compose_up(self):
+        plan = [argv for argv, _, _ in en.switch_plan(OLD, NEW, "/bundle", {})]
+        step = plan.index([en.ARM_DIRS, NEW])
+        self.assertLess(plan.index([en.MOVE, f"{OLD}/arm-state", f"{NEW}/arm-state", "optional", "strict"]), step)
+        self.assertLess(step, plan.index([argv for argv in plan if "up" in argv][0]))
+        self.assertEqual(en.ARM_MARK_DIRS, ("arm-state/node", "arm-state/watchdog"))
+        self.assertEqual((en.ARM_MARK_OWNER, en.ARM_MARK_DIR_MODE), ((10001, 10001), 0o755))
+
+    def assert_mark_dirs(self, root: Path, owner) -> None:
+        self.assertEqual(os.lstat(root / "arm-state").st_mode & 0o777, 0o755)
+        for rel in en.ARM_MARK_DIRS:
+            info = os.lstat(root / rel)
+            self.assertTrue(stat.S_ISDIR(info.st_mode), rel)
+            self.assertEqual((info.st_uid, info.st_gid, info.st_mode & 0o7777), (*owner, 0o755), rel)
+
+    def test_execute_creates_arm_mark_dirs(self):
+        owner = (os.getuid(), os.getgid())
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(en, "ARM_MARK_OWNER", owner):
+            journal = []
+            en.execute(en.Runner(log=lambda _line: None), [([en.ARM_DIRS, tmp], None, True)], journal)
+            self.assertEqual(journal[-1]["outcome"], "created arm-state/node, arm-state/watchdog")
+            self.assert_mark_dirs(Path(tmp), owner)
+            lines = []
+            en.execute(en.Runner(dry_run=True, log=lines.append), [([en.ARM_DIRS, tmp], None, True)], journal)
+            self.assertEqual(journal[-1]["outcome"], "dry-run")
+            self.assertTrue(lines[0].startswith("DRY-RUN "))
+
+    def test_ensure_arm_mark_dirs_fixes_mode_and_keeps_files(self):
+        owner = (os.getuid(), os.getgid())
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for rel in en.ARM_MARK_DIRS:
+                (root / rel).mkdir(parents=True, mode=0o700)
+            (root / "arm-state" / "node" / "VOID_BEFORE").write_text("garbage")
+            self.assertEqual(en.ensure_arm_mark_dirs(tmp, owner), "kept")
+            self.assert_mark_dirs(root, owner)
+            self.assertEqual((root / "arm-state" / "node" / "VOID_BEFORE").read_text(), "garbage")
+
+    def test_ensure_arm_mark_dirs_refuses_symlinks(self):
+        owner = (os.getuid(), os.getgid())
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            outside = root / "outside"
+            outside.mkdir(mode=0o700)
+            (root / "arm-state").mkdir()
+            os.symlink(outside, root / "arm-state" / "node")
+            with self.assertRaises(en.ExecNodeError):
+                en.ensure_arm_mark_dirs(tmp, owner)
+            self.assertEqual(os.stat(outside).st_mode & 0o777, 0o700)
+            (root / "arm-state" / "node").unlink()
+            (root / "arm-state").rmdir()
+            os.symlink(outside, root / "arm-state")
+            with self.assertRaises(en.ExecNodeError):
+                en.ensure_arm_mark_dirs(tmp, owner)
+            self.assertEqual(list(outside.iterdir()), [])
+
+    def test_evaluate_arm_mark_dirs(self):
+        owner = (os.getuid(), os.getgid())
+        self.assertTrue(en.evaluate_arm_mark_dirs(en.OLD_ROOT)[0])
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            ok, detail = en.evaluate_arm_mark_dirs(tmp, owner)
+            self.assertFalse(ok)
+            self.assertIn("arm-state/node FileNotFoundError", detail)
+            en.ensure_arm_mark_dirs(tmp, owner)
+            self.assertTrue(en.evaluate_arm_mark_dirs(tmp, owner)[0])
+            os.chmod(root / "arm-state" / "watchdog", 0o775)
+            ok, detail = en.evaluate_arm_mark_dirs(tmp, owner)
+            self.assertFalse(ok)
+            self.assertIn(f"arm-state/watchdog dir {owner[0]}:{owner[1]} 0775", detail)
+            ok, detail = en.evaluate_arm_mark_dirs(tmp, (owner[0] + 1, owner[1]))
+            self.assertFalse(ok)
+            os.chmod(root / "arm-state" / "watchdog", 0o755)
+            (root / "arm-state" / "node").rmdir()
+            os.symlink(root / "arm-state" / "watchdog", root / "arm-state" / "node")
+            ok, detail = en.evaluate_arm_mark_dirs(tmp, owner)
+            self.assertFalse(ok)
+            self.assertIn("arm-state/node not a dir", detail)
 
 
 

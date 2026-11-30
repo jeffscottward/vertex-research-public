@@ -14,7 +14,8 @@ import { describe, expect, it } from "vitest";
 // direct-placeOrder host script (test_transmit_disabled.py), plus the
 // file-only checks of test_exec_node.py that pin those owned files against the
 // frozen manifest and read host values from a host config file
-// (HostConfigTests), the arm state paths and verify checks (ArmStateTests,
+// (HostConfigTests), the arm state paths, the node and watchdog void mark
+// directories (10001:10001 0755) and verify checks (ArmStateTests,
 // VerifyLogicTests), run_live.py's arm observation (RunLiveArmTests), the rig
 // arm script with stub ssh and omp-approve (RigScriptTests), and the health reader that refuses redirects so a bearer
 // token never reaches another location (HttpJsonRedirectTest, loopback server
@@ -43,6 +44,7 @@ const SUITES: ReadonlyArray<{ name: string; args: readonly string[] }> = [
       // where Docker runs no container, and a skip fails the bare-OK check.
       "VerifyLogicTests.test_no_arm_record_checks_both_paths",
       "VerifyLogicTests.test_signer_audit_digest_compared",
+      "VerifyLogicTests.test_arm_mark_dirs_checked",
       "RunLiveArmTests",
       "RigScriptTests",
     ],

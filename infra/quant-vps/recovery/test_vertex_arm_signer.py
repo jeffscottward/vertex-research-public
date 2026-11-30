@@ -17,6 +17,7 @@ import io
 import json
 import os
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -243,6 +244,55 @@ class InitKeyTest(SignerCase):
     def test_openssl_missing(self) -> None:
         result = self.run_signer("init-key", "--json", openssl=str(self.tmp / "no-openssl"))
         self.assert_error(result, 3, "sign_failed")
+
+    def assert_mark_dir(self, path: Path) -> None:
+        info = os.lstat(path)
+        self.assertTrue(stat.S_ISDIR(info.st_mode))
+        self.assertEqual((info.st_uid, info.st_gid), self.paths.mark_owner)
+        self.assertEqual(info.st_mode & 0o777, 0o755)
+
+    def test_creates_container_mark_directories(self) -> None:
+        shutil.rmtree(self.root / "arm-state")
+        self.assertEqual(self.run_signer("init-key", "--json")[0], 0)
+        state = os.lstat(self.root / "arm-state")
+        self.assertEqual((state.st_uid, state.st_mode & 0o777), (self.paths.key_owner_uid, 0o755))
+        for mark in (self.paths.node_void, self.paths.watchdog_void):
+            self.assert_mark_dir(mark.parent)
+            self.assertEqual(list(mark.parent.iterdir()), [])
+
+    def test_hands_docker_created_directories_to_the_mark_owner(self) -> None:
+        for mark in (self.paths.node_void, self.paths.watchdog_void):
+            os.chmod(mark.parent, 0o700)
+        self.paths.node_void.write_text("garbage")
+        self.assertEqual(self.run_signer("init-key", "--json")[0], 0)
+        for mark in (self.paths.node_void, self.paths.watchdog_void):
+            self.assert_mark_dir(mark.parent)
+        self.assertEqual(self.paths.node_void.read_text(), "garbage")  # never a file in it
+
+    def test_symlinked_mark_directory_is_refused(self) -> None:
+        outside = self.tmp / "outside-dir"
+        outside.mkdir(mode=0o700)
+        shutil.rmtree(self.paths.node_void.parent)
+        os.symlink(outside, self.paths.node_void.parent)
+        self.assert_error(self.run_signer("init-key", "--json"), 3, "write_failed")
+        self.assertEqual(os.stat(outside).st_mode & 0o777, 0o700)
+        self.assertFalse(self.paths.private_key.exists())
+
+    def test_mark_directory_of_another_owner_is_refused(self) -> None:
+        real_fstat = os.fstat
+        stranger = os.getuid() + 12345
+
+        def fstat(fd: int) -> os.stat_result:
+            info = real_fstat(fd)
+            if not stat.S_ISDIR(info.st_mode):
+                return info
+            fields = list(info)
+            fields[stat.ST_UID] = stranger
+            return os.stat_result(fields)
+
+        with mock.patch.object(signer.os, "fstat", fstat):
+            self.assert_error(self.run_signer("init-key", "--json"), 3, "write_failed")
+        self.assertFalse(self.paths.private_key.exists())
 
 
 class ArmTest(SignerCase):

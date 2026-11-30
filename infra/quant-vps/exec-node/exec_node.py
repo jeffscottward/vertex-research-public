@@ -23,10 +23,11 @@ Subcommands (run as root on QuantVPS; `--dry-run` prints the commands of switch/
   stage     build /opt/vertex-exec-node from the frozen /opt/vertex-quant tree, without the REMOVED files, plus
             the Vertex-owned overlay
   gate      compare `docker compose config` old vs new; exit 1 unless only file paths and retired env keys differ
-  switch    preflight + gate, stop the old services (not ib-gateway), move state, rewire consumers, start from
-            the new root; a failed step rolls back automatically
+  switch    preflight + gate, stop the old services (not ib-gateway), move state, create the node and watchdog
+            void mark directories (10001:10001 0755), rewire consumers, start from the new root; a failed step rolls
+            back automatically
   verify    post-switch checks (containers, gateway login, portfolio, ibkr-monitor, Nautilus DISARMED, watchdog,
-            REMOVED files absent)
+            REMOVED files absent, void mark directories 10001:10001 0755)
   rollback  reverse the switch from its backup directory (safe after a partial switch)
 """
 
@@ -41,6 +42,7 @@ import ipaddress
 import json
 import os
 import shutil
+import stat
 import subprocess
 import sys
 import time
@@ -77,6 +79,13 @@ HOST_ROOT_KEY = "VERTEX_QUANT_HOST_ROOT"
 # public key, host void mark, signer audit) and arm-state/ (node and watchdog void marks) move with the root
 # when present; they are never copied by `stage` and never pinned by the manifest.
 STATE_PATHS = (("data", True), ("portfolio-ui/data", False), ("arm", False), ("arm-state", False))
+# Void mark directories of the node and the watchdog (bind-mount sources). Both containers run as uid 10001 and
+# write their own mark there, so each must be a real directory owned by 10001:10001, mode 0755. Docker would create a
+# missing source as root:root, where the containers cannot write: `switch` creates them before `compose up` and
+# `verify` checks them. The host arm signer's init-key does the same.
+ARM_MARK_DIRS = ("arm-state/node", "arm-state/watchdog")
+ARM_MARK_OWNER = (10001, 10001)
+ARM_MARK_DIR_MODE = 0o755
 # Paths of an arm record (current and old location). `verify` requires all of them absent: a deploy never arms.
 ARM_RECORD_PATHS = ("arm/ARMED", "data/nautilus/ARMED")
 
@@ -185,6 +194,7 @@ IBKR_MONITOR_PORT = 3461
 WATCHDOG_HEALTH = "import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:8081/health', timeout=3).read().decode())"
 TWO_FA_SCRIPT = "request-ibkr-2fa-until-ready.sh"
 MOVE = "@move-state"
+ARM_DIRS = "@arm-mark-dirs"
 
 Step = Tuple[List[str], Optional[str], bool]  # argv, cwd, check
 
@@ -628,6 +638,34 @@ def move_state(src: str, dst: str, required: bool, resume: bool) -> str:
     return "absent"
 
 
+def ensure_arm_mark_dirs(root: str, owner: Optional[Tuple[int, int]] = None) -> str:
+    """Creates arm-state/ (0755, kept owner) and the node and watchdog mark directories, or hands existing ones to
+    `owner` (default ARM_MARK_OWNER) with mode 0755. Refuses a symlink or a non-directory. Never touches a file
+    inside them."""
+    owner = owner or ARM_MARK_OWNER
+    state = Path(root) / "arm-state"
+    if not os.path.lexists(state):
+        os.mkdir(state, 0o755)
+    if os.path.islink(state) or not state.is_dir():
+        raise ExecNodeError(f"{state} is not a directory")
+    created = []
+    for rel in ARM_MARK_DIRS:
+        path = Path(root) / rel
+        if not os.path.lexists(path):
+            os.mkdir(path, 0o700)
+            created.append(rel)
+        try:
+            fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        except OSError as exc:
+            raise ExecNodeError(f"{path} is not a directory ({type(exc).__name__})") from exc
+        try:
+            os.fchown(fd, owner[0], owner[1])
+            os.fchmod(fd, ARM_MARK_DIR_MODE)
+        finally:
+            os.close(fd)
+    return "created " + ", ".join(created) if created else "kept"
+
+
 def compose_stop_steps(root: str, check: bool) -> List[Step]:
     return [
         (compose_argv("stop", *STOP_ORDER), root, check),
@@ -651,6 +689,7 @@ def switch_plan(old_root: str, new_root: str, bundle: str, modes: Dict[str, int]
     steps += compose_stop_steps(old_root, True)
     for rel, required in STATE_PATHS:
         steps.append(move_step(old_root, new_root, rel, required, False))
+    steps.append(([ARM_DIRS, new_root], None, True))
     for unit in UNITS:
         dest = f"{SYSTEMD_DIR}/{unit}"
         steps.append(install_step(f"{bundle}/exec-node/systemd/{unit}", dest, modes.get(dest, 0o644)))
@@ -760,6 +799,15 @@ def execute(runner: Runner, steps: Iterable[Step], journal: List[Dict[str, Any]]
                 outcome = move_state(src, dst, required == "required", mode == "resume")
             journal.append({"argv": argv, "outcome": outcome})
             runner.log(f"ok rename {src} -> {dst}: {outcome}")
+            continue
+        if argv[0] == ARM_DIRS:
+            if runner.dry_run:
+                runner.log(f"DRY-RUN arm mark directories under {argv[1]}")
+                outcome = "dry-run"
+            else:
+                outcome = ensure_arm_mark_dirs(argv[1])
+            journal.append({"argv": argv, "outcome": outcome})
+            runner.log(f"ok arm mark directories under {argv[1]}: {outcome}")
             continue
         env = compose_env() if argv[:2] == ["docker", "compose"] else None
         code, _ = runner.run(argv, cwd=cwd, env=env, check=check)
@@ -943,6 +991,7 @@ def verify(runner: Runner, root: str, before: Optional[Dict[str, Any]] = None) -
         checks["arm_signer_audit_unchanged"] = (
             signer_audit_digest(root) == before.get("armSignerAudit"), "arm/arm-audit.log digest")
     checks["no_arm_record"] = evaluate_no_arm_record(root)
+    checks["arm_mark_dirs"] = evaluate_arm_mark_dirs(root)
     checks["removed_files_absent"] = evaluate_removed(root)
     code, _ = runner.run(
         ["docker", "exec", f"{PROJECT}-watchdog-1", "python", "-c", WATCHDOG_HEALTH], check=False, mutating=False
@@ -1019,6 +1068,28 @@ def signer_audit_digest(root: str) -> Optional[str]:
     """SHA-256 of the host signer audit arm/arm-audit.log; None when missing."""
     path = Path(root) / "arm" / "arm-audit.log"
     return sha256_file(path) if path.is_file() else None
+
+
+def evaluate_arm_mark_dirs(root: str, owner: Optional[Tuple[int, int]] = None) -> Tuple[bool, str]:
+    """The node and watchdog mark directories must be real directories of `owner`, mode 0755. The old root is the
+    frozen tree; its compose file mounts no mark directory. `owner` defaults to ARM_MARK_OWNER."""
+    owner = owner or ARM_MARK_OWNER
+    if root == OLD_ROOT:
+        return (True, "skipped for the old root (frozen tree)")
+    problems = []
+    for rel in ARM_MARK_DIRS:
+        try:
+            info = os.lstat(f"{root}/{rel}")
+        except OSError as exc:
+            problems.append(f"{rel} {type(exc).__name__}")
+            continue
+        mode = info.st_mode & 0o7777
+        if not stat.S_ISDIR(info.st_mode) or (info.st_uid, info.st_gid) != owner or mode != ARM_MARK_DIR_MODE:
+            kind = "dir" if stat.S_ISDIR(info.st_mode) else "not a dir"
+            problems.append(f"{rel} {kind} {info.st_uid}:{info.st_gid} {mode:04o}")
+    if problems:
+        return (False, "; ".join(problems))
+    return (True, f"{' and '.join(ARM_MARK_DIRS)} {owner[0]}:{owner[1]} {ARM_MARK_DIR_MODE:04o}")
 
 
 def evaluate_no_arm_record(root: str) -> Tuple[bool, str]:

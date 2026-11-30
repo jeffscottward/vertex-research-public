@@ -77,7 +77,11 @@ Host-side stop: to stop the node from the host, run the signer `disarm`
 (`/usr/bin/python3 -I -W ignore /opt/vertex-ibkr-recovery/vertex_arm_signer.py disarm --by <actor> --reason
 <text> --json` as root); it voids the record at once.
 
-Void marks: the signer only ever writes the host mark `arm/VOID_BEFORE`: the host mark alone voids every record, so it never
+Signer setup: `vertex_arm_signer.py init-key --json` (root, once) creates the key in `/etc/vertex-arm/`, the public
+key and host void mark in `<root>/arm/`, and the node and watchdog void mark directories `<root>/arm-state/node/`
+and `<root>/arm-state/watchdog/` as `10001:10001` mode 0755 (the uid both containers run as). A directory Docker
+already created as root:root is handed to 10001:10001; a symlink, a non-directory or another owner is refused.
+The signer only ever writes the host mark `arm/VOID_BEFORE`: the host mark alone voids every record, so it never
 writes or repairs the node or watchdog marks, whose directories the containers can write. A mark never moves
 earlier: a time ahead of the clock (after a clock step back) stays, and the node stays disarmed until the clock
 passes it.

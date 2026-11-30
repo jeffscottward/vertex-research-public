@@ -452,6 +452,27 @@ def _raise_mark(path: Path, value: int) -> bool:
     return common.raise_void_mark(path, value, lock_timeout=MARK_LOCK_WAIT_SECONDS)
 
 
+def _mark_dir(path: Path, owner: tuple[int, int], key_owner_uid: int) -> None:
+    """Create or fix one container void mark directory: a real directory of ``owner``, mode 0755.
+
+    Docker creates a missing bind-mount source as root:root, where uid 10001 cannot write its
+    mark; such a directory (owned by the key owner) is handed to ``owner``. Any other owner, a
+    symlink or a non-directory is refused. Only the directory is touched, never a file in it.
+    """
+    if not os.path.lexists(path):
+        os.mkdir(path, 0o700)
+    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        info = os.fstat(fd)
+        if info.st_uid not in (owner[0], key_owner_uid):
+            raise SignerError("write_failed", f"{path.name} void mark directory has another owner", 3)
+        if (info.st_uid, info.st_gid) != owner:
+            os.fchown(fd, owner[0], owner[1])
+        os.fchmod(fd, 0o755)
+    finally:
+        os.close(fd)
+
+
 # -- commands -------------------------------------------------------------------
 
 def cmd_init_key(args: argparse.Namespace, ctx: Context) -> tuple[int, dict]:
@@ -466,6 +487,9 @@ def cmd_init_key(args: argparse.Namespace, ctx: Context) -> tuple[int, dict]:
         try:
             _safe_dir(paths.key_dir, 0o700, paths.key_owner_uid)
             _safe_dir(paths.arm_dir, 0o755, paths.key_owner_uid)
+            _safe_dir(paths.node_void.parent.parent, 0o755, paths.key_owner_uid)
+            for mark in (paths.node_void, paths.watchdog_void):
+                _mark_dir(mark.parent, paths.mark_owner, paths.key_owner_uid)
         except OSError as exc:
             raise SignerError("write_failed", f"key directories ({type(exc).__name__})", 3) from exc
         old_key_id = None
