@@ -39,6 +39,8 @@ import { loadFailedLabel } from "../status-time.ts";
 import { TickerLink } from "../ticker-link.tsx";
 import { writeQuery } from "./backtest-lab-query.ts";
 import { failureBody, failureNextStep } from "./load-failure-next-step.ts";
+import { SectorBreadthCalendarCard } from "./sector-breadth-calendar.tsx";
+import type { SectorBreadthGateway } from "./sector-breadth-client.ts";
 import {
   type ChartHighlight,
   QUADRANT_CHIP,
@@ -562,6 +564,8 @@ const RotationTablePanel = ({
 
 export interface SectorRotationWorkspaceProps {
   readonly gateway?: SectorRotationGateway;
+  /** Sector breadth heat calendar source; the browser API client when absent. */
+  readonly breadthGateway?: SectorBreadthGateway | undefined;
   /** Settings read from the URL by the page. */
   readonly initial?: SectorRotationSettings | undefined;
 }
@@ -602,6 +606,7 @@ const usePresetLists = (
 };
 
 export const SectorRotationWorkspace = ({
+  breadthGateway,
   gateway: suppliedGateway,
   initial,
 }: SectorRotationWorkspaceProps) => {
@@ -818,6 +823,8 @@ export const SectorRotationWorkspace = ({
           </>
         )}
       </Panel>
+
+      <SectorBreadthCalendarCard gateway={breadthGateway} />
 
       <RotationTablePanel
         date={date}

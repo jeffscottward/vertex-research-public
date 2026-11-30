@@ -78,6 +78,9 @@ const gatewayWith = (
   ]
 ): SectorRotationGateway => ({ map: vi.fn(map), universes: vi.fn(universes) });
 
+// The breadth card loads on its own; these tests cover the rotation map, so it shows its loading line.
+const breadthGateway = { calendar: () => new Promise<never>(() => undefined) };
+
 const render = async (
   gateway: SectorRotationGateway,
   initial?: Parameters<typeof SectorRotationWorkspace>[0]["initial"]
@@ -88,7 +91,11 @@ const render = async (
   roots.push(root);
   await act(async () => {
     root.render(
-      <SectorRotationWorkspace gateway={gateway} initial={initial} />
+      <SectorRotationWorkspace
+        breadthGateway={breadthGateway}
+        gateway={gateway}
+        initial={initial}
+      />
     );
     return await flush();
   });

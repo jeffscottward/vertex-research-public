@@ -560,6 +560,13 @@ export const STATUS_LANGUAGE_ALLOWLIST: readonly StatusLanguageEntry[] = [
       "Kept: note in prose that names the cause before or after the colon.",
   },
   {
+    file: "sector-breadth.ts",
+    text: "-",
+    count: 1,
+    reason:
+      "Not a status: the character that replaces '.' or '/' in a ticker symbol for a Yahoo request or a ticker lookup.",
+  },
+  {
     file: "server/academy.ts",
     text: "-",
     count: 1,
@@ -1049,13 +1056,6 @@ export const STATUS_LANGUAGE_ALLOWLIST: readonly StatusLanguageEntry[] = [
     count: 2,
     reason:
       "Error or reason code, not a sentence. Code compares it and maps it to a typed contract error. The message of that error is a text of its own, with its own entry when it is vague.",
-  },
-  {
-    file: "server/sector-rotation.ts",
-    text: "-",
-    count: 1,
-    reason:
-      "Not a status: the character that replaces '.' or '/' in a ticker symbol for a Yahoo request or a ticker lookup.",
   },
   {
     file: "server/semantic-feed-terms.ts",
@@ -1604,6 +1604,13 @@ export const STATUS_LANGUAGE_ALLOWLIST: readonly StatusLanguageEntry[] = [
     count: 1,
     reason:
       "Error or reason code, not a sentence. Code compares it and maps it to a typed contract error. The message of that error is a text of its own, with its own entry when it is vague.",
+  },
+  {
+    file: "server/yahoo-daily-closes.ts",
+    text: "-",
+    count: 1,
+    reason:
+      "Not a status: the character that replaces '.' or '/' in a ticker symbol for a Yahoo request or a ticker lookup.",
   },
   {
     file: "signal-alerts.ts",

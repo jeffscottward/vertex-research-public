@@ -273,6 +273,19 @@ export {
   type FlowWindowRows,
 } from "./flow.ts";
 export {
+  createSectorBreadthRepository,
+  SECTOR_BREADTH_INSERT_BATCH,
+  type SectorBreadthAttemptStatus,
+  type SectorBreadthBasis,
+  type SectorBreadthCollectStatus,
+  type SectorBreadthCountRecord,
+  type SectorBreadthMemberDayRecord,
+  type SectorBreadthMemberRecord,
+  type SectorBreadthRepository,
+  type SectorBreadthSectorKey,
+  type SectorBreadthStatusRecord,
+} from "./sector-breadth.ts";
+export {
   createSectorRotationRepository,
   SECTOR_ROTATION_UPSERT_BATCH,
   type SectorRotationAlertDeliveryValue,

@@ -25,7 +25,8 @@ test("the sector rotation page reports a map that is not yet collected", async (
     "aria-selected",
     "true"
   );
-  await expect(page.getByRole("alert")).toContainText(
+  const rotationMap = page.getByRole("region", { name: "Rotation map" });
+  await expect(rotationMap.getByRole("alert")).toContainText(
     "Sector rotation load failed: Sector rotation not yet collected. The nightly job fills it after the US close ·"
   );
   await expect(page.getByText("Not the RRG® / JdK algorithm.")).toBeVisible();
@@ -47,7 +48,7 @@ test("the sector rotation page reports a map that is not yet collected", async (
   await expect(
     page.getByRole("cell", { exact: true, name: "Technology" })
   ).toBeVisible();
-  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(rotationMap.getByRole("alert")).toHaveCount(0);
   // Settings are kept in the URL and restored on reload.
   await expect(page).toHaveURL(/[?&]timeframe=daily/u);
   await page.getByLabel("Tail length").selectOption("20");
@@ -88,4 +89,33 @@ test("the sector rotation page fits a 375px screen", async ({
     () => document.documentElement.scrollWidth - window.innerWidth
   );
   expect(overflow).toBeLessThanOrEqual(0);
+});
+
+test("the sector rotation page draws the sector breadth heat calendar", async ({
+  browserErrors,
+  page,
+}) => {
+  // The weekly map is not seeded, so the rotation map answers 404 (its not-yet-collected state).
+  browserErrors.allowHttpError({
+    method: "POST",
+    pathname: "/api/orpc/sectorRotation/map",
+    status: 404,
+  });
+  await signInAs(page, E2E_IDENTITIES.alice);
+  await page.goto("/sector-rotation");
+  const card = page.getByRole("region", {
+    exact: true,
+    name: "Sector breadth heat calendar",
+  });
+  await expect(card).toBeVisible();
+  await expect(card.getByRole("table")).toBeVisible();
+  await expect(card.getByRole("row")).toHaveCount(13);
+  await expect(card.getByText("Too few members with prices")).toBeVisible();
+  await expect(card.locator('td[data-status="ok"]').first()).toHaveAttribute(
+    "aria-label",
+    /above the 20-day average/u
+  );
+  await expect(
+    card.getByLabel("Sectors on the selected session")
+  ).toBeVisible();
 });
