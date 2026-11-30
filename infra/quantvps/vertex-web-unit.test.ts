@@ -28,11 +28,9 @@ describe("vertex-web.service", () => {
   it("needs no Docker access: the runner waits for PostgreSQL itself", () => {
     expect(directives("Requires")).toEqual([]);
     expect(directives("Wants")).toEqual(["docker.service"]);
-    expect(directives("After")).toEqual([
-      "docker.service network-online.target",
-    ]);
+    expect(directives("After")).toEqual(["docker.service"]);
     expect(unit).not.toMatch(/docker exec|pg_isready/u);
-    // Longer than the runner's 120 s database wait.
+    // Type=simple: this limits only the ExecStartPre step.
     expect(directives("TimeoutStartSec")).toEqual(["150"]);
   });
 

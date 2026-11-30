@@ -11,6 +11,7 @@ import {
   EXIT_APPLIED,
   EXIT_ERROR,
   EXIT_UNAPPLIED,
+  EXIT_WEB_ROLE_DRIFT,
   extractMigrationExpectations,
   type GitRunner,
   loadMigrationsFromGit,
@@ -1149,7 +1150,7 @@ describe("runMigrationCheckCli", () => {
       snapshot(["R\tvertex_web\t\t", "W\tt1\tSELECT\t", "W\tt1\tDELETE\t"]),
       fakeGit
     );
-    expect(drift.code).toBe(EXIT_UNAPPLIED);
+    expect(drift.code).toBe(EXIT_WEB_ROLE_DRIFT);
     expect(drift.lines).toEqual([
       "vertex_web privileges differ from vertex_research on 1 table(s); run infra/quantvps/web-db-role.sql as postgres:",
       "  - t1: missing INSERT; extra DELETE",
@@ -1195,6 +1196,45 @@ describe("runMigrationCheckCli", () => {
       "  - c: extra UPDATE",
       "  - d: extra UPDATE",
       "  (+1 more tables)",
+    ]);
+  });
+
+  it("reports web role drift before unapplied migrations, so the override flag cannot skip it", () => {
+    const lines: string[] = [];
+    const code = runMigrationCheckCli(
+      ["--git-dir", "/repo", "--sha", "abc1234"],
+      {
+        readStdin: () =>
+          [
+            "@@START\t\t\t",
+            "R\tvertex_web\t\t",
+            "T\tt0\t\t",
+            "W\tt0\tSELECT\t",
+            "@@END\t\t\t",
+          ].join("\n"),
+        runGit: (_dir, gitArgs) =>
+          gitArgs[1]?.endsWith("_journal.json")
+            ? {
+                ok: true,
+                stderr: "",
+                stdout: JSON.stringify({ entries: [{ tag: "0000_t" }] }),
+              }
+            : {
+                ok: true,
+                stderr: "",
+                stdout: 'CREATE TABLE "t1" ("id" text);',
+              },
+        stdout: (line) => {
+          lines.push(line);
+        },
+      }
+    );
+    expect(code).toBe(EXIT_WEB_ROLE_DRIFT);
+    expect(lines).toEqual([
+      "1 build migration(s) not applied on prod:",
+      "  - 0000_t: missing table t1",
+      "vertex_web privileges differ from vertex_research on 1 table(s); run infra/quantvps/web-db-role.sql as postgres:",
+      "  - t0: extra SELECT",
     ]);
   });
 

@@ -97,7 +97,11 @@ const fakeHost = (options: HostOptions = {}): FakeHost => {
 const run = (args: string[], host: FakeHost) => {
   const result = spawnSync("bash", [script, ...args], {
     encoding: "utf8",
-    env: { ...process.env, VERTEX_WEB_UNIT_SSH: join(host.base, "ssh") },
+    env: {
+      ...process.env,
+      VERTEX_WEB_UNIT_ALLOW_DIRTY: "1",
+      VERTEX_WEB_UNIT_SSH: join(host.base, "ssh"),
+    },
   });
   return {
     status: result.status,
@@ -209,6 +213,19 @@ describe("install-web-unit.sh", () => {
     const result = run(["--check"], host);
     expect(result.status).toBe(3);
     expect(result.output).toContain("searchable by the service user");
+  });
+
+  it("refuses a build output folder that others can write", () => {
+    const host = fakeHost();
+    chmodSync(
+      join(host.root, "opt/vertex-web/app/apps/web/dist/server"),
+      0o777
+    );
+    const result = run(["--check"], host);
+    expect(result.status).toBe(3);
+    expect(result.output).toContain(
+      "apps/web/dist/server must be a directory owned by"
+    );
   });
 
   it("refuses an app tree or node binary that others can write", () => {

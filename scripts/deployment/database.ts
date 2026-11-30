@@ -115,9 +115,13 @@ export const checkProductionWebDatabaseEndpoint = (
     return failed("DATABASE_URL is required for production web deployment");
   }
   // The self-hosted profile belongs to the QuantVPS runner (infra/quantvps/run-preview.mjs).
-  if (source["DATABASE_SELF_HOSTED_ENDPOINT"]?.trim()) {
+  for (const name of [
+    "DATABASE_SELF_HOSTED_ENDPOINT",
+    "VERTEX_SELF_HOSTED_ORIGIN",
+  ]) {
+    if (!source[name]?.trim()) continue;
     return failed(
-      "DATABASE_SELF_HOSTED_ENDPOINT is for the QuantVPS runner only; a Cloudflare web deployment must not set it"
+      `${name} is for the QuantVPS runner only; a Cloudflare web deployment must not set it`
     );
   }
 

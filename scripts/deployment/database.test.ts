@@ -262,6 +262,17 @@ describe("production web database deployment check", () => {
       checkProductionWebDatabaseEndpoint(
         {
           ...productionEnvironment(pooledDatabaseUrl),
+          VERTEX_SELF_HOSTED_ORIGIN: "https://vertex.example.test:3451",
+        },
+        readConfig
+      ).message
+    ).toBe(
+      "VERTEX_SELF_HOSTED_ORIGIN is for the QuantVPS runner only; a Cloudflare web deployment must not set it"
+    );
+    expect(
+      checkProductionWebDatabaseEndpoint(
+        {
+          ...productionEnvironment(pooledDatabaseUrl),
           DATABASE_SELF_HOSTED_ENDPOINT: " ",
         },
         readConfig

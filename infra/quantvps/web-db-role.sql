@@ -25,11 +25,19 @@ BEGIN
   END IF;
 
   ALTER ROLE vertex_web LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+  -- Since PostgreSQL 16 a REVOKE removes only the grant of the named grantor.
   FOR member_of IN
-    SELECT r.rolname FROM pg_auth_members m JOIN pg_roles r ON r.oid = m.roleid WHERE m.member = web
+    SELECT r.rolname AS role_name, g.rolname AS grantor_name
+    FROM pg_auth_members m
+    JOIN pg_roles r ON r.oid = m.roleid
+    JOIN pg_roles g ON g.oid = m.grantor
+    WHERE m.member = web
   LOOP
-    EXECUTE format('REVOKE %I FROM vertex_web', member_of.rolname);
+    EXECUTE format('REVOKE %I FROM vertex_web GRANTED BY %I', member_of.role_name, member_of.grantor_name);
   END LOOP;
+  IF EXISTS (SELECT 1 FROM pg_auth_members WHERE member = web) THEN
+    RAISE EXCEPTION 'vertex_web is still a member of another role';
+  END IF;
 
   IF EXISTS (SELECT 1 FROM pg_database WHERE datdba = web)
     OR EXISTS (SELECT 1 FROM pg_namespace WHERE nspowner = web)

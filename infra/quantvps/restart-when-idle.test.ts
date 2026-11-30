@@ -3094,6 +3094,47 @@ exit 1
     expect(badArg.status).toBe(2);
   });
 
+  it("refuses restart (exit 15) when the web role privileges drift, also with --allow-unapplied-migrations", () => {
+    setup({});
+    const g = migrationGitRepo();
+    writeFileSync(join(dir, "shas"), `new ${g.v1}\ndeployed ${g.v1}\n`);
+    writeFileSync(
+      join(dir, "migrations"),
+      APPLIED_V1_SNAPSHOT.replace(
+        "@@END",
+        "R\tvertex_web\t\t\nW\tresearch_screen_rows\tSELECT\t\n@@END"
+      )
+    );
+    for (const args of [
+      [],
+      ["--allow-unapplied-migrations", "emergency hotfix"],
+    ]) {
+      const result = runReal(g.repo, args);
+      expect(result.status).toBe(15);
+      expect(result.stdout).toContain(
+        "the privileges of the web database role vertex_web differ from vertex_research"
+      );
+      expect(result.stdout).toContain(
+        "research_screen_rows: missing INSERT, UPDATE"
+      );
+      expect(result.stdout).toContain("web-db-role.sql");
+      expect(result.alerts).toEqual([]);
+      expect(result.calls).not.toContain("restart");
+    }
+
+    // Equal privileges pass.
+    writeFileSync(
+      join(dir, "migrations"),
+      APPLIED_V1_SNAPSHOT.replace(
+        "@@END",
+        "R\tvertex_web\t\t\nW\tresearch_screen_rows\tSELECT\t\nW\tresearch_screen_rows\tINSERT\t\nW\tresearch_screen_rows\tUPDATE\t\n@@END"
+      )
+    );
+    const passed = runReal(g.repo);
+    expect(passed.status, passed.stdout).toBe(0);
+    expect(passed.calls).toContain("restart");
+  });
+
   it("dry run prints migration guard decisions without refusing or alerting", () => {
     setup({});
     const g = migrationGitRepo();

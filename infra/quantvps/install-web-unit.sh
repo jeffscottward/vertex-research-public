@@ -13,11 +13,13 @@
 #   - /opt/vertex-web/app/private owned by root with mode 0711 or 0755;
 #   - /opt/vertex-web/app/private/basic-app-named owned by vertex-web (mode 0700), with .prod.vars
 #     (mode 0600) owned by vertex-web; apps/web/.wrangler/state owned by vertex-web;
-#   - the build output apps/web/dist/server/wrangler.json and the runner, both owned by root;
+#   - apps/web/dist and apps/web/dist/server, the build output dist/server/wrangler.json and the
+#     runner, all owned by root and not writable by others;
 #   - no drop-in directory /etc/systemd/system/vertex-web.service.d.
 # Backups: /var/lib/vertex-web/unit-backup-<TS>/vertex-web.service (root, 0700 directory).
 #
-# Environment: VERTEX_WEB_UNIT_SSH (remote command prefix, default ssh to `quantvps`).
+# Environment: VERTEX_WEB_UNIT_SSH (remote command prefix, default ssh to `quantvps`);
+#   VERTEX_WEB_UNIT_ALLOW_DIRTY=1 installs a unit file that differs from HEAD (tests only).
 # Exit codes: 0 done; 2 usage; 3 a prerequisite failed, nothing changed; 4 install or rollback failed.
 set -euo pipefail
 
@@ -80,6 +82,9 @@ owned "$app/private" "$root_owner" '7[15][15]' || problem "$app/private must be 
 owned "$state" "$web_owner" 700 || problem "$state must be owned by $web_owner with mode 0700"
 owned "$state/.prod.vars" "$web_owner" 600 || problem "$state/.prod.vars must be owned by $web_owner with mode 0600"
 owned "$app/apps/web/.wrangler/state" "$web_owner" '7[0-7][0-7]' || problem "$app/apps/web/.wrangler/state must be owned by $web_owner"
+for dir in apps/web/dist apps/web/dist/server; do
+  owned "$app/$dir" "$root_owner" '7[05][05]' || problem "$app/$dir must be a directory owned by $root_owner and not writable by others"
+done
 for file in apps/web/dist/server/wrangler.json infra/quantvps/run-preview.mjs; do
   owned "$app/$file" "$root_owner" '6[04][04]' || problem "$app/$file must be a file owned by $root_owner and not writable by others"
 done
@@ -100,9 +105,9 @@ if [ "$mode" = check ]; then
   exit 0
 fi
 
-install -d -m 0700 "$backups"
+install -d -m 0700 "$backups" || exit 4
 backup="$backups/unit-backup-$ts"
-install -d -m 0700 "$backup"
+install -d -m 0700 "$backup" || exit 4
 if [ -f "$unit" ]; then cp -p "$unit" "$backup/vertex-web.service" || exit 4; fi
 install -m 0644 "$src/vertex-web.service" "$unit" || exit 4
 "${systemctl_cmd[@]}" daemon-reload || exit 4
@@ -120,6 +125,12 @@ case "${1:-}" in
   *) usage ;;
 esac
 
+# Install only the committed unit: a local edit must not reach the host.
+if [ "$mode" != rollback ] && [ "${VERTEX_WEB_UNIT_ALLOW_DIRTY:-}" != 1 ] &&
+  ! git -C "$here" diff --quiet HEAD -- vertex-web.service; then
+  echo "NOT INSTALLED: infra/quantvps/vertex-web.service differs from HEAD; commit it first" >&2
+  exit 3
+fi
 read -r -a ssh_cmd <<<"${VERTEX_WEB_UNIT_SSH:-ssh -o BatchMode=yes -o ConnectTimeout=15 quantvps}"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT

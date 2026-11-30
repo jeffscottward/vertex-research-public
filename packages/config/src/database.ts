@@ -298,10 +298,12 @@ const requireUnprivilegedLogin = (
   privilegedRoles: readonly string[] | undefined
 ): void => {
   const login = loginRole(url);
-  if (
-    RESERVED_PRIVILEGED_DATABASE_ROLES.includes(login) ||
-    (privilegedRoles ?? []).includes(login)
-  ) {
+  // PlanetScale logins carry a branch suffix (postgres.<branch>); role names never contain a dot.
+  const refused = [
+    ...RESERVED_PRIVILEGED_DATABASE_ROLES,
+    ...(privilegedRoles ?? []),
+  ];
+  if (refused.includes(login) || refused.includes(login.split(".")[0] ?? "")) {
     throw new RequestDatabaseEndpointError(
       "Production DATABASE_URL must not log in as the PostgreSQL superuser or a role in DATABASE_PRIVILEGED_ROLES; use the least-privilege web role"
     );
@@ -432,7 +434,6 @@ export type DatabaseProviderProfile = Readonly<{
   deployment: DatabaseDeploymentProfile;
   /** What a passing production configuration guarantees; deploy checks print it. */
   productionRequirement: string;
-  /** Throws RequestDatabaseEndpointError when DATABASE_URL breaks the production contract. */
   /**
    * Throws RequestDatabaseEndpointError when DATABASE_URL breaks the production contract.
    * Returns the checked URL, or undefined when the provider takes no DATABASE_URL.

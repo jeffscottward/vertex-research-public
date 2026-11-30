@@ -218,7 +218,10 @@ describe("run-preview.mjs", () => {
   });
 
   it.each([
+    // The owner login is allowed only for the legacy root unit (the tests never run as root).
     WEB_URL.replace("vertex_web", "vertex_research"),
+    // An unparseable URL: the error must not print it (it holds the password).
+    `postgresql://vertex_web:${PASSWORD}@[::1`,
     WEB_URL.replace("vertex_web", "postgres"),
     WEB_URL.replace(":5433", ":5432"),
     WEB_URL.replace("127.0.0.1", "localhost"),
@@ -230,6 +233,7 @@ describe("run-preview.mjs", () => {
     );
     expect(result.status).not.toBe(0);
     expect(result.output).toContain("Unexpected local database binding.");
+    expect(result.output).not.toContain(PASSWORD);
     expect(result.calls).toBe(0);
   });
 

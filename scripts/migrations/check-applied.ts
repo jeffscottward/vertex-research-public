@@ -27,6 +27,8 @@ const MAX_REASONS_PER_MIGRATION = 4;
 export const EXIT_APPLIED = 0;
 export const EXIT_ERROR = 2;
 export const EXIT_UNAPPLIED = 3;
+/** The web role's privileges differ from the app role's; --allow-unapplied-migrations never skips it. */
+export const EXIT_WEB_ROLE_DRIFT = 4;
 
 const TRACKED_PRIVILEGES: Record<string, true> = {
   DELETE: true,
@@ -1513,6 +1515,7 @@ export function runMigrationCheckCli(
         `  (+${report.webRoleProblems.length - shown.length} more tables)`
       );
     }
+    return EXIT_WEB_ROLE_DRIFT;
   }
   return EXIT_UNAPPLIED;
 }

@@ -60,7 +60,7 @@ Before pausing the worker or waiting for idle (right after the runtime guard), `
 - When any build migration is missing — or when `vertex-postgres` cannot be read, the snapshot is truncated, or the build commit's migrations cannot be loaded — the script stops with exit 15, prints each missing migration and why it is missing, and never restarts `vertex-web`. Apply the missing migration SQL file(s) with `psql -v ON_ERROR_STOP=1 --single-transaction` in `vertex-postgres`, then run the deploy again.
 - `--allow-unapplied-migrations "<reason>"` skips only the refusal for unapplied migrations (never a failed database read, truncated snapshot, unknown build SHA, or unreadable commit), prints the missing migrations and the reason, and sends one notice to `#omp-alerts` (none in `--dry-run`).
 - `--dry-run` prints the migration guard decision (`migrations: all ...` or `migration guard would refuse: ...`) without refusing or alerting.
-- Web role parity: when the role `vertex_web` exists, its data privileges (SELECT, INSERT, UPDATE, DELETE) on every public table must equal those of `vertex_research`. A difference refuses the deploy like a missing migration (exit 15) and names each table. After you apply a migration by hand, run `infra/quantvps/web-db-role.sql` as `postgres` (see "Web service account").
+- Web role parity: when the role `vertex_web` exists, its data privileges (SELECT, INSERT, UPDATE, DELETE) on every public table must equal those of `vertex_research`. A difference refuses the deploy (exit 15) and names each table; `--allow-unapplied-migrations` does not skip it. After you apply a migration by hand, run `infra/quantvps/web-db-role.sql` as `postgres` in the same transaction (see "Web service account").
 
 ### Idle signal
 
@@ -294,14 +294,22 @@ Rules:
 
 - The unit applies a systemd sandbox (`ProtectSystem=strict`, `ProtectHome=yes`, no capabilities, `SystemCallFilter=@system-service` plus the `pkey_*` calls that V8 in `workerd` needs, and more; `systemd-analyze security` exposure 1.5). Tested on the rig on 2026-11-30 under that sandbox with a throwaway PostgreSQL: `/` 200, `/dashboard` 307, sign-in request answered from the database. It writes only to the three paths above. It has no `MemoryDenyWriteExecute`, because the JavaScript engines need writable executable memory.
 - `vite preview` loads `vite.config.ts` with `--configLoader runner`, because the default loader writes a bundled copy into `node_modules/.vite-temp`, which is read-only to the service user. Miniflare cannot cache `node_modules/.mf/cf.json` either; it logs one warning and uses its placeholder `Request.cf` object.
-- The unit needs no Docker access. The runner waits up to 120 s for PostgreSQL to answer a query (`TimeoutStartSec=150`).
-- The runner refuses to start when the database login is not `vertex_web`, or when the login role is a superuser, can create roles or databases, bypasses row security, is a member of another role, or owns the database or any object in it (`VERTEX_WEB_DATABASE_ROLE_REFUSED <reasons>` in the journal).
+- The unit needs no Docker access. The runner waits up to 120 s for PostgreSQL to answer a query. With `Type=simple`, `TimeoutStartSec=150` limits only the `ExecStartPre` step; the deploy health check of `restart-when-idle.sh` waits 120 s.
+- The runner refuses to start when the database login is not `vertex_web`, or when the login role is a superuser, can create roles or databases, bypasses row security, is a member of another role, or owns the database or any object in it (`VERTEX_WEB_DATABASE_ROLE_REFUSED <reasons>` in the journal). Exception: the legacy root unit (the old tree in the home folder, the rollback route until it is removed) may still log in as `vertex_research`; it starts with a `VERTEX_WEB_DATABASE_ROLE_WARNING` line.
 - `stage-build.sh` and `stage-runtime.sh` copy files as root-owned (`--chown=0:0`) and readable by all, not writable by group or others.
 - Under `APP_ENV=production`, `packages/config` applies its self-hosted database profile. The bindings then need `DATABASE_SELF_HOSTED_ENDPOINT=127.0.0.1:5433` and `DATABASE_PRIVILEGED_ROLES=vertex_research`; the runner adds `VERTEX_SELF_HOSTED_ORIGIN`. Production refuses `postgres` and every role in `DATABASE_PRIVILEGED_ROLES` as the login.
-- After you apply a migration by hand, run `web-db-role.sql` as `postgres`, or the next deploy stops at the migration guard:
+- Apply a migration by hand together with `web-db-role.sql`, in one transaction, so the running app never loses a privilege; otherwise the next deploy stops at the migration guard. The script copies privileges exactly; it sets no default privileges, because those would also grant UPDATE and DELETE on append-only tables:
 
 ```sh
-docker exec -i vertex-postgres psql -U postgres -d vertex_research_development \
+cat packages/db/migrations/<NNNN_name>.sql infra/quantvps/web-db-role.sql |
+  ssh quantvps docker exec -i vertex-postgres psql -U postgres -d vertex_research_development \
+    -v ON_ERROR_STOP=1 --single-transaction
+```
+
+  The grants script alone, for example after a migration that was applied without it:
+
+```sh
+ssh quantvps docker exec -i vertex-postgres psql -U postgres -d vertex_research_development \
   -v ON_ERROR_STOP=1 --single-transaction < infra/quantvps/web-db-role.sql
 ```
 

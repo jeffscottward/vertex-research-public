@@ -99,7 +99,7 @@ describe("parseSelfHostedDatabaseEndpoint", () => {
 });
 
 describe("privileged login roles in production", () => {
-  it.each(["postgres", "POSTGRES", "post%67res"])(
+  it.each(["postgres", "POSTGRES", "post%67res", "postgres.abc123"])(
     "refuses the superuser login %s on every URL provider",
     (login) => {
       for (const configuration of [
@@ -133,6 +133,12 @@ describe("privileged login roles in production", () => {
       diagnosticOf({
         ...base,
         connectionString: verifiedUrl("vertex_research"),
+      })
+    ).toMatch(/DATABASE_PRIVILEGED_ROLES/);
+    expect(
+      diagnosticOf({
+        ...base,
+        connectionString: verifiedUrl("vertex_research.abc123"),
       })
     ).toMatch(/DATABASE_PRIVILEGED_ROLES/);
     expect(

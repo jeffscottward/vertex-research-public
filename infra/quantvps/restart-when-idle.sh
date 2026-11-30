@@ -818,8 +818,9 @@ VERTEX_MIGRATIONS_SQL"
     echo "migrations: $out"
     return 0
   fi
-  # scripts/db-migrations-check.ts exits 3 for unapplied migrations and 2 for errors; exit 1 is
-  # reserved for uncaught Bun/Node crashes and must never match --allow-unapplied-migrations.
+  # scripts/db-migrations-check.ts exits 3 for unapplied migrations, 4 when the privileges of the
+  # web role vertex_web differ from vertex_research, and 2 for errors; exit 1 is reserved for
+  # uncaught Bun/Node crashes. Only 3 can match --allow-unapplied-migrations.
   if [ "$check_rc" -eq 3 ] && [ -n "$ALLOW_UNAPPLIED" ]; then
     summary="$(head -n 1 <<<"$out")"
     echo "migrations: WARNING guard skipped ($summary): $ALLOW_UNAPPLIED"
@@ -831,6 +832,12 @@ VERTEX_MIGRATIONS_SQL"
     echo "NOT RESTARTED: migration guard: build $CHECKED_SHA has unapplied database migrations on QuantVPS."
     printf '%s\n' "$out"
     echo "  Apply the missing migration file(s) from packages/db/migrations/ with psql in vertex-postgres first, then run this script again."
+    return 1
+  fi
+  if [ "$check_rc" -eq 4 ]; then
+    echo "NOT RESTARTED: migration guard: the privileges of the web database role vertex_web differ from vertex_research on QuantVPS."
+    printf '%s\n' "$out"
+    echo "  Run infra/quantvps/web-db-role.sql as postgres in vertex-postgres (infra/quantvps/README.md, \"Web service account\"), then run this script again. --allow-unapplied-migrations does not skip this check."
     return 1
   fi
   echo "NOT RESTARTED: migration guard: cannot verify database migrations for build $CHECKED_SHA: ${out:-checker failed (exit $check_rc)}"
