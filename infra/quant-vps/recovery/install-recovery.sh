@@ -4,7 +4,7 @@
 # the rig-side deployer, which substitutes __TS__ and the base64 payloads (__SERVICE_PY__, __TEST_PY__,
 # __UNIT__, __TAILCADDY__). Touches only /opt/vertex-ibkr-recovery, the vertex-ibkr-recovery unit,
 # /opt/vertex-status/Caddyfile.tailnet and a graceful reload of vertex-status-tailnet.
-# Never touches ib-gateway, nautilus-trader, watchdog, portfolio-ui, postgres, redis, compose or main Caddy.
+# Never touches ib-gateway, nautilus-trader, watchdog, postgres, redis or compose.
 # Never runs the 2FA script: the only POST it sends is dryRun:true. Never arms or disarms the Nautilus node: it only
 # reads GET /nautilus/status (docker exec ... python -m nautilus.arm_cli status --json, read-only).
 # The recovery token (/opt/vertex-ibkr-recovery/token.env) is created once and never printed.
@@ -21,7 +21,7 @@ R=$H/rollback-$TS
 PORT=8793
 UNIT=vertex-ibkr-recovery
 SCRIPT=/opt/vertex-exec-node/scripts/request-ibkr-2fa-until-ready.sh
-PROTECTED="ibkr-nautilus-exec-node-ib-gateway-1 ibkr-nautilus-exec-node-nautilus-trader-1 ibkr-nautilus-exec-node-watchdog-1 ibkr-nautilus-exec-node-portfolio-ui-1 ibkr-nautilus-exec-node-postgres-1 ibkr-nautilus-exec-node-redis-1 ibkr-nautilus-exec-node-caddy-1"
+PROTECTED="ibkr-nautilus-exec-node-ib-gateway-1 ibkr-nautilus-exec-node-nautilus-trader-1 ibkr-nautilus-exec-node-watchdog-1 ibkr-nautilus-exec-node-postgres-1 ibkr-nautilus-exec-node-redis-1"
 starts() { for c in $PROTECTED; do echo "$c $(docker inspect -f '{{.State.StartedAt}} {{.RestartCount}} {{.State.Status}}' "$c")"; done; }
 compose_hash() { sha256sum /opt/vertex-exec-node/docker-compose.yml /opt/vertex-exec-node/deploy/Caddyfile | awk '{print $1}' | tr '\n' ' '; }
 

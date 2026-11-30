@@ -1,0 +1,16 @@
+# Opt-in second compose file: Docker API access for the watchdog restart path.
+# Use it only on a host that sets WATCHDOG_DOCKER_ENABLED=true and
+# WATCHDOG_RESTART_ENABLED=true in the root .env. Such a host also sets
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.watchdog-docker.yml
+# in the root .env, so that every compose command (scripts, exec_node.py) reads both files.
+# This file adds the Docker socket bind and its two labels to the watchdog.
+services:
+  watchdog:
+    labels:
+      com.ibkr-nautilus-exec-node.docker-socket: "read-write restart path"
+      com.ibkr-nautilus-exec-node.docker-socket-risk: "Docker socket grants host-level control; keep watchdog restart envs false unless explicitly approved"
+    volumes:
+      - type: bind
+        source: /var/run/docker.sock
+        target: /var/run/docker.sock
+        read_only: false

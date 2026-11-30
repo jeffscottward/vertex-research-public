@@ -150,6 +150,10 @@ class CollectorFixtureTest(unittest.TestCase):
         self.assertEqual(len(socat), 1)
         self.assertEqual(socat[0]["count"], 3)
         self.assertTrue(any("check ib_gateway failed" in m for m in msgs))
+        # The container log fixture of the watchdog reaches the output, so the planted values in it are checked.
+        container = [i["message"] for i in logs["items"] if i["source"] == "watchdog" and "snapshot refresh failed" in i["message"]]
+        self.assertEqual(len(container), 1)
+        self.assertTrue(any(i["source"] == "watchdog" and "broker call failed" in i["message"] for i in logs["items"]))
         for i in logs["items"]:
             self.assertTrue(i["time"] and i["source"] and len(i["message"]) <= collect.MAX_MESSAGE)
         self.assertEqual(logs["items"], sorted(logs["items"], key=lambda i: i["time"], reverse=True))

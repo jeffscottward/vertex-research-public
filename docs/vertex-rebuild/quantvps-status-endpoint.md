@@ -383,6 +383,8 @@ systemctl daemon-reload
 
 ### Remove the public endpoint entirely
 
+Retired record (2026-11-29): the public endpoint is gone since 2026-11-05 and the exec-node compose file defines no `caddy` service, so the `caddy reload` line below no longer applies.
+
 ```sh
 R=/opt/vertex-status/rollback-20260930T002044Z
 cat "$R/Caddyfile.before" > /opt/vertex-quant/deploy/Caddyfile   # keep inode (bind mount)
