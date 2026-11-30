@@ -446,8 +446,10 @@ def _now(ctx: Context) -> int:
     return int(ctx.clock())
 
 
-def _raise_mark(path: Path, value: int, now: int, owner: tuple[int, int] | None = None) -> bool:
-    return common.raise_void_mark(path, value, now=now, owner=owner, lock_timeout=MARK_LOCK_WAIT_SECONDS)
+def _raise_mark(path: Path, value: int) -> bool:
+    """Raise the host void mark. The signer never writes the node or watchdog marks: their
+    directories belong to the containers, and the host mark alone voids every record."""
+    return common.raise_void_mark(path, value, lock_timeout=MARK_LOCK_WAIT_SECONDS)
 
 
 # -- commands -------------------------------------------------------------------
@@ -494,14 +496,12 @@ def cmd_init_key(args: argparse.Namespace, ctx: Context) -> tuple[int, dict]:
             raise SignerError("sign_failed", "the new key is not an Ed25519 key", 3)
         try:
             if args.rotate:
-                now = _now(ctx)
-                _raise_mark(paths.host_void, now, now)
+                _raise_mark(paths.host_void, _now(ctx))
                 paths.record.unlink(missing_ok=True)
             write_atomic(paths.public_key, public_pem, 0o644)
             os.replace(new_key, paths.private_key)
             if not args.rotate:
-                now = _now(ctx)
-                _raise_mark(paths.host_void, now, now)
+                _raise_mark(paths.host_void, _now(ctx))
         except OSError as exc:
             raise SignerError("write_failed", f"key files ({type(exc).__name__})", 3) from exc
         event = {"event": "key_rotated" if args.rotate else "key_created", "key_id": key_id}
@@ -609,7 +609,7 @@ def _arm(args: argparse.Namespace, ctx: Context) -> tuple[int, dict]:
             raise SignerError("write_failed", f"arm record ({type(exc).__name__})", 3) from exc
         fields = json.loads(payload)
         try:
-            _raise_mark(paths.host_void, issued_at - 1, _now(ctx))
+            _raise_mark(paths.host_void, issued_at - 1)
         except OSError as exc:
             _audit(ctx, {"event": "arm_failed", "actor": args.by, "error": "write_failed",
                          "record_id": record_id, "key_id": key_id})
@@ -639,19 +639,9 @@ def cmd_disarm(args: argparse.Namespace, ctx: Context) -> tuple[int, dict]:
     _require_root(ctx)
     now = _now(ctx)
     try:
-        _raise_mark(paths.host_void, now, now)
+        _raise_mark(paths.host_void, now)
     except OSError as exc:
         raise SignerError("write_failed", "host void mark", 3) from exc
-    for name, path in (("node", paths.node_void), ("watchdog", paths.watchdog_void)):
-        _value, readable = common.read_void_mark(path, now)
-        if readable:
-            continue
-        try:
-            _raise_mark(path, now, now, paths.mark_owner)
-        except OSError:
-            continue  # the host mark already voids every record; the gate stays disarmed
-        _audit(ctx, {"event": "void_mark_repaired", "actor": args.by, "mark": name,
-                     "void_before": common.format_utc(now)})
     for path in (paths.record, paths.legacy_record):
         try:
             path.unlink(missing_ok=True)

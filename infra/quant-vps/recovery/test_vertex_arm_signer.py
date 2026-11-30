@@ -280,13 +280,13 @@ class ArmTest(SignerCase):
     def test_issued_at_is_now_after_marks(self) -> None:
         now = int(self.clock())
         for path in (self.paths.host_void, self.paths.node_void, self.paths.watchdog_void):
-            common.raise_void_mark(path, now - 1, now=now)
+            common.raise_void_mark(path, now - 1)
         self.assertEqual(self.arm()[0], 0)
         self.assertEqual(common.parse_utc(self.payload()["issued_at"]), now)
 
     def test_waits_for_mark_at_now(self) -> None:
         now = int(self.clock())
-        common.raise_void_mark(self.paths.node_void, now, now=now)
+        common.raise_void_mark(self.paths.node_void, now)
         self.assertEqual(self.arm()[0], 0)
         self.assertEqual(common.parse_utc(self.payload()["issued_at"]), now + 1)
 
@@ -433,18 +433,39 @@ class DisarmTest(SignerCase):
         self.assertEqual(self.disarm()[0], 0)
         self.assertEqual(self.mark(self.paths.host_void), now + 1)
 
-    def test_disarm_repairs_unreadable_and_future_marks(self) -> None:
+    def test_disarm_keeps_a_host_mark_ahead_of_the_clock(self) -> None:
+        later = int(self.clock()) + 3600  # the host clock stepped back by an hour
+        self.paths.host_void.write_text(common.format_utc(later) + "\n")
+        self.assertEqual(self.disarm()[0], 0)
+        self.assertEqual(self.paths.host_void.read_text(), common.format_utc(later) + "\n")
+
+    def test_disarm_never_touches_node_or_watchdog_marks(self) -> None:
         now = int(self.clock())
+        outside = self.tmp / "outside-file"
+        outside.write_bytes(b"precious\n")
+        os.chmod(outside, 0o600)
         self.paths.node_void.write_text("garbage")
         self.paths.watchdog_void.write_text(common.format_utc(now + 3600) + "\n")
+        planted = []
+        for mark in (self.paths.node_void, self.paths.watchdog_void):
+            for name in ("VOID_BEFORE.lock", f".VOID_BEFORE.{os.getpid()}.tmp"):
+                os.symlink(outside, mark.with_name(name))
+                planted.append(mark.with_name(name))
         self.assertEqual(self.disarm()[0], 0)
-        for path in (self.paths.node_void, self.paths.watchdog_void):
-            self.assertIn(self.mark(path), (now, now + 1))
-            info = os.stat(path)
-            self.assertEqual((info.st_uid, info.st_gid), self.paths.mark_owner)
-            self.assertEqual(info.st_mode & 0o777, 0o644)
-        repaired = [event for event in self.audit_events() if event["event"] == "void_mark_repaired"]
-        self.assertEqual(sorted(event["mark"] for event in repaired), ["node", "watchdog"])
+        self.assertEqual(outside.read_bytes(), b"precious\n")
+        self.assertEqual(os.stat(outside).st_mode & 0o777, 0o600)
+        self.assertTrue(all(path.is_symlink() for path in planted))
+        self.assertEqual(self.paths.node_void.read_text(), "garbage")
+        self.assertEqual(self.paths.watchdog_void.read_text(), common.format_utc(now + 3600) + "\n")
+        self.assertIn(self.mark(self.paths.host_void), (now, now + 1))
+        self.assertNotIn("void_mark_repaired", [event["event"] for event in self.audit_events()])
+
+    def test_host_mark_write_refuses_symlinks(self) -> None:
+        outside = self.tmp / "outside-file"
+        outside.write_bytes(b"precious\n")
+        os.symlink(outside, self.paths.host_void.with_name("VOID_BEFORE.lock"))
+        self.assert_error(self.disarm(), 3, "write_failed")
+        self.assertEqual(outside.read_bytes(), b"precious\n")
 
     def test_disarm_ignores_signer_lock(self) -> None:
         fd = os.open(self.paths.lock, os.O_RDWR | os.O_CREAT, 0o600)

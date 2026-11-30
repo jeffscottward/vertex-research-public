@@ -7,7 +7,9 @@ host arm signer). A test keeps them equal.
 
 A void mark is a small file holding one UTC time ``YYYY-MM-DDTHH:MM:SSZ``. An
 arm record whose ``issued_at`` is at or before the largest readable mark is
-void. Writers only move a mark later, under the sibling lock ``<path>.lock``.
+void. Writers only move a mark later (never below an existing parseable time,
+even one ahead of the clock), under the sibling lock ``<path>.lock``, and
+only in a directory owned by the writer.
 """
 
 from __future__ import annotations
@@ -19,6 +21,7 @@ import fcntl
 import hashlib
 import os
 import re
+import stat
 import time
 from pathlib import Path
 
@@ -114,55 +117,120 @@ def _take_lock(fd: int, lock_timeout: float) -> None:
             time.sleep(LOCK_POLL_SECONDS)
 
 
-def _fsync_dir(directory: Path) -> None:
-    fd = os.open(directory, os.O_RDONLY)
+def _refuse(what: str) -> OSError:
+    return OSError(f"void mark refused: {what}")
+
+
+def _temp_token() -> str:
+    return os.urandom(8).hex()
+
+
+def _read_existing_mark(dir_fd: int, name: str, uid: int) -> int | None:
+    """Parsed time of an existing mark, regardless of the clock; None when missing or unparseable."""
+
     try:
-        os.fsync(fd)
+        fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC, dir_fd=dir_fd)
+    except FileNotFoundError:
+        return None
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != uid:
+            raise _refuse("the mark is not a regular file of the expected owner")
+        raw = os.read(fd, MARK_MAX_BYTES + 1)
     finally:
         os.close(fd)
+    if len(raw) > MARK_MAX_BYTES:
+        return None
+    if raw.endswith(b"\n"):
+        raw = raw[:-1]
+    try:
+        return parse_utc(raw.decode("ascii"))
+    except UnicodeDecodeError:
+        return None
+
+
+def _write_mark(dir_fd: int, name: str, value: int, owner: tuple[int, int] | None) -> None:
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC
+    for _attempt in range(8):
+        temporary = f".{name}.{_temp_token()}.tmp"
+        try:
+            fd = os.open(temporary, flags, 0o600, dir_fd=dir_fd)
+            break
+        except FileExistsError:
+            continue
+    else:
+        raise _refuse("no free temporary name")
+    try:
+        try:
+            data = (format_utc(value) + "\n").encode("ascii")
+            while data:
+                data = data[os.write(fd, data):]
+            os.fsync(fd)
+            os.fchmod(fd, 0o644)
+            if owner is not None:
+                os.fchown(fd, owner[0], owner[1])
+        finally:
+            os.close(fd)
+        os.replace(temporary, name, src_dir_fd=dir_fd, dst_dir_fd=dir_fd)
+    except BaseException:
+        try:
+            os.unlink(temporary, dir_fd=dir_fd)
+        except OSError:
+            pass
+        raise
 
 
 def raise_void_mark(
     path: Path,
     value: int,
     *,
-    now: int,
     owner: tuple[int, int] | None = None,
     lock_timeout: float = 2.0,
 ) -> bool:
-    """Move the mark at ``path`` to ``value`` unless it already holds a later time.
+    """Move the mark at ``path`` to ``value`` unless it already holds that time or a later one.
 
-    A missing or unreadable mark is replaced. Returns True when written. Raises
-    ``OSError`` on a write error or when the lock stays busy.
+    A mark never moves earlier: an existing parseable time is compared
+    regardless of the clock, so a mark in the future (after a clock step back)
+    stays and the gate stays disarmed until the clock passes it. A missing or
+    unparseable mark is replaced.
+
+    The directory, the lock and an existing mark must belong to ``owner`` (by
+    default this process's effective uid). No name in the directory is followed
+    through a symlink, the temporary file is created exclusively, and mode and
+    owner are set on open descriptors. Returns True when written. Raises
+    ``OSError`` on a refusal, a write error or when the lock stays busy.
     """
 
     path = Path(path)
-    lock_path = path.with_name(path.name + ".lock")
-    fd = os.open(lock_path, os.O_RDWR | os.O_CREAT, 0o600)
+    uid = os.geteuid() if owner is None else owner[0]
+    dir_fd = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
     try:
-        if owner is not None:
-            os.chown(lock_path, owner[0], owner[1])
-        _take_lock(fd, lock_timeout)
-        current, readable = read_void_mark(path, now)
-        if readable and current is not None and current >= value:
-            return False
-        temporary = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+        if os.fstat(dir_fd).st_uid != uid:
+            raise _refuse("the mark directory is not owned by the expected owner")
+        fd = os.open(
+            path.name + ".lock",
+            os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC,
+            0o600,
+            dir_fd=dir_fd,
+        )
         try:
-            with open(temporary, "w", encoding="ascii") as handle:
-                handle.write(format_utc(value) + "\n")
-                handle.flush()
-                os.fsync(handle.fileno())
-            os.chmod(temporary, 0o644)
-            if owner is not None:
-                os.chown(temporary, owner[0], owner[1])
-            os.replace(temporary, path)
-        except BaseException:
-            temporary.unlink(missing_ok=True)
-            raise
-        _fsync_dir(path.parent)
-        return True
+            info = os.fstat(fd)
+            if owner is not None and stat.S_ISREG(info.st_mode) and info.st_uid == os.geteuid() != uid:
+                os.fchown(fd, owner[0], owner[1])  # a lock this process just created
+                info = os.fstat(fd)
+            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_uid != uid:
+                raise _refuse("the lock is not a single-link regular file of the expected owner")
+            _take_lock(fd, lock_timeout)
+            current = _read_existing_mark(dir_fd, path.name, uid)
+            if current is not None and current >= value:
+                return False
+            _write_mark(dir_fd, path.name, value, owner)
+            os.fsync(dir_fd)
+            return True
+        finally:
+            os.close(fd)  # closing the descriptor releases the flock
     finally:
-        os.close(fd)  # closing the descriptor releases the flock
+        os.close(dir_fd)
 
 
 def kill_switch_present(path: Path | None) -> bool:

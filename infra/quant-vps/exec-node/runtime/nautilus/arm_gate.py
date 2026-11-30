@@ -586,17 +586,19 @@ class ArmGate:
         evaluation = self._evaluate(now)
         try:
             if not evaluation.node_mark_ok:
-                common.raise_void_mark(
-                    self.node_void_path, now, now=now, lock_timeout=NODE_MARK_LOCK_SECONDS
-                )
-                self._audit_best_effort(
-                    {"event": "void_mark_repaired", "void_before": common.format_utc(now)}
-                )
+                # A parseable mark ahead of the clock stays (a mark never moves
+                # earlier); the gate reads it as unreadable and stays disarmed.
+                if common.raise_void_mark(
+                    self.node_void_path, now, lock_timeout=NODE_MARK_LOCK_SECONDS
+                ):
+                    self._audit_best_effort(
+                        {"event": "void_mark_repaired", "void_before": common.format_utc(now)}
+                    )
             elif evaluation.decoded_issued_at is not None and (
                 evaluation.kill_switch or evaluation.decoded_image_version != self.image_version
             ) and (evaluation.node_mark is None or evaluation.node_mark < evaluation.decoded_issued_at):
                 common.raise_void_mark(
-                    self.node_void_path, now, now=now, lock_timeout=NODE_MARK_LOCK_SECONDS
+                    self.node_void_path, now, lock_timeout=NODE_MARK_LOCK_SECONDS
                 )
                 reason = DETAIL_KILL_SWITCH if evaluation.kill_switch else DETAIL_VERSION_CHANGED
                 self._audit_best_effort(
@@ -679,7 +681,7 @@ class ArmGate:
         now = int(self.clock())
         try:
             common.raise_void_mark(
-                self.node_void_path, now, now=now, lock_timeout=NODE_MARK_LOCK_SECONDS
+                self.node_void_path, now, lock_timeout=NODE_MARK_LOCK_SECONDS
             )
         except OSError as exc:
             raise ArmRequestError("write_failed", type(exc).__name__) from exc

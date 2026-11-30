@@ -719,14 +719,15 @@ class WatchdogService:
         """While the kill switch exists, raise the watchdog void mark to now.
 
         Every arm record issued so far stays void after the kill switch is
-        removed. An unreadable own mark is replaced.
+        removed. An unparseable own mark is replaced; a mark ahead of the clock
+        stays (a mark never moves earlier).
         """
         observed = int(self.wall_clock())  # taken before the kill-switch check
         if not kill_switch_present(self.config.kill_switch_path):
             self._void_mark_episode = False
             return
         try:
-            written = raise_void_mark(self.config.arm_void_mark_path, observed, now=observed)
+            written = raise_void_mark(self.config.arm_void_mark_path, observed)
         except OSError as exc:
             self.log_event({"event": "arm_void_mark_write_failed", "detail": safe_detail(exc)})
             return

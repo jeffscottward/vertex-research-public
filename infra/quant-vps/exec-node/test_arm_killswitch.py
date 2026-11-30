@@ -94,14 +94,15 @@ class WatchdogKillSwitchTest(unittest.TestCase):
         self.assertEqual(calls[:2], ["clock", "kill"])
         self.assertEqual(self.read_mark(), T0)
 
-    def test_watchdog_overwrites_unreadable_own_mark(self) -> None:
+    def test_watchdog_overwrites_unparseable_own_mark_and_keeps_a_later_one(self) -> None:
         self.mark.write_text("garbage\n")
         self.kill.write_text("x\n")
         self.cycle()
         self.assertEqual(self.read_mark(), T0)
-        self.mark.write_text(common.format_utc(T0 + 3600) + "\n")
+        later = common.format_utc(T0 + 3600) + "\n"  # written before the clock stepped back
+        self.mark.write_text(later)
         self.cycle()
-        self.assertEqual(self.read_mark(), T0)
+        self.assertEqual(self.mark.read_text(), later)
 
     def test_watchdog_logs_once_per_kill_switch_episode(self) -> None:
         self.kill.write_text("x\n")

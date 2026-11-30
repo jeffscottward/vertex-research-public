@@ -293,11 +293,11 @@ class OwnedRuntimeTests(unittest.TestCase):
     # position) beside each snapshot, which keeps the v1 shape that staged protection checks key by
     # key. arm_gate.py needs it to tell option classes apart. Test: test_order_policy.py.
     safety_fix = {
-        "watchdog/watchdog.py": "f59aab584708207289ec151707c20237ee83d6a93d1b7fa2cee515b9591d7e20",
-        "watchdog/arm_record_common.py": "d1648e35e80c85472d92b159e4f32a4c058b6abb81f204d2ffa1b03d5fd268bc",
-        "nautilus/arm_gate.py": "ef4d7c552e2d8d454e3d4f3ec015246b6d2af46db00c611ae54f00f745bac824",
+        "watchdog/watchdog.py": "817f93371aac2869a5be7f43929648b7a27858d87b291256a8e02da00df14b2f",
+        "watchdog/arm_record_common.py": "8edce31d47678aa5d246116869bbee63cd1cf1afc3ba776e66557a1d92843864",
+        "nautilus/arm_gate.py": "6d5f6c692b7ee4117d2dbdd97e2a2def608973a6e4b9a5a2ffe5d4ad7c29a5cf",
         "nautilus/arm_cli.py": "1b67e24d87940142dc1bc1a5dae843584c851634d321139b593cace9c39256b7",
-        "nautilus/arm_record_common.py": "d1648e35e80c85472d92b159e4f32a4c058b6abb81f204d2ffa1b03d5fd268bc",
+        "nautilus/arm_record_common.py": "8edce31d47678aa5d246116869bbee63cd1cf1afc3ba776e66557a1d92843864",
         "scripts/nautilus-arm.sh": "d28d497951d575bf16fdddd203b534ec683ac5cf3c28bc7942411911a88a57f3",
         "scripts/ibkr_account_snapshot.py": "42265a912c610a676c604692437d68612642884f6d1e20f7de3d82a87d35d2f4",
         "scripts/position_close.py": "c4052f9678f89bf0304807897c4c656674a117fc2e86fbc768bd97af50ecad7c",

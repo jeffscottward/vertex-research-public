@@ -445,9 +445,9 @@ class VoidMarkTest(GateCase):
 
     def test_mark_written_is_read_back(self) -> None:
         path = self.fixture.node_void_path
-        self.assertTrue(common.raise_void_mark(path, T0, now=T0))
+        self.assertTrue(common.raise_void_mark(path, T0))
         self.assertEqual(path.read_bytes(), (common.format_utc(T0) + "\n").encode())
-        self.assertFalse(common.raise_void_mark(path, T0 - 5, now=T0))
+        self.assertFalse(common.raise_void_mark(path, T0 - 5))
         self.assertEqual(common.read_void_mark(path, T0), (T0, True))
         self.assertEqual(sorted(p.name for p in path.parent.iterdir()), ["VOID_BEFORE", "VOID_BEFORE.lock"])
         self.assertEqual(common.read_void_mark(None, T0), (None, True))
@@ -497,20 +497,126 @@ class VoidMarkTest(GateCase):
         self.fixture.write(first)
         self.assertEqual(self.detail(gate), "arm_record_voided")
 
-    def test_signer_repair_keeps_node_lock_usable(self) -> None:
+    def test_signer_disarm_leaves_node_and_watchdog_marks_alone(self) -> None:
         paths = self.signer_paths()
-        shutil.rmtree(self.fixture.node_void_path.parent)
-        self.fixture.node_void_path.parent.mkdir()
         self.fixture.node_void_path.write_text("garbage")
+        future = (common.format_utc(T0 + 3600) + "\n").encode()
+        self.fixture.watchdog_void_path.write_bytes(future)
         self.started = time.monotonic()
-        code, _ = self.run_signer(paths, "disarm", "--by", "owner", "--reason", "repair", "--json")
+        code, _ = self.run_signer(paths, "disarm", "--by", "owner", "--reason", "stop now", "--json")
         self.assertEqual(code, 0)
-        lock = self.fixture.node_void_path.with_name("VOID_BEFORE.lock")
-        self.assertEqual((os.stat(lock).st_uid, os.stat(lock).st_gid), paths.mark_owner)
+        self.assertEqual(self.fixture.node_void_path.read_text(), "garbage")
+        self.assertEqual(self.fixture.watchdog_void_path.read_bytes(), future)
+        self.assertFalse(self.fixture.node_void_path.with_name("VOID_BEFORE.lock").exists())
+        self.assertFalse(self.fixture.watchdog_void_path.with_name("VOID_BEFORE.lock").exists())
+        self.assertIsNotNone(common.read_void_mark(self.fixture.host_void_path, int(self.clock()) + 10)[0])
+
+
+class VoidMarkWriteSafetyTest(GateCase):
+    """raise_void_mark follows no symlink in the mark directory and never moves a mark earlier."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.path = self.fixture.node_void_path
+        self.outside = self.tmp / "outside-file"
+        self.outside.write_bytes(b"precious\n")
+        os.chmod(self.outside, 0o600)
+
+    def assert_outside_untouched(self) -> None:
+        self.assertEqual(self.outside.read_bytes(), b"precious\n")
+        self.assertEqual(os.stat(self.outside).st_mode & 0o777, 0o600)
+
+    def test_symlink_at_lock_is_refused(self) -> None:
+        os.symlink(self.outside, self.path.with_name("VOID_BEFORE.lock"))
+        with self.assertRaises(OSError):
+            common.raise_void_mark(self.path, T0)
+        self.assert_outside_untouched()
+        self.assertFalse(self.path.exists())
+
+    def test_symlink_at_temp_name_is_skipped(self) -> None:
+        planted = self.path.with_name(".VOID_BEFORE.planted.tmp")
+        os.symlink(self.outside, planted)
+        tokens = iter(["planted", "fresh"])
+        with mock.patch.object(common, "_temp_token", lambda: next(tokens)):
+            self.assertTrue(common.raise_void_mark(self.path, T0))
+        self.assert_outside_untouched()
+        self.assertTrue(planted.is_symlink())
+        self.assertEqual(common.read_void_mark(self.path, T0), (T0, True))
+        self.assertEqual(os.stat(self.path).st_mode & 0o777, 0o644)
+        self.assertFalse(self.path.with_name(".VOID_BEFORE.fresh.tmp").exists())
+
+    def test_no_free_temp_name_is_refused(self) -> None:
+        os.symlink(self.outside, self.path.with_name(".VOID_BEFORE.planted.tmp"))
+        with mock.patch.object(common, "_temp_token", lambda: "planted"):
+            with self.assertRaises(OSError):
+                common.raise_void_mark(self.path, T0)
+        self.assert_outside_untouched()
+        self.assertFalse(self.path.exists())
+
+    def test_symlink_at_mark_is_refused(self) -> None:
+        os.symlink(self.outside, self.path)
+        with self.assertRaises(OSError):
+            common.raise_void_mark(self.path, T0)
+        self.assert_outside_untouched()
+        self.assertTrue(self.path.is_symlink())
+
+    def test_symlinked_mark_directory_is_refused(self) -> None:
+        target = self.tmp / "elsewhere"
+        target.mkdir()
+        shutil.rmtree(self.path.parent)
+        os.symlink(target, self.path.parent)
+        with self.assertRaises(OSError):
+            common.raise_void_mark(self.path, T0)
+        self.assertEqual(list(target.iterdir()), [])
+
+    def test_hard_linked_lock_is_refused(self) -> None:
+        os.link(self.outside, self.path.with_name("VOID_BEFORE.lock"))
+        with self.assertRaises(OSError):
+            common.raise_void_mark(self.path, T0)
+        self.assert_outside_untouched()
+
+    def test_directory_of_another_owner_is_refused(self) -> None:
+        with self.assertRaises(OSError):
+            common.raise_void_mark(self.path, T0, owner=(os.getuid() + 1, os.getgid()))
+        self.assertEqual(list(self.path.parent.iterdir()), [])
+
+    def test_owner_is_set_on_descriptors(self) -> None:
+        owner = (os.getuid(), os.getgid())
+        self.assertTrue(common.raise_void_mark(self.path, T0, owner=owner))
+        for path in (self.path, self.path.with_name("VOID_BEFORE.lock")):
+            info = os.stat(path)
+            self.assertEqual((info.st_uid, info.st_gid), owner)
+        self.assertEqual(os.stat(self.path).st_mode & 0o777, 0o644)
+
+    def test_unparseable_mark_is_replaced(self) -> None:
+        for content in (b"garbage", b"x" * 65, b"\xff" * 20):
+            with self.subTest(content=content[:8]):
+                self.path.write_bytes(content)
+                self.assertTrue(common.raise_void_mark(self.path, T0))
+                self.assertEqual(common.read_void_mark(self.path, T0), (T0, True))
+
+    def test_clock_step_back_keeps_the_later_mark(self) -> None:
+        later = T0 + 3600  # written before the host clock stepped back by an hour
+        self.path.write_text(common.format_utc(later) + "\n")
+        self.assertFalse(common.raise_void_mark(self.path, T0))
+        self.assertEqual(self.path.read_text(), common.format_utc(later) + "\n")
+        self.assertTrue(common.raise_void_mark(self.path, later + 1))
+        self.assertEqual(self.path.read_text(), common.format_utc(later + 1) + "\n")
+
+    def test_gate_stays_disarmed_until_the_clock_passes_a_future_mark(self) -> None:
+        later = T0 + 3600
+        self.path.write_text(common.format_utc(later) + "\n")
         self.clock.value += 10
-        self.assertTrue(common.raise_void_mark(
-            self.fixture.node_void_path, int(self.clock()), now=int(self.clock()), lock_timeout=0.5
-        ))
+        self.fixture.arm(issued_at=T0 + 5)  # issued between the stepped-back clock and the mark
+        status = self.gate.observe()
+        self.assertFalse(status.armed)
+        self.assertEqual(status.detail, "void_mark_unreadable")
+        self.assertEqual(self.path.read_text(), common.format_utc(later) + "\n")
+        events = [json.loads(line)["event"] for line in self.fixture.audit_path.read_text().splitlines()] \
+            if self.fixture.audit_path.exists() else []
+        self.assertNotIn("void_mark_repaired", events)
+        self.clock.value = later + 10
+        self.assertEqual(self.detail(), "arm_record_voided")
 
 
 class DerivedPathTest(GateCase):
