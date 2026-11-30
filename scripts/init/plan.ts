@@ -10,6 +10,8 @@ import { withoutOperator } from "./without-operator.ts";
 /** The template's own identity; init replaces every trace of it. */
 export const TEMPLATE_SLUG = "darkfactory";
 export const TEMPLATE_REPOSITORY = "jeffscottward/darkfactory";
+/** Vertex: this downstream's public repository (its security advisory form, for example). */
+const VERTEX_REPOSITORY = "jeffscottward/vertex-research-public";
 /** The template's root commit: a checkout that contains it carries its history. */
 export const TEMPLATE_ROOT_COMMIT = "3d98209ef4a4201c0c1468f1174d9f2af1bc4aa7";
 const OWNER_WORKERS_SUBDOMAIN = "jsward-17";
@@ -274,6 +276,7 @@ export const identityRules = (
       : `${identity.workersSubdomain}.workers.dev`;
   const rules: Rule[] = [
     { pattern: TEMPLATE_REPOSITORY, replacement: identity.repo },
+    { pattern: VERTEX_REPOSITORY, replacement: identity.repo },
     {
       pattern: "send\\.darkfactory\\.jeffscott\\.world",
       replacement: `send.${identity.domain}`,

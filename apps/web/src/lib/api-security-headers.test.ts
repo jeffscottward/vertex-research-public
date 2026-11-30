@@ -18,12 +18,23 @@ const routeFiles = (directory: string): string[] =>
     .sort();
 
 const HTTP_METHODS = "GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS";
+// A constant export ends with `;` at the end of its line (`export const GET = handle;`), so
+// `export const GET = handle || run;` or a statement that continues on the next line is not
+// read as the constant `handle`.
 const METHOD_EXPORT = new RegExp(
-  `^export const (${HTTP_METHODS}) = ([A-Za-z_$][\\w$]*)(\\(?)`,
+  `^export const (${HTTP_METHODS}) = ([A-Za-z_$][\\w$]*)(\\(|;[ \\t]*$)`,
   "gmu"
 );
+// Every form that can export a method, so a form METHOD_EXPORT does not accept is counted
+// as unsupported: declarations, `export { GET }`, destructuring (`export const { GET } = ...`)
+// and `export *` (which can re-export a method from another module).
 const ANY_METHOD_EXPORT = new RegExp(
-  `^export\\s+(?:default\\s+)?(?:const|let|var|async\\s+function|function)\\s+(?:${HTTP_METHODS})\\b|^export\\s*\\{[^}]*\\b(?:${HTTP_METHODS})\\b`,
+  [
+    `^export\\s+(?:default\\s+)?(?:const|let|var|async\\s+function|function)\\s+(?:${HTTP_METHODS})\\b`,
+    `^export\\s*\\{[^}]*\\b(?:${HTTP_METHODS})\\b`,
+    `^export\\s+(?:const|let|var)\\s*[{[][^=]*\\b(?:${HTTP_METHODS})\\b`,
+    "^export\\s*\\*",
+  ].join("|"),
   "gmu"
 );
 const HELPER_IMPORT =
@@ -43,7 +54,7 @@ const unwrappedExports = (source: string): string[] => {
     found += 1;
     const direct = value === "withApiSecurityHeaders" && call === "(";
     const viaConstant =
-      call === "" &&
+      call !== "(" &&
       // The constant name is compared as text, not as a pattern.
       source
         .split("\n")
@@ -250,6 +261,26 @@ describe("API route files", () => {
     expect(
       unwrappedExports("export const GET = withApiSecurityHeaders(run);\n")
     ).toEqual(["helper import missing"]);
+    expect(
+      unwrappedExports(
+        `${helperImport}const handle = withApiSecurityHeaders(run);\nexport const GET = handle || run;\n`
+      )
+    ).toEqual(["unsupported method export form", "no method export"]);
+    expect(
+      unwrappedExports(
+        `${helperImport}const handle = withApiSecurityHeaders(run);\nexport const GET = handle\n  .bind(null);\n`
+      )
+    ).toEqual(["unsupported method export form", "no method export"]);
+    expect(
+      unwrappedExports(
+        `${helperImport}export const { GET } = { GET: withApiSecurityHeaders(run) };\n`
+      )
+    ).toEqual(["unsupported method export form", "no method export"]);
+    expect(
+      unwrappedExports(
+        `${helperImport}export const POST = withApiSecurityHeaders(run);\nexport * from "./handlers.ts";\n`
+      )
+    ).toEqual(["unsupported method export form"]);
     expect(unwrappedExports(helperImport)).toEqual(["no method export"]);
   });
 });

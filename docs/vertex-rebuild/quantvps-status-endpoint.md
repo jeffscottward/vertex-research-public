@@ -57,7 +57,7 @@ Rig-side deployers live in `~/.local/state/vertex-vps-status/`: `deploy-tailnet.
 | --- | --- | --- |
 | Collector | `/opt/vertex-status/collect.py` + `vertex-status-collect.{service,timer}` (30 s, oneshot, `Nice=10`, `TimeoutStartSec=25`) | Writes the public `public/status.json` (v1). Writes v2 **only** to `/opt/vertex-status/private-v2/status-v2.json` (0700); it refuses the public dir and deletes any v2 file found there. Reads `positions`, `orders`, `fills`, and `equity` from local `ibkr-monitor.service` (`GET /api/snapshot`, IBKR client id 195, redirects refused, 4 MiB cap, 5 s timeout). Never starts or stops containers, never calls portfolio-ui, never opens an IBKR client, never touches kill-switch files. |
 | v1 status server | container `vertex-status` (caddy:2-alpine; network `ibkr-nautilus-exec-node_prototype`; published on `127.0.0.1:8790` only; read-only; caps dropped except NET_BIND_SERVICE; 64 MB) | Mounts only `/opt/vertex-status/public`. Bearer token required, otherwise 401. |
-| Public route | none (retired 2026-11-05) | The main Caddy serves no public site. v1 is served by `vertex-status-tailnet` (`@status_v1_caller`). |
+| Public route | none (retired 2026-11-05) | No public site is served (the exec-node compose file defines no `caddy` service since 2026-11-29). v1 is served by `vertex-status-tailnet` (`@status_v1_caller`). |
 | Tailnet status server | container `vertex-status-tailnet` (caddy:2-alpine; `--network host`; read-only; caps dropped except NET_BIND_SERVICE; 64 MB; restart unless-stopped) | Binds **only** 100.64.0.10:8443 and [fd7a:115c:a1e0::10]:8443. TLS certificate for `quant-vps-host.example-tailnet.ts.net` comes from tailscaled through the mounted socket. `@status_v2_caller` allows the rig (`100.64.0.20`, `fd7a:115c:a1e0::20`) and VPS self (`100.64.0.10`, `fd7a:115c:a1e0::10`) with a valid bearer token on `/vertex-status/v2` (200); rig without/wrong token 401; VPS without/wrong token 403; other sources 403; `/vertex-history/v1/*` and `/vertex-portfolio/v1/*` stay rig-only. Mounts `private-v2` read-only. |
 | v2 alert probe | `/opt/vertex-status/status_v2_alert.py` + `vertex-status-v2-alert.{service,timer}` (2 min, `DynamicUser=yes`, `LoadCredential=status-token:/opt/vertex-status/token.env`, `TimeoutStartSec=60`) | Probes `/vertex-status/v2` with valid token (expect 200 + `vertex-deploy-status-v2` schema) plus no-token and wrong-token guards (expect 401/403), and checks `generatedAt` plus the four `ibkr-monitor` broker blocks (`orders`, `fills`, `positions`, `equity`) for `available: true`, `stale: false`, and wall-clock age `<= 360 s`. Alerts `#omp-alerts` via `http://127.0.0.1:47821/post` after 3 availability failures or 3 stale/unavailable broker-block ticks (once per incident + recovery each), or immediately on any unauthorized 2xx bypass. State persists in `/var/lib/vertex-status-v2-alert/state.txt`. |
 | Tailscale | `tailscale 1.102.4` from the official apt repo (key `2596A99EAAB33821893C0A79458CA832957F5868`), node `quant-vps-host` | Prefs: `--accept-dns=false --accept-routes=false --ssh=false --netfilter-mode=off`; no exit node. Main routes, DNS and iptables are unchanged against `/opt/vertex-status/net-baseline-20261003T1140Z/`. tailscaled adds ip rules 5210–5270, and table 52 holds only tailnet routes. |
@@ -383,12 +383,12 @@ systemctl daemon-reload
 
 ### Remove the public endpoint entirely
 
-Retired record (2026-11-29): the public endpoint is gone since 2026-11-05 and the exec-node compose file defines no `caddy` service, so the `caddy reload` line below no longer applies.
+Retired record (2026-11-29): the public endpoint is gone since 2026-11-05 and the exec-node compose file defines no `caddy` service, so the block below no longer reloads a Caddy (its `caddy reload` line is a comment now).
 
 ```sh
 R=/opt/vertex-status/rollback-20260930T002044Z
 cat "$R/Caddyfile.before" > /opt/vertex-quant/deploy/Caddyfile   # keep inode (bind mount)
-docker exec ibkr-nautilus-exec-node-caddy-1 caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile
+# retired 2026-11-29: no exec-node caddy container to reload (see the note above)
 docker rm -f vertex-status
 systemctl disable --now vertex-status-collect.timer
 rm -f /etc/systemd/system/vertex-status-collect.{timer,service}; systemctl daemon-reload
