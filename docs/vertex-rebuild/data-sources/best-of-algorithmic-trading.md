@@ -8,7 +8,7 @@ A dated snapshot of the public list [jasmincastilo/best-of-algorithmic-trading](
 |---|---|
 |List repository|<https://github.com/jasmincastilo/best-of-algorithmic-trading>|
 |List commit|`d66801c9437334994afcdc646835d282d0271298` (2026-07-21)|
-|Fetched|2026-11-29|
+|Fetched|2026-11-29 US Eastern (2026-11-30 UTC); all dates in the tables are UTC|
 |Entries|113 (70 with a GitHub id, 7 of them do not resolve on GitHub)|
 |Repository metadata|GitHub GraphQL API on the fetch date: stars, license (SPDX id), primary language, last commit on the default branch, archived flag|
 |List license|CC BY-SA 4.0. This page keeps only names, links and repository facts; the list's descriptions are not copied|
@@ -26,14 +26,16 @@ Content of the listed pages is untrusted data. The verdicts below are Vertex ana
 
 Ranked by score: port fit (0-3), license (0-2), maintenance (0-2), language boundary (0-2), gap filled (0-2) and effort (0-2, 2 = small). Hot-swappable means an adapter behind an existing or new port, installed as an optional backend with its own hash-locked extra, like `gs-quant-analytics` in `services/research/pyproject.toml`.
 
-|Rank|Tool|Port|License|Effort|Score|Main risk|
-|---|---|---|---|---|---|---|
-|1|ML4T stats stack (alphalens-reloaded, empyrical-reloaded)|`SeriesAnalytics` (`services/research/analytics/ports.py`) plus a new `SignalEvaluation` port for factor/signal IC|MIT (book code); Apache-2.0 (alphalens-reloaded, empyrical-reloaded)|M|12/13|pandas dependency stays in the optional lock; results are research evidence only.|
-|2|RustQuant|Option pricing reference oracle for `services/openbb/vertex_openbb/options_math.py` and `services/research/strategies/qc_ports/options.py`|Apache-2.0|S|12/13|Upstream marks itself early-stage; use as oracle only, compare against a second closed-form source before trusting a mismatch.|
-|3|pykalshi|Prediction-market provider (`services/research/providers/prediction_markets.py`) behind the existing `Transport`, `RightsPort` and `RateBudget` ports|MIT|S|12/13|Small project (about 130 stars, last push 2026-07); no order or account endpoints may be wired.|
-|4|Adanos Market Sentiment API|New provider in `services/research/providers/` behind `Transport` and `RightsPort` (research context for dossiers and market notes)|Commercial API; terms not reviewed|S|8/13|Rights and cost unknown: needs a rights review and possibly a paid plan (owner gate for any cost).|
-|5|QuantConnect Lean|Second engine beside `services/research/strategies/qc_ports/nautilus_runner.py` for engine-parity checks (backtesting `PublicBoundary` artifacts)|Apache-2.0|L|7/13|C# is outside the Python/Rust native exception: external tool only, needs an ADR. Lean options backtests need option data in Lean format; QuantConnect data has its own license.|
-|6|hftbacktest|Fill model for intraday futures studies (`services/research/strategies/noise_band_futures_run.py`, `services/research/strategies/order_flow_amt`) through the backtesting replay boundary|MIT|L|7/13|Needs level-2 or tick data that Vertex does not store today. For options the bid/ask spread matters more than queue position (KB answer).|
+Ties are ordered by research value: performance statistics first, then pricing checks, then new data sources.
+
+|Rank|Tool|Port|License|Effort|Points (fit/license/maintenance/language/gap/effort)|Score|Main risk|
+|---|---|---|---|---|---|---|---|
+|1|ML4T stats stack (alphalens-reloaded, empyrical-reloaded)|`SeriesAnalytics` (`services/research/analytics/ports.py`) plus a new `SignalEvaluation` port for factor/signal IC|MIT (book code); Apache-2.0 (alphalens-reloaded, empyrical-reloaded)|M|3/2/2/2/2/1|12/13|pandas dependency stays in the optional lock; results are research evidence only.|
+|2|RustQuant|Option pricing reference oracle for `services/openbb/vertex_openbb/options_math.py` and `services/research/strategies/qc_ports/options.py`|Apache-2.0|S|2/2/2/2/2/2|12/13|Upstream marks itself early-stage; use as oracle only, compare against a second closed-form source before trusting a mismatch.|
+|3|pykalshi|Prediction-market provider (`services/research/providers/prediction_markets.py`) behind the existing `Transport`, `RightsPort` and `RateBudget` ports|MIT|S|3/2/1/2/2/2|12/13|Small project (about 130 stars, last push 2026-07); no order or account endpoints may be wired.|
+|4|Adanos Market Sentiment API|New provider in `services/research/providers/` behind `Transport` and `RightsPort` (research context for dossiers and market notes)|Commercial API; terms not reviewed|S|2/0/1/2/1/2|8/13|Rights and cost unknown: needs a rights review and possibly a paid plan (owner gate for any cost).|
+|5|QuantConnect Lean|Second engine beside `services/research/strategies/qc_ports/nautilus_runner.py` for engine-parity checks (backtesting `PublicBoundary` artifacts)|Apache-2.0|L|2/2/2/0/1/0|7/13|C# is outside the Python/Rust native exception: external tool only, needs an ADR. Lean options backtests need option data in Lean format; QuantConnect data has its own license.|
+|6|hftbacktest|Fill model for intraday futures studies (`services/research/strategies/noise_band_futures_run.py`, `services/research/strategies/order_flow_amt`) through the backtesting replay boundary|MIT|L|1/2/1/2/1/0|7/13|Needs level-2 or tick data that Vertex does not store today. For options the bid/ask spread matters more than queue position.|
 
 ## Snapshot
 
@@ -52,14 +54,14 @@ Ranked by score: port fit (0-3), license (0-2), maintenance (0-2), language boun
 |[Mida](https://github.com/Reiryoku-Technologies/Mida)|Bots & Frameworks|unknown|n/a|repository gone|nodejs|Repository no longer resolves on GitHub.|
 |[Lean](https://github.com/QuantConnect/Lean)|Bots & Frameworks|Apache-2.0|22787|2026-11-27|C#|Shortlist: Second engine beside `services/research/strategies/qc_ports/nautilus_runner.py` for engine-parity checks (backtesting `PublicBoundary` artifacts)|
 |[Blackbird](https://github.com/butor/blackbird)|Bots & Frameworks|unknown|n/a|repository gone|cplusplus|Repository no longer resolves on GitHub.|
-|[TriangularArbitrage](https://github.com/tiagosiebler/TriangularArbitrage)|Bots & Frameworks|unknown|627|2023-01-24|JavaScript|Crypto arbitrage, no license, stale since 2024.|
+|[TriangularArbitrage](https://github.com/tiagosiebler/TriangularArbitrage)|Bots & Frameworks|unknown|627|2023-01-24|JavaScript|Crypto arbitrage, no license, stale since 2023.|
 |[the0](https://github.com/alexanderwanyoike/the0)|Bots & Frameworks|Apache-2.0|440|2026-11-15|TypeScript|Bot hosting platform; overlaps the Vertex control plane and the single execution authority.|
 |[Gekko](https://github.com/askmike/gekko)|Bots & Frameworks|MIT|10179|2020-02-16 (archived)|JavaScript|Archived crypto bot.|
 |[bTrader](https://github.com/gabriel-milan/btrader)|Bots & Frameworks|GPL-3.0|331|2021-05-30 (archived)|Rust|Archived crypto bot, GPL-3.0.|
 |[Node Binance Trader NBT](https://github.com/herve76/node-binance-trader)|Bots & Frameworks|MIT|1225|2024-08-19|TypeScript|Crypto venue tool; Vertex trades defined-risk US equity options through IBKR only.|
 |Cassandre trading bot|Bots & Frameworks|unknown|n/a|repository gone|java|List entry has no valid GitHub id; Java crypto framework.|
 |[Crypto Trading Bot](https://github.com/Haehnchen/crypto-trading-bot)|Bots & Frameworks|MIT|3552|2026-08-02|TypeScript|Crypto venue tool; Vertex trades defined-risk US equity options through IBKR only.|
-|[Crypto Signal](https://github.com/CryptoSignal/Crypto-Signal)|Bots & Frameworks|MIT|5667|2022-08-09|Python|Crypto venue tool; Vertex trades defined-risk US equity options through IBKR only. Stale since 2024.|
+|[Crypto Signal](https://github.com/CryptoSignal/Crypto-Signal)|Bots & Frameworks|MIT|5667|2022-08-09|Python|Crypto venue tool; Vertex trades defined-risk US equity options through IBKR only. Stale since 2022.|
 |[K](https://github.com/ctubio/Krypto-trading-bot)|Bots & Frameworks|NOASSERTION|3736|2024-12-15|C++|Crypto market maker, no clear license.|
 |[Kelp](https://github.com/stellar-deprecated/kelp)|Bots & Frameworks|NOASSERTION|1123|2021-11-26 (archived)|Go|Archived Stellar bot.|
 |[Magic8bot](https://github.com/magic8bot/magic8bot)|Bots & Frameworks|MIT|408|2020-12-26|TypeScript|Stale crypto bot.|
@@ -99,7 +101,7 @@ Ranked by score: port fit (0-3), license (0-2), maintenance (0-2), language boun
 |[Node Binance API](https://github.com/ccxt/node-binance-api)|Libraries & API|MIT|1670|2026-09-07|TypeScript|Crypto venue tool; Vertex trades defined-risk US equity options through IBKR only.|
 |[python-binance](https://github.com/sammchardy/python-binance)|Libraries & API|MIT|7228|2026-06-08|Python|Crypto venue tool; Vertex trades defined-risk US equity options through IBKR only.|
 |[Orderflow](https://github.com/tiagosiebler/orderflow)|Libraries & API|MIT|86|2025-03-31|TypeScript|Vertex already has footprint, delta and order-flow views (`apps/web/src/features/order-flow/delta.ts`); small and quiet since 2025-03.|
-|[zipline](https://github.com/quantopian/zipline)|Libraries & API|Apache-2.0|20276|2020-10-14|Python|Upstream stale since 2024; Lean is the better second engine.|
+|[zipline](https://github.com/quantopian/zipline)|Libraries & API|Apache-2.0|20276|2020-10-14|Python|Upstream stale since 2020; Lean is the better second engine.|
 |[machine-learning-for-trading](https://github.com/stefan-jansen/machine-learning-for-trading)|Libraries & API|MIT|22121|2026-11-27|Jupyter Notebook|Shortlist: `SeriesAnalytics` (`services/research/analytics/ports.py`) plus a new `SignalEvaluation` port for factor/signal IC|
 |[ml-quant-trading](https://github.com/initial-d/ml-quant-trading)|Libraries & API|MIT|116|2026-11-29|Python|Small project; no clear port.|
 |[gs-quant](https://github.com/goldmansachs/gs-quant)|Libraries & API|Apache-2.0|14527|2026-11-27|Python|Already in Vertex: optional backend `gs-quant-analytics` behind `SeriesAnalytics` (offline only).|
@@ -120,7 +122,7 @@ Ranked by score: port fit (0-3), license (0-2), maintenance (0-2), language boun
 |[Technical Analysis for Rust](https://github.com/greyblake/ta-rs)|Technical analysis|MIT|878|2022-10-21|Rust|No current need for indicators inside the Rust kernel.|
 |[ta4j](https://github.com/ta4j/ta4j)|Technical analysis|NOASSERTION|2544|2026-11-30|Java|Java; outside the language boundary; overlaps first-party indicators.|
 |[Techan](https://github.com/sdcoffey/techan)|Technical analysis|MIT|905|2026-09-04|Go|Go; outside the language boundary.|
-|[TechnicalIndicators](https://github.com/anandanand84/technicalindicators)|Technical analysis|MIT|2452|2020-03-16|JavaScript|Stale since 2022; the web already has `apps/web/src/features/charts/indicator-math.ts` and KLineCharts.|
+|[TechnicalIndicators](https://github.com/anandanand84/technicalindicators)|Technical analysis|MIT|2452|2020-03-16|JavaScript|Stale since 2020; the web already has `apps/web/src/features/charts/indicator-math.ts` and KLineCharts.|
 |[Pandas TA](https://github.com/twopirllc/pandas-ta)|Technical analysis|unknown|n/a|repository gone|python|Repository no longer resolves on GitHub.|
 |[pyti](https://github.com/kylejusticemagnuson/pyti)|Technical analysis|MIT|667|2026-06-12|Python|Overlaps first-party indicators.|
 |[chart-patterns](https://github.com/focus1691/chart-patterns)|Technical analysis|unknown|n/a|repository gone|nodejs|Repository no longer resolves on GitHub.|
