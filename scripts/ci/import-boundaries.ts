@@ -13,6 +13,7 @@ import { readFile } from "node:fs/promises";
 import { posix } from "node:path";
 import { promisify } from "node:util";
 import ts from "typescript-api";
+import { required } from "../lib/required.ts";
 
 const execFileAsync = promisify(execFile);
 
@@ -204,13 +205,13 @@ const serverChain = (
           Object.hasOwn(SERVER_SPECIFIERS, specifier)
       );
     if (direct !== undefined || graph.serverFiles.has(current)) {
+      // Every node the walk visits was pushed with a parent entry, so parent.get is defined
+      // for each step; the root maps to null to end the loop.
       const chain: string[] = [];
-      for (
-        let step: string | null = current;
-        step !== null;
-        step = parent.get(step) ?? null
-      )
+      for (let step: string | null = current; step !== null; ) {
         chain.unshift(step);
+        step = parent.get(step) ?? null;
+      }
       return {
         chain,
         file: start,
@@ -218,7 +219,9 @@ const serverChain = (
         specifier: direct ?? current,
       };
     }
-    for (const next of graph.edges.get(current) ?? []) {
+    // `edges` has an entry for every checked module, and the queue holds only checked
+    // modules, so required() never throws here; it just narrows the type for the reader.
+    for (const next of required(graph.edges.get(current), "edges entry")) {
       if (parent.has(next)) continue;
       parent.set(next, current);
       queue.push(next);
