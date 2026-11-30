@@ -152,6 +152,7 @@ Public documentation was reviewed alongside existing project evaluations; no acc
 - **[L5]** [FinancialDatasets adapter](../services/research/providers/financialdatasets.py).
 - **[L6]** [Implementation plan](vertex-rebuild/implementation-plan.md), [architecture decisions](vertex-rebuild/architecture-decisions.md), [repository architecture](../ARCHITECTURE.md). These establish intended roles and safety boundaries; older plan status is not a substitute for later scoped evidence.
 - **[L7]** [Source review: reel De8MRTzRrPy](vertex-rebuild/data-sources/reel-de8mrtzrrpy.md): Screener.in, Yahoo Finance and Zerodha Varsity verdicts, quoted terms, Yahoo file inventory (2026-11-09 snapshot with the command that rebuilds it) and stored copies.
+- **[L8]** [Source review: best-of-algorithmic-trading](vertex-rebuild/data-sources/best-of-algorithmic-trading.md): 113-entry public tool list (2026-11-29 snapshot), Vertex fit verdict per entry and a ranked shortlist of hot-swappable adapters with port, license and effort. No entry is installed.
 
 [L1]: ../services/research/providers/ibkr_history.py
 [L2]: ../services/research/providers/quantdata.py
@@ -160,3 +161,4 @@ Public documentation was reviewed alongside existing project evaluations; no acc
 [L5]: ../services/research/providers/financialdatasets.py
 [L6]: vertex-rebuild/implementation-plan.md
 [L7]: vertex-rebuild/data-sources/reel-de8mrtzrrpy.md
+[L8]: vertex-rebuild/data-sources/best-of-algorithmic-trading.md
