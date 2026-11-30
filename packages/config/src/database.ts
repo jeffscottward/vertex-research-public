@@ -303,7 +303,10 @@ const requireUnprivilegedLogin = (
     ...RESERVED_PRIVILEGED_DATABASE_ROLES,
     ...(privilegedRoles ?? []),
   ];
-  if (refused.includes(login) || refused.includes(login.split(".")[0] ?? "")) {
+  if (
+    refused.includes(login) ||
+    refused.includes(login.replace(/\..*$/u, ""))
+  ) {
     throw new RequestDatabaseEndpointError(
       "Production DATABASE_URL must not log in as the PostgreSQL superuser or a role in DATABASE_PRIVILEGED_ROLES; use the least-privilege web role"
     );

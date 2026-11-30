@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import * as database from "./database.ts";
 import {
   composeDatabaseProfile,
   parseDatabasePrivilegedRoles,
@@ -436,4 +437,28 @@ describe("server env: self-hosted production", () => {
     expect(env.VERTEX_SELF_HOSTED_ORIGIN).toBeUndefined();
     expect(env.DATABASE_PRIVILEGED_ROLES).toEqual([]);
   });
+
+  it.each([
+    ["parseDatabasePrivilegedRoles", "DATABASE_PRIVILEGED_ROLES", "owner"],
+    [
+      "parseSelfHostedDatabaseEndpoint",
+      "DATABASE_SELF_HOSTED_ENDPOINT",
+      "127.0.0.1:5433",
+    ],
+  ] as const)(
+    "does not convert unexpected %s failures into issues",
+    (parser, name, value) => {
+      const unexpected = new TypeError(`unexpected ${parser} failure`);
+      const spy = vi.spyOn(database, parser).mockImplementation(() => {
+        throw unexpected;
+      });
+      try {
+        expect(() => parseServerEnv({ ...production, [name]: value })).toThrow(
+          unexpected
+        );
+      } finally {
+        spy.mockRestore();
+      }
+    }
+  );
 });
