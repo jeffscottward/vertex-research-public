@@ -142,7 +142,11 @@ echo "copying the runtime tree of $SHA to $TARGET/.runtime-next ($(tr -cd '\0' <
 # file becomes a hard link to the live file whenever content (--checksum), owner and mode are equal.
 # With -t, package files from another package store (other file times) would never link, and every
 # stage and every backup would cost the full tree (measured 2026-11-15: 1.8 GB, 0 links).
-timeout 3600 rsync -rlpgoD --checksum --from0 --files-from="$WORK/list" --link-dest="$CHECKOUT" ./ "$TARGET/.runtime-next/" ||
+# The runtime tree is owned by root and readable, not writable, by the service user vertex-web
+# (roadmap P0-2). A local test target cannot chown, so --chown applies only to QuantVPS.
+OWNERSHIP=(--chmod=a+rX,go-w)
+[ -n "${VERTEX_RUNTIME_RSYNC_TARGET:-}" ] || OWNERSHIP+=(--chown=0:0)
+timeout 3600 rsync -rlpgoD "${OWNERSHIP[@]}" --checksum --from0 --files-from="$WORK/list" --link-dest="$CHECKOUT" ./ "$TARGET/.runtime-next/" ||
   refuse "rsync of the runtime tree failed (exit $?); .runtime-next is incomplete and will not be used" 5
 
 if [ -n "${VERTEX_RUNTIME_NODE:-}" ]; then
@@ -157,8 +161,8 @@ for w in ../../node_modules/.pnpm/@cloudflare+workerd-linux-64@*/node_modules/@c
 smoke="$(remote "$SMOKE" 120 2>&1)" ||
   refuse "the staged programs do not start on QuantVPS: ${smoke:-no answer}. .runtime-next has no RUNTIME_SHA and will not be used." 4
 
-timeout 300 rsync -rlpgoD "$WORK/PATHS" "$TARGET/.runtime-next/PATHS" &&
-  timeout 300 rsync -rlpgoD "$WORK/RUNTIME_SHA" "$TARGET/.runtime-next/RUNTIME_SHA" ||
+timeout 300 rsync -rlpgoD "${OWNERSHIP[@]}" "$WORK/PATHS" "$TARGET/.runtime-next/PATHS" &&
+  timeout 300 rsync -rlpgoD "${OWNERSHIP[@]}" "$WORK/RUNTIME_SHA" "$TARGET/.runtime-next/RUNTIME_SHA" ||
   refuse "could not write PATHS and RUNTIME_SHA; .runtime-next is incomplete and will not be used" 5
 
 echo "program check: $(paste -sd ',' <<<"$smoke" | sed 's/,/, /g')"

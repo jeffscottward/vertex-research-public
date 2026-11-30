@@ -17,8 +17,6 @@ export const ALLOWED_LEFTOVERS: readonly string[] = [
   "docs/vertex-rebuild/implementation-plan.md: 1",
   "docs/vertex-rebuild/migration-matrix.json: 15",
   "docs/vertex-rebuild/provenance-baseline.json: 2",
-  // Copy of the unit deployed on QuantVPS (17736a8); its absolute paths are the live ones.
-  "infra/quantvps/vertex-web.service: 3",
   "services/control-client/authoring-handoff.private.v1.json: 1",
   "services/execution-kernel/private/source-provenance-v1.json: 5",
   "services/execution/private/source-handoff-v1.json: 1",
