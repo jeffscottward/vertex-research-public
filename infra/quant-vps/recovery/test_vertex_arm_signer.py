@@ -358,6 +358,42 @@ class ArmTest(SignerCase):
             path.unlink()
         self.assertFalse(self.paths.record.exists())
 
+    def test_symlinked_mark_directory_is_refused_at_arm(self) -> None:
+        for name, path in (("node", self.paths.node_void), ("watchdog", self.paths.watchdog_void)):
+            real = path.parent.with_name(path.parent.name + "-real")
+            path.parent.rename(real)
+            path.parent.symlink_to(real)
+            result = self.arm()
+            self.assert_error(result, 2, "void_mark_unreadable")
+            self.assertIn(name, result[1]["detail"])
+            path.parent.unlink()
+            real.rename(path.parent)
+        self.assertFalse(self.paths.record.exists())
+
+    def test_missing_mark_directory_is_refused_at_arm(self) -> None:
+        self.paths.watchdog_void.parent.rmdir()
+        self.assert_error(self.arm(), 2, "void_mark_unreadable")
+        self.assertFalse(self.paths.record.exists())
+
+    def test_mark_directory_of_another_owner_is_refused_at_arm(self) -> None:
+        real_lstat = os.lstat
+        for name, path in (("node", self.paths.node_void), ("watchdog", self.paths.watchdog_void)):
+            target = str(path.parent)
+
+            def lstat(p, *a, _target=target, **k):
+                info = real_lstat(p, *a, **k)
+                if os.fspath(p) != _target:
+                    return info
+                fields = list(info)
+                fields[stat.ST_UID] = 0 if os.getuid() else 10001
+                return os.stat_result(fields)
+
+            with mock.patch.object(signer.os, "lstat", lstat):
+                result = self.arm()
+            self.assert_error(result, 2, "void_mark_unreadable")
+            self.assertIn(name, result[1]["detail"])
+        self.assertFalse(self.paths.record.exists())
+
     def test_kill_switch_refuses(self) -> None:
         self.paths.kill_switch.write_text("")
         self.assert_error(self.arm(), 2, "kill_switch_active")

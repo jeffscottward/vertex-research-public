@@ -558,6 +558,20 @@ def _check_keys(paths: Paths) -> str:
     return key_id
 
 
+def _check_mark_dirs(paths: Paths) -> None:
+    """Refuse unless the node and watchdog can write their own void marks."""
+
+    for name, path in (("node", paths.node_void), ("watchdog", paths.watchdog_void)):
+        try:
+            st = os.lstat(path.parent)
+        except OSError:
+            raise SignerError("void_mark_unreadable", f"{name} void mark directory is missing") from None
+        if not stat.S_ISDIR(st.st_mode) or (st.st_uid, st.st_gid) != paths.mark_owner:
+            raise SignerError("void_mark_unreadable",
+                              f"{name} void mark directory must be a directory owned by "
+                              f"{paths.mark_owner[0]}:{paths.mark_owner[1]}")
+
+
 def _read_marks(paths: Paths, now: int) -> list[int]:
     values = []
     for name, path in (("host", paths.host_void), ("node", paths.node_void), ("watchdog", paths.watchdog_void)):
@@ -591,6 +605,7 @@ def _arm(args: argparse.Namespace, ctx: Context) -> tuple[int, dict]:
     paths = ctx.paths
     with _SignerLock(paths.lock, SIGNER_LOCK_WAIT_SECONDS):
         key_id = _check_keys(paths)
+        _check_mark_dirs(paths)
         if common.kill_switch_present(paths.kill_switch):
             raise SignerError("kill_switch_active", "remove the kill switch first")
         cid = find_node(ctx.docker, ctx.left(ARM_DEADLINE_SECONDS))

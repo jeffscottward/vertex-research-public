@@ -296,7 +296,7 @@ class OwnedRuntimeTests(unittest.TestCase):
     safety_fix = {
         "watchdog/watchdog.py": "817f93371aac2869a5be7f43929648b7a27858d87b291256a8e02da00df14b2f",
         "watchdog/arm_record_common.py": "8edce31d47678aa5d246116869bbee63cd1cf1afc3ba776e66557a1d92843864",
-        "nautilus/arm_gate.py": "6d5f6c692b7ee4117d2dbdd97e2a2def608973a6e4b9a5a2ffe5d4ad7c29a5cf",
+        "nautilus/arm_gate.py": "08743bddb66383c5b508a37a2120101c3f0e50215455c18cda9f4673bd9c4067",
         "nautilus/arm_cli.py": "1b67e24d87940142dc1bc1a5dae843584c851634d321139b593cace9c39256b7",
         "nautilus/arm_record_common.py": "8edce31d47678aa5d246116869bbee63cd1cf1afc3ba776e66557a1d92843864",
         "scripts/nautilus-arm.sh": "d28d497951d575bf16fdddd203b534ec683ac5cf3c28bc7942411911a88a57f3",

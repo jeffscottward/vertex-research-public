@@ -521,6 +521,9 @@ class ArmGate:
             return DETAIL_INVALID_RECORD, decoded, decoded
         if decoded["image_version"] != self.image_version:
             return DETAIL_VERSION_CHANGED, decoded, decoded
+        if not os.access(self.node_void_path.parent, os.W_OK):
+            # The node could not raise its own mark under the kill switch.
+            return DETAIL_VOID_MARK_UNREADABLE, decoded, decoded
         marks = []
         for path in (self.host_void_path, self.node_void_path, self.watchdog_void_path):
             value, readable = common.read_void_mark(path, now)

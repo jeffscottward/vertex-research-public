@@ -443,6 +443,34 @@ class VoidMarkTest(GateCase):
         self.put_mark(self.fixture.host_void_path, T0 + 2)  # within the 2 s skew: readable, voids
         self.assertEqual(self.detail(), "arm_record_voided")
 
+    def test_unwritable_node_mark_directory_disarms(self) -> None:
+        self.fixture.arm()
+        directory = self.fixture.node_void_path.parent
+        real_access = os.access
+
+        def access(path, mode, *a, **k):
+            if os.fspath(path) == os.fspath(directory) and mode & os.W_OK:
+                return False
+            return real_access(path, mode, *a, **k)
+
+        with mock.patch.object(arm_gate.os, "access", access):
+            self.assertEqual(self.detail(), "void_mark_unreadable")
+        self.assertEqual(self.detail(), "armed")
+
+    @unittest.skipIf(os.geteuid() == 0, "root can write any directory")
+    def test_read_only_node_mark_directory_disarms_after_kill_switch(self) -> None:
+        self.fixture.arm()
+        directory = self.fixture.node_void_path.parent
+        os.chmod(directory, 0o555)
+        try:
+            self.assertEqual(self.detail(), "void_mark_unreadable")
+            self.fixture.kill_switch_path.write_text("stop\n")
+            self.assertEqual(self.detail(), "kill_switch_active")
+            self.fixture.kill_switch_path.unlink()
+            self.assertEqual(self.detail(), "void_mark_unreadable")
+        finally:
+            os.chmod(directory, 0o755)
+
     def test_mark_written_is_read_back(self) -> None:
         path = self.fixture.node_void_path
         self.assertTrue(common.raise_void_mark(path, T0))
