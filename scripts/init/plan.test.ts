@@ -324,6 +324,14 @@ describe("planInit replacements", () => {
     );
   });
 
+  it("rewrites the Vertex repository slug to the new repository", () => {
+    expect(
+      rewrite(
+        "https://github.com/jeffscottward/vertex-research-public/security/advisories/new"
+      )
+    ).toBe("https://github.com/acme/acme-labs/security/advisories/new");
+  });
+
   it("never rescans replacement output, even when the scope equals the slug", () => {
     expect(
       rewrite('"@darkfactory/api" darkfactory', {

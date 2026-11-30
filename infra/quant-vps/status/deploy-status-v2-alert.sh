@@ -2,7 +2,7 @@
 # Deploy updated Caddyfile.tailnet (@status_v2_caller for rig + VPS self) and the
 # vertex-status-v2-alert.{service,timer} probe on QuantVPS. Run as root on QuantVPS outside
 # market hours (after 16:00 ET or before 08:30 ET). Never touches trading units, Nautilus,
-# IB Gateway, watchdog, compose, main Caddy, or vertex-web.
+# IB Gateway, watchdog, compose, or vertex-web.
 set -euo pipefail
 SRC_DIR="${1:-$(cd "$(dirname "$0")" && pwd)}"
 # The rig's tailnet IPv4 and IPv6 are host config on QuantVPS (VERTEX_RIG_IPS in /etc/vertex/hosts.env,
