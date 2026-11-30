@@ -11,12 +11,18 @@ export const DATABASE_PROVIDERS = [
 export type DatabaseProvider = (typeof DATABASE_PROVIDERS)[number];
 export type DatabaseDeploymentProfile = "managed" | "standard";
 
-/** The four parsed server env fields the database profile reads; ServerEnv satisfies it. */
+/** The parsed server env fields the database profile reads; ServerEnv satisfies it. */
 export type DatabaseEnv = Readonly<{
   APP_ENV: AppEnvironment;
   DATABASE_PROVIDER: DatabaseProvider;
   DATABASE_URL?: string | undefined;
   DATABASE_ALLOWED_HOSTS: readonly string[];
+  /** Optional: roles that own or administer the database; production refuses them as the web login. */
+  DATABASE_PRIVILEGED_ROLES?: readonly string[] | undefined;
+  /** Optional: the exact loopback address and port of the self-hosted database (QuantVPS). */
+  DATABASE_SELF_HOSTED_ENDPOINT?: string | undefined;
+  /** Optional: the self-hosted web origin; only infra/quantvps/run-preview.mjs sets this binding. */
+  VERTEX_SELF_HOSTED_ORIGIN?: string | undefined;
 }>;
 
 export type DatabaseCompositionMetadata = Readonly<{
@@ -54,6 +60,12 @@ export type RequestDatabaseEndpointConfiguration = Readonly<{
   connectionString: string | undefined;
   /** DATABASE_ALLOWED_HOSTS; production postgres must name its exact database host here. */
   allowedHosts?: readonly string[] | undefined;
+  /** DATABASE_PRIVILEGED_ROLES; production refuses these logins (and always "postgres"). */
+  privilegedRoles?: readonly string[] | undefined;
+  /** DATABASE_SELF_HOSTED_ENDPOINT; selects the self-hosted profile (see SELF_HOSTED_DATABASE_PROFILE). */
+  selfHostedEndpoint?: string | undefined;
+  /** VERTEX_SELF_HOSTED_ORIGIN; the self-hosted profile requires it. */
+  selfHostedOrigin?: string | undefined;
 }>;
 
 export class RequestDatabaseEndpointError extends Error {
@@ -123,6 +135,61 @@ export const parseDatabaseAllowedHosts = (value: string): readonly string[] => {
     );
   }
   return Object.freeze(hosts);
+};
+
+const DATABASE_PRIVILEGED_ROLES_MAX_COUNT = 32;
+// Unquoted PostgreSQL identifiers: what a login role name in a connection URL looks like.
+const DATABASE_ROLE_PATTERN = /^[a-z_][a-z0-9_$]{0,62}$/u;
+
+/** Always refused as the production web login: the PostgreSQL bootstrap superuser. */
+export const RESERVED_PRIVILEGED_DATABASE_ROLES: readonly string[] =
+  Object.freeze(["postgres"]);
+
+/** Operator-supplied: the roles that own or administer the database (DATABASE_PRIVILEGED_ROLES). */
+export const parseDatabasePrivilegedRoles = (
+  value: string
+): readonly string[] => {
+  if (value.trim() === "") return Object.freeze([]);
+  const roles = value.split(",").map((entry) => entry.trim());
+  if (
+    roles.length > DATABASE_PRIVILEGED_ROLES_MAX_COUNT ||
+    roles.some((role) => !DATABASE_ROLE_PATTERN.test(role)) ||
+    new Set(roles).size !== roles.length
+  ) {
+    throw new RequestDatabaseEndpointError(
+      "DATABASE_PRIVILEGED_ROLES must contain at most 32 unique lower-case PostgreSQL role names"
+    );
+  }
+  return Object.freeze(roles);
+};
+
+export type SelfHostedDatabaseEndpoint = Readonly<{
+  /** Canonical loopback address: 127.x.x.x, or ::1 without brackets. */
+  host: string;
+  port: string;
+}>;
+
+const SELF_HOSTED_ENDPOINT_PATTERN =
+  /^(127(?:\.\d{1,3}){3}|\[::1\]):([1-9]\d{0,4})$/u;
+
+/** DATABASE_SELF_HOSTED_ENDPOINT: one loopback address with an explicit port, nothing else. */
+export const parseSelfHostedDatabaseEndpoint = (
+  value: string
+): SelfHostedDatabaseEndpoint => {
+  const match = SELF_HOSTED_ENDPOINT_PATTERN.exec(value);
+  const host = String(match?.[1]).replace(/^\[(.*)\]$/u, "$1");
+  const port = String(match?.[2]);
+  if (
+    match === null ||
+    Number(port) > 65_535 ||
+    // Rejects non-canonical spellings such as 127.000.0.1 or octets above 255.
+    canonicalHostname(String(match[1])) !== host
+  ) {
+    throw new RequestDatabaseEndpointError(
+      "DATABASE_SELF_HOSTED_ENDPOINT must be one loopback address and port, for example 127.0.0.1:5433"
+    );
+  }
+  return Object.freeze({ host, port });
 };
 
 const parsePostgresUrl = (value: string): URL | undefined => {
@@ -201,10 +268,111 @@ const requireVerifiedUrl = (connectionString: string | undefined): URL => {
       "DATABASE_URL must use sslmode=verify-full in production"
     );
   }
+  rejectAuthorityOverride(url);
+  return url;
+};
+
+const rejectAuthorityOverride = (url: URL): void => {
   for (const name of url.searchParams.keys()) {
     if (AUTHORITY_OVERRIDE_PARAMETERS[name.toLowerCase()] !== true) continue;
     throw new RequestDatabaseEndpointError(
       "DATABASE_URL must not override connection authority through query parameters in production"
+    );
+  }
+};
+
+const loginRole = (url: URL): string => {
+  try {
+    return decodeURIComponent(url.username).toLowerCase();
+  } catch {
+    return "";
+  }
+};
+
+/**
+ * Production web logins are never the superuser or a role that owns or administers the database.
+ * A URL without a login names no role here; the self-hosted profile requires one.
+ */
+const requireUnprivilegedLogin = (
+  url: URL,
+  privilegedRoles: readonly string[] | undefined
+): void => {
+  const login = loginRole(url);
+  if (
+    RESERVED_PRIVILEGED_DATABASE_ROLES.includes(login) ||
+    (privilegedRoles ?? []).includes(login)
+  ) {
+    throw new RequestDatabaseEndpointError(
+      "Production DATABASE_URL must not log in as the PostgreSQL superuser or a role in DATABASE_PRIVILEGED_ROLES; use the least-privilege web role"
+    );
+  }
+};
+
+const isHttpsOrigin = (value: string | undefined): boolean => {
+  try {
+    const url = new URL(String(value));
+    return url.protocol === "https:" && url.origin === value;
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * The self-hosted profile (QuantVPS: `vite preview` on the host, PostgreSQL in a container on a
+ * loopback port). It applies only when DATABASE_SELF_HOSTED_ENDPOINT is set, and it also needs the
+ * VERTEX_SELF_HOSTED_ORIGIN binding, which only infra/quantvps/run-preview.mjs writes; the Cloudflare
+ * deploy check refuses DATABASE_SELF_HOSTED_ENDPOINT (scripts/deployment/database.ts).
+ */
+export const SELF_HOSTED_DATABASE_PROFILE = Object.freeze({
+  productionRequirement:
+    "Self-hosted production web DATABASE_URL uses exactly the loopback DATABASE_SELF_HOSTED_ENDPOINT, the runner sets VERTEX_SELF_HOSTED_ORIGIN, and the login role is not the superuser or a role in the nonempty DATABASE_PRIVILEGED_ROLES",
+  /** Production rules for DATABASE_PROVIDER=postgres that this profile does not apply, with the reason. */
+  relaxedRules: Object.freeze([
+    "non-local host: the endpoint is a loopback address by definition",
+    "sslmode=verify-full: the connection does not leave the host",
+    "port 5432 or 6432: the endpoint setting names the exact port",
+    "DATABASE_ALLOWED_HOSTS: that list holds DNS names only; the endpoint setting replaces it",
+  ]),
+});
+
+const requireSelfHostedEndpoint = (
+  configuration: RequestDatabaseEndpointConfiguration,
+  selfHostedEndpoint: string
+): URL => {
+  const endpoint = parseSelfHostedDatabaseEndpoint(selfHostedEndpoint);
+  if (configuration.provider !== "postgres") {
+    throw new RequestDatabaseEndpointError(
+      "DATABASE_SELF_HOSTED_ENDPOINT requires DATABASE_PROVIDER=postgres"
+    );
+  }
+  if (!isHttpsOrigin(configuration.selfHostedOrigin)) {
+    throw new RequestDatabaseEndpointError(
+      "DATABASE_SELF_HOSTED_ENDPOINT requires the VERTEX_SELF_HOSTED_ORIGIN binding (an https origin), which only the QuantVPS runner sets"
+    );
+  }
+  if ((configuration.privilegedRoles ?? []).length === 0) {
+    throw new RequestDatabaseEndpointError(
+      "DATABASE_SELF_HOSTED_ENDPOINT requires DATABASE_PRIVILEGED_ROLES to name the database owner role"
+    );
+  }
+  const url = parsePostgresUrl(String(configuration.connectionString));
+  if (url === undefined) {
+    throw new RequestDatabaseEndpointError(
+      "DATABASE_URL must be a PostgreSQL URL"
+    );
+  }
+  rejectAuthorityOverride(url);
+  if (
+    canonicalHostname(url.hostname) !== endpoint.host ||
+    url.port !== endpoint.port
+  ) {
+    throw new RequestDatabaseEndpointError(
+      "Self-hosted DATABASE_URL must use exactly the address and port of DATABASE_SELF_HOSTED_ENDPOINT"
+    );
+  }
+  if (loginRole(url) === "") {
+    throw new RequestDatabaseEndpointError(
+      "Self-hosted DATABASE_URL must name its login role"
     );
   }
   return url;
@@ -265,10 +433,14 @@ export type DatabaseProviderProfile = Readonly<{
   /** What a passing production configuration guarantees; deploy checks print it. */
   productionRequirement: string;
   /** Throws RequestDatabaseEndpointError when DATABASE_URL breaks the production contract. */
+  /**
+   * Throws RequestDatabaseEndpointError when DATABASE_URL breaks the production contract.
+   * Returns the checked URL, or undefined when the provider takes no DATABASE_URL.
+   */
   validateProductionUrl: (
     connectionString: string | undefined,
     allowedHosts: readonly string[] | undefined
-  ) => void;
+  ) => URL | undefined;
 }>;
 
 /** One row per provider: adding a provider means adding its production contract here. */
@@ -287,6 +459,7 @@ export const DATABASE_PROVIDER_PROFILES: Readonly<
         );
       }
       requireAllowedPostgresHost(url, allowedHosts);
+      return url;
     },
   },
   planetscale: {
@@ -294,7 +467,9 @@ export const DATABASE_PROVIDER_PROFILES: Readonly<
     productionRequirement:
       "Production web DATABASE_URL uses the provider-managed PlanetScale PgBouncer endpoint on port 6432 with sslmode=verify-full",
     validateProductionUrl: (connectionString) => {
-      requirePlanetScalePooledEndpoint(requireVerifiedUrl(connectionString));
+      const url = requireVerifiedUrl(connectionString);
+      requirePlanetScalePooledEndpoint(url);
+      return url;
     },
   },
   hyperdrive: {
@@ -326,10 +501,18 @@ export const validateRequestDatabaseEndpoint = (
 ): void => {
   const profile = profileFor(configuration.provider);
   if (configuration.appEnvironment !== "production") return;
-  profile.validateProductionUrl(
-    configuration.connectionString,
-    configuration.allowedHosts
-  );
+  const url =
+    configuration.selfHostedEndpoint === undefined
+      ? profile.validateProductionUrl(
+          configuration.connectionString,
+          configuration.allowedHosts
+        )
+      : requireSelfHostedEndpoint(
+          configuration,
+          configuration.selfHostedEndpoint
+        );
+  if (url !== undefined)
+    requireUnprivilegedLogin(url, configuration.privilegedRoles);
 };
 
 const getConnectionString = (
@@ -378,6 +561,9 @@ export const composeDatabaseProfile = (
     provider: env.DATABASE_PROVIDER,
     connectionString: env.DATABASE_URL,
     allowedHosts: env.DATABASE_ALLOWED_HOSTS,
+    privilegedRoles: env.DATABASE_PRIVILEGED_ROLES,
+    selfHostedEndpoint: env.DATABASE_SELF_HOSTED_ENDPOINT,
+    selfHostedOrigin: env.VERTEX_SELF_HOSTED_ORIGIN,
   });
   return {
     composition: {
