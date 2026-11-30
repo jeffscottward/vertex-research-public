@@ -265,6 +265,97 @@ class GatewayCheckTests(unittest.TestCase):
         self.assertEqual(1, len(sent))
 
 
+def stops_health(enabled: bool, arm: dict | None, detail: str = "armed") -> dict:
+    data = health(arm)
+    data["synthetic_stops"] = {"enabled": enabled, "required": False, "armed": False, "detail": detail}
+    return data
+
+
+DISARMED = {"armed": False, "state": "disarmed", "detail": "no_arm_record", "close_only": False}
+ARMED = {"armed": True, "state": "armed", "detail": "armed", "close_only": False}
+CLOSE_ONLY = {"armed": False, "state": "disarmed", "detail": "arm_record_expired", "close_only": True}
+
+
+class ProtectionTests(unittest.TestCase):
+    """Synthetic stops enabled and the node disarmed: health stays ok, this alert fires."""
+
+    def test_check(self):
+        self.assertIsNone(alert.protection_check(None))
+        self.assertIsNone(alert.protection_check(health(DISARMED)))
+        self.assertEqual(alert.protection_check(stops_health(False, DISARMED, "disabled")),
+                         (True, "synthetic stops not enabled"))
+        ok, detail = alert.protection_check(stops_health(True, DISARMED, "disarmed"))
+        self.assertFalse(ok)
+        self.assertEqual(detail, "synthetic stops enabled, node disarmed (arm state disarmed, no_arm_record)")
+        ok, detail = alert.protection_check(stops_health(True, None, "disarmed"))
+        self.assertFalse(ok)
+        self.assertIn("arm state not reported, no detail", detail)
+        ok, detail = alert.protection_check(stops_health(True, ARMED, "disarmed"))
+        self.assertFalse(ok)
+        self.assertIn("disarmed at start", detail)
+        self.assertEqual(alert.protection_check(stops_health(True, ARMED)), (True, "synthetic stops enabled, node armed"))
+        self.assertTrue(alert.protection_check(stops_health(True, CLOSE_ONLY))[0])
+
+    def test_disarmed_node_is_healthy(self):
+        check = alert.evaluate(RUNNING, stops_health(True, DISARMED, "disarmed"), NOW)
+        self.assertTrue(check.ok)
+
+    def test_one_alert_after_three_checks_then_one_recovery(self):
+        posts: list[str] = []
+        state: dict = {}
+        for i in range(4):
+            state = alert.protection_step(state, False, "synthetic stops enabled, node disarmed (x)",
+                                          NOW + timedelta(minutes=i), lambda t: posts.append(t) or True)
+        self.assertEqual(len(posts), 1)
+        self.assertTrue(posts[0].startswith("⚠️ Nautilus node (QuantVPS) unprotected: synthetic stops enabled"))
+        self.assertIn("3 checks in a row", posts[0])
+        self.assertIn("Open positions, if any, have no synthetic stop.", posts[0])
+        self.assertTrue(state["alert_open"])
+        state = alert.protection_step(state, True, "synthetic stops enabled, node armed", NOW, lambda t: posts.append(t) or True)
+        self.assertEqual(len(posts), 2)
+        self.assertTrue(posts[1].startswith("✅ Nautilus node (QuantVPS) synthetic stops: synthetic stops enabled, node armed."))
+        self.assertFalse(state["alert_open"])
+        self.assertNotIn("incident_started_at", state)
+
+    def test_failed_post_is_retried(self):
+        state: dict = {}
+        for _ in range(3):
+            state = alert.protection_step(state, False, "x", NOW, lambda _t: False)
+        self.assertFalse(state.get("alert_open"))
+        state = alert.protection_step(state, False, "x", NOW, lambda _t: True)
+        self.assertTrue(state["alert_open"])
+
+    def test_main_alerts_for_enabled_and_disarmed(self):
+        import json
+        import tempfile
+        from unittest import mock
+
+        posted: list[str] = []
+        fresh = stops_health(True, DISARMED, "disarmed")
+        fresh["last_heartbeat_at"] = datetime.now(timezone.utc).isoformat()
+        with tempfile.TemporaryDirectory() as tmp:
+            state_file = Path(tmp) / "state.json"
+            out: list[str] = []
+            for _ in range(3):
+                with (
+                    mock.patch.object(alert, "docker_state", return_value=RUNNING),
+                    mock.patch.object(alert, "read_health", return_value=fresh),
+                    mock.patch.object(alert, "gateway_check", return_value=(True, "ok")),
+                    mock.patch.object(alert, "post_message", side_effect=lambda _u, _c, t: posted.append(t) or True),
+                    mock.patch("builtins.print", side_effect=out.append),
+                ):
+                    self.assertEqual(0, alert.main(["--state-file", str(state_file), "--health-file", "x"]))
+            saved = json.loads(state_file.read_text())
+            self.assertEqual(0, saved["consecutive_failures"])
+            self.assertTrue(saved["protection"]["alert_open"])
+            self.assertEqual(len(posted), 1)
+            self.assertIn("unprotected", posted[0])
+            last = json.loads(out[-1])
+            self.assertTrue(last["ok"])
+            self.assertFalse(last["protection_ok"])
+            self.assertTrue(last["protection_alert_open"])
+
+
 class MainTests(unittest.TestCase):
     def test_gateway_error_keeps_the_nautilus_state(self):
         import json

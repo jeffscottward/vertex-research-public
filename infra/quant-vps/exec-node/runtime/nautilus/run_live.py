@@ -724,6 +724,7 @@ class RuntimeState:
     postgres: BackendStatus = field(default_factory=BackendStatus)
     ibkr: BackendStatus = field(default_factory=BackendStatus)
     last_heartbeat_at: str | None = None
+    synthetic_stops_enabled: bool = False
     synthetic_stops_required: bool = False
     synthetic_stops_armed: bool = False
     synthetic_stops_detail: str = "disabled"
@@ -763,6 +764,7 @@ def build_health_payload(
             "status": status,
             "service": state.service,
             "synthetic_stops": {
+                "enabled": state.synthetic_stops_enabled,
                 "required": state.synthetic_stops_required,
                 "armed": state.synthetic_stops_armed,
                 "detail": state.synthetic_stops_detail,
@@ -1116,6 +1118,7 @@ class PrototypeRunner:
             trading_mode=config.trading.mode,
             ibkr_required=config.ibkr.required
             or config.trading.require_ibkr_credentials,
+            synthetic_stops_enabled=config.synthetic_stops.enabled,
             synthetic_stops_required=config.synthetic_stops.enabled,
             synthetic_stops_detail=(
                 "starting" if config.synthetic_stops.enabled else "disabled"
@@ -1173,10 +1176,12 @@ class PrototypeRunner:
             and not (arm_status.armed or arm_status.close_only)
         ):
             # Protection daemons place and cancel orders. While disarmed they do
-            # not start, and /health reports degraded (protection required, not
-            # armed); arm the node, then restart it to start them. Past the arm
-            # record's expiry (close-only) they still start: closes and cancels pass.
-            self.state.synthetic_stops_required = True
+            # not start. Disarmed is a normal state, so /health stays ok: the
+            # detail "disarmed" (with "enabled": true) reports it, and
+            # nautilus_health_alert.py alerts on it. Arm the node, then restart
+            # it to start them. Past the arm record's expiry (close-only) they
+            # still start: closes and cancels pass.
+            self.state.synthetic_stops_required = False
             self.state.synthetic_stops_detail = "disarmed"
         elif self.synthetic_stop_daemon is None and config.synthetic_stops.enabled:
             self.synthetic_stop_daemon = self.build_synthetic_stop_daemon()
@@ -1602,9 +1607,10 @@ class PrototypeRunner:
         self,
     ) -> tuple[threading.Event, threading.Thread] | None:
         if self.synthetic_stop_daemon is None:
-            # Disarmed at start: the daemon is not built and /health reports
-            # degraded; the runner still starts so the owner can arm it.
-            if self.state.synthetic_stops_required and self.state.synthetic_stops_detail != "disarmed":
+            # Disarmed at start: the daemon is not built, protection is not
+            # required and /health stays ok with the detail "disarmed"; the
+            # runner still starts so the owner can arm it.
+            if self.state.synthetic_stops_required:
                 raise SafetyError("required synthetic-stop daemon is unavailable")
             return None
         daemon_stop = threading.Event()

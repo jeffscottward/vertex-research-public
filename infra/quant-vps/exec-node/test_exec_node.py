@@ -267,7 +267,7 @@ class OwnedRuntimeTests(unittest.TestCase):
     # watchdog's IB Gateway API check fails 5 minutes in a row (the Sunday IBC auto-restart needs a
     # 2FA login) and once on recovery; read-only. Test: test_nautilus_health_alert.py.
     status_text_fix = {
-        "scripts/nautilus_health_alert.py": "e30798e1fcf840ad6303bef388289a42ba56c181284c9b35ed1831a3471b3d2c",
+        "scripts/nautilus_health_alert.py": "cac05267b97a03cd8accd8dc25577a09e5f6317f08a342e52e1bb4306750dda4",
     }
     # The live tree paired the new snapshot script with an old reader (TypeError on
     # market_values_timeout_seconds), so the 2FA readiness check always failed. The owned reader is
@@ -323,7 +323,7 @@ class OwnedRuntimeTests(unittest.TestCase):
     # when armed or close-only. Tests: test_compose_mounts_arm_dirs, compose-invariants.test.ts,
     # RunLiveArmTests.
     signal_removal = {
-        "nautilus/run_live.py": "fe5c655cd2ebfd2c15fd789bb64f0dcff301bb7764604b1b47f980a0f71148ca",
+        "nautilus/run_live.py": "bdc635cb151bc4d86cadf42f39ca018d038cae115f875186d75a3ab2a3c90e48",
         "docker-compose.yml": "f1a4b30fc0b517383531bf395f7d5d13a7c13cf623ea641dbfe4f22e3d03fe90",
     }
     # 2026-11-29: the compose file defines seven services and no named volume, pins every external
@@ -1136,17 +1136,37 @@ class RunLiveArmTests(unittest.TestCase):
         self.assertIn("not (arm_status.armed or arm_status.close_only)", init)
         self.assertIn("self.synthetic_stop_daemon = self.build_synthetic_stop_daemon()", init)
 
-    def test_health_degraded_when_protection_enabled_and_disarmed(self):
+    def test_health_ok_when_protection_enabled_and_disarmed(self):
         import ast
+        from types import SimpleNamespace
 
         init = ast.unparse(self.function("__init__", "PrototypeRunner"))
         disarmed = init.split("not (arm_status.armed or arm_status.close_only)")[1].split("elif")[0]
-        self.assertIn("self.state.synthetic_stops_required = True", disarmed)
+        self.assertIn("self.state.synthetic_stops_required = False", disarmed)
         self.assertIn("self.state.synthetic_stops_detail = 'disarmed'", disarmed)
-        health = ast.unparse(self.function("build_health_payload"))
-        self.assertIn("state.synthetic_stops_required and (not state.synthetic_stops_armed)", health)
+        self.assertIn("synthetic_stops_enabled=config.synthetic_stops.enabled", init)
         start = ast.unparse(self.function("start_synthetic_stop_thread", "PrototypeRunner"))
-        self.assertIn("self.state.synthetic_stops_detail != 'disarmed'", start)
+        self.assertNotIn("'disarmed'", start)
+        arm = {"armed": False, "state": "disarmed", "detail": "no_arm_record", "close_only": False}
+        build = self.lift("build_health_payload", kill_switch_active=lambda _path: False,
+                          arm_health_block=lambda: dict(arm))
+        backend = SimpleNamespace(ok=True, as_dict=lambda: {"ok": True})
+
+        def state(**stops):
+            fields = {"synthetic_stops_enabled": True, "synthetic_stops_required": False,
+                      "synthetic_stops_armed": False, "synthetic_stops_detail": "disarmed", **stops}
+            return SimpleNamespace(service="nautilus-trader", trading_mode="paper", safe_mode=True,
+                                   ibkr_required=False, redis=backend, postgres=backend, ibkr=backend,
+                                   started_at="t", last_heartbeat_at="t", **fields)
+
+        payload, code = build(state(), "/nonexistent")
+        self.assertEqual((payload["status"], code), ("ok", 200))
+        self.assertEqual(payload["synthetic_stops"],
+                         {"enabled": True, "required": False, "armed": False, "detail": "disarmed"})
+        self.assertEqual(payload["arm"], arm)
+        # Armed with protection required but not running is still degraded.
+        payload, code = build(state(synthetic_stops_required=True, synthetic_stops_detail="starting"), "/x")
+        self.assertEqual((payload["status"], code), ("degraded", 503))
         block = ast.unparse(self.function("arm_health_block"))
         self.assertIn("arm_gate.current_observe()", block)
         heartbeat = ast.unparse(self.function("record_arm_state", "PrototypeRunner"))
