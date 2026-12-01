@@ -19,6 +19,13 @@ describe("Black-Scholes-Merton", () => {
     expect(r.put.price).toBeCloseTo(5.5735, 3);
     expect(r.call.delta).toBeCloseTo(0.6368, 3);
     expect(r.put.delta).toBeCloseTo(-0.3632, 3);
+    expect(r.call.lambda).toBeGreaterThan(0);
+    expect(r.call.lambda).toBeCloseTo(
+      (r.call.delta * atm.spot) / r.call.price,
+      9
+    );
+    expect(r.put.lambda).toBeLessThan(0);
+    expect(r.put.lambda).toBeCloseTo((r.put.delta * atm.spot) / r.put.price, 9);
     expect(r.gamma).toBeCloseTo(0.018_76, 4);
     expect(r.vega).toBeCloseTo(0.3752, 3);
     expect(r.call.theta).toBeCloseTo(-6.414 / 365, 4);
@@ -29,6 +36,19 @@ describe("Black-Scholes-Merton", () => {
     expect(r.call.timeValue).toBeCloseTo(r.call.price, 12);
   });
 
+  it("guards Lambda to null when deep OTM option price underflows to zero", () => {
+    const deepOtm = blackScholes({
+      dividendYield: 0,
+      rate: 0.04,
+      spot: 100,
+      strike: 500,
+      volatility: 0.05,
+      years: 1 / 365,
+    });
+    expect(deepOtm.call.price).toBe(0);
+    expect(deepOtm.call.lambda).toBeNull();
+    expect(deepOtm.put.lambda).toBeLessThan(0);
+  });
   it("splits intrinsic and time value in the money and with a dividend", () => {
     const r = blackScholes({ ...atm, dividendYield: 0.02, spot: 120 });
     expect(r.call.intrinsic).toBe(20);

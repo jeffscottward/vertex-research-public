@@ -166298,6 +166298,16 @@
                                           "gamma": {
                                             "type": "number"
                                           },
+                                          "lambda": {
+                                            "anyOf": [
+                                              {
+                                                "type": "number"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          },
                                           "rho": {
                                             "type": "number"
                                           },
@@ -166311,6 +166321,7 @@
                                         "required": [
                                           "delta",
                                           "gamma",
+                                          "lambda",
                                           "rho",
                                           "theta",
                                           "vega"
@@ -166559,6 +166570,16 @@
                                           "gamma": {
                                             "type": "number"
                                           },
+                                          "lambda": {
+                                            "anyOf": [
+                                              {
+                                                "type": "number"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          },
                                           "rho": {
                                             "type": "number"
                                           },
@@ -166572,6 +166593,7 @@
                                         "required": [
                                           "delta",
                                           "gamma",
+                                          "lambda",
                                           "rho",
                                           "theta",
                                           "vega"

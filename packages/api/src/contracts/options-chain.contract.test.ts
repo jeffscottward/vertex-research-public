@@ -26,7 +26,14 @@ const contract = {
   change: null,
   contractSymbol: "DEMO261106C00100000",
   flow: { premium: 125_000, trades: 3, volume: 410 },
-  greeks: { delta: 0.52, gamma: 0.19, rho: 0.003, theta: -0.18, vega: 0.03 },
+  greeks: {
+    delta: 0.52,
+    gamma: 0.19,
+    lambda: 38.52,
+    rho: 0.003,
+    theta: -0.18,
+    vega: 0.03,
+  },
   inTheMoney: false,
   iv: 0.28,
   last: 1.35,
@@ -72,6 +79,18 @@ describe("optionsChain contract", () => {
 
   it("keeps contracts strict and Greeks nullable", () => {
     expect(OptionContractSchema.parse(contract)).toEqual(contract);
+    expect(
+      OptionContractSchema.parse({
+        ...contract,
+        greeks: { ...contract.greeks, lambda: null },
+      })
+    ).toMatchObject({ greeks: { lambda: null } });
+    expect(
+      OptionContractSchema.safeParse({
+        ...contract,
+        greeks: { ...contract.greeks, lambda: Number.POSITIVE_INFINITY },
+      }).success
+    ).toBe(false);
     expect(
       OptionContractSchema.parse({ ...contract, greeks: null, iv: null })
     ).toMatchObject({ greeks: null });

@@ -26,7 +26,8 @@ type ColumnKey =
   | "gamma"
   | "theta"
   | "vega"
-  | "rho";
+  | "rho"
+  | "lambda";
 
 type Column = Readonly<{ key: ColumnKey; label: string; title: string }>;
 
@@ -42,8 +43,12 @@ const COLUMNS: readonly Column[] = [
   { key: "theta", label: "Θ", title: "Theta per day" },
   { key: "vega", label: "Vega", title: "Vega per 1 volatility point" },
   { key: "rho", label: "Rho", title: "Rho per 1 rate point" },
+  {
+    key: "lambda",
+    label: "Λ",
+    title: "Lambda (Λ) — % option move per 1% underlying move",
+  },
 ];
-// Calls mirror the puts so Bid sits next to the strike on both sides.
 const CALL_COLUMNS = [...COLUMNS].reverse();
 
 export const STRIKE_WINDOWS = [10, 20, 40, "all"] as const;
@@ -81,6 +86,10 @@ const NO_GREEKS: MissingCell = {
   text: "no greeks",
   title: "Greeks not sent by the source",
 };
+const NO_LAMBDA_PRICE: MissingCell = {
+  text: "no price",
+  title: "Lambda (Λ) needs a positive option price",
+};
 
 // The reason shown in place of a null value (status language rule 2), by column.
 const MISSING_CELLS: Readonly<Record<ColumnKey, MissingCell>> = {
@@ -89,6 +98,7 @@ const MISSING_CELLS: Readonly<Record<ColumnKey, MissingCell>> = {
   delta: NO_GREEKS,
   gamma: NO_GREEKS,
   iv: { text: "no IV", title: "IV not computed by the source" },
+  lambda: NO_GREEKS,
   last: { text: "no trade" },
   openInterest: {
     text: "no OI",
@@ -105,7 +115,9 @@ const missingCell = (
   key: ColumnKey
 ): MissingCell | null => {
   if (contract === null) return NO_CONTRACT;
-  return cellValue(contract, key) === null ? MISSING_CELLS[key] : null;
+  if (cellValue(contract, key) !== null) return null;
+  if (key === "lambda" && contract.greeks !== null) return NO_LAMBDA_PRICE;
+  return MISSING_CELLS[key];
 };
 
 const valueText = (value: number, key: ColumnKey): string => {
@@ -113,6 +125,7 @@ const valueText = (value: number, key: ColumnKey): string => {
     case "bid":
     case "ask":
     case "last":
+    case "lambda":
       return fixed(value, 2);
     case "volume":
     case "openInterest":
@@ -133,9 +146,10 @@ export const formatCell = (
 ): string => {
   if (contract === null) return NO_CONTRACT.text;
   const value = cellValue(contract, key);
-  return value === null ? MISSING_CELLS[key].text : valueText(value, key);
+  if (value !== null) return valueText(value, key);
+  if (key === "lambda" && contract.greeks !== null) return NO_LAMBDA_PRICE.text;
+  return MISSING_CELLS[key].text;
 };
-
 /** The `title` of a cell without a value: the full cause, when the short reason needs one. */
 export const cellTitle = (
   contract: OptionContract | null,
@@ -268,7 +282,7 @@ type TableProps = Readonly<{
 
 const SplitTable = ({ chain, rows, atmStrike }: TableProps) => (
   <table
-    className="w-full min-w-[60rem] border-collapse text-xs"
+    className="w-full min-w-[64rem] border-collapse text-xs"
     data-chain-layout="split"
   >
     <caption className="sr-only">
@@ -337,7 +351,7 @@ const SideTable = ({
   side,
 }: TableProps & Readonly<{ side: "call" | "put" }>) => (
   <table
-    className="w-full min-w-[48rem] border-collapse text-sm"
+    className="w-full min-w-[52rem] border-collapse text-sm"
     data-chain-layout={side === "call" ? "calls" : "puts"}
   >
     <caption className="sr-only">

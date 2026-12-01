@@ -466,6 +466,10 @@ export const CALCULATORS: readonly Calculator[] = Object.freeze([
           value: `${fixed(r.call.delta, 3)} · ${fixed(r.put.delta, 3)}`,
         },
         {
+          label: "Lambda (Λ) call · put (% option / 1% spot)",
+          value: `${r.call.lambda === null ? "no price" : fixed(r.call.lambda, 2)} · ${r.put.lambda === null ? "no price" : fixed(r.put.lambda, 2)}`,
+        },
+        {
           label: "Gamma · vega (per vol pt)",
           value: `${fixed(r.gamma, 4)} · ${fixed(r.vega, 3)}`,
         },

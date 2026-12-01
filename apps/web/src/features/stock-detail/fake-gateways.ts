@@ -11,6 +11,8 @@ import {
   type OptionsChainInput,
   type OptionsChainOutput,
   type OptionsExpectedMoveInput,
+  optionLambda,
+  optionMarkPrice,
   yearsToExpiry,
 } from "@darkfactory/api";
 
@@ -156,11 +158,15 @@ const fakeContract = (
   );
   const price = model?.price ?? intrinsic;
   const spread = Math.max(0.01, price * 0.03);
+  const ask = cents(price + spread);
+  const bid = cents(Math.max(0, price - spread));
+  const last = cents(price);
+  const mark = optionMarkPrice(bid, ask, last);
   const volume = Math.floor(6000 * Math.exp(-Math.abs(moneyness) * 14));
   const code = `${expiry.slice(2).replaceAll("-", "")}${right === "call" ? "C" : "P"}${String(Math.round(strike * 1000)).padStart(8, "0")}`;
   return {
-    ask: cents(price + spread),
-    bid: cents(Math.max(0, price - spread)),
+    ask,
+    bid,
     change: cents(price * 0.04 * (right === "call" ? 1 : -1)),
     contractSymbol: `${symbol}${code}`.slice(0, 40),
     flow: near
@@ -176,13 +182,14 @@ const fakeContract = (
         : {
             delta: model.delta,
             gamma: model.gamma,
+            lambda: optionLambda(model.delta, spot, mark),
             rho: model.rho,
             theta: model.theta,
             vega: model.vega,
           },
     inTheMoney: right === "call" ? strike < spot : strike > spot,
     iv,
-    last: cents(price),
+    last,
     lastTradeAt: now.toISOString(),
     openInterest: volume * 7 + 13,
     sources: {

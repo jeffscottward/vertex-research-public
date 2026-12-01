@@ -28,8 +28,36 @@ describe("quant lab calculators", () => {
           expect(row.value).not.toMatch(/NaN|undefined/);
       }
     }
+    const optionsCalc = bySection("options");
+    const deepOtm = runCalculator(optionsCalc, {
+      ...defaultValues(optionsCalc),
+      days: "1",
+      spot: "100",
+      strike: "500",
+      vol: "0.05",
+    });
+    expect(deepOtm).toMatchObject({ ok: true });
+    if (deepOtm.ok) {
+      const lambdaRow = deepOtm.rows.find((row) =>
+        row.label.includes("Lambda")
+      );
+      expect(lambdaRow?.value).toContain("no price");
+    }
+    const deepOtmPut = runCalculator(optionsCalc, {
+      ...defaultValues(optionsCalc),
+      days: "1",
+      spot: "500",
+      strike: "100",
+      vol: "0.05",
+    });
+    expect(deepOtmPut).toMatchObject({ ok: true });
+    if (deepOtmPut.ok) {
+      const lambdaRow = deepOtmPut.rows.find((row) =>
+        row.label.includes("Lambda")
+      );
+      expect(lambdaRow?.value).toContain("no price");
+    }
   });
-
   it("has a unique section per calculator and a home for every LSE tool section", () => {
     const sections = CALCULATORS.map((c) => c.section);
     expect(new Set(sections).size).toBe(sections.length);
