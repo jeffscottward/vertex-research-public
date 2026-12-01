@@ -188,6 +188,10 @@ import {
   type PaperOrdersRepository,
 } from "./paper-orders.ts";
 import {
+  createViewerGrantAuditRepository,
+  type ViewerGrantAuditRepository,
+} from "./viewer-grant-audit.ts";
+import {
   type AgentModelRunsRepository,
   createAgentModelRunsRepository,
 } from "./agent-model-runs.ts";
@@ -4586,6 +4590,7 @@ export type Repositories = Readonly<{
   researchScreen?: ResearchScreenRepository;
   optionChainSnapshots?: OptionChainSnapshotsRepository;
   paperOrders?: PaperOrdersRepository;
+  viewerGrantAudit?: ViewerGrantAuditRepository;
 }>;
 
 export const createRepositories = (
@@ -4706,6 +4711,10 @@ export const createRepositories = (
     dependencies.now
   ),
   paperOrders: createPaperOrdersRepository(
+    database,
+    resolveDependencies(dependencies)
+  ),
+  viewerGrantAudit: createViewerGrantAuditRepository(
     database,
     resolveDependencies(dependencies)
   ),

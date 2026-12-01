@@ -19,6 +19,7 @@ import {
   createVertexLocalSetupService,
   createVertexPlatformRequestDependencies,
   createVertexRuntimeConfiguredOptions,
+  createVertexViewerGrantService,
   resolveDeployStatusConfig,
   resolveJevConfig,
   resolveMarketHistoryConfig,
@@ -279,9 +280,18 @@ const vertexContextDependencies = (
     request,
     requireSession: () => requireSession(scope.auth, request.headers),
   });
+  const vertexViewerGrants = createVertexViewerGrantService({
+    agentViewerEmails: env.VERTEX_AGENT_VIEWER_EMAILS,
+    appUrl: env.APP_URL,
+    db: scope.db,
+    operatorEmails: env.VERTEX_OPERATOR_EMAILS,
+    request,
+    requireSession: () => requireSession(scope.auth, request.headers),
+  });
   return {
     ...vertexDependencies.contextDependencies,
     ...(vertexLocalSetup === undefined ? {} : { vertexLocalSetup }),
+    ...(vertexViewerGrants === undefined ? {} : { vertexViewerGrants }),
     // Agent API keys: verified only by agentOps.*/papers.*; the handler
     // interceptor rejects x-api-key requests on every other procedure.
     agentApiKeys: createAgentApiKeyService(scope.auth, scope.db),
