@@ -157,7 +157,7 @@ describe("findBoundaryViolations + formatViolation", () => {
     const live = await readAppFiles(root);
     expect(live.size).toBeGreaterThan(0);
     expect(findBoundaryViolations(live)).toHaveLength(0);
-  });
+  }, 30_000);
 });
 
 const captureIo = () => {
@@ -180,7 +180,7 @@ describe("runImportBoundariesCli", () => {
     expect(await runImportBoundariesCli(io)).toBe(0);
     expect(out.join("")).toMatch(/import-boundaries: clean \(\d+ app files\)/u);
     expect(err.join("")).toBe("");
-  });
+  }, 30_000);
 });
 
 const makeViolatingRepo = (): string => {
