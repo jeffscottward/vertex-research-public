@@ -1,0 +1,45 @@
+# Goldfish Review Resolution Log
+
+- **Target:** [5etf-core-options-funnel.md](../../../specs/research/5etf-core-options-funnel.md)
+- **Card:** `vertex-5etf-core-funnel-spec`
+- **Date:** 2026-12-01
+- **Resolution policy:** Auto-accept every `PROPOSE FIX` (owner decision 2026-11-13, owner Discord message (private)).
+
+## Round 1 Findings (Stages 5, 6, 7, and 9)
+
+| ID | Highest Severity | Reviewers | Finding Summary | Disposition | Applied Fix |
+| --- | --- | --- | --- | --- | --- |
+| R1-01 | Blocker | S5, S6, S7 | Circular ordering between Gate 1 leg liquidity and Gate 3 contract selection. | `PROPOSE FIX` | Split Gate 1 into **Gate 1a** (universe, NLV, RTH window, feed freshness pre-screen before Gate 2) and **Gate 1b** (selected-leg liquidity and `BAG` `LMT` rules immediately after Gate 3). Updated Figure 1 and Tests `T1a`/`T1b`. |
+| R1-02 | Blocker | S5, S6, S7, S9 | Gate 2 required 6 macro series (`HYG`, `IEF`, `DGS10`, `DGS2`, `UUP`, `DFII10`) missing from `data.py`, and `TLT`/`SMH` lacked `options.py` constants. | `PROPOSE FIX` | Added all missing series (plus `VXTLT` and 1-session FRED lag) to Data Sources and Phase 1 deliverables; froze Phase 2 `options.py` constants for `TLT`/`SMH`; excluded uncalibrated RV proxies for `SMH` `IVR`. |
+| R1-03 | Blocker | S6, S7, S9 | `M6` trend (`bullish`/`bearish`) and `range` overlapped with no precedence order. | `PROPOSE FIX` | Made `M6` mutually exclusive (`range` checked first, then `bullish`, then `bearish`, else `mixed`) and added overlap boundary Test `T3b`. |
+| R1-04 | Blocker | S6, S7, S9 | Gate 3 Zone 1 placed `TR_sym <= 1.10` in the Volatility Condition, creating an unrouted region and deadlocking Stage A on 4 of 5 ETFs; `Z3b` + `range` lacked a rejection code. | `PROPOSE FIX` | Removed `TR_sym` from Zone 1 condition (Stage A never requires `TR_sym`; Stage B checks `TR_sym <= 1.10` as guardrail), added `g3_blocked_stress_range`, and updated Figure 2. |
+| R1-05 | Blocker | S6, S7, S9 | `Z3a` ("Tight Debit Vertical") lacked numeric width/delta parameters. | `PROPOSE FIX` | Froze `Z3a`/`Z3b`/`Z3c` Tight Debit Vertical parameters (`0.55 / 0.35 Δ`, `mid` debit `<= 0.50 * strike_width`) and updated Figure 2 and Test `T5`. |
+| R1-06 | Blocker | S7 | Exit Rule #2 (ex-dividend early-assignment guard) checked at EOD `16:00 ET` on `ex_div - 1`, too late to prevent overnight assignment. | `PROPOSE FIX` | Moved evaluation and submission intraday to **`15:45 ET` on `ex_div - 1`** with closing `BAG` `LMT` escalation ladder, and separated Phase 2 continuous `q` from Phase 3/4 discrete ex-div calendars. |
+| R1-07 | Blocker | S6, S7 | Exit Rule #1 left OTM Stage B two-expiry spreads with an unmanaged naked long far leg at near-leg expiry. | `PROPOSE FIX` | Split Priority #1 into `1a` (Stage A verticals) and `1b` (Stage B two-expiry spreads unconditionally close full package at `15:45 ET` on near-leg `DTE == 0`). Added Test `T12`. |
+| R1-08 | Blocker | S5, S6, S7, S9 | Gate 4 `entry_costs` assumed equal leg half-spreads (`2 * half_spread_entry`), `worst_exit_cost` was undefined in live mode, and `RV20_i <= 0` lacked a guard. | `PROPOSE FIX` | Switched `entry_costs` to per-leg `leg_cost` sum, defined Phase 2 vs Phase 3/4 `entry_debit_dollars` and `worst_exit_cost`, noted strict conservatism vs `arm_gate.py:2544`, and added `g4_invalid_rv`. |
+| R1-09 | Blocker | S6, S7 | Unspecified whether C2–C6 caps clamp contracts down or reject all-or-nothing. | `PROPOSE FIX` | Specified deterministic **all-or-nothing rejection** matching Tests `T8–T10`. |
+| R1-10 | Blocker | S6, S7 | `H4` / `C3` vs `C7` contradiction on LEAPS tranches and mixed-expiry classification (`vertex-orders-rules.ts:455`). | `PROPOSE FIX` | Classified mixed-expiry combos with any leg `< 365 DTE` under `C2 <= 2%`, documented account-wide `C2`/`C3` and `arm_gate.py:1443` `10%` total risk cap, and aligned `C7`. |
+| R1-11 | Major | S5 | Stage B rules interleaved with Stage A risked inflating DSR trial counts and Phase 1–2 scope. | `PROPOSE FIX` | Moved calendars/diagonals into an isolated **Deferred Stage B Research Track** subsection and moved Config C `0.30` OTM calendars to `Z1a`. |
+| R1-12 | Major | S5, S6, S9 | Phase 2 modeled backtest runs before real option chains exist, conflicting with fail-closed `G1.1–G1.4`. | `PROPOSE FIX` | Added explicit **Phase 2 Modeled-Backtest Fallback** (`modeled-proxy` mode for `G1b.1–G1b.4`, full real-chain enforcement starts in Phase 3). |
+| R1-13 | Major | S6, S7, S9 | State 4 (`Goldilocks`) parenthetical contradicted fallthrough of mild VIX inversion (`1.00–1.10`) and isolated `credit_stress`. | `PROPOSE FIX` | Corrected State 4 to strict `else` fallthrough and documented downstream throttling via `Z3b` and `C6`. |
+| R1-14 | Major | S5, S7, S9 | `allocation.py:OWNER_LOSER_EXIT_DTE = 3` uses calendar days, whereas H5 requires 3 trading days. | `PROPOSE FIX` | Mandated `3` NYSE trading days via `TradingCalendar`, documented intentional divergence from `allocation.py`, and added holiday-week Test `T11`. |
+| R1-15 | Major | S5, S6, S7 | `C5` missed opposite-direction negative-correlation stacking and introduced Ledoit-Wolf parity overhead. | `PROPOSE FIX` | Replaced with sign-adjusted 60-session rolling Pearson correlation (`sign_i * sign_j * corr_60d >= +0.50`, unmerge `< +0.40`, fail-closed cold-start) and updated Test `T9`. |
+| R1-16 | Major | S6, S7 | Missing closing `BAG` `LMT` pricing and unfilled escalation ladder before `16:00 ET`. | `PROPOSE FIX` | Added closing `BAG` `LMT` pricing (`mid`, `0.25 * spread`, stepping at `15:50` and `15:55 ET` to `5%` marketable limit cap per `docs/vertex-orders.md`). |
+| R1-17 | Major | S6 | Missing indicator formulas (`adj_close`, `R_n`, `Δ_n`, `RS63`, `IVR`/`IVP` inclusive windows, `RV20` log-return `ddof=1`), canonical `09:45 ET` timing, and mixed-direction ranking. | `PROPOSE FIX` | Added Data Sources and Indicator Formulas subsection, canonical `09:45 ET` `t + 1` execution window, `max(prior_vol, rth_vol) >= 100`, and `abs(RS63)` ranking. |
+| R1-18 | Major | S6, S7, S9 | Repo citation inaccuracies (`long-calendar-spread.md` 4-ETF set, `deploy_rehearsal.py` offline replay, `book.py` `profitTakePct` debit basis, unlinked repo files, missing terms). | `PROPOSE FIX` | Corrected all repo citations in spec and `kb-decision-record.md`, added Markdown links to every referenced repo file, and defined `QuantVPS`, `Nautilus`, `PBO`, `JEX`, `vertex-market-note`, and G7 baseline. |
+| R1-19 | Major | S6 | Missing rejection codes for several fail-closed paths and inconsistent naming. | `PROPOSE FIX` | Added complete frozen **Deterministic Rejection Code Registry** covering every Gate 1a–4 fail-closed stop; renamed `g4_name_short_dte_cap_exceeded`. |
+| R1-20 | Major | S6, S7 | `GLD` `gold_headwind` missing in `Deflationary Slowdown`; `Z3b`/`Z3c` heat-halving wording inconsistent. | `PROPOSE FIX` | Added `(if not gold_headwind)` to `GLD` in `Deflationary Slowdown` and aligned `Z3b`/`Z3c` cross-references to `C6`. |
+| R1-21 | Nit | S6, S7 | `"Gate 5 proving criteria"` typo, `0.818:1` rounding, `T7` `NLV <= 0`, `C1` defense-in-depth note, `NAUTILUS_ORDER_POLICY_ALLOW_DEFINED_RISK_SPREADS` QuantVPS verification note. | `PROPOSE FIX` | Applied all five precision edits. |
+
+## Stage 8 Re-Audit Findings (`egm-zoom-out` on Revised Spec)
+
+| ID | Severity | Finding Summary | Disposition | Applied Fix |
+| --- | --- | --- | --- | --- |
+| R2-01 | Major | Undefined `package_cap` symbol in Phase 2 `worst_exit_cost`. | `PROPOSE FIX` | Replaced with exact `book.py:341–346` closed-form `round(2 * ($0.65 + 100 * max(0.01, HALF_SPREAD_PCT[symbol] * strike_width)), 2)` and cited `book.py:431` early-exit cap. |
+| R2-02 | Major | `C5` needed connected-component graph definition to support `T9` (`SPY + QQQ + TLT = 4.5% > 4.0%`). | `PROPOSE FIX` | Defined `C5` via connected components over static `C4` equity edges plus active `C5` signed-pair edges keyed on `(i, sign_i, j, sign_j)`. |
+| R2-03 | Major | `C7` permitted unrouted "3 staggered pure-LEAPS tranches" in Deferred Stage B (YAGNI). | `PROPOSE FIX` | Simplified `C7` to `<= 1` active funnel structure per ETF (`5` max total), keeping `C3` (`<= 6.0%`) strictly as the account-wide `H4` guard. |
+| R2-04 | Nit | `M4` un-inversion latch wording conflicted past 116 sessions and left re-inversion behavior unspecified. | `PROPOSE FIX` | Defined explicit un-inversion bar `u <= t` with `t - u < 126` AND `DGS10 - DGS2 > 0` on `t`. |
+| R2-05 | Nit | Header link to `consolidated_review_report.md` did not yet exist on disk. | `PROPOSE FIX` | Generated `consolidated_review_report.md`, `goldfish_review_report.md`, and `review-overview.svg`. |
+| R2-06 | Nit | `book.py:415` citation off by one line (`profit_take_pct` is lines 416–417). | `PROPOSE FIX` | Updated citation to `book.py:416–417`. |
+| R2-07 | Nit | Risks table listed 9 missing series then referred to "All 8". | `PROPOSE FIX` | Updated `8` to `9`. |
+| R2-08 | Nit | Deterministic Test Specification stated "all 16" for 15 table rows (`T1a–T13`). | `PROPOSE FIX` | Updated `16` to `15`. |

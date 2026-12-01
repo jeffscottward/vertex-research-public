@@ -1,0 +1,320 @@
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  viewBox="0 0 1100 420"
+  width="1100"
+  height="420"
+  font-family="Manrope, Public Sans, -apple-system, BlinkMacSystemFont, sans-serif"
+>
+  <defs>
+    <linearGradient id="bgR" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b0f17" />
+      <stop offset="100%" stop-color="#131926" />
+    </linearGradient>
+  </defs>
+  <rect width="1100" height="420" fill="url(#bgR)" />
+
+  <text x="36" y="42" fill="#f8fafc" font-size="21" font-weight="700">
+    EGM Goldfish Review Overview — 5-ETF Core Options Funnel Spec
+  </text>
+  <text x="36" y="64" fill="#94a3b8" font-size="12.5">
+    5 fresh-context Goldfish runs · 65 raw findings · 29 deduplicated items · 29
+    fixed · 0 contested · 0 escalated · 0 Blockers at Stage 8
+  </text>
+
+  <!-- Summary KPI pills -->
+  <g transform="translate(36, 86)">
+    <rect
+      x="0"
+      y="0"
+      width="195"
+      height="72"
+      rx="10"
+      fill="#172033"
+      stroke="#38bdf8"
+      stroke-width="1.2"
+    />
+    <text x="16" y="26" fill="#94a3b8" font-size="11" font-weight="700">
+      GOLDFISH RUNS
+    </text>
+    <text x="16" y="54" fill="#38bdf8" font-size="26" font-weight="800">5</text>
+    <text x="48" y="52" fill="#cbd5e1" font-size="11">
+      Stages 5, 6, 7, 9 + 8
+    </text>
+
+    <rect
+      x="212"
+      y="0"
+      width="195"
+      height="72"
+      rx="10"
+      fill="#2b171b"
+      stroke="#f87171"
+      stroke-width="1.2"
+    />
+    <text x="228" y="26" fill="#94a3b8" font-size="11" font-weight="700">
+      ROUND 1 BLOCKERS
+    </text>
+    <text x="228" y="54" fill="#f87171" font-size="26" font-weight="800">
+      16
+    </text>
+    <text x="268" y="52" fill="#fecaca" font-size="11">raw → 7 unique</text>
+
+    <rect
+      x="424"
+      y="0"
+      width="195"
+      height="72"
+      rx="10"
+      fill="#102521"
+      stroke="#2dd4bf"
+      stroke-width="1.2"
+    />
+    <text x="440" y="26" fill="#94a3b8" font-size="11" font-weight="700">
+      STAGE 8 BLOCKERS
+    </text>
+    <text x="440" y="54" fill="#2dd4bf" font-size="26" font-weight="800">
+      0
+    </text>
+    <text x="468" y="52" fill="#99f6e4" font-size="11">
+      3 Major, 5 Nit fixed
+    </text>
+
+    <rect
+      x="636"
+      y="0"
+      width="195"
+      height="72"
+      rx="10"
+      fill="#182032"
+      stroke="#fbbf24"
+      stroke-width="1.2"
+    />
+    <text x="652" y="26" fill="#94a3b8" font-size="11" font-weight="700">
+      AUTO-ACCEPTED
+    </text>
+    <text x="652" y="54" fill="#fbbf24" font-size="26" font-weight="800">
+      29/29
+    </text>
+    <text x="734" y="52" fill="#fde68a" font-size="11">100% resolved</text>
+
+    <rect
+      x="848"
+      y="0"
+      width="180"
+      height="72"
+      rx="10"
+      fill="#182032"
+      stroke="#94a3b8"
+      stroke-width="1.2"
+    />
+    <text x="864" y="26" fill="#94a3b8" font-size="11" font-weight="700">
+      ESCALATIONS
+    </text>
+    <text x="864" y="54" fill="#e2e8f0" font-size="26" font-weight="800">
+      0
+    </text>
+    <text x="892" y="52" fill="#94a3b8" font-size="11">
+      No owner ask needed
+    </text>
+  </g>
+
+  <!-- Stacked horizontal bar chart by reviewer -->
+  <g transform="translate(36, 184)">
+    <text x="0" y="0" fill="#fbbf24" font-size="13" font-weight="700">
+      FINDINGS BY GOLDFISH REVIEWER (RED = BLOCKER · AMBER = MAJOR · SLATE =
+      NIT)
+    </text>
+
+    <!-- Scale: 1 finding = 28px starting at x=260 -->
+    <!-- Row 1: Stage 5 egm-zoom-out: 2B, 4M, 2N (8) -->
+    <text x="0" y="36" fill="#e2e8f0" font-size="12" font-weight="600">
+      Stage 5 · egm-zoom-out
+    </text>
+    <rect x="260" y="21" width="56" height="22" rx="4" fill="#ef4444" />
+    <text
+      x="288"
+      y="36"
+      text-anchor="middle"
+      fill="#fff"
+      font-size="11"
+      font-weight="700"
+    >
+      2
+    </text>
+    <rect x="318" y="21" width="112" height="22" rx="4" fill="#f59e0b" />
+    <text
+      x="374"
+      y="36"
+      text-anchor="middle"
+      fill="#111"
+      font-size="11"
+      font-weight="700"
+    >
+      4
+    </text>
+    <rect x="432" y="21" width="56" height="22" rx="4" fill="#475569" />
+    <text
+      x="460"
+      y="36"
+      text-anchor="middle"
+      fill="#f8fafc"
+      font-size="11"
+      font-weight="700"
+    >
+      2
+    </text>
+    <text x="500" y="36" fill="#94a3b8" font-size="11">8 total</text>
+
+    <!-- Row 2: Stage 6 egm-comprehension: 7B, 11M, 4N (22) -->
+    <text x="0" y="72" fill="#e2e8f0" font-size="12" font-weight="600">
+      Stage 6 · egm-comprehension
+    </text>
+    <rect x="260" y="57" width="196" height="22" rx="4" fill="#ef4444" />
+    <text
+      x="358"
+      y="72"
+      text-anchor="middle"
+      fill="#fff"
+      font-size="11"
+      font-weight="700"
+    >
+      7
+    </text>
+    <rect x="458" y="57" width="308" height="22" rx="4" fill="#f59e0b" />
+    <text
+      x="612"
+      y="72"
+      text-anchor="middle"
+      fill="#111"
+      font-size="11"
+      font-weight="700"
+    >
+      11
+    </text>
+    <rect x="768" y="57" width="112" height="22" rx="4" fill="#475569" />
+    <text
+      x="824"
+      y="72"
+      text-anchor="middle"
+      fill="#f8fafc"
+      font-size="11"
+      font-weight="700"
+    >
+      4
+    </text>
+    <text x="892" y="72" fill="#94a3b8" font-size="11">22 total</text>
+
+    <!-- Row 3: Stage 7 egm-design: 5B, 8M, 5N (18) -->
+    <text x="0" y="108" fill="#e2e8f0" font-size="12" font-weight="600">
+      Stage 7 · egm-design
+    </text>
+    <rect x="260" y="93" width="140" height="22" rx="4" fill="#ef4444" />
+    <text
+      x="330"
+      y="108"
+      text-anchor="middle"
+      fill="#fff"
+      font-size="11"
+      font-weight="700"
+    >
+      5
+    </text>
+    <rect x="402" y="93" width="224" height="22" rx="4" fill="#f59e0b" />
+    <text
+      x="514"
+      y="108"
+      text-anchor="middle"
+      fill="#111"
+      font-size="11"
+      font-weight="700"
+    >
+      8
+    </text>
+    <rect x="628" y="93" width="140" height="22" rx="4" fill="#475569" />
+    <text
+      x="698"
+      y="108"
+      text-anchor="middle"
+      fill="#f8fafc"
+      font-size="11"
+      font-weight="700"
+    >
+      5
+    </text>
+    <text x="780" y="108" fill="#94a3b8" font-size="11">18 total</text>
+
+    <!-- Row 4: Stage 9 egm-implementation-readiness: 2B, 5M, 2N (9) -->
+    <text x="0" y="144" fill="#e2e8f0" font-size="12" font-weight="600">
+      Stage 9 · egm-impl-readiness
+    </text>
+    <rect x="260" y="129" width="56" height="22" rx="4" fill="#ef4444" />
+    <text
+      x="288"
+      y="144"
+      text-anchor="middle"
+      fill="#fff"
+      font-size="11"
+      font-weight="700"
+    >
+      2
+    </text>
+    <rect x="318" y="129" width="140" height="22" rx="4" fill="#f59e0b" />
+    <text
+      x="388"
+      y="144"
+      text-anchor="middle"
+      fill="#111"
+      font-size="11"
+      font-weight="700"
+    >
+      5
+    </text>
+    <rect x="460" y="129" width="56" height="22" rx="4" fill="#475569" />
+    <text
+      x="488"
+      y="144"
+      text-anchor="middle"
+      fill="#f8fafc"
+      font-size="11"
+      font-weight="700"
+    >
+      2
+    </text>
+    <text x="528" y="144" fill="#94a3b8" font-size="11">9 total</text>
+
+    <!-- Row 5: Stage 8 re-audit: 0B, 3M, 5N (8) -->
+    <text x="0" y="180" fill="#2dd4bf" font-size="12" font-weight="700">
+      Stage 8 · re-audit (post-fix)
+    </text>
+    <rect x="260" y="165" width="84" height="22" rx="4" fill="#f59e0b" />
+    <text
+      x="302"
+      y="180"
+      text-anchor="middle"
+      fill="#111"
+      font-size="11"
+      font-weight="700"
+    >
+      3
+    </text>
+    <rect x="346" y="165" width="140" height="22" rx="4" fill="#475569" />
+    <text
+      x="416"
+      y="180"
+      text-anchor="middle"
+      fill="#f8fafc"
+      font-size="11"
+      font-weight="700"
+    >
+      5
+    </text>
+    <text x="498" y="180" fill="#2dd4bf" font-size="11" font-weight="700">
+      0 Blockers · all 8 patched
+    </text>
+  </g>
+
+  <text x="36" y="400" fill="#64748b" font-size="11">
+    Vertex Research · Consolidated EGM Review · Card
+    vertex-5etf-core-funnel-spec · 2026-12-01
+  </text>
+</svg>
