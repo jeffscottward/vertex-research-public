@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Vertex read-only IBKR market data service (QuantVPS): historical bars, historical ticks, depth, news.
+"""Vertex read-only IBKR market data service (QuantVPS): historical bars, historical ticks, depth, news, tape.
 
 Read-only. One IB API session with client id 77, used for contract lookup, historical bars,
-historical ticks (time & sales) and one-shot market depth snapshots, and nothing else. Listens on
-127.0.0.1 only; reachable solely through the tailnet Caddy site (rig allow-list plus bearer token).
+historical ticks (time & sales), one-shot market depth snapshots and the streamed futures tape, and
+nothing else. Listens on 127.0.0.1 only; reachable solely through the tailnet Caddy site (rig allow-list plus bearer token).
 The bearer token is checked again here.
 
 Pacing (historical requests, bars and ticks alike): at least 10 s apart, at most 6 per 120 s, an
@@ -27,7 +27,26 @@ exchange required) serves bars only, not ticks or depth.
 reqNewsProviders, reqHistoricalNews).
 /option-chain (1.4.0, card vertex-options-chain-ibkr): top-of-book quotes for the strikes nearest the money of one
 stock option expiry (read-only: reqSecDefOptParams, then one-shot reqMktData snapshots, never a regulatory
-snapshot, never a streaming subscription). Off unless VERTEX_HISTORY_OPTION_QUOTES=1.
+snapshot, never a streaming reqMktData subscription). Off unless VERTEX_HISTORY_OPTION_QUOTES=1.
+/tape (1.5.0, card vertex-flow-streaming-tape): the newest ES and NQ prints of the front month, kept in memory with
+the bid and ask that were in force when each print arrived. The only streaming subscriptions of the service are
+four tick-by-tick streams: per symbol the quote stream (BidAsk, price changes only) and, 16 s later, the trade
+stream (AllLast). Both requests sit in one gateway method with literal arguments (enforced by tests). /tape serves
+whole exchange seconds from `since`, oldest first, with the covered intervals; it sends no IBKR request. While the
+file tape-off exists in the configuration directory (/etc/vertex-history), the service holds no tick-by-tick
+subscription; no restart is needed. When IBKR reports the subscription cap (error 10190), the tape stops until
+the process restarts.
+1.6.0 (design history-ibapi-10-30): IBKR API client 10.30.1 (server version 163 or later; the service does not
+start with an older client). Bars schema vertex-history-bars-v2 adds `volume_unit`: "shares" (STK in USD),
+"contracts" (FUT, CONTFUT), "unqualified" (STK in another currency; volume null) or null (IND, CASH; volume null).
+Every IBKR size goes through ib_size: the client's unset value, a negative or a non-finite size is missing.
+A bar with a missing volume has volume null; a tick, tape print or depth level with a missing size is dropped and
+counted (health `unsetSizes`).
+1.6.1 (card vertex-history-no-bid-rows): an option row is done when the ask is above 0 and IB sent a bid tick, also
+IB's "no bid" tick (-1). Such a row is a good row with bid null; it no longer holds the wave for the whole window.
+1.7.1 (card vertex-history-stock-depth-verify): SPY SMART depth size units verified with ibapi 10.30.1 (live probe
+2026-11-24 UTC: Decimal share counts with sizeMultiplier 1; 9.81.1 sent lots of 40 with warning 2176). Sets
+STOCK_DEPTH_VERIFIED = True.
 
 Tests: python3 infra/quant-vps/history/test_vertex_history.py
 """
@@ -46,10 +65,16 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 from zoneinfo import ZoneInfo
 
-VERSION = "1.4.0"
-SCHEMA = "vertex-history-bars-v1"
+VERSION = "1.8.0"
+SCHEMA = "vertex-history-bars-v2"
+MIN_CLIENT_VER = 163  # lowest ibapi.server_versions.MAX_CLIENT_VER accepted (10.30.1 has 187); older clients get wrong sizes
+# The client's UNSET_DECIMAL is Decimal(2**127 - 1); any size at or above this bound is "not set".
+UNSET_SIZE_FLOOR = 1e37
+STARTED_AT = time.time()
 TICKS_SCHEMA = "vertex-history-ticks-v1"
 DEPTH_SCHEMA = "vertex-history-depth-v1"
+DEPTH_HISTORY_SCHEMA = "vertex-history-depth-history-v1"
+DOM_SCHEMA = "vertex-history-dom-v1"
 SOURCE = "ibkr-gateway"
 CLIENT_ID = 77
 LISTEN_HOST = "127.0.0.1"
@@ -98,11 +123,57 @@ TICKS_DEADLINE = 35.0  # one budget per /ticks request: lock, pacing, contract l
 # DEPTH_COLLECT_SECONDS, then cancelled.
 DEPTH_ROWS_MAX, DEPTH_ROWS_DEFAULT = 20, 10
 DEPTH_TTL = 5
+# Stock depth sizes with ibapi 10.30.1 are verified as shares (2026-11-24 UTC live SPY SMART depth probe:
+# 9.81.1 serverVersion 157 had mdSizeMultiplier=40 and warning 2176 trimming 1002->25 and 100->2; 10.30.1
+# serverVersion 187 delivered Decimal share counts with no mdSizeMultiplier, so sizeMultiplier is 1).
+# Setting this to False refuses stock depth (HTTP 503 depth_unit_unverified) before any IB request.
+# Design & evidence: docs/vertex-rebuild/designs/history-ibapi-10-30/design.md Q1 and evidence.md.
+STOCK_DEPTH_VERIFIED = True
 DEPTH_STALE_MAX = 60
 DEPTH_MIN_INTERVAL = 3.0
 DEPTH_MAX_WAIT = 10.0
 DEPTH_COLLECT_SECONDS = 2.0
 DEPTH_DEADLINE = 25.0  # one budget per /depth request: lock, spacing, contract lookup, subscription
+# Depth stream (1.7.0): continuous L2 order book of front-month ES and NQ sampled every DEPTH_SAMPLE_SECONDS.
+DEPTH_OFF_FILE = "depth-off"  # in CONFIGURATION_DIRECTORY (or VERTEX_HISTORY_DEPTH_OFF): cancels both L2 subscriptions
+DEPTH_STREAM_SYMBOLS = ("ES", "NQ")
+DEPTH_STREAM_ROWS = 10
+DEPTH_SAMPLE_SECONDS = 5
+DEPTH_HISTORY_MAX = 720  # 60 minutes of 5-second snapshots per symbol
+DEPTH_SETTLE_SECONDS = 1.0  # post-attach and post-reset settle wait before sampling or serving live snapshots
+DEPTH_IDLE_SECONDS = 60.0  # no depth update this long pauses sampling and live reuse
+DEPTH_QUIET_SECONDS = 1800.0  # 30 minutes without a depth update triggers resubscribe
+DEPTH_RETRY_SECONDS = 30.0
+DEPTH_RETRY_MAX_SECONDS = 300.0
+DEPTH_CAP_CODE = 309  # IBKR account-wide market depth subscription cap: halt depth stream until restart
+# Live DOM (1.8.0): uncached live CME L2 book + live unsettled tape volume for front-month ES and NQ.
+DOM_SYMBOLS = DEPTH_STREAM_SYMBOLS
+DOM_ROWS_MIN, DOM_ROWS_MAX, DOM_ROWS_DEFAULT = 1, DEPTH_STREAM_ROWS, DEPTH_STREAM_ROWS
+DOM_WINDOW_SECONDS_ALLOWED = (300, 900, 1800, 3600)
+DOM_WINDOW_SECONDS_DEFAULT = 900
+DOM_MAX_PRINTS = 50_000
+DOM_MAX_VOLUME_LEVELS = 200
+# Tape (1.5.0): tick-by-tick trades and quotes of the front-month ES and NQ contracts, a ring of prints per symbol.
+TAPE_SCHEMA = "vertex-history-tape-v1"
+TAPE_OFF_FILE = "tape-off"  # in the configuration directory: while it exists, no tick-by-tick subscription
+TAPE_SYMBOLS = ("ES", "NQ")
+TAPE_RING = 200_000  # prints kept per symbol
+# /tape serves seconds at least TAPE_SETTLE_SECONDS old. A second is covered only when, in addition, a print of a
+# later second arrived: one trade stream delivers its prints in exchange order, so that print proves that the
+# second is complete, also when the reader is some seconds behind.
+TAPE_SETTLE_SECONDS = 3
+TAPE_MAX = 20_000  # prints per /tape answer (whole seconds; a single second is never split)
+TAPE_SEED_SCAN = 5_000  # prints before `since` searched for previousDifferentPrice: a short scan under the lock
+TAPE_IDLE_SECONDS = 60.0  # prints further apart end a covered span; stall limit while another feed prints
+TAPE_QUIET_SECONDS = 1800.0  # a feed without a print this long (closed market, silent outage) is subscribed again
+TAPE_RETRY_SECONDS = 30.0  # a feed's wait before a new subscription; doubles after each attempt without a print
+TAPE_RETRY_MAX_SECONDS = 300.0
+TAPE_TRADES_DELAY_SECONDS = 16.0  # IBKR: one tick-by-tick request per instrument in 15 s; quotes first, then trades
+TAPE_LAG_SECONDS = 5.0  # a print this long after its exchange second is late (the reader is behind)
+TAPE_SPANS = 512
+TAPE_BREAK_CODES = (2103, 2105)  # a market data farm is broken: prints can be missing, the covered span ends
+TAPE_LOST_CODE = 1101  # connectivity returned, data lost: market data requests must be sent again
+TAPE_CAP_CODE = 10190  # the account's tick-by-tick subscription cap: the tape stops until the process restarts
 # News (1.3.0): headlines from every news provider the account has for API use (reqNewsProviders, cached 24 h),
 # newest first via reqHistoricalNews. One news request at a time, at least NEWS_MIN_INTERVAL apart, cached
 # NEWS_TTL; a stale copy up to NEWS_STALE_MAX is served when IBKR is unavailable.
@@ -148,6 +219,7 @@ OPTION_WARNING_CODES = {10090, 10091, 10167}
 # service then makes no IB call for /option-chain for this long: at most one such wave per 15 minutes.
 OPTION_NOT_SUBSCRIBED_SECONDS = 900
 OPTION_PRICE_MAX = 1e9  # a snapshot price at or above this is a sentinel (the unset double of the IB API is DBL_MAX), not a price
+IB_NO_PRICE = -1.0  # IB's bid or ask tick value for "there is no bid (ask) now", e.g. a far out-of-the-money option
 # tickPrice types: live 1 bid, 2 ask, 4 last, 9 close; their delayed twins 66, 67, 68, 75
 PRICE_TICKS = {1: "bid", 2: "ask", 4: "last", 9: "close", 66: "bid", 67: "ask", 68: "last", 75: "close"}
 DELAYED_PRICE_TICKS = {66, 67, 68, 75}
@@ -158,6 +230,8 @@ PARAMS = ("symbol", "secType", "exchange", "currency", "barSize", "duration", "w
           "endDateTime")
 TICKS_PARAMS = ("symbol", "secType", "exchange", "currency", "contractMonth", "count", "useRTH", "quotes")
 DEPTH_PARAMS = ("symbol", "secType", "exchange", "currency", "contractMonth", "rows")
+TAPE_PARAMS = ("symbol", "since")
+DOM_PARAMS = ("symbol", "rows", "windowSeconds", "since")
 NEWS_PARAMS = ("symbol", "secType", "exchange", "currency", "count")
 OPTION_CHAIN_PARAMS = ("symbol", "expiry", "strikes")
 EXPIRY_RE = re.compile(r"[0-9]{8}")  # fullmatch, ASCII
@@ -168,6 +242,7 @@ MONTH_RE = re.compile(r"^\d{6}(\d{2})?$")
 DURATION_RE = re.compile(r"^([1-9]\d{0,2}) ([DWMY])$")
 ACCOUNT_RE = re.compile(r"\b(?:D?U|F|I)\d{5,}\b")
 INT_RE = re.compile(r"^\d{1,4}$")
+SINCE_RE = re.compile(r"^\d{1,10}$")
 VENUE_RE = re.compile(r"^[A-Z][A-Z0-9.]{0,15}$")
 
 
@@ -358,6 +433,66 @@ def validate_depth(raw):
     return dict(inst, contractMonth=month, rows=rows, smartDepth=smart)
 
 
+def validate_tape(raw):
+    """Streamed tape: one of TAPE_SYMBOLS and the first exchange second wanted (epoch seconds). Both are required."""
+    values = _single_values(raw, TAPE_PARAMS)
+    symbol = values.get("symbol", "").upper()
+    if symbol not in TAPE_SYMBOLS:
+        raise BadRequest("symbol must be one of " + ", ".join(TAPE_SYMBOLS))
+    since = values.get("since", "")
+    if not SINCE_RE.match(since):
+        raise BadRequest("since must be epoch seconds (1 to 10 digits)")
+    return {"symbol": symbol, "since": int(since)}
+
+
+def tape_request(symbol):
+    """The contract request of a tape symbol: the continuous future, so IBKR names the front month."""
+    return {"symbol": symbol, "secType": "CONTFUT", "exchange": "CME", "currency": "USD", "contractMonth": None}
+
+
+def validate_depth_history(raw):
+    values = _single_values(raw, TAPE_PARAMS)
+    symbol = values.get("symbol", "").strip().upper()
+    if symbol not in DEPTH_STREAM_SYMBOLS:
+        raise BadRequest("symbol must be one of %s" % ", ".join(DEPTH_STREAM_SYMBOLS))
+    since = values.get("since", "").strip()
+    if not SINCE_RE.match(since):
+        raise BadRequest("since must be epoch seconds (1 to 10 digits)")
+    return {"symbol": symbol, "since": int(since)}
+
+
+def depth_stream_request(symbol):
+    """Contract request for one streamed CME L2 depth feed (front month)."""
+    return {"symbol": symbol, "secType": "CONTFUT", "exchange": "CME", "currency": "USD",
+            "contractMonth": None, "rows": DEPTH_STREAM_ROWS, "smartDepth": False}
+
+
+def validate_dom(raw):
+    """Live DOM snapshot: one of DOM_SYMBOLS, bounded rows, preset windowSeconds, optional since epoch."""
+    values = _single_values(raw, DOM_PARAMS)
+    symbol = values.get("symbol", "").strip().upper()
+    if symbol not in DOM_SYMBOLS:
+        raise BadRequest("symbol must be one of %s" % ", ".join(DOM_SYMBOLS))
+    rows = _bounded_int(values, "rows", DOM_ROWS_DEFAULT, DOM_ROWS_MIN, DOM_ROWS_MAX)
+    raw_window = values.get("windowSeconds", "")
+    if raw_window == "":
+        window_seconds = DOM_WINDOW_SECONDS_DEFAULT
+    else:
+        if not INT_RE.match(raw_window):
+            raise BadRequest("windowSeconds must be one of %s" % ", ".join(str(x) for x in DOM_WINDOW_SECONDS_ALLOWED))
+        window_seconds = int(raw_window)
+        if window_seconds not in DOM_WINDOW_SECONDS_ALLOWED:
+            raise BadRequest("windowSeconds must be one of %s" % ", ".join(str(x) for x in DOM_WINDOW_SECONDS_ALLOWED))
+    raw_since = values.get("since", "").strip()
+    if raw_since == "":
+        since = None
+    else:
+        if not SINCE_RE.match(raw_since) or int(raw_since) < 1:
+            raise BadRequest("since must be positive epoch seconds (1 to 10 digits)")
+        since = int(raw_since)
+    return {"symbol": symbol, "rows": rows, "windowSeconds": window_seconds, "since": since}
+
+
 def _reject_bars_only(inst, kind):
     label = BARS_ONLY_SEC_TYPES.get(inst["secType"])
     if label:
@@ -451,17 +586,19 @@ def underlying_price(quote):
     return close if close > 0 else None
 
 
-def underlying_complete(prices):
+def underlying_complete(prices, no_bid=False):
     """The underlying snapshot has what the request needs: a last above 0, or a bid and an ask above 0. A close
-    alone is not enough to stop waiting; underlying_price still falls back to it at the end of the window."""
+    alone is not enough to stop waiting; underlying_price still falls back to it at the end of the window. no_bid
+    (the signature of every complete test) does not count here: the underlying needs a price."""
     bid, ask, last = (prices.get(name) or 0 for name in ("bid", "ask", "last"))
     return last > 0 or (bid > 0 and ask > 0)
 
 
-def option_quote_complete(prices):
-    """An option snapshot has what the consumer needs: a bid that is not null (0 is a real bid) and an ask above
-    0. The same test says whether "a bid and an ask arrived" after a warning code."""
-    return prices.get("bid") is not None and (prices.get("ask") or 0) > 0
+def option_quote_complete(prices, no_bid=False):
+    """An option snapshot has what the consumer needs: an ask above 0 and a bid, where a bid that is not null is a
+    real bid (0 too) and no_bid says IB sent its "no bid" tick (-1) and no real bid since: the bid stays null. The
+    same test says whether "a bid and an ask arrived" after a warning code."""
+    return (prices.get("bid") is not None or bool(no_bid)) and (prices.get("ask") or 0) > 0
 
 
 def option_price(value):
@@ -471,6 +608,14 @@ def option_price(value):
     except (TypeError, ValueError):
         return None
     return number if 0 <= number < OPTION_PRICE_MAX else None  # NaN fails both comparisons
+
+
+def is_no_price(value):
+    """True when a tick value is IB's "no price now" marker (IB_NO_PRICE), e.g. the bid of an option nobody bids."""
+    try:
+        return float(value) == IB_NO_PRICE
+    except (TypeError, ValueError):
+        return False
 
 
 def option_error_kind(error):
@@ -487,13 +632,14 @@ def option_error_kind(error):
 
 def option_quote_row(strike, right, holder):
     """The published row of one option snapshot. One rule: a row with an error has bid, ask and last null and
-    dataType as IB reported it (or null). A row with a bid and an ask (option_quote_complete) is a good row, with
-    or without tickSnapshotEnd and also after a warning code; last is null when it had not arrived. Without
-    them, a warning code makes the row not_subscribed and the end of the window makes it timeout."""
+    dataType as IB reported it (or null). A row with a bid and an ask (option_quote_complete; IB's "no bid" tick
+    counts as a bid and is published as bid null) is a good row, with or without tickSnapshotEnd and also after a
+    warning code; last is null when it had not arrived. Without them, a warning code makes the row not_subscribed
+    and the end of the window makes it timeout."""
     prices = holder.prices
     if holder.error is not None:
         label = option_error_kind(holder.error)
-    elif holder.warning is not None and not option_quote_complete(prices):
+    elif holder.warning is not None and not option_quote_complete(prices, holder.no_bid):
         label = "not_subscribed"
     elif holder.timed_out:
         label = "timeout"
@@ -549,10 +695,71 @@ def parse_bar_time(text):
     raise ValueError("unexpected bar time format")
 
 
+class DecodeError(Exception):
+    """IBKR sent a bar that cannot be converted."""
+
+
+class MissingSize(ValueError):
+    """IBKR sent no usable size (unset, negative or non-finite)."""
+
+
+class _Counter:
+    def __init__(self):
+        self.value = 0
+        self.lock = threading.Lock()
+
+    def add(self, n=1):
+        with self.lock:
+            self.value += n
+
+
+UNSET_SIZES = _Counter()  # ticks, tape prints and depth levels dropped for a missing size since start
+
+
+def count_unset(where, n=1):
+    if n > 0:
+        UNSET_SIZES.add(n)
+        _log("ib_unset_size", where=where, count=n)
+
+
+def ib_size(value):
+    """One IBKR size (Decimal, float or int) -> float, or None when missing: the client's unset value,
+    a negative or a non-finite number. A value that is not a number raises TypeError or ValueError."""
+    if value is None or isinstance(value, bool):
+        raise TypeError("size is not a number")
+    number = float(value)
+    if number != number or number in (float("inf"), float("-inf")) or number < 0 or number >= UNSET_SIZE_FLOOR:
+        return None
+    return number
+
+
+def volume_unit(sec_type, currency):
+    """Unit of bar volume: shares (STK in USD), contracts (FUT, CONTFUT), unqualified (STK in another
+    currency) or None (IND, CASH: IBKR sends no real volume)."""
+    if sec_type == "STK":
+        return "shares" if currency == "USD" else "unqualified"
+    if sec_type in ("FUT", "CONTFUT"):
+        return "contracts"
+    return None
+
+
 def to_bar(date, o, h, l, c, v):
-    vol = float(v)
-    return {"t": parse_bar_time(date), "o": float(o), "h": float(h), "l": float(l), "c": float(c),
-            "v": None if vol < 0 else vol}
+    return {"t": parse_bar_time(date), "o": _finite(o), "h": _finite(h), "l": _finite(l), "c": _finite(c),
+            "v": ib_size(v)}
+
+
+def to_bars(rows):
+    try:
+        return [to_bar(b.date, b.open, b.high, b.low, b.close, b.volume) for b in rows]
+    except (AttributeError, TypeError, ValueError, ArithmeticError) as e:
+        raise DecodeError(type(e).__name__) from None
+
+
+def _size_or_missing(value):
+    size = ib_size(value)
+    if size is None:
+        raise MissingSize("missing size")
+    return size
 
 
 def _finite(value):
@@ -569,24 +776,27 @@ def _text(value, limit):
 
 def to_trade(tick):
     """HistoricalTickLast -> {t, p, s, x (venue or null), c (special conditions or null)}."""
-    return {"t": int(tick.time), "p": _finite(tick.price), "s": max(0.0, _finite(tick.size)),
+    return {"t": int(tick.time), "p": _finite(tick.price), "s": _size_or_missing(tick.size),
             "x": _text(getattr(tick, "exchange", ""), 16), "c": _text(getattr(tick, "specialConditions", ""), 32)}
 
 
 def to_quote(tick):
     """HistoricalTickBidAsk -> {t, bp, bs, ap, as}."""
-    return {"t": int(tick.time), "bp": _finite(tick.priceBid), "bs": max(0.0, _finite(tick.sizeBid)),
-            "ap": _finite(tick.priceAsk), "as": max(0.0, _finite(tick.sizeAsk))}
+    return {"t": int(tick.time), "bp": _finite(tick.priceBid), "bs": _size_or_missing(tick.sizeBid),
+            "ap": _finite(tick.priceAsk), "as": _size_or_missing(tick.sizeAsk)}
 
 
 def convert_ticks(rows, convert, limit):
-    """Oldest first, the newest `limit` only; malformed ticks are dropped."""
-    out = []
+    """Oldest first, the newest `limit` only; malformed ticks are dropped, ticks with a missing size counted."""
+    out, unset = [], 0
     for row in rows:
         try:
             out.append(convert(row))
-        except (AttributeError, TypeError, ValueError):
+        except MissingSize:
+            unset += 1
+        except (AttributeError, TypeError, ValueError, ArithmeticError):
             continue
+    count_unset("ticks", unset)
     out.sort(key=lambda tick: tick["t"])
     return out[-limit:] if limit > 0 else []
 
@@ -752,11 +962,14 @@ class DiskCache:
 
 class HistoryService:
     def __init__(self, gateway, cache, pacer, clock=time.time, sleep=time.sleep, log=None, depth_pacer=None,
-                 option_quotes=False):
+                 option_quotes=False, tape_stream=None, depth_stream=None):
         self.gateway, self.cache, self.pacer = gateway, cache, pacer
         self.depth_pacer = depth_pacer or DepthPacer(clock)
         self.clock, self.sleep = clock, sleep
         self.log = log or (lambda event, **kw: None)
+        # main() passes the streams it starts; without them the service holds idle streams (tests).
+        self.tape_stream = tape_stream or TapeStream(gateway, clock=clock, log=self.log)
+        self.depth_stream = depth_stream or DepthStream(gateway, clock=clock, log=self.log)
         self.lock = threading.Lock()  # historical requests (bars, ticks): one at a time
         self.depth_lock = threading.Lock()  # at most one market depth subscription at a time
         self.news_lock = threading.Lock()  # one news request at a time
@@ -812,7 +1025,7 @@ class HistoryService:
             req = validate(raw, now=now)
         except BadRequest as e:
             return 400, {"error": "bad_request", "message": str(e)}
-        key, ttl = cache_key(req), ttl_for(req, now=now)
+        key, ttl = cache_key(dict(req, schema=SCHEMA)), ttl_for(req, now=now)
 
         def fallback(status, body):
             return self._stale_or(key, ttl, status, body)
@@ -840,9 +1053,15 @@ class HistoryService:
                 return self._violation(fallback)
             except IbError as e:
                 return self._ib_error(e, fallback)
+            except DecodeError as e:
+                self.log("ib_decode_error", symbol=req["symbol"], secType=req["secType"], cause=str(e))
+                return 502, {"error": "decode_error", "message": "IBKR sent a bar that cannot be read"}
+            unit = volume_unit(req["secType"], req["currency"])
+            if unit not in ("shares", "contracts"):
+                bars = [dict(b, v=None) for b in bars]
             fetched = self.clock()
             payload = {"schema": SCHEMA, "source": SOURCE, "client_id": CLIENT_ID, "request": req,
-                       "contract": contract, "bars": bars, "count": len(bars), "fetched_at": now_iso(fetched),
+                       "volume_unit": unit, "contract": contract, "bars": bars, "count": len(bars), "fetched_at": now_iso(fetched),
                        "as_of": now_iso(bars[-1]["t"]) if bars else None}
             self.cache.put(key, payload)
             return self._ok(payload, 0, ttl, False)
@@ -917,6 +1136,9 @@ class HistoryService:
             req = validate_depth(raw)
         except BadRequest as e:
             return 400, {"error": "bad_request", "message": str(e)}
+        if req["secType"] == "STK" and not STOCK_DEPTH_VERIFIED:
+            return 503, {"error": "depth_unit_unverified",
+                         "message": "stock depth size unit not yet verified with this IBKR client"}
         key, ttl = cache_key(dict(req, endpoint="depth")), DEPTH_TTL
 
         def fallback(status, body):
@@ -925,6 +1147,21 @@ class HistoryService:
         hit = self.cache.get(key, ttl)
         if hit:
             return self._ok(hit[0], hit[1], ttl, True, camel=True)
+        # Reuse the continuous ES/NQ CME depth stream when attached so /depth opens no duplicate L2 slot.
+        if (req["secType"] == "CONTFUT" and req["exchange"] == "CME" and req["currency"] == "USD"
+                and not req["smartDepth"] and req["symbol"] in DEPTH_STREAM_SYMBOLS):
+            feed = self.depth_stream.feeds[req["symbol"]]
+            live = feed.live_snapshot(req["rows"], self.clock()) if req["rows"] <= DEPTH_STREAM_ROWS else None
+            if live is not None:
+                contract, book = live
+                payload = {"schema": DEPTH_SCHEMA, "source": SOURCE, "client_id": CLIENT_ID, "request": req,
+                           "contract": contract, "minTick": book.get("minTick"), "bids": book["bids"],
+                           "asks": book["asks"], "sizeMultiplier": book["sizeMultiplier"], "venues": book["venues"],
+                           "updates": book["updates"], "fetchedAt": now_iso(self.clock())}
+                self.cache.put(key, payload)
+                return self._ok(payload, 0, ttl, False, camel=True)
+            if feed.attached():
+                return fallback(503, {"error": "unavailable", "message": "depth stream warming up"})
         start = self.clock()
         deadline = start + DEPTH_MAX_WAIT
         budget_end = start + DEPTH_DEADLINE
@@ -964,9 +1201,83 @@ class HistoryService:
             self.depth_lock.release()
 
     def health(self):
+        now, stream, dstream = self.clock(), self.tape_stream, self.depth_stream
+        reason, dreason = stream.reason(), dstream.reason()
+        tape = {"off": stream.off, "halted": stream.halted,
+                "feeds": {symbol: feed.status(now, reason) for symbol, feed in stream.feeds.items()}}
+        depth = {"off": dstream.off, "halted": dstream.halted,
+                 "feeds": {symbol: feed.status(now, dreason) for symbol, feed in dstream.feeds.items()}}
         return 200, {"schema": "vertex-history-health-v1", "version": VERSION, "client_id": CLIENT_ID,
                      "connected": self.gateway.connected(), "pacing": self.pacer.snapshot(),
-                     "optionQuotes": self.option_quotes}
+                     "optionQuotes": self.option_quotes, "tape": tape, "depth": depth, "ibapi": ibapi_version(),
+                     "startedAt": now_iso(STARTED_AT), "unsetSizes": UNSET_SIZES.value,
+                     "warnings": ["unset_sizes"] if UNSET_SIZES.value > 0 else []}
+
+    def tape(self, raw):
+        """Streamed tape of one symbol from `since`: no IBKR request, no cache."""
+        try:
+            req = validate_tape(raw)
+        except BadRequest as e:
+            return 400, {"error": "bad_request", "message": str(e)}
+        stream, now = self.tape_stream, self.clock()
+        feed, reason = stream.feeds[req["symbol"]], stream.reason()
+        payload = {"schema": TAPE_SCHEMA, "source": SOURCE, "client_id": CLIENT_ID, "symbol": req["symbol"],
+                   "contract": feed.info, "minTick": feed.min_tick}
+        payload.update(feed.read(req["since"], now))
+        payload.update(stream={"state": feed.state(now, reason), "error": reason or feed.cause()},
+                       fetchedAt=now_iso(now))
+        return 200, payload
+
+    def depth_history(self, raw):
+        """Streamed L2 depth snapshots of one symbol from `since`: no IBKR request, no cache."""
+        try:
+            req = validate_depth_history(raw)
+        except BadRequest as e:
+            return 400, {"error": "bad_request", "message": str(e)}
+        stream, now = self.depth_stream, self.clock()
+        feed, reason = stream.feeds[req["symbol"]], stream.reason()
+        payload = {"schema": DEPTH_HISTORY_SCHEMA, "source": SOURCE, "client_id": CLIENT_ID, "symbol": req["symbol"],
+                   "contract": feed.info, "minTick": feed.min_tick}
+        payload.update(feed.read(req["since"], now))
+        payload.update(stream={"state": feed.state(now, reason), "error": reason or feed.cause()},
+                       fetchedAt=now_iso(now))
+        return 200, payload
+
+    def dom(self, raw):
+        """Uncached live CME L2 book + live unsettled tape volume for one futures symbol: no IBKR call, no cache."""
+        try:
+            req = validate_dom(raw)
+        except BadRequest as e:
+            return 400, {"error": "bad_request", "message": str(e)}
+        now = self.clock()
+        symbol = req["symbol"]
+        depth_feed, depth_reason = self.depth_stream.feeds[symbol], self.depth_stream.reason()
+        tape_feed, tape_reason = self.tape_stream.feeds[symbol], self.tape_stream.reason()
+        book = depth_feed.live_dom_book(req["rows"], now, depth_reason)
+        vol = tape_feed.live_volume(req["windowSeconds"], now, req["since"], tape_reason)
+        contract = book["contract"] if book["contract"] is not None else vol["contract"]
+        min_tick = book["minTick"] if book["minTick"] is not None else vol["minTick"]
+        payload = {
+            "schema": DOM_SCHEMA,
+            "source": SOURCE,
+            "client_id": CLIENT_ID,
+            "symbol": symbol,
+            "contract": contract,
+            "minTick": min_tick,
+            "seq": book["depthUpdates"] + vol["tapeSeq"],
+            "depthUpdates": book["depthUpdates"],
+            "tapeSeq": vol["tapeSeq"],
+            "windowSeconds": req["windowSeconds"],
+            "since": vol["since"],
+            "bids": book["bids"],
+            "asks": book["asks"],
+            "volumeByPrice": vol["volumeByPrice"],
+            "lastTrade": vol["lastTrade"],
+            "depthStream": book["depthStream"],
+            "tapeStream": vol["tapeStream"],
+            "fetchedAt": now_iso(now),
+        }
+        return 200, payload
 
     def news(self, raw):
         """Newest IBKR news headlines for one stock (camelCase fields, like ticks and depth)."""
@@ -1124,8 +1435,11 @@ class DepthBook(_Holder):
         """operation 0 insert, 1 update, 2 delete at position; side 0 ask, 1 bid (IBKR)."""
         try:
             position, operation, side = int(position), int(operation), int(side)
-            level = {"price": _finite(price), "size": max(0.0, _finite(size)), "venue": _text(venue, 16)}
-        except (TypeError, ValueError):
+            level = {"price": _finite(price), "size": ib_size(size), "venue": _text(venue, 16)}
+        except (TypeError, ValueError, ArithmeticError):
+            return
+        if level["size"] is None and operation != 2:  # a delete needs no size
+            count_unset("depth")
             return
         if side not in (0, 1) or operation not in (0, 1, 2) or position < 0:
             return
@@ -1155,16 +1469,257 @@ class DepthBook(_Holder):
             return [dict(level) for level in bids], [dict(level) for level in asks], self.updates
 
 
+def _positive_depth_pairs(levels):
+    """Filters DepthBook.snapshot dicts to strictly positive finite [price, size] pairs."""
+    out = []
+    for level in levels:
+        price, size = level["price"], level["size"]
+        if math.isfinite(price) and price > 0 and math.isfinite(size) and size > 0:
+            out.append([price, size])
+    return out
+
+
+def _aggregate_depth_pairs(levels, descending, rows):
+    """Filters positive finite levels, sums duplicate prices, sorts best-first, then slices to `rows`."""
+    by_price = {}
+    for price, size in _positive_depth_pairs(levels):
+        key = round(price, 6)
+        if key in by_price:
+            by_price[key][1] += size
+        else:
+            by_price[key] = [price, size]
+    ordered = sorted(by_price.values(), key=lambda pair: -pair[0] if descending else pair[0])
+    return ordered[:rows]
+
+
+def _sign_dom_prints(rows, previous, different):
+    """Signs live tape prints (quote rule first, tick rule fallback, else 'unsigned') and aggregates volume by price."""
+    by_price = {}
+    last_trade = None
+    prev, diff = previous, different
+    for t, price, size, bid, ask in rows:
+        quote_side = None
+        if bid is not None and ask is not None and bid > 0 and ask > bid:
+            if price >= ask:
+                quote_side = "buy"
+            elif price <= bid:
+                quote_side = "sell"
+        tick_side = None
+        if prev is not None:
+            if price > prev:
+                tick_side = "buy"
+            elif price < prev:
+                tick_side = "sell"
+            elif diff is not None:
+                tick_side = "buy" if price > diff else "sell"
+        if prev is not None and price != prev:
+            diff = prev
+        prev = price
+        side = quote_side if quote_side is not None else (tick_side if tick_side is not None else "unsigned")
+        key = round(price, 6)
+        bucket = by_price.get(key)
+        if bucket is None:
+            bucket = [price, 0.0, 0.0, 0.0, 0]
+            by_price[key] = bucket
+        if side == "buy":
+            bucket[1] += size
+        elif side == "sell":
+            bucket[2] += size
+        else:
+            bucket[3] += size
+        bucket[4] += 1
+        last_trade = {"t": t, "price": price, "size": size, "side": side}
+    levels = list(by_price.values())
+    if len(levels) > DOM_MAX_VOLUME_LEVELS:
+        anchor = last_trade["price"] if last_trade is not None else 0.0
+        poc = max(levels, key=lambda b: (b[1] + b[2] + b[3], -abs(b[0] - anchor), b[0]))
+        poc_key = round(poc[0], 6)
+        nearest = sorted(
+            (b for b in levels if round(b[0], 6) != poc_key),
+            key=lambda b: (abs(b[0] - anchor), -(b[1] + b[2] + b[3]), -b[0]),
+        )[: DOM_MAX_VOLUME_LEVELS - 1]
+        levels = [poc] + nearest
+    levels.sort(key=lambda b: -b[0])
+    return levels, last_trade
+
+
+class DepthFeed(_Holder):
+    """Continuous L2 book and 5-second snapshot ring of one streamed futures symbol."""
+
+    def __init__(self, symbol):
+        super().__init__()
+        self.symbol = symbol
+        self.lock = threading.Lock()
+        self.book = DepthBook()
+        self.req_id = None
+        self.info = None
+        self.min_tick = None
+        self.attached_at = 0.0
+        self.reset_at = 0.0
+        self.last_update = 0.0
+        self.retry_at = 0.0
+        self.delay = DEPTH_RETRY_SECONDS
+        self.last_error = None
+        self.snapshots = deque(maxlen=DEPTH_HISTORY_MAX)
+        self.last_sampled_t = -1
+
+    def attach(self, info, min_tick, req_id, now):
+        with self.lock:
+            self.book.reset()
+            self.error = None
+            self.done.clear()
+            self.info, self.min_tick = info, min_tick
+            self.req_id = req_id
+            self.attached_at = now
+            self.reset_at = now
+            self.last_error = None
+
+    def detach(self):
+        with self.lock:
+            rid = self.req_id
+            self.req_id = None
+            self.book.reset()
+            return rid
+
+    def attached(self):
+        with self.lock:
+            return self.req_id is not None
+
+    def updated(self):
+        with self.lock:
+            return self.req_id is not None and self.last_update >= self.attached_at
+
+    def update(self, now, position, operation, side, price, size, venue=None):
+        self.book.apply(position, operation, side, price, size, venue)
+        with self.lock:
+            self.last_update = now
+
+    def reset_book(self, now):
+        self.book.reset()
+        with self.lock:
+            self.reset_at = now
+
+    def _settled_locked(self, now):
+        anchor = max(self.attached_at, self.reset_at)
+        return (self.req_id is not None and self.last_update >= anchor
+                and (now - anchor) >= DEPTH_SETTLE_SECONDS
+                and (now - self.last_update) <= DEPTH_IDLE_SECONDS)
+
+    def sample(self, now):
+        """Captures at most one snapshot per DEPTH_SAMPLE_SECONDS bucket when the live book is settled."""
+        bucket_t = int(now // DEPTH_SAMPLE_SECONDS) * DEPTH_SAMPLE_SECONDS
+        with self.lock:
+            if bucket_t <= self.last_sampled_t or not self._settled_locked(now):
+                return False
+            raw_bids, raw_asks, _ = self.book.snapshot(DEPTH_STREAM_ROWS)
+            bids, asks = _positive_depth_pairs(raw_bids), _positive_depth_pairs(raw_asks)
+            if not bids and not asks:
+                return False
+            self.snapshots.append({
+                "t": bucket_t,
+                "bestBid": bids[0][0] if bids else None,
+                "bestAsk": asks[0][0] if asks else None,
+                "bids": bids,
+                "asks": asks,
+            })
+            self.last_sampled_t = bucket_t
+            return True
+
+    def live_snapshot(self, rows, now):
+        """Returns a live /depth-shaped tuple (info, book_dict) when settled and within stream rows."""
+        if rows > DEPTH_STREAM_ROWS:
+            return None
+        with self.lock:
+            if not self._settled_locked(now) or self.info is None:
+                return None
+            raw_bids, raw_asks, updates = self.book.snapshot(rows)
+            if not raw_bids and not raw_asks:
+                return None
+            return self.info, {"minTick": self.min_tick, "bids": raw_bids, "asks": raw_asks,
+                               "sizeMultiplier": 1, "venues": self.book.venues, "updates": updates}
+
+    def _state_locked(self, now, halted=None):
+        if halted == "switched off":
+            return "off"
+        if halted:
+            return "halted"
+        if self.req_id is None:
+            return "down"
+        ready_after = max(self.attached_at, self.reset_at)
+        if self.last_update >= ready_after and (now - self.last_update) <= DEPTH_IDLE_SECONDS:
+            return "live"
+        return "starting"
+
+    def live_dom_book(self, rows, now, halted=None):
+        """Uncached live CME L2 book for /dom: filters/aggregates positive prices before slicing `rows`."""
+        with self.lock:
+            settled = halted is None and self._settled_locked(now) and self.info is not None
+            state = self._state_locked(now, halted)
+            if state == "live" and not settled:
+                state = "starting"
+            last_at = now_iso(self.last_update) if self.last_update > 0 else None
+            err = halted or self.last_error
+            info, min_tick = self.info, self.min_tick
+            if settled:
+                raw_bids, raw_asks, updates = self.book.snapshot(max(DEPTH_STREAM_ROWS * 4, rows))
+            else:
+                _, _, updates = self.book.snapshot(0)
+                raw_bids, raw_asks = [], []
+        bids = _aggregate_depth_pairs(raw_bids, True, rows) if raw_bids else []
+        asks = _aggregate_depth_pairs(raw_asks, False, rows) if raw_asks else []
+        return {
+            "contract": info,
+            "minTick": min_tick,
+            "depthUpdates": updates,
+            "bids": bids,
+            "asks": asks,
+            "depthStream": {"state": state, "error": scrub(err) if err is not None else None, "lastAt": last_at},
+        }
+
+    def read(self, since, now):
+        with self.lock:
+            rows = [snap for snap in self.snapshots if snap["t"] >= since]
+            return {"since": since, "sampleSeconds": DEPTH_SAMPLE_SECONDS, "rows": DEPTH_STREAM_ROWS,
+                    "snapshots": rows}
+
+    def state(self, now, halted=None):
+        if halted == "switched off":
+            return "off"
+        if halted:
+            return "halted"
+        with self.lock:
+            if self.req_id is None:
+                return "down"
+            ready_after = max(self.attached_at, self.reset_at)
+            if self.last_update >= ready_after and (now - self.last_update) <= DEPTH_IDLE_SECONDS:
+                return "live"
+            return "starting"
+
+    def cause(self):
+        with self.lock:
+            return self.last_error
+
+    def status(self, now, halted=None):
+        with self.lock:
+            snap_count = len(self.snapshots)
+            last = now_iso(self.last_update) if self.last_update > 0 else None
+            contract = self.info.get("localSymbol") if isinstance(self.info, dict) else None
+            err = halted or self.last_error
+        return {"state": self.state(now, halted), "contract": contract, "snapshots": snap_count,
+                "lastUpdate": last, "error": err}
+
+
 class QuoteSnapshot(_Holder):
-    """Prices of one reqMktData snapshot request. done = tickSnapshotEnd, a terminal error, or complete(prices):
-    the request has what its caller needs, so the wave does not wait for tickSnapshotEnd (IB can hold it for about
-    11 s). While the holder is registered every callback changes it under IbGateway.holders_lock; after _snapshots
-    has popped it nothing changes it."""
+    """Prices of one reqMktData snapshot request. done = tickSnapshotEnd, a terminal error, or
+    complete(prices, no_bid): the request has what its caller needs, so the wave does not wait for tickSnapshotEnd
+    (IB can hold it for about 11 s). While the holder is registered every callback changes it under
+    IbGateway.holders_lock; after _snapshots has popped it nothing changes it."""
 
     def __init__(self, complete=option_quote_complete):
         _Holder.__init__(self)
-        self.complete = complete  # prices -> bool
+        self.complete = complete  # (prices, no_bid) -> bool
         self.prices = {"bid": None, "ask": None, "last": None, "close": None}
+        self.no_bid = False  # IB sent its "no bid" tick (IB_NO_PRICE) and no real bid: the bid stays null
         self.data_type = None  # live | frozen | delayed | delayed-frozen, as IB reported it for this request
         self.delayed = False  # a price came from a delayed tick type (66, 67, 68, 75)
         self.timed_out = False  # no tickSnapshotEnd, no terminal error and not complete when the wave ended
@@ -1175,17 +1730,24 @@ class QuoteSnapshot(_Holder):
     def tick(self, tick_type, price):
         """tickPrice: bid, ask, last or close (live or delayed). The latest valid tick of a field wins. A value
         that is not a plausible price (negative, non-finite, a sentinel) is ignored: it never replaces a price, so
-        a request that is done stays done."""
+        a request that is done stays done. One exception: a bid tick of IB_NO_PRICE while the bid is still null
+        sets no_bid ("IB says there is no bid"); the bid stays null and the row can be done on its ask."""
         try:
             kind = int(tick_type)
         except (TypeError, ValueError):
             return
         name, number = PRICE_TICKS.get(kind), option_price(price)
-        if name is None or number is None:
+        if name is None:
             return
-        self.prices[name] = number
-        self.delayed = self.delayed or kind in DELAYED_PRICE_TICKS
-        if self.complete(self.prices):  # same lock as the price: the waiter of the wave cannot miss it
+        if number is not None:
+            self.prices[name] = number
+            self.delayed = self.delayed or kind in DELAYED_PRICE_TICKS
+            self.no_bid = self.no_bid and name != "bid"
+        elif name == "bid" and self.prices["bid"] is None and is_no_price(price):
+            self.no_bid = True
+        else:
+            return
+        if self.complete(self.prices, self.no_bid):  # same lock as the price: the waiter of the wave cannot miss it
             self.done.set()
 
     def reported_type(self):
@@ -1198,6 +1760,306 @@ class QuoteSnapshot(_Holder):
             self.data_type = MARKET_DATA_TYPES.get(int(value), self.data_type)
         except (TypeError, ValueError):
             return
+
+
+def _positive(value):
+    """The finite number above 0, or None."""
+    try:
+        number = _finite(value)
+    except (AttributeError, TypeError, ValueError):
+        return None
+    return number if number > 0 else None
+
+
+class TapeFeed(_Holder):
+    """Streamed tape of one symbol: a ring of the newest prints and the covered spans.
+
+    A print is (exchange second, price, size, bid, ask); bid and ask are the newest values of the quote stream
+    when the print arrived (None before the first quote message). The ring is sorted by second: read() needs that.
+    A span is [first covered second, end]: the end is the receive time of its newest print, but at most
+    TAPE_SETTLE_SECONDS after the second before that print's second, so read() never reports the second of the
+    newest print (it can still miss prints) or a later one as covered. A span opens with the first print after
+    the trade stream was requested, and only prints extend it. It ends when the subscription ends, when two
+    prints are more than TAPE_IDLE_SECONDS apart, at a late print, at an out-of-order print and at break_span().
+    `lock` guards every field below except retry_at and delay (only the TapeStream thread uses them); `done` and
+    `error` belong to _Holder and are set by the gateway.
+    """
+
+    def __init__(self, symbol):
+        _Holder.__init__(self)
+        self.symbol = symbol
+        self.lock = threading.Lock()
+        self.prints = deque(maxlen=TAPE_RING)
+        self.spans = deque(maxlen=TAPE_SPANS)
+        self.open_span = False
+        self.bid = self.ask = None
+        self.last_tick = self.last_print = None
+        self.count = self.quotes = self.no_quote = self.invalid = self.unreported = self.late = self.subscribes = 0
+        self.disordered = 0
+        self.lag = None
+        self.info = self.min_tick = None
+        self.quote_id = self.trade_id = None
+        self.attached_at = self.trades_at = None
+        self.trades_due = 0.0
+        self.retry_at, self.delay = 0.0, TAPE_RETRY_SECONDS  # no new subscription before retry_at; the next wait
+        self._rollover_gen = 0
+        self._dom_cache_key = None
+        self._dom_cache_val = None
+
+    def attach(self, info, min_tick, quote_id, now):
+        """A new subscription starts with the quote stream; the trade stream follows at trades_due."""
+        with self.lock:
+            old_con_id = self.info.get("conId") if isinstance(self.info, dict) else None
+            new_con_id = info.get("conId") if isinstance(info, dict) else None
+            if old_con_id is not None and new_con_id is not None and old_con_id != new_con_id:
+                self.prints.clear()
+                self.spans.clear()
+                self._rollover_gen += 1
+                self._dom_cache_key = None
+                self._dom_cache_val = None
+            self.done.clear()
+            self.error = None
+            self.info, self.min_tick = info, min_tick
+            self.quote_id, self.trade_id = quote_id, None
+            self.attached_at, self.trades_at = now, None
+            self.trades_due = now + TAPE_TRADES_DELAY_SECONDS
+            self.bid = self.ask = None
+            self.open_span = False
+            self.subscribes += 1
+
+    def trades_on(self, trade_id, now):
+        with self.lock:
+            self.trade_id, self.trades_at = trade_id, now
+            self.open_span = False
+
+    def detach(self):
+        """Ends the subscription state; returns the request ids that were set."""
+        with self.lock:
+            ids = [rid for rid in (self.quote_id, self.trade_id) if rid is not None]
+            self.quote_id = self.trade_id = None
+            self.open_span = False
+            return ids
+
+    def break_span(self):
+        with self.lock:
+            self.open_span = False
+
+    def attached(self):
+        return self.quote_id is not None
+
+    def printed(self):
+        """Did a print arrive since the present trade stream was requested? Only that proves that the
+        subscription works: IBKR can serve the quote stream and refuse the trade stream."""
+        with self.lock:
+            return self.trade_id is not None and self.last_print is not None and self.last_print >= self.trades_at
+
+    def quote(self, now, bid, ask):
+        """A value that is not a finite number above 0 keeps the stored value of that side."""
+        bid, ask = _positive(bid), _positive(ask)
+        with self.lock:
+            if bid is not None:
+                self.bid = bid
+            if ask is not None:
+                self.ask = ask
+            self.quotes += 1
+            self.last_tick = now
+
+    def trade(self, now, t, price, size, unreported=False):
+        try:
+            if ib_size(size) is None:
+                count_unset("tape")
+                return
+        except (TypeError, ValueError, ArithmeticError):
+            pass  # not a number: counted as invalid below
+        price, size, second = _positive(price), _positive(size), _positive(t)
+        with self.lock:
+            if price is None or size is None or second is None:
+                self.invalid += 1
+                return
+            t = int(second)
+            if self.bid is None or self.ask is None:
+                self.no_quote += 1
+            row = (t, price, int(size) if size == int(size) else size, self.bid, self.ask)
+            disordered = bool(self.prints) and t < self.prints[-1][0]
+            if disordered:
+                self._insert(row)
+            else:
+                self.prints.append(row)
+            self.count += 1
+            if unreported:
+                self.unreported += 1
+            self.lag = now - t
+            # Prints come in exchange order: this print proves that every second before t is complete, and second
+            # t can still miss prints. So no span end passes `settled`, the time at which read() serves t - 1.
+            settled = t - 1 + TAPE_SETTLE_SECONDS
+            if self.last_print is not None and now - self.last_print > TAPE_IDLE_SECONDS:
+                self.open_span = False
+            if self.lag > TAPE_LAG_SECONDS:
+                self.late += 1
+            if disordered:
+                # Earlier answers for second t missed this print, and the order rule failed: nothing from t on
+                # stays covered, in the open span and in every older span that reaches t.
+                self.disordered += 1
+                for span in self.spans:
+                    span[1] = min(span[1], settled)
+                self.open_span = False
+            elif self.lag > TAPE_LAG_SECONDS:
+                # The reader is behind: seconds from this print on can still miss queued prints.
+                if self.open_span:
+                    self.spans[-1][1] = min(self.spans[-1][1], settled)
+                self.open_span = False
+            elif self.open_span:
+                self.spans[-1][1] = max(self.spans[-1][1], min(now, settled))  # the end never moves back
+            elif self.trade_id is not None:
+                # The first covered second is t + 1 and the end is before it: read() gives no interval for this
+                # span until a print of a later second extends it.
+                self.spans.append([t + 1, min(now, settled)])
+                self.open_span = True
+            self.last_print = self.last_tick = now
+
+    def _insert(self, row):
+        """Stores an out-of-order print after the last row whose second is not later (arrival order stays inside
+        a second), so the ring stays sorted by second. The caller holds the lock."""
+        later = 0
+        for kept in reversed(self.prints):
+            if kept[0] <= row[0]:
+                break
+            later += 1
+        at = len(self.prints) - later
+        if len(self.prints) == self.prints.maxlen:
+            if at == 0:
+                return  # older than every kept print: a full ring drops its oldest print, and that is this one
+            self.prints.popleft()  # a full bounded deque refuses insert()
+            at -= 1
+        self.prints.insert(at, row)
+
+    def read(self, since, now):
+        """Whole exchange seconds from `since` to TAPE_SETTLE_SECONDS before now, oldest first, at most TAPE_MAX
+        prints (a single second is never split). `until` is the last second of the answer; `more` says that
+        settled prints after it remain. `covered` holds inclusive [from, to] seconds inside [since, until]; a
+        span is covered up to TAPE_SETTLE_SECONDS before its end, which is never later than the second before
+        its newest print's second (see trade()). Seconds after that can be in the answer, but they are not
+        covered: their prints can still be in transit. `previousPrice` is the price of the newest print before
+        `since`; `previousDifferentPrice` is the price of the newest print before `since` that differs from it
+        (the seed of the reader's zero-tick rule), None when there is no previousPrice or when the newest
+        TAPE_SEED_SCAN prints before `since` hold no other price."""
+        end = int(now) - TAPE_SETTLE_SECONDS
+        with self.lock:
+            start = since
+            if self.count > TAPE_RING and self.prints[0][0] + 1 > start:
+                start = self.prints[0][0] + 1  # a full ring dropped older prints: its oldest second can be partial
+            rows, previous, different, scanned = [], None, None, 0
+            for row in reversed(self.prints):  # sorted by second: after the first row before `start`, all are
+                if row[0] >= start:
+                    if row[0] <= end:
+                        rows.append(row)
+                    continue
+                if scanned == 0:
+                    previous = row[1]
+                elif row[1] != previous:
+                    different = row[1]
+                    break
+                scanned += 1
+                if scanned >= TAPE_SEED_SCAN:
+                    break
+            spans = [(first, last) for first, last in self.spans]
+        if start > end:
+            return {"since": start, "until": start - 1, "more": False, "trades": [], "covered": [],
+                    "previousPrice": previous, "previousDifferentPrice": different}
+        rows.reverse()
+        until, more = end, False
+        if len(rows) > TAPE_MAX:
+            cut = TAPE_MAX
+            while cut > 0 and rows[cut][0] == rows[cut - 1][0]:
+                cut -= 1
+            if cut == 0:  # the first second alone holds more than TAPE_MAX prints: that second stays whole
+                cut = next((i for i, row in enumerate(rows) if row[0] != rows[0][0]), len(rows))
+            if cut < len(rows):
+                until, more, rows = rows[cut - 1][0], True, rows[:cut]
+        covered = []
+        for first, last in spans:
+            # `last` is at most TAPE_SETTLE_SECONDS after the second before the span's newest print's second.
+            low, high = max(first, start), min(int(last) - TAPE_SETTLE_SECONDS, until)
+            if low <= high:
+                covered.append([low, high])
+        return {"since": start, "until": until, "more": more, "trades": [list(row) for row in rows],
+                "covered": covered, "previousPrice": previous, "previousDifferentPrice": different}
+
+    def live_volume(self, window_seconds, now, since=None, halted=None):
+        """Live unsettled per-price traded volume for /dom: copies slice under lock, signs outside lock, caches."""
+        now_sec = int(now)
+        base_cutoff = now_sec - window_seconds
+        eff_since = min(since, now_sec) if since is not None else None
+        effective_cutoff = max(base_cutoff, eff_since) if eff_since is not None else base_cutoff
+        state = self.state(now, halted)
+        with self.lock:
+            rollover_gen = self._rollover_gen
+            tape_seq = self.count
+            info, min_tick = self.info, self.min_tick
+            last_at = now_iso(self.last_print) if self.last_print is not None else None
+            err = halted or self.cause()
+            cache_key_now = (rollover_gen, tape_seq, effective_cutoff)
+            cached = self._dom_cache_val if self._dom_cache_key == cache_key_now else None
+            rows, previous, different = [], None, None
+            if cached is None:
+                scanned = 0
+                for row in reversed(self.prints):
+                    if row[0] >= effective_cutoff and len(rows) < DOM_MAX_PRINTS:
+                        rows.append(row)
+                        continue
+                    if scanned == 0:
+                        previous = row[1]
+                    elif row[1] != previous:
+                        different = row[1]
+                        break
+                    scanned += 1
+                    if scanned >= TAPE_SEED_SCAN:
+                        break
+        if cached is not None:
+            levels, last_trade = cached
+        else:
+            rows.reverse()
+            levels, last_trade = _sign_dom_prints(rows, previous, different)
+            with self.lock:
+                if self._rollover_gen == rollover_gen and self.count == tape_seq:
+                    self._dom_cache_key = cache_key_now
+                    self._dom_cache_val = (levels, last_trade)
+        return {
+            "contract": info,
+            "minTick": min_tick,
+            "tapeSeq": tape_seq,
+            "windowSeconds": window_seconds,
+            "since": eff_since,
+            "lastTrade": dict(last_trade) if last_trade is not None else None,
+            "volumeByPrice": [list(row) for row in levels],
+            "tapeStream": {"state": state, "error": scrub(err) if err is not None else None, "lastAt": last_at},
+        }
+
+    def state(self, now, halted=None):
+        """off: the stream is switched off or halted. live: the trade stream is requested and a tick arrived in
+        the last TAPE_IDLE_SECONDS. Else down."""
+        if halted is not None:
+            return "off"
+        with self.lock:
+            live = (self.trade_id is not None and not self.done.is_set() and self.last_tick is not None
+                    and now - self.last_tick <= TAPE_IDLE_SECONDS)
+        return "live" if live else "down"
+
+    def cause(self):
+        return scrub(self.error) if self.error is not None else None
+
+    def status(self, now, halted=None):
+        state = self.state(now, halted)
+        with self.lock:
+            return {"state": state, "contract": (self.info or {}).get("localSymbol"),
+                    "coveredSince": now_iso(self.spans[-1][0]) if self.open_span else None,
+                    "lastTickAt": now_iso(self.last_tick) if self.last_tick is not None else None,
+                    "lastPrintAt": now_iso(self.last_print) if self.last_print is not None else None,
+                    "prints": self.count, "quotes": self.quotes, "noQuote": self.no_quote,
+                    "invalid": self.invalid, "unreported": self.unreported, "late": self.late,
+                    "disordered": self.disordered, "dropped": max(0, self.count - TAPE_RING),
+                    "subscribes": self.subscribes,
+                    "lagSeconds": round(self.lag, 3) if self.lag is not None else None, "error": self.cause()}
 
 
 def _wrapper_class():
@@ -1267,6 +2129,12 @@ def _wrapper_class():
         def marketDataType(self, reqId, marketDataType):
             self.owner.market_data_type(reqId, marketDataType)
 
+        def tickByTickAllLast(self, reqId, tickType, time, price, size, tickAttribLast, exchange, specialConditions):
+            self.owner.tape_trade(reqId, time, price, size, bool(getattr(tickAttribLast, "unreported", False)))
+
+        def tickByTickBidAsk(self, reqId, time, bidPrice, askPrice, bidSize, askSize, tickAttribBidAsk):
+            self.owner.tape_quote(reqId, bidPrice, askPrice)
+
     return Wrapper
 
 
@@ -1281,7 +2149,8 @@ class IbGateway:
 
     IB_CALLS = ("connect", "disconnect", "isConnected", "run", "reqContractDetails", "reqHistoricalData",
                 "cancelHistoricalData", "reqHistoricalTicks", "reqMktDepth", "cancelMktDepth", "reqNewsProviders",
-                "reqHistoricalNews", "reqSecDefOptParams", "reqMktData", "cancelMktData")
+                "reqHistoricalNews", "reqSecDefOptParams", "reqMktData", "cancelMktData", "reqTickByTickData",
+                "cancelTickByTickData")
 
     def __init__(self, gateway_file, clock=time.time, log=None):
         self.gateway_file, self.clock = gateway_file, clock
@@ -1296,6 +2165,7 @@ class IbGateway:
         self.connect_lock = threading.Lock()
         self.active_depth = None
         self.depth_collect = DEPTH_COLLECT_SECONDS
+        self.depth_cap_reached = False
         self.providers = None  # (fetched at, [{code, name}])
         self.providers_rid = None
         self.option_defs = {}  # (symbol, conId) -> (fetched at, option chain definition)
@@ -1361,8 +2231,57 @@ class IbGateway:
 
     def depth_update(self, req_id, position, operation, side, price, size, venue):
         h = self.holders.get(req_id)
-        if isinstance(h, DepthBook):
+        if isinstance(h, DepthFeed):
+            h.update(self.clock(), position, operation, side, price, size, venue)
+        elif isinstance(h, DepthBook):
             h.apply(position, operation, side, price, size, venue)
+
+    def tape_trade(self, req_id, t, price, size, unreported):
+        h = self.holders.get(req_id)
+        if isinstance(h, TapeFeed):
+            h.trade(self.clock(), t, price, size, unreported)
+
+    def tape_quote(self, req_id, bid, ask):
+        h = self.holders.get(req_id)
+        if isinstance(h, TapeFeed):
+            h.quote(self.clock(), bid, ask)
+
+    def _tape_feeds(self):
+        with self.holders_lock:
+            return list({id(h): h for h in self.holders.values() if isinstance(h, TapeFeed)}.values())
+
+    def _depth_feeds(self):
+        with self.holders_lock:
+            return list({id(h): h for h in self.holders.values() if isinstance(h, DepthFeed)}.values())
+
+    def _tape_notice(self, code, message):
+        """A broken market data farm ends the covered spans; "connectivity returned, data lost" ends the tape
+        subscriptions, because IBKR wants market data requests sent again after it."""
+        if code in TAPE_BREAK_CODES:
+            for feed in self._tape_feeds():
+                feed.break_span()
+        elif code == TAPE_LOST_CODE:
+            for feed in self._tape_feeds():
+                self._fail(feed, IbError("unavailable", str(message), code))
+
+    def _depth_notice_farm(self, code, message):
+        """Farm breaks (2103/2105) reset live depth books to wait for settle; data lost (1101) resubscribes."""
+        if code in TAPE_BREAK_CODES:
+            now = self.clock()
+            for feed in self._depth_feeds():
+                feed.reset_book(now)
+        elif code == TAPE_LOST_CODE:
+            for feed in self._depth_feeds():
+                self._fail(feed, IbError("unavailable", str(message), code))
+
+    @staticmethod
+    def _fail(holder, err):
+        """Marks a holder failed. A tape feed ends its covered span at once: the stream thread drops the feed up
+        to seconds later, and a print handled before that must not extend the span across the gap."""
+        holder.error = err
+        if isinstance(holder, TapeFeed):
+            holder.break_span()
+        holder.done.set()
 
     def _snapshot_update(self, req_id, update):
         """Applies update(holder) to the registered QuoteSnapshot of req_id under holders_lock; False when there is
@@ -1390,7 +2309,8 @@ class IbGateway:
         self._snapshot_update(req_id, end)
 
     def depth_notice(self, req_id, message):
-        book = self._depth_book(req_id)
+        h = self.holders.get(req_id)
+        book = h.book if isinstance(h, DepthFeed) else self._depth_book(req_id)
         if book is None:
             return
         venues = parse_depth_notice(message)
@@ -1401,20 +2321,35 @@ class IbGateway:
     def fail_all(self, err):
         with self.holders_lock:
             for h in self.holders.values():
-                h.error = err
-                h.done.set()
+                self._fail(h, err)
 
     def on_error(self, req_id, code, message):
         code = int(code)
+        self._tape_notice(code, message)
+        self._depth_notice_farm(code, message)
         if code in INFO_CODES:
             return
         if code == DEPTH_NOTICE_CODE:
             return self.depth_notice(req_id, message)
         if code == DEPTH_RESET_CODE:
-            book = self._depth_book(req_id)
-            if book is not None:
-                book.reset()
+            now = self.clock()
+            if req_id == -1:
+                for feed in self._depth_feeds():
+                    feed.reset_book(now)
+                book = self._depth_book(req_id)
+                if book is not None:
+                    book.reset()
+            else:
+                h = self.holders.get(req_id)
+                if isinstance(h, DepthFeed):
+                    h.reset_book(now)
+                else:
+                    book = self._depth_book(req_id)
+                    if book is not None:
+                        book.reset()
             return
+        if code == DEPTH_CAP_CODE and self._depth_feeds():
+            self.depth_cap_reached = True
         text = str(message)
         low = text.lower()
         if code == 326:
@@ -1444,8 +2379,7 @@ class IbGateway:
             return
         h = self.holders.get(req_id)
         if h is not None:
-            h.error = err
-            h.done.set()
+            self._fail(h, err)
         elif req_id == -1 and isinstance(err, IbError) and err.kind == "unavailable":
             self.fail_all(err)
 
@@ -1551,7 +2485,7 @@ class IbGateway:
             if e.kind == "timeout" and sent:
                 self._cancel(sent[0])
             raise
-        bars = [to_bar(b.date, b.open, b.high, b.low, b.close, b.volume) for b in rows]
+        bars = to_bars(rows)
         bars.sort(key=lambda b: b["t"])
         return info, bars
 
@@ -1634,6 +2568,67 @@ class IbGateway:
         except Exception as e:
             self.log("ib_cancel_depth_failed", req_id=req_id, kind=type(e).__name__)
 
+    def subscribe_depth(self, req, feed):
+        """Starts one persistent CME L2 depth subscription for a DepthFeed."""
+        self._connect()
+        info, _multiplier, min_tick = self._contract(req)
+        spec = self._resolved_spec(req, info)
+        with self.holders_lock:
+            self.next_id += 1
+            rid = self.next_id
+            self.holders[rid] = feed
+        feed.attach(info, min_tick, rid, self.clock())
+        try:
+            self.log("ib_depth_stream", req_id=rid, symbol=req["symbol"], rows=DEPTH_STREAM_ROWS)
+            self._client.reqMktDepth(rid, spec, DEPTH_STREAM_ROWS, False, [])
+        except Exception:
+            self.unsubscribe_depth(feed)
+            raise
+
+    def unsubscribe_depth(self, feed):
+        """Cancels the persistent L2 subscription of a DepthFeed."""
+        with feed.lock:
+            rid = feed.req_id
+        if rid is None:
+            return
+        with self.holders_lock:
+            self.holders.pop(rid, None)
+        feed.detach()
+        self._cancel_depth(rid, False)
+
+    def _tape_id(self, feed):
+        with self.holders_lock:
+            self.next_id += 1
+            self.holders[self.next_id] = feed
+            return self.next_id
+
+    def subscribe_tape(self, req, feed):
+        """The only tick-by-tick requests of the service. First call for a feed: its quote stream (price changes
+        only). Second call, TAPE_TRADES_DELAY_SECONDS later: its trade stream. The arguments after the contract
+        are the tick type, the number of earlier ticks (0: none) and "price changes only"."""
+        self._connect()
+        if not feed.attached():
+            info, _, min_tick = self._contract(req)
+            spec = self._resolved_spec(req, info)
+            rid = self._tape_id(feed)
+            feed.attach(info, min_tick, rid, self.clock())
+            self._client.reqTickByTickData(rid, spec, "BidAsk", 0, True)
+        else:
+            spec = self._resolved_spec(req, feed.info)
+            rid = self._tape_id(feed)
+            feed.trades_on(rid, self.clock())
+            self._client.reqTickByTickData(rid, spec, "AllLast", 0, False)
+
+    def unsubscribe_tape(self, feed):
+        """The only tick-by-tick cancel of the service: every stream of the feed."""
+        for rid in feed.detach():
+            with self.holders_lock:
+                self.holders.pop(rid, None)
+            try:
+                self._client.cancelTickByTickData(rid)
+            except Exception as e:
+                self.log("ib_cancel_tape_failed", req_id=rid, kind=type(e).__name__)
+
     def add_providers(self, providers):
         """newsProviders has no request id: it answers the one pending provider request."""
         rid = self.providers_rid
@@ -1714,7 +2709,7 @@ class IbGateway:
 
     def _snapshots(self, specs, remaining=None, complete=option_quote_complete, window=None):
         """One wave of one-shot market data snapshots, one QuoteSnapshot per spec in the same order. Waits until
-        every request is done: tickSnapshotEnd, a terminal error, or complete(prices). The wait is at most
+        every request is done: tickSnapshotEnd, a terminal error, or complete(prices, no_bid). The wait is at most
         window (default snapshot_wait) and never goes past the caller's budget; with less than OPTION_MIN_WINDOW of budget left
         nothing is sent. Every send goes through option_limiter. Then the holders are popped; a request that is not done at that moment is marked
         timed_out. cancelMktData goes only to the sent requests that are still open at IB: no tickSnapshotEnd
@@ -1749,7 +2744,8 @@ class IbGateway:
             with self.holders_lock:  # one consistent read: from here on no callback can change these holders
                 for req_id, _spec, holder in pending:
                     self.holders.pop(req_id, None)
-                    holder.timed_out = not (holder.ended or holder.error is not None or complete(holder.prices))
+                    holder.timed_out = not (holder.ended or holder.error is not None
+                                            or complete(holder.prices, holder.no_bid))
                     if req_id in sent and not holder.ended and not holder.refused:
                         still_open.append(req_id)
             for req_id in still_open:  # after the pop: an answer of IB to a cancel (code 300) finds no holder
@@ -1819,10 +2815,216 @@ class IbGateway:
             self._client.disconnect()
 
 
+class TapeStream:
+    """Keeps the tape feeds subscribed. step() is one pass; start() runs it every second in a daemon thread.
+    Each feed has its own wait (retry_at, delay): a feed that IBKR refuses backs off also beside a live feed.
+    While the gateway is not reachable, the feeds wait together: one connect attempt per wait."""
+
+    def __init__(self, gateway, off_file=None, clock=time.time, log=None):
+        self.gateway, self.off_file, self.clock = gateway, off_file, clock
+        self.log = log or (lambda event, **kw: None)
+        self.feeds = {symbol: TapeFeed(symbol) for symbol in TAPE_SYMBOLS}
+        self.halted = None  # set when IBKR reports the subscription cap; stays until the process restarts
+        self.off = False  # the off-switch file exists
+
+    def reason(self):
+        """Why the stream holds no subscription on purpose, or None."""
+        return "switched off" if self.off else self.halted
+
+    def _drop(self, feed, now, event, failed=False, **kw):
+        """Ends the subscription of a feed. A failed attempt (no print since its trade stream was requested)
+        doubles the next wait of that feed."""
+        self.gateway.unsubscribe_tape(feed)
+        wait = TAPE_RETRY_SECONDS
+        if failed:
+            wait, feed.delay = feed.delay, min(feed.delay * 2, TAPE_RETRY_MAX_SECONDS)
+        feed.retry_at = max(feed.retry_at, now + wait)
+        self.log(event, symbol=feed.symbol, **kw)
+
+    def _release(self, feeds, now):
+        """Cancels every subscription. IBKR allows one tick-by-tick request per instrument in 15 s, and the feed
+        can have sent one just now: no new request for it before that time passed (the off switch can go on and
+        off within seconds)."""
+        for feed in feeds:
+            if feed.attached():
+                self.gateway.unsubscribe_tape(feed)
+                feed.retry_at = max(feed.retry_at, now + TAPE_TRADES_DELAY_SECONDS)
+
+    def step(self):
+        feeds, now = list(self.feeds.values()), self.clock()
+        # Off switch: checked in every pass, so it works at any time without a restart.
+        off = self.off_file is not None and os.path.exists(self.off_file)
+        if off != self.off:
+            self.off = off
+            self.log("tape_off" if off else "tape_on")
+        if self.off:
+            self._release(feeds, now)
+            return
+        if self.halted is not None:
+            return
+        # Only a print of the feed itself proves that its subscription works. A quote of the feed or a tick of the
+        # other feed must not reset the wait of a feed whose trade stream IBKR refuses again and again. A feed
+        # that is healthy but ends before its first print (a quiet market) waits longer once, at most
+        # TAPE_RETRY_MAX_SECONDS, and its first print resets the wait.
+        for feed in feeds:
+            if feed.printed():
+                feed.delay = TAPE_RETRY_SECONDS
+        # Lost: IBKR reported an error on a stream, connectivity returned with data lost, or the connection closed.
+        for feed in feeds:
+            if not (feed.attached() and feed.done.is_set()):
+                continue
+            code = getattr(feed.error, "code", None)
+            self._drop(feed, now, "tape_lost", failed=not feed.printed(), error=feed.cause(), code=code)
+            if code == TAPE_CAP_CODE:  # research gives way to trading: no new request until a restart
+                self._release(feeds, now)
+                self.halted = "subscription cap reached"
+                self.log("tape_halted", reason=self.halted)
+                return
+        # Idle: a trade stream without a print while another feed prints is stalled; a long silence ends it too.
+        newest = max((feed.last_print or 0.0) for feed in feeds)
+        for feed in feeds:
+            if feed.trade_id is None:
+                continue
+            idle = now - max(feed.last_print or 0.0, feed.trades_at)
+            if idle > TAPE_QUIET_SECONDS or (idle > TAPE_IDLE_SECONDS and now - newest <= TAPE_IDLE_SECONDS):
+                self._drop(feed, now, "tape_idle", failed=not feed.printed(), seconds=round(idle))
+        # Subscribe: the quote stream, then the trade stream once trades_due passed. A feed waits until its own
+        # retry_at, and a refusal of one feed does not stop the next feed. Every wait is TAPE_TRADES_DELAY_SECONDS
+        # or longer (_drop, _release, trades_due), so one instrument is never requested twice in 15 s.
+        for feed in feeds:
+            if now < feed.retry_at or (feed.attached() and (feed.trade_id is not None or now < feed.trades_due)):
+                continue
+            try:
+                self.gateway.subscribe_tape(tape_request(feed.symbol), feed)
+            except Exception as e:
+                kind = e.kind if isinstance(e, IbError) else type(e).__name__
+                self._drop(feed, now, "tape_subscribe_failed", failed=True, kind=kind)
+                if kind == "unavailable":
+                    # The gateway is not reachable, so the next feed would fail too, and each failed connect
+                    # counts for the watchdog. One connect attempt per wait: the pass ends, and the feeds
+                    # without a subscription wait with the failed feed (their own delay does not double).
+                    for other in feeds:
+                        if not other.attached():
+                            other.retry_at = max(other.retry_at, feed.retry_at)
+                    return
+
+    def start(self, wait=time.sleep):
+        def loop():
+            while True:
+                try:
+                    self.step()
+                except Exception as e:
+                    self.log("tape_step_failed", kind=type(e).__name__)
+                wait(1.0)
+
+        threading.Thread(target=loop, name="tape", daemon=True).start()
+
+
+class DepthStream:
+    """Keeps the ES and NQ L2 depth feeds subscribed and samples 5-second snapshots."""
+
+    def __init__(self, gateway, off_file=None, clock=time.time, log=None):
+        self.gateway, self.off_file, self.clock = gateway, off_file, clock
+        self.log = log or (lambda event, **kw: None)
+        self.feeds = {symbol: DepthFeed(symbol) for symbol in DEPTH_STREAM_SYMBOLS}
+        self.halted = None
+        self.off = False
+
+    def reason(self):
+        return "switched off" if self.off else self.halted
+
+    def _drop(self, feed, now, event, failed=False, error=None, **kw):
+        self.gateway.unsubscribe_depth(feed)
+        if error is not None:
+            with feed.lock:
+                feed.last_error = scrub(str(error))[:200]
+        wait = DEPTH_RETRY_SECONDS
+        if failed:
+            wait, feed.delay = feed.delay, min(feed.delay * 2, DEPTH_RETRY_MAX_SECONDS)
+        feed.retry_at = max(feed.retry_at, now + wait)
+        self.log(event, symbol=feed.symbol, **kw)
+
+    def _release(self, feeds, now):
+        for feed in feeds:
+            if feed.attached():
+                self.gateway.unsubscribe_depth(feed)
+                feed.retry_at = max(feed.retry_at, now + DEPTH_RETRY_SECONDS)
+
+    def step(self):
+        now = self.clock()
+        feeds = list(self.feeds.values())
+        off = bool(self.off_file and os.path.exists(self.off_file))
+        if off != self.off:
+            self.off = off
+            self.log("depth_off" if off else "depth_on")
+        if self.off:
+            self._release(feeds, now)
+            return
+        if self.halted:
+            self._release(feeds, now)
+            return
+        if getattr(self.gateway, "depth_cap_reached", False):
+            self.halted = "depth subscription cap reached"
+            self._release(feeds, now)
+            self.log("depth_stream_halted", code=DEPTH_CAP_CODE)
+            return
+        for feed in feeds:
+            if not feed.attached():
+                continue
+            if feed.done.is_set():
+                err = feed.error
+                code = getattr(err, "code", None)
+                if code == DEPTH_CAP_CODE:
+                    self.halted = "depth subscription cap reached"
+                    self._release(feeds, now)
+                    self.log("depth_stream_halted", symbol=feed.symbol, code=code)
+                    return
+                self._drop(feed, now, "depth_stream_lost", failed=not feed.updated(),
+                           error=err or "depth stream lost", code=code)
+                continue
+            if not self.gateway.connected():
+                self._drop(feed, now, "depth_stream_disconnected", failed=not feed.updated(),
+                           error="gateway disconnected")
+                continue
+            idle = now - max(feed.attached_at, feed.last_update)
+            if idle >= DEPTH_QUIET_SECONDS:
+                self._drop(feed, now, "depth_stream_quiet", failed=False, seconds=round(idle))
+                continue
+            if feed.updated():
+                feed.delay = DEPTH_RETRY_SECONDS
+            feed.sample(now)
+        for feed in feeds:
+            if feed.attached() or now < feed.retry_at:
+                continue
+            try:
+                self.gateway.subscribe_depth(depth_stream_request(feed.symbol), feed)
+            except Exception as e:
+                kind = e.kind if isinstance(e, IbError) else type(e).__name__
+                self._drop(feed, now, "depth_subscribe_failed", failed=True, error=e, kind=kind)
+                if kind == "unavailable":
+                    for other in feeds:
+                        if not other.attached():
+                            other.retry_at = max(other.retry_at, feed.retry_at)
+                    return
+
+    def start(self, wait=time.sleep):
+        def loop():
+            while True:
+                try:
+                    self.step()
+                except Exception as e:
+                    self.log("depth_step_failed", kind=type(e).__name__)
+                wait(1.0)
+
+        threading.Thread(target=loop, name="depth", daemon=True).start()
+
+
 def make_handler(service, token):
     expected = ("Bearer " + token).encode()
     routes = {PREFIX + "/bars": service.bars, PREFIX + "/ticks": service.ticks, PREFIX + "/depth": service.depth,
-              PREFIX + "/news": service.news, PREFIX + "/option-chain": service.option_chain}
+              PREFIX + "/depth-history": service.depth_history, PREFIX + "/dom": service.dom,
+              PREFIX + "/news": service.news, PREFIX + "/option-chain": service.option_chain,
+              PREFIX + "/tape": service.tape}
 
     class Handler(BaseHTTPRequestHandler):
         server_version = "vertex-history/" + VERSION
@@ -1871,7 +3073,34 @@ def _log(event, **kw):
     print(json.dumps({"t": now_iso(time.time()), "event": event, **kw}, separators=(",", ":")), flush=True)
 
 
+def ibapi_version():
+    try:
+        import ibapi
+    except ImportError:
+        return None
+    try:
+        return str(ibapi.get_version_string())
+    except Exception:
+        return None
+
+
+def client_problem():
+    """None when the installed ibapi is new enough, else the reason."""
+    try:
+        from ibapi import server_versions
+    except ImportError:
+        return "ibapi is not installed"
+    found = getattr(server_versions, "MAX_CLIENT_VER", 0)
+    if not isinstance(found, int) or found < MIN_CLIENT_VER:
+        return "ibapi MAX_CLIENT_VER %s is below %d; install ibapi 10.30.1" % (found, MIN_CLIENT_VER)
+    return None
+
+
 def main():
+    problem = client_problem()
+    if problem:
+        print("vertex-history refuses to start: " + problem, file=sys.stderr)
+        return 3
     token = os.environ.get("VERTEX_STATUS_TOKEN", "")
     if len(token) < 32:
         print("VERTEX_STATUS_TOKEN missing", file=sys.stderr)
@@ -1880,7 +3109,13 @@ def main():
     gateway_file = os.path.join(os.environ.get("RUNTIME_DIRECTORY", "/run/vertex-history"), "gateway")
     gateway = IbGateway(gateway_file, log=_log)
     option_quotes = option_quotes_enabled()  # read once; a change needs a restart
-    service = HistoryService(gateway, DiskCache(cache_dir), Pacer(), log=_log, option_quotes=option_quotes)
+    config_dir = os.environ.get("CONFIGURATION_DIRECTORY", "/etc/vertex-history")
+    off_file = os.path.join(config_dir, TAPE_OFF_FILE)
+    depth_off_file = os.environ.get("VERTEX_HISTORY_DEPTH_OFF") or os.path.join(config_dir, DEPTH_OFF_FILE)
+    tape_stream = TapeStream(gateway, off_file, log=_log)
+    depth_stream = DepthStream(gateway, depth_off_file, log=_log)
+    service = HistoryService(gateway, DiskCache(cache_dir), Pacer(), log=_log, option_quotes=option_quotes,
+                             tape_stream=tape_stream, depth_stream=depth_stream)
     server = ThreadingHTTPServer((LISTEN_HOST, LISTEN_PORT), make_handler(service, token))
     server.daemon_threads = True
 
@@ -1892,8 +3127,10 @@ def main():
                 os._exit(75)
 
     threading.Thread(target=watchdog, name="watchdog", daemon=True).start()
+    tape_stream.start()
+    depth_stream.start()
     _log("listening", host=LISTEN_HOST, port=LISTEN_PORT, version=VERSION, client_id=CLIENT_ID,
-         option_quotes=service.option_quotes)
+         option_quotes=service.option_quotes, tape_off_file=off_file, depth_off_file=depth_off_file)
     try:
         server.serve_forever()
     finally:

@@ -9,7 +9,7 @@ import { afterAll, describe, expect, it, vi } from "vitest";
 import { parse } from "yaml";
 import vitestConfig, { coverageThresholds } from "../../vitest.config.ts";
 import coverageBaseline from "./coverage-baseline.json" with { type: "json" };
-import { NATIVE_EVIDENCE_SHARDS } from "../lib/coverage-shards.ts";
+import { FILE_SHARDS, NATIVE_EVIDENCE_SHARDS } from "../lib/coverage-shards.ts";
 import { scaledTimeout } from "../lib/test-timeout-scale.ts";
 
 type Manifest = Readonly<{ scripts?: Readonly<Record<string, string>> }>;
@@ -31,8 +31,12 @@ let listCount = 0;
 
 afterAll(() => rm(listDirectory, { force: true, recursive: true }));
 
-// Files below 100% when Vertex moved to TypeScript (2026-10-11). Lower only.
-const COVERAGE_RATCHET_LIMIT = 305;
+// The number of files in the coverage ratchet list (below 100% since the move
+// to TypeScript, 2026-10-11). It equals the list length, so a new entry fails
+// here: lower it after each `bun run coverage:ratchet --write` (2026-11-29:
+// 280 -> 222). Only a proved pure-move split (ADR-017) raises it, to the list
+// length after the split; `coverage:split-proof` checks that value.
+const COVERAGE_RATCHET_LIMIT = 222;
 
 // Every coverage exclusion is reviewed here. Editing vitest.config.ts alone fails this test.
 const COVERAGE_EXCLUDE_ALLOWLIST = [
@@ -100,14 +104,16 @@ const isThinEntry = (source: string): boolean => {
 const SOURCE_ROOT = /^(?:apps\/[^/]+\/src\/|packages\/[^/]+\/src\/|scripts\/)/u;
 const SOURCE_EXTENSION = /\.(?:js|jsx|ts|tsx|mjs|cjs|mts|cts)$/u;
 const TEST_FILE = /\.(?:test|spec)\.[^./]+$/u;
-// The native-evidence files run in named CI coverage shards; pre-push still runs
-// them through the packages/api test:unit script.
+// The native-evidence and five-turn debate files run in named CI coverage shards;
+// pre-push runs the same shard projects through the packages/api test:unit
+// script. The native-evidence projects never run at the same time as the unit
+// project.
 const LOCAL_PROJECTS: readonly string[] = [
   "unit",
   "contract",
   "operations",
   "e2e-helpers",
-  ...Object.keys(NATIVE_EVIDENCE_SHARDS),
+  ...Object.keys(FILE_SHARDS),
 ];
 
 const git = async (...arguments_: string[]): Promise<string[]> => {
@@ -191,7 +197,9 @@ const expandVitestRuns = async (
   return runs;
 };
 
-const listFiles = async (run: VitestRun): Promise<string[]> => {
+// Lists the files a Vitest run would execute, each with its project. The first
+// argument is the script's `run` subcommand; this always runs `vitest list`.
+const listProjectFiles = async (run: VitestRun): Promise<ListedFile[]> => {
   const [subcommand, ...rest] = run.arguments_;
   expect(subcommand).toBe("run");
   listCount += 1;
@@ -210,8 +218,15 @@ const listFiles = async (run: VitestRun): Promise<string[]> => {
   const tracked = await trackedFiles;
   // Untracked or ignored local files never count; only committed tests reach CI.
   return listed
-    .map(({ file }) => relative(root, file))
-    .filter((file) => tracked.has(file));
+    .map(({ file, projectName }) => ({
+      file: relative(root, file),
+      projectName,
+    }))
+    .filter(({ file }) => tracked.has(file));
+};
+
+const listFiles = async (run: VitestRun): Promise<string[]> => {
+  return (await listProjectFiles(run)).map(({ file }) => file);
 };
 
 const allTestFiles = async (): Promise<ListedFile[]> => {
@@ -368,7 +383,7 @@ describe("coverage measures every authored source file", () => {
   it("keeps the coverage ratchet list to legacy files below 100%", async () => {
     const tracked = await trackedFiles;
     const entries = Object.entries(coverageBaseline.files);
-    expect(entries.length).toBeLessThanOrEqual(COVERAGE_RATCHET_LIMIT);
+    expect(entries.length).toBe(COVERAGE_RATCHET_LIMIT);
     for (const [file, minimums] of entries) {
       // `bun run init` deletes its own scripts and the operator plane; the
       // entry of a deleted file matches nothing.
@@ -388,6 +403,45 @@ describe("coverage measures every authored source file", () => {
         100
       );
     }
+  });
+
+  // Card vertex-coverage-baseline-base-diff-guard: the merged coverage lane fails
+  // a baseline that loosens against the base (scripts/lib/coverage-baseline-guard.ts).
+  it("checks the coverage baseline against the base after the coverage merge", async () => {
+    type Step = Readonly<{
+      "continue-on-error"?: unknown;
+      env?: Readonly<Record<string, string>>;
+      if?: string;
+      run?: string;
+      with?: Readonly<Record<string, unknown>>;
+    }>;
+    const workflow = parse(
+      await readFile(join(root, ".github/workflows/ci.yml"), "utf8")
+    ) as Readonly<{
+      jobs: Readonly<Record<string, Readonly<{ steps: readonly Step[] }>>>;
+    }>;
+    const steps = workflow.jobs["verification-coverage"]?.steps ?? [];
+    // The guard reads the base commit, so the job checks out the full history.
+    expect(steps[0]?.with?.["fetch-depth"]).toBe(0);
+    const lane = steps.findIndex((step) =>
+      /^bun run "verify:\$\{\{ matrix\.lane \}\}"$/u.test(step.run ?? "")
+    );
+    const guard = steps.findIndex((step) =>
+      /^bun run coverage:baseline-guard .*--coverage-summary coverage\/coverage-summary\.json$/mu.test(
+        step.run ?? ""
+      )
+    );
+    expect(lane).toBeGreaterThan(0);
+    expect(guard).toBe(lane + 1);
+    expect(steps[guard]?.if).toBeUndefined();
+    expect(steps[guard]?.["continue-on-error"]).toBeUndefined();
+    // A pull request runs on its test merge commit, whose first parent is the base.
+    expect(steps[guard]?.run).toContain('base="$(git rev-parse HEAD^1)"');
+    expect(steps[guard]?.env).toEqual({
+      EVENT: "${{ github.event_name }}",
+      PUSH_BEFORE: "${{ github.event.before }}",
+    });
+    return expect(steps[guard]?.run).not.toContain("||");
   });
 
   it("tracks no retired Civet sources that coverage would silently skip", async () => {
@@ -474,7 +528,69 @@ describe("every Vitest test file runs in the gates", {
     );
   });
 
-  return it("runs every unit, contract, operations, e2e-helpers and native-evidence file in verify:prepush", async () => {
+  it("runs the named shard files in their own projects from packages/api", async () => {
+    const api = join(root, "packages/api");
+    const shardFiles: readonly string[] = Object.values(FILE_SHARDS).flat();
+    const inShards = (listed: readonly ListedFile[]): ListedFile[] => {
+      return listed
+        .filter(({ file }) => shardFiles.includes(file))
+        .sort((a, b) => a.file.localeCompare(b.file));
+    };
+    // One after the other: a failing list then leaves nothing running.
+    const unit = await listProjectFiles({
+      arguments_: [
+        "run",
+        "--config",
+        "../../vitest.config.ts",
+        "--project",
+        "unit",
+        ".",
+      ],
+      cwd: api,
+    });
+    expect(unit.length).toBeGreaterThan(0);
+    expect(inShards(unit)).toEqual([]);
+    const runs = await expandVitestRuns("test:unit", api);
+    expect(runs).toHaveLength(1);
+    const shards: [string, readonly string[]][] = Object.entries(FILE_SHARDS);
+    return expect(inShards(await listProjectFiles(runs[0]!))).toEqual(
+      shards
+        .flatMap(([projectName, files]) =>
+          files.map((file) => ({ file, projectName }))
+        )
+        .sort((a, b) => a.file.localeCompare(b.file))
+    );
+  });
+
+  it("gives the native-evidence shard projects a higher sequence.groupOrder than every other project", () => {
+    const orders = new Map<string, number>();
+    for (const project of vitestConfig.test?.projects ?? []) {
+      if (typeof project !== "object" || !("test" in project)) {
+        continue;
+      }
+      const name = project.test?.name;
+      if (typeof name === "string") {
+        orders.set(name, project.test?.sequence?.groupOrder ?? 0);
+      }
+    }
+    const shards: readonly string[] = Object.keys(NATIVE_EVIDENCE_SHARDS);
+    const others = [...orders].filter(([name]) => !shards.includes(name));
+    expect(others.length).toBeGreaterThan(0);
+    const last = Math.max(...others.map(([, order]) => order));
+    for (const shard of shards) {
+      expect(orders.get(shard), shard).toBeGreaterThan(last);
+    }
+    // The other named shards stay in the group of the unit project, where
+    // their files ran before they had their own projects.
+    expect(orders.has("unit")).toBe(true);
+    for (const shard of Object.keys(FILE_SHARDS)) {
+      if (!shards.includes(shard)) {
+        expect(orders.get(shard), shard).toBe(orders.get("unit"));
+      }
+    }
+  });
+
+  return it("runs every unit, contract, operations, e2e-helpers and named-shard file in verify:prepush", async () => {
     // One after the other: a failing list then leaves nothing running.
     const files = await allTestFiles();
     const counts = await executionCounts("verify:prepush");

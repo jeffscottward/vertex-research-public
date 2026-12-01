@@ -21,6 +21,8 @@ import {
 } from "@darkfactory/ui";
 import { RotateCcw } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
+
+import type { DashboardSummaryFailure } from "../../features/dashboard/view-model.ts";
 import {
   type AgentOpsGateway,
   createBrowserAgentOpsGateway,
@@ -34,6 +36,7 @@ import {
   OperatorAccessRequired,
   STAGE_LABELS,
   STATUS_LABELS,
+  TASK_KIND_LABELS,
 } from "./agent-ops-client.tsx";
 import { SectorRotationChanges } from "./sector-rotation-changes.tsx";
 
@@ -42,8 +45,61 @@ export interface MissionControlProps {
   // Sector rotation card loader; defaults to the browser API client.
   readonly sectorRotation?: (() => Promise<SectorRotationSnapshot>) | undefined;
   // Server session check outcome from the page; "error" only adds a notice, data still loads client-side.
-  readonly summaryState?: Readonly<{ type: string }>;
+  readonly summaryState?: SummaryState;
 }
+
+// Summary state as the dashboard views read it: `type` plus the failure class the page loader
+// adds to an error (absent on states built before that field).
+export type SummaryState = Readonly<{
+  type: string;
+  failure?: DashboardSummaryFailure;
+}>;
+
+const FAILURE_CAUSE: Readonly<Record<DashboardSummaryFailure["kind"], string>> =
+  {
+    cancelled: "the request was cancelled",
+    "request-failed": "the request failed",
+    timeout: "the request timed out",
+  };
+
+// One sentence: state, cause, time (UTC) and server code, then `stillWorks`: what the failure
+// does not stop.
+export const summaryFailureSentence = (
+  failure: DashboardSummaryFailure | undefined,
+  stillWorks: string
+): string => {
+  if (failure === undefined)
+    return `Workspace session summary not loaded: the request failed. ${stillWorks}`;
+  const at = new Date(failure.at);
+  const time = Number.isNaN(at.getTime())
+    ? ""
+    : ` at ${at.toISOString().slice(11, 16)} UTC`;
+  const code = failure.code === null ? "" : ` (${failure.code})`;
+  const cause =
+    failure.timeoutMs === undefined
+      ? FAILURE_CAUSE[failure.kind]
+      : `the request timed out after ${Math.round(failure.timeoutMs / 1000)} s`;
+  return `Workspace session summary not loaded: ${cause}${time}${code}. ${stillWorks}`;
+};
+
+/** Note for a failed server summary, with a reload link. Renders nothing for another state. */
+export const SummaryFailureNote = ({
+  stillWorks,
+  summaryState,
+}: Readonly<{ stillWorks: string; summaryState: SummaryState | undefined }>) =>
+  summaryState?.type === "error" ? (
+    <p
+      className="text-muted-foreground text-xs"
+      data-summary-failure={summaryState.failure?.kind ?? "request-failed"}
+      role="note"
+    >
+      {summaryFailureSentence(summaryState.failure, stillWorks)}{" "}
+      {/* Plain link: a full page load runs the summary request again. */}
+      <a className="underline" data-summary-reload="" href="/dashboard">
+        Reload
+      </a>
+    </p>
+  ) : null;
 
 type Loaded = Readonly<{
   summary: AgentOpsSummaryOutput;
@@ -133,8 +189,8 @@ const TaskTable = ({
                     </div>
                   )}
                 </TableHead>
-                <TableCell className="align-top font-mono text-xs">
-                  {task.kind}
+                <TableCell className="align-top text-xs">
+                  {labelFor(TASK_KIND_LABELS, task.kind)}
                 </TableCell>
                 <TableCell className="align-top font-mono text-xs">
                   {task.agent}
@@ -191,13 +247,12 @@ export const MissionControl = ({
     return;
   }, [load]);
 
-  const notice =
-    summaryState?.type === "error" ? (
-      <p className="text-muted-foreground text-xs" role="note">
-        Workspace session summary unavailable; agent data below loads
-        separately.
-      </p>
-    ) : null;
+  const notice = (
+    <SummaryFailureNote
+      stillWorks="Agent data below loads separately."
+      summaryState={summaryState}
+    />
+  );
 
   if (state.type === "loading") {
     return (
@@ -281,14 +336,11 @@ export const MissionControl = ({
       <div className="flex items-center justify-between gap-4">
         <dl
           aria-label="Task counters"
-          className="grid flex-1 grid-cols-3 gap-2 md:grid-cols-6"
+          className="grid flex-1 grid-cols-3 gap-2 rounded-md border border-border md:grid-cols-6"
         >
           {counters.map((counter) => {
             return (
-              <div
-                className="rounded-md border border-border px-3 py-2"
-                key={counter.label}
-              >
+              <div className="px-3 py-2" key={counter.label}>
                 <dt className="text-muted-foreground text-xs">
                   {counter.label}
                   <InfoGlyph text={counter.info} />
@@ -323,16 +375,14 @@ export const MissionControl = ({
           </>
         }
       >
-        {/* A grid, not a table: the seven stages wrap at 375 px instead of widening the page. */}
+        {/* A grid, not a table: the seven stages wrap at 375 px instead of widening the page.
+            The panel is the only bordered surface: the stage cells have no border. */}
         <dl
           aria-label="Paper counts by stage"
-          className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7"
+          className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4 lg:grid-cols-7"
         >
           {RESEARCH_PAPER_STAGE_VALUES.map((stage) => (
-            <div
-              className="min-w-0 rounded-md border border-border px-3 py-2"
-              key={stage}
-            >
+            <div className="min-w-0" key={stage}>
               <dt className="text-muted-foreground text-xs">
                 {labelFor(STAGE_LABELS, stage)}
               </dt>

@@ -51,6 +51,14 @@ beforeAll(() => {
   copyFileSync(join(root, "biome.jsonc"), join(workspace, "biome.jsonc"));
   // biome.jsonc extends a shared preset that resolves from node_modules.
   symlinkSync(join(root, "node_modules"), join(workspace, "node_modules"));
+  // biome.jsonc `plugins` names ./scripts/lint/*.grit (card trust-layers-checks); biome fails to
+  // load the config if those paths are missing, so mirror the directory into the probe workspace.
+  mkdirSync(join(workspace, "scripts"), { recursive: true });
+  symlinkSync(
+    join(root, "scripts", "lint"),
+    join(workspace, "scripts", "lint"),
+    "dir"
+  );
   for (const directory of [
     "apps/web/src/components/trading",
     "apps/web/src/app",

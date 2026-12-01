@@ -1,0 +1,1516 @@
+{
+  "schemaVersion": "openbb-batch.v1",
+  "job": "global-macro",
+  "openbbVersion": "2.0.1",
+  "tables": [
+    {
+      "table": "macro_points",
+      "rows": [
+        {
+          "date": "2026-05-01",
+          "frequency": "monthly",
+          "name": "3-month interbank rate, Australia (OECD/FRED)",
+          "seriesId": "SHORT3M_AUS",
+          "source": "fred",
+          "unit": "percent",
+          "value": 4.43
+        },
+        {
+          "date": "2026-06-01",
+          "frequency": "monthly",
+          "name": "3-month interbank rate, Australia (OECD/FRED)",
+          "seriesId": "SHORT3M_AUS",
+          "source": "fred",
+          "unit": "percent",
+          "value": 4.46
+        },
+        {
+          "date": "2026-07-01",
+          "frequency": "monthly",
+          "name": "3-month interbank rate, Australia (OECD/FRED)",
+          "seriesId": "SHORT3M_AUS",
+          "source": "fred",
+          "unit": "percent",
+          "value": 4.48
+        },
+        {
+          "date": "2026-08-01",
+          "frequency": "monthly",
+          "name": "3-month interbank rate, Australia (OECD/FRED)",
+          "seriesId": "SHORT3M_AUS",
+          "source": "fred",
+          "unit": "percent",
+          "value": 4.51
+        },
+        {
+          "date": "2026-09-01",
+          "frequency": "monthly",
+          "name": "3-month interbank rate, Australia (OECD/FRED)",
+          "seriesId": "SHORT3M_AUS",
+          "source": "fred",
+          "unit": "percent",
+          "value": 4.67
+        },
+        {
+          "date": "2026-10-01",
+          "frequency": "monthly",
+          "name": "3-month interbank rate, Australia (OECD/FRED)",
+          "seriesId": "SHORT3M_AUS",
+          "source": "fred",
+          "unit": "percent",
+          "value": 4.8
+        },
+        {
+          "date": "2026-05-01",
+          "frequency": "monthly",
+          "name": "3-month interbank rate, Canada (OECD/FRED)",
+          "seriesId": "SHORT3M_CAN",
+          "source": "fred",
+          "unit": "percent",
+          "value": 2.2925
+        },
+        {
+          "date": "2026-06-01",
+          "frequency": "monthly",
+          "name": "3-month interbank rate, Canada (OECD/FRED)",
+          "seriesId": "SHORT3M_CAN",
+          "source": "fred",
+          "unit": "percent",
+          "value": 2.2725
+        },
+        {
+          "date": "2026-07-01",
+          "frequency": "monthly",
+          "name": "3-month interbank rate, Canada (OECD/FRED)",
+          "seriesId": "SHORT3M_CAN",
+          "source": "fred",
+          "unit": "percent",
+          "value": 2.258
+        },
+        {
+          "date": "2026-08-01",
+          "frequency": "monthly",
+          "name": "3-month interbank rate, Canada (OECD/FRED)",
+          "seriesId": "SHORT3M_CAN",
+          "source": "fred",
+          "unit": "percent",
+          "value": 2.28
+        },
+        {
+          "date": "2026-09-01",
+          "frequency": "monthly",
+          "name": "3-month interbank rate, Canada (OECD/FRED)",
+          "seriesId": "SHORT3M_CAN",
+          "source": "fred",
+          "unit": "percent",
+          "value": 2.328
+        },
+        {
+          "date": "2026-10-01",
+          "frequency": "monthly",
+          "name": "3-month interbank rate, Canada (OECD/FRED)",
+          "seriesId": "SHORT3M_CAN",
+          "source": "fred",
+          "unit": "percent",
+          "value": 2.4475
+        },
+        {
+          "date": "2026-05-01",
+          "frequency": "monthly",
+          "name": "3-month interbank rate, Switzerland (OECD/FRED)",
+          "seriesId": "SHORT3M_CHE",
+          "source": "fred",
+          "unit": "percent",
+          "value": -0.039444
+        },
+        {
+          "date": "2026-06-01",
+          "frequency": "monthly",
+          "name": "3-month interbank rate, Switzerland (OECD/FRED)",
+          "seriesId": "SHORT3M_CHE",
+          "source": "fred",
+          "unit": "percent",
+          "value": -0.04512
+        },
+        {
+          "date": "2026-07-01",
+          "frequency": "monthly",
+          "name": "3-month interbank rate, Switzerland (OECD/FRED)",
+          "seriesId": "SHORT3M_CHE",
+          "source": "fred",
+          "unit": "percent",
+          "value": -0.044891
+        },
+        {
+          "date": "2026-08-01",
+          "frequency": "monthly",
+          "name": "3-month interbank rate, Switzerland (OECD/FRED)",
+          "seriesId": "SHORT3M_CHE",
+          "source": "fred",
+          "unit": "percent",
+          "value": -0.044524
+        },
+        {
+          "date": "2026-09-01",
+          "frequency": "monthly",
+          "name": "3-month interbank rate, Switzerland (OECD/FRED)",
+          "seriesId": "SHORT3M_CHE",
+          "source": "fred",
+          "unit": "percent",
+          "value": -0.041591
+        },
+        {
+          "date": "2026-10-01",
+          "frequency": "monthly",
+          "name": "3-month interbank rate, Switzerland (OECD/FRED)",
+          "seriesId": "SHORT3M_CHE",
+          "source": "fred",
+          "unit": "percent",
+          "value": -0.0415
+        },
+        {
+          "date": "2025-08-01",
+          "frequency": "monthly",
+          "name": "3-month interbank rate, Euro area (OECD/FRED)",
+          "seriesId": "SHORT3M_EUR",
+          "source": "fred",
+          "unit": "percent",
+          "value": 2.021095
+        },
+        {
+          "date": "2025-09-01",
+          "frequency": "monthly",
+          "name": "3-month interbank rate, Euro area (OECD/FRED)",
+          "seriesId": "SHORT3M_EUR",
+          "source": "fred",
+          "unit": "percent",
+          "value": 2.027273
+        },
+        {
+          "date": "2025-10-01",
+          "frequency": "monthly",
+          "name": "3-month interbank rate, Euro area (OECD/FRED)",
+          "seriesId": "SHORT3M_EUR",
+          "source": "fred",
+          "unit": "percent",
+          "value": 2.034435
+        },
+        {
+          "date": "2025-11-01",
+          "frequency": "monthly",
+          "name": "3-month interbank rate, Euro area (OECD/FRED)",
+          "seriesId": "SHORT3M_EUR",
+          "source": "fred",
+          "unit": "percent",
+          "value": 2.04165
+        },
+        {
+          "date": "2025-12-01",
+          "frequency": "monthly",
+          "name": "3-month interbank rate, Euro area (OECD/FRED)",
+          "seriesId": "SHORT3M_EUR",
+          "source": "fred",
+          "unit": "percent",
+          "value": 2.045783
+        },
+        {
+          "date": "2026-01-01",
+          "frequency": "monthly",
+          "name": "3-month interbank rate, Euro area (OECD/FRED)",
+          "seriesId": "SHORT3M_EUR",
+          "source": "fred",
+          "unit": "percent",
+          "value": 2.027727
+        },
+        {
+          "date": "2025-08-01",
+          "frequency": "monthly",
+          "name": "3-month interbank rate, United Kingdom (OECD/FRED)",
+          "seriesId": "SHORT3M_GBR",
+          "source": "fred",
+          "unit": "percent",
+          "value": 3.98
+        },
+        {
+          "date": "2025-09-01",
+          "frequency": "monthly",
+          "name": "3-month interbank rate, United Kingdom (OECD/FRED)",
+          "seriesId": "SHORT3M_GBR",
+          "source": "fred",
+          "unit": "percent",
+          "value": 3.97
+        },
+        {
+          "date": "2025-10-01",
+          "frequency": "monthly",
+          "name": "3-month interbank rate, United Kingdom (OECD/FRED)",
+          "seriesId": "SHORT3M_GBR",
+          "source": "fred",
+          "unit": "percent",
+          "value": 3.93
+        },
+        {
+          "date": "2025-11-01",
+          "frequency": "monthly",
+          "name": "3-month interbank rate, United Kingdom (OECD/FRED)",
+          "seriesId": "SHORT3M_GBR",
+          "source": "fred",
+          "unit": "percent",
+          "value": 3.84
+        },
+        {
+          "date": "2025-12-01",
+          "frequency": "monthly",
+          "name": "3-month interbank rate, United Kingdom (OECD/FRED)",
+          "seriesId": "SHORT3M_GBR",
+          "source": "fred",
+          "unit": "percent",
+          "value": 3.75
+        },
+        {
+          "date": "2026-01-01",
+          "frequency": "monthly",
+          "name": "3-month interbank rate, United Kingdom (OECD/FRED)",
+          "seriesId": "SHORT3M_GBR",
+          "source": "fred",
+          "unit": "percent",
+          "value": 3.71
+        },
+        {
+          "date": "2026-04-01",
+          "frequency": "monthly",
+          "name": "3-month interbank rate, Japan (OECD/FRED)",
+          "seriesId": "SHORT3M_JPN",
+          "source": "fred",
+          "unit": "percent",
+          "value": 1.24182
+        },
+        {
+          "date": "2026-05-01",
+          "frequency": "monthly",
+          "name": "3-month interbank rate, Japan (OECD/FRED)",
+          "seriesId": "SHORT3M_JPN",
+          "source": "fred",
+          "unit": "percent",
+          "value": 1.27409
+        },
+        {
+          "date": "2026-06-01",
+          "frequency": "monthly",
+          "name": "3-month interbank rate, Japan (OECD/FRED)",
+          "seriesId": "SHORT3M_JPN",
+          "source": "fred",
+          "unit": "percent",
+          "value": 1.412
+        },
+        {
+          "date": "2026-07-01",
+          "frequency": "monthly",
+          "name": "3-month interbank rate, Japan (OECD/FRED)",
+          "seriesId": "SHORT3M_JPN",
+          "source": "fred",
+          "unit": "percent",
+          "value": 1.45845
+        },
+        {
+          "date": "2026-08-01",
+          "frequency": "monthly",
+          "name": "3-month interbank rate, Japan (OECD/FRED)",
+          "seriesId": "SHORT3M_JPN",
+          "source": "fred",
+          "unit": "percent",
+          "value": 1.55991
+        },
+        {
+          "date": "2026-09-01",
+          "frequency": "monthly",
+          "name": "3-month interbank rate, Japan (OECD/FRED)",
+          "seriesId": "SHORT3M_JPN",
+          "source": "fred",
+          "unit": "percent",
+          "value": 1.68127
+        },
+        {
+          "date": "2026-05-01",
+          "frequency": "monthly",
+          "name": "3-month interbank rate, South Korea (OECD/FRED)",
+          "seriesId": "SHORT3M_KOR",
+          "source": "fred",
+          "unit": "percent",
+          "value": 2.82
+        },
+        {
+          "date": "2026-06-01",
+          "frequency": "monthly",
+          "name": "3-month interbank rate, South Korea (OECD/FRED)",
+          "seriesId": "SHORT3M_KOR",
+          "source": "fred",
+          "unit": "percent",
+          "value": 2.91
+        },
+        {
+          "date": "2026-07-01",
+          "frequency": "monthly",
+          "name": "3-month interbank rate, South Korea (OECD/FRED)",
+          "seriesId": "SHORT3M_KOR",
+          "source": "fred",
+          "unit": "percent",
+          "value": 2.91
+        },
+        {
+          "date": "2026-08-01",
+          "frequency": "monthly",
+          "name": "3-month interbank rate, South Korea (OECD/FRED)",
+          "seriesId": "SHORT3M_KOR",
+          "source": "fred",
+          "unit": "percent",
+          "value": 2.97
+        },
+        {
+          "date": "2026-09-01",
+          "frequency": "monthly",
+          "name": "3-month interbank rate, South Korea (OECD/FRED)",
+          "seriesId": "SHORT3M_KOR",
+          "source": "fred",
+          "unit": "percent",
+          "value": 3.17
+        },
+        {
+          "date": "2026-10-01",
+          "frequency": "monthly",
+          "name": "3-month interbank rate, South Korea (OECD/FRED)",
+          "seriesId": "SHORT3M_KOR",
+          "source": "fred",
+          "unit": "percent",
+          "value": 3.25
+        },
+        {
+          "date": "2026-05-01",
+          "frequency": "monthly",
+          "name": "3-month interbank rate, United States (OECD/FRED)",
+          "seriesId": "SHORT3M_USA",
+          "source": "fred",
+          "unit": "percent",
+          "value": 3.72
+        },
+        {
+          "date": "2026-06-01",
+          "frequency": "monthly",
+          "name": "3-month interbank rate, United States (OECD/FRED)",
+          "seriesId": "SHORT3M_USA",
+          "source": "fred",
+          "unit": "percent",
+          "value": 3.77
+        },
+        {
+          "date": "2026-07-01",
+          "frequency": "monthly",
+          "name": "3-month interbank rate, United States (OECD/FRED)",
+          "seriesId": "SHORT3M_USA",
+          "source": "fred",
+          "unit": "percent",
+          "value": 3.82
+        },
+        {
+          "date": "2026-08-01",
+          "frequency": "monthly",
+          "name": "3-month interbank rate, United States (OECD/FRED)",
+          "seriesId": "SHORT3M_USA",
+          "source": "fred",
+          "unit": "percent",
+          "value": 3.82
+        },
+        {
+          "date": "2026-09-01",
+          "frequency": "monthly",
+          "name": "3-month interbank rate, United States (OECD/FRED)",
+          "seriesId": "SHORT3M_USA",
+          "source": "fred",
+          "unit": "percent",
+          "value": 3.94
+        },
+        {
+          "date": "2026-10-01",
+          "frequency": "monthly",
+          "name": "3-month interbank rate, United States (OECD/FRED)",
+          "seriesId": "SHORT3M_USA",
+          "source": "fred",
+          "unit": "percent",
+          "value": 4.12
+        },
+        {
+          "date": "2024-12-31",
+          "frequency": "annual",
+          "name": "Current account balance (% of GDP), Australia (World Bank)",
+          "seriesId": "WB_CA_GDP_AUS",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": -2.3146
+        },
+        {
+          "date": "2025-12-31",
+          "frequency": "annual",
+          "name": "Current account balance (% of GDP), Australia (World Bank)",
+          "seriesId": "WB_CA_GDP_AUS",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": -2.7656
+        },
+        {
+          "date": "2024-12-31",
+          "frequency": "annual",
+          "name": "Current account balance (% of GDP), Brazil (World Bank)",
+          "seriesId": "WB_CA_GDP_BRA",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": -2.988
+        },
+        {
+          "date": "2025-12-31",
+          "frequency": "annual",
+          "name": "Current account balance (% of GDP), Brazil (World Bank)",
+          "seriesId": "WB_CA_GDP_BRA",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": -2.9263
+        },
+        {
+          "date": "2024-12-31",
+          "frequency": "annual",
+          "name": "Current account balance (% of GDP), Canada (World Bank)",
+          "seriesId": "WB_CA_GDP_CAN",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": -0.4879
+        },
+        {
+          "date": "2025-12-31",
+          "frequency": "annual",
+          "name": "Current account balance (% of GDP), Canada (World Bank)",
+          "seriesId": "WB_CA_GDP_CAN",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": -0.961
+        },
+        {
+          "date": "2024-12-31",
+          "frequency": "annual",
+          "name": "Current account balance (% of GDP), Switzerland (World Bank)",
+          "seriesId": "WB_CA_GDP_CHE",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 8.8876
+        },
+        {
+          "date": "2025-12-31",
+          "frequency": "annual",
+          "name": "Current account balance (% of GDP), Switzerland (World Bank)",
+          "seriesId": "WB_CA_GDP_CHE",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 6.2464
+        },
+        {
+          "date": "2024-12-31",
+          "frequency": "annual",
+          "name": "Current account balance (% of GDP), China (World Bank)",
+          "seriesId": "WB_CA_GDP_CHN",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 2.4682
+        },
+        {
+          "date": "2025-12-31",
+          "frequency": "annual",
+          "name": "Current account balance (% of GDP), China (World Bank)",
+          "seriesId": "WB_CA_GDP_CHN",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 3.7697
+        },
+        {
+          "date": "2024-12-31",
+          "frequency": "annual",
+          "name": "Current account balance (% of GDP), Germany (World Bank)",
+          "seriesId": "WB_CA_GDP_DEU",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 5.8938
+        },
+        {
+          "date": "2025-12-31",
+          "frequency": "annual",
+          "name": "Current account balance (% of GDP), Germany (World Bank)",
+          "seriesId": "WB_CA_GDP_DEU",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 4.4474
+        },
+        {
+          "date": "2024-12-31",
+          "frequency": "annual",
+          "name": "Current account balance (% of GDP), Spain (World Bank)",
+          "seriesId": "WB_CA_GDP_ESP",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 3.1833
+        },
+        {
+          "date": "2025-12-31",
+          "frequency": "annual",
+          "name": "Current account balance (% of GDP), Spain (World Bank)",
+          "seriesId": "WB_CA_GDP_ESP",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 2.9463
+        },
+        {
+          "date": "2024-12-31",
+          "frequency": "annual",
+          "name": "Current account balance (% of GDP), France (World Bank)",
+          "seriesId": "WB_CA_GDP_FRA",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": -0.3271
+        },
+        {
+          "date": "2025-12-31",
+          "frequency": "annual",
+          "name": "Current account balance (% of GDP), France (World Bank)",
+          "seriesId": "WB_CA_GDP_FRA",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": -0.3313
+        },
+        {
+          "date": "2024-12-31",
+          "frequency": "annual",
+          "name": "Current account balance (% of GDP), United Kingdom (World Bank)",
+          "seriesId": "WB_CA_GDP_GBR",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": -2.9506
+        },
+        {
+          "date": "2025-12-31",
+          "frequency": "annual",
+          "name": "Current account balance (% of GDP), United Kingdom (World Bank)",
+          "seriesId": "WB_CA_GDP_GBR",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": -3.1335
+        },
+        {
+          "date": "2024-12-31",
+          "frequency": "annual",
+          "name": "Current account balance (% of GDP), India (World Bank)",
+          "seriesId": "WB_CA_GDP_IND",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": -0.8513
+        },
+        {
+          "date": "2025-12-31",
+          "frequency": "annual",
+          "name": "Current account balance (% of GDP), India (World Bank)",
+          "seriesId": "WB_CA_GDP_IND",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": -0.5113
+        },
+        {
+          "date": "2024-12-31",
+          "frequency": "annual",
+          "name": "Current account balance (% of GDP), Italy (World Bank)",
+          "seriesId": "WB_CA_GDP_ITA",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 1.0977
+        },
+        {
+          "date": "2025-12-31",
+          "frequency": "annual",
+          "name": "Current account balance (% of GDP), Italy (World Bank)",
+          "seriesId": "WB_CA_GDP_ITA",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 1.1469
+        },
+        {
+          "date": "2024-12-31",
+          "frequency": "annual",
+          "name": "Current account balance (% of GDP), Japan (World Bank)",
+          "seriesId": "WB_CA_GDP_JPN",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 4.622
+        },
+        {
+          "date": "2025-12-31",
+          "frequency": "annual",
+          "name": "Current account balance (% of GDP), Japan (World Bank)",
+          "seriesId": "WB_CA_GDP_JPN",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 4.865
+        },
+        {
+          "date": "2024-12-31",
+          "frequency": "annual",
+          "name": "Current account balance (% of GDP), South Korea (World Bank)",
+          "seriesId": "WB_CA_GDP_KOR",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 5.3308
+        },
+        {
+          "date": "2025-12-31",
+          "frequency": "annual",
+          "name": "Current account balance (% of GDP), South Korea (World Bank)",
+          "seriesId": "WB_CA_GDP_KOR",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 6.5721
+        },
+        {
+          "date": "2024-12-31",
+          "frequency": "annual",
+          "name": "Current account balance (% of GDP), Mexico (World Bank)",
+          "seriesId": "WB_CA_GDP_MEX",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": -0.9173
+        },
+        {
+          "date": "2025-12-31",
+          "frequency": "annual",
+          "name": "Current account balance (% of GDP), Mexico (World Bank)",
+          "seriesId": "WB_CA_GDP_MEX",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": -0.5109
+        },
+        {
+          "date": "2024-12-31",
+          "frequency": "annual",
+          "name": "Current account balance (% of GDP), United States (World Bank)",
+          "seriesId": "WB_CA_GDP_USA",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": -4.0912
+        },
+        {
+          "date": "2025-12-31",
+          "frequency": "annual",
+          "name": "Current account balance (% of GDP), United States (World Bank)",
+          "seriesId": "WB_CA_GDP_USA",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": -3.8254
+        },
+        {
+          "date": "2024-12-31",
+          "frequency": "annual",
+          "name": "CPI inflation (annual %), Australia (World Bank)",
+          "seriesId": "WB_CPI_YOY_AUS",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 3.1666
+        },
+        {
+          "date": "2025-12-31",
+          "frequency": "annual",
+          "name": "CPI inflation (annual %), Australia (World Bank)",
+          "seriesId": "WB_CPI_YOY_AUS",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 2.874
+        },
+        {
+          "date": "2024-12-31",
+          "frequency": "annual",
+          "name": "CPI inflation (annual %), Brazil (World Bank)",
+          "seriesId": "WB_CPI_YOY_BRA",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 4.3675
+        },
+        {
+          "date": "2025-12-31",
+          "frequency": "annual",
+          "name": "CPI inflation (annual %), Brazil (World Bank)",
+          "seriesId": "WB_CPI_YOY_BRA",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 5.0168
+        },
+        {
+          "date": "2024-12-31",
+          "frequency": "annual",
+          "name": "CPI inflation (annual %), Canada (World Bank)",
+          "seriesId": "WB_CPI_YOY_CAN",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 2.3816
+        },
+        {
+          "date": "2025-12-31",
+          "frequency": "annual",
+          "name": "CPI inflation (annual %), Canada (World Bank)",
+          "seriesId": "WB_CPI_YOY_CAN",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 2.0723
+        },
+        {
+          "date": "2024-12-31",
+          "frequency": "annual",
+          "name": "CPI inflation (annual %), Switzerland (World Bank)",
+          "seriesId": "WB_CPI_YOY_CHE",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 1.0623
+        },
+        {
+          "date": "2025-12-31",
+          "frequency": "annual",
+          "name": "CPI inflation (annual %), Switzerland (World Bank)",
+          "seriesId": "WB_CPI_YOY_CHE",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 0.1544
+        },
+        {
+          "date": "2024-12-31",
+          "frequency": "annual",
+          "name": "CPI inflation (annual %), China (World Bank)",
+          "seriesId": "WB_CPI_YOY_CHN",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 0.2181
+        },
+        {
+          "date": "2025-12-31",
+          "frequency": "annual",
+          "name": "CPI inflation (annual %), China (World Bank)",
+          "seriesId": "WB_CPI_YOY_CHN",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 0.0596
+        },
+        {
+          "date": "2024-12-31",
+          "frequency": "annual",
+          "name": "CPI inflation (annual %), Germany (World Bank)",
+          "seriesId": "WB_CPI_YOY_DEU",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 2.2565
+        },
+        {
+          "date": "2025-12-31",
+          "frequency": "annual",
+          "name": "CPI inflation (annual %), Germany (World Bank)",
+          "seriesId": "WB_CPI_YOY_DEU",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 2.1718
+        },
+        {
+          "date": "2024-12-31",
+          "frequency": "annual",
+          "name": "CPI inflation (annual %), Spain (World Bank)",
+          "seriesId": "WB_CPI_YOY_ESP",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 2.7741
+        },
+        {
+          "date": "2025-12-31",
+          "frequency": "annual",
+          "name": "CPI inflation (annual %), Spain (World Bank)",
+          "seriesId": "WB_CPI_YOY_ESP",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 2.6733
+        },
+        {
+          "date": "2024-12-31",
+          "frequency": "annual",
+          "name": "CPI inflation (annual %), France (World Bank)",
+          "seriesId": "WB_CPI_YOY_FRA",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 1.9974
+        },
+        {
+          "date": "2025-12-31",
+          "frequency": "annual",
+          "name": "CPI inflation (annual %), France (World Bank)",
+          "seriesId": "WB_CPI_YOY_FRA",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 0.9438
+        },
+        {
+          "date": "2024-12-31",
+          "frequency": "annual",
+          "name": "CPI inflation (annual %), United Kingdom (World Bank)",
+          "seriesId": "WB_CPI_YOY_GBR",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 3.2716
+        },
+        {
+          "date": "2025-12-31",
+          "frequency": "annual",
+          "name": "CPI inflation (annual %), United Kingdom (World Bank)",
+          "seriesId": "WB_CPI_YOY_GBR",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 3.8831
+        },
+        {
+          "date": "2024-12-31",
+          "frequency": "annual",
+          "name": "CPI inflation (annual %), India (World Bank)",
+          "seriesId": "WB_CPI_YOY_IND",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 4.953
+        },
+        {
+          "date": "2025-12-31",
+          "frequency": "annual",
+          "name": "CPI inflation (annual %), India (World Bank)",
+          "seriesId": "WB_CPI_YOY_IND",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 2.3988
+        },
+        {
+          "date": "2024-12-31",
+          "frequency": "annual",
+          "name": "CPI inflation (annual %), Italy (World Bank)",
+          "seriesId": "WB_CPI_YOY_ITA",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 0.9824
+        },
+        {
+          "date": "2025-12-31",
+          "frequency": "annual",
+          "name": "CPI inflation (annual %), Italy (World Bank)",
+          "seriesId": "WB_CPI_YOY_ITA",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 1.5317
+        },
+        {
+          "date": "2024-12-31",
+          "frequency": "annual",
+          "name": "CPI inflation (annual %), Japan (World Bank)",
+          "seriesId": "WB_CPI_YOY_JPN",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 2.7385
+        },
+        {
+          "date": "2025-12-31",
+          "frequency": "annual",
+          "name": "CPI inflation (annual %), Japan (World Bank)",
+          "seriesId": "WB_CPI_YOY_JPN",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 3.1725
+        },
+        {
+          "date": "2024-12-31",
+          "frequency": "annual",
+          "name": "CPI inflation (annual %), South Korea (World Bank)",
+          "seriesId": "WB_CPI_YOY_KOR",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 2.3217
+        },
+        {
+          "date": "2025-12-31",
+          "frequency": "annual",
+          "name": "CPI inflation (annual %), South Korea (World Bank)",
+          "seriesId": "WB_CPI_YOY_KOR",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 2.1231
+        },
+        {
+          "date": "2024-12-31",
+          "frequency": "annual",
+          "name": "CPI inflation (annual %), Mexico (World Bank)",
+          "seriesId": "WB_CPI_YOY_MEX",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 4.7223
+        },
+        {
+          "date": "2025-12-31",
+          "frequency": "annual",
+          "name": "CPI inflation (annual %), Mexico (World Bank)",
+          "seriesId": "WB_CPI_YOY_MEX",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 3.8096
+        },
+        {
+          "date": "2024-12-31",
+          "frequency": "annual",
+          "name": "CPI inflation (annual %), United States (World Bank)",
+          "seriesId": "WB_CPI_YOY_USA",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 2.9495
+        },
+        {
+          "date": "2024-12-31",
+          "frequency": "annual",
+          "name": "Real GDP growth (annual %), Australia (World Bank)",
+          "seriesId": "WB_GDP_GROWTH_AUS",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 1.3734
+        },
+        {
+          "date": "2025-12-31",
+          "frequency": "annual",
+          "name": "Real GDP growth (annual %), Australia (World Bank)",
+          "seriesId": "WB_GDP_GROWTH_AUS",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 1.3504
+        },
+        {
+          "date": "2024-12-31",
+          "frequency": "annual",
+          "name": "Real GDP growth (annual %), Brazil (World Bank)",
+          "seriesId": "WB_GDP_GROWTH_BRA",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 3.4193
+        },
+        {
+          "date": "2025-12-31",
+          "frequency": "annual",
+          "name": "Real GDP growth (annual %), Brazil (World Bank)",
+          "seriesId": "WB_GDP_GROWTH_BRA",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 2.2857
+        },
+        {
+          "date": "2024-12-31",
+          "frequency": "annual",
+          "name": "Real GDP growth (annual %), Canada (World Bank)",
+          "seriesId": "WB_GDP_GROWTH_CAN",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 2.0463
+        },
+        {
+          "date": "2025-12-31",
+          "frequency": "annual",
+          "name": "Real GDP growth (annual %), Canada (World Bank)",
+          "seriesId": "WB_GDP_GROWTH_CAN",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 1.7427
+        },
+        {
+          "date": "2024-12-31",
+          "frequency": "annual",
+          "name": "Real GDP growth (annual %), Switzerland (World Bank)",
+          "seriesId": "WB_GDP_GROWTH_CHE",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 1.3903
+        },
+        {
+          "date": "2025-12-31",
+          "frequency": "annual",
+          "name": "Real GDP growth (annual %), Switzerland (World Bank)",
+          "seriesId": "WB_GDP_GROWTH_CHE",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 1.3001
+        },
+        {
+          "date": "2024-12-31",
+          "frequency": "annual",
+          "name": "Real GDP growth (annual %), China (World Bank)",
+          "seriesId": "WB_GDP_GROWTH_CHN",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 4.9583
+        },
+        {
+          "date": "2025-12-31",
+          "frequency": "annual",
+          "name": "Real GDP growth (annual %), China (World Bank)",
+          "seriesId": "WB_GDP_GROWTH_CHN",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 4.9599
+        },
+        {
+          "date": "2024-12-31",
+          "frequency": "annual",
+          "name": "Real GDP growth (annual %), Germany (World Bank)",
+          "seriesId": "WB_GDP_GROWTH_DEU",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": -0.4959
+        },
+        {
+          "date": "2025-12-31",
+          "frequency": "annual",
+          "name": "Real GDP growth (annual %), Germany (World Bank)",
+          "seriesId": "WB_GDP_GROWTH_DEU",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 0.2396
+        },
+        {
+          "date": "2024-12-31",
+          "frequency": "annual",
+          "name": "Real GDP growth (annual %), Spain (World Bank)",
+          "seriesId": "WB_GDP_GROWTH_ESP",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 3.4553
+        },
+        {
+          "date": "2025-12-31",
+          "frequency": "annual",
+          "name": "Real GDP growth (annual %), Spain (World Bank)",
+          "seriesId": "WB_GDP_GROWTH_ESP",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 2.825
+        },
+        {
+          "date": "2024-12-31",
+          "frequency": "annual",
+          "name": "Real GDP growth (annual %), France (World Bank)",
+          "seriesId": "WB_GDP_GROWTH_FRA",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 1.1905
+        },
+        {
+          "date": "2025-12-31",
+          "frequency": "annual",
+          "name": "Real GDP growth (annual %), France (World Bank)",
+          "seriesId": "WB_GDP_GROWTH_FRA",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 0.8409
+        },
+        {
+          "date": "2024-12-31",
+          "frequency": "annual",
+          "name": "Real GDP growth (annual %), United Kingdom (World Bank)",
+          "seriesId": "WB_GDP_GROWTH_GBR",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 1.0803
+        },
+        {
+          "date": "2025-12-31",
+          "frequency": "annual",
+          "name": "Real GDP growth (annual %), United Kingdom (World Bank)",
+          "seriesId": "WB_GDP_GROWTH_GBR",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 1.3884
+        },
+        {
+          "date": "2024-12-31",
+          "frequency": "annual",
+          "name": "Real GDP growth (annual %), India (World Bank)",
+          "seriesId": "WB_GDP_GROWTH_IND",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 7.0993
+        },
+        {
+          "date": "2025-12-31",
+          "frequency": "annual",
+          "name": "Real GDP growth (annual %), India (World Bank)",
+          "seriesId": "WB_GDP_GROWTH_IND",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 7.5667
+        },
+        {
+          "date": "2024-12-31",
+          "frequency": "annual",
+          "name": "Real GDP growth (annual %), Italy (World Bank)",
+          "seriesId": "WB_GDP_GROWTH_ITA",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 0.783
+        },
+        {
+          "date": "2025-12-31",
+          "frequency": "annual",
+          "name": "Real GDP growth (annual %), Italy (World Bank)",
+          "seriesId": "WB_GDP_GROWTH_ITA",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 0.5396
+        },
+        {
+          "date": "2024-12-31",
+          "frequency": "annual",
+          "name": "Real GDP growth (annual %), Japan (World Bank)",
+          "seriesId": "WB_GDP_GROWTH_JPN",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": -0.2401
+        },
+        {
+          "date": "2025-12-31",
+          "frequency": "annual",
+          "name": "Real GDP growth (annual %), Japan (World Bank)",
+          "seriesId": "WB_GDP_GROWTH_JPN",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 1.1931
+        },
+        {
+          "date": "2024-12-31",
+          "frequency": "annual",
+          "name": "Real GDP growth (annual %), South Korea (World Bank)",
+          "seriesId": "WB_GDP_GROWTH_KOR",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 2.0036
+        },
+        {
+          "date": "2025-12-31",
+          "frequency": "annual",
+          "name": "Real GDP growth (annual %), South Korea (World Bank)",
+          "seriesId": "WB_GDP_GROWTH_KOR",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 1.007
+        },
+        {
+          "date": "2024-12-31",
+          "frequency": "annual",
+          "name": "Real GDP growth (annual %), Mexico (World Bank)",
+          "seriesId": "WB_GDP_GROWTH_MEX",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 1.3506
+        },
+        {
+          "date": "2025-12-31",
+          "frequency": "annual",
+          "name": "Real GDP growth (annual %), Mexico (World Bank)",
+          "seriesId": "WB_GDP_GROWTH_MEX",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 0.5617
+        },
+        {
+          "date": "2024-12-31",
+          "frequency": "annual",
+          "name": "Real GDP growth (annual %), United States (World Bank)",
+          "seriesId": "WB_GDP_GROWTH_USA",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 2.7932
+        },
+        {
+          "date": "2025-12-31",
+          "frequency": "annual",
+          "name": "Real GDP growth (annual %), United States (World Bank)",
+          "seriesId": "WB_GDP_GROWTH_USA",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 2.1614
+        },
+        {
+          "date": "2024-12-31",
+          "frequency": "annual",
+          "name": "Unemployment rate (% of labor force), Australia (World Bank)",
+          "seriesId": "WB_UNEMP_AUS",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 3.942
+        },
+        {
+          "date": "2025-12-31",
+          "frequency": "annual",
+          "name": "Unemployment rate (% of labor force), Australia (World Bank)",
+          "seriesId": "WB_UNEMP_AUS",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 4.09
+        },
+        {
+          "date": "2024-12-31",
+          "frequency": "annual",
+          "name": "Unemployment rate (% of labor force), Brazil (World Bank)",
+          "seriesId": "WB_UNEMP_BRA",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 6.801
+        },
+        {
+          "date": "2025-12-31",
+          "frequency": "annual",
+          "name": "Unemployment rate (% of labor force), Brazil (World Bank)",
+          "seriesId": "WB_UNEMP_BRA",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 5.97
+        },
+        {
+          "date": "2024-12-31",
+          "frequency": "annual",
+          "name": "Unemployment rate (% of labor force), Canada (World Bank)",
+          "seriesId": "WB_UNEMP_CAN",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 6.351
+        },
+        {
+          "date": "2025-12-31",
+          "frequency": "annual",
+          "name": "Unemployment rate (% of labor force), Canada (World Bank)",
+          "seriesId": "WB_UNEMP_CAN",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 6.907
+        },
+        {
+          "date": "2024-12-31",
+          "frequency": "annual",
+          "name": "Unemployment rate (% of labor force), Switzerland (World Bank)",
+          "seriesId": "WB_UNEMP_CHE",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 4.343
+        },
+        {
+          "date": "2025-12-31",
+          "frequency": "annual",
+          "name": "Unemployment rate (% of labor force), Switzerland (World Bank)",
+          "seriesId": "WB_UNEMP_CHE",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 4.873
+        },
+        {
+          "date": "2024-12-31",
+          "frequency": "annual",
+          "name": "Unemployment rate (% of labor force), China (World Bank)",
+          "seriesId": "WB_UNEMP_CHN",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 4.59
+        },
+        {
+          "date": "2025-12-31",
+          "frequency": "annual",
+          "name": "Unemployment rate (% of labor force), China (World Bank)",
+          "seriesId": "WB_UNEMP_CHN",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 4.615
+        },
+        {
+          "date": "2024-12-31",
+          "frequency": "annual",
+          "name": "Unemployment rate (% of labor force), Germany (World Bank)",
+          "seriesId": "WB_UNEMP_DEU",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 3.4
+        },
+        {
+          "date": "2025-12-31",
+          "frequency": "annual",
+          "name": "Unemployment rate (% of labor force), Germany (World Bank)",
+          "seriesId": "WB_UNEMP_DEU",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 3.711
+        },
+        {
+          "date": "2024-12-31",
+          "frequency": "annual",
+          "name": "Unemployment rate (% of labor force), Spain (World Bank)",
+          "seriesId": "WB_UNEMP_ESP",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 11.4
+        },
+        {
+          "date": "2025-12-31",
+          "frequency": "annual",
+          "name": "Unemployment rate (% of labor force), Spain (World Bank)",
+          "seriesId": "WB_UNEMP_ESP",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 10.376
+        },
+        {
+          "date": "2024-12-31",
+          "frequency": "annual",
+          "name": "Unemployment rate (% of labor force), France (World Bank)",
+          "seriesId": "WB_UNEMP_FRA",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 7.4
+        },
+        {
+          "date": "2025-12-31",
+          "frequency": "annual",
+          "name": "Unemployment rate (% of labor force), France (World Bank)",
+          "seriesId": "WB_UNEMP_FRA",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 7.542
+        },
+        {
+          "date": "2024-12-31",
+          "frequency": "annual",
+          "name": "Unemployment rate (% of labor force), United Kingdom (World Bank)",
+          "seriesId": "WB_UNEMP_GBR",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 4.361
+        },
+        {
+          "date": "2025-12-31",
+          "frequency": "annual",
+          "name": "Unemployment rate (% of labor force), United Kingdom (World Bank)",
+          "seriesId": "WB_UNEMP_GBR",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 4.746
+        },
+        {
+          "date": "2024-12-31",
+          "frequency": "annual",
+          "name": "Unemployment rate (% of labor force), India (World Bank)",
+          "seriesId": "WB_UNEMP_IND",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 4.173
+        },
+        {
+          "date": "2025-12-31",
+          "frequency": "annual",
+          "name": "Unemployment rate (% of labor force), India (World Bank)",
+          "seriesId": "WB_UNEMP_IND",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 4.219
+        },
+        {
+          "date": "2024-12-31",
+          "frequency": "annual",
+          "name": "Unemployment rate (% of labor force), Italy (World Bank)",
+          "seriesId": "WB_UNEMP_ITA",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 6.5
+        },
+        {
+          "date": "2025-12-31",
+          "frequency": "annual",
+          "name": "Unemployment rate (% of labor force), Italy (World Bank)",
+          "seriesId": "WB_UNEMP_ITA",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 6.391
+        },
+        {
+          "date": "2024-12-31",
+          "frequency": "annual",
+          "name": "Unemployment rate (% of labor force), Japan (World Bank)",
+          "seriesId": "WB_UNEMP_JPN",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 2.5
+        },
+        {
+          "date": "2025-12-31",
+          "frequency": "annual",
+          "name": "Unemployment rate (% of labor force), Japan (World Bank)",
+          "seriesId": "WB_UNEMP_JPN",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 2.451
+        },
+        {
+          "date": "2024-12-31",
+          "frequency": "annual",
+          "name": "Unemployment rate (% of labor force), South Korea (World Bank)",
+          "seriesId": "WB_UNEMP_KOR",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 2.784
+        },
+        {
+          "date": "2025-12-31",
+          "frequency": "annual",
+          "name": "Unemployment rate (% of labor force), South Korea (World Bank)",
+          "seriesId": "WB_UNEMP_KOR",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 2.683
+        },
+        {
+          "date": "2024-12-31",
+          "frequency": "annual",
+          "name": "Unemployment rate (% of labor force), Mexico (World Bank)",
+          "seriesId": "WB_UNEMP_MEX",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 2.678
+        },
+        {
+          "date": "2025-12-31",
+          "frequency": "annual",
+          "name": "Unemployment rate (% of labor force), Mexico (World Bank)",
+          "seriesId": "WB_UNEMP_MEX",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 2.673
+        },
+        {
+          "date": "2024-12-31",
+          "frequency": "annual",
+          "name": "Unemployment rate (% of labor force), United States (World Bank)",
+          "seriesId": "WB_UNEMP_USA",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 4.022
+        },
+        {
+          "date": "2025-12-31",
+          "frequency": "annual",
+          "name": "Unemployment rate (% of labor force), United States (World Bank)",
+          "seriesId": "WB_UNEMP_USA",
+          "source": "worldbank",
+          "unit": "percent",
+          "value": 4.198
+        }
+      ]
+    }
+  ],
+  "warnings": []
+}

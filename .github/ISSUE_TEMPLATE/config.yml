@@ -1,7 +1,7 @@
 blank_issues_enabled: false
 contact_links:
   - name: Report a security vulnerability
-    url: https://github.com/jeffscottward/darkfactory/security/advisories/new
+    url: https://github.com/jeffscottward/vertex-research-public/security/advisories/new
     about: Send vulnerability details privately through GitHub Security Advisories.
   - name: Support guidance
     url: https://github.com/jeffscottward/darkfactory/blob/main/SUPPORT.md

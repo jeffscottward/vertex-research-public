@@ -20,10 +20,9 @@ import {
   PnlChart,
   StopLadders,
 } from "./portfolio-monitor-charts.tsx";
+import { type ApiFailure, describeApiFailure } from "./api-failure.ts";
 import {
   createBrowserPortfolioMonitorGateway,
-  describePortfolioMonitorFailure,
-  type PortfolioMonitorFailure,
   type PortfolioMonitorGateway,
 } from "./portfolio-monitor-client.ts";
 import { usePositionActions } from "./position-actions.tsx";
@@ -33,15 +32,16 @@ import {
   PNL_TONE_CLASS,
   REFRESH_INTERVALS,
   accountBadge,
+  accountDataWithheld,
   ageSeconds,
   clock,
   completedToday,
-  isGatewayLive,
   isOptionPosition,
   failureVisible,
   modeConfirmedText,
   monitorHealth,
   normalizeInterval,
+  roundHandleFailureText,
   summaryStats,
   type Health,
   type MonitorSection,
@@ -95,7 +95,7 @@ type PositionActionCell = (
   positions: readonly PortfolioMonitorPosition[]
 ) => ReactNode;
 
-const NOT_CONFIGURED_FAILURE: PortfolioMonitorFailure = Object.freeze({
+const NOT_CONFIGURED_FAILURE: ApiFailure = Object.freeze({
   kind: "not-configured",
   code: "NOT_CONFIGURED",
   message: "VERTEX_PORTFOLIO_URL is not set on this server",
@@ -110,7 +110,7 @@ const TERMINAL_FAILURES: Readonly<Partial<Record<string, true>>> = {
 
 type Feed = Readonly<{
   snapshot: PortfolioMonitorOutput | null;
-  failure: PortfolioMonitorFailure | null;
+  failure: ApiFailure | null;
   fetchedAt: number | null;
   // Time of the first failure since the last success; null while requests succeed.
   failingSince: number | null;
@@ -153,7 +153,7 @@ export const useSnapshotFeed = (
   intervalS: number,
   reloadKey: number,
   enabled: boolean,
-  notConfigured: PortfolioMonitorFailure = NOT_CONFIGURED_FAILURE
+  notConfigured: ApiFailure = NOT_CONFIGURED_FAILURE
 ): Feed => {
   const [feed, setFeed] = useState<Feed>({
     snapshot: null,
@@ -173,7 +173,7 @@ export const useSnapshotFeed = (
     let retried = false;
     // A terminal failure stops polling; a transient one gets one quick retry per failure run.
     const onFailure = (error: unknown): void => {
-      const failure = describePortfolioMonitorFailure(error);
+      const failure = describeApiFailure(error);
       if (TERMINAL_FAILURES[failure.kind]) {
         stopped = true;
         window.clearInterval(timer);
@@ -228,7 +228,9 @@ const ROUND_HANDLE_INTERVAL_MS = 60_000;
 
 type RoundHandleFeed = Readonly<{
   flags: RoundHandleFlags | null;
-  failed: boolean;
+  // The last failed check and when it failed; null after a check succeeds.
+  failure: ApiFailure | null;
+  failedAt: number | null;
 }>;
 
 // Polls the round-number check once a minute while Orders & stops is open, when the source has it.
@@ -238,7 +240,8 @@ const useRoundHandles = (
 ): RoundHandleFeed => {
   const [feed, setFeed] = useState<RoundHandleFeed>({
     flags: null,
-    failed: false,
+    failure: null,
+    failedAt: null,
   });
   const read = gateway.roundHandles;
   useEffect(() => {
@@ -248,9 +251,18 @@ const useRoundHandles = (
       try {
         const check = await read();
         if (alive)
-          setFeed({ flags: roundHandleFlags(check.flags), failed: false });
-      } catch {
-        if (alive) setFeed({ flags: null, failed: true });
+          setFeed({
+            flags: roundHandleFlags(check.flags),
+            failure: null,
+            failedAt: null,
+          });
+      } catch (error) {
+        if (alive)
+          setFeed({
+            flags: null,
+            failure: describeApiFailure(error),
+            failedAt: Date.now(),
+          });
       }
     };
     void load();
@@ -280,22 +292,21 @@ const StatSub = ({ text }: { readonly text: string }) => (
   <dd className="text-muted-foreground text-xs tabular-nums">{text}</dd>
 );
 
+// CollapsibleSummary is the sole bordered surface: the stat cells have no inner border.
 const SummaryGrid = ({
   snapshot,
+  nowMs,
 }: {
   readonly snapshot: PortfolioMonitorOutput;
+  readonly nowMs: number;
 }) => (
   <dl
     aria-label="Account summary"
-    className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6"
+    className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3 lg:grid-cols-6"
   >
-    {summaryStats(snapshot).map((stat) => {
+    {summaryStats(snapshot, nowMs).map((stat) => {
       return (
-        <div
-          className="min-w-0 rounded-md border border-border bg-surface p-3"
-          data-stat={stat.key}
-          key={stat.key}
-        >
+        <div className="min-w-0" data-stat={stat.key} key={stat.key}>
           <dt className="text-muted-foreground text-xs">{stat.label}</dt>
           <dd
             className={cn(
@@ -320,7 +331,7 @@ const MessageList = ({
   if (messages.length === 0) return null;
   return (
     <details
-      className="rounded-md border border-border px-3 text-muted-foreground text-xs"
+      className="border-border border-t pt-2 text-muted-foreground text-xs"
       data-api-messages="true"
     >
       <summary className="flex min-h-11 cursor-pointer items-center font-semibold text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
@@ -348,7 +359,7 @@ export const Banner = ({
   snapshot,
 }: {
   readonly age: number | null;
-  readonly failure: PortfolioMonitorFailure | null;
+  readonly failure: ApiFailure | null;
   readonly fetchedAt: number | null;
   readonly health: Health;
   readonly nowMs: number;
@@ -374,7 +385,7 @@ export const Banner = ({
       ? `Updating: the last request did not complete, so the page is retrying. Values below are from ${clock(fetchedAt)}.`
       : health.key === "stale"
         ? age === null
-          ? "The IBKR data time is unknown."
+          ? `IBKR sent no data time in the snapshot fetched at ${clock(fetchedAt)}, so its age cannot be checked.`
           : `The IBKR data is ${Math.round(age)} s old.`
         : `${health.label}.${confirmed === null ? "" : ` ${confirmed}.`}`;
   const lastError =
@@ -394,7 +405,7 @@ export const Banner = ({
 const LoadingState = () => (
   <div
     aria-busy="true"
-    className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6"
+    className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3 lg:grid-cols-6"
     data-monitor-state="loading"
     role="status"
   >
@@ -409,7 +420,7 @@ export const FailureState = ({
   failure,
   onRetry,
 }: {
-  readonly failure: PortfolioMonitorFailure;
+  readonly failure: ApiFailure;
   readonly onRetry: () => void;
 }) => {
   const notConfigured = failure.kind === "not-configured";
@@ -452,44 +463,44 @@ export const ForbiddenState = () => (
 // Orders & stops: the round-number check polls only while this tab is open (mounted).
 const OrdersStopsSection = ({
   gateway,
-  live,
+  withheld,
   nowMs,
   snapshot,
 }: {
   readonly gateway: PortfolioMonitorGateway;
-  readonly live: boolean;
+  readonly withheld: string | null;
   readonly nowMs: number;
   readonly snapshot: PortfolioMonitorOutput;
 }) => {
   const handles = useRoundHandles(gateway, true);
   return (
     <div className="space-y-8">
-      {handles.failed ? (
+      {handles.failure === null ? null : (
         <p
           className="text-muted-foreground text-xs"
-          data-round-handle-state="unavailable"
+          data-round-handle-state="failed"
         >
-          Round-number check unavailable. Order prices are not flagged.
+          {roundHandleFailureText(handles.failure, handles.failedAt)}
         </p>
-      ) : null}
+      )}
       <OrdersTable
         empty="No open orders."
         handles={handles.flags ?? undefined}
-        live={live}
+        withheld={withheld}
         orders={snapshot.orders}
         title="Open orders"
         titleId="pm-open-orders-title"
       />
       <StopLadders
-        live={live}
+        withheld={withheld}
         orders={snapshot.orders}
         positions={snapshot.positions}
       />
-      <ExecutionsTable executions={snapshot.executions} live={live} />
+      <ExecutionsTable executions={snapshot.executions} withheld={withheld} />
       <OrdersTable
         completed
         empty="No completed or cancelled orders today."
-        live={live}
+        withheld={withheld}
         orders={completedToday(snapshot.completed, new Date(nowMs))}
         title="Completed / cancelled today"
         titleId="pm-completed-title"
@@ -511,26 +522,28 @@ const SectionBody = ({
   readonly section: MonitorSection;
   readonly snapshot: PortfolioMonitorOutput;
 }) => {
-  const live = isGatewayLive(snapshot);
+  // Why the lists are not shown (cause, since when, what happens next); null for a live book.
+  const withheld = accountDataWithheld(snapshot, nowMs);
   switch (section) {
     case "orders-stops": {
       return (
         <OrdersStopsSection
           gateway={gateway}
-          live={live}
+          withheld={withheld}
           nowMs={nowMs}
           snapshot={snapshot}
         />
       );
     }
     case "pnl": {
-      return <PnlChart positions={snapshot.positions} />;
+      return <PnlChart positions={snapshot.positions} withheld={withheld} />;
     }
     case "allocation": {
       return (
         <AllocationChart
           nlv={snapshot.summary.netLiquidation}
           positions={snapshot.positions}
+          withheld={withheld}
         />
       );
     }
@@ -538,7 +551,7 @@ const SectionBody = ({
       return (
         <PositionsPanel
           empty="No option positions."
-          live={live}
+          withheld={withheld}
           actions={actions}
           positions={snapshot.positions.filter(isOptionPosition)}
           title="Option positions"
@@ -549,7 +562,7 @@ const SectionBody = ({
       return (
         <PositionsPanel
           actions={actions}
-          live={live}
+          withheld={withheld}
           positions={snapshot.positions}
         />
       );
@@ -603,7 +616,8 @@ export const AccountModeAlert = ({
   );
 };
 
-// Read-only IBKR monitor. It polls portfolioMonitor.snapshot and never sends anything to IBKR.
+// IBKR monitor. It polls portfolioMonitor.snapshot, a read-only feed. With an ordersGateway it also
+// shows Close / Buy / Sell per position; an order is sent only after its confirm dialog.
 // Layout (owner 2026-11-04): status line -> alerts -> collapsible Summary (account KPIs) ->
 // sticky tab bar (sections, then the page's extra views) -> tab content. The tab is in ?tab=.
 export const PortfolioMonitor = ({
@@ -649,7 +663,13 @@ export const PortfolioMonitor = ({
   });
   const age =
     snapshot === null ? null : ageSeconds(snapshot.status.dataAsOf, nowMs);
-  const freshness = `Data as of ${clock(snapshot?.status.dataAsOf)}${age === null ? "" : ` (${Math.round(age)} s ago)`} · fetched ${clock(fetchedAt)}`;
+  const dataClock = clock(snapshot?.status.dataAsOf, "");
+  const dataText =
+    dataClock === "" ? "IBKR sent no data time" : `Data as of ${dataClock}`;
+  const freshness =
+    snapshot === null || fetchedAt === null
+      ? "No snapshot received yet"
+      : `${dataText}${age === null ? "" : ` (${Math.round(age)} s ago)`} · fetched ${clock(fetchedAt)}`;
   const retry = () => setReloadKey((key) => key + 1);
 
   // Alerts stay outside the summary, so folding it never hides a problem.
@@ -762,7 +782,7 @@ export const PortfolioMonitor = ({
               </p>
             )
           ) : (
-            <SummaryGrid snapshot={snapshot} />
+            <SummaryGrid nowMs={nowMs} snapshot={snapshot} />
           )}
           <p className="text-muted-foreground text-xs" role="note">
             {orderActions === null ? READ_ONLY_NOTICE : ORDER_ACTIONS_NOTICE}

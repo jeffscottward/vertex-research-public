@@ -21,6 +21,8 @@ interface Job {
   "continue-on-error"?: unknown;
   if?: string;
   name?: string;
+  needs?: string | string[];
+  permissions?: unknown;
   "runs-on"?: unknown;
   steps?: Step[];
   strategy?: { matrix?: Record<string, unknown> };
@@ -52,6 +54,30 @@ const triggers = (on: unknown): string[] => {
   if (typeof on === "string") return [on];
   if (Array.isArray(on)) return on.map(String);
   return Object.keys(on as Record<string, unknown>);
+};
+
+// A Python CI script: a shell script in scripts/ci/ with "python" in its file name.
+const pythonScript = /scripts\/ci\/[\w-]*python[\w-]*\.sh/u;
+// The indexes of the steps that run a Python CI script without an earlier Python
+// setup step in the same job: actions/setup-python, no condition, a version input,
+// and the action's default update of PATH (the scripts find the interpreter there).
+const pythonScriptStepsWithoutSetup = (jobSteps: Step[]): number[] => {
+  return jobSteps.flatMap((step, index) => {
+    if (!pythonScript.test(step.run ?? "")) return [];
+    const ready = jobSteps.slice(0, index).some((earlier) => {
+      const version =
+        earlier.with?.["python-version"] ??
+        earlier.with?.["python-version-file"];
+      return (
+        earlier.uses?.startsWith("actions/setup-python@") === true &&
+        earlier.if === undefined &&
+        typeof version === "string" &&
+        version !== "" &&
+        earlier.with?.["update-environment"] === undefined
+      );
+    });
+    return ready ? [] : [index];
+  });
 };
 
 describe("GitHub workflow invariants", () => {
@@ -150,6 +176,63 @@ describe("GitHub workflow invariants", () => {
     }
   });
 
+  // Card vertex-ci-python312-missing (2026-11-18): the Python CI scripts need one
+  // CPython version, and a runner image may lack it (the ubuntu-latest label moved
+  // to an image without it, and every run failed). A job that runs one of these
+  // scripts sets up Python itself, in an earlier step that always runs. The script
+  // path is step text that this file needs on purpose: it is how a job shows the
+  // need. The version is not repeated here; the scripts check it when they run.
+  it("sets up Python before every Python CI script", () => {
+    const scriptSteps = steps.filter(({ step }) => {
+      return pythonScript.test(step.run ?? "");
+    });
+    expect(scriptSteps.length).toBeGreaterThan(0);
+    for (const { file, id, job } of jobs) {
+      expect(
+        pythonScriptStepsWithoutSetup(job.steps ?? []),
+        `${file}#${id}`
+      ).toEqual([]);
+    }
+  });
+
+  it("rejects a missing, late, conditional or versionless Python setup step", () => {
+    const script: Step = { run: "bash scripts/ci/test-python.sh venv" };
+    const setup: Step = {
+      uses: "actions/setup-python@0",
+      with: { "python-version": "3.x" },
+    };
+    const fromFile: Step = {
+      ...setup,
+      with: { "python-version-file": ".python-version" },
+    };
+    expect(pythonScriptStepsWithoutSetup([setup, script])).toEqual([]);
+    expect(pythonScriptStepsWithoutSetup([fromFile, script])).toEqual([]);
+    expect(pythonScriptStepsWithoutSetup([script])).toEqual([0]);
+    expect(pythonScriptStepsWithoutSetup([script, setup])).toEqual([0]);
+    expect(
+      pythonScriptStepsWithoutSetup([{ ...setup, if: "always()" }, script])
+    ).toEqual([1]);
+    expect(
+      pythonScriptStepsWithoutSetup([{ ...setup, with: {} }, script])
+    ).toEqual([1]);
+    // YAML reads an unquoted version as a number (3.10 becomes 3.1).
+    expect(
+      pythonScriptStepsWithoutSetup([
+        { ...setup, with: { "python-version": 3.1 } },
+        script,
+      ])
+    ).toEqual([1]);
+    expect(
+      pythonScriptStepsWithoutSetup([
+        {
+          ...setup,
+          with: { "python-version": "3.x", "update-environment": false },
+        },
+        script,
+      ])
+    ).toEqual([1]);
+  });
+
   it("runs exactly the four CI verification lanes", () => {
     const ci = workflows.find(({ file }) => file === "ci.yml")!;
     const lanes = Object.values(ci.workflow.jobs).flatMap(
@@ -163,6 +246,18 @@ describe("GitHub workflow invariants", () => {
       "coverage",
       "integration",
     ]);
+  });
+
+  // Card vertex-agent-review-enforcement: the review and owner-decision lines are
+  // part of the single required check.
+  it("makes ci-gate require the merge-conditions job", () => {
+    const ci = workflows.find(({ file }) => file === "ci.yml")!;
+    expect(ci.workflow.jobs["ci-gate"]?.needs).toContain("merge-conditions");
+    expect(ci.text).toContain('"${MERGE_CONDITIONS}" == success');
+    // The base copy of the gate runs, not the PR's.
+    return expect(ci.text).toContain(
+      'git show "${BASE_SHA}:scripts/ci/merge-conditions.ts"'
+    );
   });
 
   // Owner 2026-11-01: PR runs and non-live-line push runs replace older runs of the
@@ -188,7 +283,7 @@ describe("GitHub workflow invariants", () => {
   // Owner 2026-11-11 (card vertex-code-stewardship): the template init acceptance shard
   // is the longest job. It runs on the nightly run and when the changes job plans it
   // (scripts/ci/ci-changes.sh); the coverage lane then requires its report.
-  it("runs the acceptance shard nightly and only when the changes job plans it", () => {
+  it("runs the acceptance shard nightly and only when the changes job plans it", async () => {
     const ci = workflows.find(({ file }) => file === "ci.yml")!;
     const on = ci.workflow.on as Record<string, unknown>;
     expect(on["schedule"]).toEqual([{ cron: expect.any(String) }]);
@@ -208,6 +303,8 @@ describe("GitHub workflow invariants", () => {
     >;
     expect(ciJobs["changes"]!.outputs).toMatchObject({
       acceptance: "${{ steps.plan.outputs.acceptance }}",
+      debate: "${{ steps.plan.outputs.debate }}",
+      shard_reports: "${{ steps.plan.outputs.shard_reports }}",
       skip_shards: "${{ steps.plan.outputs.skip_shards }}",
     });
     const matrix = ciJobs["coverage-shards"]!.strategy?.matrix;
@@ -215,13 +312,21 @@ describe("GitHub workflow invariants", () => {
     expect(matrix?.["exclude"]).toBe(
       "${{ fromJSON(needs.changes.outputs.skip_shards) }}"
     );
-    // The merge counts the reports against the plan: 12 hashed shards plus the
-    // named shards, plus the acceptance shard when it is planned.
-    return expect(
+    expect(matrix?.["shard"]).toContain("debate-five-turn");
+    // The merge counts the reports against the plan. The changes job counts the
+    // planned shards: 12 hashed shards plus the named shards that always run,
+    // plus the acceptance and debate-five-turn shards when they are planned.
+    expect(
       ciJobs["verification-coverage"]!.steps?.map((step) => step.env)
     ).toContainEqual({
-      EXPECTED: `\${{ needs.changes.outputs.acceptance == 'true' && ${12 + NAMED_SHARDS.length} || ${11 + NAMED_SHARDS.length} }}`,
+      EXPECTED: "${{ needs.changes.outputs.shard_reports }}",
     });
+    const alwaysNamed = NAMED_SHARDS.filter(
+      (name) => name !== "acceptance" && name !== "debate-five-turn"
+    );
+    return expect(
+      await readFile(new URL("ci-changes.sh", import.meta.url), "utf8")
+    ).toContain(`BASE_SHARD_REPORTS=${12 + alwaysNamed.length}\n`);
   });
 
   // Card orochi-impl: every named coverage shard of scripts/lib/coverage-lane.ts
@@ -294,11 +399,12 @@ describe("GitHub workflow invariants", () => {
   });
 
   // Card vertex-ci-draft-ready-race (PR #84): the draft flag in the event can be
-  // stale, so the changes job reports the draft state it read from GitHub. The gate
-  // is the required "ci-gate" check when the event says ready, or when the changes
-  // job answered "not a draft". A draft run that was cancelled before the changes
-  // job answered stays "ci-gate (draft)".
-  it("names the gate from the draft state that the changes job read", () => {
+  // stale. Card vertex-agent-review-enforcement: the merge-conditions job reads the
+  // live draft state from GitHub and reports enforced=true only when it checked a
+  // ready PR; only then does a pull request run report the required "ci-gate". A
+  // manual run never checks the merge conditions and reports "ci-gate (manual)".
+  // A run whose changes job planned lanes for a draft stays "ci-gate (draft)" too.
+  it("names the gate from the merge-conditions job's enforced output", () => {
     const ci = workflows.find(({ file }) => file === "ci.yml")!;
     const ciJobs = ci.workflow.jobs as Record<
       string,
@@ -307,12 +413,93 @@ describe("GitHub workflow invariants", () => {
     expect(ciJobs["changes"]!.outputs?.["draft"]).toBe(
       "${{ steps.plan.outputs.draft }}"
     );
+    expect(ciJobs["merge-conditions"]!.outputs?.["enforced"]).toBe(
+      "${{ steps.check.outputs.enforced }}"
+    );
     return expect(ciJobs["ci-gate"]!.name).toBe(
-      "${{ github.event.pull_request.draft && needs.changes.outputs.draft != 'false' && 'ci-gate (draft)' || 'ci-gate' }}"
+      "${{ github.event_name == 'workflow_dispatch' && 'ci-gate (manual)' || github.event_name == 'pull_request' && (needs.merge-conditions.outputs.enforced != 'true' || github.event.pull_request.draft && needs.changes.outputs.draft != 'false') && 'ci-gate (draft)' || 'ci-gate' }}"
     );
   });
 
-  return it("keeps the job names that required status checks reference", () => {
+  // CI copies the two gate files alone from the base commit, so they may import
+  // only node: builtins and each other.
+  it("keeps the merge-conditions gate self-contained", async () => {
+    for (const file of ["../merge-conditions.ts", "merge-conditions.ts"]) {
+      const text = await readFile(new URL(file, import.meta.url), "utf8");
+      const imports = [...text.matchAll(/from "([^"]+)"/g)].map((m) => m[1]);
+      for (const spec of imports) {
+        expect(
+          spec === "./ci/merge-conditions.ts" || spec?.startsWith("node:"),
+          `${file}: ${spec}`
+        ).toBe(true);
+      }
+    }
+  });
+
+  // Card vertex-ci-runner-image-canary (2026-11-20): on 2026-11-17 GitHub moved the label
+  // ubuntu-latest to a new Ubuntu release, and ci-gate failed on every pull request with no
+  // repository change. Every job names an explicit release label. The primary label is the label
+  // of ci-gate. The exceptions, with their reasons:
+  // - scorecard.yml#scorecard: ubuntu-latest, because the Scorecard results API checks this
+  //   job's label against its own list of Ubuntu labels (comment in scorecard.yml).
+  // - runner-image-canary.yml: ubuntu-latest on purpose; it reports when that label moves.
+  const canaryFile = "runner-image-canary.yml";
+  const labelExceptions: readonly string[] = ["scorecard.yml#scorecard"];
+  const explicitRelease = /^ubuntu-(\d{2})\.(\d{2})$/u;
+  const primaryLabel = jobs.find(
+    ({ file, id }) => file === "ci.yml" && id === "ci-gate"
+  )?.job["runs-on"];
+
+  it("runs every job on the primary Ubuntu release label of ci-gate", () => {
+    expect(primaryLabel).toMatch(explicitRelease);
+    for (const { file, id, job } of jobs) {
+      if (file === canaryFile || labelExceptions.includes(`${file}#${id}`))
+        continue;
+      expect(job["runs-on"], `${file}#${id}`).toBe(primaryLabel);
+    }
+  });
+
+  it("keeps each runner label exception in use and never newer than the primary label", () => {
+    const release = (label: unknown): number => {
+      const match = explicitRelease.exec(String(label));
+      return match ? Number(match[1]) * 100 + Number(match[2]) : Number.NaN;
+    };
+    for (const key of labelExceptions) {
+      const exception = jobs.find(({ file, id }) => `${file}#${id}` === key);
+      expect(
+        exception,
+        `${key} is listed but no such job exists`
+      ).toBeDefined();
+      const label = exception?.job["runs-on"];
+      expect(
+        label,
+        `${key} uses the primary label now: remove it from the exceptions`
+      ).not.toBe(primaryLabel);
+      if (label !== "ubuntu-latest") {
+        expect(release(label), key).toBeLessThan(release(primaryLabel));
+      }
+    }
+  });
+
+  it("keeps the runner image canary out of the required path and read-only", () => {
+    const canary = workflows.find(({ file }) => file === canaryFile);
+    expect(canary).toBeDefined();
+    expect(triggers(canary?.workflow.on).sort()).toEqual([
+      "schedule",
+      "workflow_dispatch",
+    ]);
+    expect(canary?.workflow.permissions).toEqual({});
+    for (const [id, job] of Object.entries(canary?.workflow.jobs ?? {})) {
+      expect(job["runs-on"], id).toBe("ubuntu-latest");
+      expect(job.permissions, id).toEqual({ contents: "read" });
+    }
+  });
+
+  // Live Vertex branch protection requires only strict `ci-gate` (pinned above).
+  // These job names remain pinned as stable verification and security workflow
+  // names (and match the upstream DarkFactory template's required checks), not
+  // required checks on `vertex/rebuild-darkfactory-20260921`.
+  return it("keeps stable verification and security workflow job names", () => {
     const names = jobs.map(({ job }) => job.name);
     return expect(names).toEqual(
       expect.arrayContaining([

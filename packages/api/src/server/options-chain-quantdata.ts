@@ -1,19 +1,24 @@
 // Quant Data adapter of the options chain (OptionsAnalyticsSource), the first source of the
 // chain: per contract of every listed expiry, IV and delta from term-structure (with the
-// underlying price), and open interest and flow from the order-flow prints of the last 24 hours
-// (the first provider page; more pages are reported, not read). It has no live bid and ask: a
-// print carries the bid and ask at the time of a past trade, and that is never shown as a quote.
-// Both requests are built by quantDataRequests (options-analytics.ts), so the chain and the
-// /charts analytics share the cached answers and the provider quota. One failed request does
-// not hide the other. Read-only.
+// underlying price), and flow from the order-flow prints of the last 24 hours (the first
+// provider page; more pages are reported, not read). The open interest on the newest print of
+// a contract is also read, but the chain takes Yahoo's open interest first, and a print value
+// of 0 is read as not reported (OPTIONS_CHAIN_PRIORITY.openInterest in options-chain-merge.ts).
+// It has no live bid and ask: a print carries the bid and ask at the time of a past trade, and
+// that is never shown as a quote. Both requests are built by quantDataRequests
+// (options-analytics.ts), so the chain and the /charts analytics share the cached answers and
+// the provider quota. One failed request does not hide the other. Read-only.
 
 import { z } from "zod";
-
-import { OPTIONS_CHAIN_FLOW_HOURS } from "../options-chain-merge.ts";
 import type { OptionRight } from "../options-chain-greeks.ts";
+import { OPTIONS_CHAIN_FLOW_HOURS } from "../options-chain-merge.ts";
 import { newYorkDate } from "./gex-context.ts";
 import { quantDataRequests, quantDataStockPrice } from "./options-analytics.ts";
-import { parseChain, parseFlow } from "./options-analytics-engine.ts";
+import {
+  isCountedPrint,
+  parseChain,
+  parseFlow,
+} from "./options-analytics-engine.ts";
 import {
   type OptionsAnalyticsRow,
   type OptionsAnalyticsSource,
@@ -32,12 +37,12 @@ const PrintOpenInterestSchema = z.object({
 
 interface Tally {
   expiry: string;
-  right: OptionRight;
-  strike: number;
   flow: { premium: number; trades: number; volume: number };
   openInterest: number | null;
   // Trade time (ms) of the print `openInterest` came from.
   openInterestAt: number;
+  right: OptionRight;
+  strike: number;
 }
 
 const contractKey = (
@@ -68,14 +73,9 @@ const flowByContract = (
   const tallies = new Map<string, Tally>();
   for (const raw of Array.isArray(data) ? data : []) {
     const [print] = parseFlow([raw], symbol);
-    // The chain contract has no negative premium and no strike of zero or less.
-    if (
-      print === undefined ||
-      print.expiry < today ||
-      print.premium < 0 ||
-      print.strike <= 0
-    )
-      continue;
+    // The same prints as the strike profiles: no negative premium, no strike of zero or less,
+    // no expired contract.
+    if (print === undefined || !isCountedPrint(print, today)) continue;
     const key = contractKey(print.expiry, print.right, print.strike);
     const tally = tallies.get(key) ?? {
       expiry: print.expiry,
@@ -90,9 +90,14 @@ const flowByContract = (
     tally.flow.volume += print.size;
     const openInterest = PrintOpenInterestSchema.safeParse(raw);
     const at = Date.parse(print.time);
-    // The newest print that carries an open interest wins.
+    // The newest print that carries an open interest wins. A count of 0 is read as not
+    // reported: Quant Data sends 0 on the prints of contracts that have open interest (numbers
+    // in docs/data-sources-and-platform-roles.md, "Options chain on /stock/<SYMBOL>"). When
+    // the newest value is 0, an older print's value does not come back: it can be the number
+    // of the day before.
     if (openInterest.success && at >= tally.openInterestAt) {
-      tally.openInterest = Math.trunc(openInterest.data.openInterest);
+      const count = Math.trunc(openInterest.data.openInterest);
+      tally.openInterest = count === 0 ? null : count;
       tally.openInterestAt = at;
     }
     tallies.set(key, tally);
@@ -125,6 +130,16 @@ const FLOW_FIRST_PAGE_WARNING =
 const failureMessage = (result: QuantDataResult): string | null =>
   result.ok ? null : result.message;
 
+const prioritizedFailureMessage = (
+  primary: QuantDataResult,
+  secondary: QuantDataResult
+): string | null => {
+  if (!primary.ok && primary.reason === "auth_failed") return primary.message;
+  if (!secondary.ok && secondary.reason === "auth_failed")
+    return secondary.message;
+  return failureMessage(primary) ?? failureMessage(secondary);
+};
+
 /**
  * Quant Data analytics per contract of every expiry through the shared client. `now` is the
  * request clock. Expiry dates follow the New York market day, as in the analytics: expiries
@@ -144,8 +159,14 @@ export const createQuantDataOptionsSource = (
     );
     const chainResult = await requests.termStructure();
     const flowResult = await requests.orderFlow();
-    if (!(chainResult.ok || flowResult.ok))
-      throw new OptionsChainSourceError("UNAVAILABLE", chainResult.message);
+    if (!(chainResult.ok || flowResult.ok)) {
+      const message =
+        flowResult.reason === "auth_failed" &&
+        chainResult.reason !== "auth_failed"
+          ? flowResult.message
+          : chainResult.message;
+      throw new OptionsChainSourceError("UNAVAILABLE", message);
+    }
     const today = newYorkDate(at);
     const contracts = chainResult.ok
       ? chainRows(chainResult.data, today)
@@ -179,8 +200,7 @@ export const createQuantDataOptionsSource = (
       rows,
       spot: quantDataStockPrice(chainResult),
       warning:
-        failureMessage(chainResult) ??
-        failureMessage(flowResult) ??
+        prioritizedFailureMessage(chainResult, flowResult) ??
         (flowFirstPageOnly ? FLOW_FIRST_PAGE_WARNING : null),
     };
   },

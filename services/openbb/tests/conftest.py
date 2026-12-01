@@ -75,10 +75,14 @@ def run(
     env: dict[str, str] | None = None,
     delay_s: float = 0.0,
     now: datetime | None = None,
+    state: Any = None,
 ) -> Result:
     out, err = io.StringIO(), io.StringIO()
     up = ReplayUpstream(calls or [], delay_s=delay_s)
-    code = cli.run(argv, env=env if env is not None else {}, up=up, today=today, now=now, stdout=out, stderr=err)
+    stdin = io.StringIO(json.dumps(state)) if state is not None else None
+    if state is not None:
+        argv = [*argv, "--state-stdin"]
+    code = cli.run(argv, env=env if env is not None else {}, up=up, today=today, now=now, stdout=out, stderr=err, stdin=stdin)
     return Result(code, out.getvalue(), err.getvalue())
 
 
@@ -93,3 +97,9 @@ def call(key: str, result: Any) -> dict[str, Any]:
 
 def error(key: str, kind: str = "error", message: str = "boom") -> dict[str, Any]:
     return {"key": key, "error": {"kind": kind, "message": message}}
+
+
+def blocked(key: str, status: int = 403, host: str = "cdn-api.cboe.com") -> dict[str, Any]:
+    """A call that the upstream host refused (kind `blocked`)."""
+    message = f"ContentTypeError: {status}, message='Attempt to decode JSON with unexpected mimetype: text/html'"
+    return {"key": key, "error": {"kind": "blocked", "message": message, "status": status, "host": host}}

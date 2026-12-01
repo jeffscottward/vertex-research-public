@@ -10,6 +10,8 @@ import {
   ResearchPaperSchema,
   ResearchReportDatasetOutputSchema,
   ResearchReportsListOutputSchema,
+  ResearchReportTechnicalsOutputSchema,
+  ResearchScreenStatusOutputSchema,
   WatchlistItemSchema,
 } from "@darkfactory/api";
 import {
@@ -31,6 +33,7 @@ import {
   LAB_PRICE_ALERTS,
   LAB_RESEARCH_REPORTS,
   LAB_RESEARCH_ROSTER,
+  LAB_RESEARCH_SCREEN,
   LAB_RESEARCH_THREAD_ID,
   LAB_RESEARCH_THREAD_PAGE,
   LAB_WATCHLIST,
@@ -38,6 +41,7 @@ import {
   labMarketNews,
   labPickListScreen,
   labResearchDataset,
+  labResearchTechnicals,
   labResearchTranscript,
 } from "../fixtures/research.ts";
 import { mountLab, unmountLab } from "../test-support.tsx";
@@ -68,6 +72,8 @@ describe("research lab fixtures", () => {
         labResearchTranscript(LAB_RESEARCH_THREAD_ID)
       );
       ResearchReportsListOutputSchema.parse(LAB_RESEARCH_REPORTS);
+      ResearchReportTechnicalsOutputSchema.parse(labResearchTechnicals("SPY"));
+      ResearchScreenStatusOutputSchema.parse(LAB_RESEARCH_SCREEN);
       ResearchReportDatasetOutputSchema.parse(
         labResearchDataset("NVDA", "news")
       );
@@ -112,6 +118,17 @@ describe("research lab entries", () => {
     );
   });
 
+  it("shows the fake research screen", async () => {
+    const host = await render("research-screen");
+    expect(host.querySelector("h1")?.textContent).toBe("Research screen");
+    await vi.waitFor(() =>
+      expect(host.textContent).toContain("No current data")
+    );
+    expect(
+      host.querySelector('[data-slot="page-status"]')?.textContent
+    ).toContain("Scheduler running");
+  });
+
   it("opens the dossier from ?id= and defaults to SPY", async () => {
     const nvda = await render("research-report", "id=nvda");
     expect(nvda.querySelector("h1")?.textContent).toBe("NVDA dossier");
@@ -121,6 +138,36 @@ describe("research lab entries", () => {
     await unmountLab();
     const spy = await render("research-report");
     expect(spy.querySelector("h1")?.textContent).toBe("SPY dossier");
+  });
+
+  it("shows the payoff lab with synthetic strategies on the Options analysis tab", async () => {
+    const host = await render("research-report");
+    const tab = [...host.querySelectorAll<HTMLElement>('[role="tab"]')].find(
+      (element) => element.textContent === "Options analysis"
+    );
+    await act(async () => tab?.click());
+    await vi.waitFor(() =>
+      expect(
+        host
+          .querySelector("[data-payoff-lab]")
+          ?.getAttribute("data-payoff-lab-state")
+      ).toBe("ready")
+    );
+    expect(host.querySelector("[data-payoff-lab-counts]")?.textContent).toBe(
+      "9 stored rows = 7 drawable (7 lines) + 1 not drawable + 1 not shown."
+    );
+    expect(host.querySelectorAll("[data-payoff-line]")).toHaveLength(5);
+  });
+
+  it("shows the technicals panels on the Technicals tab", async () => {
+    const host = await render("research-report");
+    const tab = [...host.querySelectorAll<HTMLElement>('[role="tab"]')].find(
+      (element) => element.textContent === "Technicals"
+    );
+    await act(async () => tab?.click());
+    await vi.waitFor(() =>
+      expect(host.querySelector("[data-technicals]")).not.toBeNull()
+    );
   });
 
   it("shows the fake watchlist and basket rows", async () => {
@@ -237,7 +284,97 @@ describe("research lab entries", () => {
       )
     );
     expect(host.querySelectorAll("[data-flow-source]")).toHaveLength(4);
+    expect(host.querySelectorAll("[data-flow-control-side]")).toHaveLength(3);
+    expect(host.querySelectorAll("[data-flow-deep-trades]")).toHaveLength(1);
+    expect(host.querySelector('[data-flow-deep-trades="ES"]')).not.toBeNull();
+    expect(host.querySelectorAll("[data-flow-deep-trade]")).toHaveLength(14);
+    expect(host.querySelectorAll("[data-flow-absorption]")).toHaveLength(2);
     expect(host.querySelector("[data-flow-chart]")).not.toBeNull();
     expect(host.textContent).toContain("Fictional lab data");
+    // The hedging pressure panel of SPY: lines, the open gap and the header.
+    await vi.waitFor(() =>
+      expect(
+        host
+          .querySelector("[data-flow-hedging]")
+          ?.getAttribute("data-flow-hedging-state")
+      ).toBe("response")
+    );
+    expect(host.querySelectorAll("[data-flow-hedging-line]")).toHaveLength(4);
+    expect(host.querySelector("[data-flow-hedging-unread]")).not.toBeNull();
+    expect(
+      host.querySelector("[data-flow-hedging-header]")?.textContent
+    ).toContain("Incomplete: prints of 11:10–11:25 ET not read yet");
+    // The put/call ratio panel of SPY: session lines, parity line, open gap and stored days.
+    await vi.waitFor(() =>
+      expect(
+        host
+          .querySelector("[data-flow-pcr]")
+          ?.getAttribute("data-flow-pcr-state")
+      ).toBe("response")
+    );
+    expect(
+      host.querySelector("[data-flow-pcr-chart='session']")
+    ).not.toBeNull();
+    expect(host.querySelector("[data-flow-pcr-parity]")).not.toBeNull();
+    expect(host.querySelector("[data-flow-pcr-unread]")).not.toBeNull();
+    expect(host.querySelector("[data-flow-pcr-header]")?.textContent).toContain(
+      "8 stored sessions"
+    );
+    // The options flow strike heatmap panel of SPY: matrix, spot divider, open gap, and inspector.
+    await vi.waitFor(() =>
+      expect(
+        host
+          .querySelector("[data-flow-strike-heatmap]")
+          ?.getAttribute("data-flow-strike-heatmap-state")
+      ).toBe("response")
+    );
+    expect(
+      host.querySelector("[data-flow-strike-heatmap-table]")
+    ).not.toBeNull();
+    expect(
+      host.querySelector('[data-flow-strike-heatmap-spot="between"]')
+    ).not.toBeNull();
+    expect(
+      host.querySelector('[data-flow-strike-heatmap-unread="true"]')
+    ).not.toBeNull();
+    expect(
+      host.querySelector("[data-flow-strike-heatmap-inspector]")
+    ).not.toBeNull();
+    // The Jigsaw-style Live DOM ladder panel of ES (when SPY is selected): live stream + ladder table.
+    await vi.waitFor(() =>
+      expect(host.querySelector('[data-live-dom-panel="ES"]')).not.toBeNull()
+    );
+    expect(host.querySelector("[data-live-dom-table]")).not.toBeNull();
+    await vi.waitFor(() =>
+      expect(host.querySelector("[data-flow-trade-bubbles-svg]")).not.toBeNull()
+    );
+    expect(
+      host.querySelectorAll("[data-flow-trade-bubble]").length
+    ).toBeGreaterThan(0);
+    // The option print bubbles panel of SPY: price line, proportional bubbles, open gap, and table.
+    await vi.waitFor(() =>
+      expect(
+        host
+          .querySelector("[data-flow-option-bubbles]")
+          ?.getAttribute("data-flow-option-bubbles-state")
+      ).toBe("response")
+    );
+    expect(
+      host.querySelector("[data-flow-option-bubbles-chart]")
+    ).not.toBeNull();
+    expect(
+      host.querySelectorAll("[data-flow-option-bubble]").length
+    ).toBeGreaterThan(0);
+    expect(
+      host.querySelector("[data-flow-option-bubbles-table]")
+    ).not.toBeNull();
+    // Off-exchange print levels panel of SPY: price chart, level table, and FINRA weekly strip.
+    await vi.waitFor(() =>
+      expect(
+        host.querySelector("[data-flow-off-exchange-chart]")
+      ).not.toBeNull()
+    );
+    expect(host.querySelector("[data-flow-off-exchange-table]")).not.toBeNull();
+    expect(host.querySelector("[data-flow-off-exchange-finra]")).not.toBeNull();
   });
 });

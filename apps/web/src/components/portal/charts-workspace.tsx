@@ -1,10 +1,14 @@
 "use client";
 
 import {
+  type BacktestResultSummaryOutput,
+  createInitialReplayPaperState,
+  futurePaperExpiryFromDte,
+  replayPaperReducer,
+  replayTradesToChartMarkers,
   MARKET_BAR_SIZES,
   MARKET_SEC_TYPES,
   MARKET_WHAT_TO_SHOW,
-  type BacktestResultSummaryOutput,
   type MarketBarSize,
   type MarketBarsInput,
   type MarketBarsOutput,
@@ -12,17 +16,18 @@ import {
 } from "@darkfactory/api";
 import { Button, Input, Panel } from "@darkfactory/ui";
 import Link from "next/link";
+import type { ChangeEvent, FormEvent, ReactNode } from "react";
 import {
   lazy,
   Suspense,
   useCallback,
   useEffect,
-  useMemo,
   useId,
+  useMemo,
+  useReducer,
   useRef,
   useState,
 } from "react";
-import type { ChangeEvent, FormEvent, ReactNode } from "react";
 
 import {
   analysisTimeZone,
@@ -32,15 +37,6 @@ import {
   returnStats,
   sessionStats,
 } from "../../features/charts/bar-analysis.ts";
-import {
-  BAR_SECONDS,
-  DISPLAY_CANDLE_LIMIT,
-  barsToDisplayCandles,
-  coerceDuration,
-  durationOptionsFor,
-  tradeMarkers,
-  type TradeLike,
-} from "../../features/charts/market-bars.ts";
 import {
   BarReplayControls,
   useBarReplayView,
@@ -59,38 +55,109 @@ import {
   intervalForBars,
   parseIntervalParam,
 } from "../../features/charts/chart-intervals.ts";
-import { ChartToolbar } from "../../features/charts/chart-toolbar.tsx";
+import {
+  ChartToolbar,
+  type ChartToolbarOpenInterest,
+} from "../../features/charts/chart-toolbar.tsx";
+import {
+  type FuturesOiBar,
+  futuresOiBars,
+  futuresOiDaily,
+  futuresOiFrom,
+  futuresOiMarket,
+  futuresOiPane,
+} from "../../features/charts/futures-oi.ts";
+import {
+  BAR_SECONDS,
+  barsToDisplayCandles,
+  coerceDuration,
+  DISPLAY_CANDLE_LIMIT,
+  durationOptionsFor,
+  type TradeLike,
+  tradeMarkers,
+} from "../../features/charts/market-bars.ts";
 import { ChartRendererBoundary } from "../../features/charts/renderer-host.tsx";
-import type { ChartMarker } from "../../features/charts/types.ts";
+import {
+  isLinkableSymbol,
+  parseSymbolParam,
+  withSymbolParam,
+} from "../../features/charts/symbol-param.ts";
+import type {
+  ChartMarker,
+  DisplayCandle,
+} from "../../features/charts/types.ts";
+import {
+  createBrowserOpenbbGateway,
+  type IvHistoryGateway,
+  type OpenbbGateway,
+} from "../../features/openbb/gateway.ts";
 import type { OrderFlowGateway } from "../../features/order-flow/order-flow-client.ts";
 import {
-  OPERATOR_ACCESS_REQUIRED_TEXT,
+  flowEventsToChartMarkers,
+  ORDER_FLOW_MARKER_KINDS,
+} from "../../features/order-flow/order-flow-markers.ts";
+import {
+  createBrowserOptionsChainGateway,
+  type OptionsChainGateway,
+} from "../../features/stock-detail/options-chain-client.ts";
+import { statusTime, TIME_NOT_REPORTED } from "../status-time.ts";
+import {
+  type BacktestsGateway,
   createBrowserBacktestsGateway,
   describeAgentOpsFailure,
   isOperatorAccessDenied,
-  type BacktestsGateway,
+  OPERATOR_ACCESS_REQUIRED_TEXT,
 } from "./agent-ops-client.tsx";
 import {
   ReturnHistogram,
   ReturnStatsTable,
   SessionTable,
 } from "./charts-analysis-panels.tsx";
+import { ExpectedMoveBar } from "./expected-move-bar.tsx";
+import {
+  createBrowserFlowEventsGateway,
+  createBrowserFlowSnapshotGateway,
+  type FlowEventsGateway,
+  type FlowSnapshotGateway,
+  isFlowInstrument,
+} from "./flow-events-client.ts";
+import { FuturesOiPanel } from "./futures-oi-panel.tsx";
+import { GammaLevelsBar } from "./gamma-levels-bar.tsx";
+import { IvRankHistoryPanel } from "./iv-rank-history-panel.tsx";
+import type { JevVerdictGateway } from "./jev-verdict-client.ts";
+import { JevVerdictPanel } from "./jev-verdict-panel.tsx";
 import {
   createBrowserMarketDataGateway,
   describeMarketDataFailure,
   type MarketDataFailure,
   type MarketDataGateway,
 } from "./market-data-client.ts";
-import type { JevVerdictGateway } from "./jev-verdict-client.ts";
-import { JevVerdictPanel } from "./jev-verdict-panel.tsx";
 import type { OptionsAnalyticsGateway } from "./options-analytics-client.ts";
 import { OptionsAnalyticsPanel } from "./options-analytics-panel.tsx";
-import { OrderFlowPanel } from "./order-flow-panel.tsx";
 import {
-  isLinkableSymbol,
-  parseSymbolParam,
-  withSymbolParam,
-} from "../../features/charts/symbol-param.ts";
+  type FlowEventsLoadState,
+  OrderFlowMarksBar,
+} from "./order-flow-marks-bar.tsx";
+import { ReplayTradingPanel } from "../../features/charts/replay-trading-panel.tsx";
+import { OrderFlowPanel } from "./order-flow-panel.tsx";
+import { PaperOrders, type PaperTicketDraft } from "./paper-orders.tsx";
+import {
+  createBrowserPaperOrdersGateway,
+  type PaperOrdersGateway,
+} from "./paper-orders-client.ts";
+import { useExpectedMoveView } from "./use-expected-move.ts";
+import { useFuturesOi } from "./use-futures-oi.ts";
+import {
+  type OptionsAnalyticsReport,
+  useGammaLevelsView,
+} from "./use-gamma-levels.ts";
+
+// Fetch time for a title. A text that is not an ISO time with a zone is shown as sent,
+// the same text the Fetched cell shows.
+const fetchedTitle = (fetchedAt: string): string => {
+  const time = statusTime(fetchedAt);
+  return time === TIME_NOT_REPORTED && fetchedAt !== "" ? fetchedAt : time;
+};
 
 // KLineCharts loads only in the browser after bars arrive.
 const LazyMarketBarsChart = lazy(async () => ({
@@ -111,29 +178,47 @@ export type ChartsForm = Readonly<{
 }>;
 
 const DEFAULT_CHARTS_FORM: ChartsForm = Object.freeze({
-  symbol: "SPY",
-  secType: "STK",
-  exchange: "SMART",
-  currency: "USD",
   barSize: "1 day",
-  duration: "1 Y",
-  whatToShow: "TRADES",
-  useRTH: true,
   contractMonth: "",
+  currency: "USD",
+  duration: "1 Y",
+  exchange: "SMART",
+  secType: "STK",
+  symbol: "SPY",
+  useRTH: true,
+  whatToShow: "TRADES",
 });
+
+// IBKR has no TRADES data for forex, so a CASH chart is MIDPOINT only. The value is derived here and
+// not written into the form, so the operator's own Data choice is back after a forex chart.
+const whatToShowFor = ({
+  secType,
+  whatToShow,
+}: Pick<ChartsForm, "secType" | "whatToShow">): ChartsForm["whatToShow"] =>
+  secType === "CASH" ? "MIDPOINT" : whatToShow;
+
+// A forex pair is the base symbol plus the quote currency (EUR.USD); other markets show the symbol.
+const marketLabel = ({
+  symbol,
+  secType,
+  currency,
+}: Pick<ChartsForm, "symbol" | "secType" | "currency">): string => {
+  const base = symbol.trim().toUpperCase();
+  return secType === "CASH" ? `${base}.${currency.trim().toUpperCase()}` : base;
+};
 
 const buildBarsInput = (form: ChartsForm): MarketBarsInput => {
   const exchange = form.exchange.trim().toUpperCase();
   const contractMonth = form.contractMonth.trim();
   return {
-    symbol: form.symbol.trim().toUpperCase(),
     secType: form.secType,
+    symbol: form.symbol.trim().toUpperCase(),
     ...(exchange === "" ? {} : { exchange }),
-    currency: form.currency.trim().toUpperCase(),
     barSize: form.barSize,
+    currency: form.currency.trim().toUpperCase(),
     duration: form.duration,
-    whatToShow: form.whatToShow,
     useRTH: form.useRTH,
+    whatToShow: whatToShowFor(form),
     ...(form.secType === "FUT" && contractMonth !== ""
       ? { contractMonth }
       : {}),
@@ -161,13 +246,13 @@ const formFromUrl = (search: string): UrlChart => {
       linked: true,
     };
   return {
-    form: base,
-    interval,
-    linked: false,
     error:
       param.type === "invalid"
         ? `"${param.raw}" is not a valid ticker. Showing ${DEFAULT_CHARTS_FORM.symbol}.`
         : null,
+    form: base,
+    interval,
+    linked: false,
   };
 };
 
@@ -227,7 +312,7 @@ const useSymbolDeepLink = (
     setLinkError(null);
     scrollPending.current = false;
   }, []);
-  return { linkError, clearLink, applyUrlSymbol, resultsRef };
+  return { applyUrlSymbol, clearLink, linkError, resultsRef };
 };
 
 const LinkError = ({ message }: { readonly message: string | null }) =>
@@ -237,12 +322,13 @@ const LinkError = ({ message }: { readonly message: string | null }) =>
     </p>
   );
 
-// SMART routing applies to stocks; futures need a venue (CME by default).
-const DEFAULT_EXCHANGES = ["SMART", "CME"];
+// SMART routing applies to stocks, IDEALPRO to forex; futures need a venue (CME by default).
+const DEFAULT_EXCHANGES = ["SMART", "CME", "IDEALPRO"];
 const exchangeFor = (secType: MarketSecType, current: string): string => {
   const value = current.trim().toUpperCase();
   const preset = value === "" || DEFAULT_EXCHANGES.includes(value);
   if (secType === "STK") return preset ? "SMART" : current;
+  if (secType === "CASH") return preset ? "IDEALPRO" : current;
   return preset ? "CME" : current;
 };
 
@@ -252,16 +338,21 @@ type QuickPick = Readonly<{
 }>;
 
 const future = (symbol: string) =>
-  ({ symbol, secType: "CONTFUT", exchange: "CME", currency: "USD" }) as const;
+  ({ currency: "USD", exchange: "CME", secType: "CONTFUT", symbol }) as const;
 const stock = (symbol: string) =>
-  ({ symbol, secType: "STK", exchange: "SMART", currency: "USD" }) as const;
+  ({ currency: "USD", exchange: "SMART", secType: "STK", symbol }) as const;
+const forex = (symbol: string, currency: string) =>
+  ({ currency, exchange: "IDEALPRO", secType: "CASH", symbol }) as const;
 
-// Common markets for the charts picker.
+// Common markets for the charts picker; a forex pair is base symbol + quote currency.
 const QUICK_PICKS: readonly QuickPick[] = [
   { label: "ES (E-mini S&P)", market: future("ES") },
   { label: "NQ (E-mini Nasdaq)", market: future("NQ") },
   { label: "SPY", market: stock("SPY") },
   { label: "QQQ", market: stock("QQQ") },
+  { label: "EUR.USD", market: forex("EUR", "USD") },
+  { label: "USD.JPY", market: forex("USD", "JPY") },
+  { label: "GBP.USD", market: forex("GBP", "USD") },
 ];
 
 type BarsState =
@@ -283,11 +374,15 @@ type TradesState =
   | Readonly<{ type: "error"; id: string; message: string }>;
 
 const NO_MARKERS: readonly ChartMarker[] = Object.freeze([]);
+const NO_OI_BARS: readonly FuturesOiBar[] = Object.freeze([]);
+const OPEN_INTEREST_DAILY_HINT =
+  "Open interest is a daily figure. Choose the 1D interval to see it.";
 
 const SEC_TYPE_LABELS: Readonly<Record<MarketSecType, string>> = {
-  STK: "Stock (STK)",
-  FUT: "Future (FUT)",
+  CASH: "Forex (CASH)",
   CONTFUT: "Continuous future (CONTFUT)",
+  FUT: "Future (FUT)",
+  STK: "Stock (STK)",
 };
 const selectClass =
   "h-11 w-full rounded-sm border border-border-strong bg-surface px-2 text-sm";
@@ -344,9 +439,9 @@ const BarsForm = ({
     const secType = event.target.value as MarketSecType;
     return onChange({
       ...form,
-      secType,
-      exchange: exchangeFor(secType, form.exchange),
       contractMonth: secType === "FUT" ? form.contractMonth : "",
+      exchange: exchangeFor(secType, form.exchange),
+      secType,
     });
   };
   const changeQuickPick = (event: ChangeEvent<HTMLSelectElement>) => {
@@ -405,11 +500,11 @@ const BarsForm = ({
       <Button disabled={busy} type="submit">
         Open
       </Button>
-      <details className="relative" data-bar-settings="">
+      <details className="open:w-full" data-bar-settings="">
         <summary className="inline-flex min-h-11 cursor-pointer items-center rounded-md border border-border-strong px-3 text-sm">
           Settings
         </summary>
-        <div className="absolute right-0 z-20 mt-1 grid w-[min(92vw,36rem)] gap-3 rounded-md border border-border-strong bg-popover p-4 text-popover-foreground shadow-md sm:grid-cols-2">
+        <div className="mt-2 grid w-full gap-3 rounded-md border border-border-strong bg-popover p-4 text-popover-foreground shadow-md sm:grid-cols-2">
           <Field controlId={`${fieldId}-security-type`} label="Security type">
             <select
               aria-label="Security type"
@@ -510,9 +605,12 @@ const BarsForm = ({
                   whatToShow: event.target.value as ChartsForm["whatToShow"],
                 })
               }
-              value={form.whatToShow}
+              value={whatToShowFor(form)}
             >
-              {MARKET_WHAT_TO_SHOW.map((value) => (
+              {(form.secType === "CASH"
+                ? (["MIDPOINT"] as const)
+                : MARKET_WHAT_TO_SHOW
+              ).map((value) => (
                 <option key={value} value={value}>
                   {value}
                 </option>
@@ -570,7 +668,17 @@ const SourceSummary = ({
             .join(" · ")}
         </dd>
         <dt className="text-muted-foreground">As of</dt>
-        <dd className="font-mono">{data.asOf ?? "—"}</dd>
+        {data.asOf === null ? (
+          <dd
+            className="font-mono"
+            data-as-of="not-reported"
+            title={`IBKR Gateway sent no as-of time; fetched ${fetchedTitle(data.fetchedAt)}`}
+          >
+            not reported by source
+          </dd>
+        ) : (
+          <dd className="font-mono">{data.asOf}</dd>
+        )}
         <dt className="text-muted-foreground">Fetched</dt>
         <dd className="font-mono">{data.fetchedAt}</dd>
         <dt className="text-muted-foreground">Cache</dt>
@@ -642,21 +750,77 @@ const Analysis = ({ data }: { readonly data: MarketBarsOutput }) => {
   );
 };
 
+// The open-interest view of the loaded request (not of the form) over the candles the chart
+// shows: during a bar replay nothing after the replay position is drawn or listed. The checkbox
+// state is page state like the Volume checkbox (not stored across reloads).
+const useOpenInterestView = (
+  gateway: Pick<OpenbbGateway, "macro">,
+  data: MarketBarsOutput | null,
+  merged: boolean,
+  candles: readonly DisplayCandle[]
+) => {
+  const [checked, setChecked] = useState(true);
+  const market = data === null ? null : futuresOiMarket(data.request);
+  const daily = data !== null && futuresOiDaily(data.request.barSize, merged);
+  const from = useMemo(() => futuresOiFrom(candles), [candles]);
+  const state = useFuturesOi({
+    enabled: daily && checked,
+    from,
+    gateway,
+    market,
+  });
+  const series = state.type === "ready" ? state.series : null;
+  const bars = useMemo(
+    () =>
+      series === null
+        ? NO_OI_BARS
+        : futuresOiBars(candles, series.points, series.firstDate),
+    [candles, series]
+  );
+  const pane = useMemo(() => futuresOiPane(bars), [bars]);
+  const control = useMemo(
+    (): ChartToolbarOpenInterest | null =>
+      market === null
+        ? null
+        : {
+            checked,
+            disabled: !daily,
+            hint: daily ? null : OPEN_INTEREST_DAILY_HINT,
+            onChange: setChecked,
+          },
+    [checked, daily, market]
+  );
+  return { bars, control, market, pane, state };
+};
+
 export interface ChartsWorkspaceProps {
-  readonly marketData?: MarketDataGateway;
-  readonly optionsAnalytics?: OptionsAnalyticsGateway;
-  readonly jevVerdict?: JevVerdictGateway;
-  readonly backtests?: BacktestsGateway;
-  readonly orderFlow?: OrderFlowGateway;
   readonly autoLoad?: boolean;
+  readonly backtests?: BacktestsGateway;
+  readonly flowEvents?: FlowEventsGateway;
+  readonly flowSnapshot?: FlowSnapshotGateway;
+  readonly ivHistory?: IvHistoryGateway;
+  readonly jevVerdict?: JevVerdictGateway;
+  readonly marketData?: MarketDataGateway;
+  // Reads the stored CME open-interest series of ES and NQ (daily futures charts only).
+  readonly openbb?: Pick<OpenbbGateway, "macro">;
+  readonly optionsAnalytics?: OptionsAnalyticsGateway;
+  readonly optionsChain?: Pick<OptionsChainGateway, "expectedMove">;
+  readonly orderFlow?: OrderFlowGateway;
+  readonly paperOrders?: PaperOrdersGateway;
 }
 
 export const ChartsWorkspace = ({
   marketData: suppliedMarketData,
   optionsAnalytics,
+  optionsChain: suppliedOptionsChain,
   jevVerdict,
+  ivHistory,
   orderFlow,
+  paperOrders: suppliedPaperOrders,
+  flowEvents: suppliedFlowEvents,
+  flowSnapshot: suppliedFlowSnapshot,
   backtests: suppliedBacktests,
+  openbb: suppliedOpenbb,
   autoLoad = true,
 }: ChartsWorkspaceProps) => {
   const backtestSelectId = useId();
@@ -665,6 +829,28 @@ export const ChartsWorkspace = ({
   );
   const [backtests] = useState(
     () => suppliedBacktests ?? createBrowserBacktestsGateway()
+  );
+  const [openbb] = useState(
+    () => suppliedOpenbb ?? createBrowserOpenbbGateway()
+  );
+  const [paperOrders] = useState(
+    () => suppliedPaperOrders ?? createBrowserPaperOrdersGateway()
+  );
+  const [paperDrawerOpen, setPaperDrawerOpen] = useState(false);
+  const [paperDraft, setPaperDraft] = useState<PaperTicketDraft | null>(null);
+  const [replayPaper, dispatchReplayPaper] = useReducer(
+    replayPaperReducer,
+    "",
+    createInitialReplayPaperState
+  );
+  const [flowEvents] = useState(
+    () => suppliedFlowEvents ?? createBrowserFlowEventsGateway()
+  );
+  const [flowSnapshot] = useState(
+    () => suppliedFlowSnapshot ?? createBrowserFlowSnapshotGateway()
+  );
+  const [optionsChain] = useState(
+    () => suppliedOptionsChain ?? createBrowserOptionsChainGateway()
   );
   const [form, setForm] = useState<ChartsForm>(DEFAULT_CHARTS_FORM);
   // Null when the settings request a bar size and duration no interval button matches.
@@ -676,14 +862,20 @@ export const ChartsWorkspace = ({
   const [indicators, setIndicators] = useState<readonly ChartIndicatorKey[]>(
     DEFAULT_CHART_INDICATORS
   );
+  const [showFlowMarks, setShowFlowMarks] = useState(true);
+  const [flowEventsState, setFlowEventsState] = useState<FlowEventsLoadState>({
+    type: "idle",
+  });
+  const [analyticsReport, setAnalyticsReport] =
+    useState<OptionsAnalyticsReport | null>(null);
   const [backtestList, setBacktestList] = useState<BacktestListState>({
     type: "loading",
   });
   const [trades, setTrades] = useState<TradesState>({ type: "none" });
   const generation = useRef(0);
   const tradesGeneration = useRef(0);
+  const flowEventsGeneration = useRef(0);
   const started = useRef(false);
-
   const load = useCallback(
     async (input: MarketBarsInput) => {
       const mine = ++generation.current;
@@ -691,13 +883,13 @@ export const ChartsWorkspace = ({
       try {
         const data = await marketData.bars(input);
         if (mine === generation.current)
-          return setBars({ type: "ready", data });
+          return setBars({ data, type: "ready" });
         return;
       } catch (error) {
         if (mine === generation.current)
           return setBars({
-            type: "error",
             failure: describeMarketDataFailure(error),
+            type: "error",
           });
         return;
       }
@@ -722,12 +914,12 @@ export const ChartsWorkspace = ({
     if (autoLoad) void load(buildBarsInput(initial));
     return void (async () => {
       try {
-        return setBacktestList({ type: "ready", rows: await backtests.list() });
+        return setBacktestList({ rows: await backtests.list(), type: "ready" });
       } catch (error) {
         return setBacktestList(
           isOperatorAccessDenied(error)
             ? { type: "forbidden" }
-            : { type: "error", message: describeAgentOpsFailure(error) }
+            : { message: describeAgentOpsFailure(error), type: "error" }
         );
       }
     })();
@@ -769,22 +961,22 @@ export const ChartsWorkspace = ({
         setTrades({ type: "none" });
         return;
       }
-      setTrades({ type: "loading", id });
+      setTrades({ id, type: "loading" });
       try {
         const detail = await backtests.get(id);
         if (mine === tradesGeneration.current)
           return setTrades({
-            type: "ready",
             id,
             trades: detail.backtest.trades,
+            type: "ready",
           });
         return;
       } catch (error) {
         if (mine === tradesGeneration.current)
           return setTrades({
-            type: "error",
             id,
             message: describeAgentOpsFailure(error),
+            type: "error",
           });
         return;
       }
@@ -809,6 +1001,61 @@ export const ChartsWorkspace = ({
     () => studiesFor(volume, indicators),
     [volume, indicators]
   );
+  const barSeconds =
+    data === null
+      ? 0
+      : aggregate === null
+        ? BAR_SECONDS[data.request.barSize]
+        : CANDLE_PERIOD_SECONDS[aggregate];
+  useEffect(() => {
+    const mine = ++flowEventsGeneration.current;
+    if (!showFlowMarks || data === null || display === null) {
+      setFlowEventsState({ type: "idle" });
+      return;
+    }
+    const firstCandle = display.candles[0];
+    const lastCandle = display.candles.at(-1);
+    if (firstCandle === undefined || lastCandle === undefined) {
+      setFlowEventsState({ type: "idle" });
+      return;
+    }
+    const { secType, symbol } = data.request;
+    if (!isFlowInstrument(symbol, secType)) {
+      setFlowEventsState({
+        secType,
+        symbol,
+        type: "unsupported",
+      });
+      return;
+    }
+    setFlowEventsState({ type: "loading" });
+    void (async () => {
+      try {
+        const output = await flowEvents.events({
+          from: new Date(firstCandle.timestamp).toISOString(),
+          kinds: [...ORDER_FLOW_MARKER_KINDS],
+          symbol,
+          to: new Date(lastCandle.timestamp + barSeconds * 1000).toISOString(),
+        });
+        if (mine === flowEventsGeneration.current)
+          setFlowEventsState({
+            events: output.events,
+            truncated: output.truncated,
+            type: "ready",
+          });
+      } catch (error) {
+        if (mine === flowEventsGeneration.current)
+          setFlowEventsState(
+            isOperatorAccessDenied(error)
+              ? { type: "forbidden" }
+              : { message: describeAgentOpsFailure(error), type: "error" }
+          );
+      }
+    })();
+    return () => {
+      flowEventsGeneration.current += 1;
+    };
+  }, [showFlowMarks, data, display, barSeconds, flowEvents]);
   const overlay = useMemo(() => {
     if (trades.type !== "ready" || data === null || display === null)
       return null;
@@ -816,13 +1063,36 @@ export const ChartsWorkspace = ({
       trades.trades,
       display.candles,
       // A merged candle covers its whole week or month.
-      aggregate === null
-        ? BAR_SECONDS[data.request.barSize]
-        : CANDLE_PERIOD_SECONDS[aggregate],
+      barSeconds,
       [data.request.symbol, data.contract.localSymbol]
     );
-  }, [trades, data, display, aggregate]);
-  const allMarkers = overlay?.markers ?? NO_MARKERS;
+  }, [trades, data, display, barSeconds]);
+  const flowMarkerOverlay = useMemo(() => {
+    if (
+      !showFlowMarks ||
+      flowEventsState.type !== "ready" ||
+      data === null ||
+      display === null
+    )
+      return null;
+    return flowEventsToChartMarkers(
+      flowEventsState.events,
+      display.candles,
+      barSeconds
+    );
+  }, [showFlowMarks, flowEventsState, data, display, barSeconds]);
+  const replayMarkers = useMemo(
+    () => replayTradesToChartMarkers(replayPaper),
+    [replayPaper]
+  );
+  const allMarkers = useMemo(
+    () => [
+      ...(overlay?.markers ?? NO_MARKERS),
+      ...(flowMarkerOverlay?.markers ?? NO_MARKERS),
+      ...replayMarkers,
+    ],
+    [overlay, flowMarkerOverlay, replayMarkers]
+  );
   const {
     candles: replayCandles,
     dispatch: replayDispatch,
@@ -832,7 +1102,50 @@ export const ChartsWorkspace = ({
   } = useBarReplayView(display, allMarkers);
   const selectedBacktest = trades.type === "none" ? "" : trades.id;
 
-  const shown = data?.request.symbol ?? form.symbol.trim().toUpperCase();
+  const oi = useOpenInterestView(
+    openbb,
+    data,
+    aggregate !== null,
+    replayCandles
+  );
+  const expectedMove = useExpectedMoveView({
+    candles: replayCandles,
+    currency: data?.request.currency ?? null,
+    gateway: optionsChain,
+    replayActive: replay.active,
+    secType: data?.request.secType ?? null,
+    symbol: data?.request.symbol ?? null,
+  });
+  const analyticsEligible =
+    data !== null &&
+    data.request.secType === "STK" &&
+    data.request.currency === "USD";
+  useEffect(() => {
+    if (!analyticsEligible) setAnalyticsReport(null);
+  }, [analyticsEligible]);
+  const gammaLevels = useGammaLevelsView({
+    analyticsReport,
+    currency: data?.request.currency ?? null,
+    flowSnapshot,
+    replayActive: replay.active,
+    secType: data?.request.secType ?? null,
+    symbol: data?.request.symbol ?? null,
+  });
+
+  const shown = marketLabel(data?.request ?? form);
+  const activeIntervalKey = interval ?? form.barSize;
+  const activeReplayBar = replay.active ? replayCandles.at(-1) : undefined;
+  useEffect(() => {
+    dispatchReplayPaper({ symbol: shown, type: "reset" });
+  }, [shown, activeIntervalKey, replay.active]);
+  useEffect(() => {
+    if (activeReplayBar === undefined) return;
+    dispatchReplayPaper({
+      spot: activeReplayBar.close,
+      timestamp: activeReplayBar.timestamp,
+      type: "sync-bar",
+    });
+  }, [activeReplayBar]);
   const stockLink =
     data !== null && data.request.secType === "STK"
       ? data.request.symbol
@@ -851,13 +1164,39 @@ export const ChartsWorkspace = ({
             />
             {stockLink === null ? null : (
               <Link
-                prefetch={false}
                 className="inline-flex min-h-11 items-center rounded-md px-3 font-medium text-sm underline-offset-4 hover:underline"
                 href={`/stock/${encodeURIComponent(stockLink)}`}
+                prefetch={false}
               >
                 Options chain
               </Link>
             )}
+            <Button
+              aria-expanded={paperDrawerOpen}
+              className="min-h-11"
+              onClick={() => {
+                setPaperDrawerOpen((open) => {
+                  const next = !open;
+                  if (next && paperDraft === null) {
+                    setPaperDraft({
+                      expiry: futurePaperExpiryFromDte(30),
+                      limitPrice: "",
+                      mode: "single",
+                      quantity: "1",
+                      right: "C",
+                      side: "BUY",
+                      strike: "",
+                      symbol: shown,
+                    });
+                  }
+                  return next;
+                });
+              }}
+              type="button"
+              variant={paperDrawerOpen ? "default" : "outline"}
+            >
+              Trade (Paper)
+            </Button>
           </>
         }
         data-chart-panel=""
@@ -873,6 +1212,7 @@ export const ChartsWorkspace = ({
             onInterval={chooseInterval}
             onVolume={setVolume}
             volume={volume}
+            {...(oi.control === null ? {} : { openInterest: oi.control })}
           >
             <div className="flex min-w-64 items-center gap-2 text-sm">
               <label
@@ -910,7 +1250,73 @@ export const ChartsWorkspace = ({
                 </select>
               )}
             </div>
+            <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-md border border-border bg-background px-3 text-sm">
+              <input
+                checked={showFlowMarks}
+                className="size-4"
+                data-flow-marks-toggle=""
+                onChange={(event) => setShowFlowMarks(event.target.checked)}
+                type="checkbox"
+              />
+              Order-flow marks
+            </label>
+            {expectedMove.eligible ? (
+              <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-md border border-border bg-background px-3 text-sm">
+                <input
+                  checked={expectedMove.enabled}
+                  className="size-4"
+                  data-expected-move-toggle=""
+                  onChange={(event) =>
+                    expectedMove.setEnabled(event.target.checked)
+                  }
+                  type="checkbox"
+                />
+                Expected move
+              </label>
+            ) : null}
+            {gammaLevels.eligible ? (
+              <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-md border border-border bg-background px-3 text-sm">
+                <input
+                  checked={gammaLevels.enabled}
+                  className="size-4"
+                  data-gamma-levels-toggle=""
+                  onChange={(event) =>
+                    gammaLevels.setEnabled(event.target.checked)
+                  }
+                  type="checkbox"
+                />
+                Gamma levels
+              </label>
+            ) : null}
           </ChartToolbar>
+          <OrderFlowMarksBar
+            enabled={showFlowMarks}
+            priceDigits={data === null ? 2 : pricePrecisionFor(data)}
+            state={flowEventsState}
+            summary={flowMarkerOverlay}
+          />
+          {expectedMove.eligible ? (
+            <ExpectedMoveBar
+              enabled={expectedMove.enabled}
+              expiries={expectedMove.expiries}
+              horizonScale={expectedMove.horizonScale}
+              onExpiry={expectedMove.onExpiry}
+              onRetry={expectedMove.onRetry}
+              priceDigits={data === null ? 2 : pricePrecisionFor(data)}
+              replayActive={replay.active}
+              selectedExpiry={expectedMove.selectedExpiry}
+              state={expectedMove.state}
+            />
+          ) : null}
+          {gammaLevels.eligible && data !== null ? (
+            <GammaLevelsBar
+              enabled={gammaLevels.enabled}
+              onRetry={gammaLevels.onRetry}
+              priceDigits={pricePrecisionFor(data)}
+              replayActive={replay.active}
+              state={gammaLevels.state}
+            />
+          ) : null}
           {trades.type === "loading" ? (
             <p aria-busy="true" className="text-muted-foreground text-xs">
               Loading trades…
@@ -962,6 +1368,18 @@ export const ChartsWorkspace = ({
                     state={replay}
                     total={display.candles.length}
                   />
+                  {replay.active ? (
+                    <ReplayTradingPanel
+                      dispatch={dispatchReplayPaper}
+                      onLoadTicket={(draft) => {
+                        setPaperDraft(draft);
+                        setPaperDrawerOpen(true);
+                      }}
+                      secType={data.request.secType}
+                      state={replayPaper}
+                      symbol={data.request.symbol}
+                    />
+                  ) : null}
                   <Suspense
                     fallback={
                       <p className="text-muted-foreground text-xs">
@@ -971,9 +1389,12 @@ export const ChartsWorkspace = ({
                   >
                     <LazyMarketBarsChart
                       candles={replayCandles}
+                      expectedMove={expectedMove.cone}
+                      gammaLevels={gammaLevels.overlay}
                       label={`${data.contract.localSymbol} ${interval ?? data.request.barSize} bars`}
                       markers={markers}
                       pricePrecision={pricePrecisionFor(data)}
+                      seriesPane={oi.pane}
                       studies={studies}
                       symbol={data.contract.localSymbol}
                     />
@@ -985,17 +1406,34 @@ export const ChartsWorkspace = ({
                 dropped={display.dropped}
                 skipped={display.skipped}
               />
+              {oi.market === null ? null : (
+                <FuturesOiPanel
+                  bars={oi.bars}
+                  candles={replayCandles}
+                  market={oi.market}
+                  state={oi.state}
+                />
+              )}
             </div>
           ) : null}
         </div>
       </Panel>
+      {paperDrawerOpen ? (
+        <Panel
+          data-chart-paper-drawer=""
+          description="Isolated PostgreSQL paper trading ticket pre-filled from this chart (no IBKR connection)."
+          title={`Trade (Paper) · ${shown}`}
+        >
+          <PaperOrders gateway={paperOrders} initialDraft={paperDraft} />
+        </Panel>
+      ) : null}
       {data === null ? null : (
         <Panel data-return-analysis="" title="Return analysis">
           <Analysis data={data} />
         </Panel>
       )}
-      {/* Lazy: fetches nothing until the operator presses Load order flow. */}
-      {data === null ? null : (
+      {/* Lazy: fetches nothing until the operator presses Load order flow. Forex has no ticks or depth. */}
+      {data === null || data.request.secType === "CASH" ? null : (
         <OrderFlowPanel
           gateway={orderFlow}
           instrument={{
@@ -1007,6 +1445,11 @@ export const ChartsWorkspace = ({
           }}
           key={`${data.request.symbol}|${data.request.secType}|${data.request.exchange}|${data.request.currency}|${data.request.contractMonth ?? ""}`}
           marketData={marketData}
+          storedEvents={
+            flowEventsState.type === "ready"
+              ? flowEventsState.events
+              : undefined
+          }
           timeZoneId={data.contract.timeZoneId}
         />
       )}
@@ -1016,8 +1459,13 @@ export const ChartsWorkspace = ({
       data.request.currency === "USD" ? (
         <>
           <JevVerdictPanel gateway={jevVerdict} symbol={data.request.symbol} />
+          <IvRankHistoryPanel
+            gateway={ivHistory}
+            symbol={data.request.symbol}
+          />
           <OptionsAnalyticsPanel
             gateway={optionsAnalytics}
+            onReport={setAnalyticsReport}
             symbol={data.request.symbol}
           />
         </>

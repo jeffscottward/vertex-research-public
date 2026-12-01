@@ -1,7 +1,7 @@
+import { bufferBoundedRequest } from "@darkfactory/api/server";
 import { createAuthHandler } from "@darkfactory/auth/server";
 import type { BackgroundTaskScheduler } from "@darkfactory/db/server";
 
-import { bufferBoundedRequest } from "../../../../lib/bounded-request-body.ts";
 import { guardAgentViewerAuth } from "../../../../server/agent-viewer-auth.ts";
 import { withRequestScope } from "../../../../server/request-scope.ts";
 

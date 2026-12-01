@@ -136,6 +136,19 @@ describe("model run filters", () => {
       "Quarter or longer"
     );
     expect(facetValueLabel("ticker", "unknown")).toBe("unknown");
+    expect(facetValueLabel("horizonBucket", "unknown")).toBe(
+      "Horizon not stated or not recognised"
+    );
+    // A status, a flag and a purpose print as words; the code never reaches the page.
+    expect(facetValueLabel("status", "succeeded")).toBe("Succeeded");
+    expect(facetValueLabel("status", "later_status")).toBe("Later status");
+    expect(facetValueLabel("flags", "research_only")).toBe("Research only");
+    expect(facetValueLabel("flags", "single_call")).toBe("Single call");
+    expect(facetValueLabel("purpose", "benchmark")).toBe("Benchmark");
+    // Names and identifiers print as written.
+    expect(facetValueLabel("variant", "memory_off.v2")).toBe("memory_off.v2");
+    expect(facetValueLabel("framework", "tradingagents")).toBe("tradingagents");
+    expect(facetValueLabel("batch", "bench_2026_11")).toBe("bench_2026_11");
   });
 });
 
@@ -144,9 +157,12 @@ describe("model run formatting", () => {
     expect(formatUsd(0.1234)).toBe("$0.1234");
     expect(formatUsd(2)).toBe("$2.00");
     expect(formatCount(12_345)).toBe("12.3K");
-    expect(formatPrice(null)).toBe("—");
+    expect(formatPrice(null)).toBe("no level given by the model");
     expect(formatPrice(190.5)).toBe("190.5");
-    expect(formatShare(null)).toBe("—");
+    expect(formatShare(null)).toBe("no rated runs");
+    expect(formatShare(null, "no input rated twice")).toBe(
+      "no input rated twice"
+    );
     expect(formatShare(1 / 3)).toBe("33%");
     expect(isAdjustedVersion("0.2.0+abc123")).toBe(true);
     expect(isAdjustedVersion("0.2.0")).toBe(false);

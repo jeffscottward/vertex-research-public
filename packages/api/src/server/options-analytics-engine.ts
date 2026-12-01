@@ -8,6 +8,8 @@ import {
   type ExposureSection,
   type FlowEvent,
   type FlowSection,
+  type StrikeProfileRow,
+  type StrikeProfiles,
   type VolatilitySection,
 } from "../contracts/options-analytics.ts";
 
@@ -32,7 +34,7 @@ export type OpenInterestRow = Readonly<{
   putOpenInterest: number;
 }>;
 
-const toNumber = (value: unknown): number | null => {
+export const toNumber = (value: unknown): number | null => {
   const parsed =
     typeof value === "number"
       ? value
@@ -42,7 +44,7 @@ const toNumber = (value: unknown): number | null => {
   return Number.isFinite(parsed) ? parsed : null;
 };
 
-const entries = (value: unknown): [string, unknown][] =>
+export const entries = (value: unknown): [string, unknown][] =>
   typeof value === "object" && value !== null && !Array.isArray(value)
     ? Object.entries(value)
     : [];
@@ -60,7 +62,7 @@ export const ivDecimal = (value: unknown): number | null => {
   return decimal <= MAX_IV ? decimal : null;
 };
 
-const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+export const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 export const daysUntil = (expiry: string, today: string): number =>
   Math.round(
@@ -269,37 +271,55 @@ export const ivSurface = (
   return { moneyness, rows: surfaceRows };
 };
 
+// Total option-holder payout in dollars at expiry if the price settles at `price`: every call
+// below it and every put above it pays its intrinsic value (aggregate OI proxy, 100 shares a
+// contract).
+export const holderPayout = (
+  rows: readonly OpenInterestRow[],
+  price: number
+): number => {
+  let payout = 0;
+  for (const row of rows) {
+    payout += Math.max(0, price - row.strike) * row.callOpenInterest * 100;
+    payout += Math.max(0, row.strike - price) * row.putOpenInterest * 100;
+  }
+  return payout;
+};
+
 // Strike of minimum total option-holder payout at expiry (aggregate OI proxy).
 export const maxPain = (rows: readonly OpenInterestRow[]): number | null => {
   let best: { strike: number; pain: number } | null = null;
   for (const candidate of rows) {
-    let pain = 0;
-    for (const row of rows) {
-      pain +=
-        Math.max(0, candidate.strike - row.strike) * row.callOpenInterest * 100;
-      pain +=
-        Math.max(0, row.strike - candidate.strike) * row.putOpenInterest * 100;
-    }
+    const pain = holderPayout(rows, candidate.strike);
     if (best === null || pain < best.pain)
       best = { pain, strike: candidate.strike };
   }
   return best?.strike ?? null;
 };
 
+// Strikes within 50-150 % of spot (all strikes when none is in range or spot is unknown):
+// the strike set for GEX, the levels and the other dealer Greeks.
+export const inRangeStrikes = <Row extends OpenInterestRow>(
+  rows: readonly Row[],
+  spot: number | null
+): readonly Row[] => {
+  if (spot === null || spot <= 0) return rows;
+  const inRange = rows.filter(
+    (row) => row.strike >= spot * 0.5 && row.strike <= spot * 1.5
+  );
+  return inRange.length > 0 ? inRange : rows;
+};
+
 // Display set: up to 55 strikes nearest spot (within 50-150 % of spot) plus the
 // 25 largest OI strikes, sorted, at most 80.
-export const displayStrikes = (
-  rows: readonly OpenInterestRow[],
+export const displayStrikes = <Row extends OpenInterestRow>(
+  rows: readonly Row[],
   spot: number | null
-): OpenInterestRow[] => {
+): Row[] => {
   if (rows.length === 0) return [];
-  let pool: readonly OpenInterestRow[] = rows;
-  let near: OpenInterestRow[];
+  const pool = inRangeStrikes(rows, spot);
+  let near: Row[];
   if (spot !== null && spot > 0) {
-    const inRange = rows.filter(
-      (row) => row.strike >= spot * 0.5 && row.strike <= spot * 1.5
-    );
-    pool = inRange.length > 0 ? inRange : rows;
     near = [...pool]
       .sort((a, b) => Math.abs(a.strike - spot) - Math.abs(b.strike - spot))
       .slice(0, 55);
@@ -314,7 +334,7 @@ export const displayStrikes = (
         (a.callOpenInterest + a.putOpenInterest)
     )
     .slice(0, 25);
-  const selected = new Map<number, OpenInterestRow>();
+  const selected = new Map<number, Row>();
   for (const row of [...near, ...top]) selected.set(row.strike, row);
   return [...selected.values()]
     .sort((a, b) => a.strike - b.strike)
@@ -359,43 +379,63 @@ export const gammaModel = (
   if (expiry === undefined) return null;
   const front = chain.filter((row) => row.expiry === expiry && row.iv !== null);
   const atmIv = termStructure(front, spot, today)[0]?.atmIv ?? null;
+  // One lookup per strike and side: the flip search asks for every strike 121 times, and a
+  // linear scan over a large index chain (SPX) cost hundreds of ms per request. Built in
+  // reverse so the first row of a duplicate strike wins, like a linear find.
+  const ivs = new Map(
+    [...front]
+      .reverse()
+      .map((row) => [`${row.right} ${row.strike}`, row.iv] as const)
+  );
   return {
     atmIv,
     expiry,
-    ivAt: (strike, right) =>
-      front.find((row) => row.strike === strike && row.right === right)?.iv ??
-      atmIv,
+    ivAt: (strike, right) => ivs.get(`${right} ${strike}`) ?? atmIv,
     years: Math.max(daysUntil(expiry, today), 0.5) / 365,
   };
 };
 
+type StrikeGex = ExposureSection["strikes"][number];
+
+export type ExposureEstimate = Readonly<{
+  // The section the page shows: at most 80 display strikes, totals over `strikes`.
+  section: Omit<ExposureSection, "status" | "message">;
+  // Every strike within 50-150 % of spot with its estimated GEX (inRangeStrikes).
+  strikes: readonly StrikeGex[];
+}>;
+
 // Estimated GEX per strike, dollars per 1 % move: (callOI*gamma - putOI*gamma) * 100 * S^2 * 0.01.
 // Assumes dealers are long calls and short puts; aggregate OI spans all expiries.
+// The total covers every in-range strike; the display list is a subset of them.
 export const exposure = (
   oiRows: readonly OpenInterestRow[],
   chain: readonly ChainRow[],
   spot: number | null,
   today: string
-): Omit<ExposureSection, "status" | "message"> => {
-  const strikes = displayStrikes(oiRows, spot);
+): ExposureEstimate => {
   const pain = maxPain(oiRows);
+  const rows = inRangeStrikes(oiRows, spot);
   const model =
     spot === null || spot <= 0 ? null : gammaModel(chain, spot, today);
   if (spot === null || model === null) {
+    const strikes = rows.map((row): StrikeGex => ({ ...row, gex: null }));
     return {
-      gexExpiry: null,
-      maxPain: pain,
-      strikes: strikes.map((row) => ({ ...row, gex: null })),
-      totalGex: null,
+      section: {
+        gexExpiry: null,
+        maxPain: pain,
+        strikes: displayStrikes(strikes, spot),
+        totalGex: null,
+      },
+      strikes,
     };
   }
+  const scale = 100 * spot * spot * 0.01;
   let total = 0;
   let any = false;
-  const rows = strikes.map((row) => {
+  const strikes = rows.map((row): StrikeGex => {
     const callIv = model.ivAt(row.strike, "call");
     const putIv = model.ivAt(row.strike, "put");
     if (callIv === null || putIv === null) return { ...row, gex: null };
-    const scale = 100 * spot * spot * 0.01;
     const gex =
       (row.callOpenInterest *
         blackScholesGamma(spot, row.strike, callIv, model.years) -
@@ -407,10 +447,14 @@ export const exposure = (
     return { ...row, gex };
   });
   return {
-    gexExpiry: model.expiry,
-    maxPain: pain,
-    strikes: rows,
-    totalGex: any ? total : null,
+    section: {
+      gexExpiry: model.expiry,
+      maxPain: pain,
+      // The in-range set is its own in-range pool, so this is the usual display set.
+      strikes: displayStrikes(strikes, spot),
+      totalGex: any ? total : null,
+    },
+    strikes,
   };
 };
 
@@ -509,5 +553,168 @@ export const summarizeFlow = (
     callPremium,
     events: events.slice(0, MAX_FLOW_EVENTS),
     putPremium,
+  };
+};
+
+// A flow print the strike profiles and the options chain count: a strike above 0, a premium of
+// 0 or more and an expiry on or after `today` (New York date).
+export const isCountedPrint = (event: FlowEvent, today: string): boolean =>
+  event.strike > 0 && event.premium >= 0 && event.expiry >= today;
+
+// Totals of counted prints of one strike, right and sentiment: one page print, or one group of
+// the stored-prints query.
+export type FlowPrintGroup = Readonly<{
+  strike: number;
+  right: "call" | "put";
+  sentiment: FlowEvent["sentiment"];
+  contracts: number;
+  premium: number;
+  trades: number;
+}>;
+
+// The flow behind the profiles: its groups and the coverage the reader sees.
+export type StrikeProfileFlowInput = Readonly<{
+  source: StrikeProfiles["flow"]["source"];
+  groups: readonly FlowPrintGroup[];
+  oldestTradeAt: string | null;
+  newestTradeAt: string | null;
+  complete: boolean;
+}>;
+
+interface StrikeFlowTally {
+  bearishPremium: number;
+  bullishPremium: number;
+  callVolume: number;
+  putVolume: number;
+  strike: number;
+  trades: number;
+}
+
+// Flow per strike. Contracts count per right; premium counts per sentiment (neutral adds to
+// neither side); every print adds to `trades`.
+const strikeFlows = (groups: readonly FlowPrintGroup[]): StrikeFlowTally[] => {
+  const tallies = new Map<number, StrikeFlowTally>();
+  for (const group of groups) {
+    const tally = tallies.get(group.strike) ?? {
+      bearishPremium: 0,
+      bullishPremium: 0,
+      callVolume: 0,
+      putVolume: 0,
+      strike: group.strike,
+      trades: 0,
+    };
+    if (group.right === "call") tally.callVolume += group.contracts;
+    else tally.putVolume += group.contracts;
+    if (group.sentiment === "bullish") tally.bullishPremium += group.premium;
+    else if (group.sentiment === "bearish")
+      tally.bearishPremium += group.premium;
+    tally.trades += group.trades;
+    tallies.set(group.strike, tally);
+  }
+  return [...tallies.values()];
+};
+
+// The ladder strikes, ascending: the exposure display strikes (the GEX table rows) plus the
+// max-pain strike, at most 81. No OI: no ladder.
+export const profileStrikes = (
+  oiRows: readonly OpenInterestRow[],
+  spot: number | null,
+  maxPainStrike: number | null
+): number[] => {
+  const strikes = displayStrikes(inRangeStrikes(oiRows, spot), spot).map(
+    (row) => row.strike
+  );
+  if (maxPainStrike !== null && !strikes.includes(maxPainStrike))
+    strikes.push(maxPainStrike);
+  return strikes.sort((a, b) => a - b);
+};
+
+// The flow of `flow` on the given ladder rows; prints at other strikes count as off-ladder.
+export const withProfileFlow = (
+  rows: readonly StrikeProfileRow[],
+  flow: StrikeProfileFlowInput
+): StrikeProfiles => {
+  const flows = new Map(
+    strikeFlows(flow.groups).map((tally) => [tally.strike, tally])
+  );
+  let trades = 0;
+  for (const tally of flows.values()) trades += tally.trades;
+  let onLadder = 0;
+  const strikes = rows.map((row): StrikeProfileRow => {
+    const tally = flows.get(row.strike);
+    onLadder += tally?.trades ?? 0;
+    return {
+      ...row,
+      bearishPremium: tally?.bearishPremium ?? 0,
+      bullishPremium: tally?.bullishPremium ?? 0,
+      callVolume: tally?.callVolume ?? 0,
+      putVolume: tally?.putVolume ?? 0,
+      trades: tally?.trades ?? 0,
+    };
+  });
+  return {
+    flow: {
+      complete: flow.complete,
+      newestTradeAt: flow.newestTradeAt,
+      offLadderTrades: trades - onLadder,
+      oldestTradeAt: flow.oldestTradeAt,
+      source: flow.source,
+      trades,
+    },
+    strikes,
+  };
+};
+
+// The strike profiles: ladder rows with their OI and holder payout (over every OI row), then
+// the flow of `flow`.
+export const strikeProfiles = (
+  input: Readonly<{
+    oiRows: readonly OpenInterestRow[];
+    spot: number | null;
+    maxPainStrike: number | null;
+    flow: StrikeProfileFlowInput;
+  }>
+): StrikeProfiles => {
+  const { oiRows, spot, maxPainStrike, flow } = input;
+  const oi = new Map(oiRows.map((row) => [row.strike, row]));
+  const ladder = profileStrikes(oiRows, spot, maxPainStrike);
+  return withProfileFlow(
+    ladder.map((strike) => ({
+      bearishPremium: 0,
+      bullishPremium: 0,
+      callOpenInterest: oi.get(strike)?.callOpenInterest ?? 0,
+      callVolume: 0,
+      holderPayout: holderPayout(oiRows, strike),
+      putOpenInterest: oi.get(strike)?.putOpenInterest ?? 0,
+      putVolume: 0,
+      strike,
+      trades: 0,
+    })),
+    flow
+  );
+};
+
+// The counted prints of the snapshot's order-flow page as profile flow. `firstPageOnly`: the
+// provider has more pages.
+export const pageProfileFlow = (
+  events: readonly FlowEvent[],
+  today: string,
+  firstPageOnly: boolean
+): StrikeProfileFlowInput => {
+  const counted = events.filter((event) => isCountedPrint(event, today));
+  const times = counted.map((event) => event.time).sort();
+  return {
+    complete: !firstPageOnly,
+    groups: counted.map((event) => ({
+      contracts: event.size,
+      premium: event.premium,
+      right: event.right,
+      sentiment: event.sentiment,
+      strike: event.strike,
+      trades: 1,
+    })),
+    newestTradeAt: times.at(-1) ?? null,
+    oldestTradeAt: times[0] ?? null,
+    source: "quantdata_page",
   };
 };

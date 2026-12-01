@@ -20,7 +20,16 @@ import {
   type Transaction,
   withTransaction,
 } from "@darkfactory/db/server";
-import type { EmailPort } from "@darkfactory/email";
+import type {
+  EmailDeliveryFailureCode,
+  EmailDeliveryResult,
+  EmailPort,
+  EmailProvider,
+} from "@darkfactory/email";
+import type {
+  SemanticEvent,
+  StructuredEventSink,
+} from "@darkfactory/observability/port";
 import { betterAuth } from "better-auth";
 import { APIError, createAuthMiddleware } from "better-auth/api";
 import { hashPassword, verifyPassword } from "better-auth/crypto";
@@ -28,8 +37,10 @@ import { haveIBeenPwned } from "better-auth/plugins/haveibeenpwned";
 import { eq } from "drizzle-orm";
 
 import { createAtomicAuthRateLimitStorage } from "./rate-limit-storage.ts";
+import { canonicalRequestPath } from "./request-path.ts";
 
 export { createAtomicAuthRateLimitStorage } from "./rate-limit-storage.ts";
+export { canonicalRequestPath } from "./request-path.ts";
 
 import {
   AGENT_API_KEY_HEADER,
@@ -79,8 +90,70 @@ const DUPLICATE_SIGN_UP_ERROR_CODE = "USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL";
 
 export const PASSWORD_RESET_DELIVERY_ERROR_CODE =
   "PASSWORD_RESET_DELIVERY_FAILED" as const;
+export const PASSWORD_RESET_DELIVERY_FAILED_EVENT =
+  "auth.password-reset.delivery-failed" as const;
 export const EMAIL_VERIFICATION_DELIVERY_ERROR_CODE =
   "EMAIL_VERIFICATION_DELIVERY_FAILED" as const;
+
+const PASSWORD_RESET_ROUTE = "/api/auth/request-password-reset" as const;
+const SAFE_ERROR_NAME_PATTERN = /^[A-Za-z][A-Za-z0-9_.-]{0,63}$/u;
+
+export type AuthObservabilityOptions = Readonly<{
+  sink: StructuredEventSink;
+  requestId: string;
+}>;
+
+type PasswordResetDeliveryFailureDetail =
+  | Readonly<{
+      stage: "email-delivery";
+      code: EmailDeliveryFailureCode;
+      provider: EmailProvider;
+      retryable: boolean;
+    }>
+  | Readonly<{
+      stage: "recipient-rate-limit" | "email-delivery";
+      errorName: string;
+    }>;
+
+const safeErrorName = (error: unknown): string => {
+  if (!(error instanceof Error)) return "UnknownError";
+  let rawName: unknown;
+  try {
+    rawName = error.name;
+  } catch {
+    return "Error";
+  }
+  if (typeof rawName !== "string") return "Error";
+  const name = rawName.trim();
+  return SAFE_ERROR_NAME_PATTERN.test(name) ? name : "Error";
+};
+
+const emitPasswordResetDeliveryFailure = async (
+  observability: AuthObservabilityOptions | undefined,
+  detail: PasswordResetDeliveryFailureDetail
+): Promise<void> => {
+  if (!observability) return;
+  const eventId = globalThis.crypto.randomUUID();
+  const requestId = observability.requestId.trim() || eventId;
+  const errorCategory = "code" in detail ? detail.code : detail.errorName;
+  const event: SemanticEvent = Object.freeze({
+    eventId,
+    name: PASSWORD_RESET_DELIVERY_FAILED_EVENT,
+    occurredAt: new Date().toISOString(),
+    correlation: Object.freeze({
+      requestId,
+      route: PASSWORD_RESET_ROUTE,
+    }),
+    action: "send-password-reset",
+    outcome: "failure",
+    source: "web",
+    errorCategory,
+    attributes: Object.freeze({ ...detail }),
+  });
+  await Promise.resolve()
+    .then(() => observability.sink.emit(event))
+    .catch(() => undefined);
+};
 
 const emailVerificationDeliveryError = (): APIError => {
   return new APIError("SERVICE_UNAVAILABLE", {
@@ -102,6 +175,7 @@ export type AuthFactoryOptions = Readonly<{
   email: EmailPort;
   baseURL?: string;
   scheduleBackgroundTask: (task: Promise<unknown>) => void;
+  observability?: AuthObservabilityOptions;
   trustedOrigins?: readonly string[];
   resetPasswordTokenExpiresInSeconds?: number;
   verificationEmailTokenExpiresInSeconds?: number;
@@ -506,17 +580,36 @@ export const createAuth = (options: AuthFactoryOptions) => {
         let allowed: boolean;
         try {
           allowed = await recipientMayReceiveMail("reset", user.email);
-        } catch {
+        } catch (error) {
+          await emitPasswordResetDeliveryFailure(options.observability, {
+            stage: "recipient-rate-limit",
+            errorName: safeErrorName(error),
+          });
           throw passwordResetDeliveryError();
         }
         if (!allowed) return;
-        const result = await options.email.sendPasswordReset({
-          to: user.email,
-          recipientName: user.name,
-          resetUrl: url,
-          expiresInMinutes: resetPasswordTokenExpiresInSeconds / 60,
-        });
+        let result: EmailDeliveryResult;
+        try {
+          result = await options.email.sendPasswordReset({
+            to: user.email,
+            recipientName: user.name,
+            resetUrl: url,
+            expiresInMinutes: resetPasswordTokenExpiresInSeconds / 60,
+          });
+        } catch (error) {
+          await emitPasswordResetDeliveryFailure(options.observability, {
+            stage: "email-delivery",
+            errorName: safeErrorName(error),
+          });
+          throw passwordResetDeliveryError();
+        }
         if (result.status === "failed") {
+          await emitPasswordResetDeliveryFailure(options.observability, {
+            stage: "email-delivery",
+            code: result.code,
+            provider: result.provider,
+            retryable: result.retryable,
+          });
           throw passwordResetDeliveryError();
         }
         return;
@@ -1052,6 +1145,21 @@ const verifiedAgentKeyRow = async (
   return keyRow;
 };
 
+// @better-auth/api-key starts its expired-key DELETE without await in
+// createApiKey, listApiKeys and deleteApiKey (1.7.14 to 1.8.0-beta.10). That
+// DELETE outlived the request and hit the closed request connection
+// ("Connection terminated"). Run the cleanup here, awaited, before each of
+// those calls: it finishes while the connection is open, and it starts the
+// plugin's 10-second cleanup throttle, so the plugin's own call returns
+// without a query. A DELETE failure is logged by the plugin and not thrown.
+// Remove this when the installed plugin runs the cleanup through
+// runInBackground (better-auth issue #12452, PR #12482).
+const removeExpiredAgentApiKeys = async (
+  auth: DarkFactoryAuth
+): Promise<void> => {
+  await auth.api.deleteAllExpiredApiKeys();
+};
+
 /** Binds the agent API key plugin to request headers. Never logs, returns or
  * persists the plaintext key except the single `create` response. */
 export const createAgentApiKeyService = (
@@ -1110,6 +1218,7 @@ export const createAgentApiKeyService = (
 
   list: async (headers) => {
     await requireSession(auth, headers);
+    await removeExpiredAgentApiKeys(auth);
     const result: unknown = await auth.api.listApiKeys({ headers });
     const rows = field(result, "apiKeys");
     if (!Array.isArray(rows)) return [];
@@ -1129,6 +1238,7 @@ export const createAgentApiKeyService = (
         `Agent API key name must be 1-${AGENT_API_KEY_NAME_MAX} characters`
       );
     }
+    await removeExpiredAgentApiKeys(auth);
     // Server-side call (no headers) so the ledger permission can be stored;
     // the owner is the verified session user, never caller input.
     const created: unknown = await auth.api.createApiKey({
@@ -1152,6 +1262,7 @@ export const createAgentApiKeyService = (
 
   revoke: async (headers, id) => {
     await requireSession(auth, headers);
+    await removeExpiredAgentApiKeys(auth);
     try {
       await auth.api.deleteApiKey({ headers, body: { keyId: id } });
       return true;
@@ -1165,10 +1276,14 @@ export const createAgentApiKeyService = (
 // The plugin's own /api/auth/api-key/* endpoints are not exposed: keys are
 // issued, listed and revoked only through the session-gated oRPC
 // agentApiKeys.* procedures, which attach the ledger-only permission.
+// The path is compared in canonical form (request-path.ts). A path without a canonical form
+// counts as a plugin request, so it is refused too.
 export const isApiKeyPluginRequest = (request: Request): boolean => {
-  const path = new URL(request.url).pathname;
+  const path = canonicalRequestPath(new URL(request.url).pathname);
   return (
-    path.includes("/api/auth/api-key/") || path.endsWith("/api/auth/api-key")
+    path === null ||
+    path.includes("/api/auth/api-key/") ||
+    path.endsWith("/api/auth/api-key")
   );
 };
 

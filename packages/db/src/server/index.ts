@@ -170,6 +170,12 @@ export {
   type NautilusArmAuditRepository,
 } from "./arm-switch-audit.ts";
 export {
+  createJevVerdictLogRepository,
+  type JevVerdictLogForecast,
+  type JevVerdictLogInput,
+  type JevVerdictLogRepository,
+} from "./jev-verdict-log.ts";
+export {
   createOrderIntentRepository,
   ORDER_INTENT_ACTIONS,
   ORDER_INTENT_OUTCOMES,
@@ -178,6 +184,7 @@ export {
   type OrderIntentOutcome,
   type OrderIntentRepository,
   type OrderSendState,
+  type OrderSendStateAt,
 } from "./order-intents.ts";
 export {
   boundDriftMessage,
@@ -189,6 +196,7 @@ export {
 export {
   createPriceAlertRepository,
   PRICE_ALERT_RULES_PER_USER_MAX,
+  type PriceAlertActiveTotals,
   PriceAlertLimitError,
   type PriceAlertRepository,
   type PriceAlertRuleCreateInput,
@@ -203,6 +211,7 @@ export {
   type SignalAlertEventRecord,
   type SignalAlertFireInput,
   SignalAlertLimitError,
+  type SignalAlertActiveTotals,
   type SignalAlertRepository,
   type SignalAlertRuleCreateInput,
   type SignalAlertRuleRecord,
@@ -212,19 +221,70 @@ export {
   createFlowRepository,
   FLOW_UPSERT_BATCH,
   type FlowBookRecord,
+  type FlowBookSnapshotRecord,
+  type FlowBookSnapshotsQuery,
   type FlowEventRecord,
+  type FlowEventsQuery,
   type FlowGexRecord,
+  type FlowHedgingPrintRecord,
+  type FlowHedgingPrintsQuery,
+  type FlowOptionStrikeTotalRecord,
+  type FlowOptionStrikeTotalsQuery,
+  type FlowLargeOptionPrintsQuery,
+  type FlowLargeTradeQuery,
+  type FlowLargeTradeRecord,
+  type FlowMarketPremiumRanking,
+  type FlowMarketPremiumRankingQuery,
+  type FlowMarketPremiumRankingRow,
+  type FlowMarketPremiumRecord,
+  type FlowMarketPremiumSessionRecord,
+  type FlowMarketPremiumSort,
   type FlowMinuteRecord,
+  type FlowMinutesQuery,
+  type FlowNetDriftQuery,
+  type FlowNetDriftRecord,
   type FlowOptionGapRecord,
+  type FlowOptionPrintBucketMinutes,
+  type FlowOptionPrintDayRecord,
+  type FlowOptionPrintDaysQuery,
+  type FlowOptionPrintMinuteRecord,
+  type FlowOptionPrintMinutesQuery,
+  type FlowOptionPrintSlotPriceRecord,
+  type FlowOptionPrintStrikeBucketRecord,
+  type FlowOptionPrintStrikeBucketsQuery,
+  type FlowIndexOptionTickerValue,
   type FlowOptionPrintRecord,
+  type FlowOptionPrintSymbolValue,
+  type FlowOptionTapeQuery,
+  type FlowOptionTapeReadResult,
+  type FlowOptionTapeSummaryRecord,
+  type FlowOptionTickerValue,
+  type FlowPruneTable,
   type FlowRepository,
   type FlowSampleRecord,
   type FlowSampleStatusValue,
   type FlowSourceValue,
   type FlowSymbolValue,
+  type FlowTapeAuditRecord,
+  type FlowTapeGapRecord,
+  type FlowTapeSecondsQuery,
+  type FlowTapeSecondsRecord,
   type FlowWindowQuery,
   type FlowWindowRows,
 } from "./flow.ts";
+export {
+  createSectorBreadthRepository,
+  SECTOR_BREADTH_INSERT_BATCH,
+  type SectorBreadthAttemptStatus,
+  type SectorBreadthBasis,
+  type SectorBreadthCollectStatus,
+  type SectorBreadthCountRecord,
+  type SectorBreadthMemberDayRecord,
+  type SectorBreadthMemberRecord,
+  type SectorBreadthRepository,
+  type SectorBreadthSectorKey,
+  type SectorBreadthStatusRecord,
+} from "./sector-breadth.ts";
 export {
   createSectorRotationRepository,
   SECTOR_ROTATION_UPSERT_BATCH,
@@ -319,10 +379,13 @@ export {
   createMarketNotesRepository,
 } from "./market-notes.ts";
 export type {
+  MarketBarAppendResult,
   MarketBarColumns,
+  MarketBarLatest,
   MarketBarRow,
   MarketBarSeries,
   MarketBarSeriesInput,
+  MarketBarSeriesKey,
   MarketBarsRepository,
 } from "./market-bars.ts";
 export {
@@ -332,11 +395,13 @@ export {
 } from "./market-bars.ts";
 export type {
   MarketDailyColumns,
+  MarketDailyLatestPoint,
   MarketDailyPoint,
   MarketDailyRange,
   MarketDailySeries,
   MarketDailySeriesInput,
   MarketDailySeriesRepository,
+  MarketDailyUpsertOptions,
   MarketDailyUpsertResult,
 } from "./market-daily-series.ts";
 export {
@@ -347,12 +412,29 @@ export {
   validateMarketDailySeries,
 } from "./market-daily-series.ts";
 export type {
+  Openbb13fFilingRow,
+  Openbb13fMarketChangeFilter,
+  Openbb13fMarketChangeKind,
+  Openbb13fMarketChangeQuery,
+  Openbb13fMarketChangeRow,
   Openbb13fRow,
+  OpenbbAisVesselRow,
+  OpenbbCompanyFundamentalRow,
+  OpenbbCongressFeed,
+  OpenbbCongressFeedQuery,
+  OpenbbCongressFilingRow,
+  OpenbbCongressTradeRow,
+  OpenbbCorporateActionRow,
   OpenbbCotRow,
   OpenbbEventRow,
   OpenbbFactorRow,
+  OpenbbForm4IndexDay,
+  OpenbbForm4Owner,
+  OpenbbForm4State,
   OpenbbFtdRow,
+  OpenbbInsiderPurchase,
   OpenbbInsiderRow,
+  OpenbbJobRuns,
   OpenbbMacroPointInput,
   OpenbbMacroPointRow,
   OpenbbMacroSeriesRow,
@@ -372,8 +454,17 @@ export type {
 } from "./openbb.ts";
 export {
   createOpenbbRepository,
+  OPENBB_CONGRESS_FEED_MAX_ROWS,
   OPENBB_UPSERT_TABLES,
 } from "./openbb.ts";
+export type {
+  OpenbbFreshnessDeliveryOutcome,
+  OpenbbFreshnessRepository,
+  OpenbbFreshnessStageDecision,
+  OpenbbFreshnessStageResult,
+  OpenbbFreshnessState,
+} from "./price-freshness.ts";
+export { createOpenbbFreshnessRepository } from "./price-freshness.ts";
 export type {
   MarketDailyBars,
   MarketDailyViews,
@@ -521,7 +612,6 @@ export type {
 export {
   createNodeDatabase,
   createRequestDatabase,
-  REQUEST_DATABASE_POOL_MAX_CONNECTIONS,
   RequestDatabaseCapacityError,
   withTransaction,
 } from "./client.ts";
@@ -632,6 +722,12 @@ export {
   QuantLabStoreError,
   recordQuantLab,
 } from "./quant-lab-store.ts";
+export {
+  type CountRecordsByStatusInput,
+  countRecordsByStatus,
+  decodeRecordTime,
+  type RecordStatusCount,
+} from "./record-counts.ts";
 export type {
   AddResearchPaperInput,
   AddressRepository,
@@ -668,6 +764,7 @@ export type {
   OptimizationRunListFilters,
   OptimizationRunSummary,
   OptimizationRunsRepository,
+  OptimizationRunTotals,
   ProfileRepository,
   RemoveStrategyPresetInput,
   Repositories,
@@ -745,6 +842,10 @@ export {
   requestDatabaseCapacityResponse,
 } from "./request-scope.ts";
 export {
+  REQUEST_DATABASE_POOL_MAX_CONNECTIONS,
+  REQUEST_DATABASE_SLOT_MAX_AGE_MILLISECONDS,
+} from "./request-slots.ts";
+export {
   checkStrategyParamValue,
   normalizeStrategyParams,
   normalizeStrategyPresetValues,
@@ -760,3 +861,71 @@ export {
   StrategyInputError,
   slugifyStrategyName,
 } from "./strategy-library.ts";
+export type {
+  ResearchScreenAttemptStatus,
+  ResearchScreenBarsRecord,
+  ResearchScreenBarValue,
+  ResearchScreenClaimInput,
+  ResearchScreenErrorCode,
+  ResearchScreenFailedRowWrite,
+  ResearchScreenGoodRowWrite,
+  ResearchScreenObservationValue,
+  ResearchScreenReportRecord,
+  ResearchScreenRepository,
+  ResearchScreenRowRecord,
+  ResearchScreenRowWrite,
+  ResearchScreenRunRecord,
+  ResearchScreenRunStatus,
+  ResearchScreenSchedulerRecord,
+  ResearchScreenSource,
+  ResearchScreenStatusRecord,
+  ResearchScreenStatusRow,
+  ResearchScreenStopSignals,
+  ResearchScreenSwinglyticsRecord,
+  ResearchScreenSwinglyticsResult,
+  ResearchScreenSwinglyticsSnapshotValue,
+  ResearchScreenTickDecision,
+  ResearchScreenWorkItem,
+} from "./research-screen.ts";
+export {
+  createResearchScreenRepository,
+  RESEARCH_SCREEN_DEADLINE_MINUTES,
+  RESEARCH_SCREEN_LEASE_SECONDS,
+  RESEARCH_SCREEN_MESSAGE_MAX,
+  RESEARCH_SCREEN_SWINGLYTICS_ERROR_MAX,
+} from "./research-screen.ts";
+export type {
+  OptionChainSnapshotExpiryRead,
+  OptionChainSnapshotIngestRecord,
+  OptionChainSnapshotIngestResult,
+  OptionChainSnapshotQuoteInput,
+  OptionChainSnapshotReadQuery,
+  OptionChainSnapshotReadResult,
+  OptionChainSnapshotRunSummary,
+  OptionChainSnapshotsRepository,
+} from "./option-chain-snapshots.ts";
+export {
+  createOptionChainSnapshotsRepository,
+  OPTION_CHAIN_SNAPSHOT_HEADER_SCAN_LIMIT,
+  OPTION_CHAIN_SNAPSHOT_MAX_AVAILABLE_DAYS,
+  OPTION_CHAIN_SNAPSHOT_MAX_AVAILABLE_RUNS,
+  OPTION_CHAIN_SNAPSHOT_QUOTE_BATCH,
+  optionChainSnapshotId,
+} from "./option-chain-snapshots.ts";
+export type {
+  CreatePaperOrderInput,
+  CreatePaperOrderResult,
+  FillPaperOrderInput,
+  FillPaperOrderResult,
+  PaperAccountRecord,
+  PaperFillRecord,
+  PaperLedgerState,
+  PaperOrderRecord,
+  PaperOrdersRepository,
+  PaperPositionRecord,
+} from "./paper-orders.ts";
+export {
+  createPaperOrdersRepository,
+  PaperOrderNotFoundError,
+  PaperOrderStateError,
+} from "./paper-orders.ts";

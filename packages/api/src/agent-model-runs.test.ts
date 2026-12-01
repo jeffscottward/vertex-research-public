@@ -295,6 +295,12 @@ describe("agentModelRuns service", () => {
       "STORAGE_ERROR",
       503
     );
+    await expect(
+      clientFor(OPERATOR, undefined).agentModelRuns.get({ id: "run-1" })
+    ).rejects.toMatchObject({
+      message:
+        "Model run storage is not configured on this server; nothing was saved. Set the database connection, then retry.",
+    });
     expect(repository.get).not.toHaveBeenCalled();
   });
 
@@ -369,6 +375,15 @@ describe("agentModelRuns service", () => {
       "STORAGE_ERROR",
       503
     );
+    await expect(
+      failing(new AgentModelRunStorageError("update")).update({
+        costUsd: 1,
+        id: "run-1",
+      })
+    ).rejects.toMatchObject({
+      message:
+        "Model run storage: database request failed; request not confirmed; reload to check, then retry",
+    });
     await expectCode(
       failing(new TypeError("bug")).record(recordInput),
       "INTERNAL_SERVER_ERROR",
@@ -947,6 +962,8 @@ describe("model run benchmark service", () => {
   });
   // AAPL rises every day; MSFT has no bars; NVDA fails to load.
   const marketBars = (): MarketBarsRepository => ({
+    appendBars: vi.fn(),
+    latestBars: vi.fn(),
     getSeries: vi.fn(async (symbol: string) => {
       if (symbol === "NVDA") throw new Error("storage down");
       return symbol === "AAPL" ? series(symbol) : null;

@@ -18,6 +18,8 @@ import {
   createApiClient,
 } from "@darkfactory/api";
 
+import { labelFor, STATUS_LABELS } from "./agent-ops-client.tsx";
+
 // Operator reads of agent model runs (agentModelRuns.*). Agents write runs through an API key or MCP;
 // the portal only lists, breaks down, exports and shows them. Research only: no order path.
 
@@ -148,18 +150,25 @@ const VALUE_LABELS: Readonly<Record<string, string>> = Object.freeze({
   days: "Days",
   months: "Months",
   quarters_plus: "Quarter or longer",
-  unknown: "Unknown",
+  unknown: "Horizon not stated or not recognised",
   unrated: "Unrated",
   weeks: "Weeks",
 });
 
+// A status, a flag and a purpose are codes: the page prints their words ("research_only" ->
+// "Research only"). The other facets hold names and identifiers, which print as written.
 export const facetValueLabel = (
   facet: AgentModelRunFacetName,
   value: string
-): string =>
-  (facet === "rating" || facet === "horizonBucket"
-    ? VALUE_LABELS[value]
-    : undefined) ?? value;
+): string => {
+  if (facet === "flags" || facet === "purpose" || facet === "status")
+    return labelFor(STATUS_LABELS, value);
+  return (
+    (facet === "rating" || facet === "horizonBucket"
+      ? VALUE_LABELS[value]
+      : undefined) ?? value
+  );
+};
 
 export type FacetSelection = Readonly<
   Partial<Record<AgentModelRunFacetName, readonly string[]>>
@@ -230,9 +239,12 @@ const PRICE = new Intl.NumberFormat("en-US", { maximumFractionDigits: 4 });
 export const formatUsd = (value: number): string => USD.format(value);
 export const formatCount = (value: number): string => COMPACT.format(value);
 export const formatPrice = (value: number | null): string =>
-  value === null ? "—" : PRICE.format(value);
-export const formatShare = (value: number | null): string =>
-  value === null ? "—" : `${Math.round(value * 100)}%`;
+  value === null ? "no level given by the model" : PRICE.format(value);
+// emptyText names why the share has no value at this call site.
+export const formatShare = (
+  value: number | null,
+  emptyText = "no rated runs"
+): string => (value === null ? emptyText : `${Math.round(value * 100)}%`);
 
 // A version such as "0.2.0+abc123" names a locally adjusted build of the framework.
 export const isAdjustedVersion = (version: string | null): boolean =>

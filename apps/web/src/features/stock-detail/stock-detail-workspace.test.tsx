@@ -22,7 +22,9 @@ import {
 } from "./fake-gateways.ts";
 import type { OptionsChainGateway } from "./options-chain-client.ts";
 import {
+  CHAIN_REQUEST_TIMEOUT_MS,
   chainFlow,
+  chainKpis,
   chainSummary,
   StockDetailWorkspace,
 } from "./stock-detail-workspace.tsx";
@@ -61,6 +63,7 @@ const run = async (action: () => void) =>
   });
 
 const pendingAnalytics = (): OptionsAnalyticsGateway => ({
+  greekHeatmap: vi.fn(() => new Promise<never>(() => undefined)),
   snapshot: vi.fn(() => new Promise<never>(() => undefined)),
 });
 
@@ -71,6 +74,7 @@ const spies = () => {
     analytics: pendingAnalytics(),
     chain: {
       chain: vi.fn(chain.chain),
+      expectedMove: vi.fn(chain.expectedMove),
       expiries: vi.fn(chain.expiries),
     } satisfies OptionsChainGateway,
     market: { bars: vi.fn(market.bars) } satisfies MarketDataGateway,
@@ -127,6 +131,45 @@ describe("StockDetailWorkspace", () => {
     ).toBe("supplied");
   });
 
+  it("mounts IvRankHistoryPanel on the analytics tab with the supplied openbb gateway", async () => {
+    window.history.pushState(null, "", "/stock/SPY?tab=analytics");
+    const gateways = spies();
+    const ivHistory = vi.fn(async () => ({
+      asOf: null,
+      basis: null,
+      latest: null,
+      minSessions: 252 as const,
+      own: {
+        asOf: null,
+        ivPercentile: null,
+        ivRank: null,
+        latestValue: null,
+        minSessions: 252 as const,
+        reason: "No ATM IV sessions stored",
+        sessions: 0,
+        windowSessions: 252 as const,
+      },
+      points: [],
+      proxy: null,
+      proxyIndex: null,
+      reason: "Own ATM IV: No ATM IV sessions stored",
+      requestedSessions: 252 as const,
+      symbol: "SPY",
+      unit: null,
+      windowSessions: 252 as const,
+    }));
+    const container = await mount(
+      <StockDetailWorkspace
+        marketData={gateways.market}
+        openbb={{ ivHistory } as never}
+        optionsAnalytics={gateways.analytics}
+        optionsChain={gateways.chain}
+        symbol="SPY"
+      />
+    );
+    expect(ivHistory).toHaveBeenCalledWith("SPY", 252);
+    expect(container.querySelector('[data-iv-history="SPY"]')).not.toBeNull();
+  });
   it("opens with the 1D chart and the nearest expiry chain without input", async () => {
     window.history.replaceState(null, "", "/stock/NVDA");
     const gateways = spies();
@@ -326,6 +369,9 @@ describe("StockDetailWorkspace", () => {
     expect(container.querySelector("[data-stock-kpis]")?.textContent).toContain(
       "Nearest listed expiry"
     );
+    expect(container.querySelector("[data-stock-kpis]")?.textContent).toContain(
+      "Not loaded: "
+    );
     const noOptions = await mount(workspace("NOOPT", spies()));
     expect(
       noOptions.querySelector("[data-chain-panel] [role=alert]")?.textContent
@@ -453,7 +499,7 @@ describe("chain source and flow lines", () => {
       true
     );
     expect(lines?.querySelector("p")?.textContent).toBe(
-      "Sources · Quant Data: used · IBKR: used · Yahoo Finance: used"
+      "Sources · Quant Data: used · IBKR: used · Yahoo Finance: used · Nasdaq: off"
     );
     expect(lines?.querySelector("[data-source-message]")).toBeNull();
     const chain = await createFakeOptionsChainGateway().chain({
@@ -495,6 +541,11 @@ describe("chain source and flow lines", () => {
           source: "yahoo",
           status: "empty",
         },
+        {
+          message: "Not asked: no option contracts for this expiry",
+          source: "nasdaq",
+          status: "off",
+        },
       ],
     }));
     const container = await mount(workspace("NVDA", gateways));
@@ -520,6 +571,11 @@ describe("chain source and flow lines", () => {
         "yahoo",
         "empty",
         " · Yahoo Finance: no data (Yahoo Finance has no option rows for this expiry)",
+      ],
+      [
+        "nasdaq",
+        "off",
+        " · Nasdaq: off (Not asked: no option contracts for this expiry)",
       ],
     ]);
     // A long message without spaces breaks instead of overflowing a narrow screen.
@@ -547,11 +603,12 @@ describe("chain source and flow lines", () => {
         { message: warning, source: "quantdata", status: "used" },
         chain.sources[1],
         chain.sources[2],
+        chain.sources[3],
       ],
     }));
     const container = await mount(workspace("NVDA", gateways));
     expect(container.querySelector("[data-chain-sources] p")?.textContent).toBe(
-      `Sources · Quant Data: used (${warning}) · IBKR: used · Yahoo Finance: used`
+      `Sources · Quant Data: used (${warning}) · IBKR: used · Yahoo Finance: used · Nasdaq: off`
     );
     expect(container.querySelector("[data-chain-flow]")?.textContent).toMatch(
       /\(this expiry, first provider page only\)$/u
@@ -626,6 +683,303 @@ describe("chainFlow", () => {
   });
 });
 
+describe("chainKpis", () => {
+  it("names the chain state while there is no chain", () => {
+    // Every tile shows the state; the Put/call OI tile keeps it in the detail under a short value.
+    const notReady = (text: string) => ({
+      atmIv: text,
+      expiry: text,
+      price: text,
+      putCallOiDetail: text,
+      putCallOiValue: "No ratio",
+      strike: text,
+    });
+    expect(chainKpis({ type: "loading" })).toEqual(notReady("Loading…"));
+    expect(
+      chainKpis({
+        failure: {
+          code: "UNAVAILABLE",
+          message: "The options feed did not answer.",
+        },
+        type: "error",
+      })
+    ).toEqual(notReady("Not loaded: The options feed did not answer."));
+    expect(chainKpis({ startedAt: 0, type: "no-answer" })).toEqual(
+      notReady("Not loaded: no answer after 30 s")
+    );
+  });
+
+  it("names each value a loaded chain lacks", async () => {
+    const chain = await createFakeOptionsChainGateway().chain({
+      symbol: "NVDA",
+    });
+    const full = chainKpis({ chain, type: "ready" });
+    expect(full.price).toBe("$251.64");
+    expect(full.strike).toMatch(/^Strike \d+\.\d{2}$/u);
+    expect(full.atmIv).toMatch(/^\d+\.\d%$/u);
+    expect(full.putCallOiValue).toMatch(/^\d+\.\d{2}$/u);
+    expect(full.putCallOiDetail).toBe(
+      "OI reported for 41 of 41 calls and 41 of 41 puts in the returned chain"
+    );
+    expect(
+      chainKpis({ chain: { ...chain, rows: [], spot: null }, type: "ready" })
+    ).toEqual({
+      atmIv: "No ATM strike for this expiry",
+      expiry: full.expiry,
+      price: "No price in this chain snapshot",
+      putCallOiDetail: "No contracts in the returned chain",
+      putCallOiValue: "No ratio",
+      strike: "No ATM strike for this expiry",
+    });
+    const noIv = chainKpis({
+      chain: {
+        ...chain,
+        rows: [{ call: null, put: null, strike: 250 }],
+        spot: 250,
+      },
+      type: "ready",
+    });
+    expect(noIv.atmIv).toBe("No IV at the ATM strike");
+    expect(noIv.strike).toBe("Strike 250.00");
+  });
+
+  it("keeps the put/call OI value short and gives the reason in the detail", async () => {
+    const chain = await createFakeOptionsChainGateway().chain({
+      symbol: "NVDA",
+    });
+    const legs = chain.rows.find(
+      (row) => row.put !== null && row.call !== null
+    );
+    const put = legs?.put ?? null;
+    const call = legs?.call ?? null;
+    expect(put).not.toBeNull();
+    expect(call).not.toBeNull();
+    // Each row: call and put open interest, null when not reported, "absent" for no contract.
+    type Leg = number | null | "absent";
+    const oi = (...rows: readonly (readonly [Leg, Leg])[]) => {
+      const kpis = chainKpis({
+        chain: {
+          ...chain,
+          rows: rows.map(([callOi, putOi], index) => ({
+            call:
+              callOi === "absent" || call === null
+                ? null
+                : { ...call, openInterest: callOi },
+            put:
+              putOi === "absent" || put === null
+                ? null
+                : { ...put, openInterest: putOi },
+            strike: 250 + index,
+          })),
+          spot: 250,
+        },
+        type: "ready",
+      });
+      return [kpis.putCallOiValue, kpis.putCallOiDetail];
+    };
+    expect(oi([400, 600])).toEqual([
+      "1.50",
+      "OI reported for 1 of 1 calls and 1 of 1 puts in the returned chain",
+    ]);
+    // A reported put total of 0 is a ratio of 0, not a missing ratio.
+    expect(oi([400, 0], [100, 0])).toEqual([
+      "0.00",
+      "OI reported for 2 of 2 calls and 2 of 2 puts in the returned chain",
+    ]);
+    expect(oi(["absent", "absent"])).toEqual([
+      "No ratio",
+      "No contracts in the returned chain",
+    ]);
+    expect(oi([0, 0])).toEqual([
+      "No ratio",
+      "Reported call and put OI totals are 0",
+    ]);
+    expect(oi([0, 1200])).toEqual([
+      "No ratio",
+      "Reported call OI total is 0; a ratio needs call OI above 0",
+    ]);
+    // Puts and no call contracts: no ratio, and the puts are not zero.
+    expect(oi(["absent", 1200])).toEqual([
+      "No ratio",
+      "No call contracts; OI reported for 1 of 1 puts in the returned chain",
+    ]);
+    expect(oi(["absent", null], ["absent", 300])).toEqual([
+      "No ratio",
+      "No call contracts; OI reported for 1 of 2 puts in the returned chain",
+    ]);
+    expect(oi([400, "absent"], [null, "absent"], [null, "absent"])).toEqual([
+      "No ratio",
+      "No put contracts; OI reported for 1 of 3 calls in the returned chain",
+    ]);
+    // Below the coverage floor (50% of each side) there is no ratio, and the detail names the floor.
+    const belowFloor = (counts: string) =>
+      `OI reported for ${counts} in the returned chain; a ratio needs at least 50% of each side`;
+    expect(oi([null, null])).toEqual([
+      "No ratio",
+      belowFloor("0 of 1 calls and 0 of 1 puts"),
+    ]);
+    expect(oi([400, null])).toEqual([
+      "No ratio",
+      belowFloor("1 of 1 calls and 0 of 1 puts"),
+    ]);
+    expect(oi([0, 1200], [null, 300], [null, null])).toEqual([
+      "No ratio",
+      belowFloor("1 of 3 calls and 2 of 3 puts"),
+    ]);
+    // At or above the floor the ratio uses the reported OI, and the counts show what it covers.
+    const fill = (count: number, pair: readonly [Leg, Leg]) =>
+      Array.from({ length: count }, () => pair);
+    const reportedCounts = (counts: string) =>
+      `OI reported for ${counts} in the returned chain`;
+    // The floor is exact on each side: 10 of 20 (50%) passes, 9 of 19 (47.4%) does not.
+    expect(oi(...fill(10, [100, 50]), ...fill(10, [null, 50]))).toEqual([
+      "1.00",
+      reportedCounts("10 of 20 calls and 20 of 20 puts"),
+    ]);
+    expect(oi(...fill(9, [100, 50]), ...fill(10, [null, 50]))).toEqual([
+      "No ratio",
+      belowFloor("9 of 19 calls and 19 of 19 puts"),
+    ]);
+    expect(oi(...fill(10, [100, 60]), ...fill(10, [100, null]))).toEqual([
+      "0.30",
+      reportedCounts("20 of 20 calls and 10 of 20 puts"),
+    ]);
+    expect(oi(...fill(9, [100, 60]), ...fill(10, [100, null]))).toEqual([
+      "No ratio",
+      belowFloor("19 of 19 calls and 9 of 19 puts"),
+    ]);
+    // Only a floor of exactly 50 rejects 49 of 100 and accepts 10 of 20.
+    expect(oi(...fill(49, [100, 50]), ...fill(51, [null, 50]))).toEqual([
+      "No ratio",
+      belowFloor("49 of 100 calls and 100 of 100 puts"),
+    ]);
+    expect(oi(...fill(49, [100, 60]), ...fill(51, [100, null]))).toEqual([
+      "No ratio",
+      belowFloor("100 of 100 calls and 49 of 100 puts"),
+    ]);
+    expect(oi(...fill(18, [100, 50]), [null, 50], [100, null])).toEqual([
+      "0.50",
+      reportedCounts("19 of 20 calls and 19 of 20 puts"),
+    ]);
+    expect(oi([400, 600], [null, 300])).toEqual([
+      "2.25",
+      reportedCounts("1 of 2 calls and 2 of 2 puts"),
+    ]);
+    // The zero-total reasons also hold for a chain that is not complete.
+    expect(oi(...fill(19, [100, 0]), [null, 0])).toEqual([
+      "0.00",
+      reportedCounts("19 of 20 calls and 20 of 20 puts"),
+    ]);
+    expect(oi(...fill(19, [0, 0]), [null, 0])).toEqual([
+      "No ratio",
+      "Reported call and put OI totals are 0",
+    ]);
+    expect(oi(...fill(19, [0, 10]), [null, 10])).toEqual([
+      "No ratio",
+      "Reported call OI total is 0; a ratio needs call OI above 0",
+    ]);
+  });
+});
+
+describe("chain request deadline", () => {
+  it("names the request time after the deadline and loads again on Retry", async () => {
+    vi.useFakeTimers();
+    try {
+      const gateways = spies();
+      const chain = await createFakeOptionsChainGateway().chain({
+        symbol: "NVDA",
+      });
+      let resolve: (value: OptionsChainOutput) => void = () => undefined;
+      gateways.chain.chain.mockImplementation(
+        () =>
+          new Promise<OptionsChainOutput>((done) => {
+            resolve = done;
+          })
+      );
+      const container = await mount(workspace("NVDA", gateways));
+      const kpis = () => container.querySelector("[data-stock-kpis]");
+      const oiDetails = () =>
+        kpis()?.querySelector("dl:last-child")?.querySelectorAll("dd");
+      expect(kpis()?.textContent).toContain("Loading…");
+      expect(kpis()?.textContent).not.toContain("—");
+      expect(oiDetails()?.[0]?.textContent).toBe("No ratio");
+      expect(oiDetails()?.[1]?.textContent).toBe("Loading…");
+      await run(() => vi.advanceTimersByTime(CHAIN_REQUEST_TIMEOUT_MS));
+      expect(
+        container.querySelector("[data-chain-no-answer] p")?.textContent
+      ).toMatch(
+        /^NVDA options requested at \d{2}:\d{2}.* · no answer after 30 s$/u
+      );
+      expect(kpis()?.textContent).toContain("Not loaded: no answer after 30 s");
+      expect(oiDetails()?.[0]?.textContent).toBe("No ratio");
+      expect(oiDetails()?.[1]?.textContent).toBe(
+        "Not loaded: no answer after 30 s"
+      );
+      const retry = container.querySelector<HTMLButtonElement>(
+        "[data-chain-no-answer] button"
+      );
+      expect(retry?.textContent).toBe("Retry");
+      await run(() => retry?.click());
+      expect(gateways.chain.chain).toHaveBeenCalledTimes(2);
+      expect(container.textContent).toContain("Loading NVDA options");
+      await run(() => vi.advanceTimersByTime(CHAIN_REQUEST_TIMEOUT_MS));
+      expect(container.querySelector("[data-chain-no-answer]")).not.toBeNull();
+      // An answer that arrives after the deadline still replaces the no-answer state.
+      await run(() => resolve(chain));
+      expect(container.querySelector("[data-chain-no-answer]")).toBeNull();
+      expect(kpis()?.textContent).toContain("$251.64");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("expected move on stock chart tab", () => {
+  it("shows ExpectedMoveBar by default, toggles off/on, and syncs expiry switches", async () => {
+    const gateways = spies();
+    const host = await mount(workspace("SPY", gateways));
+    const bar = host.querySelector("[data-expected-move-bar]");
+    expect(bar).not.toBeNull();
+    expect(bar?.textContent).toContain("±1σ move");
+    const expirySelect = host.querySelector<HTMLSelectElement>(
+      "[data-expected-move-expiry]"
+    );
+    expect(expirySelect).not.toBeNull();
+    const secondDate = expirySelect?.options[1]?.value ?? "";
+    expect(secondDate).not.toBe("");
+    await run(() => {
+      if (expirySelect) {
+        expirySelect.value = secondDate;
+        expirySelect.dispatchEvent(new Event("change", { bubbles: true }));
+      }
+    });
+    expect(gateways.chain.chain).toHaveBeenLastCalledWith({
+      expiry: secondDate,
+      symbol: "SPY",
+    });
+
+    const toggle = host.querySelector<HTMLInputElement>(
+      "[data-expected-move-toggle]"
+    )!;
+    expect(toggle.checked).toBe(true);
+    await run(() => toggle.click());
+    expect(host.querySelector("[data-expected-move-bar]")).toBeNull();
+    await run(() => toggle.click());
+    expect(host.querySelector("[data-expected-move-bar]")).not.toBeNull();
+
+    // Retry from ExpectedMoveBar re-requests the chain
+    const failed = spies();
+    const failHost = await mount(workspace("FAIL", failed));
+    const retryBtn = failHost.querySelector<HTMLButtonElement>(
+      "[data-expected-move-bar] button"
+    );
+    expect(retryBtn).not.toBeNull();
+    const beforeCalls = failed.chain.chain.mock.calls.length;
+    await run(() => retryBtn?.click());
+    expect(failed.chain.chain.mock.calls.length).toBe(beforeCalls + 1);
+  });
+});
+
 describe("chainSummary", () => {
   it("averages ATM IV and sums open interest", async () => {
     const chain = await createFakeOptionsChainGateway().chain({
@@ -636,10 +990,13 @@ describe("chainSummary", () => {
     expect(summary.atmIv).toBeGreaterThan(0.2);
     expect(summary.putCallOi).toBeCloseTo(1, 1);
     const empty: OptionsChainOutput = { ...chain, rows: [], spot: null };
+    const none = { contracts: 0, reported: 0, total: 0 };
     expect(chainSummary(empty)).toEqual({
       atmIv: null,
       atmStrike: null,
+      calls: none,
       putCallOi: null,
+      puts: none,
     });
     expect(
       chainSummary({
@@ -647,6 +1004,41 @@ describe("chainSummary", () => {
         rows: [{ call: null, put: null, strike: 250 }],
         spot: 250,
       })
-    ).toEqual({ atmIv: null, atmStrike: 250, putCallOi: null });
+    ).toEqual({
+      atmIv: null,
+      atmStrike: 250,
+      calls: none,
+      putCallOi: null,
+      puts: none,
+    });
+  });
+
+  it("returns the ratio of the reported open interest for a covered, incomplete chain", async () => {
+    const chain = await createFakeOptionsChainGateway().chain({
+      symbol: "NVDA",
+    });
+    const legs = chain.rows.find(
+      (row) => row.put !== null && row.call !== null
+    );
+    const call = legs?.call ?? null;
+    const put = legs?.put ?? null;
+    expect(call).not.toBeNull();
+    expect(put).not.toBeNull();
+    // 19 calls report 100 each and one call reports nothing; all 20 puts report 50 each.
+    const summary = chainSummary({
+      ...chain,
+      rows: Array.from({ length: 20 }, (_, index) => ({
+        call:
+          call === null
+            ? null
+            : { ...call, openInterest: index === 19 ? null : 100 },
+        put: put === null ? null : { ...put, openInterest: 50 },
+        strike: 250 + index,
+      })),
+      spot: 250,
+    });
+    expect(summary.calls).toEqual({ contracts: 20, reported: 19, total: 1900 });
+    expect(summary.puts).toEqual({ contracts: 20, reported: 20, total: 1000 });
+    expect(summary.putCallOi).toBeCloseTo(1000 / 1900, 5);
   });
 });

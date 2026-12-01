@@ -17,12 +17,14 @@ flowchart LR
     darkfactory_config["<b>config</b><br/>Zod-validated environment, database profiles and the capabilities.yaml loader."]
     darkfactory_db["<b>db</b><br/>Drizzle schema, migrations, seeds and repositories for Postgres."]
     darkfactory_notifications["<b>notifications</b><br/>Vertex operator notifications: ntfy and email ports with dispatch policy."]
-    darkfactory_observability["<b>observability</b><br/>Telemetry port: OpenTelemetry traces and metrics, evlog events and redaction."]
+    darkfactory_observability["<b>observability</b><br/>Telemetry port, OTel and evlog adapters, redaction, logger and chat tracing."]
     darkfactory_scripting["<b>scripting</b><br/>Pine v5 subset parser and bar-by-bar interpreter for chart scripts."]
     darkfactory_shared["<b>shared</b><br/>Vertex shared primitives: canonical JSON, hashing and artifact helpers."]
     darkfactory_state["<b>state</b><br/>UI-free state: XState lifecycles and Zustand stores."]
     darkfactory_storage["<b>storage</b><br/>Vertex object storage: R2 adapter, chat copies and artifact metadata."]
     darkfactory_ui["<b>ui</b><br/>Presentational React components, styles and shadcn primitives."]
+    effect_ui["<b>ui</b><br/>Vendored Effect UI runtime (Effect-TS/ui 77391ee, MIT) pending npm."]
+    effect_ui_kit["<b>ui-kit</b><br/>Vendored Effect UI Kit (Effect-TS/ui 77391ee, MIT) pending npm."]
   end
   subgraph capabilityBricks["Capability bricks"]
     darkfactory_ai["<b>ai</b><br/>AI text port with a Groq adapter."]
@@ -47,9 +49,11 @@ flowchart LR
   darkfactory_api --> darkfactory_observability
   darkfactory_api --> darkfactory_scripting
   darkfactory_api --> darkfactory_shared
+  darkfactory_api --> darkfactory_state
   darkfactory_api --> darkfactory_storage
   darkfactory_auth --> darkfactory_db
   darkfactory_auth --> darkfactory_email
+  darkfactory_auth --> darkfactory_observability
   darkfactory_config --> darkfactory_ai
   darkfactory_config --> darkfactory_analytics
   darkfactory_config --> darkfactory_email
@@ -57,6 +61,7 @@ flowchart LR
   darkfactory_db --> darkfactory_config
   darkfactory_db --> darkfactory_notifications
   darkfactory_db --> darkfactory_shared
+  darkfactory_db --> darkfactory_state
   darkfactory_db --> darkfactory_storage
   darkfactory_desktop --> darkfactory_api
   darkfactory_jobs --> darkfactory_db
@@ -86,10 +91,13 @@ flowchart LR
   darkfactory_web --> darkfactory_state
   darkfactory_web --> darkfactory_storage
   darkfactory_web --> darkfactory_ui
+  darkfactory_web --> effect_ui
+  darkfactory_web --> effect_ui_kit
+  effect_ui_kit --> effect_ui
   classDef app fill:#1f6feb,stroke:#0b3d91,color:#ffffff
   class darkfactory_desktop,darkfactory_web app
   classDef product fill:#2ea44f,stroke:#1a7f37,color:#ffffff
-  class darkfactory_academy,darkfactory_api,darkfactory_auth,darkfactory_config,darkfactory_db,darkfactory_notifications,darkfactory_observability,darkfactory_scripting,darkfactory_shared,darkfactory_state,darkfactory_storage,darkfactory_ui product
+  class darkfactory_academy,darkfactory_api,darkfactory_auth,darkfactory_config,darkfactory_db,darkfactory_notifications,darkfactory_observability,darkfactory_scripting,darkfactory_shared,darkfactory_state,darkfactory_storage,darkfactory_ui,effect_ui,effect_ui_kit product
   classDef capability fill:#bf8700,stroke:#7d4e00,color:#ffffff
   class darkfactory_ai,darkfactory_analytics,darkfactory_email capability
   classDef agentSdlc fill:#8250df,stroke:#512a97,color:#ffffff
@@ -115,19 +123,21 @@ flowchart LR
 | --- | --- | --- | --- | --- |
 | [`@darkfactory/root`](../../package.json) | workspace | Vertex Research, a research-first trading platform built on DarkFactory. | `@darkfactory/api`, `@darkfactory/auth`, `@darkfactory/config`, `@darkfactory/db`, `@darkfactory/email`, `@darkfactory/jobs`, `@darkfactory/observability`, `@darkfactory/operator`, `@darkfactory/state`, `@darkfactory/testkit`, `@darkfactory/ui` | — |
 | [`@darkfactory/desktop`](../../apps/desktop/package.json) | app | Electron shell for the Vertex site: workspace windows, tray watchlist, alerts | `@darkfactory/api` | — |
-| [`@darkfactory/web`](../../apps/web/package.json) | app | Vertex Research web and control plane. | `@darkfactory/academy`, `@darkfactory/analytics`, `@darkfactory/api`, `@darkfactory/auth`, `@darkfactory/config`, `@darkfactory/db`, `@darkfactory/email`, `@darkfactory/observability`, `@darkfactory/scripting`, `@darkfactory/shared`, `@darkfactory/state`, `@darkfactory/storage`, `@darkfactory/ui` | — |
+| [`@darkfactory/web`](../../apps/web/package.json) | app | Vertex Research web and control plane. | `@darkfactory/academy`, `@darkfactory/analytics`, `@darkfactory/api`, `@darkfactory/auth`, `@darkfactory/config`, `@darkfactory/db`, `@darkfactory/email`, `@darkfactory/observability`, `@darkfactory/scripting`, `@darkfactory/shared`, `@darkfactory/state`, `@darkfactory/storage`, `@darkfactory/ui`, `@effect/ui`, `@effect/ui-kit` | — |
 | [`@darkfactory/academy`](../../packages/academy/package.json) | product | Academy lessons: specs, options math, scenes, modeled backtest, deploy gates | — | `.`, `./chart`, `./courses`, `./lessons`, `./schema` |
-| [`@darkfactory/api`](../../packages/api/package.json) | product | oRPC contracts, services and router; the source of the typed client and OpenAPI. | `@darkfactory/academy`, `@darkfactory/auth`, `@darkfactory/config`, `@darkfactory/db`, `@darkfactory/notifications`, `@darkfactory/observability`, `@darkfactory/scripting`, `@darkfactory/shared`, `@darkfactory/storage` | `.`, `./client`, `./server`, `./vertex`, `./vertex-chart-read`, `./vertex-model-use`, `./vertex-policy`, `./vertex-worker` |
-| [`@darkfactory/auth`](../../packages/auth/package.json) | product | Better Auth setup: sessions, email verification and password reset on Postgres. | `@darkfactory/db`, `@darkfactory/email` | `./client`, `./db`, `./server`, `./types` |
+| [`@darkfactory/api`](../../packages/api/package.json) | product | oRPC contracts, services and router; the source of the typed client and OpenAPI. | `@darkfactory/academy`, `@darkfactory/auth`, `@darkfactory/config`, `@darkfactory/db`, `@darkfactory/notifications`, `@darkfactory/observability`, `@darkfactory/scripting`, `@darkfactory/shared`, `@darkfactory/state`, `@darkfactory/storage` | `.`, `./client`, `./server`, `./vertex`, `./vertex-chart-read`, `./vertex-model-use`, `./vertex-policy`, `./vertex-worker` |
+| [`@darkfactory/auth`](../../packages/auth/package.json) | product | Better Auth setup: sessions, email verification and password reset on Postgres. | `@darkfactory/db`, `@darkfactory/email`, `@darkfactory/observability` | `./client`, `./db`, `./server`, `./types` |
 | [`@darkfactory/config`](../../packages/config/package.json) | product | Zod-validated environment, database profiles and the capabilities.yaml loader. | `@darkfactory/ai`, `@darkfactory/analytics`, `@darkfactory/email` | `.`, `./database`, `./server`, `./server/capabilities`, `./vertex` |
-| [`@darkfactory/db`](../../packages/db/package.json) | product | Drizzle schema, migrations, seeds and repositories for Postgres. | `@darkfactory/academy`, `@darkfactory/config`, `@darkfactory/notifications`, `@darkfactory/shared`, `@darkfactory/storage` | `./schema`, `./server`, `./server/migration`, `./server/vertex`, `./server/vertex-epoch`, `./server/vertex-research-chat-runtime`, `./server/vertex-worker` |
+| [`@darkfactory/db`](../../packages/db/package.json) | product | Drizzle schema, migrations, seeds and repositories for Postgres. | `@darkfactory/academy`, `@darkfactory/config`, `@darkfactory/notifications`, `@darkfactory/shared`, `@darkfactory/state`, `@darkfactory/storage` | `./schema`, `./server`, `./server/migration`, `./server/vertex`, `./server/vertex-epoch`, `./server/vertex-research-chat-runtime`, `./server/vertex-worker` |
 | [`@darkfactory/notifications`](../../packages/notifications/package.json) | product | Vertex operator notifications: ntfy and email ports with dispatch policy. | `@darkfactory/email`, `@darkfactory/shared` | `.`, `./server`, `./server/dispatch`, `./test` |
-| [`@darkfactory/observability`](../../packages/observability/package.json) | product | Telemetry port: OpenTelemetry traces and metrics, evlog events and redaction. | — | `.`, `./port`, `./redaction`, `./server/evlog`, `./server/fanout`, `./server/otel`, `./test` |
+| [`@darkfactory/observability`](../../packages/observability/package.json) | product | Telemetry port, OTel and evlog adapters, redaction, logger and chat tracing. | — | `.`, `./chat-trace`, `./logger`, `./port`, `./redaction`, `./server/evlog`, `./server/fanout`, `./server/otel`, `./telemetry-hooks`, `./test` |
 | [`@darkfactory/scripting`](../../packages/scripting/package.json) | product | Pine v5 subset parser and bar-by-bar interpreter for chart scripts. | — | `.` |
 | [`@darkfactory/shared`](../../packages/shared/package.json) | product | Vertex shared primitives: canonical JSON, hashing and artifact helpers. | — | `./indicators`, `./universes`, `./vertex` |
-| [`@darkfactory/state`](../../packages/state/package.json) | product | UI-free state: XState lifecycles and Zustand stores. | — | `.`, `./client`, `./flow` |
+| [`@darkfactory/state`](../../packages/state/package.json) | product | UI-free state: XState lifecycles and Zustand stores. | — | `.`, `./agent-model-run`, `./backtest-run`, `./client`, `./flow`, `./live-dom-stream`, `./provider-gate` |
 | [`@darkfactory/storage`](../../packages/storage/package.json) | product | Vertex object storage: R2 adapter, chat copies and artifact metadata. | `@darkfactory/shared` | `.`, `./chat-copies`, `./r2`, `./test`, `./vertex` |
 | [`@darkfactory/ui`](../../packages/ui/package.json) | product | Presentational React components, styles and shadcn primitives. | — | `.`, `./alert`, `./avatar`, `./badge`, `./button`, `./card`, `./client/data-table`, `./client/dialog`, `./client/dropdown-menu`, `./client/page-sections`, `./client/sidebar`, `./client/tabs`, `./client/theme`, `./client/toaster`, `./data-table-sort`, `./empty-state`, `./headings`, `./icon-button`, `./input`, `./kpi`, `./label`, `./separator`, `./skeleton`, `./stat-card`, `./status-badge`, `./styles.css`, `./table`, `./textarea`, `./themes`, `./utilities` |
+| [`@effect/ui`](../../packages/effect-ui/package.json) | product | Vendored Effect UI runtime (Effect-TS/ui 77391ee, MIT) pending npm. | — | `.`, `./*`, `./*/index`, `./html`, `./html/internal/*`, `./html/testing`, `./index`, `./internal/*`, `./package.json`, `./testing` |
+| [`@effect/ui-kit`](../../packages/effect-ui-kit/package.json) | product | Vendored Effect UI Kit (Effect-TS/ui 77391ee, MIT) pending npm. | `@effect/ui` | `.`, `./*`, `./*/index`, `./index`, `./internal/*`, `./package.json` |
 | [`@darkfactory/ai`](../../packages/ai/package.json) | capability | AI text port with a Groq adapter. | — | `.`, `./adapters`, `./server/groq`, `./test` |
 | [`@darkfactory/analytics`](../../packages/analytics/package.json) | capability | Product analytics port with a PostHog adapter. | — | `.`, `./adapters`, `./server/posthog`, `./test` |
 | [`@darkfactory/email`](../../packages/email/package.json) | capability | Email port and renderers, with a Resend adapter and local preview files. | — | `.`, `./adapters`, `./recipient`, `./server`, `./test` |

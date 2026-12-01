@@ -156,18 +156,19 @@ export const GEX_CONTEXT_FACTOR_KEYS = [
   "events",
 ] as const;
 export const GEX_CONTEXT_TONES = ["neutral", "caution", "alert"] as const;
-export const GEX_REGIMES = ["positive", "negative", "unknown"] as const;
+export const GEX_REGIMES = ["positive", "negative", "no_data", "zero"] as const;
 export const GEX_FLOW_BIASES = [
   "bullish",
   "bearish",
   "balanced",
-  "unknown",
+  "no_signed_flow",
+  "not_received",
 ] as const;
 export const IV_TERM_REGIMES = [
   "inverted",
   "flat",
   "contango",
-  "unknown",
+  "no_term_data",
 ] as const;
 export const MARKET_SESSIONS = [
   "closed",
@@ -188,6 +189,13 @@ export const GexContextFactorSchema = z
   })
   .strict();
 
+export const GexProfilePointSchema = z
+  .object({
+    spot: finite.positive(),
+    gex: finite,
+  })
+  .strict();
+
 export const GexContextSchema = z
   .object({
     regime: z.enum(GEX_REGIMES),
@@ -200,6 +208,8 @@ export const GexContextSchema = z
         // Strikes with the largest positive and the most negative estimated GEX.
         callWall: finite.nullable(),
         putWall: finite.nullable(),
+        // Strike with the largest absolute estimated net GEX (dealer gamma magnet).
+        kingNode: finite.nullable(),
         // One-day implied move in dollars: spot x front ATM IV / sqrt(252).
         dailyMove: finite.nullable(),
         // Signed distance from spot to each level, in daily implied moves.
@@ -247,6 +257,56 @@ export const GexContextSchema = z
       .strict(),
     session: z.enum(MARKET_SESSIONS),
     factors: z.array(GexContextFactorSchema),
+    // Estimated net GEX over the +/-30% hypothetical spot sweep (121 steps) that finds the
+    // zero-gamma flip; empty when GEX could not be estimated.
+    profile: z.array(GexProfilePointSchema).max(121),
+  })
+  .strict();
+
+// Strike profiles (open interest, flow volume, net premium and max pain by strike) on one strike
+// ladder: the exposure display strikes plus the max-pain strike. Flow comes from the snapshot's
+// first order-flow page ("quantdata_page") or, for the option tickers the flow collector stores,
+// from every stored print of the window ("stored_prints").
+export const STRIKE_PROFILE_FLOW_SOURCES = [
+  "quantdata_page",
+  "stored_prints",
+] as const;
+
+export const StrikeProfileRowSchema = z
+  .object({
+    strike: finite,
+    callOpenInterest: z.number().int().nonnegative(),
+    putOpenInterest: z.number().int().nonnegative(),
+    // Intrinsic value in dollars of all open contracts (all expiries) if the underlying
+    // settles at this strike; the smallest is max pain.
+    holderPayout: finite.nonnegative(),
+    // Contracts in the counted flow prints (not total exchange volume).
+    callVolume: z.number().int().nonnegative(),
+    putVolume: z.number().int().nonnegative(),
+    // Premium by QuantData sentiment; neutral prints add to neither.
+    bullishPremium: finite.nonnegative(),
+    bearishPremium: finite.nonnegative(),
+    trades: z.number().int().nonnegative(),
+  })
+  .strict();
+
+export const StrikeProfilesSchema = z
+  .object({
+    // Ascending strike, at most 81 rows.
+    strikes: z.array(StrikeProfileRowSchema),
+    flow: z
+      .object({
+        source: z.enum(STRIKE_PROFILE_FLOW_SOURCES),
+        // Counted prints of the source, and those at strikes that are not on the ladder.
+        trades: z.number().int().nonnegative(),
+        offLadderTrades: z.number().int().nonnegative(),
+        oldestTradeAt: z.string().nullable(),
+        newestTradeAt: z.string().nullable(),
+        // Page: no further provider page. Stored: no collector gap overlaps the window and
+        // the collector's options source is not stale.
+        complete: z.boolean(),
+      })
+      .strict(),
   })
   .strict();
 
@@ -264,6 +324,7 @@ export const OptionsAnalyticsOutputSchema = z
     exposure: ExposureSectionSchema,
     flow: FlowSectionSchema,
     context: GexContextSchema,
+    strikeProfiles: StrikeProfilesSchema,
   })
   .strict();
 
@@ -290,7 +351,107 @@ const snapshot = oc
   .input(OptionsAnalyticsInputSchema)
   .output(OptionsAnalyticsOutputSchema);
 
-export const optionsAnalyticsContract = { snapshot };
+export const GREEK_HEATMAP_METRICS = [
+  "gex",
+  "vex",
+  "charm",
+  "dex",
+  "volumeGex",
+] as const;
+export type GreekHeatmapMetric = (typeof GREEK_HEATMAP_METRICS)[number];
+
+export const GREEK_HEATMAP_STATUSES = ["ok", "empty", "failed"] as const;
+export type GreekHeatmapStatus = (typeof GREEK_HEATMAP_STATUSES)[number];
+const GreekHeatmapStatusSchema = z.enum(GREEK_HEATMAP_STATUSES);
+
+export const GreekHeatmapInputSchema = z
+  .object({
+    symbol: OptionsAnalyticsInputSchema.shape.symbol,
+  })
+  .strict();
+
+export const GreekHeatmapExpirySchema = z
+  .object({
+    expiry: isoDate,
+    dte: z.number().int().nonnegative(),
+  })
+  .strict();
+
+export const GreekHeatmapMarksSchema = z
+  .object({
+    // Strike with the largest absolute net exposure across the shown expiries.
+    kingStrike: finite.nullable(),
+    // Strike with the largest positive net exposure across the shown expiries.
+    callWall: finite.nullable(),
+    // Strike with the most negative net exposure across the shown expiries.
+    putWall: finite.nullable(),
+    // Per-expiry spot-sweep zero crossing nearest spot (GEX and Volume-GEX; null otherwise).
+    flip: finite.nullable(),
+  })
+  .strict();
+
+export const GreekHeatmapRowSchema = z
+  .object({
+    strike: finite,
+    // Aligned 1:1 with `expiries`; null when no OI/volume or no IV exists at this cell.
+    values: z.array(finite.nullable()),
+    // Net sum across shown expiries at this strike; null when every cell is null.
+    total: finite.nullable(),
+  })
+  .strict();
+
+export const GreekHeatmapMetricDataSchema = z
+  .object({
+    status: GreekHeatmapStatusSchema,
+    message: z.string().max(300).nullable(),
+    // Ordered descending by strike (highest at top, lowest at bottom).
+    rows: z.array(GreekHeatmapRowSchema),
+    // Net sum per expiry column across in-range strikes; aligned 1:1 with `expiries`.
+    expiryTotals: z.array(finite.nullable()),
+    // Net sum across all in-range strikes and shown expiries.
+    grandTotal: finite.nullable(),
+    marks: GreekHeatmapMarksSchema,
+  })
+  .strict();
+
+export const GreekHeatmapOutputSchema = z
+  .object({
+    symbol: z.string(),
+    source: z.literal("quantdata"),
+    receivedAt: z.string(),
+    spot: finite.nullable(),
+    rateLimited: z.boolean(),
+    retryAfterSeconds: z.number().nonnegative().nullable(),
+    status: GreekHeatmapStatusSchema,
+    message: z.string().max(300).nullable(),
+    expiries: z.array(GreekHeatmapExpirySchema),
+    metrics: z
+      .object({
+        gex: GreekHeatmapMetricDataSchema,
+        vex: GreekHeatmapMetricDataSchema,
+        charm: GreekHeatmapMetricDataSchema,
+        dex: GreekHeatmapMetricDataSchema,
+        volumeGex: GreekHeatmapMetricDataSchema,
+      })
+      .strict(),
+    notes: z.array(z.string().max(300)),
+  })
+  .strict();
+
+const greekHeatmap = oc
+  .errors(OPTIONS_ANALYTICS_ERRORS)
+  .route({
+    method: "GET",
+    path: "/options-analytics/greek-heatmap",
+    operationId: "optionsAnalytics.greekHeatmap",
+    summary:
+      "Read-only strike-by-expiry Greek exposure heatmap (GEX, VEX, charm, DEX and volume-GEX) with king, wall and gamma flip marks for one symbol",
+    tags: ["Market data"],
+  })
+  .input(GreekHeatmapInputSchema)
+  .output(GreekHeatmapOutputSchema);
+
+export const optionsAnalyticsContract = { greekHeatmap, snapshot };
 
 export type OptionsAnalyticsInput = z.input<typeof OptionsAnalyticsInputSchema>;
 export type OptionsAnalyticsParsedInput = z.output<
@@ -305,4 +466,18 @@ export type FlowSection = z.infer<typeof FlowSectionSchema>;
 export type FlowEvent = z.infer<typeof FlowEventSchema>;
 export type GexContext = z.infer<typeof GexContextSchema>;
 export type GexContextFactor = z.infer<typeof GexContextFactorSchema>;
+export type GexProfilePoint = z.infer<typeof GexProfilePointSchema>;
 export type OptionsSectionStatus = (typeof OPTIONS_SECTION_STATUSES)[number];
+export type GreekHeatmapInput = z.input<typeof GreekHeatmapInputSchema>;
+export type GreekHeatmapParsedInput = z.output<typeof GreekHeatmapInputSchema>;
+export type GreekHeatmapOutput = z.infer<typeof GreekHeatmapOutputSchema>;
+export type GreekHeatmapExpiry = z.infer<typeof GreekHeatmapExpirySchema>;
+export type GreekHeatmapMarks = z.infer<typeof GreekHeatmapMarksSchema>;
+export type GreekHeatmapRow = z.infer<typeof GreekHeatmapRowSchema>;
+export type GreekHeatmapMetricData = z.infer<
+  typeof GreekHeatmapMetricDataSchema
+>;
+export type StrikeProfiles = z.infer<typeof StrikeProfilesSchema>;
+export type StrikeProfileRow = z.infer<typeof StrikeProfileRowSchema>;
+export type StrikeProfileFlowSource =
+  (typeof STRIKE_PROFILE_FLOW_SOURCES)[number];

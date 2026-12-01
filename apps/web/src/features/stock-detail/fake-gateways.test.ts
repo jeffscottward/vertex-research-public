@@ -2,6 +2,7 @@ import {
   MarketBarsOutputSchema,
   OptionsChainExpiriesOutputSchema,
   OptionsChainOutputSchema,
+  OptionsExpectedMoveOutputSchema,
 } from "@darkfactory/api";
 import { describe, expect, it } from "vitest";
 
@@ -37,11 +38,12 @@ describe("fake options chain gateway", () => {
       spotSource: "quantdata",
     });
     expect(listed.quoteTime).toBeNull();
-    // Quant Data first, then IBKR, then Yahoo.
+    // Quant Data first, then IBKR, then Yahoo, then Nasdaq OI fallback.
     expect(nearest.sources.map((item) => [item.source, item.status])).toEqual([
       ["quantdata", "used"],
       ["ibkr", "used"],
       ["yahoo", "used"],
+      ["nasdaq", "off"],
     ]);
     expect(listed.sources).toEqual(nearest.sources);
     expect(nearest.rows[20]?.call).toMatchObject({
@@ -85,6 +87,17 @@ describe("fake options chain gateway", () => {
     await expect(
       gateway.chain({ expiry: "2030-01-01", symbol: "NVDA" })
     ).rejects.toMatchObject({ code: "NOT_FOUND" });
+
+    const custom = createFakeOptionsChainGateway({
+      now: FAKE_NOW,
+      spotFor: () => 580,
+    });
+    const em = OptionsExpectedMoveOutputSchema.parse(
+      await custom.expectedMove({ symbol: "SPY" })
+    );
+    expect(em.spot).toBe(580);
+    expect(em.band).not.toBeNull();
+    expect(em.band?.atmStrike).toBe(580);
   });
 });
 

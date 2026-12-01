@@ -4,6 +4,7 @@ import { ORPCError } from "@orpc/server";
 import { RPCHandler } from "@orpc/server/fetch";
 
 import { agentViewerReadOnlyInterceptor } from "./agent-viewer.ts";
+import { procedureTelemetryInterceptor } from "./observability.ts";
 import type { ApiContext } from "./context.ts";
 import { appRouter } from "./router.ts";
 
@@ -34,7 +35,7 @@ export const AGENT_API_KEY_PROCEDURE_ROOTS: readonly string[] = Object.freeze([
 // clicks for a user. The pick-list importer (scripts/vertex-pick-lists.ts) stores snapshots with a
 // write key and research agents read lists, screens and the buy proposal with a read key; pickLists.syncBucket stays
 // session-only, so a key never edits baskets. The flow timer (infra/flow/quantvps) samples with a write
-// key (flow.collect) and research agents read flow.snapshot with a read key.
+// key (flow.collect) and research agents read flow.snapshot and flow.control with a read key.
 // openbb.* is a root: the OpenBB tick (scripts/openbb/tick.ts) writes ingest and recordRun with a
 // write key, and research agents read the other openbb.* procedures with a read key.
 // The breadth-90 rig tick pushes sessions with a write key (breadth90.collect) and research agents
@@ -48,9 +49,26 @@ export const AGENT_API_KEY_PROCEDURE_ROOTS: readonly string[] = Object.freeze([
 // goLiveDrafts.reject stay session-only, so a key never decides a draft.
 // The engine comparison driver (scripts/engine-comparison-driver) asks for its fixed instant
 // backtests with an operator write key (instantBacktest.run, research only, no order path);
-// instantBacktest.series and instantBacktest.universes stay session-only.
+// instantBacktest.series and instantBacktest.universes stay session-only. Since 2026-11-22 (owner
+// decision, card vertex-bearish-put-spread-backtest) it also asks for two Academy option backtests
+// (academy.backtest, research only, no order path); the other academy.* procedures stay session-only.
+// The research screen timer on QuantVPS works one share of a run per call with a write key
+// (researchScreen.tick, research only, no order path); researchScreen.status stays session-only.
+// Research agents read the congress trade feed with a read key (congressTrades.feed, MCP tool
+// openbb_congress_trades); it only reads Postgres. They read the smart money ranking the same way
+// (smartMoney.ranking, MCP tool openbb_smart_money_ranking).
+// The option-chain collector reads live chains (optionsChain.expiries, optionsChain.chain) and
+// stores snapshots with a write key (optionsChain.ingestSnapshot), and research agents read
+// stored snapshots with a read key (optionsChain.snapshot).
+// Research agents read the unified market regime view with a read key (marketRegime.get, research
+// only: Postgres and loopback reads, no order path).
+// systemStatus.overview is not a key path: no script or MCP tool reads it, and its payload holds
+// the rig unit names, the IBKR gateway state and the account mode. It answers operator sessions
+// and read-only agent viewer sessions only.
 export const AGENT_API_KEY_PROCEDURE_PATHS: readonly string[] = Object.freeze([
   "autopilot.campaigns.tick",
+  "sectorBreadth.calendar",
+  "sectorBreadth.collect",
   "sectorRotation.collect",
   "sectorRotation.recordChatDelivery",
   "sectorRotation.snapshot",
@@ -61,16 +79,31 @@ export const AGENT_API_KEY_PROCEDURE_PATHS: readonly string[] = Object.freeze([
   "pickLists.screen",
   "flow.collect",
   "flow.snapshot",
+  "flow.control",
+  "flow.events",
+  "flow.optionPrints",
+  "connectivity.health",
+  "connectivity.checkAlerts",
+  "connectivity.recordAlertChat",
   "breadth90.collect",
   "breadth90.get",
   "goLiveDrafts.collect",
   "goLiveDrafts.queue",
   "instantBacktest.run",
+  "academy.backtest",
   "marketNotes.add",
   "marketNotes.get",
   "marketNotes.list",
   "marketNotes.recordChecks",
   "marketNotes.review",
+  "researchScreen.tick",
+  "congressTrades.feed",
+  "smartMoney.ranking",
+  "marketRegime.get",
+  "optionsChain.expiries",
+  "optionsChain.chain",
+  "optionsChain.ingestSnapshot",
+  "optionsChain.snapshot",
 ]);
 
 export const isAgentApiKeyProcedurePath = (
@@ -100,8 +133,7 @@ export const agentApiKeyScopeInterceptor = (
   ) {
     return Promise.reject(
       new ORPCError("FORBIDDEN", {
-        message:
-          "API keys may call only agentOps.*, papers.*, strategyLibrary.*, marketData.*, backtestRuns.*, todos.*, priceAlerts.*, agentModelRuns.* and openbb.* procedures, and autopilot.campaigns.tick, sectorRotation.collect, sectorRotation.recordChatDelivery, sectorRotation.snapshot, clickLog.query, pickLists.import, pickLists.list, pickLists.proposal, pickLists.screen, flow.collect, flow.snapshot, breadth90.collect, breadth90.get, goLiveDrafts.collect, goLiveDrafts.queue, instantBacktest.run, marketNotes.add, marketNotes.get, marketNotes.list, marketNotes.recordChecks and marketNotes.review",
+        message: `API keys may call only ${AGENT_API_KEY_PROCEDURE_ROOTS.map((root) => `${root}.*`).join(", ")} procedures, and ${AGENT_API_KEY_PROCEDURE_PATHS.join(", ")}`,
       })
     );
   }
@@ -110,12 +142,14 @@ export const agentApiKeyScopeInterceptor = (
 
 const rpcHandler = new RPCHandler(appRouter, {
   clientInterceptors: [
+    procedureTelemetryInterceptor,
     agentApiKeyScopeInterceptor,
     agentViewerReadOnlyInterceptor,
   ],
 });
 const openApiHandler = new OpenAPIHandler(appRouter, {
   clientInterceptors: [
+    procedureTelemetryInterceptor,
     agentApiKeyScopeInterceptor,
     agentViewerReadOnlyInterceptor,
   ],
@@ -172,9 +206,9 @@ export const researchChatResponse = (
     headers.set("Vary", [...names.values()].join(", "));
   }
   return new Response(response.body, {
+    headers,
     status: response.status,
     statusText: response.statusText,
-    headers,
   });
 };
 
@@ -183,12 +217,12 @@ export const handleApiRequest = async (
   context: ApiContext
 ): Promise<Response> => {
   const result = await rpcHandler.handle(request, {
-    prefix: ORPC_RPC_PREFIX,
     // The flag always reflects the actual request, whatever the caller-built context says.
     context: {
       ...context,
       agentApiKeyPresented: request.headers.has(AGENT_API_KEY_HEADER),
     },
+    prefix: ORPC_RPC_PREFIX,
   });
   return researchChatResponse(
     request,
@@ -201,11 +235,11 @@ export const handleOpenApiRequest = async (
   context: ApiContext
 ): Promise<Response> => {
   const result = await openApiHandler.handle(request, {
-    prefix: ORPC_OPENAPI_PREFIX,
     context: {
       ...context,
       agentApiKeyPresented: request.headers.has(AGENT_API_KEY_HEADER),
     },
+    prefix: ORPC_OPENAPI_PREFIX,
   });
   return researchChatResponse(
     request,

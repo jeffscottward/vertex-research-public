@@ -1,4 +1,3 @@
-import { BUILTIN_PANE_IDS, formatBigNumber } from "./chart-indicators.ts";
 import {
   SCRIPT_BARS_MAX,
   SCRIPT_PLOTS_MAX,
@@ -6,13 +5,43 @@ import {
   type ScriptPlot,
   type ScriptSignal,
 } from "@darkfactory/scripting";
+import { BUILTIN_PANE_IDS, formatBigNumber } from "./chart-indicators.ts";
+import {
+  candlePaneGap,
+  chartFontFamily,
+  chartLegendStyles,
+  isCompactChartWidth,
+  subPaneGap,
+} from "./chart-legend-layout.ts";
+import {
+  barSpacing,
+  EXPECTED_MOVE_GROUP_ID,
+  EXPECTED_MOVE_OVERLAY,
+  expectedMoveConeFigures,
+  expectedMoveOverlayData,
+  expectedMoveTargetIndex,
+  sameExpectedMoveCone,
+  validExpectedMoveCone,
+} from "./expected-move-overlay.ts";
+import {
+  GAMMA_LEVELS_GROUP_ID,
+  GAMMA_LEVELS_OVERLAY,
+  gammaLevelsFigures,
+  gammaLevelsOverlayData,
+  groupCoincidentGammaLevels,
+  sameGammaLevelsOverlay,
+  validGammaLevelsOverlay,
+} from "./gamma-levels-overlay.ts";
 import type {
   CandleRendererFactory,
   ChartMarker,
   ChartPalette,
   ChartStudies,
   DisplayCandle,
+  ExpectedMoveCone,
+  GammaLevelsOverlay,
   ScriptLayer,
+  SeriesPane,
 } from "./types.ts";
 import {
   indicatorTemplate,
@@ -22,6 +51,7 @@ import {
   VERTEX_STUDY_IDS,
   type VertexStudyId,
 } from "./vertex-studies.ts";
+import { NO_VOLUME_LABEL, volumeField } from "./volume.ts";
 import {
   type ChartType,
   type Drawing,
@@ -61,7 +91,7 @@ export const validDisplayCandles = (
       bar.id.length <= 160 &&
       Number.isSafeInteger(bar.timestamp) &&
       Math.abs(bar.timestamp) <= 8_640_000_000_000_000 &&
-      [bar.open, bar.high, bar.low, bar.close, bar.volume].every(
+      [bar.open, bar.high, bar.low, bar.close, bar.volume ?? 0].every(
         (value) =>
           Number.isFinite(value) && value >= 0 && value <= 1_000_000_000_000
       ) &&
@@ -77,9 +107,9 @@ export const validDisplayCandles = (
 // Built-in KLineCharts 9.8.12 names: indicators "VOL", "MA", "EMA"; overlay "simpleAnnotation".
 export const VOLUME_PANE_ID = "vx_volume_pane" as const;
 export const MARKER_GROUP_ID = "vx_markers" as const;
+export const STYLED_MARKER_OVERLAY = "vxStyledMarker" as const;
 export const DRAWING_GROUP_ID = "vx_drawings" as const;
 export const RECTANGLE_OVERLAY = "vxRectangle" as const;
-// Built-in KLineCharts 9.8.12 overlay names, plus the registered rectangle.
 const DRAWING_OVERLAYS: Readonly<Record<DrawingTool, string>> = Object.freeze({
   fib: "fibonacciLine",
   level: "horizontalStraightLine",
@@ -126,7 +156,6 @@ type OverlayLike = Readonly<{
   }>[];
   extendData: unknown;
 }>;
-const DAY_MS = 86_400_000;
 /**
  * Bar time for a chart data index. Past the last bar (KLineCharts gives a dataIndex but
  * no timestamp there) it extends the last bar spacing; one bar uses one day.
@@ -142,24 +171,7 @@ export const timestampAtIndex = (
   if (last === undefined) return undefined;
   return last + (index - (timestamps.length - 1)) * barSpacing(timestamps);
 };
-const SPACING_BARS = 20;
-/**
- * Typical bar spacing: the median gap of the last 20 bars (lower median), so one weekend or
- * holiday gap does not move points after the last bar. Fewer than two bars use one day.
- */
-export const barSpacing = (timestamps: readonly number[]): number => {
-  const gaps: number[] = [];
-  let prior: number | null = null;
-  for (const timestamp of timestamps.slice(-(SPACING_BARS + 1))) {
-    if (prior !== null) gaps.push(timestamp - prior);
-    prior = timestamp;
-  }
-  const middle = Math.floor((gaps.length - 1) / 2);
-  return gaps
-    .sort((left, right) => left - right)
-    .slice(middle, middle + 1)
-    .reduce((_, gap) => gap, DAY_MS);
-};
+
 /**
  * Overlay point for a stored drawing point. KLineCharts 9.8.12 snaps every timestamp to
  * the nearest bar, so a point after the last bar is passed as a data index without a time.
@@ -218,6 +230,20 @@ const validPeriods = (periods: readonly number[]): boolean => {
   );
 };
 
+const MARKER_TONES: Readonly<Record<string, true>> = {
+  bearish: true,
+  bullish: true,
+  neutral: true,
+};
+const MARKER_POSITIONS: Readonly<Record<string, true>> = {
+  above: true,
+  below: true,
+};
+const MARKER_SHAPES: Readonly<Record<string, true>> = {
+  arrow: true,
+  diamond: true,
+};
+
 const validChartMarkers = (markers: readonly ChartMarker[]): boolean => {
   return (
     markers.length <= MAX_CHART_MARKERS &&
@@ -233,10 +259,138 @@ const validChartMarkers = (markers: readonly ChartMarker[]): boolean => {
         marker.value <= 1_000_000_000_000 &&
         typeof marker.text === "string" &&
         marker.text.length > 0 &&
-        marker.text.length <= 40
+        marker.text.length <= 40 &&
+        (marker.tone === undefined ||
+          Object.hasOwn(MARKER_TONES, marker.tone)) &&
+        (marker.position === undefined ||
+          Object.hasOwn(MARKER_POSITIONS, marker.position)) &&
+        (marker.shape === undefined ||
+          Object.hasOwn(MARKER_SHAPES, marker.shape)) &&
+        (marker.stackOrder === undefined ||
+          (Number.isSafeInteger(marker.stackOrder) &&
+            marker.stackOrder >= 0 &&
+            marker.stackOrder <= 10))
       );
     })
   );
+};
+
+type StyledMarkerData = Readonly<{
+  background: string;
+  color: string;
+  fontFamily: string;
+  foreground: string;
+  position: "above" | "below";
+  shape: "arrow" | "diamond";
+  stackOrder: number;
+  text: string;
+}>;
+
+const isStyledMarkerData = (value: unknown): value is StyledMarkerData => {
+  if (typeof value !== "object" || value === null) return false;
+  const candidate = value as Record<string, unknown>;
+  return (
+    typeof candidate["background"] === "string" &&
+    typeof candidate["color"] === "string" &&
+    typeof candidate["fontFamily"] === "string" &&
+    typeof candidate["foreground"] === "string" &&
+    (candidate["position"] === "above" || candidate["position"] === "below") &&
+    (candidate["shape"] === "arrow" || candidate["shape"] === "diamond") &&
+    typeof candidate["stackOrder"] === "number" &&
+    typeof candidate["text"] === "string"
+  );
+};
+
+const styledMarkerData = (
+  marker: ChartMarker,
+  palette: ChartPalette
+): StyledMarkerData => {
+  const tone = marker.tone ?? "neutral";
+  return {
+    background: palette.background,
+    color:
+      tone === "bullish"
+        ? palette.rising
+        : tone === "bearish"
+          ? palette.falling
+          : palette.accent,
+    fontFamily: chartFontFamily(palette),
+    foreground: palette.foreground,
+    position: marker.position ?? (tone === "bearish" ? "above" : "below"),
+    shape: marker.shape ?? "arrow",
+    stackOrder: marker.stackOrder ?? 0,
+    text: marker.text,
+  };
+};
+
+// Overlay figures for styled chart markers (order-flow stacked imbalances & absorption):
+// an arrow or diamond glyph plus a palette-aware label above or below the price anchor.
+export const styledMarkerFigures = (
+  coordinates: readonly Coordinate[],
+  data: unknown
+): readonly Readonly<{
+  type: "polygon" | "text";
+  attrs: Record<string, unknown>;
+  styles: Record<string, unknown>;
+  ignoreEvent: true;
+}>[] => {
+  const point = coordinates[0];
+  if (point === undefined || !isStyledMarkerData(data)) return [];
+  const direction = data.position === "above" ? -1 : 1;
+  const anchorY = point.y + direction * (4 + data.stackOrder * 30);
+  const glyphCoords =
+    data.shape === "diamond"
+      ? (() => {
+          const centerY = anchorY + direction * 4;
+          return [
+            { x: point.x, y: centerY - 4 },
+            { x: point.x + 4, y: centerY },
+            { x: point.x, y: centerY + 4 },
+            { x: point.x - 4, y: centerY },
+          ];
+        })()
+      : [
+          { x: point.x, y: anchorY },
+          { x: point.x - 4, y: anchorY + direction * 6 },
+          { x: point.x + 4, y: anchorY + direction * 6 },
+        ];
+  const labelY =
+    data.shape === "diamond"
+      ? anchorY + direction * 10
+      : anchorY + direction * 8;
+  return [
+    {
+      attrs: { coordinates: glyphCoords },
+      ignoreEvent: true,
+      styles: { color: data.color, style: "fill" },
+      type: "polygon",
+    },
+    {
+      attrs: {
+        align: "center",
+        baseline: direction < 0 ? "bottom" : "top",
+        text: data.text,
+        x: point.x,
+        y: labelY,
+      },
+      ignoreEvent: true,
+      styles: {
+        backgroundColor: data.background,
+        borderColor: data.color,
+        borderRadius: 2,
+        borderSize: 1,
+        color: data.foreground,
+        family: data.fontFamily,
+        paddingBottom: 2,
+        paddingLeft: 3,
+        paddingRight: 3,
+        paddingTop: 2,
+        size: 11,
+        style: "stroke_fill",
+      },
+      type: "text",
+    },
+  ];
 };
 
 // Script layers: one indicator instance per applied script. KLineCharts 9.8.12 keys
@@ -385,23 +539,89 @@ export const scriptCalc =
       return [];
     }
   };
+// Series pane: one page-supplied signed histogram in one reserved pane. Its template is
+// separate from the script slots, so user scripts keep their slots and panes.
+export const SERIES_INDICATOR_NAME = "VX_SERIES" as const;
+export const SERIES_PANE_ID = "vx_series_pane" as const;
+const SERIES_POINTS_MAX = 4096;
+const SERIES_FIGURE_KEY = "value";
+const validSeriesPoints = (points: unknown): boolean =>
+  Array.isArray(points) &&
+  points.length <= SERIES_POINTS_MAX &&
+  points.every((point: unknown, index) => {
+    if (typeof point !== "object" || point === null) return false;
+    const { timestamp, value } = point as Record<string, unknown>;
+    const prior: unknown = points[index - 1];
+    return (
+      typeof timestamp === "number" &&
+      Number.isSafeInteger(timestamp) &&
+      Math.abs(timestamp) <= 8_640_000_000_000_000 &&
+      typeof value === "number" &&
+      Number.isFinite(value) &&
+      // The prior point passed this check, so its timestamp is a number.
+      (index === 0 || (prior as { timestamp: number }).timestamp < timestamp)
+    );
+  });
+export const validSeriesPane = (pane: unknown): pane is SeriesPane => {
+  if (typeof pane !== "object" || pane === null) return false;
+  const { title, precision, points } = pane as Record<string, unknown>;
+  return (
+    typeof title === "string" &&
+    title.length >= 1 &&
+    title.length <= 40 &&
+    typeof precision === "number" &&
+    Number.isSafeInteger(precision) &&
+    precision >= 0 &&
+    precision <= 8 &&
+    validSeriesPoints(points)
+  );
+};
+type SeriesStylesData = Readonly<{
+  current: Readonly<{ indicatorData?: Readonly<Record<string, number>> }>;
+}>;
+// One bar figure from zero. KLineCharts 9.8.12 passes the calc row of the current bar to the
+// styles callback (its MACD colors bars the same way); zero counts as rising.
+export const seriesFigures = (
+  palette: ChartPalette
+): readonly [
+  Readonly<{
+    key: string;
+    title: string;
+    type: "bar";
+    baseValue: 0;
+    styles: (data: SeriesStylesData) => Readonly<Record<string, string>>;
+  }>,
+] => [
+  {
+    baseValue: 0,
+    key: SERIES_FIGURE_KEY,
+    styles: (data) => {
+      const value = data.current.indicatorData?.[SERIES_FIGURE_KEY] ?? 0;
+      const color = value < 0 ? palette.falling : palette.rising;
+      return { borderColor: color, color, style: "fill" };
+    },
+    // An empty title: the legend shows the pane title (short name) and the value.
+    title: "",
+    type: "bar",
+  },
+];
 type SignalMark = Readonly<{
   text: string;
   location: "abovebar" | "belowbar";
   color: string;
+  fontFamily: string;
   foreground: string;
   background: string;
 }>;
 const isSignalMark = (value: unknown): value is SignalMark => {
   if (typeof value !== "object" || value === null) return false;
-  const { text, location, color, foreground, background } = value as Record<
-    string,
-    unknown
-  >;
+  const { text, location, color, fontFamily, foreground, background } =
+    value as Record<string, unknown>;
   return (
     typeof text === "string" &&
     (location === "abovebar" || location === "belowbar") &&
     typeof color === "string" &&
+    typeof fontFamily === "string" &&
     typeof foreground === "string" &&
     typeof background === "string"
   );
@@ -427,6 +647,7 @@ export const signalMark = (
         : signal.kind === "short"
           ? palette.falling
           : palette.accent,
+    fontFamily: chartFontFamily(palette),
     foreground: palette.foreground,
     location: signal.location,
     text: `${above ? "\u25BC" : "\u25B2"} ${text}`,
@@ -475,6 +696,7 @@ export const scriptSignalFigures = (
         borderRadius: 2,
         borderSize: 1,
         color: data.foreground,
+        family: data.fontFamily,
         paddingBottom: 2,
         paddingLeft: 3,
         paddingRight: 3,
@@ -513,15 +735,47 @@ export const createKLineRenderer: CandleRendererFactory = async (
     needDefaultYAxisFigure: true,
     totalStep: 3,
   });
+  library.registerOverlay({
+    createPointFigures: ({ coordinates, overlay }) => [
+      ...styledMarkerFigures(coordinates, overlay.extendData),
+    ],
+    name: STYLED_MARKER_OVERLAY,
+    needDefaultPointFigure: false,
+    needDefaultXAxisFigure: false,
+    needDefaultYAxisFigure: false,
+    totalStep: 2,
+  });
+  library.registerOverlay({
+    createPointFigures: ({ bounding, coordinates, overlay }) => [
+      ...expectedMoveConeFigures(coordinates, overlay.extendData, bounding),
+    ],
+    name: EXPECTED_MOVE_OVERLAY,
+    needDefaultPointFigure: false,
+    needDefaultXAxisFigure: false,
+    needDefaultYAxisFigure: false,
+    totalStep: 6,
+  });
+  library.registerOverlay({
+    createPointFigures: ({ bounding, coordinates, overlay }) => [
+      ...gammaLevelsFigures(coordinates, overlay.extendData, bounding),
+    ],
+    name: GAMMA_LEVELS_OVERLAY,
+    needDefaultPointFigure: false,
+    needDefaultXAxisFigure: false,
+    needDefaultYAxisFigure: false,
+    totalStep: 2,
+  });
   for (const id of VERTEX_STUDY_IDS)
     library.registerIndicator(
       indicatorTemplate(VERTEX_STUDIES[id], options.pricePrecision)
     );
   const palette = options.palette;
+  let compact = isCompactChartWidth(element.clientWidth);
+  const initialLegend = chartLegendStyles(palette, compact, NO_VOLUME_LABEL);
   const chart = library.init(element, {
-    locale: "en-US",
     // Volume axis and tooltip as 1.2K / 3.4M / 5.6B.
     customApi: { formatBigNumber },
+    locale: "en-US",
     styles: {
       candle: {
         bar: {
@@ -536,18 +790,44 @@ export const createKLineRenderer: CandleRendererFactory = async (
           upWickColor: palette.rising,
         },
         priceMark: { show: false },
+        // Only volume can be missing from a bar (forex, non-USD stocks).
+        tooltip: {
+          ...initialLegend.candleTooltip,
+          custom: [...initialLegend.candleTooltip.custom],
+        },
         type: library.CandleType.CandleUpStroke,
+      },
+      crosshair: {
+        horizontal: { text: { family: initialLegend.fontFamily } },
+        vertical: { text: { family: initialLegend.fontFamily } },
       },
       grid: {
         horizontal: { color: palette.grid },
         vertical: { color: palette.grid },
       },
-      xAxis: { tickText: { color: palette.foreground } },
-      yAxis: { tickText: { color: palette.foreground } },
+      indicator: {
+        tooltip: initialLegend.indicatorTooltip,
+      },
+      xAxis: {
+        tickText: {
+          color: palette.foreground,
+          family: initialLegend.fontFamily,
+        },
+      },
+      yAxis: {
+        tickText: {
+          color: palette.foreground,
+          family: initialLegend.fontFamily,
+        },
+      },
     },
     timezone: "UTC",
   });
   if (!chart) throw new Error("KLineCharts did not create a chart");
+  const defaultOffsetRight =
+    typeof chart.getOffsetRightDistance === "function"
+      ? chart.getOffsetRightDistance()
+      : 50;
   let disposed = false;
   let previous: readonly DisplayCandle[] = [];
   const dispose = () => {
@@ -563,6 +843,11 @@ export const createKLineRenderer: CandleRendererFactory = async (
       options.pricePrecision,
       options.volumePrecision
     );
+    if (typeof chart.setPaneOptions === "function")
+      chart.setPaneOptions({
+        gap: candlePaneGap(compact, 0),
+        id: CANDLE_PANE_ID,
+      });
     const interaction = chart.getDom();
     if (interaction) {
       // 9.8.12 creates a positive tabindex and inline outline:none. Keep its
@@ -595,12 +880,100 @@ export const createKLineRenderer: CandleRendererFactory = async (
   };
   // Keeps the shown bars. Drawing points after the last bar are data indexes counted from
   // the first bar, so they are placed again when the bar count or the last bar changes.
-  const remember = (values: readonly DisplayCandle[], newLast: number) => {
+  let activeCone: ExpectedMoveCone | null = null;
+  let activeConeSpan: number | null = null;
+  const syncExpectedMoveOffset = (nextSpan: number | null) => {
+    activeConeSpan = nextSpan;
+    if (typeof chart.setOffsetRightDistance !== "function") return;
+    if (nextSpan === null) {
+      chart.setOffsetRightDistance(defaultOffsetRight);
+      return;
+    }
+    const barSpace =
+      typeof chart.getBarSpace === "function" ? chart.getBarSpace() : 8;
+    const maxOffsetRight =
+      element.clientWidth > 0
+        ? Math.max(260, Math.min(480, Math.floor(element.clientWidth * 0.45)))
+        : 260;
+    chart.setOffsetRightDistance(
+      Math.max(
+        defaultOffsetRight,
+        Math.min(maxOffsetRight, (nextSpan + 6) * barSpace)
+      )
+    );
+  };
+  const applyExpectedMove = (
+    cone: ExpectedMoveCone | null,
+    updateOffset: boolean
+  ) => {
+    chart.removeOverlay({ groupId: EXPECTED_MOVE_GROUP_ID });
+    const times = previous.map((bar) => bar.timestamp);
+    const target =
+      cone === null
+        ? null
+        : expectedMoveTargetIndex(times, cone.expiryCloseMs, barSpacing(times));
+    const nextSpan = target?.span ?? null;
+    if (updateOffset || nextSpan !== activeConeSpan)
+      syncExpectedMoveOffset(nextSpan);
+    if (cone === null || target === null) return;
+    chart.createOverlay({
+      extendData: expectedMoveOverlayData(
+        cone,
+        palette,
+        options.pricePrecision
+      ),
+      groupId: EXPECTED_MOVE_GROUP_ID,
+      lock: true,
+      name: EXPECTED_MOVE_OVERLAY,
+      points: [
+        { dataIndex: target.anchorIndex, value: cone.spot },
+        { dataIndex: target.targetIndex, value: cone.upperBand },
+        { dataIndex: target.targetIndex, value: cone.lowerBand },
+        {
+          dataIndex: target.targetIndex,
+          value: cone.straddleUpper ?? cone.upperBand,
+        },
+        {
+          dataIndex: target.targetIndex,
+          value: cone.straddleLower ?? cone.lowerBand,
+        },
+      ],
+    });
+  };
+  let activeGammaLevels: GammaLevelsOverlay | null = null;
+  const applyGammaLevels = (levels: GammaLevelsOverlay | null) => {
+    chart.removeOverlay({ groupId: GAMMA_LEVELS_GROUP_ID });
+    if (levels === null || previous.length === 0) return;
+    const groups = groupCoincidentGammaLevels(levels, options.pricePrecision);
+    const anchorIndex = previous.length - 1;
+    chart.createOverlay({
+      extendData: gammaLevelsOverlayData(
+        levels,
+        palette,
+        options.pricePrecision
+      ),
+      groupId: GAMMA_LEVELS_GROUP_ID,
+      lock: true,
+      name: GAMMA_LEVELS_OVERLAY,
+      points: groups.map((group) => ({
+        dataIndex: anchorIndex,
+        value: group.price,
+      })),
+    });
+  };
+  const remember = (
+    values: readonly DisplayCandle[],
+    newLast: number,
+    reapplied: boolean
+  ) => {
     const oldLast = previous.at(-1)?.timestamp ?? Number.NEGATIVE_INFINITY;
     const oldCount = previous.length;
     previous = values.map((bar) => Object.freeze({ ...bar }));
-    if (newLast !== oldLast || values.length !== oldCount)
+    if (reapplied || newLast !== oldLast || values.length !== oldCount) {
       redrawAfter(Math.min(oldLast, newLast));
+      if (activeCone !== null) applyExpectedMove(activeCone, false);
+      if (activeGammaLevels !== null) applyGammaLevels(activeGammaLevels);
+    }
   };
   const replace = (values: readonly DisplayCandle[]) => {
     if (disposed) return;
@@ -615,6 +988,8 @@ export const createKLineRenderer: CandleRendererFactory = async (
     if (last === undefined) {
       chart.clearData();
       previous = [];
+      applyExpectedMove(null, false);
+      applyGammaLevels(null);
       return;
     }
     const samePrefix =
@@ -627,14 +1002,15 @@ export const createKLineRenderer: CandleRendererFactory = async (
       (values.length === previous.length
         ? last.timestamp === previousLast.timestamp
         : last.timestamp > previousLast.timestamp);
-    if (samePrefix && tailCompatible) {
+    const tailUpdate = samePrefix && tailCompatible;
+    if (tailUpdate) {
       chart.updateData({
         close: last.close,
         high: last.high,
         low: last.low,
         open: last.open,
         timestamp: last.timestamp,
-        volume: last.volume,
+        ...volumeField(last.volume),
       });
     } else {
       chart.applyNewData(
@@ -644,12 +1020,12 @@ export const createKLineRenderer: CandleRendererFactory = async (
           low: bar.low,
           open: bar.open,
           timestamp: bar.timestamp,
-          volume: bar.volume,
+          ...volumeField(bar.volume),
         })),
         false
       );
     }
-    remember(values, last.timestamp);
+    remember(values, last.timestamp, !tailUpdate);
   };
   let volumeShown = false;
   let smaKey = "";
@@ -668,6 +1044,22 @@ export const createKLineRenderer: CandleRendererFactory = async (
       });
     return next;
   };
+  const studyCreateSpec = (id: VertexStudyId) => {
+    const study = VERTEX_STUDIES[id];
+    const lines = study.lineStyles?.(palette).map((entry) => ({
+      color: entry.color,
+      dashedValue: [...entry.dashedValue],
+      size: entry.size,
+      smooth: false,
+      style:
+        entry.style === "dashed"
+          ? library.LineType.Dashed
+          : library.LineType.Solid,
+    }));
+    return lines
+      ? { name: study.name, shortName: study.shortName, styles: { lines } }
+      : { name: study.name, shortName: study.shortName };
+  };
   const shownExtra = new Set<VertexStudyId>();
   const setExtra = (wanted: readonly VertexStudyId[]) => {
     for (const id of VERTEX_STUDY_IDS) {
@@ -676,7 +1068,7 @@ export const createKLineRenderer: CandleRendererFactory = async (
       const paneId = onCandles ? CANDLE_PANE_ID : studyPaneId(id);
       if (wanted.includes(id) && !shownExtra.has(id)) {
         chart.createIndicator(
-          { name: study.name, shortName: study.shortName },
+          studyCreateSpec(id),
           onCandles,
           onCandles ? { id: paneId } : { height: 96, id: paneId }
         );
@@ -692,7 +1084,7 @@ export const createKLineRenderer: CandleRendererFactory = async (
     for (const id of BUILTIN_PANE_IDS) {
       const paneId = `vx_${id.toLowerCase()}_builtin_pane`;
       if (wanted.includes(id) && !shownPanes.has(id)) {
-        chart.createIndicator({ name: id }, false, { id: paneId, height: 96 });
+        chart.createIndicator({ name: id }, false, { height: 96, id: paneId });
         shownPanes.add(id);
       } else if (!wanted.includes(id) && shownPanes.has(id)) {
         chart.removeIndicator(paneId, id);
@@ -728,6 +1120,7 @@ export const createKLineRenderer: CandleRendererFactory = async (
     emaKey = setAverage("EMA", studies.ema, emaKey);
     setExtra(extra);
     setPanes(panes);
+    syncPaneGaps();
     return;
   };
   let markerKey = "[]";
@@ -736,19 +1129,37 @@ export const createKLineRenderer: CandleRendererFactory = async (
       throw new TypeError("Invalid chart markers");
     if (disposed) return;
     const next = JSON.stringify(
-      markers.map((marker) => [marker.timestamp, marker.value, marker.text])
+      markers.map((marker) => [
+        marker.timestamp,
+        marker.value,
+        marker.text,
+        marker.tone ?? null,
+        marker.position ?? null,
+        marker.shape ?? null,
+        marker.stackOrder ?? 0,
+      ])
     );
     if (next === markerKey) return;
     chart.removeOverlay({ groupId: MARKER_GROUP_ID });
     if (markers.length > 0) {
       chart.createOverlay(
-        markers.map((marker) => ({
-          extendData: marker.text,
-          groupId: MARKER_GROUP_ID,
-          lock: true,
-          name: "simpleAnnotation",
-          points: [{ timestamp: marker.timestamp, value: marker.value }],
-        }))
+        markers.map((marker) =>
+          marker.tone === undefined
+            ? {
+                extendData: marker.text,
+                groupId: MARKER_GROUP_ID,
+                lock: true,
+                name: "simpleAnnotation",
+                points: [{ timestamp: marker.timestamp, value: marker.value }],
+              }
+            : {
+                extendData: styledMarkerData(marker, palette),
+                groupId: MARKER_GROUP_ID,
+                lock: true,
+                name: STYLED_MARKER_OVERLAY,
+                points: [{ timestamp: marker.timestamp, value: marker.value }],
+              }
+        )
       );
     }
     markerKey = next;
@@ -843,6 +1254,56 @@ export const createKLineRenderer: CandleRendererFactory = async (
     });
     scriptSlots = panes;
     setScriptSignals(layers);
+    syncPaneGaps();
+    return;
+  };
+  let seriesTemplate = false;
+  let seriesShown = false;
+  const setSeriesPane = (pane: SeriesPane | null) => {
+    if (pane !== null && !validSeriesPane(pane))
+      throw new TypeError("Invalid series pane");
+    if (disposed) return;
+    if (pane === null) {
+      if (seriesShown)
+        chart.removeIndicator(SERIES_PANE_ID, SERIES_INDICATOR_NAME);
+      seriesShown = false;
+      return;
+    }
+    if (!seriesTemplate) {
+      library.registerIndicator({
+        calc: (dataList) => dataList.map(() => ({})),
+        calcParams: [],
+        figures: [],
+        name: SERIES_INDICATOR_NAME,
+        precision: 0,
+        shortName: "Series",
+        shouldOhlc: false,
+      });
+      seriesTemplate = true;
+    }
+    const indicator = {
+      calc: scriptCalc(
+        new Map(
+          pane.points.map((point) => [
+            point.timestamp,
+            { [SERIES_FIGURE_KEY]: point.value },
+          ])
+        )
+      ),
+      figures: [...seriesFigures(palette)],
+      name: SERIES_INDICATOR_NAME,
+      precision: pane.precision,
+      shortName: pane.title,
+    };
+    // Recalculated in place so the pane keeps its height and position.
+    if (seriesShown) chart.overrideIndicator(indicator, SERIES_PANE_ID);
+    else
+      chart.createIndicator(indicator, false, {
+        height: 96,
+        id: SERIES_PANE_ID,
+      });
+    seriesShown = true;
+    syncPaneGaps();
     return;
   };
   const overlayEvents = (onChange: (drawing: Drawing) => void) => {
@@ -897,6 +1358,20 @@ export const createKLineRenderer: CandleRendererFactory = async (
     });
     return;
   };
+  const setExpectedMove = (cone: ExpectedMoveCone | null) => {
+    if (cone !== null && !validExpectedMoveCone(cone))
+      throw new TypeError("Invalid expected move cone");
+    if (disposed || sameExpectedMoveCone(activeCone, cone)) return;
+    activeCone = cone;
+    applyExpectedMove(cone, true);
+  };
+  const setGammaLevels = (levels: GammaLevelsOverlay | null) => {
+    if (levels !== null && !validGammaLevelsOverlay(levels))
+      throw new TypeError("Invalid gamma levels overlay");
+    if (disposed || sameGammaLevelsOverlay(activeGammaLevels, levels)) return;
+    activeGammaLevels = levels;
+    applyGammaLevels(levels);
+  };
   const setChartType = (type: ChartType) => {
     if (disposed) return;
     chart.setStyles({
@@ -914,6 +1389,31 @@ export const createKLineRenderer: CandleRendererFactory = async (
     });
     return;
   };
+  const syncPaneGaps = () => {
+    if (typeof chart.setPaneOptions !== "function") return;
+    const extraIds = [...shownExtra];
+    const overlayCount =
+      Number(smaKey !== "") +
+      Number(emaKey !== "") +
+      extraIds.filter((id) => VERTEX_STUDIES[id].placement === "candle")
+        .length +
+      scriptSlots.filter((paneId) => paneId === CANDLE_PANE_ID).length;
+    chart.setPaneOptions({
+      gap: candlePaneGap(compact, overlayCount),
+      id: CANDLE_PANE_ID,
+    });
+    const gap = subPaneGap(compact);
+    const subPanes = [
+      ...(volumeShown ? [VOLUME_PANE_ID] : []),
+      ...extraIds
+        .filter((id) => VERTEX_STUDIES[id].placement === "pane")
+        .map(studyPaneId),
+      ...[...shownPanes].map((id) => `vx_${id.toLowerCase()}_builtin_pane`),
+      ...scriptSlots.filter((paneId) => paneId !== CANDLE_PANE_ID),
+      ...(seriesShown ? [SERIES_PANE_ID] : []),
+    ];
+    for (const id of subPanes) chart.setPaneOptions({ gap, id });
+  };
   const snapshot = (): string =>
     disposed ? "" : chart.getConvertPictureUrl(true, "png", palette.background);
   return {
@@ -921,13 +1421,31 @@ export const createKLineRenderer: CandleRendererFactory = async (
     onCrosshair,
     replace,
     resize: () => {
-      if (!disposed) return chart.resize();
-      return;
+      if (disposed) return;
+      const nextCompact = isCompactChartWidth(element.clientWidth);
+      if (nextCompact !== compact) {
+        compact = nextCompact;
+        const nextLegend = chartLegendStyles(palette, compact, NO_VOLUME_LABEL);
+        chart.setStyles({
+          candle: {
+            tooltip: {
+              ...nextLegend.candleTooltip,
+              custom: [...nextLegend.candleTooltip.custom],
+            },
+          },
+          indicator: { tooltip: nextLegend.indicatorTooltip },
+        });
+        syncPaneGaps();
+      }
+      return chart.resize();
     },
     setChartType,
     setDrawings,
+    setExpectedMove,
+    setGammaLevels,
     setMarkers,
     setScriptPlots,
+    setSeriesPane,
     setStudies,
     snapshot,
     startDrawing,

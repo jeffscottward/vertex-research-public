@@ -10,11 +10,14 @@ import {
   it,
   vi,
 } from "vitest";
-import { ChartWorkstation } from "./chart-workstation.tsx";
+import { ChartWorkstation, takeScreenshot } from "./chart-workstation.tsx";
 import type {
   CandleRenderer,
   CandleRendererFactory,
   DisplayCandle,
+  ExpectedMoveCone,
+  GammaLevelsOverlay,
+  SeriesPane,
 } from "./types.ts";
 import type { Drawing } from "./workstation.ts";
 
@@ -171,6 +174,7 @@ describe("chart workstation", () => {
     const window = host.querySelector("[data-data-window]");
     expect(window?.textContent).toContain("12.00");
     expect(window?.textContent).toContain("+1.00 (+9.09%)");
+    expect(host.querySelector("[data-no-volume]")).toBeNull();
     await act(async () => fake.hover(1000));
     expect(window?.textContent).toContain("1970-01-01T00:00:01.000Z");
     await act(async () => fake.hover(null));
@@ -317,8 +321,25 @@ describe("chart workstation", () => {
     expect(host.textContent).toContain("Screenshot saved as PNG.");
     fake.renderer.snapshot.mockReturnValue("");
     await act(async () => button?.click());
-    expect(host.textContent).toContain("Screenshot is not available yet.");
+    expect(host.textContent).toContain(
+      "Screenshot not saved: the renderer returned an empty image · try again when bars are drawn"
+    );
     return click.mockRestore();
+  });
+  it("names why no screenshot can be taken before a renderer exists", () => {
+    expect(takeScreenshot(null)).toEqual({
+      message:
+        "Screenshot not saved: the chart is not drawn (see the caption under the chart) · try again when bars are drawn",
+      saved: false,
+    });
+    expect(takeScreenshot({})).toEqual({
+      message: "Screenshot not saved: this chart renderer has no image export",
+      saved: false,
+    });
+    return expect(takeScreenshot({ snapshot: () => "data:x" })).toEqual({
+      saved: true,
+      url: "data:x",
+    });
   });
   it("reloads drawings per symbol and survives storage failures", async () => {
     const fake = fakeRenderer();
@@ -374,7 +395,9 @@ describe("chart workstation", () => {
     await act(async () => button("[data-drawing-tool='trend']").click());
     expect(host.textContent).not.toContain("Click on the chart");
     await act(async () => button("[data-chart-screenshot]").click());
-    expect(host.textContent).toContain("Screenshot is not available yet.");
+    expect(host.textContent).toContain(
+      "Screenshot not saved: this chart renderer has no image export"
+    );
     const getter = vi
       .spyOn(window, "localStorage", "get")
       .mockImplementation(() => {
@@ -399,5 +422,307 @@ describe("chart workstation", () => {
     return expect(
       host.querySelector("[data-object-tree]")?.textContent
     ).toContain("Candles");
+  });
+  it("shows No volume and keeps the volume pane and volume studies off for bars without volume", async () => {
+    const renderer = {
+      dispose: vi.fn(),
+      replace: vi.fn(),
+      resize: vi.fn(),
+      setStudies: vi.fn(),
+    };
+    const factory: CandleRendererFactory = async () => renderer;
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    roots.push(root);
+    const forex = candles.map(({ volume: _, ...bar }) => bar);
+    await act(async () =>
+      root.render(
+        <ChartWorkstation
+          candles={forex}
+          captions={captions}
+          factory={factory}
+          label="EUR.USD 1 day bars"
+          markers={[]}
+          pricePrecision={5}
+          storage={null}
+          studies={{
+            ema: [],
+            extra: ["vwap", "rvol", "alphatrend", "macd"],
+            panes: ["OBV", "RSI"],
+            sma: [],
+            volume: true,
+          }}
+          symbol="EUR.USD"
+        />
+      )
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(renderer.setStudies).toHaveBeenLastCalledWith({
+      ema: [],
+      extra: ["alphatrend", "macd"],
+      panes: ["RSI"],
+      sma: [],
+      volume: false,
+    });
+    expect(host.querySelector("[data-data-window] dl")?.textContent).toContain(
+      "VolumeNo volume"
+    );
+    expect(host.querySelector("[data-no-volume]")?.textContent).toContain(
+      "No volume for this instrument"
+    );
+    const tree = host.querySelector("[data-object-tree]")?.textContent ?? "";
+    expect(tree).toContain("AlphaTrend 14, 1 (RSI)");
+    expect(tree).not.toContain("VWAP");
+    expect(tree).not.toContain("OBV");
+    return expect(tree).not.toMatch(/Volume/);
+  });
+  it("keeps the volume pane but turns off VWAP and RVOL when only some bars have volume", async () => {
+    const renderer = {
+      dispose: vi.fn(),
+      replace: vi.fn(),
+      resize: vi.fn(),
+      setStudies: vi.fn(),
+    };
+    const factory: CandleRendererFactory = async () => renderer;
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    roots.push(root);
+    const [first, second] = candles;
+    if (first === undefined || second === undefined) throw new Error("bars");
+    const { volume: _, ...noVolume } = first;
+    await act(async () =>
+      root.render(
+        <ChartWorkstation
+          candles={[noVolume, second]}
+          captions={captions}
+          factory={factory}
+          label="Mixed 1 day bars"
+          markers={[]}
+          pricePrecision={2}
+          storage={null}
+          studies={{
+            ema: [],
+            extra: ["vwap", "rvol", "alphatrend"],
+            panes: ["OBV"],
+            sma: [],
+            volume: true,
+          }}
+          symbol="MIX"
+        />
+      )
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(renderer.setStudies).toHaveBeenLastCalledWith({
+      ema: [],
+      extra: ["alphatrend"],
+      panes: ["OBV"],
+      sma: [],
+      volume: true,
+    });
+    expect(
+      host.querySelector("[data-no-volume='some']")?.textContent
+    ).toContain("Some bars have no volume");
+    return expect(
+      host.querySelector("[data-object-tree]")?.textContent
+    ).toContain("AlphaTrend 14, 1 (RSI)");
+  });
+});
+
+describe("chart workstation series pane", () => {
+  const pane: SeriesPane = {
+    points: [{ timestamp: 1000, value: 5 }],
+    precision: 0,
+    title: "OI change",
+  };
+  const seriesRenderer = (
+    setSeriesPane = vi.fn(),
+    setExpectedMove = vi.fn(),
+    setGammaLevels = vi.fn()
+  ) => ({
+    dispose: vi.fn(),
+    replace: vi.fn(),
+    resize: vi.fn(),
+    setExpectedMove,
+    setGammaLevels,
+    setSeriesPane,
+  });
+  // Each factory call takes the next renderer; the last one is used again.
+  const mountSeries = async (
+    renderers: readonly ReturnType<typeof seriesRenderer>[]
+  ) => {
+    let built = 0;
+    const factory: CandleRendererFactory = async () => {
+      const next = renderers[Math.min(built, renderers.length - 1)];
+      built += 1;
+      if (next === undefined) throw new Error("no renderer");
+      return next;
+    };
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    roots.push(root);
+    const render = async (props: {
+      expectedMove?: ExpectedMoveCone | null;
+      gammaLevels?: GammaLevelsOverlay | null;
+      seriesPane?: SeriesPane | null;
+    }) => {
+      await act(async () =>
+        root.render(
+          <ChartWorkstation
+            candles={candles}
+            captions={captions}
+            factory={factory}
+            label="ES 1 day bars"
+            markers={[]}
+            pricePrecision={2}
+            storage={null}
+            studies={{ ema: [], sma: [], volume: false }}
+            symbol="ES"
+            {...props}
+          />
+        )
+      );
+      await act(async () => {
+        await Promise.resolve();
+      });
+    };
+    const subPanes = () =>
+      host
+        .querySelector<HTMLElement>("[data-chart-canvas]")
+        ?.style.getPropertyValue("--vx-chart-sub-panes");
+    return { host, render, subPanes };
+  };
+
+  it("applies the pane, clears it on null and counts it in the chart height", async () => {
+    const renderer = seriesRenderer();
+    const { render, subPanes } = await mountSeries([renderer]);
+    await render({ seriesPane: pane });
+    expect(renderer.setSeriesPane).toHaveBeenLastCalledWith(pane);
+    expect(subPanes()).toBe("1");
+    await render({ seriesPane: null });
+    expect(renderer.setSeriesPane).toHaveBeenLastCalledWith(null);
+    expect(subPanes()).toBe("0");
+    // A caller without the prop clears the pane too and adds no height.
+    await render({ seriesPane: pane });
+    renderer.setSeriesPane.mockClear();
+    await render({});
+    expect(renderer.setSeriesPane).toHaveBeenLastCalledWith(null);
+    expect(subPanes()).toBe("0");
+  });
+  it("applies the pane again after a renderer rebuild", async () => {
+    const first = seriesRenderer();
+    const second = seriesRenderer();
+    const { render } = await mountSeries([first, second]);
+    await render({ seriesPane: pane });
+    expect(first.setSeriesPane).toHaveBeenLastCalledWith(pane);
+    expect(second.setSeriesPane).not.toHaveBeenCalled();
+    // A theme change on the root element makes the host build a new renderer.
+    await act(async () => {
+      document.documentElement.setAttribute("data-theme", "dark");
+      await Promise.resolve();
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    document.documentElement.removeAttribute("data-theme");
+    expect(first.dispose).toHaveBeenCalled();
+    expect(second.setSeriesPane).toHaveBeenLastCalledWith(pane);
+  });
+  it("shows a status text when the renderer cannot draw the pane", async () => {
+    const renderer = seriesRenderer(
+      vi.fn((next: SeriesPane | null) => {
+        if (next !== null) throw new TypeError("Invalid series pane");
+      })
+    );
+    const { host, render } = await mountSeries([renderer]);
+    await render({});
+    expect(host.textContent).not.toContain("A data pane could not be drawn");
+    await render({ seriesPane: pane });
+    expect(host.textContent).toContain(
+      "A data pane could not be drawn on the chart."
+    );
+  });
+
+  it("applies expected move cone, lists it in the object tree, and handles renderer errors", async () => {
+    const cone: ExpectedMoveCone = {
+      basis: "atm_straddle_mid",
+      dte: 10,
+      expectedMove: 12,
+      expectedMovePct: 0.02,
+      expiry: "2026-11-20",
+      expiryCloseMs: Date.parse("2026-11-20T21:00:00.000Z"),
+      lowerBand: 588,
+      spot: 600,
+      straddleLower: 590,
+      straddlePrice: 10,
+      straddleUpper: 610,
+      upperBand: 612,
+    };
+    const failing = seriesRenderer(
+      vi.fn(),
+      vi.fn((next: ExpectedMoveCone | null) => {
+        if (next !== null) throw new TypeError("Bad cone");
+      })
+    );
+    const ok = seriesRenderer();
+    const { host, render } = await mountSeries([ok]);
+    await render({ expectedMove: cone });
+    expect(ok.setExpectedMove).toHaveBeenLastCalledWith(cone);
+    const inspectorBtn = Array.from(host.querySelectorAll("button")).find(
+      (btn) =>
+        btn.textContent?.includes("Object tree") ||
+        btn.textContent?.includes("Inspector")
+    );
+    if (inspectorBtn) {
+      await act(async () => inspectorBtn.click());
+    }
+    expect(host.textContent).toContain("Expected move (2026-11-20)");
+
+    const { host: errHost, render: renderErr } = await mountSeries([failing]);
+    await renderErr({ expectedMove: cone });
+    expect(errHost.textContent).toContain(
+      "Expected move cone could not be drawn on the chart."
+    );
+  });
+
+  it("applies gamma levels, lists them in the object tree, and handles renderer errors", async () => {
+    const levels: GammaLevelsOverlay = {
+      asOf: "2026-11-25T15:30:00Z",
+      basis: 0,
+      callWall: 615,
+      flip: 602.5,
+      kingNode: 615,
+      maxPain: 600,
+      putWall: 590,
+      regime: "positive",
+      source: "optionsAnalytics",
+      spot: 605,
+      symbol: "SPY",
+      underlyingTicker: "SPY",
+    };
+    const ok = seriesRenderer();
+    const { host, render } = await mountSeries([ok]);
+    await render({ gammaLevels: levels });
+    expect(ok.setGammaLevels).toHaveBeenLastCalledWith(levels);
+    expect(host.textContent).toContain("Gamma levels (5)");
+
+    const failing = seriesRenderer(
+      vi.fn(),
+      vi.fn(),
+      vi.fn((next: GammaLevelsOverlay | null) => {
+        if (next !== null) throw new TypeError("Bad levels");
+      })
+    );
+    const { host: errHost, render: renderErr } = await mountSeries([failing]);
+    await renderErr({ gammaLevels: levels });
+    expect(errHost.textContent).toContain(
+      "Gamma levels could not be drawn on the chart."
+    );
   });
 });

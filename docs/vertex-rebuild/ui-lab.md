@@ -38,7 +38,7 @@ Run the demo server for this worktree (tailnet only, never Funnel):
 bun scripts/vertex-ui/demo.ts --port 9450 --serve 8450
 ```
 
-It writes development-only bindings to `apps/web/.dev.vars` (git-ignored, mode 0600, random per-run secrets, a placeholder database), starts `vinext dev` on `127.0.0.1:<port>`, waits for `/lab`, runs `tailscale serve --bg --https=<serve>`, checks the tailnet URL and prints it. When the server stops, it removes the serve (`tailscale serve --https=<serve> off`) and deletes `apps/web/.dev.vars`. If `tailscale serve` fails, it stops the dev server. It refuses to overwrite an `apps/web/.dev.vars` that it did not write. Each job uses its own port pair (program file).
+It writes development-only bindings to `apps/web/.dev.vars` (git-ignored, mode 0600, random per-run secrets, a placeholder database), starts `vinext dev` on `127.0.0.1:<port>`, waits for `/lab`, runs `tailscale serve --bg --https=<serve>`, checks the tailnet URL and prints it. When the server stops, it removes the serve (`tailscale serve --https=<serve> off`) and deletes `apps/web/.dev.vars`. If `tailscale serve` fails, it stops the dev server. It refuses to overwrite an `apps/web/.dev.vars` that it did not write. Each job uses its own port pair (program file). With `--no-serve` instead of `--serve <port>` it runs only the local server at `http://127.0.0.1:<port>/lab` and sets `APP_URL` and `BETTER_AUTH_URL` to the canonical development origin `https://darkfactory.localhost`, because the app accepts only an HTTPS origin or a portless `http://*.localhost` origin. Browser writes (POST, PATCH, DELETE) to `/api/orpc` from `http://127.0.0.1:<port>` are refused in this mode, because their origin differs from `APP_URL`. If the dev server exits before `/lab` answers, the script stops waiting within one poll interval (2 s), reports that the server exited, returns its exit code and removes the bindings.
 
 Capture entries as full-page PNGs (headless Chromium, dark mode, capture only):
 
@@ -64,3 +64,7 @@ The image goes to `~/Documents/reports/vertex-ui-review/<page>/review.jpg` (neve
 
 - Unit: `apps/web/src/lab/**/*.test.ts(x)`, `apps/web/src/app/lab/route-files.test.tsx` (404 when off or in production), `packages/config/src/ui-lab-env.test.ts`, `scripts/vertex-ui/*.test.ts`.
 - Browser (CI only): `tests/e2e/ui-lab.spec.ts`. The E2E server sets `VERTEX_UI_LAB=on` (`tests/e2e/env.ts`).
+
+## Related
+
+- [UI feature flags](ui-feature-flags.md) (`VERTEX_UI_FLAGS`, `?ff=`, and `localStorage` overrides for isolating experimental UI/research prototypes).

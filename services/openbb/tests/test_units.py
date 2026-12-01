@@ -10,7 +10,8 @@ import pytest
 
 from vertex_openbb import options_math as om
 from vertex_openbb import rows, sec_guard, values
-from vertex_openbb.jobs import cftc, finra, sec, series
+from vertex_openbb.jobs import cboe, cftc, finra, sec, series
+from vertex_openbb.upstream import blocked_details, classify
 
 AS_OF = date(2026, 11, 6)
 
@@ -51,14 +52,10 @@ def test_gex_flip_and_walls() -> None:
     daily, term = om.summarize("SPY", AS_OF, 100.0, chain)
     s2 = 100 * 100 * 100 * 0.01
     assert daily["netGex"] == pytest.approx(round(-0.01 * 1000 * s2 + 0.02 * 500 * s2 + 0.01 * 4000 * s2, 2))
-    assert daily["gammaFlip"] == 110.0  # cumulative -10000, 0 (no sign), +40000: flips at 110
+    assert daily["gammaFlip"] == pytest.approx(om.gamma_flip(chain, AS_OF, 100.0), abs=1e-4)  # spot sweep
+    assert 85.0 <= daily["gammaFlip"] <= 115.0
     assert daily["callWall"] == 110.0 and daily["putWall"] == 90.0
     assert term[0]["dte"] == 14 and term[0]["callOi"] == 4500 and daily["contracts"] == 3
-
-
-def test_gamma_flip_none_without_sign_change() -> None:
-    assert om.gamma_flip({90.0: -5.0, 100.0: -1.0}, 95) is None
-    assert om.gamma_flip({90.0: -5.0, 100.0: 6.0, 120.0: -3.0}, 101) == 100.0
 
 
 def test_same_day_expiration_is_left_out() -> None:
@@ -109,6 +106,33 @@ def test_row_rules() -> None:
     assert rows.row_problem("factor_returns", {**ok, "extra": 1})
     kept, problems = rows.validate_rows("factor_returns", [ok, {**ok, "value": 0.2}, {**ok, "value": None}])
     assert kept == [{**ok, "value": 0.2}] and len(problems) == 1
+
+def test_option_iv_source_tags_are_known_and_required() -> None:
+    row = {
+        "asOf": "2026-11-20",
+        "atmIv30d": 0.2,
+        "callIv25d30d": 0.18,
+        "callOi": 10,
+        "callVolume": 20,
+        "callWall": 110,
+        "contracts": 20,
+        "gammaFlip": 105,
+        "netGex": 12.5,
+        "putIv25d30d": 0.22,
+        "putOi": 15,
+        "putVolume": 25,
+        "putWall": 90,
+        "underlying": "SPY",
+        "underlyingPrice": 100,
+    }
+    assert rows.row_problem("option_iv_daily", {**row, "source": "cboe"}) is None
+    assert rows.row_problem(
+        "option_iv_daily", {**row, "source": "yahoo_fallback"}
+    ) is None
+    assert rows.row_problem("option_iv_daily", row) is not None
+    assert rows.row_problem(
+        "option_iv_daily", {**row, "source": "unknown"}
+    ) is not None
 
 
 def test_cftc_transform() -> None:
@@ -191,7 +215,11 @@ def test_sec_helpers() -> None:
         ],
         1,
     )
-    assert picked == [("2026-06-30", "https://b", "2026-08-14")] and len(notes) == 1
+    assert picked == [("2026-06-30", "https://b", "2026-08-14", None)] and len(notes) == 1
+    # Accession: the listing field, else the complete submission file name.
+    assert sec.filing_accession({"accession_number": "0001193125-26-352200"}) == "0001193125-26-352200"
+    assert sec.filing_accession({"complete_submission_url": "https://www.sec.gov/Archives/edgar/data/1/0001104659-26-097200.txt"}) == "0001104659-26-097200"
+    assert sec.validate_accessions([]) == frozenset()
     with pytest.raises(ValueError):
         sec.validate_filers(["12x"])
 
@@ -298,3 +326,497 @@ def test_row_rules_mirror_the_zod_bounds() -> None:
                                              "open": None, "seriesId": "VIX"})
     assert rows.row_problem("daily_series", {"close": 1, "date": "\uff12026-11-05", "high": None, "low": None,
                                              "open": None, "seriesId": "VIX"})
+
+
+class FakeResponseError(Exception):
+    """Shape of aiohttp.ClientResponseError: `status` and `request_info.real_url`."""
+
+    def __init__(self, status: int | None, url: str | None, message: str = "") -> None:
+        super().__init__(f"{status}, message={message!r}, url={url!r}")
+        self.status = status
+        self.request_info = type("RequestInfo", (), {"real_url": url})()
+
+
+class ContentTypeError(FakeResponseError):
+    """Same class name as aiohttp.ContentTypeError (the classifier reads the name)."""
+
+
+CBOE_URL = "https://CDN-API.cboe.com/api/global/delayed_quotes/options/SPY.json"
+HTML = "Attempt to decode JSON with unexpected mimetype: text/html; charset=utf-8"
+
+
+def test_blocked_details_reads_status_and_host() -> None:
+    assert blocked_details(ContentTypeError(403, CBOE_URL, HTML)) == (403, "cdn-api.cboe.com")
+    assert blocked_details(FakeResponseError(429, CBOE_URL)) == (429, "cdn-api.cboe.com")
+    # A bot check page with HTTP 200 is a block; other statuses without an HTML page are not.
+    assert blocked_details(ContentTypeError(200, CBOE_URL, HTML)) == (200, "cdn-api.cboe.com")
+    assert blocked_details(ContentTypeError(200, CBOE_URL, "unexpected mimetype: text/plain")) is None
+    # An HTML error page of another status (wrong URL, gateway outage) is a plain failure.
+    assert blocked_details(ContentTypeError(404, CBOE_URL, HTML)) is None
+    assert blocked_details(ContentTypeError(502, CBOE_URL, HTML)) is None
+    assert blocked_details(FakeResponseError(500, CBOE_URL)) is None
+    assert blocked_details(FakeResponseError(403, None)) is None
+    assert blocked_details(FakeResponseError(None, CBOE_URL)) is None
+    assert blocked_details(FakeResponseError(True, CBOE_URL)) is None  # type: ignore[arg-type]
+    assert blocked_details(ValueError("403")) is None
+
+    class HttpError(Exception):  # shape of requests.HTTPError
+        response = type("Response", (), {"status_code": 429, "url": "https://api.finra.org/data?x=1"})()
+
+    assert blocked_details(HttpError("429 Client Error")) == (429, "api.finra.org")
+
+
+def test_blocked_details_reads_the_real_aiohttp_and_requests_errors() -> None:
+    import aiohttp
+    import requests
+    from multidict import CIMultiDict, CIMultiDictProxy
+    from yarl import URL
+
+    info = aiohttp.RequestInfo(URL(CBOE_URL), "GET", CIMultiDictProxy(CIMultiDict()), URL(CBOE_URL))
+    refused = aiohttp.ContentTypeError(info, (), status=403, message=HTML)
+    assert blocked_details(refused) == (403, "cdn-api.cboe.com")
+    assert classify(refused).kind == "blocked"
+    assert blocked_details(aiohttp.ClientResponseError(info, (), status=500, message="down")) is None
+
+    response = requests.Response()
+    response.status_code = 429
+    response.url = "https://api.finra.org/data/group/otcMarket?limit=1"
+    limited = requests.HTTPError("429 Client Error: Too Many Requests", response=response)
+    assert blocked_details(limited) == (429, "api.finra.org")
+
+
+def test_plain_http_files_keep_their_own_error_kinds(monkeypatch: pytest.MonkeyPatch) -> None:
+    import requests
+
+    from vertex_openbb import upstream
+
+    statuses = iter([429, 429, 500, 500, 403, 404, 200])
+
+    def get(url: str, **_kwargs: object) -> requests.Response:
+        response = requests.Response()
+        response.status_code = next(statuses)
+        response.url = url
+        response._content = b"\xef\xbb\xbfa,b\n"
+        return response
+
+    monkeypatch.setattr(requests, "get", get)
+    monkeypatch.setattr(upstream.time, "sleep", lambda _seconds: None)
+    url = "https://www.cboe.com/us/futures/market_statistics/settlement/csv?dt=2026-11-19"
+    for status in (429, 500):  # after one retry: a plain failure, never `blocked`
+        with pytest.raises(upstream.UpstreamError) as failed:
+            upstream._get_text(url, {})
+        assert (failed.value.kind, failed.value.status) == ("error", None)
+        assert failed.value.message == f"HTTP {status} from https://www.cboe.com/us/futures/market_statistics/settlement/csv"
+    with pytest.raises(upstream.UpstreamError) as refused:
+        upstream._get_text(url, {})
+    assert refused.value.kind == "forbidden"
+    assert upstream._get_text(url, {}) is None
+    assert upstream._get_text(url, {}) == "a,b\n"
+
+
+def test_classify_marks_a_refused_request_as_blocked() -> None:
+    error = classify(ContentTypeError(403, CBOE_URL, HTML))
+    assert (error.kind, error.status, error.host) == ("blocked", 403, "cdn-api.cboe.com")
+    assert error.message.startswith("ContentTypeError: 403")
+    plain = classify(RuntimeError("HTTP 404 for x"))
+    assert (plain.kind, plain.status, plain.host) == ("not_found", None, None)
+    assert classify(FakeResponseError(500, CBOE_URL)).kind == "error"
+
+
+def test_recorded_errors_keep_status_and_host() -> None:
+    from vertex_openbb.upstream import RecordingUpstream, ReplayUpstream, UpstreamError
+
+    async def refuse() -> None:
+        raise ContentTypeError(403, CBOE_URL, HTML)
+
+    recorder = RecordingUpstream()
+    with pytest.raises(UpstreamError):
+        asyncio.run(recorder._call("helper:x", refuse))
+    assert recorder.records[0]["error"]["status"] == 403 and recorder.records[0]["error"]["host"] == "cdn-api.cboe.com"
+    with pytest.raises(UpstreamError) as replayed:
+        asyncio.run(ReplayUpstream(recorder.records)._call("helper:x", refuse))
+    assert (replayed.value.kind, replayed.value.status, replayed.value.host) == ("blocked", 403, "cdn-api.cboe.com")
+
+    async def fail() -> None:
+        raise RuntimeError("boom")
+
+    with pytest.raises(UpstreamError):
+        asyncio.run(recorder._call("helper:y", fail))
+    assert recorder.records[1]["error"] == {"kind": "error", "message": "RuntimeError: boom"}
+
+
+def test_settlement_rows_keeps_monthly_vx_contracts() -> None:
+    text = (
+        "Product,Symbol,Expiration Date,Price\r\n"
+        "VX,VX/Z6,2026-12-16,22.1837\r\nVX,VX/X6,2026-11-18,23.6945\r\nVX,VX45/X6,2026-11-10,23.9\r\n"
+        "VXM,VXM/X6,2026-11-18,23.6945\r\nAMB1,AMB1/X6,2026-11-30,3.9\r\n"
+    )
+    assert cboe.settlement_rows(date(2026, 11, 6), text) == [
+        {"asOf": "2026-11-06", "contractMonth": "2026-11", "price": 23.6945},
+        {"asOf": "2026-11-06", "contractMonth": "2026-12", "price": 22.1837},
+    ]
+    assert cboe.settlement_rows(date(2026, 11, 8), "Product,Symbol,Expiration Date,Price\r\n") == []
+    assert cboe.settlement_rows(date(2026, 11, 8), "") == []
+    with pytest.raises(ValueError, match="no expiration date for VX/X6"):
+        cboe.settlement_rows(date(2026, 11, 6), "Product,Symbol,Expiration Date,Price\nVX,VX/X6,soon,23.7\n")
+    # A contract without a settlement price is not a row.
+    no_price = "Product,Symbol,Expiration Date,Price\nVX,VX/X6,2026-11-18,\nVX,VX/Z6,2026-12-16,n/a\n"
+    assert cboe.settlement_rows(date(2026, 11, 6), no_price) == []
+    assert cboe.CFE_FALLBACK_NOTE == "used the CFE settlement file"
+
+
+def test_curve_rows_drops_outliers_and_handles_edge_cases() -> None:
+    day = date(2026, 11, 19)
+    # Reproduces 2026-11-19: 2027-08 at 15.9 next to 2027-07 at 24.6 (-35.4%).
+    back_outlier = [
+        {"date": "2026-11-19", "expiration": "2026-12", "price": 23.2},
+        {"date": "2026-11-19", "expiration": "2027-01", "price": 23.6},
+        {"date": "2026-11-19", "expiration": "2027-02", "price": 24.0},
+        {"date": "2026-11-19", "expiration": "2027-07", "price": 24.6},
+        {"date": "2026-11-19", "expiration": "2027-08", "price": 15.9},
+    ]
+    warnings: list[str] = []
+    kept = cboe.curve_rows(day, back_outlier, warn=warnings.append)
+    assert [r["contractMonth"] for r in kept] == ["2026-12", "2027-01", "2027-02", "2027-07"]
+    assert len(warnings) == 1 and "2027-08" in warnings[0] and "15.9" in warnings[0] and "2027-07" in warnings[0]
+
+    # Interior outlier drops only itself; healthy endpoints remain.
+    warnings.clear()
+    interior = [
+        {"date": "2026-11-19", "expiration": "2027-01", "price": 23.5},
+        {"date": "2026-11-19", "expiration": "2027-02", "price": 24.0},
+        {"date": "2026-11-19", "expiration": "2027-03", "price": 12.0},
+        {"date": "2026-11-19", "expiration": "2027-04", "price": 24.2},
+    ]
+    kept = cboe.curve_rows(day, interior, warn=warnings.append)
+    assert [r["contractMonth"] for r in kept] == ["2027-01", "2027-02", "2027-04"]
+    assert len(warnings) == 1 and "2027-03" in warnings[0] and "2027-02" in warnings[0] and "2027-04" in warnings[0]
+
+    # A front month far from the second month is kept with a warning (it can be real backwardation).
+    warnings.clear()
+    front = [
+        {"date": "2026-11-19", "expiration": "2026-12", "price": 10.0},
+        {"date": "2026-11-19", "expiration": "2027-01", "price": 23.5},
+        {"date": "2026-11-19", "expiration": "2027-02", "price": 23.8},
+    ]
+    kept = cboe.curve_rows(day, front, warn=warnings.append)
+    assert [r["contractMonth"] for r in kept] == ["2026-12", "2027-01", "2027-02"]
+    assert len(warnings) == 1 and "kept outlier 2026-12" in warnings[0]
+
+    # Steep one-way curves keep every real month: stress backwardation (shaped like February 2018) and a calm
+    # curve that rises steeply near expiry. Only the front month gets a warning.
+    for prices, front_diff in (
+        ([35.0, 28.0, 23.0, 21.0, 20.0, 19.5], "25.0%"),
+        ([36.0, 28.0, 23.0, 21.0, 20.0], "28.6%"),
+        ([33.5, 26.0, 21.6, 20.0, 19.5], "28.8%"),
+        ([12.0, 15.5, 19.5, 20.0, 20.5], "22.6%"),
+    ):
+        warnings.clear()
+        steep = [
+            {"date": "2026-11-19", "expiration": f"2027-0{i + 1}", "price": price}
+            for i, price in enumerate(prices)
+        ]
+        kept = cboe.curve_rows(day, steep, warn=warnings.append)
+        assert [r["price"] for r in kept] == prices
+        assert len(warnings) == 1 and "kept outlier 2027-01" in warnings[0] and f"{front_diff} from 2027-02" in warnings[0]
+
+    # Interior pass compares with the last kept month: one bad month never drops its good neighbour.
+    warnings.clear()
+    rolling = [
+        {"date": "2026-11-19", "expiration": "2027-01", "price": 24.0},
+        {"date": "2026-11-19", "expiration": "2027-02", "price": 12.0},
+        {"date": "2026-11-19", "expiration": "2027-03", "price": 24.2},
+        {"date": "2026-11-19", "expiration": "2027-04", "price": 15.0},
+    ]
+    kept = cboe.curve_rows(day, rolling, warn=warnings.append)
+    assert [r["contractMonth"] for r in kept] == ["2027-01", "2027-03"]
+    assert len(warnings) == 2 and "2027-02" in warnings[0] and "2027-04" in warnings[1]
+    assert cboe.filter_curve_outliers(
+        [{"asOf": "2026-11-19", "contractMonth": r["expiration"], "price": r["price"]} for r in rolling]
+    ) == [
+        {"asOf": "2026-11-19", "contractMonth": "2027-01", "price": 24.0},
+        {"asOf": "2026-11-19", "contractMonth": "2027-03", "price": 24.2},
+    ]
+
+    # Exact 20% boundary is kept without warning.
+    warnings.clear()
+    boundary = [
+        {"date": "2026-11-19", "expiration": "2027-01", "price": 25.0},
+        {"date": "2026-11-19", "expiration": "2027-02", "price": 25.0},
+        {"date": "2026-11-19", "expiration": "2027-03", "price": 20.0},
+    ]
+    assert len(cboe.curve_rows(day, boundary, warn=warnings.append)) == 3 and warnings == []
+
+    # Two-contract mismatch warns without dropping either contract.
+    warnings.clear()
+    two = [
+        {"date": "2026-11-19", "expiration": "2026-12", "price": 24.0},
+        {"date": "2026-11-19", "expiration": "2027-01", "price": 15.0},
+    ]
+    assert len(cboe.curve_rows(day, two, warn=warnings.append)) == 2 and len(warnings) == 1
+
+    # Missing/zero/non-finite prices and malformed contract months never crash and pass through for row validation.
+    warnings.clear()
+    mixed = [
+        {"date": "2026-11-19", "expiration": "", "price": 23.0},
+        {"date": "2026-11-19", "expiration": "2027-13", "price": 23.0},
+        {"date": "2026-11-19", "expiration": "2026-12", "price": None},
+        {"date": "2026-11-19", "expiration": "2027-01", "price": 0},
+        {"date": "2026-11-19", "expiration": "2027-02", "price": 23.5},
+        {"date": "2026-11-19", "expiration": "2027-03", "price": 24.0},
+        {"date": "2026-11-19", "expiration": "2027-04", "price": 14.0},
+    ]
+    kept = cboe.curve_rows(day, mixed, warn=warnings.append)
+    assert "2027-04" not in [r["contractMonth"] for r in kept]
+    assert {"", "2027-13", "2026-12", "2027-01", "2027-02", "2027-03"} == {r["contractMonth"] for r in kept}
+    assert len(warnings) == 1
+    # Direct call to filter_curve_outliers passes non-finite prices through without crashing.
+    inf_rows = [
+        {"asOf": "2026-11-19", "contractMonth": "2026-12", "price": float("inf")},
+        {"asOf": "2026-11-19", "contractMonth": "2027-01", "price": 23.5},
+    ]
+    assert len(cboe.filter_curve_outliers(inf_rows)) == 2
+    # CFE settlement_rows warns about outliers but keeps every official settlement.
+    warnings.clear()
+    cfe_outlier = (
+        "Product,Symbol,Expiration Date,Price\r\n"
+        "VX,VX/Z6,2026-12-16,23.5\r\n"
+        "VX,VX/F7,2027-01-20,14.0\r\n"
+        "VX,VX/G7,2027-02-17,24.0\r\n"
+        "VX,VX/H7,2027-03-17,14.0\r\n"
+    )
+    settled = cboe.settlement_rows(day, cfe_outlier, warn=warnings.append)
+    assert [r["contractMonth"] for r in settled] == ["2026-12", "2027-01", "2027-02", "2027-03"]
+    assert len(warnings) == 2 and all(w.startswith("cboe VX curve 2026-11-19: kept outlier") for w in warnings)
+    assert "2027-01" in warnings[0] and "2027-03" in warnings[1]
+
+
+# --- bsm_delta_gamma and the Yahoo conversion -----------------------------------------------------
+
+
+def test_bsm_delta_gamma_known_values() -> None:
+    # Rate 0.04, exact math.erf; values verified 2026-11-21 (the plan's known-value table).
+    delta, gamma = om.bsm_delta_gamma(100, 100, 1.0, 0.2, 0.04, 0, True)
+    assert delta == pytest.approx(0.617911, abs=1e-6)
+    assert gamma == pytest.approx(0.019069, abs=1e-6)
+    put_delta, put_gamma = om.bsm_delta_gamma(100, 100, 1.0, 0.2, 0.04, 0, False)
+    assert put_delta == pytest.approx(-0.382089, abs=1e-6)
+    assert put_gamma == pytest.approx(gamma, abs=1e-9)  # gamma is equal across sides
+    # call delta - put delta = e^(-q*T)
+    for q in (0.0, 0.01, 0.05):
+        c, _ = om.bsm_delta_gamma(100, 100, 1.0, 0.2, 0.04, q, True)
+        p, _ = om.bsm_delta_gamma(100, 100, 1.0, 0.2, 0.04, q, False)
+        assert c - p == pytest.approx(math.exp(-q * 1.0), abs=1e-9)
+    deep_otm, deep_gamma = om.bsm_delta_gamma(100, 70, 0.08, 0.25, 0.04, 0, False)
+    assert deep_otm == pytest.approx(-1.49e-7, abs=1e-9)
+    assert deep_gamma == pytest.approx(1.12e-7, abs=1e-9)
+    itm, _ = om.bsm_delta_gamma(100, 130, 0.5, 0.3, 0.04, 0.01, True)
+    assert itm == pytest.approx(0.143847, abs=1e-6)
+
+
+def test_bsm_delta_gamma_domain_and_dividend_clamp() -> None:
+    for bad in ((0, 100, 1.0, 0.2), (100, 0, 1.0, 0.2), (100, 100, 0.0, 0.2), (100, 100, 1.0, 0.0),
+                (100, 100, -1.0, 0.2), (float("nan"), 100, 1.0, 0.2), (100, 100, 1.0, float("inf"))):
+        assert om.bsm_delta_gamma(*bad, 0.04, 0, True) == (None, None)
+    # A negative dividend yield clamps to 0 (the TS adapter's rule).
+    assert om.bsm_delta_gamma(100, 100, 1.0, 0.2, 0.04, -0.01, True) == om.bsm_delta_gamma(100, 100, 1.0, 0.2, 0.04, 0, True)
+    assert om.RISK_FREE_RATE == 0.04
+
+
+def test_bsm_delta_gamma_matches_the_typescript_black_scholes() -> None:
+    # Recorded outputs of packages/api/src/options-chain-greeks.ts blackScholes (bun, 2026-11-21).
+    # The TS normalCdf uses the Abramowitz-Stegun erf approximation (error < 1.5e-7), so the
+    # cross-language tolerance is 2e-7, not 1e-9.
+    import json
+    from pathlib import Path
+
+    table = json.loads((Path(__file__).parent / "fixtures" / "inline" / "bsm-ts-parity.json").read_text())
+    assert len(table) >= 8
+    for case in table:
+        delta, gamma = om.bsm_delta_gamma(case["spot"], case["strike"], case["years"], case["volatility"],
+                                          case["rate"], case["dividendYield"], case["right"] == "call")
+        assert delta == pytest.approx(case["delta"], abs=2e-7), case
+        assert gamma == pytest.approx(case["gamma"], abs=2e-7), case
+
+
+def yahoo_payload() -> dict:
+    return {
+        "quote": {"regularMarketPrice": 100.0, "regularMarketTime": 1795208400, "trailingAnnualDividendYield": 0.01},
+        "expirations": ["2026-12-18"],
+        "chains": {
+            "2026-12-18": {
+                "calls": [
+                    {"contractSymbol": "SPY261218C00100000", "strike": 100.0, "impliedVolatility": 0.2, "openInterest": 10, "volume": 5},
+                    {"contractSymbol": "B1SPY261218C00100000", "strike": 100.0, "impliedVolatility": 0.2, "openInterest": 1, "volume": 1},
+                    {"contractSymbol": "SPY261218C00101000", "strike": 101.0, "impliedVolatility": 1e-5, "openInterest": 5000, "volume": 2},
+                ],
+                "puts": [{"contractSymbol": "SPY261218P00100000", "strike": 100.0, "impliedVolatility": 0.22, "openInterest": 8, "volume": 3}],
+            }
+        },
+    }
+
+
+def test_yahoo_contracts_of_parses_and_floors_sentinel_iv() -> None:
+    from vertex_openbb import yahoo_chains
+
+    as_of = date(2026, 11, 21)
+    spot, contracts, skipped, missing = yahoo_chains.contracts_of(yahoo_payload(), as_of)
+    assert spot == 100.0 and skipped == 1 and missing == 0
+    assert len(contracts) == 3  # the non-OCC row is skipped; the sentinel row stays for OI
+    atm_call = next(c for c in contracts if c.is_call and c.strike == 100.0)
+    assert atm_call.iv == 0.2 and atm_call.delta is not None and atm_call.gamma is not None
+    sentinel = next(c for c in contracts if c.strike == 101.0)
+    assert sentinel.iv is None and sentinel.delta is None and sentinel.gamma is None
+    assert sentinel.open_interest == 5000  # OI/volume survive the floor
+    # The sentinel does not move the ATM mean: strike 100 has both sides, 101 has no usable IV.
+    strike, iv = om.atm(contracts, spot)
+    assert strike == 100.0 and iv == pytest.approx((0.2 + 0.22) / 2)
+
+
+def test_yahoo_contracts_of_edge_cases() -> None:
+    from vertex_openbb import yahoo_chains
+
+    payload = yahoo_payload()
+    with pytest.raises(ValueError, match="no underlying price"):
+        yahoo_chains.contracts_of({**payload, "quote": {}}, date(2026, 11, 21))
+    # An expiration missing from chains is counted, not an error.
+    listed = {**payload, "expirations": ["2026-12-18", "2027-01-15"]}
+    _, _, _, missing = yahoo_chains.contracts_of(listed, date(2026, 11, 21))
+    assert missing == 1
+    # Expired contracts are left out; a bad ISO expiration counts its rows as skipped.
+    past = {**payload, "chains": {"2026-11-20": payload["chains"]["2026-12-18"], "soon": payload["chains"]["2026-12-18"]}}
+    _, contracts, skipped, _ = yahoo_chains.contracts_of(past, date(2026, 11, 21))
+    assert contracts == [] and skipped == 4
+
+
+def test_yahoo_quote_day_converts_epoch_to_new_york_and_caps() -> None:
+    from vertex_openbb import yahoo_chains
+
+    payload = yahoo_payload()  # 1795208400 = 2026-11-20 16:00 ET
+    assert yahoo_chains.quote_day(payload, date(2026, 11, 21)) == date(2026, 11, 20)
+    assert yahoo_chains.quote_day(payload, date(2026, 11, 20)) == date(2026, 11, 20)
+    assert yahoo_chains.quote_day(payload, date(2026, 11, 19)) == date(2026, 11, 19)  # cap at today
+    for bad in (None, 0, -5, "soon"):
+        with pytest.raises(ValueError, match="no quote time"):
+            yahoo_chains.quote_day({**payload, "quote": {"regularMarketTime": bad}}, date(2026, 11, 21))
+
+
+def test_yahoo_fetch_symbol_first_empty_chain_continues(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The first expiration's empty chain must not stop the symbol; later chains still load."""
+    import types
+    import pandas as pd
+    from vertex_openbb import yahoo_chains
+
+    calls: list[str | None] = []
+
+    class FakeTicker:
+        def __init__(self, symbol: str) -> None:
+            self._expirations = {"2026-12-18": 1, "2027-01-15": 2}
+
+        def option_chain(self, date: str | None = None):
+            calls.append(date)
+            if date is None:
+                # First request: quote + expirations, but an empty first chain.
+                return types.SimpleNamespace(calls=None, puts=None,
+                                             underlying={"regularMarketPrice": 100.0, "regularMarketTime": 1795208400,
+                                                         "trailingAnnualDividendYield": 0.0})
+            if date == "2026-12-18":
+                return types.SimpleNamespace(calls=None, puts=None, underlying=None)
+            frame = pd.DataFrame([{"contractSymbol": "SPY270115C00100000", "strike": 100.0,
+                                   "impliedVolatility": 0.2, "openInterest": 10, "volume": 5}])
+            return types.SimpleNamespace(calls=frame, puts=frame, underlying=None)
+
+    monkeypatch.setitem(__import__("sys").modules, "yfinance", types.SimpleNamespace(Ticker=FakeTicker))
+    monkeypatch.setattr(yahoo_chains, "REQUEST_SPACING_S", 0)
+    payload = yahoo_chains.fetch_symbol("SPY")
+    assert calls == [None, "2026-12-18", "2027-01-15"]
+    assert payload["expirations"] == ["2026-12-18", "2027-01-15"]
+    assert list(payload["chains"]) == ["2027-01-15"]  # the two empty expirations are left out
+    assert payload["quote"]["regularMarketPrice"] == 100.0
+    _, contracts, _, missing = yahoo_chains.contracts_of(payload, date(2026, 11, 21))
+    assert len(contracts) == 2 and missing == 1
+
+
+def test_yahoo_fetch_symbol_no_chains_at_all_fails(monkeypatch: pytest.MonkeyPatch) -> None:
+    import types
+    from vertex_openbb import yahoo_chains
+
+    class EmptyTicker:
+        def __init__(self, symbol: str) -> None:
+            self._expirations = {}
+
+        def option_chain(self, date: str | None = None):
+            return types.SimpleNamespace(calls=None, puts=None, underlying={})
+
+    monkeypatch.setitem(__import__("sys").modules, "yfinance", types.SimpleNamespace(Ticker=EmptyTicker))
+    with pytest.raises(ValueError, match="no option chain returned"):
+        yahoo_chains.fetch_symbol("SPY")
+
+
+def test_yahoo_fetch_symbol_normal_path_keeps_the_first_chain(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The list request's first chain is kept (one request per remaining expiration only)."""
+    import types
+    import pandas as pd
+    from vertex_openbb import yahoo_chains
+
+    calls: list[str | None] = []
+    frame = pd.DataFrame([{"contractSymbol": "SPY261218C00100000", "strike": 100.0,
+                           "impliedVolatility": 0.2, "openInterest": 10, "volume": 5}])
+
+    class FakeTicker:
+        def __init__(self, symbol: str) -> None:
+            self._expirations = {"2026-12-18": 1, "2027-01-15": 2}
+
+        def option_chain(self, date: str | None = None):
+            calls.append(date)
+            if date is None:
+                return types.SimpleNamespace(calls=frame, puts=None,
+                                             underlying={"regularMarketPrice": 100.0, "regularMarketTime": 1795208400,
+                                                         "trailingAnnualDividendYield": 0.0})
+            return types.SimpleNamespace(calls=frame, puts=frame, underlying=None)
+
+    monkeypatch.setitem(__import__("sys").modules, "yfinance", types.SimpleNamespace(Ticker=FakeTicker))
+    monkeypatch.setattr(yahoo_chains, "REQUEST_SPACING_S", 0)
+    payload = yahoo_chains.fetch_symbol("SPY")
+    assert calls == [None, "2027-01-15"]  # the first chain came with the list request
+    assert payload["chains"]["2026-12-18"]["puts"] == []  # a None side becomes an empty list
+    assert len(payload["chains"]["2027-01-15"]["calls"]) == 1
+
+
+def test_yahoo_contracts_of_skips_rows_without_a_strike() -> None:
+    from vertex_openbb import yahoo_chains
+
+    payload = yahoo_payload()
+    payload["chains"]["2026-12-18"]["calls"].append(
+        {"contractSymbol": "SPY261218C00102000", "strike": None, "impliedVolatility": 0.2, "openInterest": 1, "volume": 1})
+    payload["chains"]["2026-12-18"]["calls"].append(
+        {"contractSymbol": "SPY261218C00103000", "strike": 0, "impliedVolatility": 0.2, "openInterest": 1, "volume": 1})
+    _, contracts, skipped, _ = yahoo_chains.contracts_of(payload, date(2026, 11, 21))
+    assert skipped == 3  # the non-OCC row plus the two strike-less rows
+    assert len(contracts) == 3
+
+
+def test_yahoo_quote_day_out_of_range_timestamp_is_a_payload_error() -> None:
+    from vertex_openbb import yahoo_chains
+
+    payload = yahoo_payload()
+    payload["quote"]["regularMarketTime"] = 1e20  # finite for num(), out of range for fromtimestamp
+    with pytest.raises(ValueError, match="out of range"):
+        yahoo_chains.quote_day(payload, date(2026, 11, 21))
+
+
+def test_context_info_normalizes_dedupes_and_caps() -> None:
+    from vertex_openbb.context import MAX_WARNINGS, Context
+    from vertex_openbb.upstream import ReplayUpstream
+
+    ctx = Context(job="cboe-option-iv", today=date(2026, 11, 21), up=ReplayUpstream([]))
+    ctx.info("  cboe chain   SPY:\tskipped 2 rows  ")
+    ctx.info("cboe chain SPY: skipped 2 rows")
+    assert ctx.warnings == []
+    assert ctx.capped_info() == ["cboe chain SPY: skipped 2 rows"]
+
+    for index in range(MAX_WARNINGS + 5):
+        ctx.info(f"note {index}")
+    capped = ctx.capped_info()
+    assert len(capped) == MAX_WARNINGS
+    assert capped[-1] == "7 more info notes not shown"

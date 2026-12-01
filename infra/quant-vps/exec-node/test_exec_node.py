@@ -39,14 +39,12 @@ def compose_config(root: str) -> dict:
             "environment": {"SECRET_LIKE": "s3cr3t-value"},
         }
     services["postgres"]["volumes"] = [{"type": "bind", "source": f"{root}/data/postgres", "target": "/var/lib/x"}]
-    services["portfolio-ui"]["environment"]["VERTEX_QUANT_HOST_ROOT"] = root
-    services["caddy"]["env_file"] = [{"path": f"{root}/.env", "required": True}]
+    services["watchdog"]["volumes"] = [{"type": "bind", "source": f"{root}/watchdog", "target": "/app/watchdog"}]
     services["nautilus-trader"]["build"] = {"context": root, "dockerfile": "nautilus/Dockerfile"}
     return {
         "name": en.PROJECT,
         "services": services,
         "networks": {"prototype": {"name": en.PROJECT + "_prototype", "driver": "bridge"}},
-        "volumes": {"caddy_data": {"name": en.PROJECT + "_caddy_data"}, "caddy_config": {"name": en.PROJECT + "_caddy_config"}},
     }
 
 
@@ -55,7 +53,7 @@ HASHES = {svc: f"h-{svc}" for svc in en.SERVICES}
 
 def new_hashes() -> dict:
     changed = dict(HASHES)
-    for svc in ("postgres", "portfolio-ui", "caddy", "nautilus-trader"):
+    for svc in ("postgres", "watchdog", "nautilus-trader"):
         changed[svc] = "x-" + svc
     return changed
 
@@ -80,11 +78,13 @@ class GateTests(unittest.TestCase):
         self.assertIn("container names differ", result["problems"])
         self.assertIn("network names differ", result["problems"])
 
-    def test_volume_rename_blocks(self):
+    def test_named_volume_blocks(self):
+        # The owned compose file defines no named volume; a root that adds one is refused.
         new = compose_config(NEW)
-        new["volumes"]["caddy_data"]["name"] = "other_caddy_data"
+        new["volumes"] = {"extra_data": {"name": "other_extra_data"}}
         result = en.gate(compose_config(OLD), new, HASHES, new_hashes(), OLD, NEW)
         self.assertIn("volume names differ", result["problems"])
+        self.assertTrue(any("volume names differ from" in p for p in result["problems"]))
 
     def test_container_name_override_blocks(self):
         new = compose_config(NEW)
@@ -152,12 +152,12 @@ class GateTests(unittest.TestCase):
         self.assertIn("services.watchdog.environment.CHARAN_LIVE_TRANSMIT_ENABLED", " ".join(result["problems"]))
         self.assertNotIn("retired-flag-value", json.dumps(result))
 
-    def test_portfolio_ui_keeps_its_login(self):
+    def test_retired_login_keys_are_ignored_for_the_node_only(self):
         old = compose_config(OLD)
-        old["services"]["portfolio-ui"]["environment"]["PORTFOLIO_AUTH_PASSWORD"] = "pw-value"
+        old["services"]["watchdog"]["environment"]["PORTFOLIO_AUTH_PASSWORD"] = "pw-value"
         result = en.gate(old, compose_config(NEW), HASHES, new_hashes(), OLD, NEW)
         self.assertFalse(result["ok"])
-        self.assertIn("services.portfolio-ui.environment.PORTFOLIO_AUTH_PASSWORD", " ".join(result["problems"]))
+        self.assertIn("services.watchdog.environment.PORTFOLIO_AUTH_PASSWORD", " ".join(result["problems"]))
 
     def test_removed_files_in_the_new_root_block(self):
         result = en.gate(compose_config(OLD), compose_config(NEW), HASHES, new_hashes(), OLD, NEW,
@@ -178,7 +178,8 @@ class RealComposeTests(unittest.TestCase):
         root = base / name
         root.mkdir()
         shutil.copy(RUNTIME / "docker-compose.yml", root / "docker-compose.yml")
-        (root / ".env").write_text(f"VERTEX_QUANT_HOST_ROOT={root}\nTWS_USERID=fake\nIBKR_TRADING_MODE=live\n")
+        (root / ".env").write_text(f"VERTEX_QUANT_HOST_ROOT={root}\nTWS_USERID=fake\nIBKR_TRADING_MODE=live\n"
+                                   "REDIS_PASSWORD=fake-redis\nPOSTGRES_PASSWORD=fake-postgres\n")
         return root
 
     def test_gate_passes_for_the_owned_compose_file(self):
@@ -190,6 +191,18 @@ class RealComposeTests(unittest.TestCase):
             self.assertEqual(result["volumes"], en.EXPECTED_VOLUMES)
             self.assertIn("ib-gateway", result["kept"])
             self.assertIn("postgres", result["recreate"])
+
+    def test_compose_fails_fast_without_database_secrets(self):
+        for missing in ("REDIS_PASSWORD", "POSTGRES_PASSWORD"):
+            with tempfile.TemporaryDirectory() as tmp:
+                root = self.make_root(Path(tmp), "root")
+                env_file = root / ".env"
+                env_file.write_text("".join(line + "\n" for line in env_file.read_text().splitlines()
+                                            if not line.startswith(missing + "=")))
+                proc = subprocess.run(["docker", "compose", "--project-directory", str(root), "config", "-q"],
+                                      capture_output=True, text=True, env={"PATH": os.environ.get("PATH", "")})
+                self.assertNotEqual(proc.returncode, 0, missing)
+                self.assertIn(missing, proc.stderr)
 
 
 class EnvTests(unittest.TestCase):
@@ -246,7 +259,16 @@ class OwnedRuntimeTests(unittest.TestCase):
         "scripts/load-env-defaults.sh",
         "scripts/healthcheck.sh",
     )
-    path_changed = ("scripts/nautilus-arm.sh", "scripts/nautilus_health_alert.py")
+    path_changed = ("scripts/nautilus-arm.sh",)
+    # Owner rule 2026-11-11 (card vertex-no-unknown-status; card vertex-status-b1-quantvps): the health
+    # alert names each state it cannot decide (no arm state, no Docker healthcheck) with its cause, the
+    # last known arm state and the last healthy check, instead of "unknown". It also changed the root
+    # path like nautilus-arm.sh. Card ibkr-drop-1845 (2026-11-15): it also alerts once when the
+    # watchdog's IB Gateway API check fails 5 minutes in a row (the Sunday IBC auto-restart needs a
+    # 2FA login) and once on recovery; read-only. Test: test_nautilus_health_alert.py.
+    status_text_fix = {
+        "scripts/nautilus_health_alert.py": "e30798e1fcf840ad6303bef388289a42ba56c181284c9b35ed1831a3471b3d2c",
+    }
     # The live tree paired the new snapshot script with an old reader (TypeError on
     # market_values_timeout_seconds), so the 2FA readiness check always failed. The owned reader is
     # vertex-quant commit ef1b38b (merged to its main), a superset of the frozen one. It also
@@ -283,18 +305,46 @@ class OwnedRuntimeTests(unittest.TestCase):
     # CHARAN_LIVE_TRANSMIT_ENABLED term of live_broker_enabled (safety_fix digest above).
     # docker-compose.yml also passes the order policy v3 switch and the total open-risk cap (with its
     # source) to nautilus-trader; all three are empty by default (card vertex-golive-spread-gate).
+    # It also passes TWS_COLD_RESTART to ib-gateway (IBC weekly cold restart; owner 2026-11-16, card
+    # ibkr-weekly-cold-restart); empty by default. Redis requires a password and Postgres has no
+    # dev fallback password; both come from the root .env (card sec20-exec-node-db-hardening).
     signal_removal = {
         "nautilus/run_live.py": "75fba631b5bc5e495fc3dba20911def6822551ece986a7f8d74117914b2a5bed",
-        "docker-compose.yml": "16480d28b43aa65eb40d8e804c7479194f6df8f1eb305c341f6e54eadc8f2c37",
-        # Card move-close-off-charan-scripts: /api/position-close runs scripts/position_close.py; the
-        # rescan request write for the retired intake (nothing reads it) is gone.
-        "portfolio-ui/server.mjs": "2639b8126c88c2fd5fe896a01968832ad51ed97e83e07484ebece20cb3f73110",
+        "docker-compose.yml": "bbae302dd6c878195e753d898fe9d3019aef1d50e4361dd694a35f0f1d4ec531",
+    }
+    # 2026-11-29: the compose file defines seven services and no named volume, pins every external
+    # image to a digest and sets memory, swap, CPU, process and OOM-score limits on every service.
+    # The socket bind for the watchdog restart path is the opt-in second compose file below (an
+    # owned file that is not in the frozen manifest). Test: compose-invariants.test.ts.
+    opt_in = {
+        "docker-compose.watchdog-docker.yml": "28f2982d91279906ffcdc290399d779c80966851a3397146444c9122c8ea9bae",
     }
 
     def test_compose_has_no_retired_environment(self):
         text = (RUNTIME / "docker-compose.yml").read_text()
         self.assertNotIn("charan", text.lower())
         self.assertNotIn("PORTFOLIO_AUTH", text.split("  nautilus-trader:")[1].split("  watchdog:")[0])
+
+    def test_ib_gateway_image_is_pinned_to_a_digest(self):
+        # Card ib-gateway-image-pin: a floating tag restarted the gateway mid-session on 2026-11-25.
+        text = (RUNTIME / "docker-compose.yml").read_text()
+        gateway = text.split("  ib-gateway:")[1].split("\n  nautilus-trader:")[0]
+        self.assertRegex(gateway, r"\n    image: gnzsnz/ib-gateway@sha256:[0-9a-f]{64}\n")
+
+    def test_compose_requires_database_secrets(self):
+        text = (RUNTIME / "docker-compose.yml").read_text()
+        self.assertNotIn("dev_only", text)
+        redis = text.split("  redis:")[1].split("  postgres:")[0]
+        self.assertIn("requirepass $$REDIS_PASSWORD", redis)
+        self.assertIn("REDISCLI_AUTH: ${REDIS_PASSWORD:?", redis)
+        self.assertIn("POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?", text)
+        for service in ("  nautilus-trader:", "  watchdog:"):
+            block = text.split(service)[1]
+            self.assertIn("redis://:${REDIS_PASSWORD:?", block.split("      REDIS_URL: ")[1].split("\n")[0])
+            self.assertIn(":${POSTGRES_PASSWORD:?", block.split("      POSTGRES_URL: ")[1].split("\n")[0])
+            # No ${REDIS_URL:-...}/${POSTGRES_URL:-...} override: an exported dev URL must not win.
+            self.assertTrue(block.split("      REDIS_URL: ")[1].startswith("redis://"))
+            self.assertTrue(block.split("      POSTGRES_URL: ")[1].startswith("postgresql://"))
 
     def test_owned_runtime_names_no_signal_intake(self):
         # run_live.py keeps only the legacy config key name (test_no_signal_intake.py).
@@ -309,13 +359,27 @@ class OwnedRuntimeTests(unittest.TestCase):
             self.assertNotIn(rel, en.owned_files(RUNTIME), rel)
 
     def test_live_dependencies_are_not_removed(self):
-        # portfolio-ui's market refresh runs these (see en.REMOVED).
+        # Frozen files that a staged root keeps (see en.REMOVED).
         for rel in ("src/signal-event-parser.ts", "src/update-market-data.ts", "portfolio-ui/server.mjs"):
             self.assertIn(rel, self.manifest, rel)
             self.assertNotIn(rel, en.REMOVED, rel)
 
     def test_signal_removal_files_are_pinned(self):
         for rel, digest in self.signal_removal.items():
+            self.assertEqual(en.sha256_file(RUNTIME / rel), digest, rel)
+            self.assertNotEqual(digest, self.manifest[rel], rel)
+
+    def test_opt_in_files_are_pinned_and_new(self):
+        for rel, digest in self.opt_in.items():
+            self.assertEqual(en.sha256_file(RUNTIME / rel), digest, rel)
+            self.assertNotIn(rel, self.manifest, rel)
+
+    def test_base_compose_file_mounts_no_docker_socket(self):
+        self.assertNotIn("docker.sock", (RUNTIME / "docker-compose.yml").read_text())
+        self.assertIn("/var/run/docker.sock", (RUNTIME / "docker-compose.watchdog-docker.yml").read_text())
+
+    def test_status_text_fix_files_are_pinned(self):
+        for rel, digest in self.status_text_fix.items():
             self.assertEqual(en.sha256_file(RUNTIME / rel), digest, rel)
             self.assertNotEqual(digest, self.manifest[rel], rel)
 
@@ -349,7 +413,8 @@ class OwnedRuntimeTests(unittest.TestCase):
             self.assertEqual(sha(text.replace(NEW, OLD).encode()), self.manifest[rel], rel)
 
     def test_overlay_is_exactly_the_listed_files(self):
-        listed = set(self.unchanged) | set(self.path_changed) | set(self.reader_fix) | set(self.safety_fix) | set(self.signal_removal) | {"watchdog/.gitkeep"}
+        listed = (set(self.unchanged) | set(self.path_changed) | set(self.status_text_fix) | set(self.reader_fix)
+                  | set(self.safety_fix) | set(self.signal_removal) | set(self.opt_in) | {"watchdog/.gitkeep"})
         self.assertEqual(set(en.owned_files(RUNTIME)), listed)
 
     def test_compose_keeps_the_project_name(self):
@@ -516,7 +581,7 @@ class PlanTests(unittest.TestCase):
                 self.assertEqual(argv[2:4], ["-p", "ibkr-nautilus-exec-node"])
                 self.assertNotIn("ib-gateway", argv)
                 self.assertNotIn("down", argv)
-                self.assertEqual(argv[-8:], list(en.STOP_ORDER))
+                self.assertEqual(argv[-len(en.STOP_ORDER):], list(en.STOP_ORDER))
         stops = [(argv, cwd) for argv, cwd, _ in plan if "stop" in argv and argv[0] == "docker"]
         self.assertEqual(stops[0][1], OLD)
         self.assertIn(self.move_data, argvs)
@@ -693,6 +758,30 @@ class VerifyLogicTests(unittest.TestCase):
         self.assertFalse(ok)
         self.assertIn("redis=wrong-root", detail)
 
+    def test_containers_may_run_from_the_base_file_plus_files_of_the_same_root(self):
+        both = f"{NEW}/docker-compose.yml,{NEW}/docker-compose.watchdog-docker.yml"
+        ok, _ = en.evaluate_containers(
+            self.states(watchdog={"status": "running", "health": "healthy", "configFiles": both}), NEW)
+        self.assertTrue(ok)
+        for label in (f"{NEW}/docker-compose.watchdog-docker.yml,{NEW}/docker-compose.yml",
+                      f"{NEW}/docker-compose.yml,{OLD}/docker-compose.watchdog-docker.yml",
+                      f"{NEW}/docker-compose.yml,/tmp/extra.yml", "", None):
+            ok, detail = en.evaluate_containers(
+                self.states(watchdog={"status": "running", "health": "healthy", "configFiles": label}), NEW)
+            self.assertFalse(ok, label)
+            self.assertIn("watchdog=wrong-root", detail)
+
+    def test_retired_containers_must_be_absent(self):
+        missing = {svc: {"status": "missing"} for svc in en.RETIRED_SERVICES}
+        self.assertEqual(en.evaluate_retired(missing), (True, "none present"))
+        ok, detail = en.evaluate_retired(dict(missing, caddy={"status": "running", "health": ""}))
+        self.assertFalse(ok)
+        self.assertEqual(detail, "caddy")
+        ok, detail = en.evaluate_retired({"portfolio-ui": {"status": "exited"}})
+        self.assertFalse(ok)
+        self.assertEqual(detail, "caddy, portfolio-ui")
+        self.assertFalse(set(en.RETIRED_SERVICES) & set(en.SERVICES))
+
     def test_pm2_heartbeat_must_be_online_in_the_root(self):
         procs = [{"name": en.PM2_NAME, "pm2_env": {"status": "online", "pm_cwd": NEW}}]
         self.assertTrue(en.evaluate_pm2(procs, NEW)[0])
@@ -771,6 +860,48 @@ class HostConfigTests(unittest.TestCase):
     def test_committed_tool_names_no_tailnet_address(self):
         source = (HERE / "exec_node.py").read_text()
         self.assertNotRegex(source, r"\b100\.\d+\.\d+\.\d+\b|fd7a:|\.ts\.net\b")
+
+
+class HttpJsonRedirectTest(unittest.TestCase):
+    def test_refuses_redirect_so_the_bearer_token_never_reaches_another_location(self):
+        import http.server
+        import threading
+        import urllib.error
+
+        seen = []
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):  # noqa: N802
+                seen.append((self.path, self.headers.get("Authorization")))
+                if self.path.startswith("/health/"):
+                    self.send_response(int(self.path.rsplit("/", 1)[1]))
+                    self.send_header("Location", "/elsewhere")
+                    self.end_headers()
+                else:
+                    self.send_response(200)
+                    self.end_headers()
+                    self.wfile.write(b"{}")
+
+            def log_message(self, *args):
+                pass
+
+        server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        codes = (301, 302, 303, 307, 308)
+        try:
+            url = f"http://127.0.0.1:{server.server_address[1]}"
+            for code in codes:
+                with self.subTest(code=code):
+                    with self.assertRaises(urllib.error.HTTPError) as raised:
+                        en.http_json(f"{url}/health/{code}", {"Authorization": "Bearer test-only"}, timeout=5)
+                    self.assertEqual(raised.exception.code, code)
+                    raised.exception.close()
+            self.assertEqual(en.http_json(url + "/ok"), {})
+        finally:
+            server.shutdown()
+            server.server_close()
+        expected = [(f"/health/{code}", "Bearer test-only") for code in codes] + [("/ok", None)]
+        self.assertEqual(seen, expected)
 
 
 if __name__ == "__main__":

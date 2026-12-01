@@ -78,6 +78,9 @@ const gatewayWith = (
   ]
 ): SectorRotationGateway => ({ map: vi.fn(map), universes: vi.fn(universes) });
 
+// The breadth card loads on its own; these tests cover the rotation map, so it shows its loading line.
+const breadthGateway = { calendar: () => new Promise<never>(() => undefined) };
+
 const render = async (
   gateway: SectorRotationGateway,
   initial?: Parameters<typeof SectorRotationWorkspace>[0]["initial"]
@@ -88,7 +91,11 @@ const render = async (
   roots.push(root);
   await act(async () => {
     root.render(
-      <SectorRotationWorkspace gateway={gateway} initial={initial} />
+      <SectorRotationWorkspace
+        breadthGateway={breadthGateway}
+        gateway={gateway}
+        initial={initial}
+      />
     );
     return await flush();
   });
@@ -341,9 +348,9 @@ describe("SectorRotationWorkspace page chrome", () => {
     await click(button(container, "Refresh"));
     expect(gateway.map).toHaveBeenCalledTimes(2);
     await act$(() => release());
-    expect(
-      container.querySelector('[data-slot="badge"]')?.textContent
-    ).toContain("Unavailable");
+    expect(container.querySelector('[data-slot="badge"]')?.textContent).toMatch(
+      /^Status:Load failed \d\d:\d\d UTC$/u
+    );
   });
 });
 
@@ -542,7 +549,7 @@ describe("SectorRotationWorkspace", () => {
     });
     const text = container.textContent;
     expect(text).toContain(
-      "Our own relative strength ratio and momentum, both centered on 100. Not the RRG® / JdK algorithm. Research only."
+      "Our own relative strength ratio and momentum, both centered on 100. Not the RRG® / JdK algorithm."
     );
     expect(text).toContain(
       "Stored nightly. As of 2026-10-30 against SPY. Generated 2026-10-30T22:00:00.000Z."
@@ -761,13 +768,74 @@ describe("SectorRotationWorkspace", () => {
         });
       return mapFixture();
     });
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-19T14:05:30.000Z"));
     const container = await render(gateway);
-    expect(container.querySelector('[role="alert"]')?.textContent).toContain(
-      "Sector rotation unavailable: Sector rotation not yet collected. The nightly job fills it after the US close."
+    // One trailing full stop of the message is dropped before the separator.
+    expect(container.querySelector('[role="alert"] p')?.textContent).toBe(
+      "Sector rotation load failed: Sector rotation not yet collected. The nightly job fills it after the US close · 14:05 UTC · try again after the nightly run"
+    );
+    expect(container.querySelector('[data-slot="badge"]')?.textContent).toBe(
+      "Status:Load failed 14:05 UTC"
     );
     fail = false;
     await click(button(container, "Try again"));
     expect(container.querySelector('[role="alert"]')).toBeNull();
+    // A retry can help after a server error; a storage error already names its next step.
+    const serverError = await render(
+      gatewayWith(async () => {
+        throw Object.assign(new Error("Map read failed"), {
+          code: "INTERNAL_SERVER_ERROR",
+        });
+      })
+    );
+    expect(serverError.querySelector('[role="alert"] p')?.textContent).toBe(
+      "Sector rotation load failed: Map read failed · 14:05 UTC · press Try again"
+    );
+    const noStorage = await render(
+      gatewayWith(async () => {
+        throw Object.assign(
+          new Error(
+            "Sector rotation storage is not configured on this server; ask the operator"
+          ),
+          { code: "STORAGE_ERROR" }
+        );
+      })
+    );
+    expect(noStorage.querySelector('[role="alert"] p')?.textContent).toBe(
+      "Sector rotation load failed: Sector rotation storage is not configured on this server; ask the operator · 14:05 UTC"
+    );
+    // A rejected request names the input that the user can change.
+    const rejected = await render(
+      gatewayWith(async () => {
+        throw Object.assign(new Error("Too many symbols."), {
+          code: "BAD_REQUEST",
+        });
+      })
+    );
+    expect(rejected.querySelector('[role="alert"] p')?.textContent).toBe(
+      "Sector rotation load failed: Too many symbols · 14:05 UTC · change the ticker list"
+    );
+    // The server message already holds a time: the failure clock is not repeated.
+    const timedOut = await render(
+      gatewayWith(async () => {
+        throw Object.assign(
+          new Error(
+            "Sector rotation request timed out at 13:58 UTC. Nothing was changed."
+          ),
+          { code: "UNAVAILABLE" }
+        );
+      })
+    );
+    const timedOutText =
+      timedOut.querySelector('[role="alert"] p')?.textContent ?? "";
+    expect(timedOutText).toBe(
+      "Sector rotation load failed: Sector rotation request timed out at 13:58 UTC. Nothing was changed · press Try again"
+    );
+    expect(timedOutText.match(/\d{2}:\d{2} UTC/gu)).toEqual(["13:58 UTC"]);
+    expect(timedOut.querySelector('[data-slot="badge"]')?.textContent).toBe(
+      "Status:Load failed 14:05 UTC"
+    );
     const loading = await render(
       gatewayWith(() => new Promise<never>(() => undefined))
     );
@@ -817,7 +885,7 @@ describe("SectorRotationWorkspace", () => {
         for (let index = 0; index < 200; index += 1) await Promise.resolve();
       });
       return expect(container.textContent).toMatch(
-        /Loading sector rotation|Sector rotation unavailable/u
+        /Loading sector rotation|Sector rotation load failed/u
       );
     } finally {
       vi.unstubAllGlobals();

@@ -2,55 +2,68 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CandleRendererOptions, DisplayCandle } from "./types.ts";
 
 const mocks = vi.hoisted(() => ({
-  CandleType: {
-    CandleUpStroke: "candle_up_stroke",
-    CandleSolid: "candle_solid",
-    Ohlc: "ohlc",
-    Area: "area",
-  },
   ActionType: { OnCrosshairChange: "onCrosshairChange" },
+  CandleType: {
+    Area: "area",
+    CandleSolid: "candle_solid",
+    CandleUpStroke: "candle_up_stroke",
+    Ohlc: "ohlc",
+  },
+  dispose: vi.fn(),
+  init: vi.fn(),
+  LineType: { Dashed: "dashed", Solid: "solid" },
+  registerIndicator: vi.fn(),
   registerOverlay: vi.fn(),
   version: vi.fn(() => "9.8.12"),
-  init: vi.fn(),
-  dispose: vi.fn(),
-  registerIndicator: vi.fn(),
 }));
 vi.mock("klinecharts", () => mocks);
+
 import {
-  DRAWING_GROUP_ID,
-  MARKER_GROUP_ID,
-  RECTANGLE_OVERLAY,
   barSpacing,
-  drawingFromOverlay,
-  overlayPoint,
-  timestampAtIndex,
-  rectangleFigures,
-  VOLUME_PANE_ID,
+  EXPECTED_MOVE_GROUP_ID,
+  EXPECTED_MOVE_OVERLAY,
+} from "./expected-move-overlay.ts";
+import {
+  GAMMA_LEVELS_GROUP_ID,
+  GAMMA_LEVELS_OVERLAY,
+} from "./gamma-levels-overlay.ts";
+import {
   createKLineRenderer,
+  DRAWING_GROUP_ID,
+  drawingFromOverlay,
+  MARKER_GROUP_ID,
+  overlayPoint,
+  RECTANGLE_OVERLAY,
+  rectangleFigures,
+  STYLED_MARKER_OVERLAY,
+  styledMarkerFigures,
+  timestampAtIndex,
+  VOLUME_PANE_ID,
   validDisplayCandles,
 } from "./kline-adapter.ts";
+import type { ExpectedMoveCone } from "./types.ts";
 import { VERTEX_STUDY_IDS, type VertexStudyId } from "./vertex-studies.ts";
 
 const bar: DisplayCandle = {
-  id: "fixture-bar",
-  timestamp: 1000,
-  open: 10,
-  high: 11,
-  low: 9,
   close: 10.5,
+  high: 11,
+  id: "fixture-bar",
+  low: 9,
+  open: 10,
+  timestamp: 1000,
   volume: 20,
 };
 const options = (signal: AbortSignal): CandleRendererOptions => ({
-  signal,
   palette: {
-    foreground: "#222222",
+    accent: "#feda00",
     background: "#ffffff",
+    falling: "#666666",
+    foreground: "#222222",
     grid: "#ddddd6",
     rising: "#222222",
-    falling: "#666666",
-    accent: "#feda00",
   },
   pricePrecision: 2,
+  signal,
   volumePrecision: 0,
 });
 const stubBrowser = () => {
@@ -58,22 +71,25 @@ const stubBrowser = () => {
   return vi.stubGlobal("document", {});
 };
 const chart = () => ({
-  getDom: vi.fn(() => null),
-  setPriceVolumePrecision: vi.fn(),
   applyNewData: vi.fn(),
-  updateData: vi.fn(),
   clearData: vi.fn(),
+  getDom: vi.fn(() => null),
   resize: vi.fn(),
+  setPriceVolumePrecision: vi.fn(),
+  updateData: vi.fn(),
 });
 const studyChart = () => ({
   ...chart(),
   createIndicator: vi.fn(() => "pane"),
-  removeIndicator: vi.fn(),
   createOverlay: vi.fn(() => []),
+  getBarSpace: vi.fn(() => 8),
+  getConvertPictureUrl: vi.fn(() => "data:image/png;base64,AA"),
+  getOffsetRightDistance: vi.fn(() => 50),
+  removeIndicator: vi.fn(),
   removeOverlay: vi.fn(),
+  setOffsetRightDistance: vi.fn(),
   setStyles: vi.fn(),
   subscribeAction: vi.fn(),
-  getConvertPictureUrl: vi.fn(() => "data:image/png;base64,AA"),
 });
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -119,11 +135,11 @@ describe("pinned KLine browser adapter (authored, not executed)", () => {
     expect(instance.applyNewData).toHaveBeenCalledWith(
       [
         {
-          timestamp: 1000,
-          open: 10,
+          close: 10.5,
           high: 11,
           low: 9,
-          close: 10.5,
+          open: 10,
+          timestamp: 1000,
           volume: 20,
         },
       ],
@@ -149,6 +165,35 @@ describe("pinned KLine browser adapter (authored, not executed)", () => {
     renderer.replace([bar]);
     return expect(mocks.dispose).toHaveBeenCalledTimes(1);
   });
+  it("passes a bar with no volume to the chart without a volume field", async () => {
+    stubBrowser();
+    const instance = chart();
+    mocks.init.mockReturnValue(instance);
+    const renderer = await createKLineRenderer(
+      {} as HTMLElement,
+      options(new AbortController().signal)
+    );
+    const init = mocks.init.mock.calls[0]?.[1] as {
+      styles: { candle: { tooltip: { defaultValue: string } } };
+    };
+    // The chart's own tooltip says "No volume" like the data window, not "n/a".
+    expect(init.styles.candle.tooltip.defaultValue).toBe("No volume");
+    const { volume: _, ...noVolume } = bar;
+    expect(validDisplayCandles([noVolume])).toBe(true);
+    renderer.replace([noVolume]);
+    expect(instance.applyNewData).toHaveBeenCalledWith(
+      [{ close: 10.5, high: 11, low: 9, open: 10, timestamp: 1000 }],
+      false
+    );
+    renderer.replace([{ ...noVolume, close: 10.75 }]);
+    return expect(instance.updateData).toHaveBeenCalledWith({
+      close: 10.75,
+      high: 11,
+      low: 9,
+      open: 10,
+      timestamp: 1000,
+    });
+  });
   it("rejects NaN, oversized prices and nonincreasing coordinates", () => {
     expect(validDisplayCandles([{ ...bar, high: Number.NaN }])).toBe(false);
     expect(validDisplayCandles([{ ...bar, high: 1_000_000_000_001 }])).toBe(
@@ -166,25 +211,25 @@ describe("pinned KLine browser adapter (authored, not executed)", () => {
       {} as HTMLElement,
       options(controller.signal)
     );
-    renderer.setStudies!({ volume: true, sma: [20, 50], ema: [20] });
+    renderer.setStudies!({ ema: [20], sma: [20, 50], volume: true });
     expect(instance.createIndicator).toHaveBeenCalledWith(
-      { name: "VOL", shortName: "Volume", calcParams: [] },
+      { calcParams: [], name: "VOL", shortName: "Volume" },
       false,
-      { id: VOLUME_PANE_ID, height: 96 }
+      { height: 96, id: VOLUME_PANE_ID }
     );
     expect(instance.createIndicator).toHaveBeenCalledWith(
-      { name: "MA", calcParams: [20, 50] },
+      { calcParams: [20, 50], name: "MA" },
       true,
       { id: "candle_pane" }
     );
     expect(instance.createIndicator).toHaveBeenCalledWith(
-      { name: "EMA", calcParams: [20] },
+      { calcParams: [20], name: "EMA" },
       true,
       { id: "candle_pane" }
     );
-    renderer.setStudies!({ volume: true, sma: [20, 50], ema: [20] });
+    renderer.setStudies!({ ema: [20], sma: [20, 50], volume: true });
     expect(instance.createIndicator).toHaveBeenCalledTimes(3);
-    renderer.setStudies!({ volume: false, sma: [], ema: [20] });
+    renderer.setStudies!({ ema: [20], sma: [], volume: false });
     expect(instance.removeIndicator).toHaveBeenCalledWith(
       VOLUME_PANE_ID,
       "VOL"
@@ -192,28 +237,28 @@ describe("pinned KLine browser adapter (authored, not executed)", () => {
     expect(instance.removeIndicator).toHaveBeenCalledWith("candle_pane", "MA");
     expect(instance.removeIndicator).toHaveBeenCalledTimes(2);
     expect(instance.createIndicator).toHaveBeenCalledTimes(3);
-    renderer.setStudies!({ volume: false, sma: [50], ema: [] });
+    renderer.setStudies!({ ema: [], sma: [50], volume: false });
     expect(instance.removeIndicator).toHaveBeenCalledWith("candle_pane", "EMA");
     expect(instance.createIndicator).toHaveBeenLastCalledWith(
-      { name: "MA", calcParams: [50] },
+      { calcParams: [50], name: "MA" },
       true,
       { id: "candle_pane" }
     );
     expect(() =>
-      renderer.setStudies!({ volume: false, sma: [0], ema: [] })
+      renderer.setStudies!({ ema: [], sma: [0], volume: false })
     ).toThrow(RangeError);
     expect(() =>
-      renderer.setStudies!({ volume: false, sma: [1.5], ema: [] })
+      renderer.setStudies!({ ema: [], sma: [1.5], volume: false })
     ).toThrow(RangeError);
     expect(() =>
       renderer.setStudies!({
-        volume: false,
-        sma: [5, 10, 20, 50, 100],
         ema: [],
+        sma: [5, 10, 20, 50, 100],
+        volume: false,
       })
     ).toThrow(RangeError);
     renderer.dispose();
-    renderer.setStudies!({ volume: true, sma: [], ema: [] });
+    renderer.setStudies!({ ema: [], sma: [], volume: true });
     return expect(instance.createIndicator).toHaveBeenCalledTimes(4);
   });
   it("registers Vertex studies and toggles them on the candle pane or their own pane", async () => {
@@ -234,10 +279,10 @@ describe("pinned KLine browser adapter (authored, not executed)", () => {
       expect.objectContaining({ name: "VX_BOLL", precision: 2 })
     );
     renderer.setStudies!({
-      volume: false,
-      sma: [],
       ema: [],
       extra: ["boll", "macd"],
+      sma: [],
+      volume: false,
     });
     expect(instance.createIndicator).toHaveBeenCalledWith(
       { name: "VX_BOLL", shortName: "BB" },
@@ -247,16 +292,16 @@ describe("pinned KLine browser adapter (authored, not executed)", () => {
     expect(instance.createIndicator).toHaveBeenCalledWith(
       { name: "VX_MACD", shortName: "MACD" },
       false,
-      { id: "vx_macd_pane", height: 96 }
+      { height: 96, id: "vx_macd_pane" }
     );
     renderer.setStudies!({
-      volume: false,
-      sma: [],
       ema: [],
       extra: ["boll", "macd"],
+      sma: [],
+      volume: false,
     });
     expect(instance.createIndicator).toHaveBeenCalledTimes(2);
-    renderer.setStudies!({ volume: false, sma: [], ema: [] });
+    renderer.setStudies!({ ema: [], sma: [], volume: false });
     expect(instance.removeIndicator).toHaveBeenCalledWith(
       "candle_pane",
       "VX_BOLL"
@@ -265,15 +310,73 @@ describe("pinned KLine browser adapter (authored, not executed)", () => {
       "vx_macd_pane",
       "VX_MACD"
     );
+    renderer.setStudies!({
+      ema: [],
+      extra: ["vwap"],
+      sma: [],
+      volume: false,
+    });
+    expect(instance.createIndicator).toHaveBeenLastCalledWith(
+      {
+        name: "VX_VWAP",
+        shortName: "VWAP",
+        styles: {
+          lines: [
+            {
+              color: "#feda00",
+              dashedValue: [2, 2],
+              size: 2,
+              smooth: false,
+              style: "solid",
+            },
+            {
+              color: "#222222",
+              dashedValue: [6, 4],
+              size: 1,
+              smooth: false,
+              style: "dashed",
+            },
+            {
+              color: "#222222",
+              dashedValue: [6, 4],
+              size: 1,
+              smooth: false,
+              style: "dashed",
+            },
+            {
+              color: "#666666",
+              dashedValue: [2, 3],
+              size: 1,
+              smooth: false,
+              style: "dashed",
+            },
+            {
+              color: "#666666",
+              dashedValue: [2, 3],
+              size: 1,
+              smooth: false,
+              style: "dashed",
+            },
+          ],
+        },
+      },
+      true,
+      { id: "candle_pane" }
+    );
+    renderer.setStudies!({ ema: [], sma: [], volume: false });
+    expect(instance.removeIndicator).toHaveBeenLastCalledWith(
+      "candle_pane",
+      "VX_VWAP"
+    );
     expect(() =>
       renderer.setStudies!({
-        volume: false,
-        sma: [],
         ema: [],
         extra: ["ichimoku" as VertexStudyId],
+        sma: [],
+        volume: false,
       })
     ).toThrow("Unknown Vertex study");
-    return expect(instance.createIndicator).toHaveBeenCalledTimes(2);
+    return expect(instance.createIndicator).toHaveBeenCalledTimes(3);
   });
   it("adds RSI, KDJ, OBV and WR built-ins in their own panes and formats big numbers", async () => {
     stubBrowser();
@@ -288,17 +391,17 @@ describe("pinned KLine browser adapter (authored, not executed)", () => {
     };
     expect(init.customApi.formatBigNumber(2_500_000)).toBe("2.5M");
     renderer.setStudies!({
-      volume: false,
-      sma: [],
       ema: [],
       panes: ["RSI", "WR"],
+      sma: [],
+      volume: false,
     });
     expect(instance.createIndicator).toHaveBeenCalledWith(
       { name: "RSI" },
       false,
-      { id: "vx_rsi_builtin_pane", height: 96 }
+      { height: 96, id: "vx_rsi_builtin_pane" }
     );
-    renderer.setStudies!({ volume: false, sma: [], ema: [], panes: ["WR"] });
+    renderer.setStudies!({ ema: [], panes: ["WR"], sma: [], volume: false });
     expect(instance.createIndicator).toHaveBeenCalledTimes(2);
     expect(instance.removeIndicator).toHaveBeenCalledWith(
       "vx_rsi_builtin_pane",
@@ -306,10 +409,10 @@ describe("pinned KLine browser adapter (authored, not executed)", () => {
     );
     expect(() =>
       renderer.setStudies!({
-        volume: false,
-        sma: [],
         ema: [],
         panes: ["CCI" as "RSI"],
+        sma: [],
+        volume: false,
       })
     ).toThrow("Unknown built-in study");
   });
@@ -322,31 +425,31 @@ describe("pinned KLine browser adapter (authored, not executed)", () => {
       options(new AbortController().signal)
     );
     renderer.setMarkers!([
-      { id: "m1", timestamp: 1000, value: 10.5, text: "Long" },
-      { id: "m2", timestamp: 2000, value: 11, text: "Exit" },
+      { id: "m1", text: "Long", timestamp: 1000, value: 10.5 },
+      { id: "m2", text: "Exit", timestamp: 2000, value: 11 },
     ]);
     expect(instance.removeOverlay).toHaveBeenCalledWith({
       groupId: MARKER_GROUP_ID,
     });
     expect(instance.createOverlay).toHaveBeenCalledWith([
       {
-        name: "simpleAnnotation",
+        extendData: "Long",
         groupId: MARKER_GROUP_ID,
         lock: true,
+        name: "simpleAnnotation",
         points: [{ timestamp: 1000, value: 10.5 }],
-        extendData: "Long",
       },
       {
-        name: "simpleAnnotation",
+        extendData: "Exit",
         groupId: MARKER_GROUP_ID,
         lock: true,
+        name: "simpleAnnotation",
         points: [{ timestamp: 2000, value: 11 }],
-        extendData: "Exit",
       },
     ]);
     renderer.setMarkers!([
-      { id: "m1", timestamp: 1000, value: 10.5, text: "Long" },
-      { id: "m2", timestamp: 2000, value: 11, text: "Exit" },
+      { id: "m1", text: "Long", timestamp: 1000, value: 10.5 },
+      { id: "m2", text: "Exit", timestamp: 2000, value: 11 },
     ]);
     expect(instance.createOverlay).toHaveBeenCalledTimes(1);
     renderer.setMarkers!([]);
@@ -354,12 +457,12 @@ describe("pinned KLine browser adapter (authored, not executed)", () => {
     expect(instance.createOverlay).toHaveBeenCalledTimes(1);
     expect(() =>
       renderer.setMarkers!([
-        { id: "bad", timestamp: Number.NaN, value: 1, text: "x" },
+        { id: "bad", text: "x", timestamp: Number.NaN, value: 1 },
       ])
     ).toThrow(TypeError);
     return expect(() =>
       renderer.setMarkers!([
-        { id: "long", timestamp: 1, value: 1, text: "x".repeat(41) },
+        { id: "long", text: "x".repeat(41), timestamp: 1, value: 1 },
       ])
     ).toThrow(TypeError);
   });
@@ -687,5 +790,514 @@ describe("pinned KLine browser adapter (authored, not executed)", () => {
     expect(renderer.snapshot!()).toBe("");
     expect(instance.setStyles).toHaveBeenCalledTimes(1);
     return expect(instance.subscribeAction).toHaveBeenCalledTimes(1);
+  });
+  it("renders styled arrow and diamond markers with palette colors and stack offsets", async () => {
+    stubBrowser();
+    const instance = studyChart();
+    mocks.init.mockReturnValue(instance);
+    const renderer = await createKLineRenderer(
+      {} as HTMLElement,
+      options(new AbortController().signal)
+    );
+    const template = (
+      mocks.registerOverlay.mock.calls as unknown as unknown[][]
+    )[1]?.[0] as {
+      name: string;
+      createPointFigures: (params: {
+        coordinates: { x: number; y: number }[];
+        overlay: { extendData: unknown };
+      }) => unknown[];
+    };
+    expect(template.name).toBe(STYLED_MARKER_OVERLAY);
+    expect(
+      template.createPointFigures({
+        coordinates: [],
+        overlay: { extendData: null },
+      })
+    ).toEqual([]);
+    expect(styledMarkerFigures([{ x: 10, y: 20 }], null)).toEqual([]);
+
+    renderer.setMarkers!([
+      {
+        id: "si-buy",
+        position: "below",
+        shape: "arrow",
+        stackOrder: 0,
+        text: "SI",
+        timestamp: 1000,
+        tone: "bullish",
+        value: 9,
+      },
+      {
+        id: "abs-sell",
+        position: "below",
+        shape: "diamond",
+        stackOrder: 1,
+        text: "ABS",
+        timestamp: 1000,
+        tone: "bullish",
+        value: 9,
+      },
+      {
+        id: "si-sell",
+        text: "SI",
+        timestamp: 2000,
+        tone: "bearish",
+        value: 11,
+      },
+      {
+        id: "neutral",
+        text: "N",
+        timestamp: 3000,
+        tone: "neutral",
+        value: 10,
+      },
+    ]);
+    const created = (
+      instance.createOverlay.mock.calls as unknown as unknown[][]
+    ).at(-1)?.[0] as {
+      name: string;
+      extendData: unknown;
+    }[];
+    expect(created.map((item) => item.name)).toEqual([
+      STYLED_MARKER_OVERLAY,
+      STYLED_MARKER_OVERLAY,
+      STYLED_MARKER_OVERLAY,
+      STYLED_MARKER_OVERLAY,
+    ]);
+    const arrowFigs = template.createPointFigures({
+      coordinates: [{ x: 10, y: 20 }],
+      overlay: { extendData: created[0]?.extendData },
+    });
+    const diamondFigs = template.createPointFigures({
+      coordinates: [{ x: 10, y: 20 }],
+      overlay: { extendData: created[1]?.extendData },
+    });
+    const bearishFigs = template.createPointFigures({
+      coordinates: [{ x: 10, y: 20 }],
+      overlay: { extendData: created[2]?.extendData },
+    });
+    expect(arrowFigs).toHaveLength(2);
+    expect(diamondFigs).toHaveLength(2);
+    expect(bearishFigs).toHaveLength(2);
+    const slot0LabelY = (arrowFigs[1] as { attrs: { y: number } }).attrs.y;
+    expect(arrowFigs[1]).toMatchObject({
+      styles: { family: expect.stringContaining("Public Sans") },
+    });
+    const slot1TopY = (
+      diamondFigs[0] as { attrs: { coordinates: { y: number }[] } }
+    ).attrs.coordinates[0]!.y;
+    // Slot 0 label (height ~17px) must not collide with slot 1 glyph anchor.
+    expect(slot1TopY - slot0LabelY).toBeGreaterThanOrEqual(20);
+    expect(() =>
+      renderer.setMarkers!([
+        {
+          id: "bad-stack",
+          stackOrder: 99,
+          text: "SI",
+          timestamp: 1000,
+          tone: "bullish",
+          value: 9,
+        },
+      ])
+    ).toThrow(TypeError);
+  });
+
+  it("renders, updates, and clears expected move cones with right-offset lifecycle", async () => {
+    stubBrowser();
+    const fake = studyChart();
+    mocks.init.mockReturnValue(fake);
+    const controller = new AbortController();
+    const mountEl = { clientWidth: 1000 };
+    const renderer = await createKLineRenderer(
+      mountEl as HTMLElement,
+      options(controller.signal)
+    );
+    const day = 86_400_000;
+    const t0 = Date.parse("2026-11-02T16:00:00.000Z");
+    const t1 = t0 + day;
+    const expiryMs = Date.parse("2026-11-12T21:00:00.000Z");
+    const cone: ExpectedMoveCone = {
+      basis: "atm_straddle_mid",
+      dte: 9,
+      expectedMove: 2.5,
+      expectedMovePct: 0.25,
+      expiry: "2026-11-12",
+      expiryCloseMs: expiryMs,
+      lowerBand: 8,
+      spot: 10.5,
+      straddleLower: 8.5,
+      straddlePrice: 2,
+      straddleUpper: 12.5,
+      upperBand: 13,
+    };
+    renderer.replace([
+      { ...bar, id: "b0", timestamp: t0 },
+      { ...bar, id: "b1", timestamp: t1 },
+    ]);
+    renderer.setExpectedMove!(cone);
+    expect(fake.setOffsetRightDistance).toHaveBeenLastCalledWith(
+      expect.any(Number)
+    );
+    expect(fake.createOverlay).toHaveBeenCalledWith(
+      expect.objectContaining({
+        groupId: EXPECTED_MOVE_GROUP_ID,
+        lock: true,
+        name: EXPECTED_MOVE_OVERLAY,
+      })
+    );
+    const templateCall = mocks.registerOverlay.mock.calls.find(
+      (call) => (call[0] as { name?: string })?.name === EXPECTED_MOVE_OVERLAY
+    );
+    const template = templateCall?.[0] as {
+      createPointFigures: (args: {
+        bounding: { width: number; height: number };
+        coordinates: { x: number; y: number }[];
+        overlay: { extendData: unknown };
+      }) => unknown[];
+    };
+    const overlayCalls = fake.createOverlay.mock.calls as unknown[][];
+    const createdOverlay = overlayCalls.at(-1)?.[0] as {
+      extendData: unknown;
+    };
+    expect(
+      template.createPointFigures({
+        bounding: { height: 300, width: 400 },
+        coordinates: [
+          { x: 200, y: 150 },
+          { x: 300, y: 80 },
+          { x: 300, y: 220 },
+          { x: 300, y: 100 },
+          { x: 300, y: 200 },
+        ],
+        overlay: { extendData: createdOverlay.extendData },
+      })
+    ).toHaveLength(12);
+
+    // Identical cone value is a no-op (no redundant redraw/offset snap)
+    fake.createOverlay.mockClear();
+    renderer.setExpectedMove!({ ...cone });
+    expect(fake.createOverlay).not.toHaveBeenCalled();
+
+    // Adding a bar re-applies the cone
+    fake.createOverlay.mockClear();
+    renderer.replace([
+      { ...bar, id: "b0", timestamp: t0 },
+      { ...bar, id: "b1", timestamp: t1 },
+      { ...bar, id: "b2", timestamp: t1 + day },
+    ]);
+    expect(fake.createOverlay).toHaveBeenCalledWith(
+      expect.objectContaining({ name: EXPECTED_MOVE_OVERLAY })
+    );
+
+    // Replacing bars with a different spacing (same count and last timestamp) re-applies the cone
+    fake.createOverlay.mockClear();
+    const hour = 3_600_000;
+    const lastTs = t1 + day;
+    renderer.replace([
+      { ...bar, id: "h0", timestamp: lastTs - 2 * hour },
+      { ...bar, id: "h1", timestamp: lastTs - hour },
+      { ...bar, id: "h2", timestamp: lastTs },
+    ]);
+    expect(fake.createOverlay).toHaveBeenCalledWith(
+      expect.objectContaining({ name: EXPECTED_MOVE_OVERLAY })
+    );
+    // Zoomed-in barSpace scales offset above 260 px on wide containers and caps at 260 when width is 0
+    fake.getBarSpace.mockReturnValue(14);
+    fake.setOffsetRightDistance.mockClear();
+    renderer.setExpectedMove!({ ...cone, dte: 10 });
+    expect(fake.setOffsetRightDistance).toHaveBeenLastCalledWith(420);
+    mountEl.clientWidth = 0;
+    renderer.setExpectedMove!({ ...cone, dte: 11 });
+    expect(fake.setOffsetRightDistance).toHaveBeenLastCalledWith(260);
+    fake.getBarSpace.mockReturnValue(8);
+
+    // Clearing bars clears the cone and restores right offset
+    renderer.replace([]);
+    expect(fake.removeOverlay).toHaveBeenCalledWith({
+      groupId: EXPECTED_MOVE_GROUP_ID,
+    });
+    expect(fake.setOffsetRightDistance).toHaveBeenLastCalledWith(50);
+
+    // Null clears and invalid cone throws TypeError; disposed is a no-op
+    renderer.setExpectedMove!(null);
+    expect(() => renderer.setExpectedMove!({ ...cone, spot: -1 })).toThrow(
+      TypeError
+    );
+    renderer.dispose();
+    renderer.setExpectedMove!(cone);
+  });
+
+  it("renders, updates, re-applies, and clears gamma levels overlay", async () => {
+    stubBrowser();
+    const fake = studyChart();
+    mocks.init.mockReturnValue(fake);
+    const renderer = await createKLineRenderer(
+      {} as HTMLElement,
+      options(new AbortController().signal)
+    );
+    const levels = {
+      asOf: "2026-11-25T15:30:00Z",
+      basis: 0,
+      callWall: 615,
+      flip: 602.5,
+      kingNode: 615,
+      maxPain: 600,
+      putWall: 590,
+      regime: "positive" as const,
+      source: "optionsAnalytics" as const,
+      spot: 605,
+      symbol: "SPY",
+      underlyingTicker: "SPY",
+    };
+    // Before bars arrive, setGammaLevels stores the levels without drawing yet.
+    renderer.setGammaLevels!(levels);
+    expect(fake.createOverlay).not.toHaveBeenCalled();
+
+    // Once bars arrive, the stored gamma levels draw automatically.
+    const day = 86_400_000;
+    const t0 = Date.parse("2026-11-10T00:00:00.000Z");
+    renderer.replace([
+      { ...bar, id: "b0", timestamp: t0 },
+      { ...bar, id: "b1", timestamp: t0 + day },
+    ]);
+    expect(fake.createOverlay).toHaveBeenCalledWith(
+      expect.objectContaining({
+        groupId: GAMMA_LEVELS_GROUP_ID,
+        lock: true,
+        name: GAMMA_LEVELS_OVERLAY,
+      })
+    );
+    const templateCall = mocks.registerOverlay.mock.calls.find((call) => {
+      const first: unknown = call[0];
+      return (
+        typeof first === "object" &&
+        first !== null &&
+        "name" in first &&
+        first.name === GAMMA_LEVELS_OVERLAY
+      );
+    });
+    const template = templateCall?.[0] as {
+      totalStep: number;
+      createPointFigures: (args: {
+        bounding: { width: number; height: number };
+        coordinates: { x: number; y: number }[];
+        overlay: { extendData: unknown };
+      }) => unknown[];
+    };
+    expect(template.totalStep).toBe(2);
+    const created = (fake.createOverlay.mock.calls as unknown[][]).at(
+      -1
+    )?.[0] as { extendData: unknown };
+    expect(
+      template.createPointFigures({
+        bounding: { height: 300, width: 500 },
+        coordinates: [
+          { x: 100, y: 50 },
+          { x: 100, y: 120 },
+          { x: 100, y: 180 },
+          { x: 100, y: 240 },
+        ],
+        overlay: { extendData: created.extendData },
+      }).length
+    ).toBeGreaterThanOrEqual(8);
+
+    // Identical levels value is a no-op.
+    fake.createOverlay.mockClear();
+    renderer.setGammaLevels!({ ...levels });
+    expect(fake.createOverlay).not.toHaveBeenCalled();
+
+    // Clearing bars clears the gamma levels overlay.
+    renderer.replace([]);
+    expect(fake.removeOverlay).toHaveBeenCalledWith({
+      groupId: GAMMA_LEVELS_GROUP_ID,
+    });
+
+    // Null clears; invalid throws TypeError; disposed is a no-op.
+    renderer.setGammaLevels!(null);
+    expect(() => renderer.setGammaLevels!({ ...levels, flip: -5 })).toThrow(
+      TypeError
+    );
+    renderer.dispose();
+    renderer.setGammaLevels!(levels);
+  });
+
+  it("uses compact legend styles and pane gaps on narrow containers and updates them on resize", async () => {
+    stubBrowser();
+    const fake = {
+      ...studyChart(),
+      overrideIndicator: vi.fn(),
+      setPaneOptions: vi.fn(),
+    };
+    mocks.init.mockReturnValue(fake);
+    const element = { clientWidth: 309 } as HTMLElement;
+    const renderer = await createKLineRenderer(
+      element,
+      options(new AbortController().signal)
+    );
+    const init = mocks.init.mock.calls[0]?.[1] as {
+      styles: {
+        candle: {
+          tooltip: { custom: { title: string }[]; text: { size: number } };
+        };
+        crosshair: {
+          horizontal: { text: { family: string } };
+          vertical: { text: { family: string } };
+        };
+        indicator: { tooltip: { showParams: boolean; text: { size: number } } };
+      };
+    };
+    expect(init.styles.candle.tooltip.text.size).toBe(10);
+    expect(init.styles.crosshair.horizontal.text.family).toContain(
+      "Public Sans"
+    );
+    expect(init.styles.crosshair.vertical.text.family).toContain("Public Sans");
+    expect(
+      init.styles.candle.tooltip.custom.map((entry) => entry.title)
+    ).toEqual(["O ", "H ", "L ", "C ", "V "]);
+    expect(init.styles.indicator.tooltip.showParams).toBe(false);
+    expect(fake.setPaneOptions).toHaveBeenCalledWith({
+      gap: { bottom: 0.08, top: 0.229 },
+      id: "candle_pane",
+    });
+
+    // Add candle overlays (MA, EMA, BOLL, overlay script) and sub-panes (VOL, MACD, RSI, script, series).
+    fake.setPaneOptions.mockClear();
+    renderer.setStudies!({
+      ema: [20],
+      extra: ["boll", "macd"],
+      panes: ["RSI"],
+      sma: [20, 50],
+      volume: true,
+    });
+    renderer.setScriptPlots!([
+      {
+        id: "script-overlay",
+        overlay: true,
+        plots: [
+          { color: "#2962ff", id: "p", kind: "line", title: "p", values: [10] },
+        ],
+        signals: [],
+        title: "Overlay",
+      },
+      {
+        id: "script-pane",
+        overlay: false,
+        plots: [
+          { color: "#2962ff", id: "q", kind: "line", title: "q", values: [1] },
+        ],
+        signals: [],
+        title: "Osc",
+      },
+    ]);
+    renderer.setSeriesPane!({
+      points: [{ timestamp: 1000, value: 5 }],
+      precision: 0,
+      title: "OI change",
+    });
+    const subIds = (fake.setPaneOptions.mock.calls as [{ id: string }][]).map(
+      ([arg]) => arg.id
+    );
+    expect(subIds).toContain("candle_pane");
+    expect(subIds).toContain(VOLUME_PANE_ID);
+    expect(subIds).toContain("vx_macd_pane");
+    expect(subIds).toContain("vx_rsi_builtin_pane");
+    expect(subIds).toContain("vx_script_1_pane");
+    expect(subIds).toContain("vx_series_pane");
+
+    // Same width mode does not restyle on resize.
+    fake.setStyles.mockClear();
+    renderer.resize();
+    expect(fake.setStyles).not.toHaveBeenCalled();
+
+    // Widening past the compact breakpoint restores full labels and wide pane gaps.
+    Object.defineProperty(element, "clientWidth", {
+      configurable: true,
+      value: 800,
+    });
+    fake.setPaneOptions.mockClear();
+    renderer.resize();
+    expect(fake.setStyles).toHaveBeenCalledWith(
+      expect.objectContaining({
+        candle: expect.objectContaining({
+          tooltip: expect.objectContaining({
+            text: expect.objectContaining({ size: 12 }),
+          }),
+        }),
+        indicator: expect.objectContaining({
+          tooltip: expect.objectContaining({ showParams: true }),
+        }),
+      })
+    );
+    expect(fake.setPaneOptions).toHaveBeenCalledWith({
+      gap: { bottom: 0.08, top: 0.36 },
+      id: "vx_macd_pane",
+    });
+
+    // Shrinking back below the compact breakpoint (800 -> 309) restores compact styles and gaps.
+    Object.defineProperty(element, "clientWidth", {
+      configurable: true,
+      value: 309,
+    });
+    fake.setStyles.mockClear();
+    fake.setPaneOptions.mockClear();
+    renderer.resize();
+    expect(fake.setStyles).toHaveBeenCalledWith(
+      expect.objectContaining({
+        candle: expect.objectContaining({
+          tooltip: expect.objectContaining({
+            text: expect.objectContaining({ size: 10 }),
+          }),
+        }),
+        indicator: expect.objectContaining({
+          tooltip: expect.objectContaining({ showParams: false }),
+        }),
+      })
+    );
+    expect(fake.setPaneOptions).toHaveBeenCalledWith({
+      gap: { bottom: 0.08, top: 0.56 },
+      id: "vx_macd_pane",
+    });
+
+    renderer.dispose();
+    fake.resize.mockClear();
+    renderer.resize();
+    expect(fake.resize).not.toHaveBeenCalled();
+  });
+
+  it("switches from unmeasured initial mount (0 px) to compact mode on first narrow resize", async () => {
+    stubBrowser();
+    const fake = {
+      ...studyChart(),
+      overrideIndicator: vi.fn(),
+      setPaneOptions: vi.fn(),
+    };
+    mocks.init.mockReturnValue(fake);
+    const element = { clientWidth: 0 } as HTMLElement;
+    const renderer = await createKLineRenderer(
+      element,
+      options(new AbortController().signal)
+    );
+    const init = mocks.init.mock.calls[0]?.[1] as {
+      styles: { candle: { tooltip: { text: { size: number } } } };
+    };
+    expect(init.styles.candle.tooltip.text.size).toBe(12);
+
+    Object.defineProperty(element, "clientWidth", {
+      configurable: true,
+      value: 309,
+    });
+    fake.setStyles.mockClear();
+    renderer.resize();
+    expect(fake.setStyles).toHaveBeenCalledWith(
+      expect.objectContaining({
+        candle: expect.objectContaining({
+          tooltip: expect.objectContaining({
+            text: expect.objectContaining({ size: 10 }),
+          }),
+        }),
+      })
+    );
+    renderer.dispose();
   });
 });

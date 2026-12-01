@@ -127,6 +127,10 @@ import {
 } from "./market-daily-series.ts";
 import { createOpenbbRepository, type OpenbbRepository } from "./openbb.ts";
 import {
+  createOpenbbFreshnessRepository,
+  type OpenbbFreshnessRepository,
+} from "./price-freshness.ts";
+import {
   type BacktestRunsRepository,
   createBacktestRunsRepository,
 } from "./backtest-runs.ts";
@@ -138,6 +142,10 @@ import {
   type NautilusArmAuditRepository,
   createNautilusArmAuditRepository,
 } from "./arm-switch-audit.ts";
+import {
+  createJevVerdictLogRepository,
+  type JevVerdictLogRepository,
+} from "./jev-verdict-log.ts";
 import {
   createOrderIntentRepository,
   type OrderIntentRepository,
@@ -167,6 +175,18 @@ import {
   createResearchReportsRepository,
   type ResearchReportsRepository,
 } from "./research-reports.ts";
+import {
+  createResearchScreenRepository,
+  type ResearchScreenRepository,
+} from "./research-screen.ts";
+import {
+  createOptionChainSnapshotsRepository,
+  type OptionChainSnapshotsRepository,
+} from "./option-chain-snapshots.ts";
+import {
+  createPaperOrdersRepository,
+  type PaperOrdersRepository,
+} from "./paper-orders.ts";
 import {
   type AgentModelRunsRepository,
   createAgentModelRunsRepository,
@@ -276,11 +296,19 @@ import {
   createAcademyContentRepository,
 } from "./academy-content.ts";
 import {
+  createSectorBreadthRepository,
+  type SectorBreadthRepository,
+} from "./sector-breadth.ts";
+import {
   createSectorRotationRepository,
   type SectorRotationRepository,
 } from "./sector-rotation.ts";
 import { createFlowRepository, type FlowRepository } from "./flow.ts";
 import { required } from "./required.ts";
+import {
+  countRecordsByStatus,
+  type RecordStatusCount,
+} from "./record-counts.ts";
 import {
   DatabaseConflictError,
   DatabasePersistenceError,
@@ -3006,6 +3034,14 @@ export type OptimizationRunsRepository = Readonly<{
     filters?: OptimizationRunListFilters
   ) => Promise<OptimizationRunSummary[]>;
   get: (id: string) => Promise<OptimizationRunDetail | null>;
+  /** Exact totals of all stored runs: the run count, the stored trial count, the newest creation time. */
+  totals: () => Promise<OptimizationRunTotals>;
+}>;
+
+export type OptimizationRunTotals = Readonly<{
+  count: number;
+  newestAt: Date | null;
+  trialCount: number;
 }>;
 
 export const createOptimizationRunsRepository = (
@@ -3107,6 +3143,28 @@ export const createOptimizationRunsRepository = (
         return mapAgentOpsReadError(error, "optimization run");
       }
     },
+    totals: async () => {
+      try {
+        const [row] = await database
+          .select({
+            count: sql<number>`count(*)::int`,
+            newestAt:
+              sql<Date | null>`max(${optimizationRuns.createdAt})`.mapWith(
+                optimizationRuns.createdAt
+              ),
+            trialCount: sql<number>`coalesce(sum(jsonb_array_length(${trials})), 0)::int`,
+          })
+          .from(optimizationRuns);
+        // An aggregate without GROUP BY returns exactly one row.
+        return {
+          count: Number(row?.count ?? 0),
+          newestAt: row?.newestAt ?? null,
+          trialCount: Number(row?.trialCount ?? 0),
+        };
+      } catch (error) {
+        return mapAgentOpsReadError(error, "optimization run totals");
+      }
+    },
   };
 };
 
@@ -3206,6 +3264,8 @@ export type StrategyLibraryRepository = Readonly<{
   latestBacktests: (
     strategyIds: readonly string[]
   ) => Promise<StrategyLatestBacktest[]>;
+  /** Exact count and newest update time of every strategy, for each status. */
+  countByStatus: (since: Date) => Promise<RecordStatusCount[]>;
 }>;
 
 const strategyInput = <T>(operation: () => T): T => {
@@ -3265,6 +3325,20 @@ export const createStrategyLibraryRepository = (
   const dependencies = resolveDependencies(repositoryDependencies);
 
   return {
+    countByStatus: async (since) => {
+      try {
+        return await countRecordsByStatus(database, {
+          since,
+          status: strategies.status,
+          table: strategies,
+          time: strategies.updatedAt,
+          timeColumn: strategies.updatedAt,
+        });
+      } catch (error) {
+        return mapAgentOpsReadError(error, "strategy counts");
+      }
+    },
+
     list: async (filters = {}) => {
       const limit = clampLimit(
         filters.limit,
@@ -3680,6 +3754,8 @@ export type DeploymentRequestsRepository = Readonly<{
   transition: (
     input: TransitionDeploymentRequestInput
   ) => Promise<DeploymentRequestRow | null>;
+  /** Exact count and newest update time of every request, for each status. */
+  countByStatus: (since: Date) => Promise<RecordStatusCount[]>;
 }>;
 
 const deploymentInput = <T>(operation: () => T): T => {
@@ -3753,6 +3829,19 @@ export const createDeploymentRequestsRepository = (
   const dependencies = resolveDependencies(repositoryDependencies);
 
   return {
+    countByStatus: async (since) => {
+      try {
+        return await countRecordsByStatus(database, {
+          since,
+          status: deploymentRequests.status,
+          table: deploymentRequests,
+          time: deploymentRequests.updatedAt,
+          timeColumn: deploymentRequests.updatedAt,
+        });
+      } catch (error) {
+        return mapAgentOpsReadError(error, "deployment request counts");
+      }
+    },
     list: async (filters = {}) => {
       const limit = clampLimit(
         filters.limit,
@@ -4472,11 +4561,13 @@ export type Repositories = Readonly<{
   marketBars?: MarketBarsRepository;
   marketDailySeries?: MarketDailySeriesRepository;
   openbb?: OpenbbRepository;
+  openbbFreshness?: OpenbbFreshnessRepository;
   backtestRuns?: BacktestRunsRepository;
   forwardDrift?: ForwardDriftRepository;
   agentModelRuns?: AgentModelRunsRepository;
   academyAudit?: AcademyAuditRepository;
   nautilusArmAudit?: NautilusArmAuditRepository;
+  jevVerdictLog?: JevVerdictLogRepository;
   orderIntents?: OrderIntentRepository;
   strategyDefinitions?: StrategyDefinitionsRepository;
   assistantActions?: AssistantActionsRepository;
@@ -4484,6 +4575,7 @@ export type Repositories = Readonly<{
   priceAlerts?: PriceAlertRepository;
   signalAlerts?: SignalAlertRepository;
   researchReports?: ResearchReportsRepository;
+  sectorBreadth?: SectorBreadthRepository;
   sectorRotation?: SectorRotationRepository;
   clickLog?: ClickLogRepository;
   semanticLayer?: SemanticLayerRepository;
@@ -4491,6 +4583,9 @@ export type Repositories = Readonly<{
   goLiveDrafts?: GoLiveDraftsRepository;
   leveragedEtfUniverse?: LeveragedEtfUniverseRepository;
   marketNotes?: MarketNotesRepository;
+  researchScreen?: ResearchScreenRepository;
+  optionChainSnapshots?: OptionChainSnapshotsRepository;
+  paperOrders?: PaperOrdersRepository;
 }>;
 
 export const createRepositories = (
@@ -4529,6 +4624,7 @@ export const createRepositories = (
     dependencies.now
   ),
   openbb: createOpenbbRepository(database, dependencies.now),
+  openbbFreshness: createOpenbbFreshnessRepository(database),
   backtestRuns: createBacktestRunsRepository(
     database,
     resolveDependencies(dependencies)
@@ -4546,6 +4642,10 @@ export const createRepositories = (
     resolveDependencies(dependencies)
   ),
   nautilusArmAudit: createNautilusArmAuditRepository(
+    database,
+    resolveDependencies(dependencies)
+  ),
+  jevVerdictLog: createJevVerdictLogRepository(
     database,
     resolveDependencies(dependencies)
   ),
@@ -4574,6 +4674,7 @@ export const createRepositories = (
     resolveDependencies(dependencies)
   ),
   researchReports: createResearchReportsRepository(database, dependencies.now),
+  sectorBreadth: createSectorBreadthRepository(database),
   sectorRotation: createSectorRotationRepository(
     database,
     resolveDependencies(dependencies)
@@ -4596,6 +4697,15 @@ export const createRepositories = (
   ),
   leveragedEtfUniverse: createLeveragedEtfUniverseRepository(database),
   marketNotes: createMarketNotesRepository(
+    database,
+    resolveDependencies(dependencies)
+  ),
+  researchScreen: createResearchScreenRepository(database, dependencies.now),
+  optionChainSnapshots: createOptionChainSnapshotsRepository(
+    database,
+    dependencies.now
+  ),
+  paperOrders: createPaperOrdersRepository(
     database,
     resolveDependencies(dependencies)
   ),

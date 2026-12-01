@@ -1,0 +1,44 @@
+{
+  "name": "@effect/ui",
+  "private": true,
+  "brick": "product",
+  "type": "module",
+  "version": "0.0.0",
+  "license": "MIT",
+  "description": "Vendored Effect UI runtime (Effect-TS/ui 77391ee, MIT) pending npm.",
+  "homepage": "https://ui.effect.website",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Effect-TS/ui.git",
+    "directory": "packages/ui"
+  },
+  "sideEffects": [],
+  "imports": {
+    "#dev": {
+      "production": "./vendor/internal/devOff.js",
+      "default": "./vendor/internal/devOn.js"
+    },
+    "#hot": {
+      "production": "./vendor/html/internal/hotOff.js",
+      "default": "./vendor/html/internal/hotOn.js"
+    }
+  },
+  "exports": {
+    "./package.json": "./package.json",
+    ".": "./vendor/index.js",
+    "./testing": "./vendor/testing/index.js",
+    "./html": "./vendor/html/index.js",
+    "./html/testing": "./vendor/html/testing/index.js",
+    "./*": "./vendor/*.js",
+    "./internal/*": null,
+    "./html/internal/*": null,
+    "./index": null,
+    "./*/index": null
+  },
+  "dependencies": {
+    "effect": "4.1.7"
+  },
+  "engines": {
+    "node": ">=24.21.0"
+  }
+}

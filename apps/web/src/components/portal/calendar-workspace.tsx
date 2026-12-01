@@ -13,7 +13,9 @@ import { RotateCcw } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
+import { statusTime } from "../status-time.ts";
 import { OperatorAccessRequired } from "./agent-ops-client.tsx";
+import { describeApiFailure } from "./api-failure.ts";
 import { CalendarAgenda } from "./calendar-agenda.tsx";
 import {
   CALENDAR_NEWS_HOURS,
@@ -30,14 +32,15 @@ import {
 import {
   createBrowserMarketNewsGateway,
   describeMarketNewsFailure,
+  type MarketNewsFailure,
   type MarketNewsGateway,
+  marketNewsFailureLine,
 } from "./market-news-client.ts";
 import { formatNewsTime } from "./market-news-workspace.tsx";
 import {
   type MarketSourceStatus,
   summarizeMarketStatus,
 } from "./market-source-status.ts";
-import { describePortfolioMonitorFailure } from "./portfolio-monitor-client.ts";
 
 type ContextState =
   | Readonly<{ type: "loading" }>
@@ -47,7 +50,8 @@ type ContextState =
 
 type NewsState =
   | Readonly<{ type: "loading" }>
-  | Readonly<{ type: "error"; message: string }>
+  // `failedAt`: epoch milliseconds, set when the request fails.
+  | Readonly<{ type: "error"; failedAt: number } & MarketNewsFailure>
   | Readonly<{ type: "ready"; news: MarketNewsWatchlistOutput }>;
 
 export interface CalendarWorkspaceProps {
@@ -112,14 +116,17 @@ const EarningsNotes = ({
   if (state.type === "error")
     return (
       <div className="space-y-2" data-calendar-source="earnings" role="alert">
-        <p className="text-sm">Earnings filings unavailable. {state.message}</p>
-        <RetryButton onRetry={onRetry} />
+        <p className="text-sm">
+          {marketNewsFailureLine("Earnings filings", state)}
+        </p>
+        {state.retryable ? <RetryButton onRetry={onRetry} /> : null}
       </div>
     );
   const { tickers } = state.news;
-  const gaps = latestEarningsFilings(tickers)
-    .filter((ticker) => ticker.error !== null)
-    .map((ticker) => ticker.symbol);
+  // One entry for each symbol whose SEC filings request failed, with the source's error.
+  const gaps = latestEarningsFilings(tickers).flatMap((ticker) =>
+    ticker.error === null ? [] : [`${ticker.symbol} (${ticker.error})`]
+  );
   return (
     <div className="space-y-1" data-calendar-source="earnings">
       <p className="text-muted-foreground text-xs" role="note">
@@ -142,7 +149,8 @@ const EarningsNotes = ({
       ) : null}
       {gaps.length === 0 ? null : (
         <p className="text-sm" data-calendar-gaps="" role="alert">
-          SEC filings unavailable for {gaps.join(", ")}.
+          SEC filings not loaded: {gaps.join(", ")} · response of{" "}
+          {statusTime(state.news.receivedAt)} · press Refresh
         </p>
       )}
     </div>
@@ -184,7 +192,7 @@ export const CalendarWorkspace = ({
       },
       (error: unknown) => {
         if (!current) return;
-        const failure = describePortfolioMonitorFailure(error);
+        const failure = describeApiFailure(error);
         setContext(
           failure.kind === "forbidden"
             ? { type: "forbidden" }
@@ -208,7 +216,11 @@ export const CalendarWorkspace = ({
       },
       (error: unknown) => {
         if (current)
-          setNews({ message: describeMarketNewsFailure(error), type: "error" });
+          setNews({
+            ...describeMarketNewsFailure(error),
+            failedAt: Date.now(),
+            type: "error",
+          });
       }
     );
     return () => {
@@ -248,7 +260,7 @@ export const CalendarWorkspace = ({
             Refresh
           </Button>
         }
-        description="Economic releases and earnings filings for your watchlist on one agenda. Research only; no orders."
+        description="Economic releases and earnings filings for your watchlist on one agenda."
         status={
           <StatusBadge
             data-calendar-status={summary.label}

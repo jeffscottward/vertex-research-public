@@ -29,14 +29,15 @@
 // never write the pause file, but every copy holds that lock for its whole run (restartLockState).
 // SIGTERM stops the loop; a running engine process is killed and its run fails. After
 // ALERT_AFTER_FAILURES failed cycles in a row (API errors, a result that could not be delivered,
-// an engine crash or timeout; not an input error or an empty claim) it posts one alert line to
+// an engine process failure or timeout, a crashed case of a batch (exit 4: the other runs of the
+// process are still stored); not an input error or an empty claim) it posts one alert line to
 // VERTEX_ALERT_POST_URL / VERTEX_ALERT_CHANNEL (optional), and one recovery line on the next good
 // cycle. Alert lines carry counts and error classes only, never the key or a payload. Research only:
 // the worker sends HTTP requests to Vertex and starts the engine process, nothing else. The key
 // is never printed.
 
 import { spawn } from "node:child_process";
-import { readFileSync, statSync } from "node:fs";
+import { accessSync, constants, readFileSync, statSync } from "node:fs";
 import { z } from "zod";
 
 import {
@@ -69,11 +70,10 @@ export const AGENT_KEY_WINDOW_MS = 60_000;
 export const REQUEST_BUDGET = AGENT_KEY_LIMIT / 4;
 /**
  * Quiet pause: two limiter windows plus a margin (125 s). The worker sends nothing for this long.
- * The other client of the shared key is the Autopilot tick (vertex-autopilot.timer:
- * OnUnitActiveSec=1min plus the run time, one request per tick). With one tick inside the pause,
- * the two gaps add up to 125 s, so one is over 60 s; with two ticks, the gap between them is over
- * 60 s. Either way the count resets. It depends on ticks being more than 60 s apart with one
- * request each; a separate worker key is the robust fix (the owner chose to reuse the Autopilot key).
+ * On QuantVPS the other every-minute clients of the shared key (vertex-autopilot.timer and
+ * vertex-flow.timer) align on OnCalendar=*-*-* *:*:00 (AccuracySec=1s) so restart-when-idle keeps
+ * a >35 s quiet window; a separate worker key remains the robust fix for the 60 s limiter window
+ * (the owner chose to reuse the Autopilot key).
  */
 export const QUIET_PAUSE_MS = 2 * AGENT_KEY_WINDOW_MS + 5000;
 /**
@@ -118,6 +118,12 @@ export const DELIVERY_MAX_BYTES = 900_000;
 const ALERT_AFTER_FAILURES = 3;
 /** Engine stderr kept for the worker log. */
 const STDERR_LOG_MAX = 2000;
+/** Exit status of `batch` when the document is complete and at least one case crashed. */
+const ENGINE_CRASH_STATUS = 4;
+/** Error text prefix of a run whose case crashed in Python (an unexpected exception). */
+const ENGINE_CRASH_PREFIX = "Nautilus engine crashed: ";
+/** Cycle failure class of a case crash; the infrastructure classes take precedence over it. */
+const CASE_CRASH_FAILURE = "case crash";
 
 export type CommandOutcome = Readonly<{
   code: number | null;
@@ -143,6 +149,8 @@ export type RunCommand = (
 ) => Promise<CommandOutcome>;
 
 export type NautilusWorkerIo = Readonly<{
+  /** Whether `path` resolves to an executable regular file (isExecutableFile). */
+  canExecute: (path: string) => boolean;
   env: Readonly<Record<string, string | undefined>>;
   post: (url: string, init: RequestInit) => Promise<Response>;
   runCommand: RunCommand;
@@ -248,6 +256,33 @@ export const fileAgeMs = (path: string): number | null => {
   } catch {
     return null;
   }
+};
+
+/** Whether `path` (following symlinks) is an executable regular file. */
+export const isExecutableFile = (path: string): boolean => {
+  try {
+    if (!statSync(path).isFile()) return false;
+    accessSync(path, constants.X_OK);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/** Thrown when the configured Nautilus Python binary is absent or not executable. */
+class MissingPythonError extends Error {
+  constructor(python: string) {
+    super(
+      `VERTEX_NAUTILUS_PYTHON (${python}) is missing or not executable; run infra/research-worker/setup-nautilus-venv.sh`
+    );
+    this.name = "MissingPythonError";
+  }
+}
+
+/** Refuses to claim or run when the configured Nautilus Python binary is absent or not executable. */
+const assertPythonExecutable = (config: Config, io: NautilusWorkerIo): void => {
+  if (!io.canExecute(config.python))
+    throw new MissingPythonError(config.python);
 };
 
 /** The restart lock: held by another process, free, or not known (with the reason). */
@@ -405,23 +440,23 @@ const readConfig = (env: NautilusWorkerIo["env"]): Config => {
   return {
     apiKey: required(env, "VERTEX_AGENT_API_KEY"),
     budget: { requests: 0 },
+    idleMaxMs,
+    idleMs,
+    origin: new URL(required(env, "VERTEX_ORIGIN")).origin,
     pauseFile: stateFileOf(
       env,
       "VERTEX_WORKER_PAUSE_FILE",
       "vertex-nautilus-worker.pause"
     ),
+    processes,
+    python: required(env, "VERTEX_NAUTILUS_PYTHON"),
+    quietPauseMs,
+    requestBudget,
     restartLock: stateFileOf(
       env,
       "VERTEX_WORKER_RESTART_LOCK",
       "vertex-web-restart.lock"
     ),
-    processes,
-    quietPauseMs,
-    requestBudget,
-    idleMaxMs,
-    idleMs,
-    origin: new URL(required(env, "VERTEX_ORIGIN")).origin,
-    python: required(env, "VERTEX_NAUTILUS_PYTHON"),
   };
 };
 
@@ -528,13 +563,16 @@ export const splitRuns = <T>(runs: readonly T[], parts: number): T[][] => {
 };
 
 /**
- * `batch - -` prints one result or input error per case and the process usage. A result is the
- * equity engine result or the options runner document (kind "options"); the API validates both.
+ * `batch - -` prints one entry per case and the process usage. An entry holds a result, an input
+ * error or a case crash (`crash`: an unexpected Python exception of that case; exit status 4). A
+ * result is the equity engine result or the options runner document (kind "options"); the API
+ * validates both.
  */
 const BatchOutputSchema = z.object({
   engine: z.string(),
   results: z.array(
     z.object({
+      crash: z.string().optional(),
       error: z.string().optional(),
       id: z.string(),
       result: z
@@ -594,7 +632,10 @@ const processFailure = (
 
 /**
  * Maps one engine process outcome to one completeMany item per run (exit 3: Nautilus missing). A
- * case's input error is that run's error and not a worker failure.
+ * case's input error is that run's error and not a worker failure. Exit 0 and exit 4 come with a
+ * complete document: a crashed case (exit 4) fails only its own run, the cycle counts as failed
+ * ("case crash", unless a missing entry makes it "engine output incomplete") and the stderr tail
+ * is kept as `detail`.
  */
 export const readBatchOutput = (
   outcome: CommandOutcome,
@@ -622,7 +663,10 @@ export const readBatchOutput = (
       detail
     );
   const parsed = BatchOutputSchema.safeParse(parseJson(outcome.stdout));
-  if (outcome.code !== 0 || !parsed.success)
+  if (
+    (outcome.code !== 0 && outcome.code !== ENGINE_CRASH_STATUS) ||
+    !parsed.success
+  )
     return processFailure(
       runs,
       `Nautilus engine failed (exit ${outcome.code})`,
@@ -638,8 +682,20 @@ export const readBatchOutput = (
     );
   const byId = new Map(results.map((entry) => [entry.id, entry]));
   let failure: string | null = null;
+  let crashed = false;
   const items = runs.map((run): BacktestRunEngineCompleteItem => {
     const entry = byId.get(run.id);
+    // A crash is checked first, so an entry that also held a result never counts as a success.
+    if (entry?.crash !== undefined) {
+      crashed = true;
+      return {
+        error: `${ENGINE_CRASH_PREFIX}${entry.crash}`.slice(
+          0,
+          BACKTEST_RUN_ENGINE_ERROR_MAX
+        ),
+        id: run.id,
+      };
+    }
     if (entry?.result !== undefined)
       return {
         engineRun: {
@@ -671,7 +727,12 @@ export const readBatchOutput = (
       id: run.id,
     };
   });
-  return { failure, items };
+  if (!crashed) return { failure, items };
+  return {
+    failure: failure ?? CASE_CRASH_FAILURE,
+    items,
+    ...(detail === "" ? {} : { detail }),
+  };
 };
 
 const messageOf = (error: unknown): string =>
@@ -847,11 +908,12 @@ const runPart = async (
   });
 };
 
-/** One claim cycle. Throws on an API error of claim. */
+/** One claim cycle. Throws when Python is missing or on an API error of claim. */
 const workOnce = async (
   config: Config,
   io: NautilusWorkerIo
 ): Promise<Cycle> => {
+  assertPythonExecutable(config, io);
   const { batch } = BacktestRunEngineClaimOutputSchema.parse(
     await call(config, io, "backtestRuns/engine/claim", {
       engine: BACKTEST_RUN_NAUTILUS_ENGINE,
@@ -888,20 +950,28 @@ const workOnce = async (
   const rejected = delivered.outcomes.some(
     (outcome) => outcome.error === "BAD_REQUEST"
   );
+  // A case crash names the cycle only when nothing else failed, so it never hides an outage.
+  const partFailures = outputs.flatMap((output) =>
+    output.failure === null ? [] : [output.failure]
+  );
   const failure =
     delivered.failure ??
-    outputs.find((output) => output.failure !== null)?.failure ??
-    (rejected ? "result rejected" : null);
+    partFailures.find((part) => part !== CASE_CRASH_FAILURE) ??
+    (rejected ? "result rejected" : null) ??
+    partFailures[0] ??
+    null;
   return { failure, found: true };
 };
 
-/** Class of a thrown cycle error for the alert line: the HTTP status or the error name. */
+/** Class of a thrown cycle error for the alert line: the HTTP status, missing python or error name. */
 const errorClass = (error: unknown): string =>
   error instanceof ApiError
     ? `HTTP ${error.status}`
-    : error instanceof Error
-      ? error.name
-      : "unknown error";
+    : error instanceof MissingPythonError
+      ? "missing python"
+      : error instanceof Error
+        ? error.name
+        : "unknown error";
 
 /** Posts one line to the optional chat endpoint ({channel, text}); never throws. */
 const postAlert = async (io: NautilusWorkerIo, text: string): Promise<void> => {
@@ -940,8 +1010,8 @@ const quiet = async (
 
 /** Failed cycles in a row and whether this incident was alerted. */
 interface AlertState {
-  failures: number;
   alerted: boolean;
+  failures: number;
 }
 
 /** One alert per incident (ALERT_AFTER_FAILURES failed cycles in a row), one recovery line after. */
@@ -1003,9 +1073,9 @@ const waitAfter = async (
 
 /** Whether the worker is paused, and which notes were already logged. */
 interface PauseState {
+  lockProblemLogged: boolean;
   paused: boolean;
   staleLogged: boolean;
-  lockProblemLogged: boolean;
 }
 
 /** The pause reason of the pause file, or null; logs a stale file once. */
@@ -1082,16 +1152,19 @@ export const runNautilusWorker = async (
   argv: readonly string[],
   io: NautilusWorkerIo
 ): Promise<number> => {
+  const once = argv.includes("--once");
   let config: Config;
   try {
     const unknown = argv.filter((arg) => arg !== "--once");
     if (unknown.length > 0) throw new Error(`Unknown argument ${unknown[0]}`);
     config = readConfig(io.env);
+    // In --once mode, fail immediately (even if paused); daemon mode checks before every claim
+    // inside the loop so a missing venv posts the 3-cycle alert and auto-recovers once created.
+    if (once) assertPythonExecutable(config, io);
   } catch (error) {
     io.stderr.write(`nautilus worker: ${messageOf(error)}\n`);
     return 1;
   }
-  const once = argv.includes("--once");
   const alerts: AlertState = { alerted: false, failures: 0 };
   const pause: PauseState = {
     lockProblemLogged: false,

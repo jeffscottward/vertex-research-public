@@ -6,12 +6,33 @@ x-bounded-logging: &bounded-logging
     max-size: "${DOCKER_LOG_MAX_SIZE:-10m}"
     max-file: "${DOCKER_LOG_MAX_FILE:-5}"
 
+# Every service sets mem_limit, memswap_limit (equal: no extra swap), cpus, pids_limit and
+# oom_score_adj. The dashboards have the highest OOM score; the gateway and the node the lowest.
 services:
   redis:
-    image: redis:7-alpine
+    # Pinned to the digest that ran live on 2026-11-29 (no version change). Change it on purpose only.
+    image: redis:7-alpine@sha256:6ab0b6e7381779332f97b8ca76193e45b0756f38d4c0dcda72dbb3c32061ab99
     restart: unless-stopped
+    mem_limit: 256m
+    memswap_limit: 256m
+    cpus: "0.5"
+    pids_limit: 128
+    oom_score_adj: 0
     logging: *bounded-logging
-    command: redis-server --appendonly yes
+    # Redis requires a password (card sec20-exec-node-db-hardening). REDIS_PASSWORD comes from the
+    # root .env (mode 0600); compose fails fast when it is missing. The password reaches redis-server
+    # on stdin, not on its command line. REDISCLI_AUTH lets redis-cli inside this container (the
+    # healthcheck, healthcheck.sh, status/collect.py) authenticate.
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD must be set in the runtime .env}
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?REDIS_PASSWORD must be set in the runtime .env}
+    command:
+      - sh
+      - -c
+      - |
+        exec docker-entrypoint.sh redis-server - --appendonly yes <<EOF
+        requirepass $$REDIS_PASSWORD
+        EOF
     volumes:
       - ${VERTEX_QUANT_HOST_ROOT:-.}/data/redis:/data
     healthcheck:
@@ -24,13 +45,20 @@ services:
       - prototype
 
   postgres:
-    image: postgres:16-alpine
+    # Pinned to the digest that ran live on 2026-11-29 (no version change). Change it on purpose only.
+    image: postgres:16-alpine@sha256:e013e867e712fec275706a6c51c966f0bb0c93cfa8f51000f85a15f9865a28cb
     restart: unless-stopped
+    mem_limit: 1g
+    memswap_limit: 1g
+    cpus: "1.0"
+    pids_limit: 256
+    oom_score_adj: 0
     logging: *bounded-logging
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-vertex_quant}
       POSTGRES_USER: ${POSTGRES_USER:-vertex_quant}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-vertex_quant_dev_only}
+      # No default: a missing secret fails fast (card sec20-exec-node-db-hardening).
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in the runtime .env}
       PGDATA: /var/lib/postgresql/data/pgdata
     volumes:
       - ${VERTEX_QUANT_HOST_ROOT:-.}/data/postgres:/var/lib/postgresql/data
@@ -46,8 +74,14 @@ services:
   # Dashboards default to loopback; use a private VPN/LAN address for
   # DASHBOARD_BIND_HOST only after host access is secured.
   uptime-kuma:
-    image: louislam/uptime-kuma:1
+    # Pinned to the digest that ran live on 2026-11-29 (no version change). Change it on purpose only.
+    image: louislam/uptime-kuma:1@sha256:3d632903e6af34139a37f18055c4f1bfd9b7205ae1138f1e5e8940ddc1d176f9
     restart: unless-stopped
+    mem_limit: 512m
+    memswap_limit: 512m
+    cpus: "0.5"
+    pids_limit: 256
+    oom_score_adj: 500
     logging: *bounded-logging
     ports:
       - "${DASHBOARD_BIND_HOST:-127.0.0.1}:${UPTIME_KUMA_PORT:-14001}:3001"
@@ -57,8 +91,14 @@ services:
       - prototype
 
   netdata:
-    image: netdata/netdata:stable
+    # Pinned to the digest that ran live on 2026-11-29 (no version change). Change it on purpose only.
+    image: netdata/netdata:stable@sha256:bcc822ec685dd7ee488e9f99b957f479b66301be04f13f346df692ad7de94151
     restart: unless-stopped
+    mem_limit: 1g
+    memswap_limit: 1g
+    cpus: "0.5"
+    pids_limit: 512
+    oom_score_adj: 500
     logging: *bounded-logging
     ports:
       - "${DASHBOARD_BIND_HOST:-127.0.0.1}:${NETDATA_PORT:-14002}:19999"
@@ -71,10 +111,17 @@ services:
 
   # Profile-gated so the default Phase 01 prototype never needs IBKR credentials.
   ib-gateway:
-    image: gnzsnz/ib-gateway
+    # Pinned to the digest of the image that runs live (10.53, built 2026-11-24). An unpinned tag let a
+    # pull move the gateway mid-session on 2026-11-25 (card ib-gateway-image-pin). Change it on purpose only.
+    image: gnzsnz/ib-gateway@sha256:3a2fe376a1bb8c77026e41246ec5655f766d58e33404a5df28ba31964198963d
     profiles:
       - ibkr
     restart: unless-stopped
+    mem_limit: 3g
+    memswap_limit: 3g
+    cpus: "2.0"
+    pids_limit: 2048
+    oom_score_adj: -500
     logging: *bounded-logging
     labels:
       com.ibkr-nautilus-exec-node.service: ib-gateway
@@ -87,6 +134,9 @@ services:
       READ_ONLY_API: "no"
       TWOFA_TIMEOUT_ACTION: restart
       AUTO_RESTART_TIME: ${AUTO_RESTART_TIME:-}
+      # IBC weekly cold restart (full login + 2FA push) on Sundays at this container-local (UTC) time.
+      # Owner 2026-11-16, card ibkr-weekly-cold-restart: the host .env sets 17:00 (12:00 ET winter, 13:00 ET summer).
+      TWS_COLD_RESTART: ${TWS_COLD_RESTART:-}
       VNC_SERVER_PASSWORD: ${VNC_SERVER_PASSWORD:-}
       TWS_SETTINGS_PATH: /home/ibgateway/Jts
     expose:
@@ -114,6 +164,11 @@ services:
     # owner arm record data/nautilus/ARMED lets it submit or cancel orders.
     # See docs/NAUTILUS_ARMING.md.
     restart: always
+    mem_limit: 1g
+    memswap_limit: 1g
+    cpus: "1.0"
+    pids_limit: 512
+    oom_score_adj: -500
     logging: *bounded-logging
     depends_on:
       redis:
@@ -130,8 +185,8 @@ services:
       I_UNDERSTAND_LIVE_TRADING_RISK: ${I_UNDERSTAND_LIVE_TRADING_RISK:-false}
       IBKR_ACCOUNT_ID: ${IBKR_ACCOUNT_ID:-}
       LIVE_TRADING_ACCOUNT_ALLOWLIST: ${LIVE_TRADING_ACCOUNT_ALLOWLIST:-}
-      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
-      POSTGRES_URL: ${POSTGRES_URL:-postgresql://vertex_quant:vertex_quant_dev_only@postgres:5432/vertex_quant}
+      REDIS_URL: redis://:${REDIS_PASSWORD:?REDIS_PASSWORD must be set in the runtime .env}@redis:6379/0
+      POSTGRES_URL: postgresql://vertex_quant:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in the runtime .env}@postgres:5432/vertex_quant
       NAUTILUS_CONFIG: ${NAUTILUS_CONFIG:-/app/nautilus/config/paper.yaml}
       NAUTILUS_LOG_DIR: /app/data/nautilus/logs
       NAUTILUS_HEALTH_FILE: /app/data/nautilus/health.json
@@ -210,6 +265,11 @@ services:
       dockerfile: watchdog/Dockerfile
     image: ibkr-nautilus-exec-node-watchdog:phase01
     restart: unless-stopped
+    mem_limit: 256m
+    memswap_limit: 256m
+    cpus: "0.5"
+    pids_limit: 128
+    oom_score_adj: 0
     logging: *bounded-logging
     depends_on:
       redis:
@@ -222,9 +282,6 @@ services:
       - no-new-privileges:true
     cap_drop:
       - ALL
-    labels:
-      com.ibkr-nautilus-exec-node.docker-socket: "read-write restart path"
-      com.ibkr-nautilus-exec-node.docker-socket-risk: "Docker socket grants host-level control; keep watchdog restart envs false unless explicitly approved"
     environment:
       TRADING_MODE: ${TRADING_MODE:-paper}
       ENABLE_LIVE_TRADING: ${ENABLE_LIVE_TRADING:-false}
@@ -233,6 +290,8 @@ services:
       LIVE_TRADING_ACCOUNT_ALLOWLIST: ${LIVE_TRADING_ACCOUNT_ALLOWLIST:-}
       NAUTILUS_RISK_ORDERS_ENABLED: ${NAUTILUS_RISK_ORDERS_ENABLED:-false}
       NAUTILUS_RISK_DRY_RUN: ${NAUTILUS_RISK_DRY_RUN:-false}
+      # Health readers run inside the container (compose healthcheck, docker exec).
+      WATCHDOG_HEALTH_HOST: 127.0.0.1
       WATCHDOG_HEALTH_PORT: ${WATCHDOG_HEALTH_PORT:-8081}
       WATCHDOG_CHECK_INTERVAL_SECONDS: ${WATCHDOG_CHECK_INTERVAL_SECONDS:-30}
       WATCHDOG_FAILURE_THRESHOLD: ${WATCHDOG_FAILURE_THRESHOLD:-3}
@@ -251,8 +310,8 @@ services:
       WATCHDOG_POSTGRES_CONTAINER: ${WATCHDOG_POSTGRES_CONTAINER:-postgres}
       WATCHDOG_NAUTILUS_CONTAINER: ${WATCHDOG_NAUTILUS_CONTAINER:-nautilus-trader}
       WATCHDOG_IB_GATEWAY_CONTAINER: ${WATCHDOG_IB_GATEWAY_CONTAINER:-ib-gateway}
-      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
-      POSTGRES_URL: ${POSTGRES_URL:-postgresql://vertex_quant:vertex_quant_dev_only@postgres:5432/vertex_quant}
+      REDIS_URL: redis://:${REDIS_PASSWORD:?REDIS_PASSWORD must be set in the runtime .env}@redis:6379/0
+      POSTGRES_URL: postgresql://vertex_quant:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in the runtime .env}@postgres:5432/vertex_quant
       NAUTILUS_HEALTH_URL: ${NAUTILUS_HEALTH_URL:-http://nautilus-trader:8080/health}
       IBKR_GATEWAY_ENABLED: ${IBKR_GATEWAY_ENABLED:-false}
       IBKR_HOST: ${IB_GATEWAY_HOST:-ib-gateway}
@@ -264,15 +323,8 @@ services:
     volumes:
       - ${VERTEX_QUANT_HOST_ROOT:-.}/data:/app/data
       - ${VERTEX_QUANT_HOST_ROOT:-.}/watchdog:/app/watchdog:ro
-      # Read/write Docker API access is required only when watchdog restart
-      # behavior is enabled; keep WATCHDOG_DOCKER_ENABLED and
-      # WATCHDOG_RESTART_ENABLED false for observation-only deployments.
-      - type: bind
-        source: /var/run/docker.sock
-        target: /var/run/docker.sock
-        read_only: false
-    expose:
-      - "8081"
+      # Watchdog restarts (WATCHDOG_DOCKER_ENABLED and WATCHDOG_RESTART_ENABLED) need the
+      # second compose file docker-compose.watchdog-docker.yml.
     healthcheck:
       test:
         - CMD
@@ -286,97 +338,6 @@ services:
     networks:
       - prototype
 
-  portfolio-ui:
-    build:
-      context: .
-      dockerfile: portfolio-ui/Dockerfile
-    image: ibkr-nautilus-exec-node-portfolio-ui:phase01
-    profiles:
-      - portfolio
-    restart: unless-stopped
-    logging: *bounded-logging
-    working_dir: /app/portfolio-ui
-    command: >
-      sh -lc "corepack enable &&
-      corepack prepare pnpm@10.12.4 --activate &&
-      pnpm install --frozen-lockfile &&
-      pnpm run build &&
-      node server.mjs"
-    environment:
-      HOST: 0.0.0.0
-      PORT: 4177
-      PORTFOLIO_AUTH_USERNAME: ${PORTFOLIO_AUTH_USERNAME:-}
-      PORTFOLIO_AUTH_PASSWORD: ${PORTFOLIO_AUTH_PASSWORD:-}
-      PORTFOLIO_IBKR_CLIENT_ID: ${PORTFOLIO_IBKR_CLIENT_ID:-31}
-      PORTFOLIO_CLOSE_IBKR_CLIENT_ID: ${PORTFOLIO_CLOSE_IBKR_CLIENT_ID:-52}
-      PORTFOLIO_OPEN_ORDERS_CLIENT_ID: ${PORTFOLIO_OPEN_ORDERS_CLIENT_ID:-}
-      IBKR_OPEN_ORDERS_CLIENT_ID: ${IBKR_OPEN_ORDERS_CLIENT_ID:-}
-      IBKR_CANCEL_ORDER_CLIENT_ID: ${IBKR_CANCEL_ORDER_CLIENT_ID:-}
-      PORTFOLIO_CLOSE_TIMEOUT_SECONDS: ${PORTFOLIO_CLOSE_TIMEOUT_SECONDS:-15}
-      PORTFOLIO_SNAPSHOT_PYTHON: ${PORTFOLIO_SNAPSHOT_PYTHON:-/opt/ibkr-snapshot-venv/bin/python3}
-      PORTFOLIO_SNAPSHOT_REFRESH_ON_LOAD: ${PORTFOLIO_SNAPSHOT_REFRESH_ON_LOAD:-true}
-      PORTFOLIO_SNAPSHOT_TIMEOUT_SECONDS: ${PORTFOLIO_SNAPSHOT_TIMEOUT_SECONDS:-20}
-      IBKR_ACCOUNT_ID: ${IBKR_ACCOUNT_ID:-}
-      IB_GATEWAY_HOST: ${IB_GATEWAY_HOST:-ib-gateway}
-      IB_GATEWAY_PORT: ${IB_GATEWAY_PORT:-4004}
-      IBKR_TRADING_MODE: ${IBKR_TRADING_MODE:-paper}
-      TRADING_MODE: ${TRADING_MODE:-paper}
-      ENABLE_LIVE_TRADING: ${ENABLE_LIVE_TRADING:-false}
-      I_UNDERSTAND_LIVE_TRADING_RISK: ${I_UNDERSTAND_LIVE_TRADING_RISK:-false}
-      LIVE_TRADING_ACCOUNT_ALLOWLIST: ${LIVE_TRADING_ACCOUNT_ALLOWLIST:-}
-      PORTFOLIO_ENABLE_LIVE_ORDER_CANCEL: ${PORTFOLIO_ENABLE_LIVE_ORDER_CANCEL:-false}
-      KILL_SWITCH_PATH: ${KILL_SWITCH_PATH:-./data/KILL_SWITCH}
-      VERTEX_QUANT_HOST_ROOT: ${VERTEX_QUANT_HOST_ROOT:-${PWD}}
-      IBKR_2FA_UI_NOTIFY_ENABLED: ${IBKR_2FA_UI_NOTIFY_ENABLED:-0}
-      # Owner contact for the 2FA notice: host config (IBKR_2FA_NOTIFY_EMAIL in the root .env), never committed.
-      IBKR_2FA_NOTIFY_EMAIL: ${IBKR_2FA_NOTIFY_EMAIL:-}
-    volumes:
-      - ${VERTEX_QUANT_HOST_ROOT:-.}:/app
-      # Docker socket lets the portfolio-ui server restart ib-gateway
-      # to trigger IBKR 2FA when the dashboard detects a disconnect.
-      - type: bind
-        source: /var/run/docker.sock
-        target: /var/run/docker.sock
-    expose:
-      - "4177"
-    healthcheck:
-      test:
-        - CMD
-        - node
-        - -e
-        - "require('net').connect(4177, '127.0.0.1').on('connect', () => process.exit(0)).on('error', () => process.exit(1))"
-      interval: 10s
-      timeout: 5s
-      retries: 6
-      start_period: 60s
-    networks:
-      - prototype
-
-  caddy:
-    image: caddy:2-alpine
-    profiles:
-      - portfolio
-    restart: unless-stopped
-    logging: *bounded-logging
-    depends_on:
-      portfolio-ui:
-        condition: service_healthy
-    env_file:
-      - .env
-    ports:
-      - "80:80"
-      - "443:443"
-    volumes:
-      - ${VERTEX_QUANT_HOST_ROOT:-.}/deploy/Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddy_data:/data
-      - caddy_config:/config
-    networks:
-      - prototype
-
 networks:
   prototype:
     driver: bridge
-
-volumes:
-  caddy_data:
-  caddy_config:

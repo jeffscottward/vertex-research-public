@@ -120,6 +120,12 @@ const memoryRules = (initial: SignalAlertRuleRecord[] = [], limit = 50) => {
     return next;
   };
   const repository: SignalAlertRepository = {
+    // The status page reads this count; no signal alert procedure does.
+    countActive: vi.fn(async () => ({
+      count: 0,
+      fireCount: 0,
+      newestAt: null,
+    })),
     create: vi.fn(async (input) => {
       if (rows.filter((row) => row.userId === input.userId).length >= limit)
         throw new SignalAlertLimitError();
@@ -799,6 +805,12 @@ describe("priceAlerts.signals", () => {
       "STORAGE_ERROR",
       503
     );
+    await expect(
+      clientFor({}).priceAlerts.signals.list({})
+    ).rejects.toMatchObject({
+      message:
+        "Signal alert storage is not configured on this server; nothing was saved. Set the database connection, then retry.",
+    });
   });
 });
 

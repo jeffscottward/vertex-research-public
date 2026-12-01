@@ -14,7 +14,8 @@ import {
   it,
   vi,
 } from "vitest";
-
+import { labFlowControl } from "../../lab/fixtures/flow.ts";
+import { labGreekHeatmap } from "../../lab/fixtures/market.ts";
 import {
   createBrowserOptionsAnalyticsGateway,
   type OptionsAnalyticsGateway,
@@ -47,15 +48,33 @@ afterEach(() => {
 });
 
 const render = async (
-  gateway: OptionsAnalyticsGateway | undefined,
-  symbol = "NVDA"
+  gateway:
+    | Partial<OptionsAnalyticsGateway>
+    | OptionsAnalyticsGateway
+    | undefined,
+  symbol = "NVDA",
+  wallDrift = false
 ): Promise<HTMLElement> => {
+  const resolved: OptionsAnalyticsGateway | undefined =
+    gateway === undefined
+      ? undefined
+      : {
+          greekHeatmap: vi.fn(() => new Promise<never>(() => undefined)),
+          ...gateway,
+          snapshot: gateway.snapshot ?? vi.fn(),
+        };
   host = document.createElement("div");
   document.body.append(host);
   const mounted = createRoot(host);
   root = mounted;
   await act(async () => {
-    mounted.render(<OptionsAnalyticsPanel gateway={gateway} symbol={symbol} />);
+    mounted.render(
+      <OptionsAnalyticsPanel
+        gateway={resolved}
+        symbol={symbol}
+        wallDrift={wallDrift}
+      />
+    );
   });
   return host;
 };
@@ -106,9 +125,18 @@ const context: OptionsAnalyticsOutput["context"] = {
     dailyMove: 3,
     flip: 98.684,
     flipMoves: -0.4,
+    kingNode: 90,
     putWall: 90,
     putWallMoves: -3.3,
   },
+  profile: [
+    { gex: -2_400_000, spot: 70.7 },
+    { gex: -950_000, spot: 88.0 },
+    { gex: -120_000, spot: 98.0 },
+    { gex: 420_000, spot: 101.0 },
+    { gex: 1_900_000, spot: 115.0 },
+    { gex: 3_100_000, spot: 131.3 },
+  ],
   regime: "positive",
   session: "morning",
 };
@@ -175,6 +203,62 @@ const fixture = (
   retryAfterSeconds: null,
   source: "quantdata",
   spot: 101,
+  strikeProfiles: {
+    flow: {
+      complete: true,
+      newestTradeAt: "2026-10-22T14:10:00.000Z",
+      offLadderTrades: 0,
+      oldestTradeAt: "2026-10-22T13:05:00.000Z",
+      source: "quantdata_page",
+      trades: 2,
+    },
+    strikes: [
+      {
+        bearishPremium: 0,
+        bullishPremium: 0,
+        callOpenInterest: 10,
+        callVolume: 0,
+        holderPayout: 320_000,
+        putOpenInterest: 500,
+        putVolume: 0,
+        strike: 90,
+        trades: 0,
+      },
+      {
+        bearishPremium: 250_000,
+        bullishPremium: 1_000_000,
+        callOpenInterest: 300,
+        callVolume: 200,
+        holderPayout: 25_000,
+        putOpenInterest: 300,
+        putVolume: 50,
+        strike: 100,
+        trades: 2,
+      },
+      {
+        bearishPremium: 0,
+        bullishPremium: 0,
+        callOpenInterest: 800,
+        callVolume: 0,
+        holderPayout: 635_000,
+        putOpenInterest: 0,
+        putVolume: 0,
+        strike: 120,
+        trades: 0,
+      },
+      {
+        bearishPremium: 0,
+        bullishPremium: 0,
+        callOpenInterest: 5,
+        callVolume: 0,
+        holderPayout: 1_740_000,
+        putOpenInterest: 5,
+        putVolume: 0,
+        strike: 130,
+        trades: 0,
+      },
+    ],
+  },
   symbol: "NVDA",
   volatility: {
     message: null,
@@ -202,6 +286,8 @@ describe("OptionsAnalyticsPanel", () => {
     expect(snapshot).toHaveBeenCalledWith({ flowHours: 24, symbol: "NVDA" });
     expect(view.textContent).toContain("Options analytics · NVDA");
     expect(view.textContent).toContain("spot 101");
+    // No wall x drift badge without wallDrift (operators) and a net drift ticker.
+    expect(view.querySelector("[data-wall-drift]")).toBeNull();
     expect(
       view.querySelectorAll("[data-term-structure] tbody tr")
     ).toHaveLength(2);
@@ -214,11 +300,46 @@ describe("OptionsAnalyticsPanel", () => {
       const item = view.querySelector(table)?.closest(".space-y-1");
       expect(item?.classList.contains("min-w-0")).toBe(true);
     }
+    const surface = [
+      ...view.querySelectorAll("[data-iv-surface] tbody td"),
+    ].slice(1);
+    expect(surface.map((cell) => cell.textContent)).toEqual([
+      "38.0%",
+      "no IV",
+      "25.0%",
+    ]);
+    expect(surface.map((cell) => cell.getAttribute("title"))).toEqual([
+      null,
+      "QuantData sent no IV for this point",
+      null,
+    ]);
+    const gexCells = [
+      ...view.querySelectorAll("[data-gex-table] tbody tr td:nth-child(4)"),
+    ];
+    expect(gexCells.map((cell) => cell.textContent)).toContain("not computed");
     expect(
-      view.querySelector("[data-iv-surface] tbody")?.textContent
-    ).toContain("—");
+      gexCells
+        .filter((cell) => cell.textContent === "not computed")
+        .map((cell) => cell.getAttribute("title"))
+    ).toEqual(["GEX needs option-chain IV and a spot price"]);
+    expect(gexCells.filter((cell) => cell.hasAttribute("title"))).toHaveLength(
+      1
+    );
+    expect(view.querySelector("[data-total-gex]")?.hasAttribute("title")).toBe(
+      false
+    );
+    expect(view.textContent).toContain("type not sent");
     expect(view.querySelector("[data-total-gex]")?.textContent).toBe("$3.40B");
     expect(view.querySelector("[data-spot-row]")?.textContent).toContain("100");
+    // The GEX table lists the highest strike first, like the strike profiles.
+    expect(
+      [
+        ...view.querySelectorAll("[data-gex-table] tbody tr td:first-child"),
+      ].map((cell) => cell.textContent)
+    ).toEqual(["130", "120", "100", "90"]);
+    expect(view.querySelector("[data-strike-profiles]")?.textContent).toContain(
+      "Strike profiles"
+    );
     expect(view.querySelector("[data-gex-table]")?.textContent).toContain(
       "-$2.50M"
     );
@@ -255,7 +376,21 @@ describe("OptionsAnalyticsPanel", () => {
     expect(
       chips.map((chip) => chip.getAttribute("data-tone")).slice(0, 3)
     ).toEqual(["neutral", "caution", "alert"]);
-    expect(chips[1]?.textContent).toBe("Caution: Label regimeValue regime");
+    // Tone is a visible word as well as a colour (WCAG 1.4.1); neutral chips have no badge.
+    const badge = (index: number) =>
+      chips[index]?.querySelector("[data-tone-badge]") ?? null;
+    const visibleText = (element: Element | null) =>
+      [...(element?.querySelectorAll("span:not(.sr-only)") ?? [])]
+        .map((span) => span.textContent)
+        .join("");
+    expect(badge(0)).toBeNull();
+    expect(visibleText(badge(1))).toBe("Caution");
+    expect(badge(1)?.getAttribute("data-status")).toBe("warning");
+    expect(visibleText(badge(2))).toBe("Check");
+    expect(badge(2)?.getAttribute("data-status")).toBe("destructive");
+    expect(chips[1]?.textContent).toBe(
+      "Status:CautionLabel regimeValue regime"
+    );
     expect(chips[1]?.className).toContain("border-warning-border");
     expect(chips[2]?.className).toContain("border-destructive-border");
     expect(
@@ -269,8 +404,17 @@ describe("OptionsAnalyticsPanel", () => {
     const level = (label: string) =>
       view.querySelector(`[data-gex-level="${label}"]`)?.textContent;
     expect(level("Gamma flip (est.)")).toBe("98.68");
-    expect(level("Call wall (largest +GEX)")).toBe("—");
-    return expect(level("Put wall (largest -GEX)")).toBe("90.00");
+    expect(level("Call wall (largest +GEX)")).toBe("no positive GEX");
+    expect(level("Put wall (largest -GEX)")).toBe("90.00");
+    const curve = view.querySelector("[data-gex-spot-curve]");
+    expect(curve?.getAttribute("data-gex-spot-curve-state")).toBe("ready");
+    expect(curve?.textContent).toContain("GEX vs hypothetical spot");
+    expect(curve?.querySelector("[data-gex-zero-line]")).not.toBeNull();
+    expect(curve?.querySelector("[data-gex-spot-marker]")).not.toBeNull();
+    expect(curve?.querySelector("[data-gex-flip-marker]")).not.toBeNull();
+    return expect(
+      curve?.querySelectorAll("[data-gex-spot-curve-table] tbody tr")
+    ).toHaveLength(6);
   });
 
   it("puts each skew point under the target column it was chosen for", async () => {
@@ -292,7 +436,117 @@ describe("OptionsAnalyticsPanel", () => {
         []),
     ].map((cell) => cell.textContent);
     // Columns: expiry, -40, -25, -10, +10, +25, +40.
-    expect(cells.slice(1, 4)).toEqual(["—", "31.0%", "36.0%"]);
+    expect(cells.slice(1, 4)).toEqual(["no contract", "31.0%", "36.0%"]);
+    const titles = [
+      ...(view.querySelector("[data-skew] tbody tr")?.querySelectorAll("td") ??
+        []),
+    ].map((cell) => cell.getAttribute("title"));
+    expect(titles.slice(1, 4)).toEqual([
+      "No contract at this delta for this expiry",
+      "Contract delta -17",
+      "Contract delta -10",
+    ]);
+  });
+
+  it("names each GEX level that has no value, by its cause", async () => {
+    const base = fixture();
+    const noLevels = {
+      ...base.context,
+      levels: {
+        ...base.context.levels,
+        callWall: null,
+        flip: null,
+        kingNode: null,
+        putWall: null,
+      },
+    };
+    const level = (view: HTMLElement, label: string) =>
+      view.querySelector(`[data-gex-level="${label}"]`)?.textContent;
+    let view = await render({
+      snapshot: async () => fixture({ context: noLevels }),
+    });
+    expect(level(view, "Gamma flip (est.)")).toBe("no zero crossing");
+    expect(level(view, "Call wall (largest +GEX)")).toBe("no positive GEX");
+    expect(level(view, "Put wall (largest -GEX)")).toBe("no negative GEX");
+    expect(level(view, "King node (largest |GEX|)")).toBe("no non-zero GEX");
+    act(() => root?.unmount());
+    view = await render({
+      snapshot: async () =>
+        fixture({
+          context: noLevels,
+          exposure: { ...base.exposure, totalGex: null },
+        }),
+    });
+    expect(level(view, "Gamma flip (est.)")).toBe("not computed");
+    expect(level(view, "Call wall (largest +GEX)")).toBe("not computed");
+    expect(level(view, "Put wall (largest -GEX)")).toBe("not computed");
+    expect(level(view, "King node (largest |GEX|)")).toBe("not computed");
+    act(() => root?.unmount());
+    // Total GEX computed, but no front ATM IV: the server computes no level at all.
+    view = await render({
+      snapshot: async () =>
+        fixture({
+          context: {
+            ...noLevels,
+            levels: { ...noLevels.levels, dailyMove: null },
+          },
+        }),
+    });
+    expect(level(view, "Gamma flip (est.)")).toBe("not computed");
+    expect(level(view, "Call wall (largest +GEX)")).toBe("not computed");
+    expect(level(view, "Put wall (largest -GEX)")).toBe("not computed");
+    act(() => root?.unmount());
+    // Empty profile names why for missing strikes and missing front ATM IV.
+    view = await render({
+      snapshot: async () =>
+        fixture({
+          context: { ...noLevels, profile: [] },
+          exposure: { ...base.exposure, strikes: [] },
+        }),
+    });
+    expect(
+      view.querySelector("[data-gex-spot-curve] [role='status']")?.textContent
+    ).toContain("no strike open interest");
+    act(() => root?.unmount());
+    view = await render({
+      snapshot: async () =>
+        fixture({
+          context: {
+            ...noLevels,
+            levels: { ...noLevels.levels, dailyMove: null },
+            profile: [],
+          },
+          exposure: { ...base.exposure, gexExpiry: null },
+        }),
+    });
+    expect(
+      view.querySelector("[data-gex-spot-curve] [role='status']")?.textContent
+    ).toContain("no option chain rows");
+    act(() => root?.unmount());
+    view = await render({
+      snapshot: async () =>
+        fixture({
+          context: {
+            ...noLevels,
+            levels: { ...noLevels.levels, dailyMove: null },
+            profile: [],
+          },
+        }),
+    });
+    expect(
+      view.querySelector("[data-gex-spot-curve] [role='status']")?.textContent
+    ).toContain("no front ATM IV");
+    act(() => root?.unmount());
+    view = await render({
+      snapshot: async () =>
+        fixture({
+          context: { ...noLevels, profile: [] },
+          spot: 0,
+        }),
+    });
+    expect(
+      view.querySelector("[data-gex-spot-curve] [role='status']")?.textContent
+    ).toContain("spot price was not received");
   });
 
   it("changes the flow window, refreshes and drops stale responses", async () => {
@@ -324,7 +578,9 @@ describe("OptionsAnalyticsPanel", () => {
     await act(async () => {
       release(fixture({ symbol: "STALE" }));
     });
-    expect(view.textContent).toContain("spot —");
+    expect(view.textContent).toContain(
+      "· spot not received from QuantData · received 15:00:00 UTC"
+    );
     await act(async () => {
       view.querySelector("button")?.click();
     });
@@ -332,15 +588,83 @@ describe("OptionsAnalyticsPanel", () => {
     return expect(view.querySelector("[data-spot-row]")).toBeNull();
   });
 
+  it("reads the heatmap once per snapshot load and keeps the selected heatmap tab", async () => {
+    const greekHeatmap = vi.fn(async () => labGreekHeatmap("NVDA"));
+    const snapshot = vi.fn(async () => fixture());
+    const view = await render({ greekHeatmap, snapshot });
+    const tab = (id: string) =>
+      view.querySelector<HTMLButtonElement>(`[data-heatmap-tab="${id}"]`);
+    expect(greekHeatmap).toHaveBeenCalledTimes(1);
+    expect(tab("gex")?.getAttribute("aria-selected")).toBe("true");
+    await act(async () => {
+      tab("vex")?.click();
+    });
+    expect(tab("vex")?.getAttribute("aria-selected")).toBe("true");
+
+    const refresh = [...view.querySelectorAll("button")].find(
+      (button) => button.textContent === "Refresh"
+    );
+    await act(async () => {
+      refresh?.click();
+    });
+    expect(snapshot).toHaveBeenCalledTimes(2);
+    expect(greekHeatmap).toHaveBeenCalledTimes(2);
+    return expect(tab("vex")?.getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("asks for the heatmap of a new symbol only after the snapshot of that symbol answered", async () => {
+    let release: (value: OptionsAnalyticsOutput) => void = () => undefined;
+    const greekHeatmap = vi.fn(async (input: { symbol: string }) =>
+      labGreekHeatmap(input.symbol)
+    );
+    const snapshot = vi
+      .fn<(input: OptionsAnalyticsInput) => Promise<OptionsAnalyticsOutput>>()
+      .mockResolvedValueOnce(fixture())
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            release = resolve;
+          })
+      );
+    const view = await render({ greekHeatmap, snapshot });
+    expect(greekHeatmap.mock.calls).toEqual([[{ symbol: "NVDA" }]]);
+
+    // The symbol changes while the NVDA snapshot is on screen and the AAPL snapshot is pending.
+    await act(async () => {
+      root?.render(
+        <OptionsAnalyticsPanel
+          gateway={{ greekHeatmap, snapshot }}
+          symbol="AAPL"
+        />
+      );
+    });
+    expect(snapshot).toHaveBeenLastCalledWith({
+      flowHours: 24,
+      symbol: "AAPL",
+    });
+    expect(greekHeatmap.mock.calls).toEqual([[{ symbol: "NVDA" }]]);
+
+    await act(async () => {
+      release(fixture({ symbol: "AAPL" }));
+    });
+    expect(greekHeatmap.mock.calls).toEqual([
+      [{ symbol: "NVDA" }],
+      [{ symbol: "AAPL" }],
+    ]);
+    return expect(
+      view.querySelector("[data-greek-heatmap]")?.getAttribute("data-symbol")
+    ).toBe("AAPL");
+  });
+
   it("shows section messages, rate limits and errors", async () => {
     const empty = fixture({
-      rateLimited: true,
       exposure: {
         ...fixture().exposure,
         gexExpiry: null,
         maxPain: null,
         totalGex: null,
       },
+      rateLimited: true,
       retryAfterSeconds: null,
       volatility: {
         ...fixture().volatility,
@@ -352,7 +676,14 @@ describe("OptionsAnalyticsPanel", () => {
     expect(view.textContent).toContain("retry in about 60 s");
     expect(view.textContent).toContain("No IV.");
     expect(view.querySelector("[data-term-structure]")).toBeNull();
-    expect(view.querySelector("[data-total-gex]")?.textContent).toBe("—");
+    expect(view.querySelector("[data-total-gex]")?.textContent).toBe(
+      "not computed"
+    );
+    expect(view.querySelector("[data-total-gex]")?.getAttribute("title")).toBe(
+      "GEX needs option-chain IV and a spot price"
+    );
+    expect(view.textContent).toContain("no open interest");
+    expect(view.textContent).toContain("no IV expiry");
     act(() => root?.unmount());
     view = await render({
       snapshot: async () => {
@@ -387,7 +718,7 @@ describe("OptionsAnalyticsPanel", () => {
               fail = reject;
             })
           : Promise.resolve(
-              fixture({ retryAfterSeconds: 9, rateLimited: true })
+              fixture({ rateLimited: true, retryAfterSeconds: 9 })
             );
       },
     });
@@ -403,6 +734,50 @@ describe("OptionsAnalyticsPanel", () => {
     return expect(view.textContent).toContain("retry in about 9 s");
   });
 
+  it("renders unavailable QuantData HTTP 401/403 sections as role=alert with owner credential rotation notice", async () => {
+    const view = await render({
+      snapshot: async () =>
+        fixture({
+          flow: {
+            ...fixture().flow,
+            message:
+              "QuantData orderFlow: HTTP 401 (authentication failed — check QUANTDATA_API_KEY).",
+            status: "unavailable",
+          },
+          volatility: {
+            ...fixture().volatility,
+            message: "QuantData termStructure: HTTP 503.",
+            status: "unavailable",
+          },
+        }),
+    });
+    const authAlert = view.querySelector("[data-auth-error]");
+    expect(authAlert?.getAttribute("role")).toBe("alert");
+    expect(authAlert?.textContent).toContain("HTTP 401");
+    expect(authAlert?.textContent).toContain(
+      "Owner action required: rotate the upstream provider credential"
+    );
+    const alerts = [...view.querySelectorAll('[role="alert"]')];
+    expect(alerts.some((el) => el.textContent?.includes("HTTP 503"))).toBe(
+      true
+    );
+  });
+
+  it("shows the wall x drift read for an operator on a net drift ticker", async () => {
+    const flowControl = vi.fn(async () => labFlowControl("sp500"));
+    const view = await render(
+      { flowControl, snapshot: async () => ({ ...fixture(), symbol: "SPY" }) },
+      "SPY",
+      true
+    );
+    expect(flowControl).toHaveBeenCalledWith({ group: "sp500" });
+    expect(
+      view
+        .querySelector("[data-wall-drift]")
+        ?.getAttribute("data-wall-drift-ticker")
+    ).toBe("SPY");
+  });
+
   it("uses the browser gateway by default", async () => {
     const fetchSpy = vi
       .spyOn(globalThis, "fetch")
@@ -414,8 +789,61 @@ describe("OptionsAnalyticsPanel", () => {
     expect(fetchSpy).toHaveBeenCalled();
     const gateway = createBrowserOptionsAnalyticsGateway();
     await gateway.snapshot({ symbol: "SPY" }).catch(() => undefined);
-    await gateway.snapshot({ symbol: "SPY" }).catch(() => undefined);
+    await gateway.flowControl?.({ group: "sp500" }).catch(() => undefined);
     expect(fetchSpy.mock.calls.length).toBeGreaterThanOrEqual(3);
+    expect(
+      fetchSpy.mock.calls.some(([request]) =>
+        String(request instanceof Request ? request.url : request).endsWith(
+          "/flow/control"
+        )
+      )
+    ).toBe(true);
     return expect(view.textContent).toContain("Options analytics");
+  });
+
+  it("reports loading, ready, and error states via onReport", async () => {
+    const reports: string[] = [];
+    const onReport = (report: { type: string }) => {
+      reports.push(report.type);
+    };
+    const host = document.createElement("div");
+    document.body.append(host);
+    const localRoot = createRoot(host);
+    await act(async () =>
+      localRoot.render(
+        <OptionsAnalyticsPanel
+          gateway={{
+            greekHeatmap: () => new Promise<never>(() => undefined),
+            snapshot: async () => fixture(),
+          }}
+          onReport={onReport}
+          symbol="SPY"
+        />
+      )
+    );
+    await act(async () => Promise.resolve());
+    expect(reports).toEqual(["loading", "ready"]);
+    act(() => localRoot.unmount());
+
+    const errorReports: string[] = [];
+    const errRoot = createRoot(host);
+    await act(async () =>
+      errRoot.render(
+        <OptionsAnalyticsPanel
+          gateway={{
+            greekHeatmap: () => new Promise<never>(() => undefined),
+            snapshot: async () => {
+              throw new Error("down");
+            },
+          }}
+          onReport={(report) => errorReports.push(report.type)}
+          symbol="SPY"
+        />
+      )
+    );
+    await act(async () => Promise.resolve());
+    expect(errorReports).toEqual(["loading", "error"]);
+    act(() => errRoot.unmount());
+    host.remove();
   });
 });

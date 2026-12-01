@@ -526,9 +526,10 @@ const harness = () => {
   const listExecutionProjections = vi.fn<
     VertexStore["listExecutionProjections"]
   >(async () => ({ items: [], nextCursor: null }));
-  const getPortfolioSnapshot = vi.fn<VertexStore["getPortfolioSnapshot"]>(
-    async () => null
-  );
+  const getPortfolioRead = vi.fn<VertexStore["getPortfolioRead"]>(async () => ({
+    snapshot: null,
+    streamRegistered: true,
+  }));
   const getContinuity = vi.fn<VertexStore["getContinuity"]>(async () => null);
   const getManifest = vi.fn<VertexArtifactStorage["getManifest"]>(
     async (input) => {
@@ -559,7 +560,7 @@ const harness = () => {
     listScopeReviews,
     listPaperAdmissions,
     listExecutionProjections,
-    getPortfolioSnapshot,
+    getPortfolioRead,
     getContinuity,
     recordImmutable: mutate,
     recordReview: mutate,
@@ -586,7 +587,7 @@ const harness = () => {
     listScopeReviews,
     listPaperAdmissions,
     listExecutionProjections,
-    getPortfolioSnapshot,
+    getPortfolioRead,
     getContinuity,
     getManifest,
     storage,
@@ -684,7 +685,7 @@ describe("experience read capability and authorization gates", () => {
         h.listScopeReviews,
         h.listPaperAdmissions,
         h.listExecutionProjections,
-        h.getPortfolioSnapshot,
+        h.getPortfolioRead,
         h.getContinuity,
         h.getManifest,
         h.readStatus,
@@ -720,12 +721,13 @@ describe("experience read capability and authorization gates", () => {
     h.listArtifacts.mockRejectedValueOnce(new Error("private provider secret"));
     await expect(h.service.agents(principal, pageInput)).rejects.toMatchObject({
       code: "SERVICE_UNAVAILABLE",
-      message: "Vertex capability unavailable",
+      message:
+        "Vertex capability request failed: the service is not configured, the request was cancelled, or its store did not answer. Reload to check whether any change was saved, then retry.",
     });
     const controller = new AbortController();
-    h.getPortfolioSnapshot.mockImplementationOnce(async () => {
+    h.getPortfolioRead.mockImplementationOnce(async () => {
       controller.abort();
-      return null;
+      return { snapshot: null, streamRegistered: true };
     });
     return await expect(
       createVertexExperienceReads({
@@ -826,6 +828,8 @@ describe("authorized scopes and non-authoritative observations", () => {
     expect(await h.service.portfolio(principal, scope)).toEqual({
       status: "unavailable",
       reason: "not-found",
+      state: "not-yet-received",
+      checkedAt: NOW,
       executionAuthorized: false,
     });
     expect(
@@ -833,9 +837,27 @@ describe("authorized scopes and non-authoritative observations", () => {
     ).toEqual({
       status: "unavailable",
       reason: "not-found",
+      state: "not-yet-received",
+      checkedAt: NOW,
       executionAuthorized: false,
     });
-    h.getPortfolioSnapshot.mockResolvedValueOnce(portfolio);
+    // No projection stream at all is a different state from a stream that
+    // has not sent a snapshot yet.
+    h.getPortfolioRead.mockResolvedValueOnce({
+      snapshot: null,
+      streamRegistered: false,
+    });
+    expect(await h.service.portfolio(principal, scope)).toEqual({
+      status: "unavailable",
+      reason: "not-configured",
+      checkedAt: NOW,
+      executionAuthorized: false,
+    });
+    expect(h.getPortfolioRead.mock.lastCall?.[1]).toEqual(scope);
+    h.getPortfolioRead.mockResolvedValueOnce({
+      snapshot: portfolio,
+      streamRegistered: true,
+    });
     expect(await h.service.portfolio(principal, scope)).toEqual({
       status: "available",
       snapshot: portfolio,
@@ -845,12 +867,33 @@ describe("authorized scopes and non-authoritative observations", () => {
       await h.service.continuity(principal, { ...scope, streamId: "stream-1" })
     ).toEqual({ status: "available", continuity });
   });
+  it("does not carry the portfolio's not-yet-received state into inbox continuity", async () => {
+    const h = harness();
+    // A registered stream without a snapshot: the portfolio proves not-yet-received.
+    h.getPortfolioRead.mockResolvedValueOnce({
+      snapshot: null,
+      streamRegistered: true,
+    });
+    const page = await h.service.inbox(principal, pageInput);
+    expect(page.continuity).toEqual({
+      status: "unavailable",
+      reason: "not-found",
+      checkedAt: NOW,
+      executionAuthorized: false,
+    });
+    expect(page.continuity).not.toHaveProperty("state");
+    // No stream id is known, so no continuity head was read.
+    expect(h.getContinuity).not.toHaveBeenCalled();
+  });
   it("rejects cross-scope snapshots and mismatched stream identities", async () => {
     const h = harness();
-    h.getPortfolioSnapshot.mockResolvedValueOnce({
-      ...portfolio,
-      accountAlias: "foreign",
-      continuity: { ...continuity, accountAlias: "foreign" },
+    h.getPortfolioRead.mockResolvedValueOnce({
+      snapshot: {
+        ...portfolio,
+        accountAlias: "foreign",
+        continuity: { ...continuity, accountAlias: "foreign" },
+      },
+      streamRegistered: true,
     });
     await expect(h.service.portfolio(principal, scope)).rejects.toMatchObject({
       code: "INVALID_SOURCE",

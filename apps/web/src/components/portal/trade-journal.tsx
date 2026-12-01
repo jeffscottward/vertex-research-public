@@ -32,10 +32,7 @@ import { useState } from "react";
 
 import { TickerLink } from "../ticker-link.tsx";
 import { OperatorAccessRequired } from "./agent-ops-client.tsx";
-import {
-  describePortfolioMonitorFailure,
-  type PortfolioMonitorFailureKind,
-} from "./portfolio-monitor-client.ts";
+import { type ApiFailureKind, describeApiFailure } from "./api-failure.ts";
 import { accountDataWithheld } from "./portfolio-monitor-model.ts";
 import { CumulativeRealizedChart } from "./trade-journal-chart.tsx";
 import {
@@ -47,14 +44,17 @@ import {
 import {
   chronologicalFills,
   cumulativeRealized,
+  formatExecutionRealized,
   formatMoney,
   formatNumber,
   formatPercent,
   formatSignedMoney,
   journalKpis,
-  latestExecutions,
   journalSymbolRows,
   journalTime,
+  latestExecutions,
+  NO_LOSING_TRADES,
+  NO_WINNING_TRADES,
   pnlTextClass,
   sideLabel,
 } from "./trade-journal-model.ts";
@@ -63,7 +63,7 @@ export const JOURNAL_WINDOW_NOTICE =
   "IBKR only returns the current execution window (fills since the gateway's last reset, usually the current session). Older fills are not shown, so every total here covers this window only.";
 
 const FAILURE_COPY: Readonly<
-  Record<Exclude<PortfolioMonitorFailureKind, "forbidden">, string>
+  Record<Exclude<ApiFailureKind, "forbidden">, string>
 > = Object.freeze({
   error: "The journal could not load.",
   "not-configured":
@@ -73,11 +73,20 @@ const FAILURE_COPY: Readonly<
     "The IBKR snapshot service or IB Gateway did not answer. Try again shortly.",
 });
 
+const FAILURE_TITLE: Readonly<
+  Record<Exclude<ApiFailureKind, "forbidden">, string>
+> = Object.freeze({
+  error: "Journal request failed",
+  "not-configured": "Not configured",
+  unauthorized: "Session expired",
+  unavailable: "IBKR snapshot service or IB Gateway did not return data",
+});
+
 const JournalFailure = ({
   kind,
   detail,
 }: Readonly<{
-  kind: Exclude<PortfolioMonitorFailureKind, "forbidden">;
+  kind: Exclude<ApiFailureKind, "forbidden">;
   detail: string | null;
 }>) => (
   <div
@@ -85,9 +94,7 @@ const JournalFailure = ({
     data-journal-failure={kind}
     role="status"
   >
-    <p className="font-medium text-sm">
-      {kind === "not-configured" ? "Not configured" : "Journal unavailable"}
-    </p>
+    <p className="font-medium text-sm">{FAILURE_TITLE[kind]}</p>
     <p className="text-muted-foreground text-sm">{FAILURE_COPY[kind]}</p>
     {detail === null ? null : (
       <p className="font-mono text-muted-foreground text-xs">{detail}</p>
@@ -129,7 +136,7 @@ const JournalKpiRow = ({
         label="Avg win"
         value={
           <span className={pnlTextClass(kpis.avgWin)}>
-            {formatSignedMoney(kpis.avgWin)}
+            {formatSignedMoney(kpis.avgWin, NO_WINNING_TRADES)}
           </span>
         }
       />
@@ -137,7 +144,7 @@ const JournalKpiRow = ({
         label="Avg loss"
         value={
           <span className={pnlTextClass(kpis.avgLoss)}>
-            {formatSignedMoney(kpis.avgLoss)}
+            {formatSignedMoney(kpis.avgLoss, NO_LOSING_TRADES)}
           </span>
         }
       />
@@ -231,7 +238,7 @@ const FillTable = ({
             <TableCell numeric>{formatMoney(execution.price)}</TableCell>
             <TableCell numeric>{formatMoney(execution.commission)}</TableCell>
             <TableCell className={pnlTextClass(execution.realized)} numeric>
-              {formatSignedMoney(execution.realized)}
+              {formatExecutionRealized(execution)}
             </TableCell>
             <TableCell>{execution.exchange}</TableCell>
           </TableRow>
@@ -254,7 +261,7 @@ const JournalStatusLine = ({
     {withheld ??
       `Gateway connected · ${
         status.dataAsOf === null
-          ? "IBKR has sent no data time yet"
+          ? "No IBKR data received since the gateway connected"
           : `data as of ${status.dataAsOf}`
       }`}
   </p>
@@ -360,7 +367,7 @@ export const TradeJournal = ({ source, load: supplied }: TradeJournalProps) => {
         </div>
       );
     if (state.type === "error") {
-      const failure = describePortfolioMonitorFailure(state.error);
+      const failure = describeApiFailure(state.error);
       if (failure.kind === "forbidden")
         return <OperatorAccessRequired feature="ibkr-monitor" />;
       return (

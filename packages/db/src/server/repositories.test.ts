@@ -1110,11 +1110,13 @@ describe("feature item mutation repository", () => {
       "marketBars",
       "marketDailySeries",
       "openbb",
+      "openbbFreshness",
       "backtestRuns",
       "forwardDrift",
       "agentModelRuns",
       "academyAudit",
       "nautilusArmAudit",
+      "jevVerdictLog",
       "orderIntents",
       "strategyDefinitions",
       "assistantActions",
@@ -1122,6 +1124,7 @@ describe("feature item mutation repository", () => {
       "priceAlerts",
       "signalAlerts",
       "researchReports",
+      "sectorBreadth",
       "sectorRotation",
       "clickLog",
       "semanticLayer",
@@ -1129,6 +1132,9 @@ describe("feature item mutation repository", () => {
       "goLiveDrafts",
       "leveragedEtfUniverse",
       "marketNotes",
+      "researchScreen",
+      "optionChainSnapshots",
+      "paperOrders",
     ]);
     return expect(repositories.generated).toEqual({});
   });

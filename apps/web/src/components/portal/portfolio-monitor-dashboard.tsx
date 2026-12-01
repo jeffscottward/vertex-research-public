@@ -7,11 +7,15 @@ import {
   OPERATOR_PORTAL_ROUTE_PATHS,
   PORTAL_SIDEBAR_GROUPS,
 } from "../../lib/navigation.ts";
+import type { DashboardSummaryFailure } from "../../features/dashboard/view-model.ts";
 import { AccountGlance, type AccountGlanceProps } from "./account-glance.tsx";
 import { OperatorAccessRequired } from "./agent-ops-client.tsx";
 import {
   MissionControl,
   type MissionControlProps,
+  SummaryFailureNote,
+  type SummaryState,
+  summaryFailureSentence,
 } from "./mission-control.tsx";
 
 /** Sidebar pages a non-operator can open, except Mission control itself. */
@@ -25,18 +29,27 @@ export const memberDestinations = () => {
   );
 };
 
+// Summary state as the member view reads it: the same shape as MissionControl's.
+type MemberSummaryState = SummaryState;
+
+const MEMBER_STILL_WORKS = "The pages below still open.";
+
+// One sentence: state, cause and time (UTC), and what to do. Pages below open either way.
+export const summaryFailureText = (
+  failure: DashboardSummaryFailure | undefined
+): string => summaryFailureSentence(failure, MEMBER_STILL_WORKS);
+
 // Non-operator landing: no operator-only request is sent, so no 403s.
 const MemberMissionControl = ({
   summaryState,
 }: {
-  readonly summaryState: MissionControlProps["summaryState"] | undefined;
+  readonly summaryState: MemberSummaryState | undefined;
 }) => (
   <div className="space-y-4" data-dashboard-view="member">
-    {summaryState?.type === "error" ? (
-      <p className="text-muted-foreground text-xs" role="note">
-        Workspace session summary unavailable.
-      </p>
-    ) : null}
+    <SummaryFailureNote
+      stillWorks={MEMBER_STILL_WORKS}
+      summaryState={summaryState}
+    />
     <OperatorAccessRequired feature="mission-control" />
     <section aria-labelledby="member-destinations" className="space-y-2">
       <h2 className="font-medium text-base" id="member-destinations">
@@ -65,10 +78,12 @@ const MemberMissionControl = ({
 
 // Agent work keeps the MissionControl props (gateway, summaryState); `account` goes to the
 // account glance card.
-export interface DashboardViewsProps extends MissionControlProps {
+export interface DashboardViewsProps
+  extends Omit<MissionControlProps, "summaryState"> {
   readonly account?: AccountGlanceProps;
   /** From the server session. Only operators get the account card and agent work. */
   readonly operator?: boolean;
+  readonly summaryState?: MemberSummaryState;
 }
 
 // Mission control: operators get the read-only IBKR account card (same reader as /portfolio)

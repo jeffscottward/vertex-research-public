@@ -38,9 +38,9 @@ import {
   canSendApproved,
   currentSizingText,
   decisionAftermathText,
-  dialogClosedText,
   decisionFailure,
   decisionText,
+  dialogClosedText,
   draftStateText,
   draftsTitle,
   EXIT_GROUP_TITLE,
@@ -87,7 +87,7 @@ import {
   SEND_APPROVED_SENTENCE,
   safeHttpsUrl,
   sendOutcomeText,
-  sendStateText,
+  sendLines,
   sendSummaryRows,
   sleeveRow,
   staleDialogNotice,
@@ -398,6 +398,30 @@ const TextList = ({
 const draftName = (draft: GoLiveDraftOutput): string =>
   `${draft.symbol} ${expiryDate(draft.expiry)}`;
 
+/** Where the send of an approved entry stands, with what the server adds to it. */
+const SendField = ({
+  readAt,
+  send,
+  sendDetail,
+}: Readonly<{
+  /** The server's clock at the queue read. */
+  readAt: Date;
+  send: NonNullable<GoLiveDraftOutput["send"]>;
+  sendDetail: GoLiveDraftOutput["sendDetail"];
+}>) => {
+  const lines = sendLines({ send, sendDetail }, readAt);
+  return (
+    <Field label="Send">
+      <span data-golive-send-state={send}>{lines.state}</span>
+      {lines.detail === null ? null : (
+        <span className="block" data-golive-send-detail="">
+          {lines.detail}
+        </span>
+      )}
+    </Field>
+  );
+};
+
 const DraftActions = ({
   busy,
   context,
@@ -486,7 +510,7 @@ const DraftRow = ({
   const titleId = useId();
   const preCheck = preCheckView(draft.preCheck);
   const decided = decisionText(draft);
-  const approved = approvedOrderView(draft);
+  const approved = approvedOrderView(draft, context);
   // The stored order the owner may send again; null when the row offers no send.
   const sendable =
     canDecide && canSendApproved(draft) ? draft.approvedOrder : null;
@@ -497,6 +521,7 @@ const DraftRow = ({
         className="space-y-3 rounded-md border border-border p-3"
         data-golive-draft={draft.id}
         data-golive-draft-state={draft.state}
+        id={`draft-${draft.id}`}
         // Focus lands here when a decision removed the button that opened the dialog.
         tabIndex={-1}
       >
@@ -521,9 +546,13 @@ const DraftRow = ({
           </Field>
           {approved === null ? (
             <>
-              <Field label="Limit">{limitText(draft.sizing)}</Field>
-              <Field label="Quantity">{quantityText(draft.sizing)}</Field>
-              <Field label="Max loss">{maxLossText(draft.sizing)}</Field>
+              <Field label="Limit">{limitText(draft.sizing, context)}</Field>
+              <Field label="Quantity">
+                {quantityText(draft.sizing, context)}
+              </Field>
+              <Field label="Max loss">
+                {maxLossText(draft.sizing, context)}
+              </Field>
             </>
           ) : (
             <>
@@ -547,7 +576,7 @@ const DraftRow = ({
               </Field>
               <Field label={CURRENT_SIZING_LABEL}>
                 <span data-golive-current-sizing="">
-                  {currentSizingText(draft.sizing)}
+                  {currentSizingText(draft.sizing, context)}
                 </span>
               </Field>
             </>
@@ -582,11 +611,11 @@ const DraftRow = ({
           </Field>
           {decided === null ? null : <Field label="Decision">{decided}</Field>}
           {draft.send === null ? null : (
-            <Field label="Send">
-              <span data-golive-send-state={draft.send}>
-                {sendStateText(draft.send)}
-              </span>
-            </Field>
+            <SendField
+              readAt={context.readAt}
+              send={draft.send}
+              sendDetail={draft.sendDetail}
+            />
           )}
           {draft.decisionNote === null ? null : (
             <Field label="Decision note">{draft.decisionNote}</Field>
@@ -679,6 +708,7 @@ const DIALOG_SUBMIT: Readonly<Record<Decision["type"], string>> = {
 
 const DecisionDialog = ({
   busy,
+  context,
   decision,
   error,
   onCancel,
@@ -686,6 +716,8 @@ const DecisionDialog = ({
   onSubmit,
 }: Readonly<{
   busy: boolean;
+  /** The account reading of the queue read, for a missing share of the account value. */
+  context: GoLiveDraftContext;
   decision: Decision;
   error: string | null;
   onCancel: () => void;
@@ -710,8 +742,8 @@ const DecisionDialog = ({
     order === null
       ? []
       : type === "send"
-        ? sendSummaryRows(draft, order)
-        : orderSummaryRows(order, draft.sizing);
+        ? sendSummaryRows(draft, order, context)
+        : orderSummaryRows(order, draft.sizing, context);
   const needsTick =
     decision.type === "approve" && decision.outsideTestedEntryRule;
   // Record approval stays disabled until the tick: submit never runs without it.
@@ -919,6 +951,20 @@ export const GoLiveDraftQueue = ({
     };
   }, [load]);
 
+  // A link from the portfolio page (/drafts#draft-<id>) opens that draft: the rows render after
+  // the first load, so the browser's own jump to the hash finds nothing. Once, after that load.
+  const hashShown = useRef(false);
+  useEffect(() => {
+    if (state.type !== "ready" || hashShown.current) return;
+    hashShown.current = true;
+    const hash = window.location.hash;
+    if (!hash.startsWith("#draft-")) return;
+    // Draft ids are used as written in the link (never percent-encoded), so no decode can throw.
+    const target = document.getElementById(hash.slice(1));
+    target?.scrollIntoView({ block: "start" });
+    target?.focus();
+  }, [state.type]);
+
   // A queue answer can arrive behind an open dialog. The dialog must then not stay usable when
   // the queue is gone (operator access lost), this caller cannot decide, or the fresh row no
   // longer allows the decision the dialog shows: not proposed, blocked, or another order.
@@ -932,7 +978,7 @@ export const GoLiveDraftQueue = ({
     const reason = staleDialogReason(
       decision,
       data.drafts.find((entry) => entry.id === decision.draft.id),
-      { plan: data.plan, readAt: data.node.checkedAt }
+      { account: data.account, plan: data.plan, readAt: data.node.checkedAt }
     );
     if (data.canDecide && reason === null) return;
     setDecision(null);
@@ -1148,6 +1194,7 @@ export const GoLiveDraftQueue = ({
   const dialogOpen = decision !== null;
   // The plan in force and the server's clock at this read: what every draft is judged against.
   const context: GoLiveDraftContext = {
+    account: data.account,
     plan: data.plan,
     readAt: data.node.checkedAt,
   };
@@ -1246,6 +1293,7 @@ export const GoLiveDraftQueue = ({
       {decision === null ? null : (
         <DecisionDialog
           busy={busy}
+          context={context}
           decision={decision}
           error={decisionError}
           key={`${decision.type}:${decision.draft.id}`}

@@ -1,3 +1,4 @@
+import type { ExpectedMoveBasis, GexContext } from "@darkfactory/api";
 import type {
   Candle,
   Quote,
@@ -77,7 +78,8 @@ export type DisplayCandle = Readonly<{
   high: number;
   low: number;
   close: number;
-  volume: number;
+  // Missing when the source has no volume (forex, stocks in a non-USD currency).
+  volume?: number;
 }>;
 export type ChartPalette = Readonly<{
   foreground: string;
@@ -86,6 +88,12 @@ export type ChartPalette = Readonly<{
   rising: string;
   falling: string;
   accent: string;
+  warning?: string;
+  success?: string;
+  destructive?: string;
+  info?: string;
+  king?: string;
+  fontFamily?: string;
 }>;
 export type CandleRendererOptions = Readonly<{
   palette: ChartPalette;
@@ -104,11 +112,22 @@ export type ChartStudies = Readonly<{
   panes?: readonly BuiltinPaneId[];
 }>;
 // Point annotation at a candle time (ms) and price; text is short display copy.
+export type ChartMarkerTone = "bullish" | "bearish" | "neutral";
+export type ChartMarkerPosition = "above" | "below";
+export type ChartMarkerShape = "arrow" | "diamond";
 export type ChartMarker = Readonly<{
   id: string;
   timestamp: number;
   value: number;
   text: string;
+  /** Optional semantic tone for distinct order-flow / signal marks (uses chart palette). */
+  tone?: ChartMarkerTone | undefined;
+  /** Optional placement relative to the price anchor. */
+  position?: ChartMarkerPosition | undefined;
+  /** Optional glyph shape ("arrow" for stacked imbalance, "diamond" for absorption). */
+  shape?: ChartMarkerShape | undefined;
+  /** Non-negative vertical slot when multiple marks share the same bar and side. */
+  stackOrder?: number | undefined;
 }>;
 // One applied user script. Plot values align by index with the candles last passed to
 // replace(); signals carry their own bar time. Display only, never a trading input.
@@ -120,14 +139,62 @@ export type ScriptLayer = Readonly<{
   plots: readonly ScriptPlot[];
   signals: readonly ScriptSignal[];
 }>;
+export type SeriesPoint = Readonly<{ timestamp: number; value: number }>;
+// One page-supplied histogram pane under the candles (display only). Points are keyed by candle
+// time (ms). A value >= 0 is drawn in the rising color, a value < 0 in the falling color.
+export type SeriesPane = Readonly<{
+  // Legend title, 1 to 40 characters.
+  title: string;
+  // Legend decimals, integer 0 to 8.
+  precision: number;
+  // At most 4096, timestamps strictly increasing.
+  points: readonly SeriesPoint[];
+}>;
+// Per-expiry ±1σ expected move cone projected forward from the latest bar (display only).
+export type ExpectedMoveCone = Readonly<{
+  expiry: string;
+  expiryCloseMs: number;
+  dte: number;
+  spot: number;
+  upperBand: number;
+  lowerBand: number;
+  straddleUpper: number | null;
+  straddleLower: number | null;
+  expectedMove: number;
+  expectedMovePct: number;
+  straddlePrice: number | null;
+  basis: ExpectedMoveBasis;
+}>;
+// Horizontal dealer gamma positioning levels drawn on price charts (display only).
+export type GammaLevelsSource = "optionsAnalytics" | "flowGex";
+export type GammaLevelsOverlay = Readonly<{
+  source: GammaLevelsSource;
+  symbol: string;
+  underlyingTicker: string | null;
+  asOf: string;
+  spot: number | null;
+  basis: number | null;
+  regime: GexContext["regime"];
+  flip: number | null;
+  callWall: number | null;
+  putWall: number | null;
+  maxPain: number | null;
+  kingNode: number | null;
+}>;
 export type CandleRenderer = Readonly<{
   replace: (candles: readonly DisplayCandle[]) => void;
   resize: () => void;
   dispose: () => void;
   setStudies?: (studies: ChartStudies) => void;
   setMarkers?: (markers: readonly ChartMarker[]) => void;
+  // Replace the forward expected-move cone overlay (null clears it and restores right offset).
+  setExpectedMove?: (cone: ExpectedMoveCone | null) => void;
+  // Replace the horizontal gamma levels overlay (null clears it).
+  setGammaLevels?: (levels: GammaLevelsOverlay | null) => void;
   // Replace all applied script layers (an empty list removes them and their panes).
   setScriptPlots?: (layers: readonly ScriptLayer[]) => void;
+  // Replace the page-supplied histogram pane (null removes it and its pane).
+  setSeriesPane?: (pane: SeriesPane | null) => void;
   // Workstation features (optional; renderers without them hide the controls).
   setChartType?: (type: ChartType) => void;
   // Replace all user drawings. onChange receives a drawing after a drag edit.

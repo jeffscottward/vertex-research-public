@@ -4,7 +4,7 @@ import {
   type SafePrincipal,
 } from "@darkfactory/auth/server";
 import { isOperatorIdentity } from "@darkfactory/config/server";
-import { ORPCError, implement } from "@orpc/server";
+import { implement, ORPCError } from "@orpc/server";
 
 import { appContract } from "../contract.ts";
 import type { ApiContext } from "./context.ts";
@@ -57,6 +57,7 @@ export const AGENT_API_KEY_READ_PROCEDURES: ReadonlySet<string> = new Set([
   "priceAlerts.signals.list",
   "priceAlerts.signals.events",
   "priceAlerts.signals.backfill",
+  "sectorBreadth.calendar",
   "sectorRotation.snapshot",
   "semanticTerms.list",
   "semanticTerms.query",
@@ -74,18 +75,35 @@ export const AGENT_API_KEY_READ_PROCEDURES: ReadonlySet<string> = new Set([
   "pickLists.proposal",
   "pickLists.screen",
   "flow.snapshot",
+  "flow.control",
+  "flow.events",
+  "flow.optionPrints",
+  "openbb.aisVessels",
+  "openbb.dividends",
+  "openbb.fundamentals",
   "openbb.status",
+  "openbb.changes13f",
   "openbb.volContext",
+  "openbb.ivHistory",
   "openbb.cot",
   "openbb.macro",
   "openbb.events",
   "openbb.shorts",
   "openbb.sec",
   "openbb.factors",
+  "openbb.insiderClusters",
+  "openbb.priceFreshness",
+  "congressTrades.feed",
+  "smartMoney.ranking",
   "breadth90.get",
   "goLiveDrafts.queue",
   "marketNotes.list",
   "marketNotes.get",
+  "marketRegime.get",
+  "optionsChain.expiries",
+  "optionsChain.chain",
+  "optionsChain.snapshot",
+  "connectivity.health",
 ]);
 
 type OperatorErrorFactories = Readonly<{
@@ -167,8 +185,8 @@ export const requireOperator = api.middleware(
     } catch (error) {
       if (error instanceof AgentApiKeyRateLimitedError) {
         throw new ORPCError("TOO_MANY_REQUESTS", {
-          status: 429,
           message: "Agent API key rate limit exceeded",
+          status: 429,
         });
       }
       if (!(error instanceof AuthAuthorizationError)) throw error;

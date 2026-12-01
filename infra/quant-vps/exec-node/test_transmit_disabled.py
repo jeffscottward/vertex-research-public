@@ -4,9 +4,8 @@ The frozen host transmit script (sha256 a12a52da...) built
 its own TWS API client and called ``client.placeOrder``, bypassing the owner
 arm gate and the options-only order policy in ``nautilus/arm_gate.py``. The
 owned replacement refuses every invocation and never connects to IBKR. Since
-card move-close-off-charan-scripts it lives at ``scripts/position_close.py``
-(portfolio-ui's close button runs it); its stderr and exit code are pinned to the
-refusal of the previous path, so the close button behaves identically.
+card move-close-off-charan-scripts it lives at ``scripts/position_close.py``; its
+stderr and exit code are pinned to the refusal of the previous path.
 """
 
 from __future__ import annotations
@@ -102,10 +101,11 @@ class TransmitScriptDisabledTest(unittest.TestCase):
         self.assertEqual(hashlib.sha256(result.stderr.encode()).hexdigest(),
                          "2bc9f7f26401a811d88ef0325c08c7fd5c8fcbe416b76259070bb46db18ba010")
 
-    def test_portfolio_ui_close_runs_this_script(self) -> None:
-        server = (HERE / "runtime" / "portfolio-ui" / "server.mjs").read_text(encoding="utf-8")
-        self.assertIn('path.join(repoRoot, "scripts", "position_close.py")', server)
-        self.assertNotIn("charan", server.lower())
+    def test_no_service_runs_a_close_button(self) -> None:
+        # No service of the compose file runs the frozen close button.
+        compose = (HERE / "runtime" / "docker-compose.yml").read_text(encoding="utf-8")
+        self.assertNotIn("portfolio-ui", compose)
+        self.assertFalse((HERE / "runtime" / "portfolio-ui").exists())
 
     def test_replaces_the_frozen_script(self) -> None:
         self.assertNotEqual(hashlib.sha256(SCRIPT.read_bytes()).hexdigest(), FROZEN_SHA256)

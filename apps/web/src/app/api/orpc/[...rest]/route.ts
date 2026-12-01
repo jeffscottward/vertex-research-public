@@ -6,10 +6,15 @@ import {
   waitUntil as workerWaitUntil,
 } from "cloudflare:workers";
 import { createPostHogAnalyticsPort } from "@darkfactory/analytics/server/posthog";
-import { CONTACT_ERRORS, vertexWorkerRequestMaxBytes } from "@darkfactory/api";
+import {
+  CONTACT_ERRORS,
+  CONTACT_LIMIT_CHECK_FAILED_MESSAGE,
+  vertexWorkerRequestMaxBytes,
+} from "@darkfactory/api";
 import {
   type ApiContextDependencies,
   bridgeQuotesReaderFor,
+  bufferBoundedRequest,
   createApiContext,
   createVertexLocalSetupService,
   createVertexPlatformRequestDependencies,
@@ -44,7 +49,7 @@ import {
 import { createSemanticEventFanout } from "@darkfactory/observability/server/fanout";
 import { initializeTelemetry } from "@darkfactory/observability/server/otel";
 
-import { bufferBoundedRequest } from "../../../../lib/bounded-request-body.ts";
+import { withApiSecurityHeaders } from "../../../../lib/api-security-headers.ts";
 import { resolveE2eAssistantModelOverride } from "../../../../lib/e2e-fixtures.ts";
 import { resolveEmailPreviewOptions } from "../../../../lib/email-preview-options.ts";
 import { createVertexObjectsForScope } from "../../../../lib/server-vertex-objects.ts";
@@ -132,13 +137,14 @@ const CONTACT_EDGE_MAX_REQUESTS = 30;
 
 const contactAbuseResponse = (
   code: "PAYLOAD_TOO_LARGE" | "TOO_MANY_REQUESTS" | "SERVICE_UNAVAILABLE",
-  retryAfterSeconds?: number
+  retryAfterSeconds?: number,
+  message?: string
 ): Response => {
   const definition = CONTACT_ERRORS[code];
   const error = {
     code,
     defined: true,
-    message: definition.message,
+    message: message ?? definition.message,
     status: definition.status,
   };
   return Response.json(
@@ -177,7 +183,12 @@ const admitContactSubmission = async (
   try {
     edgeResult = await edgeThrottle.consume(edgeKey);
   } catch {
-    return contactAbuseResponse("SERVICE_UNAVAILABLE");
+    // The edge limit check failed before delivery started: name that cause, not mail delivery.
+    return contactAbuseResponse(
+      "SERVICE_UNAVAILABLE",
+      undefined,
+      CONTACT_LIMIT_CHECK_FAILED_MESSAGE
+    );
   }
   if (!edgeResult.allowed) {
     return contactAbuseResponse(
@@ -350,6 +361,8 @@ const vertexContextDependencies = (
     // Academy rule overrides: Better Auth checks the signed-in user's own password (session-bound).
     verifyPassword: async (headers, password) =>
       await verifyOwnPassword(scope.auth.api, headers, password),
+    // Isolated paper order screen (LuxAlgo P7): raw secret checked for >= 32 chars and domain-separated in paper-orders.ts.
+    paperOrdersConfirmSecret: env.BETTER_AUTH_SECRET,
     // Owner order screen: off by default (mock gateway only). The auth secret signs confirm tokens.
     vertexOrders: {
       bridgeToken: env.VERTEX_ORDER_BRIDGE_TOKEN ?? null,
@@ -507,9 +520,11 @@ export const handleOrpcRuntimeRequest = async (
   });
 };
 
-const handleOrpc = (request: Request): Promise<Response> => {
-  return handleOrpcRuntimeRequest(request, workerWaitUntil);
-};
+// Internal dispatch calls handleOrpcRuntimeRequest directly; only the route exports add the API
+// response headers. A header the handler set (the private chat Referrer-Policy) is kept.
+const handleOrpc = withApiSecurityHeaders((request) =>
+  handleOrpcRuntimeRequest(request, workerWaitUntil)
+);
 
 export const GET = handleOrpc;
 export const POST = handleOrpc;

@@ -7,6 +7,7 @@ import { scaledTimeout } from "../lib/test-timeout-scale.ts";
 import {
   assertGapExit,
   buildDefinitionRefusals,
+  definitionAcceptanceJson,
   definitionRefusalJson,
   GOLDEN_FIXTURE,
   orCaseError,
@@ -88,6 +89,37 @@ describe("orCaseError", () => {
         throw new RangeError("a bug, not a case result");
       })
     ).toThrow("a bug, not a case result");
+  });
+});
+
+describe("definitionAcceptanceJson", () => {
+  const accepted = {
+    entry: {
+      all: [
+        {
+          left: { field: "close", type: "price" },
+          op: ">",
+          right: { type: "const", value: 0 },
+        },
+      ],
+    },
+    name: "Bound",
+    version: 1,
+  };
+
+  it("keeps a definition that the schema accepts", () => {
+    expect(definitionAcceptanceJson({ definition: accepted, id: "a" })).toEqual(
+      { definition: accepted, id: "a" }
+    );
+  });
+
+  it("stops when the schema refuses the definition", () => {
+    expect(() =>
+      definitionAcceptanceJson({
+        definition: { ...accepted, version: 2 },
+        id: "b",
+      })
+    ).toThrow("b: the schema refuses the definition");
   });
 });
 
@@ -184,6 +216,12 @@ describe("buildDefinitionRefusals", () => {
   it("stops when the schema has another number of refinements", () => {
     expect(() => buildDefinitionRefusals(16)).toThrow(
       "StrategyDefinitionSchema has 16 refinements, not 15"
+    );
+  });
+
+  it("stops when the options schema has another number of refinements", () => {
+    expect(() => buildDefinitionRefusals(15, "3+1")).toThrow(
+      "StrategyOptionsSchema has 3+1 refinements (block+dte), not 2+1"
     );
   });
 });

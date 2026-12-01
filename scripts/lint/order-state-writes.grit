@@ -1,0 +1,25 @@
+// Rule vertex/order-state-writes (card trust-layers-checks).
+// Order, fill, position, paper-account, send-claim, receipt, reservation and execution-projection
+// rows change only inside the order service repositories. biome.jsonc runs this plugin on every
+// file except those repositories and tests. Messages use join() because Biome's Grit string
+// unescaping corrupts the text after a "\n" escape inside one literal.
+language js
+
+or {
+  or {
+    `$db.insert($target)`,
+    `$db.update($target)`,
+    `$db.delete($target)`
+  } where {
+    $target <: r"(?:[A-Za-z_$][A-Za-z0-9_$]*\.)?(?:vertexOrderSendClaims|vertexPaperOrders|vertexPaperFills|vertexPaperPositions|vertexPaperAccounts|vertexPortfolioPositions|vertexReceiptOrders|vertexReceiptFills|vertexExecutionProjections|vertexReservationObservations)"
+  },
+  JsTemplateExpression() as $target where {
+    $target <: r"(?is).*\b(?:insert\s+into|update|delete\s+from)\s+\"?(?:vertex_order_send_claims|vertex_paper_orders|vertex_paper_fills|vertex_paper_positions|vertex_paper_accounts|vertex_portfolio_positions|vertex_receipt_orders|vertex_receipt_fills|vertex_execution_projections|vertex_reservation_observations)\b.*"
+  }
+} where {
+  register_diagnostic(span=$target, message=join(list=[
+    "Wrong: this file writes order or money state (orders, fills, positions, paper accounts, send claims) directly.",
+
+    "Fix: call the order service repository (packages/db/src/server/order-intents.ts or paper-orders.ts), which keeps the claim, cap and audit checks.",
+  ], separator="\n"), severity="error")
+}

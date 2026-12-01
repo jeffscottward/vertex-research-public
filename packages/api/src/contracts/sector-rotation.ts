@@ -17,19 +17,30 @@ export const SECTOR_ROTATION_QUADRANTS = [
 ] as const;
 export const SECTOR_ROTATION_TIMEFRAMES = ["daily", "weekly"] as const;
 export const SECTOR_ROTATION_BENCHMARK = "SPY";
-/** The 11 Select Sector SPDR ETFs: the stored, nightly universe. */
+/**
+ * The 11 Select Sector SPDR ETFs: the stored, nightly universe. `gics` is the exact GICS sector name
+ * that the S&P 500 member list uses (sector breadth maps members to these keys).
+ */
 export const SECTOR_ROTATION_SECTORS = [
-  { name: "Materials", symbol: "XLB" },
-  { name: "Communication Services", symbol: "XLC" },
-  { name: "Energy", symbol: "XLE" },
-  { name: "Financials", symbol: "XLF" },
-  { name: "Industrials", symbol: "XLI" },
-  { name: "Technology", symbol: "XLK" },
-  { name: "Consumer Staples", symbol: "XLP" },
-  { name: "Real Estate", symbol: "XLRE" },
-  { name: "Utilities", symbol: "XLU" },
-  { name: "Health Care", symbol: "XLV" },
-  { name: "Consumer Discretionary", symbol: "XLY" },
+  { gics: "Materials", name: "Materials", symbol: "XLB" },
+  {
+    gics: "Communication Services",
+    name: "Communication Services",
+    symbol: "XLC",
+  },
+  { gics: "Energy", name: "Energy", symbol: "XLE" },
+  { gics: "Financials", name: "Financials", symbol: "XLF" },
+  { gics: "Industrials", name: "Industrials", symbol: "XLI" },
+  { gics: "Information Technology", name: "Technology", symbol: "XLK" },
+  { gics: "Consumer Staples", name: "Consumer Staples", symbol: "XLP" },
+  { gics: "Real Estate", name: "Real Estate", symbol: "XLRE" },
+  { gics: "Utilities", name: "Utilities", symbol: "XLU" },
+  { gics: "Health Care", name: "Health Care", symbol: "XLV" },
+  {
+    gics: "Consumer Discretionary",
+    name: "Consumer Discretionary",
+    symbol: "XLY",
+  },
 ] as const;
 /** Symbols one custom map may hold (watchlist, basket or typed list). */
 export const SECTOR_ROTATION_MAX_CUSTOM_SYMBOLS = 30;
@@ -234,11 +245,14 @@ export const SECTOR_ROTATION_API_ERRORS = {
   FORBIDDEN: { message: "Forbidden", status: 403 },
   NOT_FOUND: { message: "Sector rotation not yet collected", status: 404 },
   STORAGE_ERROR: {
-    message: "Sector rotation storage unavailable",
+    message: "Sector rotation storage request failed; retry",
     status: 503,
   },
   UNAUTHORIZED: { message: "Authentication required", status: 401 },
-  UNAVAILABLE: { message: "Market data source unavailable", status: 503 },
+  UNAVAILABLE: {
+    message: "Market data source request failed; retry",
+    status: 503,
+  },
 } as const;
 
 const sectorRotation = oc.errors(SECTOR_ROTATION_API_ERRORS);

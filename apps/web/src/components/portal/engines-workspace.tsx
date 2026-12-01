@@ -4,6 +4,8 @@ import {
   createApiClient,
   type EngineStatus,
   type EnginesStatusOutput,
+  type EngineUnitHealth,
+  engineUnitHealth,
 } from "@darkfactory/api";
 import {
   Button,
@@ -22,7 +24,7 @@ import { RotateCcw } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
 import { OperatorAccessRequired } from "./agent-ops-client.tsx";
-import { describePortfolioMonitorFailure } from "./portfolio-monitor-client.ts";
+import { describeApiFailure } from "./api-failure.ts";
 
 // Engines view (audit phase 5): state of the rig trading-engine timers (engines.status). Read-only:
 // it shows unit state only and cannot start, stop or change an engine.
@@ -51,22 +53,47 @@ type Health = Readonly<{
   tone: "success" | "warning" | "info" | "destructive";
 }>;
 
-export const engineHealth = (engine: EngineStatus): Health => {
-  if (engine.serviceState === "failed" || engine.result !== "success")
-    return { label: "Failed", tone: "destructive" };
-  if (engine.serviceState === "active" || engine.serviceState === "activating")
-    return { label: "Running", tone: "info" };
-  if (!engine.timerActive) return { label: "Timer off", tone: "warning" };
-  return { label: "OK", tone: "success" };
+const HEALTH_DISPLAY: Readonly<Record<EngineUnitHealth, Health>> = {
+  failed: { label: "Failed", tone: "destructive" },
+  ok: { label: "OK", tone: "success" },
+  running: { label: "Running", tone: "info" },
+  timer_off: { label: "Timer off", tone: "warning" },
 };
 
-const when = (value: string | null): string =>
-  value === null
-    ? "—"
-    : new Date(value).toLocaleString("en-US", {
-        dateStyle: "short",
-        timeStyle: "short",
-      });
+// The engine unit rule shared with the Status page (engineUnitHealth in @darkfactory/api).
+export const engineHealth = (engine: EngineStatus): Health =>
+  HEALTH_DISPLAY[engineUnitHealth(engine)];
+
+const when = (value: string): string =>
+  new Date(value).toLocaleString("en-US", {
+    dateStyle: "short",
+    timeStyle: "short",
+  });
+
+type EngineRunTimes = Pick<
+  EngineStatus,
+  "lastExitAt" | "lastRunAt" | "nextRunAt" | "timerActive"
+>;
+
+/**
+ * The last run time, or that systemd has no run of this unit on record. An empty trigger time does
+ * not prove the unit never ran (a reboot clears it for a timer without Persistent=, and a manual
+ * start has none), so the text names the service's last exit when systemd reports one.
+ */
+export const lastRunText = (engine: EngineRunTimes): string => {
+  if (engine.lastRunAt !== null) return when(engine.lastRunAt);
+  return engine.lastExitAt === null
+    ? "no run on record"
+    : `no timer run on record (service last exited ${when(engine.lastExitAt)})`;
+};
+
+/** The next run time, or why there is none: the timer is off, or it is on with no run planned. */
+export const nextRunText = (engine: EngineRunTimes): string => {
+  if (engine.nextRunAt !== null) return when(engine.nextRunAt);
+  return engine.timerActive
+    ? "not scheduled (timer on, no next run reported)"
+    : "not scheduled (timer off)";
+};
 
 type State =
   | Readonly<{ type: "loading" }>
@@ -83,7 +110,7 @@ export const EnginesWorkspace = ({
     try {
       return setState({ type: "ready", data: await gateway.status() });
     } catch (error) {
-      const failure = describePortfolioMonitorFailure(error);
+      const failure = describeApiFailure(error);
       return setState(
         failure.kind === "forbidden"
           ? { type: "forbidden" }
@@ -197,7 +224,7 @@ export const EnginesWorkspace = ({
                         className="block font-normal font-sans text-muted-foreground text-xs sm:hidden"
                         data-engine-runs-mobile=""
                       >
-                        {`Last ${when(engine.lastRunAt)} · Next ${when(engine.nextRunAt)}`}
+                        {`Last ${lastRunText(engine)} · Next ${nextRunText(engine)}`}
                         {engine.result === "success"
                           ? ""
                           : ` · ${engine.result}`}
@@ -212,10 +239,10 @@ export const EnginesWorkspace = ({
                       </StatusBadge>
                     </TableCell>
                     <TableCell className="hidden sm:table-cell">
-                      {when(engine.lastRunAt)}
+                      {lastRunText(engine)}
                     </TableCell>
                     <TableCell className="hidden sm:table-cell">
-                      {when(engine.nextRunAt)}
+                      {nextRunText(engine)}
                     </TableCell>
                     <TableCell className="hidden text-muted-foreground sm:table-cell">
                       {engine.result}

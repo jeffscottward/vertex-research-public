@@ -72,10 +72,9 @@ test -s /opt/vertex-status/public/status.json && test -s /opt/vertex-status/publ
 cat "$STAGE/Caddyfile" > /opt/vertex-status/Caddyfile
 docker restart vertex-status >/dev/null
 sleep 3
-CADDY=ibkr-nautilus-exec-node-caddy-1
 T=$(sed -n 's/^VERTEX_STATUS_TOKEN=//p' /opt/vertex-status/token.env)
-echo "inner no-token: $(docker exec $CADDY $G -qS -O- http://vertex-status:8080/ 2>&1 | grep -m1 -o 'HTTP/1.1 [0-9]*' || true)"
-echo "inner default: $(docker exec $CADDY $G -q -O- --header "Authorization: Bearer $T" http://vertex-status:8080/vertex-status/v1 | schema)"
-echo "inner v2: $(docker exec $CADDY $G -q -O- --header "Authorization: Bearer $T" 'http://vertex-status:8080/vertex-status/v1?schema=v2' | schema)"
+echo "inner no-token: $(docker exec vertex-status $G -qS -O- http://127.0.0.1:8080/ 2>&1 | grep -m1 -o 'HTTP/1.1 [0-9]*' || true)"
+echo "inner default: $(docker exec vertex-status $G -q -O- --header "Authorization: Bearer $T" http://127.0.0.1:8080/vertex-status/v1 | schema)"
+echo "inner v2: $(docker exec vertex-status $G -q -O- --header "Authorization: Bearer $T" 'http://127.0.0.1:8080/vertex-status/v1?schema=v2' | schema)"
 systemctl is-active vertex-status-collect.timer
 echo "rollback=$R"

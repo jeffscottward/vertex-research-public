@@ -52,7 +52,7 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test:unit": "pnpm exec vitest run --config ../../vitest.config.ts --project unit .",
+    "test:unit": "pnpm exec vitest run --config ../../vitest.config.ts --project unit --project native-evidence-1 --project native-evidence-2 --project debate-five-turn .",
     "openapi:generate": "bun scripts/openapi.ts --write",
     "openapi:check": "bun scripts/openapi.ts"
   },
@@ -68,6 +68,7 @@
     "@darkfactory/observability": "workspace:*",
     "@darkfactory/scripting": "workspace:*",
     "@darkfactory/shared": "workspace:*",
+    "@darkfactory/state": "workspace:*",
     "@darkfactory/storage": "workspace:*",
     "@orpc/client": "catalog:",
     "@orpc/contract": "catalog:",
@@ -75,6 +76,7 @@
     "@orpc/server": "catalog:",
     "@orpc/zod": "catalog:",
     "drizzle-orm": "catalog:",
+    "effect": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {

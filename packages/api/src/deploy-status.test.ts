@@ -1,3 +1,8 @@
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   AUTHORIZATION_ERROR_CODES,
   AuthAuthorizationError,
@@ -450,6 +455,63 @@ describe("deploy status v2 schema", () => {
     ).toBe(false);
   });
 
+  it("parses live output from collect.py 2.4.0 with ibkr-monitor positions, orders, fills and equity", () => {
+    const statusDir = fileURLToPath(
+      new URL("../../../infra/quant-vps/status/", import.meta.url)
+    );
+    const dir = mkdtempSync(join(tmpdir(), "vx-collect-contract-"));
+    const pub = join(dir, "pub");
+    const priv = join(dir, "priv");
+    try {
+      const run = spawnSync(
+        "python3",
+        [
+          "-B",
+          "-I",
+          join(statusDir, "collect.py"),
+          "--fixtures",
+          join(statusDir, "fixtures", "stopped-session"),
+          "--out",
+          pub,
+          "--v2",
+          "--v2-out",
+          priv,
+        ],
+        { encoding: "utf8", env: { ...process.env, TMPDIR: dir } }
+      );
+      expect(run.error).toBeUndefined();
+      expect(run.status, run.stderr).toBe(0);
+      const raw = JSON.parse(
+        readFileSync(join(priv, "status-v2.json"), "utf8")
+      ) as unknown;
+      const parsed = DeployUpstreamStatusV2Schema.safeParse(raw);
+      expect(parsed.success).toBe(true);
+      const mapped = toDeploymentStatusV2(raw, v2At);
+      expect(mapped.positions).toMatchObject({
+        available: true,
+        stale: false,
+        count: 2,
+      });
+      expect(mapped.orders).toMatchObject({
+        available: true,
+        stale: false,
+        count: 2,
+      });
+      expect(mapped.fills).toMatchObject({
+        available: true,
+        stale: false,
+        count: 2,
+      });
+      expect(mapped.equity).toMatchObject({
+        available: true,
+        stale: false,
+        net_liq: 150_000.25,
+      });
+    } finally {
+      rmSync(dir, { force: true, recursive: true });
+    }
+  });
+
   it("maps v2 into the procedure output with session, risk and list blocks", () => {
     const output = toDeploymentStatusV2(v2Document(), v2At);
     expect(output.source).toMatchObject({
@@ -480,6 +542,47 @@ describe("deploy status v2 schema", () => {
     });
     expect(output.logs).toMatchObject({ available: true, count: 9 });
     return expect(output.snapshotError).toBeUndefined();
+  });
+
+  it("accepts the definite session and kill-switch states and state_since", () => {
+    // The fixture is a collector before card vertex-status-b1-quantvps: no state_since.
+    expect(v2Document().session).not.toHaveProperty("state_since");
+    const withSession = (patch: Record<string, unknown>) =>
+      v2Document({ session: { ...v2Document().session, ...patch } });
+    // Only a collector before 2.2.0 sent "unknown"; it no longer parses.
+    expect(
+      DeployUpstreamStatusV2Schema.safeParse(withSession({ state: "unknown" }))
+        .success
+    ).toBe(false);
+    expect(
+      DeployUpstreamStatusV2Schema.safeParse(
+        v2Document({ risk: { ...v2Document().risk, kill_switch: "unknown" } })
+      ).success
+    ).toBe(false);
+    for (const state of ["missing", "unreadable", "unrecognised"]) {
+      const doc = withSession({ state, state_since: "2026-10-03T11:00:00Z" });
+      expect(DeployUpstreamStatusV2Schema.safeParse(doc).success, state).toBe(
+        true
+      );
+      expect(toDeploymentStatusV2(doc, v2At).session).toMatchObject({
+        state,
+        state_since: "2026-10-03T11:00:00Z",
+      });
+    }
+    expect(
+      DeployUpstreamStatusV2Schema.safeParse(withSession({ state_since: null }))
+        .success
+    ).toBe(true);
+    const unverified = v2Document({
+      risk: { ...v2Document().risk, kill_switch: "unverified" },
+    });
+    expect(toDeploymentStatusV2(unverified, v2At).risk).toMatchObject({
+      kill_switch: "unverified",
+    });
+    return expect(
+      DeployUpstreamStatusV2Schema.safeParse(withSession({ state_since: 5 }))
+        .success
+    ).toBe(false);
   });
 
   it("accepts unavailable blocks with a reason and rejects drift", () => {

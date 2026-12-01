@@ -7,13 +7,40 @@ import type {
   FlowConsolidation,
   FlowMoneyness,
   FlowOptionSentiment,
+  FlowOptionPrintSymbol,
   FlowOptionSide,
   FlowOptionTicker,
-  FlowSymbol,
 } from "./contracts/flow.ts";
 import type { FlowEventRow } from "./flow-features.ts";
 
 const num = z.number().finite();
+
+// The word in `flow_option_prints.side`. A print without a classified side is stored as
+// "unknown": the stored word does not change, so a rollback reads every row. The response
+// maps it to the contract value `not_classified` (server/flow-snapshot.ts).
+export type StoredOptionSide =
+  | Exclude<FlowOptionSide, "not_classified">
+  | "unknown";
+/**
+ * The sign of the aggressor side of a stored print: +1 for a fill at or above the ask (the
+ * customer bought), -1 at or below the bid (the customer sold), 0 for mid and unknown (no sign).
+ * One table for the options-side cross-check of flow.control and for flow.hedgingPressure.
+ */
+export const OPTION_SIDE_SIGN: Readonly<Record<StoredOptionSide, number>> = {
+  above_ask: 1,
+  ask: 1,
+  below_bid: -1,
+  bid: -1,
+  mid: 0,
+  unknown: 0,
+};
+// The word in `flow_option_prints.moneyness`, with the same rule as the side: a print without a
+// moneyness, or with a moneyness code that `MONEYNESS` does not know, is stored as "unknown" and
+// read as the contract value `not_reported`. The event detail says "moneyness not classified",
+// because the stored word covers both cases.
+export type StoredMoneyness =
+  | Exclude<FlowMoneyness, "not_reported">
+  | "unknown";
 
 // Only the fields we use; QuantData sends more (greeks, sector, ...), which are ignored.
 const QuantDataFlowRowSchema = z.object({
@@ -46,7 +73,7 @@ const QuantDataFlowRowSchema = z.object({
 
 export type FlowOptionPrintRow = Readonly<{
   id: string;
-  symbol: FlowSymbol;
+  symbol: FlowOptionPrintSymbol;
   ticker: FlowOptionTicker;
   tradedAt: Date;
   right: "call" | "put";
@@ -58,29 +85,31 @@ export type FlowOptionPrintRow = Readonly<{
   premium: number;
   bid: number | null;
   ask: number | null;
-  side: FlowOptionSide;
+  side: StoredOptionSide;
   sentiment: FlowOptionSentiment;
   consolidation: FlowConsolidation;
   unusual: boolean;
   goldenSweep: boolean;
-  opening: boolean;
-  volumeOverOi: boolean;
+  /** Null: not reported (the print reports open interest 0; see `oiFlags`). */
+  opening: boolean | null;
+  /** Null: not reported (the print reports open interest 0; see `oiFlags`). */
+  volumeOverOi: boolean | null;
   volume: number | null;
   openInterest: number | null;
-  moneyness: FlowMoneyness;
+  moneyness: StoredMoneyness;
   moneynessPct: number | null;
   underlyingPrice: number | null;
   iv: number | null;
 }>;
 
-const SIDES: Readonly<Record<string, FlowOptionSide>> = {
+const SIDES: Readonly<Record<string, StoredOptionSide>> = {
   ABOVE_ASK: "above_ask",
   ASK: "ask",
   BELOW_BID: "below_bid",
   BID: "bid",
   MID_MARKET: "mid",
 };
-const MONEYNESS: Readonly<Record<string, FlowMoneyness>> = {
+const MONEYNESS: Readonly<Record<string, StoredMoneyness>> = {
   AT_THE_MONEY: "atm",
   IN_THE_MONEY: "itm",
   OUT_OF_THE_MONEY: "otm",
@@ -129,6 +158,33 @@ export const oldestRowTime = (
   return oldest;
 };
 
+type OiFlagFields = Pick<
+  FlowOptionPrintRow,
+  "opening" | "openInterest" | "volumeOverOi"
+>;
+
+/**
+ * Quant Data's Opening and Vol > OI flags compare a print with the contract's open interest. A
+ * print that reports open interest 0 has both flags set on every print, also for contracts that
+ * other feeds show with thousands of open contracts (card vertex-flow-print-flags-oi-zero,
+ * 2026-11-25 SPY prints). Since card vertex-flow-print-flags-oi-zero-third-state the collector
+ * stores both flags of such a print as null ("not reported"); rows stored before keep Quant Data's
+ * values, so readers also read a print with open interest 0 as not reported. Null open interest
+ * (not sent) keeps the flags as sent.
+ */
+export const oiFlags = (
+  print: OiFlagFields
+): Readonly<{ opening: boolean | null; volumeOverOi: boolean | null }> =>
+  print.openInterest === 0 ||
+  print.opening === null ||
+  print.volumeOverOi === null
+    ? { opening: null, volumeOverOi: null }
+    : { opening: print.opening, volumeOverOi: print.volumeOverOi };
+
+/** True when the print reports both OI-derived flags (oiFlags pairs both as null or boolean). */
+export const oiFlagsKnown = (print: OiFlagFields): boolean =>
+  oiFlags(print).opening !== null;
+
 const optionKind = (print: FlowOptionPrintRow): FlowEventRow["kind"] => {
   if (print.goldenSweep) return "option_golden_sweep";
   if (print.consolidation === "sweep") return "option_sweep";
@@ -143,7 +199,7 @@ export type ParsedOptionPrints = Readonly<{
 
 export const parseOptionPrints = (
   data: unknown,
-  symbol: FlowSymbol,
+  symbol: FlowOptionPrintSymbol,
   ticker: FlowOptionTicker
 ): ParsedOptionPrints => {
   const rows = Array.isArray(data) ? data : [];
@@ -169,7 +225,8 @@ export const parseOptionPrints = (
         MONEYNESS[String(row.moneyness?.moneyType).toUpperCase()] ?? "unknown",
       moneynessPct: row.moneyness?.degreeInPercent ?? null,
       openInterest: row.openInterest ?? null,
-      opening: row.isOpeningPosition === true,
+      // Open interest 0: Quant Data's flags do not describe the print; store them as not reported.
+      opening: row.openInterest === 0 ? null : row.isOpeningPosition === true,
       premium: row.premium,
       price: row.optionPrice ?? null,
       right: row.contractType.toLowerCase() as "call" | "put",
@@ -184,7 +241,10 @@ export const parseOptionPrints = (
       underlyingPrice: row.stockPrice ?? null,
       unusual: row.isUnusual === true,
       volume: row.volume ?? null,
-      volumeOverOi: row.isVolumeGreaterThanOpenInterest === true,
+      volumeOverOi:
+        row.openInterest === 0
+          ? null
+          : row.isVolumeGreaterThanOpenInterest === true,
     });
   }
   return { prints, skipped: rows.length - prints.length };
@@ -199,7 +259,7 @@ export const optionEvents = (
     .filter((print) => print.premium >= minPremium || print.goldenSweep)
     .map((print) => ({
       at: print.tradedAt,
-      detail: `${print.ticker} ${print.expiry} ${print.strike}${print.right === "call" ? "C" : "P"} ${print.size}x @ ${print.price ?? "?"} (${print.side.replace("_", " ")}, ${print.moneyness})${print.unusual ? ", unusual" : ""}${print.volumeOverOi ? ", vol > OI" : ""}`,
+      detail: `${print.ticker} ${print.expiry} ${print.strike}${print.right === "call" ? "C" : "P"} ${print.size}x @ ${print.price ?? "price not reported"} (${print.side === "unknown" ? "side not classified" : print.side.replace("_", " ")}, ${print.moneyness === "unknown" ? "moneyness not classified" : print.moneyness})${print.unusual ? ", unusual" : ""}${oiFlags(print).volumeOverOi === true ? ", vol > OI" : ""}`,
       direction: print.sentiment,
       key: `option:${print.id}`,
       kind: optionKind(print),

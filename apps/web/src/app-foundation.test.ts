@@ -114,6 +114,7 @@ import {
   PORTAL_PORTFOLIO_NAVIGATION,
   PORTAL_RESEARCH_NAVIGATION,
   PORTAL_SIDEBAR_GROUPS,
+  PORTAL_SMART_MONEY,
   PORTAL_STRATEGY_NAVIGATION,
   PUBLIC_NAVIGATION,
   ROUTE_PAGE_FILES,
@@ -263,7 +264,7 @@ describe("application navigation manifest", () => {
       ])
     ).toEqual([
       ["Overview", ["/dashboard", "/today", "/todos"]],
-      ["Portfolio", ["/portfolio", "/journal"]],
+      ["Portfolio", ["/portfolio", "/drafts", "/journal"]],
       [
         "Markets & Research",
         [
@@ -282,6 +283,7 @@ describe("application navigation manifest", () => {
           "/sector-rotation",
           "/deep-value",
           "/congress-trades",
+          "/smart-money",
           "/risk-allocator",
           "/markets",
         ],
@@ -302,6 +304,7 @@ describe("application navigation manifest", () => {
           "/strategy-builder",
           "/autopilot",
           "/optimizations",
+          "/quant-lab",
         ],
       ],
       [
@@ -310,12 +313,11 @@ describe("application navigation manifest", () => {
           "/agents",
           "/agents/benchmark",
           "/deployments",
-          "/drafts",
           "/engines",
           "/semantic-terms",
         ],
       ],
-      ["Data & Ops", ["/audit", "/modules", "/connections"]],
+      ["Data & Ops", ["/status", "/audit", "/modules", "/connections"]],
     ]);
     // The sidebar shows these under one collapsible "Backtest lab" entry; they stay adjacent.
     expect(PORTAL_BACKTEST_LAB.label).toBe("Backtest lab");
@@ -324,6 +326,16 @@ describe("application navigation manifest", () => {
     expect(
       strategyHrefs.slice(labStart, labStart + PORTAL_BACKTEST_LAB.hrefs.length)
     ).toEqual([...PORTAL_BACKTEST_LAB.hrefs]);
+    // The same for the "Smart money" entry in Markets & Research.
+    expect(PORTAL_SMART_MONEY.label).toBe("Smart money lists");
+    const researchHrefs = PORTAL_RESEARCH_NAVIGATION.map((item) => item.href);
+    const smartStart = researchHrefs.indexOf("/congress-trades");
+    expect(
+      researchHrefs.slice(
+        smartStart,
+        smartStart + PORTAL_SMART_MONEY.hrefs.length
+      )
+    ).toEqual([...PORTAL_SMART_MONEY.hrefs]);
     expect(PORTAL_NAVIGATION).toEqual([
       ...PORTAL_OVERVIEW_NAVIGATION,
       ...PORTAL_PORTFOLIO_NAVIGATION,
@@ -800,6 +812,7 @@ describe("root metadata and theme contract", () => {
       "/portfolio",
       "/strategies",
       "/agents",
+      "/status",
       "/connections",
       "/audit",
       "/modules",
@@ -831,7 +844,10 @@ describe("root metadata and theme contract", () => {
       "/sector-rotation",
       "/deep-value",
       "/congress-trades",
+      "/smart-money",
+      "/insider-clusters",
       "/risk-allocator",
+      "/quant-lab",
       "/markets",
       "/knowledge",
       "/optimizations",
@@ -1018,9 +1034,9 @@ describe("shared shell semantics", () => {
     expect(home).toContain('tabindex="-1"');
     expect(home).toContain("<h2");
     expect(home).toContain("<dl");
-    expect(home).toContain("Sources before signals");
-    expect(home).toContain("Context before conclusions");
-    return expect(home).toContain("Research before action");
+    expect(home).toContain("Each claim shows its source");
+    expect(home).toContain("Missing context stays visible");
+    return expect(home).toContain("Research is separate from execution");
   });
 
   it("renders portal and auth shells with semantic role-gated landmarks", () => {
@@ -1196,6 +1212,33 @@ describe("root layout request composition", () => {
     return expect(
       markup(createElement(RootDocument, withoutNonce.props))
     ).not.toContain("nonce=");
+  });
+
+  it("passes server-resolved UI feature flags into RootDocument and blocks overrides on non-local origins", async () => {
+    vi.stubEnv("APP_ENV", "development");
+    vi.stubEnv("APP_URL", "https://darkfactory.localhost");
+    vi.stubEnv("VERTEX_UI_FLAGS", "ui-experiments-panel=on");
+
+    const localResult = await RootLayout({ children: "flagged-local" });
+    expect(localResult.props.initialFeatureFlags).toEqual({
+      allowClientOverrides: true,
+      envOverrides: { "ui-experiments-panel": true },
+      flags: {
+        "research-prototype-slot": false,
+        "ui-experiments-panel": true,
+      },
+    });
+
+    vi.stubEnv("APP_URL", "https://darkfactory.example");
+    const deployedResult = await RootLayout({ children: "flagged-deployed" });
+    expect(deployedResult.props.initialFeatureFlags).toEqual({
+      allowClientOverrides: false,
+      envOverrides: { "ui-experiments-panel": true },
+      flags: {
+        "research-prototype-slot": false,
+        "ui-experiments-panel": true,
+      },
+    });
   });
 
   return it("uses the canonical origin for blank configuration and rejects HTTP", async () => {

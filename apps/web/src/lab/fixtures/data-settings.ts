@@ -8,6 +8,7 @@ import type {
   AdminUserSummaryOutput,
   AdminUsersListOutput,
   PreferencesOutput,
+  SystemStatusOverviewOutput,
 } from "@darkfactory/api";
 import {
   type BrokerRecoveryStatus,
@@ -355,4 +356,306 @@ export const LAB_USERS: AdminUsersListOutput = {
     labUser(5, "Demo Alumni", "member", "deactivated", "Former analyst"),
   ],
   nextCursor: null,
+};
+
+// --- System status ----------------------------------------------------------
+// Fictional names, with the states, counts and text forms that the evaluator
+// (packages/api/src/system-status.ts) writes: the overall counts tally the services below, the
+// record sums cover the three record types that were read, and the record type that was not read
+// shows as a failed read of the demo store. As in the evaluator, a breakdown has no line with
+// count 0, and a snapshot time or a last failure time is a metric: `since` is set only where the
+// source reports the start of the state (the demo containers).
+
+const LAB_STATUS_DAY = labDaysAgo(0);
+const LAB_STATUS_TIME = `${LAB_STATUS_DAY}T14:30:00.000Z`;
+// The evaluator's text form of a time in a metric or a detail text.
+const LAB_STATUS_MINUTE = `${LAB_STATUS_DAY} 14:30 UTC`;
+const LAB_STATUS_LAST_FAILURE = `${LAB_STATUS_DAY} 14:20 UTC`;
+
+export const LAB_SYSTEM_STATUS: SystemStatusOverviewOutput = {
+  checkedAt: LAB_STATUS_TIME,
+  entities: [
+    {
+      active: 2,
+      attention: 1,
+      breakdown: [
+        { count: 2, label: "Running", tone: "info" },
+        { count: 1, label: "Needs review", tone: "warning" },
+        { count: 8, label: "Succeeded", tone: "success" },
+      ],
+      failed: 0,
+      group: "operations",
+      href: "/agents",
+      id: "demo-agent-tasks",
+      name: "Demo agent tasks",
+      state: "attention",
+      summary:
+        "2 active, 1 needing review or blocked, 0 failed in the last 24 hours",
+      total: 11,
+      updatedAt: LAB_STATUS_TIME,
+    },
+    {
+      active: 3,
+      attention: 0,
+      breakdown: [
+        { count: 3, label: "Running", tone: "info" },
+        { count: 1237, label: "Succeeded", tone: "success" },
+      ],
+      failed: 0,
+      group: "strategies",
+      href: "/backtests",
+      id: "demo-backtest-runs",
+      name: "Demo backtest runs",
+      state: "healthy",
+      summary:
+        "1240 runs (3 active, 1237 succeeded, 0 failed in the last 24 hours)",
+      total: 1240,
+      updatedAt: LAB_STATUS_TIME,
+    },
+    {
+      active: null,
+      attention: null,
+      breakdown: [],
+      failed: null,
+      group: "research",
+      href: "/research",
+      id: "demo-research-papers",
+      name: "Demo research papers",
+      state: "unread",
+      summary: "Not read: Demo research paper counts read failed",
+      total: null,
+      updatedAt: null,
+    },
+    {
+      active: 3,
+      attention: 0,
+      breakdown: [{ count: 3, label: "Active rules", tone: "success" }],
+      failed: 0,
+      group: "alerts",
+      href: "/price-alerts",
+      id: "demo-price-alerts",
+      name: "Demo price alerts",
+      state: "healthy",
+      summary: "3 active price alert rules of operators",
+      total: 3,
+      updatedAt: LAB_STATUS_TIME,
+    },
+    {
+      active: null,
+      attention: null,
+      breakdown: [],
+      failed: null,
+      group: "portfolio",
+      href: "/drafts",
+      id: "demo-order-drafts",
+      name: "Demo order drafts",
+      state: "unconfigured",
+      summary: "The demo order drafts repository is not wired on this server",
+      total: null,
+      updatedAt: null,
+    },
+  ],
+  overall: {
+    counts: {
+      degraded: 2,
+      idle: 1,
+      notProbed: 2,
+      operational: 1,
+      outage: 0,
+      total: 7,
+      unconfigured: 1,
+    },
+    entityTotals: {
+      active: 8,
+      attention: 1,
+      failed: 0,
+      totalRecords: 1254,
+      trackedTypes: 5,
+      unreadTypes: 1,
+    },
+    headline: "2 services degraded: Demo ledger store, Demo options feed",
+    state: "degraded",
+  },
+  services: [
+    {
+      group: "control_plane",
+      href: null,
+      id: "demo-ledger-store",
+      metrics: [
+        { label: "Answered reads", value: "3/5" },
+        { label: "Failed reads", value: "1" },
+        { label: "Repositories not wired", value: "1" },
+      ],
+      name: "Demo ledger store",
+      nextStep: "Review the failed sub-items and the database migrations",
+      reason: "1 record read failed while 3 answered",
+      since: null,
+      state: "degraded",
+      subItems: [
+        {
+          detail: "Query answered",
+          id: "repo-demo-agent-tasks",
+          name: "Demo agent tasks",
+          since: null,
+          state: "operational",
+        },
+        {
+          detail: "Query answered",
+          id: "repo-demo-backtest-runs",
+          name: "Demo backtest runs",
+          since: null,
+          state: "operational",
+        },
+        {
+          detail: "Demo research paper counts read failed",
+          id: "repo-demo-research-papers",
+          name: "Demo research papers",
+          since: null,
+          state: "outage",
+        },
+        {
+          detail: "Query answered",
+          id: "repo-demo-price-alerts",
+          name: "Demo price alerts",
+          since: null,
+          state: "operational",
+        },
+        {
+          detail:
+            "The demo order drafts repository is not wired on this server",
+          id: "repo-demo-order-drafts",
+          name: "Demo order drafts",
+          since: null,
+          state: "unconfigured",
+        },
+      ],
+    },
+    {
+      group: "execution_infra",
+      href: "/deployments",
+      id: "demo-execution-host",
+      metrics: [
+        { label: "Running", value: "2/2" },
+        { label: "Snapshot age", value: "10 s" },
+        { label: "Snapshot time", value: LAB_STATUS_MINUTE },
+        { label: "Freshness", value: "Current" },
+        {
+          label: "Reported restarts",
+          value: "0 in 2 of 2 containers reporting",
+        },
+        { label: "Log error lines", value: "0 in 2 of 2 logs read" },
+      ],
+      name: "Demo execution host",
+      nextStep: "No action needed",
+      reason: "2/2 demo containers running; the snapshot is 10 s old",
+      since: null,
+      state: "operational",
+      subItems: [
+        {
+          detail: `Running since ${LAB_STATUS_MINUTE} (healthy); 0 restarts, 0 log error lines`,
+          id: "deploy-demo-exec-node",
+          name: "demo-exec-node",
+          since: null,
+          state: "operational",
+        },
+        {
+          detail: `Running since ${LAB_STATUS_MINUTE} (healthy); 0 restarts, 0 log error lines`,
+          id: "deploy-demo-web",
+          name: "demo-web",
+          since: null,
+          state: "operational",
+        },
+      ],
+    },
+    {
+      group: "market_feeds",
+      href: "/connections",
+      id: "demo-options-feed",
+      metrics: [
+        { label: "Server configuration", value: "Present" },
+        { label: "Records read", value: "4" },
+        { label: "Newest record", value: LAB_STATUS_MINUTE },
+        { label: "Recorded issues", value: "1" },
+        { label: "Last failure", value: LAB_STATUS_LAST_FAILURE },
+      ],
+      name: "Demo options feed",
+      nextStep: "Review the failing samples and rate limits on /connections",
+      reason:
+        "1 demo collector reports a rate limit (4 collector records of this feed read)",
+      since: null,
+      state: "degraded",
+      subItems: [
+        {
+          detail: `Last failure ${LAB_STATUS_LAST_FAILURE}: HTTP 429 on the demo gex collector`,
+          id: "issue-demo-gex",
+          name: "demo-gex",
+          since: null,
+          state: "degraded",
+        },
+      ],
+    },
+    {
+      group: "market_feeds",
+      href: "/portfolio",
+      id: "demo-broker-snapshot",
+      metrics: [{ label: "Server configuration", value: "Present" }],
+      name: "Demo broker snapshot endpoint",
+      nextStep: "Open /portfolio to read the live snapshot",
+      reason:
+        "DEMO_BROKER_URL is configured; this page has no check for the broker snapshot endpoint",
+      since: null,
+      state: "not_probed",
+      subItems: [],
+    },
+    {
+      group: "engines_timers",
+      href: "/engines",
+      id: "demo-engine-timers",
+      metrics: [
+        { label: "In order", value: "0/0" },
+        { label: "Failed", value: "0" },
+        { label: "Timer off", value: "0" },
+        { label: "Freshness", value: "Current" },
+        { label: "Snapshot time", value: LAB_STATUS_MINUTE },
+      ],
+      name: "Demo engine timers",
+      nextStep: "Check the unit list of the demo engine-status collector",
+      reason: "The demo engine status snapshot lists no unit",
+      since: null,
+      state: "idle",
+      subItems: [],
+    },
+    {
+      group: "capabilities",
+      href: null,
+      id: "demo-capability-mail",
+      metrics: [
+        { label: "Switch", value: "On" },
+        { label: "Probe", value: "None on this page" },
+      ],
+      name: "Demo mail capability",
+      nextStep: "Use the capability once to confirm that it works",
+      reason:
+        "Demo mail capability is switched on in capabilities.yaml; this page has no check for it",
+      since: null,
+      state: "not_probed",
+      subItems: [],
+    },
+    {
+      group: "capabilities",
+      href: null,
+      id: "demo-capability-metrics",
+      metrics: [
+        { label: "Switch", value: "Off" },
+        { label: "Probe", value: "None on this page" },
+      ],
+      name: "Demo metrics capability",
+      nextStep:
+        "Switch the capability on in capabilities.yaml when this deployment needs it",
+      reason: "Demo metrics capability is switched off in capabilities.yaml",
+      since: null,
+      state: "unconfigured",
+      subItems: [],
+    },
+  ],
 };

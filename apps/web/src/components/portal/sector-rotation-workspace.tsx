@@ -35,8 +35,12 @@ import {
   useRef,
   useState,
 } from "react";
+import { loadFailedLabel } from "../status-time.ts";
 import { TickerLink } from "../ticker-link.tsx";
 import { writeQuery } from "./backtest-lab-query.ts";
+import { failureBody, failureNextStep } from "./load-failure-next-step.ts";
+import { SectorBreadthCalendarCard } from "./sector-breadth-calendar.tsx";
+import type { SectorBreadthGateway } from "./sector-breadth-client.ts";
 import {
   type ChartHighlight,
   QUADRANT_CHIP,
@@ -155,7 +159,12 @@ export const formatPeriods = (
 type LoadState =
   | Readonly<{ type: "idle" }>
   | Readonly<{ type: "loading" }>
-  | Readonly<{ type: "error"; message: string }>
+  | Readonly<{
+      type: "error";
+      message: string;
+      failedAt: number;
+      nextStep: string | null;
+    }>
   | Readonly<{ type: "ready"; map: SectorRotationMapOutput }>;
 
 /**
@@ -369,7 +378,11 @@ const HeaderStatus = ({ state }: { readonly state: LoadState }) => {
   if (state.type === "loading")
     return <StatusBadge status="info">Loading</StatusBadge>;
   if (state.type === "error")
-    return <StatusBadge status="destructive">Unavailable</StatusBadge>;
+    return (
+      <StatusBadge status="destructive">
+        {loadFailedLabel(state.failedAt)}
+      </StatusBadge>
+    );
   if (state.type === "ready")
     return <StatusBadge status="neutral">As of {state.map.asOf}</StatusBadge>;
   return null;
@@ -477,7 +490,10 @@ const LoadNotice = ({
     ) : null}
     {state.type === "error" ? (
       <div className="space-y-2" role="alert">
-        <p className="text-sm">Sector rotation unavailable: {state.message}</p>
+        <p className="text-sm">
+          Sector rotation load failed:{" "}
+          {failureBody(state.message, state.failedAt, state.nextStep)}
+        </p>
         <Button onClick={onRetry} size="sm" variant="secondary">
           <RotateCcw aria-hidden="true" className="size-4" />
           Try again
@@ -548,6 +564,8 @@ const RotationTablePanel = ({
 
 export interface SectorRotationWorkspaceProps {
   readonly gateway?: SectorRotationGateway;
+  /** Sector breadth heat calendar source; the browser API client when absent. */
+  readonly breadthGateway?: SectorBreadthGateway | undefined;
   /** Settings read from the URL by the page. */
   readonly initial?: SectorRotationSettings | undefined;
 }
@@ -588,6 +606,7 @@ const usePresetLists = (
 };
 
 export const SectorRotationWorkspace = ({
+  breadthGateway,
   gateway: suppliedGateway,
   initial,
 }: SectorRotationWorkspaceProps) => {
@@ -649,7 +668,11 @@ export const SectorRotationWorkspace = ({
       } catch (error) {
         if (id === request.current)
           setState({
+            failedAt: Date.now(),
             message: describeSectorRotationFailure(error),
+            nextStep: failureNextStep(error, {
+              badRequest: "change the ticker list",
+            }),
             type: "error",
           });
         return;
@@ -709,7 +732,7 @@ export const SectorRotationWorkspace = ({
             Refresh
           </Button>
         }
-        description="Our own relative strength ratio and momentum, both centered on 100. Not the RRG® / JdK algorithm. Research only."
+        description="Our own relative strength ratio and momentum, both centered on 100. Not the RRG® / JdK algorithm."
         status={<HeaderStatus state={state} />}
         title="Sector rotation"
       />
@@ -800,6 +823,8 @@ export const SectorRotationWorkspace = ({
           </>
         )}
       </Panel>
+
+      <SectorBreadthCalendarCard gateway={breadthGateway} />
 
       <RotationTablePanel
         date={date}

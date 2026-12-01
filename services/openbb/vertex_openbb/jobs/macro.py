@@ -46,7 +46,62 @@ SERIES: dict[str, tuple[str, str, str, str]] = {
     "DTWEXBGS": ("fred", "Nominal broad U.S. dollar index (DTWEXBGS)", "index", "daily"),
     "ICSA": ("fred", "Initial jobless claims, seasonally adjusted (ICSA)", "number", "weekly"),
     "STLFSI4": ("fred", "St. Louis Fed Financial Stress Index (STLFSI4)", "index", "weekly"),
+    # cme-futures-oi (product total of the daily workbook; the final figure would get its own id)
+    "CME_ES_OI": (
+        "cme", "E-mini S&P 500 futures open interest, all contract months, preliminary (CME Daily Volume and Open Interest)",
+        "contracts", "daily",
+    ),
+    "CME_NQ_OI": (
+        "cme", "E-mini Nasdaq-100 futures open interest, all contract months, preliminary (CME Daily Volume and Open Interest)",
+        "contracts", "daily",
+    ),
+    # sovereign-yields: ECB daily Euro-area AAA spot yield curve (percent)
+    "EUR_AAA_3M": ("ecb", "Euro area AAA sovereign spot yield 3 months", "percent", "daily"),
+    "EUR_AAA_1Y": ("ecb", "Euro area AAA sovereign spot yield 1 year", "percent", "daily"),
+    "EUR_AAA_2Y": ("ecb", "Euro area AAA sovereign spot yield 2 years", "percent", "daily"),
+    "EUR_AAA_5Y": ("ecb", "Euro area AAA sovereign spot yield 5 years", "percent", "daily"),
+    "EUR_AAA_10Y": ("ecb", "Euro area AAA sovereign spot yield 10 years", "percent", "daily"),
+    "EUR_AAA_20Y": ("ecb", "Euro area AAA sovereign spot yield 20 years", "percent", "daily"),
+    "EUR_AAA_30Y": ("ecb", "Euro area AAA sovereign spot yield 30 years", "percent", "daily"),
+    # sovereign-yields: OECD MEI 10-year sovereign yields via FRED keyless CSV (monthly, percent)
+    "SOV10Y_USA": ("fred", "10-year government bond yield, United States (OECD/FRED)", "percent", "monthly"),
+    "SOV10Y_DEU": ("fred", "10-year government bond yield, Germany (OECD/FRED)", "percent", "monthly"),
+    "SOV10Y_GBR": ("fred", "10-year government bond yield, United Kingdom (OECD/FRED)", "percent", "monthly"),
+    "SOV10Y_JPN": ("fred", "10-year government bond yield, Japan (OECD/FRED)", "percent", "monthly"),
+    "SOV10Y_FRA": ("fred", "10-year government bond yield, France (OECD/FRED)", "percent", "monthly"),
+    "SOV10Y_ITA": ("fred", "10-year government bond yield, Italy (OECD/FRED)", "percent", "monthly"),
+    "SOV10Y_CAN": ("fred", "10-year government bond yield, Canada (OECD/FRED)", "percent", "monthly"),
+    "SOV10Y_AUS": ("fred", "10-year government bond yield, Australia (OECD/FRED)", "percent", "monthly"),
+    "SOV10Y_CHE": ("fred", "10-year government bond yield, Switzerland (OECD/FRED)", "percent", "monthly"),
+    "SOV10Y_ESP": ("fred", "10-year government bond yield, Spain (OECD/FRED)", "percent", "monthly"),
+    "SOV10Y_NLD": ("fred", "10-year government bond yield, Netherlands (OECD/FRED)", "percent", "monthly"),
+    "SOV10Y_KOR": ("fred", "10-year government bond yield, South Korea (OECD/FRED)", "percent", "monthly"),
+    "SOV10Y_SWE": ("fred", "10-year government bond yield, Sweden (OECD/FRED)", "percent", "monthly"),
+    "SOV10Y_NOR": ("fred", "10-year government bond yield, Norway (OECD/FRED)", "percent", "monthly"),
+    "SOV10Y_NZL": ("fred", "10-year government bond yield, New Zealand (OECD/FRED)", "percent", "monthly"),
+    "SOV10Y_MEX": ("fred", "10-year government bond yield, Mexico (OECD/FRED)", "percent", "monthly"),
+    # global-macro: G10 + KR 3-month short-term rates via FRED keyless CSV (monthly, percent)
+    "SHORT3M_USA": ("fred", "3-month interbank rate, United States (OECD/FRED)", "percent", "monthly"),
+    "SHORT3M_EUR": ("fred", "3-month interbank rate, Euro area (OECD/FRED)", "percent", "monthly"),
+    "SHORT3M_GBR": ("fred", "3-month interbank rate, United Kingdom (OECD/FRED)", "percent", "monthly"),
+    "SHORT3M_JPN": ("fred", "3-month interbank rate, Japan (OECD/FRED)", "percent", "monthly"),
+    "SHORT3M_CAN": ("fred", "3-month interbank rate, Canada (OECD/FRED)", "percent", "monthly"),
+    "SHORT3M_AUS": ("fred", "3-month interbank rate, Australia (OECD/FRED)", "percent", "monthly"),
+    "SHORT3M_CHE": ("fred", "3-month interbank rate, Switzerland (OECD/FRED)", "percent", "monthly"),
+    "SHORT3M_KOR": ("fred", "3-month interbank rate, South Korea (OECD/FRED)", "percent", "monthly"),
 }
+
+_WB_COUNTRY_NAMES: dict[str, str] = {
+    "USA": "United States", "CHN": "China", "DEU": "Germany", "JPN": "Japan",
+    "GBR": "United Kingdom", "FRA": "France", "IND": "India", "ITA": "Italy",
+    "CAN": "Canada", "BRA": "Brazil", "AUS": "Australia", "KOR": "South Korea",
+    "ESP": "Spain", "MEX": "Mexico", "CHE": "Switzerland",
+}
+for _iso3, _country in _WB_COUNTRY_NAMES.items():
+    SERIES[f"WB_GDP_GROWTH_{_iso3}"] = ("worldbank", f"Real GDP growth (annual %), {_country} (World Bank)", "percent", "annual")
+    SERIES[f"WB_CPI_YOY_{_iso3}"] = ("worldbank", f"CPI inflation (annual %), {_country} (World Bank)", "percent", "annual")
+    SERIES[f"WB_UNEMP_{_iso3}"] = ("worldbank", f"Unemployment rate (% of labor force), {_country} (World Bank)", "percent", "annual")
+    SERIES[f"WB_CA_GDP_{_iso3}"] = ("worldbank", f"Current account balance (% of GDP), {_country} (World Bank)", "percent", "annual")
 
 
 def point(series_id: str, day: Any, value: Any, digits: int = 6) -> dict[str, Any]:

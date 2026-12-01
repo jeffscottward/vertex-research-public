@@ -80,8 +80,14 @@ vi.mock("../../../../server/request-scope.ts", () => ({
 }));
 // Inert Vertex stubs shaped as route.ts consumes them: no runtime options, no
 // extra context dependencies and no local setup service.
-vi.mock("@darkfactory/api/server", () => ({
+// The body limit helper is the real one: these tests cover the route's 413 answers.
+vi.mock("@darkfactory/api/server", async () => ({
   bridgeQuotesReaderFor: vi.fn(() => async () => null),
+  bufferBoundedRequest: (
+    await import(
+      "../../../../../../../packages/api/src/server/bounded-request-body.ts"
+    )
+  ).bufferBoundedRequest,
   createApiContext: mocks.createApiContext,
   createVertexLocalSetupService: vi.fn(() => undefined),
   createVertexPlatformRequestDependencies: vi.fn(() => ({
@@ -508,7 +514,13 @@ describe("oRPC contact submission admission", () => {
     expect(response.headers.get("retry-after")).toBeNull();
     const body = await response.json();
     expect(body).toMatchObject({
-      json: { code: "SERVICE_UNAVAILABLE", defined: true, status: 503 },
+      json: {
+        code: "SERVICE_UNAVAILABLE",
+        defined: true,
+        message:
+          "Message not sent: the request limit check failed inside the API; retry later",
+        status: 503,
+      },
     });
     expect(JSON.stringify(body)).not.toContain("private");
     expect(mocks.handleOrpcRequest).not.toHaveBeenCalled();

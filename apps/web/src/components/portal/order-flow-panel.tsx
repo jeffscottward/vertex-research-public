@@ -7,6 +7,7 @@
 // Read-only research display; no order path.
 // Used by: components/portal/charts-workspace.tsx.
 import type {
+  FlowSnapshotEvent,
   MarketBarsInput,
   MarketBarsOutput,
   MarketDepthInput,
@@ -32,7 +33,7 @@ import { buildDeltaSeries } from "../../features/order-flow/delta.ts";
 import { buildFootprint } from "../../features/order-flow/footprint.ts";
 import {
   createBrowserOrderFlowGateway,
-  describeOrderFlowFailure,
+  createHistoryServiceWatch,
   type OrderFlowFailure,
   type OrderFlowGateway,
   type OrderFlowView,
@@ -77,10 +78,11 @@ export interface OrderFlowPanelProps {
   readonly instrument: OrderFlowInstrument;
   /** Bars gateway for the TPO's 30-minute bars. */
   readonly marketData: MarketDataGateway;
+  /** Optional stored IBKR flow_events (stacked_imbalance, absorption) to correlate on the footprint. */
+  readonly storedEvents?: readonly FlowSnapshotEvent[] | undefined;
   /** IBKR contract timeZoneId (clock times and TPO sessions); UTC when null or unknown. */
   readonly timeZoneId: string | null;
 }
-
 type Load<T> =
   | Readonly<{ type: "idle" }>
   | Readonly<{ type: "loading"; previous: T | null }>
@@ -295,10 +297,13 @@ export const OrderFlowPanel = ({
   instrument,
   timeZoneId,
   marketData,
+  storedEvents,
   gateway: supplied,
 }: OrderFlowPanelProps) => {
   const baseId = useId();
   const [gateway] = useState(() => supplied ?? createBrowserOrderFlowGateway());
+  // One record for the three views: they call the same IBKR history service.
+  const [historyService] = useState(() => createHistoryServiceWatch());
   const timeZone = resolveTimeZone(timeZoneId);
   const [started, setStarted] = useState(false);
   const [tab, setTab] = useState<OrderFlowTab>("tape");
@@ -321,23 +326,26 @@ export const OrderFlowPanel = ({
   );
   const describeFor = useCallback(
     (view: OrderFlowView) => (error: unknown) =>
-      describeOrderFlowFailure(error, { exchange, symbol, view }),
-    [exchange, symbol]
+      historyService.describe(error, { exchange, symbol, view }),
+    [exchange, historyService, symbol]
   );
   const describeTicks = useMemo(() => describeFor("ticks"), [describeFor]);
   const describeDepth = useMemo(() => describeFor("depth"), [describeFor]);
   const describeBars = useMemo(() => describeFor("bars"), [describeFor]);
-  const fetchTicks = useCallback(
-    (input: MarketTicksInput) => gateway.ticks(input),
-    [gateway]
+  const fetchTicks = useMemo(
+    () =>
+      historyService.watch((input: MarketTicksInput) => gateway.ticks(input)),
+    [gateway, historyService]
   );
-  const fetchDepth = useCallback(
-    (input: MarketDepthInput) => gateway.depth(input),
-    [gateway]
+  const fetchDepth = useMemo(
+    () =>
+      historyService.watch((input: MarketDepthInput) => gateway.depth(input)),
+    [gateway, historyService]
   );
-  const fetchBars = useCallback(
-    (input: MarketBarsInput) => marketData.bars(input),
-    [marketData]
+  const fetchBars = useMemo(
+    () =>
+      historyService.watch((input: MarketBarsInput) => marketData.bars(input)),
+    [historyService, marketData]
   );
   const [ticks, loadTicks] = useViewLoader<MarketTicksInput, MarketTicksOutput>(
     fetchTicks,
@@ -587,6 +595,7 @@ export const OrderFlowPanel = ({
             <FootprintGrid
               digits={priceDigits}
               footprint={footprint}
+              storedEvents={storedEvents}
               timeZone={timeZone}
             />
           </>

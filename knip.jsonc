@@ -4,10 +4,7 @@
   "ignoreExportsUsedInFile": { "interface": true, "type": true },
   // System binaries, not npm packages: mkcert (installed by `mise`/Homebrew) and flock
   // (util-linux; the Nautilus worker checks the web restart lock with it).
-  "ignoreBinaries": ["mkcert", "flock"],
-  // Frozen exec-node portfolio-ui server (owned copy, byte-pinned); it runs inside the QuantVPS portfolio-ui
-  // container beside files that exist only there.
-  "ignore": ["infra/quant-vps/exec-node/runtime/portfolio-ui/server.mjs"],
+  "ignoreBinaries": ["mkcert", "flock", "omp", "unshare"],
   "workspaces": {
     ".": {
       // Loading playwright.config.ts provisions the E2E environment, so list its entries instead.
@@ -16,14 +13,19 @@
         "tests/e2e/global-setup.ts",
         "tests/e2e/**/*.spec.ts",
         "scripts/dev.ts",
-        // Semantic-layer eval recorder, run behind `bun scripts/with-test-env.ts` (eval:semantic:record).
+        // Semantic-layer eval: bridge.ts is loaded by the eval kernel of the OMP session that
+        // record-session.ts starts (eval:semantic:record); the bridge starts record.ts behind
+        // `bun scripts/with-test-env.ts`.
+        "tests/integration/semantic-layer/bridge.ts",
         "tests/integration/semantic-layer/record.ts",
         // Public surface of the Quant VPS host-release library (run on the VPS, not imported here).
         "infra/quant-vps/index.ts",
         // QuantVPS vertex-web production runner, started by infra/quantvps/vertex-web.service.
         "infra/quantvps/run-preview.mjs",
         // Daily engine comparison driver, run by infra/engine-comparison-driver/vertex-engine-comparison-driver-run.
-        "scripts/vertex-engine-comparison-driver.ts"
+        "scripts/vertex-engine-comparison-driver.ts",
+        // QuantVPS deploy migration guard checker, run by infra/quantvps/restart-when-idle.sh.
+        "scripts/db-migrations-check.ts"
       ],
       "playwright": false
     },
@@ -54,6 +56,14 @@
       // Loading drizzle.config.ts requires DATABASE_URL, so list it as an entry instead.
       "entry": ["drizzle.config.ts"],
       "drizzle": false
+    },
+    "packages/effect-ui": {
+      // Verbatim third-party MIT compiled artifacts (Effect-TS/ui@77391ee; see NOTICE.md).
+      "ignore": ["vendor/**"]
+    },
+    "packages/effect-ui-kit": {
+      // Verbatim third-party MIT compiled artifacts (Effect-TS/ui@77391ee; see NOTICE.md).
+      "ignore": ["vendor/**"]
     },
     "packages/jobs": {
       // Copied into the verifier container image and run there by Bun.

@@ -122,16 +122,55 @@ const LevelBadge = ({ level }: Readonly<{ level: Level }>) => (
   <StatusBadge status={LEVEL_STATUS[level]}>{LEVEL_TEXT[level]}</StatusBadge>
 );
 
-/** Value text in the unit of the check. */
+/** Value text in the unit of the check; without a value, the cause the caller gives. */
 export const formatCheckValue = (
   key: ForwardDriftCheckOutput["key"],
-  value: number | null
+  value: number | null,
+  whenMissing: string
 ): string => {
-  if (value === null) return "n/a";
+  if (value === null) return whenMissing;
   if (key === "drawdown" || key === "winRate")
     return `${(value * 100).toFixed(2)}%`;
   if (key === "losingStreak") return `${value}`;
   return value.toFixed(2);
+};
+
+type CheckSides = Pick<
+  ForwardDriftCheckOutput,
+  "baseline" | "forward" | "key" | "ratio" | "sample"
+>;
+
+const NO_BASELINE = "no baseline";
+
+/** What `sample` counts for each check: trades, equity points or returns. */
+const SAMPLE_NOUN: Readonly<Record<ForwardDriftCheckOutput["key"], string>> = {
+  drawdown: "forward equity points",
+  losingStreak: "forward trades",
+  profitFactor: "forward trades",
+  sharpe: "forward returns",
+  winRate: "forward trades",
+};
+
+/**
+ * Why a check has no forward value: no samples at all, a profit factor without a losing trade
+ * (gross loss 0, so no factor), or a value the server did not compute (see Detail).
+ */
+export const missingForwardText = (
+  check: Pick<CheckSides, "key" | "sample">
+): string => {
+  if (check.sample === 0) return `no ${SAMPLE_NOUN[check.key]} yet`;
+  if (check.key === "profitFactor") return "no losing trade in the window";
+  return "forward value not computed";
+};
+
+/** The ratio forward / baseline, or which side is missing. The Detail column gives the reason. */
+export const formatCheckRatio = (check: CheckSides): string => {
+  if (check.ratio !== null) return check.ratio.toFixed(2);
+  const missing = [
+    check.baseline === null ? NO_BASELINE : null,
+    check.forward === null ? missingForwardText(check) : null,
+  ].filter((side) => side !== null);
+  return `not computable: ${missing.length === 0 ? "see Detail" : missing.join(", ")}`;
 };
 
 const EPOCH_MS = /^\d+$/u;
@@ -240,14 +279,14 @@ const AlertList = ({
   alerts.length === 0 ? (
     <p className="text-muted-foreground text-sm">No open drift alerts.</p>
   ) : (
-    <ul className="grid gap-2">
+    <ul className="grid grid-cols-1 gap-2">
       {alerts.map((alert) => (
         <li
           className="flex flex-wrap items-center gap-3 rounded-md border p-3 text-sm"
           key={alert.id}
         >
           <LevelBadge level={alert.level} />
-          <span className="font-medium">
+          <span className="wrap-anywhere min-w-0 font-medium">
             {labels[alert.monitorId] ?? "Monitor"}
           </span>
           <span className="min-w-0 flex-1 break-words">{alert.message}</span>
@@ -276,7 +315,8 @@ const AlertList = ({
 const ChecksTable = ({
   checks,
 }: Readonly<{ checks: readonly ForwardDriftCheckOutput[] }>) => (
-  <div className="overflow-x-auto">
+  // `relative` keeps the sr-only "Status:" labels of the level badges inside the scroll box.
+  <div className="relative overflow-x-auto">
     <Table
       className="w-full text-left text-sm"
       containerClassName="overflow-visible"
@@ -317,13 +357,17 @@ const ChecksTable = ({
               {check.label}
             </TableHead>
             <TableCell className="whitespace-normal px-2 py-2 tabular-nums">
-              {formatCheckValue(check.key, check.baseline)}
+              {formatCheckValue(check.key, check.baseline, NO_BASELINE)}
             </TableCell>
             <TableCell className="whitespace-normal px-2 py-2 tabular-nums">
-              {formatCheckValue(check.key, check.forward)}
+              {formatCheckValue(
+                check.key,
+                check.forward,
+                missingForwardText(check)
+              )}
             </TableCell>
             <TableCell className="whitespace-normal px-2 py-2 tabular-nums">
-              {check.ratio === null ? "n/a" : check.ratio.toFixed(2)}
+              {formatCheckRatio(check)}
             </TableCell>
             <TableCell className="whitespace-normal px-2 py-2 tabular-nums">
               {check.warnAt}
@@ -397,14 +441,17 @@ const RecordForm = ({
   }, [gateway, monitor.id, onRecorded, points, trades]);
 
   return (
-    <section aria-label="Record paper results" className="grid gap-3">
+    <section
+      aria-label="Record paper results"
+      className="grid grid-cols-1 gap-3"
+    >
       <h3 className="font-semibold">Record paper results</h3>
       <p className="text-muted-foreground text-sm">
         One line per value: time (ISO date or epoch milliseconds), then the
         value. New lines must be later than the stored ones. Paper data only.
       </p>
-      <div className="grid gap-3 md:grid-cols-2">
-        <div className="grid gap-1">
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+        <div className="grid min-w-0 grid-cols-1 gap-1">
           <label className="font-medium text-sm" htmlFor={pointsId}>
             Paper equity points (time, equity)
           </label>
@@ -416,7 +463,7 @@ const RecordForm = ({
             value={points}
           />
         </div>
-        <div className="grid gap-1">
+        <div className="grid min-w-0 grid-cols-1 gap-1">
           <label className="font-medium text-sm" htmlFor={tradesId}>
             Closed paper trades (time, pnl)
           </label>
@@ -486,7 +533,10 @@ const PaperRunner = ({
   );
 
   return (
-    <section aria-label="Paper forward runner" className="grid gap-3">
+    <section
+      aria-label="Paper forward runner"
+      className="grid grid-cols-1 gap-3"
+    >
       <div className="flex flex-wrap items-center gap-3">
         <h3 className="font-semibold">Paper forward runner</h3>
         <StatusBadge status={running ? "success" : "neutral"}>
@@ -569,12 +619,14 @@ const DriftPanel = ({
     CHART_HEIGHT
   );
   return (
-    <section aria-label="Drift panel" className="grid gap-4">
+    <section aria-label="Drift panel" className="grid grid-cols-1 gap-4">
       <div className="flex flex-wrap items-center gap-3">
-        <h2 className="font-semibold text-lg">{monitor.label}</h2>
+        <h2 className="wrap-anywhere min-w-0 font-semibold text-lg">
+          {monitor.label}
+        </h2>
         <LevelBadge level={monitor.level} />
       </div>
-      <p className="text-muted-foreground text-sm">
+      <p className="wrap-anywhere text-muted-foreground text-sm">
         Baseline: {monitor.baseline.label} ({monitor.baseline.engineVersion}
         {monitor.strategyRevision === null
           ? ", no strategy revision"
@@ -587,7 +639,7 @@ const DriftPanel = ({
         </p>
       )}
       <ChecksTable checks={monitor.checks} />
-      <figure className="grid gap-2">
+      <figure className="grid grid-cols-1 gap-2">
         <svg
           aria-label="Baseline and paper equity, each from its own start"
           className="h-auto w-full rounded-md border bg-background"
@@ -624,7 +676,7 @@ const DriftPanel = ({
         monitor={monitor}
         onRecorded={onRecorded}
       />
-      <section aria-label="Monitor alerts" className="grid gap-2">
+      <section aria-label="Monitor alerts" className="grid grid-cols-1 gap-2">
         <h3 className="font-semibold">Alerts for this monitor</h3>
         <AlertList
           alerts={monitor.alerts}
@@ -654,12 +706,12 @@ const NewMonitorForm = ({
   const baseline = runs.find((run) => run.id === baselineId) ?? first;
   return (
     <div className="flex flex-wrap items-end gap-3">
-      <div className="grid gap-1">
+      <div className="grid min-w-0 grid-cols-1 gap-1">
         <label className="font-medium text-sm" htmlFor={baselineFieldId}>
           Baseline backtest run
         </label>
         <select
-          className="min-h-11 max-w-full rounded-md border bg-background px-3 text-sm"
+          className="min-h-11 min-w-0 max-w-full rounded-md border bg-background px-3 text-sm"
           id={baselineFieldId}
           onChange={(event) => setBaselineId(event.target.value)}
           value={baseline.id}
@@ -671,12 +723,12 @@ const NewMonitorForm = ({
           ))}
         </select>
       </div>
-      <div className="grid gap-1">
+      <div className="grid min-w-0 grid-cols-1 gap-1">
         <label className="font-medium text-sm" htmlFor={labelFieldId}>
           Monitor name
         </label>
         <input
-          className="min-h-11 rounded-md border bg-background px-3 text-sm"
+          className="min-h-11 min-w-0 max-w-full rounded-md border bg-background px-3 text-sm"
           id={labelFieldId}
           maxLength={120}
           onChange={(event) => setLabel(event.target.value)}
@@ -806,12 +858,16 @@ export const ForwardDriftWorkspace = ({
   );
 
   return (
-    <div className="grid gap-8">
+    // One column of minmax(0, 1fr): a long run name or a wide table cannot widen the page.
+    <div className="grid grid-cols-1 gap-8">
       <p className="text-muted-foreground text-sm">
         Paper data only. An alert compares paper results with the backtest that
         is the baseline; it does not change, stop or place anything.
       </p>
-      <section aria-label="Open drift alerts" className="grid gap-3">
+      <section
+        aria-label="Open drift alerts"
+        className="grid grid-cols-1 gap-3"
+      >
         <h2 className="font-semibold text-lg">
           Open drift alerts ({state.openAlerts.length})
         </h2>
@@ -827,14 +883,14 @@ export const ForwardDriftWorkspace = ({
           }}
         />
       </section>
-      <section aria-label="Monitors" className="grid gap-3">
+      <section aria-label="Monitors" className="grid grid-cols-1 gap-3">
         <h2 className="font-semibold text-lg">Monitors</h2>
         {state.monitors.length === 0 ? (
           <p className="text-muted-foreground text-sm">
             No drift monitors yet. Create one from a finished backtest run.
           </p>
         ) : (
-          <ul className="grid gap-2" data-click-private="">
+          <ul className="grid grid-cols-1 gap-2" data-click-private="">
             {state.monitors.map((monitor) => (
               <li
                 className="flex flex-wrap items-center gap-3 text-sm"
@@ -845,7 +901,7 @@ export const ForwardDriftWorkspace = ({
                   aria-current={
                     selected?.id === monitor.id ? "true" : undefined
                   }
-                  className="min-h-11 rounded-md border px-4 font-medium"
+                  className="wrap-anywhere min-h-11 max-w-full rounded-md border px-4 font-medium"
                   disabled={busy}
                   onClick={() => {
                     // A recording for the old monitor that ends now must not change this panel.
@@ -871,7 +927,7 @@ export const ForwardDriftWorkspace = ({
           </ul>
         )}
       </section>
-      <section aria-label="New monitor" className="grid gap-3">
+      <section aria-label="New monitor" className="grid grid-cols-1 gap-3">
         <h2 className="font-semibold text-lg">New monitor</h2>
         {state.runs[0] === undefined ? (
           <p className="text-sm">

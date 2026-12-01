@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { REDACTED_ACCOUNT } from "./logger.ts";
 import type { SemanticEvent } from "./port.ts";
 import {
   containsCredential,
@@ -112,9 +113,44 @@ describe("free-text scrubbing in linear time", () => {
   it.each([
     ["query markers and tokens", repeated("/verify-email?token%3D", 400_000)],
     ["path markers", repeated("/reset-password/x", 400_000)],
+    [
+      "auth path markers after a scheme",
+      `https://a${repeated("/reset-password/x", 400_000)}`,
+    ],
+    [
+      "auth query tokens after a scheme",
+      `https://a/verify-email?${repeated("token%3Dx&", 400_000)}`,
+    ],
     ["a chain of email addresses", repeated("a@b.co%", 400_000)],
     ["one long field label", repeated("token", 400_000)],
     ["field label, spaces", `password${repeated(" ", 400_000)}`],
+    ["host labels with no tailnet suffix", `${repeated("a.", 400_000)}ts.ne`],
+    ["host labels before a tailnet suffix", `${repeated("a.", 400_000)}ts.net`],
+    ["tailnet suffixes", repeated(".ts.net", 400_000)],
+    ["a long provider key body", `sk-${repeated("a-", 400_000)}`],
+    ["a long key body with digits only", `sk-${repeated("a1", 400_000)}`],
+    ["a long key body with upper case only", `gsk_${repeated("aB", 400_000)}`],
+    ["a long hex key body", `sk-or-v1-${repeated("0a", 400_000)}`],
+    ["a long key body with one digit", `sk-${repeated("aB", 400_000)}7`],
+    ["a long two-part key body", `re_${repeated("a", 400_000)}_`],
+    ["two-part key separators", `re_${repeated("abcdefgh_", 400_000)}`],
+    ["provider key prefixes", repeated("sk-re_gsk_phc_", 400_000)],
+    [
+      "short provider key starts",
+      repeated("sk-a1 re_a_ gsk_a phc_B ", 400_000),
+    ],
+    ["account id starts", repeated("U1 DU F", 400_000)],
+    ["cookie header label, spaces", `set-cookie${repeated(" ", 400_000)}x`],
+    ["cookie header labels", repeated("set-cookie:", 400_000)],
+    ["client address labels", repeated("x-forwarded-", 400_000)],
+    ["client address label, spaces", `forwarded${repeated(" ", 400_000)}x`],
+    [
+      "client address label, colon and spaces",
+      `forwarded:${repeated(" ", 400_000)}x`,
+    ],
+    ["client address labels with no separator", repeated("ip ", 400_000)],
+    ["a long client address list", `ip=${repeated("1.1.1.1, ", 400_000)}`],
+    ["client address headers", repeated("forwarded: a, b\n", 400_000)],
   ])("stays fast on %s", (_name, text) => {
     expect(timed(text)).toBeLessThan(LIMIT_MS);
   });
@@ -202,6 +238,49 @@ describe("free-text scrubbing rules", () => {
       `/api/auth/verify-email?token%3D${R}&x=https://h/reset-password?token%3D${R}`,
     ],
     ["https://h/verify-email?token=T1", `https://h/verify-email?token=${R}`],
+    // Every marker and every token value of a run (card vrp-redaction-url-gaps).
+    [
+      "https://h/reset-password/T1/verify-email/T2",
+      `https://h/reset-password/${R}/verify-email/${R}`,
+    ],
+    [
+      "https://h/verify-email?token%3DT1&token%3DT2",
+      `https://h/verify-email?token%3D${R}&token%3D${R}`,
+    ],
+    [
+      "https://h/verify-email?token%3DT1#https://h/verify-email?token%3DT2",
+      `https://h/verify-email?token%3D${R}#https://h/verify-email?token%3D${R}`,
+    ],
+    [
+      "/api/auth/reset-password?token%3DT1",
+      `/api/auth/reset-password?token%3D${R}`,
+    ],
+    [
+      "https://h/verify-email?x#token%3DT1",
+      `https://h/verify-email?x#token%3D${R}`,
+    ],
+    [
+      "/api/auth/verify-email?token%3DT1&token%3DT2 /api/auth/reset-password?token%3DT3",
+      `/api/auth/verify-email?token%3D${R}&token%3D${R} /api/auth/reset-password?token%3D${R}`,
+    ],
+    // A token name inside a value already replaced starts no second cut.
+    [
+      "https://h/verify-email?token%3Da/token%3DT1&b",
+      `https://h/verify-email?token%3D${R}&b`,
+    ],
+    // A token in a fragment right after the marker, and a query token after a path token.
+    [
+      "https://h/reset-password#token%3DT1",
+      `https://h/reset-password#token%3D${R}`,
+    ],
+    [
+      "https://h/verify-email/T1?token%3DT2",
+      `https://h/verify-email/${R}?token%3D${R}`,
+    ],
+    [
+      "/api/auth/verify-email/T1?token%3DT2",
+      `/api/auth/verify-email/${R}?token%3D${R}`,
+    ],
   ];
 
   it.each(exact)("scrubs %j", (text, scrubbed) => {
@@ -225,17 +304,17 @@ describe("free-text scrubbing rules", () => {
   const hidden: ReadonlyArray<readonly [string, readonly string[]]> = [
     [
       "https://app.test/reset-password/SECRET1/verify-email/SECRET2",
-      ["SECRET2"],
+      ["SECRET1", "SECRET2"],
     ],
     [
       "/api/auth/reset-password/SECRET1/api/auth/verify-email/SECRET2,https://h/verify-email/SECRET3",
-      ["SECRET1", "SECRET2"],
+      ["SECRET1", "SECRET2", "SECRET3"],
     ],
     ["/api/auth/verify-email/SECRET1,https://h/x", ["SECRET1"]],
     ["/api/auth/reset-password/SECRET1 /x/reset-password/SECRET2", ["SECRET1"]],
     [
       "/api/auth/verify-email?token%3DSECRET1&token%3DSECRET2 /api/auth/reset-password?token%3DSECRET3",
-      ["SECRET1"],
+      ["SECRET1", "SECRET2", "SECRET3"],
     ],
     ["https://h/verify-email?x#y/reset-password?token%3DSECRET1", ["SECRET1"]],
     [
@@ -244,10 +323,12 @@ describe("free-text scrubbing rules", () => {
     ],
     [
       "https://h/verify-email?token%3DSECRET1#https://h/verify-email?token%3DSECRET2",
-      ["SECRET2"],
+      ["SECRET1", "SECRET2"],
     ],
-    ["https://h/verify-email?x#token%3DSECRET1", []],
-    ["https://h/verify-email?a#b&/verify-email?c#token%3DSECRET1", []],
+    ["https://h/verify-email?x#token%3DSECRET1", ["SECRET1"]],
+    ["https://h/verify-email?a#b&/verify-email?c#token%3DSECRET1", ["SECRET1"]],
+    // A marker outside an http(s) URL and an /api/auth path, and a token before the marker: no
+    // secret is required to be hidden (a later hardening may hide these too).
     ["http://verify-email?token%3DSECRET1", []],
     ["/x/verify-email?token%3DSECRET1", []],
     ["/api/auth/verify-email?mytoken%3DSECRET1", []],
@@ -278,6 +359,321 @@ describe("free-text scrubbing rules", () => {
       "_\u212ax://user:pass@host",
     ])
       expect(typeof containsCredential(text)).toBe("boolean");
+  });
+});
+
+// Set-Cookie header lines, IBKR account identifiers, provider API keys, tailnet host names and
+// client address fields. Key fixtures are assembled from parts, so no key-shaped literal is stored.
+describe("free-text scrubbing of headers, account ids, provider keys and host names", () => {
+  const R = REDACTED;
+  // The account marker is the one the logger has always written for an account id.
+  const A = REDACTED_ACCOUNT;
+  // Synthetic keys in each provider's shape. MIXED holds lower-case letters, upper-case letters
+  // and digits; HEX is 64 hex characters.
+  const MIXED = "aB3dE6gH9jK2";
+  const HEX = "0a1b2c3d".repeat(8);
+  const providerKeys: ReadonlyArray<readonly [string, string]> = [
+    ["an OpenRouter key", `sk-or-v1-${HEX}`],
+    ["an OpenRouter key in upper-case hex", `sk-or-v1-${HEX.toUpperCase()}`],
+    ["an sk- key", `sk-${MIXED.repeat(4)}`],
+    ["an sk- key of 32 characters", `sk-${MIXED.repeat(3).slice(0, 32)}`],
+    ["an sk- key with underscores", `sk-${MIXED}_${MIXED}_${MIXED}`],
+    [
+      "an sk-proj- key",
+      `sk-proj-${MIXED.repeat(3)}_${MIXED.repeat(3)}-${MIXED}`,
+    ],
+    ["an sk-ant- key", `sk-ant-api03-${MIXED.repeat(4)}-${MIXED.repeat(3)}AA`],
+    ["a Resend key", `re_${MIXED.slice(0, 8)}_${MIXED.repeat(2)}`],
+    ["a Resend key with one digit", `re_abcdefgh_${"b".repeat(23)}7`],
+    ["a Groq key", `gsk_${MIXED.repeat(4)}${MIXED.slice(0, 4)}`],
+    ["a Groq key of 32 characters", `gsk_${MIXED.repeat(3).slice(0, 32)}`],
+    ["a PostHog key", `phc_${MIXED.repeat(3)}${MIXED.slice(0, 7)}`],
+  ];
+  // "sk-" keys whose first 32 characters hold a hyphen: replaced in stored text, and not counted
+  // as a credential that refuses the text.
+  const scrubbedOnly: readonly string[] = [
+    `sk-ant-api03-${MIXED}-${MIXED.repeat(4)}AA`,
+    `sk-proj-${MIXED.slice(0, 6)}-${MIXED.repeat(3)}`,
+    `sk-${MIXED.slice(0, 6)}-${MIXED}_${MIXED}-${MIXED}`,
+  ];
+
+  const exact: ReadonlyArray<readonly [string, string]> = [
+    // Set-Cookie: the whole header value goes, in every spelling of the label.
+    [
+      "Set-Cookie: session=abc123; Path=/; HttpOnly; Secure",
+      `Set-Cookie: ${R}`,
+    ],
+    ["set-cookie: a=1; Max-Age=60, b=2; Path=/", `set-cookie: ${R}`],
+    ["Set_Cookie: sid=xyz; SameSite=Lax", `Set_Cookie: ${R}`],
+    ["setcookie: sid=xyz; SameSite=Lax", `setcookie: ${R}`],
+    ["SET-COOKIE=sid=xyz; Domain=app.test", `SET-COOKIE=${R}`],
+    ["set.cookie = sid=xyz; Path=/", `set.cookie = ${R}`],
+    [
+      "HTTP/1.1 200 OK\r\nSet-Cookie: a=1; Path=/\r\nSet-Cookie: b=2; Path=/\r\nContent-Length: 2",
+      `HTTP/1.1 200 OK\r\nSet-Cookie: ${R}\r\nSet-Cookie: ${R}\r\nContent-Length: 2`,
+    ],
+    [
+      'response {"set-cookie":"sid=xyz; Path=/; HttpOnly","status":200}',
+      `response {"set-cookie":"${R}","status":200}`,
+    ],
+    ["x 'Set-Cookie': 'sid=xyz; Path=/' y", `x 'Set-Cookie': '${R}' y`],
+    ["upstream x-set-cookie: sid=xyz; Path=/", `upstream x-set-cookie: ${R}`],
+    // IBKR account identifiers: U, DU, F or DF and 6 to 9 digits, as a whole word.
+    ["account U123456 filled", `account ${A} filled`],
+    ["account U123456789 filled", `account ${A} filled`],
+    ["paper DU1234567, live U7654321.", `paper ${A}, live ${A}.`],
+    ["advisor F1234567 and DF7654321", `advisor ${A} and ${A}`],
+    ["(U1234567)/DU1234567:F1234567", `(${A})/${A}:${A}`],
+    // Tailnet host names: every label up to ts.net.
+    [
+      "open https://rig.example-tailnet.ts.net:3451/x",
+      `open https://${R}:3451/x`,
+    ],
+    ["ssh vps.tail000000.ts.net now", `ssh ${R} now`],
+    ["host=a.b.example.ts.net.", `host=${R}.`],
+    ["RIG.TAILNET.TS.NET", R],
+    ["tailnet.ts.net", R],
+    // Client address fields in free text. A key=value or JSON-style field loses its one value, and
+    // the fields after it stay.
+    ["ip=203.0.113.7", `ip=${R}`],
+    ["ip=203.0.113.7 status=200 path=/x", `ip=${R} status=200 path=/x`],
+    ['{"ip":"203.0.113.7","ok":true}', `{"ip":"${R}","ok":true}`],
+    ["client_ip: 203.0.113.7 port=443", `client_ip: ${R} port=443`],
+    ["clientIp=2001:db8::1 path=/x", `clientIp=${R} path=/x`],
+    ["remote-ip: 203.0.113.7", `remote-ip: ${R}`],
+    [
+      "x_forwarded_for=203.0.113.7 status=200",
+      `x_forwarded_for=${R} status=200`,
+    ],
+    ["cfConnectingIp=203.0.113.7 ray=abc", `cfConnectingIp=${R} ray=abc`],
+    ["forwarded=for=203.0.113.7 status=200", `forwarded=${R} status=200`],
+    // An address header (its name, then a colon) holds a list: the value goes up to the line end.
+    ["X-Forwarded-For: 203.0.113.7", `X-Forwarded-For: ${R}`],
+    [
+      "X-Forwarded-For: 203.0.113.7, 198.51.100.2, 2001:db8::1",
+      `X-Forwarded-For: ${R}`,
+    ],
+    ["x_forwarded_for: 203.0.113.7, 198.51.100.2", `x_forwarded_for: ${R}`],
+    ["xforwardedfor : 203.0.113.7 , 198.51.100.2", `xforwardedfor : ${R}`],
+    ["X-Real-IP: 203.0.113.7", `X-Real-IP: ${R}`],
+    ["XRealIp: 203.0.113.7 via 198.51.100.2", `XRealIp: ${R}`],
+    ["CF-Connecting-IP: 203.0.113.7", `CF-Connecting-IP: ${R}`],
+    ["cf_connecting_ip: 203.0.113.7, 198.51.100.2", `cf_connecting_ip: ${R}`],
+    ["Forwarded: for=203.0.113.7", `Forwarded: ${R}`],
+    ["FORWARDED : By=203.0.113.43", `FORWARDED : ${R}`],
+    ["forwarded:proto=https;host=app.test", `forwarded:${R}`],
+    ["Forwarded: host=app.test, for=198.51.100.3", `Forwarded: ${R}`],
+    [
+      "Forwarded: for=203.0.113.7;by=198.51.100.2, for=198.51.100.3",
+      `Forwarded: ${R}`,
+    ],
+    [
+      'Forwarded: for="[2001:db8::1]:4711";proto=https, for=198.51.100.3',
+      `Forwarded: ${R}`,
+    ],
+    [
+      'request {"x-forwarded-for":"203.0.113.7, 198.51.100.2","status":200}',
+      `request {"x-forwarded-for":"${R}","status":200}`,
+    ],
+    [
+      "x 'forwarded': 'for=203.0.113.7, for=198.51.100.3' y",
+      `x 'forwarded': '${R}' y`,
+    ],
+    [
+      "GET /x HTTP/1.1\r\nX-Forwarded-For: 203.0.113.7, 198.51.100.2\r\nCF-Connecting-IP: 203.0.113.7\r\nAccept: text/plain",
+      `GET /x HTTP/1.1\r\nX-Forwarded-For: ${R}\r\nCF-Connecting-IP: ${R}\r\nAccept: text/plain`,
+    ],
+    [
+      "X-Real-IP: 203.0.113.7\nForwarded: for=203.0.113.7, for=198.51.100.3\nHost: app.test",
+      `X-Real-IP: ${R}\nForwarded: ${R}\nHost: app.test`,
+    ],
+  ];
+
+  it.each(exact)("scrubs %j", (text, scrubbed) => {
+    expect(scrubSecretText(text)).toBe(scrubbed);
+    expect(containsSecretText(text)).toBe(true);
+    // A second pass changes nothing.
+    expect(scrubSecretText(scrubbed)).toBe(scrubbed);
+  });
+
+  it.each(providerKeys)(
+    "scrubs %s and counts it as a credential",
+    (_shape, key) => {
+      expect(scrubSecretText(key)).toBe(R);
+      expect(scrubSecretText(`calling with ${key}, then retry`)).toBe(
+        `calling with ${R}, then retry`
+      );
+      expect(scrubSecretText(`"${key}"`)).toBe(`"${R}"`);
+      expect(scrubSecretText(`key:${key}\nnext`)).toBe(`key:${R}\nnext`);
+      expect(containsSecretText(key)).toBe(true);
+      expect(containsCredential(key)).toBe(true);
+      expect(containsCredential(`model call failed for ${key}.`)).toBe(true);
+      // Repeated checks of the same text give the same answer.
+      expect(containsCredential(key)).toBe(true);
+    }
+  );
+
+  it.each(scrubbedOnly)(
+    "scrubs %j without counting it as a credential",
+    (key) => {
+      expect(scrubSecretText(`calling with ${key}, then retry`)).toBe(
+        `calling with ${R}, then retry`
+      );
+      expect(containsSecretText(key)).toBe(true);
+      expect(containsCredential(key)).toBe(false);
+    }
+  );
+
+  // Near misses: nothing here is a header value, an account id, a provider key, a tailnet host
+  // name or a client address field.
+  const unchanged: readonly string[] = [
+    // Too few or too many digits, a lower-case prefix, or part of a longer word.
+    "U12345",
+    "DU12345",
+    "U1234567890",
+    "u1234567",
+    "UUID1234567",
+    "XU1234567",
+    "U1234567X",
+    "U_1234567",
+    "SKU1234567",
+    "F12345 and DF1234",
+    // Ordinary identifiers and slugs that start like a key prefix.
+    "re_entry_signal_threshold_value_long_name",
+    "re_balance_portfolioweightsvalues",
+    "re_balance_portfolioweightsvalues_V2",
+    "re_export_someVeryLongCamelCaseIdentifier",
+    "re_render_componentWithLargeProps",
+    "sk-hynix-memory-outlook-report-long-slug",
+    "sk-learn-model-Version2-checkpoint",
+    "sk-learn-model-Version2-checkpoint-final",
+    "phc_projectnamewithoutanydigits",
+    "gsk_lowercaseonlyidentifiername",
+    // sk-or-v1-: 63 or 65 hex characters, or characters that are not hex.
+    `sk-or-v1-${HEX.slice(0, 63)}`,
+    `sk-or-v1-${HEX}0`,
+    `sk-or-v1-${"g".repeat(64)}`,
+    // sk-: fewer than 32 characters, fewer than two digits, or no upper-case letter.
+    "sk-short",
+    `sk-${MIXED.repeat(3).slice(0, 31)}`,
+    `sk-${"aB".repeat(16)}7`,
+    `sk-${"a1".repeat(16)}`,
+    `sk-proj-${"a1".repeat(16)}`,
+    `sk-ant-api03-${"ab".repeat(16)}`,
+    // re_: a first part of 7 or 9, a second part of 23 or 25, one part only, no digit, or a
+    // longer identifier that only starts in this shape.
+    `re_${MIXED.slice(0, 7)}_${MIXED.repeat(2)}`,
+    `re_${MIXED.slice(0, 9)}_${MIXED.repeat(2)}`,
+    `re_${MIXED.slice(0, 8)}_${MIXED.repeat(2).slice(0, 23)}`,
+    `re_${MIXED.slice(0, 8)}_${MIXED.repeat(2)}a`,
+    `re_${MIXED.repeat(3)}`,
+    `re_abcdefgh_${"b".repeat(24)}`,
+    `re_ABCDEFGH_${"B".repeat(24)}`,
+    `re_${MIXED.slice(0, 8)}_${MIXED.repeat(2)}_suffix`,
+    // gsk_ and phc_: fewer than 32 characters, fewer than two digits, no upper-case letter, or
+    // a separator in the body.
+    `gsk_${MIXED.repeat(3).slice(0, 31)}`,
+    `phc_${MIXED.repeat(3).slice(0, 31)}`,
+    `gsk_${"aB".repeat(16)}7 phc_${"aB".repeat(16)}7`,
+    `gsk_${"a1".repeat(16)} phc_${"a1".repeat(16)}`,
+    `gsk_${MIXED}_${MIXED.repeat(2)}`,
+    `phc_${MIXED}-${MIXED.repeat(2)}`,
+    // Another prefix, or a prefix inside a word.
+    `sk_${MIXED.repeat(3)}`,
+    `pk-${MIXED.repeat(3)}`,
+    `task-${MIXED.repeat(3)}`,
+    `desk-${MIXED.repeat(3)}`,
+    `pre_${MIXED.slice(0, 8)}_${MIXED.repeat(2)}`,
+    `store_re_${MIXED.slice(0, 8)}_${MIXED.repeat(2)}`,
+    `xgsk_${MIXED.repeat(3)}`,
+    `my-phc_${MIXED.repeat(3)}`,
+    `re-${MIXED.repeat(3)}`,
+    // Other domains, and ts.net without a host label.
+    "example.net",
+    "ts.net",
+    "see https://example.net/ts.net/page",
+    "notes.ts.network",
+    "example.ts.nets",
+    "rig.ts-net",
+    // Words that only contain a field name, and field names without a value separator.
+    "zip: 12345",
+    "ship=fast",
+    "tip: buy low",
+    "ip routing table",
+    "forwarded to the desk",
+    "forwarded-for-review: yes",
+    "order forwarded: id=7 status=filled",
+    "message forwarded: see ticket 12",
+    "forwarded: format=pdf",
+    "the x-forwarded-for header",
+    "vip: gold",
+    "the reset-cookie: step",
+    "set cookie later",
+  ];
+
+  it.each(unchanged)("leaves %j as it is", (text) => {
+    expect(scrubSecretText(text)).toBe(text);
+    expect(containsSecretText(text)).toBe(false);
+    expect(containsCredential(text)).toBe(false);
+  });
+
+  it("does not treat account ids, host names, cookies or addresses as refused credentials", () => {
+    for (const text of [
+      "account U1234567",
+      "rig.example-tailnet.ts.net",
+      "Set-Cookie: a=1; Path=/",
+      "ip=203.0.113.7",
+    ])
+      expect(containsCredential(text)).toBe(false);
+  });
+
+  it("treats client address keys as sensitive in structured values", () => {
+    const keys = [
+      "cfConnectingIp",
+      "CF-Connecting-IP",
+      "client_ip",
+      "clientIp",
+      "forwarded",
+      "ip",
+      "IP",
+      "remoteIp",
+      "x-forwarded-for",
+      "X-Real-IP",
+    ];
+    const nested = (ip: string) => [{ request: { ip, path: "/x" } }];
+    const input = {
+      ...Object.fromEntries(
+        keys.map((key, index) => [key, `203.0.113.${index + 1}, 198.51.100.1`])
+      ),
+      nested: nested("203.0.113.11"),
+    };
+    expect(redact(input)).toEqual({
+      ...Object.fromEntries(keys.map((key) => [key, R])),
+      nested: nested(R),
+    });
+    expectNoSecrets(redact(input), ["203.0.113.", "198.51.100."]);
+  });
+
+  it("keeps structured keys that only resemble a client address key", () => {
+    const input = { description: "d", ship: "s", tip: "t", zip: "z" };
+    expect(redact(input)).toEqual(input);
+  });
+
+  it("scrubs the new patterns inside structured string values", () => {
+    const [, key = ""] = providerKeys[0] ?? [];
+    expect(
+      redact([
+        `key ${key} for U1234567 on rig.example-tailnet.ts.net`,
+        ["Set-Cookie: a=1; Path=/"],
+        { "Set-Cookie": "a=1; Path=/" },
+        { Set_Cookie: "a=1; Path=/" },
+      ])
+    ).toEqual([
+      `key ${R} for ${A} on ${R}`,
+      [`Set-Cookie: ${R}`],
+      { "Set-Cookie": R },
+      { Set_Cookie: R },
+    ]);
   });
 });
 

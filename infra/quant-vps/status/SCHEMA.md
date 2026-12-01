@@ -49,18 +49,19 @@ Every block has one of two shapes:
 - available: `{available: true, source: string, as_of: ISO-8601 Z | null, ...}`
 - unavailable: `{available: false, source: string, reason: string}`
 
-Blocks sourced from report files also carry `age_seconds` (int) and `stale` (bool; true when older than 300 s or when `as_of` is unknown). `as_of` is the producer's own timestamp (`generated_at`), not the collector time. List blocks have `count`, `items`, and `truncated`.
+Blocks sourced from `ibkr-monitor.service` (`positions`, `orders`, `fills`, `equity`) carry `age_seconds` (int) and `stale` (bool; true when older than 300 s, when `as_of` is unknown, or when `ibkr-monitor.service` reports `status.stale: true`). `as_of` is the producer's own timestamp (`ordersAsOf` for `orders` with fallback to `status.dataAsOf`; `status.dataAsOf` for `positions`, `fills`, and `equity`), not the collector time. List blocks have `count`, `items`, and `truncated`.
 
 ### `session`
 
 | Field | Notes |
 | --- | --- |
-| `state` | `starting \| running \| paused \| degraded \| halted \| stopping \| stopped \| error \| unknown` |
+| `state` | `starting \| running \| paused \| degraded \| halted \| stopping \| stopped \| error \| missing \| unreadable \| unrecognised`. Readers reject the old `unknown` state that collectors before 2.2.0 sent (card vertex-status-remove-unknown-enums). |
+| `state_since` | ISO Z. When `state` began: copied from the previous snapshot while the state is the same, else the time of this run (also the first run after a deploy). |
 | `raw_state` | `{container_status, container_health, container_exit_code, health_file_status, last_runner_event, last_runner_event_at, heartbeat_age_seconds}` |
 | `trading_mode`, `safe_mode` | from `data/nautilus/health.json` (last written by the runner) |
 | `strategies[]` | `{id, name, started_at, symbols[], observation_only, trading_mode}`: latest `strategy_started` per strategy since the runner start (Postgres `strategy_events`; falls back to the runner log) |
 | `symbols[]` | union of strategy watchlists |
-| `account_masked` | `****NNNN` |
+| `account_masked` | `****NNNN` or `null` (collector 2.4.0+ reads broker blocks from `ibkr-monitor.service`, which intentionally omits account codes, so `account_masked` is `null`) |
 | `started_at`, `stopped_at`, `last_heartbeat_at` | ISO Z. `stopped_at` is set only when the state is stopped, error or stopping. The heartbeat is the latest of health.json, the Redis `vertex_quant:nautilus:heartbeat:state` hash and runner-log `strategy_heartbeat` events. |
 | `ibkr_adapter` | `{ok, detail, checked_at}` from health.json |
 
@@ -68,7 +69,8 @@ State mapping (nautilus-trader container plus runner signals):
 
 | Container | Condition | `state` |
 | --- | --- | --- |
-| missing | | `unknown` |
+| missing (Docker answers "No such object" or "No such container") | | `missing` |
+| not readable (the `docker inspect` command fails in another way, times out, or prints no JSON) | | `unreadable` |
 | running | kill switch engaged | `halted` |
 | running | container health `starting` | `starting` |
 | running | last runner event `runner_stopping`/`runner_stopped` | `stopping` |
@@ -80,28 +82,29 @@ State mapping (nautilus-trader container plus runner signals):
 | dead, or OOM-killed | | `error` |
 | exited | exit code ≠ 0 | `error` |
 | exited (code 0) or created | | `stopped` |
+| any other Docker status (shown in `raw_state.container_status`) | | `unrecognised` |
 
 ### `positions`
 
-Items: `{symbol, sec_type, qty, avg_px, avg_cost, multiplier|null, market_price, market_value, unrealized_pnl, realized_pnl, currency}`. Options also carry `right`, `strike` and `expiry`. `avg_px` = `avg_cost / multiplier`. Source: the newest `data/nautilus/reports/ibkr-account-snapshot-*.json`, written by the portfolio-ui snapshot refresh. The collector reads the file and never calls IBKR.
+Items: `{symbol, sec_type, qty, avg_px, avg_cost, multiplier|null, market_price, market_value, unrealized_pnl, realized_pnl, currency}`. Options (`OPT`, `FOP`) also carry `right`, `strike` and `expiry`. `avg_px` = `avgPrice` (per-share; derived from `avgCost / multiplier` if absent) and `avg_cost` = `avgCost` (derived from `avgPrice * multiplier` if absent). Source (collector 2.4.0+): `positions` from the same single read-only `GET /api/snapshot` to `ibkr-monitor.service` (IBKR client id 195), stamped with `status.dataAsOf`. Fails closed (`available: false`) under the same bridge/mode-mismatch/missing-`dataAsOf` rules as `orders` and `fills`. The collector never reads `data/nautilus/reports/ibkr-account-snapshot-*.json` from disk, eliminating off-hours staleness when the market-hours-only `vertex-ibkr-account-heartbeat` window (09:15–16:15 ET) is closed.
 
 ### `orders`
 
-Items: `{order_id_masked, client_id, symbol, sec_type, side (buy|sell), type, qty, filled, remaining, price (limit), stop, aux_price, tif, status, currency, warning?}`. `stop` holds the IB aux price for `STP`, `STP LMT`, `TRAIL`, `TRAIL LIMIT` and `STP PRT`; for every other type the value goes in `aux_price`. Source: `data/nautilus/reports/ibkr-open-orders.json`, read from disk without a portfolio-ui call or refresh.
+Items: `{order_id_masked, client_id, symbol, sec_type, side (buy|sell), type, qty, filled, remaining, price (limit), stop, aux_price, tif, status, currency, warning?}`. `stop` holds the IB aux price for `STP`, `STP LMT`, `TRAIL`, `TRAIL LIMIT` and `STP PRT`; for every other type the value goes in `aux_price`. Source (collector 2.3.0+): read-only `GET /api/snapshot` from the local `ibkr-monitor.service` (IBKR client id 195, loopback `127.0.0.1:3461` with fallback to `VERTEX_TAILNET_IPV4:3461` from `/etc/vertex/hosts.env`, or explicit `VERTEX_IBKR_MONITOR_URL`). Fails closed (`available: false`) when `ibkr-monitor` is unreachable, redirects, returns an HTTP/JSON error, reports `status.bridge != "live"`, reports `account.modeError == "mismatch"`, or omits a ready `ordersAsOf` timestamp (explicit `ordersAsOf: null` never reports zero working orders). The collector never reads `ibkr-open-orders.json` from disk and never opens an IBKR TWS connection.
 
 ### `fills`
 
-Last 50, newest first: `{time, symbol, side (buy|sell), qty, price, order_id_masked, exec_id_masked}`. Source: `data/nautilus/reports/ibkr-fills.json` (written by `/opt/vertex-exec-node/scripts/ibkr_fill_check.py`, a QuantVPS host script outside this repository). Postgres `execution_events` is empty on this host.
+Last 50, newest first: `{time, symbol, side (buy|sell), qty, price, order_id_masked, exec_id_masked}`. Source (collector 2.3.0+): `executions` from the same single read-only `GET /api/snapshot` to `ibkr-monitor.service` (IBKR client id 195), stamped with `status.dataAsOf`. Fails closed (`available: false`) under the same bridge/mode-mismatch/missing-`dataAsOf` rules as `orders`. The collector never reads `ibkr-fills.json` from disk. Postgres `execution_events` is empty on this host.
 
 ### `equity`
 
-`{currency: "USD", net_liq, cash, available_funds, buying_power, unrealized, realized}`. `unrealized` and `realized` are sums over the snapshot positions. Source: the summary in the same account-snapshot file.
+`{currency: "USD", net_liq, cash, available_funds, buying_power, unrealized, realized}`. Source (collector 2.4.0+): `summary` (`NetLiquidation`, `TotalCashValue`, `AvailableFunds`, `BuyingPower`) and `pnl` (`unrealized`, `realized`, falling back to sums over the available `positions` items when absent or IBKR `Double.MAX`) from the same single read-only `GET /api/snapshot` to `ibkr-monitor.service` (IBKR client id 195), stamped with `status.dataAsOf`. Fails closed (`available: false`) under the same bridge/mode-mismatch/missing-`dataAsOf` rules.
 
 ### `risk`
 
 | Field | Notes |
 | --- | --- |
-| `kill_switch` | `engaged` if any kill-switch file exists or watchdog `live_flags.kill_switch_active` is true. `clear` if every file is confirmed absent. `unknown` otherwise. |
+| `kill_switch` | `engaged` if any kill-switch file exists or watchdog `live_flags.kill_switch_active` is true. `clear` if every file is confirmed absent. `unverified` otherwise: no indicator is engaged, but at least one file check gave no answer (`engaged: null` in `kill_switch_indicators`); it is never shown as clear. The source of a file indicator is `file <path>` (path below the exec-node root); the web names unread files by this format. |
 | `kill_switch_indicators[]` | `{source, engaged (bool\|null), as_of}`: files `data/KILL_SWITCH` and `portfolio-ui/data/KILL_SWITCH` (stat only), the watchdog flag, and the health.json flag. |
 | `limits` | block: allow-listed nautilus-trader env as lower-case keys, typed. Examples: `nautilus_risk_max_order_quantity`, `nautilus_risk_max_position_notional_usd`, `nautilus_risk_max_daily_loss_usd`, `nautilus_risk_allowed_instruments[]`, `risk_denied_instruments[]`, `nautilus_risk_orders_enabled`, `nautilus_risk_dry_run`, `trading_mode`, `enable_live_trading`, `synthetic_*`. |
 | `last_risk_check` | most recent Postgres `risk_events` row: `{time, event, allowed, dry_run, reason, strategy, requested_symbol, max_*}` or `null`. |
@@ -115,7 +118,7 @@ Up to 50 items, newest first: `{time, level: WARNING|ERROR, source, message, cou
 | --- | --- |
 | watchdog | every failing check in `watchdog.log` (ERROR if required, otherwise WARNING) |
 | nautilus-trader | `prototype-runner.log` events whose level, or whose event name if no level is present, signals an error or warning |
-| ib-gateway, portfolio-ui, nautilus-trader (when running) | `docker logs --tail 300` lines matching error or warning patterns |
+| ib-gateway, nautilus-trader, watchdog (when running) | `docker logs --tail 300` lines matching error or warning patterns |
 
 ## Compatibility
 

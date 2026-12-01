@@ -31,6 +31,7 @@ import {
   useExperienceResource,
   useExperienceServices,
 } from "./shared.tsx";
+import { leakageCheckStatusLabel } from "./status-labels.ts";
 import type {
   ExperienceJobPort,
   ExperienceReviewPort,
@@ -357,12 +358,7 @@ const Rules = ({
   const headingId = `${useId()}-rules`;
   return (
     <section className="rounded-xl border border-border bg-card px-5 pt-4 pb-5 text-card-foreground [&>:first-child]:mt-0 [:not(.grid,.flex)>&+&]:mt-6">
-      <ResearchTableHeading id={headingId} title={title}>
-        <p>
-          Rules remain in source order. Operators, thresholds and lookback bars
-          are shown as supplied.
-        </p>
-      </ResearchTableHeading>
+      <ResearchTableHeading id={headingId} title={title} />
       <div
         className={experienceTableScroll}
         role="region"
@@ -443,8 +439,8 @@ export const StrategyDossierView = ({
   return (
     <div className="grid gap-8">
       <header className="rounded-xl border border-border bg-card px-5 pt-4 pb-5 text-card-foreground [&>:first-child]:mt-0 [:not(.grid,.flex)>&+&]:mt-6">
-        <p className="vx-eyebrow">
-          {strategy.sleeve} / immutable specification
+        <p className="font-medium text-muted-foreground text-sm">
+          Immutable specification / {strategy.sleeve}
         </p>
         <h2>
           {strategy.strategyId} · {strategy.version}
@@ -496,12 +492,10 @@ export const StrategyDossierView = ({
         />
       </section>
       <section className="rounded-xl border border-border bg-card px-5 pt-4 pb-5 text-card-foreground [&>:first-child]:mt-0 [:not(.grid,.flex)>&+&]:mt-6">
-        <ResearchTableHeading id={requirementsId} title="Required source data">
-          <p>
-            Declared input requirements for this immutable specification.
-            Maximum age is in milliseconds.
-          </p>
-        </ResearchTableHeading>
+        <ResearchTableHeading
+          id={requirementsId}
+          title="Required source data"
+        />
         <div
           className={experienceTableScroll}
           role="region"
@@ -703,7 +697,11 @@ const DossierLineage = ({ dossier }: { readonly dossier: StrategyDossier }) => (
                   ["Captured", dataset.captureTime],
                   ["Start inclusive", dataset.startAtInclusive],
                   ["End exclusive", dataset.endAtExclusive],
-                  ["Vintage", dataset.dataVintageId ?? "Unavailable"],
+                  [
+                    "Vintage",
+                    dataset.dataVintageId ??
+                      "No vintage id recorded in this manifest",
+                  ],
                   ["Adjustment", dataset.adjustmentMethod],
                   ["Calendar", dataset.calendar],
                   ["Entitlement policy", dataset.entitlementPolicyId],
@@ -766,7 +764,11 @@ const DossierLineage = ({ dossier }: { readonly dossier: StrategyDossier }) => (
                   ],
                   ["Source snapshot", evidence.sourceIdentity.snapshotId],
                   ["Content hash", evidence.contentHash],
-                  ["Published", evidence.publishedAt ?? "Unknown"],
+                  [
+                    "Published",
+                    evidence.publishedAt ??
+                      "Publication time not supplied by source",
+                  ],
                   ["Captured", evidence.capturedAt],
                   ["Rights policy", evidence.rightsPolicyId],
                 ]}
@@ -833,7 +835,8 @@ const DossierLineage = ({ dossier }: { readonly dossier: StrategyDossier }) => (
                   ["Slippage model", backtest.value.slippageModel],
                   [
                     "Results reference",
-                    backtest.value.resultsRef ?? "Unavailable",
+                    backtest.value.resultsRef ??
+                      `No results reference recorded for this backtest (review ${backtest.value.reviewStatus})`,
                   ],
                   ["Forward sample count", backtest.value.forwardSampleCount],
                 ]}
@@ -841,7 +844,7 @@ const DossierLineage = ({ dossier }: { readonly dossier: StrategyDossier }) => (
               <ul>
                 {backtest.value.leakageChecks.map((check) => (
                   <li key={check.kind}>
-                    {check.kind}: {check.status} ·{" "}
+                    {check.kind}: {leakageCheckStatusLabel(check.status)} ·{" "}
                     {check.evidenceId ?? "No evidence reference"}
                   </li>
                 ))}
@@ -999,9 +1002,11 @@ const ReviewFlow = ({
           This scope cannot record reviews or request simulations.
         </ReadNotice>
       ) : services.reviews === null ? (
-        <ReadNotice title="Review service unavailable">
-          No decision is saved locally. The server must verify the actor,
-          policy, expiry and latest predecessor before recording a review.
+        <ReadNotice title="Review service not configured">
+          Reviews cannot be recorded in this deployment. No decision is saved
+          locally. The server must verify the actor, policy, expiry and latest
+          predecessor before recording a review. Ask the operator to enable the
+          review service.
         </ReadNotice>
       ) : (
         <ReviewForm
@@ -1211,9 +1216,10 @@ const SimulationSelector = ({
     dossier.admissions.find((item) => item.admissionId === admissionId) ?? null;
   if (services.jobs === null)
     return (
-      <ReadNotice title="Paper simulation queue unavailable">
-        The job service is not configured. An accepted review alone cannot
-        create an admission or queue work.
+      <ReadNotice title="Paper simulation queue not configured">
+        The job service is not configured in this deployment. An accepted review
+        alone cannot create an admission or queue work. Ask the operator to
+        enable the job service.
       </ReadNotice>
     );
   if (dossier.admissions.length === 0)
