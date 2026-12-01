@@ -153,13 +153,16 @@ const buildChartGeometry = (
             plotPoints.length - 1,
           ]),
         ];
-
+  const zeroY = yOf(0);
   const yTicks = [rawMax, 0, rawMin]
     .filter(
       (tick, idx, arr) =>
         arr.findIndex((value) => Math.abs(value - tick) < 1e-6) === idx
     )
-    .map((value) => ({ value, y: yOf(value) }));
+    .map((value) => ({ value, y: yOf(value) }))
+    .filter(
+      (tick) => Math.abs(tick.value) < 1e-6 || Math.abs(tick.y - zeroY) >= 12
+    );
 
   return {
     callSegments: buildLineSegments(
@@ -176,7 +179,7 @@ const buildChartGeometry = (
       return { strike: point.strike, x: point.x };
     }),
     yTicks,
-    zeroY: yOf(0),
+    zeroY,
   };
 };
 
@@ -230,10 +233,10 @@ export const OptionsLambdaChart = ({
   const atmStrike = chain.rows[atm]?.strike ?? null;
   const activeRow =
     (selectedStrike === null
-      ? rows.find((row) => row.strike === atmStrike)
+      ? undefined
       : rows.find((row) => row.strike === selectedStrike)) ??
+    rows.find((row) => row.strike === atmStrike) ??
     (rows[0] as OptionsChainRow);
-
   return (
     <section
       aria-labelledby={headingId}

@@ -144,9 +144,11 @@ export const formatCell = (
   contract: OptionContract | null,
   key: ColumnKey
 ): string => {
-  const missing = missingCell(contract, key);
-  if (missing !== null) return missing.text;
-  return valueText(cellValue(contract as OptionContract, key) as number, key);
+  if (contract === null) return NO_CONTRACT.text;
+  const value = cellValue(contract, key);
+  if (value !== null) return valueText(value, key);
+  if (key === "lambda" && contract.greeks !== null) return NO_LAMBDA_PRICE.text;
+  return MISSING_CELLS[key].text;
 };
 /** The `title` of a cell without a value: the full cause, when the short reason needs one. */
 export const cellTitle = (

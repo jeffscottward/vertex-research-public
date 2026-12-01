@@ -258,4 +258,67 @@ describe("OptionsLambdaChart", () => {
     expect(putContainer.textContent).toContain("-10.00");
     expect(putContainer.textContent).toContain("no contract");
   });
+
+  it("suppresses colliding Y-axis labels near zero and falls back to ATM when selected strike leaves the window", async () => {
+    const chain = await createFakeOptionsChainGateway().chain({
+      symbol: "SPY",
+    });
+    // Asymmetric Lambda range: +1.5 vs -60 puts +1.5 within 12px of 0.00 -> suppressed.
+    const asymmetric: OptionsChainOutput = {
+      ...chain,
+      rows: [
+        {
+          call: {
+            ...baseContract,
+            greeks: { ...baseContract.greeks!, lambda: 1.5 },
+          },
+          put: {
+            ...baseContract,
+            greeks: { ...baseContract.greeks!, lambda: -60 },
+          },
+          strike: 100,
+        },
+        {
+          call: {
+            ...baseContract,
+            greeks: { ...baseContract.greeks!, lambda: 1.1 },
+          },
+          put: {
+            ...baseContract,
+            greeks: { ...baseContract.greeks!, lambda: -40 },
+          },
+          strike: 105,
+        },
+      ],
+      spot: 102,
+    };
+    const asymContainer = await render(asymmetric, 10);
+    const yTickTexts = [
+      ...asymContainer.querySelectorAll("svg g text[text-anchor='end']"),
+    ].map((node) => node.textContent);
+    expect(yTickTexts).toContain("0.00");
+    expect(yTickTexts).toContain("-60.00");
+    expect(yTickTexts).not.toContain("+1.50");
+
+    // Select an outer strike in a wide window, then narrow so it drops out -> falls back to ATM.
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+    roots.push(root);
+    await act(async () =>
+      root.render(<OptionsLambdaChart chain={chain} strikes="all" />)
+    );
+    const select = container.querySelector("select") as HTMLSelectElement;
+    const outerStrike = String(chain.rows[0]?.strike);
+    await act(async () => {
+      select.value = outerStrike;
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    expect(select.value).toBe(outerStrike);
+    await act(async () =>
+      root.render(<OptionsLambdaChart chain={chain} strikes={10} />)
+    );
+    const atmStrike = String(chain.rows[20]?.strike);
+    expect(select.value).toBe(atmStrike);
+  });
 });

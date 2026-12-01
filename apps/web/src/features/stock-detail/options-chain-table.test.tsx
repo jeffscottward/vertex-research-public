@@ -197,6 +197,7 @@ describe("OptionsChainTable", () => {
       expect(heads.filter((title) => title === name)).toHaveLength(2);
     expect(split?.querySelectorAll("tbody tr")).toHaveLength(20);
     const atm = split?.querySelector("tr[data-atm]");
+    expect(atm?.textContent).toContain("ATM");
     expect(atm?.getAttribute("data-strike")).toBe(
       String(data.rows[20]?.strike)
     );
