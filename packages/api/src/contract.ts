@@ -14,6 +14,7 @@ import { vertexChartReadContract } from "./contracts/vertex-chart-read.ts";
 import { vertexWorkerContract } from "./contracts/vertex-worker-rpc.ts";
 import { vertexNotificationReadContract } from "./contracts/vertex-notification-read.ts";
 import { vertexLocalSetupContract } from "./contracts/vertex-local-setup.ts";
+import { vertexViewerGrantsContract } from "./contracts/vertex-viewer-grants.ts";
 import { vertexResearchChatContract } from "./contracts/vertex-research-chat.ts";
 import { vertexResearchChatResponseContract } from "./contracts/vertex-research-chat-response-rpc.ts";
 import { vertexResearchChatCopyCleanupContract } from "./contracts/vertex-research-chat-copy-cleanup-rpc.ts";
@@ -307,6 +308,7 @@ export const appContract = {
     scoped: vertexChartReadContract,
     notifications: vertexNotificationReadContract,
     localSetup: vertexLocalSetupContract,
+    viewerGrants: vertexViewerGrantsContract,
     researchChat: {
       ...vertexResearchChatContract,
       ...vertexResearchChatResponseContract,

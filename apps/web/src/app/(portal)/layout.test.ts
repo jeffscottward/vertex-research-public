@@ -420,9 +420,9 @@ describe("portal route leaf composition", () => {
     }
   });
 
-  it("renders the administration directory and the appearance form", () => {
+  it("renders the administration directory and the appearance form", async () => {
     expect(
-      runtimeElement(AdministrationSettingsPage(), AdminUsersPageClient)
+      runtimeElement(await AdministrationSettingsPage(), AdminUsersPageClient)
     ).toBeDefined();
     return expect(
       runtimeElement(AppearanceSettingsPage(), AppearanceSettings)

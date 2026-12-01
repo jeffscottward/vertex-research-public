@@ -929,3 +929,14 @@ export {
   PaperOrderNotFoundError,
   PaperOrderStateError,
 } from "./paper-orders.ts";
+export type {
+  ViewerGrantAuditAction,
+  ViewerGrantAuditInput,
+  ViewerGrantAuditRepository,
+  ViewerGrantUserRecord,
+} from "./viewer-grant-audit.ts";
+export {
+  createViewerGrantAuditRepository,
+  VIEWER_GRANT_AUDIT_ACTIONS,
+  VIEWER_GRANT_AUDIT_ENTITY_TYPE,
+} from "./viewer-grant-audit.ts";

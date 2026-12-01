@@ -58,6 +58,7 @@ import { ibkrRecoveryRouter } from "./ibkr-recovery.ts";
 import { nautilusArmRouter } from "./nautilus-arm.ts";
 import { paperOrdersRouter } from "./paper-orders.ts";
 import { vertexOrdersRouter } from "./vertex-orders.ts";
+import { vertexViewerGrantsRouter } from "./vertex-viewer-grants.ts";
 import type { ApiContext } from "./context.ts";
 import {
   createDashboardService,
@@ -1827,6 +1828,7 @@ export const appRouter = api.router({
     scoped: { modules: scopedModules },
     notifications: { delivery: notificationDelivery },
     localSetup: { initialize: localSetupInitialize },
+    viewerGrants: vertexViewerGrantsRouter,
     researchChat: {
       roster: researchChatRoster,
       listThreads: researchChatListThreads,

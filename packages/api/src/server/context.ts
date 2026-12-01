@@ -39,6 +39,7 @@ import type {
 import type { VertexChartReadDependencies } from "./vertex-chart-service.ts";
 import type { VertexExperienceDependencies } from "./vertex-experience-core.ts";
 import type { VertexLocalSetupService } from "./vertex-local-setup.ts";
+import type { VertexViewerGrantService } from "./vertex-viewer-grants-service.ts";
 import type { VertexNotificationReadService } from "./vertex-notification-read-service.ts";
 import type { VertexResearchChatConversationService } from "./vertex-research-chat-conversation-runtime.ts";
 import type { ResearchChatModelPrivacyOperations } from "./vertex-research-chat-model-privacy.ts";
@@ -154,6 +155,7 @@ export type ApiContext = Readonly<{
   vertexWorker?: VertexWorkerServiceDependencies;
   vertexNotificationRead?: VertexNotificationReadService;
   vertexLocalSetup?: VertexLocalSetupService;
+  vertexViewerGrants?: VertexViewerGrantService;
   workerRequest?: VertexWorkerRequestContext;
   signal?: AbortSignal;
 }>;
@@ -218,6 +220,7 @@ export type ApiContextDependencies = Readonly<{
   // Concrete request-bound service hides the private branded authority context.
   vertexNotificationRead?: VertexNotificationReadService;
   vertexLocalSetup?: VertexLocalSetupService;
+  vertexViewerGrants?: VertexViewerGrantService;
 }>;
 
 const REQUEST_ID_PATTERN = /^[A-Za-z0-9._:-]{1,128}$/;
@@ -402,5 +405,8 @@ export const createApiContext = (
     ...(dependencies.vertexLocalSetup === undefined
       ? {}
       : { vertexLocalSetup: dependencies.vertexLocalSetup }),
+    ...(dependencies.vertexViewerGrants === undefined
+      ? {}
+      : { vertexViewerGrants: dependencies.vertexViewerGrants }),
   };
 };

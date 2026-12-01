@@ -37,6 +37,7 @@ describe("Vertex read contracts", () => {
       "scoped",
       "notifications",
       "localSetup",
+      "viewerGrants",
       "researchChat",
     ]);
     expect(Object.keys(appContract.vertex.modules)).toEqual(["list"]);

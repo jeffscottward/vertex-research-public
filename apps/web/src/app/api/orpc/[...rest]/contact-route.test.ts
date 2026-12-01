@@ -36,6 +36,7 @@ vi.mock("@darkfactory/analytics/server/posthog", () => ({
 vi.mock("@darkfactory/api/server", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@darkfactory/api/server")>()),
   createVertexLocalSetupService: () => undefined,
+  createVertexViewerGrantService: () => undefined,
   createVertexPlatformRequestDependencies: () => ({ contextDependencies: {} }),
   createVertexRuntimeConfiguredOptions: () => ({ options: {} }),
 }));
