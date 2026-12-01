@@ -1135,6 +1135,7 @@ describe("feature item mutation repository", () => {
       "researchScreen",
       "optionChainSnapshots",
       "paperOrders",
+      "viewerGrantAudit",
     ]);
     return expect(repositories.generated).toEqual({});
   });

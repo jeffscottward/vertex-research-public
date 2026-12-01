@@ -147,6 +147,17 @@ export {
   parseVertexLocalSetupPlan,
 } from "./vertex-local-setup.ts";
 export type {
+  ManagedGrantSnapshot,
+  ManagedGrantWriteOutcome,
+  VertexViewerGrantErrorCode,
+  VertexViewerGrantService,
+  VertexViewerGrantServiceOptions,
+} from "./vertex-viewer-grants-service.ts";
+export {
+  createVertexViewerGrantService,
+  VertexViewerGrantServiceError,
+} from "./vertex-viewer-grants-service.ts";
+export type {
   VertexNotificationReadDependencies,
   VertexNotificationReadService,
 } from "./vertex-notification-read-service.ts";
