@@ -1,0 +1,780 @@
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  viewBox="0 0 1200 720"
+  width="1200"
+  height="720"
+  font-family="Manrope, Public Sans, -apple-system, BlinkMacSystemFont, sans-serif"
+>
+  <title>
+    5-ETF Core Universe and 4-Step Defined-Risk Options Selection Funnel
+  </title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b0f17" />
+      <stop offset="100%" stop-color="#131926" />
+    </linearGradient>
+    <linearGradient id="goldGrad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#f59e0b" />
+      <stop offset="100%" stop-color="#fbbf24" />
+    </linearGradient>
+    <linearGradient id="tealGrad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#0d9488" />
+      <stop offset="100%" stop-color="#2dd4bf" />
+    </linearGradient>
+    <linearGradient id="blueGrad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#2563eb" />
+      <stop offset="100%" stop-color="#60a5fa" />
+    </linearGradient>
+    <linearGradient id="redGrad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#dc2626" />
+      <stop offset="100%" stop-color="#f87171" />
+    </linearGradient>
+    <marker
+      id="arrowGold"
+      viewBox="0 0 10 10"
+      refX="8"
+      refY="5"
+      markerWidth="7"
+      markerHeight="7"
+      orient="auto"
+    >
+      <path d="M0,1 L9,5 L0,9 z" fill="#fbbf24" />
+    </marker>
+    <marker
+      id="arrowTeal"
+      viewBox="0 0 10 10"
+      refX="8"
+      refY="5"
+      markerWidth="7"
+      markerHeight="7"
+      orient="auto"
+    >
+      <path d="M0,1 L9,5 L0,9 z" fill="#2dd4bf" />
+    </marker>
+    <marker
+      id="arrowRed"
+      viewBox="0 0 10 10"
+      refX="8"
+      refY="5"
+      markerWidth="7"
+      markerHeight="7"
+      orient="auto"
+    >
+      <path d="M0,1 L9,5 L0,9 z" fill="#f87171" />
+    </marker>
+    <marker
+      id="arrowGray"
+      viewBox="0 0 10 10"
+      refX="8"
+      refY="5"
+      markerWidth="7"
+      markerHeight="7"
+      orient="auto"
+    >
+      <path d="M0,1 L9,5 L0,9 z" fill="#94a3b8" />
+    </marker>
+  </defs>
+
+  <!-- Canvas -->
+  <rect width="1200" height="720" fill="url(#bg)" />
+
+  <!-- Header -->
+  <text x="40" y="44" fill="#f8fafc" font-size="24" font-weight="700">
+    5-ETF Core Universe &amp; 4-Step Defined-Risk Options Funnel
+  </text>
+  <text x="40" y="68" fill="#94a3b8" font-size="13">
+    Research specification only · Options only · Hard 2% NLV max loss · Stage A
+    (verticals) vs Stage B (calendars/diagonals blocked in arm_gate v3)
+  </text>
+  <rect
+    x="978"
+    y="24"
+    width="182"
+    height="28"
+    rx="14"
+    fill="#1e293b"
+    stroke="#f59e0b"
+    stroke-width="1.2"
+  />
+  <text
+    x="1069"
+    y="43"
+    text-anchor="middle"
+    fill="#fbbf24"
+    font-size="12"
+    font-weight="700"
+  >
+    RESEARCH SPEC · NO ORDERS
+  </text>
+
+  <!-- BEFORE vs AFTER Strip -->
+  <g transform="translate(40, 88)">
+    <!-- BEFORE -->
+    <rect
+      x="0"
+      y="0"
+      width="545"
+      height="92"
+      rx="12"
+      fill="#161d2b"
+      stroke="#334155"
+      stroke-width="1.2"
+    />
+    <circle
+      cx="24"
+      cy="24"
+      r="9"
+      fill="#ef4444"
+      fill-opacity="0.2"
+      stroke="#f87171"
+      stroke-width="1.5"
+    />
+    <path
+      d="M20,20 L28,28 M28,20 L20,28"
+      stroke="#f87171"
+      stroke-width="1.8"
+      stroke-linecap="round"
+    />
+    <text x="42" y="29" fill="#f87171" font-size="13" font-weight="700">
+      BEFORE — Fragmented Filters &amp; Unlinked Universes
+    </text>
+    <!-- Scattered dots pictogram -->
+    <g transform="translate(22, 46)">
+      <circle cx="14" cy="16" r="11" fill="#1e293b" stroke="#64748b" />
+      <text
+        x="14"
+        y="20"
+        text-anchor="middle"
+        fill="#cbd5e1"
+        font-size="9"
+        font-weight="700"
+      >
+        Core7
+      </text>
+      <circle cx="52" cy="10" r="9" fill="#1e293b" stroke="#64748b" />
+      <text x="52" y="13" text-anchor="middle" fill="#94a3b8" font-size="8">
+        SOX
+      </text>
+      <circle cx="84" cy="24" r="9" fill="#1e293b" stroke="#64748b" />
+      <text x="84" y="27" text-anchor="middle" fill="#94a3b8" font-size="8">
+        Lev
+      </text>
+      <path
+        d="M104,16 L138,16"
+        stroke="#64748b"
+        stroke-dasharray="4,3"
+        stroke-width="1.5"
+        marker-end="url(#arrowGray)"
+      />
+      <text x="150" y="13" fill="#cbd5e1" font-size="12">
+        No unified 5-ETF spec (TLT &amp; SMH missing from data.py)
+      </text>
+      <text x="150" y="30" fill="#94a3b8" font-size="11">
+        Separate IVR / VIX / calendar rules; no cross-ETF beta cluster cap
+      </text>
+    </g>
+
+    <!-- Arrow between before/after -->
+    <path
+      d="M555,46 L569,46"
+      stroke="#fbbf24"
+      stroke-width="2.5"
+      marker-end="url(#arrowGold)"
+    />
+
+    <!-- AFTER -->
+    <rect
+      x="575"
+      y="0"
+      width="545"
+      height="92"
+      rx="12"
+      fill="#13222b"
+      stroke="#0d9488"
+      stroke-width="1.4"
+    />
+    <circle
+      cx="599"
+      cy="24"
+      r="9"
+      fill="#14b8a6"
+      fill-opacity="0.2"
+      stroke="#2dd4bf"
+      stroke-width="1.5"
+    />
+    <path
+      d="M594,24 L598,28 L605,20"
+      fill="none"
+      stroke="#2dd4bf"
+      stroke-width="2"
+      stroke-linecap="round"
+    />
+    <text x="617" y="29" fill="#2dd4bf" font-size="13" font-weight="700">
+      AFTER — Locked 5-ETF Core &amp; Deterministic 4-Gate Funnel
+    </text>
+    <g transform="translate(595, 46)">
+      <rect
+        x="0"
+        y="3"
+        width="38"
+        height="22"
+        rx="5"
+        fill="#1e3a5f"
+        stroke="#60a5fa"
+      />
+      <text
+        x="19"
+        y="18"
+        text-anchor="middle"
+        fill="#e2e8f0"
+        font-size="10"
+        font-weight="700"
+      >
+        SPY
+      </text>
+      <rect
+        x="43"
+        y="3"
+        width="38"
+        height="22"
+        rx="5"
+        fill="#1e3a5f"
+        stroke="#60a5fa"
+      />
+      <text
+        x="62"
+        y="18"
+        text-anchor="middle"
+        fill="#e2e8f0"
+        font-size="10"
+        font-weight="700"
+      >
+        QQQ
+      </text>
+      <rect
+        x="86"
+        y="3"
+        width="38"
+        height="22"
+        rx="5"
+        fill="#1e3a5f"
+        stroke="#60a5fa"
+      />
+      <text
+        x="105"
+        y="18"
+        text-anchor="middle"
+        fill="#e2e8f0"
+        font-size="10"
+        font-weight="700"
+      >
+        SMH
+      </text>
+      <rect
+        x="129"
+        y="3"
+        width="36"
+        height="22"
+        rx="5"
+        fill="#1f2f3d"
+        stroke="#2dd4bf"
+      />
+      <text
+        x="147"
+        y="18"
+        text-anchor="middle"
+        fill="#e2e8f0"
+        font-size="10"
+        font-weight="700"
+      >
+        TLT
+      </text>
+      <rect
+        x="170"
+        y="3"
+        width="36"
+        height="22"
+        rx="5"
+        fill="#3b2f16"
+        stroke="#fbbf24"
+      />
+      <text
+        x="188"
+        y="18"
+        text-anchor="middle"
+        fill="#fde68a"
+        font-size="10"
+        font-weight="700"
+      >
+        GLD
+      </text>
+      <text x="220" y="13" fill="#e2e8f0" font-size="12">
+        4 fail-closed gates · 4% Equity/Tech cluster cap
+      </text>
+      <text x="220" y="30" fill="#94a3b8" font-size="11">
+        Explicit Stage A (verticals) vs Stage B (calendars/diagonals)
+      </text>
+    </g>
+  </g>
+
+  <!-- LEFT COLUMN: 5-ETF UNIVERSE INPUT PILLS -->
+  <g transform="translate(40, 212)">
+    <text x="0" y="0" fill="#fbbf24" font-size="13" font-weight="700">
+      INPUT · LOCKED 5-ETF CORE
+    </text>
+    <!-- Equity/Tech Cluster Bracket -->
+    <rect
+      x="0"
+      y="14"
+      width="198"
+      height="218"
+      rx="12"
+      fill="#111b2e"
+      stroke="#3b82f6"
+      stroke-dasharray="5,3"
+      stroke-width="1.2"
+    />
+    <text x="12" y="34" fill="#60a5fa" font-size="11" font-weight="700">
+      EQUITY / TECH CLUSTER (≤ 4% NLV)
+    </text>
+
+    <!-- SPY -->
+    <rect
+      x="12"
+      y="46"
+      width="174"
+      height="52"
+      rx="8"
+      fill="#172540"
+      stroke="#60a5fa"
+      stroke-width="1.2"
+    />
+    <text x="26" y="69" fill="#f8fafc" font-size="16" font-weight="700">
+      SPY
+    </text>
+    <text x="72" y="67" fill="#cbd5e1" font-size="11">US Large Cap</text>
+    <text x="72" y="84" fill="#2dd4bf" font-size="10">
+      IV: VIX + VIX3M/6M ✓
+    </text>
+
+    <!-- QQQ -->
+    <rect
+      x="12"
+      y="108"
+      width="174"
+      height="52"
+      rx="8"
+      fill="#172540"
+      stroke="#60a5fa"
+      stroke-width="1.2"
+    />
+    <text x="26" y="131" fill="#f8fafc" font-size="16" font-weight="700">
+      QQQ
+    </text>
+    <text x="72" y="129" fill="#cbd5e1" font-size="11">Nasdaq-100</text>
+    <text x="72" y="146" fill="#fbbf24" font-size="10">IV: VXN (30d only)</text>
+
+    <!-- SMH -->
+    <rect
+      x="12"
+      y="170"
+      width="174"
+      height="52"
+      rx="8"
+      fill="#172540"
+      stroke="#60a5fa"
+      stroke-width="1.2"
+    />
+    <text x="26" y="193" fill="#f8fafc" font-size="16" font-weight="700">
+      SMH
+    </text>
+    <text x="72" y="191" fill="#cbd5e1" font-size="11">Semiconductors</text>
+    <text x="72" y="208" fill="#f87171" font-size="10">
+      Data/IV: gap to add
+    </text>
+
+    <!-- Diversifiers -->
+    <rect
+      x="0"
+      y="246"
+      width="198"
+      height="148"
+      rx="12"
+      fill="#111e24"
+      stroke="#14b8a6"
+      stroke-dasharray="5,3"
+      stroke-width="1.2"
+    />
+    <text x="12" y="266" fill="#2dd4bf" font-size="11" font-weight="700">
+      MACRO DIVERSIFIERS (Dynamic ρ)
+    </text>
+
+    <!-- TLT -->
+    <rect
+      x="12"
+      y="278"
+      width="174"
+      height="50"
+      rx="8"
+      fill="#152b34"
+      stroke="#2dd4bf"
+      stroke-width="1.2"
+    />
+    <text x="26" y="301" fill="#f8fafc" font-size="16" font-weight="700">
+      TLT
+    </text>
+    <text x="72" y="299" fill="#cbd5e1" font-size="11">20Y+ Treasuries</text>
+    <text x="72" y="315" fill="#f87171" font-size="10">
+      Data/IV: gap to add
+    </text>
+
+    <!-- GLD -->
+    <rect
+      x="12"
+      y="336"
+      width="174"
+      height="50"
+      rx="8"
+      fill="#2a2212"
+      stroke="#f59e0b"
+      stroke-width="1.2"
+    />
+    <text x="26" y="359" fill="#fef3c7" font-size="16" font-weight="700">
+      GLD
+    </text>
+    <text x="72" y="357" fill="#fde68a" font-size="11">Gold Bullion</text>
+    <text x="72" y="373" fill="#fbbf24" font-size="10">IV: GVZ (30d only)</text>
+  </g>
+
+  <!-- Funnel Input Arrows -->
+  <path
+    d="M242,330 L282,360"
+    stroke="#60a5fa"
+    stroke-width="2"
+    marker-end="url(#arrowGold)"
+  />
+  <path
+    d="M242,515 L282,455"
+    stroke="#2dd4bf"
+    stroke-width="2"
+    marker-end="url(#arrowGold)"
+  />
+
+  <!-- CENTER: TAPERED 4-STEP FUNNEL -->
+  <g transform="translate(288, 212)">
+    <text x="0" y="0" fill="#fbbf24" font-size="13" font-weight="700">
+      4-STEP SEQUENTIAL FUNNEL (FAIL-CLOSED AT EVERY GATE)
+    </text>
+
+    <!-- Gate 1: widest trapezoid -->
+    <polygon
+      points="0,20 600,20 572,104 28,104"
+      fill="#172033"
+      stroke="#38bdf8"
+      stroke-width="1.6"
+    />
+    <!-- Icon: Liquidity gauge -->
+    <circle
+      cx="56"
+      cy="62"
+      r="20"
+      fill="#0ea5e9"
+      fill-opacity="0.18"
+      stroke="#38bdf8"
+      stroke-width="1.5"
+    />
+    <text
+      x="56"
+      y="68"
+      text-anchor="middle"
+      fill="#38bdf8"
+      font-size="15"
+      font-weight="800"
+    >
+      1
+    </text>
+    <text x="90" y="48" fill="#f8fafc" font-size="15" font-weight="700">
+      GATE 1a / 1b · Feed Pre-Screen &amp; Leg Liquidity Hygiene
+    </text>
+    <text x="90" y="69" fill="#cbd5e1" font-size="12">
+      1a Pre-Screen (NLV, 09:45–15:30 ET, feed ≤60s) · 1b Post-G3 Legs (Spread
+      ≤10%, OI ≥500, Vol ≥100)
+    </text>
+    <text x="90" y="88" fill="#94a3b8" font-size="11">
+      Limit BAG combo only · No legging in/out · Fail → g1_wide_spread /
+      g1_low_oi / g1_stale_quote
+    </text>
+
+    <!-- Down Arrow 1->2 -->
+    <path
+      d="M300,104 L300,124"
+      stroke="#fbbf24"
+      stroke-width="2.2"
+      marker-end="url(#arrowGold)"
+    />
+
+    <!-- Gate 2 -->
+    <polygon
+      points="32,128 568,128 540,212 60,212"
+      fill="#172330"
+      stroke="#2dd4bf"
+      stroke-width="1.6"
+    />
+    <circle
+      cx="88"
+      cy="170"
+      r="20"
+      fill="#14b8a6"
+      fill-opacity="0.18"
+      stroke="#2dd4bf"
+      stroke-width="1.5"
+    />
+    <text
+      x="88"
+      y="176"
+      text-anchor="middle"
+      fill="#2dd4bf"
+      font-size="15"
+      font-weight="800"
+    >
+      2
+    </text>
+    <text x="122" y="156" fill="#f8fafc" font-size="15" font-weight="700">
+      GATE 2 · Macro Regime Classifier (Daily Close t → Trade t+1)
+    </text>
+    <text x="122" y="177" fill="#cbd5e1" font-size="12">
+      VIX/VIX3M · HYG/IEF 20d · Δ20(DGS10/DGS2) · 2s10s · USD/Real Yield ·
+      SMA50/200
+    </text>
+    <text x="122" y="196" fill="#94a3b8" font-size="11">
+      4 states: Goldilocks · Reflation (blocks TLT long) · Slowdown · Stress
+      (blocks eq long)
+    </text>
+
+    <!-- Down Arrow 2->3 -->
+    <path
+      d="M300,212 L300,232"
+      stroke="#fbbf24"
+      stroke-width="2.2"
+      marker-end="url(#arrowGold)"
+    />
+
+    <!-- Gate 3 -->
+    <polygon
+      points="64,236 536,236 508,320 92,320"
+      fill="#241f14"
+      stroke="#fbbf24"
+      stroke-width="1.6"
+    />
+    <circle
+      cx="118"
+      cy="278"
+      r="20"
+      fill="#f59e0b"
+      fill-opacity="0.18"
+      stroke="#fbbf24"
+      stroke-width="1.5"
+    />
+    <text
+      x="118"
+      y="284"
+      text-anchor="middle"
+      fill="#fbbf24"
+      font-size="15"
+      font-weight="800"
+    >
+      3
+    </text>
+    <text x="150" y="264" fill="#fef3c7" font-size="15" font-weight="700">
+      GATE 3 · Vol Structure &amp; Contract Selector
+    </text>
+    <text x="150" y="285" fill="#fde68a" font-size="12">
+      IVR (252d) + VIX/VIX3M (&lt; 1.00 / ≥ 1.10) · Stage B adds TR_sym ≤ 1.10
+    </text>
+    <text x="150" y="304" fill="#cbd5e1" font-size="11">
+      Stage A: Standard (0.55/0.30Δ) or Tight (0.55/0.35Δ) Vertical · Stage B:
+      Deferred
+    </text>
+
+    <!-- Down Arrow 3->4 -->
+    <path
+      d="M300,320 L300,340"
+      stroke="#fbbf24"
+      stroke-width="2.2"
+      marker-end="url(#arrowGold)"
+    />
+
+    <!-- Gate 4: narrowest trapezoid -->
+    <polygon
+      points="96,344 504,344 476,428 124,428"
+      fill="#271620"
+      stroke="#f43f5e"
+      stroke-width="1.6"
+    />
+    <circle
+      cx="148"
+      cy="386"
+      r="20"
+      fill="#f43f5e"
+      fill-opacity="0.2"
+      stroke="#fb7185"
+      stroke-width="1.5"
+    />
+    <text
+      x="148"
+      y="392"
+      text-anchor="middle"
+      fill="#fb7185"
+      font-size="15"
+      font-weight="800"
+    >
+      4
+    </text>
+    <text x="180" y="372" fill="#fff1f2" font-size="15" font-weight="700">
+      GATE 4 · Hard 2% Max-Loss &amp; Heat Caps
+    </text>
+    <text x="180" y="393" fill="#fecdd3" font-size="12">
+      Position ≤ 2% NLV · Name ≤ 2% short / 6% LEAPS
+    </text>
+    <text x="180" y="412" fill="#fda4af" font-size="11">
+      Cluster ≤ 4% · Total Heat ≤ 8% (≤ 4% stressed) · Inv-Vol sized
+    </text>
+  </g>
+
+  <!-- RIGHT COLUMN: OUTPUT PATHS & ENGINE REALITY -->
+  <g transform="translate(918, 212)">
+    <text x="0" y="0" fill="#fbbf24" font-size="13" font-weight="700">
+      EXECUTION REALITY
+    </text>
+
+    <!-- Stage A -->
+    <rect
+      x="0"
+      y="20"
+      width="242"
+      height="148"
+      rx="12"
+      fill="#102521"
+      stroke="#2dd4bf"
+      stroke-width="1.5"
+    />
+    <rect x="14" y="34" width="76" height="20" rx="10" fill="#0d9488" />
+    <text
+      x="52"
+      y="48"
+      text-anchor="middle"
+      fill="#f8fafc"
+      font-size="10"
+      font-weight="700"
+    >
+      STAGE A
+    </text>
+    <text x="14" y="74" fill="#f8fafc" font-size="14" font-weight="700">
+      Debit Verticals
+    </text>
+    <text x="14" y="93" fill="#cbd5e1" font-size="11">
+      45–90 DTE · 0.55 / 0.30 Δ
+    </text>
+    <text x="14" y="111" fill="#2dd4bf" font-size="11">
+      ✓ arm_gate.py v3 compatible
+    </text>
+    <text x="14" y="128" fill="#94a3b8" font-size="10">
+      (spread switch + backtest GATE
+    </text>
+    <text x="14" y="142" fill="#94a3b8" font-size="10">
+      + paper rehearsal + owner arm)
+    </text>
+
+    <!-- Stage B -->
+    <rect
+      x="0"
+      y="186"
+      width="242"
+      height="156"
+      rx="12"
+      fill="#2b171b"
+      stroke="#f87171"
+      stroke-width="1.5"
+    />
+    <rect x="14" y="200" width="122" height="20" rx="10" fill="#dc2626" />
+    <text
+      x="75"
+      y="214"
+      text-anchor="middle"
+      fill="#fff1f2"
+      font-size="10"
+      font-weight="700"
+    >
+      STAGE B · BLOCKED
+    </text>
+    <text x="14" y="240" fill="#f8fafc" font-size="14" font-weight="700">
+      Calendars &amp; Diagonals
+    </text>
+    <text x="14" y="259" fill="#fecaca" font-size="11">
+      ✕ arm_gate.py:2381 refuses
+    </text>
+    <text x="14" y="275" fill="#fecaca" font-size="11">
+      multi-expiry combos today
+    </text>
+    <text x="14" y="295" fill="#94a3b8" font-size="10">
+      Prior calendar model: FAIL
+    </text>
+    <text x="14" y="311" fill="#94a3b8" font-size="10">
+      Needs real-chain data +
+    </text>
+    <text x="14" y="325" fill="#94a3b8" font-size="10">
+      owner order-policy v4 approval
+    </text>
+
+    <!-- Exit Rule Card -->
+    <rect
+      x="0"
+      y="360"
+      width="242"
+      height="108"
+      rx="12"
+      fill="#182032"
+      stroke="#f59e0b"
+      stroke-width="1.4"
+    />
+    <text x="14" y="384" fill="#fbbf24" font-size="13" font-weight="700">
+      HARD EXIT RULE (ALL)
+    </text>
+    <text x="14" y="405" fill="#e2e8f0" font-size="11">
+      • Loser → close 3 trading days
+    </text>
+    <text x="22" y="420" fill="#94a3b8" font-size="10">
+      before expiry (near leg)
+    </text>
+    <text x="14" y="439" fill="#e2e8f0" font-size="11">
+      • Expiry &amp; ex-div-1 → 15:45 ET
+    </text>
+    <text x="22" y="454" fill="#94a3b8" font-size="10">
+      BAG LMT ladder (never exercise)
+    </text>
+  </g>
+
+  <!-- Connecting lines from Funnel to Output -->
+  <path
+    d="M792,500 L862,500 L862,300 L914,300"
+    fill="none"
+    stroke="#2dd4bf"
+    stroke-width="2"
+    marker-end="url(#arrowTeal)"
+  />
+  <path
+    d="M812,480 L878,480 L878,455 L914,455"
+    fill="none"
+    stroke="#f87171"
+    stroke-width="1.8"
+    stroke-dasharray="5,4"
+    marker-end="url(#arrowRed)"
+  />
+
+  <!-- Footer legend -->
+  <line x1="40" y1="678" x2="1160" y2="678" stroke="#1e293b" stroke-width="1" />
+  <text x="40" y="700" fill="#64748b" font-size="11">
+    Vertex Research · Card vertex-5etf-core-funnel-spec · 2026-12-01 · Research
+    specification only (no orders, no arming, no risk-setting mutation)
+  </text>
+</svg>
