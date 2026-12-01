@@ -320,7 +320,7 @@ Per Vertex research policy, `vertex-market-note list` was read on `2026-12-01T19
 | 2026-11-28 | `37a21a6e` | neutral (low) | `4 supported, 0 contradicted, 0 cannot check, 0 unverified` (all checked) | Long-horizon robotics thesis (2027); no impact on systematic 45–90 DTE funnel parameters. |
 | 2026-11-29 | `2ce95d93` | risk-on (medium) | `0 supported, 0 contradicted, 4 cannot check, 0 unverified` (all checked) | Unverified discretionary call on AI infrastructure bottom and KOSPI; context only, ignored by systematic gates. |
 | 2026-11-27 | `b6efb79d` | risk-on (low) | `2 supported, 0 contradicted, 2 cannot check, 5 unverified` (not fully checked) | Unverified social-media NVDA stake rumor; context only, not usable as a signal. |
-| 2026-11-26 | `nvda-rumor` | neutral (low) | Unverified rumor summary (not fully checked) | Same unverified NVDA rumor; context only. |
+| 2026-11-26 | `e7f79af8` | neutral (low) | `0 supported, 0 contradicted, 0 cannot check, 5 unverified` (not fully checked) | Same unverified NVDA rumor; context only. |
 | 2026-11-14 | `cd366446` | neutral (high) | `0 supported, 0 contradicted, 2 cannot check, 5 unverified` (not fully checked) | Promotional reel for Supertrend/Ultimate MA/AlphaTrend on NQ futures; unverified, excluded. |
 | 2026-09-28 | `3d89e9dd` | neutral (low) | `0 supported, 0 contradicted, 1 cannot check, 2 unverified` (not fully checked) | Promotional intraday futures continuation reel; unverified, excluded. |
 
