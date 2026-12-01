@@ -29,7 +29,6 @@ describe("quant lab calculators", () => {
       }
     }
   });
-
   it("has a unique section per calculator and a home for every LSE tool section", () => {
     const sections = CALCULATORS.map((c) => c.section);
     expect(new Set(sections).size).toBe(sections.length);

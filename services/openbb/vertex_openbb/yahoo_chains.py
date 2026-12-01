@@ -140,6 +140,9 @@ def contracts_of(payload: dict[str, Any], as_of: date) -> tuple[float, list[opti
                         gamma=gamma,
                         open_interest=count(row.get("openInterest")) or 0,
                         volume=count(row.get("volume")) or 0,
+                        option_price=options_math.option_mark_price(
+                            num(row.get("bid")), num(row.get("ask")), num(row.get("lastPrice"))
+                        ),
                     )
                 )
     return spot, contracts, skipped, missing

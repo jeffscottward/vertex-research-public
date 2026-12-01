@@ -197,11 +197,13 @@ describe("mergeOptionsChain", () => {
     });
     expect(atm?.call?.greeks?.delta).toBeGreaterThan(0.45);
     expect(atm?.call?.greeks?.delta).toBeLessThan(0.6);
+    expect(atm?.call?.greeks?.lambda).toBeGreaterThan(0);
     expect(atm?.put?.greeks?.delta).toBeLessThan(0);
+    // Put has ask 1.25, bid null (Yahoo negative bid), last 1.20 -> lambda uses last price.
+    expect(atm?.put?.greeks?.lambda).toBeLessThan(0);
     expect(atm?.call?.greeks?.theta).toBeLessThan(0);
     expect(atm?.call?.greeks?.gamma).toBeGreaterThan(0.1);
     expect(atm?.put?.greeks?.gamma).toBeGreaterThan(0.1);
-    // Yahoo sent a negative bid: the pair still comes from Yahoo, with no bid.
     expect(atm?.put).toMatchObject({ ask: 1.25, bid: null });
     expect(atm?.put?.sources.quote).toBe("yahoo");
     expect(output.rows[1]?.call).toBeNull();
@@ -614,6 +616,9 @@ describe("mergeOptionsChain", () => {
       volume: null,
     });
     expect(output.rows[0]?.call?.greeks?.delta).toBe(0.55);
+    // Quant Data alone has no option price, so Lambda is guarded to null.
+    expect(output.rows[0]?.call?.greeks?.lambda).toBeNull();
+    expect(output.rows[0]?.put?.greeks?.lambda).toBeNull();
     expect(output.rows[0]?.put).toMatchObject({
       ask: null,
       bid: null,
@@ -915,6 +920,7 @@ describe("mergeOptionsChain value rules", () => {
     expect(fromQuantData?.iv).toBe(0.31);
     expect(fromQuantData?.greeks?.delta).toBe(0.55);
     expect(fromQuantData?.greeks?.gamma).toBeCloseTo(0.166_581_613_61, 12);
+    expect(fromQuantData?.greeks?.lambda).toBeCloseTo((0.55 * 100.5) / 1.4, 9);
     expect(fromQuantData?.greeks?.theta).toBeCloseTo(-0.226_254_272_538, 12);
     expect(fromQuantData?.greeks?.vega).toBeCloseTo(0.029_175_133_758, 12);
     expect(fromQuantData?.greeks?.rho).toBeCloseTo(0.003_262_940_417, 12);
@@ -929,6 +935,10 @@ describe("mergeOptionsChain value rules", () => {
     expect(fromYahoo?.iv).toBe(0.28);
     expect(fromYahoo?.greeks?.delta).toBeCloseTo(0.601_242_372_782, 12);
     expect(fromYahoo?.greeks?.gamma).toBeCloseTo(0.183_405_440_595, 12);
+    expect(fromYahoo?.greeks?.lambda).toBeCloseTo(
+      (0.601_242_372_782 * 100.5) / 1.4,
+      9
+    );
     expect(fromYahoo?.greeks?.theta).toBeCloseTo(-0.203_790_642_642, 12);
     expect(fromYahoo?.greeks?.vega).toBeCloseTo(0.029_013_113_921, 12);
     expect(fromYahoo?.greeks?.rho).toBeCloseTo(0.003_317_224_116, 12);

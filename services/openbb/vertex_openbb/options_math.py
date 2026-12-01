@@ -52,6 +52,49 @@ class Contract:
     gamma: float | None
     open_interest: int
     volume: int
+    option_price: float | None = None
+
+    def lambda_at(self, spot: float | None) -> float | None:
+        """Options Lambda (elasticity/omega): delta * (spot / option_price), None when price <= 0 or missing."""
+        return option_lambda(self.delta, spot, self.option_price)
+
+
+def option_mark_price(bid: float | None, ask: float | None, last: float | None = None) -> float | None:
+    """Mid of bid and ask when both are finite/non-negative with positive average, else positive last, else None."""
+    if (
+        bid is not None
+        and ask is not None
+        and math.isfinite(bid)
+        and math.isfinite(ask)
+        and bid >= 0
+        and ask >= 0
+    ):
+        mid = (bid + ask) / 2
+        if math.isfinite(mid) and mid > 0:
+            return mid
+    if last is not None and math.isfinite(last) and last > 0:
+        return last
+    return None
+
+
+def option_lambda(delta: float | None, spot: float | None, option_price: float | None) -> float | None:
+    """Options Lambda (elasticity/omega): delta * (spot / option_price), % option move per 1% spot move.
+
+    Returns None when any input is None/non-finite or when spot <= 0 or option_price <= 0.
+    """
+    if (
+        delta is None
+        or spot is None
+        or option_price is None
+        or not math.isfinite(delta)
+        or not math.isfinite(spot)
+        or not math.isfinite(option_price)
+        or spot <= 0
+        or option_price <= 0
+    ):
+        return None
+    value = (delta * spot) / option_price
+    return value if math.isfinite(value) else None
 
 
 def parse_contracts(options: list[dict[str, Any]], as_of: date) -> tuple[list[Contract], int]:
@@ -71,6 +114,7 @@ def parse_contracts(options: list[dict[str, Any]], as_of: date) -> tuple[list[Co
         if expiration < as_of:
             continue
         iv = num(option.get("iv"))
+        last_raw = option.get("last_trade_price") if option.get("last_trade_price") is not None else option.get("last")
         contracts.append(
             Contract(
                 expiration=expiration,
@@ -81,6 +125,7 @@ def parse_contracts(options: list[dict[str, Any]], as_of: date) -> tuple[list[Co
                 gamma=num(option.get("gamma")),
                 open_interest=count(option.get("open_interest")) or 0,
                 volume=count(option.get("volume")) or 0,
+                option_price=option_mark_price(num(option.get("bid")), num(option.get("ask")), num(last_raw)),
             )
         )
     return contracts, skipped
@@ -298,3 +343,31 @@ def bsm_delta_gamma(
     sqrt2 = math.sqrt(2)
     delta = carry * 0.5 * (1 + math.erf(d1 / sqrt2)) if is_call else -carry * 0.5 * (1 + math.erf(-d1 / sqrt2))
     return delta, gamma
+
+
+def bsm_price(
+    spot: float, strike: float, years: float, iv: float, rate: float, dividend_yield: float, is_call: bool
+) -> float | None:
+    """Theoretical price of one contract, Black-Scholes-Merton with a continuous dividend yield.
+
+    Matches packages/api/src/options-chain-greeks.ts `blackScholes(...).price`.
+    Returns None outside the model domain (non-positive or non-finite spot, strike, years, iv).
+    """
+    values = (spot, strike, years, iv)
+    if any(not math.isfinite(v) or v <= 0 for v in values) or not math.isfinite(rate):
+        return None
+    q = max(dividend_yield, 0.0) if math.isfinite(dividend_yield) else 0.0
+    sqrt_t = math.sqrt(years)
+    vol_t = iv * sqrt_t
+    d1 = (math.log(spot / strike) + (rate - q + 0.5 * iv * iv) * years) / vol_t
+    d2 = d1 - vol_t
+    carry = math.exp(-q * years)
+    discount = math.exp(-rate * years)
+    sqrt2 = math.sqrt(2)
+    if is_call:
+        nd1 = 0.5 * (1 + math.erf(d1 / sqrt2))
+        nd2 = 0.5 * (1 + math.erf(d2 / sqrt2))
+        return spot * carry * nd1 - strike * discount * nd2
+    n_neg_d1 = 0.5 * (1 + math.erf(-d1 / sqrt2))
+    n_neg_d2 = 0.5 * (1 + math.erf(-d2 / sqrt2))
+    return strike * discount * n_neg_d2 - spot * carry * n_neg_d1

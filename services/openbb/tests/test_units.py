@@ -637,6 +637,58 @@ def test_bsm_delta_gamma_matches_the_typescript_black_scholes() -> None:
                                           case["rate"], case["dividendYield"], case["right"] == "call")
         assert delta == pytest.approx(case["delta"], abs=2e-7), case
         assert gamma == pytest.approx(case["gamma"], abs=2e-7), case
+        price = om.bsm_price(case["spot"], case["strike"], case["years"], case["volatility"],
+                             case["rate"], case["dividendYield"], case["right"] == "call")
+        assert price is not None and price >= 0
+        lam = om.option_lambda(delta, case["spot"], price)
+        if price > 0:
+            assert lam == pytest.approx((delta * case["spot"]) / price, rel=1e-9)
+            assert (lam > 0) if case["right"] == "call" else (lam < 0)
+
+
+def test_option_lambda_and_mark_price() -> None:
+    # Positive for calls, negative for puts.
+    assert om.option_lambda(0.55, 100.0, 5.0) == pytest.approx(11.0)
+    assert om.option_lambda(-0.45, 100.0, 4.5) == pytest.approx(-10.0)
+    assert om.option_lambda(0.0, 100.0, 2.0) == 0.0
+    # Null guards on zero, negative, missing, non-finite, or overflowing values.
+    for args in (
+        (0.5, 100.0, 0.0),
+        (0.5, 100.0, -1.0),
+        (0.5, 100.0, None),
+        (0.5, 100.0, float("nan")),
+        (0.5, 100.0, float("inf")),
+        (0.5, 0.0, 2.0),
+        (0.5, -100.0, 2.0),
+        (0.5, None, 2.0),
+        (None, 100.0, 2.0),
+        (float("nan"), 100.0, 2.0),
+        (1.0, 1e308, 1e-10),
+    ):
+        assert om.option_lambda(*args) is None
+    # Mark price prefers positive bid/ask mid, then positive last, else None.
+    assert om.option_mark_price(1.3, 1.5, 1.2) == pytest.approx(1.4)
+    assert om.option_mark_price(0.0, 0.1, 0.08) == pytest.approx(0.05)
+    assert om.option_mark_price(0.0, 0.0, 0.25) == pytest.approx(0.25)
+    assert om.option_mark_price(None, 1.0, 0.8) == pytest.approx(0.8)
+    assert om.option_mark_price(0.0, 0.0, 0.0) is None
+    assert om.option_mark_price(None, None, None) is None
+    # parse_contracts extracts option_price and Contract.lambda_at computes elasticity.
+    rows = [
+        {"option": "SPY261218C00100000", "iv": 0.2, "delta": 0.55, "gamma": 0.02, "bid": 4.8, "ask": 5.2, "open_interest": 10, "volume": 5},
+        {"option": "SPY261218P00100000", "iv": 0.2, "delta": -0.45, "gamma": 0.02, "bid": 0.0, "ask": 0.0, "last_trade_price": 4.5, "open_interest": 10, "volume": 5},
+        {"option": "SPY261218C00120000", "iv": 0.2, "delta": 0.15, "gamma": 0.01, "bid": 0.0, "ask": 0.0, "open_interest": 10, "volume": 5},
+    ]
+    contracts, skipped = om.parse_contracts(rows, date(2026, 11, 21))
+    assert skipped == 0 and len(contracts) == 3
+    assert contracts[0].lambda_at(100.0) == pytest.approx(11.0)
+    assert contracts[1].lambda_at(100.0) == pytest.approx(-10.0)
+    assert contracts[2].lambda_at(100.0) is None
+    # bsm_price domain check and dividend clamp match bsm_delta_gamma.
+    assert om.bsm_price(0, 100, 1.0, 0.2, 0.04, 0, True) is None
+    assert om.bsm_price(100, 100, 1.0, 0.2, 0.04, -0.01, True) == om.bsm_price(100, 100, 1.0, 0.2, 0.04, 0, True)
+    assert om.bsm_price(100, 100, 1.0, 0.2, 0.05, 0, True) == pytest.approx(10.4506, abs=1e-4)
+    assert om.bsm_price(100, 100, 1.0, 0.2, 0.05, 0, False) == pytest.approx(5.5735, abs=1e-4)
 
 
 def yahoo_payload() -> dict:
