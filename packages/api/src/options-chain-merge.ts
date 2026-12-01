@@ -19,6 +19,8 @@ import {
   blackScholes,
   daysToExpiry,
   expiryCloseMs,
+  optionLambda,
+  optionMarkPrice,
   type OptionRight,
   yearsToExpiry,
 } from "./options-chain-greeks.ts";
@@ -343,6 +345,7 @@ const mergeContract = (
         });
   const { ask, bid } = quote.value ?? NO_QUOTE;
   const { change, last, lastTradeAt, volume } = yahooRow ?? NO_YAHOO_ROW;
+  const mark = optionMarkPrice(bid, ask, last);
   return {
     ask,
     bid,
@@ -357,6 +360,7 @@ const mergeContract = (
         : {
             delta: delta.value,
             gamma: model.gamma,
+            lambda: optionLambda(delta.value, facts.spot, mark),
             rho: model.rho,
             theta: model.theta,
             vega: model.vega,

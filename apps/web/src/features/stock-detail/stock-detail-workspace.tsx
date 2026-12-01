@@ -33,6 +33,7 @@ import {
   STRIKE_WINDOWS,
   type StrikeWindow,
 } from "./options-chain-table.tsx";
+import { OptionsLambdaChart } from "./options-lambda-chart.tsx";
 import { StockChartPanel } from "./stock-chart-panel.tsx";
 import {
   parseStockQuery,
@@ -446,6 +447,11 @@ const ChainPanel = ({
         </div>
       ) : (
         <>
+          <OptionsLambdaChart
+            chain={state.chain}
+            key={`${state.chain.symbol}-${state.chain.expiry}`}
+            strikes={strikes}
+          />
           <OptionsChainTable chain={state.chain} strikes={strikes} />
           <ul
             className="space-y-1 border-border border-t px-4 py-3 text-muted-foreground text-xs"

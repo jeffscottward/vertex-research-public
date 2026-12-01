@@ -108,7 +108,17 @@ def _newest(rows: list[Any], limit: int) -> list[Any]:
     return [row for i, row in enumerate(rows) if i in keep]
 
 
-CHAIN_FIELDS = ("option", "iv", "delta", "gamma", "open_interest", "volume")
+CHAIN_FIELDS = (
+    "option",
+    "iv",
+    "delta",
+    "gamma",
+    "open_interest",
+    "volume",
+    "bid",
+    "ask",
+    "last_trade_price",
+)
 
 
 def _trim_chain(payload: dict[str, Any]) -> dict[str, Any]:
@@ -138,9 +148,16 @@ def _trim_chain(payload: dict[str, Any]) -> dict[str, Any]:
     kept = [slim for e, k, slim in parsed if e in keep and abs(k - spot) <= 0.04 * spot]
     return {**payload, "data": {**{k: v for k, v in data.items() if k != "options"}, "options": odd[:4] + kept}}
 
-
-YAHOO_CONTRACT_FIELDS = ("contractSymbol", "strike", "impliedVolatility", "openInterest", "volume")
-
+YAHOO_CONTRACT_FIELDS = (
+    "contractSymbol",
+    "strike",
+    "impliedVolatility",
+    "openInterest",
+    "volume",
+    "bid",
+    "ask",
+    "lastPrice",
+)
 
 def _trim_yahoo(payload: dict[str, Any]) -> dict[str, Any]:
     """Keep the _trim_chain expiration selection (two nearest, the two around 30 days, one near

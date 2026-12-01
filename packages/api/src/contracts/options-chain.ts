@@ -81,11 +81,13 @@ export const OptionsChainInputSchema = z
   .strict();
 
 // Greeks per contract: delta and gamma per $1 of the underlying, theta per calendar day,
-// vega per 1 volatility point and rho per 1 rate point. Null when IV or spot is missing.
+// vega per 1 volatility point, rho per 1 rate point, and lambda (elasticity/omega: % option
+// move per 1% underlying move; null when option price is zero or missing). Null when IV or spot is missing.
 export const OptionGreeksSchema = z
   .object({
     delta: finite,
     gamma: finite,
+    lambda: finite.nullable(),
     rho: finite,
     theta: finite,
     vega: finite,

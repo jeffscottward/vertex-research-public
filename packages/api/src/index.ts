@@ -254,6 +254,8 @@ export {
   blackScholes,
   daysToExpiry,
   expiryCloseMs,
+  optionLambda,
+  optionMarkPrice,
   type OptionRight,
   yearsToExpiry,
 } from "./options-chain-greeks.ts";
