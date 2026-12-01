@@ -616,7 +616,7 @@ describe("vertex.viewerGrants router", () => {
     const h1 = createHarness({
       servicePatch: {
         listManagedGrants: async () => {
-          throw new VertexViewerGrantServiceError("SERVICE_UNAVAILABLE");
+          throw new VertexViewerGrantServiceError("STORAGE_FAILURE");
         },
       },
     });

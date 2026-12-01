@@ -300847,7 +300847,7 @@
                           "const": true
                         },
                         "message": {
-                          "default": "Viewer scope grant service unavailable",
+                          "default": "Viewer scope grant service did not respond",
                           "type": "string"
                         },
                         "status": {
@@ -301360,7 +301360,7 @@
                           "const": true
                         },
                         "message": {
-                          "default": "Viewer scope grant service unavailable",
+                          "default": "Viewer scope grant service did not respond",
                           "type": "string"
                         },
                         "status": {
@@ -301866,7 +301866,7 @@
                           "const": true
                         },
                         "message": {
-                          "default": "Viewer scope grant service unavailable",
+                          "default": "Viewer scope grant service did not respond",
                           "type": "string"
                         },
                         "status": {

@@ -109,26 +109,37 @@ const capture = <T>(value: T): T => {
     return fail("integrity");
   }
 };
+const asIntegrity = <T>(fn: () => T): T => {
+  try {
+    return fn();
+  } catch {
+    return fail("integrity");
+  }
+};
 
-const normalizeBinding = (input: VertexGrantBinding): VertexGrantBinding => {
+const normalizeBinding = (input: unknown): VertexGrantBinding => {
+  if (input === null || typeof input !== "object" || Array.isArray(input))
+    fail("integrity");
+  const candidate = input as Partial<VertexGrantBinding>;
   if (
-    !Array.isArray(input.actions) ||
-    input.actions.length !== 1 ||
-    input.actions[0] !== "read"
+    !Array.isArray(candidate.actions) ||
+    candidate.actions.length !== 1 ||
+    candidate.actions[0] !== "read"
   )
     fail("integrity");
-  if (input.collectionId !== null) fail("integrity");
-  if (!isManagedEnvironment(input.scope?.environment)) fail("integrity");
-  if (!isManagedResource(input.resourceId)) fail("integrity");
+  if (candidate.collectionId !== null) fail("integrity");
+  const scope = candidate.scope;
+  if (!(scope && isManagedEnvironment(scope.environment))) fail("integrity");
+  if (!isManagedResource(candidate.resourceId)) fail("integrity");
   return {
-    grantId: identifier(input.grantId),
-    granteeActorId: identifier(input.granteeActorId),
+    grantId: asIntegrity(() => identifier(candidate.grantId)),
+    granteeActorId: asIntegrity(() => identifier(candidate.granteeActorId)),
     scope: {
-      accountAlias: identifier(input.scope.accountAlias),
-      environment: input.scope.environment,
+      accountAlias: asIntegrity(() => identifier(scope.accountAlias)),
+      environment: scope.environment,
     },
     collectionId: null,
-    resourceId: input.resourceId,
+    resourceId: candidate.resourceId,
     actions: ["read"],
   };
 };
@@ -143,9 +154,7 @@ const parseActionList = (raw: unknown): readonly string[] => {
 const verifyManagedGrantRow = async (
   row: Row
 ): Promise<ManagedViewerGrantRecord> => {
-  const bound = normalizeBinding(
-    capture(row["binding_payload"]) as VertexGrantBinding
-  );
+  const bound = normalizeBinding(capture(row["binding_payload"]));
   if (
     (await hashArtifact(bound)) !== row["binding_hash"] ||
     bound.scope.accountAlias !== row["account_alias"] ||
@@ -166,28 +175,31 @@ const verifyManagedGrantRow = async (
     (await hashArtifact(normalizeBinding(value))) !== row["binding_hash"]
   )
     fail("integrity");
+  const revisionSeq = asIntegrity(() => sequence(value.revision));
   if (
     typeof value.version !== "string" ||
     value.version.length > MAX_VERSION_LENGTH ||
     !SEMVER_PATTERN.test(value.version) ||
     value.version !== row["current_version"] ||
     value.version !== row["version_name"] ||
-    sequence(value.revision) === 0n ||
+    revisionSeq === 0n ||
     value.revision !== row["current_revision"] ||
     value.revision !== row["version_revision"] ||
     value.status !== row["version_status"] ||
     (value.status !== "granted" && value.status !== "revoked")
   )
     fail("integrity");
-  identifier(value.recordedByActorId);
+  asIntegrity(() => identifier(value.recordedByActorId));
+  const validFromNs = asIntegrity(() => time(value.validFrom));
+  const expiresAtNs = asIntegrity(() => time(value.expiresAt));
+  const recordedAtNs = asIntegrity(() => time(value.recordedAt));
   if (
-    time(value.validFrom).toString() !== row["valid_from_ns"] ||
-    time(value.expiresAt).toString() !== row["expires_at_ns"] ||
-    time(value.recordedAt).toString() !== row["recorded_at_ns"] ||
-    time(value.validFrom) >= time(value.expiresAt)
+    validFromNs.toString() !== row["valid_from_ns"] ||
+    expiresAtNs.toString() !== row["expires_at_ns"] ||
+    recordedAtNs.toString() !== row["recorded_at_ns"] ||
+    validFromNs >= expiresAtNs
   )
     fail("integrity");
-
   return {
     grantId: bound.grantId,
     granteeActorId: bound.granteeActorId,
@@ -217,7 +229,7 @@ export const listKnownViewerCandidateScopes = async (
   );
   const scopes: ManagedViewerCandidateScope[] = [];
   for (const row of result.rows as Row[]) {
-    const accountAlias = identifier(row["account_alias"]);
+    const accountAlias = asIntegrity(() => identifier(row["account_alias"]));
     const environment = row["environment"];
     if (!isManagedEnvironment(environment)) fail("integrity");
     scopes.push({ accountAlias, environment });

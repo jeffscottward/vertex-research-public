@@ -142,7 +142,7 @@ describe("viewer grants client helpers", () => {
       "changed or was already revoked"
     );
     expect(safeViewerGrantsFeedback({ code: "SERVICE_UNAVAILABLE" })).toContain(
-      "temporarily unavailable"
+      "storage did not respond"
     );
     expect(safeViewerGrantsFeedback({ data: null })).toContain(
       "could not be completed"

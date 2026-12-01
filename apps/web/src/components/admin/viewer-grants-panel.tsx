@@ -449,7 +449,7 @@ export const ViewerGrantsPanel = ({
           ) : undefined
         }
         message={state.message}
-        title="Agent viewer scopes unavailable"
+        title="Could not load agent viewer scopes"
       />
     );
   }

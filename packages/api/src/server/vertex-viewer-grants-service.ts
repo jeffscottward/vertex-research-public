@@ -35,7 +35,7 @@ export type VertexViewerGrantErrorCode =
   | "FORBIDDEN"
   | "NOT_FOUND"
   | "CONFLICT"
-  | "SERVICE_UNAVAILABLE";
+  | "STORAGE_FAILURE";
 
 export class VertexViewerGrantServiceError extends Error {
   readonly code: VertexViewerGrantErrorCode;
@@ -131,7 +131,7 @@ const mapStoreError = (error: unknown): never => {
     if (error.code === "invalid")
       throw new VertexViewerGrantServiceError("BAD_REQUEST");
   }
-  throw new VertexViewerGrantServiceError("SERVICE_UNAVAILABLE");
+  throw new VertexViewerGrantServiceError("STORAGE_FAILURE");
 };
 
 const mutationRequestAllowed = (

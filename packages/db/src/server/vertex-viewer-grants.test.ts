@@ -365,5 +365,25 @@ describe("vertex viewer grants DB helpers", () => {
         /integrity/u
       );
     }
+    for (const badRow of [
+      { ...valid, binding_payload: null },
+      { ...valid, binding_payload: [] },
+      {
+        ...valid,
+        binding_payload: {
+          ...valid.binding_payload,
+          scope: undefined,
+        },
+      },
+    ]) {
+      await expect(
+        listManagedViewerGrants(fakeDb([badRow]))
+      ).rejects.toMatchObject({ code: "integrity" });
+    }
+    await expect(
+      listKnownViewerCandidateScopes(
+        fakeDb([{ account_alias: "bad alias!", environment: "paper" }])
+      )
+    ).rejects.toMatchObject({ code: "integrity" });
   });
 });

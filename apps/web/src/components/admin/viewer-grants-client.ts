@@ -80,7 +80,7 @@ export const safeViewerGrantsFeedback = (error: unknown): string => {
     case "CONFLICT":
       return "This grant changed or was already revoked. Refresh the list and try again.";
     case "SERVICE_UNAVAILABLE":
-      return "Agent viewer scope grants are temporarily unavailable. No grant was changed.";
+      return "Agent viewer scope grant storage did not respond. No grant was changed. Wait and retry.";
     default:
       return "The viewer scope grant request could not be completed. Try again.";
   }

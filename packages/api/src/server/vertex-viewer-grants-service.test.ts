@@ -710,14 +710,14 @@ describe("createVertexViewerGrantService", () => {
   it("maps VertexStoreError codes and unexpected errors consistently", async () => {
     const cases: readonly [
       unknown,
-      "CONFLICT" | "FORBIDDEN" | "BAD_REQUEST" | "SERVICE_UNAVAILABLE",
+      "CONFLICT" | "FORBIDDEN" | "BAD_REQUEST" | "STORAGE_FAILURE",
     ][] = [
       [new VertexStoreError("conflict"), "CONFLICT"],
       [new VertexStoreError("denied"), "FORBIDDEN"],
       [new VertexStoreError("invalid"), "BAD_REQUEST"],
-      [new VertexStoreError("integrity"), "SERVICE_UNAVAILABLE"],
+      [new VertexStoreError("integrity"), "STORAGE_FAILURE"],
       [new VertexViewerGrantServiceError("CONFLICT"), "CONFLICT"],
-      [new Error("boom"), "SERVICE_UNAVAILABLE"],
+      [new Error("boom"), "STORAGE_FAILURE"],
     ];
 
     for (const [err, expectedCode] of cases) {
@@ -784,7 +784,7 @@ describe("createVertexViewerGrantService", () => {
       ).rejects.toMatchObject({
         code:
           err instanceof VertexViewerGrantServiceError
-            ? "SERVICE_UNAVAILABLE"
+            ? "STORAGE_FAILURE"
             : expectedCode,
       });
     }

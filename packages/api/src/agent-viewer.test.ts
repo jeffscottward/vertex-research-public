@@ -160,6 +160,9 @@ describe("agent viewer read-only gate", () => {
     // Academy paper deployment stays operator-only (backtest is allowed)
     "academy.deployPreview",
     "academy.deployRequest",
+    // Managed agent viewer scope grants stay owner-only
+    "vertex.viewerGrants.grant",
+    "vertex.viewerGrants.revoke",
   ])("refuses %s for a viewer", async (path) => {
     expect(isAgentViewerReadProcedure(path.split("."))).toBe(false);
     const { ran, result } = await intercept(contextFor(VIEWER), path);
@@ -379,6 +382,8 @@ const REVIEWED_READS: readonly string[] = [
   "vertex.researchChat.readTranscriptPage",
   "vertex.researchChat.roster",
   "vertex.scoped.modules",
+  // Handler still enforces requireOwner (admin on VERTEX_OPERATOR_EMAILS, not a viewer)
+  "vertex.viewerGrants.list",
   "vertexOrders.status",
   "watchlist.list",
 ];

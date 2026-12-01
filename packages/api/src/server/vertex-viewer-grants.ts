@@ -133,6 +133,9 @@ const requireService = (
 
 const mapServiceError = (error: unknown, errors: unknown): never => {
   if (error instanceof VertexViewerGrantServiceError) {
+    if (error.code === "STORAGE_FAILURE") {
+      throw factories(errors).SERVICE_UNAVAILABLE();
+    }
     throw factories(errors)[error.code]();
   }
   throw factories(errors).SERVICE_UNAVAILABLE();
@@ -503,7 +506,7 @@ const viewerGrantsGrant = api.vertex.viewerGrants.grant
       );
     } catch {
       throw factories(errors).SERVICE_UNAVAILABLE({
-        message: "Audit log unavailable; no viewer scope grant was issued",
+        message: "Audit log write failed; no viewer scope grant was issued",
       });
     }
     if (stepUp.kind !== "verified") {
@@ -527,7 +530,7 @@ const viewerGrantsGrant = api.vertex.viewerGrants.grant
       });
     } catch {
       throw factories(errors).SERVICE_UNAVAILABLE({
-        message: "Audit log unavailable; no viewer scope grant was issued",
+        message: "Audit log write failed; no viewer scope grant was issued",
       });
     }
 
@@ -692,7 +695,7 @@ const viewerGrantsRevoke = api.vertex.viewerGrants.revoke
       });
     } catch {
       throw factories(errors).SERVICE_UNAVAILABLE({
-        message: "Audit log unavailable; no viewer scope grant was revoked",
+        message: "Audit log write failed; no viewer scope grant was revoked",
       });
     }
 

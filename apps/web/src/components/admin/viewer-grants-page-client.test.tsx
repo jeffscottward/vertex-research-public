@@ -314,7 +314,7 @@ describe("AgentViewerGrantsPageClient", () => {
     const container = await render(
       <AgentViewerGrantsPageClient gateway={gateway} />
     );
-    expect(container.textContent).toContain("temporarily unavailable");
+    expect(container.textContent).toContain("storage did not respond");
     const retryBtn = [...container.querySelectorAll("button")].find((b) =>
       b.textContent?.includes("Try again")
     );

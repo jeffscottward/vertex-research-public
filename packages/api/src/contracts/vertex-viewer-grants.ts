@@ -44,7 +44,7 @@ export const VERTEX_VIEWER_GRANTS_ERRORS = {
   },
   SERVICE_UNAVAILABLE: {
     status: 503,
-    message: "Viewer scope grant service unavailable",
+    message: "Viewer scope grant service did not respond",
   },
 } as const;
 
