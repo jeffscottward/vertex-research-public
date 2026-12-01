@@ -443,6 +443,19 @@ class VoidMarkTest(GateCase):
         self.put_mark(self.fixture.host_void_path, T0 + 2)  # within the 2 s skew: readable, voids
         self.assertEqual(self.detail(), "arm_record_voided")
 
+    def test_symlinked_node_mark_directory_disarms(self) -> None:
+        self.fixture.arm()
+        target = self.fixture.root / "other-dir"
+        target.mkdir(mode=0o755)
+        node_dir = self.fixture.node_void_path.parent
+        node_dir.rmdir()
+        node_dir.symlink_to(target)
+        try:
+            self.assertEqual(self.detail(), "void_mark_unreadable")
+        finally:
+            node_dir.unlink()
+            node_dir.mkdir(mode=0o755)
+
     def test_unwritable_node_mark_directory_disarms(self) -> None:
         self.fixture.arm()
         directory = self.fixture.node_void_path.parent

@@ -375,6 +375,17 @@ class ArmTest(SignerCase):
         self.assert_error(self.arm(), 2, "void_mark_unreadable")
         self.assertFalse(self.paths.record.exists())
 
+    def test_non_writable_mark_directory_is_refused_at_arm(self) -> None:
+        self.run_signer("init-key", "--json")
+        for mark in (self.paths.node_void, self.paths.watchdog_void):
+            mark.parent.chmod(0o555)
+            try:
+                code, out, _ = self.arm()
+                self.assertEqual((code, out["error"]), (2, "void_mark_unreadable"))
+                self.assertFalse(self.paths.record.exists())
+            finally:
+                mark.parent.chmod(0o755)
+
     def test_mark_directory_of_another_owner_is_refused_at_arm(self) -> None:
         real_lstat = os.lstat
         for name, path in (("node", self.paths.node_void), ("watchdog", self.paths.watchdog_void)):

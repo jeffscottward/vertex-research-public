@@ -566,9 +566,11 @@ def _check_mark_dirs(paths: Paths) -> None:
             st = os.lstat(path.parent)
         except OSError:
             raise SignerError("void_mark_unreadable", f"{name} void mark directory is missing") from None
-        if not stat.S_ISDIR(st.st_mode) or (st.st_uid, st.st_gid) != paths.mark_owner:
+        if (not stat.S_ISDIR(st.st_mode)
+                or (st.st_uid, st.st_gid) != paths.mark_owner
+                or (stat.S_IMODE(st.st_mode) & 0o700) != 0o700):
             raise SignerError("void_mark_unreadable",
-                              f"{name} void mark directory must be a directory owned by "
+                              f"{name} void mark directory must be a rwx directory owned by "
                               f"{paths.mark_owner[0]}:{paths.mark_owner[1]}")
 
 

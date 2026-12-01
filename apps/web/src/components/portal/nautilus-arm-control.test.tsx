@@ -805,6 +805,37 @@ describe("nautilus arm client", () => {
     });
   });
 
+  it("keeps Disarm reachable for closeOnly and void_mark_unreadable states", () => {
+    const expiredView = nautilusArmView(
+      status({
+        arm: armState({
+          armed: false,
+          closeOnly: true,
+          detail: "arm_record_expired",
+        }),
+      })
+    );
+    expect(expiredView.disarm).toBe(true);
+    const unreadableView = nautilusArmView(
+      status({
+        arm: armState({
+          armed: false,
+          detail: "void_mark_unreadable",
+        }),
+      })
+    );
+    expect(unreadableView.disarm).toBe(true);
+    const plainDisarmedView = nautilusArmView(
+      status({
+        arm: armState({
+          armed: false,
+          detail: "no_arm_record",
+        }),
+      })
+    );
+    expect(plainDisarmedView.disarm).toBe(false);
+  });
+
   it("creates the browser client lazily on the page origin", async () => {
     const fetchSpy = vi
       .spyOn(globalThis, "fetch")

@@ -169,7 +169,7 @@ export const nautilusArmView = (
     arm: { enabled: !arm.killSwitchActive, hint },
     badge,
     detail: null,
-    disarm: false,
+    disarm: arm.closeOnly === true || arm.detail === "void_mark_unreadable",
   };
 };
 

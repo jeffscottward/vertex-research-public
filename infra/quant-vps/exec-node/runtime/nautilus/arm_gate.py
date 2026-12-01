@@ -61,6 +61,7 @@ import math
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -521,7 +522,15 @@ class ArmGate:
             return DETAIL_INVALID_RECORD, decoded, decoded
         if decoded["image_version"] != self.image_version:
             return DETAIL_VERSION_CHANGED, decoded, decoded
-        if not os.access(self.node_void_path.parent, os.W_OK):
+        try:
+            node_dir_st = os.lstat(self.node_void_path.parent)
+        except OSError:
+            return DETAIL_VOID_MARK_UNREADABLE, decoded, decoded
+        if (
+            not stat.S_ISDIR(node_dir_st.st_mode)
+            or node_dir_st.st_uid != os.geteuid()
+            or not os.access(self.node_void_path.parent, os.W_OK | os.X_OK)
+        ):
             # The node could not raise its own mark under the kill switch.
             return DETAIL_VOID_MARK_UNREADABLE, decoded, decoded
         marks = []
