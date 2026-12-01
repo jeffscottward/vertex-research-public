@@ -1,0 +1,650 @@
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  viewBox="0 0 1200 560"
+  width="1200"
+  height="560"
+  role="img"
+  aria-label="Before and after comparison of agent viewer account-scope grants"
+>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0a0e17" />
+      <stop offset="100%" stop-color="#111827" />
+    </linearGradient>
+    <marker
+      id="arrowRed"
+      viewBox="0 0 10 10"
+      refX="8"
+      refY="5"
+      markerWidth="7"
+      markerHeight="7"
+      orient="auto-start-reverse"
+    >
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#f87171" />
+    </marker>
+    <marker
+      id="arrowGold"
+      viewBox="0 0 10 10"
+      refX="8"
+      refY="5"
+      markerWidth="7"
+      markerHeight="7"
+      orient="auto-start-reverse"
+    >
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#eab308" />
+    </marker>
+    <marker
+      id="arrowGreen"
+      viewBox="0 0 10 10"
+      refX="8"
+      refY="5"
+      markerWidth="7"
+      markerHeight="7"
+      orient="auto-start-reverse"
+    >
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#34d399" />
+    </marker>
+  </defs>
+
+  <rect width="1200" height="560" fill="url(#bg)" />
+
+  <!-- Header -->
+  <text
+    x="48"
+    y="50"
+    fill="#f8fafc"
+    font-family="system-ui, -apple-system, sans-serif"
+    font-size="24"
+    font-weight="700"
+  >
+    Agent Viewer Read-Only Scope Grants (paper / live)
+  </text>
+  <text
+    x="48"
+    y="76"
+    fill="#94a3b8"
+    font-family="system-ui, -apple-system, sans-serif"
+    font-size="14"
+  >
+    Production path for time-bounded, audited, revocable portfolio projection
+    reads
+  </text>
+
+  <!-- BEFORE panel -->
+  <rect
+    x="40"
+    y="102"
+    width="540"
+    height="418"
+    rx="16"
+    fill="#131a26"
+    stroke="#334155"
+    stroke-width="1.5"
+  />
+  <rect
+    x="64"
+    y="122"
+    width="96"
+    height="28"
+    rx="14"
+    fill="#3f1d24"
+    stroke="#f87171"
+    stroke-width="1"
+  />
+  <text
+    x="112"
+    y="141"
+    text-anchor="middle"
+    fill="#fca5a5"
+    font-family="system-ui, sans-serif"
+    font-size="12"
+    font-weight="700"
+  >
+    BEFORE
+  </text>
+  <text
+    x="176"
+    y="141"
+    fill="#e2e8f0"
+    font-family="system-ui, sans-serif"
+    font-size="16"
+    font-weight="600"
+  >
+    No production grant issuer
+  </text>
+
+  <!-- Before flow nodes -->
+  <!-- Node 1: Dev local setup -->
+  <rect
+    x="76"
+    y="176"
+    width="210"
+    height="92"
+    rx="12"
+    fill="#1e293b"
+    stroke="#475569"
+  />
+  <!-- Lock / wrench icon -->
+  <circle cx="104" cy="206" r="14" fill="#334155" />
+  <path
+    d="M98 206 h12 M104 200 v12"
+    stroke="#94a3b8"
+    stroke-width="2"
+    stroke-linecap="round"
+  />
+  <text
+    x="128"
+    y="203"
+    fill="#f1f5f9"
+    font-family="system-ui, sans-serif"
+    font-size="14"
+    font-weight="600"
+  >
+    vertex.localSetup
+  </text>
+  <text
+    x="128"
+    y="222"
+    fill="#94a3b8"
+    font-family="system-ui, sans-serif"
+    font-size="12"
+  >
+    dev localhost only
+  </text>
+  <text
+    x="92"
+    y="250"
+    fill="#fca5a5"
+    font-family="system-ui, sans-serif"
+    font-size="11"
+  >
+    research only · no revoke · no audit
+  </text>
+
+  <!-- Blocked arrow -->
+  <line
+    x1="286"
+    y1="222"
+    x2="352"
+    y2="222"
+    stroke="#f87171"
+    stroke-width="2.5"
+    stroke-dasharray="6 5"
+    marker-end="url(#arrowRed)"
+  />
+  <circle
+    cx="318"
+    cy="222"
+    r="13"
+    fill="#7f1d1d"
+    stroke="#f87171"
+    stroke-width="1.5"
+  />
+  <path
+    d="M312 216 l12 12 M324 216 l-12 12"
+    stroke="#fca5a5"
+    stroke-width="2"
+    stroke-linecap="round"
+  />
+
+  <!-- Node 2: Prod DB -->
+  <rect
+    x="360"
+    y="176"
+    width="188"
+    height="92"
+    rx="12"
+    fill="#1e293b"
+    stroke="#475569"
+  />
+  <!-- DB cylinder pictogram -->
+  <ellipse
+    cx="390"
+    cy="204"
+    rx="13"
+    ry="6"
+    fill="none"
+    stroke="#94a3b8"
+    stroke-width="1.8"
+  />
+  <path
+    d="M377 204 v16 c0 3.3 5.8 6 13 6 s13-2.7 13-6 v-16"
+    fill="none"
+    stroke="#94a3b8"
+    stroke-width="1.8"
+  />
+  <text
+    x="414"
+    y="206"
+    fill="#f1f5f9"
+    font-family="system-ui, sans-serif"
+    font-size="13"
+    font-weight="600"
+  >
+    vertex_grant_*
+  </text>
+  <text
+    x="414"
+    y="224"
+    fill="#94a3b8"
+    font-family="system-ui, sans-serif"
+    font-size="12"
+  >
+    SHA-256 verified
+  </text>
+  <text
+    x="376"
+    y="250"
+    fill="#fca5a5"
+    font-family="system-ui, sans-serif"
+    font-size="11"
+  >
+    0 paper / live viewer rows
+  </text>
+
+  <!-- Down arrow to viewer -->
+  <line
+    x1="454"
+    y1="268"
+    x2="454"
+    y2="336"
+    stroke="#f87171"
+    stroke-width="2"
+    marker-end="url(#arrowRed)"
+  />
+
+  <!-- Node 3: Agent viewer screen -->
+  <rect
+    x="76"
+    y="344"
+    width="472"
+    height="142"
+    rx="12"
+    fill="#0f172a"
+    stroke="#7f1d1d"
+    stroke-width="1.5"
+  />
+  <!-- Eye icon -->
+  <ellipse
+    cx="110"
+    cy="382"
+    rx="15"
+    ry="9"
+    fill="none"
+    stroke="#94a3b8"
+    stroke-width="2"
+  />
+  <circle cx="110" cy="382" r="4" fill="#94a3b8" />
+  <text
+    x="136"
+    y="380"
+    fill="#f8fafc"
+    font-family="system-ui, sans-serif"
+    font-size="14"
+    font-weight="600"
+  >
+    Agent Viewer · /portfolio?tab=projection
+  </text>
+  <text
+    x="136"
+    y="399"
+    fill="#94a3b8"
+    font-family="system-ui, sans-serif"
+    font-size="12"
+  >
+    vertex.scopes → [] · vertex.portfolio → 403
+  </text>
+  <rect
+    x="96"
+    y="418"
+    width="432"
+    height="48"
+    rx="8"
+    fill="#1e293b"
+    stroke="#475569"
+  />
+  <text
+    x="116"
+    y="447"
+    fill="#fca5a5"
+    font-family="ui-monospace, monospace"
+    font-size="13"
+  >
+    "No account scopes yet" — source states unverifiable live
+  </text>
+
+  <!-- AFTER panel -->
+  <rect
+    x="616"
+    y="102"
+    width="544"
+    height="418"
+    rx="16"
+    fill="#131a26"
+    stroke="#eab308"
+    stroke-width="1.5"
+  />
+  <rect
+    x="640"
+    y="122"
+    width="96"
+    height="28"
+    rx="14"
+    fill="#143326"
+    stroke="#34d399"
+    stroke-width="1"
+  />
+  <text
+    x="688"
+    y="141"
+    text-anchor="middle"
+    fill="#6ee7b7"
+    font-family="system-ui, sans-serif"
+    font-size="12"
+    font-weight="700"
+  >
+    AFTER
+  </text>
+  <text
+    x="752"
+    y="141"
+    fill="#f8fafc"
+    font-family="system-ui, sans-serif"
+    font-size="16"
+    font-weight="600"
+  >
+    Reviewed owner route + Admin UI
+  </text>
+
+  <!-- Node 1: Owner session -->
+  <rect
+    x="646"
+    y="176"
+    width="224"
+    height="114"
+    rx="12"
+    fill="#1e293b"
+    stroke="#eab308"
+    stroke-width="1.5"
+  />
+  <!-- Shield + key pictogram -->
+  <path
+    d="M674 196 l12 -5 l12 5 v10 c0 8 -5 14 -12 17 c-7 -3 -12 -9 -12 -17 z"
+    fill="none"
+    stroke="#eab308"
+    stroke-width="2"
+  />
+  <text
+    x="708"
+    y="204"
+    fill="#fef08a"
+    font-family="system-ui, sans-serif"
+    font-size="14"
+    font-weight="600"
+  >
+    Owner Browser
+  </text>
+  <text
+    x="708"
+    y="222"
+    fill="#cbd5e1"
+    font-family="system-ui, sans-serif"
+    font-size="12"
+  >
+    vertex.viewerGrants.*
+  </text>
+  <text
+    x="662"
+    y="248"
+    fill="#94a3b8"
+    font-family="system-ui, sans-serif"
+    font-size="11"
+  >
+    • Admin + Operator allow-list
+  </text>
+  <text
+    x="662"
+    y="264"
+    fill="#94a3b8"
+    font-family="system-ui, sans-serif"
+    font-size="11"
+  >
+    • No API keys · Password step-up
+  </text>
+  <text
+    x="662"
+    y="280"
+    fill="#94a3b8"
+    font-family="system-ui, sans-serif"
+    font-size="11"
+  >
+    • Bounded TTL (1h – 30d) + reason
+  </text>
+
+  <!-- Arrow to DB -->
+  <line
+    x1="870"
+    y1="232"
+    x2="928"
+    y2="232"
+    stroke="#eab308"
+    stroke-width="2.5"
+    marker-end="url(#arrowGold)"
+  />
+
+  <!-- Node 2: Paired Grants + Audit -->
+  <rect
+    x="936"
+    y="176"
+    width="196"
+    height="114"
+    rx="12"
+    fill="#1e293b"
+    stroke="#34d399"
+    stroke-width="1.5"
+  />
+  <text
+    x="954"
+    y="202"
+    fill="#6ee7b7"
+    font-family="system-ui, sans-serif"
+    font-size="13"
+    font-weight="700"
+  >
+    Signed Grant Pair
+  </text>
+  <text
+    x="954"
+    y="224"
+    fill="#e2e8f0"
+    font-family="ui-monospace, monospace"
+    font-size="11"
+  >
+    1. portfolio [read]
+  </text>
+  <text
+    x="954"
+    y="242"
+    fill="#e2e8f0"
+    font-family="ui-monospace, monospace"
+    font-size="11"
+  >
+    2. account-scope [read]
+  </text>
+  <text
+    x="954"
+    y="264"
+    fill="#94a3b8"
+    font-family="system-ui, sans-serif"
+    font-size="11"
+  >
+    paper | live · 1-click revoke
+  </text>
+  <text
+    x="954"
+    y="280"
+    fill="#fde047"
+    font-family="system-ui, sans-serif"
+    font-size="11"
+  >
+    + audit_records intent/result
+  </text>
+
+  <!-- Down arrow -->
+  <line
+    x1="1034"
+    y1="290"
+    x2="1034"
+    y2="338"
+    stroke="#34d399"
+    stroke-width="2.5"
+    marker-end="url(#arrowGreen)"
+  />
+
+  <!-- Node 3: Agent viewer live verification -->
+  <rect
+    x="646"
+    y="344"
+    width="486"
+    height="142"
+    rx="12"
+    fill="#0f172a"
+    stroke="#34d399"
+    stroke-width="1.5"
+  />
+  <ellipse
+    cx="680"
+    cy="380"
+    rx="15"
+    ry="9"
+    fill="none"
+    stroke="#34d399"
+    stroke-width="2"
+  />
+  <circle cx="680" cy="380" r="4" fill="#34d399" />
+  <text
+    x="706"
+    y="378"
+    fill="#f8fafc"
+    font-family="system-ui, sans-serif"
+    font-size="14"
+    font-weight="600"
+  >
+    Agent Viewer · Read-Only Portfolio States
+  </text>
+  <text
+    x="706"
+    y="397"
+    fill="#6ee7b7"
+    font-family="system-ui, sans-serif"
+    font-size="12"
+  >
+    vertex.scopes + vertex.portfolio → 200 (all writes still 403)
+  </text>
+
+  <!-- State pills -->
+  <rect
+    x="666"
+    y="416"
+    width="138"
+    height="48"
+    rx="8"
+    fill="#1e293b"
+    stroke="#475569"
+  />
+  <text
+    x="735"
+    y="438"
+    text-anchor="middle"
+    fill="#fde047"
+    font-family="system-ui, sans-serif"
+    font-size="12"
+    font-weight="600"
+  >
+    paper / live
+  </text>
+  <text
+    x="735"
+    y="454"
+    text-anchor="middle"
+    fill="#94a3b8"
+    font-family="system-ui, sans-serif"
+    font-size="11"
+  >
+    selectable scopes
+  </text>
+
+  <rect
+    x="818"
+    y="416"
+    width="144"
+    height="48"
+    rx="8"
+    fill="#1e293b"
+    stroke="#475569"
+  />
+  <text
+    x="890"
+    y="438"
+    text-anchor="middle"
+    fill="#6ee7b7"
+    font-family="system-ui, sans-serif"
+    font-size="12"
+    font-weight="600"
+  >
+    source states
+  </text>
+  <text
+    x="890"
+    y="454"
+    text-anchor="middle"
+    fill="#94a3b8"
+    font-family="system-ui, sans-serif"
+    font-size="11"
+  >
+    verified live
+  </text>
+
+  <rect
+    x="976"
+    y="416"
+    width="136"
+    height="48"
+    rx="8"
+    fill="#1e293b"
+    stroke="#475569"
+  />
+  <text
+    x="1044"
+    y="438"
+    text-anchor="middle"
+    fill="#f87171"
+    font-family="system-ui, sans-serif"
+    font-size="12"
+    font-weight="600"
+  >
+    revoke / expiry
+  </text>
+  <text
+    x="1044"
+    y="454"
+    text-anchor="middle"
+    fill="#94a3b8"
+    font-family="system-ui, sans-serif"
+    font-size="11"
+  >
+    instant fail-closed
+  </text>
+
+  <!-- Footer -->
+  <text
+    x="48"
+    y="544"
+    fill="#64748b"
+    font-family="system-ui, sans-serif"
+    font-size="11"
+  >
+    Vertex Research · Security/access change · Owner approves before merge &amp;
+    deploy
+  </text>
+</svg>

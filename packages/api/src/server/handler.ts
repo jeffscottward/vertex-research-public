@@ -180,7 +180,12 @@ export const researchChatResponse = (
     path[1] !== "api" ||
     !["orpc", "openapi"].includes(path[2] ?? "") ||
     path[3] !== "vertex" ||
-    !["researchChat", "research-chat"].includes(path[4] ?? "")
+    ![
+      "researchChat",
+      "research-chat",
+      "viewerGrants",
+      "viewer-grants",
+    ].includes(path[4] ?? "")
   ) {
     return response;
   }
