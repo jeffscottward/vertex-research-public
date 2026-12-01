@@ -265,7 +265,7 @@ export const OptionsLambdaChart = ({
           >
             <span className="text-muted-foreground">Strike</span>
             <select
-              className="min-h-8 rounded-md border border-border bg-background px-2 font-mono text-foreground text-xs"
+              className="min-h-11 rounded-md border border-border-strong bg-background px-2 font-mono text-foreground text-xs"
               id={selectId}
               onChange={(event) =>
                 setSelectedStrike(Number(event.target.value))

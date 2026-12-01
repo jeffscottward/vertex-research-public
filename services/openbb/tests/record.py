@@ -108,7 +108,17 @@ def _newest(rows: list[Any], limit: int) -> list[Any]:
     return [row for i, row in enumerate(rows) if i in keep]
 
 
-CHAIN_FIELDS = ("option", "iv", "delta", "gamma", "open_interest", "volume")
+CHAIN_FIELDS = (
+    "option",
+    "iv",
+    "delta",
+    "gamma",
+    "open_interest",
+    "volume",
+    "bid",
+    "ask",
+    "last_trade_price",
+)
 
 
 def _trim_chain(payload: dict[str, Any]) -> dict[str, Any]:
