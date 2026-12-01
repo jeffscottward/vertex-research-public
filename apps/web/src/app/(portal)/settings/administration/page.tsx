@@ -20,7 +20,7 @@ export default async function AdministrationSettingsPage() {
       </div>
       <div className="space-y-4">
         <SectionHeader title="Agent viewer scopes" />
-        {session?.isOperator === true ? (
+        {session?.isOwner === true ? (
           <AgentViewerGrantsPageClient />
         ) : (
           <InlineNotice

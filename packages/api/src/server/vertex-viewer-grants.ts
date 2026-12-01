@@ -540,12 +540,17 @@ const viewerGrantsGrant = api.vertex.viewerGrants.grant
     ).toISOString();
 
     let outcomes: readonly [ManagedGrantWriteOutcome, ManagedGrantWriteOutcome];
+    let plannedGrantIds: readonly string[] = [];
     try {
       const snapshots: ManagedGrantSnapshotPair = await service.snapshotPair({
         granteeActorId,
         accountAlias: input.accountAlias,
         environment: input.environment,
       });
+      plannedGrantIds = [
+        snapshots.portfolio.grantId,
+        snapshots.accountScope.grantId,
+      ];
       outcomes = await service.issuePair({
         callerActorId: context.principal.userId,
         granteeActorId,
@@ -572,6 +577,7 @@ const viewerGrantsGrant = api.vertex.viewerGrants.grant
                 : "error",
             validFrom,
             expiresAt,
+            grantIds: plannedGrantIds,
             reason: input.reason,
           },
         })
@@ -690,12 +696,14 @@ const viewerGrantsRevoke = api.vertex.viewerGrants.revoke
       });
     }
 
+    const revokedAt = service.now();
     let outcomes: readonly ManagedGrantWriteOutcome[];
     try {
       outcomes = await service.revokeTargets({
         callerActorId: context.principal.userId,
         accountAlias: input.accountAlias,
         environment: input.environment,
+        revokedAt,
         targets,
       });
     } catch (error) {
@@ -713,7 +721,8 @@ const viewerGrantsRevoke = api.vertex.viewerGrants.revoke
               error instanceof VertexViewerGrantServiceError
                 ? error.code.toLowerCase()
                 : "error",
-            targetGrantIds,
+            revokedAt,
+            grantIds: targetGrantIds,
             reason: input.reason,
           },
         })
@@ -721,7 +730,6 @@ const viewerGrantsRevoke = api.vertex.viewerGrants.revoke
       return mapServiceError(error, errors);
     }
 
-    const revokedAt = service.now();
     const grantIds = outcomes.map((item) => item.grantId);
     const auditSaved = await audit
       .record({

@@ -53,6 +53,7 @@ type Executor = Pick<Database, "execute">;
 type Row = Record<string, unknown>;
 
 const SEMVER_PATTERN = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
+const MAX_VERSION_LENGTH = 64;
 
 export const deterministicViewerGrantId = async (
   input: Readonly<{
@@ -78,10 +79,13 @@ export const nextViewerGrantVersion = (
   currentVersion: string | null
 ): string => {
   if (currentVersion === null) return "1.0.0";
+  if (currentVersion.length > MAX_VERSION_LENGTH) return fail("integrity");
   const match = SEMVER_PATTERN.exec(currentVersion);
   if (match === null) return fail("integrity");
   const major = BigInt(requirePresent(match[1], "major"));
-  return `${(major + 1n).toString()}.0.0`;
+  const next = `${(major + 1n).toString()}.0.0`;
+  if (next.length > MAX_VERSION_LENGTH) return fail("integrity");
+  return next;
 };
 
 const isManagedEnvironment = (
@@ -164,6 +168,7 @@ const verifyManagedGrantRow = async (
     fail("integrity");
   if (
     typeof value.version !== "string" ||
+    value.version.length > MAX_VERSION_LENGTH ||
     !SEMVER_PATTERN.test(value.version) ||
     value.version !== row["current_version"] ||
     value.version !== row["version_name"] ||

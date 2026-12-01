@@ -342,6 +342,22 @@ describe("vertex.viewerGrants router", () => {
       "FORBIDDEN"
     );
 
+    // Suspended admin operator -> 403
+    await callAll(
+      createHarness({
+        session: makeSession({ status: "suspended" }),
+      }).context,
+      "FORBIDDEN"
+    );
+
+    // Unverified admin operator -> 403
+    await callAll(
+      createHarness({
+        session: makeSession({ emailVerified: false }),
+      }).context,
+      "FORBIDDEN"
+    );
+
     // requireRole throws 401 AuthAuthorizationError -> UNAUTHORIZED
     await callAll(
       createHarness({
@@ -1047,5 +1063,34 @@ describe("vertex.viewerGrants router", () => {
       "private, no-store, max-age=0"
     );
     expect(openApiRes.headers.get("cdn-cache-control")).toBe("no-store");
+
+    // Handler-level x-api-key rejection via interceptor (both RPC and OpenAPI)
+    const rpcApiKeyRes = await handleApiRequest(
+      new Request(
+        "https://vertex.example.test/api/orpc/vertex/viewerGrants/list",
+        {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "x-api-key": "vt_live_agent_key",
+          },
+          body: JSON.stringify({ json: {} }),
+        }
+      ),
+      context
+    );
+    expect(rpcApiKeyRes.status).toBe(403);
+
+    const openApiKeyRes = await handleOpenApiRequest(
+      new Request(
+        "https://vertex.example.test/api/openapi/vertex/viewer-grants",
+        {
+          method: "GET",
+          headers: { "x-api-key": "vt_live_agent_key" },
+        }
+      ),
+      context
+    );
+    expect(openApiKeyRes.status).toBe(403);
   });
 });

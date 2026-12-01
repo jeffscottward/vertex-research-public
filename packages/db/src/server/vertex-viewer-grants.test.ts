@@ -310,6 +310,22 @@ describe("vertex viewer grants DB helpers", () => {
       current_version: "bad",
       version_name: "bad",
     };
+    const longVersion = `${"9".repeat(60)}.0.0`;
+    const longVersionPayload: VertexGrantVersion = {
+      ...valid.version_payload,
+      version: `${"1".repeat(61)}.0.0`,
+    };
+    const longVersionRow = {
+      ...valid,
+      version_payload: longVersionPayload,
+      record_hash: await hashArtifact(longVersionPayload),
+      current_version: longVersionPayload.version,
+      version_name: longVersionPayload.version,
+    };
+    expect(() => nextViewerGrantVersion(`${"1".repeat(61)}.0.0`)).toThrow(
+      /integrity/u
+    );
+    expect(() => nextViewerGrantVersion(longVersion)).toThrow(/integrity/u);
 
     const invalidStatusPayload = {
       ...valid.version_payload,
@@ -342,6 +358,7 @@ describe("vertex viewer grants DB helpers", () => {
       badIntervalRow,
       mismatchedVersionBinding,
       badSemverRow,
+      longVersionRow,
       invalidStatusRow,
     ]) {
       await expect(listManagedViewerGrants(fakeDb([badRow]))).rejects.toThrow(

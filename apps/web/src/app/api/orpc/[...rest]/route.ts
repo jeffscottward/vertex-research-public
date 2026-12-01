@@ -465,9 +465,11 @@ const handleOrpcRuntimeRequestInner = async (
   );
 };
 
-const PRIVATE_CHAT_PROCEDURES: readonly string[] = [
+const PRIVATE_VERTEX_PROCEDURES: readonly string[] = [
   "researchChat",
   "research-chat",
+  "viewerGrants",
+  "viewer-grants",
 ];
 
 /**
@@ -496,12 +498,12 @@ export const handleOrpcRuntimeRequest = async (
     })
     .join("/")
     .split("/");
-  const privateChat =
+  const privateVertex =
     segments[1] === "api" &&
     segments[2] === "orpc" &&
     segments[3] === "vertex" &&
-    PRIVATE_CHAT_PROCEDURES.includes(segments[4] ?? "");
-  if (!privateChat) return response;
+    PRIVATE_VERTEX_PROCEDURES.includes(segments[4] ?? "");
+  if (!privateVertex) return response;
   const headers = new Headers(response.headers);
   headers.set("Cache-Control", "private, no-store, max-age=0");
   headers.set("CDN-Cache-Control", "no-store");

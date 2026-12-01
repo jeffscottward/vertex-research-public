@@ -1,6 +1,7 @@
 import type { SafeAuthSession } from "@darkfactory/auth/types";
 import type { Database } from "@darkfactory/db/server";
 import {
+  createVertexAuthorization,
   deterministicViewerGrantId,
   type ManagedViewerGrantRecord,
   VertexStoreError,
@@ -307,6 +308,64 @@ const createInMemoryGrantDb = () => {
       const found = versions.get(`${grantId}:${ver}`);
       return { rows: found ? [{ request_hash: found["request_hash"] }] : [] };
     }
+    if (text.includes("join vertex_grant_actions a")) {
+      const all = [...bindings.keys()]
+        .map(buildJoinedRow)
+        .filter(
+          (row): row is Record<string, unknown> =>
+            row !== null && row["version_status"] === "granted"
+        );
+      if (text.includes("b.resource_id = 'account-scope'")) {
+        const [actorId, validFromLimit, expiresAtLimit, recordedAtLimit] =
+          params as [string, string, string, string];
+        return {
+          rows: all.filter(
+            (r) =>
+              r["grantee_actor_id"] === actorId &&
+              r["collection_key"] === "" &&
+              r["resource_id"] === "account-scope" &&
+              BigInt(r["valid_from_ns"] as string) <= BigInt(validFromLimit) &&
+              BigInt(r["expires_at_ns"] as string) > BigInt(expiresAtLimit) &&
+              BigInt(r["recorded_at_ns"] as string) <= BigInt(recordedAtLimit)
+          ),
+        };
+      }
+      const [
+        accountAlias,
+        environment,
+        actorId,
+        collectionKey,
+        resourceId,
+        action,
+        validFromLimit,
+        expiresAtLimit,
+        recordedAtLimit,
+      ] = params as [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+      ];
+      return {
+        rows: all.filter(
+          (r) =>
+            r["account_alias"] === accountAlias &&
+            r["environment"] === environment &&
+            r["grantee_actor_id"] === actorId &&
+            r["collection_key"] === collectionKey &&
+            r["resource_id"] === resourceId &&
+            (r["action_list"] as string[]).includes(action) &&
+            BigInt(r["valid_from_ns"] as string) <= BigInt(validFromLimit) &&
+            BigInt(r["expires_at_ns"] as string) > BigInt(expiresAtLimit) &&
+            BigInt(r["recorded_at_ns"] as string) <= BigInt(recordedAtLimit)
+        ),
+      };
+    }
     if (text.includes("where b.grant_id like")) {
       const rows = [...bindings.keys()]
         .map(buildJoinedRow)
@@ -341,6 +400,26 @@ describe("createVertexViewerGrantService", () => {
         requireSession: async () => ownerSession(),
         operatorEmails: ["owner@example.test"],
         agentViewerEmails: ["viewer@example.test"],
+      })
+    ).toBeUndefined();
+    expect(
+      createVertexViewerGrantService({
+        appUrl: APP_URL,
+        db,
+        request: makeRequest("/api/orpc/vertex/viewerGrants/grant"),
+        requireSession: async () => ownerSession(),
+        operatorEmails: undefined as never,
+        agentViewerEmails: ["viewer@example.test"],
+      })
+    ).toBeUndefined();
+    expect(
+      createVertexViewerGrantService({
+        appUrl: APP_URL,
+        db,
+        request: makeRequest("/api/orpc/vertex/viewerGrants/grant"),
+        requireSession: async () => ownerSession(),
+        operatorEmails: ["owner@example.test"],
+        agentViewerEmails: undefined as never,
       })
     ).toBeUndefined();
   });
@@ -398,6 +477,23 @@ describe("createVertexViewerGrantService", () => {
 
     const listed = await issueService.listManagedGrants();
     expect(listed).toHaveLength(2);
+    expect(listed.every((row) => row.recordedAt === NOW_ISO)).toBe(true);
+
+    // Real Vertex authorization verifies both listAuthorizedScopes and portfolio read
+    const readAuth = createVertexAuthorization(db, { clock });
+    expect(
+      await readAuth.listAuthorizedScopes({ actorId: "viewer-1" })
+    ).toEqual([{ accountAlias: "ibkr-paper", environment: "paper" }]);
+    expect(
+      await readAuth.authorize({
+        principal: { actorId: "viewer-1" },
+        scope: { accountAlias: "ibkr-paper", environment: "paper" },
+        collectionId: null,
+        resourceId: "portfolio",
+        action: "read",
+        now: currentTime,
+      })
+    ).toBe(true);
 
     // Revoke using a revoke request (account-scope first, then portfolio)
     currentTime = "2026-12-01T15:00:00.000Z";
@@ -426,8 +522,26 @@ describe("createVertexViewerGrantService", () => {
       callerActorId: "owner-1",
       accountAlias: "ibkr-paper",
       environment: "paper",
+      revokedAt: currentTime,
       targets,
     });
+    const afterRevokeListed = await revokeService.listManagedGrants();
+    expect(
+      afterRevokeListed.every((row) => row.recordedAt === currentTime)
+    ).toBe(true);
+    expect(
+      await readAuth.listAuthorizedScopes({ actorId: "viewer-1" })
+    ).toEqual([]);
+    expect(
+      await readAuth.authorize({
+        principal: { actorId: "viewer-1" },
+        scope: { accountAlias: "ibkr-paper", environment: "paper" },
+        collectionId: null,
+        resourceId: "portfolio",
+        action: "read",
+        now: currentTime,
+      })
+    ).toBe(false);
     expect(revoked.map((x) => `${x.resourceId}:${x.version}`)).toEqual([
       "account-scope:2.0.0",
       "portfolio:2.0.0",
@@ -664,6 +778,7 @@ describe("createVertexViewerGrantService", () => {
           callerActorId: "owner-1",
           accountAlias: "ibkr-paper",
           environment: "paper",
+          revokedAt: NOW_ISO,
           targets: [target],
         })
       ).rejects.toMatchObject({
@@ -718,5 +833,129 @@ describe("createVertexViewerGrantService", () => {
       })
     ).rejects.toMatchObject({ code: "CONFLICT" });
     expect(typeof (await hashArtifact({ ok: true }))).toBe("string");
+  });
+
+  it("rejects non-paper/live environment and non-allowlisted resourceId inside privilegedAuthorization", async () => {
+    const { db } = createInMemoryGrantDb();
+    const svc = createVertexViewerGrantService({
+      appUrl: APP_URL,
+      db,
+      request: makeRequest("/api/orpc/vertex/viewerGrants/grant"),
+      requireSession: async () => ownerSession(),
+      operatorEmails: ["owner@example.test"],
+      agentViewerEmails: ["viewer@example.test"],
+      clock: { now: () => NOW_ISO },
+    });
+    if (!svc) throw new Error("expected service");
+    const snaps = await svc.snapshotPair({
+      granteeActorId: "viewer-1",
+      accountAlias: "ibkr-paper",
+      environment: "paper",
+    });
+    await expect(
+      svc.issuePair({
+        callerActorId: "owner-1",
+        granteeActorId: "viewer-1",
+        accountAlias: "ibkr-paper",
+        environment: "research" as never,
+        validFrom: NOW_ISO,
+        expiresAt: EXPIRES_ISO,
+        snapshots: snaps,
+      })
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+
+    await expect(
+      svc.issuePair({
+        callerActorId: "owner-1",
+        granteeActorId: "viewer-1",
+        accountAlias: "ibkr-paper",
+        environment: "paper",
+        validFrom: NOW_ISO,
+        expiresAt: EXPIRES_ISO,
+        snapshots: {
+          ...snaps,
+          portfolio: { ...snaps.portfolio, resourceId: "orders" as never },
+        },
+      })
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
+
+  it("fails closed with CONFLICT on step 2 when a concurrent revoke races an in-flight grant", async () => {
+    const { db } = createInMemoryGrantDb();
+    let currentTime = NOW_ISO;
+    const clock = { now: () => currentTime };
+    const issueSvc = createVertexViewerGrantService({
+      appUrl: APP_URL,
+      db,
+      request: makeRequest("/api/orpc/vertex/viewerGrants/grant"),
+      requireSession: async () => ownerSession(),
+      operatorEmails: ["owner@example.test"],
+      agentViewerEmails: ["viewer@example.test"],
+      clock,
+    });
+    const revokeSvc = createVertexViewerGrantService({
+      appUrl: APP_URL,
+      db,
+      request: makeRequest("/api/orpc/vertex/viewerGrants/revoke"),
+      requireSession: async () => ownerSession(),
+      operatorEmails: ["owner@example.test"],
+      agentViewerEmails: ["viewer@example.test"],
+      clock,
+    });
+    if (!(issueSvc && revokeSvc)) throw new Error("expected services");
+
+    // Seed active 1.0.0 grants first
+    const initSnaps = await issueSvc.snapshotPair({
+      granteeActorId: "viewer-1",
+      accountAlias: "ibkr-paper",
+      environment: "paper",
+    });
+    await issueSvc.issuePair({
+      callerActorId: "owner-1",
+      granteeActorId: "viewer-1",
+      accountAlias: "ibkr-paper",
+      environment: "paper",
+      validFrom: currentTime,
+      expiresAt: EXPIRES_ISO,
+      snapshots: initSnaps,
+    });
+
+    // Re-grant snapshots version 1.0.0 for both portfolio and account-scope
+    currentTime = "2026-12-01T15:00:00.000Z";
+    const regrantSnaps = await issueSvc.snapshotPair({
+      granteeActorId: "viewer-1",
+      accountAlias: "ibkr-paper",
+      environment: "paper",
+    });
+    const scopeTarget = regrantSnaps.accountScope.current;
+    if (!scopeTarget) throw new Error("expected account-scope row");
+
+    // Concurrent revoke advances account-scope to 2.0.0 (revoked) right before re-grant runs
+    await revokeSvc.revokeTargets({
+      callerActorId: "owner-1",
+      accountAlias: "ibkr-paper",
+      environment: "paper",
+      revokedAt: currentTime,
+      targets: [scopeTarget],
+    });
+
+    // Re-grant writes portfolio (1.0.0 -> 2.0.0) on step 1, then fails closed with CONFLICT
+    // on step 2 (account-scope expectedVersion 1.0.0 != 2.0.0) without resurrecting account-scope.
+    await expect(
+      issueSvc.issuePair({
+        callerActorId: "owner-1",
+        granteeActorId: "viewer-1",
+        accountAlias: "ibkr-paper",
+        environment: "paper",
+        validFrom: currentTime,
+        expiresAt: "2026-12-02T15:00:00.000Z",
+        snapshots: regrantSnaps,
+      })
+    ).rejects.toMatchObject({ code: "CONFLICT" });
+
+    const readAuth = createVertexAuthorization(db, { clock });
+    expect(
+      await readAuth.listAuthorizedScopes({ actorId: "viewer-1" })
+    ).toEqual([]);
   });
 });

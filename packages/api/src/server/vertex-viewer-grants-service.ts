@@ -91,6 +91,7 @@ export type VertexViewerGrantService = Readonly<{
       callerActorId: string;
       accountAlias: string;
       environment: ManagedViewerGrantEnvironment;
+      revokedAt: string;
       targets: readonly ManagedViewerGrantRecord[];
     }>
   ) => Promise<readonly ManagedGrantWriteOutcome[]>;
@@ -165,6 +166,13 @@ export const createVertexViewerGrantService = (
   } catch {
     return undefined;
   }
+  if (
+    !(
+      Array.isArray(options.operatorEmails) &&
+      Array.isArray(options.agentViewerEmails)
+    )
+  )
+    return undefined;
   const clock = options.clock ?? { now: () => new Date().toISOString() };
   const operators = new Set(
     options.operatorEmails.map((email) => email.trim().toLowerCase())
@@ -200,6 +208,29 @@ export const createVertexViewerGrantService = (
     }
   };
 
+  const privilegeRequestShapeValid = (
+    request: VertexGrantPrivilegeRequest,
+    callerActorId: string,
+    reqNowNs: bigint
+  ): boolean => {
+    if (request.binding.granteeActorId === callerActorId) return false;
+    const env = request.binding.scope.environment;
+    const res = request.binding.resourceId;
+    const envAllowed = env === "paper" || env === "live";
+    const resAllowed = res === "account-scope" || res === "portfolio";
+    if (!(envAllowed && resAllowed)) return false;
+    if (request.action !== "issue-grant") return true;
+    const validFromNs = timestampToEpochNanoseconds(request.validFrom);
+    const expiresAtNs = timestampToEpochNanoseconds(request.expiresAt);
+    const ttlNs = expiresAtNs - validFromNs;
+    return (
+      validFromNs <= reqNowNs &&
+      reqNowNs < expiresAtNs &&
+      ttlNs >= MIN_TTL_NS &&
+      ttlNs <= MAX_TTL_NS
+    );
+  };
+
   const buildAuthorizer = (
     expected: Omit<VertexGrantPrivilegeRequest, "now">,
     allowedPaths: Readonly<Record<string, true>>
@@ -211,21 +242,9 @@ export const createVertexViewerGrantService = (
       const actualAt = clock.now();
       if (!(await verifyOwnerSession(callerActorId, actualAt))) return false;
       const reqNowNs = timestampToEpochNanoseconds(request.now);
-      const actualAtNs = timestampToEpochNanoseconds(actualAt);
-      if (reqNowNs > actualAtNs) return false;
-      if (request.binding.granteeActorId === callerActorId) return false;
-      if (request.action === "issue-grant") {
-        const validFromNs = timestampToEpochNanoseconds(request.validFrom);
-        const expiresAtNs = timestampToEpochNanoseconds(request.expiresAt);
-        const ttlNs = expiresAtNs - validFromNs;
-        if (
-          validFromNs > reqNowNs ||
-          reqNowNs >= expiresAtNs ||
-          ttlNs < MIN_TTL_NS ||
-          ttlNs > MAX_TTL_NS
-        )
-          return false;
-      }
+      if (reqNowNs > timestampToEpochNanoseconds(actualAt)) return false;
+      if (!privilegeRequestShapeValid(request, callerActorId, reqNowNs))
+        return false;
       return (
         canonicalArtifactJson(request) ===
         canonicalArtifactJson({ ...expected, now: request.now })
@@ -300,7 +319,8 @@ export const createVertexViewerGrantService = (
     environment: ManagedViewerGrantEnvironment,
     validFrom: string,
     expiresAt: string,
-    snapshot: ManagedGrantSnapshot
+    snapshot: ManagedGrantSnapshot,
+    sharedClock: Readonly<{ now: () => string }>
   ): Promise<ManagedGrantWriteOutcome> => {
     const expectedVersion = snapshot.current?.version ?? null;
     const version = nextViewerGrantVersion(expectedVersion);
@@ -325,7 +345,7 @@ export const createVertexViewerGrantService = (
       ISSUE_PATHS
     );
     const authorization = createVertexAuthorization(options.db, {
-      clock,
+      clock: sharedClock,
       privilegedAuthorization: { authorize },
     });
     const writeStatus = await authorization.issueGrant({
@@ -347,6 +367,8 @@ export const createVertexViewerGrantService = (
   // Fail-closed order: write "portfolio" first, then "account-scope".
   // If step 2 fails, the scope stays invisible in listAuthorizedScopes and blocked by requireVertexScope.
   const issuePair: VertexViewerGrantService["issuePair"] = async (input) => {
+    const capturedNow = clock.now();
+    const sharedClock = { now: () => capturedNow };
     try {
       const portfolioOutcome = await issueSingle(
         input.callerActorId,
@@ -355,7 +377,8 @@ export const createVertexViewerGrantService = (
         input.environment,
         input.validFrom,
         input.expiresAt,
-        input.snapshots.portfolio
+        input.snapshots.portfolio,
+        sharedClock
       );
       const scopeOutcome = await issueSingle(
         input.callerActorId,
@@ -364,7 +387,8 @@ export const createVertexViewerGrantService = (
         input.environment,
         input.validFrom,
         input.expiresAt,
-        input.snapshots.accountScope
+        input.snapshots.accountScope,
+        sharedClock
       );
       return [portfolioOutcome, scopeOutcome] as const;
     } catch (error) {
@@ -375,6 +399,7 @@ export const createVertexViewerGrantService = (
   const revokeTargets: VertexViewerGrantService["revokeTargets"] = async (
     input
   ) => {
+    const sharedClock = { now: () => input.revokedAt };
     try {
       const outcomes: ManagedGrantWriteOutcome[] = [];
       for (const target of input.targets) {
@@ -404,7 +429,7 @@ export const createVertexViewerGrantService = (
           REVOKE_PATHS
         );
         const authorization = createVertexAuthorization(options.db, {
-          clock,
+          clock: sharedClock,
           privilegedAuthorization: { authorize },
         });
         const writeStatus = await authorization.revokeGrant({

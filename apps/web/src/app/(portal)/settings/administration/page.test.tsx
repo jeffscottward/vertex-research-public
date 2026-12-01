@@ -48,4 +48,15 @@ describe("AdministrationSettingsPage", () => {
     expect(html).toContain("Operator allow-list required");
     expect(html).not.toContain("Viewer grants client");
   });
+  it("renders the informational notice when an admin is marked isOperator via agent-viewer list but not isOwner", async () => {
+    getRequestPortalSession.mockResolvedValueOnce({
+      role: "admin",
+      isOperator: true,
+      isOwner: false,
+    });
+    const html = renderToStaticMarkup(await AdministrationSettingsPage());
+    expect(html).toContain("Users client");
+    expect(html).toContain("Operator allow-list required");
+    expect(html).not.toContain("Viewer grants client");
+  });
 });

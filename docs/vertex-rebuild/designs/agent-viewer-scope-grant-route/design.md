@@ -67,7 +67,7 @@ Production has no supported route to issue, inspect, or revoke `paper` or `live`
    - Removing a viewer from `VERTEX_AGENT_VIEWER_EMAILS` keeps its existing `av-grant:*` grants visible in `list` (`orphaned: true`) and revocable via `revoke` (by `granteeActorId`).
    - Partial states (e.g., `portfolio` granted without `account-scope`, or `account-scope` revoked while `portfolio` remains granted) revoke cleanly without `403` or spurious `revoked -> revoked` versions.
 7. **Administration UI:**
-   - `/settings/administration` renders `<AgentViewerGrantsPageClient />` only when `session.role === "admin"` and `session.isOperator === true` (non-operator admins see only Users plus an informational notice or no error banner).
+   - `/settings/administration` renders `<AgentViewerGrantsPageClient />` only when `session?.isOwner === true` (admins not on `VERTEX_OPERATOR_EMAILS`, or misconfigured onto `VERTEX_AGENT_VIEWER_EMAILS`, see Users plus an informational notice instead of a 403 error banner).
    - Component tests assert semantic labels, `min-h-11` (44px) interactive controls, viewer/scope selection + manual alias entry, password clearing on submit/error, two-step revoke confirmation requiring a 5..280-char reason, and error feedback for `400`/`401`/`403`/`404`/`409`/`503`.
 8. **Quality gates:**
    - 100% statement/branch/function/line coverage on every new source file (`bun run coverage:ratchet` and `bun run verify:prepush` pass with no baseline weakening).
@@ -89,12 +89,12 @@ Production has no supported route to issue, inspect, or revoke `paper` or `live`
 
 No schema migration is needed. Persistence stays cleanly split across the existing DB boundary:
 
-1. **`packages/db/src/server/viewer-grant-audit.ts`** (exported from `packages/db/src/server/index.ts`, wired on `RepositoryBundle` in `packages/db/src/server/repositories.ts`):
+1. **`packages/db/src/server/viewer-grant-audit.ts`** (exported from `packages/db/src/server/index.ts`, wired on `Repositories` in `packages/db/src/server/repositories.ts`):
    - `VIEWER_GRANT_AUDIT_ENTITY_TYPE = "vertex_viewer_grant"`
    - `VIEWER_GRANT_AUDIT_ACTIONS`:
      - `"vertex.viewer-grant.password-attempt"`, `"vertex.viewer-grant.password-verified"`, `"vertex.viewer-grant.password-error"`, `"vertex.viewer-grant.password-failed"` (all use `entityId: "none"`)
      - `"vertex.viewer-grant.issue.intent"`, `"vertex.viewer-grant.issue.result"`, `"vertex.viewer-grant.revoke.intent"`, `"vertex.viewer-grant.revoke.result"` (all use `entityId: mutationId`, a fresh UUID per call)
-   - `recordAudit(input)` and `countAuditSince(input)`: inserts/counts rows in `audit_records`, enforcing non-empty `requestId`, known action, and `hasForbiddenKey(metadata)` (from `academy-audit.ts`).
+   - `record(input)` and `countSince(input)` on `ViewerGrantAuditRepository`: inserts/counts rows in `audit_records`, enforcing non-empty `requestId`, non-empty `entityId`, known action, and `hasForbiddenKey(metadata)` (from `academy-audit.ts`).
    - `findUsersByNormalizedEmails(emails)` and `findUsersByIds(ids)`: Drizzle queries against the `users` table (`"user"`) returning `{ id, email, status, emailVerified, role }` (never password hashes/tokens). Returns all matching rows so the API detects case-variant `lower(email)` collisions and fails closed.
 2. **`packages/db/src/server/vertex-viewer-grants.ts`** (exported from `packages/db/src/server/vertex.ts`, isolated with Vertex persistence):
    - `listKnownViewerCandidateScopes(db)`: returns distinct `(accountAlias, environment)` from `vertex_account_aliases` UNION `vertex_projection_heads` where `environment IN ('paper', 'live')`, ordered by `environment, account_alias`, capped at `LIMIT 100`.
@@ -141,16 +141,16 @@ Wired into `appContract.vertex.viewerGrants` (`packages/api/src/contract.ts`) an
    - Never exposes `createVertexAuthorization` or a generic `privilegedAuthorization` factory on `ApiContext`.
    - Encapsulates `db`, `request`, `appOrigin`, `operatorEmails`, `agentViewerEmails`, `requireSession`, `clock` (injectable for tests), and internally constructs `createVertexAuthorization(db, { clock, privilegedAuthorization })` per single resource mutation.
    - Inside `privilegedAuthorization.authorize(req)` (idempotent across `revokeGrant`'s pre-lock and in-lock invocations):
-     - Re-checks HTTP provenance: `!request.signal.aborted`, `request.method === "POST"`, `url.origin === appOrigin`, exact pathname (`/api/orpc/vertex/viewerGrants/grant` or `/api/orpc/vertex/viewerGrants/revoke`), `url.search === ""`, `origin === appOrigin`, `sec-fetch-site` absent or `"same-origin"`, `!request.headers.has("x-api-key")`.
+     - Re-checks HTTP provenance: `!request.signal.aborted`, `request.method === "POST"`, `url.origin === appOrigin`, exact pathname (`/api/orpc/vertex/viewerGrants/grant` or `/api/openapi/vertex/viewer-grants` for issuance; `/api/orpc/vertex/viewerGrants/revoke` or `/api/openapi/vertex/viewer-grants/revoke` for revocation), `url.search === ""`, `origin === appOrigin`, `sec-fetch-site` absent or `"same-origin"`, `!request.headers.has("x-api-key")`.
      - Re-verifies live session via `requireSession()`: active principal/user, verified email, `role === "admin"`, email on `operatorEmails` and NOT on `agentViewerEmails`, `session.principal.userId === callerActorId`, `session.user.id === callerActorId`, `session.session.userId === callerActorId`, and `session.session.expiresAt.getTime() > nowMs`.
      - Checks `req.principal.actorId === callerActorId`, `req.binding.granteeActorId !== callerActorId`, `req.binding.collectionId === null`, `req.binding.actions` is `["read"]`, `req.binding.scope.environment` in `["paper", "live"]`, `req.binding.resourceId` in `["account-scope", "portfolio"]`, `req.now <= actualAt`, and on `issue-grant` verifies `validFrom <= req.now < expiresAt` and `1h <= expiresAt - validFrom <= 720h`.
      - Compares `canonicalArtifactJson(req)` against the exact expected nested `VertexGrantPrivilegeRequest` (`{ principal, action, binding, version, expectedVersion, validFrom, expiresAt, now: req.now }`). On `revoke-grant`, `validFrom` and `expiresAt` match the snapshotted existing grant version.
 2. **Router middleware & execution order (`packages/api/src/server/vertex-viewer-grants.ts`, mounted on `appRouter.vertex.viewerGrants` in `packages/api/src/server/router.ts`):**
    - Local `refuseApiKeys` + `requireOperator` + local `requireOwner` (checks `callerCanWrite === true`, calls `context.requireRole("admin")`, catches `AuthAuthorizationError` mapping 401 -> `UNAUTHORIZED`, other -> `FORBIDDEN`).
-   - Exact `grant` sequence: `refuseApiKeys` -> `requireOperator` -> `requireOwner` -> verify service & `verifyPassword` present -> resolve & validate grantee/scope -> `passwordStepUp(..., clockNowMs)` -> write `issue.intent` audit (fail closed) -> snapshot versions + shared `validFrom`/`expiresAt` -> `issueGrant("portfolio")` -> `issueGrant("account-scope")` -> best-effort `issue.result` audit (`.catch(() => undefined)` + degraded `semanticEvents`) -> `context.semanticEvents?.emit(...)`.
-   - Exact `revoke` sequence: `refuseApiKeys` -> `requireOperator` -> `requireOwner` -> verify service present -> snapshot both deterministic grants + filter to `status === "granted"` (else `404`/`409`) -> write `revoke.intent` audit (fail closed) -> revoke in `account-scope` -> `portfolio` order -> best-effort `revoke.result` audit -> `context.semanticEvents?.emit(...)`.
-3. **Private no-store headers (`packages/api/src/server/handler.ts`):**
-   - Extend response header helper so `/api/orpc/vertex/viewerGrants/*` and `/api/vertex/viewer-grants*` always set `Cache-Control: private, no-store, max-age=0`, `CDN-Cache-Control: no-store`, `Pragma: no-cache`, and `Vary: Cookie, Authorization`.
+   - Exact `grant` sequence: `refuseApiKeys` -> `requireOperator` -> `requireOwner` -> verify service & `verifyPassword` present -> resolve & validate grantee/scope -> `passwordStepUp(..., clockNowMs)` -> write `issue.intent` audit (fail closed) -> capture shared `validFrom`/`expiresAt` + snapshot versions -> `issueGrant("portfolio")` -> `issueGrant("account-scope")` -> best-effort `issue.result` audit on both success and failure (`.catch(() => undefined)` + degraded `semanticEvents` on post-commit audit failure) -> `context.semanticEvents?.emit(...)`.
+   - Exact `revoke` sequence: `refuseApiKeys` -> `requireOperator` -> `requireOwner` -> verify service present -> snapshot both deterministic grants + filter to `status === "granted"` (else `404`/`409`) -> write `revoke.intent` audit (fail closed) -> capture shared `revokedAt` -> revoke in `account-scope` -> `portfolio` order -> best-effort `revoke.result` audit on both success and failure -> `context.semanticEvents?.emit(...)`.
+3. **Private no-store headers (`packages/api/src/server/handler.ts` and `apps/web/src/app/api/orpc/[...rest]/route.ts`):**
+   - Extend both response header helpers so `/api/orpc/vertex/viewerGrants/*` (including early 403/405/413 rejections) and `/api/openapi/vertex/viewer-grants*` always set `Cache-Control: private, no-store, max-age=0`, `CDN-Cache-Control: no-store`, `Cloudflare-CDN-Cache-Control: no-store`, `Pragma: no-cache`, `Expires: 0`, `Referrer-Policy: no-referrer`, and `Vary: Cookie, Authorization`, while deleting `ETag` and `Last-Modified`.
 4. **Normative error mapping table:**
 
 | Condition | Error code |
@@ -179,14 +179,14 @@ Wired into `appContract.vertex.viewerGrants` (`packages/api/src/contract.ts`) an
 
 ### 4.5 Administration UI (`apps/web`)
 
-- `apps/web/src/app/(portal)/settings/administration/page.tsx`: reads `getRequestPortalSession(...)`; renders `<AgentViewerGrantsPageClient />` under `<SectionHeader title="Agent viewer scopes" />` only when `session?.isOperator === true` (non-operator admins continue to see Users without a 403 error banner).
-- `apps/web/src/components/admin/viewer-grants-client.ts`: oRPC gateway wrapper and safe error feedback; `viewer-grants-panel.tsx` and `viewer-grants-page-client.tsx` import `createAdminRequestGuard` and `adminFailureKind` directly from `apps/web/src/components/admin/admin-users-client.ts`.
-- `apps/web/src/components/admin/viewer-grants-panel.tsx`: presentational component (viewer eligibility status list, active/partial/expired/revoked grants table with orphaned badge and two-step inline revoke confirmation requiring a 5..280-char reason, grant issuance form with viewer selector, known-scope suggestion chips + manual alias input, `paper`/`live` radio/select, TTL presets `1h`/`24h`/`7d`/`30d` + custom hours, reason input, password input cleared on submit/error).
+- `apps/web/src/app/(portal)/settings/administration/page.tsx`: reads `getRequestPortalSession(...)`; renders `<AgentViewerGrantsPageClient />` under `<SectionHeader title="Agent viewer scopes" />` only when `session?.isOwner === true` (non-operator admins and agent-viewer-overlapped admins continue to see Users plus an informational notice without a 403 error banner).
+- `apps/web/src/components/admin/viewer-grants-client.ts`: oRPC gateway wrapper and safe error feedback; `viewer-grants-page-client.tsx` imports `createAdminRequestGuard` and `adminFailureKind` from `apps/web/src/components/admin/admin-users-client.ts` (`viewer-grants-panel.tsx` imports only `type AdminFailureKind`).
+- `apps/web/src/components/admin/viewer-grants-panel.tsx`: presentational component (viewer eligibility status list, active/partial/expired/revoked grants `<ul>`/`<li>` list with orphaned badge and two-step inline revoke confirmation requiring a 5..280-char reason, grant issuance form with viewer selector, known-scope suggestion chips + manual alias input, `paper`/`live` selector, TTL presets `1h`/`24h`/`7d`/`30d` + custom hours, reason input, password input cleared on submit/error).
 - `apps/web/src/components/admin/viewer-grants-page-client.tsx`: state orchestration + injectable gateway for unit testing.
 
 ### 4.6 Complete file-change manifest
 
-- **Design:** `docs/vertex-rebuild/designs/agent-viewer-scope-grant-route/{design.md,goldfish_review_report.md,before-after.svg,grant-flow.svg}`
+- **Design:** `docs/vertex-rebuild/designs/agent-viewer-scope-grant-route/{design.md,goldfish_review_report.md,2026-12-01_DRIFT_REPORT.md,before-after.svg,grant-flow.svg}`
 - **DB (`packages/db`):**
   - New: `src/server/viewer-grant-audit.ts`, `src/server/viewer-grant-audit.test.ts`
   - New: `src/server/vertex-viewer-grants.ts`, `src/server/vertex-viewer-grants.test.ts`

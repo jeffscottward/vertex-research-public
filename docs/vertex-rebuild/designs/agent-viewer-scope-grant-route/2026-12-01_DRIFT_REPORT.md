@@ -1,0 +1,14 @@
+# Drift Report — 2026-12-01
+
+Fresh-context drift audit (`egm-drift-report`) ran against `docs/vertex-rebuild/designs/agent-viewer-scope-grant-route/design.md` at commit `56f7e068d19448cd24ba10990a0c38e82c6a57d8`. Every finding was resolved in code, tests, or design documentation in the follow-up commit.
+
+## design.md
+
+- **Version length cap (`<= 64` chars) in `packages/db/src/server/vertex-viewer-grants.ts`:** Added `MAX_VERSION_LENGTH = 64` check to both `nextViewerGrantVersion` and `verifyManagedGrantRow`, with unit tests covering >64-char inputs and major rollover past 64 chars.
+- **Shared upfront timestamp across paired writes (`packages/api/src/server/vertex-viewer-grants-service.ts`, `packages/api/src/server/vertex-viewer-grants.ts`):** Captured a single `validFrom` / `revokedAt` timestamp before step 1 and passed a fixed shared clock to both `"portfolio"` and `"account-scope"` writes; asserted identical `recordedAt` values in service tests.
+- **Runtime environment and resource allow-list inside `privilegedAuthorization.authorize`:** Added explicit runtime checks in `buildAuthorizer` for `environment` in `["paper", "live"]` and `resourceId` in `["account-scope", "portfolio"]`, with negative unit tests.
+- **Uniform `issue.result` / `revoke.result` audit metadata on failure paths:** Included `grantIds` on grant failure and both `revokedAt` and `grantIds` on revoke failure; documented failure-path result records in `design.md`.
+- **Owner-only UI gating (`apps/web/src/app/(portal)/settings/administration/page.tsx`):** Tightened gate from `session?.isOperator === true` to `session?.isOwner === true`, synced `design.md`, and added a unit test for `{ role: "admin", isOperator: true, isOwner: false }`.
+- **Route-level private `no-store` cache headers (`apps/web/src/app/api/orpc/[...rest]/route.ts`):** Extended `PRIVATE_VERTEX_PROCEDURES` with `"viewerGrants"` and `"viewer-grants"` so early 403/405/413 rejections also set private `no-store` headers; synced `design.md` for `/api/openapi/vertex/viewer-grants*` and additional security headers.
+- **Section 3 acceptance test coverage:** Added handler-level `x-api-key` interceptor tests (`handleApiRequest` and `handleOpenApiRequest`), suspended/unverified admin operator matrix checks, real `createVertexAuthorization` `listAuthorizedScopes` + `authorize(..., "portfolio", "read")` grant/revoke tests, an interleaved `grant` + `revoke` step-2 `CONFLICT` race test, and UI component tests for `BAD_REQUEST`, `UNAUTHORIZED`, `NOT_FOUND`, and revoke reason `5..280` bounds.
+- **Documentation symbol alignment in `design.md`:** Corrected `RepositoryBundle` -> `Repositories`, `recordAudit`/`countAuditSince` -> `record`/`countSince` (noting non-empty `entityId`), OpenAPI mutation paths, `viewer-grants-panel.tsx` type-only import, and `<ul>`/`<li>` grants list markup.

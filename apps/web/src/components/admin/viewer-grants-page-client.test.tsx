@@ -274,6 +274,8 @@ describe("AgentViewerGrantsPageClient", () => {
       'input[placeholder="Reason for revoking access"]'
     );
     if (!revokeReason) throw new Error("Expected revoke reason input");
+    expect(revokeReason.minLength).toBe(5);
+    expect(revokeReason.maxLength).toBe(280);
     await setInputValue(revokeReason, "Verification completed");
     const revokeForm = revokeReason.closest("form");
     await act(async () => {
@@ -408,6 +410,45 @@ describe("AgentViewerGrantsPageClient", () => {
     expect(failContainer.textContent).toContain(
       "changed or was already revoked"
     );
+
+    // Cover BAD_REQUEST, UNAUTHORIZED, and NOT_FOUND feedback inside the panel
+    for (const [code, expectedText] of [
+      ["BAD_REQUEST", "Check the viewer email, account alias"],
+      ["UNAUTHORIZED", "Your session ended"],
+      ["NOT_FOUND", "No managed agent viewer grant exists"],
+    ] as const) {
+      const errContainer = await render(
+        <AgentViewerGrantsPageClient
+          gateway={{
+            list: async () => sampleData,
+            grant: async () => {
+              throw { code };
+            },
+            revoke: async () => {
+              throw { code };
+            },
+          }}
+        />
+      );
+      const errReason = errContainer.querySelector<HTMLInputElement>(
+        "#viewer-grant-reason"
+      );
+      const errPw = errContainer.querySelector<HTMLInputElement>(
+        "#viewer-grant-password"
+      );
+      if (!(errReason && errPw)) throw new Error("Expected inputs");
+      await setInputValue(errReason, "Check error state");
+      await setInputValue(errPw, "owner-pw");
+      const errForm = errContainer.querySelector<HTMLFormElement>(
+        'form[aria-label="Grant read-only agent viewer scope"]'
+      );
+      await act(async () => {
+        errForm?.dispatchEvent(
+          new Event("submit", { bubbles: true, cancelable: true })
+        );
+      });
+      expect(errContainer.textContent).toContain(expectedText);
+    }
   });
 
   const deferred = <T,>() => {
