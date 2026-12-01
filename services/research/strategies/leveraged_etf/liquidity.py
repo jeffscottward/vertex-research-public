@@ -125,21 +125,34 @@ def _number(value) -> float:
     return float(value) if isinstance(value, (int, float)) and value == value else 0.0
 
 
+def parse_occ(text: str) -> tuple[str, date, bool, float] | None:
+    """(OCC root, expiry date, is_call, strike) of an OCC option symbol, or None when it does not parse."""
+    parsed = _OCC.match(str(text))
+    if not parsed:
+        return None
+    year, month, day = (int(parsed.group(index)) for index in (2, 3, 4))
+    try:
+        expiry = date(2000 + year, month, day)
+    except ValueError:
+        return None
+    return parsed.group(1), expiry, parsed.group(5) == "C", int(parsed.group(6)) / 1000
+
+
 def contracts_of(chain: Mapping, symbol: str) -> list[Contract]:
     """The standard contracts of the chain of `symbol` (OCC root = the symbol without the dot of a share class).
     Raises ValueError for a standard contract with a negative open interest: the chain cannot be read."""
     root = symbol.replace(".", "")
     out = []
     for row in chain["data"].get("options") or []:
-        parsed = _OCC.match(str(row.get("option", "")))
-        if not parsed or parsed.group(1) != root:
+        parsed = parse_occ(str(row.get("option", "")))
+        if not parsed or parsed[0] != root:
             continue
         open_interest = _number(row.get("open_interest"))
         if open_interest < 0:
             raise ValueError(f"the contract {row['option']} has a negative open interest")
-        year, month, day = (int(parsed.group(index)) for index in (2, 3, 4))
+        _, expiry, is_call, strike = parsed
         out.append(Contract(
-            expiry=date(2000 + year, month, day), strike=int(parsed.group(6)) / 1000, call=parsed.group(5) == "C",
+            expiry=expiry, strike=strike, call=is_call,
             bid=_number(row.get("bid")), ask=_number(row.get("ask")), open_interest=int(open_interest)))
     return out
 

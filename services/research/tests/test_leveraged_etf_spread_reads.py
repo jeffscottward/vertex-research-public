@@ -82,26 +82,41 @@ def yahoo_chain(bid: float = 1.9, traded: datetime | None = NOW - timedelta(minu
 
 class Yahoo:
     """ticker_for: the chain of each symbol, or the exception that `special` holds for it (a list: one answer
-    per attempt)."""
+    per attempt). Optional `expirations` maps symbol -> tuple of listed expiries; `by_expiry` maps
+    (symbol, expiry) -> chain or exception; `underlying_only` maps symbol -> dict for empty-chain _underlying."""
 
-    def __init__(self, special: dict | None = None) -> None:
+    def __init__(self, special: dict | None = None, expirations: dict | None = None,
+                 by_expiry: dict | None = None, underlying_only: dict | None = None) -> None:
         self.special = special or {}
+        self.expirations = expirations or {}
+        self.by_expiry = by_expiry or {}
+        self.underlying_only = underlying_only or {}
         self.symbols: list[str] = []
         self.expiries: set[str] = set()
+        self.calls: list[tuple[str, str | None]] = []
 
     def __call__(self, symbol: str):
         self.symbols.append(symbol)
+        exps = tuple(self.expirations.get(symbol, (EXPIRY,)))
+        u_only = self.underlying_only.get(symbol)
 
-        def option_chain(expiry: str):
-            self.expiries.add(expiry)
-            answer = self.special.get(symbol, yahoo_chain())
+        def option_chain(expiry: str | None = None):
+            self.calls.append((symbol, expiry))
+            if expiry is not None:
+                self.expiries.add(expiry)
+            if expiry is not None and (symbol, expiry) in self.by_expiry:
+                answer = self.by_expiry[(symbol, expiry)]
+            else:
+                answer = self.special.get(symbol, yahoo_chain())
             answer = answer.pop(0) if isinstance(answer, list) else answer
             if isinstance(answer, BaseException):
                 raise answer
             return answer
 
-        return SimpleNamespace(option_chain=option_chain)
-
+        ns = SimpleNamespace(option_chain=option_chain, options=exps)
+        if u_only is not None:
+            ns._underlying = u_only
+        return ns
 
 def universe_file(tmp_path: Path, symbols=FUNDS, generated_at: str = "2026-11-12T15:25:22Z") -> Path:
     funds = [{"symbol": symbol, "optionsListed": True} for symbol in symbols] + [{"symbol": "ZZZ", "optionsListed": False}]
@@ -173,7 +188,9 @@ def test_a_run_reads_every_fund_from_cboe_and_the_candidates_from_yahoo(tmp_path
                                   "ageDays": 4, "funds": 7, "fundsWithOptions": 6}
     assert record["probe"] == {"symbol": "SPY", "state": "live", "latestOptionTradeAt": "2026-11-16T15:40:01Z"}
     assert record["counts"] == {"cboeOk": 5, "cboeNoFile": 1, "cboeFailed": 0, "yahooOk": 2, "yahooNoExpiry": 0,
-                                "yahooNoQuotes": 0, "yahooFailed": 0, "yahooNotRequested": 0, "yahooRateLimited": False}
+                                "yahooNoFile": 0, "yahooNoQuotes": 0, "yahooFailed": 0, "yahooNotRequested": 0,
+                                "yahooRateLimited": False}
+    assert record["chainSource"] == "cboe" and record["cboeControlError"] is None
     assert sorted(record["funds"]) == sorted(FUNDS)
     assert record["funds"]["AAA"] == {
         "candidate": True,
@@ -573,14 +590,15 @@ def test_a_rate_limit_at_the_market_check_ends_yahoo_for_the_run(tmp_path):
 
 
 @pytest.mark.parametrize("answer", [OSError("refused"), reads.universe.NoFile("SPY"), b'{"data": {"options": []}}'])
-def test_a_failed_cboe_control_reads_no_fund(tmp_path, answer):
-    code, _, _, cboe, yahoo = run(tmp_path, cboe=Cboe({"SPY": answer}))
+def test_a_failed_cboe_control_reads_no_fund_when_yahoo_is_also_unreadable(tmp_path, answer):
+    code, _, _, cboe, yahoo = run(tmp_path, cboe=Cboe({"SPY": answer}), yahoo=Yahoo({"SPY": RuntimeError("down")}))
     record = record_of(tmp_path)
-    assert code == 0 and cboe.symbols == ["SPY"] and yahoo.symbols == ["SPY"]
+    assert code == 0 and cboe.symbols == ["SPY"] and set(yahoo.symbols) == {"SPY"}
     assert record["complete"] is False and record["funds"] == {} and record["candidates"] == []
-    assert len(record["incompleteReasons"]) == 1 and record["incompleteReasons"][0].startswith("cboe-control-failed: ")
+    assert record["chainSource"] == "cboe" and record["cboeControlError"] is not None
+    assert any(r.startswith("cboe-control-failed: ") for r in record["incompleteReasons"])
+    assert "market-check-unreadable" in record["incompleteReasons"]
     assert record["finishedAt"] == "2026-11-16T15:45:01Z"
-
 
 def test_a_killed_run_leaves_its_record(tmp_path):
     with pytest.raises(KeyboardInterrupt):
@@ -708,3 +726,174 @@ def test_the_cboe_requests_of_main_carry_the_user_agent_of_the_collector(tmp_pat
 
 def test_the_module_does_not_import_yfinance():
     assert "import yfinance" not in SCRIPT.read_text().split("def main(")[0]
+
+
+def yahoo_occ_chain(symbol: str, expiry: str = EXPIRY, oi: int = 400, bid: float = 1.9, ask: float = 2.1,
+                    traded: datetime | None = NOW - timedelta(minutes=5), adjusted_oi: int = 0,
+                    underlying="own"):
+    yymmdd = expiry.replace("-", "")[2:]
+    root = symbol.replace(".", "")
+
+    def side(is_call: bool) -> Frame:
+        cp = "C" if is_call else "P"
+        rows = [{"contractSymbol": f"{root}{yymmdd}{cp}{strike * 1000:08d}", "strike": float(strike),
+                 "bid": bid, "ask": ask if bid else 0.0, "openInterest": oi, "lastTradeDate": traded}
+                for strike in (49, 50, 51)]
+        if adjusted_oi:
+            rows.append({"contractSymbol": f"{root}1{yymmdd}{cp}00050000", "strike": 50.0,
+                         "bid": 0.1, "ask": 9.0, "openInterest": adjusted_oi, "lastTradeDate": traded})
+        return Frame(rows)
+
+    price = {"regularMarketPrice": 50.0, "regularMarketTime": int((NOW - timedelta(minutes=1)).timestamp())}
+    return SimpleNamespace(calls=side(True), puts=side(False), underlying=price if underlying == "own" else underlying)
+
+
+def test_cboe_403_falls_back_to_yahoo_chains_single_pass(tmp_path):
+    empty_shell = SimpleNamespace(calls=None, puts=None, underlying=None)
+    adj_only = SimpleNamespace(
+        calls=Frame([{"contractSymbol": "FFF1261120C00050000", "strike": 50.0, "bid": 1.0, "ask": 1.2,
+                      "openInterest": 5000, "lastTradeDate": NOW - timedelta(minutes=5)}]),
+        puts=Frame([]),
+        underlying={"regularMarketPrice": 50.0, "regularMarketTime": int((NOW - timedelta(minutes=1)).timestamp())},
+    )
+    yahoo = Yahoo(
+        special={
+            "SPY": yahoo_occ_chain("SPY"),
+            "AAA": yahoo_occ_chain("AAA", oi=400, adjusted_oi=9000),  # band OI = 2400 (adjusted excluded)
+            "BBB": yahoo_occ_chain("BBB", expiry="2026-11-18", oi=50),  # first chain is earlier expiry
+            "CCC": yahoo_occ_chain("CCC", oi=100, adjusted_oi=9000),  # band OI = 600 < 1000 (not candidate)
+            "DDD": yahoo_occ_chain("DDD", expiry="2026-12-18", oi=500),  # session expiry not listed
+            "EEE": empty_shell,  # valid ETF with no listed options
+            "FFF": adj_only,  # only adjusted contracts
+        },
+        expirations={
+            "SPY": (EXPIRY,),
+            "AAA": (EXPIRY, "2026-12-18"),
+            "BBB": ("2026-11-18", EXPIRY),
+            "CCC": (EXPIRY,),
+            "DDD": ("2026-12-18",),
+            "EEE": (),
+            "FFF": (EXPIRY,),
+        },
+        by_expiry={
+            # BBB second-request chain omits regularMarketTime -> merged from first.underlying!
+            ("BBB", EXPIRY): yahoo_occ_chain("BBB", expiry=EXPIRY, oi=300, underlying={"regularMarketPrice": 50.5}),
+        },
+        underlying_only={"EEE": {"regularMarketPrice": 12.5}},
+    )
+    code, log, waits, cboe, _ = run(tmp_path, cboe=Cboe({"SPY": RuntimeError("HTTP Error 403: Forbidden")}), yahoo=yahoo)
+    record = record_of(tmp_path)
+    assert code == 0 and cboe.symbols == ["SPY"]
+    assert record["chainSource"] == "yahoo" and "403" in record["cboeControlError"]
+    assert record["complete"] is True and record["incompleteReasons"] == []
+    assert record["candidates"] == ["AAA", "BBB"]
+    assert not (tmp_path / "store" / DAY / RUN / "cboe").exists()
+    assert stored(tmp_path, "yahoo") == ["AAA.json", "BBB.json"]
+    # AAA reused first chain (1 HTTP call), BBB fetched default + EXPIRY (2 HTTP calls)
+    assert [c for c in yahoo.calls if c[0] == "AAA"] == [("AAA", None)]
+    assert [c for c in yahoo.calls if c[0] == "BBB"] == [("BBB", None), ("BBB", EXPIRY)]
+    assert record["funds"]["AAA"]["cboe"]["status"] == "not-requested" and record["funds"]["AAA"]["cboe"]["error"] is None
+    assert record["funds"]["AAA"]["yahoo"]["bandOpenInterest"] == 2400
+    assert record["funds"]["BBB"]["yahoo"]["bandOpenInterest"] == 1800
+    assert record["funds"]["BBB"]["yahoo"]["spot"] == 50.5
+    assert record["funds"]["CCC"]["candidate"] is False and record["funds"]["CCC"]["yahoo"]["bandOpenInterest"] == 600
+    assert record["funds"]["DDD"]["yahoo"]["status"] == "no-expiry" and record["funds"]["DDD"]["yahoo"]["hasExpiry"] is False
+    assert record["funds"]["EEE"]["yahoo"]["status"] == "no-file" and record["funds"]["EEE"]["yahoo"]["hasExpiry"] is None
+    assert record["funds"]["FFF"]["yahoo"]["status"] == "no-standard-contract"
+    assert record["counts"] == {
+        "cboeOk": 0, "cboeNoFile": 0, "cboeFailed": 0,
+        "yahooOk": 4, "yahooNoExpiry": 1, "yahooNoFile": 1, "yahooNoQuotes": 0,
+        "yahooFailed": 0, "yahooNotRequested": 0, "yahooRateLimited": False,
+    }
+    bbb_snap = json.loads((tmp_path / "store" / DAY / RUN / "yahoo" / "BBB.json").read_text())
+    assert bbb_snap["fundPrice"] == 50.5 and bbb_snap["fundPriceTime"] == "2026-11-16T15:44:01Z"
+    assert bbb_snap["rows"][0]["contractSymbol"].startswith("BBB") and bbb_snap["rows"][0]["openInterest"] == 300
+    assert any("chain source yahoo, scope all" in line for line in log)
+
+
+def test_yahoo_fallback_scan_serves_candidates_and_cboe_recovers_automatically(tmp_path):
+    yahoo = Yahoo(
+        special={sym: yahoo_occ_chain(sym, oi=400 if sym in ("AAA", "BBB") else 100) for sym in ("SPY",) + FUNDS},
+        expirations={sym: (EXPIRY,) for sym in ("SPY",) + FUNDS},
+    )
+    run(tmp_path, cboe=Cboe({"SPY": RuntimeError("HTTP Error 403")}), yahoo=yahoo)
+    # Run 2 (still Cboe 403): uses candidates from Run 1's Yahoo scan
+    yahoo2 = Yahoo(
+        special={sym: yahoo_occ_chain(sym, oi=400, traded=LATER - timedelta(minutes=5)) for sym in ("SPY", "AAA", "BBB")},
+        expirations={sym: (EXPIRY,) for sym in ("SPY", "AAA", "BBB")},
+    )
+    code2, _, _, cboe2, _ = run(tmp_path, cboe=Cboe({"SPY": RuntimeError("HTTP Error 403")}), yahoo=yahoo2, now=LATER)
+    rec2 = record_of(tmp_path, run_name="174501Z")
+    assert code2 == 0 and rec2["chainSource"] == "yahoo" and rec2["cboeScope"] == "candidates"
+    assert rec2["candidatesFrom"] == "2026-11-16/154501Z" and sorted(rec2["funds"]) == ["AAA", "BBB"]
+    assert cboe2.symbols == ["SPY"]
+    # Run 3 (Cboe recovers with 200!): switches back to Cboe primary automatically
+    third = NOW + timedelta(hours=4)
+    code3, _, _, cboe3, _ = run_later(tmp_path, now=third)
+    rec3 = record_of(tmp_path, run_name="194501Z")
+    assert code3 == 0 and rec3["chainSource"] == "cboe" and rec3["cboeControlError"] is None
+    assert rec3["cboeScope"] == "candidates" and sorted(cboe3.symbols) == ["AAA", "BBB", "SPY"]
+
+
+def test_yahoo_fallback_rate_limit_stops_immediately_and_disqualifies_scan(tmp_path):
+    yahoo = Yahoo(
+        special={"SPY": yahoo_occ_chain("SPY"), "AAA": yahoo_occ_chain("AAA", oi=400),
+                 "BBB": RuntimeError("Too Many Requests")},
+        expirations={sym: (EXPIRY,) for sym in ("SPY",) + FUNDS},
+    )
+    code, _, _, _, _ = run(tmp_path, cboe=Cboe({"SPY": RuntimeError("HTTP Error 403")}), yahoo=yahoo)
+    rec = record_of(tmp_path)
+    assert code == 0 and rec["chainSource"] == "yahoo" and rec["complete"] is False
+    assert rec["incompleteReasons"] == ["yahoo-rate-limited"]  # not duplicated
+    assert rec["counts"]["yahooRateLimited"] is True and rec["counts"]["yahooNotRequested"] == 4
+    assert reads.scan_of_the_day(tmp_path / "store", NOW.date(), list(FUNDS)) is None
+
+
+def test_yahoo_fallback_wall_clock_cutoff_before_option_chain_slot(tmp_path):
+    # Run starts at 14:45 ET (19:45 UTC); cutoff is 15:15 ET (20:15 UTC), before 15:30 option-chain timer.
+    start_1445 = datetime(2026, 11, 16, 19, 45, 0, tzinfo=UTC)
+    clk = Clock(start_1445)
+
+    def slow_chain(sym):
+        def fn(expiry=None):
+            clk.sleep(900)  # 15 minutes per symbol -> hits 15:15 ET after 2 symbols
+            return yahoo_occ_chain(sym, oi=400, traded=clk.now() - timedelta(minutes=2))
+        return SimpleNamespace(option_chain=fn, options=(EXPIRY,))
+
+    def ticker_for(sym):
+        if sym == "SPY":
+            return SimpleNamespace(option_chain=lambda expiry=None: yahoo_occ_chain(
+                "SPY", traded=start_1445 - timedelta(minutes=2)), options=(EXPIRY,))
+        return slow_chain(sym)
+
+    code, _, _, _, _ = run(tmp_path, cboe=Cboe({"SPY": RuntimeError("403")}), yahoo=ticker_for, clock=clk)
+    rec = record_of(tmp_path, run_name="194500Z")
+    assert code == 0 and rec["chainSource"] == "yahoo" and rec["complete"] is False
+    assert "yahoo-time-budget" in rec["incompleteReasons"]
+    assert rec["counts"]["yahooNotRequested"] > 0
+    assert reads.scan_of_the_day(tmp_path / "store", NOW.date(), list(FUNDS)) is None
+
+
+def test_outside_session_yahoo_control_failure_aborts_cleanly(tmp_path):
+    yahoo = Yahoo({"SPY": RuntimeError("Too Many Requests")})
+    code, _, _, _, _ = run(tmp_path, cboe=Cboe({"SPY": RuntimeError("403")}), yahoo=yahoo, outside_session=True)
+    rec = record_of(tmp_path)
+    assert code == 0 and rec["chainSource"] == "cboe" and rec["complete"] is False
+    assert rec["probe"]["state"] == "skipped" and rec["funds"] == {}
+    assert any(r.startswith("cboe-control-failed: ") for r in rec["incompleteReasons"])
+    assert any(r.startswith("yahoo-control-failed: ") for r in rec["incompleteReasons"])
+    assert rec["incompleteReasons"].count("yahoo-rate-limited") == 1
+
+
+def test_empty_underlying_retries_and_fails_rather_than_no_file(tmp_path):
+    empty_shell = SimpleNamespace(calls=None, puts=None, underlying=None)
+    yahoo = Yahoo(
+        special={"SPY": yahoo_occ_chain("SPY"), "AAA": empty_shell},
+        expirations={"SPY": (EXPIRY,), "AAA": ()},
+    )
+    code, _, _, _, _ = run(tmp_path, cboe=Cboe({"SPY": RuntimeError("403")}), yahoo=yahoo,
+                           universe_path=universe_file(tmp_path, ("AAA",)))
+    rec = record_of(tmp_path)
+    assert code == 0 and rec["funds"]["AAA"]["yahoo"]["status"] == "failed"
+    assert "yahoo-failed-above-20-percent" in rec["incompleteReasons"]
+    assert yahoo.calls.count(("AAA", None)) == reads.ATTEMPTS
