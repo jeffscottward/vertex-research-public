@@ -11,7 +11,7 @@ import type {
 import type { ManagedViewerGrantRecord } from "@darkfactory/db/server/vertex";
 import { call } from "@orpc/server";
 import { describe, expect, it, vi } from "vitest";
-import type { ApiContext } from "./context.ts";
+import { type ApiContext, createApiContext } from "./context.ts";
 import { handleApiRequest, handleOpenApiRequest } from "./handler.ts";
 import { appRouter } from "./router.ts";
 import {
@@ -1092,5 +1092,31 @@ describe("vertex.viewerGrants router", () => {
       context
     );
     expect(openApiKeyRes.status).toBe(403);
+  });
+  it("wires optional vertexViewerGrants onto ApiContext only when supplied", () => {
+    const { service } = createHarness();
+    const baseDeps = {
+      capabilities: {
+        ai: false,
+        analytics: false,
+        emailDelivery: false,
+        telemetryExport: false,
+      },
+      repositories: {} as unknown as ApiContext["repositories"],
+      requestId: "viewer-grants-ctx-test",
+      requireRole: async () => makeSession(),
+      requireSession: async () => makeSession(),
+    };
+    const request = new Request(
+      "https://vertex.example.test/api/orpc/vertex/viewerGrants/list"
+    );
+    const withoutService = createApiContext(request, baseDeps);
+    expect("vertexViewerGrants" in withoutService).toBe(false);
+
+    const withService = createApiContext(request, {
+      ...baseDeps,
+      vertexViewerGrants: service,
+    });
+    expect(withService.vertexViewerGrants).toBe(service);
   });
 });
