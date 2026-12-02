@@ -21,7 +21,7 @@ from datetime import date
 import re
 from typing import Any
 
-from .boundary import BoundaryError, plain_text
+from .boundary import BoundaryError, exact_decimal, plain_text
 from .client import Endpoint, ProviderClient, required_rows
 from .financialdatasets import origin_url
 from .ports import PagePlan, ProviderCapture, Unavailable
@@ -131,8 +131,14 @@ def _nonbool_int(value: Any) -> bool:
     return type(value) is int
 
 
-def _nonbool_scalar_or_none(value: Any) -> bool:
-    return value is None or type(value) in (int, str)
+def _decimal_or_none(value: Any) -> bool:
+    if value is None:
+        return True
+    try:
+        exact_decimal(value)
+        return True
+    except BoundaryError:
+        return False
 
 
 def _search_query(value: Any) -> str:
@@ -325,7 +331,7 @@ class AdanosSentiment:
                 return result if include_source_content else strip_source_content(result)
 
             if kind == "market-sentiment":
-                if ("buzz_score" not in payload or not _nonbool_scalar_or_none(payload["buzz_score"])
+                if ("buzz_score" not in payload or not _decimal_or_none(payload["buzz_score"])
                         or not _nonbool_int(payload.get("active_tickers"))):
                     raise BoundaryError("invalid-market-sentiment-record")
                 result = dict(payload)

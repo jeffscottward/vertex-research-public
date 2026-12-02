@@ -33,7 +33,7 @@ from providers.adanos_cli import (
 )
 from providers.boundary import Boundary, BoundaryError
 from providers.client import Endpoint, ProviderClient, WindowBudget
-from providers.ports import HttpRequest, HttpResponse, PagePlan, ProviderConfig, Unavailable
+from providers.ports import HttpRequest, HttpResponse, PagePlan, ProviderCapture, ProviderConfig, Unavailable
 from providers.tests._fixtures import CodecSpy, FixedClock, NOW, RightsSpy, TransportSpy, ValidatorSpy
 
 KEY = "adanos-test-key-0123456789abcdef-NEVER-PRINT"
@@ -65,15 +65,6 @@ class FakeCliTransport:
         self.last_retry_after = self.retry_after
         self.last_rate_headers = dict(self.rate_headers)
         return HttpResponse(self.status, self.body, NOW, self.retry_after)
-
-
-class FakeOpener:
-    def __init__(self) -> None:
-        self.requests: list[tuple[object, float]] = []
-
-    def open(self, request: object, timeout: float) -> None:
-        self.requests.append((request, timeout))
-        raise AssertionError("unit tests never reach the network")
 
 
 class FakeUrlResponse:
@@ -767,6 +758,72 @@ class AdanosCliCases(unittest.TestCase):
         oversize = tiny_adapter.client.capture(tiny_adapter.request_plan("reddit", "stats"))
         self.assertEqual(oversize.reason, "response-byte-budget")
 
+    def test_market_sentiment_rejects_non_numeric_buzz_score(self) -> None:
+        adapter = AdanosSentiment(
+            config=ProviderConfig("adanos", enabled=True, policy_id="p"),
+            boundary=Boundary(ValidatorSpy(True), CodecSpy()),
+            clock=FixedClock(),
+            rights=RightsSpy(),
+            transport=TransportSpy(HttpResponse(200, b"{}", NOW)),
+            budget=WindowBudget(10, 60_000_000_000),
+        )
+        plan = adapter.request_plan("reddit", "market-sentiment")
+        for bad_score in ("not-a-number", "", True):
+            with self.subTest(bad_score=bad_score):
+                adapter.client.transport.response = HttpResponse(
+                    200,
+                    json.dumps({"buzz_score": bad_score, "active_tickers": 12}).encode("utf-8"),
+                    NOW,
+                )
+                cap = adapter.client.capture(plan)
+                self.assertIsInstance(cap, ProviderCapture)
+                rec = adapter.records(cap)
+                self.assertIsInstance(rec, Unavailable)
+                self.assertEqual(rec.reason, "invalid-response")
+
+    def test_invalid_api_key_format_rejected_before_transport(self) -> None:
+        for bad_key in ("Bearer token", "abc\r\ndef", "key-with-é", "a" * 513):
+            with self.subTest(bad_key=bad_key[:20]):
+                code, out, err, fake = self.run_cli(
+                    ["stats", "--platform", "reddit"],
+                    environ={"ADANOS_API_KEY": bad_key},
+                )
+                self.assertEqual(code, EXIT_USAGE)
+                self.assertIn("invalid format", err)
+                self.assertEqual(out, "")
+                self.assertEqual(fake.requests, [])
+
+    def test_out_rejects_symlink_ancestor_and_file_parent_as_usage(self) -> None:
+        from providers.adanos_cli import UsageError, _write_private_file
+
+        # Fresh non-existent private_root creates parent dirs and writes mode 0600.
+        fresh_root = (Path(self.tmp.name) / "brand-new-private").resolve()
+        fresh_out = fresh_root / "sub" / "fresh.json"
+        _write_private_file(fresh_out, fresh_root, '{"ok":true}')
+        self.assertTrue(fresh_out.is_file())
+        self.assertEqual(fresh_out.stat().st_mode & 0o777, 0o600)
+
+        # Symlinked ancestor under private_root is rejected before mkdir (nothing created outside).
+        self.private.mkdir(parents=True, exist_ok=True)
+        outside = Path(self.tmp.name) / "outside-target"
+        outside.mkdir()
+        link_dir = self.private / "linked-dir"
+        link_dir.symlink_to(outside)
+        nested_out = link_dir / "nested" / "out.json"
+        with self.assertRaises(UsageError):
+            _write_private_file(nested_out, self.private.resolve(), "{}")
+        self.assertFalse((outside / "nested").exists())
+
+        # Regular file used as parent directory returns EXIT_USAGE (not EXIT_GUARD).
+        blocker = self.private / "not-a-dir"
+        blocker.write_text("file", encoding="utf-8")
+        code, _, err, fake = self.run_cli(
+            ["stats", "--platform", "reddit", "--out", str(blocker / "child.json")],
+            FakeCliTransport(body=b'{"supported_tickers":10,"unique_tickers":5}'),
+        )
+        self.assertEqual(code, EXIT_USAGE)
+        self.assertIn("refused to create --out directory", err)
+        self.assertEqual(len(fake.requests), 1)
 
 if __name__ == "__main__":
     unittest.main()

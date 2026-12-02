@@ -277,7 +277,26 @@ def _out_path(value: str | None, private_root: Path) -> Path | None:
 
 
 def _write_private_file(out: Path, private_root: Path, text: str) -> None:
-    out.parent.mkdir(parents=True, exist_ok=True)
+    # Verify out.parent stays lexically inside private_root and traverses no symlink before mkdir.
+    cursor = out.parent
+    reached_root = False
+    while True:
+        if cursor.is_symlink():
+            raise UsageError("--out must not traverse a symlink")
+        if cursor == private_root:
+            reached_root = True
+            break
+        if cursor.exists() and not cursor.resolve().is_relative_to(private_root):
+            raise UsageError(f"--out must be inside {private_root} (git-ignored vendor data)")
+        if cursor == cursor.parent:
+            break
+        cursor = cursor.parent
+    if not reached_root:
+        raise UsageError(f"--out must be inside {private_root} (git-ignored vendor data)")
+    try:
+        out.parent.mkdir(parents=True, exist_ok=True)
+    except OSError as error:
+        raise UsageError(f"refused to create --out directory: {error.strerror or type(error).__name__}") from error
     # Re-verify resolved parent and forbid following a symlink created during the request.
     if not out.parent.resolve().is_relative_to(private_root):
         raise UsageError(f"--out must be inside {private_root} (git-ignored vendor data)")
@@ -339,7 +358,8 @@ def main(
         out = _out_path(args.out, resolved_private_root)
         if not key:
             raise UsageError("ADANOS_API_KEY is not set in the environment")
-
+        if len(key) > 512 or any(ord(char) < 33 or ord(char) > 126 for char in key):
+            raise UsageError("ADANOS_API_KEY has an invalid format; no request was made")
         raw_origin = (env.get(BASE_URL_ENV_NAME) or "").strip()
         origin = origin_url(raw_origin) if raw_origin else DEFAULT_ORIGIN
 
