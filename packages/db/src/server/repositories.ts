@@ -147,6 +147,10 @@ import {
   type JevVerdictLogRepository,
 } from "./jev-verdict-log.ts";
 import {
+  createSealedHoldoutRepository,
+  type SealedHoldoutRepository,
+} from "./sealed-holdout.ts";
+import {
   createOrderIntentRepository,
   type OrderIntentRepository,
 } from "./order-intents.ts";
@@ -4591,6 +4595,7 @@ export type Repositories = Readonly<{
   optionChainSnapshots?: OptionChainSnapshotsRepository;
   paperOrders?: PaperOrdersRepository;
   viewerGrantAudit?: ViewerGrantAuditRepository;
+  sealedHoldout?: SealedHoldoutRepository;
 }>;
 
 export const createRepositories = (
@@ -4715,6 +4720,10 @@ export const createRepositories = (
     resolveDependencies(dependencies)
   ),
   viewerGrantAudit: createViewerGrantAuditRepository(
+    database,
+    resolveDependencies(dependencies)
+  ),
+  sealedHoldout: createSealedHoldoutRepository(
     database,
     resolveDependencies(dependencies)
   ),
