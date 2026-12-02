@@ -462,4 +462,33 @@ describe("evaluateQuitRules", () => {
       "quit"
     );
   });
+
+  it("ignores non-finite observations and nulls calendar percentiles when longest duration is 0", () => {
+    const degenerate = preCommittedQuitRules({
+      monteCarlo: sampleMcInput(),
+      ruinFraction: 0.5,
+      historicalMaxDrawdown: -0.05,
+      ulcerIndex: 0.01,
+      historicalLongestUnderwaterMs: 0,
+      historicalUnderwaterPercentiles: {
+        p50: 0,
+        p75: 0,
+        p90: 0,
+        p95: 0,
+        p99: 0,
+      },
+      historicalMaxConsecutiveLosses: 1,
+    });
+    expect(degenerate.underwater.historicalP95Ms).toBeNull();
+    expect(degenerate.underwater.historicalP99Ms).toBeNull();
+
+    expect(
+      evaluateQuitRules(baseRules, {
+        currentDrawdown: Number.NaN,
+        underwaterSteps: Number.POSITIVE_INFINITY,
+        underwaterMs: Number.NaN,
+        consecutiveLosses: Number.NEGATIVE_INFINITY,
+      })
+    ).toEqual({ advisoryOnly: true, status: "ok", triggers: [] });
+  });
 });

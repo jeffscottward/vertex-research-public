@@ -547,15 +547,18 @@ const QUIT_ACTION_LABELS: Readonly<Record<QuitRuleItem["action"], string>> = {
   review_and_reduce: "Review & reduce",
 };
 
+const formatStepCount = (count: number, unit: "trades" | "bars"): string =>
+  `${count} ${count === 1 ? unit.slice(0, -1) : unit}`;
+
 const formatQuitThreshold = (
   value: number | null,
   unit: QuitRuleItem["unit"]
 ): string => {
-  if (value === null) return "—";
+  if (value === null) return "None";
   if (unit === "fraction") return pct(value);
   if (unit === "probability") return pct(value, 1);
   if (unit === "ms") return duration(value);
-  return `${value} ${unit}`;
+  return formatStepCount(value, unit);
 };
 
 const QuitRulesSection = ({
@@ -643,6 +646,9 @@ const QuitRulesSection = ({
                   )}
                 >
                   {formatQuitThreshold(item.quitThreshold, item.unit)}
+                  {item.id === "risk_of_ruin" && quitRules.riskOfRuin.exceeded
+                    ? ` (exceeded: ${pct(quitRules.riskOfRuin.worstMethodProbability, 1)})`
+                    : ""}
                 </TableCell>
                 <TableCell className={cn("whitespace-normal", cell)}>
                   {QUIT_ACTION_LABELS[item.action]}
@@ -677,6 +683,11 @@ export const RiskPanel = ({ analytics }: { readonly analytics: Analytics }) => {
           value={pct(analytics.drawdowns?.ulcerIndex)}
         />
         <Stat
+          help="Ulcer Performance Index (Martin ratio, risk-free rate 0): CAGR divided by Ulcer Index."
+          label="Martin ratio"
+          value={num(analytics.returns?.ulcerPerformanceIndex)}
+        />
+        <Stat
           label="Risk of ruin"
           value={run === null ? MONTE_CARLO_MISSING : pct(run.riskOfRuin, 1)}
           help={`Share of simulated paths whose equity falls to ${pct(analytics.method.ruinFraction, 0)} of starting capital or below.`}
@@ -702,7 +713,7 @@ export const RiskPanel = ({ analytics }: { readonly analytics: Analytics }) => {
           value={
             run === null
               ? MONTE_CARLO_MISSING
-              : `${Math.ceil(run.maxUnderwaterSteps.p99)} ${stepUnit}`
+              : formatStepCount(Math.ceil(run.maxUnderwaterSteps.p99), stepUnit)
           }
         />
         <WorstRunStats monteCarlo={analytics.monteCarlo} />

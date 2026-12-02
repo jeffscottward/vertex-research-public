@@ -289,8 +289,14 @@ export const preCommittedQuitRules = (
     input.historicalLongestUnderwaterMs > 0
       ? input.historicalLongestUnderwaterMs
       : null;
-  const historicalP95Ms = input.historicalUnderwaterPercentiles?.p95 ?? null;
-  const historicalP99Ms = input.historicalUnderwaterPercentiles?.p99 ?? null;
+  const historicalP95Ms =
+    historicalLongestMs === null
+      ? null
+      : (input.historicalUnderwaterPercentiles?.p95 ?? null);
+  const historicalP99Ms =
+    historicalLongestMs === null
+      ? null
+      : (input.historicalUnderwaterPercentiles?.p99 ?? null);
   const quitMs =
     historicalLongestMs === null
       ? null
@@ -372,12 +378,19 @@ export const preCommittedQuitRules = (
 // Check a non-negative count/duration metric (higher is worse) against warning and quit thresholds.
 const checkUpperThreshold = (
   observed: number,
-  warningThreshold: number,
+  warningThreshold: number | null,
   quitThreshold: number
-): "warning" | "quit" | null => {
-  if (quitThreshold === 0) return observed > 0 ? "quit" : null;
-  if (observed >= quitThreshold) return "quit";
-  if (warningThreshold > 0 && observed >= warningThreshold) return "warning";
+): Readonly<{ severity: "warning" | "quit"; threshold: number }> | null => {
+  if (quitThreshold === 0)
+    return observed > 0 ? { severity: "quit", threshold: 0 } : null;
+  if (observed >= quitThreshold)
+    return { severity: "quit", threshold: quitThreshold };
+  if (
+    warningThreshold !== null &&
+    warningThreshold > 0 &&
+    observed >= warningThreshold
+  )
+    return { severity: "warning", threshold: warningThreshold };
   return null;
 };
 
@@ -396,23 +409,20 @@ const checkDrawdownThreshold = (
 const evaluateUpperRule = (params: {
   readonly ruleId: QuitRuleItem["id"];
   readonly observed: number | undefined;
-  readonly warning: number;
+  readonly warning: number | null;
   readonly quit: number;
   readonly quitAction: QuitRuleAction;
 }): QuitRuleTrigger | null => {
-  if (params.observed === undefined) return null;
-  const severity = checkUpperThreshold(
-    params.observed,
-    params.warning,
-    params.quit
-  );
-  if (severity === null) return null;
+  if (params.observed === undefined || !Number.isFinite(params.observed))
+    return null;
+  const hit = checkUpperThreshold(params.observed, params.warning, params.quit);
+  if (hit === null) return null;
   return {
     ruleId: params.ruleId,
-    severity,
+    severity: hit.severity,
     observed: params.observed,
-    threshold: severity === "quit" ? params.quit : params.warning,
-    action: severity === "quit" ? params.quitAction : "review_and_reduce",
+    threshold: hit.threshold,
+    action: hit.severity === "quit" ? params.quitAction : "review_and_reduce",
   };
 };
 
@@ -420,7 +430,7 @@ const evaluateDrawdownRule = (
   observed: number | undefined,
   drawdown: PreCommittedQuitRules["drawdown"]
 ): QuitRuleTrigger | null => {
-  if (observed === undefined) return null;
+  if (observed === undefined || !Number.isFinite(observed)) return null;
   const severity = checkDrawdownThreshold(
     observed,
     drawdown.warning,
@@ -471,7 +481,7 @@ export const evaluateQuitRules = (
       : evaluateUpperRule({
           ruleId: "underwater_duration",
           observed: observed.underwaterMs,
-          warning: rules.underwater.historicalP95Ms ?? 0,
+          warning: rules.underwater.historicalP95Ms,
           quit: rules.underwater.quitMs,
           quitAction: "halt_and_retire",
         }),

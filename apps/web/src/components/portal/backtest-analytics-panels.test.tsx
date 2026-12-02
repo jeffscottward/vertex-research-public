@@ -265,7 +265,9 @@ describe("MC p99, Ulcer Index, underwater percentiles and pre-committed quit rul
   it("shows Ulcer Index, MC p99, underwater p99 and advisory quit rules table on RiskPanel", () => {
     const container = render(<RiskPanel analytics={analytics} />);
     expect(container.textContent).toContain("Ulcer Index");
+    expect(container.textContent).toContain("Martin ratio");
     expect(container.textContent).toContain("MC p99 max DD (sim)");
+    expect(container.textContent).toContain("None");
     expect(container.textContent).toContain("Underwater p99 (sim)");
     expect(container.textContent).toContain(
       "Pre-committed quit rules (advisory)"
@@ -292,9 +294,11 @@ describe("MC p99, Ulcer Index, underwater percentiles and pre-committed quit rul
     expect(risky.quitRules?.riskOfRuin.exceeded).toBe(true);
     const container = render(<RiskPanel analytics={risky} />);
     expect(container.textContent).toContain("bars");
-    expect(
-      container.querySelector("[data-quit-rules] .text-destructive")
-    ).not.toBeNull();
+    const exceededCell = container.querySelector(
+      "[data-quit-rules] .text-destructive"
+    );
+    expect(exceededCell).not.toBeNull();
+    expect(exceededCell?.textContent).toContain("exceeded:");
   });
 
   it("handles missing Monte Carlo and quit rules cleanly in RiskPanel", () => {
