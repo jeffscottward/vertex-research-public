@@ -23,6 +23,7 @@ import {
   ArrowUpToLine,
   Crosshair,
   Crown,
+  LayoutGrid,
 } from "lucide-react";
 import {
   Fragment,
@@ -49,6 +50,12 @@ import {
   type HeatmapRowView,
   nextTabIndex,
 } from "../../features/options-heatmap/view-model.ts";
+import {
+  GREEK_HEATMAP_PALETTES,
+  VERTEX_VIZ_CANVAS_CLASS,
+  VERTEX_VIZ_SURFACE_CLASS,
+  VERTEX_VIZ_VARS,
+} from "../../features/viz/vertex-viz-tokens.ts";
 import { describeMarketDataFailure } from "./market-data-client.ts";
 import type { OptionsAnalyticsGateway } from "./options-analytics-client.ts";
 import { ProviderFailureAlert } from "./provider-failure-alert.tsx";
@@ -58,11 +65,11 @@ type State =
   | Readonly<{ type: "ready"; data: GreekHeatmapOutput }>
   | Readonly<{ type: "error"; code: string; message: string }>;
 
-const headCell = "px-2 py-1.5 font-normal text-muted-foreground";
-const numCell = "px-2 py-1.5 text-right font-mono tabular-nums";
+const headCell = "px-2 py-1.5 font-normal text-[var(--vx-viz-muted)]";
+const numCell =
+  "px-2 py-1.5 text-right font-mono tabular-nums text-[var(--vx-viz-ink)]";
 const badgeBase =
   "inline-flex items-center whitespace-nowrap rounded-sm border px-1 py-0.5 font-medium font-sans text-[10px] leading-none";
-
 const MarkCard = ({
   testId,
   label,
@@ -77,17 +84,17 @@ const MarkCard = ({
   secondary: string | null;
 }>) => (
   <div
-    className="min-w-0 rounded-md border border-border px-2.5 py-2 text-xs"
+    className={`min-w-0 px-2.5 py-2 text-xs ${VERTEX_VIZ_SURFACE_CLASS}`}
     data-heatmap-mark={testId}
   >
-    <dt className="flex items-center gap-1 text-muted-foreground">
+    <dt className="flex items-center gap-1 text-[var(--vx-viz-muted)]">
       {icon}
       <span className="truncate">{label}</span>
     </dt>
-    <dd className="mt-0.5 font-medium font-mono tabular-nums">
+    <dd className="mt-0.5 font-medium font-mono text-[var(--vx-viz-ink)] tabular-nums">
       {primary}
       {secondary === null ? null : (
-        <span className="ml-1.5 font-normal text-muted-foreground">
+        <span className="ml-1.5 font-normal text-[var(--vx-viz-muted)]">
           {secondary}
         </span>
       )}
@@ -106,12 +113,18 @@ const LevelDividerRow = ({
 }>) => (
   <TableRow
     className={cn(
-      "border-y",
-      kind === "flip"
-        ? "border-warning-border border-dashed bg-warning-subtle/60"
-        : "border-primary/60 bg-muted/60"
+      "border-y hover:bg-transparent",
+      kind === "spot"
+        ? "border-[var(--vx-viz-gold)] border-dashed text-[var(--vx-viz-gold)]"
+        : "border-[var(--vx-viz-cyan)] border-dashed text-[var(--vx-viz-cyan)]"
     )}
     data-heatmap-divider={kind}
+    style={{
+      backgroundColor:
+        kind === "spot"
+          ? "color-mix(in srgb, var(--vx-viz-gold-accent) 12%, transparent)"
+          : "color-mix(in srgb, var(--vx-viz-cyan) 10%, transparent)",
+    }}
   >
     <TableCell
       className="px-2 py-1 font-medium font-mono text-xs"
@@ -138,7 +151,7 @@ const StrikeBadges = ({
       <span
         className={cn(
           badgeBase,
-          "gap-0.5 border-warning-border bg-warning-subtle"
+          "gap-0.5 border-[var(--vx-viz-gold)]/70 bg-[var(--vx-viz-surface)] text-[var(--vx-viz-gold)]"
         )}
         data-mark-badge="king"
       >
@@ -148,7 +161,10 @@ const StrikeBadges = ({
     ) : null}
     {row.isCallWall ? (
       <span
-        className={cn(badgeBase, "border-border bg-muted")}
+        className={cn(
+          badgeBase,
+          "border-[var(--vx-viz-grid)] bg-[var(--vx-viz-surface)] text-[var(--vx-viz-ink)]"
+        )}
         data-mark-badge="call-wall"
       >
         {view.tab.positiveBadge}
@@ -156,7 +172,10 @@ const StrikeBadges = ({
     ) : null}
     {row.isPutWall ? (
       <span
-        className={cn(badgeBase, "border-border bg-muted")}
+        className={cn(
+          badgeBase,
+          "border-[var(--vx-viz-grid)] bg-[var(--vx-viz-surface)] text-[var(--vx-viz-ink)]"
+        )}
         data-mark-badge="put-wall"
       >
         {view.tab.negativeBadge}
@@ -164,7 +183,10 @@ const StrikeBadges = ({
     ) : null}
     {row.spotPosition === "at" ? (
       <span
-        className={cn(badgeBase, "border-primary/60 bg-background")}
+        className={cn(
+          badgeBase,
+          "border-[var(--vx-viz-gold)] bg-[var(--vx-viz-canvas)] text-[var(--vx-viz-gold)]"
+        )}
         data-mark-badge="spot"
       >
         Spot
@@ -172,7 +194,10 @@ const StrikeBadges = ({
     ) : null}
     {row.flipPosition === "at" ? (
       <span
-        className={cn(badgeBase, "border-warning-border bg-warning-subtle")}
+        className={cn(
+          badgeBase,
+          "border-[var(--vx-viz-cyan)] bg-[var(--vx-viz-canvas)] text-[var(--vx-viz-cyan)]"
+        )}
         data-mark-badge="flip"
       >
         Flip
@@ -248,7 +273,7 @@ const HeatmapMarksBar = ({
 
 const EmptyCellMark = () => (
   <>
-    <span aria-hidden="true" className="text-muted-foreground/60">
+    <span aria-hidden="true" className="text-[var(--vx-viz-muted)]/60">
       ·
     </span>
     <span className="sr-only">no exposure</span>
@@ -260,10 +285,11 @@ const HeatmapGrid = ({
   view,
 }: Readonly<{ data: GreekHeatmapOutput; view: HeatmapGridView }>) => {
   const colSpan = data.expiries.length + 2;
+  const palette = GREEK_HEATMAP_PALETTES[view.tab.id];
   return (
     <div className="space-y-2">
       <TableScroll
-        className="max-h-[32rem] overflow-y-auto rounded-md border border-border"
+        className="max-h-[32rem] overflow-y-auto rounded-md border border-[var(--vx-viz-grid)] bg-[var(--vx-viz-canvas)]"
         label={`${view.tab.fullName} strike by expiry table`}
         minWidth="0px"
       >
@@ -273,10 +299,10 @@ const HeatmapGrid = ({
           data-greek-heatmap-table=""
           data-metric={view.tab.id}
         >
-          <TableHeader className="sticky top-0 z-20 bg-background">
-            <TableRow className="border-border border-b text-left">
+          <TableHeader className="sticky top-0 z-20 bg-[var(--vx-viz-surface)]">
+            <TableRow className="border-[var(--vx-viz-grid)] border-b text-left hover:bg-transparent">
               <TableHead
-                className={`${headCell} sticky left-0 z-30 bg-background text-right`}
+                className={`${headCell} sticky left-0 z-30 bg-[var(--vx-viz-surface)] text-right`}
                 scope="col"
               >
                 Strike
@@ -288,8 +314,12 @@ const HeatmapGrid = ({
                   scope="col"
                   title={`${exp.expiry} (${exp.dte} DTE)`}
                 >
-                  <div>{formatExpiryShort(exp.expiry)}</div>
-                  <div className="font-mono text-[10px]">{exp.dte}d</div>
+                  <div className="font-mono text-[var(--vx-viz-muted)]">
+                    {formatExpiryShort(exp.expiry)}
+                  </div>
+                  <div className="font-mono text-[10px] text-[var(--vx-viz-muted)]/80">
+                    {exp.dte}d
+                  </div>
                 </TableHead>
               ))}
               <TableHead className={`${headCell} text-right`} scope="col">
@@ -302,29 +332,33 @@ const HeatmapGrid = ({
               <Fragment key={row.strike}>
                 <TableRow
                   className={cn(
-                    "border-border border-b",
-                    row.isKing && "ring-1 ring-warning-border ring-inset"
+                    "border-[var(--vx-viz-grid)]/70 border-b hover:bg-transparent",
+                    row.isKing &&
+                      "ring-1 ring-[var(--vx-viz-king-ring)] ring-inset"
                   )}
                   data-king-row={row.isKing ? "" : undefined}
                   data-strike-row={row.strike}
                 >
                   <TableHead
-                    className="sticky left-0 z-10 h-auto whitespace-normal bg-background px-2 py-1.5 text-right font-medium font-mono tabular-nums"
+                    className="sticky left-0 z-10 h-auto whitespace-normal bg-[var(--vx-viz-surface)] px-2 py-1.5 text-right font-medium font-mono text-[var(--vx-viz-muted)] tabular-nums"
                     scope="row"
                   >
-                    <span>{formatStrike(row.strike)}</span>
+                    <span className="text-[var(--vx-viz-ink)]">
+                      {formatStrike(row.strike)}
+                    </span>
                     <StrikeBadges row={row} view={view} />
                   </TableHead>
                   {data.expiries.map((exp, colIndex) => {
                     const value = row.values[colIndex] ?? null;
                     return (
                       <TableCell
-                        className={numCell}
+                        className={`${numCell} border-[var(--vx-viz-canvas)] border-r`}
                         key={exp.expiry}
                         style={{
                           backgroundColor: cellBackground(
                             value,
-                            view.maxAbsCell
+                            view.maxAbsCell,
+                            view.tab.id
                           ),
                         }}
                         title={
@@ -345,7 +379,7 @@ const HeatmapGrid = ({
                     <div className="flex flex-col items-end gap-0.5">
                       <span>
                         {row.total === null ? (
-                          <span className="text-muted-foreground">
+                          <span className="text-[var(--vx-viz-muted)]">
                             no exposure
                           </span>
                         ) : (
@@ -354,16 +388,17 @@ const HeatmapGrid = ({
                       </span>
                       <div
                         aria-hidden="true"
-                        className="h-1.5 w-16 overflow-hidden rounded-sm bg-muted"
+                        className="h-1.5 w-16 overflow-hidden rounded-sm bg-[var(--vx-viz-grid)]"
                       >
                         <div
-                          className={cn(
-                            "h-full rounded-sm",
-                            (row.total ?? 0) < 0
-                              ? "bg-destructive/75"
-                              : "bg-success/75"
-                          )}
-                          style={{ width: `${row.barWidthPct}%` }}
+                          className="h-full rounded-sm"
+                          style={{
+                            backgroundColor:
+                              (row.total ?? 0) < 0
+                                ? palette.negative
+                                : palette.positive,
+                            width: `${row.barWidthPct}%`,
+                          }}
                         />
                       </div>
                     </div>
@@ -380,11 +415,11 @@ const HeatmapGrid = ({
               </Fragment>
             ))}
             <TableRow
-              className="border-border border-t-2 bg-muted/40 font-medium"
+              className="border-[var(--vx-viz-grid)] border-t-2 bg-[var(--vx-viz-surface)] font-medium hover:bg-[var(--vx-viz-surface)]"
               data-heatmap-footer=""
             >
               <TableHead
-                className="sticky left-0 z-10 h-auto whitespace-normal bg-muted px-2 py-1.5 text-right font-medium text-muted-foreground"
+                className="sticky left-0 z-10 h-auto whitespace-normal bg-[var(--vx-viz-surface)] px-2 py-1.5 text-right font-medium text-[var(--vx-viz-muted)]"
                 scope="row"
               >
                 Expiry net
@@ -407,17 +442,16 @@ const HeatmapGrid = ({
         </Table>
       </TableScroll>
       <div
-        className="flex flex-wrap items-center justify-between gap-2 text-muted-foreground text-xs"
+        className="flex flex-wrap items-center justify-between gap-2 text-[var(--vx-viz-muted)] text-xs"
         data-heatmap-legend=""
       >
-        <span className="inline-flex items-center gap-2">
+        <span className="inline-flex items-center gap-3">
           <span className="inline-flex items-center gap-1">
             <span
               aria-hidden="true"
-              className="inline-block h-3 w-3 rounded-sm border border-border"
+              className="inline-block h-3 w-3 rounded-sm border border-[var(--vx-viz-grid)]"
               style={{
-                backgroundColor:
-                  "color-mix(in oklab, var(--color-destructive) 36%, transparent)",
+                backgroundColor: `color-mix(in srgb, ${palette.negative} 68%, transparent)`,
               }}
             />
             Negative (−)
@@ -425,17 +459,16 @@ const HeatmapGrid = ({
           <span className="inline-flex items-center gap-1">
             <span
               aria-hidden="true"
-              className="inline-block h-3 w-3 rounded-sm border border-border bg-background"
+              className="inline-block h-3 w-3 rounded-sm border border-[var(--vx-viz-grid)] bg-[var(--vx-viz-canvas)]"
             />
             Zero / none
           </span>
           <span className="inline-flex items-center gap-1">
             <span
               aria-hidden="true"
-              className="inline-block h-3 w-3 rounded-sm border border-border"
+              className="inline-block h-3 w-3 rounded-sm border border-[var(--vx-viz-grid)]"
               style={{
-                backgroundColor:
-                  "color-mix(in oklab, var(--color-success) 36%, transparent)",
+                backgroundColor: `color-mix(in srgb, ${palette.positive} 68%, transparent)`,
               }}
             />
             Positive (+)
@@ -443,7 +476,7 @@ const HeatmapGrid = ({
         </span>
         <span>
           Net total (50–150% spot):{" "}
-          <strong className="font-mono text-foreground">
+          <strong className="font-mono text-[var(--vx-viz-ink)]">
             {view.metric.grandTotal === null
               ? "no exposure"
               : formatExposure(view.metric.grandTotal)}
@@ -453,6 +486,106 @@ const HeatmapGrid = ({
     </div>
   );
 };
+
+/** Compact 5-metric comparison grid so GEX, VEX, Charm, DEX and Vol-GEX are visible at a glance. */
+const HeatmapCompareGrid = ({
+  data,
+  activeTab,
+  onSelectMetric,
+}: Readonly<{
+  data: GreekHeatmapOutput;
+  activeTab: GreekHeatmapMetric;
+  onSelectMetric: (metric: GreekHeatmapMetric) => void;
+}>) => (
+  <div
+    className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-5"
+    data-heatmap-compare-grid=""
+  >
+    {GREEK_HEATMAP_TABS.map((tab) => {
+      const view = buildHeatmapGridView(data, tab.id);
+      const palette = GREEK_HEATMAP_PALETTES[tab.id];
+      const selected = tab.id === activeTab;
+      const sampleRows = view.rows.slice(0, 8);
+      const sampleExpiries = data.expiries.slice(0, 4);
+      return (
+        <button
+          className={cn(
+            "flex flex-col gap-1.5 rounded-md border p-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--vx-viz-gold)]",
+            selected
+              ? "border-[var(--vx-viz-gold)] bg-[var(--vx-viz-surface)]"
+              : "border-[var(--vx-viz-grid)] bg-[var(--vx-viz-canvas)] hover:border-[var(--vx-viz-muted)]"
+          )}
+          data-heatmap-compare-card={tab.id}
+          key={tab.id}
+          onClick={() => onSelectMetric(tab.id)}
+          type="button"
+        >
+          <div className="flex items-center justify-between gap-1 text-xs">
+            <span className="font-semibold text-[var(--vx-viz-ink)]">
+              {tab.label}
+            </span>
+            <span aria-hidden="true" className="inline-flex items-center gap-1">
+              <span
+                className="h-2.5 w-2.5 rounded-xs"
+                style={{ backgroundColor: palette.positive }}
+              />
+              <span
+                className="h-2.5 w-2.5 rounded-xs"
+                style={{ backgroundColor: palette.negative }}
+              />
+            </span>
+          </div>
+          {view.metric.status === "ok" && sampleRows.length > 0 ? (
+            <div aria-hidden="true" className="space-y-0.5">
+              {sampleRows.map((row) => (
+                <div
+                  className={cn(
+                    "grid gap-0.5",
+                    row.spotPosition === "below" &&
+                      "border-[var(--vx-viz-gold)] border-b border-dashed pb-0.5"
+                  )}
+                  key={row.strike}
+                  style={{
+                    gridTemplateColumns: `repeat(${Math.max(1, sampleExpiries.length)}, minmax(0, 1fr))`,
+                  }}
+                >
+                  {sampleExpiries.map((exp, idx) => (
+                    <span
+                      className={cn(
+                        "h-2.5 rounded-[2px] border border-[var(--vx-viz-grid)]/40",
+                        row.isKing &&
+                          "ring-1 ring-[var(--vx-viz-king-ring)] ring-inset"
+                      )}
+                      key={exp.expiry}
+                      style={{
+                        backgroundColor:
+                          cellBackground(
+                            row.values[idx] ?? null,
+                            view.maxAbsCell,
+                            tab.id,
+                            "swatch"
+                          ) ?? VERTEX_VIZ_VARS.surface,
+                      }}
+                    />
+                  ))}
+                </div>
+              ))}
+            </div>
+          ) : (
+            <span className="text-[11px] text-[var(--vx-viz-muted)]">
+              {view.metric.status === "failed" ? "Feed failed" : "No rows"}
+            </span>
+          )}
+          <span className="font-mono text-[10px] text-[var(--vx-viz-muted)] tabular-nums">
+            {view.metric.grandTotal === null
+              ? "no exposure"
+              : formatExposure(view.metric.grandTotal)}
+          </span>
+        </button>
+      );
+    })}
+  </div>
+);
 
 export interface GreekHeatmapPanelProps {
   readonly gateway: OptionsAnalyticsGateway;
@@ -472,13 +605,13 @@ export const GreekHeatmapPanel = ({
   const tabBaseId = useId();
   const [activeTab, setActiveTabState] =
     useState<GreekHeatmapMetric>(initialTab);
+  const [compareAll, setCompareAll] = useState(false);
   const [state, setState] = useState<State>({ type: "loading" });
   const generation = useRef(0);
   const setActiveTab = (tab: GreekHeatmapMetric) => {
     setActiveTabState(tab);
     onTabChange?.(tab);
   };
-
   const load = useCallback(async () => {
     const mine = ++generation.current;
     setState({ type: "loading" });
@@ -513,55 +646,91 @@ export const GreekHeatmapPanel = ({
   return (
     <section
       aria-labelledby={headingId}
-      className="space-y-3 rounded-md border border-border p-4"
+      className={`space-y-3 p-4 ${VERTEX_VIZ_CANVAS_CLASS}`}
       data-greek-heatmap=""
       data-symbol={symbol}
     >
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h3 className="font-medium text-sm" id={headingId}>
+          <h3
+            className="font-semibold text-[var(--vx-viz-ink)] text-sm"
+            id={headingId}
+          >
             Greek exposure heatmap (strike × expiry)
           </h3>
           {state.type === "ready" && state.data.spot !== null ? (
-            <p className="text-muted-foreground text-xs">
+            <p className="text-[var(--vx-viz-muted)] text-xs">
               Spot {formatPrice(state.data.spot)} · {state.data.expiries.length}{" "}
               {state.data.expiries.length === 1 ? "expiry" : "expiries"} ·
               QuantData chain + per-expiry OI &amp; volume
             </p>
           ) : null}
         </div>
-        <div
-          aria-label="Greek exposure metric"
-          className="inline-flex flex-wrap gap-1 rounded-md border border-border bg-muted/50 p-1"
-          onKeyDown={onTabListKeyDown}
-          role="tablist"
-        >
-          {GREEK_HEATMAP_TABS.map((tab) => {
-            const selected = tab.id === activeTab;
-            return (
-              <button
-                aria-controls={
-                  state.type === "ready" ? `${tabBaseId}-panel` : undefined
-                }
-                aria-selected={selected}
-                className={cn(
-                  "min-h-11 rounded-sm px-3 py-1 font-medium text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                  selected
-                    ? "bg-background text-foreground shadow-xs"
-                    : "text-muted-foreground hover:text-foreground"
-                )}
-                data-heatmap-tab={tab.id}
-                id={`${tabBaseId}-tab-${tab.id}`}
-                key={tab.id}
-                onClick={() => setActiveTab(tab.id)}
-                role="tab"
-                tabIndex={selected ? 0 : -1}
-                type="button"
-              >
-                {tab.label}
-              </button>
-            );
-          })}
+        <div className="flex flex-wrap items-center gap-2">
+          <div
+            aria-label="Greek exposure metric"
+            className={`inline-flex flex-wrap gap-1 p-1 ${VERTEX_VIZ_SURFACE_CLASS}`}
+            onKeyDown={onTabListKeyDown}
+            role="tablist"
+          >
+            {GREEK_HEATMAP_TABS.map((tab) => {
+              const selected = tab.id === activeTab;
+              const tabPalette = GREEK_HEATMAP_PALETTES[tab.id];
+              return (
+                <button
+                  aria-controls={
+                    state.type === "ready" ? `${tabBaseId}-panel` : undefined
+                  }
+                  aria-selected={selected}
+                  className={cn(
+                    "inline-flex min-h-11 items-center gap-1.5 rounded-sm px-3 py-1 font-medium text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--vx-viz-gold)]",
+                    selected
+                      ? "border border-[var(--vx-viz-gold)]/70 bg-[var(--vx-viz-canvas)] text-[var(--vx-viz-ink)] shadow-xs"
+                      : "border border-transparent text-[var(--vx-viz-muted)] hover:text-[var(--vx-viz-ink)]"
+                  )}
+                  data-heatmap-tab={tab.id}
+                  id={`${tabBaseId}-tab-${tab.id}`}
+                  key={tab.id}
+                  onClick={() => setActiveTab(tab.id)}
+                  role="tab"
+                  tabIndex={selected ? 0 : -1}
+                  type="button"
+                >
+                  <span
+                    aria-hidden="true"
+                    className="inline-flex items-center gap-0.5"
+                  >
+                    <span
+                      className="h-2 w-2 rounded-full"
+                      style={{ backgroundColor: tabPalette.positive }}
+                    />
+                    <span
+                      className="h-2 w-2 rounded-full"
+                      style={{ backgroundColor: tabPalette.negative }}
+                    />
+                  </span>
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
+          {state.type === "ready" ? (
+            <button
+              aria-pressed={compareAll}
+              className={cn(
+                "inline-flex min-h-11 items-center gap-1.5 rounded-md border px-3 py-1 font-medium text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--vx-viz-gold)]",
+                compareAll
+                  ? "border-[var(--vx-viz-gold)] bg-[var(--vx-viz-surface)] text-[var(--vx-viz-gold)]"
+                  : "border-[var(--vx-viz-grid)] bg-[var(--vx-viz-surface)] text-[var(--vx-viz-muted)] hover:text-[var(--vx-viz-ink)]"
+              )}
+              data-heatmap-compare-toggle=""
+              onClick={() => setCompareAll((prev) => !prev)}
+              type="button"
+            >
+              <LayoutGrid aria-hidden="true" className="h-3.5 w-3.5" />
+              Compare all 5
+            </button>
+          ) : null}
         </div>
       </div>
 
@@ -614,12 +783,23 @@ export const GreekHeatmapPanel = ({
             </p>
           ) : null}
 
+          {compareAll ? (
+            <HeatmapCompareGrid
+              activeTab={activeTab}
+              data={state.data}
+              onSelectMetric={(metric) => {
+                setActiveTab(metric);
+                setCompareAll(false);
+              }}
+            />
+          ) : null}
+
           {(() => {
             const view = buildHeatmapGridView(state.data, activeTab);
             return (
               <>
                 <p
-                  className="text-muted-foreground text-xs"
+                  className="text-[var(--vx-viz-muted)] text-xs"
                   data-heatmap-unit=""
                 >
                   {view.tab.unitText}
