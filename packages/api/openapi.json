@@ -24760,12 +24760,51 @@
                                     "type": "object"
                                   },
                                   "type": "array"
+                                },
+                                "ulcerIndex": {
+                                  "type": "number"
+                                },
+                                "underwaterMsPercentiles": {
+                                  "anyOf": [
+                                    {
+                                      "properties": {
+                                        "p50": {
+                                          "type": "number"
+                                        },
+                                        "p75": {
+                                          "type": "number"
+                                        },
+                                        "p90": {
+                                          "type": "number"
+                                        },
+                                        "p95": {
+                                          "type": "number"
+                                        },
+                                        "p99": {
+                                          "type": "number"
+                                        }
+                                      },
+                                      "required": [
+                                        "p50",
+                                        "p75",
+                                        "p90",
+                                        "p95",
+                                        "p99"
+                                      ],
+                                      "type": "object"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
                                 }
                               },
                               "required": [
                                 "count",
                                 "longestUnderwaterMs",
                                 "avgRecoveryMs",
+                                "ulcerIndex",
+                                "underwaterMsPercentiles",
                                 "ongoing",
                                 "periods"
                               ],
@@ -24839,6 +24878,9 @@
                               "properties": {
                                 "bootstrap": {
                                   "properties": {
+                                    "drawdownP99": {
+                                      "type": "number"
+                                    },
                                     "fan": {
                                       "items": {
                                         "properties": {
@@ -24902,6 +24944,39 @@
                                       ],
                                       "type": "object"
                                     },
+                                    "maxConsecutiveLosses": {
+                                      "properties": {
+                                        "p50": {
+                                          "type": "number"
+                                        },
+                                        "p75": {
+                                          "type": "number"
+                                        },
+                                        "p90": {
+                                          "type": "number"
+                                        },
+                                        "p95": {
+                                          "type": "number"
+                                        },
+                                        "p99": {
+                                          "type": "number"
+                                        },
+                                        "worst": {
+                                          "maximum": 9007199254740991,
+                                          "minimum": -9007199254740991,
+                                          "type": "integer"
+                                        }
+                                      },
+                                      "required": [
+                                        "p50",
+                                        "p75",
+                                        "p90",
+                                        "p95",
+                                        "p99",
+                                        "worst"
+                                      ],
+                                      "type": "object"
+                                    },
                                     "maxDrawdown": {
                                       "properties": {
                                         "p25": {
@@ -24926,6 +25001,39 @@
                                         "p50",
                                         "p75",
                                         "p95"
+                                      ],
+                                      "type": "object"
+                                    },
+                                    "maxUnderwaterSteps": {
+                                      "properties": {
+                                        "p50": {
+                                          "type": "number"
+                                        },
+                                        "p75": {
+                                          "type": "number"
+                                        },
+                                        "p90": {
+                                          "type": "number"
+                                        },
+                                        "p95": {
+                                          "type": "number"
+                                        },
+                                        "p99": {
+                                          "type": "number"
+                                        },
+                                        "worst": {
+                                          "maximum": 9007199254740991,
+                                          "minimum": -9007199254740991,
+                                          "type": "integer"
+                                        }
+                                      },
+                                      "required": [
+                                        "p50",
+                                        "p75",
+                                        "p90",
+                                        "p95",
+                                        "p99",
+                                        "worst"
                                       ],
                                       "type": "object"
                                     },
@@ -24954,6 +25062,9 @@
                                   "required": [
                                     "finalPnl",
                                     "maxDrawdown",
+                                    "drawdownP99",
+                                    "maxUnderwaterSteps",
+                                    "maxConsecutiveLosses",
                                     "probabilityOfProfit",
                                     "riskOfRuin",
                                     "worst",
@@ -24975,6 +25086,9 @@
                                 },
                                 "reshuffle": {
                                   "properties": {
+                                    "drawdownP99": {
+                                      "type": "number"
+                                    },
                                     "fan": {
                                       "items": {
                                         "properties": {
@@ -25038,6 +25152,39 @@
                                       ],
                                       "type": "object"
                                     },
+                                    "maxConsecutiveLosses": {
+                                      "properties": {
+                                        "p50": {
+                                          "type": "number"
+                                        },
+                                        "p75": {
+                                          "type": "number"
+                                        },
+                                        "p90": {
+                                          "type": "number"
+                                        },
+                                        "p95": {
+                                          "type": "number"
+                                        },
+                                        "p99": {
+                                          "type": "number"
+                                        },
+                                        "worst": {
+                                          "maximum": 9007199254740991,
+                                          "minimum": -9007199254740991,
+                                          "type": "integer"
+                                        }
+                                      },
+                                      "required": [
+                                        "p50",
+                                        "p75",
+                                        "p90",
+                                        "p95",
+                                        "p99",
+                                        "worst"
+                                      ],
+                                      "type": "object"
+                                    },
                                     "maxDrawdown": {
                                       "properties": {
                                         "p25": {
@@ -25062,6 +25209,39 @@
                                         "p50",
                                         "p75",
                                         "p95"
+                                      ],
+                                      "type": "object"
+                                    },
+                                    "maxUnderwaterSteps": {
+                                      "properties": {
+                                        "p50": {
+                                          "type": "number"
+                                        },
+                                        "p75": {
+                                          "type": "number"
+                                        },
+                                        "p90": {
+                                          "type": "number"
+                                        },
+                                        "p95": {
+                                          "type": "number"
+                                        },
+                                        "p99": {
+                                          "type": "number"
+                                        },
+                                        "worst": {
+                                          "maximum": 9007199254740991,
+                                          "minimum": -9007199254740991,
+                                          "type": "integer"
+                                        }
+                                      },
+                                      "required": [
+                                        "p50",
+                                        "p75",
+                                        "p90",
+                                        "p95",
+                                        "p99",
+                                        "worst"
                                       ],
                                       "type": "object"
                                     },
@@ -25090,6 +25270,9 @@
                                   "required": [
                                     "finalPnl",
                                     "maxDrawdown",
+                                    "drawdownP99",
+                                    "maxUnderwaterSteps",
+                                    "maxConsecutiveLosses",
                                     "probabilityOfProfit",
                                     "riskOfRuin",
                                     "worst",
@@ -25125,10 +25308,16 @@
                                 },
                                 "worst": {
                                   "properties": {
+                                    "drawdownP99": {
+                                      "type": "number"
+                                    },
                                     "finalPnl": {
                                       "type": "number"
                                     },
                                     "maxDrawdown": {
+                                      "type": "number"
+                                    },
+                                    "maxUnderwaterStepsP99": {
                                       "type": "number"
                                     },
                                     "riskOfRuin": {
@@ -25138,6 +25327,8 @@
                                   "required": [
                                     "finalPnl",
                                     "maxDrawdown",
+                                    "drawdownP99",
+                                    "maxUnderwaterStepsP99",
                                     "riskOfRuin"
                                   ],
                                   "type": "object"
@@ -25471,6 +25662,310 @@
                           ],
                           "type": "object"
                         },
+                        "quitRules": {
+                          "anyOf": [
+                            {
+                              "properties": {
+                                "advisoryOnly": {
+                                  "const": true
+                                },
+                                "basis": {
+                                  "const": "mc_p99"
+                                },
+                                "checklist": {
+                                  "items": {
+                                    "properties": {
+                                      "action": {
+                                        "enum": [
+                                          "review_and_reduce",
+                                          "halt_and_retire",
+                                          "reject_before_live"
+                                        ],
+                                        "type": "string"
+                                      },
+                                      "basis": {
+                                        "type": "string"
+                                      },
+                                      "id": {
+                                        "enum": [
+                                          "drawdown",
+                                          "underwater_steps",
+                                          "underwater_duration",
+                                          "losing_streak",
+                                          "risk_of_ruin"
+                                        ],
+                                        "type": "string"
+                                      },
+                                      "label": {
+                                        "type": "string"
+                                      },
+                                      "quitThreshold": {
+                                        "type": "number"
+                                      },
+                                      "unit": {
+                                        "enum": [
+                                          "fraction",
+                                          "trades",
+                                          "bars",
+                                          "ms",
+                                          "probability"
+                                        ],
+                                        "type": "string"
+                                      },
+                                      "warningThreshold": {
+                                        "anyOf": [
+                                          {
+                                            "type": "number"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "id",
+                                      "label",
+                                      "basis",
+                                      "warningThreshold",
+                                      "quitThreshold",
+                                      "unit",
+                                      "action"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  "type": "array"
+                                },
+                                "drawdown": {
+                                  "properties": {
+                                    "historicalMax": {
+                                      "anyOf": [
+                                        {
+                                          "type": "number"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "mcWorst": {
+                                      "type": "number"
+                                    },
+                                    "quit": {
+                                      "type": "number"
+                                    },
+                                    "ulcerIndex": {
+                                      "anyOf": [
+                                        {
+                                          "type": "number"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "warning": {
+                                      "type": "number"
+                                    }
+                                  },
+                                  "required": [
+                                    "warning",
+                                    "quit",
+                                    "mcWorst",
+                                    "historicalMax",
+                                    "ulcerIndex"
+                                  ],
+                                  "type": "object"
+                                },
+                                "losingStreak": {
+                                  "properties": {
+                                    "historicalMax": {
+                                      "anyOf": [
+                                        {
+                                          "maximum": 9007199254740991,
+                                          "minimum": -9007199254740991,
+                                          "type": "integer"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "mcWorst": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": -9007199254740991,
+                                      "type": "integer"
+                                    },
+                                    "quit": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": -9007199254740991,
+                                      "type": "integer"
+                                    },
+                                    "unit": {
+                                      "enum": [
+                                        "trades",
+                                        "bars"
+                                      ],
+                                      "type": "string"
+                                    },
+                                    "warning": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": -9007199254740991,
+                                      "type": "integer"
+                                    }
+                                  },
+                                  "required": [
+                                    "unit",
+                                    "warning",
+                                    "quit",
+                                    "mcWorst",
+                                    "historicalMax"
+                                  ],
+                                  "type": "object"
+                                },
+                                "paths": {
+                                  "maximum": 9007199254740991,
+                                  "minimum": -9007199254740991,
+                                  "type": "integer"
+                                },
+                                "pnlSource": {
+                                  "enum": [
+                                    "trades",
+                                    "equity"
+                                  ],
+                                  "type": "string"
+                                },
+                                "riskOfRuin": {
+                                  "properties": {
+                                    "exceeded": {
+                                      "type": "boolean"
+                                    },
+                                    "maxAcceptable": {
+                                      "type": "number"
+                                    },
+                                    "ruinFraction": {
+                                      "type": "number"
+                                    },
+                                    "worstMethodProbability": {
+                                      "type": "number"
+                                    }
+                                  },
+                                  "required": [
+                                    "ruinFraction",
+                                    "worstMethodProbability",
+                                    "maxAcceptable",
+                                    "exceeded"
+                                  ],
+                                  "type": "object"
+                                },
+                                "seed": {
+                                  "type": "number"
+                                },
+                                "stepUnit": {
+                                  "enum": [
+                                    "trades",
+                                    "bars"
+                                  ],
+                                  "type": "string"
+                                },
+                                "underwater": {
+                                  "properties": {
+                                    "historicalLongestMs": {
+                                      "anyOf": [
+                                        {
+                                          "type": "number"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "historicalP95Ms": {
+                                      "anyOf": [
+                                        {
+                                          "type": "number"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "historicalP99Ms": {
+                                      "anyOf": [
+                                        {
+                                          "type": "number"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "mcWorstSteps": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": -9007199254740991,
+                                      "type": "integer"
+                                    },
+                                    "quitMs": {
+                                      "anyOf": [
+                                        {
+                                          "type": "number"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "quitSteps": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": -9007199254740991,
+                                      "type": "integer"
+                                    },
+                                    "unit": {
+                                      "enum": [
+                                        "trades",
+                                        "bars"
+                                      ],
+                                      "type": "string"
+                                    },
+                                    "warningSteps": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": -9007199254740991,
+                                      "type": "integer"
+                                    }
+                                  },
+                                  "required": [
+                                    "unit",
+                                    "warningSteps",
+                                    "quitSteps",
+                                    "mcWorstSteps",
+                                    "historicalLongestMs",
+                                    "historicalP95Ms",
+                                    "historicalP99Ms",
+                                    "quitMs"
+                                  ],
+                                  "type": "object"
+                                }
+                              },
+                              "required": [
+                                "advisoryOnly",
+                                "basis",
+                                "pnlSource",
+                                "stepUnit",
+                                "paths",
+                                "seed",
+                                "drawdown",
+                                "underwater",
+                                "losingStreak",
+                                "riskOfRuin",
+                                "checklist"
+                              ],
+                              "type": "object"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "regimes": {
                           "items": {
                             "properties": {
@@ -25597,6 +26092,19 @@
                                 },
                                 "totalReturn": {
                                   "type": "number"
+                                },
+                                "ulcerIndex": {
+                                  "type": "number"
+                                },
+                                "ulcerPerformanceIndex": {
+                                  "anyOf": [
+                                    {
+                                      "type": "number"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
                                 }
                               },
                               "required": [
@@ -25609,6 +26117,8 @@
                                 "sortino",
                                 "calmar",
                                 "maxDrawdown",
+                                "ulcerIndex",
+                                "ulcerPerformanceIndex",
                                 "skew",
                                 "excessKurtosis",
                                 "psr"
@@ -26119,7 +26629,8 @@
                         "benchmark",
                         "multipleTesting",
                         "volatility",
-                        "significance"
+                        "significance",
+                        "quitRules"
                       ],
                       "type": "object"
                     },
@@ -27813,12 +28324,51 @@
                                         "type": "object"
                                       },
                                       "type": "array"
+                                    },
+                                    "ulcerIndex": {
+                                      "type": "number"
+                                    },
+                                    "underwaterMsPercentiles": {
+                                      "anyOf": [
+                                        {
+                                          "properties": {
+                                            "p50": {
+                                              "type": "number"
+                                            },
+                                            "p75": {
+                                              "type": "number"
+                                            },
+                                            "p90": {
+                                              "type": "number"
+                                            },
+                                            "p95": {
+                                              "type": "number"
+                                            },
+                                            "p99": {
+                                              "type": "number"
+                                            }
+                                          },
+                                          "required": [
+                                            "p50",
+                                            "p75",
+                                            "p90",
+                                            "p95",
+                                            "p99"
+                                          ],
+                                          "type": "object"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
                                     }
                                   },
                                   "required": [
                                     "count",
                                     "longestUnderwaterMs",
                                     "avgRecoveryMs",
+                                    "ulcerIndex",
+                                    "underwaterMsPercentiles",
                                     "ongoing",
                                     "periods"
                                   ],
@@ -27892,6 +28442,9 @@
                                   "properties": {
                                     "bootstrap": {
                                       "properties": {
+                                        "drawdownP99": {
+                                          "type": "number"
+                                        },
                                         "fan": {
                                           "items": {
                                             "properties": {
@@ -27955,6 +28508,39 @@
                                           ],
                                           "type": "object"
                                         },
+                                        "maxConsecutiveLosses": {
+                                          "properties": {
+                                            "p50": {
+                                              "type": "number"
+                                            },
+                                            "p75": {
+                                              "type": "number"
+                                            },
+                                            "p90": {
+                                              "type": "number"
+                                            },
+                                            "p95": {
+                                              "type": "number"
+                                            },
+                                            "p99": {
+                                              "type": "number"
+                                            },
+                                            "worst": {
+                                              "maximum": 9007199254740991,
+                                              "minimum": -9007199254740991,
+                                              "type": "integer"
+                                            }
+                                          },
+                                          "required": [
+                                            "p50",
+                                            "p75",
+                                            "p90",
+                                            "p95",
+                                            "p99",
+                                            "worst"
+                                          ],
+                                          "type": "object"
+                                        },
                                         "maxDrawdown": {
                                           "properties": {
                                             "p25": {
@@ -27979,6 +28565,39 @@
                                             "p50",
                                             "p75",
                                             "p95"
+                                          ],
+                                          "type": "object"
+                                        },
+                                        "maxUnderwaterSteps": {
+                                          "properties": {
+                                            "p50": {
+                                              "type": "number"
+                                            },
+                                            "p75": {
+                                              "type": "number"
+                                            },
+                                            "p90": {
+                                              "type": "number"
+                                            },
+                                            "p95": {
+                                              "type": "number"
+                                            },
+                                            "p99": {
+                                              "type": "number"
+                                            },
+                                            "worst": {
+                                              "maximum": 9007199254740991,
+                                              "minimum": -9007199254740991,
+                                              "type": "integer"
+                                            }
+                                          },
+                                          "required": [
+                                            "p50",
+                                            "p75",
+                                            "p90",
+                                            "p95",
+                                            "p99",
+                                            "worst"
                                           ],
                                           "type": "object"
                                         },
@@ -28007,6 +28626,9 @@
                                       "required": [
                                         "finalPnl",
                                         "maxDrawdown",
+                                        "drawdownP99",
+                                        "maxUnderwaterSteps",
+                                        "maxConsecutiveLosses",
                                         "probabilityOfProfit",
                                         "riskOfRuin",
                                         "worst",
@@ -28028,6 +28650,9 @@
                                     },
                                     "reshuffle": {
                                       "properties": {
+                                        "drawdownP99": {
+                                          "type": "number"
+                                        },
                                         "fan": {
                                           "items": {
                                             "properties": {
@@ -28091,6 +28716,39 @@
                                           ],
                                           "type": "object"
                                         },
+                                        "maxConsecutiveLosses": {
+                                          "properties": {
+                                            "p50": {
+                                              "type": "number"
+                                            },
+                                            "p75": {
+                                              "type": "number"
+                                            },
+                                            "p90": {
+                                              "type": "number"
+                                            },
+                                            "p95": {
+                                              "type": "number"
+                                            },
+                                            "p99": {
+                                              "type": "number"
+                                            },
+                                            "worst": {
+                                              "maximum": 9007199254740991,
+                                              "minimum": -9007199254740991,
+                                              "type": "integer"
+                                            }
+                                          },
+                                          "required": [
+                                            "p50",
+                                            "p75",
+                                            "p90",
+                                            "p95",
+                                            "p99",
+                                            "worst"
+                                          ],
+                                          "type": "object"
+                                        },
                                         "maxDrawdown": {
                                           "properties": {
                                             "p25": {
@@ -28115,6 +28773,39 @@
                                             "p50",
                                             "p75",
                                             "p95"
+                                          ],
+                                          "type": "object"
+                                        },
+                                        "maxUnderwaterSteps": {
+                                          "properties": {
+                                            "p50": {
+                                              "type": "number"
+                                            },
+                                            "p75": {
+                                              "type": "number"
+                                            },
+                                            "p90": {
+                                              "type": "number"
+                                            },
+                                            "p95": {
+                                              "type": "number"
+                                            },
+                                            "p99": {
+                                              "type": "number"
+                                            },
+                                            "worst": {
+                                              "maximum": 9007199254740991,
+                                              "minimum": -9007199254740991,
+                                              "type": "integer"
+                                            }
+                                          },
+                                          "required": [
+                                            "p50",
+                                            "p75",
+                                            "p90",
+                                            "p95",
+                                            "p99",
+                                            "worst"
                                           ],
                                           "type": "object"
                                         },
@@ -28143,6 +28834,9 @@
                                       "required": [
                                         "finalPnl",
                                         "maxDrawdown",
+                                        "drawdownP99",
+                                        "maxUnderwaterSteps",
+                                        "maxConsecutiveLosses",
                                         "probabilityOfProfit",
                                         "riskOfRuin",
                                         "worst",
@@ -28178,10 +28872,16 @@
                                     },
                                     "worst": {
                                       "properties": {
+                                        "drawdownP99": {
+                                          "type": "number"
+                                        },
                                         "finalPnl": {
                                           "type": "number"
                                         },
                                         "maxDrawdown": {
+                                          "type": "number"
+                                        },
+                                        "maxUnderwaterStepsP99": {
                                           "type": "number"
                                         },
                                         "riskOfRuin": {
@@ -28191,6 +28891,8 @@
                                       "required": [
                                         "finalPnl",
                                         "maxDrawdown",
+                                        "drawdownP99",
+                                        "maxUnderwaterStepsP99",
                                         "riskOfRuin"
                                       ],
                                       "type": "object"
@@ -28524,6 +29226,310 @@
                               ],
                               "type": "object"
                             },
+                            "quitRules": {
+                              "anyOf": [
+                                {
+                                  "properties": {
+                                    "advisoryOnly": {
+                                      "const": true
+                                    },
+                                    "basis": {
+                                      "const": "mc_p99"
+                                    },
+                                    "checklist": {
+                                      "items": {
+                                        "properties": {
+                                          "action": {
+                                            "enum": [
+                                              "review_and_reduce",
+                                              "halt_and_retire",
+                                              "reject_before_live"
+                                            ],
+                                            "type": "string"
+                                          },
+                                          "basis": {
+                                            "type": "string"
+                                          },
+                                          "id": {
+                                            "enum": [
+                                              "drawdown",
+                                              "underwater_steps",
+                                              "underwater_duration",
+                                              "losing_streak",
+                                              "risk_of_ruin"
+                                            ],
+                                            "type": "string"
+                                          },
+                                          "label": {
+                                            "type": "string"
+                                          },
+                                          "quitThreshold": {
+                                            "type": "number"
+                                          },
+                                          "unit": {
+                                            "enum": [
+                                              "fraction",
+                                              "trades",
+                                              "bars",
+                                              "ms",
+                                              "probability"
+                                            ],
+                                            "type": "string"
+                                          },
+                                          "warningThreshold": {
+                                            "anyOf": [
+                                              {
+                                                "type": "number"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          }
+                                        },
+                                        "required": [
+                                          "id",
+                                          "label",
+                                          "basis",
+                                          "warningThreshold",
+                                          "quitThreshold",
+                                          "unit",
+                                          "action"
+                                        ],
+                                        "type": "object"
+                                      },
+                                      "type": "array"
+                                    },
+                                    "drawdown": {
+                                      "properties": {
+                                        "historicalMax": {
+                                          "anyOf": [
+                                            {
+                                              "type": "number"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "mcWorst": {
+                                          "type": "number"
+                                        },
+                                        "quit": {
+                                          "type": "number"
+                                        },
+                                        "ulcerIndex": {
+                                          "anyOf": [
+                                            {
+                                              "type": "number"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "warning": {
+                                          "type": "number"
+                                        }
+                                      },
+                                      "required": [
+                                        "warning",
+                                        "quit",
+                                        "mcWorst",
+                                        "historicalMax",
+                                        "ulcerIndex"
+                                      ],
+                                      "type": "object"
+                                    },
+                                    "losingStreak": {
+                                      "properties": {
+                                        "historicalMax": {
+                                          "anyOf": [
+                                            {
+                                              "maximum": 9007199254740991,
+                                              "minimum": -9007199254740991,
+                                              "type": "integer"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "mcWorst": {
+                                          "maximum": 9007199254740991,
+                                          "minimum": -9007199254740991,
+                                          "type": "integer"
+                                        },
+                                        "quit": {
+                                          "maximum": 9007199254740991,
+                                          "minimum": -9007199254740991,
+                                          "type": "integer"
+                                        },
+                                        "unit": {
+                                          "enum": [
+                                            "trades",
+                                            "bars"
+                                          ],
+                                          "type": "string"
+                                        },
+                                        "warning": {
+                                          "maximum": 9007199254740991,
+                                          "minimum": -9007199254740991,
+                                          "type": "integer"
+                                        }
+                                      },
+                                      "required": [
+                                        "unit",
+                                        "warning",
+                                        "quit",
+                                        "mcWorst",
+                                        "historicalMax"
+                                      ],
+                                      "type": "object"
+                                    },
+                                    "paths": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": -9007199254740991,
+                                      "type": "integer"
+                                    },
+                                    "pnlSource": {
+                                      "enum": [
+                                        "trades",
+                                        "equity"
+                                      ],
+                                      "type": "string"
+                                    },
+                                    "riskOfRuin": {
+                                      "properties": {
+                                        "exceeded": {
+                                          "type": "boolean"
+                                        },
+                                        "maxAcceptable": {
+                                          "type": "number"
+                                        },
+                                        "ruinFraction": {
+                                          "type": "number"
+                                        },
+                                        "worstMethodProbability": {
+                                          "type": "number"
+                                        }
+                                      },
+                                      "required": [
+                                        "ruinFraction",
+                                        "worstMethodProbability",
+                                        "maxAcceptable",
+                                        "exceeded"
+                                      ],
+                                      "type": "object"
+                                    },
+                                    "seed": {
+                                      "type": "number"
+                                    },
+                                    "stepUnit": {
+                                      "enum": [
+                                        "trades",
+                                        "bars"
+                                      ],
+                                      "type": "string"
+                                    },
+                                    "underwater": {
+                                      "properties": {
+                                        "historicalLongestMs": {
+                                          "anyOf": [
+                                            {
+                                              "type": "number"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "historicalP95Ms": {
+                                          "anyOf": [
+                                            {
+                                              "type": "number"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "historicalP99Ms": {
+                                          "anyOf": [
+                                            {
+                                              "type": "number"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "mcWorstSteps": {
+                                          "maximum": 9007199254740991,
+                                          "minimum": -9007199254740991,
+                                          "type": "integer"
+                                        },
+                                        "quitMs": {
+                                          "anyOf": [
+                                            {
+                                              "type": "number"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "quitSteps": {
+                                          "maximum": 9007199254740991,
+                                          "minimum": -9007199254740991,
+                                          "type": "integer"
+                                        },
+                                        "unit": {
+                                          "enum": [
+                                            "trades",
+                                            "bars"
+                                          ],
+                                          "type": "string"
+                                        },
+                                        "warningSteps": {
+                                          "maximum": 9007199254740991,
+                                          "minimum": -9007199254740991,
+                                          "type": "integer"
+                                        }
+                                      },
+                                      "required": [
+                                        "unit",
+                                        "warningSteps",
+                                        "quitSteps",
+                                        "mcWorstSteps",
+                                        "historicalLongestMs",
+                                        "historicalP95Ms",
+                                        "historicalP99Ms",
+                                        "quitMs"
+                                      ],
+                                      "type": "object"
+                                    }
+                                  },
+                                  "required": [
+                                    "advisoryOnly",
+                                    "basis",
+                                    "pnlSource",
+                                    "stepUnit",
+                                    "paths",
+                                    "seed",
+                                    "drawdown",
+                                    "underwater",
+                                    "losingStreak",
+                                    "riskOfRuin",
+                                    "checklist"
+                                  ],
+                                  "type": "object"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
                             "regimes": {
                               "items": {
                                 "properties": {
@@ -28650,6 +29656,19 @@
                                     },
                                     "totalReturn": {
                                       "type": "number"
+                                    },
+                                    "ulcerIndex": {
+                                      "type": "number"
+                                    },
+                                    "ulcerPerformanceIndex": {
+                                      "anyOf": [
+                                        {
+                                          "type": "number"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
                                     }
                                   },
                                   "required": [
@@ -28662,6 +29681,8 @@
                                     "sortino",
                                     "calmar",
                                     "maxDrawdown",
+                                    "ulcerIndex",
+                                    "ulcerPerformanceIndex",
                                     "skew",
                                     "excessKurtosis",
                                     "psr"
@@ -29172,7 +30193,8 @@
                             "benchmark",
                             "multipleTesting",
                             "volatility",
-                            "significance"
+                            "significance",
+                            "quitRules"
                           ],
                           "type": "object"
                         },
