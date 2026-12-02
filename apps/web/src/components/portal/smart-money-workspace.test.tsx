@@ -1101,6 +1101,7 @@ describe("SmartMoneyWorkspace unified multi-source panels and freshness strip", 
       .fn<NonNullable<SmartMoneyGateway["unusualActivity"]>>()
       .mockRejectedValueOnce(new Error("unusual boom"))
       .mockResolvedValueOnce(unusualRows)
+      .mockResolvedValueOnce(unusualRows)
       .mockResolvedValueOnce({ ...unusualRows, rows: [] });
     const container = await mountFull({
       ranking: vi.fn(async () => rankingOf([row()])),
@@ -1126,6 +1127,16 @@ describe("SmartMoneyWorkspace unified multi-source panels and freshness strip", 
     expect(container.textContent).toContain("580C");
     expect(container.textContent).toContain("16.8x");
 
+    // Top-level Refresh also reloads unusual options activity
+    const callsBeforeRefresh = unusualActivity.mock.calls.length;
+    const refreshBtn = Array.from(container.querySelectorAll("button")).find(
+      (b) => b.textContent?.includes("Refresh")
+    ) as HTMLButtonElement;
+    await act(async () => {
+      refreshBtn.click();
+      await flush();
+    });
+    expect(unusualActivity.mock.calls.length).toBe(callsBeforeRefresh + 1);
     // Filter to a ticker outside coveredTickers -> explicit coverage explanation
     const input =
       container.querySelector<HTMLInputElement>('input[type="text"]');

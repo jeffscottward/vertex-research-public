@@ -1,6 +1,7 @@
 // What: Pure view-model for O18 IV skew / smile curve.
-// Plots per-expiry implied volatility across put deltas (-40D..-10D), ATM (0D from termStructure
-// when present), and call deltas (+10D..+40D), matching mocks/O18.svg. Research only.
+// Plots per-expiry implied volatility in strike order from far-OTM puts (-10D) through
+// near-ATM puts (-40D), ATM (from termStructure when present), near-ATM calls (+40D), to
+// far-OTM calls (+10D), matching mocks/O18.svg. Research only.
 
 import type { VolatilitySection } from "@darkfactory/api";
 
@@ -19,8 +20,8 @@ const PLOT_TOP = PAD_TOP;
 const PLOT_BOTTOM = IV_SKEW_HEIGHT - PAD_BOTTOM;
 const PLOT_W = PLOT_RIGHT - PLOT_LEFT;
 const PLOT_H = PLOT_BOTTOM - PLOT_TOP;
-const DELTA_MIN = -50;
-const DELTA_MAX = 50;
+const AXIS_MIN = -50;
+const AXIS_MAX = 50;
 const MAX_EXPIRIES = 6;
 
 export type IvSkewCurvePoint = Readonly<{
@@ -59,9 +60,16 @@ export type IvSkewChartModel = Readonly<{
 
 const formatIvPct = (iv: number): string => `${(iv * 100).toFixed(1)}%`;
 
-const xForDelta = (delta: number): number => {
-  const clamped = Math.min(Math.max(delta, DELTA_MIN), DELTA_MAX);
-  return PLOT_LEFT + ((clamped - DELTA_MIN) / (DELTA_MAX - DELTA_MIN)) * PLOT_W;
+// Strike-ordered signed distance from ATM: far-OTM -10D puts sit at -40, near-ATM -40D puts
+// at -10, ATM at 0, near-ATM +40D calls at +10, and far-OTM +10D calls at +40.
+const axisForDelta = (delta: number, isAtm: boolean): number => {
+  if (isAtm) return 0;
+  return delta < 0 ? -(50 + delta) : 50 - delta;
+};
+
+const xForAxis = (axis: number): number => {
+  const clamped = Math.min(Math.max(axis, AXIS_MIN), AXIS_MAX);
+  return PLOT_LEFT + ((clamped - AXIS_MIN) / (AXIS_MAX - AXIS_MIN)) * PLOT_W;
 };
 
 const deltaLabel = (delta: number, isAtm: boolean): string => {
@@ -111,6 +119,7 @@ export const toIvSkewChartModel = (
   );
 
   const rawPoints: Array<{
+    axis: number;
     delta: number;
     isAtm: boolean;
     iv: number;
@@ -120,6 +129,7 @@ export const toIvSkewChartModel = (
     if (point.expiry !== expiry || !Number.isFinite(point.iv) || point.iv <= 0)
       continue;
     rawPoints.push({
+      axis: axisForDelta(point.delta, false),
       delta: point.delta,
       isAtm: false,
       iv: point.iv,
@@ -128,13 +138,14 @@ export const toIvSkewChartModel = (
   }
   if (term !== undefined) {
     rawPoints.push({
+      axis: 0,
       delta: 0,
       isAtm: true,
       iv: term.atmIv,
       target: 0,
     });
   }
-  rawPoints.sort((a, b) => a.delta - b.delta);
+  rawPoints.sort((a, b) => a.axis - b.axis);
 
   const ivs = rawPoints.map((point) => point.iv);
   const rawMin = Math.min(...ivs);
@@ -154,7 +165,7 @@ export const toIvSkewChartModel = (
     iv: point.iv,
     ivLabel: formatIvPct(point.iv),
     label: deltaLabel(point.delta, point.isAtm),
-    x: Number(xForDelta(point.delta).toFixed(1)),
+    x: Number(xForAxis(point.axis).toFixed(1)),
     y: Number(yForIv(point.iv).toFixed(1)),
   }));
 
@@ -174,15 +185,15 @@ export const toIvSkewChartModel = (
     };
   });
 
-  const xTickDeltas = [-40, -25, 0, 25, 40] as const;
+  const xTickDeltas = [-10, -25, 0, 25, 10] as const;
   const xTicks: IvSkewTick[] = xTickDeltas.map((delta) => ({
     label: deltaLabel(delta, delta === 0),
-    position: Number(xForDelta(delta).toFixed(1)),
+    position: Number(xForAxis(axisForDelta(delta, delta === 0)).toFixed(1)),
   }));
 
   return {
     atmIvLabel: term === undefined ? null : formatIvPct(term.atmIv),
-    atmX: Number(xForDelta(0).toFixed(1)),
+    atmX: Number(xForAxis(0).toFixed(1)),
     call25IvLabel: call25 === undefined ? null : formatIvPct(call25.iv),
     dte: term === undefined ? null : term.dte,
     expiries,

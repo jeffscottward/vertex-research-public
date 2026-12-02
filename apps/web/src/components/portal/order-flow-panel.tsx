@@ -119,7 +119,7 @@ const TAB_VIEW: Readonly<Record<OrderFlowTab, OrderFlowView>> = Object.freeze({
   "volume-profile": "bars",
 });
 const REFRESH_LABEL: Readonly<Record<OrderFlowView, string>> = Object.freeze({
-  bars: "Refresh TPO bars",
+  bars: "Refresh 30-minute bars",
   depth: "Refresh order book",
   ticks: "Refresh trade prints",
 });

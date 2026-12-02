@@ -204,7 +204,7 @@ export const toPremiumTreemapModel = (
       direction,
       height,
       netLabel: `${row.netPremium >= 0 ? "+" : ""}${formatCompactUsd(row.netPremium)}`,
-      opacity: Number((0.42 + conviction * 0.36).toFixed(2)),
+      opacity: Number((0.42 + conviction * 0.23).toFixed(2)),
       premium: row.premium,
       premiumLabel: formatCompactUsd(row.premium),
       showPremium: width >= 54 && height >= 36,

@@ -151,7 +151,7 @@ export const UnusualActivityScreener = ({
                   <td className="px-2 py-2 font-medium font-mono">
                     {linkTickers ? (
                       <a
-                        className="underline decoration-dotted underline-offset-2 hover:decoration-solid"
+                        className="inline-flex min-h-11 items-center rounded-xs underline decoration-dotted underline-offset-2 hover:decoration-solid focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         href={`${tickerHref(row.ticker)}?tab=analytics`}
                       >
                         {row.ticker}

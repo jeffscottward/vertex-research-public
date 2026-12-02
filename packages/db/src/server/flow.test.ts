@@ -2152,7 +2152,7 @@ describe("createFlowRepository.readUnusualOptionActivity", () => {
   it("groups unusual prints by contract within the newest stored window and maps nullable fields", async () => {
     const newest = new Date("2026-11-20T16:00:00.000Z");
     const double = createDouble([
-      [{ newest }],
+      [{ newest: newest.toISOString() }],
       [
         {
           bearishPremium: 0,

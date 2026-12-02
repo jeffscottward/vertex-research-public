@@ -162,12 +162,15 @@ describe("lenses lab entries", () => {
       ["SMPL", 1],
     ]);
     expect(one.totals.premium).toBe(one.rows[0]?.premium);
+    expect(labSmartMoneyGateway.unusualActivity).toBeDefined();
+    const unusualFn = labSmartMoneyGateway.unusualActivity;
+    if (unusualFn === undefined) throw new Error("unusualActivity missing");
     const allUnusual = SmartMoneyUnusualActivityOutputSchema.parse(
-      await labSmartMoneyGateway.unusualActivity("")
+      await unusualFn("")
     );
     expect(allUnusual.rows).toHaveLength(6);
     const nvdaUnusual = SmartMoneyUnusualActivityOutputSchema.parse(
-      await labSmartMoneyGateway.unusualActivity("NVDA")
+      await unusualFn("NVDA")
     );
     expect(nvdaUnusual.rows.map((row) => row.ticker)).toEqual(["NVDA"]);
   });

@@ -837,7 +837,9 @@ describe("OrderFlowPanel edge states", () => {
     const container = await render(gates);
     await click(button(container, "Load order flow"));
     await click(tab(container, "tpo"));
-    await click(container.querySelector('[aria-label="Refresh TPO bars"]'));
+    await click(
+      container.querySelector('[aria-label="Refresh 30-minute bars"]')
+    );
     expect(gates.marketData.bars).toHaveBeenCalledTimes(2);
     expect(gates.orderFlow.ticks).toHaveBeenCalledTimes(1);
     expect(container.querySelector("[data-tpo-profile]")).not.toBeNull();

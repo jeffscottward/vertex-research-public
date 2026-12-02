@@ -4,12 +4,12 @@ import { describe, expect, it } from "vitest";
 import { listSkewExpiries, toIvSkewChartModel } from "./iv-skew-chart-model.ts";
 
 const SKEW_SAMPLE: VolatilitySection["skew"] = [
-  { delta: -40, expiry: "2026-12-18", iv: 0.31, target: -40 },
+  { delta: -40, expiry: "2026-12-18", iv: 0.24, target: -40 },
   { delta: -25, expiry: "2026-12-18", iv: 0.27, target: -25 },
-  { delta: -10, expiry: "2026-12-18", iv: 0.24, target: -10 },
-  { delta: 10, expiry: "2026-12-18", iv: 0.21, target: 10 },
+  { delta: -10, expiry: "2026-12-18", iv: 0.31, target: -10 },
+  { delta: 10, expiry: "2026-12-18", iv: 0.25, target: 10 },
   { delta: 25, expiry: "2026-12-18", iv: 0.22, target: 25 },
-  { delta: 40, expiry: "2026-12-18", iv: 0.25, target: 40 },
+  { delta: 40, expiry: "2026-12-18", iv: 0.21, target: 40 },
   { delta: -25, expiry: "2027-01-15", iv: 0.23, target: -25 },
   { delta: 25, expiry: "2027-01-15", iv: 0.25, target: 25 },
 ];
@@ -48,14 +48,25 @@ describe("iv-skew-chart-model", () => {
     expect(model?.call25IvLabel).toBe("22.0%");
     expect(model?.skewSpreadLabel).toBe("+5.0 pts");
     expect(model?.points.map((p) => p.label)).toEqual([
-      "-40Δ",
-      "-25Δ",
       "-10Δ",
+      "-25Δ",
+      "-40Δ",
       "ATM",
-      "+10Δ",
-      "+25Δ",
       "+40Δ",
+      "+25Δ",
+      "+10Δ",
     ]);
+    expect(model?.xTicks.map((t) => t.label)).toEqual([
+      "-10Δ",
+      "-25Δ",
+      "ATM",
+      "+25Δ",
+      "+10Δ",
+    ]);
+    const xs = model?.points.map((p) => p.x) ?? [];
+    for (let i = 1; i < xs.length; i += 1) {
+      expect(xs[i]).toBeGreaterThan(xs[i - 1] as number);
+    }
     expect(model?.points.find((p) => p.isAtm)?.x).toBe(model?.atmX);
   });
 

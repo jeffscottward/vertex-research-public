@@ -438,12 +438,15 @@ export const labOptionsAnalytics = (
     volatility: {
       message: null,
       skew: expiries.slice(0, 3).flatMap(({ expiry }) =>
-        SKEW_DELTAS.map((target) => ({
-          delta: target,
-          expiry,
-          iv: roundTo(baseIv + (target < 0 ? -target : target / 2) / 400, 4),
-          target,
-        }))
+        SKEW_DELTAS.map((target) => {
+          const wing = 50 - Math.abs(target);
+          return {
+            delta: target,
+            expiry,
+            iv: roundTo(baseIv + (target < 0 ? wing : wing / 2) / 400, 4),
+            target,
+          };
+        })
       ),
       status: "ok",
       surface: {

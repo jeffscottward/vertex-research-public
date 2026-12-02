@@ -119,7 +119,7 @@ export const PremiumTreemapChart = ({ rows }: PremiumTreemapChartProps) => {
             </rect>
             {tile.showTicker ? (
               <text
-                fill="#ffffff"
+                fill={VIZ_VAR.needle}
                 fontSize={12}
                 fontWeight={700}
                 textAnchor="start"
@@ -131,8 +131,8 @@ export const PremiumTreemapChart = ({ rows }: PremiumTreemapChartProps) => {
             ) : null}
             {tile.showPremium ? (
               <text
-                fill="#ffffff"
-                fillOpacity={0.9}
+                fill={VIZ_VAR.needle}
+                fillOpacity={0.92}
                 fontSize={10}
                 textAnchor="start"
                 x={tile.x + 7}

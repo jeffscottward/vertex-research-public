@@ -45,7 +45,7 @@ interface FlowAccumulator {
   strike: number;
   trades: number;
   unusual: boolean;
-  volume: number;
+  volume: number | null;
   volumeOverOi: boolean | null;
 }
 
@@ -95,8 +95,11 @@ const mergeFlowEvent = (
   acc.trades += 1;
   acc.unusual = acc.unusual || event.unusual;
 
-  const eventVol = event.volume ?? event.size;
-  acc.volume = Math.max(acc.volume, eventVol);
+  const eventVol = event.volume ?? null;
+  if (eventVol !== null) {
+    acc.volume =
+      acc.volume === null ? eventVol : Math.max(acc.volume, eventVol);
+  }
 
   const eventOi = event.openInterest ?? null;
   if (eventOi !== null && eventOi > 0) {
@@ -123,13 +126,14 @@ const accumulatorToRow = (
   item: FlowAccumulator
 ): UnusualActivityRow => {
   const volOiRatio =
-    item.openInterest !== null && item.openInterest > 0
+    item.volume !== null && item.openInterest !== null && item.openInterest > 0
       ? Number((item.volume / item.openInterest).toFixed(2))
       : null;
   const effectiveVolOverOi =
     item.volumeOverOi ?? (volOiRatio === null ? null : volOiRatio > 1);
   const ratio = formatRatio(volOiRatio, effectiveVolOverOi);
-  const volLabel = formatCompactCount(item.volume);
+  const volLabel =
+    item.volume === null ? "no vol" : formatCompactCount(item.volume);
   return {
     contract: item.contract,
     expiry: item.expiry,
@@ -174,7 +178,7 @@ export const fromOptionsAnalyticsFlow = (
         strike: event.strike,
         trades: 0,
         unusual: false,
-        volume: 0,
+        volume: null,
         volumeOverOi: null,
       };
       groups.set(key, existing);

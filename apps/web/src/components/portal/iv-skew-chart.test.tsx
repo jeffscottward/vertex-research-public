@@ -33,10 +33,10 @@ afterEach(() => {
 });
 
 const SKEW: VolatilitySection["skew"] = [
-  { delta: -40, expiry: "2026-12-18", iv: 0.31, target: -40 },
+  { delta: -10, expiry: "2026-12-18", iv: 0.31, target: -10 },
   { delta: -25, expiry: "2026-12-18", iv: 0.27, target: -25 },
   { delta: 25, expiry: "2026-12-18", iv: 0.22, target: 25 },
-  { delta: 40, expiry: "2026-12-18", iv: 0.25, target: 40 },
+  { delta: 10, expiry: "2026-12-18", iv: 0.25, target: 10 },
   { delta: -25, expiry: "2027-01-15", iv: 0.24, target: -25 },
   { delta: 25, expiry: "2027-01-15", iv: 0.21, target: 25 },
 ];

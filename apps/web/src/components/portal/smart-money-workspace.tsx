@@ -648,6 +648,7 @@ export const SmartMoneyWorkspace = ({
     void loadInsiders(settings.ticker);
     void loadCongress(settings.ticker);
     void loadChanges13f(settings.ticker);
+    void loadUnusual(settings.ticker);
   };
 
   return (

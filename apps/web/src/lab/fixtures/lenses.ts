@@ -19,12 +19,12 @@ import {
   REGIME_GAMMA_PUSH_STALE_SECONDS,
   REGIME_INDEX_SYMBOLS,
   REGIME_RESEARCH_ONLY_NOTE,
-  type SectorBreadthCalendar,
   type RotationCell,
   type RotationIndustry,
   type RotationMatrixOutput,
   type RotationPeriod,
   SECTOR_ROTATION_SECTORS,
+  type SectorBreadthCalendar,
   type SectorRotationMapInput,
   type SectorRotationMapOutput,
   type SectorRotationPoint,
@@ -621,7 +621,7 @@ export const labSmartMoneyRanking = ({
 
 const LAB_UNUSUAL_CONTRACTS = [
   ["NVDA", "2026-12-18", 145, "call", "bullish", 5_200_000, 67_000, 5000, 14],
-  ["TSLA", "2026-12-18", 350, "call", "bullish", 3_800_000, 48_000, 3200, 9],
+  ["NDX", "2026-12-18", 21_200, "call", "bullish", 3_800_000, 48_000, 3200, 9],
   ["SPY", "2026-12-18", 580, "put", "bearish", 2_900_000, 62_000, 6500, 11],
   ["QQQ", "2026-12-18", 515, "call", "bullish", 2_100_000, 29_500, 2200, 7],
   ["IWM", "2026-12-18", 230, "put", "bearish", 1_700_000, 34_000, 3800, 5],

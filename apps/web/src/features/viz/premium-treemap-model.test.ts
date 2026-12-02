@@ -64,7 +64,7 @@ describe("premium-treemap-model", () => {
       expect(tile.x + tile.width).toBeLessThanOrEqual(TREEMAP_WIDTH);
       expect(tile.y + tile.height).toBeLessThanOrEqual(TREEMAP_HEIGHT);
       expect(tile.opacity).toBeGreaterThanOrEqual(0.42);
-      expect(tile.opacity).toBeLessThanOrEqual(0.78);
+      expect(tile.opacity).toBeLessThanOrEqual(0.65);
     }
   });
 

@@ -75,7 +75,6 @@ describe("unusual-activity-model", () => {
         contract: "NVDA 2026-12-18 135C",
         expiry: "2026-12-18",
         flowType: "split",
-        openInterest: 0,
         premium: 500_000,
         right: "call",
         sentiment: "neutral",
@@ -86,10 +85,11 @@ describe("unusual-activity-model", () => {
         volumeOverOi: false,
       },
       {
-        // Unusual print without optional volume/openInterest/volumeOverOi fields
+        // Unusual print with OI present but volume absent: must NOT fall back to print size
         contract: "NVDA 2026-12-18 136C",
         expiry: "2026-12-18",
         flowType: "split",
+        openInterest: 50,
         premium: 400_000,
         right: "call",
         sentiment: "neutral",
@@ -141,10 +141,20 @@ describe("unusual-activity-model", () => {
     ).toEqual([
       ["140C", "$5.2M", "13.4x", "67k", "bullish"],
       ["125.5P", "$1.7M", "9.5x", "62k", "bearish"],
-      ["130C", "$500K", "no OI", "250", "neutral"],
-      ["135C", "$500K", "no OI", "150", "neutral"],
-      ["136C", "$400K", "no OI", "120", "neutral"],
+      ["130C", "$500K", "no OI", "no vol", "neutral"],
+      ["135C", "$500K", "no OI", "no vol", "neutral"],
+      ["136C", "$400K", "no OI", "no vol", "neutral"],
     ]);
+    const nullVolRow = rows.find((r) => r.strikeLabel === "136C");
+    expect(nullVolRow?.volume).toBeNull();
+    expect(nullVolRow?.volOiRatio).toBeNull();
+    expect(nullVolRow?.volumeOverOi).toBeNull();
+    expect(
+      filterAndSortUnusualRows(rows, {
+        onlyVolOverOi: true,
+        sortBy: "premium",
+      }).map((r) => r.strikeLabel)
+    ).toEqual(["140C", "125.5P"]);
   });
 
   it("maps smartMoney.unusualActivity rows and supports filtering and sorting", () => {
