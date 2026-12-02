@@ -646,6 +646,58 @@ def test_bsm_delta_gamma_matches_the_typescript_black_scholes() -> None:
             assert (lam > 0) if case["right"] == "call" else (lam < 0)
 
 
+def test_bsm_matches_rustquant_oracle() -> None:
+    # Parity against the committed RustQuant_instruments 0.3.1 (Merton73) oracle fixture.
+    # options_math.py uses 0.5 * (1 + math.erf(-d / sqrt(2))), so deep-OTM tails (d1 ~ 5.1)
+    # lose ~7 digits relative to erfc (~5e-9 relative on price and lambda), while standard
+    # contracts agree to ~1e-14.
+    import json
+    from pathlib import Path
+
+    fixture_path = (
+        Path(__file__).resolve().parents[2]
+        / "research"
+        / "tests"
+        / "fixtures"
+        / "rustquant-options-reference.json"
+    )
+    fixture = json.loads(fixture_path.read_text(encoding="utf-8"))
+    assert fixture["crate"] == "RustQuant_instruments"
+    cases = fixture["cases"]
+    assert len(cases) >= 30
+    for case in cases:
+        is_call = case["right"] == "call"
+        exp = case["expected"]
+        price = om.bsm_price(
+            case["spot"],
+            case["strike"],
+            case["years"],
+            case["volatility"],
+            case["rate"],
+            case["dividendYield"],
+            is_call,
+        )
+        delta, gamma = om.bsm_delta_gamma(
+            case["spot"],
+            case["strike"],
+            case["years"],
+            case["volatility"],
+            case["rate"],
+            case["dividendYield"],
+            is_call,
+        )
+        assert price is not None and delta is not None and gamma is not None, case["id"]
+        assert price == pytest.approx(exp["price"], rel=1e-8, abs=1e-12), case["id"]
+        assert delta == pytest.approx(exp["delta"], rel=1e-9, abs=1e-12), case["id"]
+        assert gamma == pytest.approx(exp["gamma"], rel=1e-12, abs=1e-15), case["id"]
+        lam = om.option_lambda(delta, case["spot"], price)
+        if exp["lambda"] is None:
+            assert lam is None, case["id"]
+        else:
+            assert lam is not None, case["id"]
+            assert lam == pytest.approx(exp["lambda"], rel=1e-7, abs=1e-9), case["id"]
+
+
 def test_option_lambda_and_mark_price() -> None:
     # Positive for calls, negative for puts.
     assert om.option_lambda(0.55, 100.0, 5.0) == pytest.approx(11.0)
