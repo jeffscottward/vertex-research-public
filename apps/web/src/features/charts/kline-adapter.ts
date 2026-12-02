@@ -306,18 +306,22 @@ const styledMarkerData = (
   palette: ChartPalette
 ): StyledMarkerData => {
   const tone = marker.tone ?? "neutral";
+  const shape = marker.shape ?? "arrow";
+  const color =
+    shape === "diamond"
+      ? (palette.warning ?? palette.accent)
+      : tone === "bullish"
+        ? (palette.success ?? palette.rising)
+        : tone === "bearish"
+          ? (palette.destructive ?? palette.falling)
+          : palette.accent;
   return {
     background: palette.background,
-    color:
-      tone === "bullish"
-        ? palette.rising
-        : tone === "bearish"
-          ? palette.falling
-          : palette.accent,
+    color,
     fontFamily: chartFontFamily(palette),
     foreground: palette.foreground,
     position: marker.position ?? (tone === "bearish" ? "above" : "below"),
-    shape: marker.shape ?? "arrow",
+    shape,
     stackOrder: marker.stackOrder ?? 0,
     text: marker.text,
   };
@@ -597,7 +601,10 @@ export const seriesFigures = (
     key: SERIES_FIGURE_KEY,
     styles: (data) => {
       const value = data.current.indicatorData?.[SERIES_FIGURE_KEY] ?? 0;
-      const color = value < 0 ? palette.falling : palette.rising;
+      const color =
+        value < 0
+          ? (palette.orange ?? palette.falling)
+          : (palette.info ?? palette.rising);
       return { borderColor: color, color, style: "fill" };
     },
     // An empty title: the legend shows the pane title (short name) and the value.

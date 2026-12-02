@@ -8,6 +8,7 @@ import type {
   OrderFlowChartMarkers,
   OrderFlowMarkerItem,
 } from "../../features/order-flow/order-flow-markers.ts";
+import { VERTEX_VIZ_SURFACE_CLASS } from "../../features/viz/vertex-viz-tokens.ts";
 import { formatPrice } from "./order-flow-views.tsx";
 
 export type FlowEventsLoadState =
@@ -37,9 +38,9 @@ const formatEventTime = (iso: string): string => {
 };
 
 const ITEM_TONE_CLASS: Readonly<Record<FlowDirection, string>> = {
-  bearish: "font-semibold text-destructive",
-  bullish: "font-semibold text-success-foreground",
-  neutral: "font-semibold text-foreground",
+  bearish: "font-semibold text-[var(--vx-viz-bear)]",
+  bullish: "font-semibold text-[var(--vx-viz-bull)]",
+  neutral: "font-semibold text-[var(--vx-viz-gold)]",
 };
 
 const itemBadgeText = (item: OrderFlowMarkerItem): string => {
@@ -61,7 +62,7 @@ const MarksDetails = ({
   priceDigits: number;
 }>) => (
   <details className="text-xs">
-    <summary className="inline-flex min-h-11 cursor-pointer select-none items-center rounded-sm text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-foreground focus-visible:outline-offset-2">
+    <summary className="inline-flex min-h-11 cursor-pointer select-none items-center rounded-sm text-[var(--vx-viz-muted)] hover:text-[var(--vx-viz-ink)] focus-visible:outline-2 focus-visible:outline-foreground focus-visible:outline-offset-2">
       Show {items.length} mark{items.length === 1 ? "" : "s"}
     </summary>
     <ul
@@ -70,21 +71,23 @@ const MarksDetails = ({
     >
       {items.map((item) => (
         <li
-          className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 border-border border-t pt-1"
+          className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 border-[var(--vx-viz-grid)] border-t pt-1"
           key={item.id}
         >
-          <span className="text-muted-foreground">
+          <span className="text-[var(--vx-viz-muted)]">
             {formatEventTime(item.at)}
           </span>
           <span className={ITEM_TONE_CLASS[item.direction]}>
             {itemBadgeText(item)}
           </span>
           {item.price === null ? null : (
-            <span className="tabular-nums">
+            <span className="text-[var(--vx-viz-ink)] tabular-nums">
               @ {formatPrice(item.price, priceDigits)}
             </span>
           )}
-          <span className="font-sans text-muted-foreground">{item.detail}</span>
+          <span className="font-sans text-[var(--vx-viz-muted)]">
+            {item.detail}
+          </span>
         </li>
       ))}
     </ul>
@@ -93,9 +96,9 @@ const MarksDetails = ({
 
 export interface OrderFlowMarksBarProps {
   readonly enabled: boolean;
+  readonly priceDigits: number;
   readonly state: FlowEventsLoadState;
   readonly summary: OrderFlowChartMarkers | null;
-  readonly priceDigits: number;
 }
 
 export const OrderFlowMarksBar = ({
@@ -151,14 +154,14 @@ export const OrderFlowMarksBar = ({
 
   return (
     <div
-      className="space-y-2 rounded-md border border-border bg-card px-3 py-2 text-xs"
+      className={`space-y-2 px-3 py-2 text-xs ${VERTEX_VIZ_SURFACE_CLASS}`}
       data-flow-marks-summary=""
     >
       <div
-        className="flex flex-wrap items-center gap-x-3 gap-y-1 text-muted-foreground"
+        className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[var(--vx-viz-muted)]"
         role="status"
       >
-        <span className="font-medium text-foreground">
+        <span className="font-medium text-[var(--vx-viz-ink)]">
           Order-flow marks (stored IBKR flow events)
         </span>
         {summary.shownEvents === 0 ? (
@@ -170,17 +173,19 @@ export const OrderFlowMarksBar = ({
           </span>
         ) : (
           <>
-            <span className="font-mono text-success-foreground">
+            <span className="font-mono text-[var(--vx-viz-bull)]">
               ▲ SI buy: {summary.stackedBuy}
             </span>
-            <span className="font-mono text-destructive">
+            <span className="font-mono text-[var(--vx-viz-bear)]">
               ▼ SI sell: {summary.stackedSell}
             </span>
-            <span className="font-mono text-success-foreground">
-              ◆ ABS bullish: {summary.absorptionSell}
+            <span className="font-mono text-[var(--vx-viz-bull)]">
+              <span className="text-[var(--vx-viz-gold)]">◆</span> ABS bullish:{" "}
+              {summary.absorptionSell}
             </span>
-            <span className="font-mono text-destructive">
-              ◆ ABS bearish: {summary.absorptionBuy}
+            <span className="font-mono text-[var(--vx-viz-bear)]">
+              <span className="text-[var(--vx-viz-gold)]">◆</span> ABS bearish:{" "}
+              {summary.absorptionBuy}
             </span>
             {summary.outsideEvents > 0 ? (
               <span>· {summary.outsideEvents} outside loaded bars</span>
