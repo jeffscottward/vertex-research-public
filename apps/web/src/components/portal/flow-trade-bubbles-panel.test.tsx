@@ -407,7 +407,7 @@ describe("FlowTradeBubblesPanel", () => {
       '[data-flow-trade-bubbles-candle="down"] rect'
     );
     expect(upBody?.getAttribute("fill")).toBe("none");
-    expect(downBody?.getAttribute("fill")).toBe("var(--color-destructive)");
+    expect(downBody?.getAttribute("fill")).toBe("var(--vx-viz-bear)");
     const caption = el.querySelector("[data-flow-trade-bubbles-caption]");
     expect(caption?.id).toBeTruthy();
     expect(slider?.getAttribute("aria-describedby")).toBe(caption?.id);

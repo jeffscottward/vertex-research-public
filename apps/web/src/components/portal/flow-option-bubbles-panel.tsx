@@ -141,10 +141,10 @@ const BubblesLegend = ({ plot }: Readonly<{ plot: OptionBubblesPlot }>) => (
         <circle
           cx="7"
           cy="7"
-          fill="var(--color-success)"
-          fillOpacity={0.74}
+          fill="var(--vx-viz-bull)"
+          fillOpacity={0.78}
           r="5.5"
-          stroke="var(--color-success)"
+          stroke="var(--vx-viz-bull)"
           strokeWidth="1.5"
         />
       </svg>
@@ -155,10 +155,10 @@ const BubblesLegend = ({ plot }: Readonly<{ plot: OptionBubblesPlot }>) => (
         <circle
           cx="7"
           cy="7"
-          fill="var(--color-destructive)"
-          fillOpacity={0.74}
+          fill="var(--vx-viz-purple)"
+          fillOpacity={0.78}
           r="5.5"
-          stroke="var(--color-destructive)"
+          stroke="var(--vx-viz-purple)"
           strokeWidth="1.5"
         />
       </svg>
@@ -281,8 +281,8 @@ const BubbleShape = ({
 }>) => {
   const color =
     item.bubble.right === "call"
-      ? "var(--color-success)"
-      : "var(--color-destructive)";
+      ? "var(--vx-viz-bull)"
+      : "var(--vx-viz-purple)";
   const fillOpacity =
     item.sideStyle === "filled"
       ? 0.72
@@ -330,7 +330,7 @@ const BubbleShape = ({
           data-flow-option-bubble-ring=""
           fill="none"
           r={item.r + 4.5}
-          stroke="var(--color-warning)"
+          stroke="var(--vx-viz-gold)"
           strokeWidth={2}
         />
       ) : null}
@@ -349,8 +349,8 @@ const BubbleShape = ({
           dominantBaseline="central"
           fill={
             item.sideStyle === "filled"
-              ? "var(--color-background)"
-              : "currentColor"
+              ? "var(--vx-viz-canvas)"
+              : "var(--vx-viz-ink)"
           }
           fontSize={item.r >= 15 ? 11 : 9}
           fontWeight={700}
@@ -461,7 +461,7 @@ const BubblesSvgChart = ({
 
   return (
     <figure className="space-y-2">
-      <div className="w-full overflow-x-auto rounded-md border border-border bg-background">
+      <div className="w-full overflow-x-auto rounded-md border border-[var(--vx-viz-grid)] bg-[var(--vx-viz-canvas)] text-[var(--vx-viz-ink)]">
         <svg
           aria-label={optionBubblesChartAriaLabel(
             response,
@@ -472,22 +472,30 @@ const BubblesSvgChart = ({
           role="group"
           viewBox={`0 0 ${plot.width} ${plot.height}`}
         >
+          <rect
+            fill="var(--vx-viz-canvas)"
+            height={plot.height}
+            rx={6}
+            width={plot.width}
+            x={0}
+            y={0}
+          />
           {/* Horizontal price gridlines and Y-axis ticks */}
           {plot.priceTicks.map((tick) => (
             <g key={tick.label}>
               <line
-                stroke="currentColor"
+                stroke="var(--vx-viz-grid)"
                 strokeDasharray="2 3"
-                strokeOpacity={0.14}
+                strokeOpacity={0.85}
                 x1={plot.chartX}
                 x2={plot.chartX + plot.chartWidth}
                 y1={tick.y}
                 y2={tick.y}
               />
               <text
+                className="font-mono"
                 dominantBaseline="middle"
-                fill="currentColor"
-                fillOpacity={0.72}
+                fill="var(--vx-viz-muted)"
                 fontSize={10}
                 textAnchor="end"
                 x={plot.chartX - 8}
@@ -502,13 +510,13 @@ const BubblesSvgChart = ({
           {plot.gapRects.map((gap) => (
             <rect
               data-flow-option-bubbles-gap=""
-              fill="currentColor"
-              fillOpacity={0.08}
+              fill="var(--vx-viz-muted)"
+              fillOpacity={0.1}
               height={plot.chartHeight}
               key={`${gap.startLabel}-${gap.endLabel}-${gap.x}`}
-              stroke="currentColor"
+              stroke="var(--vx-viz-grid)"
               strokeDasharray="3 3"
-              strokeOpacity={0.22}
+              strokeOpacity={0.6}
               width={gap.width}
               x={gap.x}
               y={plot.chartY}
@@ -521,18 +529,19 @@ const BubblesSvgChart = ({
           {plot.latestSpot === null ? null : (
             <g data-flow-option-bubbles-spot="">
               <line
-                stroke="var(--color-warning)"
+                stroke="var(--vx-viz-gold)"
                 strokeDasharray="4 4"
-                strokeOpacity={0.65}
-                strokeWidth={1.2}
+                strokeOpacity={0.8}
+                strokeWidth={1.3}
                 x1={plot.chartX}
                 x2={plot.chartX + plot.chartWidth}
                 y1={plot.latestSpot.y}
                 y2={plot.latestSpot.y}
               />
               <text
+                className="font-mono"
                 dominantBaseline="auto"
-                fill="var(--color-warning)"
+                fill="var(--vx-viz-gold)"
                 fontSize={10}
                 fontWeight={600}
                 textAnchor="end"
@@ -558,10 +567,10 @@ const BubblesSvgChart = ({
               fill="none"
               key={`seg-${index}`}
               points={points}
-              stroke="currentColor"
+              stroke="var(--vx-viz-price)"
               strokeLinejoin="round"
-              strokeOpacity={0.85}
-              strokeWidth={1.75}
+              strokeOpacity={0.9}
+              strokeWidth={1.6}
             />
           ))}
           {plot.priceDots.map((dot, index) => (

@@ -341,4 +341,49 @@ describe("FlowOptionTapePanel", () => {
       expect(container.textContent).toContain("NVDA 2026-12-18 500 C");
     });
   });
+
+  it("applies bullish, bearish, and neutral tones to print rows", async () => {
+    const base = makeResponse("SPY");
+    const [firstPrint] = base.prints;
+    if (firstPrint === undefined) throw new Error("expected seed print");
+    const response: FlowOptionPrints = {
+      ...base,
+      prints: [
+        firstPrint,
+        {
+          ...firstPrint,
+          at: "2026-11-23T15:28:00.000Z",
+          consolidation: "other",
+          contract: "SPY 2026-12-18 490 P",
+          goldenSweep: false,
+          right: "put",
+          sentiment: "bearish",
+          side: "bid",
+          strike: 490,
+        },
+        {
+          ...firstPrint,
+          at: "2026-11-23T15:27:00.000Z",
+          consolidation: "other",
+          contract: "SPY 2026-12-18 495 C",
+          goldenSweep: false,
+          sentiment: "neutral",
+          side: "mid",
+          strike: 495,
+        },
+      ],
+    };
+    const container = await render(
+      <FlowOptionTapePanel
+        client={{ optionPrints: vi.fn().mockResolvedValue(response) }}
+      />
+    );
+    await vi.waitFor(() => {
+      expect(container.querySelectorAll("tbody tr")).toHaveLength(3);
+    });
+    const rows = [...container.querySelectorAll("tbody tr")];
+    expect(rows[0]?.innerHTML).toContain("--vx-viz-bull");
+    expect(rows[1]?.innerHTML).toContain("--vx-viz-bear");
+    expect(rows[2]?.innerHTML).toContain("--vx-viz-muted");
+  });
 });

@@ -143,7 +143,7 @@ const BubbleChartSvg = ({
       aria-valuetext={
         selectedPoint === null ? "No print selected" : selectedPoint.label
       }
-      className="overflow-x-auto rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className="overflow-x-auto rounded-md border border-[var(--vx-viz-grid)] bg-[var(--vx-viz-canvas)] text-[var(--vx-viz-ink)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--vx-viz-gold)]"
       data-flow-trade-bubbles-interactive=""
       onClick={handleClick}
       onKeyDown={onKeyDown}
@@ -152,25 +152,33 @@ const BubbleChartSvg = ({
     >
       <svg
         aria-hidden="true"
-        className="block h-auto w-full min-w-[320px] select-none text-foreground"
+        className="block h-auto w-full min-w-[320px] select-none"
         data-flow-trade-bubbles-svg=""
         viewBox={`0 0 ${plot.width} ${plot.height}`}
       >
+        <rect
+          fill="var(--vx-viz-canvas)"
+          height={plot.height}
+          rx={6}
+          width={plot.width}
+          x={0}
+          y={0}
+        />
         {/* Horizontal price gridlines & labels */}
         {plot.priceTicks.map((tick, idx) => (
           <g key={`price-${idx}`}>
             <line
-              stroke="var(--color-border)"
+              stroke="var(--vx-viz-grid)"
               strokeDasharray="3 3"
-              strokeOpacity={0.75}
+              strokeOpacity={0.85}
               x1={plot.chartX}
               x2={plot.chartX + plot.chartWidth}
               y1={tick.pos}
               y2={tick.pos}
             />
             <text
-              fill="currentColor"
-              fillOpacity={0.72}
+              className="font-mono"
+              fill="var(--vx-viz-muted)"
               fontSize={10}
               textAnchor="end"
               x={plot.chartX - 8}
@@ -185,16 +193,16 @@ const BubbleChartSvg = ({
         {plot.timeTicks.map((tick, idx) => (
           <g key={`time-${idx}`}>
             <line
-              stroke="var(--color-border)"
-              strokeOpacity={0.4}
+              stroke="var(--vx-viz-grid)"
+              strokeOpacity={0.55}
               x1={tick.pos}
               x2={tick.pos}
               y1={plot.chartY}
               y2={plot.chartY + plot.chartHeight}
             />
             <text
-              fill="currentColor"
-              fillOpacity={0.72}
+              className="font-mono"
+              fill="var(--vx-viz-muted)"
               fontSize={10}
               textAnchor={tick.anchor}
               x={tick.pos}
@@ -217,10 +225,10 @@ const BubbleChartSvg = ({
         {plot.candles.map((candle) => {
           const stroke =
             candle.direction === "up"
-              ? "var(--color-success)"
+              ? "var(--vx-viz-bull)"
               : candle.direction === "down"
-                ? "var(--color-destructive)"
-                : "var(--color-muted-foreground)";
+                ? "var(--vx-viz-bear)"
+                : "var(--vx-viz-muted)";
           return (
             <g
               data-flow-trade-bubbles-candle={candle.direction}
@@ -258,10 +266,10 @@ const BubbleChartSvg = ({
             data-flow-trade-bubbles-close=""
             fill="none"
             points={plot.closeLinePoints}
-            stroke="currentColor"
+            stroke="var(--vx-viz-price)"
             strokeLinejoin="round"
-            strokeOpacity={0.5}
-            strokeWidth={1.25}
+            strokeOpacity={0.8}
+            strokeWidth={1.45}
           />
         )}
 
@@ -271,7 +279,7 @@ const BubbleChartSvg = ({
             data-flow-trade-bubbles-vwap=""
             fill="none"
             points={plot.vwapLinePoints}
-            stroke="var(--color-info)"
+            stroke="var(--vx-viz-cyan)"
             strokeDasharray="4 3"
             strokeLinejoin="round"
             strokeOpacity={0.85}
@@ -314,9 +322,7 @@ const BubbleChartSvg = ({
         {/* Big futures trade bubbles (largest painted first so smaller bubbles stay accessible) */}
         {plot.bubbles.map((point) => {
           const isBuy = point.bubble.side === "buy";
-          const color = isBuy
-            ? "var(--color-success)"
-            : "var(--color-destructive)";
+          const color = isBuy ? "var(--vx-viz-bull)" : "var(--vx-viz-bear)";
           const selected = point.key === selectedKey;
           return (
             <g
@@ -330,7 +336,7 @@ const BubbleChartSvg = ({
                 cx={point.cx}
                 cy={point.cy}
                 fill={color}
-                fillOpacity={selected ? 0.45 : 0.28}
+                fillOpacity={selected ? 0.52 : 0.36}
                 r={point.r}
                 stroke={color}
                 strokeDasharray={isBuy ? undefined : "4 2"}
@@ -344,13 +350,14 @@ const BubbleChartSvg = ({
                   cy={point.cy}
                   fill="none"
                   r={point.r + 3.5}
-                  stroke="currentColor"
-                  strokeWidth={1.5}
+                  stroke="var(--vx-viz-gold)"
+                  strokeWidth={1.75}
                 />
               ) : null}
               {point.showSizeLabel ? (
                 <text
-                  fill="currentColor"
+                  className="font-mono"
+                  fill="var(--vx-viz-ink)"
                   fontSize={9.5}
                   fontWeight={600}
                   pointerEvents="none"
