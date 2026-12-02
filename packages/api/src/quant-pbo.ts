@@ -19,6 +19,8 @@ export const MAX_PBO_PARTITIONS = 16;
 export const MIN_PBO_TRIALS = 2;
 export const MIN_PERIODS_PER_PARTITION = 2;
 export const MAX_PBO_WORK = 5_000_000;
+// Keeps centered squares and sums strictly below float64 overflow (~1.8e308) up to MAX_PBO_WORK periods.
+export const MAX_PBO_RETURN_MAGNITUDE = 1e140;
 export const PBO_METRICS = ["sharpe", "mean"] as const;
 
 export type PboMetric = (typeof PBO_METRICS)[number];
@@ -34,22 +36,29 @@ export class PboInputError extends Error {
 // In Zod v4, z.number() rejects NaN and +/-Infinity by default.
 const finiteNumber = z.number();
 
+const validPartitionCountSchema = z
+  .number()
+  .int()
+  .min(MIN_PBO_PARTITIONS)
+  .max(MAX_PBO_PARTITIONS)
+  .multipleOf(2);
+
 export const PboMetricSchema = z.enum(PBO_METRICS);
 
 export const PboInputSchema = z
   .object({
     includeLogits: z.boolean().optional(),
     metric: PboMetricSchema.optional(),
-    partitions: z.number().int().optional(),
-    returns: z.array(z.array(finiteNumber)),
+    partitions: validPartitionCountSchema.optional(),
+    returns: z.array(z.array(finiteNumber)).min(MIN_PBO_TRIALS),
   })
   .strict();
 
 export type PboInput = Readonly<{
   returns: readonly (readonly number[])[];
-  partitions?: number;
-  metric?: PboMetric;
-  includeLogits?: boolean;
+  partitions?: number | undefined;
+  metric?: PboMetric | undefined;
+  includeLogits?: boolean | undefined;
 }>;
 
 export const PboLogitSummarySchema = z
@@ -102,11 +111,7 @@ export const PboResultSchema = z
     logitSummary: PboLogitSummarySchema,
     metric: PboMetricSchema,
     nCombinations: z.number().int().positive(),
-    nPartitions: z
-      .number()
-      .int()
-      .min(MIN_PBO_PARTITIONS)
-      .max(MAX_PBO_PARTITIONS),
+    nPartitions: validPartitionCountSchema,
     nPeriodsInput: z.number().int().positive(),
     nPeriodsUsed: z.number().int().positive(),
     nTrials: z.number().int().min(MIN_PBO_TRIALS),
@@ -125,11 +130,7 @@ export const OptimizationPboSchema = z
   .object({
     metric: PboMetricSchema,
     nCombinations: z.number().int().positive(),
-    nPartitions: z
-      .number()
-      .int()
-      .min(MIN_PBO_PARTITIONS)
-      .max(MAX_PBO_PARTITIONS),
+    nPartitions: validPartitionCountSchema,
     nPeriodsUsed: z.number().int().positive(),
     nTrials: z.number().int().min(MIN_PBO_TRIALS),
     pbo: finiteNumber.min(0).max(1),
@@ -251,10 +252,14 @@ const validatePboInput = (input: PboInput): ValidationOutcome => {
       };
     }
     for (let t = 0; t < nPeriodsInput; t += 1) {
-      if (!Number.isFinite(at(row, t))) {
+      const value = at(row, t);
+      if (
+        !Number.isFinite(value) ||
+        Math.abs(value) > MAX_PBO_RETURN_MAGNITUDE
+      ) {
         return {
           ok: false,
-          reason: "All trial return values must be finite numbers",
+          reason: `All trial return values must be finite numbers with magnitude <= ${MAX_PBO_RETURN_MAGNITUDE}`,
         };
       }
     }
@@ -288,12 +293,13 @@ const validatePboInput = (input: PboInput): ValidationOutcome => {
   };
 };
 
-// Raw block sums give exact mean parity (no overall-mean round-trip drift breaking ties);
-// centered block sums and sums of squares eliminate catastrophic cancellation in variance.
+// Per-block sufficient statistics (Chan, Golub, LeVeque 1979 parallel variance):
+// Each block stores its own mean and within-block sum of squared deviations M2.
+// Combining any half-subset A depends solely on blocks in A (preserving exact ties
+// regardless of returns outside A) and sums only non-negative squares (no cancellation).
 type BlockStats = Readonly<{
-  rawSums: Float64Array;
-  centeredSums: Float64Array;
-  centeredSquares: Float64Array;
+  means: Float64Array;
+  m2: Float64Array;
 }>;
 
 const precomputeBlockStats = (
@@ -302,53 +308,52 @@ const precomputeBlockStats = (
   partitions: number,
   periodsPerPartition: number
 ): BlockStats => {
-  const nPeriodsUsed = periodsPerPartition * partitions;
-  const rawSums = new Float64Array(nTrials * partitions);
-  const centeredSums = new Float64Array(nTrials * partitions);
-  const centeredSquares = new Float64Array(nTrials * partitions);
+  const means = new Float64Array(nTrials * partitions);
+  const m2 = new Float64Array(nTrials * partitions);
 
   for (let i = 0; i < nTrials; i += 1) {
     const row = at(returns, i);
-    let total = 0;
-    for (let t = 0; t < nPeriodsUsed; t += 1) total += row[t] as number;
-    const avg = total / nPeriodsUsed;
-
     const base = i * partitions;
     for (let b = 0; b < partitions; b += 1) {
-      let raw = 0;
-      let centered = 0;
-      let sq = 0;
       const start = b * periodsPerPartition;
       const end = start + periodsPerPartition;
+      let sum = 0;
+      for (let t = start; t < end; t += 1) sum += row[t] as number;
+      const blockMean = sum / periodsPerPartition;
+      let sq = 0;
       for (let t = start; t < end; t += 1) {
-        const value = row[t] as number;
-        raw += value;
-        const diff = value - avg;
-        centered += diff;
+        const diff = (row[t] as number) - blockMean;
         sq += diff * diff;
       }
-      rawSums[base + b] = raw;
-      centeredSums[base + b] = centered;
-      centeredSquares[base + b] = sq;
+      means[base + b] = blockMean;
+      m2[base + b] = sq;
     }
   }
-  return { centeredSquares, centeredSums, rawSums };
+  return { m2, means };
 };
 
-const performanceOf = (
-  rawSum: number,
-  centeredSum: number,
-  centeredSq: number,
-  halfCount: number,
+const subsetPerformance = (
+  stats: BlockStats,
+  base: number,
+  combo: Int32Array,
+  periodsPerPartition: number,
+  halfPeriods: number,
   metric: PboMetric
 ): number => {
-  const mean = rawSum / halfCount;
+  const halfPartitions = combo.length;
+  let meanSum = 0;
+  for (let k = 0; k < halfPartitions; k += 1) {
+    meanSum += stats.means[base + (combo[k] as number)] as number;
+  }
+  const mean = meanSum / halfPartitions;
   if (metric === "mean") return mean;
-  const sumSq = Math.max(
-    0,
-    centeredSq - (centeredSum * centeredSum) / halfCount
-  );
-  const std = Math.sqrt(sumSq / (halfCount - 1));
+  let sumSq = 0;
+  for (let k = 0; k < halfPartitions; k += 1) {
+    const idx = base + (combo[k] as number);
+    const diff = (stats.means[idx] as number) - mean;
+    sumSq += (stats.m2[idx] as number) + periodsPerPartition * diff * diff;
+  }
+  const std = Math.sqrt(sumSq / (halfPeriods - 1));
   if (!hasSpread(mean, std)) {
     if (mean === 0) return 0;
     return mean > 0 ? Number.POSITIVE_INFINITY : Number.NEGATIVE_INFINITY;
@@ -420,8 +425,11 @@ const scoreSplit = (
   }
 
   scratch.sort();
+  // For any y* in a sorted array y of length N >= 2 (including +/-Infinity),
+  // y* > median(y) iff y* > y[floor((N - 1) / 2)], avoiding (-Inf + +Inf)/2 NaN.
+  const lowerMedian = scratch[Math.floor((nTrials - 1) / 2)] as number;
+  if (targetOos > lowerMedian) acc.outperformHits += 1;
   const medianOos = medianOfSorted(scratch);
-  if (targetOos > medianOos) acc.outperformHits += 1;
   if (Number.isFinite(targetOos) && Number.isFinite(medianOos)) {
     acc.finiteSplitCount += 1;
     acc.domOptSum += targetOos;
@@ -445,6 +453,8 @@ const summarizeLogits = (logits: Float64Array): PboLogitSummary => {
   };
 };
 
+// Scale-invariant OLS over finite (IS, OOS) winner pairs: normalizes centered deviations by their
+// max absolute value so neither tiny (~1e-160) nor huge (~1e80) return scales underflow/overflow.
 const summarizeDegradation = (
   isBests: Float64Array,
   oosBests: Float64Array,
@@ -462,21 +472,19 @@ const summarizeDegradation = (
   }
   const meanIs = acc.isSum / acc.finitePairCount;
   const meanOos = acc.oosSum / acc.finitePairCount;
-  let sxx = 0;
-  let syy = 0;
-  let sxy = 0;
+  let scaleX = 0;
+  let scaleY = 0;
   for (let i = 0; i < isBests.length; i += 1) {
     const x = isBests[i] as number;
     const y = oosBests[i] as number;
     if (Number.isFinite(x) && Number.isFinite(y)) {
-      const dx = x - meanIs;
-      const dy = y - meanOos;
-      sxx += dx * dx;
-      syy += dy * dy;
-      sxy += dx * dy;
+      const ax = Math.abs(x - meanIs);
+      const ay = Math.abs(y - meanOos);
+      if (ax > scaleX) scaleX = ax;
+      if (ay > scaleY) scaleY = ay;
     }
   }
-  if (!hasSpread(meanIs, Math.sqrt(sxx / acc.finitePairCount))) {
+  if (!hasSpread(meanIs, scaleX)) {
     return {
       finitePairs: acc.finitePairCount,
       intercept: null,
@@ -486,18 +494,42 @@ const summarizeDegradation = (
       slope: null,
     };
   }
-  const slope = sxy / sxx;
-  const intercept = meanOos - slope * meanIs;
-  const rSquared = hasSpread(meanOos, Math.sqrt(syy / acc.finitePairCount))
-    ? Math.min(1, Math.max(0, (sxy * sxy) / (sxx * syy)))
-    : null;
+  if (!hasSpread(meanOos, scaleY)) {
+    return {
+      finitePairs: acc.finitePairCount,
+      intercept: meanOos,
+      meanIs,
+      meanOos,
+      rSquared: null,
+      slope: 0,
+    };
+  }
+  let sxxNorm = 0;
+  let syyNorm = 0;
+  let sxyNorm = 0;
+  for (let i = 0; i < isBests.length; i += 1) {
+    const x = isBests[i] as number;
+    const y = oosBests[i] as number;
+    if (Number.isFinite(x) && Number.isFinite(y)) {
+      const nx = (x - meanIs) / scaleX;
+      const ny = (y - meanOos) / scaleY;
+      sxxNorm += nx * nx;
+      syyNorm += ny * ny;
+      sxyNorm += nx * ny;
+    }
+  }
+  const corr = sxyNorm / Math.sqrt(sxxNorm) / Math.sqrt(syyNorm);
+  const rSquared = Math.min(1, Math.max(0, corr * corr));
+  const rawSlope = (sxyNorm / sxxNorm) * (scaleY / scaleX);
+  const rawIntercept = meanOos - rawSlope * meanIs;
+  const finiteFit = Number.isFinite(rawSlope) && Number.isFinite(rawIntercept);
   return {
     finitePairs: acc.finitePairCount,
-    intercept,
+    intercept: finiteFit ? rawIntercept : null,
     meanIs,
     meanOos,
     rSquared,
-    slope,
+    slope: finiteFit ? rawSlope : null,
   };
 };
 
@@ -543,32 +575,30 @@ const fillSplitPerformances = (
   comboA: Int32Array,
   comboB: Int32Array,
   partitions: number,
+  periodsPerPartition: number,
   halfPeriods: number,
   metric: PboMetric,
   perfA: Float64Array,
   perfB: Float64Array
 ): void => {
-  const halfPartitions = comboA.length;
   for (let i = 0; i < perfA.length; i += 1) {
     const base = i * partitions;
-    let rawA = 0;
-    let sumA = 0;
-    let sqA = 0;
-    let rawB = 0;
-    let sumB = 0;
-    let sqB = 0;
-    for (let k = 0; k < halfPartitions; k += 1) {
-      const idxA = base + (comboA[k] as number);
-      const idxB = base + (comboB[k] as number);
-      rawA += stats.rawSums[idxA] as number;
-      sumA += stats.centeredSums[idxA] as number;
-      sqA += stats.centeredSquares[idxA] as number;
-      rawB += stats.rawSums[idxB] as number;
-      sumB += stats.centeredSums[idxB] as number;
-      sqB += stats.centeredSquares[idxB] as number;
-    }
-    perfA[i] = performanceOf(rawA, sumA, sqA, halfPeriods, metric);
-    perfB[i] = performanceOf(rawB, sumB, sqB, halfPeriods, metric);
+    perfA[i] = subsetPerformance(
+      stats,
+      base,
+      comboA,
+      periodsPerPartition,
+      halfPeriods,
+      metric
+    );
+    perfB[i] = subsetPerformance(
+      stats,
+      base,
+      comboB,
+      periodsPerPartition,
+      halfPeriods,
+      metric
+    );
   }
 };
 
@@ -627,6 +657,7 @@ const computeValidatedPbo = (valid: ValidatedPboInput): PboResult => {
       comboA,
       comboB,
       partitions,
+      periodsPerPartition,
       halfPeriods,
       metric,
       perfA,
@@ -665,6 +696,7 @@ const computeValidatedPbo = (valid: ValidatedPboInput): PboResult => {
   const meanOosExcess = hasFiniteSplits
     ? (acc.domOptSum - acc.domMedSum) / acc.finiteSplitCount
     : null;
+
   return {
     degradation: summarizeDegradation(isBests, oosBests, acc),
     droppedPeriods,
@@ -719,7 +751,7 @@ export const toOptimizationPbo = (result: PboResult): OptimizationPbo => ({
 });
 
 /**
- * Aligns dated equity curves from multiple trials onto their common chronological timestamps
+ * Aligns dated equity curves from multiple trials onto their common UTC timestamps
  * and computes the aligned N x (M - 1) simple per-period return matrix for CSCV / PBO.
  */
 export const alignTrialReturns = (
@@ -730,12 +762,18 @@ export const alignTrialReturns = (
     `Trial return alignment requires at least ${MIN_PBO_TRIALS} trials`
   );
 
-  const maps: Map<string, number>[] = [];
+  const maps: Map<number, number>[] = [];
   const trialIds: string[] = [];
+  const baseTimestamps: { ms: number; t: string }[] = [];
 
-  for (const trial of trials) {
+  for (let trialIndex = 0; trialIndex < trials.length; trialIndex += 1) {
+    const trial = at(trials, trialIndex);
+    requireCondition(
+      trial.id.trim().length > 0,
+      "Each trial must have a non-empty id"
+    );
     trialIds.push(trial.id);
-    const map = new Map<string, number>();
+    const map = new Map<number, number>();
     let previousMs = Number.NEGATIVE_INFINITY;
     for (const point of trial.equity) {
       const ms = timeMs(point.t);
@@ -752,41 +790,57 @@ export const alignTrialReturns = (
         `Trial ${trial.id} equity values must be finite positive numbers`
       );
       previousMs = ms;
-      map.set(point.t, point.equity);
+      map.set(ms, point.equity);
+      if (trialIndex === 0) baseTimestamps.push({ ms, t: point.t });
     }
     maps.push(map);
   }
 
-  const commonTimestamps: string[] = [];
-  for (const point of at(trials, 0).equity) {
+  const alignedEquities: number[][] = maps.map(() => []);
+  const commonDates: string[] = [];
+  for (const entry of baseTimestamps) {
+    const values: number[] = [];
     let presentInAll = true;
-    for (let i = 1; i < maps.length; i += 1) {
-      if (!at(maps, i).has(point.t)) {
+    for (let i = 0; i < maps.length; i += 1) {
+      const equity = at(maps, i).get(entry.ms);
+      if (equity === undefined) {
         presentInAll = false;
         break;
       }
+      values.push(equity);
     }
-    if (presentInAll) commonTimestamps.push(point.t);
+    if (presentInAll) {
+      commonDates.push(entry.t);
+      for (let i = 0; i < alignedEquities.length; i += 1) {
+        at(alignedEquities, i).push(at(values, i));
+      }
+    }
   }
 
   requireCondition(
-    commonTimestamps.length >= 2,
+    commonDates.length >= 2,
     "Trials must share at least 2 common timestamps to compute aligned returns"
   );
 
-  const returns = maps.map((map) => {
+  const returns = alignedEquities.map((equities, trialIndex) => {
+    const id = at(trialIds, trialIndex);
     const series: number[] = [];
-    let previous = map.get(at(commonTimestamps, 0)) as number;
-    for (let k = 1; k < commonTimestamps.length; k += 1) {
-      const current = map.get(at(commonTimestamps, k)) as number;
-      series.push((current - previous) / previous);
+    let previous = at(equities, 0);
+    for (let k = 1; k < equities.length; k += 1) {
+      const current = at(equities, k);
+      const ret = (current - previous) / previous;
+      requireCondition(
+        Number.isFinite(ret),
+        `Trial ${id} produced a non-finite return ratio`
+      );
+      series.push(ret);
       previous = current;
     }
     return series;
   });
 
   return {
-    dates: commonTimestamps.slice(1),
+    dates: commonDates.slice(1),
     returns,
     trialIds,
   };

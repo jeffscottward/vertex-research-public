@@ -339,8 +339,8 @@
     1. Trial Matrix N × T → S = 16 Submatrices (Symmetric Complements)
   </text>
   <text x="536" y="177" class="muted">
-    alignTrialReturns() + centered block sufficient stats → 6,435 complement
-    pairs (A, B) = 12,870 splits
+    alignTrialReturns() + centered block stats → 6,435 complement pairs = 12,870
+    splits
   </text>
 
   <!-- 16 colored blocks showing IS (gold) vs OOS (blue-teal) -->

@@ -7,13 +7,18 @@ import {
   computePbo,
   DEFAULT_PBO_PARTITIONS,
   MAX_PBO_PARTITIONS,
+  MAX_PBO_RETURN_MAGNITUDE,
   MAX_PBO_WORK,
   MIN_PBO_PARTITIONS,
+  OptimizationPboSchema,
   PBO_METRICS,
   PBO_VERSION,
+  PboAssessmentSchema,
   PboInputError,
+  PboInputSchema,
   PboResultSchema,
   pboCombinationCount,
+  TrialEquitySeriesSchema,
   toOptimizationPbo,
 } from "./quant-pbo.ts";
 
@@ -132,20 +137,46 @@ describe("computePbo — Python optimizer parity", () => {
     expect(result.logits).toEqual(base.logits);
   });
 
-  it("uses average mid-ranks and lowest-index IS tie-breaking, matching optimizer.py", () => {
-    const tied = [
+  it("uses average mid-ranks for OOS ties and lowest-index tie-breaking for IS ties, matching optimizer.py", () => {
+    // OOS mid-rank ties: trials 0 and 1 are identical, both beat trial 2.
+    const oosTied = [
       [0.01, 0.02, 0.01, 0.02, 0.01, 0.02, 0.01, 0.02],
       [0.01, 0.02, 0.01, 0.02, 0.01, 0.02, 0.01, 0.02],
       [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
     ];
-    const result = computePbo({
+    const rOosTied = computePbo({
       includeLogits: true,
       partitions: 4,
-      returns: tied,
+      returns: oosTied,
     });
-    expect(result.pbo).toBe(0);
-    for (const logit of result.logits ?? []) {
+    expect(rOosTied.pbo).toBe(0);
+    for (const logit of rOosTied.logits ?? []) {
       expect(logit).toBeCloseTo(0.510_825_623_766, 10);
+    }
+
+    // IS tie-breaking with divergent OOS: on IS=[0,1] trials 0 and 1 tie identically,
+    // while on OOS=[2,3] trial 0 is best (+0.05) and trial 1 is worst (-0.05).
+    // Lowest-index tie-break picks trial 0 -> logit[0] = +1.0986 (highest-index would give -1.0986).
+    const isTiedDivergentOos = [
+      [0.02, 0.02, 0.04, 0.04, 0.05, 0.05, 0.05, 0.05],
+      [0.02, 0.02, 0.04, 0.04, -0.05, -0.05, -0.05, -0.05],
+      [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+    ];
+    const expectedLogits = [
+      1.098_612_288_668, 1.098_612_288_668, 1.098_612_288_668,
+      1.098_612_288_668, 1.098_612_288_668, 0.510_825_623_766,
+    ];
+    for (const metric of PBO_METRICS) {
+      const r = computePbo({
+        includeLogits: true,
+        metric,
+        partitions: 4,
+        returns: isTiedDivergentOos,
+      });
+      expect(r.pbo).toBe(0);
+      for (let i = 0; i < expectedLogits.length; i += 1) {
+        expect(r.logits?.[i]).toBeCloseTo(expectedLogits[i] as number, 10);
+      }
     }
   });
 
@@ -216,7 +247,7 @@ describe("computePbo — statistical properties & diagnostics", () => {
     expect(result.degradation.meanOos).toBeGreaterThan(0);
 
     const compact = toOptimizationPbo(result);
-    expect(compact).toEqual({
+    expect(OptimizationPboSchema.parse(compact)).toEqual({
       metric: "sharpe",
       nCombinations: 12_870,
       nPartitions: 16,
@@ -242,16 +273,16 @@ describe("computePbo — statistical properties & diagnostics", () => {
   });
 
   it("reports high PBO and negative degradation slope on deliberately overfit trials", () => {
-    // Each trial has a strong positive spike in one partition and negative returns elsewhere,
-    // so whichever trial wins IS is guaranteed to lose OOS.
+    // Each trial has a larger spike in its own partition and proportionally worse losses outside it,
+    // so stronger IS winners suffer steeper OOS losses (negative OLS degradation slope).
     const partitions = 8;
     const block = 4;
     const periods = partitions * block;
     const matrix = Array.from({ length: partitions }, (_, trial) =>
       Array.from({ length: periods }, (__, period) => {
         const b = Math.floor(period / block);
-        if (b === trial) return 0.1 + (period % 2) * 0.005;
-        return -0.02 + (period % 2) * 0.005;
+        if (b === trial) return 0.08 + trial * 0.02 + (period % 2) * 0.005;
+        return -(0.02 + trial * 0.006) + (period % 2) * 0.005;
       })
     );
     const result = computePbo({
@@ -262,24 +293,51 @@ describe("computePbo — statistical properties & diagnostics", () => {
     expect(result.pbo).toBeGreaterThan(0.9);
     expect(result.probabilityOfLoss).toBeGreaterThan(0.9);
     expect(result.stochasticDominance.meanOosExcess).toBeLessThan(0);
+    expect(result.degradation.slope).not.toBeNull();
+    expect(result.degradation.slope as number).toBeLessThan(0);
+    expect(PboResultSchema.parse(result)).toEqual(result);
   });
 
-  it("computes OLS degradation regression accurately on linear IS/OOS relationship", () => {
-    // 2 trials, S=4, metric=mean. Varying block values give finite spread in IS and OOS.
-    const matrix = [
+  it("computes scale-invariant OLS degradation accurately across normal, tiny, huge, and overflow-slope scales", () => {
+    // Standard scale: Trial 0 always wins IS with sum(IS) + sum(OOS) = const => slope = -1, R^2 = 1.
+    const baseMatrix = [
       [0.01, 0.01, 0.04, 0.04, 0.02, 0.02, 0.06, 0.06],
       [-0.01, -0.01, -0.01, -0.01, -0.01, -0.01, -0.01, -0.01],
     ];
-    const result = computePbo({
+    const base = computePbo({
       metric: "mean",
       partitions: 4,
-      returns: matrix,
+      returns: baseMatrix,
     });
-    // Trial 0 always wins IS with sum(IS) + sum(OOS) = const => OOS = const - IS => slope = -1, R^2 = 1.
-    expect(result.degradation.finitePairs).toBe(6);
-    expect(result.degradation.slope).toBeCloseTo(-1, 10);
-    expect(result.degradation.rSquared).toBeCloseTo(1, 10);
-    expect(result.degradation.intercept).toBeCloseTo(0.065, 10);
+    expect(base.degradation.finitePairs).toBe(6);
+    expect(base.degradation.slope).toBeCloseTo(-1, 10);
+    expect(base.degradation.rSquared).toBeCloseTo(1, 10);
+    expect(base.degradation.intercept).toBeCloseTo(0.065, 10);
+
+    // Subnormal-product scale (1e-160) and overflow-product scale (1e80) must never leak NaN.
+    for (const scale of [1e-160, 1e80]) {
+      const scaled = baseMatrix.map((row) => row.map((v) => v * scale));
+      const r = computePbo({ metric: "mean", partitions: 4, returns: scaled });
+      expect(r.degradation.slope).toBeCloseTo(-1, 10);
+      expect(r.degradation.rSquared).toBeCloseTo(1, 10);
+      expect(PboResultSchema.parse(r)).toEqual(r);
+    }
+
+    // Extreme scaleY / scaleX ratio (> 1e308): rawSlope overflows to Infinity, so slope/intercept
+    // become null while rSquared stays finite in [0, 1] and passes PboResultSchema.
+    const overflowingSlope = [
+      [1e-200, 1e-200, -1e130, -1e130],
+      [-2e130, -2e130, 2e-200, 2e-200],
+    ];
+    const rOverflowSlope = computePbo({
+      metric: "mean",
+      partitions: 2,
+      returns: overflowingSlope,
+    });
+    expect(rOverflowSlope.degradation.slope).toBeNull();
+    expect(rOverflowSlope.degradation.intercept).toBeNull();
+    expect(rOverflowSlope.degradation.rSquared).toBeCloseTo(1, 10);
+    expect(PboResultSchema.parse(rOverflowSlope)).toEqual(rOverflowSlope);
   });
 
   it("handles zero-variance positive, negative, and zero return series cleanly", () => {
@@ -304,7 +362,8 @@ describe("computePbo — statistical properties & diagnostics", () => {
     expect(r.stochasticDominance.meanOosExcess).toBeNull();
     expect(r.stochasticDominance.outperformanceRate).toBe(1);
 
-    // 2 trials with +Inf and -Inf => even-N median is (+Inf + -Inf)/2 = NaN; handled without NaN leakage.
+    // Even-N (2 trials) with [+Inf, -Inf] and [+Inf, finite]: Trial 0 beats Trial 1 on every split,
+    // so outperformanceRate must be 1 (never 0 from (-Inf + +Inf)/2 NaN or +Inf > +Inf).
     const posAndNegConstant = [
       [0.01, 0.01, 0.01, 0.01],
       [-0.01, -0.01, -0.01, -0.01],
@@ -312,7 +371,15 @@ describe("computePbo — statistical properties & diagnostics", () => {
     const r2 = computePbo({ partitions: 2, returns: posAndNegConstant });
     expect(r2.pbo).toBe(0);
     expect(r2.stochasticDominance.finiteSplits).toBe(0);
-    expect(r2.stochasticDominance.outperformanceRate).toBe(0);
+    expect(r2.stochasticDominance.outperformanceRate).toBe(1);
+
+    const posInfAndFinite = [
+      [0.01, 0.01, 0.01, 0.01],
+      [0.005, 0.015, 0.005, 0.015],
+    ];
+    const rInfFin = computePbo({ partitions: 2, returns: posInfAndFinite });
+    expect(rInfFin.pbo).toBe(0);
+    expect(rInfFin.stochasticDominance.outperformanceRate).toBe(1);
 
     // Constant-negative winner loses OOS (probabilityOfLoss = 1) with -Inf Sharpe.
     const allNegConstant = [
@@ -322,8 +389,9 @@ describe("computePbo — statistical properties & diagnostics", () => {
     const rNeg = computePbo({ partitions: 2, returns: allNegConstant });
     expect(rNeg.probabilityOfLoss).toBe(1);
     expect(rNeg.pbo).toBe(1);
+    expect(rNeg.stochasticDominance.outperformanceRate).toBe(0);
 
-    // Identical constant-zero variance with constant finite IS/OOS gives sxx = 0 -> null slope.
+    // Identical constant finite IS/OOS gives scaleX = 0 -> null slope.
     const flatMean = [
       [0.02, 0.02, 0.02, 0.02],
       [0.01, 0.01, 0.01, 0.01],
@@ -348,7 +416,7 @@ describe("computePbo — statistical properties & diagnostics", () => {
       partitions: 2,
       returns: constantOosWinner,
     });
-    expect(rZeroSyy.degradation.slope).toBeCloseTo(0, 12);
+    expect(rZeroSyy.degradation.slope).toBe(0);
     expect(rZeroSyy.degradation.intercept).toBeCloseTo(0.01, 12);
     expect(rZeroSyy.degradation.rSquared).toBeNull();
 
@@ -382,8 +450,47 @@ describe("computePbo — statistical properties & diagnostics", () => {
   });
 });
 
-describe("computePbo & assessPbo — validation and error handling", () => {
-  it("rejects invalid matrices, partition counts, metrics, non-finite values, and work overflow", () => {
+describe("computePbo, assessPbo & Zod contracts — validation and error handling", () => {
+  it("parses boundary-validated PboInputSchema directly into computePbo and assessPbo under exactOptionalPropertyTypes", () => {
+    const parsed = PboInputSchema.parse({
+      partitions: 4,
+      returns: SMALL_MATRIX.map((row) => [...row]),
+    });
+    const computed = computePbo(parsed);
+    const assessed = assessPbo(parsed);
+    expect(PboResultSchema.parse(computed)).toEqual(computed);
+    expect(PboAssessmentSchema.parse(assessed)).toEqual(assessed);
+    expect(assessed.result).toEqual(computed);
+
+    // Reject odd or out-of-range partitions, too few trials, and non-finite numbers at schema boundary.
+    expect(() =>
+      PboInputSchema.parse({ partitions: 3, returns: SMALL_MATRIX })
+    ).toThrow();
+    expect(() =>
+      PboInputSchema.parse({ partitions: 18, returns: SMALL_MATRIX })
+    ).toThrow();
+    expect(() =>
+      PboInputSchema.parse({ returns: [SMALL_MATRIX[0]] })
+    ).toThrow();
+    expect(() =>
+      OptimizationPboSchema.parse({
+        metric: "sharpe",
+        nCombinations: 6,
+        nPartitions: 3,
+        nPeriodsUsed: 8,
+        nTrials: 3,
+        pbo: 0.2,
+      })
+    ).toThrow();
+    expect(() =>
+      TrialEquitySeriesSchema.parse({
+        equity: [{ equity: 100, t: "2025-01-01" }],
+        id: "",
+      })
+    ).toThrow();
+  });
+
+  it("rejects invalid matrices, partition counts, metrics, non-finite/extreme values, and work overflow", () => {
     expect(() => computePbo({ partitions: 7, returns: SMALL_MATRIX })).toThrow(
       PboInputError
     );
@@ -424,6 +531,16 @@ describe("computePbo & assessPbo — validation and error handling", () => {
         ],
       })
     ).toThrow(PboInputError);
+    // Extreme magnitude beyond MAX_PBO_RETURN_MAGNITUDE that would overflow float64 sums.
+    expect(() =>
+      computePbo({
+        partitions: 2,
+        returns: [
+          [MAX_PBO_RETURN_MAGNITUDE * 10, 0, 0, 0],
+          [0, 0, 0, 0],
+        ],
+      })
+    ).toThrow(PboInputError);
     expect(() =>
       computePbo({
         partitions: 8,
@@ -446,6 +563,7 @@ describe("computePbo & assessPbo — validation and error handling", () => {
 
   it("assessPbo returns structured result or reason without throwing", () => {
     const ok = assessPbo({ partitions: 4, returns: SMALL_MATRIX });
+    expect(PboAssessmentSchema.parse(ok)).toEqual(ok);
     expect(ok.reason).toBeNull();
     expect(ok.result?.pbo).toBe(0);
 
@@ -456,27 +574,37 @@ describe("computePbo & assessPbo — validation and error handling", () => {
         [0.02, 0.01],
       ],
     });
+    expect(PboAssessmentSchema.parse(bad)).toEqual(bad);
     expect(bad.result).toBeNull();
     expect(bad.reason).toContain("partition");
   });
 });
 
 describe("alignTrialReturns", () => {
-  it("aligns multiple equity curves onto common timestamps and feeds computePbo", () => {
+  it("aligns multiple equity curves by UTC epoch ms (matching YYYY-MM-DD and ISO UTC) and feeds computePbo", () => {
     const dates = Array.from(
       { length: 9 },
       (_, i) => `2025-01-${String(i + 1).padStart(2, "0")}`
     );
     const trialA = dates.map((t, i) => ({ equity: 100 * 1.01 ** i, t }));
+    // Trial B uses explicit UTC midnight timestamps for equivalent dates plus extra outer dates.
     const trialB = [
-      { equity: 99, t: "2024-12-31" },
-      ...dates.map((t, i) => ({ equity: 100 * (i % 2 === 0 ? 1.0 : 0.99), t })),
-      { equity: 105, t: "2025-01-20" },
+      { equity: 99, t: "2024-12-31T00:00:00Z" },
+      ...dates.map((t, i) => ({
+        equity: 100 * (i % 2 === 0 ? 1.0 : 0.99),
+        t: `${t}T00:00:00Z`,
+      })),
+      { equity: 105, t: "2025-01-20T00:00:00Z" },
     ];
-    const aligned = alignTrialReturns([
-      { equity: trialA, id: "trial-a" },
-      { equity: trialB, id: "trial-b" },
-    ]);
+    const parsedA = TrialEquitySeriesSchema.parse({
+      equity: trialA,
+      id: "trial-a",
+    });
+    const parsedB = TrialEquitySeriesSchema.parse({
+      equity: trialB,
+      id: "trial-b",
+    });
+    const aligned = alignTrialReturns([parsedA, parsedB]);
     expect(aligned.trialIds).toEqual(["trial-a", "trial-b"]);
     expect(aligned.dates).toEqual(dates.slice(1));
     expect(aligned.returns).toHaveLength(2);
@@ -487,7 +615,7 @@ describe("alignTrialReturns", () => {
     expect(pbo.pbo).toBe(0);
   });
 
-  it("rejects fewer than two trials, non-monotonic timestamps, non-positive equity, or insufficient overlap", () => {
+  it("rejects fewer than two trials, empty id, non-monotonic timestamps, non-positive equity, overflow returns, or insufficient overlap", () => {
     expect(() =>
       alignTrialReturns([
         {
@@ -496,6 +624,26 @@ describe("alignTrialReturns", () => {
             { equity: 101, t: "2025-01-02" },
           ],
           id: "only-one",
+        },
+      ])
+    ).toThrow(PboInputError);
+
+    // Empty trial id
+    expect(() =>
+      alignTrialReturns([
+        {
+          equity: [
+            { equity: 100, t: "2025-01-01" },
+            { equity: 101, t: "2025-01-02" },
+          ],
+          id: "   ",
+        },
+        {
+          equity: [
+            { equity: 100, t: "2025-01-01" },
+            { equity: 101, t: "2025-01-02" },
+          ],
+          id: "b",
         },
       ])
     ).toThrow(PboInputError);
@@ -547,6 +695,26 @@ describe("alignTrialReturns", () => {
           equity: [
             { equity: 100, t: "2025-01-02" },
             { equity: 101, t: "2025-01-02" },
+          ],
+          id: "a",
+        },
+        {
+          equity: [
+            { equity: 100, t: "2025-01-01" },
+            { equity: 101, t: "2025-01-02" },
+          ],
+          id: "b",
+        },
+      ])
+    ).toThrow(PboInputError);
+
+    // Extreme equity jump causing Infinity return ratio
+    expect(() =>
+      alignTrialReturns([
+        {
+          equity: [
+            { equity: 1e-308, t: "2025-01-01" },
+            { equity: 1e308, t: "2025-01-02" },
           ],
           id: "a",
         },
