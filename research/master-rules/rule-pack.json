@@ -1,12 +1,12 @@
 {
   "generatedFrom": "knowledge-bases/trading/_master-rules (clusters.json, conflicts.json, debates/, rules.jsonl, inventory.json)",
-  "clusters": 1307,
+  "clusters": 1309,
   "debates": 12,
   "counts": {
     "C": 124,
     "A": 127,
     "D": 455,
-    "B": 613
+    "B": 615
   },
   "method": "A = 3+ knowledge bases or a won debate, and fits our style. B = fits and needs no missing data. C = needs a missing feature or data feed. D = style conflict. Keyword and scope heuristics; research input only.",
   "kbTiers": {
@@ -19074,6 +19074,46 @@
           "recordId": "vince-quant:wisdom:8",
           "statement": "Do not assume post-earnings drift persists in large caps; since 2006 surprises have not predicted drift from day 2 to day 60.",
           "url": "https://www.instagram.com/p/Dce6XAOIZck/"
+        }
+      ]
+    },
+    {
+      "id": "C1308",
+      "cls": "B",
+      "title": "Rebalance diversified portfolios for lower-volatility compound growth",
+      "rule": "Rebalance diversified long-only portfolios to harvest the excess compound growth rate (half the gap between average asset variance and portfolio variance), recognizing rebalancing raises compound growth via lower volatility rather than generating trade alpha and will trail buy-and-hold when one asset runs far ahead.",
+      "kind": "risk",
+      "consensus": 1,
+      "target": "risk-allocator",
+      "debate": null,
+      "candidateHardGate": false,
+      "mode": "advisory",
+      "sources": [
+        {
+          "kb": "vince-quant",
+          "recordId": "vince-quant:risk:11",
+          "statement": "Rebalance diversified long-only portfolios to harvest the excess compound growth rate (half the gap between average asset variance and portfolio variance), recognizing rebalancing raises compound growth via lower volatility rather than generating trade alpha and will trail buy-and-hold when one ass…",
+          "url": "https://www.instagram.com/p/DgbaJTfopNp/"
+        }
+      ]
+    },
+    {
+      "id": "C1309",
+      "cls": "B",
+      "title": "Use single-trade stop-losses only when losses predict further losses",
+      "rule": "Do not apply single-trade stop-losses unless losses predict further losses (positive autocorrelation/momentum); on a random walk a stop costs edge over cash times the fraction of time spent out of the market, and in mean-reverting markets it costs even more while shrinking worst-tail trades.",
+      "kind": "exit",
+      "consensus": 1,
+      "target": "alert-stop-rules",
+      "debate": null,
+      "candidateHardGate": false,
+      "mode": "advisory",
+      "sources": [
+        {
+          "kb": "vince-quant",
+          "recordId": "vince-quant:exit:2",
+          "statement": "Do not apply single-trade stop-losses unless losses predict further losses (positive autocorrelation/momentum); on a random walk a stop costs edge over cash times the fraction of time spent out of the market, and in mean-reverting markets it costs even more while shrinking worst-tail trades.",
+          "url": "https://www.instagram.com/p/DgOfANyozkY/"
         }
       ]
     },
