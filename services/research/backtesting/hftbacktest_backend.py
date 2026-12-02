@@ -15,6 +15,7 @@ import importlib.metadata
 import json
 import math
 import time
+import tracemalloc
 from dataclasses import dataclass
 from typing import Any
 
@@ -89,7 +90,6 @@ def _modules() -> dict[str, Any]:
 def _to_event_array(feed: L2Feed, m: dict[str, Any]) -> Any:
     hbt = m["hbt"]
     np = m["np"]
-    ev_arr = np.zeros(len(feed.events), dtype=m["types"].event_dtype)
 
     kind_flags = {
         "depth_snapshot": hbt.DEPTH_SNAPSHOT_EVENT,
@@ -104,18 +104,26 @@ def _to_event_array(feed: L2Feed, m: dict[str, Any]) -> Any:
     }
     base_flags = hbt.EXCH_EVENT | hbt.LOCAL_EVENT
 
-    for i, ev in enumerate(feed.events):
+    rows: list[tuple[int, int, int, float, float, int, int, float]] = []
+    for ev in feed.events:
+        if ev.kind == "depth_clear":
+            if ev.side == "none":
+                # Clear both sides cleanly (buy clears >= -inf; sell clears <= +inf).
+                rows.append((base_flags | hbt.DEPTH_CLEAR_EVENT | hbt.BUY_EVENT, ev.exch_ts_ns, ev.local_ts_ns, -math.inf, 0.0, ev.order_id, 0, 0.0))
+                rows.append((base_flags | hbt.DEPTH_CLEAR_EVENT | hbt.SELL_EVENT, ev.exch_ts_ns, ev.local_ts_ns, math.inf, 0.0, ev.order_id, 0, 0.0))
+            elif ev.side == "sell":
+                clear_px = math.inf if ev.price == 0.0 else ev.price
+                rows.append((base_flags | hbt.DEPTH_CLEAR_EVENT | hbt.SELL_EVENT, ev.exch_ts_ns, ev.local_ts_ns, clear_px, 0.0, ev.order_id, 0, 0.0))
+            else:
+                clear_px = -math.inf if ev.price == 0.0 else ev.price
+                rows.append((base_flags | hbt.DEPTH_CLEAR_EVENT | hbt.BUY_EVENT, ev.exch_ts_ns, ev.local_ts_ns, clear_px, 0.0, ev.order_id, 0, 0.0))
+            continue
         flags = base_flags | kind_flags[ev.kind] | side_flags[ev.side]
-        ev_arr[i] = (
-            flags,
-            ev.exch_ts_ns,
-            ev.local_ts_ns,
-            ev.price,
-            ev.qty,
-            ev.order_id,
-            0,
-            0.0,
-        )
+        rows.append((flags, ev.exch_ts_ns, ev.local_ts_ns, ev.price, ev.qty, ev.order_id, 0, 0.0))
+
+    ev_arr = np.zeros(len(rows), dtype=m["types"].event_dtype)
+    for i, row in enumerate(rows):
+        ev_arr[i] = row
     return ev_arr
 
 
@@ -426,20 +434,30 @@ class HftBacktestSimulationEngine:
 
         t_wall_0 = time.monotonic()
         t_cpu_0 = time.process_time()
-        report = self._fill_model.simulate_fills(
-            FillSimulationRequest(
-                instrument=self._instrument,
-                feed=feed,
-                intents=self._intents,
-                latency=self._latency,
-                queue_model=self._queue_model,
-                fees=self._fees,
-                partial_fills=self._partial_fills,
+        was_tracing = tracemalloc.is_tracing()
+        if not was_tracing:
+            tracemalloc.start()
+        else:
+            tracemalloc.reset_peak()
+        try:
+            report = self._fill_model.simulate_fills(
+                FillSimulationRequest(
+                    instrument=self._instrument,
+                    feed=feed,
+                    intents=self._intents,
+                    latency=self._latency,
+                    queue_model=self._queue_model,
+                    fees=self._fees,
+                    partial_fills=self._partial_fills,
+                )
             )
-        )
+            _, peak_traced = tracemalloc.get_traced_memory()
+        finally:
+            if not was_tracing:
+                tracemalloc.stop()
         wall_ms = max(0, int((time.monotonic() - t_wall_0) * 1000))
         cpu_ms = max(0, int((time.process_time() - t_cpu_0) * 1000))
-
+        measured_peak_bytes = max(int(peak_traced), len(ds.content_bytes))
         # Canonical exact-decimal strings matching BacktestPlanner AcceptanceCriterion._decimal.
         def _canonical_decimal(value: float) -> str:
             text = f"{value:.6f}".rstrip("0").rstrip(".")
@@ -518,7 +536,7 @@ class HftBacktestSimulationEngine:
             execution_authority_used=False,
             input_bytes=len(ds.content_bytes),
             events_processed=len(feed.events),
-            peak_memory_bytes=min(plan.request.budget.maximum_memory_bytes, max(len(ds.content_bytes) * 4, 1024)),
+            peak_memory_bytes=measured_peak_bytes,
             cpu_ms=cpu_ms,
             wall_ms=wall_ms,
             isolation_evidence_id=isolation_evidence_id,

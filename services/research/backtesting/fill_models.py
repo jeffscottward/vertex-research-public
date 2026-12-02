@@ -113,6 +113,8 @@ class FillOrderIntent:
             raise ValueError(f"order_type must be 'limit' or 'market', got {self.order_type!r}")
         if self.time_in_force not in VALID_TIFS:
             raise ValueError(f"unsupported time_in_force: {self.time_in_force!r}")
+        if self.order_type == "market" and self.time_in_force == "gtx":
+            raise ValueError("market orders cannot use post-only time_in_force 'gtx'")
         if isinstance(self.qty, bool) or not isinstance(self.qty, (int, float)) or not math.isfinite(self.qty) or self.qty <= 0:
             raise ValueError("qty must be a positive finite number")
         object.__setattr__(self, "qty", float(self.qty))
@@ -438,6 +440,8 @@ class TopOfBookReferenceFillModel:
             )
 
             filled_qty = 0.0
+            taker_qty = 0.0
+            maker_qty = 0.0
             avg_px: float | None = None
             fill_exch_ts: int | None = None
             status: FillStatus = "open"
@@ -452,11 +456,12 @@ class TopOfBookReferenceFillModel:
                     status = "expired"
                 elif fqty > 0:
                     filled_qty = fqty
+                    taker_qty = fqty
                     avg_px = fpx
                     fill_exch_ts = arrival_ns
                     if fqty >= intent.qty:
                         status = "filled"
-                    elif intent.time_in_force == "ioc":
+                    elif intent.time_in_force == "ioc" or intent.order_type == "market":
                         status = "expired"
                     else:
                         status = "partially_filled"
@@ -466,7 +471,7 @@ class TopOfBookReferenceFillModel:
                 status = "expired"
 
             # If resting passive limit order, scan forward for zero-queue touch/cross until cancel_ts.
-            if status in ("open", "partially_filled") and filled_qty < intent.qty:
+            if intent.order_type == "limit" and status in ("open", "partially_filled") and filled_qty < intent.qty:
                 cancel_exch_ns = (
                     intent.submit_ts_ns + intent.cancel_after_ns + request.latency.entry_latency_ns
                     if intent.cancel_after_ns is not None
@@ -493,6 +498,7 @@ class TopOfBookReferenceFillModel:
                         rem = intent.qty - filled_qty
                         prev_notional = (avg_px or 0.0) * filled_qty
                         filled_qty = intent.qty
+                        maker_qty += rem
                         avg_px = (prev_notional + rem * intent.limit_price) / filled_qty
                         fill_exch_ts = ev.exch_ts_ns
                         status = "filled"
@@ -502,10 +508,11 @@ class TopOfBookReferenceFillModel:
                     if cancel_exch_ns is not None and status == "open":
                         status = "canceled"
 
-            fee_rate = (
-                request.fees.maker_per_contract_usd if maker else request.fees.taker_per_contract_usd
+            fee_usd = round(
+                taker_qty * request.fees.taker_per_contract_usd
+                + maker_qty * request.fees.maker_per_contract_usd,
+                6,
             )
-            fee_usd = round(filled_qty * fee_rate, 6)
             slip = compute_slippage_ticks(
                 side=intent.side,
                 fill_price=avg_px,

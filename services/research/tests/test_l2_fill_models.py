@@ -9,10 +9,11 @@ from __future__ import annotations
 import csv
 import importlib.metadata
 import json
+import os
+import subprocess
 import sys
 from datetime import date
 from pathlib import Path
-
 import pytest
 
 from backtesting import hftbacktest_backend
@@ -77,10 +78,25 @@ def _sample_es_feed(base_ns: int = 1_700_000_000_000_000_000) -> L2Feed:
 
 
 def test_importing_backtesting_does_not_import_hftbacktest():
-    # Importing the pure-Python backtesting package must never pull in hftbacktest.
-    assert "hftbacktest" not in sys.modules or hasattr(hftbacktest_backend, "HFTBACKTEST_VERSION")
-    assert hftbacktest_backend.HFTBACKTEST_VERSION == "2.4.4"
-
+    # Verify in a fresh subprocess that importing backtesting & hftbacktest_backend
+    # never eagerly pulls in hftbacktest or numpy (even when installed in the venv).
+    research_root = str(Path(__file__).resolve().parents[1])
+    env = {**os.environ, "PYTHONPATH": research_root}
+    out = subprocess.check_output(
+        [
+            sys.executable,
+            "-c",
+            (
+                "import sys, backtesting, backtesting.hftbacktest_backend as hb; "
+                "assert 'hftbacktest' not in sys.modules; "
+                "assert 'numpy' not in sys.modules; "
+                "print(hb.HFTBACKTEST_VERSION)"
+            ),
+        ],
+        env=env,
+        text=True,
+    ).strip()
+    assert out == "2.4.4"
 
 def test_cme_futures_specs_match_contract_geometry():
     assert CME_FUTURES_SPECS["ES"] == InstrumentSpec("ES", 0.25, 1.0, 50.0)
@@ -346,7 +362,9 @@ def test_study_runner_l2_fill_check_hooks(tmp_path: Path):
     from strategies import noise_band_futures_run as nb_run
     from strategies.order_flow_amt import study as amt_study
 
-    tr_nb = FuturesTrade(date(2026, 3, 16), 1, 30, 20000.0, 60, 20010.0, "stop", 10.0, 18.0)
+    # QQQ-proxy trade ($500.00 -> $500.25) with scale k=40.0 -> MNQ ($20,000.00 -> $20,010.00)
+    tr_nb = FuturesTrade(date(2026, 3, 16), 1, 30, 500.0, 60, 500.25, "stop", 10.0, 18.0)
+    tr_out_of_window = FuturesTrade(date(2025, 1, 2), 1, 30, 480.0, 60, 481.0, "close", 40.0, 78.0)
     gap = nb_run.l2_fill_check([tr_nb], l2_feed_path=None, symbol="MNQ", fill_backend="reference")
     assert gap["status"] == "data_gap"
     assert gap["symbol"] == "MNQ"
@@ -361,19 +379,192 @@ def test_study_runner_l2_fill_check_hooks(tmp_path: Path):
         events=(
             BookEvent("depth_snapshot", "buy", entry_ns - 1_000_000_000, entry_ns - 1_000_000_000, 19999.75, 5.0),
             BookEvent("depth_snapshot", "sell", entry_ns - 1_000_000_000, entry_ns - 1_000_000_000, 20000.25, 5.0),
-            BookEvent("trade", "buy", entry_ns + 5_000_000, entry_ns + 5_000_000, 20000.25, 1.0),
+            BookEvent("trade", "buy", entry_ns + 50_000_000, entry_ns + 50_000_000, 20000.00, 1.0),
             BookEvent("depth_update", "buy", exit_ns - 1_000_000_000, exit_ns - 1_000_000_000, 20009.75, 5.0),
             BookEvent("depth_update", "sell", exit_ns - 1_000_000_000, exit_ns - 1_000_000_000, 20010.00, 5.0),
-            BookEvent("trade", "sell", exit_ns + 5_000_000, exit_ns + 5_000_000, 20009.75, 1.0),
+            BookEvent("trade", "sell", exit_ns + 50_000_000, exit_ns + 50_000_000, 20009.75, 1.0),
         ),
     )
     l2_path = tmp_path / "mnq.jsonl"
     l2_path.write_text("\n".join(json.dumps(ev.to_dict()) for ev in feed.events) + "\n")
-    evaluated = nb_run.l2_fill_check([tr_nb], l2_feed_path=str(l2_path), symbol="MNQ", fill_backend="reference")
-    assert evaluated["status"] == "evaluated"
-    assert evaluated["l2_net_usd"] == pytest.approx(17.0)  # 9.5 pts * $2 - $2 fee
 
-    tr_amt = AmtTrade("QQQ", "2026-03-16", "A", 1, 5, 6, 12, 20000.0, 20010.0, 19990.0, 20010.0, 10.0, 10.0, "target")
-    amt_gap = amt_study.l2_fill_check({"QQQ": {"A": [tr_amt]}}, {}, fill_model=TopOfBookReferenceFillModel())
-    assert amt_gap["QQQ"]["A"]["status"] == "data_gap"
-    assert amt_gap["QQQ"]["A"]["symbol"] == "NQ"
+    # Window slicing + QQQ->MNQ price scaling works in both marketable and passive_entry modes
+    evaluated = nb_run.l2_fill_check(
+        [tr_out_of_window, tr_nb],
+        l2_feed_path=str(l2_path),
+        symbol="MNQ",
+        fill_backend="reference",
+        execution_mode="passive_entry",
+        scales_by_day={date(2026, 3, 16): 40.0, date(2025, 1, 2): 40.0},
+    )
+    assert evaluated["status"] == "evaluated"
+    assert evaluated["total_study_trades"] == 2
+    assert evaluated["covered_trades"] == 1
+    # Passive entry at 500.0 * 40 = 20000.00 filled via trade print, exited at 20009.75 -> 9.75 pts * $2 - $2 = $17.5
+    assert evaluated["l2_net_usd"] == pytest.approx(17.5)
+
+    # order_flow_amt: unscaled ETF proxy QQQ fails closed with etf_to_futures_price_scale_required
+    tr_amt_etf = AmtTrade("QQQ", "2026-03-16", "A", 1, 5, 6, 12, 500.0, 500.25, 499.75, 500.25, 0.25, 0.25, "target")
+    amt_unscaled = amt_study.l2_fill_check({"QQQ": {"A": [tr_amt_etf]}}, {"NQ": feed}, fill_model=TopOfBookReferenceFillModel())
+    assert amt_unscaled["QQQ"]["A"]["status"] == "data_gap"
+    assert "etf_to_futures_price_scale_required" in amt_unscaled["QQQ"]["A"]["qualification"]["reasons"]
+
+    # With explicit price_scales (QQQ * 40 -> NQ) and matching NQ feed, evaluates apples-to-apples
+    nq_feed = L2Feed("synthetic-nq", "NQ", feed.events, is_synthetic=True)
+    amt_scaled = amt_study.l2_fill_check(
+        {"QQQ": {"A": [tr_amt_etf]}},
+        {"NQ": nq_feed},
+        fill_model=TopOfBookReferenceFillModel(),
+        price_scales={"QQQ": 40.0},
+    )
+    assert amt_scaled["QQQ"]["A"]["status"] == "evaluated"
+    assert amt_scaled["QQQ"]["A"]["bar_net_usd"] == pytest.approx(198.0)
+
+
+def test_loader_and_deserialization_strict_type_checks(tmp_path: Path):
+    # FlowMinute JSONL rejected explicitly
+    flow_jsonl = tmp_path / "flow.jsonl"
+    flow_jsonl.write_text(json.dumps({"symbol": "ES", "minute_ms": 60000, "delta": 5.0, "covered_seconds": 60}) + "\n")
+    with pytest.raises(L2DataGapError) as exc_flow:
+        load_l2_jsonl(flow_jsonl, symbol="ES")
+    assert "l2_flow_minute_rejected" in exc_flow.value.reasons
+
+    # Truncated CSV row raises L2DataGapError (not AttributeError)
+    trunc_csv = tmp_path / "trunc.csv"
+    trunc_csv.write_text("kind,side,exch_ts_ns,local_ts_ns,price,qty\ntrade,buy,100\n")
+    with pytest.raises(L2DataGapError) as exc_trunc:
+        load_l2_csv(trunc_csv, symbol="ES")
+    assert "l2_row_invalid" in exc_trunc.value.reasons
+
+    # BookEvent.from_dict rejects bools and non-integer timestamps; accepts order_id=None
+    with pytest.raises(ValueError, match="exch_ts_ns must be an integer"):
+        BookEvent.from_dict({"kind": "trade", "side": "buy", "exch_ts_ns": True, "local_ts_ns": 100, "price": 5000.0, "qty": 1.0})
+    with pytest.raises(ValueError, match="local_ts_ns must be an integer"):
+        BookEvent.from_dict({"kind": "trade", "side": "buy", "exch_ts_ns": 100, "local_ts_ns": 100.9, "price": 5000.0, "qty": 1.0})
+    with pytest.raises(ValueError, match="price must be a number"):
+        BookEvent.from_dict({"kind": "trade", "side": "buy", "exch_ts_ns": 100, "local_ts_ns": 100, "price": True, "qty": 1.0})
+    ev_none_oid = BookEvent.from_dict({"kind": "trade", "side": "buy", "exch_ts_ns": 100, "local_ts_ns": 100, "price": 5000.0, "qty": 1.0, "order_id": None})
+    assert ev_none_oid.order_id == 0
+
+    # L2Feed.from_canonical_bytes rejects non-string source_id/symbol and non-bool is_synthetic
+    bad_raw = json.dumps({
+        "format": L2_FEED_FORMAT,
+        "source_id": None,
+        "symbol": "ES",
+        "is_synthetic": "false",
+        "events": [{"kind": "trade", "side": "buy", "exch_ts_ns": 100, "local_ts_ns": 100, "price": 5000.0, "qty": 1.0}],
+    }).encode()
+    with pytest.raises(ValueError, match="source_id and symbol must be strings"):
+        L2Feed.from_canonical_bytes(bad_raw)
+
+
+def test_tob_reference_market_gtc_and_mixed_taker_maker_fees():
+    es = CME_FUTURES_SPECS["ES"]
+    t0 = 1_700_000_000_000_000_000
+    # Reject market + gtx
+    with pytest.raises(ValueError, match="market orders cannot use post-only"):
+        FillOrderIntent(1, "buy", "market", "gtx", 1.0, 5000.25, t0 + 1_000_000)
+
+    # Thin bid (2 lots @ 5000.00): sell market GTC for 5 must expire unfilled 3 (not rest at 0.0!)
+    thin_feed = L2Feed(
+        "thin",
+        "ES",
+        is_synthetic=True,
+        events=(
+            BookEvent("depth_snapshot", "buy", t0, t0, 5000.00, 2.0),
+            BookEvent("depth_snapshot", "sell", t0, t0, 5000.25, 2.0),
+            BookEvent("trade", "sell", t0 + 50_000_000, t0 + 50_000_000, 5000.25, 3.0),
+            BookEvent("trade", "buy", t0 + 100_000_000, t0 + 100_000_000, 5000.00, 1.0),
+        ),
+    )
+    model = TopOfBookReferenceFillModel()
+    rep_mkt = model.simulate_fills(
+        FillSimulationRequest(
+            es,
+            thin_feed,
+            (FillOrderIntent(1, "sell", "market", "gtc", 5.0, 0.0, t0 + 1_000_000),),
+            latency=ZERO_LATENCY,
+            fees=FeeSchedule(0.5, 2.0),
+        )
+    )
+    assert rep_mkt.fills[0].status == "expired"
+    assert rep_mkt.fills[0].filled_qty == pytest.approx(2.0)
+    assert rep_mkt.fills[0].avg_fill_price == pytest.approx(5000.00)
+    assert rep_mkt.fills[0].fee_usd == pytest.approx(4.0)
+
+    # Mixed taker (2 @ 5000.25) + maker (3 @ 5000.25) limit GTC: exact split fee = 2*2.0 + 3*0.5 = 5.50
+    rep_mix = model.simulate_fills(
+        FillSimulationRequest(
+            es,
+            thin_feed,
+            (FillOrderIntent(2, "buy", "limit", "gtc", 5.0, 5000.25, t0 + 1_000_000),),
+            latency=ZERO_LATENCY,
+            fees=FeeSchedule(0.5, 2.0),
+        )
+    )
+    assert rep_mix.fills[0].status == "filled"
+    assert rep_mix.fills[0].filled_qty == pytest.approx(5.0)
+    assert rep_mix.fills[0].fee_usd == pytest.approx(5.5)
+
+
+def test_two_pass_causal_missed_entry_no_phantom_exit_and_unclosed_partial_exit():
+    es = CME_FUTURES_SPECS["ES"]
+    entry_ns = session_minute_to_utc_ns(date(2026, 3, 16), 30)
+    exit_ns = session_minute_to_utc_ns(date(2026, 3, 16), 60)
+
+    # Passive buy at 4990.00 never trades before exit_ns, then trades 5s AFTER exit_ns -> must be missed, no phantom exit!
+    late_feed = L2Feed(
+        "late-fill",
+        "ES",
+        is_synthetic=True,
+        events=(
+            BookEvent("depth_snapshot", "buy", entry_ns - 1_000_000_000, entry_ns - 1_000_000_000, 4999.75, 10.0),
+            BookEvent("depth_snapshot", "sell", entry_ns - 1_000_000_000, entry_ns - 1_000_000_000, 5000.00, 10.0),
+            BookEvent("trade", "buy", entry_ns + 5_000_000, entry_ns + 5_000_000, 5000.00, 1.0),
+            BookEvent("trade", "sell", exit_ns + 5_000_000_000, exit_ns + 5_000_000_000, 4990.00, 5.0),
+        ),
+    )
+    tr = FuturesTrade(date(2026, 3, 16), 1, 30, 4990.0, 60, 5000.0, "close", 10.0, 498.0)
+    ev_miss = evaluate_noise_band_fills(
+        [tr],
+        instrument=es,
+        feed=late_feed,
+        fill_model=TopOfBookReferenceFillModel(),
+        execution_mode="passive_entry",
+        latency=ZERO_LATENCY,
+    )
+    assert ev_miss.missed_entries == 1
+    assert ev_miss.paired_trades[0].exit_fill is None
+    assert ev_miss.fill_rate == 0.0
+    assert ev_miss.total_fees_usd == 0.0
+    assert ev_miss.mean_slippage_ticks is None
+    assert ev_miss.l2_net_usd == 0.0
+
+    # Partial exit fill (entered 5 contracts, only 2 bid available at exit) -> unclosed_exit=True, l2_net_usd=None
+    thin_exit_feed = L2Feed(
+        "thin-exit",
+        "ES",
+        is_synthetic=True,
+        events=(
+            BookEvent("depth_snapshot", "buy", entry_ns - 1_000_000_000, entry_ns - 1_000_000_000, 4999.75, 10.0),
+            BookEvent("depth_snapshot", "sell", entry_ns - 1_000_000_000, entry_ns - 1_000_000_000, 5000.00, 10.0),
+            BookEvent("trade", "buy", entry_ns + 5_000_000, entry_ns + 5_000_000, 5000.00, 1.0),
+            BookEvent("depth_update", "buy", exit_ns - 1_000_000_000, exit_ns - 1_000_000_000, 4999.75, 2.0),
+            BookEvent("trade", "sell", exit_ns + 5_000_000, exit_ns + 5_000_000, 4999.75, 1.0),
+        ),
+    )
+    ev_unclosed = evaluate_noise_band_fills(
+        [tr],
+        instrument=es,
+        feed=thin_exit_feed,
+        fill_model=TopOfBookReferenceFillModel(),
+        contracts=5.0,
+        bar_contracts=1.0,
+        latency=ZERO_LATENCY,
+    )
+    assert ev_unclosed.unclosed_exits == 1
+    assert ev_unclosed.paired_trades[0].unclosed_exit is True
+    assert ev_unclosed.l2_net_usd is None
+    assert ev_unclosed.delta_usd is None
+    # Bar net USD scaled by contracts / bar_contracts (5 / 1)
+    assert ev_unclosed.bar_net_usd == pytest.approx(498.0 * 5.0)

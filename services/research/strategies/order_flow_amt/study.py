@@ -264,19 +264,53 @@ def l2_fill_check(
     *,
     fill_model: object | None = None,
     execution_mode: str = "marketable",
+    price_scales: Mapping[str, float] | None = None,
 ) -> dict:
-    """Optional L2 queue/latency fill check for AMT intraday trades; reports data_gap without L2 data."""
+    """Optional L2 queue/latency fill check for AMT intraday trades; reports data_gap without L2 data.
+
+    Direct futures symbols (``ES``, ``MES``, ``NQ``, ``MNQ``) evaluate at scale 1.0. ETF proxies
+    (``SPY`` -> ``ES``, ``QQQ`` -> ``NQ``) require an explicit positive multiplier in
+    ``price_scales[symbol]`` so ETF prices are never placed unscaled into a futures L2 book;
+    without it, this function fails closed with ``status="data_gap"``.
+    """
     from backtesting.futures_fills import evaluate_amt_fills
-    from backtesting.l2_feed import CME_FUTURES_SPECS
+    from backtesting.l2_feed import CME_FUTURES_SPECS, L2FeedQualification, describe_l2_data_gap
 
     feeds = l2_feeds or {}
+    scales_map = price_scales or {}
+    proxy_map = {"SPY": "ES", "QQQ": "NQ"}
     out: dict[str, dict] = {}
     for symbol, by_rule in sorted(trades.items()):
-        futures_symbol = {"SPY": "ES", "QQQ": "NQ"}.get(symbol, symbol)
+        is_proxy = symbol in proxy_map
+        futures_symbol = proxy_map.get(symbol, symbol)
         if futures_symbol not in CME_FUTURES_SPECS:
             continue
         instrument = CME_FUTURES_SPECS[futures_symbol]
         feed = feeds.get(futures_symbol) or feeds.get(symbol)
+        if is_proxy and symbol not in scales_map:
+            qual = L2FeedQualification(
+                status="data_gap",
+                symbol=instrument.symbol,
+                reasons=("etf_to_futures_price_scale_required",),
+            )
+            out[symbol] = {
+                rule: {
+                    "study_id": "order_flow_amt",
+                    "status": "data_gap",
+                    "symbol": instrument.symbol,
+                    "execution_mode": execution_mode,
+                    "trade_count": len(rule_trades),
+                    "bar_net_usd": None,
+                    "l2_net_usd": None,
+                    "delta_usd": None,
+                    "qualification": qual.to_dict(),
+                    "gap_summary": describe_l2_data_gap(instrument.symbol),
+                    "execution_authorized": False,
+                }
+                for rule, rule_trades in sorted(by_rule.items())
+            }
+            continue
+        scale = float(scales_map[symbol]) if is_proxy else 1.0
         out[symbol] = {
             rule: evaluate_amt_fills(
                 rule_trades,
@@ -284,6 +318,7 @@ def l2_fill_check(
                 feed=feed,  # type: ignore[arg-type]
                 fill_model=fill_model,  # type: ignore[arg-type]
                 execution_mode=execution_mode,  # type: ignore[arg-type]
+                price_scales=[scale] * len(rule_trades),
             ).to_dict()
             for rule, rule_trades in sorted(by_rule.items())
         }
@@ -294,7 +329,8 @@ def run(sessions: Mapping[str, Sequence[Session]], markets: Mapping[str, Market]
         flow: Mapping[str, Mapping[int, FlowMinute]] | None, *, nautilus: bool = True,
         ex_dates: Mapping[str, frozenset[str]] | None = None,
         l2_feeds: Mapping[str, object] | None = None,
-        fill_model: object | None = None) -> dict:
+        fill_model: object | None = None,
+        l2_price_scales: Mapping[str, float] | None = None) -> dict:
     ex_dates = ex_dates or {}
     trades = {symbol: rules.trades(symbol, symbol_sessions, ex_dates=ex_dates.get(symbol, frozenset()))
               for symbol, symbol_sessions in sessions.items()}
@@ -411,5 +447,7 @@ def run(sessions: Mapping[str, Sequence[Session]], markets: Mapping[str, Market]
         "timeExit": f"bar {TIME_EXIT} close (15:45 New York)",
     }
     if l2_feeds is not None:
-        result["l2FillCheck"] = l2_fill_check(history_trades, l2_feeds, fill_model=fill_model)
+        result["l2FillCheck"] = l2_fill_check(
+            history_trades, l2_feeds, fill_model=fill_model, price_scales=l2_price_scales
+        )
     return result

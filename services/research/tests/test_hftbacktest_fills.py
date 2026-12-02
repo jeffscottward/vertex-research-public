@@ -80,7 +80,6 @@ def no_network(monkeypatch):
 
     monkeypatch.setattr(socket.socket, "connect", refuse)
     monkeypatch.setattr(socket.socket, "connect_ex", refuse)
-    monkeypatch.setattr(socket.create_connection, "create_connection", refuse, raising=False)
     monkeypatch.setattr(socket, "create_connection", refuse)
     monkeypatch.setattr(socket, "getaddrinfo", refuse)
 
@@ -594,3 +593,111 @@ def test_hftbacktest_simulation_engine_through_backtest_planner():
     assert econ["metricScope"] == "out-of-sample"
     assert econ["metrics"]["fill_rate"] == "1"
     assert econ["metrics"]["mean_slippage_ticks"] == "1"
+    assert completion.output.sandbox.peak_memory_bytes >= len(content_bytes)
+
+    # 4. Tiny memory budget fails closed in BacktestPlanner because peak_memory_bytes is unclamped
+    tiny_budget = ResourceBudget(
+        maximum_input_bytes=2_000_000,
+        maximum_events=10_000,
+        maximum_folds=4,
+        maximum_trials=10,
+        maximum_candidates=10,
+        maximum_memory_bytes=1,
+        maximum_cpu_ms=30_000,
+        maximum_wall_ms=30_000,
+    )
+    tiny_req = BacktestRequest(
+        codec.encode(spec),
+        codec.encode(run),
+        (DatasetInput(manifest_bytes, content_bytes, L2_FEED_FORMAT, len(feed.events)),),
+        (codec.encode(evidence),),
+        lineage,
+        tiny_budget,
+        planned_at,
+    )
+    tiny_plan = planner.plan(tiny_req)
+    assert tiny_plan.status == "ready"
+    tiny_completion = planner.simulate(tiny_plan, as_of=as_of)
+    assert tiny_completion.realism_qualified is False
+    assert "sandbox-enforcement-not-qualified" in tiny_completion.reasons
+
+def test_depth_clear_sell_and_both_sides_parity_with_reference():
+    es = CME_FUTURES_SPECS["ES"]
+    t0 = 1_700_000_000_000_000_000
+    feed_sell_clear = L2Feed(
+        "clear-sell",
+        "ES",
+        is_synthetic=True,
+        events=(
+            BookEvent("depth_snapshot", "buy", t0, t0, 5000.00, 10.0),
+            BookEvent("depth_snapshot", "sell", t0, t0, 5000.25, 10.0),
+            BookEvent("depth_clear", "sell", t0 + 10_000_000, t0 + 10_000_000, 0.0, 0.0),
+            BookEvent("depth_update", "sell", t0 + 15_000_000, t0 + 15_000_000, 5010.00, 5.0),
+            BookEvent("trade", "buy", t0 + 50_000_000, t0 + 50_000_000, 5010.00, 1.0),
+        ),
+    )
+    req = FillSimulationRequest(
+        es,
+        feed_sell_clear,
+        (FillOrderIntent(1, "buy", "market", "ioc", 1.0, 5010.00, t0 + 20_000_000),),
+        latency=ZERO_LATENCY,
+    )
+    rep_hft = HftBacktestFillModel().simulate_fills(req)
+    rep_ref = TopOfBookReferenceFillModel().simulate_fills(req)
+    assert rep_hft.fills[0].avg_fill_price == pytest.approx(5010.00)
+    assert rep_ref.fills[0].avg_fill_price == pytest.approx(5010.00)
+
+    feed_both_clear = L2Feed(
+        "clear-both",
+        "ES",
+        is_synthetic=True,
+        events=(
+            BookEvent("depth_snapshot", "buy", t0, t0, 5000.00, 10.0),
+            BookEvent("depth_snapshot", "sell", t0, t0, 5000.25, 10.0),
+            BookEvent("depth_clear", "none", t0 + 10_000_000, t0 + 10_000_000, 0.0, 0.0),
+            BookEvent("depth_update", "buy", t0 + 15_000_000, t0 + 15_000_000, 4990.00, 5.0),
+            BookEvent("depth_update", "sell", t0 + 15_000_000, t0 + 15_000_000, 5010.00, 5.0),
+            BookEvent("trade", "sell", t0 + 50_000_000, t0 + 50_000_000, 4990.00, 1.0),
+        ),
+    )
+    req_sell = FillSimulationRequest(
+        es,
+        feed_both_clear,
+        (FillOrderIntent(1, "sell", "market", "ioc", 1.0, 4990.00, t0 + 20_000_000),),
+        latency=ZERO_LATENCY,
+    )
+    assert HftBacktestFillModel().simulate_fills(req_sell).fills[0].avg_fill_price == pytest.approx(4990.00)
+    assert TopOfBookReferenceFillModel().simulate_fills(req_sell).fills[0].avg_fill_price == pytest.approx(4990.00)
+
+
+def test_hftbacktest_passive_entry_missed_produces_no_phantom_exit():
+    es = CME_FUTURES_SPECS["ES"]
+    entry_ns = session_minute_to_utc_ns(date(2026, 3, 16), 30)
+    exit_ns = session_minute_to_utc_ns(date(2026, 3, 16), 60)
+    feed = L2Feed(
+        "es-passive-miss",
+        "ES",
+        is_synthetic=True,
+        events=(
+            BookEvent("depth_snapshot", "buy", entry_ns - 1_000_000_000, entry_ns - 1_000_000_000, 5000.00, 10.0),
+            BookEvent("depth_snapshot", "sell", entry_ns - 1_000_000_000, entry_ns - 1_000_000_000, 5000.25, 10.0),
+            # Only 4 of 10 ahead trade before exit_ns -> risk_adverse misses; 20 trade 5s AFTER exit_ns -> already canceled!
+            BookEvent("trade", "sell", entry_ns + 500_000_000, entry_ns + 500_000_000, 5000.00, 4.0),
+            BookEvent("trade", "sell", exit_ns + 5_000_000_000, exit_ns + 5_000_000_000, 5000.00, 20.0),
+        ),
+    )
+    tr = FuturesTrade(date(2026, 3, 16), 1, 30, 5000.0, 60, 5010.0, "close", 10.0, 498.0)
+    ev = evaluate_noise_band_fills(
+        [tr],
+        instrument=es,
+        feed=feed,
+        fill_model=HftBacktestFillModel(),
+        execution_mode="passive_entry",
+        latency=RETAIL_IBKR_CME_LATENCY,
+    )
+    assert ev.missed_entries == 1
+    assert ev.paired_trades[0].exit_fill is None
+    assert ev.fill_rate == 0.0
+    assert ev.total_fees_usd == 0.0
+    assert ev.mean_slippage_ticks is None
+    assert ev.l2_net_usd == 0.0

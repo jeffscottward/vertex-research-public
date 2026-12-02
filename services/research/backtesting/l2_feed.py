@@ -146,14 +146,37 @@ class BookEvent:
 
     @classmethod
     def from_dict(cls, row: dict[str, object]) -> BookEvent:
+        if not isinstance(row, dict):
+            raise ValueError("book event row must be a dict")
+        kind = row.get("kind")
+        side = row.get("side")
+        if not isinstance(kind, str) or not isinstance(side, str):
+            raise ValueError("kind and side must be strings")
+        exch_raw = row.get("exch_ts_ns")
+        local_raw = row.get("local_ts_ns")
+        if isinstance(exch_raw, bool) or not isinstance(exch_raw, int):
+            raise ValueError("exch_ts_ns must be an integer")
+        if isinstance(local_raw, bool) or not isinstance(local_raw, int):
+            raise ValueError("local_ts_ns must be an integer")
+        px_raw = row.get("price")
+        qty_raw = row.get("qty")
+        if isinstance(px_raw, bool) or not isinstance(px_raw, (int, float)):
+            raise ValueError("price must be a number")
+        if isinstance(qty_raw, bool) or not isinstance(qty_raw, (int, float)):
+            raise ValueError("qty must be a number")
+        oid_raw = row.get("order_id", 0)
+        if oid_raw is None:
+            oid_raw = 0
+        if isinstance(oid_raw, bool) or not isinstance(oid_raw, int):
+            raise ValueError("order_id must be an integer")
         return cls(
-            kind=row["kind"],  # type: ignore[arg-type]
-            side=row["side"],  # type: ignore[arg-type]
-            exch_ts_ns=int(row["exch_ts_ns"]),  # type: ignore[arg-type]
-            local_ts_ns=int(row["local_ts_ns"]),  # type: ignore[arg-type]
-            price=float(row["price"]),  # type: ignore[arg-type]
-            qty=float(row["qty"]),  # type: ignore[arg-type]
-            order_id=int(row.get("order_id", 0)),  # type: ignore[arg-type]
+            kind=kind,  # type: ignore[arg-type]
+            side=side,  # type: ignore[arg-type]
+            exch_ts_ns=exch_raw,
+            local_ts_ns=local_raw,
+            price=float(px_raw),
+            qty=float(qty_raw),
+            order_id=oid_raw,
         )
 
 
@@ -225,12 +248,19 @@ class L2Feed:
         raw_events = data.get("events")
         if not isinstance(raw_events, list) or not raw_events:
             raise L2DataGapError("L2 feed payload contains no events", reasons=("l2_feed_empty",))
+        source_id = data.get("source_id")
+        symbol = data.get("symbol")
+        is_synthetic = data.get("is_synthetic", False)
+        if not isinstance(source_id, str) or not isinstance(symbol, str):
+            raise ValueError("source_id and symbol must be strings")
+        if not isinstance(is_synthetic, bool):
+            raise ValueError("is_synthetic must be a boolean")
         events = tuple(BookEvent.from_dict(item) for item in raw_events)
         return cls(
-            source_id=str(data["source_id"]),
-            symbol=str(data["symbol"]),
+            source_id=source_id,
+            symbol=symbol,
             events=events,
-            is_synthetic=bool(data.get("is_synthetic", False)),
+            is_synthetic=is_synthetic,
         )
 
 
@@ -376,11 +406,16 @@ def load_l2_csv(
                 reasons=("l2_columns_missing",),
             )
         events: list[BookEvent] = []
-        for row in reader:
+        for row_no, row in enumerate(reader, start=2):
+            if any(row.get(col) is None for col in L2_CSV_COLUMNS):
+                raise L2DataGapError(
+                    f"{file_path.name}:{row_no}: truncated CSV row missing required L2 values",
+                    reasons=("l2_row_invalid",),
+                )
             events.append(
                 BookEvent(
-                    kind=row["kind"].strip(),  # type: ignore[arg-type]
-                    side=row["side"].strip(),  # type: ignore[arg-type]
+                    kind=str(row["kind"]).strip(),  # type: ignore[arg-type]
+                    side=str(row["side"]).strip(),  # type: ignore[arg-type]
                     exch_ts_ns=int(row["exch_ts_ns"]),
                     local_ts_ns=int(row["local_ts_ns"]),
                     price=float(row["price"]),
@@ -418,6 +453,11 @@ def load_l2_jsonl(
                 raise L2DataGapError(
                     f"{file_path.name}:{line_no}: OHLCV bar record is not an L2/tick event",
                     reasons=("l2_ohlcv_bars_rejected",),
+                )
+            if FLOW_MINUTE_HINTS.issubset(row.keys()):
+                raise L2DataGapError(
+                    f"{file_path.name}:{line_no}: minute order-flow summary is not an L2/tick event",
+                    reasons=("l2_flow_minute_rejected",),
                 )
             missing = [col for col in L2_CSV_COLUMNS if col not in row]
             if missing:

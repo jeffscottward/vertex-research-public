@@ -2,8 +2,15 @@
 
 Research only. Converts bar-level trades from ``strategies/noise_band.py``
 (``FuturesTrade``) and ``strategies/order_flow_amt/rules.py`` (``Trade``) into
-``FillOrderIntent`` pairs, runs them through any injected ``FillModel`` against a
-qualified L2/tick feed, and reports bar-assumed vs L2 queue/latency PnL deltas.
+``FillOrderIntent`` pairs, runs a causal two-pass fill simulation through any
+injected ``FillModel`` against a qualified L2/tick feed, and reports bar-assumed vs
+L2 queue/latency PnL deltas.
+
+Two-pass causality:
+1. Entry intents are simulated first (with passive entries strictly canceled before
+   the scheduled exit timestamp so an entry can never fill after its exit).
+2. Exit intents are submitted ONLY for trades whose entry actually filled, sized to
+   the exact filled entry quantity (never submitting phantom exits for missed entries).
 
 When no qualified L2/tick feed is supplied (the current Vertex storage state), every
 bridge fails closed with an explicit ``status="data_gap"`` report rather than
@@ -11,6 +18,7 @@ fabricating order books from 5-minute OHLCV bars.
 """
 from __future__ import annotations
 
+import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
@@ -41,6 +49,7 @@ ExecutionMode = Literal["marketable", "passive_entry"]
 EvaluationStatus = Literal["evaluated", "data_gap"]
 _NS_PER_SEC = 1_000_000_000
 _AMT_BAR_MINUTES = 5
+_QTY_EPS = 1e-9
 
 
 class NoiseBandTradeLike(Protocol):
@@ -80,6 +89,19 @@ def _snap_to_tick(price: float, tick_size: float) -> float:
     return round(round(price / tick_size) * tick_size, 8)
 
 
+def _validate_scales(scales: Sequence[float] | None, count: int) -> list[float]:
+    if scales is None:
+        return [1.0] * count
+    if len(scales) != count:
+        raise ValueError("price_scales length must match trades length")
+    out: list[float] = []
+    for k in scales:
+        if isinstance(k, bool) or not isinstance(k, (int, float)) or not math.isfinite(k) or k <= 0:
+            raise ValueError("every price_scale must be a positive finite number")
+        out.append(float(k))
+    return out
+
+
 def _pair_intents(
     *,
     index: int,
@@ -98,8 +120,13 @@ def _pair_intents(
     exit_side = "sell" if side > 0 else "buy"
     entry_oid = index * 2 + 1
     exit_oid = index * 2 + 2
+    exit_submit_ns = max(exit_ts_ns, entry_ts_ns + 1)
 
     if execution_mode == "passive_entry":
+        # Always cancel resting passive entries strictly before exit_submit_ns to prevent
+        # an entry from filling after its scheduled exit.
+        max_cancel = max(0, exit_submit_ns - entry_ts_ns - 1)
+        cancel_ns = max_cancel if passive_cancel_after_ns is None else min(passive_cancel_after_ns, max_cancel)
         entry_intent = FillOrderIntent(
             order_id=entry_oid,
             side=entry_side,
@@ -108,7 +135,7 @@ def _pair_intents(
             qty=contracts,
             limit_price=_snap_to_tick(entry_price, instrument.tick_size),
             submit_ts_ns=entry_ts_ns,
-            cancel_after_ns=passive_cancel_after_ns,
+            cancel_after_ns=cancel_ns,
             tag=f"trade-{index}:entry:passive",
         )
     else:
@@ -130,7 +157,7 @@ def _pair_intents(
         time_in_force="ioc",
         qty=contracts,
         limit_price=_snap_to_tick(exit_price, instrument.tick_size),
-        submit_ts_ns=max(exit_ts_ns, entry_ts_ns + 1),
+        submit_ts_ns=exit_submit_ns,
         tag=f"trade-{index}:exit:{exit_reason}",
     )
     return entry_intent, exit_intent
@@ -143,10 +170,12 @@ def intents_from_noise_band_trades(
     contracts: float = 1.0,
     execution_mode: ExecutionMode = "marketable",
     passive_cancel_after_ns: int | None = None,
+    price_scales: Sequence[float] | None = None,
 ) -> tuple[FillOrderIntent, ...]:
     """Translate ``noise_band.FuturesTrade`` records into chronological entry/exit intents."""
+    scales = _validate_scales(price_scales, len(trades))
     out: list[FillOrderIntent] = []
-    for idx, tr in enumerate(trades):
+    for idx, (tr, scale) in enumerate(zip(trades, scales)):
         entry_ns = session_minute_to_utc_ns(tr.day, tr.entry_minute)
         exit_ns = session_minute_to_utc_ns(tr.day, tr.exit_minute)
         e_int, x_int = _pair_intents(
@@ -154,8 +183,8 @@ def intents_from_noise_band_trades(
             side=tr.side,
             entry_ts_ns=entry_ns,
             exit_ts_ns=exit_ns,
-            entry_price=tr.entry_price,
-            exit_price=tr.exit_price,
+            entry_price=tr.entry_price * scale,
+            exit_price=tr.exit_price * scale,
             exit_reason=tr.exit_reason,
             instrument=instrument,
             contracts=contracts,
@@ -174,10 +203,12 @@ def intents_from_amt_trades(
     execution_mode: ExecutionMode = "marketable",
     passive_cancel_after_ns: int | None = None,
     bar_minutes: int = _AMT_BAR_MINUTES,
+    price_scales: Sequence[float] | None = None,
 ) -> tuple[FillOrderIntent, ...]:
     """Translate ``order_flow_amt.rules.Trade`` records into entry/exit intents."""
+    scales = _validate_scales(price_scales, len(trades))
     out: list[FillOrderIntent] = []
-    for idx, tr in enumerate(trades):
+    for idx, (tr, scale) in enumerate(zip(trades, scales)):
         entry_ns = session_minute_to_utc_ns(tr.day, tr.entry_bar * bar_minutes)
         exit_minute = (tr.exit_bar + 1) * bar_minutes if tr.exit_reason == "time" else tr.exit_bar * bar_minutes
         exit_ns = session_minute_to_utc_ns(tr.day, exit_minute)
@@ -186,8 +217,8 @@ def intents_from_amt_trades(
             side=tr.side,
             entry_ts_ns=entry_ns,
             exit_ts_ns=exit_ns,
-            entry_price=tr.entry_price,
-            exit_price=tr.exit_price,
+            entry_price=tr.entry_price * scale,
+            exit_price=tr.exit_price * scale,
             exit_reason=tr.exit_reason,
             instrument=instrument,
             contracts=contracts,
@@ -208,7 +239,7 @@ class PairedTradeFill:
     exit_reason: str
     bar_net_usd: float
     entry_fill: SimulatedFill
-    exit_fill: SimulatedFill
+    exit_fill: SimulatedFill | None
     filled_contracts: float
     missed_entry: bool
     unclosed_exit: bool
@@ -228,7 +259,7 @@ class PairedTradeFill:
             "l2_net_usd": self.l2_net_usd,
             "delta_usd": self.delta_usd,
             "entry_fill": self.entry_fill.to_dict(),
-            "exit_fill": self.exit_fill.to_dict(),
+            "exit_fill": self.exit_fill.to_dict() if self.exit_fill is not None else None,
         }
 
 
@@ -357,27 +388,74 @@ def _evaluate_pairs(
             gap_summary=describe_l2_data_gap(instrument.symbol, date_range=date_range),
         )
 
-    request = FillSimulationRequest(
-        instrument=instrument,
-        feed=feed,
-        intents=intents,
-        latency=latency,
-        queue_model=queue_model,
-        fees=fees,
-        partial_fills=partial_fills,
+    # Pass 1: simulate entries only so missed entries never submit phantom exits.
+    entry_intents = tuple(intents[idx * 2] for idx in range(trade_count))
+    exit_templates = tuple(intents[idx * 2 + 1] for idx in range(trade_count))
+    entry_report = fill_model.simulate_fills(
+        FillSimulationRequest(
+            instrument=instrument,
+            feed=feed,
+            intents=entry_intents,
+            latency=latency,
+            queue_model=queue_model,
+            fees=fees,
+            partial_fills=partial_fills,
+        )
     )
-    report = fill_model.simulate_fills(request)
-    by_id = {f.order_id: f for f in report.fills}
+    entry_by_id = {f.order_id: f for f in entry_report.fills}
+
+    # Pass 2: build exits ONLY for causally filled entries, sized to actual filled entry qty.
+    active_exits: list[FillOrderIntent] = []
+    valid_entries: dict[int, SimulatedFill] = {}
+    for idx in range(trade_count):
+        e_fill = entry_by_id[idx * 2 + 1]
+        x_tmpl = exit_templates[idx]
+        causally_filled = (
+            e_fill.filled_qty > _QTY_EPS
+            and e_fill.avg_fill_price is not None
+            and (e_fill.exch_ts_ns is None or e_fill.exch_ts_ns <= x_tmpl.submit_ts_ns + latency.entry_latency_ns)
+        )
+        if causally_filled:
+            valid_entries[idx] = e_fill
+            active_exits.append(
+                FillOrderIntent(
+                    order_id=x_tmpl.order_id,
+                    side=x_tmpl.side,
+                    order_type=x_tmpl.order_type,
+                    time_in_force=x_tmpl.time_in_force,
+                    qty=e_fill.filled_qty,
+                    limit_price=x_tmpl.limit_price,
+                    submit_ts_ns=x_tmpl.submit_ts_ns,
+                    cancel_after_ns=x_tmpl.cancel_after_ns,
+                    tag=x_tmpl.tag,
+                )
+            )
+
+    exit_by_id: dict[int, SimulatedFill] = {}
+    if active_exits:
+        exit_report = fill_model.simulate_fills(
+            FillSimulationRequest(
+                instrument=instrument,
+                feed=feed,
+                intents=tuple(active_exits),
+                latency=latency,
+                queue_model=queue_model,
+                fees=fees,
+                partial_fills=partial_fills,
+            )
+        )
+        exit_by_id = {f.order_id: f for f in exit_report.fills}
 
     paired: list[PairedTradeFill] = []
+    executed_fills: list[SimulatedFill] = []
     l2_total = 0.0
     missed = 0
     unclosed = 0
 
     for idx in range(trade_count):
-        e_fill = by_id[idx * 2 + 1]
-        x_fill = by_id[idx * 2 + 2]
-        if e_fill.filled_qty <= 0 or e_fill.avg_fill_price is None:
+        e_fill = entry_by_id[idx * 2 + 1]
+        executed_fills.append(e_fill)
+        if idx not in valid_entries:
             missed += 1
             paired.append(
                 PairedTradeFill(
@@ -387,7 +465,7 @@ def _evaluate_pairs(
                     exit_reason=exit_reasons[idx],
                     bar_net_usd=round(bar_nets_usd[idx], 4),
                     entry_fill=e_fill,
-                    exit_fill=x_fill,
+                    exit_fill=None,
                     filled_contracts=0.0,
                     missed_entry=True,
                     unclosed_exit=False,
@@ -397,7 +475,18 @@ def _evaluate_pairs(
             )
             continue
 
-        if x_fill.filled_qty <= 0 or x_fill.avg_fill_price is None:
+        x_fill = exit_by_id[idx * 2 + 2]
+        executed_fills.append(x_fill)
+        exit_order_valid = (
+            x_fill.filled_qty >= e_fill.filled_qty - _QTY_EPS
+            and x_fill.avg_fill_price is not None
+            and (
+                e_fill.exch_ts_ns is None
+                or x_fill.exch_ts_ns is None
+                or e_fill.exch_ts_ns <= x_fill.exch_ts_ns
+            )
+        )
+        if not exit_order_valid:
             unclosed += 1
             paired.append(
                 PairedTradeFill(
@@ -408,7 +497,7 @@ def _evaluate_pairs(
                     bar_net_usd=round(bar_nets_usd[idx], 4),
                     entry_fill=e_fill,
                     exit_fill=x_fill,
-                    filled_contracts=0.0,
+                    filled_contracts=min(e_fill.filled_qty, x_fill.filled_qty),
                     missed_entry=False,
                     unclosed_exit=True,
                     l2_net_usd=None,
@@ -417,12 +506,10 @@ def _evaluate_pairs(
             )
             continue
 
-        matched_qty = min(e_fill.filled_qty, x_fill.filled_qty)
+        assert e_fill.avg_fill_price is not None and x_fill.avg_fill_price is not None
+        matched_qty = e_fill.filled_qty
         gross_usd = sides[idx] * (x_fill.avg_fill_price - e_fill.avg_fill_price) * instrument.contract_multiplier * matched_qty
-        # Scale fees proportionally when exit partially filled fewer contracts than entry.
-        entry_fee = e_fill.fee_usd * (matched_qty / e_fill.filled_qty)
-        exit_fee = x_fill.fee_usd * (matched_qty / x_fill.filled_qty)
-        net_usd = round(gross_usd - entry_fee - exit_fee, 4)
+        net_usd = round(gross_usd - e_fill.fee_usd - x_fill.fee_usd, 4)
         l2_total += net_usd
         paired.append(
             PairedTradeFill(
@@ -441,7 +528,30 @@ def _evaluate_pairs(
             )
         )
 
-    l2_rounded = round(l2_total, 4)
+    # Aggregate metrics strictly over actual entry attempts + actual exits of opened positions.
+    req_qty = sum(f.requested_qty for f in executed_fills)
+    fill_qty = sum(f.filled_qty for f in executed_fills)
+    fill_rate = round(fill_qty / req_qty, 6) if req_qty > 0 else 0.0
+    total_fees = round(sum(f.fee_usd for f in executed_fills if f.filled_qty > _QTY_EPS), 6)
+    slips = [f.slippage_ticks for f in executed_fills if f.slippage_ticks is not None and f.filled_qty > _QTY_EPS]
+    mean_slip = round(sum(slips) / len(slips), 6) if slips else None
+
+    # Do not publish a partial numeric total when any trade remains unclosed.
+    l2_rounded = round(l2_total, 4) if unclosed == 0 else None
+    delta_total = round(l2_rounded - bar_total, 4) if l2_rounded is not None else None
+    combined_report = FillSimulationReport(
+        engine_id=entry_report.engine_id,
+        instrument=instrument,
+        qualification=entry_report.qualification,
+        latency=latency,
+        queue_model=queue_model,
+        partial_fills=partial_fills,
+        fills=tuple(executed_fills),
+        total_fees_usd=total_fees,
+        fill_rate=fill_rate,
+        mean_slippage_ticks=mean_slip,
+        execution_authorized=False,
+    )
     return StudyFillEvaluation(
         study_id=study_id,
         status="evaluated",
@@ -449,17 +559,17 @@ def _evaluate_pairs(
         execution_mode=execution_mode,
         trade_count=trade_count,
         bar_net_usd=bar_total,
-        qualification=report.qualification,
-        engine_id=report.engine_id,
+        qualification=entry_report.qualification,
+        engine_id=entry_report.engine_id,
         l2_net_usd=l2_rounded,
-        delta_usd=round(l2_rounded - bar_total, 4),
-        fill_rate=report.fill_rate,
+        delta_usd=delta_total,
+        fill_rate=fill_rate,
         missed_entries=missed,
         unclosed_exits=unclosed,
-        mean_slippage_ticks=report.mean_slippage_ticks,
-        total_fees_usd=report.total_fees_usd,
+        mean_slippage_ticks=mean_slip,
+        total_fees_usd=total_fees,
         paired_trades=tuple(paired),
-        report=report,
+        report=combined_report,
     )
 
 
@@ -470,27 +580,40 @@ def evaluate_noise_band_fills(
     feed: L2Feed | None,
     fill_model: FillModel | None,
     contracts: float = 1.0,
+    bar_contracts: float = 1.0,
     execution_mode: ExecutionMode = "marketable",
     latency: LatencyConfig = RETAIL_IBKR_CME_LATENCY,
     queue_model: QueueModelKind = "risk_adverse",
     fees: FeeSchedule = FeeSchedule(maker_per_contract_usd=1.0, taker_per_contract_usd=1.0),
     partial_fills: bool = True,
     passive_cancel_after_ns: int | None = None,
+    price_scales: Sequence[float] | None = None,
+    bar_nets_usd: Sequence[float] | None = None,
 ) -> StudyFillEvaluation:
     """Compare bar-assumed ``noise_band`` futures trades against an L2 queue/latency fill model."""
+    if isinstance(bar_contracts, bool) or not isinstance(bar_contracts, (int, float)) or bar_contracts <= 0:
+        raise ValueError("bar_contracts must be positive")
     intents = intents_from_noise_band_trades(
         trades,
         instrument=instrument,
         contracts=contracts,
         execution_mode=execution_mode,
         passive_cancel_after_ns=passive_cancel_after_ns,
+        price_scales=price_scales,
     )
+    if bar_nets_usd is None:
+        scale_ratio = float(contracts) / float(bar_contracts)
+        nets = [t.usd * scale_ratio for t in trades]
+    else:
+        if len(bar_nets_usd) != len(trades):
+            raise ValueError("bar_nets_usd length must match trades length")
+        nets = list(bar_nets_usd)
     return _evaluate_pairs(
         study_id="noise_band_futures",
         days=[t.day.isoformat() for t in trades],
         sides=[t.side for t in trades],
         exit_reasons=[t.exit_reason for t in trades],
-        bar_nets_usd=[t.usd for t in trades],
+        bar_nets_usd=nets,
         intents=intents,
         instrument=instrument,
         feed=feed,
@@ -517,20 +640,23 @@ def evaluate_amt_fills(
     fees: FeeSchedule = FeeSchedule(maker_per_contract_usd=1.0, taker_per_contract_usd=1.0),
     partial_fills: bool = True,
     passive_cancel_after_ns: int | None = None,
+    price_scales: Sequence[float] | None = None,
 ) -> StudyFillEvaluation:
     """Compare ``order_flow_amt`` trades against an L2 queue/latency fill model."""
+    scales = _validate_scales(price_scales, len(trades))
     intents = intents_from_amt_trades(
         trades,
         instrument=instrument,
         contracts=contracts,
         execution_mode=execution_mode,
         passive_cancel_after_ns=passive_cancel_after_ns,
+        price_scales=scales,
     )
     if bar_nets_usd is None:
         nets = [
-            t.side * (t.exit_price - t.entry_price) * instrument.contract_multiplier * contracts
+            t.side * ((t.exit_price - t.entry_price) * scale) * instrument.contract_multiplier * contracts
             - (fees.taker_per_contract_usd * 2.0 * contracts)
-            for t in trades
+            for t, scale in zip(trades, scales)
         ]
     else:
         if len(bar_nets_usd) != len(trades):
