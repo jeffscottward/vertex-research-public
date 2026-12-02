@@ -1,0 +1,690 @@
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  viewBox="0 0 1160 600"
+  width="1160"
+  height="600"
+  role="img"
+  aria-label="Before and after architecture and statistical flow for S=16 CSCV / PBO in Vertex analytics"
+>
+  <defs>
+    <style>
+    .bg {
+      fill: #0d1117;
+    }
+    .panel {
+      fill: #151b23;
+      stroke: #2c3542;
+      stroke-width: 1.5;
+      rx: 14;
+    }
+    .panel-after {
+      fill: #151b23;
+      stroke: #d4a64a;
+      stroke-width: 1.8;
+      rx: 14;
+    }
+    .card {
+      fill: #1b232e;
+      stroke: #303b4a;
+      stroke-width: 1.2;
+      rx: 10;
+    }
+    .card-gold {
+      fill: #1e221b;
+      stroke: #b88c38;
+      stroke-width: 1.2;
+      rx: 10;
+    }
+    .title {
+      font-family:
+        "Manrope", "Public Sans", system-ui, -apple-system, sans-serif;
+      font-size: 21px;
+      font-weight: 700;
+      fill: #f0f4f8;
+    }
+    .subtitle {
+      font-family: "Public Sans", system-ui, -apple-system, sans-serif;
+      font-size: 13px;
+      fill: #9ba7b4;
+    }
+    .tag-b {
+      fill: #26303d;
+      rx: 6;
+    }
+    .tag-a {
+      fill: #3b2f14;
+      stroke: #d4a64a;
+      stroke-width: 1;
+      rx: 6;
+    }
+    .tag-text-b {
+      font-family: system-ui, sans-serif;
+      font-size: 11.5px;
+      font-weight: 700;
+      fill: #9ba7b4;
+      letter-spacing: 0.08em;
+    }
+    .tag-text-a {
+      font-family: system-ui, sans-serif;
+      font-size: 11.5px;
+      font-weight: 700;
+      fill: #f1c86b;
+      letter-spacing: 0.08em;
+    }
+    .h3 {
+      font-family: "Manrope", system-ui, sans-serif;
+      font-size: 14px;
+      font-weight: 700;
+      fill: #e6edf3;
+    }
+    .label {
+      font-family: "Public Sans", system-ui, sans-serif;
+      font-size: 12px;
+      fill: #c9d1d9;
+    }
+    .muted {
+      font-family: "Public Sans", system-ui, sans-serif;
+      font-size: 11px;
+      fill: #8b949e;
+    }
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px;
+      fill: #d2dae2;
+    }
+    .gold {
+      fill: #f1c86b;
+    }
+    .red {
+      fill: #f85149;
+    }
+    .green {
+      fill: #3fb950;
+    }
+    .arrow {
+      stroke: #d4a64a;
+      stroke-width: 2;
+      fill: none;
+      stroke-linecap: round;
+    }
+    .arrow-dim {
+      stroke: #4b5563;
+      stroke-width: 1.6;
+      fill: none;
+      stroke-dasharray: 4 4;
+    }
+    </style>
+    <marker
+      id="arr-gold"
+      viewBox="0 0 10 10"
+      refX="8"
+      refY="5"
+      markerWidth="6"
+      markerHeight="6"
+      orient="auto-start-reverse"
+    >
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#d4a64a" />
+    </marker>
+    <marker
+      id="arr-dim"
+      viewBox="0 0 10 10"
+      refX="8"
+      refY="5"
+      markerWidth="6"
+      markerHeight="6"
+      orient="auto-start-reverse"
+    >
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#6e7681" />
+    </marker>
+  </defs>
+
+  <rect class="bg" width="1160" height="600" />
+
+  <!-- Header -->
+  <text x="32" y="38" class="title">
+    Vertex Analytics: CSCV / PBO (S = 16 Trial-Matrix Overfitting Probability)
+  </text>
+  <text x="32" y="58" class="subtitle">
+    Bailey, Borwein, Lopez de Prado &amp; Zhu (2017) · Pure TypeScript module
+    (quant-pbo.ts) · Research-only diagnostic
+  </text>
+
+  <!-- Research-only pill -->
+  <rect
+    x="978"
+    y="22"
+    width="150"
+    height="28"
+    rx="14"
+    fill="#18271e"
+    stroke="#2ea043"
+    stroke-width="1.2"
+  />
+  <circle cx="994" cy="36" r="4" fill="#3fb950" />
+  <text x="1006" y="40" class="mono" style="fill:#7ee787; font-weight:600;">
+    RESEARCH ONLY
+  </text>
+
+  <!-- BEFORE PANEL -->
+  <rect x="32" y="78" width="418" height="492" class="panel" />
+  <rect x="52" y="96" width="76" height="24" class="tag-b" />
+  <text x="63" y="112" class="tag-text-b">BEFORE</text>
+  <text x="140" y="113" class="h3">No TS CSCV / PBO Module</text>
+
+  <!-- Visual: Trial matrix with missing TS CSCV path -->
+  <rect x="52" y="138" width="378" height="122" class="card" />
+  <text x="68" y="160" class="h3">packages/api/src/quant-*.ts</text>
+  <rect
+    x="68"
+    y="174"
+    width="164"
+    height="32"
+    rx="6"
+    fill="#212936"
+    stroke="#384454"
+  />
+  <text x="80" y="194" class="mono">DSR &amp; BH (1D ledger)</text>
+  <rect
+    x="246"
+    y="174"
+    width="168"
+    height="32"
+    rx="6"
+    fill="#212936"
+    stroke="#384454"
+  />
+  <text x="258" y="194" class="mono">t-test &amp; Bootstrap</text>
+  <rect
+    x="68"
+    y="216"
+    width="346"
+    height="32"
+    rx="6"
+    fill="#2a1619"
+    stroke="#f85149"
+    stroke-dasharray="4 3"
+  />
+  <text x="84" y="236" class="mono" style="fill:#ffa198;">
+    ✕ No N x T trial-matrix CSCV / PBO in TS
+  </text>
+
+  <!-- Visual: Python-only S=8 box -->
+  <path d="M 241 262 L 241 294" class="arrow-dim" marker-end="url(#arr-dim)" />
+  <rect x="52" y="298" width="378" height="136" class="card" />
+  <text x="68" y="320" class="h3">
+    services/research/backtesting/optimizer.py
+  </text>
+  <text x="68" y="339" class="muted">
+    Python-only · Default S = 8 (70 splits) · Scalar PBO + logits
+  </text>
+  <!-- 8 small gray blocks -->
+  <g transform="translate(68, 354)">
+    <rect
+      x="0"
+      y="0"
+      width="36"
+      height="22"
+      rx="3"
+      fill="#2b3544"
+      stroke="#48556a"
+    />
+    <rect
+      x="42"
+      y="0"
+      width="36"
+      height="22"
+      rx="3"
+      fill="#2b3544"
+      stroke="#48556a"
+    />
+    <rect
+      x="84"
+      y="0"
+      width="36"
+      height="22"
+      rx="3"
+      fill="#2b3544"
+      stroke="#48556a"
+    />
+    <rect
+      x="126"
+      y="0"
+      width="36"
+      height="22"
+      rx="3"
+      fill="#2b3544"
+      stroke="#48556a"
+    />
+    <rect
+      x="168"
+      y="0"
+      width="36"
+      height="22"
+      rx="3"
+      fill="#1f2733"
+      stroke="#384454"
+    />
+    <rect
+      x="210"
+      y="0"
+      width="36"
+      height="22"
+      rx="3"
+      fill="#1f2733"
+      stroke="#384454"
+    />
+    <rect
+      x="252"
+      y="0"
+      width="36"
+      height="22"
+      rx="3"
+      fill="#1f2733"
+      stroke="#384454"
+    />
+    <rect
+      x="294"
+      y="0"
+      width="36"
+      height="22"
+      rx="3"
+      fill="#1f2733"
+      stroke="#384454"
+    />
+    <text x="0" y="40" class="muted">
+      S = 8 → C(8,4) = 70 splits (coarse tail resolution)
+    </text>
+    <text x="0" y="58" class="muted">
+      Missing: degradation OLS, P(loss), stochastic dominance
+    </text>
+  </g>
+
+  <!-- Gap summary pill -->
+  <rect
+    x="52"
+    y="454"
+    width="378"
+    height="96"
+    rx="10"
+    fill="#1d181a"
+    stroke="#5c2d30"
+  />
+  <text x="68" y="478" class="h3" style="fill:#ffa198;">
+    Overfitting Blind Spots
+  </text>
+  <text x="68" y="499" class="label">
+    • No equity-curve alignment into N x T matrix
+  </text>
+  <text x="68" y="518" class="label">
+    • No IS → OOS performance degradation slope
+  </text>
+  <text x="68" y="537" class="label">
+    • No Zod-validated TS analytics contract
+  </text>
+
+  <!-- Transition Arrow -->
+  <path d="M 454 324 L 494 324" class="arrow" marker-end="url(#arr-gold)" />
+
+  <!-- AFTER PANEL -->
+  <rect x="500" y="78" width="628" height="492" class="panel-after" />
+  <rect x="520" y="96" width="68" height="24" class="tag-a" />
+  <text x="532" y="112" class="tag-text-a">AFTER</text>
+  <text x="600" y="113" class="h3">
+    packages/api/src/quant-pbo.ts (S = 16 · 12,870 Splits)
+  </text>
+
+  <!-- Step 1: Aligned N x T Matrix sliced into S=16 submatrices -->
+  <rect x="520" y="138" width="588" height="120" class="card" />
+  <text x="536" y="160" class="h3">
+    1. Trial Matrix N × T → S = 16 Submatrices (Symmetric Complements)
+  </text>
+  <text x="536" y="177" class="muted">
+    alignTrialReturns() + centered block stats → 6,435 complement pairs = 12,870
+    splits
+  </text>
+
+  <!-- 16 colored blocks showing IS (gold) vs OOS (blue-teal) -->
+  <g transform="translate(536, 190)">
+    <!-- Row labels -->
+    <text x="0" y="16" class="mono" style="fill:#8b949e;">Trial 1</text>
+    <text x="0" y="34" class="mono" style="fill:#8b949e;">Trial 2</text>
+    <text x="0" y="52" class="mono" style="fill:#8b949e;">Trial N</text>
+    <!-- 16 submatrix columns -->
+    <g transform="translate(56, 4)">
+      <!-- IS blocks: 0,1,3,5,7,9,11,14 (gold); OOS blocks: 2,4,6,8,10,12,13,15 (cyan) -->
+      <rect
+        x="0"
+        y="0"
+        width="26"
+        height="48"
+        rx="3"
+        fill="#3b2f14"
+        stroke="#d4a64a"
+      />
+      <rect
+        x="30"
+        y="0"
+        width="26"
+        height="48"
+        rx="3"
+        fill="#3b2f14"
+        stroke="#d4a64a"
+      />
+      <rect
+        x="60"
+        y="0"
+        width="26"
+        height="48"
+        rx="3"
+        fill="#132c3d"
+        stroke="#58a6ff"
+      />
+      <rect
+        x="90"
+        y="0"
+        width="26"
+        height="48"
+        rx="3"
+        fill="#3b2f14"
+        stroke="#d4a64a"
+      />
+      <rect
+        x="120"
+        y="0"
+        width="26"
+        height="48"
+        rx="3"
+        fill="#132c3d"
+        stroke="#58a6ff"
+      />
+      <rect
+        x="150"
+        y="0"
+        width="26"
+        height="48"
+        rx="3"
+        fill="#3b2f14"
+        stroke="#d4a64a"
+      />
+      <rect
+        x="180"
+        y="0"
+        width="26"
+        height="48"
+        rx="3"
+        fill="#132c3d"
+        stroke="#58a6ff"
+      />
+      <rect
+        x="210"
+        y="0"
+        width="26"
+        height="48"
+        rx="3"
+        fill="#3b2f14"
+        stroke="#d4a64a"
+      />
+      <rect
+        x="240"
+        y="0"
+        width="26"
+        height="48"
+        rx="3"
+        fill="#132c3d"
+        stroke="#58a6ff"
+      />
+      <rect
+        x="270"
+        y="0"
+        width="26"
+        height="48"
+        rx="3"
+        fill="#3b2f14"
+        stroke="#d4a64a"
+      />
+      <rect
+        x="300"
+        y="0"
+        width="26"
+        height="48"
+        rx="3"
+        fill="#132c3d"
+        stroke="#58a6ff"
+      />
+      <rect
+        x="330"
+        y="0"
+        width="26"
+        height="48"
+        rx="3"
+        fill="#3b2f14"
+        stroke="#d4a64a"
+      />
+      <rect
+        x="360"
+        y="0"
+        width="26"
+        height="48"
+        rx="3"
+        fill="#132c3d"
+        stroke="#58a6ff"
+      />
+      <rect
+        x="390"
+        y="0"
+        width="26"
+        height="48"
+        rx="3"
+        fill="#132c3d"
+        stroke="#58a6ff"
+      />
+      <rect
+        x="420"
+        y="0"
+        width="26"
+        height="48"
+        rx="3"
+        fill="#3b2f14"
+        stroke="#d4a64a"
+      />
+      <rect
+        x="450"
+        y="0"
+        width="26"
+        height="48"
+        rx="3"
+        fill="#132c3d"
+        stroke="#58a6ff"
+      />
+      <text x="6" y="29" class="mono" style="fill:#f1c86b;">IS</text>
+      <text x="63" y="29" class="mono" style="fill:#79c0ff;">OS</text>
+      <text x="484" y="20" class="mono" style="fill:#f1c86b;">8 IS</text>
+      <text x="484" y="38" class="mono" style="fill:#79c0ff;">8 OS</text>
+    </g>
+  </g>
+
+  <!-- Arrow down to charts -->
+  <path d="M 814 260 L 814 282" class="arrow" marker-end="url(#arr-gold)" />
+
+  <!-- Step 2: Two side-by-side statistical charts -->
+  <!-- Left chart: Logit distribution (PBO = area <= 0) -->
+  <rect x="520" y="286" width="286" height="170" class="card" />
+  <text x="536" y="308" class="h3">2. Rank Logit Distribution (λ)</text>
+  <text x="536" y="324" class="muted">PBO = P(λ ≤ 0) · quantiles p10–p90</text>
+  <!-- Histogram bars (red <= 0, green > 0) -->
+  <g transform="translate(540, 424)">
+    <line x1="0" y1="0" x2="246" y2="0" stroke="#48556a" stroke-width="1" />
+    <!-- Overfit bars (left of 0) -->
+    <rect
+      x="12"
+      y="-12"
+      width="16"
+      height="12"
+      rx="2"
+      fill="#f85149"
+      opacity="0.65"
+    />
+    <rect
+      x="32"
+      y="-26"
+      width="16"
+      height="26"
+      rx="2"
+      fill="#f85149"
+      opacity="0.72"
+    />
+    <rect
+      x="52"
+      y="-44"
+      width="16"
+      height="44"
+      rx="2"
+      fill="#f85149"
+      opacity="0.8"
+    />
+    <rect
+      x="72"
+      y="-58"
+      width="16"
+      height="58"
+      rx="2"
+      fill="#f85149"
+      opacity="0.88"
+    />
+    <rect
+      x="92"
+      y="-46"
+      width="16"
+      height="46"
+      rx="2"
+      fill="#f85149"
+      opacity="0.82"
+    />
+    <!-- Zero line -->
+    <line
+      x1="116"
+      y1="-82"
+      x2="116"
+      y2="6"
+      stroke="#f1c86b"
+      stroke-width="1.6"
+      stroke-dasharray="3 2"
+    />
+    <text x="108" y="18" class="mono" style="fill:#f1c86b;">λ=0</text>
+    <!-- Outperforming bars (right of 0) -->
+    <rect
+      x="124"
+      y="-68"
+      width="16"
+      height="68"
+      rx="2"
+      fill="#3fb950"
+      opacity="0.85"
+    />
+    <rect
+      x="144"
+      y="-76"
+      width="16"
+      height="76"
+      rx="2"
+      fill="#3fb950"
+      opacity="0.9"
+    />
+    <rect
+      x="164"
+      y="-60"
+      width="16"
+      height="60"
+      rx="2"
+      fill="#3fb950"
+      opacity="0.82"
+    />
+    <rect
+      x="184"
+      y="-38"
+      width="16"
+      height="38"
+      rx="2"
+      fill="#3fb950"
+      opacity="0.72"
+    />
+    <rect
+      x="204"
+      y="-18"
+      width="16"
+      height="18"
+      rx="2"
+      fill="#3fb950"
+      opacity="0.65"
+    />
+    <text x="14" y="-68" class="mono" style="fill:#ffa198; font-size:10px;">
+      PBO region
+    </text>
+    <text x="150" y="-82" class="mono" style="fill:#7ee787; font-size:10px;">
+      OOS skill
+    </text>
+  </g>
+
+  <!-- Right chart: IS vs OOS Degradation + P(loss) -->
+  <rect x="822" y="286" width="286" height="170" class="card" />
+  <text x="838" y="308" class="h3">3. IS → OOS Degradation &amp; Loss</text>
+  <text x="838" y="324" class="muted">
+    OLS slope, R², P(OOS &lt; 0), dominance
+  </text>
+  <g transform="translate(848, 424)">
+    <!-- Axes -->
+    <line x1="0" y1="0" x2="232" y2="0" stroke="#48556a" stroke-width="1" />
+    <line x1="0" y1="-82" x2="0" y2="0" stroke="#48556a" stroke-width="1" />
+    <!-- OOS = 0 dashed horizontal -->
+    <line
+      x1="0"
+      y1="-34"
+      x2="232"
+      y2="-34"
+      stroke="#f85149"
+      stroke-width="1"
+      stroke-dasharray="3 3"
+      opacity="0.7"
+    />
+    <text x="174" y="-38" class="mono" style="fill:#ffa198; font-size:9.5px;">
+      OOS = 0
+    </text>
+    <!-- Scatter dots -->
+    <circle cx="32" cy="-58" r="3" fill="#79c0ff" opacity="0.8" />
+    <circle cx="52" cy="-50" r="3" fill="#79c0ff" opacity="0.8" />
+    <circle cx="76" cy="-54" r="3" fill="#79c0ff" opacity="0.8" />
+    <circle cx="96" cy="-42" r="3" fill="#79c0ff" opacity="0.8" />
+    <circle cx="118" cy="-46" r="3" fill="#79c0ff" opacity="0.8" />
+    <circle cx="140" cy="-32" r="3" fill="#f85149" opacity="0.85" />
+    <circle cx="164" cy="-24" r="3" fill="#f85149" opacity="0.85" />
+    <circle cx="188" cy="-18" r="3" fill="#f85149" opacity="0.85" />
+    <circle cx="208" cy="-12" r="3" fill="#f85149" opacity="0.85" />
+    <!-- Regression line -->
+    <line
+      x1="22"
+      y1="-62"
+      x2="218"
+      y2="-12"
+      stroke="#f1c86b"
+      stroke-width="2"
+    />
+    <text x="8" y="18" class="muted">IS Best Performance →</text>
+    <text x="8" y="-70" class="mono" style="fill:#f1c86b; font-size:10px;">
+      slope &lt; 0 = overfit
+    </text>
+  </g>
+
+  <!-- Step 4: Contract & Parity footer card -->
+  <rect x="520" y="472" width="588" height="78" class="card-gold" />
+  <text x="536" y="495" class="h3" style="fill:#f1c86b;">
+    4. Verified Public Surface (@darkfactory/api)
+  </text>
+  <text x="536" y="516" class="mono">
+    computePbo() · assessPbo() · alignTrialReturns() · toOptimizationPbo() · Zod
+    schemas
+  </text>
+  <text x="536" y="536" class="muted">
+    12-decimal parity with optimizer.py · 100% Stmts/Branches/Funcs/Lines
+    coverage · Zero new deps
+  </text>
+</svg>
