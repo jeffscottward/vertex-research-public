@@ -155178,6 +155178,3605 @@
         ]
       }
     },
+    "/monkey-test/run": {
+      "post": {
+        "operationId": "monkeyTest.run",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "costBps": {
+                    "maximum": 500,
+                    "minimum": 0,
+                    "type": "number"
+                  },
+                  "draws": {
+                    "default": 1000,
+                    "maximum": 5000,
+                    "minimum": 10,
+                    "type": "integer"
+                  },
+                  "inSampleFraction": {
+                    "default": 0,
+                    "maximum": 0.9,
+                    "minimum": 0,
+                    "type": "number"
+                  },
+                  "metric": {
+                    "default": "sharpe",
+                    "enum": [
+                      "sharpe",
+                      "totalReturn",
+                      "profitFactor",
+                      "expectancy",
+                      "calmar"
+                    ],
+                    "type": "string"
+                  },
+                  "minTrades": {
+                    "default": 10,
+                    "maximum": 1000,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "mode": {
+                    "default": "sameExits",
+                    "enum": [
+                      "sameExits",
+                      "matchedHold"
+                    ],
+                    "type": "string"
+                  },
+                  "passPercentile": {
+                    "default": 0.95,
+                    "exclusiveMaximum": 1,
+                    "exclusiveMinimum": 0,
+                    "type": "number"
+                  },
+                  "seed": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "symbol": {
+                    "pattern": "^[A-Z0-9.^=-]{1,20}$",
+                    "type": "string"
+                  },
+                  "target": {
+                    "anyOf": [
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "kind": {
+                            "const": "instantRule"
+                          },
+                          "rule": {
+                            "anyOf": [
+                              {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "fast": {
+                                    "maximum": 5000,
+                                    "minimum": 1,
+                                    "type": "integer"
+                                  },
+                                  "kind": {
+                                    "const": "smaCross"
+                                  },
+                                  "slow": {
+                                    "maximum": 5000,
+                                    "minimum": 1,
+                                    "type": "integer"
+                                  }
+                                },
+                                "required": [
+                                  "fast",
+                                  "kind",
+                                  "slow"
+                                ],
+                                "type": "object"
+                              },
+                              {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "entryLookback": {
+                                    "maximum": 5000,
+                                    "minimum": 1,
+                                    "type": "integer"
+                                  },
+                                  "exitLookback": {
+                                    "maximum": 5000,
+                                    "minimum": 1,
+                                    "type": "integer"
+                                  },
+                                  "kind": {
+                                    "const": "breakout"
+                                  },
+                                  "trendSma": {
+                                    "maximum": 5000,
+                                    "minimum": 0,
+                                    "type": "integer"
+                                  }
+                                },
+                                "required": [
+                                  "entryLookback",
+                                  "exitLookback",
+                                  "kind",
+                                  "trendSma"
+                                ],
+                                "type": "object"
+                              }
+                            ]
+                          },
+                          "stopLossPct": {
+                            "maximum": 99,
+                            "minimum": 0,
+                            "type": "number"
+                          },
+                          "takeProfitPct": {
+                            "maximum": 10000,
+                            "minimum": 0,
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "rule",
+                          "stopLossPct",
+                          "takeProfitPct"
+                        ],
+                        "type": "object"
+                      },
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "definition": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "description": {
+                                "maxLength": 2000,
+                                "type": "string"
+                              },
+                              "entry": {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "all": {
+                                    "items": {
+                                      "additionalProperties": false,
+                                      "properties": {
+                                        "left": {
+                                          "$ref": "#/components/schemas/StrategyExpr"
+                                        },
+                                        "oncePerLevel": {
+                                          "type": "boolean"
+                                        },
+                                        "op": {
+                                          "enum": [
+                                            ">",
+                                            ">=",
+                                            "<",
+                                            "<=",
+                                            "crossesAbove",
+                                            "crossesBelow",
+                                            "breaksAbove",
+                                            "breaksBelow"
+                                          ],
+                                          "type": "string"
+                                        },
+                                        "right": {
+                                          "$ref": "#/components/schemas/StrategyExpr"
+                                        }
+                                      },
+                                      "required": [
+                                        "left",
+                                        "op",
+                                        "right"
+                                      ],
+                                      "type": "object"
+                                    },
+                                    "maxItems": 8,
+                                    "type": "array"
+                                  },
+                                  "any": {
+                                    "items": {
+                                      "additionalProperties": false,
+                                      "properties": {
+                                        "left": {
+                                          "$ref": "#/components/schemas/StrategyExpr"
+                                        },
+                                        "oncePerLevel": {
+                                          "type": "boolean"
+                                        },
+                                        "op": {
+                                          "enum": [
+                                            ">",
+                                            ">=",
+                                            "<",
+                                            "<=",
+                                            "crossesAbove",
+                                            "crossesBelow",
+                                            "breaksAbove",
+                                            "breaksBelow"
+                                          ],
+                                          "type": "string"
+                                        },
+                                        "right": {
+                                          "$ref": "#/components/schemas/StrategyExpr"
+                                        }
+                                      },
+                                      "required": [
+                                        "left",
+                                        "op",
+                                        "right"
+                                      ],
+                                      "type": "object"
+                                    },
+                                    "maxItems": 8,
+                                    "type": "array"
+                                  }
+                                },
+                                "required": [
+                                  "all"
+                                ],
+                                "type": "object"
+                              },
+                              "exit": {
+                                "additionalProperties": false,
+                                "default": {
+                                  "any": []
+                                },
+                                "properties": {
+                                  "any": {
+                                    "default": [],
+                                    "items": {
+                                      "additionalProperties": false,
+                                      "properties": {
+                                        "left": {
+                                          "$ref": "#/components/schemas/StrategyExpr"
+                                        },
+                                        "oncePerLevel": {
+                                          "type": "boolean"
+                                        },
+                                        "op": {
+                                          "enum": [
+                                            ">",
+                                            ">=",
+                                            "<",
+                                            "<=",
+                                            "crossesAbove",
+                                            "crossesBelow",
+                                            "breaksAbove",
+                                            "breaksBelow"
+                                          ],
+                                          "type": "string"
+                                        },
+                                        "right": {
+                                          "$ref": "#/components/schemas/StrategyExpr"
+                                        }
+                                      },
+                                      "required": [
+                                        "left",
+                                        "op",
+                                        "right"
+                                      ],
+                                      "type": "object"
+                                    },
+                                    "maxItems": 8,
+                                    "type": "array"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "filters": {
+                                "items": {
+                                  "anyOf": [
+                                    {
+                                      "additionalProperties": false,
+                                      "properties": {
+                                        "quadrants": {
+                                          "items": {
+                                            "enum": [
+                                              "leading",
+                                              "weakening",
+                                              "lagging",
+                                              "improving"
+                                            ],
+                                            "type": "string"
+                                          },
+                                          "minItems": 1,
+                                          "type": "array"
+                                        },
+                                        "sector": {
+                                          "type": "string"
+                                        },
+                                        "timeframe": {
+                                          "default": "weekly",
+                                          "enum": [
+                                            "daily",
+                                            "weekly"
+                                          ],
+                                          "type": "string"
+                                        },
+                                        "type": {
+                                          "const": "sectorQuadrant"
+                                        }
+                                      },
+                                      "required": [
+                                        "quadrants",
+                                        "sector",
+                                        "type"
+                                      ],
+                                      "type": "object"
+                                    },
+                                    {
+                                      "additionalProperties": false,
+                                      "properties": {
+                                        "length": {
+                                          "default": 252,
+                                          "maximum": 1000,
+                                          "minimum": 20,
+                                          "type": "integer"
+                                        },
+                                        "max": {
+                                          "maximum": 100,
+                                          "minimum": 0,
+                                          "type": "number"
+                                        },
+                                        "min": {
+                                          "maximum": 100,
+                                          "minimum": 0,
+                                          "type": "number"
+                                        },
+                                        "type": {
+                                          "const": "ivRank"
+                                        }
+                                      },
+                                      "required": [
+                                        "type"
+                                      ],
+                                      "type": "object"
+                                    },
+                                    {
+                                      "additionalProperties": false,
+                                      "properties": {
+                                        "maxRatio": {
+                                          "exclusiveMinimum": 0,
+                                          "maximum": 10,
+                                          "type": "number"
+                                        },
+                                        "minRatio": {
+                                          "exclusiveMinimum": 0,
+                                          "maximum": 10,
+                                          "type": "number"
+                                        },
+                                        "type": {
+                                          "const": "vixTermStructure"
+                                        }
+                                      },
+                                      "required": [
+                                        "type"
+                                      ],
+                                      "type": "object"
+                                    },
+                                    {
+                                      "additionalProperties": false,
+                                      "properties": {
+                                        "maxTermRatio": {
+                                          "exclusiveMinimum": 0,
+                                          "maximum": 10,
+                                          "type": "number"
+                                        },
+                                        "maxVix": {
+                                          "exclusiveMinimum": 0,
+                                          "maximum": 200,
+                                          "type": "number"
+                                        },
+                                        "trendLength": {
+                                          "default": 200,
+                                          "maximum": 1000,
+                                          "minimum": 1,
+                                          "type": "integer"
+                                        },
+                                        "type": {
+                                          "const": "volRegime"
+                                        }
+                                      },
+                                      "required": [
+                                        "maxTermRatio",
+                                        "maxVix",
+                                        "type"
+                                      ],
+                                      "type": "object"
+                                    },
+                                    {
+                                      "anyOf": [
+                                        {
+                                          "additionalProperties": false,
+                                          "properties": {
+                                            "fromDay": {
+                                              "maximum": -1,
+                                              "minimum": -10,
+                                              "type": "integer"
+                                            },
+                                            "toDay": {
+                                              "maximum": 10,
+                                              "minimum": 1,
+                                              "type": "integer"
+                                            },
+                                            "type": {
+                                              "const": "calendarWindow"
+                                            },
+                                            "window": {
+                                              "const": "turnOfMonth"
+                                            }
+                                          },
+                                          "required": [
+                                            "fromDay",
+                                            "toDay",
+                                            "type",
+                                            "window"
+                                          ],
+                                          "type": "object"
+                                        },
+                                        {
+                                          "additionalProperties": false,
+                                          "properties": {
+                                            "type": {
+                                              "const": "calendarWindow"
+                                            },
+                                            "window": {
+                                              "const": "opexWeek"
+                                            }
+                                          },
+                                          "required": [
+                                            "type",
+                                            "window"
+                                          ],
+                                          "type": "object"
+                                        },
+                                        {
+                                          "additionalProperties": false,
+                                          "properties": {
+                                            "months": {
+                                              "items": {
+                                                "maximum": 12,
+                                                "minimum": 1,
+                                                "type": "integer"
+                                              },
+                                              "maxItems": 12,
+                                              "minItems": 1,
+                                              "type": "array"
+                                            },
+                                            "type": {
+                                              "const": "calendarWindow"
+                                            },
+                                            "window": {
+                                              "const": "months"
+                                            }
+                                          },
+                                          "required": [
+                                            "months",
+                                            "type",
+                                            "window"
+                                          ],
+                                          "type": "object"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "additionalProperties": false,
+                                      "properties": {
+                                        "condition": {
+                                          "additionalProperties": false,
+                                          "properties": {
+                                            "left": {
+                                              "$ref": "#/components/schemas/StrategyExpr"
+                                            },
+                                            "oncePerLevel": {
+                                              "type": "boolean"
+                                            },
+                                            "op": {
+                                              "enum": [
+                                                ">",
+                                                ">=",
+                                                "<",
+                                                "<=",
+                                                "crossesAbove",
+                                                "crossesBelow",
+                                                "breaksAbove",
+                                                "breaksBelow"
+                                              ],
+                                              "type": "string"
+                                            },
+                                            "right": {
+                                              "$ref": "#/components/schemas/StrategyExpr"
+                                            }
+                                          },
+                                          "required": [
+                                            "left",
+                                            "op",
+                                            "right"
+                                          ],
+                                          "type": "object"
+                                        },
+                                        "series": {
+                                          "enum": [
+                                            "SPY",
+                                            "QQQ",
+                                            "DIA",
+                                            "IWM",
+                                            "GLD",
+                                            "SLV",
+                                            "USO",
+                                            "SPY:TR",
+                                            "QQQ:TR",
+                                            "DIA:TR",
+                                            "IWM:TR",
+                                            "GLD:TR",
+                                            "SLV:TR",
+                                            "USO:TR",
+                                            "ES=F",
+                                            "NQ=F",
+                                            "YM=F",
+                                            "RTY=F",
+                                            "GC=F",
+                                            "SI=F",
+                                            "CL=F",
+                                            "VIX",
+                                            "VIX3M",
+                                            "VXN",
+                                            "VXD",
+                                            "RVX",
+                                            "GVZ",
+                                            "OVX",
+                                            "VXSLV",
+                                            "IRX",
+                                            "TNX",
+                                            "EY_TNX_RATIO",
+                                            "NYSE_UPVOL_PCT",
+                                            "$tr",
+                                            "$iv",
+                                            "$future"
+                                          ],
+                                          "type": "string"
+                                        },
+                                        "type": {
+                                          "const": "series"
+                                        }
+                                      },
+                                      "required": [
+                                        "condition",
+                                        "series",
+                                        "type"
+                                      ],
+                                      "type": "object"
+                                    }
+                                  ]
+                                },
+                                "maxItems": 4,
+                                "minItems": 1,
+                                "type": "array"
+                              },
+                              "intraday": {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "close": {
+                                    "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+                                    "type": "string"
+                                  },
+                                  "decisionEvery": {
+                                    "maximum": 390,
+                                    "minimum": 1,
+                                    "type": "integer"
+                                  },
+                                  "entryFrom": {
+                                    "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+                                    "type": "string"
+                                  },
+                                  "entryTo": {
+                                    "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+                                    "type": "string"
+                                  },
+                                  "exitEvery": {
+                                    "maximum": 390,
+                                    "minimum": 1,
+                                    "type": "integer"
+                                  },
+                                  "open": {
+                                    "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+                                    "type": "string"
+                                  },
+                                  "timezone": {
+                                    "const": "America/New_York"
+                                  }
+                                },
+                                "required": [
+                                  "close",
+                                  "entryFrom",
+                                  "entryTo",
+                                  "open",
+                                  "timezone"
+                                ],
+                                "type": "object"
+                              },
+                              "management": {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "breakevenR": {
+                                    "exclusiveMinimum": 0,
+                                    "maximum": 100,
+                                    "type": "number"
+                                  },
+                                  "trail": {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "activateR": {
+                                        "exclusiveMinimum": 0,
+                                        "maximum": 100,
+                                        "type": "number"
+                                      },
+                                      "length": {
+                                        "maximum": 1000,
+                                        "minimum": 1,
+                                        "type": "integer"
+                                      },
+                                      "multiple": {
+                                        "exclusiveMinimum": 0,
+                                        "maximum": 100,
+                                        "type": "number"
+                                      }
+                                    },
+                                    "required": [
+                                      "activateR",
+                                      "length",
+                                      "multiple"
+                                    ],
+                                    "type": "object"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "name": {
+                                "maxLength": 120,
+                                "minLength": 1,
+                                "type": "string"
+                              },
+                              "options": {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "dte": {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "min": {
+                                        "maximum": 400,
+                                        "minimum": 1,
+                                        "type": "integer"
+                                      },
+                                      "target": {
+                                        "maximum": 400,
+                                        "minimum": 7,
+                                        "type": "integer"
+                                      }
+                                    },
+                                    "required": [
+                                      "min",
+                                      "target"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  "exitDte": {
+                                    "maximum": 400,
+                                    "minimum": 0,
+                                    "type": "integer"
+                                  },
+                                  "longDelta": {
+                                    "maximum": 0.95,
+                                    "minimum": 0.05,
+                                    "type": "number"
+                                  },
+                                  "maxLossPct": {
+                                    "exclusiveMinimum": 0,
+                                    "maximum": 2,
+                                    "type": "number"
+                                  },
+                                  "profitTakePct": {
+                                    "maximum": 100,
+                                    "minimum": 1,
+                                    "type": "number"
+                                  },
+                                  "shortDelta": {
+                                    "maximum": 0.95,
+                                    "minimum": 0.05,
+                                    "type": "number"
+                                  },
+                                  "structure": {
+                                    "enum": [
+                                      "callDebitVertical",
+                                      "putDebitVertical",
+                                      "putCreditVertical",
+                                      "callCreditVertical"
+                                    ],
+                                    "type": "string"
+                                  },
+                                  "widthSigma": {
+                                    "maximum": 3,
+                                    "minimum": 0.1,
+                                    "type": "number"
+                                  }
+                                },
+                                "required": [
+                                  "dte",
+                                  "maxLossPct",
+                                  "structure",
+                                  "widthSigma"
+                                ],
+                                "type": "object"
+                              },
+                              "portfolio": {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "cadence": {
+                                    "enum": [
+                                      "daily",
+                                      "monthEnd"
+                                    ],
+                                    "type": "string"
+                                  },
+                                  "frame": {
+                                    "const": "monthly"
+                                  },
+                                  "legs": {
+                                    "items": {
+                                      "additionalProperties": false,
+                                      "properties": {
+                                        "entry": {
+                                          "additionalProperties": false,
+                                          "properties": {
+                                            "all": {
+                                              "items": {
+                                                "additionalProperties": false,
+                                                "properties": {
+                                                  "left": {
+                                                    "$ref": "#/components/schemas/StrategyExpr"
+                                                  },
+                                                  "oncePerLevel": {
+                                                    "type": "boolean"
+                                                  },
+                                                  "op": {
+                                                    "enum": [
+                                                      ">",
+                                                      ">=",
+                                                      "<",
+                                                      "<=",
+                                                      "crossesAbove",
+                                                      "crossesBelow",
+                                                      "breaksAbove",
+                                                      "breaksBelow"
+                                                    ],
+                                                    "type": "string"
+                                                  },
+                                                  "right": {
+                                                    "$ref": "#/components/schemas/StrategyExpr"
+                                                  }
+                                                },
+                                                "required": [
+                                                  "left",
+                                                  "op",
+                                                  "right"
+                                                ],
+                                                "type": "object"
+                                              },
+                                              "maxItems": 8,
+                                              "minItems": 1,
+                                              "type": "array"
+                                            }
+                                          },
+                                          "required": [
+                                            "all"
+                                          ],
+                                          "type": "object"
+                                        },
+                                        "exit": {
+                                          "additionalProperties": false,
+                                          "properties": {
+                                            "any": {
+                                              "items": {
+                                                "additionalProperties": false,
+                                                "properties": {
+                                                  "left": {
+                                                    "$ref": "#/components/schemas/StrategyExpr"
+                                                  },
+                                                  "oncePerLevel": {
+                                                    "type": "boolean"
+                                                  },
+                                                  "op": {
+                                                    "enum": [
+                                                      ">",
+                                                      ">=",
+                                                      "<",
+                                                      "<=",
+                                                      "crossesAbove",
+                                                      "crossesBelow",
+                                                      "breaksAbove",
+                                                      "breaksBelow"
+                                                    ],
+                                                    "type": "string"
+                                                  },
+                                                  "right": {
+                                                    "$ref": "#/components/schemas/StrategyExpr"
+                                                  }
+                                                },
+                                                "required": [
+                                                  "left",
+                                                  "op",
+                                                  "right"
+                                                ],
+                                                "type": "object"
+                                              },
+                                              "maxItems": 8,
+                                              "type": "array"
+                                            }
+                                          },
+                                          "required": [
+                                            "any"
+                                          ],
+                                          "type": "object"
+                                        },
+                                        "filters": {
+                                          "items": {
+                                            "anyOf": [
+                                              {
+                                                "additionalProperties": false,
+                                                "properties": {
+                                                  "quadrants": {
+                                                    "items": {},
+                                                    "minItems": 1,
+                                                    "type": "array"
+                                                  },
+                                                  "sector": {
+                                                    "type": "string"
+                                                  },
+                                                  "timeframe": {
+                                                    "default": "weekly",
+                                                    "enum": [
+                                                      "daily",
+                                                      "weekly"
+                                                    ],
+                                                    "type": "string"
+                                                  },
+                                                  "type": {
+                                                    "const": "sectorQuadrant"
+                                                  }
+                                                },
+                                                "required": [
+                                                  "quadrants",
+                                                  "sector",
+                                                  "type"
+                                                ],
+                                                "type": "object"
+                                              },
+                                              {
+                                                "additionalProperties": false,
+                                                "properties": {
+                                                  "length": {
+                                                    "default": 252,
+                                                    "maximum": 1000,
+                                                    "minimum": 20,
+                                                    "type": "integer"
+                                                  },
+                                                  "max": {
+                                                    "maximum": 100,
+                                                    "minimum": 0,
+                                                    "type": "number"
+                                                  },
+                                                  "min": {
+                                                    "maximum": 100,
+                                                    "minimum": 0,
+                                                    "type": "number"
+                                                  },
+                                                  "type": {
+                                                    "const": "ivRank"
+                                                  }
+                                                },
+                                                "required": [
+                                                  "type"
+                                                ],
+                                                "type": "object"
+                                              },
+                                              {
+                                                "additionalProperties": false,
+                                                "properties": {
+                                                  "maxRatio": {
+                                                    "exclusiveMinimum": 0,
+                                                    "maximum": 10,
+                                                    "type": "number"
+                                                  },
+                                                  "minRatio": {
+                                                    "exclusiveMinimum": 0,
+                                                    "maximum": 10,
+                                                    "type": "number"
+                                                  },
+                                                  "type": {
+                                                    "const": "vixTermStructure"
+                                                  }
+                                                },
+                                                "required": [
+                                                  "type"
+                                                ],
+                                                "type": "object"
+                                              },
+                                              {
+                                                "additionalProperties": false,
+                                                "properties": {
+                                                  "maxTermRatio": {
+                                                    "exclusiveMinimum": 0,
+                                                    "maximum": 10,
+                                                    "type": "number"
+                                                  },
+                                                  "maxVix": {
+                                                    "exclusiveMinimum": 0,
+                                                    "maximum": 200,
+                                                    "type": "number"
+                                                  },
+                                                  "trendLength": {
+                                                    "default": 200,
+                                                    "maximum": 1000,
+                                                    "minimum": 1,
+                                                    "type": "integer"
+                                                  },
+                                                  "type": {
+                                                    "const": "volRegime"
+                                                  }
+                                                },
+                                                "required": [
+                                                  "maxTermRatio",
+                                                  "maxVix",
+                                                  "type"
+                                                ],
+                                                "type": "object"
+                                              },
+                                              {
+                                                "anyOf": [
+                                                  {
+                                                    "additionalProperties": false,
+                                                    "properties": {
+                                                      "fromDay": {},
+                                                      "toDay": {},
+                                                      "type": {},
+                                                      "window": {}
+                                                    },
+                                                    "type": "object"
+                                                  },
+                                                  {
+                                                    "additionalProperties": false,
+                                                    "properties": {
+                                                      "type": {},
+                                                      "window": {}
+                                                    },
+                                                    "type": "object"
+                                                  },
+                                                  {
+                                                    "additionalProperties": false,
+                                                    "properties": {
+                                                      "months": {},
+                                                      "type": {},
+                                                      "window": {}
+                                                    },
+                                                    "type": "object"
+                                                  }
+                                                ]
+                                              },
+                                              {
+                                                "additionalProperties": false,
+                                                "properties": {
+                                                  "condition": {
+                                                    "additionalProperties": false,
+                                                    "properties": {
+                                                      "left": {},
+                                                      "oncePerLevel": {},
+                                                      "op": {},
+                                                      "right": {}
+                                                    },
+                                                    "type": "object"
+                                                  },
+                                                  "series": {
+                                                    "enum": [
+                                                      "SPY",
+                                                      "QQQ",
+                                                      "DIA",
+                                                      "IWM",
+                                                      "GLD",
+                                                      "SLV",
+                                                      "USO",
+                                                      "SPY:TR",
+                                                      "QQQ:TR",
+                                                      "DIA:TR",
+                                                      "IWM:TR",
+                                                      "GLD:TR",
+                                                      "SLV:TR",
+                                                      "USO:TR",
+                                                      "ES=F",
+                                                      "NQ=F",
+                                                      "YM=F",
+                                                      "RTY=F",
+                                                      "GC=F",
+                                                      "SI=F",
+                                                      "CL=F",
+                                                      "VIX",
+                                                      "VIX3M",
+                                                      "VXN",
+                                                      "VXD",
+                                                      "RVX",
+                                                      "GVZ",
+                                                      "OVX",
+                                                      "VXSLV",
+                                                      "IRX",
+                                                      "TNX",
+                                                      "EY_TNX_RATIO",
+                                                      "NYSE_UPVOL_PCT",
+                                                      "$tr",
+                                                      "$iv",
+                                                      "$future"
+                                                    ],
+                                                    "type": "string"
+                                                  },
+                                                  "type": {
+                                                    "const": "series"
+                                                  }
+                                                },
+                                                "required": [
+                                                  "condition",
+                                                  "series",
+                                                  "type"
+                                                ],
+                                                "type": "object"
+                                              }
+                                            ]
+                                          },
+                                          "maxItems": 4,
+                                          "minItems": 1,
+                                          "type": "array"
+                                        },
+                                        "options": {
+                                          "additionalProperties": false,
+                                          "properties": {
+                                            "dte": {
+                                              "additionalProperties": false,
+                                              "properties": {
+                                                "min": {
+                                                  "maximum": 400,
+                                                  "minimum": 1,
+                                                  "type": "integer"
+                                                },
+                                                "target": {
+                                                  "maximum": 400,
+                                                  "minimum": 7,
+                                                  "type": "integer"
+                                                }
+                                              },
+                                              "required": [
+                                                "min",
+                                                "target"
+                                              ],
+                                              "type": "object"
+                                            },
+                                            "exitDte": {
+                                              "maximum": 400,
+                                              "minimum": 0,
+                                              "type": "integer"
+                                            },
+                                            "longDelta": {
+                                              "maximum": 0.95,
+                                              "minimum": 0.05,
+                                              "type": "number"
+                                            },
+                                            "maxLossPct": {
+                                              "exclusiveMinimum": 0,
+                                              "maximum": 2,
+                                              "type": "number"
+                                            },
+                                            "profitTakePct": {
+                                              "maximum": 100,
+                                              "minimum": 1,
+                                              "type": "number"
+                                            },
+                                            "shortDelta": {
+                                              "maximum": 0.95,
+                                              "minimum": 0.05,
+                                              "type": "number"
+                                            },
+                                            "structure": {
+                                              "enum": [
+                                                "callDebitVertical",
+                                                "putDebitVertical",
+                                                "putCreditVertical",
+                                                "callCreditVertical"
+                                              ],
+                                              "type": "string"
+                                            },
+                                            "widthSigma": {
+                                              "maximum": 3,
+                                              "minimum": 0.1,
+                                              "type": "number"
+                                            }
+                                          },
+                                          "required": [
+                                            "dte",
+                                            "maxLossPct",
+                                            "structure",
+                                            "widthSigma"
+                                          ],
+                                          "type": "object"
+                                        }
+                                      },
+                                      "required": [
+                                        "entry",
+                                        "options"
+                                      ],
+                                      "type": "object"
+                                    },
+                                    "maxItems": 3,
+                                    "minItems": 1,
+                                    "type": "array"
+                                  },
+                                  "policy": {
+                                    "enum": [
+                                      "roll",
+                                      "flat",
+                                      "window"
+                                    ],
+                                    "type": "string"
+                                  },
+                                  "select": {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "score": {
+                                        "anyOf": [
+                                          {
+                                            "additionalProperties": false,
+                                            "properties": {
+                                              "field": {
+                                                "enum": [
+                                                  "open",
+                                                  "high",
+                                                  "low",
+                                                  "close"
+                                                ],
+                                                "type": "string"
+                                              },
+                                              "offset": {
+                                                "maximum": 1000,
+                                                "minimum": 0,
+                                                "type": "integer"
+                                              },
+                                              "type": {
+                                                "const": "price"
+                                              }
+                                            },
+                                            "required": [
+                                              "field",
+                                              "type"
+                                            ],
+                                            "type": "object"
+                                          },
+                                          {
+                                            "additionalProperties": false,
+                                            "properties": {
+                                              "type": {
+                                                "const": "const"
+                                              },
+                                              "value": {
+                                                "maximum": 1000000000000,
+                                                "minimum": -1000000000000,
+                                                "type": "number"
+                                              }
+                                            },
+                                            "required": [
+                                              "type",
+                                              "value"
+                                            ],
+                                            "type": "object"
+                                          },
+                                          {
+                                            "anyOf": [
+                                              {
+                                                "additionalProperties": false,
+                                                "properties": {
+                                                  "length": {
+                                                    "maximum": 1000,
+                                                    "minimum": 1,
+                                                    "type": "integer"
+                                                  },
+                                                  "name": {
+                                                    "enum": [
+                                                      "sma",
+                                                      "ema",
+                                                      "rsi",
+                                                      "atr",
+                                                      "highest",
+                                                      "lowest",
+                                                      "adx",
+                                                      "rvol",
+                                                      "zscore",
+                                                      "realizedVol"
+                                                    ],
+                                                    "type": "string"
+                                                  },
+                                                  "offset": {
+                                                    "maximum": 1000,
+                                                    "minimum": 0,
+                                                    "type": "integer"
+                                                  },
+                                                  "source": {
+                                                    "default": "close",
+                                                    "enum": [
+                                                      "open",
+                                                      "high",
+                                                      "low",
+                                                      "close"
+                                                    ],
+                                                    "type": "string"
+                                                  },
+                                                  "timeframe": {
+                                                    "enum": [
+                                                      "1d",
+                                                      "5m",
+                                                      "15m"
+                                                    ],
+                                                    "type": "string"
+                                                  },
+                                                  "type": {
+                                                    "const": "indicator"
+                                                  }
+                                                },
+                                                "required": [
+                                                  "length",
+                                                  "name",
+                                                  "type"
+                                                ],
+                                                "type": "object"
+                                              },
+                                              {
+                                                "additionalProperties": false,
+                                                "properties": {
+                                                  "name": {
+                                                    "const": "vwap"
+                                                  },
+                                                  "type": {
+                                                    "const": "indicator"
+                                                  }
+                                                },
+                                                "required": [
+                                                  "name",
+                                                  "type"
+                                                ],
+                                                "type": "object"
+                                              },
+                                              {
+                                                "additionalProperties": false,
+                                                "properties": {
+                                                  "from": {
+                                                    "anyOf": [
+                                                      {
+                                                        "enum": [
+                                                          "prevClose",
+                                                          "open"
+                                                        ],
+                                                        "type": "string"
+                                                      },
+                                                      {
+                                                        "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+                                                        "type": "string"
+                                                      }
+                                                    ]
+                                                  },
+                                                  "name": {
+                                                    "const": "sessionReturn"
+                                                  },
+                                                  "to": {
+                                                    "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+                                                    "type": "string"
+                                                  },
+                                                  "type": {
+                                                    "const": "indicator"
+                                                  }
+                                                },
+                                                "required": [
+                                                  "from",
+                                                  "name",
+                                                  "to",
+                                                  "type"
+                                                ],
+                                                "type": "object"
+                                              },
+                                              {
+                                                "additionalProperties": false,
+                                                "properties": {
+                                                  "band": {
+                                                    "enum": [
+                                                      "upper",
+                                                      "lower"
+                                                    ],
+                                                    "type": "string"
+                                                  },
+                                                  "length": {
+                                                    "maximum": 60,
+                                                    "minimum": 1,
+                                                    "type": "integer"
+                                                  },
+                                                  "multiple": {
+                                                    "exclusiveMinimum": 0,
+                                                    "maximum": 100,
+                                                    "type": "number"
+                                                  },
+                                                  "name": {
+                                                    "const": "noiseBand"
+                                                  },
+                                                  "type": {
+                                                    "const": "indicator"
+                                                  }
+                                                },
+                                                "required": [
+                                                  "band",
+                                                  "length",
+                                                  "name",
+                                                  "type"
+                                                ],
+                                                "type": "object"
+                                              },
+                                              {
+                                                "additionalProperties": false,
+                                                "properties": {
+                                                  "length": {
+                                                    "maximum": 500,
+                                                    "minimum": 1,
+                                                    "type": "integer"
+                                                  },
+                                                  "multiple": {
+                                                    "maximum": 20,
+                                                    "minimum": 0.1,
+                                                    "type": "number"
+                                                  },
+                                                  "name": {
+                                                    "const": "supertrend"
+                                                  },
+                                                  "offset": {
+                                                    "maximum": 1000,
+                                                    "minimum": 0,
+                                                    "type": "integer"
+                                                  },
+                                                  "output": {
+                                                    "enum": [
+                                                      "line",
+                                                      "direction"
+                                                    ],
+                                                    "type": "string"
+                                                  },
+                                                  "timeframe": {
+                                                    "enum": [
+                                                      "1d",
+                                                      "5m",
+                                                      "15m"
+                                                    ],
+                                                    "type": "string"
+                                                  },
+                                                  "type": {
+                                                    "const": "indicator"
+                                                  }
+                                                },
+                                                "required": [
+                                                  "length",
+                                                  "multiple",
+                                                  "name",
+                                                  "output",
+                                                  "type"
+                                                ],
+                                                "type": "object"
+                                              },
+                                              {
+                                                "additionalProperties": false,
+                                                "properties": {
+                                                  "length": {
+                                                    "maximum": 500,
+                                                    "minimum": 1,
+                                                    "type": "integer"
+                                                  },
+                                                  "momentum": {
+                                                    "enum": [
+                                                      "mfi",
+                                                      "rsi"
+                                                    ],
+                                                    "type": "string"
+                                                  },
+                                                  "multiple": {
+                                                    "maximum": 20,
+                                                    "minimum": 0.1,
+                                                    "type": "number"
+                                                  },
+                                                  "name": {
+                                                    "const": "alphaTrend"
+                                                  },
+                                                  "offset": {
+                                                    "maximum": 1000,
+                                                    "minimum": 0,
+                                                    "type": "integer"
+                                                  },
+                                                  "output": {
+                                                    "enum": [
+                                                      "line",
+                                                      "direction"
+                                                    ],
+                                                    "type": "string"
+                                                  },
+                                                  "timeframe": {
+                                                    "enum": [
+                                                      "1d",
+                                                      "5m",
+                                                      "15m"
+                                                    ],
+                                                    "type": "string"
+                                                  },
+                                                  "type": {
+                                                    "const": "indicator"
+                                                  }
+                                                },
+                                                "required": [
+                                                  "length",
+                                                  "momentum",
+                                                  "multiple",
+                                                  "name",
+                                                  "output",
+                                                  "type"
+                                                ],
+                                                "type": "object"
+                                              },
+                                              {
+                                                "additionalProperties": false,
+                                                "properties": {
+                                                  "length": {
+                                                    "maximum": 500,
+                                                    "minimum": 1,
+                                                    "type": "integer"
+                                                  },
+                                                  "multiple": {
+                                                    "maximum": 20,
+                                                    "minimum": 0.1,
+                                                    "type": "number"
+                                                  },
+                                                  "name": {
+                                                    "const": "chandelierExit"
+                                                  },
+                                                  "offset": {
+                                                    "maximum": 1000,
+                                                    "minimum": 0,
+                                                    "type": "integer"
+                                                  },
+                                                  "output": {
+                                                    "enum": [
+                                                      "longStop",
+                                                      "shortStop",
+                                                      "direction"
+                                                    ],
+                                                    "type": "string"
+                                                  },
+                                                  "timeframe": {
+                                                    "enum": [
+                                                      "1d",
+                                                      "5m",
+                                                      "15m"
+                                                    ],
+                                                    "type": "string"
+                                                  },
+                                                  "type": {
+                                                    "const": "indicator"
+                                                  }
+                                                },
+                                                "required": [
+                                                  "length",
+                                                  "multiple",
+                                                  "name",
+                                                  "output",
+                                                  "type"
+                                                ],
+                                                "type": "object"
+                                              }
+                                            ]
+                                          },
+                                          {
+                                            "additionalProperties": false,
+                                            "properties": {
+                                              "offset": {
+                                                "maximum": 1000,
+                                                "minimum": 0,
+                                                "type": "integer"
+                                              },
+                                              "series": {
+                                                "enum": [
+                                                  "SPY",
+                                                  "QQQ",
+                                                  "DIA",
+                                                  "IWM",
+                                                  "GLD",
+                                                  "SLV",
+                                                  "USO",
+                                                  "SPY:TR",
+                                                  "QQQ:TR",
+                                                  "DIA:TR",
+                                                  "IWM:TR",
+                                                  "GLD:TR",
+                                                  "SLV:TR",
+                                                  "USO:TR",
+                                                  "ES=F",
+                                                  "NQ=F",
+                                                  "YM=F",
+                                                  "RTY=F",
+                                                  "GC=F",
+                                                  "SI=F",
+                                                  "CL=F",
+                                                  "VIX",
+                                                  "VIX3M",
+                                                  "VXN",
+                                                  "VXD",
+                                                  "RVX",
+                                                  "GVZ",
+                                                  "OVX",
+                                                  "VXSLV",
+                                                  "IRX",
+                                                  "TNX",
+                                                  "EY_TNX_RATIO",
+                                                  "NYSE_UPVOL_PCT",
+                                                  "$tr",
+                                                  "$iv",
+                                                  "$future"
+                                                ],
+                                                "type": "string"
+                                              },
+                                              "type": {
+                                                "const": "series"
+                                              }
+                                            },
+                                            "required": [
+                                              "series",
+                                              "type"
+                                            ],
+                                            "type": "object"
+                                          },
+                                          {
+                                            "additionalProperties": false,
+                                            "properties": {
+                                              "left": {
+                                                "$ref": "#/components/schemas/StrategyExpr"
+                                              },
+                                              "op": {
+                                                "enum": [
+                                                  "add",
+                                                  "sub",
+                                                  "mul",
+                                                  "div"
+                                                ],
+                                                "type": "string"
+                                              },
+                                              "right": {
+                                                "$ref": "#/components/schemas/StrategyExpr"
+                                              },
+                                              "type": {
+                                                "const": "math"
+                                              }
+                                            },
+                                            "required": [
+                                              "left",
+                                              "op",
+                                              "right",
+                                              "type"
+                                            ],
+                                            "type": "object"
+                                          },
+                                          {
+                                            "additionalProperties": false,
+                                            "properties": {
+                                              "length": {
+                                                "maximum": 1000,
+                                                "minimum": 1,
+                                                "type": "integer"
+                                              },
+                                              "of": {
+                                                "$ref": "#/components/schemas/StrategyExpr"
+                                              },
+                                              "offset": {
+                                                "maximum": 1000,
+                                                "minimum": 0,
+                                                "type": "integer"
+                                              },
+                                              "type": {
+                                                "const": "change"
+                                              }
+                                            },
+                                            "required": [
+                                              "length",
+                                              "of",
+                                              "type"
+                                            ],
+                                            "type": "object"
+                                          },
+                                          {
+                                            "additionalProperties": false,
+                                            "properties": {
+                                              "length": {
+                                                "maximum": 1000,
+                                                "minimum": 2,
+                                                "type": "integer"
+                                              },
+                                              "of": {
+                                                "$ref": "#/components/schemas/StrategyExpr"
+                                              },
+                                              "type": {
+                                                "const": "returnStdev"
+                                              }
+                                            },
+                                            "required": [
+                                              "length",
+                                              "of",
+                                              "type"
+                                            ],
+                                            "type": "object"
+                                          },
+                                          {
+                                            "additionalProperties": false,
+                                            "properties": {
+                                              "lag": {
+                                                "maximum": 1000,
+                                                "minimum": 0,
+                                                "type": "integer"
+                                              },
+                                              "length": {
+                                                "maximum": 1000,
+                                                "minimum": 3,
+                                                "type": "integer"
+                                              },
+                                              "type": {
+                                                "const": "regression"
+                                              },
+                                              "x": {
+                                                "$ref": "#/components/schemas/StrategyExpr"
+                                              },
+                                              "y": {
+                                                "$ref": "#/components/schemas/StrategyExpr"
+                                              }
+                                            },
+                                            "required": [
+                                              "lag",
+                                              "length",
+                                              "type",
+                                              "x",
+                                              "y"
+                                            ],
+                                            "type": "object"
+                                          },
+                                          {
+                                            "additionalProperties": false,
+                                            "properties": {
+                                              "minCount": {
+                                                "maximum": 1000,
+                                                "minimum": 1,
+                                                "type": "integer"
+                                              },
+                                              "monthsAhead": {
+                                                "maximum": 11,
+                                                "minimum": 0,
+                                                "type": "integer"
+                                              },
+                                              "of": {
+                                                "$ref": "#/components/schemas/StrategyExpr"
+                                              },
+                                              "type": {
+                                                "const": "seasonal"
+                                              }
+                                            },
+                                            "required": [
+                                              "minCount",
+                                              "monthsAhead",
+                                              "of",
+                                              "type"
+                                            ],
+                                            "type": "object"
+                                          }
+                                        ]
+                                      },
+                                      "tieBreak": {
+                                        "anyOf": [
+                                          {
+                                            "additionalProperties": false,
+                                            "properties": {
+                                              "field": {
+                                                "enum": [
+                                                  "open",
+                                                  "high",
+                                                  "low",
+                                                  "close"
+                                                ],
+                                                "type": "string"
+                                              },
+                                              "offset": {
+                                                "maximum": 1000,
+                                                "minimum": 0,
+                                                "type": "integer"
+                                              },
+                                              "type": {
+                                                "const": "price"
+                                              }
+                                            },
+                                            "required": [
+                                              "field",
+                                              "type"
+                                            ],
+                                            "type": "object"
+                                          },
+                                          {
+                                            "additionalProperties": false,
+                                            "properties": {
+                                              "type": {
+                                                "const": "const"
+                                              },
+                                              "value": {
+                                                "maximum": 1000000000000,
+                                                "minimum": -1000000000000,
+                                                "type": "number"
+                                              }
+                                            },
+                                            "required": [
+                                              "type",
+                                              "value"
+                                            ],
+                                            "type": "object"
+                                          },
+                                          {
+                                            "anyOf": [
+                                              {
+                                                "additionalProperties": false,
+                                                "properties": {
+                                                  "length": {
+                                                    "maximum": 1000,
+                                                    "minimum": 1,
+                                                    "type": "integer"
+                                                  },
+                                                  "name": {
+                                                    "enum": [
+                                                      "sma",
+                                                      "ema",
+                                                      "rsi",
+                                                      "atr",
+                                                      "highest",
+                                                      "lowest",
+                                                      "adx",
+                                                      "rvol",
+                                                      "zscore",
+                                                      "realizedVol"
+                                                    ],
+                                                    "type": "string"
+                                                  },
+                                                  "offset": {
+                                                    "maximum": 1000,
+                                                    "minimum": 0,
+                                                    "type": "integer"
+                                                  },
+                                                  "source": {
+                                                    "default": "close",
+                                                    "enum": [
+                                                      "open",
+                                                      "high",
+                                                      "low",
+                                                      "close"
+                                                    ],
+                                                    "type": "string"
+                                                  },
+                                                  "timeframe": {
+                                                    "enum": [
+                                                      "1d",
+                                                      "5m",
+                                                      "15m"
+                                                    ],
+                                                    "type": "string"
+                                                  },
+                                                  "type": {
+                                                    "const": "indicator"
+                                                  }
+                                                },
+                                                "required": [
+                                                  "length",
+                                                  "name",
+                                                  "type"
+                                                ],
+                                                "type": "object"
+                                              },
+                                              {
+                                                "additionalProperties": false,
+                                                "properties": {
+                                                  "name": {
+                                                    "const": "vwap"
+                                                  },
+                                                  "type": {
+                                                    "const": "indicator"
+                                                  }
+                                                },
+                                                "required": [
+                                                  "name",
+                                                  "type"
+                                                ],
+                                                "type": "object"
+                                              },
+                                              {
+                                                "additionalProperties": false,
+                                                "properties": {
+                                                  "from": {
+                                                    "anyOf": [
+                                                      {
+                                                        "enum": [
+                                                          "prevClose",
+                                                          "open"
+                                                        ],
+                                                        "type": "string"
+                                                      },
+                                                      {
+                                                        "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+                                                        "type": "string"
+                                                      }
+                                                    ]
+                                                  },
+                                                  "name": {
+                                                    "const": "sessionReturn"
+                                                  },
+                                                  "to": {
+                                                    "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+                                                    "type": "string"
+                                                  },
+                                                  "type": {
+                                                    "const": "indicator"
+                                                  }
+                                                },
+                                                "required": [
+                                                  "from",
+                                                  "name",
+                                                  "to",
+                                                  "type"
+                                                ],
+                                                "type": "object"
+                                              },
+                                              {
+                                                "additionalProperties": false,
+                                                "properties": {
+                                                  "band": {
+                                                    "enum": [
+                                                      "upper",
+                                                      "lower"
+                                                    ],
+                                                    "type": "string"
+                                                  },
+                                                  "length": {
+                                                    "maximum": 60,
+                                                    "minimum": 1,
+                                                    "type": "integer"
+                                                  },
+                                                  "multiple": {
+                                                    "exclusiveMinimum": 0,
+                                                    "maximum": 100,
+                                                    "type": "number"
+                                                  },
+                                                  "name": {
+                                                    "const": "noiseBand"
+                                                  },
+                                                  "type": {
+                                                    "const": "indicator"
+                                                  }
+                                                },
+                                                "required": [
+                                                  "band",
+                                                  "length",
+                                                  "name",
+                                                  "type"
+                                                ],
+                                                "type": "object"
+                                              },
+                                              {
+                                                "additionalProperties": false,
+                                                "properties": {
+                                                  "length": {
+                                                    "maximum": 500,
+                                                    "minimum": 1,
+                                                    "type": "integer"
+                                                  },
+                                                  "multiple": {
+                                                    "maximum": 20,
+                                                    "minimum": 0.1,
+                                                    "type": "number"
+                                                  },
+                                                  "name": {
+                                                    "const": "supertrend"
+                                                  },
+                                                  "offset": {
+                                                    "maximum": 1000,
+                                                    "minimum": 0,
+                                                    "type": "integer"
+                                                  },
+                                                  "output": {
+                                                    "enum": [
+                                                      "line",
+                                                      "direction"
+                                                    ],
+                                                    "type": "string"
+                                                  },
+                                                  "timeframe": {
+                                                    "enum": [
+                                                      "1d",
+                                                      "5m",
+                                                      "15m"
+                                                    ],
+                                                    "type": "string"
+                                                  },
+                                                  "type": {
+                                                    "const": "indicator"
+                                                  }
+                                                },
+                                                "required": [
+                                                  "length",
+                                                  "multiple",
+                                                  "name",
+                                                  "output",
+                                                  "type"
+                                                ],
+                                                "type": "object"
+                                              },
+                                              {
+                                                "additionalProperties": false,
+                                                "properties": {
+                                                  "length": {
+                                                    "maximum": 500,
+                                                    "minimum": 1,
+                                                    "type": "integer"
+                                                  },
+                                                  "momentum": {
+                                                    "enum": [
+                                                      "mfi",
+                                                      "rsi"
+                                                    ],
+                                                    "type": "string"
+                                                  },
+                                                  "multiple": {
+                                                    "maximum": 20,
+                                                    "minimum": 0.1,
+                                                    "type": "number"
+                                                  },
+                                                  "name": {
+                                                    "const": "alphaTrend"
+                                                  },
+                                                  "offset": {
+                                                    "maximum": 1000,
+                                                    "minimum": 0,
+                                                    "type": "integer"
+                                                  },
+                                                  "output": {
+                                                    "enum": [
+                                                      "line",
+                                                      "direction"
+                                                    ],
+                                                    "type": "string"
+                                                  },
+                                                  "timeframe": {
+                                                    "enum": [
+                                                      "1d",
+                                                      "5m",
+                                                      "15m"
+                                                    ],
+                                                    "type": "string"
+                                                  },
+                                                  "type": {
+                                                    "const": "indicator"
+                                                  }
+                                                },
+                                                "required": [
+                                                  "length",
+                                                  "momentum",
+                                                  "multiple",
+                                                  "name",
+                                                  "output",
+                                                  "type"
+                                                ],
+                                                "type": "object"
+                                              },
+                                              {
+                                                "additionalProperties": false,
+                                                "properties": {
+                                                  "length": {
+                                                    "maximum": 500,
+                                                    "minimum": 1,
+                                                    "type": "integer"
+                                                  },
+                                                  "multiple": {
+                                                    "maximum": 20,
+                                                    "minimum": 0.1,
+                                                    "type": "number"
+                                                  },
+                                                  "name": {
+                                                    "const": "chandelierExit"
+                                                  },
+                                                  "offset": {
+                                                    "maximum": 1000,
+                                                    "minimum": 0,
+                                                    "type": "integer"
+                                                  },
+                                                  "output": {
+                                                    "enum": [
+                                                      "longStop",
+                                                      "shortStop",
+                                                      "direction"
+                                                    ],
+                                                    "type": "string"
+                                                  },
+                                                  "timeframe": {
+                                                    "enum": [
+                                                      "1d",
+                                                      "5m",
+                                                      "15m"
+                                                    ],
+                                                    "type": "string"
+                                                  },
+                                                  "type": {
+                                                    "const": "indicator"
+                                                  }
+                                                },
+                                                "required": [
+                                                  "length",
+                                                  "multiple",
+                                                  "name",
+                                                  "output",
+                                                  "type"
+                                                ],
+                                                "type": "object"
+                                              }
+                                            ]
+                                          },
+                                          {
+                                            "additionalProperties": false,
+                                            "properties": {
+                                              "offset": {
+                                                "maximum": 1000,
+                                                "minimum": 0,
+                                                "type": "integer"
+                                              },
+                                              "series": {
+                                                "enum": [
+                                                  "SPY",
+                                                  "QQQ",
+                                                  "DIA",
+                                                  "IWM",
+                                                  "GLD",
+                                                  "SLV",
+                                                  "USO",
+                                                  "SPY:TR",
+                                                  "QQQ:TR",
+                                                  "DIA:TR",
+                                                  "IWM:TR",
+                                                  "GLD:TR",
+                                                  "SLV:TR",
+                                                  "USO:TR",
+                                                  "ES=F",
+                                                  "NQ=F",
+                                                  "YM=F",
+                                                  "RTY=F",
+                                                  "GC=F",
+                                                  "SI=F",
+                                                  "CL=F",
+                                                  "VIX",
+                                                  "VIX3M",
+                                                  "VXN",
+                                                  "VXD",
+                                                  "RVX",
+                                                  "GVZ",
+                                                  "OVX",
+                                                  "VXSLV",
+                                                  "IRX",
+                                                  "TNX",
+                                                  "EY_TNX_RATIO",
+                                                  "NYSE_UPVOL_PCT",
+                                                  "$tr",
+                                                  "$iv",
+                                                  "$future"
+                                                ],
+                                                "type": "string"
+                                              },
+                                              "type": {
+                                                "const": "series"
+                                              }
+                                            },
+                                            "required": [
+                                              "series",
+                                              "type"
+                                            ],
+                                            "type": "object"
+                                          },
+                                          {
+                                            "additionalProperties": false,
+                                            "properties": {
+                                              "left": {
+                                                "$ref": "#/components/schemas/StrategyExpr"
+                                              },
+                                              "op": {
+                                                "enum": [
+                                                  "add",
+                                                  "sub",
+                                                  "mul",
+                                                  "div"
+                                                ],
+                                                "type": "string"
+                                              },
+                                              "right": {
+                                                "$ref": "#/components/schemas/StrategyExpr"
+                                              },
+                                              "type": {
+                                                "const": "math"
+                                              }
+                                            },
+                                            "required": [
+                                              "left",
+                                              "op",
+                                              "right",
+                                              "type"
+                                            ],
+                                            "type": "object"
+                                          },
+                                          {
+                                            "additionalProperties": false,
+                                            "properties": {
+                                              "length": {
+                                                "maximum": 1000,
+                                                "minimum": 1,
+                                                "type": "integer"
+                                              },
+                                              "of": {
+                                                "$ref": "#/components/schemas/StrategyExpr"
+                                              },
+                                              "offset": {
+                                                "maximum": 1000,
+                                                "minimum": 0,
+                                                "type": "integer"
+                                              },
+                                              "type": {
+                                                "const": "change"
+                                              }
+                                            },
+                                            "required": [
+                                              "length",
+                                              "of",
+                                              "type"
+                                            ],
+                                            "type": "object"
+                                          },
+                                          {
+                                            "additionalProperties": false,
+                                            "properties": {
+                                              "length": {
+                                                "maximum": 1000,
+                                                "minimum": 2,
+                                                "type": "integer"
+                                              },
+                                              "of": {
+                                                "$ref": "#/components/schemas/StrategyExpr"
+                                              },
+                                              "type": {
+                                                "const": "returnStdev"
+                                              }
+                                            },
+                                            "required": [
+                                              "length",
+                                              "of",
+                                              "type"
+                                            ],
+                                            "type": "object"
+                                          },
+                                          {
+                                            "additionalProperties": false,
+                                            "properties": {
+                                              "lag": {
+                                                "maximum": 1000,
+                                                "minimum": 0,
+                                                "type": "integer"
+                                              },
+                                              "length": {
+                                                "maximum": 1000,
+                                                "minimum": 3,
+                                                "type": "integer"
+                                              },
+                                              "type": {
+                                                "const": "regression"
+                                              },
+                                              "x": {
+                                                "$ref": "#/components/schemas/StrategyExpr"
+                                              },
+                                              "y": {
+                                                "$ref": "#/components/schemas/StrategyExpr"
+                                              }
+                                            },
+                                            "required": [
+                                              "lag",
+                                              "length",
+                                              "type",
+                                              "x",
+                                              "y"
+                                            ],
+                                            "type": "object"
+                                          },
+                                          {
+                                            "additionalProperties": false,
+                                            "properties": {
+                                              "minCount": {
+                                                "maximum": 1000,
+                                                "minimum": 1,
+                                                "type": "integer"
+                                              },
+                                              "monthsAhead": {
+                                                "maximum": 11,
+                                                "minimum": 0,
+                                                "type": "integer"
+                                              },
+                                              "of": {
+                                                "$ref": "#/components/schemas/StrategyExpr"
+                                              },
+                                              "type": {
+                                                "const": "seasonal"
+                                              }
+                                            },
+                                            "required": [
+                                              "minCount",
+                                              "monthsAhead",
+                                              "of",
+                                              "type"
+                                            ],
+                                            "type": "object"
+                                          }
+                                        ]
+                                      },
+                                      "top": {
+                                        "maximum": 7,
+                                        "minimum": 1,
+                                        "type": "integer"
+                                      }
+                                    },
+                                    "required": [
+                                      "score",
+                                      "top"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  "shift": {
+                                    "maximum": 5,
+                                    "minimum": 1,
+                                    "type": "integer"
+                                  },
+                                  "symbols": {
+                                    "items": {
+                                      "enum": [
+                                        "SPY",
+                                        "QQQ",
+                                        "DIA",
+                                        "IWM",
+                                        "GLD",
+                                        "SLV",
+                                        "USO"
+                                      ],
+                                      "type": "string"
+                                    },
+                                    "maxItems": 7,
+                                    "minItems": 1,
+                                    "type": "array"
+                                  }
+                                },
+                                "required": [
+                                  "policy",
+                                  "symbols"
+                                ],
+                                "type": "object"
+                              },
+                              "session": {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "endUtc": {
+                                    "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+                                    "type": "string"
+                                  },
+                                  "startUtc": {
+                                    "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "endUtc",
+                                  "startUtc"
+                                ],
+                                "type": "object"
+                              },
+                              "side": {
+                                "enum": [
+                                  "long",
+                                  "short"
+                                ],
+                                "type": "string"
+                              },
+                              "sizing": {
+                                "anyOf": [
+                                  {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "mode": {
+                                        "const": "allIn"
+                                      }
+                                    },
+                                    "required": [
+                                      "mode"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "maxLeverage": {
+                                        "maximum": 50,
+                                        "minimum": 1,
+                                        "type": "number"
+                                      },
+                                      "mode": {
+                                        "const": "riskPct"
+                                      },
+                                      "riskPct": {
+                                        "exclusiveMinimum": 0,
+                                        "maximum": 100,
+                                        "type": "number"
+                                      }
+                                    },
+                                    "required": [
+                                      "mode",
+                                      "riskPct"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "length": {
+                                        "maximum": 252,
+                                        "minimum": 2,
+                                        "type": "integer"
+                                      },
+                                      "maxLeverage": {
+                                        "exclusiveMinimum": 0,
+                                        "maximum": 50,
+                                        "type": "number"
+                                      },
+                                      "mode": {
+                                        "const": "volTarget"
+                                      },
+                                      "targetPct": {
+                                        "exclusiveMinimum": 0,
+                                        "maximum": 100,
+                                        "type": "number"
+                                      }
+                                    },
+                                    "required": [
+                                      "length",
+                                      "maxLeverage",
+                                      "mode",
+                                      "targetPct"
+                                    ],
+                                    "type": "object"
+                                  }
+                                ],
+                                "default": {
+                                  "mode": "allIn"
+                                }
+                              },
+                              "stopLoss": {
+                                "anyOf": [
+                                  {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "kind": {
+                                        "const": "none"
+                                      }
+                                    },
+                                    "required": [
+                                      "kind"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "kind": {
+                                        "const": "pct"
+                                      },
+                                      "pct": {
+                                        "exclusiveMinimum": 0,
+                                        "maximum": 99,
+                                        "type": "number"
+                                      }
+                                    },
+                                    "required": [
+                                      "kind",
+                                      "pct"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "kind": {
+                                        "const": "atr"
+                                      },
+                                      "length": {
+                                        "maximum": 1000,
+                                        "minimum": 1,
+                                        "type": "integer"
+                                      },
+                                      "multiple": {
+                                        "exclusiveMinimum": 0,
+                                        "maximum": 100,
+                                        "type": "number"
+                                      }
+                                    },
+                                    "required": [
+                                      "kind",
+                                      "length",
+                                      "multiple"
+                                    ],
+                                    "type": "object"
+                                  }
+                                ],
+                                "default": {
+                                  "kind": "none"
+                                }
+                              },
+                              "takeProfit": {
+                                "anyOf": [
+                                  {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "kind": {
+                                        "const": "none"
+                                      }
+                                    },
+                                    "required": [
+                                      "kind"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "kind": {
+                                        "const": "pct"
+                                      },
+                                      "pct": {
+                                        "exclusiveMinimum": 0,
+                                        "maximum": 99,
+                                        "type": "number"
+                                      }
+                                    },
+                                    "required": [
+                                      "kind",
+                                      "pct"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "kind": {
+                                        "const": "atr"
+                                      },
+                                      "length": {
+                                        "maximum": 1000,
+                                        "minimum": 1,
+                                        "type": "integer"
+                                      },
+                                      "multiple": {
+                                        "exclusiveMinimum": 0,
+                                        "maximum": 100,
+                                        "type": "number"
+                                      }
+                                    },
+                                    "required": [
+                                      "kind",
+                                      "length",
+                                      "multiple"
+                                    ],
+                                    "type": "object"
+                                  }
+                                ],
+                                "default": {
+                                  "kind": "none"
+                                }
+                              },
+                              "version": {
+                                "const": 1
+                              }
+                            },
+                            "required": [
+                              "entry",
+                              "name",
+                              "version"
+                            ],
+                            "type": "object"
+                          },
+                          "kind": {
+                            "const": "strategyDefinition"
+                          },
+                          "maxHoldBars": {
+                            "maximum": 10000,
+                            "minimum": 1,
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "definition",
+                          "kind"
+                        ],
+                        "type": "object"
+                      }
+                    ]
+                  },
+                  "timeframe": {
+                    "enum": [
+                      "1d",
+                      "1m"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "costBps",
+                  "symbol",
+                  "target",
+                  "timeframe"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "result": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "cappedByBudget": {
+                              "type": "boolean"
+                            },
+                            "draws": {
+                              "maximum": 9007199254740991,
+                              "minimum": 10,
+                              "type": "integer"
+                            },
+                            "edgeOverMedian": {
+                              "type": "number"
+                            },
+                            "eligibleBars": {
+                              "maximum": 9007199254740991,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            "evalBars": {
+                              "maximum": 9007199254740991,
+                              "minimum": 2,
+                              "type": "integer"
+                            },
+                            "histogram": {
+                              "items": {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "count": {
+                                    "maximum": 9007199254740991,
+                                    "minimum": 0,
+                                    "type": "integer"
+                                  },
+                                  "from": {
+                                    "type": "number"
+                                  },
+                                  "to": {
+                                    "type": "number"
+                                  }
+                                },
+                                "required": [
+                                  "count",
+                                  "from",
+                                  "to"
+                                ],
+                                "type": "object"
+                              },
+                              "maxItems": 20,
+                              "minItems": 1,
+                              "type": "array"
+                            },
+                            "meanRandomTrades": {
+                              "minimum": 0,
+                              "type": "number"
+                            },
+                            "metric": {
+                              "enum": [
+                                "sharpe",
+                                "totalReturn",
+                                "profitFactor",
+                                "expectancy",
+                                "calmar"
+                              ],
+                              "type": "string"
+                            },
+                            "mode": {
+                              "enum": [
+                                "sameExits",
+                                "matchedHold"
+                              ],
+                              "type": "string"
+                            },
+                            "nullDistribution": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "max": {
+                                  "type": "number"
+                                },
+                                "mean": {
+                                  "type": "number"
+                                },
+                                "min": {
+                                  "type": "number"
+                                },
+                                "p25": {
+                                  "type": "number"
+                                },
+                                "p5": {
+                                  "type": "number"
+                                },
+                                "p50": {
+                                  "type": "number"
+                                },
+                                "p75": {
+                                  "type": "number"
+                                },
+                                "p90": {
+                                  "type": "number"
+                                },
+                                "p95": {
+                                  "type": "number"
+                                },
+                                "p99": {
+                                  "type": "number"
+                                },
+                                "stdev": {
+                                  "minimum": 0,
+                                  "type": "number"
+                                }
+                              },
+                              "required": [
+                                "max",
+                                "mean",
+                                "min",
+                                "p5",
+                                "p25",
+                                "p50",
+                                "p75",
+                                "p90",
+                                "p95",
+                                "p99",
+                                "stdev"
+                              ],
+                              "type": "object"
+                            },
+                            "observed": {
+                              "type": "number"
+                            },
+                            "observedBarsInPosition": {
+                              "maximum": 9007199254740991,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            "observedTrades": {
+                              "maximum": 9007199254740991,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            "passed": {
+                              "type": "boolean"
+                            },
+                            "passPercentile": {
+                              "exclusiveMaximum": 1,
+                              "exclusiveMinimum": 0,
+                              "type": "number"
+                            },
+                            "percentile": {
+                              "maximum": 1,
+                              "minimum": 0,
+                              "type": "number"
+                            },
+                            "pValue": {
+                              "exclusiveMinimum": 0,
+                              "maximum": 1,
+                              "type": "number"
+                            },
+                            "requestedDraws": {
+                              "maximum": 9007199254740991,
+                              "minimum": 10,
+                              "type": "integer"
+                            },
+                            "researchOnly": {
+                              "const": true
+                            },
+                            "secondary": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "expectancy": {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "nullP50": {
+                                      "anyOf": [
+                                        {
+                                          "type": "number"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "observed": {
+                                      "anyOf": [
+                                        {
+                                          "type": "number"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "percentile": {
+                                      "anyOf": [
+                                        {
+                                          "maximum": 1,
+                                          "minimum": 0,
+                                          "type": "number"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "validDraws": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": 0,
+                                      "type": "integer"
+                                    }
+                                  },
+                                  "required": [
+                                    "nullP50",
+                                    "observed",
+                                    "percentile",
+                                    "validDraws"
+                                  ],
+                                  "type": "object"
+                                },
+                                "maxDrawdown": {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "nullP50": {
+                                      "anyOf": [
+                                        {
+                                          "type": "number"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "observed": {
+                                      "anyOf": [
+                                        {
+                                          "type": "number"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "percentile": {
+                                      "anyOf": [
+                                        {
+                                          "maximum": 1,
+                                          "minimum": 0,
+                                          "type": "number"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "validDraws": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": 0,
+                                      "type": "integer"
+                                    }
+                                  },
+                                  "required": [
+                                    "nullP50",
+                                    "observed",
+                                    "percentile",
+                                    "validDraws"
+                                  ],
+                                  "type": "object"
+                                },
+                                "profitFactor": {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "nullP50": {
+                                      "anyOf": [
+                                        {
+                                          "type": "number"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "observed": {
+                                      "anyOf": [
+                                        {
+                                          "type": "number"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "percentile": {
+                                      "anyOf": [
+                                        {
+                                          "maximum": 1,
+                                          "minimum": 0,
+                                          "type": "number"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "validDraws": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": 0,
+                                      "type": "integer"
+                                    }
+                                  },
+                                  "required": [
+                                    "nullP50",
+                                    "observed",
+                                    "percentile",
+                                    "validDraws"
+                                  ],
+                                  "type": "object"
+                                },
+                                "sharpe": {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "nullP50": {
+                                      "anyOf": [
+                                        {
+                                          "type": "number"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "observed": {
+                                      "anyOf": [
+                                        {
+                                          "type": "number"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "percentile": {
+                                      "anyOf": [
+                                        {
+                                          "maximum": 1,
+                                          "minimum": 0,
+                                          "type": "number"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "validDraws": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": 0,
+                                      "type": "integer"
+                                    }
+                                  },
+                                  "required": [
+                                    "nullP50",
+                                    "observed",
+                                    "percentile",
+                                    "validDraws"
+                                  ],
+                                  "type": "object"
+                                },
+                                "totalReturn": {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "nullP50": {
+                                      "anyOf": [
+                                        {
+                                          "type": "number"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "observed": {
+                                      "anyOf": [
+                                        {
+                                          "type": "number"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "percentile": {
+                                      "anyOf": [
+                                        {
+                                          "maximum": 1,
+                                          "minimum": 0,
+                                          "type": "number"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "validDraws": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": 0,
+                                      "type": "integer"
+                                    }
+                                  },
+                                  "required": [
+                                    "nullP50",
+                                    "observed",
+                                    "percentile",
+                                    "validDraws"
+                                  ],
+                                  "type": "object"
+                                },
+                                "winRate": {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "nullP50": {
+                                      "anyOf": [
+                                        {
+                                          "type": "number"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "observed": {
+                                      "anyOf": [
+                                        {
+                                          "type": "number"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "percentile": {
+                                      "anyOf": [
+                                        {
+                                          "maximum": 1,
+                                          "minimum": 0,
+                                          "type": "number"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "validDraws": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": 0,
+                                      "type": "integer"
+                                    }
+                                  },
+                                  "required": [
+                                    "nullP50",
+                                    "observed",
+                                    "percentile",
+                                    "validDraws"
+                                  ],
+                                  "type": "object"
+                                }
+                              },
+                              "required": [
+                                "expectancy",
+                                "maxDrawdown",
+                                "profitFactor",
+                                "sharpe",
+                                "totalReturn",
+                                "winRate"
+                              ],
+                              "type": "object"
+                            },
+                            "seed": {
+                              "type": "string"
+                            },
+                            "status": {
+                              "const": "ready"
+                            },
+                            "summary": {
+                              "type": "string"
+                            },
+                            "validDraws": {
+                              "maximum": 9007199254740991,
+                              "minimum": 10,
+                              "type": "integer"
+                            },
+                            "version": {
+                              "const": "monkey-test-v1"
+                            },
+                            "zScore": {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "cappedByBudget",
+                            "draws",
+                            "edgeOverMedian",
+                            "eligibleBars",
+                            "evalBars",
+                            "histogram",
+                            "meanRandomTrades",
+                            "metric",
+                            "mode",
+                            "nullDistribution",
+                            "observed",
+                            "observedBarsInPosition",
+                            "observedTrades",
+                            "passed",
+                            "passPercentile",
+                            "percentile",
+                            "pValue",
+                            "requestedDraws",
+                            "researchOnly",
+                            "secondary",
+                            "seed",
+                            "status",
+                            "summary",
+                            "validDraws",
+                            "version",
+                            "zScore"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "eligibleBars": {
+                              "maximum": 9007199254740991,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            "evalBars": {
+                              "maximum": 9007199254740991,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            "metric": {
+                              "enum": [
+                                "sharpe",
+                                "totalReturn",
+                                "profitFactor",
+                                "expectancy",
+                                "calmar"
+                              ],
+                              "type": "string"
+                            },
+                            "mode": {
+                              "enum": [
+                                "sameExits",
+                                "matchedHold"
+                              ],
+                              "type": "string"
+                            },
+                            "observedTrades": {
+                              "maximum": 9007199254740991,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            "passed": {
+                              "const": false
+                            },
+                            "passPercentile": {
+                              "exclusiveMaximum": 1,
+                              "exclusiveMinimum": 0,
+                              "type": "number"
+                            },
+                            "reason": {
+                              "enum": [
+                                "tooFewBars",
+                                "tooFewTrades",
+                                "noExitMechanism",
+                                "insufficientEligibleBars",
+                                "insufficientSlack",
+                                "observedMetricUnavailable",
+                                "insufficientValidDraws"
+                              ],
+                              "type": "string"
+                            },
+                            "requestedDraws": {
+                              "maximum": 9007199254740991,
+                              "minimum": 10,
+                              "type": "integer"
+                            },
+                            "researchOnly": {
+                              "const": true
+                            },
+                            "seed": {
+                              "type": "string"
+                            },
+                            "status": {
+                              "const": "insufficient"
+                            },
+                            "summary": {
+                              "type": "string"
+                            },
+                            "version": {
+                              "const": "monkey-test-v1"
+                            }
+                          },
+                          "required": [
+                            "eligibleBars",
+                            "evalBars",
+                            "metric",
+                            "mode",
+                            "observedTrades",
+                            "passed",
+                            "passPercentile",
+                            "reason",
+                            "requestedDraws",
+                            "researchOnly",
+                            "seed",
+                            "status",
+                            "summary",
+                            "version"
+                          ],
+                          "type": "object"
+                        }
+                      ]
+                    },
+                    "series": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "barCount": {
+                          "maximum": 9007199254740991,
+                          "minimum": 2,
+                          "type": "integer"
+                        },
+                        "firstT": {
+                          "maximum": 9007199254740991,
+                          "minimum": -9007199254740991,
+                          "type": "integer"
+                        },
+                        "importedAt": {
+                          "type": "string"
+                        },
+                        "lastT": {
+                          "maximum": 9007199254740991,
+                          "minimum": -9007199254740991,
+                          "type": "integer"
+                        },
+                        "source": {
+                          "maxLength": 300,
+                          "type": "string"
+                        },
+                        "sourceSha256": {
+                          "pattern": "^[0-9a-f]{64}$",
+                          "type": "string"
+                        },
+                        "symbol": {
+                          "pattern": "^[A-Z0-9.^=-]{1,20}$",
+                          "type": "string"
+                        },
+                        "timeframe": {
+                          "enum": [
+                            "1d",
+                            "1m"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "barCount",
+                        "firstT",
+                        "importedAt",
+                        "lastT",
+                        "source",
+                        "sourceSha256",
+                        "symbol",
+                        "timeframe"
+                      ],
+                      "type": "object"
+                    },
+                    "timing": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "cache": {
+                          "enum": [
+                            "hit",
+                            "miss"
+                          ],
+                          "type": "string"
+                        },
+                        "computeMs": {
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "loadMs": {
+                          "minimum": 0,
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "cache",
+                        "computeMs",
+                        "loadMs"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "result",
+                    "series",
+                    "timing"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "BAD_REQUEST"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Invalid monkey-test parameters",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 400
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "400"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "UNAUTHORIZED"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Authentication required",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 401
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "401"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "FORBIDDEN"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Forbidden",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 403
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "403"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "NOT_FOUND"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "No stored bars for this series",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 404
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "404"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "STORAGE_ERROR"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Bar storage request failed. Nothing was changed. Try again.",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 503
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "503"
+          }
+        },
+        "summary": "Run a 1,000-draw Monkey-Test entry randomizer over stored bars to separate entry edge from drift and exit mechanics (research only, no orders)",
+        "tags": [
+          "Strategy validation"
+        ]
+      }
+    },
     "/nautilus-arm/arm": {
       "post": {
         "operationId": "nautilusArm.arm",
