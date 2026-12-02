@@ -53,3 +53,11 @@ providers/polymarket_chain.py, pinned at 2.0.1 and 4.6.0 in
 requirements-prediction-linux-py312.lock (extra "prediction"). No DuckDB or
 pycryptodome code is copied, vendored or modified into this package. Preserve
 their installed distribution notices.
+
+empyrical-reloaded (0.7.3, Apache-2.0) and alphalens-reloaded (0.5.1,
+Apache-2.0; originally Copyright Quantopian, Inc., maintained by Stefan Jansen)
+are optional, separately installed dependencies of the analytics adapter
+analytics/ml4t_backend.py, pinned with their wheel dependency closure in
+requirements-ml4t-linux-py312.lock (extra "ml4t"). No empyrical-reloaded or
+alphalens-reloaded code is copied, vendored or modified into this package.
+Preserve their installed distribution NOTICE and LICENSE files when installed.

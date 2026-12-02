@@ -15,10 +15,12 @@ tests/test_quantmind_mining.py
 tests/test_quantlab_nautilus.py
 tests/test_analytics.py
 tests/test_gs_quant.py
+tests/test_ml4t.py
 tests/test_omp_claude.py
 tests/test_tradingagents_cli.py
 tests/test_hedgefund_committee.py
 providers/tests/test_financialdatasets_cli.py
+providers/tests/test_adanos.py
 ../execution/tests/test_adapters.py
 ../execution/tests/test_batch_owner.py
 ../execution/tests/test_corporate_actions.py
@@ -186,3 +188,4 @@ tests/test_order_flow_amt_nautilus.py
 tests/test_smart_money_backtests.py
 tests/test_stoploss_premium.py
 tests/test_stoploss_alt_exit.py
+tests/test_qc_ports_lean.py
