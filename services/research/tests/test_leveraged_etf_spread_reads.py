@@ -897,3 +897,66 @@ def test_empty_underlying_retries_and_fails_rather_than_no_file(tmp_path):
     assert code == 0 and rec["funds"]["AAA"]["yahoo"]["status"] == "failed"
     assert "yahoo-failed-above-20-percent" in rec["incompleteReasons"]
     assert yahoo.calls.count(("AAA", None)) == reads.ATTEMPTS
+
+
+def test_empty_nearest_expiry_with_cached_expirations_fetches_target_or_retries(tmp_path):
+    empty_shell = SimpleNamespace(calls=None, puts=None, underlying=None)
+    calls = []
+
+    def ticker_for(sym):
+        if sym == "SPY":
+            return SimpleNamespace(option_chain=lambda expiry=None: yahoo_occ_chain("SPY"), options=(EXPIRY,))
+        if sym == "AAA":
+            def opt_aaa(expiry=None):
+                calls.append(("AAA", expiry))
+                if expiry is None:
+                    return empty_shell
+                return yahoo_occ_chain("AAA", expiry=EXPIRY, oi=400)
+            return SimpleNamespace(option_chain=opt_aaa, _expirations={"2026-11-18": 1, EXPIRY: 2},
+                                   _underlying={"regularMarketPrice": 50.0, "regularMarketTime": int(NOW.timestamp())})
+        # BBB: empty nearest expiry, target expiry NOT in cached _expirations -> retries & fails (not no-file!)
+        def opt_bbb(expiry=None):
+            calls.append(("BBB", expiry))
+            return empty_shell
+        return SimpleNamespace(option_chain=opt_bbb, _expirations={"2026-12-18": 1},
+                               _underlying={"regularMarketPrice": 50.0, "regularMarketTime": int(NOW.timestamp())})
+
+    code, _, _, _, _ = run(tmp_path, cboe=Cboe({"SPY": RuntimeError("403")}), yahoo=ticker_for,
+                           universe_path=universe_file(tmp_path, ("AAA", "BBB")))
+    rec = record_of(tmp_path)
+    assert code == 0 and rec["candidates"] == ["AAA"]
+    assert rec["funds"]["AAA"]["yahoo"]["status"] == "ok"
+    assert calls.count(("AAA", EXPIRY)) == 1
+    assert rec["funds"]["BBB"]["yahoo"]["status"] == "failed"
+    assert calls.count(("BBB", None)) == reads.ATTEMPTS
+
+
+def test_yahoo_fallback_budget_exhausted_between_first_and_second_fetch(tmp_path):
+    clk = Clock(NOW)
+
+    def ticker_for(sym):
+        if sym == "SPY":
+            return SimpleNamespace(option_chain=lambda expiry=None: yahoo_occ_chain("SPY"), options=(EXPIRY,))
+        def opt(expiry=None):
+            clk.sleep(reads.RUN_BUDGET_SECONDS + 10)  # blows budget right after 1st HTTP call
+            return yahoo_occ_chain(sym, expiry="2026-11-18", oi=50)
+        return SimpleNamespace(option_chain=opt, options=("2026-11-18", EXPIRY))
+
+    code, _, _, _, _ = run(tmp_path, cboe=Cboe({"SPY": RuntimeError("403")}), yahoo=ticker_for, clock=clk,
+                           universe_path=universe_file(tmp_path, ("AAA", "BBB")))
+    rec = record_of(tmp_path)
+    assert code == 0 and "yahoo-time-budget" in rec["incompleteReasons"]
+    assert rec["funds"]["AAA"]["yahoo"]["error"] == reads.TIME_BUDGET
+    assert rec["funds"]["BBB"]["yahoo"]["status"] == "not-requested"
+
+
+def test_scan_of_the_day_rejects_yahoo_fallback_above_20_percent_failed(tmp_path):
+    yahoo = Yahoo(
+        special={"SPY": yahoo_occ_chain("SPY"), "AAA": yahoo_occ_chain("AAA", oi=400),
+                 "BBB": RuntimeError("bad"), "CCC": RuntimeError("bad")},
+        expirations={sym: (EXPIRY,) for sym in ("SPY",) + FUNDS},
+    )
+    run(tmp_path, cboe=Cboe({"SPY": RuntimeError("403")}), yahoo=yahoo)
+    rec = record_of(tmp_path)
+    assert "yahoo-failed-above-20-percent" in rec["incompleteReasons"]
+    assert reads.scan_of_the_day(tmp_path / "store", NOW.date(), list(FUNDS)) is None

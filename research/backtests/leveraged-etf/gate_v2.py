@@ -165,7 +165,10 @@ def read_run(folder: Path, day: date, record: dict) -> Run:
                 if not std_contracts:
                     raise ValueError(f"the stored Yahoo chain of the candidate {symbol} has no standard contract")
                 has_expiry = stored["expiry"] == expiry.isoformat()
-                band_oi = (liquidity.expiry_measure(std_contracts, spot, expiry).band_open_interest
+                matching = [c for c in std_contracts if c.expiry == expiry] if has_expiry else []
+                if has_expiry and not matching:
+                    raise ValueError(f"the stored Yahoo chain of the candidate {symbol} has no {expiry} contract")
+                band_oi = (liquidity.expiry_measure(matching, spot, expiry).band_open_interest
                            if has_expiry else None)
                 run.facts[symbol] = spread_gate.FundFacts(
                     file_timestamp=price_time, fetched_at=fetched_at, session_expiry=expiry,

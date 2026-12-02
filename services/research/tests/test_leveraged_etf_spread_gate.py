@@ -561,3 +561,15 @@ def test_yahoo_contracts_rejects_invalid_open_interest(bad_oi):
 def test_fund_facts_defaults_source_to_cboe_and_accepts_yahoo():
     assert facts().source == "cboe"
     assert facts(source="yahoo").source == "yahoo"
+
+
+def test_yahoo_contracts_legacy_snapshot_without_contract_symbol():
+    legacy = {
+        "fetchedAt": "2026-11-16T15:45:01Z",
+        "expiry": "2026-11-20",
+        "fundPrice": 50.0,
+        "fundPriceTime": "2026-11-16T15:44:01Z",
+        "rows": [{"strike": 50.0, "call": True, "bid": 1.9, "ask": 2.1}],
+    }
+    contracts = gate.yahoo_contracts(legacy, "AAA")
+    assert len(contracts) == 1 and contracts[0].open_interest == 0 and contracts[0].strike == 50.0

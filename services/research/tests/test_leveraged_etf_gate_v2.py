@@ -542,3 +542,34 @@ def test_yahoo_fallback_invalid_runs_and_mismatched_expiry_invariant(tmp_path, u
     # Mismatched stored expiry must keep bandOpenInterest=None when hasExpiry=False
     aaa_facts = fund(document, "AAA")["typeLabels"]["monthly"]["facts"]
     assert aaa_facts["hasExpiry"] is False and aaa_facts["bandOpenInterest"] is None
+
+
+def test_prior_yahoo_file_timestamp_does_not_suppress_next_day_cboe_read(tmp_path, universe_path):
+    store = tmp_path / "store"
+    # Monday Yahoo fallback run has fileTimestamp == "2026-11-16T15:44:01Z"
+    write_yahoo_fallback_run(store, MONDAY, "154501Z", 0)
+    # Force Monday Yahoo fileTimestamp to match Tuesday Cboe fileTimestamp ("2026-11-17T15:40:01Z")
+    snap_p = store / MONDAY / "154501Z" / "yahoo" / "AAA.json"
+    snap = json.loads(snap_p.read_text())
+    snap["fundPriceTime"] = "2026-11-17T15:40:01Z"
+    snap_p.write_text(json.dumps(snap))
+    # Tuesday Cboe runs have fileTimestamp "2026-11-17T15:40:01Z" and "2026-11-17T17:40:01Z"
+    write_run(store, TUESDAY, "154501Z", 2)
+    write_run(store, TUESDAY, "174501Z", 3)
+    document = gate_v2.build(store, universe_path, BUILD_DAY, BUILT_AT)
+    tue = next(s for s in fund(document, "AAA")["sessions"] if s["day"] == TUESDAY)
+    assert tue["source"] == "cboe" and len(tue["reads"]) == 2
+
+
+def test_yahoo_candidate_with_wrong_expiry_occ_rows_is_unreadable(tmp_path, universe_path):
+    store = tmp_path / "store"
+    write_yahoo_fallback_run(store, MONDAY, "154501Z", 0)
+    snap_p = store / MONDAY / "154501Z" / "yahoo" / "AAA.json"
+    snap = json.loads(snap_p.read_text())
+    # Header claims EXPIRY ("2026-11-20") but every OCC symbol is actually 2026-11-27
+    for row in snap["rows"]:
+        row["contractSymbol"] = row["contractSymbol"].replace("261120", "261127")
+    snap_p.write_text(json.dumps(snap))
+    document = gate_v2.build(store, universe_path, BUILD_DAY, BUILT_AT)
+    assert document["runs"][0]["used"] is False and document["runs"][0]["skipReason"] == "unreadable"
+    assert document["runs"][0]["chainSource"] is None

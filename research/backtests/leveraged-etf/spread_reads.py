@@ -340,16 +340,16 @@ def _chain_has_rows(chain) -> bool:
 def fetch_yahoo_initial(ticker) -> tuple[object, list[str], dict]:
     """Narrow yfinance adapter: fetch the default nearest-expiry chain once and return (chain, expirations,
     underlying). Uses public `ticker.options` after a non-empty `option_chain()` (no extra HTTP call in
-    yfinance==0.2.66); reads `_underlying` only when `option_chain()` returned an empty shell so a real
-    no-options ETF is distinguishable from a blank error payload."""
+    yfinance==0.2.66); when `option_chain()` returns an empty shell, reads cached `_expirations` and
+    `_underlying` without a second HTTP call so an empty nearest-expiry chain is never mistaken for no options."""
     first = ticker.option_chain()
     if _chain_has_rows(first):
         expirations = sorted(getattr(ticker, "options", None) or ())
         underlying = getattr(first, "underlying", None) or {}
         return first, expirations, underlying
+    expirations = sorted(getattr(ticker, "_expirations", None) or ())
     underlying = getattr(first, "underlying", None) or getattr(ticker, "_underlying", None) or {}
-    return first, [], underlying
-
+    return first, expirations, underlying
 
 def _first_chain_matches_expiry(first, expiry: date, expirations: list[str]) -> bool:
     if not _chain_has_rows(first):
