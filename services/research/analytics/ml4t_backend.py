@@ -291,7 +291,14 @@ class Ml4tSeriesAnalytics:
         if (benchmark_dates is None) != (benchmark_closes is None):
             raise ValueError("benchmark_dates and benchmark_closes must be given together")
         m = _modules()
-        days, x = _prices(m, dates, closes)
+        days = _dates("dates", dates)
+        values = _numbers("closes", closes, len(days), positive=True)
+        bench_map: dict[date, float] | None = None
+        if benchmark_dates is not None and benchmark_closes is not None:
+            bench_days = _dates("benchmark_dates", benchmark_dates)
+            bench_values = _numbers("benchmark_closes", benchmark_closes, len(bench_days), positive=True)
+            bench_map = dict(zip(bench_days, bench_values))
+        x = _series(m, days, values)
         rf = float(risk_free)
         summary: dict[str, object] = {
             "engine": self.engine_id,
@@ -329,11 +336,12 @@ class Ml4tSeriesAnalytics:
             summary["omega"] = _clean_float(ep.omega_ratio(returns, risk_free=rf, annualization=PERIODS_PER_YEAR))
             summary["tail_ratio"] = _clean_float(ep.tail_ratio(returns))
             summary["stability"] = _clean_float(ep.stability_of_timeseries(returns))
-        if benchmark_dates is not None and benchmark_closes is not None:
-            _, common, own, bench = self._common_returns(m, dates, closes, benchmark_dates, benchmark_closes)
+        if bench_map is not None:
+            common = [day for day in days if day in bench_map]
             if len(common) >= 3:
+                own = dict(zip(days, values))
                 own_ret = ep.simple_returns(_series(m, common, [own[day] for day in common]))
-                bench_ret = ep.simple_returns(_series(m, common, [bench[day] for day in common]))
+                bench_ret = ep.simple_returns(_series(m, common, [bench_map[day] for day in common]))
                 alpha, beta_val = ep.alpha_beta(own_ret, bench_ret, risk_free=rf, annualization=PERIODS_PER_YEAR)
                 summary["alpha"] = _clean_float(alpha)
                 summary["beta"] = _clean_float(beta_val)
@@ -352,7 +360,7 @@ def _validate_periods(periods: Sequence[int]) -> list[int]:
             raise ValueError("periods must be unique")
         seen.add(p)
         out.append(p)
-    return out
+    return sorted(out)
 
 
 def _validate_quantiles(quantiles: int) -> int:
@@ -388,10 +396,14 @@ def _build_factor_series(m: dict, factor: FactorMap):
     if not isinstance(factor, Mapping) or not factor:
         raise ValueError("factor must be a non-empty mapping of iso_date -> {symbol: value}")
     rows: list[tuple[date, str, float]] = []
+    seen_dates: set[date] = set()
     for day_str, assets in factor.items():
         if not isinstance(day_str, str):
             raise TypeError("factor keys must be ISO date strings")
         day = date.fromisoformat(day_str)
+        if day in seen_dates:
+            raise ValueError(f"duplicate factor date: {day.isoformat()}")
+        seen_dates.add(day)
         if not isinstance(assets, Mapping) or not assets:
             raise ValueError(f"factor[{day_str!r}] must be a non-empty mapping of symbol -> value")
         for symbol, value in assets.items():
@@ -422,6 +434,16 @@ def _summarize_ic(m: dict, values: Series) -> IcSummary:
         return {
             "mean": mean,
             "std": None,
+            "ir": None,
+            "t_stat": None,
+            "p_value": None,
+            "hit_rate": hit_rate,
+            "count": count,
+        }
+    if min(valid) == max(valid):
+        return {
+            "mean": mean,
+            "std": 0.0,
             "ir": None,
             "t_stat": None,
             "p_value": None,
@@ -482,13 +504,15 @@ class Ml4tSignalEvaluation:
                 max_loss=1.0,
             )
 
+        if factor_data.empty:
+            raise ValueError("no clean factor observations remain after forward-return alignment and quantile binning")
+
         fwd_cols = list(al_utils.get_forward_returns_columns(factor_data.columns))
         if len(fwd_cols) != len(period_list):
             raise ValueError(f"alphalens returned {len(fwd_cols)} forward-return columns for {len(period_list)} periods")
 
         obs_stamps = sorted(factor_data.index.get_level_values("date").unique())
         date_labels = [stamp.date().isoformat() for stamp in obs_stamps]
-
         ic_df = al_perf.factor_information_coefficient(factor_data)
         mean_q, _ = al_perf.mean_return_by_quantile(factor_data)
         f_ret_df = al_perf.factor_returns(factor_data)
@@ -504,12 +528,10 @@ class Ml4tSignalEvaluation:
             ic_vals: Series = [_clean_float(col_ic.get(stamp)) for stamp in obs_stamps]
             ic_series[key] = ic_vals
             ic_summary[key] = _summarize_ic(m, ic_vals)
-
             q_map: dict[str, float | None] = {}
-            for q_idx in mean_q.index:
-                q_map[str(int(q_idx))] = _clean_float(mean_q.loc[q_idx, col])
+            for q_idx in range(1, q_count + 1):
+                q_map[str(q_idx)] = _clean_float(mean_q.loc[q_idx, col]) if q_idx in mean_q.index else None
             quantile_mean_returns[key] = q_map
-
             col_ret = f_ret_df[col]
             factor_returns[key] = [_clean_float(col_ret.get(stamp)) for stamp in obs_stamps]
 

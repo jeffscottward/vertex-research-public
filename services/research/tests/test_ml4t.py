@@ -170,12 +170,25 @@ def test_ml4t_beta_correlation_drawdown_and_ewvol_against_brute_force():
             w_dd = min(w_dd, v / p - 1.0)
         assert math.isclose(float(roll_dd.loc[end_idx]), w_dd, abs_tol=1e-12)
 
-    # Exponential volatility matches pandas/gs-quant EWMA formula.
+    # Exponential volatility matches independent pure-Python EWMA variance recursion (adjust=False, bias-corrected).
     ewvol = ml4t.exponential_volatility(days, asset, 0.94)
     assert ewvol[:2] == [None, None]
-    expected_ew = rets.ewm(alpha=0.06, adjust=False).std() * (100.0 * math.sqrt(252))
-    for i in range(2, len(asset)):
-        assert math.isclose(ewvol[i], float(expected_ew.iloc[i - 1]), rel_tol=1e-12)
+    alpha = 0.06
+    ret_list = [asset[i] / asset[i - 1] - 1.0 for i in range(1, len(asset))]
+    mean_ew = ret_list[0]
+    var_ew = 0.0
+    sum_w = 1.0
+    sum_w2 = 1.0
+    for idx in range(1, len(ret_list)):
+        # pandas ewm(alpha=a, adjust=False) weights: w_0=(1-a)^k, w_j=a*(1-a)^(k-j) for j>=1
+        r = ret_list[idx]
+        delta = r - mean_ew
+        mean_ew = (1.0 - alpha) * mean_ew + alpha * r
+        var_ew = (1.0 - alpha) * (var_ew + alpha * delta * delta)
+        sum_w2 = ((1.0 - alpha) ** 2) * sum_w2 + alpha * alpha
+        bias_corr = (sum_w * sum_w) / (sum_w * sum_w - sum_w2)
+        expected_val = math.sqrt(var_ew * bias_corr) * 100.0 * math.sqrt(252)
+        assert math.isclose(ewvol[idx + 1], expected_val, rel_tol=1e-12)
 
 
 def test_ml4t_short_flat_and_invalid_inputs():
@@ -192,15 +205,20 @@ def test_ml4t_short_flat_and_invalid_inputs():
     assert ml4t.max_drawdown([], [], None) == []
     assert ml4t.max_drawdown(["2024-01-02"], [100.0], None) == [0.0]
 
-    # Exact flat windows return None for zscore, beta (flat bench) and correlation.
+    # Exact flat windows return None for zscore, beta (flat bench) and correlation (flat bench or own).
     flat_tail = closes(80, step=0.2)[:40] + [123.456] * 40
     days80 = business_days(80)
     z = ml4t.zscore(days80, flat_tail, 20)
     assert all(v is None for v in z[59:]) and all(v is not None for v in z[19:40])
-    flat_bench = [100.0] * 40
+    flat_series = [100.0] * 40
     days40 = business_days(40)
-    assert all(v is None for v in ml4t.beta(days40, closes(40), days40, flat_bench, 10))
-    assert all(v is None for v in ml4t.correlation(days40, closes(40), days40, flat_bench, 10))
+    assert all(v is None for v in ml4t.beta(days40, closes(40), days40, flat_series, 10))
+    assert all(v is None for v in ml4t.correlation(days40, closes(40), days40, flat_series, 10))
+    assert all(v is None for v in ml4t.correlation(days40, flat_series, days40, closes(40), 10))
+    # Flat own series against non-flat benchmark has well-defined beta == 0.0.
+    flat_own_beta = ml4t.beta(days40, flat_series, days40, closes(40), 10)
+    assert flat_own_beta[:10] == [None] * 10
+    assert all(math.isclose(v, 0.0, abs_tol=1e-12) for v in flat_own_beta[10:])
 
 
 @pytest.mark.parametrize(
@@ -210,16 +228,24 @@ def test_ml4t_short_flat_and_invalid_inputs():
         (lambda a: a.realized_volatility(["2020-01-01", "2020-01-02"], [1.0, -2.0], 2), "positive"),
         (lambda a: a.zscore(["2020-01-01"], [1.0, 2.0], 2), "one value per date"),
         (lambda a: a.zscore(["2020-01-01", "2020-01-02"], [1.0, 2.0], 1), "window"),
+        (lambda a: a.zscore(["2020-01-01", "2020-01-02"], [1.0, 2.0], True), "window"),
         (lambda a: a.zscore(["2020-01-01", "2020-01-02"], [1.0, True], 2), "finite numbers"),
         (lambda a: a.zscore(["2020-01-01", "2020-01-02"], [1.0, float("nan")], 2), "finite numbers"),
         (lambda a: a.exponential_volatility(["2020-01-01", "2020-01-02", "2020-01-03"], [1.0, 2.0, 3.0], 1.0), "beta"),
         (lambda a: a.exponential_volatility(["2020-01-01", "2020-01-02", "2020-01-03"], [1.0, 2.0, 3.0], True), "beta"),
         (lambda a: a.performance_summary(["2020-01-01", "2020-01-02"], [1.0, 2.0], risk_free=float("inf")), "risk_free"),
+        (lambda a: a.performance_summary(["2020-01-01", "2020-01-02"], [1.0, 2.0], risk_free=True), "risk_free"),
         (
             lambda a: a.performance_summary(
                 ["2020-01-01", "2020-01-02"], [1.0, 2.0], benchmark_dates=["2020-01-01"]
             ),
             "together",
+        ),
+        (
+            lambda a: a.performance_summary(
+                ["2020-01-01"], [100.0], benchmark_dates=["2020-01-01"], benchmark_closes=[-5.0]
+            ),
+            "positive",
         ),
     ],
 )
@@ -392,6 +418,59 @@ def test_signal_evaluation_turnover_and_autocorrelation_on_static_factor():
     assert summary["t_stat"] is not None and summary["p_value"] is not None
 
 
+def test_signal_evaluation_unsorted_periods_small_universe_constant_ic_and_edge_cases():
+    days, assets, prices = _synthetic_universe(n_days=35, n_assets=10, seed=77)
+    # 20-day perfect 1-bar signal triggers floating-point constant-IC cancellation if unchecked.
+    perfect_20 = {
+        days[idx]: {s: prices[s][1][idx + 1] / prices[s][1][idx] - 1.0 for s in assets}
+        for idx in range(20)
+    }
+    evaluator = Ml4tSignalEvaluation()
+    # Unsorted periods (10, 1, 5) must normalize to sorted [1, 5, 10] and align every column accurately.
+    res = evaluator.evaluate_signal(perfect_20, prices, periods=(10, 1, 5), quantiles=5)
+    assert res["periods"] == [1, 5, 10]
+    assert math.isclose(res["ic_summary"]["1"]["mean"], 1.0, abs_tol=1e-12)
+    assert res["ic_summary"]["1"]["std"] == 0.0
+    assert res["ic_summary"]["1"]["ir"] is None
+    assert res["ic_summary"]["1"]["t_stat"] is None
+    assert res["ic_summary"]["1"]["p_value"] is None
+    # Verify 10-bar IC is NOT silently swapped with 1-bar IC.
+    assert abs(res["ic_summary"]["10"]["mean"]) < 0.9
+
+    # Small universe (3 assets, 5 quantiles): quantile_mean_returns and quantile_turnover share exact keys "1".."5".
+    small_assets = assets[:3]
+    small_prices = {s: prices[s] for s in small_assets}
+    small_factor = {
+        days[idx]: {s: float(rank) for rank, s in enumerate(small_assets)}
+        for idx in range(10)
+    }
+    small_res = evaluator.evaluate_signal(small_factor, small_prices, periods=(1,), quantiles=5)
+    assert sorted(small_res["quantile_mean_returns"]["1"].keys()) == ["1", "2", "3", "4", "5"]
+    assert sorted(small_res["quantile_turnover"].keys()) == ["1", "2", "3", "4", "5"]
+    assert small_res["quantile_mean_returns"]["1"]["2"] is None
+    assert small_res["quantile_mean_returns"]["1"]["4"] is None
+
+    # Single-date evaluation returns count == 1 and None dispersion metrics cleanly.
+    one_day = {days[0]: {s: prices[s][1][1] / prices[s][1][0] - 1.0 for s in assets}}
+    one_res = evaluator.evaluate_signal(one_day, prices, periods=(1,), quantiles=5)
+    assert one_res["ic_summary"]["1"]["count"] == 1
+    assert one_res["ic_summary"]["1"]["std"] is None
+    assert one_res["ic_summary"]["1"]["t_stat"] is None
+
+    # Constant/tied factor produces empty clean factor_data and raises a clear ValueError.
+    tied_factor = {days[idx]: {s: 1.0 for s in assets} for idx in range(10)}
+    with pytest.raises(ValueError, match="no clean factor observations remain"):
+        evaluator.evaluate_signal(tied_factor, prices, periods=(1,), quantiles=5)
+
+    # Duplicate calendar date via distinct ISO strings raises ValueError.
+    dup_factor = {
+        days[0]: {s: float(i) for i, s in enumerate(assets)},
+        days[0].replace("-", ""): {s: float(i) for i, s in enumerate(assets)},
+    }
+    with pytest.raises(ValueError, match="duplicate factor date"):
+        evaluator.evaluate_signal(dup_factor, prices, periods=(1,), quantiles=5)
+
+
 @pytest.mark.parametrize(
     ("kwargs", "message"),
     [
@@ -399,11 +478,19 @@ def test_signal_evaluation_turnover_and_autocorrelation_on_static_factor():
         ({"factor": {"2024-01-02": {"A": 1.0}}, "prices": {}}, "prices must be a non-empty"),
         ({"factor": {"2024-01-02": {"A": 1.0}}, "prices": {"A": (["2024-01-02"], [10.0])}, "periods": ()}, "periods"),
         (
+            {"factor": {"2024-01-02": {"A": 1.0}}, "prices": {"A": (["2024-01-02"], [10.0])}, "periods": (True,)},
+            "each period",
+        ),
+        (
             {"factor": {"2024-01-02": {"A": 1.0}}, "prices": {"A": (["2024-01-02"], [10.0])}, "periods": (1, 1)},
             "unique",
         ),
         (
             {"factor": {"2024-01-02": {"A": 1.0}}, "prices": {"A": (["2024-01-02"], [10.0])}, "quantiles": 1},
+            "quantiles",
+        ),
+        (
+            {"factor": {"2024-01-02": {"A": 1.0}}, "prices": {"A": (["2024-01-02"], [10.0])}, "quantiles": True},
             "quantiles",
         ),
         (

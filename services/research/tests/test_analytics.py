@@ -145,10 +145,31 @@ def _importers_of(prefixes: tuple[str, ...]) -> list[str]:
 def test_only_the_adapter_imports_gs_quant():
     assert _importers_of(("gs_quant",)) == ["analytics/gs_quant_backend.py"]
 
-
 def test_only_the_adapter_imports_ml4t():
     assert _importers_of(("empyrical", "alphalens")) == ["analytics/ml4t_backend.py"]
-
+    # Ensure executable code in ml4t_backend.py never imports network/plotting submodules.
+    adapter_path = RESEARCH / "analytics/ml4t_backend.py"
+    tree = ast.parse(adapter_path.read_text(), filename=str(adapter_path))
+    doc_nodes: set[int] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)) and node.body:
+            first = node.body[0]
+            if isinstance(first, ast.Expr) and isinstance(first.value, ast.Constant) and isinstance(first.value.value, str):
+                doc_nodes.add(id(first.value))
+    forbidden = ("empyrical.utils", "alphalens.plotting", "alphalens.tears", "yfinance", "pandas_datareader")
+    found = []
+    for node in ast.walk(tree):
+        names = []
+        if isinstance(node, ast.Import):
+            names = [alias.name for alias in node.names]
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            names = [node.module]
+        elif isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in doc_nodes:
+            names = [node.value]
+        for name in names:
+            if any(name == bad or name.startswith(f"{bad}.") for bad in forbidden):
+                found.append(name)
+    assert found == []
 
 def test_missing_or_wrong_gs_quant_is_a_clear_error(monkeypatch, tmp_path):
     real_import = gs_quant_backend.importlib.import_module
