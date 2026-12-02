@@ -28,8 +28,16 @@ REQUEST_SPACING_S = 0.1
 # The quote fields the conversion reads (the payload keeps only these).
 QUOTE_FIELDS = ("regularMarketPrice", "regularMarketTime", "trailingAnnualDividendYield")
 # The contract fields the conversion reads (yfinance frames carry more; the payload keeps only these).
-CONTRACT_FIELDS = ("contractSymbol", "strike", "impliedVolatility", "openInterest", "volume")
-
+CONTRACT_FIELDS = (
+    "contractSymbol",
+    "strike",
+    "impliedVolatility",
+    "openInterest",
+    "volume",
+    "bid",
+    "ask",
+    "lastPrice",
+)
 
 def fetch_symbol(symbol: str) -> dict[str, Any]:
     """One symbol's full chain as a plain JSON payload (runs inside ctx.up.helper).
@@ -50,11 +58,11 @@ def fetch_symbol(symbol: str) -> dict[str, Any]:
     def rows(frame: Any) -> list[dict[str, Any]]:
         if frame is None:
             return []
+        cols = [key for key in CONTRACT_FIELDS if key in frame.columns]
         return [
             {key: record.get(key) for key in CONTRACT_FIELDS}
-            for record in frame[list(CONTRACT_FIELDS)].to_dict("records")
+            for record in frame[cols].to_dict("records")
         ]
-
     # An empty first chain does not stop the symbol: later expirations can still have contracts.
     # The first expiration is only "already fetched" when its chain came with the list request.
     first_loaded = expirations and not (first.calls is None and first.puts is None)
@@ -140,6 +148,9 @@ def contracts_of(payload: dict[str, Any], as_of: date) -> tuple[float, list[opti
                         gamma=gamma,
                         open_interest=count(row.get("openInterest")) or 0,
                         volume=count(row.get("volume")) or 0,
+                        option_price=options_math.option_mark_price(
+                            num(row.get("bid")), num(row.get("ask")), num(row.get("lastPrice"))
+                        ),
                     )
                 )
     return spot, contracts, skipped, missing

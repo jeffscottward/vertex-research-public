@@ -56,15 +56,15 @@ import argparse
 import gzip
 import importlib.util
 import json
+import math
 import re
 import shutil
 import sys
 import time as clock
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
-
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "services" / "research"))
 
 from strategies.leveraged_etf import liquidity, spread_gate  # noqa: E402
@@ -83,6 +83,7 @@ universe = _load("leveraged_etf_universe_fetcher", Path(__file__).resolve().pare
 snapshot = _load("option_chain_snapshot", Path(__file__).resolve().parents[1] / "option-chain" / "snapshot.py")
 
 SCHEMA = "leveraged-etf-spread-run-v1"
+CHAIN_SOURCES = ("cboe", "yahoo")
 USER_AGENT = "Mozilla/5.0 (compatible; vertex-research-leveraged-etf-spreads/1; research, 3 runs per session)"
 CONTROL = "SPY"  # has listed options on every day; also the probe of the market check
 ATTEMPTS = 3  # Yahoo reads of one fund; the Cboe attempts are inside universe.http_get
@@ -92,7 +93,11 @@ MAX_FAILED_SHARE = 0.2  # of the Cboe reads, and of the Yahoo reads of the candi
 # request. The unit allows 3000 seconds: the run budget plus the last request and the writes.
 CBOE_BUDGET_SECONDS = 2100
 RUN_BUDGET_SECONDS = 2400
-TIME_BUDGET = "time-budget"  # `cboe.error` of a fund that was not requested after the Cboe budget
+# New York times of vertex-option-chain.timer (Core-7 Yahoo snapshots). Yahoo fallback runs stop
+# OPTION_CHAIN_BUFFER before the next slot so a degraded full scan never collides with Core-7 snapshots.
+OPTION_CHAIN_SLOTS = (time(12, 30), time(15, 30))
+OPTION_CHAIN_BUFFER = timedelta(minutes=15)
+TIME_BUDGET = "time-budget"  # error of a fund that was not requested after the phase budget
 RETENTION_DAYS = 45
 MAX_UNIVERSE_AGE_DAYS = 30  # a warning, not a failure
 # A rate limit of Yahoo: this text, the HTTP status as a whole number, or the error class of yfinance.
@@ -102,7 +107,6 @@ _RATE_LIMIT_STATUS = re.compile(r"\b429\b")
 # The error of yfinance for an expiry that Yahoo does not list, with a list of expiries that is not empty.
 _EXPIRY_NOT_LISTED = re.compile(r"cannot be found\. Available expirations are: \[\s*[^\]\s]")
 _SYMBOL = re.compile(r"[A-Z][A-Z0-9.]{0,9}")  # with fullmatch: a symbol is a file name in the store
-
 
 def utc_text(stamp: datetime | None) -> str | None:
     return liquidity.utc_text(stamp) if stamp is not None else None
@@ -181,22 +185,32 @@ def market_check(ticker_for, expiry_text: str, now, sleep) -> tuple[str, datetim
 def scan_of_the_day(store: Path, session_day: date, listed: list[str]) -> tuple[str, list[str]] | None:
     """(run id, candidates) of the newest earlier run of the session day that read every fund; None without
     one. Such a run has a readable run.json of this schema, was made inside the session, has `cboeScope`
-    "all", has ended, read the funds (a failed Cboe control reads none), and at most 20% of its Cboe reads
-    failed. Only the candidates that are still funds with listed options of the universe file are returned."""
+    "all", has ended, read the funds, had a valid `chainSource` ("cboe" or "yahoo"), and at most 20% of its
+    chain reads failed (and for Yahoo fallback, had no rate limit, no time-budget stop, and no unrequested
+    funds). Only the candidates that are still funds with listed options of the universe file are returned."""
     day_folder = store / session_day.isoformat()
     if not day_folder.is_dir():
         return None
     for folder in sorted((folder for folder in day_folder.iterdir() if folder.is_dir()), reverse=True):
         try:
             record = json.loads((folder / "run.json").read_text(encoding="utf-8"))
-            if (record["schema"] == SCHEMA and record["outsideSession"] is False and record["cboeScope"] == "all"
-                    and record["finishedAt"] is not None and record["funds"]
-                    and record["counts"]["cboeFailed"] <= MAX_FAILED_SHARE * len(record["funds"])):
+            source = record.get("chainSource", "cboe")
+            if (record["schema"] != SCHEMA or record["outsideSession"] is not False or record["cboeScope"] != "all"
+                    or record["finishedAt"] is None or not record["funds"] or source not in CHAIN_SOURCES):
+                continue
+            counts = record["counts"]
+            if source == "cboe":
+                ok = counts["cboeFailed"] <= MAX_FAILED_SHARE * len(record["funds"])
+            else:
+                reasons = record.get("incompleteReasons") or []
+                ok = (counts["yahooRateLimited"] is False and counts["yahooNotRequested"] == 0
+                      and "yahoo-time-budget" not in reasons
+                      and counts["yahooFailed"] <= MAX_FAILED_SHARE * len(record["funds"]))
+            if ok:
                 return f"{day_folder.name}/{folder.name}", sorted(set(record["candidates"]) & set(listed))
         except (OSError, ValueError, KeyError, TypeError, AttributeError):  # this run cannot serve
             continue
     return None
-
 
 def read_cboe(fetch_cboe, symbol: str, delay: float, now, sleep, past_budget=lambda: False) -> tuple:
     """(status, body, error text, fetch time) of the Cboe chain of one fund, after the wait of one worker.
@@ -250,10 +264,41 @@ def records(frame) -> list[dict]:
 
 
 def _number(value) -> float | None:
-    """A float; None for null and for NaN."""
-    if value is None or value != value:
+    """A finite non-bool float; None for null and for NaN."""
+    if value is None or isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
         return None
     return float(value)
+
+
+def _finite_positive(value) -> float | None:
+    number = _number(value)
+    return number if number is not None and number > 0 else None
+
+
+def _int_or_none(value) -> int | None:
+    """Whole finite non-bool integer (preserving negative values for downstream validation), or None for null/NaN."""
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(f"invalid openInterest value {value!r}")
+    if math.isnan(value):
+        return None
+    if not math.isfinite(value) or value != int(value):
+        raise ValueError(f"invalid openInterest value {value!r}")
+    return int(value)
+
+
+def _price_time(underlying: dict) -> datetime | None:
+    epoch = _finite_positive(underlying.get("regularMarketTime"))
+    return datetime.fromtimestamp(epoch, timezone.utc) if epoch is not None else None
+
+
+def _merge_underlying(primary, fallback) -> dict:
+    merged = dict(fallback or {})
+    for key, value in (primary or {}).items():
+        if value is not None:
+            merged[key] = value
+    return merged
 
 
 def _stamp(value) -> str | None:
@@ -264,17 +309,144 @@ def _stamp(value) -> str | None:
     return utc_text(value if value.tzinfo else value.replace(tzinfo=timezone.utc))
 
 
-def yahoo_snapshot(chain, expiry_text: str, fetched_at: datetime) -> dict:
+def _snapshot_row(row: dict, call: bool) -> dict:
+    item = {"strike": float(row["strike"]), "call": call, "bid": _number(row.get("bid")),
+            "ask": _number(row.get("ask")), "lastTradeAt": _stamp(row.get("lastTradeDate"))}
+    occ = row.get("contractSymbol")
+    if isinstance(occ, str) and occ:
+        item["contractSymbol"] = occ
+    if "openInterest" in row:
+        item["openInterest"] = _int_or_none(row.get("openInterest"))
+    return item
+
+
+def yahoo_snapshot(chain, expiry_text: str, fetched_at: datetime, underlying: dict | None = None) -> dict:
     """The stored Yahoo file of one fund, from the object that yfinance returns for one expiry."""
-    underlying = getattr(chain, "underlying", None) or {}
-    price_time = _number(underlying.get("regularMarketTime"))
-    rows = [{"strike": float(row["strike"]), "call": call, "bid": _number(row.get("bid")),
-             "ask": _number(row.get("ask")), "lastTradeAt": _stamp(row.get("lastTradeDate"))}
+    quote = underlying if underlying is not None else (getattr(chain, "underlying", None) or {})
+    price_time = _price_time(quote)
+    rows = [_snapshot_row(row, call)
             for call, frame in ((True, chain.calls), (False, chain.puts)) for row in records(frame)]
     return {"fetchedAt": utc_text(fetched_at), "expiry": expiry_text,
-            "fundPrice": _number(underlying.get("regularMarketPrice")),
-            "fundPriceTime": utc_text(datetime.fromtimestamp(price_time, timezone.utc)) if price_time is not None else None,
+            "fundPrice": _number(quote.get("regularMarketPrice")),
+            "fundPriceTime": utc_text(price_time),
             "rows": rows}
+
+
+def _chain_has_rows(chain) -> bool:
+    """True when Yahoo returned at least one call or put contract row (thin ETFs can legitimately have one side)."""
+    return (chain.calls is not None and len(chain.calls) > 0) or (chain.puts is not None and len(chain.puts) > 0)
+
+
+def fetch_yahoo_initial(ticker) -> tuple[object, list[str], dict]:
+    """Narrow yfinance adapter: fetch the default nearest-expiry chain once and return (chain, expirations,
+    underlying). Uses public `ticker.options` after a non-empty `option_chain()` (no extra HTTP call in
+    yfinance==0.2.66); when `option_chain()` returns an empty shell, reads cached `_expirations` and
+    `_underlying` without a second HTTP call so an empty nearest-expiry chain is never mistaken for no options."""
+    first = ticker.option_chain()
+    if _chain_has_rows(first):
+        expirations = sorted(getattr(ticker, "options", None) or ())
+        underlying = getattr(first, "underlying", None) or {}
+        return first, expirations, underlying
+    expirations = sorted(getattr(ticker, "_expirations", None) or ())
+    underlying = getattr(first, "underlying", None) or getattr(ticker, "_underlying", None) or {}
+    return first, expirations, underlying
+
+def _first_chain_matches_expiry(first, expiry: date, expirations: list[str]) -> bool:
+    if not _chain_has_rows(first):
+        return False
+    rows = records(first.calls) + records(first.puts)
+    occ_values = [row.get("contractSymbol") for row in rows if isinstance(row.get("contractSymbol"), str) and row.get("contractSymbol")]
+    if occ_values:
+        return any((parsed := liquidity.parse_occ(occ)) is not None and parsed[1] == expiry for occ in occ_values)
+    return bool(expirations) and expirations[0] == expiry.isoformat()
+
+
+def _has_standard_contract(chain, symbol: str, min_day: date) -> bool:
+    if not _chain_has_rows(chain):
+        return False
+    rows = records(chain.calls) + records(chain.puts)
+    occ_values = [row.get("contractSymbol") for row in rows if isinstance(row.get("contractSymbol"), str) and row.get("contractSymbol")]
+    if not occ_values:
+        return True
+    root = symbol.replace(".", "")
+    return any((parsed := liquidity.parse_occ(occ)) is not None and parsed[0] == root and parsed[1] >= min_day
+               for occ in occ_values)
+
+def _yahoo_fact(status: str, fetched_at: datetime | None, file_timestamp: datetime | None = None,
+                has_expiry: bool | None = None, band_open_interest: int | None = None,
+                spot: float | None = None, error: str | None = None) -> dict:
+    return {"status": status, "fetchedAt": utc_text(fetched_at), "fileTimestamp": utc_text(file_timestamp),
+            "hasExpiry": has_expiry, "bandOpenInterest": band_open_interest, "spot": spot, "error": error}
+
+
+def read_yahoo_chain(ticker_for, symbol: str, expiry: date, run_id: str, now, sleep, yahoo_delay: float,
+                     past_budget=lambda: False) -> tuple[dict, dict | None, bool, bool, bool]:
+    """(yahoo fact dict, stored snapshot or None, candidate, rate_limited, out_of_time) for one fund during
+    a Yahoo-fallback chain scan. Up to ATTEMPTS tries; stops without retry on rate limit, permanent no-file,
+    or budget exhaustion."""
+    expiry_text = expiry.isoformat()
+    failure = None
+    for attempt in range(ATTEMPTS):
+        if attempt and past_budget():
+            return _yahoo_fact("failed", now(), error=failure), None, False, False, True
+        try:
+            ticker = ticker_for(symbol)
+            first, expirations, first_underlying = fetch_yahoo_initial(ticker)
+            if not expirations:
+                if _finite_positive(first_underlying.get("regularMarketPrice")) is not None:
+                    return _yahoo_fact("no-file", now()), None, False, False, False
+                raise RuntimeError("Yahoo returned an empty response")
+            if expiry_text not in expirations:
+                if not _chain_has_rows(first):
+                    raise RuntimeError("Yahoo sent an empty chain")
+                spot = _finite_positive(first_underlying.get("regularMarketPrice"))
+                price_time = _price_time(first_underlying)
+                if spot is None or price_time is None:
+                    raise ValueError("Yahoo underlying quote missing price or regularMarketTime")
+                min_day = price_time.astimezone(liquidity.NEW_YORK).date()
+                status = "no-expiry" if _has_standard_contract(first, symbol, min_day) else "no-standard-contract"
+                return _yahoo_fact(status, now(), price_time, False, None, spot), None, False, False, False
+            if _first_chain_matches_expiry(first, expiry, expirations):
+                chain = first
+                underlying = first_underlying
+            else:
+                if past_budget():
+                    return _yahoo_fact("failed", now(), error=TIME_BUDGET), None, False, False, True
+                sleep(yahoo_delay)
+                if past_budget():
+                    return _yahoo_fact("failed", now(), error=TIME_BUDGET), None, False, False, True
+                chain = ticker.option_chain(expiry_text)
+                if not _chain_has_rows(chain):
+                    raise RuntimeError(f"Yahoo sent an empty chain for {expiry_text}")
+                underlying = _merge_underlying(getattr(chain, "underlying", None), first_underlying)
+            spot = _finite_positive(underlying.get("regularMarketPrice"))
+            price_time = _price_time(underlying)
+            if spot is None or price_time is None:
+                raise ValueError("Yahoo underlying quote missing price or regularMarketTime")
+            fetched_at = now()
+            stored = yahoo_snapshot(chain, expiry_text, fetched_at, underlying=underlying)
+            std_contracts = [c for c in spread_gate.yahoo_contracts(stored, symbol) if c.expiry == expiry]
+            if not std_contracts:
+                min_day = price_time.astimezone(liquidity.NEW_YORK).date()
+                has_other = chain is not first and _has_standard_contract(first, symbol, min_day)
+                status = "no-expiry" if has_other else "no-standard-contract"
+                return _yahoo_fact(status, fetched_at, price_time, False, None, spot), None, False, False, False
+            measure = liquidity.expiry_measure(std_contracts, spot, expiry)
+            band_oi = measure.band_open_interest
+            candidate = band_oi >= spread_gate.GATE_V2["minBandOpenInterest"]
+            status = "ok" if spread_gate.yahoo_observation(stored, run_id, symbol=symbol) is not None else "no-quotes"
+            fact = _yahoo_fact(status, fetched_at, price_time, True, band_oi, spot)
+            return fact, (stored if candidate else None), candidate, False, False
+        except Exception as error:  # noqa: BLE001 - yfinance raises many types on a throttled or empty reply
+            failure = error_text(error)
+            if rate_limited(error):
+                return _yahoo_fact("failed", now(), error=failure), None, False, True, False
+            if attempt == ATTEMPTS - 1:
+                return _yahoo_fact("failed", now(), error=failure), None, False, False, False
+            if past_budget():
+                return _yahoo_fact("failed", now(), error=failure), None, False, False, True
+            sleep(RETRY_WAIT * (attempt + 1))
+    raise AssertionError("unreachable")
 
 
 def read_yahoo(ticker_for, symbol: str, expiry_text: str, run_id: str, now, sleep,
@@ -294,7 +466,7 @@ def read_yahoo(ticker_for, symbol: str, expiry_text: str, run_id: str, now, slee
                 raise RuntimeError(f"Yahoo sent an empty chain for {expiry_text}")
             fetched_at = now()
             stored = yahoo_snapshot(chain, expiry_text, fetched_at)
-            status = "ok" if spread_gate.yahoo_observation(stored, run_id) is not None else "no-quotes"
+            status = "ok" if spread_gate.yahoo_observation(stored, run_id, symbol=symbol) is not None else "no-quotes"
             return status, stored, None, fetched_at, False, False
         except Exception as error:  # noqa: BLE001 - yfinance raises many types on a throttled or empty reply
             failure = error_text(error)
@@ -323,22 +495,43 @@ def delete_old_days(store: Path, session_day: date, log=print) -> None:
             log(f"deleted the runs of {folder.name}: more than {RETENTION_DAYS} days old")
 
 
-def counts_of(funds: dict, yahoo_rate_limited: bool) -> dict:
+def counts_of(funds: dict, yahoo_rate_limited: bool, chain_source: str = "cboe") -> dict:
     cboe = [fund["cboe"]["status"] for fund in funds.values()]
-    yahoo = [fund["yahoo"]["status"] for fund in funds.values() if fund["candidate"]]
+    if chain_source == "yahoo":
+        yahoo = [fund["yahoo"]["status"] for fund in funds.values()]
+        yahoo_ok = yahoo.count("ok") + yahoo.count("no-standard-contract")
+    else:
+        yahoo = [fund["yahoo"]["status"] for fund in funds.values() if fund["candidate"]]
+        yahoo_ok = yahoo.count("ok")
     return {"cboeOk": cboe.count("ok") + cboe.count("no-standard-contract"), "cboeNoFile": cboe.count("no-file"),
-            "cboeFailed": cboe.count("failed"), "yahooOk": yahoo.count("ok"), "yahooNoExpiry": yahoo.count("no-expiry"),
-            "yahooNoQuotes": yahoo.count("no-quotes"), "yahooFailed": yahoo.count("failed"),
-            "yahooNotRequested": yahoo.count("not-requested"), "yahooRateLimited": yahoo_rate_limited}
+            "cboeFailed": cboe.count("failed"), "yahooOk": yahoo_ok, "yahooNoExpiry": yahoo.count("no-expiry"),
+            "yahooNoFile": yahoo.count("no-file"), "yahooNoQuotes": yahoo.count("no-quotes"),
+            "yahooFailed": yahoo.count("failed"), "yahooNotRequested": yahoo.count("not-requested"),
+            "yahooRateLimited": yahoo_rate_limited}
 
+
+def _yahoo_fallback_cutoff(started: datetime, outside_session: bool) -> datetime | None:
+    """UTC cutoff 15 minutes before the next Core-7 option-chain slot (12:30 or 15:30 New York), or None."""
+    if outside_session:
+        return None
+    local = started.astimezone(liquidity.NEW_YORK)
+    local_time = local.time().replace(tzinfo=None)
+    for slot in OPTION_CHAIN_SLOTS:
+        if local_time < slot:
+            slot_dt = datetime.combine(local.date(), slot, tzinfo=liquidity.NEW_YORK)
+            return (slot_dt - OPTION_CHAIN_BUFFER).astimezone(timezone.utc)
+    return None
 
 def collect(fetch_cboe, ticker_for, now, sleep, store: Path, universe_path: Path, outside_session: bool = False,
-            log=print, workers: int = 4, cboe_delay: float = 1.0, yahoo_delay: float = 1.0) -> int:
+            log=print, workers: int = 4, cboe_delay: float = 1.0, yahoo_delay: float = 1.0,
+            yahoo_sleep=None) -> int:
     """One run. `fetch_cboe(url)` returns the body of a chain file and raises universe.NoFile for a missing
     one; `ticker_for(symbol)` returns a yfinance-like ticker; `now()` is the UTC clock; `sleep(seconds)`
-    waits. Returns the exit code: 0 for a run that is complete, incomplete or skipped, 1 when the universe file
-    cannot be read. Raises OSError when the store cannot be written."""
+    waits (Cboe phase); `yahoo_sleep(seconds)` waits in Yahoo phases (defaults to `sleep`). Returns the exit
+    code: 0 for a run that is complete, incomplete or skipped, 1 when the universe file cannot be read.
+    Raises OSError when the store cannot be written."""
     started = now()
+    y_sleep = sleep if yahoo_sleep is None else yahoo_sleep
 
     def past(seconds: float) -> bool:
         return (now() - started).total_seconds() > seconds
@@ -368,7 +561,7 @@ def collect(fetch_cboe, ticker_for, now, sleep, store: Path, universe_path: Path
     probe = {"symbol": CONTROL, "state": "skipped", "latestOptionTradeAt": None}
     reasons, yahoo_open, yahoo_limited = [], True, False
     if not outside_session:
-        state, latest, yahoo_limited = market_check(ticker_for, expiry_text, now, sleep)
+        state, latest, yahoo_limited = market_check(ticker_for, expiry_text, now, y_sleep)
         if state == "closed":
             log(f"skipped: no {CONTROL} option trade in the last {snapshot.MAX_TRADE_AGE_MIN} minutes "
                 f"(latest {utc_text(latest)}); the market is closed")
@@ -388,6 +581,7 @@ def collect(fetch_cboe, ticker_for, now, sleep, store: Path, universe_path: Path
                       "yahoo": {"status": "not-requested", "fetchedAt": None, "error": None}} for symbol in symbols}
     record = {"schema": SCHEMA, "runId": run_id, "sessionDay": session_day.isoformat(), "sessionExpiry": expiry_text,
               "startedAt": utc_text(started), "finishedAt": None, "outsideSession": outside_session,
+              "chainSource": "cboe", "cboeControlError": None,
               "cboeScope": scope, "candidatesFrom": candidates_from, "universe": universe_fact, "probe": probe,
               "candidates": [], "funds": {},
               "counts": counts_of({}, yahoo_limited), "complete": False, "incompleteReasons": []}
@@ -395,23 +589,82 @@ def collect(fetch_cboe, ticker_for, now, sleep, store: Path, universe_path: Path
     def finish() -> int:
         if yahoo_limited:
             reasons.append("yahoo-rate-limited")
-        record.update(finishedAt=utc_text(now()), counts=counts_of(record["funds"], yahoo_limited),
+        source = record["chainSource"]
+        record.update(finishedAt=utc_text(now()), counts=counts_of(record["funds"], yahoo_limited, source),
                       complete=not reasons, incompleteReasons=reasons)
         write_json(out / "run.json", record)
         delete_old_days(store, session_day, log)
         counted = record["counts"]
-        log(f"run {run_id} (Cboe scope {scope}): {len(record['candidates'])} candidates of "
+        log(f"run {run_id} (chain source {source}, scope {scope}): {len(record['candidates'])} candidates of "
             f"{len(record['funds'])} funds, "
             f"Cboe failed {counted['cboeFailed']}, Yahoo ok {counted['yahooOk']}, failed {counted['yahooFailed']}; "
             + ("complete" if not reasons else "not complete: " + ", ".join(reasons)))
         return 0  # also for an incomplete run: its record says so
 
     write_json(out / "run.json", record)
+    cboe_error = None
     try:
         if not universe.has_options(fetch_cboe(universe.CHAIN_URL.format(symbol=CONTROL))):
             raise ValueError(f"the {CONTROL} chain of Cboe lists no option")
-    except Exception as error:  # noqa: BLE001 - without the control a missing file does not mean "no options"
-        reasons.append(f"cboe-control-failed: {error_text(error)}")
+    except Exception as error:  # noqa: BLE001 - fall back to Yahoo if available; otherwise abort cleanly
+        cboe_error = error_text(error)
+        record["cboeControlError"] = cboe_error
+
+    if cboe_error is not None:
+        if not yahoo_open:
+            reasons.append(f"cboe-control-failed: {cboe_error}")
+            return finish()
+        if outside_session:
+            try:
+                ctrl_chain, ctrl_expirations, _ = fetch_yahoo_initial(ticker_for(CONTROL))
+                if not ctrl_expirations or empty_chain(ctrl_chain):
+                    raise ValueError(f"the {CONTROL} chain of Yahoo lists no option")
+            except Exception as y_err:  # noqa: BLE001 - without a working fallback control, read no fund
+                if rate_limited(y_err):
+                    yahoo_limited = True
+                reasons.append(f"cboe-control-failed: {cboe_error}")
+                reasons.append(f"yahoo-control-failed: {error_text(y_err)}")
+                return finish()
+
+        log(f"Cboe {CONTROL} control failed ({cboe_error}); falling back to Yahoo option chains")
+        record["chainSource"] = "yahoo"
+        funds = {symbol: {"candidate": False,
+                          "cboe": {"status": "not-requested", "fetchedAt": None, "fileTimestamp": None,
+                                   "hasExpiry": None, "bandOpenInterest": None, "spot": None, "error": None},
+                          "yahoo": _yahoo_fact("not-requested", None)} for symbol in symbols}
+        record["funds"] = funds
+        record["counts"] = counts_of(funds, yahoo_limited, "yahoo")
+        write_json(out / "run.json", record)
+        (out / "yahoo").mkdir()
+
+        cutoff = _yahoo_fallback_cutoff(started, outside_session)
+
+        def past_fallback_budget() -> bool:
+            return past(RUN_BUDGET_SECONDS) or (cutoff is not None and now() >= cutoff)
+
+        out_of_time = False
+        for index, symbol in enumerate(symbols):
+            if yahoo_limited or out_of_time:
+                break
+            if index:
+                if past_fallback_budget():
+                    out_of_time = True
+                    break
+                y_sleep(yahoo_delay)
+            if past_fallback_budget():
+                out_of_time = True
+                break
+            fact, stored, candidate, yahoo_limited, out_of_time = read_yahoo_chain(
+                ticker_for, symbol, expiry, run_id, now, y_sleep, yahoo_delay, past_fallback_budget)
+            funds[symbol]["yahoo"] = fact
+            funds[symbol]["candidate"] = candidate
+            if stored is not None:
+                write_json(out / "yahoo" / f"{symbol}.json", stored)
+        record["candidates"] = [symbol for symbol in symbols if funds[symbol]["candidate"]]
+        if out_of_time:
+            reasons.append("yahoo-time-budget")
+        if counts_of(funds, yahoo_limited, "yahoo")["yahooFailed"] > MAX_FAILED_SHARE * len(symbols):
+            reasons.append("yahoo-failed-above-20-percent")
         return finish()
 
     record["funds"] = funds
@@ -441,12 +694,12 @@ def collect(fetch_cboe, ticker_for, now, sleep, store: Path, universe_path: Path
         if yahoo_limited or out_of_time:
             break  # the funds that are left keep "not-requested"
         if index:
-            sleep(yahoo_delay)
+            y_sleep(yahoo_delay)
         if past(RUN_BUDGET_SECONDS):
             out_of_time = True
             break
         status, stored, error, fetched_at, yahoo_limited, out_of_time = read_yahoo(
-            ticker_for, symbol, expiry_text, run_id, now, sleep, lambda: past(RUN_BUDGET_SECONDS))
+            ticker_for, symbol, expiry_text, run_id, now, y_sleep, lambda: past(RUN_BUDGET_SECONDS))
         funds[symbol]["yahoo"] = {"status": status, "fetchedAt": utc_text(fetched_at), "error": error}
         if stored is not None:
             write_json(out / "yahoo" / f"{symbol}.json", stored)
@@ -477,8 +730,7 @@ def main(argv=None, fetch_cboe=None, ticker_for=None) -> int:
 
         ticker_for = yfinance.Ticker
     return collect(fetch_cboe, ticker_for, lambda: datetime.now(timezone.utc), sleep, args.store, args.universe,
-                   outside_session=args.outside_session)
-
+                   outside_session=args.outside_session, yahoo_sleep=clock.sleep)
 
 if __name__ == "__main__":
     sys.exit(main())

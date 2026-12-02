@@ -19,6 +19,7 @@ import {
   createVertexLocalSetupService,
   createVertexPlatformRequestDependencies,
   createVertexRuntimeConfiguredOptions,
+  createVertexViewerGrantService,
   resolveDeployStatusConfig,
   resolveJevConfig,
   resolveMarketHistoryConfig,
@@ -279,9 +280,18 @@ const vertexContextDependencies = (
     request,
     requireSession: () => requireSession(scope.auth, request.headers),
   });
+  const vertexViewerGrants = createVertexViewerGrantService({
+    agentViewerEmails: env.VERTEX_AGENT_VIEWER_EMAILS,
+    appUrl: env.APP_URL,
+    db: scope.db,
+    operatorEmails: env.VERTEX_OPERATOR_EMAILS,
+    request,
+    requireSession: () => requireSession(scope.auth, request.headers),
+  });
   return {
     ...vertexDependencies.contextDependencies,
     ...(vertexLocalSetup === undefined ? {} : { vertexLocalSetup }),
+    ...(vertexViewerGrants === undefined ? {} : { vertexViewerGrants }),
     // Agent API keys: verified only by agentOps.*/papers.*; the handler
     // interceptor rejects x-api-key requests on every other procedure.
     agentApiKeys: createAgentApiKeyService(scope.auth, scope.db),
@@ -455,9 +465,11 @@ const handleOrpcRuntimeRequestInner = async (
   );
 };
 
-const PRIVATE_CHAT_PROCEDURES: readonly string[] = [
+const PRIVATE_VERTEX_PROCEDURES: readonly string[] = [
   "researchChat",
   "research-chat",
+  "viewerGrants",
+  "viewer-grants",
 ];
 
 /**
@@ -486,12 +498,12 @@ export const handleOrpcRuntimeRequest = async (
     })
     .join("/")
     .split("/");
-  const privateChat =
+  const privateVertex =
     segments[1] === "api" &&
     segments[2] === "orpc" &&
     segments[3] === "vertex" &&
-    PRIVATE_CHAT_PROCEDURES.includes(segments[4] ?? "");
-  if (!privateChat) return response;
+    PRIVATE_VERTEX_PROCEDURES.includes(segments[4] ?? "");
+  if (!privateVertex) return response;
   const headers = new Headers(response.headers);
   headers.set("Cache-Control", "private, no-store, max-age=0");
   headers.set("CDN-Cache-Control", "no-store");

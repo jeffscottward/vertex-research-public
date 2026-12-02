@@ -16,6 +16,8 @@ const mocks = vi.hoisted(() => {
     POSTHOG_HOST: "https://analytics.configured.test",
     POSTHOG_KEY: "configured-posthog-key",
     RESEND_API_KEY: undefined,
+    VERTEX_AGENT_VIEWER_EMAILS: ["viewer@domain.test"],
+    VERTEX_OPERATOR_EMAILS: ["owner@domain.test"],
   } as Record<string, unknown>;
   const scope = {
     auth: { auth: true },
@@ -44,6 +46,7 @@ const mocks = vi.hoisted(() => {
     createSemanticEventFanout: vi.fn(
       (_options: { resolveConsent: () => string }) => ({ emit: vi.fn() })
     ),
+    createVertexViewerGrantService: vi.fn(() => undefined),
     env,
     forceFlush,
     handleOrpcRequest: vi.fn(
@@ -90,6 +93,7 @@ vi.mock("@darkfactory/api/server", async () => ({
   ).bufferBoundedRequest,
   createApiContext: mocks.createApiContext,
   createVertexLocalSetupService: vi.fn(() => undefined),
+  createVertexViewerGrantService: mocks.createVertexViewerGrantService,
   createVertexPlatformRequestDependencies: vi.fn(() => ({
     contextDependencies: {},
   })),
@@ -548,5 +552,49 @@ describe("oRPC contact submission admission", () => {
         previewDirectory: `/repo/test-results/e2e-runs/${runId}/previews/contact`,
       })
     );
+  });
+
+  it("wires createVertexViewerGrantService from server env and request scope", async () => {
+    mocks.createVertexViewerGrantService.mockClear();
+    const request = new Request(
+      "https://darkfactory.localhost/api/orpc/vertex/viewerGrants/list",
+      { method: "GET" }
+    );
+    expect((await GET(request)).status).toBe(202);
+    expect(mocks.createVertexViewerGrantService).toHaveBeenCalledWith(
+      expect.objectContaining({
+        agentViewerEmails: mocks.env["VERTEX_AGENT_VIEWER_EMAILS"],
+        appUrl: mocks.env["APP_URL"],
+        db: mocks.scope.db,
+        operatorEmails: mocks.env["VERTEX_OPERATOR_EMAILS"],
+        request,
+        requireSession: expect.any(Function),
+      })
+    );
+  });
+
+  it("sets no-store cache headers on early-rejected viewerGrants requests", async () => {
+    const request = new Request(
+      "https://darkfactory.localhost/api/orpc/vertex/viewerGrants/grant",
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          origin: "https://untrusted.example",
+        },
+        body: "{}",
+      }
+    );
+    const response = await POST(request);
+    expect(response.status).toBe(403);
+    expect(response.headers.get("Cache-Control")).toBe(
+      "private, no-store, max-age=0"
+    );
+    expect(response.headers.get("CDN-Cache-Control")).toBe("no-store");
+    expect(response.headers.get("Cloudflare-CDN-Cache-Control")).toBe(
+      "no-store"
+    );
+    expect(response.headers.get("Pragma")).toBe("no-cache");
+    expect(response.headers.get("Referrer-Policy")).toBe("no-referrer");
   });
 });

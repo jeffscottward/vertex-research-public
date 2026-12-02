@@ -2,8 +2,9 @@
 // Used by: apps/web/src/components/portal/quant-lab-workspace.tsx.
 // See: docs/vertex-rebuild/londonstrategicedge-tools.md (LSE tools "Options course: put-call parity, moneyness and time value", "Gamma Scalping").
 // Theory only: no chain, broker or order data is read, and nothing here places or prices a live order.
-import { normalCdf, normalPdf } from "./stats.ts";
+import { optionLambda } from "@darkfactory/api";
 
+import { normalCdf, normalPdf } from "./stats.ts";
 export type OptionInput = Readonly<{
   spot: number;
   strike: number;
@@ -18,6 +19,8 @@ export type OptionInput = Readonly<{
 export type OptionSide = Readonly<{
   price: number;
   delta: number;
+  /** Lambda (elasticity/omega): % option move per 1% spot move; null when price <= 0. */
+  lambda: number | null;
   /** Theta per calendar day. */
   theta: number;
   /** Rho per 1 percentage point of rate. */
@@ -68,10 +71,13 @@ export const blackScholes = (input: OptionInput): OptionReport => {
     decay + r * k * discount * normalCdf(-d2) - q * s * carry * normalCdf(-d1);
   const callIntrinsic = Math.max(0, s - k);
   const putIntrinsic = Math.max(0, k - s);
+  const callDelta = carry * normalCdf(d1);
+  const putDelta = -carry * normalCdf(-d1);
   return {
     call: {
-      delta: carry * normalCdf(d1),
+      delta: callDelta,
       intrinsic: callIntrinsic,
+      lambda: optionLambda(callDelta, s, callPrice),
       price: callPrice,
       rho: (k * t * discount * normalCdf(d2)) / 100,
       theta: callTheta / 365,
@@ -81,8 +87,9 @@ export const blackScholes = (input: OptionInput): OptionReport => {
     d2,
     gamma: (carry * normalPdf(d1)) / (s * root),
     put: {
-      delta: -carry * normalCdf(-d1),
+      delta: putDelta,
       intrinsic: putIntrinsic,
+      lambda: optionLambda(putDelta, s, putPrice),
       price: putPrice,
       rho: (-k * t * discount * normalCdf(-d2)) / 100,
       theta: putTheta / 365,

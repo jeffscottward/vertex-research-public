@@ -140,7 +140,8 @@ def test_the_labels_of_a_store_of_2_sessions(store, universe_path):
                        "byReason": {"no-listed-options": 1, "no-standard-contract": 1, "no-chain-in-store": 5},
                        "cheapBand": 0}},
         "judgedSessionsBySource": {"cboe": 2, "yahoo": 5},
-        "countedReadsBySource": {"cboe": 4, "yahoo": 14}}
+        "countedReadsBySource": {"cboe": 4, "yahoo": 14},
+        "usedRunsByChainSource": {"cboe": 4, "yahoo": 0}}
     assert list(document) == ["schema", "schemaRevision", "builtAt", "buildDay", "gate", "universe", "runs", "counts",
                               "funds"]
     assert {key: document[key] for key in ("schema", "schemaRevision", "builtAt", "buildDay", "universe")} == {
@@ -148,8 +149,8 @@ def test_the_labels_of_a_store_of_2_sessions(store, universe_path):
         "buildDay": "2026-11-17",
         "universe": {"path": str(universe_path), "generatedAt": "2026-11-12T15:25:22Z"}}
     assert document["gate"] == gate_v2.spread_gate.GATE_V2
-    assert document["runs"] == [{"runId": f"{day}/{name}", "used": True, "skipReason": None, "complete": True}
-                                for day, name in RUNS]
+    assert document["runs"] == [{"runId": f"{day}/{name}", "used": True, "skipReason": None, "complete": True,
+                                 "chainSource": "cboe"} for day, name in RUNS]
 
 
 def test_the_entry_of_a_fund(store, universe_path):
@@ -163,7 +164,8 @@ def test_the_entry_of_a_fund(store, universe_path):
     assert (monthly["label"], monthly["reasons"], monthly["inCheapBand"], monthly["judgedSessions"]) == (
         "pass", [], False, [TUESDAY, MONDAY])
     assert monthly["facts"] == {"chainFileTimestamp": "2026-11-17T17:40:01Z", "chainFetchedAt": "2026-11-17T17:45:01Z",
-                             "sessionExpiry": EXPIRY, "hasExpiry": True, "bandOpenInterest": 4800, "spot": 50.0}
+                             "sessionExpiry": EXPIRY, "hasExpiry": True, "bandOpenInterest": 4800, "spot": 50.0,
+                             "source": "cboe"}
     assert [item["day"] for item in seen["sessions"]] == [TUESDAY, MONDAY]  # newest first
     assert seen["sessions"][1] == {
         "day": MONDAY, "expiry": EXPIRY, "source": "cboe", "result": "inside-limit", "valuePct": 2.75, "limitPct": 4,
@@ -267,7 +269,7 @@ def test_the_facts_of_a_fund_that_a_candidates_run_did_not_read_come_from_the_ru
     assert labels(document)["DDD"] == ("fail", ["open-interest-below-minimum"], False)
     assert fund(document, "DDD")["typeLabels"]["monthly"]["facts"] == {
         "chainFileTimestamp": "2026-11-17T15:40:01Z", "chainFetchedAt": "2026-11-17T15:45:01Z",
-        "sessionExpiry": EXPIRY, "hasExpiry": True, "bandOpenInterest": 800, "spot": 50.0}
+        "sessionExpiry": EXPIRY, "hasExpiry": True, "bandOpenInterest": 800, "spot": 50.0, "source": "cboe"}
     monthly = fund(document, "AAA")["typeLabels"]["monthly"]["facts"]
     assert monthly["chainFetchedAt"] == "2026-11-17T17:45:01Z"  # of the newest run
 
@@ -288,7 +290,8 @@ def test_an_incomplete_run_is_used(store, universe_path):
     record.update(complete=False, incompleteReasons=["yahoo-rate-limited"], finishedAt=None)
     (store / TUESDAY / "174501Z" / "run.json").write_text(json.dumps(record))
     document = gate_v2.build(store, universe_path, BUILD_DAY, BUILT_AT)
-    assert document["runs"][-1] == {"runId": "2026-11-17/174501Z", "used": True, "skipReason": None, "complete": False}
+    assert document["runs"][-1] == {"runId": "2026-11-17/174501Z", "used": True, "skipReason": None, "complete": False,
+                                    "chainSource": "cboe"}
     assert labels(document)["AAA"] == ("pass", [], False)
 
 
@@ -418,3 +421,155 @@ def test_a_fund_without_the_weekly_expiry_fails_its_weekly_type_label(store, uni
     assert labels_of_aaa["monthly"]["facts"]["sessionExpiry"] == EXPIRY
     assert fund(document, "AAA")["facts"] == labels_of_aaa["weekly"]["facts"]  # the newest fact, of Wednesday
     assert document["counts"]["byType"]["weekly"]["byReason"]["no-window-expiry"] == 4  # AAA, BBB, CCC, EEE
+
+
+def write_yahoo_fallback_run(store: Path, day: str, name: str, bid_step: float, *,
+                             aaa_oi: int = 400, session_expiry: str = EXPIRY, snap_expiry: str | None = None) -> None:
+    folder = store / day / name
+    (folder / "yahoo").mkdir(parents=True)
+    fetched = f"{day}T{name[:2]}:{name[2:4]}:{name[4:6]}Z"
+    price_time = f"{day}T{name[:2]}:{int(name[2:4]) - 1:02d}:{name[4:6]}Z"
+    exp_used = snap_expiry or session_expiry
+    yymmdd = exp_used.replace("-", "")[2:]
+    rows = []
+    for strike in (49, 50, 51):
+        for call in (True, False):
+            cp = "C" if call else "P"
+            bid = round(1.96 - bid_step * 0.005, 4)
+            ask = round(2.04 + bid_step * 0.005, 4)
+            rows.append({"contractSymbol": f"AAA{yymmdd}{cp}{strike * 1000:08d}", "strike": float(strike),
+                         "call": call, "bid": bid, "ask": ask, "openInterest": aaa_oi, "lastTradeAt": price_time})
+    # Include an adjusted contract with wide spread to verify OCC filtering
+    rows.append({"contractSymbol": f"AAA1{yymmdd}C00050000", "strike": 50.0, "call": True,
+                 "bid": 0.1, "ask": 9.0, "openInterest": 9000, "lastTradeAt": price_time})
+    (folder / "yahoo" / "AAA.json").write_text(json.dumps({
+        "fetchedAt": fetched, "expiry": exp_used, "fundPrice": 50.0, "fundPriceTime": price_time, "rows": rows,
+    }))
+    record = {
+        "schema": "leveraged-etf-spread-run-v1", "runId": f"{day}/{name}", "sessionDay": day,
+        "sessionExpiry": session_expiry, "startedAt": fetched, "finishedAt": fetched,
+        "outsideSession": False, "chainSource": "yahoo", "cboeControlError": "HTTPError: HTTP Error 403: Forbidden",
+        "cboeScope": "all", "candidatesFrom": None, "candidates": ["AAA"],
+        "funds": {
+            "AAA": {"candidate": True,
+                    "cboe": {"status": "not-requested", "fetchedAt": None, "fileTimestamp": None,
+                             "hasExpiry": None, "bandOpenInterest": None, "spot": None, "error": None},
+                    "yahoo": {"status": "ok", "fetchedAt": fetched, "fileTimestamp": price_time,
+                              "hasExpiry": True, "bandOpenInterest": aaa_oi * 6, "spot": 50.0, "error": None}},
+            "DDD": {"candidate": False,
+                    "cboe": {"status": "not-requested", "fetchedAt": None, "fileTimestamp": None,
+                             "hasExpiry": None, "bandOpenInterest": None, "spot": None, "error": None},
+                    "yahoo": {"status": "ok", "fetchedAt": fetched, "fileTimestamp": price_time,
+                              "hasExpiry": True, "bandOpenInterest": 800, "spot": 50.0, "error": None}},
+            "EEE": {"candidate": False,
+                    "cboe": {"status": "not-requested", "fetchedAt": None, "fileTimestamp": None,
+                             "hasExpiry": None, "bandOpenInterest": None, "spot": None, "error": None},
+                    "yahoo": {"status": "no-expiry", "fetchedAt": fetched, "fileTimestamp": price_time,
+                              "hasExpiry": False, "bandOpenInterest": None, "spot": 50.0, "error": None}},
+        },
+        "counts": {"cboeOk": 0, "cboeNoFile": 0, "cboeFailed": 0, "yahooOk": 2, "yahooNoExpiry": 1,
+                   "yahooNoFile": 0, "yahooNoQuotes": 0, "yahooFailed": 0, "yahooNotRequested": 0,
+                   "yahooRateLimited": False},
+        "complete": True, "incompleteReasons": [],
+    }
+    (folder / "run.json").write_text(json.dumps(record))
+
+
+def test_yahoo_fallback_store_builds_labels_provenance_and_remeasures_oi(tmp_path, universe_path):
+    store = tmp_path / "store"
+    for index, (day, name) in enumerate(RUNS):
+        write_yahoo_fallback_run(store, day, name, index)
+    document = gate_v2.build(store, universe_path, BUILD_DAY, BUILT_AT)
+    assert document["counts"]["usedRunsByChainSource"] == {"cboe": 0, "yahoo": 4}
+    assert all(run["chainSource"] == "yahoo" and run["used"] for run in document["runs"])
+    assert labels(document)["AAA"] == ("pass", [], False)
+    assert labels(document)["DDD"] == ("fail", ["open-interest-below-minimum"], False)
+    assert labels(document)["EEE"] == ("fail", ["no-window-expiry"], False)
+    assert fund(document, "AAA")["typeLabels"]["monthly"]["facts"]["source"] == "yahoo"
+    assert fund(document, "AAA")["typeLabels"]["monthly"]["facts"]["bandOpenInterest"] == 2400
+    assert "Used runs by chain source: cboe 0, yahoo 4" in gate_v2.markdown(document)
+    # Re-measurement: dropping openInterest in stored yahoo/AAA.json changes the label without touching run.json
+    for day, name in RUNS:
+        snap_path = store / day / name / "yahoo" / "AAA.json"
+        snap = json.loads(snap_path.read_text())
+        for row in snap["rows"]:
+            row["openInterest"] = 100
+        snap_path.write_text(json.dumps(snap))
+    remeasured = gate_v2.build(store, universe_path, BUILD_DAY, BUILT_AT)
+    assert labels(remeasured)["AAA"] == ("fail", ["open-interest-below-minimum"], False)
+    assert fund(remeasured, "AAA")["typeLabels"]["monthly"]["facts"]["bandOpenInterest"] == 600
+
+
+def test_mixed_cboe_and_yahoo_fallback_store_preserves_provenance(tmp_path, universe_path):
+    store = tmp_path / "store"
+    write_run(store, MONDAY, "154501Z", 0)
+    write_run(store, MONDAY, "174501Z", 1)
+    write_yahoo_fallback_run(store, TUESDAY, "154501Z", 2)
+    write_yahoo_fallback_run(store, TUESDAY, "174501Z", 3)
+    document = gate_v2.build(store, universe_path, BUILD_DAY, BUILT_AT)
+    assert document["counts"]["usedRunsByChainSource"] == {"cboe": 2, "yahoo": 2}
+    assert labels(document)["AAA"] == ("pass", [], False)
+    assert [s["source"] for s in fund(document, "AAA")["sessions"]] == ["yahoo", "cboe"]
+
+
+def test_yahoo_fallback_invalid_runs_and_mismatched_expiry_invariant(tmp_path, universe_path):
+    store = tmp_path / "store"
+    write_yahoo_fallback_run(store, MONDAY, "154501Z", 0, snap_expiry="2026-11-27")  # expiry mismatch
+    write_yahoo_fallback_run(store, MONDAY, "174501Z", 1)
+    # Corrupt chainSource
+    rec = json.loads((store / MONDAY / "174501Z" / "run.json").read_text())
+    rec["chainSource"] = "nasdaq"
+    (store / MONDAY / "174501Z" / "run.json").write_text(json.dumps(rec))
+    # Corrupt non-candidate negative bandOpenInterest
+    write_yahoo_fallback_run(store, TUESDAY, "154501Z", 2)
+    rec2 = json.loads((store / TUESDAY / "154501Z" / "run.json").read_text())
+    rec2["funds"]["DDD"]["yahoo"]["bandOpenInterest"] = -5
+    (store / TUESDAY / "154501Z" / "run.json").write_text(json.dumps(rec2))
+    # Corrupt candidate fundPrice bool
+    write_yahoo_fallback_run(store, TUESDAY, "174501Z", 3)
+    snap_p = store / TUESDAY / "174501Z" / "yahoo" / "AAA.json"
+    snap = json.loads(snap_p.read_text())
+    snap["fundPrice"] = True
+    snap_p.write_text(json.dumps(snap))
+
+    document = gate_v2.build(store, universe_path, BUILD_DAY, BUILT_AT)
+    assert [(r["used"], r["skipReason"], r["chainSource"]) for r in document["runs"]] == [
+        (True, None, "yahoo"),
+        (False, "unreadable", None),
+        (False, "unreadable", None),
+        (False, "unreadable", None),
+    ]
+    # Mismatched stored expiry must keep bandOpenInterest=None when hasExpiry=False
+    aaa_facts = fund(document, "AAA")["typeLabels"]["monthly"]["facts"]
+    assert aaa_facts["hasExpiry"] is False and aaa_facts["bandOpenInterest"] is None
+
+
+def test_prior_yahoo_file_timestamp_does_not_suppress_next_day_cboe_read(tmp_path, universe_path):
+    store = tmp_path / "store"
+    # Monday Yahoo fallback run has fileTimestamp == "2026-11-16T15:44:01Z"
+    write_yahoo_fallback_run(store, MONDAY, "154501Z", 0)
+    # Force Monday Yahoo fileTimestamp to match Tuesday Cboe fileTimestamp ("2026-11-17T15:40:01Z")
+    snap_p = store / MONDAY / "154501Z" / "yahoo" / "AAA.json"
+    snap = json.loads(snap_p.read_text())
+    snap["fundPriceTime"] = "2026-11-17T15:40:01Z"
+    snap_p.write_text(json.dumps(snap))
+    # Tuesday Cboe runs have fileTimestamp "2026-11-17T15:40:01Z" and "2026-11-17T17:40:01Z"
+    write_run(store, TUESDAY, "154501Z", 2)
+    write_run(store, TUESDAY, "174501Z", 3)
+    document = gate_v2.build(store, universe_path, BUILD_DAY, BUILT_AT)
+    tue = next(s for s in fund(document, "AAA")["sessions"] if s["day"] == TUESDAY)
+    assert tue["source"] == "cboe" and len(tue["reads"]) == 2
+
+
+def test_yahoo_candidate_with_wrong_expiry_occ_rows_is_unreadable(tmp_path, universe_path):
+    store = tmp_path / "store"
+    write_yahoo_fallback_run(store, MONDAY, "154501Z", 0)
+    snap_p = store / MONDAY / "154501Z" / "yahoo" / "AAA.json"
+    snap = json.loads(snap_p.read_text())
+    # Header claims EXPIRY ("2026-11-20") but every OCC symbol is actually 2026-11-27
+    for row in snap["rows"]:
+        row["contractSymbol"] = row["contractSymbol"].replace("261120", "261127")
+    snap_p.write_text(json.dumps(snap))
+    document = gate_v2.build(store, universe_path, BUILD_DAY, BUILT_AT)
+    assert document["runs"][0]["used"] is False and document["runs"][0]["skipReason"] == "unreadable"
+    assert document["runs"][0]["chainSource"] is None

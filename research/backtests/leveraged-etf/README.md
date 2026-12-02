@@ -733,5 +733,5 @@ Every row per pair (280 lines) is in `results.md` of the report work directory. 
 | `services/research/tests/test_leveraged_etf_study*.py` | tests |
 | `research/backtests/leveraged-etf/fetch_data.py`, `run.py` | data fetch and the study run |
 | `.../spread_gate.py` | rule of option gate version 2 (session expiry, counted reads, session result, label) |
-| `research/backtests/leveraged-etf/spread_reads.py`, `gate_v2.py` | collector of the spread runs and the build of the gate version 2 result |
+| `research/backtests/leveraged-etf/spread_reads.py`, `gate_v2.py` | collector of the spread runs (Cboe primary, Yahoo fallback when Cboe returns 403) and the build of the gate version 2 result with source provenance |
 | `services/research/tests/test_leveraged_etf_spread_*.py`, `test_leveraged_etf_gate_v2.py` | tests of gate version 2 |

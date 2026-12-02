@@ -637,6 +637,58 @@ def test_bsm_delta_gamma_matches_the_typescript_black_scholes() -> None:
                                           case["rate"], case["dividendYield"], case["right"] == "call")
         assert delta == pytest.approx(case["delta"], abs=2e-7), case
         assert gamma == pytest.approx(case["gamma"], abs=2e-7), case
+        price = om.bsm_price(case["spot"], case["strike"], case["years"], case["volatility"],
+                             case["rate"], case["dividendYield"], case["right"] == "call")
+        assert price is not None and price >= 0
+        lam = om.option_lambda(delta, case["spot"], price)
+        if price > 0:
+            assert lam == pytest.approx((delta * case["spot"]) / price, rel=1e-9)
+            assert (lam > 0) if case["right"] == "call" else (lam < 0)
+
+
+def test_option_lambda_and_mark_price() -> None:
+    # Positive for calls, negative for puts.
+    assert om.option_lambda(0.55, 100.0, 5.0) == pytest.approx(11.0)
+    assert om.option_lambda(-0.45, 100.0, 4.5) == pytest.approx(-10.0)
+    assert om.option_lambda(0.0, 100.0, 2.0) == 0.0
+    # Null guards on zero, negative, missing, non-finite, or overflowing values.
+    for args in (
+        (0.5, 100.0, 0.0),
+        (0.5, 100.0, -1.0),
+        (0.5, 100.0, None),
+        (0.5, 100.0, float("nan")),
+        (0.5, 100.0, float("inf")),
+        (0.5, 0.0, 2.0),
+        (0.5, -100.0, 2.0),
+        (0.5, None, 2.0),
+        (None, 100.0, 2.0),
+        (float("nan"), 100.0, 2.0),
+        (1.0, 1e308, 1e-10),
+    ):
+        assert om.option_lambda(*args) is None
+    # Mark price prefers positive bid/ask mid, then positive last, else None.
+    assert om.option_mark_price(1.3, 1.5, 1.2) == pytest.approx(1.4)
+    assert om.option_mark_price(0.0, 0.1, 0.08) == pytest.approx(0.05)
+    assert om.option_mark_price(0.0, 0.0, 0.25) == pytest.approx(0.25)
+    assert om.option_mark_price(None, 1.0, 0.8) == pytest.approx(0.8)
+    assert om.option_mark_price(0.0, 0.0, 0.0) is None
+    assert om.option_mark_price(None, None, None) is None
+    # parse_contracts extracts option_price and Contract.lambda_at computes elasticity.
+    rows = [
+        {"option": "SPY261218C00100000", "iv": 0.2, "delta": 0.55, "gamma": 0.02, "bid": 4.8, "ask": 5.2, "open_interest": 10, "volume": 5},
+        {"option": "SPY261218P00100000", "iv": 0.2, "delta": -0.45, "gamma": 0.02, "bid": 0.0, "ask": 0.0, "last_trade_price": 4.5, "open_interest": 10, "volume": 5},
+        {"option": "SPY261218C00120000", "iv": 0.2, "delta": 0.15, "gamma": 0.01, "bid": 0.0, "ask": 0.0, "open_interest": 10, "volume": 5},
+    ]
+    contracts, skipped = om.parse_contracts(rows, date(2026, 11, 21))
+    assert skipped == 0 and len(contracts) == 3
+    assert contracts[0].lambda_at(100.0) == pytest.approx(11.0)
+    assert contracts[1].lambda_at(100.0) == pytest.approx(-10.0)
+    assert contracts[2].lambda_at(100.0) is None
+    # bsm_price domain check and dividend clamp match bsm_delta_gamma.
+    assert om.bsm_price(0, 100, 1.0, 0.2, 0.04, 0, True) is None
+    assert om.bsm_price(100, 100, 1.0, 0.2, 0.04, -0.01, True) == om.bsm_price(100, 100, 1.0, 0.2, 0.04, 0, True)
+    assert om.bsm_price(100, 100, 1.0, 0.2, 0.05, 0, True) == pytest.approx(10.4506, abs=1e-4)
+    assert om.bsm_price(100, 100, 1.0, 0.2, 0.05, 0, False) == pytest.approx(5.5735, abs=1e-4)
 
 
 def yahoo_payload() -> dict:
@@ -646,11 +698,11 @@ def yahoo_payload() -> dict:
         "chains": {
             "2026-12-18": {
                 "calls": [
-                    {"contractSymbol": "SPY261218C00100000", "strike": 100.0, "impliedVolatility": 0.2, "openInterest": 10, "volume": 5},
-                    {"contractSymbol": "B1SPY261218C00100000", "strike": 100.0, "impliedVolatility": 0.2, "openInterest": 1, "volume": 1},
-                    {"contractSymbol": "SPY261218C00101000", "strike": 101.0, "impliedVolatility": 1e-5, "openInterest": 5000, "volume": 2},
+                    {"contractSymbol": "SPY261218C00100000", "strike": 100.0, "impliedVolatility": 0.2, "openInterest": 10, "volume": 5, "bid": 2.4, "ask": 2.6, "lastPrice": 2.5},
+                    {"contractSymbol": "B1SPY261218C00100000", "strike": 100.0, "impliedVolatility": 0.2, "openInterest": 1, "volume": 1, "bid": 2.4, "ask": 2.6},
+                    {"contractSymbol": "SPY261218C00101000", "strike": 101.0, "impliedVolatility": 1e-5, "openInterest": 5000, "volume": 2, "bid": 0.0, "ask": 0.0, "lastPrice": 0.0},
                 ],
-                "puts": [{"contractSymbol": "SPY261218P00100000", "strike": 100.0, "impliedVolatility": 0.22, "openInterest": 8, "volume": 3}],
+                "puts": [{"contractSymbol": "SPY261218P00100000", "strike": 100.0, "impliedVolatility": 0.22, "openInterest": 8, "volume": 3, "bid": 0.0, "ask": 0.0, "lastPrice": 2.2}],
             }
         },
     }
@@ -665,13 +717,60 @@ def test_yahoo_contracts_of_parses_and_floors_sentinel_iv() -> None:
     assert len(contracts) == 3  # the non-OCC row is skipped; the sentinel row stays for OI
     atm_call = next(c for c in contracts if c.is_call and c.strike == 100.0)
     assert atm_call.iv == 0.2 and atm_call.delta is not None and atm_call.gamma is not None
+    assert atm_call.option_price == pytest.approx(2.5)
+    assert atm_call.lambda_at(spot) == pytest.approx((atm_call.delta * spot) / 2.5)
+    assert (atm_call.lambda_at(spot) or 0) > 0
+    atm_put = next(c for c in contracts if not c.is_call and c.strike == 100.0)
+    assert atm_put.option_price == pytest.approx(2.2)
+    assert atm_put.lambda_at(spot) == pytest.approx((atm_put.delta * spot) / 2.2)
+    assert (atm_put.lambda_at(spot) or 0) < 0
     sentinel = next(c for c in contracts if c.strike == 101.0)
     assert sentinel.iv is None and sentinel.delta is None and sentinel.gamma is None
+    assert sentinel.option_price is None and sentinel.lambda_at(spot) is None
     assert sentinel.open_interest == 5000  # OI/volume survive the floor
     # The sentinel does not move the ATM mean: strike 100 has both sides, 101 has no usable IV.
     strike, iv = om.atm(contracts, spot)
     assert strike == 100.0 and iv == pytest.approx((0.2 + 0.22) / 2)
 
+
+def test_yahoo_fetch_symbol_preserves_quote_price_columns(monkeypatch: pytest.MonkeyPatch) -> None:
+    import sys
+    from types import SimpleNamespace
+    import pandas as pd
+    from vertex_openbb import yahoo_chains
+
+    calls_df = pd.DataFrame([
+        {"contractSymbol": "SPY261218C00100000", "strike": 100.0, "impliedVolatility": 0.2, "openInterest": 10, "volume": 5, "bid": 2.4, "ask": 2.6, "lastPrice": 2.5, "extra": 99},
+    ])
+    # Partial frame missing bid/ask must not raise KeyError; lastPrice still survives.
+    puts_df = pd.DataFrame([
+        {"contractSymbol": "SPY261218P00100000", "strike": 100.0, "impliedVolatility": 0.22, "openInterest": 8, "volume": 3, "lastPrice": 2.2},
+    ])
+
+    class FakeTicker:
+        def __init__(self, _symbol: str) -> None:
+            self._expirations = {"2026-12-18": 1}
+
+        def option_chain(self, _exp: str | None = None) -> SimpleNamespace:
+            return SimpleNamespace(
+                underlying={"regularMarketPrice": 100.0, "regularMarketTime": 1795208400, "trailingAnnualDividendYield": 0.01},
+                calls=calls_df,
+                puts=puts_df,
+            )
+
+    monkeypatch.setitem(sys.modules, "yfinance", SimpleNamespace(Ticker=FakeTicker))
+    payload = yahoo_chains.fetch_symbol("SPY")
+    call_row = payload["chains"]["2026-12-18"]["calls"][0]
+    put_row = payload["chains"]["2026-12-18"]["puts"][0]
+    assert call_row["bid"] == 2.4 and call_row["ask"] == 2.6 and call_row["lastPrice"] == 2.5
+    assert "extra" not in call_row
+    assert put_row["bid"] is None and put_row["ask"] is None and put_row["lastPrice"] == 2.2
+    spot, contracts, skipped, missing = yahoo_chains.contracts_of(payload, date(2026, 11, 21))
+    assert spot == 100.0 and skipped == 0 and missing == 0
+    call = next(c for c in contracts if c.is_call)
+    put = next(c for c in contracts if not c.is_call)
+    assert call.lambda_at(spot) is not None and call.lambda_at(spot) > 0
+    assert put.lambda_at(spot) is not None and put.lambda_at(spot) < 0
 
 def test_yahoo_contracts_of_edge_cases() -> None:
     from vertex_openbb import yahoo_chains

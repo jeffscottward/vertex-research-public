@@ -19,7 +19,14 @@ const contract = (overrides: Partial<OptionContract> = {}): OptionContract => ({
   change: null,
   contractSymbol: "QQQ270115P00640000",
   flow: null,
-  greeks: { delta: -0.42, gamma: 0.0042, rho: -0.5, theta: -0.21, vega: 1 },
+  greeks: {
+    delta: -0.42,
+    gamma: 0.0042,
+    lambda: -12.6,
+    rho: -0.5,
+    theta: -0.21,
+    vega: 1,
+  },
   inTheMoney: false,
   iv: 0.309,
   last: null,
@@ -62,6 +69,7 @@ const chain = (
         greeks: {
           delta: -0.24,
           gamma: 0.0031,
+          lambda: -10.8,
           rho: -0.3,
           theta: -0.17,
           vega: 0.8,

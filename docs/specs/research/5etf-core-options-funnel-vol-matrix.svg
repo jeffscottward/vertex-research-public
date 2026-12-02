@@ -1,0 +1,692 @@
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  viewBox="0 0 1200 700"
+  width="1200"
+  height="700"
+  font-family="Manrope, Public Sans, -apple-system, BlinkMacSystemFont, sans-serif"
+>
+  <title>
+    Gate 3 Volatility-Structure Decision Plane and Gate 4 Risk Heat Architecture
+  </title>
+  <defs>
+    <linearGradient id="bg2" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b0f17" />
+      <stop offset="100%" stop-color="#131926" />
+    </linearGradient>
+  </defs>
+
+  <rect width="1200" height="700" fill="url(#bg2)" />
+
+  <!-- Header -->
+  <text x="40" y="42" fill="#f8fafc" font-size="22" font-weight="700">
+    Gate 3 Vol-Structure Decision Plane &amp; Gate 4 Risk Heat Architecture
+  </text>
+  <text x="40" y="64" fill="#94a3b8" font-size="13">
+    Disjoint IVR × Term-Structure routing (left) · DTE &amp; Delta windows +
+    5-ETF cluster/heat caps (right)
+  </text>
+
+  <!-- LEFT PANEL: 2D DECISION PLANE (IVR vs Term Ratio / VIX/VIX3M) -->
+  <g transform="translate(40, 90)">
+    <rect
+      x="0"
+      y="0"
+      width="560"
+      height="560"
+      rx="14"
+      fill="#111827"
+      stroke="#334155"
+      stroke-width="1.2"
+    />
+    <text x="22" y="30" fill="#fbbf24" font-size="14" font-weight="700">
+      GATE 3 · VOLATILITY ROUTING PLANE
+    </text>
+    <text x="22" y="48" fill="#94a3b8" font-size="11">
+      X-axis: 252-day IV Rank (0–100) · Y-axis: Market Stress (VIX/VIX3M) &amp;
+      Term Slope
+    </text>
+
+    <!-- Plot area: x=[76..532] (width 456), y=[74..486] (height 412) -->
+    <!-- Y bands:
+         y=74..174: Severe Stress VIX/VIX3M >= 1.10
+         y=174..268: Mild Inversion 1.00 <= VIX/VIX3M < 1.10
+         y=268..486: Normal Contango VIX/VIX3M < 1.00
+         X bands (width 456 -> 0..100):
+         0..35 -> x=76..236 (160px)
+         35..50 -> x=236..304 (68px)
+         50..100 -> x=304..532 (228px)
+    -->
+
+    <!-- Severe Stress Zone (top) -->
+    <rect
+      x="76"
+      y="74"
+      width="456"
+      height="100"
+      fill="#7f1d1d"
+      fill-opacity="0.45"
+      stroke="#ef4444"
+      stroke-width="1"
+    />
+    <text
+      x="304"
+      y="114"
+      text-anchor="middle"
+      fill="#fecaca"
+      font-size="14"
+      font-weight="700"
+    >
+      SEVERE STRESS (VIX/VIX3M ≥ 1.10)
+    </text>
+    <text x="304" y="135" text-anchor="middle" fill="#fca5a5" font-size="11.5">
+      BLOCK new bullish equity entries &amp; calendars
+    </text>
+    <text x="304" y="154" text-anchor="middle" fill="#cbd5e1" font-size="11">
+      Allowed only: Put Debit Verticals or Defensive TLT/GLD Verticals (Heat ≤
+      4%)
+    </text>
+
+    <!-- Mild Inversion Zone -->
+    <rect
+      x="76"
+      y="174"
+      width="456"
+      height="94"
+      fill="#78350f"
+      fill-opacity="0.38"
+      stroke="#f59e0b"
+      stroke-width="1"
+    />
+    <text
+      x="304"
+      y="210"
+      text-anchor="middle"
+      fill="#fde68a"
+      font-size="13.5"
+      font-weight="700"
+    >
+      INVERTED STRESS (1.00 ≤ VIX/VIX3M &lt; 1.10)
+    </text>
+    <text x="304" y="230" text-anchor="middle" fill="#fcd34d" font-size="11.5">
+      Tight Debit Vertical (0.55/0.35 Δ) ONLY · Range blocked
+    </text>
+    <text x="304" y="249" text-anchor="middle" fill="#cbd5e1" font-size="11">
+      Total Funnel Heat halved to ≤ 4% NLV · Debit ≤ 50% width
+    </text>
+
+    <!-- Normal Contango: IVR < 35 (Zone 1) -->
+    <rect
+      x="76"
+      y="268"
+      width="160"
+      height="218"
+      fill="#0f2f38"
+      fill-opacity="0.72"
+      stroke="#2dd4bf"
+      stroke-width="1.3"
+    />
+    <text
+      x="156"
+      y="302"
+      text-anchor="middle"
+      fill="#5eead4"
+      font-size="13"
+      font-weight="700"
+    >
+      ZONE 1 · LOW IV
+    </text>
+    <text x="156" y="320" text-anchor="middle" fill="#99f6e4" font-size="11">
+      IVR &lt; 35 (Stage B: TR ≤ 1.10)
+    </text>
+    <rect
+      x="88"
+      y="336"
+      width="136"
+      height="58"
+      rx="7"
+      fill="#134e4a"
+      stroke="#2dd4bf"
+      stroke-width="1"
+    />
+    <text
+      x="156"
+      y="357"
+      text-anchor="middle"
+      fill="#f0fdfa"
+      font-size="11"
+      font-weight="700"
+    >
+      Trend: Debit Vertical
+    </text>
+    <text x="156" y="374" text-anchor="middle" fill="#99f6e4" font-size="10">
+      Stage B: Diag / OTM Cal (C)
+    </text>
+    <rect
+      x="88"
+      y="406"
+      width="136"
+      height="62"
+      rx="7"
+      fill="#1e293b"
+      stroke="#fbbf24"
+      stroke-dasharray="4,3"
+      stroke-width="1"
+    />
+    <text
+      x="156"
+      y="427"
+      text-anchor="middle"
+      fill="#fde68a"
+      font-size="11"
+      font-weight="700"
+    >
+      Range: Long Calendar
+    </text>
+    <text x="156" y="444" text-anchor="middle" fill="#fca5a5" font-size="10">
+      Stage B research only
+    </text>
+    <text x="156" y="458" text-anchor="middle" fill="#94a3b8" font-size="9.5">
+      (prior model: FAIL)
+    </text>
+
+    <!-- Normal Contango: 35 <= IVR <= 50 (Zone 2) -->
+    <rect
+      x="236"
+      y="268"
+      width="108"
+      height="218"
+      fill="#172554"
+      fill-opacity="0.65"
+      stroke="#60a5fa"
+      stroke-width="1.3"
+    />
+    <text
+      x="290"
+      y="302"
+      text-anchor="middle"
+      fill="#93c5fd"
+      font-size="12.5"
+      font-weight="700"
+    >
+      ZONE 2
+    </text>
+    <text x="290" y="320" text-anchor="middle" fill="#bfdbfe" font-size="11">
+      35 ≤ IVR ≤ 50
+    </text>
+    <rect
+      x="245"
+      y="336"
+      width="90"
+      height="64"
+      rx="7"
+      fill="#1e3a8a"
+      stroke="#60a5fa"
+      stroke-width="1"
+    />
+    <text
+      x="290"
+      y="357"
+      text-anchor="middle"
+      fill="#eff6ff"
+      font-size="11"
+      font-weight="700"
+    >
+      Trend:
+    </text>
+    <text x="290" y="373" text-anchor="middle" fill="#dbeafe" font-size="10.5">
+      Debit Vertical
+    </text>
+    <text x="290" y="388" text-anchor="middle" fill="#93c5fd" font-size="9.5">
+      (Stage A core)
+    </text>
+    <rect
+      x="245"
+      y="414"
+      width="90"
+      height="52"
+      rx="7"
+      fill="#1e293b"
+      stroke="#64748b"
+      stroke-width="1"
+    />
+    <text
+      x="290"
+      y="437"
+      text-anchor="middle"
+      fill="#94a3b8"
+      font-size="10.5"
+      font-weight="700"
+    >
+      Range:
+    </text>
+    <text x="290" y="453" text-anchor="middle" fill="#64748b" font-size="10">
+      No Trade
+    </text>
+
+    <!-- Normal Contango: IVR > 50 (Zone 3) -->
+    <rect
+      x="344"
+      y="268"
+      width="188"
+      height="218"
+      fill="#2e1a36"
+      fill-opacity="0.65"
+      stroke="#c084fc"
+      stroke-width="1.3"
+    />
+    <text
+      x="438"
+      y="302"
+      text-anchor="middle"
+      fill="#e9d5ff"
+      font-size="13"
+      font-weight="700"
+    >
+      ZONE 3 · HIGH IV
+    </text>
+    <text x="438" y="320" text-anchor="middle" fill="#d8b4fe" font-size="11">
+      IVR &gt; 50 · Contango
+    </text>
+    <rect
+      x="358"
+      y="336"
+      width="160"
+      height="72"
+      rx="7"
+      fill="#3b0764"
+      stroke="#c084fc"
+      stroke-width="1"
+    />
+    <text
+      x="438"
+      y="358"
+      text-anchor="middle"
+      fill="#faf5ff"
+      font-size="11.5"
+      font-weight="700"
+    >
+      Trend: Tight Debit Vertical
+    </text>
+    <text x="438" y="376" text-anchor="middle" fill="#e9d5ff" font-size="10">
+      0.55/0.35 Δ · Debit ≤ 50% width
+    </text>
+    <text x="438" y="393" text-anchor="middle" fill="#cbd5e1" font-size="10">
+      No naked long calls/puts
+    </text>
+    <rect
+      x="358"
+      y="420"
+      width="160"
+      height="48"
+      rx="7"
+      fill="#1e293b"
+      stroke="#64748b"
+      stroke-width="1"
+    />
+    <text x="438" y="440" text-anchor="middle" fill="#94a3b8" font-size="10.5">
+      Range / Calendars: BLOCKED
+    </text>
+    <text x="438" y="456" text-anchor="middle" fill="#64748b" font-size="9.5">
+      (Credit spreads = separate study)
+    </text>
+
+    <!-- Axes Labels & Ticks -->
+    <line
+      x1="76"
+      y1="486"
+      x2="532"
+      y2="486"
+      stroke="#94a3b8"
+      stroke-width="1.5"
+    />
+    <line
+      x1="76"
+      y1="74"
+      x2="76"
+      y2="486"
+      stroke="#94a3b8"
+      stroke-width="1.5"
+    />
+    <text x="76" y="506" text-anchor="middle" fill="#cbd5e1" font-size="11">
+      0
+    </text>
+    <text
+      x="236"
+      y="506"
+      text-anchor="middle"
+      fill="#2dd4bf"
+      font-size="11"
+      font-weight="700"
+    >
+      35
+    </text>
+    <text
+      x="344"
+      y="506"
+      text-anchor="middle"
+      fill="#60a5fa"
+      font-size="11"
+      font-weight="700"
+    >
+      50
+    </text>
+    <text x="532" y="506" text-anchor="middle" fill="#cbd5e1" font-size="11">
+      100
+    </text>
+    <text
+      x="304"
+      y="532"
+      text-anchor="middle"
+      fill="#94a3b8"
+      font-size="12"
+      font-weight="700"
+    >
+      252-Day Implied Volatility Rank (IVR)
+    </text>
+
+    <text
+      x="68"
+      y="272"
+      text-anchor="end"
+      fill="#fbbf24"
+      font-size="11"
+      font-weight="700"
+    >
+      1.00
+    </text>
+    <text
+      x="68"
+      y="178"
+      text-anchor="end"
+      fill="#f87171"
+      font-size="11"
+      font-weight="700"
+    >
+      1.10
+    </text>
+    <text x="68" y="486" text-anchor="end" fill="#cbd5e1" font-size="10">
+      0.80
+    </text>
+    <text
+      x="24"
+      y="280"
+      text-anchor="middle"
+      fill="#94a3b8"
+      font-size="12"
+      font-weight="700"
+      transform="rotate(-90 24 280)"
+    >
+      VIX / VIX3M Term Ratio
+    </text>
+  </g>
+
+  <!-- RIGHT TOP PANEL: DTE & DELTA TIMELINE BARS -->
+  <g transform="translate(624, 90)">
+    <rect
+      x="0"
+      y="0"
+      width="536"
+      height="268"
+      rx="14"
+      fill="#111827"
+      stroke="#334155"
+      stroke-width="1.2"
+    />
+    <text x="22" y="30" fill="#fbbf24" font-size="14" font-weight="700">
+      CONTRACT TENOR &amp; DELTA WINDOWS (DTE SCALE)
+    </text>
+
+    <!-- DTE Axis: 0 to 400 days mapped to x=145..510 (365px -> ~0.9125 px/day) -->
+    <!-- 0d=145, 30d=172, 45d=186, 90d=227, 120d=254, 180d=309, 210d=337, 365d=478 -->
+    <line
+      x1="145"
+      y1="226"
+      x2="510"
+      y2="226"
+      stroke="#475569"
+      stroke-width="1.2"
+    />
+    <text x="145" y="244" text-anchor="middle" fill="#94a3b8" font-size="10">
+      0d
+    </text>
+    <text x="186" y="244" text-anchor="middle" fill="#94a3b8" font-size="10">
+      45d
+    </text>
+    <text x="227" y="244" text-anchor="middle" fill="#94a3b8" font-size="10">
+      90d
+    </text>
+    <text x="309" y="244" text-anchor="middle" fill="#94a3b8" font-size="10">
+      180d
+    </text>
+    <text
+      x="478"
+      y="244"
+      text-anchor="middle"
+      fill="#fbbf24"
+      font-size="10"
+      font-weight="700"
+    >
+      365d (LEAPS)
+    </text>
+    <line
+      x1="478"
+      y1="48"
+      x2="478"
+      y2="226"
+      stroke="#f59e0b"
+      stroke-dasharray="4,3"
+      stroke-width="1"
+    />
+
+    <!-- Row 1: Debit Vertical (Stage A) -->
+    <text x="22" y="76" fill="#2dd4bf" font-size="12" font-weight="700">
+      Debit Vertical
+    </text>
+    <text x="22" y="92" fill="#94a3b8" font-size="10">
+      Stage A · 0.55 / 0.30 Δ
+    </text>
+    <rect
+      x="186"
+      y="64"
+      width="41"
+      height="24"
+      rx="5"
+      fill="#0d9488"
+      stroke="#5eead4"
+    />
+    <text x="236" y="80" fill="#cbd5e1" font-size="11">
+      45–90 DTE (target 60d, same expiry)
+    </text>
+
+    <!-- Row 2: Calendar Config A -->
+    <text x="22" y="126" fill="#fbbf24" font-size="12" font-weight="700">
+      Calendar (Cfg A)
+    </text>
+    <text x="22" y="142" fill="#94a3b8" font-size="10">
+      Stage B · 0.50 Δ ATM
+    </text>
+    <rect
+      x="172"
+      y="114"
+      width="14"
+      height="22"
+      rx="4"
+      fill="#dc2626"
+      stroke="#fca5a5"
+    />
+    <rect
+      x="200"
+      y="114"
+      width="27"
+      height="22"
+      rx="4"
+      fill="#2563eb"
+      stroke="#93c5fd"
+    />
+    <text x="236" y="130" fill="#cbd5e1" font-size="11">
+      Short 30–45d / Long 60–90d (2× near)
+    </text>
+
+    <!-- Row 3: Calendar Config C -->
+    <text x="22" y="170" fill="#fbbf24" font-size="12" font-weight="700">
+      Calendar (Cfg C)
+    </text>
+    <text x="22" y="186" fill="#94a3b8" font-size="10">
+      Stage B · 0.30 Δ OTM
+    </text>
+    <rect
+      x="227"
+      y="158"
+      width="14"
+      height="22"
+      rx="4"
+      fill="#dc2626"
+      stroke="#fca5a5"
+    />
+    <rect
+      x="309"
+      y="158"
+      width="28"
+      height="22"
+      rx="4"
+      fill="#2563eb"
+      stroke="#93c5fd"
+    />
+    <text x="346" y="174" fill="#cbd5e1" font-size="11">
+      Short ~100d / Long ~200d
+    </text>
+
+    <!-- Row 4: Diagonal -->
+    <text x="22" y="212" fill="#c084fc" font-size="12" font-weight="700">
+      Long Diagonal
+    </text>
+    <text x="22" y="226" fill="#94a3b8" font-size="10">
+      Stage B · 0.75–0.85 / 0.30
+    </text>
+    <rect
+      x="172"
+      y="198"
+      width="14"
+      height="22"
+      rx="4"
+      fill="#dc2626"
+      stroke="#fca5a5"
+    />
+    <rect
+      x="254"
+      y="198"
+      width="55"
+      height="22"
+      rx="4"
+      fill="#7c3aed"
+      stroke="#d8b4fe"
+    />
+    <rect
+      x="478"
+      y="198"
+      width="28"
+      height="22"
+      rx="4"
+      fill="#7c3aed"
+      fill-opacity="0.5"
+      stroke="#fbbf24"
+      stroke-dasharray="3,2"
+    />
+    <text x="318" y="213" fill="#cbd5e1" font-size="10.5">
+      Short 30–45d / Long 120–180d (or LEAPS)
+    </text>
+  </g>
+
+  <!-- RIGHT BOTTOM PANEL: GATE 4 RISK & PORTFOLIO HEAT BARS -->
+  <g transform="translate(624, 378)">
+    <rect
+      x="0"
+      y="0"
+      width="536"
+      height="272"
+      rx="14"
+      fill="#111827"
+      stroke="#334155"
+      stroke-width="1.2"
+    />
+    <text x="22" y="30" fill="#fb7185" font-size="14" font-weight="700">
+      GATE 4 · HARD CAPS &amp; PORTFOLIO HEAT (% OF NLV)
+    </text>
+
+    <!-- Scale: 0% to 10% mapped to x=190..500 (310px -> 31px per 1%) -->
+    <!-- Bar 1: Single position max loss -->
+    <text x="22" y="68" fill="#f8fafc" font-size="12" font-weight="600">
+      Single Position Max Loss
+    </text>
+    <rect x="190" y="53" width="310" height="20" rx="5" fill="#1e293b" />
+    <rect x="190" y="53" width="62" height="20" rx="5" fill="#ef4444" />
+    <text x="260" y="68" fill="#fecaca" font-size="11.5" font-weight="700">
+      ≤ 2.0% NLV (Owner Hard Rule)
+    </text>
+
+    <!-- Bar 2: Single name shorter-dated -->
+    <text x="22" y="104" fill="#f8fafc" font-size="12" font-weight="600">
+      Per-Name (&lt; 365 DTE)
+    </text>
+    <rect x="190" y="89" width="310" height="20" rx="5" fill="#1e293b" />
+    <rect x="190" y="89" width="62" height="20" rx="5" fill="#f97316" />
+    <text x="260" y="104" fill="#fed7aa" font-size="11.5" font-weight="700">
+      ≤ 2.0% NLV (Open + Resting)
+    </text>
+
+    <!-- Bar 3: Equity/Tech cluster -->
+    <text x="22" y="140" fill="#f8fafc" font-size="12" font-weight="600">
+      SPY+QQQ+SMH Cluster
+    </text>
+    <rect x="190" y="125" width="310" height="20" rx="5" fill="#1e293b" />
+    <rect x="190" y="125" width="124" height="20" rx="5" fill="#3b82f6" />
+    <text x="322" y="140" fill="#bfdbfe" font-size="11.5" font-weight="700">
+      ≤ 4.0% NLV (Same Direction)
+    </text>
+
+    <!-- Bar 4: Per-name LEAPS -->
+    <text x="22" y="176" fill="#f8fafc" font-size="12" font-weight="600">
+      Per-Name LEAPS (≥365d)
+    </text>
+    <rect x="190" y="161" width="310" height="20" rx="5" fill="#1e293b" />
+    <rect x="190" y="161" width="186" height="20" rx="5" fill="#eab308" />
+    <text x="384" y="176" fill="#fef08a" font-size="11.5" font-weight="700">
+      ≤ 6.0% acct-wide (H4)
+    </text>
+
+    <!-- Bar 5: Total Funnel Heat -->
+    <text x="22" y="212" fill="#f8fafc" font-size="12" font-weight="600">
+      Total 5-ETF Funnel Heat
+    </text>
+    <rect x="190" y="197" width="310" height="20" rx="5" fill="#1e293b" />
+    <rect x="190" y="197" width="124" height="20" rx="5" fill="#f43f5e" />
+    <rect
+      x="314"
+      y="197"
+      width="124"
+      height="20"
+      rx="5"
+      fill="#14b8a6"
+      fill-opacity="0.75"
+    />
+    <text x="444" y="212" fill="#5eead4" font-size="11.5" font-weight="700">
+      ≤ 8.0%
+    </text>
+    <text x="190" y="236" fill="#fda4af" font-size="10.5">
+      Stressed (VIX/VIX3M ≥ 1.0): ≤ 4.0%
+    </text>
+    <text x="376" y="236" fill="#94a3b8" font-size="10.5">
+      Normal: ≤ 8.0% NLV
+    </text>
+    <text x="22" y="256" fill="#64748b" font-size="10.5">
+      Sign-adjusted ρ60 ≥ +0.50 merges correlated or opposite-sign pairs into 4%
+      cap
+    </text>
+  </g>
+
+  <!-- Footer -->
+  <text x="40" y="682" fill="#64748b" font-size="11">
+    Vertex Research · Card vertex-5etf-core-funnel-spec · Basis: Owner hard
+    rules + trading KBs + repository constants (allocation.py, arm_gate.py)
+  </text>
+</svg>
