@@ -442,10 +442,10 @@ export const ChartWorkstation = ({
       <p aria-live="polite" className="min-h-5 text-muted-foreground text-xs">
         {status}
       </p>
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_16rem]">
+      <div className="space-y-4" data-chart-layout="full-bleed">
         {/* KLineCharts sends no crosshair event on leave: reset the data window here (mouse and pen). */}
         <div
-          className="min-w-0"
+          className="w-full min-w-0"
           onPointerLeave={(event) => {
             // A touch lifts with pointerleave while KLineCharts keeps the tapped bar.
             if (event.pointerType !== "touch") setHover(null);
@@ -467,7 +467,7 @@ export const ChartWorkstation = ({
             volumePrecision={0}
           />
         </div>
-        <aside className="space-y-4 text-sm">
+        <aside className="grid gap-4 text-sm md:grid-cols-2">
           <section aria-labelledby="vx-data-window" data-data-window="">
             <h3 className="font-semibold" id="vx-data-window">
               Data window
