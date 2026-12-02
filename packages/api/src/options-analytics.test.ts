@@ -1289,6 +1289,53 @@ describe("options analytics engine", () => {
       parseFlow([{ ...flowRows[0], tradeConsolidationType: " " }], "X")[0]
         ?.flowType
     ).toBeNull();
+    const enriched = parseFlow(
+      [
+        {
+          ...flowRows[0],
+          isVolumeGreaterThanOpenInterest: true,
+          openInterest: 1000,
+          volume: 13_400,
+        },
+        {
+          ...flowRows[0],
+          isVolumeGreaterThanOpenInterest: true,
+          openInterest: 0,
+          volume: 500,
+        },
+        {
+          ...flowRows[0],
+          openInterest: 200,
+          volume: 900,
+        },
+        {
+          ...flowRows[0],
+          openInterest: 200,
+          volume: null,
+        },
+      ],
+      "NVDA"
+    );
+    expect(enriched[0]).toMatchObject({
+      openInterest: 1000,
+      volume: 13_400,
+      volumeOverOi: true,
+    });
+    expect(enriched[1]).toMatchObject({
+      openInterest: 0,
+      volume: 500,
+      volumeOverOi: null,
+    });
+    expect(enriched[2]).toMatchObject({
+      openInterest: 200,
+      volume: 900,
+      volumeOverOi: true,
+    });
+    expect(enriched[3]).toMatchObject({
+      openInterest: 200,
+      volume: null,
+      volumeOverOi: null,
+    });
     const summary = summarizeFlow(events);
     expect(summary.callPremium).toBe(1_000_000);
     expect(summary.putPremium).toBe(250_010);

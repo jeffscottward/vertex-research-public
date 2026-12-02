@@ -10,6 +10,7 @@ import {
   lt,
   lte,
   max,
+  or,
   type SQL,
   sql,
 } from "drizzle-orm";
@@ -22,6 +23,7 @@ import {
   type FlowIndexOptionTickerValue,
   type FlowNetDriftTickerValue,
   type FlowOptionPrintSymbolValue,
+  type FlowOptionTickerValue,
   type FlowSampleStatusValue,
   type FlowSourceValue,
   type FlowOptionSideValue,
@@ -88,6 +90,31 @@ export type FlowOptionTapeQuery = Readonly<{
 export type FlowOptionTapeReadResult = Readonly<{
   summary: FlowOptionTapeSummaryRecord;
   prints: FlowOptionPrintRecord[];
+}>;
+export type FlowUnusualOptionActivityQuery = Readonly<{
+  hours: number;
+  limit: number;
+  ticker?: string | null;
+}>;
+export type FlowUnusualOptionActivityRecord = Readonly<{
+  bearishPremium: number;
+  bullishPremium: number;
+  expiry: string;
+  lastTradedAt: Date;
+  openInterest: number | null;
+  premium: number;
+  right: "call" | "put";
+  strike: number;
+  ticker: FlowOptionTickerValue;
+  trades: number;
+  unusual: boolean;
+  volume: number | null;
+  volumeOverOi: boolean | null;
+}>;
+export type FlowUnusualOptionActivityReadResult = Readonly<{
+  rows: FlowUnusualOptionActivityRecord[];
+  windowEnd: Date | null;
+  windowStart: Date | null;
 }>;
 /** The columns of an option print that the hedging pressure line reads (flow.hedgingPressure). */
 export type FlowHedgingPrintRecord = Pick<
@@ -465,6 +492,13 @@ export type FlowRepository = Readonly<{
   readOptionTape: (
     query: FlowOptionTapeQuery
   ) => Promise<FlowOptionTapeReadResult>;
+  /**
+   * Unusual option contracts (unusual = true or volume_over_oi = true) aggregated per
+   * (ticker, expiry, strike, right) over the newest stored window, sorted by total premium desc.
+   */
+  readUnusualOptionActivity: (
+    query: FlowUnusualOptionActivityQuery
+  ) => Promise<FlowUnusualOptionActivityReadResult>;
   /** Newest priced total net drift row of a ticker with minute <= at, or null. */
   netDriftPriceAtOrBefore: (
     ticker: FlowIndexOptionTickerValue,
@@ -1427,6 +1461,98 @@ export const createFlowRepository = (
         unusualCount: 0,
       };
       return { prints, summary };
+    },
+    readUnusualOptionActivity: async ({ hours, limit, ticker }) => {
+      if (!Number.isInteger(hours) || hours < 1)
+        throw new InvalidRepositoryInputError(
+          "readUnusualOptionActivity hours must be a positive integer."
+        );
+      if (!Number.isInteger(limit) || limit < 1)
+        throw new InvalidRepositoryInputError(
+          "readUnusualOptionActivity limit must be a positive integer."
+        );
+      const tickerFilter =
+        ticker === undefined || ticker === null
+          ? undefined
+          : eq(flowOptionPrints.ticker, ticker as FlowOptionTickerValue);
+      const [latest] = await database
+        .select({ newest: max(flowOptionPrints.tradedAt) })
+        .from(flowOptionPrints)
+        .where(tickerFilter);
+      const windowEnd = latest?.newest ?? null;
+      if (windowEnd === null)
+        return { rows: [], windowEnd: null, windowStart: null };
+      const windowStart = new Date(windowEnd.getTime() - hours * 3_600_000);
+      const totalPremium = sql<number>`coalesce(sum(${flowOptionPrints.premium}), 0)`;
+      const lastTraded = sql<Date | string>`max(${flowOptionPrints.tradedAt})`;
+      const conditions: (SQL | undefined)[] = [
+        tickerFilter,
+        gte(flowOptionPrints.tradedAt, windowStart),
+        lte(flowOptionPrints.tradedAt, windowEnd),
+        or(
+          eq(flowOptionPrints.unusual, true),
+          eq(flowOptionPrints.volumeOverOi, true)
+        ),
+      ];
+      const grouped = await database
+        .select({
+          bearishPremium:
+            sql`coalesce(sum(${flowOptionPrints.premium}) filter (where ${flowOptionPrints.sentiment} = 'bearish'), 0)`.mapWith(
+              Number
+            ),
+          bullishPremium:
+            sql`coalesce(sum(${flowOptionPrints.premium}) filter (where ${flowOptionPrints.sentiment} = 'bullish'), 0)`.mapWith(
+              Number
+            ),
+          expiry: flowOptionPrints.expiry,
+          lastTradedAt: lastTraded,
+          openInterest: sql<
+            number | string | null
+          >`max(${flowOptionPrints.openInterest}) filter (where ${flowOptionPrints.openInterest} > 0)`,
+          premium: totalPremium.mapWith(Number),
+          right: flowOptionPrints.right,
+          strike: flowOptionPrints.strike,
+          ticker: flowOptionPrints.ticker,
+          trades: sql`count(*)`.mapWith(Number),
+          unusual: sql`bool_or(${flowOptionPrints.unusual})`.mapWith(Boolean),
+          volume: sql<number | string | null>`max(${flowOptionPrints.volume})`,
+          volumeOverOi: sql<
+            boolean | null
+          >`bool_or(${flowOptionPrints.volumeOverOi})`,
+        })
+        .from(flowOptionPrints)
+        .where(and(...conditions))
+        .groupBy(
+          flowOptionPrints.ticker,
+          flowOptionPrints.expiry,
+          flowOptionPrints.strike,
+          flowOptionPrints.right
+        )
+        .orderBy(desc(totalPremium), desc(lastTraded))
+        .limit(limit);
+      return {
+        rows: grouped.map((row) => ({
+          bearishPremium: row.bearishPremium,
+          bullishPremium: row.bullishPremium,
+          expiry: row.expiry,
+          lastTradedAt: toGroupedDate(row.lastTradedAt),
+          openInterest:
+            row.openInterest === null
+              ? null
+              : Math.trunc(Number(row.openInterest)),
+          premium: row.premium,
+          right: row.right,
+          strike: row.strike,
+          ticker: row.ticker,
+          trades: row.trades,
+          unusual: row.unusual,
+          volume: row.volume === null ? null : Math.trunc(Number(row.volume)),
+          volumeOverOi:
+            row.volumeOverOi === null ? null : Boolean(row.volumeOverOi),
+        })),
+        windowEnd,
+        windowStart,
+      };
     },
     readOptionPrintMinutes: async ({ symbol, from, to }) => {
       const bucket = sql<

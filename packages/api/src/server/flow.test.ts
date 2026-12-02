@@ -153,6 +153,9 @@ const fakeRepository = (overrides: Partial<FlowRepository> = {}) =>
         unusualCount: 0,
       },
     })),
+    readUnusualOptionActivity: vi.fn<
+      FlowRepository["readUnusualOptionActivity"]
+    >(async () => ({ rows: [], windowEnd: null, windowStart: null })),
     readTapeSeconds: vi.fn(async () => []),
     readWindow: vi.fn(async () => emptyWindow),
     recentSamples: vi.fn(async () => []),

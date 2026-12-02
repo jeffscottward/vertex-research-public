@@ -7,6 +7,7 @@ import type {
   FlowMarketPremiumRanking,
   FlowMarketPremiumSessionRecord,
   FlowRepository,
+  FlowUnusualOptionActivityReadResult,
   Repositories,
 } from "@darkfactory/db/server";
 import { ORPCError } from "@orpc/client";
@@ -73,15 +74,25 @@ const EMPTY: FlowMarketPremiumRanking = {
   totals: { bearishPremium: 0, bullishPremium: 0, premium: 0, tickers: 0 },
 };
 
+const EMPTY_UNUSUAL: FlowUnusualOptionActivityReadResult = {
+  rows: [],
+  windowEnd: null,
+  windowStart: null,
+};
+
 const fakeFlow = (
   ledger: FlowMarketPremiumSessionRecord[] = [],
-  ranking: FlowMarketPremiumRanking = EMPTY
+  ranking: FlowMarketPremiumRanking = EMPTY,
+  unusual: FlowUnusualOptionActivityReadResult = EMPTY_UNUSUAL
 ) => ({
   marketPremiumLedger: vi.fn<FlowRepository["marketPremiumLedger"]>(
     async () => ledger
   ),
   marketPremiumRanking: vi.fn<FlowRepository["marketPremiumRanking"]>(
     async () => ranking
+  ),
+  readUnusualOptionActivity: vi.fn<FlowRepository["readUnusualOptionActivity"]>(
+    async () => unusual
   ),
 });
 
@@ -404,5 +415,110 @@ describe("smartMoney.ranking procedure", () => {
       readOnly: true,
     });
     expect(tool?.description).toContain("not a trade signal");
+  });
+});
+
+describe("smartMoney.unusualActivity procedure", () => {
+  it("requires operator access and configured storage", async () => {
+    await expectCode(
+      clientFor(null, fakeFlow()).smartMoney.unusualActivity({}),
+      "UNAUTHORIZED",
+      401
+    );
+    await expectCode(
+      clientFor(operator()).smartMoney.unusualActivity({}),
+      "UNAVAILABLE",
+      503
+    );
+  });
+
+  it("maps storage errors to STORAGE_ERROR", async () => {
+    const flow = fakeFlow();
+    flow.readUnusualOptionActivity.mockRejectedValueOnce(new Error("db down"));
+    await expectCode(
+      clientFor(operator(), flow).smartMoney.unusualActivity({}),
+      "STORAGE_ERROR",
+      503
+    );
+  });
+
+  it("returns unusual contracts with vol/OI ratio, sentiment and covered tickers", async () => {
+    setSmartMoneyClockForTesting(() => FRI_1100);
+    const t1 = at("2026-11-20T15:30:00.000Z");
+    const t0 = at("2026-11-19T15:30:00.000Z");
+    const flow = fakeFlow([], EMPTY, {
+      rows: [
+        {
+          bearishPremium: 200_000,
+          bullishPremium: 5_000_000,
+          expiry: "2026-12-18",
+          lastTradedAt: t1,
+          openInterest: 4000,
+          premium: 5_200_000,
+          right: "call",
+          strike: 580,
+          ticker: "SPY",
+          trades: 12,
+          unusual: true,
+          volume: 67_000,
+          volumeOverOi: true,
+        },
+        {
+          bearishPremium: 1_700_000,
+          bullishPremium: 100_000,
+          expiry: "2026-12-18",
+          lastTradedAt: t1,
+          openInterest: 6500,
+          premium: 1_800_000,
+          right: "put",
+          strike: 500,
+          ticker: "QQQ",
+          trades: 5,
+          unusual: true,
+          volume: 62_000,
+          volumeOverOi: true,
+        },
+        {
+          bearishPremium: 500_000,
+          bullishPremium: 500_000,
+          expiry: "2026-12-18",
+          lastTradedAt: t1,
+          openInterest: null,
+          premium: 1_000_000,
+          right: "call",
+          strike: 140,
+          ticker: "NVDA",
+          trades: 2,
+          unusual: true,
+          volume: null,
+          volumeOverOi: null,
+        },
+      ],
+      windowEnd: t1,
+      windowStart: t0,
+    });
+    const result = await clientFor(operator(), flow).smartMoney.unusualActivity(
+      { hours: 24, limit: 10, ticker: "spy" }
+    );
+    expect(flow.readUnusualOptionActivity).toHaveBeenCalledWith({
+      hours: 24,
+      limit: 10,
+      ticker: "SPY",
+    });
+    expect(result.coveredTickers).toEqual([
+      "SPY",
+      "SPX",
+      "QQQ",
+      "NDX",
+      "IWM",
+      "NVDA",
+    ]);
+    expect(
+      result.rows.map((r) => [r.contract, r.sentiment, r.volOiRatio])
+    ).toEqual([
+      ["SPY 2026-12-18 580C", "bullish", 16.75],
+      ["QQQ 2026-12-18 500P", "bearish", 9.54],
+      ["NVDA 2026-12-18 140C", "neutral", null],
+    ]);
   });
 });

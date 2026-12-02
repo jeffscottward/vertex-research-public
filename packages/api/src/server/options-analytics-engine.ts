@@ -3,11 +3,11 @@
 // values; every field is checked before use. No I/O, no clock reads.
 
 import {
-  IV_SKEW_TARGET_DELTAS,
-  IV_SURFACE_MONEYNESS,
   type ExposureSection,
   type FlowEvent,
   type FlowSection,
+  IV_SKEW_TARGET_DELTAS,
+  IV_SURFACE_MONEYNESS,
   type StrikeProfileRow,
   type StrikeProfiles,
   type VolatilitySection,
@@ -171,10 +171,10 @@ export const termStructure = (
 };
 
 interface SkewCandidate {
-  target: number;
   delta: number;
   distance: number;
   iv: number;
+  target: number;
 }
 
 // The contract nearest one target delta (puts for negative targets), within the limit.
@@ -494,17 +494,34 @@ export const parseFlow = (data: unknown, symbol: string): FlowEvent[] => {
       time === null
     )
       continue;
+    const rawVolume = toNumber(field(row, "volume"));
+    const volume =
+      rawVolume === null ? null : Math.max(0, Math.trunc(rawVolume));
+    const rawOpenInterest = toNumber(field(row, "openInterest"));
+    const openInterest =
+      rawOpenInterest === null
+        ? null
+        : Math.max(0, Math.trunc(rawOpenInterest));
+    // Honor QuantData's OI = 0 third state: when OI is 0 or absent, Vol > OI is not reported.
+    const rawVolOverOi = field(row, "isVolumeGreaterThanOpenInterest");
+    const volumeOverOi =
+      openInterest === null || openInterest <= 0
+        ? null
+        : typeof rawVolOverOi === "boolean"
+          ? rawVolOverOi
+          : volume === null
+            ? null
+            : volume > openInterest;
     const size = Math.max(
       0,
-      Math.trunc(
-        toNumber(field(row, "size")) ?? toNumber(field(row, "volume")) ?? 0
-      )
+      Math.trunc(toNumber(field(row, "size")) ?? rawVolume ?? 0)
     );
     const sentiment = String(field(row, "sentimentType") ?? "").toLowerCase();
     events.push({
       contract: `${symbol} ${expiry} ${strike}${right === "call" ? "C" : "P"}`,
       expiry,
       flowType: flowType(field(row, "tradeConsolidationType")),
+      openInterest,
       premium,
       right,
       sentiment: SENTIMENTS.has(sentiment)
@@ -514,6 +531,8 @@ export const parseFlow = (data: unknown, symbol: string): FlowEvent[] => {
       strike,
       time,
       unusual: field(row, "isUnusual") === true,
+      volume,
+      volumeOverOi,
     });
   }
   return events.sort((a, b) => b.time.localeCompare(a.time));

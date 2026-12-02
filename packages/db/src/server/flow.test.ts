@@ -2134,3 +2134,80 @@ describe("createFlowRepository off-exchange minute queries", () => {
     expect(where.params).toEqual(["SPY", from.toISOString(), to.toISOString()]);
   });
 });
+describe("createFlowRepository.readUnusualOptionActivity", () => {
+  it("validates positive integer hours and limit and handles an empty table", async () => {
+    const empty = createDouble([[]]);
+    const repo = createFlowRepository(empty.database);
+    await expect(
+      repo.readUnusualOptionActivity({ hours: 0, limit: 10 })
+    ).rejects.toThrow("hours must be a positive integer");
+    await expect(
+      repo.readUnusualOptionActivity({ hours: 24, limit: 0 })
+    ).rejects.toThrow("limit must be a positive integer");
+    await expect(
+      repo.readUnusualOptionActivity({ hours: 24, limit: 10 })
+    ).resolves.toEqual({ rows: [], windowEnd: null, windowStart: null });
+  });
+
+  it("groups unusual prints by contract within the newest stored window and maps nullable fields", async () => {
+    const newest = new Date("2026-11-20T16:00:00.000Z");
+    const double = createDouble([
+      [{ newest }],
+      [
+        {
+          bearishPremium: 0,
+          bullishPremium: 2_500_000,
+          expiry: "2026-12-18",
+          lastTradedAt: newest,
+          openInterest: 1000,
+          premium: 2_500_000,
+          right: "call",
+          strike: 580,
+          ticker: "SPY",
+          trades: 4,
+          unusual: true,
+          volume: 15_000,
+          volumeOverOi: true,
+        },
+        {
+          bearishPremium: 900_000,
+          bullishPremium: 0,
+          expiry: "2026-12-18",
+          lastTradedAt: "2026-11-20T15:45:00.000Z",
+          openInterest: null,
+          premium: 900_000,
+          right: "put",
+          strike: 500,
+          ticker: "SPY",
+          trades: 1,
+          unusual: true,
+          volume: null,
+          volumeOverOi: null,
+        },
+      ],
+    ]);
+    const repo = createFlowRepository(double.database);
+    const result = await repo.readUnusualOptionActivity({
+      hours: 24,
+      limit: 25,
+      ticker: "SPY",
+    });
+    expect(result.windowEnd).toEqual(newest);
+    expect(result.windowStart).toEqual(
+      new Date(newest.getTime() - 24 * 3_600_000)
+    );
+    expect(result.rows).toHaveLength(2);
+    expect(result.rows[0]).toMatchObject({
+      openInterest: 1000,
+      ticker: "SPY",
+      volume: 15_000,
+      volumeOverOi: true,
+    });
+    expect(result.rows[1]).toMatchObject({
+      lastTradedAt: new Date("2026-11-20T15:45:00.000Z"),
+      openInterest: null,
+      volume: null,
+      volumeOverOi: null,
+    });
+  });
+});
