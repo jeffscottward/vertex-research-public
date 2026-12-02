@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import hashlib
 import importlib.metadata
-import json
 import math
 import time
 import tracemalloc
@@ -41,7 +40,7 @@ from .l2_feed import (
 )
 from .lineage import Pin, timestamp
 from .planner import EngineDescriptor, SandboxReceipt, SimulationOutput, SimulationRequest
-from .ports import PublicBoundary, capture_json
+from .ports import PublicBoundary, capture_json, require_hash
 
 HFTBACKTEST_VERSION = "2.4.4"
 ENGINE_ID = f"hftbacktest-{HFTBACKTEST_VERSION}"
@@ -396,6 +395,11 @@ class HftBacktestSimulationEngine:
     Enforces the replay boundary: ``describe()`` advertises ``vertex.l2-book-events.v1``
     as its sole supported format, so ``BacktestPlanner`` automatically blocks OHLCV bar
     datasets or missing content (data gaps) before ``simulate()`` can ever run.
+
+    Requires an explicit ``PublicBoundary`` for canonical assumption sealing (no native
+    JSON fallback) and defaults to ``limits_enforced=False`` because in-process Python
+    execution cannot self-attest OS/container resource or network isolation; an external
+    sandbox host must explicitly attest enforcement with ``limits_enforced=True``.
     """
 
     def __init__(
@@ -403,22 +407,34 @@ class HftBacktestSimulationEngine:
         *,
         instrument: InstrumentSpec,
         intents: tuple[FillOrderIntent, ...],
+        boundary: PublicBoundary,
         latency: LatencyConfig = ZERO_LATENCY,
         queue_model: QueueModelKind = "risk_adverse",
         fees: FeeSchedule = FeeSchedule(),
         partial_fills: bool = True,
         sandbox_policy_digest: str = SANDBOX_POLICY_DIGEST,
-        boundary: PublicBoundary | None = None,
+        limits_enforced: bool = False,
     ) -> None:
+        if not isinstance(boundary, PublicBoundary):
+            raise TypeError("HftBacktestSimulationEngine requires a PublicBoundary instance")
+        if type(limits_enforced) is not bool:
+            raise TypeError("limits_enforced must be a bool")
+        require_hash(sandbox_policy_digest)
         self._instrument = instrument
         self._intents = tuple(intents)
+        self._boundary = boundary
         self._latency = latency
         self._queue_model = queue_model
         self._fees = fees
         self._partial_fills = partial_fills
         self._sandbox_policy_digest = sandbox_policy_digest
-        self._boundary = boundary
+        self._limits_enforced = limits_enforced
         self._fill_model = HftBacktestFillModel()
+
+    @property
+    def limits_enforced(self) -> bool:
+        return self._limits_enforced
+
     def describe(self) -> EngineDescriptor:
         return EngineDescriptor(
             pin=Pin("hftbacktest-fills", HFTBACKTEST_VERSION, ENGINE_CODE_DIGEST),
@@ -434,21 +450,61 @@ class HftBacktestSimulationEngine:
         if plan.status != "ready" or plan.lineage is None or plan.strategy is None or plan.run is None:
             raise ValueError("HftBacktestSimulationEngine requires a ready BacktestPlan")
 
-        l2_datasets = [
-            ds for ds in plan.request.datasets if ds.content_format == L2_FEED_FORMAT and ds.content_bytes is not None
+        if len(plan.datasets) != len(plan.request.datasets):
+            raise ValueError("HftBacktestSimulationEngine requires aligned plan datasets and request datasets")
+
+        l2_matches = [
+            (idx, ds)
+            for idx, ds in enumerate(plan.request.datasets)
+            if ds.content_format == L2_FEED_FORMAT
         ]
-        if len(l2_datasets) != 1 or l2_datasets[0].content_bytes is None:
+        if not l2_matches:
             raise L2DataGapError(
                 f"expected exactly one {L2_FEED_FORMAT} dataset with content_bytes",
                 reasons=("l2_feed_missing",),
             )
-        ds = l2_datasets[0]
+        if len(l2_matches) > 1:
+            raise L2DataGapError(
+                f"expected exactly one {L2_FEED_FORMAT} dataset with content_bytes, found {len(l2_matches)}",
+                reasons=("l2_multiple_feeds_unsupported",),
+            )
+        l2_index, ds = l2_matches[0]
+        if ds.content_bytes is None:
+            raise L2DataGapError(
+                f"expected exactly one {L2_FEED_FORMAT} dataset with content_bytes",
+                reasons=("l2_feed_missing",),
+            )
+
+        digests_list: list[str] = []
+        total_input_bytes = 0
+        decoded_manifests: list[dict[str, Any]] = []
+        for idx, (item, artifact) in enumerate(zip(plan.request.datasets, plan.datasets, strict=True)):
+            if item.content_bytes is None:
+                raise ValueError(f"dataset at index {idx} is missing content_bytes")
+            manifest = artifact.decode()
+            if not isinstance(manifest, dict):
+                raise ValueError(f"dataset manifest at index {idx} must be a JSON object")
+            digest = hashlib.sha256(item.content_bytes).hexdigest()
+            if manifest.get("contentHash") != digest:
+                raise ValueError(f"dataset manifest contentHash at index {idx} does not match content_bytes")
+            digests_list.append(digest)
+            total_input_bytes += len(item.content_bytes)
+            decoded_manifests.append(manifest)
+
+        matched_manifest = decoded_manifests[l2_index]
+        matched_sources = matched_manifest.get("sources")
+        if not isinstance(matched_sources, list) or not matched_sources or not isinstance(matched_sources[0], dict):
+            raise ValueError("matched L2 dataset manifest has no valid source identity")
+        matched_source = matched_sources[0]
+        snapshot_id = matched_source.get("snapshotId")
+        if not isinstance(snapshot_id, str) or not snapshot_id:
+            raise ValueError("matched L2 dataset source identity is missing snapshotId")
+        rights_policy_id = matched_manifest.get("entitlementPolicyId")
+        if not isinstance(rights_policy_id, str) or not rights_policy_id:
+            raise ValueError("matched L2 dataset manifest is missing entitlementPolicyId")
+
         feed = L2Feed.from_canonical_bytes(ds.content_bytes)
-        content_digests = tuple(
-            hashlib.sha256(item.content_bytes).hexdigest()
-            for item in plan.request.datasets
-            if item.content_bytes is not None
-        )
+        content_digests = tuple(digests_list)
 
         t_wall_0 = time.monotonic()
         t_cpu_0 = time.process_time()
@@ -475,7 +531,7 @@ class HftBacktestSimulationEngine:
                 tracemalloc.stop()
         wall_ms = max(0, int((time.monotonic() - t_wall_0) * 1000))
         cpu_ms = max(0, int((time.process_time() - t_cpu_0) * 1000))
-        measured_peak_bytes = max(int(peak_traced), len(ds.content_bytes))
+        measured_peak_bytes = max(int(peak_traced), total_input_bytes)
         # Canonical exact-decimal strings matching BacktestPlanner AcceptanceCriterion._decimal.
         def _canonical_decimal(value: float) -> str:
             text = f"{value:.6f}".rstrip("0").rstrip(".")
@@ -504,19 +560,27 @@ class HftBacktestSimulationEngine:
             "label": report.label,
             "executionAuthorized": False,
         }
-        economics_bytes = capture_json(economics_payload)
+        economics_bytes = capture_json(
+            economics_payload, maximum_bytes=plan.request.budget.maximum_input_bytes
+        )
 
         isolation_evidence_id = f"hftbacktest-sandbox-{plan.lineage.digest[:12]}"
-        first_manifest = plan.datasets[0].decode()
-        first_source = first_manifest["sources"][0]
+        limitations = [
+            "Research simulation evidence only; no execution authority",
+            "Synthetic fixture data" if feed.is_synthetic else "Historical L2 replay",
+        ]
+        if not self._limits_enforced:
+            limitations.append(
+                "In-process simulation without external sandbox limit enforcement attestation"
+            )
         isolation_evidence = {
             "schemaVersion": "1.0.0",
             "evidenceId": isolation_evidence_id,
             "collectionId": "hftbacktest-fill-simulation",
-            "snapshotId": first_source["snapshotId"],
+            "snapshotId": snapshot_id,
             "sourceType": "derived-analysis",
             "sourceUri": f"vertex://research/hftbacktest/{plan.lineage.digest}",
-            "sourceIdentity": first_source,
+            "sourceIdentity": matched_source,
             "sourceLocator": f"hftbacktest:{HFTBACKTEST_VERSION}",
             "attribution": f"Offline {ENGINE_ID} queue/latency fill simulation",
             "publishedAt": timestamp(plan.request.planned_at),
@@ -524,35 +588,25 @@ class HftBacktestSimulationEngine:
             "contentHash": hashlib.sha256(economics_bytes).hexdigest(),
             "claim": f"Simulated {len(report.fills)} replay intents against L2 feed {feed.source_id}",
             "method": f"{ENGINE_ID} ({report.queue_model})",
-            "limitations": [
-                "Research simulation evidence only; no execution authority",
-                "Synthetic fixture data" if feed.is_synthetic else "Historical L2 replay",
-            ],
+            "limitations": limitations,
             "acceptanceStatus": "unreviewed",
-            "rightsPolicyId": first_manifest["entitlementPolicyId"],
+            "rightsPolicyId": rights_policy_id,
             "untrustedContent": False,
         }
-        evidence_bytes = json.dumps(
-            isolation_evidence, sort_keys=True, ensure_ascii=False, allow_nan=False, separators=(",", ":")
-        ).encode("utf-8")
+        evidence_bytes = capture_json(
+            isolation_evidence, maximum_bytes=plan.request.budget.maximum_input_bytes
+        )
 
         assumption_records = [a.record() for a in plan.request.lineage.assumptions]
-        if self._boundary is not None:
-            assumption_digest = self._boundary.internal("internal.Assumptions.v1", assumption_records).digest
-        else:
-            assumption_digest = hashlib.sha256(
-                json.dumps(
-                    assumption_records, sort_keys=True, ensure_ascii=False, allow_nan=False, separators=(",", ":")
-                ).encode("utf-8")
-            ).hexdigest()
+        assumption_digest = self._boundary.internal("internal.Assumptions.v1", assumption_records).digest
 
         sandbox = SandboxReceipt(
             policy_digest=self._sandbox_policy_digest,
             budget=plan.request.budget,
-            limits_enforced=True,
+            limits_enforced=self._limits_enforced,
             network_used=False,
             execution_authority_used=False,
-            input_bytes=len(ds.content_bytes),
+            input_bytes=total_input_bytes,
             events_processed=len(feed.events),
             peak_memory_bytes=measured_peak_bytes,
             cpu_ms=cpu_ms,
