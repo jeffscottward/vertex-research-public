@@ -215,6 +215,15 @@ class PublicDirGuardTest(unittest.TestCase):
         self.assertEqual(sorted(os.listdir(out)), ["status.json"])
 
 
+class ArmFilesGuardTest(unittest.TestCase):
+    def test_collector_reads_no_arm_files(self):
+        """The status collector never reads the signed arm record, void marks or the host signing key."""
+        with open(os.path.join(HERE, "collect.py"), encoding="utf-8") as fh:
+            source = fh.read()
+        for needle in ("/arm/", "arm-state", "/etc/vertex-arm", "signing-key"):
+            self.assertNotIn(needle, source, needle)
+
+
 class StateMappingTest(unittest.TestCase):
     def c(self, status, **kw):
         st = {"Status": status, "Running": status == "running", "ExitCode": kw.get("exit", 0), "OOMKilled": kw.get("oom", False)}
