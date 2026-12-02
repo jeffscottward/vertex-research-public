@@ -108,3 +108,4 @@ The method adapts the rating-only replay and placebo of [Glassbench](https://git
 
 - [Vertex Research Guides: Strategy Validation (Kwaant Corpus)](guides/kwaant/README.md): practical testing ladder, overfitting statistics, Monte Carlo quit rules, execution realism, and position sizing mapped to Vertex standing risk gates.
 - [Reverse-Engineered Kwaant Validation Score Specification](specs/research/kwaant-validation-score-re.md): mathematical reconstruction of composite robustness scoring, PBO, parameter plateaus, and gap mapping to Vertex ports.
+- [Monkey-Test Entry Randomizer](monkey-test.md): 1,000-draw seeded entry-timestamp permutation test (`POST /monkey-test/run`, `sameExits` and `matchedHold` modes) for verifying entry timing skill.
