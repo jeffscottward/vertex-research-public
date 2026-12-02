@@ -155,6 +155,7 @@ export * from "./contracts/market-data.ts";
 export * from "./contracts/market-news.ts";
 export * from "./contracts/market-notes.ts";
 export * from "./contracts/market-regime.ts";
+export * from "./contracts/monkey-test.ts";
 export * from "./contracts/nautilus-arm.ts";
 export * from "./contracts/openbb.ts";
 export * from "./contracts/openbb-overdue.ts";
@@ -266,6 +267,15 @@ export {
   STRADDLE_TO_ONE_SIGMA,
 } from "./options-expected-move.ts";
 export * from "./pick-list-sources.ts";
+export {
+  extractMonkeyMetric,
+  type InstantRuleMonkeyTestInput,
+  type MonkeyTestInput,
+  runInstantRuleMonkeyTest,
+  runMonkeyTest,
+  runStrategyMonkeyTest,
+  type StrategyMonkeyTestInput,
+} from "./quant-monkey-test.ts";
 export { OWNER_RISK_CAPS, suggestAllocation } from "./risk-allocator.ts";
 export * from "./service-health.ts";
 export * from "./signal-alerts.ts";
