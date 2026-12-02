@@ -87,7 +87,14 @@ def _modules() -> dict[str, Any]:
     }
 
 
-def _to_event_array(feed: L2Feed, m: dict[str, Any]) -> Any:
+def _to_event_array(feed: L2Feed, m: dict[str, Any], *, sentinel_ts_ns: int | None = None) -> Any:
+    """Convert normalized L2 ``BookEvent`` records into an hftbacktest ``event_dtype`` array.
+
+    When ``sentinel_ts_ns`` is provided strictly past ``feed.end_ts_ns`` and all scheduled
+    actions, a no-op ``LOCAL_EVENT`` sentinel is appended so ``wait_next_feed`` advances
+    ``current_timestamp`` cleanly through ``feed.end_ts_ns`` instead of stopping early
+    with ``EndOfData`` at the penultimate event timestamp.
+    """
     hbt = m["hbt"]
     np = m["np"]
 
@@ -120,6 +127,9 @@ def _to_event_array(feed: L2Feed, m: dict[str, Any]) -> Any:
             continue
         flags = base_flags | kind_flags[ev.kind] | side_flags[ev.side]
         rows.append((flags, ev.exch_ts_ns, ev.local_ts_ns, ev.price, ev.qty, ev.order_id, 0, 0.0))
+
+    if sentinel_ts_ns is not None and sentinel_ts_ns > feed.end_ts_ns:
+        rows.append((hbt.LOCAL_EVENT, sentinel_ts_ns, sentinel_ts_ns, 0.0, 0.0, 0, 0, 0.0))
 
     ev_arr = np.zeros(len(rows), dtype=m["types"].event_dtype)
     for i, row in enumerate(rows):
@@ -156,6 +166,8 @@ class _OrderTracker:
     bbo_bid: float | None = None
     bbo_ask: float | None = None
     submitted: bool = False
+    pending_cancel: bool = False
+    cancel_sent: bool = False
     cum_filled: float = 0.0
     cum_notional: float = 0.0
     cum_fee: float = 0.0
@@ -185,7 +197,21 @@ class HftBacktestFillModel:
 
         hbt_mod = m["hbt"]
         ord_mod = m["order"]
-        ev_arr = _to_event_array(request.feed, m)
+
+        # Build chronological action schedule: (timestamp_ns, priority, action, order_id)
+        # Priority 0 = submit before 1 = cancel when timestamps coincide.
+        schedule: list[tuple[int, int, str, int]] = []
+        for intent in request.intents:
+            schedule.append((intent.submit_ts_ns, 0, "submit", intent.order_id))
+            if intent.cancel_after_ns is not None:
+                schedule.append((intent.submit_ts_ns + intent.cancel_after_ns, 1, "cancel", intent.order_id))
+        schedule.sort(key=lambda item: (item[0], item[1], item[3]))
+
+        # Append a local no-op sentinel past feed end, all actions, and deferred cancel round-trips
+        # so wait_next_feed advances current_timestamp cleanly when submit_ts_ns == feed.end_ts_ns.
+        round_trip_ns = request.latency.entry_latency_ns + request.latency.response_latency_ns
+        drain_until = max(request.feed.end_ts_ns, schedule[-1][0]) + 2 * round_trip_ns + 1_000_000_000
+        ev_arr = _to_event_array(request.feed, m, sentinel_ts_ns=drain_until + 1_000_000_000)
 
         asset = (
             hbt_mod.BacktestAsset()
@@ -227,15 +253,7 @@ class HftBacktestFillModel:
         trackers: dict[int, _OrderTracker] = {
             intent.order_id: _OrderTracker(intent=intent) for intent in request.intents
         }
-
-        # Build chronological action schedule: (timestamp_ns, priority, action, order_id)
-        # Priority 0 = submit before 1 = cancel when timestamps coincide.
-        schedule: list[tuple[int, int, str, int]] = []
-        for intent in request.intents:
-            schedule.append((intent.submit_ts_ns, 0, "submit", intent.order_id))
-            if intent.cancel_after_ns is not None:
-                schedule.append((intent.submit_ts_ns + intent.cancel_after_ns, 1, "cancel", intent.order_id))
-        schedule.sort(key=lambda item: (item[0], item[1], item[3]))
+        terminal_statuses = (ord_mod.FILLED, ord_mod.CANCELED, ord_mod.EXPIRED, ord_mod.REJECTED)
 
         def poll_orders(engine: Any) -> None:
             orders_view = engine.orders(0)
@@ -270,6 +288,14 @@ class HftBacktestFillModel:
                     exch_ts = int(o.exch_timestamp)
                     if exch_ts > 0:
                         tr.last_exch_ts = exch_ts
+                if tr.pending_cancel and not tr.cancel_sent:
+                    status_now = int(o.status)
+                    if status_now in terminal_statuses:
+                        tr.pending_cancel = False
+                    elif status_now in (ord_mod.NEW, ord_mod.PARTIALLY_FILLED) and bool(o.cancellable):
+                        engine.cancel(0, oid, False)
+                        tr.cancel_sent = True
+                        tr.pending_cancel = False
 
         def advance_to(engine: Any, target_ts_ns: int) -> None:
             # Step with wait_next_feed(include_order_resp=True) so intermediate partial fills are observed.
@@ -305,19 +331,11 @@ class HftBacktestFillModel:
                     tr.submitted = True
                     poll_orders(engine)
                 elif action == "cancel":
-                    o = engine.orders(0).get(oid) if tr.submitted else None
-                    if o is not None:
-                        if int(o.status) in (ord_mod.NEW, ord_mod.PARTIALLY_FILLED):
-                            engine.cancel(0, oid, False)
-                            poll_orders(engine)
+                    if tr.submitted and not tr.cancel_sent:
+                        tr.pending_cancel = True
+                        poll_orders(engine)
 
-            # Drain remaining events and in-flight responses through end of feed + latency margin.
-            drain_until = (
-                max(request.feed.end_ts_ns, schedule[-1][0])
-                + request.latency.entry_latency_ns
-                + request.latency.response_latency_ns
-                + 1_000_000_000
-            )
+            # Drain remaining events, deferred cancels, and in-flight responses through feed end.
             advance_to(engine, drain_until)
             poll_orders(engine)
 

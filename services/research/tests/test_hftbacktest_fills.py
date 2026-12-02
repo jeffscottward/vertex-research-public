@@ -701,3 +701,184 @@ def test_hftbacktest_passive_entry_missed_produces_no_phantom_exit():
     assert ev.total_fees_usd == 0.0
     assert ev.mean_slippage_ticks is None
     assert ev.l2_net_usd == 0.0
+
+
+@pytest.mark.parametrize("cancel_ms", [0, 10, 29])
+def test_hftbacktest_deferred_cancel_within_round_trip_latency(cancel_ms: int):
+    es = CME_FUTURES_SPECS["ES"]
+    t0 = 1_700_000_000_000_000_000
+    feed = L2Feed(
+        f"es-deferred-cancel-{cancel_ms}ms",
+        "ES",
+        is_synthetic=True,
+        events=(
+            BookEvent("depth_snapshot", "buy", t0, t0, 5000.00, 10.0),
+            BookEvent("depth_snapshot", "sell", t0, t0, 5000.25, 10.0),
+            # Trade well after round-trip latency (15ms + 15ms = 30ms) + cancel entry (15ms) = 45ms.
+            BookEvent("trade", "sell", t0 + 500_000_000, t0 + 500_000_000, 5000.00, 20.0),
+        ),
+    )
+    req = FillSimulationRequest(
+        es,
+        feed,
+        (FillOrderIntent(1, "buy", "limit", "gtc", 1.0, 5000.00, t0 + 1_000_000, cancel_after_ns=cancel_ms * 1_000_000),),
+        latency=RETAIL_IBKR_CME_LATENCY,
+    )
+    hft_fill = HftBacktestFillModel().simulate_fills(req).fills[0]
+    ref_fill = TopOfBookReferenceFillModel().simulate_fills(req).fills[0]
+    assert hft_fill.status == "canceled"
+    assert hft_fill.filled_qty == 0.0
+    assert ref_fill.status == "canceled"
+    assert ref_fill.filled_qty == 0.0
+
+
+def test_hftbacktest_same_bar_amt_passive_entry_cancels_cleanly():
+    from backtesting.futures_fills import evaluate_amt_fills
+    from strategies.order_flow_amt.rules import Trade as AmtTrade
+
+    es = CME_FUTURES_SPECS["ES"]
+    bar6_ns = session_minute_to_utc_ns(date(2026, 3, 16), 30)
+    feed = L2Feed(
+        "es-amt-same-bar",
+        "ES",
+        is_synthetic=True,
+        events=(
+            BookEvent("depth_snapshot", "buy", bar6_ns - 1_000_000_000, bar6_ns - 1_000_000_000, 5000.00, 10.0),
+            BookEvent("depth_snapshot", "sell", bar6_ns - 1_000_000_000, bar6_ns - 1_000_000_000, 5000.25, 10.0),
+            BookEvent("trade", "sell", bar6_ns + 500_000_000, bar6_ns + 500_000_000, 5000.00, 20.0),
+        ),
+    )
+    tr = AmtTrade(
+        symbol="ES",
+        day="2026-03-16",
+        rule="failed_auction",
+        side=1,
+        signal_bar=5,
+        entry_bar=6,
+        exit_bar=6,
+        entry_price=5000.0,
+        exit_price=5005.0,
+        stop=4995.0,
+        target=5010.0,
+        stop_distance=5.0,
+        target_distance=10.0,
+        exit_reason="stop",
+    )
+    ev = evaluate_amt_fills(
+        [tr],
+        instrument=es,
+        feed=feed,
+        fill_model=HftBacktestFillModel(),
+        execution_mode="passive_entry",
+        latency=RETAIL_IBKR_CME_LATENCY,
+    )
+    assert ev.missed_entries == 1
+    assert ev.fill_rate == 0.0
+    assert ev.total_fees_usd == 0.0
+    assert ev.mean_slippage_ticks is None
+    assert ev.l2_net_usd == 0.0
+
+
+def test_hftbacktest_submit_at_exact_feed_end_preserves_causality():
+    es = CME_FUTURES_SPECS["ES"]
+    t0 = 1_700_000_000_000_000_000
+    t_end = t0 + 10_000_000
+    feed = L2Feed(
+        "es-submit-at-end",
+        "ES",
+        is_synthetic=True,
+        events=(
+            BookEvent("depth_snapshot", "buy", t0, t0, 5000.00, 5.0),
+            BookEvent("depth_snapshot", "sell", t0, t0, 5000.25, 5.0),
+            BookEvent("trade", "buy", t_end, t_end, 5000.25, 1.0),
+        ),
+    )
+    for lat in (ZERO_LATENCY, RETAIL_IBKR_CME_LATENCY):
+        req = FillSimulationRequest(
+            es,
+            feed,
+            (FillOrderIntent(1, "buy", "market", "ioc", 1.0, 5000.25, t_end),),
+            latency=lat,
+        )
+        hft_fill = HftBacktestFillModel().simulate_fills(req).fills[0]
+        ref_fill = TopOfBookReferenceFillModel().simulate_fills(req).fills[0]
+        assert hft_fill.status == "filled"
+        assert hft_fill.exch_ts_ns is not None
+        assert hft_fill.exch_ts_ns >= t_end + lat.entry_latency_ns
+        assert hft_fill.exch_ts_ns == ref_fill.exch_ts_ns
+        assert hft_fill.avg_fill_price == pytest.approx(ref_fill.avg_fill_price)
+
+
+def test_hftbacktest_partial_depth_clear_and_partial_cancel_parity():
+    es = CME_FUTURES_SPECS["ES"]
+    t0 = 1_700_000_000_000_000_000
+
+    # Partial buy clear removes 5000.00, leaves 4999.50 on both engines.
+    feed_clear = L2Feed(
+        "es-partial-clear-parity",
+        "ES",
+        is_synthetic=True,
+        events=(
+            BookEvent("depth_snapshot", "buy", t0, t0, 5000.00, 5.0),
+            BookEvent("depth_snapshot", "buy", t0, t0, 4999.50, 5.0),
+            BookEvent("depth_snapshot", "sell", t0, t0, 5000.25, 5.0),
+            BookEvent("depth_clear", "buy", t0 + 10_000_000, t0 + 10_000_000, 5000.00, 0.0),
+            BookEvent("trade", "sell", t0 + 50_000_000, t0 + 50_000_000, 4999.50, 1.0),
+        ),
+    )
+    req_clear = FillSimulationRequest(
+        es,
+        feed_clear,
+        (FillOrderIntent(1, "sell", "market", "ioc", 1.0, 4999.50, t0 + 20_000_000),),
+        latency=ZERO_LATENCY,
+    )
+    assert HftBacktestFillModel().simulate_fills(req_clear).fills[0].avg_fill_price == pytest.approx(4999.50)
+    assert TopOfBookReferenceFillModel().simulate_fills(req_clear).fills[0].avg_fill_price == pytest.approx(4999.50)
+
+    # Passive buy limit GTC partially filled (2 of 5 after 10 ahead cleared by 12-lot trade) then canceled -> status="canceled".
+    feed_passive_partial = L2Feed(
+        "es-passive-partial-cancel",
+        "ES",
+        is_synthetic=True,
+        events=(
+            BookEvent("depth_snapshot", "buy", t0, t0, 5000.00, 10.0),
+            BookEvent("depth_snapshot", "sell", t0, t0, 5000.25, 10.0),
+            BookEvent("trade", "sell", t0 + 20_000_000, t0 + 20_000_000, 5000.00, 12.0),
+            BookEvent("trade", "buy", t0 + 100_000_000, t0 + 100_000_000, 5000.25, 1.0),
+        ),
+    )
+    req_passive_partial = FillSimulationRequest(
+        es,
+        feed_passive_partial,
+        (FillOrderIntent(1, "buy", "limit", "gtc", 5.0, 5000.00, t0 + 1_000_000, cancel_after_ns=60_000_000),),
+        latency=ZERO_LATENCY,
+    )
+    hft_p = HftBacktestFillModel().simulate_fills(req_passive_partial).fills[0]
+    assert hft_p.status == "canceled"
+    assert hft_p.filled_qty == pytest.approx(2.0)
+    assert hft_p.avg_fill_price == pytest.approx(5000.00)
+
+    # Marketable limit GTC partial sweep on thin ask (2 of 5) then cancel: TopOfBookReferenceFillModel matches status="canceled".
+    feed_mkt_partial = L2Feed(
+        "es-mkt-partial-cancel",
+        "ES",
+        is_synthetic=True,
+        events=(
+            BookEvent("depth_snapshot", "buy", t0, t0, 5000.00, 10.0),
+            BookEvent("depth_snapshot", "sell", t0, t0, 5000.25, 2.0),
+            BookEvent("depth_snapshot", "sell", t0, t0, 5000.50, 10.0),
+            BookEvent("depth_update", "sell", t0 + 2_000_000, t0 + 2_000_000, 5000.25, 0.0),
+            BookEvent("depth_update", "buy", t0 + 50_000_000, t0 + 50_000_000, 4999.75, 10.0),
+            BookEvent("trade", "buy", t0 + 100_000_000, t0 + 100_000_000, 5001.00, 1.0),
+        ),
+    )
+    req_mkt_partial = FillSimulationRequest(
+        es,
+        feed_mkt_partial,
+        (FillOrderIntent(1, "buy", "limit", "gtc", 5.0, 5000.25, t0 + 1_000_000, cancel_after_ns=60_000_000),),
+        latency=ZERO_LATENCY,
+    )
+    ref_p = TopOfBookReferenceFillModel().simulate_fills(req_mkt_partial).fills[0]
+    assert ref_p.status == "canceled"
+    assert ref_p.filled_qty == pytest.approx(2.0)
+    assert ref_p.avg_fill_price == pytest.approx(5000.25)

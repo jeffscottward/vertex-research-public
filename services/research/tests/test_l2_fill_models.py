@@ -568,3 +568,188 @@ def test_two_pass_causal_missed_entry_no_phantom_exit_and_unclosed_partial_exit(
     assert ev_unclosed.delta_usd is None
     # Bar net USD scaled by contracts / bar_contracts (5 / 1)
     assert ev_unclosed.bar_net_usd == pytest.approx(498.0 * 5.0)
+
+
+def test_market_fok_rejected():
+    with pytest.raises(ValueError, match="time_in_force"):
+        FillOrderIntent(1, "sell", "market", "fok", 1.0, 0.0, 1_700_000_000_000_000_000)
+
+
+def test_reference_model_consumes_swept_levels_and_cancels_partially_filled():
+    es = CME_FUTURES_SPECS["ES"]
+    t0 = 1_700_000_000_000_000_000
+    feed = L2Feed(
+        "es-partial-sweep-unrelated-bid",
+        "ES",
+        is_synthetic=True,
+        events=(
+            BookEvent("depth_snapshot", "buy", t0, t0, 5000.00, 10.0),
+            BookEvent("depth_snapshot", "sell", t0, t0, 5000.25, 2.0),
+            # Unrelated bid update at +50ms must NOT fill resting buy remainder at 5000.25.
+            BookEvent("depth_update", "buy", t0 + 50_000_000, t0 + 50_000_000, 4999.75, 10.0),
+            # Trade well above limit price at +100ms.
+            BookEvent("trade", "buy", t0 + 100_000_000, t0 + 100_000_000, 5001.00, 1.0),
+        ),
+    )
+    req_open = FillSimulationRequest(
+        es,
+        feed,
+        (FillOrderIntent(1, "buy", "limit", "gtc", 5.0, 5000.25, t0 + 1_000_000),),
+        latency=ZERO_LATENCY,
+    )
+    f_open = TopOfBookReferenceFillModel().simulate_fills(req_open).fills[0]
+    assert f_open.status == "partially_filled"
+    assert f_open.filled_qty == pytest.approx(2.0)
+    assert f_open.avg_fill_price == pytest.approx(5000.25)
+    assert f_open.maker is False
+
+    req_cancel = FillSimulationRequest(
+        es,
+        feed,
+        (FillOrderIntent(1, "buy", "limit", "gtc", 5.0, 5000.25, t0 + 1_000_000, cancel_after_ns=60_000_000),),
+        latency=ZERO_LATENCY,
+    )
+    f_cancel = TopOfBookReferenceFillModel().simulate_fills(req_cancel).fills[0]
+    assert f_cancel.status == "canceled"
+    assert f_cancel.filled_qty == pytest.approx(2.0)
+    assert f_cancel.avg_fill_price == pytest.approx(5000.25)
+
+
+def test_reference_model_partial_depth_clear_by_price():
+    es = CME_FUTURES_SPECS["ES"]
+    t0 = 1_700_000_000_000_000_000
+    feed_buy = L2Feed(
+        "es-partial-clear-buy",
+        "ES",
+        is_synthetic=True,
+        events=(
+            BookEvent("depth_snapshot", "buy", t0, t0, 5000.00, 5.0),
+            BookEvent("depth_snapshot", "buy", t0, t0, 4999.50, 5.0),
+            BookEvent("depth_snapshot", "sell", t0, t0, 5000.25, 5.0),
+            BookEvent("depth_clear", "buy", t0 + 10_000_000, t0 + 10_000_000, 5000.00, 0.0),
+            BookEvent("trade", "sell", t0 + 50_000_000, t0 + 50_000_000, 4999.50, 1.0),
+        ),
+    )
+    req_buy = FillSimulationRequest(
+        es,
+        feed_buy,
+        (FillOrderIntent(1, "sell", "market", "ioc", 1.0, 4999.50, t0 + 20_000_000),),
+        latency=ZERO_LATENCY,
+    )
+    f_sell = TopOfBookReferenceFillModel().simulate_fills(req_buy).fills[0]
+    assert f_sell.status == "filled"
+    assert f_sell.avg_fill_price == pytest.approx(4999.50)
+
+    feed_sell = L2Feed(
+        "es-partial-clear-sell",
+        "ES",
+        is_synthetic=True,
+        events=(
+            BookEvent("depth_snapshot", "buy", t0, t0, 5000.00, 5.0),
+            BookEvent("depth_snapshot", "sell", t0, t0, 5000.25, 5.0),
+            BookEvent("depth_snapshot", "sell", t0, t0, 5000.75, 5.0),
+            BookEvent("depth_clear", "sell", t0 + 10_000_000, t0 + 10_000_000, 5000.25, 0.0),
+            BookEvent("trade", "buy", t0 + 50_000_000, t0 + 50_000_000, 5000.75, 1.0),
+        ),
+    )
+    req_sell = FillSimulationRequest(
+        es,
+        feed_sell,
+        (FillOrderIntent(1, "buy", "market", "ioc", 1.0, 5000.75, t0 + 20_000_000),),
+        latency=ZERO_LATENCY,
+    )
+    f_buy = TopOfBookReferenceFillModel().simulate_fills(req_sell).fills[0]
+    assert f_buy.status == "filled"
+    assert f_buy.avg_fill_price == pytest.approx(5000.75)
+
+
+def test_empty_trades_with_none_fill_model_fails_closed():
+    es = CME_FUTURES_SPECS["ES"]
+    t0 = 1_700_000_000_000_000_000
+    feed = L2Feed(
+        "es-empty-trades",
+        "ES",
+        is_synthetic=True,
+        events=(
+            BookEvent("depth_snapshot", "buy", t0, t0, 5000.00, 5.0),
+            BookEvent("depth_snapshot", "sell", t0, t0, 5000.25, 5.0),
+            BookEvent("trade", "buy", t0 + 10_000_000, t0 + 10_000_000, 5000.25, 1.0),
+        ),
+    )
+    ev = evaluate_noise_band_fills([], instrument=es, feed=feed, fill_model=None)
+    assert ev.status == "data_gap"
+    assert "fill_model_unavailable" in ev.qualification.reasons
+    assert ev.l2_net_usd is None
+    assert ev.fill_rate is None
+
+
+def test_causally_rejected_late_entry_excluded_from_study_aggregates():
+    from backtesting.fill_models import FillSimulationReport, SimulatedFill
+
+    es = CME_FUTURES_SPECS["ES"]
+    entry_ns = session_minute_to_utc_ns(date(2026, 3, 16), 30)
+    exit_ns = session_minute_to_utc_ns(date(2026, 3, 16), 60)
+    feed = L2Feed(
+        "es-late-entry-stub",
+        "ES",
+        is_synthetic=True,
+        events=(
+            BookEvent("depth_snapshot", "buy", entry_ns - 1_000_000_000, entry_ns - 1_000_000_000, 5000.00, 5.0),
+            BookEvent("depth_snapshot", "sell", entry_ns - 1_000_000_000, entry_ns - 1_000_000_000, 5000.25, 5.0),
+            BookEvent("trade", "sell", exit_ns + 5_000_000_000, exit_ns + 5_000_000_000, 5000.00, 1.0),
+        ),
+    )
+
+    class _LateFillStub:
+        engine_id = "stub-late-fill"
+
+        def simulate_fills(self, req: FillSimulationRequest) -> FillSimulationReport:
+            qual = qualify_l2_feed(req.feed, instrument=req.instrument, intent_ts_ns=[i.submit_ts_ns for i in req.intents])
+            it = req.intents[0]
+            late = SimulatedFill(
+                order_id=it.order_id,
+                tag=it.tag,
+                side=it.side,
+                order_type=it.order_type,
+                time_in_force=it.time_in_force,
+                status="filled",
+                requested_qty=it.qty,
+                filled_qty=it.qty,
+                avg_fill_price=5000.00,
+                submit_ts_ns=it.submit_ts_ns,
+                exch_ts_ns=exit_ns + 5_000_000_000,
+                bbo_at_submit_bid=5000.00,
+                bbo_at_submit_ask=5000.25,
+                slippage_ticks=-1.0,
+                fee_usd=1.0,
+                maker=True,
+            )
+            return FillSimulationReport(
+                engine_id=self.engine_id,
+                instrument=req.instrument,
+                qualification=qual,
+                latency=req.latency,
+                queue_model=req.queue_model,
+                partial_fills=req.partial_fills,
+                fills=(late,),
+                total_fees_usd=1.0,
+                fill_rate=1.0,
+                mean_slippage_ticks=-1.0,
+            )
+
+    tr = FuturesTrade(date(2026, 3, 16), 1, 30, 5000.0, 60, 5010.0, "close", 10.0, 498.0)
+    ev = evaluate_noise_band_fills(
+        [tr],
+        instrument=es,
+        feed=feed,
+        fill_model=_LateFillStub(),
+        execution_mode="passive_entry",
+        latency=ZERO_LATENCY,
+    )
+    assert ev.missed_entries == 1
+    assert ev.paired_trades[0].missed_entry is True
+    assert ev.paired_trades[0].exit_fill is None
+    assert ev.fill_rate == 0.0
+    assert ev.total_fees_usd == 0.0
+    assert ev.mean_slippage_ticks is None
+    assert ev.l2_net_usd == 0.0

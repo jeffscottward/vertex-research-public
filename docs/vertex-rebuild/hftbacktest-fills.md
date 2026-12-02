@@ -12,7 +12,7 @@ Because queue position and latency adverse selection depend on resting depth ahe
 
 - **Canonical format**: `vertex.l2-book-events.v1` (`services/research/backtesting/l2_feed.py`).
 - **Required fields**: `kind` (`depth_snapshot`, `depth_update`, `depth_clear`, `trade`), `side` (`buy`, `sell`, `none` for `depth_clear`), `exch_ts_ns`, `local_ts_ns`, `price`, `qty` (optional `order_id`).
-- **Causality & alignment**: strictly monotonic `exch_ts_ns` and `local_ts_ns`, causal `local_ts_ns >= exch_ts_ns`, finite positive prices aligned to `InstrumentSpec.tick_size` (`0.25` for ES/MES/NQ/MNQ).
+- **Causality & alignment**: monotonically non-decreasing `exch_ts_ns` and `local_ts_ns`, causal `local_ts_ns >= exch_ts_ns`, finite positive prices aligned to `InstrumentSpec.tick_size` (`0.25` for ES/MES/NQ/MNQ).
 - **Fail-closed loaders**: `load_l2_csv` and `load_l2_jsonl` read local captures stored outside the repository (for example normalized Databento `GLBX.MDP3` MBP-10 or IBKR L2/tick recorder dumps) and reject OHLCV bar CSVs (`l2_ohlcv_bars_rejected`) and `FlowMinute` CSVs (`l2_flow_minute_rejected`) with `L2DataGapError`.
 - **Qualification gate**: `qualify_l2_feed` checks symbol match, two-sided depth presence, trade prints (required to advance queue position), tick alignment, and window coverage over all order intent timestamps. Study bridges return `status = "data_gap"` whenever no qualified L2 feed is available.
 

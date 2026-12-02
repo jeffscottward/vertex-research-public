@@ -115,6 +115,8 @@ class FillOrderIntent:
             raise ValueError(f"unsupported time_in_force: {self.time_in_force!r}")
         if self.order_type == "market" and self.time_in_force == "gtx":
             raise ValueError("market orders cannot use post-only time_in_force 'gtx'")
+        if self.order_type == "market" and self.time_in_force == "fok":
+            raise ValueError("market orders cannot use fill-or-kill time_in_force 'fok'")
         if isinstance(self.qty, bool) or not isinstance(self.qty, (int, float)) or not math.isfinite(self.qty) or self.qty <= 0:
             raise ValueError("qty must be a positive finite number")
         object.__setattr__(self, "qty", float(self.qty))
@@ -332,9 +334,17 @@ class _BookState:
     def apply(self, ev: BookEvent) -> None:
         if ev.kind == "depth_clear":
             if ev.side == "buy":
-                self.bids.clear()
+                if ev.price > 0:
+                    for px in [p for p in self.bids if p >= ev.price]:
+                        del self.bids[px]
+                else:
+                    self.bids.clear()
             elif ev.side == "sell":
-                self.asks.clear()
+                if ev.price > 0:
+                    for px in [p for p in self.asks if p <= ev.price]:
+                        del self.asks[px]
+                else:
+                    self.asks.clear()
             else:
                 self.bids.clear()
                 self.asks.clear()
@@ -353,14 +363,22 @@ class _BookState:
         return min(self.asks) if self.asks else None
 
     def sweep(
-        self, side: OrderSide, qty: float, limit_price: float | None, *, partial_fills: bool
+        self,
+        side: OrderSide,
+        qty: float,
+        limit_price: float | None,
+        *,
+        partial_fills: bool,
+        consume: bool = True,
     ) -> tuple[float, float | None]:
         """Walk opposing levels up to ``limit_price`` (None for market). Returns (filled_qty, vwap)."""
         if side == "buy":
-            levels = sorted(self.asks.items())
+            side_map = self.asks
+            levels = sorted(side_map.items())
             eligible = [(p, q) for p, q in levels if limit_price is None or p <= limit_price]
         else:
-            levels = sorted(self.bids.items(), reverse=True)
+            side_map = self.bids
+            levels = sorted(side_map.items(), reverse=True)
             eligible = [(p, q) for p, q in levels if limit_price is None or p >= limit_price]
         if not eligible:
             return 0.0, None
@@ -369,15 +387,24 @@ class _BookState:
             return qty, eligible[0][0]
         remaining = qty
         notional = 0.0
+        taken: list[tuple[float, float]] = []
         for px, avail in eligible:
             take = min(remaining, avail)
             notional += take * px
             remaining -= take
+            taken.append((px, take))
             if remaining <= 0:
                 break
         filled = qty - remaining
         if filled <= 0:
             return 0.0, None
+        if consume:
+            for px, take in taken:
+                left = side_map[px] - take
+                if left <= 1e-12:
+                    side_map.pop(px, None)
+                else:
+                    side_map[px] = left
         return filled, notional / filled
 
 
@@ -451,7 +478,13 @@ class TopOfBookReferenceFillModel:
                 status = "expired"
             elif is_marketable:
                 cap = None if intent.order_type == "market" else intent.limit_price
-                fqty, fpx = exch_book.sweep(intent.side, intent.qty, cap, partial_fills=request.partial_fills)
+                fqty, fpx = exch_book.sweep(
+                    intent.side,
+                    intent.qty,
+                    cap,
+                    partial_fills=request.partial_fills,
+                    consume=intent.time_in_force != "fok",
+                )
                 if intent.time_in_force == "fok" and fqty < intent.qty:
                     status = "expired"
                 elif fqty > 0:
@@ -479,7 +512,7 @@ class TopOfBookReferenceFillModel:
                 )
                 for ev in events[idx:]:
                     if cancel_exch_ns is not None and ev.exch_ts_ns > cancel_exch_ns:
-                        status = "canceled" if filled_qty == 0 else "partially_filled"
+                        status = "canceled"
                         break
                     exch_book.apply(ev)
                     crossed = False
@@ -505,7 +538,7 @@ class TopOfBookReferenceFillModel:
                         maker = True
                         break
                 else:
-                    if cancel_exch_ns is not None and status == "open":
+                    if cancel_exch_ns is not None and status in ("open", "partially_filled"):
                         status = "canceled"
 
             fee_usd = round(

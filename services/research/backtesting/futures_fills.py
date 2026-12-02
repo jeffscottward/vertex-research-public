@@ -337,19 +337,46 @@ def _evaluate_pairs(
 
     if not intents:
         qual = qualify_l2_feed(feed, instrument=instrument, intent_ts_ns=(), require_trades=True)
+        if not qual.qualified or feed is None or fill_model is None:
+            final_qual = (
+                qual
+                if not qual.qualified
+                else L2FeedQualification(
+                    status="data_gap",
+                    symbol=instrument.symbol,
+                    reasons=("fill_model_unavailable",),
+                    event_count=qual.event_count,
+                    depth_event_count=qual.depth_event_count,
+                    trade_event_count=qual.trade_event_count,
+                    start_ts_ns=qual.start_ts_ns,
+                    end_ts_ns=qual.end_ts_ns,
+                    feed_digest=qual.feed_digest,
+                    source_id=qual.source_id,
+                    is_synthetic=qual.is_synthetic,
+                )
+            )
+            return StudyFillEvaluation(
+                study_id=study_id,
+                status="data_gap",
+                symbol=instrument.symbol,
+                execution_mode=execution_mode,
+                trade_count=0,
+                bar_net_usd=0.0,
+                qualification=final_qual,
+                gap_summary=describe_l2_data_gap(instrument.symbol, date_range=date_range),
+            )
         return StudyFillEvaluation(
             study_id=study_id,
-            status="evaluated" if qual.qualified else "data_gap",
+            status="evaluated",
             symbol=instrument.symbol,
             execution_mode=execution_mode,
             trade_count=0,
             bar_net_usd=0.0,
             qualification=qual,
-            engine_id=fill_model.engine_id if (qual.qualified and fill_model is not None) else None,
-            l2_net_usd=0.0 if qual.qualified else None,
-            delta_usd=0.0 if qual.qualified else None,
-            fill_rate=1.0 if qual.qualified else None,
-            gap_summary=None if qual.qualified else describe_l2_data_gap(instrument.symbol, date_range=date_range),
+            engine_id=fill_model.engine_id,
+            l2_net_usd=0.0,
+            delta_usd=0.0,
+            fill_rate=1.0,
         )
 
     qual = qualify_l2_feed(
@@ -448,6 +475,7 @@ def _evaluate_pairs(
 
     paired: list[PairedTradeFill] = []
     executed_fills: list[SimulatedFill] = []
+    causal_fills: list[SimulatedFill] = []
     l2_total = 0.0
     missed = 0
     unclosed = 0
@@ -475,8 +503,10 @@ def _evaluate_pairs(
             )
             continue
 
+        causal_fills.append(e_fill)
         x_fill = exit_by_id[idx * 2 + 2]
         executed_fills.append(x_fill)
+        causal_fills.append(x_fill)
         exit_order_valid = (
             x_fill.filled_qty >= e_fill.filled_qty - _QTY_EPS
             and x_fill.avg_fill_price is not None
@@ -528,12 +558,13 @@ def _evaluate_pairs(
             )
         )
 
-    # Aggregate metrics strictly over actual entry attempts + actual exits of opened positions.
+    # Aggregate requested qty over all entry attempts + exits of opened positions,
+    # and filled qty/fees/slippage strictly over causally valid entries and their exits.
     req_qty = sum(f.requested_qty for f in executed_fills)
-    fill_qty = sum(f.filled_qty for f in executed_fills)
+    fill_qty = sum(f.filled_qty for f in causal_fills)
     fill_rate = round(fill_qty / req_qty, 6) if req_qty > 0 else 0.0
-    total_fees = round(sum(f.fee_usd for f in executed_fills if f.filled_qty > _QTY_EPS), 6)
-    slips = [f.slippage_ticks for f in executed_fills if f.slippage_ticks is not None and f.filled_qty > _QTY_EPS]
+    total_fees = round(sum(f.fee_usd for f in causal_fills if f.filled_qty > _QTY_EPS), 6)
+    slips = [f.slippage_ticks for f in causal_fills if f.slippage_ticks is not None and f.filled_qty > _QTY_EPS]
     mean_slip = round(sum(slips) / len(slips), 6) if slips else None
 
     # Do not publish a partial numeric total when any trade remains unclosed.
