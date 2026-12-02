@@ -164,50 +164,82 @@ future, else null.
 ## Nautilus arm switch (owner decision 2026-10-30)
 
 The Nautilus node runs 24/7 and is disarmed by default. Arming is an explicit owner action in Vertex (password
-step-up, typed reason, audit). The node side is the vertex-quant arm CLI (contract `arm-contract.md` v1); it is the
-only writer of the arm record `/opt/vertex-exec-node/data/nautilus/ARMED` (`/app/data/nautilus/ARMED` in the container). This service only runs that CLI:
+step-up, typed reason, audit). The only writer of the signed arm record `/opt/vertex-exec-node/arm/ARMED` (7-day
+lifetime, `nautilus-arm-record-v2`) is the host arm signer `/opt/vertex-ibkr-recovery/vertex_arm_signer.py`. A
+record is void once a void mark (host, node or watchdog) is at or after its `issued_at`. This service runs two kinds
+of program:
 
-`docker exec <node container id> python -m nautilus.arm_cli` + one of:
+Status: `docker exec <node container id> python -m nautilus.arm_cli status --json` (the one exec form).
 
-- `status --json`
+Arm and disarm: the host arm signer, `/usr/bin/python3 -I -W ignore /opt/vertex-ibkr-recovery/vertex_arm_signer.py`
+followed by one of:
+
 - `arm --by <actorId> --reason <reason> --confirm-image-version <imageVersion> --json`
 - `disarm --by <actorId> --reason <reason> --json`
+
+The signer reads the node itself: arm refuses `not_running` or `node_unreadable`. Disarm needs no running node; it
+raises the host void mark and deletes the record, so it works while the node is stopped.
 
 The node container is the one with labels `com.docker.compose.service=nautilus-trader` and
 `com.docker.compose.oneoff=False` (one-off `docker compose run` containers do not count). No match: `missing`. More
 than one match, or docker ps/inspect fails: `docker-unreadable` (1.2.0; `unknown` before), and no exec runs. argv is
-fixed, no shell, fixed environment, timeouts 8 s (status) and 12 s (arm, disarm), stdout max 64 KiB. One arm or
-disarm at a time (409 `busy`). It never starts, stops or restarts the node.
+fixed, no shell, fixed environment (signer: `PATH=/usr/sbin:/usr/bin:/sbin:/bin`, `LANG=C.UTF-8`), timeouts 8 s
+(status) and 12 s (signer arm, disarm), stdout max 64 KiB. One arm or disarm at a time (409 `busy`). It never
+starts, stops or restarts the node.
 
 | Method | Path | Body | Replies |
 | --- | --- | --- | --- |
 | GET | `/nautilus/status` | none | 200 status (below) |
-| POST | `/nautilus/arm` | `{requestId, actorId, reason, statement, imageVersion}` (exact keys) | 200 result; 409 `not_running`, `node_unreadable`, `busy` or a CLI refusal code; 400; 502 `cli_failed`; 504 `cli_timeout` |
-| POST | `/nautilus/disarm` | `{requestId, actorId, reason}` (exact keys) | same as arm |
+| POST | `/nautilus/arm` | `{requestId, actorId, reason, statement, imageVersion}` (exact keys) | 200 result; 409 `busy` or a signer refusal; 400; 502 `arm_unconfirmed` or `cli_failed`; 504 `cli_timeout` |
+| POST | `/nautilus/disarm` | `{requestId, actorId, reason}` (exact keys) | same as arm (no `arm_unconfirmed`) |
 
 Body rules: `requestId` `^[A-Za-z0-9-]{8,64}$`; `actorId` `^[A-Za-z0-9_.@][A-Za-z0-9_.@-]{0,63}$`; `reason` one
 line without control characters or edge spaces, not starting with `-`, 10..280 characters for arm and 1..280
 for disarm; `statement` exactly `I arm the Nautilus node; it may submit live orders.`; `imageVersion`
-`^[A-Za-z0-9][A-Za-z0-9._+:-]{0,63}$` (the version the owner saw; the CLI refuses a mismatch).
-CLI refusal codes (409): `version_mismatch`, `kill_switch_active`, `invalid_reason`, `invalid_actor`, `write_failed`.
+`^[A-Za-z0-9][A-Za-z0-9._+:-]{0,63}$` (the version the owner saw; the signer refuses a mismatch). The signer argv
+is checked again with the same rules before it runs.
+
+Signer result map (1.3.0):
+
+| Signer exit and code | Reply |
+| --- | --- |
+| 0 with a status line | 200 result |
+| 2 `invalid_actor`, `invalid_reason`, `invalid_image_version`, `busy`, `key_missing`, `kill_switch_active`, `not_running`, `node_unreadable`, `version_mismatch`, `void_mark_unreadable`, `void_mark_ahead` | 409 with that code and the signer detail |
+| 2 `not_root`; 3 `sign_failed`, `key_mismatch`, `write_failed`, `deadline` | 502 `cli_failed`, detail `the arm signer failed (<code>)` |
+| 4 (arm only: record written, node status not read back) | 502 `arm_unconfirmed` |
+| timeout | 504 `cli_timeout` |
+| any other exit or output, refused argv, spawn error, output over 64 KiB | 502 `cli_failed` |
 
 Status (`vertex-nautilus-arm-status-v1`):
 
 ```json
-{"schema":"vertex-nautilus-arm-status-v1","version":"1.0.0","generatedAt":"<ISO>",
+{"schema":"vertex-nautilus-arm-status-v1","version":"1.3.0","generatedAt":"<ISO>",
  "container":{"state":"running|exited|missing|docker-unreadable","health":"healthy|unhealthy|starting|null"},
  "arm":{"armed":false,"state":"disarmed","detail":"no_arm_record","imageVersion":"<v>","killSwitchActive":false,
-        "armedAt":null,"armedBy":null,"reason":null},
+        "armedAt":null,"armedBy":null,"reason":null,"expiresAt":null,"closeOnly":false},
  "armError":null}
 ```
+
+`detail` is one of `armed`, `no_arm_record`, `invalid_arm_record`, `image_version_changed`, `kill_switch_active`,
+`arm_record_expired`, `arm_record_voided`, `void_mark_unreadable`, `arm_signature_unchecked`,
+`gate_not_configured`. `closeOnly` (1.3.0) is true after the 7-day lifetime ended (detail `arm_record_expired`):
+only cancels and orders that close or reduce a position pass. `armedAt`, `armedBy`, `reason` and `expiresAt` (1.3.0)
+are set when armed or close-only, else null; `armedAt` is the record `issued_at` (an older node reports `armed_at`).
 
 `arm` is null when the container is not running (`armError` `not-running`), is not readable (`armError`
 `docker-error`, or `ambiguous-container` for more than one node container), or the CLI fails (`cli-timeout`,
 `cli-error`, `cli-bad-output`). A `docker-unreadable` container also carries `since` (the first failed read of the
 current failure run) and `lastKnown` `{state, since, at}` or null (the last state Docker answered; in memory only).
-Arm and disarm refuse it with 409 `node_unreadable` "the node container is not readable (docker error|more than one
-node container)". Result (`vertex-nautilus-arm-result-v1`):
-`{"schema", "action": "arm|disarm", "requestId", "auditId", "arm": {...same as status...}}`.
+Result (`vertex-nautilus-arm-result-v1`):
+`{"schema", "action": "arm|disarm", "requestId", "auditId", "arm": {...same as status...}}`. After a disarm the
+detail is `no_arm_record` or `arm_record_voided`.
+
+Deploy order (1.3.0 and the signed arm record): the web app first, then this bridge, then the node image. The new
+web reads the 1.3.0 status and the older one (`expiresAt` and `closeOnly` are optional there) and knows every
+detail above, including `gate_not_configured`. The other orders fail closed but show errors: the old web's strict
+status schema refuses the 1.3.0 fields, so every status and result reads as "does not match the expected schema"
+(a disarm still happens; the send gate refuses); the old bridge does not know the new node's details (such as
+`arm_record_voided`), so the status reads `cli-bad-output` with `arm` null.
 
 ## Logging
 

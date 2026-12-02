@@ -98,6 +98,9 @@ test("Arm needs reason, password and statement; Disarm is one click", async ({
   await expect(badge).toHaveAttribute("data-nautilus-badge", "running-armed");
   await expect(badge).toContainText("Running · Armed");
   await expect(card.locator("[data-nautilus-detail]")).toContainText(REASON);
+  await expect(card.locator("[data-nautilus-detail]")).toContainText(
+    "armed until"
+  );
   const sent = await nodePosts();
   expect(sent).toHaveLength(1);
   expect(sent[0]).toMatchObject({
@@ -119,6 +122,10 @@ test("Arm needs reason, password and statement; Disarm is one click", async ({
     "running-disarmed"
   );
   expect((await nodePosts()).at(-1)).toMatchObject({ action: "disarm" });
+  // The fake bridge reports arm_record_voided after a disarm, as the real one does.
+  await expect(card).toContainText(
+    "A kill switch or a disarm ended this arm; arm again to trade."
+  );
 });
 
 test("A stopped node shows Down, no Arm button, and a reachable Disarm", async ({

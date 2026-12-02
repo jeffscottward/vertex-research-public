@@ -724,15 +724,20 @@ class RuntimeState:
     postgres: BackendStatus = field(default_factory=BackendStatus)
     ibkr: BackendStatus = field(default_factory=BackendStatus)
     last_heartbeat_at: str | None = None
+    synthetic_stops_enabled: bool = False
     synthetic_stops_required: bool = False
     synthetic_stops_armed: bool = False
     synthetic_stops_detail: str = "disabled"
 
 
 def arm_health_block() -> dict[str, Any]:
-    """Owner arm state for /health. Disarmed is a normal, healthy state."""
+    """Owner arm state for /health. Disarmed is a normal, healthy state.
 
-    status = arm_gate.current_status().as_dict()
+    Uses ``observe()``: while the kill switch exists, the node void mark keeps
+    the arm record void after the kill switch is removed.
+    """
+
+    status = arm_gate.current_observe().as_dict()
     status.pop("record", None)
     return status
 
@@ -759,6 +764,7 @@ def build_health_payload(
             "status": status,
             "service": state.service,
             "synthetic_stops": {
+                "enabled": state.synthetic_stops_enabled,
                 "required": state.synthetic_stops_required,
                 "armed": state.synthetic_stops_armed,
                 "detail": state.synthetic_stops_detail,
@@ -1112,6 +1118,7 @@ class PrototypeRunner:
             trading_mode=config.trading.mode,
             ibkr_required=config.ibkr.required
             or config.trading.require_ibkr_credentials,
+            synthetic_stops_enabled=config.synthetic_stops.enabled,
             synthetic_stops_required=config.synthetic_stops.enabled,
             synthetic_stops_detail=(
                 "starting" if config.synthetic_stops.enabled else "disabled"
@@ -1162,13 +1169,18 @@ class PrototypeRunner:
         self.ibkr_reconnect_last_attempt_at: float | None = None
         self.synthetic_stop_daemon = synthetic_stop_daemon
         self.last_arm_state: dict[str, Any] | None = None
+        arm_status = arm_gate.current_status()
         if (
             self.synthetic_stop_daemon is None
             and config.synthetic_stops.enabled
-            and not arm_gate.current_status().armed
+            and not (arm_status.armed or arm_status.close_only)
         ):
             # Protection daemons place and cancel orders. While disarmed they do
-            # not start; arm the node, then restart it to start them.
+            # not start. Disarmed is a normal state, so /health stays ok: the
+            # detail "disarmed" (with "enabled": true) reports it, and
+            # nautilus_health_alert.py alerts on it. Arm the node, then restart
+            # it to start them. Past the arm record's expiry (close-only) they
+            # still start: closes and cancels pass.
             self.state.synthetic_stops_required = False
             self.state.synthetic_stops_detail = "disarmed"
         elif self.synthetic_stop_daemon is None and config.synthetic_stops.enabled:
@@ -1397,7 +1409,10 @@ class PrototypeRunner:
         """Log one event (file + Postgres) each time the arm state changes."""
 
         current = arm_health_block()
-        key = {k: current.get(k) for k in ("armed", "detail", "image_version", "armed_at")}
+        key = {
+            k: current.get(k)
+            for k in ("armed", "detail", "image_version", "armed_at", "expires_at", "close_only")
+        }
         previous = self.last_arm_state
         if previous != key:
             self.last_arm_state = key
@@ -1513,6 +1528,11 @@ class PrototypeRunner:
             )
             temporary.replace(self.kill_switch_path)
         try:
+            # Observe at once: the node void mark keeps the arm record void.
+            arm_gate.current_observe()
+        except Exception:
+            pass
+        try:
             self.log_event(
                 {
                     "event": "synthetic_stop_watchdog_failed",
@@ -1587,6 +1607,9 @@ class PrototypeRunner:
         self,
     ) -> tuple[threading.Event, threading.Thread] | None:
         if self.synthetic_stop_daemon is None:
+            # Disarmed at start: the daemon is not built, protection is not
+            # required and /health stays ok with the detail "disarmed"; the
+            # runner still starts so the owner can arm it.
             if self.state.synthetic_stops_required:
                 raise SafetyError("required synthetic-stop daemon is unavailable")
             return None
@@ -1771,6 +1794,29 @@ class PrototypeRunner:
                 raise synthetic_stop_failure
 
 
+STARTUP_VERIFY_ATTEMPTS = 3
+STARTUP_VERIFY_PAUSE_SECONDS = 1.0
+
+
+def observe_arm_at_start(
+    gate: arm_gate.ArmGate, sleep: Callable[[float], None] = time.sleep
+) -> arm_gate.ArmStatus:
+    """Observe the arm state once at start; retry a signature check that could not run.
+
+    The observation raises the node void mark for a record of another image
+    version or under the kill switch, so a rollback never revives an old record.
+    """
+
+    status = gate.observe()
+    for _attempt in range(1, STARTUP_VERIFY_ATTEMPTS):
+        if status.detail != arm_gate.DETAIL_SIGNATURE_UNCHECKED:
+            break
+        sleep(STARTUP_VERIFY_PAUSE_SECONDS)
+        gate.retry_verify_now()
+        status = gate.observe()
+    return status
+
+
 def resolve_config_path() -> Path:
     configured = Path(os.getenv("NAUTILUS_CONFIG", "nautilus/config/paper.yaml"))
     if configured.exists():
@@ -1782,8 +1828,8 @@ def resolve_config_path() -> Path:
 def main() -> int:
     try:
         gate = arm_gate.gate_from_env()
-        arm_gate.invalidate_stale_record(gate)
         arm_gate.configure(gate)
+        observe_arm_at_start(gate)
         config = apply_env_overrides(load_config(resolve_config_path()))
         runner = PrototypeRunner(config)
     except Exception as exc:

@@ -377,9 +377,6 @@ export const RUNTIME_JSON_READERS: Readonly<Record<string, readonly string[]>> =
       "/var/lib/vertex-nautilus-health-alert/state.json",
       "data/nautilus/health.json",
     ],
-    "infra/quant-vps/exec-node/runtime/scripts/nautilus-arm.sh": [
-      "/opt/vertex-exec-node/data/nautilus/arm-audit.jsonl",
-    ],
     "infra/quant-vps/exec-node/runtime/scripts/request-ibkr-2fa-until-ready.sh":
       ["data/nautilus/health.json"],
     "infra/quant-vps/filesystem.ts": [

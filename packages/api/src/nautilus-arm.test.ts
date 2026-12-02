@@ -378,6 +378,42 @@ describe("nautilusArm.status", () => {
     return expect(down.badge).toBe("down");
   });
 
+  it("accepts the new arm details", async () => {
+    for (const detail of [
+      "arm_record_expired",
+      "arm_record_voided",
+      "void_mark_unreadable",
+      "arm_signature_unchecked",
+      "gate_not_configured",
+    ]) {
+      routes.status = () =>
+        json(upstreamStatus({ arm: { ...armState(false), detail } }));
+      const status = await clientFor().nautilusArm.status({});
+      expect(status.arm?.detail).toBe(detail);
+    }
+  });
+
+  it("accepts expiresAt, closeOnly and their absence", async () => {
+    const signed = {
+      ...armState(true),
+      closeOnly: false,
+      expiresAt: "2026-11-06T14:59:00Z",
+    };
+    routes.status = () => json(upstreamStatus({ arm: signed }));
+    expect((await clientFor().nautilusArm.status({})).arm).toEqual(signed);
+    const expired = {
+      ...armState(false),
+      closeOnly: true,
+      detail: "arm_record_expired",
+      expiresAt: null,
+    };
+    routes.status = () => json(upstreamStatus({ arm: expired }));
+    expect((await clientFor().nautilusArm.status({})).arm).toEqual(expired);
+    routes.status = () => json(upstreamStatus({ arm: armState(true) }));
+    const legacy = await clientFor().nautilusArm.status({});
+    return expect(legacy.arm).not.toHaveProperty("expiresAt");
+  });
+
   it("passes a docker-unreadable node with since and lastKnown through", async () => {
     const container = {
       health: null,
@@ -677,6 +713,34 @@ describe("nautilusArm.arm", () => {
     routes.arm = () => {
       throw new Error("refused");
     };
+    return expectCode(arm(), "UNAVAILABLE", 503);
+  });
+
+  it("maps the new signer refusals", async () => {
+    const texts: Record<string, string> = {
+      invalid_image_version:
+        "The image version is not valid; reload the status and try again",
+      key_missing:
+        "The trading host has no arm signing key yet; nothing was changed",
+      void_mark_ahead:
+        "A void mark is a few seconds ahead of the host clock; try again in a few seconds",
+      void_mark_unreadable:
+        "A void mark on the trading host cannot be read; disarm once, then arm again",
+    };
+    for (const [code, message] of Object.entries(texts)) {
+      routes.arm = () => json({ detail: "x", error: code }, 409);
+      const error = await expectCode(arm(), "CONFLICT", 409);
+      expect(error).toMatchObject({ message });
+    }
+  });
+
+  it("maps arm_unconfirmed to an upstream error", async () => {
+    routes.arm = () => json({ error: "arm_unconfirmed" }, 502);
+    const error = await expectCode(arm(), "UPSTREAM_ERROR", 502);
+    expect((error as Error).message).toMatch(
+      /^The arm record was written, but the node did not confirm it; check the status/
+    );
+    routes.arm = () => json({ error: "cli_failed" }, 502);
     return expectCode(arm(), "UNAVAILABLE", 503);
   });
 

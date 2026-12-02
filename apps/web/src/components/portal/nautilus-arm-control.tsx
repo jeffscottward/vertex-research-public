@@ -322,9 +322,10 @@ export const NautilusArmPanel = ({
             id="nautilus-arm-body"
           >
             <p>
-              When armed, the node may submit live orders to IBKR. It stays
-              armed until you disarm it, the kill switch is set, or the image
-              version changes. Image version:{" "}
+              When armed, the node may submit live orders to IBKR. The arm lasts
+              7 days; after that, only cancels and orders that close or reduce a
+              position pass. It ends earlier if you disarm it, the kill switch
+              is set, or the image version changes. Image version:{" "}
               {imageVersion ?? "not reported by the node"}.
             </p>
             <blockquote

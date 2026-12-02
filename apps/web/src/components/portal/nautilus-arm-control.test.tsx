@@ -343,6 +343,60 @@ describe("nautilusArmView", () => {
     ).toContain("Armed by operator at 2026-10-30T14:59:00Z");
   });
 
+  it("shows armed until", () => {
+    const view = nautilusArmView(
+      status({
+        arm: { ...ARMED, closeOnly: false, expiresAt: "2026-11-06T14:59:00Z" },
+        badge: "running-armed",
+      })
+    );
+    expect(view.detail).toBe(
+      `Armed by operator at 2026-10-30T14:59:00Z · armed until 2026-11-06T14:59:00Z: ${REASON}`
+    );
+  });
+
+  it("keeps today's text without expiresAt", () => {
+    for (const expiresAt of [undefined, null])
+      expect(
+        nautilusArmView(
+          status({ arm: { ...ARMED, expiresAt }, badge: "running-armed" })
+        ).detail
+      ).toBe(`Armed by operator at 2026-10-30T14:59:00Z: ${REASON}`);
+  });
+
+  it("shows a hint for each new detail", () => {
+    const hints = {
+      arm_record_expired:
+        "The 7-day arm ended. Cancels and orders that close or reduce a position still pass; arm again to trade.",
+      arm_record_voided:
+        "A kill switch or a disarm ended this arm; arm again to trade.",
+      arm_signature_unchecked:
+        "The node could not check the arm signature, so it stays disarmed.",
+      gate_not_configured:
+        "The node's arm gate is not configured, so it stays disarmed; check the node image.",
+      void_mark_unreadable:
+        "A void mark on the trading host cannot be read; disarm once, then arm again.",
+    } as const;
+    for (const [detail, hint] of Object.entries(hints))
+      expect(
+        nautilusArmView(
+          status({
+            arm: armState({ detail: detail as keyof typeof hints }),
+          })
+        ).arm
+      ).toEqual({ enabled: true, hint });
+  });
+
+  it("the arm dialog says the arm lasts 7 days and what passes after", async () => {
+    await mount(monitor(gatewayOf(status())));
+    await run(() => armButton()?.click());
+    const text = dialog()?.textContent ?? "";
+    expect(text).toContain("The arm lasts 7 days;");
+    expect(text).toContain(
+      "only cancels and orders that close or reduce a position pass"
+    );
+  });
+
   it("sends the node's exact image version as the arm payload", async () => {
     const version = "2.0.0-rc.1+build.7";
     const gateway = gatewayOf(
@@ -749,6 +803,37 @@ describe("nautilus arm client", () => {
       reason: REASON,
       statement: NAUTILUS_ARM_STATEMENT,
     });
+  });
+
+  it("keeps Disarm reachable for closeOnly and void_mark_unreadable states", () => {
+    const expiredView = nautilusArmView(
+      status({
+        arm: armState({
+          armed: false,
+          closeOnly: true,
+          detail: "arm_record_expired",
+        }),
+      })
+    );
+    expect(expiredView.disarm).toBe(true);
+    const unreadableView = nautilusArmView(
+      status({
+        arm: armState({
+          armed: false,
+          detail: "void_mark_unreadable",
+        }),
+      })
+    );
+    expect(unreadableView.disarm).toBe(true);
+    const plainDisarmedView = nautilusArmView(
+      status({
+        arm: armState({
+          armed: false,
+          detail: "no_arm_record",
+        }),
+      })
+    );
+    expect(plainDisarmedView.disarm).toBe(false);
   });
 
   it("creates the browser client lazily on the page origin", async () => {

@@ -1,6 +1,6 @@
 """qc-ports options runner commands on the public data (research only).
 
-    python -m strategies.qc_ports smoke [--symbol SPY] [--start 2007-01-01] [--nautilus]
+    python -m strategies.qc_ports smoke [--symbol SPY] [--start 2007-01-01] [--nautilus] [--lean]
     python -m strategies.qc_ports study --ran 2026-11-08 [--no-nautilus] [--report]
     python -m strategies.qc_ports audit
     python -m strategies.qc_ports definitions
@@ -48,7 +48,7 @@ def monthly_events(symbol: str, dates, start: str) -> list[SignalEvent]:
             if dates[index] >= start and dates[index][:7] != dates[index + 1][:7]]
 
 
-def smoke(symbol: str, start: str, nautilus: bool, root=None) -> dict:
+def smoke(symbol: str, start: str, nautilus: bool, root=None, *, lean: bool = False) -> dict:
     market = load_market(symbol, root)
     events = monthly_events(symbol, market.dates, start)
     book = build_book(events, SMOKE_OPTIONS, {symbol: market})
@@ -65,6 +65,15 @@ def smoke(symbol: str, start: str, nautilus: bool, root=None) -> dict:
                                           for a, b in zip(result.equity, other.equity, strict=True))
         report["nautilusTradesMatch"] = [(t["id"], t["contracts"]) for t in result.trades] == [
             (t["id"], t["contracts"]) for t in other.trades]
+    if lean:
+        from .lean_runner import compare_results, run_lean
+
+        lean_result = run_lean(book.trades, dates=dates)
+        comp = compare_results(result, lean_result)
+        report["leanEngine"] = lean_result.engine
+        report["leanMaxRelGap"] = comp.max_equity_rel_gap
+        report["leanTradesMatch"] = comp.trades_match
+        report["leanPassed"] = comp.passed
     return report
 
 
@@ -75,6 +84,7 @@ def main(argv=None) -> int:
     run.add_argument("--symbol", default="SPY")
     run.add_argument("--start", default="2007-01-01")
     run.add_argument("--nautilus", action="store_true")
+    run.add_argument("--lean", action="store_true", help="also verify parity with external QuantConnect Lean")
     study_parser = sub.add_parser("study", help="the 32 pre-registered runs; one JSON document per idea")
     study_parser.add_argument("--ran", required=True, help="run date, YYYY-MM-DD")
     study_parser.add_argument("--no-nautilus", action="store_true", help="skip the Nautilus parity run")
@@ -102,7 +112,7 @@ def main(argv=None) -> int:
         return 0
     if args.command == "study":
         return _study(args.ran, not args.no_nautilus, args.report)
-    report = smoke(args.symbol, args.start, args.nautilus)
+    report = smoke(args.symbol, args.start, args.nautilus, lean=args.lean)
     json.dump(report, sys.stdout, indent=2)
     sys.stdout.write("\n")
     return 0

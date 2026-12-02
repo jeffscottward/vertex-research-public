@@ -210,19 +210,31 @@ export const nodeBadge = (
   return "unknown";
 };
 
-// Bridge and node refusals (HTTP 409) -> operator text.
+// Bridge, host arm signer and node refusals (HTTP 409) -> operator text.
 const REFUSALS: Readonly<Record<string, string>> = {
   busy: "Another arm or disarm is running; try again in a few seconds",
   invalid_actor: "The node refused the operator id",
+  invalid_image_version:
+    "The image version is not valid; reload the status and try again",
   invalid_reason: "The node refused the reason",
+  key_missing:
+    "The trading host has no arm signing key yet; nothing was changed",
   kill_switch_active: "The kill switch is active; the node cannot be armed",
   node_unreadable:
     "The node container is not readable (docker error or more than one node container); nothing was changed",
   not_running: "The Nautilus node is not running",
   version_mismatch:
     "The running image version changed; reload the status and try again",
+  void_mark_ahead:
+    "A void mark is a few seconds ahead of the host clock; try again in a few seconds",
+  void_mark_unreadable:
+    "A void mark on the trading host cannot be read; disarm once, then arm again",
+  // Kept for a bridge that still runs the node arm CLI for arm.
   write_failed: "The node could not write the arm record",
 };
+
+const ARM_UNCONFIRMED =
+  "The arm record was written, but the node did not confirm it; check the status";
 
 const refusalOf = (reply: Reply): NautilusArmError => {
   const error =
@@ -232,6 +244,8 @@ const refusalOf = (reply: Reply): NautilusArmError => {
   const text = typeof error === "string" ? REFUSALS[error] : undefined;
   if (reply.status === 409 && text !== undefined)
     return new NautilusArmError("CONFLICT", text);
+  if (reply.status === 502 && error === "arm_unconfirmed")
+    return new NautilusArmError("UPSTREAM_ERROR", ARM_UNCONFIRMED);
   return new NautilusArmError(
     [502, 503, 504].includes(reply.status) ? "UNAVAILABLE" : "UPSTREAM_ERROR",
     `Nautilus bridge answered HTTP ${reply.status} at ${utcClock(now(), now())}`

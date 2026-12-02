@@ -18,7 +18,7 @@ Approve on an approved entry draft sends that exact order to IBKR as one combo l
 - `V3_NOT_ON_LIVE_PATH` unless the order gateway is the order bridge and its account reports `gates.orderPolicy: "options_only_defined_risk_v3"`. The simulated gateway and an older bridge never report it (owner 2026-11-12, card vertex-golive-exec-intake).
 - `ENGINE_DISARMED` unless the node badge is exactly `running-armed`; the order must be the exact approved order, inside the caps of the approved plan the draft belongs to (`limits.openRiskCapPct` total, `nameRiskCapPct` per name, `positionRiskPct` per position), and not sent before.
 
-The order bridge (market-watch-bot `market_watch/vertexbridge.py`) then runs the exec node's own `arm_gate` on the opening: engine order policy v3 (`preview_order`) on the node's account snapshot, close reservations and open-risk ledger, and the node ARM record (`ArmGate.status()`), once at the check and again right before the order run. A refusal returns `state: "engine_refused"` and nothing reaches IBKR.
+The order bridge (market-watch-bot `market_watch/vertexbridge.py`) then runs the exec node's own `arm_gate` on the opening: engine order policy v3 (`preview_order`) on the node's account snapshot, close reservations and open-risk ledger, and the node ARM record (`ArmGate.status()`: the signed arm record in `/opt/vertex-exec-node/arm/` with its void marks, so the bridge needs the `arm/` and `arm-state/` paths), once at the check and again right before the order run. A refusal returns `state: "engine_refused"` and nothing reaches IBKR.
 
 ### Once only, also across web processes
 
