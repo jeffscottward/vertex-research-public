@@ -18,6 +18,7 @@ tests/test_omp_claude.py
 tests/test_tradingagents_cli.py
 tests/test_hedgefund_committee.py
 providers/tests/test_financialdatasets_cli.py
+providers/tests/test_adanos.py
 ../execution/tests/test_adapters.py
 ../execution/tests/test_batch_owner.py
 ../execution/tests/test_corporate_actions.py
