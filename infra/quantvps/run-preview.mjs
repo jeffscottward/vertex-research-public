@@ -20,11 +20,9 @@
 //
 // Database: before `vite preview` starts, the runner waits up to 120 s for
 // PostgreSQL to answer a query, and it refuses to start when the login role
-// is a superuser, owns the database or any object in it, can create roles or
-// databases, bypasses row security, or is a member of another role. The web
-// app logs in as the least-privilege role vertex_web. Only the legacy root unit
-// (the old tree, the rollback route) may still log in as the owner vertex_research,
-// with a VERTEX_WEB_DATABASE_ROLE_WARNING line.
+// is not the least-privilege role vertex_web, or when it is a superuser, owns
+// the database or any object in it, can create roles or databases, bypasses
+// row security, or is a member of another role.
 //
 // Logs: stdout only (journald keeps them). There is no log file.
 //
@@ -52,7 +50,6 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const directory = join(root, "private/basic-app-named");
 const web = join(root, "apps/web");
 const WEB_ROLE = "vertex_web";
-const OWNER_ROLE = "vertex_research";
 const DATABASE_ENDPOINT = "127.0.0.1:5433";
 const DATABASE_WAIT_MS = Number(
   process.env.VERTEX_WEB_DATABASE_WAIT_MS ?? "120000"
@@ -132,15 +129,11 @@ try {
   // The URL holds the password; never let the parse error print it.
   throw new Error("Unexpected local database binding.");
 }
-// The service user vertex-web must log in as vertex_web. The legacy root unit (the old tree
-// in the home folder, kept as the rollback route until it is removed) still logs in as the
-// database owner; it starts with a warning instead of a refusal.
-const legacyOwnerLogin =
-  process.getuid() === 0 && databaseUrl.username === OWNER_ROLE;
+// The runner always requires the least-privilege web login role vertex_web.
 if (
   `${databaseUrl.hostname}:${databaseUrl.port}` !== DATABASE_ENDPOINT ||
   databaseUrl.pathname !== "/vertex_research_development" ||
-  !(databaseUrl.username === WEB_ROLE || legacyOwnerLogin) ||
+  databaseUrl.username !== WEB_ROLE ||
   databaseUrl.search !== ""
 ) {
   throw new Error("Unexpected local database binding.");
@@ -242,11 +235,7 @@ const checkDatabaseRole = async () => {
               name === "matches" ? value !== true : value !== false
             )
             .map(([name]) => (name === "matches" ? "not_web_role" : name));
-    if (reasons.length > 0 && legacyOwnerLogin) {
-      emit(
-        `VERTEX_WEB_DATABASE_ROLE_WARNING legacy root unit logs in as ${OWNER_ROLE}: ${reasons.join(",")}`
-      );
-    } else if (reasons.length > 0) {
+    if (reasons.length > 0) {
       emit(`VERTEX_WEB_DATABASE_ROLE_REFUSED ${reasons.join(",")}`);
       throw new Error("The database login role is not least-privilege.");
     }
