@@ -526,6 +526,11 @@ export const MonteCarloOverview = ({
             label="Median max DD (bootstrap)"
             value={pct(mc.bootstrap.maxDrawdown.p50)}
           />
+          <Stat
+            help="99th-percentile drawdown severity across both methods (only 1% of simulated paths are deeper)."
+            label="MC p99 max DD (worst method)"
+            value={pct(mc.worst.drawdownP99)}
+          />
           <WorstRunStats monteCarlo={mc} />
         </StatGrid>
       )}
@@ -533,10 +538,129 @@ export const MonteCarloOverview = ({
   );
 };
 
+type QuitRules = NonNullable<Analytics["quitRules"]>;
+type QuitRuleItem = QuitRules["checklist"][number];
+
+const QUIT_ACTION_LABELS: Readonly<Record<QuitRuleItem["action"], string>> = {
+  halt_and_retire: "Halt & retire",
+  reject_before_live: "Reject before live",
+  review_and_reduce: "Review & reduce",
+};
+
+const formatQuitThreshold = (
+  value: number | null,
+  unit: QuitRuleItem["unit"]
+): string => {
+  if (value === null) return "—";
+  if (unit === "fraction") return pct(value);
+  if (unit === "probability") return pct(value, 1);
+  if (unit === "ms") return duration(value);
+  return `${value} ${unit}`;
+};
+
+const QuitRulesSection = ({
+  quitRules,
+}: {
+  readonly quitRules: Analytics["quitRules"];
+}) =>
+  quitRules === null ? null : (
+    <section
+      aria-labelledby="backtest-quit-rules-heading"
+      className="space-y-2"
+    >
+      <SectionTitle
+        help={`Derived from ${quitRules.paths} Monte Carlo paths (seed ${quitRules.seed}) and realized drawdowns. Advisory research pre-commitment only; never arms, sizes or halts live execution.`}
+        id="backtest-quit-rules-heading"
+      >
+        Pre-committed quit rules (advisory)
+      </SectionTitle>
+      <p className="text-muted-foreground text-xs">
+        Research-only pre-commitment thresholds frozen before live trading;
+        never modifies live orders, risk caps or execution units.
+      </p>
+      <div className="overflow-x-auto">
+        <Table
+          className="w-full text-xs"
+          containerClassName="overflow-visible"
+          data-quit-rules=""
+        >
+          <TableHeader>
+            <TableRow className="border-border border-b text-left text-muted-foreground">
+              <TableHead
+                className={cn("text-muted-foreground", headCell)}
+                scope="col"
+              >
+                Rule
+              </TableHead>
+              <TableHead
+                className={cn("text-muted-foreground", headCell)}
+                scope="col"
+              >
+                Basis
+              </TableHead>
+              <TableHead
+                className={`text-muted-foreground ${headCell} text-right`}
+                scope="col"
+              >
+                Warning
+              </TableHead>
+              <TableHead
+                className={`text-muted-foreground ${headCell} text-right`}
+                scope="col"
+              >
+                Quit
+              </TableHead>
+              <TableHead
+                className={cn("text-muted-foreground", headCell)}
+                scope="col"
+              >
+                Action
+              </TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {quitRules.checklist.map((item) => (
+              <TableRow className="border-border border-b" key={item.id}>
+                <TableHead
+                  className={cn("h-auto whitespace-normal", headCell)}
+                  scope="row"
+                >
+                  {item.label}
+                </TableHead>
+                <TableCell className={cn("whitespace-normal", cell)}>
+                  {item.basis}
+                </TableCell>
+                <TableCell className={cn("whitespace-normal", numCell)}>
+                  {formatQuitThreshold(item.warningThreshold, item.unit)}
+                </TableCell>
+                <TableCell
+                  className={cn(
+                    "whitespace-normal",
+                    numCell,
+                    item.id === "risk_of_ruin" && quitRules.riskOfRuin.exceeded
+                      ? "text-destructive"
+                      : ""
+                  )}
+                >
+                  {formatQuitThreshold(item.quitThreshold, item.unit)}
+                </TableCell>
+                <TableCell className={cn("whitespace-normal", cell)}>
+                  {QUIT_ACTION_LABELS[item.action]}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+    </section>
+  );
+
 export const RiskPanel = ({ analytics }: { readonly analytics: Analytics }) => {
   const [mode, setMode] = useState<"reshuffle" | "bootstrap">("bootstrap");
   const run = analytics.monteCarlo?.[mode] ?? null;
   const trades = analytics.trades;
+  const stepUnit =
+    analytics.monteCarlo?.pnlSource === "trades" ? "trades" : "bars";
   return (
     <div className="space-y-5">
       <StatGrid label="Risk statistics">
@@ -547,6 +671,11 @@ export const RiskPanel = ({ analytics }: { readonly analytics: Analytics }) => {
         />
         <Stat label="Payoff ratio" value={num(trades?.payoffRatio)} />
         <Stat label="Expectancy" value={signed(trades?.expectancy)} />
+        <Stat
+          help="Root-mean-square drawdown from running peak across all equity observations (Martin & McCann)."
+          label="Ulcer Index"
+          value={pct(analytics.drawdowns?.ulcerIndex)}
+        />
         <Stat
           label="Risk of ruin"
           value={run === null ? MONTE_CARLO_MISSING : pct(run.riskOfRuin, 1)}
@@ -561,6 +690,20 @@ export const RiskPanel = ({ analytics }: { readonly analytics: Analytics }) => {
         <Stat
           label="Median max DD (sim)"
           value={run === null ? MONTE_CARLO_MISSING : pct(run.maxDrawdown.p50)}
+        />
+        <Stat
+          help="99th-percentile drawdown severity for the selected simulation method (only 1% of paths are deeper)."
+          label="MC p99 max DD (sim)"
+          value={run === null ? MONTE_CARLO_MISSING : pct(run.drawdownP99)}
+        />
+        <Stat
+          help="99th-percentile longest underwater streak across simulated paths."
+          label="Underwater p99 (sim)"
+          value={
+            run === null
+              ? MONTE_CARLO_MISSING
+              : `${Math.ceil(run.maxUnderwaterSteps.p99)} ${stepUnit}`
+          }
         />
         <WorstRunStats monteCarlo={analytics.monteCarlo} />
       </StatGrid>
@@ -654,6 +797,7 @@ export const RiskPanel = ({ analytics }: { readonly analytics: Analytics }) => {
           </div>
         )}
       </section>
+      <QuitRulesSection quitRules={analytics.quitRules} />
       <section
         aria-labelledby="backtest-bootstrap-heading"
         className="space-y-2"
@@ -947,11 +1091,25 @@ export const PeriodsPanel = ({
         ) : (
           <>
             <p className="font-mono text-muted-foreground text-xs">
-              {drawdowns.count} periods · longest underwater{" "}
+              {drawdowns.count} periods · Ulcer Index{" "}
+              {pct(drawdowns.ulcerIndex)} · longest underwater{" "}
               {duration(drawdowns.longestUnderwaterMs)} · avg recovery{" "}
               {duration(drawdowns.avgRecoveryMs)}
               {drawdowns.ongoing ? " · ongoing at end" : ""}
             </p>
+            {drawdowns.underwaterMsPercentiles === null ? null : (
+              <p
+                className="font-mono text-muted-foreground text-xs"
+                data-underwater-percentiles=""
+              >
+                Underwater percentiles: p50{" "}
+                {duration(drawdowns.underwaterMsPercentiles.p50)} · p75{" "}
+                {duration(drawdowns.underwaterMsPercentiles.p75)} · p90{" "}
+                {duration(drawdowns.underwaterMsPercentiles.p90)} · p95{" "}
+                {duration(drawdowns.underwaterMsPercentiles.p95)} · p99{" "}
+                {duration(drawdowns.underwaterMsPercentiles.p99)}
+              </p>
+            )}
             <div className="overflow-x-auto">
               <Table
                 containerClassName="overflow-visible"

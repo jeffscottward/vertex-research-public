@@ -3,15 +3,19 @@ import type { BacktestGetOutput } from "@darkfactory/api";
 import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-// Test-only relative import: the rating replay runs server-side and stays out of the browser bundle.
+// Test-only relative imports: server-side analytics stay out of the browser bundle.
 import { evaluateAgentRatings } from "../../../../../packages/api/src/agent-rating-placebo.ts";
+import { computeBacktestAnalytics } from "../../../../../packages/api/src/backtest-analytics.ts";
 
 import {
   MONTE_CARLO_MISSING,
   BACKTEST_TABS,
   backtestTabsFor,
+  MonteCarloOverview,
   ordinal,
+  PeriodsPanel,
   PlaceboPanel,
+  RiskPanel,
 } from "./backtest-analytics-panels.tsx";
 
 type RatingEvaluation = NonNullable<
@@ -203,5 +207,114 @@ describe("placebo panel", () => {
       container.querySelectorAll("[data-placebo-band] tbody tr")
     ).toHaveLength(0);
     expect(chart).toHaveBeenLastCalledWith([]);
+  });
+});
+
+describe("MC p99, Ulcer Index, underwater percentiles and pre-committed quit rules UI", () => {
+  const analytics = computeBacktestAnalytics({
+    id: "bt-ui-quit-rules",
+    initialCapital: 10_000,
+    equity: [
+      { t: "2024-01-01", equity: 10_000 },
+      { t: "2024-01-02", equity: 10_500 },
+      { t: "2024-01-03", equity: 9800 },
+      { t: "2024-01-04", equity: 10_100 },
+      { t: "2024-01-05", equity: 10_600 },
+      { t: "2024-01-06", equity: 10_200 },
+      { t: "2024-01-08", equity: 10_900 },
+    ],
+    trades: [
+      {
+        entry_t: "2024-01-01T14:30:00Z",
+        exit_t: "2024-01-02T14:30:00Z",
+        side: "long",
+        pnl: 500,
+      },
+      {
+        entry_t: "2024-01-02T14:30:00Z",
+        exit_t: "2024-01-03T14:30:00Z",
+        side: "long",
+        pnl: -700,
+      },
+      {
+        entry_t: "2024-01-03T14:30:00Z",
+        exit_t: "2024-01-05T14:30:00Z",
+        side: "long",
+        pnl: 800,
+      },
+      {
+        entry_t: "2024-01-05T14:30:00Z",
+        exit_t: "2024-01-06T14:30:00Z",
+        side: "short",
+        pnl: -400,
+      },
+      {
+        entry_t: "2024-01-06T14:30:00Z",
+        exit_t: "2024-01-08T14:30:00Z",
+        side: "long",
+        pnl: 700,
+      },
+    ],
+  });
+
+  it("shows MC p99 max DD on MonteCarloOverview", () => {
+    const container = render(<MonteCarloOverview analytics={analytics} />);
+    expect(container.textContent).toContain("MC p99 max DD (worst method)");
+  });
+
+  it("shows Ulcer Index, MC p99, underwater p99 and advisory quit rules table on RiskPanel", () => {
+    const container = render(<RiskPanel analytics={analytics} />);
+    expect(container.textContent).toContain("Ulcer Index");
+    expect(container.textContent).toContain("MC p99 max DD (sim)");
+    expect(container.textContent).toContain("Underwater p99 (sim)");
+    expect(container.textContent).toContain(
+      "Pre-committed quit rules (advisory)"
+    );
+    const rows = container.querySelectorAll("[data-quit-rules] tbody tr");
+    expect(rows).toHaveLength(5);
+    expect(container.textContent).toContain("Halt & retire");
+    expect(container.textContent).toContain("Review & reduce");
+    expect(container.textContent).toContain("Reject before live");
+  });
+
+  it("highlights an exceeded pre-live risk-of-ruin gate and renders bar units on equity-only MC", () => {
+    const risky = computeBacktestAnalytics({
+      id: "bt-ui-ruin",
+      initialCapital: 1000,
+      equity: [
+        { t: "2024-01-01", equity: 1000 },
+        { t: "2024-01-02", equity: 400 },
+        { t: "2024-01-03", equity: 500 },
+        { t: "2024-01-04", equity: 200 },
+      ],
+      trades: [],
+    });
+    expect(risky.quitRules?.riskOfRuin.exceeded).toBe(true);
+    const container = render(<RiskPanel analytics={risky} />);
+    expect(container.textContent).toContain("bars");
+    expect(
+      container.querySelector("[data-quit-rules] .text-destructive")
+    ).not.toBeNull();
+  });
+
+  it("handles missing Monte Carlo and quit rules cleanly in RiskPanel", () => {
+    const empty = computeBacktestAnalytics({
+      id: "bt-ui-empty",
+      equity: [],
+      trades: [],
+    });
+    const container = render(<RiskPanel analytics={empty} />);
+    expect(container.querySelector("[data-quit-rules]")).toBeNull();
+    expect(container.textContent).toContain(MONTE_CARLO_MISSING);
+  });
+
+  it("shows Ulcer Index and underwater duration percentiles on PeriodsPanel", () => {
+    const container = render(<PeriodsPanel analytics={analytics} />);
+    expect(container.textContent).toContain("Ulcer Index");
+    const pctLine = container.querySelector("[data-underwater-percentiles]");
+    expect(pctLine).not.toBeNull();
+    expect(pctLine?.textContent).toContain("p50");
+    expect(pctLine?.textContent).toContain("p95");
+    expect(pctLine?.textContent).toContain("p99");
   });
 });
