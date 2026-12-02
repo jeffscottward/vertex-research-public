@@ -11,6 +11,7 @@ import inspect
 import json
 import os
 import socket
+from dataclasses import replace
 from datetime import UTC, date, datetime
 
 import pytest
@@ -36,7 +37,7 @@ from backtesting.hftbacktest_backend import (
     HftBacktestFillModel,
     HftBacktestSimulationEngine,
 )
-from backtesting.l2_feed import BookEvent, CME_FUTURES_SPECS, L2_FEED_FORMAT, L2Feed
+from backtesting.l2_feed import BookEvent, CME_FUTURES_SPECS, L2_FEED_FORMAT, L2DataGapError, L2Feed
 from backtesting.lineage import (
     ASSUMPTION_KINDS,
     LEAKAGE_KINDS,
@@ -51,8 +52,14 @@ from backtesting.lineage import (
     TrialRegistry,
     WalkForwardFold,
 )
-from backtesting.planner import BacktestPlanner, BacktestRequest, DatasetInput, EngineDescriptor
-from backtesting.ports import PublicBoundary, ResourceBudget
+from backtesting.planner import (
+    BacktestPlanner,
+    BacktestRequest,
+    DatasetInput,
+    EngineDescriptor,
+    SimulationRequest,
+)
+from backtesting.ports import PortUnavailable, PublicBoundary, ResourceBudget
 from strategies.noise_band import FuturesTrade
 from strategies.order_flow_amt.rules import Trade as AmtTrade
 
@@ -318,6 +325,16 @@ class _SyntheticCodec:
         return hashlib.sha256(self.encode(value)).hexdigest()
 
 
+class _SpacedCanonicalCodec:
+    """Valid JSON canonical codec with distinct byte representation and SHA-256 digest."""
+
+    def encode(self, value):
+        return json.dumps(value, sort_keys=True, ensure_ascii=False, allow_nan=False, separators=(", ", ": ")).encode()
+
+    def digest(self, value):
+        return hashlib.sha256(self.encode(value)).hexdigest()
+
+
 class _FixtureAuthority:
     def __init__(self, codec: _SyntheticCodec):
         self.codec = codec
@@ -352,10 +369,12 @@ def test_hftbacktest_simulation_engine_through_backtest_planner():
     engine = HftBacktestSimulationEngine(
         instrument=es,
         intents=(FillOrderIntent(1, "buy", "market", "ioc", 1.0, 5000.50, t0 + 1_000_000, tag="entry"),),
+        boundary=boundary,
         latency=RETAIL_IBKR_CME_LATENCY,
     )
     descriptor = engine.describe()
     assert isinstance(descriptor, EngineDescriptor)
+    assert engine.limits_enforced is False
     assert descriptor.simulation_only is True
     assert descriptor.supported_formats == (L2_FEED_FORMAT,)
     assert "latency" in descriptor.modeled_assumptions
@@ -584,18 +603,45 @@ def test_hftbacktest_simulation_engine_through_backtest_planner():
 
     auth.validate = allow_sim_outputs  # type: ignore[method-assign]
 
-    completion = planner.simulate(ready_plan, as_of=as_of)
+    # 3a. Default limits_enforced=False fails closed on sandbox attestation (in-process run)
+    unattested = planner.simulate(ready_plan, as_of=as_of)
+    assert unattested.status == "incomplete"
+    assert unattested.realism_qualified is False
+    assert "sandbox-enforcement-not-qualified" in unattested.reasons
+    assert unattested.execution_authorized is False
+    assert unattested.output is not None
+    assert unattested.output.sandbox.limits_enforced is False
+    econ = json.loads(unattested.output.economics_bytes.decode())
+    assert econ["metricScope"] == "out-of-sample"
+    assert econ["metrics"]["fill_rate"] == "1"
+    assert econ["metrics"]["mean_slippage_ticks"] == "1"
+    assert unattested.output.sandbox.peak_memory_bytes >= len(content_bytes)
+    unattested_ev = json.loads(unattested.output.evidence_bytes[0].decode())
+    assert any("sandbox" in lim.lower() for lim in unattested_ev["limitations"])
+
+    # 3b. Explicit limits_enforced=True (attested by external sandbox host) qualifies realism
+    attested_engine = HftBacktestSimulationEngine(
+        instrument=es,
+        intents=(FillOrderIntent(1, "buy", "market", "ioc", 1.0, 5000.50, t0 + 1_000_000, tag="entry"),),
+        boundary=boundary,
+        latency=RETAIL_IBKR_CME_LATENCY,
+        limits_enforced=True,
+    )
+    assert attested_engine.limits_enforced is True
+    attested_planner = BacktestPlanner(boundary=boundary, engine=attested_engine, citation_review=auth.review)
+    attested_plan = attested_planner.plan(l2_req)
+    assert attested_plan.status == "ready", attested_plan.reasons
+    completion = attested_planner.simulate(attested_plan, as_of=as_of)
     assert completion.status == "unreviewed", completion.reasons
     assert completion.realism_qualified is True
     assert completion.execution_authorized is False
     assert completion.output is not None
-    econ = json.loads(completion.output.economics_bytes.decode())
-    assert econ["metricScope"] == "out-of-sample"
-    assert econ["metrics"]["fill_rate"] == "1"
-    assert econ["metrics"]["mean_slippage_ticks"] == "1"
+    assert completion.output.sandbox.limits_enforced is True
     assert completion.output.sandbox.peak_memory_bytes >= len(content_bytes)
+    attested_ev = json.loads(completion.output.evidence_bytes[0].decode())
+    assert not any("without external sandbox" in lim.lower() for lim in attested_ev["limitations"])
 
-    # 4. Tiny memory budget fails closed in BacktestPlanner because peak_memory_bytes is unclamped
+    # 4. Tiny memory budget fails closed even when limits_enforced=True because peak_memory_bytes is unclamped
     tiny_budget = ResourceBudget(
         maximum_input_bytes=2_000_000,
         maximum_events=10_000,
@@ -615,11 +661,262 @@ def test_hftbacktest_simulation_engine_through_backtest_planner():
         tiny_budget,
         planned_at,
     )
-    tiny_plan = planner.plan(tiny_req)
+    tiny_plan = attested_planner.plan(tiny_req)
     assert tiny_plan.status == "ready"
-    tiny_completion = planner.simulate(tiny_plan, as_of=as_of)
+    tiny_completion = attested_planner.simulate(tiny_plan, as_of=as_of)
     assert tiny_completion.realism_qualified is False
     assert "sandbox-enforcement-not-qualified" in tiny_completion.reasons
+
+
+def _build_ready_l2_plan(
+    *,
+    codec,
+    limits_enforced: bool = True,
+):
+    auth = _FixtureAuthority(codec)
+    boundary = PublicBoundary(validator=auth, codec=codec)
+    es = CME_FUTURES_SPECS["ES"]
+    t0 = int(datetime(2026, 1, 12, 14, 30, tzinfo=UTC).timestamp() * 1_000_000_000)
+    feed = _latency_feed(t0)
+    content_bytes = feed.to_canonical_bytes()
+    content_digest = hashlib.sha256(content_bytes).hexdigest()
+    engine = HftBacktestSimulationEngine(
+        instrument=es,
+        intents=(FillOrderIntent(1, "buy", "market", "ioc", 1.0, 5000.50, t0 + 1_000_000, tag="entry"),),
+        boundary=boundary,
+        latency=RETAIL_IBKR_CME_LATENCY,
+        limits_enforced=limits_enforced,
+    )
+    code_pin = Pin("strategy-es-intraday", "1.0.0", "a" * 64)
+    calendar_pin = Pin("cme-rth", "1.0.0", "c" * 64)
+    source_digest = "d" * 64
+    costs = {
+        "commissionPerUnit": "1",
+        "spreadBps": "1",
+        "slippageBps": "2",
+        "borrowAnnualBps": "0",
+        "impactModel": "hftbacktest-l2-queue",
+        "maximumParticipationBps": "100",
+    }
+    spec = {
+        "schemaVersion": "1.0.0",
+        "strategyId": "es-intraday-fill-check",
+        "version": "1.0.0",
+        "sleeve": "quant",
+        "hypothesis": "Synthetic ES L2 fill-model replay test",
+        "universe": ["ES"],
+        "signalSchedule": {"calendar": "cme-rth", "timezone": "UTC", "interval": "tick"},
+        "entryRules": [{"ruleId": "e1", "featureId": "f1", "operator": "gt", "threshold": "0", "lookbackBars": 1}],
+        "exitRules": [{"ruleId": "x1", "featureId": "f1", "operator": "lte", "threshold": "0", "lookbackBars": 1}],
+        "riskLimits": {"maximumLoss": "1", "maximumNotional": "10", "maximumPositions": 1},
+        "requiredData": [{"kind": "l2-book-events", "maximumAgeMs": 86_400_000, "pointInTimeRequired": True, "entitlementPolicyId": "rights-l2"}],
+        "costModel": costs,
+        "codeDigest": code_pin.digest,
+    }
+    dataset = {
+        "schemaVersion": "1.0.0",
+        "datasetId": "es-l2-matched",
+        "provider": "synthetic",
+        "entitlementPolicyId": "rights-l2",
+        "instrumentUniverse": ["ES"],
+        "startAtInclusive": "2026-01-01T00:00:00Z",
+        "endAtExclusive": "2026-01-20T00:00:00Z",
+        "captureTime": "2026-01-21T00:00:00Z",
+        "dataVintageId": "v1",
+        "dataVintageStatus": "available",
+        "asOfAt": "2026-01-20T00:00:00Z",
+        "adjustmentMethod": "unadjusted",
+        "calendar": calendar_pin.identity,
+        "contentHash": content_digest,
+        "storageRef": "synthetic-memory",
+        "retentionPolicy": "synthetic",
+        "sources": [{"provider": "synthetic", "sourceId": "src-l2-matched", "snapshotId": "snap-l2-matched", "contentHash": source_digest}],
+        "gammaProvenance": None,
+    }
+    evidence = {
+        "schemaVersion": "1.0.0",
+        "evidenceId": "ev-plan",
+        "collectionId": "synthetic",
+        "snapshotId": "snap-l2-matched",
+        "sourceType": "derived-analysis",
+        "sourceUri": "https://example.invalid/synthetic",
+        "sourceIdentity": dataset["sources"][0],
+        "sourceLocator": "synthetic",
+        "attribution": "synthetic fixture",
+        "publishedAt": "2026-01-01T00:00:00Z",
+        "capturedAt": "2026-01-08T00:00:00Z",
+        "contentHash": source_digest,
+        "claim": "Synthetic plan fixture",
+        "method": "Fixture",
+        "limitations": ["Synthetic"],
+        "acceptanceStatus": "accepted",
+        "rightsPolicyId": "rights-l2",
+        "untrustedContent": False,
+    }
+    run = {
+        "schemaVersion": "1.0.0",
+        "runId": "run-es-l2",
+        "strategyVersion": "es-intraday-v1",
+        "datasetManifestIds": ["es-l2-matched"],
+        "seed": 7,
+        "engineVersion": HFTBACKTEST_VERSION,
+        "trainingWindow": {"startAtInclusive": "2026-01-01T00:00:00Z", "endAtExclusive": "2026-01-10T00:00:00Z"},
+        "testWindow": {"startAtInclusive": "2026-01-10T00:00:00Z", "endAtExclusive": "2026-01-20T00:00:00Z"},
+        "benchmark": "ES",
+        "transactionCosts": costs,
+        "slippageModel": "hftbacktest-l2-queue",
+        "resultsRef": None,
+        "leakageChecks": [{"kind": k, "status": "passed", "evidenceId": "ev-plan"} for k in sorted(LEAKAGE_KINDS)],
+        "reviewStatus": "unreviewed",
+        "validationMode": "historical",
+        "forwardSampleCount": 0,
+        "gammaProvenance": None,
+    }
+    descriptor = engine.describe()
+    assumptions = []
+    for kind in sorted(ASSUMPTION_KINDS):
+        if kind in descriptor.modeled_assumptions:
+            assumptions.append(ModelAssumption(kind, "modeled", descriptor.pin, codec.encode({**costs, "policy": kind}), ("ev-plan",)))
+        else:
+            params = (
+                {"borrowAnnualBps": "0", "reason": "futures have no equity borrow"}
+                if kind == "borrow"
+                else {"reason": f"{kind} not applicable"}
+            )
+            assumptions.append(ModelAssumption(kind, "not-applicable", None, codec.encode(params), ("ev-plan",)))
+    manifest_bytes = codec.encode(dataset)
+    lineage = LineageInputs(
+        strategy_version_id="es-intraday-v1",
+        strategy_frozen_at=datetime(2026, 1, 9, tzinfo=UTC),
+        code_pin=code_pin,
+        engine_pin=descriptor.pin,
+        data_pins=(DataPin("es-l2-matched", codec.digest(dataset), content_digest, (source_digest,), calendar_pin, "v1", "ev-plan", ("l2-book-events",)),),
+        point_in_time=(PointInTimeEvidence("ev-plan", "es-l2-matched", "src-l2-matched", source_digest, datetime(2026, 1, 10, tzinfo=UTC), datetime(2026, 1, 10, tzinfo=UTC), datetime(2026, 1, 10, tzinfo=UTC), datetime(2026, 1, 10, tzinfo=UTC), datetime(2026, 1, 10, tzinfo=UTC), "v1"),),
+        assumptions=tuple(assumptions),
+        folds=(WalkForwardFold("f1", TimeWindow(datetime(2026, 1, 1, tzinfo=UTC), datetime(2026, 1, 10, tzinfo=UTC)), TimeWindow(datetime(2026, 1, 10, tzinfo=UTC), datetime(2026, 1, 20, tzinfo=UTC)), datetime(2026, 1, 10, tzinfo=UTC), datetime(2026, 1, 10, tzinfo=UTC), 0, 0, "f" * 64, ("ev-plan",)),),
+        trials=TrialRegistry(("t1",), "t1", "1" * 64, datetime(2026, 1, 9, tzinfo=UTC), "ev-plan"),
+        forward_criteria=ForwardCriteria(datetime(2026, 1, 9, tzinfo=UTC), datetime(2026, 1, 20, tzinfo=UTC), 1, 1, 1, 0, "2" * 64, ("ev-plan",)),
+        incidents=(),
+        citations=("ev-plan",),
+        acceptance_criteria=(AcceptanceCriterion("fill_rate", "gte", "0.5", datetime(2026, 1, 9, tzinfo=UTC), ("ev-plan",)),),
+    )
+    for name, payload in (("StrategySpec", spec), ("DatasetManifest", dataset), ("ResearchEvidence", evidence), ("BacktestRun", run)):
+        auth.allow(name, payload)
+    auth.allow_review(evidence)
+    planner = BacktestPlanner(boundary=boundary, engine=engine, citation_review=auth.review)
+    req = BacktestRequest(
+        codec.encode(spec),
+        codec.encode(run),
+        (DatasetInput(manifest_bytes, content_bytes, L2_FEED_FORMAT, len(feed.events)),),
+        (codec.encode(evidence),),
+        lineage,
+        ResourceBudget(maximum_input_bytes=2_000_000, maximum_events=10_000, maximum_folds=4, maximum_trials=10, maximum_candidates=10),
+        datetime(2026, 1, 22, tzinfo=UTC),
+    )
+    plan = planner.plan(req)
+    assert plan.status == "ready", plan.reasons
+    return plan, planner, engine, boundary, auth, dataset, content_bytes, feed
+
+
+def test_hftbacktest_simulation_engine_uses_injected_boundary_codec():
+    spaced = _SpacedCanonicalCodec()
+    plan, planner, engine, boundary, auth, _, _, _ = _build_ready_l2_plan(codec=spaced, limits_enforced=True)
+
+    orig_validate = auth.validate
+    auth.validate = lambda name, payload, schema_version="1.0.0": (  # type: ignore[method-assign]
+        True if name in ("ResearchEvidence", "BacktestRun") and schema_version == "1.0.0" else orig_validate(name, payload, schema_version)
+    )
+
+    output = engine.simulate(SimulationRequest(plan))
+    assumption_records = [a.record() for a in plan.request.lineage.assumptions]
+    expected_spaced_digest = boundary.internal("internal.Assumptions.v1", assumption_records).digest
+    compact_digest = hashlib.sha256(
+        json.dumps(assumption_records, sort_keys=True, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode()
+    ).hexdigest()
+    assert expected_spaced_digest != compact_digest
+    assert output.assumption_digest == expected_spaced_digest
+
+    completion = planner.simulate(plan, as_of=datetime(2026, 1, 22, 0, 1, tzinfo=UTC))
+    assert completion.status == "unreviewed", completion.reasons
+    assert completion.realism_qualified is True
+
+    # PublicBoundary without codec fails closed with PortUnavailable
+    no_codec_engine = HftBacktestSimulationEngine(
+        instrument=CME_FUTURES_SPECS["ES"],
+        intents=engine._intents,
+        boundary=PublicBoundary(validator=None, codec=None),
+        latency=RETAIL_IBKR_CME_LATENCY,
+        limits_enforced=True,
+    )
+    with pytest.raises(PortUnavailable, match="vertex-canonical-codec"):
+        no_codec_engine.simulate(SimulationRequest(plan))
+
+
+def test_hftbacktest_simulation_engine_multi_dataset_matched_index():
+    codec = _SyntheticCodec()
+    plan, _, engine, boundary, auth, l2_dataset, l2_content_bytes, feed = _build_ready_l2_plan(
+        codec=codec, limits_enforced=True
+    )
+
+    aux_content = b'{"regime":"rth-normal"}'
+    aux_digest = hashlib.sha256(aux_content).hexdigest()
+    aux_dataset = {
+        **l2_dataset,
+        "datasetId": "aux-context-0",
+        "entitlementPolicyId": "rights-aux-0",
+        "contentHash": aux_digest,
+        "sources": [{"provider": "synthetic", "sourceId": "src-aux-0", "snapshotId": "snap-aux-0", "contentHash": "9" * 64}],
+    }
+    auth.allow("DatasetManifest", aux_dataset)
+    aux_artifact = boundary.public("DatasetManifest", aux_dataset)
+    aux_input = DatasetInput(codec.encode(aux_dataset), aux_content, "aux.context.v1", 1)
+    l2_input = plan.request.datasets[0]
+    l2_artifact = plan.datasets[0]
+
+    # Put auxiliary dataset at index 0 and the matched L2 dataset at index 1
+    multi_req = replace(plan.request, datasets=(aux_input, l2_input))
+    multi_plan = replace(plan, request=multi_req, datasets=(aux_artifact, l2_artifact))
+
+    output = engine.simulate(SimulationRequest(multi_plan))
+    assert output.dataset_content_digests == (aux_digest, hashlib.sha256(l2_content_bytes).hexdigest())
+    ev = json.loads(output.evidence_bytes[0].decode())
+    assert ev["snapshotId"] == "snap-l2-matched"
+    assert ev["sourceIdentity"]["sourceId"] == "src-l2-matched"
+    assert ev["rightsPolicyId"] == "rights-l2"
+    assert output.sandbox.input_bytes == len(aux_content) + len(l2_content_bytes)
+
+    # Misaligned plan.datasets vs plan.request.datasets length fails closed
+    misaligned_len = replace(plan, request=multi_req, datasets=(l2_artifact,))
+    with pytest.raises(ValueError, match="aligned"):
+        engine.simulate(SimulationRequest(misaligned_len))
+
+    # Swapped plan.datasets order (manifest contentHash disagrees with matched L2 content_bytes) fails closed
+    swapped_order = replace(plan, request=multi_req, datasets=(l2_artifact, aux_artifact))
+    with pytest.raises(ValueError, match="contentHash"):
+        engine.simulate(SimulationRequest(swapped_order))
+
+    # Multiple L2 datasets fail closed with l2_multiple_feeds_unsupported
+    dup_l2_req = replace(plan.request, datasets=(l2_input, l2_input))
+    dup_l2_plan = replace(plan, request=dup_l2_req, datasets=(l2_artifact, l2_artifact))
+    with pytest.raises(L2DataGapError) as exc_dup:
+        engine.simulate(SimulationRequest(dup_l2_plan))
+    assert exc_dup.value.reasons == ("l2_multiple_feeds_unsupported",)
+
+    # Zero L2 datasets fail closed with l2_feed_missing
+    no_l2_req = replace(plan.request, datasets=(aux_input,))
+    no_l2_plan = replace(plan, request=no_l2_req, datasets=(aux_artifact,))
+    with pytest.raises(L2DataGapError) as exc_none:
+        engine.simulate(SimulationRequest(no_l2_plan))
+    assert exc_none.value.reasons == ("l2_feed_missing",)
+
+    # Empty sources list in matched dataset manifest fails closed
+    empty_sources_ds = {**l2_dataset, "sources": []}
+    auth.allow("DatasetManifest", empty_sources_ds)
+    empty_sources_artifact = boundary.public("DatasetManifest", empty_sources_ds)
+    empty_sources_plan = replace(plan, datasets=(empty_sources_artifact,))
+    with pytest.raises(ValueError, match="sources"):
+        engine.simulate(SimulationRequest(empty_sources_plan))
+
 
 def test_depth_clear_sell_and_both_sides_parity_with_reference():
     es = CME_FUTURES_SPECS["ES"]

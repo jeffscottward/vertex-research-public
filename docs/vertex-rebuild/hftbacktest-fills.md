@@ -38,6 +38,12 @@ Because queue position and latency adverse selection depend on resting depth ahe
 
 Consequently, passing OHLCV bars (`dataset-format-unsupported`) or an empty capture (`dataset-content-unavailable`) fails closed at `BacktestPlanner.plan()` before `simulate()` can ever run. Completed simulations emit canonical exact-decimal metrics and `unreviewed` evidence records with `executionAuthorized = False`.
 
+Hardening invariants on `HftBacktestSimulationEngine`:
+
+- **Required `PublicBoundary`**: `boundary: PublicBoundary` is a required keyword-only argument and seals `internal.Assumptions.v1` strictly through the injected canonical codec with no native `json.dumps` fallback.
+- **Fail-closed sandbox attestation**: `limits_enforced` defaults to `False` (strict `bool`). In-process Python execution does not self-attest OS/container resource or network enforcement, so `BacktestPlanner.simulate()` returns `realism_qualified = False` (`sandbox-enforcement-not-qualified`) until an external sandbox host explicitly attests `limits_enforced=True` and stays within `ResourceBudget` ceilings.
+- **Matched multi-dataset index**: `simulate()` resolves the single `vertex.l2-book-events.v1` dataset by its index in `plan.request.datasets`, verifies alignment and `contentHash` against `plan.datasets[l2_index]`, and attributes `isolation_evidence` (`snapshotId`, `sourceIdentity`, `rightsPolicyId`) to that matched manifest rather than `plan.datasets[0]`.
+
 ## Upstream `hftbacktest` 2.4.4 Characterization
 
 Observed offline against CPython 3.12 (`hftbacktest==2.4.4`, MIT):

@@ -1,0 +1,966 @@
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  viewBox="0 0 1200 660"
+  width="1200"
+  height="660"
+  role="img"
+  aria-labelledby="title desc"
+>
+  <title id="title">
+    HftBacktestSimulationEngine Hardening: Before vs After
+  </title>
+  <desc id="desc">
+    Dark-mode flow diagram comparing HftBacktestSimulationEngine before and
+    after hardening across three boundaries: fail-closed sandbox attestation
+    (limits_enforced default False), matched multi-dataset manifest indexing
+    (plan.datasets[l2_index] with contentHash verification), and required
+    PublicBoundary canonical sealing with no json.dumps fallback.
+  </desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#090d14" />
+      <stop offset="100%" stop-color="#111827" />
+    </linearGradient>
+    <marker
+      id="arrow-red"
+      viewBox="0 0 10 10"
+      refX="8"
+      refY="5"
+      markerWidth="7"
+      markerHeight="7"
+      orient="auto-start-reverse"
+    >
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#f87171" />
+    </marker>
+    <marker
+      id="arrow-gold"
+      viewBox="0 0 10 10"
+      refX="8"
+      refY="5"
+      markerWidth="7"
+      markerHeight="7"
+      orient="auto-start-reverse"
+    >
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#d4a843" />
+    </marker>
+    <marker
+      id="arrow-green"
+      viewBox="0 0 10 10"
+      refX="8"
+      refY="5"
+      markerWidth="7"
+      markerHeight="7"
+      orient="auto-start-reverse"
+    >
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#34d399" />
+    </marker>
+    <marker
+      id="arrow-slate"
+      viewBox="0 0 10 10"
+      refX="8"
+      refY="5"
+      markerWidth="7"
+      markerHeight="7"
+      orient="auto-start-reverse"
+    >
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748b" />
+    </marker>
+  </defs>
+
+  <!-- Canvas -->
+  <rect width="1200" height="660" rx="16" fill="url(#bg)" />
+
+  <!-- Header -->
+  <text
+    x="40"
+    y="48"
+    fill="#f8fafc"
+    font-family="ui-sans-serif, system-ui, sans-serif"
+    font-size="24"
+    font-weight="700"
+  >
+    HftBacktestSimulationEngine · Fail-Closed Boundary Hardening
+  </text>
+  <text
+    x="40"
+    y="74"
+    fill="#94a3b8"
+    font-family="ui-sans-serif, system-ui, sans-serif"
+    font-size="14"
+  >
+    services/research/backtesting/hftbacktest_backend.py · Research only
+    (executionAuthorized = False)
+  </text>
+
+  <!-- Column headers -->
+  <rect
+    x="40"
+    y="96"
+    width="540"
+    height="36"
+    rx="8"
+    fill="#1f1215"
+    stroke="#7f1d1d"
+    stroke-width="1.5"
+  />
+  <circle cx="62" cy="114" r="7" fill="#ef4444" />
+  <path
+    d="M59 111 L65 117 M65 111 L59 117"
+    stroke="#090d14"
+    stroke-width="2"
+    stroke-linecap="round"
+  />
+  <text
+    x="80"
+    y="119"
+    fill="#fca5a5"
+    font-family="ui-sans-serif, system-ui, sans-serif"
+    font-size="14"
+    font-weight="700"
+    letter-spacing="0.06em"
+  >
+    BEFORE (PR #553)
+  </text>
+
+  <rect
+    x="620"
+    y="96"
+    width="540"
+    height="36"
+    rx="8"
+    fill="#0d1f1a"
+    stroke="#065f46"
+    stroke-width="1.5"
+  />
+  <circle cx="642" cy="114" r="7" fill="#34d399" />
+  <path
+    d="M638.5 114 L641 116.5 L646 111.5"
+    fill="none"
+    stroke="#090d14"
+    stroke-width="2"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <text
+    x="660"
+    y="119"
+    fill="#6ee7b7"
+    font-family="ui-sans-serif, system-ui, sans-serif"
+    font-size="14"
+    font-weight="700"
+    letter-spacing="0.06em"
+  >
+    AFTER (HARDENED)
+  </text>
+
+  <!-- Center divider -->
+  <line
+    x1="600"
+    y1="96"
+    x2="600"
+    y2="624"
+    stroke="#1e293b"
+    stroke-width="2"
+    stroke-dasharray="6 6"
+  />
+
+  <!-- ====================================================================== -->
+  <!-- ROW 1: SANDBOX ATTESTATION                                             -->
+  <!-- ====================================================================== -->
+  <rect
+    x="40"
+    y="148"
+    width="540"
+    height="144"
+    rx="12"
+    fill="#131926"
+    stroke="#334155"
+    stroke-width="1.2"
+  />
+  <!-- Shield icon (unverified) -->
+  <path
+    d="M66 172 L78 167 L90 172 L90 183 C90 191 78 197 78 197 C78 197 66 191 66 183 Z"
+    fill="none"
+    stroke="#f87171"
+    stroke-width="2"
+  />
+  <path
+    d="M74 178 L82 186 M82 178 L74 186"
+    stroke="#f87171"
+    stroke-width="2"
+    stroke-linecap="round"
+  />
+  <text
+    x="104"
+    y="185"
+    fill="#f1f5f9"
+    font-family="ui-sans-serif, system-ui, sans-serif"
+    font-size="15"
+    font-weight="700"
+  >
+    1. Sandbox Attestation
+  </text>
+
+  <!-- Before flow 1 -->
+  <rect
+    x="64"
+    y="212"
+    width="144"
+    height="56"
+    rx="8"
+    fill="#1e293b"
+    stroke="#475569"
+  />
+  <text
+    x="136"
+    y="236"
+    text-anchor="middle"
+    fill="#cbd5e1"
+    font-family="ui-monospace, monospace"
+    font-size="12"
+  >
+    in-process Python
+  </text>
+  <text
+    x="136"
+    y="254"
+    text-anchor="middle"
+    fill="#94a3b8"
+    font-family="ui-sans-serif, system-ui, sans-serif"
+    font-size="11"
+  >
+    no cgroup / net block
+  </text>
+
+  <line
+    x1="208"
+    y1="240"
+    x2="254"
+    y2="240"
+    stroke="#f87171"
+    stroke-width="2"
+    marker-end="url(#arrow-red)"
+  />
+
+  <rect
+    x="260"
+    y="212"
+    width="146"
+    height="56"
+    rx="8"
+    fill="#2a1418"
+    stroke="#dc2626"
+  />
+  <text
+    x="333"
+    y="236"
+    text-anchor="middle"
+    fill="#fca5a5"
+    font-family="ui-monospace, monospace"
+    font-size="12"
+    font-weight="700"
+  >
+    limits_enforced
+  </text>
+  <text
+    x="333"
+    y="254"
+    text-anchor="middle"
+    fill="#f87171"
+    font-family="ui-monospace, monospace"
+    font-size="12"
+  >
+    = True (hardcoded)
+  </text>
+
+  <line
+    x1="406"
+    y1="240"
+    x2="444"
+    y2="240"
+    stroke="#f87171"
+    stroke-width="2"
+    marker-end="url(#arrow-red)"
+  />
+
+  <rect
+    x="450"
+    y="212"
+    width="110"
+    height="56"
+    rx="8"
+    fill="#2a1418"
+    stroke="#991b1b"
+  />
+  <text
+    x="505"
+    y="236"
+    text-anchor="middle"
+    fill="#fca5a5"
+    font-family="ui-monospace, monospace"
+    font-size="11"
+  >
+    qualified=True
+  </text>
+  <text
+    x="505"
+    y="254"
+    text-anchor="middle"
+    fill="#f87171"
+    font-family="ui-sans-serif, system-ui, sans-serif"
+    font-size="11"
+  >
+    false attest
+  </text>
+
+  <!-- After row 1 -->
+  <rect
+    x="620"
+    y="148"
+    width="540"
+    height="144"
+    rx="12"
+    fill="#131926"
+    stroke="#334155"
+    stroke-width="1.2"
+  />
+  <path
+    d="M646 172 L658 167 L670 172 L670 183 C670 191 658 197 658 197 C658 197 646 191 646 183 Z"
+    fill="none"
+    stroke="#34d399"
+    stroke-width="2"
+  />
+  <path
+    d="M653 182 L657 186 L664 177"
+    fill="none"
+    stroke="#34d399"
+    stroke-width="2"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <text
+    x="684"
+    y="185"
+    fill="#f1f5f9"
+    font-family="ui-sans-serif, system-ui, sans-serif"
+    font-size="15"
+    font-weight="700"
+  >
+    1. Fail-Closed Sandbox Attestation
+  </text>
+
+  <!-- Branch A: default False -->
+  <rect
+    x="644"
+    y="204"
+    width="150"
+    height="34"
+    rx="6"
+    fill="#1e293b"
+    stroke="#d4a843"
+  />
+  <text
+    x="719"
+    y="225"
+    text-anchor="middle"
+    fill="#fde68a"
+    font-family="ui-monospace, monospace"
+    font-size="11"
+  >
+    default: False
+  </text>
+  <line
+    x1="794"
+    y1="221"
+    x2="846"
+    y2="221"
+    stroke="#d4a843"
+    stroke-width="2"
+    marker-end="url(#arrow-gold)"
+  />
+  <rect
+    x="852"
+    y="204"
+    width="286"
+    height="34"
+    rx="6"
+    fill="#1f1b10"
+    stroke="#d4a843"
+  />
+  <text
+    x="995"
+    y="225"
+    text-anchor="middle"
+    fill="#fde68a"
+    font-family="ui-monospace, monospace"
+    font-size="11"
+  >
+    incomplete · sandbox-enforcement-not-qualified
+  </text>
+
+  <!-- Branch B: host attested True -->
+  <rect
+    x="644"
+    y="246"
+    width="150"
+    height="34"
+    rx="6"
+    fill="#0d221c"
+    stroke="#34d399"
+  />
+  <text
+    x="719"
+    y="267"
+    text-anchor="middle"
+    fill="#6ee7b7"
+    font-family="ui-monospace, monospace"
+    font-size="11"
+  >
+    host: True (bool)
+  </text>
+  <line
+    x1="794"
+    y1="263"
+    x2="846"
+    y2="263"
+    stroke="#34d399"
+    stroke-width="2"
+    marker-end="url(#arrow-green)"
+  />
+  <rect
+    x="852"
+    y="246"
+    width="286"
+    height="34"
+    rx="6"
+    fill="#0d221c"
+    stroke="#10b981"
+  />
+  <text
+    x="995"
+    y="267"
+    text-anchor="middle"
+    fill="#6ee7b7"
+    font-family="ui-monospace, monospace"
+    font-size="11"
+  >
+    realism_qualified=True (if within budget)
+  </text>
+
+  <!-- ====================================================================== -->
+  <!-- ROW 2: MULTI-DATASET INDEX                                             -->
+  <!-- ====================================================================== -->
+  <rect
+    x="40"
+    y="310"
+    width="540"
+    height="148"
+    rx="12"
+    fill="#131926"
+    stroke="#334155"
+    stroke-width="1.2"
+  />
+  <!-- Layers icon -->
+  <polygon
+    points="78,329 91,335 78,341 65,335"
+    fill="none"
+    stroke="#f87171"
+    stroke-width="1.8"
+  />
+  <polyline
+    points="65,342 78,348 91,342"
+    fill="none"
+    stroke="#f87171"
+    stroke-width="1.8"
+  />
+  <polyline
+    points="65,348 78,354 91,348"
+    fill="none"
+    stroke="#f87171"
+    stroke-width="1.8"
+  />
+  <text
+    x="104"
+    y="346"
+    fill="#f1f5f9"
+    font-family="ui-sans-serif, system-ui, sans-serif"
+    font-size="15"
+    font-weight="700"
+  >
+    2. Multi-Dataset Manifest Attribution
+  </text>
+
+  <!-- Dataset array before -->
+  <rect
+    x="64"
+    y="368"
+    width="166"
+    height="32"
+    rx="6"
+    fill="#2a1418"
+    stroke="#f87171"
+  />
+  <text
+    x="147"
+    y="388"
+    text-anchor="middle"
+    fill="#fca5a5"
+    font-family="ui-monospace, monospace"
+    font-size="11"
+  >
+    [0] aux.context.v1
+  </text>
+  <rect
+    x="64"
+    y="408"
+    width="166"
+    height="32"
+    rx="6"
+    fill="#1e293b"
+    stroke="#64748b"
+  />
+  <text
+    x="147"
+    y="428"
+    text-anchor="middle"
+    fill="#cbd5e1"
+    font-family="ui-monospace, monospace"
+    font-size="11"
+  >
+    [1] l2-book-events.v1
+  </text>
+
+  <!-- Wrong pointer from [0] -->
+  <path
+    d="M230 384 C272 384, 272 402, 316 402"
+    fill="none"
+    stroke="#f87171"
+    stroke-width="2"
+    marker-end="url(#arrow-red)"
+  />
+  <text
+    x="275"
+    y="376"
+    text-anchor="middle"
+    fill="#f87171"
+    font-family="ui-monospace, monospace"
+    font-size="10"
+  >
+    datasets[0]
+  </text>
+
+  <rect
+    x="322"
+    y="372"
+    width="238"
+    height="64"
+    rx="8"
+    fill="#2a1418"
+    stroke="#dc2626"
+  />
+  <text
+    x="441"
+    y="396"
+    text-anchor="middle"
+    fill="#fca5a5"
+    font-family="ui-monospace, monospace"
+    font-size="12"
+    font-weight="700"
+  >
+    isolation_evidence
+  </text>
+  <text
+    x="441"
+    y="415"
+    text-anchor="middle"
+    fill="#f87171"
+    font-family="ui-monospace, monospace"
+    font-size="11"
+  >
+    wrong snapshotId / rightsPolicyId
+  </text>
+  <text
+    x="441"
+    y="430"
+    text-anchor="middle"
+    fill="#94a3b8"
+    font-family="ui-sans-serif, system-ui, sans-serif"
+    font-size="10"
+  >
+    no manifest alignment or hash check
+  </text>
+
+  <!-- After row 2 -->
+  <rect
+    x="620"
+    y="310"
+    width="540"
+    height="148"
+    rx="12"
+    fill="#131926"
+    stroke="#334155"
+    stroke-width="1.2"
+  />
+  <polygon
+    points="658,329 671,335 658,341 645,335"
+    fill="none"
+    stroke="#d4a843"
+    stroke-width="1.8"
+  />
+  <polyline
+    points="645,342 658,348 671,342"
+    fill="none"
+    stroke="#d4a843"
+    stroke-width="1.8"
+  />
+  <polyline
+    points="645,348 658,354 671,348"
+    fill="none"
+    stroke="#d4a843"
+    stroke-width="1.8"
+  />
+  <text
+    x="684"
+    y="346"
+    fill="#f1f5f9"
+    font-family="ui-sans-serif, system-ui, sans-serif"
+    font-size="15"
+    font-weight="700"
+  >
+    2. Matched Index + ContentHash Verification
+  </text>
+
+  <rect
+    x="644"
+    y="368"
+    width="166"
+    height="32"
+    rx="6"
+    fill="#1e293b"
+    stroke="#475569"
+  />
+  <text
+    x="727"
+    y="388"
+    text-anchor="middle"
+    fill="#94a3b8"
+    font-family="ui-monospace, monospace"
+    font-size="11"
+  >
+    [0] aux.context.v1
+  </text>
+  <rect
+    x="644"
+    y="408"
+    width="166"
+    height="32"
+    rx="6"
+    fill="#1f1b10"
+    stroke="#d4a843"
+    stroke-width="1.6"
+  />
+  <text
+    x="727"
+    y="428"
+    text-anchor="middle"
+    fill="#fde68a"
+    font-family="ui-monospace, monospace"
+    font-size="11"
+  >
+    [1] l2-book-events.v1
+  </text>
+
+  <!-- Right pointer from [l2_index] -->
+  <path
+    d="M810 424 C850 424, 854 404, 896 404"
+    fill="none"
+    stroke="#d4a843"
+    stroke-width="2.2"
+    marker-end="url(#arrow-gold)"
+  />
+  <text
+    x="855"
+    y="440"
+    text-anchor="middle"
+    fill="#fde68a"
+    font-family="ui-monospace, monospace"
+    font-size="10"
+  >
+    datasets[l2_index]
+  </text>
+
+  <rect
+    x="902"
+    y="372"
+    width="236"
+    height="64"
+    rx="8"
+    fill="#0d221c"
+    stroke="#10b981"
+  />
+  <text
+    x="1020"
+    y="396"
+    text-anchor="middle"
+    fill="#6ee7b7"
+    font-family="ui-monospace, monospace"
+    font-size="12"
+    font-weight="700"
+  >
+    isolation_evidence
+  </text>
+  <text
+    x="1020"
+    y="414"
+    text-anchor="middle"
+    fill="#a7f3d0"
+    font-family="ui-monospace, monospace"
+    font-size="11"
+  >
+    matched snapshotId &amp; rights
+  </text>
+  <text
+    x="1020"
+    y="429"
+    text-anchor="middle"
+    fill="#94a3b8"
+    font-family="ui-sans-serif, system-ui, sans-serif"
+    font-size="10"
+  >
+    checks len align · contentHash · sources
+  </text>
+
+  <!-- ====================================================================== -->
+  <!-- ROW 3: REQUIRED PUBLICBOUNDARY                                         -->
+  <!-- ====================================================================== -->
+  <rect
+    x="40"
+    y="476"
+    width="540"
+    height="148"
+    rx="12"
+    fill="#131926"
+    stroke="#334155"
+    stroke-width="1.2"
+  />
+  <!-- Unlocked padlock icon -->
+  <rect
+    x="69"
+    y="505"
+    width="18"
+    height="14"
+    rx="2"
+    fill="none"
+    stroke="#f87171"
+    stroke-width="2"
+  />
+  <path
+    d="M73 505 V499 C73 495 83 495 83 499"
+    fill="none"
+    stroke="#f87171"
+    stroke-width="2"
+    stroke-linecap="round"
+  />
+  <text
+    x="104"
+    y="514"
+    fill="#f1f5f9"
+    font-family="ui-sans-serif, system-ui, sans-serif"
+    font-size="15"
+    font-weight="700"
+  >
+    3. Optional PublicBoundary + JSON Fallback
+  </text>
+
+  <rect
+    x="64"
+    y="538"
+    width="152"
+    height="62"
+    rx="8"
+    fill="#1e293b"
+    stroke="#475569"
+  />
+  <text
+    x="140"
+    y="564"
+    text-anchor="middle"
+    fill="#cbd5e1"
+    font-family="ui-monospace, monospace"
+    font-size="12"
+  >
+    boundary=None
+  </text>
+  <text
+    x="140"
+    y="583"
+    text-anchor="middle"
+    fill="#94a3b8"
+    font-family="ui-sans-serif, system-ui, sans-serif"
+    font-size="11"
+  >
+    accepted silently
+  </text>
+
+  <line
+    x1="216"
+    y1="569"
+    x2="264"
+    y2="569"
+    stroke="#f87171"
+    stroke-width="2"
+    marker-end="url(#arrow-red)"
+  />
+
+  <rect
+    x="270"
+    y="538"
+    width="290"
+    height="62"
+    rx="8"
+    fill="#2a1418"
+    stroke="#dc2626"
+  />
+  <text
+    x="415"
+    y="563"
+    text-anchor="middle"
+    fill="#fca5a5"
+    font-family="ui-monospace, monospace"
+    font-size="12"
+  >
+    sha256(json.dumps(assumptions))
+  </text>
+  <text
+    x="415"
+    y="584"
+    text-anchor="middle"
+    fill="#f87171"
+    font-family="ui-sans-serif, system-ui, sans-serif"
+    font-size="11"
+  >
+    bypasses CanonicalCodec · drifts from planner
+  </text>
+
+  <!-- After row 3 -->
+  <rect
+    x="620"
+    y="476"
+    width="540"
+    height="148"
+    rx="12"
+    fill="#131926"
+    stroke="#334155"
+    stroke-width="1.2"
+  />
+  <!-- Locked padlock icon -->
+  <rect
+    x="649"
+    y="505"
+    width="18"
+    height="14"
+    rx="2"
+    fill="none"
+    stroke="#34d399"
+    stroke-width="2"
+  />
+  <path
+    d="M653 505 V499 C653 495 663 495 663 499 V505"
+    fill="none"
+    stroke="#34d399"
+    stroke-width="2"
+  />
+  <text
+    x="684"
+    y="514"
+    fill="#f1f5f9"
+    font-family="ui-sans-serif, system-ui, sans-serif"
+    font-size="15"
+    font-weight="700"
+  >
+    3. Required PublicBoundary Canonical Seal
+  </text>
+
+  <rect
+    x="644"
+    y="538"
+    width="166"
+    height="62"
+    rx="8"
+    fill="#0d221c"
+    stroke="#34d399"
+  />
+  <text
+    x="727"
+    y="563"
+    text-anchor="middle"
+    fill="#6ee7b7"
+    font-family="ui-monospace, monospace"
+    font-size="12"
+    font-weight="700"
+  >
+    boundary: required
+  </text>
+  <text
+    x="727"
+    y="583"
+    text-anchor="middle"
+    fill="#94a3b8"
+    font-family="ui-sans-serif, system-ui, sans-serif"
+    font-size="11"
+  >
+    None → TypeError
+  </text>
+
+  <line
+    x1="810"
+    y1="569"
+    x2="858"
+    y2="569"
+    stroke="#34d399"
+    stroke-width="2"
+    marker-end="url(#arrow-green)"
+  />
+
+  <rect
+    x="864"
+    y="538"
+    width="274"
+    height="62"
+    rx="8"
+    fill="#0d221c"
+    stroke="#10b981"
+  />
+  <text
+    x="1001"
+    y="563"
+    text-anchor="middle"
+    fill="#6ee7b7"
+    font-family="ui-monospace, monospace"
+    font-size="11"
+  >
+    boundary.internal("internal.Assumptions.v1")
+  </text>
+  <text
+    x="1001"
+    y="583"
+    text-anchor="middle"
+    fill="#a7f3d0"
+    font-family="ui-sans-serif, system-ui, sans-serif"
+    font-size="11"
+  >
+    missing codec → PortUnavailable · no fallback
+  </text>
+
+  <!-- Footer -->
+  <text
+    x="40"
+    y="646"
+    fill="#64748b"
+    font-family="ui-sans-serif, system-ui, sans-serif"
+    font-size="12"
+  >
+    Verified offline: base lock (40 passed) + hftbacktest 2.4.4 lock (40 passed)
+    · zero live/order/network changes
+  </text>
+</svg>

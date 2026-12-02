@@ -47,6 +47,7 @@ from backtesting.l2_feed import (
     load_l2_jsonl,
     qualify_l2_feed,
 )
+from backtesting.ports import PublicBoundary
 from strategies.noise_band import FuturesTrade
 from strategies.order_flow_amt.rules import Trade as AmtTrade
 
@@ -753,3 +754,53 @@ def test_causally_rejected_late_entry_excluded_from_study_aggregates():
     assert ev.total_fees_usd == 0.0
     assert ev.mean_slippage_ticks is None
     assert ev.l2_net_usd == 0.0
+
+
+def test_hftbacktest_simulation_engine_requires_public_boundary_and_validates_attestation():
+    es = CME_FUTURES_SPECS["ES"]
+    intent = FillOrderIntent(1, "buy", "market", "ioc", 1.0, 5000.50, 1_700_000_000_001_000_000, tag="entry")
+    boundary = PublicBoundary(validator=None, codec=None)
+
+    # Omitting boundary must fail closed at construction time (no silent JSON fallback)
+    with pytest.raises(TypeError):
+        hftbacktest_backend.HftBacktestSimulationEngine(
+            instrument=es,
+            intents=(intent,),
+        )  # type: ignore[call-arg]
+
+    # Passing boundary=None or a non-PublicBoundary object must fail closed
+    for bad_boundary in (None, object(), "not-a-boundary"):
+        with pytest.raises(TypeError, match="PublicBoundary"):
+            hftbacktest_backend.HftBacktestSimulationEngine(
+                instrument=es,
+                intents=(intent,),
+                boundary=bad_boundary,  # type: ignore[arg-type]
+            )
+
+    # limits_enforced must be a strict bool (no truthy int/str coercion)
+    for bad_flag in (1, 0, "true", None):
+        with pytest.raises(TypeError, match="limits_enforced"):
+            hftbacktest_backend.HftBacktestSimulationEngine(
+                instrument=es,
+                intents=(intent,),
+                boundary=boundary,
+                limits_enforced=bad_flag,  # type: ignore[arg-type]
+            )
+
+    # Invalid sandbox_policy_digest fails fast at construction
+    with pytest.raises(ValueError, match="SHA256"):
+        hftbacktest_backend.HftBacktestSimulationEngine(
+            instrument=es,
+            intents=(intent,),
+            boundary=boundary,
+            sandbox_policy_digest="not-a-sha256",
+        )
+
+    # Valid construction succeeds without importing hftbacktest and defaults to limits_enforced=False
+    engine = hftbacktest_backend.HftBacktestSimulationEngine(
+        instrument=es,
+        intents=(intent,),
+        boundary=boundary,
+    )
+    assert engine.limits_enforced is False
+    assert engine.describe().simulation_only is True
