@@ -16,6 +16,7 @@ tests/test_quantmind_mining.py
 tests/test_quantlab_nautilus.py
 tests/test_analytics.py
 tests/test_gs_quant.py
+tests/test_ml4t.py
 tests/test_omp_claude.py
 tests/test_tradingagents_cli.py
 tests/test_hedgefund_committee.py

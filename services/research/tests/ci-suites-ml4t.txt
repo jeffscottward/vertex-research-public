@@ -1,0 +1,6 @@
+# Suites that need empyrical-reloaded 0.7.3 and alphalens-reloaded 0.5.1 (eighth run of
+# scripts/ci/research-python.sh, separate venv from requirements-ml4t-linux-py312.lock,
+# VERTEX_REQUIRE_ML4T=1).
+# One path per line, relative to services/research. Remove a line only when its file is removed.
+tests/test_ml4t.py
+tests/test_analytics.py

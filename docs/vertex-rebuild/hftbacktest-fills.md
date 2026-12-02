@@ -26,7 +26,7 @@ Because queue position and latency adverse selection depend on resting depth ahe
 |Intraday study bridges|`services/research/backtesting/futures_fills.py`|Bridges `noise_band.FuturesTrade` and `order_flow_amt.rules.Trade` to `FillModel` with bar-vs-L2 PnL deltas|
 |Study hooks|`services/research/strategies/noise_band_futures_run.py`, `services/research/strategies/order_flow_amt/study.py`|Optional `--l2-feed` / `l2_feeds` fill-check hooks; default runs stay unchanged|
 |Pinned lock & extra|`services/research/requirements-hftbacktest-linux-py312.lock`, `services/research/pyproject.toml`|Optional extra `hftbacktest = ["hftbacktest==2.4.4"]`, optional backend `hftbacktest-fills` (`runtime-qualified = false`)|
-|CI suites|`services/research/tests/test_l2_fill_models.py`, `services/research/tests/test_hftbacktest_fills.py`, `services/research/tests/ci-suites-hftbacktest.txt`|Base run tests pure-Python port + error paths; eighth `scripts/ci/research-python.sh` run tests `hftbacktest` offline with `VERTEX_REQUIRE_HFTBACKTEST=1`|
+|CI suites|`services/research/tests/test_l2_fill_models.py`, `services/research/tests/test_hftbacktest_fills.py`, `services/research/tests/ci-suites-hftbacktest.txt`|Base run tests pure-Python port + error paths; ninth `scripts/ci/research-python.sh` run tests `hftbacktest` offline with `VERTEX_REQUIRE_HFTBACKTEST=1`|
 
 ## Replay Boundary (`BacktestPlanner`)
 
