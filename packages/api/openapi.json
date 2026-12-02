@@ -40075,66 +40075,6 @@
             },
             "description": "OK"
           },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "oneOf": [
-                    {
-                      "properties": {
-                        "code": {
-                          "const": "VALIDATION_ERROR"
-                        },
-                        "data": {},
-                        "defined": {
-                          "const": true
-                        },
-                        "message": {
-                          "default": "Invalid sealed holdout input",
-                          "type": "string"
-                        },
-                        "status": {
-                          "const": 400
-                        }
-                      },
-                      "required": [
-                        "defined",
-                        "code",
-                        "status",
-                        "message"
-                      ],
-                      "type": "object"
-                    },
-                    {
-                      "properties": {
-                        "code": {
-                          "type": "string"
-                        },
-                        "data": {},
-                        "defined": {
-                          "const": false
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "status": {
-                          "type": "number"
-                        }
-                      },
-                      "required": [
-                        "defined",
-                        "code",
-                        "status",
-                        "message"
-                      ],
-                      "type": "object"
-                    }
-                  ]
-                }
-              }
-            },
-            "description": "400"
-          },
           "401": {
             "content": {
               "application/json": {
@@ -40475,7 +40415,7 @@
             },
             "description": "409"
           },
-          "500": {
+          "422": {
             "content": {
               "application/json": {
                 "schema": {
@@ -40483,18 +40423,18 @@
                     {
                       "properties": {
                         "code": {
-                          "const": "STORAGE_ERROR"
+                          "const": "VALIDATION_ERROR"
                         },
                         "data": {},
                         "defined": {
                           "const": true
                         },
                         "message": {
-                          "default": "Sealed holdout storage request failed",
+                          "default": "Invalid sealed holdout input",
                           "type": "string"
                         },
                         "status": {
-                          "const": 500
+                          "const": 422
                         }
                       },
                       "required": [
@@ -40533,7 +40473,67 @@
                 }
               }
             },
-            "description": "500"
+            "description": "422"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "STORAGE_ERROR"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Sealed holdout storage request failed",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 503
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "503"
           }
         },
         "summary": "List sealed final holdout ledger records",
@@ -40791,66 +40791,6 @@
             },
             "description": "OK"
           },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "oneOf": [
-                    {
-                      "properties": {
-                        "code": {
-                          "const": "VALIDATION_ERROR"
-                        },
-                        "data": {},
-                        "defined": {
-                          "const": true
-                        },
-                        "message": {
-                          "default": "Invalid sealed holdout input",
-                          "type": "string"
-                        },
-                        "status": {
-                          "const": 400
-                        }
-                      },
-                      "required": [
-                        "defined",
-                        "code",
-                        "status",
-                        "message"
-                      ],
-                      "type": "object"
-                    },
-                    {
-                      "properties": {
-                        "code": {
-                          "type": "string"
-                        },
-                        "data": {},
-                        "defined": {
-                          "const": false
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "status": {
-                          "type": "number"
-                        }
-                      },
-                      "required": [
-                        "defined",
-                        "code",
-                        "status",
-                        "message"
-                      ],
-                      "type": "object"
-                    }
-                  ]
-                }
-              }
-            },
-            "description": "400"
-          },
           "401": {
             "content": {
               "application/json": {
@@ -41191,7 +41131,7 @@
             },
             "description": "409"
           },
-          "500": {
+          "422": {
             "content": {
               "application/json": {
                 "schema": {
@@ -41199,18 +41139,18 @@
                     {
                       "properties": {
                         "code": {
-                          "const": "STORAGE_ERROR"
+                          "const": "VALIDATION_ERROR"
                         },
                         "data": {},
                         "defined": {
                           "const": true
                         },
                         "message": {
-                          "default": "Sealed holdout storage request failed",
+                          "default": "Invalid sealed holdout input",
                           "type": "string"
                         },
                         "status": {
-                          "const": 500
+                          "const": 422
                         }
                       },
                       "required": [
@@ -41249,7 +41189,67 @@
                 }
               }
             },
-            "description": "500"
+            "description": "422"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "STORAGE_ERROR"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Sealed holdout storage request failed",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 503
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "503"
           }
         },
         "summary": "Read one sealed final holdout ledger record by id",
@@ -41520,66 +41520,6 @@
             },
             "description": "OK"
           },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "oneOf": [
-                    {
-                      "properties": {
-                        "code": {
-                          "const": "VALIDATION_ERROR"
-                        },
-                        "data": {},
-                        "defined": {
-                          "const": true
-                        },
-                        "message": {
-                          "default": "Invalid sealed holdout input",
-                          "type": "string"
-                        },
-                        "status": {
-                          "const": 400
-                        }
-                      },
-                      "required": [
-                        "defined",
-                        "code",
-                        "status",
-                        "message"
-                      ],
-                      "type": "object"
-                    },
-                    {
-                      "properties": {
-                        "code": {
-                          "type": "string"
-                        },
-                        "data": {},
-                        "defined": {
-                          "const": false
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "status": {
-                          "type": "number"
-                        }
-                      },
-                      "required": [
-                        "defined",
-                        "code",
-                        "status",
-                        "message"
-                      ],
-                      "type": "object"
-                    }
-                  ]
-                }
-              }
-            },
-            "description": "400"
-          },
           "401": {
             "content": {
               "application/json": {
@@ -41920,7 +41860,7 @@
             },
             "description": "409"
           },
-          "500": {
+          "422": {
             "content": {
               "application/json": {
                 "schema": {
@@ -41928,18 +41868,18 @@
                     {
                       "properties": {
                         "code": {
-                          "const": "STORAGE_ERROR"
+                          "const": "VALIDATION_ERROR"
                         },
                         "data": {},
                         "defined": {
                           "const": true
                         },
                         "message": {
-                          "default": "Sealed holdout storage request failed",
+                          "default": "Invalid sealed holdout input",
                           "type": "string"
                         },
                         "status": {
-                          "const": 500
+                          "const": 422
                         }
                       },
                       "required": [
@@ -41978,7 +41918,67 @@
                 }
               }
             },
-            "description": "500"
+            "description": "422"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "STORAGE_ERROR"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Sealed holdout storage request failed",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 503
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "503"
           }
         },
         "summary": "Permanently close a consumed final holdout as abandoned when evaluation did not produce a valid result",
@@ -42272,66 +42272,6 @@
             },
             "description": "OK"
           },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "oneOf": [
-                    {
-                      "properties": {
-                        "code": {
-                          "const": "VALIDATION_ERROR"
-                        },
-                        "data": {},
-                        "defined": {
-                          "const": true
-                        },
-                        "message": {
-                          "default": "Invalid sealed holdout input",
-                          "type": "string"
-                        },
-                        "status": {
-                          "const": 400
-                        }
-                      },
-                      "required": [
-                        "defined",
-                        "code",
-                        "status",
-                        "message"
-                      ],
-                      "type": "object"
-                    },
-                    {
-                      "properties": {
-                        "code": {
-                          "type": "string"
-                        },
-                        "data": {},
-                        "defined": {
-                          "const": false
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "status": {
-                          "type": "number"
-                        }
-                      },
-                      "required": [
-                        "defined",
-                        "code",
-                        "status",
-                        "message"
-                      ],
-                      "type": "object"
-                    }
-                  ]
-                }
-              }
-            },
-            "description": "400"
-          },
           "401": {
             "content": {
               "application/json": {
@@ -42672,7 +42612,7 @@
             },
             "description": "409"
           },
-          "500": {
+          "422": {
             "content": {
               "application/json": {
                 "schema": {
@@ -42680,18 +42620,18 @@
                     {
                       "properties": {
                         "code": {
-                          "const": "STORAGE_ERROR"
+                          "const": "VALIDATION_ERROR"
                         },
                         "data": {},
                         "defined": {
                           "const": true
                         },
                         "message": {
-                          "default": "Sealed holdout storage request failed",
+                          "default": "Invalid sealed holdout input",
                           "type": "string"
                         },
                         "status": {
-                          "const": 500
+                          "const": 422
                         }
                       },
                       "required": [
@@ -42730,7 +42670,67 @@
                 }
               }
             },
-            "description": "500"
+            "description": "422"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "STORAGE_ERROR"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Sealed holdout storage request failed",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 503
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "503"
           }
         },
         "summary": "Irreversibly consume a sealed final holdout once for a frozen strategy spec hash",
@@ -43548,66 +43548,6 @@
             },
             "description": "OK"
           },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "oneOf": [
-                    {
-                      "properties": {
-                        "code": {
-                          "const": "VALIDATION_ERROR"
-                        },
-                        "data": {},
-                        "defined": {
-                          "const": true
-                        },
-                        "message": {
-                          "default": "Invalid sealed holdout input",
-                          "type": "string"
-                        },
-                        "status": {
-                          "const": 400
-                        }
-                      },
-                      "required": [
-                        "defined",
-                        "code",
-                        "status",
-                        "message"
-                      ],
-                      "type": "object"
-                    },
-                    {
-                      "properties": {
-                        "code": {
-                          "type": "string"
-                        },
-                        "data": {},
-                        "defined": {
-                          "const": false
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "status": {
-                          "type": "number"
-                        }
-                      },
-                      "required": [
-                        "defined",
-                        "code",
-                        "status",
-                        "message"
-                      ],
-                      "type": "object"
-                    }
-                  ]
-                }
-              }
-            },
-            "description": "400"
-          },
           "401": {
             "content": {
               "application/json": {
@@ -43948,7 +43888,7 @@
             },
             "description": "409"
           },
-          "500": {
+          "422": {
             "content": {
               "application/json": {
                 "schema": {
@@ -43956,18 +43896,18 @@
                     {
                       "properties": {
                         "code": {
-                          "const": "STORAGE_ERROR"
+                          "const": "VALIDATION_ERROR"
                         },
                         "data": {},
                         "defined": {
                           "const": true
                         },
                         "message": {
-                          "default": "Sealed holdout storage request failed",
+                          "default": "Invalid sealed holdout input",
                           "type": "string"
                         },
                         "status": {
-                          "const": 500
+                          "const": 422
                         }
                       },
                       "required": [
@@ -44006,7 +43946,67 @@
                 }
               }
             },
-            "description": "500"
+            "description": "422"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "STORAGE_ERROR"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Sealed holdout storage request failed",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 503
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "503"
           }
         },
         "summary": "Atomically record the single final holdout backtest result and permanently close the holdout",
@@ -44324,66 +44324,6 @@
             },
             "description": "OK"
           },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "oneOf": [
-                    {
-                      "properties": {
-                        "code": {
-                          "const": "VALIDATION_ERROR"
-                        },
-                        "data": {},
-                        "defined": {
-                          "const": true
-                        },
-                        "message": {
-                          "default": "Invalid sealed holdout input",
-                          "type": "string"
-                        },
-                        "status": {
-                          "const": 400
-                        }
-                      },
-                      "required": [
-                        "defined",
-                        "code",
-                        "status",
-                        "message"
-                      ],
-                      "type": "object"
-                    },
-                    {
-                      "properties": {
-                        "code": {
-                          "type": "string"
-                        },
-                        "data": {},
-                        "defined": {
-                          "const": false
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "status": {
-                          "type": "number"
-                        }
-                      },
-                      "required": [
-                        "defined",
-                        "code",
-                        "status",
-                        "message"
-                      ],
-                      "type": "object"
-                    }
-                  ]
-                }
-              }
-            },
-            "description": "400"
-          },
           "401": {
             "content": {
               "application/json": {
@@ -44724,7 +44664,7 @@
             },
             "description": "409"
           },
-          "500": {
+          "422": {
             "content": {
               "application/json": {
                 "schema": {
@@ -44732,18 +44672,18 @@
                     {
                       "properties": {
                         "code": {
-                          "const": "STORAGE_ERROR"
+                          "const": "VALIDATION_ERROR"
                         },
                         "data": {},
                         "defined": {
                           "const": true
                         },
                         "message": {
-                          "default": "Sealed holdout storage request failed",
+                          "default": "Invalid sealed holdout input",
                           "type": "string"
                         },
                         "status": {
-                          "const": 500
+                          "const": 422
                         }
                       },
                       "required": [
@@ -44782,7 +44722,67 @@
                 }
               }
             },
-            "description": "500"
+            "description": "422"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "STORAGE_ERROR"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Sealed holdout storage request failed",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 503
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "503"
           }
         },
         "summary": "Preflight-check whether a candidate backtest date range is allowed under the sealed holdout ledger",
@@ -45059,66 +45059,6 @@
             },
             "description": "OK"
           },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "oneOf": [
-                    {
-                      "properties": {
-                        "code": {
-                          "const": "VALIDATION_ERROR"
-                        },
-                        "data": {},
-                        "defined": {
-                          "const": true
-                        },
-                        "message": {
-                          "default": "Invalid sealed holdout input",
-                          "type": "string"
-                        },
-                        "status": {
-                          "const": 400
-                        }
-                      },
-                      "required": [
-                        "defined",
-                        "code",
-                        "status",
-                        "message"
-                      ],
-                      "type": "object"
-                    },
-                    {
-                      "properties": {
-                        "code": {
-                          "type": "string"
-                        },
-                        "data": {},
-                        "defined": {
-                          "const": false
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "status": {
-                          "type": "number"
-                        }
-                      },
-                      "required": [
-                        "defined",
-                        "code",
-                        "status",
-                        "message"
-                      ],
-                      "type": "object"
-                    }
-                  ]
-                }
-              }
-            },
-            "description": "400"
-          },
           "401": {
             "content": {
               "application/json": {
@@ -45459,7 +45399,7 @@
             },
             "description": "409"
           },
-          "500": {
+          "422": {
             "content": {
               "application/json": {
                 "schema": {
@@ -45467,18 +45407,18 @@
                     {
                       "properties": {
                         "code": {
-                          "const": "STORAGE_ERROR"
+                          "const": "VALIDATION_ERROR"
                         },
                         "data": {},
                         "defined": {
                           "const": true
                         },
                         "message": {
-                          "default": "Sealed holdout storage request failed",
+                          "default": "Invalid sealed holdout input",
                           "type": "string"
                         },
                         "status": {
-                          "const": 500
+                          "const": 422
                         }
                       },
                       "required": [
@@ -45517,7 +45457,67 @@
                 }
               }
             },
-            "description": "500"
+            "description": "422"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "STORAGE_ERROR"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Sealed holdout storage request failed",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 503
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "503"
           }
         },
         "summary": "Read the sealed final holdout record for a strategy or ledger task",
@@ -45818,66 +45818,6 @@
             },
             "description": "OK"
           },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "oneOf": [
-                    {
-                      "properties": {
-                        "code": {
-                          "const": "VALIDATION_ERROR"
-                        },
-                        "data": {},
-                        "defined": {
-                          "const": true
-                        },
-                        "message": {
-                          "default": "Invalid sealed holdout input",
-                          "type": "string"
-                        },
-                        "status": {
-                          "const": 400
-                        }
-                      },
-                      "required": [
-                        "defined",
-                        "code",
-                        "status",
-                        "message"
-                      ],
-                      "type": "object"
-                    },
-                    {
-                      "properties": {
-                        "code": {
-                          "type": "string"
-                        },
-                        "data": {},
-                        "defined": {
-                          "const": false
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "status": {
-                          "type": "number"
-                        }
-                      },
-                      "required": [
-                        "defined",
-                        "code",
-                        "status",
-                        "message"
-                      ],
-                      "type": "object"
-                    }
-                  ]
-                }
-              }
-            },
-            "description": "400"
-          },
           "401": {
             "content": {
               "application/json": {
@@ -46218,7 +46158,7 @@
             },
             "description": "409"
           },
-          "500": {
+          "422": {
             "content": {
               "application/json": {
                 "schema": {
@@ -46226,18 +46166,18 @@
                     {
                       "properties": {
                         "code": {
-                          "const": "STORAGE_ERROR"
+                          "const": "VALIDATION_ERROR"
                         },
                         "data": {},
                         "defined": {
                           "const": true
                         },
                         "message": {
-                          "default": "Sealed holdout storage request failed",
+                          "default": "Invalid sealed holdout input",
                           "type": "string"
                         },
                         "status": {
-                          "const": 500
+                          "const": 422
                         }
                       },
                       "required": [
@@ -46276,7 +46216,67 @@
                 }
               }
             },
-            "description": "500"
+            "description": "422"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "STORAGE_ERROR"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Sealed holdout storage request failed",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 503
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "503"
           }
         },
         "summary": "Pre-register a one-shot Sealed Final Holdout window for a strategy or ledger task",

@@ -40,6 +40,7 @@ const SEALED_HOLDOUT_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const SEALED_HOLDOUT_SHA256_PATTERN = /^[0-9a-f]{64}$/;
 
 const isRealCalendarDate = (value: string): boolean => {
+  if (value.startsWith("0000-")) return false;
   const parsed = new Date(`${value}T00:00:00Z`);
   return (
     !Number.isNaN(parsed.getTime()) &&
@@ -196,7 +197,7 @@ export const SEALED_HOLDOUT_API_ERRORS = {
   UNAUTHORIZED: { status: 401, message: "Authentication required" },
   FORBIDDEN: { status: 403, message: "Operator access required" },
   NOT_FOUND: { status: 404, message: "Sealed holdout record not found" },
-  VALIDATION_ERROR: { status: 400, message: "Invalid sealed holdout input" },
+  VALIDATION_ERROR: { status: 422, message: "Invalid sealed holdout input" },
   HOLDOUT_ALREADY_SEALED: {
     status: 409,
     message: "A sealed final holdout already exists for this scope",
@@ -221,7 +222,7 @@ export const SEALED_HOLDOUT_API_ERRORS = {
     message: "Backtest window overlaps a sealed or completed final holdout",
   },
   STORAGE_ERROR: {
-    status: 500,
+    status: 503,
     message: "Sealed holdout storage request failed",
   },
 } as const;

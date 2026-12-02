@@ -118,13 +118,13 @@ describe("agentOps.sealedHoldout contract", () => {
     expect(SEALED_HOLDOUT_API_ERRORS.UNAUTHORIZED.status).toBe(401);
     expect(SEALED_HOLDOUT_API_ERRORS.FORBIDDEN.status).toBe(403);
     expect(SEALED_HOLDOUT_API_ERRORS.NOT_FOUND.status).toBe(404);
-    expect(SEALED_HOLDOUT_API_ERRORS.VALIDATION_ERROR.status).toBe(400);
+    expect(SEALED_HOLDOUT_API_ERRORS.VALIDATION_ERROR.status).toBe(422);
     expect(SEALED_HOLDOUT_API_ERRORS.HOLDOUT_ALREADY_SEALED.status).toBe(409);
     expect(SEALED_HOLDOUT_API_ERRORS.HOLDOUT_CONTAMINATED.status).toBe(409);
     expect(SEALED_HOLDOUT_API_ERRORS.HOLDOUT_ALREADY_CONSUMED.status).toBe(409);
     expect(SEALED_HOLDOUT_API_ERRORS.HOLDOUT_NOT_CONSUMED.status).toBe(409);
     expect(SEALED_HOLDOUT_API_ERRORS.HOLDOUT_WINDOW_BLOCKED.status).toBe(409);
-    expect(SEALED_HOLDOUT_API_ERRORS.STORAGE_ERROR.status).toBe(500);
+    expect(SEALED_HOLDOUT_API_ERRORS.STORAGE_ERROR.status).toBe(503);
   });
 
   it("validates seal inputs including real calendar dates and strict window order", () => {
@@ -171,6 +171,18 @@ describe("agentOps.sealedHoldout contract", () => {
         instruments: "QQQ",
         dataSource: "ibkr-daily",
         holdoutStart: "2024-02-31",
+        holdoutEnd: "2024-12-31",
+      }).success
+    ).toBe(false);
+
+    // Year 0000 rejected (Postgres date does not support year 0)
+    expect(
+      SealedHoldoutSealInputSchema.safeParse({
+        scope: "task",
+        scopeKey: "task-1",
+        instruments: "QQQ",
+        dataSource: "ibkr-daily",
+        holdoutStart: "0000-01-01",
         holdoutEnd: "2024-12-31",
       }).success
     ).toBe(false);

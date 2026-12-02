@@ -23,7 +23,7 @@ CREATE TABLE "sealed_holdout_ledger" (
 	"verdict_summary" text,
 	"completed_at" timestamp with time zone,
 	CONSTRAINT "sealed_holdout_ledger_scope_check" CHECK (("sealed_holdout_ledger"."scope" = 'strategy' and "sealed_holdout_ledger"."strategy_id" is not null and "sealed_holdout_ledger"."strategy_id" = "sealed_holdout_ledger"."scope_key" and "sealed_holdout_ledger"."task_id" is null) or ("sealed_holdout_ledger"."scope" = 'task' and "sealed_holdout_ledger"."task_id" is not null and "sealed_holdout_ledger"."task_id" = "sealed_holdout_ledger"."scope_key" and "sealed_holdout_ledger"."strategy_id" is null)),
-	CONSTRAINT "sealed_holdout_ledger_window_check" CHECK ("sealed_holdout_ledger"."holdout_end" > "sealed_holdout_ledger"."holdout_start" and char_length(trim("sealed_holdout_ledger"."instruments")) between 1 and 500 and char_length(trim("sealed_holdout_ledger"."data_source")) between 1 and 300 and char_length(trim("sealed_holdout_ledger"."sealed_by")) between 1 and 200 and ("sealed_holdout_ledger"."seal_notes" is null or char_length("sealed_holdout_ledger"."seal_notes") between 1 and 2000) and ("sealed_holdout_ledger"."consume_notes" is null or char_length("sealed_holdout_ledger"."consume_notes") between 1 and 2000) and ("sealed_holdout_ledger"."verdict_summary" is null or char_length("sealed_holdout_ledger"."verdict_summary") between 1 and 2000)),
+	CONSTRAINT "sealed_holdout_ledger_window_check" CHECK ("sealed_holdout_ledger"."holdout_end" > "sealed_holdout_ledger"."holdout_start" and char_length(trim("sealed_holdout_ledger"."instruments")) between 1 and 500 and char_length(trim("sealed_holdout_ledger"."data_source")) between 1 and 300 and char_length(trim("sealed_holdout_ledger"."sealed_by")) between 1 and 200 and ("sealed_holdout_ledger"."seal_notes" is null or (char_length(trim("sealed_holdout_ledger"."seal_notes")) >= 1 and char_length("sealed_holdout_ledger"."seal_notes") <= 2000)) and ("sealed_holdout_ledger"."consume_notes" is null or (char_length(trim("sealed_holdout_ledger"."consume_notes")) >= 1 and char_length("sealed_holdout_ledger"."consume_notes") <= 2000)) and ("sealed_holdout_ledger"."verdict_summary" is null or (char_length(trim("sealed_holdout_ledger"."verdict_summary")) >= 1 and char_length("sealed_holdout_ledger"."verdict_summary") <= 2000))),
 	CONSTRAINT "sealed_holdout_ledger_state_check" CHECK (("sealed_holdout_ledger"."status" = 'sealed' and "sealed_holdout_ledger"."spec_hash" is null and "sealed_holdout_ledger"."trial_count_at_consume" is null and "sealed_holdout_ledger"."consumed_at" is null and "sealed_holdout_ledger"."consumed_by" is null and "sealed_holdout_ledger"."consumed_by_task_id" is null and "sealed_holdout_ledger"."consume_notes" is null and "sealed_holdout_ledger"."result_backtest_id" is null and "sealed_holdout_ledger"."verdict" is null and "sealed_holdout_ledger"."verdict_summary" is null and "sealed_holdout_ledger"."completed_at" is null) or ("sealed_holdout_ledger"."status" = 'consumed' and "sealed_holdout_ledger"."spec_hash" ~ '^[0-9a-f]{64}$' and "sealed_holdout_ledger"."trial_count_at_consume" is not null and "sealed_holdout_ledger"."trial_count_at_consume" >= 0 and "sealed_holdout_ledger"."consumed_at" is not null and "sealed_holdout_ledger"."consumed_by" is not null and char_length(trim("sealed_holdout_ledger"."consumed_by")) between 1 and 200 and "sealed_holdout_ledger"."result_backtest_id" is null and "sealed_holdout_ledger"."verdict" is null and "sealed_holdout_ledger"."verdict_summary" is null and "sealed_holdout_ledger"."completed_at" is null) or ("sealed_holdout_ledger"."status" = 'completed' and "sealed_holdout_ledger"."spec_hash" ~ '^[0-9a-f]{64}$' and "sealed_holdout_ledger"."trial_count_at_consume" is not null and "sealed_holdout_ledger"."trial_count_at_consume" >= 0 and "sealed_holdout_ledger"."consumed_at" is not null and "sealed_holdout_ledger"."consumed_by" is not null and char_length(trim("sealed_holdout_ledger"."consumed_by")) between 1 and 200 and "sealed_holdout_ledger"."verdict" in ('passed', 'failed', 'inconclusive', 'abandoned') and "sealed_holdout_ledger"."completed_at" is not null and (("sealed_holdout_ledger"."verdict" = 'abandoned' and "sealed_holdout_ledger"."result_backtest_id" is null and "sealed_holdout_ledger"."verdict_summary" is not null) or ("sealed_holdout_ledger"."verdict" <> 'abandoned' and "sealed_holdout_ledger"."result_backtest_id" is not null))))
 );
 --> statement-breakpoint
@@ -37,11 +37,12 @@ CREATE INDEX "sealed_holdout_ledger_status_idx" ON "sealed_holdout_ledger" USING
 CREATE INDEX "sealed_holdout_ledger_strategy_idx" ON "sealed_holdout_ledger" USING btree ("strategy_id");
 --> statement-breakpoint
 -- One-shot Sealed Final Holdout ledger triggers (card vertex-kwaant-sealed-holdout-guard).
--- Enforced for every Postgres role, including the table owner, so holdout peeking,
--- retroactive sealing of already-tested dates, holdout re-testing, mutation of sealed
--- windows, deletion and truncation all fail at the database boundary.
+-- Enforced for every Postgres role, including the table owner, with pinned search_path so
+-- holdout peeking, retroactive sealing of already-tested dates, holdout re-testing, bound
+-- result tampering, mutation of sealed windows, deletion and truncation all fail at the DB.
 CREATE FUNCTION sealed_holdout_ledger_before_insert() RETURNS trigger
-LANGUAGE plpgsql AS $$
+LANGUAGE plpgsql
+SET search_path = pg_catalog, public AS $$
 BEGIN
   IF NEW.status <> 'sealed' THEN
     RAISE EXCEPTION 'sealed_holdout_initial_status: new holdout rows must start in sealed status'
@@ -68,10 +69,17 @@ BEGIN
       SELECT 1
       FROM "public"."backtest_runs" r
       WHERE r.strategy_id = NEW.scope_key
-        AND r.spec->>'from' ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}'
-        AND r.spec->>'to' ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}'
-        AND left(r.spec->>'from', 10) <= to_char(NEW.holdout_end, 'YYYY-MM-DD')
-        AND left(r.spec->>'to', 10) >= to_char(NEW.holdout_start, 'YYYY-MM-DD')
+        AND (
+          r.spec->>'from' IS NULL
+          OR r.spec->>'to' IS NULL
+          OR r.spec->>'from' !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}(T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?Z)?$'
+          OR r.spec->>'to' !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}(T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?Z)?$'
+          OR left(r.spec->>'from', 10) > left(r.spec->>'to', 10)
+          OR (
+            left(r.spec->>'from', 10) <= to_char(NEW.holdout_end, 'YYYY-MM-DD')
+            AND left(r.spec->>'to', 10) >= to_char(NEW.holdout_start, 'YYYY-MM-DD')
+          )
+        )
     ) THEN
       RAISE EXCEPTION 'sealed_holdout_contaminated: prior backtest_runs row already overlaps holdout window'
         USING ERRCODE = '23514', CONSTRAINT = 'sealed_holdout_contaminated';
@@ -98,7 +106,8 @@ BEFORE INSERT ON "sealed_holdout_ledger"
 FOR EACH ROW EXECUTE FUNCTION sealed_holdout_ledger_before_insert();
 --> statement-breakpoint
 CREATE FUNCTION sealed_holdout_ledger_guard_mutation() RETURNS trigger
-LANGUAGE plpgsql AS $$
+LANGUAGE plpgsql
+SET search_path = pg_catalog, public AS $$
 BEGIN
   IF TG_OP = 'DELETE' THEN
     RAISE EXCEPTION 'sealed_holdout_immutable: sealed_holdout_ledger rows cannot be deleted'
@@ -135,6 +144,24 @@ BEGIN
       RAISE EXCEPTION 'sealed_holdout_immutable: consumption metadata is immutable'
         USING ERRCODE = '23514', CONSTRAINT = 'sealed_holdout_immutable';
     END IF;
+
+    IF NEW.result_backtest_id IS NOT NULL THEN
+      IF NOT EXISTS (
+        SELECT 1
+        FROM "public"."backtest_results" br
+        WHERE br.id = NEW.result_backtest_id
+          AND (
+            (OLD.scope = 'strategy' AND br.strategy_id = OLD.strategy_id)
+            OR (OLD.scope = 'task' AND br.task_id = OLD.task_id)
+          )
+          AND br.period_start <= OLD.holdout_end
+          AND br.period_end >= OLD.holdout_start
+      ) THEN
+        RAISE EXCEPTION 'sealed_holdout_result_mismatch: result_backtest_id must match holdout scope and overlap holdout window'
+          USING ERRCODE = '23514', CONSTRAINT = 'sealed_holdout_result_mismatch';
+      END IF;
+    END IF;
+
     RETURN NEW;
   END IF;
 
@@ -148,7 +175,8 @@ BEFORE UPDATE OR DELETE ON "sealed_holdout_ledger"
 FOR EACH ROW EXECUTE FUNCTION sealed_holdout_ledger_guard_mutation();
 --> statement-breakpoint
 CREATE FUNCTION sealed_holdout_ledger_reject_truncate() RETURNS trigger
-LANGUAGE plpgsql AS $$
+LANGUAGE plpgsql
+SET search_path = pg_catalog, public AS $$
 BEGIN
   RAISE EXCEPTION 'sealed_holdout_immutable: sealed_holdout_ledger cannot be truncated'
     USING ERRCODE = '23514', CONSTRAINT = 'sealed_holdout_immutable';
@@ -160,10 +188,49 @@ BEFORE TRUNCATE ON "sealed_holdout_ledger"
 FOR EACH STATEMENT EXECUTE FUNCTION sealed_holdout_ledger_reject_truncate();
 --> statement-breakpoint
 CREATE FUNCTION backtest_results_guard_sealed_holdout() RETURNS trigger
-LANGUAGE plpgsql AS $$
+LANGUAGE plpgsql
+SET search_path = pg_catalog, public AS $$
 DECLARE
   matched record;
 BEGIN
+  -- Any backtest_results row bound to a sealed final holdout is immutable
+  -- (except paper_id -> NULL from research_papers ON DELETE SET NULL).
+  IF TG_OP = 'UPDATE' THEN
+    IF EXISTS (
+      SELECT 1
+      FROM "public"."sealed_holdout_ledger"
+      WHERE result_backtest_id = OLD.id
+    ) THEN
+      IF NEW.paper_id IS NULL
+         AND OLD.paper_id IS NOT NULL
+         AND NEW.id = OLD.id
+         AND NEW.task_id = OLD.task_id
+         AND NEW.strategy_id IS NOT DISTINCT FROM OLD.strategy_id
+         AND NEW.strategy = OLD.strategy
+         AND NEW.instruments = OLD.instruments
+         AND NEW.period_start = OLD.period_start
+         AND NEW.period_end = OLD.period_end
+         AND NEW.data_source = OLD.data_source
+         AND NEW.is_split IS NOT DISTINCT FROM OLD.is_split
+         AND NEW.metrics IS NOT DISTINCT FROM OLD.metrics
+         AND NEW.equity IS NOT DISTINCT FROM OLD.equity
+         AND NEW.drawdown IS NOT DISTINCT FROM OLD.drawdown
+         AND NEW.max_drawdown IS NOT DISTINCT FROM OLD.max_drawdown
+         AND NEW.trades IS NOT DISTINCT FROM OLD.trades
+         AND NEW.trade_count = OLD.trade_count
+         AND NEW.folds IS NOT DISTINCT FROM OLD.folds
+         AND NEW.notes IS NOT DISTINCT FROM OLD.notes
+         AND NEW.run_config IS NOT DISTINCT FROM OLD.run_config
+         AND NEW.benchmark IS NOT DISTINCT FROM OLD.benchmark
+         AND NEW.rating_series IS NOT DISTINCT FROM OLD.rating_series
+         AND NEW.created_at = OLD.created_at THEN
+        RETURN NEW;
+      END IF;
+      RAISE EXCEPTION 'sealed_holdout_immutable: bound holdout backtest result cannot be modified'
+        USING ERRCODE = '23514', CONSTRAINT = 'sealed_holdout_immutable';
+    END IF;
+  END IF;
+
   -- Lock strategy scope before task scope (fixed total order: no deadlock).
   IF NEW.strategy_id IS NOT NULL THEN
     PERFORM pg_advisory_xact_lock(
@@ -175,7 +242,7 @@ BEGIN
   );
 
   FOR matched IN
-    SELECT id, status, result_backtest_id
+    SELECT id, scope, scope_key, status, holdout_start, holdout_end, result_backtest_id
     FROM "public"."sealed_holdout_ledger"
     WHERE (
       (NEW.strategy_id IS NOT NULL AND scope = 'strategy' AND scope_key = NEW.strategy_id)
@@ -184,20 +251,20 @@ BEGIN
       AND NEW.period_start <= holdout_end
       AND NEW.period_end >= holdout_start
   LOOP
-    IF TG_OP = 'UPDATE'
-       AND OLD.id = NEW.id
-       AND matched.result_backtest_id = NEW.id
-       AND OLD.period_start = NEW.period_start
-       AND OLD.period_end = NEW.period_end
-       AND OLD.strategy_id IS NOT DISTINCT FROM NEW.strategy_id
-       AND OLD.task_id = NEW.task_id THEN
-      CONTINUE;
-    END IF;
-
     IF TG_OP = 'INSERT'
        AND matched.status = 'consumed'
        AND matched.result_backtest_id IS NULL
-       AND current_setting('vertex.sealed_holdout_id', true) = matched.id THEN
+       AND current_setting('vertex.sealed_holdout_id', true) = matched.id
+       AND NOT EXISTS (
+         SELECT 1
+         FROM "public"."backtest_results" br
+         WHERE (
+           (matched.scope = 'strategy' AND br.strategy_id = matched.scope_key)
+           OR (matched.scope = 'task' AND br.task_id = matched.scope_key)
+         )
+           AND br.period_start <= matched.holdout_end
+           AND br.period_end >= matched.holdout_start
+       ) THEN
       -- Self-destruct the transaction-local token so at most one row can use it.
       PERFORM set_config('vertex.sealed_holdout_id', '', true);
       CONTINUE;
@@ -217,7 +284,8 @@ BEFORE INSERT OR UPDATE ON "backtest_results"
 FOR EACH ROW EXECUTE FUNCTION backtest_results_guard_sealed_holdout();
 --> statement-breakpoint
 CREATE FUNCTION backtest_runs_guard_sealed_holdout() RETURNS trigger
-LANGUAGE plpgsql AS $$
+LANGUAGE plpgsql
+SET search_path = pg_catalog, public AS $$
 DECLARE
   spec_from text;
   spec_to text;
@@ -234,28 +302,34 @@ BEGIN
     RETURN NEW;
   END IF;
 
-  spec_from := NEW.spec->>'from';
-  spec_to := NEW.spec->>'to';
-  IF spec_from IS NULL OR spec_to IS NULL
-     OR spec_from !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}'
-     OR spec_to !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}' THEN
-    RETURN NEW;
-  END IF;
-
   PERFORM pg_advisory_xact_lock(
     hashtextextended('sealed_holdout:strategy:' || NEW.strategy_id, 0)
   );
 
-  SELECT id, status
+  SELECT id, status, holdout_start, holdout_end
   INTO matched
   FROM "public"."sealed_holdout_ledger"
   WHERE scope = 'strategy'
     AND scope_key = NEW.strategy_id
-    AND left(spec_from, 10) <= to_char(holdout_end, 'YYYY-MM-DD')
-    AND left(spec_to, 10) >= to_char(holdout_start, 'YYYY-MM-DD')
   LIMIT 1;
 
-  IF FOUND THEN
+  IF NOT FOUND THEN
+    RETURN NEW;
+  END IF;
+
+  -- Fail closed when a strategy has a sealed holdout ledger row: missing, malformed,
+  -- inverted, or overlapping spec date bounds are all blocked.
+  spec_from := NEW.spec->>'from';
+  spec_to := NEW.spec->>'to';
+  IF spec_from IS NULL
+     OR spec_to IS NULL
+     OR spec_from !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}(T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?Z)?$'
+     OR spec_to !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}(T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?Z)?$'
+     OR left(spec_from, 10) > left(spec_to, 10)
+     OR (
+       left(spec_from, 10) <= to_char(matched.holdout_end, 'YYYY-MM-DD')
+       AND left(spec_to, 10) >= to_char(matched.holdout_start, 'YYYY-MM-DD')
+     ) THEN
     RAISE EXCEPTION 'sealed_holdout_retest_blocked: backtest run overlaps sealed final holdout % (status=%)',
       matched.id, matched.status
       USING ERRCODE = '23505', CONSTRAINT = 'sealed_holdout_retest_blocked';
@@ -268,3 +342,14 @@ $$;
 CREATE TRIGGER backtest_runs_sealed_holdout_guard
 BEFORE INSERT OR UPDATE ON "backtest_runs"
 FOR EACH ROW EXECUTE FUNCTION backtest_runs_guard_sealed_holdout();
+--> statement-breakpoint
+-- App-role privileges, as in 0039_app_role_grants and 0107_sector_breadth: when an operator
+-- applies migrations as another role, the app role "vertex_research" still gets SELECT, INSERT,
+-- and UPDATE (never DELETE or TRUNCATE; triggers also enforce immutability for every role).
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'vertex_research') THEN
+    GRANT SELECT, INSERT, UPDATE ON TABLE "sealed_holdout_ledger" TO "vertex_research";
+  END IF;
+END
+$$;

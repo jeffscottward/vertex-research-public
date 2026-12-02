@@ -1,5 +1,5 @@
 {
-  "id": "b0476195-e9ac-4b0c-83ff-518d4cf99692",
+  "id": "ccd45acb-70ce-4e48-999e-30ab29ab31f5",
   "prevId": "8d3d945c-ec2b-4706-ad21-c37d4b4b85b6",
   "version": "7",
   "dialect": "postgresql",
@@ -12881,7 +12881,7 @@
         },
         "sealed_holdout_ledger_window_check": {
           "name": "sealed_holdout_ledger_window_check",
-          "value": "\"sealed_holdout_ledger\".\"holdout_end\" > \"sealed_holdout_ledger\".\"holdout_start\" and char_length(trim(\"sealed_holdout_ledger\".\"instruments\")) between 1 and 500 and char_length(trim(\"sealed_holdout_ledger\".\"data_source\")) between 1 and 300 and char_length(trim(\"sealed_holdout_ledger\".\"sealed_by\")) between 1 and 200 and (\"sealed_holdout_ledger\".\"seal_notes\" is null or char_length(\"sealed_holdout_ledger\".\"seal_notes\") between 1 and 2000) and (\"sealed_holdout_ledger\".\"consume_notes\" is null or char_length(\"sealed_holdout_ledger\".\"consume_notes\") between 1 and 2000) and (\"sealed_holdout_ledger\".\"verdict_summary\" is null or char_length(\"sealed_holdout_ledger\".\"verdict_summary\") between 1 and 2000)"
+          "value": "\"sealed_holdout_ledger\".\"holdout_end\" > \"sealed_holdout_ledger\".\"holdout_start\" and char_length(trim(\"sealed_holdout_ledger\".\"instruments\")) between 1 and 500 and char_length(trim(\"sealed_holdout_ledger\".\"data_source\")) between 1 and 300 and char_length(trim(\"sealed_holdout_ledger\".\"sealed_by\")) between 1 and 200 and (\"sealed_holdout_ledger\".\"seal_notes\" is null or (char_length(trim(\"sealed_holdout_ledger\".\"seal_notes\")) >= 1 and char_length(\"sealed_holdout_ledger\".\"seal_notes\") <= 2000)) and (\"sealed_holdout_ledger\".\"consume_notes\" is null or (char_length(trim(\"sealed_holdout_ledger\".\"consume_notes\")) >= 1 and char_length(\"sealed_holdout_ledger\".\"consume_notes\") <= 2000)) and (\"sealed_holdout_ledger\".\"verdict_summary\" is null or (char_length(trim(\"sealed_holdout_ledger\".\"verdict_summary\")) >= 1 and char_length(\"sealed_holdout_ledger\".\"verdict_summary\") <= 2000))"
         },
         "sealed_holdout_ledger_state_check": {
           "name": "sealed_holdout_ledger_state_check",

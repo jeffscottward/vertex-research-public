@@ -21,6 +21,7 @@ import {
 } from "./backtest-results.ts";
 import { type DatabaseExecutor, withTransaction } from "./client.ts";
 import {
+  DatabaseConflictError,
   DatabasePersistenceError,
   databaseErrorDetails,
   InvalidRepositoryInputError,
@@ -154,9 +155,10 @@ export class SealedHoldoutNotConsumedError extends Error {
   }
 }
 
-export class SealedHoldoutWindowBlockedError extends Error {
+export class SealedHoldoutWindowBlockedError extends DatabaseConflictError {
   constructor(message: string) {
-    super(message);
+    super("sealed holdout");
+    this.message = message;
     this.name = "SealedHoldoutWindowBlockedError";
   }
 }
@@ -238,7 +240,7 @@ const optionalBoundedText = (
 };
 
 const requireIsoDate = (value: string, field: string): string => {
-  if (!ISO_DATE_PATTERN.test(value)) {
+  if (!ISO_DATE_PATTERN.test(value) || value.startsWith("0000-")) {
     throw new InvalidRepositoryInputError(`${field} must be YYYY-MM-DD`);
   }
   const parsed = new Date(`${value}T00:00:00Z`);
@@ -290,7 +292,10 @@ const mapMutationError = (
         "Backtest overlaps a sealed or completed final holdout"
       );
     }
-    if (scopeInfo !== undefined) {
+    if (
+      details.constraint === "sealed_holdout_ledger_scope_unique_idx" &&
+      scopeInfo !== undefined
+    ) {
       throw new SealedHoldoutAlreadyExistsError(
         scopeInfo.scope,
         scopeInfo.scopeKey
@@ -483,6 +488,12 @@ export const createSealedHoldoutRepository = (
               existing.status
             );
           }
+
+          // Serialize against concurrent in-sample backtest_results inserts in this scope
+          // (same lock order as recordResult: ledger row lock -> scope advisory lock).
+          await transaction.execute(
+            sql`select pg_advisory_xact_lock(hashtextextended(${`sealed_holdout:${existing.scope}:${existing.scopeKey}`}, 0))`
+          );
 
           const scopeCondition =
             existing.scope === "strategy"

@@ -3290,7 +3290,7 @@ export const sealedHoldoutLedger = pgTable(
     ),
     check(
       "sealed_holdout_ledger_window_check",
-      sql`${table.holdoutEnd} > ${table.holdoutStart} and char_length(trim(${table.instruments})) between 1 and 500 and char_length(trim(${table.dataSource})) between 1 and 300 and char_length(trim(${table.sealedBy})) between 1 and 200 and (${table.sealNotes} is null or char_length(${table.sealNotes}) between 1 and 2000) and (${table.consumeNotes} is null or char_length(${table.consumeNotes}) between 1 and 2000) and (${table.verdictSummary} is null or char_length(${table.verdictSummary}) between 1 and 2000)`
+      sql`${table.holdoutEnd} > ${table.holdoutStart} and char_length(trim(${table.instruments})) between 1 and 500 and char_length(trim(${table.dataSource})) between 1 and 300 and char_length(trim(${table.sealedBy})) between 1 and 200 and (${table.sealNotes} is null or (char_length(trim(${table.sealNotes})) >= 1 and char_length(${table.sealNotes}) <= 2000)) and (${table.consumeNotes} is null or (char_length(trim(${table.consumeNotes})) >= 1 and char_length(${table.consumeNotes}) <= 2000)) and (${table.verdictSummary} is null or (char_length(trim(${table.verdictSummary})) >= 1 and char_length(${table.verdictSummary}) <= 2000))`
     ),
     check(
       "sealed_holdout_ledger_state_check",

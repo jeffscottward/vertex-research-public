@@ -885,4 +885,27 @@ describe("agentOps.sealedHoldout oRPC router", () => {
       })
     ).rejects.toThrow("disk full");
   });
+
+  it("surfaces a descriptive 409 CONFLICT on agentOps.backtests.record when blocked by a sealed holdout", async () => {
+    const client = directClientFor({
+      extraRepositories: {
+        backtestResults: {
+          record: vi.fn(async () => {
+            throw new SealedHoldoutWindowBlockedError(
+              "Backtest overlaps a sealed or completed final holdout"
+            );
+          }),
+        } as unknown as NonNullable<Repositories["backtestResults"]>,
+      },
+    });
+    try {
+      await client.agentOps.backtests.record(makeBacktestInput());
+      expect.unreachable("Expected CONFLICT");
+    } catch (error) {
+      expect(error).toBeInstanceOf(ORPCError);
+      const orpc = error as ORPCError<string, unknown>;
+      expect(orpc.code).toBe("CONFLICT");
+      expect(orpc.message).toContain("sealed or completed final holdout");
+    }
+  });
 });

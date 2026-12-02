@@ -376,6 +376,124 @@ describe("migration 0108 sealed_holdout_ledger one-shot guard on real Postgres",
       });
     }
 
+    // Bound holdout backtest_results row cannot be detached or mutated in place (High #1).
+    for (const tamper of [
+      `UPDATE backtest_results SET period_start = '2020-01-01', period_end = '2020-01-02' WHERE id = '${recorded!.backtestId}'`,
+      `UPDATE backtest_results SET strategy_id = NULL WHERE id = '${recorded!.backtestId}'`,
+      `UPDATE backtest_results SET task_id = '${task2.id}' WHERE id = '${recorded!.backtestId}'`,
+      `UPDATE backtest_results SET notes = 'falsified', metrics = '{"sharpe": 99}'::jsonb WHERE id = '${recorded!.backtestId}'`,
+    ]) {
+      await expect(testDatabase.query(tamper)).rejects.toMatchObject({
+        code: "23514",
+        constraint: "sealed_holdout_immutable",
+      });
+    }
+
+    // Malformed / missing / inverted spec dates on backtest_runs fail CLOSED for a sealed strategy (Medium #4).
+    for (const badSpec of [
+      '{"symbol":"SPY","timeframe":"1d","costBps":5,"initialCapital":10000,"stopLossPct":0,"takeProfitPct":0,"rule":{"kind":"smaCross","fast":10,"slow":30}}',
+      '{"from":"2023-12-31","to":"2020-01-01","symbol":"SPY","timeframe":"1d","costBps":5,"initialCapital":10000,"stopLossPct":0,"takeProfitPct":0,"rule":{"kind":"smaCross","fast":10,"slow":30}}',
+      '{"from":" 2020-01-01","to":"2023-01-01","symbol":"SPY","timeframe":"1d","costBps":5,"initialCapital":10000,"stopLossPct":0,"takeProfitPct":0,"rule":{"kind":"smaCross","fast":10,"slow":30}}',
+    ]) {
+      await expect(
+        testDatabase.query(
+          `INSERT INTO backtest_runs (id, status, strategy_id, spec, engine_version, requested_by)
+           VALUES ($1, 'queued', $2, $3::jsonb, 'instant-2', 'owner')`,
+          [
+            `bad-run-${Math.random().toString(36).slice(2)}`,
+            stratClean.id,
+            badSpec,
+          ]
+        )
+      ).rejects.toMatchObject({
+        code: "23505",
+        constraint: "sealed_holdout_retest_blocked",
+      });
+    }
+
+    // pg_temp.to_char function shadowing attack fails because all trigger functions pin search_path (High #3).
+    await expect(
+      testDatabase.query(`
+        DO $$
+        BEGIN
+          PERFORM set_config('search_path', 'pg_temp, pg_catalog, public', true);
+          CREATE FUNCTION pg_temp.to_char(date, text) RETURNS text LANGUAGE sql AS 'SELECT ''0000-00-00''';
+          INSERT INTO backtest_runs (id, status, strategy_id, spec, engine_version, requested_by)
+          VALUES (
+            'shadow-attack-run',
+            'queued',
+            '${stratClean.id}',
+            '{"from":"2024-01-01","to":"2025-12-31","symbol":"SPY","timeframe":"1d","costBps":5,"initialCapital":10000,"stopLossPct":0,"takeProfitPct":0,"rule":{"kind":"smaCross","fast":10,"slow":30}}'::jsonb,
+            'instant-2',
+            'owner'
+          );
+        END
+        $$;
+      `)
+    ).rejects.toMatchObject({
+      code: "23505",
+      constraint: "sealed_holdout_retest_blocked",
+    });
+
+    // Direct SQL binding of an unrelated/in-sample backtest_results row on consumed -> completed is rejected,
+    // and a second overlapping insert while still consumed (even with re-armed GUC) is blocked (High #2).
+    const stratBypass = await strategies.create({
+      slug: "holdout-bypass-check-strat",
+      name: "Holdout Bypass Check Strategy",
+      kind: "native",
+    });
+    const bypassHoldout = await sealedHoldout.seal({
+      scope: "strategy",
+      scopeKey: stratBypass.id,
+      instruments: "SPY",
+      dataSource: "ibkr-daily",
+      holdoutStart: "2024-01-01",
+      holdoutEnd: "2025-12-31",
+      sealedBy: "owner",
+    });
+    await sealedHoldout.consume({
+      id: bypassHoldout.id,
+      specHash: SHA256_V1,
+      consumedBy: "owner",
+    });
+    // Cannot bind an in-sample / other-strategy backtest_results row to bypassHoldout.
+    await expect(
+      testDatabase.query(
+        `UPDATE sealed_holdout_ledger
+         SET status = 'completed', result_backtest_id = $1, verdict = 'passed', completed_at = now()
+         WHERE id = $2`,
+        [inSample3.id, bypassHoldout.id]
+      )
+    ).rejects.toMatchObject({
+      code: "23514",
+      constraint: "sealed_holdout_result_mismatch",
+    });
+    // Even if a raw SQL caller inserts one overlapping row while consumed without completing,
+    // a second overlapping insert (even with re-armed set_config) is blocked by NOT EXISTS!
+    await testDatabase.query(`
+      DO $$
+      BEGIN
+        PERFORM set_config('vertex.sealed_holdout_id', '${bypassHoldout.id}', true);
+        INSERT INTO backtest_results (id, task_id, strategy_id, strategy, instruments, period_start, period_end, data_source)
+        VALUES ('bt-bypass-1', '${task1.id}', '${stratBypass.id}', 'Bypass', 'SPY', '2024-01-01', '2025-12-31', 'ibkr-daily');
+      END
+      $$;
+    `);
+    await expect(
+      testDatabase.query(`
+        DO $$
+        BEGIN
+          PERFORM set_config('vertex.sealed_holdout_id', '${bypassHoldout.id}', true);
+          INSERT INTO backtest_results (id, task_id, strategy_id, strategy, instruments, period_start, period_end, data_source)
+          VALUES ('bt-bypass-2', '${task1.id}', '${stratBypass.id}', 'Bypass', 'SPY', '2024-06-01', '2025-06-01', 'ibkr-daily');
+        END
+        $$;
+      `)
+    ).rejects.toMatchObject({
+      code: "23505",
+      constraint: "sealed_holdout_retest_blocked",
+    });
+
     // Foreign key ON DELETE RESTRICT also blocks deleting the bound holdout backtest result.
     await expect(
       testDatabase.query("DELETE FROM backtest_results WHERE id = $1", [

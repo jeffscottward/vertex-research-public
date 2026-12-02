@@ -16,6 +16,7 @@ import {
 } from "../schema/index.ts";
 import type { BacktestResultDraft } from "./backtest-results.ts";
 import type { DatabaseExecutor } from "./client.ts";
+import { createBacktestResultsRepository } from "./repositories.ts";
 import {
   DatabasePersistenceError,
   InvalidRepositoryInputError,
@@ -381,6 +382,18 @@ describe("createSealedHoldoutRepository", () => {
         scopeKey: "strat-1",
         instruments: "SPY",
         dataSource: "ibkr-daily",
+        holdoutStart: "0000-01-01",
+        holdoutEnd: "2025-12-31",
+        sealedBy: "op",
+      })
+    ).rejects.toThrow(InvalidRepositoryInputError);
+
+    await expect(
+      repo.seal({
+        scope: "strategy",
+        scopeKey: "strat-1",
+        instruments: "SPY",
+        dataSource: "ibkr-daily",
         holdoutStart: "2024-02-31",
         holdoutEnd: "2025-12-31",
         sealedBy: "op",
@@ -477,12 +490,14 @@ describe("createSealedHoldoutRepository", () => {
     });
 
     const double = createDouble([
-      // 1. strategy consume
+      // 1. strategy consume (FOR UPDATE, advisory lock, count, update)
       ok([sealedStrat]),
+      ok({ rows: [] }),
       ok([{ total: 14 }]),
       ok([consumedStrat]),
-      // 2. task consume
+      // 2. task consume (FOR UPDATE, advisory lock, count, update)
       ok([sealedTask]),
+      ok({ rows: [] }),
       ok([{ total: 3 }]),
       ok([consumedTask]),
       // 3. missing row
@@ -507,6 +522,10 @@ describe("createSealedHoldoutRepository", () => {
     expect(first?.status).toBe("consumed");
     expect(first?.trialCountAtConsume).toBe(14);
     expect(double.operations[0]?.forLock).toBe("update");
+    expect(double.operations[1]?.kind).toBe("execute");
+    expect(dialect.sqlToQuery(double.operations[1]!.query!).sql).toContain(
+      "pg_advisory_xact_lock"
+    );
 
     const second = await repo.consume({
       id: "sh-2",
@@ -813,5 +832,18 @@ describe("createSealedHoldoutRepository", () => {
         periodEnd: "2024-01-01",
       })
     ).rejects.toThrow(InvalidRepositoryInputError);
+  });
+
+  it("maps sealed_holdout_retest_blocked on backtestResults.record to SealedHoldoutWindowBlockedError", async () => {
+    const double = createDouble([
+      fail(pgError("23505", "sealed_holdout_retest_blocked")),
+    ]);
+    const backtestRepo = createBacktestResultsRepository(double.database, {
+      now: () => NOW,
+      generateId: () => "bt-1",
+    });
+    await expect(backtestRepo.record(baseBacktest())).rejects.toThrow(
+      SealedHoldoutWindowBlockedError
+    );
   });
 });
