@@ -99,7 +99,9 @@ Because `@kwaant` does not publish proprietary weights, Vertex defines a transpa
 | Rolling Vol, Beta, Correlation, Max DD, IC | `services/research/analytics/ports.py`, `services/research/analytics/ml4t_backend.py` | **Live** | Keep. |
 | **CSCV / PBO (`S=16` trial-matrix splits)** | Not yet built | **Gap** | File backlog card (`vertex-kwaant-pbo-cscv`). |
 | **Parameter Stability Plateau Evaluator** | Not yet built | **Gap** | File backlog card (`vertex-kwaant-param-plateau`). |
-| **Monte Carlo DD Percentiles, Ulcer & Quit Rules** | Partial (`max_drawdown` + return bootstrap exist; no trade-level p95/p99 DD, duration, Ulcer, or quit-rule output) | **Gap** | File backlog card (`vertex-kwaant-mc-quit-rules`). |
+| **Monte Carlo DD Percentiles, Ulcer & Quit Rules** | Partial (`backtest-analytics.ts` already computes trade-level reshuffle/block-bootstrap `maxDrawdown.p95`, `riskOfRuin`, `longestUnderwaterMs`, `avgRecoveryMs`, `calmar`, and `sortino`; missing `p99` DD, Ulcer Index, simulated underwater-duration percentiles, and pre-committed quit-rule output) | **Gap** | File backlog card (`vertex-kwaant-mc-quit-rules`). |
 | **Cost/Delay Stress & Concentration Audit** | Partial (`costBps` exists; no automated `1.5x`/`2x` sweep, 1-bar delay, or top-5 concentration flags) | **Gap** | File backlog card (`vertex-kwaant-cost-delay-concentration`). |
 | **Sealed Final Holdout Ledger Guard** | Not yet built | **Gap** | File backlog card (`vertex-kwaant-sealed-holdout-guard`). |
 | **Monkey-Test Entry Randomizer** | Not yet built | **Gap** | File backlog card (`vertex-kwaant-monkey-test`). |
+| **Market Regime Decomposition** | `packages/api/src/backtest-analytics.ts` (`regimeRows`) | **Live** | Keep; extend with session/hour attribution when needed. |
+| **Prop-Firm Pass-Odds / Trailing-DD Simulator** | Not applicable (Vertex trades governed accounts, not retail prop challenges) | **Reference only** | Out of scope for Vertex execution; formulas kept in Section 1 for drawdown-budget reference. |

@@ -22,7 +22,7 @@ Run each stage in order. Expect reported return to shrink at every step.
 | --- | --- | --- |
 | 1. Exact rules + multi-year history | Run the frozen specification across multiple market cycles at fixed size. | Insufficient trade count or negative gross expectancy. |
 | 2. Real costs + cost stress | Apply realistic commissions, spread, and slippage; then stress at 1.5x and 2x costs. | Edge disappears at 1.5x–2x realistic costs. |
-| 3. Out-of-sample & walk-forward | Tune on an in-sample window, test on the next unseen window, roll forward, and stitch only the unseen windows. | Walk-forward efficiency (`WFE = OOS return / IS return`) collapses or turns negative. |
+| 3. Out-of-sample & walk-forward | Tune on an in-sample window, test on the next unseen window, roll forward, and stitch only the unseen windows. | Walk-forward efficiency (`WFE = annualized OOS return / annualized IS return`) collapses or turns negative. |
 | 4. Robustness & luck battery | Run DSR/PSR, PBO, parameter-stability plateau checks, Monte Carlo drawdowns, and regime splits. | Fails multiple-testing bar, sits on a parameter spike, or breaks in normal regimes. |
 | 5. Sealed final test | Unlock the reserved final 2-year holdout window once and run the frozen ruleset a single time. | Fails unseen holdout; never tweak and retest on the sealed window. |
 

@@ -39,5 +39,5 @@ Define stop-trading thresholds **before** going live, anchored to the Monte Carl
 
 ## Vertex Implementation Status
 
-- **Live today**: Politis-Romano stationary bootstrap (1,000 resamples) in `packages/api/src/backtest-analytics.ts`; rolling `max_drawdown` in `services/research/analytics/ports.py`.
-- **Planned**: trade-level Monte Carlo drawdown percentile (p95/p99), underwater duration, Ulcer Index, Calmar, and pre-committed quit-rule generator (tracked in [kwaant-validation-score-re.md](../../specs/research/kwaant-validation-score-re.md)).
+- **Live today**: Politis-Romano stationary bootstrap (1,000 resamples), trade-level reshuffle/block-bootstrap `maxDrawdown.p95` and `riskOfRuin`, `longestUnderwaterMs` / `avgRecoveryMs`, and `calmar` in `packages/api/src/backtest-analytics.ts`; rolling `max_drawdown` in `services/research/analytics/ports.py`.
+- **Planned**: `p99` drawdown percentile, Ulcer Index, simulated underwater-duration percentiles, and pre-committed quit-rule output (tracked in [kwaant-validation-score-re.md](../../specs/research/kwaant-validation-score-re.md)).
