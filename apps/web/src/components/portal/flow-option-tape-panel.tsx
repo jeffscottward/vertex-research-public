@@ -42,7 +42,7 @@ import {
 
 const optionTapeSideTone = (value: string): string => {
   const upper = value.toUpperCase();
-  if (/ASK|BULL|SWEEP|BLOCK/u.test(upper)) {
+  if (/ASK|BULL/u.test(upper)) {
     return "text-[var(--vx-viz-bull)] font-medium";
   }
   if (/BID|BEAR/u.test(upper)) {
@@ -284,7 +284,7 @@ export function FlowOptionTapePanel({
                           {row.premium}
                         </TableCell>
                         <TableCell
-                          className={`whitespace-nowrap text-xs ${optionTapeSideTone(row.kind)}`}
+                          className={`whitespace-nowrap text-xs ${optionTapeSideTone(row.side)}`}
                         >
                           {row.kind}
                         </TableCell>
