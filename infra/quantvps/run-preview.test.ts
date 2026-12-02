@@ -226,7 +226,7 @@ describe("run-preview.mjs", () => {
   });
 
   it.each([
-    // The owner login is allowed only for the legacy root unit (this test does not run as root).
+    // The database owner login is always refused.
     WEB_URL.replace("vertex_web", "vertex_research"),
     // An unparseable URL: the error must not print it (it holds the password).
     `postgresql://vertex_web:${PASSWORD}@[::1`,
@@ -246,7 +246,7 @@ describe("run-preview.mjs", () => {
   });
 
   it.skipIf(!canRunAsRoot)(
-    "lets only the legacy root unit log in as the owner, with a warning",
+    "refuses the owner login and any privileged role even when run as root",
     () => {
       const ownerUrl = WEB_URL.replace("vertex_web", "vertex_research");
       const ownerRow = {
@@ -260,13 +260,13 @@ describe("run-preview.mjs", () => {
         {},
         true
       );
-      expect(asRoot.status, asRoot.output).toBe(0);
-      expect(asRoot.output).toContain(
-        "VERTEX_WEB_DATABASE_ROLE_WARNING legacy root unit logs in as vertex_research: owns_database,owns_relation"
-      );
-      expect(asRoot.output).toContain(
-        "VERTEX_WEB_DATABASE_READY role=vertex_research attempts=1"
-      );
+      expect(asRoot.status, asRoot.output).not.toBe(0);
+      expect(asRoot.output).toContain("Unexpected local database binding.");
+      expect(asRoot.output).not.toContain("VERTEX_WEB_DATABASE_ROLE_WARNING");
+      expect(asRoot.output).not.toContain(PASSWORD);
+      expect(asRoot.calls).toBe(0);
+      expect(existsSync(asRoot.devVars)).toBe(false);
+      expect(asRoot.vite).toBeUndefined();
       // As root with the web login, the role check stays strict.
       const strict = run(
         fakeCheckout(bindingsText()),
@@ -276,6 +276,8 @@ describe("run-preview.mjs", () => {
       );
       expect(strict.status).not.toBe(0);
       expect(strict.output).toContain("VERTEX_WEB_DATABASE_ROLE_REFUSED");
+      expect(strict.output).not.toContain("VERTEX_WEB_DATABASE_ROLE_WARNING");
+      expect(strict.vite).toBeUndefined();
       // Root with another privileged login is still refused before any database call.
       const other = run(
         fakeCheckout(
@@ -287,6 +289,7 @@ describe("run-preview.mjs", () => {
         {},
         true
       );
+      expect(other.status).not.toBe(0);
       expect(other.output).toContain("Unexpected local database binding.");
       expect(other.calls).toBe(0);
     }
