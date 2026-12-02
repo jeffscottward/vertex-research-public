@@ -1323,5 +1323,42 @@ describe("high-level StrategyDefinition and InstantRule Monkey-Test wrappers", (
       minTrades: 3,
     });
     expect(intradayNoGridRes.status).toBe("ready");
+
+    // 5. Strategy filters (e.g. calendarWindow) are preserved in sameExits eligible bars.
+    const filterBars = cycleBars(365, { amplitude: 14, period: 20 });
+    const filteredDef = StrategyDefinitionSchema.parse({
+      ...baseDefinition(),
+      filters: [
+        {
+          months: [1, 2, 3, 4, 5, 6],
+          type: "calendarWindow",
+          window: "months",
+        },
+      ],
+    });
+    const unfilteredRes = runStrategyMonkeyTest({
+      bars: filterBars,
+      costBps: 5,
+      definition: baseDefinition(),
+      draws: 20,
+      minTrades: 3,
+      mode: "sameExits",
+      seed: "filter-gate-seed",
+    });
+    const filteredRes = runStrategyMonkeyTest({
+      bars: filterBars,
+      costBps: 5,
+      definition: filteredDef,
+      draws: 20,
+      minTrades: 3,
+      mode: "sameExits",
+      seed: "filter-gate-seed",
+    });
+    expect(unfilteredRes.status).toBe("ready");
+    expect(filteredRes.status).toBe("ready");
+    if (unfilteredRes.status !== "ready" || filteredRes.status !== "ready") {
+      throw new Error("expected ready");
+    }
+    expect(filteredRes.eligibleBars).toBeLessThan(unfilteredRes.eligibleBars);
   });
 });

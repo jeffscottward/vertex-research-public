@@ -182,7 +182,7 @@ describe("MonkeyTestRunInputSchema", () => {
     expect(parsed.draws).toBe(MONKEY_TEST_DEFAULT_DRAWS);
     expect(parsed.mode).toBe("sameExits");
     expect(parsed.metric).toBe("sharpe");
-    expect(parsed.passPercentile).toBe(0.9);
+    expect(parsed.passPercentile).toBe(0.95);
     expect(parsed.minTrades).toBe(10);
     expect(parsed.inSampleFraction).toBe(0);
   });

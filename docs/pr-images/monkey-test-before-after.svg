@@ -402,7 +402,7 @@
     font-family="ui-sans-serif, system-ui, sans-serif"
     font-size="11"
   >
-    Pass &gt;= p90
+    Pass &gt;= p95
   </text>
 
   <!-- Null Distribution Bell Curve Chart -->
@@ -431,7 +431,7 @@
     stroke="#60a5fa"
     stroke-width="2.5"
   />
-  <!-- Upper 10% pass tail shaded green -->
+  <!-- Upper 5% pass tail shaded green -->
   <path
     d="M962,388 C986,414 1012,430 1050,430 L962,430 Z"
     fill="url(#tailFill)"
@@ -458,7 +458,7 @@
     Null p50 (drift)
   </text>
 
-  <!-- p90 pass threshold line -->
+  <!-- p95 pass threshold line -->
   <line
     x1="962"
     y1="274"
@@ -477,7 +477,7 @@
     font-size="11"
     font-weight="700"
   >
-    p90 gate
+    p95 gate
   </text>
 
   <!-- Drift-only strategy marker (FAIL) -->

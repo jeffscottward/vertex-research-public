@@ -10,7 +10,7 @@ import {
   InstantBacktestSmaCrossSchema,
 } from "./instant-backtest.ts";
 // Monkey-Test entry randomizer contract: tests whether a strategy's entry rule beats a
-// 1,000-draw random-entry null distribution under identical exits, costs and sizing ("sameExits")
+// 1,000-draw random-entry null distribution under identical exits, filters, costs and sizing ("sameExits")
 // or identical trade count, holding-duration multiset, side, costs and volTarget leverage
 // ("matchedHold", 1x all-in when stop-dependent riskPct is used). Research validation only;
 // never creates, sizes or authorizes a trade.
@@ -38,7 +38,7 @@ export const MONKEY_TEST_DEFAULT_DRAWS = 1000;
 export const MONKEY_TEST_MIN_DRAWS = 10;
 export const MONKEY_TEST_MAX_DRAWS = 5000;
 export const MONKEY_TEST_MAX_STEPS = 5_000_000;
-export const MONKEY_TEST_DEFAULT_PASS_PERCENTILE = 0.9;
+export const MONKEY_TEST_DEFAULT_PASS_PERCENTILE = 0.95;
 export const MONKEY_TEST_DEFAULT_MIN_TRADES = 10;
 export const MONKEY_TEST_HISTOGRAM_BINS = 20;
 

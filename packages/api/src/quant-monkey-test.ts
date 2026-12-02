@@ -49,15 +49,11 @@ import type { StrategyDefinition } from "./strategy-dsl.ts";
 import {
   assertServerRunnable,
   compileStrategy,
-  type IntradaySessions,
-  intradaySessions,
   type SectorQuadrantSeries,
   type StrategySeriesInput,
 } from "./strategy-dsl-compile.ts";
 
 const MIN_EVAL_BARS = 4;
-const MINUTE_MS = 60_000;
-const MINUTES_PER_DAY = 1440;
 
 type MonkeyTestConfigInput = Readonly<{
   /** "sameExits" keeps the strategy's exit/stop/target rules; "matchedHold" preserves trade count and hold spans. */
@@ -66,7 +62,7 @@ type MonkeyTestConfigInput = Readonly<{
   metric?: MonkeyTestMetric;
   /** Requested random-entry draws (default: 1,000). */
   draws?: number;
-  /** Percentile required to pass (default: 0.90, i.e. beats >= 90% of random-entry draws). */
+  /** Percentile required to pass (default: 0.95, i.e. beats >= 95% / 950 of 1,000 random-entry draws). */
   passPercentile?: number;
   /** Minimum observed closed trades in the evaluated window (default: 10). */
   minTrades?: number;
@@ -1028,60 +1024,47 @@ export const runMonkeyTest = (input: MonkeyTestInput): MonkeyTestResult => {
   return buildReadyResult(prepared.plan, samples);
 };
 
-const minutesOf = (time: string): number => {
-  const [hours, minutes] = time.split(":").map(Number) as [number, number];
-  return hours * 60 + minutes;
-};
-
-const inUtcSession = (
-  t: number,
-  session: NonNullable<StrategyDefinition["session"]>
-): boolean => {
-  const minute =
-    ((Math.floor(t / MINUTE_MS) % MINUTES_PER_DAY) + MINUTES_PER_DAY) %
-    MINUTES_PER_DAY;
-  const start = minutesOf(session.startUtc);
-  const end = minutesOf(session.endUtc);
-  return start < end
-    ? minute >= start && minute < end
-    : minute >= start || minute < end;
-};
-
-/** Entry eligibility mask honoring a StrategyDefinition's session and intraday entry gates. */
+/**
+ * Entry eligibility mask honoring a StrategyDefinition's filters, UTC session window, and intraday
+ * entry gates via compileStrategy with an empty entry condition (no duplicated gate logic).
+ */
 const strategyEntryMask = (
   bars: BarColumns,
-  definition: StrategyDefinition
+  definition: StrategyDefinition,
+  sectorQuadrants: SectorQuadrantSeries | undefined,
+  seriesInput: StrategySeriesInput | undefined
 ): Uint8Array | undefined => {
-  if (definition.session === undefined && definition.intraday === undefined) {
+  const hasFilters = (definition.filters?.length ?? 0) > 0;
+  if (
+    !hasFilters &&
+    definition.session === undefined &&
+    definition.intraday === undefined
+  ) {
     return undefined;
   }
+  const {
+    entry: _entry,
+    exit: _exit,
+    management: _management,
+    ...rest
+  } = definition;
+  const gateCompiled = compileStrategy(
+    bars,
+    {
+      ...rest,
+      entry: { all: [] },
+      exit: { any: [] },
+      sizing: { mode: "allIn" },
+      stopLoss: { kind: "none" },
+      takeProfit: { kind: "none" },
+    },
+    sectorQuadrants,
+    seriesInput
+  );
   const size = bars.c.length;
-  const mask = new Uint8Array(size).fill(1);
-  if (definition.session !== undefined) {
-    const session = definition.session;
-    for (let index = 0; index < size; index += 1) {
-      if (!inUtcSession(bars.t[index] as number, session)) mask[index] = 0;
-    }
-  }
-  if (definition.intraday !== undefined) {
-    const intraday = definition.intraday;
-    // compileStrategy already validated intradaySessions(bars, intraday) is defined.
-    const sessions = intradaySessions(bars, intraday) as IntradaySessions;
-    const from = minutesOf(intraday.entryFrom) * MINUTE_MS;
-    const to = minutesOf(intraday.entryTo) * MINUTE_MS;
-    for (let index = 0; index < size; index += 1) {
-      const close = sessions.closeMs[index] as number;
-      const onGrid =
-        intraday.decisionEvery === undefined ||
-        (close - sessions.openMs) % (intraday.decisionEvery * MINUTE_MS) === 0;
-      const allowed =
-        (sessions.session[index] as number) >= 0 &&
-        onGrid &&
-        close >= from &&
-        close <= to &&
-        sessions.last[index] === 0;
-      if (!allowed) mask[index] = 0;
-    }
+  const mask = new Uint8Array(size);
+  for (let index = 0; index < size; index += 1) {
+    if (gateCompiled.signals[index] === 1) mask[index] = 1;
   }
   return mask;
 };
@@ -1189,7 +1172,12 @@ export const runStrategyMonkeyTest = (
   const evalSignals =
     startIndex === 0 ? compiled.signals : compiled.signals.subarray(startIndex);
   const observed = runSignalBacktest(evalBars, evalSignals, evalOptions);
-  const fullMask = strategyEntryMask(input.bars, input.definition);
+  const fullMask = strategyEntryMask(
+    input.bars,
+    input.definition,
+    input.sectorQuadrants,
+    input.series
+  );
   const evalMask =
     fullMask === undefined
       ? undefined

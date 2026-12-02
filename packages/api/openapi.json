@@ -147718,7 +147718,7 @@
                     "type": "string"
                   },
                   "passPercentile": {
-                    "default": 0.9,
+                    "default": 0.95,
                     "exclusiveMaximum": 1,
                     "exclusiveMinimum": 0,
                     "type": "number"
