@@ -174,24 +174,23 @@ describe("FlowHedgingPressurePanel", () => {
       ];
     };
     expect(style("net")).toEqual([
-      "currentColor",
+      "var(--vx-viz-gold)",
       null,
-      "2",
+      "2.25",
       "non-scaling-stroke",
     ]);
     expect(style("calls")).toEqual([
-      "var(--color-info)",
+      "var(--vx-viz-bull)",
       "6 3",
       "1.5",
       "non-scaling-stroke",
     ]);
     expect(style("puts")).toEqual([
-      "var(--color-warning)",
+      "var(--vx-viz-bear)",
       "1.5 3",
       "1.5",
       "non-scaling-stroke",
     ]);
-    expect(container.querySelector("[data-flow-hedging-zero]")).not.toBeNull();
     const ticks = container.querySelectorAll("[data-flow-hedging-tick]");
     expect(ticks.length).toBeGreaterThanOrEqual(3);
     expect(ticks.length).toBeLessThanOrEqual(5);

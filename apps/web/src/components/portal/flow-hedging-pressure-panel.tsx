@@ -31,8 +31,7 @@ import {
   hedgingTitle,
   hedgingTotalsLine,
 } from "../../features/flow/hedging-pressure-view-model.ts";
-
-/** A failed flow.hedgingPressure call: the error code and message, and when it failed. */
+import { VERTEX_VIZ_CANVAS_CLASS } from "../../features/viz/vertex-viz-tokens.ts";
 export type FlowHedgingPressureFailure = FlowControlFailure &
   Readonly<{ failedAt: number }>;
 
@@ -48,12 +47,11 @@ const LINE_STYLE: Readonly<
     Readonly<{ stroke: string; width: number; dash: string | undefined }>
   >
 > = {
-  calls: { dash: "6 3", stroke: "var(--color-info)", width: 1.5 },
-  net: { dash: undefined, stroke: "currentColor", width: 2 },
-  puts: { dash: "1.5 3", stroke: "var(--color-warning)", width: 1.5 },
+  calls: { dash: "6 3", stroke: "var(--vx-viz-bull)", width: 1.5 },
+  net: { dash: undefined, stroke: "var(--vx-viz-gold)", width: 2.25 },
+  puts: { dash: "1.5 3", stroke: "var(--vx-viz-bear)", width: 1.5 },
 };
 const UNREAD_OPACITY = 0.1;
-
 const LegendSample = ({ entry }: Readonly<{ entry: HedgingLegendEntry }>) => {
   if (entry.key === "unread")
     return (
@@ -107,14 +105,14 @@ const HedgingResponse = ({
           {HEDGING_NO_POINTS}
         </p>
       ) : (
-        <figure className="space-y-2">
-          <h3 className="font-medium text-sm">
+        <figure className={`space-y-2 p-3 ${VERTEX_VIZ_CANVAS_CLASS}`}>
+          <h3 className="font-medium text-[var(--vx-viz-ink)] text-sm">
             Estimated dealer hedge notional (US dollars, running sum)
           </h3>
           <div className="flex gap-2">
             <div
               aria-hidden="true"
-              className="relative h-32 w-14 shrink-0 text-right text-muted-foreground text-xs tabular-nums"
+              className="relative h-32 w-14 shrink-0 text-right font-mono text-[var(--vx-viz-muted)] text-xs tabular-nums"
             >
               {chart.ticks.map((tick) => (
                 <span
@@ -172,18 +170,20 @@ const HedgingResponse = ({
               ))}
             </svg>
           </div>
-          <h3 className="font-medium text-sm">{hedgingPriceName(response)}</h3>
+          <h3 className="font-medium text-[var(--vx-viz-ink)] text-sm">
+            {hedgingPriceName(response)}
+          </h3>
           <div className="flex gap-2">
             <div
               aria-hidden="true"
-              className="flex h-16 w-14 shrink-0 flex-col justify-between text-right text-muted-foreground text-xs tabular-nums"
+              className="flex h-16 w-14 shrink-0 flex-col justify-between text-right font-mono text-[var(--vx-viz-muted)] text-xs tabular-nums"
             >
               <span data-flow-hedging-price-high="">{price.highLabel}</span>
               <span data-flow-hedging-price-low="">{price.lowLabel}</span>
             </div>
             <svg
               aria-label={hedgingPriceAriaLabel(response, price)}
-              className="h-16 w-full min-w-0"
+              className="h-16 w-full min-w-0 rounded border border-[var(--vx-viz-grid)] bg-[var(--vx-viz-canvas)]"
               data-flow-hedging-chart="price"
               preserveAspectRatio="none"
               role="img"
@@ -195,20 +195,21 @@ const HedgingResponse = ({
                   d={price.path}
                   data-flow-hedging-line="price"
                   fill="none"
-                  stroke="currentColor"
-                  strokeOpacity={0.7}
-                  strokeWidth={1}
+                  stroke="var(--vx-viz-price)"
+                  strokeDasharray="4 3"
+                  strokeOpacity={0.85}
+                  strokeWidth={1.35}
                   vectorEffect="non-scaling-stroke"
                 />
               )}
             </svg>
           </div>
-          <div className="flex justify-between pl-16 text-muted-foreground text-xs">
+          <div className="flex justify-between pl-16 font-mono text-[var(--vx-viz-muted)] text-xs">
             <span>{chart.startLabel}</span>
             <span>{chart.endLabel}</span>
           </div>
           <figcaption>
-            <ul className="flex flex-wrap gap-x-4 gap-y-1 text-muted-foreground text-xs">
+            <ul className="flex flex-wrap gap-x-4 gap-y-1 text-[var(--vx-viz-muted)] text-xs">
               {hedgingLegend(chart).map((entry) => (
                 <li
                   className="flex items-center gap-2"

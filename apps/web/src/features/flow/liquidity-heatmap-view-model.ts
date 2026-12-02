@@ -40,25 +40,30 @@ export type HeatTierStop = Readonly<{
 }>;
 
 /**
- * Five progressive thermal stops designed to stay legible over both dark and light card surfaces
- * while staying consistent with the Vertex gray/gold palette.
+ * Five progressive Bookmap-style thermal stops (violet -> magenta -> orange -> gold)
+ * matching mocks/F2.svg via theme-aware Vertex visualization CSS tokens.
  */
 export const HEAT_TIER_STOPS: readonly HeatTierStop[] = Object.freeze([
-  { fill: "#334155", label: "<15% p95", opacity: 0.34, tier: 1 },
-  { fill: "#0e7490", label: "15–35%", opacity: 0.56, tier: 2 },
-  { fill: "#0d9488", label: "35–55%", opacity: 0.72, tier: 3 },
-  { fill: "#ca8a04", label: "55–80%", opacity: 0.85, tier: 4 },
-  { fill: "#f59e0b", label: "≥80% p95", opacity: 0.96, tier: 5 },
+  { fill: "var(--vx-viz-violet)", label: "<15% p95", opacity: 0.3, tier: 1 },
+  { fill: "var(--vx-viz-violet)", label: "15–35%", opacity: 0.56, tier: 2 },
+  { fill: "var(--vx-viz-magenta)", label: "35–55%", opacity: 0.72, tier: 3 },
+  { fill: "var(--vx-viz-orange)", label: "55–80%", opacity: 0.85, tier: 4 },
+  {
+    fill: "var(--vx-viz-gold-accent)",
+    label: "≥80% p95",
+    opacity: 0.96,
+    tier: 5,
+  },
 ]);
 
 export const HEAT_TIER_STYLE: Readonly<
   Record<VisibleHeatTier, Readonly<{ fill: string; opacity: number }>>
 > = Object.freeze({
-  1: { fill: "#334155", opacity: 0.34 },
-  2: { fill: "#0e7490", opacity: 0.56 },
-  3: { fill: "#0d9488", opacity: 0.72 },
-  4: { fill: "#ca8a04", opacity: 0.85 },
-  5: { fill: "#f59e0b", opacity: 0.96 },
+  1: { fill: "var(--vx-viz-violet)", opacity: 0.3 },
+  2: { fill: "var(--vx-viz-violet)", opacity: 0.56 },
+  3: { fill: "var(--vx-viz-magenta)", opacity: 0.72 },
+  4: { fill: "var(--vx-viz-orange)", opacity: 0.85 },
+  5: { fill: "var(--vx-viz-gold-accent)", opacity: 0.96 },
 });
 
 const HEATMAP_PLOT_WIDTH = 920;
