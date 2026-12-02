@@ -1,6 +1,6 @@
-"""Analytics package without gs-quant: the report through the port, the CSV loader, the import boundary and
-the missing-package errors. A fake SeriesAnalytics built on the pure indicator kernels stands in for gs-quant.
-No network, Marquee, broker or model access.
+"""Analytics package without optional backends: the report through the port, the CSV loader, the import
+boundaries and the missing-package errors. A fake SeriesAnalytics built on the pure indicator kernels stands
+in for gs-quant and ml4t. No network, Marquee, broker or model access.
 """
 from __future__ import annotations
 
@@ -16,8 +16,8 @@ import pytest
 
 import indicators
 from analytics import __main__ as cli
-from analytics import gs_quant_backend
-from analytics.ports import SeriesAnalytics
+from analytics import gs_quant_backend, ml4t_backend
+from analytics.ports import SeriesAnalytics, SignalEvaluation
 from analytics.report import CORE7, build_report, load_core7, load_daily_csv, render_html
 
 RESEARCH = Path(__file__).resolve().parents[1]
@@ -25,7 +25,7 @@ REPO = RESEARCH.parents[1]
 
 
 class KernelAnalytics:
-    """Port implementation over the pure indicator kernels (no gs-quant)."""
+    """Port implementation over the pure indicator kernels (no gs-quant or ml4t)."""
 
     engine_id = "kernel-test"
 
@@ -72,9 +72,11 @@ def series(n: int, start: float) -> tuple[list[str], list[float]]:
     return business_days(n), [start * (1 + 0.01 * ((index * 7) % 5 - 2)) ** (index % 3) for index in range(n)]
 
 
-def test_kernel_fake_satisfies_the_port():
+def test_kernel_fake_and_adapters_satisfy_the_ports():
     assert isinstance(KernelAnalytics(), SeriesAnalytics)
     assert isinstance(gs_quant_backend.GsQuantAnalytics(), SeriesAnalytics)
+    assert isinstance(ml4t_backend.Ml4tSeriesAnalytics(), SeriesAnalytics)
+    assert isinstance(ml4t_backend.Ml4tSignalEvaluation(), SignalEvaluation)
 
 
 def test_core7_matches_the_shared_universe():
@@ -118,7 +120,7 @@ def test_report_through_the_port_and_html(tmp_path):
     json.dumps(report)  # the report record is plain JSON
 
 
-def test_only_the_adapter_imports_gs_quant():
+def _importers_of(prefixes: tuple[str, ...]) -> list[str]:
     importers = []
     for path in RESEARCH.rglob("*.py"):
         relative = path.relative_to(RESEARCH)
@@ -132,11 +134,20 @@ def test_only_the_adapter_imports_gs_quant():
                 names = [alias.name for alias in node.names]
             elif isinstance(node, ast.ImportFrom) and node.module:
                 names = [node.module]
-            elif isinstance(node, ast.Constant) and isinstance(node.value, str) and node.value.startswith("gs_quant"):
-                names = [node.value]
-            if any(name == "gs_quant" or name.startswith("gs_quant.") for name in names):
+            elif isinstance(node, ast.Constant) and isinstance(node.value, str):
+                if any(node.value == prefix or node.value.startswith(f"{prefix}.") for prefix in prefixes):
+                    names = [node.value]
+            if any(name == prefix or name.startswith(f"{prefix}.") for name in names for prefix in prefixes):
                 importers.append(str(relative))
-    assert sorted(set(importers)) == ["analytics/gs_quant_backend.py"]
+    return sorted(set(importers))
+
+
+def test_only_the_adapter_imports_gs_quant():
+    assert _importers_of(("gs_quant",)) == ["analytics/gs_quant_backend.py"]
+
+
+def test_only_the_adapter_imports_ml4t():
+    assert _importers_of(("empyrical", "alphalens")) == ["analytics/ml4t_backend.py"]
 
 
 def test_missing_or_wrong_gs_quant_is_a_clear_error(monkeypatch, tmp_path):
@@ -160,6 +171,55 @@ def test_missing_or_wrong_gs_quant_is_a_clear_error(monkeypatch, tmp_path):
                         lambda name, *args: type(sys)("gs_quant") if name == "gs_quant" else real_import(name, *args))
     with pytest.raises(gs_quant_backend.GsQuantUnavailable, match="unknown found, 2.2.4 is pinned"):
         gs_quant_backend.require()
+
+
+def test_missing_or_wrong_ml4t_is_a_clear_error(monkeypatch, tmp_path):
+    real_import = ml4t_backend.importlib.import_module
+
+    def missing_ep(name, *args):
+        if name == "empyrical":
+            raise ImportError("No module named 'empyrical'")
+        return real_import(name, *args)
+
+    monkeypatch.setattr(ml4t_backend.importlib, "import_module", missing_ep)
+    with pytest.raises(ml4t_backend.Ml4tUnavailable, match="requirements-ml4t-linux-py312.lock"):
+        ml4t_backend.require()
+    data_dir = tmp_path / "daily"
+    data_dir.mkdir()
+    write_csv(data_dir / "SPY.csv", [[day, 1, 1, 1, 1, 1, 1] for day in business_days(5)])
+    assert cli.main(["report", "--backend", "ml4t", "--data", str(data_dir), "--out", str(tmp_path / "x.html")]) == 2
+    assert not (tmp_path / "x.html").exists()
+
+    fake_ep = type(sys)("empyrical")
+    fake_ep.__version__ = "0.0.1"
+    monkeypatch.setattr(ml4t_backend.importlib, "import_module",
+                        lambda name, *args: fake_ep if name == "empyrical" else real_import(name, *args))
+    with pytest.raises(ml4t_backend.Ml4tUnavailable, match="0.0.1 found, 0.7.3 is pinned"):
+        ml4t_backend.require()
+
+    good_ep = type(sys)("empyrical")
+    good_ep.__version__ = ml4t_backend.EMPYRICAL_VERSION
+
+    def missing_al(name, *args):
+        if name == "empyrical":
+            return good_ep
+        if name == "alphalens":
+            raise ImportError("No module named 'alphalens'")
+        return real_import(name, *args)
+
+    monkeypatch.setattr(ml4t_backend.importlib, "import_module", missing_al)
+    with pytest.raises(ml4t_backend.Ml4tUnavailable, match="alphalens-reloaded==0.5.1 is not installed"):
+        ml4t_backend.require()
+
+    wrong_al = type(sys)("alphalens")
+    wrong_al.__version__ = "0.0.1"
+    monkeypatch.setattr(
+        ml4t_backend.importlib,
+        "import_module",
+        lambda name, *args: good_ep if name == "empyrical" else wrong_al if name == "alphalens" else real_import(name, *args),
+    )
+    with pytest.raises(ml4t_backend.Ml4tUnavailable, match="0.0.1 found, 0.5.1 is pinned"):
+        ml4t_backend.require()
 
 
 def test_cli_without_data_files(tmp_path, capsys):

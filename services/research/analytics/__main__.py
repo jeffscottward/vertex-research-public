@@ -1,12 +1,12 @@
 """Analytics CLI. Run from services/research: python -m analytics <command>.
 
 Commands
-  report  --data DIR [--out FILE.html] [--json FILE.json]   Core 7 risk table (gs-quant 2.2.4, offline)
+  report  --data DIR [--backend gs-quant|ml4t] [--out FILE.html] [--json FILE.json]   Core 7 risk table (offline)
 
 The default output is <repo>/private/analytics/core7-risk.html. Research only:
 no orders, no broker, no Marquee and no network access. Exit code 2 means the
-pinned gs-quant is not installed or a GsSession is set. Exit code 1 means no
-data or bad data.
+selected pinned backend is not installed or a GsSession is set. Exit code 1
+means no data or bad data.
 """
 from __future__ import annotations
 
@@ -16,9 +16,17 @@ import sys
 from pathlib import Path
 
 from .gs_quant_backend import GsQuantAnalytics, GsQuantSessionActive, GsQuantUnavailable
+from .ml4t_backend import Ml4tSeriesAnalytics, Ml4tUnavailable
+from .ports import SeriesAnalytics
 from .report import build_report, load_core7, render_html
 
 REPO = Path(__file__).resolve().parents[3]
+
+
+def _select_backend(name: str) -> SeriesAnalytics:
+    if name == "ml4t":
+        return Ml4tSeriesAnalytics()
+    return GsQuantAnalytics()
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -26,6 +34,7 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="command", required=True)
     r = sub.add_parser("report")
     r.add_argument("--data", required=True, help="directory with <SYMBOL>.csv Core 7 daily files")
+    r.add_argument("--backend", choices=("gs-quant", "ml4t"), default="gs-quant", help="SeriesAnalytics backend")
     r.add_argument("--out", default=str(REPO / "private" / "analytics" / "core7-risk.html"))
     r.add_argument("--json", dest="json_out")
     args = parser.parse_args(argv)
@@ -35,8 +44,8 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps({"error": f"no Core 7 CSV files in {args.data}"}), file=sys.stderr)
         return 1
     try:
-        report = build_report(series, GsQuantAnalytics())
-    except (GsQuantUnavailable, GsQuantSessionActive) as error:
+        report = build_report(series, _select_backend(args.backend))
+    except (GsQuantUnavailable, GsQuantSessionActive, Ml4tUnavailable) as error:
         print(json.dumps({"error": str(error)}), file=sys.stderr)
         return 2
     except ValueError as error:

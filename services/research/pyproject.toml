@@ -14,6 +14,7 @@ test = ["pytest==9.0.3"]
 numeric = ["numpy==2.4.6", "scipy==1.18.1"]
 gsquant = ["gs-quant==2.2.4"]
 prediction = ["duckdb==2.0.1", "pycryptodome==4.6.0"]
+ml4t = ["empyrical-reloaded==0.7.3", "alphalens-reloaded==0.5.1"]
 
 [tool.setuptools.packages.find]
 where = ["."]
@@ -59,6 +60,18 @@ extra = "prediction"
 requirements-lock = "requirements-prediction-linux-py312.lock"
 runtime-qualified = false
 reason = "Local research runs on the rig only (python -m providers.polymarket_chain_sample and providers.prediction_market_parquet); no deployed runtime uses it. The data files stay outside the repository."
+
+# ML4T stats stack (empyrical-reloaded 0.7.3 + alphalens-reloaded 0.5.1, both Apache-2.0) for the
+# offline analytics and signal-evaluation adapter analytics/ml4t_backend.py. CI
+# (scripts/ci/research-python.sh, ml4t run) installs this lock with hash checks in a temporary venv
+# and runs tests/ci-suites-ml4t.txt with VERTEX_REQUIRE_ML4T=1. Never install it together with the
+# numeric or gs-quant extras: numpy/pandas versions differ across optional locks.
+[tool.vertex.optional-backends.ml4t-stats]
+state = "pinned-ci-tested-runtime-unqualified"
+extra = "ml4t"
+requirements-lock = "requirements-ml4t-linux-py312.lock"
+runtime-qualified = false
+reason = "Offline empyrical-reloaded (SeriesAnalytics + scalar performance summary) and alphalens-reloaded (SignalEvaluation factor/signal IC) only; no network fetchers, plotting or deployed runtime use."
 
 [tool.pytest.ini_options]
 addopts = "--strict-config --strict-markers"
