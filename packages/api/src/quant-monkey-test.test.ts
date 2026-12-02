@@ -1360,5 +1360,66 @@ describe("high-level StrategyDefinition and InstantRule Monkey-Test wrappers", (
       throw new Error("expected ready");
     }
     expect(filteredRes.eligibleBars).toBeLessThan(unfilteredRes.eligibleBars);
+
+    // 6. Series-backed filter with support.series + seriesInput passes seriesInput into strategyEntryMask.
+    const vixByDate: Record<string, number> = {};
+    const vix3mByDate: Record<string, number> = {};
+    for (let i = 0; i < filterBars.c.length; i += 1) {
+      const date = new Date(filterBars.t[i] as number)
+        .toISOString()
+        .slice(0, 10);
+      // Allow entries on first 60% of bars (ratio 0.8 <= 1.0), block last 40% (ratio 1.25 > 1.0).
+      vixByDate[date] = i < Math.floor(filterBars.c.length * 0.6) ? 16 : 25;
+      vix3mByDate[date] = 20;
+    }
+    const seriesFilteredDef = StrategyDefinitionSchema.parse({
+      ...baseDefinition(),
+      filters: [{ maxRatio: 1, type: "vixTermStructure" }],
+    });
+    const seriesFilteredRes = runStrategyMonkeyTest({
+      bars: filterBars,
+      costBps: 5,
+      definition: seriesFilteredDef,
+      draws: 20,
+      minTrades: 3,
+      mode: "sameExits",
+      seed: "series-filter-seed",
+      seriesInput: { context: { VIX: vixByDate, VIX3M: vix3mByDate } },
+      support: { series: true },
+    });
+    expect(seriesFilteredRes.status).toBe("ready");
+    if (seriesFilteredRes.status !== "ready") throw new Error("expected ready");
+    expect(seriesFilteredRes.eligibleBars).toBeLessThan(
+      unfilteredRes.eligibleBars
+    );
+
+    // 7. evalSize === 1 returns tooFewBars consistently in both high-level wrappers.
+    const oneBarInstant = runInstantRuleMonkeyTest({
+      bars: filterBars,
+      params: {
+        costBps: 5,
+        rule: { fast: 5, kind: "smaCross", slow: 20 },
+        stopLossPct: 0,
+        takeProfitPct: 0,
+      },
+      startIndex: filterBars.c.length - 1,
+    });
+    expect(oneBarInstant.status).toBe("insufficient");
+    if (oneBarInstant.status === "insufficient") {
+      expect(oneBarInstant.reason).toBe("tooFewBars");
+      expect(oneBarInstant.evalBars).toBe(1);
+    }
+
+    const oneBarStrategy = runStrategyMonkeyTest({
+      bars: filterBars,
+      costBps: 5,
+      definition: baseDefinition(),
+      startIndex: filterBars.c.length - 1,
+    });
+    expect(oneBarStrategy.status).toBe("insufficient");
+    if (oneBarStrategy.status === "insufficient") {
+      expect(oneBarStrategy.reason).toBe("tooFewBars");
+      expect(oneBarStrategy.evalBars).toBe(1);
+    }
   });
 });

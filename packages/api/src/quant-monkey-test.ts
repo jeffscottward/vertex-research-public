@@ -291,12 +291,11 @@ const resolveStartIndex = (
   return resolved;
 };
 
-const assertConfig = (input: MonkeyTestInput, size: number): ResolvedConfig => {
-  if (input.observed.equity.length !== size) {
-    throw new InstantBacktestInputError(
-      "observed equity must match the bar count"
-    );
-  }
+const resolveConfigFields = (
+  input: MonkeyTestConfigInput,
+  bars: BarColumns,
+  size: number
+): ResolvedConfig => {
   const draws = input.draws ?? MONKEY_TEST_DEFAULT_DRAWS;
   if (
     !Number.isInteger(draws) ||
@@ -327,15 +326,9 @@ const assertConfig = (input: MonkeyTestInput, size: number): ResolvedConfig => {
   if (!Number.isInteger(maxSteps) || maxSteps < 1) {
     throw new InstantBacktestInputError("maxSteps must be a positive integer");
   }
-  if (input.eligibleMask !== undefined && input.eligibleMask.length !== size) {
-    throw new InstantBacktestInputError(
-      "eligibleMask must match the bar count"
-    );
-  }
   const mode = input.mode ?? "sameExits";
   const metric = input.metric ?? "sharpe";
-  const seed =
-    input.seed ?? defaultSeedFor(input.bars, mode, metric, startIndex);
+  const seed = input.seed ?? defaultSeedFor(bars, mode, metric, startIndex);
   return {
     draws,
     maxSteps,
@@ -346,6 +339,20 @@ const assertConfig = (input: MonkeyTestInput, size: number): ResolvedConfig => {
     seed,
     startIndex,
   };
+};
+
+const assertConfig = (input: MonkeyTestInput, size: number): ResolvedConfig => {
+  if (input.observed.equity.length !== size) {
+    throw new InstantBacktestInputError(
+      "observed equity must match the bar count"
+    );
+  }
+  if (input.eligibleMask !== undefined && input.eligibleMask.length !== size) {
+    throw new InstantBacktestInputError(
+      "eligibleMask must match the bar count"
+    );
+  }
+  return resolveConfigFields(input, input.bars, size);
 };
 
 const sliceBars = (bars: BarColumns, startIndex: number): BarColumns =>
@@ -535,23 +542,16 @@ const compareMetric = (
   samples: readonly number[],
   posInfinityCount = 0
 ): MonkeyTestMetricComparison => {
-  if (samples.length === 0) {
-    return {
-      nullP50: null,
-      observed,
-      percentile: null,
-      validDraws: posInfinityCount,
-    };
-  }
-  const ordered = sorted(samples);
+  const validDraws = samples.length + posInfinityCount;
+  const percentile =
+    observed === null || validDraws === 0
+      ? null
+      : midRankPercentile(observed, samples, posInfinityCount);
   return {
-    nullP50: quantile(ordered, 0.5),
+    nullP50: samples.length === 0 ? null : quantile(sorted(samples), 0.5),
     observed,
-    percentile:
-      observed === null
-        ? null
-        : midRankPercentile(observed, samples, posInfinityCount),
-    validDraws: samples.length + posInfinityCount,
+    percentile,
+    validDraws,
   };
 };
 
@@ -1069,6 +1069,26 @@ const strategyEntryMask = (
   return mask;
 };
 
+const tooFewBarsResult = (
+  input: MonkeyTestConfigInput,
+  evalBars: BarColumns,
+  seed: string
+): MonkeyTestInsufficientResult => {
+  const evalSize = evalBars.c.length;
+  const config = resolveConfigFields(
+    { ...forwardConfig(input), seed, startIndex: 0 },
+    evalBars,
+    evalSize
+  );
+  return insufficient(config, {
+    eligibleBars: 0,
+    evalBars: evalSize,
+    observedTrades: 0,
+    reason: "tooFewBars",
+    summary: `Evaluated window has ${evalSize} bar(s); at least ${MIN_EVAL_BARS} bars are required.`,
+  });
+};
+
 /**
  * Runs a Monkey Test directly over a parameterized instant-backtest rule.
  * Computes signals on full bars (preserving indicator warmup), uses exit transition edges
@@ -1096,11 +1116,6 @@ export const runInstantRuleMonkeyTest = (
     ...omitUndefined({ costs: input.params.costs }),
   };
   const evalBars = sliceBars(input.bars, startIndex);
-  const evalOptions = sliceOptions(fullOptions, startIndex);
-  const observed =
-    startIndex === 0
-      ? fullObserved
-      : runSignalBacktest(evalBars, signals.subarray(startIndex), evalOptions);
   const seed =
     input.seed ??
     defaultSeedFor(
@@ -1109,6 +1124,14 @@ export const runInstantRuleMonkeyTest = (
       input.metric ?? "sharpe",
       startIndex
     );
+  if (evalBars.c.length < MIN_EVAL_BARS) {
+    return tooFewBarsResult(input, evalBars, seed);
+  }
+  const evalOptions = sliceOptions(fullOptions, startIndex);
+  const observed =
+    startIndex === 0
+      ? fullObserved
+      : runSignalBacktest(evalBars, signals.subarray(startIndex), evalOptions);
   return runMonkeyTest({
     ...forwardConfig(input),
     bars: evalBars,
@@ -1133,11 +1156,12 @@ export const runStrategyMonkeyTest = (
   });
   assertServerRunnable(input.definition, input.timeframe, support);
   const startIndex = resolveStartIndex(input.startIndex, input.bars.c.length);
+  const seriesInput = support.series === true ? input.seriesInput : undefined;
   const compiled = compileStrategy(
     input.bars,
     input.definition,
     input.sectorQuadrants,
-    support.series === true ? input.seriesInput : undefined
+    seriesInput
   );
   const riskSizing =
     input.definition.sizing.mode === "riskPct"
@@ -1168,22 +1192,6 @@ export const runStrategyMonkeyTest = (
     }),
   };
   const evalBars = sliceBars(input.bars, startIndex);
-  const evalOptions = sliceOptions(fullOptions, startIndex);
-  const evalSignals =
-    startIndex === 0 ? compiled.signals : compiled.signals.subarray(startIndex);
-  const observed = runSignalBacktest(evalBars, evalSignals, evalOptions);
-  const fullMask = strategyEntryMask(
-    input.bars,
-    input.definition,
-    input.sectorQuadrants,
-    input.series
-  );
-  const evalMask =
-    fullMask === undefined
-      ? undefined
-      : startIndex === 0
-        ? fullMask
-        : fullMask.subarray(startIndex);
   const seed =
     input.seed ??
     defaultSeedFor(
@@ -1192,6 +1200,27 @@ export const runStrategyMonkeyTest = (
       input.metric ?? "sharpe",
       startIndex
     );
+  if (evalBars.c.length < MIN_EVAL_BARS) {
+    // Validate fullOptions via runSignalBacktest before returning tooFewBars.
+    runSignalBacktest(input.bars, compiled.signals, fullOptions);
+    return tooFewBarsResult(input, evalBars, seed);
+  }
+  const evalOptions = sliceOptions(fullOptions, startIndex);
+  const evalSignals =
+    startIndex === 0 ? compiled.signals : compiled.signals.subarray(startIndex);
+  const observed = runSignalBacktest(evalBars, evalSignals, evalOptions);
+  const fullMask = strategyEntryMask(
+    input.bars,
+    input.definition,
+    input.sectorQuadrants,
+    seriesInput
+  );
+  const evalMask =
+    fullMask === undefined
+      ? undefined
+      : startIndex === 0
+        ? fullMask
+        : fullMask.subarray(startIndex);
   return runMonkeyTest({
     ...forwardConfig(input),
     bars: evalBars,
