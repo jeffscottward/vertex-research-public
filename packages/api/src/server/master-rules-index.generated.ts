@@ -3,7 +3,7 @@
 import type { MasterRulesIndexBase } from "../contracts/master-rules.ts";
 
 export const MASTER_RULES_INDEX_BASE: MasterRulesIndexBase = {
-  "clusters": 1307,
+  "clusters": 1309,
   "debates": 12,
   "kbTiers": {
     "andrea-cimitan": null,
@@ -16739,6 +16739,30 @@ export const MASTER_RULES_INDEX_BASE: MasterRulesIndexBase = {
       "title": "Post-earnings drift gone in large caps",
       "rule": "Do not assume post-earnings drift persists in large caps, as recent earnings surprises have not predicted drift from day 2 to day 60.",
       "kind": "wisdom",
+      "cls": "B",
+      "reason": "Fits our style and existing data; 1 knowledge base.",
+      "consensus": 1,
+      "kbs": [
+        "vince-quant"
+      ]
+    },
+    {
+      "id": "C1308",
+      "title": "Rebalance diversified portfolios for lower-volatility compound growth",
+      "rule": "Rebalance diversified long-only portfolios to harvest the excess compound growth rate (half the gap between average asset variance and portfolio variance), recognizing rebalancing raises compound growth via lower volatility rather than generating trade alpha and will trail buy-and-hold when one asset runs far ahead.",
+      "kind": "risk",
+      "cls": "B",
+      "reason": "Fits our style and existing data; 1 knowledge base.",
+      "consensus": 1,
+      "kbs": [
+        "vince-quant"
+      ]
+    },
+    {
+      "id": "C1309",
+      "title": "Use single-trade stop-losses only when losses predict further losses",
+      "rule": "Do not apply single-trade stop-losses unless losses predict further losses (positive autocorrelation/momentum); on a random walk a stop costs edge over cash times the fraction of time spent out of the market, and in mean-reverting markets it costs even more while shrinking worst-tail trades.",
+      "kind": "exit",
       "cls": "B",
       "reason": "Fits our style and existing data; 1 knowledge base.",
       "consensus": 1,
