@@ -97,8 +97,8 @@ Because `@kwaant` does not publish proprietary weights, Vertex defines a transpa
 | Ljung-Box & GARCH(1,1) | `packages/api/src/backtest-analytics.ts` | **Live** | Keep. |
 | Shuffled-Rating Placebo | `packages/api/src/agent-rating-placebo.ts` | **Live** | Keep; serves as Vertex's rating-timing placebo. |
 | Rolling Vol, Beta, Correlation, Max DD, IC | `services/research/analytics/ports.py`, `services/research/analytics/ml4t_backend.py` | **Live** | Keep. |
-| **CSCV / PBO (`S=16` trial-matrix splits)** | Not yet built | **Gap** | File backlog card (`vertex-kwaant-pbo-cscv`). |
-| **Parameter Stability Plateau Evaluator** | Not yet built | **Gap** | File backlog card (`vertex-kwaant-param-plateau`). |
+| **CSCV / PBO (`S=16` trial-matrix splits)** | `services/research/backtesting/optimizer.py` (`MAX_PBO_PARTITIONS = 16`, `probability_of_backtest_overfitting()`) + `packages/api/src/contracts/optimizations.ts` | **Live** | Keep; already implemented. |
+| **Parameter Stability Plateau Evaluator** | `packages/api/src/backtest-sweep-grid.ts` (plateau ranking & isolated-spike flagging) | **Live** | Keep; already implemented. |
 | **Monte Carlo DD Percentiles, Ulcer & Quit Rules** | Partial (`backtest-analytics.ts` already computes trade-level reshuffle/block-bootstrap `maxDrawdown.p95`, `riskOfRuin`, `longestUnderwaterMs`, `avgRecoveryMs`, `calmar`, and `sortino`; missing `p99` DD, Ulcer Index, simulated underwater-duration percentiles, and pre-committed quit-rule output) | **Gap** | File backlog card (`vertex-kwaant-mc-quit-rules`). |
 | **Cost/Delay Stress & Concentration Audit** | Partial (`costBps` exists; no automated `1.5x`/`2x` sweep, 1-bar delay, or top-5 concentration flags) | **Gap** | File backlog card (`vertex-kwaant-cost-delay-concentration`). |
 | **Sealed Final Holdout Ledger Guard** | Not yet built | **Gap** | File backlog card (`vertex-kwaant-sealed-holdout-guard`). |
