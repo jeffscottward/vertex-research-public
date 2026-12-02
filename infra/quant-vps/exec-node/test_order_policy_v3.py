@@ -284,12 +284,11 @@ class V3TestCase(unittest.TestCase):
         self.reports = self.tmp / "nautilus" / "reports"
         self.reports.mkdir(parents=True)
         self.audit = self.tmp / "nautilus" / "arm-audit.jsonl"
-        self.armed_path = self.tmp / "nautilus" / "ARMED"
+        self.fixture = v2.ArmFixture(self.tmp, "img-1")
+        self.armed_path = self.fixture.armed_path
         self.kill_switch = self.tmp / "KILL_SWITCH"
-        self.gate = arm_gate.ArmGate(
-            self.armed_path, "img-1", kill_switch_path=self.kill_switch, audit_path=self.audit
-        )
-        self.gate.arm(actor="owner", reason=v2.REASON, confirm_image_version="img-1")
+        self.gate = self.fixture.gate(kill_switch_path=self.kill_switch, audit_path=self.audit)
+        self.fixture.arm(reason=v2.REASON)
         previous = arm_gate.current()
         arm_gate.configure(self.gate)
         self.addCleanup(arm_gate.configure, previous)
@@ -532,9 +531,9 @@ class V3TestCase(unittest.TestCase):
         """``arm_gate.main`` with an explicit environment (the paths, the audit file, the switch)."""
 
         tool_env = {
+            **self.fixture.env(),
             **self.paths,
             "NAUTILUS_ARM_AUDIT_PATH": str(self.audit),
-            "NAUTILUS_ARMED_PATH": str(self.armed_path),
             "KILL_SWITCH_PATH": str(self.kill_switch),
         }
         if FLAG_ENV in os.environ:
@@ -2953,7 +2952,7 @@ class DryTransmitTest(V3TestCase):
                         "allow_defined_risk_spreads": True,
                         "allow_defined_risk_spreads_detail": LINK,
                         "engine_state": "disarmed",
-                        "engine_detail": "no_arm_record",
+                        "engine_detail": "arm_record_voided",
                         "policy_decision": "accepted",
                         "allowance": "vertical_spread_open",
                         "max_loss_usd": max_loss,
@@ -3005,9 +3004,10 @@ class DryTransmitTest(V3TestCase):
             (result["engine_state"], result["engine_detail"], result["transmit_refusal"]),
             ("disarmed", "kill_switch_active", "engine_disarmed"),
         )
+        self.gate.observe()  # the node observes the kill switch and raises its void mark
         self.kill_switch.unlink()
         result = self.preview(contract, order_, legs)  # removing the kill switch does not re-arm
-        self.assertEqual((result["engine_detail"], result["transmit_refusal"]), ("no_arm_record", "engine_disarmed"))
+        self.assertEqual((result["engine_detail"], result["transmit_refusal"]), ("arm_record_voided", "engine_disarmed"))
         arm_gate.configure(None)
         result = self.preview(contract, order_, legs)
         self.assertEqual(
@@ -3016,8 +3016,7 @@ class DryTransmitTest(V3TestCase):
         )
         with self.assertRaises(arm_gate.DisarmedError):
             self.place(contract, order_, legs)
-        other = arm_gate.ArmGate(self.armed_path, "img-2", kill_switch_path=self.kill_switch, audit_path=self.audit)
-        self.gate.arm(actor="owner", reason=v2.REASON, confirm_image_version="img-1")
+        other = self.fixture.gate(image_version="img-2", kill_switch_path=self.kill_switch, audit_path=self.audit)
         result = self.preview(contract, order_, legs, status=other.status())
         self.assertEqual(
             (result["engine_detail"], result["would_transmit"], result["transmit_refusal"]),
@@ -3448,7 +3447,7 @@ class OwnerToolsTest(V3TestCase):
     def test_preview_of_an_accepted_order_names_the_disarmed_engine(self) -> None:
         self.write_snapshot([])
         # The tool reads the arm state from its environment; no arm record there.
-        env = {"NAUTILUS_ARMED_PATH": str(self.tmp / "cli" / "ARMED")}
+        env = self.fixture.env(with_record=False)  # key set, no arm record
         for argv in (("preview",), ("preview", "--json")):
             code, payload = self.run_tool(*argv, stdin=spec_of(*self.sample()), env=env)
             self.assertEqual(code, 0)
@@ -3469,6 +3468,7 @@ class OwnerToolsTest(V3TestCase):
                 },
             )
         # The arm record of this test's gate was written for another image version.
+        self.fixture.arm(reason=v2.REASON)
         code, payload = self.run_tool("preview", stdin=spec_of(*self.sample()))
         self.assertEqual(
             (code, payload["engine_detail"], payload["policy_decision"], payload["transmit_refusal"]),
@@ -3480,10 +3480,10 @@ class OwnerToolsTest(V3TestCase):
 
     def test_preview_would_transmit_when_the_tools_gate_is_armed(self) -> None:
         self.write_snapshot([])
-        env = {"NAUTILUS_IMAGE_VERSION": "img-cli", "NAUTILUS_ARMED_PATH": str(self.tmp / "cli" / "ARMED")}
-        version = arm_gate.resolve_image_version(env)
-        gate = arm_gate.ArmGate(env["NAUTILUS_ARMED_PATH"], version, kill_switch_path=self.kill_switch, audit_path=self.audit)
-        gate.arm(actor="owner", reason=v2.REASON, confirm_image_version=version)
+        version = arm_gate.resolve_image_version({"NAUTILUS_IMAGE_VERSION": "img-cli"})
+        cli = v2.ArmFixture(self.tmp / "cli", version)
+        cli.arm(reason=v2.REASON)
+        env = {"NAUTILUS_IMAGE_VERSION": "img-cli", **cli.env()}
         code, payload = self.run_tool("preview", stdin=spec_of(*self.sample()), env=env)
         self.assertEqual(
             (code, payload["engine_state"], payload["would_transmit"], payload["transmit_refusal"]),

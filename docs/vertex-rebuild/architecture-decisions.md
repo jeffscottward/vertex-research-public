@@ -110,6 +110,14 @@ Vertex Research software/brand does not establish a legal investment fund, regul
 
 **Consequence/gate:** each feature switches only after its parity cases pass (`scripts/research/nautilus-parity.ts`, tolerances in [nautilus-backtest-engine.md](nautilus-backtest-engine.md)). The TypeScript engine stays behind a per-feature setting until the last feature switches, then a separate PR removes it.
 
+## ADR-V13 — QuantConnect Lean is an external-process research parity runner only
+
+**Decision (2026-12-02):** QuantConnect Lean (Apache-2.0, C# / .NET) may run beside `services/research/strategies/qc_ports/nautilus_runner.py` as an optional, research-only engine-parity cross-check (`services/research/strategies/qc_ports/lean_runner.py`), invoked strictly as an external, isolated OS process (`shell=False`, scrubbed environment, `ResourceBudget(network_allowed=False, execution_allowed=False)`). Full record: [docs/adr/0002-lean-external-parity-runner.md](../adr/0002-lean-external-parity-runner.md).
+
+**Boundaries:** C# / .NET remains outside the ADR-V03 native-language exception—no `.csproj`, C# source, `.NET` SDK pin, or Lean runtime is committed or required in CI. ADR-V12 is unchanged: NautilusTrader remains the backtest engine of record. Lean consumes only Vertex's local priced-spread CSVs in an ephemeral temporary workspace (never QuantConnect Cloud or licensed QuantConnect datasets) and never touches execution, orders, arming, risk settings, or live units.
+
+**Consequence/gate:** parity results may be sealed as canonical immutable `backtesting.ports.Artifact` envelopes through an injected `PublicBoundary`. Base CI verifies the adapter, workspace export, process isolation, and parity checks against a deterministic external subprocess harness; live Lean execution is opt-in via `VERTEX_REQUIRE_LEAN=1`.
+
 ## Canonical vocabulary
 
 | Term | Meaning |

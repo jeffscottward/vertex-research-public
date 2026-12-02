@@ -160,8 +160,10 @@ services:
       args:
         NAUTILUS_IMAGE_VERSION: ${NAUTILUS_IMAGE_VERSION:-unlabelled}
     image: ibkr-nautilus-exec-node-nautilus:phase01
-    # Always on (owner decision 2026-10-30). The node starts DISARMED; only the
-    # owner arm record data/nautilus/ARMED lets it submit or cancel orders.
+    # Always on (owner decision 2026-10-30). The node starts DISARMED. Only a signed
+    # owner arm record in arm/ARMED (written by the host signer) lets it submit
+    # orders. After the record expires (7 days), only cancels and orders that close
+    # or reduce a position pass.
     # See docs/NAUTILUS_ARMING.md.
     restart: always
     mem_limit: 1g
@@ -209,7 +211,11 @@ services:
       NAUTILUS_ORDER_POLICY_MAX_TOTAL_RISK_PCT: ${NAUTILUS_ORDER_POLICY_MAX_TOTAL_RISK_PCT:-}
       NAUTILUS_ORDER_POLICY_MAX_TOTAL_RISK_PCT_SOURCE: ${NAUTILUS_ORDER_POLICY_MAX_TOTAL_RISK_PCT_SOURCE:-}
       KILL_SWITCH_PATH: /app/data/KILL_SWITCH
-      NAUTILUS_ARMED_PATH: /app/data/nautilus/ARMED
+      NAUTILUS_ARMED_PATH: /app/arm/ARMED
+      NAUTILUS_ARM_PUBLIC_KEY_PATH: /app/arm/arm-signing-public.pem
+      NAUTILUS_ARM_HOST_VOID_PATH: /app/arm/VOID_BEFORE
+      NAUTILUS_ARM_NODE_VOID_PATH: /app/arm-state/node/VOID_BEFORE
+      NAUTILUS_ARM_WATCHDOG_VOID_PATH: /app/arm-state/watchdog/VOID_BEFORE
       NAUTILUS_ARM_AUDIT_PATH: /app/data/nautilus/arm-audit.jsonl
       IBKR_GATEWAY_ENABLED: ${IBKR_GATEWAY_ENABLED:-false}
       IB_GATEWAY_REQUIRED: ${IB_GATEWAY_REQUIRED:-false}
@@ -244,6 +250,9 @@ services:
       SYNTHETIC_STOP_QUOTE_MAX_AGE_SECONDS: ${SYNTHETIC_STOP_QUOTE_MAX_AGE_SECONDS:-5.0}
     volumes:
       - ${VERTEX_QUANT_HOST_ROOT:-.}/data:/app/data
+      - ${VERTEX_QUANT_HOST_ROOT:-.}/arm:/app/arm:ro
+      - ${VERTEX_QUANT_HOST_ROOT:-.}/arm-state/node:/app/arm-state/node
+      - ${VERTEX_QUANT_HOST_ROOT:-.}/arm-state/watchdog:/app/arm-state/watchdog:ro
     expose:
       - "8080"
     healthcheck:
@@ -320,9 +329,11 @@ services:
       WATCHDOG_IBAPI_CLIENT_ID: ${WATCHDOG_IBAPI_CLIENT_ID:-97}
       UPTIME_KUMA_PUSH_URL: ${UPTIME_KUMA_PUSH_URL:-}
       KILL_SWITCH_PATH: /app/data/KILL_SWITCH
+      NAUTILUS_ARM_WATCHDOG_VOID_PATH: /app/arm-state/watchdog/VOID_BEFORE
     volumes:
       - ${VERTEX_QUANT_HOST_ROOT:-.}/data:/app/data
       - ${VERTEX_QUANT_HOST_ROOT:-.}/watchdog:/app/watchdog:ro
+      - ${VERTEX_QUANT_HOST_ROOT:-.}/arm-state/watchdog:/app/arm-state/watchdog
       # Watchdog restarts (WATCHDOG_DOCKER_ENABLED and WATCHDOG_RESTART_ENABLED) need the
       # second compose file docker-compose.watchdog-docker.yml.
     healthcheck:

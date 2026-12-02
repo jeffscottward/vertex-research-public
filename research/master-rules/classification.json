@@ -1,12 +1,12 @@
 {
   "generatedFrom": "knowledge-bases/trading/_master-rules (clusters.json, conflicts.json, debates/, rules.jsonl, inventory.json)",
-  "clusters": 1307,
+  "clusters": 1309,
   "debates": 12,
   "counts": {
     "C": 124,
     "A": 127,
     "D": 455,
-    "B": 613
+    "B": 615
   },
   "method": "A = 3+ knowledge bases or a won debate, and fits our style. B = fits and needs no missing data. C = needs a missing feature or data feed. D = style conflict. Keyword and scope heuristics; research input only.",
   "kbTiers": {
@@ -20060,6 +20060,34 @@
       "cls": "B",
       "reason": "Fits our style and existing data; 1 knowledge base.",
       "target": "committee-checklist"
+    },
+    {
+      "id": "C1308",
+      "title": "Rebalance diversified portfolios for lower-volatility compound growth",
+      "rule": "Rebalance diversified long-only portfolios to harvest the excess compound growth rate (half the gap between average asset variance and portfolio variance), recognizing rebalancing raises compound growth via lower volatility rather than generating trade alpha and will trail buy-and-hold when one asset runs far ahead.",
+      "kind": "risk",
+      "consensus": 1,
+      "kbs": ["vince-quant"],
+      "methodologies": ["systematic-automation"],
+      "timeframes": ["multi-week"],
+      "debate": null,
+      "cls": "B",
+      "reason": "Fits our style and existing data; 1 knowledge base.",
+      "target": "risk-allocator"
+    },
+    {
+      "id": "C1309",
+      "title": "Use single-trade stop-losses only when losses predict further losses",
+      "rule": "Do not apply single-trade stop-losses unless losses predict further losses (positive autocorrelation/momentum); on a random walk a stop costs edge over cash times the fraction of time spent out of the market, and in mean-reverting markets it costs even more while shrinking worst-tail trades.",
+      "kind": "exit",
+      "consensus": 1,
+      "kbs": ["vince-quant"],
+      "methodologies": ["systematic-automation"],
+      "timeframes": ["swing"],
+      "debate": null,
+      "cls": "B",
+      "reason": "Fits our style and existing data; 1 knowledge base.",
+      "target": "alert-stop-rules"
     },
     {
       "id": "X01",

@@ -342,6 +342,15 @@ describe("engine registry", () => {
       );
     }
   });
+
+  it("reads the arm state through arm-read with the legacy read as fallback", () => {
+    expect(PROBES.nautilusState).toContain(
+      "python -m nautilus.arm_gate arm-read --json"
+    );
+    expect(PROBES.nautilusState).toMatch(
+      /arm-read --json 2>\/dev\/null \|\| docker exec \S+ python -c .*_read_record\(\)/u
+    );
+  });
 });
 
 describe("sshRemote", () => {

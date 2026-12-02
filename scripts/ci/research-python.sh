@@ -59,6 +59,21 @@
 # skipping. The base run also lists those files and skips them. The tests use a fake JSON-RPC
 # node and synthetic rows: no network.
 #
+# Eighth run: the ML4T stats suites in services/research/tests/ci-suites-ml4t.txt
+# run in a separate virtual environment from
+# services/research/requirements-ml4t-linux-py312.lock (base pins plus
+# empyrical-reloaded 0.7.3, alphalens-reloaded 0.5.1, pandas, scipy and
+# statsmodels) with VERTEX_REQUIRE_ML4T=1, so a missing package fails instead of
+# skipping. The base run also lists tests/test_ml4t.py and skips it there. The
+# tests block network sockets: no Yahoo, FRED or Fama-French network access.
+#
+# Ninth run: the hftbacktest fill-model suites in services/research/tests/ci-suites-hftbacktest.txt
+# run in a separate virtual environment from
+# services/research/requirements-hftbacktest-linux-py312.lock (base pins plus hftbacktest 2.4.4,
+# numba, polars and numpy 2.2.6) with VERTEX_REQUIRE_HFTBACKTEST=1, so a missing package fails
+# instead of skipping. The base run also lists tests/test_hftbacktest_fills.py and skips it there.
+# The tests run strictly offline on synthetic L2/tick order-book feeds and block network sockets.
+#
 # Interpreter: VERTEX_RESEARCH_PYTHON, else python3.12 on PATH. The lock holds
 # CPython 3.12 Linux x86_64 wheels only, so any other version stops the run.
 #
@@ -163,3 +178,7 @@ run_suites tests/ci-suites-openbb.txt "${root}/services/openbb/requirements-open
   PYTHONPATH="${root}/services/openbb"
 run_suites tests/ci-suites-prediction.txt "${research}/requirements-prediction-linux-py312.lock" \
   VERTEX_REQUIRE_PREDICTION=1
+run_suites tests/ci-suites-ml4t.txt "${research}/requirements-ml4t-linux-py312.lock" \
+  VERTEX_REQUIRE_ML4T=1
+run_suites tests/ci-suites-hftbacktest.txt "${research}/requirements-hftbacktest-linux-py312.lock" \
+  VERTEX_REQUIRE_HFTBACKTEST=1

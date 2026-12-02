@@ -305,22 +305,29 @@ def scan(source):
                 and id(node) not in docker_lists and enclosing_function(node) != "docker_run":
             problems.append("DOCKER used outside a fixed argv list")
     kinds = sorted((attr, fn) for attr, fn, _ in subprocess_calls)
-    if kinds != [("Popen", "spawn_script"), ("run", "docker_run"), ("run", "nautilus_cli_run")]:
+    if kinds != [("Popen", "spawn_script"), ("run", "docker_run"), ("run", "nautilus_cli_run"),
+                 ("run", "signer_run")]:
         problems.append("subprocess calls %r" % (kinds,))
+    guards = {"nautilus_cli_run": "is_nautilus_exec", "signer_run": "is_signer_argv"}
+    seen_guarded = set()
     for fn_node in ast.walk(tree):
-        if isinstance(fn_node, ast.FunctionDef) and fn_node.name == "nautilus_cli_run":
+        if isinstance(fn_node, ast.FunctionDef) and fn_node.name in guards:
             body = [s for s in fn_node.body if id(getattr(s, "value", None)) not in docs]
             first = body[0] if body else None
             guarded = isinstance(first, ast.If) and isinstance(first.test, ast.UnaryOp) \
                 and isinstance(first.test.op, ast.Not) and isinstance(first.test.operand, ast.Call) \
-                and isinstance(first.test.operand.func, ast.Name) and first.test.operand.func.id == "is_nautilus_exec" \
-                and isinstance(first.body[0], ast.Raise)
-            if not guarded:
-                problems.append("nautilus_cli_run does not check is_nautilus_exec first")
+                and isinstance(first.test.operand.func, ast.Name) \
+                and first.test.operand.func.id == guards[fn_node.name] \
+                and [type(a) for a in first.test.operand.args] == [ast.Name] \
+                and first.test.operand.args[0].id == "argv" and isinstance(first.body[0], ast.Raise)
+            if guarded:
+                seen_guarded.add(fn_node.name)
+    for name, guard in sorted(guards.items()):
+        if name not in seen_guarded:
+            problems.append("%s does not check %s first" % (name, guard))
     for attr, fn, call in subprocess_calls:
-        if fn == "nautilus_cli_run" and not (call.args and isinstance(call.args[0], ast.Name)
-                                             and call.args[0].id == "argv"):
-            problems.append("nautilus_cli_run runs something other than its checked argv")
+        if fn in guards and not (call.args and isinstance(call.args[0], ast.Name) and call.args[0].id == "argv"):
+            problems.append(fn + " runs something other than its checked argv")
     for attr, fn, call in subprocess_calls:
         kw = {k.arg: k.value for k in call.keywords}
         if not (isinstance(kw.get("shell"), ast.Constant) and kw["shell"].value is False):
@@ -363,8 +370,9 @@ class SafetyScanTest(unittest.TestCase):
         exec_line = '[DOCKER, "exec", cid, "python", "-m", "nautilus.arm_cli"] + list(command)'
         guard = "if not is_nautilus_exec(argv):"
         run_call = "subprocess.run(argv, shell=False, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.DEVNULL"
-        for needle in (exec_line, guard, run_call):
+        for needle in (exec_line, guard):
             self.assertEqual(SOURCE.count(needle), 1, needle)
+        self.assertEqual(SOURCE.count(run_call), 2, run_call)  # nautilus_cli_run and signer_run
         mutations = [
             (exec_line, '[DOCKER, "exec", cid, "sh", "-c", "nautilus.arm_cli"] + list(command)'),
             (exec_line, '[DOCKER, "exec", "--privileged", cid, "python", "-m", "nautilus.arm_cli"] + list(command)'),
@@ -389,8 +397,28 @@ class SafetyScanTest(unittest.TestCase):
         for probe in extra:
             self.assertTrue(scan(SOURCE + probe), probe)
 
+    def test_scan_rejects_signer_without_guard(self):
+        guard = "if not is_signer_argv(argv):"
+        run_call = "subprocess.run(argv, shell=False, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.DEVNULL,\n" \
+            "                               env=dict(SIGNER_ENV)"
+        for needle in (guard, run_call):
+            self.assertEqual(SOURCE.count(needle), 1, needle)
+        mutations = [
+            (guard, "if not argv:"),
+            (guard, "if not is_nautilus_exec(argv):"),
+            (guard, "if not is_signer_argv(list(argv)):"),
+            (run_call, run_call.replace("run(argv,", "run(list(argv),")),
+            (run_call, run_call.replace("shell=False", "shell=True")),
+        ]
+        for old, new in mutations:
+            self.assertTrue(scan(SOURCE.replace(old, new)), new)
+        self.assertTrue(scan(SOURCE + "\ndef x(argv):\n    subprocess.run(argv, shell=False)\n"))
+
     def test_fixed_identity(self):
-        self.assertEqual((vr.LISTEN_HOST, vr.LISTEN_PORT, vr.VERSION), ("127.0.0.1", 8793, "1.2.1"))
+        self.assertEqual((vr.LISTEN_HOST, vr.LISTEN_PORT, vr.VERSION), ("127.0.0.1", 8793, "1.3.0"))
+        self.assertEqual(vr.SIGNER_PREFIX, ("/usr/bin/python3", "-I", "-W", "ignore",
+                                            "/opt/vertex-ibkr-recovery/vertex_arm_signer.py"))
+        self.assertEqual(vr.SIGNER_ENV, {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LANG": "C.UTF-8"})
         self.assertEqual(vr.SCRIPT_ARGV, ("/opt/vertex-exec-node/scripts/request-ibkr-2fa-until-ready.sh",))
         self.assertEqual(vr.SCRIPT_CWD, "/opt/vertex-exec-node")
         self.assertEqual(vr.COOLDOWN_SECONDS, 900)
@@ -1474,7 +1502,7 @@ class HttpTest(unittest.TestCase):
 
     def test_routes_and_headers(self):
         status, body, headers = self.req("/status")
-        self.assertEqual((status, body["schema"], body["version"]), (200, "vertex-ibkr-recovery-status-v1", "1.2.1"))
+        self.assertEqual((status, body["schema"], body["version"]), (200, "vertex-ibkr-recovery-status-v1", "1.3.0"))
         self.assertEqual(body["gateway"], {"loginState": "logged-out", "needsLogin": True,
                                            "since": vr.iso(T0 - 600), "reason": "2fa-timeout", "feedsMissing": False})
         self.assertEqual((body["request"], body["history"]), (None, []))
@@ -1483,7 +1511,7 @@ class HttpTest(unittest.TestCase):
         self.assertEqual(headers["X-Content-Type-Options"], "nosniff")
         self.assertEqual(headers["Content-Type"], "application/json")
         status, body, _ = self.req("/health")
-        self.assertEqual((status, body), (200, {"schema": "vertex-ibkr-recovery-health-v1", "version": "1.2.1",
+        self.assertEqual((status, body), (200, {"schema": "vertex-ibkr-recovery-health-v1", "version": "1.3.0",
                                                 "loginState": "logged-out"}))
         self.assertEqual(self.req("/other")[0], 404)
         self.assertEqual(self.req("/status", method="POST", body=self.body())[0], 405)
@@ -1537,8 +1565,12 @@ ARM_STATEMENT = "I arm the Nautilus node; it may submit live orders."
 REASON = "Owner arms after the 2026-10-30 review"
 PY = ["/usr/bin/docker", "exec", NODE_CID, "python", "-m", "nautilus.arm_cli"]
 STATUS_ARGV = PY + ["status", "--json"]
-ARM_ARGV = PY + ["arm", "--by", "owner_1", "--reason", REASON, "--confirm-image-version", "1.4.2", "--json"]
-DISARM_ARGV = PY + ["disarm", "--by", "owner_1", "--reason", "one click", "--json"]
+SIGNER_PREFIX = ["/usr/bin/python3", "-I", "-W", "ignore", "/opt/vertex-ibkr-recovery/vertex_arm_signer.py"]
+ARM_ARGV = SIGNER_PREFIX + ["arm", "--by", "owner_1", "--reason", REASON, "--confirm-image-version", "1.4.2",
+                            "--json"]
+DISARM_ARGV = SIGNER_PREFIX + ["disarm", "--by", "owner_1", "--reason", "one click", "--json"]
+OLD_ARM_EXEC = PY + ARM_ARGV[5:]
+OLD_DISARM_EXEC = PY + DISARM_ARGV[5:]
 
 
 def cli_status(armed=False, detail="no_arm_record", record=None, audit_id=None, **extra):
@@ -1550,8 +1582,15 @@ def cli_status(armed=False, detail="no_arm_record", record=None, audit_id=None, 
     return json.dumps(body)
 
 
-ARMED_RECORD = {"schema": "nautilus-arm-record-v1", "armed": True, "armed_at": "2026-10-30T12:00:00Z",
-                "armed_by": "owner_1", "reason": REASON, "image_version": "1.4.2", "audit_id": "a-1"}
+ARMED_RECORD = {"schema": "nautilus-arm-record-v2", "record_id": "r-1", "issued_at": "2026-10-30T12:00:00Z",
+                "expires_at": "2026-11-06T12:00:00Z", "armed_by": "owner_1", "reason": REASON,
+                "image_version": "1.4.2", "audit_id": "a-1"}
+V1_RECORD = {"schema": "nautilus-arm-record-v1", "armed": True, "armed_at": "2026-10-29T12:00:00Z",
+             "armed_by": "owner_1", "reason": REASON, "image_version": "1.4.2", "audit_id": "a-0"}
+
+
+def signer_error(code, detail="d"):
+    return json.dumps({"schema": "nautilus-arm-error-v1", "error": code, "detail": detail})
 
 
 class FakeNodeDocker:
@@ -1584,6 +1623,19 @@ class FakeCli:
         return reply
 
 
+class FakeSigner:
+    def __init__(self, replies=None):
+        self.replies = list(replies or [])
+        self.calls = []
+
+    def __call__(self, argv, timeout):
+        self.calls.append((argv, timeout, vr.is_signer_argv(argv)))
+        reply = self.replies.pop(0) if self.replies else (0, cli_status(audit_id="s-1"))
+        if isinstance(reply, Exception):
+            raise reply
+        return reply
+
+
 class NodeExecFormTest(unittest.TestCase):
     def test_fixed_forms(self):
         self.assertEqual(vr.nautilus_exec_argv(NODE_CID, ["status", "--json"]), STATUS_ARGV)
@@ -1591,8 +1643,8 @@ class NodeExecFormTest(unittest.TestCase):
                                                  "label=com.docker.compose.service=nautilus-trader",
                                                  "--filter", "label=com.docker.compose.oneoff=False",
                                                  "--format", "{{.ID}} {{.State}}"])
-        for argv in (STATUS_ARGV, ARM_ARGV, DISARM_ARGV):
-            self.assertTrue(vr.is_nautilus_exec(argv), argv)
+        self.assertTrue(vr.is_nautilus_exec(STATUS_ARGV))
+        self.assertEqual(vr.signer_argv(ARM_ARGV[5:]), ARM_ARGV)
         self.assertEqual(vr.ARM_STATEMENT, ARM_STATEMENT)
         self.assertEqual(vr.DOCKER_VERBS, ("ps", "inspect", "logs"))
 
@@ -1622,7 +1674,7 @@ class NodeExecFormTest(unittest.TestCase):
         for argv in bad:
             self.assertFalse(vr.is_nautilus_exec(argv), argv)
         # Any single change to a valid form is refused: replace, insert or remove one element.
-        for good in (STATUS_ARGV, ARM_ARGV, DISARM_ARGV):
+        for good in (STATUS_ARGV,):
             for i in range(len(good)):
                 self.assertFalse(vr.is_nautilus_exec(good[:i] + ["-x"] + good[i + 1:]), (good, i))
                 self.assertFalse(vr.is_nautilus_exec(good[:i] + good[i + 1:]), (good, i))
@@ -1634,6 +1686,71 @@ class NodeExecFormTest(unittest.TestCase):
                     vr.nautilus_cli_run(argv, 5)
             run.assert_not_called()
 
+    def test_only_status_exec_form(self):
+        for argv in (OLD_ARM_EXEC, OLD_DISARM_EXEC, ARM_ARGV, DISARM_ARGV):
+            self.assertFalse(vr.is_nautilus_exec(argv), argv)
+        self.assertTrue(vr.is_nautilus_exec(STATUS_ARGV))
+
+    def test_signer_forms(self):
+        for argv in (ARM_ARGV, DISARM_ARGV):
+            self.assertTrue(vr.is_signer_argv(argv), argv)
+        self.assertEqual((len(ARM_ARGV), len(DISARM_ARGV)), (13, 11))
+        S = SIGNER_PREFIX
+        bad = [
+            ARM_ARGV + ["x"], ARM_ARGV[:-1], DISARM_ARGV[:-1], DISARM_ARGV + ["--json"],
+            S + ["arm", "--by", "-owner", "--reason", REASON, "--confirm-image-version", "1", "--json"],
+            S + ["arm", "--by", "owner_1", "--reason", REASON + "\nx", "--confirm-image-version", "1", "--json"],
+            S + ["arm", "--by", "owner_1", "--reason", REASON, "--confirm-image-version", "1 2", "--json"],
+            S + ["arm", "--by", "owner_1", "--reason", "short", "--confirm-image-version", "1", "--json"],
+            S + ["disarm", "--by", "owner_1", "--reason", "", "--json"],
+            S + ["disarm", "--by", "owner_1", "--reason", "-x", "--json"],
+            S + ["init-key", "--json"], S + ["init-key", "--rotate", "--json"], S + ["--json"],
+            ["/usr/bin/python3", "-I", "-W", "ignore", "/tmp/vertex_arm_signer.py"] + ARM_ARGV[5:],
+            ["/usr/bin/python3", "-W", "ignore", S[4]] + ARM_ARGV[5:],
+            ["python3"] + ARM_ARGV[1:], OLD_ARM_EXEC, STATUS_ARGV,
+            tuple(ARM_ARGV), " ".join(ARM_ARGV), ARM_ARGV[:-1] + [1], [],
+        ]
+        for argv in bad:
+            self.assertFalse(vr.is_signer_argv(argv), argv)
+        for good in (ARM_ARGV, DISARM_ARGV):
+            for i in range(len(good)):
+                self.assertFalse(vr.is_signer_argv(good[:i] + ["-x"] + good[i + 1:]), (good, i))
+                self.assertFalse(vr.is_signer_argv(good[:i] + good[i + 1:]), (good, i))
+            for i in range(len(good) + 1):
+                self.assertFalse(vr.is_signer_argv(good[:i] + ["--force"] + good[i:]), (good, i))
+        with mock.patch.object(vr.subprocess, "run") as run:
+            for argv in bad:
+                with self.assertRaises(vr.DockerError):
+                    vr.signer_run(argv, 5)
+            run.assert_not_called()
+
+    def test_signer_run_fixed_call(self):
+        def writes(data, code=0):
+            def run(argv, **kw):
+                kw["stdout"].write(data)
+                kw["stdout"].flush()
+                return mock.Mock(returncode=code)
+            return run
+
+        with mock.patch.object(vr.subprocess, "run") as run:
+            run.side_effect = writes(b"{}", code=2)
+            self.assertEqual(vr.signer_run(ARM_ARGV, 12), (2, "{}"))
+            args, kw = run.call_args
+            self.assertEqual(args[0], ARM_ARGV)
+            self.assertIs(kw["shell"], False)
+            self.assertEqual((kw["timeout"], kw["stdin"], kw["stderr"]), (12, vr.subprocess.DEVNULL,
+                                                                          vr.subprocess.DEVNULL))
+            self.assertEqual(kw["env"], {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LANG": "C.UTF-8"})
+            run.side_effect = writes(b"x" * (vr.CLI_MAX_BYTES + 1))
+            with self.assertRaises(vr.DockerError):
+                vr.signer_run(DISARM_ARGV, 12)
+            run.side_effect = vr.subprocess.TimeoutExpired(["python3"], 12)
+            with self.assertRaises(vr.DockerTimeout):
+                vr.signer_run(DISARM_ARGV, 12)
+            run.side_effect = OSError("no python")
+            with self.assertRaises(vr.DockerError):
+                vr.signer_run(DISARM_ARGV, 12)
+
     def test_cli_run_fixed_call(self):
         def writes(data, code=0):
             def run(argv, **kw):
@@ -1644,9 +1761,9 @@ class NodeExecFormTest(unittest.TestCase):
 
         with mock.patch.object(vr.subprocess, "run") as run:
             run.side_effect = writes(b"{}", code=2)
-            self.assertEqual(vr.nautilus_cli_run(ARM_ARGV, 30), (2, "{}"))
+            self.assertEqual(vr.nautilus_cli_run(STATUS_ARGV, 30), (2, "{}"))
             args, kw = run.call_args
-            self.assertEqual(args[0], ARM_ARGV)
+            self.assertEqual(args[0], STATUS_ARGV)
             self.assertIs(kw["shell"], False)
             self.assertEqual(kw["timeout"], 30)
             self.assertEqual(kw["stderr"], vr.subprocess.DEVNULL)
@@ -1667,20 +1784,38 @@ class NodeParseTest(unittest.TestCase):
     def test_status_parse(self):
         self.assertEqual(vr.parse_cli_status(cli_status()), {
             "armed": False, "state": "disarmed", "detail": "no_arm_record", "imageVersion": "1.4.2",
-            "killSwitchActive": False, "armedAt": None, "armedBy": None, "reason": None, "auditId": None})
+            "killSwitchActive": False, "armedAt": None, "armedBy": None, "reason": None, "expiresAt": None,
+            "closeOnly": False, "auditId": None})
         armed = vr.parse_cli_status(cli_status(True, "armed", ARMED_RECORD, audit_id="a-1"))
         self.assertEqual((armed["state"], armed["armedBy"], armed["armedAt"], armed["reason"], armed["auditId"]),
                          ("armed", "owner_1", "2026-10-30T12:00:00Z", REASON, "a-1"))
         for text in ("nope", "[]", cli_status(detail="other"), cli_status(armed="yes"), cli_status(record=[]),
                      cli_status(armed=True), cli_status(kill_switch_active=None), cli_status(image_version=1),
+                     cli_status(close_only="no"), cli_status(True, "armed", ARMED_RECORD, close_only=True),
                      json.dumps({"schema": "x"})):
             self.assertIsNone(vr.parse_cli_status(text), text)
 
+    def test_new_details_and_expiry(self):
+        for detail in ("arm_record_expired", "arm_record_voided", "void_mark_unreadable", "arm_signature_unchecked",
+                       "gate_not_configured"):
+            self.assertEqual(vr.parse_cli_status(cli_status(detail=detail))["detail"], detail)
+        armed = vr.parse_cli_status(cli_status(True, "armed", ARMED_RECORD))
+        self.assertEqual((armed["armedAt"], armed["expiresAt"], armed["closeOnly"]),
+                         ("2026-10-30T12:00:00Z", "2026-11-06T12:00:00Z", False))
+        expired = vr.parse_cli_status(cli_status(False, "arm_record_expired", ARMED_RECORD, close_only=True))
+        self.assertEqual((expired["armed"], expired["closeOnly"], expired["armedBy"], expired["expiresAt"]),
+                         (False, True, "owner_1", "2026-11-06T12:00:00Z"))
+        voided = vr.parse_cli_status(cli_status(False, "arm_record_voided", ARMED_RECORD))
+        self.assertEqual((voided["armedAt"], voided["expiresAt"]), (None, None))
+        old = vr.parse_cli_status(cli_status(True, "armed", V1_RECORD))
+        self.assertEqual((old["armedAt"], old["expiresAt"]), ("2026-10-29T12:00:00Z", None))
+
     def test_error_parse(self):
         ok = json.dumps({"schema": "nautilus-arm-error-v1", "error": "version_mismatch", "detail": "1.4.1 != 1.4.2"})
-        self.assertEqual(vr.parse_cli_error(ok), ("version_mismatch", "1.4.1 != 1.4.2"))
+        self.assertEqual(vr.parse_cli_error(ok, vr.SIGNER_REFUSALS), ("version_mismatch", "1.4.1 != 1.4.2"))
+        self.assertIsNone(vr.parse_cli_error(ok, vr.SIGNER_FAILURES))
         for text in ("x", "[]", json.dumps({"schema": "nautilus-arm-error-v1", "error": "other"})):
-            self.assertIsNone(vr.parse_cli_error(text))
+            self.assertIsNone(vr.parse_cli_error(text, vr.SIGNER_REFUSALS))
 
     def test_validate(self):
         arm = {"requestId": "req-00000001", "actorId": "owner_1", "reason": REASON, "statement": ARM_STATEMENT,
@@ -1701,11 +1836,12 @@ class NodeParseTest(unittest.TestCase):
 
 
 class NodeArmTest(unittest.TestCase):
-    def make(self, docker=None, cli=None):
+    def make(self, docker=None, cli=None, signer=None):
         self.logs = []
         self.docker = docker or FakeNodeDocker()
         self.cli = cli or FakeCli()
-        return vr.NautilusArm(docker=self.docker, cli=self.cli, clock=lambda: T0,
+        self.signer = signer or FakeSigner()
+        return vr.NautilusArm(docker=self.docker, cli=self.cli, signer=self.signer, clock=lambda: T0,
                               log=lambda event, **kw: self.logs.append((event, kw)))
 
     def test_status_states(self):
@@ -1748,39 +1884,66 @@ class NodeArmTest(unittest.TestCase):
                     "statement": ARM_STATEMENT, "imageVersion": "1.4.2"}
         return {"requestId": "req-00000002", "actorId": "owner_1", "reason": "one click"}
 
-    def test_arm_and_disarm(self):
-        node = self.make(cli=FakeCli([(0, cli_status(True, "armed", ARMED_RECORD, audit_id="a-1"))]))
+    def test_arm_runs_signer(self):
+        node = self.make(signer=FakeSigner([(0, cli_status(True, "armed", ARMED_RECORD, audit_id="a-1"))]))
         status, body = node.change(self.payload(), True)
-        self.assertEqual((status, body["schema"], body["action"], body["auditId"], body["arm"]["armed"]),
-                         (200, "vertex-nautilus-arm-result-v1", "arm", "a-1", True))
+        self.assertEqual((status, body["schema"], body["action"], body["auditId"], body["arm"]["armed"],
+                          body["arm"]["expiresAt"]),
+                         (200, "vertex-nautilus-arm-result-v1", "arm", "a-1", True, "2026-11-06T12:00:00Z"))
         self.assertNotIn("auditId", body["arm"])
-        self.assertEqual(self.cli.calls[0], (ARM_ARGV, 12, True))
-        node = self.make(cli=FakeCli([(0, cli_status(audit_id="a-2"))]))
+        self.assertEqual(self.signer.calls, [(ARM_ARGV, 12, True)])
+        self.assertEqual((self.cli.calls, self.docker.calls), ([], []))  # the signer reads the node itself
+
+    def test_arm_maps_not_running_from_signer(self):
+        node = self.make(signer=FakeSigner([(2, signer_error("not_running", "the node is not running"))]))
+        self.assertEqual(node.change(self.payload(), True),
+                         (409, {"error": "not_running", "detail": "the node is not running"}))
+
+    def test_disarm_runs_signer_when_node_not_running(self):
+        docker = FakeNodeDocker(rows="")
+        node = self.make(docker=docker, signer=FakeSigner([(0, cli_status(detail="arm_record_voided",
+                                                                          audit_id="a-2"))]))
         status, body = node.change(self.payload(False), False)
-        self.assertEqual((status, body["action"], body["arm"]["state"]), (200, "disarm", "disarmed"))
-        self.assertEqual(self.cli.calls[0], (DISARM_ARGV, 12, True))
+        self.assertEqual((status, body["action"], body["auditId"], body["arm"]["detail"]),
+                         (200, "disarm", "a-2", "arm_record_voided"))
+        self.assertEqual(self.signer.calls, [(DISARM_ARGV, 12, True)])
+        self.assertEqual((docker.calls, self.cli.calls), ([], []))
         self.assertEqual([e for e, _ in self.logs], ["node_disarm_requested", "node_disarm"])
         self.assertNotIn("one click", json.dumps(self.logs))
 
-    def test_refusals_and_failures(self):
-        err = json.dumps({"schema": "nautilus-arm-error-v1", "error": "kill_switch_active", "detail": "KILL"})
-        cases = [((2, err), 409, "kill_switch_active"), ((2, "junk"), 502, "cli_failed"),
-                 ((1, cli_status()), 502, "cli_failed"), (vr.DockerTimeout("t"), 504, "cli_timeout"),
-                 (vr.DockerError("e"), 502, "cli_failed")]
-        for reply, code, error in cases:
-            status, body = self.make(cli=FakeCli([reply])).change(self.payload(), True)
-            self.assertEqual((status, body["error"]), (code, error), reply)
-        node = self.make(docker=FakeNodeDocker(rows=""))
-        self.assertEqual(node.change(self.payload(), True), (409, {"error": "not_running",
-                                                                   "detail": "the node container state is missing"}))
-        for docker, cause in ((FakeNodeDocker(fail=True), "docker error"),
-                              (FakeNodeDocker(rows="%s running\n%s running\n" % (NODE_CID, CID)),
-                               "more than one node container")):
+    def test_signer_refusals(self):
+        self.assertEqual(len(vr.SIGNER_REFUSALS), 11)
+        for code in vr.SIGNER_REFUSALS:
             for arm in (True, False):
-                self.assertEqual(self.make(docker=docker).change(self.payload(arm), arm),
-                                 (409, {"error": "node_unreadable",
-                                        "detail": "the node container is not readable (%s)" % cause}))
-        self.assertEqual(self.cli.calls, [])
+                status, body = self.make(signer=FakeSigner([(2, signer_error(code))])).change(self.payload(arm), arm)
+                self.assertEqual((status, body), (409, {"error": code, "detail": "d"}), code)
+        for text in (signer_error("other"), "junk", signer_error("not_running")[:-1]):
+            status, body = self.make(signer=FakeSigner([(2, text)])).change(self.payload(), True)
+            self.assertEqual((status, body["error"]), (502, "cli_failed"), text)
+        status, body = self.make(signer=FakeSigner([(2, signer_error("not_root"))])).change(self.payload(), True)
+        self.assertEqual((status, body), (502, {"error": "cli_failed", "detail": "the arm signer failed (not_root)"}))
+
+    def test_signer_unconfirmed(self):
+        status, body = self.make(signer=FakeSigner([(4, signer_error("readback_failed"))])).change(self.payload(), True)
+        self.assertEqual((status, body["error"]), (502, "arm_unconfirmed"))
+        status, body = self.make(signer=FakeSigner([(4, "")])).change(self.payload(False), False)
+        self.assertEqual((status, body["error"]), (502, "cli_failed"))  # disarm has no exit 4
+
+    def test_signer_exit_3(self):
+        for code in ("sign_failed", "key_mismatch", "write_failed", "deadline"):
+            status, body = self.make(signer=FakeSigner([(3, signer_error(code))])).change(self.payload(), True)
+            self.assertEqual((status, body), (502, {"error": "cli_failed",
+                                                    "detail": "the arm signer failed (%s)" % code}))
+        status, body = self.make(signer=FakeSigner([(3, signer_error("busy"))])).change(self.payload(), True)
+        self.assertEqual((status, body["detail"]), (502, "the arm signer returned exit 3"))
+
+    def test_signer_timeout_and_error(self):
+        cases = [(vr.DockerTimeout("t"), 504, "cli_timeout"), (vr.DockerError("e"), 502, "cli_failed"),
+                 ((0, "junk"), 502, "cli_failed"), ((1, cli_status()), 502, "cli_failed")]
+        for reply, code, error in cases:
+            for arm in (True, False):
+                status, body = self.make(signer=FakeSigner([reply])).change(self.payload(arm), arm)
+                self.assertEqual((status, body["error"]), (code, error), reply)
 
     def test_unreadable_since_and_last_known_survive_reads(self):
         clock = [T0]
@@ -1809,7 +1972,7 @@ class NodeArmTest(unittest.TestCase):
         finally:
             node._change.release()
         self.assertEqual((status, body["error"]), (409, "busy"))
-        self.assertEqual(self.cli.calls, [])
+        self.assertEqual(self.signer.calls, [])
 
 
 class NodeHttpTest(unittest.TestCase):
@@ -1818,8 +1981,10 @@ class NodeHttpTest(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.tmp)
         clock = FakeClock()
         self.rig = Rig(self.tmp, clock=clock, lines=logged_out_lines(clock))
-        self.cli = FakeCli([(0, cli_status()), (0, cli_status(True, "armed", ARMED_RECORD, audit_id="a-1"))])
-        node = vr.NautilusArm(docker=FakeNodeDocker(), cli=self.cli, clock=clock)
+        self.cli = FakeCli([(0, cli_status())])
+        self.signer = FakeSigner([(0, cli_status(True, "armed", ARMED_RECORD, audit_id="a-1")),
+                                  (0, cli_status(detail="arm_record_voided", audit_id="a-2"))])
+        node = vr.NautilusArm(docker=FakeNodeDocker(), cli=self.cli, signer=self.signer, clock=clock)
         self.server = vr.ThreadingHTTPServer(("127.0.0.1", 0), vr.make_handler(self.rig.svc, TOKEN, node))
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.base = "http://127.0.0.1:%d" % self.server.server_address[1]
@@ -1836,22 +2001,24 @@ class NodeHttpTest(unittest.TestCase):
         for path, method in (("/nautilus/status", "GET"), ("/nautilus/arm", "POST"), ("/nautilus/disarm", "POST")):
             status, body, _ = self.req(path, token=STATUS_TOKEN, method=method, body=arm if method == "POST" else None)
             self.assertEqual((status, body), (401, {"error": "unauthorized"}))
-        self.assertEqual(self.cli.calls, [])
+        self.assertEqual((self.cli.calls, self.signer.calls), ([], []))
         status, body, headers = self.req("/nautilus/status")
         self.assertEqual((status, body["arm"]["state"], headers["Cache-Control"]), (200, "disarmed", "no-store"))
         status, body, _ = self.req("/nautilus/arm", method="POST", body=arm)
-        self.assertEqual((status, body["arm"]["state"]), (200, "armed"))
+        self.assertEqual((status, body["arm"]["state"], body["auditId"], body["arm"]["expiresAt"]),
+                         (200, "armed", "a-1", "2026-11-06T12:00:00Z"))
         status, body, _ = self.req("/nautilus/disarm", method="POST", body=arm)
         self.assertEqual((status, body["error"]), (400, "bad_request"))
         status, body, _ = self.req("/nautilus/disarm", method="POST",
                                    body={"requestId": "req-00000002", "actorId": "owner_1", "reason": "click"})
-        self.assertEqual(status, 200)
+        self.assertEqual((status, body["action"], body["arm"]["detail"]), (200, "disarm", "arm_record_voided"))
         self.assertEqual(self.req("/nautilus/arm")[0], 405)
         self.assertEqual(self.req("/nautilus/status", method="POST", body=arm)[0], 405)
         self.assertEqual(self.req("/nautilus/restart", method="POST", body=arm)[0], 404)
         self.assertEqual(self.req("/nautilus/arm", method="POST", body=b"x" * 5000)[0], 413)
         self.assertEqual(self.req("/nautilus/arm", method="POST", body=b"{")[0], 400)
-        self.assertEqual([c[2] for c in self.cli.calls], [True, True, True])
+        self.assertEqual([c[2] for c in self.cli.calls], [True])
+        self.assertEqual([(c[0][5], c[1], c[2]) for c in self.signer.calls], [("arm", 12, True), ("disarm", 12, True)])
 
 
 class HealthFetchTest(unittest.TestCase):

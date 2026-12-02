@@ -102,11 +102,21 @@ export const UNREACHABLE_BADGE = Object.freeze({
 });
 
 const DETAIL_HINT: Readonly<Record<string, string>> = {
+  arm_record_expired:
+    "The 7-day arm ended. Cancels and orders that close or reduce a position still pass; arm again to trade.",
+  arm_record_voided:
+    "A kill switch or a disarm ended this arm; arm again to trade.",
+  arm_signature_unchecked:
+    "The node could not check the arm signature, so it stays disarmed.",
+  gate_not_configured:
+    "The node's arm gate is not configured, so it stays disarmed; check the node image.",
   image_version_changed:
     "The arm record was for another image version; the node treats it as disarmed.",
   invalid_arm_record:
     "The arm record is invalid; the node treats it as disarmed.",
   kill_switch_active: "The kill switch is active; the node cannot be armed.",
+  void_mark_unreadable:
+    "A void mark on the trading host cannot be read; disarm once, then arm again.",
 };
 
 export type NautilusArmView = Readonly<{
@@ -115,7 +125,7 @@ export type NautilusArmView = Readonly<{
   arm: Readonly<{ enabled: boolean; hint: string | null }> | null;
   // Disarm shows unless the node confirms it is disarmed: armed, down or unknown.
   disarm: boolean;
-  // "Armed by owner at 14:59 UTC: reason" and similar, or null.
+  // "Armed by owner at 14:59 UTC · armed until …: reason" and similar, or null.
   detail: string | null;
 }>;
 
@@ -150,7 +160,7 @@ export const nautilusArmView = (
     return {
       arm: null,
       badge,
-      detail: `Armed by ${arm.armedBy ?? "arming user not recorded by the node"} at ${arm.armedAt ?? "arm time not recorded by the node"}${arm.reason === null ? "" : `: ${arm.reason}`}`,
+      detail: `Armed by ${arm.armedBy ?? "arming user not recorded by the node"} at ${arm.armedAt ?? "arm time not recorded by the node"}${typeof arm.expiresAt === "string" ? ` · armed until ${arm.expiresAt}` : ""}${arm.reason === null ? "" : `: ${arm.reason}`}`,
       disarm: true,
     };
   }
@@ -159,7 +169,7 @@ export const nautilusArmView = (
     arm: { enabled: !arm.killSwitchActive, hint },
     badge,
     detail: null,
-    disarm: false,
+    disarm: arm.closeOnly === true || arm.detail === "void_mark_unreadable",
   };
 };
 

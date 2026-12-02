@@ -1,0 +1,5 @@
+# Suites that need hftbacktest 2.4.4 (ninth run of scripts/ci/research-python.sh, separate venv from
+# requirements-hftbacktest-linux-py312.lock, VERTEX_REQUIRE_HFTBACKTEST=1).
+# One path per line, relative to services/research. Remove a line only when its file is removed.
+tests/test_l2_fill_models.py
+tests/test_hftbacktest_fills.py

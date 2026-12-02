@@ -241,6 +241,102 @@ def cross_check(qqq: FuturesResult, nq: list[FuturesResult]) -> dict:
             "qqq_trades": sum(1 for t in qqq.trades if t.day in nq_days)}
 
 
+def l2_fill_check(
+    trades: Sequence,
+    *,
+    l2_feed_path: str | None = None,
+    symbol: str = "MNQ",
+    fill_backend: str = "hftbacktest",
+    execution_mode: str = "marketable",
+    scales_by_day: dict[date, float] | None = None,
+    bar_contracts: float = 1.0,
+) -> dict:
+    """Optional L2 queue/latency fill check; returns explicit data_gap when no L2 capture is given.
+
+    When ``scales_by_day`` is supplied (e.g. ``k = NDX / QQQ`` for the QQQ proxy or ``1 / factor``
+    for ratio-back-adjusted NQ), trade entry/exit prices are scaled into CME index points before
+    creating limit/market intents. Trades outside the L2 capture window are filtered out and
+    counted in ``total_study_trades`` vs ``covered_trades``.
+    """
+    from backtesting.fill_models import TopOfBookReferenceFillModel
+    from backtesting.futures_fills import evaluate_noise_band_fills, session_minute_to_utc_ns
+    from backtesting.l2_feed import (
+        CME_FUTURES_SPECS,
+        L2FeedQualification,
+        describe_l2_data_gap,
+        load_l2_csv,
+        load_l2_jsonl,
+    )
+
+    instrument = CME_FUTURES_SPECS[symbol]
+    feed = None
+    if l2_feed_path:
+        feed = (
+            load_l2_jsonl(l2_feed_path, symbol=symbol)
+            if l2_feed_path.endswith(".jsonl")
+            else load_l2_csv(l2_feed_path, symbol=symbol)
+        )
+    if fill_backend == "hftbacktest":
+        from backtesting.hftbacktest_backend import HftBacktestFillModel
+
+        model = HftBacktestFillModel()
+    elif fill_backend == "reference":
+        model = TopOfBookReferenceFillModel()
+    else:
+        raise ValueError(f"unsupported fill_backend: {fill_backend!r}")
+
+    total_trades = len(trades)
+    covered = list(trades)
+    if feed is not None and trades:
+        covered = [
+            t
+            for t in trades
+            if feed.start_ts_ns <= session_minute_to_utc_ns(t.day, t.entry_minute)
+            and session_minute_to_utc_ns(t.day, t.exit_minute) <= feed.end_ts_ns
+        ]
+        if not covered:
+            days = [t.day.isoformat() for t in trades]
+            qual = L2FeedQualification(
+                status="data_gap",
+                symbol=instrument.symbol,
+                reasons=("l2_window_incomplete",),
+                event_count=len(feed.events),
+                start_ts_ns=feed.start_ts_ns,
+                end_ts_ns=feed.end_ts_ns,
+                feed_digest=feed.content_digest(),
+                source_id=feed.source_id,
+                is_synthetic=feed.is_synthetic,
+            )
+            return {
+                "study_id": "noise_band_futures",
+                "status": "data_gap",
+                "symbol": instrument.symbol,
+                "execution_mode": execution_mode,
+                "trade_count": 0,
+                "total_study_trades": total_trades,
+                "covered_trades": 0,
+                "bar_net_usd": round(sum(t.usd for t in trades), 4),
+                "l2_net_usd": None,
+                "delta_usd": None,
+                "qualification": qual.to_dict(),
+                "gap_summary": describe_l2_data_gap(instrument.symbol, date_range=(min(days), max(days))),
+                "execution_authorized": False,
+            }
+
+    price_scales = [scales_by_day[t.day] for t in covered] if scales_by_day is not None else None
+    result = evaluate_noise_band_fills(
+        covered,
+        instrument=instrument,
+        feed=feed,
+        fill_model=model,
+        bar_contracts=bar_contracts,
+        execution_mode=execution_mode,  # type: ignore[arg-type]
+        price_scales=price_scales,
+    ).to_dict()
+    result["total_study_trades"] = total_trades
+    result["covered_trades"] = len(covered) if feed is not None else 0
+    return result
+
 # --- main ----------------------------------------------------------------------------------------------
 
 def main(argv: list[str] | None = None) -> dict:
@@ -249,9 +345,11 @@ def main(argv: list[str] | None = None) -> dict:
     ap.add_argument("--ndx", required=True)
     ap.add_argument("--qqq-daily", required=True)
     ap.add_argument("--nq", nargs="*", default=[])
+    ap.add_argument("--l2-feed", default=None, help="Optional local normalized L2 CSV/JSONL capture for fill check")
+    ap.add_argument("--fill-backend", choices=("hftbacktest", "reference"), default="hftbacktest")
+    ap.add_argument("--fill-mode", choices=("marketable", "passive_entry"), default="marketable")
     ap.add_argument("--out", required=True)
     a = ap.parse_args(argv)
-
     sessions, data = load_qqq(a.qqq)
     ndx, _ = load_yahoo(a.ndx)
     qqq_closes, divs = load_yahoo(a.qqq_daily)
@@ -278,11 +376,36 @@ def main(argv: list[str] | None = None) -> dict:
                                   and out["verdicts"]["before"] == "HOLDS" else "DOES NOT HOLD UP")
     out["daily"] = [[d.day.isoformat(), round(d.pnl, 2), d.trades] for d in results["primary"].days]
 
+    nq_trades_for_l2: list = []
+    nq_scales_by_day: dict[date, float] = {}
     if a.nq:
         segments, nq_scales, nq_data = load_nq(a.nq)
         nq_results = [run_futures_backtest(seg, sc) for seg, sc in zip(segments, nq_scales) if len(seg) > 15]
         out["nq"] = {"data": nq_data, "cross_check": cross_check(results["primary"], nq_results)}
-
+        for seg, sc in zip(segments, nq_scales):
+            if len(seg) > 15:
+                for s, k in zip(seg, sc):
+                    nq_scales_by_day[s.day] = k
+        for res in nq_results:
+            nq_trades_for_l2.extend(res.trades)
+    if a.l2_feed:
+        if nq_trades_for_l2:
+            l2_trades = nq_trades_for_l2
+            l2_scales = nq_scales_by_day
+            l2_bar_contracts = float(VARIANTS["primary"].contracts)
+        else:
+            l2_trades = results["primary"].trades
+            l2_scales = {s.day: k for s, k in zip(sessions, scales)}
+            l2_bar_contracts = float(VARIANTS["primary"].contracts)
+        out["l2_fill_check"] = l2_fill_check(
+            l2_trades,
+            l2_feed_path=a.l2_feed,
+            symbol="MNQ",
+            fill_backend=a.fill_backend,
+            execution_mode=a.fill_mode,
+            scales_by_day=l2_scales,
+            bar_contracts=l2_bar_contracts,
+        )
     with open(a.out, "w") as f:
         json.dump(out, f, indent=1)
     return out

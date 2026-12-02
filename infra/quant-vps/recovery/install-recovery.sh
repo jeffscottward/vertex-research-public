@@ -2,13 +2,15 @@
 # Installs the IBKR recovery service (systemd unit vertex-ibkr-recovery, 127.0.0.1:8793) and adds
 # /vertex-ibkr-recovery/v1/* (rig and VPS-self only) to the tailnet Caddy site. Run as root on QuantVPS through
 # the rig-side deployer, which substitutes __TS__ and the base64 payloads (__SERVICE_PY__, __TEST_PY__,
-# __UNIT__, __TAILCADDY__). Touches only /opt/vertex-ibkr-recovery, the vertex-ibkr-recovery unit,
+# __UNIT__, __TAILCADDY__, __SIGNER_PY__, __SIGNER_COMMON_PY__, __SIGNER_TEST_PY__). Touches only /opt/vertex-ibkr-recovery, the vertex-ibkr-recovery unit,
 # /opt/vertex-status/Caddyfile.tailnet and a graceful reload of vertex-status-tailnet.
 # Never touches ib-gateway, nautilus-trader, watchdog, postgres, redis or compose.
 # Never runs the 2FA script: the only POST it sends is dryRun:true. Never arms or disarms the Nautilus node: it only
 # reads GET /nautilus/status (docker exec ... python -m nautilus.arm_cli status --json, read-only).
+# It installs the arm signer but never runs it (no init-key, arm or disarm); it only runs the signer tests.
 # The recovery token (/opt/vertex-ibkr-recovery/token.env) is created once and never printed.
-# Rollback: copy $R/vertex_ibkr_recovery.py (the previous service, if any) to $H and restart the unit; or
+# Rollback: copy $R/vertex_ibkr_recovery.py (the previous service, if any) and the previous signer files to $H
+# and restart the unit; or
 # systemctl disable --now vertex-ibkr-recovery; restore $R/Caddyfile.tailnet.before in place and reload.
 set -euo pipefail
 TS=__TS__
@@ -32,6 +34,7 @@ TS_IP4=$(tailscale ip -4 | head -1); TS_IP6=$(tailscale ip -6 | head -1)
 TS_HOST=$(tailscale status --json | python3 -c 'import json,sys; print(json.load(sys.stdin)["Self"]["DNSName"].rstrip("."))')
 docker inspect vertex-status-tailnet >/dev/null
 [ -x /usr/bin/docker ] || { echo "/usr/bin/docker missing; nothing changed"; exit 3; }
+[ -x /usr/bin/openssl ] || { echo "/usr/bin/openssl missing (the arm signer needs it); nothing changed"; exit 3; }
 [ -x "$SCRIPT" ] || { echo "recovery script missing or not executable; nothing changed"; exit 3; }
 [ -f /opt/vertex-status/token.env ] || { echo "/opt/vertex-status/token.env missing; nothing changed"; exit 3; }
 python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)' || { echo "python3 >= 3.10 required; nothing changed"; exit 3; }
@@ -40,7 +43,7 @@ mkdir -p "$H" "$R"; chmod 755 "$H"; chmod 700 "$R"
 starts > "$R/protected-starts.before"; BEFORE_HASH=$(compose_hash)
 cp -p /opt/vertex-status/Caddyfile.tailnet "$R/Caddyfile.tailnet.before"
 if [ -f "/etc/systemd/system/$UNIT.service" ]; then cp -p "/etc/systemd/system/$UNIT.service" "$R/"; fi
-for f in vertex_ibkr_recovery.py test_vertex_ibkr_recovery.py; do if [ -f "$H/$f" ]; then cp -p "$H/$f" "$R/"; fi; done
+for f in vertex_ibkr_recovery.py test_vertex_ibkr_recovery.py vertex_arm_signer.py arm_record_common.py test_vertex_arm_signer.py; do if [ -f "$H/$f" ]; then cp -p "$H/$f" "$R/"; fi; done
 echo "backup=$R"
 
 STAGE=$(mktemp -d $H/.stage-XXXXXX)
@@ -48,6 +51,9 @@ trap 'rm -rf "$STAGE"' EXIT
 echo __SERVICE_PY__ | base64 -d > "$STAGE/vertex_ibkr_recovery.py"
 echo __TEST_PY__ | base64 -d > "$STAGE/test_vertex_ibkr_recovery.py"
 echo __UNIT__ | base64 -d > "$STAGE/$UNIT.service"
+echo __SIGNER_PY__ | base64 -d > "$STAGE/vertex_arm_signer.py"
+echo __SIGNER_COMMON_PY__ | base64 -d > "$STAGE/arm_record_common.py"
+echo __SIGNER_TEST_PY__ | base64 -d > "$STAGE/test_vertex_arm_signer.py"
 echo __TAILCADDY__ | base64 -d | sed -e "s/__TS_HOST__/$TS_HOST/g" -e "s/__TS_IP__/$TS_IP4 $TS_IP6/g" -e "s/__RIG_IP__/$RIG_IPS/g" > "$STAGE/Caddyfile.tailnet"
 
 # 1) tests (incl. the static spawn/docker-verb scan) with the VPS python3, then config validation
@@ -56,6 +62,12 @@ if ! (cd "$STAGE" && python3 -I -W ignore test_vertex_ibkr_recovery.py) > "$STAG
   tail -20 "$STAGE/tests.out"; echo "TESTS FAILED - nothing installed"; exit 4
 fi
 tail -3 "$STAGE/tests.out"
+# Signer tests as root with the host python3 and openssl; arm_record_common.py sits next to the signer.
+echo "openssl=$(/usr/bin/openssl version 2>&1)"
+if ! (cd "$STAGE" && python3 -B -I -W ignore test_vertex_arm_signer.py) > "$STAGE/signer-tests.out" 2>&1; then
+  tail -20 "$STAGE/signer-tests.out"; echo "SIGNER TESTS FAILED - nothing installed"; exit 4
+fi
+tail -3 "$STAGE/signer-tests.out"
 # IBKR_2FA_* keys in /opt/vertex-exec-node/.env(.example) that would block a start (names only, never values).
 echo "script env-file overrides: $(cd "$STAGE" && python3 -I -c 'import sys; sys.path.insert(0, "."); import vertex_ibkr_recovery as m; print(",".join(m.env_file_override_keys()) or "none")')"
 # The script sources both files with bash (set -Eeuo pipefail, then set -a); a value with an unquoted space
@@ -118,6 +130,9 @@ fi
 # 3) install and start the service
 install -m 644 "$STAGE/vertex_ibkr_recovery.py" "$H/vertex_ibkr_recovery.py"
 install -m 644 "$STAGE/test_vertex_ibkr_recovery.py" "$H/test_vertex_ibkr_recovery.py"
+install -m 644 "$STAGE/arm_record_common.py" "$H/arm_record_common.py"
+install -m 644 "$STAGE/vertex_arm_signer.py" "$H/vertex_arm_signer.py"
+install -m 644 "$STAGE/test_vertex_arm_signer.py" "$H/test_vertex_arm_signer.py"
 install -m 644 "$STAGE/$UNIT.service" "/etc/systemd/system/$UNIT.service"
 systemctl daemon-reload
 systemctl enable "$UNIT.service" >/dev/null 2>&1
