@@ -46,6 +46,19 @@ Outputs: alpha, beta, persistence, the half-life of a volatility shock in period
 
 The volatility forecast is for options sizing research. It is a display value only. No code path uses it to size an order.
 
+## Drawdown tail risk, Ulcer Index and pre-committed quit rules (Risk and Periods tabs)
+
+Implemented in `packages/api/src/quant-quit-rules.ts` and wired into `packages/api/src/backtest-analytics.ts`.
+
+| Statistic | Method | Output |
+| --- | --- | --- |
+| MC p99 drawdown | 1st percentile (type-7 quantile) of the signed `<= 0` path max drawdowns across the 1,000 Monte Carlo paths (99th-percentile drawdown severity: 99% of simulated paths are shallower, 1% are deeper). Computed for both order reshuffle and bootstrap; `monteCarlo.worst.drawdownP99` takes the deeper of the two. | `monteCarlo.{reshuffle,bootstrap}.drawdownP99`, `monteCarlo.worst.drawdownP99` |
+| Ulcer Index and Martin ratio | Martin and McCann (1989): root-mean-square percentage drawdown from running peak across all equity observations, stored as a non-negative decimal fraction (`0.05` = 5% RMS drawdown; multiply by 100 for percentage points). Ulcer Performance Index (Martin ratio, risk-free rate 0) is `cagr / ulcerIndex` when `ulcerIndex > 0`, else `null`. | `returns.ulcerIndex`, `returns.ulcerPerformanceIndex`, `drawdowns.ulcerIndex` |
+| Underwater-duration percentiles | Type-7 `p50`, `p75`, `p90`, `p95`, `p99` quantiles of (1) realized drawdown episode durations in milliseconds across all episodes (before slicing to the 10 deepest) and (2) simulated path longest consecutive underwater streaks in trades (or bars for equity-only runs) plus `worst`. | `drawdowns.underwaterMsPercentiles`, `monteCarlo.{reshuffle,bootstrap}.maxUnderwaterSteps`, `monteCarlo.worst.maxUnderwaterStepsP99` |
+| Pre-committed quit rules | Advisory thresholds frozen from the backtest before live trading: worst-method MC p95 warning and MC p99 quit for drawdown depth, consecutive underwater steps and consecutive losing steps; realized p95 warning and `1.5x` longest realized underwater duration quit when drawdown history exists; and a 1% pre-live risk-of-ruin ceiling (`ruinFraction = 0.5`). `evaluateQuitRules` compares observed paper/live metrics against a frozen rule set without side effects. | `quitRules` (`advisoryOnly: true`, `basis: "mc_p99"`, `checklist`) |
+
+All quit rules are research pre-commitments only. No code path reads them to arm trading, place or cancel orders, or change live risk caps or execution units.
+
 ## Pairs research lens (Validation tab)
 
 `services/research/strategies/pairs.py` is a research-only statistical-arbitrage lens. It places no orders and has no broker access. It reads two CSV files (`date,close`), runs the lens and prints a backtest record in the agent-ops record shape. An agent records that output like any other backtest, so the portal derives all statistics on this page from it.

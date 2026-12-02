@@ -1,0 +1,625 @@
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  viewBox="0 0 1200 620"
+  width="1200"
+  height="620"
+  role="img"
+  aria-label="Before vs After: Monte Carlo p99 drawdown, Ulcer Index, underwater-duration percentiles, and pre-committed quit rules"
+>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b0f17" />
+      <stop offset="100%" stop-color="#111827" />
+    </linearGradient>
+    <linearGradient id="ulcerFill" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f59e0b" stop-opacity="0.45" />
+      <stop offset="100%" stop-color="#f59e0b" stop-opacity="0.05" />
+    </linearGradient>
+    <linearGradient id="tailFill" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#ef4444" stop-opacity="0.75" />
+      <stop offset="100%" stop-color="#f59e0b" stop-opacity="0.25" />
+    </linearGradient>
+    <marker
+      id="arrow"
+      viewBox="0 0 10 10"
+      refX="8"
+      refY="5"
+      markerWidth="7"
+      markerHeight="7"
+      orient="auto-start-reverse"
+    >
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#f59e0b" />
+    </marker>
+  </defs>
+
+  <rect width="1200" height="620" fill="url(#bg)" />
+
+  <!-- Header -->
+  <text
+    x="40"
+    y="46"
+    fill="#f8fafc"
+    font-family="ui-sans-serif, system-ui, sans-serif"
+    font-size="22"
+    font-weight="700"
+  >
+    Backtest Analytics: Tail Drawdown, Ulcer Index &amp; Pre-Committed Quit
+    Rules
+  </text>
+  <text
+    x="40"
+    y="70"
+    fill="#94a3b8"
+    font-family="ui-sans-serif, system-ui, sans-serif"
+    font-size="13"
+  >
+    vertex-kwaant-mc-quit-rules · Research-only advisory metrics (never arms,
+    sizes or halts live execution)
+  </text>
+
+  <!-- BEFORE panel -->
+  <rect
+    x="36"
+    y="94"
+    width="538"
+    height="486"
+    rx="12"
+    fill="#131a26"
+    stroke="#334155"
+    stroke-width="1.5"
+  />
+  <rect x="52" y="110" width="96" height="24" rx="12" fill="#334155" />
+  <text
+    x="100"
+    y="126"
+    text-anchor="middle"
+    fill="#cbd5e1"
+    font-family="ui-sans-serif, system-ui, sans-serif"
+    font-size="12"
+    font-weight="700"
+  >
+    BEFORE
+  </text>
+  <text
+    x="162"
+    y="126"
+    fill="#94a3b8"
+    font-family="ui-sans-serif, system-ui, sans-serif"
+    font-size="13"
+  >
+    p5..p95 &amp; single worst only
+  </text>
+
+  <!-- Before Chart 1: MC Drawdown Distribution -->
+  <text
+    x="56"
+    y="164"
+    fill="#cbd5e1"
+    font-family="ui-sans-serif, system-ui, sans-serif"
+    font-size="13"
+    font-weight="600"
+  >
+    MC Max Drawdown Distribution (1,000 paths)
+  </text>
+  <rect
+    x="56"
+    y="176"
+    width="498"
+    height="148"
+    rx="8"
+    fill="#0d131f"
+    stroke="#1e293b"
+  />
+  <!-- Histogram bars (before: no p99 marker) -->
+  <g fill="#475569">
+    <rect x="86" y="294" width="18" height="12" rx="2" />
+    <rect x="110" y="286" width="18" height="20" rx="2" />
+    <rect x="134" y="274" width="18" height="32" rx="2" />
+    <rect x="158" y="256" width="18" height="50" rx="2" />
+    <rect x="182" y="236" width="18" height="70" rx="2" />
+    <rect x="206" y="218" width="18" height="88" rx="2" />
+    <rect x="230" y="206" width="18" height="100" rx="2" />
+    <rect x="254" y="200" width="18" height="106" rx="2" />
+    <rect x="278" y="210" width="18" height="96" rx="2" />
+    <rect x="302" y="226" width="18" height="80" rx="2" />
+    <rect x="326" y="246" width="18" height="60" rx="2" />
+    <rect x="350" y="266" width="18" height="40" rx="2" />
+    <rect x="374" y="282" width="18" height="24" rx="2" />
+    <rect x="398" y="292" width="18" height="14" rx="2" />
+    <rect x="422" y="298" width="18" height="8" rx="2" />
+  </g>
+  <!-- Markers before -->
+  <line
+    x1="88"
+    y1="186"
+    x2="88"
+    y2="306"
+    stroke="#64748b"
+    stroke-dasharray="4 3"
+    stroke-width="1.5"
+  />
+  <text
+    x="88"
+    y="198"
+    text-anchor="middle"
+    fill="#94a3b8"
+    font-family="ui-monospace, monospace"
+    font-size="10"
+  >
+    worst
+  </text>
+  <line
+    x1="145"
+    y1="186"
+    x2="145"
+    y2="306"
+    stroke="#94a3b8"
+    stroke-dasharray="4 3"
+    stroke-width="1.5"
+  />
+  <text
+    x="145"
+    y="198"
+    text-anchor="middle"
+    fill="#94a3b8"
+    font-family="ui-monospace, monospace"
+    font-size="10"
+  >
+    p5
+  </text>
+  <line
+    x1="263"
+    y1="186"
+    x2="263"
+    y2="306"
+    stroke="#38bdf8"
+    stroke-width="1.5"
+  />
+  <text
+    x="263"
+    y="198"
+    text-anchor="middle"
+    fill="#38bdf8"
+    font-family="ui-monospace, monospace"
+    font-size="10"
+  >
+    p50
+  </text>
+  <text
+    x="116"
+    y="244"
+    text-anchor="middle"
+    fill="#64748b"
+    font-family="ui-sans-serif, system-ui, sans-serif"
+    font-size="11"
+  >
+    no p99 tail
+  </text>
+
+  <!-- Before Chart 2: Drawdown curve (peak-to-trough only) -->
+  <text
+    x="56"
+    y="352"
+    fill="#cbd5e1"
+    font-family="ui-sans-serif, system-ui, sans-serif"
+    font-size="13"
+    font-weight="600"
+  >
+    Realized Drawdown &amp; Underwater
+  </text>
+  <rect
+    x="56"
+    y="364"
+    width="498"
+    height="110"
+    rx="8"
+    fill="#0d131f"
+    stroke="#1e293b"
+  />
+  <line x1="72" y1="386" x2="538" y2="386" stroke="#334155" stroke-width="1" />
+  <path
+    d="M 72 386 L 120 386 L 155 426 L 210 416 L 250 386 L 295 386 L 340 448 L 420 434 L 470 404 L 510 386 L 538 386"
+    fill="none"
+    stroke="#64748b"
+    stroke-width="2"
+  />
+  <circle cx="340" cy="448" r="4" fill="#94a3b8" />
+  <text
+    x="352"
+    y="456"
+    fill="#94a3b8"
+    font-family="ui-monospace, monospace"
+    font-size="10"
+  >
+    maxDD only
+  </text>
+  <text
+    x="76"
+    y="464"
+    fill="#64748b"
+    font-family="ui-monospace, monospace"
+    font-size="10"
+  >
+    longestUnderwaterMs · top 10 periods · no Ulcer Index · no percentiles
+  </text>
+
+  <!-- Before bottom status -->
+  <rect
+    x="56"
+    y="492"
+    width="498"
+    height="68"
+    rx="8"
+    fill="#0d131f"
+    stroke="#334155"
+    stroke-dasharray="5 4"
+  />
+  <text
+    x="305"
+    y="522"
+    text-anchor="middle"
+    fill="#64748b"
+    font-family="ui-sans-serif, system-ui, sans-serif"
+    font-size="13"
+    font-weight="600"
+  >
+    No Pre-Committed Quit Rules
+  </text>
+  <text
+    x="305"
+    y="544"
+    text-anchor="middle"
+    fill="#475569"
+    font-family="ui-sans-serif, system-ui, sans-serif"
+    font-size="11"
+  >
+    No frozen drawdown, stagnation, streak or ruin thresholds
+  </text>
+
+  <!-- Center Arrow -->
+  <line
+    x1="582"
+    y1="336"
+    x2="616"
+    y2="336"
+    stroke="#f59e0b"
+    stroke-width="3"
+    marker-end="url(#arrow)"
+  />
+
+  <!-- AFTER panel -->
+  <rect
+    x="626"
+    y="94"
+    width="538"
+    height="486"
+    rx="12"
+    fill="#131a26"
+    stroke="#f59e0b"
+    stroke-width="1.5"
+  />
+  <rect x="642" y="110" width="84" height="24" rx="12" fill="#f59e0b" />
+  <text
+    x="684"
+    y="126"
+    text-anchor="middle"
+    fill="#0b0f17"
+    font-family="ui-sans-serif, system-ui, sans-serif"
+    font-size="12"
+    font-weight="700"
+  >
+    AFTER
+  </text>
+  <text
+    x="738"
+    y="126"
+    fill="#fde68a"
+    font-family="ui-sans-serif, system-ui, sans-serif"
+    font-size="13"
+  >
+    MC p99 · Ulcer Index · Underwater %iles · Quit Rules
+  </text>
+
+  <!-- After Chart 1: MC p99 Drawdown & Simulated Underwater -->
+  <text
+    x="646"
+    y="164"
+    fill="#f8fafc"
+    font-family="ui-sans-serif, system-ui, sans-serif"
+    font-size="13"
+    font-weight="600"
+  >
+    MC Tail Risk: p95 Warning → p99 Quit (Reshuffle &amp; Bootstrap)
+  </text>
+  <rect
+    x="646"
+    y="176"
+    width="498"
+    height="148"
+    rx="8"
+    fill="#0d131f"
+    stroke="#334155"
+  />
+  <!-- Shaded 1% and 5% tails -->
+  <rect x="676" y="184" width="38" height="122" fill="url(#tailFill)" />
+  <g fill="#334155">
+    <rect x="676" y="294" width="18" height="12" rx="2" fill="#ef4444" />
+    <rect x="700" y="286" width="18" height="20" rx="2" fill="#ef4444" />
+    <rect x="724" y="274" width="18" height="32" rx="2" fill="#f59e0b" />
+    <rect x="748" y="256" width="18" height="50" rx="2" fill="#64748b" />
+    <rect x="772" y="236" width="18" height="70" rx="2" fill="#64748b" />
+    <rect x="796" y="218" width="18" height="88" rx="2" fill="#64748b" />
+    <rect x="820" y="206" width="18" height="100" rx="2" fill="#64748b" />
+    <rect x="844" y="200" width="18" height="106" rx="2" fill="#64748b" />
+    <rect x="868" y="210" width="18" height="96" rx="2" fill="#64748b" />
+    <rect x="892" y="226" width="18" height="80" rx="2" fill="#64748b" />
+    <rect x="916" y="246" width="18" height="60" rx="2" fill="#64748b" />
+    <rect x="940" y="266" width="18" height="40" rx="2" fill="#64748b" />
+    <rect x="964" y="282" width="18" height="24" rx="2" fill="#64748b" />
+    <rect x="988" y="292" width="18" height="14" rx="2" fill="#64748b" />
+    <rect x="1012" y="298" width="18" height="8" rx="2" fill="#64748b" />
+  </g>
+  <line x1="714" y1="184" x2="714" y2="306" stroke="#ef4444" stroke-width="2" />
+  <text
+    x="714"
+    y="198"
+    text-anchor="middle"
+    fill="#f87171"
+    font-family="ui-monospace, monospace"
+    font-size="10"
+    font-weight="700"
+  >
+    p99 QUIT
+  </text>
+  <line x1="744" y1="202" x2="744" y2="306" stroke="#f59e0b" stroke-width="2" />
+  <text
+    x="760"
+    y="214"
+    fill="#fbbf24"
+    font-family="ui-monospace, monospace"
+    font-size="10"
+    font-weight="700"
+  >
+    p95 WARN
+  </text>
+  <line
+    x1="853"
+    y1="184"
+    x2="853"
+    y2="306"
+    stroke="#38bdf8"
+    stroke-width="1.5"
+  />
+  <text
+    x="853"
+    y="198"
+    text-anchor="middle"
+    fill="#38bdf8"
+    font-family="ui-monospace, monospace"
+    font-size="10"
+  >
+    p50
+  </text>
+  <!-- Mini underwater steps bar legend -->
+  <text
+    x="1044"
+    y="218"
+    fill="#cbd5e1"
+    font-family="ui-monospace, monospace"
+    font-size="10"
+  >
+    Sim streaks:
+  </text>
+  <text
+    x="1044"
+    y="236"
+    fill="#94a3b8"
+    font-family="ui-monospace, monospace"
+    font-size="10"
+  >
+    underwater
+  </text>
+  <text
+    x="1044"
+    y="250"
+    fill="#fbbf24"
+    font-family="ui-monospace, monospace"
+    font-size="10"
+  >
+    p50..p99+max
+  </text>
+  <text
+    x="1044"
+    y="272"
+    fill="#94a3b8"
+    font-family="ui-monospace, monospace"
+    font-size="10"
+  >
+    loss streak
+  </text>
+  <text
+    x="1044"
+    y="286"
+    fill="#fbbf24"
+    font-family="ui-monospace, monospace"
+    font-size="10"
+  >
+    p50..p99+max
+  </text>
+
+  <!-- After Chart 2: Ulcer Index Area + Underwater Percentiles -->
+  <text
+    x="646"
+    y="352"
+    fill="#f8fafc"
+    font-family="ui-sans-serif, system-ui, sans-serif"
+    font-size="13"
+    font-weight="600"
+  >
+    Ulcer Index (RMS Drawdown) &amp; Underwater Duration Percentiles
+  </text>
+  <rect
+    x="646"
+    y="364"
+    width="498"
+    height="110"
+    rx="8"
+    fill="#0d131f"
+    stroke="#334155"
+  />
+  <line x1="662" y1="386" x2="960" y2="386" stroke="#475569" stroke-width="1" />
+  <path
+    d="M 662 386 L 692 386 L 718 426 L 758 416 L 784 386 L 814 386 L 844 448 L 896 434 L 928 404 L 950 386 L 960 386 Z"
+    fill="url(#ulcerFill)"
+  />
+  <path
+    d="M 662 386 L 692 386 L 718 426 L 758 416 L 784 386 L 814 386 L 844 448 L 896 434 L 928 404 L 950 386 L 960 386"
+    fill="none"
+    stroke="#f59e0b"
+    stroke-width="2"
+  />
+  <text
+    x="668"
+    y="464"
+    fill="#fde68a"
+    font-family="ui-monospace, monospace"
+    font-size="10"
+  >
+    UI = sqrt(mean(dd²)) · Martin = CAGR / UI
+  </text>
+  <!-- Underwater percentiles horizontal bar visual -->
+  <text
+    x="976"
+    y="384"
+    fill="#cbd5e1"
+    font-family="ui-monospace, monospace"
+    font-size="10"
+  >
+    Underwater ms:
+  </text>
+  <rect x="976" y="392" width="42" height="9" rx="2" fill="#38bdf8" />
+  <text
+    x="1024"
+    y="400"
+    fill="#94a3b8"
+    font-family="ui-monospace, monospace"
+    font-size="9"
+  >
+    p50
+  </text>
+  <rect x="976" y="406" width="66" height="9" rx="2" fill="#38bdf8" />
+  <text
+    x="1048"
+    y="414"
+    fill="#94a3b8"
+    font-family="ui-monospace, monospace"
+    font-size="9"
+  >
+    p75
+  </text>
+  <rect x="976" y="420" width="96" height="9" rx="2" fill="#fbbf24" />
+  <text
+    x="1078"
+    y="428"
+    fill="#fbbf24"
+    font-family="ui-monospace, monospace"
+    font-size="9"
+  >
+    p90
+  </text>
+  <rect x="976" y="434" width="118" height="9" rx="2" fill="#f59e0b" />
+  <text
+    x="1100"
+    y="442"
+    fill="#f59e0b"
+    font-family="ui-monospace, monospace"
+    font-size="9"
+  >
+    p95
+  </text>
+  <rect x="976" y="448" width="136" height="9" rx="2" fill="#ef4444" />
+  <text
+    x="1118"
+    y="456"
+    fill="#f87171"
+    font-family="ui-monospace, monospace"
+    font-size="9"
+  >
+    p99
+  </text>
+
+  <!-- After Chart 3: Pre-Committed Quit Rules Checklist Strip -->
+  <rect
+    x="646"
+    y="492"
+    width="498"
+    height="68"
+    rx="8"
+    fill="#0d131f"
+    stroke="#22c55e"
+    stroke-width="1.2"
+  />
+  <text
+    x="662"
+    y="512"
+    fill="#4ade80"
+    font-family="ui-sans-serif, system-ui, sans-serif"
+    font-size="12"
+    font-weight="700"
+  >
+    Pre-Committed Quit Rules (advisoryOnly: true · basis: mc_p99)
+  </text>
+  <!-- 5 compact pill gauges -->
+  <g font-family="ui-monospace, monospace" font-size="10">
+    <rect
+      x="662"
+      y="522"
+      width="88"
+      height="26"
+      rx="5"
+      fill="#1e293b"
+      stroke="#ef4444"
+    />
+    <text x="706" y="539" text-anchor="middle" fill="#fca5a5">DD p99</text>
+    <rect
+      x="758"
+      y="522"
+      width="96"
+      height="26"
+      rx="5"
+      fill="#1e293b"
+      stroke="#f59e0b"
+    />
+    <text x="806" y="539" text-anchor="middle" fill="#fde68a">UW Steps</text>
+    <rect
+      x="862"
+      y="522"
+      width="92"
+      height="26"
+      rx="5"
+      fill="#1e293b"
+      stroke="#f59e0b"
+    />
+    <text x="908" y="539" text-anchor="middle" fill="#fde68a">1.5x UWms</text>
+    <rect
+      x="962"
+      y="522"
+      width="84"
+      height="26"
+      rx="5"
+      fill="#1e293b"
+      stroke="#38bdf8"
+    />
+    <text x="1004" y="539" text-anchor="middle" fill="#bae6fd">Streak</text>
+    <rect
+      x="1054"
+      y="522"
+      width="76"
+      height="26"
+      rx="5"
+      fill="#1e293b"
+      stroke="#22c55e"
+    />
+    <text x="1092" y="539" text-anchor="middle" fill="#86efac">RoR≤1%</text>
+  </g>
+</svg>
