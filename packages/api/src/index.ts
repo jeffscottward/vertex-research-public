@@ -266,6 +266,43 @@ export {
   STRADDLE_TO_ONE_SIGMA,
 } from "./options-expected-move.ts";
 export * from "./pick-list-sources.ts";
+export {
+  type AlignedTrialReturns,
+  alignTrialReturns,
+  assessPbo,
+  computePbo,
+  DEFAULT_PBO_PARTITIONS,
+  MAX_PBO_PARTITIONS,
+  MAX_PBO_WORK,
+  MIN_PBO_PARTITIONS,
+  MIN_PBO_TRIALS,
+  MIN_PERIODS_PER_PARTITION,
+  type OptimizationPbo,
+  OptimizationPboSchema,
+  PBO_METRICS,
+  PBO_VERSION,
+  type PboAssessment,
+  PboAssessmentSchema,
+  type PboDegradation,
+  PboDegradationSchema,
+  type PboInput,
+  PboInputError,
+  PboInputSchema,
+  type PboLogitSummary,
+  PboLogitSummarySchema,
+  type PboMetric,
+  PboMetricSchema,
+  type PboResult,
+  PboResultSchema,
+  type PboStochasticDominance,
+  PboStochasticDominanceSchema,
+  pboCombinationCount,
+  type TrialEquityPoint,
+  TrialEquityPointSchema,
+  type TrialEquitySeries,
+  TrialEquitySeriesSchema,
+  toOptimizationPbo,
+} from "./quant-pbo.ts";
 export { OWNER_RISK_CAPS, suggestAllocation } from "./risk-allocator.ts";
 export * from "./service-health.ts";
 export * from "./signal-alerts.ts";
