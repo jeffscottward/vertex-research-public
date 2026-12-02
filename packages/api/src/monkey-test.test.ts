@@ -16,8 +16,8 @@ import { createApiClient } from "./client.ts";
 import {
   MONKEY_TEST_DEFAULT_DRAWS,
   MONKEY_TEST_VERSION,
-  MonkeyTestRunInputSchema,
   type MonkeyTestRunInput,
+  MonkeyTestRunInputSchema,
 } from "./contracts/monkey-test.ts";
 import { createApiContext } from "./server/context.ts";
 import { handleApiRequest } from "./server/handler.ts";
@@ -201,6 +201,9 @@ describe("monkeyTest.run oRPC procedure", () => {
     expect(first.result.status).toBe("ready");
     if (first.result.status !== "ready") throw new Error("expected ready");
     expect(first.result.draws).toBe(100);
+    // Non-degenerate null distribution for smaCross in sameExits mode (no 0-entropy collapse).
+    expect(first.result.nullDistribution.stdev).toBeGreaterThan(0);
+    expect(first.result.histogram.length).toBeGreaterThan(1);
 
     const second = await client.monkeyTest.run(baseInstantInput());
     expect(second.timing.cache).toBe("hit");
@@ -365,8 +368,10 @@ describe("monkeyTest.run oRPC procedure", () => {
         target: { definition: optionsDef, kind: "strategyDefinition" },
         timeframe: "1d",
       })
-    ).rejects.toBeInstanceOf(ORPCError);
-    // Non-input runtime errors propagate instead of being masked as BAD_REQUEST.
+    ).rejects.toSatisfy(
+      (error: unknown) =>
+        error instanceof ORPCError && error.code === "BAD_REQUEST"
+    );
     clearInstantBacktestCacheForTesting();
     const brokenClient = clientFor({
       marketBars: fakeRepository({

@@ -9,10 +9,11 @@ import {
   InstantBacktestSeriesSchema,
   InstantBacktestSmaCrossSchema,
 } from "./instant-backtest.ts";
-
 // Monkey-Test entry randomizer contract: tests whether a strategy's entry rule beats a
-// 1,000-draw random-entry null distribution under identical exits, costs and sizing.
-// Research validation only; never creates, sizes or authorizes a trade.
+// 1,000-draw random-entry null distribution under identical exits, costs and sizing ("sameExits")
+// or identical trade count, holding-duration multiset, side, costs and volTarget leverage
+// ("matchedHold", 1x all-in when stop-dependent riskPct is used). Research validation only;
+// never creates, sizes or authorizes a trade.
 
 export const MONKEY_TEST_VERSION = "monkey-test-v1" as const;
 export const MONKEY_TEST_MODES = ["sameExits", "matchedHold"] as const;

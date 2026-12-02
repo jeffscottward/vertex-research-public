@@ -1,7 +1,8 @@
 // Monkey-Test entry randomizer for Vertex strategy validation.
 // Tests H0: random entries on the same bar series — with identical exit/stop/target/sizing/cost
-// mechanics ("sameExits") or identical trade count and holding-duration distribution ("matchedHold")
-// — match or beat the strategy's observed performance.
+// mechanics ("sameExits") or identical trade count, holding-duration distribution, side, costs and
+// volTarget leverage ("matchedHold", 1x all-in when stop-dependent riskPct is used) — match or beat
+// the strategy's observed performance.
 // Deterministic (seeded FNV-1a + mulberry32) and research-only; never creates or authorizes orders.
 
 import { createRandom, seedFrom } from "./backtest-analytics.ts";
@@ -48,11 +49,15 @@ import type { StrategyDefinition } from "./strategy-dsl.ts";
 import {
   assertServerRunnable,
   compileStrategy,
+  type IntradaySessions,
+  intradaySessions,
   type SectorQuadrantSeries,
   type StrategySeriesInput,
 } from "./strategy-dsl-compile.ts";
 
 const MIN_EVAL_BARS = 4;
+const MINUTE_MS = 60_000;
+const MINUTES_PER_DAY = 1440;
 
 type MonkeyTestConfigInput = Readonly<{
   /** "sameExits" keeps the strategy's exit/stop/target rules; "matchedHold" preserves trade count and hold spans. */
@@ -126,6 +131,7 @@ type PreparedPlan = Readonly<{
   evalOptions: SignalRunOptions;
   evalSize: number;
   matchedSlack: number;
+  matchedStartFill: number;
   observedBarsInPosition: number;
   observedEval: InstantRunResult;
   observedTrades: number;
@@ -136,12 +142,19 @@ type DrawSamples = Readonly<{
   expectancy: number[];
   maxDrawdown: number[];
   primary: number[];
+  primaryPosInfinity: number;
   profitFactor: number[];
+  profitFactorPosInfinity: number;
   sharpe: number[];
   totalRandomTrades: number;
   totalReturn: number[];
   winRate: number[];
 }>;
+
+type ClassifiedMetric =
+  | Readonly<{ kind: "finite"; value: number }>
+  | Readonly<{ kind: "posInfinity" }>
+  | Readonly<{ kind: "undefined" }>;
 
 /** Omits keys whose value is `undefined`, keeping exactOptionalPropertyTypes strict. */
 const omitUndefined = <T extends Record<string, unknown>>(
@@ -207,6 +220,10 @@ const expectancyOf = (run: InstantRunResult): number | null => {
   return total / run.trades.length;
 };
 
+/** True when a run with `profitFactor === null` (zero gross loss) has at least one winning trade (+Infinity). */
+const isInfiniteProfitFactor = (run: InstantRunResult): boolean =>
+  run.trades.some((trade) => trade.pnl > 0);
+
 /** Extracts one scalar validation metric from a backtest result, or null when undefined. */
 export const extractMonkeyMetric = (
   run: InstantRunResult,
@@ -230,7 +247,60 @@ export const extractMonkeyMetric = (
   }
 };
 
+/**
+ * Classifies a random-draw metric into finite, +Infinity right-tail (e.g. zero-loss profitFactor
+ * or zero-drawdown positive-CAGR calmar), or undefined so right-tail draws are never censored.
+ */
+const classifyDrawMetric = (
+  run: InstantRunResult,
+  metric: MonkeyTestMetric
+): ClassifiedMetric => {
+  const value = extractMonkeyMetric(run, metric);
+  if (value !== null && Number.isFinite(value)) {
+    return { kind: "finite", value };
+  }
+  if (metric === "profitFactor" && isInfiniteProfitFactor(run)) {
+    return { kind: "posInfinity" };
+  }
+  if (
+    metric === "calmar" &&
+    run.stats.cagr !== null &&
+    run.stats.cagr > 0 &&
+    run.stats.maxDrawdown === 0
+  ) {
+    return { kind: "posInfinity" };
+  }
+  return { kind: "undefined" };
+};
+
+const defaultSeedFor = (
+  bars: BarColumns,
+  mode: MonkeyTestMode,
+  metric: MonkeyTestMetric,
+  startIndex: number
+): string =>
+  `monkey:${mode}:${metric}:${bars.c.length}:${startIndex}:${bars.t[startIndex]}:${bars.t[bars.c.length - 1]}`;
+
+/** Validates `startIndex` is an integer within `[0, size)`. */
+const resolveStartIndex = (
+  startIndex: number | undefined,
+  size: number
+): number => {
+  const resolved = startIndex ?? 0;
+  if (!Number.isInteger(resolved) || resolved < 0 || resolved >= size) {
+    throw new InstantBacktestInputError(
+      "startIndex must be an integer within the bar range"
+    );
+  }
+  return resolved;
+};
+
 const assertConfig = (input: MonkeyTestInput, size: number): ResolvedConfig => {
+  if (input.observed.equity.length !== size) {
+    throw new InstantBacktestInputError(
+      "observed equity must match the bar count"
+    );
+  }
   const draws = input.draws ?? MONKEY_TEST_DEFAULT_DRAWS;
   if (
     !Number.isInteger(draws) ||
@@ -256,12 +326,7 @@ const assertConfig = (input: MonkeyTestInput, size: number): ResolvedConfig => {
   if (!Number.isInteger(minTrades) || minTrades < 1) {
     throw new InstantBacktestInputError("minTrades must be a positive integer");
   }
-  const startIndex = input.startIndex ?? 0;
-  if (!Number.isInteger(startIndex) || startIndex < 0 || startIndex >= size) {
-    throw new InstantBacktestInputError(
-      "startIndex must be an integer within the bar range"
-    );
-  }
+  const startIndex = resolveStartIndex(input.startIndex, size);
   const maxSteps = input.maxSteps ?? MONKEY_TEST_MAX_STEPS;
   if (!Number.isInteger(maxSteps) || maxSteps < 1) {
     throw new InstantBacktestInputError("maxSteps must be a positive integer");
@@ -274,8 +339,7 @@ const assertConfig = (input: MonkeyTestInput, size: number): ResolvedConfig => {
   const mode = input.mode ?? "sameExits";
   const metric = input.metric ?? "sharpe";
   const seed =
-    input.seed ??
-    `monkey:${mode}:${metric}:${size}:${startIndex}:${input.bars.t[startIndex]}:${input.bars.t[size - 1]}`;
+    input.seed ?? defaultSeedFor(input.bars, mode, metric, startIndex);
   return {
     draws,
     maxSteps,
@@ -331,23 +395,31 @@ const sliceOptions = (
   };
 };
 
-const hasAnyFlag = (mask: Uint8Array | undefined): boolean => {
+const hasAnyFlagInRange = (
+  mask: Uint8Array | undefined,
+  start: number,
+  end: number
+): boolean => {
   if (mask === undefined) return false;
-  for (const value of mask) {
-    if (value === 1) return true;
+  for (let index = start; index < end; index += 1) {
+    if (mask[index] === 1) return true;
   }
   return false;
 };
 
-/** True when `options` can close a position opened at an arbitrary bar (without needing signal -1). */
-const hasExitMechanism = (options: SignalRunOptions): boolean =>
+/**
+ * True when `options` can close a position opened at an arbitrary bar (without needing signal -1).
+ * Earliest fill is bar 1 and exit signals only arm for `index < size - 1`, so `exits[0]`,
+ * `exits[size - 1]`, and `closeAt[0]` can never close a position.
+ */
+const hasExitMechanism = (options: SignalRunOptions, size: number): boolean =>
   options.stopLossPct > 0 ||
   options.takeProfitPct > 0 ||
   options.stopDistance !== undefined ||
   options.targetDistance !== undefined ||
   options.maxHoldBars !== undefined ||
-  hasAnyFlag(options.exits) ||
-  hasAnyFlag(options.closeAt);
+  hasAnyFlagInRange(options.exits, 1, size - 1) ||
+  hasAnyFlagInRange(options.closeAt, 1, size);
 
 /** Collects bar indexes in `[0, size - 1)` where a random entry signal can legally execute. */
 const collectEligibleBars = (
@@ -374,10 +446,27 @@ const collectEligibleBars = (
   return Int32Array.from(indexes);
 };
 
-/** Mid-rank percentile in [0, 1] counting ties as half (matches agent-rating-placebo.ts). */
+/**
+ * Earliest fill bar in `[1, size)` from which every subsequent signal bar has a positive leverage
+ * value (or `1` when no leverage series is configured). Returns `size` when none exists.
+ */
+const matchedHoldStartFill = (
+  leverage: Float64Array | undefined,
+  size: number
+): number => {
+  if (leverage === undefined) return 1;
+  let lastInvalid = -1;
+  for (let index = 0; index < size - 1; index += 1) {
+    if (!((leverage[index] as number) > 0)) lastInvalid = index;
+  }
+  return Math.min(size, lastInvalid + 2);
+};
+
+/** Mid-rank percentile in [0, 1] counting ties as half and +Infinity draws as strictly above finite observed. */
 const midRankPercentile = (
   observed: number,
-  samples: readonly number[]
+  samples: readonly number[],
+  posInfinityCount = 0
 ): number => {
   let below = 0;
   let equal = 0;
@@ -385,19 +474,20 @@ const midRankPercentile = (
     if (value < observed) below += 1;
     else if (value === observed) equal += 1;
   }
-  return (below + 0.5 * equal) / samples.length;
+  return (below + 0.5 * equal) / (samples.length + posInfinityCount);
 };
 
 /** Exact finite-sample one-sided Monte Carlo p-value: (1 + #{null >= observed}) / (B + 1). */
 const monteCarloPValue = (
   observed: number,
-  samples: readonly number[]
+  samples: readonly number[],
+  posInfinityCount = 0
 ): number => {
-  let atOrAbove = 0;
+  let atOrAbove = posInfinityCount;
   for (const value of samples) {
     if (value >= observed) atOrAbove += 1;
   }
-  return (1 + atOrAbove) / (samples.length + 1);
+  return (1 + atOrAbove) / (samples.length + posInfinityCount + 1);
 };
 
 const summarizeNullDistribution = (
@@ -446,17 +536,26 @@ const buildHistogram = (
 
 const compareMetric = (
   observed: number | null,
-  samples: readonly number[]
+  samples: readonly number[],
+  posInfinityCount = 0
 ): MonkeyTestMetricComparison => {
   if (samples.length === 0) {
-    return { nullP50: null, observed, percentile: null, validDraws: 0 };
+    return {
+      nullP50: null,
+      observed,
+      percentile: null,
+      validDraws: posInfinityCount,
+    };
   }
   const ordered = sorted(samples);
   return {
     nullP50: quantile(ordered, 0.5),
     observed,
-    percentile: observed === null ? null : midRankPercentile(observed, samples),
-    validDraws: samples.length,
+    percentile:
+      observed === null
+        ? null
+        : midRankPercentile(observed, samples, posInfinityCount),
+    validDraws: samples.length + posInfinityCount,
   };
 };
 
@@ -508,14 +607,31 @@ const forwardConfig = (input: MonkeyTestConfigInput): MonkeyTestConfigInput =>
     startIndex: input.startIndex,
   });
 
+/**
+ * Slices a pre-run observed result at `startIndex`. Refuses straddling or boundary-entry trades
+ * (`entryIndex < startIndex <= exitIndex` or `entryIndex === startIndex`) so in-sample fills
+ * cannot leak into out-of-sample equity while random draws start flat at `startIndex`.
+ */
 const sliceObserved = (
   observed: InstantRunResult,
   evalBars: BarColumns,
   startIndex: number
 ): InstantRunResult => {
   if (startIndex === 0) return observed;
+  for (const trade of observed.trades) {
+    if (trade.entryIndex < startIndex && trade.exitIndex >= startIndex) {
+      throw new InstantBacktestInputError(
+        "observed run has a trade straddling startIndex; run observed backtest starting flat at startIndex"
+      );
+    }
+    if (trade.entryIndex === startIndex) {
+      throw new InstantBacktestInputError(
+        "observed run has a boundary trade filled at startIndex from an in-sample signal; run observed backtest starting flat at startIndex"
+      );
+    }
+  }
   const trades = observed.trades.filter(
-    (trade) => trade.entryIndex >= startIndex
+    (trade) => trade.entryIndex > startIndex
   );
   const equity = observed.equity.subarray(startIndex);
   return {
@@ -598,10 +714,13 @@ const prepareMonkeyPlan = (
   }
 
   const eligible = collectEligibleBars(evalSize, evalOptions, evalMask);
+  const matchedStartFill = matchedHoldStartFill(evalOptions.leverage, evalSize);
   const eligibleBarsCount =
-    config.mode === "matchedHold" ? evalSize - 1 : eligible.length;
+    config.mode === "matchedHold"
+      ? Math.max(0, evalSize - matchedStartFill)
+      : eligible.length;
 
-  if (config.mode === "sameExits" && !hasExitMechanism(evalOptions)) {
+  if (config.mode === "sameExits" && !hasExitMechanism(evalOptions, evalSize)) {
     return {
       ok: false,
       result: insufficient(config, {
@@ -615,7 +734,10 @@ const prepareMonkeyPlan = (
     };
   }
 
-  if (config.mode === "sameExits" && eligible.length < config.minTrades) {
+  // Require strictly more eligible bars than observedTrades (and >= minTrades) so random draws
+  // always have non-zero combinatorial entropy (never C(E, E) = 1).
+  const minEligibleRequired = Math.max(config.minTrades, observedTrades + 1);
+  if (config.mode === "sameExits" && eligible.length < minEligibleRequired) {
     return {
       ok: false,
       result: insufficient(config, {
@@ -623,13 +745,14 @@ const prepareMonkeyPlan = (
         evalBars: evalSize,
         observedTrades,
         reason: "insufficientEligibleBars",
-        summary: `Only ${eligible.length} eligible entry bar(s) exist in the evaluated window; at least ${config.minTrades} are required.`,
+        summary: `Only ${eligible.length} eligible entry bar(s) exist in the evaluated window; at least ${minEligibleRequired} are required for non-degenerate random entry sampling.`,
       }),
     };
   }
 
   const { durations, totalHoldSpan } = holdDurationsOf(observedEval.trades);
-  const matchedSlack = evalSize - 2 - (totalHoldSpan + observedTrades - 1);
+  const matchedSlack =
+    evalSize - 1 - matchedStartFill - (totalHoldSpan + observedTrades - 1);
   if (config.mode === "matchedHold" && matchedSlack < 0) {
     return {
       ok: false,
@@ -673,6 +796,7 @@ const prepareMonkeyPlan = (
       evalOptions,
       evalSize,
       matchedSlack,
+      matchedStartFill,
       observedBarsInPosition,
       observedEval,
       observedTrades,
@@ -686,16 +810,16 @@ const runSameExitsDraws = (
   random: () => number,
   collect: (drawRun: InstantRunResult) => void
 ): void => {
-  const flatEligible = Math.max(
+  // Discrete renewal flat-bar entry hazard p = N / (max(1, E - H) + N) stays strictly in (0, 1)
+  // even for high-exposure strategies, preventing zero-entropy collapse to C(E, E) = 1.
+  const flatBars = Math.max(
     1,
     plan.eligible.length - plan.observedBarsInPosition
   );
+  const hazard = plan.observedTrades / (flatBars + plan.observedTrades);
   const targetEntries = Math.min(
-    plan.eligible.length,
-    Math.max(
-      Math.min(plan.observedTrades, plan.eligible.length),
-      Math.round((plan.observedTrades * plan.eligible.length) / flatEligible)
-    )
+    plan.eligible.length - 1,
+    Math.max(1, Math.round(hazard * plan.eligible.length))
   );
   const randomSignals = new Int8Array(plan.evalSize);
   const entrySample = new Int32Array(targetEntries);
@@ -728,6 +852,7 @@ const runMatchedHoldDraws = (
     exits: matchedExits,
     ...omitUndefined({
       costs: plan.evalOptions.costs,
+      leverage: plan.evalOptions.leverage,
       side: plan.evalOptions.side,
     }),
     stopLossPct: 0,
@@ -744,7 +869,7 @@ const runMatchedHoldDraws = (
       cuts,
       gaps
     );
-    let cursor = 1 + (gaps[0] as number);
+    let cursor = plan.matchedStartFill + (gaps[0] as number);
     for (let index = 0; index < plan.observedTrades; index += 1) {
       const exitFill = cursor + (plan.durations[index] as number);
       randomSignals[cursor - 1] = 1;
@@ -755,32 +880,37 @@ const runMatchedHoldDraws = (
   }
 };
 
+const pushFinite = (target: number[], value: number | null): void => {
+  if (value !== null && Number.isFinite(value)) target.push(value);
+};
+
 const executeMonkeyDraws = (plan: PreparedPlan): DrawSamples => {
   const random = createRandom(seedFrom(plan.config.seed));
   const primary: number[] = [];
+  let primaryPosInfinity = 0;
   const sharpe: number[] = [];
   const totalReturn: number[] = [];
   const maxDrawdown: number[] = [];
   const winRate: number[] = [];
   const profitFactor: number[] = [];
+  let profitFactorPosInfinity = 0;
   const expectancy: number[] = [];
   let totalRandomTrades = 0;
 
   const collect = (drawRun: InstantRunResult): void => {
     totalRandomTrades += drawRun.trades.length;
-    const metricValue = extractMonkeyMetric(drawRun, plan.config.metric);
-    if (metricValue !== null && Number.isFinite(metricValue)) {
-      primary.push(metricValue);
-    }
-    if (drawRun.stats.sharpe !== null) sharpe.push(drawRun.stats.sharpe);
-    totalReturn.push(drawRun.stats.totalReturn);
-    maxDrawdown.push(drawRun.stats.maxDrawdown);
-    if (drawRun.stats.winRate !== null) winRate.push(drawRun.stats.winRate);
-    if (drawRun.stats.profitFactor !== null) {
-      profitFactor.push(drawRun.stats.profitFactor);
-    }
-    const drawExpectancy = expectancyOf(drawRun);
-    if (drawExpectancy !== null) expectancy.push(drawExpectancy);
+    const classified = classifyDrawMetric(drawRun, plan.config.metric);
+    if (classified.kind === "finite") primary.push(classified.value);
+    else if (classified.kind === "posInfinity") primaryPosInfinity += 1;
+
+    pushFinite(sharpe, drawRun.stats.sharpe);
+    pushFinite(totalReturn, drawRun.stats.totalReturn);
+    pushFinite(maxDrawdown, drawRun.stats.maxDrawdown);
+    pushFinite(winRate, drawRun.stats.winRate);
+    const pf = classifyDrawMetric(drawRun, "profitFactor");
+    if (pf.kind === "finite") profitFactor.push(pf.value);
+    else if (pf.kind === "posInfinity") profitFactorPosInfinity += 1;
+    pushFinite(expectancy, expectancyOf(drawRun));
   };
 
   if (plan.config.mode === "sameExits") {
@@ -793,7 +923,9 @@ const executeMonkeyDraws = (plan: PreparedPlan): DrawSamples => {
     expectancy,
     maxDrawdown,
     primary,
+    primaryPosInfinity,
     profitFactor,
+    profitFactorPosInfinity,
     sharpe,
     totalRandomTrades,
     totalReturn,
@@ -807,11 +939,21 @@ const buildReadyResult = (
 ): MonkeyTestReadyResult => {
   const ordered = sorted(samples.primary);
   const nullDistribution = summarizeNullDistribution(ordered);
-  const percentile = midRankPercentile(plan.observedValue, samples.primary);
-  const pValue = monteCarloPValue(plan.observedValue, samples.primary);
-  const zScore = hasSpread(nullDistribution.mean, nullDistribution.stdev)
+  const validDraws = samples.primary.length + samples.primaryPosInfinity;
+  const percentile = midRankPercentile(
+    plan.observedValue,
+    samples.primary,
+    samples.primaryPosInfinity
+  );
+  const pValue = monteCarloPValue(
+    plan.observedValue,
+    samples.primary,
+    samples.primaryPosInfinity
+  );
+  const rawZ = hasSpread(nullDistribution.mean, nullDistribution.stdev)
     ? (plan.observedValue - nullDistribution.mean) / nullDistribution.stdev
-    : null;
+    : Number.NaN;
+  const zScore = Number.isFinite(rawZ) ? rawZ : null;
   const edgeOverMedian = plan.observedValue - nullDistribution.p50;
   const { config } = plan;
 
@@ -846,7 +988,8 @@ const buildReadyResult = (
       ),
       profitFactor: compareMetric(
         plan.observedEval.stats.profitFactor,
-        samples.profitFactor
+        samples.profitFactor,
+        samples.profitFactorPosInfinity
       ),
       sharpe: compareMetric(plan.observedEval.stats.sharpe, samples.sharpe),
       totalReturn: compareMetric(
@@ -857,8 +1000,8 @@ const buildReadyResult = (
     },
     seed: config.seed,
     status: "ready",
-    summary: `Strategy ${config.metric} (${formatMetric(plan.observedValue, config.metric)}) beat ${(percentile * 100).toFixed(1)}% of ${samples.primary.length.toLocaleString("en-US")} random-entry draws (${config.mode}; null median ${formatMetric(nullDistribution.p50, config.metric)}, one-sided p = ${pValue.toFixed(4)}; threshold >= ${(config.passPercentile * 100).toFixed(0)}%). Research validation only.`,
-    validDraws: samples.primary.length,
+    summary: `Strategy ${config.metric} (${formatMetric(plan.observedValue, config.metric)}) beat ${(percentile * 100).toFixed(1)}% of ${validDraws.toLocaleString("en-US")} random-entry draws (${config.mode}; null median ${formatMetric(nullDistribution.p50, config.metric)}, one-sided p = ${pValue.toFixed(4)}; threshold >= ${(config.passPercentile * 100).toFixed(0)}%). Research validation only.`,
+    validDraws,
     version: MONKEY_TEST_VERSION,
     zScore,
   };
@@ -885,36 +1028,119 @@ export const runMonkeyTest = (input: MonkeyTestInput): MonkeyTestResult => {
   return buildReadyResult(prepared.plan, samples);
 };
 
-/** Runs a Monkey Test directly over a parameterized instant-backtest rule. */
+const minutesOf = (time: string): number => {
+  const [hours, minutes] = time.split(":").map(Number) as [number, number];
+  return hours * 60 + minutes;
+};
+
+const inUtcSession = (
+  t: number,
+  session: NonNullable<StrategyDefinition["session"]>
+): boolean => {
+  const minute =
+    ((Math.floor(t / MINUTE_MS) % MINUTES_PER_DAY) + MINUTES_PER_DAY) %
+    MINUTES_PER_DAY;
+  const start = minutesOf(session.startUtc);
+  const end = minutesOf(session.endUtc);
+  return start < end
+    ? minute >= start && minute < end
+    : minute >= start || minute < end;
+};
+
+/** Entry eligibility mask honoring a StrategyDefinition's session and intraday entry gates. */
+const strategyEntryMask = (
+  bars: BarColumns,
+  definition: StrategyDefinition
+): Uint8Array | undefined => {
+  if (definition.session === undefined && definition.intraday === undefined) {
+    return undefined;
+  }
+  const size = bars.c.length;
+  const mask = new Uint8Array(size).fill(1);
+  if (definition.session !== undefined) {
+    const session = definition.session;
+    for (let index = 0; index < size; index += 1) {
+      if (!inUtcSession(bars.t[index] as number, session)) mask[index] = 0;
+    }
+  }
+  if (definition.intraday !== undefined) {
+    const intraday = definition.intraday;
+    // compileStrategy already validated intradaySessions(bars, intraday) is defined.
+    const sessions = intradaySessions(bars, intraday) as IntradaySessions;
+    const from = minutesOf(intraday.entryFrom) * MINUTE_MS;
+    const to = minutesOf(intraday.entryTo) * MINUTE_MS;
+    for (let index = 0; index < size; index += 1) {
+      const close = sessions.closeMs[index] as number;
+      const onGrid =
+        intraday.decisionEvery === undefined ||
+        (close - sessions.openMs) % (intraday.decisionEvery * MINUTE_MS) === 0;
+      const allowed =
+        (sessions.session[index] as number) >= 0 &&
+        onGrid &&
+        close >= from &&
+        close <= to &&
+        sessions.last[index] === 0;
+      if (!allowed) mask[index] = 0;
+    }
+  }
+  return mask;
+};
+
+/**
+ * Runs a Monkey Test directly over a parameterized instant-backtest rule.
+ * Computes signals on full bars (preserving indicator warmup), uses exit transition edges
+ * (`signals[i] === -1 && signals[i - 1] !== -1`) so persistent state rules like `smaCross` do not
+ * leak their entry regime into the eligible bar set, and evaluates the observed run flat from
+ * `startIndex` so observed and random draws share an identical starting state.
+ */
 export const runInstantRuleMonkeyTest = (
   input: InstantRuleMonkeyTestInput
 ): MonkeyTestResult => {
-  const observed = runInstantBacktest(input.bars, input.params);
-  const signals = signalsFor(
-    input.bars,
-    input.params.rule,
-    input.bars.c.length
-  );
-  const exits = new Uint8Array(signals.length);
-  for (let index = 0; index < signals.length; index += 1) {
-    if (signals[index] === -1) exits[index] = 1;
+  // Validate bars and params upfront via runInstantBacktest semantics before slicing.
+  const fullObserved = runInstantBacktest(input.bars, input.params);
+  const fullSize = input.bars.c.length;
+  const startIndex = resolveStartIndex(input.startIndex, fullSize);
+  const signals = signalsFor(input.bars, input.params.rule, fullSize);
+  const exits = new Uint8Array(fullSize);
+  for (let index = 1; index < fullSize; index += 1) {
+    if (signals[index] === -1 && signals[index - 1] !== -1) exits[index] = 1;
   }
-  const options: SignalRunOptions = {
+  const fullOptions: SignalRunOptions = {
     costBps: input.params.costBps,
     exits,
     stopLossPct: input.params.stopLossPct,
     takeProfitPct: input.params.takeProfitPct,
     ...omitUndefined({ costs: input.params.costs }),
   };
+  const evalBars = sliceBars(input.bars, startIndex);
+  const evalOptions = sliceOptions(fullOptions, startIndex);
+  const observed =
+    startIndex === 0
+      ? fullObserved
+      : runSignalBacktest(evalBars, signals.subarray(startIndex), evalOptions);
+  const seed =
+    input.seed ??
+    defaultSeedFor(
+      input.bars,
+      input.mode ?? "sameExits",
+      input.metric ?? "sharpe",
+      startIndex
+    );
   return runMonkeyTest({
     ...forwardConfig(input),
-    bars: input.bars,
+    bars: evalBars,
     observed,
-    options,
+    options: evalOptions,
+    seed,
+    startIndex: 0,
   });
 };
 
-/** Compiles a StrategyDefinition once and runs a Monkey Test with its exact exits, stops, targets, sizing and costs. */
+/**
+ * Compiles a StrategyDefinition once on full bars (preserving indicator warmup) and runs a
+ * Monkey Test from `startIndex` starting flat with identical exits, stops, targets, session /
+ * intraday entry gates, sizing, and costs.
+ */
 export const runStrategyMonkeyTest = (
   input: StrategyMonkeyTestInput
 ): MonkeyTestResult => {
@@ -923,6 +1149,7 @@ export const runStrategyMonkeyTest = (
     series: input.support?.series,
   });
   assertServerRunnable(input.definition, input.timeframe, support);
+  const startIndex = resolveStartIndex(input.startIndex, input.bars.c.length);
   const compiled = compileStrategy(
     input.bars,
     input.definition,
@@ -933,7 +1160,7 @@ export const runStrategyMonkeyTest = (
     input.definition.sizing.mode === "riskPct"
       ? input.definition.sizing
       : undefined;
-  const options: SignalRunOptions = {
+  const fullOptions: SignalRunOptions = {
     costBps: input.costBps,
     exits: compiled.exits,
     stopLossPct:
@@ -957,11 +1184,33 @@ export const runStrategyMonkeyTest = (
       targetDistance: compiled.targetDistance,
     }),
   };
-  const observed = runSignalBacktest(input.bars, compiled.signals, options);
+  const evalBars = sliceBars(input.bars, startIndex);
+  const evalOptions = sliceOptions(fullOptions, startIndex);
+  const evalSignals =
+    startIndex === 0 ? compiled.signals : compiled.signals.subarray(startIndex);
+  const observed = runSignalBacktest(evalBars, evalSignals, evalOptions);
+  const fullMask = strategyEntryMask(input.bars, input.definition);
+  const evalMask =
+    fullMask === undefined
+      ? undefined
+      : startIndex === 0
+        ? fullMask
+        : fullMask.subarray(startIndex);
+  const seed =
+    input.seed ??
+    defaultSeedFor(
+      input.bars,
+      input.mode ?? "sameExits",
+      input.metric ?? "sharpe",
+      startIndex
+    );
   return runMonkeyTest({
     ...forwardConfig(input),
-    bars: input.bars,
+    bars: evalBars,
+    ...omitUndefined({ eligibleMask: evalMask }),
     observed,
-    options,
+    options: evalOptions,
+    seed,
+    startIndex: 0,
   });
 };

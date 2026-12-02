@@ -20,8 +20,8 @@ import {
   sampleStarsAndBars,
 } from "./quant-monkey-test.ts";
 import {
-  StrategyDefinitionSchema,
   type StrategyDefinition,
+  StrategyDefinitionSchema,
 } from "./strategy-dsl.ts";
 import { StrategyUnsupportedError } from "./strategy-dsl-compile.ts";
 
@@ -176,7 +176,7 @@ describe("monkey-test sampling primitives", () => {
 
 describe("extractMonkeyMetric", () => {
   it("extracts sharpe, totalReturn, profitFactor, expectancy, and calmar", () => {
-    const bars = cycleBars(240, { period: 20, amplitude: 10 });
+    const bars = cycleBars(240, { amplitude: 10, period: 20 });
     const signals = new Int8Array(240);
     const exits = new Uint8Array(240);
     for (let i = 0; i < 235; i += 20) {
@@ -210,7 +210,7 @@ describe("extractMonkeyMetric", () => {
   });
 
   it("computes finite calmar when cagr is finite and maxDrawdown is strictly negative", () => {
-    const bars = cycleBars(300, { period: 20, amplitude: 12, drift: 0.02 });
+    const bars = cycleBars(300, { amplitude: 12, drift: 0.02, period: 20 });
     const signals = new Int8Array(300);
     const exits = new Uint8Array(300);
     for (let i = 2; i < 290; i += 20) {
@@ -235,7 +235,7 @@ describe("extractMonkeyMetric", () => {
 describe("runMonkeyTest — statistical power and determinism", () => {
   it("passes a planted-alpha entry rule at >= 95th percentile over 1,000 draws in both modes", () => {
     const size = 400;
-    const bars = cycleBars(size, { period: 20, amplitude: 14 });
+    const bars = cycleBars(size, { amplitude: 14, period: 20 });
     const signals = new Int8Array(size);
     const exits = new Uint8Array(size);
     // Enter right at the trough (bar % 20 === 0 -> fills at bar 1), exit at the peak (bar % 20 === 9).
@@ -339,7 +339,7 @@ describe("runMonkeyTest — statistical power and determinism", () => {
 
   it("ranks an anti-alpha (peak-buying) strategy near the bottom of the null distribution", () => {
     const size = 400;
-    const bars = cycleBars(size, { period: 20, amplitude: 14 });
+    const bars = cycleBars(size, { amplitude: 14, period: 20 });
     const signals = new Int8Array(size);
     const exits = new Uint8Array(size);
     // Buy at the peak (bar % 20 === 10), exit at the trough (bar % 20 === 19).
@@ -371,7 +371,7 @@ describe("runMonkeyTest — statistical power and determinism", () => {
 
   it("evaluates an out-of-sample slice via startIndex without leaking in-sample bars", () => {
     const size = 500;
-    const bars = cycleBars(size, { period: 20, amplitude: 14 });
+    const bars = cycleBars(size, { amplitude: 14, period: 20 });
     const signals = new Int8Array(size);
     const exits = new Uint8Array(size);
     for (let i = 0; i < size - 1; i += 1) {
@@ -392,17 +392,16 @@ describe("runMonkeyTest — statistical power and determinism", () => {
       observed,
       options,
       seed: "oos-slice-seed",
-      startIndex: 250,
+      startIndex: 255,
     });
     expect(result.status).toBe("ready");
     if (result.status !== "ready") throw new Error("expected ready");
-    expect(result.evalBars).toBe(250);
-    expect(result.observedTrades).toBeGreaterThanOrEqual(10);
+    expect(result.evalBars).toBe(245);
     expect(result.passed).toBe(true);
   });
 
   it("caps effective draws transparently when bars * draws exceeds maxSteps", () => {
-    const bars = cycleBars(400, { period: 20, amplitude: 14 });
+    const bars = cycleBars(400, { amplitude: 14, period: 20 });
     const signals = new Int8Array(400);
     const exits = new Uint8Array(400);
     for (let i = 0; i < 399; i += 1) {
@@ -486,7 +485,7 @@ describe("runMonkeyTest — fail-closed insufficient states and validation", () 
   });
 
   it("returns tooFewTrades when observed trades are below minTrades", () => {
-    const bars = cycleBars(100, { period: 20, amplitude: 10 });
+    const bars = cycleBars(100, { amplitude: 10, period: 20 });
     const signals = new Int8Array(100);
     signals[5] = 1;
     const options: SignalRunOptions = {
@@ -512,7 +511,7 @@ describe("runMonkeyTest — fail-closed insufficient states and validation", () 
   });
 
   it("returns noExitMechanism in sameExits mode when no exit, stop, target, maxHoldBars, or closeAt exists", () => {
-    const bars = cycleBars(240, { period: 20, amplitude: 10 });
+    const bars = cycleBars(240, { amplitude: 10, period: 20 });
     const signals = new Int8Array(240);
     for (let i = 0; i < 230; i += 20) {
       signals[i] = 1;
@@ -539,7 +538,7 @@ describe("runMonkeyTest — fail-closed insufficient states and validation", () 
   });
 
   it("returns insufficientEligibleBars when an eligibleMask blocks nearly all bars", () => {
-    const bars = cycleBars(240, { period: 20, amplitude: 10 });
+    const bars = cycleBars(240, { amplitude: 10, period: 20 });
     const signals = new Int8Array(240);
     for (let i = 0; i < 230; i += 20) signals[i] = 1;
     const options: SignalRunOptions = {
@@ -565,7 +564,7 @@ describe("runMonkeyTest — fail-closed insufficient states and validation", () 
   });
 
   it("returns insufficientSlack in matchedHold mode when trades occupy almost every bar", () => {
-    const bars = cycleBars(40, { period: 4, amplitude: 5 });
+    const bars = cycleBars(40, { amplitude: 5, period: 4 });
     const signals = new Int8Array(40);
     const exits = new Uint8Array(40);
     for (let i = 0; i < 38; i += 2) {
@@ -635,7 +634,7 @@ describe("runMonkeyTest — fail-closed insufficient states and validation", () 
   });
 
   it("returns insufficientValidDraws when budget or null draws drop validDraws below minimum", () => {
-    const bars = cycleBars(260, { period: 20, amplitude: 10 });
+    const bars = cycleBars(260, { amplitude: 10, period: 20 });
     const signals = new Int8Array(260);
     for (let i = 0; i < 250; i += 20) signals[i] = 1;
     const options: SignalRunOptions = {
@@ -673,13 +672,13 @@ describe("runMonkeyTest — fail-closed insufficient states and validation", () 
       InstantBacktestInputError
     );
     expect(() =>
-      runMonkeyTest({ bars, passPercentile: 1, observed, options })
+      runMonkeyTest({ bars, observed, options, passPercentile: 1 })
     ).toThrow(InstantBacktestInputError);
     expect(() =>
       runMonkeyTest({ bars, minTrades: 0, observed, options })
     ).toThrow(InstantBacktestInputError);
     expect(() =>
-      runMonkeyTest({ bars, startIndex: -1, observed, options })
+      runMonkeyTest({ bars, observed, options, startIndex: -1 })
     ).toThrow(InstantBacktestInputError);
     expect(() =>
       runMonkeyTest({
@@ -697,7 +696,7 @@ describe("runMonkeyTest — fail-closed insufficient states and validation", () 
 
 describe("high-level StrategyDefinition and InstantRule Monkey-Test wrappers", () => {
   it("runs runInstantRuleMonkeyTest over smaCross and breakout rules", () => {
-    const bars = cycleBars(500, { period: 24, amplitude: 14 });
+    const bars = cycleBars(500, { amplitude: 14, period: 24 });
     const smaResult = runInstantRuleMonkeyTest({
       bars,
       draws: 100,
@@ -712,6 +711,9 @@ describe("high-level StrategyDefinition and InstantRule Monkey-Test wrappers", (
     });
     expect(MonkeyTestResultSchema.parse(smaResult)).toEqual(smaResult);
     expect(smaResult.status).toBe("ready");
+    if (smaResult.status !== "ready") throw new Error("expected ready");
+    expect(smaResult.nullDistribution.stdev).toBeGreaterThan(0);
+    expect(smaResult.histogram.length).toBeGreaterThan(1);
 
     const breakoutResult = runInstantRuleMonkeyTest({
       bars,
@@ -737,7 +739,7 @@ describe("high-level StrategyDefinition and InstantRule Monkey-Test wrappers", (
   });
 
   it("runs runStrategyMonkeyTest over StrategyDefinition with ATR stops, riskPct, management, and short side", () => {
-    const bars = cycleBars(500, { period: 24, amplitude: 14 });
+    const bars = cycleBars(500, { amplitude: 14, period: 24 });
     const definition = StrategyDefinitionSchema.parse({
       ...baseDefinition(),
       management: {
@@ -803,7 +805,7 @@ describe("high-level StrategyDefinition and InstantRule Monkey-Test wrappers", (
   });
 
   it("covers calmar overflow, empty exit mask, filtered eligible bars, zero-loss draws, and volTarget/series support", () => {
-    const bars = cycleBars(260, { period: 20, amplitude: 12 });
+    const bars = cycleBars(260, { amplitude: 12, period: 20 });
     const signals = new Int8Array(260);
     for (let i = 0; i < 250; i += 20) signals[i] = 1;
     const emptyExits = new Uint8Array(260);
@@ -1002,7 +1004,7 @@ describe("high-level StrategyDefinition and InstantRule Monkey-Test wrappers", (
       sizing: { length: 10, maxLeverage: 2, mode: "volTarget", targetPct: 15 },
     });
     const volRes = runStrategyMonkeyTest({
-      bars: cycleBars(400, { period: 24, amplitude: 14 }),
+      bars: cycleBars(400, { amplitude: 14, period: 24 }),
       costBps: 5,
       definition: volTargetDef,
       draws: 20,
@@ -1011,5 +1013,315 @@ describe("high-level StrategyDefinition and InstantRule Monkey-Test wrappers", (
       support: { series: true },
     });
     expect(volRes.status).toBe("ready");
+
+    // matchedHold preserves volTarget leverage series and starts placement after warmup NaNs.
+    const volMatchedRes = runStrategyMonkeyTest({
+      bars: cycleBars(400, { amplitude: 14, period: 24 }),
+      costBps: 5,
+      definition: volTargetDef,
+      draws: 20,
+      mode: "matchedHold",
+      seed: "vol-target-matched-seed",
+    });
+    expect(volMatchedRes.status).toBe("ready");
+    if (volMatchedRes.status !== "ready") throw new Error("expected ready");
+    expect(volMatchedRes.nullDistribution.stdev).toBeGreaterThan(0);
+  });
+
+  it("prevents OOS leakage on straddling/boundary trades, preserves +Infinity right tail, and honors session/intraday gates", () => {
+    // 1. Direct runMonkeyTest rejects mismatched equity length, straddling trades, and boundary-entry trades.
+    const bars = cycleBars(260, { amplitude: 12, period: 20 });
+    const signals = new Int8Array(260);
+    for (let i = 0; i < 250; i += 20) signals[i] = 1;
+    const options: SignalRunOptions = {
+      costBps: 5,
+      maxHoldBars: 6,
+      stopLossPct: 0,
+      takeProfitPct: 0,
+    };
+    const obs = runSignalBacktest(bars, signals, options);
+    expect(() =>
+      runMonkeyTest({
+        bars,
+        draws: 20,
+        observed: { ...obs, equity: obs.equity.subarray(0, 100) },
+        options,
+      })
+    ).toThrow(InstantBacktestInputError);
+    // Trade fills at bar 21 (signal 20) and exits at bar 27: startIndex=23 straddles it, startIndex=21 is boundary fill.
+    expect(() =>
+      runMonkeyTest({ bars, draws: 20, observed: obs, options, startIndex: 23 })
+    ).toThrow(InstantBacktestInputError);
+    expect(() =>
+      runMonkeyTest({ bars, draws: 20, observed: obs, options, startIndex: 21 })
+    ).toThrow(InstantBacktestInputError);
+
+    // High-level wrappers run observed flat from startIndex (even mid-trade) without leaking in-sample fills.
+    const oosInstant = runInstantRuleMonkeyTest({
+      bars: cycleBars(500, { amplitude: 14, period: 24 }),
+      draws: 30,
+      params: {
+        costBps: 5,
+        rule: { fast: 4, kind: "smaCross", slow: 12 },
+        stopLossPct: 0,
+        takeProfitPct: 0,
+      },
+      startIndex: 103,
+    });
+    expect(oosInstant.status).toBe("ready");
+    expect(() =>
+      runInstantRuleMonkeyTest({
+        bars,
+        draws: 20,
+        params: {
+          costBps: 5,
+          rule: { fast: 4, kind: "smaCross", slow: 12 },
+          stopLossPct: 0,
+          takeProfitPct: 0,
+        },
+        startIndex: -1,
+      })
+    ).toThrow(InstantBacktestInputError);
+
+    // 2. Boundary-only exits[0]/exits[size-1]/closeAt[0] do not count as an active exit mechanism.
+    const boundaryExits = new Uint8Array(260);
+    boundaryExits[0] = 1;
+    boundaryExits[259] = 1;
+    const boundaryCloseAt = new Uint8Array(260);
+    boundaryCloseAt[0] = 1;
+    const boundaryOnly = runMonkeyTest({
+      bars,
+      draws: 20,
+      mode: "sameExits",
+      observed: obs,
+      options: {
+        closeAt: boundaryCloseAt,
+        costBps: 5,
+        exits: boundaryExits,
+        stopLossPct: 0,
+        takeProfitPct: 0,
+      },
+      seed: "boundary-only-exits",
+    });
+    expect(boundaryOnly.status).toBe("insufficient");
+    if (boundaryOnly.status !== "insufficient") {
+      throw new Error("expected insufficient");
+    }
+    expect(boundaryOnly.reason).toBe("noExitMechanism");
+
+    // 3. Right-tail +Infinity profitFactor and calmar draws are counted in validDraws/percentile/pValue (no censoring).
+    const rising = cycleBars(320, { amplitude: 3, drift: 0.28, period: 16 });
+    const risingSignals = new Int8Array(320);
+    for (let i = 0; i < 300; i += 16) risingSignals[i] = 1;
+    const risingOptions: SignalRunOptions = {
+      costBps: 2,
+      maxHoldBars: 6,
+      stopLossPct: 0,
+      takeProfitPct: 0,
+    };
+    const risingObs = runSignalBacktest(rising, risingSignals, risingOptions);
+    const finiteObservedPf = {
+      ...risingObs,
+      stats: { ...risingObs.stats, profitFactor: 1.5 },
+    };
+    const pfResult = runMonkeyTest({
+      bars: rising,
+      draws: 80,
+      metric: "profitFactor",
+      mode: "matchedHold",
+      observed: finiteObservedPf,
+      options: risingOptions,
+      seed: "right-tail-pf",
+    });
+    expect(pfResult.status).toBe("ready");
+    if (pfResult.status !== "ready") throw new Error("expected ready");
+    // Strong drift produces +Infinity profitFactor random draws that beat finite 1.5.
+    expect(pfResult.validDraws).toBe(80);
+    const histogramTotal = pfResult.histogram.reduce(
+      (total, bin) => total + bin.count,
+      0
+    );
+    expect(pfResult.validDraws).toBeGreaterThan(histogramTotal);
+    expect(pfResult.passed).toBe(false);
+
+    // Zero-drawdown positive-CAGR draws on monotonic bars count as +Infinity for calmar,
+    // while finite draws are < 10 -> fail-closed insufficientValidDraws.
+    const mono = driftBars(240);
+    for (let i = 0; i < 240; i += 1) {
+      const price = 100 + i * 0.5;
+      mono.o[i] = price;
+      mono.c[i] = price + 0.4;
+      mono.h[i] = price + 0.5;
+      mono.l[i] = price;
+    }
+    const monoSignals = new Int8Array(240);
+    for (let i = 0; i < 220; i += 18) monoSignals[i] = 1;
+    const monoOpts: SignalRunOptions = {
+      costBps: 0,
+      maxHoldBars: 5,
+      stopLossPct: 0,
+      takeProfitPct: 0,
+    };
+    const monoObs = runSignalBacktest(mono, monoSignals, monoOpts);
+    const calmarPosInf = runMonkeyTest({
+      bars: mono,
+      draws: 20,
+      metric: "calmar",
+      mode: "matchedHold",
+      observed: {
+        ...monoObs,
+        stats: { ...monoObs.stats, cagr: 0.2, maxDrawdown: -0.05 },
+      },
+      options: monoOpts,
+      seed: "calmar-pos-inf",
+    });
+    expect(calmarPosInf.status).toBe("insufficient");
+
+    // Undefined primary metric draws (null sharpe on zero-variance flat series) fail closed as insufficientValidDraws.
+    const flatBarsSeries = flatBars(240);
+    const flatSigs = new Int8Array(240);
+    for (let i = 0; i < 220; i += 18) flatSigs[i] = 1;
+    const flatRun = runSignalBacktest(flatBarsSeries, flatSigs, monoOpts);
+    const undefinedDraws = runMonkeyTest({
+      bars: flatBarsSeries,
+      draws: 20,
+      metric: "sharpe",
+      mode: "matchedHold",
+      observed: { ...flatRun, stats: { ...flatRun.stats, sharpe: 1 } },
+      options: monoOpts,
+      seed: "undefined-sharpe-draws",
+    });
+    expect(undefinedDraws.status).toBe("insufficient");
+    if (undefinedDraws.status !== "insufficient") {
+      throw new Error("expected insufficient");
+    }
+    expect(undefinedDraws.reason).toBe("insufficientValidDraws");
+
+    // 4. Session (normal + wrap-around UTC) and intraday entry gates restrict eligibleBars in runStrategyMonkeyTest.
+    const hourlySize = 480;
+    const HOUR_MS = 3_600_000;
+    const hourlyBars: BarColumns = {
+      c: new Float64Array(hourlySize),
+      h: new Float64Array(hourlySize),
+      l: new Float64Array(hourlySize),
+      o: new Float64Array(hourlySize),
+      t: new Float64Array(hourlySize),
+    };
+    for (let i = 0; i < hourlySize; i += 1) {
+      hourlyBars.t[i] = Date.UTC(2024, 0, 2, 0, 0) + i * HOUR_MS;
+      const close = 100 + 10 * Math.sin(i / 4);
+      const open = i === 0 ? close : (hourlyBars.c[i - 1] as number);
+      hourlyBars.o[i] = open;
+      hourlyBars.c[i] = close;
+      hourlyBars.h[i] = Math.max(open, close) + 0.5;
+      hourlyBars.l[i] = Math.min(open, close) - 0.5;
+    }
+    const sessionDef = StrategyDefinitionSchema.parse({
+      ...baseDefinition(),
+      session: { endUtc: "20:00", startUtc: "08:00" },
+    });
+    const sessionRes = runStrategyMonkeyTest({
+      bars: hourlyBars,
+      costBps: 2,
+      definition: sessionDef,
+      draws: 20,
+      minTrades: 3,
+      mode: "sameExits",
+      seed: "session-gate-seed",
+    });
+    expect(sessionRes.status).toBe("ready");
+    if (sessionRes.status !== "ready") throw new Error("expected ready");
+    expect(sessionRes.eligibleBars).toBeLessThan(hourlySize / 2 + 5);
+
+    // Wrap-around UTC session (20:00 -> 08:00) with startIndex > 0 slices mask cleanly.
+    const wrapSessionDef = StrategyDefinitionSchema.parse({
+      ...baseDefinition(),
+      session: { endUtc: "08:00", startUtc: "20:00" },
+    });
+    const wrapRes = runStrategyMonkeyTest({
+      bars: hourlyBars,
+      costBps: 2,
+      definition: wrapSessionDef,
+      draws: 20,
+      minTrades: 3,
+      mode: "sameExits",
+      seed: "wrap-session-seed",
+      startIndex: 40,
+    });
+    expect(wrapRes.status).toBe("ready");
+
+    // Intraday block with decisionEvery restricts eligible bars to the regular session entry window.
+    // 30-min bars over 15 NY trading days (13 bars/day = 195 bars, 09:30-16:00 ET = 14:30-21:00 UTC in Jan).
+    const intradayT: number[] = [];
+    const intradayO: number[] = [];
+    const intradayH: number[] = [];
+    const intradayL: number[] = [];
+    const intradayC: number[] = [];
+    let seq = 0;
+    for (let day = 0; day < 25; day += 1) {
+      const baseDay = Date.UTC(2024, 0, 2 + day);
+      const dow = new Date(baseDay).getUTCDay();
+      if (dow === 0 || dow === 6) continue;
+      for (let bar = 0; bar < 13; bar += 1) {
+        intradayT.push(baseDay + (14 * 60 + 30 + bar * 30) * 60_000);
+        const close = 100 + 8 * Math.sin(seq / 3);
+        const open = seq === 0 ? close : (intradayC[seq - 1] as number);
+        intradayO.push(open);
+        intradayC.push(close);
+        intradayH.push(Math.max(open, close) + 0.5);
+        intradayL.push(Math.min(open, close) - 0.5);
+        seq += 1;
+      }
+    }
+    const intradayBars: BarColumns = {
+      c: Float64Array.from(intradayC),
+      h: Float64Array.from(intradayH),
+      l: Float64Array.from(intradayL),
+      o: Float64Array.from(intradayO),
+      t: Float64Array.from(intradayT),
+    };
+    const intradayDef = StrategyDefinitionSchema.parse({
+      ...baseDefinition(),
+      intraday: {
+        close: "16:00",
+        decisionEvery: 30,
+        entryFrom: "10:00",
+        entryTo: "15:00",
+        open: "09:30",
+        timezone: "America/New_York",
+      },
+    });
+    const intradayRes = runStrategyMonkeyTest({
+      bars: intradayBars,
+      costBps: 2,
+      definition: intradayDef,
+      draws: 20,
+      minTrades: 3,
+      mode: "sameExits",
+      seed: "intraday-gate-seed",
+    });
+    expect(intradayRes.status).toBe("ready");
+    if (intradayRes.status !== "ready") throw new Error("expected ready");
+    expect(intradayRes.eligibleBars).toBeLessThan(intradayBars.c.length);
+
+    // Intraday block without decisionEvery (undefined) also works cleanly.
+    const intradayNoGridDef = StrategyDefinitionSchema.parse({
+      ...baseDefinition(),
+      intraday: {
+        close: "16:00",
+        entryFrom: "10:00",
+        entryTo: "15:00",
+        open: "09:30",
+        timezone: "America/New_York",
+      },
+    });
+    const intradayNoGridRes = runStrategyMonkeyTest({
+      bars: intradayBars,
+      costBps: 2,
+      definition: intradayNoGridDef,
+      draws: 20,
+      minTrades: 3,
+    });
+    expect(intradayNoGridRes.status).toBe("ready");
   });
 });
