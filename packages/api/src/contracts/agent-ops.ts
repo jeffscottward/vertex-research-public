@@ -481,13 +481,84 @@ const PercentilesFields = {
   p75: z.number(),
   p95: z.number(),
 };
+const DurationPercentilesSchema = z.object({
+  p50: z.number(),
+  p75: z.number(),
+  p90: z.number(),
+  p95: z.number(),
+  p99: z.number(),
+});
+const TailCountPercentilesSchema = DurationPercentilesSchema.extend({
+  worst: z.number().int(),
+});
 const MonteCarloRunSchema = z.object({
   finalPnl: z.object(PercentilesFields),
   maxDrawdown: z.object(PercentilesFields),
+  drawdownP99: z.number(),
+  maxUnderwaterSteps: TailCountPercentilesSchema,
+  maxConsecutiveLosses: TailCountPercentilesSchema,
   probabilityOfProfit: z.number(),
   riskOfRuin: z.number(),
   worst: z.object({ finalPnl: z.number(), maxDrawdown: z.number() }),
   fan: z.array(z.object({ step: z.number().int(), ...PercentilesFields })),
+});
+const QuitRuleItemSchema = z.object({
+  id: z.enum([
+    "drawdown",
+    "underwater_steps",
+    "underwater_duration",
+    "losing_streak",
+    "risk_of_ruin",
+  ]),
+  label: z.string(),
+  basis: z.string(),
+  warningThreshold: nullableNumber,
+  quitThreshold: z.number(),
+  unit: z.enum(["fraction", "trades", "bars", "ms", "probability"]),
+  action: z.enum([
+    "review_and_reduce",
+    "halt_and_retire",
+    "reject_before_live",
+  ]),
+});
+const PreCommittedQuitRulesSchema = z.object({
+  advisoryOnly: z.literal(true),
+  basis: z.literal("mc_p99"),
+  pnlSource: z.enum(["trades", "equity"]),
+  stepUnit: z.enum(["trades", "bars"]),
+  paths: z.number().int(),
+  seed: z.number(),
+  drawdown: z.object({
+    warning: z.number(),
+    quit: z.number(),
+    mcWorst: z.number(),
+    historicalMax: nullableNumber,
+    ulcerIndex: nullableNumber,
+  }),
+  underwater: z.object({
+    unit: z.enum(["trades", "bars"]),
+    warningSteps: z.number().int(),
+    quitSteps: z.number().int(),
+    mcWorstSteps: z.number().int(),
+    historicalLongestMs: nullableNumber,
+    historicalP95Ms: nullableNumber,
+    historicalP99Ms: nullableNumber,
+    quitMs: nullableNumber,
+  }),
+  losingStreak: z.object({
+    unit: z.enum(["trades", "bars"]),
+    warning: z.number().int(),
+    quit: z.number().int(),
+    mcWorst: z.number().int(),
+    historicalMax: z.number().int().nullable(),
+  }),
+  riskOfRuin: z.object({
+    ruinFraction: z.number(),
+    worstMethodProbability: z.number(),
+    maxAcceptable: z.number(),
+    exceeded: z.boolean(),
+  }),
+  checklist: z.array(QuitRuleItemSchema),
 });
 const PnlBucketSchema = z.object({
   key: z.string(),
@@ -527,6 +598,8 @@ export const BacktestAnalyticsSchema = z.object({
       sortino: nullableNumber,
       calmar: nullableNumber,
       maxDrawdown: z.number(),
+      ulcerIndex: z.number(),
+      ulcerPerformanceIndex: nullableNumber,
       skew: nullableNumber,
       excessKurtosis: nullableNumber,
       psr: nullableNumber,
@@ -565,6 +638,8 @@ export const BacktestAnalyticsSchema = z.object({
       count: z.number().int(),
       longestUnderwaterMs: z.number(),
       avgRecoveryMs: nullableNumber,
+      ulcerIndex: z.number(),
+      underwaterMsPercentiles: DurationPercentilesSchema.nullable(),
       ongoing: z.boolean(),
       periods: z.array(
         z.object({
@@ -625,6 +700,8 @@ export const BacktestAnalyticsSchema = z.object({
       worst: z.object({
         finalPnl: z.number(),
         maxDrawdown: z.number(),
+        drawdownP99: z.number(),
+        maxUnderwaterStepsP99: z.number(),
         riskOfRuin: z.number(),
       }),
       sizing: z.object({
@@ -728,6 +805,7 @@ export const BacktestAnalyticsSchema = z.object({
       })
       .nullable(),
   }),
+  quitRules: PreCommittedQuitRulesSchema.nullable(),
 });
 
 // Server-derived replay of a rating series (agent-rating-placebo.ts). Research only: a rating evaluation

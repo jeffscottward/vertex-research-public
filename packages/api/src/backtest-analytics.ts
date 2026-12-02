@@ -20,6 +20,16 @@ import {
   type TrialLedger,
 } from "./quant-multiple-testing.ts";
 import {
+  durationPercentiles,
+  preCommittedQuitRules,
+  tailCountPercentiles,
+  ulcerIndexOf,
+  ulcerPerformanceIndex,
+  type DurationPercentiles,
+  type PreCommittedQuitRules,
+  type TailCountPercentiles,
+} from "./quant-quit-rules.ts";
+import {
   meanTTest,
   stationaryBootstrap,
   type MeanTTest,
@@ -74,6 +84,8 @@ export type ReturnStats = Readonly<{
   sortino: number | null;
   calmar: number | null;
   maxDrawdown: number;
+  ulcerIndex: number;
+  ulcerPerformanceIndex: number | null;
   skew: number | null;
   excessKurtosis: number | null;
   psr: number | null;
@@ -120,6 +132,8 @@ export type DrawdownSummary = Readonly<{
   count: number;
   longestUnderwaterMs: number;
   avgRecoveryMs: number | null;
+  ulcerIndex: number;
+  underwaterMsPercentiles: DurationPercentiles | null;
   ongoing: boolean;
   periods: DrawdownPeriod[];
 }>;
@@ -150,9 +164,13 @@ export type RegimeRow = Readonly<{
 }>;
 export type FanPoint = Readonly<{ step: number } & Percentiles>;
 // `worst` is the single worst simulated path: lowest final P&L and deepest max drawdown seen.
+// `drawdownP99` is the 1st percentile of signed <= 0 path drawdowns (99th-percentile severity).
 export type MonteCarloRun = Readonly<{
   finalPnl: Percentiles;
   maxDrawdown: Percentiles;
+  drawdownP99: number;
+  maxUnderwaterSteps: TailCountPercentiles;
+  maxConsecutiveLosses: TailCountPercentiles;
   probabilityOfProfit: number;
   riskOfRuin: number;
   worst: Readonly<{ finalPnl: number; maxDrawdown: number }>;
@@ -175,6 +193,8 @@ export type MonteCarloSummary = Readonly<{
   worst: Readonly<{
     finalPnl: number;
     maxDrawdown: number;
+    drawdownP99: number;
+    maxUnderwaterStepsP99: number;
     riskOfRuin: number;
   }>;
   sizing: MonteCarloSizing;
@@ -236,6 +256,8 @@ export type BacktestAnalytics = Readonly<{
   multipleTesting: MultipleTesting | null;
   // Ljung-Box on squared returns and GARCH(1,1) volatility forecast. Research display only.
   volatility: VolatilityClustering;
+  // Pre-committed quit rules derived from MC p95/p99 and realized drawdowns. Advisory only.
+  quitRules: PreCommittedQuitRules | null;
 }>;
 
 // ---------------------------------------------------------------------------
@@ -290,16 +312,16 @@ const interval = (samples: readonly number[]): Interval | null => {
   };
 };
 
-const percentiles = (samples: readonly number[]): Percentiles => {
-  const sorted = sortedCopy(samples);
-  return {
-    p5: quantileSorted(sorted, 0.05),
-    p25: quantileSorted(sorted, 0.25),
-    p50: quantileSorted(sorted, 0.5),
-    p75: quantileSorted(sorted, 0.75),
-    p95: quantileSorted(sorted, 0.95),
-  };
-};
+const percentilesFromSorted = (sorted: readonly number[]): Percentiles => ({
+  p5: quantileSorted(sorted, 0.05),
+  p25: quantileSorted(sorted, 0.25),
+  p50: quantileSorted(sorted, 0.5),
+  p75: quantileSorted(sorted, 0.75),
+  p95: quantileSorted(sorted, 0.95),
+});
+
+const percentiles = (samples: readonly number[]): Percentiles =>
+  percentilesFromSorted(sortedCopy(samples));
 
 // ---------------------------------------------------------------------------
 // Equity-based statistics
@@ -392,7 +414,9 @@ export const returnStats = (
   let downside = 0;
   for (const value of returns) downside += Math.min(value, 0) ** 2;
   downside = Math.sqrt(downside / returns.length);
-  const maxDrawdown = maxDrawdownOf(equity.map((point) => point.equity));
+  const equityValues = equity.map((point) => point.equity);
+  const maxDrawdown = maxDrawdownOf(equityValues);
+  const ulcerIndex = ulcerIndexOf(equityValues);
   const { skew, excessKurtosis } = moments(returns);
   return {
     periods: returns.length,
@@ -410,6 +434,8 @@ export const returnStats = (
         : (mean(returns) / downside) * Math.sqrt(periodsPerYear),
     calmar: maxDrawdown === 0 ? null : cagr / Math.abs(maxDrawdown),
     maxDrawdown,
+    ulcerIndex,
+    ulcerPerformanceIndex: ulcerPerformanceIndex(cagr, ulcerIndex),
     skew,
     excessKurtosis,
     psr:
@@ -484,6 +510,10 @@ export const drawdownSummary = (
               period.recoveryMs === null ? [] : [period.recoveryMs]
             )
           ),
+    ulcerIndex: ulcerIndexOf(equity.map((point) => point.equity)),
+    underwaterMsPercentiles: durationPercentiles(
+      periods.map((period) => period.underwaterMs)
+    ),
     ongoing: inDrawdown,
     periods: [...periods]
       .sort((left, right) => left.depth - right.depth)
@@ -756,6 +786,59 @@ const minOf = (values: readonly number[]): number => {
   return values.length === 0 ? 0 : low;
 };
 
+const simulateMonteCarloPath = (
+  sequence: readonly number[],
+  capital: number,
+  stepIndexes: readonly number[],
+  fanSamples: readonly number[][]
+): Readonly<{
+  finalPnl: number;
+  maxDrawdown: number;
+  longestUnderwater: number;
+  longestLossStreak: number;
+  ruined: boolean;
+}> => {
+  let equity = capital;
+  let peak = capital;
+  let worst = 0;
+  let ruined = false;
+  let underwater = 0;
+  let longestUnderwater = 0;
+  let lossStreak = 0;
+  let longestLossStreak = 0;
+  let fanCursor = 0;
+  for (let index = 0; index < sequence.length; index += 1) {
+    const stepPnl = requireAt(sequence, index);
+    equity += stepPnl;
+    if (equity >= peak) {
+      peak = equity;
+      underwater = 0;
+    } else {
+      underwater += 1;
+      longestUnderwater = Math.max(longestUnderwater, underwater);
+    }
+    if (stepPnl < 0) {
+      lossStreak += 1;
+      longestLossStreak = Math.max(longestLossStreak, lossStreak);
+    } else {
+      lossStreak = 0;
+    }
+    worst = Math.min(worst, peak > 0 ? equity / peak - 1 : -1);
+    if (equity <= capital * RUIN_FRACTION) ruined = true;
+    if (fanCursor < stepIndexes.length && stepIndexes[fanCursor] === index) {
+      fanSamples[fanCursor]?.push(equity - capital);
+      fanCursor += 1;
+    }
+  }
+  return {
+    finalPnl: equity - capital,
+    maxDrawdown: worst,
+    longestUnderwater,
+    longestLossStreak,
+    ruined,
+  };
+};
+
 // Monte Carlo over trade P&L sequences starting from capital. Drawdown is measured on account equity.
 // `paths` defaults to the analytics path count; the setup replay passes its own.
 export const monteCarlo = (
@@ -775,36 +858,35 @@ export const monteCarlo = (
   const fanSamples: number[][] = stepIndexes.map(() => []);
   const finals: number[] = [];
   const drawdowns: number[] = [];
+  const underwaterSteps: number[] = [];
+  const consecutiveLosses: number[] = [];
   let profitable = 0;
   let ruined = 0;
   for (let path = 0; path < paths; path += 1) {
     const sequence =
       mode === "reshuffle" ? shuffled(pnls, random) : resample(pnls, random);
-    let equity = capital;
-    let peak = capital;
-    let worst = 0;
-    let ruin = false;
-    let fanCursor = 0;
-    for (let index = 0; index < sequence.length; index += 1) {
-      equity += requireAt(sequence, index);
-      peak = Math.max(peak, equity);
-      worst = Math.min(worst, peak > 0 ? equity / peak - 1 : -1);
-      if (equity <= capital * RUIN_FRACTION) ruin = true;
-      if (fanCursor < stepIndexes.length && stepIndexes[fanCursor] === index) {
-        fanSamples[fanCursor]?.push(equity - capital);
-        fanCursor += 1;
-      }
-    }
-    finals.push(equity - capital);
-    drawdowns.push(worst);
-    samples?.finals.push(equity - capital);
-    samples?.drawdowns.push(worst);
-    if (equity > capital) profitable += 1;
-    if (ruin) ruined += 1;
+    const outcome = simulateMonteCarloPath(
+      sequence,
+      capital,
+      stepIndexes,
+      fanSamples
+    );
+    finals.push(outcome.finalPnl);
+    drawdowns.push(outcome.maxDrawdown);
+    underwaterSteps.push(outcome.longestUnderwater);
+    consecutiveLosses.push(outcome.longestLossStreak);
+    samples?.finals.push(outcome.finalPnl);
+    samples?.drawdowns.push(outcome.maxDrawdown);
+    if (outcome.finalPnl > 0) profitable += 1;
+    if (outcome.ruined) ruined += 1;
   }
+  const sortedDrawdowns = sortedCopy(drawdowns);
   return {
     finalPnl: percentiles(finals),
-    maxDrawdown: percentiles(drawdowns),
+    maxDrawdown: percentilesFromSorted(sortedDrawdowns),
+    drawdownP99: quantileSorted(sortedDrawdowns, 0.01),
+    maxUnderwaterSteps: tailCountPercentiles(underwaterSteps),
+    maxConsecutiveLosses: tailCountPercentiles(consecutiveLosses),
     probabilityOfProfit: profitable / paths,
     riskOfRuin: ruined / paths,
     worst: { finalPnl: minOf(finals), maxDrawdown: minOf(drawdowns) },
@@ -854,6 +936,11 @@ const monteCarloSummary = (
       maxDrawdown: Math.min(
         reshuffle.worst.maxDrawdown,
         bootstrap.worst.maxDrawdown
+      ),
+      drawdownP99: Math.min(reshuffle.drawdownP99, bootstrap.drawdownP99),
+      maxUnderwaterStepsP99: Math.max(
+        reshuffle.maxUnderwaterSteps.p99,
+        bootstrap.maxUnderwaterSteps.p99
       ),
       riskOfRuin: Math.max(reshuffle.riskOfRuin, bootstrap.riskOfRuin),
     },
@@ -992,6 +1079,40 @@ const ledgerTesting = (
         currentTrial(input.id, input.equity, series, returns)
       );
 
+const quitRuleRunSummary = (run: MonteCarloRun) => ({
+  drawdownP5: run.maxDrawdown.p5,
+  drawdownP99: run.drawdownP99,
+  worstMaxDrawdown: run.worst.maxDrawdown,
+  riskOfRuin: run.riskOfRuin,
+  maxUnderwaterSteps: run.maxUnderwaterSteps,
+  maxConsecutiveLosses: run.maxConsecutiveLosses,
+});
+
+const quitRulesFor = (
+  monteCarloResult: MonteCarloSummary | null,
+  returns: ReturnStats | null,
+  drawdowns: DrawdownSummary | null,
+  trades: TradeStats | null
+): PreCommittedQuitRules | null =>
+  monteCarloResult === null
+    ? null
+    : preCommittedQuitRules({
+        monteCarlo: {
+          paths: monteCarloResult.paths,
+          seed: monteCarloResult.seed,
+          pnlSource: monteCarloResult.pnlSource,
+          reshuffle: quitRuleRunSummary(monteCarloResult.reshuffle),
+          bootstrap: quitRuleRunSummary(monteCarloResult.bootstrap),
+        },
+        ruinFraction: RUIN_FRACTION,
+        historicalMaxDrawdown: returns?.maxDrawdown ?? null,
+        ulcerIndex: drawdowns?.ulcerIndex ?? null,
+        historicalLongestUnderwaterMs: drawdowns?.longestUnderwaterMs ?? null,
+        historicalUnderwaterPercentiles:
+          drawdowns?.underwaterMsPercentiles ?? null,
+        historicalMaxConsecutiveLosses: trades?.maxConsecutiveLosses ?? null,
+      });
+
 export const computeBacktestAnalytics = (
   input: BacktestAnalyticsInput
 ): BacktestAnalytics => {
@@ -1036,8 +1157,13 @@ export const computeBacktestAnalytics = (
     }
   }
 
+  const drawdowns = drawdownSummary(input.equity);
   const mc = monteCarloInput(pnls, input.equity);
   const canSimulate = mc.pnls.length >= 2 && capital !== null && capital > 0;
+  const monteCarloResult = canSimulate
+    ? monteCarloSummary(mc.pnls, capital, random, seed, mc.source)
+    : null;
+  const quitRules = quitRulesFor(monteCarloResult, returns, drawdowns, trades);
   return {
     method: {
       version: BACKTEST_ANALYTICS_VERSION,
@@ -1050,7 +1176,7 @@ export const computeBacktestAnalytics = (
     },
     returns,
     trades,
-    drawdowns: drawdownSummary(input.equity),
+    drawdowns,
     monthlyReturns: calendarReturns(input.equity, "month"),
     yearlyReturns: calendarReturns(input.equity, "year"),
     pnlBy: {
@@ -1069,9 +1195,7 @@ export const computeBacktestAnalytics = (
       profitFactor: interval(profitFactorSamples),
       expectancy: interval(expectancySamples),
     },
-    monteCarlo: canSimulate
-      ? monteCarloSummary(mc.pnls, capital, random, seed, mc.source)
-      : null,
+    monteCarlo: monteCarloResult,
     benchmark:
       input.benchmark === undefined ||
       input.benchmark === null ||
@@ -1080,6 +1204,7 @@ export const computeBacktestAnalytics = (
         : benchmarkStats(input.equity, input.benchmark, returns.periodsPerYear),
     multipleTesting: ledgerTesting(input, series, returns),
     volatility: volatilityClustering(series, returns?.periodsPerYear ?? null),
+    quitRules,
     significance: {
       tTest: meanTTest(series),
       stationaryBootstrap:

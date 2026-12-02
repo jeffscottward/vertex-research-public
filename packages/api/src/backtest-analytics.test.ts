@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { BacktestAnalyticsSchema } from "./contracts/agent-ops.ts";
 
 import {
   benchmarkStats,
@@ -112,12 +113,44 @@ describe("returnStats", () => {
       9
     );
     expect(stats.calmar! / (stats.cagr / 0.1)).toBeCloseTo(1, 12);
+    // Equity [100, 110, 99, 108.9, 120]: drawdowns [0, 0, -0.1, -0.01, 0]
+    expect(stats.ulcerIndex).toBeCloseTo(Math.sqrt(0.0101 / 5), 12);
+    expect(stats.ulcerPerformanceIndex!).toBeCloseTo(
+      stats.cagr / stats.ulcerIndex,
+      12
+    );
     expect(stats.psr!).toBeGreaterThan(0.5);
     return expect(stats.psr!).toBeLessThanOrEqual(1);
   });
 
   it("returns null for fewer than three points", () =>
     expect(returnStats(equity.slice(0, 2))).toBeNull());
+
+  it("handles flat rising equity with zero Ulcer Index and null Ulcer Performance Index", () => {
+    const flat = [
+      { t: "2024-01-01", equity: 100 },
+      { t: "2024-01-02", equity: 100 },
+      { t: "2024-01-03", equity: 100 },
+      { t: "2024-01-04", equity: 100 },
+    ];
+    const stats = returnStats(flat)!;
+    expect(stats.ulcerIndex).toBe(0);
+    expect(stats.ulcerPerformanceIndex).toBeNull();
+    expect(stats.calmar).toBeNull();
+    expect(stats.sharpe).toBeNull();
+    expect(stats.sortino).toBeNull();
+    expect(stats.skew).toBeNull();
+    expect(stats.psr).toBeNull();
+    const threePoints = returnStats(equity.slice(0, 3))!;
+    expect(threePoints.skew).toBeNull();
+    expect(
+      returnStats([
+        { t: "2024-01-01", equity: 100 },
+        { t: "2024-01-01", equity: 105 },
+        { t: "2024-01-01", equity: 110 },
+      ])
+    ).toBeNull();
+  });
 });
 
 describe("drawdownSummary", () => {
@@ -134,6 +167,14 @@ describe("drawdownSummary", () => {
       underwaterMs: 3 * DAY,
     });
     expect(summary.periods[0]?.depth).toBeCloseTo(-0.1, 12);
+    expect(summary.ulcerIndex).toBeCloseTo(Math.sqrt(0.0101 / 5), 12);
+    expect(summary.underwaterMsPercentiles).toEqual({
+      p50: 3 * DAY,
+      p75: 3 * DAY,
+      p90: 3 * DAY,
+      p95: 3 * DAY,
+      p99: 3 * DAY,
+    });
     return expect(summary.avgRecoveryMs).toBe(2 * DAY);
   });
 
@@ -144,6 +185,47 @@ describe("drawdownSummary", () => {
     ])!;
     expect(summary.ongoing).toBe(true);
     return expect(summary.periods[0]?.recoveryT).toBeNull();
+  });
+
+  it("returns null underwater percentiles and zero Ulcer Index when equity never draws down", () => {
+    const rising = [
+      { t: "2024-01-01", equity: 100 },
+      { t: "2024-01-02", equity: 110 },
+      { t: "2024-01-03", equity: 120 },
+    ];
+    const summary = drawdownSummary(rising)!;
+    expect(summary.count).toBe(0);
+    expect(summary.ulcerIndex).toBe(0);
+    expect(summary.underwaterMsPercentiles).toBeNull();
+  });
+
+  it("computes underwater duration percentiles across all drawdown episodes, not only top 10", () => {
+    const series: Array<{ t: string; equity: number }> = [];
+    let day = 0;
+    const push = (value: number) => {
+      const date = new Date(Date.UTC(2024, 0, 1) + day * DAY)
+        .toISOString()
+        .slice(0, 10);
+      series.push({ t: date, equity: value });
+      day += 1;
+    };
+    push(100);
+    // 12 drawdown episodes with underwater durations 2..13 days
+    for (let episode = 1; episode <= 12; episode += 1) {
+      for (let d = 1; d <= episode; d += 1) push(95 - episode * 0.1);
+      push(100 + episode);
+    }
+    const summary = drawdownSummary(series)!;
+    expect(summary.count).toBe(12);
+    expect(summary.periods).toHaveLength(10);
+    expect(summary.underwaterMsPercentiles).not.toBeNull();
+    expect(summary.underwaterMsPercentiles!.p50).toBeCloseTo(7.5 * DAY, 6);
+    expect(summary.underwaterMsPercentiles!.p95).toBeGreaterThan(
+      summary.underwaterMsPercentiles!.p75
+    );
+    expect(summary.underwaterMsPercentiles!.p99).toBeLessThanOrEqual(
+      summary.longestUnderwaterMs
+    );
   });
 });
 
@@ -284,6 +366,21 @@ describe("monteCarlo", () => {
       createRandom(3)
     );
     expect(run.riskOfRuin).toBeGreaterThan(0.5);
+    expect(run.worst.maxDrawdown).toBeLessThanOrEqual(run.drawdownP99);
+    expect(run.drawdownP99).toBeLessThanOrEqual(run.maxDrawdown.p5);
+    expect(run.maxDrawdown.p5).toBeLessThanOrEqual(run.maxDrawdown.p50);
+    expect(run.maxUnderwaterSteps.p50).toBeLessThanOrEqual(
+      run.maxUnderwaterSteps.p95
+    );
+    expect(run.maxUnderwaterSteps.p95).toBeLessThanOrEqual(
+      run.maxUnderwaterSteps.p99
+    );
+    expect(run.maxUnderwaterSteps.p99).toBeLessThanOrEqual(
+      run.maxUnderwaterSteps.worst
+    );
+    expect(run.maxConsecutiveLosses.p99).toBeLessThanOrEqual(
+      run.maxConsecutiveLosses.worst
+    );
     return expect(run.maxDrawdown.p50).toBeLessThan(0);
   });
 });
@@ -305,6 +402,22 @@ describe("benchmarkStats", () => {
     expect(
       benchmarkStats(equity, [{ t: "2024-01-01", equity: 1 }], 252)
     ).toBeNull());
+
+  it("returns null when benchmark variance is zero and computes benchmark stats via computeBacktestAnalytics", () => {
+    const flatBench = equity.map((point) => ({ t: point.t, equity: 100 }));
+    expect(benchmarkStats(equity, flatBench, 252)).toBeNull();
+    const withBench = computeBacktestAnalytics({
+      id: "bt-bench",
+      equity,
+      trades,
+      initialCapital: 10_000,
+      benchmark: equity.map((point) => ({
+        t: point.t,
+        equity: point.equity * 2,
+      })),
+    });
+    expect(withBench.benchmark?.beta).toBeCloseTo(1, 12);
+  });
 });
 
 describe("computeBacktestAnalytics", () => {
@@ -348,6 +461,25 @@ describe("computeBacktestAnalytics", () => {
     expect(worstDd).toBeLessThanOrEqual(mc.bootstrap.maxDrawdown.p5);
     expect(mc.sizing.basis).toBe("worst_run");
     expect(mc.sizing.worstMaxDrawdown).toBe(worstDd);
+    const expectedP99 = Math.min(
+      mc.reshuffle.drawdownP99,
+      mc.bootstrap.drawdownP99
+    );
+    expect(mc.worst.drawdownP99).toBe(expectedP99);
+    expect(mc.worst.maxUnderwaterStepsP99).toBe(
+      Math.max(
+        mc.reshuffle.maxUnderwaterSteps.p99,
+        mc.bootstrap.maxUnderwaterSteps.p99
+      )
+    );
+    expect(result.quitRules).not.toBeNull();
+    expect(result.quitRules!.advisoryOnly).toBe(true);
+    expect(result.quitRules!.basis).toBe("mc_p99");
+    expect(result.quitRules!.drawdown.quit).toBe(expectedP99);
+    expect(result.quitRules!.drawdown.ulcerIndex).toBe(
+      result.drawdowns?.ulcerIndex
+    );
+    expect(() => BacktestAnalyticsSchema.parse(result)).not.toThrow();
     const expected =
       worstDd === 0 ? 1 : Math.min(1, mc.sizing.drawdownBudget / -worstDd);
     return expect(mc.sizing.sizeScale).toBe(expected);
@@ -362,9 +494,20 @@ describe("computeBacktestAnalytics", () => {
         p75: median,
         p95: median,
       };
+      const zeroTail = {
+        p50: 0,
+        p75: 0,
+        p90: 0,
+        p95: 0,
+        p99: 0,
+        worst: 0,
+      };
       return {
         finalPnl: level,
         maxDrawdown: level,
+        drawdownP99: median,
+        maxUnderwaterSteps: zeroTail,
+        maxConsecutiveLosses: zeroTail,
         probabilityOfProfit: 1,
         riskOfRuin: 0,
         worst: { finalPnl: -1, maxDrawdown: worst },
@@ -385,6 +528,23 @@ describe("computeBacktestAnalytics", () => {
       initialCapital: 10_000,
     });
     return expect(result.monteCarlo?.pnlSource).toBe("equity");
+  });
+
+  it("derives quit rules from trades even when equity series is omitted", () => {
+    const result = computeBacktestAnalytics({
+      id: "bt-trades-only",
+      equity: [],
+      trades,
+      initialCapital: 10_000,
+    });
+    expect(result.returns).toBeNull();
+    expect(result.drawdowns).toBeNull();
+    expect(result.quitRules).not.toBeNull();
+    expect(result.quitRules!.drawdown.historicalMax).toBeNull();
+    expect(result.quitRules!.drawdown.ulcerIndex).toBeNull();
+    expect(result.quitRules!.underwater.quitMs).toBeNull();
+    expect(result.quitRules!.losingStreak.historicalMax).toBe(1);
+    return expect(() => BacktestAnalyticsSchema.parse(result)).not.toThrow();
   });
 
   it("adds multiple-testing results only when a trial ledger is supplied", () => {
@@ -429,6 +589,7 @@ describe("computeBacktestAnalytics", () => {
     expect(empty.returns).toBeNull();
     expect(empty.trades).toBeNull();
     expect(empty.monteCarlo).toBeNull();
+    expect(empty.quitRules).toBeNull();
     expect(empty.bootstrap.sharpe).toBeNull();
     expect(empty.volatility.garch).toBeNull();
     expect(empty.significance).toEqual({

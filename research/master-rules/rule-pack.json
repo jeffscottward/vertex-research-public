@@ -1,12 +1,12 @@
 {
   "generatedFrom": "knowledge-bases/trading/_master-rules (clusters.json, conflicts.json, debates/, rules.jsonl, inventory.json)",
-  "clusters": 1309,
+  "clusters": 1333,
   "debates": 12,
   "counts": {
-    "C": 124,
-    "A": 127,
-    "D": 455,
-    "B": 615
+    "C": 131,
+    "A": 128,
+    "D": 458,
+    "B": 628
   },
   "method": "A = 3+ knowledge bases or a won debate, and fits our style. B = fits and needs no missing data. C = needs a missing feature or data feed. D = style conflict. Keyword and scope heuristics; research input only.",
   "kbTiers": {
@@ -37,6 +37,7 @@
     "junnyyang": null,
     "kish-quant-video-list": null,
     "kobeissi-letter": null,
+    "kwaant": null,
     "lars-schmeldtenkopf": null,
     "lifegoalinvestments": null,
     "matteo-conti": null,
@@ -1969,7 +1970,7 @@
       "title": "Account for trading costs",
       "rule": "Include commissions, spreads and slippage in research, since costs can exhaust small edges.",
       "kind": "risk",
-      "consensus": 8,
+      "consensus": 9,
       "target": "risk-allocator",
       "debate": null,
       "candidateHardGate": false,
@@ -2012,16 +2013,16 @@
           "url": "https://www.instagram.com/p/Dd7R-MUttKz/"
         },
         {
+          "kb": "kwaant",
+          "recordId": "kwaant:risk:1",
+          "statement": "Include realistic commission and slippage in every backtest because default testers assume zero trading costs.",
+          "url": "https://www.instagram.com/p/De5Q223Pa07/"
+        },
+        {
           "kb": "kish-quant-video-list",
           "recordId": "kish-quant-video-list:wisdom:23",
           "statement": "With slippage, a frequently trading strategy and its exact opposite can both lose money; reduce turnover.",
           "url": "https://www.youtube.com/watch?v=5w_i6mmAHQk"
-        },
-        {
-          "kb": "quantstackai",
-          "recordId": "quantstackai:risk:4",
-          "statement": "Budget about $14 per NQ round trip for slippage and commission when evaluating intraday systems; a flipped Turtle Soup's +$80,597 gross became a -$47,867 net loss.",
-          "url": "https://www.instagram.com/p/DelT1tTtNve/"
         }
       ]
     },
@@ -14205,11 +14206,11 @@
     },
     {
       "id": "C943",
-      "cls": "B",
+      "cls": "A",
       "title": "Define concrete rules before testing",
       "rule": "Write concrete, testable entry, exit and trigger rules before looking at any results.",
       "kind": "wisdom",
-      "consensus": 2,
+      "consensus": 3,
       "target": "committee-checklist",
       "debate": null,
       "candidateHardGate": false,
@@ -14220,6 +14221,12 @@
           "recordId": "josholdmixon-instagram:wisdom:4",
           "statement": "Write entry, exit and trigger rules before looking at any results to avoid overfitting and look-ahead bias.",
           "url": "https://www.instagram.com/p/Dd7R-MUttKz/"
+        },
+        {
+          "kb": "kwaant",
+          "recordId": "kwaant:wisdom:3",
+          "statement": "Write every strategy as exact, unambiguous rules covering entry, stop, target, size, and when not to trade before backtesting.",
+          "url": "https://www.instagram.com/p/DfYywwsvITm/"
         },
         {
           "kb": "kish-quant-video-list",
@@ -19114,6 +19121,286 @@
           "recordId": "vince-quant:exit:2",
           "statement": "Do not apply single-trade stop-losses unless losses predict further losses (positive autocorrelation/momentum); on a random walk a stop costs edge over cash times the fraction of time spent out of the market, and in mean-reverting markets it costs even more while shrinking worst-tail trades.",
           "url": "https://www.instagram.com/p/DgOfANyozkY/"
+        }
+      ]
+    },
+    {
+      "id": "C1310",
+      "cls": "B",
+      "title": "Stress-test every strategy at 2x realistic commission and slippage to",
+      "rule": "Stress-test every strategy at 2x realistic commission and slippage to verify that the edge survives worse live execution.",
+      "kind": "risk",
+      "consensus": 1,
+      "target": "risk-allocator",
+      "debate": null,
+      "candidateHardGate": false,
+      "mode": "advisory",
+      "sources": [
+        {
+          "kb": "kwaant",
+          "recordId": "kwaant:risk:2",
+          "statement": "Stress-test every strategy at 2x realistic commission and slippage to verify that the edge survives worse live execution.",
+          "url": "https://www.instagram.com/p/DgB3BJ1vMNQ/"
+        }
+      ]
+    },
+    {
+      "id": "C1311",
+      "cls": "B",
+      "title": "Eliminate look-ahead bias by ensuring no entry or exit uses information",
+      "rule": "Eliminate look-ahead bias by ensuring no entry or exit uses information unavailable at the decision timestamp.",
+      "kind": "risk",
+      "consensus": 1,
+      "target": "risk-allocator",
+      "debate": null,
+      "candidateHardGate": false,
+      "mode": "advisory",
+      "sources": [
+        {
+          "kb": "kwaant",
+          "recordId": "kwaant:risk:3",
+          "statement": "Eliminate look-ahead bias by ensuring no entry or exit uses information unavailable at the decision timestamp.",
+          "url": "https://www.instagram.com/p/Dew_zEUJ0oJ/"
+        }
+      ]
+    },
+    {
+      "id": "C1312",
+      "cls": "B",
+      "title": "Use back-adjusted continuous futures for point-based rules and be aware",
+      "rule": "Use back-adjusted continuous futures for point-based rules and be aware that back-adjustment distorts percentage-based rules.",
+      "kind": "risk",
+      "consensus": 1,
+      "target": "risk-allocator",
+      "debate": null,
+      "candidateHardGate": false,
+      "mode": "advisory",
+      "sources": [
+        {
+          "kb": "kwaant",
+          "recordId": "kwaant:risk:4",
+          "statement": "Use back-adjusted continuous futures for point-based rules and be aware that back-adjustment distorts percentage-based rules.",
+          "url": "https://www.instagram.com/p/DgGnADpPvyX/"
+        }
+      ]
+    },
+    {
+      "id": "C1313",
+      "cls": "B",
+      "title": "Check return concentration by removing the top few winning trades to see",
+      "rule": "Check return concentration by removing the top few winning trades to see whether profits depend on a handful of outliers.",
+      "kind": "risk",
+      "consensus": 1,
+      "target": "risk-allocator",
+      "debate": null,
+      "candidateHardGate": false,
+      "mode": "advisory",
+      "sources": [
+        {
+          "kb": "kwaant",
+          "recordId": "kwaant:risk:5",
+          "statement": "Check return concentration by removing the top few winning trades to see whether profits depend on a handful of outliers.",
+          "url": "https://www.instagram.com/p/DfF-vL9pwoa/"
+        }
+      ]
+    },
+    {
+      "id": "C1314",
+      "cls": "B",
+      "title": "Benchmark every strategy against buy-and-hold for the same risk before",
+      "rule": "Benchmark every strategy against buy-and-hold for the same risk before trusting its equity curve.",
+      "kind": "wisdom",
+      "consensus": 1,
+      "target": "committee-checklist",
+      "debate": null,
+      "candidateHardGate": false,
+      "mode": "advisory",
+      "sources": [
+        {
+          "kb": "kwaant",
+          "recordId": "kwaant:wisdom:1",
+          "statement": "Benchmark every strategy against buy-and-hold for the same risk before trusting its equity curve.",
+          "url": "https://www.instagram.com/p/De7POu6J9O8/"
+        }
+      ]
+    },
+    {
+      "id": "C1315",
+      "cls": "B",
+      "title": "Start strategy design with an economic hypothesis about who is forced to",
+      "rule": "Start strategy design with an economic hypothesis about who is forced to trade and when, rather than tweaking indicators to fit past noise.",
+      "kind": "wisdom",
+      "consensus": 1,
+      "target": "committee-checklist",
+      "debate": null,
+      "candidateHardGate": false,
+      "mode": "advisory",
+      "sources": [
+        {
+          "kb": "kwaant",
+          "recordId": "kwaant:wisdom:2",
+          "statement": "Start strategy design with an economic hypothesis about who is forced to trade and when, rather than tweaking indicators to fit past noise.",
+          "url": "https://www.instagram.com/p/DgEsHGyPNV1/"
+        }
+      ]
+    },
+    {
+      "id": "C1317",
+      "cls": "B",
+      "title": "Classify performance across trending, ranging, high-volatility, and",
+      "rule": "Classify performance across trending, ranging, high-volatility, and low-volatility regimes because most strategies work in only one or two.",
+      "kind": "regime",
+      "consensus": 1,
+      "target": "research-report-regime",
+      "debate": null,
+      "candidateHardGate": false,
+      "mode": "advisory",
+      "sources": [
+        {
+          "kb": "kwaant",
+          "recordId": "kwaant:regime:1",
+          "statement": "Classify performance across trending, ranging, high-volatility, and low-volatility regimes because most strategies work in only one or two.",
+          "url": "https://www.instagram.com/p/DevDfXHPq-5/"
+        }
+      ]
+    },
+    {
+      "id": "C1318",
+      "cls": "B",
+      "title": "Use linear regression with standard-deviation bands to measure trend",
+      "rule": "Use linear regression with standard-deviation bands to measure trend direction and mean-reversion stretch with less lag than a moving average.",
+      "kind": "indicator",
+      "consensus": 1,
+      "target": "research-report-technicals",
+      "debate": null,
+      "candidateHardGate": false,
+      "mode": "advisory",
+      "sources": [
+        {
+          "kb": "kwaant",
+          "recordId": "kwaant:indicator:1",
+          "statement": "Use linear regression with standard-deviation bands to measure trend direction and mean-reversion stretch with less lag than a moving average.",
+          "url": "https://www.instagram.com/p/DgTydrOPOi4/"
+        }
+      ]
+    },
+    {
+      "id": "C1320",
+      "cls": "B",
+      "title": "Combine uncorrelated strategies at reduced per-strategy size to cut",
+      "rule": "Combine uncorrelated strategies at reduced per-strategy size to cut portfolio maximum drawdown.",
+      "kind": "sizing",
+      "consensus": 1,
+      "target": "position-sizing",
+      "debate": null,
+      "candidateHardGate": false,
+      "mode": "advisory",
+      "sources": [
+        {
+          "kb": "kwaant",
+          "recordId": "kwaant:sizing:2",
+          "statement": "Combine uncorrelated strategies at reduced per-strategy size to cut portfolio maximum drawdown.",
+          "url": "https://www.instagram.com/p/DgMc6UBP8zb/"
+        }
+      ]
+    },
+    {
+      "id": "C1327",
+      "cls": "B",
+      "title": "Run robustness testing by nudging parameters, adding costs and slippage,",
+      "rule": "Run robustness testing by nudging parameters, adding costs and slippage, and testing across trending, ranging, and volatile markets.",
+      "kind": "risk",
+      "consensus": 1,
+      "target": "risk-allocator",
+      "debate": null,
+      "candidateHardGate": false,
+      "mode": "advisory",
+      "sources": [
+        {
+          "kb": "kwaant",
+          "recordId": "kwaant:risk:13",
+          "statement": "Run robustness testing by nudging parameters, adding costs and slippage, and testing across trending, ranging, and volatile markets.",
+          "url": "https://www.instagram.com/p/DehkSojPbEz/"
+        }
+      ]
+    },
+    {
+      "id": "C1328",
+      "cls": "B",
+      "title": "Measure the maximum adverse excursion (MAE) of winning trades before",
+      "rule": "Measure the maximum adverse excursion (MAE) of winning trades before tightening stop losses.",
+      "kind": "exit",
+      "consensus": 1,
+      "target": "alert-stop-rules",
+      "debate": null,
+      "candidateHardGate": false,
+      "mode": "advisory",
+      "sources": [
+        {
+          "kb": "kwaant",
+          "recordId": "kwaant:exit:2",
+          "statement": "Measure the maximum adverse excursion (MAE) of winning trades before tightening stop losses.",
+          "url": "https://www.instagram.com/p/Df6ROOFtSrt/"
+        }
+      ]
+    },
+    {
+      "id": "C1331",
+      "cls": "B",
+      "title": "Measure tail correlation during stress regimes",
+      "rule": "Measure tail correlation during stress regimes rather than trusting calm-market correlation between strategies.",
+      "kind": "risk",
+      "consensus": 1,
+      "target": "risk-allocator",
+      "debate": null,
+      "candidateHardGate": false,
+      "mode": "advisory",
+      "sources": [
+        {
+          "kb": "kwaant",
+          "recordId": "kwaant:risk:16",
+          "statement": "Measure tail correlation during stress regimes rather than trusting calm-market correlation between strategies.",
+          "url": "https://www.instagram.com/p/DgZKgfJNQnR/"
+        }
+      ]
+    },
+    {
+      "id": "C1332",
+      "cls": "B",
+      "title": "Use statistical decay tests (such as rolling Probabilistic Sharpe Ratio",
+      "rule": "Use statistical decay tests (such as rolling Probabilistic Sharpe Ratio and CUSUM) to distinguish a normal drawdown from a dead edge before retiring a live strategy.",
+      "kind": "exit",
+      "consensus": 1,
+      "target": "alert-stop-rules",
+      "debate": null,
+      "candidateHardGate": false,
+      "mode": "advisory",
+      "sources": [
+        {
+          "kb": "kwaant",
+          "recordId": "kwaant:exit:3",
+          "statement": "Use statistical decay tests (such as rolling Probabilistic Sharpe Ratio and CUSUM) to distinguish a normal drawdown from a dead edge before retiring a live strategy.",
+          "url": "https://www.instagram.com/p/DgatNrNy3M0/"
+        }
+      ]
+    },
+    {
+      "id": "C1333",
+      "cls": "B",
+      "title": "Run a random-entry (monkey) test keeping stops, targets, filters, and",
+      "rule": "Run a random-entry (monkey) test keeping stops, targets, filters, and trade count fixed to verify that entry timing actually adds edge.",
+      "kind": "entry",
+      "consensus": 1,
+      "target": "committee-checklist",
+      "debate": null,
+      "candidateHardGate": false,
+      "mode": "advisory",
+      "sources": [
+        {
+          "kb": "kwaant",
+          "recordId": "kwaant:entry:1",
+          "statement": "Run a random-entry (monkey) test keeping stops, targets, filters, and trade count fixed to verify that entry timing actually adds edge.",
+          "url": "https://www.instagram.com/p/DgbBQ1EvwiX/"
         }
       ]
     },

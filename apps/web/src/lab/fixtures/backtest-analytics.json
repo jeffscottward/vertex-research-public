@@ -19,6 +19,8 @@
       "sortino": 1.2111840083430974,
       "calmar": 1.6682691758441435,
       "maxDrawdown": -0.05478845395606513,
+      "ulcerIndex": 0.022181949213096002,
+      "ulcerPerformanceIndex": 4.120552619113239,
       "skew": 0.1343225351647122,
       "excessKurtosis": -1.3300636511324722,
       "psr": 0.7009740093024148
@@ -53,6 +55,14 @@
       "count": 10,
       "longestUnderwaterMs": 5184000000,
       "avgRecoveryMs": 345600000,
+      "ulcerIndex": 0.022181949213096002,
+      "underwaterMsPercentiles": {
+        "p50": 820800000,
+        "p75": 1058400000,
+        "p90": 3862079999.9999995,
+        "p95": 4523039999.999998,
+        "p99": 5051808000
+      },
       "ongoing": true,
       "periods": [
         {
@@ -476,6 +486,23 @@
           "p75": -0.021949218091377898,
           "p95": -0.017040528575041406
         },
+        "drawdownP99": -0.04904837494440712,
+        "maxUnderwaterSteps": {
+          "p50": 6,
+          "p75": 8,
+          "p90": 10,
+          "p95": 11,
+          "p99": 12,
+          "worst": 12
+        },
+        "maxConsecutiveLosses": {
+          "p50": 2,
+          "p75": 3,
+          "p90": 4,
+          "p95": 4,
+          "p99": 5,
+          "worst": 6
+        },
         "probabilityOfProfit": 1,
         "riskOfRuin": 0,
         "worst": {
@@ -612,6 +639,23 @@
           "p75": -0.017601811321913546,
           "p95": -0.011085600648793149
         },
+        "drawdownP99": -0.075040929579056,
+        "maxUnderwaterSteps": {
+          "p50": 6,
+          "p75": 9,
+          "p90": 12,
+          "p95": 14,
+          "p99": 14,
+          "worst": 14
+        },
+        "maxConsecutiveLosses": {
+          "p50": 2,
+          "p75": 3,
+          "p90": 4,
+          "p95": 5,
+          "p99": 7,
+          "worst": 9
+        },
         "probabilityOfProfit": 0.777,
         "riskOfRuin": 0,
         "worst": {
@@ -736,6 +780,8 @@
       "worst": {
         "finalPnl": -8858.260000000024,
         "maxDrawdown": -0.09120720000000015,
+        "drawdownP99": -0.075040929579056,
+        "maxUnderwaterStepsP99": 14,
         "riskOfRuin": 0
       },
       "sizing": {
@@ -770,6 +816,91 @@
         "horizonVolAnnual": 0.11770486964435632
       },
       "garchReason": null
+    },
+    "quitRules": {
+      "advisoryOnly": true,
+      "basis": "mc_p99",
+      "pnlSource": "trades",
+      "stepUnit": "trades",
+      "paths": 1000,
+      "seed": 3758482066,
+      "drawdown": {
+        "warning": -0.05681424166242444,
+        "quit": -0.075040929579056,
+        "mcWorst": -0.09120720000000015,
+        "historicalMax": -0.05478845395606513,
+        "ulcerIndex": 0.022181949213096002
+      },
+      "underwater": {
+        "unit": "trades",
+        "warningSteps": 14,
+        "quitSteps": 14,
+        "mcWorstSteps": 14,
+        "historicalLongestMs": 5184000000,
+        "historicalP95Ms": 4523039999.999998,
+        "historicalP99Ms": 5051808000,
+        "quitMs": 7776000000
+      },
+      "losingStreak": {
+        "unit": "trades",
+        "warning": 5,
+        "quit": 7,
+        "mcWorst": 9,
+        "historicalMax": 4
+      },
+      "riskOfRuin": {
+        "ruinFraction": 0.5,
+        "worstMethodProbability": 0,
+        "maxAcceptable": 0.01,
+        "exceeded": false
+      },
+      "checklist": [
+        {
+          "id": "drawdown",
+          "label": "Max drawdown stop",
+          "basis": "MC p95 warning / MC p99 quit (worst of reshuffle and bootstrap)",
+          "warningThreshold": -0.05681424166242444,
+          "quitThreshold": -0.075040929579056,
+          "unit": "fraction",
+          "action": "halt_and_retire"
+        },
+        {
+          "id": "underwater_steps",
+          "label": "Underwater streak stop",
+          "basis": "MC p95 warning / MC p99 quit consecutive underwater trades",
+          "warningThreshold": 14,
+          "quitThreshold": 14,
+          "unit": "trades",
+          "action": "halt_and_retire"
+        },
+        {
+          "id": "underwater_duration",
+          "label": "Calendar underwater stop",
+          "basis": "Realized p95 warning / 1.5x longest realized underwater duration quit",
+          "warningThreshold": 4523039999.999998,
+          "quitThreshold": 7776000000,
+          "unit": "ms",
+          "action": "halt_and_retire"
+        },
+        {
+          "id": "losing_streak",
+          "label": "Consecutive losses stop",
+          "basis": "MC p95 warning / MC p99 quit consecutive losing trades",
+          "warningThreshold": 5,
+          "quitThreshold": 7,
+          "unit": "trades",
+          "action": "review_and_reduce"
+        },
+        {
+          "id": "risk_of_ruin",
+          "label": "Pre-live risk-of-ruin gate",
+          "basis": "Worst-method simulated ruin probability <= 1%",
+          "warningThreshold": null,
+          "quitThreshold": 0.01,
+          "unit": "probability",
+          "action": "reject_before_live"
+        }
+      ]
     },
     "significance": {
       "tTest": {
@@ -821,6 +952,8 @@
       "sortino": 9.82874363314754,
       "calmar": 29.71941365726574,
       "maxDrawdown": -0.0238497239182357,
+      "ulcerIndex": 0.006731064902300262,
+      "ulcerPerformanceIndex": 105.30277467617455,
       "skew": 0.012656359147396464,
       "excessKurtosis": -1.0916768683525289,
       "psr": 0.9997222839534683
@@ -855,6 +988,14 @@
       "count": 28,
       "longestUnderwaterMs": 1382400000,
       "avgRecoveryMs": 236800000,
+      "ulcerIndex": 0.006731064902300262,
+      "underwaterMsPercentiles": {
+        "p50": 259200000,
+        "p75": 432000000,
+        "p90": 803520000,
+        "p95": 1200959999.9999993,
+        "p99": 1382400000
+      },
       "ongoing": true,
       "periods": [
         {
@@ -1278,6 +1419,23 @@
           "p75": -0.010844319010021752,
           "p95": -0.01039862256895907
         },
+        "drawdownP99": -0.019389199999999995,
+        "maxUnderwaterSteps": {
+          "p50": 2,
+          "p75": 3,
+          "p90": 3,
+          "p95": 4,
+          "p99": 5,
+          "worst": 6
+        },
+        "maxConsecutiveLosses": {
+          "p50": 1,
+          "p75": 2,
+          "p90": 2,
+          "p95": 2,
+          "p99": 3,
+          "worst": 3
+        },
         "probabilityOfProfit": 1,
         "riskOfRuin": 0,
         "worst": {
@@ -1414,6 +1572,23 @@
           "p75": -0.007305009163163123,
           "p95": -0.0003216997727984783
         },
+        "drawdownP99": -0.03122052097322729,
+        "maxUnderwaterSteps": {
+          "p50": 2,
+          "p75": 3,
+          "p90": 4,
+          "p95": 5,
+          "p99": 8,
+          "worst": 11
+        },
+        "maxConsecutiveLosses": {
+          "p50": 1,
+          "p75": 2,
+          "p90": 2,
+          "p95": 3,
+          "p99": 4,
+          "worst": 8
+        },
         "probabilityOfProfit": 0.998,
         "riskOfRuin": 0,
         "worst": {
@@ -1538,6 +1713,8 @@
       "worst": {
         "finalPnl": -443.04000000000815,
         "maxDrawdown": -0.05722053755240475,
+        "drawdownP99": -0.03122052097322729,
+        "maxUnderwaterStepsP99": 8,
         "riskOfRuin": 0
       },
       "sizing": {
@@ -1572,6 +1749,91 @@
         "horizonVolAnnual": 0.10210558851319679
       },
       "garchReason": null
+    },
+    "quitRules": {
+      "advisoryOnly": true,
+      "basis": "mc_p99",
+      "pnlSource": "trades",
+      "stepUnit": "trades",
+      "paths": 1000,
+      "seed": 508183699,
+      "drawdown": {
+        "warning": -0.02307052475292776,
+        "quit": -0.03122052097322729,
+        "mcWorst": -0.05722053755240475,
+        "historicalMax": -0.0238497239182357,
+        "ulcerIndex": 0.006731064902300262
+      },
+      "underwater": {
+        "unit": "trades",
+        "warningSteps": 5,
+        "quitSteps": 8,
+        "mcWorstSteps": 11,
+        "historicalLongestMs": 1382400000,
+        "historicalP95Ms": 1200959999.9999993,
+        "historicalP99Ms": 1382400000,
+        "quitMs": 2073600000
+      },
+      "losingStreak": {
+        "unit": "trades",
+        "warning": 3,
+        "quit": 4,
+        "mcWorst": 8,
+        "historicalMax": 2
+      },
+      "riskOfRuin": {
+        "ruinFraction": 0.5,
+        "worstMethodProbability": 0,
+        "maxAcceptable": 0.01,
+        "exceeded": false
+      },
+      "checklist": [
+        {
+          "id": "drawdown",
+          "label": "Max drawdown stop",
+          "basis": "MC p95 warning / MC p99 quit (worst of reshuffle and bootstrap)",
+          "warningThreshold": -0.02307052475292776,
+          "quitThreshold": -0.03122052097322729,
+          "unit": "fraction",
+          "action": "halt_and_retire"
+        },
+        {
+          "id": "underwater_steps",
+          "label": "Underwater streak stop",
+          "basis": "MC p95 warning / MC p99 quit consecutive underwater trades",
+          "warningThreshold": 5,
+          "quitThreshold": 8,
+          "unit": "trades",
+          "action": "halt_and_retire"
+        },
+        {
+          "id": "underwater_duration",
+          "label": "Calendar underwater stop",
+          "basis": "Realized p95 warning / 1.5x longest realized underwater duration quit",
+          "warningThreshold": 1200959999.9999993,
+          "quitThreshold": 2073600000,
+          "unit": "ms",
+          "action": "halt_and_retire"
+        },
+        {
+          "id": "losing_streak",
+          "label": "Consecutive losses stop",
+          "basis": "MC p95 warning / MC p99 quit consecutive losing trades",
+          "warningThreshold": 3,
+          "quitThreshold": 4,
+          "unit": "trades",
+          "action": "review_and_reduce"
+        },
+        {
+          "id": "risk_of_ruin",
+          "label": "Pre-live risk-of-ruin gate",
+          "basis": "Worst-method simulated ruin probability <= 1%",
+          "warningThreshold": null,
+          "quitThreshold": 0.01,
+          "unit": "probability",
+          "action": "reject_before_live"
+        }
+      ]
     },
     "significance": {
       "tTest": {
@@ -1623,6 +1885,8 @@
       "sortino": 7.157517354066855,
       "calmar": 18.90549640611291,
       "maxDrawdown": -0.03135781946292038,
+      "ulcerIndex": 0.01084320648995379,
+      "ulcerPerformanceIndex": 54.67341636526422,
       "skew": -0.05819820717863061,
       "excessKurtosis": -1.2651324016496301,
       "psr": 0.9967251308153335
@@ -1657,6 +1921,14 @@
       "count": 19,
       "longestUnderwaterMs": 2764800000,
       "avgRecoveryMs": 345600000,
+      "ulcerIndex": 0.01084320648995379,
+      "underwaterMsPercentiles": {
+        "p50": 259200000,
+        "p75": 734400000,
+        "p90": 1848960000,
+        "p95": 2064959999.9999983,
+        "p99": 2624832000
+      },
       "ongoing": true,
       "periods": [
         {
@@ -2080,6 +2352,23 @@
           "p75": -0.009748901031820134,
           "p95": -0.007764076632456313
         },
+        "drawdownP99": -0.018153526880464385,
+        "maxUnderwaterSteps": {
+          "p50": 11,
+          "p75": 14,
+          "p90": 14,
+          "p95": 14,
+          "p99": 14,
+          "worst": 14
+        },
+        "maxConsecutiveLosses": {
+          "p50": 5,
+          "p75": 6,
+          "p90": 7,
+          "p95": 8,
+          "p99": 9,
+          "worst": 10
+        },
         "probabilityOfProfit": 0,
         "riskOfRuin": 0,
         "worst": {
@@ -2216,6 +2505,23 @@
           "p75": -0.008191172012004866,
           "p95": -0.005072706838140415
         },
+        "drawdownP99": -0.026751414000000032,
+        "maxUnderwaterSteps": {
+          "p50": 12,
+          "p75": 14,
+          "p90": 14,
+          "p95": 14,
+          "p99": 14,
+          "worst": 14
+        },
+        "maxConsecutiveLosses": {
+          "p50": 5,
+          "p75": 7,
+          "p90": 9,
+          "p95": 10,
+          "p99": 13,
+          "worst": 14
+        },
         "probabilityOfProfit": 0.258,
         "riskOfRuin": 0,
         "worst": {
@@ -2340,6 +2646,8 @@
       "worst": {
         "finalPnl": -3020.8300000000017,
         "maxDrawdown": -0.030208299999999966,
+        "drawdownP99": -0.026751414000000032,
+        "maxUnderwaterStepsP99": 14,
         "riskOfRuin": 0
       },
       "sizing": {
@@ -2374,6 +2682,91 @@
         "horizonVolAnnual": 0.11256425174222043
       },
       "garchReason": null
+    },
+    "quitRules": {
+      "advisoryOnly": true,
+      "basis": "mc_p99",
+      "pnlSource": "trades",
+      "stepUnit": "trades",
+      "paths": 1000,
+      "seed": 1949306865,
+      "drawdown": {
+        "warning": -0.0229636749999999,
+        "quit": -0.026751414000000032,
+        "mcWorst": -0.030208299999999966,
+        "historicalMax": -0.03135781946292038,
+        "ulcerIndex": 0.01084320648995379
+      },
+      "underwater": {
+        "unit": "trades",
+        "warningSteps": 14,
+        "quitSteps": 14,
+        "mcWorstSteps": 14,
+        "historicalLongestMs": 2764800000,
+        "historicalP95Ms": 2064959999.9999983,
+        "historicalP99Ms": 2624832000,
+        "quitMs": 4147200000
+      },
+      "losingStreak": {
+        "unit": "trades",
+        "warning": 10,
+        "quit": 13,
+        "mcWorst": 14,
+        "historicalMax": 5
+      },
+      "riskOfRuin": {
+        "ruinFraction": 0.5,
+        "worstMethodProbability": 0,
+        "maxAcceptable": 0.01,
+        "exceeded": false
+      },
+      "checklist": [
+        {
+          "id": "drawdown",
+          "label": "Max drawdown stop",
+          "basis": "MC p95 warning / MC p99 quit (worst of reshuffle and bootstrap)",
+          "warningThreshold": -0.0229636749999999,
+          "quitThreshold": -0.026751414000000032,
+          "unit": "fraction",
+          "action": "halt_and_retire"
+        },
+        {
+          "id": "underwater_steps",
+          "label": "Underwater streak stop",
+          "basis": "MC p95 warning / MC p99 quit consecutive underwater trades",
+          "warningThreshold": 14,
+          "quitThreshold": 14,
+          "unit": "trades",
+          "action": "halt_and_retire"
+        },
+        {
+          "id": "underwater_duration",
+          "label": "Calendar underwater stop",
+          "basis": "Realized p95 warning / 1.5x longest realized underwater duration quit",
+          "warningThreshold": 2064959999.9999983,
+          "quitThreshold": 4147200000,
+          "unit": "ms",
+          "action": "halt_and_retire"
+        },
+        {
+          "id": "losing_streak",
+          "label": "Consecutive losses stop",
+          "basis": "MC p95 warning / MC p99 quit consecutive losing trades",
+          "warningThreshold": 10,
+          "quitThreshold": 13,
+          "unit": "trades",
+          "action": "review_and_reduce"
+        },
+        {
+          "id": "risk_of_ruin",
+          "label": "Pre-live risk-of-ruin gate",
+          "basis": "Worst-method simulated ruin probability <= 1%",
+          "warningThreshold": null,
+          "quitThreshold": 0.01,
+          "unit": "probability",
+          "action": "reject_before_live"
+        }
+      ]
     },
     "significance": {
       "tTest": {
@@ -2425,6 +2818,8 @@
       "sortino": 6.050073855333676,
       "calmar": 19.326143411023327,
       "maxDrawdown": -0.025865192032769158,
+      "ulcerIndex": 0.009391673190514607,
+      "ulcerPerformanceIndex": 53.2252773748364,
       "skew": -0.04169599903216747,
       "excessKurtosis": -1.194672610621676,
       "psr": 0.9908546980554203
@@ -2459,6 +2854,14 @@
       "count": 22,
       "longestUnderwaterMs": 2937600000,
       "avgRecoveryMs": 250971428.57142857,
+      "ulcerIndex": 0.009391673190514607,
+      "underwaterMsPercentiles": {
+        "p50": 302400000,
+        "p75": 518400000,
+        "p90": 1166400000.000001,
+        "p95": 1373760000,
+        "p99": 2611007999.9999986
+      },
       "ongoing": true,
       "periods": [
         {
@@ -2882,6 +3285,23 @@
           "p75": -0.011494100573019417,
           "p95": -0.008749236151384837
         },
+        "drawdownP99": -0.024615518595290927,
+        "maxUnderwaterSteps": {
+          "p50": 8,
+          "p75": 10,
+          "p90": 12,
+          "p95": 12,
+          "p99": 13,
+          "worst": 13
+        },
+        "maxConsecutiveLosses": {
+          "p50": 3,
+          "p75": 4,
+          "p90": 4,
+          "p95": 5,
+          "p99": 6,
+          "worst": 7
+        },
         "probabilityOfProfit": 1,
         "riskOfRuin": 0,
         "worst": {
@@ -3018,6 +3438,23 @@
           "p75": -0.009453107054432253,
           "p95": -0.006315811724629239
         },
+        "drawdownP99": -0.039053323206225614,
+        "maxUnderwaterSteps": {
+          "p50": 8,
+          "p75": 11,
+          "p90": 14,
+          "p95": 14,
+          "p99": 14,
+          "worst": 14
+        },
+        "maxConsecutiveLosses": {
+          "p50": 3,
+          "p75": 4,
+          "p90": 5,
+          "p95": 6,
+          "p99": 8,
+          "worst": 12
+        },
         "probabilityOfProfit": 0.603,
         "riskOfRuin": 0,
         "worst": {
@@ -3142,6 +3579,8 @@
       "worst": {
         "finalPnl": -4840.7199999999575,
         "maxDrawdown": -0.04859039999999948,
+        "drawdownP99": -0.039053323206225614,
+        "maxUnderwaterStepsP99": 14,
         "riskOfRuin": 0
       },
       "sizing": {
@@ -3176,6 +3615,91 @@
         "horizonVolAnnual": 0.11355521684524618
       },
       "garchReason": null
+    },
+    "quitRules": {
+      "advisoryOnly": true,
+      "basis": "mc_p99",
+      "pnlSource": "trades",
+      "stepUnit": "trades",
+      "paths": 1000,
+      "seed": 3131986871,
+      "drawdown": {
+        "warning": -0.03012641641564535,
+        "quit": -0.039053323206225614,
+        "mcWorst": -0.04859039999999948,
+        "historicalMax": -0.025865192032769158,
+        "ulcerIndex": 0.009391673190514607
+      },
+      "underwater": {
+        "unit": "trades",
+        "warningSteps": 14,
+        "quitSteps": 14,
+        "mcWorstSteps": 14,
+        "historicalLongestMs": 2937600000,
+        "historicalP95Ms": 1373760000,
+        "historicalP99Ms": 2611007999.9999986,
+        "quitMs": 4406400000
+      },
+      "losingStreak": {
+        "unit": "trades",
+        "warning": 6,
+        "quit": 8,
+        "mcWorst": 12,
+        "historicalMax": 5
+      },
+      "riskOfRuin": {
+        "ruinFraction": 0.5,
+        "worstMethodProbability": 0,
+        "maxAcceptable": 0.01,
+        "exceeded": false
+      },
+      "checklist": [
+        {
+          "id": "drawdown",
+          "label": "Max drawdown stop",
+          "basis": "MC p95 warning / MC p99 quit (worst of reshuffle and bootstrap)",
+          "warningThreshold": -0.03012641641564535,
+          "quitThreshold": -0.039053323206225614,
+          "unit": "fraction",
+          "action": "halt_and_retire"
+        },
+        {
+          "id": "underwater_steps",
+          "label": "Underwater streak stop",
+          "basis": "MC p95 warning / MC p99 quit consecutive underwater trades",
+          "warningThreshold": 14,
+          "quitThreshold": 14,
+          "unit": "trades",
+          "action": "halt_and_retire"
+        },
+        {
+          "id": "underwater_duration",
+          "label": "Calendar underwater stop",
+          "basis": "Realized p95 warning / 1.5x longest realized underwater duration quit",
+          "warningThreshold": 1373760000,
+          "quitThreshold": 4406400000,
+          "unit": "ms",
+          "action": "halt_and_retire"
+        },
+        {
+          "id": "losing_streak",
+          "label": "Consecutive losses stop",
+          "basis": "MC p95 warning / MC p99 quit consecutive losing trades",
+          "warningThreshold": 6,
+          "quitThreshold": 8,
+          "unit": "trades",
+          "action": "review_and_reduce"
+        },
+        {
+          "id": "risk_of_ruin",
+          "label": "Pre-live risk-of-ruin gate",
+          "basis": "Worst-method simulated ruin probability <= 1%",
+          "warningThreshold": null,
+          "quitThreshold": 0.01,
+          "unit": "probability",
+          "action": "reject_before_live"
+        }
+      ]
     },
     "significance": {
       "tTest": {
