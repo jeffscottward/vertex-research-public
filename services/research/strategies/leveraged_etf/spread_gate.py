@@ -16,6 +16,7 @@ runs with plain Python. Design: docs/specs/research/leveraged-etf-option-gate-v2
 """
 from __future__ import annotations
 
+import math
 import statistics
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -107,7 +108,7 @@ class SessionResult:
 
 @dataclass(frozen=True)
 class FundFacts:
-    """The newest Cboe fact of a fund in the store."""
+    """The newest chain fact of a fund in the store (Cboe primary or Yahoo fallback)."""
     file_timestamp: datetime
     fetched_at: datetime
     session_expiry: date  # of the run that read the chain
@@ -115,7 +116,7 @@ class FundFacts:
     band_open_interest: int | None  # None when the chain does not list the session expiry
     spot: float
     no_standard_contract: bool
-
+    source: str = "cboe"  # "cboe" or "yahoo"
 
 def is_session(day: date) -> bool:
     return liquidity.session_close(day) is not None
@@ -198,21 +199,59 @@ def _utc(text) -> datetime | None:
 
 def _positive(value) -> float:
     """A bid, an ask or a price of a stored Yahoo file; 0.0 for null and for a value that is no number."""
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or value != value:
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
         return 0.0
     return float(value)
 
 
-def yahoo_observation(snapshot: Mapping, run_id: str) -> YahooObservation | None:
+def _open_interest(value, label: str) -> int:
+    """Non-negative whole open interest of a standard Yahoo contract; 0 for None. Raises ValueError otherwise."""
+    if value is None:
+        return 0
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+        raise ValueError(f"the contract {label} has invalid open interest {value!r}")
+    if value < 0 or value != int(value):
+        raise ValueError(f"the contract {label} has invalid open interest {value!r}")
+    return int(value)
+
+
+def yahoo_contracts(snapshot: Mapping, symbol: str | None = None) -> list[liquidity.Contract]:
+    """Contracts of a stored Yahoo snapshot (`yahoo/<SYMBOL>.json`).
+
+    When `symbol` is given and at least one row carries a non-empty `contractSymbol`, filters to standard OCC
+    contracts whose root matches `symbol.replace(".", "")` (excluding split-adjusted contracts) and parses
+    expiry, call/put, strike and validated open interest from each row. Legacy snapshots without
+    `contractSymbol` keep all rows with open_interest=0."""
+    expiry = date.fromisoformat(str(snapshot["expiry"]))
+    rows = snapshot["rows"]
+    has_occ = symbol is not None and any(
+        isinstance(row.get("contractSymbol"), str) and row.get("contractSymbol") for row in rows)
+    if not has_occ:
+        return [liquidity.Contract(
+            expiry=expiry, strike=float(row["strike"]), call=bool(row["call"]), bid=_positive(row.get("bid")),
+            ask=_positive(row.get("ask")), open_interest=0) for row in rows]
+    root = symbol.replace(".", "")
+    out = []
+    for row in rows:
+        occ = row.get("contractSymbol")
+        parsed = liquidity.parse_occ(occ) if isinstance(occ, str) and occ else None
+        if not parsed or parsed[0] != root:
+            continue
+        _, contract_expiry, is_call, strike = parsed
+        out.append(liquidity.Contract(
+            expiry=contract_expiry, strike=strike, call=is_call, bid=_positive(row.get("bid")),
+            ask=_positive(row.get("ask")), open_interest=_open_interest(row.get("openInterest"), occ)))
+    return out
+
+
+def yahoo_observation(snapshot: Mapping, run_id: str, symbol: str | None = None) -> YahooObservation | None:
     """The observation of one stored Yahoo file (`yahoo/<SYMBOL>.json` of a run). None when every row has a
     bid of 0 or null and an ask of 0 or null: Yahoo sends such rows when it has no quote data.
 
     The fund price of the measure is `fundPrice`. Without a fund price the nearest strikes are not known: the
     observation then has an empty measure, and counted_reads does not count it."""
     expiry = date.fromisoformat(str(snapshot["expiry"]))
-    contracts = [liquidity.Contract(
-        expiry=expiry, strike=float(row["strike"]), call=bool(row["call"]), bid=_positive(row.get("bid")),
-        ask=_positive(row.get("ask")), open_interest=0) for row in snapshot["rows"]]
+    contracts = [contract for contract in yahoo_contracts(snapshot, symbol) if contract.expiry == expiry]
     if not any(contract.bid > 0 or contract.ask > 0 for contract in contracts):
         return None
     spot = _positive(snapshot.get("fundPrice"))
@@ -228,7 +267,6 @@ def yahoo_observation(snapshot: Mapping, run_id: str) -> YahooObservation | None
                     for contract in contracts if contract.strike in nearest)
     return YahooObservation(run_id=run_id, fetched_at=fetched_at, fund_price_time=fund_price_time, spot=spot,
                             quotes=tuple(quotes), measure=liquidity.expiry_measure(contracts, spot, expiry))
-
 
 def _inside(stamp: datetime, session_day: date, start: time, end: time) -> bool:
     """True when `stamp` is on `session_day` in New York, from `start` to `end` (both included)."""

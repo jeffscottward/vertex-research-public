@@ -31,6 +31,7 @@ from __future__ import annotations
 import argparse
 import gzip
 import json
+import math
 import re
 import sys
 import zlib
@@ -47,6 +48,7 @@ SCHEMA = "leveraged-etf-option-gate-v2"
 # no `schemaRevision`.
 SCHEMA_REVISION = 2
 RUN_SCHEMA = "leveraged-etf-spread-run-v1"
+CHAIN_SOURCES = ("cboe", "yahoo")
 LABELS = ("pass", "fail", "spread-not-measured")
 UNIVERSE_REASONS = ("no-listed-options", "no-standard-contract")  # of a fund without listed options
 # A stored file of a run that cannot be read: not there, cut, no gzip, no JSON, or not the expected shape.
@@ -58,14 +60,14 @@ class Run:
     """What one used run folder says about the funds. No dataclass: a script that is loaded from its file is
     not in sys.modules, and dataclasses needs the module there."""
 
-    def __init__(self, run_id: str, day: date) -> None:
+    def __init__(self, run_id: str, day: date, chain_source: str = "cboe") -> None:
         self.run_id = run_id
         self.day = day
+        self.chain_source = chain_source
         self.facts: dict = {}  # symbol -> spread_gate.FundFacts
         self.spots: dict = {}  # symbol -> the fund price of the fact; None when there is none
         self.cboe: dict = {}  # symbol -> spread_gate.CboeObservation
         self.yahoo: dict = {}  # symbol -> spread_gate.YahooObservation
-
 
 def utc(text) -> datetime:
     return datetime.strptime(str(text), "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
@@ -102,45 +104,95 @@ def run_folders(store: Path, first: date, last: date) -> list[tuple[date, Path]]
     return out
 
 
+def _positive_spot(value, symbol: str) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value <= 0:
+        raise ValueError(f"{symbol}: spot {value!r} is not a positive finite number")
+    return float(value)
+
+
 def read_run(folder: Path, day: date, record: dict) -> Run:
     """The facts and the observations of one run. The session expiry is the one of the rule for the day of the
     run, so a changed expiry rule measures the stored chains again. Raises one of UNREADABLE."""
     if record["cboeScope"] not in ("all", "candidates"):  # the fund list of the run: every fund, or candidates
         raise ValueError(f"run.json has the Cboe scope {record['cboeScope']!r}")
-    run = Run(run_id=f"{folder.parent.name}/{folder.name}", day=day)
+    chain_source = record.get("chainSource", "cboe")
+    if chain_source not in CHAIN_SOURCES:
+        raise ValueError(f"run.json has unknown chainSource {chain_source!r}")
+    run = Run(run_id=f"{folder.parent.name}/{folder.name}", day=day, chain_source=chain_source)
     expiry = spread_gate.session_expiry(day)
     for symbol, fund in record["funds"].items():
         if not _SYMBOL.fullmatch(symbol):  # the key becomes a file name below
             raise ValueError(f"run.json has the fund key {symbol!r}, which is no symbol")
         cboe, yahoo = fund["cboe"], fund["yahoo"]
-        if fund["candidate"]:
-            chain = json.loads(gzip.decompress((folder / "cboe" / f"{symbol}.json.gz").read_bytes()))
-            seen = spread_gate.cboe_observation(chain, symbol, expiry, run.run_id, utc(cboe["fetchedAt"]))
-            if isinstance(seen, liquidity.NoOptions):
-                raise ValueError(f"the stored chain of the candidate {symbol} has no standard contract")
-            run.facts[symbol] = spread_gate.FundFacts(
-                file_timestamp=seen.file_timestamp, fetched_at=seen.fetched_at, session_expiry=expiry,
-                has_expiry=seen.has_expiry, band_open_interest=seen.measure.band_open_interest if seen.measure else None,
-                spot=seen.spot, no_standard_contract=False)
-            run.spots[symbol] = seen.spot
-            if seen.has_expiry:
-                run.cboe[symbol] = seen
-        elif cboe["status"] in ("ok", "no-standard-contract"):
-            spot, band = cboe["spot"], cboe["bandOpenInterest"]
-            if band is not None and (isinstance(band, bool) or not isinstance(band, int)):
-                raise ValueError(f"{symbol}: bandOpenInterest {band!r} is no whole number")
-            run.facts[symbol] = spread_gate.FundFacts(
-                file_timestamp=utc(cboe["fileTimestamp"]), fetched_at=utc(cboe["fetchedAt"]),
-                session_expiry=date.fromisoformat(record["sessionExpiry"]), has_expiry=cboe["hasExpiry"] is True,
-                band_open_interest=band, spot=float(spot) if spot is not None else 0.0,
-                no_standard_contract=cboe["status"] == "no-standard-contract")
-            run.spots[symbol] = spot
-        if fund["candidate"] and yahoo["status"] in ("ok", "no-quotes"):
-            stored = json.loads((folder / "yahoo" / f"{symbol}.json").read_text(encoding="utf-8"))
-            utc(stored["fetchedAt"])  # null or another shape: the file cannot be read
-            seen = spread_gate.yahoo_observation(stored, run.run_id)
-            if seen is not None and stored["expiry"] == expiry.isoformat():
-                run.yahoo[symbol] = seen
+        if chain_source == "cboe":
+            if fund["candidate"]:
+                chain = json.loads(gzip.decompress((folder / "cboe" / f"{symbol}.json.gz").read_bytes()))
+                seen = spread_gate.cboe_observation(chain, symbol, expiry, run.run_id, utc(cboe["fetchedAt"]))
+                if isinstance(seen, liquidity.NoOptions):
+                    raise ValueError(f"the stored chain of the candidate {symbol} has no standard contract")
+                run.facts[symbol] = spread_gate.FundFacts(
+                    file_timestamp=seen.file_timestamp, fetched_at=seen.fetched_at, session_expiry=expiry,
+                    has_expiry=seen.has_expiry, band_open_interest=seen.measure.band_open_interest if seen.measure else None,
+                    spot=seen.spot, no_standard_contract=False, source="cboe")
+                run.spots[symbol] = seen.spot
+                if seen.has_expiry:
+                    run.cboe[symbol] = seen
+            elif cboe["status"] in ("ok", "no-standard-contract"):
+                spot, band = cboe["spot"], cboe["bandOpenInterest"]
+                if band is not None and (isinstance(band, bool) or not isinstance(band, int)):
+                    raise ValueError(f"{symbol}: bandOpenInterest {band!r} is no whole number")
+                run.facts[symbol] = spread_gate.FundFacts(
+                    file_timestamp=utc(cboe["fileTimestamp"]), fetched_at=utc(cboe["fetchedAt"]),
+                    session_expiry=date.fromisoformat(record["sessionExpiry"]), has_expiry=cboe["hasExpiry"] is True,
+                    band_open_interest=band, spot=float(spot) if spot is not None else 0.0,
+                    no_standard_contract=cboe["status"] == "no-standard-contract", source="cboe")
+                run.spots[symbol] = spot
+            if fund["candidate"] and yahoo["status"] in ("ok", "no-quotes"):
+                stored = json.loads((folder / "yahoo" / f"{symbol}.json").read_text(encoding="utf-8"))
+                utc(stored["fetchedAt"])  # null or another shape: the file cannot be read
+                seen = spread_gate.yahoo_observation(stored, run.run_id, symbol=symbol)
+                if seen is not None and stored["expiry"] == expiry.isoformat():
+                    run.yahoo[symbol] = seen
+        else:
+            if fund["candidate"]:
+                if yahoo["status"] not in ("ok", "no-quotes"):
+                    raise ValueError(f"{symbol}: Yahoo candidate has status {yahoo['status']!r}")
+                stored = json.loads((folder / "yahoo" / f"{symbol}.json").read_text(encoding="utf-8"))
+                fetched_at = utc(stored["fetchedAt"])
+                price_time = utc(stored["fundPriceTime"])
+                spot = _positive_spot(stored.get("fundPrice"), symbol)
+                std_contracts = spread_gate.yahoo_contracts(stored, symbol)
+                if not std_contracts:
+                    raise ValueError(f"the stored Yahoo chain of the candidate {symbol} has no standard contract")
+                has_expiry = stored["expiry"] == expiry.isoformat()
+                matching = [c for c in std_contracts if c.expiry == expiry] if has_expiry else []
+                if has_expiry and not matching:
+                    raise ValueError(f"the stored Yahoo chain of the candidate {symbol} has no {expiry} contract")
+                band_oi = (liquidity.expiry_measure(matching, spot, expiry).band_open_interest
+                           if has_expiry else None)
+                run.facts[symbol] = spread_gate.FundFacts(
+                    file_timestamp=price_time, fetched_at=fetched_at, session_expiry=expiry,
+                    has_expiry=has_expiry, band_open_interest=band_oi, spot=spot,
+                    no_standard_contract=False, source="yahoo")
+                run.spots[symbol] = spot
+                seen = spread_gate.yahoo_observation(stored, run.run_id, symbol=symbol)
+                if seen is not None and has_expiry:
+                    run.yahoo[symbol] = seen
+            elif yahoo["status"] in ("ok", "no-quotes", "no-expiry", "no-standard-contract"):
+                has_expiry = yahoo["hasExpiry"]
+                if not isinstance(has_expiry, bool):
+                    raise ValueError(f"{symbol}: hasExpiry {has_expiry!r} is no bool")
+                band = yahoo["bandOpenInterest"]
+                if band is not None and (isinstance(band, bool) or not isinstance(band, int) or band < 0):
+                    raise ValueError(f"{symbol}: bandOpenInterest {band!r} is no non-negative whole number")
+                raw_spot = yahoo["spot"]
+                spot = _positive_spot(raw_spot, symbol) if raw_spot is not None else 0.0
+                run.facts[symbol] = spread_gate.FundFacts(
+                    file_timestamp=utc(yahoo["fileTimestamp"]), fetched_at=utc(yahoo["fetchedAt"]),
+                    session_expiry=date.fromisoformat(record["sessionExpiry"]), has_expiry=has_expiry,
+                    band_open_interest=band, spot=spot,
+                    no_standard_contract=yahoo["status"] == "no-standard-contract", source="yahoo")
+                run.spots[symbol] = raw_spot
     return run
 
 
@@ -149,7 +201,8 @@ def read_store(store: Path, build_day: date) -> tuple[list[dict], list[Run]]:
     lookback = spread_gate.sessions_back(build_day, spread_gate.GATE_V2["sessionLookback"])
     listed, used = [], []
     for day, folder in run_folders(store, lookback[-1], build_day):
-        entry = {"runId": f"{folder.parent.name}/{folder.name}", "used": False, "skipReason": None, "complete": None}
+        entry = {"runId": f"{folder.parent.name}/{folder.name}", "used": False, "skipReason": None,
+                 "complete": None, "chainSource": None}
         listed.append(entry)
         if not (folder / "run.json").is_file():
             entry["skipReason"] = "no-run-json"
@@ -163,7 +216,12 @@ def read_store(store: Path, build_day: date) -> tuple[list[dict], list[Run]]:
         if schema != RUN_SCHEMA:
             entry["skipReason"] = "unknown-schema"
             continue
+        chain_source = record.get("chainSource", "cboe")
+        if chain_source not in CHAIN_SOURCES:
+            entry["skipReason"] = "unreadable"
+            continue
         entry["complete"] = record.get("complete") is True
+        entry["chainSource"] = chain_source
         if record.get("outsideSession") is not False:
             entry["skipReason"] = "outside-session"
         elif day not in lookback:
@@ -176,8 +234,8 @@ def read_store(store: Path, build_day: date) -> tuple[list[dict], list[Run]]:
                 entry["used"] = True
             except UNREADABLE:
                 entry["skipReason"] = "unreadable"
+                entry["chainSource"] = None
     return listed, used
-
 
 def read_entry(read: spread_gate.Read) -> dict:
     return {"runId": read.run_id, "source": read.source, "fetchedAt": utc_text(read.fetched_at),
@@ -205,7 +263,8 @@ def fund_sessions(symbol: str, runs: list[Run]) -> list[spread_gate.SessionResul
     days = sorted({run.day for run in runs if symbol in run.cboe or symbol in run.yahoo}, reverse=True)
     out = []
     for day in days:
-        seen = frozenset(run.facts[symbol].file_timestamp for run in runs if run.day < day and symbol in run.facts)
+        seen = frozenset(run.facts[symbol].file_timestamp for run in runs
+                         if run.day < day and symbol in run.facts and run.facts[symbol].source == "cboe")
         of_day = [run for run in runs if run.day == day]
         cboe_reads, yahoo_reads = spread_gate.counted_reads(
             day, [run.cboe[symbol] for run in of_day if symbol in run.cboe],
@@ -236,8 +295,7 @@ def facts_entry(symbol: str, run: Run | None) -> dict | None:
     facts = run.facts[symbol]
     return {"chainFileTimestamp": utc_text(facts.file_timestamp), "chainFetchedAt": utc_text(facts.fetched_at),
             "sessionExpiry": facts.session_expiry.isoformat(), "hasExpiry": facts.has_expiry,
-            "bandOpenInterest": facts.band_open_interest, "spot": run.spots[symbol]}
-
+            "bandOpenInterest": facts.band_open_interest, "spot": run.spots[symbol], "source": facts.source}
 
 def type_label(fund: dict, runs: list[Run], sessions: list[spread_gate.SessionResult], build_day: date,
                kind: str) -> dict:
@@ -265,9 +323,9 @@ def fund_entry(fund: dict, runs: list[Run], build_day: date) -> dict:
             "sessions": [session_entry(session) for session in sessions]}
 
 
-def counts_of(funds: list[dict]) -> dict:
+def counts_of(funds: list[dict], used_runs: list[Run] = ()) -> dict:
     """Per expiry type: the funds per label, the funds per reason and the funds in the cheap band; and the judged
-    sessions and the counted reads per source."""
+    sessions, counted reads and used runs per source."""
     by_type = {}
     for kind in spread_gate.EXPIRY_TYPES:
         labels = Counter(fund["typeLabels"][kind]["label"] for fund in funds)
@@ -284,9 +342,11 @@ def counts_of(funds: list[dict]) -> dict:
             counted[session["source"]] += len(session["reads"])
         if session["otherSource"] is not None:
             counted[session["otherSource"]["source"]] += session["otherSource"]["countedReads"]
+    used_by_source = Counter(run.chain_source for run in used_runs)
     return {"byType": by_type,
-            "judgedSessionsBySource": {source: judged[source] for source in ("cboe", "yahoo")},
-            "countedReadsBySource": {source: counted[source] for source in ("cboe", "yahoo")}}
+            "judgedSessionsBySource": {source: judged[source] for source in CHAIN_SOURCES},
+            "countedReadsBySource": {source: counted[source] for source in CHAIN_SOURCES},
+            "usedRunsByChainSource": {source: used_by_source[source] for source in CHAIN_SOURCES}}
 
 
 def build(store: Path, universe_path: Path, build_day: date, built_at: datetime) -> dict:
@@ -297,8 +357,7 @@ def build(store: Path, universe_path: Path, build_day: date, built_at: datetime)
     funds = [fund_entry(fund, runs, build_day) for fund in universe_funds]
     return {"schema": SCHEMA, "schemaRevision": SCHEMA_REVISION, "builtAt": utc_text(built_at),
             "buildDay": build_day.isoformat(), "gate": dict(spread_gate.GATE_V2), "universe": universe_fact,
-            "runs": listed, "counts": counts_of(funds), "funds": funds}
-
+            "runs": listed, "counts": counts_of(funds, runs), "funds": funds}
 
 def _cell(value) -> str:
     """A table cell: numbers without a trailing ".0", nothing for null."""
@@ -325,7 +384,8 @@ def markdown(document: dict) -> str:
              "the expiry type of its own trade day.", "", "## Runs", ""]
     lines += _table(["Run", "Used", "Skip reason", "Complete"],
                     [[run["runId"], run["used"], run["skipReason"], run["complete"]] for run in document["runs"]])
-    lines += ["## Counts", ""]
+    by_source = counts["usedRunsByChainSource"]
+    lines += [f"Used runs by chain source: cboe {by_source['cboe']}, yahoo {by_source['yahoo']}", "", "## Counts", ""]
     kinds = list(counts["byType"])
 
     def count_row(name: str, count_of) -> list:

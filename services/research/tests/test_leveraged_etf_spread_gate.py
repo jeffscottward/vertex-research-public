@@ -515,3 +515,61 @@ def test_stale_chain_and_no_standard_contract_come_from_the_newest_fact_of_any_t
     assert label(newest=stale) == ("fail", ["stale-chain"])
     no_standard = facts(file_timestamp=ny(BUILD_DAY, 12, 40), no_standard_contract=True, **weekly_newest)
     assert label(newest=no_standard) == ("fail", ["no-standard-contract"])
+
+
+def test_parse_occ_standard_adjusted_and_invalid():
+    assert liquidity.parse_occ("TQQQ261120C00050000") == ("TQQQ", date(2026, 11, 20), True, 50.0)
+    assert liquidity.parse_occ("SQQQ1261120P00041500") == ("SQQQ1", date(2026, 11, 20), False, 41.5)
+    assert liquidity.parse_occ("TQQQ260231C00050000") is None  # impossible calendar date
+    assert liquidity.parse_occ("not-an-occ") is None
+
+
+def test_yahoo_contracts_filters_standard_occ_and_validates_open_interest():
+    snapshot = {
+        "fetchedAt": "2026-11-16T15:45:01Z",
+        "expiry": "2026-11-20",
+        "fundPrice": 50.0,
+        "fundPriceTime": "2026-11-16T15:44:01Z",
+        "rows": [
+            {"contractSymbol": "SQQQ261120C00050000", "strike": 50.0, "call": True, "bid": 1.9, "ask": 2.1, "openInterest": 700},
+            {"contractSymbol": "SQQQ261120P00050000", "strike": 50.0, "call": False, "bid": 1.9, "ask": 2.1, "openInterest": 500},
+            # Split-adjusted root SQQQ1 must be excluded from both band OI and spreads (even with huge OI/wide quote).
+            {"contractSymbol": "SQQQ1261120C00050000", "strike": 50.0, "call": True, "bid": 0.1, "ask": 5.0, "openInterest": 9999},
+            {"contractSymbol": "SQQQ261120C00051000", "strike": 51.0, "call": True, "bid": 1.9, "ask": 2.1, "openInterest": None},
+        ],
+    }
+    contracts = gate.yahoo_contracts(snapshot, "SQQQ")
+    assert len(contracts) == 3
+    assert sum(c.open_interest for c in contracts) == 1200
+    obs = gate.yahoo_observation(snapshot, "2026-11-16/154501Z", symbol="SQQQ")
+    assert obs is not None and obs.measure.band_open_interest == 1200
+    assert obs.measure.two_sided_quotes == 3 and obs.measure.half_spread_pct == 5.0
+
+
+@pytest.mark.parametrize("bad_oi", [-1, True, 12.5, float("inf"), "100"])
+def test_yahoo_contracts_rejects_invalid_open_interest(bad_oi):
+    snapshot = {
+        "fetchedAt": "2026-11-16T15:45:01Z",
+        "expiry": "2026-11-20",
+        "rows": [{"contractSymbol": "AAA261120C00050000", "strike": 50.0, "call": True, "bid": 1.0, "ask": 1.2,
+                  "openInterest": bad_oi}],
+    }
+    with pytest.raises(ValueError):
+        gate.yahoo_contracts(snapshot, "AAA")
+
+
+def test_fund_facts_defaults_source_to_cboe_and_accepts_yahoo():
+    assert facts().source == "cboe"
+    assert facts(source="yahoo").source == "yahoo"
+
+
+def test_yahoo_contracts_legacy_snapshot_without_contract_symbol():
+    legacy = {
+        "fetchedAt": "2026-11-16T15:45:01Z",
+        "expiry": "2026-11-20",
+        "fundPrice": 50.0,
+        "fundPriceTime": "2026-11-16T15:44:01Z",
+        "rows": [{"strike": 50.0, "call": True, "bid": 1.9, "ask": 2.1}],
+    }
+    contracts = gate.yahoo_contracts(legacy, "AAA")
+    assert len(contracts) == 1 and contracts[0].open_interest == 0 and contracts[0].strike == 50.0
