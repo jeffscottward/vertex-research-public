@@ -1,16 +1,31 @@
 """Owner arm gate for every broker mutation made by the Nautilus node.
 
 The node runs all the time. It may submit, modify or cancel broker orders only
-while the owner has armed it. The arm state is one JSON file (default
-``data/ARMED``). The rules are:
+while a valid signed arm record exists. The record is the file ``arm/ARMED``
+(``nautilus-arm-record-v2``). Only the host arm signer
+(``/opt/vertex-ibkr-recovery/vertex_arm_signer.py``, root on the trading host)
+writes it; the directory is mounted read-only into the node, and nothing in
+the node can write a record. The rules are:
 
-* No file, an unreadable file or an invalid file means DISARMED.
+* The record must carry a valid Ed25519 signature of the host key
+  (``arm/arm-signing-public.pem``), checked with ``openssl``. A missing key or
+  a failing ``openssl`` means DISARMED (``arm_signature_unchecked``).
+* A record lives at most 7 days. After ``expires_at`` the node is close-only:
+  cancels and orders that close or reduce a position still pass; orders that
+  add risk are refused (``arm_record_expired``).
 * A record written for a different image version means DISARMED. After an
   image or code upgrade the owner must arm the node again.
-* An active kill switch file means DISARMED. The gate also deletes the arm
-  record when it sees the kill switch, so removing the kill switch never
-  re-arms the node; the owner must arm again.
+* Void marks: a record whose ``issued_at`` is at or before any of the three
+  marks (host, node, watchdog) is void. The node and the watchdog raise their
+  own mark while the kill switch exists, so removing the kill switch or
+  restoring an old record never re-arms the node. An unreadable mark means
+  DISARMED (``void_mark_unreadable``).
+* An active kill switch file means DISARMED.
 * Environment flags never arm the node.
+
+``status()`` writes no persistent state. ``observe()`` evaluates the same way
+and then raises the node void mark when needed; the node calls it at start, on
+the heartbeat, on ``/health`` and on every order check.
 
 ``place_order`` and ``cancel_order`` in this module are the only functions in
 the node that call the IBKR API ``placeOrder`` and ``cancelOrder`` methods. A
@@ -36,6 +51,8 @@ policy v3" below.
 from __future__ import annotations
 
 import argparse
+import base64
+import binascii
 import fcntl
 import hashlib
 import importlib.metadata
@@ -43,6 +60,9 @@ import json
 import math
 import os
 import re
+import shutil
+import stat
+import subprocess
 import sys
 import tempfile
 import threading
@@ -58,15 +78,37 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
-ARM_RECORD_SCHEMA = "nautilus-arm-record-v1"
+try:
+    from nautilus import arm_record_common as common
+except ImportError:  # loaded as a top-level module (tests, owner tools)
+    import arm_record_common as common  # type: ignore[no-redef]
+ARM_RECORD_SCHEMA = "nautilus-arm-record-v2"
 ARM_STATUS_SCHEMA = "nautilus-arm-status-v1"
 ARM_AUDIT_SCHEMA = "nautilus-arm-audit-v1"
+ARM_READ_SCHEMA = "vertex-exec-arm-read-v1"
+SIGNING_CONTEXT = b"vertex-nautilus-arm-record-v2\n"
+MAX_LIFETIME_SECONDS = 604800
+VERIFY_TIMEOUT_SECONDS = 1.0
+VERIFY_RETRY_SECONDS = 10.0
+RECORD_MAX_BYTES = 16384
+PAYLOAD_MAX_BYTES = 4096
+PUBLIC_KEY_MAX_BYTES = 4096
+NODE_MARK_LOCK_SECONDS = 0.5
+OPENSSL_SEARCH_PATH = "/usr/local/bin:/usr/bin:/bin"
+PAYLOAD_KEYS = frozenset(
+    ("armed_by", "audit_id", "expires_at", "image_version", "issued_at", "reason", "record_id")
+)
 
-DEFAULT_ARMED_PATH = "./data/nautilus/ARMED"
+DEFAULT_ARMED_PATH = "./arm/ARMED"
 DEFAULT_AUDIT_PATH = "./data/nautilus/arm-audit.jsonl"
-DEFAULT_KILL_SWITCH_PATH = "./data/KILL_SWITCH"
 
+# The node's own disarm accepts the older actor form; it never writes a record.
 ACTOR_RE = re.compile(r"[A-Za-z0-9_.@-]{1,64}")
+# The rules every layer that leads to a record applies (signer, bridge, gate).
+RECORD_ACTOR_RE = re.compile(r"[A-Za-z0-9_.@][A-Za-z0-9_.@-]{0,63}")
+IMAGE_VERSION_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._+:-]{0,63}")
+UUID4_RE = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}")
+KEY_ID_RE = re.compile(r"[0-9a-f]{16}")
 REASON_MIN = 10
 REASON_MAX = 280
 
@@ -76,6 +118,10 @@ DETAIL_INVALID_RECORD = "invalid_arm_record"
 DETAIL_VERSION_CHANGED = "image_version_changed"
 DETAIL_KILL_SWITCH = "kill_switch_active"
 DETAIL_NOT_CONFIGURED = "gate_not_configured"
+DETAIL_EXPIRED = "arm_record_expired"
+DETAIL_VOIDED = "arm_record_voided"
+DETAIL_VOID_MARK_UNREADABLE = "void_mark_unreadable"
+DETAIL_SIGNATURE_UNCHECKED = "arm_signature_unchecked"
 
 _CODE_SUFFIXES = (".py", ".lock", ".txt", ".yaml", ".whl")
 
@@ -188,6 +234,9 @@ def resolve_image_version(env: dict[str, str] | None = None) -> str:
     return f"{label}+{code_fingerprint()}{runtime_fingerprint()}"
 
 
+RISK_REDUCING_ALLOWANCES = (ALLOW_POSITION_CLOSE, ALLOW_SPREAD_CLOSE)
+
+
 @dataclass(frozen=True)
 class ArmStatus:
     armed: bool
@@ -195,6 +244,9 @@ class ArmStatus:
     image_version: str
     kill_switch_active: bool
     record: dict[str, Any] | None
+    # Valid record past its expires_at, no kill switch: cancels and closing or
+    # reducing orders still pass.
+    close_only: bool = False
 
     @property
     def state(self) -> str:
@@ -202,6 +254,7 @@ class ArmStatus:
 
     def as_dict(self) -> dict[str, Any]:
         record = self.record or {}
+        shown = self.armed or self.close_only
         return {
             "schema": ARM_STATUS_SCHEMA,
             "armed": self.armed,
@@ -209,26 +262,157 @@ class ArmStatus:
             "detail": self.detail,
             "image_version": self.image_version,
             "kill_switch_active": self.kill_switch_active,
-            "armed_at": record.get("armed_at") if self.armed else None,
-            "armed_by": record.get("armed_by") if self.armed else None,
+            "armed_at": record.get("issued_at") if shown else None,
+            "armed_by": record.get("armed_by") if shown else None,
+            "expires_at": record.get("expires_at") if shown else None,
+            "record_id": record.get("record_id") if shown else None,
+            "close_only": self.close_only,
             "record": dict(record) if self.record is not None else None,
             "order_policy": ORDER_POLICY,
         }
 
 
-def _valid_record(data: Any) -> bool:
-    if not isinstance(data, dict):
+@dataclass(frozen=True)
+class ArmRecord:
+    """A decoded ``nautilus-arm-record-v2`` envelope (signature not yet checked)."""
+
+    raw: bytes
+    key_id: str
+    payload: bytes
+    signature: bytes
+
+
+@dataclass(frozen=True)
+class _Evaluation:
+    record_detail: str
+    payload: dict[str, str] | None
+    expired: bool
+    kill_switch: bool
+    node_mark: int | None
+    node_mark_ok: bool
+    decoded_issued_at: int | None
+    decoded_image_version: str | None
+
+
+def decode_record(raw: bytes) -> ArmRecord | None:
+    """The envelope of an arm record file, or None when it breaks a rule."""
+
+    if not isinstance(raw, bytes) or len(raw) > RECORD_MAX_BYTES:
+        return None
+    try:
+        data = json.loads(raw)
+    except ValueError:
+        return None
+    if not isinstance(data, dict) or set(data) != {"key_id", "payload", "schema", "signature"}:
+        return None
+    if data["schema"] != ARM_RECORD_SCHEMA:
+        return None
+    key_id, payload, signature = data["key_id"], data["payload"], data["signature"]
+    if not isinstance(key_id, str) or not KEY_ID_RE.fullmatch(key_id):
+        return None
+    if not isinstance(payload, str) or not isinstance(signature, str):
+        return None
+    try:
+        payload_bytes = base64.b64decode(payload, validate=True)
+        signature_bytes = base64.b64decode(signature, validate=True)
+    except (binascii.Error, ValueError):
+        return None
+    if len(signature_bytes) != 64 or not 1 <= len(payload_bytes) <= PAYLOAD_MAX_BYTES:
+        return None
+    return ArmRecord(raw=raw, key_id=key_id, payload=payload_bytes, signature=signature_bytes)
+
+
+def _no_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"duplicate key {key}")
+        result[key] = value
+    return result
+
+
+def _valid_reason(value: str) -> bool:
+    return (
+        REASON_MIN <= len(value) <= REASON_MAX
+        and not any(ord(char) < 32 or ord(char) == 127 for char in value)
+        and value == value.strip()
+        and not value.startswith("-")
+    )
+
+
+def parse_payload(payload: bytes) -> dict[str, str] | None:
+    """The 7 payload fields when every field rule holds, else None."""
+
+    try:
+        data = json.loads(payload.decode("utf-8"), object_pairs_hook=_no_duplicate_keys)
+    except (UnicodeDecodeError, ValueError):
+        return None
+    if not isinstance(data, dict) or set(data) != PAYLOAD_KEYS:
+        return None
+    if not all(isinstance(value, str) for value in data.values()):
+        return None
+    if not (
+        UUID4_RE.fullmatch(data["record_id"])
+        and UUID4_RE.fullmatch(data["audit_id"])
+        and common.parse_utc(data["issued_at"]) is not None
+        and common.parse_utc(data["expires_at"]) is not None
+        and RECORD_ACTOR_RE.fullmatch(data["armed_by"])
+        and IMAGE_VERSION_RE.fullmatch(data["image_version"])
+        and _valid_reason(data["reason"])
+    ):
+        return None
+    return data
+
+
+def verify_signature(
+    openssl: str | None, public_key: bytes, message: bytes, signature: bytes, timeout: float
+) -> bool | None:
+    """Ed25519 check with ``openssl pkeyutl -verify -rawin``.
+
+    True or False for a clear answer; None when the tool is missing, times out
+    or answers unexpectedly. The message, signature and key go to 0600 files in
+    a private temporary directory (``-rawin`` cannot read the message from stdin).
+    """
+
+    if not openssl:
+        return None
+    try:
+        with tempfile.TemporaryDirectory(prefix="arm-verify-") as work:
+            paths = {}
+            for name, data in (("key", public_key), ("message", message), ("signature", signature)):
+                path = Path(work) / name
+                fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+                with os.fdopen(fd, "wb") as handle:
+                    handle.write(data)
+                paths[name] = str(path)
+            result = subprocess.run(
+                [openssl, "pkeyutl", "-verify", "-pubin", "-inkey", paths["key"], "-rawin",
+                 "-in", paths["message"], "-sigfile", paths["signature"]],
+                shell=False,
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                env={"PATH": OPENSSL_SEARCH_PATH, "LANG": "C.UTF-8"},
+                timeout=timeout,
+                check=False,
+            )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if result.returncode == 0 and b"Signature Verified Successfully" in result.stdout:
+        return True
+    if result.returncode == 1 and b"Signature Verification Failure" in result.stdout:
         return False
-    if data.get("schema") != ARM_RECORD_SCHEMA or data.get("armed") is not True:
-        return False
-    for key in ("armed_at", "armed_by", "reason", "image_version", "audit_id"):
-        if not isinstance(data.get(key), str) or not data[key]:
-            return False
-    return bool(ACTOR_RE.fullmatch(data["armed_by"]))
+    return None
+
+
+def _resolve_openssl() -> str | None:
+    return shutil.which("openssl", path=OPENSSL_SEARCH_PATH)
+
+
+_UNSET: Any = object()
 
 
 class ArmGate:
-    """Read the owner arm state from disk on every check."""
+    """Read and verify the signed arm record from disk on every check."""
 
     def __init__(
         self,
@@ -237,80 +421,215 @@ class ArmGate:
         *,
         kill_switch_path: str | Path | None = None,
         audit_path: str | Path | None = None,
+        public_key_path: str | Path | None = None,
+        host_void_path: str | Path | None = None,
+        node_void_path: str | Path | None = None,
+        watchdog_void_path: str | Path | None = None,
+        openssl: str | None = _UNSET,
+        verify_timeout: float = VERIFY_TIMEOUT_SECONDS,
+        clock: Callable[[], float] = time.time,
     ) -> None:
         if not image_version:
             raise ValueError("image_version is required")
         self.armed_path = Path(armed_path)
+        arm_dir = self.armed_path.parent
+        root = arm_dir.parent
         self.image_version = image_version
-        self.kill_switch_path = Path(kill_switch_path) if kill_switch_path else None
+        self.public_key_path = Path(public_key_path or arm_dir / "arm-signing-public.pem")
+        self.host_void_path = Path(host_void_path or arm_dir / "VOID_BEFORE")
+        self.node_void_path = Path(node_void_path or root / "arm-state" / "node" / "VOID_BEFORE")
+        self.watchdog_void_path = Path(
+            watchdog_void_path or root / "arm-state" / "watchdog" / "VOID_BEFORE"
+        )
+        self.kill_switch_path = Path(kill_switch_path or root / "data" / "KILL_SWITCH")
         self.audit_path = Path(audit_path) if audit_path else None
+        self.openssl = _resolve_openssl() if openssl is _UNSET else openssl
+        self.verify_timeout = verify_timeout
+        self.clock = clock
         self._lock = threading.Lock()
+        # Verification cache: key sha256(record bytes + NUL + public key bytes).
+        self._cache_key: bytes | None = None
+        self._cache_result: bool | None = None
+        self._fault_at: float | None = None
 
-    def _kill_switch_active(self) -> bool:
-        return bool(self.kill_switch_path and self.kill_switch_path.exists())
+    # -- evaluation ----------------------------------------------------------
 
-    def _read_record(self) -> tuple[dict[str, Any] | None, str]:
-        try:
-            with open(self.armed_path, encoding="utf-8") as handle:
-                raw = handle.read(65536)
-        except FileNotFoundError:
-            return None, DETAIL_NO_RECORD
-        except OSError:
-            return None, DETAIL_INVALID_RECORD
-        try:
-            data = json.loads(raw)
-        except ValueError:
-            return None, DETAIL_INVALID_RECORD
-        if not _valid_record(data):
-            return None, DETAIL_INVALID_RECORD
-        return data, DETAIL_ARMED
-
-    def _clear_record_for_kill_switch(self) -> None:
+    def _verified_signature(self, record: ArmRecord, public_key: bytes) -> bool | None:
+        key = hashlib.sha256(record.raw + b"\0" + public_key).digest()
         with self._lock:
-            try:
-                self.armed_path.unlink()
-            except FileNotFoundError:
-                return
-            except OSError:
-                return  # still DISARMED below; the watchdog retries the delete
-            try:
-                self._audit(
-                    {
-                        "event": "disarmed",
-                        "audit_id": str(uuid.uuid4()),
-                        "actor": "system",
-                        "reason": "kill switch active; the owner must arm again",
-                        "image_version": self.image_version,
-                    }
-                )
-            except OSError:
-                pass  # the record is gone; the audit line is best effort here
+            if self._cache_key == key:
+                if self._cache_result is not None:
+                    return self._cache_result
+                if self._fault_at is not None and self.clock() - self._fault_at < VERIFY_RETRY_SECONDS:
+                    return None
+        # openssl runs outside the lock; the lock guards only the cache.
+        result = verify_signature(
+            self.openssl,
+            public_key,
+            SIGNING_CONTEXT + record.payload,
+            record.signature,
+            self.verify_timeout,
+        )
+        with self._lock:
+            self._cache_key = key
+            self._cache_result = result
+            self._fault_at = self.clock() if result is None else None
+        return result
 
-    def status(self) -> ArmStatus:
-        kill_switch = self._kill_switch_active()
-        if kill_switch and self.armed_path.exists():
-            self._clear_record_for_kill_switch()
-        record, detail = self._read_record()
-        armed = record is not None
-        if armed and record is not None and record["image_version"] != self.image_version:
-            armed, detail = False, DETAIL_VERSION_CHANGED
-        if kill_switch:
-            armed, detail = False, DETAIL_KILL_SWITCH
+    def retry_verify_now(self) -> None:
+        """Forget a verification fault so the next check runs ``openssl`` again."""
+
+        with self._lock:
+            if self._cache_result is None:
+                self._cache_key = None
+                self._fault_at = None
+
+    def _record_checks(
+        self, now: int
+    ) -> tuple[str, dict[str, str] | None, dict[str, str] | None]:
+        """(record detail, verified payload, decoded payload) for checks 1-11."""
+
+        try:
+            with open(self.armed_path, "rb") as handle:
+                raw = handle.read(RECORD_MAX_BYTES + 1)
+        except (FileNotFoundError, NotADirectoryError):
+            return DETAIL_NO_RECORD, None, None
+        except OSError:
+            return DETAIL_INVALID_RECORD, None, None
+        record = decode_record(raw)
+        if record is None:
+            return DETAIL_INVALID_RECORD, None, None
+        decoded = parse_payload(record.payload)
+        try:
+            with open(self.public_key_path, "rb") as handle:
+                public_key = handle.read(PUBLIC_KEY_MAX_BYTES + 1)
+        except OSError:
+            return DETAIL_SIGNATURE_UNCHECKED, None, decoded
+        key_id = common.public_key_id(public_key) if len(public_key) <= PUBLIC_KEY_MAX_BYTES else None
+        if key_id is None:
+            return DETAIL_SIGNATURE_UNCHECKED, None, decoded
+        if record.key_id != key_id:
+            return DETAIL_INVALID_RECORD, None, decoded
+        verified = self._verified_signature(record, public_key)
+        if verified is None:
+            return DETAIL_SIGNATURE_UNCHECKED, None, decoded
+        if not verified or decoded is None:
+            return DETAIL_INVALID_RECORD, None, decoded
+        issued_at = common.parse_utc(decoded["issued_at"])
+        expires_at = common.parse_utc(decoded["expires_at"])
+        assert issued_at is not None and expires_at is not None  # parse_payload checked both
+        if not 0 < expires_at - issued_at <= MAX_LIFETIME_SECONDS or issued_at > now:
+            return DETAIL_INVALID_RECORD, decoded, decoded
+        if decoded["image_version"] != self.image_version:
+            return DETAIL_VERSION_CHANGED, decoded, decoded
+        try:
+            node_dir_st = os.lstat(self.node_void_path.parent)
+        except OSError:
+            return DETAIL_VOID_MARK_UNREADABLE, decoded, decoded
+        if (
+            not stat.S_ISDIR(node_dir_st.st_mode)
+            or node_dir_st.st_uid != os.geteuid()
+            or not os.access(self.node_void_path.parent, os.W_OK | os.X_OK)
+        ):
+            # The node could not raise its own mark under the kill switch.
+            return DETAIL_VOID_MARK_UNREADABLE, decoded, decoded
+        marks = []
+        for path in (self.host_void_path, self.node_void_path, self.watchdog_void_path):
+            value, readable = common.read_void_mark(path, now)
+            if not readable:
+                return DETAIL_VOID_MARK_UNREADABLE, decoded, decoded
+            if value is not None:
+                marks.append(value)
+        if marks and issued_at <= max(marks):
+            return DETAIL_VOIDED, decoded, decoded
+        return DETAIL_ARMED, decoded, decoded
+
+    def _evaluate(self, now: int) -> _Evaluation:
+        detail, verified, decoded = self._record_checks(now)
+        node_mark, node_mark_ok = common.read_void_mark(self.node_void_path, now)
+        expired = False
+        if detail == DETAIL_ARMED and verified is not None:
+            expires_at = common.parse_utc(verified["expires_at"])
+            expired = expires_at is not None and now >= expires_at
+        return _Evaluation(
+            record_detail=detail,
+            payload=verified,
+            expired=expired,
+            kill_switch=common.kill_switch_present(self.kill_switch_path),
+            node_mark=node_mark,
+            node_mark_ok=node_mark_ok,
+            decoded_issued_at=common.parse_utc(decoded["issued_at"]) if decoded else None,
+            decoded_image_version=decoded["image_version"] if decoded else None,
+        )
+
+    def _status_of(self, evaluation: _Evaluation) -> ArmStatus:
+        valid = evaluation.record_detail == DETAIL_ARMED
+        kill = evaluation.kill_switch
+        armed = valid and not evaluation.expired and not kill
+        close_only = valid and evaluation.expired and not kill
+        if kill:
+            detail = DETAIL_KILL_SWITCH
+        elif valid and evaluation.expired:
+            detail = DETAIL_EXPIRED
+        else:
+            detail = evaluation.record_detail
         return ArmStatus(
             armed=armed,
             detail=detail,
             image_version=self.image_version,
-            kill_switch_active=kill_switch,
-            record=record,
+            kill_switch_active=kill,
+            record=evaluation.payload,
+            close_only=close_only,
         )
 
-    def require_armed(self, action: str, source: str) -> ArmStatus:
-        status = self.status()
-        if not status.armed:
-            raise DisarmedError(
-                f"node is disarmed ({status.detail}); refused {action} from {source}"
-            )
-        return status
+    def status(self) -> ArmStatus:
+        """The arm state. Writes no persistent state."""
+
+        return self._status_of(self._evaluate(int(self.clock())))
+
+    def observe(self) -> ArmStatus:
+        """``status()``, then raise the node void mark when the record must stay void.
+
+        The mark only voids, so the returned status (from before the write) is
+        never more armed than the state after it.
+        """
+
+        now = int(self.clock())
+        evaluation = self._evaluate(now)
+        try:
+            if not evaluation.node_mark_ok:
+                # A parseable mark ahead of the clock stays (a mark never moves
+                # earlier); the gate reads it as unreadable and stays disarmed.
+                if common.raise_void_mark(
+                    self.node_void_path, now, lock_timeout=NODE_MARK_LOCK_SECONDS
+                ):
+                    self._audit_best_effort(
+                        {"event": "void_mark_repaired", "void_before": common.format_utc(now)}
+                    )
+            elif evaluation.decoded_issued_at is not None and (
+                evaluation.kill_switch or evaluation.decoded_image_version != self.image_version
+            ) and (evaluation.node_mark is None or evaluation.node_mark < evaluation.decoded_issued_at):
+                common.raise_void_mark(
+                    self.node_void_path, now, lock_timeout=NODE_MARK_LOCK_SECONDS
+                )
+                reason = DETAIL_KILL_SWITCH if evaluation.kill_switch else DETAIL_VERSION_CHANGED
+                self._audit_best_effort(
+                    {
+                        "event": "arm_voided",
+                        "reason": reason,
+                        "record_id": (evaluation.payload or {}).get("record_id"),
+                        "void_before": common.format_utc(now),
+                    }
+                )
+        except OSError as exc:
+            self._audit_best_effort({"event": "void_mark_write_failed", "detail": type(exc).__name__})
+        return self._status_of(evaluation)
+
+    def require_armed(self, action: str, source: str, *, allow_expired: bool = False) -> ArmStatus:
+        status = self.observe()
+        if status.armed or (allow_expired and status.close_only):
+            return status
+        raise DisarmedError(f"node is disarmed ({status.detail}); refused {action} from {source}")
 
     # -- owner actions -------------------------------------------------------
 
@@ -327,6 +646,20 @@ class ArmGate:
             handle.write(line + "\n")
             handle.flush()
             os.fsync(handle.fileno())
+
+    def _audit_best_effort(self, event: dict[str, Any]) -> None:
+        try:
+            with self._lock:
+                self._audit(
+                    {
+                        "audit_id": str(uuid.uuid4()),
+                        "actor": "system",
+                        "image_version": self.image_version,
+                        **event,
+                    }
+                )
+        except OSError:
+            pass
 
     def audit_order_refusal(self, event: dict[str, Any]) -> None:
         """Append an ``order_refused`` line. Best effort: the refusal stands if the write fails."""
@@ -346,100 +679,32 @@ class ArmGate:
         except OSError:
             pass
 
-    def _write_record(self, record: dict[str, Any]) -> None:
-        self.armed_path.parent.mkdir(parents=True, exist_ok=True)
-        fd, temporary = tempfile.mkstemp(
-            prefix=f".{self.armed_path.name}.", dir=self.armed_path.parent
-        )
-        try:
-            with os.fdopen(fd, "w", encoding="utf-8") as handle:
-                json.dump(record, handle, sort_keys=True)
-                handle.write("\n")
-                handle.flush()
-                os.fsync(handle.fileno())
-            os.replace(temporary, self.armed_path)
-        except BaseException:
-            Path(temporary).unlink(missing_ok=True)
-            raise
-
-    def arm(self, *, actor: str, reason: str, confirm_image_version: str) -> tuple[ArmStatus, str]:
-        audit_id = str(uuid.uuid4())
-        reason = (reason or "").strip()
-        with self._lock:
-            refusal: ArmRequestError | None = None
-            if not isinstance(actor, str) or not ACTOR_RE.fullmatch(actor):
-                refusal = ArmRequestError("invalid_actor", "actor must match ^[A-Za-z0-9_.@-]{1,64}$")
-            elif (
-                len(reason) < REASON_MIN
-                or len(reason) > REASON_MAX
-                or any(ord(char) < 32 for char in reason)
-            ):
-                refusal = ArmRequestError(
-                    "invalid_reason",
-                    f"reason must be one line of {REASON_MIN}..{REASON_MAX} characters",
-                )
-            elif confirm_image_version != self.image_version:
-                refusal = ArmRequestError(
-                    "version_mismatch",
-                    "confirmed image version does not match the running image version",
-                )
-            elif self._kill_switch_active():
-                refusal = ArmRequestError("kill_switch_active", "remove the kill switch first")
-            if refusal is not None:
-                self._audit(
-                    {
-                        "event": "arm_refused",
-                        "audit_id": audit_id,
-                        "actor": actor if isinstance(actor, str) else "",
-                        "error": refusal.code,
-                        "image_version": self.image_version,
-                    }
-                )
-                raise refusal
-            record = {
-                "schema": ARM_RECORD_SCHEMA,
-                "armed": True,
-                "armed_at": utc_now(),
-                "armed_by": actor,
-                "reason": reason,
-                "image_version": self.image_version,
-                "audit_id": audit_id,
-            }
-            self._audit(
-                {
-                    "event": "armed",
-                    "audit_id": audit_id,
-                    "actor": actor,
-                    "reason": reason,
-                    "image_version": self.image_version,
-                }
-            )
-            try:
-                self._write_record(record)
-            except OSError as exc:
-                raise ArmRequestError("write_failed", type(exc).__name__) from exc
-            if self._kill_switch_active():
-                # The kill switch appeared while arming: the record must not survive it.
-                self.armed_path.unlink(missing_ok=True)
-                raise ArmRequestError("kill_switch_active", "remove the kill switch first")
-        return self.status(), audit_id
-
     def disarm(self, *, actor: str, reason: str = "") -> tuple[ArmStatus, str]:
+        """Raise the node void mark to now: every record issued so far is void.
+
+        Needs no key and no host signer. The record file stays (read-only for
+        the node); the status then reads ``arm_record_voided`` or ``no_arm_record``.
+        """
+
         audit_id = str(uuid.uuid4())
         if not isinstance(actor, str) or not ACTOR_RE.fullmatch(actor):
             raise ArmRequestError("invalid_actor", "actor must match ^[A-Za-z0-9_.@-]{1,64}$")
         reason = " ".join((reason or "").split())[:REASON_MAX]
+        now = int(self.clock())
+        try:
+            common.raise_void_mark(
+                self.node_void_path, now, lock_timeout=NODE_MARK_LOCK_SECONDS
+            )
+        except OSError as exc:
+            raise ArmRequestError("write_failed", type(exc).__name__) from exc
         with self._lock:
-            try:
-                self.armed_path.unlink(missing_ok=True)
-            except OSError as exc:
-                raise ArmRequestError("write_failed", type(exc).__name__) from exc
             self._audit(
                 {
                     "event": "disarmed",
                     "audit_id": audit_id,
                     "actor": actor,
                     "reason": reason,
+                    "void_before": common.format_utc(now),
                     "image_version": self.image_version,
                 }
             )
@@ -463,49 +728,62 @@ def current() -> ArmGate | None:
         return _gate
 
 
-def gate_from_env(env: dict[str, str] | None = None) -> ArmGate:
+def gate_from_env(env: Mapping[str, str] | None = None) -> ArmGate:
+    """The gate for this process; unset key, mark and kill-switch paths derive from the arm directory."""
+
     source = os.environ if env is None else env
     return ArmGate(
         source.get("NAUTILUS_ARMED_PATH") or DEFAULT_ARMED_PATH,
         resolve_image_version(dict(source)),
-        kill_switch_path=source.get("KILL_SWITCH_PATH") or DEFAULT_KILL_SWITCH_PATH,
+        kill_switch_path=source.get("KILL_SWITCH_PATH") or None,
         audit_path=source.get("NAUTILUS_ARM_AUDIT_PATH") or DEFAULT_AUDIT_PATH,
+        public_key_path=source.get("NAUTILUS_ARM_PUBLIC_KEY_PATH") or None,
+        host_void_path=source.get("NAUTILUS_ARM_HOST_VOID_PATH") or None,
+        node_void_path=source.get("NAUTILUS_ARM_NODE_VOID_PATH") or None,
+        watchdog_void_path=source.get("NAUTILUS_ARM_WATCHDOG_VOID_PATH") or None,
     )
 
 
-def invalidate_stale_record(gate: ArmGate) -> bool:
-    """Delete an arm record written for another image version.
-
-    Run once at node start. Without it, a rollback to the earlier image would
-    find its old record valid again and start ARMED without the owner.
-    """
-
-    if gate.status().detail != DETAIL_VERSION_CHANGED:
-        return False
-    gate.disarm(actor="system", reason="image version changed; the owner must arm again")
-    return True
+def _not_configured() -> ArmStatus:
+    return ArmStatus(
+        armed=False,
+        detail=DETAIL_NOT_CONFIGURED,
+        image_version="",
+        kill_switch_active=False,
+        record=None,
+    )
 
 
 def current_status() -> ArmStatus:
     gate = current()
-    if gate is None:
-        return ArmStatus(
-            armed=False,
-            detail=DETAIL_NOT_CONFIGURED,
-            image_version="",
-            kill_switch_active=False,
-            record=None,
-        )
-    return gate.status()
+    return _not_configured() if gate is None else gate.status()
 
 
-def require_armed(action: str, source: str) -> ArmStatus:
+def current_observe() -> ArmStatus:
+    gate = current()
+    return _not_configured() if gate is None else gate.observe()
+
+
+def require_armed(action: str, source: str, *, allow_expired: bool = False) -> ArmStatus:
     gate = current()
     if gate is None:
         raise DisarmedError(
             f"node is disarmed ({DETAIL_NOT_CONFIGURED}); refused {action} from {source}"
         )
-    return gate.require_armed(action, source)
+    return gate.require_armed(action, source, allow_expired=allow_expired)
+
+
+def arm_read(env: Mapping[str, str] | None = None) -> dict[str, Any]:
+    """Read-only arm state for the restart probe (``python -m nautilus.arm_gate arm-read``)."""
+
+    status = gate_from_env(env).status().as_dict()
+    return {
+        "schema": ARM_READ_SCHEMA,
+        "armed": status["armed"],
+        "kill_switch_active": status["kill_switch_active"],
+        "detail": status["detail"],
+        "expires_at": status["expires_at"],
+    }
 
 
 # -- order policy: options only, risk always defined, max loss <= 2% NLV ------
@@ -2758,6 +3036,10 @@ def check_order_policy(
         ).allowance
 
 
+def _may_transmit(status: ArmStatus, allowance: str) -> bool:
+    return status.armed or (status.close_only and allowance in RISK_REDUCING_ALLOWANCES)
+
+
 def preview_order(
     contract: Any,
     order: Any,
@@ -2774,8 +3056,9 @@ def preview_order(
     Calls no IBKR API and writes no reservation or ledger entry.
     ``transmit_refusal`` is the named reason the order would not be sent: the
     policy refusal code, or ``engine_disarmed`` when the policy accepts and
-    the node is not armed. Reading the arm state is the same read as
-    ``arm_cli status``: with an active kill switch it clears the arm record.
+    the node is not armed. Reading the arm state is the same pure read as
+    ``arm_cli status``. A close-only node (expired arm record) would transmit
+    only a close or reduction.
     """
 
     arm = current_status() if status is None else status
@@ -2812,8 +3095,10 @@ def preview_order(
         "allowance": decision.allowance,
         "max_loss_usd": None if decision.max_loss is None else _usd(decision.max_loss),
         "notes": list(decision.notes),
-        "would_transmit": arm.armed,
-        "transmit_refusal": None if arm.armed else DisarmedError.code,
+        "would_transmit": _may_transmit(arm, decision.allowance),
+        "transmit_refusal": None
+        if _may_transmit(arm, decision.allowance)
+        else DisarmedError.code,
     }
 
 
@@ -2894,7 +3179,7 @@ def place_order(
     comboLeg (see "order policy v3"). A spread is always one BAG order.
     """
 
-    require_armed("placeOrder", source)
+    require_armed("placeOrder", source, allow_expired=True)
     with _policy_lock:
         try:
             _require_connected(client)
@@ -2908,7 +3193,7 @@ def place_order(
             with _reservations_lock(_reservations_path()):
                 # The lock wait can take seconds: a disarm or kill switch in it wins.
                 status = current_status()
-                if not status.armed:
+                if not status.armed and not status.close_only:
                     raise OrderPolicyError("disarmed", f"node is disarmed ({status.detail})")
                 decision = _evaluate_order(
                     contract,
@@ -2918,6 +3203,9 @@ def place_order(
                     legs=legs,
                     legs_qualified=qualified,
                 )
+                # Past expires_at only cancels and closing or reducing orders pass.
+                if status.close_only and decision.allowance not in RISK_REDUCING_ALLOWANCES:
+                    raise OrderPolicyError("disarmed", f"node is disarmed ({DETAIL_EXPIRED})")
                 # Reserve first: if placeOrder raises after sending, the close still counts.
                 try:
                     _record_placement(
@@ -2952,7 +3240,7 @@ def cancel_order(client: Any, order_id: int, *, source: str) -> None:
     callbacks; a final status lets a new close replace the reservation.
     """
 
-    require_armed("cancelOrder", source)
+    require_armed("cancelOrder", source, allow_expired=True)
     with _policy_lock:
         _observe_order_status(client)
     try:
@@ -3180,6 +3468,7 @@ def main(argv: list[str] | None = None, env: Mapping[str, str] | None = None) ->
         "release-open-risk", help="release one working opening order (owner action)"
     )
     sub.add_parser("preview", help="dry transmit path for a JSON order on stdin (sends nothing)")
+    sub.add_parser("arm-read", help="read-only arm state for the restart probe")
     for command in (release, release_open):
         command.add_argument("--key", required=True)
         command.add_argument("--by", required=True)
@@ -3198,6 +3487,8 @@ def main(argv: list[str] | None = None, env: Mapping[str, str] | None = None) ->
             payload = open_risk_report(env)
         elif args.command == "release-open-risk":
             payload = release_open_risk(args.key, actor=args.by, reason=args.reason, env=env)
+        elif args.command == "arm-read":
+            payload = arm_read(env)
         else:
             try:
                 spec = json.loads(sys.stdin.read(RESERVATIONS_MAX_BYTES))

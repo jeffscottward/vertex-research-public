@@ -35,7 +35,9 @@ count and notional are not used. Test status: the same synthetic rows gave the
 same buckets and scores as the upstream code at the commit above (differential
 run, 2026-11-15). First real-row run: Polymarket fills and resolutions from
 public Polygon logs, read through providers.prediction_market_parquet
-(docs/vertex-rebuild/prediction-market-onchain-sample.md, Results). Kalshi has no real-row run.
+(docs/vertex-rebuild/prediction-market-onchain-sample.md, Results). Read-only Kalshi REST v2
+capture and row normalization live in ``providers.kalshi`` behind ``Transport``, ``RightsPort``
+and ``RateBudget`` (default disabled; no live Kalshi real-row run until explicit rights grant).
 """
 from __future__ import annotations
 

@@ -125,7 +125,12 @@ describe("exec-node compose file", () => {
       )
     ).toEqual({
       "ib-gateway": [],
-      "nautilus-trader": ["${VERTEX_QUANT_HOST_ROOT:-.}/data:/app/data"],
+      "nautilus-trader": [
+        "${VERTEX_QUANT_HOST_ROOT:-.}/data:/app/data",
+        "${VERTEX_QUANT_HOST_ROOT:-.}/arm:/app/arm:ro",
+        "${VERTEX_QUANT_HOST_ROOT:-.}/arm-state/node:/app/arm-state/node",
+        "${VERTEX_QUANT_HOST_ROOT:-.}/arm-state/watchdog:/app/arm-state/watchdog:ro",
+      ],
       netdata: [
         "${VERTEX_QUANT_HOST_ROOT:-.}/data/netdata/config:/etc/netdata",
         "${VERTEX_QUANT_HOST_ROOT:-.}/data/netdata/lib:/var/lib/netdata",
@@ -141,8 +146,42 @@ describe("exec-node compose file", () => {
       watchdog: [
         "${VERTEX_QUANT_HOST_ROOT:-.}/data:/app/data",
         "${VERTEX_QUANT_HOST_ROOT:-.}/watchdog:/app/watchdog:ro",
+        "${VERTEX_QUANT_HOST_ROOT:-.}/arm-state/watchdog:/app/arm-state/watchdog",
       ],
     });
+  });
+
+  it("mounts the arm directory read-only into the node only", () => {
+    const armBinds = services.flatMap(([name, service]) =>
+      (service.volumes ?? [])
+        .filter((volume) => /\/arm(?:-state)?(?:\/|:)/u.test(volume))
+        .map((volume) => [name, volume] as const)
+    );
+    expect(armBinds).toEqual([
+      ["nautilus-trader", "${VERTEX_QUANT_HOST_ROOT:-.}/arm:/app/arm:ro"],
+      [
+        "nautilus-trader",
+        "${VERTEX_QUANT_HOST_ROOT:-.}/arm-state/node:/app/arm-state/node",
+      ],
+      [
+        "nautilus-trader",
+        "${VERTEX_QUANT_HOST_ROOT:-.}/arm-state/watchdog:/app/arm-state/watchdog:ro",
+      ],
+      [
+        "watchdog",
+        "${VERTEX_QUANT_HOST_ROOT:-.}/arm-state/watchdog:/app/arm-state/watchdog",
+      ],
+    ]);
+    const node = base.services["nautilus-trader"]?.environment;
+    expect(node?.["NAUTILUS_ARMED_PATH"]).toBe("/app/arm/ARMED");
+    expect(node?.["NAUTILUS_ARM_PUBLIC_KEY_PATH"]).toBe(
+      "/app/arm/arm-signing-public.pem"
+    );
+    expect(
+      base.services["watchdog"]?.environment?.[
+        "NAUTILUS_ARM_WATCHDOG_VOID_PATH"
+      ]
+    ).toBe("/app/arm-state/watchdog/VOID_BEFORE");
   });
 
   it.each(["nautilus-trader", "watchdog"])(

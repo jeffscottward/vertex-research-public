@@ -39,6 +39,12 @@ const ORDER_BRIDGE_CLIENT_IDS: ReadonlySet<number> = new Set([211]);
 const inNautilus = (args: string): string =>
   `docker exec ${NAUTILUS_CONTAINER} ${args}`;
 
+// The arm read of a node image from before the signed arm record (no `arm_gate arm-read`). It runs
+// only when `arm-read` fails; on a current image it fails too (`_read_record` is gone), so the check
+// is blocked. Remove LEGACY_ARM_READ once the signed arm record runs on the trading host.
+const LEGACY_ARM_READ =
+  'python -c \'import json;from nautilus.arm_gate import gate_from_env;g=gate_from_env();r,d=g._read_record();k=g._kill_switch_active();print(json.dumps({"schema":"vertex-exec-arm-read-v1","armed":r is not None and not k,"kill_switch_active":k}))\'';
+
 export const PROBES = {
   bridgeConnections: "ss -Htn state established '( sport = :3470 )'",
   // vertex-portfolio reads the token from its own env file; the token never leaves QuantVPS.
@@ -51,11 +57,9 @@ export const PROBES = {
   nautilusReservations: inNautilus(
     "python -m nautilus.arm_gate reservations --json"
   ),
-  // A pure read of the arm record and the kill switch. `arm_cli status` is not used: with the kill
-  // switch on it deletes the arm record (arm_gate.py ArmGate.status).
-  nautilusState: inNautilus(
-    'python -c \'import json;from nautilus.arm_gate import gate_from_env;g=gate_from_env();r,d=g._read_record();k=g._kill_switch_active();print(json.dumps({"schema":"vertex-exec-arm-read-v1","armed":r is not None and not k,"kill_switch_active":k}))\''
-  ),
+  // A pure read of the signed arm record, the void marks and the kill switch (`arm_gate arm-read`
+  // calls the gate's status() and writes nothing), with the legacy read as fallback.
+  nautilusState: `${inNautilus("python -m nautilus.arm_gate arm-read --json")} 2>/dev/null || ${inNautilus(LEGACY_ARM_READ)}`,
   // One line "<orderRef> <pending|unknown|recent>" per Vertex order ref of the last 7 days whose last
   // row (packages/db/src/server/order-intents.ts; on a time tie the intent row counts as last) is an
   // intent without outcome, an unknown or unrecognised outcome, or any row of the last 120 s: a
