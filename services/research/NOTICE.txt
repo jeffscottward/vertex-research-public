@@ -61,3 +61,10 @@ analytics/ml4t_backend.py, pinned with their wheel dependency closure in
 requirements-ml4t-linux-py312.lock (extra "ml4t"). No empyrical-reloaded or
 alphalens-reloaded code is copied, vendored or modified into this package.
 Preserve their installed distribution NOTICE and LICENSE files when installed.
+
+hftbacktest (MIT) is an optional, separately installed dependency of the
+offline fill-model adapter backtesting/hftbacktest_backend.py, pinned at 2.4.4
+with its dependency closure in requirements-hftbacktest-linux-py312.lock (extra
+"hftbacktest"). No hftbacktest code is copied, vendored, modified or relinked
+into this package, and no live connector is imported or wired. Preserve its
+installed distribution notices.
