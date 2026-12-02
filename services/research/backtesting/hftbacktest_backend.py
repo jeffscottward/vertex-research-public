@@ -456,7 +456,7 @@ class HftBacktestSimulationEngine:
         l2_matches = [
             (idx, ds)
             for idx, ds in enumerate(plan.request.datasets)
-            if ds.content_format == L2_FEED_FORMAT and ds.content_bytes is not None
+            if ds.content_format == L2_FEED_FORMAT
         ]
         if not l2_matches:
             raise L2DataGapError(
@@ -469,32 +469,42 @@ class HftBacktestSimulationEngine:
                 reasons=("l2_multiple_feeds_unsupported",),
             )
         l2_index, ds = l2_matches[0]
-        l2_bytes = ds.content_bytes
-        if l2_bytes is None:
+        if ds.content_bytes is None:
             raise L2DataGapError(
                 f"expected exactly one {L2_FEED_FORMAT} dataset with content_bytes",
                 reasons=("l2_feed_missing",),
             )
-        matched_manifest = plan.datasets[l2_index].decode()
-        l2_content_digest = hashlib.sha256(l2_bytes).hexdigest()
-        if matched_manifest.get("contentHash") != l2_content_digest:
-            raise ValueError("matched L2 dataset manifest contentHash does not match content_bytes")
-        matched_sources = matched_manifest.get("sources")
-        if not isinstance(matched_sources, list) or not matched_sources:
-            raise ValueError("matched L2 dataset manifest has no sources")
-        matched_source = matched_sources[0]
 
-        feed = L2Feed.from_canonical_bytes(l2_bytes)
-        content_digests = tuple(
-            hashlib.sha256(item.content_bytes).hexdigest()
-            for item in plan.request.datasets
-            if item.content_bytes is not None
-        )
-        total_input_bytes = sum(
-            len(item.content_bytes)
-            for item in plan.request.datasets
-            if item.content_bytes is not None
-        )
+        digests_list: list[str] = []
+        total_input_bytes = 0
+        decoded_manifests: list[dict[str, Any]] = []
+        for idx, (item, artifact) in enumerate(zip(plan.request.datasets, plan.datasets, strict=True)):
+            if item.content_bytes is None:
+                raise ValueError(f"dataset at index {idx} is missing content_bytes")
+            manifest = artifact.decode()
+            if not isinstance(manifest, dict):
+                raise ValueError(f"dataset manifest at index {idx} must be a JSON object")
+            digest = hashlib.sha256(item.content_bytes).hexdigest()
+            if manifest.get("contentHash") != digest:
+                raise ValueError(f"dataset manifest contentHash at index {idx} does not match content_bytes")
+            digests_list.append(digest)
+            total_input_bytes += len(item.content_bytes)
+            decoded_manifests.append(manifest)
+
+        matched_manifest = decoded_manifests[l2_index]
+        matched_sources = matched_manifest.get("sources")
+        if not isinstance(matched_sources, list) or not matched_sources or not isinstance(matched_sources[0], dict):
+            raise ValueError("matched L2 dataset manifest has no valid source identity")
+        matched_source = matched_sources[0]
+        snapshot_id = matched_source.get("snapshotId")
+        if not isinstance(snapshot_id, str) or not snapshot_id:
+            raise ValueError("matched L2 dataset source identity is missing snapshotId")
+        rights_policy_id = matched_manifest.get("entitlementPolicyId")
+        if not isinstance(rights_policy_id, str) or not rights_policy_id:
+            raise ValueError("matched L2 dataset manifest is missing entitlementPolicyId")
+
+        feed = L2Feed.from_canonical_bytes(ds.content_bytes)
+        content_digests = tuple(digests_list)
 
         t_wall_0 = time.monotonic()
         t_cpu_0 = time.process_time()
@@ -567,7 +577,7 @@ class HftBacktestSimulationEngine:
             "schemaVersion": "1.0.0",
             "evidenceId": isolation_evidence_id,
             "collectionId": "hftbacktest-fill-simulation",
-            "snapshotId": matched_source["snapshotId"],
+            "snapshotId": snapshot_id,
             "sourceType": "derived-analysis",
             "sourceUri": f"vertex://research/hftbacktest/{plan.lineage.digest}",
             "sourceIdentity": matched_source,
@@ -580,7 +590,7 @@ class HftBacktestSimulationEngine:
             "method": f"{ENGINE_ID} ({report.queue_model})",
             "limitations": limitations,
             "acceptanceStatus": "unreviewed",
-            "rightsPolicyId": matched_manifest["entitlementPolicyId"],
+            "rightsPolicyId": rights_policy_id,
             "untrustedContent": False,
         }
         evidence_bytes = capture_json(

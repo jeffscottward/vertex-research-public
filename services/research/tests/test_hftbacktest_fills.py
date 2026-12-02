@@ -909,13 +909,57 @@ def test_hftbacktest_simulation_engine_multi_dataset_matched_index():
         engine.simulate(SimulationRequest(no_l2_plan))
     assert exc_none.value.reasons == ("l2_feed_missing",)
 
-    # Empty sources list in matched dataset manifest fails closed
-    empty_sources_ds = {**l2_dataset, "sources": []}
-    auth.allow("DatasetManifest", empty_sources_ds)
-    empty_sources_artifact = boundary.public("DatasetManifest", empty_sources_ds)
-    empty_sources_plan = replace(plan, datasets=(empty_sources_artifact,))
-    with pytest.raises(ValueError, match="sources"):
-        engine.simulate(SimulationRequest(empty_sources_plan))
+    # Non-L2 dataset with missing content_bytes fails closed instead of silently dropping digest
+    missing_aux_input = DatasetInput(codec.encode(aux_dataset), None, "aux.context.v1", 1)
+    missing_aux_plan = replace(
+        plan,
+        request=replace(plan.request, datasets=(missing_aux_input, l2_input)),
+        datasets=(aux_artifact, l2_artifact),
+    )
+    with pytest.raises(ValueError, match="missing content_bytes"):
+        engine.simulate(SimulationRequest(missing_aux_plan))
+
+    # Auxiliary dataset contentHash mismatch fails closed too (every dataset index verified)
+    bad_aux_dataset = {**aux_dataset, "contentHash": "0" * 64}
+    auth.allow("DatasetManifest", bad_aux_dataset)
+    bad_aux_artifact = boundary.public("DatasetManifest", bad_aux_dataset)
+    bad_aux_plan = replace(plan, request=multi_req, datasets=(bad_aux_artifact, l2_artifact))
+    with pytest.raises(ValueError, match="contentHash"):
+        engine.simulate(SimulationRequest(bad_aux_plan))
+
+    # Duplicate L2 datasets where one has content_bytes=None still fails closed as multiple feeds
+    none_l2_input = DatasetInput(codec.encode(l2_dataset), None, L2_FEED_FORMAT, len(feed.events))
+    mixed_dup_l2_plan = replace(
+        plan,
+        request=replace(plan.request, datasets=(none_l2_input, l2_input)),
+        datasets=(l2_artifact, l2_artifact),
+    )
+    with pytest.raises(L2DataGapError) as exc_mixed_dup:
+        engine.simulate(SimulationRequest(mixed_dup_l2_plan))
+    assert exc_mixed_dup.value.reasons == ("l2_multiple_feeds_unsupported",)
+
+    # Single L2 dataset with content_bytes=None fails closed with l2_feed_missing
+    none_only_l2_plan = replace(
+        plan,
+        request=replace(plan.request, datasets=(none_l2_input,)),
+        datasets=(l2_artifact,),
+    )
+    with pytest.raises(L2DataGapError) as exc_none_l2:
+        engine.simulate(SimulationRequest(none_only_l2_plan))
+    assert exc_none_l2.value.reasons == ("l2_feed_missing",)
+
+    # Malformed matched manifest (empty sources, non-dict source, missing snapshotId/entitlementPolicyId) fails closed
+    for bad_manifest, pattern in (
+        ({**l2_dataset, "sources": []}, "source identity"),
+        ({**l2_dataset, "sources": ["not-a-dict"]}, "source identity"),
+        ({**l2_dataset, "sources": [{"provider": "synthetic", "sourceId": "src-l2"}]}, "snapshotId"),
+        ({**l2_dataset, "entitlementPolicyId": ""}, "entitlementPolicyId"),
+    ):
+        auth.allow("DatasetManifest", bad_manifest)
+        bad_artifact = boundary.public("DatasetManifest", bad_manifest)
+        bad_plan = replace(plan, datasets=(bad_artifact,))
+        with pytest.raises(ValueError, match=pattern):
+            engine.simulate(SimulationRequest(bad_plan))
 
 
 def test_depth_clear_sell_and_both_sides_parity_with_reference():

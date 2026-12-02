@@ -393,7 +393,7 @@
     text-anchor="middle"
     fill="#fde68a"
     font-family="ui-monospace, monospace"
-    font-size="11"
+    font-size="9.5"
   >
     incomplete · sandbox-enforcement-not-qualified
   </text>
@@ -937,7 +937,7 @@
     text-anchor="middle"
     fill="#6ee7b7"
     font-family="ui-monospace, monospace"
-    font-size="11"
+    font-size="9.5"
   >
     boundary.internal("internal.Assumptions.v1")
   </text>
@@ -960,7 +960,7 @@
     font-family="ui-sans-serif, system-ui, sans-serif"
     font-size="12"
   >
-    Verified offline: base lock (40 passed) + hftbacktest 2.4.4 lock (40 passed)
-    · zero live/order/network changes
+    Verified offline: base lock (19 passed, 21 skipped; +21 planner) ·
+    hftbacktest 2.4.4 lock (40 passed) · zero live/order/network changes
   </text>
 </svg>
