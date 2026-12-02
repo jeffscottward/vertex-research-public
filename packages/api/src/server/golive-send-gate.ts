@@ -79,6 +79,8 @@ const CAP_TEXT: Readonly<
 const engineText = (node: GoLiveSendInputs["node"], now: Date): string => {
   if (node === null)
     return `approved, engine status call failed (checked ${utcClock(now, now)}); send refused until the node reads running-armed`;
+  if (node.badge === "running-disarmed" && node.arm !== null)
+    return `approved, engine running-disarmed (${node.arm.detail}) (checked ${node.checkedAt}); the owner arms the node`;
   if (node.badge !== "unknown")
     return `approved, engine ${node.badge} (checked ${node.checkedAt}); the owner arms the node`;
   const cause =

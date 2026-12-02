@@ -13,6 +13,10 @@ The script only reads Docker state (``docker inspect``/``docker ps``), the
 health file and the watchdog's ``/status`` (through ``docker exec``). It never
 starts, stops or arms the node or the gateway. Standard library only.
 
+It also alerts when synthetic stops are enabled but the node is disarmed (the
+health file has no positions, so this alerts whether or not any are open):
+the node stays healthy while disarmed, but nothing protects an open position.
+
 It also alerts when the IB Gateway API stays unreachable for 5 checks in a row
 (card ibkr-drop-1845). Each Sunday the 23:45 UTC IBC auto-restart
 needs a full login with 2FA, and the gateway then waits at the login dialog
@@ -273,6 +277,76 @@ def step(
     return state
 
 
+def protection_check(health: dict[str, Any] | None) -> tuple[bool, str] | None:
+    """-> (ok, detail) for the synthetic stops, or None when the health file cannot tell.
+
+    Not ok when they are enabled and the node is disarmed (neither armed nor close-only), or when
+    they did not start because the node was disarmed at start (detail "disarmed"; arm, then
+    restart the node). The health file lists no positions, so any open position counts as
+    unprotected.
+    """
+    if health is None:
+        return None
+    stops = health.get("synthetic_stops")
+    if not isinstance(stops, dict):
+        return None
+    if stops.get("enabled") is not True:
+        return True, "synthetic stops not enabled"
+    arm = health.get("arm") if isinstance(health.get("arm"), dict) else {}
+    state = arm.get("state") if isinstance(arm.get("state"), str) and arm.get("state") else "not reported"
+    detail = arm.get("detail") if isinstance(arm.get("detail"), str) and arm.get("detail") else "no detail"
+    disarmed = arm.get("armed") is not True and arm.get("close_only") is not True
+    if disarmed:
+        return False, f"synthetic stops enabled, node disarmed (arm state {state}, {detail})"
+    if stops.get("detail") == "disarmed":
+        return False, f"synthetic stops enabled but not started: the node was disarmed at start (arm state {state})"
+    return True, f"synthetic stops enabled, node {state}"
+
+
+PROTECTION_OWNER_STEP = (
+    "Open positions, if any, have no synthetic stop. Owner step: arm the node in Vertex Mission control, "
+    "then restart it so the stops start; or close the positions."
+)
+
+
+def protection_step(
+    previous: dict[str, Any],
+    ok: bool,
+    detail: str,
+    now: datetime,
+    post: Callable[[str], bool],
+    threshold: int = FAILURE_THRESHOLD,
+) -> dict[str, Any]:
+    """Pure state transition for the synthetic-stop alert: one alert per incident, one recovery."""
+    state = dict(previous)
+    stamp = now.isoformat().replace("+00:00", "Z")
+    state["last_checked_at"] = stamp
+    state["last_detail"] = detail
+    if ok:
+        state["consecutive_failures"] = 0
+        if state.get("alert_open"):
+            text = (
+                f"✅ Nautilus node (QuantVPS) synthetic stops: {detail}. "
+                f"Unprotected since {state.get('incident_started_at')}."
+            )
+            if post(text):
+                state["alert_open"] = False
+                state.pop("incident_started_at", None)
+        return state
+    failures = int(state.get("consecutive_failures") or 0) + 1
+    state["consecutive_failures"] = failures
+    if failures == 1:
+        state["incident_started_at"] = stamp
+    if failures >= threshold and not state.get("alert_open"):
+        text = (
+            f"⚠️ Nautilus node (QuantVPS) unprotected: {detail}; {failures} checks in a row since "
+            f"{state.get('incident_started_at')}. {PROTECTION_OWNER_STEP}"
+        )
+        if post(text):
+            state["alert_open"] = True
+    return state
+
+
 WATCHDOG_SERVICE = "watchdog"
 GATEWAY_FAILURE_THRESHOLD = 5  # checks, one per minute
 GATEWAY_CHECK_MAX_AGE_SECONDS = 180  # an older watchdog check means a stuck watchdog loop
@@ -404,7 +478,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     now = datetime.now(UTC)
-    check = evaluate(docker_state(), read_health(Path(args.health_file)), now)
+    health = read_health(Path(args.health_file))
+    check = evaluate(docker_state(), health, now)
 
     def post(text: str) -> bool:
         if args.dry_run:
@@ -414,6 +489,9 @@ def main(argv: list[str] | None = None) -> int:
 
     state_path = Path(args.state_file)
     state = step(load_state(state_path), check, now, post)
+    protection = protection_check(health)
+    if protection is not None:
+        state["protection"] = protection_step(state.get("protection") or {}, *protection, now, post)
     if not args.dry_run:
         # Saved first, so a slow gateway probe cannot cost the Nautilus alert its state.
         save_state(state_path, state)
@@ -437,6 +515,8 @@ def main(argv: list[str] | None = None) -> int:
                 "gateway_ok": gateway_ok,
                 "gateway_detail": gateway_detail,
                 "gateway_alert_open": bool(state["gateway"].get("alert_open")),
+                "protection_ok": None if protection is None else protection[0],
+                "protection_alert_open": bool((state.get("protection") or {}).get("alert_open")),
             },
             sort_keys=True,
         )

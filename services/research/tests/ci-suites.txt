@@ -10,6 +10,7 @@ tests/test_vibe_trading_framework.py
 tests/test_sector_rotation_input.py
 tests/test_quantlab.py
 providers/tests/test_provider_boundaries.py
+providers/tests/test_kalshi.py
 tests/test_quantmind_mining.py
 tests/test_quantlab_nautilus.py
 tests/test_analytics.py
@@ -186,3 +187,4 @@ tests/test_order_flow_amt_nautilus.py
 tests/test_smart_money_backtests.py
 tests/test_stoploss_premium.py
 tests/test_stoploss_alt_exit.py
+tests/test_qc_ports_lean.py

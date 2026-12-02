@@ -1,8 +1,9 @@
-"""Kill switch and arm record: the kill switch must clear the arm record.
+"""Kill switch and the signed arm record: the watchdog void mark.
 
-Audit finding (state-machine audit 2026-11-03, card sma-vertex-arm-killswitch):
-removing the kill switch re-armed the node without an owner action, because
-the arm record survived the kill switch.
+While the kill switch exists, the watchdog raises its void mark to now, so
+removing the kill switch never re-arms the node: every arm record issued so
+far stays void. The watchdog never reads or deletes an arm record. The gate
+side (node void mark, signature, lifetime) is tested in test_arm_record.py.
 """
 
 from __future__ import annotations
@@ -16,97 +17,151 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+sys.dont_write_bytecode = True
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE / "runtime" / "nautilus"))
 sys.path.insert(0, str(HERE / "runtime"))
-import arm_gate  # noqa: E402
+from watchdog import arm_record_common as common  # noqa: E402
 from watchdog import watchdog as wd  # noqa: E402
 
-REASON = "owner test arm for kill switch check"
-
-
-class ArmGateKillSwitchTest(unittest.TestCase):
-    def setUp(self) -> None:
-        self.tmp = Path(tempfile.mkdtemp())
-        self.addCleanup(shutil.rmtree, self.tmp, True)
-        self.armed = self.tmp / "nautilus" / "ARMED"
-        self.kill = self.tmp / "KILL_SWITCH"
-        self.audit = self.tmp / "nautilus" / "arm-audit.jsonl"
-        self.gate = arm_gate.ArmGate(
-            self.armed, "img-1", kill_switch_path=self.kill, audit_path=self.audit
-        )
-        self.gate.arm(actor="owner", reason=REASON, confirm_image_version="img-1")
-        self.assertTrue(self.gate.status().armed)
-
-    def test_kill_switch_clears_record_so_removal_does_not_rearm(self) -> None:
-        self.kill.write_text("reason=test\n")
-        status = self.gate.status()
-        self.assertFalse(status.armed)
-        self.assertEqual(status.detail, arm_gate.DETAIL_KILL_SWITCH)
-        self.assertFalse(self.armed.exists())
-        self.kill.unlink()
-        after = self.gate.status()
-        self.assertFalse(after.armed)
-        self.assertEqual(after.detail, arm_gate.DETAIL_NO_RECORD)
-        events = [json.loads(line)["event"] for line in self.audit.read_text().splitlines()]
-        self.assertIn("disarmed", events)
-
-    def test_require_armed_refuses_and_clears_under_kill_switch(self) -> None:
-        self.kill.write_text("reason=test\n")
-        with self.assertRaises(arm_gate.DisarmedError):
-            self.gate.require_armed("placeOrder", "test")
-        self.assertFalse(self.armed.exists())
-
-
-class ArmRaceTest(unittest.TestCase):
-    def test_kill_switch_created_during_arm_refuses_and_leaves_no_record(self) -> None:
-        tmp = Path(tempfile.mkdtemp())
-        self.addCleanup(shutil.rmtree, tmp, True)
-        kill = tmp / "KILL_SWITCH"
-        gate = arm_gate.ArmGate(tmp / "ARMED", "img-1", kill_switch_path=kill)
-        write = gate._write_record
-
-        def write_then_kill(record):
-            write(record)
-            kill.write_text("reason=race\n")
-
-        gate._write_record = write_then_kill
-        with self.assertRaises(arm_gate.ArmRequestError):
-            gate.arm(actor="owner", reason=REASON, confirm_image_version="img-1")
-        self.assertFalse((tmp / "ARMED").exists())
-
-    def test_audit_failure_while_clearing_still_reports_disarmed(self) -> None:
-        tmp = Path(tempfile.mkdtemp())
-        self.addCleanup(shutil.rmtree, tmp, True)
-        gate = arm_gate.ArmGate(tmp / "ARMED", "img-1", kill_switch_path=tmp / "K", audit_path=tmp / "a.jsonl")
-        gate.arm(actor="owner", reason=REASON, confirm_image_version="img-1")
-        (tmp / "K").write_text("x\n")
-        gate.audit_path = tmp / "a.jsonl" / "not-a-dir"
-        self.assertFalse(gate.status().armed)
-        self.assertFalse((tmp / "ARMED").exists())
+T0 = 1_900_000_000
 
 
 class WatchdogKillSwitchTest(unittest.TestCase):
-    def test_watchdog_clears_arm_record_while_kill_switch_exists(self) -> None:
-        tmp = Path(tempfile.mkdtemp())
-        self.addCleanup(shutil.rmtree, tmp, True)
-        armed = tmp / "nautilus" / "ARMED"
-        armed.parent.mkdir(parents=True)
-        armed.write_text("{}\n")
-        kill = tmp / "KILL_SWITCH"
-        config = wd.WatchdogConfig(
-            kill_switch_path=kill, nautilus_armed_path=armed, log_dir=tmp / "logs"
+    def setUp(self) -> None:
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.kill = self.tmp / "data" / "KILL_SWITCH"
+        self.kill.parent.mkdir(parents=True)
+        self.mark = self.tmp / "arm-state" / "watchdog" / "VOID_BEFORE"
+        self.mark.parent.mkdir(parents=True)
+        self.now = [float(T0)]
+        self.config = wd.WatchdogConfig(
+            kill_switch_path=self.kill, arm_void_mark_path=self.mark, log_dir=self.tmp / "logs"
         )
-        service = wd.WatchdogService(config)
-        service.clear_arm_record_on_kill_switch()
-        self.assertTrue(armed.exists())
-        kill.write_text("reason=test\n")
-        service.clear_arm_record_on_kill_switch()
-        self.assertFalse(armed.exists())
+        self.service = wd.WatchdogService(self.config, wall_clock=lambda: self.now[0])
 
-    def test_armed_path_comes_from_env(self) -> None:
-        config = wd.WatchdogConfig.from_env({"NAUTILUS_ARMED_PATH": "/app/data/nautilus/ARMED"})
-        self.assertEqual(config.nautilus_armed_path, Path("/app/data/nautilus/ARMED"))
+    def read_mark(self) -> int | None:
+        value, readable = common.read_void_mark(self.mark, int(self.now[0]))
+        self.assertTrue(readable)
+        return value
+
+    def events(self) -> list[dict]:
+        log = self.tmp / "logs" / "watchdog.log"
+        if not log.exists():
+            return []
+        return [json.loads(line) for line in log.read_text().splitlines()]
+
+    def cycle(self) -> None:
+        with mock.patch("builtins.print"):
+            self.service.advance_arm_void_mark_on_kill_switch()
+
+    def test_watchdog_advances_void_mark_while_kill_switch_exists(self) -> None:
+        self.kill.write_text("reason=test\n")
+        self.cycle()
+        self.assertEqual(self.read_mark(), T0)
+        self.now[0] += 30
+        self.cycle()
+        self.assertEqual(self.read_mark(), T0 + 30)
+        self.assertEqual(self.mark.read_text(), common.format_utc(T0 + 30) + "\n")
+
+    def test_watchdog_writes_nothing_without_kill_switch(self) -> None:
+        self.cycle()
+        self.assertFalse(self.mark.exists())
+        self.assertEqual(self.events(), [])
+
+    def test_watchdog_mark_never_moves_back(self) -> None:
+        self.mark.write_text(common.format_utc(T0 + 1) + "\n")
+        self.kill.write_text("x\n")
+        self.cycle()
+        self.assertEqual(self.read_mark(), T0 + 1)
+
+    def test_watchdog_mark_time_is_taken_before_kill_switch_check(self) -> None:
+        calls: list[str] = []
+        real_present = wd.kill_switch_present
+
+        def clock() -> float:
+            calls.append("clock")
+            return float(T0)
+
+        def present(path):
+            calls.append("kill")
+            return real_present(path)
+
+        self.service.wall_clock = clock
+        self.kill.write_text("x\n")
+        with mock.patch.object(wd, "kill_switch_present", side_effect=present):
+            self.cycle()
+        self.assertEqual(calls[:2], ["clock", "kill"])
+        self.assertEqual(self.read_mark(), T0)
+
+    def test_watchdog_overwrites_unparseable_own_mark_and_keeps_a_later_one(self) -> None:
+        self.mark.write_text("garbage\n")
+        self.kill.write_text("x\n")
+        self.cycle()
+        self.assertEqual(self.read_mark(), T0)
+        later = common.format_utc(T0 + 3600) + "\n"  # written before the clock stepped back
+        self.mark.write_text(later)
+        self.cycle()
+        self.assertEqual(self.mark.read_text(), later)
+
+    def test_watchdog_logs_once_per_kill_switch_episode(self) -> None:
+        self.kill.write_text("x\n")
+        for _ in range(3):
+            self.now[0] += 1
+            self.cycle()
+        self.kill.unlink()
+        self.cycle()
+        self.kill.write_text("x\n")
+        self.now[0] += 1
+        self.cycle()
+        advanced = [e for e in self.events() if e["event"] == "arm_void_mark_advanced"]
+        self.assertEqual(len(advanced), 2)
+        with mock.patch.object(wd, "raise_void_mark", side_effect=OSError("void mark lock busy")):
+            self.cycle()
+        self.assertEqual(self.events()[-1]["event"], "arm_void_mark_write_failed")
+
+    def test_watchdog_never_touches_an_arm_record(self) -> None:
+        armed = self.tmp / "arm" / "ARMED"
+        armed.parent.mkdir()
+        armed.write_text("{}\n")
+        legacy = self.tmp / "data" / "nautilus" / "ARMED"
+        legacy.parent.mkdir()
+        legacy.write_text("{}\n")
+        self.kill.write_text("x\n")
+        self.cycle()
+        self.assertTrue(armed.exists())
+        self.assertTrue(legacy.exists())
+        source = (HERE / "runtime" / "watchdog" / "watchdog.py").read_text()
+        self.assertNotIn("ARMED", source)
+        self.assertNotIn("nautilus_armed_path", source)
+
+    def test_void_mark_path_comes_from_env(self) -> None:
+        config = wd.WatchdogConfig.from_env(
+            {"NAUTILUS_ARM_WATCHDOG_VOID_PATH": "/app/arm-state/watchdog/VOID_BEFORE"}
+        )
+        self.assertEqual(config.arm_void_mark_path, Path("/app/arm-state/watchdog/VOID_BEFORE"))
+        self.assertEqual(
+            wd.WatchdogConfig.from_env({}).arm_void_mark_path, Path("./arm-state/watchdog/VOID_BEFORE")
+        )
+
+    def test_created_kill_switch_is_followed_by_mark_in_same_cycle(self) -> None:
+        config = dataclasses.replace(
+            self.config, create_kill_switch_on_critical=True, kill_switch_failure_threshold=1
+        )
+        service = wd.WatchdogService(config, wall_clock=lambda: float(T0))
+        failing = wd.CheckResult(name="redis", ok=False, required=True, detail="down")
+        with mock.patch.object(service, "check_redis", return_value=failing), mock.patch.object(
+            service, "check_postgres", return_value=wd.CheckResult(name="postgres", ok=True, detail="ok")
+        ), mock.patch.object(
+            service, "check_nautilus_health", return_value=wd.CheckResult(name="nautilus_health", ok=True, detail="ok")
+        ), mock.patch.object(service, "check_container_states", return_value=[]), mock.patch.object(
+            service, "check_ib_gateway", return_value=wd.CheckResult(name="ib_gateway", ok=True, detail="ok")
+        ), mock.patch.object(
+            service, "push_uptime_kuma", return_value=wd.CheckResult(name="uptime_kuma", ok=True, detail="ok")
+        ), mock.patch("builtins.print"):
+            service.run_check_cycle()
+        self.assertTrue(self.kill.exists())
+        self.assertEqual(self.read_mark(), T0)
 
 
 class WatchdogGatewayRequirementTest(unittest.TestCase):

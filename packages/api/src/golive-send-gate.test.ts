@@ -126,6 +126,42 @@ describe("goLiveSendRefusals", () => {
     ]);
   });
 
+  const expiredArm = {
+    armed: false,
+    armedAt: null,
+    armedBy: null,
+    closeOnly: true,
+    detail: "arm_record_expired",
+    expiresAt: null,
+    imageVersion: "1.4.2",
+    killSwitchActive: false,
+    reason: null,
+    state: "disarmed",
+  } as const;
+
+  it("names the disarm detail", () => {
+    const [refusal] = goLiveSendRefusals(
+      inputs({
+        node: { ...ARMED, arm: expiredArm, badge: "running-disarmed" },
+      })
+    );
+    expect(refusal).toBe(
+      `GO-LIVE ENGINE_DISARMED: approved, engine running-disarmed (arm_record_expired) (checked ${NOW.toISOString()}); the owner arms the node`
+    );
+  });
+
+  it("refuses an expired arm through the badge", () => {
+    expect(
+      codes(
+        goLiveSendRefusals(
+          inputs({
+            node: { ...ARMED, arm: expiredArm, badge: "running-disarmed" },
+          })
+        )
+      )
+    ).toEqual(["GO-LIVE ENGINE_DISARMED"]);
+  });
+
   it("names the badge, cause code and check time of an engine that is not armed", () => {
     // NOW is 21:30 UTC; the status answer was checked at 21:29 UTC.
     const checkedAt = "2026-11-13T21:29:10.000Z";

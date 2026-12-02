@@ -28,14 +28,14 @@ type Gateway = Readonly<{
 }>;
 
 interface RecoveryRequest {
-  requestId: string;
   actorId: string;
-  requestedAt: string;
-  updatedAt: string;
-  finishedAt: string | null;
-  state: string;
   detail: string;
+  finishedAt: string | null;
+  requestedAt: string;
+  requestId: string;
   scriptRunning: boolean;
+  state: string;
+  updatedAt: string;
 }
 
 // Each status read after a start moves the request one step, so the browser shows every state.
@@ -61,10 +61,13 @@ export const startFakeIbkrRecovery = async (): Promise<
   let armedRecord: Readonly<{ by: string; at: string; reason: string }> | null =
     null;
   let nodePosts: unknown[] = [];
+  // A disarm voids the signed arm record; the real bridge then reports arm_record_voided.
+  let voided = false;
 
   const resetNode = (scenario: FakeNodeScenario): void => {
     node = scenario;
     nodePosts = [];
+    voided = false;
     armedRecord =
       scenario === "armed"
         ? {
@@ -75,11 +78,23 @@ export const startFakeIbkrRecovery = async (): Promise<
         : null;
   };
 
+  const ARM_LIFETIME_MS = 7 * 24 * 60 * 60 * 1000;
+
   const armState = () => ({
     armed: armedRecord !== null,
     armedAt: armedRecord?.at ?? null,
     armedBy: armedRecord?.by ?? null,
-    detail: armedRecord === null ? "no_arm_record" : "armed",
+    closeOnly: false,
+    detail:
+      armedRecord === null
+        ? voided
+          ? "arm_record_voided"
+          : "no_arm_record"
+        : "armed",
+    expiresAt:
+      armedRecord === null
+        ? null
+        : iso(Date.parse(armedRecord.at) + ARM_LIFETIME_MS),
     imageVersion: FAKE_NODE_IMAGE_VERSION,
     killSwitchActive: false,
     reason: armedRecord?.reason ?? null,
@@ -116,7 +131,10 @@ export const startFakeIbkrRecovery = async (): Promise<
         by: String(body["actorId"]),
         reason: String(body["reason"]),
       };
-    } else armedRecord = null;
+    } else {
+      voided = voided || armedRecord !== null;
+      armedRecord = null;
+    }
     return [
       200,
       {
