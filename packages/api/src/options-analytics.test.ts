@@ -3,45 +3,66 @@ import {
   AuthAuthorizationError,
   type SafeAuthSession,
 } from "@darkfactory/auth/server";
-import type { Repositories } from "@darkfactory/db/server";
+import type {
+  FlowOptionGapRecord,
+  FlowOptionStrikeTotalRecord,
+  Repositories,
+} from "@darkfactory/db/server";
+import type { SemanticEventPort } from "@darkfactory/observability/port";
 import { ORPCError } from "@orpc/client";
 import { describe, expect, it, vi } from "vitest";
 
 import { createApiClient } from "./client.ts";
 import {
+  type FlowEvent,
   OptionsAnalyticsInputSchema,
   OptionsAnalyticsOutputSchema,
 } from "./contracts/options-analytics.ts";
 import { createApiContext } from "./server/context.ts";
 import { handleApiRequest } from "./server/handler.ts";
 import {
+  buildOptionsAnalytics,
+  buildOptionsGreekHeatmap,
+  flowWindow,
+  setOptionsAnalyticsForTesting,
+  storedPrintsSymbol,
+  storedProfileFlow,
+} from "./server/options-analytics.ts";
+import {
   blackScholesGamma,
+  type ChainRow,
   daysUntil,
   displayStrikes,
   exposure,
+  gammaModel,
+  holderPayout,
+  inRangeStrikes,
+  isCountedPrint,
   ivDecimal,
   ivSurface,
   maxPain,
+  pageProfileFlow,
   parseChain,
   parseFlow,
   parseOpenInterest,
+  profileStrikes,
   skew,
+  strikeProfiles,
   summarizeFlow,
   termStructure,
-  type ChainRow,
+  withProfileFlow,
 } from "./server/options-analytics-engine.ts";
-import {
-  buildOptionsAnalytics,
-  setOptionsAnalyticsForTesting,
-} from "./server/options-analytics.ts";
+import { createQuantDataOptionsSource } from "./server/options-chain-quantdata.ts";
 import {
   createQuantDataClient,
   parseRetryAfter,
-  resolveQuantDataConfig,
   type QuantDataClient,
   type QuantDataConfig,
+  type QuantDataEndpoint,
   type QuantDataFetch,
   type QuantDataResult,
+  resolveQuantDataConfig,
+  withCallerReserve,
 } from "./server/quantdata-client.ts";
 
 const KEY = "qd-test-key-0123456789";
@@ -63,21 +84,21 @@ const json = (body: unknown, init: ResponseInit = {}): Response =>
 const chainData = {
   "2026-10-01": { "100.0": { CALL: { delta: 0.5, iv: 30 } } },
   "2026-10-23": {
-    "80.0": { PUT: { delta: -0.1, iv: 45 }, CALL: { delta: 0.97, iv: 2160 } },
-    "90.0": { PUT: { delta: -0.25, iv: 38 }, CALL: { delta: 0.85, iv: 30 } },
+    "80.0": { CALL: { delta: 0.97, iv: 2160 }, PUT: { delta: -0.1, iv: 45 } },
+    "90.0": { CALL: { delta: 0.85, iv: 30 }, PUT: { delta: -0.25, iv: 38 } },
     "95.0": { PUT: { delta: -0.4, iv: 33 } },
     "100.0": { CALL: { delta: 0.52, iv: 28 }, PUT: { delta: -0.48, iv: 30 } },
     "105.0": { CALL: { delta: 0.4, iv: 26 } },
     "110.0": { CALL: { delta: 0.25, iv: 25 }, PUT: { delta: -0.9 } },
     "120.0": { CALL: { delta: 0.1, iv: "24" } },
-    bad: { CALL: { delta: 0.5, iv: 30 } },
     "130.0": { CALL: null },
+    bad: { CALL: { delta: 0.5, iv: 30 } },
   },
   "2026-11-20": {
     "100.0": { CALL: { delta: 3, iv: 0.27 }, PUT: { delta: -0.5, iv: 0.29 } },
   },
-  "not-a-date": {},
   "2026-12-18": { "140.0": 5, "150.0": { CALL: { delta: 0.2 } } },
+  "not-a-date": {},
 };
 const oiData = {
   "80.0": { callOpenInterest: 10, putOpenInterest: 500 },
@@ -171,7 +192,7 @@ describe("quantdata client", () => {
       sleep,
     });
     const first = await client.request("termStructure", { a: 1 }, 5000);
-    expect(first).toMatchObject({ data: { ok: 1 }, ok: true });
+    expect(first).toMatchObject({ data: { ok: 1 }, fetchedAt: 1000, ok: true });
     const [url, init] = doFetch.mock.calls[0] ?? [];
     expect(url).toBe(
       "https://quantdata.domain.test/v1/options/tool/term-structure"
@@ -186,6 +207,11 @@ describe("quantdata client", () => {
     expect(doFetch).toHaveBeenCalledTimes(1);
     await client.request("openInterest", { a: 1 }, 5000);
     expect(sleep).toHaveBeenCalledWith(1000);
+    // A cache hit keeps the time QuantData answered, not the time of the hit.
+    expect(clock).toBe(2000);
+    expect(await client.request("termStructure", { a: 1 }, 5000)).toMatchObject(
+      { fetchedAt: 1000, ok: true }
+    );
     clock += 10_000;
     await client.request("termStructure", { a: 1 }, 5000);
     expect(doFetch).toHaveBeenCalledTimes(3);
@@ -251,6 +277,151 @@ describe("quantdata client", () => {
       ok: true,
     });
     return expect(doFetch).toHaveBeenCalledTimes(3);
+  });
+
+  it("keeps free the starts that the caller reserve asks for and answers reserved", async () => {
+    let clock = 0;
+    const doFetch = vi.fn<QuantDataFetch>(async () => json({ data: 1 }));
+    const client = createQuantDataClient(config, {
+      fetch: doFetch,
+      minIntervalMs: 0,
+      now: () => clock,
+    });
+    for (let index = 0; index < 48; index += 1) {
+      clock = index * 100;
+      expect(
+        await client.request("orderFlow", { index }, 1, undefined, 6)
+      ).toMatchObject({ ok: true });
+    }
+    clock = 5000;
+    expect(
+      await client.request("netDrift", { index: 48 }, 1, undefined, 6)
+    ).toEqual({
+      message:
+        "QuantData netDrift: 6 request starts per minute are kept free for other callers.",
+      ok: false,
+      reason: "reserved",
+      retryAfterSeconds: 55,
+    });
+    expect(await client.request("orderFlow", { index: 48 }, 1)).toMatchObject({
+      ok: true,
+    });
+    expect(doFetch).toHaveBeenCalledTimes(49);
+    return expect(client.freeStarts()).toBe(5);
+  });
+
+  it("answers rate_limited, not reserved, when the window is full", async () => {
+    let clock = 0;
+    const client = createQuantDataClient(config, {
+      fetch: async () => json({ data: 1 }),
+      maxRequestsPerMinute: 2,
+      minIntervalMs: 0,
+      now: () => clock,
+    });
+    await client.request("orderFlow", { n: 1 }, 1);
+    await client.request("orderFlow", { n: 2 }, 1);
+    clock = 1000;
+    return expect(
+      await client.request("orderFlow", { n: 3 }, 1, undefined, 1)
+    ).toMatchObject({ ok: false, reason: "rate_limited" });
+  });
+
+  it("serves a cached body to a reserving caller without a start", async () => {
+    const doFetch = vi.fn<QuantDataFetch>(async () => json({ data: 7 }));
+    const client = createQuantDataClient(config, {
+      fetch: doFetch,
+      maxRequestsPerMinute: 2,
+      minIntervalMs: 0,
+      now: () => 0,
+    });
+    await client.request("orderFlow", { n: 1 }, 60_000);
+    expect(
+      await client.request("orderFlow", { n: 1 }, 60_000, undefined, 1)
+    ).toMatchObject({ data: 7, ok: true });
+    return expect(doFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("counts free starts over the sliding 60 s", async () => {
+    let clock = 0;
+    const client = createQuantDataClient(config, {
+      fetch: async () => json({ data: 1 }),
+      maxRequestsPerMinute: 5,
+      minIntervalMs: 0,
+      now: () => clock,
+    });
+    expect(client.freeStarts()).toBe(5);
+    await client.request("orderFlow", { n: 1 }, 1);
+    clock = 30_000;
+    await client.request("orderFlow", { n: 2 }, 1);
+    expect(client.freeStarts()).toBe(3);
+    clock = 60_000;
+    expect(client.freeStarts()).toBe(4);
+    clock = 90_000;
+    return expect(client.freeStarts()).toBe(5);
+  });
+
+  it("withCallerReserve forwards the reserve, shares the window and lowers freeStarts by the reserve", async () => {
+    let clock = 0;
+    const shared = createQuantDataClient(config, {
+      fetch: async () => json({ data: 1 }),
+      maxRequestsPerMinute: 4,
+      minIntervalMs: 0,
+      now: () => clock,
+    });
+    const view = withCallerReserve(shared, 2);
+    expect(view.freeStarts()).toBe(2);
+    expect(view.cooldownSeconds()).toBe(0);
+    await view.request("netDrift", { n: 1 }, 1);
+    clock = 1;
+    await shared.request("orderFlow", { n: 2 }, 1);
+    expect(shared.freeStarts()).toBe(2);
+    expect(view.freeStarts()).toBe(0);
+    clock = 2;
+    expect(await view.request("netDrift", { n: 3 }, 1)).toMatchObject({
+      reason: "reserved",
+    });
+    clock = 3;
+    expect(await shared.request("orderFlow", { n: 4 }, 1)).toMatchObject({
+      ok: true,
+    });
+    expect(view.freeStarts()).toBe(0);
+    const spy = vi.fn<QuantDataClient["request"]>(async () => ({
+      body: {},
+      data: null,
+      ok: true,
+    }));
+    await withCallerReserve(
+      { cooldownSeconds: () => 0, freeStarts: () => 30, request: spy },
+      6
+    ).request("netDrift", { n: 5 }, 30_000, "key");
+    return expect(spy).toHaveBeenCalledWith(
+      "netDrift",
+      { n: 5 },
+      30_000,
+      "key",
+      6
+    );
+  });
+
+  it("holds keepFree to 0 and the window minus 1", async () => {
+    let clock = 0;
+    const client = createQuantDataClient(config, {
+      fetch: async () => json({ data: 1 }),
+      maxRequestsPerMinute: 2,
+      minIntervalMs: 0,
+      now: () => clock,
+    });
+    expect(
+      await client.request("orderFlow", { n: 1 }, 1, undefined, 99)
+    ).toMatchObject({ ok: true });
+    clock = 1;
+    expect(
+      await client.request("orderFlow", { n: 2 }, 1, undefined, 99)
+    ).toMatchObject({ reason: "reserved" });
+    expect(
+      await client.request("orderFlow", { n: 3 }, 1, undefined, -5)
+    ).toMatchObject({ ok: true });
+    return expect(client.freeStarts()).toBe(0);
   });
 
   it("waits while the shared provider quota is below its reserve", async () => {
@@ -360,9 +531,9 @@ describe("quantdata client", () => {
     return expect(client.cooldownSeconds()).toBe(55);
   });
 
-  it("defaults to 30 requests per minute and a reserve of 120", async () => {
+  it("defaults to 54 requests per minute and a reserve of 60", async () => {
     let clock = 0;
-    let remaining = "120";
+    let remaining = "60";
     const doFetch = vi.fn<QuantDataFetch>(async () =>
       json({ data: 1 }, { headers: { "x-ratelimit-remaining": remaining } })
     );
@@ -371,11 +542,11 @@ describe("quantdata client", () => {
       minIntervalMs: 0,
       now: () => clock,
     });
-    for (let index = 0; index < 31; index += 1)
+    for (let index = 0; index < 55; index += 1)
       await client.request("orderFlow", { index }, 1);
-    expect(doFetch).toHaveBeenCalledTimes(30);
+    expect(doFetch).toHaveBeenCalledTimes(54);
     clock = 60_000;
-    remaining = "119";
+    remaining = "59";
     await client.request("orderFlow", { index: 99 }, 1);
     return expect(client.cooldownSeconds()).toBe(60);
   });
@@ -459,6 +630,80 @@ describe("quantdata client", () => {
     clock = 71_000;
     expect(client.cooldownSeconds()).toBe(0);
     return expect(JSON.stringify(limited)).not.toContain(KEY);
+  });
+
+  it("classifies HTTP 401/403 as auth_failed, enters auth cooldown without setting rate-limit cooldown, and recovers on 200", async () => {
+    let clock = 10_000;
+    const responses = [
+      new Response("unauthorized", { status: 401 }),
+      json({ data: { ok: 1 } }),
+      new Response("forbidden", { status: 403 }),
+    ];
+    const doFetch = vi.fn(
+      async () => responses.shift() ?? json({ data: { ok: 2 } })
+    );
+    const client = createQuantDataClient(config, {
+      authCooldownSeconds: 300,
+      fetch: doFetch,
+      minIntervalMs: 0,
+      now: () => clock,
+    });
+    const first = await client.request("orderFlow", { a: 1 }, 60_000);
+    expect(first).toMatchObject({
+      httpStatus: 401,
+      message:
+        "QuantData orderFlow: HTTP 401 (authentication failed — check QUANTDATA_API_KEY).",
+      ok: false,
+      reason: "auth_failed",
+      retryAfterSeconds: 300,
+    });
+    // Rate-limit cooldown stays 0 so UI never mislabels 401 as rate-limited.
+    expect(client.cooldownSeconds()).toBe(0);
+    expect(JSON.stringify(first)).not.toContain(KEY);
+
+    // Subsequent call during auth cooldown fails fast without touching fetch.
+    clock = 70_000;
+    const cooling = await client.request("termStructure", { a: 1 }, 60_000);
+    expect(cooling).toMatchObject({
+      httpStatus: 401,
+      message:
+        "QuantData termStructure: HTTP 401 (authentication failed — check QUANTDATA_API_KEY).",
+      ok: false,
+      reason: "auth_failed",
+      retryAfterSeconds: 240,
+    });
+    expect(doFetch).toHaveBeenCalledTimes(1);
+
+    // After auth cooldown expires, a 200 response clears auth failure state.
+    clock = 320_000;
+    const recovered = await client.request("orderFlow", { a: 2 }, 60_000);
+    expect(recovered).toMatchObject({ data: { ok: 1 }, ok: true });
+    expect(doFetch).toHaveBeenCalledTimes(2);
+
+    // HTTP 403 also classifies as auth_failed.
+    const forbidden = await client.request("netDrift", { a: 3 }, 60_000);
+    expect(forbidden).toMatchObject({
+      httpStatus: 403,
+      message:
+        "QuantData netDrift: HTTP 403 (access forbidden — check QUANTDATA_API_KEY or subscription).",
+      ok: false,
+      reason: "auth_failed",
+      retryAfterSeconds: 300,
+    });
+
+    // authCooldownSeconds: 0 disables cooldown and returns retryAfterSeconds: null.
+    const noCooldown = createQuantDataClient(config, {
+      authCooldownSeconds: 0,
+      fetch: async () => new Response("no", { status: 401 }),
+      minIntervalMs: 0,
+      now: () => clock,
+    });
+    expect(await noCooldown.request("orderFlow", {}, 1)).toMatchObject({
+      httpStatus: 401,
+      ok: false,
+      reason: "auth_failed",
+      retryAfterSeconds: null,
+    });
   });
 
   it("returns typed failures without the key", async () => {
@@ -564,6 +809,243 @@ describe("quantdata client", () => {
     await client.request("termStructure", { a: 2 }, 1);
     expect(spy).toHaveBeenCalledTimes(2);
     spy.mockRestore();
+  });
+
+  it("makes one request start for two identical reads that overlap", async () => {
+    let clock = 1000;
+    const sleep = vi.fn(async (ms: number) => {
+      clock += ms;
+    });
+    const doFetch = vi.fn<QuantDataFetch>(async (url) =>
+      json({ data: url.endsWith("term-structure") ? "chain" : "oi" })
+    );
+    const client = createQuantDataClient(config, {
+      fetch: doFetch,
+      now: () => clock,
+      sleep,
+    });
+    // The second termStructure read waits behind openInterest (1 s) and then finds the answer of
+    // the first one in the cache.
+    const [first, other, second] = await Promise.all([
+      client.request("termStructure", { a: 1 }, 5000),
+      client.request("openInterest", { a: 1 }, 5000),
+      client.request("termStructure", { a: 1 }, 5000),
+    ]);
+    expect(doFetch).toHaveBeenCalledTimes(2);
+    expect(first).toMatchObject({ data: "chain", fetchedAt: 1000, ok: true });
+    expect(other).toMatchObject({ data: "oi", fetchedAt: 2000, ok: true });
+    expect(second).toEqual(first);
+    expect(clock).toBe(2000);
+    // The cache hit at the head of the queue is not a request start.
+    expect(client.freeStarts()).toBe(52);
+    // The hit does not extend the entry: it still expires 5 s after the first answer.
+    clock = 6000;
+    await client.request("termStructure", { a: 1 }, 5000);
+    return expect(doFetch).toHaveBeenCalledTimes(3);
+  });
+
+  it("makes a request start for each of two different reads that overlap", async () => {
+    const doFetch = vi.fn<QuantDataFetch>(async () => json({ data: 1 }));
+    const client = createQuantDataClient(config, {
+      fetch: doFetch,
+      minIntervalMs: 0,
+    });
+    const results = await Promise.all([
+      client.request("orderFlow", { t: 1 }, 60_000, "SPY 24h"),
+      client.request("orderFlow", { t: 1 }, 60_000, "SPY 6h"),
+    ]);
+    expect(results.map((result) => result.ok)).toEqual([true, true]);
+    return expect(doFetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not feed a failed read to an identical read that overlaps it", async () => {
+    // A regression guard: the client before the queue-head cache check passed this test, too.
+    const doFetch = vi
+      .fn<QuantDataFetch>()
+      .mockResolvedValueOnce(json({ error: "busy" }, { status: 500 }))
+      .mockResolvedValue(json({ data: 2 }));
+    const client = createQuantDataClient(config, {
+      fetch: doFetch,
+      minIntervalMs: 0,
+    });
+    const [first, second] = await Promise.all([
+      client.request("termStructure", { a: 1 }, 60_000),
+      client.request("termStructure", { a: 1 }, 60_000),
+    ]);
+    expect(first).toMatchObject({ httpStatus: 500, ok: false, reason: "http" });
+    expect(second).toMatchObject({ data: 2, ok: true });
+    return expect(doFetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not de-duplicate overlapping reads with ttlMs 0", async () => {
+    const doFetch = vi.fn<QuantDataFetch>(async () => json({ data: 1 }));
+    const client = createQuantDataClient(config, {
+      fetch: doFetch,
+      minIntervalMs: 0,
+      now: () => 0,
+    });
+    await Promise.all([
+      client.request("termStructure", { a: 1 }, 0),
+      client.request("termStructure", { a: 1 }, 0),
+    ]);
+    return expect(doFetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("spends at most 5 starts on one uncached symbol when the snapshot, the options chain and the heatmap read at the same time", async () => {
+    const doFetch = vi.fn<QuantDataFetch>(async (url) =>
+      json(
+        url.endsWith("term-structure")
+          ? { data: chainData, stockPrice: 100 }
+          : url.endsWith("open-interest-by-strike")
+            ? { data: oiData }
+            : url.endsWith("heat-map")
+              ? { data: {}, type: "contract" }
+              : { data: flowRows }
+      )
+    );
+    const client = createQuantDataClient(config, {
+      fetch: doFetch,
+      minIntervalMs: 0,
+      now: () => NOW.getTime(),
+    });
+    const deps = { client, now: () => NOW };
+    const [snapshot, chain, heatmap] = await Promise.all([
+      buildOptionsAnalytics(
+        OptionsAnalyticsInputSchema.parse({ symbol: "SPY" }),
+        deps
+      ),
+      createQuantDataOptionsSource(client, () => NOW).read("SPY"),
+      buildOptionsGreekHeatmap({ symbol: "SPY" }, deps),
+    ]);
+    expect(snapshot.rateLimited).toBe(false);
+    expect(chain.spot).toBe(100);
+    expect(heatmap.rateLimited).toBe(false);
+    const paths = doFetch.mock.calls.map(([url]) =>
+      url.replace("https://quantdata.domain.test/v1/options/tool/", "")
+    );
+    expect(paths.sort()).toEqual([
+      "heat-map",
+      "heat-map",
+      "open-interest-by-strike",
+      "order-flow/consolidated",
+      "term-structure",
+    ]);
+    return expect(client.freeStarts()).toBe(54 - 5);
+  });
+
+  it("lets later requests run when a step never settles (its request context ended)", async () => {
+    // In workerd a step whose request context ended stays pending, and its own 10 s abort timer
+    // never fires. The first fetch below ignores its abort signal to model that step.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    try {
+      let finishStuck: (response: Response) => void = () => undefined;
+      let finishNewer: (response: Response) => void = () => undefined;
+      const doFetch = vi
+        .fn<QuantDataFetch>()
+        .mockImplementationOnce(
+          () =>
+            new Promise<Response>((resolve) => {
+              finishStuck = resolve;
+            })
+        )
+        .mockImplementationOnce(async () => json({ data: 2 }))
+        .mockImplementationOnce(
+          () =>
+            new Promise<Response>((resolve) => {
+              finishNewer = resolve;
+            })
+        )
+        .mockImplementation(async () => json({ data: 2 }));
+      const client = createQuantDataClient(config, {
+        fetch: doFetch,
+        minIntervalMs: 0,
+      });
+      void client.request("orderFlow", { stuck: 1 }, 1000);
+      const later = client.request("orderFlow", { later: 1 }, 1000);
+      let settled = false;
+      void later.then(() => {
+        settled = true;
+      });
+      // The step deadline: minIntervalMs 0 + timeoutMs 10 000 + 2000 margin.
+      await vi.advanceTimersByTimeAsync(11_999);
+      expect(settled).toBe(false);
+      expect(doFetch).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(1);
+      await expect(later).resolves.toMatchObject({ data: 2, ok: true });
+      // A newer step runs; the stuck step ends late and must not end the newer turn.
+      const newer = client.request("orderFlow", { newer: 1 }, 1000);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(doFetch).toHaveBeenCalledTimes(3);
+      finishStuck(json({ data: 1 }));
+      await vi.advanceTimersByTimeAsync(0);
+      const behind = client.request("orderFlow", { behind: 1 }, 1000);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(doFetch).toHaveBeenCalledTimes(3);
+      finishNewer(json({ data: 2 }));
+      await expect(newer).resolves.toMatchObject({ data: 2, ok: true });
+      await expect(behind).resolves.toMatchObject({ data: 2, ok: true });
+      return expect(doFetch).toHaveBeenCalledTimes(4);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("gives a waiter that claims a handed-over turn a full turn, not the 2 s claim", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    try {
+      const finish: Array<(response: Response) => void> = [];
+      const doFetch = vi.fn<QuantDataFetch>(
+        () =>
+          new Promise<Response>((resolve) => {
+            finish.push(resolve);
+          })
+      );
+      const client = createQuantDataClient(config, {
+        fetch: doFetch,
+        minIntervalMs: 0,
+      });
+      const first = client.request("orderFlow", { id: "a" }, 0);
+      const second = client.request("orderFlow", { id: "b" }, 0);
+      const third = client.request("orderFlow", { id: "c" }, 0);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(doFetch).toHaveBeenCalledTimes(1);
+      // The first step ends: the second caller claims the turn, and its step runs on.
+      finish[0]?.(json({ data: 1 }));
+      await expect(first).resolves.toMatchObject({ ok: true });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(doFetch).toHaveBeenCalledTimes(2);
+      // Past the 2 s claim the third caller still waits: the claimed turn is a full one.
+      await vi.advanceTimersByTimeAsync(11_999);
+      expect(doFetch).toHaveBeenCalledTimes(2);
+      // At the step deadline (0 + 10 000 + 2000) the third caller takes over.
+      await vi.advanceTimersByTimeAsync(1);
+      expect(doFetch).toHaveBeenCalledTimes(3);
+      finish[1]?.(json({ data: 1 }));
+      finish[2]?.(json({ data: 1 }));
+      await expect(second).resolves.toMatchObject({ ok: true });
+      return expect(third).resolves.toMatchObject({ ok: true });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("serves waiting callers in order, also when the caller before them calls again at once", async () => {
+    const order: string[] = [];
+    const doFetch = vi.fn<QuantDataFetch>(async (_url, init) => {
+      order.push(String((JSON.parse(String(init.body)) as { id: string }).id));
+      return json({ data: 1 });
+    });
+    const client = createQuantDataClient(config, {
+      fetch: doFetch,
+      minIntervalMs: 0,
+    });
+    const steady = (async () => {
+      for (const id of ["x0", "x1", "x2"])
+        await client.request("orderFlow", { id }, 0);
+    })();
+    const waiter = client.request("orderFlow", { id: "w" }, 0);
+    await Promise.all([steady, waiter]);
+    return expect(order).toEqual(["x0", "w", "x1", "x2"]);
   });
 });
 
@@ -705,21 +1187,21 @@ describe("options analytics engine", () => {
   it("estimates GEX from front-expiry IV with an ATM fallback", () => {
     expect(blackScholesGamma(100, 100, 0.2, 1)).toBeCloseTo(0.0198, 3);
     const oi = parseOpenInterest(oiData);
-    const result = exposure(oi, chain.rows, 100, TODAY);
+    const result = exposure(oi, chain.rows, 100, TODAY).section;
     expect(result.gexExpiry).toBe("2026-10-23");
     expect(result.maxPain).toBe(100);
     expect(result.strikes).toHaveLength(3);
     expect(result.strikes.every((row) => row.gex !== null)).toBe(true);
     expect(result.totalGex).not.toBeNull();
     expect(exposure(oi, chain.rows, null, TODAY)).toMatchObject({
-      gexExpiry: null,
-      totalGex: null,
+      section: { gexExpiry: null, totalGex: null },
+      strikes: oi.map((row) => ({ ...row, gex: null })),
     });
-    expect(exposure(oi, [], 100, TODAY).strikes[0]?.gex).toBeNull();
+    expect(exposure(oi, [], 100, TODAY).section.strikes[0]?.gex).toBeNull();
     const sameDay: ChainRow[] = [
       { delta: 0.5, expiry: TODAY, iv: 0.2, right: "call", strike: 100 },
     ];
-    expect(exposure(oi, sameDay, 100, TODAY).gexExpiry).toBe(TODAY);
+    expect(exposure(oi, sameDay, 100, TODAY).section.gexExpiry).toBe(TODAY);
     const noIv: ChainRow[] = [
       {
         delta: 0.5,
@@ -729,9 +1211,57 @@ describe("options analytics engine", () => {
         strike: 100,
       },
     ];
-    return expect(exposure(oi, noIv, 100, TODAY)).toMatchObject({
+    return expect(exposure(oi, noIv, 100, TODAY).section).toMatchObject({
       totalGex: null,
     });
+  });
+
+  it("totals GEX over every strike within 50-150% of spot, not only the ones shown", () => {
+    // 200 strikes 1..200 around spot 100: 101 are in range, 78 are displayed (55 nearest
+    // plus the 25 largest OI, two of them in both sets).
+    const wide = Array.from({ length: 200 }, (_, index) => ({
+      callOpenInterest: 1000 + index,
+      putOpenInterest: 900,
+      strike: index + 1,
+    }));
+    const front: ChainRow[] = wide.flatMap(({ strike }) => [
+      { delta: 0.5, expiry: "2027-10-22", iv: 0.4, right: "call", strike },
+      { delta: -0.5, expiry: "2027-10-22", iv: 0.45, right: "put", strike },
+    ]);
+    const { section, strikes } = exposure(wide, front, 100, TODAY);
+    expect(strikes).toHaveLength(101);
+    expect(strikes[0]?.strike).toBe(50);
+    expect(section.strikes).toHaveLength(78);
+    const sum = (rows: readonly { gex: number | null }[]): number =>
+      rows.reduce((total, row) => total + (row.gex ?? 0), 0);
+    expect(section.totalGex).toBeCloseTo(sum(strikes), 6);
+    expect(Math.abs(sum(strikes) - sum(section.strikes))).toBeGreaterThan(0);
+    // Displayed rows keep the GEX of the same strike in the full set.
+    const byStrike = new Map(strikes.map((row) => [row.strike, row.gex]));
+    expect(
+      section.strikes.every((row) => byStrike.get(row.strike) === row.gex)
+    ).toBe(true);
+    // No strike in range: every strike counts.
+    return expect(inRangeStrikes(wide, 1000)).toHaveLength(200);
+  });
+
+  it("reads the first front-expiry IV of a duplicated strike, like a linear find", () => {
+    const front: ChainRow[] = [
+      { delta: 0.5, expiry: "2026-10-23", iv: 0.3, right: "call", strike: 100 },
+      { delta: 0.5, expiry: "2026-10-23", iv: 0.9, right: "call", strike: 100 },
+      {
+        delta: -0.5,
+        expiry: "2026-10-23",
+        iv: 0.35,
+        right: "put",
+        strike: 100,
+      },
+    ];
+    const model = gammaModel(front, 100, TODAY);
+    expect(model?.ivAt(100, "call")).toBe(0.3);
+    expect(model?.ivAt(100, "put")).toBe(0.35);
+    // A strike without its own IV falls back to the front ATM IV.
+    return expect(model?.ivAt(105, "call")).toBe(model?.atmIv);
   });
 
   it("parses and summarizes option flow", () => {
@@ -785,16 +1315,451 @@ describe("options analytics engine", () => {
   });
 });
 
+const print = (over: Partial<FlowEvent> = {}): FlowEvent => ({
+  contract: "SPY 2026-10-23 100C",
+  expiry: "2026-10-23",
+  flowType: null,
+  premium: 100,
+  right: "call",
+  sentiment: "bullish",
+  size: 1,
+  strike: 100,
+  time: "2026-10-22T14:00:00.000Z",
+  unusual: false,
+  ...over,
+});
+
+describe("strike profiles", () => {
+  it("computes the holder payout at each strike, lowest at max pain", () => {
+    const oi = parseOpenInterest(oiData);
+    // 80: puts at 100 pay 20 x 300 x 100. 100: calls at 80 pay 20 x 10 x 100.
+    // 120: calls at 80 and 100 pay 40 x 10 x 100 + 20 x 300 x 100.
+    expect(holderPayout(oi, 80)).toBe(600_000);
+    expect(holderPayout(oi, 100)).toBe(20_000);
+    expect(holderPayout(oi, 120)).toBe(640_000);
+    expect(holderPayout([], 100)).toBe(0);
+    expect(maxPain(oi)).toBe(100);
+    // A tie keeps the first strike in input order.
+    return expect(
+      maxPain([
+        { callOpenInterest: 1, putOpenInterest: 1, strike: 10 },
+        { callOpenInterest: 1, putOpenInterest: 1, strike: 20 },
+      ])
+    ).toBe(10);
+  });
+
+  it("counts the prints the options chain counts", () => {
+    expect(isCountedPrint(print(), TODAY)).toBe(true);
+    expect(isCountedPrint(print({ expiry: TODAY }), TODAY)).toBe(true);
+    expect(isCountedPrint(print({ premium: 0 }), TODAY)).toBe(true);
+    expect(isCountedPrint(print({ strike: 0 }), TODAY)).toBe(false);
+    expect(isCountedPrint(print({ premium: -1 }), TODAY)).toBe(false);
+    return expect(isCountedPrint(print({ expiry: "2026-10-21" }), TODAY)).toBe(
+      false
+    );
+  });
+
+  it("uses the GEX display strikes plus the max-pain strike as the ladder", () => {
+    const oi = parseOpenInterest(oiData);
+    expect(profileStrikes(oi, 100, 100)).toEqual([80, 100, 120]);
+    expect(profileStrikes(oi, 100, 300)).toEqual([80, 100, 120, 300]);
+    expect(profileStrikes(oi, 100, null)).toEqual([80, 100, 120]);
+    expect(profileStrikes([], 100, null)).toEqual([]);
+    const wide = Array.from({ length: 200 }, (_, index) => ({
+      callOpenInterest: 1000 + index,
+      putOpenInterest: 900,
+      strike: index + 1,
+    }));
+    const shown = displayStrikes(inRangeStrikes(wide, 100), 100);
+    const ladder = profileStrikes(wide, 100, 1);
+    expect(ladder).toHaveLength(shown.length + 1);
+    return expect(ladder[0]).toBe(1);
+  });
+
+  it("reads the counted prints of the order-flow page with their time span", () => {
+    const events = [
+      print({ premium: 300, size: 2, time: "2026-10-22T14:05:00.000Z" }),
+      print({
+        premium: 500,
+        right: "put",
+        sentiment: "bearish",
+        size: 5,
+        time: "2026-10-22T13:00:00.000Z",
+      }),
+      print({ strike: 0, time: "2026-10-22T09:00:00.000Z" }),
+      print({ expiry: "2026-10-21", time: "2026-10-22T15:30:00.000Z" }),
+    ];
+    const flow = pageProfileFlow(events, TODAY, true);
+    expect(flow).toMatchObject({
+      complete: false,
+      newestTradeAt: "2026-10-22T14:05:00.000Z",
+      oldestTradeAt: "2026-10-22T13:00:00.000Z",
+      source: "quantdata_page",
+    });
+    expect(flow.groups).toEqual([
+      {
+        contracts: 2,
+        premium: 300,
+        right: "call",
+        sentiment: "bullish",
+        strike: 100,
+        trades: 1,
+      },
+      {
+        contracts: 5,
+        premium: 500,
+        right: "put",
+        sentiment: "bearish",
+        strike: 100,
+        trades: 1,
+      },
+    ]);
+    return expect(pageProfileFlow([], TODAY, false)).toEqual({
+      complete: true,
+      groups: [],
+      newestTradeAt: null,
+      oldestTradeAt: null,
+      source: "quantdata_page",
+    });
+  });
+
+  it("joins OI, payout and flow on one ladder and counts prints off it", () => {
+    const oi = parseOpenInterest(oiData);
+    const events = [
+      print({ premium: 300, size: 2 }),
+      print({ premium: 500, right: "put", sentiment: "bearish", size: 5 }),
+      print({ premium: 70, sentiment: "neutral", size: 7, strike: 120 }),
+      print({ premium: 9, size: 9, strike: 95 }),
+    ];
+    const profiles = strikeProfiles({
+      flow: pageProfileFlow(events, TODAY, false),
+      maxPainStrike: 100,
+      oiRows: oi,
+      spot: 100,
+    });
+    expect(profiles.strikes).toEqual([
+      {
+        bearishPremium: 0,
+        bullishPremium: 0,
+        callOpenInterest: 10,
+        callVolume: 0,
+        holderPayout: 600_000,
+        putOpenInterest: 500,
+        putVolume: 0,
+        strike: 80,
+        trades: 0,
+      },
+      {
+        bearishPremium: 500,
+        bullishPremium: 300,
+        callOpenInterest: 300,
+        callVolume: 2,
+        holderPayout: 20_000,
+        putOpenInterest: 300,
+        putVolume: 5,
+        strike: 100,
+        trades: 2,
+      },
+      {
+        bearishPremium: 0,
+        bullishPremium: 0,
+        callOpenInterest: 800,
+        callVolume: 7,
+        holderPayout: 640_000,
+        putOpenInterest: 0,
+        putVolume: 0,
+        strike: 120,
+        trades: 1,
+      },
+    ]);
+    expect(profiles.flow).toEqual({
+      complete: true,
+      newestTradeAt: "2026-10-22T14:00:00.000Z",
+      offLadderTrades: 1,
+      oldestTradeAt: "2026-10-22T14:00:00.000Z",
+      source: "quantdata_page",
+      trades: 4,
+    });
+    // A strike outside the OI rows (the pinned max pain) has zero OI.
+    expect(
+      strikeProfiles({
+        flow: pageProfileFlow([], TODAY, false),
+        maxPainStrike: 300,
+        oiRows: oi,
+        spot: 100,
+      }).strikes.at(-1)
+    ).toMatchObject({ callOpenInterest: 0, putOpenInterest: 0, strike: 300 });
+    // Every print counts, not only the 100 newest events of the flow section.
+    const many = Array.from({ length: 150 }, () => print());
+    const busy = strikeProfiles({
+      flow: pageProfileFlow(many, TODAY, false),
+      maxPainStrike: 100,
+      oiRows: oi,
+      spot: 100,
+    });
+    expect(busy.strikes[1]?.trades).toBe(150);
+    // Stored totals replace the page flow on the same rows.
+    const stored = withProfileFlow(profiles.strikes, {
+      complete: false,
+      groups: [
+        {
+          contracts: 40,
+          premium: 900,
+          right: "put",
+          sentiment: "bearish",
+          strike: 80,
+          trades: 4,
+        },
+      ],
+      newestTradeAt: "2026-10-22T14:59:00.000Z",
+      oldestTradeAt: "2026-10-21T15:00:00.000Z",
+      source: "stored_prints",
+    });
+    expect(stored.strikes.map((row) => [row.strike, row.putVolume])).toEqual([
+      [80, 40],
+      [100, 0],
+      [120, 0],
+    ]);
+    expect(stored.strikes[0]?.holderPayout).toBe(600_000);
+    return expect(stored.flow).toMatchObject({
+      complete: false,
+      offLadderTrades: 0,
+      source: "stored_prints",
+      trades: 4,
+    });
+  });
+});
+
+const storedRepository = (
+  over: Partial<{
+    totals: FlowOptionStrikeTotalRecord[];
+    gaps: FlowOptionGapRecord[];
+    okAt: Date | null;
+  }> = {}
+) => {
+  const okAt = over.okAt === undefined ? NOW : over.okAt;
+  const samples = (at: Date | null) =>
+    at === null
+      ? []
+      : [
+          {
+            at,
+            items: 10,
+            message: null,
+            source: "options" as const,
+            status: "ok" as const,
+            symbol: "SPY" as const,
+          },
+        ];
+  return {
+    latestSamples: vi.fn(async () => ({
+      latest: samples(okAt),
+      latestOk: samples(okAt),
+    })),
+    optionGaps: vi.fn(async () => over.gaps ?? []),
+    readOptionStrikeTotals: vi.fn(async () => over.totals ?? []),
+  };
+};
+
+describe("stored prints for the strike profiles", () => {
+  const window = flowWindow(24, NOW);
+  const query = { ...window, now: NOW, symbol: "SPY" as const, today: TODAY };
+  const totals: FlowOptionStrikeTotalRecord[] = [
+    {
+      contracts: 12,
+      newestAt: new Date("2026-10-22T14:58:00.000Z"),
+      oldestAt: new Date("2026-10-21T16:00:00.000Z"),
+      premium: 4000,
+      right: "call",
+      sentiment: "bullish",
+      strike: 100,
+      trades: 3,
+    },
+    {
+      contracts: 8,
+      newestAt: new Date("2026-10-22T13:00:00.000Z"),
+      oldestAt: new Date("2026-10-21T15:30:00.000Z"),
+      premium: 2000,
+      right: "put",
+      sentiment: "neutral",
+      strike: 95,
+      trades: 2,
+    },
+  ];
+
+  it("maps an options ticker to the flow symbol that stores its prints", () => {
+    expect(storedPrintsSymbol("SPY")).toBe("SPY");
+    expect(storedPrintsSymbol("SPX")).toBe("ES");
+    expect(storedPrintsSymbol("QQQ")).toBe("QQQ");
+    expect(storedPrintsSymbol("NDX")).toBe("NQ");
+    return expect(storedPrintsSymbol("AAPL")).toBeNull();
+  });
+
+  it("reads every stored print of the window with the page's print filter", async () => {
+    expect(window).toEqual({
+      end: new Date("2026-10-22T15:00:00.000Z"),
+      start: new Date("2026-10-21T15:00:00.000Z"),
+    });
+    const repository = storedRepository({ totals });
+    const flow = await storedProfileFlow(repository, query);
+    expect(repository.readOptionStrikeTotals).toHaveBeenCalledWith({
+      from: window.start,
+      minExpiry: TODAY,
+      symbol: "SPY",
+      to: window.end,
+    });
+    expect(repository.optionGaps).toHaveBeenCalledWith("SPY");
+    expect(repository.latestSamples).toHaveBeenCalledWith("SPY", ["options"]);
+    expect(flow).toEqual({
+      complete: true,
+      groups: [
+        {
+          contracts: 12,
+          premium: 4000,
+          right: "call",
+          sentiment: "bullish",
+          strike: 100,
+          trades: 3,
+        },
+        {
+          contracts: 8,
+          premium: 2000,
+          right: "put",
+          sentiment: "neutral",
+          strike: 95,
+          trades: 2,
+        },
+      ],
+      newestTradeAt: "2026-10-22T14:58:00.000Z",
+      oldestTradeAt: "2026-10-21T15:30:00.000Z",
+      source: "stored_prints",
+    });
+    const empty = await storedProfileFlow(storedRepository(), query);
+    return expect(empty).toMatchObject({
+      complete: true,
+      groups: [],
+      newestTradeAt: null,
+      oldestTradeAt: null,
+    });
+  });
+
+  it("is incomplete with a collector gap in the window or a stale collector", async () => {
+    const gap: FlowOptionGapRecord = {
+      createdAt: NOW,
+      endTime: new Date("2026-10-22T10:00:00.000Z"),
+      startTime: new Date("2026-10-22T09:00:00.000Z"),
+      symbol: "SPY",
+    };
+    expect(
+      (await storedProfileFlow(storedRepository({ gaps: [gap] }), query))
+        .complete
+    ).toBe(false);
+    const before: FlowOptionGapRecord = {
+      ...gap,
+      endTime: new Date("2026-10-20T10:00:00.000Z"),
+      startTime: new Date("2026-10-20T09:00:00.000Z"),
+    };
+    expect(
+      (await storedProfileFlow(storedRepository({ gaps: [before] }), query))
+        .complete
+    ).toBe(true);
+    expect(
+      (
+        await storedProfileFlow(
+          storedRepository({ okAt: new Date("2026-10-22T09:00:00.000Z") }),
+          query
+        )
+      ).complete
+    ).toBe(false);
+    return expect(
+      (await storedProfileFlow(storedRepository({ okAt: null }), query))
+        .complete
+    ).toBe(false);
+  });
+
+  it("outside the session needs a collector run that reached the last close in the window", async () => {
+    // Saturday 2026-10-24 11:00 New York: the newest options session closed Friday 16:15 ET (20:15Z).
+    const saturday = new Date("2026-10-24T15:00:00.000Z");
+    const day = {
+      ...flowWindow(24, saturday),
+      now: saturday,
+      symbol: "SPY" as const,
+      today: "2026-10-24",
+    };
+    const after = new Date("2026-10-23T20:16:00.000Z");
+    const early = new Date("2026-10-23T18:00:00.000Z");
+    expect(
+      (await storedProfileFlow(storedRepository({ okAt: after }), day)).complete
+    ).toBe(true);
+    // The collector stopped at 14:00 ET Friday: no gap row, but the window is not complete.
+    expect(
+      (await storedProfileFlow(storedRepository({ okAt: early }), day)).complete
+    ).toBe(false);
+    // A one-hour window on Saturday holds no session, so it needs no run.
+    return expect(
+      (
+        await storedProfileFlow(storedRepository({ okAt: early }), {
+          ...day,
+          ...flowWindow(1, saturday),
+        })
+      ).complete
+    ).toBe(true);
+  });
+
+  it("on an NYSE holiday and after an early close needs a run that reached that session's close", async () => {
+    // Thanksgiving 2026-11-26 12:00 New York: the newest session closed 2026-11-25 16:15 ET (21:15Z),
+    // inside the 24-hour window.
+    const holiday = new Date("2026-11-26T17:00:00.000Z");
+    const holidayQuery = {
+      ...flowWindow(24, holiday),
+      now: holiday,
+      symbol: "SPY" as const,
+      today: "2026-11-26",
+    };
+    expect(
+      (
+        await storedProfileFlow(
+          storedRepository({ okAt: new Date("2026-11-25T21:14:00.000Z") }),
+          holidayQuery
+        )
+      ).complete
+    ).toBe(true);
+    // A collector that stopped at 14:00 ET on 2026-11-25 did not reach that close.
+    expect(
+      (
+        await storedProfileFlow(
+          storedRepository({ okAt: new Date("2026-11-25T19:00:00.000Z") }),
+          holidayQuery
+        )
+      ).complete
+    ).toBe(false);
+    // 2026-11-27 14:00 New York: the options session closed early at 13:15 ET (18:15Z).
+    const afterEarly = new Date("2026-11-27T19:00:00.000Z");
+    return expect(
+      (
+        await storedProfileFlow(
+          storedRepository({ okAt: new Date("2026-11-27T18:14:00.000Z") }),
+          {
+            ...flowWindow(6, afterEarly),
+            now: afterEarly,
+            symbol: "SPY",
+            today: "2026-11-27",
+          }
+        )
+      ).complete
+    ).toBe(true);
+  });
+});
+
 const fakeClient = (
-  responses: Partial<
-    Record<"termStructure" | "openInterest" | "orderFlow", QuantDataResult>
-  >,
+  responses: Partial<Record<QuantDataEndpoint, QuantDataResult>>,
   cooldown = 0
 ): QuantDataClient & { calls: unknown[] } => {
   const calls: unknown[] = [];
   return {
     calls,
     cooldownSeconds: () => cooldown,
+    freeStarts: () => 30,
     request: async (endpoint, payload, _ttlMs, cacheKey) => {
       calls.push(
         cacheKey === undefined
@@ -858,6 +1823,15 @@ describe("buildOptionsAnalytics", () => {
       session: "morning",
     });
     expect(output.context.factors).toHaveLength(11);
+    // The paged flow response marks the flow chip; a fake client gives no fetch times.
+    const contextFactor = (key: string) =>
+      output.context.factors.find((item) => item.key === key);
+    expect(contextFactor("flow")?.value).toContain(
+      "· first page only, 3 trades"
+    );
+    expect(contextFactor("freshness")?.detail).toContain(
+      "Chain and OI are cached up to 5 min."
+    );
     expect(client.calls[2]).toEqual([
       "orderFlow",
       {
@@ -881,7 +1855,7 @@ describe("buildOptionsAnalytics", () => {
       now: () => NOW,
     });
     expect(empty.spot).toBeNull();
-    expect(empty.context.regime).toBe("unknown");
+    expect(empty.context.regime).toBe("no_data");
     expect([
       empty.volatility.status,
       empty.exposure.status,
@@ -919,8 +1893,8 @@ describe("buildOptionsAnalytics", () => {
     // A local budget refusal has no provider cooldown; its own wait time is reported.
     const budget = await buildOptionsAnalytics(input, {
       client: fakeClient({
-        orderFlow: { ...limited, retryAfterSeconds: 39.5 },
         openInterest: { ...limited, retryAfterSeconds: null },
+        orderFlow: { ...limited, retryAfterSeconds: 39.5 },
       }),
       now: () => NOW,
     });
@@ -957,9 +1931,13 @@ const session = (userId: string): SafeAuthSession => ({
 
 const apiFor = (
   requestSession: SafeAuthSession | null,
-  quantData: QuantDataConfig | null
+  quantData: QuantDataConfig | null,
+  flow?: unknown,
+  semanticEvents?: SemanticEventPort
 ) => {
-  const repositories = {} as unknown as Repositories;
+  const repositories = (flow === undefined
+    ? {}
+    : { flow }) as unknown as Repositories;
   const fetch = async (request: Request): Promise<Response> => {
     const denied = () =>
       new AuthAuthorizationError(AUTHORIZATION_ERROR_CODES.AUTH_REQUIRED, 401);
@@ -972,6 +1950,7 @@ const apiFor = (
       },
       operatorEmails: ["operator@domain.test"],
       quantData,
+      ...(semanticEvents === undefined ? {} : { semanticEvents }),
       repositories,
       requestId: "request-1",
       requireRole: async () => {
@@ -1048,6 +2027,10 @@ describe("optionsAnalytics.snapshot procedure", () => {
     const output = await api.optionsAnalytics.snapshot({ symbol: "SPY" });
     expect(output.volatility.status).toBe("ok");
     expect(output.flow.hours).toBe(24);
+    // The real client stamps each answer, so the context states the fetch age.
+    expect(
+      output.context.factors.find((item) => item.key === "freshness")?.detail
+    ).toContain("Chain and OI fetched 0 min ago");
     expect(JSON.stringify(output)).not.toContain(KEY);
     await api.optionsAnalytics.snapshot({ symbol: "SPY" });
     expect(doFetch).toHaveBeenCalledTimes(3);
@@ -1061,6 +2044,106 @@ describe("optionsAnalytics.snapshot procedure", () => {
     setOptionsAnalyticsForTesting({ fetch: doFetch, minIntervalMs: 0 });
     const live = await api.optionsAnalytics.snapshot({ symbol: "QQQ" });
     expect(Date.parse(live.receivedAt)).toBeGreaterThan(NOW.getTime());
+    setOptionsAnalyticsForTesting({});
+  });
+
+  it("fills the strike profile flow from stored prints for SPY and SPX only", async () => {
+    const doFetch = vi.fn<QuantDataFetch>(async (url) =>
+      json(
+        url.endsWith("term-structure")
+          ? { data: chainData, stockPrice: 100 }
+          : url.endsWith("open-interest-by-strike")
+            ? { data: oiData }
+            : { data: flowRows }
+      )
+    );
+    setOptionsAnalyticsForTesting(
+      { fetch: doFetch, minIntervalMs: 0 },
+      () => NOW
+    );
+    const stored: FlowOptionStrikeTotalRecord = {
+      contracts: 25,
+      newestAt: new Date("2026-10-22T14:58:00.000Z"),
+      oldestAt: new Date("2026-10-21T16:00:00.000Z"),
+      premium: 9000,
+      right: "call",
+      sentiment: "bullish",
+      strike: 120,
+      trades: 5,
+    };
+    const repository = storedRepository({ totals: [stored] });
+    const spy = await apiFor(
+      session("operator"),
+      config,
+      repository
+    ).optionsAnalytics.snapshot({ flowHours: 6, symbol: "SPY" });
+    expect(spy.strikeProfiles.flow).toMatchObject({
+      complete: true,
+      source: "stored_prints",
+      trades: 5,
+    });
+    expect(
+      spy.strikeProfiles.strikes.map((row) => [row.strike, row.callVolume])
+    ).toEqual([
+      [80, 0],
+      [100, 0],
+      [120, 25],
+    ]);
+    expect(repository.readOptionStrikeTotals).toHaveBeenCalledWith({
+      from: new Date("2026-10-22T09:00:00.000Z"),
+      minExpiry: TODAY,
+      symbol: "SPY",
+      to: NOW,
+    });
+    // AAPL prints are not stored: the page prints stay.
+    const aapl = await apiFor(
+      session("operator"),
+      config,
+      repository
+    ).optionsAnalytics.snapshot({ symbol: "AAPL" });
+    expect(aapl.strikeProfiles.flow.source).toBe("quantdata_page");
+    expect(repository.readOptionStrikeTotals).toHaveBeenCalledTimes(1);
+    // A failed read keeps the page prints.
+    const failing = {
+      ...storedRepository(),
+      readOptionStrikeTotals: vi.fn(async () => {
+        throw new Error("database down");
+      }),
+    };
+    const emit = vi.fn<SemanticEventPort["emit"]>(async () => ({
+      analytics: "skipped",
+      span: "skipped",
+      structuredEvent: "emitted",
+    }));
+    const spx = await apiFor(session("operator"), config, failing, {
+      emit,
+    }).optionsAnalytics.snapshot({ symbol: "SPX" });
+    expect(spx.strikeProfiles.flow.source).toBe("quantdata_page");
+    expect(failing.readOptionStrikeTotals).toHaveBeenCalledWith(
+      expect.objectContaining({ symbol: "ES" })
+    );
+    expect(emit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        attributes: { step: "strike_profiles_stored_read", symbol: "SPX" },
+        errorCategory: "storage-error",
+        name: "vertex.optionsAnalytics.strikeProfilesStoredRead",
+        outcome: "failure",
+      })
+    );
+    // A failed report does not fail the request either.
+    const loud = await apiFor(session("operator"), config, failing, {
+      emit: vi.fn(async () => {
+        throw new Error("sink down");
+      }),
+    }).optionsAnalytics.snapshot({ symbol: "SPY" });
+    expect(loud.strikeProfiles.flow.source).toBe("quantdata_page");
+    // Without an event sink the page prints stay, too.
+    const quiet = await apiFor(
+      session("operator"),
+      config,
+      failing
+    ).optionsAnalytics.snapshot({ symbol: "SPY" });
+    expect(quiet.strikeProfiles.flow.source).toBe("quantdata_page");
     setOptionsAnalyticsForTesting({});
   });
 });

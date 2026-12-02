@@ -1,5 +1,12 @@
 import { spawn, spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -17,16 +24,17 @@ import {
   DEFAULT_IDLE_MAX_MS,
   DEFAULT_IDLE_MS,
   DEFAULT_PROCESSES,
-  fileAgeMs,
-  deliveryChunks,
   DELIVERY_MARGIN_MS,
   DELIVERY_MAX_BYTES,
   DELIVERY_MIN_WAIT_MS,
+  deliveryChunks,
+  fileAgeMs,
+  isExecutableFile,
+  type LockState,
   MAX_PROCESSES,
   MAX_REQUEST_BUDGET,
   MIN_QUIET_PAUSE_MS,
   NAUTILUS_RUN_TIMEOUT_MS,
-  type LockState,
   type NautilusWorkerIo,
   PAUSE_FILE_MAX_AGE_MS,
   PAUSE_POLL_MS,
@@ -165,8 +173,11 @@ const harness = (
     pauseAges?: (number | null)[];
     /** Restart lock answers in call order; then free. */
     locks?: LockState[];
+    /** Whether VERTEX_NAUTILUS_PYTHON is executable; default always true. */
+    canExecute?: (path: string) => boolean;
   }> = {}
 ) => {
+  const canExecute = vi.fn(options.canExecute ?? (() => true));
   const locks = [...(options.locks ?? [])];
   const restartLock = vi.fn(
     async (_path: string, _signal: AbortSignal): Promise<LockState> =>
@@ -215,12 +226,13 @@ const harness = (
     async (_ms: number, _signal: AbortSignal): Promise<void> => undefined
   );
   const io: NautilusWorkerIo = {
+    canExecute,
     env: options.env ?? env,
     fileAgeMs: fileAge,
     hostname: "rig-1",
-    restartLock,
     post,
     researchDir: "/repo/services/research",
+    restartLock,
     runCommand: runCommandFake,
     signal: controller.signal,
     sleep: sleepFake,
@@ -231,17 +243,17 @@ const harness = (
     calls.filter((call) => call.path === "backtestRuns/engine/completeMany");
   return {
     alerts,
-    fileAge,
-    restartLock,
     calls,
     claimCount: () => claimCount,
     completes,
     controller,
     err,
+    fileAge,
     io,
     out,
     paths: () => calls.map((call) => call.path),
     post,
+    restartLock,
     runCommand: runCommandFake,
     sleep: sleepFake,
   };
@@ -298,6 +310,47 @@ describe("nautilus worker configuration", () => {
     expect(await runNautilusWorker(["--loop"], unknown.io)).toBe(1);
     expect(unknown.err.join("")).toContain("Unknown argument --loop");
     expect(unknown.err.join("")).not.toContain("secret-key");
+  });
+
+  it("refuses --once when VERTEX_NAUTILUS_PYTHON is missing or not executable without claiming runs", async () => {
+    const run = harness({ canExecute: () => false });
+    expect(await runNautilusWorker(["--once"], run.io)).toBe(1);
+    expect(run.err.join("")).toContain(
+      "VERTEX_NAUTILUS_PYTHON (/venv/bin/python) is missing or not executable"
+    );
+    expect(run.err.join("")).toContain("setup-nautilus-venv.sh");
+    expect(run.post).not.toHaveBeenCalled();
+    expect(run.runCommand).not.toHaveBeenCalled();
+  });
+
+  it("skips claiming and alerts in daemon mode when VERTEX_NAUTILUS_PYTHON is missing, then auto-recovers", async () => {
+    const controller = new AbortController();
+    const checks = [false, false, false, true];
+    let sleepCalls = 0;
+    const run = harness({
+      canExecute: () => checks.shift() ?? true,
+      controller,
+      env: alertEnv,
+    });
+    run.sleep.mockImplementation(async () => {
+      sleepCalls += 1;
+      if (sleepCalls >= 4) controller.abort();
+    });
+
+    expect(await runNautilusWorker([], run.io)).toBe(0);
+    // Only the 4th cycle (after recovery) calls claim; the 3 missing-python cycles claim nothing.
+    expect(run.claimCount()).toBe(1);
+    expect(run.runCommand).not.toHaveBeenCalled();
+    expect(run.alerts).toEqual([
+      {
+        channel: "vertex-ops",
+        text: "Vertex Nautilus backtest worker: 3 cycles failed in a row (last: missing python). Research only; see journalctl --user -u vertex-nautilus-worker.",
+      },
+      {
+        channel: "vertex-ops",
+        text: "Vertex Nautilus backtest worker recovered after 3 failed cycles.",
+      },
+    ]);
   });
 });
 
@@ -1251,6 +1304,99 @@ describe("readBatchOutput", () => {
       ],
     });
   });
+  it("keeps the other runs of a part when one case crashed (exit 4)", () => {
+    const stderr = `Traceback (most recent call last):\nZeroDivisionError: division by zero\ncase "run-1" crashed: ZeroDivisionError: division by zero\n`;
+    const stdout = JSON.stringify({
+      engine,
+      results: [
+        {
+          crash: "ZeroDivisionError: division by zero",
+          id: "run-1",
+          wallMs: 1,
+        },
+        { id: "run-2", result: caseResult, wallMs: 2 },
+      ],
+      usage: { cpuMs: 5, wallMs: 6 },
+    });
+    const output = readBatchOutput(
+      outcome({ code: 4, stderr, stdout }),
+      runs,
+      context
+    );
+    expect(output.failure).toBe("case crash");
+    expect(output.detail).toBe(stderr);
+    expect(output.items[0]).toEqual({
+      error: "Nautilus engine crashed: ZeroDivisionError: division by zero",
+      id: "run-1",
+    });
+    expect(output.items[1]).toMatchObject({
+      engineRun: { wallMs: 2 },
+      id: "run-2",
+      result: caseResult,
+    });
+  });
+
+  it("reads crash before result and bounds the crash text with its prefix", () => {
+    const stdout = JSON.stringify({
+      engine,
+      results: [
+        { crash: "y".repeat(600), id: "run-1", result: caseResult, wallMs: 1 },
+        { error: "At least 2 bars needed", id: "run-2", wallMs: 1 },
+      ],
+      usage: { cpuMs: 1, wallMs: 1 },
+    });
+    const output = readBatchOutput(outcome({ code: 4, stdout }), runs, context);
+    expect(output).toEqual({
+      failure: "case crash",
+      items: [
+        {
+          error: `Nautilus engine crashed: ${"y".repeat(475)}`,
+          id: "run-1",
+        },
+        { error: "At least 2 bars needed", id: "run-2" },
+      ],
+    });
+    expect(output.items[0]).toHaveProperty("error.length", 500);
+  });
+
+  it("names a missing entry before a crash in one part", () => {
+    const stdout = JSON.stringify({
+      engine,
+      results: [{ crash: "KeyError: 'spec'", id: "run-1", wallMs: 1 }],
+      usage: { cpuMs: 1, wallMs: 1 },
+    });
+    expect(
+      readBatchOutput(
+        outcome({ code: 4, stderr: "trace", stdout }),
+        runs,
+        context
+      )
+    ).toEqual({
+      detail: "trace",
+      failure: "engine output incomplete",
+      items: [
+        { error: "Nautilus engine crashed: KeyError: 'spec'", id: "run-1" },
+        {
+          error: "The Nautilus engine returned no result for the run",
+          id: "run-2",
+        },
+      ],
+    });
+  });
+
+  it("fails every run when exit 4 comes with output that does not parse", () => {
+    expect(
+      readBatchOutput(
+        outcome({ code: 4, stderr: "trace", stdout: "{" }),
+        runs,
+        context
+      )
+    ).toEqual({
+      detail: "trace",
+      failure: "engine exit 4",
+      items: everyRun("Nautilus engine failed (exit 4)"),
+    });
+  });
 });
 
 describe("nautilus worker alerts", () => {
@@ -1279,6 +1425,95 @@ describe("nautilus worker alerts", () => {
     expect(run.alerts[0]).toMatchObject({ channel: "vertex-ops" });
     expect(JSON.stringify(run.alerts)).not.toContain("secret-key");
     expect(run.out).toContain("alert posted to vertex-ops\n");
+  });
+
+  /** Exit 4: the first case of the part crashed, the others have results. */
+  const firstCrashed = (input: string) => {
+    const request = JSON.parse(input) as { cases: { id: string }[] };
+    return outcome({
+      code: 4,
+      stderr: `case "${request.cases[0]?.id}" crashed: KeyError: 'spec'\n`,
+      stdout: JSON.stringify({
+        engine,
+        results: request.cases.map((entry, index) =>
+          index === 0
+            ? { crash: "KeyError: 'spec'", id: entry.id, wallMs: 1 }
+            : { id: entry.id, result: caseResult, wallMs: 1 }
+        ),
+        usage: { cpuMs: 1, wallMs: 1 },
+      }),
+    });
+  };
+
+  it("stores the other runs of a crashed case's part and counts the cycle as failed", async () => {
+    const run = harness({
+      claims: [claimedBatch(2), claimedBatch(2), claimedBatch(2)],
+      commands: [firstCrashed, firstCrashed, firstCrashed],
+      env: { ...alertEnv, VERTEX_WORKER_PROCESSES: "1" },
+    });
+    stopAfter(run, 4);
+    expect(await runNautilusWorker([], run.io)).toBe(0);
+    const items = run.completes()[0]?.input as { items: Items };
+    expect(items.items).toMatchObject([
+      { error: "Nautilus engine crashed: KeyError: 'spec'", id: "run-1" },
+      { id: "run-2", result: caseResult },
+    ]);
+    expect(run.out).toContain(
+      "run run-1: failed: Nautilus engine crashed: KeyError: 'spec'\n"
+    );
+    expect(run.out).toContain("run run-2: succeeded\n");
+    expect(run.err).toContain(
+      `engine stderr: case "run-1" crashed: KeyError: 'spec'\n\n`
+    );
+    expect(texts(run)).toEqual([
+      "Vertex Nautilus backtest worker: 3 cycles failed in a row (last: case crash). Research only; see journalctl --user -u vertex-nautilus-worker.",
+      "Vertex Nautilus backtest worker recovered after 3 failed cycles.",
+    ]);
+  });
+
+  it("names an outage of another part before a case crash", async () => {
+    const timedOut = () => outcome({ code: null, timedOut: true });
+    const run = harness({
+      claims: [claimedBatch(2), claimedBatch(2), claimedBatch(2)],
+      commands: [
+        firstCrashed,
+        timedOut,
+        firstCrashed,
+        timedOut,
+        firstCrashed,
+        timedOut,
+      ],
+      env: { ...alertEnv, VERTEX_WORKER_PROCESSES: "2" },
+    });
+    stopAfter(run, 4);
+    expect(await runNautilusWorker([], run.io)).toBe(0);
+    expect(texts(run)).toEqual([
+      "Vertex Nautilus backtest worker: 3 cycles failed in a row (last: engine timeout). Research only; see journalctl --user -u vertex-nautilus-worker.",
+      "Vertex Nautilus backtest worker recovered after 3 failed cycles.",
+    ]);
+  });
+
+  it("names a rejected result before a case crash", async () => {
+    const run = harness({
+      claims: [claimedBatch(2), claimedBatch(2), claimedBatch(2)],
+      commands: [firstCrashed, firstCrashed, firstCrashed],
+      complete: (input) =>
+        Response.json({
+          json: {
+            outcomes: (input as { items: Items }).items.map((item) =>
+              item.error === undefined
+                ? { error: "BAD_REQUEST", id: item.id, status: null }
+                : { id: item.id, status: "failed" }
+            ),
+          },
+        }),
+      env: { ...alertEnv, VERTEX_WORKER_PROCESSES: "1" },
+    });
+    stopAfter(run, 4);
+    expect(await runNautilusWorker([], run.io)).toBe(0);
+    expect(texts(run)[0]).toBe(
+      "Vertex Nautilus backtest worker: 3 cycles failed in a row (last: result rejected). Research only; see journalctl --user -u vertex-nautilus-worker."
+    );
   });
 
   it("counts results the API rejected as failed cycles", async () => {
@@ -1474,6 +1709,34 @@ describe("stopSignal", () => {
   });
 });
 
+describe("isExecutableFile", () => {
+  it("accepts executable files and valid symlinks, and rejects missing, broken, directory and non-executable paths", () => {
+    const dir = mkdtempSync(join(tmpdir(), "vertex-exec-check-"));
+    try {
+      const execFile = join(dir, "python");
+      writeFileSync(execFile, "#!/bin/sh\n", "utf8");
+      chmodSync(execFile, 0o755);
+      const validLink = join(dir, "python-link");
+      symlinkSync(execFile, validLink);
+      const brokenLink = join(dir, "broken-link");
+      symlinkSync(join(dir, "vanished"), brokenLink);
+      const nonExec = join(dir, "plain.txt");
+      writeFileSync(nonExec, "hello\n", "utf8");
+      chmodSync(nonExec, 0o644);
+      const subDir = join(dir, "subdir");
+      mkdirSync(subDir);
+
+      expect(isExecutableFile(execFile)).toBe(true);
+      expect(isExecutableFile(validLink)).toBe(true);
+      expect(isExecutableFile(brokenLink)).toBe(false);
+      expect(isExecutableFile(nonExec)).toBe(false);
+      expect(isExecutableFile(subDir)).toBe(false);
+      expect(isExecutableFile(join(dir, "missing"))).toBe(false);
+    } finally {
+      rmSync(dir, { force: true, recursive: true });
+    }
+  });
+});
 describe("sleep", () => {
   it("waits, or returns early on abort", async () => {
     vi.useFakeTimers();

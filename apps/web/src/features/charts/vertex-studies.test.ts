@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { TREND_STUDY_IDS } from "./trend-studies.ts";
 import {
   indicatorTemplate,
   isVertexStudyId,
@@ -22,10 +23,10 @@ const bars = Array.from({ length: 40 }, (_, index) => {
 });
 
 describe("Vertex chart studies", () => {
-  it("lists nine studies with unique names and valid ids", () => {
-    expect(VERTEX_STUDY_IDS).toHaveLength(9);
+  it("lists fifteen studies with unique names and valid ids", () => {
+    expect(VERTEX_STUDY_IDS).toHaveLength(15);
     const names = VERTEX_STUDY_IDS.map((id) => VERTEX_STUDIES[id].name);
-    expect(new Set(names).size).toBe(9);
+    expect(new Set(names).size).toBe(15);
     for (const id of VERTEX_STUDY_IDS) {
       expect(VERTEX_STUDIES[id].id).toBe(id);
       expect(isVertexStudyId(id)).toBe(true);
@@ -37,24 +38,26 @@ describe("Vertex chart studies", () => {
     expect(paneStudyCount([])).toBe(0);
   });
 
-  it.each(VERTEX_STUDY_IDS)(
-    "%s returns one row per bar with values only for its figures",
-    (id) => {
-      const study = VERTEX_STUDIES[id];
-      const rows = study.calc(bars, study.calcParams);
-      expect(rows).toHaveLength(bars.length);
-      const keys = new Set(study.figures.map((figure) => figure.key));
-      const last = rows.at(-1) ?? {};
-      expect(Object.keys(last).sort()).toEqual([...keys].sort());
-      for (const row of rows)
-        for (const [key, value] of Object.entries(row)) {
-          expect(keys.has(key)).toBe(true);
-          expect(Number.isFinite(value)).toBe(true);
-        }
-      // Bar 0 is warmup for every study.
-      expect(rows[0]).toEqual({});
-    }
-  );
+  // The trend studies split one line by direction; trend-studies.test.ts covers them.
+  it.each(
+    VERTEX_STUDY_IDS.filter(
+      (id) => !(TREND_STUDY_IDS as readonly string[]).includes(id)
+    )
+  )("%s returns one row per bar with values only for its figures", (id) => {
+    const study = VERTEX_STUDIES[id];
+    const rows = study.calc(bars, study.calcParams);
+    expect(rows).toHaveLength(bars.length);
+    const keys = new Set(study.figures.map((figure) => figure.key));
+    const last = rows.at(-1) ?? {};
+    expect(Object.keys(last).sort()).toEqual([...keys].sort());
+    for (const row of rows)
+      for (const [key, value] of Object.entries(row)) {
+        expect(keys.has(key)).toBe(true);
+        expect(Number.isFinite(value)).toBe(true);
+      }
+    // Bar 0 is warmup for every study.
+    expect(rows[0]).toEqual({});
+  });
 
   it("bounds oscillators to 0..100 and keeps SAR off the bar", () => {
     expect(VERTEX_STUDIES.stoch.minValue).toBe(0);
@@ -146,5 +149,61 @@ describe("Vertex chart studies", () => {
     expect(indicatorTemplate(VERTEX_STUDIES.rvol, 2).calc(noTime)).toEqual([
       {},
     ]);
+  });
+  it("registers VWAP with 1σ/2σ bands as a candle overlay with styled lines", () => {
+    expect(indicatorTemplate(VERTEX_STUDIES.vwap, 4)).toMatchObject({
+      calcParams: [1, 2],
+      maxValue: null,
+      minValue: null,
+      name: "VX_VWAP",
+      precision: 4,
+      shortName: "VWAP",
+    });
+    expect(VERTEX_STUDIES.vwap.label).toBe("VWAP 1σ, 2σ");
+    expect(VERTEX_STUDIES.vwap.placement).toBe("candle");
+    const rows = VERTEX_STUDIES.vwap.calc(bars, [1, 2]);
+    expect(rows[18]).toEqual({});
+    const last = rows.at(-1) ?? {};
+    expect(last["lower2"]).toBeLessThan(
+      last["lower1"] ?? Number.NEGATIVE_INFINITY
+    );
+    expect(last["lower1"]).toBeLessThan(
+      last["vwap"] ?? Number.NEGATIVE_INFINITY
+    );
+    expect(last["vwap"]).toBeLessThan(
+      last["upper1"] ?? Number.NEGATIVE_INFINITY
+    );
+    expect(last["upper1"]).toBeLessThan(
+      last["upper2"] ?? Number.NEGATIVE_INFINITY
+    );
+    // Missing volume or timestamp yields an empty study instead of throwing.
+    const noVolume = [{ close: 1.5, high: 2, low: 1, timestamp: 0 }];
+    expect(indicatorTemplate(VERTEX_STUDIES.vwap, 2).calc(noVolume)).toEqual([
+      {},
+    ]);
+    const noTime = [{ close: 1.5, high: 2, low: 1, volume: 1 }];
+    expect(indicatorTemplate(VERTEX_STUDIES.vwap, 2).calc(noTime)).toEqual([
+      {},
+    ]);
+    // Line styles differentiate VWAP (solid 2px), ±1σ (medium dash) and ±2σ (fine dash).
+    const withWarning = VERTEX_STUDIES.vwap.lineStyles?.({
+      accent: "#feda00",
+      falling: "#777777",
+      foreground: "#ffffff",
+      warning: "#e0a000",
+    });
+    expect(withWarning).toEqual([
+      { color: "#e0a000", dashedValue: [2, 2], size: 2, style: "solid" },
+      { color: "#ffffff", dashedValue: [6, 4], size: 1, style: "dashed" },
+      { color: "#ffffff", dashedValue: [6, 4], size: 1, style: "dashed" },
+      { color: "#777777", dashedValue: [2, 3], size: 1, style: "dashed" },
+      { color: "#777777", dashedValue: [2, 3], size: 1, style: "dashed" },
+    ]);
+    const fallback = VERTEX_STUDIES.vwap.lineStyles?.({
+      accent: "#feda00",
+      falling: "#777777",
+      foreground: "#ffffff",
+    });
+    expect(fallback?.[0]?.color).toBe("#feda00");
   });
 });

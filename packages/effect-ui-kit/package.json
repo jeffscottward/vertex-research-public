@@ -1,0 +1,31 @@
+{
+  "name": "@effect/ui-kit",
+  "private": true,
+  "brick": "product",
+  "type": "module",
+  "version": "0.0.0",
+  "license": "MIT",
+  "description": "Vendored Effect UI Kit (Effect-TS/ui 77391ee, MIT) pending npm.",
+  "homepage": "https://ui.effect.website",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Effect-TS/ui.git",
+    "directory": "packages/ui-kit"
+  },
+  "sideEffects": [],
+  "exports": {
+    "./package.json": "./package.json",
+    ".": "./vendor/index.js",
+    "./*": "./vendor/*.js",
+    "./internal/*": null,
+    "./index": null,
+    "./*/index": null
+  },
+  "dependencies": {
+    "@effect/ui": "workspace:*",
+    "effect": "4.1.7"
+  },
+  "engines": {
+    "node": ">=24.21.0"
+  }
+}

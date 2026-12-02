@@ -208,8 +208,8 @@ describe("academy.lessons and academy.lesson", () => {
       slug: SECOND.slug,
     });
     expect(output).toEqual({
-      spec: specOf(SECOND),
       source: SECOND.source,
+      spec: specOf(SECOND),
       ...neighboursIn(QFTG, SECOND.slug),
     });
     expect(output.previous).toEqual({ slug: FIRST.slug, title: FIRST.title });
@@ -240,8 +240,8 @@ describe("academy.lessons and academy.lesson", () => {
     await expect(
       clientFor(operator, undefined).lesson({ slug: packaged.slug })
     ).resolves.toEqual({
-      spec: specOf(packaged),
       source: packaged.source,
+      spec: specOf(packaged),
       ...neighboursIn(ACADEMY_LESSONS, packaged.slug),
     });
   });
@@ -260,9 +260,14 @@ describe("academy.lessons and academy.lesson", () => {
     const academy = clientFor(operator, undefined);
     await expectCode(
       academy.lessons({ course: "quantfinancetogo" }),
-      "STORAGE_ERROR"
+      "STORAGE_ERROR",
+      /^Academy storage is not configured on this server/u
     );
-    await expectCode(academy.lesson({ slug: FIRST.slug }), "STORAGE_ERROR");
+    await expectCode(
+      academy.lesson({ slug: FIRST.slug }),
+      "STORAGE_ERROR",
+      /^Academy storage is not configured on this server/u
+    );
 
     const outage = repositoryOf({
       listLessons: () => Promise.reject(new DatabasePersistenceError("x")),
@@ -272,7 +277,7 @@ describe("academy.lessons and academy.lesson", () => {
         course: "quantfinancetogo",
       }),
       "STORAGE_ERROR",
-      /Academy storage unavailable/u
+      /^Academy storage request failed at \d\d:\d\d UTC\. Nothing was changed\. Try again\.$/u
     );
 
     const badSpec = repositoryOf({

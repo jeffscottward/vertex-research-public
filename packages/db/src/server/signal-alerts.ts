@@ -10,9 +10,10 @@ import {
   type SignalAlertTimeframeValue,
   signalAlertEvents,
   signalAlertRules,
-  users,
 } from "../schema/index.ts";
 import { type DatabaseExecutor, withTransaction } from "./client.ts";
+import { operatorOwnerCondition } from "./operator-owner.ts";
+import { decodeRecordTime } from "./record-counts.ts";
 
 // Owner signal alerts and watches (priceAlerts.signals.*). Every owner query is scoped by user id.
 // The condition document is validated by the oRPC contract before it is stored and again when it is
@@ -78,6 +79,16 @@ export type SignalAlertEventRecord = Readonly<{
   firedAt: Date;
 }>;
 
+/**
+ * Exact count, recorded fires and newest time (last fire, else last check, else creation) of the
+ * active rules of `listActive`.
+ */
+export type SignalAlertActiveTotals = Readonly<{
+  count: number;
+  fireCount: number;
+  newestAt: Date | null;
+}>;
+
 export type SignalAlertRepository = Readonly<{
   listByUser: (userId: string) => Promise<SignalAlertRuleRecord[]>;
   listActiveByUser: (userId: string) => Promise<SignalAlertRuleRecord[]>;
@@ -86,6 +97,10 @@ export type SignalAlertRepository = Readonly<{
     limit: number,
     operatorEmails: readonly string[] | undefined
   ) => Promise<SignalAlertRuleRecord[]>;
+  /** Exact totals of the rules that `listActive` reads, without a row limit. */
+  countActive: (
+    operatorEmails: readonly string[] | undefined
+  ) => Promise<SignalAlertActiveTotals>;
   create: (input: SignalAlertRuleCreateInput) => Promise<SignalAlertRuleRecord>;
   /** Moves a rule from one of `from` to `to`; null when it is gone or in another status. */
   transition: (
@@ -178,6 +193,31 @@ export const createSignalAlertRepository = (
   const owned = (id: string, userId: string) =>
     and(eq(signalAlertRules.id, id), eq(signalAlertRules.userId, userId));
   return {
+    countActive: async (operatorEmails) => {
+      const operatorOwner = operatorOwnerCondition(
+        signalAlertRules.userId,
+        operatorEmails
+      );
+      if (operatorOwner === null)
+        return { count: 0, fireCount: 0, newestAt: null };
+      const [row] = await database
+        .select({
+          count: sql<number>`count(*)::int`,
+          fireCount: sql<number>`coalesce(sum(${signalAlertRules.fireCount}), 0)::int`,
+          newestAt:
+            sql<Date | null>`max(coalesce(${signalAlertRules.lastFiredAt}, ${signalAlertRules.lastCheckedAt}, ${signalAlertRules.createdAt}))`.mapWith(
+              decodeRecordTime(signalAlertRules.createdAt)
+            ),
+        })
+        .from(signalAlertRules)
+        .where(and(active, operatorOwner));
+      // An aggregate without GROUP BY returns exactly one row.
+      return {
+        count: Number(row?.count ?? 0),
+        fireCount: Number(row?.fireCount ?? 0),
+        newestAt: row?.newestAt ?? null,
+      };
+    },
     create: async (input) =>
       // The per-owner lock makes count-then-insert safe against concurrent creates.
       withTransaction(database, async (transaction) => {
@@ -215,18 +255,11 @@ export const createSignalAlertRepository = (
       }),
 
     listActive: async (limit, operatorEmails) => {
-      const emails = [
-        ...new Set(
-          (operatorEmails ?? [])
-            .map((email) => email.trim().toLowerCase())
-            .filter((email) => email.length > 0)
-        ),
-      ];
-      if (emails.length === 0) return [];
-      const operatorOwner = sql`${signalAlertRules.userId} in (select ${users.id} from ${users} where ${users.status} = 'active' and ${users.emailVerified} = true and lower(${users.email}) in (${sql.join(
-        emails.map((email) => sql`${email}`),
-        sql`, `
-      )}))`;
+      const operatorOwner = operatorOwnerCondition(
+        signalAlertRules.userId,
+        operatorEmails
+      );
+      if (operatorOwner === null) return [];
       const rows = await database
         .select()
         .from(signalAlertRules)

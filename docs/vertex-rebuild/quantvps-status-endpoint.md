@@ -7,7 +7,7 @@ These endpoints let Vertex show the trading-stack state and a read-only session 
 | Endpoint | Audience | Document |
 | --- | --- | --- |
 | `https://quant-vps-host.example-tailnet.ts.net:8443/vertex-status/v1` | tailnet only, the rig and the VPS's own tailnet addresses, bearer token (checked by `vertex-status`) | `vertex-deploy-status-v1` only, also for `?schema=v2` and the v2 Accept header. The public `https://vertex.xyz/vertex-status/v1` route is retired (2026-11-05, owner decision "No use of vertex.XYZ at all"). |
-| `https://quant-vps-host.example-tailnet.ts.net:8443/vertex-status/v2` | tailnet only, **rig only** (remote_ip allow-list), bearer token | `vertex-deploy-status-v2`: v1 fields plus session, positions, orders, fills, equity, risk, logs |
+| `https://quant-vps-host.example-tailnet.ts.net:8443/vertex-status/v2` | tailnet only, the rig and the VPS's own tailnet addresses (`@status_v2_caller`), bearer token | `vertex-deploy-status-v2`: v1 fields plus session, positions, orders, fills, equity, risk, logs |
 | `https://quant-vps-host.example-tailnet.ts.net:8443/vertex-history/v1/bars` | tailnet only, **rig only**, bearer token (checked by Caddy and again by the service) | `vertex-history-bars-v1`: IBKR historical bars (read-only service, IB client id 77) |
 | `https://quant-vps-host.example-tailnet.ts.net:8443/vertex-ibkr-recovery/v1/*` | tailnet only, rig and the VPS's own tailnet addresses, **own** bearer token `VERTEX_RECOVERY_TOKEN` (checked by the service) | `vertex-ibkr-recovery-status-v1` / `-request-v1`: gateway login state and one human 2FA request (see below) |
 
@@ -25,12 +25,15 @@ The tailnet URL is not secret. It is reachable only by tailnet members that use 
 | 2026-10-03T11:42Z | VPS joined the tailnet; the user approved the device. |
 | 2026-10-03T11:49:55Z | v2 served on the tailnet interface, to the rig only. |
 | 2026-11-05T17:41Z | Public vertex.xyz retired. v1 moved to the tailnet listener; `vertex-status` published on 127.0.0.1:8790; the web app's `VERTEX_DEPLOY_STATUS_URL` points to the tailnet URL. |
+| 2026-11-16T01:10Z | Live QuantVPS `Caddyfile.tailnet` allowed `/vertex-status/v2` from the VPS's own tailnet IPs with bearer token (`vertex-deploy-status-v2-403-from-vps`). |
+| 2026-11-24 | Committed `@status_v2_caller` into `infra/quant-vps/status/Caddyfile.tailnet` (fixing template overwrite regression on 2026-11-20), added `status_v2_alert.py` + `vertex-status-v2-alert.{service,timer}` (2-min probe alerting `#omp-alerts`), and added `deploy-status-v2-alert.sh`. |
+| 2026-11-27 | Extended `status_v2_alert.py` (`vertex-status-v2-alert.service`) with a third independent `stale_*` state machine alerting `#omp-alerts` after 3 consecutive ticks when `generatedAt` or any monitored broker block (`orders`, `fills`, `positions`, `equity`) is stale, unavailable, or missing (card `vertex-status-v2-stale-block-alert`). |
 
 ## Tracked sources (`infra/quant-vps/status/`)
 
 | File | Purpose |
 | --- | --- |
-| `collect.py` (2.1.0) | Collector, stdlib Python. Tests: `python3 infra/quant-vps/status/test_collect.py` (14 tests). |
+| `collect.py` (2.4.0) | Collector, stdlib Python. Reads live `positions`, `orders`, `fills`, and `equity` via one read-only `GET /api/snapshot` to `ibkr-monitor.service` (IBKR client id 195). Tests: `python3 infra/quant-vps/status/test_collect.py`. |
 | `vertex-status-collect.service.tailnet` | Deployed unit: `VERTEX_STATUS_V2=1`, `VERTEX_STATUS_V2_DIR=/opt/vertex-status/private-v2`. |
 | `vertex-status-collect.service` | v1-only unit (`VERTEX_STATUS_V2=0`). |
 | `vertex-status-collect.timer` | Runs the collector every 30 s. |
@@ -38,6 +41,10 @@ The tailnet URL is not secret. It is reachable only by tailnet members that use 
 | `Caddyfile.status.v2` | Public v2 routing. **Not deployed; do not use.** |
 | `Caddyfile.tailnet` | Tailnet-only site template (deployed). |
 | `install-tailnet.sh` | Phase 2 installer (used). |
+| `deploy-status-v2-alert.sh` | Market-hours-guarded deployer for `Caddyfile.tailnet` (graceful reload) and `vertex-status-v2-alert.{service,timer}`. |
+| `status_v2_alert.py` | Read-only stdlib Python probe alerting `#omp-alerts` on `/vertex-status/v2` 403/failures (3 consecutive ticks), stale/unavailable broker blocks (`orders`, `fills`, `positions`, `equity`) or frozen `generatedAt` (3 consecutive ticks), or auth bypass (immediate). Tests: `test_status_v2_alert.py`. |
+| `vertex-status-v2-alert.{service,timer}` | Hardened `DynamicUser=yes` unit (`LoadCredential` for token) running every 2 minutes. |
+| `deploy-status-v2-ibkr-monitor.sh` | Market-hours-guarded deployer for `collect.py` (2.4.0) that dry-runs and verifies live `positions`/`orders`/`fills`/`equity` from `ibkr-monitor.service` before retiring `vertex-ibkr-open-orders-refresh.{service,timer}` (no container restarts). Tests: `test_deploy_status_v2_ibkr_monitor.py`. |
 | `install-remote.sh` | Public-v2 installer. Refuses to run unless `VERTEX_STATUS_ENABLE_V2=1`. **Do not use.** |
 | `Caddyfile.route.snippet` | Retirement note for the former public main-Caddy route. |
 | `SCHEMA.md` | v2 contract. |
@@ -48,18 +55,20 @@ Rig-side deployers live in `~/.local/state/vertex-vps-status/`: `deploy-tailnet.
 
 | Item | Location | Notes |
 | --- | --- | --- |
-| Collector | `/opt/vertex-status/collect.py` + `vertex-status-collect.{service,timer}` (30 s, oneshot, `Nice=10`, `TimeoutStartSec=25`) | Writes the public `public/status.json` (v1). Writes v2 **only** to `/opt/vertex-status/private-v2/status-v2.json` (0700); it refuses the public dir and deletes any v2 file found there. Read-only inputs (see below). Never starts or stops containers, never calls portfolio-ui, never opens an IBKR client, never touches kill-switch files. |
+| Collector | `/opt/vertex-status/collect.py` + `vertex-status-collect.{service,timer}` (30 s, oneshot, `Nice=10`, `TimeoutStartSec=25`) | Writes the public `public/status.json` (v1). Writes v2 **only** to `/opt/vertex-status/private-v2/status-v2.json` (0700); it refuses the public dir and deletes any v2 file found there. Reads `positions`, `orders`, `fills`, and `equity` from local `ibkr-monitor.service` (`GET /api/snapshot`, IBKR client id 195, redirects refused, 4 MiB cap, 5 s timeout). Never starts or stops containers, never calls portfolio-ui, never opens an IBKR client, never touches kill-switch files. |
 | v1 status server | container `vertex-status` (caddy:2-alpine; network `ibkr-nautilus-exec-node_prototype`; published on `127.0.0.1:8790` only; read-only; caps dropped except NET_BIND_SERVICE; 64 MB) | Mounts only `/opt/vertex-status/public`. Bearer token required, otherwise 401. |
-| Public route | none (retired 2026-11-05) | The main Caddy serves no public site. v1 is served by `vertex-status-tailnet` (`@status_v1_caller`). |
-| Tailnet status server | container `vertex-status-tailnet` (caddy:2-alpine; `--network host`; read-only; caps dropped except NET_BIND_SERVICE; 64 MB; restart unless-stopped) | Binds **only** 100.64.0.10:8443 and [fd7a:115c:a1e0::10]:8443. TLS certificate for `quant-vps-host.example-tailnet.ts.net` comes from tailscaled through the mounted socket. Allow-list `remote_ip 100.64.0.20 fd7a:115c:a1e0::20` (the rig's tailnet IPv4/IPv6). Responses: other sources 403; rig without or with a wrong token 401; rig with a valid token on `/vertex-status/v2` 200; any other path 404. Mounts `private-v2` read-only. |
+| Public route | none (retired 2026-11-05) | No public site is served (the exec-node compose file defines no `caddy` service since 2026-11-29). v1 is served by `vertex-status-tailnet` (`@status_v1_caller`). |
+| Tailnet status server | container `vertex-status-tailnet` (caddy:2-alpine; `--network host`; read-only; caps dropped except NET_BIND_SERVICE; 64 MB; restart unless-stopped) | Binds **only** 100.64.0.10:8443 and [fd7a:115c:a1e0::10]:8443. TLS certificate for `quant-vps-host.example-tailnet.ts.net` comes from tailscaled through the mounted socket. `@status_v2_caller` allows the rig (`100.64.0.20`, `fd7a:115c:a1e0::20`) and VPS self (`100.64.0.10`, `fd7a:115c:a1e0::10`) with a valid bearer token on `/vertex-status/v2` (200); rig without/wrong token 401; VPS without/wrong token 403; other sources 403; `/vertex-history/v1/*` and `/vertex-portfolio/v1/*` stay rig-only. Mounts `private-v2` read-only. |
+| v2 alert probe | `/opt/vertex-status/status_v2_alert.py` + `vertex-status-v2-alert.{service,timer}` (2 min, `DynamicUser=yes`, `LoadCredential=status-token:/opt/vertex-status/token.env`, `TimeoutStartSec=60`) | Probes `/vertex-status/v2` with valid token (expect 200 + `vertex-deploy-status-v2` schema) plus no-token and wrong-token guards (expect 401/403), and checks `generatedAt` plus the four `ibkr-monitor` broker blocks (`orders`, `fills`, `positions`, `equity`) for `available: true`, `stale: false`, and wall-clock age `<= 360 s`. Alerts `#omp-alerts` via `http://127.0.0.1:47821/post` after 3 availability failures or 3 stale/unavailable broker-block ticks (once per incident + recovery each), or immediately on any unauthorized 2xx bypass. State persists in `/var/lib/vertex-status-v2-alert/state.txt`. |
 | Tailscale | `tailscale 1.102.4` from the official apt repo (key `2596A99EAAB33821893C0A79458CA832957F5868`), node `quant-vps-host` | Prefs: `--accept-dns=false --accept-routes=false --ssh=false --netfilter-mode=off`; no exit node. Main routes, DNS and iptables are unchanged against `/opt/vertex-status/net-baseline-20261003T1140Z/`. tailscaled adds ip rules 5210–5270, and table 52 holds only tailnet routes. |
-| Token | `/opt/vertex-status/token.env` (0600) | Used by both status containers. |
+| Token | `/opt/vertex-status/token.env` (0600) | Used by both status containers and `vertex-status-v2-alert.service` (via `LoadCredential`). |
 | Web app | `vertex-web.service` (`vite preview` of the prebuilt `dist/` folder of `apps/web` on 127.0.0.1:3450; tailnet proxy container `vertex-web-tailnet` on :3451) | Deploy and restart only through `infra/quantvps/restart-when-idle.sh` (idle wait, health check, rollback; see [infra/quantvps/README.md](../../infra/quantvps/README.md)). |
 
 Collector inputs (all read-only):
 
 - `docker inspect` and `docker logs --tail`.
-- Files under `/opt/vertex-quant/data`: health.json, the newest account snapshot, `ibkr-open-orders.json`, `ibkr-fills.json`, and the tails of watchdog.log and prototype-runner.log.
+- Local `ibkr-monitor.service` (`GET /api/snapshot`, IBKR client id 195; loopback `127.0.0.1:3461` with fallback to `VERTEX_TAILNET_IPV4:3461` from `/etc/vertex/hosts.env`): live `positions`, `orders` (`ordersAsOf`), `fills` (`executions`), and `equity` (`summary` + `pnl`), all stamped from `ibkr-monitor` timestamps (`ordersAsOf` / `status.dataAsOf`).
+- Files under `/opt/vertex-exec-node/data` (formerly `/opt/vertex-quant/data`): `health.json`, and the tails of `watchdog.log` and `prototype-runner.log`. (`collect.py` 2.4.0+ never reads `/opt/vertex-exec-node/data/nautilus/reports/`: `ibkr-account-snapshot-*.json`, `ibkr-open-orders.json`, and `ibkr-fills.json` are all replaced by `ibkr-monitor.service`, and the transitional `vertex-ibkr-open-orders-refresh.{service,timer}` bridge is retired.)
 - Redis `HGETALL` of the heartbeat hash.
 - Postgres inside `BEGIN READ ONLY` with a 4 s statement timeout, cached 300 s in `/opt/vertex-status/state/`.
 - Allow-listed non-secret nautilus-trader env keys.
@@ -70,10 +79,10 @@ v2 keeps all v1 fields with identical values. Every block has `available`, `sour
 
 | Block | Contents |
 | --- | --- |
-| `session` | `state` (starting, running, paused, degraded, halted, stopping, stopped, error, unknown) plus `raw_state`, strategies, symbols, `account_masked` (`****NNNN`), start/stop/heartbeat times |
-| `positions`, `equity` | newest IBKR account-snapshot report |
-| `orders` | `ibkr-open-orders.json`, read from disk without a refresh |
-| `fills` | last 50 |
+| `session` | `state` (starting, running, paused, degraded, halted, stopping, stopped, error, missing, unreadable, unrecognised) plus `raw_state`, strategies, symbols, `account_masked` (`****NNNN` or `null`), start/stop/heartbeat times |
+| `positions`, `equity` | live positions, account summary, and P&L from `ibkr-monitor.service` (`GET /api/snapshot`, IBKR client id 195; fails closed when bridge != live, mode mismatch, or `dataAsOf` is null; stays fresh 24/7 including off-hours) |
+| `orders` | live open orders from `ibkr-monitor.service` (`GET /api/snapshot`, IBKR client id 195; fails closed when bridge != live, mode mismatch, or `ordersAsOf` is null) |
+| `fills` | last 50 executions from the same `ibkr-monitor.service` `/api/snapshot` call (newest first; fails closed when bridge != live, mode mismatch, or `dataAsOf` is null) |
 | `risk` | kill switch (engaged, clear or unknown) with indicators; risk limits; last risk check; watchdog summary |
 | `logs` | at most 50 scrubbed WARNING/ERROR entries |
 
@@ -116,31 +125,34 @@ State on 2026-10-03:
 
 ## Read-only IBKR history service (2026-10-04)
 
-Sources: `infra/quant-vps/history/` (`vertex_history.py` 1.4.0, `test_vertex_history.py` 138 tests incl. a static scan that fails on any order, account or position API name and an AST allow-list of IB client calls, `vertex-history.service`, `resolve-gateway.sh`, `install-history.sh`). Rig deployer: `~/.local/state/vertex-vps-status/deploy-history.mjs`.
+Sources: `infra/quant-vps/history/` (`vertex_history.py` 1.8.0, `test_vertex_history.py` 213 tests incl. a static scan that fails on any order, account or position API name and an AST allow-list of IB client calls, `vertex-history.service`, `resolve-gateway.sh`, `install-history.sh`, `python-history.test.ts`, which runs the test file in pre-push and the full CI lane). Rig deployer: `~/.local/state/vertex-vps-status/deploy-history.mjs`.
 
 | Item | Value |
 | --- | --- |
 | Unit | `vertex-history.service` (systemd, `DynamicUser`, `ProtectSystem=strict`, no capabilities, `IPAddressAllow=127.0.0.0/8 172.16.0.0/12`, 256 MB, `Restart=on-failure`) |
-| Runtime | `/opt/vertex-history/venv` (`python3 -m venv --without-pip`, Python 3.10.12) with `ibapi 9.81.1.post1` from the PyPI sdist (sha256 `49f6678b…`); the installed tree hashes identically to the watchdog's ibapi (`e5fb55e3…`) |
+| Runtime | `/opt/vertex-history/venv`, a link to `venv-<tree12>` (`python3 -m venv --without-pip`, Python 3.10.12) with `ibapi` 10.30.1 (API 187) from the PyPI wheel `nautilus_ibapi-10.30.1-py3-none-any.whl` (sha256 `2aa0df65…`; only `ibapi/` is extracted). Its tree hash `bb1de64d…` (SHA-256 over the sorted top-level `ibapi/*.py` bytes) equals the Nautilus trader container's client. The service refuses to start below API 163. The first 1.6.0 install moves the 9.81.1 venv to `venv-legacy-9.81.1`. Rollback: `/opt/vertex-history/rollback-history.sh <ts>` restores the code, unit, resolver, Caddy file and venv link saved in `rollback-<ts>/`. Design: `docs/vertex-rebuild/designs/history-ibapi-10-30/design.md` |
 | Listener | `127.0.0.1:8791` only; Caddy route `/vertex-history/v1/*` in `Caddyfile.tailnet` |
-| IB session | client id 77 to the ib-gateway bridge IP, port 4003 (resolved at start by `resolve-gateway.sh` via `docker inspect`). Calls: connect, disconnect, reqContractDetails, reqHistoricalData, cancelHistoricalData, reqHistoricalTicks, reqMktDepth, cancelMktDepth, reqNewsProviders, reqHistoricalNews (all read-only). Service 1.4.0 adds reqSecDefOptParams, reqMktData (one-shot snapshot only) and cancelMktData for `/option-chain`, also read-only and unused while the switch is off |
+| IB session | client id 77 to the ib-gateway bridge IP, port 4003 (resolved at start by `resolve-gateway.sh` via `docker inspect`). Calls: connect, disconnect, reqContractDetails, reqHistoricalData, cancelHistoricalData, reqHistoricalTicks, reqMktDepth, cancelMktDepth, reqNewsProviders, reqHistoricalNews (all read-only). Service 1.4.0 adds reqSecDefOptParams, reqMktData (one-shot snapshot only) and cancelMktData for `/option-chain`, also read-only and unused while the switch is off. Service 1.5.0 adds reqTickByTickData and cancelTickByTickData for `/tape`: the only streaming subscriptions of the service (for ES and for NQ the quote stream `BidAsk` with price changes only, then the trade stream `AllLast`), also read-only |
 | Requests | `GET /vertex-history/v1/bars?symbol=&secType=STK\|FUT\|CONTFUT\|CASH\|IND&exchange=&currency=&barSize=&duration=&whatToShow=TRADES\|MIDPOINT\|BID_ASK\|ADJUSTED_LAST&useRTH=1&contractMonth=&endDateTime=`; `GET /vertex-history/v1/health` |
 | `endDateTime` (bars, optional, service 1.2.0+) | `YYYYMMDD-HH:MM:SS` in UTC (IBKR's form), passed to `reqHistoricalData` as the end of the range; `duration` counts back from it. Absent = now (IBKR's empty end), and the request, its cache key and its echo are unchanged. Present: exactly that form (ASCII digits, a real calendar date and time), not before `19900101-00:00:00`, strictly before the service clock, otherwise 400 `bad_request`; refused with 400 for `secType=CONTFUT` (IBKR rejects an end date there; use `FUT` with `contractMonth`). Echoed as `request.endDateTime`; part of the cache key. Not accepted by `/ticks` or `/depth` |
 | `whatToShow=BID_ASK` (bars, service 1.2.0+) | `secType=STK` only (400 for FUT, CONTFUT and CASH; CASH stays MIDPOINT). IBKR semantics: open = time-average bid, high = max ask, low = min bid, close = time-average ask, volume n/a (`v: null`). Same bounds, pacing and cache as TRADES |
 | `whatToShow=ADJUSTED_LAST` (bars, service 1.3.0+) | `secType=STK`, `barSize=1 day`, no `endDateTime` (IBKR refuses an end date for it); split- and dividend-adjusted daily bars. Replaces Yahoo's adjusted close (card vertex-yahoo-terms-decision) |
 | `secType=IND` (bars, service 1.3.0+) | indices, `exchange` required (for example `VIX` on `CBOE`), `whatToShow=TRADES` only; refused for ticks and depth. Needs the account's index data line; IBKR answers an entitlement error otherwise |
 | `GET /vertex-history/v1/news` (service 1.3.0+) | `symbol` (STK only), `count` 1 to 50 (default 20): newest headlines from every API news provider the account has (`reqNewsProviders`, cached 24 h; `reqHistoricalNews`), metadata prefix `{...}` stripped, account numbers masked. One request at a time, ≥ 3 s apart, cached 300 s, stale copy up to 1 h when IBKR is unavailable. Schema `vertex-history-news-v1` (camelCase like ticks/depth). `t`/`time` read IBKR's zone-less news time as UTC (IBKR: "UTC assumed"); to be confirmed against one live headline after deploy. Code 10276 (news feed not allowed) = `entitlement` |
-| `GET /vertex-history/v1/option-chain` (service 1.4.0+, off by default, not deployed) | `symbol` (stock underlying; always STK on SMART in USD, no `secType`), `expiry` optional `YYYYMMDD` (omitted = first listed expiration whose 16:00 America/New_York close is still ahead), `strikes` 1 to 12 (default 8): bid, ask and last of the call and the put at the listed strikes nearest the underlying price. Works only with `VERTEX_HISTORY_OPTION_QUOTES=1`, otherwise 403 `disabled` and no IB call. One request at a time, starts ≥ 5 s apart, 14 s budget, cached 30 s, stale copy up to 300 s when IBKR is unavailable. Schema `vertex-history-option-chain-v1` (camelCase like news). Details in "Option chain quotes" below |
+| `GET /vertex-history/v1/depth-history` (service 1.7.0+) | `symbol` (`ES` or `NQ`), `since` (epoch seconds): continuous CME L2 depth snapshots recorded every 5 s in a 720-entry ring (`DepthStream`, `reqMktDepth` 10 rows per side, `isSmartDepth=false`; uses 2 of IBKR's 3 simultaneous L2 slots). Zero extra IBKR requests per poll; `/v1/depth` reuses the live stream snapshot for ES/NQ when ready. Kill switch `/etc/vertex-history/depth-off` cancels both subscriptions within ~1 s without restart; IBKR error 309 halts both until restart. Schema `vertex-history-depth-history-v1`; `/health` reports `depth` (`off`, `halted`, `feeds.ES`, `feeds.NQ`). Design: `docs/vertex-rebuild/designs/vertex-viz-liquidity-heatmap/design.md` |
+| `GET /vertex-history/v1/dom` (service 1.8.0+) | `symbol` (`ES` or `NQ`), `rows` (`1`–`10`, default `10`), `windowSeconds` (`300`, `900`, `1800`, `3600`, default `900`), optional `since` (epoch seconds): uncached live CME L2 book + live unsettled signed traded volume per price from `DepthStream` and `TapeStream` (`vertex-history-dom-v1`). Zero IBKR requests and zero disk cache. |
+| `GET /vertex-history/v1/option-chain` (service 1.4.0+, off by default) | `symbol` (stock underlying; always STK on SMART in USD, no `secType`), `expiry` optional `YYYYMMDD` (omitted = first listed expiration whose 16:00 America/New_York close is still ahead), `strikes` 1 to 12 (default 8): bid, ask and last of the call and the put at the listed strikes nearest the underlying price. Works only with `VERTEX_HISTORY_OPTION_QUOTES=1`, otherwise 403 `disabled` and no IB call. One request at a time, starts ≥ 5 s apart, 14 s budget, cached 30 s, stale copy up to 300 s when IBKR is unavailable. Schema `vertex-history-option-chain-v1` (camelCase like news). Details in "Option chain quotes" below |
+| `GET /vertex-history/v1/tape` (service 1.5.0+) | `symbol` (`ES` or `NQ`), `since` (epoch second): the streamed tape of the front-month contract. The service keeps four tick-by-tick subscriptions without a web request and holds the newest 200,000 prints per symbol in memory, each with the bid and ask in force when it arrived. The answer holds whole exchange seconds from `since` up to 3 s before now, oldest first, at most 20,000 prints (`more`, `until`: the next request starts at `until + 1`), the covered intervals (`covered`, inclusive pairs of seconds between received prints at most 60 s apart and before the second of the newest print), `previousPrice`, `previousDifferentPrice` (the seed of the reader's tick rule) and `stream` (`state` `live`, `down` or `off`, and `error`). No IBKR request, no cache, no pacing. Schema `vertex-history-tape-v1`. Off switch without a restart: while the file `/etc/vertex-history/tape-off` exists, the service holds no tick-by-tick subscription. IBKR error 10190 (subscription cap) stops the tape until the process restarts. `/health` shows the feeds under `tape` (state, contract, counts of prints, quotes, late and out-of-order prints). Design: [flow-streaming-tape/plan.md](designs/flow-streaming-tape/plan.md) |
 | Bounds | bar sizes 1 min, 5/15/30 mins, 1 hour, 1 day; duration ≤ 30 Y daily (service 1.3.0+; above 365 days in `Y` units only, IBKR's rule), ≤ 1 M intraday, ≤ 2 D for 1 min |
 | Pacing | historical requests ≥ 10 s apart, ≤ 6 per 120 s, identical ≤ 1 per 15 s, 10 min back-off after an IBKR pacing violation; a request waits at most 20 s, otherwise 429 with `retry_after_seconds` |
 | Cache | `/var/cache/private/vertex-history`, TTL 3600 s daily, 300 s intraday, 120 s for 1 min; with `endDateTime`, a copy fetched at least 24 h after that end is served for up to 24 h (`cache.ttl_seconds` = min(86400, now − end − 86400), never below the normal TTL); stale copies up to 24 h served (`cache.stale=true`) while paced or the gateway is down |
-| Volume | as reported by IBKR to this API version (ibapi 9.81: US stocks in lots of 100 shares). `marketData.bars` (/charts) passes it through unchanged; the server-side client `packages/api/src/server/ibkr-history.ts` (Yahoo-merge call sites) multiplies STK/USD volume by 100 (`STK_VOLUME_LOT`). `test_vertex_history.py` pins ibapi 9.81 so an upgrade (10.x reports shares) changes both |
+| Volume | bars answer `vertex-history-bars-v2` (service 1.6.0+) names its unit in `volume_unit`: `shares` (STK in USD), `contracts` (FUT, CONTFUT), `unqualified` (STK in another currency; volume null) or null (IND, CASH; volume null). Readers never scale: `marketData.bars` (/charts) accepts v1 and v2 and shows no volume for v1 stocks (v1 stock volume came in lots of `mdSizeMultiplier`, 40 for SPY); `packages/api/src/server/ibkr-history.ts`, `scripts/research-lenses/history-bars.ts` and `services/research/ibkr_history.py` accept only v2 and fall back to Yahoo on v1. IBKR's count is lower than Yahoo's consolidated tape (SPY 2026-11-19: 52.9 M against 76.5 M). Sizes that IBKR leaves unset are null in bars and dropped from ticks, tape and depth (health counter `unsetSizes`). Stock depth sizes with `ibapi` 10.30.1 were verified as shares on 2026-11-24 UTC (`docs/vertex-rebuild/designs/history-ibapi-10-30/evidence.md`); `vertex_history.py` 1.7.1 sets `STOCK_DEPTH_VERIFIED = True` and reports `sizeMultiplier` 1 (setting `STOCK_DEPTH_VERIFIED = False` restores the HTTP 503 `depth_unit_unverified` guard); futures depth is unchanged |
 
-Note: `secType=CASH` (forex on IDEALPRO, MIDPOINT only) is staged in `infra/quant-vps/history` only; it is not yet deployed to the live service, and the web/API side (`MARKET_SEC_TYPES`, the charts picker, MCP `market_bars`) does not expose it.
+Note: `secType=CASH` (forex on IDEALPRO, MIDPOINT only, no volume) is verified live on service 1.8.0 (read-only probe of 2026-11-25: `EUR.USD`, `GBP.USD` and `USD.JPY`, daily and hourly bars). The web/API side (`MARKET_SEC_TYPES`, the charts picker, `marketData.bars`) and the MCP tool `market_bars` expose it for bars; ticks and depth refuse it.
 
 ### Option chain quotes: `GET /vertex-history/v1/option-chain` (service 1.4.0, 2026-11-13)
 
-Status: in the repository only. It is NOT deployed and NOT enabled until the owner says so (card `vertex-options-chain-ibkr`). Two owner steps are needed: deploy service 1.4.0, then set the switch. The account also needs OPRA top-of-book market data for API use; without it, when IB refuses every option row, the request answers 502 `not_subscribed` and the service asks IB at most once per 15 minutes (see "Account without option market data" below).
+Status (checked on the server on 2026-11-21 UTC): service 1.5.0 is deployed (active since 2026-11-20 03:41 UTC; `/option-chain` first installed with 1.4.0 on 2026-11-13); 1.6.0 and 1.6.1 are not yet deployed. The switch is set by the systemd drop-in `option-quotes.conf` (card `vertex-options-chain-ibkr`). An install of a later service version keeps the drop-in. The account also needs OPRA top-of-book market data for API use; without it, when IB refuses every option row, the request answers 502 `not_subscribed` and the service asks IB at most once per 15 minutes (see "Account without option market data" below).
 
 Switch: the endpoint works only when the service environment has `VERTEX_HISTORY_OPTION_QUOTES` set to exactly `1` (read once at start, so a change needs a restart; a systemd drop-in with `Environment=VERTEX_HISTORY_OPTION_QUOTES=1` does it). Reason: market data snapshots use the market data lines of the IB gateway that the live engine shares. While it is off the answer is 403 `{"error":"disabled","message":...}` before validation and without any IB call. `/health` reports the state as `optionQuotes: true|false`.
 
@@ -185,20 +197,21 @@ Response (HTTP 200; the usual `cache` envelope `{hit, ageSeconds, ttlSeconds, st
 - `quotes`: ascending by strike, call before put. `count` is their number.
 - `dataType`: what IB reported for that request (`marketDataType`): `live`, `frozen`, `delayed`, `delayed-frozen` or `null`. When `marketDataType` did not arrive for the request (a request can be done before it comes): `delayed` if any of its prices came from a delayed tick type (66, 67, 68, 75), else `null`. Prices from the live tick types alone are not reported as `live`; read `null` as "not known to be live". The service never calls `reqMarketDataType`.
 - A price is published only when it is finite, not negative and below 1e9 (`OPTION_PRICE_MAX`); a tick with any other value (-1, NaN, the `DBL_MAX` sentinel) is ignored. It never replaces a price that the field already has, so a request that is done stays done. A field without a valid tick is `null`. The latest valid tick of a field wins. ibapi 9.81 decodes an empty price field as 0, so that case is published as `0.0`. Delayed ticks (66, 67, 68, 75) fill the same fields as live ones (1 bid, 2 ask, 4 last, 9 close).
+- No bid (service 1.6.1+, card `vertex-history-no-bid-rows`): IB sends a bid tick of -1 (`IB_NO_PRICE`, tick type 1 or 66) when nobody bids for the contract, for example a far out-of-the-money option on its expiry day. The bid stays `null`, but the service records that IB answered for the bid. A later real bid replaces it; a -1 after a real bid is ignored (rule above).
 - `underlying.price` is last if above 0, else the bid/ask midpoint (both above 0), else close. In a 200 body it is always a number: without one the request fails with 502 or 504 (table below). The other `underlying` fields are what had arrived when the underlying snapshot was done and can be `null`.
 - When a request is done. The service does not wait for `tickSnapshotEnd`, which IB can hold for about 11 s. A request of a wave is done at the first of:
   - `tickSnapshotEnd`;
   - an error that IB addressed to that request;
-  - for an option: a bid that is not `null` (0 is a real bid) and an ask above 0;
+  - for an option: an ask above 0 and a bid, where a bid is a bid that is not `null` (0 is a real bid) or IB's "no bid" tick (-1, published as `null`). Before 1.6.1 a row with no bid waited for the whole window and answered `timeout` (live 2026-11-13: AAPL `strikes=12` took 12.5 s for 2 such rows);
   - for the underlying: a last above 0, or a bid and an ask above 0. A close alone does not end the wait. The underlying waits at most 4 s (`OPTION_UNDERLYING_SECONDS`); then the price rule takes what is there, the close included, and the option wave is sent.
 - The wave ends when every request is done, or when its window ends. Ticks that arrive until that moment are kept, so `last` is in a row when it came with the first burst and `null` when it did not.
 - `error` per quote, one of:
-  - `null`: a good row. It has a bid and an ask (rule above), or IB ended the snapshot with `tickSnapshotEnd` and no error. In the second case a price that IB did not send is `null`.
+  - `null`: a good row. It has a bid and an ask (rule above), or IB ended the snapshot with `tickSnapshotEnd` and no error. In the second case a price that IB did not send is `null`. A good row with `bid: null` and an ask has no bid at IB (service 1.6.1+). The Vertex IBKR adapter (`packages/api/src/server/options-chain-ibkr.ts`) uses only rows with a bid, so such a row falls back to the other quote sources, as a `timeout` row did before.
   - `no_security_definition`: IB code 200, that strike is not listed for the expiry.
   - `not_subscribed`: only the market data subscription codes 354, 10089, 10090, 10091, 10167, 10168.
   - `timeout`: at the end of the window the row had no bid and ask, no `tickSnapshotEnd` and no error. The window is 12 s, or what is left of the 14 s request budget when that is less. The service decides this once, at the moment it stops listening to the wave; what IB sends later changes nothing.
   - `ib_error`: every other error for that request, for example 10197 (competing live session), 10092, 10186 or a permission message.
-- Codes 10090, 10091 and 10167 are warnings: IB can still send prices after them. The service records the warning and keeps waiting. A row that gets a bid and an ask after the warning (bid not `null`, ask above 0) is a good row with `error: null`. A warning row without them at the end of the window, or at `tickSnapshotEnd`, is `not_subscribed`.
+- Codes 10090, 10091 and 10167 are warnings: IB can still send prices after them. The service records the warning and keeps waiting. A row that gets a bid and an ask after the warning (bid not `null` or IB's "no bid" tick, ask above 0) is a good row with `error: null`. A warning row without them at the end of the window, or at `tickSnapshotEnd`, is `not_subscribed`.
 - A row whose `error` is not `null` has `bid`, `ask` and `last` `null`, also when some ticks arrived before the error or the end of the window; `dataType` is what IB reported for it, or `null`.
 - The strikes come from the list IB gives for the whole trading class, which is the union over all expirations. Some of the nearest strikes may not exist for the chosen expiry: those rows answer `no_security_definition`, so there can be fewer usable quotes than `strikes` asked for, and each such row still costs one snapshot request.
 - One failed contract never fails the response. The one exception is the rule below for an account without option market data.
@@ -264,7 +277,7 @@ Roll back: `systemctl disable --now vertex-history; rm /etc/systemd/system/verte
 
 ## Read-only IBKR portfolio service (2026-10-10)
 
-Sources: `infra/quant-vps/portfolio/` (`vertex_portfolio.py` 1.0.0, 23 tests incl. the AST allow-list of IB calls and a cross-language snapshot fixture, `vertex-portfolio.service`, `resolve-gateway.sh`, `install-portfolio.sh`, `README.md`). Rig deployer: `~/.local/state/vertex-vps-status/deploy-portfolio.mjs` (uses the `quantvps` SSH key alias only; it reads no `.env` file). Consumer: `portfolioMonitor.snapshot` (operator-only; not reachable with agent API keys or MCP tools). Since the Mission control account card (audit P1-2, phase 2) no page reads it: `/dashboard` and `/portfolio` both read `ibkrMonitor.snapshot`. The procedure and service remain until their retirement is approved.
+Sources: `infra/quant-vps/portfolio/` (`vertex_portfolio.py` 1.1.0, 48 tests incl. the AST allow-list of IB calls and a cross-language snapshot fixture, `vertex-portfolio.service`, `resolve-gateway.sh`, `install-portfolio.sh`, `README.md`). Rig deployer: `~/.local/state/vertex-vps-status/deploy-portfolio.mjs` (uses the `quantvps` SSH key alias only; it reads no `.env` file). Consumer: `portfolioMonitor.snapshot` (operator-only; not reachable with agent API keys or MCP tools). Since the Mission control account card (audit P1-2, phase 2) no page reads it: `/dashboard` and `/portfolio` both read `ibkrMonitor.snapshot`. The procedure and service remain until their retirement is approved.
 
 | Item | Value |
 | --- | --- |
@@ -313,6 +326,30 @@ Owner decision 2026-10-30: the Nautilus node runs 24/7 and is disarmed by defaul
 
 On QuantVPS as root.
 
+### Roll back `@status_v2_caller` and the v2 alert probe
+
+```sh
+cat /opt/vertex-status/Caddyfile.tailnet.bak-<UTC>-v2alert > /opt/vertex-status/Caddyfile.tailnet   # keep inode
+docker exec vertex-status-tailnet caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile --address unix//tmp/caddy-admin.sock
+systemctl disable --now vertex-status-v2-alert.timer
+rm -f /etc/systemd/system/vertex-status-v2-alert.{service,timer} /opt/vertex-status/status_v2_alert.py
+systemctl daemon-reload
+```
+
+### Roll back the `ibkr-monitor` status-v2 migration (collector 2.4.0)
+
+```sh
+R=/opt/vertex-status/rollback-<UTC>-ibkr-monitor
+install -m 700 "$R/collect.py.before" /opt/vertex-status/collect.py
+# Optional: if the transitional open-orders timer was installed before the migration, restore it:
+for u in vertex-ibkr-open-orders-refresh.service vertex-ibkr-open-orders-refresh.timer; do
+  [ -f "$R/$u" ] && install -m 644 "$R/$u" "/etc/systemd/system/$u"
+done
+systemctl daemon-reload
+[ -f /etc/systemd/system/vertex-ibkr-open-orders-refresh.timer ] && systemctl enable --now vertex-ibkr-open-orders-refresh.timer
+systemctl start vertex-status-collect.service
+```
+
 ### Remove the tailnet v2 site (keep the public v1 endpoint)
 
 ```sh
@@ -346,10 +383,12 @@ systemctl daemon-reload
 
 ### Remove the public endpoint entirely
 
+Retired record (2026-11-29): the public endpoint is gone since 2026-11-05 and the exec-node compose file defines no `caddy` service, so the block below no longer reloads a Caddy (its `caddy reload` line is a comment now).
+
 ```sh
 R=/opt/vertex-status/rollback-20260930T002044Z
 cat "$R/Caddyfile.before" > /opt/vertex-quant/deploy/Caddyfile   # keep inode (bind mount)
-docker exec ibkr-nautilus-exec-node-caddy-1 caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile
+# retired 2026-11-29: no exec-node caddy container to reload (see the note above)
 docker rm -f vertex-status
 systemctl disable --now vertex-status-collect.timer
 rm -f /etc/systemd/system/vertex-status-collect.{timer,service}; systemctl daemon-reload

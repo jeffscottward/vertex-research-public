@@ -14,6 +14,7 @@ import { vertexChartReadContract } from "./contracts/vertex-chart-read.ts";
 import { vertexWorkerContract } from "./contracts/vertex-worker-rpc.ts";
 import { vertexNotificationReadContract } from "./contracts/vertex-notification-read.ts";
 import { vertexLocalSetupContract } from "./contracts/vertex-local-setup.ts";
+import { vertexViewerGrantsContract } from "./contracts/vertex-viewer-grants.ts";
 import { vertexResearchChatContract } from "./contracts/vertex-research-chat.ts";
 import { vertexResearchChatResponseContract } from "./contracts/vertex-research-chat-response-rpc.ts";
 import { vertexResearchChatCopyCleanupContract } from "./contracts/vertex-research-chat-copy-cleanup-rpc.ts";
@@ -28,9 +29,14 @@ import { agentModelRunsContract } from "./contracts/agent-model-runs.ts";
 import { optimizationsContract } from "./contracts/optimizations.ts";
 import { quantLabContract } from "./contracts/quant-lab.ts";
 import { researchReportsContract } from "./contracts/research-reports.ts";
+import { researchScreenContract } from "./contracts/research-screen.ts";
+import { observabilityContract } from "./contracts/observability.ts";
 import { researchStudiesContract } from "./contracts/research-studies.ts";
 import { flowContract } from "./contracts/flow.ts";
+import { connectivityContract } from "./contracts/connectivity.ts";
+import { systemStatusContract } from "./contracts/system-status.ts";
 import { semanticTermsContract } from "./contracts/semantic-terms.ts";
+import { masterRulesContract } from "./contracts/master-rules.ts";
 import { clickLogContract } from "./contracts/click-log.ts";
 import { agentApiKeysContract } from "./contracts/agent-api-keys.ts";
 import { strategyLibraryContract } from "./contracts/strategy-library.ts";
@@ -43,10 +49,14 @@ import { playsContract } from "./contracts/plays.ts";
 import { setupReplayContract } from "./contracts/setup-replay.ts";
 import { researchLensesContract } from "./contracts/research-lenses.ts";
 import { openbbContract } from "./contracts/openbb.ts";
+import { openbbOverdueContract } from "./contracts/openbb-overdue.ts";
+import { openbbPriceFreshnessContract } from "./contracts/price-freshness.ts";
 import { sectorRotationContract } from "./contracts/sector-rotation.ts";
+import { sectorBreadthContract } from "./contracts/sector-breadth.ts";
 import { breadth90Contract } from "./contracts/breadth-90.ts";
 import { goLiveDraftsContract } from "./contracts/golive-drafts.ts";
 import { congressTradesContract } from "./contracts/congress-trades.ts";
+import { smartMoneyContract } from "./contracts/smart-money.ts";
 import { riskAllocatorContract } from "./contracts/risk-allocator.ts";
 import { marketDataContract } from "./contracts/market-data.ts";
 import { optionsAnalyticsContract } from "./contracts/options-analytics.ts";
@@ -56,9 +66,12 @@ import { portfolioMonitorContract } from "./contracts/portfolio-monitor.ts";
 import { enginesContract } from "./contracts/engines.ts";
 import { ibkrMonitorContract } from "./contracts/ibkr-monitor.ts";
 import { marketContextContract } from "./contracts/market-context.ts";
+import { marketNotesContract } from "./contracts/market-notes.ts";
+import { marketRegimeContract } from "./contracts/market-regime.ts";
 import { ibkrRecoveryContract } from "./contracts/ibkr-recovery.ts";
 import { nautilusArmContract } from "./contracts/nautilus-arm.ts";
 import { vertexOrdersContract } from "./contracts/vertex-orders.ts";
+import { paperOrdersContract } from "./contracts/paper-orders.ts";
 import { assistantContract } from "./contracts/assistant.ts";
 import { generatedFeatureContracts } from "./generated/contract-registry.ts";
 
@@ -123,7 +136,11 @@ export const EXPECTED_API_ERRORS = {
   NOT_FOUND: { status: 404, message: "Feature item not found" },
   CONFLICT: { status: 409, message: "Feature item conflict" },
   VALIDATION_ERROR: { status: 422, message: "Feature item validation failed" },
-  STORAGE_ERROR: { status: 503, message: "Feature item storage unavailable" },
+  STORAGE_ERROR: {
+    status: 503,
+    message:
+      "Feature item storage: database request failed; request not confirmed; reload to check, then retry",
+  },
 } as const;
 
 const featureItem = oc.errors(EXPECTED_API_ERRORS);
@@ -239,7 +256,8 @@ export const THEME_PREFERENCE_ERRORS = {
   },
   STORAGE_ERROR: {
     status: 503,
-    message: "Theme preference storage unavailable",
+    message:
+      "Theme preference storage: database request failed; request not confirmed; reload to check, then retry",
   },
 } as const;
 
@@ -290,6 +308,7 @@ export const appContract = {
     scoped: vertexChartReadContract,
     notifications: vertexNotificationReadContract,
     localSetup: vertexLocalSetupContract,
+    viewerGrants: vertexViewerGrantsContract,
     researchChat: {
       ...vertexResearchChatContract,
       ...vertexResearchChatResponseContract,
@@ -306,9 +325,14 @@ export const appContract = {
   agentOps: { ...agentOpsContract, optimizations: optimizationsContract },
   quantLab: quantLabContract,
   researchReports: researchReportsContract,
+  researchScreen: researchScreenContract,
   researchStudies: researchStudiesContract,
+  observability: observabilityContract,
   flow: flowContract,
+  connectivity: connectivityContract,
+  systemStatus: systemStatusContract,
   semanticTerms: semanticTermsContract,
+  masterRules: masterRulesContract,
   clickLog: clickLogContract,
   papers: papersContract,
   agentModelRuns: agentModelRunsContract,
@@ -326,19 +350,28 @@ export const appContract = {
   backtestRuns: backtestRunsContract,
   autopilot: autopilotContract,
   researchLenses: researchLensesContract,
-  openbb: openbbContract,
+  openbb: {
+    ...openbbContract,
+    ...openbbOverdueContract,
+    ...openbbPriceFreshnessContract,
+  },
+  sectorBreadth: sectorBreadthContract,
   sectorRotation: sectorRotationContract,
   breadth90: breadth90Contract,
   goLiveDrafts: goLiveDraftsContract,
   congressTrades: congressTradesContract,
+  smartMoney: smartMoneyContract,
   riskAllocator: riskAllocatorContract,
   portfolioMonitor: portfolioMonitorContract,
   ibkrMonitor: ibkrMonitorContract,
   engines: enginesContract,
   marketContext: marketContextContract,
+  marketNotes: marketNotesContract,
+  marketRegime: marketRegimeContract,
   ibkrRecovery: ibkrRecoveryContract,
   nautilusArm: nautilusArmContract,
   vertexOrders: vertexOrdersContract,
+  paperOrders: paperOrdersContract,
   assistant: assistantContract,
 };
 
@@ -398,6 +431,7 @@ export type {
 } from "./contracts/contact.ts";
 export {
   CONTACT_ERRORS,
+  CONTACT_LIMIT_CHECK_FAILED_MESSAGE,
   ContactSubmitInputSchema,
   ContactSubmitOutputSchema,
 } from "./contracts/contact.ts";

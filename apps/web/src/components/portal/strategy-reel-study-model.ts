@@ -4,19 +4,15 @@
 // Research only: a study verdict grants no trading authority.
 import type { StrategyBacktestStudy } from "@darkfactory/api";
 
-import { formatRatio, formatSignedPercent } from "./strategy-library-model.ts";
+import { CAUSE_NO_CLOSED_TRADES, notDefined } from "./metric-null-text.ts";
+import {
+  formatRatio,
+  formatSignedPercent,
+  VERDICT_LABELS,
+} from "./strategy-library-model.ts";
 import type { JournalPoint } from "./trade-journal-model.ts";
 
-/** Strategy library entries with this tag have a strategy-backtest study stored under their slug. */
-export const BACKTEST_STUDY_TAG = "backtest-study";
-
 type Verdict = StrategyBacktestStudy["verdict"];
-
-export const VERDICT_LABELS: Readonly<Record<Verdict, string>> = {
-  edge: "Edge",
-  "needs-more-data": "Needs more data",
-  "no-edge": "No edge",
-};
 
 const COMPARISON_KIND_LABELS: Readonly<
   Record<StrategyBacktestStudy["comparison"][number]["kind"], string>
@@ -164,7 +160,7 @@ export const toStrategyStudyViewModel = (
         profitFactor:
           run.profitFactor === null && run.trades > 0
             ? "no losses"
-            : formatRatio(run.profitFactor),
+            : formatRatio(run.profitFactor, notDefined(CAUSE_NO_CLOSED_TRADES)),
         sharpe: formatRatio(run.sharpe),
         symbol: run.symbol,
         trades: count(run.trades),

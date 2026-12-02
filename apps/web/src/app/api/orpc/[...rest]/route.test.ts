@@ -16,6 +16,8 @@ const mocks = vi.hoisted(() => {
     POSTHOG_HOST: "https://analytics.configured.test",
     POSTHOG_KEY: "configured-posthog-key",
     RESEND_API_KEY: undefined,
+    VERTEX_AGENT_VIEWER_EMAILS: ["viewer@domain.test"],
+    VERTEX_OPERATOR_EMAILS: ["owner@domain.test"],
   } as Record<string, unknown>;
   const scope = {
     auth: { auth: true },
@@ -44,6 +46,7 @@ const mocks = vi.hoisted(() => {
     createSemanticEventFanout: vi.fn(
       (_options: { resolveConsent: () => string }) => ({ emit: vi.fn() })
     ),
+    createVertexViewerGrantService: vi.fn(() => undefined),
     env,
     forceFlush,
     handleOrpcRequest: vi.fn(
@@ -80,10 +83,17 @@ vi.mock("../../../../server/request-scope.ts", () => ({
 }));
 // Inert Vertex stubs shaped as route.ts consumes them: no runtime options, no
 // extra context dependencies and no local setup service.
-vi.mock("@darkfactory/api/server", () => ({
+// The body limit helper is the real one: these tests cover the route's 413 answers.
+vi.mock("@darkfactory/api/server", async () => ({
   bridgeQuotesReaderFor: vi.fn(() => async () => null),
+  bufferBoundedRequest: (
+    await import(
+      "../../../../../../../packages/api/src/server/bounded-request-body.ts"
+    )
+  ).bufferBoundedRequest,
   createApiContext: mocks.createApiContext,
   createVertexLocalSetupService: vi.fn(() => undefined),
+  createVertexViewerGrantService: mocks.createVertexViewerGrantService,
   createVertexPlatformRequestDependencies: vi.fn(() => ({
     contextDependencies: {},
   })),
@@ -508,7 +518,13 @@ describe("oRPC contact submission admission", () => {
     expect(response.headers.get("retry-after")).toBeNull();
     const body = await response.json();
     expect(body).toMatchObject({
-      json: { code: "SERVICE_UNAVAILABLE", defined: true, status: 503 },
+      json: {
+        code: "SERVICE_UNAVAILABLE",
+        defined: true,
+        message:
+          "Message not sent: the request limit check failed inside the API; retry later",
+        status: 503,
+      },
     });
     expect(JSON.stringify(body)).not.toContain("private");
     expect(mocks.handleOrpcRequest).not.toHaveBeenCalled();
@@ -536,5 +552,49 @@ describe("oRPC contact submission admission", () => {
         previewDirectory: `/repo/test-results/e2e-runs/${runId}/previews/contact`,
       })
     );
+  });
+
+  it("wires createVertexViewerGrantService from server env and request scope", async () => {
+    mocks.createVertexViewerGrantService.mockClear();
+    const request = new Request(
+      "https://darkfactory.localhost/api/orpc/vertex/viewerGrants/list",
+      { method: "GET" }
+    );
+    expect((await GET(request)).status).toBe(202);
+    expect(mocks.createVertexViewerGrantService).toHaveBeenCalledWith(
+      expect.objectContaining({
+        agentViewerEmails: mocks.env["VERTEX_AGENT_VIEWER_EMAILS"],
+        appUrl: mocks.env["APP_URL"],
+        db: mocks.scope.db,
+        operatorEmails: mocks.env["VERTEX_OPERATOR_EMAILS"],
+        request,
+        requireSession: expect.any(Function),
+      })
+    );
+  });
+
+  it("sets no-store cache headers on early-rejected viewerGrants requests", async () => {
+    const request = new Request(
+      "https://darkfactory.localhost/api/orpc/vertex/viewerGrants/grant",
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          origin: "https://untrusted.example",
+        },
+        body: "{}",
+      }
+    );
+    const response = await POST(request);
+    expect(response.status).toBe(403);
+    expect(response.headers.get("Cache-Control")).toBe(
+      "private, no-store, max-age=0"
+    );
+    expect(response.headers.get("CDN-Cache-Control")).toBe("no-store");
+    expect(response.headers.get("Cloudflare-CDN-Cache-Control")).toBe(
+      "no-store"
+    );
+    expect(response.headers.get("Pragma")).toBe("no-cache");
+    expect(response.headers.get("Referrer-Policy")).toBe("no-referrer");
   });
 });

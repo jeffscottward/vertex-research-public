@@ -2,63 +2,156 @@
 // window summaries, per-source freshness and the confluence reading (agree/disagree). Research
 // only; a confluence reading describes recent flow and is never an instruction to trade.
 import {
+  FLOW_MONEYNESS,
+  FLOW_OPTION_SIDES,
   FLOW_SNAPSHOT_MAX_EVENTS,
   FLOW_SNAPSHOT_MAX_PRINTS,
+  FLOW_SNAPSHOT_SOURCES,
   FLOW_SNAPSHOT_VERSION,
-  FLOW_SOURCES,
+  FLOW_SOURCE_METADATA,
   type FlowConfluence,
   type FlowFactor,
   type FlowFreshness,
+  type FlowIndexOptionTicker,
+  type FlowOptionPrintSymbol,
   type FlowSampleStatus,
   type FlowSnapshot,
+  type FlowSnapshotSource,
   type FlowSource,
   type FlowSymbol,
   type FlowVote,
 } from "../contracts/flow.ts";
-import type { GexContext } from "../contracts/options-analytics.ts";
+import { IV_TERM_REGIMES } from "../contracts/options-analytics.ts";
 import {
   FLOW_INSTRUMENTS,
+  FLOW_OPTION_STREAMS,
   type FlowBookRow,
   type FlowEventRow,
+  type FlowInstrument,
   type FlowMinuteRow,
+  isFlowSymbol,
 } from "../flow-features.ts";
-import type { FlowOptionPrintRow } from "../flow-options.ts";
-import { marketSession, newYorkParts } from "./gex-context.ts";
+import {
+  type FlowOptionPrintRow,
+  oiFlags,
+  oiFlagsKnown,
+} from "../flow-options.ts";
+import {
+  isNyseTradingDay,
+  isoDayOf,
+  nyseCloseMinute,
+  previousNyseTradingDay,
+  utcDay,
+} from "../nyse-calendar.ts";
+import { newYorkClock } from "../signal-alerts.ts";
+import { newYorkParts } from "./gex-context.ts";
 
-/** Is this source's market open now (New York wall time; holidays are not modelled)? */
+/**
+ * The regular New York window [open, close) in minutes of a source that follows the NYSE
+ * calendar, or null for ES and NQ ticks and depth (CME Globex hours).
+ */
+const nyseWindowOf = (
+  source: Exclude<FlowSource, "market_premium">,
+  symbol: FlowOptionPrintSymbol
+): readonly [number, number] | null => {
+  if (source === "net_drift") return [9 * 60 + 30, 16 * 60 + 20];
+  if (source === "options")
+    return [9 * 60 + 30, FLOW_OPTION_STREAMS[symbol].closeMinuteEt];
+  if (source === "gex") return [9 * 60 + 30, 16 * 60 + 15];
+  // The stock tape (ticks and depth of a stock-session instrument): extended hours.
+  if (isFlowSymbol(symbol) && FLOW_INSTRUMENTS[symbol].session === "stock")
+    return [4 * 60, 20 * 60];
+  return null;
+};
+
+/** UTC day number of the New York calendar date of `parts` (from newYorkParts). */
+const newYorkDayOf = (parts: Record<string, string>): number =>
+  utcDay(
+    Number(parts["year"]),
+    Number(parts["month"]) - 1,
+    Number(parts["day"])
+  );
+
+/**
+ * Is this source's market open now (New York wall time)? Equity and option sources follow the
+ * NYSE calendar: closed on a holiday, and on an early close their close moves 180 minutes
+ * earlier. ES and NQ ticks and depth follow CME Globex hours; CME holidays are not modelled.
+ */
 export const flowSessionOpen = (
   source: FlowSource,
-  symbol: FlowSymbol,
+  symbol: FlowOptionPrintSymbol,
   now: Date
 ): boolean => {
+  // Market premium keeps its own live window and gap fill (flow-market-premium-collect.ts).
+  if (source === "market_premium") return true;
   const parts = newYorkParts(now);
-  const day = parts["weekday"];
+  const weekdayName = parts["weekday"];
   const minutes = Number(parts["hour"]) * 60 + Number(parts["minute"]);
-  if (source === "options" || source === "gex")
+  const window = nyseWindowOf(source, symbol);
+  if (window !== null) {
+    const nyDay = newYorkDayOf(parts);
     return (
-      day !== "Sat" &&
-      day !== "Sun" &&
-      minutes >= 9 * 60 + 30 &&
-      minutes < 16 * 60 + 15
+      isNyseTradingDay(nyDay) &&
+      minutes >= window[0] &&
+      minutes < nyseCloseMinute(nyDay, window[1])
     );
-  if (symbol === "SPY") return marketSession(now) !== "closed";
+  }
+  if (!isFlowSymbol(symbol)) return false;
   // CME Globex equity futures: Sunday 18:00 to Friday 17:00, daily break 17:00-18:00.
-  if (day === "Sat") return false;
-  if (day === "Sun") return minutes >= 18 * 60;
-  if (day === "Fri") return minutes < 17 * 60;
+  if (weekdayName === "Sat") return false;
+  if (weekdayName === "Sun") return minutes >= 18 * 60;
+  if (weekdayName === "Fri") return minutes < 17 * 60;
   return minutes < 17 * 60 || minutes >= 18 * 60;
 };
 
 /** Seconds after which a source's newest data counts as stale while its market is open. */
 export const FLOW_STALE_SECONDS: Readonly<Record<FlowSource, number>> = {
-  depth: 180,
-  gex: 1800,
-  options: 300,
-  ticks: 600,
+  depth: FLOW_SOURCE_METADATA.depth.maxAgeSeconds,
+  gex: FLOW_SOURCE_METADATA.gex.maxAgeSeconds,
+  market_premium: FLOW_SOURCE_METADATA.market_premium.maxAgeSeconds,
+  net_drift: FLOW_SOURCE_METADATA.net_drift.maxAgeSeconds,
+  options: FLOW_SOURCE_METADATA.options.maxAgeSeconds,
+  ticks: FLOW_SOURCE_METADATA.ticks.maxAgeSeconds,
+};
+/**
+ * Stale limit of the streamed tape: the collector reads it every minute, so three missed reads
+ * count as stale. FLOW_STALE_SECONDS.ticks stays the limit of the sampled ticks.
+ */
+export const FLOW_TAPE_STALE_SECONDS = 180;
+
+/** The stale limit of one source of one symbol: the tape limit for streamed ticks. */
+export const flowStaleSeconds = (
+  source: FlowSource,
+  symbol: FlowOptionPrintSymbol
+): number =>
+  source === "ticks" &&
+  isFlowSymbol(symbol) &&
+  FLOW_INSTRUMENTS[symbol].ticks === "stream"
+    ? FLOW_TAPE_STALE_SECONDS
+    : FLOW_STALE_SECONDS[source];
+
+/** New York wall time of a date as HH:MM. */
+export const flowClockText = (date: Date): string => {
+  const { minute } = newYorkClock(date);
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return `${pad(Math.floor(minute / 60))}:${pad(minute % 60)}`;
+};
+
+/**
+ * The New York date of the newest NYSE session at or before now (YYYY-MM-DD): today from 09:30 on
+ * a trading day, else the previous NYSE trading day (weekends and holidays are skipped).
+ */
+export const flowSessionDate = (now: Date): string => {
+  const parts = newYorkParts(now);
+  const today = newYorkDayOf(parts);
+  const minutes = Number(parts["hour"]) * 60 + Number(parts["minute"]);
+  return isNyseTradingDay(today) && minutes >= 9 * 60 + 30
+    ? isoDayOf(today)
+    : previousNyseTradingDay(today);
 };
 
 export type FlowSampleRow = Readonly<{
-  symbol: FlowSymbol;
+  symbol: FlowOptionPrintSymbol;
   source: FlowSource;
   at: Date;
   status: FlowSampleStatus;
@@ -69,18 +162,21 @@ export type FlowSampleRow = Readonly<{
 export type FlowGexRow = Readonly<{
   symbol: FlowSymbol;
   at: Date;
-  ticker: "SPY" | "SPX";
+  ticker: FlowIndexOptionTicker;
   spot: number | null;
   basis: number | null;
-  regime: GexContext["regime"];
+  // The stored words of `flow_gex.regime` and `flow_gex.iv_regime`: a row can hold a word
+  // that is not a contract value (`unknown`), so the read mapping below decides.
+  regime: string;
   totalGex: number | null;
   flip: number | null;
   callWall: number | null;
   putWall: number | null;
   maxPain: number | null;
+  kingNode: number | null;
   netDex: number | null;
   zeroDteShare: number | null;
-  ivRegime: GexContext["iv"]["regime"];
+  ivRegime: string;
 }>;
 
 export type FlowSnapshotRows = Readonly<{
@@ -108,43 +204,81 @@ const sumOf = <T>(items: readonly T[], pick: (item: T) => number): number =>
 const freshnessState = (
   age: number | null,
   sessionOpen: boolean,
-  source: FlowSource
+  staleSeconds: number
 ): FlowFreshness["state"] => {
   if (age === null) return "never";
   if (!sessionOpen) return "closed";
-  return age > FLOW_STALE_SECONDS[source] ? "stale" : "fresh";
+  return age > staleSeconds ? "stale" : "fresh";
+};
+
+/** The freshness row of one source of the symbol, from the newest samples. */
+export const buildSourceFreshness = (
+  rows: Readonly<{
+    latest: readonly FlowSampleRow[];
+    latestOk: readonly FlowSampleRow[];
+    now: Date;
+    symbol: FlowOptionPrintSymbol;
+  }>,
+  source: FlowSnapshotSource
+): FlowFreshness => {
+  const ok = rows.latestOk.find((sample) => sample.source === source);
+  const last = rows.latest.find((sample) => sample.source === source);
+  const sessionOpen = flowSessionOpen(source, rows.symbol, rows.now);
+  const age = ok
+    ? Math.max(0, Math.round((rows.now.getTime() - ok.at.getTime()) / 1000))
+    : null;
+  return {
+    ageSeconds: age,
+    lastOkAt: ok ? iso(ok.at) : null,
+    lastStatus: last?.status ?? null,
+    message: last?.message ?? null,
+    sessionOpen,
+    source,
+    state: freshnessState(
+      age,
+      sessionOpen,
+      flowStaleSeconds(source, rows.symbol)
+    ),
+  };
 };
 
 export const buildFreshness = (rows: FlowSnapshotRows): FlowFreshness[] =>
-  FLOW_SOURCES.map((source) => {
-    const ok = rows.latestOk.find((sample) => sample.source === source);
-    const last = rows.latest.find((sample) => sample.source === source);
-    const sessionOpen = flowSessionOpen(source, rows.symbol, rows.now);
-    const age = ok
-      ? Math.max(0, Math.round((rows.now.getTime() - ok.at.getTime()) / 1000))
-      : null;
-    return {
-      ageSeconds: age,
-      lastOkAt: ok ? iso(ok.at) : null,
-      lastStatus: last?.status ?? null,
-      message: last?.message ?? null,
-      sessionOpen,
-      source,
-      state: freshnessState(age, sessionOpen, source),
-    };
-  });
+  FLOW_SNAPSHOT_SOURCES.filter((source) =>
+    FLOW_INSTRUMENTS[rows.symbol].sources.includes(source)
+  ).map((source) => buildSourceFreshness(rows, source));
+
+// Read direction of the stored words, the one place: a stored value that is not a
+// contract value becomes the contract's named fallback. The collector keeps writing
+// `unknown` (flow-options.ts, flow-collect.ts), so a rollback reads every row.
+const contractValue = <T extends string>(
+  values: readonly T[],
+  stored: string,
+  fallback: T
+): T => values.find((value) => value === stored) ?? fallback;
+
+// A stored GEX row always has a sign (the collector stores no row without one); any other
+// word is read as no estimate.
+const gexRegime = (stored: string): "positive" | "negative" | "no_data" =>
+  stored === "positive" || stored === "negative" ? stored : "no_data";
+
+// `HH:MM UTC`; a time that is not on the UTC day of `now` gets its date in front.
+const utcTime = (time: Date, now: Date): string => {
+  const text = time.toISOString();
+  const clock = `${text.slice(11, 16)} UTC`;
+  return text.slice(0, 10) === now.toISOString().slice(0, 10)
+    ? clock
+    : `${text.slice(0, 10)} ${clock}`;
+};
 
 export const vote = (value: number | null, threshold: number): FlowVote => {
-  if (value === null) return "unknown";
+  if (value === null) return "no_data";
   if (value >= threshold) return "bullish";
   if (value <= -threshold) return "bearish";
   return "neutral";
 };
 
-export const pct = (value: number | null): string => {
-  if (value === null) return "n/a";
-  return `${value >= 0 ? "+" : ""}${Math.round(value * 100)}%`;
-};
+export const pct = (value: number): string =>
+  `${value >= 0 ? "+" : ""}${Math.round(value * 100)}%`;
 
 const SUMMARY_LABELS: Readonly<Record<FlowConfluence["summary"], string>> = {
   agree_bearish: "Flows agree: bearish",
@@ -166,27 +300,74 @@ export const confluenceSummary = (
   return "neutral";
 };
 
-const gexFactorValue = (
-  gex: FlowGexRow | null,
-  usable: boolean,
-  lastPrice: number | null
-): string => {
-  if (!usable || gex === null || gex.regime === "unknown") return "n/a";
-  const flip =
-    gex.flip === null || gex.basis === null ? null : gex.flip + gex.basis;
-  if (flip === null || lastPrice === null) return `${gex.regime} gamma`;
-  const side = lastPrice >= flip ? "above" : "below";
-  return `${gex.regime} gamma, price ${side} flip ${flip.toFixed(2)}`;
-};
-
 export type ConfluenceInput = Readonly<{
+  symbol: FlowSymbol;
+  now: Date;
   deltaRatio: number | null;
   pressure: number | null;
   premiumBias: number | null;
   gex: FlowGexRow | null;
   lastPrice: number | null;
-  usable: Readonly<Record<FlowSource, boolean>>;
+  usable: Readonly<Record<FlowSnapshotSource, boolean>>;
+  freshness: readonly FlowFreshness[];
 }>;
+
+const gexFactorValue = (input: ConfluenceInput): string => {
+  const { gex } = input;
+  if (!input.freshness.some((entry) => entry.source === "gex"))
+    return `Not collected for ${input.symbol}`;
+  if (gex === null) return "No GEX stored yet";
+  const regime = gexRegime(gex.regime);
+  if (regime === "no_data") return "Not computed: no GEX estimate";
+  if (!input.usable.gex)
+    return `Stale since ${utcTime(gex.at, input.now)}; last: ${regime} gamma`;
+  const flip =
+    gex.flip === null || gex.basis === null ? null : gex.flip + gex.basis;
+  if (flip === null || input.lastPrice === null) return `${regime} gamma`;
+  const side = input.lastPrice >= flip ? "above" : "below";
+  return `${regime} gamma, price ${side} flip ${flip.toFixed(2)}`;
+};
+
+type VotingSource = Extract<FlowSnapshotSource, "ticks" | "depth" | "options">;
+
+// The source is usable and still gives no number: what its window lacks.
+const NO_INPUT: Readonly<Record<VotingSource, string>> = {
+  depth: "No vote: no book sizes in newest snapshot",
+  options: "No vote: no signed premium in last 30 min",
+  ticks: "No vote: no trades in last 15 min",
+};
+
+const NO_VOTE_DETAIL =
+  " The freshness table shows the last collector message; the next collector run retries.";
+
+// The `value` text of a factor without a number: the state of its source.
+const noVoteValue = (source: VotingSource, input: ConfluenceInput): string => {
+  const entry = input.freshness.find((item) => item.source === source);
+  if (entry === undefined) return `No vote: not collected for ${input.symbol}`;
+  if (input.usable[source]) return NO_INPUT[source];
+  // A source that is not usable and has a good sample is stale (never: no good sample).
+  if (entry.lastOkAt === null) return "No vote: never collected";
+  const lastGood = utcTime(new Date(entry.lastOkAt), input.now);
+  return entry.lastStatus === "unavailable"
+    ? `No vote: source failed; last good ${lastGood}`
+    : `No vote: sample stale; last good ${lastGood}`;
+};
+
+const votingFactor = (
+  input: ConfluenceInput,
+  factor: Pick<FlowFactor, "detail" | "key" | "label">,
+  source: VotingSource,
+  value: number | null,
+  threshold: number
+): FlowFactor =>
+  value === null
+    ? {
+        ...factor,
+        detail: `${factor.detail}${NO_VOTE_DETAIL}`,
+        value: noVoteValue(source, input),
+        vote: "no_data",
+      }
+    : { ...factor, value: pct(value), vote: vote(value, threshold) };
 
 export const buildConfluence = (input: ConfluenceInput): FlowConfluence => {
   const { usable } = input;
@@ -194,44 +375,61 @@ export const buildConfluence = (input: ConfluenceInput): FlowConfluence => {
   const pressure = usable.depth ? input.pressure : null;
   const premiumBias = usable.options ? input.premiumBias : null;
   const directional: FlowFactor[] = [
-    {
-      detail:
-        "Signed volume (buys − sells) ÷ volume over the last 15 sampled minutes; ±10% or more counts.",
-      key: "order_flow",
-      label: "Order flow (delta)",
-      value: pct(deltaRatio),
-      vote: vote(deltaRatio, 0.1),
-    },
-    {
-      detail:
-        "Resting bid size vs ask size in the newest book snapshot (top 10 rows); ±20% or more counts. Resting size can be pulled.",
-      key: "book",
-      label: "Book pressure",
-      value: pct(pressure),
-      vote: vote(pressure, 0.2),
-    },
-    {
-      detail:
-        "QuantData bullish minus bearish premium over the last 30 minutes, as a share of both; ±15% or more counts.",
-      key: "options_flow",
-      label: "Options flow",
-      value: pct(premiumBias),
-      vote: vote(premiumBias, 0.15),
-    },
+    votingFactor(
+      input,
+      {
+        detail:
+          "Signed volume (buys − sells) ÷ volume over the stored minutes of the last 15 min; ±10% or more counts.",
+        key: "order_flow",
+        label: "Order flow (delta)",
+      },
+      "ticks",
+      deltaRatio,
+      0.1
+    ),
+    votingFactor(
+      input,
+      {
+        detail:
+          "Resting bid size vs ask size in the newest book snapshot (top 10 rows); ±20% or more counts. Resting size can be pulled.",
+        key: "book",
+        label: "Book pressure",
+      },
+      "depth",
+      pressure,
+      0.2
+    ),
+    votingFactor(
+      input,
+      {
+        detail:
+          "QuantData bullish minus bearish premium over the last 30 minutes, as a share of both; ±15% or more counts.",
+        key: "options_flow",
+        label: "Options flow",
+      },
+      "options",
+      premiumBias,
+      0.15
+    ),
   ];
   const gexFactor: FlowFactor = {
     detail:
       "Context, not a vote: positive gamma tends to damp moves, negative gamma to extend them. Estimate; assumes dealers long calls, short puts.",
     key: "gex",
     label: "GEX regime",
-    value: gexFactorValue(input.gex, usable.gex, input.lastPrice),
-    vote: "unknown",
+    value: gexFactorValue(input),
+    vote: "context",
   };
   const count = (pick: (factor: FlowFactor) => boolean): number =>
     directional.filter(pick).length;
   const bullish = count((factor) => factor.vote === "bullish");
   const bearish = count((factor) => factor.vote === "bearish");
-  const known = count((factor) => factor.vote !== "unknown");
+  const known = count(
+    (factor) =>
+      factor.vote === "bullish" ||
+      factor.vote === "bearish" ||
+      factor.vote === "neutral"
+  );
   const summary = confluenceSummary(bullish, bearish, known);
   return {
     bearish,
@@ -250,11 +448,11 @@ const byTime =
     pick(a).getTime() - pick(b).getTime();
 
 interface OptionMinute {
-  trades: number;
+  bearishPremium: number;
+  bullishPremium: number;
   callPremium: number;
   putPremium: number;
-  bullishPremium: number;
-  bearishPremium: number;
+  trades: number;
 }
 
 const optionMinutes = (
@@ -325,7 +523,7 @@ const premiumWhere = (
   keep: (print: FlowOptionPrintRow) => boolean
 ): number => sumOf(prints.filter(keep), (print) => print.premium);
 
-const printView = (
+export const printView = (
   print: FlowOptionPrintRow
 ): FlowSnapshot["optionsFlow"]["topPrints"][number] => ({
   at: iso(print.tradedAt),
@@ -333,17 +531,16 @@ const printView = (
   contract: `${print.ticker} ${print.expiry} ${print.strike}${print.right === "call" ? "C" : "P"}`,
   expiry: print.expiry,
   goldenSweep: print.goldenSweep,
-  moneyness: print.moneyness,
-  opening: print.opening,
+  moneyness: contractValue(FLOW_MONEYNESS, print.moneyness, "not_reported"),
   premium: print.premium,
   price: print.price,
   right: print.right,
   sentiment: print.sentiment,
-  side: print.side,
+  side: contractValue(FLOW_OPTION_SIDES, print.side, "not_classified"),
   size: print.size,
   strike: print.strike,
   unusual: print.unusual,
-  volumeOverOi: print.volumeOverOi,
+  ...oiFlags(print),
 });
 
 /** Options flow of the window: premium by right, sentiment, aggressor side and print type. */
@@ -370,9 +567,12 @@ export const buildOptionsSummary = (
     blocks: countWhere((print) => print.consolidation === "block"),
     bullishPremium: where((print) => print.sentiment === "bullish"),
     callPremium: call,
+    // Prints whose Opening and Vol > OI flags are not reported (open interest 0).
+    oiFlagsNotReported: countWhere((print) => !oiFlagsKnown(print)),
+    // Share of the premium whose Opening flag is reported; null without any.
     openingPremiumShare: ratio(
-      where((print) => print.opening),
-      total
+      where((print) => oiFlags(print).opening === true),
+      where(oiFlagsKnown)
     ),
     otmPremiumShare: ratio(
       where((print) => print.moneyness === "otm"),
@@ -389,7 +589,7 @@ export const buildOptionsSummary = (
       .map(printView),
     trades: prints.length,
     unusual: countWhere((print) => print.unusual),
-    volumeOverOi: countWhere((print) => print.volumeOverOi),
+    volumeOverOi: countWhere((print) => oiFlags(print).volumeOverOi === true),
     zeroDtePremiumShare: ratio(
       where((print) => print.dte !== null && print.dte < 1),
       total
@@ -406,15 +606,16 @@ export const buildGexView = (gex: FlowGexRow | null): FlowSnapshot["gex"] => {
   return {
     at: iso(gex.at),
     basis,
-    ivRegime: gex.ivRegime,
+    ivRegime: contractValue(IV_TERM_REGIMES, gex.ivRegime, "no_term_data"),
     levels: {
       callWall: gex.callWall,
       flip: gex.flip,
+      kingNode: gex.kingNode,
       maxPain: gex.maxPain,
       putWall: gex.putWall,
     },
     netDex: gex.netDex,
-    regime: gex.regime,
+    regime: gexRegime(gex.regime),
     spot: gex.spot,
     symbolLevels:
       basis === null
@@ -422,6 +623,7 @@ export const buildGexView = (gex: FlowGexRow | null): FlowSnapshot["gex"] => {
         : {
             callWall: shift(gex.callWall, basis),
             flip: shift(gex.flip, basis),
+            kingNode: shift(gex.kingNode, basis),
             maxPain: shift(gex.maxPain, basis),
             putWall: shift(gex.putWall, basis),
           },
@@ -461,7 +663,9 @@ const buildOrderFlow = (
     deltaRatio: ratio(delta, volume),
     largePrints: sumOf(minutes, (row) => row.largePrints),
     lastPrice: minutes.at(-1)?.close ?? null,
-    offExchangeShare: rows.symbol === "SPY" ? ratio(offExchange, volume) : null,
+    offExchangeShare: FLOW_INSTRUMENTS[rows.symbol].offExchange
+      ? ratio(offExchange, volume)
+      : null,
     volume,
     vwap: ratio(
       sumOf(minutes, (row) => row.vwap * row.volume),
@@ -473,7 +677,9 @@ const buildOrderFlow = (
   };
 };
 
-const eventView = (event: FlowEventRow): FlowSnapshot["events"][number] => ({
+export const eventView = (
+  event: FlowEventRow
+): FlowSnapshot["events"][number] => ({
   at: iso(event.at),
   detail: event.detail.slice(0, 200),
   direction: event.direction,
@@ -505,14 +711,29 @@ const recentInputs = (
   };
 };
 
-const flowNotes = (symbol: FlowSymbol): string[] => [
-  "Ticks are sampled (up to 1000 prints per symbol about every 4 minutes); coveredSeconds says how much of each minute was seen.",
-  "Trade side: quote rule, then tick rule. Options side and sentiment come from QuantData.",
-  symbol === "ES"
-    ? "ES options context uses SPX options; SPX levels are shifted by the ES − SPX basis."
-    : "SPY book is IEX depth plus top of book from other venues (no paid venue books).",
-  "GEX is an estimate (dealers assumed long calls, short puts). Research only; not a trade signal.",
-];
+/** How the prints of the symbol are read: streamed tape or sampled ticks. */
+const tickNote = (instrument: FlowInstrument): string =>
+  instrument.ticks === "stream"
+    ? "Ticks come from the streamed tape: coveredSeconds says how much of each minute the stream covered. Coverage means that the stream was live; it is not checked against a second source."
+    : "Ticks are sampled (up to 1000 prints about every 6 minutes); coveredSeconds says how much of each minute was seen.";
+
+const flowNotes = (symbol: FlowSymbol): string[] => {
+  const instrument = FLOW_INSTRUMENTS[symbol];
+  const tape =
+    instrument.ticks === "none"
+      ? [
+          `Trades are not collected for ${symbol}; this view shows depth, options flow and GEX.`,
+        ]
+      : [
+          tickNote(instrument),
+          "Trade side: quote rule, then tick rule. Options side and sentiment come from QuantData.",
+        ];
+  return [
+    ...tape,
+    instrument.note,
+    "GEX is an estimate (dealers assumed long calls, short puts). Research only; not a trade signal.",
+  ];
+};
 
 export const buildFlowSnapshot = (rows: FlowSnapshotRows): FlowSnapshot => {
   const freshness = buildFreshness(rows);
@@ -520,18 +741,28 @@ export const buildFlowSnapshot = (rows: FlowSnapshotRows): FlowSnapshot => {
   const books = [...rows.books].sort(byTime((row) => row.at));
   const book = books.at(-1) ?? null;
   const orderFlow = buildOrderFlow(rows, minutes, book);
-  const usable = Object.fromEntries(
-    freshness.map((entry) => [
-      entry.source,
-      entry.state === "fresh" || entry.state === "closed",
-    ])
-  ) as Record<FlowSource, boolean>;
+  // A source without a freshness row (not collected for this symbol) has no usable data.
+  const usableOf = (source: FlowSnapshotSource): boolean =>
+    freshness.some(
+      (entry) =>
+        entry.source === source &&
+        (entry.state === "fresh" || entry.state === "closed")
+    );
+  const usable: Readonly<Record<FlowSnapshotSource, boolean>> = {
+    depth: usableOf("depth"),
+    gex: usableOf("gex"),
+    options: usableOf("options"),
+    ticks: usableOf("ticks"),
+  };
   return {
     confluence: buildConfluence({
       ...recentInputs(rows, minutes),
+      freshness,
       gex: rows.gex,
       lastPrice: orderFlow.lastPrice,
+      now: rows.now,
       pressure: book?.pressure ?? null,
+      symbol: rows.symbol,
       usable,
     }),
     events: [...rows.events]

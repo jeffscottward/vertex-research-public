@@ -161,6 +161,7 @@ const summary = (
   externalValidation: null,
   backtestCount: 0,
   latestBacktest: null,
+  vertexStudy: null,
   ...overrides,
 });
 
@@ -205,6 +206,7 @@ const toStrategy = (row: StrategySummaryOutput): StrategyOutput => {
     presetCount: _p,
     backtestCount: _b,
     latestBacktest: _l,
+    vertexStudy: _v,
     ...rest
   } = row;
   return rest;
@@ -262,7 +264,10 @@ describe("strategy library board", () => {
     expect(
       container.querySelector('[data-strategy-row="s-hmm"] [data-col="sharpe"]')
         ?.textContent
-    ).toBe("—");
+    ).toBe("No linked backtest");
+    expect(
+      container.querySelector('[data-strategy-row="s-hmm"]')?.textContent
+    ).not.toContain("Not reported");
     return expect(
       container
         .querySelector('[data-strategy-row="s-wheel"] [data-favorite]')
@@ -359,6 +364,84 @@ describe("strategy library board", () => {
     return expect(container.querySelector("[data-strategy-row]")).toBeNull();
   });
 
+  it("shows the Vertex result before the external claim in rows and cards", async () => {
+    const external = {
+      sourceUrl: "https://youtu.be/XLMG6-SATRk",
+      sourceTitle: "I Backtested 10,000 Strategies",
+      sourceAuthor: "Lil Fish, YouTube",
+      publishedOn: "2026-09-24",
+      claimedMethod: "10,500 strategies ranked by total net R.",
+      claimedMetrics: [{ label: "Rank", value: "1 of 10,500" }],
+    };
+    const studied = summary({
+      id: "s-study",
+      slug: "volume-spike-breakout",
+      name: "Volume spike breakout",
+      tags: ["backtest-study", "externally-pre-validated"],
+      externalValidation: external,
+      vertexStudy: { kind: "strategy-backtest", verdict: "no-edge" },
+    });
+    const tagged = summary({
+      id: "s-failed",
+      slug: "tagged-failed",
+      name: "Tagged failed",
+      tags: ["failed"],
+      externalValidation: external,
+    });
+    const pending = summary({
+      id: "s-pending",
+      slug: "pending-study",
+      name: "Pending study",
+      tags: ["quantconnect-idea"],
+    });
+    const gateway = gatewayWith({
+      list: vi.fn(async () => [studied, tagged, pending, ...rows()]),
+    });
+    const container = await mount(
+      <StrategyLibraryWorkspace gateway={gateway} initialStrategyId={null} />
+    );
+    const badges = (selector: string) =>
+      [...container.querySelectorAll(`${selector} [data-strategy-badge]`)].map(
+        (badge) => badge.textContent
+      );
+    expect(badges('[data-strategy-row="s-study"]')).toEqual([
+      "Vertex study: No edge (Vertex research result, not a trading signal)",
+      "Externally pre-validated (source claim, not validated by Vertex)",
+    ]);
+    expect(badges('[data-strategy-row="s-failed"]')).toEqual([
+      "Tested, failed (Vertex result from the failed tag)",
+      "Externally pre-validated (source claim, not validated by Vertex)",
+    ]);
+    expect(badges('[data-strategy-row="s-pending"]')).toEqual([
+      "Vertex study: see Backtests tab (Vertex study result on the Backtests tab)",
+    ]);
+    expect(badges('[data-strategy-row="s-hmm"]')).toEqual([]);
+    const result = container.querySelector(
+      '[data-strategy-row="s-study"] [data-strategy-vertex-result]'
+    );
+    expect(result?.getAttribute("data-strategy-vertex-result")).toBe("no-edge");
+    expect(result?.getAttribute("data-strategy-vertex-result-source")).toBe(
+      "study"
+    );
+    expect(result?.hasAttribute("data-strategy-external-validation")).toBe(
+      false
+    );
+    expect(result?.getAttribute("title")).toContain(
+      "it gives no trading authority"
+    );
+    expect(
+      container.querySelectorAll("[data-strategy-external-validation]")
+    ).toHaveLength(2);
+    await click(button("Cards"));
+    expect(badges('[data-strategy-card="s-study"]')).toEqual([
+      "Vertex study: No edge (Vertex research result, not a trading signal)",
+      "Externally pre-validated (source claim, not validated by Vertex)",
+    ]);
+    expect(badges('[data-strategy-card="s-failed"]')[0]).toBe(
+      "Tested, failed (Vertex result from the failed tag)"
+    );
+  });
+
   it("shows the High priority and Externally pre-validated badges in rows and cards, and none otherwise", async () => {
     const claimed = summary({
       id: "s-spike",
@@ -395,12 +478,32 @@ describe("strategy library board", () => {
       "High priority",
       "Externally pre-validated (source claim, not validated by Vertex)",
     ]);
-    // Beside the name, inside the row header cell.
+    // Plain text, no pill: priority beside the name, the external claim in its own column.
+    const spike = container.querySelector('[data-strategy-row="s-spike"]');
+    const cellText = (id: string, column: string) =>
+      container.querySelector(
+        `[data-strategy-row="${id}"] [data-col="${column}"]`
+      )?.textContent;
     expect(
-      container
-        .querySelector('[data-strategy-row="s-spike"] th[scope="row"]')
-        ?.querySelectorAll("[data-strategy-badge]")
-    ).toHaveLength(2);
+      spike
+        ?.querySelector('th[scope="row"]')
+        ?.querySelectorAll('[data-strategy-priority="high"]')
+    ).toHaveLength(1);
+    expect(cellText("s-spike", "external-claim")).toBe(
+      "Externally pre-validated (source claim, not validated by Vertex)"
+    );
+    expect(cellText("s-spike", "vertex-result")).toBe("—");
+    expect(spike?.querySelector('[data-slot="badge"]')).toBeNull();
+    // The list has no tag column; the detail Overview tab shows the tags.
+    const headers = [...container.querySelectorAll('th[scope="col"]')].map(
+      (header) => header.textContent
+    );
+    expect(headers).toContain("Vertex result");
+    expect(headers).toContain("External claim");
+    expect(headers).not.toContain("Tags");
+    expect(spike?.textContent).not.toContain("research-only");
+    expect(cellText("s-hmm", "vertex-result")).toBe("—");
+    expect(cellText("s-hmm", "external-claim")).toBe("—");
     expect(badges('[data-strategy-row="s-urgent"]')).toEqual(["High priority"]);
     expect(badges('[data-strategy-row="s-hmm"]')).toEqual([]);
     expect(
@@ -430,6 +533,14 @@ describe("strategy library board", () => {
     ]);
     expect(badges('[data-strategy-card="s-jump"]')).toEqual([]);
     expect(
+      container.querySelector(
+        '[data-strategy-card="s-jump"] [data-strategy-badges]'
+      )
+    ).toBeNull();
+    const spikeCard = container.querySelector('[data-strategy-card="s-spike"]');
+    expect(spikeCard?.querySelector('[data-slot="badge"]')).toBeNull();
+    expect(spikeCard?.textContent).not.toContain("research-only");
+    expect(
       container.querySelectorAll(
         '[data-strategy-card="s-spike"] [data-strategy-priority="high"], [data-strategy-card="s-spike"] [data-strategy-external-validation]'
       )
@@ -458,6 +569,20 @@ describe("strategy library board", () => {
     return expect(container.textContent).toContain(
       "Strategy library storage unavailable (503): its tables or columns are missing, or a stored value is invalid. Apply the pending strategy-library migrations (0019, 0065)."
     );
+  });
+
+  it("shows the cause the server names for a storage error", async () => {
+    const notConfigured =
+      "Strategy library storage is not configured on this server; nothing was saved. Set the database connection, then retry.";
+    const gateway = gatewayWith({
+      list: vi.fn(async () =>
+        Promise.reject({ code: "STORAGE_ERROR", message: notConfigured })
+      ),
+    });
+    const container = await mount(
+      <StrategyLibraryWorkspace gateway={gateway} initialStrategyId={null} />
+    );
+    return expect(container.textContent).toContain(notConfigured);
   });
 
   it("links the source dashboard and code named in a description", async () => {
@@ -552,6 +677,24 @@ describe("strategy library board", () => {
 });
 
 describe("strategy detail", () => {
+  it("names the missing latest backtest instead of a dash", async () => {
+    const row = rows()[0]!;
+    window.history.replaceState(
+      null,
+      "",
+      `/library?id=${row.id}&tab=backtests`
+    );
+    const gateway = gatewayWith({
+      get: vi.fn(async () => detailFor(row)),
+    });
+    const container = await mount(
+      <StrategyLibraryWorkspace gateway={gateway} />
+    );
+    expect(
+      container.querySelector("[data-latest-summary]")?.textContent
+    ).toContain("No linked backtest with an equity report");
+  });
+
   it("opens from ?id=&tab=, supports arrow-key tabs and saves the overview", async () => {
     window.history.replaceState(null, "", "/library?id=s-jump&tab=backtests");
     const backtest = {

@@ -19,6 +19,8 @@ import {
 
 import {
   type AgentOpsGateway,
+  formatMetrics,
+  labelledMetrics,
   type PapersGateway,
   parseMetricsText,
 } from "./agent-ops-client.tsx";
@@ -248,7 +250,15 @@ describe("mission control", () => {
     expect(section("mc-attention")).toEqual(["a", "d"]);
     expect(section("mc-running")).toEqual(["b"]);
     expect(section("mc-recent")).toEqual(["c"]);
-    expect(container.textContent).toContain("sharpe=0.7");
+    expect(container.textContent).toContain("Sharpe=0.7");
+    // The task kind prints as words, not as its code.
+    expect(
+      [
+        ...(container
+          .querySelector('tr[data-task-id="a"]')
+          ?.querySelectorAll("td") ?? []),
+      ].map((cell) => cell.textContent)
+    ).toContain("Backtest");
     return expect(container.textContent).toContain("No events recorded.");
   });
 
@@ -259,6 +269,93 @@ describe("mission control", () => {
     expect(container.textContent).toContain("Nothing needs you.");
     expect(container.textContent).toContain("No task is running.");
     return expect(container.textContent).toContain("No finished tasks yet.");
+  });
+
+  it("names the cause and the time of a failed session summary, with a reload link", async () => {
+    const timedOut = await mount(
+      <MissionControl
+        gateway={agentGateway([])}
+        summaryState={{
+          failure: {
+            at: "2026-10-09T14:05:00.000Z",
+            code: null,
+            kind: "timeout",
+          },
+          type: "error",
+        }}
+      />
+    );
+    const note = timedOut.querySelector("[data-summary-failure]");
+    expect(note?.getAttribute("data-summary-failure")).toBe("timeout");
+    expect(note?.getAttribute("role")).toBe("note");
+    expect(note?.textContent).toBe(
+      "Workspace session summary not loaded: the request timed out at 14:05 UTC. Agent data below loads separately. Reload"
+    );
+    expect(
+      note?.querySelector("[data-summary-reload]")?.getAttribute("href")
+    ).toBe("/dashboard");
+    // The agent data below still loads.
+    expect(timedOut.textContent).toContain("Nothing needs you.");
+
+    // The page's own deadline stopped the request: the note names its length.
+    const deadline = await mount(
+      <MissionControl
+        gateway={agentGateway([])}
+        summaryState={{
+          failure: {
+            at: "2026-10-09T14:05:00.000Z",
+            code: null,
+            kind: "timeout",
+            timeoutMs: 10_000,
+          },
+          type: "error",
+        }}
+      />
+    );
+    expect(
+      deadline.querySelector("[data-summary-failure]")?.textContent
+    ).toContain("the request timed out after 10 s at 14:05 UTC.");
+
+    const failed = await mount(
+      <MissionControl
+        gateway={agentGateway([])}
+        summaryState={{
+          failure: {
+            at: "2026-10-09T14:05:00.000Z",
+            code: "STORAGE_ERROR 503",
+            kind: "request-failed",
+          },
+          type: "error",
+        }}
+      />
+    );
+    expect(
+      failed.querySelector("[data-summary-failure=request-failed]")?.textContent
+    ).toBe(
+      "Workspace session summary not loaded: the request failed at 14:05 UTC (STORAGE_ERROR 503). Agent data below loads separately. Reload"
+    );
+
+    // A state built before `failure` existed still names a failed request.
+    const legacy = await mount(
+      <MissionControl
+        gateway={agentGateway([])}
+        summaryState={{ type: "error" }}
+      />
+    );
+    expect(
+      legacy.querySelector("[data-summary-failure=request-failed]")?.textContent
+    ).toBe(
+      "Workspace session summary not loaded: the request failed. Agent data below loads separately. Reload"
+    );
+
+    const ready = await mount(
+      <MissionControl
+        gateway={agentGateway([])}
+        summaryState={{ type: "ready" }}
+      />
+    );
+    expect(ready.querySelector("[data-summary-failure]")).toBeNull();
+    return expect(ready.textContent).not.toContain("Workspace session summary");
   });
 
   it("loads the sector rotation card from the supplied loader", async () => {
@@ -282,22 +379,36 @@ describe("mission control", () => {
     );
   });
 
-  return it("reports storage failures with a retry", async () => {
+  return it("reports storage failures with the cause the server names", async () => {
+    const notConfigured =
+      "Agent operations storage is not configured on this server; nothing was saved. Set the database connection, then retry.";
     const gateway = agentGateway([], {
       summary: vi.fn(async () => {
-        throw Object.assign(new Error("x"), { code: "STORAGE_ERROR" });
+        throw Object.assign(new Error(notConfigured), {
+          code: "STORAGE_ERROR",
+        });
       }),
     });
     const container = await mount(<MissionControl gateway={gateway} />);
     return expect(
       container.querySelector('[role="alert"]')?.textContent
-    ).toContain("Apply migrations 0015 and 0017 if the tables are missing.");
+    ).toContain(`Storage error (503): ${notConfigured}`);
   });
 });
 
 describe("agent runs workspace", () => {
   it("creates a task, filters, expands events and changes status with an audit event", async () => {
-    const tasks = [task("a", { metrics: { folds: 5 } })];
+    const tasks = [
+      task("a", {
+        kind: "forward_test",
+        metrics: {
+          folds: 5,
+          mode: "research_only",
+          period: "2026-01-02",
+          wf_cagr: 0.12,
+        },
+      }),
+    ];
     const gateway = agentGateway(tasks);
     const container = await mount(
       <AgentRunsWorkspace gateway={gateway} initialTaskId={null} />
@@ -305,6 +416,22 @@ describe("agent runs workspace", () => {
     expect(container.querySelectorAll("tbody tr[data-task-id]")).toHaveLength(
       1
     );
+    // A kind, a metric key and a code value print as words; a number and a date print as written.
+    const row = container.querySelector('tr[data-task-id="a"]');
+    const cells = [...(row?.querySelectorAll("td") ?? [])].map(
+      (cell) => cell.textContent
+    );
+    expect(cells[1]).toBe("Forward test");
+    expect(cells[5]).toBe(
+      "Folds=5 · Mode=Research only · Period=2026-01-02 · Walk-forward CAGR=0.12"
+    );
+    expect(row?.textContent).not.toMatch(/[a-z]_[a-z]/);
+    for (const label of ["New task kind", "Filter by kind"])
+      expect(
+        [...byLabel<HTMLSelectElement>(label).options].map(
+          (option) => option.textContent
+        )
+      ).toContain("Forward test");
 
     await setValue(
       byLabel<HTMLInputElement>("New task title"),
@@ -327,7 +454,20 @@ describe("agent runs workspace", () => {
     await clickButton("Expand Task a");
     expect(gateway.getTask).toHaveBeenCalledWith("a");
     expect(container.textContent).toContain("fold 3 done");
-    expect(container.textContent).toContain("folds");
+    // The expanded metrics list prints the same words.
+    const metricsList = container.querySelector(
+      '[aria-label="Task metrics"] dl'
+    );
+    expect(
+      [...(metricsList?.querySelectorAll("dt") ?? [])].map(
+        (term) => term.textContent
+      )
+    ).toEqual(["Folds", "Mode", "Period", "Walk-forward CAGR"]);
+    expect(
+      [...(metricsList?.querySelectorAll("dd") ?? [])].map(
+        (value) => value.textContent
+      )
+    ).toEqual(["5", "Research only", "2026-01-02", "0.12"]);
 
     await setValue(byLabel<HTMLSelectElement>("Task a status"), "needs_review");
     expect(gateway.updateTask).toHaveBeenCalledWith({
@@ -339,6 +479,40 @@ describe("agent runs workspace", () => {
       message: "Operator set status queued -> needs_review",
       taskId: "a",
     });
+  });
+
+  it("labels metric keys, keeps names as stored and keeps two keys that share a label", async () => {
+    const metrics = {
+      framework: "vibe_trading",
+      mode: "research_only",
+      sharpe: 1,
+      Sharpe: 2,
+    };
+    expect(labelledMetrics(metrics)).toEqual([
+      ["Framework", "vibe_trading"],
+      ["Mode", "Research only"],
+      ["Sharpe", 1],
+      ["Sharpe", 2],
+    ]);
+    expect(formatMetrics(metrics)).toBe(
+      "Framework=vibe_trading · Mode=Research only · Sharpe=1 · Sharpe=2"
+    );
+    const container = await mount(
+      <AgentRunsWorkspace
+        gateway={agentGateway([task("a", { metrics })])}
+        initialTaskId={null}
+      />
+    );
+    await clickButton("Expand Task a");
+    const list = container.querySelector('[aria-label="Task metrics"] dl');
+    expect(
+      [...(list?.querySelectorAll("dt") ?? [])].map((term) => term.textContent)
+    ).toEqual(["Framework", "Mode", "Sharpe", "Sharpe"]);
+    expect(
+      [...(list?.querySelectorAll("dd") ?? [])].map(
+        (value) => value.textContent
+      )
+    ).toEqual(["vibe_trading", "Research only", "1", "2"]);
   });
 
   it("keeps the tasks table inside a positioned scroll box", async () => {

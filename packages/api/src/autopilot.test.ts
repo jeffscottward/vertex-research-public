@@ -126,6 +126,7 @@ const series = (symbol: string, barCount: number): MarketBarSeries => ({
 });
 
 const marketBars = (): MarketBarsRepository => ({
+  appendBars: vi.fn(),
   getSeries: async (symbol) =>
     symbol === "TEST"
       ? series("TEST", 900)
@@ -136,6 +137,7 @@ const marketBars = (): MarketBarsRepository => ({
           : symbol === "FLAT"
             ? series("FLAT", 900)
             : null,
+  latestBars: vi.fn(),
   listSeries: async () => [],
   // SHORT claims 900 bars but holds 450 (a series replaced after the campaign started).
   // FLAT has no time order: bad stored data.
@@ -184,6 +186,8 @@ const memoryAutopilot = () => {
         .map((row) => row.genomeKey),
     children: async (id) =>
       candidates.filter((row) => row.parentIds.includes(id)).map(summary),
+    // The status page reads these counts; no autopilot procedure does.
+    countCampaignsByStatus: async () => [],
     createCampaign: async (input) => {
       next += 1;
       const row: AutopilotCampaignRecord = {
@@ -604,9 +608,14 @@ describe("autopilot procedures", () => {
         symbol: "TEST",
         timeframe: "1d",
       }),
-      "STORAGE_ERROR"
+      "STORAGE_ERROR",
+      "Market bar storage is not configured on this server"
     );
-    await expectCode(clientFor().autopilot.campaigns.list({}), "STORAGE_ERROR");
+    await expectCode(
+      clientFor().autopilot.campaigns.list({}),
+      "STORAGE_ERROR",
+      "Autopilot storage is not configured on this server"
+    );
   });
 
   it("breeds, gates and reports a campaign, counting every candidate as a trial", async () => {
@@ -833,7 +842,7 @@ describe("autopilot procedures", () => {
     expect(
       (await client.autopilot.campaigns.tick({ id: waiting.id })).results[0]
     ).toMatchObject({
-      note: "Sector quadrant data is not available for XLK (weekly); the next tick retries.",
+      note: "Sector quadrant series for XLK (weekly) was not loaded; check the sector or reload the data; the next tick retries.",
       status: "running",
     });
     expect(memory.candidates).toHaveLength(0);
@@ -1069,8 +1078,25 @@ describe("autopilot procedures", () => {
       clientFor({
         autopilot: memory.repository,
       }).autopilot.candidates.sendToPaper({ id: verified.id, limits }),
-      "STORAGE_ERROR"
+      "STORAGE_ERROR",
+      "Deployment request storage is not configured on this server"
     );
+    // Each missing store is named on its own.
+    for (const [missing, store] of [
+      ["definitions", "Strategy definition"],
+      ["library", "Strategy library"],
+    ] as const)
+      await expectCode(
+        clientFor({
+          autopilot: memory.repository,
+          handoff: {
+            ...handoff,
+            [missing]: undefined,
+          } as unknown as ReturnType<typeof handoffRepositories>,
+        }).autopilot.candidates.sendToPaper({ id: verified.id, limits }),
+        "STORAGE_ERROR",
+        `${store} storage is not configured on this server`
+      );
 
     const sent = await client.autopilot.candidates.sendToPaper({
       id: verified.id,
@@ -1843,7 +1869,7 @@ describe("autopilot gate engine comparison", () => {
       }).autopilot.campaigns.tick({ id: campaign.id })
     ).results[0];
     expect(missing).toMatchObject({
-      note: "Series data is not available for VIX; the next tick retries.",
+      note: "Series VIX was not loaded; check the symbol or reload the data; the next tick retries.",
       status: "running",
     });
     expect(loadSeries).toHaveBeenCalledTimes(1);

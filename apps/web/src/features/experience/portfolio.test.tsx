@@ -63,12 +63,15 @@ vi.mock("react", async (importOriginal) => ({
 }));
 
 import {
+  continuityMessage,
   PortfolioCollection,
   PortfolioContinuity,
   PortfolioObservation,
   PortfolioReadResult,
   PortfolioWorkspace,
+  sourceKindLabel,
 } from "./portfolio.tsx";
+import { continuityStateLabel } from "./status-labels.ts";
 import { TodayDecisionInbox, TodayWorkspace } from "./today.tsx";
 import { ResourcePanel, ScopeChooser } from "./shared.tsx";
 import { ExperienceTableCell } from "./experience-table.tsx";
@@ -325,6 +328,62 @@ describe("portfolio source truthfulness", () => {
     return expect(visible).not.toContain("<details");
   });
 
+  it("shows a table heading without an info icon when the table has no help text", () => {
+    const html = markup(
+      <PortfolioCollection
+        title="Reservation projections"
+        rows={snapshot.positions}
+        columns={[{ label: "Instrument", value: (row) => row.instrumentId }]}
+        identity={(row) => row.instrumentId}
+      />
+    );
+    expect(html).toMatch(/<h2 id="[^"]+">Reservation projections<\/h2>/);
+    expect(html).not.toContain("<aside");
+    expect(html).not.toContain("popovertarget");
+    expect(html).not.toContain('aria-label="About Reservation projections"');
+    return expect(html).toContain("1 supplied");
+  });
+
+  it("keeps the boxed source warning and draws no other border inside the two cards", () => {
+    const stale = {
+      ...snapshot,
+      continuity: {
+        ...continuity,
+        state: "stale" as const,
+        freshness: { ...continuity.freshness, status: "stale" as const },
+      },
+    };
+    for (const observation of [
+      stale,
+      { ...snapshot, sourceKind: "source-unavailable" as const },
+    ]) {
+      const html = markup(<PortfolioObservation snapshot={observation} />);
+      // The warning about the portfolio source keeps its box, its text and its status role.
+      const warning =
+        /<div class="([^"]*)" role="status" aria-live="polite" aria-busy="false"><p class="[^"]*">Portfolio source /.exec(
+          html
+        )?.[1] ?? "";
+      expect(warning.split(" ")).toContain("border");
+      for (const label of ["Portfolio source", "Projection continuity"]) {
+        const card =
+          html.match(
+            new RegExp(
+              `<section class="[^"]*"[^>]*aria-label="${label}">[\\s\\S]*?</section>`
+            )
+          )?.[0] ?? "";
+        const [outer, ...inner] = Array.from(
+          card.matchAll(/class="([^"]*)"/g),
+          (match) => match[1] ?? ""
+        );
+        expect((outer ?? "").split(" ")).toContain("border");
+        expect(inner.length).toBeGreaterThan(0);
+        // Only the source warning has a border inside a card.
+        for (const tokens of inner.filter((value) => value !== warning))
+          expect(tokens.split(" ")).not.toContain("border");
+      }
+    }
+  });
+
   it("keeps critical portfolio source, uncertainty and authority states outside help", () => {
     const html = markup(
       <PortfolioObservation
@@ -351,11 +410,12 @@ describe("portfolio source truthfulness", () => {
         }}
       />
     );
+    // Three of the four tables have help text; Reservation projections has none.
     const help = Array.from(
       html.matchAll(/<aside\b[^>]*popover="auto"[^>]*>[\s\S]*?<\/aside>/g),
       (match) => match[0]
     );
-    expect(help).toHaveLength(4);
+    expect(help).toHaveLength(3);
     const visible = help.reduce(
       (remaining, disclosure) => remaining.replace(disclosure, ""),
       html
@@ -365,6 +425,8 @@ describe("portfolio source truthfulness", () => {
       "PAPER-SIMULATION observations only",
       "not broker-paper holdings or live balances",
       "stale · freshness: stale",
+      `Portfolio source not responding for paper: no newer observation since ${snapshot.asOfAt}`,
+      "No newer portfolio observation arrived within the age limit of 1000 ms",
       "Values are historical observations",
       "Current balances are unconfirmed",
       "Unknown — not supplied",
@@ -378,7 +440,7 @@ describe("portfolio source truthfulness", () => {
       "This view cannot reserve, release, reconcile or submit",
       "Allocations neither create funds nor authorize spending",
       "This does not establish zero exposure",
-      'data-slot="table-cell">unknown</td>',
+      'data-slot="table-cell">not confirmed by native owner</td>',
       "9007199254740993.000000001",
     ]) {
       expect(visible).toContain(critical);
@@ -411,7 +473,16 @@ describe("portfolio source truthfulness", () => {
         ""
       );
       if (observation.sourceKind === "source-unavailable") {
-        expect(visible).toContain("Portfolio source unavailable");
+        // Names the state, the environment, when the source said so, and what happens next.
+        expect(visible).toContain(
+          `Portfolio source reported no portfolio data for ${observation.environment} at ${observation.asOfAt}`
+        );
+        expect(visible).toContain(
+          `The source reported at ${observation.asOfAt} (sequence ${observation.sequence}) that it has no portfolio data`
+        );
+        expect(visible).toContain("Refresh reads the source again");
+        // The protocol value is not printed.
+        expect(visible).not.toContain("source-unavailable");
         expect(visible).toContain(
           "Empty collections and unknown values are not zero"
         );
@@ -490,6 +561,41 @@ describe("portfolio source truthfulness", () => {
     );
   });
 
+  it("names the no-source continuity state with its time, sequence and next step", () => {
+    expect(continuityStateLabel("unavailable")).toBe("source reported no data");
+    const unknownFreshnessHtml = markup(
+      <PortfolioContinuity
+        continuity={{
+          ...continuity,
+          freshness: {
+            ...continuity.freshness,
+            observedAt: null,
+            status: "unknown",
+          },
+        }}
+      />
+    );
+    expect(unknownFreshnessHtml).toContain(
+      "freshness: not evaluated by source"
+    );
+    expect(unknownFreshnessHtml).not.toContain("freshness: unknown");
+    expect(continuityStateLabel("gap")).toBe("gap");
+    expect(sourceKindLabel("source-unavailable")).toBe(
+      "source reported no data"
+    );
+    expect(sourceKindLabel("broker-observation")).toBe("broker-observation");
+    expect(continuityMessage({ ...continuity, state: "unavailable" })).toBe(
+      `Portfolio source reported no portfolio data. The source reported this at ${continuity.lastOccurredAt} (sequence ${continuity.highWaterSequence}). Completeness and current balances are unconfirmed until the source sends an observation. Refresh reads the source again.`
+    );
+    return expect(
+      continuityMessage({
+        ...continuity,
+        state: "unavailable",
+        lastOccurredAt: null,
+      })
+    ).toContain("The source sent no record time (sequence ");
+  });
+
   it("renders each continuity failure distinctly and keeps missing high-water evidence unknown", () => {
     for (const state of [
       "empty",
@@ -509,7 +615,7 @@ describe("portfolio source truthfulness", () => {
           }}
         />
       );
-      expect(html).toContain(state);
+      expect(html).toContain(continuityStateLabel(state));
       expect(html).toContain("Unknown — not supplied");
       expect(html).toContain(
         "This projection has no reservation authority. New risk is blocked."
@@ -531,22 +637,61 @@ describe("portfolio source truthfulness", () => {
     ).toContain("9007199254740998");
   });
 
-  it("distinguishes unavailable capability, source and record from an empty successful read", () => {
-    for (const reason of [
-      "capability-disabled",
-      "source-unavailable",
-      "not-found",
-    ] as const) {
+  it("names each portfolio read state with the environment and never prints the protocol word", () => {
+    const cases = [
+      [
+        "not-configured",
+        "Portfolio source not configured for paper",
+        "No native source has opened a projection stream for this account and environment",
+      ],
+      [
+        "not-found",
+        "No portfolio snapshot received yet for paper",
+        "has not sent a portfolio snapshot for its current owner epoch",
+      ],
+      [
+        "capability-disabled",
+        "Portfolio reads turned off for paper",
+        "The portfolio read is turned off",
+      ],
+      [
+        "source-unavailable",
+        "Portfolio source not responding for paper",
+        "The portfolio source did not answer this read",
+      ],
+    ] as const;
+    const titles = new Set<string>();
+    for (const [reason, title, cause] of cases) {
       const html = markup(
         <PortfolioReadResult
           result={{ status: "unavailable", reason, executionAuthorized: false }}
           scope={scope}
         />
       );
-      expect(html).toContain("Portfolio unavailable");
-      expect(html).toContain(reason);
+      titles.add(title);
+      expect(html).toContain(title);
+      expect(html).toContain(cause);
+      expect(html).toContain("No portfolio balance is inferred");
+      expect(html).not.toContain(reason);
+      expect(html).not.toContain("Portfolio unavailable");
       expect(html).not.toContain("No positions supplied");
     }
+    expect(titles.size).toBe(cases.length);
+    // The server check time is shown when the read carries it.
+    expect(
+      markup(
+        <PortfolioReadResult
+          result={{
+            checkedAt: "2026-11-19T14:02:00.000000000Z",
+            executionAuthorized: false,
+            reason: "not-found",
+            status: "unavailable",
+          }}
+          scope={scope}
+        />
+      )
+    ).toMatch(/The server checked at \d{2}:\d{2} \S+\. No portfolio balance/u);
+    // The healthy path: a fresh observation shows its values and no source notice.
     const html = markup(
       <PortfolioReadResult
         result={{
@@ -557,7 +702,9 @@ describe("portfolio source truthfulness", () => {
       />
     );
     expect(html).toContain("No positions supplied");
-    return expect(html).not.toContain("Portfolio unavailable");
+    expect(html).not.toContain("not responding");
+    expect(html).not.toContain("not configured");
+    return expect(html).not.toContain("received yet");
   });
 
   it("withholds a mismatched scope instead of displaying another account's observation", () => {
@@ -609,7 +756,9 @@ describe("portfolio source truthfulness", () => {
     );
     expect(html).toContain("<dd>80</dd>");
     expect(html).toContain("<dd>100</dd>");
-    expect(html).toContain('data-slot="table-cell">unknown</td>');
+    expect(html).toContain(
+      'data-slot="table-cell">not confirmed by native owner</td>'
+    );
     expect(html).not.toContain("<dd>73</dd>");
     expect(html).not.toContain("<dd>131</dd>");
     return expect(html).toContain("no calculated totals");
@@ -793,8 +942,8 @@ describe("Today decision inbox", () => {
         scope={scope}
       />
     );
-    expect(missing).toContain("Continuity unavailable");
-    expect(missing).toContain("capability-disabled");
+    expect(missing).toContain("Continuity reads turned off");
+    expect(missing).not.toContain("capability-disabled");
     const empty = markup(
       <TodayDecisionInbox
         inbox={{

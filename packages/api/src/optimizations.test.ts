@@ -5,6 +5,7 @@ import {
   type SafeAuthSession,
 } from "@darkfactory/auth/server";
 import {
+  DatabasePersistenceError,
   InvalidRepositoryInputError,
   normalizeOptimizationRun,
   type AgentOpsRepository,
@@ -384,6 +385,7 @@ type Harness = Readonly<{
   requestSession?: SafeAuthSession | null;
   apiKeyAccess?: "read" | "write";
   optimizationRuns?: OptimizationRunsRepository;
+  withoutAgentOps?: boolean;
 }>;
 
 const clientFor = (options: Harness = {}) => {
@@ -396,7 +398,7 @@ const clientFor = (options: Harness = {}) => {
     featureItems: {} as Repositories["featureItems"],
     adminUsers: {} as Repositories["adminUsers"],
     dashboard: {} as Repositories["dashboard"],
-    agentOps: agentOps(),
+    ...(options.withoutAgentOps === true ? {} : { agentOps: agentOps() }),
     ...(options.optimizationRuns === undefined
       ? {}
       : { optimizationRuns: options.optimizationRuns }),
@@ -452,7 +454,7 @@ const expectCode = async (
   promise: Promise<unknown>,
   code: string,
   status: number,
-  message?: string
+  message?: string | RegExp
 ): Promise<void> => {
   try {
     await promise;
@@ -462,7 +464,14 @@ const expectCode = async (
     expect(error).toMatchObject({
       code,
       status,
-      ...(message === undefined ? {} : { message }),
+      ...(message === undefined
+        ? {}
+        : {
+            message:
+              typeof message === "string"
+                ? message
+                : expect.stringMatching(message),
+          }),
     });
   }
 };
@@ -548,7 +557,32 @@ describe("agentOps.optimizations procedures", () => {
     return await expectCode(
       clientFor({}).agentOps.optimizations.list({}),
       "STORAGE_ERROR",
-      503
+      503,
+      "Optimization run storage is not configured on this server; nothing was saved. Set the database connection, then retry."
+    );
+  });
+
+  it("names agent operations storage when only the task store is not wired", async () =>
+    await expectCode(
+      clientFor({
+        optimizationRuns: memoryRuns(["task-1"]),
+        withoutAgentOps: true,
+      }).agentOps.optimizations.list({}),
+      "STORAGE_ERROR",
+      503,
+      "Agent operations storage is not configured on this server; nothing was saved. Set the database connection, then retry."
+    ));
+
+  it("names the failed request, the time and the migration to check when the store fails", async () => {
+    const runs = memoryRuns(["task-1"]);
+    runs.list.mockRejectedValueOnce(
+      new DatabasePersistenceError("optimization runs read")
+    );
+    return await expectCode(
+      clientFor({ optimizationRuns: runs }).agentOps.optimizations.list({}),
+      "STORAGE_ERROR",
+      503,
+      /^Optimization run storage request failed at \d\d:\d\d UTC\. If the table is missing, apply migration 0020\. Reload to check whether a change was saved\.$/u
     );
   });
 

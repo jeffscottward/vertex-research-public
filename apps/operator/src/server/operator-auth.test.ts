@@ -4,13 +4,13 @@ const mocks = vi.hoisted(() => ({
   auth: { runtime: "better-auth" },
   composeDatabaseProfile: vi.fn(),
   createAuth: vi.fn(),
-  openRequestScope: vi.fn(),
-  finalize: vi.fn(async () => undefined),
-  trackedSchedule: vi.fn(),
   database: { runtime: "database" },
   email: { runtime: "preview-email" },
+  finalize: vi.fn(async () => undefined),
+  openRequestScope: vi.fn(),
   parseServerEnv: vi.fn(),
   selectEmailPort: vi.fn(),
+  trackedSchedule: vi.fn(),
 }));
 
 vi.mock("@darkfactory/auth/server", () => ({ createAuth: mocks.createAuth }));
@@ -36,13 +36,13 @@ vi.mock("@darkfactory/email/server", () => ({
 import { RequestDatabaseCapacityError } from "@darkfactory/db/server";
 import { handleOperatorAuthRequest } from "../app/api/auth/[...all]/handler.ts";
 import { handleOperatorOrpcRequest } from "../app/api/orpc/[...rest]/handler.ts";
+import { OPERATOR_APP_ORIGIN } from "../lib/operator-callback.ts";
 import {
   createOperatorAuthForDatabase,
   withOperatorAuth,
   withOperatorRequestScope,
   withOperatorScope,
 } from "./operator-auth.ts";
-import { OPERATOR_APP_ORIGIN } from "./operator-environment.ts";
 
 describe("operator Better Auth policy", () => {
   beforeEach(() => {
@@ -54,16 +54,16 @@ describe("operator Better Auth policy", () => {
     });
     mocks.openRequestScope.mockReset().mockResolvedValue({
       db: mocks.database,
-      schedule: mocks.trackedSchedule,
       finalize: mocks.finalize,
+      schedule: mocks.trackedSchedule,
     });
     return mocks.parseServerEnv.mockReset().mockReturnValue({
       APP_ENV: "development",
-      EMAIL_TRANSPORT: "preview",
-      RESEND_API_KEY: undefined,
-      EMAIL_FROM: "DarkFactory <noreply@domain.test>",
       BETTER_AUTH_SECRET:
         "development-secret-with-at-least-thirty-two-characters",
+      EMAIL_FROM: "DarkFactory <noreply@domain.test>",
+      EMAIL_TRANSPORT: "preview",
+      RESEND_API_KEY: undefined,
     });
   });
 
@@ -72,11 +72,11 @@ describe("operator Better Auth policy", () => {
     const scheduleBackgroundTask = vi.fn();
     const env = {
       APP_ENV: "development",
-      EMAIL_TRANSPORT: "preview",
-      RESEND_API_KEY: undefined,
-      EMAIL_FROM: "DarkFactory <noreply@domain.test>",
       BETTER_AUTH_SECRET:
         "development-secret-with-at-least-thirty-two-characters",
+      EMAIL_FROM: "DarkFactory <noreply@domain.test>",
+      EMAIL_TRANSPORT: "preview",
+      RESEND_API_KEY: undefined,
     };
     expect(
       createOperatorAuthForDatabase(
@@ -93,10 +93,10 @@ describe("operator Better Auth policy", () => {
     );
     return expect(mocks.createAuth).toHaveBeenCalledWith(
       expect.objectContaining({
-        database,
         baseURL: OPERATOR_APP_ORIGIN,
-        trustedOrigins: [OPERATOR_APP_ORIGIN],
+        database,
         scheduleBackgroundTask,
+        trustedOrigins: [OPERATOR_APP_ORIGIN],
       })
     );
   });
@@ -121,17 +121,17 @@ describe("operator Better Auth policy", () => {
         mocks.database as never,
         {
           APP_ENV: "test",
+          BETTER_AUTH_SECRET: "test-secret-with-at-least-thirty-two-characters",
+          EMAIL_FROM: "DarkFactory <noreply@domain.test>",
           EMAIL_TRANSPORT: "preview",
           RESEND_API_KEY: undefined,
-          EMAIL_FROM: "DarkFactory <noreply@domain.test>",
-          BETTER_AUTH_SECRET: "test-secret-with-at-least-thirty-two-characters",
         } as never
       )
     ).toBe(mocks.auth);
     return expect(mocks.createAuth).toHaveBeenCalledWith(
       expect.objectContaining({
-        rateLimitEnabled: false,
         passwordBreachCheck: false,
+        rateLimitEnabled: false,
       })
     );
   });
@@ -145,9 +145,9 @@ describe("operator Better Auth policy", () => {
     await expect(
       withOperatorScope(async (scope) => {
         expect(scope).toEqual({
-          env: mocks.parseServerEnv.mock.results[0]!.value,
-          db: mocks.database,
           auth: mocks.auth,
+          db: mocks.database,
+          env: mocks.parseServerEnv.mock.results[0]!.value,
         });
         return "done";
       }).then((value) => {
@@ -242,8 +242,8 @@ describe("operator Better Auth policy", () => {
         expect(response.status).toBe(503);
         expect(response.headers.get("retry-after")).toBe("1");
         await expect(response.json()).resolves.toEqual({
-          error: "Service temporarily at capacity",
           code: "DATABASE_CAPACITY",
+          error: "Service temporarily at capacity",
         });
         expect(mocks.createAuth).not.toHaveBeenCalled();
       } finally {

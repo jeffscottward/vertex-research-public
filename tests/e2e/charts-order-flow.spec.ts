@@ -2,7 +2,10 @@ import type { Route } from "@playwright/test";
 
 import { E2E_IDENTITIES, expect, signInAs, test } from "./fixtures.ts";
 import { resetDatabase } from "./helpers/database.ts";
-import { EMPTY_GEX_CONTEXT } from "./helpers/options-snapshot.ts";
+import {
+  EMPTY_GEX_CONTEXT,
+  EMPTY_GREEK_HEATMAP,
+} from "./helpers/options-snapshot.ts";
 
 // /charts Order flow panel. The IBKR history service is not reachable in a browser run, so the
 // bars, ticks and depth RPCs are answered with clearly fictional data; depth answers ENTITLEMENT
@@ -51,14 +54,16 @@ const dailyBars = () =>
     };
   });
 
+// The 30-minute TPO bars stay unrounded (float noise down to a 1e-8 tick), so the TPO view is
+// checked against prices that do not sit on the cent grid (card vertex-tpo-unrounded-prices).
 const halfHourBars = () =>
   Array.from({ length: 13 }, (_, index) => {
-    const mid = cents(100 + Math.sin(index / 2));
+    const mid = 100 + Math.sin(index / 2);
     return {
-      c: cents(mid + 0.1),
-      h: cents(mid + 0.4),
-      l: cents(mid - 0.4),
-      o: cents(mid - 0.1),
+      c: mid + 0.1,
+      h: mid + 0.4,
+      l: mid - 0.4,
+      o: mid - 0.1,
       t: SESSION_OPEN + index * HALF_HOUR,
       v: 500,
     };
@@ -168,6 +173,17 @@ const fulfillOptionsSnapshot = async (route: Route) =>
     retryAfterSeconds: null,
     source: "quantdata",
     spot: null,
+    strikeProfiles: {
+      strikes: [],
+      flow: {
+        source: "quantdata_page",
+        trades: 0,
+        offLadderTrades: 0,
+        oldestTradeAt: null,
+        newestTradeAt: null,
+        complete: true,
+      },
+    },
     symbol: "SPY",
     volatility: {
       ...emptySection,
@@ -176,6 +192,8 @@ const fulfillOptionsSnapshot = async (route: Route) =>
       termStructure: [],
     },
   });
+const fulfillGreekHeatmap = async (route: Route) =>
+  await fulfillJson(route, EMPTY_GREEK_HEATMAP);
 
 test.beforeAll(() => resetDatabase());
 
@@ -201,6 +219,10 @@ test("Order flow loads on demand, renders every tab and shows the depth ENTITLEM
   await page.route(
     "**/api/orpc/optionsAnalytics/snapshot",
     fulfillOptionsSnapshot
+  );
+  await page.route(
+    "**/api/orpc/optionsAnalytics/greekHeatmap**",
+    fulfillGreekHeatmap
   );
   await page.goto("/charts");
 

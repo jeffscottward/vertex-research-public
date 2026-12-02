@@ -5,6 +5,7 @@ import type { Browser, Cookie, Page, Response } from "@playwright/test";
 import {
   E2E_IDENTITIES,
   expect,
+  SAFE_ACCOUNT_EMAIL_MESSAGE,
   signInAs,
   test,
   waitForPreviewLink,
@@ -15,8 +16,6 @@ import { assertNoSensitiveData } from "./helpers/sensitive-data.ts";
 // Each file starts from the seeded identities, whatever ran before it.
 test.beforeAll(() => resetDatabase());
 
-const SAFE_ACCOUNT_EMAIL_MESSAGE =
-  "If the address can receive this email, a message is on its way. Check your inbox and spam folder.";
 const STARTING_PASSWORD = "BrowserAuth123!";
 const REPLACEMENT_PASSWORD = "BrowserReset123!";
 const SECURE_COOKIE_NAME_PATTERN = /^__Secure-/u;
@@ -217,11 +216,13 @@ const OPERATOR_ONLY_SIDEBAR_HREFS = [
   "/sector-rotation",
   "/deep-value",
   "/congress-trades",
+  "/smart-money",
   "/risk-allocator",
   "/price-alerts",
   "/news",
   "/markets",
   "/optimizations",
+  "/quant-lab",
   "/autopilot",
   "/charts",
   "/flow",
@@ -229,12 +230,17 @@ const OPERATOR_ONLY_SIDEBAR_HREFS = [
   "/drafts",
   "/engines",
   "/semantic-terms",
+  "/status",
   "/plays",
   "/journal",
   "/calendar",
 ] as const;
-// Reached from the Research page only, for every role.
-const PAGE_LINKED_HREFS = ["/assistant", "/knowledge"] as const;
+// Reached from another page (Research; Smart money), not from the sidebar.
+const PAGE_LINKED_HREFS = [
+  "/assistant",
+  "/knowledge",
+  "/insider-clusters",
+] as const;
 
 // Agent work starts its operator reads on load. Its Reload button appears only after both
 // answered, so a later sign-out cannot turn a pending read into a 401.
@@ -253,13 +259,11 @@ const expectDashboardFor = async (
     level: 1,
     name: "Mission control",
   });
-  const summaryUnavailable = page.getByText(
-    "Workspace session summary unavailable; agent data below loads separately.",
-    { exact: true }
-  );
+  // The note for a failed server summary, in the operator and the member view.
+  const summaryNotLoaded = page.locator("[data-summary-failure]");
   try {
     await expect(expectedHeading).toBeVisible();
-    await expect(summaryUnavailable).toHaveCount(0);
+    await expect(summaryNotLoaded).toHaveCount(0);
   } catch (error) {
     const diagnostic = await page.evaluate(async () => {
       const response = await fetch("/api/orpc/dashboard/summary", {
@@ -271,11 +275,10 @@ const expectDashboardFor = async (
       return {
         directStatus: response.status,
         path: window.location.pathname,
-        renderedState: document.body.textContent?.includes(
-          "Workspace session summary unavailable"
-        )
-          ? "error"
-          : "other",
+        renderedState:
+          document.querySelector("[data-summary-failure]") === null
+            ? "other"
+            : "error",
       };
     });
     throw new Error(
@@ -589,7 +592,7 @@ test.describe("DF-113 auth browser journeys", () => {
         `${url.pathname}${url.search}` === expectedSignInPath
     );
     await expect(
-      page.getByRole("heading", { level: 1, name: "Welcome back." })
+      page.getByRole("heading", { level: 1, name: "Sign in" })
     ).toBeVisible();
 
     recordRuntimeCheck();
@@ -666,7 +669,7 @@ test.describe("DF-113 auth browser journeys", () => {
     await expect(
       page.getByRole("heading", {
         level: 1,
-        name: "Verification link processed.",
+        name: "Verification link processed",
       })
     ).toBeVisible();
     await expect(page.getByRole("status")).toContainText(
@@ -932,7 +935,7 @@ test.describe("DF-113 auth browser journeys", () => {
       expect(resetEntryResponse.status()).toBe(302);
       await expect(page).toHaveURL(new URL("/reset-password", baseURL).href);
       await expect(
-        page.getByRole("heading", { level: 1, name: "Set a new password." })
+        page.getByRole("heading", { level: 1, name: "Set a new password" })
       ).toBeVisible();
       await expect(page.locator("body")).not.toContainText(TOKEN_TEXT_PATTERN);
       await assertPageDoesNotExposeSensitiveData(page, [
@@ -1118,7 +1121,7 @@ test.describe("DF-113 auth browser journeys", () => {
       await expect(
         page.getByRole("heading", {
           level: 1,
-          name: "Verification link needs attention.",
+          name: "Verification link needs attention",
         })
       ).toBeVisible();
       await expect(

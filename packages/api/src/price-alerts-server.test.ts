@@ -81,6 +81,8 @@ const memoryRules = (initial: PriceAlertRuleRecord[] = []) => {
     return next;
   };
   const repository = {
+    // The status page reads this count; no price alert procedure does.
+    countActive: vi.fn(async () => ({ count: 0, newestAt: null })),
     create: vi.fn(async (input) => {
       const created = record({ ...input, id: `rule-${rows.length + 1}` });
       rows.push(created);
@@ -477,6 +479,18 @@ describe("priceAlerts.list / create / remove", () => {
       "STORAGE_ERROR",
       503
     );
+    await expect(
+      clientFor({}).priceAlerts.remove({ id: "x" })
+    ).rejects.toMatchObject({
+      message:
+        "Price alert storage is not configured on this server; nothing was saved. Set the database connection, then retry.",
+    });
+    await expect(
+      clientFor({ rules: memoryRules().repository }).priceAlerts.list({})
+    ).rejects.toMatchObject({
+      message:
+        "Watchlist storage is not configured on this server; nothing was saved. Set the database connection, then retry.",
+    });
     await expectCode(
       clientFor({
         rules: memoryRules().repository,

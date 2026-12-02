@@ -16,6 +16,12 @@ import type { SecurityGateway } from "../../components/account/security-client.t
 import { SecurityPageClient } from "../../components/account/security-page-client.tsx";
 import type { AdminUsersGateway } from "../../components/admin/admin-users-client.ts";
 import { AdminUsersPageClient } from "../../components/admin/admin-users-page-client.tsx";
+import { FeatureFlagsPanel } from "../../components/feature-flags-panel.tsx";
+import { FeatureFlagsProvider } from "../../components/feature-flags-provider.tsx";
+import {
+  type SystemStatusGateway,
+  SystemStatusWorkspace,
+} from "../../components/portal/system-status-workspace.tsx";
 import {
   createResearchReadScope,
   ResearchReadScopeProvider,
@@ -47,6 +53,7 @@ import {
   LAB_PROFILE,
   LAB_SCOPE,
   LAB_SESSIONS,
+  LAB_SYSTEM_STATUS,
   LAB_USERS,
   labAuditProjections,
   labGatewayStatus,
@@ -68,6 +75,10 @@ const labDataServices: ExperienceServices = {
 
 const labModulesGateway: VertexReadGateway = {
   modules: () => Promise.resolve(LAB_MODULES),
+};
+
+const labSystemStatusGateway: SystemStatusGateway = {
+  overview: () => Promise.resolve(LAB_SYSTEM_STATUS),
 };
 
 const labAccountGateway: AccountGateway = {
@@ -168,6 +179,18 @@ const SettingsSection = ({
 );
 
 export const DATA_SETTINGS_LAB_ENTRIES: readonly LabEntry[] = [
+  {
+    group: "Data & Ops",
+    id: "status",
+    render: () => (
+      <div className="space-y-8">
+        <PageHeader title="System status" />
+        <SystemStatusWorkspace gateway={labSystemStatusGateway} refreshMs={0} />
+      </div>
+    ),
+    route: "/status",
+    title: "System status",
+  },
   {
     group: "Data & Ops",
     id: "audit",
@@ -285,11 +308,16 @@ export const DATA_SETTINGS_LAB_ENTRIES: readonly LabEntry[] = [
   {
     group: "Settings",
     id: "settings-workspace",
-    render: () => (
+    render: (params) => (
       <SettingsFrame route="/settings/workspace">
-        <LabScope>
-          <SettingsWorkspaceSections />
-        </LabScope>
+        <FeatureFlagsProvider allowClientOverrides initialQuery={params}>
+          <div className="space-y-6">
+            <LabScope>
+              <SettingsWorkspaceSections />
+            </LabScope>
+            <FeatureFlagsPanel />
+          </div>
+        </FeatureFlagsProvider>
       </SettingsFrame>
     ),
     route: "/settings/workspace",

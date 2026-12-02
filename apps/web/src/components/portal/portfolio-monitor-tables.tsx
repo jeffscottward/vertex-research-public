@@ -3,11 +3,12 @@
 import type {
   PortfolioMonitorExecution,
   PortfolioMonitorOrder,
-  RoundHandleFlag,
   PortfolioMonitorPosition,
+  RoundHandleFlag,
 } from "@darkfactory/api";
 import {
   Button,
+  cn,
   StatusBadge,
   Table,
   TableBody,
@@ -17,7 +18,6 @@ import {
   TableHeader,
   TableRow,
   TableScrollText,
-  cn,
 } from "@darkfactory/ui";
 import {
   ArrowDown,
@@ -26,27 +26,31 @@ import {
   CornerDownRight,
   RotateCcw,
 } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 
 import { useStoredState } from "./portfolio-monitor-controls.tsx";
 import {
   COLUMN_BY_ID,
   COLUMNS_STORAGE_KEY,
-  DASH,
-  DEFAULT_COLUMN_CONFIG,
   completedClock,
   completedReason,
+  DEFAULT_COLUMN_CONFIG,
   executionClock,
   executionsNewestFirst,
   groupOrders,
   holdingBadge,
   moveColumn,
+  NO_ORDER_REF,
   nextSort,
   normalizeColumnConfig,
   normalizeSort,
   orderStatusLabel,
   orderStatusTitle,
   orderStatusTone,
+  POSITION_COLUMNS,
+  type PositionColumn,
+  type PositionColumnId,
+  type PositionTotals,
   pct,
   pnlClass,
   positionName,
@@ -58,23 +62,19 @@ import {
   toggleColumn,
   usd,
   visibleColumns,
-  POSITION_COLUMNS,
-  type PositionColumn,
-  type PositionColumnId,
-  type PositionTotals,
 } from "./portfolio-monitor-model.ts";
 
 export const SORT_STORAGE_KEY = "vertex.monitor.sort.v1";
 
 const TABLE = "w-full min-w-max border-collapse text-sm tabular-nums";
-// Reference header row: tinted, small uppercase muted labels (the tint is on each th, so the sticky
-// symbol header keeps it while the body scrolls under it).
+// Reference header row: tinted, small muted labels in sentence case (the tint is on each th, so
+// the sticky symbol header keeps it while the body scrolls under it).
 const HEAD_ROW =
-  "border-b border-border text-left text-xs uppercase tracking-wide text-muted-foreground [&>th]:bg-muted";
+  "border-b border-border text-left text-xs text-muted-foreground [&>th]:bg-muted";
 const CELL = "px-2 py-2 align-top";
 const STICKY = "sticky left-0 z-[1] bg-card";
-/** Each table block is a card: clear separation between positions, orders and executions. */
-const SECTION = "space-y-3 rounded-xl border bg-card p-4 shadow-xs";
+/** Each table block is a heading with its table. The table region is the only bordered surface. */
+const SECTION = "space-y-3";
 const SIDE_CLASS = (side: string): string => {
   return side === "BUY" || side === "BOT"
     ? "text-success-foreground"
@@ -91,7 +91,7 @@ const ScrollRegion = ({
 }) => (
   <div
     aria-label={label}
-    className="overflow-x-auto rounded-lg border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    className="overflow-x-auto rounded-lg border bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     role="region"
     // biome-ignore lint/a11y/noNoninteractiveTabindex: axe scrollable-region-focusable: keyboard users must be able to focus and scroll this overflow region.
     tabIndex={0}
@@ -112,32 +112,44 @@ export const PanelTitle = ({
   </h3>
 );
 
-const UnknownNotice = ({ text }: { readonly text: string }) => (
-  <p
-    className="rounded-md border border-warning-border bg-warning-subtle px-3 py-2 text-sm text-warning-foreground"
-    data-unknown="true"
-  >
-    {text}
-  </p>
-);
+// A withheld list has no count: "(0)" would read as none.
+const countedTitle = (
+  title: string,
+  rows: number,
+  withheld: string | null
+): string => (withheld !== null && rows === 0 ? title : `${title} (${rows})`);
 
-// An empty list is only "empty" when the gateway is live; otherwise the true state is unknown.
-export const EmptyOrUnknown = ({
+// An empty list is only "empty" when the book is live. Otherwise the list is withheld, and the
+// notice says what is withheld and why (accountDataWithheld: cause, since when, what happens next).
+export const EmptyOrWithheld = ({
   empty,
-  live,
-  unknown,
+  note,
+  what,
+  withheld,
 }: {
   readonly empty: string;
-  readonly live: boolean;
-  readonly unknown: string;
+  /** Extra sentence after the cause, e.g. what not to assume from the missing rows. */
+  readonly note?: string | undefined;
+  /** Plural name of the rows, e.g. "Positions". */
+  readonly what: string;
+  /** Why the rows are not shown, or null when the book is live. */
+  readonly withheld: string | null;
 }) => {
-  if (live)
+  if (withheld === null)
     return (
       <p className="text-muted-foreground text-sm" data-empty="true">
         {empty}
       </p>
     );
-  return <UnknownNotice text={unknown} />;
+  return (
+    <p
+      className="rounded-md border border-warning-border bg-warning-subtle px-3 py-2 text-sm text-warning-foreground"
+      data-withheld="true"
+      role="status"
+    >
+      {`${what} withheld. ${withheld}${note === undefined ? "" : ` ${note}`}`}
+    </p>
+  );
 };
 
 const Muted = ({ text }: { readonly text: string }) => (
@@ -348,7 +360,7 @@ const BodyCell = ({
 export const PositionsPanel = ({
   actions,
   empty = "No open positions.",
-  live,
+  withheld,
   positions,
   title = "Positions",
 }: {
@@ -360,7 +372,7 @@ export const PositionsPanel = ({
       ) => ReactNode)
     | undefined;
   readonly empty?: string;
-  readonly live: boolean;
+  readonly withheld: string | null;
   readonly positions: readonly PortfolioMonitorPosition[];
   readonly title?: string;
 }) => {
@@ -377,7 +389,7 @@ export const PositionsPanel = ({
     <section aria-labelledby="pm-positions-title" className={SECTION}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <PanelTitle id="pm-positions-title">
-          {`${title} (${positions.length})`}
+          {countedTitle(title, positions.length, withheld)}
         </PanelTitle>
         <Button
           aria-controls="pm-column-editor"
@@ -392,14 +404,10 @@ export const PositionsPanel = ({
       </div>
       {editing ? <ColumnEditor config={config} onChange={setConfig} /> : null}
       {positions.length === 0 ? (
-        <EmptyOrUnknown
-          empty={empty}
-          live={live}
-          unknown="Positions unknown. The IBKR gateway is not live, so this list may be incomplete."
-        />
+        <EmptyOrWithheld empty={empty} what="Positions" withheld={withheld} />
       ) : (
         <ScrollRegion label="Positions table">
-          <Table containerClassName="overflow-visible" className={TABLE}>
+          <Table className={TABLE} containerClassName="overflow-visible">
             <TableCaption className="sr-only">
               Positions. Sorted by{" "}
               {POSITION_COLUMNS.find((column) => column.id === sort.id)?.label},{" "}
@@ -518,7 +526,7 @@ const OrdersExplanation = () => (
 );
 
 const OcaBadge = ({ group }: { readonly group: string }) => (
-  <StatusBadge status="neutral" title={`One-cancels-all group ${group}`}>
+  <StatusBadge plain status="neutral" title={`One-cancels-all group ${group}`}>
     OCA
   </StatusBadge>
 );
@@ -541,6 +549,7 @@ const OrderStatus = ({
   return (
     <div className="flex flex-wrap items-center gap-1">
       <StatusBadge
+        plain
         status={orderStatusTone(order.status)}
         title={orderStatusTitle(order.status)}
       >
@@ -647,7 +656,7 @@ const OrderTableRow = ({
       data-column="limit"
     >
       {price(order.limitPrice)}
-      <HandleFlag flag={handles?.limit} current={order.limitPrice} />
+      <HandleFlag current={order.limitPrice} flag={handles?.limit} />
     </TableCell>
     <TableCell
       className={cn("whitespace-normal", CELL, "text-right")}
@@ -655,7 +664,7 @@ const OrderTableRow = ({
     >
       {price(order.stopPrice)}
       {order.trailPct ? <Muted text={` (trail ${order.trailPct}%)`} /> : null}
-      <HandleFlag flag={handles?.stop} current={order.stopPrice} />
+      <HandleFlag current={order.stopPrice} flag={handles?.stop} />
     </TableCell>
     <TableCell className={cn("whitespace-normal", CELL)}>
       {order.tif}
@@ -669,27 +678,27 @@ const OrderTableRow = ({
     >
       <span className="inline-flex flex-wrap items-center gap-1">
         {order.ocaGroup ? <OcaBadge group={order.ocaGroup} /> : null}
-        {order.orderRef || (order.ocaGroup ? "" : DASH)}
+        {order.orderRef || (order.ocaGroup ? "" : NO_ORDER_REF)}
       </span>
     </TableCell>
   </TableRow>
 );
 
 export interface OrdersTableProps {
+  readonly completed?: boolean;
+  readonly empty: string;
+  readonly handles?: RoundHandleFlags | undefined;
   readonly orders: readonly PortfolioMonitorOrder[];
   readonly title: string;
   readonly titleId: string;
-  readonly empty: string;
-  readonly live: boolean;
-  readonly completed?: boolean;
-  readonly handles?: RoundHandleFlags | undefined;
+  readonly withheld: string | null;
 }
 
 export const OrdersTable = ({
   completed = false,
   empty,
   handles,
-  live,
+  withheld,
   orders,
   title,
   titleId,
@@ -697,17 +706,22 @@ export const OrdersTable = ({
   const groups = groupOrders(orders);
   return (
     <section aria-labelledby={titleId} className={SECTION}>
-      <PanelTitle id={titleId}>{`${title} (${orders.length})`}</PanelTitle>
+      <PanelTitle id={titleId}>
+        {countedTitle(title, orders.length, withheld)}
+      </PanelTitle>
       {completed ? null : <OrdersExplanation />}
       {orders.length === 0 ? (
-        <EmptyOrUnknown
+        <EmptyOrWithheld
           empty={empty}
-          live={live}
-          unknown="Orders unknown. The IBKR gateway is not live, so this list may be incomplete."
+          note={
+            completed ? undefined : "Do not assume that no orders are working."
+          }
+          what="Orders"
+          withheld={withheld}
         />
       ) : (
         <ScrollRegion label={`${title} table`}>
-          <Table containerClassName="overflow-visible" className={TABLE}>
+          <Table className={TABLE} containerClassName="overflow-visible">
             <TableCaption className="sr-only">
               {title}, grouped by symbol. Child orders follow their parent.
             </TableCaption>
@@ -795,26 +809,26 @@ export const OrdersTable = ({
 
 export const ExecutionsTable = ({
   executions,
-  live,
+  withheld,
 }: {
   readonly executions: readonly PortfolioMonitorExecution[];
-  readonly live: boolean;
+  readonly withheld: string | null;
 }) => {
   const rows = executionsNewestFirst(executions);
   return (
     <section aria-labelledby="pm-executions-title" className={SECTION}>
       <PanelTitle id="pm-executions-title">
-        {`Executions today (${executions.length})`}
+        {countedTitle("Executions today", executions.length, withheld)}
       </PanelTitle>
       {rows.length === 0 ? (
-        <EmptyOrUnknown
+        <EmptyOrWithheld
           empty="No executions today."
-          live={live}
-          unknown="Executions unknown. The IBKR gateway is not live, so this list may be incomplete."
+          what="Executions"
+          withheld={withheld}
         />
       ) : (
         <ScrollRegion label="Executions table">
-          <Table containerClassName="overflow-visible" className={TABLE}>
+          <Table className={TABLE} containerClassName="overflow-visible">
             <TableCaption className="sr-only">
               Executions today, newest first.
             </TableCaption>
@@ -917,9 +931,8 @@ export const ExecutionsTable = ({
                         pnlClass(execution.realized)
                       )}
                     >
-                      {execution.realized
-                        ? signed(execution.realized, 2)
-                        : DASH}
+                      {/* 0 is a real realized P&L; only a missing value is named. */}
+                      {signed(execution.realized, 2)}
                     </TableCell>
                   </TableRow>
                 );

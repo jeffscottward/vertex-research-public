@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Tests for the read-only IBKR history service. Run: python3 infra/quant-vps/history/test_vertex_history.py"""
 import ast
+import atexit
 import importlib.util
 import json
 import os
 import re
+import shutil
 import sys
 import tempfile
 import time
@@ -23,6 +25,16 @@ SOURCE_PATH = os.path.join(HERE, "vertex_history.py")
 with open(SOURCE_PATH) as _f:
     SOURCE = _f.read()
 
+# One temp root per test process; every disk cache folder lives in it, and the root is deleted at exit.
+# Before card rig-tmp-vx-hist-recurred each run left 123 vx-hist-* folders in /tmp. A killed run leaves one root.
+TEMP_ROOT = tempfile.mkdtemp(prefix="vx-hist-")
+atexit.register(shutil.rmtree, TEMP_ROOT, ignore_errors=True)
+
+
+def cache_dir():
+    return tempfile.mkdtemp(dir=TEMP_ROOT)
+
+
 # Order, account and position entry points of the IB API. None may appear anywhere in the service source.
 FORBIDDEN = [
     "placeOrder", "cancelOrder", "reqGlobalCancel", "exerciseOptions", "reqAccountUpdates", "reqAccountUpdatesMulti",
@@ -34,10 +46,12 @@ FORBIDDEN = [
 ALLOWED_IB_CALLS = {"connect", "disconnect", "isConnected", "run", "reqContractDetails", "reqHistoricalData",
                     "cancelHistoricalData", "reqHeadTimeStamp", "reqHistoricalTicks", "reqMktDepth",
                     "cancelMktDepth", "reqNewsProviders", "reqHistoricalNews", "reqSecDefOptParams", "reqMktData",
-                    "cancelMktData"}
+                    "cancelMktData", "reqTickByTickData", "cancelTickByTickData"}
 # 1.4.0 grew the allow list by exactly these three (option chain definition, one-shot snapshots and their cancel).
 OPTION_CHAIN_IB_CALLS = {"reqSecDefOptParams", "reqMktData", "cancelMktData"}
-ALLOWED_BEFORE_1_4_0 = ALLOWED_IB_CALLS - OPTION_CHAIN_IB_CALLS
+# 1.5.0 grew it by exactly these two (the tick-by-tick streams of the tape and their cancel).
+TAPE_IB_CALLS = {"reqTickByTickData", "cancelTickByTickData"}
+ALLOWED_BEFORE_1_4_0 = ALLOWED_IB_CALLS - OPTION_CHAIN_IB_CALLS - TAPE_IB_CALLS
 
 
 def _functions_using(tree, attr):
@@ -115,6 +129,74 @@ def market_data_problems(source):
     return problems
 
 
+TAPE_STREAMS = {("BidAsk", True), ("AllLast", False)}  # tick type and "price changes only", one call each
+
+
+def tape_problems(source):
+    """The tick-by-tick calls may exist only as the two requests of IbGateway.subscribe_tape (the quote stream
+    and the trade stream, literal arguments, no earlier ticks) and the one cancel of IbGateway.unsubscribe_tape;
+    only TapeStream.step (requests) and TapeStream._drop and _release (cancels) reach them. Returns the list of violations (empty = fine)."""
+    tree = ast.parse(source)
+    problems = []
+    for attr, owners in (("reqTickByTickData", {"subscribe_tape"}), ("subscribe_tape", {"step"}),
+                         ("cancelTickByTickData", {"unsubscribe_tape"}),
+                         ("unsubscribe_tape", {"_drop", "_release"})):
+        users = _functions_using(tree, attr)
+        if users != owners:
+            problems.append("%s used in %s, expected only %s" % (attr, sorted(map(str, users)), sorted(owners)))
+    calls = {name: [n for n in ast.walk(tree) if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
+                    and n.func.attr == name] for name in sorted(TAPE_IB_CALLS)}
+    requests, cancels = calls["reqTickByTickData"], calls["cancelTickByTickData"]
+    if len(requests) != 2:
+        problems.append("expected exactly two reqTickByTickData calls, found %d" % len(requests))
+    if len(cancels) != 1:
+        problems.append("expected exactly one cancelTickByTickData call, found %d" % len(cancels))
+    seen = set()
+    for call in requests:
+        args = call.args
+        ok = (len(args) == 5 and not call.keywords
+              and isinstance(args[2], ast.Constant) and isinstance(args[4], ast.Constant)
+              and isinstance(args[4].value, bool) and (args[2].value, args[4].value) in TAPE_STREAMS
+              and isinstance(args[3], ast.Constant) and type(args[3].value) is int and args[3].value == 0)
+        if ok:
+            seen.add(args[2].value)
+        else:
+            problems.append('reqTickByTickData must be called as (reqId, contract, "BidAsk", 0, True) or '
+                            '(reqId, contract, "AllLast", 0, False)')
+    if len(requests) == 2 and len(seen) != 2 and not any("must be called as" in p for p in problems):
+        problems.append("reqTickByTickData must request each stream once")
+    for call in cancels:
+        if len(call.args) != 1 or call.keywords:
+            problems.append("cancelTickByTickData must be called as (reqId)")
+    # no alias and no call by name: an attribute only as the func of one of the calls above; a string only in
+    # the IB_CALLS allow-list tuple (once each). Docstrings are not counted.
+    funcs = {id(call.func) for found in calls.values() for call in found}
+    allowed, unused = {name: set() for name in TAPE_IB_CALLS}, set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Attribute) and node.attr in TAPE_IB_CALLS and id(node) not in funcs:
+            problems.append("%s referenced outside its call (line %d)" % (node.attr, node.lineno))
+        if isinstance(node, ast.ClassDef) and node.name == "IbGateway":
+            for stmt in node.body:
+                if (isinstance(stmt, ast.Assign) and len(stmt.targets) == 1 and isinstance(stmt.value, ast.Tuple)
+                        and isinstance(stmt.targets[0], ast.Name) and stmt.targets[0].id == "IB_CALLS"):
+                    for elt in stmt.value.elts:
+                        if isinstance(elt, ast.Constant) and elt.value in TAPE_IB_CALLS:
+                            allowed[elt.value].add(id(elt))
+        if isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant):
+            unused.add(id(node.value))
+    listed = set().union(*allowed.values())
+    for name in sorted(TAPE_IB_CALLS):
+        if len(allowed[name]) != 1:
+            problems.append("expected %s exactly once in IbGateway.IB_CALLS, found %d" % (name, len(allowed[name])))
+    for node in ast.walk(tree):
+        if (isinstance(node, ast.Constant) and isinstance(node.value, (str, bytes)) and id(node) not in listed
+                and id(node) not in unused):
+            text = node.value if isinstance(node.value, str) else node.value.decode("latin-1")
+            if "TickByTickData" in text:
+                problems.append("the string TickByTickData outside the allow list (line %d)" % node.lineno)
+    return problems
+
+
 TOKEN = "T" * 40
 
 
@@ -162,11 +244,14 @@ class StaticSafetyTest(unittest.TestCase):
     def test_read_only_market_data_calls_are_listed(self):
         for name in ("reqHistoricalTicks", "reqMktDepth", "cancelMktDepth"):
             self.assertIn(name, vh.IbGateway.IB_CALLS)
-        # no streaming top-of-book subscription: reqMktData exists only as the option-chain snapshot (1.4.0)
+        # no streaming reqMktData subscription: reqMktData exists only as the option-chain snapshot (1.4.0)
         self.assertEqual(market_data_problems(SOURCE), [])
+        # the only streaming subscriptions are the two tick-by-tick streams per tape symbol (1.5.0)
+        self.assertEqual(tape_problems(SOURCE), [])
 
-    def test_allow_list_grew_by_exactly_the_three_option_chain_calls(self):
-        self.assertEqual(set(vh.IbGateway.IB_CALLS) - ALLOWED_BEFORE_1_4_0, OPTION_CHAIN_IB_CALLS)
+    def test_allow_list_grew_by_exactly_the_option_chain_and_tape_calls(self):
+        self.assertEqual(set(vh.IbGateway.IB_CALLS) - ALLOWED_BEFORE_1_4_0, OPTION_CHAIN_IB_CALLS | TAPE_IB_CALLS)
+        self.assertEqual(TAPE_IB_CALLS & OPTION_CHAIN_IB_CALLS, set())
         self.assertEqual(ALLOWED_BEFORE_1_4_0, {
             "connect", "disconnect", "isConnected", "run", "reqContractDetails", "reqHistoricalData",
             "cancelHistoricalData", "reqHeadTimeStamp", "reqHistoricalTicks", "reqMktDepth", "cancelMktDepth",
@@ -194,8 +279,8 @@ class StaticSafetyTest(unittest.TestCase):
                       SOURCE + stray % 'self._client.__getattribute__("reqMktData")(rid, spec, "", False, True, [])',
                       SOURCE + stray % 'name = b"reqMktData".decode()',
                       SOURCE + stray % 'name = f"reqMktData{rid}"',
-                      SOURCE.replace('"reqSecDefOptParams", "reqMktData", "cancelMktData")',
-                                     '"reqSecDefOptParams", "reqMktData", "reqMktData", "cancelMktData")')):
+                      SOURCE.replace('"reqSecDefOptParams", "reqMktData", "cancelMktData",',
+                                     '"reqSecDefOptParams", "reqMktData", "reqMktData", "cancelMktData",')):
             ast.parse(probe)
             self.assertTrue(market_data_problems(probe), probe[-200:])
         # each new rule fires by itself, not through an older one
@@ -203,6 +288,43 @@ class StaticSafetyTest(unittest.TestCase):
         self.assertTrue(any("outside its one call" in problem for problem in alias), alias)
         by_name = market_data_problems(SOURCE + stray % 'return operator.methodcaller("reqMktData")')
         self.assertEqual([problem.split(" (")[0] for problem in by_name], ["the string reqMktData outside the allow list"])
+
+    def test_tape_calls_outside_the_tape_path_are_detected(self):
+        quotes = 'self._client.reqTickByTickData(rid, spec, "BidAsk", 0, True)'
+        trades = 'self._client.reqTickByTickData(rid, spec, "AllLast", 0, False)'
+        cancel = "self._client.cancelTickByTickData(rid)"
+        for call in (quotes, trades, cancel):
+            self.assertEqual(SOURCE.count(call), 1, call)
+        stray = "\nclass Stray:\n    def more(self, rid, spec, feed):\n        %s\n"
+        for probe in (SOURCE + stray % quotes,  # a third request, in a second place
+                      SOURCE + stray % cancel,
+                      SOURCE + stray % "self.gateway.subscribe_tape(spec, feed)",
+                      SOURCE + stray % "self.gateway.unsubscribe_tape(feed)",
+                      SOURCE.replace(quotes, quotes + "\n            " + quotes),  # a third request, same method
+                      SOURCE.replace(cancel, cancel + "\n                " + cancel),
+                      SOURCE.replace(quotes, 'self._client.reqTickByTickData(rid, spec, "MidPoint", 0, True)'),
+                      SOURCE.replace(quotes, 'self._client.reqTickByTickData(rid, spec, "BidAsk", 0, False)'),
+                      SOURCE.replace(trades, 'self._client.reqTickByTickData(rid, spec, "AllLast", 0, True)'),
+                      SOURCE.replace(trades, 'self._client.reqTickByTickData(rid, spec, "AllLast", 5, False)'),
+                      SOURCE.replace(trades, 'self._client.reqTickByTickData(rid, spec, "AllLast", False, False)'),
+                      SOURCE.replace(trades, 'self._client.reqTickByTickData(rid, spec, kind, 0, False)'),
+                      SOURCE.replace(trades, 'self._client.reqTickByTickData(rid, spec, "AllLast", 0, ignoreSize=False)'),
+                      SOURCE.replace(trades, quotes),  # the quote stream twice, no trade stream
+                      SOURCE.replace(cancel, "self._client.cancelTickByTickData(rid, True)"),
+                      SOURCE.replace(trades, trades + "\n            send = self._client.reqTickByTickData"),
+                      SOURCE + stray % 'operator.methodcaller("reqTickByTickData", rid, spec, "Last", 0, False)(self._client)',
+                      SOURCE + stray % 'name = b"cancelTickByTickData".decode()',
+                      SOURCE + stray % 'getattr(self._client, "req" + "TickByTickData")(rid, spec, "Last", 0, False)',
+                      SOURCE.replace('"reqTickByTickData",', '"reqTickByTickData", "reqTickByTickData",')):
+            ast.parse(probe)
+            self.assertNotEqual(probe, SOURCE)
+            self.assertTrue(tape_problems(probe) or market_data_problems(probe), probe[-160:])
+        twice = tape_problems(SOURCE.replace(trades, quotes))
+        self.assertEqual(twice, ["reqTickByTickData must request each stream once"])
+        alias = tape_problems(SOURCE + stray % "send = self._client.reqTickByTickData")
+        self.assertTrue(any("outside its call" in problem for problem in alias), alias)
+        by_name = tape_problems(SOURCE + stray % 'return operator.methodcaller("reqTickByTickData")')
+        self.assertEqual([p.split(" (")[0] for p in by_name], ["the string TickByTickData outside the allow list"])
 
     def test_scan_detects_forbidden_names(self):
         probe = SOURCE + "\nclient.place" + "Order(1, c, o)\n"
@@ -381,7 +503,7 @@ class FakeGateway:
 def make_service(outcomes=None, **kw):
     c = Clock()
     gw = FakeGateway(outcomes)
-    cache = vh.DiskCache(tempfile.mkdtemp(prefix="vx-hist-"), clock=c)
+    cache = vh.DiskCache(cache_dir(), clock=c)
     svc = vh.HistoryService(gw, cache, vh.Pacer(c), clock=c, sleep=c.sleep, **kw)
     return svc, gw, c
 
@@ -391,7 +513,7 @@ class ServiceTest(unittest.TestCase):
         svc, gw, c = make_service()
         status, body = svc.bars(q(symbol="SPY"))
         self.assertEqual(status, 200)
-        self.assertEqual(body["schema"], "vertex-history-bars-v1")
+        self.assertEqual((body["schema"], body["volume_unit"]), ("vertex-history-bars-v2", "shares"))
         self.assertEqual(body["source"], "ibkr-gateway")
         self.assertEqual(body["client_id"], 77)
         self.assertEqual(body["count"], 2)
@@ -527,7 +649,8 @@ class TicksConversionTest(unittest.TestCase):
     def test_trades_and_quotes(self):
         self.assertEqual(vh.to_trade(last_tick(10, 1.5, 100, "ARCA", "")),
                          {"t": 10, "p": 1.5, "s": 100.0, "x": "ARCA", "c": None})
-        self.assertEqual(vh.to_trade(last_tick(10, 1.5, -1, "", "T I"))["s"], 0.0)
+        with self.assertRaises(vh.MissingSize):
+            vh.to_trade(last_tick(10, 1.5, -1, "", "T I"))
         self.assertEqual(vh.to_trade(last_tick(10, 1.5, 1, "", "U1234567"))["c"], "[account]")
         self.assertEqual(vh.to_quote(bidask_tick(11, 1.49, 3, 1.51, 4)),
                          {"t": 11, "bp": 1.49, "bs": 3.0, "ap": 1.51, "as": 4.0})
@@ -596,8 +719,10 @@ class FakeIbClient:
     """Stands in for EClient: answers contract details and replays scripted market data callbacks."""
 
     def __init__(self, gw, md_mult=100, depth_script=None, ticks=None, depth_raises=None, min_tick=0.01,
-                 slow=None, bars=None, providers=None, news=None, sec_def=None, quotes=None):
+                 slow=None, bars=None, providers=None, news=None, sec_def=None, quotes=None, tape_raises=None,
+                 tape_cancel_raises=False):
         self.gw, self.md_mult, self.min_tick = gw, md_mult, min_tick
+        self.tape_raises, self.tape_cancel_raises = tape_raises, tape_cancel_raises  # tick-by-tick sends that fail
         self.slow = slow or {}  # call name -> (fake seconds it takes, answers at all)
         self.depth_script = depth_script or []
         self.ticks = ticks or {}
@@ -653,6 +778,16 @@ class FakeIbClient:
 
     def cancelMktData(self, rid):
         self.calls.append(("cancelMktData", rid))
+
+    def reqTickByTickData(self, rid, spec, tick_type, number_of_ticks, ignore_size):
+        self.calls.append(("reqTickByTickData", rid, spec.conId, spec.secType, tick_type, number_of_ticks, ignore_size))
+        if self.tape_raises is not None:
+            raise self.tape_raises
+
+    def cancelTickByTickData(self, rid):
+        self.calls.append(("cancelTickByTickData", rid))
+        if self.tape_cancel_raises:
+            raise OSError("socket closed")
 
     def reqContractDetails(self, rid, spec):
         self.calls.append(("reqContractDetails", rid))
@@ -996,6 +1131,9 @@ class IbapiSignatureTest(unittest.TestCase):
         self.assertEqual(params(EClient.reqMktData), ["reqId", "contract", "genericTickList", "snapshot",
                                                      "regulatorySnapshot", "mktDataOptions"])
         self.assertEqual(params(EClient.cancelMktData), ["reqId"])
+        self.assertEqual(params(EClient.reqTickByTickData), ["reqId", "contract", "tickType", "numberOfTicks",
+                                                            "ignoreSize"])
+        self.assertEqual(params(EClient.cancelTickByTickData), ["reqId"])
         self.assertEqual(params(EWrapper.securityDefinitionOptionParameter),
                          ["reqId", "exchange", "underlyingConId", "tradingClass", "multiplier", "expirations", "strikes"])
         self.assertEqual(params(EWrapper.securityDefinitionOptionParameterEnd), ["reqId"])
@@ -1003,7 +1141,8 @@ class IbapiSignatureTest(unittest.TestCase):
         self.assertEqual(params(EWrapper.tickSnapshotEnd), ["reqId"])
         self.assertEqual(params(EWrapper.marketDataType), ["reqId", "marketDataType"])
         from ibapi.ticktype import TickTypeEnum
-        self.assertEqual({TickTypeEnum.to_str(t): name for t, name in vh.PRICE_TICKS.items()},
+        to_str = getattr(TickTypeEnum, "to_str", None) or TickTypeEnum.toStr  # 9.81: to_str; 10.30: toStr
+        self.assertEqual({to_str(t): name for t, name in vh.PRICE_TICKS.items()},
                          {"BID": "bid", "ASK": "ask", "LAST": "last", "CLOSE": "close", "DELAYED_BID": "bid",
                           "DELAYED_ASK": "ask", "DELAYED_LAST": "last", "DELAYED_CLOSE": "close"})
         qgw = fake_gateway()
@@ -1021,8 +1160,22 @@ class IbapiSignatureTest(unittest.TestCase):
                          (4.1, 4.2, "delayed", True, True))
         for name in ("historicalTicksLast", "historicalTicksBidAsk", "updateMktDepth", "updateMktDepthL2",
                      "newsProviders", "historicalNews", "historicalNewsEnd", "securityDefinitionOptionParameter",
-                     "securityDefinitionOptionParameterEnd", "tickPrice", "tickSnapshotEnd", "marketDataType"):
+                     "securityDefinitionOptionParameterEnd", "tickPrice", "tickSnapshotEnd", "marketDataType",
+                     "tickByTickAllLast", "tickByTickBidAsk"):
             self.assertEqual(params(getattr(wrapper, name)), params(getattr(EWrapper, name)), name)
+        from ibapi.common import TickAttribLast
+        tgw = fake_gateway()
+        tw = wrapper(tgw)
+        feed = vh.TapeFeed("ES")
+        feed.attach({"conId": 1, "localSymbol": "ESZ6"}, 0.25, 31, tgw.clock())
+        feed.trades_on(32, tgw.clock())
+        tgw.holders[31] = tgw.holders[32] = feed
+        attrib = TickAttribLast()
+        attrib.unreported = True
+        tw.tickByTickBidAsk(31, int(tgw.clock()), 100.0, 100.25, 5, 7, None)
+        tw.tickByTickAllLast(32, 2, int(tgw.clock()), 100.25, 3, attrib, "CME", "")
+        self.assertEqual((list(feed.prints), feed.unreported),
+                         ([(int(tgw.clock()), 100.25, 3, 100.0, 100.25)], 1))
         gw = fake_gateway()
         w = wrapper(gw)
         book = gw.holders[5] = vh.DepthBook()
@@ -1040,7 +1193,7 @@ def budget_service(**kw):
     """The real gateway (fake IB client) behind the service, both on one fake clock."""
     gw = fake_gateway(**kw)
     c = gw.clock
-    cache = vh.DiskCache(tempfile.mkdtemp(prefix="vx-hist-"), clock=c)
+    cache = vh.DiskCache(cache_dir(), clock=c)
     return vh.HistoryService(gw, cache, vh.Pacer(c), clock=c, sleep=c.sleep), gw, c
 
 
@@ -1379,20 +1532,28 @@ class Extend130Test(unittest.TestCase):
             with self.assertRaises(vh.BadRequest, msg=bad):
                 vh.validate({"symbol": [bad]}, now=NOW)
 
-    def test_health_reports_1_4_0(self):
+    def test_health_reports_1_8_0(self):
         svc, _gw, _c = make_service()
-        self.assertEqual(svc.health()[1]["version"], "1.4.0")
+        self.assertEqual(svc.health()[1]["version"], "1.8.0")
 
 
 class IbapiPinTest(unittest.TestCase):
-    def test_ibapi_9_81_is_pinned(self):
-        """US stock bar volume arrives in lots of 100 with ibapi 9.81; packages/api/src/server/ibkr-history.ts
-        (STK_VOLUME_LOT) scales it to shares. Upgrading ibapi (10.x reports shares) must change both."""
+    def test_ibapi_pin(self):
+        """The installer pins ibapi 10.30.1 (API 187): wheel URL, its SHA-256 and the tree hash of
+        ibapi/*.py. Bar volume of US stocks then arrives in shares (bars v2, volume_unit)."""
         path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "install-history.sh")
-        if not os.path.exists(path):  # the QuantVPS install stage holds only the service and this test
+        if not os.path.exists(path):
+            # The QuantVPS install stage holds the service, this test, the systemd unit, the resolver and
+            # Caddyfile.tailnet, but not install-history.sh, so the test skips there. In the repository,
+            # python-history.test.ts (pre-push and CI) fails when this test does not report ok.
             self.skipTest("install-history.sh is not next to the test")
         with open(path) as f:
-            self.assertIn("ibapi-9.81.1.post1.tar.gz", f.read())
+            text = f.read()
+        self.assertIn("\nIBAPI_URL=https://files.pythonhosted.org/packages/42/cf/0ac25403435030814e8c60ef20d476acdc27140738f871c8d7f944e033e7/nautilus_ibapi-10.30.1-py3-none-any.whl\n", text)
+        self.assertIn("\nIBAPI_SHA=2aa0df654de46b469962f504541c388a099486c3e9aa5edb55a40e849ca00ed8\n", text)
+        self.assertIn("\nIBAPI_TREE=bb1de64dac66e6406dfbe0aeb9596405df4211e43ae09dc8fa48c2e3c9364dcc\n", text)
+        self.assertNotIn("9.81.1.post1.tar.gz", text)
+        self.assertNotIn("docker exec ibkr-nautilus-exec-node-watchdog-1", text)
 
 
 class NewsTest(unittest.TestCase):
@@ -1523,7 +1684,7 @@ def chain_service(option_quotes=True, **kw):
     kw.setdefault("quotes", {"STK": SPY_QUOTE})
     gw = fake_gateway(**kw)
     c = gw.clock
-    cache = vh.DiskCache(tempfile.mkdtemp(prefix="vx-hist-"), clock=c)
+    cache = vh.DiskCache(cache_dir(), clock=c)
     logs = []
     svc = vh.HistoryService(gw, cache, vh.Pacer(c), clock=c, sleep=c.sleep, option_quotes=option_quotes,
                             log=lambda event, **fields: logs.append((event, fields)))
@@ -1580,7 +1741,7 @@ class OptionChainTest(unittest.TestCase):
             self.assertIn("VERTEX_HISTORY_OPTION_QUOTES", body["message"])
         self.assertEqual((gw._client.calls, connects, svc.logs), ([], [], []))
         health = make_service()[0].health()[1]
-        self.assertEqual((health["optionQuotes"], health["version"]), (False, "1.4.0"))
+        self.assertEqual((health["optionQuotes"], health["version"]), (False, "1.8.0"))
         self.assertEqual(make_service(option_quotes=True)[0].health()[1]["optionQuotes"], True)
 
     def test_happy_path_shape_order_and_nearest_strikes(self):
@@ -2144,7 +2305,7 @@ class OptionChainTest(unittest.TestCase):
                     self.assertEqual(gw.calls, [])
                 self.assertEqual(call("/option-chain?symbol=SPY", token=None)[0], 401)
                 self.assertEqual(call("/health")[1]["optionQuotes"], enabled)
-                self.assertEqual(call("/health")[1]["version"], "1.4.0")
+                self.assertEqual(call("/health")[1]["version"], "1.8.0")
             finally:
                 server.shutdown()
                 server.server_close()
@@ -2521,6 +2682,53 @@ class OptionRowCompletionTest(unittest.TestCase):
                                                       currency="USD", conId=1)], None, vh.underlying_complete)[0]
         self.assertEqual((holder.done.is_set(), holder.timed_out, holder.prices["close"]), (False, True, 598.0))
 
+    def test_ib_no_bid_tick_counts_as_a_bid_and_is_published_as_null(self):
+        # card vertex-history-no-bid-rows: a far out-of-the-money option has no bid; IB sends -1 for it
+        self.assertEqual(vh.IB_NO_PRICE, -1.0)
+        for prices, no_bid, option in (({"ask": 0.05}, True, True), ({"ask": 0.05}, False, False), ({}, True, False),
+                                       ({"ask": 0.0}, True, False), ({"ask": None}, True, False),
+                                       ({"bid": 0.0, "ask": 0.05}, False, True)):
+            self.assertEqual(vh.option_quote_complete(prices, no_bid), option, (prices, no_bid))
+        self.assertFalse(vh.underlying_complete({"ask": 600.3}, True))  # the underlying needs a price
+        self.assertEqual([vh.is_no_price(value) for value in (-1.0, -1, "-1", -1.5, 0.0, None, "x", float("nan"))],
+                         [True, True, True, False, False, False, False, False])
+        gw = fake_gateway()
+        scripts = ((vh.QuoteSnapshot(), ((2, 0.05, False), (1, -1.0, True)), None, True),  # ask first, then no bid
+                   (vh.QuoteSnapshot(), ((66, -1.0, False), (67, 0.05, True)), None, True),  # delayed twins
+                   (vh.QuoteSnapshot(), ((1, -1.0, False), (2, -1.0, False), (1, float("nan"), False)), None, True),
+                   (vh.QuoteSnapshot(), ((1, -1.0, False), (1, 0.02, False), (2, 0.05, True)), 0.02, False),
+                   (vh.QuoteSnapshot(), ((1, 0.02, False), (1, -1.0, False), (2, 0.05, True)), 0.02, False),
+                   (vh.QuoteSnapshot(), ((1, -2.0, False), (2, 0.05, False)), None, False),  # only -1 means no bid
+                   (vh.QuoteSnapshot(vh.underlying_complete), ((1, -1.0, False), (2, 600.3, False)), None, True))
+        for rid, (snap, steps, bid, no_bid) in enumerate(scripts, 5):
+            gw.holders[rid] = snap
+            for tick_type, price, done in steps:
+                gw.tick_price(rid, tick_type, price)
+                self.assertEqual(snap.done.is_set(), done, (rid, tick_type, price))
+            self.assertEqual((snap.prices["bid"], snap.no_bid), (bid, no_bid), rid)
+        # the wave: a no-bid row is a good row with bid null and ends the wait like any good row; a row with the
+        # no-bid tick and no ask still waits for the window; after a warning a no-bid row with an ask is good
+        quotes = {"STK": SPY_QUOTE, (600.0, "C"): {1: -1.0, 2: 0.05, 4: 0.03, "md": 1, "end": False},
+                  (600.0, "P"): {66: -1.0, 67: 0.04, "md": 3, "end": False,
+                                 "warn": (10167, "Displaying delayed market data")},
+                  (602.5, "C"): {1: 2.0, 2: 2.1, "md": 1, "end": False},
+                  (602.5, "P"): {1: 1.0, 2: 1.2, "md": 1, "end": False}}
+        svc, gw, _c = chain_service(quotes=quotes)
+        gw.snapshot_wait = 30.0
+        began = time.monotonic()
+        status, body = svc.option_chain(q(symbol="SPY", strikes="2"))
+        self.assertLess(time.monotonic() - began, 5.0)
+        self.assertEqual(status, 200)
+        self.assertEqual([(row["strike"], row["right"], row["bid"], row["ask"], row["last"], row["dataType"], row["error"])
+                          for row in body["quotes"]],
+                         [(600.0, "C", None, 0.05, 0.03, "live", None), (600.0, "P", None, 0.04, None, "delayed", None),
+                          (602.5, "C", 2.0, 2.1, None, "live", None), (602.5, "P", 1.0, 1.2, None, "live", None)])
+        self.assertEqual(svc.logs[-1][1]["quoted"], 4)
+        svc, gw, _c = chain_service(quotes={"STK": SPY_QUOTE, (600.0, "C"): {1: -1.0, "md": 1, "end": False}})
+        status, body = svc.option_chain(q(symbol="SPY", strikes="1"))
+        self.assertEqual([(row["bid"], row["ask"], row["error"]) for row in body["quotes"]],
+                         [(None, None, "timeout"), (1.0, 1.2, None)])
+
     def test_ticks_from_another_thread_wake_the_wave(self):
         # the underlying completes on a last alone; its ticks come in the send, those of the options from a thread
         svc, gw, _c = chain_service(quotes={"STK": {4: 600.0, "md": 1, "end": False}, (600.0, "C"): "silent",
@@ -2781,6 +2989,1566 @@ class OptionFinalReviewTest(unittest.TestCase):
         limiter.wait()
         self.assertEqual((sleeps, sum(sleeps), list(limiter.sent)), ([0.5, 0.375, 0.125], 1.0, [50.75]))
         self.assertEqual(vh.IbGateway("/nonexistent").option_limiter.period, 1.0)  # so never more than 1 s
+
+
+T0 = int(NOW)  # an exchange second
+ES_INFO = {"conId": 4242, "localSymbol": "ESZ6"}
+
+
+def tape_feed(now=NOW, trades=True):
+    """A feed with a quote stream (and, by default, a trade stream) and the quote 100.00 / 100.25."""
+    feed = vh.TapeFeed("ES")
+    feed.attach(ES_INFO, 0.25, 11, now)
+    if trades:
+        feed.trades_on(12, now)
+    feed.quote(now, 100.0, 100.25)
+    return feed
+
+
+class TapeFeedTest(unittest.TestCase):
+    def test_a_print_keeps_the_bid_and_ask_in_force(self):
+        feed = vh.TapeFeed("ES")
+        feed.attach(ES_INFO, 0.25, 11, NOW)
+        feed.trades_on(12, NOW)
+        feed.trade(NOW, T0, 100.25, 2)  # before the first quote message
+        feed.quote(NOW, 100.0, 100.25)
+        feed.trade(NOW, T0, 100.25, 3.0)
+        feed.quote(NOW, float("nan"), 100.5)  # a bad bid keeps the stored bid; the ask is stored
+        feed.quote(NOW, 0, None)  # nothing usable: both stay
+        feed.trade(NOW, T0, 100.0, 1.5)
+        self.assertEqual(list(feed.prints), [(T0, 100.25, 2, None, None), (T0, 100.25, 3, 100.0, 100.25),
+                                             (T0, 100.0, 1.5, 100.0, 100.5)])
+        self.assertEqual((feed.count, feed.no_quote, feed.quotes, feed.invalid), (3, 1, 3, 0))
+        self.assertIs(type(feed.prints[1][2]), int)
+
+    def test_an_invalid_print_is_counted_and_not_stored(self):
+        feed = tape_feed()
+        for t, price, size in ((T0, 0, 1), (T0, 100.0, -1), (T0, float("inf"), 1), (T0, 100.0, float("nan")),
+                               (None, 100.0, 1), (T0, "x", 1)):
+            with mock.patch.object(vh, "_log"):
+                feed.trade(NOW, t, price, size)
+        # -1 and NaN are missing sizes: dropped and counted in unsetSizes, not in invalid
+        self.assertEqual((list(feed.prints), feed.invalid, feed.count, list(feed.spans)), ([], 4, 0, []))
+
+    def test_read_serves_settled_whole_seconds_oldest_first(self):
+        feed = tape_feed()
+        for t in (T0, T0 + 1, T0 + 1, T0 + 2):
+            feed.trade(t + 0.5, t, 100.25, 1)
+        early = feed.read(T0, T0 + 2.9)  # settled end = T0 - 1: nothing yet
+        self.assertEqual((early["since"], early["until"], early["trades"], early["more"]), (T0, T0 - 1, [], False))
+        some = feed.read(T0, T0 + 4.2)  # settled end = T0 + 1
+        self.assertEqual(([row[0] for row in some["trades"]], some["until"], some["more"]),
+                         ([T0, T0 + 1, T0 + 1], T0 + 1, False))
+        self.assertEqual(some["trades"][0], [T0, 100.25, 1, 100.0, 100.25])
+        late = feed.read(T0 + 1, T0 + 60)
+        self.assertEqual(([row[0] for row in late["trades"]], late["until"]), ([T0 + 1, T0 + 1, T0 + 2], T0 + 57))
+        self.assertEqual(late["previousPrice"], 100.25)
+        self.assertIsNone(feed.read(T0, T0 + 60)["previousPrice"])
+
+    def test_since_after_the_settled_end_gives_an_empty_answer(self):
+        feed = tape_feed()
+        feed.trade(NOW, T0, 100.25, 1)
+        answer = feed.read(T0 + 50, T0 + 10)
+        self.assertEqual(answer, {"since": T0 + 50, "until": T0 + 49, "more": False, "trades": [], "covered": [],
+                                  "previousPrice": 100.25, "previousDifferentPrice": None})
+
+    def test_an_answer_ends_at_a_second_boundary(self):
+        feed = tape_feed()
+        for t, n in ((T0, 3), (T0 + 1, 3), (T0 + 2, 2)):
+            for _ in range(n):
+                feed.trade(t + 0.5, t, 100.25, 1)
+        with mock.patch.object(vh, "TAPE_MAX", 4):
+            first = feed.read(T0, T0 + 60)
+            self.assertEqual((len(first["trades"]), first["until"], first["more"]), (3, T0, True))
+            second = feed.read(first["until"] + 1, T0 + 60)
+            self.assertEqual((len(second["trades"]), second["until"], second["more"]), (3, T0 + 1, True))
+            third = feed.read(second["until"] + 1, T0 + 60)
+            self.assertEqual((len(third["trades"]), third["until"], third["more"]), (2, T0 + 57, False))
+        with mock.patch.object(vh, "TAPE_MAX", 2):  # a second with more prints than TAPE_MAX stays whole
+            whole = feed.read(T0, T0 + 60)
+            self.assertEqual((len(whole["trades"]), whole["until"], whole["more"]), (3, T0, True))
+            last = feed.read(T0 + 2, T0 + 60)
+            self.assertEqual((len(last["trades"]), last["until"], last["more"]), (2, T0 + 57, False))
+        with mock.patch.object(vh, "TAPE_MAX", 8):  # exactly TAPE_MAX prints: one answer
+            whole = feed.read(T0, T0 + 60)
+            self.assertEqual((len(whole["trades"]), whole["more"]), (8, False))
+
+    def test_a_full_ring_moves_since_past_its_oldest_second(self):
+        with mock.patch.object(vh, "TAPE_RING", 5):
+            feed = tape_feed()
+            for i, t in enumerate((T0, T0, T0 + 1, T0 + 1, T0 + 1, T0 + 2, T0 + 3)):
+                feed.trade(t + 0.5, t, 100.0 + i, 1)
+            # a full ring dropped older prints, so its oldest second (T0 + 1) can be partial and is not served
+            answer = feed.read(T0, T0 + 60)
+            self.assertEqual((feed.prints[0][0], answer["since"]), (T0 + 1, T0 + 2))
+            self.assertEqual([row[0] for row in answer["trades"]], [T0 + 2, T0 + 3])
+            self.assertEqual(answer["previousPrice"], 104.0)
+            self.assertEqual(answer["covered"], [])  # the newest print came at T0 + 3.5: nothing is settled from T0 + 2
+            self.assertEqual(feed.status(T0 + 4)["dropped"], 2)
+            feed.trade(T0 + 10.5, T0 + 10, 107.0, 1)
+            later = feed.read(T0, T0 + 60)
+            self.assertEqual((later["since"], later["covered"], feed.status(T0 + 11)["dropped"]),
+                             (T0 + 2, [[T0 + 2, T0 + 7]], 3))
+            self.assertEqual(feed.read(T0 + 3, T0 + 60)["since"], T0 + 3)  # a later since stays
+
+    def test_a_span_opens_with_the_first_print_after_the_trade_request(self):
+        feed = vh.TapeFeed("ES")
+        feed.attach(ES_INFO, 0.25, 11, NOW)
+        feed.quote(NOW + 1, 100.0, 100.25)
+        feed.trade(NOW + 2, T0 + 2, 100.25, 1)  # no trade stream requested yet: stored, not covered
+        self.assertEqual((list(feed.spans), feed.state(NOW + 2)), ([], "down"))
+        feed.trades_on(12, NOW + 16)
+        feed.quote(NOW + 17, 100.0, 100.5)  # a quote does not open a span
+        self.assertEqual(list(feed.spans), [])
+        feed.trade(NOW + 18.4, T0 + 18, 100.5, 1)
+        feed.quote(NOW + 25, 100.25, 100.5)  # a quote does not extend a span
+        self.assertEqual(list(feed.spans), [[T0 + 19, NOW + 18.4]])
+        feed.trade(NOW + 26.2, T0 + 26, 100.5, 1)
+        self.assertEqual(list(feed.spans), [[T0 + 19, NOW + 26.2]])
+        status = feed.status(NOW + 27)
+        self.assertEqual((status["state"], status["coveredSince"], status["contract"], status["subscribes"],
+                          status["lastTickAt"], status["lastPrintAt"], status["noQuote"]),
+                         ("live", vh.now_iso(T0 + 19), "ESZ6", 1, vh.now_iso(NOW + 26.2), vh.now_iso(NOW + 26.2), 0))
+        self.assertEqual(feed.read(T0, NOW + 40)["covered"], [[T0 + 19, T0 + 23]])
+
+    def test_a_span_ends_when_two_prints_are_too_far_apart(self):
+        feed = tape_feed()
+        feed.trade(NOW + 1, T0, 100.25, 1)
+        feed.trade(NOW + 1 + vh.TAPE_IDLE_SECONDS, T0 + 61, 100.25, 1)  # exactly the limit: still one span
+        self.assertEqual(list(feed.spans), [[T0 + 1, NOW + 61]])
+        feed.quote(NOW + 100, 100.0, 100.25)  # quotes in between do not bridge the gap
+        feed.trade(NOW + 122, T0 + 122, 100.25, 1)  # 61 s after the print before
+        self.assertEqual(list(feed.spans), [[T0 + 1, NOW + 61], [T0 + 123, NOW + 122]])
+        # the second span has one print only: no second of it is settled 3 s before its newest print
+        self.assertEqual(feed.read(T0, NOW + 300)["covered"], [[T0 + 1, T0 + 58]])
+
+    def test_a_span_ends_at_a_late_print_break_span_and_detach(self):
+        feed = tape_feed()
+        feed.trade(NOW + 1, T0, 100.25, 1)
+        feed.trade(NOW + 20, T0 + 20, 100.25, 1)
+        feed.trade(NOW + 21, T0 + 15, 100.25, 1)  # 6 s late: seconds from T0 + 15 on can miss queued prints
+        self.assertEqual((list(feed.spans), feed.late, feed.open_span),
+                         ([[T0 + 1, T0 + 15 - 1 + vh.TAPE_SETTLE_SECONDS]], 1, False))
+        self.assertEqual(feed.disordered, 1)  # it is also older than the print before it
+        in_order = tape_feed()
+        in_order.trade(NOW + 1, T0, 100.25, 1)
+        in_order.trade(NOW + 14.5, T0 + 14, 100.25, 1)
+        in_order.trade(NOW + 21, T0 + 15, 100.25, 1)  # 6 s late, in order: the span ends, nothing is cut
+        self.assertEqual((list(in_order.spans), in_order.late, in_order.disordered, in_order.open_span),
+                         ([[T0 + 1, NOW + 14.5]], 1, 0, False))
+        self.assertEqual(feed.read(T0, NOW + 60)["covered"], [[T0 + 1, T0 + 14]])
+        self.assertEqual(feed.status(NOW + 21)["lagSeconds"], 6.0)
+        feed.trade(NOW + 22, T0 + 22, 100.25, 1)  # on time again: a new span
+        self.assertEqual((len(feed.spans), feed.spans[-1], feed.late), (2, [T0 + 23, NOW + 22], 1))
+        feed.break_span()
+        feed.trade(NOW + 24, T0 + 24, 100.25, 1)
+        self.assertEqual((len(feed.spans), feed.spans[1], feed.spans[2]), (3, [T0 + 23, NOW + 22], [T0 + 25, NOW + 24]))
+        self.assertEqual(feed.detach(), [11, 12])
+        feed.trade(NOW + 25, T0 + 25, 100.25, 1)  # after detach: stored, not covered
+        self.assertEqual((len(feed.spans), feed.spans[-1], feed.detach(), feed.attached(), len(feed.prints)),
+                         (3, [T0 + 25, NOW + 24], [], False, 6))
+        late_first = tape_feed()
+        late_first.trade(NOW + 30, T0, 100.25, 1)  # a late print opens no span
+        self.assertEqual((list(late_first.spans), late_first.late), ([], 1))
+
+    def test_covered_is_clipped_to_the_answer_and_attach_starts_clean(self):
+        feed = tape_feed()
+        for t in range(T0, T0 + 10):
+            feed.trade(t + 0.5, t, 100.25, 1)
+        with mock.patch.object(vh, "TAPE_MAX", 4):
+            answer = feed.read(T0 + 3, T0 + 60)
+        self.assertEqual((answer["until"], answer["covered"]), (T0 + 6, [[T0 + 3, T0 + 6]]))
+        self.assertEqual(feed.read(T0, T0 + 60)["covered"], [[T0 + 1, T0 + 6]])  # newest print at T0 + 9.5
+        feed.error = vh.IbError("ibkr_error", "account DU1234567 refused", 10189)
+        feed.done.set()
+        self.assertEqual((feed.state(T0 + 10), feed.cause(), feed.status(T0 + 10)["error"]),
+                         ("down", "account [account] refused", "account [account] refused"))
+        self.assertEqual(feed.state(T0 + 10, "switched off"), "off")
+        feed.detach()
+        feed.attach(ES_INFO, 0.25, 21, T0 + 100)
+        self.assertEqual((feed.done.is_set(), feed.error, feed.bid, feed.ask, feed.trade_id, feed.subscribes,
+                          feed.trades_due, len(feed.prints), feed.cause()),
+                         (False, None, None, None, None, 2, T0 + 100 + vh.TAPE_TRADES_DELAY_SECONDS, 10, None))
+        feed.quote(T0 + 101, 100.0, 100.25)
+        self.assertEqual(feed.state(T0 + 102), "down")  # quotes only: the trade stream is not requested yet
+        feed.trades_on(22, T0 + 116)
+        self.assertEqual((feed.state(T0 + 117), feed.state(T0 + 101 + vh.TAPE_IDLE_SECONDS + 1)), ("live", "down"))
+
+    def test_printed_needs_a_print_after_the_trade_request(self):
+        feed = vh.TapeFeed("ES")
+        feed.attach(ES_INFO, 0.25, 11, T0)
+        feed.quote(T0 + 1, 100.0, 100.25)
+        feed.trade(T0 + 2, T0 + 2, 100.25, 1)
+        self.assertFalse(feed.printed())  # no trade stream requested
+        feed.trades_on(12, T0 + 16)
+        feed.quote(T0 + 17, 100.0, 100.25)
+        self.assertFalse(feed.printed())  # a quote and a print from before the request prove nothing
+        feed.trade(T0 + 16, T0 + 16, 100.25, 1)
+        self.assertTrue(feed.printed())  # at the time of the request or later
+        feed.detach()
+        self.assertFalse(feed.printed())
+        feed.attach(ES_INFO, 0.25, 21, T0 + 100)
+        feed.trades_on(22, T0 + 116)
+        self.assertFalse(feed.printed())  # the print of the subscription before does not count
+        feed.trade(T0 + 117.5, T0 + 117, 100.25, 1)
+        self.assertTrue(feed.printed())
+        self.assertFalse(hasattr(feed, "ticked"))
+
+    def test_covered_never_passes_the_second_before_the_newest_print(self):
+        # The reader is a steady 4.2 s behind, which is not late: prints of a settled second are still in transit.
+        feed = tape_feed()
+        for t in range(T0, T0 + 30):
+            for at in (t + 4.2, t + 4.6):  # two prints per second, in exchange order
+                feed.trade(at, t, 100.25, 1)
+                for now in (at, at + 0.3):
+                    answer = feed.read(T0, now)
+                    self.assertEqual(answer["covered"], [[T0 + 1, t - 1]] if t - 1 > T0 else [], (t, now))
+                    seconds = [row[0] for row in answer["trades"]]
+                    for low, high in answer["covered"]:
+                        self.assertEqual([seconds.count(second) for second in range(low, high + 1)],
+                                         [2] * (high - low + 1))
+        self.assertEqual((feed.late, feed.disordered, len(feed.spans)), (0, 0, 1))
+        # second T0 + 29 is in the answer, but its print count is not final: it is not covered
+        last = feed.read(T0, T0 + 60)
+        self.assertEqual((last["trades"][-1][0], last["covered"]), (T0 + 29, [[T0 + 1, T0 + 28]]))
+
+    def test_covered_keeps_the_settle_bound_when_the_reader_is_not_behind(self):
+        feed = tape_feed()
+        for t in range(T0, T0 + 20):
+            now = t + 0.5
+            feed.trade(now, t, 100.25, 1)
+            high = int(now) - vh.TAPE_SETTLE_SECONDS
+            self.assertEqual(feed.read(T0, now)["covered"], [[T0 + 1, high]] if high > T0 else [], t)
+        self.assertEqual(list(feed.spans), [[T0 + 1, T0 + 19.5]])
+        feed.trade(T0 + 19.2, T0 + 19, 100.25, 1)  # the clock stepped back: the end of the span does not
+        self.assertEqual(list(feed.spans), [[T0 + 1, T0 + 19.5]])
+        feed.trade(T0 + 24.0, T0 + 20, 100.25, 1)  # 4 s behind: second T0 + 19 is settled 3 s after its end
+        self.assertEqual(list(feed.spans), [[T0 + 1, T0 + 19 + vh.TAPE_SETTLE_SECONDS]])
+        behind = tape_feed()
+        behind.trade(T0 + 4.2, T0, 100.25, 1)  # a new span: its first covered second (T0 + 1) is not settled yet
+        self.assertEqual((list(behind.spans), behind.read(T0, T0 + 4.2)["covered"], behind.read(T0, T0 + 60)["covered"]),
+                         ([[T0 + 1, T0 - 1 + vh.TAPE_SETTLE_SECONDS]], [], []))
+
+    def test_an_out_of_order_print_keeps_the_ring_sorted_by_second(self):
+        feed = tape_feed()
+        for t in range(T0, T0 + 41):
+            feed.trade(t + 0.5, t, 100.0 + t - T0, 1)
+        feed.trade(T0 + 40.6, T0 + 5, 99.0, 1)  # a print of an older second after prints of later seconds
+        for t in range(T0 + 41, T0 + 50):
+            feed.trade(t + 0.5, t, 100.0 + t - T0, 1)
+        answer = feed.read(T0 + 21, T0 + 60)
+        self.assertEqual(([row[0] for row in answer["trades"]], answer["previousPrice"]),
+                         (list(range(T0 + 21, T0 + 50)), 120.0))
+        seconds = [row[0] for row in feed.prints]
+        self.assertEqual((seconds, len(seconds), feed.disordered), (sorted(seconds), 51, 1))
+        self.assertEqual([row[1] for row in feed.prints if row[0] == T0 + 5], [105.0, 99.0])  # arrival order
+        with mock.patch.object(vh, "TAPE_MAX", 10):  # the cut of an answer needs the order too
+            cut = feed.read(T0, T0 + 60)
+        self.assertEqual(([row[0] - T0 for row in cut["trades"]], cut["until"], cut["more"]),
+                         ([0, 1, 2, 3, 4, 5, 5, 6, 7, 8], T0 + 8, True))
+        small = tape_feed()
+        for i, t in enumerate((0, 1, 2, 1, 3, 4, 10)):
+            small.trade(T0 + 10.5, T0 + t, 100.0 + i, 1)
+        self.assertEqual([row[0] - T0 for row in small.prints], [0, 1, 1, 2, 3, 4, 10])
+        answer = small.read(T0 + 2, T0 + 60)
+        self.assertEqual(([row[:2] for row in answer["trades"]], answer["previousPrice"]),
+                         ([[T0 + 2, 102.0], [T0 + 3, 104.0], [T0 + 4, 105.0], [T0 + 10, 106.0]], 103.0))
+
+    def test_an_out_of_order_print_ends_the_covered_interval(self):
+        feed = tape_feed()
+        for t in range(T0, T0 + 11):
+            feed.trade(t + 0.5, t, 100.25, 1)
+        self.assertEqual(feed.read(T0, T0 + 60)["covered"], [[T0 + 1, T0 + 7]])
+        feed.trade(T0 + 10.7, T0 + 6, 100.25, 1)  # 4.7 s after its second: not late, but out of order
+        self.assertEqual((list(feed.spans), feed.open_span, feed.disordered, feed.late),
+                         ([[T0 + 1, T0 + 6 - 1 + vh.TAPE_SETTLE_SECONDS]], False, 1, 0))
+        self.assertEqual(feed.status(T0 + 11)["disordered"], 1)
+        # earlier answers for second T0 + 6 missed that print: covered ends before it
+        self.assertEqual(feed.read(T0, T0 + 60)["covered"], [[T0 + 1, T0 + 5]])
+        for t in range(T0 + 11, T0 + 21):  # in order again: a new span
+            feed.trade(t + 0.5, t, 100.25, 1)
+        self.assertEqual(feed.read(T0, T0 + 60)["covered"], [[T0 + 1, T0 + 5], [T0 + 12, T0 + 17]])
+        feed.break_span()
+        for t in range(T0 + 21, T0 + 31):
+            feed.trade(t + 0.5, t, 100.25, 1)
+        self.assertEqual(feed.read(T0, T0 + 60)["covered"], [[T0 + 1, T0 + 5], [T0 + 12, T0 + 17], [T0 + 22, T0 + 27]])
+        feed.trade(T0 + 30.6, T0 + 14, 100.25, 1)  # late and out of order, in a span that had ended before
+        self.assertEqual((feed.read(T0, T0 + 60)["covered"], feed.open_span, feed.disordered, feed.late),
+                         ([[T0 + 1, T0 + 5], [T0 + 12, T0 + 13]], False, 2, 1))
+
+    def test_a_full_ring_takes_an_out_of_order_print_and_keeps_its_length_and_order(self):
+        with mock.patch.object(vh, "TAPE_RING", 5):
+            feed = tape_feed()
+            for i, t in enumerate((T0, T0 + 1, T0 + 2, T0 + 4, T0 + 5)):
+                feed.trade(t + 0.5, t, 100.0 + i, 1)
+            feed.trade(T0 + 5.6, T0 + 3, 99.0, 1)  # the oldest print leaves, as with a print in order
+            self.assertEqual([(row[0] - T0, row[1]) for row in feed.prints],
+                             [(1, 101.0), (2, 102.0), (3, 99.0), (4, 103.0), (5, 104.0)])
+            self.assertEqual((feed.count, feed.disordered, feed.status(T0 + 6)["dropped"]), (6, 1, 1))
+            feed.trade(T0 + 5.7, T0, 98.0, 1)  # older than every kept print: it is the print that the ring drops
+            self.assertEqual([(row[0] - T0, row[1]) for row in feed.prints],
+                             [(1, 101.0), (2, 102.0), (3, 99.0), (4, 103.0), (5, 104.0)])
+            self.assertEqual((feed.count, feed.disordered, feed.status(T0 + 6)["dropped"]), (7, 2, 2))
+            self.assertEqual(feed.read(T0, T0 + 60)["since"], T0 + 2)
+
+    def test_previous_different_price_is_the_newest_other_price_before_since(self):
+        feed = tape_feed()
+        for i, price in enumerate((100.0, 100.5, 100.25, 100.25, 100.75)):
+            feed.trade(T0 + i + 0.5, T0 + i, price, 1)
+
+        def seed(since, now=T0 + 60):
+            answer = feed.read(since, now)
+            return answer["previousPrice"], answer["previousDifferentPrice"]
+
+        self.assertEqual(seed(T0), (None, None))  # no print before since
+        self.assertEqual(seed(T0 + 1), (100.0, None))  # one print before since: no other price
+        self.assertEqual(seed(T0 + 3), (100.25, 100.5))  # the other price is two prints back
+        self.assertEqual(seed(T0 + 4), (100.25, 100.5))  # equal prices, then the other price
+        self.assertEqual(seed(T0 + 5), (100.75, 100.25))
+        self.assertEqual(seed(T0 + 5, T0 + 6), (100.75, 100.25))  # since after the settled end: the same seed
+        self.assertEqual(list(feed.read(T0 + 5, T0 + 6))[-2:], ["previousPrice", "previousDifferentPrice"])
+        self.assertEqual(list(feed.read(T0, T0 + 60))[-2:], ["previousPrice", "previousDifferentPrice"])
+
+    def test_previous_different_price_is_searched_in_a_bounded_number_of_prints(self):
+        self.assertEqual(vh.TAPE_SEED_SCAN, 5_000)
+        feed = tape_feed()
+        for i, price in enumerate((100.5, 100.0, 100.0, 100.0)):
+            feed.trade(T0 + i + 0.5, T0 + i, price, 1)
+        with mock.patch.object(vh, "TAPE_SEED_SCAN", 3):
+            inside, outside = feed.read(T0 + 3, T0 + 60), feed.read(T0 + 4, T0 + 60)
+        # the other price is the third print before since: found; the fourth print before since: not searched
+        self.assertEqual((inside["previousPrice"], inside["previousDifferentPrice"]), (100.0, 100.5))
+        self.assertEqual((outside["previousPrice"], outside["previousDifferentPrice"]), (100.0, None))
+        self.assertEqual(feed.read(T0 + 4, T0 + 60)["previousDifferentPrice"], 100.5)
+
+
+class GatewayTapeTest(unittest.TestCase):
+    def subscribed(self, symbol="ES", **kw):
+        gw = fake_gateway(**kw)
+        feed = vh.TapeFeed(symbol)
+        gw.subscribe_tape(vh.tape_request(symbol), feed)
+        gw.subscribe_tape(vh.tape_request(symbol), feed)
+        return gw, feed
+
+    def test_subscribe_requests_the_quote_stream_then_the_trade_stream(self):
+        gw = fake_gateway(min_tick=0.25)
+        feed, req = vh.TapeFeed("ES"), vh.tape_request("ES")
+        self.assertEqual(req, {"symbol": "ES", "secType": "CONTFUT", "exchange": "CME", "currency": "USD",
+                               "contractMonth": None})
+        gw.subscribe_tape(req, feed)
+        quote_id = feed.quote_id
+        self.assertEqual(gw._client.calls[-1], ("reqTickByTickData", quote_id, 4242, "FUT", "BidAsk", 0, True))
+        self.assertEqual((feed.info["localSymbol"], feed.min_tick, feed.trade_id, feed.attached()),
+                         ("ESZ6", 0.25, None, True))
+        gw.subscribe_tape(req, feed)
+        self.assertEqual(gw._client.calls[-1], ("reqTickByTickData", feed.trade_id, 4242, "FUT", "AllLast", 0, False))
+        self.assertEqual([call[0] for call in gw._client.calls],
+                         ["reqContractDetails", "reqTickByTickData", "reqTickByTickData"])
+        self.assertIs(gw.holders[quote_id], feed)
+        self.assertIs(gw.holders[feed.trade_id], feed)
+        self.assertNotEqual(quote_id, feed.trade_id)
+
+    def test_callbacks_reach_the_feed_and_only_a_feed(self):
+        gw, feed = self.subscribed("NQ")
+        other = gw.holders[900] = vh._Holder()
+        gw.tape_quote(feed.quote_id, 20000.0, 20000.25)
+        gw.tape_trade(feed.trade_id, T0, 20000.25, 2, True)
+        gw.tape_trade(900, T0, 1.0, 1, False)
+        gw.tape_quote(901, 1.0, 2.0)
+        self.assertEqual((list(feed.prints), feed.unreported, other.rows),
+                         ([(T0, 20000.25, 2, 20000.0, 20000.25)], 1, []))
+
+    def test_an_error_or_a_closed_connection_marks_the_feed_lost(self):
+        gw, feed = self.subscribed()
+        gw.on_error(feed.trade_id, vh.TAPE_CAP_CODE, "Max number of tick-by-tick requests has been reached")
+        self.assertTrue(feed.done.is_set())
+        self.assertEqual((feed.error.kind, feed.error.code), ("ibkr_error", vh.TAPE_CAP_CODE))
+        feed.done.clear()
+        gw.fail_all(vh.IbError("unavailable", "gateway connection closed"))
+        self.assertEqual((feed.done.is_set(), feed.error.kind), (True, "unavailable"))
+
+    def test_data_lost_marks_only_the_feeds_lost(self):
+        gw, feed = self.subscribed()
+        other = gw.holders[900] = vh._Holder()
+        gw.tape_trade(feed.trade_id, T0, 100.0, 1, False)
+        self.assertTrue(feed.open_span)
+        gw.on_error(-1, vh.TAPE_LOST_CODE, "Connectivity between IB and TWS has been restored - data lost.")
+        self.assertEqual((feed.done.is_set(), feed.error.kind, feed.error.code, other.done.is_set()),
+                         (True, "unavailable", 1101, False))
+        self.assertFalse(feed.open_span)  # at once: the stream thread drops the feed up to seconds later
+        gw.tape_trade(feed.trade_id, T0 + 30, 100.0, 1, False)  # a print before that drop: no span over the gap
+        self.assertEqual([span[0] for span in feed.spans], [T0 + 1, T0 + 31])
+
+    def test_an_error_on_a_tape_request_ends_the_covered_span_at_once(self):
+        for stream_id in ("quote_id", "trade_id"):
+            gw, feed = self.subscribed()
+            gw.tape_trade(feed.trade_id, T0, 100.0, 1, False)
+            self.assertTrue(feed.open_span)
+            gw.on_error(getattr(feed, stream_id), 10189, "Failed to request tick-by-tick data")
+            self.assertEqual((feed.open_span, feed.done.is_set(), feed.error.code), (False, True, 10189), stream_id)
+        gw, feed = self.subscribed()
+        other = gw.holders[900] = vh._Holder()
+        gw.tape_trade(feed.trade_id, T0, 100.0, 1, False)
+        gw.fail_all(vh.IbError("unavailable", "gateway connection closed"))  # the connection closed
+        self.assertEqual((feed.open_span, feed.done.is_set(), other.done.is_set(), other.error.kind),
+                         (False, True, True, "unavailable"))
+
+    def test_a_broken_farm_notice_ends_the_covered_span(self):
+        for code in vh.TAPE_BREAK_CODES:
+            gw, feed = self.subscribed()
+            gw.tape_trade(feed.trade_id, T0, 100.0, 1, False)
+            self.assertTrue(feed.open_span)
+            gw.on_error(-1, code, "Market data farm connection is broken:usfuture")
+            self.assertEqual((feed.open_span, feed.done.is_set()), (False, False), code)
+        gw.tape_trade(feed.trade_id, T0, 100.0, 1, False)
+        gw.on_error(-1, 2104, "Market data farm connection is OK:usfuture")  # not a break code
+        self.assertTrue(feed.open_span)
+
+    def test_unsubscribe_cancels_every_stream_also_after_a_failed_cancel(self):
+        gw, feed = self.subscribed(tape_cancel_raises=True)
+        logs = []
+        gw.log = lambda event, **kw: logs.append((event, kw))
+        ids = [feed.quote_id, feed.trade_id]
+        gw.unsubscribe_tape(feed)
+        self.assertEqual(gw._client.calls[-2:], [("cancelTickByTickData", ids[0]), ("cancelTickByTickData", ids[1])])
+        self.assertEqual([event for event, _kw in logs], ["ib_cancel_tape_failed"] * 2)
+        self.assertEqual(([rid in gw.holders for rid in ids], feed.attached()), ([False, False], False))
+        gw.unsubscribe_tape(feed)  # nothing left: no call
+        self.assertEqual(len(gw._client.calls), 5)
+
+    def test_a_failed_request_leaves_the_feed_for_the_stream_to_drop(self):
+        gw = fake_gateway(tape_raises=OSError("socket closed"))
+        feed = vh.TapeFeed("ES")
+        with self.assertRaises(OSError):
+            gw.subscribe_tape(vh.tape_request("ES"), feed)
+        self.assertTrue(feed.attached())
+        gw.unsubscribe_tape(feed)
+        self.assertEqual((feed.attached(), [h for h in gw.holders.values() if h is feed]), (False, []))
+
+
+class FakeTapeGateway:
+    """Stands in for IbGateway behind TapeStream: records the calls and attaches the feeds as the gateway does."""
+
+    def __init__(self, clock):
+        self.clock, self.calls, self.fail, self.next_id = clock, [], None, 100
+        self.fail_only = None  # a symbol: `fail` is raised for that symbol only
+
+    def subscribe_tape(self, req, feed):
+        self.calls.append(("subscribe", req["symbol"], "trades" if feed.attached() else "quotes"))
+        if self.fail is not None and self.fail_only in (None, req["symbol"]):
+            raise self.fail
+        self.next_id += 1
+        if feed.attached():
+            feed.trades_on(self.next_id, self.clock())
+        else:
+            feed.attach({"conId": 1, "localSymbol": req["symbol"] + "Z6"}, 0.25, self.next_id, self.clock())
+
+    def unsubscribe_tape(self, feed):
+        ids = feed.detach()
+        if ids:
+            self.calls.append(("unsubscribe", feed.symbol, len(ids)))
+
+
+def tape_stream(off_file=None):
+    c = Clock()
+    gw = FakeTapeGateway(c)
+    logs = []
+    stream = vh.TapeStream(gw, off_file, clock=c, log=lambda event, **kw: logs.append((event, kw)))
+    return stream, gw, c, logs
+
+
+def live_stream(off_file=None):
+    """Both feeds with a quote stream and a trade stream, one quote and one print each."""
+    stream, gw, c, logs = tape_stream(off_file)
+    stream.step()
+    c.sleep(vh.TAPE_TRADES_DELAY_SECONDS)
+    stream.step()
+    for feed in stream.feeds.values():
+        feed.quote(c(), 100.0, 100.25)
+        feed.trade(c(), int(c()), 100.25, 1)
+    del gw.calls[:]
+    return stream, gw, c, logs
+
+
+class TapeStreamTest(unittest.TestCase):
+    def test_quotes_first_and_trades_after_the_delay(self):
+        stream, gw, c, _logs = tape_stream()
+        self.assertEqual(sorted(stream.feeds), ["ES", "NQ"])
+        stream.step()
+        self.assertEqual(gw.calls, [("subscribe", "ES", "quotes"), ("subscribe", "NQ", "quotes")])
+        c.sleep(vh.TAPE_TRADES_DELAY_SECONDS - 1)
+        stream.step()
+        self.assertEqual(len(gw.calls), 2)  # not before trades_due
+        c.sleep(1)
+        stream.step()
+        self.assertEqual(gw.calls[2:], [("subscribe", "ES", "trades"), ("subscribe", "NQ", "trades")])
+        stream.step()
+        self.assertEqual(len(gw.calls), 4)
+
+    def test_a_failed_subscribe_doubles_the_wait_of_each_feed(self):
+        stream, gw, c, logs = tape_stream()
+        gw.fail = vh.IbError("timeout", "gateway did not answer in time")  # the gateway is connected
+        waits = []
+        for _ in range(6):
+            before = len(gw.calls)
+            stream.step()
+            # one attempt per feed in a pass: the failure of ES does not end the pass
+            self.assertEqual(gw.calls[before:], [("subscribe", "ES", "quotes"), ("subscribe", "NQ", "quotes")])
+            waits.append([feed.retry_at - c() for feed in stream.feeds.values()])
+            c.sleep(waits[-1][0] - 1)
+            stream.step()
+            self.assertEqual(len(gw.calls), before + 2)  # not before retry_at
+            c.sleep(1)
+        self.assertEqual(waits, [[wait, wait] for wait in (30.0, 60.0, 120.0, 240.0, 300.0, 300.0)])
+        self.assertEqual(logs[:2], [("tape_subscribe_failed", {"symbol": "ES", "kind": "timeout"}),
+                                    ("tape_subscribe_failed", {"symbol": "NQ", "kind": "timeout"})])
+        gw.fail = OSError("boom")
+        stream.step()
+        self.assertEqual(logs[-2:], [("tape_subscribe_failed", {"symbol": "ES", "kind": "OSError"}),
+                                     ("tape_subscribe_failed", {"symbol": "NQ", "kind": "OSError"})])
+
+    def test_an_unreachable_gateway_gets_one_connect_attempt_per_wait(self):
+        # The real connect path of the gateway: each failed connect counts for the watchdog (3 end the process).
+        gw = fake_gateway()
+        del gw._connect  # the stand-in of fake_gateway: the class method runs again
+        c, logs, down = gw.clock, [], [True]
+
+        def ensure():
+            if down[0]:
+                raise ConnectionRefusedError("refused")
+
+        gw._ensure = ensure
+        stream = vh.TapeStream(gw, None, clock=c, log=lambda event, **kw: logs.append((event, kw)))
+        es, nq = stream.feeds["ES"], stream.feeds["NQ"]
+        attempts = []
+        for second in range(210):  # three waits: 30 s, 60 s and 120 s
+            before = gw.connect_failures
+            stream.step()
+            if gw.connect_failures != before:
+                attempts.append((second, gw.connect_failures - before))
+                self.assertEqual((nq.retry_at, nq.delay), (es.retry_at, vh.TAPE_RETRY_SECONDS))  # NQ waits with ES
+            c.sleep(1)
+        self.assertEqual((attempts, gw.connect_failures), ([(0, 1), (30, 1), (90, 1)], 3))  # not two per pass
+        self.assertEqual(logs, [("tape_subscribe_failed", {"symbol": "ES", "kind": "unavailable"})] * 3)
+        self.assertEqual(gw._client.calls, [])
+        down[0] = False  # the gateway is back: both feeds are requested in the same pass
+        stream.step()
+        self.assertEqual([call[:1] + call[3:5] for call in gw._client.calls if call[0] == "reqTickByTickData"],
+                         [("reqTickByTickData", "FUT", "BidAsk")] * 2)
+        self.assertEqual((es.attached(), nq.attached(), gw.connect_failures), (True, True, 3))
+
+    def test_an_unreachable_gateway_ends_the_pass_and_spares_attached_feeds(self):
+        stream, gw, c, logs = tape_stream()
+        es, nq = stream.feeds["ES"], stream.feeds["NQ"]
+        gw.fail = vh.IbError("unavailable", "gateway API not reachable")
+        waits = []
+        for _ in range(4):
+            before = len(gw.calls)
+            stream.step()
+            self.assertEqual(gw.calls[before:], [("subscribe", "ES", "quotes")])  # one attempt, then the pass ends
+            self.assertEqual((nq.retry_at, nq.delay), (es.retry_at, vh.TAPE_RETRY_SECONDS))
+            waits.append(es.retry_at - c())
+            c.sleep(waits[-1])
+        self.assertEqual(waits, [30.0, 60.0, 120.0, 240.0])
+        stream, gw, c, logs = tape_stream()
+        es, nq = stream.feeds["ES"], stream.feeds["NQ"]
+        gw.fail, gw.fail_only = vh.IbError("unavailable", "gateway API not reachable"), "NQ"
+        stream.step()  # ES holds a subscription: its wait does not change
+        self.assertEqual((es.attached(), es.retry_at, nq.attached(), nq.retry_at - c()), (True, 0.0, False, 30.0))
+
+    def test_a_failure_on_one_feed_does_not_stop_the_next_feed(self):
+        stream, gw, c, logs = tape_stream()
+        es, nq = stream.feeds["ES"], stream.feeds["NQ"]
+        gw.fail, gw.fail_only = vh.IbError("no_contract", "no security definition"), "ES"
+        stream.step()
+        self.assertEqual(gw.calls, [("subscribe", "ES", "quotes"), ("subscribe", "NQ", "quotes")])
+        self.assertEqual((es.attached(), nq.attached(), es.retry_at - c(), es.delay, nq.retry_at, nq.delay),
+                         (False, True, 30.0, 60.0, 0.0, 30.0))
+        self.assertEqual(logs, [("tape_subscribe_failed", {"symbol": "ES", "kind": "no_contract"})])
+        c.sleep(vh.TAPE_TRADES_DELAY_SECONDS)
+        stream.step()  # ES waits for its retry_at; NQ goes on to its trade stream
+        self.assertEqual(gw.calls[2:], [("subscribe", "NQ", "trades")])
+
+    def test_a_refused_feed_backs_off_beside_a_live_feed(self):
+        stream, gw, c, _logs = tape_stream()
+        es, nq = stream.feeds["ES"], stream.feeds["NQ"]
+        waits = []
+        for _ in range(6):
+            stream.step()
+            self.assertEqual(gw.calls[-1], ("subscribe", "NQ", "quotes"))
+            es.quote(c(), 100.0, 100.25)  # ES ticks in every pass: that must not reset the wait of NQ
+            es.trade(c(), int(c()), 100.25, 1)
+            nq.error = vh.IbError("ibkr_error", "Failed to request tick-by-tick data", 10189)
+            nq.done.set()
+            stream.step()
+            self.assertEqual((gw.calls[-1], nq.attached()), (("unsubscribe", "NQ", 1), False))
+            waits.append(nq.retry_at - c())
+            c.sleep(waits[-1] - 1)
+            es.trade(c(), int(c()), 100.25, 1)
+            before = len(gw.calls)
+            stream.step()
+            self.assertEqual([call for call in gw.calls[before:] if call[1] == "NQ"], [])  # not before its retry_at
+            c.sleep(1)
+            es.trade(c(), int(c()), 100.25, 1)
+        self.assertEqual(waits, [30.0, 60.0, 120.0, 240.0, 300.0, 300.0])
+        self.assertEqual((es.attached(), es.trade_id is not None, es.subscribes, es.delay, es.retry_at, nq.subscribes),
+                         (True, True, 1, vh.TAPE_RETRY_SECONDS, 0.0, 6))
+        self.assertEqual([call for call in gw.calls if call[:2] == ("unsubscribe", "ES")], [])
+        self.assertEqual(es.state(c()), "live")
+
+    def test_two_feeds_lost_in_one_pass_each_wait_the_plain_time(self):
+        stream, gw, c, _logs = tape_stream()
+        stream.step()
+        feeds = list(stream.feeds.values())
+        for feed in feeds:  # refused before any tick: a failed attempt of each feed, not two of one wait
+            feed.error = vh.IbError("ibkr_error", "Failed to request tick-by-tick data", 10189)
+            feed.done.set()
+        stream.step()
+        self.assertEqual([(feed.retry_at - c(), feed.delay) for feed in feeds], [(30.0, 60.0)] * 2)
+        c.sleep(vh.TAPE_RETRY_SECONDS)
+        stream.step()
+        self.assertEqual(gw.calls[-2:], [("subscribe", "ES", "quotes"), ("subscribe", "NQ", "quotes")])
+        stream, gw, c, _logs = live_stream()
+        feeds = list(stream.feeds.values())
+        for feed in feeds:  # lost after ticks (the connection closed): the plain wait and no doubling
+            feed.error = vh.IbError("unavailable", "gateway connection closed")
+            feed.done.set()
+        stream.step()
+        self.assertEqual([(feed.retry_at - c(), feed.delay) for feed in feeds], [(30.0, 30.0)] * 2)
+
+    def test_the_first_print_resets_the_wait(self):
+        stream, gw, c, _logs = tape_stream()
+        gw.fail = vh.IbError("timeout", "gateway did not answer in time")
+        es, nq = stream.feeds["ES"], stream.feeds["NQ"]
+        stream.step()
+        c.sleep(30)
+        stream.step()
+        self.assertEqual((es.delay, nq.delay), (120.0, 120.0))
+        gw.fail = None
+        c.sleep(60)
+        stream.step()
+        self.assertEqual((es.delay, nq.delay), (120.0, 120.0))  # subscribed, but no tick yet
+        es.quote(c(), 100.0, 100.25)
+        es.trade(c(), int(c()), 100.25, 1)  # a print before the trade stream is requested proves nothing
+        stream.step()
+        self.assertEqual((es.delay, nq.delay), (120.0, 120.0))  # a quote does not prove that the trade stream works
+        c.sleep(vh.TAPE_TRADES_DELAY_SECONDS)
+        stream.step()
+        es.quote(c(), 100.0, 100.25)
+        stream.step()
+        self.assertEqual((es.trade_id is not None, es.delay, nq.delay), (True, 120.0, 120.0))
+        es.trade(c(), int(c()), 100.25, 1)
+        stream.step()
+        self.assertEqual((es.delay, nq.delay), (vh.TAPE_RETRY_SECONDS, 120.0))  # only the feed that printed
+
+    def test_a_refused_trade_stream_backs_off_while_its_quotes_tick(self):
+        # The real gateway code behind the stream: IBKR serves the NQ quote stream and refuses the NQ trade stream.
+        gw = fake_gateway()
+        c, logs = gw.clock, []
+        stream = vh.TapeStream(gw, None, clock=c, log=lambda event, **kw: logs.append((event, kw)))
+        es, nq = stream.feeds["ES"], stream.feeds["NQ"]
+
+        def es_prints():
+            if es.trade_id is not None:
+                gw.tape_trade(es.trade_id, int(c()), 100.25, 1, False)
+
+        waits = []
+        for _ in range(6):
+            stream.step()  # the quote stream of NQ (first pass: of ES too)
+            gw.tape_quote(nq.quote_id, 20000.0, 20000.25)
+            c.sleep(vh.TAPE_TRADES_DELAY_SECONDS)
+            es_prints()
+            stream.step()  # the trade stream of NQ
+            es_prints()
+            gw.tape_quote(nq.quote_id, 20000.0, 20000.5)
+            gw.on_error(nq.trade_id, 10189, "Failed to request tick-by-tick data")
+            stream.step()
+            self.assertEqual((nq.attached(), logs[-1][0], logs[-1][1]["code"]), (False, "tape_lost", 10189))
+            waits.append(nq.retry_at - c())
+            c.sleep(waits[-1] - 1)
+            es_prints()
+            requests = len(gw._client.calls)
+            stream.step()
+            self.assertEqual(len(gw._client.calls), requests)  # NQ is not requested before its retry_at
+            c.sleep(1)
+            es_prints()
+        self.assertEqual(waits, [30.0, 60.0, 120.0, 240.0, 300.0, 300.0])
+        self.assertEqual((es.attached(), es.printed(), es.subscribes, es.delay, es.retry_at, es.state(c())),
+                         (True, True, 1, vh.TAPE_RETRY_SECONDS, 0.0, "live"))
+        self.assertEqual(nq.subscribes, 6)
+        self.assertEqual([event for event, kw in logs if kw.get("symbol") == "ES"], [])
+        self.assertEqual(stream.halted, None)
+        stream.step()
+        c.sleep(vh.TAPE_TRADES_DELAY_SECONDS)
+        es_prints()
+        stream.step()
+        gw.tape_trade(nq.trade_id, int(c()), 20000.25, 1, False)  # the trade stream works at last
+        stream.step()
+        self.assertEqual((nq.delay, nq.printed()), (vh.TAPE_RETRY_SECONDS, True))
+
+    def test_the_subscription_cap_on_a_trade_request_halts_every_feed(self):
+        gw = fake_gateway()
+        c, logs = gw.clock, []
+        stream = vh.TapeStream(gw, None, clock=c, log=lambda event, **kw: logs.append((event, kw)))
+        es, nq = stream.feeds["ES"], stream.feeds["NQ"]
+        stream.step()
+        c.sleep(vh.TAPE_TRADES_DELAY_SECONDS)
+        stream.step()
+        gw.tape_quote(nq.quote_id, 20000.0, 20000.25)
+        gw.tape_trade(es.trade_id, int(c()), 100.25, 1, False)
+        ids = [es.quote_id, es.trade_id, nq.quote_id, nq.trade_id]
+        gw.on_error(nq.trade_id, vh.TAPE_CAP_CODE, "Max number of tick-by-tick requests has been reached")
+        stream.step()
+        self.assertEqual((stream.halted, es.attached(), nq.attached(), logs[-1][0]),
+                         ("subscription cap reached", False, False, "tape_halted"))
+        self.assertEqual(sorted(call[1] for call in gw._client.calls if call[0] == "cancelTickByTickData"), sorted(ids))
+        requests = len(gw._client.calls)
+        c.sleep(100_000)
+        stream.step()
+        self.assertEqual((len(gw._client.calls), es.state(c(), stream.reason())), (requests, "off"))
+
+    def test_a_feed_lost_before_its_first_print_doubles_its_wait_until_it_prints(self):
+        stream, _gw, c, _logs = tape_stream()
+        es = stream.feeds["ES"]
+
+        def lose_es():
+            es.error = vh.IbError("unavailable", "gateway connection closed")
+            es.done.set()
+            stream.step()
+            return es.retry_at - c(), es.delay
+
+        def subscribe_es():
+            c.sleep(es.retry_at - c())
+            stream.step()
+            c.sleep(vh.TAPE_TRADES_DELAY_SECONDS)
+            stream.step()
+            es.quote(c(), 100.0, 100.25)  # a quiet market: quotes, no print
+            self.assertEqual((es.trade_id is not None, es.printed()), (True, False))
+
+        stream.step()
+        c.sleep(vh.TAPE_TRADES_DELAY_SECONDS)
+        stream.step()
+        es.quote(c(), 100.0, 100.25)
+        self.assertEqual(lose_es(), (30.0, 60.0))  # healthy, but no print yet: counted as a failed attempt
+        subscribe_es()
+        self.assertEqual(lose_es(), (60.0, 120.0))
+        subscribe_es()
+        es.trade(c(), int(c()), 100.25, 1)  # its first print: the wait is the plain one again
+        stream.step()
+        self.assertEqual(es.delay, vh.TAPE_RETRY_SECONDS)
+        self.assertEqual(lose_es(), (30.0, 30.0))
+
+    def test_an_idle_drop_before_the_first_print_is_a_failed_attempt(self):
+        stream, gw, c, logs = tape_stream()
+        es, nq = stream.feeds["ES"], stream.feeds["NQ"]
+        stream.step()
+        c.sleep(vh.TAPE_TRADES_DELAY_SECONDS)
+        stream.step()
+        es.trade(c(), int(c()), 100.25, 1)
+        c.sleep(vh.TAPE_IDLE_SECONDS + 1)
+        es.trade(c(), int(c()), 100.25, 1)
+        nq.quote(c(), 100.0, 100.25)  # the NQ quotes tick, its trade stream never printed
+        stream.step()
+        self.assertEqual((logs[-1], nq.attached()), (("tape_idle", {"symbol": "NQ", "seconds": 61}), False))
+        self.assertEqual((nq.retry_at - c(), nq.delay, es.delay), (30.0, 60.0, 30.0))
+
+    def test_a_lost_feed_keeps_its_ring_and_is_subscribed_again(self):
+        stream, gw, c, logs = live_stream()
+        es = stream.feeds["ES"]
+        es.error = vh.IbError("unavailable", "gateway connection closed")
+        es.done.set()
+        stream.step()
+        self.assertEqual((gw.calls, len(es.prints), es.attached()), ([("unsubscribe", "ES", 2)], 1, False))
+        self.assertEqual(logs[-1], ("tape_lost", {"symbol": "ES", "error": "gateway connection closed", "code": None}))
+        # it had prints since its trade request: the plain wait, and the next wait is not doubled
+        self.assertEqual((es.retry_at - c(), es.delay), (vh.TAPE_RETRY_SECONDS, vh.TAPE_RETRY_SECONDS))
+        stream.step()
+        self.assertEqual(len(gw.calls), 1)  # done stays set, but the feed has no stream: no second drop
+        c.sleep(vh.TAPE_RETRY_SECONDS)
+        stream.feeds["NQ"].trade(c(), int(c()), 100.25, 1)
+        stream.step()
+        self.assertEqual(gw.calls[-1], ("subscribe", "ES", "quotes"))
+        c.sleep(vh.TAPE_TRADES_DELAY_SECONDS)
+        stream.feeds["NQ"].trade(c(), int(c()), 100.25, 1)
+        stream.step()
+        self.assertEqual((gw.calls[-1], len(es.prints), es.subscribes), (("subscribe", "ES", "trades"), 1, 2))
+
+    def test_a_feed_lost_before_any_tick_is_a_failed_attempt(self):
+        stream, _gw, c, _logs = tape_stream()
+        stream.step()
+        nq = stream.feeds["NQ"]
+        nq.error = vh.IbError("ibkr_error", "Failed to request tick-by-tick data", 10189)
+        nq.done.set()
+        stream.step()
+        self.assertEqual((nq.retry_at - c(), nq.delay, stream.halted, stream.reason()), (30.0, 60.0, None, None))
+        self.assertEqual((stream.feeds["ES"].retry_at, stream.feeds["ES"].delay), (0.0, vh.TAPE_RETRY_SECONDS))
+
+    def test_the_subscription_cap_halts_the_stream(self):
+        stream, gw, c, logs = live_stream()
+        nq = stream.feeds["NQ"]
+        nq.error = vh.IbError("ibkr_error", "Max number of tick-by-tick requests has been reached", vh.TAPE_CAP_CODE)
+        nq.done.set()
+        stream.step()
+        self.assertEqual(gw.calls, [("unsubscribe", "NQ", 2), ("unsubscribe", "ES", 2)])
+        self.assertEqual((stream.halted, stream.reason(), logs[-1]),
+                         ("subscription cap reached", "subscription cap reached",
+                          ("tape_halted", {"reason": "subscription cap reached"})))
+        c.sleep(100_000)
+        stream.step()
+        self.assertEqual(len(gw.calls), 2)
+        self.assertEqual(stream.feeds["ES"].state(c(), stream.reason()), "off")
+
+    def test_a_trade_stream_without_prints_is_stalled_while_the_other_prints(self):
+        stream, gw, c, logs = live_stream()
+        es, nq = stream.feeds["ES"], stream.feeds["NQ"]
+        c.sleep(vh.TAPE_IDLE_SECONDS)
+        es.trade(c(), int(c()), 100.25, 1)
+        nq.quote(c(), 100.0, 100.25)  # quotes still arrive on NQ: only its trade stream is silent
+        stream.step()
+        self.assertEqual(gw.calls, [])  # exactly the limit: not stalled
+        c.sleep(1)
+        es.trade(c(), int(c()), 100.25, 1)
+        nq.quote(c(), 100.0, 100.25)
+        stream.step()
+        self.assertEqual(gw.calls, [("unsubscribe", "NQ", 2)])
+        self.assertEqual(logs[-1], ("tape_idle", {"symbol": "NQ", "seconds": 61}))
+        self.assertEqual((nq.retry_at - c(), nq.delay), (30.0, 30.0))  # it had printed: not a failed attempt
+
+    def test_both_feeds_without_prints_wait_for_the_quiet_limit(self):
+        stream, gw, c, logs = live_stream()
+        c.sleep(vh.TAPE_QUIET_SECONDS)
+        stream.step()
+        self.assertEqual(gw.calls, [])  # a closed market: no new request for 30 minutes
+        c.sleep(1)
+        stream.step()
+        self.assertEqual(gw.calls, [("unsubscribe", "ES", 2), ("unsubscribe", "NQ", 2)])
+        self.assertEqual([event for event, _kw in logs], ["tape_idle", "tape_idle"])
+        c.sleep(vh.TAPE_RETRY_SECONDS)
+        stream.step()
+        self.assertEqual(gw.calls[2:], [("subscribe", "ES", "quotes"), ("subscribe", "NQ", "quotes")])
+        c.sleep(vh.TAPE_TRADES_DELAY_SECONDS)
+        stream.step()
+        c.sleep(vh.TAPE_QUIET_SECONDS)  # no print since the trade request: the limit counts from that request
+        stream.step()
+        self.assertEqual(len(gw.calls), 6)
+        c.sleep(1)
+        stream.step()
+        self.assertEqual(len(gw.calls), 8)
+
+    def test_the_off_switch_file_works_without_a_restart(self):
+        folder = cache_dir()
+        off_file = os.path.join(folder, vh.TAPE_OFF_FILE)
+        stream, gw, c, logs = live_stream(off_file)
+        self.assertEqual((stream.off, stream.reason(), stream.feeds["ES"].state(c(), stream.reason())),
+                         (False, None, "live"))
+        with open(off_file, "w"):
+            pass
+        stream.step()
+        self.assertEqual(gw.calls, [("unsubscribe", "ES", 2), ("unsubscribe", "NQ", 2)])
+        self.assertEqual((stream.off, stream.reason(), logs, stream.feeds["ES"].state(c(), stream.reason())),
+                         (True, "switched off", [("tape_off", {})], "off"))
+        c.sleep(10_000)
+        stream.step()
+        self.assertEqual((len(gw.calls), len(logs), len(stream.feeds["ES"].prints)), (2, 1, 1))
+        os.remove(off_file)
+        stream.step()
+        self.assertEqual(gw.calls[2:], [("subscribe", "ES", "quotes"), ("subscribe", "NQ", "quotes")])
+        self.assertEqual((stream.off, stream.reason(), logs[-1]), (False, None, ("tape_on", {})))
+        first = tape_stream(off_file=os.path.join(folder, "absent"))[0]
+        self.assertFalse(first.off)
+
+    def off_then_on(self, stream, c, off_file):
+        """Off for one second, on again, then a pass each second: the seconds until the next request."""
+        with open(off_file, "w"):
+            pass
+        stream.step()
+        cancelled = c()
+        c.sleep(1)
+        os.remove(off_file)
+        calls = len(stream.gateway.calls)
+        for _ in range(60):
+            stream.step()
+            if len(stream.gateway.calls) > calls:
+                return c() - cancelled, stream.gateway.calls[calls:]
+            c.sleep(1)
+        self.fail("no request after the off switch")
+
+    def test_the_off_switch_keeps_the_request_spacing_of_one_instrument(self):
+        # IBKR: one tick-by-tick request per instrument in 15 s; a refusal could be the cap code, which halts.
+        self.assertGreaterEqual(vh.TAPE_RETRY_SECONDS, vh.TAPE_TRADES_DELAY_SECONDS)  # the wait after lost and idle
+        self.assertGreater(vh.TAPE_TRADES_DELAY_SECONDS, 15)
+        off_file = os.path.join(cache_dir(), vh.TAPE_OFF_FILE)
+        stream, gw, c, _logs = tape_stream(off_file)
+        start = c()
+        stream.step()  # the quote requests at 0 s
+        c.sleep(1)
+        waited, calls = self.off_then_on(stream, c, off_file)  # off at 1 s, on at 2 s
+        self.assertEqual((waited, c() - start, calls),
+                         (16.0, 17.0, [("subscribe", "ES", "quotes"), ("subscribe", "NQ", "quotes")]))
+        stream, gw, c, _logs = tape_stream(off_file)
+        start = c()
+        stream.step()
+        c.sleep(vh.TAPE_TRADES_DELAY_SECONDS)
+        stream.step()  # the trade requests at 16 s
+        self.assertEqual(gw.calls[2:], [("subscribe", "ES", "trades"), ("subscribe", "NQ", "trades")])
+        c.sleep(1)
+        waited, calls = self.off_then_on(stream, c, off_file)  # off at 17 s, on at 18 s
+        self.assertEqual((waited, c() - start, calls),
+                         (16.0, 33.0, [("subscribe", "ES", "quotes"), ("subscribe", "NQ", "quotes")]))
+
+    def test_start_runs_step_and_survives_an_exception(self):
+        stream, _gw, _c, logs = tape_stream()
+        ran, stop = [], threading.Event()
+
+        def step():
+            ran.append(1)
+            if len(ran) == 1:
+                raise RuntimeError("boom")
+            stop.set()
+
+        stream.step = step
+        stream.start(wait=lambda seconds: stop.is_set() and time.sleep(3600))
+        self.assertTrue(stop.wait(5))
+        self.assertEqual((len(ran), logs), (2, [("tape_step_failed", {"kind": "RuntimeError"})]))
+
+
+class TapeServiceTest(unittest.TestCase):
+    def service(self):
+        stream, _gw, c, _logs = live_stream()
+        cache = vh.DiskCache(cache_dir(), clock=c)
+        svc = vh.HistoryService(FakeGateway(None), cache, vh.Pacer(c), clock=c, sleep=c.sleep, tape_stream=stream)
+        return svc, stream, c
+
+    def test_validation(self):
+        self.assertEqual(vh.validate_tape(q(symbol="es", since="1800000000")), {"symbol": "ES", "since": 1800000000})
+        for raw in (q(symbol="SPY", since="1"), q(symbol="ES"), q(since="1"), q(symbol="ES", since="-1"),
+                    q(symbol="ES", since="1.5"), q(symbol="ES", since="12345678901"),
+                    q(symbol="ES", since="1", count="5"), {"symbol": ["ES", "NQ"], "since": ["1"]}):
+            with self.assertRaises(vh.BadRequest):
+                vh.validate_tape(raw)
+        status, body = self.service()[0].tape(q(symbol="ES"))
+        self.assertEqual((status, body["error"]), (400, "bad_request"))
+
+    def test_a_service_without_a_started_stream_answers_down(self):
+        svc, _gw, c = make_service()
+        status, body = svc.tape(q(symbol="ES", since=str(int(c()) - 60)))
+        self.assertEqual((status, body["trades"], body["covered"], body["contract"], body["minTick"], body["stream"]),
+                         (200, [], [], None, None, {"state": "down", "error": None}))
+        tape = svc.health()[1]["tape"]
+        self.assertEqual((tape["off"], tape["halted"], sorted(tape["feeds"]), tape["feeds"]["ES"]["state"]),
+                         (False, None, ["ES", "NQ"], "down"))
+
+    def test_the_answer(self):
+        svc, stream, c = self.service()
+        t = int(c())
+        c.sleep(10)
+        status, body = svc.tape(q(symbol="ES", since=str(t - 5)))
+        self.assertEqual(status, 200)
+        self.assertEqual(list(body), ["schema", "source", "client_id", "symbol", "contract", "minTick", "since",
+                                      "until", "more", "trades", "covered", "previousPrice", "previousDifferentPrice",
+                                      "stream", "fetchedAt"])
+        self.assertEqual((body["schema"], body["source"], body["client_id"], body["symbol"], body["minTick"]),
+                         ("vertex-history-tape-v1", "ibkr-gateway", 77, "ES", 0.25))
+        self.assertEqual((body["contract"]["localSymbol"], body["since"], body["until"], body["more"]),
+                         ("ESZ6", t - 5, t + 7, False))
+        self.assertEqual((body["trades"], body["covered"], body["previousPrice"], body["previousDifferentPrice"]),
+                         ([[t, 100.25, 1, 100.0, 100.25]], [], None, None))
+        self.assertEqual((body["stream"], body["fetchedAt"]), ({"state": "live", "error": None}, vh.now_iso(t + 10)))
+        json.dumps(body)
+        stream.feeds["ES"].trade(c(), t + 9, 100.5, 2)
+        c.sleep(5)
+        self.assertEqual(svc.tape(q(symbol="ES", since=str(t + 1)))[1]["covered"], [[t + 1, t + 7]])
+
+    def test_the_stream_state_names_its_cause(self):
+        svc, stream, c = self.service()
+        es = stream.feeds["ES"]
+        es.error = vh.IbError("ibkr_error", "refused for U7654321", 10189)
+        es.done.set()
+        self.assertEqual(svc.tape(q(symbol="ES", since="1"))[1]["stream"],
+                         {"state": "down", "error": "refused for [account]"})
+        stream.halted = "subscription cap reached"
+        self.assertEqual(svc.tape(q(symbol="ES", since="1"))[1]["stream"],
+                         {"state": "off", "error": "subscription cap reached"})
+        stream.off = True
+        self.assertEqual(svc.tape(q(symbol="NQ", since="1"))[1]["stream"], {"state": "off", "error": "switched off"})
+
+    def test_health_names_the_tape(self):
+        svc, stream, c = self.service()
+        tape = svc.health()[1]["tape"]
+        self.assertEqual((tape["off"], tape["halted"], sorted(tape["feeds"]), tape["feeds"]["NQ"]["state"]),
+                         (False, None, ["ES", "NQ"], "live"))
+        self.assertEqual(sorted(tape["feeds"]["ES"]), sorted([
+            "state", "contract", "coveredSince", "lastTickAt", "lastPrintAt", "prints", "quotes", "noQuote",
+            "invalid", "unreported", "late", "disordered", "dropped", "subscribes", "lagSeconds", "error"]))
+        self.assertEqual((tape["feeds"]["ES"]["prints"], tape["feeds"]["ES"]["quotes"]), (1, 1))
+        c.sleep(vh.TAPE_IDLE_SECONDS + 1)
+        self.assertEqual(svc.health()[1]["tape"]["feeds"]["ES"]["state"], "down")
+        stream.halted = "subscription cap reached"
+        tape = svc.health()[1]["tape"]
+        self.assertEqual((tape["halted"], tape["off"], tape["feeds"]["ES"]["state"]),
+                         ("subscription cap reached", False, "off"))
+        json.dumps(tape)
+
+    def test_http_route(self):
+        svc, _stream, c = self.service()
+        server = vh.ThreadingHTTPServer(("127.0.0.1", 0), vh.make_handler(svc, TOKEN))
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        base = "http://127.0.0.1:%d%s" % (server.server_address[1], vh.PREFIX)
+        try:
+            def call(path, token=TOKEN):
+                request = urllib.request.Request(base + path)
+                if token:
+                    request.add_header("Authorization", "Bearer " + token)
+                try:
+                    with urllib.request.urlopen(request, timeout=5) as r:
+                        return r.status, json.loads(r.read())
+                except urllib.error.HTTPError as e:
+                    return e.code, json.loads(e.read())
+
+            status, body = call("/tape?symbol=NQ&since=%d" % int(c()))
+            self.assertEqual((status, body["schema"], body["symbol"]), (200, "vertex-history-tape-v1", "NQ"))
+            self.assertEqual(call("/tape?symbol=NQ")[0], 400)
+            self.assertEqual(call("/tape?symbol=NQ&since=1", token=None)[0], 401)
+            self.assertEqual(call("/health")[1]["tape"]["off"], False)
+        finally:
+            server.shutdown()
+
+try:
+    from ibapi.common import UNSET_DECIMAL
+except ImportError:  # CI has no ibapi; the value of ibapi 10.30.1
+    from decimal import Decimal
+    UNSET_DECIMAL = Decimal(2 ** 127 - 1)
+try:
+    from ibapi.server_versions import MAX_CLIENT_VER
+except ImportError:
+    MAX_CLIENT_VER = 163
+
+
+def fake_ibapi(max_client_ver):
+    pkg = types.ModuleType("ibapi")
+    versions = types.ModuleType("ibapi.server_versions")
+    versions.MAX_CLIENT_VER = max_client_ver
+    pkg.server_versions = versions
+    pkg.get_version_string = lambda: "9.81.1"
+    return {"ibapi": pkg, "ibapi.server_versions": versions}
+
+
+class SizeUnitTest(unittest.TestCase):
+    """ibapi 10.30.1: sizes are Decimal, UNSET_DECIMAL means "not set"; bars v2 carry volume_unit."""
+
+    def setUp(self):
+        self.logs = []
+        patches = [mock.patch.object(vh, "UNSET_SIZES", vh._Counter()),
+                   mock.patch.object(vh, "_log", lambda event, **kw: self.logs.append((event, kw)))]
+        for p in patches:
+            p.start()
+            self.addCleanup(p.stop)
+
+    def test_size_helper(self):
+        from decimal import Decimal
+        self.assertEqual(vh.ib_size(Decimal("300")), 300.0)
+        self.assertIs(type(vh.ib_size(Decimal("300"))), float)
+        self.assertEqual(vh.ib_size(Decimal("0.25")), 0.25)
+        self.assertEqual(vh.ib_size(7), 7.0)
+        self.assertEqual(vh.ib_size(1.5), 1.5)
+        self.assertEqual(vh.ib_size(0), 0.0)
+        for missing in (UNSET_DECIMAL, float(UNSET_DECIMAL), -1, Decimal(-1), float("nan"), Decimal("NaN"),
+                        float("inf"), float("-inf"), Decimal("Infinity")):
+            self.assertIsNone(vh.ib_size(missing), missing)
+        for bad in ("x", None, True, object()):
+            with self.assertRaises((TypeError, ValueError), msg=bad):
+                vh.ib_size(bad)
+
+    def test_bars_take_decimal_unset_negative_and_fractional_volume(self):
+        from decimal import Decimal
+        rows = [bar_row("1790899200", 1, 2, 0.5, 1.5, Decimal("1200")),
+                bar_row("1790899260", 1, 2, 0.5, 1.5, UNSET_DECIMAL),
+                bar_row("1790899320", 1, 2, 0.5, 1.5, -1),
+                bar_row("1790899380", 1, 2, 0.5, 1.5, Decimal("0.5"))]
+        gw = fake_gateway(bars=rows)
+        _info, bars = gw.fetch(vh.validate(q(symbol="SPY", barSize="1 min", duration="1 D"), now=NOW), lambda: None)
+        self.assertEqual([b["v"] for b in bars], [1200.0, None, None, 0.5])
+        json.dumps(bars, allow_nan=False)
+        self.assertEqual(self.logs, [])  # a missing bar volume is null, not counted
+
+    def test_a_bar_that_cannot_be_read_is_a_decode_error(self):
+        gw = fake_gateway(bars=[bar_row("1790899200", "x", 2, 0.5, 1.5, 10)])
+        with self.assertRaises(vh.DecodeError):
+            gw.fetch(vh.validate(q(symbol="SPY"), now=NOW), lambda: None)
+        for bad in (bar_row("1790899200", float("nan"), 2, 0.5, 1.5, 10), bar_row("bad", 1, 2, 0.5, 1.5, 10),
+                    bar_row("1790899200", 1, 2, 0.5, 1.5, "lots"), object()):
+            with self.assertRaises(vh.DecodeError, msg=bad):
+                vh.to_bars([bad])
+        events = []
+        svc, _gw, _c = make_service([vh.DecodeError("ValueError")], log=lambda event, **kw: events.append(event))
+        status, body = svc.bars(q(symbol="SPY"))
+        self.assertEqual((status, body["error"]), (502, "decode_error"))
+        json.dumps(body, allow_nan=False)
+        self.assertIn("ib_decode_error", events)
+
+    def test_volume_unit_per_security_type(self):
+        cases = [(q(symbol="SPY"), "shares", 10.0),
+                 (q(symbol="SAP", currency="EUR"), "unqualified", None),
+                 (q(symbol="ES", secType="CONTFUT", exchange="CME"), "contracts", 10.0),
+                 (q(symbol="ES", secType="FUT", exchange="CME", contractMonth="202703"), "contracts", 10.0),
+                 (q(symbol="VIX", secType="IND", exchange="CBOE"), None, None),
+                 (q(symbol="EUR", secType="CASH", whatToShow="MIDPOINT"), None, None)]
+        for raw, unit, volume in cases:
+            svc, _gw, _c = make_service()
+            status, body = svc.bars(raw)
+            self.assertEqual(status, 200, (raw, body))
+            self.assertEqual((body["schema"], body["volume_unit"]), ("vertex-history-bars-v2", unit), raw)
+            self.assertEqual([b["v"] for b in body["bars"]], [volume and 10.0, volume and 12.0], raw)
+            json.dumps(body, allow_nan=False)
+            again = svc.bars(raw)[1]  # the cached copy keeps the unit
+            self.assertEqual((again["volume_unit"], again["bars"]), (unit, body["bars"]), raw)
+
+    def test_bars_cache_key_holds_the_schema(self):
+        svc, gw, _c = make_service()
+        req = vh.validate(q(symbol="SPY"), now=svc.clock())
+        self.assertNotEqual(vh.cache_key(req), vh.cache_key(dict(req, schema=vh.SCHEMA)))
+        self.assertNotEqual(vh.cache_key(dict(req, schema="vertex-history-bars-v1")),
+                            vh.cache_key(dict(req, schema="vertex-history-bars-v2")))
+        old = {"schema": "vertex-history-bars-v1", "bars": [], "count": 0}
+        svc.cache.put(vh.cache_key(req), old)  # what 1.5.0 wrote: never served as v2
+        status, body = svc.bars(q(symbol="SPY"))
+        self.assertEqual((status, body["schema"], len(gw.calls)), (200, "vertex-history-bars-v2", 1))
+        self.assertIsNotNone(svc.cache.get(vh.cache_key(dict(req, schema=vh.SCHEMA)), 3600))
+
+    def test_ticks_with_a_missing_size_are_dropped_and_counted(self):
+        from decimal import Decimal
+        trades = [last_tick(1, 1.5, Decimal("100")), last_tick(2, 1.5, UNSET_DECIMAL), last_tick(3, 1.5, -1),
+                  last_tick(4, 1.5, Decimal("0.5"))]
+        out = vh.convert_ticks(trades, vh.to_trade, 10)
+        self.assertEqual([(r["t"], r["s"]) for r in out], [(1, 100.0), (4, 0.5)])
+        quotes = [bidask_tick(1, 1.49, Decimal("3"), 1.51, Decimal("4")),
+                  bidask_tick(2, 1.49, UNSET_DECIMAL, 1.51, Decimal("4")),
+                  bidask_tick(3, 1.49, Decimal("3"), 1.51, float("nan"))]
+        out = vh.convert_ticks(quotes, vh.to_quote, 10)
+        self.assertEqual([(r["t"], r["bs"], r["as"]) for r in out], [(1, 3.0, 4.0)])
+        json.dumps(out, allow_nan=False)
+        self.assertEqual(vh.UNSET_SIZES.value, 4)
+        self.assertEqual(self.logs, [("ib_unset_size", {"where": "ticks", "count": 2})] * 2)
+
+    def test_tape_prints_with_a_missing_size_are_dropped_and_counted(self):
+        from decimal import Decimal
+        feed = tape_feed()
+        feed.trade(NOW, T0, 100.25, Decimal("2"))
+        feed.trade(NOW, T0, 100.25, UNSET_DECIMAL)
+        feed.trade(NOW, T0, 100.25, Decimal(-1))
+        self.assertEqual(list(feed.prints), [(T0, 100.25, 2, 100.0, 100.25)])
+        self.assertEqual((feed.count, feed.invalid, vh.UNSET_SIZES.value), (1, 0, 2))
+        self.assertEqual([e for e, _ in self.logs], ["ib_unset_size"] * 2)
+
+    def test_depth_levels_with_a_missing_size_are_dropped_and_counted(self):
+        from decimal import Decimal
+        b = vh.DepthBook()
+        b.apply(0, 0, 1, 100.0, Decimal("5"))
+        b.apply(1, 0, 1, 99.75, UNSET_DECIMAL)  # insert without a size: dropped
+        b.apply(0, 1, 1, 100.0, -1)  # update without a size: dropped, the old level stays
+        self.assertEqual(b.bids, [{"price": 100.0, "size": 5.0, "venue": None}])
+        b.apply(0, 2, 1, 100.0, UNSET_DECIMAL)  # a delete needs no size
+        self.assertEqual((b.bids, vh.UNSET_SIZES.value), ([], 2))
+
+    def test_health_fields(self):
+        svc, _gw, _c = make_service()
+        health = svc.health()[1]
+        self.assertEqual((health["unsetSizes"], health["warnings"]), (0, []))
+        self.assertRegex(health["startedAt"], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
+        try:
+            import ibapi
+            self.assertEqual(health["ibapi"], ibapi.get_version_string())
+        except ImportError:
+            self.assertIsNone(health["ibapi"])
+        vh.count_unset("tape", 3)
+        health = svc.health()[1]
+        self.assertEqual((health["unsetSizes"], health["warnings"]), (3, ["unset_sizes"]))
+        json.dumps(health, allow_nan=False)
+        with mock.patch.dict(sys.modules, fake_ibapi(176)):
+            self.assertEqual(vh.ibapi_version(), "9.81.1")
+
+    def test_start_is_refused_below_163(self):
+        self.assertGreaterEqual(MAX_CLIENT_VER, 163)
+        with mock.patch.dict(sys.modules, fake_ibapi(162)), mock.patch.dict(os.environ, {"VERTEX_STATUS_TOKEN": "t" * 40}), \
+                mock.patch.object(vh, "IbGateway", side_effect=AssertionError("must not start")), \
+                mock.patch("sys.stderr", new_callable=__import__("io").StringIO) as err:
+            self.assertEqual(vh.main(), 3)
+        self.assertIn("MAX_CLIENT_VER 162 is below 163", err.getvalue())
+        with mock.patch.dict(sys.modules, fake_ibapi(163)):
+            self.assertIsNone(vh.client_problem())
+        with mock.patch.dict(sys.modules, {"ibapi": None}):
+            self.assertEqual(vh.client_problem(), "ibapi is not installed")
+
+
+
+class StockDepthGateTest(unittest.TestCase):
+    """Stock depth ships enabled after the 2026-11-24 UTC ibapi 10.30.1 probe; disabling the flag refuses it."""
+
+    def setUp(self):
+        self.saved = vh.STOCK_DEPTH_VERIFIED
+
+    def tearDown(self):
+        vh.STOCK_DEPTH_VERIFIED = self.saved
+
+    def test_shipped_default_enables_stock_depth(self):
+        from decimal import Decimal
+        self.assertTrue(vh.STOCK_DEPTH_VERIFIED)
+        with open(vh.__file__, encoding="utf-8") as f:
+            self.assertIn("\nSTOCK_DEPTH_VERIFIED = True\n", f.read())
+        svc, gw, _c = make_service()
+        status, _body = svc.depth(q(symbol="SPY"))
+        self.assertEqual((status, len(gw.calls)), (200, 1))
+        ib_gw = fake_gateway(
+            md_mult=None,
+            depth_script=[("L2", 0, "OVERNIGHT", 0, 1, 723.86, Decimal("617")),
+                          ("L2", 0, "OVERNIGHT", 0, 0, 723.97, Decimal("580"))],
+        )
+        _info, book = ib_gw.fetch_depth(vh.validate_depth(q(symbol="SPY")), lambda: None)
+        self.assertEqual(book["sizeMultiplier"], 1)
+        self.assertEqual(book["bids"], [{"price": 723.86, "size": 617.0, "venue": "OVERNIGHT"}])
+        self.assertEqual(book["asks"], [{"price": 723.97, "size": 580.0, "venue": "OVERNIGHT"}])
+
+    def test_stock_depth_refused_futures_depth_served(self):
+        vh.STOCK_DEPTH_VERIFIED = False
+        svc, gw, _c = make_service()
+        status, body = svc.depth(q(symbol="SPY"))
+        self.assertEqual((status, body["error"]), (503, "depth_unit_unverified"))
+        self.assertEqual(len(gw.calls), 0)  # refused before any IB request
+        self.assertEqual(svc.depth(q(symbol="ES", secType="FUT", exchange="CME"))[0], 200)
+
+
+class FakeDepthGateway:
+    """Test double for IbGateway depth streaming (subscribe_depth / unsubscribe_depth)."""
+
+    def __init__(self, clock):
+        self.clock = clock
+        self.is_connected = True
+        self.depth_cap_reached = False
+        self.next_id = 500
+        self.subscribed = []
+        self.unsubscribed = []
+        self.fail_subscribe = None
+
+    def connected(self):
+        return self.is_connected
+
+    def subscribe_depth(self, req, feed):
+        if self.fail_subscribe is not None:
+            raise self.fail_subscribe
+        self.next_id += 1
+        rid = self.next_id
+        self.subscribed.append((req["symbol"], rid))
+        info = {"conId": 99000 + rid, "localSymbol": req["symbol"] + "Z6", "exchange": "CME", "currency": "USD"}
+        feed.attach(info, 0.25, rid, self.clock())
+
+    def unsubscribe_depth(self, feed):
+        rid = feed.detach()
+        if rid is not None:
+            self.unsubscribed.append((feed.symbol, rid))
+
+
+class DepthStreamAndHistoryTest(unittest.TestCase):
+    """Tests for 1.7.0 continuous CME L2 depth recording, live /depth reuse, and safety caps."""
+
+    def test_validate_depth_history(self):
+        self.assertEqual(vh.validate_depth_history({"symbol": ["es"], "since": ["1700000000"]}),
+                         {"symbol": "ES", "since": 1700000000})
+        self.assertEqual(vh.validate_depth_history({"symbol": ["NQ"], "since": ["0"]}),
+                         {"symbol": "NQ", "since": 0})
+        with self.assertRaises(vh.BadRequest):
+            vh.validate_depth_history({"symbol": ["SPY"], "since": ["100"]})
+        with self.assertRaises(vh.BadRequest):
+            vh.validate_depth_history({"symbol": ["ES"], "since": ["not-a-number"]})
+
+    def test_depth_feed_samples_positive_levels_after_settle_and_dedupes_buckets(self):
+        feed = vh.DepthFeed("ES")
+        info = {"conId": 1, "localSymbol": "ESZ6", "exchange": "CME", "currency": "USD"}
+        feed.attach(info, 0.25, 101, 1000.0)
+        # Apply valid + invalid (zero size, non-positive price) levels
+        feed.update(1000.2, 0, 0, 1, 6000.0, 25.0)
+        feed.update(1000.2, 1, 0, 1, 5999.75, 0.0)   # zero size filtered
+        feed.update(1000.2, 2, 0, 1, -1.0, 10.0)     # non-positive price filtered
+        feed.update(1000.2, 0, 0, 0, 6000.25, 40.0)
+        # Before DEPTH_SETTLE_SECONDS (1.0 s), sampling and live_snapshot refuse
+        self.assertFalse(feed.sample(1000.5))
+        self.assertIsNone(feed.live_snapshot(10, 1000.5))
+        # After settle window at t=1001.2 (bucket 1000)
+        self.assertTrue(feed.sample(1001.2))
+        # Same 5-second bucket (1004.0 -> bucket 1000) does not double-sample
+        self.assertFalse(feed.sample(1004.0))
+        # Next 5-second bucket (1005.0) samples cleanly
+        feed.update(1005.0, 1, 0, 1, 5999.5, 12.0)
+        self.assertTrue(feed.sample(1005.0))
+        out = feed.read(1000, 1005.0)
+        self.assertEqual(len(out["snapshots"]), 2)
+        first = out["snapshots"][0]
+        self.assertEqual(first["t"], 1000)
+        self.assertEqual(first["bestBid"], 6000.0)
+        self.assertEqual(first["bestAsk"], 6000.25)
+        self.assertEqual(first["bids"], [[6000.0, 25.0]])
+        self.assertEqual(first["asks"], [[6000.25, 40.0]])
+        # Live snapshot respects rows limit
+        self.assertIsNotNone(feed.live_snapshot(10, 1005.0))
+        self.assertIsNone(feed.live_snapshot(11, 1005.0))
+
+    def test_depth_stream_lifecycle_off_switch_and_cap_halt(self):
+        t = [1000.0]
+        gw = FakeDepthGateway(lambda: t[0])
+        with tempfile.TemporaryDirectory() as tmp:
+            off_path = os.path.join(tmp, "depth-off")
+            events = []
+            ds = vh.DepthStream(gw, off_file=off_path, clock=lambda: t[0], log=lambda e, **kw: events.append(e))
+            ds.step()
+            self.assertEqual([s for s, _ in gw.subscribed], ["ES", "NQ"])
+            # Feed live updates and advance past settle window
+            ds.feeds["ES"].update(1000.2, 0, 0, 1, 6000.0, 30.0)
+            ds.feeds["ES"].update(1000.2, 0, 0, 0, 6000.25, 45.0)
+            t[0] = 1005.0
+            ds.step()
+            self.assertEqual(len(ds.feeds["ES"].snapshots), 1)
+            # Touch off switch -> releases both feeds within one step
+            with open(off_path, "w", encoding="utf-8") as f:
+                f.write("1")
+            t[0] = 1006.0
+            ds.step()
+            self.assertTrue(ds.off)
+            self.assertEqual(ds.feeds["ES"].state(t[0], ds.reason()), "off")
+            self.assertFalse(ds.feeds["ES"].attached())
+            self.assertFalse(ds.feeds["NQ"].attached())
+            self.assertIn("depth_off", events)
+            # Remove off switch and advance past retry_at -> resubscribes
+            os.remove(off_path)
+            t[0] = 1040.0
+            ds.step()
+            self.assertTrue(ds.feeds["ES"].attached())
+            self.assertTrue(ds.feeds["NQ"].attached())
+            self.assertIn("depth_on", events)
+            # Cap code 309 on gateway releases BOTH feeds and halts stream
+            gw.depth_cap_reached = True
+            t[0] = 1041.0
+            ds.step()
+            self.assertIsNotNone(ds.halted)
+            self.assertFalse(ds.feeds["ES"].attached())
+            self.assertFalse(ds.feeds["NQ"].attached())
+            self.assertEqual(ds.feeds["ES"].state(t[0], ds.reason()), "halted")
+
+    def test_gateway_error_317_309_and_farm_notices_route_to_depth_feed(self):
+        t = [2000.0]
+        gw = vh.IbGateway("/nonexistent", clock=lambda: t[0])
+        feed = vh.DepthFeed("ES")
+        feed.attach({"conId": 1, "localSymbol": "ESZ6"}, 0.25, 701, 2000.0)
+        gw.holders[701] = feed
+        gw.depth_update(701, 0, 0, 1, 6000.0, 10.0, None)
+        t[0] = 2005.0
+        self.assertTrue(feed.sample(2005.0))
+        # Error 317 resets DepthFeed book and enforces new settle window
+        t[0] = 2006.0
+        gw.on_error(701, vh.DEPTH_RESET_CODE, "Market depth data has been RESET")
+        self.assertEqual(feed.book.snapshot(10)[0], [])
+        self.assertFalse(feed.sample(2006.5))
+        self.assertEqual(feed.state(2006.5), "starting")
+        # Farm break 2103 resets book; 1101 fails feed for resubscribe
+        gw.depth_update(701, 0, 0, 1, 6000.0, 12.0, None)
+        t[0] = 2008.0
+        gw.on_error(-1, 2103, "Market data farm connection is broken")
+        self.assertEqual(feed.book.snapshot(10)[0], [])
+        gw.on_error(-1, 1101, "Connectivity between IBKR and Trader Workstation has been restored- data lost")
+        self.assertTrue(feed.done.is_set())
+        # Cap code 309 on another req_id sets depth_cap_reached latch
+        gw.on_error(999, vh.DEPTH_CAP_CODE, "Max number (3) of market depth requests has been reached")
+        self.assertTrue(gw.depth_cap_reached)
+
+    def test_service_depth_reuses_live_stream_and_serves_depth_history_and_health(self):
+        svc, gw, clock = make_service()
+        t0 = clock()
+        es_feed = svc.depth_stream.feeds["ES"]
+        es_feed.attach({"conId": 42, "localSymbol": "ESZ6", "exchange": "CME", "currency": "USD"}, 0.25, 801, t0)
+        es_feed.update(t0 + 0.2, 0, 0, 1, 6000.0, 20.0)
+        es_feed.update(t0 + 0.2, 0, 0, 0, 6000.25, 35.0)
+        clock.sleep(5.0)
+        es_feed.sample(clock())
+        # /depth for ES CONTFUT CME USD rows=10 uses live stream with zero gateway.fetch_depth calls
+        status, body = svc.depth(q(symbol="ES", secType="CONTFUT", exchange="CME", currency="USD", rows="10"))
+        self.assertEqual(status, 200)
+        self.assertEqual(len(gw.calls), 0)
+        self.assertEqual(body["bids"][0]["price"], 6000.0)
+        self.assertEqual(body["cache"]["hit"], False)
+        # /depth-history returns the 5-second snapshot with tape-matching envelope
+        h_status, h_body = svc.depth_history(q(symbol="ES", since=str(int(t0))))
+        self.assertEqual(h_status, 200)
+        self.assertEqual(h_body["schema"], vh.DEPTH_HISTORY_SCHEMA)
+        self.assertEqual(h_body["stream"]["state"], "live")
+        self.assertEqual(len(h_body["snapshots"]), 1)
+        self.assertEqual(h_body["snapshots"][0]["bestBid"], 6000.0)
+        # /health reports depth status
+        health = svc.health()[1]
+        self.assertIn("depth", health)
+        self.assertEqual(health["depth"]["feeds"]["ES"]["state"], "live")
+        self.assertEqual(health["depth"]["feeds"]["ES"]["snapshots"], 1)
+        # Invalid /depth-history symbol returns 400
+        bad_status, _ = svc.depth_history(q(symbol="SPY", since="0"))
+        # Attached-but-unsettled feed (e.g. warming up or post-reset) refuses one-shot fetch_depth so no duplicate L2 slot opens
+        nq_feed = svc.depth_stream.feeds["NQ"]
+        nq_feed.attach({"conId": 43, "localSymbol": "NQZ6", "exchange": "CME", "currency": "USD"}, 0.25, 802, clock())
+        warm_status, warm_body = svc.depth(q(symbol="NQ", secType="CONTFUT", exchange="CME", currency="USD", rows="10"))
+        self.assertEqual(warm_status, 503)
+        self.assertEqual(warm_body["error"], "unavailable")
+        self.assertEqual(len(gw.calls), 0)
+        self.assertEqual(bad_status, 400)
+
+
+
+class LiveDomTest(unittest.TestCase):
+    """Tests for 1.8.0 uncached GET /dom (live CME L2 + unsettled signed tape volume)."""
+
+    def test_validate_dom_defaults_bounds_and_rejections(self):
+        self.assertEqual(
+            vh.validate_dom(q(symbol="es")),
+            {"symbol": "ES", "rows": 10, "windowSeconds": 900, "since": None},
+        )
+        self.assertEqual(
+            vh.validate_dom(q(symbol="NQ", rows="5", windowSeconds="3600", since="1763900000")),
+            {"symbol": "NQ", "rows": 5, "windowSeconds": 3600, "since": 1763900000},
+        )
+        for bad in (
+            q(symbol="SPY"),
+            q(symbol="ES", rows="0"),
+            q(symbol="ES", rows="11"),
+            q(symbol="ES", windowSeconds="60"),
+            q(symbol="ES", windowSeconds="abc"),
+            q(symbol="ES", since="0"),
+            q(symbol="ES", since="-5"),
+            q(symbol="ES", extra="1"),
+        ):
+            with self.assertRaises(vh.BadRequest):
+                vh.validate_dom(bad)
+
+    def test_depth_feed_live_dom_book_filters_and_aggregates_before_slicing(self):
+        feed = vh.DepthFeed("ES")
+        info = {"conId": 42, "localSymbol": "ESZ6", "exchange": "CME", "currency": "USD"}
+        feed.attach(info, 0.25, 901, 1000.0)
+        # Unsettled before DEPTH_SETTLE_SECONDS -> empty book, starting state
+        feed.update(1000.2, 0, 0, 1, 6000.0, 10.0)
+        early = feed.live_dom_book(10, 1000.5)
+        self.assertEqual(early["bids"], [])
+        self.assertEqual(early["depthStream"]["state"], "starting")
+        # Duplicate bid price + zero-size invalid ask level that must not crowd out valid levels
+        feed.update(1001.5, 0, 1, 1, 6000.0, 15.0)
+        feed.update(1001.5, 1, 0, 1, 6000.0, 25.0)
+        feed.update(1001.5, 2, 0, 1, 5999.75, 10.0)
+        feed.update(1001.5, 0, 0, 0, 6000.25, 0.0)
+        feed.update(1001.5, 1, 0, 0, 6000.50, 30.0)
+        feed.update(1001.5, 2, 0, 0, 6000.75, 40.0)
+        live = feed.live_dom_book(2, 1002.0)
+        self.assertEqual(live["depthStream"]["state"], "live")
+        self.assertEqual(live["bids"], [[6000.0, 40.0], [5999.75, 10.0]])
+        self.assertEqual(live["asks"], [[6000.50, 30.0], [6000.75, 40.0]])
+        # Halted / off states suppress live book and report exact state
+        off = feed.live_dom_book(10, 1002.0, halted="switched off")
+        self.assertEqual(off["bids"], [])
+        self.assertEqual(off["depthStream"]["state"], "off")
+        halted = feed.live_dom_book(10, 1002.0, halted="account U1234567 cap")
+        self.assertEqual(halted["depthStream"]["state"], "halted")
+        self.assertNotIn("U1234567", halted["depthStream"]["error"])
+
+    def test_tape_feed_rollover_clears_ring_and_live_volume_signs_caches_and_caps(self):
+        feed = vh.TapeFeed("ES")
+        old_info = {"conId": 100, "localSymbol": "ESU6", "exchange": "CME", "currency": "USD"}
+        new_info = {"conId": 200, "localSymbol": "ESZ6", "exchange": "CME", "currency": "USD"}
+        feed.attach(old_info, 0.25, 1, 1000.0)
+        feed.trades_on(2, 1016.0)
+        feed.quote(1017.0, 5900.0, 5900.25)
+        feed.trade(1018.0, 1018, 5900.25, 50)
+        self.assertEqual(len(feed.prints), 1)
+        # Contract rollover clears old contract prints
+        feed.attach(new_info, 0.25, 3, 2000.0)
+        self.assertEqual(len(feed.prints), 0)
+        feed.trades_on(4, 2016.0)
+        # Pre-cutoff seeds for zero-tick rule: 6000.00 -> 6000.25 (uptick)
+        feed.trade(2020.0, 2020, 6000.0, 1)
+        feed.trade(2021.0, 2021, 6000.25, 1)
+        feed.trade(2022.0, 2022, 6000.25, 1)
+        # In-window prints (now=3000, window=900 -> cutoff=2100):
+        # 1) No quote -> tick rule zero-tick uses seed (6000.25 > 6000.0 -> buy)
+        feed.trade(2500.0, 2500, 6000.25, 10)
+        # 2) With valid quote -> quote rule (buy at ask, sell at bid)
+        feed.quote(2505.0, 6000.25, 6000.50)
+        feed.trade(2506.0, 2506, 6000.50, 25)
+        feed.trade(2507.0, 2507, 6000.25, 15)
+        # 3) Unsettled print at now (zero settle delay!)
+        feed.trade(3000.0, 3000, 6000.50, 5)
+        vol = feed.live_volume(900, 3000.0)
+        self.assertEqual(vol["tapeStream"]["state"], "live")
+        self.assertEqual(vol["tapeSeq"], 8)
+        self.assertEqual(vol["lastTrade"], {"t": 3000, "price": 6000.5, "size": 5, "side": "buy"})
+        by_price = {row[0]: row[1:] for row in vol["volumeByPrice"]}
+        self.assertEqual(by_price[6000.5], [30.0, 0.0, 0.0, 2])
+        self.assertEqual(by_price[6000.25], [10.0, 15.0, 0.0, 2])
+        # Second call at same (tapeSeq, cutoff) hits cache
+        vol2 = feed.live_volume(900, 3000.0)
+        self.assertEqual(vol2["volumeByPrice"], vol["volumeByPrice"])
+        # Exact server-side `since` reset filters out earlier prints cleanly
+        reset_vol = feed.live_volume(900, 3000.0, since=2999)
+        self.assertEqual(reset_vol["since"], 2999)
+        self.assertEqual(reset_vol["volumeByPrice"], [[6000.5, 5.0, 0.0, 0.0, 1]])
+        # Level capping at DOM_MAX_VOLUME_LEVELS retains POC even when far from anchor
+        feed_cap = vh.TapeFeed("NQ")
+        feed_cap.attach(new_info, 0.25, 10, 4000.0)
+        feed_cap.trades_on(11, 4016.0)
+        feed_cap.trade(4020.0, 4020, 20000.0, 5000)  # far POC
+        for i in range(1, vh.DOM_MAX_VOLUME_LEVELS + 30):
+            feed_cap.trade(4020.0 + i * 0.01, 4020 + i, 20000.0 + i * 0.25, 1)
+        capped = feed_cap.live_volume(900, 4300.0)
+        self.assertEqual(len(capped["volumeByPrice"]), vh.DOM_MAX_VOLUME_LEVELS)
+        prices = [r[0] for r in capped["volumeByPrice"]]
+        self.assertIn(20000.0, prices)
+
+    def test_service_dom_and_http_routing(self):
+        svc, gw, clock = make_service()
+        t0 = clock()
+        info = {"conId": 42, "localSymbol": "ESZ6", "exchange": "CME", "currency": "USD"}
+        es_depth = svc.depth_stream.feeds["ES"]
+        es_depth.attach(info, 0.25, 801, t0)
+        es_depth.update(t0 + 0.1, 0, 0, 1, 6012.25, 68.0)
+        es_depth.update(t0 + 0.1, 0, 0, 0, 6012.50, 52.0)
+        es_tape = svc.tape_stream.feeds["ES"]
+        es_tape.attach(info, 0.25, 802, t0)
+        es_tape.trades_on(803, t0 + 0.2)
+        es_tape.quote(t0 + 0.3, 6012.25, 6012.50)
+        es_tape.trade(t0 + 0.5, int(t0), 6012.50, 6)
+        clock.sleep(2.0)
+        status, body = svc.dom(q(symbol="ES", rows="10", windowSeconds="900"))
+        self.assertEqual(status, 200)
+        self.assertEqual(len(gw.calls), 0)
+        self.assertEqual(body["schema"], vh.DOM_SCHEMA)
+        self.assertEqual(body["bids"], [[6012.25, 68.0]])
+        self.assertEqual(body["asks"], [[6012.50, 52.0]])
+        self.assertEqual(body["lastTrade"]["side"], "buy")
+        self.assertEqual(body["volumeByPrice"], [[6012.50, 6.0, 0.0, 0.0, 1]])
+        self.assertEqual(body["depthStream"]["state"], "live")
+        self.assertEqual(body["tapeStream"]["state"], "live")
+        # Invalid request returns 400
+        bad_status, _ = svc.dom(q(symbol="SPY"))
+        self.assertEqual(bad_status, 400)
+        # HTTP server routes /dom with bearer auth
+        token = "t" * 40
+        server = vh.ThreadingHTTPServer(("127.0.0.1", 0), vh.make_handler(svc, token))
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            port = server.server_address[1]
+            req = urllib.request.Request(
+                f"http://127.0.0.1:{port}{vh.PREFIX}/dom?symbol=ES&rows=10&windowSeconds=900",
+                headers={"Authorization": "Bearer " + token},
+            )
+            with urllib.request.urlopen(req, timeout=5) as resp:
+                self.assertEqual(resp.status, 200)
+                parsed = json.loads(resp.read().decode())
+                self.assertEqual(parsed["schema"], vh.DOM_SCHEMA)
+                self.assertEqual(parsed["symbol"], "ES")
+        finally:
+            server.shutdown()
+            server.server_close()
 
 
 if __name__ == "__main__":

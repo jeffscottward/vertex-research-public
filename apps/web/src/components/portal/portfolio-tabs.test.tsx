@@ -85,12 +85,12 @@ describe("Portfolio tab", () => {
     const ibkr = vi.fn(async () => fixtureSnapshot());
     const roundHandles = vi.fn(async () => ({
       checked: 0,
-      skippedTrailing: 0,
       flags: [],
+      skippedTrailing: 0,
     }));
     const other = vi.fn();
     const client = {
-      ibkrMonitor: { snapshot: ibkr, roundHandles },
+      ibkrMonitor: { roundHandles, snapshot: ibkr },
       portfolioMonitor: { snapshot: other },
     } as unknown as ApiClient;
     const gateway = createIbkrMonitorGateway(client);
@@ -106,11 +106,11 @@ describe("Portfolio tab", () => {
     const snapshot = vi.fn(async () => fixtureSnapshot());
     const roundHandles = vi.fn(async () => ({
       checked: 0,
-      skippedTrailing: 0,
       flags: [],
+      skippedTrailing: 0,
     }));
     runtime.client = {
-      ibkrMonitor: { snapshot, roundHandles },
+      ibkrMonitor: { roundHandles, snapshot },
     } as unknown as ApiClient;
     const gateway = createBrowserIbkrMonitorGateway();
     expect(runtime.origins).toEqual([]);
@@ -199,6 +199,7 @@ describe("Portfolio tab", () => {
           <PortfolioTabs
             gateway={{ snapshot: vi.fn(async () => fixtureSnapshot()) }}
             operator
+            owner
             projection={<p>projection-marker</p>}
           />
         );
@@ -216,6 +217,7 @@ describe("Portfolio tab", () => {
         "Options",
         "Projection",
         "Vertex orders",
+        "Paper orders",
       ]);
       expect(container.textContent).toContain("Positions (");
       await act(async () => {
@@ -328,6 +330,7 @@ describe("Portfolio tab", () => {
             gateway={{ snapshot: vi.fn(async () => fixtureSnapshot()) }}
             operator
             ordersGateway={ordersGateway}
+            owner
             projection={<p>projection-marker</p>}
           />
         );
@@ -339,6 +342,121 @@ describe("Portfolio tab", () => {
       if (previous === undefined) delete testGlobal.IS_REACT_ACT_ENVIRONMENT;
       else testGlobal.IS_REACT_ACT_ENVIRONMENT = previous;
     }
+  });
+  it("shows the Drafts and orders section from the supplied drafts gateway", async () => {
+    const previous = testGlobal.IS_REACT_ACT_ENVIRONMENT;
+    testGlobal.IS_REACT_ACT_ENVIRONMENT = true;
+    const drafts = vi.fn(async () => ({ drafts: [] }) as never);
+    const orders = vi.fn(
+      async () => ({ gates: { mode: "live" }, openOrders: [] }) as never
+    );
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+    try {
+      await act(async () => {
+        root.render(
+          <PortfolioTabs
+            draftsGateway={{ drafts, orders }}
+            gateway={{ snapshot: vi.fn(async () => fixtureSnapshot()) }}
+            operator
+            projection={<p>projection-marker</p>}
+          />
+        );
+      });
+      expect(container.textContent).toContain(
+        "No drafts. No working orders at IBKR."
+      );
+      expect(drafts).toHaveBeenCalledTimes(1);
+    } finally {
+      await act(async () => root.unmount());
+      if (previous === undefined) delete testGlobal.IS_REACT_ACT_ENVIRONMENT;
+      else testGlobal.IS_REACT_ACT_ENVIRONMENT = previous;
+    }
+  });
+
+  it("never calls vertexOrders.status for a non-admin operator and keeps IBKR monitor read-only", async () => {
+    const queue = vi.fn(async () => ({ drafts: [] }));
+    const ordersStatus = vi.fn(async () => {
+      throw new Error("forbidden-orders-status-must-not-run");
+    });
+    runtime.client = {
+      goLiveDrafts: { queue },
+      vertexOrders: { status: ordersStatus },
+    } as unknown as ApiClient;
+    window.localStorage.setItem(PORTFOLIO_VIEW_STORAGE_KEY, '"orders"');
+    await withRoot(async (container, root) => {
+      await act(async () => {
+        root.render(
+          <PortfolioTabs
+            gateway={{ snapshot: vi.fn(async () => fixtureSnapshot()) }}
+            initialTab="orders"
+            operator
+            ordersGateway={
+              { status: ordersStatus } as unknown as VertexOrdersGateway
+            }
+            projection={<p>projection-marker</p>}
+          />
+        );
+      });
+      expect(ordersStatus).not.toHaveBeenCalled();
+      expect(queue).toHaveBeenCalledTimes(1);
+      expect(container.textContent).toContain(
+        "No drafts. IBKR orders: only the owner can read them."
+      );
+      expect(container.textContent).toContain(
+        "Read-only view of IBKR. Orders cannot be placed, changed or cancelled here."
+      );
+      expect(
+        [...container.querySelectorAll('[role="tab"]')].map(
+          (tab) => tab.textContent
+        )
+      ).toEqual([
+        "Positions",
+        "Orders & stops",
+        "P&L",
+        "Allocation",
+        "Options",
+        "Projection",
+        "Paper orders",
+      ]);
+      expect(
+        tabNamed(container, "Positions").getAttribute("aria-selected")
+      ).toBe("true");
+    });
+  });
+
+  it("reads vertexOrders.status in DraftsAndOrders and shows order actions for an owner", async () => {
+    const queue = vi.fn(async () => ({ drafts: [] }));
+    const ordersStatus = vi.fn(async () => ({
+      gates: { killSwitch: false, mode: "live", ordersEnabled: true },
+      netLiquidation: 100_000,
+      openOrders: [],
+    }));
+    runtime.client = {
+      goLiveDrafts: { queue },
+      vertexOrders: { status: ordersStatus },
+    } as unknown as ApiClient;
+    await withRoot(async (container, root) => {
+      await act(async () => {
+        root.render(
+          <PortfolioTabs
+            gateway={{ snapshot: vi.fn(async () => fixtureSnapshot()) }}
+            operator
+            owner
+            projection={<p>projection-marker</p>}
+          />
+        );
+      });
+      expect(queue).toHaveBeenCalledTimes(1);
+      expect(ordersStatus).toHaveBeenCalled();
+      expect(container.textContent).toContain(
+        "No drafts. No working orders at IBKR."
+      );
+      expect(container.textContent).toContain(
+        "Close, Buy and Sell open a confirm dialog."
+      );
+    });
   });
   it("opens the view named in ?tab= and keeps the saved view on a plain load", async () => {
     window.localStorage.setItem(PORTFOLIO_VIEW_STORAGE_KEY, '"allocation"');
@@ -401,6 +519,57 @@ describe("Portfolio tab", () => {
       expect(bar?.className).toContain("sticky");
       expect(bar?.getAttribute("aria-label")).toBe("Portfolio views");
       expect(panel?.textContent).toContain("Positions (");
+    });
+  });
+
+  it("opens the isolated Paper orders tab and persists ?tab=paper", async () => {
+    const paperOrdersGateway = {
+      cancel: vi.fn(),
+      comboPreview: vi.fn(),
+      comboSubmit: vi.fn(),
+      fill: vi.fn(),
+      preview: vi.fn(),
+      reset: vi.fn(),
+      status: vi.fn(async () => ({
+        account: {
+          buyingPower: 100_000,
+          cash: 100_000,
+          identity: "paper" as const,
+          netLiquidation: 100_000,
+          openPositionValue: 0,
+          realizedPnl: 0,
+          reservedCollateral: 0,
+          resetCount: 0,
+          startingCash: 100_000,
+          valuationNote: "Marked at entry · no live IBKR option feed",
+        },
+        fills: [],
+        identity: "paper" as const,
+        orders: [],
+        positions: [],
+      })),
+      submit: vi.fn(),
+    };
+    await withRoot(async (container, root) => {
+      await act(async () =>
+        root.render(
+          <PortfolioTabs
+            gateway={{ snapshot: vi.fn(async () => fixtureSnapshot()) }}
+            operator
+            paperOrdersGateway={paperOrdersGateway}
+            projection={<p>Projection body</p>}
+          />
+        )
+      );
+      await act(async () => {
+        tabNamed(container, "Paper orders").click();
+      });
+      expect(container.querySelector("[data-paper-orders]")).not.toBeNull();
+      expect(paperOrdersGateway.status).toHaveBeenCalledTimes(1);
+      expect(window.location.search).toBe("?tab=paper");
+      expect(window.localStorage.getItem(PORTFOLIO_VIEW_STORAGE_KEY)).toBe(
+        '"paper"'
+      );
     });
   });
 

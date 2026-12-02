@@ -58,7 +58,49 @@ const env = {
   VERTEX_ORIGIN: "https://vertex.test/path",
 };
 
+const BUDGET = {
+  ibkrLimit: 6,
+  ibkrRecent: 2,
+  quantDataFree: 17,
+  quantDataReserve: 6,
+  runSeconds: 41,
+};
+
 describe("runFlowTick", () => {
+  it("prints one budget line after the run lines", async () => {
+    const harness = harnessFor(
+      env,
+      Response.json({ json: { ...RESULT, budget: BUDGET } })
+    );
+    await expect(runFlowTick(harness.io)).resolves.toBe(0);
+    expect(harness.out.slice(-2)).toEqual([
+      "ES depth ok items=1 events=0\n",
+      "budget quantdata_free=17 reserve=6 ibkr=2/6 run=41s\n",
+    ]);
+  });
+
+  it("prints unread for an IBKR window that was not read", async () => {
+    const harness = harnessFor(
+      env,
+      Response.json({
+        json: {
+          ...RESULT,
+          budget: { ...BUDGET, ibkrRecent: null, quantDataFree: null },
+        },
+      })
+    );
+    await runFlowTick(harness.io);
+    expect(harness.out.at(-1)).toBe(
+      "budget quantdata_free=unread reserve=6 ibkr=unread/6 run=41s\n"
+    );
+  });
+
+  it("prints no budget line for an answer without a budget", async () => {
+    const harness = harnessFor(env);
+    await runFlowTick(harness.io);
+    expect(harness.out.some((line) => line.startsWith("budget"))).toBe(false);
+  });
+
   it("posts flow.collect with the key and prints one line per run, hiding closed-market skips", async () => {
     const harness = harnessFor(env);
     await expect(runFlowTick(harness.io)).resolves.toBe(0);
@@ -168,5 +210,175 @@ describe("runFlowTick", () => {
     } as unknown as Response);
     await expect(runFlowTick(harness.io)).resolves.toBe(1);
     expect(harness.err).toEqual(["flow tick failed: body lost\n"]);
+  });
+
+  it("triggers connectivity.checkAlerts on unavailable runs and fails closed if an auth failure cannot be alerted", async () => {
+    const authResult = {
+      ...RESULT,
+      runs: [
+        {
+          events: 0,
+          items: 0,
+          message:
+            "QuantData orderFlow: HTTP 401 (authentication failed — check QUANTDATA_API_KEY).",
+          source: "options",
+          status: "unavailable",
+          symbol: "SPY",
+        },
+      ],
+    };
+    // 1. Server ntfy delivers -> alerts sent, exits 0 (deduplicated alert already reached owner)
+    const deliveredHarness = harnessFor(env);
+    deliveredHarness.post
+      .mockResolvedValueOnce(Response.json({ json: authResult }))
+      .mockResolvedValueOnce(
+        Response.json({
+          json: {
+            action: "alert",
+            activeAlertKeys: ["flow:SPY:options:auth_failed"],
+            alertableIssues: [{}],
+            delivery: "sent",
+            dryRun: false,
+            issues: [{}],
+            needsOwnerAsk: true,
+            newlyAlerted: [{}],
+            ntfyConfigured: true,
+            overallStatus: "auth_failed",
+            pendingChat: null,
+            plannedAlert: null,
+          },
+        })
+      );
+    await expect(runFlowTick(deliveredHarness.io)).resolves.toBe(0);
+    expect(deliveredHarness.err[0]).toContain(
+      "flow tick auth failure: SPY options"
+    );
+    expect(deliveredHarness.post).toHaveBeenCalledTimes(2);
+
+    // 1b. Already-handled actions ("in-flight" and "prune-active" with active keys) exit 0
+    for (const action of ["in-flight", "prune-active"] as const) {
+      const handledHarness = harnessFor(env);
+      handledHarness.post
+        .mockResolvedValueOnce(Response.json({ json: authResult }))
+        .mockResolvedValueOnce(
+          Response.json({
+            json: {
+              action,
+              activeAlertKeys: ["flow:SPY:options:auth_failed"],
+              alertableIssues: [{}],
+              delivery: null,
+              dryRun: false,
+              issues: [{}],
+              needsOwnerAsk: true,
+              newlyAlerted: [],
+              ntfyConfigured: true,
+              overallStatus: "auth_failed",
+              pendingChat: null,
+              plannedAlert: null,
+            },
+          })
+        );
+      await expect(runFlowTick(handledHarness.io)).resolves.toBe(0);
+    }
+
+    // 2. Alert check fails -> auth failure is NOT swallowed, exits 1
+    const undeliveredHarness = harnessFor(env);
+    undeliveredHarness.post
+      .mockResolvedValueOnce(Response.json({ json: authResult }))
+      .mockRejectedValueOnce(new Error("alert endpoint down"));
+    await expect(runFlowTick(undeliveredHarness.io)).resolves.toBe(1);
+    expect(undeliveredHarness.err.join("")).toContain(
+      "flow tick alert check failed: connectivity.checkAlerts unreachable: alert endpoint down"
+    );
+
+    // 3. Non-Error rejection in alert check on non-auth unavailable run -> logs and exits 0
+    const nonAuthResult = {
+      ...RESULT,
+      runs: [
+        {
+          events: 0,
+          items: 0,
+          message: "History endpoint returned HTTP 503",
+          source: "ticks",
+          status: "unavailable",
+          symbol: "ES",
+        },
+      ],
+    };
+    const nonAuthHarness = harnessFor(env);
+    nonAuthHarness.post
+      .mockResolvedValueOnce(Response.json({ json: nonAuthResult }))
+      .mockRejectedValueOnce("raw-err");
+    await expect(runFlowTick(nonAuthHarness.io)).resolves.toBe(0);
+    expect(nonAuthHarness.err.join("")).toContain(
+      "flow tick alert check failed: connectivity.checkAlerts unreachable: raw-err"
+    );
+  });
+
+  it("prints widened option-print symbols (QQQ, NQ, IWM, NVDA) cleanly", async () => {
+    const harness = harnessFor(
+      env,
+      new Response(
+        JSON.stringify({
+          json: {
+            at: "2026-11-23T15:01:00.000Z",
+            budget: {
+              ibkrLimit: 6,
+              ibkrRecent: 0,
+              quantDataFree: 40,
+              quantDataReserve: 6,
+              runSeconds: 4,
+            },
+            busy: false,
+            pruned: 0,
+            runs: [
+              {
+                events: 1,
+                items: 12,
+                message: "12 prints",
+                source: "options",
+                status: "ok",
+                symbol: "QQQ",
+              },
+              {
+                events: 0,
+                items: 8,
+                message: "8 prints",
+                source: "options",
+                status: "ok",
+                symbol: "NQ",
+              },
+              {
+                events: 0,
+                items: 0,
+                message: "staggered: IWM options runs on even minutes",
+                source: "options",
+                status: "skipped",
+                symbol: "IWM",
+              },
+              {
+                events: 2,
+                items: 25,
+                message: "25 prints",
+                source: "options",
+                status: "ok",
+                symbol: "NVDA",
+              },
+            ],
+          },
+        }),
+        { status: 200 }
+      )
+    );
+    await expect(runFlowTick(harness.io)).resolves.toBe(0);
+    expect(harness.out.join("")).toContain(
+      "QQQ options ok items=12 events=1 12 prints"
+    );
+    expect(harness.out.join("")).toContain(
+      "NQ options ok items=8 events=0 8 prints"
+    );
+    expect(harness.out.join("")).toContain(
+      "NVDA options ok items=25 events=2 25 prints"
+    );
   });
 });

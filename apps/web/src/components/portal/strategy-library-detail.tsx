@@ -2,7 +2,10 @@
 
 import { lessonSlugOfStrategy } from "@darkfactory/academy/courses";
 import {
+  BACKTEST_STUDY_TAG,
+  QC_IDEA_TAG,
   STRATEGY_STATUS_VALUES,
+  strategyDeploymentBlock,
   type StrategyGetOutput,
   type StrategyParamOutput,
   type StrategyPresetOutput,
@@ -39,15 +42,13 @@ import {
   QcPortDefinitionLink,
   StrategyBacktestStudy,
 } from "./strategy-backtest-study.tsx";
-import { QC_IDEA_TAG } from "./strategy-backtest-study-model.ts";
 import {
   descriptionLinks,
   EXTERNAL_CLAIM_HEADING,
   EXTERNAL_CLAIM_NOTICE,
   formatParamValue,
   formatPresetValues,
-  formatRatio,
-  formatSignedPercent,
+  latestBacktestTexts,
   type PresetFormValues,
   parseParamsJson,
   parseTagsText,
@@ -63,7 +64,6 @@ import {
 } from "./strategy-library-model.ts";
 import { ParamField, selectClass } from "./strategy-param-field.tsx";
 import { StrategyReelStudy } from "./strategy-reel-study.tsx";
-import { BACKTEST_STUDY_TAG } from "./strategy-reel-study-model.ts";
 
 // External links from a strategy description (source dashboard, code), opened in a new tab.
 export const StrategyLinks = ({
@@ -92,29 +92,31 @@ export const StrategyLinks = ({
   );
 };
 
-// "High priority" and "Externally pre-validated" beside a strategy name (board rows, cards and the
-// detail header). Text labels on theme tokens; nothing renders when neither applies.
-export const StrategyBadges = ({
+// "High priority", the Vertex result and "Externally pre-validated" beside the strategy name in the
+// detail header. The list and the cards print the same facts as plain text (strategy-library-
+// workspace.tsx). Text labels on theme tokens; nothing renders when none applies.
+const StrategyBadges = ({
   strategy,
 }: Readonly<{
   strategy: Pick<
     StrategyGetOutput["strategy"],
-    "priority" | "externalValidation"
-  >;
+    "priority" | "externalValidation" | "tags"
+  > &
+    Partial<Pick<StrategyGetOutput["strategy"], "vertexStudy">>;
 }>) => {
   const badges = strategyBadges(strategy);
   if (badges.length === 0) return null;
+  // The model owns each badge's data attributes and variant, so a new badge kind can never be
+  // marked as another kind (for example the Vertex result as an external claim).
   return (
     <span className="inline-flex flex-wrap gap-1" data-strategy-badges="">
       {badges.map((badge) => (
         <Badge
           data-strategy-badge={badge.key}
-          {...(badge.key === "high-priority"
-            ? { "data-strategy-priority": "high" }
-            : { "data-strategy-external-validation": "" })}
+          {...badge.dataAttributes}
           key={badge.key}
           title={badge.hint}
-          variant={badge.key === "high-priority" ? "default" : "outline"}
+          variant={badge.variant}
         >
           {badge.label}
           {badge.srText === null ? null : (
@@ -128,6 +130,9 @@ export const StrategyBadges = ({
 
 // The third party's claim as published: source, author, date, claimed method and claimed metrics.
 // Read-only; it carries no arm, order or deploy control.
+/** Null covers both no linked backtest and a linked backtest without an equity report. */
+const NO_LATEST_BACKTEST = "No linked backtest with an equity report";
+
 const ExternalClaim = ({
   strategy,
 }: Readonly<{ strategy: StrategyGetOutput["strategy"] }>) => {
@@ -385,8 +390,8 @@ const OverviewTab = ({
         </dt>
         <dd className="font-mono" data-latest-backtest="">
           {latest === null
-            ? "—"
-            : `Sharpe ${formatRatio(latest.sharpe)} · return ${formatSignedPercent(latest.totalReturn)} · max DD ${formatPercent(latest.maxDrawdown)}`}
+            ? NO_LATEST_BACKTEST
+            : `Sharpe ${latestBacktestTexts(latest).sharpe} · return ${latestBacktestTexts(latest).totalReturn} · max DD ${formatPercent(latest.maxDrawdown)}`}
         </dd>
       </dl>
     </div>
@@ -477,19 +482,21 @@ const SchemaTable = ({
                   {param.type}
                 </TableCell>
                 <TableCell className={`${cell} whitespace-normal font-mono`}>
-                  {formatParamValue(param.default)}
+                  {formatParamValue(param.default, "No default")}
                 </TableCell>
                 <TableCell className={`${cell} whitespace-normal font-mono`}>
-                  {formatParamValue(param.min)}
+                  {formatParamValue(param.min, "No minimum")}
                 </TableCell>
                 <TableCell className={`${cell} whitespace-normal font-mono`}>
-                  {formatParamValue(param.max)}
+                  {formatParamValue(param.max, "No maximum")}
                 </TableCell>
                 <TableCell className={`${cell} whitespace-normal font-mono`}>
-                  {formatParamValue(param.step)}
+                  {formatParamValue(param.step, "No step")}
                 </TableCell>
                 <TableCell className={`${cell} whitespace-normal`}>
-                  {param.options === undefined ? "—" : param.options.join(", ")}
+                  {param.options === undefined
+                    ? "No fixed options"
+                    : param.options.join(", ")}
                 </TableCell>
               </TableRow>
             );
@@ -878,8 +885,8 @@ const BacktestsTab = ({
           <InfoGlyph text="Derived by the server from the latest linked backtest's reported equity; the Sharpe sort uses this value." />
           <span className="ml-2 font-mono">
             {latest === null
-              ? "—"
-              : `Sharpe ${formatRatio(latest.sharpe)} · return ${formatSignedPercent(latest.totalReturn)} · CAGR ${formatSignedPercent(latest.cagr)}`}
+              ? NO_LATEST_BACKTEST
+              : `Sharpe ${latestBacktestTexts(latest).sharpe} · return ${latestBacktestTexts(latest).totalReturn} · CAGR ${latestBacktestTexts(latest).cagr}`}
           </span>
         </p>
         <div className="flex flex-wrap gap-2">
@@ -1039,6 +1046,55 @@ const BacktestsTab = ({
   );
 };
 
+/**
+ * The deployment action of the detail header. A blocked strategy (research-only tag, a Vertex
+ * study verdict of no-edge or FAIL, or the tag failed with no stored study) offers no deployment
+ * or order action at all: a line of text names the reason, and the server refuses the same
+ * strategies. Academy strategies deploy only from their lesson page (rule gates, password, audit).
+ */
+const DeploymentAction = ({
+  strategy,
+}: Readonly<{
+  strategy: Pick<StrategyGetOutput["strategy"], "id" | "slug" | "tags"> &
+    Partial<Pick<StrategyGetOutput["strategy"], "vertexStudy">>;
+}>) => {
+  const block = strategyDeploymentBlock(strategy);
+  if (block !== null)
+    return (
+      <span
+        className="text-muted-foreground text-sm"
+        data-strategy-deployment-blocked={block.code}
+        data-strategy-research-only={
+          block.code === "research-only" ? strategy.id : undefined
+        }
+        title={block.reason}
+      >
+        {block.label}
+      </span>
+    );
+  // Lesson behind an Academy strategy of any course (dyr-*, qftg-*, ...), or null.
+  const academyLesson = lessonSlugOfStrategy(strategy.slug);
+  if (academyLesson === null)
+    return (
+      <a
+        className={linkButton}
+        data-strategy-request-deployment={strategy.id}
+        href={newRequestHref(strategy.id)}
+      >
+        Request paper deployment
+      </a>
+    );
+  return (
+    <a
+      className={linkButton}
+      data-strategy-academy-lesson={strategy.slug}
+      href={`/academy/${academyLesson}#deploy`}
+    >
+      Deploy from the Academy lesson
+    </a>
+  );
+};
+
 export const StrategyDetail = ({
   detail,
   gateway,
@@ -1050,8 +1106,6 @@ export const StrategyDetail = ({
   researchStudies,
 }: StrategyDetailProps) => {
   const { strategy } = detail;
-  // Lesson behind an Academy strategy of any course (dyr-*, qftg-*, ...), or null.
-  const academyLesson = lessonSlugOfStrategy(strategy.slug);
   const onTabKey = (event: KeyboardEvent<HTMLDivElement>): void => {
     const next = tabKeyTarget(event.key, tab);
     if (next === null) return;
@@ -1088,32 +1142,7 @@ export const StrategyDetail = ({
           <StrategyLinks description={strategy.description} />
         </div>
         <div className="flex flex-wrap gap-2">
-          {/* Academy strategies deploy only from their lesson page (rule gates, password, audit).
-              Strategies tagged research-only offer no deployment or order action at all. */}
-          {strategy.tags.includes("research-only") ? (
-            <span
-              className="text-muted-foreground text-sm"
-              data-strategy-research-only={strategy.id}
-            >
-              Research only: no deployment
-            </span>
-          ) : academyLesson === null ? (
-            <a
-              className={linkButton}
-              data-strategy-request-deployment={strategy.id}
-              href={newRequestHref(strategy.id)}
-            >
-              Request paper deployment
-            </a>
-          ) : (
-            <a
-              className={linkButton}
-              data-strategy-academy-lesson={strategy.slug}
-              href={`/academy/${academyLesson}#deploy`}
-            >
-              Deploy from the Academy lesson
-            </a>
-          )}
+          <DeploymentAction strategy={strategy} />
           <Button onClick={onClose} type="button" variant="secondary">
             Close
           </Button>

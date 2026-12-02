@@ -1,0 +1,53 @@
+{
+  "schemaVersion": "openbb-batch.v1",
+  "job": "yahoo-dividends",
+  "openbbVersion": "2.0.1",
+  "tables": [
+    {
+      "table": "corporate_actions",
+      "rows": [
+        {
+          "actionType": "dividend",
+          "amount": 0.25,
+          "currency": "USD",
+          "exDate": "2025-08-10",
+          "source": "yahoo",
+          "splitDenominator": null,
+          "splitNumerator": null,
+          "symbol": "AAPL"
+        },
+        {
+          "actionType": "dividend",
+          "amount": 0.26,
+          "currency": "USD",
+          "exDate": "2025-11-10",
+          "source": "yahoo",
+          "splitDenominator": null,
+          "splitNumerator": null,
+          "symbol": "AAPL"
+        },
+        {
+          "actionType": "split",
+          "amount": 10.0,
+          "currency": "USD",
+          "exDate": "2024-06-10",
+          "source": "yahoo",
+          "splitDenominator": 1.0,
+          "splitNumerator": 10.0,
+          "symbol": "NVDA"
+        },
+        {
+          "actionType": "dividend",
+          "amount": 0.01,
+          "currency": "USD",
+          "exDate": "2025-09-11",
+          "source": "yahoo",
+          "splitDenominator": null,
+          "splitNumerator": null,
+          "symbol": "NVDA"
+        }
+      ]
+    }
+  ],
+  "warnings": []
+}

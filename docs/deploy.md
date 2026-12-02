@@ -40,7 +40,43 @@ For a production-like local run that deploys nothing: `bun run build`, then `pnp
 
 ## Branch protection
 
-Protect `main` once, so a PR merges only when every required check passes. These eight checks are required:
+On Vertex Research (`vertex-research-public`), live branch protection on `vertex/rebuild-darkfactory-20260921` requires a single strict status check — `ci-gate` (GitHub Actions, `app_id: 15368`) — with no branch rulesets (`strict` verified 2026-11-21; required check and empty rulesets re-checked 2026-11-22). Always inspect effective branch protection and rulesets before merging (`scripts/merge-pr` reads them live on every merge):
+
+```sh
+gh api repos/<owner>/vertex-research-public/branches/vertex%2Frebuild-darkfactory-20260921 --jq '.protection'
+gh api repos/<owner>/vertex-research-public/branches/vertex%2Frebuild-darkfactory-20260921/protection/required_status_checks   # repository admin; exposes strict
+gh api repos/<owner>/vertex-research-public/rules/branches/vertex%2Frebuild-darkfactory-20260921
+```
+
+| Check | Status on `vertex/rebuild-darkfactory-20260921` | Source |
+| --- | --- | --- |
+| `ci-gate` | Required (strict, GitHub Actions) | `ci.yml` aggregator over `changes`, `coverage-shards`, `verification` (`Verification (core)`, `Verification (integration)`, `Verification (browser)`), `verification-coverage` (`Verification (coverage)`), and `merge-conditions`. Draft PRs, and PR runs whose `merge-conditions` job did not report `enforced=true`, report `ci-gate (draft)`; manual runs report `ci-gate (manual)`. Neither name satisfies `ci-gate`. |
+| `Analyze (actions)`, `Analyze (javascript-typescript)`, `CodeQL` | Independent (not required) | `codeql.yml` and uploaded code-scanning results |
+| `Dependency Review` | Independent (not required) | `dependency-review.yml` |
+| `Scorecard analysis` | Independent (not required) | `scorecard.yml` |
+| `Runner image canary` | Independent (not required) | `runner-image-canary.yml` |
+
+Update only the required status checks on `vertex/rebuild-darkfactory-20260921` with the GitHub CLI (repository admin):
+
+```sh
+gh api --method PATCH repos/<owner>/vertex-research-public/branches/vertex%2Frebuild-darkfactory-20260921/protection/required_status_checks --input - <<'JSON'
+{
+  "strict": true,
+  "checks": [
+    {
+      "context": "ci-gate",
+      "app_id": 15368
+    }
+  ]
+}
+JSON
+```
+
+CodeQL, Dependency Review and OpenSSF Scorecard still run on their own workflow triggers; review open findings before every release ([Release checklist](#release-checklist)).
+
+### Upstream DarkFactory template
+
+The upstream DarkFactory template (`jeffscottward/darkfactory`, branch `main`) does not use Vertex's `ci-gate` aggregator; it protects `main` with eight individual required checks:
 
 | Check | Source |
 | --- | --- |
@@ -49,7 +85,7 @@ Protect `main` once, so a PR merges only when every required check passes. These
 | `CodeQL` | The code-scanning result those jobs upload |
 | `Dependency Review` | `dependency-review.yml` |
 
-Apply it with the GitHub CLI (repository admin):
+Apply the template configuration to `main` with the GitHub CLI (repository admin):
 
 ```sh
 gh api --method PUT repos/jeffscottward/darkfactory/branches/main/protection --input - <<'JSON'
@@ -81,11 +117,13 @@ gh api --method PUT repos/jeffscottward/darkfactory/branches/main/protection --i
 JSON
 ```
 
-Private repositories need a paid GitHub plan for branch protection, and GitHub Code Security plus the `DF_CODEQL_ENABLED` and `DF_DEPENDENCY_REVIEW_ENABLED` repository variables for the scans ([security.md](security.md#scanning)). Without Code Security, list only the four `Verification` checks: the skipped scan jobs report success, and the `CodeQL` result never arrives, so it would block every merge.
+For downstream projects initialized from the template, private repositories need a paid GitHub plan for branch protection, and GitHub Code Security plus the `DF_CODEQL_ENABLED` and `DF_DEPENDENCY_REVIEW_ENABLED` repository variables for the scans ([security.md](security.md#scanning)). Without Code Security, list only the four `Verification` checks: the skipped scan jobs report success, and the `CodeQL` result never arrives, so it would block every merge.
 
 ## Runners
 
-All Vertex CI runs on GitHub-hosted `ubuntu-latest` runners in the public repository `vertex-research-public` (owner 2026-11-04, card vertex-ci-github-hosted; [cutover record](vertex-rebuild/ci-cutover.md)). Hosted minutes and artifact storage are free for public repositories. No workflow uses a self-hosted runner; `scripts/ci/workflow-invariants.test.ts` fails when one does. The rig runners `rig-vertex` to `rig-vertex-4` stay registered to the private backup repository and get no new Vertex jobs.
+All Vertex CI runs on GitHub-hosted Ubuntu runners in the public repository `vertex-research-public` (owner 2026-11-04, card vertex-ci-github-hosted; [cutover record](vertex-rebuild/ci-cutover.md)). Every job names an explicit Ubuntu release label (card `vertex-ci-runner-image-canary`, 2026-11-20); the primary label is the label of the `ci-gate` job, now `ubuntu-26.04`, and the exceptions are listed below and in `scripts/ci/workflow-invariants.test.ts`, which fails on any other label. Hosted minutes and artifact storage are free for public repositories. No workflow uses a self-hosted runner; `scripts/ci/workflow-invariants.test.ts` fails when one does. The rig runners `rig-vertex` to `rig-vertex-4` stay registered to the private backup repository and get no new Vertex jobs. GitHub moves the label `ubuntu-latest` to a new Ubuntu release from time to time (November 2026: 24.04 to 26.04). The job definitions `coverage-shards` and `verification` install Node.js, Bun, pnpm and CPython 3.12 with setup actions and do not use the image's versions of these four; Google Chrome, `rustup` and the system libraries still come from the image.
+
+Label exceptions: the Scorecard job in `scorecard.yml` keeps `ubuntu-latest`, because the Scorecard results API checks that job's label against its own list of Ubuntu labels; and the workflow `runner-image-canary.yml`, which is never a required check. The canary runs on `ubuntu-latest` once a day (and by manual dispatch) and fails when `ubuntu-latest` runs another Ubuntu release than the primary label; its step summary shows both. A failed canary run means that GitHub moved `ubuntu-latest` and will later retire the old label. To move the primary label: change the label of every job that uses it in `.github/workflows/` (the test reads the primary label from `ci-gate`), open a pull request, and run `ci.yml` on that branch by manual dispatch with `browser_tests=on`, because a pull request that changes only workflow files skips some lanes. Fix what fails on the new release, or add the job to the exceptions with its reason.
 
 ## Hyperdrive
 
@@ -118,7 +156,7 @@ Hyperdrive pools Postgres connections close to the Worker. The code path is the 
 3. Set `DATABASE_PROVIDER` to `hyperdrive` in that environment's `vars`, and delete its `DATABASE_URL` secret. Validation fails closed if the binding is missing, or if `DATABASE_URL` is also set.
 4. Run `DATABASE_PROVIDER=hyperdrive DATABASE_URL= bun run deploy:web:check`.
 
-For local Worker runs with the binding declared, export `CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE=<local Postgres URL>`; otherwise keep `DATABASE_PROVIDER=postgres` locally. The per-isolate client cap (`REQUEST_DATABASE_POOL_MAX_CONNECTIONS` in `packages/db/src/server/client.ts`) still applies; Hyperdrive's own pool size protects the origin database.
+For local Worker runs with the binding declared, export `CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE=<local Postgres URL>`; otherwise keep `DATABASE_PROVIDER=postgres` locally. The per-isolate client cap (`REQUEST_DATABASE_POOL_MAX_CONNECTIONS` in `packages/db/src/server/request-slots.ts`) still applies; Hyperdrive's own pool size protects the origin database.
 
 ## Migrations
 

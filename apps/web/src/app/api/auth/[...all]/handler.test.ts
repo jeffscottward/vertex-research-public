@@ -40,7 +40,11 @@ const mocks = vi.hoisted(() => {
 vi.mock("../../../../server/request-scope.ts", () => ({
   withRequestScope: mocks.withRequestScope,
 }));
-vi.mock("@darkfactory/auth/server", () => ({
+// The path helper is the real one: the viewer guard in the handler compares canonical paths.
+vi.mock("@darkfactory/auth/server", async () => ({
+  canonicalRequestPath: (
+    await import("../../../../../../../packages/auth/src/request-path.ts")
+  ).canonicalRequestPath,
   createAuthHandler: mocks.createAuthHandler,
 }));
 vi.mock("@darkfactory/auth/db", () => ({

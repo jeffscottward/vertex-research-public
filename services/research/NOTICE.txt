@@ -15,6 +15,12 @@ Exceptions:
   (backtesting/AI_HEDGE_FUND_LICENSE.txt).
 - adapters/vibe_trading_framework.py adapts Glassbench code under the Apache
   License 2.0 (repository root NOTICE and licenses/glassbench-APACHE-2.0.txt).
+- providers/prediction_markets.py adapts Jon-Becker/prediction-market-analysis
+  code (upstream commit 2d69f733) under the MIT license
+  (providers/PREDICTION_MARKET_ANALYSIS_LICENSE.txt; repository root NOTICE).
+- strategies/distribution_days.py adapts tradermonty/claude-trading-skills code
+  (skills/ibd-distribution-day-monitor, upstream commit c9b84196) under the MIT
+  license (strategies/TRADERMONTY_LICENSE.txt; repository root NOTICE).
 
 No Fincept, TradingAgents, quant-mind, provider client, provider dataset, corpus,
 credential, historical worksheet, order or execution implementation is copied.
@@ -39,3 +45,11 @@ modified into this package. indicators.zscore and indicators.realized_volatility
 are independent implementations of standard formulas that follow the gs-quant
 conventions documented in docs/vertex-rebuild/gs-quant.md. Preserve the gs-quant
 distribution's NOTICE and LICENSE files when it is installed.
+
+DuckDB (MIT) and pycryptodome (BSD-2-Clause AND Unlicense AND MIT) are optional,
+separately installed dependencies of the prediction-market modules
+providers/prediction_market_parquet.py, providers/polymarket_chain_sample.py and
+providers/polymarket_chain.py, pinned at 2.0.1 and 4.6.0 in
+requirements-prediction-linux-py312.lock (extra "prediction"). No DuckDB or
+pycryptodome code is copied, vendored or modified into this package. Preserve
+their installed distribution notices.

@@ -28,13 +28,13 @@ import {
 import { FlaskConical, RotateCcw } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
+import { describeApiFailure } from "./api-failure.ts";
 import {
   createBrowserResearchStudyGateway,
   getResearchStudyWithTimeout,
   RESEARCH_STUDIES_IMPORT_COMMAND,
   type ResearchStudyGateway,
 } from "./filter-studies-section.tsx";
-import { describePortfolioMonitorFailure } from "./portfolio-monitor-client.ts";
 import {
   type QcPortStudyViewModel,
   qcPortDefinitionRef,
@@ -372,7 +372,7 @@ export const useResearchStudy = <Model,>(
         });
       return setState({ model, type: "ready" });
     } catch (error) {
-      const failure = describePortfolioMonitorFailure(error);
+      const failure = describeApiFailure(error);
       if (failure.kind === "forbidden") return setState({ type: "forbidden" });
       if (failure.kind === "unauthorized")
         return setState({ type: "unauthorized" });

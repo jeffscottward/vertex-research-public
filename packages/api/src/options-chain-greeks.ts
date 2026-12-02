@@ -1,7 +1,8 @@
 // Black-Scholes-Merton prices and Greeks for European options with a continuous dividend
 // yield. Pure math, no I/O. Used by optionsChain.* (server) and the web lab fake.
 // Units: delta and gamma per $1 of the underlying; theta per calendar day (365); vega per
-// 1 volatility point (0.01); rho per 1 rate point (0.01). Display values, not trading inputs.
+// 1 volatility point (0.01); rho per 1 rate point (0.01); lambda (% option move per 1%
+// underlying move; null when option price is non-positive or missing). Display values, not trading inputs.
 
 export type OptionRight = "call" | "put";
 
@@ -21,6 +22,7 @@ export type BlackScholesResult = Readonly<{
   price: number;
   delta: number;
   gamma: number;
+  lambda: number | null;
   theta: number;
   vega: number;
   rho: number;
@@ -53,6 +55,51 @@ export const normalCdf = (x: number): number => 0.5 * (1 + erf(x / Math.SQRT2));
 const positive = (value: number): boolean =>
   Number.isFinite(value) && value > 0;
 
+/**
+ * Option mark price from a contract quote: mid of bid and ask when both are present and
+ * their average is positive, else last trade price when positive, else null.
+ */
+export const optionMarkPrice = (
+  bid: number | null,
+  ask: number | null,
+  last: number | null
+): number | null => {
+  if (
+    bid !== null &&
+    ask !== null &&
+    Number.isFinite(bid) &&
+    Number.isFinite(ask) &&
+    bid >= 0 &&
+    ask >= 0
+  ) {
+    const mid = (bid + ask) / 2;
+    if (positive(mid)) return mid;
+  }
+  return last !== null && positive(last) ? last : null;
+};
+
+/**
+ * Options Lambda (elasticity / omega): `delta * (spot / optionPrice)`, the percentage move
+ * in the option price per 1% move in the underlying. Null when any input is missing,
+ * non-finite, or when spot or optionPrice is non-positive.
+ */
+export const optionLambda = (
+  delta: number | null,
+  spot: number | null,
+  optionPrice: number | null
+): number | null => {
+  if (
+    delta === null ||
+    !Number.isFinite(delta) ||
+    spot === null ||
+    !positive(spot) ||
+    optionPrice === null ||
+    !positive(optionPrice)
+  )
+    return null;
+  const value = (delta * spot) / optionPrice;
+  return Number.isFinite(value) ? value : null;
+};
 /** Null when an input is outside the model's domain (non-positive or non-finite). */
 export const blackScholes = (
   input: BlackScholesInput
@@ -83,10 +130,13 @@ export const blackScholes = (
   if (right === "call") {
     const nd1 = normalCdf(d1);
     const nd2 = normalCdf(d2);
+    const price = spot * carry * nd1 - strike * discount * nd2;
+    const delta = carry * nd1;
     return {
-      price: spot * carry * nd1 - strike * discount * nd2,
-      delta: carry * nd1,
+      price,
+      delta,
       gamma,
+      lambda: optionLambda(delta, spot, price),
       theta:
         (decay -
           rate * strike * discount * nd2 +
@@ -98,10 +148,13 @@ export const blackScholes = (
   }
   const nNegD1 = normalCdf(-d1);
   const nNegD2 = normalCdf(-d2);
+  const price = strike * discount * nNegD2 - spot * carry * nNegD1;
+  const delta = -carry * nNegD1;
   return {
-    price: strike * discount * nNegD2 - spot * carry * nNegD1,
-    delta: -carry * nNegD1,
+    price,
+    delta,
     gamma,
+    lambda: optionLambda(delta, spot, price),
     theta:
       (decay +
         rate * strike * discount * nNegD2 -

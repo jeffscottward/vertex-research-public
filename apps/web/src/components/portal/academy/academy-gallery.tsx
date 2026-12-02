@@ -164,19 +164,28 @@ const CourseLessons = ({
   const shown = pageAcademyLessons(matching, query.page);
   return (
     <>
-      <Panel
-        className="scroll-mt-20"
+      {/* A heading with its lesson cards: the cards are the only bordered surface. */}
+      <section
+        aria-labelledby={`${prefix}-lessons-title`}
+        className="min-w-0 scroll-mt-20 space-y-4"
         data-academy-course={course.id}
-        description={courseDescription(course, lessons, sourceCount)}
-        flush
-        headingId={`${prefix}-lessons-title`}
         id={`course-${course.id}`}
         ref={panel}
-        title={title}
       >
+        <header className="space-y-0.5">
+          <h2
+            className="font-semibold text-base leading-snug"
+            id={`${prefix}-lessons-title`}
+          >
+            {title}
+          </h2>
+          <p className="text-muted-foreground text-sm">
+            {courseDescription(course, lessons, sourceCount)}
+          </p>
+        </header>
         <div
           aria-label="Filter lessons"
-          className="grid grid-cols-2 items-end gap-3 border-border border-b p-4 sm:grid-cols-3 lg:grid-cols-[minmax(13rem,2fr)_repeat(5,minmax(0,1fr))_auto]"
+          className="grid grid-cols-2 items-end gap-3 border-border border-b pb-4 sm:grid-cols-3 lg:grid-cols-[minmax(13rem,2fr)_repeat(5,minmax(0,1fr))_auto]"
           role="search"
         >
           <label
@@ -242,7 +251,7 @@ const CourseLessons = ({
             Clear
           </button>
         </div>
-        <div className="flex flex-col gap-4 p-4">
+        <div className="flex flex-col gap-4">
           <p aria-live="polite" className="text-muted-foreground text-sm">
             Showing {matching.length} of {lessons.length} lessons
             {shown.pageCount > 1
@@ -297,19 +306,14 @@ const CourseLessons = ({
                       <span className="line-clamp-3 text-muted-foreground text-sm">
                         {lesson.summary}
                       </span>
-                      <span className="mt-auto flex flex-wrap gap-1 pt-1">
+                      <span className="mt-auto pt-1 text-muted-foreground text-xs">
                         {[
                           ...lesson.tags.regime,
                           ...lesson.tags.instruments.slice(0, 3),
                           lesson.tags.timeframe,
-                        ].map((tag) => (
-                          <span
-                            className="rounded border border-border px-1.5 py-0.5 text-muted-foreground text-xs"
-                            key={tag}
-                          >
-                            {labelOf(tag)}
-                          </span>
-                        ))}
+                        ]
+                          .map(labelOf)
+                          .join(" · ")}
                       </span>
                     </span>
                   </Link>
@@ -326,7 +330,7 @@ const CourseLessons = ({
         {shown.pageCount > 1 ? (
           <nav
             aria-label="Lesson pages"
-            className="flex flex-wrap items-center justify-between gap-3 border-border border-t p-4 text-sm"
+            className="flex flex-wrap items-center justify-between gap-3 border-border border-t pt-4 text-sm"
             data-academy-pager
           >
             <button
@@ -350,7 +354,7 @@ const CourseLessons = ({
             </button>
           </nav>
         ) : null}
-      </Panel>
+      </section>
       <p className="text-muted-foreground text-xs">{course.disclaimer}</p>
     </>
   );
@@ -360,19 +364,21 @@ export type AcademyCourseListing = Readonly<{
   course: CourseId;
   lessons: readonly LessonSummary[];
   sourceCount: number;
-  /** The course's lessons could not be read (its storage is missing or failing). */
-  unavailable?: true;
+  /** The course's lessons could not be read: when, and the cause the server named. */
+  readFailed?: Readonly<{ at: string; cause: string }>;
 }>;
+
+const utcTime = (iso: string): string => `${iso.slice(11, 16)} UTC`;
 
 /** Why a course has no lesson cards, or null when it has some. */
 const emptyCourseNotice = (
   listing: AcademyCourseListing
 ): Readonly<{ state: string; text: string }> | null => {
   const course = COURSES[listing.course];
-  if (listing.unavailable === true)
+  if (listing.readFailed !== undefined)
     return {
-      state: "unavailable",
-      text: "Course unavailable: its lessons could not be loaded right now. The other courses are not affected.",
+      state: "read-failed",
+      text: `Lesson read failed at ${utcTime(listing.readFailed.at)}: ${listing.readFailed.cause} The other courses are not affected. Reload to retry.`,
     };
   if (listing.lessons.length > 0) return null;
   if (course.store === "database")
@@ -468,7 +474,13 @@ export const AcademyCatalog = ({
         }
         title="Academy"
       />
-      <Panel headingId="academy-courses-title" title="Courses">
+      <section aria-labelledby="academy-courses-title" className="space-y-3">
+        <h2
+          className="font-semibold text-base leading-snug"
+          id="academy-courses-title"
+        >
+          Courses
+        </h2>
         <ul
           className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3"
           data-academy-courses
@@ -492,9 +504,9 @@ export const AcademyCatalog = ({
                   {course.tagline}
                 </span>
                 <span className="text-muted-foreground text-sm">
-                  {listing.unavailable === true
-                    ? "Lessons unavailable"
-                    : `${listing.lessons.length} lessons · ${listing.sourceCount} ${course.creator} videos`}{" "}
+                  {listing.readFailed === undefined
+                    ? `${listing.lessons.length} lessons · ${listing.sourceCount} ${course.creator} videos`
+                    : `Lessons failed to load at ${utcTime(listing.readFailed.at)} · reload to retry`}{" "}
                   ·{" "}
                   {course.narrated
                     ? "narrated chart videos"
@@ -521,7 +533,7 @@ export const AcademyCatalog = ({
             );
           })}
         </ul>
-      </Panel>
+      </section>
       {courses.map((listing) => {
         const course = COURSES[listing.course];
         const notice = emptyCourseNotice(listing);
@@ -544,13 +556,13 @@ export const AcademyCatalog = ({
           <Panel
             data-academy-course={course.id}
             description={
-              listing.unavailable === true
-                ? course.tagline
-                : courseDescription(
+              listing.readFailed === undefined
+                ? courseDescription(
                     course,
                     listing.lessons,
                     listing.sourceCount
                   )
+                : course.tagline
             }
             headingId={`academy-${course.id}-lessons-title`}
             id={`course-${course.id}`}

@@ -3,14 +3,20 @@ import type {
   FlowEvent,
   GexContext,
   GexContextFactor,
+  GexProfilePoint,
   OptionsAnalyticsOutput,
 } from "../contracts/options-analytics.ts";
-import { normalCdf, normalPdf } from "../options-chain-greeks.ts";
+import {
+  expiryCloseMs,
+  normalCdf,
+  normalPdf,
+} from "../options-chain-greeks.ts";
+import { nyseSession } from "../strategy-dsl-compile.ts";
 import {
   type ChainRow,
   daysUntil,
-  gammaModel,
   type GammaModel,
+  gammaModel,
 } from "./options-analytics-engine.ts";
 
 // GEX context: the caveats a reader (or a research agent) needs before trusting an
@@ -19,7 +25,7 @@ import {
 // Sign convention everywhere: dealers are long calls and short puts.
 
 const TRADING_DAYS = 252;
-const DAYS_PER_YEAR = 365;
+export const DAYS_PER_YEAR = 365;
 // Flow bias needs this share of signed premium on one side.
 const FLOW_BIAS_SHARE = 0.2;
 // Front/back ATM IV ratio outside 0.95-1.05 is inverted or contango.
@@ -27,8 +33,9 @@ const IV_TERM_BAND = 0.05;
 // The back point for the term regime: the first expiry at least this far out.
 const IV_BACK_MIN_DTE = 25;
 // Flip search: spot x (1 +/- FLIP_RANGE) in FLIP_STEPS steps.
-const FLIP_RANGE = 0.3;
-const FLIP_STEPS = 120;
+export const FLIP_RANGE = 0.3;
+export const FLIP_STEPS = 120;
+const DAY_MS = 86_400_000;
 
 type StrikeOi = ExposureSection["strikes"][number];
 
@@ -66,24 +73,36 @@ type DealerTotals = Readonly<{
   charm: number;
 }>;
 
-// Dealer totals at a hypothetical spot over the given strikes; null when no strike has IV.
-export const dealerTotals = (
+type PricedStrike = Readonly<{
+  row: StrikeOi;
+  callIv: number;
+  putIv: number;
+}>;
+
+// Strikes with an IV on both sides; the IVs do not depend on spot, so the flip search
+// looks them up once instead of once per trial spot.
+const pricedStrikes = (
   strikes: readonly StrikeOi[],
-  model: GammaModel,
+  model: GammaModel
+): PricedStrike[] =>
+  strikes.flatMap((row) => {
+    const callIv = model.ivAt(row.strike, "call");
+    const putIv = model.ivAt(row.strike, "put");
+    return callIv === null || putIv === null ? [] : [{ callIv, putIv, row }];
+  });
+
+const totalsAt = (
+  priced: readonly PricedStrike[],
+  years: number,
   spot: number
-): DealerTotals | null => {
+): DealerTotals => {
   let gex = 0;
   let dex = 0;
   let vanna = 0;
   let charm = 0;
-  let any = false;
-  for (const row of strikes) {
-    const callIv = model.ivAt(row.strike, "call");
-    const putIv = model.ivAt(row.strike, "put");
-    if (callIv === null || putIv === null) continue;
-    any = true;
-    const call = callGreeks(spot, row.strike, callIv, model.years);
-    const put = callGreeks(spot, row.strike, putIv, model.years);
+  for (const { row, callIv, putIv } of priced) {
+    const call = callGreeks(spot, row.strike, callIv, years);
+    const put = callGreeks(spot, row.strike, putIv, years);
     const calls = row.callOpenInterest * 100;
     const puts = row.putOpenInterest * 100;
     gex += (calls * call.gamma - puts * put.gamma) * spot * spot * 0.01;
@@ -94,7 +113,68 @@ export const dealerTotals = (
     vanna += (calls * call.vanna - puts * put.vanna) * spot * 0.01;
     charm += ((calls * call.charm - puts * put.charm) * spot) / DAYS_PER_YEAR;
   }
-  return any ? { charm, dex, gex, vanna } : null;
+  return { charm, dex, gex, vanna };
+};
+
+// Dealer totals at a hypothetical spot over the given strikes; null when no strike has IV.
+export const dealerTotals = (
+  strikes: readonly StrikeOi[],
+  model: GammaModel,
+  spot: number
+): DealerTotals | null => {
+  const priced = pricedStrikes(strikes, model);
+  return priced.length === 0 ? null : totalsAt(priced, model.years, spot);
+};
+
+// Estimated net GEX across the +/-30% hypothetical spot sweep (121 steps).
+// Empty when no strike has IV or spot is not positive.
+export const gexProfile = (
+  strikes: readonly StrikeOi[],
+  model: GammaModel,
+  spot: number
+): GexProfilePoint[] => {
+  if (!Number.isFinite(spot) || spot <= 0) return [];
+  const priced = pricedStrikes(strikes, model);
+  if (priced.length === 0) return [];
+  const low = spot * (1 - FLIP_RANGE);
+  const step = (spot * 2 * FLIP_RANGE) / FLIP_STEPS;
+  const points: GexProfilePoint[] = [];
+  for (let index = 0; index <= FLIP_STEPS; index += 1) {
+    const at = low + step * index;
+    points.push({ gex: totalsAt(priced, model.years, at).gex, spot: at });
+  }
+  return points;
+};
+
+// Spot where a GEX profile changes sign, nearest to spot (linear interpolation).
+export const flipFromProfile = (
+  profile: readonly GexProfilePoint[],
+  spot: number
+): number | null => {
+  let best: number | null = null;
+  let lastNonZero: GexProfilePoint | null = null;
+  let zeroStart: number | null = null;
+  let zeroEnd = 0;
+  for (const point of profile) {
+    if (point.gex === 0) {
+      if (zeroStart === null) zeroStart = point.spot;
+      zeroEnd = point.spot;
+      continue;
+    }
+    if (lastNonZero !== null && lastNonZero.gex > 0 !== point.gex > 0) {
+      const crossing =
+        zeroStart === null
+          ? lastNonZero.spot +
+            ((point.spot - lastNonZero.spot) * lastNonZero.gex) /
+              (lastNonZero.gex - point.gex)
+          : (zeroStart + zeroEnd) / 2;
+      if (best === null || Math.abs(crossing - spot) < Math.abs(best - spot))
+        best = crossing;
+    }
+    lastNonZero = point;
+    zeroStart = null;
+  }
+  return best;
 };
 
 // Spot where the GEX profile changes sign, nearest to spot (linear interpolation).
@@ -102,40 +182,34 @@ export const gexFlip = (
   strikes: readonly StrikeOi[],
   model: GammaModel,
   spot: number
-): number | null => {
-  const low = spot * (1 - FLIP_RANGE);
-  const step = (spot * 2 * FLIP_RANGE) / FLIP_STEPS;
-  let best: number | null = null;
-  let previous: Readonly<{ at: number; gex: number }> | null = null;
-  for (let index = 0; index <= FLIP_STEPS; index += 1) {
-    const at = low + step * index;
-    const gex = dealerTotals(strikes, model, at)?.gex ?? null;
-    if (gex === null) return null;
-    if (previous !== null && Math.sign(previous.gex) !== Math.sign(gex)) {
-      const crossing =
-        previous.at + (step * previous.gex) / (previous.gex - gex);
-      if (best === null || Math.abs(crossing - spot) < Math.abs(best - spot))
-        best = crossing;
-    }
-    previous = { at, gex };
-  }
-  return best;
-};
+): number | null => flipFromProfile(gexProfile(strikes, model, spot), spot);
 
-// Call wall: largest positive estimated GEX strike; put wall: most negative.
+// Call wall: largest positive estimated GEX strike; put wall: most negative;
+// king node: strike with the largest absolute estimated GEX (dealer gamma magnet).
 export const gexWalls = (
   strikes: readonly StrikeOi[]
-): Readonly<{ callWall: number | null; putWall: number | null }> => {
+): Readonly<{
+  callWall: number | null;
+  putWall: number | null;
+  kingNode: number | null;
+}> => {
   let callWall: Readonly<{ strike: number; gex: number }> | null = null;
   let putWall: Readonly<{ strike: number; gex: number }> | null = null;
+  let kingNode: Readonly<{ strike: number; absGex: number }> | null = null;
   for (const { strike, gex } of strikes) {
     if (gex !== null && gex > 0 && (callWall === null || gex > callWall.gex))
       callWall = { gex, strike };
     if (gex !== null && gex < 0 && (putWall === null || gex < putWall.gex))
       putWall = { gex, strike };
+    if (gex !== null && Number.isFinite(gex) && gex !== 0) {
+      const absGex = Math.abs(gex);
+      if (kingNode === null || absGex > kingNode.absGex)
+        kingNode = { absGex, strike };
+    }
   }
   return {
     callWall: callWall?.strike ?? null,
+    kingNode: kingNode?.strike ?? null,
     putWall: putWall?.strike ?? null,
   };
 };
@@ -145,7 +219,7 @@ export type FlowContext = GexContext["flow"];
 // Signed premium share needed on one side; below it the flow is balanced.
 const flowBias = (bullish: number, bearish: number): FlowContext["bias"] => {
   const signed = bullish + bearish;
-  if (signed === 0) return "unknown";
+  if (signed === 0) return "no_signed_flow";
   const net = (bullish - bearish) / signed;
   if (net >= FLOW_BIAS_SHARE) return "bullish";
   return net <= -FLOW_BIAS_SHARE ? "bearish" : "balanced";
@@ -186,15 +260,23 @@ export const flowContext = (
 
 export type IvContext = GexContext["iv"];
 
+type IvTerm = OptionsAnalyticsOutput["volatility"]["termStructure"];
+
+// The front expiry of the IV term: the first one 1 or more days out.
+const frontPoint = (term: IvTerm): IvTerm[number] | null =>
+  term.find((point) => point.dte >= 1) ?? null;
+
 // Front (first DTE >= 1) vs back (first DTE >= 25, else the last) ATM IV.
-export const ivContext = (
-  term: OptionsAnalyticsOutput["volatility"]["termStructure"]
-): IvContext => {
-  const front = term.find((point) => point.dte >= 1) ?? null;
+export const ivContext = (term: IvTerm): IvContext => {
+  const front = frontPoint(term);
   const back =
     term.find((point) => point.dte >= IV_BACK_MIN_DTE) ?? term.at(-1) ?? null;
   if (front === null || back === null || back.expiry === front.expiry)
-    return { backIv: null, frontIv: front?.atmIv ?? null, regime: "unknown" };
+    return {
+      backIv: null,
+      frontIv: front?.atmIv ?? null,
+      regime: "no_term_data",
+    };
   const ratio = front.atmIv / back.atmIv;
   return {
     backIv: back.atmIv,
@@ -264,8 +346,8 @@ export const nextMonthlyOpex = (today: string): string => {
 };
 
 const SESSION_LABELS: Readonly<Record<MarketSession, string>> = {
-  afternoon: "PM session",
   afterhours: "After hours",
+  afternoon: "PM session",
   closed: "Market closed",
   midday: "Midday",
   morning: "Morning",
@@ -286,17 +368,26 @@ const moves = (value: number): string =>
 
 const percent = (value: number): string => `${(value * 100).toFixed(0)}%`;
 
-const hedge = (value: number): string =>
-  value > 0 ? "hedge selling" : value < 0 ? "hedge buying" : "flat";
+// Dealers hedge against a change of their delta: a rise is hedged by selling, a fall by buying.
+const hedgeSide = (deltaChange: number): string =>
+  deltaChange > 0 ? "dealers sell" : "dealers buy";
 
 export type GexContextInput = Readonly<{
-  exposure: ExposureSection;
+  // Estimated net GEX over `strikes` (the regime sign); null when it could not be estimated.
+  totalGex: number | null;
+  // Every strike within 50-150 % of spot with its estimated GEX. The page's display list
+  // (at most 80 strikes) is deliberately not an input, so no total can come from it.
+  strikes: readonly StrikeOi[];
   chain: readonly ChainRow[];
   spot: number | null;
   term: OptionsAnalyticsOutput["volatility"]["termStructure"];
   events: readonly FlowEvent[];
   flowHours: number;
   flowOk: boolean;
+  // QuantData had more flow pages (nextSearchAfter); totals cover the first page only.
+  flowPartial: boolean;
+  // Epoch ms of the oldest chain or OI fetch behind these numbers; null when unknown.
+  fetchedAt: number | null;
   now: Date;
 }>;
 
@@ -309,17 +400,36 @@ const NO_LEVELS: Levels = {
   dailyMove: null,
   flip: null,
   flipMoves: null,
+  kingNode: null,
   putWall: null,
   putWallMoves: null,
 };
 const NO_GREEKS: Greeks = { netCharm: null, netDex: null, netVanna: null };
 
+// Why the dealer Greeks (and the levels) were not computed: the first missing input.
+export const greeksMissingCause = (
+  spot: number | null,
+  strikeCount: number,
+  model: Pick<GammaModel, "atmIv"> | null
+): string => {
+  if (spot === null || spot <= 0) return "no spot price";
+  if (strikeCount === 0) return "no strike open interest";
+  if (model === null) return "no option chain rows";
+  if (model.atmIv === null) return "no front ATM IV";
+  return "no strike could be priced";
+};
+
 const dealerContext = (
   input: GexContextInput,
   today: string
-): Readonly<{ levels: Levels; greeks: Greeks }> => {
-  const { spot } = input;
-  const strikes = input.exposure.strikes;
+): Readonly<{
+  levels: Levels;
+  greeks: Greeks;
+  profile: GexProfilePoint[];
+  // Null exactly when the three Greeks were computed.
+  greeksCause: string | null;
+}> => {
+  const { spot, strikes } = input;
   const model =
     spot === null || spot <= 0 || strikes.length === 0
       ? null
@@ -331,9 +441,15 @@ const dealerContext = (
       ? null
       : dealerTotals(strikes, model, spot);
   if (spot === null || model === null || atmIv === null || totals === null)
-    return { greeks: NO_GREEKS, levels: NO_LEVELS };
+    return {
+      greeks: NO_GREEKS,
+      greeksCause: greeksMissingCause(spot, strikes.length, model),
+      levels: NO_LEVELS,
+      profile: [],
+    };
   const walls = gexWalls(strikes);
-  const flip = gexFlip(strikes, model, spot);
+  const profile = gexProfile(strikes, model, spot);
+  const flip = flipFromProfile(profile, spot);
   const dailyMove = (spot * atmIv) / Math.sqrt(TRADING_DAYS);
   const distance = (level: number | null): number | null =>
     level === null ? null : (level - spot) / dailyMove;
@@ -343,19 +459,25 @@ const dealerContext = (
       netDex: totals.dex,
       netVanna: totals.vanna,
     },
+    greeksCause: null,
     levels: {
       callWall: walls.callWall,
       callWallMoves: distance(walls.callWall),
       dailyMove,
       flip,
       flipMoves: distance(flip),
+      kingNode: walls.kingNode,
       putWall: walls.putWall,
       putWallMoves: distance(walls.putWall),
     },
+    profile,
   };
 };
 
-type FactorParts = Omit<GexContext, "factors" | "dealerSignAssumption">;
+type FactorParts = Omit<
+  GexContext,
+  "factors" | "dealerSignAssumption" | "profile"
+>;
 
 const levelFactor = (levels: Levels): GexContextFactor => {
   // Moves are null exactly when the level is null (dailyMove always exists with levels).
@@ -370,7 +492,7 @@ const levelFactor = (levels: Levels): GexContextFactor => {
   const near = known.some(({ value }) => Math.abs(value) <= 1);
   return {
     detail:
-      "Distance from spot in one-day implied moves (spot x front ATM IV / sqrt 252); beyond one day-move a level rarely matters today. Estimate: fixed IV per strike, one front-expiry time for all OI. Hedging zones, not reversal signals.",
+      "Distance from spot in one-day implied moves (spot x front ATM IV / sqrt 252); beyond one day-move a level rarely matters today. Uses every strike within 50-150% of spot. Estimate: fixed IV per strike, one front-expiry time for all OI. Hedging zones, not reversal signals.",
     key: "levels",
     label: "Spot vs levels",
     tone: near ? "caution" : "neutral",
@@ -379,30 +501,44 @@ const levelFactor = (levels: Levels): GexContextFactor => {
   };
 };
 
+const NO_FLOW_MEANING =
+  "Without flow, a GEX level says where hedging changes, not which way price goes.";
+
 const flowFactor = (
   flow: GexContext["flow"],
   regime: GexContext["regime"],
   input: GexContextInput
 ): GexContextFactor => {
   const window = `last ${input.flowHours} h`;
-  if (!input.flowOk || flow.bias === "unknown")
+  if (flow.bias === "not_received")
     return {
-      detail: `No signed QuantData flow in the ${window}. Without flow, a GEX level says where hedging changes, not which way price goes.`,
+      detail: `The QuantData option-flow request for the ${window} failed; the next load of this page retries it. ${NO_FLOW_MEANING}`,
       key: "flow",
       label: "Flow (who is paying)",
       tone: "alert",
-      value: "Unknown",
+      value: "Not received: QuantData flow request failed",
+    };
+  if (flow.bias === "no_signed_flow")
+    return {
+      detail: `QuantData returned ${input.events.length} trades for the ${window} and none has a bullish or bearish sentiment. ${NO_FLOW_MEANING}`,
+      key: "flow",
+      label: "Flow (who is paying)",
+      tone: "alert",
+      value: `No signed flow in ${window}`,
     };
   const net = flow.bullishPremium - flow.bearishPremium;
   const fights =
     (regime === "positive" && flow.bias === "bearish") ||
     (regime === "negative" && flow.bias === "bullish");
+  const partial = input.flowPartial
+    ? ` · first page only, ${input.events.length} trades`
+    : "";
   return {
-    detail: `Bullish premium (calls bought, puts sold) minus bearish premium, ${window}. Follow the flow instead of fading into a GEX level; a level against strong flow can break.`,
+    detail: `Bullish premium (calls bought, puts sold) minus bearish premium, ${window}.${input.flowPartial ? " QuantData had more trades: totals cover its first page only." : ""} Follow the flow instead of fading into a GEX level; a level against strong flow can break.`,
     key: "flow",
     label: "Flow (who is paying)",
-    tone: fights ? "caution" : "neutral",
-    value: `${flow.bias === "balanced" ? "Balanced" : flow.bias === "bullish" ? "Bulls" : "Bears"} ${compactMoney(net)} net`,
+    tone: fights || input.flowPartial ? "caution" : "neutral",
+    value: `${flow.bias === "balanced" ? "Balanced" : flow.bias === "bullish" ? "Bulls" : "Bears"} ${compactMoney(net)} net${partial}`,
   };
 };
 
@@ -417,56 +553,81 @@ const DEALER_SIGN_FACTOR: GexContextFactor = {
 
 const REGIME_VALUES: Readonly<Record<GexContext["regime"], string>> = {
   negative: "Negative GEX, not a dump promise",
+  no_data: "Not computed: no GEX estimate",
   positive: "Positive GEX, not a range promise",
-  unknown: "Unknown",
+  zero: "Not computed: net GEX is 0",
 };
 
-const regimeFactor = (regime: GexContext["regime"]): GexContextFactor => ({
-  detail:
-    "Positive GEX does not guarantee a range and negative GEX does not guarantee a selloff. Either regime can trend; check flow, the other Greeks and IV first.",
-  key: "regime",
-  label: "Regime (estimate)",
-  tone: regime === "unknown" ? "alert" : "neutral",
-  value: REGIME_VALUES[regime],
-});
+// What a regime without a sign means; the regimes with a sign need no prefix.
+const REGIME_CAUSES: Readonly<Partial<Record<GexContext["regime"], string>>> = {
+  no_data:
+    "No net GEX: open interest, option-chain IV or the spot price was not received from QuantData (the exposure message names which). ",
+  zero: "Net GEX over the strikes within 50-150% of spot is exactly 0, so it has no sign. ",
+};
 
-const freshnessFactor = (
-  flow: GexContext["flow"],
-  now: Date
-): GexContextFactor => {
-  const minutes =
-    flow.newestTradeAt === null
-      ? null
-      : Math.max(
-          0,
-          Math.round((now.getTime() - Date.parse(flow.newestTradeAt)) / 60_000)
-        );
+const regimeFactor = (regime: GexContext["regime"]): GexContextFactor => {
+  const cause = REGIME_CAUSES[regime];
   return {
-    detail:
-      "Open interest is QuantData's previous-session snapshot (it updates overnight), so new positions from today are missing. Chain and OI are cached up to 5 min.",
-    key: "freshness",
-    label: "Freshness",
-    tone: "caution",
-    value: `OI prior session · ${minutes === null ? "no recent trades" : `newest trade ${minutes} min ago`}`,
+    detail: `${cause ?? ""}Positive GEX does not guarantee a range and negative GEX does not guarantee a selloff. Either regime can trend; check flow, the other Greeks and IV first.`,
+    key: "regime",
+    label: "Regime (estimate)",
+    tone: cause === undefined ? "neutral" : "alert",
+    value: REGIME_VALUES[regime],
   };
 };
 
-const shareText = (value: number | null): string =>
-  value === null ? "n/a" : percent(value);
+const freshnessFactor = (
+  flow: GexContext["flow"],
+  input: GexContextInput
+): GexContextFactor => {
+  const now = input.now.getTime();
+  const minutesAgo = (ms: number): number =>
+    Math.max(0, Math.round((now - ms) / 60_000));
+  const tradeMinutes =
+    flow.newestTradeAt === null
+      ? null
+      : minutesAgo(Date.parse(flow.newestTradeAt));
+  const fetched =
+    input.fetchedAt === null
+      ? "Chain and OI are cached up to 5 min."
+      : `Chain and OI fetched ${minutesAgo(input.fetchedAt)} min ago (cached up to 5 min).`;
+  return {
+    detail: `Open interest is QuantData's previous-session snapshot (it updates overnight), so new positions from today are missing. ${fetched}`,
+    key: "freshness",
+    label: "Freshness",
+    tone: "caution",
+    value: `OI prior session · ${flow.bias === "not_received" ? "flow not received" : tradeMinutes === null ? "no recent trades" : `newest trade ${tradeMinutes} min ago`}`,
+  };
+};
+
+// The flow share of the front expiries, or why there is none.
+const flowShareText = (
+  flow: GexContext["flow"],
+  input: GexContextInput
+): string => {
+  if (!input.flowOk)
+    return "Flow request failed, so there is no 0DTE or 7-day flow share.";
+  if (flow.zeroDteShare === null || flow.weekShare === null)
+    return `No flow premium in the ${input.flowHours} h window, so there is no 0DTE or 7-day flow share.`;
+  return `Flow share in the ${input.flowHours} h window${input.flowPartial ? " (first flow page only)" : ""}: ${percent(flow.zeroDteShare)} 0DTE, ${percent(flow.weekShare)} within 7 days.`;
+};
 
 const expiryFactor = (
   expiry: GexContext["expiry"],
   flow: GexContext["flow"],
-  flowHours: number
+  input: GexContextInput,
+  // An expiry of today closed already; prior-session OI still holds its contracts.
+  closedToday: boolean
 ): GexContextFactor => {
   const zeroDteToday = expiry.nextExpiryDte === 0;
   return {
-    detail: `OI is aggregated across all expiries, so the 0DTE vs monthly split of these levels is unknown. Levels from the front expiry roll off at its close. Flow share in the ${flowHours} h window: ${shareText(flow.zeroDteShare)} 0DTE, ${shareText(flow.weekShare)} within 7 days.`,
+    detail: `OI is aggregated across all expiries, so the 0DTE vs monthly split of these levels is not reported by the source. Levels from the front expiry roll off at its close. ${flowShareText(flow, input)}`,
     key: "expiryMix",
     label: "Expiry mix",
-    tone: zeroDteToday ? "caution" : "neutral",
-    value:
-      expiry.nextExpiry === null
+    tone: zeroDteToday || closedToday ? "caution" : "neutral",
+    value: closedToday
+      ? `Today's expiry closed; OI still counts it${expiry.nextExpiry === null ? "" : ` · next in ${expiry.nextExpiryDte}d`}`
+      : expiry.nextExpiry === null
         ? "No listed expiry"
         : zeroDteToday
           ? "0DTE today: levels roll off at close"
@@ -474,69 +635,112 @@ const expiryFactor = (
   };
 };
 
+// `cause` is why the three Greeks are null (they are null only together); it is shown
+// only for a null Greek.
 const greekFactors = (
   greeks: Greeks,
   session: MarketSession,
-  ivHigh: boolean
-): GexContextFactor[] => [
-  {
-    detail:
-      "Net delta of all open options in dollars, holders' side (calls +, puts -; same OI and IV as GEX). Positioning sets the delta dealers must hedge; GEX is only how fast it changes.",
-    key: "dex",
-    label: "Open-interest delta (DEX)",
-    tone: "neutral",
-    value: greeks.netDex === null ? "n/a" : compactMoney(greeks.netDex),
-  },
-  {
-    detail: `Estimated change of dealer delta per day as time passes; dealers hedge against it. Rule of thumb: charm acts most in the PM session and into expiry. Now: ${SESSION_LABELS[session]}.`,
-    key: "charm",
-    label: `Charm · ${SESSION_LABELS[session]}`,
-    tone:
-      session === "afternoon" && greeks.netCharm !== null
-        ? "caution"
-        : "neutral",
-    value:
-      greeks.netCharm === null
-        ? "n/a"
-        : `${compactMoney(greeks.netCharm)}/day, ${hedge(greeks.netCharm)}`,
-  },
-  {
-    detail:
-      "Estimated change of dealer delta if IV rises 1 point; dealers hedge against it (an IV drop reverses it). Vanna matters most when IV is elevated.",
-    key: "vanna",
-    label: "Vanna",
-    tone: ivHigh && greeks.netVanna !== null ? "caution" : "neutral",
-    value:
-      greeks.netVanna === null
-        ? "n/a"
-        : `${compactMoney(greeks.netVanna)} per IV pt, ${hedge(greeks.netVanna)}`,
-  },
-];
+  ivHigh: boolean,
+  cause: string
+): GexContextFactor[] => {
+  const missing = `Not computed: ${cause}`;
+  const detail = (value: number | null, text: string): string =>
+    value === null ? `${missing}. ${text}` : text;
+  return [
+    {
+      detail: detail(
+        greeks.netDex,
+        "Net delta of open options in dollars, holders' side (calls +, puts -; same OI, IV and strikes within 50-150% of spot as GEX). Positioning sets the delta dealers must hedge; GEX is only how fast it changes."
+      ),
+      key: "dex",
+      label: "Open-interest delta (DEX)",
+      tone: "neutral",
+      value: greeks.netDex === null ? missing : compactMoney(greeks.netDex),
+    },
+    {
+      detail: detail(
+        greeks.netCharm,
+        `Estimated change of dealer delta per day as time passes; dealers hedge against it. Rule of thumb: charm acts most in the PM session and into expiry. Now: ${SESSION_LABELS[session]}.`
+      ),
+      key: "charm",
+      label: `Charm · ${SESSION_LABELS[session]}`,
+      tone:
+        session === "afternoon" && greeks.netCharm !== null
+          ? "caution"
+          : "neutral",
+      value:
+        greeks.netCharm === null
+          ? missing
+          : greeks.netCharm === 0
+            ? `${compactMoney(0)}/day, flat`
+            : `${compactMoney(greeks.netCharm)}/day as time passes: ${hedgeSide(greeks.netCharm)}`,
+    },
+    {
+      detail: detail(
+        greeks.netVanna,
+        "Estimated change of dealer delta if IV rises 1 point; dealers hedge against it, and an IV drop reverses the hedge. Vanna matters most when IV is elevated."
+      ),
+      key: "vanna",
+      label: "Vanna",
+      tone: ivHigh && greeks.netVanna !== null ? "caution" : "neutral",
+      value:
+        greeks.netVanna === null
+          ? missing
+          : greeks.netVanna === 0
+            ? `${compactMoney(0)} per IV pt, flat`
+            : `${compactMoney(greeks.netVanna)} per IV pt · IV up: ${hedgeSide(greeks.netVanna)}, IV down: ${hedgeSide(-greeks.netVanna)}`,
+    },
+  ];
+};
 
-const IV_REGIME_LABELS: Readonly<Record<IvContext["regime"], string>> = {
+const IV_REGIME_LABELS: Readonly<
+  Record<Exclude<IvContext["regime"], "no_term_data">, string>
+> = {
   contango: "Contango",
   flat: "Flat",
   inverted: "Inverted",
-  unknown: "Unknown",
 };
 
-const ivFactor = (iv: IvContext): GexContextFactor => ({
-  detail:
-    "Front ATM IV vs the first expiry 25+ days out. Inverted (front above back) means stress and a larger vanna effect. Historical IV rank is not in this feed.",
-  key: "ivRegime",
-  label: "IV regime",
-  tone:
-    iv.regime === "inverted"
-      ? "caution"
-      : iv.regime === "unknown"
-        ? "alert"
-        : "neutral",
-  // ivContext sets both IVs exactly when the regime is known.
-  value:
-    iv.frontIv === null || iv.backIv === null
-      ? IV_REGIME_LABELS.unknown
-      : `${IV_REGIME_LABELS[iv.regime]} ${percent(iv.frontIv)} vs ${percent(iv.backIv)}`,
-});
+const IV_DETAIL =
+  "Front ATM IV vs the first expiry 25+ days out. Inverted (front above back) means stress and a larger vanna effect. Historical IV rank is not in this feed.";
+
+// `term` is the term that `iv` was built from (ivContext): it says why there is no pair.
+const ivFactor = (iv: IvContext, term: IvTerm): GexContextFactor => {
+  const front = frontPoint(term);
+  if (front === null)
+    return {
+      detail: `Front and back expiry IV are missing: no expiry 1 or more days out has an ATM IV in the QuantData chain. ${IV_DETAIL}`,
+      key: "ivRegime",
+      label: "IV regime",
+      tone: "alert",
+      value: "Not computed: no front expiry IV",
+    };
+  // ivContext sets both IVs exactly when the regime has term data. Without it the back
+  // expiry it selected is the front expiry itself, for one of two reasons.
+  if (iv.backIv === null || iv.regime === "no_term_data")
+    return front.dte >= IV_BACK_MIN_DTE
+      ? {
+          detail: `No separate back expiry: the front expiry (${front.dte} days out, ATM IV ${percent(front.atmIv)}) is also the first one ${IV_BACK_MIN_DTE}+ days out. ${IV_DETAIL}`,
+          key: "ivRegime",
+          label: "IV regime",
+          tone: "alert",
+          value: `Not computed: front is the first expiry ${IV_BACK_MIN_DTE}+ days out`,
+        }
+      : {
+          detail: `No back expiry: the front expiry (ATM IV ${percent(front.atmIv)}) is the last one with an ATM IV in the QuantData chain. ${IV_DETAIL}`,
+          key: "ivRegime",
+          label: "IV regime",
+          tone: "alert",
+          value: "Not computed: no expiry after the front",
+        };
+  return {
+    detail: IV_DETAIL,
+    key: "ivRegime",
+    label: "IV regime",
+    tone: iv.regime === "inverted" ? "caution" : "neutral",
+    value: `${IV_REGIME_LABELS[iv.regime]} ${percent(front.atmIv)} vs ${percent(iv.backIv)}`,
+  };
+};
 
 const eventsFactor = (expiry: GexContext["expiry"]): GexContextFactor => ({
   detail:
@@ -552,40 +756,56 @@ const eventsFactor = (expiry: GexContext["expiry"]): GexContextFactor => ({
 
 const buildFactors = (
   parts: FactorParts,
-  input: GexContextInput
+  input: GexContextInput,
+  closedToday: boolean,
+  greeksCause: string
 ): GexContextFactor[] =>
   [
     DEALER_SIGN_FACTOR,
     regimeFactor(parts.regime),
-    freshnessFactor(parts.flow, input.now),
-    expiryFactor(parts.expiry, parts.flow, input.flowHours),
+    freshnessFactor(parts.flow, input),
+    expiryFactor(parts.expiry, parts.flow, input, closedToday),
     levelFactor(parts.levels),
     flowFactor(parts.flow, parts.regime, input),
     ...greekFactors(
       parts.greeks,
       parts.session,
-      parts.iv.regime === "inverted"
+      parts.iv.regime === "inverted",
+      greeksCause
     ),
-    ivFactor(parts.iv),
+    ivFactor(parts.iv, input.term),
     eventsFactor(parts.expiry),
   ].map((factor) => ({ ...factor, value: factor.value.slice(0, 80) }));
 
 export const buildGexContext = (input: GexContextInput): GexContext => {
   const today = newYorkDate(input.now);
-  const { levels, greeks } = dealerContext(input, today);
-  const total = input.exposure.totalGex;
-  // Exactly zero (no imbalance or no GEX at all) has no sign to report.
+  const { levels, greeks, greeksCause, profile } = dealerContext(input, today);
+  const total = input.totalGex;
+  // Exactly zero has no sign to report; it is a state of its own, not a missing estimate.
   const regime =
-    total === null || total === 0
-      ? "unknown"
-      : total > 0
-        ? "positive"
-        : "negative";
-  const nextExpiry =
-    [...new Set(input.chain.map((row) => row.expiry))]
-      .filter((expiry) => expiry >= today)
-      .sort()[0] ?? null;
-  const opex = nextMonthlyOpex(today);
+    total === null
+      ? "no_data"
+      : total === 0
+        ? "zero"
+        : total > 0
+          ? "positive"
+          : "negative";
+  // An expiry counts until its NYSE close (13:00 New York on an early-close day), not until
+  // the end of its date. A date without a session falls back to 16:00 New York.
+  const open = (expiry: string): boolean =>
+    (nyseSession(Date.parse(`${expiry}T00:00:00Z`) / DAY_MS)?.close.getTime() ??
+      expiryCloseMs(expiry)) > input.now.getTime();
+  const expiries = [...new Set(input.chain.map((row) => row.expiry))];
+  const nextExpiry = expiries.filter(open).sort()[0] ?? null;
+  const closedToday = expiries.includes(today) && !open(today);
+  const thisOpex = nextMonthlyOpex(today);
+  const opex = open(thisOpex)
+    ? thisOpex
+    : nextMonthlyOpex(
+        new Date(Date.parse(`${today}T00:00:00Z`) + DAY_MS)
+          .toISOString()
+          .slice(0, 10)
+      );
   const parts: FactorParts = {
     expiry: {
       monthlyOpexDays: daysUntil(opex, today),
@@ -593,7 +813,9 @@ export const buildGexContext = (input: GexContextInput): GexContext => {
       nextExpiryDte: nextExpiry === null ? null : daysUntil(nextExpiry, today),
       nextMonthlyOpex: opex,
     },
-    flow: flowContext(input.flowOk ? input.events : [], today),
+    flow: input.flowOk
+      ? flowContext(input.events, today)
+      : { ...flowContext([], today), bias: "not_received" },
     greeks,
     iv: ivContext(input.term),
     levels,
@@ -603,6 +825,8 @@ export const buildGexContext = (input: GexContextInput): GexContext => {
   return {
     ...parts,
     dealerSignAssumption: "dealers long calls, short puts",
-    factors: buildFactors(parts, input),
+    // The cause is read only for a null Greek, and dealerContext sets it for each of them.
+    factors: buildFactors(parts, input, closedToday, greeksCause ?? ""),
+    profile,
   };
 };

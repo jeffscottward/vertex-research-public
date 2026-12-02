@@ -27,6 +27,11 @@ import {
 import { VertexReadError } from "../../components/research/vertex-client.ts";
 import type { AuditProjection, ExperienceScope } from "./ports.ts";
 import {
+  brokerHandshakeLabel,
+  gatewayInfrastructureLabel,
+  gatewayRecoveryLabel,
+} from "./status-labels.ts";
+import {
   ExperienceFrame,
   ResourcePanel,
   ScopeLabel,
@@ -56,10 +61,10 @@ export const gatewayReadiness = (status: BrokerRecoveryStatus): string => {
   const ready = status.reasonCodes.includes("read-only-ready");
   const notReady = status.reasonCodes.includes("read-only-not-ready");
   if (ready && notReady)
-    return "Unknown — conflicting source readiness reason codes";
+    return `Readiness conflict — source sent both ready and not-ready codes at ${status.observedAt} · treated as not ready`;
   if (notReady) return "Not ready for read-only observation — source reported";
   if (ready) return "Read-only ready — source reported, not trading permission";
-  return "Unknown — no explicit read-only readiness reason code";
+  return `Readiness not reported — source sent no read-only readiness code at ${status.observedAt} · treated as not ready`;
 };
 
 export const GatewayObservation = ({
@@ -69,7 +74,9 @@ export const GatewayObservation = ({
 }) => (
   <article className="vx-artifact" aria-label="Gateway observation">
     <header className="vx-artifact-heading">
-      <p className="vx-eyebrow">Source observation / {status.environment}</p>
+      <p className="font-medium text-muted-foreground text-sm">
+        Source observation / {status.environment}
+      </p>
       <h2>{status.gatewayId}</h2>
       <p className="text-muted-foreground text-sm leading-relaxed">
         The source observed this status at{" "}
@@ -90,9 +97,9 @@ export const GatewayObservation = ({
           `${status.gatewayId} / ${status.environment}`,
         ],
         ["Source observed at", status.observedAt],
-        ["Infrastructure", status.infrastructure],
-        ["Broker handshake", status.brokerHandshake],
-        ["Recovery", status.recovery],
+        ["Infrastructure", gatewayInfrastructureLabel(status.infrastructure)],
+        ["Broker handshake", brokerHandshakeLabel(status.brokerHandshake)],
+        ["Recovery", gatewayRecoveryLabel(status.recovery)],
         ["Read-only readiness", gatewayReadiness(status)],
         ["Trading", "disabled"],
         ["Reason codes (source)", status.reasonCodes.join(", ")],
@@ -115,7 +122,9 @@ const HumanConnectionSteps = () => (
     className="vx-boundary rounded-xl border border-border bg-card px-5 pt-4 pb-5 text-card-foreground [&>:first-child]:mt-0 [:not(.grid,.flex)>&+&]:mt-6"
     aria-labelledby="connection-human-steps"
   >
-    <p className="vx-eyebrow">Required human actions</p>
+    <p className="font-medium text-muted-foreground text-sm">
+      Required human actions
+    </p>
     <h2 id="connection-human-steps">
       Verify the connection in a trusted console
     </h2>
@@ -200,10 +209,23 @@ const ConnectionsContent = () => {
     if (first === undefined || selected !== null) return;
     return choose(first);
   });
+  // The gateway list answers 503 "not-configured" when the deployment has no
+  // gateway list (key `gateway`, with `policy`, of VERTEX_RUNTIME_CONFIG). Only
+  // the operator can change that, so the page shows one plain line and no Retry.
   return (
     <>
       {list.state.type === "idle" ? (
         <ReadNotice title="Loading broker gateways" loading />
+      ) : list.state.type === "error" &&
+        list.state.failure.kind === "server-not-configured" ? (
+        <p
+          className="text-muted-foreground text-sm leading-relaxed"
+          data-connections-state="not-configured"
+          role="status"
+        >
+          Connections are not configured on this server. Ask the operator to
+          configure the broker gateways.
+        </p>
       ) : (
         <ResourcePanel
           state={list.state}
@@ -213,11 +235,14 @@ const ConnectionsContent = () => {
           {(rows) =>
             rows.length === 0 ? (
               <ReadNotice title="No broker gateways to show">
-                This page lists each broker gateway you may observe. None is
-                visible to this account right now: the server has no gateway
-                binding, you hold no read grant for its account scope, or the
-                grant check is unavailable. Gateways appear here without any
-                typing once a binding and a grant exist.
+                This page lists each broker gateway you may observe. The server
+                returned none for this account. One of two causes applies: no
+                gateway is bound on the server, or you hold no read grant for
+                the account scope of a bound gateway. The server does not say
+                which, because a gateway without a grant stays hidden. A failed
+                grant check shows an error here, not this empty list. Ask the
+                operator for a binding or a read grant; gateways then appear
+                here without any typing.
               </ReadNotice>
             ) : (
               <section

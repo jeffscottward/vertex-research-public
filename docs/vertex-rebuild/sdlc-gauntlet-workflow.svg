@@ -1,0 +1,234 @@
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  viewBox="0 0 1200 760"
+  width="1200"
+  height="760"
+  role="img"
+  aria-labelledby="title desc"
+  font-family="Manrope, 'Public Sans', sans-serif"
+>
+  <title id="title">Vertex role-based SDLC and pre-merge gauntlet</title>
+  <desc id="desc">
+    Roles hand artifacts from plan to merge. Four gates stand before a merge:
+    local pre-push, hosted CI lanes, a fresh-context review of the exact head,
+    and the merge script. Owner decisions stay outside the agent flow.
+  </desc>
+  <defs>
+    <marker
+      id="arrow"
+      viewBox="0 0 10 10"
+      refX="9"
+      refY="5"
+      markerWidth="7"
+      markerHeight="7"
+      orient="auto-start-reverse"
+    >
+      <path d="M0,0 L10,5 L0,10 z" fill="#c9a227" />
+    </marker>
+    <marker
+      id="arrowGray"
+      viewBox="0 0 10 10"
+      refX="9"
+      refY="5"
+      markerWidth="7"
+      markerHeight="7"
+      orient="auto-start-reverse"
+    >
+      <path d="M0,0 L10,5 L0,10 z" fill="#8b949e" />
+    </marker>
+    <style>
+    .bg {
+      fill: #0d1117;
+    }
+    .lane {
+      fill: #161b22;
+      stroke: #30363d;
+      stroke-width: 1.5;
+    }
+    .role {
+      fill: #1c2128;
+      stroke: #c9a227;
+      stroke-width: 2;
+    }
+    .review {
+      fill: #1c2128;
+      stroke: #8b949e;
+      stroke-width: 2;
+      stroke-dasharray: 6 4;
+    }
+    .gate {
+      fill: #2a2312;
+      stroke: #c9a227;
+      stroke-width: 2.5;
+    }
+    .owner {
+      fill: #2b1418;
+      stroke: #f85149;
+      stroke-width: 2;
+    }
+    .ship {
+      fill: #12261b;
+      stroke: #3fb950;
+      stroke-width: 2;
+    }
+    .h {
+      fill: #f0f6fc;
+      font-size: 17px;
+      font-weight: 700;
+    }
+    .t {
+      fill: #c9d1d9;
+      font-size: 13px;
+    }
+    .s {
+      fill: #8b949e;
+      font-size: 12px;
+    }
+    .lbl {
+      fill: #c9a227;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .lane-h {
+      fill: #c9a227;
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: 1.5px;
+    }
+    .flow {
+      stroke: #c9a227;
+      stroke-width: 2.2;
+      fill: none;
+      marker-end: url(#arrow);
+    }
+    .flow-gray {
+      stroke: #8b949e;
+      stroke-width: 1.8;
+      fill: none;
+      stroke-dasharray: 5 4;
+      marker-end: url(#arrowGray);
+    }
+    </style>
+  </defs>
+  <rect class="bg" width="1200" height="760" />
+  <text x="40" y="44" fill="#f0f6fc" font-size="24" font-weight="800">
+    Role-based SDLC → pre-merge gauntlet
+  </text>
+  <text x="40" y="70" class="s">
+    Each role hands the next an artifact. Nothing merges until all four gates
+    pass on the exact head commit.
+  </text>
+
+  <!-- Lane 1: build -->
+  <rect class="lane" x="24" y="92" width="1152" height="250" rx="14" />
+  <text x="44" y="120" class="lane-h">
+    1 · BUILD (ROLES IN .agents/skills/)
+  </text>
+
+  <rect class="role" x="44" y="146" width="150" height="76" rx="12" />
+  <text x="62" y="176" class="h">pm</text>
+  <text x="62" y="200" class="s">plan + acceptance</text>
+
+  <rect class="role" x="244" y="146" width="160" height="76" rx="12" />
+  <text x="262" y="176" class="h">architect</text>
+  <text x="262" y="200" class="s">contract · port · ADR</text>
+
+  <rect class="role" x="456" y="134" width="160" height="56" rx="12" />
+  <text x="474" y="168" class="h">backend</text>
+  <rect class="role" x="456" y="198" width="160" height="56" rx="12" />
+  <text x="474" y="232" class="h">frontend</text>
+
+  <rect class="role" x="670" y="146" width="160" height="76" rx="12" />
+  <text x="688" y="176" class="h">janitor</text>
+  <text x="688" y="200" class="s">structure only, own PR</text>
+
+  <rect class="role" x="884" y="146" width="140" height="76" rx="12" />
+  <text x="902" y="176" class="h">qa</text>
+  <text x="902" y="200" class="s">failing test first</text>
+
+  <rect class="review" x="456" y="272" width="200" height="54" rx="12" />
+  <text x="474" y="304" class="t">security (auth, secrets)</text>
+  <rect class="review" x="676" y="272" width="200" height="54" rx="12" />
+  <text x="694" y="304" class="t">scalability (DB, Worker)</text>
+
+  <path class="flow" d="M194,184 L240,184" />
+  <path class="flow" d="M404,172 L452,162" />
+  <path class="flow" d="M404,196 L452,226" />
+  <path class="flow" d="M616,162 L666,178" />
+  <path class="flow" d="M616,226 L666,196" />
+  <path class="flow" d="M830,184 L880,184" />
+  <path class="flow-gray" d="M876,290 C960,290 960,240 954,226" />
+  <text x="1040" y="176" class="lbl">code +</text>
+  <text x="1040" y="194" class="lbl">tests +</text>
+  <text x="1040" y="212" class="lbl">docs</text>
+
+  <!-- Lane 2: gauntlet -->
+  <rect class="lane" x="24" y="360" width="1152" height="232" rx="14" />
+  <text x="1156" y="388" class="lane-h" text-anchor="end">
+    2 · PRE-MERGE GAUNTLET (ALL ON THE EXACT HEAD)
+  </text>
+
+  <rect class="gate" x="44" y="410" width="250" height="160" rx="12" />
+  <text x="62" y="440" class="h">① verify:prepush</text>
+  <text x="62" y="466" class="t">format · lint (Biome, Rust)</text>
+  <text x="62" y="486" class="t">typecheck (TypeScript 7, Go)</text>
+  <text x="62" y="506" class="t">docs · OpenAPI · auth schema</text>
+  <text x="62" y="526" class="t">unit · contract · operations</text>
+  <text x="62" y="552" class="s">git push hook; never --no-verify</text>
+
+  <rect class="gate" x="322" y="410" width="270" height="160" rx="12" />
+  <text x="340" y="440" class="h">② hosted CI → ci-gate</text>
+  <text x="340" y="466" class="t">core lane (+ Python, Rust tests)</text>
+  <text x="340" y="486" class="t">14–16 coverage shards → merge</text>
+  <text x="340" y="506" class="t">100% rule + per-file ratchet</text>
+  <text x="340" y="526" class="t">integration · browser · Merge cond.</text>
+  <text x="340" y="552" class="s">GitHub-hosted runners only</text>
+
+  <rect class="gate" x="620" y="410" width="260" height="160" rx="12" />
+  <text x="638" y="440" class="h">③ fresh-context review</text>
+  <text x="638" y="466" class="t">full diff at the head SHA</text>
+  <text x="638" y="486" class="t">every finding fixed or answered</text>
+  <text x="638" y="506" class="t">≤ 3 rounds, then rethink</text>
+  <text x="638" y="526" class="t">"Agent review: &lt;SHA&gt;" in PR</text>
+  <text x="638" y="552" class="s">author never self-reviews</text>
+
+  <rect class="gate" x="908" y="410" width="250" height="160" rx="12" />
+  <text x="926" y="440" class="h">④ scripts/merge-pr</text>
+  <text x="926" y="466" class="t">claims the base branch</text>
+  <text x="926" y="486" class="t">waits for checks on head</text>
+  <text x="926" y="506" class="t">merge commit pinned to head</text>
+  <text x="926" y="526" class="t">merge tree == PR head tree</text>
+  <text x="926" y="552" class="s">never plain gh pr merge</text>
+
+  <path class="flow" d="M1100,222 L1100,351 L169,351 L169,404" />
+  <path class="flow" d="M294,490 L318,490" />
+  <path class="flow" d="M592,490 L616,490" />
+  <path class="flow" d="M880,490 L904,490" />
+
+  <!-- Lane 3: ship + owner -->
+  <rect class="lane" x="24" y="610" width="760" height="130" rx="14" />
+  <text x="44" y="638" class="lane-h">3 · RELEASE</text>
+  <rect class="ship" x="44" y="654" width="330" height="70" rx="12" />
+  <text x="62" y="684" class="h">release: exact-SHA full CI</text>
+  <text x="62" y="706" class="s">
+    head_sha == deploy SHA, browser_tests: on
+  </text>
+  <rect class="ship" x="420" y="654" width="340" height="70" rx="12" />
+  <text x="438" y="684" class="h">deploy:web · verify live</text>
+  <text x="438" y="706" class="s">
+    restart-when-idle.sh for vertex-web only
+  </text>
+  <path class="flow" d="M374,689 L416,689" />
+  <path class="flow" d="M1032,570 L1032,601 L209,601 L209,648" />
+
+  <rect class="owner" x="808" y="610" width="368" height="130" rx="14" />
+  <text x="828" y="640" class="h">owner decides, never an agent</text>
+  <text x="828" y="664" class="t">
+    arming · live orders · risk caps and gates
+  </text>
+  <text x="828" y="684" class="t">live trading units · engine deploys</text>
+  <text x="828" y="704" class="t">money movement · security and access</text>
+  <text x="828" y="726" class="s">
+    PR body links the decision ("Owner decision:")
+  </text>
+</svg>

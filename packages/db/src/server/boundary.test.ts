@@ -164,8 +164,25 @@ describe("Drizzle CLI connection configuration", () => {
       "postgresql://example:fixture@aws-us-east-1.horizon.psdb.cloud:6432/example?sslmode=verify-full&sslrootcert=system&application_name=fixture";
     const normalized =
       "postgresql://example:fixture@aws-us-east-1.horizon.psdb.cloud:6432/example?sslmode=verify-full&application_name=fixture";
-    const result = spawnSync(
+    // A version manager picks Bun from the working directory. Resolve the
+    // binary inside the repository, where the pin applies, and start that
+    // exact binary in the fixture directory, which has no pin of its own.
+    const pinnedBun = spawnSync(
       "bun",
+      ["--no-env-file", "--print", "process.execPath"],
+      {
+        cwd: packageDirectory,
+        encoding: "utf8",
+        env: { PATH: process.env["PATH"] },
+        timeout: 30_000,
+      }
+    );
+    expect({ status: pinnedBun.status, stderr: pinnedBun.stderr }).toEqual({
+      status: 0,
+      stderr: "",
+    });
+    const result = spawnSync(
+      pinnedBun.stdout.trim(),
       [
         "--no-env-file",
         "--eval",

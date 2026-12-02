@@ -23,7 +23,7 @@ Role rules, enforced by `ALLOWED_BRICK_DEPENDENCIES` in `scripts/docs/docs.ts`:
 
 Other boundary rules:
 
-- Server-only code sits behind a `./server` or `./server/<name>` export. Its `browser` condition resolves to an `unsupported` stub that throws, so a server module cannot be bundled into client code by accident.
+- Server-only code sits behind a `./server` or `./server/<name>` export. Its `browser` condition resolves to an `unsupported` stub that throws, so a server module cannot be bundled into client code by accident. In `apps/web/src/components/**`, Biome also fails an import of `@darkfactory/api/server`, `@darkfactory/db/server`, any `@darkfactory/*/server/<name>` subpath or a relative `packages/*/src/server` path (`style/noRestrictedImports` in `biome.jsonc`, tested by `scripts/ci/lint-boundary.test.ts`). UI components reach orders and risk only through API routes.
 - Vendor SDKs are imported only in adapter files (`resend` in `packages/email/src/server/`, OpenTelemetry exporters in `packages/observability/src/server/otel.ts`); `pg` only in `packages/db` and `packages/testkit`. PostHog and Groq adapters call their HTTP APIs with an injectable `fetch`.
 
 ## Request flow
@@ -93,22 +93,36 @@ flowchart LR
 
 ## CI lanes
 
-`ci.yml` runs on `pull_request`, on `workflow_dispatch` and on every push to the live branch. A docs-only change or a draft pull request gets the light lane (core only); `scripts/ci/ci-changes.sh` decides. Each lane runs one root script, `bun run verify:<lane>`, and only the browser lane builds. Branch protection on `main` requires the four lane checks plus `Analyze (actions)`, `Analyze (javascript-typescript)`, `CodeQL` and `Dependency Review` ([docs/deploy.md](docs/deploy.md#branch-protection)).
+`.github/workflows/ci.yml` runs on pull requests (`opened`, `synchronize`, `reopened`, and `ready_for_review`), pushes to `vertex/rebuild-darkfactory-20260921`, the daily schedule (07:23 UTC), and manual dispatch. `scripts/ci/ci-changes.sh` always selects core. Docs-only changes and pull requests that GitHub confirms are still drafts when lanes are planned can use core-only. Code changes on pushes or non-draft pull requests select the full lane; nightly and manual runs always select full. Failed, unknown, or empty changed-file discovery defaults to code/full verification unless GitHub confirms the pull request remains a draft. If GitHub cannot confirm draft status, the planner treats the run as non-draft.
+
+Full runs select coverage and integration; the browser lane joins when `BROWSER_TESTS` is `on` or manual input `browser_tests` is `on`. Coverage uses baseline shards plus conditional `acceptance` and `debate-five-turn` shards. The four root scripts are `verify:core`, `verify:coverage`, `verify:integration`, and `verify:browser`; only the browser script builds.
+
+GitHub starts the scheduled run late. From 2026-11-15 to 2026-11-28 GitHub started one scheduled run on each of the 14 days, 7.5 to 11.9 hours after 07:23 UTC (14:50 to 19:19 UTC). The agent review of 2026-11-29 (card `vertex-nightly-start-from-rig-review`) keeps the GitHub schedule. A merge or a deploy does not wait for this run: each code push to the live branch starts a full-lane run (a newer push can replace a run that is still queued), and a deploy needs its own exact-SHA run. The scheduled run adds one full run each day that includes the `acceptance` and `debate-five-turn` shards. It uses the hosted runners during the day (09:50 to 14:19 EST): on 6 of the 14 days the longest wait of one of its jobs for a runner was 1.6 to 6.9 minutes, and on the other 8 days at most 7 seconds. An earlier cron time does not make the start exact, because the delay changes from day to day. A start by a timer outside GitHub needs a stored token with write access to Actions. A monitor outside this repository alerts when no scheduled run starts for 36 hours. Review this decision again when that alert fires.
+
+Live branch protection on `vertex/rebuild-darkfactory-20260921` requires strict `ci-gate` as its only status check, with no branch rulesets (verified 2026-11-21; see [docs/deploy.md](docs/deploy.md#branch-protection), which keeps the upstream DarkFactory `main` eight-check template separate). Inspect effective rules before each merge.
 
 ```mermaid
 flowchart TB
-  trigger["PR or manual dispatch"] --> matrix
+  trigger["PR events<br/>push to live branch<br/>nightly 07:23 UTC<br/>manual dispatch"] --> planner
+  planner["ci-changes.sh<br/>core always; docs/confirmed-draft PRs can be core-only;<br/>code push/non-draft PR, nightly, manual = full;<br/>unknown/empty paths = full unless draft confirmed"]
+  planner --> core
+  planner -- "full lane" --> cov
+  planner -- "full lane" --> integ
+  planner -- "full lane + BROWSER_TESTS=on or manual browser_tests=on" --> browser
   subgraph matrix["ci.yml matrix (fail-fast off)"]
     core["Verification (core)<br/>format, lint, generated artifacts, typecheck, docs"]
-    cov["Verification (coverage)<br/>unit + contract + operations + e2e helpers, 100% gate (legacy ratchet)"]
+    cov["Verification (coverage)<br/>baseline shards + conditional acceptance/debate-five-turn<br/>merged 100% gate (legacy ratchet)"]
     integ["Verification (integration)<br/>Vitest against Postgres"]
-    browser["Verification (browser)<br/>Playwright e2e + a11y projects"]
+    browser["Verification (browser)<br/>Playwright e2e + a11y projects<br/>included only when enabled"]
   end
   pg[("Postgres (Docker Compose)")]
   integ -.-> pg
   browser -.-> pg
-  matrix --> green{"all 4 green?"}
-  green -- yes --> merge["mergeable"]
+  core --> green{"all selected verification lanes pass?"}
+  cov --> green
+  integ --> green
+  browser --> green
+  green -- yes --> merge["CI verification passed<br/>merge still requires effective live rules<br/>Vertex ci-gate (checked 2026-11-21)"]
   green -- no --> fix["fix and push"]
 
   scanTrigger["PR or push to main, schedule"] --> security
@@ -128,7 +142,7 @@ flowchart TB
   class fix bad
 ```
 
-CodeQL runs on PRs to `main`, pushes to `main` and weekly. Dependency Review runs on PRs to `main`. Scorecard runs on pushes to `main`, weekly and on branch-protection changes. None of them run on manual dispatch.
+CodeQL runs on PRs and pushes to `main` and `vertex/rebuild-darkfactory-20260921`, plus weekly. Dependency Review runs on PRs to both branches. Scorecard runs on pushes to both branches, weekly, and when branch-protection rules change. None of these workflows run on manual dispatch.
 
 ## Why it is wired this way
 
@@ -136,10 +150,11 @@ CodeQL runs on PRs to `main`, pushes to `main` and weekly. Dependency Review run
 - **Headless data, separate presentation.** Contracts, services and state machines (`packages/state`) are UI-free, and `packages/ui` declares no workspace dependencies, so its components only render props. A page loads data through a contract, a view-model maps the output to plain, pre-formatted props, and a component renders only that model. The IBKR monitor is the reference: `portfolioMonitor.snapshot` is loaded by `apps/web/src/components/portal/portfolio-monitor-client.ts`, `apps/web/src/components/portal/portfolio-monitor-model.ts` turns it into formatted values, tones and a health state (unit-tested without a DOM), and `portfolio-monitor.tsx` renders the result. You can restyle UI without touching data and reuse one contract from pages and external OpenAPI clients.
 - **Ports keep vendors replaceable.** Services depend on interfaces such as `EmailPort` and `AnalyticsPort`, and the app chooses the adapter from env. Swapping a provider changes an adapter, a registry entry and its env keys; features do not change ([docs/capabilities.md](docs/capabilities.md)).
 - **One request scope.** One factory gives every database-backed handler the same lifecycle, capacity-error mapping and request id, instead of each handler assembling env, database, email and auth itself and drifting.
-- **One connection cap, plus Hyperdrive.** A Worker opens one `pg` client per request. `REQUEST_DATABASE_POOL_MAX_CONNECTIONS` in `packages/db/src/server/client.ts` caps concurrent clients per isolate and fails fast with a 503. `openRequestScope` hands each connection's lifetime (connect to close) to the host scheduler (`waitUntil` on Workers), so a client-canceled request keeps running and releases its slot when the connection closes within the 30 s `waitUntil` limit. Hyperdrive, when enabled, pools connections at the edge without changing that code path.
+- **One connection cap, plus Hyperdrive.** A Worker opens one `pg` client per request. `REQUEST_DATABASE_POOL_MAX_CONNECTIONS` (admission in `packages/db/src/server/request-slots.ts`) caps concurrent clients per isolate and fails fast with a 503. `openRequestScope` hands each connection's lifetime (connect to close) to the host scheduler (`waitUntil` on Workers), so a client-canceled request keeps running and releases its slot when the connection closes (on Cloudflare within the 30 s `waitUntil` limit; `workerd` as run on QuantVPS does not cut it off). A request holds its slot at most `REQUEST_DATABASE_SLOT_MAX_AGE_MILLISECONDS` (7 min): then it ends its own client, and a slot whose request context is gone is taken back by the next request. Each case emits `request-database.slot-reclaimed` through the reporting request's diagnostic sink (every web request scope has one; the semantic-layer reader has none yet). Hyperdrive, when enabled, pools connections at the edge without changing that code path.
+- **Share plain data across requests.** The isolate is shared by all requests, and in `workerd` a promise that one request started can stay pending for good when that request's context ends. Share settled data (as `packages/api/src/server/basket-history.ts`). When an in-flight promise is shared to avoid duplicate upstream work, other requests await it only through `packages/api/src/server/bounded-wait.ts#waitAtMost`, with a deadline from a timer of the waiting request ([design](docs/vertex-rebuild/designs/vertex-web-request-slot-leak-cancel/plan.md)).
 - **Fail closed.** `parseServerEnv` rejects invalid or unsafe production config (local hosts, missing TLS, development secrets, preview email) before a request is served. Unsupported platforms and missing bindings throw instead of degrading silently.
 - **The agent plane is optional.** Its schema, repository and runtime live in `packages/jobs` and `packages/operator`. The product builds, tests and deploys without them.
-- **Gates prove behavior, not bytes.** The 100% coverage gate (with the ADR-016 legacy ratchet) plus an invariant on the measured file set replaces committed coverage totals. Generated docs are derived from source and checked, not hand-maintained. PR "done" means the eight required checks are green; exact-SHA proof is only required when shipping.
+- **Gates prove behavior, not bytes.** The 100% coverage gate (with the ADR-016 legacy ratchet) plus an invariant on the measured file set replaces committed coverage totals. Generated docs are derived from source and checked, not hand-maintained. PR completion requires every effective required check for the target repository and branch. Vertex's protected branch required strict `ci-gate` as checked 2026-11-21 ([docs/deploy.md](docs/deploy.md#branch-protection)). Exact-SHA proof is only required when shipping.
 
 ## Decisions
 
@@ -155,9 +170,11 @@ CodeQL runs on PRs to `main`, pushes to `main` and weekly. Dependency Review run
 | ADR-008 | `capabilities.yaml` is validated by one Zod loader (`packages/config/src/server/capabilities-loader.ts`) whose provider enums come from the adapter registries. `doctor` derives its probes from it. | One parser; the manifest cannot name code that does not exist. |
 | ADR-009 | The operator plane is an opt-in brick. Workflow schema and repository live in `packages/jobs`; migrations 0005–0007 stay frozen in the product chain; new workflow DDL goes to `packages/jobs/migrations`. | Keeps agent tooling out of the product without destructive migrations. |
 | ADR-010 | Packages without consumers are deleted; `ai` is the reference capability brick. | No dead bricks. |
-| ADR-011 | CI runs 4 lanes on PRs and manual dispatch only; branch protection requires them plus the CodeQL and Dependency Review checks; security workflows use job-level guards; exact-SHA evidence only for release and deploy. | Removes duplicate runs and endless re-verification. |
+| ADR-011 | CI runs on PR lifecycle events, pushes to the live Vertex branch, a nightly schedule, and manual dispatch. The planner always runs core; docs-only and pull requests confirmed to remain draft can be core-only; code pushes, non-draft code PRs, nightly, and manual runs select full. Failed, unknown, or empty path discovery defaults to code/full unless the PR is confirmed draft; unconfirmed draft status is treated as non-draft. Four verification lanes are core, coverage, integration, and conditional browser; coverage has baseline shards plus conditional acceptance/debate-five-turn shards. Vertex branch protection required strict `ci-gate` as of 2026-11-21; inspect live rules before merge. Exact-SHA evidence is required for release and deploy. | Runs current verification for pushes and scheduled maintenance while keeping lane selection explicit. |
 | ADR-012 | Coverage: 100% thresholds plus a measured-file-set invariant; no committed totals. | Guards the denominator without a file that churns on every commit. |
 | ADR-013 | E2E uses Playwright built-ins: `webServer` (portless proxy + production app), `globalSetup` (migrate and seed), `e2e` and `a11y` projects, SPKI-pinned CA trust, `retries: 1` with `failOnFlakyTests` in CI. | No custom harness to maintain; no TLS bypass. |
 | ADR-014 | `bun run setup` is the only bootstrap, and the Zod env schema is the only env contract. | Fewer prerequisites; one fail-closed contract. |
 | ADR-015 | Every workspace package declares a `brick` role; `docs:generate` derives the package graph and `docs:check` enforces role dependency rules. | Lego-brick boundaries are traceable and the architecture diagram cannot go stale. |
 | ADR-016 | Coverage ratchet (owner decision 2026-10-11, reconfirmed 2026-10-16), amending ADR-012: files below 100% after the TypeScript port are listed in `scripts/ci/coverage-baseline.json` with per-file minimums that may only rise; all other files stay at 100%; an invariant test pins the thresholds to the list and the list may only shrink. CI shards the coverage run and checks thresholds once on the merged report. | Lets the port merge without lowering the bar for new code. |
+| ADR-017 | Pure-move split exception to the coverage ratchet (owner decision 2026-11-11), amending ADR-016: a listed file may be split into new files, and the new files may be listed, when `bun run coverage:split-proof` proves that only side-effect-free declarations moved, token for token, into new files in the same folder; that every name, import and export of the original file resolves to the same declaration and the other modules load in the same order; that the covered and total lines, branches, functions and statements are unchanged in sum; and that the original file's minimums fall only to the values the command prints while everything else in the baseline list is unchanged. | Lets the largest legacy files be split without first raising them to 100%; no uncovered code is added and none is hidden. |
+| ADR-018 | Explicit XState v5 lifecycles in `@darkfactory/state` (`backtest-run`, `agent-model-run`, `live-dom-stream`, `provider-gate`) and workerd-safe Effect-TS infrastructure pipelines (`packages/api/src/server/effect-pipeline.ts`) for scoped HTTP timeouts, capped body streaming, typed JSON decoding, and collector step isolation. | Replaces implicit string/boolean state machines and duplicated try/catch/finally timer plumbing with inspectable graphs, typed failures, and zero-cycle modular DAGs while preserving workerd compatibility and 100% test coverage. |

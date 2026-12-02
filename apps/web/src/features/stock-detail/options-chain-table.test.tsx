@@ -7,6 +7,7 @@ import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { createFakeOptionsChainGateway } from "./fake-gateways.ts";
 import {
   atmIndex,
+  cellTitle,
   formatCell,
   OptionsChainTable,
   windowRows,
@@ -43,6 +44,7 @@ const contract: OptionContract = {
   greeks: {
     delta: 0.5234,
     gamma: 0.019_12,
+    lambda: 38.77,
     rho: 0.0031,
     theta: -0.1834,
     vega: 0.0312,
@@ -67,23 +69,88 @@ const chain = async () =>
 describe("formatCell", () => {
   it("formats quotes, counts, IV and Greeks", () => {
     expect(formatCell(contract, "bid")).toBe("1.30");
-    expect(formatCell(contract, "last")).toBe("—");
+    expect(formatCell(contract, "last")).toBe("no trade");
     expect(formatCell(contract, "openInterest")).toBe("12,345");
-    expect(formatCell(contract, "volume")).toBe("—");
+    expect(formatCell(contract, "volume")).toBe("no volume");
     expect(formatCell(contract, "iv")).toBe("28.1%");
-    expect(formatCell({ ...contract, iv: null }, "iv")).toBe("—");
+    expect(formatCell({ ...contract, iv: null }, "iv")).toBe("no IV");
     expect(formatCell(contract, "delta")).toBe("0.523");
     expect(formatCell(contract, "gamma")).toBe("0.0191");
     expect(formatCell(contract, "theta")).toBe("-0.183");
-    expect(formatCell({ ...contract, greeks: null }, "gamma")).toBe("—");
-    expect(formatCell({ ...contract, greeks: null }, "vega")).toBe("—");
-    expect(formatCell(null, "ask")).toBe("—");
+    expect(formatCell(contract, "lambda")).toBe("38.77");
+    expect(
+      formatCell(
+        { ...contract, greeks: { ...contract.greeks!, lambda: -12.345 } },
+        "lambda"
+      )
+    ).toBe("-12.35");
+    expect(
+      formatCell(
+        { ...contract, greeks: { ...contract.greeks!, lambda: null } },
+        "lambda"
+      )
+    ).toBe("no price");
+    expect(formatCell({ ...contract, greeks: null }, "gamma")).toBe(
+      "no greeks"
+    );
+    expect(formatCell({ ...contract, greeks: null }, "vega")).toBe("no greeks");
+    expect(formatCell(null, "ask")).toBe("no contract");
+    expect(formatCell({ ...contract, ask: null, bid: null }, "bid")).toBe(
+      "no quote"
+    );
+    expect(formatCell({ ...contract, ask: null }, "ask")).toBe("no quote");
+    expect(
+      formatCell({ ...contract, openInterest: null }, "openInterest")
+    ).toBe("no OI");
+    expect(formatCell({ ...contract, volume: 1200 }, "volume")).toBe("1,200");
+    expect(formatCell({ ...contract, last: 1.25 }, "last")).toBe("1.25");
+    for (const key of ["delta", "theta", "rho", "lambda"] as const) {
+      expect(formatCell({ ...contract, greeks: null }, key)).toBe("no greeks");
+    }
     expect(
       formatCell(
         { ...contract, greeks: { ...contract.greeks!, theta: -0.000_04 } },
         "theta"
       )
     ).toBe("0.000");
+  });
+});
+
+describe("cellTitle", () => {
+  it("names the full cause for a cell without a value, and nothing for a value", () => {
+    expect(cellTitle(null, "bid")).toBe("No contract listed at this strike");
+    expect(cellTitle(null, "delta")).toBe("No contract listed at this strike");
+    expect(cellTitle({ ...contract, openInterest: null }, "openInterest")).toBe(
+      "Open interest not sent by the source"
+    );
+    expect(cellTitle({ ...contract, iv: null }, "iv")).toBe(
+      "IV not computed by the source"
+    );
+    for (const key of [
+      "delta",
+      "gamma",
+      "theta",
+      "vega",
+      "rho",
+      "lambda",
+    ] as const) {
+      expect(cellTitle({ ...contract, greeks: null }, key)).toBe(
+        "Greeks not sent by the source"
+      );
+      expect(cellTitle(contract, key)).toBeUndefined();
+    }
+    expect(
+      cellTitle(
+        { ...contract, greeks: { ...contract.greeks!, lambda: null } },
+        "lambda"
+      )
+    ).toBe("Lambda (Λ) needs a positive option price");
+    // The short reason says it all for a quote, a trade and a volume.
+    expect(cellTitle({ ...contract, bid: null }, "bid")).toBeUndefined();
+    expect(cellTitle(contract, "last")).toBeUndefined();
+    expect(cellTitle(contract, "volume")).toBeUndefined();
+    expect(cellTitle(contract, "openInterest")).toBeUndefined();
+    expect(cellTitle(contract, "iv")).toBeUndefined();
   });
 });
 
@@ -125,6 +192,7 @@ describe("OptionsChainTable", () => {
       "Volume",
       "Rho per 1 rate point",
       "Vega per 1 volatility point",
+      "Lambda (Λ) — % option move per 1% underlying move",
     ])
       expect(heads.filter((title) => title === name)).toHaveLength(2);
     expect(split?.querySelectorAll("tbody tr")).toHaveLength(20);
@@ -186,13 +254,12 @@ describe("OptionsChainTable", () => {
       expect(cell.hasAttribute("title")).toBe(false);
     }
     expect(row?.querySelectorAll("td span.sr-only")).toHaveLength(2);
-    // No column was added: 11 per side.
-    expect(row?.querySelectorAll("td")).toHaveLength(22);
+    // 12 columns per side (including Lambda).
+    expect(row?.querySelectorAll("td")).toHaveLength(24);
     expect(
       container.querySelector("[data-strike-count] [data-quote-legend=split]")
         ?.textContent
     ).toBe(" A dotted underline marks an IBKR live quote.");
-    // The dummy chain marks the strikes nearest the spot on both sides.
     const lab = await render(data, "all");
     expect(
       lab.querySelectorAll(

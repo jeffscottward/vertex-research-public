@@ -1,3 +1,4 @@
+import { readdirSync, readFileSync } from "node:fs";
 import {
   AUTHORIZATION_ERROR_CODES,
   AuthAuthorizationError,
@@ -6,9 +7,11 @@ import {
 import type { Repositories } from "@darkfactory/db/server";
 import { ORPCError } from "@orpc/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
 
 import { createApiClient } from "./client.ts";
 import {
+  MARKET_DATA_ERRORS,
   MarketBarsInputSchema,
   MarketDepthInputSchema,
   MarketTicksInputSchema,
@@ -22,78 +25,87 @@ import {
 } from "./server/handler.ts";
 import {
   buildMarketBarsUrl,
+  buildMarketDepthHistoryUrl,
   buildMarketDepthUrl,
+  buildMarketDomUrl,
+  buildMarketTapeUrl,
   buildMarketTicksUrl,
   fetchMarketBars,
   fetchMarketDepth,
+  fetchMarketDepthHistory,
+  fetchMarketDom,
   fetchMarketHistoryPacing,
+  fetchMarketTape,
   fetchMarketTicks,
   MARKET_DEPTH_TIMEOUT_MS,
   MARKET_HISTORY_HEALTH_TIMEOUT_MS,
   MARKET_HISTORY_MAX_BYTES,
   MARKET_HISTORY_TIMEOUT_MS,
+  MARKET_TAPE_ERROR_MAX,
+  MARKET_TAPE_TIMEOUT_MS,
   MARKET_TICKS_TIMEOUT_MS,
   MarketDataError,
   resolveMarketHistoryConfig,
   setMarketDataFetchOptionsForTesting,
 } from "./server/market-data.ts";
-import { MCP_TOOLS, callMcpTool, presentMarketBars } from "./server/mcp.ts";
+import { callMcpTool, MCP_TOOLS, presentMarketBars } from "./server/mcp.ts";
 import { AGENT_API_KEY_READ_PROCEDURES } from "./server/operator-access.ts";
 
 const at = new Date("2026-10-04T02:20:00.000Z");
 const TOKEN = "h".repeat(43);
 const BASE = "https://quantvps.tailnet.test:8443/vertex-history/v1";
-const config: DeployStatusConfig = { url: BASE, token: TOKEN };
+const config: DeployStatusConfig = { token: TOKEN, url: BASE };
 
 const upstream = (overrides: Record<string, unknown> = {}) => ({
-  schema: "vertex-history-bars-v1",
-  source: "ibkr-gateway",
-  client_id: 77,
-  request: {
-    symbol: "SPY",
-    secType: "STK",
-    exchange: "SMART",
-    currency: "USD",
-    barSize: "1 day",
-    duration: "1 Y",
-    whatToShow: "TRADES",
-    useRTH: true,
-    contractMonth: null,
-  },
-  contract: {
-    conId: 756_733,
-    secType: "STK",
-    localSymbol: "SPY",
-    exchange: "SMART",
-    currency: "USD",
-    lastTradeDateOrContractMonth: null,
-    multiplier: null,
-    longName: "SS SPDR S&P 500 ETF TRUST-US",
-    timeZoneId: "US/Eastern",
-    matches: 1,
-  },
+  as_of: "2026-10-02T00:00:00Z",
   bars: [
-    { t: 1_790_812_800, o: 765.1, h: 771, l: 764, c: 770.55, v: 1_200_000 },
+    { c: 770.55, h: 771, l: 764, o: 765.1, t: 1_790_812_800, v: 1_200_000 },
     {
-      t: 1_790_899_200,
-      o: 770.55,
+      c: 769.64,
       h: 772.65,
       l: 767.14,
-      c: 769.64,
+      o: 770.55,
+      t: 1_790_899_200,
       v: 1_215_266,
     },
   ],
+  cache: { age_seconds: 181, hit: true, stale: false, ttl_seconds: 3600 },
+  client_id: 77,
+  contract: {
+    conId: 756_733,
+    currency: "USD",
+    exchange: "SMART",
+    lastTradeDateOrContractMonth: null,
+    localSymbol: "SPY",
+    longName: "SS SPDR S&P 500 ETF TRUST-US",
+    matches: 1,
+    multiplier: null,
+    secType: "STK",
+    timeZoneId: "US/Eastern",
+  },
   count: 2,
   fetched_at: "2026-10-04T02:16:59Z",
-  as_of: "2026-10-02T00:00:00Z",
-  cache: { hit: true, age_seconds: 181, ttl_seconds: 3600, stale: false },
+  request: {
+    barSize: "1 day",
+    contractMonth: null,
+    currency: "USD",
+    duration: "1 Y",
+    exchange: "SMART",
+    secType: "STK",
+    symbol: "SPY",
+    useRTH: true,
+    whatToShow: "TRADES",
+  },
+  schema: "vertex-history-bars-v2",
+  source: "ibkr-gateway",
+  volume_unit: "shares",
   ...overrides,
 });
 
 const jsonResponse = (body: unknown, init: ResponseInit = {}) => {
   return new Response(JSON.stringify(body), {
-    status: 200,
     headers: { "content-type": "application/json" },
+    status: 200,
     ...init,
   });
 };
@@ -106,13 +118,13 @@ afterEach(() => setMarketDataFetchOptionsForTesting({}));
 describe("marketData input", () =>
   it("applies defaults and enforces duration caps per bar size", () => {
     expect(input()).toMatchObject({
-      symbol: "spy",
-      secType: "STK",
-      currency: "USD",
       barSize: "1 day",
+      currency: "USD",
       duration: "1 Y",
-      whatToShow: "TRADES",
+      secType: "STK",
+      symbol: "spy",
       useRTH: true,
+      whatToShow: "TRADES",
     });
     expect(marketDurationAllowed("1 day", "1 Y")).toBe(true);
     expect(marketDurationAllowed("1 day", "2 Y")).toBe(false);
@@ -121,24 +133,24 @@ describe("marketData input", () =>
     expect(marketDurationAllowed("1 min", "2 D")).toBe(true);
     expect(marketDurationAllowed("1 min", "1 W")).toBe(false);
     expect(
-      MarketBarsInputSchema.safeParse({ symbol: "ES", secType: "CONTFUT" })
+      MarketBarsInputSchema.safeParse({ secType: "CONTFUT", symbol: "ES" })
         .success
     ).toBe(false);
     expect(
       MarketBarsInputSchema.safeParse({
-        symbol: "ES",
-        secType: "CONTFUT",
         exchange: "CME",
+        secType: "CONTFUT",
+        symbol: "ES",
       }).success
     ).toBe(true);
     expect(
       MarketBarsInputSchema.safeParse({
-        symbol: "SPY",
         contractMonth: "202612",
+        symbol: "SPY",
       }).success
     ).toBe(false);
     expect(
-      MarketBarsInputSchema.safeParse({ symbol: "SPY", account: "x" }).success
+      MarketBarsInputSchema.safeParse({ account: "x", symbol: "SPY" }).success
     ).toBe(false);
     return expect(
       MarketBarsInputSchema.safeParse({ symbol: "SPY;rm" }).success
@@ -148,8 +160,8 @@ describe("marketData input", () =>
 describe("marketData config and URL", () => {
   it("requires an https base URL without credentials and a 32+ character token", () => {
     expect(resolveMarketHistoryConfig(BASE, TOKEN)).toEqual({
-      url: BASE,
       token: TOKEN,
+      url: BASE,
     });
     expect(resolveMarketHistoryConfig(undefined, TOKEN)).toBeNull();
     expect(
@@ -175,13 +187,13 @@ describe("marketData config and URL", () => {
       buildMarketBarsUrl(
         BASE,
         input({
-          symbol: "es",
-          secType: "FUT",
-          exchange: "cme",
-          contractMonth: "202612",
-          useRTH: false,
           barSize: "5 mins",
+          contractMonth: "202612",
           duration: "1 M",
+          exchange: "cme",
+          secType: "FUT",
+          symbol: "es",
+          useRTH: false,
         })
       )
     ).toBe(
@@ -189,14 +201,23 @@ describe("marketData config and URL", () => {
     );
   });
 
-  it("rejects forex (CASH) bars; the web/API side does not expose it", () =>
-    expect(
-      MarketBarsInputSchema.safeParse({
-        symbol: "EUR",
-        secType: "CASH",
-        exchange: "IDEALPRO",
-      }).success
-    ).toBe(false));
+  it("forces MIDPOINT for forex on IDEALPRO", () => {
+    const missingExchange = MarketBarsInputSchema.safeParse({
+      secType: "CASH",
+      symbol: "EUR",
+    });
+    expect(missingExchange.error?.issues.map((issue) => issue.message)).toEqual(
+      ["Futures and forex need an exchange, for example CME or IDEALPRO"]
+    );
+    return expect(
+      buildMarketBarsUrl(
+        BASE,
+        input({ exchange: "idealpro", secType: "CASH", symbol: "eur" })
+      )
+    ).toBe(
+      `${BASE}/bars?symbol=EUR&secType=CASH&exchange=IDEALPRO&currency=USD&barSize=1+day&duration=1+Y&whatToShow=MIDPOINT&useRTH=1`
+    );
+  });
 });
 
 describe("marketData fetch", () => {
@@ -216,20 +237,20 @@ describe("marketData fetch", () => {
       `Bearer ${TOKEN}`
     );
     expect(output).toMatchObject({
-      source: "ibkr-gateway",
+      asOf: "2026-10-02T00:00:00Z",
+      cache: { ageSeconds: 181, hit: true, stale: false, ttlSeconds: 3600 },
+      contract: { conId: 756_733, localSymbol: "SPY" },
       count: 2,
       fetchedAt: "2026-10-04T02:16:59Z",
-      asOf: "2026-10-02T00:00:00Z",
-      cache: { hit: true, ageSeconds: 181, ttlSeconds: 3600, stale: false },
       receivedAt: at.toISOString(),
-      contract: { conId: 756_733, localSymbol: "SPY" },
+      source: "ibkr-gateway",
     });
     expect(output.bars[1]).toEqual({
-      t: 1_790_899_200,
-      o: 770.55,
+      c: 769.64,
       h: 772.65,
       l: 767.14,
-      c: 769.64,
+      o: 770.55,
+      t: 1_790_899_200,
       v: 1_215_266,
     });
     expect(MARKET_HISTORY_TIMEOUT_MS).toBe(30_000);
@@ -241,18 +262,18 @@ describe("marketData fetch", () => {
       () => Response.redirect("https://elsewhere.test/", 302),
       () =>
         new Response("<html>", {
-          status: 200,
           headers: { "content-type": "text/html" },
+          status: 200,
         }),
       () =>
         new Response("x".repeat(MARKET_HISTORY_MAX_BYTES + 1), {
-          status: 200,
           headers: { "content-type": "application/json" },
+          status: 200,
         }),
       () =>
         new Response("{not json", {
-          status: 200,
           headers: { "content-type": "application/json" },
+          status: 200,
         }),
       () => jsonResponse(upstream({ client_id: 78 })),
       () => jsonResponse(upstream({ extra: true })),
@@ -260,7 +281,7 @@ describe("marketData fetch", () => {
       () =>
         jsonResponse(
           upstream({
-            bars: [{ t: 1, o: 1, h: 1, l: 1, c: 1, v: 1, account: "U1" }],
+            bars: [{ account: "U1", c: 1, h: 1, l: 1, o: 1, t: 1, v: 1 }],
             count: 1,
           })
         ),
@@ -274,6 +295,86 @@ describe("marketData fetch", () => {
       expect(failure).toBeInstanceOf(MarketDataError);
       expect((failure as MarketDataError).code).toBe("UPSTREAM_ERROR");
       expect(String((failure as Error).message)).not.toContain(TOKEN);
+    }
+  });
+
+  it("reads bars v1: stock volume null (no fixed unit under ibapi 9.81), futures volume as sent", async () => {
+    const { volume_unit: _unit, ...v1 } = upstream({
+      schema: "vertex-history-bars-v1",
+    });
+    const stock = await fetchMarketBars(config, input(), {
+      fetch: async () => jsonResponse(v1),
+      now: () => at,
+    });
+    expect(stock.bars.map((bar) => bar.v)).toEqual([null, null]);
+    expect(stock.bars[1]).toMatchObject({ c: 769.64, t: 1_790_899_200 });
+    const futures = await fetchMarketBars(config, input(), {
+      fetch: async () =>
+        jsonResponse({
+          ...v1,
+          request: { ...v1.request, exchange: "CME", secType: "CONTFUT" },
+        }),
+      now: () => at,
+    });
+    expect(futures.bars.map((bar) => bar.v)).toEqual([1_200_000, 1_215_266]);
+  });
+
+  it("reads bars v2: volume as sent for shares and contracts, null for an unqualified unit", async () => {
+    const shares = await fetchMarketBars(config, input(), {
+      fetch: async () => jsonResponse(upstream()),
+      now: () => at,
+    });
+    expect(shares.bars.map((bar) => bar.v)).toEqual([1_200_000, 1_215_266]);
+    const unqualified = await fetchMarketBars(config, input(), {
+      fetch: async () => jsonResponse(upstream({ volume_unit: "unqualified" })),
+      now: () => at,
+    });
+    expect(unqualified.bars.map((bar) => bar.v)).toEqual([null, null]);
+    const missingUnit = await fetchMarketBars(config, input(), {
+      fetch: async () => {
+        const { volume_unit: _unit, ...body } = upstream();
+        return jsonResponse(body);
+      },
+      now: () => at,
+    }).catch((error: unknown) => error);
+    expect(missingUnit).toMatchObject({ code: "UPSTREAM_ERROR" });
+  });
+
+  it("reads the shared sample answers as expected.json says for charts", async () => {
+    const fixtures = new URL("./fixtures/history-answers/", import.meta.url);
+    const read = (name: string): unknown =>
+      JSON.parse(readFileSync(new URL(name, fixtures), "utf8"));
+    const expected = z
+      .object({
+        cases: z.record(
+          z.string(),
+          z.object({
+            charts: z.object({
+              accepted: z.boolean(),
+              volumes: z.array(z.number().nullable()).optional(),
+            }),
+          })
+        ),
+      })
+      .parse(read("expected.json"));
+    // /charts can ask for STK, FUT, CONTFUT and CASH (its request echo refuses IND); the parser itself
+    // is checked against every sample in server/history-answer.test.ts.
+    const charts = readdirSync(fixtures).filter(
+      (name) => name.startsWith("bars-") && !name.endsWith("-ind.json")
+    );
+    expect(charts).toContain("bars-v2-cash.json");
+    expect(charts.length).toBe(Object.keys(expected.cases).length - 1);
+    for (const file of charts) {
+      const want = expected.cases[file.replace(/\.json$/, "")]?.charts;
+      expect(want?.accepted, file).toBe(true);
+      const output = await fetchMarketBars(config, input(), {
+        fetch: async () => jsonResponse(read(file)),
+        now: () => at,
+      });
+      expect(
+        output.bars.map((bar) => bar.v),
+        file
+      ).toEqual(want?.volumes);
     }
   });
 
@@ -295,8 +396,8 @@ describe("marketData fetch", () => {
       jsonResponse(
         {
           error: "entitlement",
-          message: "No market data permissions for CME FUT U1234567",
           ibkr_code: 162,
+          message: "No market data permissions for CME FUT U1234567",
         },
         { status: 502 }
       )
@@ -310,8 +411,8 @@ describe("marketData fetch", () => {
       jsonResponse(
         {
           error: "entitlement",
-          message: "No market data permissions for DF0000003 and U0001",
           ibkr_code: 162,
+          message: "No market data permissions for DF0000003 and U0001",
         },
         { status: 502 }
       )
@@ -323,8 +424,8 @@ describe("marketData fetch", () => {
       jsonResponse(
         {
           error: "no_contract",
-          message: "No security definition",
           ibkr_code: 200,
+          message: "No security definition",
         },
         { status: 422 }
       )
@@ -373,27 +474,27 @@ describe("marketData fetch", () => {
 });
 
 const session = (userId: string): SafeAuthSession => ({
+  principal: { role: "member", status: "active", userId },
+  session: {
+    createdAt: at,
+    expiresAt: new Date("2026-10-05T12:00:00.000Z"),
+    id: `session-${userId}`,
+    ipAddress: null,
+    updatedAt: at,
+    userAgent: null,
+    userId,
+  },
   user: {
-    id: userId,
-    name: userId,
+    createdAt: at,
     email: `${userId}@domain.test`,
     emailVerified: true,
+    id: userId,
     image: null,
-    createdAt: at,
-    updatedAt: at,
+    name: userId,
     role: "member",
     status: "active",
-  },
-  session: {
-    id: `session-${userId}`,
-    userId,
-    expiresAt: new Date("2026-10-05T12:00:00.000Z"),
-    createdAt: at,
     updatedAt: at,
-    ipAddress: null,
-    userAgent: null,
   },
-  principal: { userId, role: "member", status: "active" },
 });
 
 const clientFor = (
@@ -401,34 +502,34 @@ const clientFor = (
   marketHistory: DeployStatusConfig | null
 ) => {
   const repositories = {
-    profiles: {},
     addresses: {},
-    userPreferences: {},
-    featureItems: {},
     adminUsers: {},
     dashboard: {},
+    featureItems: {},
+    profiles: {},
+    userPreferences: {},
   } as unknown as Repositories;
   const fetch = async (request: Request): Promise<Response> => {
     const denied = () =>
       new AuthAuthorizationError(AUTHORIZATION_ERROR_CODES.AUTH_REQUIRED, 401);
     const context = createApiContext(request, {
-      repositories,
-      requestId: "request-1",
       capabilities: {
         ai: false,
-        emailDelivery: false,
         analytics: false,
+        emailDelivery: false,
         telemetryExport: false,
+      },
+      marketHistory,
+      operatorEmails: ["operator@domain.test"],
+      repositories,
+      requestId: "request-1",
+      requireRole: async () => {
+        throw denied();
       },
       requireSession: async () => {
         if (requestSession === null) throw denied();
         return requestSession;
       },
-      requireRole: async () => {
-        throw denied();
-      },
-      operatorEmails: ["operator@domain.test"],
-      marketHistory,
     });
     return handleApiRequest(request, context);
   };
@@ -465,8 +566,8 @@ describe("marketData.bars procedure", () => {
     );
     await expectCode(
       clientFor(session("operator"), config).marketData.bars({
-        symbol: "SPY",
         duration: "2 Y",
+        symbol: "SPY",
       }),
       "BAD_REQUEST",
       400
@@ -507,8 +608,8 @@ describe("marketData.bars procedure", () => {
         jsonResponse(
           {
             error: "entitlement",
-            message: "No market data permissions",
             ibkr_code: 354,
+            message: "No market data permissions",
           },
           { status: 502 }
         ),
@@ -516,9 +617,9 @@ describe("marketData.bars procedure", () => {
     });
     return await expectCode(
       clientFor(session("operator"), config).marketData.bars({
-        symbol: "ES",
-        secType: "CONTFUT",
         exchange: "CME",
+        secType: "CONTFUT",
+        symbol: "ES",
       }),
       "ENTITLEMENT",
       502
@@ -546,19 +647,47 @@ describe("market_bars MCP tool", () =>
     }));
     const result = await callMcpTool(
       "market_bars",
-      { symbol: "SPY", lastBars: 1 },
+      { lastBars: 1, symbol: "SPY" },
       call
     );
     expect(call).toHaveBeenCalledWith("marketData/bars", { symbol: "SPY" });
     expect(result["isError"]).toBe(false);
+    const forexResult = await callMcpTool(
+      "market_bars",
+      { currency: "USD", exchange: "IDEALPRO", secType: "CASH", symbol: "EUR" },
+      call
+    );
+    expect(forexResult["isError"]).toBe(false);
+    expect(call).toHaveBeenLastCalledWith("marketData/bars", {
+      currency: "USD",
+      exchange: "IDEALPRO",
+      secType: "CASH",
+      symbol: "EUR",
+    });
+    const forexMissingExchange = await callMcpTool(
+      "market_bars",
+      { secType: "CASH", symbol: "EUR" },
+      call
+    );
+    expect(forexMissingExchange["isError"]).toBe(true);
+    expect(JSON.stringify(forexMissingExchange["content"])).toContain(
+      "Futures and forex need an exchange, for example CME or IDEALPRO"
+    );
+    expect(call).toHaveBeenCalledTimes(2);
+    expect(tool?.description).toContain("secType STK|FUT|CONTFUT|CASH,");
+    expect(tool?.description).toContain("IDEALPRO");
+    expect(tool?.description).toContain("Forex (CASH):");
+    expect(tool?.description).toContain(
+      "bars are always MIDPOINT and v is null"
+    );
     const presented = presentMarketBars(
-      { count: 2, bars: [{ t: 1 }, { t: 2 }] },
+      { bars: [{ t: 1 }, { t: 2 }], count: 2 },
       1
     );
     return expect(presented).toEqual({
-      count: 2,
       bars: [{ t: 2 }],
       barsOmitted: 1,
+      count: 2,
     });
   }));
 
@@ -646,14 +775,20 @@ describe("marketData ticks and depth input", () => {
   });
 
   it("rejects forex (CASH) for ticks and depth", () => {
+    // With or without an exchange: one issue, and no hint to add an exchange.
     for (const schema of [MarketTicksInputSchema, MarketDepthInputSchema])
-      expect(
-        schema.safeParse({
-          secType: "CASH",
-          exchange: "IDEALPRO",
-          symbol: "EUR",
-        }).success
-      ).toBe(false);
+      for (const exchange of [{ exchange: "IDEALPRO" }, {}])
+        expect(
+          schema
+            .safeParse({ ...exchange, secType: "CASH", symbol: "EUR" })
+            .error?.issues.map(({ message, path }) => ({ message, path }))
+        ).toEqual([
+          {
+            message:
+              "Forex (CASH) has bars only: IBKR gives no ticks or depth for it",
+            path: ["secType"],
+          },
+        ]);
   });
 
   it("needs an exchange for futures and allows a contract month for FUT only", () => {
@@ -929,7 +1064,30 @@ describe("marketData ticks and depth fetch", () => {
     failure = await depth(
       jsonResponse({ error: "timeout", message: "slow" }, { status: 504 })
     );
-    expect(failure.code).toBe("UNAVAILABLE");
+    expect([failure.code, failure.message]).toEqual(["UNAVAILABLE", "slow"]);
+    // A 503 or 504 body without a message names the HTTP status, for bars, ticks and depth.
+    failure = await depth(jsonResponse({ error: "timeout" }, { status: 504 }));
+    expect([failure.code, failure.message]).toEqual([
+      "UNAVAILABLE",
+      "IBKR history service returned HTTP 504 with no message; retry",
+    ]);
+    failure = await ticks(jsonResponse({ error: "down" }, { status: 503 }));
+    expect([failure.code, failure.message]).toEqual([
+      "UNAVAILABLE",
+      "IBKR history service returned HTTP 503 with no message; retry",
+    ]);
+    failure = (await fetchMarketBars(config, input(), {
+      fetch: async () => jsonResponse({ error: "down" }, { status: 503 }),
+      now: () => at,
+    }).catch((error: unknown) => error)) as MarketDataError;
+    expect([failure.code, failure.message]).toEqual([
+      "UNAVAILABLE",
+      "IBKR history service returned HTTP 503 with no message; retry",
+    ]);
+    expect(MARKET_DATA_ERRORS.UNAVAILABLE).toEqual({
+      message: "IBKR history service request failed; retry",
+      status: 503,
+    });
     failure = await ticks(
       jsonResponse(
         { error: "bad_request", message: "count must be an integer" },
@@ -971,6 +1129,215 @@ describe("marketData ticks and depth fetch", () => {
     }).catch((error: unknown) => error)) as MarketDataError;
     expect(failure.code).toBe("NOT_CONFIGURED");
     return expect(doFetch).not.toHaveBeenCalled();
+  });
+});
+
+describe("marketData streamed tape", () => {
+  const SINCE = 1_790_899_200;
+  const tapeInput = { since: SINCE, symbol: "ES" };
+  const tapeUpstream = (overrides: Record<string, unknown> = {}) => ({
+    client_id: 77,
+    contract: { ...contractFixture, localSymbol: "ESZ6", secType: "FUT" },
+    covered: [[SINCE, SINCE + 57]],
+    fetchedAt: "2026-10-04T02:16:59Z",
+    minTick: 0.25,
+    more: false,
+    previousDifferentPrice: 6870,
+    previousPrice: 6870.25,
+    schema: "vertex-history-tape-v1",
+    since: SINCE,
+    source: "ibkr-gateway",
+    stream: { error: null, state: "live" },
+    symbol: "ES",
+    trades: [
+      [SINCE, 6870.5, 3, 6870.25, 6870.5],
+      [SINCE + 1, 6870.25, 41, null, null],
+    ],
+    until: SINCE + 57,
+    ...overrides,
+  });
+  const fetchTape = (body: unknown, init: ResponseInit = {}) =>
+    fetchMarketTape(config, tapeInput, {
+      fetch: async () => jsonResponse(body, init),
+      now: () => at,
+    });
+  const failureOf = async (body: unknown, init: ResponseInit = {}) =>
+    (await fetchTape(body, init).catch(
+      (error: unknown) => error
+    )) as MarketDataError;
+
+  it("builds the tape URL with the symbol and the first exchange second", () => {
+    expect(buildMarketTapeUrl(BASE, tapeInput)).toBe(
+      `${BASE}/tape?symbol=ES&since=${SINCE}`
+    );
+    expect(buildMarketTapeUrl(`${BASE}//`, { since: 0, symbol: "nq" })).toBe(
+      `${BASE}/tape?symbol=NQ&since=0`
+    );
+  });
+
+  it("sends a bearer GET and passes the document through without the envelope keys", async () => {
+    const doFetch = vi.fn(async () => jsonResponse(tapeUpstream()));
+    const timers = vi.spyOn(globalThis, "setTimeout");
+    const output = await fetchMarketTape(config, tapeInput, {
+      fetch: doFetch,
+      now: () => at,
+    });
+    // The default timeout of a tape read.
+    expect(MARKET_TAPE_TIMEOUT_MS).toBe(10_000);
+    expect(timers).toHaveBeenCalledWith(expect.any(Function), 10_000);
+    timers.mockRestore();
+    const [url, init] = doFetch.mock.calls[0] as unknown as [
+      string,
+      RequestInit,
+    ];
+    expect(url).toBe(buildMarketTapeUrl(BASE, tapeInput));
+    expect(init).toMatchObject({ method: "GET", redirect: "manual" });
+    expect((init.headers as Record<string, string>)["authorization"]).toBe(
+      `Bearer ${TOKEN}`
+    );
+    const {
+      schema: _schema,
+      client_id: _clientId,
+      ...passThrough
+    } = tapeUpstream();
+    expect(output).toEqual({ ...passThrough, receivedAt: at.toISOString() });
+  });
+
+  it("accepts a feed before its first subscription and a feed that is down or off", async () => {
+    const idle = await fetchTape(
+      tapeUpstream({
+        contract: null,
+        covered: [],
+        minTick: null,
+        previousDifferentPrice: null,
+        previousPrice: null,
+        stream: { error: "connection closed", state: "down" },
+        trades: [],
+        until: SINCE - 1,
+      })
+    );
+    expect(idle).toMatchObject({
+      contract: null,
+      minTick: null,
+      previousDifferentPrice: null,
+      previousPrice: null,
+      stream: { error: "connection closed", state: "down" },
+      trades: [],
+    });
+    const off = await fetchTape(
+      tapeUpstream({
+        stream: { error: "switched off", state: "off" },
+        symbol: "NQ",
+      })
+    );
+    expect([off.symbol, off.stream.state]).toEqual(["NQ", "off"]);
+  });
+
+  it("refuses schema drift: an extra key, a wrong tuple length, a wrong literal", async () => {
+    const print = [SINCE, 6870.5, 3, 6870.25, 6870.5];
+    const cases = [
+      tapeUpstream({ extra: true }),
+      tapeUpstream({ stream: { error: null, extra: 1, state: "live" } }),
+      tapeUpstream({ contract: { ...contractFixture, account: "U1" } }),
+      tapeUpstream({ trades: [print.slice(0, 4)] }),
+      tapeUpstream({ trades: [[...print, 1]] }),
+      tapeUpstream({ trades: [[SINCE + 0.5, 6870.5, 3, null, null]] }),
+      tapeUpstream({ trades: [[SINCE, 6870.5, 3, "6870.25", null]] }),
+      tapeUpstream({ covered: [[SINCE, SINCE + 5, SINCE + 9]] }),
+      tapeUpstream({ covered: [[SINCE]] }),
+      tapeUpstream({ schema: "vertex-history-ticks-v1" }),
+      tapeUpstream({ client_id: 78 }),
+      tapeUpstream({ source: "other" }),
+      tapeUpstream({ symbol: "SPY" }),
+      tapeUpstream({ stream: { error: null, state: "paused" } }),
+      tapeUpstream({ more: "no" }),
+      tapeUpstream({ until: null }),
+      tapeUpstream({ fetchedAt: "2026-10-04 02:16:59" }),
+      tapeUpstream({ minTick: 0 }),
+      tapeUpstream({ previousDifferentPrice: 0 }),
+      tapeUpstream({ previousDifferentPrice: "6870" }),
+      tapeUpstream({
+        stream: { error: "x".repeat(2001), state: "down" },
+      }),
+    ];
+    for (const body of cases) {
+      const failure = await failureOf(body);
+      expect([failure.code, failure.message]).toEqual([
+        "UPSTREAM_ERROR",
+        "History response failed schema validation",
+      ]);
+    }
+    const { previousPrice: _previousPrice, ...missingKey } = tapeUpstream();
+    expect((await failureOf(missingKey)).code).toBe("UPSTREAM_ERROR");
+    // An answer of a service version without previousDifferentPrice.
+    const { previousDifferentPrice: _different, ...withoutDifferent } =
+      tapeUpstream();
+    expect((await failureOf(withoutDifferent)).code).toBe("UPSTREAM_ERROR");
+  });
+
+  it("redacts and cuts the cause text of the feed", async () => {
+    expect(MARKET_TAPE_ERROR_MAX).toBe(200);
+    const long = `IBKR 10190 for account U1234567:\n${"max tick-by-tick requests ".repeat(70)}`;
+    expect(long.length).toBeGreaterThan(1500);
+    expect(long.length).toBeLessThanOrEqual(2000);
+    const output = await fetchTape(
+      tapeUpstream({ stream: { error: long, state: "down" } })
+    );
+    const error = String(output.stream.error);
+    expect(error).toHaveLength(200);
+    expect(
+      error.startsWith("IBKR 10190 for account [account]: max tick-by-tick")
+    ).toBe(true);
+    expect(error).not.toContain("U1234567");
+    // A short text stays; no text stays null.
+    const short = await fetchTape(
+      tapeUpstream({ stream: { error: "switched off", state: "off" } })
+    );
+    expect(short.stream).toEqual({ error: "switched off", state: "off" });
+    expect((await fetchTape(tapeUpstream())).stream.error).toBeNull();
+  });
+
+  it("maps an answer that is not 200 to the upstream errors of the other endpoints", async () => {
+    let failure = await failureOf(
+      { error: "bad_request", message: "symbol must be ES or NQ" },
+      { status: 400 }
+    );
+    expect([failure.code, failure.message]).toEqual([
+      "BAD_REQUEST",
+      "symbol must be ES or NQ",
+    ]);
+    failure = await failureOf(
+      { error: "unavailable", message: "starting" },
+      { status: 503 }
+    );
+    expect([failure.code, failure.message]).toEqual([
+      "UNAVAILABLE",
+      "starting",
+    ]);
+    // A service version without the tape endpoint answers 404.
+    failure = await failureOf({ error: "not_found" }, { status: 404 });
+    expect(failure).toBeInstanceOf(MarketDataError);
+    expect(failure.code).toBe("UPSTREAM_ERROR");
+    const hang = (_input: string, init: RequestInit) =>
+      new Promise<Response>((_resolve, reject) =>
+        init.signal?.addEventListener("abort", () =>
+          reject(new Error("aborted"))
+        )
+      );
+    failure = (await fetchMarketTape(config, tapeInput, {
+      fetch: hang,
+      timeoutMs: 5,
+    }).catch((error: unknown) => error)) as MarketDataError;
+    expect([failure.code, failure.message]).toEqual([
+      "UNAVAILABLE",
+      "History request timed out",
+    ]);
+    const doFetch = vi.fn();
+    failure = (await fetchMarketTape(null, tapeInput, {
+      fetch: doFetch,
+    }).catch((error: unknown) => error)) as MarketDataError;
+    expect(failure.code).toBe("NOT_CONFIGURED");
+    expect(doFetch).not.toHaveBeenCalled();
   });
 });
 
@@ -1132,5 +1499,257 @@ describe("marketData history pacing", () => {
       (error: unknown) => error
     )) as MarketDataError;
     return expect(failure.code).toBe("NOT_CONFIGURED");
+  });
+});
+
+describe("fetchMarketDepthHistory", () => {
+  it("builds /depth-history URL, parses a valid payload, redacts stream errors, and rejects invalid schema", async () => {
+    expect(
+      buildMarketDepthHistoryUrl(`${BASE}/`, {
+        since: 1_700_000_000,
+        symbol: "es",
+      })
+    ).toBe(`${BASE}/depth-history?symbol=ES&since=1700000000`);
+
+    const payload = {
+      client_id: 77,
+      contract: {
+        conId: 42,
+        currency: "USD",
+        exchange: "CME",
+        lastTradeDateOrContractMonth: "20261218",
+        localSymbol: "ESZ6",
+        longName: "E-mini S&P 500",
+        matches: 1,
+        multiplier: "50",
+        secType: "CONTFUT",
+        timeZoneId: "America/Chicago",
+      },
+      fetchedAt: "2026-11-23T15:00:00Z",
+      minTick: 0.25,
+      rows: 10,
+      sampleSeconds: 5,
+      schema: "vertex-history-depth-history-v1",
+      since: 1_700_000_000,
+      snapshots: [
+        {
+          asks: [[6000.25, 30]],
+          bestAsk: 6000.25,
+          bestBid: 6000,
+          bids: [[6000, 25]],
+          t: 1_700_000_005,
+        },
+      ],
+      source: "ibkr-gateway",
+      stream: { error: "account U1234567 warning", state: "live" },
+      symbol: "ES",
+    };
+
+    const parsed = await fetchMarketDepthHistory(
+      config,
+      { since: 1_700_000_000, symbol: "ES" },
+      {
+        fetch: vi.fn(
+          async () =>
+            new Response(JSON.stringify(payload), {
+              headers: { "content-type": "application/json" },
+              status: 200,
+            })
+        ),
+        now: () => at,
+      }
+    );
+    expect(parsed.symbol).toBe("ES");
+    expect(parsed.snapshots).toHaveLength(1);
+    expect(parsed.receivedAt).toBe(at.toISOString());
+    expect(parsed.stream.error).not.toContain("U1234567");
+
+    await expect(
+      fetchMarketDepthHistory(
+        config,
+        { since: 0, symbol: "ES" },
+        {
+          fetch: vi.fn(
+            async () =>
+              new Response(JSON.stringify({ bad: true }), {
+                headers: { "content-type": "application/json" },
+                status: 200,
+              })
+          ),
+          now: () => at,
+        }
+      )
+    ).rejects.toBeInstanceOf(MarketDataError);
+  });
+});
+
+describe("fetchMarketDom", () => {
+  const config: DeployStatusConfig = {
+    token: "t".repeat(40),
+    url: "https://history.example.test/vertex-history/v1/",
+  };
+
+  it("builds /dom URLs with and without since", () => {
+    expect(
+      buildMarketDomUrl(config.url, {
+        rows: 10,
+        symbol: "ES",
+        windowSeconds: 900,
+      })
+    ).toBe(
+      "https://history.example.test/vertex-history/v1/dom?rows=10&symbol=ES&windowSeconds=900"
+    );
+    expect(
+      buildMarketDomUrl(config.url, {
+        rows: 5,
+        since: 1_763_900_000,
+        symbol: "NQ",
+        windowSeconds: 300,
+      })
+    ).toBe(
+      "https://history.example.test/vertex-history/v1/dom?rows=5&symbol=NQ&windowSeconds=300&since=1763900000"
+    );
+  });
+
+  it("parses valid vertex-history-dom-v1 payloads, redacts stream errors, and maps 404 to NOT_FOUND", async () => {
+    const at = new Date("2026-11-24T14:30:00.000Z");
+    const payload = {
+      asks: [[6012.5, 42]],
+      bids: [[6012.25, 58]],
+      client_id: 77,
+      contract: {
+        conId: 42,
+        currency: "USD",
+        exchange: "CME",
+        lastTradeDateOrContractMonth: "20261218",
+        localSymbol: "ESZ6",
+        longName: "E-mini S&P 500",
+        matches: 1,
+        multiplier: "50",
+        secType: "FUT",
+        timeZoneId: "US/Central",
+      },
+      depthStream: {
+        error: "account U1234567 depth warn",
+        lastAt: "2026-11-24T14:30:00Z",
+        state: "live",
+      },
+      depthUpdates: 10,
+      fetchedAt: "2026-11-24T14:30:00Z",
+      lastTrade: {
+        price: 6012.5,
+        side: "buy",
+        size: 3,
+        t: 1_763_994_600,
+      },
+      minTick: 0.25,
+      schema: "vertex-history-dom-v1",
+      seq: 15,
+      since: null,
+      source: "ibkr-gateway",
+      symbol: "ES",
+      tapeSeq: 5,
+      tapeStream: {
+        error: "account DU987654 tape warn",
+        lastAt: "2026-11-24T14:30:00Z",
+        state: "live",
+      },
+      volumeByPrice: [[6012.5, 30, 10, 0, 4]],
+      windowSeconds: 900,
+    };
+
+    const parsed = await fetchMarketDom(
+      config,
+      { rows: 10, symbol: "ES", windowSeconds: 900 },
+      {
+        fetch: vi.fn(
+          async () =>
+            new Response(JSON.stringify(payload), {
+              headers: { "content-type": "application/json" },
+              status: 200,
+            })
+        ),
+        now: () => at,
+      }
+    );
+    expect(parsed.symbol).toBe("ES");
+    expect(parsed.receivedAt).toBe(at.toISOString());
+    expect(parsed.depthStream.error).not.toContain("U1234567");
+    expect(parsed.tapeStream.error).not.toContain("DU987654");
+
+    const notFound = await fetchMarketDom(
+      config,
+      { rows: 10, symbol: "ES", windowSeconds: 900 },
+      {
+        fetch: vi.fn(
+          async () =>
+            new Response(JSON.stringify({ error: "not_found" }), {
+              headers: { "content-type": "application/json" },
+              status: 404,
+            })
+        ),
+      }
+    ).catch((error: unknown) => error);
+    expect(notFound).toBeInstanceOf(MarketDataError);
+    expect((notFound as MarketDataError).code).toBe("NOT_FOUND");
+
+    await expect(
+      fetchMarketDom(
+        config,
+        { rows: 10, symbol: "ES", windowSeconds: 900 },
+        {
+          fetch: vi.fn(
+            async () =>
+              new Response(JSON.stringify({ bad: true }), {
+                headers: { "content-type": "application/json" },
+                status: 200,
+              })
+          ),
+        }
+      )
+    ).rejects.toBeInstanceOf(MarketDataError);
+
+    // Pre-aborted external signal cancels immediately
+    const preAborted = new AbortController();
+    preAborted.abort();
+    const cancelled = await fetchMarketDom(
+      config,
+      { rows: 10, symbol: "ES", windowSeconds: 900 },
+      {
+        fetch: vi.fn(async (_url, init) => {
+          if (init?.signal?.aborted) throw new Error("aborted");
+          return new Response("{}", { status: 200 });
+        }),
+        signal: preAborted.signal,
+      }
+    ).catch((error: unknown) => error);
+    expect(cancelled).toBeInstanceOf(MarketDataError);
+    expect((cancelled as MarketDataError).message).toBe(
+      "History request cancelled"
+    );
+
+    // Mid-flight external signal abort cleans up listener and reports cancelled
+    const midAbort = new AbortController();
+    const pending = fetchMarketDom(
+      config,
+      { rows: 10, symbol: "ES", windowSeconds: 900 },
+      {
+        fetch: vi.fn(
+          (_url, init) =>
+            new Promise<Response>((_resolve, reject) => {
+              init?.signal?.addEventListener("abort", () =>
+                reject(new Error("aborted"))
+              );
+            })
+        ),
+        signal: midAbort.signal,
+      }
+    ).catch((error: unknown) => error);
+    midAbort.abort();
+    const midErr = await pending;
+    expect(midErr).toBeInstanceOf(MarketDataError);
+    expect((midErr as MarketDataError).message).toBe(
+      "History request cancelled"
+    );
   });
 });

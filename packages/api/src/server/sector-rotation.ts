@@ -22,7 +22,6 @@ import {
   type SectorRotationTimeframe,
   type SectorRotationTransition,
 } from "../contracts/sector-rotation.ts";
-import { YahooChartSchema } from "../deep-value-facts.ts";
 import {
   type ClosePoint,
   computeTimeframePoints,
@@ -32,6 +31,7 @@ import {
   quadrantChanges,
   SECTOR_ROTATION_PARAMS,
 } from "../sector-rotation.ts";
+import { newYorkClock } from "../signal-alerts.ts";
 import type { ApiContext } from "./context.ts";
 import type { DeployStatusConfig, DeployStatusFetch } from "./deploy-status.ts";
 import {
@@ -47,8 +47,8 @@ import {
   windowFillBefore,
 } from "./merged-bars.ts";
 import { requireOperator } from "./operator-access.ts";
-import { sendPriceAlertsNtfy } from "./price-alerts.ts";
-import { fetchBoundedJson, type ResearchLensError } from "./research-lenses.ts";
+import { sendPriceAlertsNtfy } from "./price-alerts-ntfy.ts";
+import { fetchDailyBars } from "./yahoo-daily-closes.ts";
 
 // Sector rotation procedures (sectorRotation.*). Operator-only. collect (scheduler, operator agent
 // write key) reads five years of daily adjusted closes for SPY and the 11 sector ETFs, stores daily
@@ -63,13 +63,7 @@ import { fetchBoundedJson, type ResearchLensError } from "./research-lenses.ts";
 
 const api = implement(appContract).$context<ApiContext>();
 
-const YAHOO_USER_AGENT =
-  "Mozilla/5.0 (X11; Linux x86_64) vertex-research/sector-rotation";
-const YAHOO_MAX_BYTES = 4 * 1024 * 1024;
-const YAHOO_TIMEOUT_MS = 10_000;
 const FETCH_CONCURRENCY = 4;
-/** US regular session length; a quote after it is the closing price. */
-const REGULAR_SESSION_SECONDS = 6.5 * 60 * 60;
 const COLLECT_RANGE = "5y" as const;
 const MAP_RANGE = "2y" as const;
 const RANGE_DAYS = { "2y": 730, "5y": 1826 } as const;
@@ -117,103 +111,19 @@ const SECTOR_SYMBOLS = SECTOR_ROTATION_SECTORS.map((sector) => sector.symbol);
 type Failures = Readonly<{
   FORBIDDEN: (options?: { message?: string }) => Error;
   NOT_FOUND: (options?: { message?: string }) => Error;
-  STORAGE_ERROR: () => Error;
+  STORAGE_ERROR: (options?: { message?: string }) => Error;
   UNAVAILABLE: (options?: { message?: string }) => Error;
 }>;
 
 type SymbolError = Readonly<{ symbol: string; reason: string }>;
 
-type DailyBars = Readonly<{ closes: ClosePoint[]; name: string | null }>;
-
+/** Merged IBKR and Yahoo closes of one symbol, or why there are none. */
 type BarsResult =
-  | Readonly<{ ok: true; bars: DailyBars }>
+  | Readonly<{
+      ok: true;
+      bars: Readonly<{ closes: ClosePoint[]; name: string | null }>;
+    }>
   | Readonly<{ ok: false; reason: string; unknown: boolean }>;
-
-/**
- * Daily closes from one Yahoo chart, oldest first, one per UTC date. The adjusted close is used when
- * present (dividends and splits), otherwise the close. Rows without a positive finite value are dropped.
- */
-const fetchDailyBars = async (
-  symbol: string,
-  range: string
-): Promise<BarsResult> => {
-  let raw: unknown;
-  try {
-    raw = await fetchBoundedJson(
-      {
-        headers: { "user-agent": YAHOO_USER_AGENT },
-        label: "Yahoo chart",
-        maxBytes: YAHOO_MAX_BYTES,
-        url: `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol.replace(/[./]/gu, "-"))}?range=${range}&interval=1d`,
-      },
-      {
-        ...(options.fetch === undefined ? {} : { fetch: options.fetch }),
-        timeoutMs: YAHOO_TIMEOUT_MS,
-      }
-    );
-  } catch (error) {
-    // fetchBoundedJson reports every failure as a ResearchLensError without the URL.
-    const lens = error as ResearchLensError;
-    return {
-      ok: false,
-      reason: lens.message,
-      unknown: lens.code === "NOT_FOUND",
-    };
-  }
-  const parsed = YahooChartSchema.safeParse(raw);
-  if (!parsed.success)
-    return {
-      ok: false,
-      reason: "Yahoo returned an unexpected document",
-      unknown: false,
-    };
-  const result = parsed.data.chart.result?.[0];
-  // Adjusted closes when Yahoo sends them (never mixed with raw closes row by row), else closes.
-  const values =
-    result?.indicators.adjclose?.[0]?.adjclose ??
-    result?.indicators.quote?.[0]?.close ??
-    [];
-  const byDate = new Map<string, number>();
-  (result?.timestamp ?? []).forEach((time, index) => {
-    const value = values[index];
-    // The chart schema admits only finite numbers.
-    if (typeof value === "number" && value > 0)
-      byDate.set(new Date(time * 1000).toISOString().slice(0, 10), value);
-  });
-  // The newest daily bar holds a live price while the regular session runs (6.5 hours after the
-  // bar opens), and Yahoo leaves its close empty for some hours after the session. When the quote
-  // time is on the newest bar's date: before the session end that bar is dropped (an intraday price
-  // never becomes a close); after it an empty close is filled with the quote price.
-  const opened = result?.timestamp?.at(-1) ?? 0;
-  const quoted = result?.meta?.regularMarketTime ?? 0;
-  const price = result?.meta?.regularMarketPrice ?? 0;
-  const day = new Date(opened * 1000).toISOString().slice(0, 10);
-  if (new Date(quoted * 1000).toISOString().slice(0, 10) === day) {
-    if (quoted < opened + REGULAR_SESSION_SECONDS) byDate.delete(day);
-    else if (price > 0 && !byDate.has(day)) byDate.set(day, price);
-  }
-  if (byDate.size === 0)
-    return {
-      ok: false,
-      reason: "Yahoo has no daily bars for this symbol",
-      unknown: true,
-    };
-  return {
-    bars: {
-      closes: [...byDate]
-        .map(([date, close]) => ({ close, date }))
-        .sort((a, b) => a.date.localeCompare(b.date)),
-      name: displayName(result?.meta?.shortName ?? result?.meta?.longName),
-    },
-    ok: true,
-  };
-};
-
-/** A trimmed name of at most 80 characters; null when absent or blank. */
-const displayName = (raw: string | null | undefined): string | null => {
-  const name = raw?.trim();
-  return name === undefined || name === "" ? null : name.slice(0, 80);
-};
 
 type CloseRange = typeof COLLECT_RANGE | typeof MAP_RANGE;
 
@@ -254,19 +164,19 @@ const fetchCloses = async (
   let ibkr = false;
   const result = await settle(async (): Promise<BarsResult> => {
     const merged = await loadMergedBars<ClosePoint>({
-      site: "sector-rotation",
       config,
-      request:
-        instrument?.secType === "STK"
-          ? {
-              ...instrument,
-              barSize: "1 day",
-              duration: DAILY_HISTORY_DURATION[range],
-              whatToShow: "ADJUSTED_LAST",
-            }
-          : null,
-      offline: scheduled,
+      fillBefore: historyDate(
+        windowFillBefore(now, RANGE_DAYS[range]).getTime() / 1000
+      ),
+      fromIbkr: (bar, history) => {
+        const date = historyDate(bar.t);
+        return sessionRunning(date, historyFetchedAt(history)) || bar.c <= 0
+          ? null
+          : { close: bar.c, date };
+      },
       ibkrOnly: scheduled,
+      keyOf: (point) => point.date,
+      offline: scheduled,
       options: {
         ...(options.fetch === undefined ? {} : { fetch: options.fetch }),
         now: clock,
@@ -279,24 +189,33 @@ const fetchCloses = async (
             }
           : { timeoutMs: LIVE_HISTORY_TIMEOUT_MS }),
       },
-      fillBefore: historyDate(
-        windowFillBefore(now, RANGE_DAYS[range]).getTime() / 1000
-      ),
-      fromIbkr: (bar, history) => {
-        const date = historyDate(bar.t);
-        return sessionRunning(date, historyFetchedAt(history)) || bar.c <= 0
-          ? null
-          : { close: bar.c, date };
-      },
+      rejectStale: scheduled,
+      request:
+        instrument?.secType === "STK"
+          ? {
+              ...instrument,
+              barSize: "1 day",
+              duration: DAILY_HISTORY_DURATION[range],
+              whatToShow: "ADJUSTED_LAST",
+            }
+          : null,
+      site: "sector-rotation",
       yahoo: async () => {
-        const fetched = await fetchDailyBars(symbol, range);
+        const fetched = await fetchDailyBars(symbol, range, {
+          ...(options.fetch === undefined ? {} : { fetch: options.fetch }),
+        });
         read = fetched;
         if (!fetched.ok) throw new FallbackFailure(fetched.reason, fetched);
         return fetched.bars.closes;
       },
-      keyOf: (point) => point.date,
     });
-    ibkr = merged.history !== null;
+    const nyDay = newYorkClock(now).day;
+    const fetchedBeforeClose =
+      scheduled &&
+      merged.history !== null &&
+      !sessionRunning(nyDay, now) &&
+      sessionRunning(nyDay, historyFetchedAt(merged.history));
+    ibkr = merged.history !== null && !fetchedBeforeClose;
     const yahoo = read as BarsResult | null;
     return {
       bars: {
@@ -371,7 +290,12 @@ const repositoryFor = (
   failures: Failures
 ): SectorRotationRepository => {
   const repository = context.repositories.sectorRotation;
-  if (repository === undefined) throw failures.STORAGE_ERROR();
+  if (repository === undefined) {
+    throw failures.STORAGE_ERROR({
+      message:
+        "Sector rotation storage is not configured on this server; ask the operator",
+    });
+  }
   return repository;
 };
 
@@ -468,6 +392,13 @@ const computeSectorPoints = (
     if (last === undefined) {
       fetchErrors.push({ reason: "Too little price history", symbol });
       continue;
+    }
+    const benchmarkLast = (benchmark.at(-1) as ClosePoint).date;
+    if (last.date < benchmarkLast) {
+      fetchErrors.push({
+        reason: `Latest point is ${last.date}, older than ${SECTOR_ROTATION_BENCHMARK} ${benchmarkLast}`,
+        symbol,
+      });
     }
     daily.set(symbol, points);
     if (asOf === undefined || last.date > asOf) asOf = last.date;

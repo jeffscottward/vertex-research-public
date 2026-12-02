@@ -1,10 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 
 import {
-  assertLocalOperatorEnvironment,
-  isOperatorMutationDenied,
   OPERATOR_APP_ORIGIN,
   safeOperatorCallbackPath,
+} from "../lib/operator-callback.ts";
+import {
+  assertLocalOperatorEnvironment,
+  isOperatorMutationDenied,
 } from "./operator-environment.ts";
 
 describe("local operator environment", () => {
@@ -32,30 +34,30 @@ describe("local operator environment", () => {
     expect(
       isOperatorMutationDenied(
         new Request(`${OPERATOR_APP_ORIGIN}/api/orpc/operator/submit`, {
-          method: "POST",
           headers: {
             origin: OPERATOR_APP_ORIGIN,
             "sec-fetch-site": "same-origin",
           },
+          method: "POST",
         })
       )
     ).toBe(false);
     expect(
       isOperatorMutationDenied(
         new Request(`${OPERATOR_APP_ORIGIN}/api/orpc/operator/submit`, {
-          method: "POST",
           headers: { origin: "https://darkfactory.localhost" },
+          method: "POST",
         })
       )
     ).toBe(true);
     return expect(
       isOperatorMutationDenied(
         new Request(`${OPERATOR_APP_ORIGIN}/api/orpc/operator/submit`, {
-          method: "POST",
           headers: {
             origin: OPERATOR_APP_ORIGIN,
             "sec-fetch-site": "cross-site",
           },
+          method: "POST",
         })
       )
     ).toBe(true);

@@ -1,24 +1,34 @@
 "use client";
 
 import { PageHeader } from "@darkfactory/ui";
-import { type ReactNode, useLayoutEffect, useState } from "react";
+import { type ReactNode, useLayoutEffect, useMemo, useState } from "react";
 
+import {
+  DraftsAndOrders,
+  type DraftsAndOrdersGateway,
+} from "./drafts-and-orders.tsx";
+import { createBrowserGoLiveDraftsGateway } from "./golive-draft-queue.tsx";
 import { PortfolioMonitor } from "./portfolio-monitor.tsx";
 import {
   createBrowserIbkrMonitorGateway,
   type PortfolioMonitorGateway,
 } from "./portfolio-monitor-client.ts";
-import { VertexOrders } from "./vertex-orders.tsx";
-import {
-  createBrowserVertexOrdersGateway,
-  type VertexOrdersGateway,
-} from "./vertex-orders-client.ts";
 import {
   readStored,
   useStoredState,
   writeStored,
 } from "./portfolio-monitor-controls.tsx";
 import { MONITOR_SECTIONS } from "./portfolio-monitor-model.ts";
+import { PaperOrders } from "./paper-orders.tsx";
+import {
+  createBrowserPaperOrdersGateway,
+  type PaperOrdersGateway,
+} from "./paper-orders-client.ts";
+import { VertexOrders } from "./vertex-orders.tsx";
+import {
+  createBrowserVertexOrdersGateway,
+  type VertexOrdersGateway,
+} from "./vertex-orders-client.ts";
 
 export const PORTFOLIO_VIEW_STORAGE_KEY = "vertex.portfolio.view.v2";
 /** The v1 key ("ibkr" | "projection" | "orders"); read once as a fallback. */
@@ -26,7 +36,12 @@ export const LEGACY_PORTFOLIO_VIEW_STORAGE_KEY = "vertex.portfolio.view.v1";
 /** Query parameter of the open view (StickyTabs default). */
 const PORTFOLIO_VIEW_PARAM = "tab";
 
-const PORTFOLIO_VIEWS = [...MONITOR_SECTIONS, "projection", "orders"] as const;
+const PORTFOLIO_VIEWS = [
+  ...MONITOR_SECTIONS,
+  "projection",
+  "orders",
+  "paper",
+] as const;
 export type PortfolioView = (typeof PORTFOLIO_VIEWS)[number];
 
 // v1 "ibkr" (the whole live monitor) maps to Positions, its old default section;
@@ -56,13 +71,17 @@ const rememberView = (view: string): void => {
 };
 
 interface PortfolioTabsProps {
-  readonly projection: ReactNode;
+  readonly draftsGateway?: DraftsAndOrdersGateway;
+  readonly gateway?: PortfolioMonitorGateway;
   /** ?tab= from the server request (the page's searchParams). */
   readonly initialTab?: string | undefined;
-  readonly gateway?: PortfolioMonitorGateway;
-  readonly ordersGateway?: VertexOrdersGateway;
   /** From the server session. The ibkr-monitor sections are operator-only. */
   readonly operator?: boolean;
+  readonly ordersGateway?: VertexOrdersGateway;
+  /** From the server session. Order status, position buttons and Vertex orders are owner-only (admin operator, never agent viewer). */
+  readonly owner?: boolean;
+  readonly paperOrdersGateway?: PaperOrdersGateway;
+  readonly projection: ReactNode;
 }
 
 // Portfolio home (owner 2026-11-04): page header -> collapsible account Summary -> one sticky
@@ -73,8 +92,11 @@ export const PortfolioTabs = ({
   projection,
   gateway: suppliedGateway,
   ordersGateway: suppliedOrdersGateway,
+  paperOrdersGateway: suppliedPaperOrdersGateway,
+  draftsGateway: suppliedDraftsGateway,
   initialTab,
   operator = false,
+  owner = false,
 }: PortfolioTabsProps) => {
   const [view, setView] = useStoredState(
     PORTFOLIO_VIEW_STORAGE_KEY,
@@ -87,9 +109,23 @@ export const PortfolioTabs = ({
   const [gateway] = useState(
     () => suppliedGateway ?? createBrowserIbkrMonitorGateway()
   );
-  const [ordersGateway] = useState(
-    () => suppliedOrdersGateway ?? createBrowserVertexOrdersGateway()
+  const [defaultOrdersGateway] = useState(createBrowserVertexOrdersGateway);
+  const [defaultGoLiveGateway] = useState(createBrowserGoLiveDraftsGateway);
+  const [paperOrdersGateway] = useState(
+    () => suppliedPaperOrdersGateway ?? createBrowserPaperOrdersGateway()
   );
+  const ordersGateway = owner
+    ? (suppliedOrdersGateway ?? defaultOrdersGateway)
+    : undefined;
+  const draftsGateway = useMemo((): DraftsAndOrdersGateway => {
+    if (suppliedDraftsGateway !== undefined) return suppliedDraftsGateway;
+    return ordersGateway === undefined
+      ? { drafts: (options) => defaultGoLiveGateway.queue(options) }
+      : {
+          drafts: (options) => defaultGoLiveGateway.queue(options),
+          orders: (options) => ordersGateway.status({}, options),
+        };
+  }, [suppliedDraftsGateway, ordersGateway, defaultGoLiveGateway]);
   if (!operator)
     return (
       <div className="space-y-4">
@@ -97,27 +133,40 @@ export const PortfolioTabs = ({
         {projection}
       </div>
     );
-  return (
-    <div className="space-y-4">
-      <PageHeader title="Portfolio" />
-      <PortfolioMonitor
-        defaultTab={view}
-        extraTabs={[
-          {
-            value: "projection",
-            label: "Projection",
-            content: projection,
-          },
+  const defaultTab =
+    ordersGateway === undefined && view === "orders" ? "positions" : view;
+  const extraTabs = [
+    {
+      value: "projection",
+      label: "Projection",
+      content: projection,
+    },
+    ...(ordersGateway === undefined
+      ? []
+      : [
           {
             value: "orders",
             label: "Vertex orders",
             content: <VertexOrders gateway={ordersGateway} />,
           },
-        ]}
+        ]),
+    {
+      value: "paper",
+      label: "Paper orders",
+      content: <PaperOrders gateway={paperOrdersGateway} />,
+    },
+  ];
+  return (
+    <div className="space-y-4">
+      <PageHeader title="Portfolio" />
+      <DraftsAndOrders gateway={draftsGateway} />
+      <PortfolioMonitor
+        defaultTab={defaultTab}
+        extraTabs={extraTabs}
         gateway={gateway}
         initialTab={initialTab}
         onTabShown={rememberView}
-        ordersGateway={ordersGateway}
+        {...(ordersGateway === undefined ? {} : { ordersGateway })}
         title="Portfolio · IBKR (via ibkr-monitor)"
       />
     </div>

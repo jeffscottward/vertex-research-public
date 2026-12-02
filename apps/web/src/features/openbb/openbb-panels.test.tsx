@@ -1,8 +1,11 @@
 // @vitest-environment jsdom
 import type {
   ApiClient,
+  OpenbbIvHistoryHorizon,
+  OpenbbIvHistoryOutput,
   OpenbbSecOutput,
   OpenbbShortsOutput,
+  OpenbbStatusOutput,
   OpenbbVolContextOutput,
 } from "@darkfactory/api";
 import { act, type ReactElement } from "react";
@@ -16,7 +19,11 @@ vi.mock("@darkfactory/api", async (importOriginal) => ({
   createApiClient: vi.fn(() => runtime.client as ApiClient),
 }));
 
-import { createBrowserOpenbbGateway, type OpenbbGateway } from "./gateway.ts";
+import {
+  createBrowserOpenbbGateway,
+  OPENBB_REQUEST_TIMEOUT_MS,
+  type OpenbbGateway,
+} from "./gateway.ts";
 import {
   OpenbbFilingsTab,
   OpenbbMarketsSection,
@@ -63,13 +70,14 @@ const VOL: OpenbbVolContextOutput = {
       callWall: 600,
       contracts: 10,
       gammaFlip: 580,
+      historyState: "affected",
       ivPercentile: 42,
       netGex: null,
       putIv25d30d: 0.2,
       putOi: 1,
       putVolume: 1,
       putWall: 550,
-      sessions: 30,
+      sessions: 252,
       underlying: "SPY",
       underlyingPrice: 590,
     },
@@ -82,6 +90,7 @@ const VOL: OpenbbVolContextOutput = {
       callWall: null,
       contracts: 10,
       gammaFlip: null,
+      historyState: "source_unverified",
       ivPercentile: null,
       netGex: null,
       putIv25d30d: null,
@@ -91,6 +100,169 @@ const VOL: OpenbbVolContextOutput = {
       sessions: 3,
       underlying: "QQQ",
       underlyingPrice: 500,
+    },
+    {
+      asOf: "2026-11-06",
+      atmIv30d: 0.18,
+      callIv25d30d: null,
+      callOi: 1,
+      callVolume: 1,
+      callWall: 610,
+      contracts: 10,
+      gammaFlip: 590,
+      historyState: "clean",
+      ivPercentile: 25,
+      netGex: null,
+      putIv25d30d: null,
+      putOi: 1,
+      putVolume: 1,
+      putWall: 570,
+      sessions: 30,
+      underlying: "DIA",
+      underlyingPrice: 400,
+    },
+  ],
+  ivOneYear: [
+    {
+      asOf: "2026-11-06",
+      basis: "own_atm_iv",
+      ivPercentile: 42,
+      ivRank: 38,
+      latestValue: 0.15,
+      minSessions: 252,
+      own: {
+        asOf: "2026-11-06",
+        ivPercentile: 42,
+        ivRank: 38,
+        latestValue: 0.15,
+        minSessions: 252,
+        reason: null,
+        sessions: 252,
+        windowSessions: 252,
+      },
+      proxy: {
+        asOf: "2026-11-06",
+        index: "VIX",
+        ivPercentile: 40,
+        ivRank: 35,
+        latestValue: 19,
+        minSessions: 252,
+        reason: null,
+        sessions: 252,
+        windowSessions: 252,
+      },
+      proxyIndex: null,
+      reason: null,
+      sessions: 252,
+      underlying: "SPY",
+      unit: "decimal",
+      windowSessions: 252,
+    },
+    {
+      asOf: null,
+      basis: null,
+      ivPercentile: null,
+      ivRank: null,
+      latestValue: null,
+      minSessions: 252,
+      own: {
+        asOf: "2026-11-06",
+        ivPercentile: null,
+        ivRank: null,
+        latestValue: null,
+        minSessions: 252,
+        reason: "No ATM IV in the latest session",
+        sessions: 2,
+        windowSessions: 252,
+      },
+      proxy: {
+        asOf: null,
+        index: "VXN",
+        ivPercentile: null,
+        ivRank: null,
+        latestValue: null,
+        minSessions: 252,
+        reason: "No VXN sessions stored",
+        sessions: 0,
+        windowSessions: 252,
+      },
+      proxyIndex: null,
+      reason:
+        "Own ATM IV: No ATM IV in the latest session; VXN proxy: No VXN sessions stored",
+      sessions: 0,
+      underlying: "QQQ",
+      unit: null,
+      windowSessions: 252,
+    },
+    {
+      asOf: "2026-11-05",
+      basis: "vol_index_proxy",
+      ivPercentile: 78,
+      ivRank: 64,
+      latestValue: 22,
+      minSessions: 252,
+      own: {
+        asOf: null,
+        ivPercentile: null,
+        ivRank: null,
+        latestValue: null,
+        minSessions: 252,
+        reason: "No ATM IV sessions stored",
+        sessions: 0,
+        windowSessions: 252,
+      },
+      proxy: {
+        asOf: "2026-11-05",
+        index: "RVX",
+        ivPercentile: 78,
+        ivRank: 64,
+        latestValue: 22,
+        minSessions: 252,
+        reason: null,
+        sessions: 252,
+        windowSessions: 252,
+      },
+      proxyIndex: "RVX",
+      reason: null,
+      sessions: 252,
+      underlying: "IWM",
+      unit: "vol_points",
+      windowSessions: 252,
+    },
+    {
+      asOf: "2026-11-06",
+      basis: "vol_index_proxy",
+      ivPercentile: 25,
+      ivRank: 20,
+      latestValue: 18,
+      minSessions: 252,
+      own: {
+        asOf: "2026-11-06",
+        ivPercentile: null,
+        ivRank: null,
+        latestValue: 0.18,
+        minSessions: 252,
+        reason: "Needs 252 sessions with ATM IV (30 stored)",
+        sessions: 30,
+        windowSessions: 252,
+      },
+      proxy: {
+        asOf: "2026-11-06",
+        index: "VXD",
+        ivPercentile: 25,
+        ivRank: 20,
+        latestValue: 18,
+        minSessions: 252,
+        reason: null,
+        sessions: 252,
+        windowSessions: 252,
+      },
+      proxyIndex: "VXD",
+      reason: null,
+      sessions: 252,
+      underlying: "DIA",
+      unit: "vol_points",
+      windowSessions: 252,
     },
   ],
   ratios: { vix3mVix6m: null, vix9dVix: 0.895, vixVix3m: 0.9 },
@@ -110,11 +282,11 @@ const EMPTY_VOL: OpenbbVolContextOutput = {
   asOf: null,
   indices: [],
   ivDaily: [],
+  ivOneYear: [],
   ratios: { vix3mVix6m: null, vix9dVix: null, vixVix3m: null },
   term: [],
   vxCurve: { earlier: null, latest: null },
 };
-
 const SHORTS: OpenbbShortsOutput = {
   from: "2026-06-21",
   ftd: [
@@ -168,6 +340,25 @@ const EMPTY_SHORTS: OpenbbShortsOutput = {
   symbol: "AAPL",
 };
 const SEC: OpenbbSecOutput = {
+  changes13f: [
+    {
+      accessionNumber: "0001193125-26-463399",
+      change: "added",
+      cusip: "037833100",
+      delayDays: 47,
+      filedOn: "2026-11-16",
+      filerCik: "1067983",
+      filerName: "BERKSHIRE",
+      issuer: "APPLE",
+      optionType: "",
+      period: "2026-09-30",
+      previousPeriod: "2026-06-30",
+      previousShares: 2e8,
+      previousValue: 5e10,
+      shares: 3e8,
+      value: 6.75e10,
+    },
+  ],
   filings: [
     {
       accessionNumber: "0000320193-26-000105",
@@ -183,8 +374,10 @@ const SEC: OpenbbSecOutput = {
   ftd: [],
   holdings13f: [
     {
+      accessionNumber: "0001193125-26-463399",
       assetClass: null,
       cusip: "037833100",
+      filedOn: "2026-11-16",
       filerCik: "1067983",
       filerName: "BERKSHIRE",
       issuer: "APPLE",
@@ -196,8 +389,10 @@ const SEC: OpenbbSecOutput = {
       weight: null,
     },
     {
+      accessionNumber: null,
       assetClass: null,
       cusip: "037833100",
+      filedOn: null,
       filerCik: "1067983",
       filerName: "BERKSHIRE",
       issuer: "APPLE",
@@ -244,6 +439,68 @@ const SEC: OpenbbSecOutput = {
   symbol: "AAPL",
 };
 
+const makeIvHistory = (
+  symbol: string,
+  sessions: OpenbbIvHistoryHorizon = 252
+): OpenbbIvHistoryOutput => ({
+  asOf: "2026-11-06",
+  basis: "vol_index_proxy",
+  latest: {
+    date: "2026-11-06",
+    high52w: 28,
+    iv: 18,
+    ivPercentile: 62,
+    ivRank: 54,
+    low52w: 12,
+  },
+  minSessions: 252,
+  own: {
+    asOf: "2026-11-06",
+    ivPercentile: null,
+    ivRank: null,
+    latestValue: 0.162,
+    minSessions: 252,
+    reason: "Needs 252 sessions with ATM IV (12 stored)",
+    sessions: 12,
+    windowSessions: 252,
+  },
+  points: [
+    {
+      date: "2026-11-05",
+      high52w: 28,
+      iv: 17,
+      ivPercentile: 58,
+      ivRank: 48,
+      low52w: 12,
+    },
+    {
+      date: "2026-11-06",
+      high52w: 28,
+      iv: 18,
+      ivPercentile: 62,
+      ivRank: 54,
+      low52w: 12,
+    },
+  ],
+  proxy: {
+    asOf: "2026-11-06",
+    index: "VIX",
+    ivPercentile: 62,
+    ivRank: 54,
+    latestValue: 18,
+    minSessions: 252,
+    reason: null,
+    sessions: 252,
+    windowSessions: 252,
+  },
+  proxyIndex: "VIX",
+  reason: null,
+  requestedSessions: sessions,
+  symbol,
+  unit: "vol_points",
+  windowSessions: 252,
+});
+
 const gatewayOf = (overrides: Partial<OpenbbGateway> = {}): OpenbbGateway => ({
   cot: vi.fn(async () => ({
     from: "2026-10-01",
@@ -285,6 +542,9 @@ const gatewayOf = (overrides: Partial<OpenbbGateway> = {}): OpenbbGateway => ({
     from,
     to,
   })),
+  ivHistory: vi.fn(async (symbol: string, sessions?: OpenbbIvHistoryHorizon) =>
+    makeIvHistory(symbol, sessions)
+  ),
   macro: vi.fn(async () => ({
     from: "2025-10-04",
     series: [
@@ -316,8 +576,34 @@ const gatewayOf = (overrides: Partial<OpenbbGateway> = {}): OpenbbGateway => ({
   })),
   sec: vi.fn(async () => SEC),
   shorts: vi.fn(async () => SHORTS),
+  status: vi.fn(async () => ({
+    checkedAt: new Date("2026-11-23T16:00:00.000Z"),
+    lastFallbackAt: null,
+    overdueCount: 0,
+    runs: [],
+    sources: [],
+    tables: [],
+  })),
   volContext: vi.fn(async () => VOL),
   ...overrides,
+});
+
+const runOf = (
+  job: string,
+  extra: Partial<OpenbbStatusOutput["runs"][number]> = {}
+): OpenbbStatusOutput["runs"][number] => ({
+  blocked: null,
+  error: null,
+  finishedAt: NOW,
+  id: `run-${job}`,
+  job,
+  openbbVersion: "1.4.0",
+  rowsReceived: 0,
+  rowsWritten: 0,
+  startedAt: NOW,
+  status: "ok",
+  warnings: [],
+  ...extra,
 });
 
 const text = (container: Element, selector: string) =>
@@ -337,7 +623,7 @@ describe("OpenbbMarketsSection", () => {
       "As of 2026-11-06"
     );
     expect(text(container, "[data-vol-ratios]")).toBe(
-      "VIX9D/VIX 0.895 · VIX/VIX3M 0.900 · VIX3M/VIX6M —"
+      "VIX9D/VIX 0.895 · VIX/VIX3M 0.900 · VIX3M/VIX6M Not yet collected (VIX3M, VIX6M)"
     );
     expect(container.querySelectorAll("[data-vol-index]")).toHaveLength(2);
     expect(text(container, '[data-openbb-block="vx-curve"]')).toContain(
@@ -346,7 +632,13 @@ describe("OpenbbMarketsSection", () => {
     const iv = text(container, '[data-openbb-block="iv"]');
     expect(iv).toContain("15.0%");
     expect(iv).toContain("8.0%");
-    expect(iv).toContain("— (3 sessions)");
+    expect(iv).toContain("42 / 38");
+    expect(iv).toContain("Own ATM IV (252d, 2026-11-06)");
+    expect(iv).toContain("Not computable");
+    expect(iv).toContain("No ATM IV in the latest session");
+    expect(iv).toContain("78 / 64");
+    expect(iv).toContain("RVX proxy (252d, 2026-11-05)");
+    expect(iv).toContain("Not yet collected");
     expect(iv).toContain("600.00 / 550.00");
     expect(text(container, '[data-openbb-block="cot"]')).toContain(
       "leveraged funds"
@@ -357,6 +649,120 @@ describe("OpenbbMarketsSection", () => {
     const events = text(container, '[data-openbb-block="events"]');
     expect(events).toContain("2026-11-10 11:30");
     expect(events).toContain("As of 2026-11-08");
+  });
+
+  it("shows the blocked notice and the second-source notice of a panel's job", async () => {
+    const notices = (container: Element, block: string) =>
+      [
+        ...container.querySelectorAll(
+          `[data-openbb-block="${block}"] [data-openbb-notice]`
+        ),
+      ].map((notice) => notice.textContent);
+    const quiet = await render(
+      <OpenbbMarketsSection gateway={gatewayOf()} now={() => NOW} />
+    );
+    expect(
+      quiet.container.querySelectorAll("[data-openbb-notice]")
+    ).toHaveLength(0);
+    const gateway = gatewayOf({
+      status: async () => ({
+        checkedAt: new Date("2026-11-23T16:00:00.000Z"),
+        lastFallbackAt: null,
+        overdueCount: 0,
+        runs: [
+          runOf("cboe-option-iv", {
+            blocked: {
+              attempts: 2,
+              nextRetryAt: new Date("2026-11-20T04:46:00.000Z"),
+              since: new Date("2026-11-19T22:45:00.000Z"),
+            },
+            error: "HTTP 403 from cdn-api.cboe.com",
+            status: "blocked_upstream",
+          }),
+          runOf("cboe-vx-curve", {
+            status: "partial",
+            warnings: [
+              "cboe VX curve 2026-11-19: ContentTypeError: 403; used the CFE settlement file of 2026-11-19",
+            ],
+          }),
+          runOf("cboe-vol-indices"),
+        ],
+        sources: [],
+        tables: [],
+      }),
+    });
+    const { container } = await render(
+      <OpenbbMarketsSection gateway={gateway} now={() => NOW} />
+    );
+    expect(notices(container, "iv")).toEqual([
+      "Blocked upstream: HTTP 403 from cdn-api.cboe.com since Nov 19, 5:45 PM ET. Next retry: the first ingest run after Nov 19, 11:46 PM ET. The rows below are from the last good run.",
+    ]);
+    expect(notices(container, "vx-curve")).toEqual([
+      "Source of the newest rows: CFE daily settlement file, because the Cboe curve read failed. Settlement prices differ slightly from the Cboe end-of-day quotes of earlier rows.",
+    ]);
+    expect(notices(container, "vol-strip")).toEqual([]);
+    expect(
+      container.querySelector("[data-openbb-notice]")?.getAttribute("role")
+    ).toBe("status");
+    // The rows of the last good run stay below the notice.
+    expect(text(container, '[data-openbb-block="iv"]')).toContain("15.0%");
+    // A partial fallback run shows the Yahoo source note instead of the blocked notice.
+    const fallback = gatewayOf({
+      status: async () => ({
+        checkedAt: new Date("2026-11-23T16:00:00.000Z"),
+        lastFallbackAt: null,
+        overdueCount: 0,
+        runs: [
+          runOf("cboe-option-iv", {
+            rowsReceived: 12,
+            rowsWritten: 12,
+            status: "partial",
+            warnings: [
+              "cboe chain SPY: ContentTypeError: 403; used the Yahoo option chain (IV: Yahoo column; greeks: Black-Scholes, rate 4%, trailing dividend yield)",
+            ],
+          }),
+          runOf("cboe-vx-curve"),
+          runOf("cboe-vol-indices"),
+        ],
+        sources: [],
+        tables: [],
+      }),
+    });
+    const shown = await render(
+      <OpenbbMarketsSection gateway={fallback} now={() => NOW} />
+    );
+    expect(notices(shown.container, "iv")).toEqual([
+      "Source of the newest rows: Yahoo option chain for SPY (Yahoo implied volatility, Black-Scholes greeks), because the Cboe chain read failed. Yahoo values differ from Cboe values. The IV history column shows whether Yahoo rows are in each own option-chain percentile sample; this notice and the table come from separate reads.",
+    ]);
+  });
+
+  it("shows per-underlying history evidence without hiding the IV value", async () => {
+    const { container } = await render(
+      <OpenbbMarketsSection gateway={gatewayOf()} now={() => NOW} />
+    );
+    const iv = text(container, '[data-openbb-block="iv"]');
+    expect(iv).toContain("15.0%");
+    expect(iv).toContain("Yahoo IV in sample");
+    expect(iv).toContain("Source not verified");
+    // DIA has clean own rows, but its percentile uses the VXD proxy index.
+    expect(iv).toContain("Proxy index basis");
+    expect(iv).not.toContain("Cboe only");
+  });
+
+  it("renders the panels without notices when the status read fails", async () => {
+    const { container } = await render(
+      <OpenbbMarketsSection
+        gateway={gatewayOf({
+          status: () => Promise.reject(new Error("status down")),
+        })}
+        now={() => NOW}
+      />
+    );
+    expect(container.querySelectorAll("[data-openbb-notice]")).toHaveLength(0);
+    expect(text(container, '[data-openbb-block="vol-strip"]')).toContain(
+      "As of 2026-11-06"
+    );
+    expect(container.querySelector("[data-openbb-error]")).toBeNull();
   });
 
   it("shows Not yet collected for empty blocks and an empty curve without an earlier date", async () => {
@@ -372,6 +778,22 @@ describe("OpenbbMarketsSection", () => {
     expect(container.querySelectorAll("[data-empty]")).toHaveLength(6);
     expect(container.querySelectorAll("[data-as-of]")).toHaveLength(6);
     expect(text(container, "[data-as-of]")).toBe("Not yet collected");
+  });
+
+  it("names a VX curve whose earlier session was never collected", async () => {
+    const gateway = gatewayOf({
+      volContext: async () => ({
+        ...VOL,
+        vxCurve: { earlier: null, latest: VOL.vxCurve.latest },
+      }),
+    });
+    const { container } = await render(
+      <OpenbbMarketsSection gateway={gateway} now={() => NOW} />
+    );
+    const curve = text(container, '[data-openbb-block="vx-curve"]');
+    expect(curve).toContain("19.00");
+    expect(curve).toContain("Not yet collectedNot yet collected");
+    expect(curve).not.toContain("Not reported by source");
   });
 
   it("reports a failed load and operator-only access", async () => {
@@ -397,6 +819,51 @@ describe("OpenbbMarketsSection", () => {
     expect(text(forbidden.container, "[data-openbb-error]")).toContain(
       "Operator access required"
     );
+  });
+
+  it("names the request time after the deadline and loads again on Retry", async () => {
+    vi.useFakeTimers();
+    try {
+      let resolve: (value: OpenbbVolContextOutput) => void = () => undefined;
+      const volContext = vi.fn(
+        () =>
+          new Promise<OpenbbVolContextOutput>((done) => {
+            resolve = done;
+          })
+      );
+      const { container } = await render(
+        <OpenbbMarketsSection gateway={gatewayOf({ volContext })} />
+      );
+      expect(container.querySelector("[data-openbb-no-answer]")).toBeNull();
+      await act(async () => {
+        vi.advanceTimersByTime(OPENBB_REQUEST_TIMEOUT_MS);
+      });
+      expect(container.querySelector("[aria-busy]")).toBeNull();
+      expect(text(container, "[data-openbb-no-answer] p")).toMatch(
+        /^OpenBB market data requested at \d{2}:\d{2}.* · no answer after 30 s$/u
+      );
+      const retry = container.querySelector<HTMLButtonElement>(
+        "[data-openbb-no-answer] button"
+      );
+      expect(retry?.textContent).toBe("Retry");
+      await act(async () => retry?.click());
+      expect(volContext).toHaveBeenCalledTimes(2);
+      expect(text(container, "[aria-busy]")).toBe(
+        "Loading OpenBB market data…"
+      );
+      await act(async () => {
+        vi.advanceTimersByTime(OPENBB_REQUEST_TIMEOUT_MS);
+      });
+      expect(container.querySelector("[data-openbb-no-answer]")).not.toBeNull();
+      // An answer that arrives after the deadline still replaces the no-answer state.
+      await act(async () => resolve(VOL));
+      expect(container.querySelector("[data-openbb-no-answer]")).toBeNull();
+      expect(text(container, '[data-openbb-block="vol-strip"]')).toContain(
+        "As of 2026-11-06"
+      );
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("drops an answer that arrives after unmount", async () => {
@@ -463,10 +930,17 @@ describe("OpenbbShortsPanel and OpenbbFilingsTab", () => {
     const insider = text(container, '[data-openbb-block="insider"]');
     expect(insider).toContain("Owner (CEO)");
     expect(insider).toContain("S D");
-    expect(insider).toContain("Other—");
+    expect(insider).toContain("OtherNot reported by source");
     const holders = text(container, '[data-openbb-block="13f"]');
     expect(holders).toContain("BERKSHIRE");
     expect(holders).toContain("put");
+    // An empty option type is a plain share holding, not a value the source left out.
+    expect(holders).toContain("Shares (no option)");
+    const changes = text(container, '[data-openbb-block="13f-changes"]');
+    expect(changes).toContain("added");
+    expect(changes).toContain("2026-09-30 vs 2026-06-30");
+    expect(changes).toContain("47");
+    expect(changes).toContain("Source: SEC Form 13F-HR");
     expect(text(container, '[data-openbb-block="ftd"]')).toContain(
       "Not yet collected"
     );
@@ -505,6 +979,7 @@ describe("OpenbbShortsPanel and OpenbbFilingsTab", () => {
       <OpenbbFilingsTab
         gateway={gatewayOf({
           sec: async () => ({
+            changes13f: [],
             filings: [],
             ftd: [],
             holdings13f: [],
@@ -516,7 +991,10 @@ describe("OpenbbShortsPanel and OpenbbFilingsTab", () => {
         symbol="TSLA"
       />
     );
-    expect(empty.container.querySelectorAll("[data-empty]")).toHaveLength(7);
+    expect(empty.container.querySelectorAll("[data-empty]")).toHaveLength(8);
+    expect(
+      text(empty.container, '[data-openbb-block="13f-changes"] [data-empty]')
+    ).toContain("No tracked 13F filer held this symbol");
   });
 });
 
@@ -525,20 +1003,31 @@ describe("createBrowserOpenbbGateway", () => {
     const openbb = {
       cot: vi.fn(async () => "cot"),
       events: vi.fn(async () => "events"),
+      ivHistory: vi.fn(async () => "ivHistory"),
       macro: vi.fn(async () => "macro"),
       sec: vi.fn(async () => "sec"),
       shorts: vi.fn(async () => "shorts"),
+      status: vi.fn(async () => "status"),
       volContext: vi.fn(async () => "vol"),
     };
     runtime.client = { openbb } as unknown as ApiClient;
     const gateway = createBrowserOpenbbGateway();
     await gateway.volContext();
+    await gateway.ivHistory("SPY");
+    await gateway.ivHistory("QQQ", 63);
     await gateway.cot(5);
     await gateway.macro("2025-10-04");
     await gateway.events("2026-11-08", "2026-11-22");
     await gateway.shorts("SPY", 140);
     await gateway.sec("AAPL");
+    await gateway.status();
+    expect(openbb.status).toHaveBeenCalledWith({});
     expect(openbb.volContext).toHaveBeenCalledWith({});
+    expect(openbb.ivHistory).toHaveBeenNthCalledWith(1, { symbol: "SPY" });
+    expect(openbb.ivHistory).toHaveBeenNthCalledWith(2, {
+      sessions: 63,
+      symbol: "QQQ",
+    });
     expect(openbb.cot).toHaveBeenCalledWith({ weeks: 5 });
     expect(openbb.macro).toHaveBeenCalledWith({ from: "2025-10-04" });
     expect(openbb.events).toHaveBeenCalledWith({
@@ -569,11 +1058,39 @@ describe("createBrowserOpenbbGateway", () => {
       openbb: {
         cot: vi.fn(async () => ({ from: "x", rows: [] })),
         events: vi.fn(async () => ({ events: [], from: "x", to: "y" })),
+        ivHistory: vi.fn(async (input: { symbol: string }) =>
+          makeIvHistory(input.symbol)
+        ),
         macro: vi.fn(async () => ({ from: "2025-10-04", series: [] })),
+        status: vi.fn(async () => ({
+          checkedAt: new Date("2026-11-23T16:00:00.000Z"),
+          lastFallbackAt: null,
+          overdueCount: 0,
+          runs: [],
+          sources: [],
+          tables: [],
+        })),
         volContext: vi.fn(async () => EMPTY_VOL),
       },
     } as unknown as ApiClient;
     const markets = await render(<OpenbbMarketsSection />);
     expect(markets.container.querySelectorAll("[data-empty]")).toHaveLength(6);
+    expect(
+      markets.container.querySelector('[data-iv-history="SPY"]')
+    ).not.toBeNull();
+    const qqqButton = Array.from(
+      markets.container.querySelectorAll(
+        '[aria-label="Core 7 ticker selector"] button'
+      )
+    ).find(
+      (button) => button.textContent?.trim() === "QQQ"
+    ) as HTMLButtonElement;
+    await act(async () => {
+      qqqButton.click();
+      await Promise.resolve();
+    });
+    expect(
+      markets.container.querySelector('[data-iv-history="QQQ"]')
+    ).not.toBeNull();
   });
 });

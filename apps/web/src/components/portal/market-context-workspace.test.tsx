@@ -22,6 +22,7 @@ import {
   MARKET_CONTEXT_REFRESH_MS,
   MarketContextWorkspace,
   type MarketContextWorkspaceProps,
+  sourceErrorFor,
 } from "./market-context-workspace.tsx";
 import type { MarketSourceStatus } from "./market-source-status.ts";
 
@@ -53,7 +54,13 @@ const ready = (
   implied: { band: "review", impliedPct: 1.08, multiple: 0.32 },
   sourceErrors: [],
   spread: null,
-  spx: { movePct: -0.35, price: 5800, sessionOpen: true },
+  spx: {
+    movePct: -0.35,
+    price: 5800,
+    quoteTime: new Date(Date.now() - 2 * 60_000).toISOString(),
+    sessionDate: "2026-10-21",
+    sessionOpen: true,
+  },
   vix: series(17.2),
   vixeq: series(24.1),
   vvix: series(95, true),
@@ -112,13 +119,16 @@ describe("Market context", () => {
     ).toContain("stale");
     expect(
       container.querySelector('[data-series="VIXEQ − VIX"]')?.textContent
-    ).toContain("Unknown");
+    ).toContain("No reading");
     expect(container.querySelector("[data-spx]")?.textContent).toContain(
       "5800.00 (-0.35%)"
     );
-    expect(
-      container.querySelector('[data-band="review"]')?.textContent
-    ).toContain("Review: large move");
+    expect(container.querySelector("[data-spx]")?.textContent).toContain(
+      "VIX-implied move 1.08% · actual ×0.32"
+    );
+    const bandBadge = container.querySelector('[data-band="review"]');
+    expect(bandBadge?.textContent).toContain("Review: large move");
+    expect(bandBadge?.getAttribute("data-plain")).toBe("true");
     expect(container.querySelector("[data-source-errors]")).toBeNull();
     expect(
       container.querySelector('[role="group"][aria-label="Volatility"]')
@@ -245,12 +255,90 @@ describe("Market context", () => {
     expect(statuses).toEqual(["loading", "stale"]);
   });
 
-  it("states unknown sections and source errors without inventing values", async () => {
+  it("names the cause and the response time of a series or quote that is null", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-18T14:05:30.000Z"));
+    const card = (container: HTMLElement, label: string) =>
+      container.querySelector(`[data-series="${label}"]`)?.textContent;
+    // No source error: the response has no reading, and the text says which response.
+    const quiet = await mount(async () => ready({ spx: null }));
+    expect(card(quiet, "VIXEQ − VIX")).toBe(
+      "VIXEQ − VIXNo readingNo reading in the response of 14:05 UTC"
+    );
+    expect(quiet.querySelector("[data-spx-missing]")?.textContent).toBe(
+      "S&P 500 quote: no reading in the response of 14:05 UTC · refreshes every minute"
+    );
+    // A source error is the cause: each text repeats the error of its own source.
+    const failed = await mount(async () =>
+      ready({
+        sourceErrors: ["Cboe: HTTP 503", "S&P 500: quote request timed out"],
+        spx: null,
+        vix: null,
+      })
+    );
+    expect(card(failed, "VIX")).toBe(
+      "VIXNot receivedNot received from Cboe: HTTP 503"
+    );
+    expect(card(failed, "VIXEQ − VIX")).toBe(
+      "VIXEQ − VIXNot receivedNot received from Cboe: HTTP 503"
+    );
+    expect(failed.querySelector("[data-spx-missing]")?.textContent).toBe(
+      "S&P 500 quote not received: quote request timed out · response of 14:05 UTC · refreshes every minute"
+    );
+    // The error of one source is not the cause for the other.
+    const other = await mount(async () =>
+      ready({ sourceErrors: ["S&P 500: HTTP 500"], vix: null })
+    );
+    expect(card(other, "VIX")).toBe(
+      "VIXNo readingNo reading in the response of 14:05 UTC"
+    );
+  });
+
+  it("reads the error of one source from the display texts", () => {
+    const errors = ["Cboe: HTTP 503", "S&P 500:  timed out "];
+    expect(sourceErrorFor(errors, "Cboe")).toBe("HTTP 503");
+    expect(sourceErrorFor(errors, "S&P 500")).toBe("timed out");
+    expect(sourceErrorFor(errors, "Yahoo")).toBeNull();
+    expect(sourceErrorFor([], "Cboe")).toBeNull();
+    expect(sourceErrorFor(["Cboe: "], "Cboe")).toBe(
+      "error text not reported by source"
+    );
+  });
+
+  it("prints a unit after a number only", async () => {
+    const container = await mount(async () =>
+      ready({
+        implied: { band: null, impliedPct: null, multiple: null },
+        spx: {
+          movePct: null,
+          price: 5800,
+          quoteTime: null,
+          sessionDate: null,
+          sessionOpen: false,
+        },
+        vix: { ...series(17.2), change1d: null, pct1y: null },
+      })
+    );
+    expect(container.querySelector("[data-spx]")?.textContent).toBe(
+      "5800.00 (no prior value)Session closedQuote time not reportedVIX-implied move no reading · actual no reading"
+    );
+    expect(
+      container.querySelector('[data-series="VIX"]')?.textContent
+    ).toContain("1d no prior value · 1y pct no reading · as of 2026-10-20");
+  });
+
+  it("states missing sections and source errors without inventing values", async () => {
     const container = await mount(async () =>
       ready({
         implied: null,
         sourceErrors: ["Cboe: HTTP 503"],
-        spx: { movePct: null, price: 5800, sessionOpen: false },
+        spx: {
+          movePct: null,
+          price: 5800,
+          quoteTime: null,
+          sessionDate: null,
+          sessionOpen: false,
+        },
         vix: { ...series(17.2), change1d: 1.2, pct1y: null },
       })
     );
@@ -260,7 +348,9 @@ describe("Market context", () => {
     expect(container.querySelector("[data-spx]")?.textContent).toContain(
       "Session closed"
     );
-    expect(container.querySelector("[data-spx]")?.textContent).toContain("—");
+    expect(container.querySelector("[data-spx]")?.textContent).toContain(
+      "5800.00 (no prior value)"
+    );
     expect(
       container.querySelector('[data-series="VIX"]')?.textContent
     ).toContain("+1.20");
@@ -270,11 +360,142 @@ describe("Market context", () => {
         spx: null,
       })
     );
-    expect(none.textContent).toContain("S&P 500 quote unknown.");
+    expect(none.querySelector("[data-spx-missing]")?.textContent).toMatch(
+      /^S&P 500 quote: no reading in the response of \d{2}:\d{2} UTC · refreshes every minute$/u
+    );
     const unbanded = await mount(async () =>
       ready({ implied: { band: null, impliedPct: 1, multiple: 1 } })
     );
     expect(unbanded.querySelector("[data-band]")).toBeNull();
+  });
+
+  it("shows S&P 500 quote age and marks quotes older than the limit as stale", async () => {
+    const now = new Date("2026-11-19T20:00:00.000Z");
+    const nowFn = () => now;
+    const statuses: MarketSourceStatus[] = [];
+    const spxAt = (
+      ageMs: number,
+      sessionOpen: boolean,
+      sessionDate: string | null = "2026-11-19"
+    ) => ({
+      movePct: -0.35,
+      price: 5800,
+      quoteTime: new Date(now.getTime() - ageMs).toISOString(),
+      sessionDate,
+      sessionOpen,
+    });
+
+    // Fresh open quote (sub-minute and clock skew clamp to <1m ago).
+    const fresh = await renderWorkspace({
+      gateway: {
+        volatility: async () =>
+          ready({ spx: spxAt(-5000, true), vvix: series(95, false) }),
+      },
+      now: nowFn,
+      onStatusChange: (s) => {
+        statuses.push(s);
+      },
+    });
+    expect(
+      fresh.container.querySelector("[data-spx-quote-time]")?.textContent
+    ).toContain("<1m ago");
+    // New York time with its zone label: 20:00:05 UTC is 3:00 PM EST.
+    expect(
+      fresh.container.querySelector("[data-spx-quote-time]")?.textContent
+    ).toMatch(
+      /^Quote 11\/19\/26, 3:00\sPM EST \(<1m ago\) · session 2026-11-19$/u
+    );
+    expect(fresh.container.querySelector("[data-spx-stale]")).toBeNull();
+    expect(statuses.at(-1)).toBe("ready");
+
+    // Stale open quote (20m old > 15m limit): shows Stale quote badge and flips status to stale.
+    const staleOpen = await renderWorkspace({
+      gateway: {
+        volatility: async () =>
+          ready({
+            spx: spxAt(20 * 60_000, true, null),
+            vvix: series(95, false),
+          }),
+      },
+      now: nowFn,
+      onStatusChange: (s) => {
+        statuses.push(s);
+      },
+    });
+    expect(
+      staleOpen.container.querySelector("[data-spx-quote-time]")?.textContent
+    ).toContain("20m ago");
+    expect(
+      staleOpen.container.querySelector("[data-spx-stale]")?.textContent
+    ).toContain("Stale quote");
+    expect(statuses.at(-1)).toBe("stale");
+
+    // Closed session 5h ago (fresh) vs 5d ago (stale) + unparseable quoteTime + null quoteTime with sessionDate.
+    const closedFresh = await renderWorkspace({
+      gateway: {
+        volatility: async () =>
+          ready({ spx: spxAt(5 * 3_600_000, false), vvix: series(95, false) }),
+      },
+      now: nowFn,
+    });
+    expect(
+      closedFresh.container.querySelector("[data-spx-quote-time]")?.textContent
+    ).toContain("5h ago");
+    expect(closedFresh.container.querySelector("[data-spx-stale]")).toBeNull();
+
+    const closedStale = await renderWorkspace({
+      gateway: {
+        volatility: async () =>
+          ready({ spx: spxAt(5 * 86_400_000, false), vvix: series(95, false) }),
+      },
+      now: nowFn,
+    });
+    expect(
+      closedStale.container.querySelector("[data-spx-quote-time]")?.textContent
+    ).toContain("5d ago");
+    expect(
+      closedStale.container.querySelector("[data-spx-stale]")?.textContent
+    ).toContain("Stale quote");
+
+    const badTime = await renderWorkspace({
+      gateway: {
+        volatility: async () =>
+          ready({
+            spx: {
+              movePct: 0,
+              price: 5800,
+              quoteTime: "not-a-date",
+              sessionDate: null,
+              sessionOpen: false,
+            },
+            vvix: series(95, false),
+          }),
+      },
+      now: nowFn,
+    });
+    expect(
+      badTime.container.querySelector("[data-spx-quote-time]")?.textContent
+    ).toContain("Quote time unreadable");
+
+    const sessionOnly = await renderWorkspace({
+      gateway: {
+        volatility: async () =>
+          ready({
+            spx: {
+              movePct: 0,
+              price: 5800,
+              quoteTime: null,
+              sessionDate: "2026-11-19",
+              sessionOpen: false,
+            },
+            vvix: series(95, false),
+          }),
+      },
+      now: nowFn,
+    });
+    expect(
+      sessionOnly.container.querySelector("[data-spx-quote-time]")?.textContent
+    ).toContain("Quote time not reported · session 2026-11-19");
   });
 
   it("shows failures with a retry and access-required for non-operators", async () => {

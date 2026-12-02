@@ -2,8 +2,9 @@
 """Vertex exec node on QuantVPS: stage, gate, switch, verify and rollback.
 
 The exec node is the Docker Compose project `ibkr-nautilus-exec-node` (ib-gateway, nautilus-trader, watchdog,
-postgres, redis, portfolio-ui, caddy, uptime-kuma, netdata). Until 2026-10-31 it ran from the vertex-quant
-checkout /opt/vertex-quant. This tool moves the runtime root to /opt/vertex-exec-node, owned by Vertex Research
+postgres, redis, uptime-kuma, netdata). The frozen tree also lists portfolio-ui and caddy, which the owned
+compose file does not define (RETIRED_SERVICES). Until 2026-10-31 it ran from the vertex-quant checkout
+/opt/vertex-quant. This tool moves the runtime root to /opt/vertex-exec-node, owned by Vertex Research
 (infra/quant-vps/exec-node).
 
 Rules (Vertex constitution and owner decisions):
@@ -11,7 +12,7 @@ Rules (Vertex constitution and owner decisions):
   before and after the move. `gate` proves it and the switch refuses to run without a passing gate.
 - State is reused, never copied or reset: `switch` renames /opt/vertex-quant/data (and portfolio-ui/data when it
   exists) into /opt/vertex-exec-node with os.rename, which fails instead of copying across filesystems.
-- ib-gateway is never stopped, recreated or converged: every compose command names the eight other services.
+- ib-gateway is never stopped, recreated or converged: every compose command names the six other services.
   The gate also proves the running gateway's config hash equals the new root's hash. The network keeps its ID,
   so the gateway keeps its bridge IP.
 - The Nautilus node stays DISARMED. This tool never arms, never sends orders and never prints secrets
@@ -42,6 +43,7 @@ import shutil
 import subprocess
 import sys
 import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tuple
@@ -50,13 +52,11 @@ PROJECT = "ibkr-nautilus-exec-node"
 OLD_ROOT = "/opt/vertex-quant"
 NEW_ROOT = "/opt/vertex-exec-node"
 STATE_DIR = "/var/lib/vertex-exec-node"
-PROFILES = ("ibkr", "portfolio")
+PROFILES = ("ibkr",)
 SERVICES = (
-    "caddy",
     "ib-gateway",
     "nautilus-trader",
     "netdata",
-    "portfolio-ui",
     "postgres",
     "redis",
     "uptime-kuma",
@@ -64,12 +64,15 @@ SERVICES = (
 )
 KEEP_RUNNING = ("ib-gateway",)
 # Stop order: dependents first. ib-gateway is never named, so compose never touches it.
-STOP_ORDER = ("caddy", "portfolio-ui", "watchdog", "nautilus-trader", "uptime-kuma", "netdata", "redis", "postgres")
+STOP_ORDER = ("watchdog", "nautilus-trader", "uptime-kuma", "netdata", "redis", "postgres")
 EXPECTED_NETWORKS = {"prototype": PROJECT + "_prototype"}
-EXPECTED_VOLUMES = {"caddy_config": PROJECT + "_caddy_config", "caddy_data": PROJECT + "_caddy_data"}
+# The owned compose file defines no named volume.
+EXPECTED_VOLUMES: Dict[str, str] = {}
+# Services of the frozen tree that the owned compose file does not define. `verify` requires their containers absent.
+RETIRED_SERVICES = ("caddy", "portfolio-ui")
 HOST_ROOT_KEY = "VERTEX_QUANT_HOST_ROOT"
-# Runtime state under the root: (relative path, required). portfolio-ui resolves ./data/KILL_SWITCH and its 2FA
-# rescan request against its working dir /app/portfolio-ui, so that directory is state too when it exists.
+# Runtime state under the root: (relative path, required). portfolio-ui/data is the state directory of the
+# frozen portfolio-ui (its ./data/KILL_SWITCH); it moves with the root when it exists.
 STATE_PATHS = (("data", True), ("portfolio-ui/data", False))
 
 # Top-level entries of /opt/vertex-quant that are not runtime code. State moves at switch time; .env is
@@ -95,11 +98,10 @@ UNPINNED_PARTS = ("node_modules", "__pycache__", ".pnpm-store")
 RELEASE_FILE = ".vertex-exec-node-release.json"
 # Frozen-manifest files that never enter the new root (owner 2026-11-04, card remove-charan-signals): the retired
 # signal intake, its draft approval tool, tests, ADR, dashboard charts and logo. `stage` skips them; verify_staged,
-# `gate` and `verify` require them absent. Card move-close-off-charan-scripts: portfolio-ui's manual position close
-# (/api/position-close, owned server.mjs) runs the owned refusal scripts/position_close.py, so the frozen close script,
-# its draft review import and nautilus/charan.py are removed too. Two signal-named frozen files stay because a live
-# feature runs them: portfolio-ui's market refresh runs src/update-market-data.ts, which imports
-# src/signal-event-parser.ts.
+# `gate` and `verify` require them absent. Card move-close-off-charan-scripts: the owned refusal
+# scripts/position_close.py replaces the frozen close script, so that script, its draft review import and
+# nautilus/charan.py are removed too. Two signal-named frozen files stay in a staged root:
+# src/update-market-data.ts and src/signal-event-parser.ts, which it imports.
 REMOVED = (
     "dist/charan-server-logo.png",
     "docs/adr/0001-charan-discord-ingestion.md",
@@ -121,7 +123,7 @@ REMOVED = (
 )
 # Compose environment keys of the retired signal intake. The gate ignores them in the old root's config and
 # refuses them in the new root's config. nautilus-trader received the portfolio-ui login only for the retired
-# intake's 2FA trigger; portfolio-ui keeps it.
+# intake's 2FA trigger.
 REMOVED_ENV_PREFIX = "CHARAN_"
 REMOVED_SERVICE_ENV = {"nautilus-trader": ("PORTFOLIO_AUTH_USERNAME", "PORTFOLIO_AUTH_PASSWORD")}
 
@@ -513,7 +515,7 @@ def gate(
         if cfg.get("name") != PROJECT:
             problems.append(f"{label} project name is not {PROJECT}")
         if tuple(sorted(cfg.get("services") or {})) != SERVICES:
-            problems.append(f"{label} services differ from the expected nine")
+            problems.append(f"{label} services differ from the expected {len(SERVICES)}")
         if object_names(cfg, "networks") != EXPECTED_NETWORKS:
             problems.append(f"{label} network names differ from {EXPECTED_NETWORKS}")
         if object_names(cfg, "volumes") != EXPECTED_VOLUMES:
@@ -533,7 +535,6 @@ def gate(
         problems.append("images differ")
     retired = retired_env_paths(new_cfg)
     if retired:
-        # caddy reads the whole .env (env_file), so a retired key left in .env shows up here too.
         problems.append("new root sets retired environment (compose file or .env): " + ", ".join(retired))
     problems += ["new root " + p for p in (new_removed_present or [])]
     old_swapped = replace_strings(strip_retired_env(old_cfg), old_root, new_root)
@@ -798,13 +799,23 @@ def ibkr_monitor_health_url(path: str = HOSTS_ENV) -> str:
     return f"http://{ipv4}:{IBKR_MONITOR_PORT}/api/health"
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Refuses every redirect: urllib would resend the Authorization header to the new location."""
+
+    def redirect_request(self, req: Any, fp: Any, code: int, msg: str, headers: Any, newurl: str) -> None:
+        raise urllib.error.HTTPError(req.full_url, code, "redirect refused", headers, fp)
+
+
+_NO_REDIRECT_OPENER = urllib.request.build_opener(_NoRedirect)
+
+
 def http_json(url: str, headers: Optional[Dict[str, str]] = None, timeout: float = 8) -> Any:
     request = urllib.request.Request(url, headers=headers or {})
-    with urllib.request.urlopen(request, timeout=timeout) as response:  # nosec - fixed loopback/tailnet URLs
+    with _NO_REDIRECT_OPENER.open(request, timeout=timeout) as response:  # nosec - fixed loopback/tailnet URLs
         return json.loads(response.read().decode("utf-8"))
 
 
-# `{{.State.Health.Status}}` fails with "map has no entry" for containers without a healthcheck (caddy), so the
+# `{{.State.Health.Status}}` fails with "map has no entry" for containers without a healthcheck, so the
 # template prints the whole State object as JSON and Python reads Health from it.
 INSPECT_TEMPLATE = '{"state":{{json .State}},"id":"{{.Id}}","configFiles":"{{index .Config.Labels "com.docker.compose.project.config_files"}}"}'
 
@@ -828,15 +839,21 @@ def container_state(runner: Runner, name: str) -> Dict[str, Any]:
     return parse_inspect(out)
 
 
+def config_files_in_root(label: Optional[str], root: str) -> bool:
+    """The compose config-files label (comma-separated): the base file of `root` first, every file under `root`."""
+    files = (label or "").split(",")
+    return files[0] == f"{root}/docker-compose.yml" and all(f.startswith(f"{root}/") for f in files)
+
+
 def evaluate_containers(states: Dict[str, Dict[str, Any]], root: str) -> Tuple[bool, str]:
     bad = []
     for svc in SERVICES:
         state = states.get(svc) or {}
         if state.get("status") != "running" or state.get("health") not in ("", "healthy"):
             bad.append(f"{svc}={state.get('status')}/{state.get('health') or '-'}")
-        elif svc not in KEEP_RUNNING and state.get("configFiles") != f"{root}/docker-compose.yml":
+        elif svc not in KEEP_RUNNING and not config_files_in_root(state.get("configFiles"), root):
             bad.append(f"{svc}=wrong-root")
-    return (not bad, "all 9 running and healthy" if not bad else ", ".join(bad))
+    return (not bad, f"all {len(SERVICES)} running and healthy" if not bad else ", ".join(bad))
 
 
 def evaluate_arm(status: Dict[str, Any]) -> Tuple[bool, str]:
@@ -851,6 +868,12 @@ def evaluate_removed(root: str) -> Tuple[bool, str]:
         return (True, "skipped for the old root (frozen tree)")
     present = removed_present(Path(root))
     return (not present, "none present" if not present else ", ".join(present[:10]))
+
+
+def evaluate_retired(states: Dict[str, Dict[str, Any]]) -> Tuple[bool, str]:
+    """Containers of RETIRED_SERVICES must not exist (running or stopped)."""
+    present = sorted(svc for svc in RETIRED_SERVICES if (states.get(svc) or {}).get("status") != "missing")
+    return (not present, "none present" if not present else ", ".join(present))
 
 
 def evaluate_pm2(processes: List[Dict[str, Any]], root: str) -> Tuple[bool, str]:
@@ -889,6 +912,9 @@ def verify(runner: Runner, root: str, before: Optional[Dict[str, Any]] = None) -
     checks: Dict[str, Tuple[bool, str]] = {}
     states = {svc: container_state(runner, f"{PROJECT}-{svc}-1") for svc in SERVICES}
     checks["containers"] = evaluate_containers(states, root)
+    checks["retired_containers_absent"] = evaluate_retired(
+        {svc: container_state(runner, f"{PROJECT}-{svc}-1") for svc in RETIRED_SERVICES}
+    )
     if before:
         gw = states.get("ib-gateway") or {}
         same = gw.get("id") == before.get("gatewayId") and gw.get("started") == before.get("gatewayStarted")

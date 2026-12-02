@@ -1,6 +1,16 @@
 "use client";
 
 import {
+  type ExposureSection,
+  type FlowSection,
+  type GexContext,
+  type GreekHeatmapMetric,
+  IV_SKEW_TARGET_DELTAS,
+  OPTIONS_FLOW_HOURS,
+  type OptionsAnalyticsOutput,
+  type VolatilitySection,
+} from "@darkfactory/api";
+import {
   Table,
   TableBody,
   TableCell,
@@ -8,16 +18,6 @@ import {
   TableHeader,
   TableRow,
 } from "@darkfactory/ui";
-
-import {
-  IV_SKEW_TARGET_DELTAS,
-  OPTIONS_FLOW_HOURS,
-  type ExposureSection,
-  type FlowSection,
-  type GexContext,
-  type OptionsAnalyticsOutput,
-  type VolatilitySection,
-} from "@darkfactory/api";
 import {
   type ReactNode,
   useCallback,
@@ -27,18 +27,31 @@ import {
   useState,
 } from "react";
 
+import { centerMarkedRow } from "./center-marked-row.ts";
 import { GexContextStrip } from "./gex-context-strip.tsx";
+import { GexSpotCurve } from "./gex-spot-curve.tsx";
+import { GreekHeatmapPanel } from "./greek-heatmap-panel.tsx";
 import { describeMarketDataFailure } from "./market-data-client.ts";
 import {
   createBrowserOptionsAnalyticsGateway,
   type OptionsAnalyticsGateway,
 } from "./options-analytics-client.ts";
+import { ProviderFailureAlert } from "./provider-failure-alert.tsx";
+import { StrikeProfilesPanel } from "./strike-profiles-panel.tsx";
+import type { OptionsAnalyticsReport } from "./use-gamma-levels.ts";
+import { StockWallDrift } from "./wall-drift-badge.tsx";
 
 // Per-symbol options research panel on /charts and the stock page: IV term structure, skew
-// and surface, estimated GEX with OI walls and its context strip, and recent option flow
-// (QuantData). Read-only.
+// and surface, estimated GEX with OI walls and its context strip, strike profiles (OI, flow
+// volume, net premium and max pain by strike) and recent option flow (QuantData). Read-only.
 
-const DASH = "—";
+// Each null value names its own cause (status language rule 2); the title repeats it in full.
+const NO_IV = "no IV";
+const NO_IV_TITLE = "QuantData sent no IV for this point";
+const NO_CONTRACT = "no contract";
+const NO_CONTRACT_TITLE = "No contract at this delta for this expiry";
+const NOT_COMPUTED = "not computed";
+const NO_GEX_TITLE = "GEX needs option-chain IV and a spot price";
 const headCell = "py-1 pr-3 font-normal";
 // TableHead sets text-foreground on the cell, so column headers restate the muted colour.
 const columnHeadCell = `${headCell} text-muted-foreground`;
@@ -48,14 +61,52 @@ const MAX_FLOW_ROWS = 25;
 
 type State =
   | Readonly<{ type: "loading" }>
-  | Readonly<{ type: "ready"; data: OptionsAnalyticsOutput }>
+  // `symbol` is the symbol that was asked for; the prop can already name the next one.
+  | Readonly<{ type: "ready"; data: OptionsAnalyticsOutput; symbol: string }>
   | Readonly<{ type: "error"; code: string; message: string }>;
 
-const pct = (value: number | null | undefined): string =>
-  value === null || value === undefined ? DASH : `${(value * 100).toFixed(1)}%`;
+const pct = (value: number | null): string =>
+  value === null ? NO_IV : `${(value * 100).toFixed(1)}%`;
+
+const ivTitle = (value: number | null): string | undefined =>
+  value === null ? NO_IV_TITLE : undefined;
+
+const gexTitle = (value: number | null): string | undefined =>
+  value === null ? NO_GEX_TITLE : undefined;
+
+/**
+ * A GEX level that is null: no GEX at all, no front ATM IV (the server then computes no
+ * level and no daily move), or no strike of the sign the level needs.
+ */
+const levelText = (
+  level: number | null,
+  totalGex: number | null,
+  dailyMove: number | null,
+  missing: string
+): string => {
+  if (level !== null) return level.toFixed(2);
+  return totalGex === null || dailyMove === null ? NOT_COMPUTED : missing;
+};
+
+const spotCurveNoDataReason = (
+  spot: number | null,
+  strikeCount: number,
+  gexExpiry: string | null,
+  dailyMove: number | null
+): string => {
+  if (spot === null || spot <= 0)
+    return "Not computed: spot price was not received from QuantData.";
+  if (strikeCount === 0)
+    return "Not computed: no strike open interest was received from QuantData.";
+  if (gexExpiry === null)
+    return "Not computed: no option chain rows received from QuantData.";
+  if (dailyMove === null)
+    return "Not computed: no front ATM IV in the QuantData option chain.";
+  return "Not computed: GEX spot sweep could not be estimated from this snapshot.";
+};
 
 const money = (value: number | null): string => {
-  if (value === null) return DASH;
+  if (value === null) return NOT_COMPUTED;
   const abs = Math.abs(value);
   const sign = value < 0 ? "-" : "";
   if (abs >= 1e9) return `${sign}$${(abs / 1e9).toFixed(2)}B`;
@@ -77,23 +128,28 @@ const SectionShell = ({
   readonly status: string;
   readonly message: string | null;
   readonly children?: ReactNode;
-}) => (
-  <section
-    aria-labelledby={id}
-    className="space-y-2 rounded-md border border-border p-4"
-    data-section-status={status}
-  >
-    <h3 className="font-medium text-sm" id={id}>
-      {title}
-    </h3>
-    {message === null ? null : (
-      <p className="text-muted-foreground text-xs" role="status">
-        {message}
-      </p>
-    )}
-    {status === "ok" ? children : null}
-  </section>
-);
+}) => {
+  const unavailable = status === "unavailable" && message !== null;
+  return (
+    <section
+      aria-labelledby={id}
+      className="space-y-2 rounded-md border border-border p-4"
+      data-section-status={status}
+    >
+      <h3 className="font-medium text-sm" id={id}>
+        {title}
+      </h3>
+      {message === null ? null : unavailable ? (
+        <ProviderFailureAlert message={message} />
+      ) : (
+        <p className="text-muted-foreground text-xs" role="status">
+          {message}
+        </p>
+      )}
+      {status === "ok" ? children : null}
+    </section>
+  );
+};
 
 const Volatility = ({ section }: { readonly section: VolatilitySection }) => {
   const id = useId();
@@ -214,11 +270,11 @@ const Volatility = ({ section }: { readonly section: VolatilitySection }) => {
                           key={target}
                           title={
                             point === undefined
-                              ? undefined
+                              ? NO_CONTRACT_TITLE
                               : `Contract delta ${point.delta}`
                           }
                         >
-                          {pct(point?.iv)}
+                          {point === undefined ? NO_CONTRACT : pct(point.iv)}
                         </TableCell>
                       );
                     })}
@@ -268,6 +324,7 @@ const Volatility = ({ section }: { readonly section: VolatilitySection }) => {
                               backgroundColor: `color-mix(in oklab, var(--primary) ${Math.round((iv / surfaceMax) * 45)}%, transparent)`,
                             }
                       }
+                      title={ivTitle(iv)}
                     >
                       {pct(iv)}
                     </TableCell>
@@ -309,10 +366,7 @@ const Exposure = ({
         );
   // Center the strike nearest spot inside the scroll box without moving the page.
   useEffect(() => {
-    const box = scroller.current;
-    const row = box?.querySelector<HTMLElement>("[data-spot-row]");
-    if (box && row)
-      box.scrollTop = Math.max(0, row.offsetTop - box.clientHeight / 2);
+    centerMarkedRow(scroller.current, "[data-spot-row]");
   }, [section]);
   return (
     <SectionShell
@@ -327,33 +381,66 @@ const Exposure = ({
           <dt className="text-muted-foreground">
             Estimated net GEX (per 1% move)
           </dt>
-          <dd className="font-mono" data-total-gex>
+          <dd
+            className="font-mono"
+            data-total-gex
+            title={gexTitle(section.totalGex)}
+          >
             {money(section.totalGex)}
           </dd>
         </div>
         <div>
           <dt className="text-muted-foreground">Max pain (aggregate OI)</dt>
-          <dd className="font-mono">{section.maxPain ?? DASH}</dd>
+          <dd className="font-mono">{section.maxPain ?? "no open interest"}</dd>
         </div>
         <div>
           <dt className="text-muted-foreground">Gamma IV expiry</dt>
-          <dd className="font-mono">{section.gexExpiry ?? DASH}</dd>
+          <dd className="font-mono">{section.gexExpiry ?? "no IV expiry"}</dd>
         </div>
         {(
           [
-            ["Gamma flip (est.)", context.levels.flip],
-            ["Call wall (largest +GEX)", context.levels.callWall],
-            ["Put wall (largest -GEX)", context.levels.putWall],
+            ["Gamma flip (est.)", context.levels.flip, "no zero crossing"],
+            [
+              "Call wall (largest +GEX)",
+              context.levels.callWall,
+              "no positive GEX",
+            ],
+            [
+              "Put wall (largest -GEX)",
+              context.levels.putWall,
+              "no negative GEX",
+            ],
+            [
+              "King node (largest |GEX|)",
+              context.levels.kingNode,
+              "no non-zero GEX",
+            ],
           ] as const
-        ).map(([label, level]) => (
+        ).map(([label, level, missing]) => (
           <div key={label}>
             <dt className="text-muted-foreground">{label}</dt>
             <dd className="font-mono" data-gex-level={label}>
-              {level === null ? DASH : level.toFixed(2)}
+              {levelText(
+                level,
+                section.totalGex,
+                context.levels.dailyMove,
+                missing
+              )}
             </dd>
           </div>
         ))}
       </dl>
+      <GexSpotCurve
+        flip={context.levels.flip}
+        noDataReason={spotCurveNoDataReason(
+          spot,
+          section.strikes.length,
+          section.gexExpiry,
+          context.levels.dailyMove
+        )}
+        profile={context.profile}
+        spot={spot}
+      />
       <div className="max-h-96 overflow-auto" ref={scroller}>
         <Table
           className="w-full whitespace-nowrap text-xs"
@@ -392,7 +479,8 @@ const Exposure = ({
             </TableRow>
           </TableHeader>
           <TableBody>
-            {section.strikes.map((row) => (
+            {/* Highest strike at the top, like the strike profiles and a price axis. */}
+            {[...section.strikes].reverse().map((row) => (
               <TableRow
                 className={`border-border border-b ${row.strike === nearest ? "bg-muted" : ""}`}
                 data-spot-row={row.strike === nearest ? "" : undefined}
@@ -405,7 +493,9 @@ const Exposure = ({
                 <TableCell className={numCell}>
                   {row.putOpenInterest.toLocaleString("en-US")}
                 </TableCell>
-                <TableCell className={numCell}>{money(row.gex)}</TableCell>
+                <TableCell className={numCell} title={gexTitle(row.gex)}>
+                  {money(row.gex)}
+                </TableCell>
                 <TableCell className="w-1/4 min-w-20 py-1">
                   <div
                     aria-hidden="true"
@@ -498,7 +588,7 @@ const Flow = ({ section }: { readonly section: FlowSection }) => {
                 </TableCell>
                 <TableCell className={numCell}>{event.size}</TableCell>
                 <TableCell className="py-1 pr-3">
-                  {event.flowType ?? DASH}
+                  {event.flowType ?? "type not sent"}
                 </TableCell>
                 <TableCell className="py-1 pr-3">{event.sentiment}</TableCell>
               </TableRow>
@@ -511,13 +601,18 @@ const Flow = ({ section }: { readonly section: FlowSection }) => {
 };
 
 export interface OptionsAnalyticsPanelProps {
-  readonly symbol: string;
   readonly gateway?: OptionsAnalyticsGateway | undefined;
+  readonly onReport?: (report: OptionsAnalyticsReport) => void;
+  readonly symbol: string;
+  /** Show the wall x drift read (operators only; net drift is operator-only data). */
+  readonly wallDrift?: boolean;
 }
 
 export const OptionsAnalyticsPanel = ({
   symbol,
   gateway: supplied,
+  onReport,
+  wallDrift = false,
 }: OptionsAnalyticsPanelProps) => {
   const headingId = useId();
   const selectId = useId();
@@ -525,21 +620,35 @@ export const OptionsAnalyticsPanel = ({
     () => supplied ?? createBrowserOptionsAnalyticsGateway()
   );
   const [hours, setHours] = useState<number>(24);
+  // Kept here because the heatmap is mounted again after each reload of the snapshot.
+  const [heatmapTab, setHeatmapTab] = useState<GreekHeatmapMetric>("gex");
   const [state, setState] = useState<State>({ type: "loading" });
   const generation = useRef(0);
+  const latestOnReport = useRef(onReport);
+  latestOnReport.current = onReport;
 
   const load = useCallback(async () => {
     const mine = ++generation.current;
     setState({ type: "loading" });
+    latestOnReport.current?.({ symbol, type: "loading" });
     try {
       const data = await gateway.snapshot({ flowHours: hours, symbol });
-      if (mine === generation.current) setState({ data, type: "ready" });
+      if (mine === generation.current) {
+        setState({ data, symbol, type: "ready" });
+        latestOnReport.current?.({ data, symbol, type: "ready" });
+      }
     } catch (error) {
-      if (mine === generation.current)
-        setState({ type: "error", ...describeMarketDataFailure(error) });
+      if (mine === generation.current) {
+        const failure = describeMarketDataFailure(error);
+        setState({ type: "error", ...failure });
+        latestOnReport.current?.({
+          message: failure.message,
+          symbol,
+          type: "error",
+        });
+      }
     }
   }, [gateway, hours, symbol]);
-
   useEffect(() => {
     void load();
     // A late answer after unmount or a symbol/window change must not set state.
@@ -562,7 +671,7 @@ export const OptionsAnalyticsPanel = ({
           <p className="text-muted-foreground text-xs">
             QuantData · research only
             {state.type === "ready"
-              ? ` · spot ${state.data.spot ?? DASH} · received ${state.data.receivedAt.slice(11, 19)} UTC`
+              ? ` · ${state.data.spot === null ? "spot not received from QuantData" : `spot ${state.data.spot}`} · received ${state.data.receivedAt.slice(11, 19)} UTC`
               : ""}
           </p>
         </div>
@@ -594,6 +703,26 @@ export const OptionsAnalyticsPanel = ({
           </button>
         </div>
       </div>
+      <StockWallDrift
+        analytics={
+          state.type === "loading"
+            ? { detail: "options analytics is loading", kind: "missing" }
+            : state.type === "error"
+              ? {
+                  detail: `options analytics failed: ${state.code}`,
+                  kind: "missing",
+                }
+              : state.data.rateLimited
+                ? {
+                    detail: `QuantData rate limit; retry in about ${state.data.retryAfterSeconds ?? 60} s`,
+                    kind: "missing",
+                  }
+                : { analytics: state.data, kind: "ready" }
+        }
+        enabled={wallDrift}
+        loadControl={gateway.flowControl}
+        symbol={symbol}
+      />
       {state.type === "loading" ? (
         <p aria-busy="true" className="text-muted-foreground text-sm">
           Loading options analytics…
@@ -621,6 +750,18 @@ export const OptionsAnalyticsPanel = ({
             section={state.data.exposure}
             spot={state.data.spot}
           />
+          {/* Mounted only after the snapshot of this symbol answered, so its term-structure
+              request is a cache hit. On a symbol change the old snapshot is still on screen
+              for one render; the heatmap must not ask for the new symbol then. */}
+          {state.symbol === symbol ? (
+            <GreekHeatmapPanel
+              gateway={gateway}
+              initialTab={heatmapTab}
+              onTabChange={setHeatmapTab}
+              symbol={symbol}
+            />
+          ) : null}
+          <StrikeProfilesPanel snapshot={state.data} />
           <Flow section={state.data.flow} />
           <details className="text-muted-foreground text-xs">
             <summary className="min-h-11 cursor-pointer py-3">

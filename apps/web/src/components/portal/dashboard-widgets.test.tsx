@@ -38,6 +38,7 @@ import {
   type DashboardWidgetsGateway,
 } from "./dashboard-widgets.tsx";
 import { WIDGETS_STORAGE_KEY } from "./dashboard-widgets-model.ts";
+import { sinceClock } from "./portfolio-monitor-model.ts";
 
 const testGlobal: typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean } =
   globalThis;
@@ -98,6 +99,7 @@ const context = (
     ],
     themes: [],
   },
+  sections: { gex: null, macro: null, news: null },
   stale: false,
   ...overrides,
 });
@@ -108,6 +110,8 @@ const snapshot = {
     { commission: 1, execId: "x-10", permId: null, realized: -10 },
     { commission: 1, execId: "x0", permId: null, realized: 0 },
   ],
+  account: { mode: "live", modeError: null },
+  status: { gateway: "live", connected: true },
 } as unknown as PortfolioMonitorOutput;
 
 const gatewayWith = (
@@ -369,7 +373,10 @@ describe("DashboardWidgets", () => {
       "No upcoming events listed."
     );
     expect(widget(container, "journal")?.textContent).toContain(
-      "Unavailable (UNAVAILABLE): gateway down"
+      "Snapshot not loaded (UNAVAILABLE): gateway down · reload the page to try again"
+    );
+    expect(widget(container, "journal")?.textContent).not.toContain(
+      "last loaded"
     );
     expect(widget(container, "market")?.textContent).toContain("No publisher");
     expect(widget(container, "market")?.textContent).not.toContain("·");
@@ -390,6 +397,94 @@ describe("DashboardWidgets", () => {
     expect(widget(failing, "market")?.textContent).toContain(
       "No headline in the last rig push."
     );
+  });
+
+  it("adds the time of the last read that worked when a later read fails", async () => {
+    const journal = vi
+      .fn<() => Promise<PortfolioMonitorOutput>>()
+      .mockResolvedValueOnce(snapshot)
+      .mockRejectedValueOnce({ code: "UNAVAILABLE", message: "gateway down" });
+    const container = await render(
+      <DashboardWidgets
+        gateway={gatewayWith({ journal })}
+        journalSource="ibkr-monitor"
+        now={NOW}
+        operator
+      />
+    );
+    expect(widget(container, "journal")?.textContent).toContain("Fills");
+
+    // Hidden and shown again: the journal read starts again and now fails.
+    await act(async () => button(container, "Customize").click());
+    await act(async () => button(container, "Hide Journal summary").click());
+    await act(async () => button(container, "Show Journal summary").click());
+    expect(journal).toHaveBeenCalledTimes(2);
+    const loadedAt = sinceClock(NOW().getTime(), NOW().getTime());
+    expect(loadedAt).not.toBeNull();
+    expect(widget(container, "journal")?.textContent).toContain(
+      `Snapshot not loaded (UNAVAILABLE): gateway down · last loaded ${loadedAt} · reload the page to try again`
+    );
+    // The market context read worked and is not part of the journal failure.
+    expect(widget(container, "market")?.textContent).not.toContain(
+      "Snapshot not loaded"
+    );
+  });
+
+  it("names a failed market context read in the events and market widgets", async () => {
+    const container = await render(
+      <DashboardWidgets
+        gateway={gatewayWith({
+          marketContext: async () =>
+            Promise.reject({ code: "UNAVAILABLE", message: "rig push late" }),
+        })}
+        journalSource="ibkr-monitor"
+        now={NOW}
+        operator
+      />
+    );
+    for (const id of ["events", "market"]) {
+      expect(widget(container, id)?.textContent).toContain(
+        "Snapshot not loaded (UNAVAILABLE): rig push late · reload the page to try again"
+      );
+    }
+  });
+
+  it("does not show withheld fills as zero fills", async () => {
+    for (const [withheld, reason] of [
+      [
+        { account: { mode: null, modeError: "mismatch" } },
+        "does not match its configured mode",
+      ],
+      [
+        { status: { gateway: "disconnected", connected: false } },
+        "gateway has been disconnected",
+      ],
+      [
+        { status: { gateway: "starting", connected: false } },
+        "gateway has been connecting",
+      ],
+    ] as const) {
+      const container = await render(
+        <DashboardWidgets
+          gateway={gatewayWith({
+            journal: vi.fn(
+              async () =>
+                ({
+                  ...snapshot,
+                  executions: [],
+                  ...withheld,
+                }) as unknown as PortfolioMonitorOutput
+            ),
+          })}
+          journalSource="ibkr-monitor"
+          now={NOW}
+          operator
+        />
+      );
+      const journal = widget(container, "journal")?.textContent ?? "";
+      expect(journal).toContain(reason);
+      expect(journal).not.toContain("Fills0");
+    }
   });
 
   it("says not configured and sends nothing without a snapshot service", async () => {

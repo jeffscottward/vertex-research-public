@@ -7,10 +7,17 @@ import FlowError from "./error.tsx";
 import FlowLoading from "./loading.tsx";
 import FlowPage, { metadata } from "./page.tsx";
 
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/",
+  useRouter: () => ({ refresh: vi.fn() }),
+}));
+vi.mock("../../../components/portal/flow-option-tape-panel.tsx", () => ({
+  FlowOptionTapePanel: () => <div data-panel="option-tape" />,
+}));
+
 vi.mock("../../../components/portal/flow-workspace.tsx", () => ({
   FlowWorkspace: () => <div data-workspace="flow" />,
 }));
-
 vi.mock("../../../features/openbb/openbb-panels.tsx", () => ({
   OpenbbShortsPanel: (props: { symbol?: string }) => (
     <div data-openbb="shorts" data-symbol={props.symbol} />
@@ -44,6 +51,9 @@ describe("flow route files", () => {
     expect(container.querySelector("h1")?.textContent).toBe("Flow");
     expect(container.querySelector("[data-workspace]")).not.toBeNull();
     expect(
+      container.querySelector('[data-panel="option-tape"]')
+    ).not.toBeNull();
+    expect(
       container
         .querySelector('[data-openbb="shorts"]')
         ?.getAttribute("data-symbol")
@@ -62,6 +72,8 @@ describe("flow route files", () => {
     const container = await render(<FlowError reset={reset} />);
     await act(async () => container.querySelector("button")?.click());
     expect(reset).toHaveBeenCalledTimes(1);
-    expect(container.textContent).toContain("Flow unavailable");
+    expect(container.textContent).toMatch(
+      /Flow failed to render at \d{2}:\d{2} UTC/
+    );
   });
 });

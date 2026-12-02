@@ -1,11 +1,33 @@
+import {
+  FLOW_NET_DRIFT_PART_VALUES,
+  FLOW_NET_DRIFT_TICKER_VALUES,
+  FLOW_OPTION_TICKER_VALUES,
+  FLOW_SOURCE_VALUES,
+  FLOW_SYMBOL_VALUES,
+} from "@darkfactory/db/schema";
 import { describe, expect, it } from "vitest";
 
+import {
+  FLOW_EXPIRY_PARTS,
+  FLOW_INDEX_OPTION_TICKERS,
+  FLOW_OPTION_PRINT_SYMBOLS,
+  FLOW_OPTION_TICKERS,
+  FLOW_SOURCES,
+  FLOW_SYMBOLS,
+} from "./contracts/flow.ts";
 import {
   absorptionOf,
   buildBook,
   buildMinuteFeatures,
   countStacks,
+  findStacks,
+  FLOW_GROUPS,
   FLOW_INSTRUMENTS,
+  FLOW_OPTION_STREAMS,
+  flowOptionStreamForSymbol,
+  flowOptionSymbolForTicker,
+  isFlowSymbol,
+  flowSymbolForTicker,
 } from "./flow-features.ts";
 import type { SignedTrade } from "./flow-trade-signing.ts";
 
@@ -42,11 +64,109 @@ describe("FLOW_INSTRUMENTS", () => {
       secType: "STK",
     });
     expect(FLOW_INSTRUMENTS.ES).toMatchObject({
+      deepTradeLimit: 40,
       exchange: "CME",
       largePrint: 50,
       optionsTicker: "SPX",
       secType: "CONTFUT",
     });
+  });
+
+  it("ES and NQ carry the measurement date of their deep-trade limit; SPY and QQQ have none", () => {
+    expect(FLOW_INSTRUMENTS.ES).toMatchObject({
+      deepTradeLimit: 40,
+      deepTradeLimitMeasuredOn: "2026-11-13",
+      largePrint: 50,
+    });
+    expect(FLOW_INSTRUMENTS.NQ).toMatchObject({
+      deepTradeLimit: 10,
+      deepTradeLimitMeasuredOn: "2026-11-13",
+      largePrint: 10,
+    });
+    for (const symbol of ["SPY", "QQQ"] as const)
+      expect(FLOW_INSTRUMENTS[symbol]).toMatchObject({
+        deepTradeLimit: null,
+        deepTradeLimitMeasuredOn: null,
+      });
+  });
+
+  it("NQ lists the ticks and options sources and reads the streamed tape", () => {
+    expect(FLOW_INSTRUMENTS.NQ.sources).toEqual([
+      "ticks",
+      "depth",
+      "options",
+      "gex",
+      "net_drift",
+    ]);
+    expect(FLOW_INSTRUMENTS.NQ.ticks).toBe("stream");
+  });
+
+  it("ES and NQ read the streamed tape; SPY samples trades and quotes; QQQ reads no print", () => {
+    expect(
+      Object.fromEntries(
+        Object.values(FLOW_INSTRUMENTS).map((instrument) => [
+          instrument.symbol,
+          instrument.ticks,
+        ])
+      )
+    ).toEqual({
+      ES: "stream",
+      NQ: "stream",
+      QQQ: "none",
+      SPY: "trades_and_quotes",
+    });
+  });
+});
+
+describe("flow registry", () => {
+  const sorted = (values: readonly string[]) => [...values].sort();
+
+  it("lists every flow symbol once and every group names a registry future", () => {
+    expect(sorted(Object.keys(FLOW_INSTRUMENTS))).toEqual(sorted(FLOW_SYMBOLS));
+    for (const [symbol, instrument] of Object.entries(FLOW_INSTRUMENTS))
+      expect(instrument.symbol).toBe(symbol);
+    for (const [id, group] of Object.entries(FLOW_GROUPS)) {
+      expect(group.id).toBe(id);
+      expect(FLOW_INSTRUMENTS[group.future]).toMatchObject({
+        group: id,
+        kind: "future",
+      });
+    }
+  });
+
+  it("the schema symbol, ticker, source and part tuples equal the contract tuples", () => {
+    expect(sorted(FLOW_SYMBOL_VALUES)).toEqual(sorted(FLOW_SYMBOLS));
+    expect(sorted(FLOW_OPTION_TICKER_VALUES)).toEqual(
+      sorted(FLOW_OPTION_TICKERS)
+    );
+    expect(sorted(FLOW_SOURCE_VALUES)).toEqual(sorted(FLOW_SOURCES));
+    expect(sorted(FLOW_NET_DRIFT_TICKER_VALUES)).toEqual(
+      sorted(FLOW_INDEX_OPTION_TICKERS)
+    );
+    expect(sorted(FLOW_NET_DRIFT_PART_VALUES)).toEqual(
+      sorted(FLOW_EXPIRY_PARTS)
+    );
+  });
+
+  it("maps each index option ticker to one flow symbol and every option ticker to one option stream", () => {
+    for (const ticker of FLOW_INDEX_OPTION_TICKERS) {
+      const symbol = flowSymbolForTicker(ticker);
+      expect(FLOW_INSTRUMENTS[symbol].optionsTicker).toBe(ticker);
+    }
+    for (const ticker of FLOW_OPTION_TICKERS) {
+      const symbol = flowOptionSymbolForTicker(ticker);
+      expect(flowOptionStreamForSymbol(symbol).optionsTicker).toBe(ticker);
+    }
+    expect(sorted(Object.keys(FLOW_OPTION_STREAMS))).toEqual(
+      sorted(FLOW_OPTION_PRINT_SYMBOLS)
+    );
+    expect(flowSymbolForTicker("SPX")).toBe("ES");
+    expect(flowSymbolForTicker("NDX")).toBe("NQ");
+    expect(flowOptionSymbolForTicker("IWM")).toBe("IWM");
+    expect(flowOptionSymbolForTicker("NVDA")).toBe("NVDA");
+    expect(isFlowSymbol("SPY")).toBe(true);
+    expect(isFlowSymbol("IWM")).toBe(false);
+    expect(isFlowSymbol("NVDA")).toBe(false);
   });
 });
 
@@ -104,6 +224,45 @@ describe("countStacks", () => {
   });
 });
 
+describe("findStacks", () => {
+  it("returns start/end index and level count for contiguous buy and sell runs", () => {
+    expect(
+      findStacks(
+        levels([
+          [1, 10, 0],
+          [2, 10, 0],
+          [3, 10, 0],
+          [4, 10, 0],
+          [7, 0, 9],
+          [8, 0, 9],
+          [9, 0, 9],
+        ])
+      )
+    ).toEqual([
+      { endIndex: 4, levels: 4, side: "buy", startIndex: 1 },
+      { endIndex: 9, levels: 3, side: "sell", startIndex: 7 },
+    ]);
+  });
+
+  it("emits two distinct runs when separated by a price gap or balanced level", () => {
+    expect(
+      findStacks(
+        levels([
+          [1, 10, 0],
+          [2, 10, 0],
+          [3, 10, 0],
+          [5, 10, 0],
+          [6, 10, 0],
+          [7, 10, 0],
+        ])
+      )
+    ).toEqual([
+      { endIndex: 3, levels: 3, side: "buy", startIndex: 1 },
+      { endIndex: 7, levels: 3, side: "buy", startIndex: 5 },
+    ]);
+  });
+});
+
 describe("absorptionOf", () => {
   it("needs enough trades, volume and one-sided delta", () => {
     expect(absorptionOf(29, 100, 100, 1, 1)).toBeNull();
@@ -122,9 +281,24 @@ describe("absorptionOf", () => {
 describe("buildMinuteFeatures", () => {
   it("returns nothing for no trades", () => {
     expect(buildMinuteFeatures(FLOW_INSTRUMENTS.SPY, [], 0.01)).toEqual({
+      deepPrints: [],
       events: [],
       minutes: [],
     });
+  });
+
+  it("buildMinuteFeatures returns the deep prints at or above the deep-trade limit, and none without a limit", () => {
+    const trades = [
+      signed(T0 + 70, 6870, 40),
+      signed(T0 + 5, 6869, 39),
+      signed(T0 + 10, 6869.25, 41, "sell"),
+    ];
+    expect(
+      buildMinuteFeatures(FLOW_INSTRUMENTS.ES, trades, 0.25).deepPrints
+    ).toEqual([trades[2], trades[0]]);
+    expect(
+      buildMinuteFeatures(FLOW_INSTRUMENTS.SPY, trades, 0.01).deepPrints
+    ).toEqual([]);
   });
 
   it("aggregates a minute with large, off-exchange and unlabelled prints", () => {
@@ -177,7 +351,7 @@ describe("buildMinuteFeatures", () => {
       premium: null,
       source: "ibkr",
     });
-    expect(events[1]?.detail).toBe("10000 @ 100 on XYZ, unknown (quote rule)");
+    expect(events[1]?.detail).toBe("10000 @ 100 on XYZ, unsigned (quote rule)");
     expect(events[2]?.detail).toBe(
       "20000 @ 101 off-exchange (FINRA TRF), sell (quote rule)"
     );
@@ -192,6 +366,26 @@ describe("buildMinuteFeatures", () => {
     );
     expect(minutes.map((row) => row.coveredSeconds)).toEqual([30, 6]);
     expect(minutes[0]?.vwap).toBe(5000);
+  });
+
+  it("takes the covered seconds from the covered function in place of the first-to-last rule", () => {
+    const asked: number[] = [];
+    const coveredByMinute = new Map([
+      [T0, 60],
+      [T0 + 60, 12],
+    ]);
+    const { minutes } = buildMinuteFeatures(
+      FLOW_INSTRUMENTS.ES,
+      [signed(T0 + 30, 5000, 1), signed(T0 + 65, 5001, 1)],
+      0.25,
+      (minuteStart) => {
+        asked.push(minuteStart);
+        return coveredByMinute.get(minuteStart) ?? 0;
+      }
+    );
+    // The function gets the epoch second of each minute start; the first-to-last rule gives 30 and 6.
+    expect(asked).toEqual([T0, T0 + 60]);
+    expect(minutes.map((row) => row.coveredSeconds)).toEqual([60, 12]);
   });
 
   it("flags exhaustion: higher highs on shrinking volume and delta", () => {

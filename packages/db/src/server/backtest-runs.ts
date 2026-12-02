@@ -1,4 +1,8 @@
 import {
+  BACKTEST_RUN_REUSABLE_STATES,
+  backtestRunSourceStatesFor,
+} from "@darkfactory/state/backtest-run";
+import {
   and,
   asc,
   desc,
@@ -18,11 +22,19 @@ import {
   backtestRuns,
 } from "../schema/index.ts";
 import { type DatabaseExecutor, withTransaction } from "./client.ts";
+import {
+  countRecordsByStatus,
+  type RecordStatusCount,
+} from "./record-counts.ts";
 
-// Backtest runs started from the portal or MCP. The repository exposes only these transitions:
+// Backtest runs started from the portal or MCP. State transitions are defined by
+// `backtestRunLifecycleMachine` in `@darkfactory/state/backtest-run`:
 // create (queued), claim and claimNext (queued -> running), complete (running -> succeeded), fail
 // (queued or running -> failed). The spec and strategy revision columns are written once by create
 // and no method updates them, so a stored run stays tied to the revision it ran against.
+
+const FAIL_SOURCE_STATES = [...backtestRunSourceStatesFor("FAIL")];
+const REUSABLE_STATES = [...BACKTEST_RUN_REUSABLE_STATES];
 
 export const BACKTEST_RUNS_LIST_MAX = 100;
 export const BACKTEST_RUN_ERROR_MAX_LENGTH = 500;
@@ -99,6 +111,12 @@ export type BacktestRunsRepository = Readonly<{
   list: (
     filter: Readonly<{ strategyId?: string; limit: number }>
   ) => Promise<BacktestRunSummaryRecord[]>;
+  /**
+   * Exact count of the runs of `list` (comparison runs left out) for each status, with the newest
+   * time and the count since `since`. The time of a run is its finish, else its start, else its
+   * creation.
+   */
+  countByStatus: (since: Date) => Promise<RecordStatusCount[]>;
   /** Comparison runs, newest first, optionally of one feature or group. */
   listComparisons: (
     filter: Readonly<{ feature?: string; groupId?: string; limit: number }>
@@ -232,11 +250,7 @@ export const createBacktestRunsRepository = (
                     eq(comparisonGroup, input.groupId),
                     gte(backtestRuns.createdAt, reuseSince),
                     // Failed runs (superseded or any other error) do not make a group reusable.
-                    inArray(backtestRuns.status, [
-                      "queued",
-                      "running",
-                      "succeeded",
-                    ])
+                    inArray(backtestRuns.status, REUSABLE_STATES)
                   )
                 )
                 .limit(1);
@@ -310,6 +324,15 @@ export const createBacktestRunsRepository = (
         .limit(
           Math.min(Math.max(filter.limit, 1), BACKTEST_RUNS_LIST_MAX)
         )) as BacktestRunSummaryRecord[],
+    countByStatus: async (since) =>
+      await countRecordsByStatus(database, {
+        since,
+        status: backtestRuns.status,
+        table: backtestRuns,
+        time: sql`coalesce(${backtestRuns.finishedAt}, ${backtestRuns.startedAt}, ${backtestRuns.createdAt})`,
+        timeColumn: backtestRuns.createdAt,
+        where: sql`${backtestRuns.spec}->'comparison' is null`,
+      }),
     listComparisons: async (filter) =>
       (await database
         .select({
@@ -437,8 +460,8 @@ export const createBacktestRunsRepository = (
         .where(
           and(
             eq(backtestRuns.id, id),
-            // Terminal runs are never rewritten.
-            inArray(backtestRuns.status, ["queued", "running"])
+            // Terminal runs are never rewritten (derived from backtestRunLifecycleMachine).
+            inArray(backtestRuns.status, FAIL_SOURCE_STATES)
           )
         )
         .returning();

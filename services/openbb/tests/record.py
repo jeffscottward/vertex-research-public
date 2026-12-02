@@ -14,6 +14,11 @@ recording through the same job code and writes:
   expected output of the Python tests and a valid sample document for the TypeScript side).
 
 The contact address is replaced in every recorded value and the files are checked to not hold it.
+
+The upstream fixtures of the jobs in MADE_UP (congress-house, congress-senate, daily-prices,
+cme-futures-oi) are
+written by hand in the recorded format and are never recorded live: edit the upstream file, then run
+`--replay <job>`.
 """
 
 from __future__ import annotations
@@ -42,6 +47,7 @@ TEST_CONTACT = "fixtures@example.invalid"
 # argv per job: small symbol sets keep the fixtures small; everything else is the job default.
 ARGV: dict[str, list[str]] = {
     "cboe-vol-indices": ["cboe-vol-indices"],
+    "daily-prices": ["daily-prices"],
     "cboe-vx-curve": ["cboe-vx-curve"],
     "cboe-option-iv": ["cboe-option-iv", "--symbols", "SPY,GLD"],
     "cftc-cot": ["cftc-cot", "--symbols", "ES,VX,GC,CL"],
@@ -55,11 +61,23 @@ ARGV: dict[str, list[str]] = {
     "finra-short-interest": ["finra-short-interest", "--symbols", "SPY,AAPL"],
     "finra-short-volume": ["finra-short-volume"],
     "sec-filings": ["sec-filings", "--symbols", "AAPL,NVDA"],
-    "sec-insider": ["sec-insider", "--symbols", "AAPL"],
     "sec-ftd": ["sec-ftd"],
     "sec-13f": ["sec-13f", "--filers", "1067983,1423053"],
     "famafrench": ["famafrench"],
+    # Congress and cme-futures-oi fixtures are synthetic (fictional members and documents, and
+    # made-up CME figures under the real header texts, written in the recorded format; a live
+    # recording would hold real filings and real CME figures): edit the upstream file, then --replay.
+    "congress-house": ["congress-house", "--since", "2025-12-20", "--until", "2026-01-10"],
+    "congress-senate": ["congress-senate", "--since", "2026-11-01"],
+    "cme-futures-oi": ["cme-futures-oi", "--since", "2026-09-03", "--until", "2026-09-09"],
+    "sovereign-yields": ["sovereign-yields", "--since", "2026-09-01"],
+    "global-macro": ["global-macro", "--since", "2024-01-01"],
+    "sec-fundamentals": ["sec-fundamentals", "--since", "2026-01-01", "--symbols", "AAPL"],
+    "yahoo-dividends": ["yahoo-dividends", "--since", "2024-01-01", "--symbols", "AAPL,NVDA"],
+    "ais-vessels": ["ais-vessels"],
 }
+# Jobs with made-up fixtures: no live recording.
+MADE_UP = ("congress-house", "congress-senate", "daily-prices", "cme-futures-oi", "yahoo-dividends")
 DATE_KEYS = ("date", "week_start_date", "settlement_date", "filing_date", "auction_date", "period_ending", "month")
 MAX_LIST = 60
 UNIVERSE_CUSIPS = set(CUSIPS.values())
@@ -90,7 +108,17 @@ def _newest(rows: list[Any], limit: int) -> list[Any]:
     return [row for i, row in enumerate(rows) if i in keep]
 
 
-CHAIN_FIELDS = ("option", "iv", "delta", "gamma", "open_interest", "volume")
+CHAIN_FIELDS = (
+    "option",
+    "iv",
+    "delta",
+    "gamma",
+    "open_interest",
+    "volume",
+    "bid",
+    "ask",
+    "last_trade_price",
+)
 
 
 def _trim_chain(payload: dict[str, Any]) -> dict[str, Any]:
@@ -119,6 +147,51 @@ def _trim_chain(payload: dict[str, Any]) -> dict[str, Any]:
     keep.add(min(expiries, key=lambda e: abs(days[e] - 60), default=None))
     kept = [slim for e, k, slim in parsed if e in keep and abs(k - spot) <= 0.04 * spot]
     return {**payload, "data": {**{k: v for k, v in data.items() if k != "options"}, "options": odd[:4] + kept}}
+
+YAHOO_CONTRACT_FIELDS = (
+    "contractSymbol",
+    "strike",
+    "impliedVolatility",
+    "openInterest",
+    "volume",
+    "bid",
+    "ask",
+    "lastPrice",
+)
+
+def _trim_yahoo(payload: dict[str, Any]) -> dict[str, Any]:
+    """Keep the _trim_chain expiration selection (two nearest, the two around 30 days, one near
+    60 days), strikes within 4% of spot, the fields the conversion reads, and one non-OCC row for
+    the skip path. The quote stays intact; `expirations` and `chains` stay consistent."""
+    quote = payload.get("quote") or {}
+    spot = float(quote.get("regularMarketPrice") or 0)
+    chains = payload.get("chains") or {}
+    expiries = sorted(e for e in chains if e >= TODAY.isoformat())
+    days = {e: (date.fromisoformat(e) - TODAY).days for e in expiries}
+    keep = set(expiries[:2])
+    keep |= {max((e for e in expiries if days[e] <= 30), default=None), min((e for e in expiries if days[e] >= 30), default=None)}
+    keep.add(min(expiries, key=lambda e: abs(days[e] - 60), default=None))
+    kept: dict[str, Any] = {}
+    odd_added = False
+    for expiry in expiries:
+        if expiry not in keep:
+            continue
+        sides = {}
+        for side in ("calls", "puts"):
+            rows = []
+            for row in (chains[expiry].get(side) or []):
+                slim = {k: row.get(k) for k in YAHOO_CONTRACT_FIELDS}
+                strike = float(slim.get("strike") or 0)
+                if spot and abs(strike - spot) <= 0.04 * spot:
+                    rows.append(slim)
+            sides[side] = rows
+        if not odd_added and sides["calls"]:
+            odd = dict(sides["calls"][0])
+            odd["contractSymbol"] = "B1" + str(odd.get("contractSymbol") or "")
+            sides["calls"] = [odd] + sides["calls"]
+            odd_added = True
+        kept[expiry] = sides
+    return {"quote": quote, "expirations": sorted(kept), "chains": kept}
 
 
 def _trim_text_tail(text: str, lines: int) -> str:
@@ -150,6 +223,8 @@ def _trim_13f(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
 def trim(key: str, result: Any) -> Any:
     if key.startswith("helper:cboe:options_chain:"):
         return _trim_chain(result)
+    if key.startswith("helper:yahoo:options_chain:"):
+        return _trim_yahoo(result)
     if key.startswith("http:https://cdn.finra.org/"):
         return None if result is None else _trim_regsho(result)
     if key.startswith("http:https://www.sec.gov/data-research/"):
@@ -161,7 +236,59 @@ def trim(key: str, result: Any) -> Any:
                   "highYield", "highRate", "highInvestmentRate", "interestRate", "bidToCoverRatio", "totalAccepted")
         return json.dumps([{k: r[k] for k in fields if k in r} for r in json.loads(result or "[]")])
     if key.startswith("http:https://fred.stlouisfed.org/"):
-        return None if result is None else _trim_text_tail(result, 25)
+        lines = 6 if ("IRLTLT01" in key or "IR3TIB01" in key) else 25
+        return None if result is None else _trim_text_tail(result, lines)
+    if key.startswith("http:https://data-api.ecb.europa.eu/"):
+        return None if result is None else _trim_text_tail(result, 5)
+    if key.startswith("http:https://api.worldbank.org/"):
+        if not result:
+            return result
+        payload = json.loads(result)
+        if isinstance(payload, list) and len(payload) >= 2 and isinstance(payload[1], list):
+            kept = [r for r in payload[1] if isinstance(r, dict) and r.get("value") is not None][:30]
+            return json.dumps([payload[0], kept])
+        return result
+    if key == "http:https://www.sec.gov/files/company_tickers.json":
+        payload = json.loads(result or "{}")
+        kept = {k: v for k, v in payload.items() if isinstance(v, dict) and v.get("ticker") in ("AAPL", "MSFT")}
+        return json.dumps(kept)
+    if key.startswith("http:https://data.sec.gov/api/xbrl/companyfacts/"):
+        from vertex_openbb.jobs.fundamentals import METRIC_TAGS
+
+        payload = json.loads(result or "{}")
+        facts = payload.get("facts") or {}
+        trimmed_facts: dict[str, dict[str, Any]] = {}
+        for _metric, (unit, _is_flow, candidates) in METRIC_TAGS.items():
+            for ns, tag in candidates:
+                tag_obj = (facts.get(ns) or {}).get(tag)
+                if not isinstance(tag_obj, dict):
+                    continue
+                entries = (tag_obj.get("units") or {}).get(unit)
+                if not isinstance(entries, list):
+                    continue
+                # Retain one quarter prior to --since (2026-01-01) so Q2 6M YTD cash flows
+                # can be differenced against Q1 3M when re-recording live SEC fixtures.
+                recent = [
+                    e for e in entries
+                    if isinstance(e, dict) and str(e.get("end") or "") >= "2025-10-01" and e.get("form") in ("10-K", "10-Q")
+                ][-10:]
+                if recent:
+                    trimmed_facts.setdefault(ns, {})[tag] = {"units": {unit: recent}}
+        return json.dumps({"cik": payload.get("cik"), "entityName": payload.get("entityName"), "facts": trimmed_facts})
+    if key == "http:https://meri.digitraffic.fi/api/ais/v1/locations":
+        payload = json.loads(result or "{}")
+        feats = sorted(
+            (payload.get("features") or []),
+            key=lambda f: int((f.get("properties") or {}).get("timestampExternal") or 0),
+            reverse=True,
+        )[:12]
+        _AIS_KEPT_MMSI.clear()
+        _AIS_KEPT_MMSI.update(int((f.get("properties") or {}).get("mmsi") or f.get("mmsi") or 0) for f in feats)
+        return json.dumps({"type": "FeatureCollection", "features": feats})
+    if key == "http:https://meri.digitraffic.fi/api/ais/v1/vessels":
+        items = json.loads(result or "[]")
+        matched = [v for v in items if isinstance(v, dict) and v.get("mmsi") in _AIS_KEPT_MMSI]
+        return json.dumps(matched if matched else items[:20])
     if key == "helper:federal_reserve:release_schedule":
         low, high = (TODAY - timedelta(days=35)).isoformat(), (TODAY + timedelta(days=30)).isoformat()
         return [r for r in result if low <= str(r.get("date")) <= high]
@@ -191,11 +318,15 @@ def scrub(value: Any, secret: str) -> Any:
 
 
 TODAY = date.today()
+_AIS_KEPT_MMSI: set[int] = set()
 
 
 def record(job: str, env: dict[str, str]) -> None:
     global TODAY  # noqa: PLW0603 - one recording day per run
     TODAY = cli.new_york_today()
+    if job in MADE_UP:
+        # daily-prices: price rows of IBKR and Yahoo are not redistributed, so the fixture holds made-up numbers.
+        raise SystemExit(f"{job}: the fixture is synthetic; edit tests/fixtures/upstream/{job}.json and run --replay")
     argv = ARGV[job]
     secret = env.get(CONTACT_ENV, "")
     live = RecordingUpstream(scrub=(secret,))
@@ -213,7 +344,7 @@ def record(job: str, env: dict[str, str]) -> None:
         if "result" in entry:
             entry["result"] = trim(entry["key"], entry["result"])
         calls.append(scrub(entry, secret))
-    replay_env = {CONTACT_ENV: TEST_CONTACT} if job.startswith("sec-") else {}
+    replay_env = {CONTACT_ENV: TEST_CONTACT} if job.startswith(cli.CONTACT_JOBS) else {}
     replay_out, replay_err = io.StringIO(), io.StringIO()
     replay_code = cli.run(argv, env=replay_env, up=ReplayUpstream(calls), today=TODAY, stdout=replay_out, stderr=replay_err)
     if replay_code != 0:
@@ -251,7 +382,7 @@ def main(jobs: list[str]) -> None:
         for job in jobs[1:] or list(ARGV):
             replay(job)
     else:
-        for job in jobs or list(ARGV):
+        for job in jobs or [j for j in ARGV if j not in MADE_UP]:
             record(job, env)
     # The repository formats every JSON file with Biome; write the fixtures in that format.
     biome = HERE.parents[2] / "node_modules" / ".bin" / "biome"

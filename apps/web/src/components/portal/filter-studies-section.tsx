@@ -13,8 +13,8 @@ import {
   type FilterStudyViewModel,
   toFilterStudyViewModel,
 } from "../../features/research-studies/view-model.ts";
+import { describeApiFailure } from "./api-failure.ts";
 import { FilterStudiesPanel } from "./filter-studies-panel.tsx";
-import { describePortfolioMonitorFailure } from "./portfolio-monitor-client.ts";
 
 // Filter studies section of the Backtests page. Loads the ADX/RVOL study from Postgres through
 // researchStudies.get (operator-only, like Quant Lab) and renders FilterStudiesPanel. Read-only; new
@@ -147,7 +147,7 @@ export const FilterStudiesSection = ({
       );
       return setState({ model: toFilterStudyViewModel(study), type: "ready" });
     } catch (error) {
-      const failure = describePortfolioMonitorFailure(error);
+      const failure = describeApiFailure(error);
       if (failure.kind === "forbidden") return setState({ type: "forbidden" });
       if (failure.kind === "unauthorized")
         return setState({ type: "unauthorized" });

@@ -6,11 +6,17 @@ import { useEffect, useId, useMemo, useState } from "react";
 import type {
   PortfolioSnapshot,
   ProjectionContinuity,
-  VertexPortfolioRead,
+  VertexPortfolioStatusRead,
 } from "@darkfactory/api/vertex";
 import { ReadNotice } from "../../components/research/research-views.tsx";
 import { ResearchTableHeading } from "../../components/research/research-table-heading.tsx";
 import type { ExperienceScope } from "./ports.ts";
+import { serverClock } from "./research-chat-status.ts";
+import {
+  continuityStateLabel,
+  freshnessStatusLabel,
+  reservationStateLabel,
+} from "./status-labels.ts";
 import {
   EmptyCollection,
   ExperienceFrame,
@@ -31,19 +37,35 @@ import {
 
 const exact = (value: string | null): string =>
   value === null ? "Unknown — not supplied" : value;
-const continuityMessages: Record<ProjectionContinuity["state"], string> = {
+const continuityMessages: Record<
+  Exclude<ProjectionContinuity["state"], "unavailable">,
+  string
+> = {
   empty:
     "The source has reported no events. An empty stream does not confirm zero holdings or cash.",
   continuous:
     "The supplied high-water mark was continuous at the source evaluation time. Current broker state is unconfirmed. This status does not grant execution permission.",
   gap: "The source reported a sequence gap. These observations may be incomplete. Available funds and complete holdings are unconfirmed.",
   stale:
-    "The source marked this projection stale. Values are historical observations. Current balances are unconfirmed.",
+    "No newer observation arrived within the age limit. Values are historical observations. Current balances are unconfirmed.",
   "epoch-mismatch":
     "The projection owner epoch does not match. The native owner must reconcile it. This view cannot repair it.",
-  unavailable:
-    "Continuity is unavailable. Completeness and current balances are unknown.",
 };
+
+export const continuityMessage = (continuity: ProjectionContinuity): string => {
+  if (continuity.state !== "unavailable")
+    return continuityMessages[continuity.state];
+  const reported =
+    continuity.lastOccurredAt === null
+      ? "The source sent no record time"
+      : `The source reported this at ${continuity.lastOccurredAt}`;
+  return `Portfolio source reported no portfolio data. ${reported} (sequence ${continuity.highWaterSequence}). Completeness and current balances are unconfirmed until the source sends an observation. Refresh reads the source again.`;
+};
+
+// "source-unavailable" is a protocol value; the page names the state instead.
+export const sourceKindLabel = (
+  kind: PortfolioSnapshot["sourceKind"]
+): string => (kind === "source-unavailable" ? "source reported no data" : kind);
 
 export const PortfolioContinuity = ({
   continuity,
@@ -57,14 +79,14 @@ export const PortfolioContinuity = ({
   >
     <h2>Projection continuity</h2>
     <p
-      className="inline-block border border-border-strong bg-surface px-3 py-2 text-foreground text-sm leading-[1.7] [overflow-wrap:anywhere]"
+      className="font-medium text-foreground text-sm leading-[1.7] [overflow-wrap:anywhere]"
       role="status"
     >
-      {continuity.state}
+      {continuityStateLabel(continuity.state)}
       {" · freshness: "}
-      {continuity.freshness.status}
+      {freshnessStatusLabel(continuity.freshness.status)}
     </p>
-    <p>{continuityMessages[continuity.state]}</p>
+    <p>{continuityMessage(continuity)}</p>
     <dl className="my-4 grid text-sm leading-[1.75] [&>div]:grid @min-[42rem]:[&>div]:grid-cols-[minmax(10rem,1fr)_minmax(0,2fr)] @min-[42rem]:[&>div]:gap-6 [&>div]:gap-2 [&>div]:border-border [&>div]:border-b [&>div]:py-3 [&_dd]:[overflow-wrap:anywhere] [&_dt]:text-muted-foreground">
       <div>
         <dt>Stream</dt>
@@ -137,7 +159,8 @@ export const PortfolioCollection = <Row,>({
   identity,
 }: {
   readonly title: string;
-  readonly description: string;
+  /** Help text behind the info icon; without it the heading shows no icon. */
+  readonly description?: string;
   readonly notice?: string;
   readonly rows: readonly Row[];
   readonly columns: readonly Column<Row>[];
@@ -168,9 +191,13 @@ export const PortfolioCollection = <Row,>({
       aria-labelledby={headingId}
     >
       <div className="my-4 flex flex-wrap items-center gap-4 [&>label]:flex-[1_1_16rem]">
-        <ResearchTableHeading id={headingId} title={title}>
-          <p>{description}</p>
-        </ResearchTableHeading>
+        {description === undefined ? (
+          <ResearchTableHeading id={headingId} title={title} />
+        ) : (
+          <ResearchTableHeading id={headingId} title={title}>
+            <p>{description}</p>
+          </ResearchTableHeading>
+        )}
         <span className="text-muted-foreground text-sm leading-relaxed">
           {rows.length} supplied
         </span>
@@ -316,7 +343,7 @@ const reservationColumns: readonly Column<
   { label: "Cash amount", value: (row) => row.cashAmount },
   { label: "Share quantity", value: (row) => row.shareQuantity },
   { label: "Currency", value: (row) => row.currency },
-  { label: "State", value: (row) => row.state },
+  { label: "State", value: (row) => reservationStateLabel(row.state) },
   { label: "Source event", value: (row) => row.sourceEventId },
 ];
 const sleeveColumns: readonly Column<
@@ -339,16 +366,29 @@ export const PortfolioObservation = ({
       aria-label="Portfolio source"
     >
       <h2>Source observation</h2>
-      <p className="inline-block border border-border-strong bg-surface px-3 py-2 text-foreground text-sm leading-[1.7] [overflow-wrap:anywhere]">
+      <p className="font-medium text-foreground text-sm leading-[1.7] [overflow-wrap:anywhere]">
         {snapshot.environment}
         {" · "}
-        {snapshot.sourceKind}
+        {sourceKindLabel(snapshot.sourceKind)}
         {" · observation only"}
       </p>
       {snapshot.sourceKind === "source-unavailable" ? (
-        <ReadNotice title="Portfolio source unavailable">
+        <ReadNotice
+          title={`Portfolio source reported no portfolio data for ${snapshot.environment} at ${snapshot.asOfAt}`}
+        >
+          {`The source reported at ${snapshot.asOfAt} (sequence ${snapshot.sequence}) that it has no portfolio data; this page received the report at ${snapshot.receivedAt}. `}
           No balances or holdings have been supplied. Empty collections and
           unknown values are not zero.
+          {
+            " Refresh reads the source again; values appear when it sends an observation."
+          }
+        </ReadNotice>
+      ) : snapshot.continuity.freshness.status === "stale" ? (
+        <ReadNotice
+          title={`Portfolio source not responding for ${snapshot.environment}: no newer observation since ${snapshot.asOfAt}`}
+        >
+          {`No newer portfolio observation arrived within the age limit of ${snapshot.continuity.freshness.maxAgeMs} ms. The values below are from that observation (sequence ${snapshot.sequence}); current balances are unconfirmed.`}
+          {" Refresh reads the source again."}
         </ReadNotice>
       ) : null}
       {snapshot.sourceKind === "paper-simulation" ? (
@@ -368,7 +408,7 @@ export const PortfolioObservation = ({
         </div>
         <div>
           <dt>Source</dt>
-          <dd>{snapshot.sourceKind}</dd>
+          <dd>{sourceKindLabel(snapshot.sourceKind)}</dd>
         </div>
         <div>
           <dt>Snapshot</dt>
@@ -449,7 +489,6 @@ export const PortfolioObservation = ({
     />
     <PortfolioCollection
       title="Reservation projections"
-      description="Submission keys and source events identify the supplied reservation observations."
       notice="Nonauthoritative native-owner projections. Reserved, spent, released and unknown states do not grant spending permission. This view cannot reserve, release, reconcile or submit."
       rows={snapshot.reservations}
       columns={reservationColumns}
@@ -466,20 +505,57 @@ export const PortfolioObservation = ({
   </div>
 );
 
+type PortfolioUnavailableReason = Extract<
+  VertexPortfolioStatusRead,
+  { status: "unavailable" }
+>["reason"];
+// One title and cause per read reason; the protocol word itself is never printed.
+const unavailableReads: Record<
+  PortfolioUnavailableReason,
+  Readonly<{ title: (environment: string) => string; cause: string }>
+> = {
+  "not-configured": {
+    title: (environment) =>
+      `Portfolio source not configured for ${environment}`,
+    cause:
+      "No native source has opened a projection stream for this account and environment yet. Portfolio data appears after a source starts publishing.",
+  },
+  "not-found": {
+    title: (environment) =>
+      `No portfolio snapshot received yet for ${environment}`,
+    cause:
+      "A native source has opened a projection stream for this account and environment, but it has not sent a portfolio snapshot for its current owner epoch. Refresh reads again.",
+  },
+  "capability-disabled": {
+    title: (environment) => `Portfolio reads turned off for ${environment}`,
+    cause: "The portfolio read is turned off for this account and environment.",
+  },
+  "source-unavailable": {
+    title: (environment) =>
+      `Portfolio source not responding for ${environment}`,
+    cause:
+      "The portfolio source did not answer this read. Refresh reads again.",
+  },
+};
 export const PortfolioReadResult = ({
   result,
   scope,
 }: {
-  readonly result: VertexPortfolioRead;
+  readonly result: VertexPortfolioStatusRead;
   readonly scope: ExperienceScope;
 }) => {
-  if (result.status === "unavailable")
+  if (result.status === "unavailable") {
+    const read = unavailableReads[result.reason];
     return (
-      <ReadNotice title="Portfolio unavailable">
-        {result.reason}. No portfolio balance is inferred. This account remains
-        observation-only.
+      <ReadNotice title={read.title(scope.environment)}>
+        {read.cause}
+        {result.checkedAt === undefined
+          ? " "
+          : ` The server checked at ${serverClock(result.checkedAt)}. `}
+        No portfolio balance is inferred. This account remains observation-only.
       </ReadNotice>
     );
+  }
   if (
     result.snapshot.accountAlias !== scope.accountAlias ||
     result.snapshot.environment !== scope.environment

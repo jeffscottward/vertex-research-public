@@ -24,7 +24,7 @@ from __future__ import annotations
 import importlib.util
 import re
 import statistics
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
@@ -58,18 +58,22 @@ _OCC = re.compile(r"^([A-Z0-9]{1,6})(\d{2})(\d{2})(\d{2})([CP])(\d{8})$")
 _SYMBOL = re.compile(r"^[A-Z][A-Z0-9.]{0,9}$")
 
 
-def _nyse_holiday_rule():
-    """`is_nyse_holiday` of strategies/qc_ports/calendar.py, loaded from its file. `import strategies.qc_ports`
-    also imports the study modules of that package, and they need pydantic. The universe fetcher imports this
-    module and runs on the Python standard library alone."""
+def _nyse_calendar():
+    """strategies/qc_ports/calendar.py, loaded from its file. `import strategies.qc_ports` also imports the
+    study modules of that package, and they need pydantic. The universe fetcher imports this module and runs on
+    the Python standard library alone."""
     path = Path(__file__).resolve().parent.parent / "qc_ports" / "calendar.py"
     spec = importlib.util.spec_from_file_location("leveraged_etf_nyse_calendar", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    return module.is_nyse_holiday
+    return module
 
 
-is_nyse_holiday = _nyse_holiday_rule()
+_CALENDAR = _nyse_calendar()
+is_nyse_holiday = _CALENDAR.is_nyse_holiday
+# The standard monthly expiry of a month: the third Friday, else the trading day before it. Gate version 2 uses
+# it for the expiry type of a session (spread_gate.expiry_type).
+monthly_expiration = _CALENDAR.monthly_expiration
 
 
 @dataclass(frozen=True)
@@ -95,6 +99,18 @@ class OptionsMeasure:
 
 
 @dataclass(frozen=True)
+class ExpiryMeasure:
+    """The measure of one expiry of a chain; gate version 1 and version 2 both use it."""
+    band_open_interest: int
+    two_sided_quotes: int
+    half_spread_pct: float | None  # None exactly when there is no two-sided quote
+    median_mid: float | None  # the median mid price of the same quotes; None exactly when there is none
+    # The median of ask minus bid (USD) of the same quotes; None exactly when there is none. Gate version 2
+    # reports it; version 1 does not write it.
+    median_width: float | None = None
+
+
+@dataclass(frozen=True)
 class NoOptions:
     """A fund without option facts, and the gate reason that says why."""
     reason: str
@@ -109,21 +125,34 @@ def _number(value) -> float:
     return float(value) if isinstance(value, (int, float)) and value == value else 0.0
 
 
+def parse_occ(text: str) -> tuple[str, date, bool, float] | None:
+    """(OCC root, expiry date, is_call, strike) of an OCC option symbol, or None when it does not parse."""
+    parsed = _OCC.match(str(text))
+    if not parsed:
+        return None
+    year, month, day = (int(parsed.group(index)) for index in (2, 3, 4))
+    try:
+        expiry = date(2000 + year, month, day)
+    except ValueError:
+        return None
+    return parsed.group(1), expiry, parsed.group(5) == "C", int(parsed.group(6)) / 1000
+
+
 def contracts_of(chain: Mapping, symbol: str) -> list[Contract]:
     """The standard contracts of the chain of `symbol` (OCC root = the symbol without the dot of a share class).
     Raises ValueError for a standard contract with a negative open interest: the chain cannot be read."""
     root = symbol.replace(".", "")
     out = []
     for row in chain["data"].get("options") or []:
-        parsed = _OCC.match(str(row.get("option", "")))
-        if not parsed or parsed.group(1) != root:
+        parsed = parse_occ(str(row.get("option", "")))
+        if not parsed or parsed[0] != root:
             continue
         open_interest = _number(row.get("open_interest"))
         if open_interest < 0:
             raise ValueError(f"the contract {row['option']} has a negative open interest")
-        year, month, day = (int(parsed.group(index)) for index in (2, 3, 4))
+        _, expiry, is_call, strike = parsed
         out.append(Contract(
-            expiry=date(2000 + year, month, day), strike=int(parsed.group(6)) / 1000, call=parsed.group(5) == "C",
+            expiry=expiry, strike=strike, call=is_call,
             bid=_number(row.get("bid")), ask=_number(row.get("ask")), open_interest=int(open_interest)))
     return out
 
@@ -144,7 +173,7 @@ def quote_time(chain: Mapping) -> datetime:
 def closes_early(day: date) -> bool:
     """NYSE closes at 13:00: 3 July and 24 December on Monday to Thursday, and the Friday after Thanksgiving.
     The rule of is_early_close in strategies/imom/data.py; that module cannot be imported here (see
-    _nyse_holiday_rule), and a test compares the two."""
+    _nyse_calendar), and a test compares the two."""
     if (day.month, day.day) in ((7, 3), (12, 24)):
         return day.weekday() <= 3
     return day.month == 11 and day.weekday() == 4 and 23 <= day.day <= 29
@@ -177,6 +206,35 @@ def session_of(quoted_at: datetime, generated_at: datetime) -> str:
     return "regular" if close is not None and SESSION_START <= described.time() < close else "closed"
 
 
+def spot_of(chain: Mapping) -> float:
+    """The fund price of the chain: `current_price`, else `close` (no trade yet today: the last close).
+    Raises ValueError when neither is above 0."""
+    data = chain["data"]
+    spot = _number(data.get("current_price")) or _number(data.get("close"))
+    if not spot > 0:
+        raise ValueError("the chain has no positive price")
+    return spot
+
+
+def expiry_measure(contracts: Sequence[Contract], spot: float, expiry: date) -> ExpiryMeasure:
+    """The measure of one expiry: the open interest in the band around `spot`, and the two-sided quotes at the
+    SPREAD_STRIKES strikes nearest to `spot` with the median of their half spreads and of their mid prices."""
+    rows = [contract for contract in contracts if contract.expiry == expiry]
+    band = sum(contract.open_interest for contract in rows
+               if abs(contract.strike / spot - 1) * 100 <= GATE["bandPct"] + 1e-9)
+    strikes = sorted({contract.strike for contract in rows}, key=lambda strike: (abs(strike - spot), strike))
+    nearest = set(strikes[:SPREAD_STRIKES])
+    quoted = [contract for contract in rows if contract.strike in nearest and two_sided(contract)]
+    spreads = [half_spread_pct(contract) for contract in quoted]
+    mids = [(contract.bid + contract.ask) / 2 for contract in quoted]
+    widths = [contract.ask - contract.bid for contract in quoted]
+    return ExpiryMeasure(
+        band_open_interest=band, two_sided_quotes=len(quoted),
+        half_spread_pct=round(statistics.median(spreads), 4) if spreads else None,
+        median_mid=round(statistics.median(mids), 4) if mids else None,
+        median_width=round(statistics.median(widths), 4) if widths else None)
+
+
 def measure(chain: Mapping, symbol: str, today: date | None = None) -> OptionsMeasure | NoOptions:
     """Liquidity of the chain of `symbol`. `today` is the quote day; None = the New York day of the chain
     timestamp. NO_STANDARD_CONTRACT when the chain lists no standard contract that expires on or after the
@@ -193,28 +251,19 @@ def measure(chain: Mapping, symbol: str, today: date | None = None) -> OptionsMe
     contracts = [contract for contract in contracts_of(chain, symbol) if contract.expiry >= today]
     if not contracts:
         return NO_STANDARD_CONTRACT
-    spot = _number(data.get("current_price")) or _number(data.get("close"))  # no trade yet today: the last close
-    if not spot > 0:
-        raise ValueError("the chain has no positive price")
+    spot = spot_of(chain)
     expiries = sorted({contract.expiry for contract in contracts})
     window = next((expiry for expiry in expiries
                    if GATE["minWindowDays"] <= (expiry - today).days <= GATE["maxWindowDays"]), None)
-    band = spread = quotes = None
-    if window is not None:
-        rows = [contract for contract in contracts if contract.expiry == window]
-        band = sum(contract.open_interest for contract in rows
-                   if abs(contract.strike / spot - 1) * 100 <= GATE["bandPct"] + 1e-9)
-        strikes = sorted({contract.strike for contract in rows}, key=lambda strike: (abs(strike - spot), strike))
-        nearest = set(strikes[:SPREAD_STRIKES])
-        spreads = [half_spread_pct(contract) for contract in rows if contract.strike in nearest and two_sided(contract)]
-        quotes = len(spreads)
-        spread = round(statistics.median(spreads), 4) if spreads else None
+    measured = expiry_measure(contracts, spot, window) if window is not None else None
     return OptionsMeasure(
         quoted_at=quoted_at, spot=spot,
         nearest_expiries=tuple(expiry.isoformat() for expiry in expiries[:NEAREST_EXPIRIES]),
         window_expiry=window.isoformat() if window is not None else None,
         total_open_interest=sum(contract.open_interest for contract in contracts),
-        band_open_interest=band, half_spread_pct=spread, two_sided_quotes=quotes)
+        band_open_interest=measured.band_open_interest if measured else None,
+        half_spread_pct=measured.half_spread_pct if measured else None,
+        two_sided_quotes=measured.two_sided_quotes if measured else None)
 
 
 def gate(measured: OptionsMeasure | NoOptions, generated_at: datetime) -> tuple[str, list[str]]:

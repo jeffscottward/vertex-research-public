@@ -243,6 +243,64 @@ describe("production web database deployment check", () => {
     });
   });
 
+  it("refuses the self-hosted profile and privileged logins for a Cloudflare deployment", () => {
+    const readConfig = wrangler(`"vars": {}`);
+    expect(
+      checkProductionWebDatabaseEndpoint(
+        {
+          ...productionEnvironment(pooledDatabaseUrl),
+          DATABASE_SELF_HOSTED_ENDPOINT: "127.0.0.1:5433",
+        },
+        readConfig
+      )
+    ).toEqual({
+      ok: false,
+      message:
+        "DATABASE_SELF_HOSTED_ENDPOINT is for the QuantVPS runner only; a Cloudflare web deployment must not set it",
+    });
+    expect(
+      checkProductionWebDatabaseEndpoint(
+        {
+          ...productionEnvironment(pooledDatabaseUrl),
+          VERTEX_SELF_HOSTED_ORIGIN: "https://vertex.example.test:3451",
+        },
+        readConfig
+      ).message
+    ).toBe(
+      "VERTEX_SELF_HOSTED_ORIGIN is for the QuantVPS runner only; a Cloudflare web deployment must not set it"
+    );
+    expect(
+      checkProductionWebDatabaseEndpoint(
+        {
+          ...productionEnvironment(pooledDatabaseUrl),
+          DATABASE_SELF_HOSTED_ENDPOINT: " ",
+        },
+        readConfig
+      ).ok
+    ).toBe(true);
+    expect(
+      checkProductionWebDatabaseEndpoint(
+        {
+          ...productionEnvironment(pooledDatabaseUrl),
+          DATABASE_PRIVILEGED_ROLES: "private-user,owner",
+        },
+        readConfig
+      )
+    ).toEqual({
+      ok: false,
+      message:
+        "DATABASE_PRIVILEGED_ROLES must contain at most 32 unique lower-case PostgreSQL role names",
+    });
+    return expect(
+      checkProductionWebDatabaseEndpoint(
+        productionEnvironment(
+          pooledDatabaseUrl.replace("private-user", "postgres")
+        ),
+        readConfig
+      ).message
+    ).toMatch(/must not log in as the PostgreSQL superuser/);
+  });
+
   it("normalizes unexpected endpoint validator failures", () => {
     vi.spyOn(
       databaseConfig,

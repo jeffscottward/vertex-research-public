@@ -505,6 +505,258 @@
       "when": 1794539866572,
       "tag": "0071_vertex_order_send_claims",
       "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1794593572441,
+      "tag": "0072_market_notes",
+      "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "7",
+      "when": 1794707975811,
+      "tag": "0073_strategy_catalog_trend_trio",
+      "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "7",
+      "when": 1794721926873,
+      "tag": "0074_semantic_terms_trend_indicators",
+      "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
+      "when": 1794749412523,
+      "tag": "0075_semantic_terms_trend_dsl_names",
+      "breakpoints": true
+    },
+    {
+      "idx": 76,
+      "version": "7",
+      "when": 1794772543713,
+      "tag": "0076_research_screen",
+      "breakpoints": true
+    },
+    {
+      "idx": 77,
+      "version": "7",
+      "when": 1794801197223,
+      "tag": "0077_flow_net_drift",
+      "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1794804228051,
+      "tag": "0078_flow_large_trades",
+      "breakpoints": true
+    },
+    {
+      "idx": 79,
+      "version": "7",
+      "when": 1794824452507,
+      "tag": "0079_strategy_catalog_flow_control_continuation",
+      "breakpoints": true
+    },
+    {
+      "idx": 80,
+      "version": "7",
+      "when": 1794832142868,
+      "tag": "0080_strategy_catalog_order_flow_amt_auction",
+      "breakpoints": true
+    },
+    {
+      "idx": 81,
+      "version": "7",
+      "when": 1794832142869,
+      "tag": "0081_semantic_terms_flow_control",
+      "breakpoints": true
+    },
+    {
+      "idx": 82,
+      "version": "7",
+      "when": 1795136701553,
+      "tag": "0082_jev_verdict_log",
+      "breakpoints": true
+    },
+    {
+      "idx": 83,
+      "version": "7",
+      "when": 1795136701554,
+      "tag": "0083_flow_capture_streamed",
+      "breakpoints": true
+    },
+    {
+      "idx": 84,
+      "version": "7",
+      "when": 1795144350705,
+      "tag": "0084_semantic_terms_flow_streamed_tape",
+      "breakpoints": true
+    },
+    {
+      "idx": 85,
+      "version": "7",
+      "when": 1795147128229,
+      "tag": "0085_congress_trades",
+      "breakpoints": true
+    },
+    {
+      "idx": 86,
+      "version": "7",
+      "when": 1795183125425,
+      "tag": "0086_sec_13f_full_books",
+      "breakpoints": true
+    },
+    {
+      "idx": 87,
+      "version": "7",
+      "when": 1795183125426,
+      "tag": "0087_openbb_blocked_upstream",
+      "breakpoints": true
+    },
+    {
+      "idx": 88,
+      "version": "7",
+      "when": 1795183519638,
+      "tag": "0088_flow_market_premium",
+      "breakpoints": true
+    },
+    {
+      "idx": 89,
+      "version": "7",
+      "when": 1795183519639,
+      "tag": "0089_sec_form4",
+      "breakpoints": true
+    },
+    {
+      "idx": 90,
+      "version": "7",
+      "when": 1795212347707,
+      "tag": "0090_golive_single_leg",
+      "breakpoints": true
+    },
+    {
+      "idx": 91,
+      "version": "7",
+      "when": 1795345226210,
+      "tag": "0091_flow_tape_seconds",
+      "breakpoints": true
+    },
+    {
+      "idx": 92,
+      "version": "7",
+      "when": 1795375110004,
+      "tag": "0092_price_freshness_state",
+      "breakpoints": true
+    },
+    {
+      "idx": 93,
+      "version": "7",
+      "when": 1795375110005,
+      "tag": "0093_option_chain_snapshots",
+      "breakpoints": true
+    },
+    {
+      "idx": 94,
+      "version": "7",
+      "when": 1795425315912,
+      "tag": "0094_flow_book_snapshots",
+      "breakpoints": true
+    },
+    {
+      "idx": 95,
+      "version": "7",
+      "when": 1795487387699,
+      "tag": "0095_flow_option_tickers",
+      "breakpoints": true
+    },
+    {
+      "idx": 96,
+      "version": "7",
+      "when": 1795641192960,
+      "tag": "0096_strategy_catalog_smart_money_backtests",
+      "breakpoints": true
+    },
+    {
+      "idx": 97,
+      "version": "7",
+      "when": 1795641192961,
+      "tag": "0097_common_mikhail_rasputin",
+      "breakpoints": true
+    },
+    {
+      "idx": 98,
+      "version": "7",
+      "when": 1795641192962,
+      "tag": "0098_flow_gex_king_node",
+      "breakpoints": true
+    },
+    {
+      "idx": 99,
+      "version": "7",
+      "when": 1795676486732,
+      "tag": "0099_flow_option_prints_oi_flags",
+      "breakpoints": true
+    },
+    {
+      "idx": 100,
+      "version": "7",
+      "when": 1795676486733,
+      "tag": "0100_semantic_terms_smart_money",
+      "breakpoints": true
+    },
+    {
+      "idx": 101,
+      "version": "7",
+      "when": 1795744217419,
+      "tag": "0101_flow_tape_audit_catchup",
+      "breakpoints": true
+    },
+    {
+      "idx": 102,
+      "version": "7",
+      "when": 1795784133456,
+      "tag": "0102_drop_openbb_sec_insider_trades",
+      "breakpoints": true
+    },
+    {
+      "idx": 103,
+      "version": "7",
+      "when": 1795818182037,
+      "tag": "0103_research_papers_reel_links",
+      "breakpoints": true
+    },
+    {
+      "idx": 104,
+      "version": "7",
+      "when": 1795850074703,
+      "tag": "0104_jev_verdict_log_append_only",
+      "breakpoints": true
+    },
+    {
+      "idx": 105,
+      "version": "7",
+      "when": 1795899840255,
+      "tag": "0105_openbb_lse_data_gap_feeds",
+      "breakpoints": true
+    },
+    {
+      "idx": 106,
+      "version": "7",
+      "when": 1795899840256,
+      "tag": "0106_vertex_paper_orders",
+      "breakpoints": true
+    },
+    {
+      "idx": 107,
+      "version": "7",
+      "when": 1795988021787,
+      "tag": "0107_sector_breadth",
+      "breakpoints": true
     }
   ]
 }

@@ -207,10 +207,24 @@ type RepositoryMock = ReturnType<typeof repositoryMock>;
 
 // The reader the handler builds from context.semanticDatabaseUrl runs the mock's runAttribute.
 let activeRun: RepositoryMock["runAttribute"] | null = null;
+const runText: SemanticReader["run"] = (...args) =>
+  (activeRun as unknown as SemanticReader["run"])(...args);
+// One runAll call stands for one reader connection. As in the real reader, each text runs in order
+// and a failed text ends the batch.
+const runInOrder =
+  (run: SemanticReader["run"]): SemanticReader["runAll"] =>
+  async (attributes, params, options) => {
+    const results: Awaited<ReturnType<SemanticReader["run"]>>[] = [];
+    for (const attribute of attributes) {
+      const result = await run(attribute, params, options);
+      results.push(result);
+      if (result.status === "failed") break;
+    }
+    return results;
+  };
+const runAll = vi.fn<SemanticReader["runAll"]>(runInOrder(runText));
 const fakeReader = vi.fn(
-  (_url: string | null): SemanticReader => ({
-    run: (...args) => (activeRun as unknown as SemanticReader["run"])(...args),
-  })
+  (_url: string | null): SemanticReader => ({ run: runText, runAll })
 );
 const seam = (
   options: Parameters<typeof setSemanticTermsDependenciesForTesting>[0] = {}
@@ -364,15 +378,14 @@ const run = (
   }) as Promise<unknown>;
 };
 
+// The same reader stand-in as the handler's: runAll (a spy) runs the repository mock's runAttribute.
 const queryContext = (
   repository: RepositoryMock,
   readFeed: () => Promise<PortfolioMonitorOutput> = async () => snapshot()
-) => ({
-  now: NOW,
-  reader: { run: repository.runAttribute },
-  readFeed,
-  repository,
-});
+) => {
+  activeRun = repository.runAttribute;
+  return { now: NOW, reader: { run: runText, runAll }, readFeed, repository };
+};
 
 const answer = (
   input: SemanticTermQueryInput,
@@ -396,6 +409,7 @@ describe("semanticTerms.query before any test seam", () => {
     );
     expect(result).toMatchObject({
       answer: expect.stringMatching(/^Unknown: .+ No value is given\.$/),
+      reason: expect.stringMatching(/^query failed: /),
       status: "unknown",
     });
     expect(repository.runAttribute).not.toHaveBeenCalled();
@@ -447,12 +461,19 @@ describe("semanticTerms.list", () => {
   it("reports a missing or failing repository as STORAGE_ERROR", async () => {
     await expect(run("list", {}, operator, null)).rejects.toMatchObject({
       code: "STORAGE_ERROR",
+      message: expect.stringMatching(
+        /^Semantic catalog storage is not configured on this server/
+      ),
       status: 503,
     });
     const repository = repositoryMock();
     repository.catalog.mockRejectedValueOnce(new Error("db down"));
     await expect(run("list", {}, operator, repository)).rejects.toMatchObject({
       code: "STORAGE_ERROR",
+      message: expect.stringMatching(
+        /^Semantic catalog storage request failed at \d\d:\d\d UTC\. Nothing was changed\. Try again\.$/
+      ),
+      status: 503,
     });
   });
 });
@@ -660,7 +681,12 @@ describe("semanticTerms.update", () => {
     repository.updateTerm.mockRejectedValueOnce(new Error("db down"));
     await expect(
       run("update", input, operator, repository)
-    ).rejects.toMatchObject({ code: "STORAGE_ERROR" });
+    ).rejects.toMatchObject({
+      code: "STORAGE_ERROR",
+      message: expect.stringMatching(
+        /^Semantic catalog storage request failed at \d\d:\d\d UTC\. Reload to check whether the change was saved\.$/
+      ),
+    });
   });
 });
 
@@ -797,7 +823,12 @@ describe("semanticTerms.certify", () => {
     repository.certify.mockRejectedValueOnce(new Error("db down"));
     await expect(
       run("certify", input, operator, repository)
-    ).rejects.toMatchObject({ code: "STORAGE_ERROR" });
+    ).rejects.toMatchObject({
+      code: "STORAGE_ERROR",
+      message: expect.stringMatching(
+        /^Semantic catalog storage request failed at \d\d:\d\d UTC\. Reload to check whether the change was saved\.$/
+      ),
+    });
   });
 });
 
@@ -838,7 +869,12 @@ describe("semanticTerms.query", () => {
     repository.term.mockRejectedValueOnce(new Error("db down"));
     await expect(
       run("query", { term: "trade_count" }, operator, repository)
-    ).rejects.toMatchObject({ code: "STORAGE_ERROR" });
+    ).rejects.toMatchObject({
+      code: "STORAGE_ERROR",
+      message: expect.stringMatching(
+        /^Semantic catalog storage request failed at \d\d:\d\d UTC\. Nothing was changed\. Try again\.$/
+      ),
+    });
     await expect(
       run("query", { term: "trade_count" }, operator, null)
     ).rejects.toMatchObject({ code: "STORAGE_ERROR" });
@@ -872,6 +908,8 @@ describe("semanticTerms.query", () => {
       answer:
         "Unknown: the vertex-portfolio feed is unavailable (Portfolio monitor endpoint not configured (VERTEX_PORTFOLIO_URL)). No value is given; the paper exec node is not a substitute.",
       asOf: null,
+      reason:
+        "vertex-portfolio feed did not answer: Portfolio monitor endpoint not configured (VERTEX_PORTFOLIO_URL)",
       status: "unknown",
     });
     const fetch = vi.fn(async () => {
@@ -1079,6 +1117,7 @@ describe("answerTerm", () => {
       expect((repository.runAttribute.mock.calls as unknown[][])[0]?.[0]).toBe(
         perStrategy
       );
+      expect(runAll.mock.lastCall?.[0]).toEqual([perStrategy]);
       expect(output).toMatchObject({
         answer:
           "Partial, not a complete answer. Checked: per strategy (engine runs linked to a strategy): no rows match. NOT checked: per run spec (symbol, timeframe, rule, stop loss, take profit, cost, date range) for engine runs with no strategy: that SQL waits for owner certification on /semantic-terms, so rows of that grouping may exist and are not shown. Do not report that there are none. Sharpe of the latest succeeded engine run per strategy.",
@@ -1124,10 +1163,14 @@ describe("answerTerm", () => {
           status: "ok",
           truncated: false,
         });
+      runAll.mockClear();
       const output = await answer(
         { params: { strategy: "ORB" }, term: "backtest_sharpe" },
         repository
       );
+      // Both groupings run in one batch: one reader connection for the term.
+      expect(runAll).toHaveBeenCalledTimes(1);
+      expect(runAll.mock.lastCall?.[0]).toHaveLength(2);
       expect(repository.runAttribute).toHaveBeenCalledTimes(2);
       expect(
         (repository.runAttribute.mock.calls as unknown[][])[1]?.[1]
@@ -1172,13 +1215,46 @@ describe("answerTerm", () => {
         // The strategy rows ran, but an unknown answer gives no count either.
         groupings: [
           { grain: "strategy", rowCount: 0, status: "not_run" },
-          { grain: "run_spec", rowCount: 0, status: "unknown" },
+          {
+            grain: "run_spec",
+            reason: "query failed: The query ran past 5 s.",
+            rowCount: 0,
+            status: "unknown",
+          },
         ],
         query: "ran run-spec sql",
+        reason: "query failed: The query ran past 5 s.",
         rowCount: 0,
         rows: [],
         status: "unknown",
       });
+    });
+
+    it("marks the failed grouping, not its position among the certified ones, when an uncertified grouping comes first", async () => {
+      const repository = repositoryMock();
+      repository.term.mockResolvedValue({
+        attributes: [
+          { ...perStrategy, ...certification(false) },
+          { ...perRunSpec, ...certification(true) },
+        ],
+        term: sharpeTerm,
+      });
+      repository.runAttribute.mockResolvedValueOnce({
+        failure: "timeout",
+        message: "The query ran past 5 s.",
+        query: "ran run-spec sql",
+        status: "failed",
+      });
+      const output = await answer({ term: "backtest_sharpe" }, repository);
+      // Only the certified run-spec SQL ran; it is the first result but the second grouping.
+      expect(repository.runAttribute).toHaveBeenCalledTimes(1);
+      expect(
+        output.groupings.map(({ grain, status }) => [grain, status])
+      ).toEqual([
+        ["strategy", "not_certified"],
+        ["run_spec", "unknown"],
+      ]);
+      expect(output).toMatchObject({ rows: [], status: "unknown" });
     });
 
     it("caps the combined rows at the query limit and marks them truncated", async () => {
@@ -1363,6 +1439,7 @@ describe("answerTerm", () => {
     ).resolves.toMatchObject({
       answer: `Unknown: The feed data is 20 minutes old (as of ${stale}); live account values are unknown.`,
       asOf: stale,
+      reason: `The feed data is 20 minutes old (as of ${stale}); live account values are unknown.`,
       rows: [],
       status: "unknown",
     });
@@ -1418,6 +1495,7 @@ describe("answerTerm", () => {
     ).resolves.toMatchObject({
       answer: "Unknown: The feed reports no net liquidation value.",
       asOf: AS_OF,
+      reason: "The feed reports no net liquidation value.",
       rows: [],
       status: "unknown",
     });

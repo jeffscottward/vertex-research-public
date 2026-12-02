@@ -1,3 +1,4 @@
+import type { SemanticEvent } from "@darkfactory/observability/port";
 import { implement } from "@orpc/server";
 import type { z } from "zod";
 import { appContract } from "../contract.ts";
@@ -38,6 +39,7 @@ import {
 import { requireOperator } from "./operator-access.ts";
 import { readCappedText } from "./portfolio-monitor.ts";
 import { researchUserAgent } from "./research-contact.ts";
+import { utcClock } from "./status-time.ts";
 
 // Read-only research lenses. The rig data jobs (scripts/research-lenses collect-rotation-matrix.ts and
 // collect-deep-value.ts) write JSON documents; they are served on the QuantVPS tailnet under
@@ -67,10 +69,17 @@ export type ResearchLensErrorCode =
 
 export class ResearchLensError extends Error {
   code: ResearchLensErrorCode;
-  constructor(code: ResearchLensErrorCode, message: string) {
+  /** HTTP status of a non-200 answer; null when no answer arrived or the answer was 200. */
+  readonly status: number | null;
+  constructor(
+    code: ResearchLensErrorCode,
+    message: string,
+    status: number | null = null
+  ) {
     super(message);
     this.name = "ResearchLensError";
     this.code = code;
+    this.status = status;
   }
 }
 
@@ -102,8 +111,11 @@ export const fetchBoundedJson = async (
     () => controller.abort(),
     options.timeoutMs ?? LENS_TIMEOUT_MS
   );
-  const fail = (code: ResearchLensErrorCode, detail: string) =>
-    new ResearchLensError(code, `${request.label} ${detail}`);
+  const fail = (
+    code: ResearchLensErrorCode,
+    detail: string,
+    status: number | null = null
+  ) => new ResearchLensError(code, `${request.label} ${detail}`, status);
   try {
     let response: Response;
     try {
@@ -119,11 +131,20 @@ export const fetchBoundedJson = async (
         controller.signal.aborted ? "request timed out" : "request failed"
       );
     }
-    if (response.status === 404) throw fail("NOT_FOUND", "returned HTTP 404");
+    if (response.status === 404)
+      throw fail("NOT_FOUND", "returned HTTP 404", 404);
     if ([502, 503, 504].includes(response.status))
-      throw fail("UNAVAILABLE", `returned HTTP ${response.status}`);
+      throw fail(
+        "UNAVAILABLE",
+        `returned HTTP ${response.status}`,
+        response.status
+      );
     if (response.status !== 200)
-      throw fail("UPSTREAM_ERROR", `returned HTTP ${response.status}`);
+      throw fail(
+        "UPSTREAM_ERROR",
+        `returned HTTP ${response.status}`,
+        response.status
+      );
     if (
       !/^application\/json\b/iu.test(response.headers.get("content-type") ?? "")
     )
@@ -371,7 +392,6 @@ const priceFacts = async (
   const now = config === null ? null : (options.now ?? (() => new Date()))();
   let yahoo: YahooYear | null = null;
   const merged = await loadMergedBars<DatedBar>({
-    site: "research-lenses",
     config,
     request:
       instrument?.secType === "STK"
@@ -382,6 +402,7 @@ const priceFacts = async (
             whatToShow: "ADJUSTED_LAST",
           }
         : null,
+    site: "research-lenses",
     ...(now === null
       ? {}
       : {
@@ -398,11 +419,11 @@ const priceFacts = async (
       date: historyDate(bar.t),
       volume: bar.v,
     }),
+    keyOf: (bar) => bar.date,
     yahoo: async () => {
       yahoo = await fetchYahooYear(symbol, options);
       return yahoo.bars;
     },
-    keyOf: (bar) => bar.date,
   });
   const read = yahoo as YahooYear | null;
   // One name rule: the last Yahoo name for the symbol (never IBKR's contract name), else the SEC title.
@@ -518,9 +539,55 @@ const mapFailure = (
   fallback: string
 ): Error => {
   const failures = errors as ResearchLensErrorFactories;
+  // The source did not answer or its gateway failed: name the time and the next step. Read-only.
+  if (error instanceof ResearchLensError && error.code === "UNAVAILABLE")
+    return failures.UNAVAILABLE({
+      message: `${error.message} at ${utcClock(Date.now())}. Nothing was changed. Try again.`,
+    });
   if (error instanceof ResearchLensError)
     return failures[error.code]({ message: error.message });
   return failures.UPSTREAM_ERROR({ message: fallback });
+};
+
+// Unexpected and gateway failures are reported as a semantic event with the
+// request context, so a 502/503 from a lens is never silent. Reporting never
+// fails the request.
+const reportLensFailure = async (
+  context: ApiContext,
+  procedure: "rotationMatrix" | "deepValue" | "deepValueScore",
+  error: unknown,
+  attributes: Readonly<Record<string, string>> = {}
+): Promise<void> => {
+  if (context.semanticEvents === undefined) return;
+  const code = error instanceof ResearchLensError ? error.code : null;
+  // NOT_FOUND and NOT_CONFIGURED are typed answers, not failures.
+  if (code === "NOT_FOUND" || code === "NOT_CONFIGURED") return;
+  const event: SemanticEvent = {
+    action: procedure,
+    attributes,
+    correlation: {
+      ...(context.span?.correlation ?? {}),
+      procedure: `researchLenses.${procedure}`,
+      requestId: context.requestId,
+    },
+    entityType: "research-lens",
+    errorCategory:
+      code === "UNAVAILABLE"
+        ? "source-down"
+        : code === "UPSTREAM_ERROR"
+          ? "upstream"
+          : "unexpected",
+    eventId: crypto.randomUUID(),
+    name: `vertex.researchLenses.${procedure}`,
+    occurredAt: new Date().toISOString(),
+    outcome: "failure",
+    source: "api",
+  };
+  try {
+    await context.semanticEvents.emit(event);
+  } catch {
+    // Reporting never fails the request.
+  }
 };
 
 const rotationMatrix = api.researchLenses.rotationMatrix
@@ -533,6 +600,7 @@ const rotationMatrix = api.researchLenses.rotationMatrix
         researchLensOptions
       );
     } catch (error) {
+      await reportLensFailure(context, "rotationMatrix", error);
       throw mapFailure(errors, error, "Rotation matrix request failed");
     }
   });
@@ -546,6 +614,7 @@ const deepValue = api.researchLenses.deepValue
         researchLensOptions
       );
     } catch (error) {
+      await reportLensFailure(context, "deepValue", error);
       throw mapFailure(errors, error, "Deep value request failed");
     }
   });
@@ -560,6 +629,9 @@ const deepValueScore = api.researchLenses.deepValueScore
         { ...researchLensOptions, marketHistory: context.marketHistory ?? null }
       );
     } catch (error) {
+      await reportLensFailure(context, "deepValueScore", error, {
+        symbol: input.symbol,
+      });
       throw mapFailure(errors, error, "Scoring failed");
     }
   });

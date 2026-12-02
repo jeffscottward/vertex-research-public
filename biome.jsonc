@@ -16,13 +16,14 @@
       "!!services/research/tests/fixtures/pure-research.json",
       // Verbatim third-party MIT fixtures (see its NOTICE.md); reformatting would change the copies.
       "!!packages/api/src/fixtures/day-trader-skill",
+      // Verbatim third-party MIT compiled artifacts (Effect-TS/ui@77391ee; see NOTICE.md).
+      "!!packages/effect-ui/vendor",
+      "!!packages/effect-ui-kit/vendor",
       // Written by scripts/research/nautilus-golden.ts and nautilus-parity.ts; regenerate, do not reformat.
       "!!services/research/tests/fixtures/nautilus_backtest/golden.json",
       // Written by scripts/research/academy-golden.ts; regenerate, do not reformat.
       "!!services/research/tests/fixtures/nautilus_backtest/academy-golden.json",
       "!!research/backtests/nautilus-parity/report.json",
-      // Frozen exec-node portfolio-ui server with a minimal owned edit; test_exec_node.py pins its bytes.
-      "!!infra/quant-vps/exec-node/runtime/portfolio-ui/server.mjs",
       "!!**/node_modules",
       "!!**/.turbo",
       "!!**/dist",
@@ -32,6 +33,83 @@
       "!!**/test-results"
     ]
   },
+  // Repository lint rules (card trust-layers-checks). Each one turns a repeated review finding into
+  // a check; CONTRIBUTING.md ("Corrections become checks") lists them. Lists of allowed files below
+  // only shrink: never add a file to make a new violation pass.
+  "plugins": [
+    {
+      "path": "./scripts/lint/order-state-writes.grit",
+      "includes": [
+        "**/*.{js,jsx,ts,tsx,mjs,cjs,mts,cts}",
+        // The order service: the only files that write order and money state.
+        "!**/packages/db/src/server/order-intents.ts",
+        "!**/packages/db/src/server/paper-orders.ts",
+        // Tests seed and inspect these tables on purpose.
+        "!**/*.test.{ts,tsx}",
+        "!**/*.test-support.ts",
+        "!**/tests/**"
+      ]
+    },
+    {
+      "path": "./scripts/lint/market-data-entitlement.grit",
+      "includes": [
+        "**/packages/api/src/server/**/*.ts",
+        "!**/*.test.ts",
+        "!**/*.test-support.ts"
+      ]
+    },
+    {
+      "path": "./scripts/lint/portal-market-data-fetch.grit",
+      "includes": [
+        "**/apps/web/src/app/(portal)/**/*.{ts,tsx}",
+        "**/apps/web/src/components/portal/**/*.{ts,tsx}",
+        "!**/*.test.{ts,tsx}"
+      ]
+    },
+    {
+      "path": "./scripts/lint/portal-effect-fetch.grit",
+      "includes": [
+        "**/apps/web/src/app/(portal)/**/*.tsx",
+        "**/apps/web/src/components/portal/**/*.tsx",
+        "!**/*.test.tsx",
+        // Components that loaded data in an effect when the rule arrived (2026-11-29). This list
+        // only shrinks: remove a file when its request moves to the page or a use-*.ts hook.
+        "!**/apps/web/src/components/portal/academy/lesson-backtest.tsx",
+        "!**/apps/web/src/components/portal/academy/lesson-deploy.tsx",
+        "!**/apps/web/src/components/portal/agent-model-run-detail.tsx",
+        "!**/apps/web/src/components/portal/agent-model-runs-workspace.tsx",
+        "!**/apps/web/src/components/portal/backtest-runs-workspace.tsx",
+        "!**/apps/web/src/components/portal/backtest-sweeps-workspace.tsx",
+        "!**/apps/web/src/components/portal/basket-watchlist-section.tsx",
+        "!**/apps/web/src/components/portal/baskets-workspace.tsx",
+        "!**/apps/web/src/components/portal/calendar-workspace.tsx",
+        "!**/apps/web/src/components/portal/charts-workspace.tsx",
+        "!**/apps/web/src/components/portal/deep-value-workspace.tsx",
+        "!**/apps/web/src/components/portal/deployment-requests-workspace.tsx",
+        "!**/apps/web/src/components/portal/drafts-and-orders.tsx",
+        "!**/apps/web/src/components/portal/engine-comparison.tsx",
+        "!**/apps/web/src/components/portal/flow-live-dom-panel.tsx",
+        "!**/apps/web/src/components/portal/ibkr-recovery-control.tsx",
+        "!**/apps/web/src/components/portal/instant-backtest-workspace.tsx",
+        "!**/apps/web/src/components/portal/iv-rank-history-panel.tsx",
+        "!**/apps/web/src/components/portal/jev-verdict-panel.tsx",
+        "!**/apps/web/src/components/portal/market-news-workspace.tsx",
+        "!**/apps/web/src/components/portal/nautilus-arm-control.tsx",
+        "!**/apps/web/src/components/portal/papers-workspace.tsx",
+        "!**/apps/web/src/components/portal/portfolio-combos-workspace.tsx",
+        "!**/apps/web/src/components/portal/portfolio-monitor.tsx",
+        "!**/apps/web/src/components/portal/position-actions.tsx",
+        "!**/apps/web/src/components/portal/quant-lab-yield-curve.tsx",
+        "!**/apps/web/src/components/portal/research-reports.tsx",
+        "!**/apps/web/src/components/portal/risk-allocator-workspace.tsx",
+        "!**/apps/web/src/components/portal/sector-rotation-workspace.tsx",
+        "!**/apps/web/src/components/portal/setup-replay-workspace.tsx",
+        "!**/apps/web/src/components/portal/signal-alerts-section.tsx",
+        "!**/apps/web/src/components/portal/strategy-builder-workspace.tsx",
+        "!**/apps/web/src/components/portal/wall-drift-badge.tsx"
+      ]
+    }
+  ],
   "linter": {
     "rules": {
       "correctness": {
@@ -84,6 +162,9 @@
         "useErrorCause": "off"
       },
       "suspicious": {
+        // A runtime import cycle lets module load order decide which constants exist yet. Fix a
+        // cycle by moving the shared code into a leaf module. Type-only imports are not counted.
+        "noImportCycles": "error",
         // Security parsers and redaction must match raw control bytes.
         "noControlCharactersInRegex": "off",
         // Biome's inference misses ref mutation across awaits, `while (true)` loops and
@@ -263,10 +344,58 @@
       }
     },
     {
+      // The one import cycle left (untangle report, 2026-11-05): these fixtures are below 100%
+      // coverage, so their shared code cannot move to a new file yet (AGENTS.md rule 4).
+      // This list only shrinks. Never add a file to it.
+      "includes": [
+        "packages/api/src/server/native-evidence.test-support.ts",
+        "packages/api/src/server/vertex-research-chat-conversation-runtime.test-support.ts",
+        "packages/api/src/server/vertex-research-chat-worker-runtime.test-support.ts"
+      ],
+      "linter": {
+        "rules": {
+          "suspicious": {
+            "noImportCycles": "off"
+          }
+        }
+      }
+    },
+    {
       "includes": ["packages/jobs/verifier/runner.ts"],
       "javascript": {
         // The verifier runner executes under Bun.
         "globals": ["Bun"]
+      }
+    },
+    {
+      // Import boundary (owner 2026-11-14, card orochi-gitlab, D3): UI components never import
+      // server-only modules. They reach the server through API routes. The `browser` export
+      // condition (`src/server/unsupported.ts`) throws at run time; this rule fails at lint time.
+      "includes": ["apps/web/src/components/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "@darkfactory/api/server": "UI components reach orders and risk only through API routes (card orochi-gitlab, D3).",
+                  "@darkfactory/db/server": "UI components reach orders and risk only through API routes (card orochi-gitlab, D3)."
+                },
+                "patterns": [
+                  {
+                    "group": [
+                      "@darkfactory/*/server/**",
+                      "**/packages/*/src/server",
+                      "**/packages/*/src/server/**"
+                    ],
+                    "message": "UI components reach orders and risk only through API routes (card orochi-gitlab, D3)."
+                  }
+                ]
+              }
+            }
+          }
+        }
       }
     }
   ]

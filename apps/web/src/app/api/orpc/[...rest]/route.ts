@@ -6,14 +6,20 @@ import {
   waitUntil as workerWaitUntil,
 } from "cloudflare:workers";
 import { createPostHogAnalyticsPort } from "@darkfactory/analytics/server/posthog";
-import { CONTACT_ERRORS, vertexWorkerRequestMaxBytes } from "@darkfactory/api";
+import {
+  CONTACT_ERRORS,
+  CONTACT_LIMIT_CHECK_FAILED_MESSAGE,
+  vertexWorkerRequestMaxBytes,
+} from "@darkfactory/api";
 import {
   type ApiContextDependencies,
   bridgeQuotesReaderFor,
+  bufferBoundedRequest,
   createApiContext,
   createVertexLocalSetupService,
   createVertexPlatformRequestDependencies,
   createVertexRuntimeConfiguredOptions,
+  createVertexViewerGrantService,
   resolveDeployStatusConfig,
   resolveJevConfig,
   resolveMarketHistoryConfig,
@@ -44,7 +50,7 @@ import {
 import { createSemanticEventFanout } from "@darkfactory/observability/server/fanout";
 import { initializeTelemetry } from "@darkfactory/observability/server/otel";
 
-import { bufferBoundedRequest } from "../../../../lib/bounded-request-body.ts";
+import { withApiSecurityHeaders } from "../../../../lib/api-security-headers.ts";
 import { resolveE2eAssistantModelOverride } from "../../../../lib/e2e-fixtures.ts";
 import { resolveEmailPreviewOptions } from "../../../../lib/email-preview-options.ts";
 import { createVertexObjectsForScope } from "../../../../lib/server-vertex-objects.ts";
@@ -132,13 +138,14 @@ const CONTACT_EDGE_MAX_REQUESTS = 30;
 
 const contactAbuseResponse = (
   code: "PAYLOAD_TOO_LARGE" | "TOO_MANY_REQUESTS" | "SERVICE_UNAVAILABLE",
-  retryAfterSeconds?: number
+  retryAfterSeconds?: number,
+  message?: string
 ): Response => {
   const definition = CONTACT_ERRORS[code];
   const error = {
     code,
     defined: true,
-    message: definition.message,
+    message: message ?? definition.message,
     status: definition.status,
   };
   return Response.json(
@@ -177,7 +184,12 @@ const admitContactSubmission = async (
   try {
     edgeResult = await edgeThrottle.consume(edgeKey);
   } catch {
-    return contactAbuseResponse("SERVICE_UNAVAILABLE");
+    // The edge limit check failed before delivery started: name that cause, not mail delivery.
+    return contactAbuseResponse(
+      "SERVICE_UNAVAILABLE",
+      undefined,
+      CONTACT_LIMIT_CHECK_FAILED_MESSAGE
+    );
   }
   if (!edgeResult.allowed) {
     return contactAbuseResponse(
@@ -268,9 +280,18 @@ const vertexContextDependencies = (
     request,
     requireSession: () => requireSession(scope.auth, request.headers),
   });
+  const vertexViewerGrants = createVertexViewerGrantService({
+    agentViewerEmails: env.VERTEX_AGENT_VIEWER_EMAILS,
+    appUrl: env.APP_URL,
+    db: scope.db,
+    operatorEmails: env.VERTEX_OPERATOR_EMAILS,
+    request,
+    requireSession: () => requireSession(scope.auth, request.headers),
+  });
   return {
     ...vertexDependencies.contextDependencies,
     ...(vertexLocalSetup === undefined ? {} : { vertexLocalSetup }),
+    ...(vertexViewerGrants === undefined ? {} : { vertexViewerGrants }),
     // Agent API keys: verified only by agentOps.*/papers.*; the handler
     // interceptor rejects x-api-key requests on every other procedure.
     agentApiKeys: createAgentApiKeyService(scope.auth, scope.db),
@@ -350,6 +371,8 @@ const vertexContextDependencies = (
     // Academy rule overrides: Better Auth checks the signed-in user's own password (session-bound).
     verifyPassword: async (headers, password) =>
       await verifyOwnPassword(scope.auth.api, headers, password),
+    // Isolated paper order screen (LuxAlgo P7): raw secret checked for >= 32 chars and domain-separated in paper-orders.ts.
+    paperOrdersConfirmSecret: env.BETTER_AUTH_SECRET,
     // Owner order screen: off by default (mock gateway only). The auth secret signs confirm tokens.
     vertexOrders: {
       bridgeToken: env.VERTEX_ORDER_BRIDGE_TOKEN ?? null,
@@ -442,9 +465,11 @@ const handleOrpcRuntimeRequestInner = async (
   );
 };
 
-const PRIVATE_CHAT_PROCEDURES: readonly string[] = [
+const PRIVATE_VERTEX_PROCEDURES: readonly string[] = [
   "researchChat",
   "research-chat",
+  "viewerGrants",
+  "viewer-grants",
 ];
 
 /**
@@ -473,12 +498,12 @@ export const handleOrpcRuntimeRequest = async (
     })
     .join("/")
     .split("/");
-  const privateChat =
+  const privateVertex =
     segments[1] === "api" &&
     segments[2] === "orpc" &&
     segments[3] === "vertex" &&
-    PRIVATE_CHAT_PROCEDURES.includes(segments[4] ?? "");
-  if (!privateChat) return response;
+    PRIVATE_VERTEX_PROCEDURES.includes(segments[4] ?? "");
+  if (!privateVertex) return response;
   const headers = new Headers(response.headers);
   headers.set("Cache-Control", "private, no-store, max-age=0");
   headers.set("CDN-Cache-Control", "no-store");
@@ -507,9 +532,11 @@ export const handleOrpcRuntimeRequest = async (
   });
 };
 
-const handleOrpc = (request: Request): Promise<Response> => {
-  return handleOrpcRuntimeRequest(request, workerWaitUntil);
-};
+// Internal dispatch calls handleOrpcRuntimeRequest directly; only the route exports add the API
+// response headers. A header the handler set (the private chat Referrer-Policy) is kept.
+const handleOrpc = withApiSecurityHeaders((request) =>
+  handleOrpcRuntimeRequest(request, workerWaitUntil)
+);
 
 export const GET = handleOrpc;
 export const POST = handleOrpc;

@@ -28,9 +28,15 @@ export const OVERLAY_OPTIONS: readonly ChartIndicatorOption[] = Object.freeze([
   { key: "MA", label: "MA 20, 50" },
   { key: "EMA", label: "EMA 20" },
   vertexOption("boll"),
+  vertexOption("vwap"),
   vertexOption("sar"),
   vertexOption("smma"),
   vertexOption("lwma"),
+  vertexOption("supertrend"),
+  vertexOption("ultma"),
+  vertexOption("alphatrend"),
+  vertexOption("chandelier"),
+  vertexOption("slingshot"),
 ]);
 
 export const STUDY_OPTIONS: readonly ChartIndicatorOption[] = Object.freeze([

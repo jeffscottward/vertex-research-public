@@ -13,6 +13,7 @@ import {
   subscribeChartCommands,
 } from "./chart-bus.ts";
 import { CHART_BUTTON as BUTTON } from "./chart-ui.ts";
+import { gammaLevelsObjectLabel } from "./gamma-levels-overlay.ts";
 import { validScriptLayer } from "./kline-adapter.ts";
 import { dataWindowRows, displayValues } from "./market-bars.ts";
 import { CandleCanvas } from "./renderer-host.tsx";
@@ -24,9 +25,13 @@ import type {
   ChartMarker,
   ChartStudies,
   DisplayCandle,
+  ExpectedMoveCone,
+  GammaLevelsOverlay,
   ScriptLayer,
+  SeriesPane,
 } from "./types.ts";
 import { VERTEX_STUDIES } from "./vertex-studies.ts";
+import { studiesForVolume, VOLUME_NOTES, volumeCoverage } from "./volume.ts";
 import {
   CHART_TYPES,
   type ChartType,
@@ -48,6 +53,12 @@ export type ChartWorkstationProps = Readonly<{
   pricePrecision: number;
   studies: ChartStudies;
   markers: readonly ChartMarker[];
+  // Optional forward ±1σ expected move cone overlay; null clears it.
+  expectedMove?: ExpectedMoveCone | null;
+  // Optional horizontal dealer gamma levels overlay; null clears it.
+  gammaLevels?: GammaLevelsOverlay | null;
+  // One histogram pane under the candles; missing or null means none.
+  seriesPane?: SeriesPane | null;
   factory: CandleRendererFactory;
   captions: Readonly<{ ready: string; loading: string; error: string }>;
   // Injected for tests; defaults to window.localStorage.
@@ -86,13 +97,51 @@ const browserStorage = (): ScriptStorage | null => {
   }
 };
 
+type ScreenshotResult =
+  | Readonly<{ saved: true; url: string }>
+  | Readonly<{ saved: false; message: string }>;
+
+/**
+ * Image of the chart, or the definite reason there is none. The workstation does not hold the
+ * host phase, so a null renderer covers loading and failed: the text points to the caption
+ * under the chart, which names the phase. No time: the message answers a click made just now.
+ */
+export const takeScreenshot = (
+  renderer: Pick<CandleRenderer, "snapshot"> | null
+): ScreenshotResult => {
+  if (renderer === null) {
+    return {
+      message:
+        "Screenshot not saved: the chart is not drawn (see the caption under the chart) · try again when bars are drawn",
+      saved: false,
+    };
+  }
+  if (renderer.snapshot === undefined) {
+    return {
+      message: "Screenshot not saved: this chart renderer has no image export",
+      saved: false,
+    };
+  }
+  const url = renderer.snapshot();
+  return url === ""
+    ? {
+        message:
+          "Screenshot not saved: the renderer returned an empty image · try again when bars are drawn",
+        saved: false,
+      }
+    : { saved: true, url };
+};
+
 export const ChartWorkstation = ({
   candles,
   symbol,
   label,
   pricePrecision,
-  studies,
+  studies: requestedStudies,
   markers,
+  expectedMove,
+  gammaLevels,
+  seriesPane,
   factory,
   captions,
   storage = browserStorage(),
@@ -117,6 +166,12 @@ export const ChartWorkstation = ({
   const values = useMemo(
     () => displayValues(candles, chartType),
     [candles, chartType]
+  );
+  // No volume (forex, non-USD stocks): keep the volume pane and volume studies off.
+  const coverage = volumeCoverage(candles);
+  const studies = useMemo(
+    () => studiesForVolume(requestedStudies, coverage),
+    [coverage, requestedStudies]
   );
   const series = useRef({ key, values });
   series.current = { key, values };
@@ -186,6 +241,31 @@ export const ChartWorkstation = ({
     }
     return;
   }, [renderer, scriptLayers]);
+  // Applied again after a renderer rebuild (a theme change), as the script layers are.
+  useEffect(() => {
+    try {
+      renderer?.setSeriesPane?.(seriesPane ?? null);
+    } catch {
+      setStatus("A data pane could not be drawn on the chart.");
+    }
+    return;
+  }, [renderer, seriesPane]);
+  useEffect(() => {
+    try {
+      renderer?.setExpectedMove?.(expectedMove ?? null);
+    } catch {
+      setStatus("Expected move cone could not be drawn on the chart.");
+    }
+    return;
+  }, [renderer, expectedMove]);
+  useEffect(() => {
+    try {
+      renderer?.setGammaLevels?.(gammaLevels ?? null);
+    } catch {
+      setStatus("Gamma levels could not be drawn on the chart.");
+    }
+    return;
+  }, [renderer, gammaLevels]);
   // A script from the Quant assistant: the stored copy first, then the command's own.
   const requests = useRef(0);
   const takePendingScript = useCallback(
@@ -282,13 +362,13 @@ export const ChartWorkstation = ({
       save(current.filter((drawing) => drawing.id !== id))
     );
   const screenshot = () => {
-    const url = renderer?.snapshot?.() ?? "";
-    if (url === "") {
-      setStatus("Screenshot is not available yet.");
+    const result = takeScreenshot(renderer);
+    if (!result.saved) {
+      setStatus(result.message);
       return;
     }
     const link = document.createElement("a");
-    link.href = url;
+    link.href = result.url;
     link.download = screenshotFileName(label, now());
     link.click();
     setStatus("Screenshot saved as PNG.");
@@ -373,7 +453,10 @@ export const ChartWorkstation = ({
         >
           <CandleCanvas
             captions={captions}
-            extraPanes={scriptLayers.filter((layer) => !layer.overlay).length}
+            extraPanes={
+              scriptLayers.filter((layer) => !layer.overlay).length +
+              (seriesPane ? 1 : 0)
+            }
             factory={factory}
             label={label}
             markers={markers}
@@ -399,6 +482,14 @@ export const ChartWorkstation = ({
                 </div>
               ))}
             </dl>
+            {coverage === "all" ? null : (
+              <p
+                className="mt-2 text-muted-foreground text-xs"
+                data-no-volume={coverage}
+              >
+                {VOLUME_NOTES[coverage]}
+              </p>
+            )}
           </section>
           <section aria-labelledby="vx-object-tree" data-object-tree="">
             <h3 className="font-semibold" id="vx-object-tree">
@@ -412,9 +503,16 @@ export const ChartWorkstation = ({
                 studies.volume ? "Volume" : null,
                 ...studies.sma.map((period) => `SMA ${period}`),
                 ...studies.ema.map((period) => `EMA ${period}`),
-                ...(studies.extra ?? []).map((id) => VERTEX_STUDIES[id].label),
+                ...(studies.extra ?? []).map((id) =>
+                  // AlphaTrend needs volume on every bar for MFI; else it uses RSI.
+                  coverage === "all"
+                    ? VERTEX_STUDIES[id].label
+                    : VERTEX_STUDIES[id].label.replace("(MFI)", "(RSI)")
+                ),
                 ...(studies.panes ?? []),
                 markers.length > 0 ? `Trade markers (${markers.length})` : null,
+                expectedMove ? `Expected move (${expectedMove.expiry})` : null,
+                gammaLevels ? gammaLevelsObjectLabel(gammaLevels) : null,
               ]
                 .filter((entry): entry is string => entry !== null)
                 .map((entry) => (

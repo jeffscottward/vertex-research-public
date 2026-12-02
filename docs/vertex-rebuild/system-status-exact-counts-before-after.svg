@@ -1,0 +1,188 @@
+<svg
+  aria-label="Before vs after: System Status exact record counts and fewer SQL statements"
+  role="img"
+  viewBox="0 0 1200 600"
+  xmlns="http://www.w3.org/2000/svg"
+>
+  <defs>
+    <linearGradient id="bg" x1="0" x2="1" y1="0" y2="1">
+      <stop offset="0%" stop-color="#090d16" />
+      <stop offset="100%" stop-color="#111827" />
+    </linearGradient>
+    <linearGradient id="gold" x1="0" x2="1" y1="0" y2="0">
+      <stop offset="0%" stop-color="#d4a74a" />
+      <stop offset="100%" stop-color="#f5d380" />
+    </linearGradient>
+  </defs>
+  <rect fill="url(#bg)" height="600" width="1200" />
+  <text
+    fill="#f8fafc"
+    font-family="system-ui, -apple-system, sans-serif"
+    font-size="26"
+    font-weight="700"
+    x="44"
+    y="52"
+  >
+    System Status: exact counts, fewer statements
+  </text>
+  <text
+    fill="#94a3b8"
+    font-family="system-ui, -apple-system, sans-serif"
+    font-size="15"
+    x="44"
+    y="80"
+  >
+    Measured on the E2E server: one systemStatus.overview request, seeded
+    database, 5 warm runs each
+  </text>
+
+  <!-- Panel 1: SQL statements per request -->
+  <g font-family="system-ui, -apple-system, sans-serif">
+    <rect
+      fill="#0f172a"
+      height="430"
+      rx="16"
+      stroke="#1f2937"
+      width="350"
+      x="44"
+      y="120"
+    />
+    <text fill="#e2e8f0" font-size="18" font-weight="600" x="68" y="156">
+      SQL statements / request
+    </text>
+    <!-- before bar: 82 -->
+    <rect fill="#f87171" height="300" rx="6" width="90" x="98" y="222" />
+    <text
+      fill="#fecaca"
+      font-size="30"
+      font-weight="700"
+      text-anchor="middle"
+      x="143"
+      y="212"
+    >
+      82
+    </text>
+    <text fill="#94a3b8" font-size="14" text-anchor="middle" x="143" y="540">
+      before
+    </text>
+    <!-- after bar: 26 -->
+    <rect fill="url(#gold)" height="95" rx="6" width="90" x="250" y="427" />
+    <text
+      fill="#f5d380"
+      font-size="30"
+      font-weight="700"
+      text-anchor="middle"
+      x="295"
+      y="417"
+    >
+      26
+    </text>
+    <text fill="#94a3b8" font-size="14" text-anchor="middle" x="295" y="540">
+      after
+    </text>
+  </g>
+
+  <!-- Panel 2: response time -->
+  <g font-family="system-ui, -apple-system, sans-serif">
+    <rect
+      fill="#0f172a"
+      height="430"
+      rx="16"
+      stroke="#1f2937"
+      width="350"
+      x="425"
+      y="120"
+    />
+    <text fill="#e2e8f0" font-size="18" font-weight="600" x="449" y="156">
+      Median response time (ms)
+    </text>
+    <!-- 56 ms and 41 ms on a 0..70 ms scale, 328 px for 70 ms -->
+    <rect fill="#f87171" height="262" rx="6" width="90" x="479" y="260" />
+    <text
+      fill="#fecaca"
+      font-size="30"
+      font-weight="700"
+      text-anchor="middle"
+      x="524"
+      y="250"
+    >
+      56
+    </text>
+    <text fill="#94a3b8" font-size="14" text-anchor="middle" x="524" y="540">
+      before
+    </text>
+    <rect fill="url(#gold)" height="192" rx="6" width="90" x="631" y="330" />
+    <text
+      fill="#f5d380"
+      font-size="30"
+      font-weight="700"
+      text-anchor="middle"
+      x="676"
+      y="320"
+    >
+      41
+    </text>
+    <text fill="#94a3b8" font-size="14" text-anchor="middle" x="676" y="540">
+      after
+    </text>
+  </g>
+
+  <!-- Panel 3: a record card -->
+  <g font-family="system-ui, -apple-system, sans-serif">
+    <rect
+      fill="#0f172a"
+      height="430"
+      rx="16"
+      stroke="#1f2937"
+      width="350"
+      x="806"
+      y="120"
+    />
+    <text fill="#e2e8f0" font-size="18" font-weight="600" x="830" y="156">
+      A record card (MOCK)
+    </text>
+    <!-- before card -->
+    <rect
+      fill="#111827"
+      height="150"
+      rx="12"
+      stroke="#7f1d1d"
+      width="302"
+      x="830"
+      y="178"
+    />
+    <text fill="#94a3b8" font-size="13" x="850" y="204">
+      before: 100-row list read
+    </text>
+    <text fill="#fecaca" font-size="40" font-weight="700" x="850" y="256">
+      100+
+    </text>
+    <text fill="#f87171" font-size="13" x="850" y="284">
+      Row limit reached; older rows
+    </text>
+    <text fill="#f87171" font-size="13" x="850" y="302">are not counted</text>
+    <!-- arrow -->
+    <path d="M 981 334 L 981 362" stroke="#f5d380" stroke-width="3" />
+    <path d="M 971 356 L 981 372 L 991 356 z" fill="#f5d380" />
+    <!-- after card -->
+    <rect
+      fill="#111827"
+      height="150"
+      rx="12"
+      stroke="#a16207"
+      width="302"
+      x="830"
+      y="380"
+    />
+    <text fill="#94a3b8" font-size="13" x="850" y="406">
+      after: one count for each status
+    </text>
+    <text fill="#f5d380" font-size="40" font-weight="700" x="850" y="458">
+      1240
+    </text>
+    <text fill="#e2e8f0" font-size="13" x="850" y="486">
+      exact total, no plus sign,
+    </text>
+    <text fill="#e2e8f0" font-size="13" x="850" y="504">no capped flag</text>
+  </g>
+</svg>

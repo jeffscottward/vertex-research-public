@@ -52,3 +52,19 @@ export {
 } from "./vertex-transaction-read-cache.ts";
 export type { VertexStoreOptions } from "./vertex-persistence-core.ts";
 export { createVertexStore } from "./vertex-repository.ts";
+export type {
+  ManagedViewerCandidateScope,
+  ManagedViewerGrantEnvironment,
+  ManagedViewerGrantRecord,
+  ManagedViewerGrantResource,
+} from "./vertex-viewer-grants.ts";
+export {
+  deterministicViewerGrantId,
+  getVerifiedManagedGrant,
+  listKnownViewerCandidateScopes,
+  listManagedViewerGrants,
+  MANAGED_VIEWER_GRANT_ENVIRONMENTS,
+  MANAGED_VIEWER_GRANT_PREFIX,
+  MANAGED_VIEWER_GRANT_RESOURCES,
+  nextViewerGrantVersion,
+} from "./vertex-viewer-grants.ts";

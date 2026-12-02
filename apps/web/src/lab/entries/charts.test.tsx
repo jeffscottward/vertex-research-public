@@ -32,6 +32,32 @@ describe("charts lab entry", () => {
     expect(host.textContent).toContain("fake data");
   });
 
+  it("shows the open-interest panel with made-up figures when ES is opened as a future", async () => {
+    window.history.replaceState(null, "", "/lab/charts");
+    const [entry] = CHARTS_LAB_ENTRIES;
+    const host = await mountLab(entry?.render(new URLSearchParams()));
+    const pick = host.querySelector<HTMLSelectElement>(
+      'select[aria-label="Quick pick"]'
+    );
+    await act(async () => {
+      if (pick !== null) pick.value = "ES (E-mini S&P)";
+      pick?.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    const open = [...host.querySelectorAll("button")].find(
+      (node) => node.textContent?.trim() === "Open"
+    );
+    await act(async () => open?.click());
+    await vi.waitFor(() =>
+      expect(
+        host.querySelector('[data-futures-oi="ES"] [data-futures-oi-newest]')
+          ?.textContent
+      ).toContain("Open interest, ES futures, all contract months")
+    );
+    expect(host.querySelector('[data-futures-oi="ES"]')?.textContent).toContain(
+      "1 loaded trading day after 2026-10-29 has no CME figure yet."
+    );
+  });
+
   it("renders every order flow tab from fictional fixtures", async () => {
     window.history.replaceState(null, "", "/lab/charts");
     const [entry] = CHARTS_LAB_ENTRIES;
@@ -55,6 +81,7 @@ describe("charts lab entry", () => {
     };
     await open("tape", "[data-time-sales]");
     await open("book", "[data-depth-ladder]");
+    expect(host.querySelector("[data-depth-curve-svg]")).not.toBeNull();
     expect(host.querySelector("[data-venue-notice]")?.textContent).toContain(
       "LAB-D"
     );
@@ -90,7 +117,7 @@ describe("charts lab entry", () => {
     );
   });
 
-  it("serves options analytics with the default flow window", async () => {
+  it("serves options analytics and Greek heatmap with the default flow window", async () => {
     const snapshot = await labOptionsAnalyticsGateway.snapshot({
       symbol: "NVDA",
     });
@@ -100,6 +127,15 @@ describe("charts lab entry", () => {
       symbol: "NVDA",
     });
     expect(six.flow.hours).toBe(6);
+    const heatmap = await labOptionsAnalyticsGateway.greekHeatmap({
+      symbol: "NVDA",
+    });
+    expect(heatmap.status).toBe("ok");
+    expect(heatmap.symbol).toBe("NVDA");
+    const control = await labOptionsAnalyticsGateway.flowControl?.({
+      group: "nasdaq100",
+    });
+    expect(control?.group).toBe("nasdaq100");
   });
 
   it("serves an empty JEV verdict and refuses Ask JEV", async () => {
@@ -128,6 +164,64 @@ describe("charts lab entry", () => {
     );
     expect(host.querySelector("[data-chain-notes]")?.textContent).toContain(
       "DUMMY DATA"
+    );
+  });
+
+  it("renders IV rank history chart on SPY analytics and unavailable state on NVDA analytics", async () => {
+    window.history.replaceState(
+      null,
+      "",
+      "/lab/stock?symbol=SPY&tab=analytics"
+    );
+    const entry = CHARTS_LAB_ENTRIES.find((item) => item.id === "stock");
+    const spyHost = await mountLab(
+      entry?.render(new URLSearchParams("symbol=SPY&tab=analytics"))
+    );
+    await vi.waitFor(() =>
+      expect(
+        spyHost.querySelector('[data-iv-history-state="ready"]')
+      ).not.toBeNull()
+    );
+    expect(
+      spyHost.querySelector('[data-iv-basis="vol_index_proxy"]')?.textContent
+    ).toBe("Proxy: VIX");
+    await unmountLab();
+
+    window.history.replaceState(
+      null,
+      "",
+      "/lab/stock?symbol=NVDA&tab=analytics"
+    );
+    const nvdaHost = await mountLab(
+      entry?.render(new URLSearchParams("symbol=NVDA&tab=analytics"))
+    );
+    await vi.waitFor(() =>
+      expect(
+        nvdaHost.querySelector('[data-iv-history-state="unavailable"]')
+      ).not.toBeNull()
+    );
+    expect(nvdaHost.textContent).toContain(
+      "0 / 252 own ATM IV sessions stored"
+    );
+  });
+
+  it("enables expected move cone in /lab/charts aligned to lab candles", async () => {
+    window.history.replaceState(null, "", "/lab/charts");
+    const entry = CHARTS_LAB_ENTRIES.find((item) => item.id === "charts");
+    const host = await mountLab(entry?.render(new URLSearchParams()));
+    await vi.waitFor(() =>
+      expect(host.querySelector("[data-expected-move-toggle]")).not.toBeNull()
+    );
+    const toggle = host.querySelector<HTMLInputElement>(
+      "[data-expected-move-toggle]"
+    )!;
+    await act(async () => {
+      toggle.click();
+    });
+    await vi.waitFor(() =>
+      expect(
+        host.querySelector('[data-expected-move-status="ready"]')
+      ).not.toBeNull()
     );
   });
 });

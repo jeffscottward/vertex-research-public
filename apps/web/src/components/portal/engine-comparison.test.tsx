@@ -17,6 +17,7 @@ import {
 } from "vitest";
 
 import {
+  COMPARISON_EMPTY_POLL_MAX,
   COMPARISON_POLL_MAX,
   comparisonSummary,
   createBrowserEngineComparisonGateway,
@@ -170,16 +171,16 @@ const answers = (...lists: EngineComparisonRun[][]) => {
 
 describe("engine comparison helpers", () => {
   it("formats times, run states and summaries", () => {
-    expect(formatMs(null)).toBe("n/a");
-    expect(formatMs(12.4)).toBe("12 ms");
-    expect(formatMs(1500)).toBe("1.5 s");
+    expect(formatMs(null, "not measured")).toBe("not measured");
+    expect(formatMs(12.4, "not measured")).toBe("12 ms");
+    expect(formatMs(1500, "not measured")).toBe("1.5 s");
     expect(nautilusRunText(comparisonRun())).toBe("queued");
     expect(
       nautilusRunText(comparisonRun({ queueWaitMs: 2000, status: "running" }))
     ).toBe("running (queue 2.0 s)");
     expect(nautilusRunText(done)).toBe("1.5 s (queue 4.2 s)");
     expect(nautilusRunText(comparisonRun({ status: "succeeded" }))).toBe(
-      "n/a (queue n/a)"
+      "engine time not reported (queue wait not recorded)"
     );
     expect(
       nautilusRunText(comparisonRun({ error: "boom", status: "failed" }))
@@ -265,8 +266,8 @@ describe("engine comparison components", () => {
     );
     expect(lines).toEqual([
       "TypeScript · QuantVPS web · 42 ms (round trip) · engine 3 ms",
-      "TypeScript · QuantVPS web · shown from this visit's cache · engine time n/a (timer frozen in Worker runtime)",
-      "TypeScript · h · 5 ms (round trip) · engine time n/a (not measured)",
+      "TypeScript · QuantVPS web · shown from this visit's cache · engine time not measured (timer frozen in Worker runtime)",
+      "TypeScript · h · 5 ms (round trip) · engine time not measured",
     ]);
   });
 
@@ -300,11 +301,11 @@ describe("engine comparison components", () => {
       "tradeCount: TypeScript 2, Nautilus 3. The engines made a different number of trades"
     );
     expect(badges[1]?.textContent).toContain(
-      "sharpe: TypeScript 1.2, Nautilus n/a."
+      "sharpe: TypeScript 1.2, no value from Nautilus engine."
     );
     expect(badges[2]?.textContent).toContain("1 difference");
     expect(badges[2]?.textContent).toContain(
-      "trades: TypeScript n/a, Nautilus 1->2 end."
+      "trades: no value from TypeScript engine, Nautilus 1->2 end."
     );
   });
 
@@ -386,6 +387,66 @@ describe("engine comparison components", () => {
     });
     expect(failing.comparisons).toHaveBeenCalledTimes(2);
     expect(COMPARISON_POLL_MAX).toBe(600);
+  });
+
+  it("keeps polling a group whose first reads are empty until its run row appears", async () => {
+    vi.useFakeTimers();
+    const gateway = answers([], [], [comparisonRun()], [done]);
+    const { container } = await mount(
+      <NautilusCard
+        gateway={gateway}
+        pollMs={10}
+        timing={{ groupId: "g-1", host: "web server", wallMs: 1 }}
+      />
+    );
+    const card = () => container.querySelector("[data-nautilus-card]");
+    expect(card()?.getAttribute("data-nautilus-card")).toBe("waiting");
+    expect(card()?.textContent).toContain("queued");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(20);
+    });
+    expect(card()?.getAttribute("data-nautilus-card")).toBe("queued");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10);
+    });
+    expect(card()?.getAttribute("data-nautilus-card")).toBe("succeeded");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100);
+    });
+    expect(gateway.comparisons).toHaveBeenCalledTimes(4);
+  });
+
+  it("stops polling an empty group after the empty-read limit", async () => {
+    vi.useFakeTimers();
+    const gateway = answers([]);
+    await mount(
+      <NautilusCard
+        gateway={gateway}
+        pollMs={10}
+        timing={{ groupId: "g-1", host: "web server", wallMs: 1 }}
+      />
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10 * COMPARISON_EMPTY_POLL_MAX * 2);
+    });
+    expect(gateway.comparisons).toHaveBeenCalledTimes(
+      COMPARISON_EMPTY_POLL_MAX
+    );
+    expect(COMPARISON_EMPTY_POLL_MAX).toBe(15);
+    // The overall poll limit still caps empty reads below the empty-read limit.
+    const capped = answers([]);
+    await mount(
+      <NautilusCard
+        gateway={capped}
+        pollMax={3}
+        pollMs={10}
+        timing={{ groupId: "g-2", host: "h", wallMs: 1 }}
+      />
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(200);
+    });
+    expect(capped.comparisons).toHaveBeenCalledTimes(3);
   });
 
   it("shows a queue error instead of the Nautilus status, and reads nothing without a group", async () => {

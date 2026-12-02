@@ -2,7 +2,14 @@
 
 import { ChartWorkstation } from "./chart-workstation.tsx";
 import { createKLineRenderer } from "./kline-adapter.ts";
-import type { ChartMarker, ChartStudies, DisplayCandle } from "./types.ts";
+import type {
+  ChartMarker,
+  ChartStudies,
+  DisplayCandle,
+  ExpectedMoveCone,
+  GammaLevelsOverlay,
+  SeriesPane,
+} from "./types.ts";
 
 // Lazy-loaded entry for the /charts page: KLineCharts workstation with chart types,
 // drawings, data window, object tree and PNG screenshot.
@@ -13,12 +20,16 @@ export type MarketBarsChartProps = Readonly<{
   pricePrecision: number;
   studies: ChartStudies;
   markers: readonly ChartMarker[];
+  expectedMove?: ExpectedMoveCone | null;
+  gammaLevels?: GammaLevelsOverlay | null;
+  seriesPane?: SeriesPane | null;
 }>;
 
-const MARKET_CHART_CAPTIONS = Object.freeze({
-  ready: "Display values are approximate.",
+export const MARKET_CHART_CAPTIONS = Object.freeze({
+  // Only the next step: the host writes "Chart renderer failed to <stage>: <error> · <time>".
+  error: "reload the page to retry",
   loading: "Loading chart renderer.",
-  error: "Chart renderer unavailable.",
+  ready: "Display values are approximate.",
 });
 
 export const MarketBarsChart = ({
@@ -28,6 +39,9 @@ export const MarketBarsChart = ({
   pricePrecision,
   studies,
   markers,
+  expectedMove,
+  gammaLevels,
+  seriesPane,
 }: MarketBarsChartProps) => {
   if (typeof window === "undefined")
     return (
@@ -39,10 +53,13 @@ export const MarketBarsChart = ({
     <ChartWorkstation
       candles={candles}
       captions={MARKET_CHART_CAPTIONS}
+      expectedMove={expectedMove ?? null}
       factory={createKLineRenderer}
+      gammaLevels={gammaLevels ?? null}
       label={label}
       markers={markers}
       pricePrecision={pricePrecision}
+      seriesPane={seriesPane ?? null}
       studies={studies}
       symbol={symbol}
     />

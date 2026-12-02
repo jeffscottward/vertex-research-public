@@ -1,22 +1,34 @@
-// What: Deterministic fake market data for the UI lab: OHLCV bars, order flow (trade prints,
-// quotes, an L2 depth snapshot and a depth ENTITLEMENT failure), an options analytics snapshot
-// and an empty JEV verdict. Every venue is a made-up LAB-* code.
+// What: Deterministic fake market data for the UI lab: OHLCV bars, made-up futures open-interest
+// figures for the daily bars, order flow (trade prints, quotes, an L2 depth snapshot and a depth
+// ENTITLEMENT failure), an options analytics snapshot and an empty JEV verdict. Every venue is a made-up LAB-* code.
 // Used by: apps/web/src/lab/entries/markets.tsx and other lab entries that chart prices.
-import type {
-  JevVerdictOutput,
-  MarketBar,
-  MarketBarSize,
-  MarketBarsInput,
-  MarketBarsOutput,
-  MarketDepthInput,
-  MarketDepthLevel,
-  MarketDepthOutput,
-  MarketQuoteTick,
-  MarketSecType,
-  MarketTicksInput,
-  MarketTicksOutput,
-  MarketTradeTick,
-  OptionsAnalyticsOutput,
+import {
+  type FlowEventsInput,
+  type FlowEventsOutput,
+  type FlowSnapshotEvent,
+  type GreekHeatmapMetricData,
+  type GreekHeatmapOutput,
+  type JevVerdictOutput,
+  type MarketBar,
+  type MarketBarSize,
+  type MarketBarsInput,
+  type MarketBarsOutput,
+  type MarketDepthInput,
+  type MarketDepthLevel,
+  type MarketDepthOutput,
+  type MarketQuoteTick,
+  type MarketSecType,
+  type MarketTicksInput,
+  type MarketTicksOutput,
+  type MarketTradeTick,
+  OPENBB_IV_PERCENTILE_MIN_SESSIONS,
+  OPENBB_IV_PERCENTILE_SESSIONS,
+  OPENBB_VOL_INDEX_PROXY,
+  type OpenbbIvHistoryHorizon,
+  type OpenbbIvHistoryOutput,
+  type OpenbbIvHistoryPoint,
+  type OpenbbMacroOutput,
+  type OptionsAnalyticsOutput,
 } from "@darkfactory/api";
 import { defined } from "../../features/order-flow/defined.ts";
 import {
@@ -84,8 +96,11 @@ const MAX_BARS = 400;
 export const labBarsOutput = (input: MarketBarsInput): MarketBarsOutput => {
   const symbol = input.symbol.trim().toUpperCase();
   const barSize = input.barSize ?? "1 day";
-  const bars = labBars(symbol, barSize === "1 day" ? 250 : MAX_BARS, barSize);
   const secType = input.secType ?? "STK";
+  // Forex (CASH) as the live service answers it: MIDPOINT bars without volume.
+  const forex = secType === "CASH";
+  const priced = labBars(symbol, barSize === "1 day" ? 250 : MAX_BARS, barSize);
+  const bars = forex ? priced.map((bar) => ({ ...bar, v: null })) : priced;
   return {
     asOf: LAB_NOW_ISO,
     bars,
@@ -95,7 +110,7 @@ export const labBarsOutput = (input: MarketBarsInput): MarketBarsOutput => {
       currency: input.currency ?? "USD",
       exchange: input.exchange ?? "SMART",
       lastTradeDateOrContractMonth: null,
-      localSymbol: symbol,
+      localSymbol: forex ? `${symbol}.${input.currency ?? "USD"}` : symbol,
       longName: `${symbol} Demo Listing (fake data)`,
       matches: 1,
       multiplier: null,
@@ -114,11 +129,61 @@ export const labBarsOutput = (input: MarketBarsInput): MarketBarsOutput => {
       secType,
       symbol,
       useRTH: input.useRTH ?? true,
-      whatToShow: input.whatToShow ?? "TRADES",
+      whatToShow: forex ? "MIDPOINT" : (input.whatToShow ?? "TRADES"),
     },
     source: "ibkr-gateway",
   };
 };
+
+// Made-up open-interest totals (contracts) of the two futures that /charts draws a pane for.
+const LAB_OI_BASE: Readonly<Record<string, number>> = Object.freeze({
+  CME_ES_OI: 2_100_000,
+  CME_NQ_OI: 290_000,
+});
+const LAB_OI_DAYS = 180;
+// Position from the newest daily bar of a day without a figure, so the lab shows a gap.
+const LAB_OI_MISSING_DAY = 12;
+
+const labOiSeries = (
+  id: string,
+  base: number,
+  from: string
+): OpenbbMacroOutput["series"][number] => {
+  const random = createSeededRandom(`oi:${id}`);
+  let value = base;
+  // The newest lab bar has no figure, like a trading day that CME has not published yet.
+  const stored = labBarTimes(LAB_OI_DAYS + 1, "1 day")
+    .slice(0, -1)
+    .map((time) => {
+      value = Math.round(value + (random() - 0.5) * base * 0.02);
+      return { date: new Date(time * 1000).toISOString().slice(0, 10), value };
+    })
+    .filter((_, index) => index !== LAB_OI_DAYS - LAB_OI_MISSING_DAY);
+  return {
+    firstDate: defined(stored[0], "lab open-interest figure").date,
+    frequency: "daily",
+    id,
+    lastDate: defined(stored.at(-1), "lab open-interest figure").date,
+    name: `${id} open interest (fake data)`,
+    pointCount: stored.length,
+    points: stored.filter((point) => point.date >= from),
+    source: "LAB",
+    unit: "contracts",
+    updatedAt: LAB_NOW,
+  };
+};
+
+/** An openbb.macro response with made-up figures on the dates of the daily lab bars. */
+export const labMacroOutput = (
+  from: string,
+  ids: readonly string[] = []
+): OpenbbMacroOutput => ({
+  from,
+  series: ids.flatMap((id) => {
+    const base = LAB_OI_BASE[id];
+    return base === undefined ? [] : [labOiSeries(id, base, from)];
+  }),
+});
 
 const EXPIRY_DAYS = [7, 14, 30, 60, 90, 180] as const;
 const SKEW_DELTAS = [-40, -25, -10, 10, 25, 40] as const;
@@ -129,9 +194,12 @@ const labGexContext = (
   spot: number,
   atm: number,
   strikeStep: number,
-  iv: number
+  iv: number,
+  totalGex: number
 ): OptionsAnalyticsOutput["context"] => {
   const dailyMove = (spot * iv) / Math.sqrt(252);
+  const flip = atm - strikeStep;
+  const profileScale = totalGex / (((spot - flip) / spot) * 1.25);
   const moves = (level: number) => roundTo((level - spot) / dailyMove, 2);
   const factor = (
     key: OptionsAnalyticsOutput["context"]["factors"][number]["key"],
@@ -182,7 +250,12 @@ const labGexContext = (
       factor("dex", "Dealer delta (DEX)", "+$12.4M"),
       factor("charm", "Charm · Midday", "-$310K/day, hedge buying"),
       factor("vanna", "Vanna", "+$95K per IV pt, hedge selling"),
-      factor("ivRegime", "IV regime", "Unknown", "alert"),
+      factor(
+        "ivRegime",
+        "IV regime",
+        "Not computed: no expiry after the front",
+        "alert"
+      ),
       factor("events", "Events", "Monthly OpEx in 9d"),
     ],
     flow: {
@@ -194,16 +267,26 @@ const labGexContext = (
       zeroDteShare: 0,
     },
     greeks: { netCharm: -310_000, netDex: 12_400_000, netVanna: 95_000 },
-    iv: { backIv: null, frontIv: roundTo(iv, 4), regime: "unknown" },
+    iv: { backIv: null, frontIv: roundTo(iv, 4), regime: "no_term_data" },
     levels: {
       callWall: atm + strikeStep,
       callWallMoves: moves(atm + strikeStep),
       dailyMove: roundTo(dailyMove, 2),
       flip: atm - strikeStep,
       flipMoves: moves(atm - strikeStep),
+      kingNode: atm + strikeStep,
       putWall: atm - 2 * strikeStep,
       putWallMoves: moves(atm - 2 * strikeStep),
     },
+    profile: Array.from({ length: 121 }, (_, index) => {
+      const at = roundTo(spot * (0.7 + (0.6 * index) / 120), 4);
+      const offset = (at - flip) / spot;
+      const envelope = Math.exp(-(((at - spot) / (spot * 0.22)) ** 2));
+      return {
+        gex: roundTo(offset * profileScale * (0.25 + envelope), 0),
+        spot: at,
+      };
+    }),
     regime: "positive",
     session: "midday",
   };
@@ -262,15 +345,48 @@ export const labOptionsAnalytics = (
   const putPremium = events
     .filter((event) => event.right === "put")
     .reduce((sum, event) => sum + event.premium, 0);
+  // Holder payout at each strike (the server formula, MOCK data); the smallest is max pain.
+  const payoutAt = (price: number): number =>
+    strikes.reduce(
+      (sum, row) =>
+        sum +
+        Math.max(0, price - row.strike) * row.callOpenInterest * 100 +
+        Math.max(0, row.strike - price) * row.putOpenInterest * 100,
+      0
+    );
+  const profileRows = strikes.map((row) => {
+    const at = events.filter((event) => event.strike === row.strike);
+    const sum = (pick: (event: (typeof events)[number]) => number): number =>
+      at.reduce((total, event) => total + pick(event), 0);
+    return {
+      bearishPremium: sum((event) =>
+        event.sentiment === "bearish" ? event.premium : 0
+      ),
+      bullishPremium: sum((event) =>
+        event.sentiment === "bullish" ? event.premium : 0
+      ),
+      callOpenInterest: row.callOpenInterest,
+      callVolume: sum((event) => (event.right === "call" ? event.size : 0)),
+      holderPayout: payoutAt(row.strike),
+      putOpenInterest: row.putOpenInterest,
+      putVolume: sum((event) => (event.right === "put" ? event.size : 0)),
+      strike: row.strike,
+      trades: at.length,
+    };
+  });
+  const painRow = profileRows.reduce((best, row) =>
+    row.holderPayout < best.holderPayout ? row : best
+  );
+  const totalGex = strikes.reduce((sum, row) => sum + row.gex, 0);
   return {
-    context: labGexContext(spot, atm, strikeStep, baseIv),
+    context: labGexContext(spot, atm, strikeStep, baseIv, totalGex),
     exposure: {
       gexExpiry: labDaysAgo(-EXPIRY_DAYS[0]),
-      maxPain: atm,
+      maxPain: painRow.strike,
       message: null,
       status: "ok",
       strikes,
-      totalGex: strikes.reduce((sum, row) => sum + row.gex, 0),
+      totalGex,
     },
     flow: {
       buckets: Array.from({ length: 6 }, (_, index) => {
@@ -297,6 +413,18 @@ export const labOptionsAnalytics = (
     retryAfterSeconds: null,
     source: "quantdata",
     spot,
+    strikeProfiles: {
+      flow: {
+        complete: true,
+        // Event i trades i x 47 + 5 minutes ago: the first is the newest.
+        newestTradeAt: labMinutesAgo(5),
+        offLadderTrades: 0,
+        oldestTradeAt: labMinutesAgo((events.length - 1) * 47 + 5),
+        source: "quantdata_page",
+        trades: events.length,
+      },
+      strikes: profileRows,
+    },
     symbol,
     volatility: {
       message: null,
@@ -325,6 +453,90 @@ export const labOptionsAnalytics = (
         expiry,
       })),
     },
+  };
+};
+
+/** Deterministic Greek exposure heatmap fixture (GEX, VEX, Charm, DEX, Volume-GEX) for UI lab. */
+export const labGreekHeatmap = (rawSymbol: string): GreekHeatmapOutput => {
+  const symbol = rawSymbol.trim().toUpperCase();
+  const spot = labBasePrice(symbol);
+  const random = createSeededRandom(`greek-heatmap:${symbol}`);
+  const expiries = EXPIRY_DAYS.map((dte) => ({
+    dte,
+    expiry: labDaysAgo(-dte),
+  }));
+  const strikeStep = spot > 200 ? 10 : spot > 50 ? 5 : 1;
+  const atm = Math.round(spot / strikeStep) * strikeStep;
+  const strikes = Array.from(
+    { length: 11 },
+    (_, index) => atm + (5 - index) * strikeStep
+  );
+  const buildMetric = (
+    scale: number,
+    flip: number | null
+  ): GreekHeatmapMetricData => {
+    const rows = strikes.map((strike) => {
+      const distance = Math.abs(strike - spot) / strikeStep;
+      const signBias = strike >= spot ? 1 : -1;
+      const values = expiries.map(({ dte }) => {
+        const decay = 1 / (1 + distance * 0.6) / Math.sqrt(dte / 7);
+        const raw = (signBias * 0.75 + (random() - 0.5) * 0.5) * scale * decay;
+        return roundTo(raw, 0);
+      });
+      const total = values.reduce((sum, v) => sum + v, 0);
+      return { strike, total, values };
+    });
+    const expiryTotals = expiries.map((_, col) =>
+      rows.reduce(
+        (sum, row) => sum + defined(row.values[col], "expiry cell"),
+        0
+      )
+    );
+    const grandTotal = rows.reduce((sum, row) => sum + row.total, 0);
+    let king = defined(rows[0], "first strike row");
+    let callWall = defined(rows[0], "first strike row");
+    let putWall = defined(rows.at(-1), "last strike row");
+    for (const row of rows) {
+      if (Math.abs(row.total) > Math.abs(king.total)) king = row;
+      if (row.total > callWall.total) callWall = row;
+      if (row.total < putWall.total) putWall = row;
+    }
+    return {
+      expiryTotals,
+      grandTotal,
+      marks: {
+        callWall: callWall.strike,
+        flip,
+        kingStrike: king.strike,
+        putWall: putWall.strike,
+      },
+      message: null,
+      rows,
+      status: "ok",
+    };
+  };
+  const gexFlip = roundTo(spot - strikeStep * 0.4, 2);
+  const volFlip = roundTo(spot - strikeStep * 0.15, 2);
+  return {
+    expiries,
+    message: null,
+    metrics: {
+      charm: buildMetric(1_200_000, null),
+      dex: buildMetric(45_000_000, null),
+      gex: buildMetric(6_500_000, gexFlip),
+      vex: buildMetric(2_800_000, null),
+      volumeGex: buildMetric(2_400_000, volFlip),
+    },
+    notes: [
+      "UI lab: fake per-expiry Greek exposure heatmap for dark/light and responsive layout review.",
+    ],
+    rateLimited: false,
+    receivedAt: LAB_NOW_ISO,
+    retryAfterSeconds: null,
+    source: "quantdata",
+    spot,
+    status: "ok",
+    symbol,
   };
 };
 
@@ -520,3 +732,203 @@ export const labDepthEntitlementError = (): Error =>
     new Error("IBKR market data permissions missing for this request"),
     { code: "ENTITLEMENT", status: 502 }
   );
+
+/** Fictional stored IBKR flow_events (stacked imbalances and absorption) inside the requested range. */
+export const labFlowEventsOutput = (
+  input: FlowEventsInput
+): FlowEventsOutput => {
+  const fromMs = Date.parse(input.from);
+  const toMs = Date.parse(input.to);
+  const span = Math.max(0, toMs - fromMs);
+  const base = labBasePrice(input.symbol);
+  const at = (fraction: number) =>
+    new Date(fromMs + Math.round(span * fraction)).toISOString();
+  const candidates: FlowSnapshotEvent[] = [
+    {
+      at: at(0.82),
+      detail: "1 stacked buy imbalance (≥3:1 on ≥3 levels)",
+      direction: "bullish",
+      kind: "stacked_imbalance",
+      premium: null,
+      price: roundTo(base * 0.994),
+      size: null,
+    },
+    {
+      at: at(0.88),
+      detail: "Buying absorbed: delta +420 of 760",
+      direction: "bearish",
+      kind: "absorption",
+      premium: null,
+      price: roundTo(base * 1.005),
+      size: 760,
+    },
+    {
+      at: at(0.93),
+      detail: "1 stacked sell imbalance (≥3:1 on ≥3 levels)",
+      direction: "bearish",
+      kind: "stacked_imbalance",
+      premium: null,
+      price: roundTo(base * 1.002),
+      size: null,
+    },
+    {
+      at: at(0.97),
+      detail: "Selling absorbed: delta −380 of 690",
+      direction: "bullish",
+      kind: "absorption",
+      premium: null,
+      price: roundTo(base * 0.996),
+      size: 690,
+    },
+  ];
+  const filtered =
+    input.kinds === undefined
+      ? candidates
+      : candidates.filter((event) => input.kinds?.includes(event.kind));
+  return {
+    events: filtered,
+    from: input.from,
+    schemaVersion: "flow-events.v1",
+    symbol: input.symbol,
+    to: input.to,
+    truncated: false,
+  };
+};
+
+const LAB_CORE7_PROXY: Readonly<
+  Record<
+    string,
+    (typeof OPENBB_VOL_INDEX_PROXY)[keyof typeof OPENBB_VOL_INDEX_PROXY]
+  >
+> = OPENBB_VOL_INDEX_PROXY;
+
+const labTradingDates = (count: number): string[] => {
+  const dates: string[] = [];
+  let cursor = new Date(LAB_NOW);
+  while (dates.length < count) {
+    const day = cursor.getUTCDay();
+    if (day !== 0 && day !== 6) {
+      dates.push(cursor.toISOString().slice(0, 10));
+    }
+    cursor = new Date(cursor.getTime() - 86_400_000);
+  }
+  return dates.reverse();
+};
+
+/** Deterministic rolling 252-session IV rank / percentile history for the UI lab. */
+export const labIvHistory = (
+  rawSymbol: string,
+  sessions: OpenbbIvHistoryHorizon = 252
+): OpenbbIvHistoryOutput => {
+  const symbol = rawSymbol.trim().toUpperCase();
+  const proxyIndex = LAB_CORE7_PROXY[symbol] ?? null;
+  if (proxyIndex === null) {
+    return {
+      asOf: null,
+      basis: null,
+      latest: null,
+      minSessions: OPENBB_IV_PERCENTILE_MIN_SESSIONS,
+      own: {
+        asOf: null,
+        ivPercentile: null,
+        ivRank: null,
+        latestValue: null,
+        minSessions: OPENBB_IV_PERCENTILE_MIN_SESSIONS,
+        reason: "No ATM IV sessions stored",
+        sessions: 0,
+        windowSessions: OPENBB_IV_PERCENTILE_SESSIONS,
+      },
+      points: [],
+      proxy: null,
+      proxyIndex: null,
+      reason: `No Cboe volatility-index proxy for ${symbol}; own ATM IV: No ATM IV sessions stored`,
+      requestedSessions: sessions,
+      symbol,
+      unit: null,
+      windowSessions: OPENBB_IV_PERCENTILE_SESSIONS,
+    };
+  }
+
+  const maxHorizon = 504;
+  const totalDays = maxHorizon + OPENBB_IV_PERCENTILE_SESSIONS - 1;
+  const dates = labTradingDates(totalDays);
+  const next = createSeededRandom(`iv-history:${symbol}`);
+  const base = 17 + (symbol.charCodeAt(0) % 7);
+  const values: number[] = [];
+  for (let i = 0; i < totalDays; i += 1) {
+    const cycle =
+      Math.sin((i / 48) * Math.PI) * 6.5 + Math.cos((i / 19) * Math.PI) * 2.5;
+    const shock = i % 97 === 71 ? 8 : 0;
+    const noise = (next() - 0.5) * 1.4;
+    values.push(roundTo(Math.max(10.5, base + cycle + shock + noise), 2));
+  }
+
+  const allPoints: OpenbbIvHistoryPoint[] = [];
+  for (let end = OPENBB_IV_PERCENTILE_SESSIONS - 1; end < totalDays; end += 1) {
+    const start = end - OPENBB_IV_PERCENTILE_SESSIONS + 1;
+    const latest = defined(values[end], "iv");
+    let below = 0;
+    let low52w = latest;
+    let high52w = latest;
+    for (let j = start; j <= end; j += 1) {
+      const value = defined(values[j], "iv");
+      if (value < latest) below += 1;
+      if (value < low52w) low52w = value;
+      if (value > high52w) high52w = value;
+    }
+    const ivPercentile = roundTo(
+      (100 * below) / (OPENBB_IV_PERCENTILE_SESSIONS - 1),
+      2
+    );
+    const span = high52w - low52w;
+    const ivRank = roundTo(
+      Math.min(100, Math.max(0, ((latest - low52w) / span) * 100)),
+      2
+    );
+    allPoints.push({
+      date: defined(dates[end], "date"),
+      high52w,
+      iv: latest,
+      ivPercentile,
+      ivRank,
+      low52w,
+    });
+  }
+
+  const points = allPoints.slice(-sessions);
+  const latestPoint = defined(points.at(-1), "latest");
+  return {
+    asOf: latestPoint.date,
+    basis: "vol_index_proxy",
+    latest: latestPoint,
+    minSessions: OPENBB_IV_PERCENTILE_MIN_SESSIONS,
+    own: {
+      asOf: latestPoint.date,
+      ivPercentile: null,
+      ivRank: null,
+      latestValue: roundTo(latestPoint.iv / 100, 4),
+      minSessions: OPENBB_IV_PERCENTILE_MIN_SESSIONS,
+      reason: "Needs 252 sessions with ATM IV (12 stored)",
+      sessions: 12,
+      windowSessions: OPENBB_IV_PERCENTILE_SESSIONS,
+    },
+    points,
+    proxy: {
+      asOf: latestPoint.date,
+      index: proxyIndex,
+      ivPercentile: latestPoint.ivPercentile,
+      ivRank: latestPoint.ivRank,
+      latestValue: latestPoint.iv,
+      minSessions: OPENBB_IV_PERCENTILE_MIN_SESSIONS,
+      reason: null,
+      sessions: OPENBB_IV_PERCENTILE_SESSIONS,
+      windowSessions: OPENBB_IV_PERCENTILE_SESSIONS,
+    },
+    proxyIndex,
+    reason: null,
+    requestedSessions: sessions,
+    symbol,
+    unit: "vol_points",
+    windowSessions: OPENBB_IV_PERCENTILE_SESSIONS,
+  };
+};

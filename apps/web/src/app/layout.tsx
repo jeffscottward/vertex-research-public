@@ -5,7 +5,12 @@ import {
 import { headers } from "next/headers";
 import type { ReactNode } from "react";
 
+import { FeatureFlagsProvider } from "../components/feature-flags-provider.tsx";
 import { ThemeController } from "../components/theme-controller.tsx";
+import {
+  type FeatureFlagsServerSnapshot,
+  getServerFeatureFlagSnapshot,
+} from "../lib/server-feature-flags.ts";
 import { dispatchInternalOrpcRequest } from "../lib/server-internal-dispatch.ts";
 import {
   loadTrustedThemeOncePerRequest,
@@ -18,6 +23,7 @@ import {
   type ThemeAuthority,
   type ThemeCookieStatus,
 } from "../lib/theme.ts";
+import { scriptNonceFromCsp } from "../security-headers.ts";
 import "./globals.css";
 
 export const metadata = {
@@ -52,14 +58,18 @@ export const themeRootAttributes = (
 export interface RootDocumentProps {
   readonly children: ReactNode;
   readonly cookieStatus?: ThemeCookieStatus;
+  readonly initialFeatureFlags?: FeatureFlagsServerSnapshot;
   readonly initialTheme: Readonly<AnonymousThemePreference>;
+  readonly scriptNonce?: string | undefined;
   readonly themeAuthority?: ThemeAuthority;
 }
 
 export const RootDocument = ({
   cookieStatus = "missing",
   children,
+  initialFeatureFlags,
   initialTheme,
+  scriptNonce,
   themeAuthority = "anonymous",
 }: RootDocumentProps) => {
   return (
@@ -70,18 +80,25 @@ export const RootDocument = ({
     >
       <head>
         {/* biome-ignore lint/performance/noSyncScripts: the theme bootstrap must run before first paint to avoid a theme flash. */}
-        <script src={THEME_BOOTSTRAP_PATH} />
+        <script nonce={scriptNonce} src={THEME_BOOTSTRAP_PATH} />
       </head>
       <body>
-        <ThemeController
-          initialPreference={initialTheme}
-          themeAuthority={themeAuthority}
+        <FeatureFlagsProvider
+          allowClientOverrides={
+            initialFeatureFlags?.allowClientOverrides ?? false
+          }
+          envOverrides={initialFeatureFlags?.envOverrides}
         >
-          <a className="skip-link" href="#main-content">
-            Skip to main content
-          </a>
-          {children}
-        </ThemeController>
+          <ThemeController
+            initialPreference={initialTheme}
+            themeAuthority={themeAuthority}
+          >
+            <a className="skip-link" href="#main-content">
+              Skip to main content
+            </a>
+            {children}
+          </ThemeController>
+        </FeatureFlagsProvider>
       </body>
     </html>
   );
@@ -105,6 +122,9 @@ const trustedAppUrl = (): URL => {
 
 export default async function RootLayout({ children }: RootLayoutProps) {
   const requestHeaders = await headers();
+  const scriptNonce = scriptNonceFromCsp(
+    requestHeaders.get("content-security-policy")
+  );
   const resolvedTheme = await resolveRequestTheme({
     cookieHeader: requestHeaders.get("cookie"),
     loadTrustedPreference: () =>
@@ -117,10 +137,13 @@ export default async function RootLayout({ children }: RootLayoutProps) {
         })
       ),
   });
+  const initialFeatureFlags = getServerFeatureFlagSnapshot();
   return (
     <RootDocument
       cookieStatus={resolvedTheme.cookie.status}
+      initialFeatureFlags={initialFeatureFlags}
       initialTheme={resolvedTheme.preference}
+      scriptNonce={scriptNonce}
       themeAuthority={resolvedTheme.authority}
     >
       {children}

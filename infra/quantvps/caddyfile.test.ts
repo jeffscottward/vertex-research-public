@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
+import { BASE_CSP } from "../../apps/web/src/security-headers.ts";
+
 const caddyfile = readFileSync(new URL("./Caddyfile", import.meta.url), "utf8");
 
 const proxyBlock = (): string => {
@@ -23,10 +25,22 @@ describe("vertex-web-tailnet Caddyfile", () => {
     return expect(proxyBlock()).toMatch(/^\s*header_up -X-Forwarded-Host$/mu);
   });
 
-  it("sends the same Content-Security-Policy as the app", () => {
+  it("falls back to the app's base CSP without replacing the app's nonce CSP", () => {
     return expect(caddyfile).toContain(
-      `Content-Security-Policy "frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'"`
+      `?Content-Security-Policy "${BASE_CSP}"`
     );
+  });
+
+  it("states the fallback policy once, as a default that the app's own header replaces", () => {
+    const policies = caddyfile
+      .split("\n")
+      .map((line) => line.trim())
+      .filter((line) => /^[?+-]?Content-Security-Policy\b/u.test(line));
+    return expect(policies).toEqual([`?Content-Security-Policy "${BASE_CSP}"`]);
+  });
+
+  it("keeps the fallback policy free of host names", () => {
+    return expect(BASE_CSP).not.toMatch(/[a-z0-9-]+\.[a-z]{2,}|https?:/u);
   });
 
   it("takes every host value from the server-side environment", () => {

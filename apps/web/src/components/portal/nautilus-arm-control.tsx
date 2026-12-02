@@ -9,20 +9,18 @@ import { Button, StatusBadge } from "@darkfactory/ui";
 import { ShieldCheck, ShieldOff } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
+import { type ApiFailure, describeApiFailure } from "./api-failure.ts";
 import {
   createBrowserNautilusArmGateway,
   type NautilusArmGateway,
 } from "./nautilus-arm-client.ts";
 import {
   NAUTILUS_POLL_MS,
+  type NautilusConfirmed,
   nautilusArmView,
   reasonProblem,
   UNREACHABLE_BADGE,
 } from "./nautilus-arm-model.ts";
-import {
-  describePortfolioMonitorFailure,
-  type PortfolioMonitorFailure,
-} from "./portfolio-monitor-client.ts";
 
 // Nautilus node arm switch (Mission control, operator view). Owner decision 2026-10-30: the node runs
 // 24/7 and is disarmed by default. Arm opens a dialog: typed reason, the owner's password and the exact
@@ -43,7 +41,9 @@ const SILENT_FAILURES: Readonly<Partial<Record<string, true>>> = {
 
 export type NautilusArmModel = Readonly<{
   status: NautilusArmStatusOutput | null;
-  failure: PortfolioMonitorFailure | null;
+  // The last badge other than "unknown" this page saw; null when none yet.
+  lastConfirmed: NautilusConfirmed | null;
+  failure: ApiFailure | null;
   hidden: boolean;
   dialogOpen: boolean;
   reason: string;
@@ -60,12 +60,12 @@ export type NautilusArmModel = Readonly<{
 }>;
 
 const failureText = (error: unknown, action: "arm" | "disarm"): string => {
-  const described = describePortfolioMonitorFailure(error);
+  const described = describeApiFailure(error);
   // A refused password is FORBIDDEN too; show the server's own message, not "Operator access required".
   const raw = (error as { message?: unknown } | null | undefined)?.message;
   const reason = `${described.code}: ${typeof raw === "string" && raw !== "" ? raw : described.message}`;
   return described.kind === "unavailable"
-    ? `No answer from the VPS (${reason}). The node may have changed; check the badge.`
+    ? `${reason}. The node may have changed; check the badge.`
     : `The node was not ${action === "arm" ? "armed" : "disarmed"} (${reason}).`;
 };
 
@@ -77,7 +77,10 @@ export const useNautilusArm = ({
     () => suppliedGateway ?? createBrowserNautilusArmGateway()
   );
   const [status, setStatus] = useState<NautilusArmStatusOutput | null>(null);
-  const [failure, setFailure] = useState<PortfolioMonitorFailure | null>(null);
+  const [lastConfirmed, setLastConfirmed] = useState<NautilusConfirmed | null>(
+    null
+  );
+  const [failure, setFailure] = useState<ApiFailure | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [reason, setReason] = useState("");
   const [password, setPassword] = useState("");
@@ -96,10 +99,12 @@ export const useNautilusArm = ({
         const next = await gateway.status();
         if (!alive) return;
         setStatus(next);
+        if (next.badge !== "unknown")
+          setLastConfirmed({ badge: next.badge, checkedAt: next.checkedAt });
         setFailure(null);
       } catch (caught) {
         if (!alive) return;
-        const described = describePortfolioMonitorFailure(caught);
+        const described = describeApiFailure(caught);
         setFailure(described);
         if (SILENT_FAILURES[described.kind]) return;
       }
@@ -154,6 +159,7 @@ export const useNautilusArm = ({
     hidden:
       !configured ||
       (failure !== null && SILENT_FAILURES[failure.kind] === true),
+    lastConfirmed,
     open: (opener) => {
       origin.current = opener;
       setError(null);
@@ -206,7 +212,7 @@ export const NautilusArmControls = ({
       </>
     );
   }
-  const view = nautilusArmView(model.status);
+  const view = nautilusArmView(model.status, model.lastConfirmed);
   return (
     <>
       <span className="text-muted-foreground text-xs">Nautilus</span>
@@ -258,11 +264,15 @@ export const NautilusArmPanel = ({
         </p>
       </div>
     );
-  const view = nautilusArmView(model.status);
+  const view = nautilusArmView(model.status, model.lastConfirmed);
   const problem = reasonProblem(model.reason);
-  const imageVersion = model.status.arm?.imageVersion ?? "unknown";
+  // Never send a placeholder: without a version reported by the node the send button stays disabled.
+  const imageVersion = model.status.arm?.imageVersion ?? null;
   const canSend =
-    problem === null && model.password !== "" && model.sending === null;
+    imageVersion !== null &&
+    problem === null &&
+    model.password !== "" &&
+    model.sending === null;
   return (
     <div className="space-y-2" data-nautilus-arm="true">
       {view.arm?.hint === null || view.arm === null ? null : (
@@ -314,7 +324,8 @@ export const NautilusArmPanel = ({
             <p>
               When armed, the node may submit live orders to IBKR. It stays
               armed until you disarm it, the kill switch is set, or the image
-              version changes. Image version: {imageVersion}.
+              version changes. Image version:{" "}
+              {imageVersion ?? "not reported by the node"}.
             </p>
             <blockquote
               className="border-warning-border border-l-4 pl-3 font-medium"

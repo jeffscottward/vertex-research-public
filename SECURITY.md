@@ -8,7 +8,7 @@ DarkFactory security fixes target the latest published release and the current d
 
 Do not disclose suspected vulnerabilities, exploit details, credentials, or sensitive evidence in a public issue, discussion, or pull request.
 
-Submit a private report through [GitHub private vulnerability reporting](https://github.com/jeffscottward/darkfactory/security/advisories/new). Include only the information needed to understand and reproduce the issue safely:
+Submit a private report through [GitHub private vulnerability reporting](https://github.com/jeffscottward/vertex-research-public/security/advisories/new). Include only the information needed to understand and reproduce the issue safely:
 
 - the affected component and revision;
 - prerequisites and a minimal reproduction;

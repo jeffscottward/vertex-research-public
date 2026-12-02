@@ -1,11 +1,12 @@
 // Seeds named custom baskets ("fake ETFs") for one user through the basket repository.
 // Usage: DATABASE_URL=... VERTEX_BASKET_OWNER_EMAIL=... bun run vertex:baskets:seed -- <seed.json> [--dry-run]
-// seed.json: { baskets: [{ symbol, name, weighting: "equal", members: ["VSXY", ...] }] }.
+// seed.json: { baskets: [{ symbol, name, weighting: "equal", members: ["VSXY", ...] } | { symbol, name, weighting: "custom", members: [{ symbol: "ANT", weight: "0.09" }, ...] }] }.
 // Existing baskets with the same symbol are kept unchanged, so a rerun is safe.
 // It writes tracking rows only; nothing here creates orders or connects to a broker.
 import { readFile } from "node:fs/promises";
 
 import {
+  type BasketMemberInput,
   type BasketSeed,
   createBasketRepository,
   createNodeDatabase,
@@ -19,7 +20,59 @@ import {
 const USAGE =
   "usage: bun run vertex:baskets:seed -- <seed.json> [--dry-run] (env DATABASE_URL, VERTEX_BASKET_OWNER_EMAIL)";
 
-/** Parses and validates the seed file; equal weights are computed here. */
+const isCustomMemberRecord = (
+  entry: unknown
+): entry is Readonly<{ symbol: string; weight: string }> => {
+  if (typeof entry !== "object" || entry === null) return false;
+  const record = entry as Record<string, unknown>;
+  return (
+    typeof record["symbol"] === "string" && typeof record["weight"] === "string"
+  );
+};
+
+const parseMembers = (
+  symbol: string,
+  weighting: unknown,
+  members: unknown
+): BasketMemberInput[] => {
+  if (weighting === "equal") {
+    if (
+      !Array.isArray(members) ||
+      members.some((member) => typeof member !== "string")
+    ) {
+      throw new Error(`basket ${symbol}: members must be a list of symbols`);
+    }
+    const weights = equalBasketWeights(Math.max(members.length, 1));
+    return validateBasketMembers(
+      (members as string[]).map((member, position) => ({
+        symbol: member,
+        // equalBasketWeights returns exactly one weight per member.
+        weight: weights[position] as string,
+      }))
+    );
+  }
+  if (weighting === "custom") {
+    if (
+      !Array.isArray(members) ||
+      members.some((member) => !isCustomMemberRecord(member))
+    ) {
+      throw new Error(
+        `basket ${symbol}: custom members must be a list of { symbol, weight } objects`
+      );
+    }
+    return validateBasketMembers(
+      (members as readonly Readonly<{ symbol: string; weight: string }>[]).map(
+        (member) => ({
+          symbol: member.symbol,
+          weight: member.weight,
+        })
+      )
+    );
+  }
+  throw new Error(`basket ${symbol}: weighting must be "equal" or "custom"`);
+};
+
+/** Parses and validates the seed file; equal weights are computed here and custom weights are checked to sum to 1. */
 export const parseBasketSeeds = (text: string): BasketSeed[] => {
   const raw = JSON.parse(text) as { baskets?: unknown };
   if (!Array.isArray(raw.baskets) || raw.baskets.length === 0) {
@@ -39,25 +92,8 @@ export const parseBasketSeeds = (text: string): BasketSeed[] => {
     seen.add(symbol);
     const name = typeof item["name"] === "string" ? item["name"].trim() : "";
     if (name === "") throw new Error(`basket ${symbol}: name is required`);
-    if (item["weighting"] !== "equal") {
-      throw new Error(`basket ${symbol}: weighting must be "equal"`);
-    }
-    const members = item["members"];
-    if (
-      !Array.isArray(members) ||
-      members.some((member) => typeof member !== "string")
-    ) {
-      throw new Error(`basket ${symbol}: members must be a list of symbols`);
-    }
-    const weights = equalBasketWeights(Math.max(members.length, 1));
     return {
-      members: validateBasketMembers(
-        (members as string[]).map((member, position) => ({
-          symbol: member,
-          // equalBasketWeights returns exactly one weight per member.
-          weight: weights[position] as string,
-        }))
-      ),
+      members: parseMembers(symbol, item["weighting"], item["members"]),
       name,
       symbol,
     };

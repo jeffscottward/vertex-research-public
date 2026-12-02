@@ -39,6 +39,7 @@ import type {
 import type { VertexChartReadDependencies } from "./vertex-chart-service.ts";
 import type { VertexExperienceDependencies } from "./vertex-experience-core.ts";
 import type { VertexLocalSetupService } from "./vertex-local-setup.ts";
+import type { VertexViewerGrantService } from "./vertex-viewer-grants-service.ts";
 import type { VertexNotificationReadService } from "./vertex-notification-read-service.ts";
 import type { VertexResearchChatConversationService } from "./vertex-research-chat-conversation-runtime.ts";
 import type { ResearchChatModelPrivacyOperations } from "./vertex-research-chat-model-privacy.ts";
@@ -132,6 +133,7 @@ export type ApiContext = Readonly<{
   verifyPassword?: (password: string) => Promise<boolean>;
   // Owner order screen (VERTEX_ORDERS_ENABLED, VERTEX_ORDER_BRIDGE_URL). Absent => disabled, mock only.
   vertexOrders?: VertexOrdersConfig;
+  paperOrdersConfirmSecret?: string;
   // Live IBKR spread quotes for the go-live drafts (bridge POST /quotes, read only). Absent => none.
   goLiveQuotes?: GoLiveQuotesPort;
   // Research assistant (OpenRouter client + session-bound tool caller). Server-only; absent => not wired.
@@ -153,6 +155,7 @@ export type ApiContext = Readonly<{
   vertexWorker?: VertexWorkerServiceDependencies;
   vertexNotificationRead?: VertexNotificationReadService;
   vertexLocalSetup?: VertexLocalSetupService;
+  vertexViewerGrants?: VertexViewerGrantService;
   workerRequest?: VertexWorkerRequestContext;
   signal?: AbortSignal;
 }>;
@@ -194,6 +197,7 @@ export type ApiContextDependencies = Readonly<{
   verifyPassword?: (headers: Headers, password: string) => Promise<boolean>;
   // Owner order screen (VERTEX_ORDERS_ENABLED, VERTEX_ORDER_BRIDGE_URL). Absent => disabled, mock only.
   vertexOrders?: VertexOrdersConfig;
+  paperOrdersConfirmSecret?: string;
   // Live IBKR spread quotes for the go-live drafts (bridge POST /quotes, read only). Absent => none.
   goLiveQuotes?: GoLiveQuotesPort;
   assistant?: AssistantDependencies;
@@ -216,6 +220,7 @@ export type ApiContextDependencies = Readonly<{
   // Concrete request-bound service hides the private branded authority context.
   vertexNotificationRead?: VertexNotificationReadService;
   vertexLocalSetup?: VertexLocalSetupService;
+  vertexViewerGrants?: VertexViewerGrantService;
 }>;
 
 const REQUEST_ID_PATTERN = /^[A-Za-z0-9._:-]{1,128}$/;
@@ -336,6 +341,9 @@ export const createApiContext = (
     ...(dependencies.vertexOrders === undefined
       ? {}
       : { vertexOrders: dependencies.vertexOrders }),
+    ...(dependencies.paperOrdersConfirmSecret === undefined
+      ? {}
+      : { paperOrdersConfirmSecret: dependencies.paperOrdersConfirmSecret }),
     ...(dependencies.goLiveQuotes === undefined
       ? {}
       : { goLiveQuotes: dependencies.goLiveQuotes }),
@@ -397,5 +405,8 @@ export const createApiContext = (
     ...(dependencies.vertexLocalSetup === undefined
       ? {}
       : { vertexLocalSetup: dependencies.vertexLocalSetup }),
+    ...(dependencies.vertexViewerGrants === undefined
+      ? {}
+      : { vertexViewerGrants: dependencies.vertexViewerGrants }),
   };
 };

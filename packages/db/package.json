@@ -69,6 +69,7 @@
     "@darkfactory/config": "workspace:*",
     "@darkfactory/notifications": "workspace:*",
     "@darkfactory/shared": "workspace:*",
+    "@darkfactory/state": "workspace:*",
     "@darkfactory/storage": "workspace:*",
     "drizzle-orm": "catalog:",
     "pg": "catalog:"

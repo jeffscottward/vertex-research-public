@@ -1,0 +1,3 @@
+export const open = () => undefined;
+export const devTools = () => undefined;
+export const openHost = () => undefined;

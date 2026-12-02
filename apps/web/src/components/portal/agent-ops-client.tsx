@@ -259,7 +259,7 @@ export const describeAgentApiKeyFailure = (error: unknown): string => {
       return "Rejected: name must be 1-64 characters.";
     }
     case "UNAVAILABLE": {
-      return "Agent API keys unavailable (503).";
+      return "Agent API key service did not respond (503). No key was changed. Retry.";
     }
     default: {
       return "Request failed. Apply migration 0016 if the apikey table is missing, then retry.";
@@ -388,6 +388,8 @@ export const OPERATOR_FEATURE_COPY = Object.freeze({
   plays: "The plays list is limited to operators.",
   "semantic-terms": "The semantic term catalog is limited to operators.",
   "strategy-library": "The strategy library is limited to operators.",
+  "system-status":
+    "Unified system status across Vertex services and entities is limited to operators.",
   "watchlist-analysis":
     "Watchlist relationships and exposure (IBKR bars and positions) are limited to operators.",
 } as const);
@@ -434,13 +436,29 @@ export const describeAgentOpsFailure = (error: unknown): string => {
       return `Upstream source failed (502): ${errorField(error, "message") ?? "no detail"}`;
     }
     case "STORAGE_ERROR": {
-      return "Agent operations storage unavailable (503). Apply migrations 0015 and 0017 if the tables are missing.";
+      // The server names the cause: not configured on this server, or the database did not answer.
+      return `Storage error (503): ${errorField(error, "message") ?? "the server gave no cause; nothing was saved. Retry, then check the database connection and apply migrations 0015 and 0017 if the tables are missing."}`;
     }
     default: {
       return "Request failed. Retry.";
     }
   }
 };
+
+// The words of a task kind; a page prints these, never the kind code.
+export const TASK_KIND_LABELS: Readonly<Record<string, string>> = Object.freeze(
+  {
+    backtest: "Backtest",
+    data: "Data",
+    deployment: "Deployment",
+    forward_test: "Forward test",
+    ops: "Ops",
+    optimization: "Optimization",
+    paper: "Paper",
+    research: "Research",
+    strategy: "Strategy",
+  }
+);
 
 export const STATUS_LABELS: Readonly<Record<string, string>> = Object.freeze({
   blocked: "Blocked",
@@ -462,16 +480,21 @@ export const STAGE_LABELS: Readonly<Record<string, string>> = Object.freeze({
   verdict: "Verdict",
 });
 
+// A value without a label prints as its words: "research_only" -> "Research only".
 export const labelFor = (
   labels: Readonly<Record<string, string>>,
   value: string
 ): string => {
-  return labels[value] ?? value.replaceAll("_", " ");
+  const words = value.replaceAll("_", " ");
+  return labels[value] ?? `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
 };
 
-export const formatTimestamp = (value: Date | null): string => {
+export const formatTimestamp = (
+  value: Date | null,
+  missing = "not recorded"
+): string => {
   return value === null
-    ? "—"
+    ? missing
     : value.toISOString().slice(0, 16).replace("T", " ");
 };
 
@@ -479,7 +502,7 @@ export const formatDuration = (
   task: Pick<AgentTaskOutput, "startedAt" | "finishedAt">,
   now = new Date()
 ): string => {
-  if (task.startedAt === null) return "—";
+  if (task.startedAt === null) return "not started";
   const end = task.finishedAt ?? now;
   const seconds = Math.max(
     0,
@@ -490,12 +513,41 @@ export const formatDuration = (
   return `${Math.floor(seconds / 3600)}h ${Math.floor((seconds % 3600) / 60)}m`;
 };
 
+// The words of 6 metric keys of the quant lab study: wf is the walk-forward run and bh is buy and
+// hold on the same days (see quant-lab-panel.tsx). Any other key prints as its words.
+const METRIC_LABELS: Readonly<Record<string, string>> = Object.freeze({
+  bh_cagr: "Buy-and-hold CAGR",
+  bh_max_drawdown: "Buy-and-hold max drawdown",
+  bh_sharpe: "Buy-and-hold Sharpe",
+  wf_cagr: "Walk-forward CAGR",
+  wf_max_drawdown: "Walk-forward max drawdown",
+  wf_sharpe: "Walk-forward Sharpe",
+});
+
+// Metric values that are codes with a known meaning. Every other value prints as written: a name
+// (a framework, a model, a symbol) must stay as stored.
+const METRIC_VALUE_LABELS: Readonly<Record<string, string>> = Object.freeze({
+  research_only: "Research only",
+});
+
+/**
+ * Metrics as label and value pairs, in the stored order, with words in place of the keys and of
+ * the known code values. Pairs, not an object: two keys can print as the same label.
+ */
+export const labelledMetrics = (
+  metrics: Readonly<Record<string, number | string>>
+): [label: string, value: number | string][] =>
+  Object.entries(metrics).map(([key, value]) => [
+    labelFor(METRIC_LABELS, key),
+    typeof value === "string" ? (METRIC_VALUE_LABELS[value] ?? value) : value,
+  ]);
+
 export const formatMetrics = (
   metrics: Readonly<Record<string, number | string>>,
   limit = 4
 ): string => {
-  const entries = Object.entries(metrics);
-  if (entries.length === 0) return "—";
+  const entries = labelledMetrics(metrics);
+  if (entries.length === 0) return "no metrics reported";
   const shown = entries
     .slice(0, limit)
     .map(([key, value]) => `${key}=${value}`);

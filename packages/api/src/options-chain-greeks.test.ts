@@ -1,13 +1,15 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  type BlackScholesInput,
   blackScholes,
   daysToExpiry,
   expiryCloseMs,
   normalCdf,
   normalPdf,
+  optionLambda,
+  optionMarkPrice,
   yearsToExpiry,
-  type BlackScholesInput,
 } from "./options-chain-greeks.ts";
 
 const base: BlackScholesInput = {
@@ -41,14 +43,23 @@ describe("blackScholes", () => {
     expect(put?.delta).toBeCloseTo(-0.3632, 4);
     expect(call?.gamma).toBeCloseTo(0.018_762, 5);
     expect(put?.gamma).toBeCloseTo(0.018_762, 5);
-    // Vega per 1 vol point; theta per day; rho per 1 rate point.
+    // Vega per 1 vol point; theta per day; rho per 1 rate point; lambda = delta * spot / price.
     expect(call?.vega).toBeCloseTo(0.375_24, 4);
     expect(call?.theta).toBeCloseTo(-6.414 / 365, 5);
     expect(put?.theta).toBeCloseTo(-1.658 / 365, 5);
     expect(call?.rho).toBeCloseTo(0.5323, 3);
     expect(put?.rho).toBeCloseTo(-0.4188, 3);
+    expect(call?.lambda).toBeGreaterThan(0);
+    expect(call?.lambda).toBeCloseTo(
+      ((call?.delta ?? 0) * base.spot) / (call?.price ?? 1),
+      9
+    );
+    expect(put?.lambda).toBeLessThan(0);
+    expect(put?.lambda).toBeCloseTo(
+      ((put?.delta ?? 0) * base.spot) / (put?.price ?? 1),
+      9
+    );
   });
-
   // Hull, Options, Futures and Other Derivatives, examples 19.1-19.7:
   // S=49, K=50, r=5 %, sigma=20 %, T=0.3846 years.
   it("matches the Hull worked example", () => {
@@ -61,6 +72,7 @@ describe("blackScholes", () => {
     expect(call?.price).toBeCloseTo(2.4, 2);
     expect(call?.delta).toBeCloseTo(0.522, 3);
     expect(call?.gamma).toBeCloseTo(0.066, 3);
+    expect(call?.lambda).toBeCloseTo((0.5216 * 49) / 2.4005, 2);
     expect((call?.theta ?? 0) * 365).toBeCloseTo(-4.31, 2);
     expect((call?.vega ?? 0) * 100).toBeCloseTo(12.1, 1);
     expect((call?.rho ?? 0) * 100).toBeCloseTo(8.91, 2);
@@ -88,6 +100,39 @@ describe("blackScholes", () => {
     ).toBeNull();
     expect(blackScholes({ ...base, dividendYield: Number.NaN })).toBeNull();
     expect(blackScholes({ ...base, dividendYield: -0.01 })).toBeNull();
+  });
+});
+
+describe("optionLambda and optionMarkPrice", () => {
+  it("computes positive call Lambda and negative put Lambda", () => {
+    expect(optionLambda(0.55, 100, 5)).toBeCloseTo(11, 9);
+    expect(optionLambda(-0.45, 100, 4.5)).toBeCloseTo(-10, 9);
+    expect(optionLambda(0, 100, 2)).toBe(0);
+  });
+
+  it("guards against zero, negative, missing, non-finite and overflowing values", () => {
+    expect(optionLambda(0.5, 100, 0)).toBeNull();
+    expect(optionLambda(0.5, 100, -1.5)).toBeNull();
+    expect(optionLambda(0.5, 100, null)).toBeNull();
+    expect(optionLambda(0.5, 100, Number.NaN)).toBeNull();
+    expect(optionLambda(0.5, 100, Number.POSITIVE_INFINITY)).toBeNull();
+    expect(optionLambda(0.5, 0, 2)).toBeNull();
+    expect(optionLambda(0.5, -100, 2)).toBeNull();
+    expect(optionLambda(0.5, null, 2)).toBeNull();
+    expect(optionLambda(null, 100, 2)).toBeNull();
+    expect(optionLambda(Number.NaN, 100, 2)).toBeNull();
+    expect(optionLambda(1, 1e308, 1e-10)).toBeNull();
+  });
+
+  it("picks positive bid/ask mid, then positive last, else null", () => {
+    expect(optionMarkPrice(1.3, 1.5, 1.2)).toBeCloseTo(1.4, 9);
+    expect(optionMarkPrice(0, 0.1, 0.08)).toBeCloseTo(0.05, 9);
+    expect(optionMarkPrice(0, 0, 0.25)).toBeCloseTo(0.25, 9);
+    expect(optionMarkPrice(null, 1.0, 0.8)).toBeCloseTo(0.8, 9);
+    expect(optionMarkPrice(-1, 2, 0.75)).toBeCloseTo(0.75, 9);
+    expect(optionMarkPrice(0, 0, 0)).toBeNull();
+    expect(optionMarkPrice(null, null, null)).toBeNull();
+    expect(optionMarkPrice(null, null, -0.5)).toBeNull();
   });
 });
 

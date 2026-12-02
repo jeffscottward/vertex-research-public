@@ -26,7 +26,8 @@ type ColumnKey =
   | "gamma"
   | "theta"
   | "vega"
-  | "rho";
+  | "rho"
+  | "lambda";
 
 type Column = Readonly<{ key: ColumnKey; label: string; title: string }>;
 
@@ -42,51 +43,118 @@ const COLUMNS: readonly Column[] = [
   { key: "theta", label: "Θ", title: "Theta per day" },
   { key: "vega", label: "Vega", title: "Vega per 1 volatility point" },
   { key: "rho", label: "Rho", title: "Rho per 1 rate point" },
+  {
+    key: "lambda",
+    label: "Λ",
+    title: "Lambda (Λ) — % option move per 1% underlying move",
+  },
 ];
-// Calls mirror the puts so Bid sits next to the strike on both sides.
 const CALL_COLUMNS = [...COLUMNS].reverse();
 
 export const STRIKE_WINDOWS = [10, 20, 40, "all"] as const;
 export type StrikeWindow = (typeof STRIKE_WINDOWS)[number];
 
-const DASH = "—";
-
 // Tiny negatives round to "-0.000"; show them as "0.000".
-const fixed = (value: number | null, digits: number): string => {
-  if (value === null) return DASH;
+const fixed = (value: number, digits: number): string => {
   const text = value.toFixed(digits);
   return Number(text) === 0 ? (0).toFixed(digits) : text;
 };
 
-const count = (value: number | null): string =>
-  value === null ? DASH : value.toLocaleString("en-US");
-
-/** Display text for one contract column. */
-export const formatCell = (
-  contract: OptionContract | null,
-  key: ColumnKey
-): string => {
-  if (contract === null) return DASH;
-  const greeks = contract.greeks;
+/** The value of one column, or null when the source sent none. */
+const cellValue = (contract: OptionContract, key: ColumnKey): number | null => {
   switch (key) {
     case "bid":
     case "ask":
     case "last":
-      return fixed(contract[key], 2);
     case "volume":
     case "openInterest":
-      return count(contract[key]);
     case "iv":
-      return contract.iv === null ? DASH : `${(contract.iv * 100).toFixed(1)}%`;
-    case "delta":
-    case "theta":
-    case "vega":
-    case "rho":
-      return fixed(greeks?.[key] ?? null, 3);
+      return contract[key];
     default:
-      return fixed(greeks?.gamma ?? null, 4);
+      return contract.greeks?.[key] ?? null;
   }
 };
+
+type MissingCell = Readonly<{ text: string; title?: string }>;
+
+const NO_CONTRACT: MissingCell = {
+  text: "no contract",
+  title: "No contract listed at this strike",
+};
+const NO_QUOTE: MissingCell = { text: "no quote" };
+const NO_GREEKS: MissingCell = {
+  text: "no greeks",
+  title: "Greeks not sent by the source",
+};
+const NO_LAMBDA_PRICE: MissingCell = {
+  text: "no price",
+  title: "Lambda (Λ) needs a positive option price",
+};
+
+// The reason shown in place of a null value (status language rule 2), by column.
+const MISSING_CELLS: Readonly<Record<ColumnKey, MissingCell>> = {
+  ask: NO_QUOTE,
+  bid: NO_QUOTE,
+  delta: NO_GREEKS,
+  gamma: NO_GREEKS,
+  iv: { text: "no IV", title: "IV not computed by the source" },
+  lambda: NO_GREEKS,
+  last: { text: "no trade" },
+  openInterest: {
+    text: "no OI",
+    title: "Open interest not sent by the source",
+  },
+  rho: NO_GREEKS,
+  theta: NO_GREEKS,
+  vega: NO_GREEKS,
+  volume: { text: "no volume" },
+};
+
+const missingCell = (
+  contract: OptionContract | null,
+  key: ColumnKey
+): MissingCell | null => {
+  if (contract === null) return NO_CONTRACT;
+  if (cellValue(contract, key) !== null) return null;
+  if (key === "lambda" && contract.greeks !== null) return NO_LAMBDA_PRICE;
+  return MISSING_CELLS[key];
+};
+
+const valueText = (value: number, key: ColumnKey): string => {
+  switch (key) {
+    case "bid":
+    case "ask":
+    case "last":
+    case "lambda":
+      return fixed(value, 2);
+    case "volume":
+    case "openInterest":
+      return value.toLocaleString("en-US");
+    case "iv":
+      return `${(value * 100).toFixed(1)}%`;
+    case "gamma":
+      return fixed(value, 4);
+    default:
+      return fixed(value, 3);
+  }
+};
+
+/** Display text for one contract column; a null value shows its short reason. */
+export const formatCell = (
+  contract: OptionContract | null,
+  key: ColumnKey
+): string => {
+  if (contract === null) return NO_CONTRACT.text;
+  const value = cellValue(contract, key);
+  if (value !== null) return valueText(value, key);
+  if (key === "lambda" && contract.greeks !== null) return NO_LAMBDA_PRICE.text;
+  return MISSING_CELLS[key].text;
+};
+/** The `title` of a cell without a value: the full cause, when the short reason needs one. */
+export const cellTitle = (
+  contract: OptionContract | null,
+  key: ColumnKey
+): string | undefined => missingCell(contract, key)?.title;
 
 /** Index of the strike nearest the spot price, or -1 without a spot or rows. */
 export const atmIndex = (
@@ -133,7 +201,7 @@ const inTheMoney = (
 
 // Tight horizontal padding: 23 columns must fit a laptop-width panel without scrolling.
 const headClass =
-  "h-9 whitespace-nowrap px-1.5 text-right font-medium text-[11px] text-muted-foreground uppercase tracking-wide";
+  "h-9 whitespace-nowrap px-1.5 text-right font-medium text-[11px] text-muted-foreground";
 const cellClass = "h-10 whitespace-nowrap px-1.5 text-right tabular-nums";
 const itmClass = "bg-muted/50";
 const strikeClass =
@@ -176,6 +244,7 @@ const ContractCells = ({
         )}
         data-quote-source={live ? "ibkr" : undefined}
         key={column.key}
+        title={cellTitle(contract, column.key)}
       >
         {formatCell(contract, column.key)}
         {live ? <span className="sr-only"> ({LIVE_QUOTE_LABEL})</span> : null}
@@ -198,7 +267,7 @@ const StrikeCell = ({
   >
     {row.strike.toFixed(2)}
     {atm ? (
-      <span className="ml-2 rounded-full border border-border-strong px-1.5 py-0.5 font-medium text-[10px] uppercase">
+      <span className="ml-2 rounded-full border border-border-strong px-1.5 py-0.5 font-medium text-[10px]">
         ATM
       </span>
     ) : null}
@@ -213,7 +282,7 @@ type TableProps = Readonly<{
 
 const SplitTable = ({ chain, rows, atmStrike }: TableProps) => (
   <table
-    className="w-full min-w-[60rem] border-collapse text-xs"
+    className="w-full min-w-[64rem] border-collapse text-xs"
     data-chain-layout="split"
   >
     <caption className="sr-only">
@@ -282,7 +351,7 @@ const SideTable = ({
   side,
 }: TableProps & Readonly<{ side: "call" | "put" }>) => (
   <table
-    className="w-full min-w-[48rem] border-collapse text-sm"
+    className="w-full min-w-[52rem] border-collapse text-sm"
     data-chain-layout={side === "call" ? "calls" : "puts"}
   >
     <caption className="sr-only">

@@ -1,14 +1,17 @@
 "use client";
 
 import {
+  computeOptionsExpectedMove,
   OPTIONS_CHAIN_SOURCE_LABELS,
   type OptionsChainOutput,
   type OptionsChainSourceStatus,
 } from "@darkfactory/api";
-import { cn, Panel, StatCard } from "@darkfactory/ui";
+import { Button, cn, Panel, StatCard } from "@darkfactory/ui";
 import type { MouseEvent } from "react";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 
+import type { ExpectedMoveLoadState } from "../../components/portal/expected-move-bar.tsx";
+import { IvRankHistoryPanel } from "../../components/portal/iv-rank-history-panel.tsx";
 import {
   createBrowserMarketDataGateway,
   describeMarketDataFailure,
@@ -17,7 +20,9 @@ import {
 } from "../../components/portal/market-data-client.ts";
 import type { OptionsAnalyticsGateway } from "../../components/portal/options-analytics-client.ts";
 import { OptionsAnalyticsPanel } from "../../components/portal/options-analytics-panel.tsx";
-
+import { localClock } from "../../components/portal/portfolio-monitor-model.ts";
+import type { IvHistoryGateway, OpenbbGateway } from "../openbb/gateway.ts";
+import { OpenbbFilingsTab } from "../openbb/openbb-panels.tsx";
 import {
   createBrowserOptionsChainGateway,
   type OptionsChainGateway,
@@ -28,8 +33,7 @@ import {
   STRIKE_WINDOWS,
   type StrikeWindow,
 } from "./options-chain-table.tsx";
-import type { OpenbbGateway } from "../openbb/gateway.ts";
-import { OpenbbFilingsTab } from "../openbb/openbb-panels.tsx";
+import { OptionsLambdaChart } from "./options-lambda-chart.tsx";
 import { StockChartPanel } from "./stock-chart-panel.tsx";
 import {
   parseStockQuery,
@@ -49,19 +53,142 @@ const TABS: readonly (readonly [StockTab, string])[] = [
   ["filings", "Filings"],
 ];
 
-type ChainState =
+/** A chain request with no answer after this long shows when it started, with Retry. */
+export const CHAIN_REQUEST_TIMEOUT_MS = 30_000;
+
+export type ChainState =
   | Readonly<{ type: "loading" }>
+  | Readonly<{ type: "no-answer"; startedAt: number }>
   | Readonly<{ type: "ready"; chain: OptionsChainOutput }>
   | Readonly<{ type: "error"; failure: MarketDataFailure }>;
 
-const money = (value: number | null): string =>
-  value === null ? "—" : `$${value.toFixed(2)}`;
+const NO_ATM_STRIKE = "No ATM strike for this expiry";
+/** The Put/call OI value when there is no ratio; the muted detail under it gives the reason. */
+const NO_RATIO = "No ratio";
+
+/** Why the stat cards have no chain values yet: still loading, no answer, or the failure message. */
+const chainNotReadyText = (
+  state: Exclude<ChainState, Readonly<{ type: "ready" }>>
+): string => {
+  if (state.type === "loading") return "Loading…";
+  if (state.type === "no-answer")
+    return `Not loaded: no answer after ${CHAIN_REQUEST_TIMEOUT_MS / 1000} s`;
+  return `Not loaded: ${state.failure.message}`;
+};
+
+type ChainKpis = Readonly<{
+  price: string;
+  expiry: string;
+  strike: string;
+  atmIv: string;
+  putCallOiValue: string;
+  putCallOiDetail: string;
+}>;
+
+/** The stat card values: the chain state while there is no chain, else each value or what it lacks. */
+export const chainKpis = (state: ChainState): ChainKpis => {
+  if (state.type !== "ready") {
+    const text = chainNotReadyText(state);
+    return {
+      atmIv: text,
+      expiry: text,
+      price: text,
+      putCallOiDetail: text,
+      putCallOiValue: NO_RATIO,
+      strike: text,
+    };
+  }
+  const { chain } = state;
+  const summary = chainSummary(chain);
+  const noStrike = summary.atmStrike === null;
+  const ratio = summary.putCallOi;
+  return {
+    atmIv: noStrike
+      ? NO_ATM_STRIKE
+      : summary.atmIv === null
+        ? "No IV at the ATM strike"
+        : `${(summary.atmIv * 100).toFixed(1)}%`,
+    expiry: formatExpiry(chain.expiry),
+    price:
+      chain.spot === null
+        ? "No price in this chain snapshot"
+        : `$${chain.spot.toFixed(2)}`,
+    // A short value; the muted detail under it carries the reason and the counts.
+    putCallOiDetail: putCallOiDetail(summary),
+    putCallOiValue: ratio === null ? NO_RATIO : ratio.toFixed(2),
+    strike:
+      summary.atmStrike === null
+        ? NO_ATM_STRIKE
+        : `Strike ${summary.atmStrike.toFixed(2)}`,
+  };
+};
+
+/** Open interest of one side: contracts listed, contracts that reported it, and their sum. */
+type OiSide = Readonly<{ contracts: number; reported: number; total: number }>;
 
 type ChainSummary = Readonly<{
   atmStrike: number | null;
   atmIv: number | null;
+  calls: OiSide;
+  puts: OiSide;
+  /**
+   * Puts / calls of the reported open interest; null unless each side reports open interest for
+   * at least MIN_OI_COVERAGE_PERCENT percent of its contracts and calls sum above 0.
+   */
   putCallOi: number | null;
 }>;
+
+/**
+ * A ratio requires each side to report open interest for at least this percent of its contracts.
+ * The floor keeps out a chain for which a source sent almost none of the open interest (an expiry
+ * that ended, a newly listed expiry): its few reported values do not stand for the chain. At or
+ * above the floor, a contract with no value had no open interest on record in the measured chains.
+ * Measurement and limits: docs/vertex-rebuild/designs/stock-pc-oi-partial-ratio/plan.md.
+ */
+const MIN_OI_COVERAGE_PERCENT = 50;
+
+/**
+ * The side has contracts and at least MIN_OI_COVERAGE_PERCENT percent of them report open
+ * interest. Integer comparison: the floor percent exactly passes.
+ */
+const covered = (side: OiSide): boolean =>
+  side.contracts > 0 &&
+  side.reported * 100 >= side.contracts * MIN_OI_COVERAGE_PERCENT;
+
+/**
+ * The muted detail of the Put/call OI tile: the contracts behind the ratio, or why there is none.
+ * No contracts, a side below the coverage floor, and a reported 0 stay distinct: a contract with
+ * no open interest value is not counted as reported and is left out of the totals. Every text
+ * speaks for the returned chain only, which can hold fewer contracts than the expiry lists.
+ */
+const putCallOiDetail = ({ calls, puts, putCallOi }: ChainSummary): string => {
+  const reported = (side: OiSide, name: "calls" | "puts"): string =>
+    `${side.reported} of ${side.contracts} ${name}`;
+  if (calls.contracts === 0 && puts.contracts === 0)
+    return "No contracts in the returned chain";
+  if (calls.contracts === 0)
+    return `No call contracts; OI reported for ${reported(puts, "puts")} in the returned chain`;
+  if (puts.contracts === 0)
+    return `No put contracts; OI reported for ${reported(calls, "calls")} in the returned chain`;
+  // With a ratio, and below the floor: the same counts sentence, so the counts explain both.
+  const counts = `OI reported for ${reported(calls, "calls")} and ${reported(puts, "puts")} in the returned chain`;
+  if (putCallOi !== null) return counts;
+  if (!(covered(calls) && covered(puts)))
+    return `${counts}; a ratio needs at least ${MIN_OI_COVERAGE_PERCENT}% of each side`;
+  if (puts.total === 0) return "Reported call and put OI totals are 0";
+  return "Reported call OI total is 0; a ratio needs call OI above 0";
+};
+
+const addLeg = (side: OiSide, openInterest: number | null): OiSide =>
+  openInterest === null
+    ? { ...side, contracts: side.contracts + 1 }
+    : {
+        contracts: side.contracts + 1,
+        reported: side.reported + 1,
+        total: side.total + openInterest,
+      };
+
+const NO_LEGS: OiSide = { contracts: 0, reported: 0, total: 0 };
 
 /** ATM strike and IV (mean of call and put) and the put/call open-interest ratio. */
 export const chainSummary = (chain: OptionsChainOutput): ChainSummary => {
@@ -69,11 +196,11 @@ export const chainSummary = (chain: OptionsChainOutput): ChainSummary => {
   const ivs = [row?.call?.iv, row?.put?.iv].filter(
     (value): value is number => typeof value === "number"
   );
-  let calls = 0;
-  let puts = 0;
+  let calls = NO_LEGS;
+  let puts = NO_LEGS;
   for (const item of chain.rows) {
-    calls += item.call?.openInterest ?? 0;
-    puts += item.put?.openInterest ?? 0;
+    if (item.call !== null) calls = addLeg(calls, item.call.openInterest);
+    if (item.put !== null) puts = addLeg(puts, item.put.openInterest);
   }
   return {
     atmIv:
@@ -81,7 +208,12 @@ export const chainSummary = (chain: OptionsChainOutput): ChainSummary => {
         ? null
         : ivs.reduce((sum, value) => sum + value, 0) / ivs.length,
     atmStrike: row?.strike ?? null,
-    putCallOi: calls === 0 ? null : puts / calls,
+    calls,
+    putCallOi:
+      covered(calls) && covered(puts) && calls.total > 0
+        ? puts.total / calls.total
+        : null,
+    puts,
   };
 };
 
@@ -93,8 +225,9 @@ const formatExpiry = (date: string): string =>
     year: "numeric",
   });
 
-const KpiRow = ({ chain }: { readonly chain: OptionsChainOutput | null }) => {
-  const summary = chain === null ? null : chainSummary(chain);
+const KpiRow = ({ state }: { readonly state: ChainState }) => {
+  const chain = state.type === "ready" ? state.chain : null;
+  const kpis = chainKpis(state);
   const quoteTime = chain?.quoteTime ?? null;
   const spotSource = chain?.spotSource ?? null;
   return (
@@ -110,7 +243,7 @@ const KpiRow = ({ chain }: { readonly chain: OptionsChainOutput | null }) => {
             : `Quote ${new Date(quoteTime).toUTCString().slice(5, 22)} UTC`
         }
         label="Last price"
-        value={money(chain?.spot ?? null)}
+        value={kpis.price}
       />
       <StatCard
         className="px-4 py-4"
@@ -120,23 +253,19 @@ const KpiRow = ({ chain }: { readonly chain: OptionsChainOutput | null }) => {
             : `${chain.dte} days · ${chain.expiries.length} expiries listed`
         }
         label="Expiry"
-        value={chain === null ? "—" : formatExpiry(chain.expiry)}
+        value={kpis.expiry}
       />
       <StatCard
         className="px-4 py-4"
-        description={`Strike ${summary?.atmStrike?.toFixed(2) ?? "—"}`}
+        description={kpis.strike}
         label="ATM IV"
-        value={
-          summary?.atmIv === null || summary === null
-            ? "—"
-            : `${(summary.atmIv * 100).toFixed(1)}%`
-        }
+        value={kpis.atmIv}
       />
       <StatCard
         className="px-4 py-4"
-        description="Open interest, this expiry"
+        description={kpis.putCallOiDetail}
         label="Put/call OI"
-        value={summary?.putCallOi?.toFixed(2) ?? "—"}
+        value={kpis.putCallOiValue}
       />
     </div>
   );
@@ -215,6 +344,7 @@ type ChainPanelProps = Readonly<{
   selectedExpiry: string | null;
   notice: string | null;
   onExpiry: (expiry: string) => void;
+  onRetry: () => void;
 }>;
 
 const ChainPanel = ({
@@ -224,6 +354,7 @@ const ChainPanel = ({
   selectedExpiry,
   notice,
   onExpiry,
+  onRetry,
 }: ChainPanelProps) => {
   const expiryId = useId();
   const strikesId = useId();
@@ -294,6 +425,17 @@ const ChainPanel = ({
         >
           Loading {symbol} options…
         </p>
+      ) : state.type === "no-answer" ? (
+        <div className="space-y-2 p-4" data-chain-no-answer="" role="alert">
+          <p className="text-sm">
+            {symbol} options requested at{" "}
+            {localClock(new Date(state.startedAt))} · no answer after{" "}
+            {CHAIN_REQUEST_TIMEOUT_MS / 1000} s
+          </p>
+          <Button onClick={onRetry} size="sm" variant="outline">
+            Retry
+          </Button>
+        </div>
       ) : state.type === "error" ? (
         <div
           className="space-y-1 p-4"
@@ -305,6 +447,11 @@ const ChainPanel = ({
         </div>
       ) : (
         <>
+          <OptionsLambdaChart
+            chain={state.chain}
+            key={`${state.chain.symbol}-${state.chain.expiry}`}
+            strikes={strikes}
+          />
           <OptionsChainTable chain={state.chain} strikes={strikes} />
           <ul
             className="space-y-1 border-border border-t px-4 py-3 text-muted-foreground text-xs"
@@ -321,11 +468,14 @@ const ChainPanel = ({
 };
 
 export interface StockDetailWorkspaceProps {
-  readonly symbol: string;
+  readonly ivHistory?: IvHistoryGateway;
   readonly marketData?: MarketDataGateway;
-  readonly optionsChain?: OptionsChainGateway;
-  readonly optionsAnalytics?: OptionsAnalyticsGateway;
   readonly openbb?: OpenbbGateway;
+  /** Operator session: shows operator-only reads (the wall x drift badge). */
+  readonly operator?: boolean;
+  readonly optionsAnalytics?: OptionsAnalyticsGateway;
+  readonly optionsChain?: OptionsChainGateway;
+  readonly symbol: string;
 }
 
 export const StockDetailWorkspace = ({
@@ -334,6 +484,8 @@ export const StockDetailWorkspace = ({
   optionsChain: suppliedOptionsChain,
   optionsAnalytics,
   openbb,
+  ivHistory,
+  operator = false,
 }: StockDetailWorkspaceProps) => {
   const [marketData] = useState(
     () => suppliedMarketData ?? createBrowserMarketDataGateway()
@@ -346,6 +498,7 @@ export const StockDetailWorkspace = ({
   const [chain, setChain] = useState<ChainState>({ type: "loading" });
   const [notice, setNotice] = useState<string | null>(null);
   const [lastChain, setLastChain] = useState<OptionsChainOutput | null>(null);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     const read = () => {
@@ -362,14 +515,23 @@ export const StockDetailWorkspace = ({
   useEffect(() => {
     if (!ready) return;
     let active = true;
+    const startedAt = Date.now();
     setChain({ type: "loading" });
+    // The cleanup and both answers clear this timer, so it only runs for a live, open request.
+    // An answer that arrives after the deadline still replaces the no-answer state.
+    const deadline = window.setTimeout(
+      () => setChain({ startedAt, type: "no-answer" }),
+      CHAIN_REQUEST_TIMEOUT_MS
+    );
     optionsChain.chain(expiry === null ? { symbol } : { expiry, symbol }).then(
       (data) => {
+        window.clearTimeout(deadline);
         if (!active) return;
         setChain({ chain: data, type: "ready" });
         setLastChain(data);
       },
       (error: unknown) => {
+        window.clearTimeout(deadline);
         if (!active) return;
         const failure = describeMarketDataFailure(error);
         if (failure.code === "NOT_FOUND" && expiry !== null) {
@@ -394,8 +556,21 @@ export const StockDetailWorkspace = ({
     );
     return () => {
       active = false;
+      window.clearTimeout(deadline);
     };
-  }, [optionsChain, symbol, expiry, ready]);
+  }, [optionsChain, symbol, expiry, ready, attempt]);
+
+  const expectedMoveState = useMemo((): ExpectedMoveLoadState => {
+    if (chain.type === "loading") return { type: "loading" };
+    if (chain.type === "no-answer")
+      return {
+        message: `No options answer after ${CHAIN_REQUEST_TIMEOUT_MS / 1000} s`,
+        type: "error",
+      };
+    if (chain.type === "error")
+      return { message: chain.failure.message, type: "error" };
+    return { data: computeOptionsExpectedMove(chain.chain), type: "ready" };
+  }, [chain]);
 
   if (query === null)
     return (
@@ -424,6 +599,7 @@ export const StockDetailWorkspace = ({
       lastChain={lastChain}
       notice={notice}
       onExpiry={(next) => navigate({ expiry: next })}
+      onRetry={() => setAttempt(attempt + 1)}
       selectedExpiry={query.expiry}
       state={chain}
       symbol={symbol}
@@ -433,7 +609,7 @@ export const StockDetailWorkspace = ({
   return (
     <div className="space-y-6" data-stock-detail={symbol}>
       <div className="space-y-2">
-        <KpiRow chain={chain.type === "ready" ? chain.chain : null} />
+        <KpiRow state={chain} />
         {chain.type === "ready" ? <SourceLines chain={chain.chain} /> : null}
       </div>
       <nav aria-label={`${symbol} views`}>
@@ -463,11 +639,25 @@ export const StockDetailWorkspace = ({
           symbol={symbol}
         />
       ) : query.tab === "analytics" ? (
-        <OptionsAnalyticsPanel gateway={optionsAnalytics} symbol={symbol} />
+        <div className="space-y-6">
+          <IvRankHistoryPanel gateway={ivHistory ?? openbb} symbol={symbol} />
+          <OptionsAnalyticsPanel
+            gateway={optionsAnalytics}
+            symbol={symbol}
+            wallDrift={operator}
+          />
+        </div>
       ) : (
         <>
           {query.tab === "chart" ? (
             <StockChartPanel
+              expectedMove={{
+                expiries: lastChain?.expiries ?? [],
+                onExpiry: (next) => navigate({ expiry: next }),
+                onRetry: () => setAttempt(attempt + 1),
+                selectedExpiry: query.expiry ?? lastChain?.expiry ?? null,
+                state: expectedMoveState,
+              }}
               interval={query.interval}
               marketData={marketData}
               onInterval={(interval) => navigate({ interval })}

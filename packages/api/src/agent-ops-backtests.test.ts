@@ -567,6 +567,8 @@ describe("agentOps.backtests rating evaluation", () => {
   ): MarketBarsRepository => {
     const prices = Float64Array.from({ length: BAR_COUNT }, (_, i) => 100 + i);
     return {
+      appendBars: vi.fn(),
+      latestBars: vi.fn(),
       listSeries: vi.fn(),
       replaceSeries: vi.fn(),
       getSeries: vi.fn(async (symbol: string) =>
@@ -658,7 +660,9 @@ describe("agentOps.backtests rating evaluation", () => {
         .ratingEvaluation;
     };
     const unavailable = (reason: string) => ({ status: "unavailable", reason });
-    expect(await evaluationFor(undefined)).toEqual(unavailable("no_bars"));
+    expect(await evaluationFor(undefined)).toEqual(
+      unavailable("not_configured")
+    );
     expect(await evaluationFor(marketBars(), "QQQ")).toEqual(
       unavailable("no_bars")
     );

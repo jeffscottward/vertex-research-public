@@ -4,6 +4,7 @@ import type { ModuleManifest } from "@darkfactory/api/vertex";
 import { ArrowUpRight, RotateCcw } from "lucide-react";
 import type { VertexFailure } from "./vertex-client.ts";
 import type { ReadState } from "./read-resource.ts";
+import { moduleLifecycleStateLabel } from "../../features/experience/status-labels.ts";
 
 export const ResearchHeading = ({
   title,
@@ -72,7 +73,10 @@ export const ReadFailure = ({
         {"Verify the workspace session "}
         <ArrowUpRight aria-hidden="true" className="size-4" />
       </a>
-    ) : failure.kind === "invalid" || failure.kind === "not-found" ? null : (
+    ) : failure.kind === "invalid" ||
+      failure.kind === "not-found" ||
+      // The detail of this kind says that a retry cannot succeed.
+      failure.kind === "server-not-configured" ? null : (
       <button className="vx-text-link" onClick={retry} type="button">
         <RotateCcw aria-hidden="true" className="size-4" />
         Retry read
@@ -131,10 +135,14 @@ export const ModuleResults = ({
         >
           <div className="vx-module-heading">
             <div>
-              <p className="vx-eyebrow">Module manifest / {module.version}</p>
+              <p className="font-medium text-muted-foreground text-sm">
+                Module manifest / {module.version}
+              </p>
               <h2 id={`module-${module.moduleId}`}>{module.moduleId}</h2>
             </div>
-            <span className="vx-status">{module.lifecycleState}</span>
+            <span className="vx-status">
+              {moduleLifecycleStateLabel(module.lifecycleState)}
+            </span>
           </div>
           <p className="my-4 text-muted-foreground text-sm leading-relaxed">
             This status describes the catalog entry. A manifest does not prove

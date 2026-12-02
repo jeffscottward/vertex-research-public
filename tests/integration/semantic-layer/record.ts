@@ -1,160 +1,132 @@
-// Records the agent semantic-layer eval (docs/vertex-rebuild/agent-semantic-layer.md): every question of
-// tests/integration/semantic-layer/questions.ts, TRIALS times, through the real Plan-mode assistant turn
-// against the eval backend (real Postgres + synthetic feeds). The model is bridged over stdio so the
-// operator's OMP session can answer each call with its completion model (no new provider):
-//   stdout: "@@EVAL " + {"type":"request","key","system","messages","tools"}
-//   stdin:  {"key","content","toolCalls":[{"name","arguments"}]}   (one JSON object per line)
-// The recording is written to tests/integration/semantic-layer/eval-recording.fixture.json (synthetic data only);
-// eval-replay.test.ts replays and grades it in CI.
-// Run: bun run eval:semantic:record -- [trials] [concurrency] [ids...]
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { createInterface } from "node:readline";
+// Command line of the recorder of the agent semantic-layer eval (docs/vertex-rebuild/agent-semantic-layer.md):
+// every question of tests/integration/semantic-layer/questions.ts, TRIALS times, through the real
+// Plan-mode assistant turn against the eval backend (real Postgres + synthetic feeds). The model is
+// bridged over stdio so that an OMP session can answer each call with its completion model (no new
+// provider). Start it through the bridge: `bun run eval:semantic:record -- [--expect=<n>] [trials]
+// [concurrency] [stale | ids...]` (record-session.ts starts the OMP session, bridge.ts starts this
+// file). Arguments of this file: [--expect=<n>] [trials] [concurrency] [stale | ids...];
+// trials is the number of trials for each question (default 3), concurrency the number of trials
+// that run at the same time (default 6).
+//   stdout: "@@EVAL " + one message, each on one line. This file prints nothing else on stdout.
+//     {"type":"request","key","messages","tools"}   one model call; key = <question>.<trial>#<call>
+//     {"type":"selected","keys","reasons"}          the trials of the run, before the first request
+//     {"type":"done","key"} / {"type":"failed","key","reason"}   one trial stored / not stored
+//     {"type":"finished","count","recorded","failed","notStarted"}   the last line of a recording run
+//   stdin:  one JSON object on each line, for each request one of
+//     {"key","content","toolCalls":[{"name","arguments"}],"model"}   the model reply
+//     {"key","fault"}                                                no model reply: the trial fails
+//     A JSON line with a waiting request's key but wrong shape fails only that request as a fault;
+//     only non-JSON lines, keyless lines, or unknown-key lines close the bridge and end the run.
+//   stderr: the turn log of each trial, and errors.
+// Selection (recorder.ts):
+//   no ids:  every question; a run that stores every trial drops all other trials and keeps the header.
+//   ids:     those questions.
+//   stale:   every recorded trial that must be recorded again, every missing trial, and one witness
+//            trial for each question whose trials all saw an older tool list. With nothing to record
+//            it does not write the recording; it writes the master-rules freeze when its replay
+//            froze a search.
+//   --expect=<n>: the run stops before the first model request when it selects another number of
+//            trials than n. It prints the selection, stores nothing and ends with exit code 1. With
+//            `--expect=0` and no bridge this shows what a `stale` run would record.
+// Each finished trial is written at once to tests/integration/semantic-layer/eval-recording.fixture.json
+// (synthetic data only), so a run that fails or is killed keeps its finished trials: run `stale` again.
+// A new trial has no `audit` grade until it is graded; the replay test fails on it until then. Grade
+// it by the procedure in the note on the grader change of 2026-11-20 in the document above. Do not
+// write grades into the file while a recording runs.
+// A wrong-model stop starts no further trial; a trial that is running then ends as usual and is
+// stored when its own replies come from the recording model.
+// Exit code: 0 every selected trial is stored; 1 a trial failed or the run stopped (a reply from
+// another model, a fatal stdin line, or a selection of another size than --expect); 2 wrong arguments.
 
-import type {
-  AssistantCompletion,
-  AssistantCompletionRequest,
-} from "../../../packages/api/src/server/assistant-runtime.ts";
+import { fileURLToPath } from "node:url";
+
+import { startEvalBackend } from "./harness.ts";
+import { EVAL_QUESTIONS } from "./questions.ts";
+import { createBridgeModel, recordRun } from "./recorder.ts";
 import {
-  type RecordedCompletion,
-  runTrial,
-  startEvalBackend,
-} from "./harness.ts";
-import { EVAL_QUESTIONS, gradeAnswer } from "./questions.ts";
+  parseCount,
+  parseSelection,
+  type RecordSelection,
+} from "./recording.ts";
 
-const [trialsArg, concurrencyArg, ...ids] = process.argv.slice(2);
-const TRIALS = Number(trialsArg ?? "3");
-const CONCURRENCY = Number(concurrencyArg ?? "6");
-const OUTPUT = new URL("./eval-recording.fixture.json", import.meta.url);
-
-type Reply = Readonly<{
-  key: string;
-  content: string;
-  toolCalls: readonly Readonly<{ name: string; arguments: unknown }>[];
-  model?: string;
-}>;
-
-const pending = new Map<string, (reply: Reply) => void>();
-const lines = createInterface({ input: process.stdin });
-lines.on("line", (line) => {
-  if (line.trim() === "") return;
-  const reply = JSON.parse(line) as Reply;
-  pending.get(reply.key)?.(reply);
-  pending.delete(reply.key);
-});
-
-let modelName = "omp-completion";
-const bridge =
-  (trialKey: string) =>
-  async (request: AssistantCompletionRequest): Promise<AssistantCompletion> => {
-    const call = request.messages.filter(
-      (message) => message.role === "assistant"
-    ).length;
-    const key = `${trialKey}#${call}`;
-    // Executor form: the tests tsconfig targets a lib without Promise.withResolvers.
-    let resolve: (reply: Reply) => void = () => undefined;
-    const promise = new Promise<Reply>((done) => {
-      resolve = done;
-    });
-    pending.set(key, resolve);
-    process.stdout.write(
-      `@@EVAL ${JSON.stringify({ key, messages: request.messages, tools: request.tools, type: "request" })}\n`
-    );
-    const reply = await promise;
-    if (reply.model !== undefined) modelName = reply.model;
-    return {
-      content: reply.content,
-      finishReason: reply.toolCalls.length > 0 ? "tool_calls" : "stop",
-      inputTokens: 0,
-      outputTokens: 0,
-      toolCalls: reply.toolCalls.map((toolCall, index) => ({
-        function: {
-          arguments:
-            typeof toolCall.arguments === "string"
-              ? toolCall.arguments
-              : JSON.stringify(toolCall.arguments ?? {}),
-          name: toolCall.name,
-        },
-        id: `${key}.${index}`.replaceAll("#", "_"),
-        type: "function" as const,
-      })),
-    };
-  };
-
-type Recorded = Readonly<{
-  question: string;
-  trial: number;
-  answer: string;
-  grade: string;
-  tools: readonly string[];
-  completions: readonly RecordedCompletion[];
-}>;
-
-const backend = await startEvalBackend();
-const questions = EVAL_QUESTIONS.filter(
-  (question) => ids.length === 0 || ids.includes(question.id)
+const RECORDING = fileURLToPath(
+  new URL("./eval-recording.fixture.json", import.meta.url)
 );
-const jobs = questions.flatMap((question) =>
-  Array.from({ length: TRIALS }, (_, trial) => ({ question, trial: trial + 1 }))
+const MASTER_RULES = fileURLToPath(
+  new URL("./master-rules.fixture.json", import.meta.url)
 );
-const results: Recorded[] = [];
-let next = 0;
-const worker = async () => {
-  while (next < jobs.length) {
-    const job = jobs[next++];
-    if (job === undefined) return;
-    const key = `${job.question.id}.${job.trial}`;
-    const result = await runTrial(backend, job.question, bridge(key));
-    results.push({
-      answer: result.answer,
-      completions: result.completions,
-      grade: gradeAnswer(job.question, result.answer),
-      question: job.question.id,
-      tools: result.trace.map(
-        (entry) => `${entry.tool}(${entry.args})${entry.ok ? "" : " failed"}`
-      ),
-      trial: job.trial,
-    });
-    process.stdout.write(`@@EVAL ${JSON.stringify({ key, type: "done" })}\n`);
-  }
+const NOTE =
+  "Synthetic data only (docs/vertex-rebuild/agent-semantic-layer/fixture.sql and tests/integration/semantic-layer/fixtures.ts). Recorded with the OMP completion model through the real Plan-mode assistant turn.";
+
+const send = (message: object): void => {
+  process.stdout.write(`@@EVAL ${JSON.stringify(message)}\n`);
 };
+
+let trials: number;
+let concurrency: number;
+let selection: RecordSelection;
+let expectSelected: number | undefined;
 try {
-  await Promise.all(Array.from({ length: CONCURRENCY }, worker));
+  const argv = process.argv.slice(2);
+  const expect = argv.find((arg) => arg.startsWith("--expect="));
+  if (expect !== undefined) {
+    const value = expect.slice("--expect=".length);
+    if (!/^\d+$/u.test(value)) {
+      throw new Error(`--expect needs a whole number, not "${value}".`);
+    }
+    expectSelected = Number(value);
+  }
+  const [trialsArg, concurrencyArg, ...selectors] = argv.filter(
+    (arg) => arg !== expect
+  );
+  trials = parseCount("trials", trialsArg, 3);
+  concurrency = parseCount("concurrency", concurrencyArg, 6);
+  selection = parseSelection(
+    selectors,
+    EVAL_QUESTIONS.map((question) => question.id)
+  );
+} catch (error) {
+  console.error(error instanceof Error ? error.message : error);
+  process.exit(2);
+}
+
+const bridge = createBridgeModel({ input: process.stdin, send });
+const backend = await startEvalBackend({ masterRules: "record" });
+try {
+  const finished = await recordRun({
+    backend,
+    concurrency,
+    emit: (message) => {
+      send(message);
+      if (
+        message.type === "selected" &&
+        expectSelected !== undefined &&
+        message.keys.length !== expectSelected
+      ) {
+        console.error(
+          `The run selected ${message.keys.length} trials, expected ${expectSelected}: no trial is recorded.`
+        );
+      }
+    },
+    ...(expectSelected === undefined ? {} : { expectSelected }),
+    files: { masterRules: MASTER_RULES, recording: RECORDING },
+    // stdout carries the protocol and has one writer; the turn log goes to stderr.
+    log: (entry) => {
+      console.error(JSON.stringify(entry));
+    },
+    model: bridge.model,
+    note: NOTE,
+    questions: EVAL_QUESTIONS,
+    selection,
+    trials,
+  });
+  process.exitCode =
+    Object.keys(finished.failed).length === 0 &&
+    finished.notStarted.length === 0
+      ? 0
+      : 1;
 } finally {
   await backend.close();
-  lines.close();
+  bridge.close();
 }
-// With question ids, the new trials replace those questions' trials in the existing recording.
-if (ids.length > 0 && existsSync(OUTPUT)) {
-  const previous = JSON.parse(readFileSync(OUTPUT, "utf8")) as {
-    trials: Recorded[];
-  };
-  results.push(
-    ...previous.trials.filter((trial) => !ids.includes(trial.question))
-  );
-}
-const order = new Map(
-  EVAL_QUESTIONS.map((question, index) => [question.id, index])
-);
-results.sort(
-  (left, right) =>
-    (order.get(left.question) ?? 0) - (order.get(right.question) ?? 0) ||
-    left.trial - right.trial
-);
-writeFileSync(
-  OUTPUT,
-  `${JSON.stringify(
-    {
-      model: modelName,
-      note: "Synthetic data only (docs/vertex-rebuild/agent-semantic-layer/fixture.sql and tests/integration/semantic-layer/fixtures.ts). Recorded with the OMP completion model through the real Plan-mode assistant turn.",
-      recordedAt: new Date().toISOString(),
-      schemaVersion: 1,
-      trials: results,
-    },
-    null,
-    2
-  )}\n`
-);
-process.stdout.write(
-  `@@EVAL ${JSON.stringify({ count: results.length, type: "finished" })}\n`
-);
-process.exit(0);
+process.exit();

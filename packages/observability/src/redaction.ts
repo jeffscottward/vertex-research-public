@@ -42,14 +42,18 @@ const MAX_FREEZE_NODES = 2048;
 const SENSITIVE_KEYS = new Set([
   "authorization",
   "body",
+  "cfconnectingip",
+  "clientip",
   "cookie",
   "dob",
   "email",
   "emailbody",
   "emailhtml",
   "emailtext",
+  "forwarded",
   "headers",
   "hmackey",
+  "ip",
   "password",
   "passwd",
   "passcode",
@@ -58,10 +62,13 @@ const SENSITIVE_KEYS = new Set([
   "privatekey",
   "prompt",
   "completion",
+  "remoteip",
   "requestbody",
   "responsebody",
   "reseturl",
   "setcookie",
+  "xforwardedfor",
+  "xrealip",
 ]);
 
 const SAFE_SENSITIVE_FIELD_NAMES = new Set([
@@ -181,20 +188,17 @@ const isBasicCredential = (token: string): boolean => {
 
 const AUTH_URL_HINT = /reset-password|verify-email/i;
 const URL_RUN = /[^\s"'<>]+/g;
-const URL_SCHEME = /https?:\/\//gi;
+const URL_SCHEME = /https?:\/\//i;
 const AUTH_API_PREFIX = "/api/auth";
-const VERIFY_EMAIL_PATH = "/verify-email";
 const AUTH_PATH_MARKER =
   /\/(?:reset-password|verify-email)(?=\/[^/?#\s<>"'])/gi;
 const AUTH_PATH_TOKEN = /[^/?#\s<>"']+/y;
-const AUTH_QUERY_MARKER = /\/(?:reset-password|verify-email)(?=[?&])/gi;
+// A query or fragment token may also follow a path segment ("/verify-email/T1?token=...").
+const AUTH_QUERY_MARKER = /\/(?:reset-password|verify-email)(?=[/?&#])/gi;
 const AUTH_QUERY_TOKEN = /\btoken(?:=|%3D)(?=[^&#\s"'<>])/gi;
 const AUTH_QUERY_VALUE = /[^&#\s"'<>]+/y;
 
 type Span = Readonly<{ end: number; start: number }>;
-// `start`: where the URL or /api/auth path that carries the secret begins; `from`: where the
-// secret begins.
-type Cut = Readonly<{ from: number; start: number }>;
 
 const spansOf = (pattern: RegExp, text: string): Span[] =>
   Array.from(text.matchAll(pattern), (match) => ({
@@ -206,99 +210,65 @@ const followsApiAuth = (run: string, at: number): boolean =>
   at >= AUTH_API_PREFIX.length &&
   run.slice(at - AUTH_API_PREFIX.length, at).toLowerCase() === AUTH_API_PREFIX;
 
-// Replaces secrets in one run (text without white space, quotes or angle brackets), left to
-// right. `direct` are the secrets of /api/auth paths, in order. `last` is the secret of the last
-// marker in the run: an http(s) URL reaches up to that marker, so it is the one secret a URL
-// yields (`start` is the marker there). `secret` matches a secret at its first character.
+// Whether a marker in `run` belongs to an auth link: it follows "/api/auth", or an http(s) URL
+// starts before it (with at least one character between "://" and the marker). A run has no
+// white space, so a URL reaches from its scheme to every later marker of the run.
+const isAuthMarkerIn = (run: string): ((marker: Span) => boolean) => {
+  const scheme = URL_SCHEME.exec(run);
+  const schemeEnd =
+    scheme === null
+      ? Number.POSITIVE_INFINITY
+      : scheme.index + scheme[0].length;
+  return (marker) =>
+    schemeEnd < marker.start || followsApiAuth(run, marker.start);
+};
+
+// Replaces the secret at each of `starts` (ascending) in one run (text without white space,
+// quotes or angle brackets), left to right. `secret` matches a secret at its first character. A
+// start inside a secret already replaced is skipped, so each character is scanned once.
 const cutSecrets = (
   run: string,
-  direct: readonly Cut[],
-  last: Cut | undefined,
+  starts: readonly number[],
   secret: RegExp
 ): string => {
-  const schemes = spansOf(URL_SCHEME, run);
   let out = "";
   let copied = 0;
-  let nextDirect = 0;
-  let nextScheme = 0;
-  for (;;) {
-    while ((direct[nextDirect]?.start ?? copied) < copied) nextDirect += 1;
-    while ((schemes[nextScheme]?.start ?? copied) < copied) nextScheme += 1;
-    const scheme = schemes[nextScheme];
-    // A URL needs at least one character between "://" and the marker.
-    const urlStart =
-      last !== undefined && scheme !== undefined && scheme.end < last.start
-        ? scheme.start
-        : Number.POSITIVE_INFINITY;
-    const directCut = direct[nextDirect];
-    const cut =
-      directCut !== undefined && directCut.start < urlStart ? directCut : last;
-    if (
-      cut === undefined ||
-      (cut === last && urlStart === Number.POSITIVE_INFINITY)
-    )
-      break;
-    secret.lastIndex = cut.from;
+  for (const from of starts) {
+    if (from < copied) continue;
+    secret.lastIndex = from;
     secret.exec(run);
-    out += `${run.slice(copied, cut.from)}${REDACTED}`;
+    out += `${run.slice(copied, from)}${REDACTED}`;
     // A secret has at least one character (the marker and token patterns look ahead for it). If
     // `secret` ever missed, one character is still cut: the scan moves on and nothing is kept.
-    copied = Math.max(secret.lastIndex, cut.from + 1);
-    if (cut === last) break;
+    copied = Math.max(secret.lastIndex, from + 1);
   }
   return copied === 0 ? run : out + run.slice(copied);
 };
 
-// ".../reset-password/<token>" and ".../verify-email/<token>": the path segment after the marker.
-const scrubAuthPathTokens = (run: string): string => {
-  const markers = spansOf(AUTH_PATH_MARKER, run);
-  const lastMarker = markers.at(-1);
-  if (lastMarker === undefined) return run;
-  return cutSecrets(
+// ".../reset-password/<token>" and ".../verify-email/<token>": the path segment after each auth
+// marker of the run.
+const scrubAuthPathTokens = (run: string): string =>
+  cutSecrets(
     run,
-    markers
-      .filter((marker) => followsApiAuth(run, marker.start))
-      .map((marker) => ({
-        from: marker.end + 1,
-        start: marker.start - AUTH_API_PREFIX.length,
-      })),
-    { from: lastMarker.end + 1, start: lastMarker.start },
+    spansOf(AUTH_PATH_MARKER, run)
+      .filter(isAuthMarkerIn(run))
+      .map((marker) => marker.end + 1),
     AUTH_PATH_TOKEN
   );
-};
 
-// ".../verify-email?...token=<value>" and ".../reset-password?...token=<value>": the first token
-// value in the query after the marker. A "#" ends the query; a marker with no token value before
-// the next "#" yields nothing. /api/auth carries a query token only on verify-email.
+// ".../verify-email?...token=<value>" and ".../reset-password?...token=<value>": every token
+// value after the first auth query marker of the run, also in a fragment ("#...") or in a later
+// URL of the same run.
 const scrubAuthQueryTokens = (run: string): string => {
-  const tokens = spansOf(AUTH_QUERY_TOKEN, run);
-  if (tokens.length === 0) return run;
-  const direct: Cut[] = [];
-  let last: Cut | undefined;
-  let nextToken = 0;
-  let hash = -1;
-  for (const marker of spansOf(AUTH_QUERY_MARKER, run)) {
-    while ((tokens[nextToken]?.start ?? marker.end) < marker.end)
-      nextToken += 1;
-    const token = tokens[nextToken];
-    if (token === undefined) break;
-    if (hash < marker.end) {
-      const found = run.indexOf("#", marker.end);
-      hash = found === -1 ? Number.POSITIVE_INFINITY : found;
-    }
-    if (hash < token.start) continue;
-    last = { from: token.end, start: marker.start };
-    if (
-      followsApiAuth(run, marker.start) &&
-      run.slice(marker.start, marker.end).toLowerCase() === VERIFY_EMAIL_PATH
-    ) {
-      direct.push({
-        from: token.end,
-        start: marker.start - AUTH_API_PREFIX.length,
-      });
-    }
-  }
-  return cutSecrets(run, direct, last, AUTH_QUERY_VALUE);
+  const marker = spansOf(AUTH_QUERY_MARKER, run).find(isAuthMarkerIn(run));
+  if (marker === undefined) return run;
+  return cutSecrets(
+    run,
+    spansOf(AUTH_QUERY_TOKEN, run)
+      .filter((token) => token.start >= marker.end)
+      .map((token) => token.end),
+    AUTH_QUERY_VALUE
+  );
 };
 
 const scrubAuthUrls = (input: string): string =>
@@ -421,8 +391,83 @@ const scrubEmails = (input: string): string => {
 const JWT =
   /(?<![A-Za-z0-9_-])(?=((?:[A-Za-z0-9_-]*?-)??)eyJ[A-Za-z0-9_-])\1eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g;
 
+// A Set-Cookie header in any spelling of its label (set-cookie, Set_Cookie, setcookie). The whole
+// value is replaced: a quoted value up to its closing quote, any other value up to the line end.
+const SET_COOKIE_HEADER =
+  /(?<![A-Za-z0-9])(set[_.-]?cookie)(["']?[ \t]*[:=][ \t]*)("[^"\r\n]*"|'[^'\r\n]*'|[^\r\n]+)/gi;
+
+// A client address header in free text: x-forwarded-for, x-real-ip, cf-connecting-ip or forwarded
+// ("_", "." or no separator inside the name too), then a colon. An address header holds a list,
+// so the value is replaced up to the line end, as for Set-Cookie. "forwarded" is also an ordinary
+// word, so it counts only with a value of that header (RFC 7239): one that starts with for=, by=,
+// host= or proto=. The key=value and JSON-style forms of these names, and of ip, client-ip and
+// remote-ip, are fields with one value (the field alternation in scrubString), so the fields
+// after them on a log line stay.
+const CLIENT_ADDRESS_HEADER =
+  /(?<![A-Za-z0-9_.-])(x[_.-]?forwarded[_.-]?for|x[_.-]?real[_.-]?ip|cf[_.-]?connecting[_.-]?ip|forwarded(?=[ \t]*:[ \t]*(?:for|by|host|proto)=))([ \t]*:[ \t]*)([^\r\n]+)/gi;
+
+// Provider API keys. Each pattern starts at the start of its run of key characters and names one
+// key shape, so an ordinary identifier or slug that only begins like a prefix stays as it is.
+// - OpenRouter: "sk-or-v1-" and exactly 64 hex characters.
+// - Resend: "re_", exactly 8 letters or digits, "_", exactly 24 letters or digits, with at least
+//   one digit in those two parts.
+// - Groq and PostHog: "gsk_" or "phc_" and 32 or more letters or digits with at least two digits
+//   and one upper-case letter.
+const PROVIDER_API_KEY_SHAPES: readonly RegExp[] = [
+  /(?<![A-Za-z0-9_-])sk-or-v1-[0-9A-Fa-f]{64}(?![A-Za-z0-9_-])/g,
+  /(?<![A-Za-z0-9_-])re_(?=[A-Za-z_]{0,32}\d)[A-Za-z0-9]{8}_[A-Za-z0-9]{24}(?![A-Za-z0-9_-])/g,
+  /(?<![A-Za-z0-9_-])(?:gsk|phc)_(?=(?:[A-Za-z]*\d){2})(?=[a-z0-9]*[A-Z])[A-Za-z0-9]{32,}/g,
+];
+
+// "sk-" keys, also behind "sk-proj-" or "sk-ant-apiNN-". The body holds at least two digits and
+// one upper-case letter within its first run of 32 or more characters.
+// - UNBROKEN: that run is letters, digits and "_" only. This is the shape that counts as a
+//   credential (containsCredential).
+// - ANY: the run may hold "-" too, as the keys of some providers do. Scrubbing uses this shape,
+//   so every text of the first shape is of this one too, and the whole key is replaced.
+const SK_API_KEY_UNBROKEN =
+  /(?<![A-Za-z0-9_-])sk-(?:proj-|ant-api\d\d-)?(?=(?:[A-Za-z_]*\d){2})(?=[a-z0-9_]*[A-Z])[A-Za-z0-9_]{32,}/g;
+const SK_API_KEY_ANY =
+  /(?<![A-Za-z0-9_-])sk-(?:proj-|ant-api\d\d-)?(?=(?:[A-Za-z_-]*\d){2})(?=[a-z0-9_-]*[A-Z])[A-Za-z0-9_-]{32,}/g;
+
+const scrubProviderApiKeys = (input: string): string =>
+  [...PROVIDER_API_KEY_SHAPES, SK_API_KEY_ANY].reduce(
+    (text, pattern) => text.replace(pattern, REDACTED),
+    input
+  );
+
+const hasProviderApiKey = (input: string): boolean =>
+  [...PROVIDER_API_KEY_SHAPES, SK_API_KEY_UNBROKEN].some(
+    (pattern) => input.search(pattern) !== -1
+  );
+
+// An IBKR account identifier as a whole word: U, DU, F or DF and 6 to 9 digits. Its marker is the
+// one that the logger's account pass writes (logger.ts#REDACTED_ACCOUNT; redaction.test.ts
+// compares the two), so a log line shows the same marker whichever pass replaced the id.
+// Accepted trade-off: a word of this shape in free text is replaced even when it is not an account id.
+const IBKR_ACCOUNT_ID = /\b(?:DU|DF|U|F)\d{6,9}\b/g;
+const REDACTED_ACCOUNT_ID = "[REDACTED_ACCOUNT]" as const;
+
+// A tailnet host name: the run of host labels that ends in ".ts.net". The match starts at the
+// start of its run of host characters, so each run is scanned once.
+const TAILNET_HOST =
+  /(?<![A-Za-z0-9.-])[A-Za-z0-9.-]*[A-Za-z0-9-]\.ts\.net(?![A-Za-z0-9-])/gi;
+
+// Replaces the whole value of a header-like field and keeps its label, separator and quotes.
+const redactFieldValue = (
+  _match: string,
+  label: string,
+  separator: string,
+  value: string
+): string => {
+  const quote = value.startsWith('"') || value.startsWith("'") ? value[0] : "";
+  return `${label}${separator}${quote}${REDACTED}${quote}`;
+};
+
 const scrubString = (input: string): string => {
   const credentials = input
+    .replace(SET_COOKIE_HEADER, redactFieldValue)
+    .replace(CLIENT_ADDRESS_HEADER, redactFieldValue)
     .replace(
       /(?<![A-Za-z0-9])(authorization)(["']?\s*[:=]\s*)("(?:Basic|Bearer)\s[^"]*"|'(?:Basic|Bearer)\s[^']*'|(?:Basic|Bearer)\s+[^\s,;]+)/gi,
       (_match, label: string, separator: string, value: string) => {
@@ -439,7 +484,7 @@ const scrubString = (input: string): string => {
     );
   const fields = scrubAuthUrls(credentials)
     .replace(
-      /(?<![A-Za-z0-9_.-])(?=(?:[A-Za-z0-9_.-]{0,127}(?:token|secret|api[_.-]?key|access[_.-]?key|hmac[_.-]?key|password|passwd|passcode|passphrase|private[_.-]?key|address|birthdate|dateofbirth|postalcode|zipcode|providerpayload|providerrequest|providerresponse)[A-Za-z0-9_.-]*|authorization|body|cookie|dob|email(?:body|html|text)?|headers|phone|prompt|completion|requestbody|responsebody|reseturl|setcookie)["']?\s*[:=])([A-Za-z0-9_.-]{1,128})(["']?\s*[:=]\s*)("[^"]*"|'[^']*'|[^\s,;&]+)/gi,
+      /(?<![A-Za-z0-9_.-])(?=(?:[A-Za-z0-9_.-]{0,127}(?:token|secret|api[_.-]?key|access[_.-]?key|hmac[_.-]?key|password|passwd|passcode|passphrase|private[_.-]?key|address|birthdate|dateofbirth|postalcode|zipcode|providerpayload|providerrequest|providerresponse)[A-Za-z0-9_.-]*|authorization|body|cookie|dob|email(?:body|html|text)?|headers|phone|prompt|completion|requestbody|responsebody|reseturl|setcookie|ip|client[_.-]?ip|remote[_.-]?ip|x[_.-]?forwarded[_.-]?for|x[_.-]?real[_.-]?ip|cf[_.-]?connecting[_.-]?ip|forwarded(?=["']?\s*=|["']\s*:))["']?\s*[:=])([A-Za-z0-9_.-]{1,128})(["']?\s*[:=]\s*)("[^"]*"|'[^']*'|[^\s,;&]+)/gi,
       (_match: string, label: string, separator: string, value: string) => {
         const quote =
           value.startsWith('"') || value.startsWith("'") ? value[0] : "";
@@ -454,22 +499,28 @@ const scrubString = (input: string): string => {
         return `${label}${separator}${quote}${REDACTED}${quote}`;
       }
     );
-  return scrubEmails(scrubPrivateKeys(scrubUrlUserinfo(fields))).replace(
-    JWT,
-    `$1${REDACTED}`
-  );
+  return scrubProviderApiKeys(
+    scrubEmails(scrubPrivateKeys(scrubUrlUserinfo(fields))).replace(
+      JWT,
+      `$1${REDACTED}`
+    )
+  )
+    .replace(IBKR_ACCOUNT_ID, REDACTED_ACCOUNT_ID)
+    .replace(TAILNET_HOST, REDACTED);
 };
 
 // Free text (for example model output stored by a feature) with every detected secret or personal
 // value replaced by [REDACTED]. Same detectors as log redaction; no length limit is applied here.
 export const scrubSecretText = (input: string): string => scrubString(input);
 
-// High-precision credentials only: a PEM private key block, a Bearer or Basic credential, or a URL
-// with user:password. Text with one of these is refused rather than stored scrubbed.
+// High-precision credentials only: a PEM private key block, a Bearer or Basic credential, a URL
+// with user:password, or a provider API key in one of the exact shapes above. Text with one of
+// these is refused rather than stored scrubbed.
 export const containsCredential = (input: string): boolean =>
   /-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----/u.test(input) ||
   /\bBearer\s+[A-Za-z0-9._~+/=-]{8,}/iu.test(input) ||
   hasUrlUserinfo(input) ||
+  hasProviderApiKey(input) ||
   [
     ...input.matchAll(
       /\bBasic\s+([A-Za-z0-9+/_-]+={0,2})(?![A-Za-z0-9+/_=-])/giu

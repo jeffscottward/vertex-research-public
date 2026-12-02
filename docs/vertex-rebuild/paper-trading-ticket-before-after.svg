@@ -1,0 +1,672 @@
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  viewBox="0 0 1120 560"
+  width="1120"
+  height="560"
+  role="img"
+  aria-label="Before and after architecture for Vertex P7 isolated paper trading ticket and bar-replay trading"
+>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b0f17" />
+      <stop offset="100%" stop-color="#111827" />
+    </linearGradient>
+    <marker
+      id="arrowGold"
+      viewBox="0 0 10 10"
+      refX="8"
+      refY="5"
+      markerWidth="7"
+      markerHeight="7"
+      orient="auto-start-reverse"
+    >
+      <path d="M0,1 L9,5 L0,9 z" fill="#eab308" />
+    </marker>
+    <marker
+      id="arrowGreen"
+      viewBox="0 0 10 10"
+      refX="8"
+      refY="5"
+      markerWidth="7"
+      markerHeight="7"
+      orient="auto-start-reverse"
+    >
+      <path d="M0,1 L9,5 L0,9 z" fill="#22c55e" />
+    </marker>
+    <marker
+      id="arrowRed"
+      viewBox="0 0 10 10"
+      refX="8"
+      refY="5"
+      markerWidth="7"
+      markerHeight="7"
+      orient="auto-start-reverse"
+    >
+      <path d="M0,1 L9,5 L0,9 z" fill="#ef4444" />
+    </marker>
+    <marker
+      id="arrowSlate"
+      viewBox="0 0 10 10"
+      refX="8"
+      refY="5"
+      markerWidth="7"
+      markerHeight="7"
+      orient="auto-start-reverse"
+    >
+      <path d="M0,1 L9,5 L0,9 z" fill="#64748b" />
+    </marker>
+  </defs>
+
+  <rect width="1120" height="560" fill="url(#bg)" rx="16" />
+
+  <!-- Title -->
+  <text
+    x="36"
+    y="42"
+    fill="#f8fafc"
+    font-family="system-ui, -apple-system, sans-serif"
+    font-size="22"
+    font-weight="700"
+  >
+    LuxAlgo P7 · Isolated Paper Trading Ticket &amp; Replay Trading
+  </text>
+  <text
+    x="36"
+    y="64"
+    fill="#94a3b8"
+    font-family="system-ui, -apple-system, sans-serif"
+    font-size="13"
+  >
+    Strict paper identity · Postgres + oRPC ledger · Defined-risk options rules
+    · Zero live IBKR bridge coupling
+  </text>
+
+  <!-- BEFORE Panel -->
+  <rect
+    x="32"
+    y="88"
+    width="440"
+    height="440"
+    rx="12"
+    fill="#131a26"
+    stroke="#334155"
+    stroke-width="1.5"
+  />
+  <rect x="48" y="104" width="84" height="24" rx="6" fill="#334155" />
+  <text
+    x="90"
+    y="121"
+    text-anchor="middle"
+    fill="#cbd5e1"
+    font-family="system-ui, sans-serif"
+    font-size="12"
+    font-weight="700"
+  >
+    BEFORE
+  </text>
+
+  <!-- Before: Charts page -->
+  <g transform="translate(56, 152)">
+    <rect width="392" height="104" rx="10" fill="#1e293b" stroke="#475569" />
+    <!-- Candlestick pictogram -->
+    <line x1="28" y1="26" x2="28" y2="74" stroke="#64748b" stroke-width="2" />
+    <rect x="22" y="38" width="12" height="24" fill="#22c55e" rx="2" />
+    <line x1="48" y1="30" x2="48" y2="78" stroke="#64748b" stroke-width="2" />
+    <rect x="42" y="42" width="12" height="22" fill="#ef4444" rx="2" />
+    <line x1="68" y1="20" x2="68" y2="66" stroke="#64748b" stroke-width="2" />
+    <rect x="62" y="30" width="12" height="24" fill="#22c55e" rx="2" />
+    <text
+      x="94"
+      y="38"
+      fill="#f1f5f9"
+      font-family="system-ui, sans-serif"
+      font-size="15"
+      font-weight="600"
+    >
+      /charts · Bar Replay
+    </text>
+    <text
+      x="94"
+      y="58"
+      fill="#94a3b8"
+      font-family="system-ui, sans-serif"
+      font-size="12"
+    >
+      Play / Step / Seek bars only
+    </text>
+    <rect
+      x="94"
+      y="68"
+      width="142"
+      height="22"
+      rx="4"
+      fill="#3f1d2e"
+      stroke="#be123c"
+      stroke-width="1"
+    />
+    <text
+      x="165"
+      y="83"
+      text-anchor="middle"
+      fill="#fda4af"
+      font-family="system-ui, sans-serif"
+      font-size="11"
+    >
+      No Trade (Paper) ticket
+    </text>
+    <rect
+      x="244"
+      y="68"
+      width="132"
+      height="22"
+      rx="4"
+      fill="#3f1d2e"
+      stroke="#be123c"
+      stroke-width="1"
+    />
+    <text
+      x="310"
+      y="83"
+      text-anchor="middle"
+      fill="#fda4af"
+      font-family="system-ui, sans-serif"
+      font-size="11"
+    >
+      No replay trading
+    </text>
+  </g>
+
+  <!-- Before: Portfolio > Vertex Orders -->
+  <g transform="translate(56, 286)">
+    <rect width="392" height="106" rx="10" fill="#1e293b" stroke="#475569" />
+    <!-- Warning shield icon -->
+    <path
+      d="M44 26 L66 36 L66 56 C66 68 56 76 44 82 C32 76 22 68 22 56 L22 36 Z"
+      fill="#422006"
+      stroke="#eab308"
+      stroke-width="2"
+    />
+    <text
+      x="44"
+      y="60"
+      text-anchor="middle"
+      fill="#eab308"
+      font-family="system-ui, sans-serif"
+      font-size="18"
+      font-weight="700"
+    >
+      !
+    </text>
+    <text
+      x="86"
+      y="38"
+      fill="#f1f5f9"
+      font-family="system-ui, sans-serif"
+      font-size="15"
+      font-weight="600"
+    >
+      /portfolio · Vertex orders
+    </text>
+    <text
+      x="86"
+      y="58"
+      fill="#94a3b8"
+      font-family="system-ui, sans-serif"
+      font-size="12"
+    >
+      Live IBKR bridge path (in-memory mock only when off)
+    </text>
+    <text
+      x="86"
+      y="78"
+      fill="#cbd5e1"
+      font-family="system-ui, sans-serif"
+      font-size="11"
+    >
+      No persistent paper account · Resets on restart
+    </text>
+  </g>
+
+  <!-- Arrow from Before Orders to IBKR -->
+  <line
+    x1="252"
+    y1="392"
+    x2="252"
+    y2="432"
+    stroke="#64748b"
+    stroke-width="2"
+    marker-end="url(#arrowSlate)"
+  />
+  <g transform="translate(116, 440)">
+    <rect width="272" height="58" rx="8" fill="#0f172a" stroke="#475569" />
+    <text
+      x="136"
+      y="25"
+      text-anchor="middle"
+      fill="#94a3b8"
+      font-family="system-ui, sans-serif"
+      font-size="12"
+      font-weight="600"
+    >
+      Mock in-memory / Live IBKR Bridge
+    </text>
+    <text
+      x="136"
+      y="44"
+      text-anchor="middle"
+      fill="#64748b"
+      font-family="system-ui, sans-serif"
+      font-size="11"
+    >
+      Shared surface · No dedicated paper ledger
+    </text>
+  </g>
+
+  <!-- Center transition arrow -->
+  <line
+    x1="482"
+    y1="308"
+    x2="526"
+    y2="308"
+    stroke="#eab308"
+    stroke-width="3"
+    marker-end="url(#arrowGold)"
+  />
+
+  <!-- AFTER Panel -->
+  <rect
+    x="538"
+    y="88"
+    width="550"
+    height="440"
+    rx="12"
+    fill="#131a26"
+    stroke="#eab308"
+    stroke-width="1.5"
+  />
+  <rect x="554" y="104" width="84" height="24" rx="6" fill="#eab308" />
+  <text
+    x="596"
+    y="121"
+    text-anchor="middle"
+    fill="#0b0f17"
+    font-family="system-ui, sans-serif"
+    font-size="12"
+    font-weight="700"
+  >
+    AFTER
+  </text>
+
+  <!-- After: Charts + Replay Trading -->
+  <g transform="translate(560, 146)">
+    <rect
+      width="248"
+      height="122"
+      rx="10"
+      fill="#1e293b"
+      stroke="#22c55e"
+      stroke-width="1.5"
+    />
+    <!-- Mini chart + markers -->
+    <polyline
+      points="18,62 38,52 58,58 80,36 102,42 126,24"
+      fill="none"
+      stroke="#38bdf8"
+      stroke-width="2.5"
+    />
+    <polygon points="58,64 52,74 64,74" fill="#22c55e" />
+    <polygon points="102,34 96,24 108,24" fill="#eab308" />
+    <text
+      x="142"
+      y="34"
+      fill="#f8fafc"
+      font-family="system-ui, sans-serif"
+      font-size="13"
+      font-weight="700"
+    >
+      /charts
+    </text>
+    <text
+      x="142"
+      y="52"
+      fill="#86efac"
+      font-family="system-ui, sans-serif"
+      font-size="11"
+    >
+      Trade (Paper)
+    </text>
+    <text
+      x="142"
+      y="68"
+      fill="#86efac"
+      font-family="system-ui, sans-serif"
+      font-size="11"
+    >
+      Replay Trading
+    </text>
+    <text
+      x="16"
+      y="96"
+      fill="#cbd5e1"
+      font-family="system-ui, sans-serif"
+      font-size="11"
+    >
+      Modeled BS option marks
+    </text>
+    <text
+      x="16"
+      y="112"
+      fill="#94a3b8"
+      font-family="system-ui, sans-serif"
+      font-size="10"
+    >
+      Entry/Exit chart markers · 2% gate
+    </text>
+  </g>
+
+  <!-- After: Portfolio Paper Orders Tab -->
+  <g transform="translate(824, 146)">
+    <rect
+      width="244"
+      height="122"
+      rx="10"
+      fill="#1e293b"
+      stroke="#22c55e"
+      stroke-width="1.5"
+    />
+    <!-- Ticket icon -->
+    <rect
+      x="16"
+      y="20"
+      width="44"
+      height="52"
+      rx="6"
+      fill="#052e16"
+      stroke="#22c55e"
+      stroke-width="1.5"
+    />
+    <line x1="24" y1="34" x2="52" y2="34" stroke="#86efac" stroke-width="2" />
+    <line x1="24" y1="46" x2="46" y2="46" stroke="#86efac" stroke-width="2" />
+    <line x1="24" y1="58" x2="42" y2="58" stroke="#eab308" stroke-width="2" />
+    <text
+      x="72"
+      y="34"
+      fill="#f8fafc"
+      font-family="system-ui, sans-serif"
+      font-size="13"
+      font-weight="700"
+    >
+      /portfolio
+    </text>
+    <text
+      x="72"
+      y="52"
+      fill="#86efac"
+      font-family="system-ui, sans-serif"
+      font-size="11"
+    >
+      Paper orders tab
+    </text>
+    <text
+      x="72"
+      y="68"
+      fill="#94a3b8"
+      font-family="system-ui, sans-serif"
+      font-size="11"
+    >
+      Single OPT + Verticals
+    </text>
+    <text
+      x="16"
+      y="96"
+      fill="#cbd5e1"
+      font-family="system-ui, sans-serif"
+      font-size="11"
+    >
+      Preview -&gt; HMAC Confirm -&gt; Fill
+    </text>
+    <text
+      x="16"
+      y="112"
+      fill="#94a3b8"
+      font-family="system-ui, sans-serif"
+      font-size="10"
+    >
+      Positions · Working · Fills · Reset
+    </text>
+  </g>
+
+  <!-- Arrows down to paperOrders oRPC -->
+  <line
+    x1="684"
+    y1="268"
+    x2="770"
+    y2="306"
+    stroke="#22c55e"
+    stroke-width="2"
+    marker-end="url(#arrowGreen)"
+  />
+  <line
+    x1="946"
+    y1="268"
+    x2="860"
+    y2="306"
+    stroke="#22c55e"
+    stroke-width="2"
+    marker-end="url(#arrowGreen)"
+  />
+
+  <!-- After: paperOrders oRPC + Rules -->
+  <g transform="translate(560, 312)">
+    <rect
+      width="346"
+      height="86"
+      rx="10"
+      fill="#0f291e"
+      stroke="#22c55e"
+      stroke-width="1.5"
+    />
+    <text
+      x="173"
+      y="26"
+      text-anchor="middle"
+      fill="#86efac"
+      font-family="system-ui, sans-serif"
+      font-size="14"
+      font-weight="700"
+    >
+      oRPC paperOrders.* (identity: "paper")
+    </text>
+    <text
+      x="173"
+      y="46"
+      text-anchor="middle"
+      fill="#cbd5e1"
+      font-family="system-ui, sans-serif"
+      font-size="11"
+    >
+      Reuses vertex-orders-rules + classifyStructure
+    </text>
+    <text
+      x="173"
+      y="64"
+      text-anchor="middle"
+      fill="#94a3b8"
+      font-family="system-ui, sans-serif"
+      font-size="11"
+    >
+      2% max-loss · 6%/2% caps · Options-only · paper: HMAC prefix
+    </text>
+  </g>
+
+  <!-- Hard Isolation Wall -->
+  <line
+    x1="922"
+    y1="306"
+    x2="922"
+    y2="512"
+    stroke="#ef4444"
+    stroke-width="3"
+    stroke-dasharray="8 6"
+  />
+  <rect
+    x="900"
+    y="346"
+    width="44"
+    height="22"
+    rx="4"
+    fill="#450a0a"
+    stroke="#ef4444"
+  />
+  <text
+    x="922"
+    y="361"
+    text-anchor="middle"
+    fill="#fca5a5"
+    font-family="system-ui, sans-serif"
+    font-size="10"
+    font-weight="700"
+  >
+    WALL
+  </text>
+
+  <!-- Untouched Live IBKR Box -->
+  <g transform="translate(940, 312)">
+    <rect
+      width="128"
+      height="194"
+      rx="10"
+      fill="#1c1917"
+      stroke="#ef4444"
+      stroke-width="1.5"
+    />
+    <!-- Lock icon -->
+    <rect
+      x="50"
+      y="42"
+      width="28"
+      height="22"
+      rx="4"
+      fill="#450a0a"
+      stroke="#ef4444"
+      stroke-width="1.8"
+    />
+    <path
+      d="M56 42 V34 A8 8 0 0 1 72 34 V42"
+      fill="none"
+      stroke="#ef4444"
+      stroke-width="1.8"
+    />
+    <text
+      x="64"
+      y="92"
+      text-anchor="middle"
+      fill="#fca5a5"
+      font-family="system-ui, sans-serif"
+      font-size="12"
+      font-weight="700"
+    >
+      Live IBKR
+    </text>
+    <text
+      x="64"
+      y="110"
+      text-anchor="middle"
+      fill="#fca5a5"
+      font-family="system-ui, sans-serif"
+      font-size="12"
+      font-weight="700"
+    >
+      Bridge
+    </text>
+    <text
+      x="64"
+      y="136"
+      text-anchor="middle"
+      fill="#a8a29e"
+      font-family="system-ui, sans-serif"
+      font-size="10"
+    >
+      vertexOrders
+    </text>
+    <text
+      x="64"
+      y="152"
+      text-anchor="middle"
+      fill="#a8a29e"
+      font-family="system-ui, sans-serif"
+      font-size="10"
+    >
+      nautilusArm
+    </text>
+    <text
+      x="64"
+      y="176"
+      text-anchor="middle"
+      fill="#ef4444"
+      font-family="system-ui, sans-serif"
+      font-size="10"
+      font-weight="700"
+    >
+      UNTOUCHED
+    </text>
+  </g>
+
+  <!-- Arrow from paperOrders to Postgres -->
+  <line
+    x1="733"
+    y1="398"
+    x2="733"
+    y2="430"
+    stroke="#22c55e"
+    stroke-width="2"
+    marker-end="url(#arrowGreen)"
+  />
+
+  <!-- After: Postgres Paper Ledger -->
+  <g transform="translate(560, 436)">
+    <rect
+      width="346"
+      height="70"
+      rx="10"
+      fill="#0f172a"
+      stroke="#38bdf8"
+      stroke-width="1.5"
+    />
+    <!-- Cylinder DB icon -->
+    <ellipse
+      cx="38"
+      cy="24"
+      rx="16"
+      ry="6"
+      fill="#0c4a6e"
+      stroke="#38bdf8"
+      stroke-width="1.5"
+    />
+    <path
+      d="M22 24 V46 A16 6 0 0 0 54 46 V24"
+      fill="#0c4a6e"
+      stroke="#38bdf8"
+      stroke-width="1.5"
+    />
+    <text
+      x="72"
+      y="29"
+      fill="#e0f2fe"
+      font-family="system-ui, sans-serif"
+      font-size="13"
+      font-weight="700"
+    >
+      PostgreSQL · vertex_paper_*
+    </text>
+    <text
+      x="72"
+      y="49"
+      fill="#94a3b8"
+      font-family="system-ui, sans-serif"
+      font-size="11"
+    >
+      CHECK (account_mode = 'paper') · No JSON files
+    </text>
+  </g>
+</svg>

@@ -6,6 +6,7 @@ import {
   type ResearchReportDatasetName,
   type ResearchReportDatasetOutput,
   type ResearchReportsListOutput,
+  type ResearchReportTechnicals,
 } from "@darkfactory/api";
 import {
   Button,
@@ -44,7 +45,13 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-
+import { PayoffLab } from "../../features/research-reports/payoff-lab.tsx";
+import type { CatalogFacts } from "../../features/research-reports/payoff-strategies.ts";
+import {
+  type TechnicalsRow,
+  type TechnicalsView,
+  toTechnicalsViewModel,
+} from "../../features/research-reports/technicals-view-model.ts";
 import {
   type CatalogGroupView,
   type CatalogSummaryView,
@@ -53,14 +60,14 @@ import {
   DATASET_TABS,
   type DatasetView,
   filterCatalogGroups,
-  RESEARCH_REPORTS_NOTICE,
   RESEARCH_REPORTS_PATH,
   toCatalogSummary,
   toCatalogViewModel,
   toDatasetViewModel,
 } from "../../features/research-reports/view-model.ts";
 import { TickerLink } from "../ticker-link.tsx";
-import { describePortfolioMonitorFailure } from "./portfolio-monitor-client.ts";
+import { describeApiFailure } from "./api-failure.ts";
+import { utcTime } from "./owner-market-notes-model.ts";
 
 // Research dossier pages (researchReports.*): the imported workspace catalog and one report's
 // datasets. Read-only and operator-only. Rows come from `bun run vertex:research-reports:import`.
@@ -71,6 +78,7 @@ export interface ResearchReportsGateway {
     dataset: ResearchReportDatasetName
   ) => Promise<ResearchReportDatasetOutput>;
   readonly list: () => Promise<ResearchReportsListOutput>;
+  readonly technicals: (reportId: string) => Promise<ResearchReportTechnicals>;
 }
 
 export const createBrowserResearchReportsGateway =
@@ -84,13 +92,16 @@ export const createBrowserResearchReportsGateway =
       dataset: (reportId: string, dataset: ResearchReportDatasetName) =>
         api().researchReports.dataset({ dataset, reportId }),
       list: () => api().researchReports.list({}),
+      technicals: (reportId: string) =>
+        api().researchReports.technicals({ reportId }),
     });
   };
 
 type Load<T> =
   | Readonly<{ type: "loading" }>
   | Readonly<{ type: "forbidden" }>
-  | Readonly<{ type: "error"; message: string }>
+  // code: the server's oRPC code. at: failure time (ISO).
+  | Readonly<{ type: "error"; message: string; code: string; at: string }>
   | Readonly<{ type: "ready"; data: T }>;
 
 /**
@@ -112,11 +123,16 @@ const useLoad = <T,>(read: () => Promise<T>, key: string) => {
       if (request === latest.current) setState({ data, type: "ready" });
     } catch (error) {
       if (request !== latest.current) return;
-      const failure = describePortfolioMonitorFailure(error);
+      const failure = describeApiFailure(error);
       setState(
         failure.kind === "forbidden"
           ? { type: "forbidden" }
-          : { message: `${failure.code}: ${failure.message}`, type: "error" }
+          : {
+              at: new Date().toISOString(),
+              code: failure.code,
+              message: `${failure.code}: ${failure.message}`,
+              type: "error",
+            }
       );
     }
   }, []);
@@ -158,7 +174,7 @@ const LoadGate = <T,>({
     return (
       <div className="min-h-40 space-y-3">
         <p className="text-sm" role="alert">
-          {label} unavailable. {state.message}
+          {label} did not load at {utcTime(state.at)}. {state.message}
         </p>
         <Button onClick={onRetry} variant="outline">
           <RotateCcw aria-hidden="true" className="size-4" />
@@ -189,13 +205,17 @@ const Breadcrumb = ({
 );
 
 /** Header chip for the catalog load: "Research only" once the dossiers are in. */
-const catalogStatus = (type: Load<unknown>["type"]): ReactNode => {
-  if (type === "loading")
+const catalogStatus = (state: Load<unknown>): ReactNode => {
+  if (state.type === "loading")
     return <StatusBadge status="neutral">Loading</StatusBadge>;
-  if (type === "forbidden")
+  if (state.type === "forbidden")
     return <StatusBadge status="warning">Operator only</StatusBadge>;
-  if (type === "error")
-    return <StatusBadge status="destructive">Unavailable</StatusBadge>;
+  if (state.type === "error")
+    return (
+      <StatusBadge status="destructive">
+        {`Load failed ${utcTime(state.at)} · ${state.code}`}
+      </StatusBadge>
+    );
   return <StatusBadge status="info">Research only</StatusBadge>;
 };
 
@@ -237,7 +257,11 @@ const CatalogKpis = ({ summary }: { readonly summary: CatalogSummaryView }) => (
       value={summary.research}
     />
     <KpiCard
-      hint="Newest source update"
+      hint={
+        summary.stale > 0
+          ? `Newest data date · ${summary.stale} stale`
+          : "Newest data date"
+      }
       icon={<CalendarClock />}
       label="Last updated"
       value={summary.lastUpdated}
@@ -263,7 +287,7 @@ const CatalogGroup = ({ group }: { readonly group: CatalogGroupView }) => (
             <TableHead scope="col">Type</TableHead>
             <TableHead scope="col">Company research</TableHead>
             <TableHead numeric scope="col">
-              Updated
+              Data date
             </TableHead>
           </TableRow>
         </TableHeader>
@@ -295,10 +319,19 @@ const CatalogGroup = ({ group }: { readonly group: CatalogGroupView }) => (
                 {report.research ? (
                   <StatusBadge status="success">Accepted</StatusBadge>
                 ) : (
-                  <span className="text-muted-foreground">—</span>
+                  <span className="text-muted-foreground">
+                    No accepted dossier
+                  </span>
                 )}
               </TableCell>
-              <TableCell numeric>{report.updated}</TableCell>
+              <TableCell numeric>
+                <span className="inline-flex flex-wrap items-center justify-end gap-2">
+                  <span>{report.updated}</span>
+                  {report.isStale ? (
+                    <StatusBadge status="warning">Stale</StatusBadge>
+                  ) : null}
+                </span>
+              </TableCell>
             </TableRow>
           ))}
         </TableBody>
@@ -392,8 +425,8 @@ export const ResearchReportsCatalog = ({
     <div className="space-y-6" data-research-reports-state={state.type}>
       <PageHeader
         breadcrumb={<Breadcrumb href="/research" label="Research" />}
-        description={`Imported research dossiers by group. ${RESEARCH_REPORTS_NOTICE}`}
-        status={catalogStatus(state.type)}
+        description="Imported research dossiers by group."
+        status={catalogStatus(state)}
         title="Research dossiers"
       />
       <LoadGate
@@ -479,7 +512,7 @@ const DatasetPanels = ({
                     {metric.value}
                   </TableCell>
                   <TableCell className="whitespace-normal text-muted-foreground">
-                    {metric.period ?? "—"}
+                    {metric.period ?? "No period recorded"}
                   </TableCell>
                 </TableRow>
               ))}
@@ -561,12 +594,255 @@ const DatasetPanels = ({
   </div>
 );
 
+const RowsTable = ({
+  label,
+  rows,
+}: {
+  readonly label: string;
+  readonly rows: readonly TechnicalsRow[];
+}) => (
+  <TableScroll label={label} minWidth="28rem">
+    <Table>
+      <TableCaption className="sr-only">{label}</TableCaption>
+      <TableHeader>
+        <TableRow>
+          <TableHead scope="col">Measure</TableHead>
+          <TableHead numeric scope="col">
+            Value
+          </TableHead>
+          <TableHead scope="col">Detail</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {rows.map((row) => (
+          <TableRow key={row.label}>
+            <TableHead
+              className="h-auto min-w-40 whitespace-normal font-normal"
+              scope="row"
+            >
+              {row.label}
+            </TableHead>
+            <TableCell className="whitespace-normal" numeric>
+              {row.value}
+            </TableCell>
+            <TableCell className="whitespace-normal text-muted-foreground">
+              {row.detail}
+            </TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
+  </TableScroll>
+);
+
+const TREND_STATUS = {
+  fail: { label: "Fail", status: "warning" },
+  missing: { label: "Not stored", status: "neutral" },
+  pass: { label: "Pass", status: "success" },
+} as const;
+
+const TechnicalsBody = ({ view }: { readonly view: TechnicalsView }) => (
+  <div className="space-y-6 text-sm" data-technicals="">
+    <Panel
+      description={
+        <>
+          {view.barsLine} Revision <code>{view.revision}</code>.
+        </>
+      }
+      flush
+      title="Indicators"
+    >
+      <p
+        className="flex flex-wrap items-center gap-2 px-4 py-3"
+        data-technicals-check={view.check.tone}
+      >
+        <StatusBadge status={view.check.tone}>Recompute check</StatusBadge>
+        <span>{view.check.text}</span>
+      </p>
+      <RowsTable label={view.indicatorsLabel} rows={view.indicators} />
+    </Panel>
+    <Panel title="Trend checks">
+      <ul aria-label="Trend checks" className="grid gap-2 sm:grid-cols-2">
+        {view.trendChecks.map((check) => (
+          <li className="flex min-h-11 items-center gap-2" key={check.label}>
+            <StatusBadge status={TREND_STATUS[check.status].status}>
+              {TREND_STATUS[check.status].label}
+            </StatusBadge>
+            <span>{check.label}</span>
+          </li>
+        ))}
+      </ul>
+    </Panel>
+    <Panel flush title="Weinstein stage">
+      {view.weinstein === null ? (
+        <p className="px-4 py-3 text-muted-foreground">
+          Not computed for this revision; the notes below give the reason.
+        </p>
+      ) : (
+        <>
+          <div className="flex flex-wrap items-center gap-2 px-4 py-3">
+            <p className="font-medium" data-technicals-stage="">
+              {view.weinstein.stage}
+            </p>
+            <StatusBadge
+              data-technicals-stage-stale={
+                view.weinstein.isStale ? "true" : "false"
+              }
+              status={view.weinstein.isStale ? "warning" : "success"}
+            >
+              {view.weinstein.isStale
+                ? "Stale"
+                : `As of ${view.weinstein.asOf}`}
+            </StatusBadge>
+          </div>
+          {view.weinstein.staleReason === null ? null : (
+            <p
+              className="px-4 pb-3 text-muted-foreground"
+              data-technicals-stage-stale-reason=""
+            >
+              {view.weinstein.staleReason}
+            </p>
+          )}
+          <RowsTable
+            label="Weinstein stage inputs"
+            rows={view.weinstein.rows}
+          />
+        </>
+      )}
+    </Panel>
+    <Panel flush title="Swing pivots">
+      {view.pivots === null ? (
+        <p className="px-4 py-3 text-muted-foreground">
+          Not computed for this revision; the notes below give the reason.
+        </p>
+      ) : (
+        <>
+          <RowsTable label="Nearest pivots" rows={view.pivots.rows} />
+          <details className="px-4 py-2">
+            <summary className="min-h-11 cursor-pointer content-center font-medium">
+              {view.pivots.listLabel}
+            </summary>
+            <ul className="space-y-1 pb-2">
+              {view.pivots.items.map((pivot) => (
+                <li key={`${pivot.kind}-${pivot.date}`}>
+                  {pivot.kind} {pivot.price} on {pivot.date}, confirmed{" "}
+                  {pivot.confirmedOn}
+                </li>
+              ))}
+            </ul>
+          </details>
+        </>
+      )}
+    </Panel>
+    <Panel
+      description={view.fibonacci?.heading}
+      flush
+      title="Fibonacci retracement"
+    >
+      {view.fibonacci === null ? (
+        <p className="px-4 py-3 text-muted-foreground">
+          Not computed for this revision; the notes below give the reason.
+        </p>
+      ) : (
+        <RowsTable
+          label="Fibonacci levels"
+          rows={view.fibonacci.rows.map((row) => ({
+            detail: row.mark,
+            label: row.ratio,
+            value: row.price,
+          }))}
+        />
+      )}
+    </Panel>
+    <Panel flush title="Volume profile">
+      {view.volumeProfile === null ? (
+        <p className="px-4 py-3 text-muted-foreground">
+          Not computed for this revision; the notes below give the reason.
+        </p>
+      ) : (
+        <>
+          <RowsTable label="Volume profile" rows={view.volumeProfile.rows} />
+          <details className="px-4 py-2">
+            <summary className="min-h-11 cursor-pointer content-center font-medium">
+              Volume by price ({view.volumeProfile.bins.length} bins, highest
+              price first)
+            </summary>
+            <ul className="space-y-0.5 pb-2" data-technicals-bins="">
+              {view.volumeProfile.bins.map((bin, index) => (
+                <li
+                  className="grid grid-cols-[minmax(0,10rem)_1fr] items-center gap-2 text-xs"
+                  // Bins are fixed by position (highest price first).
+                  key={index}
+                >
+                  <span className="tabular-nums">{bin.range}</span>
+                  <span className="flex items-center gap-2">
+                    <span
+                      aria-hidden="true"
+                      className={
+                        bin.mark === null
+                          ? "h-2 rounded-sm bg-muted-foreground/40"
+                          : "h-2 rounded-sm bg-primary"
+                      }
+                      style={{ width: `${bin.width}%` }}
+                    />
+                    <span className="text-muted-foreground tabular-nums">
+                      {bin.volume}
+                      {bin.mark === null ? null : ` · ${bin.mark}`}
+                    </span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </details>
+        </>
+      )}
+    </Panel>
+    <Panel title="Notes">
+      {view.warnings.length === 0 ? null : (
+        <ul
+          className="mb-3 list-disc space-y-1 pl-5"
+          data-technicals-warnings=""
+        >
+          {view.warnings.map((warning) => (
+            <li key={warning}>{warning}</li>
+          ))}
+        </ul>
+      )}
+      <p className="max-w-reading text-muted-foreground">{view.methodNote}</p>
+    </Panel>
+  </div>
+);
+
+/** The computed technicals of the report, with their own load state above the dataset panels. */
+const TechnicalsPanels = ({
+  gateway,
+  reportId,
+}: {
+  readonly gateway: ResearchReportsGateway;
+  readonly reportId: string;
+}) => {
+  const { load, state } = useLoad(
+    () => gateway.technicals(reportId),
+    `${reportId}/technicals`
+  );
+  return (
+    <div data-research-technicals-state={state.type}>
+      <LoadGate label="Technicals" onRetry={() => void load()} state={state}>
+        {(data) => <TechnicalsBody view={toTechnicalsViewModel(data)} />}
+      </LoadGate>
+    </div>
+  );
+};
+
 /** One tab: StickyTabs mounts only the open tab, so each opening reads its dataset afresh. */
 const DatasetTab = ({
+  catalog,
   dataset,
   gateway,
   reportId,
 }: {
+  /** Currency of the report from the catalog read; the payoff lab needs it. */
+  readonly catalog: CatalogFacts;
   readonly dataset: ResearchReportDatasetName;
   readonly gateway: ResearchReportsGateway;
   readonly reportId: string;
@@ -577,43 +853,96 @@ const DatasetTab = ({
   );
   const label = DATASET_LABELS[dataset];
   return (
-    <div data-research-report-state={state.type}>
-      <LoadGate
-        label={`${label} dataset`}
-        onRetry={() => void load()}
-        state={state}
-      >
-        {(data) => (
-          <DatasetPanels label={label} view={toDatasetViewModel(data)} />
-        )}
-      </LoadGate>
+    <div className="space-y-6">
+      {dataset === "technicals" ? (
+        <TechnicalsPanels gateway={gateway} reportId={reportId} />
+      ) : null}
+      <div data-research-report-state={state.type}>
+        <LoadGate
+          label={`${label} dataset`}
+          onRetry={() => void load()}
+          state={state}
+        >
+          {(data) => (
+            <div className="space-y-6">
+              <DatasetPanels label={label} view={toDatasetViewModel(data)} />
+              {dataset === "options-analysis" ? (
+                <PayoffLab
+                  catalog={catalog}
+                  data={data.data}
+                  key={data.dataRevision}
+                  reportId={reportId}
+                />
+              ) : null}
+            </div>
+          )}
+        </LoadGate>
+      </div>
     </div>
   );
 };
 
+type ReportCatalog = Readonly<{
+  /** The report's real ticker (a report id such as `brk-b` is not a symbol). */
+  symbol: string | undefined;
+  dataDate: string | null;
+  isStale: boolean;
+  facts: CatalogFacts;
+}>;
+
 /**
- * The report's real ticker from the catalog (a report id such as `brk-b` is not a symbol).
- * Undefined while loading, when the catalog read fails or when the report is not listed.
+ * What the dossier page needs from the catalog: the ticker, data date and freshness for the
+ * header, and the currency for the payoff lab. The symbol is undefined while loading, when the
+ * catalog read fails or when the report is not listed.
  */
-const useReportSymbol = (
+const useReportCatalog = (
   gateway: ResearchReportsGateway,
   reportId: string
-): string | undefined => {
+): ReportCatalog => {
   const [found, setFound] = useState<
-    Readonly<{ reportId: string; symbol: string | undefined }> | undefined
+    (ReportCatalog & Readonly<{ reportId: string }>) | undefined
   >(undefined);
   useEffect(() => {
+    // A late answer for an earlier report must not replace the state of the current one.
+    let current = true;
     gateway.list().then(
-      (catalog) =>
+      (catalog) => {
+        if (!current) return;
+        const report = catalog.reports.find((entry) => entry.id === reportId);
         setFound({
+          dataDate: report?.dataDate ?? null,
+          facts: {
+            currency: report?.currency ?? null,
+            status: "ready",
+          },
+          isStale: report?.freshness.isStale ?? false,
           reportId,
-          symbol: catalog.reports.find((report) => report.id === reportId)
-            ?.symbol,
-        }),
-      () => undefined
+          symbol: report?.symbol,
+        });
+      },
+      () => {
+        if (current)
+          setFound({
+            dataDate: null,
+            facts: { status: "failed" },
+            isStale: false,
+            reportId,
+            symbol: undefined,
+          });
+      }
     );
+    return () => {
+      current = false;
+    };
   }, [gateway, reportId]);
-  return found?.reportId === reportId ? found.symbol : undefined;
+  return found?.reportId === reportId
+    ? found
+    : {
+        dataDate: null,
+        facts: { status: "loading" },
+        isStale: false,
+        symbol: undefined,
+      };
 };
 
 export const ResearchReportDetail = ({
@@ -629,7 +958,10 @@ export const ResearchReportDetail = ({
   const [gateway] = useState(
     () => supplied ?? createBrowserResearchReportsGateway()
   );
-  const symbol = useReportSymbol(gateway, reportId);
+  const { dataDate, facts, isStale, symbol } = useReportCatalog(
+    gateway,
+    reportId
+  );
   return (
     <div className="space-y-6">
       <PageHeader
@@ -638,12 +970,24 @@ export const ResearchReportDetail = ({
         }
         description={
           <>
-            Imported research for{" "}
+            Research dossier for{" "}
             {symbol === undefined ? reportId : <TickerLink symbol={symbol} />},
-            one dataset per tab. {RESEARCH_REPORTS_NOTICE}
+            one dataset per tab.
           </>
         }
-        status={<StatusBadge status="info">Research only</StatusBadge>}
+        status={
+          <span className="inline-flex flex-wrap items-center gap-2">
+            <StatusBadge status="info">Research only</StatusBadge>
+            {dataDate === null ? null : (
+              <StatusBadge
+                data-research-report-data-date={dataDate}
+                status={isStale ? "warning" : "success"}
+              >
+                {isStale ? `Stale · ${dataDate}` : `Price data ${dataDate}`}
+              </StatusBadge>
+            )}
+          </span>
+        }
         title={`${reportId} dossier`}
       />
       <StickyTabs
@@ -652,6 +996,7 @@ export const ResearchReportDetail = ({
         tabs={DATASET_TABS.map((tab) => ({
           content: (
             <DatasetTab
+              catalog={facts}
               dataset={tab.id}
               gateway={gateway}
               reportId={reportId}
