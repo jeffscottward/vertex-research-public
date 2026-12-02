@@ -145,6 +145,10 @@ BEGIN
         USING ERRCODE = '23514', CONSTRAINT = 'sealed_holdout_immutable';
     END IF;
 
+    PERFORM pg_advisory_xact_lock(
+      hashtextextended('sealed_holdout:' || OLD.scope || ':' || OLD.scope_key, 0)
+    );
+
     IF NEW.result_backtest_id IS NOT NULL THEN
       IF NOT EXISTS (
         SELECT 1
@@ -191,16 +195,68 @@ CREATE FUNCTION backtest_results_guard_sealed_holdout() RETURNS trigger
 LANGUAGE plpgsql
 SET search_path = pg_catalog, public AS $$
 DECLARE
+  lock_key text;
   matched record;
+  old_protected boolean := false;
 BEGIN
-  -- Any backtest_results row bound to a sealed final holdout is immutable
-  -- (except paper_id -> NULL from research_papers ON DELETE SET NULL).
-  IF TG_OP = 'UPDATE' THEN
-    IF EXISTS (
+  -- Acquire advisory locks in strict deterministic order: strategy keys ASC, then task keys ASC.
+  -- Prevents deadlocks even when concurrent UPDATEs swap strategy_id or task_id.
+  FOR lock_key IN
+    SELECT DISTINCT key
+    FROM (
+      SELECT CASE WHEN TG_OP IN ('UPDATE', 'DELETE') THEN OLD.strategy_id ELSE NULL END AS key
+      UNION ALL
+      SELECT CASE WHEN TG_OP IN ('INSERT', 'UPDATE') THEN NEW.strategy_id ELSE NULL END AS key
+    ) s
+    WHERE key IS NOT NULL
+    ORDER BY key ASC
+  LOOP
+    PERFORM pg_advisory_xact_lock(
+      hashtextextended('sealed_holdout:strategy:' || lock_key, 0)
+    );
+  END LOOP;
+
+  FOR lock_key IN
+    SELECT DISTINCT key
+    FROM (
+      SELECT CASE WHEN TG_OP IN ('UPDATE', 'DELETE') THEN OLD.task_id ELSE NULL END AS key
+      UNION ALL
+      SELECT CASE WHEN TG_OP IN ('INSERT', 'UPDATE') THEN NEW.task_id ELSE NULL END AS key
+    ) t
+    WHERE key IS NOT NULL
+    ORDER BY key ASC
+  LOOP
+    PERFORM pg_advisory_xact_lock(
+      hashtextextended('sealed_holdout:task:' || lock_key, 0)
+    );
+  END LOOP;
+
+  -- Any backtest_results row bound to OR overlapping a sealed final holdout is immutable
+  -- and cannot be deleted (preventing resetting the one-shot NOT EXISTS check while consumed).
+  IF TG_OP IN ('UPDATE', 'DELETE') THEN
+    SELECT EXISTS (
       SELECT 1
-      FROM "public"."sealed_holdout_ledger"
-      WHERE result_backtest_id = OLD.id
-    ) THEN
+      FROM "public"."sealed_holdout_ledger" sh
+      WHERE sh.result_backtest_id = OLD.id
+         OR (
+           (
+             (OLD.strategy_id IS NOT NULL AND sh.scope = 'strategy' AND sh.scope_key = OLD.strategy_id)
+             OR (sh.scope = 'task' AND sh.scope_key = OLD.task_id)
+           )
+           AND OLD.period_start <= sh.holdout_end
+           AND OLD.period_end >= sh.holdout_start
+         )
+    ) INTO old_protected;
+
+    IF TG_OP = 'DELETE' THEN
+      IF old_protected THEN
+        RAISE EXCEPTION 'sealed_holdout_immutable: holdout backtest result cannot be deleted'
+          USING ERRCODE = '23514', CONSTRAINT = 'sealed_holdout_immutable';
+      END IF;
+      RETURN OLD;
+    END IF;
+
+    IF old_protected THEN
       IF NEW.paper_id IS NULL
          AND OLD.paper_id IS NOT NULL
          AND NEW.id = OLD.id
@@ -226,20 +282,10 @@ BEGIN
          AND NEW.created_at = OLD.created_at THEN
         RETURN NEW;
       END IF;
-      RAISE EXCEPTION 'sealed_holdout_immutable: bound holdout backtest result cannot be modified'
+      RAISE EXCEPTION 'sealed_holdout_immutable: holdout backtest result cannot be modified'
         USING ERRCODE = '23514', CONSTRAINT = 'sealed_holdout_immutable';
     END IF;
   END IF;
-
-  -- Lock strategy scope before task scope (fixed total order: no deadlock).
-  IF NEW.strategy_id IS NOT NULL THEN
-    PERFORM pg_advisory_xact_lock(
-      hashtextextended('sealed_holdout:strategy:' || NEW.strategy_id, 0)
-    );
-  END IF;
-  PERFORM pg_advisory_xact_lock(
-    hashtextextended('sealed_holdout:task:' || NEW.task_id, 0)
-  );
 
   FOR matched IN
     SELECT id, scope, scope_key, status, holdout_start, holdout_end, result_backtest_id
@@ -280,7 +326,7 @@ END;
 $$;
 --> statement-breakpoint
 CREATE TRIGGER backtest_results_sealed_holdout_guard
-BEFORE INSERT OR UPDATE ON "backtest_results"
+BEFORE INSERT OR UPDATE OR DELETE ON "backtest_results"
 FOR EACH ROW EXECUTE FUNCTION backtest_results_guard_sealed_holdout();
 --> statement-breakpoint
 CREATE FUNCTION backtest_runs_guard_sealed_holdout() RETURNS trigger

@@ -494,12 +494,49 @@ describe("migration 0108 sealed_holdout_ledger one-shot guard on real Postgres",
       constraint: "sealed_holdout_retest_blocked",
     });
 
-    // Foreign key ON DELETE RESTRICT also blocks deleting the bound holdout backtest result.
+    // Deleting or shifting/detaching the unbound overlapping row 'bt-bypass-1' while
+    // bypassHoldout is still consumed is also blocked (prevents resetting NOT EXISTS).
+    for (const resetAttempt of [
+      "DELETE FROM backtest_results WHERE id = 'bt-bypass-1'",
+      "UPDATE backtest_results SET period_start = '2020-01-01', period_end = '2020-01-02' WHERE id = 'bt-bypass-1'",
+      "UPDATE backtest_results SET strategy_id = NULL WHERE id = 'bt-bypass-1'",
+      `UPDATE backtest_results SET task_id = '${task2.id}' WHERE id = 'bt-bypass-1'`,
+    ]) {
+      await expect(testDatabase.query(resetAttempt)).rejects.toMatchObject({
+        code: "23514",
+        constraint: "sealed_holdout_immutable",
+      });
+    }
+
+    // Deleting an unrelated disjoint in-sample backtest_results row still succeeds (RETURN OLD).
+    const disposableInSample = await backtestResults.record({
+      taskId: task1.id,
+      strategyId: stratBypass.id,
+      strategy: stratBypass.name,
+      instruments: "SPY",
+      periodStart: "2019-01-01",
+      periodEnd: "2020-12-31",
+      dataSource: "ibkr-daily",
+    });
+    await testDatabase.query("DELETE FROM backtest_results WHERE id = $1", [
+      disposableInSample.id,
+    ]);
+    const afterDelete = await testDatabase.query<{ id: string }>(
+      "SELECT id FROM backtest_results WHERE id = $1",
+      [disposableInSample.id]
+    );
+    expect(afterDelete).toEqual([]);
+
+    // Deleting the bound holdout backtest result is blocked by the BEFORE DELETE trigger
+    // (and backed by ON DELETE RESTRICT FK).
     await expect(
       testDatabase.query("DELETE FROM backtest_results WHERE id = $1", [
         recorded!.backtestId,
       ])
-    ).rejects.toMatchObject({ code: "23503" });
+    ).rejects.toMatchObject({
+      code: "23514",
+      constraint: "sealed_holdout_immutable",
+    });
 
     // 8. Task-scope abandon path permanently closes holdout without resultBacktestId.
     const taskHoldout = await sealedHoldout.seal({
