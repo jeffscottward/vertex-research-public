@@ -258,9 +258,43 @@ def booked_nets(spreads: Sequence, result) -> list[tuple[str, float]]:
     return [(ordered[int(record["id"]) - 1].day, float(record["pnl"])) for record in result.trades]
 
 
+def l2_fill_check(
+    trades: Mapping[str, Mapping[str, Sequence[Trade]]],
+    l2_feeds: Mapping[str, object] | None,
+    *,
+    fill_model: object | None = None,
+    execution_mode: str = "marketable",
+) -> dict:
+    """Optional L2 queue/latency fill check for AMT intraday trades; reports data_gap without L2 data."""
+    from backtesting.futures_fills import evaluate_amt_fills
+    from backtesting.l2_feed import CME_FUTURES_SPECS
+
+    feeds = l2_feeds or {}
+    out: dict[str, dict] = {}
+    for symbol, by_rule in sorted(trades.items()):
+        futures_symbol = {"SPY": "ES", "QQQ": "NQ"}.get(symbol, symbol)
+        if futures_symbol not in CME_FUTURES_SPECS:
+            continue
+        instrument = CME_FUTURES_SPECS[futures_symbol]
+        feed = feeds.get(futures_symbol) or feeds.get(symbol)
+        out[symbol] = {
+            rule: evaluate_amt_fills(
+                rule_trades,
+                instrument=instrument,
+                feed=feed,  # type: ignore[arg-type]
+                fill_model=fill_model,  # type: ignore[arg-type]
+                execution_mode=execution_mode,  # type: ignore[arg-type]
+            ).to_dict()
+            for rule, rule_trades in sorted(by_rule.items())
+        }
+    return out
+
+
 def run(sessions: Mapping[str, Sequence[Session]], markets: Mapping[str, Market],
         flow: Mapping[str, Mapping[int, FlowMinute]] | None, *, nautilus: bool = True,
-        ex_dates: Mapping[str, frozenset[str]] | None = None) -> dict:
+        ex_dates: Mapping[str, frozenset[str]] | None = None,
+        l2_feeds: Mapping[str, object] | None = None,
+        fill_model: object | None = None) -> dict:
     ex_dates = ex_dates or {}
     trades = {symbol: rules.trades(symbol, symbol_sessions, ex_dates=ex_dates.get(symbol, frozenset()))
               for symbol, symbol_sessions in sessions.items()}
@@ -356,7 +390,7 @@ def run(sessions: Mapping[str, Sequence[Session]], markets: Mapping[str, Market]
         overall = "needs-more-data"
     else:
         overall = "failed"
-    return {
+    result = {
         "schema": SCHEMA,
         "spec": {"path": "docs/specs/strategies/order-flow-amt-auction.md", "sha256": rules.SPEC_SHA256},
         "days": {"first": days[0], "last": days[-1], "count": len(days)},
@@ -376,3 +410,6 @@ def run(sessions: Mapping[str, Sequence[Session]], markets: Mapping[str, Market]
         "limits": LIMIT_TEXT,
         "timeExit": f"bar {TIME_EXIT} close (15:45 New York)",
     }
+    if l2_feeds is not None:
+        result["l2FillCheck"] = l2_fill_check(history_trades, l2_feeds, fill_model=fill_model)
+    return result

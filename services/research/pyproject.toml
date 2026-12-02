@@ -14,6 +14,7 @@ test = ["pytest==9.0.3"]
 numeric = ["numpy==2.4.6", "scipy==1.18.1"]
 gsquant = ["gs-quant==2.2.4"]
 prediction = ["duckdb==2.0.1", "pycryptodome==4.6.0"]
+hftbacktest = ["hftbacktest==2.4.4"]
 
 [tool.setuptools.packages.find]
 where = ["."]
@@ -60,7 +61,24 @@ requirements-lock = "requirements-prediction-linux-py312.lock"
 runtime-qualified = false
 reason = "Local research runs on the rig only (python -m providers.polymarket_chain_sample and providers.prediction_market_parquet); no deployed runtime uses it. The data files stay outside the repository."
 
+# hftbacktest (MIT) for the offline queue/latency fill model adapter backtesting/hftbacktest_backend.py.
+# CI (scripts/ci/research-python.sh, hftbacktest run) installs this lock with hash checks in a
+# temporary venv and runs tests/ci-suites-hftbacktest.txt with VERTEX_REQUIRE_HFTBACKTEST=1.
+# Never install it together with numeric/nautilus/gsquant: numpy differs (2.2.6 here).
+[tool.vertex.optional-backends.hftbacktest-fills]
+state = "pinned-ci-tested-runtime-unqualified"
+extra = "hftbacktest"
+requirements-lock = "requirements-hftbacktest-linux-py312.lock"
+runtime-qualified = false
+reason = "Offline HashMapMarketDepthBacktest fill model for ES/NQ intraday research studies once local L2/tick captures exist; no live connector, order routing or deployed runtime uses it."
+
 [tool.pytest.ini_options]
 addopts = "--strict-config --strict-markers"
 testpaths = ["tests"]
 pythonpath = ["."]
+
+[tool.uv]
+conflicts = [
+    [{ extra = "hftbacktest" }, { extra = "numeric" }],
+    [{ extra = "hftbacktest" }, { extra = "gsquant" }],
+]

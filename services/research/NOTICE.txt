@@ -53,3 +53,10 @@ providers/polymarket_chain.py, pinned at 2.0.1 and 4.6.0 in
 requirements-prediction-linux-py312.lock (extra "prediction"). No DuckDB or
 pycryptodome code is copied, vendored or modified into this package. Preserve
 their installed distribution notices.
+
+hftbacktest (MIT) is an optional, separately installed dependency of the
+offline fill-model adapter backtesting/hftbacktest_backend.py, pinned at 2.4.4
+with its dependency closure in requirements-hftbacktest-linux-py312.lock (extra
+"hftbacktest"). No hftbacktest code is copied, vendored, modified or relinked
+into this package, and no live connector is imported or wired. Preserve its
+installed distribution notices.

@@ -241,6 +241,44 @@ def cross_check(qqq: FuturesResult, nq: list[FuturesResult]) -> dict:
             "qqq_trades": sum(1 for t in qqq.trades if t.day in nq_days)}
 
 
+def l2_fill_check(
+    trades: Sequence,
+    *,
+    l2_feed_path: str | None = None,
+    symbol: str = "MNQ",
+    fill_backend: str = "hftbacktest",
+    execution_mode: str = "marketable",
+) -> dict:
+    """Optional L2 queue/latency fill check; returns explicit data_gap when no L2 capture is given."""
+    from backtesting.fill_models import TopOfBookReferenceFillModel
+    from backtesting.futures_fills import evaluate_noise_band_fills
+    from backtesting.l2_feed import CME_FUTURES_SPECS, load_l2_csv, load_l2_jsonl
+
+    instrument = CME_FUTURES_SPECS[symbol]
+    feed = None
+    if l2_feed_path:
+        feed = (
+            load_l2_jsonl(l2_feed_path, symbol=symbol)
+            if l2_feed_path.endswith(".jsonl")
+            else load_l2_csv(l2_feed_path, symbol=symbol)
+        )
+    if fill_backend == "hftbacktest":
+        from backtesting.hftbacktest_backend import HftBacktestFillModel
+
+        model = HftBacktestFillModel()
+    elif fill_backend == "reference":
+        model = TopOfBookReferenceFillModel()
+    else:
+        raise ValueError(f"unsupported fill_backend: {fill_backend!r}")
+    return evaluate_noise_band_fills(
+        trades,
+        instrument=instrument,
+        feed=feed,
+        fill_model=model,
+        execution_mode=execution_mode,  # type: ignore[arg-type]
+    ).to_dict()
+
+
 # --- main ----------------------------------------------------------------------------------------------
 
 def main(argv: list[str] | None = None) -> dict:
@@ -249,9 +287,11 @@ def main(argv: list[str] | None = None) -> dict:
     ap.add_argument("--ndx", required=True)
     ap.add_argument("--qqq-daily", required=True)
     ap.add_argument("--nq", nargs="*", default=[])
+    ap.add_argument("--l2-feed", default=None, help="Optional local normalized L2 CSV/JSONL capture for fill check")
+    ap.add_argument("--fill-backend", choices=("hftbacktest", "reference"), default="hftbacktest")
+    ap.add_argument("--fill-mode", choices=("marketable", "passive_entry"), default="marketable")
     ap.add_argument("--out", required=True)
     a = ap.parse_args(argv)
-
     sessions, data = load_qqq(a.qqq)
     ndx, _ = load_yahoo(a.ndx)
     qqq_closes, divs = load_yahoo(a.qqq_daily)
@@ -282,7 +322,14 @@ def main(argv: list[str] | None = None) -> dict:
         segments, nq_scales, nq_data = load_nq(a.nq)
         nq_results = [run_futures_backtest(seg, sc) for seg, sc in zip(segments, nq_scales) if len(seg) > 15]
         out["nq"] = {"data": nq_data, "cross_check": cross_check(results["primary"], nq_results)}
-
+    if a.l2_feed:
+        out["l2_fill_check"] = l2_fill_check(
+            results["primary"].trades,
+            l2_feed_path=a.l2_feed,
+            symbol="MNQ",
+            fill_backend=a.fill_backend,
+            execution_mode=a.fill_mode,
+        )
     with open(a.out, "w") as f:
         json.dump(out, f, indent=1)
     return out
