@@ -126,11 +126,12 @@ class LeanExecutionError(RuntimeError):
 
 def _is_forbidden_arg(arg: str) -> bool:
     lowered = arg.strip().lower()
-    flag = lowered.split("=", 1)[0]
+    flag = re.split(r"[=:]", lowered, maxsplit=1)[0]
     if flag in _FORBIDDEN_EXACT or lowered in _FORBIDDEN_EXACT:
         return True
+    if lowered.startswith("-c") and len(lowered) > 2 and not lowered.startswith("--"):
+        return True
     return any(token in flag for token in _FORBIDDEN_SUBSTRINGS)
-
 
 @dataclass(frozen=True)
 class LeanConfig:
@@ -327,12 +328,8 @@ def _run_isolated(
     error_cls: type[RuntimeError],
     label: str,
 ) -> tuple[int, str, str, int]:
-    """Run an external process in its own session with bounded stdio files and killpg cleanup."""
-    stdio_dir = workspace / "stdio"
-    stdio_dir.mkdir(parents=True, exist_ok=True)
-    stdout_path = stdio_dir / "stdout.log"
-    stderr_path = stdio_dir / "stderr.log"
-    with stdout_path.open("wb") as out_fh, stderr_path.open("wb") as err_fh:
+    """Run an external process in its own session with anonymous stdio FDs and killpg cleanup."""
+    with tempfile.TemporaryFile(mode="w+b") as out_fh, tempfile.TemporaryFile(mode="w+b") as err_fh:
         try:
             proc = subprocess.Popen(
                 argv,
@@ -355,14 +352,21 @@ def _run_isolated(
             _kill_process_group(proc)
             raise
 
-    out_size = stdout_path.stat().st_size
-    err_size = stderr_path.stat().st_size
-    total_stdio = out_size + err_size
-    if total_stdio > max_output_bytes:
-        raise error_cls(f"{label}: stdout/stderr exceeds byte limit ({total_stdio} > {max_output_bytes})")
-    stdout_text = stdout_path.read_bytes().decode("utf-8", errors="replace")
-    stderr_text = stderr_path.read_bytes().decode("utf-8", errors="replace")
-    return returncode, stdout_text, stderr_text, total_stdio
+        out_size = os.fstat(out_fh.fileno()).st_size
+        err_size = os.fstat(err_fh.fileno()).st_size
+        total_stdio = out_size + err_size
+        if total_stdio > max_output_bytes:
+            raise error_cls(f"{label}: stdout/stderr exceeds byte limit ({total_stdio} > {max_output_bytes})")
+        out_fh.seek(0)
+        err_fh.seek(0)
+        out_bytes = out_fh.read(max_output_bytes + 1)
+        err_bytes = err_fh.read(max_output_bytes + 1)
+        total_read = len(out_bytes) + len(err_bytes)
+        if total_read > max_output_bytes:
+            raise error_cls(f"{label}: stdout/stderr exceeds byte limit ({total_read} > {max_output_bytes})")
+        stdout_text = out_bytes.decode("utf-8", errors="replace")
+        stderr_text = err_bytes.decode("utf-8", errors="replace")
+        return returncode, stdout_text, stderr_text, total_read
 
 
 def require(config: LeanConfig | None = None) -> str:
@@ -480,6 +484,7 @@ class QcPortsParityAlgorithm(QCAlgorithm):  # noqa: F405
 
     def Initialize(self):
         self.SetTimeZone(TimeZones.Utc)  # noqa: F405
+        self.SetBenchmark(lambda _time: 1.0)
         self.Settings.FreePortfolioValuePercentage = 0
 
         data_param = self.GetParameter("qc_ports_data_dir")
@@ -537,7 +542,7 @@ class QcPortsParityAlgorithm(QCAlgorithm):  # noqa: F405
         self._fee_by_tag = {{}}
         self._trade_by_tag = {{}}
         self._expected_orders = {{}}
-        self._filled_orders = set()
+        self._filled_orders = {{}}
         self._slot_symbols = {{}}
 
         clock_sec = self.AddData(
@@ -578,11 +583,11 @@ class QcPortsParityAlgorithm(QCAlgorithm):  # noqa: F405
 
     def _submit(self, action: str, item: dict, signed_qty: int, fee_per_contract: float) -> None:
         tag = f"{{action}}:{{item['trade_id']}}"
+        expected_qty = abs(int(signed_qty))
         self._fee_by_tag[tag] = fee_per_contract
-        self._trade_by_tag[tag] = (action, item)
+        self._trade_by_tag[tag] = (action, item, expected_qty)
         ticket = self.MarketOrder(self._slot_symbols[item["slot"]], signed_qty, tag=tag)
-        self._expected_orders[ticket.OrderId] = (action, item, abs(int(signed_qty)))
-
+        self._expected_orders[ticket.OrderId] = (action, item, expected_qty)
     def OnData(self, data):
         self._refresh_marks(data)
         if not data.ContainsKey(self._clock_symbol):
@@ -629,14 +634,16 @@ class QcPortsParityAlgorithm(QCAlgorithm):  # noqa: F405
         if status != OrderStatus.Filled:  # noqa: F405
             return
         order = self.Transactions.GetOrderById(orderEvent.OrderId)
-        expected = self._expected_orders.get(orderEvent.OrderId)
+        if order is None or order.Tag not in self._trade_by_tag:
+            self._unfilled += 1
+            return
         if orderEvent.OrderId in self._filled_orders:
             self._unfilled += 1
             return
-        self._filled_orders.add(orderEvent.OrderId)
-        action, item = self._trade_by_tag[order.Tag]
+        action, item, expected_qty = self._trade_by_tag[order.Tag]
         qty = abs(int(orderEvent.FillQuantity))
-        if expected is not None and qty != expected[2]:
+        self._filled_orders[orderEvent.OrderId] = qty
+        if qty != expected_qty:
             self._unfilled += 1
             return
         px = round(float(orderEvent.FillPrice) - PRICE_BASIS_OFFSET, 2)
@@ -672,13 +679,13 @@ class QcPortsParityAlgorithm(QCAlgorithm):  # noqa: F405
 
     def OnEndOfAlgorithm(self):
         for order_id, (_, _, expected_qty) in self._expected_orders.items():
-            if order_id not in self._filled_orders:
+            filled_qty = self._filled_orders.get(order_id)
+            if filled_qty != expected_qty:
                 self._unfilled += 1
             else:
                 order = self.Transactions.GetOrderById(order_id)
-                if order is None or order.Status != OrderStatus.Filled or abs(int(order.Quantity)) != expected_qty:  # noqa: F405
+                if order is None or order.Status != OrderStatus.Filled:  # noqa: F405
                     self._unfilled += 1
-
         with (self._results_dir / "meta.csv").open("w", encoding="utf-8", newline="") as handle:
             writer = csv.DictWriter(handle, fieldnames=["key", "value"])
             writer.writeheader()
@@ -1064,10 +1071,10 @@ def _parse_results(
     }
     if meta.get("status") != "ok":
         raise LeanExecutionError(f"qc-ports lean: bad run status {meta.get('status')!r}")
-    unfilled = _parse_int(meta.get("unfilled_orders", "0"), "unfilled_orders")
+    unfilled = _parse_int(meta.get("unfilled_orders"), "unfilled_orders")
     if unfilled != 0:
         raise LeanExecutionError(f"qc-ports lean: {unfilled} orders not fully filled")
-    open_remaining = _parse_int(meta.get("open_remaining", "0"), "open_remaining")
+    open_remaining = _parse_int(meta.get("open_remaining"), "open_remaining")
     if open_remaining != 0:
         raise LeanExecutionError(f"qc-ports lean: {open_remaining} trades open after the last run day")
     reported_version = meta.get("engine_version", "").strip()

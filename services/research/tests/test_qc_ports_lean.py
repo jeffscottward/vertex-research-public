@@ -139,6 +139,17 @@ _FAKE_LEAN_SCRIPT = textwrap.dedent(
         if behavior == "truncated-row":
             (res_dir / "meta.csv").write_text("key,value\\nstatus\\n", encoding="utf-8")
             return 0
+        if behavior == "missing-meta-audit":
+            (res_dir / "meta.csv").write_text(
+                f"key,value\\nstatus,ok\\nengine_version,{version}\\n", encoding="utf-8"
+            )
+            return 0
+        if behavior == "stdio-swap-attack":
+            stdio = cfg_path.parent.parent / "stdio"
+            stdio.mkdir(parents=True, exist_ok=True)
+            os.mkfifo(stdio / "stderr.log")
+            sys.stderr.write("legitimate-child-error\\n")
+            return 19
 
         with (data_dir / "timeline.csv").open("r", encoding="utf-8", newline="") as f:
             days = [row["bar_key"] for row in csv.DictReader(f)]
@@ -634,12 +645,15 @@ def _build_stub_lean_runtime(data_folder: Path, parameters: dict[str, str], *, i
             self.Settings = _Settings()
             self.Time = datetime(2024, 1, 1)
             self._tz = None
+            self._benchmark = None
             self._add_data_calls = []
             self._next_oid = 1
 
         def SetTimeZone(self, tz):
             self._tz = tz
 
+        def SetBenchmark(self, fn):
+            self._benchmark = fn
         def SetStartDate(self, y, m, d):
             self._start = (y, m, d)
 
@@ -691,6 +705,15 @@ def _build_stub_lean_runtime(data_folder: Path, parameters: dict[str, str], *, i
                 )
                 self.OnOrderEvent(ev)
                 return ticket
+            if inject_reject == "short-fill":
+                fee = sec.fee_model.GetOrderFee(types.SimpleNamespace(Order=order))
+                order.Status = OrderStatus.Filled
+                ev = types.SimpleNamespace(
+                    OrderId=oid, Status=OrderStatus.Filled, FillQuantity=1,
+                    FillPrice=sec.Price, OrderFee=fee,
+                )
+                self.OnOrderEvent(ev)
+                return ticket
             fee = sec.fee_model.GetOrderFee(types.SimpleNamespace(Order=order))
             fee_amt = float(fee.Value.Amount)
             self.Portfolio.CashBook["USD"].Amount = round(
@@ -730,8 +753,9 @@ def _execute_generated_algorithm(exported: lean_runner.ExportedWorkspace, *, inj
         algo = algo_mod.QcPortsParityAlgorithm()
         algo.Initialize()
 
-        # Verify critical Lean configuration invariants (Finding #3).
+        # Verify critical Lean configuration invariants (UTC, benchmark, zero buffer, no fillForward).
         assert algo._tz == stub_mod.TimeZones.Utc
+        assert callable(algo._benchmark) and algo._benchmark(datetime(2024, 1, 2)) == 1.0
         assert algo.Settings.FreePortfolioValuePercentage == 0
         for ticker, _, tz, fill_forward in algo._add_data_calls:
             assert tz == stub_mod.TimeZones.Utc
@@ -786,9 +810,9 @@ def test_generated_qc_algorithm_executes_hand_book_with_worthless_expiry_and_par
     assert parsed.trades[1]["exitPrice"] == 0.0
 
 
-@pytest.mark.parametrize("inject_reject", ["invalid", "partial"])
+@pytest.mark.parametrize("inject_reject", ["invalid", "partial", "short-fill"])
 def test_generated_qc_algorithm_counts_rejected_or_partial_orders_as_unfilled(tmp_path, inject_reject):
-    """Finding #4: Invalid/PartiallyFilled orders must increment unfilled_orders and fail parsing."""
+    """Invalid, PartiallyFilled, or short Filled orders must increment unfilled_orders and fail parsing."""
     ws = tmp_path / f"ws_rej_{inject_reject}"
     ws.mkdir()
     exported = lean_runner.export_workspace(ws, hand_book(), 100_000.0, D, engine_version="2.5.0.0")
@@ -858,6 +882,10 @@ def test_child_environment_is_scrubbed_and_sets_memory_limit(tmp_path, monkeypat
     ("lean", "--transaction-handler=Live"),
     ("lean", "--data-queue-handler=Live"),
     ("dotnet", "Lean.dll", "--live=true"),
+    ("lean", "--config:/tmp/evil.json"),
+    ("lean", "--environment:live"),
+    ("lean", "--api-access-token:tok"),
+    ("lean", "-c/tmp/evil.json"),
 ])
 def test_config_refuses_empty_live_broker_or_override_commands(bad_cmd):
     with pytest.raises(ValueError):
@@ -980,6 +1008,8 @@ def test_input_and_validation_errors_match_nautilus_contract(tmp_path, monkeypat
     ("bad-utf8", "malformed CSV"),
     ("missing-header", "missing required columns"),
     ("truncated-row", "truncated row"),
+    ("missing-meta-audit", "invalid integer unfilled_orders"),
+    ("stdio-swap-attack", "legitimate-child-error"),
 ])
 def test_engine_faults_raise_lean_execution_error_not_input_error(tmp_path, behavior, pattern):
     cfg = _config(tmp_path, behavior=behavior, name=f"fault_{behavior}")
