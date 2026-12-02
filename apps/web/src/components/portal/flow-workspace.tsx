@@ -141,6 +141,7 @@ import {
   type FlowPutCallRatioFailure,
   FlowPutCallRatioPanel,
 } from "./flow-put-call-ratio-panel.tsx";
+import { FlowSentimentGauge } from "./flow-sentiment-gauge.tsx";
 import { FlowStrikeHeatmapPanel } from "./flow-strike-heatmap-panel.tsx";
 import {
   type FlowTapeSpeedFailure,
@@ -525,7 +526,14 @@ const OptionsFlowPanel = ({
         <Empty name="options">No option prints in this window.</Empty>
       ) : (
         <div className="space-y-5">
-          <MetricGrid metrics={optionsMetrics(options)} name="options" />
+          <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_18rem]">
+            <MetricGrid metrics={optionsMetrics(options)} name="options" />
+            <FlowSentimentGauge
+              bearishPremium={options.bearishPremium}
+              bullishPremium={options.bullishPremium}
+              subtitle={`${options.ticker} directional premium`}
+            />
+          </div>
           {rows.length === 0 ? (
             <Empty name="prints">No top prints to show.</Empty>
           ) : (

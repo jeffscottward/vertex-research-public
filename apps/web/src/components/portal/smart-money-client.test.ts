@@ -6,6 +6,7 @@ import type {
   OpenbbInsiderClustersOutput,
   OpenbbStatusOutput,
   SmartMoneyRankingOutput,
+  SmartMoneyUnusualActivityOutput,
 } from "@darkfactory/api";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -69,6 +70,9 @@ const clustersOutput = {
 const congressOutput = { trades: [] } as unknown as CongressTradesFeedOutput;
 const changes13fOutput = { changes: [] } as unknown as OpenbbChanges13fOutput;
 const statusOutput = { sources: [] } as unknown as OpenbbStatusOutput;
+const unusualOutput = {
+  rows: [],
+} as unknown as SmartMoneyUnusualActivityOutput;
 
 const settings = (
   overrides: Partial<SmartMoneySettings> = {}
@@ -91,17 +95,19 @@ const fakeClient = () => {
   const feed = vi.fn(async () => congressOutput);
   const changes13f = vi.fn(async () => changes13fOutput);
   const status = vi.fn(async () => statusOutput);
+  const unusualActivity = vi.fn(async () => unusualOutput);
   return {
     changes13f,
     client: {
       congressTrades: { feed },
       openbb: { changes13f, insiderClusters, status },
-      smartMoney: { ranking },
+      smartMoney: { ranking, unusualActivity },
     } as unknown as ApiClient,
     feed,
     insiderClusters,
     ranking,
     status,
+    unusualActivity,
   };
 };
 
@@ -116,11 +122,13 @@ describe("smart money gateway", () => {
     expect(await gw.congressFeed("")).toBe(congressOutput);
     expect(await gw.changes13f("")).toBe(changes13fOutput);
     expect(await gw.status()).toBe(statusOutput);
+    expect(await gw.unusualActivity("")).toBe(unusualOutput);
     expect(fake.ranking).toHaveBeenCalledWith({ sessions: 5, sort: "total" });
     expect(fake.insiderClusters).toHaveBeenCalledWith({ days: 7 });
     expect(fake.feed).toHaveBeenCalledWith({ days: 30 });
     expect(fake.changes13f).toHaveBeenCalledWith({ change: "all", limit: 50 });
     expect(fake.status).toHaveBeenCalledWith({});
+    expect(fake.unusualActivity).toHaveBeenCalledWith({ hours: 24, limit: 25 });
   });
 
   it("passes the ticker filter to every source procedure", async () => {
@@ -132,6 +140,7 @@ describe("smart money gateway", () => {
     await gw.insiderClusters("EXWD");
     await gw.congressFeed("EXWD");
     await gw.changes13f("EXWD");
+    await gw.unusualActivity("EXWD");
     expect(fake.ranking).toHaveBeenCalledWith({
       sessions: 20,
       sort: "net_bearish",
@@ -147,6 +156,11 @@ describe("smart money gateway", () => {
       limit: 50,
       ticker: "EXWD",
     });
+    expect(fake.unusualActivity).toHaveBeenCalledWith({
+      hours: 24,
+      limit: 25,
+      ticker: "EXWD",
+    });
   });
 
   it("creates the browser client lazily, once, on the page origin", async () => {
@@ -159,6 +173,7 @@ describe("smart money gateway", () => {
     await gateway.congressFeed("EXWD");
     await gateway.changes13f("EXWD");
     await gateway.status();
+    await gateway.unusualActivity("EXWD");
     expect(runtime.origins).toEqual([window.location.origin]);
     expect(fake.ranking).toHaveBeenCalledTimes(1);
     expect(Object.isFrozen(gateway)).toBe(true);

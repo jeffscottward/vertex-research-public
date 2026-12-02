@@ -115,6 +115,9 @@ export const FlowEventSchema = z
     sentiment: z.enum(["bullish", "bearish", "neutral"]),
     flowType: z.string().max(24).nullable(),
     unusual: z.boolean(),
+    volume: z.number().int().nonnegative().nullable().optional(),
+    openInterest: z.number().int().nonnegative().nullable().optional(),
+    volumeOverOi: z.boolean().nullable().optional(),
   })
   .strict();
 

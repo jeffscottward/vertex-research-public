@@ -15,6 +15,8 @@ export const SMART_MONEY_SORTS = [
   "total",
 ] as const;
 export const SMART_MONEY_MAX_ROWS = 100;
+export const SMART_MONEY_UNUSUAL_HOURS = [1, 6, 24, 72] as const;
+export const SMART_MONEY_UNUSUAL_MAX_ROWS = 50;
 export const SMART_MONEY_SESSION_STATUSES = [
   "complete",
   "partial",
@@ -149,8 +151,75 @@ const ranking = oc
   })
   .input(SmartMoneyRankingInputSchema)
   .output(SmartMoneyRankingOutputSchema);
+export const SmartMoneyUnusualActivityInputSchema = z
+  .object({
+    hours: z.coerce
+      .number()
+      .pipe(z.union([z.literal(1), z.literal(6), z.literal(24), z.literal(72)]))
+      .default(24),
+    limit: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(SMART_MONEY_UNUSUAL_MAX_ROWS)
+      .default(25),
+    ticker: z
+      .string()
+      .trim()
+      .min(1)
+      .max(16)
+      .transform((value) => value.toUpperCase())
+      .pipe(ticker)
+      .optional(),
+  })
+  .strict();
 
-export const smartMoneyContract = { ranking };
+export const SmartMoneyUnusualActivityRowSchema = z.object({
+  bearishPremium: money,
+  bullishPremium: money,
+  contract: text(40),
+  expiry: date,
+  lastTradedAt: z.date(),
+  openInterest: count.nullable(),
+  premium: money,
+  right: z.enum(["call", "put"]),
+  sentiment: z.enum(["bullish", "bearish", "neutral"]),
+  strike: z.number().finite().positive(),
+  ticker,
+  trades: count,
+  unusual: z.boolean(),
+  volOiRatio: z.number().finite().nonnegative().nullable(),
+  volume: count.nullable(),
+  volumeOverOi: z.boolean().nullable(),
+});
+
+export const SmartMoneyUnusualActivityOutputSchema = z.object({
+  coveredTickers: z.array(ticker),
+  delay: text(300),
+  hours: z.number().int().positive(),
+  receivedAt: z.date(),
+  rows: z
+    .array(SmartMoneyUnusualActivityRowSchema)
+    .max(SMART_MONEY_UNUSUAL_MAX_ROWS),
+  source: text(300),
+  windowEnd: z.date().nullable(),
+  windowStart: z.date().nullable(),
+});
+
+const unusualActivity = oc
+  .errors(SMART_MONEY_ERRORS)
+  .route({
+    method: "GET",
+    operationId: "smartMoney.unusualActivity",
+    path: "/smart-money/unusual-activity",
+    summary:
+      "Unusual option contracts (unusual flag or volume above open interest) aggregated from stored option prints and sorted by premium",
+    tags: ["Smart money"],
+  })
+  .input(SmartMoneyUnusualActivityInputSchema)
+  .output(SmartMoneyUnusualActivityOutputSchema);
+
+export const smartMoneyContract = { ranking, unusualActivity };
 
 export type SmartMoneySort = (typeof SMART_MONEY_SORTS)[number];
 export type SmartMoneySessionWindow =
@@ -162,3 +231,13 @@ export type SmartMoneyRankingOutput = z.infer<
   typeof SmartMoneyRankingOutputSchema
 >;
 export type SmartMoneyRankingRow = z.infer<typeof SmartMoneyRankingRowSchema>;
+export type SmartMoneyUnusualHours = (typeof SMART_MONEY_UNUSUAL_HOURS)[number];
+export type SmartMoneyUnusualActivityInput = z.input<
+  typeof SmartMoneyUnusualActivityInputSchema
+>;
+export type SmartMoneyUnusualActivityOutput = z.infer<
+  typeof SmartMoneyUnusualActivityOutputSchema
+>;
+export type SmartMoneyUnusualActivityRow = z.infer<
+  typeof SmartMoneyUnusualActivityRowSchema
+>;

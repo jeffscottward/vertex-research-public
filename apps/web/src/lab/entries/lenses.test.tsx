@@ -8,6 +8,7 @@ import {
   RotationMatrixOutputSchema,
   SectorRotationMapOutputSchema,
   SmartMoneyRankingOutputSchema,
+  SmartMoneyUnusualActivityOutputSchema,
 } from "@darkfactory/api";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -160,7 +161,18 @@ describe("lenses lab entries", () => {
     expect(one.rows.map((row) => [row.ticker, row.rank])).toEqual([
       ["SMPL", 1],
     ]);
-    return expect(one.totals.premium).toBe(one.rows[0]?.premium);
+    expect(one.totals.premium).toBe(one.rows[0]?.premium);
+    expect(labSmartMoneyGateway.unusualActivity).toBeDefined();
+    const unusualFn = labSmartMoneyGateway.unusualActivity;
+    if (unusualFn === undefined) throw new Error("unusualActivity missing");
+    const allUnusual = SmartMoneyUnusualActivityOutputSchema.parse(
+      await unusualFn("")
+    );
+    expect(allUnusual.rows).toHaveLength(6);
+    const nvdaUnusual = SmartMoneyUnusualActivityOutputSchema.parse(
+      await unusualFn("NVDA")
+    );
+    expect(nvdaUnusual.rows.map((row) => row.ticker)).toEqual(["NVDA"]);
   });
 
   it("suggests an allocation with the real allocator", async () => {

@@ -255,6 +255,7 @@ describe("OrderFlowPanel", () => {
       "Footprint",
       "Delta / CVD",
       "TPO",
+      "Volume profile",
     ]);
   });
 
@@ -488,7 +489,12 @@ describe("OrderFlowPanel", () => {
       );
       await flush();
     });
-    expect(tab(container, "tpo")?.getAttribute("aria-selected")).toBe("true");
+    expect(
+      tab(container, "volume-profile")?.getAttribute("aria-selected")
+    ).toBe("true");
+    expect(
+      container.querySelector('[data-volume-profile="2026-10-30"]')
+    ).not.toBeNull();
     await act(async () => {
       list?.dispatchEvent(
         new KeyboardEvent("keydown", { bubbles: true, key: "Home" })
@@ -587,7 +593,7 @@ describe("OrderFlowPanel edge states", () => {
     const alert = container.querySelector("[role=alert]");
     expect(alert?.textContent).toContain("UPSTREAM_ERROR");
     expect(alert?.textContent).not.toContain("IBKR service said");
-    for (const name of ["footprint", "delta", "tpo"]) {
+    for (const name of ["footprint", "delta", "tpo", "volume-profile"]) {
       await click(tab(container, name));
       expect(container.querySelector("[role=alert]")).not.toBeNull();
       expect(viewText(container)).not.toContain("No trade prints");
@@ -831,7 +837,9 @@ describe("OrderFlowPanel edge states", () => {
     const container = await render(gates);
     await click(button(container, "Load order flow"));
     await click(tab(container, "tpo"));
-    await click(container.querySelector('[aria-label="Refresh TPO bars"]'));
+    await click(
+      container.querySelector('[aria-label="Refresh 30-minute bars"]')
+    );
     expect(gates.marketData.bars).toHaveBeenCalledTimes(2);
     expect(gates.orderFlow.ticks).toHaveBeenCalledTimes(1);
     expect(container.querySelector("[data-tpo-profile]")).not.toBeNull();

@@ -1065,4 +1065,101 @@ describe("SmartMoneyWorkspace unified multi-source panels and freshness strip", 
     });
     expect(container.textContent).not.toContain("overdue since");
   });
+
+  it("renders O24 premium treemap, O26 flow sentiment gauge, and O25 unusual options activity states", async () => {
+    const t1 = new Date("2026-11-20T15:30:00.000Z");
+    const unusualRows = {
+      coveredTickers: ["SPY", "SPX", "QQQ", "NDX", "IWM", "NVDA"],
+      delay: "QuantData intraday",
+      hours: 24,
+      receivedAt: t1,
+      rows: [
+        {
+          bearishPremium: 100_000,
+          bullishPremium: 5_100_000,
+          contract: "SPY 2026-12-18 580C",
+          expiry: "2026-12-18",
+          lastTradedAt: t1,
+          openInterest: 4000,
+          premium: 5_200_000,
+          right: "call" as const,
+          sentiment: "bullish" as const,
+          strike: 580,
+          ticker: "SPY",
+          trades: 10,
+          unusual: true,
+          volOiRatio: 16.75,
+          volume: 67_000,
+          volumeOverOi: true,
+        },
+      ],
+      source: "QuantData stored prints",
+      windowEnd: t1,
+      windowStart: new Date(t1.getTime() - 24 * 3_600_000),
+    };
+    const unusualActivity = vi
+      .fn<NonNullable<SmartMoneyGateway["unusualActivity"]>>()
+      .mockRejectedValueOnce(new Error("unusual boom"))
+      .mockResolvedValueOnce(unusualRows)
+      .mockResolvedValueOnce(unusualRows)
+      .mockResolvedValueOnce({ ...unusualRows, rows: [] });
+    const container = await mountFull({
+      ranking: vi.fn(async () => rankingOf([row()])),
+      unusualActivity,
+    });
+    expect(container.querySelector("[data-premium-treemap]")).not.toBeNull();
+    expect(
+      container.querySelector("[data-flow-sentiment-gauge]")
+    ).not.toBeNull();
+    expect(container.textContent).toContain(
+      "Unusual options activity not loaded: unusual boom"
+    );
+    const retry = Array.from(container.querySelectorAll("button")).find((b) =>
+      b.textContent?.includes("Try again")
+    ) as HTMLButtonElement;
+    await act(async () => {
+      retry.click();
+      await flush();
+    });
+    expect(
+      container.querySelector("[data-unusual-activity-table]")
+    ).not.toBeNull();
+    expect(container.textContent).toContain("580C");
+    expect(container.textContent).toContain("16.8x");
+
+    // Top-level Refresh also reloads unusual options activity
+    const callsBeforeRefresh = unusualActivity.mock.calls.length;
+    const refreshBtn = Array.from(container.querySelectorAll("button")).find(
+      (b) => b.textContent?.includes("Refresh")
+    ) as HTMLButtonElement;
+    await act(async () => {
+      refreshBtn.click();
+      await flush();
+    });
+    expect(unusualActivity.mock.calls.length).toBe(callsBeforeRefresh + 1);
+    // Filter to a ticker outside coveredTickers -> explicit coverage explanation
+    const input =
+      container.querySelector<HTMLInputElement>('input[type="text"]');
+    const form = input?.closest("form");
+    await act(async () => {
+      if (input !== null) {
+        const setter = Object.getOwnPropertyDescriptor(
+          HTMLInputElement.prototype,
+          "value"
+        )?.set;
+        setter?.call(input, "PLTR");
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+      await flush();
+    });
+    await act(async () => {
+      form?.dispatchEvent(
+        new Event("submit", { bubbles: true, cancelable: true })
+      );
+      await flush();
+    });
+    expect(container.textContent).toContain(
+      "Open /stock/PLTR?tab=analytics for PLTR live unusual flow."
+    );
+  });
 });

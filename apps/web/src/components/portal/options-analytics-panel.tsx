@@ -27,10 +27,12 @@ import {
   useState,
 } from "react";
 
+import { fromOptionsAnalyticsFlow } from "../../features/viz/unusual-activity-model.ts";
 import { centerMarkedRow } from "./center-marked-row.ts";
 import { GexContextStrip } from "./gex-context-strip.tsx";
 import { GexSpotCurve } from "./gex-spot-curve.tsx";
 import { GreekHeatmapPanel } from "./greek-heatmap-panel.tsx";
+import { IvSkewChart } from "./iv-skew-chart.tsx";
 import { describeMarketDataFailure } from "./market-data-client.ts";
 import {
   createBrowserOptionsAnalyticsGateway,
@@ -38,9 +40,9 @@ import {
 } from "./options-analytics-client.ts";
 import { ProviderFailureAlert } from "./provider-failure-alert.tsx";
 import { StrikeProfilesPanel } from "./strike-profiles-panel.tsx";
+import { UnusualActivityScreener } from "./unusual-activity-screener.tsx";
 import type { OptionsAnalyticsReport } from "./use-gamma-levels.ts";
 import { StockWallDrift } from "./wall-drift-badge.tsx";
-
 // Per-symbol options research panel on /charts and the stock page: IV term structure, skew
 // and surface, estimated GEX with OI walls and its context strip, strike profiles (OI, flow
 // volume, net premium and max pain by strike) and recent option flow (QuantData). Read-only.
@@ -231,57 +233,64 @@ const Volatility = ({ section }: { readonly section: VolatilitySection }) => {
             </Table>
           </div>
         </div>
-        <div className="min-w-0 space-y-1">
-          <h4 className="text-muted-foreground text-xs">
-            Skew (IV by delta; puts negative)
-          </h4>
-          <div className="overflow-x-auto">
-            <Table className="w-full whitespace-nowrap text-xs" data-skew>
-              <TableHeader>
-                <TableRow className="border-border border-b text-left text-muted-foreground">
-                  <TableHead className={columnHeadCell} scope="col">
-                    Expiry
-                  </TableHead>
-                  {IV_SKEW_TARGET_DELTAS.map((delta) => (
-                    <TableHead
-                      className={`${headCell} text-right text-muted-foreground`}
-                      key={delta}
-                      scope="col"
-                    >
-                      {delta > 0 ? `+${delta}` : delta}Δ
+        <div className="min-w-0 space-y-3">
+          <IvSkewChart
+            skew={section.skew}
+            termStructure={section.termStructure}
+          />
+          <div className="min-w-0 space-y-1">
+            <h4 className="text-muted-foreground text-xs">
+              Skew (IV by delta; puts negative)
+            </h4>
+            <div className="overflow-x-auto">
+              <Table className="w-full whitespace-nowrap text-xs" data-skew>
+                <TableHeader>
+                  <TableRow className="border-border border-b text-left text-muted-foreground">
+                    <TableHead className={columnHeadCell} scope="col">
+                      Expiry
                     </TableHead>
-                  ))}
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {expiries.map((expiry) => (
-                  <TableRow className="border-border border-b" key={expiry}>
-                    <TableCell className="py-1 pr-3 font-mono">
-                      {expiry}
-                    </TableCell>
-                    {IV_SKEW_TARGET_DELTAS.map((target) => {
-                      const point = section.skew.find(
-                        (row) => row.expiry === expiry && row.target === target
-                      );
-                      // The chosen contract may sit up to 18 delta points from the column.
-                      return (
-                        <TableCell
-                          className={numCell}
-                          key={target}
-                          title={
-                            point === undefined
-                              ? NO_CONTRACT_TITLE
-                              : `Contract delta ${point.delta}`
-                          }
-                        >
-                          {point === undefined ? NO_CONTRACT : pct(point.iv)}
-                        </TableCell>
-                      );
-                    })}
+                    {IV_SKEW_TARGET_DELTAS.map((delta) => (
+                      <TableHead
+                        className={`${headCell} text-right text-muted-foreground`}
+                        key={delta}
+                        scope="col"
+                      >
+                        {delta > 0 ? `+${delta}` : delta}Δ
+                      </TableHead>
+                    ))}
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                </TableHeader>
+                <TableBody>
+                  {expiries.map((expiry) => (
+                    <TableRow className="border-border border-b" key={expiry}>
+                      <TableCell className="py-1 pr-3 font-mono">
+                        {expiry}
+                      </TableCell>
+                      {IV_SKEW_TARGET_DELTAS.map((target) => {
+                        const point = section.skew.find(
+                          (row) =>
+                            row.expiry === expiry && row.target === target
+                        );
+                        // The chosen contract may sit up to 18 delta points from the column.
+                        return (
+                          <TableCell
+                            className={numCell}
+                            key={target}
+                            title={
+                              point === undefined
+                                ? NO_CONTRACT_TITLE
+                                : `Contract delta ${point.delta}`
+                            }
+                          >
+                            {point === undefined ? NO_CONTRACT : pct(point.iv)}
+                          </TableCell>
+                        );
+                      })}
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
           </div>
         </div>
       </div>
@@ -514,8 +523,15 @@ const Exposure = ({
   );
 };
 
-const Flow = ({ section }: { readonly section: FlowSection }) => {
+const Flow = ({
+  section,
+  symbol,
+}: {
+  readonly section: FlowSection;
+  readonly symbol: string;
+}) => {
   const id = useId();
+  const unusualRows = fromOptionsAnalyticsFlow(symbol, section.events);
   return (
     <SectionShell
       id={id}
@@ -523,6 +539,11 @@ const Flow = ({ section }: { readonly section: FlowSection }) => {
       status={section.status}
       title={`Option flow (last ${section.hours} h)`}
     >
+      <UnusualActivityScreener
+        emptyMessage={`No unusual ${symbol} option contracts in the last ${section.hours} h.`}
+        rows={unusualRows}
+        subtitle={`${symbol} contracts flagged unusual or Vol > OI (last ${section.hours} h)`}
+      />
       <dl className="grid grid-cols-3 gap-2 text-xs">
         <div>
           <dt className="text-muted-foreground">Call premium</dt>
@@ -762,7 +783,7 @@ export const OptionsAnalyticsPanel = ({
             />
           ) : null}
           <StrikeProfilesPanel snapshot={state.data} />
-          <Flow section={state.data.flow} />
+          <Flow section={state.data.flow} symbol={state.data.symbol} />
           <details className="text-muted-foreground text-xs">
             <summary className="min-h-11 cursor-pointer py-3">
               Data limits

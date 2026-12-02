@@ -1,13 +1,16 @@
 import type {
   FlowMarketPremiumRanking,
   FlowMarketPremiumSessionRecord,
+  FlowUnusualOptionActivityReadResult,
 } from "@darkfactory/db/server";
 import { implement } from "@orpc/server";
 
 import { appContract } from "../contract.ts";
+import { FLOW_OPTION_TICKERS } from "../contracts/flow.ts";
 import type {
   SmartMoneyRankingOutput,
   SmartMoneySort,
+  SmartMoneyUnusualActivityOutput,
 } from "../contracts/smart-money.ts";
 import {
   MARKET_PREMIUM_FILTER_PROFILE,
@@ -181,4 +184,75 @@ const ranking = api.smartMoney.ranking
     }
   );
 
-export const smartMoneyRouter = { ranking };
+const UNUSUAL_SOURCE =
+  "QuantData order-flow/consolidated (stored option prints for SPY, SPX, QQQ, NDX, IWM, NVDA): contracts flagged unusual or with volume above open interest, sorted by total premium";
+const UNUSUAL_DELAY =
+  "QuantData, intraday: stored by flow.collect during options hours; window anchors to the newest stored print";
+
+const dominantSentiment = (
+  bullishPremium: number,
+  bearishPremium: number
+): "bullish" | "bearish" | "neutral" => {
+  if (bullishPremium > bearishPremium) return "bullish";
+  if (bearishPremium > bullishPremium) return "bearish";
+  return "neutral";
+};
+
+const unusualActivity = api.smartMoney.unusualActivity
+  .use(requireOperator)
+  .handler(
+    async ({
+      context,
+      input,
+      errors,
+    }): Promise<SmartMoneyUnusualActivityOutput> => {
+      const failures = errors as unknown as Failures;
+      const { flow } = context.repositories;
+      if (flow === undefined) throw failures.UNAVAILABLE();
+      const now = clock();
+      let result: FlowUnusualOptionActivityReadResult;
+      try {
+        result = await flow.readUnusualOptionActivity({
+          hours: input.hours,
+          limit: input.limit,
+          ticker: input.ticker ?? null,
+        });
+      } catch {
+        throw failures.STORAGE_ERROR();
+      }
+      return {
+        coveredTickers: [...FLOW_OPTION_TICKERS],
+        delay: UNUSUAL_DELAY,
+        hours: input.hours,
+        receivedAt: now,
+        rows: result.rows.map((row) => ({
+          bearishPremium: row.bearishPremium,
+          bullishPremium: row.bullishPremium,
+          contract: `${row.ticker} ${row.expiry} ${row.strike}${row.right === "call" ? "C" : "P"}`,
+          expiry: row.expiry,
+          lastTradedAt: row.lastTradedAt,
+          openInterest: row.openInterest,
+          premium: row.premium,
+          right: row.right,
+          sentiment: dominantSentiment(row.bullishPremium, row.bearishPremium),
+          strike: row.strike,
+          ticker: row.ticker,
+          trades: row.trades,
+          unusual: row.unusual,
+          volOiRatio:
+            row.volume !== null &&
+            row.openInterest !== null &&
+            row.openInterest > 0
+              ? Number((row.volume / row.openInterest).toFixed(2))
+              : null,
+          volume: row.volume,
+          volumeOverOi: row.volumeOverOi,
+        })),
+        source: UNUSUAL_SOURCE,
+        windowEnd: result.windowEnd,
+        windowStart: result.windowStart,
+      };
+    }
+  );
+
+export const smartMoneyRouter = { ranking, unusualActivity };

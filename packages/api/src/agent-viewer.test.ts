@@ -359,6 +359,7 @@ const REVIEWED_READS: readonly string[] = [
   "semanticTerms.query",
   "setupReplay.presets",
   "smartMoney.ranking",
+  "smartMoney.unusualActivity",
   "strategyLibrary.get",
   "strategyLibrary.list",
   "systemStatus.overview",

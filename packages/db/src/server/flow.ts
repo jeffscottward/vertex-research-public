@@ -10,6 +10,7 @@ import {
   lt,
   lte,
   max,
+  or,
   type SQL,
   sql,
 } from "drizzle-orm";
@@ -22,9 +23,10 @@ import {
   type FlowIndexOptionTickerValue,
   type FlowNetDriftTickerValue,
   type FlowOptionPrintSymbolValue,
+  type FlowOptionSideValue,
+  type FlowOptionTickerValue,
   type FlowSampleStatusValue,
   type FlowSourceValue,
-  type FlowOptionSideValue,
   type FlowSymbolValue,
   flowBook,
   flowBookSnapshots,
@@ -88,6 +90,31 @@ export type FlowOptionTapeQuery = Readonly<{
 export type FlowOptionTapeReadResult = Readonly<{
   summary: FlowOptionTapeSummaryRecord;
   prints: FlowOptionPrintRecord[];
+}>;
+export type FlowUnusualOptionActivityQuery = Readonly<{
+  hours: number;
+  limit: number;
+  ticker?: string | null;
+}>;
+export type FlowUnusualOptionActivityRecord = Readonly<{
+  bearishPremium: number;
+  bullishPremium: number;
+  expiry: string;
+  lastTradedAt: Date;
+  openInterest: number | null;
+  premium: number;
+  right: "call" | "put";
+  strike: number;
+  ticker: FlowOptionTickerValue;
+  trades: number;
+  unusual: boolean;
+  volume: number | null;
+  volumeOverOi: boolean | null;
+}>;
+export type FlowUnusualOptionActivityReadResult = Readonly<{
+  rows: FlowUnusualOptionActivityRecord[];
+  windowEnd: Date | null;
+  windowStart: Date | null;
 }>;
 /** The columns of an option print that the hedging pressure line reads (flow.hedgingPressure). */
 export type FlowHedgingPrintRecord = Pick<
@@ -465,6 +492,13 @@ export type FlowRepository = Readonly<{
   readOptionTape: (
     query: FlowOptionTapeQuery
   ) => Promise<FlowOptionTapeReadResult>;
+  /**
+   * Unusual option contracts (unusual = true or volume_over_oi = true) aggregated per
+   * (ticker, expiry, strike, right) over the newest stored window, sorted by total premium desc.
+   */
+  readUnusualOptionActivity: (
+    query: FlowUnusualOptionActivityQuery
+  ) => Promise<FlowUnusualOptionActivityReadResult>;
   /** Newest priced total net drift row of a ticker with minute <= at, or null. */
   netDriftPriceAtOrBefore: (
     ticker: FlowIndexOptionTickerValue,
@@ -664,16 +698,6 @@ export const createFlowRepository = (
           target: [flowOptionGaps.symbol, flowOptionGaps.startTime],
         });
     },
-    deleteOptionGap: async (symbol, startTime) => {
-      await database
-        .delete(flowOptionGaps)
-        .where(
-          and(
-            eq(flowOptionGaps.symbol, symbol),
-            eq(flowOptionGaps.startTime, startTime)
-          )
-        );
-    },
     addTapeGap: async (gap) => {
       await database
         .insert(flowTapeGaps)
@@ -685,6 +709,16 @@ export const createFlowRepository = (
           target: [flowTapeGaps.symbol, flowTapeGaps.startTime],
         });
     },
+    deleteOptionGap: async (symbol, startTime) => {
+      await database
+        .delete(flowOptionGaps)
+        .where(
+          and(
+            eq(flowOptionGaps.symbol, symbol),
+            eq(flowOptionGaps.startTime, startTime)
+          )
+        );
+    },
     deleteTapeGap: async (symbol, startTime) => {
       await database
         .delete(flowTapeGaps)
@@ -695,58 +729,6 @@ export const createFlowRepository = (
           )
         );
     },
-    insertTapeAudit: async (row) =>
-      (
-        await database
-          .insert(flowTapeAudits)
-          .values(row)
-          .onConflictDoNothing()
-          .returning({ at: flowTapeAudits.fromSecond })
-      ).length,
-    moveTapeGapStart: async (symbol, startTime, nextStart) => {
-      // Delete and insert in one transaction: a stored gap that already starts at nextStart (a cut
-      // range stored again after a lost sample) merges with the moved one and keeps the later end,
-      // instead of a key conflict that would stop the catch-up.
-      await database.transaction(async (tx) => {
-        const [row] = await tx
-          .delete(flowTapeGaps)
-          .where(
-            and(
-              eq(flowTapeGaps.symbol, symbol),
-              eq(flowTapeGaps.startTime, startTime)
-            )
-          )
-          .returning();
-        if (row === undefined) return;
-        await tx
-          .insert(flowTapeGaps)
-          .values({ ...row, startTime: nextStart })
-          .onConflictDoUpdate({
-            set: {
-              endTime: sql`greatest(${flowTapeGaps.endTime}, excluded.end_time)`,
-            },
-            target: [flowTapeGaps.symbol, flowTapeGaps.startTime],
-          });
-      });
-    },
-    readTapeAudits: ({ symbol, from, to }) =>
-      database
-        .select()
-        .from(flowTapeAudits)
-        .where(
-          and(
-            eq(flowTapeAudits.symbol, symbol),
-            gte(flowTapeAudits.fromSecond, from),
-            lt(flowTapeAudits.fromSecond, to)
-          )
-        )
-        .orderBy(asc(flowTapeAudits.fromSecond)),
-    tapeGaps: (symbol) =>
-      database
-        .select()
-        .from(flowTapeGaps)
-        .where(eq(flowTapeGaps.symbol, symbol))
-        .orderBy(asc(flowTapeGaps.startTime)),
     insertBooks: (rows) =>
       insertOnce(rows, (batch) =>
         database
@@ -779,6 +761,14 @@ export const createFlowRepository = (
           .onConflictDoNothing()
           .returning({ id: flowOptionPrints.id })
       ),
+    insertTapeAudit: async (row) =>
+      (
+        await database
+          .insert(flowTapeAudits)
+          .values(row)
+          .onConflictDoNothing()
+          .returning({ at: flowTapeAudits.fromSecond })
+      ).length,
     insertTickSample: async ({ events, trades }) => {
       if (events.length === 0 && trades.length === 0)
         return { events: 0, trades: 0 };
@@ -814,45 +804,6 @@ export const createFlowRepository = (
         if (ok) latestOk.push(ok);
       }
       return { latest, latestOk };
-    },
-    recentSamples: async (limitPerSource) => {
-      const bounded = Math.min(Math.max(Math.trunc(limitPerSource), 1), 20);
-      const pairs = FLOW_SYMBOL_VALUES.flatMap((symbol) =>
-        FLOW_SOURCE_VALUES.map((source) => ({ source, symbol }))
-      );
-      // One row for each (symbol, source) pair, with its place in the symbol then source order.
-      const pairList = sql`(values ${sql.join(
-        pairs.map(
-          (pair, index) =>
-            sql`(${index}::int, ${pair.symbol}::text, ${pair.source}::text)`
-        ),
-        sql`, `
-      )}) as "pair"("ord", "symbol", "source")`;
-      // The newest rows of one pair: a read of the primary key (symbol, source, at).
-      const recent = database
-        .select()
-        .from(flowSamples)
-        .where(
-          and(
-            sql`${flowSamples.symbol} = "pair"."symbol"`,
-            sql`${flowSamples.source} = "pair"."source"`
-          )
-        )
-        .orderBy(desc(flowSamples.at))
-        .limit(bounded)
-        .as("recent");
-      return await database
-        .select({
-          at: recent.at,
-          items: recent.items,
-          message: recent.message,
-          source: recent.source,
-          status: recent.status,
-          symbol: recent.symbol,
-        })
-        .from(pairList)
-        .crossJoinLateral(recent)
-        .orderBy(sql`"pair"."ord"`, desc(recent.at));
     },
     marketPremiumLedger: async ({ from, to }) =>
       await database
@@ -949,6 +900,32 @@ export const createFlowRepository = (
           )
         );
     },
+    moveTapeGapStart: async (symbol, startTime, nextStart) => {
+      // Delete and insert in one transaction: a stored gap that already starts at nextStart (a cut
+      // range stored again after a lost sample) merges with the moved one and keeps the later end,
+      // instead of a key conflict that would stop the catch-up.
+      await database.transaction(async (tx) => {
+        const [row] = await tx
+          .delete(flowTapeGaps)
+          .where(
+            and(
+              eq(flowTapeGaps.symbol, symbol),
+              eq(flowTapeGaps.startTime, startTime)
+            )
+          )
+          .returning();
+        if (row === undefined) return;
+        await tx
+          .insert(flowTapeGaps)
+          .values({ ...row, startTime: nextStart })
+          .onConflictDoUpdate({
+            set: {
+              endTime: sql`greatest(${flowTapeGaps.endTime}, excluded.end_time)`,
+            },
+            target: [flowTapeGaps.symbol, flowTapeGaps.startTime],
+          });
+      });
+    },
     netDriftPriceAtOrBefore: async (ticker, at) => {
       const [row] = await database
         .select({
@@ -969,13 +946,6 @@ export const createFlowRepository = (
       if (row === undefined || row.price === null) return null;
       return { minute: row.minute, price: row.price };
     },
-    newestMinuteAt: async (symbol) => {
-      const [row] = await database
-        .select({ at: max(flowMinutes.minute) })
-        .from(flowMinutes)
-        .where(eq(flowMinutes.symbol, symbol));
-      return toDate(row?.at);
-    },
     newestDataAt: async (symbol) => {
       const [minute] = await database
         .select({ at: max(flowMinutes.minute) })
@@ -994,6 +964,13 @@ export const createFlowRepository = (
         toDate(book?.at),
         toDate(print?.at),
       ]);
+    },
+    newestMinuteAt: async (symbol) => {
+      const [row] = await database
+        .select({ at: max(flowMinutes.minute) })
+        .from(flowMinutes)
+        .where(eq(flowMinutes.symbol, symbol));
+      return toDate(row?.at);
     },
     newestNetDriftMinute: async (ticker) => {
       const [row] = await database
@@ -1063,42 +1040,6 @@ export const createFlowRepository = (
       ];
       return removed.reduce((total, rows) => total + rows.length, 0);
     },
-    readOptionStrikeTotals: ({ symbol, from, to, minExpiry }) =>
-      database
-        .select({
-          strike: flowOptionPrints.strike,
-          right: flowOptionPrints.right,
-          sentiment: flowOptionPrints.sentiment,
-          contracts: sql`sum(${flowOptionPrints.size})`.mapWith(Number),
-          premium: sql`sum(${flowOptionPrints.premium})`.mapWith(Number),
-          trades: sql`count(*)`.mapWith(Number),
-          oldestAt: sql`min(${flowOptionPrints.tradedAt})`.mapWith(
-            flowOptionPrints.tradedAt
-          ),
-          newestAt: sql`max(${flowOptionPrints.tradedAt})`.mapWith(
-            flowOptionPrints.tradedAt
-          ),
-        })
-        .from(flowOptionPrints)
-        .where(
-          and(
-            eq(flowOptionPrints.symbol, symbol),
-            gte(flowOptionPrints.tradedAt, from),
-            lt(flowOptionPrints.tradedAt, to),
-            gte(flowOptionPrints.expiry, minExpiry),
-            gt(flowOptionPrints.strike, 0)
-          )
-        )
-        .groupBy(
-          flowOptionPrints.strike,
-          flowOptionPrints.right,
-          flowOptionPrints.sentiment
-        )
-        .orderBy(
-          asc(flowOptionPrints.strike),
-          asc(flowOptionPrints.right),
-          asc(flowOptionPrints.sentiment)
-        ),
     readBookSnapshots: async ({ symbol, from, to, limit }) => {
       const rows = await database
         .select()
@@ -1282,6 +1223,93 @@ export const createFlowRepository = (
         }))
         .reverse();
     },
+    readOptionPrintMinutes: async ({ symbol, from, to }) => {
+      const bucket = sql<
+        Date | string
+      >`date_trunc('minute', ${flowOptionPrints.tradedAt})`;
+      const rows = await database
+        .select({
+          callPremium:
+            sql`coalesce(sum(${flowOptionPrints.premium}) filter (where ${flowOptionPrints.right} = 'call'), 0)`.mapWith(
+              Number
+            ),
+          callPrints:
+            sql`count(*) filter (where ${flowOptionPrints.right} = 'call')`.mapWith(
+              Number
+            ),
+          callVolume:
+            sql`coalesce(sum(${flowOptionPrints.size}) filter (where ${flowOptionPrints.right} = 'call'), 0)`.mapWith(
+              Number
+            ),
+          lastPrice: sql<
+            number | string | null
+          >`(array_agg(${flowOptionPrints.underlyingPrice} order by ${flowOptionPrints.tradedAt} desc, ${flowOptionPrints.id} desc) filter (where ${flowOptionPrints.underlyingPrice} > 0))[1]`,
+          lastTradedAt: sql<Date | string>`max(${flowOptionPrints.tradedAt})`,
+          minute: bucket,
+          putPremium:
+            sql`coalesce(sum(${flowOptionPrints.premium}) filter (where ${flowOptionPrints.right} = 'put'), 0)`.mapWith(
+              Number
+            ),
+          putPrints:
+            sql`count(*) filter (where ${flowOptionPrints.right} = 'put')`.mapWith(
+              Number
+            ),
+          putVolume:
+            sql`coalesce(sum(${flowOptionPrints.size}) filter (where ${flowOptionPrints.right} = 'put'), 0)`.mapWith(
+              Number
+            ),
+        })
+        .from(flowOptionPrints)
+        .where(
+          and(
+            eq(flowOptionPrints.symbol, symbol),
+            gte(flowOptionPrints.tradedAt, from),
+            lt(flowOptionPrints.tradedAt, to)
+          )
+        )
+        .groupBy(bucket)
+        .orderBy(asc(bucket));
+      return rows.map((row) => ({
+        callPremium: Number(row.callPremium),
+        callPrints: Number(row.callPrints),
+        callVolume: Number(row.callVolume),
+        lastPrice: row.lastPrice === null ? null : Number(row.lastPrice),
+        lastTradedAt: toGroupedDate(row.lastTradedAt),
+        minute: toGroupedDate(row.minute),
+        putPremium: Number(row.putPremium),
+        putPrints: Number(row.putPrints),
+        putVolume: Number(row.putVolume),
+      }));
+    },
+    readOptionPrintSlotPrices: async (query) => {
+      const slotIndex = strikeSlotExpression(query);
+      const rows = await database
+        .selectDistinctOn([slotIndex], {
+          price: flowOptionPrints.underlyingPrice,
+          pricedAt: flowOptionPrints.tradedAt,
+          slotIndex,
+        })
+        .from(flowOptionPrints)
+        .where(
+          and(
+            eq(flowOptionPrints.symbol, query.symbol),
+            gte(flowOptionPrints.tradedAt, query.from),
+            lt(flowOptionPrints.tradedAt, query.to),
+            isNotNull(flowOptionPrints.underlyingPrice),
+            sql`${flowOptionPrints.underlyingPrice} > 0 and ${flowOptionPrints.underlyingPrice} < 'Infinity'::double precision and ${flowOptionPrints.underlyingPrice} <> 'NaN'::double precision`
+          )
+        )
+        .orderBy(
+          asc(slotIndex),
+          desc(flowOptionPrints.tradedAt),
+          desc(flowOptionPrints.id)
+        );
+      return rows.map((row) => ({
+        price: Number(row.price),
+        pricedAt: toGroupedDate(row.pricedAt),
+        slotIndex: Number(row.slotIndex),
+      }));
+    },
     readOptionPrintStrikeBuckets: async (query) => {
       const slotIndex = strikeSlotExpression(query);
       const rows = await database
@@ -1330,35 +1358,42 @@ export const createFlowRepository = (
         volume: Number(row.volume),
       }));
     },
-    readOptionPrintSlotPrices: async (query) => {
-      const slotIndex = strikeSlotExpression(query);
-      const rows = await database
-        .selectDistinctOn([slotIndex], {
-          price: flowOptionPrints.underlyingPrice,
-          pricedAt: flowOptionPrints.tradedAt,
-          slotIndex,
+    readOptionStrikeTotals: ({ symbol, from, to, minExpiry }) =>
+      database
+        .select({
+          contracts: sql`sum(${flowOptionPrints.size})`.mapWith(Number),
+          newestAt: sql`max(${flowOptionPrints.tradedAt})`.mapWith(
+            flowOptionPrints.tradedAt
+          ),
+          oldestAt: sql`min(${flowOptionPrints.tradedAt})`.mapWith(
+            flowOptionPrints.tradedAt
+          ),
+          premium: sql`sum(${flowOptionPrints.premium})`.mapWith(Number),
+          right: flowOptionPrints.right,
+          sentiment: flowOptionPrints.sentiment,
+          strike: flowOptionPrints.strike,
+          trades: sql`count(*)`.mapWith(Number),
         })
         .from(flowOptionPrints)
         .where(
           and(
-            eq(flowOptionPrints.symbol, query.symbol),
-            gte(flowOptionPrints.tradedAt, query.from),
-            lt(flowOptionPrints.tradedAt, query.to),
-            isNotNull(flowOptionPrints.underlyingPrice),
-            sql`${flowOptionPrints.underlyingPrice} > 0 and ${flowOptionPrints.underlyingPrice} < 'Infinity'::double precision and ${flowOptionPrints.underlyingPrice} <> 'NaN'::double precision`
+            eq(flowOptionPrints.symbol, symbol),
+            gte(flowOptionPrints.tradedAt, from),
+            lt(flowOptionPrints.tradedAt, to),
+            gte(flowOptionPrints.expiry, minExpiry),
+            gt(flowOptionPrints.strike, 0)
           )
         )
+        .groupBy(
+          flowOptionPrints.strike,
+          flowOptionPrints.right,
+          flowOptionPrints.sentiment
+        )
         .orderBy(
-          asc(slotIndex),
-          desc(flowOptionPrints.tradedAt),
-          desc(flowOptionPrints.id)
-        );
-      return rows.map((row) => ({
-        price: Number(row.price),
-        pricedAt: toGroupedDate(row.pricedAt),
-        slotIndex: Number(row.slotIndex),
-      }));
-    },
+          asc(flowOptionPrints.strike),
+          asc(flowOptionPrints.right),
+          asc(flowOptionPrints.sentiment)
+        ),
     readOptionTape: async ({ symbol, from, to, limit }) => {
       if (!Number.isInteger(limit) || limit < 1)
         throw new InvalidRepositoryInputError(
@@ -1428,64 +1463,18 @@ export const createFlowRepository = (
       };
       return { prints, summary };
     },
-    readOptionPrintMinutes: async ({ symbol, from, to }) => {
-      const bucket = sql<
-        Date | string
-      >`date_trunc('minute', ${flowOptionPrints.tradedAt})`;
-      const rows = await database
-        .select({
-          callPremium:
-            sql`coalesce(sum(${flowOptionPrints.premium}) filter (where ${flowOptionPrints.right} = 'call'), 0)`.mapWith(
-              Number
-            ),
-          callPrints:
-            sql`count(*) filter (where ${flowOptionPrints.right} = 'call')`.mapWith(
-              Number
-            ),
-          callVolume:
-            sql`coalesce(sum(${flowOptionPrints.size}) filter (where ${flowOptionPrints.right} = 'call'), 0)`.mapWith(
-              Number
-            ),
-          lastPrice: sql<
-            number | string | null
-          >`(array_agg(${flowOptionPrints.underlyingPrice} order by ${flowOptionPrints.tradedAt} desc, ${flowOptionPrints.id} desc) filter (where ${flowOptionPrints.underlyingPrice} > 0))[1]`,
-          lastTradedAt: sql<Date | string>`max(${flowOptionPrints.tradedAt})`,
-          minute: bucket,
-          putPremium:
-            sql`coalesce(sum(${flowOptionPrints.premium}) filter (where ${flowOptionPrints.right} = 'put'), 0)`.mapWith(
-              Number
-            ),
-          putPrints:
-            sql`count(*) filter (where ${flowOptionPrints.right} = 'put')`.mapWith(
-              Number
-            ),
-          putVolume:
-            sql`coalesce(sum(${flowOptionPrints.size}) filter (where ${flowOptionPrints.right} = 'put'), 0)`.mapWith(
-              Number
-            ),
-        })
-        .from(flowOptionPrints)
+    readTapeAudits: ({ symbol, from, to }) =>
+      database
+        .select()
+        .from(flowTapeAudits)
         .where(
           and(
-            eq(flowOptionPrints.symbol, symbol),
-            gte(flowOptionPrints.tradedAt, from),
-            lt(flowOptionPrints.tradedAt, to)
+            eq(flowTapeAudits.symbol, symbol),
+            gte(flowTapeAudits.fromSecond, from),
+            lt(flowTapeAudits.fromSecond, to)
           )
         )
-        .groupBy(bucket)
-        .orderBy(asc(bucket));
-      return rows.map((row) => ({
-        callPremium: Number(row.callPremium),
-        callPrints: Number(row.callPrints),
-        callVolume: Number(row.callVolume),
-        lastPrice: row.lastPrice === null ? null : Number(row.lastPrice),
-        lastTradedAt: toGroupedDate(row.lastTradedAt),
-        minute: toGroupedDate(row.minute),
-        putPremium: Number(row.putPremium),
-        putPrints: Number(row.putPrints),
-        putVolume: Number(row.putVolume),
-      }));
-    },
+        .orderBy(asc(flowTapeAudits.fromSecond)),
     readTapeSeconds: ({ symbol, from, to }) =>
       database
         .select({
@@ -1506,6 +1495,98 @@ export const createFlowRepository = (
           )
         )
         .orderBy(asc(flowTapeSeconds.minute)),
+    readUnusualOptionActivity: async ({ hours, limit, ticker }) => {
+      if (!Number.isInteger(hours) || hours < 1)
+        throw new InvalidRepositoryInputError(
+          "readUnusualOptionActivity hours must be a positive integer."
+        );
+      if (!Number.isInteger(limit) || limit < 1)
+        throw new InvalidRepositoryInputError(
+          "readUnusualOptionActivity limit must be a positive integer."
+        );
+      const tickerFilter =
+        ticker === undefined || ticker === null
+          ? undefined
+          : eq(flowOptionPrints.ticker, ticker as FlowOptionTickerValue);
+      const [latest] = await database
+        .select({ newest: max(flowOptionPrints.tradedAt) })
+        .from(flowOptionPrints)
+        .where(tickerFilter);
+      const windowEnd = toDate(latest?.newest);
+      if (windowEnd === null)
+        return { rows: [], windowEnd: null, windowStart: null };
+      const windowStart = new Date(windowEnd.getTime() - hours * 3_600_000);
+      const totalPremium = sql<number>`coalesce(sum(${flowOptionPrints.premium}), 0)`;
+      const lastTraded = sql<Date | string>`max(${flowOptionPrints.tradedAt})`;
+      const conditions: (SQL | undefined)[] = [
+        tickerFilter,
+        gte(flowOptionPrints.tradedAt, windowStart),
+        lte(flowOptionPrints.tradedAt, windowEnd),
+        or(
+          eq(flowOptionPrints.unusual, true),
+          eq(flowOptionPrints.volumeOverOi, true)
+        ),
+      ];
+      const grouped = await database
+        .select({
+          bearishPremium:
+            sql`coalesce(sum(${flowOptionPrints.premium}) filter (where ${flowOptionPrints.sentiment} = 'bearish'), 0)`.mapWith(
+              Number
+            ),
+          bullishPremium:
+            sql`coalesce(sum(${flowOptionPrints.premium}) filter (where ${flowOptionPrints.sentiment} = 'bullish'), 0)`.mapWith(
+              Number
+            ),
+          expiry: flowOptionPrints.expiry,
+          lastTradedAt: lastTraded,
+          openInterest: sql<
+            number | string | null
+          >`max(${flowOptionPrints.openInterest}) filter (where ${flowOptionPrints.openInterest} > 0)`,
+          premium: totalPremium.mapWith(Number),
+          right: flowOptionPrints.right,
+          strike: flowOptionPrints.strike,
+          ticker: flowOptionPrints.ticker,
+          trades: sql`count(*)`.mapWith(Number),
+          unusual: sql`bool_or(${flowOptionPrints.unusual})`.mapWith(Boolean),
+          volume: sql<number | string | null>`max(${flowOptionPrints.volume})`,
+          volumeOverOi: sql<
+            boolean | null
+          >`bool_or(${flowOptionPrints.volumeOverOi})`,
+        })
+        .from(flowOptionPrints)
+        .where(and(...conditions))
+        .groupBy(
+          flowOptionPrints.ticker,
+          flowOptionPrints.expiry,
+          flowOptionPrints.strike,
+          flowOptionPrints.right
+        )
+        .orderBy(desc(totalPremium), desc(lastTraded))
+        .limit(limit);
+      return {
+        rows: grouped.map((row) => ({
+          bearishPremium: row.bearishPremium,
+          bullishPremium: row.bullishPremium,
+          expiry: row.expiry,
+          lastTradedAt: toGroupedDate(row.lastTradedAt),
+          openInterest:
+            row.openInterest === null
+              ? null
+              : Math.trunc(Number(row.openInterest)),
+          premium: row.premium,
+          right: row.right,
+          strike: row.strike,
+          ticker: row.ticker,
+          trades: row.trades,
+          unusual: row.unusual,
+          volume: row.volume === null ? null : Math.trunc(Number(row.volume)),
+          volumeOverOi:
+            row.volumeOverOi === null ? null : Boolean(row.volumeOverOi),
+        })),
+        windowEnd,
+        windowStart,
+      };
+    },
     readWindow: async ({ symbol, from, to, gexAt }) => {
       const minutes = await database
         .select()
@@ -1558,6 +1639,45 @@ export const createFlowRepository = (
         .orderBy(desc(flowGex.at))
         .limit(1);
       return { books, events, gex: gex ?? null, minutes, prints };
+    },
+    recentSamples: async (limitPerSource) => {
+      const bounded = Math.min(Math.max(Math.trunc(limitPerSource), 1), 20);
+      const pairs = FLOW_SYMBOL_VALUES.flatMap((symbol) =>
+        FLOW_SOURCE_VALUES.map((source) => ({ source, symbol }))
+      );
+      // One row for each (symbol, source) pair, with its place in the symbol then source order.
+      const pairList = sql`(values ${sql.join(
+        pairs.map(
+          (pair, index) =>
+            sql`(${index}::int, ${pair.symbol}::text, ${pair.source}::text)`
+        ),
+        sql`, `
+      )}) as "pair"("ord", "symbol", "source")`;
+      // The newest rows of one pair: a read of the primary key (symbol, source, at).
+      const recent = database
+        .select()
+        .from(flowSamples)
+        .where(
+          and(
+            sql`${flowSamples.symbol} = "pair"."symbol"`,
+            sql`${flowSamples.source} = "pair"."source"`
+          )
+        )
+        .orderBy(desc(flowSamples.at))
+        .limit(bounded)
+        .as("recent");
+      return await database
+        .select({
+          at: recent.at,
+          items: recent.items,
+          message: recent.message,
+          source: recent.source,
+          status: recent.status,
+          symbol: recent.symbol,
+        })
+        .from(pairList)
+        .crossJoinLateral(recent)
+        .orderBy(sql`"pair"."ord"`, desc(recent.at));
     },
     recordSample: async (sample) => {
       await database
@@ -1625,6 +1745,12 @@ export const createFlowRepository = (
           });
         return written;
       }),
+    tapeGaps: (symbol) =>
+      database
+        .select()
+        .from(flowTapeGaps)
+        .where(eq(flowTapeGaps.symbol, symbol))
+        .orderBy(asc(flowTapeGaps.startTime)),
     upsertBookSnapshots: async (rows) => {
       let written = 0;
       for (const batch of batches(rows)) {

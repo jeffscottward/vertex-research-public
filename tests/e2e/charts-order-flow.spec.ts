@@ -242,6 +242,7 @@ test("Order flow loads on demand, renders every tab and shows the depth ENTITLEM
     "Footprint",
     "Delta / CVD",
     "TPO",
+    "Volume profile",
   ]);
   const view = panel.getByRole("tabpanel");
   await expect(view.locator("[data-time-sales] tbody tr")).toHaveCount(120);
@@ -272,9 +273,14 @@ test("Order flow loads on demand, renders every tab and shows the depth ENTITLEM
     "data-tpo-profile",
     "2024-06-07"
   );
+  await tabs.getByRole("tab", { name: "Volume profile" }).click();
+  await expect(view.locator("[data-volume-profile]")).toHaveAttribute(
+    "data-volume-profile",
+    "2024-06-07"
+  );
 
   // 375 px: wide grids scroll inside their own boxes, so the panel never widens the page.
-  for (const name of ["Time & Sales", "Footprint", "TPO"]) {
+  for (const name of ["Time & Sales", "Footprint", "TPO", "Volume profile"]) {
     await tabs.getByRole("tab", { name }).click();
     const fit = await panel.evaluate((node) => ({
       inside: node.getBoundingClientRect().right <= window.innerWidth + 0.5,
