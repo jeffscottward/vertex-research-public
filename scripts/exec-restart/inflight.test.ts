@@ -92,6 +92,46 @@ describe("engine state", () => {
       ).notes
     ).toEqual(["node ARMED, kill switch on"]);
   });
+
+  it("accepts detail and expires_at and notes ARMED until", () => {
+    const status = {
+      armed: true,
+      detail: "armed",
+      expires_at: "2026-12-07T09:00:00Z",
+      kill_switch_active: false,
+      schema: "vertex-exec-arm-read-v1",
+    };
+    expect(checkEngineState(json(status))).toMatchObject({
+      blocking: [],
+      notes: ["node ARMED until 2026-12-07T09:00:00Z, kill switch off"],
+    });
+    expect(
+      checkEngineState(
+        json({
+          ...status,
+          armed: false,
+          detail: "arm_record_expired",
+          expires_at: null,
+          kill_switch_active: true,
+        })
+      ).notes
+    ).toEqual(["node disarmed (arm_record_expired), kill switch on"]);
+    expect(
+      checkEngineState(json({ ...status, expires_at: null })).notes
+    ).toEqual(["node ARMED, kill switch off"]);
+  });
+
+  it("is blocked when arm-read prints the exit-3 error and the legacy read fails", () => {
+    const result = checkEngineState({
+      code: 1,
+      stderr:
+        "AttributeError: 'ArmGate' object has no attribute '_read_record'",
+      stdout: '{"error":"arm_read_failed"}\n',
+    });
+    expect(result.blocking).toHaveLength(1);
+    expect(result.blocking[0]).toMatch(UNKNOWN);
+    expect(result.notes).toEqual([]);
+  });
 });
 
 describe("engine order ledger", () => {

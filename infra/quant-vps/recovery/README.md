@@ -61,10 +61,30 @@ the last `Login has completed` was 6,000 lines from the end (a `--tail 4000` rea
 
 A test fails on any other docker verb, any other subprocess/`os.system`/exec call, or strings such as
 `nautilus`, `placeOrder`, `compose up` outside docstrings and comments. The one exception is the Nautilus arm
-switch (owner decision 2026-10-30, see SCHEMA.md): `docker exec <node container id> python -m nautilus.arm_cli`
-in exactly three forms (status, arm, disarm), built only by `nautilus_exec_argv` and checked again by
-`is_nautilus_exec` before `nautilus_cli_run` runs it. The scan allows only that list and a fixed set of string
-constants; the tests prove that every other exec argv is refused before any process starts.
+switch (owner decision 2026-10-30, see SCHEMA.md):
+
+- status: `docker exec <node container id> python -m nautilus.arm_cli status --json`, built only by
+  `nautilus_exec_argv` and checked again by `is_nautilus_exec` before `nautilus_cli_run` runs it;
+- arm and disarm: the host arm signer (`/usr/bin/python3 -I -W ignore
+  /opt/vertex-ibkr-recovery/vertex_arm_signer.py arm|disarm ... --json`, timeout 12 s), built by `signer_argv`
+  and checked again by `is_signer_argv` before `signer_run` runs it. The signer is the only writer of the signed
+  arm record (`/opt/vertex-exec-node/arm/ARMED`, 7-day lifetime); disarm works while the node is stopped.
+
+The scan allows only those calls and a fixed set of string constants; the tests prove that every other exec or
+signer argv is refused before any process starts.
+
+Host-side stop: to stop the node from the host, run the signer `disarm`
+(`/usr/bin/python3 -I -W ignore /opt/vertex-ibkr-recovery/vertex_arm_signer.py disarm --by <actor> --reason
+<text> --json` as root); it voids the record at once.
+
+Signer setup: `vertex_arm_signer.py init-key --json` (root, once) creates the key in `/etc/vertex-arm/`, the public
+key and host void mark in `<root>/arm/`, and the node and watchdog void mark directories `<root>/arm-state/node/`
+and `<root>/arm-state/watchdog/` as `10001:10001` mode 0755 (the uid both containers run as). A directory Docker
+already created as root:root is handed to 10001:10001; a symlink, a non-directory or another owner is refused.
+The signer only ever writes the host mark `arm/VOID_BEFORE`: the host mark alone voids every record, so it never
+writes or repairs the node or watchdog marks, whose directories the containers can write. A mark never moves
+earlier: a time ahead of the clock (after a clock step back) stays, and the node stays disarmed until the clock
+passes it.
 
 ## Gateway login state
 
@@ -141,16 +161,20 @@ the token and never script output beyond the 200-char detail.
 
 ## Test
 
-    python3 infra/quant-vps/recovery/test_vertex_ibkr_recovery.py
+    cd infra/quant-vps/recovery && python3 -B -I -W ignore test_vertex_ibkr_recovery.py
 
-No docker, no real script, no network beyond a loopback test server.
+No docker, no real script, no real signer, no network beyond a loopback test server.
 
 ## Deploy
 
 The rig-side deployer substitutes `__TS__` and the base64 payloads `__SERVICE_PY__`
 (`vertex_ibkr_recovery.py`), `__TEST_PY__` (`test_vertex_ibkr_recovery.py`), `__UNIT__`
-(`vertex-ibkr-recovery.service`) and `__TAILCADDY__` (`../status/Caddyfile.tailnet`) into
-`install-recovery.sh` and runs it as root over SSH. The installer runs the tests with the VPS python3, prints
+(`vertex-ibkr-recovery.service`), `__TAILCADDY__` (`../status/Caddyfile.tailnet`), `__SIGNER_PY__`
+(`vertex_arm_signer.py`), `__SIGNER_COMMON_PY__` (`arm_record_common.py`) and `__SIGNER_TEST_PY__`
+(`test_vertex_arm_signer.py`) into `install-recovery.sh` and runs it as root over SSH. It needs
+`/usr/bin/openssl`. The installer runs the bridge tests and the signer tests (as root, with the host python3 and
+openssl) and installs nothing when either fails. It backs up a previous signer into the rollback directory and
+installs the three signer files with mode 644; it never runs the signer (no `init-key`, `arm` or `disarm`). It prints
 `script env-file overrides: none|<keys>` and `script env-file bash-source: ok|FAILED`,
 validates the Caddy config, and stops with exit code 4 (nothing installed) when the deployed
 `Caddyfile.tailnet` differs from the staged one outside the recovery block, so routes added by other sessions are
@@ -159,6 +183,11 @@ starts the unit, checks health (200, no token 401, wrong token 401), sends one `
 `Caddyfile.tailnet` in place, reloads `vertex-status-tailnet` through its admin socket, checks the tailnet route
 from the VPS itself, and checks that the protected containers and compose files did not change.
 It never runs the 2FA script.
+
+Deploy order: the web app first, then this bridge, then the node image. The new web reads both the old and the
+new bridge status (the 1.3.0 fields `expiresAt` and `closeOnly`); the old web's strict schema refuses the 1.3.0
+bridge, and the old bridge refuses the new node's details (such as `arm_record_voided`) as `cli-bad-output`. Each
+mismatch fails closed (no arm, the send gate refuses), but shows errors until the next part is deployed.
 
 ## Rollback
 
@@ -169,6 +198,9 @@ The installer prints `rollback=/opt/vertex-ibkr-recovery/rollback-<ts>`. On the 
     systemctl daemon-reload
     cat <rollback>/Caddyfile.tailnet.before > /opt/vertex-status/Caddyfile.tailnet
     docker exec vertex-status-tailnet caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile --address unix//tmp/caddy-admin.sock
+
+To restore a previous service or signer, copy `vertex_ibkr_recovery.py`, `vertex_arm_signer.py`,
+`arm_record_common.py` and their tests from `<rollback>` to `/opt/vertex-ibkr-recovery` and restart the unit.
 
 `/opt/vertex-ibkr-recovery/token.env` and `/var/lib/vertex-ibkr-recovery` (state, run logs) stay; remove them
 by hand if the service is retired.

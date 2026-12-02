@@ -147747,15 +147747,34 @@
                             }
                           ]
                         },
+                        "closeOnly": {
+                          "type": "boolean"
+                        },
                         "detail": {
                           "enum": [
                             "armed",
                             "no_arm_record",
                             "invalid_arm_record",
                             "image_version_changed",
-                            "kill_switch_active"
+                            "kill_switch_active",
+                            "arm_record_expired",
+                            "arm_record_voided",
+                            "void_mark_unreadable",
+                            "arm_signature_unchecked",
+                            "gate_not_configured"
                           ],
                           "type": "string"
+                        },
+                        "expiresAt": {
+                          "anyOf": [
+                            {
+                              "maxLength": 40,
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         },
                         "imageVersion": {
                           "maxLength": 64,
@@ -148291,15 +148310,34 @@
                             }
                           ]
                         },
+                        "closeOnly": {
+                          "type": "boolean"
+                        },
                         "detail": {
                           "enum": [
                             "armed",
                             "no_arm_record",
                             "invalid_arm_record",
                             "image_version_changed",
-                            "kill_switch_active"
+                            "kill_switch_active",
+                            "arm_record_expired",
+                            "arm_record_voided",
+                            "void_mark_unreadable",
+                            "arm_signature_unchecked",
+                            "gate_not_configured"
                           ],
                           "type": "string"
+                        },
+                        "expiresAt": {
+                          "anyOf": [
+                            {
+                              "maxLength": 40,
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         },
                         "imageVersion": {
                           "maxLength": 64,
@@ -148820,15 +148858,34 @@
                                 }
                               ]
                             },
+                            "closeOnly": {
+                              "type": "boolean"
+                            },
                             "detail": {
                               "enum": [
                                 "armed",
                                 "no_arm_record",
                                 "invalid_arm_record",
                                 "image_version_changed",
-                                "kill_switch_active"
+                                "kill_switch_active",
+                                "arm_record_expired",
+                                "arm_record_voided",
+                                "void_mark_unreadable",
+                                "arm_signature_unchecked",
+                                "gate_not_configured"
                               ],
                               "type": "string"
+                            },
+                            "expiresAt": {
+                              "anyOf": [
+                                {
+                                  "maxLength": 40,
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
                             },
                             "imageVersion": {
                               "maxLength": 64,

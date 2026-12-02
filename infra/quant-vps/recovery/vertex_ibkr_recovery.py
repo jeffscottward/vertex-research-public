@@ -19,10 +19,12 @@ it when those files set IBKR_2FA_* keys outside SAFE_ENV_FILE_KEYS (they could u
 
 Docker access is read-only (`docker ps`, `docker inspect` and `docker logs` with fixed argv) with ONE exception:
 the Nautilus arm switch (owner decision 2026-10-30). It may run `docker exec <node container id> python -m
-nautilus.arm_cli status|arm|disarm ... --json`, only in the three fixed forms that is_nautilus_exec accepts.
+nautilus.arm_cli status --json`, the one exec form that is_nautilus_exec accepts. Arm and disarm run the host
+arm signer (SIGNER_PREFIX + `arm ...` or `disarm ...`, only in the two fixed forms that is_signer_argv accepts).
 Arm needs the exact statement ARM_STATEMENT and a 10..280 character reason; the Vertex server adds the owner
-password step-up and the audit record. The arm CLI is the only writer of the arm record. The tests enforce
-the spawn list, the docker verbs and the single exec form with an AST scan.
+password step-up and the audit record. The host arm signer is the only writer of the signed arm record (7-day
+lifetime). The tests enforce the spawn list, the docker verbs, the exec form and the signer forms with an AST
+scan.
 
 Interface contract: SCHEMA.md (card vertex-2fa-button), schema vertex-ibkr-recovery-*-v1.
 """
@@ -42,7 +44,7 @@ from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 
-VERSION = "1.2.1"
+VERSION = "1.3.0"
 STATUS_SCHEMA = "vertex-ibkr-recovery-status-v1"
 REQUEST_SCHEMA = "vertex-ibkr-recovery-request-v1"
 HEALTH_SCHEMA = "vertex-ibkr-recovery-health-v1"
@@ -1028,10 +1030,14 @@ class Recovery:
 # ---------------------------------------------------------------------------------------------------------
 # Nautilus arm switch (owner decision 2026-10-30: the node runs 24/7 and is disarmed by default)
 #
-# The service can run exactly one more kind of program: the arm CLI inside the running nautilus-trader
-# container, `docker exec <id> python -m nautilus.arm_cli status|arm|disarm ... --json`. nautilus_exec_argv
-# builds the argv; nautilus_cli_run checks it again (is_nautilus_exec) and refuses every other form. The CLI
-# is the only writer of the arm record. This service never restarts, stops or starts the node.
+# The service can run two more kinds of program:
+# - the arm CLI status read inside the running nautilus-trader container, `docker exec <id> python -m
+#   nautilus.arm_cli status --json`. nautilus_exec_argv builds the argv; nautilus_cli_run checks it again
+#   (is_nautilus_exec) and refuses every other form;
+# - the host arm signer, `arm` or `disarm`. signer_argv builds the argv; signer_run checks it again
+#   (is_signer_argv) and refuses every other form. The signer is the only writer of the signed arm record
+#   (7-day lifetime); disarm also works while the node is stopped.
+# This service never restarts, stops or starts the node.
 
 NAUTILUS_LABEL = "label=com.docker.compose.service=nautilus-trader"
 # `docker compose run --rm nautilus-trader` one-off containers (the 2FA readiness snapshot) carry the same
@@ -1051,10 +1057,23 @@ ARM_REASON_MIN = 10
 DISARM_REASON_MIN = 1
 REASON_MAX = 280
 CLI_STATUS_TIMEOUT = 8
-CLI_CHANGE_TIMEOUT = 12  # under the 15 s Caddy response_header_timeout
 CLI_MAX_BYTES = 65536
-ARM_DETAILS = ("armed", "no_arm_record", "invalid_arm_record", "image_version_changed", "kill_switch_active")
-ARM_ERRORS = ("version_mismatch", "kill_switch_active", "invalid_reason", "invalid_actor", "write_failed")
+ARM_DETAILS = ("armed", "no_arm_record", "invalid_arm_record", "image_version_changed", "kill_switch_active",
+               "arm_record_expired", "arm_record_voided", "void_mark_unreadable", "arm_signature_unchecked",
+               "gate_not_configured")
+
+# The host arm signer: fixed interpreter, flags and path, fixed environment.
+SIGNER = "/opt/vertex-ibkr-recovery/vertex_arm_signer.py"
+SIGNER_PREFIX = ("/usr/bin/python3", "-I", "-W", "ignore", SIGNER)
+SIGNER_ENV = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LANG": "C.UTF-8"}
+SIGNER_TIMEOUT = 12  # the signer deadline is 11 s (arm) or 10 s (disarm); under the 15 s Caddy timeout
+# Signer refusals answered with 409 (nothing was written or changed).
+SIGNER_REFUSALS = ("invalid_actor", "invalid_reason", "invalid_image_version", "busy", "key_missing",
+                   "kill_switch_active", "not_running", "node_unreadable", "version_mismatch",
+                   "void_mark_unreadable", "void_mark_ahead")
+# Signer codes answered with 502 cli_failed; the detail names the code.
+SIGNER_FAILURES = ("not_root", "sign_failed", "key_mismatch", "write_failed", "deadline", "readback_failed")
+SIGNER_EXIT_UNCONFIRMED = 4
 
 
 def nautilus_ps_argv():
@@ -1073,14 +1092,25 @@ def valid_reason(text, minimum):
 
 
 def is_nautilus_exec(argv):
-    """True only for the three fixed CLI forms with valid values. Everything else is refused."""
-    if not isinstance(argv, list) or not all(isinstance(a, str) for a in argv) or len(argv) < 8:
+    """True only for the one fixed CLI form, `status --json`. Everything else is refused."""
+    if not isinstance(argv, list) or not all(isinstance(a, str) for a in argv) or len(argv) != 8:
         return False
-    if not CID_RE.fullmatch(argv[2]) or argv[:6] != nautilus_exec_argv(argv[2], []) or argv[-1] != "--json":
+    return bool(CID_RE.fullmatch(argv[2])) and argv == nautilus_exec_argv(argv[2], ["status", "--json"])
+
+
+def signer_argv(command):
+    """The host arm signer argv: SIGNER_PREFIX followed by the command."""
+    return list(SIGNER_PREFIX) + list(command)
+
+
+def is_signer_argv(argv):
+    """True only for the two fixed signer forms with valid values. Everything else is refused."""
+    if not isinstance(argv, list) or not all(isinstance(a, str) for a in argv):
         return False
-    cmd = argv[6:-1]
-    if cmd == ["status"]:
-        return True
+    n = len(SIGNER_PREFIX)
+    if tuple(argv[:n]) != SIGNER_PREFIX or not argv or argv[-1] != "--json":
+        return False
+    cmd = argv[n:-1]
     if len(cmd) == 7 and cmd[0] == "arm" and cmd[1] == "--by" and cmd[3] == "--reason" \
             and cmd[5] == "--confirm-image-version":
         return bool(ARM_ACTOR_RE.fullmatch(cmd[2])) and valid_reason(cmd[4], ARM_REASON_MIN) \
@@ -1109,6 +1139,25 @@ def nautilus_cli_run(argv, timeout):
         raise DockerError(type(e).__name__)
 
 
+def signer_run(argv, timeout):
+    """Runs one host arm signer call. Returns (exit code, stdout text). Refuses any argv outside is_signer_argv."""
+    if not is_signer_argv(argv):
+        raise DockerError("signer command refused")
+    try:
+        with tempfile.TemporaryFile() as out:
+            r = subprocess.run(argv, shell=False, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.DEVNULL,
+                               env=dict(SIGNER_ENV), timeout=timeout, check=False, close_fds=True)
+            size = os.fstat(out.fileno()).st_size
+            if size > CLI_MAX_BYTES:
+                raise DockerError("output too large")
+            out.seek(0)
+            return r.returncode, out.read().decode("utf-8", "replace")
+    except subprocess.TimeoutExpired:
+        raise DockerTimeout("timeout")
+    except (OSError, subprocess.SubprocessError) as e:
+        raise DockerError(type(e).__name__)
+
+
 def _short(value, limit=DETAIL_MAX):
     return clean_detail(value)[:limit] if isinstance(value, str) else None
 
@@ -1124,26 +1173,34 @@ def parse_cli_status(text):
     armed, detail, version = data.get("armed"), data.get("detail"), data.get("image_version")
     kill = data.get("kill_switch_active")
     record = data.get("record")
+    close_only = data.get("close_only", False)
     if not isinstance(armed, bool) or detail not in ARM_DETAILS or not isinstance(version, str) \
-            or not isinstance(kill, bool) or not (record is None or isinstance(record, dict)):
+            or not isinstance(kill, bool) or not (record is None or isinstance(record, dict)) \
+            or not isinstance(close_only, bool):
         return None
-    if armed != (detail == "armed"):
+    if armed != (detail == "armed") or (armed and close_only):
         return None
     record = record or {}
+    shown = armed or close_only
+    # issued_at is the signed record field; armed_at is the older record field.
+    armed_at = record.get("issued_at") if record.get("issued_at") is not None else record.get("armed_at")
     return {"armed": armed, "state": "armed" if armed else "disarmed", "detail": detail,
             "imageVersion": _short(version, 64) or "", "killSwitchActive": kill,
-            "armedAt": _short(record.get("armed_at"), 40) if armed else None,
-            "armedBy": _short(record.get("armed_by"), 64) if armed else None,
-            "reason": _short(record.get("reason"), REASON_MAX) if armed else None,
+            "armedAt": _short(armed_at, 40) if shown else None,
+            "armedBy": _short(record.get("armed_by"), 64) if shown else None,
+            "reason": _short(record.get("reason"), REASON_MAX) if shown else None,
+            "expiresAt": _short(record.get("expires_at"), 40) if shown else None,
+            "closeOnly": close_only,
             "auditId": _short(data.get("audit_id"), 64)}
 
 
-def parse_cli_error(text):
+def parse_cli_error(text, allowed):
+    """Error JSON -> (code, detail) when the code is in allowed, else None."""
     try:
         data = json.loads(text)
     except ValueError:
         return None
-    if not isinstance(data, dict) or data.get("schema") != CLI_ERROR_SCHEMA or data.get("error") not in ARM_ERRORS:
+    if not isinstance(data, dict) or data.get("schema") != CLI_ERROR_SCHEMA or data.get("error") not in allowed:
         return None
     return data["error"], _short(data.get("detail")) or ""
 
@@ -1177,9 +1234,10 @@ def validate_arm_request(raw, arm):
 class NautilusArm:
     """Reads the node container and its arm state; runs arm and disarm one at a time."""
 
-    def __init__(self, docker=docker_run, cli=nautilus_cli_run, clock=time.time, log=None):
+    def __init__(self, docker=docker_run, cli=nautilus_cli_run, signer=signer_run, clock=time.time, log=None):
         self._docker = docker
         self._cli = cli
+        self._signer = signer
         self._clock = clock
         self._log = log or (lambda *a, **k: None)
         self._change = threading.Lock()
@@ -1260,44 +1318,49 @@ class NautilusArm:
                 "container": container, "arm": arm, "armError": error}
 
     def change(self, payload, arm):
-        """-> (http status, body). One arm or disarm at a time."""
+        """-> (http status, body). One arm or disarm at a time, through the host arm signer.
+
+        The signer reads the node itself (arm refuses not_running or node_unreadable); disarm works while the
+        node is stopped."""
         action = "arm" if arm else "disarm"
         rid = payload["requestId"]
         if not self._change.acquire(blocking=False):
             return 409, {"error": "busy", "detail": "another arm or disarm is running"}
         try:
             self._log("node_" + action + "_requested", requestId=rid, actor=payload["actorId"])
-            state, _health, cid, _since, reason, _last = self._container_seen()
-            if state == "docker-unreadable":
-                cause = "more than one node container" if reason == "ambiguous-container" else "docker error"
-                return 409, {"error": "node_unreadable", "detail": "the node container is not readable (%s)" % cause}
-            if state != "running":
-                return 409, {"error": "not_running", "detail": "the node container state is " + state}
             if arm:
                 command = ["arm", "--by", payload["actorId"], "--reason", payload["reason"],
                            "--confirm-image-version", payload["imageVersion"], "--json"]
             else:
                 command = ["disarm", "--by", payload["actorId"], "--reason", payload["reason"], "--json"]
             try:
-                code, text = self._cli(nautilus_exec_argv(cid, command), CLI_CHANGE_TIMEOUT)
+                code, text = self._signer(signer_argv(command), SIGNER_TIMEOUT)
             except DockerTimeout:
                 self._log("node_" + action + "_failed", requestId=rid, error="timeout")
-                return 504, {"error": "cli_timeout", "detail": "the arm CLI did not answer in time"}
+                return 504, {"error": "cli_timeout", "detail": "the arm signer did not answer in time"}
             except DockerError as e:
                 self._log("node_" + action + "_failed", requestId=rid, error=str(e))
-                return 502, {"error": "cli_failed", "detail": "the arm CLI could not run"}
+                return 502, {"error": "cli_failed", "detail": "the arm signer could not run"}
             result = parse_cli_status(text) if code == 0 else None
             if result is not None:
                 audit_id = result.pop("auditId")
                 self._log("node_" + action, requestId=rid, armed=result["armed"], auditId=audit_id)
                 return 200, {"schema": ARM_RESULT_SCHEMA, "action": action, "requestId": rid,
                              "auditId": audit_id, "arm": result}
-            refusal = parse_cli_error(text) if code == 2 else None
+            if arm and code == SIGNER_EXIT_UNCONFIRMED:
+                self._log("node_" + action + "_failed", requestId=rid, error="readback_failed")
+                return 502, {"error": "arm_unconfirmed",
+                             "detail": "the arm record was written, but the node did not confirm it"}
+            refusal = parse_cli_error(text, SIGNER_REFUSALS) if code == 2 else None
             if refusal is not None:
                 self._log("node_" + action + "_refused", requestId=rid, error=refusal[0])
                 return 409, {"error": refusal[0], "detail": refusal[1]}
+            failure = parse_cli_error(text, SIGNER_FAILURES) if code in (2, 3) else None
+            if failure is not None:
+                self._log("node_" + action + "_failed", requestId=rid, error=failure[0])
+                return 502, {"error": "cli_failed", "detail": "the arm signer failed (%s)" % failure[0]}
             self._log("node_" + action + "_failed", requestId=rid, error="exit %d" % code)
-            return 502, {"error": "cli_failed", "detail": "the arm CLI returned exit %d" % code}
+            return 502, {"error": "cli_failed", "detail": "the arm signer returned exit %d" % code}
         finally:
             self._change.release()
 

@@ -1,5 +1,5 @@
 [Unit]
-Description=Vertex Nautilus node: always on, starts DISARMED (owner arm gate data/nautilus/ARMED)
+Description=Vertex Nautilus node: always on, starts DISARMED (owner arm gate arm/ARMED, signed by the host signer)
 Documentation=file:///opt/vertex-exec-node/docs/NAUTILUS_ARMING.md
 Wants=network-online.target
 Requires=docker.service
