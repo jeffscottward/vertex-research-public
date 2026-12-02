@@ -2,6 +2,7 @@ import {
   DatabaseConflictError,
   DatabasePersistenceError,
   InvalidRepositoryInputError,
+  SealedHoldoutWindowBlockedError,
   type AgentOpsRepository,
   type BacktestResultSummary,
   type BacktestResultsRepository,
@@ -112,6 +113,9 @@ const mapAgentOpsError = (error: unknown, errors: unknown): never => {
   const failures = factories(errors);
   if (error instanceof InvalidRepositoryInputError) {
     throw failures.VALIDATION_ERROR({ message: error.message });
+  }
+  if (error instanceof SealedHoldoutWindowBlockedError) {
+    throw failures.CONFLICT({ message: error.message });
   }
   if (error instanceof DatabaseConflictError) throw failures.CONFLICT();
   if (error instanceof DatabasePersistenceError) throw failures.STORAGE_ERROR();

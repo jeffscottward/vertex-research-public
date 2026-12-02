@@ -27,6 +27,7 @@ import { pickListsContract } from "./contracts/pick-lists.ts";
 import { agentOpsContract, papersContract } from "./contracts/agent-ops.ts";
 import { agentModelRunsContract } from "./contracts/agent-model-runs.ts";
 import { optimizationsContract } from "./contracts/optimizations.ts";
+import { sealedHoldoutContract } from "./contracts/sealed-holdout.ts";
 import { quantLabContract } from "./contracts/quant-lab.ts";
 import { researchReportsContract } from "./contracts/research-reports.ts";
 import { researchScreenContract } from "./contracts/research-screen.ts";
@@ -323,7 +324,11 @@ export const appContract = {
   baskets: basketsContract,
   pickLists: pickListsContract,
   todos: todosContract,
-  agentOps: { ...agentOpsContract, optimizations: optimizationsContract },
+  agentOps: {
+    ...agentOpsContract,
+    optimizations: optimizationsContract,
+    sealedHoldout: sealedHoldoutContract,
+  },
   quantLab: quantLabContract,
   researchReports: researchReportsContract,
   researchScreen: researchScreenContract,
