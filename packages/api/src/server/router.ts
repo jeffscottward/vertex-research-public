@@ -74,6 +74,7 @@ import { strategyDefinitionsRouter } from "./strategy-definitions.ts";
 import { autopilotRouter } from "./autopilot.ts";
 import { academyRouter } from "./academy.ts";
 import { instantBacktestRouter } from "./instant-backtest.ts";
+import { monkeyTestRouter } from "./monkey-test.ts";
 import { playsRouter } from "./plays.ts";
 import { setupReplayRouter } from "./setup-replay.ts";
 import { researchLensesRouter } from "./research-lenses.ts";
@@ -84,6 +85,7 @@ import { optionsAnalyticsRouter } from "./options-analytics.ts";
 import { jevVerdictRouter } from "./jev-verdict.ts";
 import { optionsChainRouter } from "./options-chain.ts";
 import { optimizationsRouter } from "./optimizations.ts";
+import { sealedHoldoutRouter } from "./sealed-holdout.ts";
 import { quantLabRouter } from "./quant-lab.ts";
 import { researchReportsRouter } from "./research-reports.ts";
 import { researchScreenRouter } from "./research-screen.ts";
@@ -1775,7 +1777,11 @@ export const appRouter = api.router({
   baskets: basketsRouter,
   pickLists: pickListsRouter,
   todos: todosRouter,
-  agentOps: { ...agentOpsRouter, optimizations: optimizationsRouter },
+  agentOps: {
+    ...agentOpsRouter,
+    optimizations: optimizationsRouter,
+    sealedHoldout: sealedHoldoutRouter,
+  },
   quantLab: quantLabRouter,
   researchReports: researchReportsRouter,
   researchScreen: researchScreenRouter,
@@ -1797,6 +1803,7 @@ export const appRouter = api.router({
   jevVerdict: jevVerdictRouter,
   optionsChain: optionsChainRouter,
   instantBacktest: instantBacktestRouter,
+  monkeyTest: monkeyTestRouter,
   setupReplay: setupReplayRouter,
   plays: playsRouter,
   academy: academyRouter,

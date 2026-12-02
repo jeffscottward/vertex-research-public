@@ -42,6 +42,7 @@ import {
   tapeSymbolOf,
 } from "../../features/flow/tape-speed-view-model.ts";
 import type { FlowSymbol } from "../../features/flow/view-model.ts";
+import { VERTEX_VIZ_CANVAS_CLASS } from "../../features/viz/vertex-viz-tokens.ts";
 import { loadFailedLabel } from "../status-time.ts";
 
 /** A failed flow.tapeSpeed call: the error code and message, and when it failed. */
@@ -49,9 +50,9 @@ export type FlowTapeSpeedFailure = FlowControlFailure &
   Readonly<{ failedAt: number }>;
 
 const SHADE_FILL: Readonly<Record<TapeSpeedShade["state"], string>> = {
-  after_stored: "currentColor",
-  no_data: "currentColor",
-  not_recorded: "var(--color-warning)",
+  after_stored: "var(--vx-viz-muted)",
+  no_data: "var(--vx-viz-muted)",
+  not_recorded: "var(--vx-viz-gold)",
 };
 const SHADE_OPACITY: Readonly<Record<TapeSpeedShade["state"], number>> = {
   after_stored: 0.03,
@@ -74,7 +75,7 @@ const SpeedChart = ({
 }>) => (
   <svg
     aria-label={label}
-    className="h-24 w-full"
+    className="h-24 w-full rounded border border-[var(--vx-viz-grid)] bg-[var(--vx-viz-canvas)]"
     data-flow-tape-chart={series}
     preserveAspectRatio="none"
     role="img"
@@ -106,8 +107,8 @@ const SpeedChart = ({
         />
         <line
           data-flow-tape-tick=""
-          stroke="currentColor"
-          strokeOpacity={0.7}
+          stroke="var(--vx-viz-ink)"
+          strokeOpacity={0.75}
           vectorEffect="non-scaling-stroke"
           x1={bar.x}
           x2={bar.x + bar.width}
@@ -143,8 +144,10 @@ const TapeSpeedDocument = ({
           <span>{fault}</span>
         </p>
       )}
-      <figure className="space-y-2">
-        <h3 className="font-medium text-sm">Trades per second</h3>
+      <figure className={`space-y-2 p-3 ${VERTEX_VIZ_CANVAS_CLASS}`}>
+        <h3 className="font-medium text-[var(--vx-viz-ink)] text-sm">
+          Trades per second
+        </h3>
         <div
           aria-hidden="true"
           className="relative h-3 w-full"
@@ -152,7 +155,7 @@ const TapeSpeedDocument = ({
         >
           {chart.marks.map((mark) => (
             <span
-              className="absolute top-0.5 block size-2 -translate-x-1/2 rotate-45 bg-primary"
+              className="absolute top-0.5 block size-2 -translate-x-1/2 rotate-45 bg-[var(--vx-viz-orange)]"
               data-flow-tape-mark=""
               key={mark.start}
               style={{ left: `${mark.leftPercent}%` }}
@@ -162,23 +165,25 @@ const TapeSpeedDocument = ({
         <SpeedChart
           bars={chart.trades}
           chart={chart}
-          fill="var(--color-info)"
+          fill="var(--vx-viz-cyan)"
           label={tapeSpeedAriaLabel(chart, "trades")}
           series="trades"
         />
-        <h3 className="font-medium text-sm">Contracts per second</h3>
+        <h3 className="font-medium text-[var(--vx-viz-ink)] text-sm">
+          Contracts per second
+        </h3>
         <SpeedChart
           bars={chart.contracts}
           chart={chart}
-          fill="currentColor"
+          fill="var(--vx-viz-purple)"
           label={tapeSpeedAriaLabel(chart, "contracts")}
           series="contracts"
         />
-        <div className="flex justify-between text-muted-foreground text-xs">
+        <div className="flex justify-between font-mono text-[var(--vx-viz-muted)] text-xs">
           <span>{chart.startLabel}</span>
           <span>{chart.endLabel}</span>
         </div>
-        <figcaption className="text-muted-foreground text-xs">
+        <figcaption className="text-[var(--vx-viz-muted)] text-xs">
           {tapeSpeedCaption(chart)}
         </figcaption>
       </figure>

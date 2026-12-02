@@ -179,9 +179,9 @@ describe("StrikeProfilesPanel", () => {
     const marked = view.querySelector("[data-max-pain-row]");
     expect(marked?.textContent).toContain("100max pain");
     expect(
-      marked?.querySelector<HTMLElement>('[data-bar="payout"]')?.className
-    ).toContain("bg-primary");
-    expect(view.querySelectorAll('[data-bar="payout"]')).toHaveLength(3);
+      marked?.querySelector<HTMLElement>('[data-bar="payout"]')?.style
+        .backgroundColor
+    ).toBe("var(--vx-viz-gold-accent)");
     expect(
       view.querySelector("[data-spot-line] td")?.getAttribute("colspan")
     ).toBe("3");

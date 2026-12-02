@@ -255,11 +255,11 @@ export const expectedMoveOverlayData = (
   palette: ChartPalette,
   pricePrecision: number
 ): ExpectedMoveOverlayData => {
-  const stroke = palette.warning ?? palette.accent;
+  const stroke = palette.info ?? palette.warning ?? palette.accent;
   return {
     background: palette.background,
     expiryLabel: `${cone.expiry.slice(5)} (${cone.dte}d)`,
-    fill: withAlpha(stroke, 0.16),
+    fill: withAlpha(stroke, 0.15),
     fontFamily: chartFontFamily(palette),
     foreground: palette.foreground,
     grid: palette.grid,
@@ -471,7 +471,7 @@ export const expectedMoveConeFigures = (
       borderColor: data.stroke,
       borderRadius: 3,
       borderSize: 1,
-      color: data.foreground,
+      color: data.stroke,
       family: data.fontFamily,
       paddingBottom: 2,
       paddingLeft: 4,
@@ -517,6 +517,7 @@ export const expectedMoveConeFigures = (
         styles: {
           ...pillStyle,
           borderColor: data.grid,
+          color: data.foreground,
           size: 10,
         },
         type: "text",

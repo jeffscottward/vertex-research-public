@@ -290,6 +290,25 @@ describe("series pane in the KLine adapter", () => {
     expect(color({})).toEqual(rising);
     expect(color()).toEqual(rising);
     expect(seriesFigures(palette)).toHaveLength(1);
+    const vizFig = seriesFigures({
+      ...palette,
+      info: "#38bdf8",
+      orange: "#f97316",
+    })[0];
+    expect(
+      vizFig.styles({ current: { indicatorData: { value: 12 } } })
+    ).toEqual({
+      borderColor: "#38bdf8",
+      color: "#38bdf8",
+      style: "fill",
+    });
+    expect(
+      vizFig.styles({ current: { indicatorData: { value: -4 } } })
+    ).toEqual({
+      borderColor: "#f97316",
+      color: "#f97316",
+      style: "fill",
+    });
   });
   it("does nothing after dispose", async () => {
     const { instance, renderer } = await mount();

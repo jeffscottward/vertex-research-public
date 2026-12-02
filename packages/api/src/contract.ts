@@ -27,6 +27,7 @@ import { pickListsContract } from "./contracts/pick-lists.ts";
 import { agentOpsContract, papersContract } from "./contracts/agent-ops.ts";
 import { agentModelRunsContract } from "./contracts/agent-model-runs.ts";
 import { optimizationsContract } from "./contracts/optimizations.ts";
+import { sealedHoldoutContract } from "./contracts/sealed-holdout.ts";
 import { quantLabContract } from "./contracts/quant-lab.ts";
 import { researchReportsContract } from "./contracts/research-reports.ts";
 import { researchScreenContract } from "./contracts/research-screen.ts";
@@ -45,6 +46,7 @@ import { backtestRunsContract } from "./contracts/backtest-runs.ts";
 import { autopilotContract } from "./contracts/autopilot.ts";
 import { academyContract } from "./contracts/academy.ts";
 import { instantBacktestContract } from "./contracts/instant-backtest.ts";
+import { monkeyTestContract } from "./contracts/monkey-test.ts";
 import { playsContract } from "./contracts/plays.ts";
 import { setupReplayContract } from "./contracts/setup-replay.ts";
 import { researchLensesContract } from "./contracts/research-lenses.ts";
@@ -322,7 +324,11 @@ export const appContract = {
   baskets: basketsContract,
   pickLists: pickListsContract,
   todos: todosContract,
-  agentOps: { ...agentOpsContract, optimizations: optimizationsContract },
+  agentOps: {
+    ...agentOpsContract,
+    optimizations: optimizationsContract,
+    sealedHoldout: sealedHoldoutContract,
+  },
   quantLab: quantLabContract,
   researchReports: researchReportsContract,
   researchScreen: researchScreenContract,
@@ -344,6 +350,7 @@ export const appContract = {
   jevVerdict: jevVerdictContract,
   optionsChain: optionsChainContract,
   instantBacktest: instantBacktestContract,
+  monkeyTest: monkeyTestContract,
   setupReplay: setupReplayContract,
   plays: playsContract,
   academy: academyContract,

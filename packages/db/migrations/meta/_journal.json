@@ -757,6 +757,13 @@
       "when": 1795988021787,
       "tag": "0107_sector_breadth",
       "breakpoints": true
+    },
+    {
+      "idx": 108,
+      "version": "7",
+      "when": 1796214369891,
+      "tag": "0108_sealed_holdout_ledger",
+      "breakpoints": true
     }
   ]
 }

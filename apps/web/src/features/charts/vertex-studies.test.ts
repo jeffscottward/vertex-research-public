@@ -199,6 +199,20 @@ describe("Vertex chart studies", () => {
       { color: "#777777", dashedValue: [2, 3], size: 1, style: "dashed" },
       { color: "#777777", dashedValue: [2, 3], size: 1, style: "dashed" },
     ]);
+    const withPurple = VERTEX_STUDIES.vwap.lineStyles?.({
+      accent: "#feda00",
+      falling: "#777777",
+      foreground: "#ffffff",
+      purple: "#a855f7",
+      warning: "#e0a000",
+    });
+    expect(withPurple?.map((s) => s.color)).toEqual([
+      "#a855f7",
+      "#a855f7",
+      "#a855f7",
+      "#a855f7",
+      "#a855f7",
+    ]);
     const fallback = VERTEX_STUDIES.vwap.lineStyles?.({
       accent: "#feda00",
       falling: "#777777",

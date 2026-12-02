@@ -186,13 +186,13 @@ describe("strike-heatmap-view-model", () => {
     expect(heatmapCellBackground(0, 1_000_000)).toBeUndefined();
     expect(heatmapCellBackground(500_000, 0)).toBeUndefined();
     expect(heatmapCellBackground(1_000_000, 1_000_000)).toBe(
-      "color-mix(in oklab, var(--color-success) 42%, transparent)"
+      "color-mix(in srgb, var(--vx-viz-bull) 40%, transparent)"
     );
     expect(heatmapCellBackground(-1_000_000, 1_000_000)).toBe(
-      "color-mix(in oklab, var(--color-destructive) 42%, transparent)"
+      "color-mix(in srgb, var(--vx-viz-bear) 40%, transparent)"
     );
     expect(heatmapCellBackground(100_000, 1_000_000)).toBe(
-      "color-mix(in oklab, var(--color-success) 17%, transparent)"
+      "color-mix(in srgb, var(--vx-viz-bull) 17%, transparent)"
     );
   });
 

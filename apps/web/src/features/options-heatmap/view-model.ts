@@ -9,6 +9,11 @@ import {
   type GreekHeatmapMetricData,
   type GreekHeatmapOutput,
 } from "@darkfactory/api";
+import {
+  type DivergingCellVariant,
+  divergingCellBackground,
+  GREEK_HEATMAP_PALETTES,
+} from "../viz/vertex-viz-tokens.ts";
 
 export type GreekHeatmapTabSpec = Readonly<{
   id: GreekHeatmapMetric;
@@ -132,19 +137,22 @@ export const formatDistancePct = (
 };
 
 /**
- * Diverging semantic CSS background using theme tokens (`--color-success` /
- * `--color-destructive`) so contrast holds in light, dark and all ten palettes.
+ * Diverging semantic CSS background using Vertex visualization tokens
+ * (`--vx-viz-*`) per Greek metric (GEX/Vol-GEX green/purple, VEX cyan/orange,
+ * Charm gold/purple, DEX green/red) so contrast holds in light and dark modes.
  */
 export const cellBackground = (
   value: number | null,
-  maxAbs: number
-): string | undefined => {
-  if (value === null || value === 0 || maxAbs <= 0) return undefined;
-  const ratio = Math.min(1, Math.abs(value) / maxAbs);
-  const mix = Math.round(8 + ratio ** 0.7 * 34);
-  const token = value > 0 ? "var(--color-success)" : "var(--color-destructive)";
-  return `color-mix(in oklab, ${token} ${mix}%, transparent)`;
-};
+  maxAbs: number,
+  metricKey: GreekHeatmapMetric = "gex",
+  variant: DivergingCellVariant = "text"
+): string | undefined =>
+  divergingCellBackground(
+    value,
+    maxAbs,
+    GREEK_HEATMAP_PALETTES[metricKey],
+    variant
+  );
 
 export type LevelPosition = "at" | "below" | null;
 

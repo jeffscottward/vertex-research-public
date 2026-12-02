@@ -2,6 +2,7 @@
 
 import type { GexProfilePoint } from "@darkfactory/api";
 import { useId } from "react";
+import { VERTEX_VIZ_CANVAS_CLASS } from "../../features/viz/vertex-viz-tokens.ts";
 
 // O10: GEX vs hypothetical spot curve with the zero-gamma crossing.
 // Renders the +/-30% spot sweep (121 points) already computed by gex-context.ts,
@@ -225,15 +226,18 @@ export const GexSpotCurve = ({
   return (
     <section
       aria-labelledby={headingId}
-      className="space-y-2 rounded-md border border-border p-3"
+      className={`space-y-2 p-3 ${VERTEX_VIZ_CANVAS_CLASS}`}
       data-gex-spot-curve=""
       data-gex-spot-curve-state="ready"
     >
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-        <h4 className="font-medium text-xs" id={headingId}>
+        <h4
+          className="font-semibold text-[var(--vx-viz-ink)] text-xs"
+          id={headingId}
+        >
           GEX vs hypothetical spot
         </h4>
-        <p className="font-mono text-muted-foreground text-xs tabular-nums">
+        <p className="font-mono text-[var(--vx-viz-muted)] text-xs tabular-nums">
           {formatSpot(minSpot)} to {formatSpot(maxSpot)} ({ordered.length}{" "}
           points)
         </p>
@@ -241,7 +245,7 @@ export const GexSpotCurve = ({
 
       <ul
         aria-label="GEX spot curve legend"
-        className="flex flex-wrap items-center gap-x-4 gap-y-1 text-muted-foreground text-xs"
+        className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[var(--vx-viz-muted)] text-xs"
       >
         <li className="flex items-center gap-1.5">
           <svg
@@ -252,15 +256,23 @@ export const GexSpotCurve = ({
             width="20"
           >
             <line
-              stroke="var(--primary)"
+              stroke="var(--vx-viz-purple)"
               strokeWidth="2.25"
               x1="0"
+              x2="10"
+              y1="6"
+              y2="6"
+            />
+            <line
+              stroke="var(--vx-viz-bull)"
+              strokeWidth="2.25"
+              x1="10"
               x2="20"
               y1="6"
               y2="6"
             />
           </svg>
-          <span>Est. net GEX</span>
+          <span>Est. net GEX (−GEX / +GEX)</span>
         </li>
         <li className="flex items-center gap-1.5">
           <svg
@@ -271,7 +283,7 @@ export const GexSpotCurve = ({
             width="20"
           >
             <line
-              stroke="var(--border-strong)"
+              stroke="var(--vx-viz-grid)"
               strokeDasharray="4 4"
               strokeWidth="1.25"
               x1="0"
@@ -292,7 +304,7 @@ export const GexSpotCurve = ({
               width="20"
             >
               <line
-                stroke="var(--info)"
+                stroke="var(--vx-viz-cyan)"
                 strokeDasharray="5 3"
                 strokeWidth="1.5"
                 x1="0"
@@ -301,7 +313,7 @@ export const GexSpotCurve = ({
                 y2="6"
               />
             </svg>
-            <span className="font-mono tabular-nums">
+            <span className="font-mono text-[var(--vx-viz-cyan)] tabular-nums">
               Spot {formatSpot(validSpot)}
               {spotMarker === null ? " (outside sweep)" : ""}
             </span>
@@ -316,7 +328,7 @@ export const GexSpotCurve = ({
             width="20"
           >
             <line
-              stroke="var(--warning)"
+              stroke="var(--vx-viz-gold)"
               strokeDasharray="2 3"
               strokeWidth="1.5"
               x1="0"
@@ -327,20 +339,19 @@ export const GexSpotCurve = ({
             <circle
               cx="10"
               cy="6"
-              fill="var(--background)"
+              fill="var(--vx-viz-gold)"
               r="3"
-              stroke="var(--warning)"
-              strokeWidth="1.75"
+              stroke="var(--vx-viz-canvas)"
+              strokeWidth="1.25"
             />
           </svg>
-          <span className="font-mono tabular-nums">
+          <span className="font-mono text-[var(--vx-viz-gold)] tabular-nums">
             {validFlip === null
               ? "Zero-gamma flip: no zero crossing"
               : `Zero-gamma flip ${formatSpot(validFlip)}${flipMarker === null ? " (outside sweep)" : ""}`}
           </span>
         </li>
       </ul>
-
       <figure className="relative space-y-1">
         <svg
           aria-label={summaryParts.join(" ")}
@@ -368,9 +379,18 @@ export const GexSpotCurve = ({
           </defs>
 
           <rect
+            fill="var(--vx-viz-canvas)"
+            height={HEIGHT}
+            rx={6}
+            width={WIDTH}
+            x={0}
+            y={0}
+          />
+
+          <rect
             fill="none"
             height={PLOT_H}
-            stroke="var(--border)"
+            stroke="var(--vx-viz-grid)"
             strokeWidth={1}
             width={PLOT_W}
             x={PLOT_LEFT}
@@ -381,20 +401,20 @@ export const GexSpotCurve = ({
             clipPath={`url(#${posClipId})`}
             d={areaPath}
             data-gex-positive-area=""
-            fill="var(--success)"
-            fillOpacity={0.14}
+            fill="var(--vx-viz-bull)"
+            fillOpacity={0.16}
           />
           <path
             clipPath={`url(#${negClipId})`}
             d={areaPath}
             data-gex-negative-area=""
-            fill="var(--destructive)"
-            fillOpacity={0.14}
+            fill="var(--vx-viz-purple)"
+            fillOpacity={0.18}
           />
 
           <line
             data-gex-zero-line=""
-            stroke="var(--border-strong)"
+            stroke="var(--vx-viz-grid)"
             strokeDasharray="4 4"
             strokeWidth={1.25}
             x1={PLOT_LEFT}
@@ -403,10 +423,40 @@ export const GexSpotCurve = ({
             y2={zeroY}
           />
 
+          <text
+            className="font-mono"
+            fill="var(--vx-viz-bull)"
+            fontSize={10}
+            paintOrder="stroke"
+            stroke="var(--vx-viz-canvas)"
+            strokeLinejoin="round"
+            strokeWidth={3}
+            textAnchor="end"
+            x={PLOT_RIGHT - 8}
+            y={PLOT_TOP + 14}
+          >
+            +GEX
+          </text>
+          <text
+            className="font-mono"
+            fill="var(--vx-viz-purple)"
+            fontSize={10}
+            paintOrder="stroke"
+            stroke="var(--vx-viz-canvas)"
+            strokeLinejoin="round"
+            strokeWidth={3}
+            textAnchor="start"
+            x={PLOT_LEFT + 8}
+            y={PLOT_BOTTOM - 8}
+          >
+            −GEX
+          </text>
+
           {yTicks.map((tick) => (
             <text
-              className="fill-muted-foreground font-mono"
+              className="font-mono"
               dominantBaseline="middle"
+              fill="var(--vx-viz-muted)"
               fontSize={11}
               key={tick.id}
               textAnchor="end"
@@ -419,7 +469,8 @@ export const GexSpotCurve = ({
 
           {xTicks.map((tick) => (
             <text
-              className="fill-muted-foreground font-mono"
+              className="font-mono"
+              fill="var(--vx-viz-muted)"
               fontSize={11}
               key={tick.ratio}
               textAnchor={tick.anchor}
@@ -434,7 +485,17 @@ export const GexSpotCurve = ({
             d={linePath}
             data-gex-curve-line=""
             fill="none"
-            stroke="var(--primary)"
+            stroke="var(--vx-viz-purple)"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            strokeWidth={2.25}
+          />
+          <path
+            clipPath={`url(#${posClipId})`}
+            d={linePath}
+            data-gex-curve-positive=""
+            fill="none"
+            stroke="var(--vx-viz-bull)"
             strokeLinecap="round"
             strokeLinejoin="round"
             strokeWidth={2.25}
@@ -443,7 +504,7 @@ export const GexSpotCurve = ({
           {spotMarker === null ? null : (
             <g data-gex-spot-marker="" data-spot={spotMarker.spot.toFixed(2)}>
               <line
-                stroke="var(--info)"
+                stroke="var(--vx-viz-cyan)"
                 strokeDasharray="5 3"
                 strokeWidth={1.5}
                 x1={spotMarker.x}
@@ -454,17 +515,17 @@ export const GexSpotCurve = ({
               <circle
                 cx={spotMarker.x}
                 cy={spotMarker.y}
-                fill="var(--info)"
+                fill="var(--vx-viz-cyan)"
                 r={4}
-                stroke="var(--background)"
+                stroke="var(--vx-viz-canvas)"
                 strokeWidth={1.5}
               />
               <text
                 className="font-mono"
-                fill="var(--info-foreground)"
+                fill="var(--vx-viz-cyan)"
                 fontSize={11}
                 paintOrder="stroke"
-                stroke="var(--background)"
+                stroke="var(--vx-viz-canvas)"
                 strokeLinejoin="round"
                 strokeWidth={3}
                 textAnchor="middle"
@@ -479,7 +540,7 @@ export const GexSpotCurve = ({
           {flipMarker === null ? null : (
             <g data-flip={flipMarker.flip.toFixed(2)} data-gex-flip-marker="">
               <line
-                stroke="var(--warning)"
+                stroke="var(--vx-viz-gold)"
                 strokeDasharray="2 3"
                 strokeWidth={1.5}
                 x1={flipMarker.x}
@@ -490,17 +551,17 @@ export const GexSpotCurve = ({
               <circle
                 cx={flipMarker.x}
                 cy={zeroY}
-                fill="var(--background)"
+                fill="var(--vx-viz-gold)"
                 r={4.5}
-                stroke="var(--warning)"
-                strokeWidth={2.25}
+                stroke="var(--vx-viz-canvas)"
+                strokeWidth={1.75}
               />
               <text
                 className="font-mono"
-                fill="var(--warning-foreground)"
+                fill="var(--vx-viz-gold)"
                 fontSize={11}
                 paintOrder="stroke"
-                stroke="var(--background)"
+                stroke="var(--vx-viz-canvas)"
                 strokeLinejoin="round"
                 strokeWidth={3}
                 textAnchor="middle"
@@ -535,7 +596,7 @@ export const GexSpotCurve = ({
         </div>
       </figure>
 
-      <p className="text-muted-foreground text-xs">
+      <p className="text-[var(--vx-viz-muted)] text-xs">
         Fixed IV per strike and front-expiry time across a ±30% spot sweep
         (dealers long calls, short puts). Research view only.
       </p>

@@ -512,4 +512,62 @@ describe("GreekHeatmapPanel", () => {
     expect(selected("dex")).toBe("true");
     expect(onTabChange.mock.calls).toEqual([["charm"], ["dex"]]);
   });
+
+  it("toggles the 5-metric comparison grid and selects a metric from it", async () => {
+    const data = fixture();
+    const withMixedStatuses = {
+      ...data,
+      metrics: {
+        ...data.metrics,
+        charm: {
+          ...data.metrics.charm,
+          grandTotal: null,
+          rows: [],
+          status: "empty" as const,
+        },
+        dex: {
+          ...data.metrics.dex,
+          grandTotal: null,
+          rows: [],
+          status: "failed" as const,
+        },
+      },
+    };
+    const { container } = await mount(
+      <GreekHeatmapPanel
+        gateway={gatewayOf(async () => withMixedStatuses)}
+        symbol="SPY"
+      />
+    );
+    const toggle = container.querySelector<HTMLButtonElement>(
+      "[data-heatmap-compare-toggle]"
+    );
+    expect(toggle?.getAttribute("aria-pressed")).toBe("false");
+    await act(async () => {
+      toggle?.click();
+    });
+    expect(toggle?.getAttribute("aria-pressed")).toBe("true");
+    const grid = container.querySelector("[data-heatmap-compare-grid]");
+    expect(grid).not.toBeNull();
+    expect(grid?.querySelectorAll("[data-heatmap-compare-card]")).toHaveLength(
+      5
+    );
+    expect(
+      grid?.querySelector('[data-heatmap-compare-card="charm"]')?.textContent
+    ).toContain("No rows");
+    expect(
+      grid?.querySelector('[data-heatmap-compare-card="dex"]')?.textContent
+    ).toContain("Feed failed");
+    await act(async () => {
+      grid
+        ?.querySelector<HTMLButtonElement>('[data-heatmap-compare-card="vex"]')
+        ?.click();
+    });
+    expect(container.querySelector("[data-heatmap-compare-grid]")).toBeNull();
+    expect(
+      container
+        .querySelector('[data-heatmap-tab="vex"]')
+        ?.getAttribute("aria-selected")
+    ).toBe("true");
+  });
 });

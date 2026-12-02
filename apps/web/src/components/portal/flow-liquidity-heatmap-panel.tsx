@@ -118,7 +118,7 @@ const HeatmapLegend = ({
       <span
         aria-hidden="true"
         className="inline-block size-2.5 rounded-full"
-        style={{ backgroundColor: "var(--color-success)" }}
+        style={{ backgroundColor: "var(--vx-viz-bull)" }}
       />
       <span>Buy print</span>
     </span>
@@ -126,14 +126,14 @@ const HeatmapLegend = ({
       <span
         aria-hidden="true"
         className="inline-block size-2.5 rounded-full"
-        style={{ backgroundColor: "var(--color-destructive)" }}
+        style={{ backgroundColor: "var(--vx-viz-bear)" }}
       />
       <span>Sell print</span>
     </span>
     <span className="inline-flex items-center gap-1">
       <span
         aria-hidden="true"
-        className="inline-block size-3 rounded-xs border border-border bg-current opacity-15"
+        className="inline-block size-3 rounded-xs border border-[var(--vx-viz-grid)] bg-[var(--vx-viz-muted)] opacity-25"
       />
       <span>No-data gap</span>
     </span>
@@ -141,7 +141,7 @@ const HeatmapLegend = ({
       <span
         aria-hidden="true"
         className="inline-block h-2 w-3 rounded-xs"
-        style={{ backgroundColor: "var(--color-info)" }}
+        style={{ backgroundColor: "var(--vx-viz-bull)" }}
       />
       <span>Bid DOM</span>
     </span>
@@ -149,7 +149,7 @@ const HeatmapLegend = ({
       <span
         aria-hidden="true"
         className="inline-block h-2 w-3 rounded-xs"
-        style={{ backgroundColor: "var(--color-warning)" }}
+        style={{ backgroundColor: "var(--vx-viz-bear)" }}
       />
       <span>Ask DOM</span>
     </span>
@@ -233,17 +233,25 @@ const HeatmapSvg = ({
   return (
     <svg
       aria-hidden="true"
-      className="block h-auto w-full min-w-[540px] select-none"
+      className="block h-auto w-full min-w-[540px] select-none rounded-md border border-[var(--vx-viz-grid)] bg-[var(--vx-viz-canvas)] text-[var(--vx-viz-ink)]"
       data-flow-heatmap-svg=""
       onPointerMove={onPointerMove}
       viewBox={`0 0 ${plot.width} ${plot.height}`}
     >
+      <rect
+        fill="var(--vx-viz-canvas)"
+        height={plot.height}
+        rx={6}
+        width={plot.width}
+        x={0}
+        y={0}
+      />
       {/* Chart plot frame */}
       <rect
         fill="none"
         height={plot.chartHeight}
-        stroke="currentColor"
-        strokeOpacity={0.14}
+        stroke="var(--vx-viz-grid)"
+        strokeOpacity={0.9}
         width={plot.chartWidth}
         x={plot.chartX}
         y={plot.chartY}
@@ -253,18 +261,18 @@ const HeatmapSvg = ({
       {plot.priceTicks.map((tick) => (
         <g key={tick.price}>
           <line
-            stroke="currentColor"
+            stroke="var(--vx-viz-grid)"
             strokeDasharray="2 3"
-            strokeOpacity={0.12}
+            strokeOpacity={0.75}
             x1={plot.chartX}
             x2={plot.chartX + plot.chartWidth}
             y1={tick.y}
             y2={tick.y}
           />
           <text
+            className="font-mono"
             dominantBaseline="middle"
-            fill="currentColor"
-            fillOpacity={0.72}
+            fill="var(--vx-viz-muted)"
             fontSize={10}
             textAnchor="end"
             x={plot.chartX - 6}
@@ -279,8 +287,8 @@ const HeatmapSvg = ({
       {plot.gapRects.map((gap) => (
         <rect
           data-flow-heatmap-gap=""
-          fill="currentColor"
-          fillOpacity={0.07}
+          fill="var(--vx-viz-muted)"
+          fillOpacity={0.1}
           height={plot.chartHeight}
           key={`${gap.startIndex}-${gap.endIndex}`}
           width={gap.width}
@@ -313,8 +321,8 @@ const HeatmapSvg = ({
           fill="none"
           key={`bid-${idx}`}
           points={points}
-          stroke="var(--color-info)"
-          strokeOpacity={0.5}
+          stroke="var(--vx-viz-cyan)"
+          strokeOpacity={0.6}
           strokeWidth={1}
         />
       ))}
@@ -324,8 +332,8 @@ const HeatmapSvg = ({
           fill="none"
           key={`ask-${idx}`}
           points={points}
-          stroke="var(--color-warning)"
-          strokeOpacity={0.5}
+          stroke="var(--vx-viz-orange)"
+          strokeOpacity={0.6}
           strokeWidth={1}
         />
       ))}
@@ -337,9 +345,9 @@ const HeatmapSvg = ({
           fill="none"
           key={`mid-${idx}`}
           points={points}
-          stroke="currentColor"
+          stroke="var(--vx-viz-king-ring)"
           strokeLinejoin="round"
-          strokeWidth={1.75}
+          strokeWidth={1.85}
         />
       ))}
       {plot.midDots.map((dot, idx) => (
@@ -347,7 +355,7 @@ const HeatmapSvg = ({
           cx={dot.x}
           cy={dot.y}
           data-flow-heatmap-mid-dot=""
-          fill="currentColor"
+          fill="var(--vx-viz-king-ring)"
           key={`mid-dot-${idx}`}
           r={2}
         />
@@ -360,14 +368,12 @@ const HeatmapSvg = ({
           cy={dot.cy}
           data-flow-heatmap-trade={dot.side}
           fill={
-            dot.side === "buy"
-              ? "var(--color-success)"
-              : "var(--color-destructive)"
+            dot.side === "buy" ? "var(--vx-viz-bull)" : "var(--vx-viz-bear)"
           }
-          fillOpacity={0.82}
+          fillOpacity={0.86}
           key={dot.key}
           r={dot.r}
-          stroke="var(--color-background)"
+          stroke="var(--vx-viz-canvas)"
           strokeWidth={1}
         >
           <title>{dot.label}</title>
@@ -376,8 +382,8 @@ const HeatmapSvg = ({
 
       {/* Right-edge current DOM bars */}
       <text
-        fill="currentColor"
-        fillOpacity={0.65}
+        className="font-mono"
+        fill="var(--vx-viz-muted)"
         fontSize={9}
         textAnchor="start"
         x={plot.domX}
@@ -389,7 +395,7 @@ const HeatmapSvg = ({
         <rect
           data-flow-heatmap-dom={bar.side}
           fill={
-            bar.side === "bid" ? "var(--color-info)" : "var(--color-warning)"
+            bar.side === "bid" ? "var(--vx-viz-bull)" : "var(--vx-viz-bear)"
           }
           fillOpacity={0.78}
           height={bar.height}

@@ -10,9 +10,15 @@ import {
   formatDepthPrice,
 } from "../../features/order-flow/depth-curve.ts";
 import type { DepthLadder } from "../../features/order-flow/depth-ladder.ts";
+import {
+  VERTEX_VIZ_CANVAS_CLASS,
+  VERTEX_VIZ_SURFACE_CLASS,
+} from "../../features/viz/vertex-viz-tokens.ts";
 
-const BID_COLOR = "var(--color-success)";
-const ASK_COLOR = "var(--color-destructive)";
+const BID_COLOR = "var(--vx-viz-bull)";
+const ASK_COLOR = "var(--vx-viz-bear)";
+const MID_COLOR = "var(--vx-viz-gold)";
+const GRID_COLOR = "var(--vx-viz-grid)";
 const LABEL_EDGE_PAD = 44;
 
 export interface DepthCurveChartProps {
@@ -57,14 +63,17 @@ export const DepthCurveChart = ({
         );
 
   return (
-    <figure className="min-w-0 space-y-2" data-depth-curve="">
+    <figure
+      className={`min-w-0 space-y-2 p-3 ${VERTEX_VIZ_SURFACE_CLASS}`}
+      data-depth-curve=""
+    >
       <figcaption className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <span className="font-medium text-foreground text-xs">
+        <span className="font-medium text-[var(--vx-viz-ink)] text-xs">
           Cumulative depth ({unit})
         </span>
         <ul
           aria-label="Depth curve legend"
-          className="flex flex-wrap items-center gap-x-3 gap-y-1 text-muted-foreground text-xs"
+          className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[var(--vx-viz-muted)] text-xs"
         >
           <li className="flex items-center gap-1.5">
             <svg
@@ -76,7 +85,7 @@ export const DepthCurveChart = ({
             >
               <rect
                 fill={BID_COLOR}
-                fillOpacity={0.18}
+                fillOpacity={0.3}
                 height="6"
                 width="20"
                 x="0"
@@ -91,7 +100,7 @@ export const DepthCurveChart = ({
                 y2="6"
               />
             </svg>
-            <span>Bids</span>
+            <span className="text-[var(--vx-viz-bull)]">Bids</span>
           </li>
           <li className="flex items-center gap-1.5">
             <svg
@@ -103,7 +112,7 @@ export const DepthCurveChart = ({
             >
               <rect
                 fill={ASK_COLOR}
-                fillOpacity={0.18}
+                fillOpacity={0.3}
                 height="6"
                 width="20"
                 x="0"
@@ -119,7 +128,7 @@ export const DepthCurveChart = ({
                 y2="6"
               />
             </svg>
-            <span>Asks</span>
+            <span className="text-[var(--vx-viz-bear)]">Asks</span>
           </li>
           {curve.midMarker === null ? null : (
             <li className="flex items-center gap-1.5">
@@ -131,9 +140,8 @@ export const DepthCurveChart = ({
                 width="16"
               >
                 <line
-                  stroke="currentColor"
+                  stroke={MID_COLOR}
                   strokeDasharray="3 3"
-                  strokeOpacity={0.6}
                   strokeWidth="1.5"
                   x1="0"
                   x2="16"
@@ -141,7 +149,7 @@ export const DepthCurveChart = ({
                   y2="6"
                 />
               </svg>
-              <span className="font-mono tabular-nums">
+              <span className="font-mono text-[var(--vx-viz-gold)] tabular-nums">
                 {curve.midMarker.label}
               </span>
             </li>
@@ -149,7 +157,7 @@ export const DepthCurveChart = ({
         </ul>
       </figcaption>
 
-      <div className="overflow-hidden rounded-lg border border-border bg-background/60 p-2">
+      <div className={`overflow-hidden p-2 ${VERTEX_VIZ_CANVAS_CLASS}`}>
         <svg
           aria-label={curve.ariaLabel}
           className="block h-auto w-full"
@@ -160,8 +168,8 @@ export const DepthCurveChart = ({
           {curve.yTicks.map((tick) => (
             <g key={tick.value}>
               <line
-                stroke="currentColor"
-                strokeOpacity={tick.value === 0 ? 0.28 : 0.14}
+                stroke={GRID_COLOR}
+                strokeOpacity={tick.value === 0 ? 1 : 0.7}
                 strokeWidth={1}
                 x1={curve.plotLeft}
                 x2={curve.plotRight}
@@ -169,7 +177,7 @@ export const DepthCurveChart = ({
                 y2={tick.pos}
               />
               <text
-                className="fill-muted-foreground font-mono text-[11px]"
+                className="fill-[var(--vx-viz-muted)] font-mono text-[11px]"
                 dominantBaseline="middle"
                 textAnchor="end"
                 x={curve.plotLeft - 8}
@@ -183,8 +191,8 @@ export const DepthCurveChart = ({
           {curve.spreadBand === null ? null : (
             <rect
               data-depth-spread=""
-              fill="currentColor"
-              fillOpacity={0.06}
+              fill={MID_COLOR}
+              fillOpacity={0.07}
               height={plotHeight}
               width={curve.spreadBand.width}
               x={curve.spreadBand.x}
@@ -198,7 +206,7 @@ export const DepthCurveChart = ({
                 d={curve.bidAreaPath}
                 data-depth-series="bid-area"
                 fill={BID_COLOR}
-                fillOpacity={0.18}
+                fillOpacity={0.3}
               />
               <path
                 d={curve.bidLinePath}
@@ -217,7 +225,7 @@ export const DepthCurveChart = ({
                 d={curve.askAreaPath}
                 data-depth-series="ask-area"
                 fill={ASK_COLOR}
-                fillOpacity={0.18}
+                fillOpacity={0.3}
               />
               <path
                 d={curve.askLinePath}
@@ -234,17 +242,16 @@ export const DepthCurveChart = ({
           {curve.midMarker === null || midLabelX === null ? null : (
             <g data-depth-mid={curve.midMarker.state}>
               <line
-                stroke="currentColor"
-                strokeDasharray="3 3"
-                strokeOpacity={0.5}
-                strokeWidth={1}
+                stroke={MID_COLOR}
+                strokeDasharray="3 2"
+                strokeWidth={1.25}
                 x1={curve.midMarker.x}
                 x2={curve.midMarker.x}
                 y1={curve.plotTop}
                 y2={curve.plotBottom}
               />
               <text
-                className="fill-foreground font-mono text-[11px]"
+                className="fill-[var(--vx-viz-gold)] font-mono text-[11px]"
                 textAnchor="middle"
                 x={midLabelX}
                 y={curve.plotTop - 8}
@@ -285,8 +292,7 @@ export const DepthCurveChart = ({
           {curve.xTicks.map((tick) => (
             <g key={tick.label}>
               <line
-                stroke="currentColor"
-                strokeOpacity={0.25}
+                stroke={GRID_COLOR}
                 strokeWidth={1}
                 x1={tick.pos}
                 x2={tick.pos}
@@ -294,7 +300,7 @@ export const DepthCurveChart = ({
                 y2={curve.plotBottom + 4}
               />
               <text
-                className="fill-muted-foreground font-mono text-[11px]"
+                className="fill-[var(--vx-viz-muted)] font-mono text-[11px]"
                 textAnchor="middle"
                 x={tick.pos}
                 y={curve.plotBottom + 18}
@@ -307,30 +313,37 @@ export const DepthCurveChart = ({
       </div>
 
       {curve.bidSharePct === null || curve.askSharePct === null ? (
-        <p className="text-muted-foreground text-xs" data-depth-zero-size="">
+        <p
+          className="text-[var(--vx-viz-muted)] text-xs"
+          data-depth-zero-size=""
+        >
           Resting size is 0 {unit} across all returned levels.
         </p>
       ) : (
         <div className="space-y-1" data-depth-balance="">
-          <div className="flex items-center justify-between text-muted-foreground text-xs tabular-nums">
-            <span>Bid share {curve.bidSharePct}%</span>
-            <span>Ask share {curve.askSharePct}%</span>
+          <div className="flex items-center justify-between text-[var(--vx-viz-muted)] text-xs tabular-nums">
+            <span className="text-[var(--vx-viz-bull)]">
+              Bid share {curve.bidSharePct}%
+            </span>
+            <span className="text-[var(--vx-viz-bear)]">
+              Ask share {curve.askSharePct}%
+            </span>
           </div>
           <div
             aria-hidden="true"
-            className="flex h-1.5 w-full overflow-hidden rounded-full bg-muted"
+            className="flex h-1.5 w-full overflow-hidden rounded-full bg-[var(--vx-viz-grid)]"
           >
             <span
               style={{
                 backgroundColor: BID_COLOR,
-                opacity: 0.75,
+                opacity: 0.85,
                 width: `${curve.bidSharePct}%`,
               }}
             />
             <span
               style={{
                 backgroundColor: ASK_COLOR,
-                opacity: 0.75,
+                opacity: 0.85,
                 width: `${curve.askSharePct}%`,
               }}
             />

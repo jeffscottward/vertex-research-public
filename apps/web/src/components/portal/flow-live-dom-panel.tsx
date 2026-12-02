@@ -94,9 +94,9 @@ const waitAbortable = (ms: number, signal: AbortSignal): Promise<void> =>
   });
 
 const deltaColorClass = (delta: number): string => {
-  if (delta > 0) return "text-[var(--color-success)]";
-  if (delta < 0) return "text-[var(--color-destructive)]";
-  return "text-muted-foreground";
+  if (delta > 0) return "text-[var(--vx-viz-bull)]";
+  if (delta < 0) return "text-[var(--vx-viz-bear)]";
+  return "text-[var(--vx-viz-muted)]";
 };
 
 const isTerminalAuthError = (error: unknown): boolean => {
@@ -127,7 +127,7 @@ const nextRowKey = (
 
 const DomLegend = () => (
   <div
-    className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-muted-foreground text-xs"
+    className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[var(--vx-viz-muted)] text-xs"
     data-live-dom-legend=""
   >
     <span className="inline-flex items-center gap-1.5">
@@ -136,7 +136,7 @@ const DomLegend = () => (
         className="inline-block h-2.5 w-3.5 rounded-xs"
         style={{
           backgroundColor:
-            "color-mix(in oklab, var(--color-info) 45%, transparent)",
+            "color-mix(in srgb, var(--vx-viz-bull) 45%, transparent)",
         }}
       />
       <span>Resting bid</span>
@@ -147,7 +147,7 @@ const DomLegend = () => (
         className="inline-block h-2.5 w-3.5 rounded-xs"
         style={{
           backgroundColor:
-            "color-mix(in oklab, var(--color-warning) 45%, transparent)",
+            "color-mix(in srgb, var(--vx-viz-bear) 45%, transparent)",
         }}
       />
       <span>Resting ask</span>
@@ -158,7 +158,7 @@ const DomLegend = () => (
         className="inline-block h-2.5 w-3.5 rounded-xs"
         style={{
           backgroundColor:
-            "color-mix(in oklab, var(--color-success) 55%, transparent)",
+            "color-mix(in srgb, var(--vx-viz-cyan) 50%, transparent)",
         }}
       />
       <span>Bought at ask (Ask T)</span>
@@ -169,7 +169,7 @@ const DomLegend = () => (
         className="inline-block h-2.5 w-3.5 rounded-xs"
         style={{
           backgroundColor:
-            "color-mix(in oklab, var(--color-destructive) 55%, transparent)",
+            "color-mix(in srgb, var(--vx-viz-orange) 50%, transparent)",
         }}
       />
       <span>Sold at bid (Bid T)</span>
@@ -197,21 +197,21 @@ const DomLadderRow = ({
 }>) => {
   const { row } = displayRow;
   const insideDivider = row.isBestBid
-    ? "border-t-2 border-t-[var(--color-warning)]"
+    ? "border-t-2 border-t-[var(--vx-viz-gold)]"
     : "";
   const rowHighlight = isSelected
-    ? "bg-accent/50"
+    ? "bg-[var(--vx-viz-surface)]"
     : row.isPoc
-      ? "bg-muted/40"
+      ? "bg-[var(--vx-viz-surface)]/80"
       : "";
 
   return (
     <TableRow
       aria-current={isSelected ? "true" : undefined}
       aria-label={displayRow.ariaLabel}
-      data-selected={isSelected ? "true" : undefined}
-      className={`cursor-pointer font-mono text-xs tabular-nums focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-[-2px] ${insideDivider} ${rowHighlight}`}
+      className={`cursor-pointer border-[var(--vx-viz-grid)]/60 border-b font-mono text-[var(--vx-viz-ink)] text-xs tabular-nums focus-visible:outline-2 focus-visible:outline-[var(--vx-viz-gold)] focus-visible:outline-offset-[-2px] ${insideDivider} ${rowHighlight}`}
       data-live-dom-row={String(row.tickIndex)}
+      data-selected={isSelected ? "true" : undefined}
       onClick={onSelect}
       onKeyDown={onKeyDown}
       ref={rowRef}
@@ -230,13 +230,13 @@ const DomLadderRow = ({
             className="pointer-events-none absolute inset-y-1 right-1 rounded-xs"
             style={{
               backgroundColor:
-                "color-mix(in oklab, var(--color-info) 30%, transparent)",
+                "color-mix(in srgb, var(--vx-viz-bull) 32%, transparent)",
               width: `${displayRow.bidBarPct}%`,
             }}
           />
         ) : null}
         <span
-          className={`relative z-10 ${row.isBestBid ? "font-semibold text-foreground" : "text-foreground"}`}
+          className={`relative z-10 ${row.isBestBid ? "font-semibold text-[var(--vx-viz-bull)]" : "text-[var(--vx-viz-ink)]"}`}
         >
           {displayRow.bidSizeText}
         </span>
@@ -251,41 +251,41 @@ const DomLadderRow = ({
             className="pointer-events-none absolute inset-y-1 right-1 rounded-xs"
             style={{
               backgroundColor:
-                "color-mix(in oklab, var(--color-destructive) 25%, transparent)",
+                "color-mix(in srgb, var(--vx-viz-orange) 28%, transparent)",
               width: `${displayRow.bidTradeBarPct}%`,
             }}
           />
         ) : null}
         <span
-          className={`relative z-10 ${row.imbalance === "sell" ? "font-semibold text-[var(--color-destructive)]" : "text-foreground"}`}
+          className={`relative z-10 ${row.imbalance === "sell" ? "font-semibold text-[var(--vx-viz-bear)]" : "text-[var(--vx-viz-ink)]"}`}
         >
           {displayRow.bidTradeText}
           {row.imbalance === "sell" ? " 3x" : ""}
         </span>
       </TableCell>
       <TableHead
-        className="h-auto w-32 whitespace-normal bg-muted/25 text-center font-semibold text-foreground"
+        className="h-auto w-32 whitespace-normal bg-[var(--vx-viz-surface)] text-center font-semibold text-[var(--vx-viz-ink)]"
         scope="row"
       >
         <span className="inline-flex items-center justify-center gap-1">
           <span>{displayRow.priceText}</span>
           {row.isBestAsk ? (
-            <span className="rounded-xs border border-border px-1 font-medium font-sans text-[10px] text-muted-foreground">
+            <span className="rounded-xs border border-[var(--vx-viz-bear)]/60 px-1 font-medium font-sans text-[10px] text-[var(--vx-viz-bear)]">
               ASK
             </span>
           ) : null}
           {row.isBestBid ? (
-            <span className="rounded-xs border border-border px-1 font-medium font-sans text-[10px] text-muted-foreground">
+            <span className="rounded-xs border border-[var(--vx-viz-bull)]/60 px-1 font-medium font-sans text-[10px] text-[var(--vx-viz-bull)]">
               BID
             </span>
           ) : null}
           {row.isLastTrade ? (
-            <span className="rounded-xs bg-[var(--color-success)] px-1 font-sans font-semibold text-[10px] text-background">
+            <span className="rounded-xs bg-[var(--vx-viz-bull)] px-1 font-sans font-semibold text-[10px] text-[var(--vx-viz-canvas)]">
               LTP
             </span>
           ) : null}
           {row.isPoc ? (
-            <span className="rounded-xs bg-[var(--color-warning)] px-1 font-sans font-semibold text-[10px] text-background">
+            <span className="rounded-xs bg-[var(--vx-viz-gold)] px-1 font-sans font-semibold text-[10px] text-[var(--vx-viz-canvas)]">
               POC
             </span>
           ) : null}
@@ -301,13 +301,13 @@ const DomLadderRow = ({
             className="pointer-events-none absolute inset-y-1 left-1 rounded-xs"
             style={{
               backgroundColor:
-                "color-mix(in oklab, var(--color-success) 25%, transparent)",
+                "color-mix(in srgb, var(--vx-viz-cyan) 28%, transparent)",
               width: `${displayRow.askTradeBarPct}%`,
             }}
           />
         ) : null}
         <span
-          className={`relative z-10 ${row.imbalance === "buy" ? "font-semibold text-[var(--color-success)]" : "text-foreground"}`}
+          className={`relative z-10 ${row.imbalance === "buy" ? "font-semibold text-[var(--vx-viz-cyan)]" : "text-[var(--vx-viz-ink)]"}`}
         >
           {displayRow.askTradeText}
           {row.imbalance === "buy" ? " 3x" : ""}
@@ -320,13 +320,13 @@ const DomLadderRow = ({
             className="pointer-events-none absolute inset-y-1 left-1 rounded-xs"
             style={{
               backgroundColor:
-                "color-mix(in oklab, var(--color-warning) 30%, transparent)",
+                "color-mix(in srgb, var(--vx-viz-bear) 32%, transparent)",
               width: `${displayRow.askBarPct}%`,
             }}
           />
         ) : null}
         <span
-          className={`relative z-10 ${row.isBestAsk ? "font-semibold text-foreground" : "text-foreground"}`}
+          className={`relative z-10 ${row.isBestAsk ? "font-semibold text-[var(--vx-viz-bear)]" : "text-[var(--vx-viz-ink)]"}`}
         >
           {displayRow.askSizeText}
         </span>

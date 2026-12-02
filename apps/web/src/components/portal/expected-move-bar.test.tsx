@@ -274,5 +274,10 @@ describe("ExpectedMoveBar", () => {
     );
     expect(modelOnly.textContent).toContain("ATM IV model");
     expect(modelOnly.textContent).not.toContain("Straddle BE");
+    const cone = modelOnly.querySelector("[data-expected-move-cone]");
+    expect(cone).not.toBeNull();
+    expect(cone?.textContent).toContain("+1σ");
+    expect(cone?.textContent).toContain("−1σ");
+    expect(cone?.textContent).toContain("Spot");
   });
 });

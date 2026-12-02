@@ -93,6 +93,8 @@ export type ChartPalette = Readonly<{
   destructive?: string;
   info?: string;
   king?: string;
+  orange?: string;
+  purple?: string;
   fontFamily?: string;
 }>;
 export type CandleRendererOptions = Readonly<{

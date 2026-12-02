@@ -18,7 +18,7 @@ Testing many parameter combinations guarantees that some variants will look prof
 | **DSR** | Probability that true Sharpe exceeds the expected maximum Sharpe from `N` trials (Bailey & López de Prado, 2014) | Require `DSR >= 0.95` across all logged trials | Live (`backtest-analytics.ts` + `optimizer.py`) |
 | **PBO (CSCV)** | Probability that the in-sample best variant ranks below the median out-of-sample across `S = 16` blocks (12,870 splits) | Require `PBO <= 0.25` (flag `> 0.50` as overfit) | Live (`services/research/backtesting/optimizer.py` + `optimizations.ts`) |
 | **Student t-stat** | `t = (mean / std) * sqrt(n)` (trade P&L or per-period equity returns) | Compare alongside stationary bootstrap p-value because returns cluster | Live on per-period equity returns (`quant-significance.ts`) |
-| **Monkey Test** | Randomize entry timestamps 1,000 times while keeping stops, targets, filters, and trade count fixed | Strategy must beat at least 950 of 1,000 random-entry runs (`>= 95th` percentile) | Planned (see spec) |
+| **Monkey Test** | Randomize entry timestamps 1,000 times while keeping stops, targets, filters, and trade count fixed | Strategy must beat at least 950 of 1,000 random-entry runs (`>= 95th` percentile) | Live (`quant-monkey-test.ts` + `POST /monkey-test/run`; [monkey-test.md](../../monkey-test.md)) |
 
 ## 3. Parameter Stability Plateaus
 

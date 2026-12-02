@@ -27,6 +27,30 @@ export type {
   AdminUsersSearchInput,
   AdminUsersSearchResult,
 } from "./admin-users-repository.ts";
+export type {
+  SealedHoldoutAbandonInput,
+  SealedHoldoutCheckWindowInput,
+  SealedHoldoutConsumeInput,
+  SealedHoldoutListFilters,
+  SealedHoldoutRecord,
+  SealedHoldoutRecordResultInput,
+  SealedHoldoutRecordResultOutcome,
+  SealedHoldoutRepository,
+  SealedHoldoutSealInput,
+  SealedHoldoutWindowCheck,
+  SealedHoldoutWindowReason,
+} from "./sealed-holdout.ts";
+export {
+  createSealedHoldoutRepository,
+  evaluateSealedHoldoutWindow,
+  isSealedHoldoutRetestError,
+  SealedHoldoutAlreadyConsumedError,
+  SealedHoldoutAlreadyExistsError,
+  SealedHoldoutContaminatedError,
+  SealedHoldoutNotConsumedError,
+  SealedHoldoutWindowBlockedError,
+  sealedHoldoutWindowsOverlap,
+} from "./sealed-holdout.ts";
 export {
   AdminUsersPersistenceError,
   createAdminUsersRepository,

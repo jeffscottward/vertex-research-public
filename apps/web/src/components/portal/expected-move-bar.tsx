@@ -16,7 +16,10 @@ import { Button } from "@darkfactory/ui";
 import { useId } from "react";
 
 import type { ExpectedMoveHorizonScale } from "../../features/charts/expected-move-overlay.ts";
-
+import {
+  VERTEX_VIZ_CANVAS_CLASS,
+  VERTEX_VIZ_SURFACE_CLASS,
+} from "../../features/viz/vertex-viz-tokens.ts";
 export type ExpectedMoveLoadState =
   | Readonly<{ type: "idle" }>
   | Readonly<{ type: "loading" }>
@@ -69,6 +72,123 @@ const horizonNote = (
   return null;
 };
 
+const CONE_W = 420;
+const CONE_H = 104;
+const CONE_MID_X = 148;
+const CONE_RIGHT_X = 296;
+const CONE_TOP_Y = 18;
+const CONE_MID_Y = 52;
+const CONE_BOT_Y = 86;
+
+/** Inline O21 straddle cone visualization matching mocks/O21.svg. */
+const ExpectedMoveCone = ({
+  band,
+  expiry,
+  priceDigits,
+}: Readonly<{
+  band: OptionsExpectedMoveBand;
+  expiry: string;
+  priceDigits: number;
+}>) => {
+  const spot = (band.lowerBand + band.upperBand) / 2;
+  return (
+    <svg
+      aria-label={`Expected move cone for ${expiry}: spot ${formatMoney(spot, priceDigits)}, +1σ ${formatMoney(band.upperBand, priceDigits)}, -1σ ${formatMoney(band.lowerBand, priceDigits)}`}
+      className="block h-auto w-full max-w-md rounded border border-[var(--vx-viz-grid)] bg-[var(--vx-viz-canvas)]"
+      data-expected-move-cone=""
+      role="img"
+      viewBox={`0 0 ${CONE_W} ${CONE_H}`}
+    >
+      <rect
+        fill="var(--vx-viz-canvas)"
+        height={CONE_H}
+        rx={6}
+        width={CONE_W}
+        x={0}
+        y={0}
+      />
+      <line
+        stroke="var(--vx-viz-grid)"
+        strokeDasharray="3 3"
+        strokeWidth={1}
+        x1={12}
+        x2={CONE_RIGHT_X}
+        y1={CONE_MID_Y}
+        y2={CONE_MID_Y}
+      />
+      <polyline
+        fill="none"
+        points={`12,${CONE_MID_Y + 6} 46,${CONE_MID_Y + 2} 80,${CONE_MID_Y + 5} 114,${CONE_MID_Y - 3} ${CONE_MID_X},${CONE_MID_Y}`}
+        stroke="var(--vx-viz-price)"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth={1.6}
+      />
+      <path
+        d={`M${CONE_MID_X},${CONE_MID_Y} L${CONE_RIGHT_X},${CONE_TOP_Y} L${CONE_RIGHT_X},${CONE_BOT_Y} Z`}
+        fill="var(--vx-viz-cyan)"
+        fillOpacity={0.16}
+      />
+      <line
+        stroke="var(--vx-viz-cyan)"
+        strokeDasharray="4 3"
+        strokeWidth={1.35}
+        x1={CONE_MID_X}
+        x2={CONE_RIGHT_X}
+        y1={CONE_MID_Y}
+        y2={CONE_TOP_Y}
+      />
+      <line
+        stroke="var(--vx-viz-cyan)"
+        strokeDasharray="4 3"
+        strokeWidth={1.35}
+        x1={CONE_MID_X}
+        x2={CONE_RIGHT_X}
+        y1={CONE_MID_Y}
+        y2={CONE_BOT_Y}
+      />
+      <circle
+        cx={CONE_MID_X}
+        cy={CONE_MID_Y}
+        fill="var(--vx-viz-gold)"
+        r={3.25}
+        stroke="var(--vx-viz-canvas)"
+        strokeWidth={1.25}
+      />
+      <text
+        className="font-mono"
+        fill="var(--vx-viz-cyan)"
+        fontSize={10}
+        textAnchor="start"
+        x={CONE_RIGHT_X + 6}
+        y={CONE_TOP_Y + 3}
+      >
+        +1σ {formatMoney(band.upperBand, priceDigits)}
+      </text>
+      <text
+        className="font-mono"
+        fill="var(--vx-viz-gold)"
+        fontSize={10}
+        textAnchor="start"
+        x={CONE_RIGHT_X + 6}
+        y={CONE_MID_Y + 3}
+      >
+        Spot {formatMoney(spot, priceDigits)}
+      </text>
+      <text
+        className="font-mono"
+        fill="var(--vx-viz-cyan)"
+        fontSize={10}
+        textAnchor="start"
+        x={CONE_RIGHT_X + 6}
+        y={CONE_BOT_Y + 3}
+      >
+        −1σ {formatMoney(band.lowerBand, priceDigits)}
+      </text>
+    </svg>
+  );
+};
+
 const ExpectedMoveMetrics = ({
   band,
   priceDigits,
@@ -83,22 +203,22 @@ const ExpectedMoveMetrics = ({
       data-expected-move-status="ready"
     >
       <div className="flex items-baseline gap-1.5">
-        <dt className="font-sans text-muted-foreground">±1σ move</dt>
-        <dd className="font-semibold text-foreground">
+        <dt className="font-sans text-[var(--vx-viz-muted)]">±1σ move</dt>
+        <dd className="font-semibold text-[var(--vx-viz-cyan)]">
           ±{formatMoney(band.expectedMove, priceDigits)} (±
           {formatPct(band.expectedMovePct)})
         </dd>
       </div>
       <div className="flex items-baseline gap-1.5">
-        <dt className="font-sans text-muted-foreground">Range</dt>
-        <dd className="text-foreground">
+        <dt className="font-sans text-[var(--vx-viz-muted)]">Range</dt>
+        <dd className="text-[var(--vx-viz-ink)]">
           {formatMoney(band.lowerBand, priceDigits)} to{" "}
           {formatMoney(band.upperBand, priceDigits)}
         </dd>
       </div>
       <div className="flex items-baseline gap-1.5">
-        <dt className="font-sans text-muted-foreground">ATM</dt>
-        <dd className="text-foreground">
+        <dt className="font-sans text-[var(--vx-viz-muted)]">ATM</dt>
+        <dd className="text-[var(--vx-viz-gold)]">
           {formatMoney(band.atmStrike, priceDigits)}
         </dd>
       </div>
@@ -106,8 +226,8 @@ const ExpectedMoveMetrics = ({
       straddleLower !== null &&
       straddleUpper !== null ? (
         <div className="flex items-baseline gap-1.5">
-          <dt className="font-sans text-muted-foreground">Straddle BE</dt>
-          <dd className="text-foreground">
+          <dt className="font-sans text-[var(--vx-viz-muted)]">Straddle BE</dt>
+          <dd className="text-[var(--vx-viz-ink)]">
             {formatMoney(straddlePrice, priceDigits)} (
             {formatMoney(straddleLower, priceDigits)} to{" "}
             {formatMoney(straddleUpper, priceDigits)})
@@ -117,7 +237,6 @@ const ExpectedMoveMetrics = ({
     </dl>
   );
 };
-
 const ExpectedMoveStatus = ({
   state,
   replayActive,
@@ -246,19 +365,21 @@ export const ExpectedMoveBar = ({
 
   return (
     <div
-      className="space-y-2 rounded-md border border-border bg-card px-3 py-2 text-card-foreground text-xs"
+      className={`space-y-2.5 px-3 py-2.5 text-xs ${VERTEX_VIZ_CANVAS_CLASS}`}
       data-expected-move-bar=""
     >
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <span className="font-medium text-foreground">Expected move</span>
+        <span className="font-semibold text-[var(--vx-viz-ink)]">
+          Expected move
+        </span>
         {expiries.length > 0 ? (
           <div className="flex items-center gap-2">
-            <label className="text-muted-foreground" htmlFor={selectId}>
+            <label className="text-[var(--vx-viz-muted)]" htmlFor={selectId}>
               Expiry
             </label>
             <select
               aria-label="Expected move expiry"
-              className="min-h-11 rounded-md border border-border bg-background px-2.5 text-foreground text-xs tabular-nums"
+              className={`min-h-11 px-2.5 text-xs tabular-nums ${VERTEX_VIZ_SURFACE_CLASS}`}
               data-expected-move-expiry=""
               disabled={state.type === "loading"}
               id={selectId}
@@ -284,11 +405,18 @@ export const ExpectedMoveBar = ({
       </div>
 
       {readyBand !== null && state.type === "ready" ? (
-        <ExpectedMoveFootnote
-          band={readyBand}
-          expiry={state.data.expiry}
-          horizonScale={horizonScale}
-        />
+        <>
+          <ExpectedMoveCone
+            band={readyBand}
+            expiry={state.data.expiry}
+            priceDigits={priceDigits}
+          />
+          <ExpectedMoveFootnote
+            band={readyBand}
+            expiry={state.data.expiry}
+            horizonScale={horizonScale}
+          />
+        </>
       ) : null}
     </div>
   );

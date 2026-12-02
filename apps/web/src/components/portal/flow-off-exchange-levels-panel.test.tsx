@@ -316,7 +316,7 @@ describe("FlowOffExchangeLevelsPanel", () => {
       container
         .querySelector('[data-flow-off-exchange-line="1"] rect')
         ?.getAttribute("fill")
-    ).toBe("var(--color-success)");
+    ).toBe("var(--vx-viz-bull)");
     expect(
       container.querySelector('[data-flow-off-exchange-shape="circle"]')
     ).not.toBeNull();
