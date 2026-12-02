@@ -1,9 +1,13 @@
-"""qc-ports option model: Black-Scholes against published values, IV and cost model by hand."""
+"""qc-ports option model: Black-Scholes against published values, RustQuant oracle, IV and cost model."""
+import json
 import math
+from pathlib import Path
 
 import pytest
 
 from strategies.qc_ports import options as om
+
+RUSTQUANT_FIXTURE = Path(__file__).resolve().parent / "fixtures" / "rustquant-options-reference.json"
 
 
 @pytest.mark.parametrize(("right", "spot", "strike", "t", "r", "q", "sigma", "expected"), [
@@ -18,6 +22,66 @@ from strategies.qc_ports import options as om
 ])
 def test_black_scholes_matches_published_values(right, spot, strike, t, r, q, sigma, expected):
     assert om.bs_price(right, spot, strike, t, r, q, sigma) == pytest.approx(expected, abs=5e-5)
+
+
+def test_rustquant_oracle_fixture_invariants():
+    fixture = json.loads(RUSTQUANT_FIXTURE.read_text(encoding="utf-8"))
+    assert fixture["crate"] == "RustQuant_instruments"
+    assert fixture["crateVersion"] == "0.3.1"
+    assert "Apache-2.0" in fixture["license"]
+    cases = fixture["cases"]
+    assert len(cases) >= 30
+
+    by_scenario: dict[str, dict[str, dict]] = {}
+    for case in cases:
+        exp = case["expected"]
+        for key in ("price", "delta", "gamma", "thetaAnnual", "vegaUnit", "rhoUnit"):
+            assert math.isfinite(exp[key]), (case["id"], key)
+        if exp["lambda"] is not None:
+            assert math.isfinite(exp["lambda"]), (case["id"], "lambda")
+        by_scenario.setdefault(case["scenario"], {})[case["right"]] = case
+
+    for scenario, pair in by_scenario.items():
+        assert set(pair) == {"call", "put"}, scenario
+        call, put = pair["call"], pair["put"]
+        s, k, t, r, q = call["spot"], call["strike"], call["years"], call["rate"], call["dividendYield"]
+        # Put-call parity, delta parity, and equal call/put gamma & vega on the oracle itself.
+        parity = s * math.exp(-q * t) - k * math.exp(-r * t)
+        assert call["expected"]["price"] - put["expected"]["price"] == pytest.approx(parity, rel=1e-11, abs=1e-11)
+        assert call["expected"]["delta"] - put["expected"]["delta"] == pytest.approx(
+            math.exp(-q * t), rel=1e-11, abs=1e-11
+        )
+        assert call["expected"]["gamma"] == pytest.approx(put["expected"]["gamma"], rel=1e-12, abs=1e-12)
+        assert call["expected"]["vegaUnit"] == pytest.approx(put["expected"]["vegaUnit"], rel=1e-12, abs=1e-12)
+
+
+def test_black_scholes_matches_rustquant_oracle():
+    fixture = json.loads(RUSTQUANT_FIXTURE.read_text(encoding="utf-8"))
+    cases = fixture["cases"]
+    assert len(cases) >= 30
+    for case in cases:
+        price = om.bs_price(
+            case["right"],
+            case["spot"],
+            case["strike"],
+            case["years"],
+            case["rate"],
+            case["dividendYield"],
+            case["volatility"],
+        )
+        delta = om.bs_delta(
+            case["right"],
+            case["spot"],
+            case["strike"],
+            case["years"],
+            case["rate"],
+            case["dividendYield"],
+            case["volatility"],
+        )
+        # qc_ports uses math.erfc; RustQuant uses errorfunctions::erfc, with put_delta = N(d1) - 1.0
+        # (~3e-10 relative tail cancellation at d1 ~ 5.1).
+        assert price == pytest.approx(case["expected"]["price"], rel=1e-11, abs=1e-12), case["id"]
+        assert delta == pytest.approx(case["expected"]["delta"], rel=1e-9, abs=1e-12), case["id"]
 
 
 def test_put_call_parity_with_dividends():

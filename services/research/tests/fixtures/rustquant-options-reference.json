@@ -1,0 +1,700 @@
+{
+  "source": "RustQuant_instruments 0.3.1 (Merton73 / GeneralisedBlackScholesMerton; MIT OR Apache-2.0)",
+  "crate": "RustQuant_instruments",
+  "crateVersion": "0.3.1",
+  "license": "MIT OR Apache-2.0",
+  "model": "Merton73 (GeneralisedBlackScholesMerton)",
+  "generator": "services/research/tests/fixtures/make_rustquant_options_reference.py",
+  "secondSourceCheck": "Independent Python math.erfc closed-form BSM + put-call/delta/gamma/vega parity (maxAbsDiff=2.049e-08, maxRelDiff=2.678e-10)",
+  "conventions": {
+    "price": "per 1 underlying unit",
+    "delta": "per $1 underlying move",
+    "gamma": "per $1 underlying move squared",
+    "thetaAnnual": "per 1.0 year (divide by 365 for calendar-day theta)",
+    "vegaUnit": "per 1.0 volatility (divide by 100 for 1 volatility point)",
+    "rhoUnit": "per 1.0 rate (divide by 100 for 1 rate point)",
+    "lambda": "delta * spot / price (null when price <= 0 or non-finite)"
+  },
+  "cases": [
+    {
+      "id": "atm_textbook_call",
+      "scenario": "atm_textbook",
+      "right": "call",
+      "spot": 100.0,
+      "strike": 100.0,
+      "years": 1.0,
+      "rate": 0.05,
+      "dividendYield": 0.0,
+      "volatility": 0.2,
+      "expected": {
+        "price": 10.4505835721856,
+        "delta": 0.6368306511756192,
+        "gamma": 0.018762017345846895,
+        "thetaAnnual": -6.414027546438195,
+        "vegaUnit": 37.52403469169379,
+        "rhoUnit": 53.232481545376324,
+        "lambda": 6.093732917179424
+      }
+    },
+    {
+      "id": "atm_textbook_put",
+      "scenario": "atm_textbook",
+      "right": "put",
+      "spot": 100.0,
+      "strike": 100.0,
+      "years": 1.0,
+      "rate": 0.05,
+      "dividendYield": 0.0,
+      "volatility": 0.2,
+      "expected": {
+        "price": 5.573526022257006,
+        "delta": -0.3631693488243808,
+        "gamma": 0.018762017345846895,
+        "thetaAnnual": -1.6578804239346252,
+        "vegaUnit": 37.52403469169379,
+        "rhoUnit": -41.89046090469508,
+        "lambda": -6.515971171106417
+      }
+    },
+    {
+      "id": "hull_ch15_call",
+      "scenario": "hull_ch15",
+      "right": "call",
+      "spot": 42.0,
+      "strike": 40.0,
+      "years": 0.5,
+      "rate": 0.1,
+      "dividendYield": 0.0,
+      "volatility": 0.2,
+      "expected": {
+        "price": 4.759422392871535,
+        "delta": 0.779131290942669,
+        "gamma": 0.04996267040591185,
+        "thetaAnnual": -4.559092194592626,
+        "vegaUnit": 8.813415059602853,
+        "rhoUnit": 13.982045913360281,
+        "lambda": 6.8755221786164675
+      }
+    },
+    {
+      "id": "hull_ch15_put",
+      "scenario": "hull_ch15",
+      "right": "put",
+      "spot": 42.0,
+      "strike": 40.0,
+      "years": 0.5,
+      "rate": 0.1,
+      "dividendYield": 0.0,
+      "volatility": 0.2,
+      "expected": {
+        "price": 0.8085993729000958,
+        "delta": -0.22086870905733103,
+        "gamma": 0.04996267040591185,
+        "thetaAnnual": -0.7541744965897703,
+        "vegaUnit": 8.813415059602853,
+        "rhoUnit": -5.042542576654,
+        "lambda": -11.4722891104122
+      }
+    },
+    {
+      "id": "hull_ch19_call",
+      "scenario": "hull_ch19",
+      "right": "call",
+      "spot": 49.0,
+      "strike": 50.0,
+      "years": 0.3846,
+      "rate": 0.05,
+      "dividendYield": 0.0,
+      "volatility": 0.2,
+      "expected": {
+        "price": 2.400461086965656,
+        "delta": 0.5216016339715761,
+        "gamma": 0.06554537725247868,
+        "thetaAnnual": -4.305389964546105,
+        "vegaUnit": 12.105242754243843,
+        "rhoUnit": 8.906574098800949,
+        "lambda": 10.647321134838668
+      }
+    },
+    {
+      "id": "hull_ch19_put",
+      "scenario": "hull_ch19",
+      "right": "put",
+      "spot": 49.0,
+      "strike": 50.0,
+      "years": 0.3846,
+      "rate": 0.05,
+      "dividendYield": 0.0,
+      "volatility": 0.2,
+      "expected": {
+        "price": 2.4481469339503903,
+        "delta": -0.4783983660284239,
+        "gamma": 0.06554537725247868,
+        "thetaAnnual": -1.8530056721968682,
+        "vegaUnit": 12.105242754243843,
+        "rhoUnit": -9.957165877949379,
+        "lambda": -9.57520956373601
+      }
+    },
+    {
+      "id": "haug_bs73_call",
+      "scenario": "haug_bs73",
+      "right": "call",
+      "spot": 60.0,
+      "strike": 65.0,
+      "years": 0.25,
+      "rate": 0.08,
+      "dividendYield": 0.0,
+      "volatility": 0.3,
+      "expected": {
+        "price": 2.1333684449162043,
+        "delta": 0.3724827979619731,
+        "gamma": 0.04204275575378518,
+        "thetaAnnual": -8.428174386737375,
+        "vegaUnit": 11.351544053522,
+        "rhoUnit": 5.053899858200546,
+        "lambda": 10.475906274406446
+      }
+    },
+    {
+      "id": "haug_bs73_put",
+      "scenario": "haug_bs73",
+      "right": "put",
+      "spot": 60.0,
+      "strike": 65.0,
+      "years": 0.25,
+      "rate": 0.08,
+      "dividendYield": 0.0,
+      "volatility": 0.3,
+      "expected": {
+        "price": 5.846282209855296,
+        "delta": -0.6275172020380269,
+        "gamma": 0.04204275575378518,
+        "thetaAnnual": -3.331141285542247,
+        "vegaUnit": 11.351544053522,
+        "rhoUnit": -10.874328583034227,
+        "lambda": -6.440166719767968
+      }
+    },
+    {
+      "id": "haug_merton73_call",
+      "scenario": "haug_merton73",
+      "right": "call",
+      "spot": 100.0,
+      "strike": 95.0,
+      "years": 0.5,
+      "rate": 0.1,
+      "dividendYield": 0.05,
+      "volatility": 0.2,
+      "expected": {
+        "price": 9.628983522021251,
+        "delta": 0.71112831239226,
+        "gamma": 0.022839574296269996,
+        "thetaAnnual": -7.160658069013175,
+        "vegaUnit": 22.839574296269998,
+        "rhoUnit": 30.74192385860238,
+        "lambda": 7.385289535140724
+      }
+    },
+    {
+      "id": "haug_merton73_put",
+      "scenario": "haug_merton73",
+      "right": "put",
+      "spot": 100.0,
+      "strike": 95.0,
+      "years": 0.5,
+      "rate": 0.1,
+      "dividendYield": 0.05,
+      "volatility": 0.2,
+      "expected": {
+        "price": 2.46478764675582,
+        "delta": -0.2641815996360726,
+        "gamma": 0.022839574296269996,
+        "thetaAnnual": -3.0005280963980545,
+        "vegaUnit": 22.839574296269998,
+        "rhoUnit": -14.441473805181534,
+        "lambda": -10.718229620462083
+      }
+    },
+    {
+      "id": "spy_like_div_call",
+      "scenario": "spy_like_div",
+      "right": "call",
+      "spot": 512.3,
+      "strike": 520.0,
+      "years": 0.21,
+      "rate": 0.043,
+      "dividendYield": 0.015,
+      "volatility": 0.17,
+      "expected": {
+        "price": 13.728511086080488,
+        "delta": 0.4678086429208534,
+        "gamma": 0.009935034030726046,
+        "thetaAnnual": -43.79794141052481,
+        "vegaUnit": 93.0864111628188,
+        "rhoUnit": 47.44526990327727,
+        "lambda": 17.45698177068494
+      }
+    },
+    {
+      "id": "spy_like_div_put",
+      "scenario": "spy_like_div",
+      "right": "put",
+      "spot": 512.3,
+      "strike": 520.0,
+      "years": 0.21,
+      "rate": 0.043,
+      "dividendYield": 0.015,
+      "volatility": 0.17,
+      "expected": {
+        "price": 18.365254068227785,
+        "delta": -0.5290463131239338,
+        "gamma": 0.009935034030726046,
+        "thetaAnnual": -29.29927523080363,
+        "vegaUnit": 93.0864111628188,
+        "rhoUnit": -60.77309285914,
+        "lambda": -14.75778256083474
+      }
+    },
+    {
+      "id": "qqq_like_otm_call",
+      "scenario": "qqq_like_otm",
+      "right": "call",
+      "spot": 450.0,
+      "strike": 415.0,
+      "years": 0.12,
+      "rate": 0.045,
+      "dividendYield": 0.007,
+      "volatility": 0.24,
+      "expected": {
+        "price": 39.67973619266252,
+        "delta": 0.8570430235584497,
+        "gamma": 0.0060085328652726006,
+        "thetaAnnual": -47.91161124444949,
+        "vegaUnit": 35.04176367026981,
+        "rhoUnit": 41.51875492903678,
+        "lambda": 9.719554553707427
+      }
+    },
+    {
+      "id": "qqq_like_otm_put",
+      "scenario": "qqq_like_otm",
+      "right": "put",
+      "spot": 450.0,
+      "strike": 415.0,
+      "years": 0.12,
+      "rate": 0.045,
+      "dividendYield": 0.007,
+      "volatility": 0.24,
+      "expected": {
+        "price": 2.8226173005333166,
+        "delta": -0.14211732914278696,
+        "gamma": 0.0060085328652726006,
+        "thetaAnnual": -32.48453956340415,
+        "vegaUnit": 35.04176367026981,
+        "rhoUnit": -8.013049849774495,
+        "lambda": -22.65726852243506
+      }
+    },
+    {
+      "id": "low_price_high_vol_call",
+      "scenario": "low_price_high_vol",
+      "right": "call",
+      "spot": 18.5,
+      "strike": 20.0,
+      "years": 0.15,
+      "rate": 0.04,
+      "dividendYield": 0.0,
+      "volatility": 0.65,
+      "expected": {
+        "price": 1.3095879994379551,
+        "delta": 0.4364483369681311,
+        "gamma": 0.08457105685655088,
+        "thetaAnnual": -6.385102088562795,
+        "vegaUnit": 2.8220833103925678,
+        "rhoUnit": 1.0147059351708707,
+        "lambda": 6.165522467658321
+      }
+    },
+    {
+      "id": "low_price_high_vol_put",
+      "scenario": "low_price_high_vol",
+      "right": "put",
+      "spot": 18.5,
+      "strike": 20.0,
+      "years": 0.15,
+      "rate": 0.04,
+      "dividendYield": 0.0,
+      "volatility": 0.65,
+      "expected": {
+        "price": 2.689947280516659,
+        "delta": -0.5635516630318689,
+        "gamma": 0.08457105685655088,
+        "thetaAnnual": -5.589887717319646,
+        "vegaUnit": 2.8220833103925678,
+        "rhoUnit": -1.9673479569909351,
+        "lambda": -3.8758030098222247
+      }
+    },
+    {
+      "id": "short_dated_call",
+      "scenario": "short_dated",
+      "right": "call",
+      "spot": 100.0,
+      "strike": 102.0,
+      "years": 0.01,
+      "rate": 0.04,
+      "dividendYield": 0.01,
+      "volatility": 0.25,
+      "expected": {
+        "price": 0.31420293796623255,
+        "delta": 0.22133878321784362,
+        "gamma": 0.11884465562371418,
+        "thetaAnnual": -37.79040311454556,
+        "vegaUnit": 2.9711163905928544,
+        "rhoUnit": 0.2181967538381813,
+        "lambda": 70.44453010227133
+      }
+    },
+    {
+      "id": "short_dated_put",
+      "scenario": "short_dated",
+      "right": "put",
+      "spot": 100.0,
+      "strike": 102.0,
+      "years": 0.01,
+      "rate": 0.04,
+      "dividendYield": 0.01,
+      "volatility": 0.25,
+      "expected": {
+        "price": 2.2834105968949956,
+        "delta": -0.7785612217819897,
+        "gamma": 0.11884465562371418,
+        "thetaAnnual": -34.71193479318891,
+        "vegaUnit": 2.9711163905928544,
+        "rhoUnit": -0.8013953277509398,
+        "lambda": -34.09641800036687
+      }
+    },
+    {
+      "id": "leaps_18m_div_call",
+      "scenario": "leaps_18m_div",
+      "right": "call",
+      "spot": 100.0,
+      "strike": 110.0,
+      "years": 1.5,
+      "rate": 0.045,
+      "dividendYield": 0.025,
+      "volatility": 0.22,
+      "expected": {
+        "price": 7.730332459246206,
+        "delta": 0.4403050382655314,
+        "gamma": 0.014178768367560957,
+        "thetaAnnual": -3.964007060814735,
+        "vegaUnit": 46.78993561295114,
+        "rhoUnit": 54.45025705096042,
+        "lambda": 5.695809857943239
+      }
+    },
+    {
+      "id": "leaps_18m_div_put",
+      "scenario": "leaps_18m_div",
+      "right": "put",
+      "spot": 100.0,
+      "strike": 110.0,
+      "years": 1.5,
+      "rate": 0.045,
+      "dividendYield": 0.025,
+      "volatility": 0.22,
+      "expected": {
+        "price": 14.230939954927038,
+        "delta": -0.5228893794552903,
+        "gamma": 0.014178768367560957,
+        "thetaAnnual": -1.7450908880674532,
+        "vegaUnit": 46.78993561295114,
+        "rhoUnit": -99.77981685068413,
+        "lambda": -3.6743137214506727
+      }
+    },
+    {
+      "id": "leaps_3y_high_div_call",
+      "scenario": "leaps_3y_high_div",
+      "right": "call",
+      "spot": 250.0,
+      "strike": 225.0,
+      "years": 3.0,
+      "rate": 0.04,
+      "dividendYield": 0.06,
+      "volatility": 0.3,
+      "expected": {
+        "price": 46.64193983506597,
+        "delta": 0.5310175208171806,
+        "gamma": 0.002415199526709452,
+        "thetaAnnual": -2.2719834713817937,
+        "vegaUnit": 135.85497337740668,
+        "rhoUnit": 258.33732110768744,
+        "lambda": 2.8462448318774425
+      }
+    },
+    {
+      "id": "leaps_3y_high_div_put",
+      "scenario": "leaps_3y_high_div",
+      "right": "put",
+      "spot": 250.0,
+      "strike": 225.0,
+      "years": 3.0,
+      "rate": 0.04,
+      "dividendYield": 0.06,
+      "volatility": 0.3,
+      "expected": {
+        "price": 37.38148524360838,
+        "delta": -0.3042526905940915,
+        "gamma": 0.002415199526709452,
+        "thetaAnnual": -6.818752712096456,
+        "vegaUnit": 135.85497337740668,
+        "rhoUnit": -340.3339736763938,
+        "lambda": -2.034781982386011
+      }
+    },
+    {
+      "id": "deep_otm_put_tail_call",
+      "scenario": "deep_otm_put_tail",
+      "right": "call",
+      "spot": 100.0,
+      "strike": 70.0,
+      "years": 0.08,
+      "rate": 0.04,
+      "dividendYield": 0.0,
+      "volatility": 0.25,
+      "expected": {
+        "price": 30.22364217666552,
+        "delta": 0.9999998510380329,
+        "gamma": 1.1180494623607588e-7,
+        "thetaAnnual": -2.79108865613121,
+        "vegaUnit": 2.2360989247215176e-5,
+        "rhoUnit": 5.582107434171022,
+        "lambda": 3.3086675827908434
+      }
+    },
+    {
+      "id": "deep_otm_put_tail_put",
+      "scenario": "deep_otm_put_tail",
+      "right": "put",
+      "spot": 100.0,
+      "strike": 70.0,
+      "years": 0.08,
+      "rate": 0.04,
+      "dividendYield": 0.0,
+      "volatility": 0.25,
+      "expected": {
+        "price": 1.9467782171042679e-7,
+        "delta": -1.4896196709468512e-7,
+        "gamma": 1.1180494623607588e-7,
+        "thetaAnnual": -3.433541071768614e-5,
+        "vegaUnit": 2.2360989247215176e-5,
+        "rhoUnit": -1.2072699621751503e-6,
+        "lambda": -76.5171737519533
+      }
+    },
+    {
+      "id": "deep_otm_call_tail_call",
+      "scenario": "deep_otm_call_tail",
+      "right": "call",
+      "spot": 100.0,
+      "strike": 145.0,
+      "years": 0.25,
+      "rate": 0.04,
+      "dividendYield": 0.012,
+      "volatility": 0.18,
+      "expected": {
+        "price": 6.131953770941324e-5,
+        "delta": 3.082362571431942e-5,
+        "gamma": 1.4490690906892777e-5,
+        "thetaAnnual": -0.0024313452974083476,
+        "vegaUnit": 0.006520810908101749,
+        "rhoUnit": 0.0007552607584306321,
+        "lambda": 50.26721802827233
+      }
+    },
+    {
+      "id": "deep_otm_call_tail_put",
+      "scenario": "deep_otm_call_tail",
+      "right": "put",
+      "spot": 100.0,
+      "strike": 145.0,
+      "years": 0.25,
+      "rate": 0.04,
+      "dividendYield": 0.012,
+      "volatility": 0.18,
+      "expected": {
+        "price": 43.85683766282979,
+        "delta": -0.9969736718776586,
+        "gamma": 1.4490690906892777e-5,
+        "thetaAnnual": 4.54345229584372,
+        "vegaUnit": 0.006520810908101749,
+        "rhoUnit": -35.88855121264891,
+        "lambda": -2.273245689856542
+      }
+    },
+    {
+      "id": "low_vol_call",
+      "scenario": "low_vol",
+      "right": "call",
+      "spot": 100.0,
+      "strike": 100.0,
+      "years": 0.5,
+      "rate": 0.03,
+      "dividendYield": 0.01,
+      "volatility": 0.05,
+      "expected": {
+        "price": 1.9468908158632416,
+        "delta": 0.6150270381867878,
+        "gamma": 0.10731797682950422,
+        "thetaAnnual": -2.5131220622664814,
+        "vegaUnit": 26.829494207376058,
+        "rhoUnit": 29.777906501407774,
+        "lambda": 31.590217241539964
+      }
+    },
+    {
+      "id": "low_vol_put",
+      "scenario": "low_vol",
+      "right": "put",
+      "spot": 100.0,
+      "strike": 100.0,
+      "years": 0.5,
+      "rate": 0.03,
+      "dividendYield": 0.01,
+      "volatility": 0.05,
+      "expected": {
+        "price": 0.956836856901262,
+        "delta": -0.3799854410058945,
+        "gamma": 0.10731797682950422,
+        "thetaAnnual": -0.552798722649976,
+        "vegaUnit": 26.829494207376058,
+        "rhoUnit": -19.477690478745355,
+        "lambda": -39.712667657523774
+      }
+    },
+    {
+      "id": "high_vol_call",
+      "scenario": "high_vol",
+      "right": "call",
+      "spot": 100.0,
+      "strike": 120.0,
+      "years": 1.0,
+      "rate": 0.05,
+      "dividendYield": 0.0,
+      "volatility": 1.2,
+      "expected": {
+        "price": 41.528932750409325,
+        "delta": 0.6878382353828849,
+        "gamma": 0.0029488234770153068,
+        "thetaAnnual": -22.594273573904168,
+        "vegaUnit": 35.38588172418368,
+        "rhoUnit": 27.254890787879166,
+        "lambda": 1.6562868097690406
+      }
+    },
+    {
+      "id": "high_vol_put",
+      "scenario": "high_vol",
+      "right": "put",
+      "spot": 100.0,
+      "strike": 120.0,
+      "years": 1.0,
+      "rate": 0.05,
+      "dividendYield": 0.0,
+      "volatility": 1.2,
+      "expected": {
+        "price": 55.67646369049501,
+        "delta": -0.3121617646171151,
+        "gamma": 0.0029488234770153068,
+        "thetaAnnual": -16.886897026899884,
+        "vegaUnit": 35.38588172418368,
+        "rhoUnit": -86.89264015220652,
+        "lambda": -0.5606709620647239
+      }
+    },
+    {
+      "id": "zero_rate_zero_div_call",
+      "scenario": "zero_rate_zero_div",
+      "right": "call",
+      "spot": 100.0,
+      "strike": 100.0,
+      "years": 0.5,
+      "rate": 0.0,
+      "dividendYield": 0.0,
+      "volatility": 0.25,
+      "expected": {
+        "price": 7.043197772238678,
+        "delta": 0.5352159888611934,
+        "gamma": 0.022479600672507816,
+        "thetaAnnual": -7.024875210158692,
+        "vegaUnit": 28.09950084063477,
+        "rhoUnit": 23.23920055694033,
+        "lambda": 7.599048133658686
+      }
+    },
+    {
+      "id": "zero_rate_zero_div_put",
+      "scenario": "zero_rate_zero_div",
+      "right": "put",
+      "spot": 100.0,
+      "strike": 100.0,
+      "years": 0.5,
+      "rate": 0.0,
+      "dividendYield": 0.0,
+      "volatility": 0.25,
+      "expected": {
+        "price": 7.043197772238678,
+        "delta": -0.46478401113880663,
+        "gamma": 0.022479600672507816,
+        "thetaAnnual": -7.024875210158692,
+        "vegaUnit": 28.09950084063477,
+        "rhoUnit": -26.760799443059668,
+        "lambda": -6.599048133658687
+      }
+    },
+    {
+      "id": "zero_rate_pos_div_call",
+      "scenario": "zero_rate_pos_div",
+      "right": "call",
+      "spot": 100.0,
+      "strike": 95.0,
+      "years": 1.0,
+      "rate": 0.0,
+      "dividendYield": 0.03,
+      "volatility": 0.2,
+      "expected": {
+        "price": 8.714158324579323,
+        "delta": 0.5645923277739768,
+        "gamma": 0.01894936212868067,
+        "thetaAnnual": -2.096095442414204,
+        "vegaUnit": 37.898724257361344,
+        "rhoUnit": 47.745074452818365,
+        "lambda": 6.479023065044352
+      }
+    },
+    {
+      "id": "zero_rate_pos_div_put",
+      "scenario": "zero_rate_pos_div",
+      "right": "put",
+      "spot": 100.0,
+      "strike": 95.0,
+      "years": 1.0,
+      "rate": 0.0,
+      "dividendYield": 0.03,
+      "volatility": 0.2,
+      "expected": {
+        "price": 6.669604969728496,
+        "delta": -0.40585320577453127,
+        "gamma": 0.01894936212868067,
+        "thetaAnnual": -5.007432043059729,
+        "vegaUnit": 37.898724257361344,
+        "rhoUnit": -47.25492554718163,
+        "lambda": -6.085116099328032
+      }
+    }
+  ]
+}

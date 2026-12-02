@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -13,13 +14,13 @@ import {
 } from "./options-chain-greeks.ts";
 
 const base: BlackScholesInput = {
+  dividendYield: 0,
+  rate: 0.05,
   right: "call",
   spot: 100,
   strike: 100,
-  years: 1,
   volatility: 0.2,
-  rate: 0.05,
-  dividendYield: 0,
+  years: 1,
 };
 
 describe("normal distribution", () => {
@@ -100,6 +101,85 @@ describe("blackScholes", () => {
     ).toBeNull();
     expect(blackScholes({ ...base, dividendYield: Number.NaN })).toBeNull();
     expect(blackScholes({ ...base, dividendYield: -0.01 })).toBeNull();
+  });
+
+  it("matches the RustQuant 0.3.1 option-pricing oracle fixture", () => {
+    interface RustQuantOracle {
+      readonly cases: readonly {
+        readonly id: string;
+        readonly right: "call" | "put";
+        readonly spot: number;
+        readonly strike: number;
+        readonly years: number;
+        readonly rate: number;
+        readonly dividendYield: number;
+        readonly volatility: number;
+        readonly expected: {
+          readonly price: number;
+          readonly delta: number;
+          readonly gamma: number;
+          readonly thetaAnnual: number;
+          readonly vegaUnit: number;
+          readonly rhoUnit: number;
+          readonly lambda: number | null;
+        };
+      }[];
+      readonly crate: string;
+    }
+
+    const oracle = JSON.parse(
+      readFileSync(
+        new URL(
+          "../../../services/research/tests/fixtures/rustquant-options-reference.json",
+          import.meta.url
+        ),
+        "utf8"
+      )
+    ) as RustQuantOracle;
+
+    expect(oracle.crate).toBe("RustQuant_instruments");
+    expect(oracle.cases.length).toBeGreaterThanOrEqual(30);
+
+    for (const c of oracle.cases) {
+      const got = blackScholes({
+        dividendYield: c.dividendYield,
+        rate: c.rate,
+        right: c.right,
+        spot: c.spot,
+        strike: c.strike,
+        volatility: c.volatility,
+        years: c.years,
+      });
+      expect(got, c.id).not.toBeNull();
+      if (!got) continue;
+      // normalCdf uses Abramowitz-Stegun 7.1.26 erf (|err| < 1.5e-7), so price is bounded by
+      // (spot + strike) * 1.5e-7; gamma and vega use exact normalPdf and match to ~1e-16.
+      expect(Math.abs(got.price - c.expected.price), c.id).toBeLessThan(5e-5);
+      expect(Math.abs(got.delta - c.expected.delta), c.id).toBeLessThan(2e-7);
+      expect(Math.abs(got.gamma - c.expected.gamma), c.id).toBeLessThan(1e-12);
+      expect(
+        Math.abs(got.theta - c.expected.thetaAnnual / 365),
+        c.id
+      ).toBeLessThan(1e-6);
+      expect(Math.abs(got.vega - c.expected.vegaUnit / 100), c.id).toBeLessThan(
+        1e-12
+      );
+      expect(Math.abs(got.rho - c.expected.rhoUnit / 100), c.id).toBeLessThan(
+        1e-6
+      );
+      if (c.expected.lambda === null) {
+        expect(got.lambda, c.id).toBeNull();
+      } else {
+        expect(got.lambda, c.id).not.toBeNull();
+        if (got.lambda === null) continue;
+        expect(Math.sign(got.lambda), c.id).toBe(Math.sign(c.expected.lambda));
+        const rel =
+          Math.abs(got.lambda - c.expected.lambda) /
+          Math.max(Math.abs(c.expected.lambda), 1e-30);
+        // Sub-cent deep-OTM tails amplify the 1.5e-7 erf approximation through 1/price.
+        expect(rel, c.id).toBeLessThan(c.expected.price >= 0.01 ? 1e-5 : 1e-2);
+      }
+    }
   });
 });
 
