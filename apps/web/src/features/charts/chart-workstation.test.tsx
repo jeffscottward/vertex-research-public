@@ -725,4 +725,20 @@ describe("chart workstation series pane", () => {
       "Gamma levels could not be drawn on the chart."
     );
   });
+
+  it("stacks the chart full-bleed above the data window and object tree with no side column", async () => {
+    const ok = seriesRenderer();
+    const { host, render } = await mountSeries([ok]);
+    await render({});
+    const layout = host.querySelector("[data-chart-layout='full-bleed']");
+    expect(layout).not.toBeNull();
+    expect(layout?.className).not.toContain("lg:grid-cols");
+    const chartContainer = layout?.firstElementChild;
+    const aside = layout?.querySelector("aside");
+    expect(chartContainer?.className).toContain("w-full");
+    expect(aside).not.toBeNull();
+    expect(aside?.previousElementSibling).toBe(chartContainer);
+    expect(aside?.querySelector("[data-data-window]")).not.toBeNull();
+    expect(aside?.querySelector("[data-object-tree]")).not.toBeNull();
+  });
 });
