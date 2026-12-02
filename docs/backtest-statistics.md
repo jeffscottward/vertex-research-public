@@ -103,3 +103,8 @@ Bar dates are UTC: the replay reads the UTC calendar date of each bar's open tim
 A rating series that beats most placebo orderings has timing skill beyond its mix of ratings. One that sits near the 50th percentile does no better than the same ratings in random order.
 
 The method adapts the rating-only replay and placebo of [Glassbench](https://github.com/davidalmeida90/glassbench) by David Arias (Apache License 2.0, commit `255414b`); see `NOTICE`. A unit test checks the replay against Glassbench output for a fixed fixture.
+
+## Related guides
+
+- [Vertex Research Guides: Strategy Validation (Kwaant Corpus)](guides/kwaant/README.md): practical testing ladder, overfitting statistics, Monte Carlo quit rules, execution realism, and position sizing mapped to Vertex standing risk gates.
+- [Reverse-Engineered Kwaant Validation Score Specification](specs/research/kwaant-validation-score-re.md): mathematical reconstruction of composite robustness scoring, PBO, parameter plateaus, and gap mapping to Vertex ports.

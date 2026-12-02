@@ -147,6 +147,12 @@ import {
   type JevVerdictLogRepository,
 } from "./jev-verdict-log.ts";
 import {
+  createSealedHoldoutRepository,
+  isSealedHoldoutRetestError,
+  type SealedHoldoutRepository,
+  SealedHoldoutWindowBlockedError,
+} from "./sealed-holdout.ts";
+import {
   createOrderIntentRepository,
   type OrderIntentRepository,
 } from "./order-intents.ts";
@@ -2225,6 +2231,11 @@ const mapAgentOpsMutationError = (error: unknown, entity: string): never => {
     );
   }
   if (details.code === "23505") {
+    if (isSealedHoldoutRetestError(error)) {
+      throw new SealedHoldoutWindowBlockedError(
+        "Backtest overlaps a sealed or completed final holdout"
+      );
+    }
     throw new DatabaseConflictError(entity);
   }
   if (typeof details.code === "string") {
@@ -4591,6 +4602,7 @@ export type Repositories = Readonly<{
   optionChainSnapshots?: OptionChainSnapshotsRepository;
   paperOrders?: PaperOrdersRepository;
   viewerGrantAudit?: ViewerGrantAuditRepository;
+  sealedHoldout?: SealedHoldoutRepository;
 }>;
 
 export const createRepositories = (
@@ -4715,6 +4727,10 @@ export const createRepositories = (
     resolveDependencies(dependencies)
   ),
   viewerGrantAudit: createViewerGrantAuditRepository(
+    database,
+    resolveDependencies(dependencies)
+  ),
+  sealedHoldout: createSealedHoldoutRepository(
     database,
     resolveDependencies(dependencies)
   ),

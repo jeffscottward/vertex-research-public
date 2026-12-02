@@ -33,6 +33,10 @@ export const AGENT_API_KEY_READ_PROCEDURES: ReadonlySet<string> = new Set([
   "agentOps.backtests.get",
   "agentOps.optimizations.list",
   "agentOps.optimizations.get",
+  "agentOps.sealedHoldout.get",
+  "agentOps.sealedHoldout.getByScope",
+  "agentOps.sealedHoldout.list",
+  "agentOps.sealedHoldout.checkWindow",
   "agentOps.deployment.status",
   "papers.list",
   // list and get include each strategy's Vertex study kind and verdict (vertexStudy), so read keys

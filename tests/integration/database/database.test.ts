@@ -164,6 +164,7 @@ const VERTEX_PRIMARY_KEYS: Readonly<Record<string, string>> = {
   research_screen_scheduler: "id",
   research_screen_swinglytics: "id",
   research_studies: "id",
+  sealed_holdout_ledger: "id",
   sector_breadth_member_days: "symbol,session",
   sector_breadth_members: "symbol",
   sector_breadth_status: "id",
