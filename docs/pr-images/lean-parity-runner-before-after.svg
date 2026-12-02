@@ -1,0 +1,337 @@
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  viewBox="0 0 1120 560"
+  width="1120"
+  height="560"
+  role="img"
+  aria-label="Before and after architecture for QuantConnect Lean external-process engine parity runner"
+>
+  <defs>
+    <style>
+    .bg {
+      fill: #0d1117;
+    }
+    .panel {
+      fill: #151b23;
+      stroke: #2c3542;
+      stroke-width: 1.5;
+      rx: 12;
+    }
+    .panel-after {
+      fill: #151b23;
+      stroke: #d4a64a;
+      stroke-width: 1.8;
+      rx: 12;
+    }
+    .title {
+      font-family: system-ui, -apple-system, sans-serif;
+      font-size: 20px;
+      font-weight: 700;
+      fill: #f0f4f8;
+    }
+    .subtitle {
+      font-family: system-ui, -apple-system, sans-serif;
+      font-size: 12.5px;
+      fill: #9ba7b4;
+    }
+    .tag-before {
+      fill: #26303d;
+      rx: 6;
+    }
+    .tag-after {
+      fill: #3b2f14;
+      stroke: #d4a64a;
+      stroke-width: 1;
+      rx: 6;
+    }
+    .tag-text-b {
+      font-family: system-ui, sans-serif;
+      font-size: 12px;
+      font-weight: 700;
+      fill: #9ba7b4;
+      letter-spacing: 0.08em;
+    }
+    .tag-text-a {
+      font-family: system-ui, sans-serif;
+      font-size: 12px;
+      font-weight: 700;
+      fill: #f1c86b;
+      letter-spacing: 0.08em;
+    }
+    .node {
+      fill: #1d2530;
+      stroke: #3b4758;
+      stroke-width: 1.3;
+      rx: 8;
+    }
+    .node-gold {
+      fill: #231e14;
+      stroke: #d4a64a;
+      stroke-width: 1.5;
+      rx: 8;
+    }
+    .node-ext {
+      fill: #14222a;
+      stroke: #4ea8de;
+      stroke-width: 1.5;
+      stroke-dasharray: 5 3;
+      rx: 8;
+    }
+    .node-seal {
+      fill: #14261e;
+      stroke: #3fb950;
+      stroke-width: 1.5;
+      rx: 8;
+    }
+    .node-title {
+      font-family: system-ui, sans-serif;
+      font-size: 13px;
+      font-weight: 700;
+      fill: #e6edf3;
+    }
+    .node-sub {
+      font-family: ui-monospace, SFMono-Regular, monospace;
+      font-size: 11px;
+      fill: #8b949e;
+    }
+    .node-gold-t {
+      font-family: system-ui, sans-serif;
+      font-size: 13px;
+      font-weight: 700;
+      fill: #f5d07a;
+    }
+    .node-ext-t {
+      font-family: system-ui, sans-serif;
+      font-size: 13px;
+      font-weight: 700;
+      fill: #79c0ff;
+    }
+    .node-seal-t {
+      font-family: system-ui, sans-serif;
+      font-size: 13px;
+      font-weight: 700;
+      fill: #7ee787;
+    }
+    .arrow {
+      stroke: #6e7681;
+      stroke-width: 1.8;
+      fill: none;
+      marker-end: url(#ah);
+    }
+    .arrow-gold {
+      stroke: #d4a64a;
+      stroke-width: 2;
+      fill: none;
+      marker-end: url(#ah-gold);
+    }
+    .arrow-blue {
+      stroke: #4ea8de;
+      stroke-width: 2;
+      stroke-dasharray: 4 3;
+      fill: none;
+      marker-end: url(#ah-blue);
+    }
+    .arrow-green {
+      stroke: #3fb950;
+      stroke-width: 2;
+      fill: none;
+      marker-end: url(#ah-green);
+    }
+    .pill {
+      fill: #1c2430;
+      stroke: #303a47;
+      stroke-width: 1;
+      rx: 10;
+    }
+    .pill-text {
+      font-family: ui-monospace, monospace;
+      font-size: 10.5px;
+      fill: #9ba7b4;
+    }
+    </style>
+    <marker
+      id="ah"
+      viewBox="0 0 10 10"
+      refX="8"
+      refY="5"
+      markerWidth="6"
+      markerHeight="6"
+      orient="auto-start-reverse"
+    >
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#6e7681" />
+    </marker>
+    <marker
+      id="ah-gold"
+      viewBox="0 0 10 10"
+      refX="8"
+      refY="5"
+      markerWidth="6"
+      markerHeight="6"
+      orient="auto-start-reverse"
+    >
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#d4a64a" />
+    </marker>
+    <marker
+      id="ah-blue"
+      viewBox="0 0 10 10"
+      refX="8"
+      refY="5"
+      markerWidth="6"
+      markerHeight="6"
+      orient="auto-start-reverse"
+    >
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#4ea8de" />
+    </marker>
+    <marker
+      id="ah-green"
+      viewBox="0 0 10 10"
+      refX="8"
+      refY="5"
+      markerWidth="6"
+      markerHeight="6"
+      orient="auto-start-reverse"
+    >
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#3fb950" />
+    </marker>
+  </defs>
+
+  <rect width="1120" height="560" class="bg" />
+
+  <!-- Header -->
+  <text x="32" y="40" class="title">
+    Vertex qc_ports Engine Parity — External QuantConnect Lean Runner (ADR-0002
+    / ADR-V13)
+  </text>
+  <text x="32" y="62" class="subtitle">
+    Research-only · C#/.NET stays outside the repo · NautilusTrader remains
+    engine of record (ADR-V12) · Zero order/risk/arming paths
+  </text>
+
+  <!-- BEFORE Panel -->
+  <rect x="32" y="84" width="380" height="444" class="panel" />
+  <rect x="52" y="102" width="84" height="24" class="tag-before" />
+  <text x="94" y="118" text-anchor="middle" class="tag-text-b">BEFORE</text>
+  <text x="148" y="118" class="subtitle">Single external engine parity</text>
+
+  <!-- Before flow -->
+  <rect x="64" y="150" width="316" height="54" class="node" />
+  <text x="82" y="173" class="node-title">book.py — PricedTrade spreads</text>
+  <text x="82" y="191" class="node-sub">
+    daily / intraday marks · maxLossPct &lt;= 2%
+  </text>
+
+  <path d="M 150 204 L 150 250" class="arrow" />
+  <path d="M 294 204 L 294 250" class="arrow" />
+
+  <rect x="64" y="254" width="150" height="62" class="node" />
+  <text x="80" y="278" class="node-title">ledger.py</text>
+  <text x="80" y="296" class="node-sub">Pure Python ref</text>
+  <text x="80" y="309" class="node-sub">LedgerResult</text>
+
+  <rect x="230" y="254" width="150" height="62" class="node" />
+  <text x="246" y="278" class="node-title">nautilus_runner</text>
+  <text x="246" y="296" class="node-sub">Nautilus 1.227.0</text>
+  <text x="246" y="309" class="node-sub">Engine of record</text>
+
+  <path d="M 139 316 L 139 388" class="arrow" />
+  <path d="M 305 316 L 305 388" class="arrow" />
+
+  <rect x="64" y="392" width="316" height="58" class="node" />
+  <text x="82" y="416" class="node-title">
+    2-way parity only (&lt;= 1e-6 rel)
+  </text>
+  <text x="82" y="434" class="node-sub">
+    No independent second engine · No PublicBoundary seal
+  </text>
+
+  <!-- AFTER Panel -->
+  <rect x="432" y="84" width="656" height="444" class="panel-after" />
+  <rect x="452" y="102" width="76" height="24" class="tag-after" />
+  <text x="490" y="118" text-anchor="middle" class="tag-text-a">AFTER</text>
+  <text x="540" y="118" class="subtitle">
+    3-way parity via isolated OS subprocess + PublicBoundary artifact
+  </text>
+
+  <!-- Source node -->
+  <rect x="456" y="144" width="248" height="52" class="node" />
+  <text x="472" y="166" class="node-title">book.py — PricedTrade</text>
+  <text x="472" y="183" class="node-sub">
+    Shared instrument_slots() · CSV marks
+  </text>
+
+  <!-- Three arrows from book -->
+  <path d="M 513 196 L 513 232" class="arrow" />
+  <path d="M 643 196 L 643 232" class="arrow" />
+  <path d="M 704 170 L 760 170 L 760 202" class="arrow-gold" />
+
+  <!-- Ledger + Nautilus -->
+  <rect x="456" y="236" width="114" height="58" class="node" />
+  <text x="468" y="259" class="node-title">ledger.py</text>
+  <text x="468" y="276" class="node-sub">Reference</text>
+
+  <rect x="582" y="236" width="122" height="58" class="node" />
+  <text x="594" y="259" class="node-title">nautilus</text>
+  <text x="594" y="276" class="node-sub">ADR-V12 EOR</text>
+
+  <!-- lean_runner.py -->
+  <rect x="726" y="206" width="338" height="88" class="node-gold" />
+  <text x="742" y="228" class="node-gold-t">
+    lean_runner.py (ADR-0002 / ADR-V13)
+  </text>
+  <text x="742" y="246" class="node-sub">
+    1. require(): --version pin check (2.5.0)
+  </text>
+  <text x="742" y="262" class="node-sub">
+    2. export_workspace(): CLOCK + S1..Sn CSV
+  </text>
+  <text x="742" y="278" class="node-sub">
+    3. Popen(shell=False, setsid, RLIMIT_CPU)
+  </text>
+
+  <!-- Process boundary arrow + wide pill -->
+  <path d="M 895 294 L 895 328" class="arrow-blue" />
+  <rect x="730" y="300" width="330" height="20" class="pill" />
+  <text x="895" y="314" text-anchor="middle" class="pill-text">
+    OS Process Boundary · network=False · exec=False
+  </text>
+
+  <!-- External Lean process -->
+  <rect x="726" y="332" width="338" height="72" class="node-ext" />
+  <text x="742" y="354" class="node-ext-t">
+    External QuantConnect Lean (C# / .NET)
+  </text>
+  <text x="742" y="372" class="node-sub">
+    Operator-installed binary · NOT in repo or CI
+  </text>
+  <text x="742" y="388" class="node-sub">
+    Offline backtest -&gt; meta/equity/trades/skipped CSV
+  </text>
+
+  <!-- Compare arrows terminating cleanly at y=328 (above box at y=332) -->
+  <path d="M 513 294 L 513 328" class="arrow" />
+  <path d="M 643 294 L 643 328" class="arrow" />
+  <path d="M 726 368 L 708 368" class="arrow-gold" />
+
+  <rect x="456" y="332" width="248" height="72" class="node" />
+  <text x="472" y="355" class="node-title">
+    compare_results() &amp; check_parity()
+  </text>
+  <text x="472" y="373" class="node-sub">
+    Ledger == Nautilus == Lean (&lt;= 1e-6)
+  </text>
+  <text x="472" y="389" class="node-sub">CLI: qc_ports smoke --lean</text>
+
+  <path d="M 580 404 L 580 434" class="arrow-green" />
+
+  <rect x="456" y="438" width="608" height="68" class="node-seal" />
+  <text x="474" y="461" class="node-seal-t">
+    backtesting.ports.PublicBoundary -&gt; Sealed SHA-256 Parity Artifact
+  </text>
+  <text x="474" y="479" class="node-sub">
+    vertex.research.engine_parity.v1 · researchOnly=true ·
+    executionAuthority=false
+  </text>
+  <text x="474" y="495" class="node-sub">
+    RLIMIT_CPU + GC heap cap · O_NOFOLLOW/S_ISREG · ephemeral workspace purged
+  </text>
+</svg>
