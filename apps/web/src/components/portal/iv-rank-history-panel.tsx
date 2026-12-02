@@ -61,15 +61,15 @@ type LoadState =
   | Readonly<{ type: "ready"; data: OpenbbIvHistoryOutput }>;
 
 const REGIME_TONE = {
-  high: "border-destructive/40 bg-destructive/10 text-destructive",
-  low: "border-success/40 bg-success/10 text-success",
-  mid: "border-border bg-muted text-foreground",
+  high: "border-[var(--vx-viz-bear)]/50 bg-[var(--vx-viz-bear)]/15 text-[var(--vx-viz-bear)]",
+  low: "border-[var(--vx-viz-bull)]/50 bg-[var(--vx-viz-bull)]/15 text-[var(--vx-viz-bull)]",
+  mid: "border-[var(--vx-viz-grid)] bg-[var(--vx-viz-surface)] text-[var(--vx-viz-ink)]",
 } as const;
 
 const LegendBar = () => (
   <ul
     aria-label="Chart legend"
-    className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-muted-foreground text-xs"
+    className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[var(--vx-viz-muted)] text-xs"
   >
     <li className="flex items-center gap-1.5">
       <svg
@@ -80,8 +80,8 @@ const LegendBar = () => (
         width="24"
       >
         <line
-          stroke="var(--color-primary)"
-          strokeWidth="2"
+          stroke="var(--vx-viz-gold)"
+          strokeWidth="2.25"
           x1="0"
           x2="24"
           y1="6"
@@ -99,7 +99,7 @@ const LegendBar = () => (
         width="24"
       >
         <line
-          stroke="var(--color-info)"
+          stroke="var(--vx-viz-cyan)"
           strokeDasharray="6 3"
           strokeWidth="1.75"
           x1="0"
@@ -113,14 +113,22 @@ const LegendBar = () => (
     <li className="flex items-center gap-1.5">
       <span
         aria-hidden="true"
-        className="inline-block h-3 w-5 rounded-sm border border-destructive/40 bg-destructive/15"
+        className="inline-block h-3 w-5 rounded-sm border border-[var(--vx-viz-bear)]/50"
+        style={{
+          backgroundColor:
+            "color-mix(in srgb, var(--vx-viz-bear) 16%, transparent)",
+        }}
       />
       <span>High IV (≥ 80)</span>
     </li>
     <li className="flex items-center gap-1.5">
       <span
         aria-hidden="true"
-        className="inline-block h-3 w-5 rounded-sm border border-success/40 bg-success/15"
+        className="inline-block h-3 w-5 rounded-sm border border-[var(--vx-viz-bull)]/50"
+        style={{
+          backgroundColor:
+            "color-mix(in srgb, var(--vx-viz-bull) 16%, transparent)",
+        }}
       />
       <span>Low IV (≤ 20)</span>
     </li>
@@ -139,7 +147,7 @@ const IvHistoryChart = ({
   const chart = buildIvRankChart(data);
   return (
     <div className="space-y-2">
-      <div className="overflow-hidden rounded-lg border border-border bg-background/60 p-2">
+      <div className="overflow-hidden rounded-lg border border-[var(--vx-viz-grid)] bg-[var(--vx-viz-canvas)] p-2">
         <svg
           aria-label={ivHistoryAriaLabel(data)}
           className="block h-auto w-full"
@@ -148,9 +156,17 @@ const IvHistoryChart = ({
           viewBox={`0 0 ${IV_CHART_WIDTH} ${IV_CHART_HEIGHT}`}
         >
           <rect
+            fill="var(--vx-viz-canvas)"
+            height={IV_CHART_HEIGHT}
+            rx={6}
+            width={IV_CHART_WIDTH}
+            x={0}
+            y={0}
+          />
+          <rect
             data-iv-band="high"
-            fill="var(--color-destructive)"
-            fillOpacity={0.12}
+            fill="var(--vx-viz-bear)"
+            fillOpacity={0.14}
             height={chart.highBand.height}
             width={chart.plotWidth}
             x={chart.plotLeft}
@@ -158,8 +174,8 @@ const IvHistoryChart = ({
           />
           <rect
             data-iv-band="low"
-            fill="var(--color-success)"
-            fillOpacity={0.12}
+            fill="var(--vx-viz-bull)"
+            fillOpacity={0.14}
             height={chart.lowBand.height}
             width={chart.plotWidth}
             x={chart.plotLeft}
@@ -168,9 +184,9 @@ const IvHistoryChart = ({
           {chart.yTicks.map((tick) => (
             <g key={tick.value}>
               <line
-                stroke="currentColor"
+                stroke="var(--vx-viz-grid)"
                 strokeDasharray={tick.value === 50 ? "4 4" : undefined}
-                strokeOpacity={tick.value === 50 ? 0.35 : 0.14}
+                strokeOpacity={tick.value === 50 ? 0.9 : 0.65}
                 strokeWidth={1}
                 x1={chart.plotLeft}
                 x2={chart.plotRight}
@@ -178,8 +194,9 @@ const IvHistoryChart = ({
                 y2={tick.y}
               />
               <text
-                className="fill-muted-foreground font-mono text-[11px]"
+                className="font-mono text-[11px]"
                 dominantBaseline="middle"
+                fill="var(--vx-viz-muted)"
                 textAnchor="end"
                 x={chart.plotLeft - 8}
                 y={tick.y}
@@ -189,27 +206,37 @@ const IvHistoryChart = ({
             </g>
           ))}
           <text
-            className="fill-destructive font-medium text-[11px]"
+            className="font-medium text-[11px]"
+            fill="var(--vx-viz-bear)"
+            paintOrder="stroke"
+            stroke="var(--vx-viz-canvas)"
+            strokeLinejoin="round"
+            strokeWidth={3}
             textAnchor="end"
             x={chart.plotRight - 6}
             y={chart.highBand.y + 13}
           >
-            High IV ≥ 80
+            high IV (rank &gt; 80)
           </text>
           <text
-            className="fill-success font-medium text-[11px]"
+            className="font-medium text-[11px]"
+            fill="var(--vx-viz-bull)"
+            paintOrder="stroke"
+            stroke="var(--vx-viz-canvas)"
+            strokeLinejoin="round"
+            strokeWidth={3}
             textAnchor="end"
             x={chart.plotRight - 6}
             y={chart.lowBand.y + chart.lowBand.height - 5}
           >
-            Low IV ≤ 20
+            low IV (rank &lt; 20)
           </text>
           {showPercentile && chart.percentilePolyline !== "" ? (
             <polyline
               data-series="iv-percentile"
               fill="none"
               points={chart.percentilePolyline}
-              stroke="var(--color-info)"
+              stroke="var(--vx-viz-cyan)"
               strokeDasharray="6 3"
               strokeWidth={1.75}
               vectorEffect="non-scaling-stroke"
@@ -220,7 +247,7 @@ const IvHistoryChart = ({
               cx={chart.latestPercentileDot.x}
               cy={chart.latestPercentileDot.y}
               data-dot="iv-percentile-latest"
-              fill="var(--color-info)"
+              fill="var(--vx-viz-cyan)"
               r={3.5}
             />
           ) : null}
@@ -231,8 +258,10 @@ const IvHistoryChart = ({
                   fill="none"
                   key={`${index}-${pointsAttr.slice(0, 12)}`}
                   points={pointsAttr}
-                  stroke="var(--color-primary)"
-                  strokeWidth={2}
+                  stroke="var(--vx-viz-gold)"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={2.25}
                   vectorEffect="non-scaling-stroke"
                 />
               ))
@@ -243,7 +272,7 @@ const IvHistoryChart = ({
                   cx={dot.x}
                   cy={dot.y}
                   data-dot="iv-rank-isolated"
-                  fill="var(--color-primary)"
+                  fill="var(--vx-viz-gold)"
                   key={dot.date}
                   r={3.5}
                 />
@@ -254,8 +283,10 @@ const IvHistoryChart = ({
               cx={chart.latestRankDot.x}
               cy={chart.latestRankDot.y}
               data-dot="iv-rank-latest"
-              fill="var(--color-primary)"
+              fill="var(--vx-viz-gold)"
               r={4}
+              stroke="var(--vx-viz-canvas)"
+              strokeWidth={1.5}
             />
           ) : null}
           {chart.xTicks.map((tick, index) => {
@@ -269,7 +300,8 @@ const IvHistoryChart = ({
                     : "middle";
             return (
               <text
-                className="fill-muted-foreground font-mono text-[11px]"
+                className="font-mono text-[11px]"
+                fill="var(--vx-viz-muted)"
                 key={`${tick.x}-${tick.label}`}
                 textAnchor={anchor}
                 x={tick.x}

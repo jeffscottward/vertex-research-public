@@ -9,7 +9,11 @@ import {
   TableRow,
 } from "@darkfactory/ui";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
-
+import {
+  VERTEX_VIZ_CANVAS_CLASS,
+  VERTEX_VIZ_SURFACE_CLASS,
+  VERTEX_VIZ_VARS,
+} from "../../features/viz/vertex-viz-tokens.ts";
 import { centerMarkedRow } from "./center-marked-row.ts";
 import {
   buildStrikeProfile,
@@ -24,8 +28,10 @@ import {
 // premium and max pain by strike on one ladder (highest strike at the top) with a spot line.
 // Research only; nothing here places or changes orders.
 
-const headCell = "py-1 pr-3 text-right font-normal text-muted-foreground";
-const numCell = "py-1 pr-3 text-right font-mono";
+const headCell =
+  "py-1.5 pr-3 text-right font-normal text-[var(--vx-viz-muted)]";
+const numCell =
+  "py-1.5 pr-3 text-right font-mono tabular-nums text-[var(--vx-viz-ink)]";
 
 const SplitBar = ({
   row,
@@ -34,19 +40,27 @@ const SplitBar = ({
   readonly row: StrikeProfileBarRow;
   readonly metric: StrikeProfileMetric;
 }) => (
-  <div aria-hidden="true" className="flex h-3">
-    <div className="flex w-1/2 justify-end border-border border-r">
+  <div aria-hidden="true" className="flex h-3.5 items-center">
+    <div className="flex h-full w-1/2 justify-end border-[var(--vx-viz-grid)] border-r pr-px">
       <div
-        className="h-full rounded-l-sm bg-destructive/70"
+        className="h-full rounded-l-sm"
         data-bar={metric === "netPremium" ? "bearish" : "puts"}
-        style={{ width: `${row.left * 100}%` }}
+        style={{
+          backgroundColor: VERTEX_VIZ_VARS.bear,
+          opacity: 0.85,
+          width: `${row.left * 100}%`,
+        }}
       />
     </div>
-    <div className="flex w-1/2">
+    <div className="flex h-full w-1/2 pl-px">
       <div
-        className="h-full rounded-r-sm bg-success/70"
+        className="h-full rounded-r-sm"
         data-bar={metric === "netPremium" ? "bullish" : "calls"}
-        style={{ width: `${row.right * 100}%` }}
+        style={{
+          backgroundColor: VERTEX_VIZ_VARS.bull,
+          opacity: 0.85,
+          width: `${row.right * 100}%`,
+        }}
       />
     </div>
   </div>
@@ -71,11 +85,11 @@ export const StrikeProfilesPanel = ({ snapshot }: StrikeProfilesPanelProps) => {
       <TableRow className="border-0 hover:bg-transparent" data-spot-line="">
         <TableCell className="p-0" colSpan={view.layout === "split" ? 4 : 3}>
           {/* Label first, so a narrow screen shows it without scrolling the table. */}
-          <div className="flex items-center gap-2 py-1">
-            <span className="font-mono text-primary text-xs">
+          <div className="flex items-center gap-2 px-2 py-1">
+            <span className="rounded bg-[var(--vx-viz-surface)] px-1.5 py-0.5 font-medium font-mono text-[var(--vx-viz-cyan)] text-xs tabular-nums">
               {view.spotLabel}
             </span>
-            <div className="h-0 flex-1 border-primary border-t-2 border-dashed" />
+            <div className="h-0 flex-1 border-[var(--vx-viz-cyan)] border-t-2 border-dashed" />
           </div>
         </TableCell>
       </TableRow>
@@ -83,52 +97,59 @@ export const StrikeProfilesPanel = ({ snapshot }: StrikeProfilesPanelProps) => {
   return (
     <section
       aria-labelledby={id}
-      className="space-y-2 rounded-md border border-border p-4"
+      className={`space-y-3 p-4 ${VERTEX_VIZ_CANVAS_CLASS}`}
       data-strike-profiles={metric}
     >
-      <h3 className="font-medium text-sm" id={id}>
-        Strike profiles
-      </h3>
-      <fieldset className="space-y-1">
-        <legend className="text-muted-foreground text-xs">Profile</legend>
-        <div className="inline-flex flex-wrap gap-1 rounded-md border border-border p-0.5">
-          {STRIKE_PROFILE_METRICS.map((option) => (
-            <label
-              className="inline-flex min-h-11 min-w-11 cursor-pointer items-center rounded px-3 text-sm has-[:checked]:bg-secondary has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring"
-              key={option}
-            >
-              <input
-                checked={metric === option}
-                className="sr-only"
-                name={group}
-                onChange={() => setMetric(option)}
-                type="radio"
-                value={option}
-              />
-              {STRIKE_PROFILE_LABELS[option]}
-            </label>
-          ))}
-        </div>
-      </fieldset>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="font-semibold text-[var(--vx-viz-ink)] text-sm" id={id}>
+          Strike profiles
+        </h3>
+        <fieldset className="space-y-1">
+          <legend className="sr-only">Profile</legend>
+          <div
+            className={`inline-flex flex-wrap gap-1 p-0.5 ${VERTEX_VIZ_SURFACE_CLASS}`}
+          >
+            {STRIKE_PROFILE_METRICS.map((option) => (
+              <label
+                className="inline-flex min-h-11 min-w-11 cursor-pointer items-center rounded px-3 text-[var(--vx-viz-muted)] text-xs transition-colors hover:text-[var(--vx-viz-ink)] has-[:checked]:bg-[var(--vx-viz-canvas)] has-[:checked]:font-medium has-[:checked]:text-[var(--vx-viz-ink)] has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-[var(--vx-viz-gold)]"
+                key={option}
+              >
+                <input
+                  checked={metric === option}
+                  className="sr-only"
+                  name={group}
+                  onChange={() => setMetric(option)}
+                  type="radio"
+                  value={option}
+                />
+                {STRIKE_PROFILE_LABELS[option]}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      </div>
       <div className="space-y-0.5">
         {view.captions.map((caption) => (
-          <p className="text-muted-foreground text-xs" key={caption}>
+          <p className="text-[var(--vx-viz-muted)] text-xs" key={caption}>
             {caption}
           </p>
         ))}
       </div>
       {view.kind === "message" ? (
-        <p className="text-muted-foreground text-xs" role="status">
+        <p className="text-[var(--vx-viz-muted)] text-xs" role="status">
           {view.message}
         </p>
       ) : (
-        <div className="max-h-96 overflow-auto" ref={scroller}>
+        <div
+          className="max-h-96 overflow-auto rounded border border-[var(--vx-viz-grid)] bg-[var(--vx-viz-canvas)]"
+          ref={scroller}
+        >
           <Table
             className="w-full whitespace-nowrap text-xs"
             containerClassName="overflow-visible"
           >
-            <TableHeader className="sticky top-0 bg-background">
-              <TableRow className="border-border border-b">
+            <TableHeader className="sticky top-0 z-10 bg-[var(--vx-viz-surface)]">
+              <TableRow className="border-[var(--vx-viz-grid)] border-b hover:bg-transparent">
                 <TableHead className={headCell} scope="col">
                   {view.columns[0]}
                 </TableHead>
@@ -140,7 +161,7 @@ export const StrikeProfilesPanel = ({ snapshot }: StrikeProfilesPanelProps) => {
                 </TableHead>
                 {view.layout === "split" ? (
                   <TableHead
-                    className="py-1 pl-3 text-left font-normal text-muted-foreground"
+                    className="py-1.5 pl-3 text-left font-normal text-[var(--vx-viz-muted)]"
                     scope="col"
                   >
                     {view.columns[2]}
@@ -180,14 +201,24 @@ const ProfileRow = ({
 }) => (
   <>
     <TableRow
-      className={`border-border border-b ${row.maxPain ? "bg-muted" : ""}`}
+      className="border-[var(--vx-viz-grid)]/60 border-b hover:bg-[var(--vx-viz-surface)]/70"
       data-max-pain-row={row.maxPain ? "" : undefined}
+      style={
+        row.maxPain
+          ? {
+              backgroundColor:
+                "color-mix(in srgb, var(--vx-viz-gold-accent) 14%, transparent)",
+            }
+          : undefined
+      }
       title={row.title}
     >
       <TableCell className={numCell}>
-        {row.strike}
+        <span className="text-[var(--vx-viz-muted)]">{row.strike}</span>
         {row.maxPain ? (
-          <span className="ml-2 font-sans text-primary">max pain</span>
+          <span className="ml-2 inline-flex items-center rounded border border-[var(--vx-viz-gold)]/60 bg-[var(--vx-viz-surface)] px-1.5 py-0.5 font-medium font-sans text-[10px] text-[var(--vx-viz-gold)]">
+            max pain
+          </span>
         ) : null}
       </TableCell>
       <TableCell className={numCell}>{row.leftText}</TableCell>
@@ -198,17 +229,23 @@ const ProfileRow = ({
         {layout === "split" ? (
           <SplitBar metric={metric} row={row} />
         ) : (
-          <div aria-hidden="true" className="flex h-3">
+          <div aria-hidden="true" className="flex h-3.5 items-center">
             <div
-              className={`h-full rounded-sm ${row.maxPain ? "bg-primary/80" : "bg-muted-foreground/40"}`}
+              className="h-full rounded-sm"
               data-bar="payout"
-              style={{ width: `${row.right * 100}%` }}
+              style={{
+                backgroundColor: row.maxPain
+                  ? VERTEX_VIZ_VARS.goldAccent
+                  : VERTEX_VIZ_VARS.purple,
+                opacity: row.maxPain ? 0.9 : 0.8,
+                width: `${row.right * 100}%`,
+              }}
             />
           </div>
         )}
       </TableCell>
       {layout === "split" ? (
-        <TableCell className="py-1 pl-3 text-left font-mono">
+        <TableCell className="py-1.5 pl-3 text-left font-mono text-[var(--vx-viz-ink)] tabular-nums">
           {row.rightText}
         </TableCell>
       ) : null}

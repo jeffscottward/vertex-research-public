@@ -113,12 +113,18 @@ describe("greek heatmap formatting helpers", () => {
     expect(cellBackground(0, 100)).toBeUndefined();
     expect(cellBackground(100, 0)).toBeUndefined();
     expect(cellBackground(100, 100)).toBe(
-      "color-mix(in oklab, var(--color-success) 42%, transparent)"
+      "color-mix(in srgb, var(--vx-viz-bull) 40%, transparent)"
     );
     expect(cellBackground(-100, 100)).toBe(
-      "color-mix(in oklab, var(--color-destructive) 42%, transparent)"
+      "color-mix(in srgb, var(--vx-viz-purple) 40%, transparent)"
     );
-    expect(cellBackground(50, 100)).toContain("var(--color-success)");
+    expect(cellBackground(100, 100, "gex", "swatch")).toBe(
+      "color-mix(in srgb, var(--vx-viz-bull) 74%, transparent)"
+    );
+    expect(cellBackground(50, 100, "vex")).toContain("var(--vx-viz-cyan)");
+    expect(cellBackground(-50, 100, "vex")).toContain("var(--vx-viz-orange)");
+    expect(cellBackground(50, 100, "charm")).toContain("var(--vx-viz-gold)");
+    expect(cellBackground(-50, 100, "dex")).toContain("var(--vx-viz-bear)");
   });
 
   it("computes WAI-ARIA tab keyboard navigation indices", () => {

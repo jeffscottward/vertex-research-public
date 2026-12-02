@@ -71,7 +71,10 @@ describe("GexSpotCurve", () => {
 
     const line = view.querySelector("[data-gex-curve-line]");
     expect(line?.getAttribute("d")).toMatch(/^M.+ L.+$/);
-    expect(line?.getAttribute("stroke")).toBe("var(--primary)");
+    expect(line?.getAttribute("stroke")).toBe("var(--vx-viz-purple)");
+    expect(
+      view.querySelector("[data-gex-curve-positive]")?.getAttribute("stroke")
+    ).toBe("var(--vx-viz-bull)");
     expect(view.innerHTML).not.toContain("var(--color-");
     expect(view.querySelector("[data-gex-zero-line]")).not.toBeNull();
     expect(view.querySelector("[data-gex-positive-area]")).not.toBeNull();
@@ -81,14 +84,14 @@ describe("GexSpotCurve", () => {
     expect(spotMarker?.getAttribute("data-spot")).toBe("101.00");
     expect(spotMarker?.textContent).toContain("Spot $101.00");
     expect(spotMarker?.querySelector("text")?.getAttribute("fill")).toBe(
-      "var(--info-foreground)"
+      "var(--vx-viz-cyan)"
     );
 
     const flipMarker = view.querySelector("[data-gex-flip-marker]");
     expect(flipMarker?.getAttribute("data-flip")).toBe("99.72");
     expect(flipMarker?.textContent).toContain("Flip $99.72");
     expect(flipMarker?.querySelector("text")?.getAttribute("fill")).toBe(
-      "var(--warning-foreground)"
+      "var(--vx-viz-gold)"
     );
     const table = view.querySelector(
       ".sr-only > table[data-gex-spot-curve-table]"
