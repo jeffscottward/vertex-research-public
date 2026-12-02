@@ -137,11 +137,6 @@
       fill: none;
       marker-end: url(#ah-green);
     }
-    .badge {
-      font-family: ui-monospace, monospace;
-      font-size: 10.5px;
-      fill: #c9d1d9;
-    }
     .pill {
       fill: #1c2430;
       stroke: #303a47;
@@ -238,8 +233,8 @@
   <text x="246" y="296" class="node-sub">Nautilus 1.227.0</text>
   <text x="246" y="309" class="node-sub">Engine of record</text>
 
-  <path d="M 150 316 L 150 368 L 210 368" class="arrow" />
-  <path d="M 294 316 L 294 368 L 234 368" class="arrow" />
+  <path d="M 139 316 L 139 388" class="arrow" />
+  <path d="M 305 316 L 305 388" class="arrow" />
 
   <rect x="64" y="392" width="316" height="58" class="node" />
   <text x="82" y="416" class="node-title">
@@ -265,8 +260,8 @@
   </text>
 
   <!-- Three arrows from book -->
-  <path d="M 510 196 L 510 232" class="arrow" />
-  <path d="M 600 196 L 600 232" class="arrow" />
+  <path d="M 513 196 L 513 232" class="arrow" />
+  <path d="M 643 196 L 643 232" class="arrow" />
   <path d="M 704 170 L 760 170 L 760 202" class="arrow-gold" />
 
   <!-- Ledger + Nautilus -->
@@ -287,15 +282,15 @@
     1. require(): --version pin check (2.5.0)
   </text>
   <text x="742" y="262" class="node-sub">
-    2. export_workspace(): CLOCK.csv + S1..Sn.csv
+    2. export_workspace(): CLOCK + S1..Sn CSV
   </text>
   <text x="742" y="278" class="node-sub">
-    3. subprocess.run(shell=False, scrubbed env)
+    3. Popen(shell=False, setsid, RLIMIT_CPU)
   </text>
 
-  <!-- Process boundary arrow -->
+  <!-- Process boundary arrow + wide pill -->
   <path d="M 895 294 L 895 328" class="arrow-blue" />
-  <rect x="760" y="300" width="270" height="20" class="pill" />
+  <rect x="730" y="300" width="330" height="20" class="pill" />
   <text x="895" y="314" text-anchor="middle" class="pill-text">
     OS Process Boundary · network=False · exec=False
   </text>
@@ -312,10 +307,10 @@
     Offline backtest -&gt; meta/equity/trades/skipped CSV
   </text>
 
-  <!-- Compare + Seal -->
-  <path d="M 513 294 L 513 356 L 560 356" class="arrow" />
-  <path d="M 643 294 L 643 356 L 620 356" class="arrow" />
-  <path d="M 726 368 L 704 368" class="arrow-gold" />
+  <!-- Compare arrows terminating cleanly at y=328 (above box at y=332) -->
+  <path d="M 513 294 L 513 328" class="arrow" />
+  <path d="M 643 294 L 643 328" class="arrow" />
+  <path d="M 726 368 L 708 368" class="arrow-gold" />
 
   <rect x="456" y="332" width="248" height="72" class="node" />
   <text x="472" y="355" class="node-title">
@@ -337,7 +332,6 @@
     executionAuthority=false
   </text>
   <text x="474" y="495" class="node-sub">
-    ResourceBudget enforced · symlink &amp; byte-cap guarded · ephemeral
-    workspace purged
+    RLIMIT_CPU + GC heap cap · O_NOFOLLOW/S_ISREG · ephemeral workspace purged
   </text>
 </svg>
