@@ -8,6 +8,7 @@ import {
   type OpenbbInsiderClustersOutput,
   type OpenbbStatusOutput,
   type SmartMoneyRankingOutput,
+  type SmartMoneyUnusualActivityOutput,
 } from "@darkfactory/api";
 import type { SmartMoneySettings } from "./smart-money-params.ts";
 
@@ -24,8 +25,10 @@ export interface SmartMoneyGateway {
     settings: SmartMoneySettings
   ) => Promise<SmartMoneyRankingOutput>;
   readonly status?: () => Promise<OpenbbStatusOutput>;
+  readonly unusualActivity?: (
+    ticker: string
+  ) => Promise<SmartMoneyUnusualActivityOutput>;
 }
-
 export const createSmartMoneyGateway = (
   client: ApiClient
 ): Required<SmartMoneyGateway> => ({
@@ -52,8 +55,13 @@ export const createSmartMoneyGateway = (
       ...(ticker === "" ? {} : { ticker }),
     }),
   status: () => client.openbb.status({}),
+  unusualActivity: (ticker) =>
+    client.smartMoney.unusualActivity({
+      hours: 24,
+      limit: 25,
+      ...(ticker === "" ? {} : { ticker }),
+    }),
 });
-
 export const createBrowserSmartMoneyGateway =
   (): Required<SmartMoneyGateway> => {
     let gateway: Required<SmartMoneyGateway> | undefined;
@@ -69,5 +77,6 @@ export const createBrowserSmartMoneyGateway =
       insiderClusters: (ticker: string) => ensure().insiderClusters(ticker),
       ranking: (settings: SmartMoneySettings) => ensure().ranking(settings),
       status: () => ensure().status(),
+      unusualActivity: (ticker: string) => ensure().unusualActivity(ticker),
     });
   };

@@ -9,6 +9,7 @@ import type {
   SmartMoneyRankingRow,
   SmartMoneySessionWindow,
   SmartMoneySort,
+  SmartMoneyUnusualActivityOutput,
 } from "@darkfactory/api";
 import {
   Button,
@@ -41,7 +42,10 @@ import {
   useRef,
   useState,
 } from "react";
+import { fromSmartMoneyUnusual } from "../../features/viz/unusual-activity-model.ts";
 import { writeQuery } from "./backtest-lab-query.ts";
+import { FlowSentimentGauge } from "./flow-sentiment-gauge.tsx";
+import { PremiumTreemapChart } from "./premium-treemap-chart.tsx";
 import { describeResearchLensFailure } from "./research-lenses-client.ts";
 import {
   createBrowserSmartMoneyGateway,
@@ -63,6 +67,7 @@ import {
   SmartMoneyFreshnessStrip,
   SmartMoneyInsiderClustersPanel,
 } from "./smart-money-sections.tsx";
+import { UnusualActivityScreener } from "./unusual-activity-screener.tsx";
 
 // Smart money, PR 2: market-wide options premium from large trades (at least $100,000 each),
 // summed per ticker from QuantData gainers-losers captures. The server ranks and filters.
@@ -386,8 +391,16 @@ const RankingBody = ({
           {historyText(ranking.history)}
         </li>
       </ul>
-      <div className="border-b p-4">
+      <div className="space-y-4 border-b p-4">
         <RankingKpis ranking={ranking} sessions={settings.sessions} />
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_18rem]">
+          <PremiumTreemapChart rows={rows} />
+          <FlowSentimentGauge
+            bearishPremium={ranking.totals.bearishPremium}
+            bullishPremium={ranking.totals.bullishPremium}
+            subtitle={`Large trades · ${sessionsLabel(settings.sessions)}`}
+          />
+        </div>
       </div>
       {rows.length === 0 ? (
         <p className="p-4 text-sm">
@@ -454,11 +467,15 @@ export const SmartMoneyWorkspace = ({
   const [changes13fState, setChanges13fState] = useState<
     SectionLoadState<OpenbbChanges13fOutput>
   >({ type: "loading" });
+  const [unusualState, setUnusualState] = useState<
+    SectionLoadState<SmartMoneyUnusualActivityOutput>
+  >({ type: "loading" });
   const latest = useRef(0);
   const latestStatus = useRef(0);
   const latestInsiders = useRef(0);
   const latestCongress = useRef(0);
   const latest13f = useRef(0);
+  const latestUnusual = useRef(0);
 
   const load = useCallback(
     async (query: SmartMoneySettings) => {
@@ -532,6 +549,15 @@ export const SmartMoneyWorkspace = ({
     [gateway, runSection]
   );
 
+  const loadUnusual = useCallback(
+    (ticker: string) => {
+      const fn = gateway.unusualActivity;
+      if (fn !== undefined)
+        void runSection(latestUnusual, setUnusualState, () => fn(ticker));
+    },
+    [gateway, runSection]
+  );
+
   useEffect(() => {
     void load(settings);
     return;
@@ -546,8 +572,15 @@ export const SmartMoneyWorkspace = ({
     void loadInsiders(settings.ticker);
     void loadCongress(settings.ticker);
     void loadChanges13f(settings.ticker);
+    void loadUnusual(settings.ticker);
     return;
-  }, [loadInsiders, loadCongress, loadChanges13f, settings.ticker]);
+  }, [
+    loadInsiders,
+    loadCongress,
+    loadChanges13f,
+    loadUnusual,
+    settings.ticker,
+  ]);
 
   useEffect(() => {
     // Only this page's keys change; foreign params such as ?theme= survive.
@@ -702,6 +735,56 @@ export const SmartMoneyWorkspace = ({
           orders.
         </p>
       </Panel>
+
+      {gateway.unusualActivity === undefined ? null : (
+        <Panel
+          description="Stored option prints flagged unusual or with volume above open interest, sorted by total premium."
+          title="Unusual options activity"
+        >
+          {unusualState.type === "loading" ? (
+            <p
+              aria-live="polite"
+              className="p-4 text-muted-foreground text-sm"
+              role="status"
+            >
+              Loading unusual options activity…
+            </p>
+          ) : unusualState.type === "error" ? (
+            <div className="space-y-2 p-4" role="alert">
+              <p className="text-sm">
+                Unusual options activity not loaded: {unusualState.message}
+              </p>
+              <Button
+                className="min-h-11"
+                onClick={() => void loadUnusual(settings.ticker)}
+                size="sm"
+                variant="secondary"
+              >
+                <RotateCcw aria-hidden="true" className="size-4" />
+                Try again
+              </Button>
+            </div>
+          ) : (
+            <div className="space-y-2 p-4">
+              <UnusualActivityScreener
+                emptyMessage={
+                  settings.ticker !== ALL_TICKERS &&
+                  !unusualState.data.coveredTickers.includes(settings.ticker)
+                    ? `Stored contract-level unusual flow covers ${unusualState.data.coveredTickers.join(", ")}. Open /stock/${settings.ticker}?tab=analytics for ${settings.ticker} live unusual flow.`
+                    : "No unusual option contracts stored in this window."
+                }
+                linkTickers
+                rows={fromSmartMoneyUnusual(unusualState.data.rows)}
+                subtitle={`Covered tickers: ${unusualState.data.coveredTickers.join(", ")} · last ${unusualState.data.hours} h`}
+              />
+              <p className="text-muted-foreground text-xs">
+                Source: {unusualState.data.source} · Delay:{" "}
+                {unusualState.data.delay}
+              </p>
+            </div>
+          )}
+        </Panel>
+      )}
 
       {gateway.insiderClusters === undefined ? (
         <p className="text-sm">

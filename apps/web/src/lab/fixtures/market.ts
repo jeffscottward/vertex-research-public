@@ -324,18 +324,27 @@ export const labOptionsAnalytics = (
     ({ expiry }, index) => {
       const right = index % 3 === 0 ? ("put" as const) : ("call" as const);
       const strike = atm + ((index % 5) - 2) * strikeStep;
+      const size = Math.round(50 + random() * 950);
+      const openInterest = Math.round(350 + random() * 2500);
+      const isUnusual = index % 2 === 0;
+      const volume = isUnusual
+        ? Math.round(openInterest * (3.5 + random() * 11))
+        : Math.round(openInterest * (0.2 + random() * 0.6));
       return {
         contract: `${symbol} ${expiry} ${strike}${right === "call" ? "C" : "P"}`,
         expiry,
         flowType: index % 2 === 0 ? "sweep" : "block",
-        premium: roundTo(50_000 + random() * 450_000, 0),
+        openInterest,
+        premium: roundTo(150_000 + random() * 4_500_000, 0),
         right,
         sentiment:
           right === "call" ? ("bullish" as const) : ("bearish" as const),
-        size: Math.round(50 + random() * 950),
+        size,
         strike,
         time: labMinutesAgo(index * 47 + 5),
-        unusual: index % 4 === 0,
+        unusual: isUnusual,
+        volume,
+        volumeOverOi: volume > openInterest,
       };
     }
   );

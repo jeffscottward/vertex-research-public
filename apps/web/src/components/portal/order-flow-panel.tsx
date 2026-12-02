@@ -54,6 +54,7 @@ import {
   timeAndSalesRows,
 } from "../../features/order-flow/time-and-sales.ts";
 import { buildTpoProfile } from "../../features/order-flow/tpo.ts";
+import { buildVolumeProfile } from "../../features/order-flow/volume-profile.ts";
 import type { MarketDataGateway } from "./market-data-client.ts";
 import {
   DeltaChart,
@@ -64,7 +65,7 @@ import {
   TimeAndSalesTable,
   TpoView,
 } from "./order-flow-views.tsx";
-
+import { VolumeProfileView } from "./volume-profile-view.tsx";
 export type OrderFlowInstrument = Readonly<{
   symbol: string;
   secType: MarketSecType;
@@ -97,6 +98,7 @@ export const ORDER_FLOW_TABS = [
   "footprint",
   "delta",
   "tpo",
+  "volume-profile",
 ] as const;
 export type OrderFlowTab = (typeof ORDER_FLOW_TABS)[number];
 const ORDER_FLOW_TAB_LABELS: Readonly<Record<OrderFlowTab, string>> =
@@ -106,6 +108,7 @@ const ORDER_FLOW_TAB_LABELS: Readonly<Record<OrderFlowTab, string>> =
     footprint: "Footprint",
     tape: "Time & Sales",
     tpo: "TPO",
+    "volume-profile": "Volume profile",
   });
 const TAB_VIEW: Readonly<Record<OrderFlowTab, OrderFlowView>> = Object.freeze({
   book: "depth",
@@ -113,6 +116,7 @@ const TAB_VIEW: Readonly<Record<OrderFlowTab, OrderFlowView>> = Object.freeze({
   footprint: "ticks",
   tape: "ticks",
   tpo: "bars",
+  "volume-profile": "bars",
 });
 const REFRESH_LABEL: Readonly<Record<OrderFlowView, string>> = Object.freeze({
   bars: "Refresh TPO bars",
@@ -437,6 +441,11 @@ export const OrderFlowPanel = ({
     () => (barsData === null ? null : buildTpoProfile(barsData.bars, timeZone)),
     [barsData, timeZone]
   );
+  const volumeProfile = useMemo(
+    () =>
+      barsData === null ? null : buildVolumeProfile(barsData.bars, timeZone),
+    [barsData, timeZone]
+  );
   const depthData = shownData(depth);
 
   const tabId = (option: OrderFlowTab) => `${baseId}-tab-${option}`;
@@ -635,6 +644,13 @@ export const OrderFlowPanel = ({
       <ViewFrame onRefresh={refreshBars} state={bars} view="bars">
         {barsData === null ? null : (
           <TpoView data={barsData} profile={profile} timeZone={timeZone} />
+        )}
+      </ViewFrame>
+    ),
+    "volume-profile": () => (
+      <ViewFrame onRefresh={refreshBars} state={bars} view="bars">
+        {barsData === null ? null : (
+          <VolumeProfileView data={barsData} profile={volumeProfile} />
         )}
       </ViewFrame>
     ),

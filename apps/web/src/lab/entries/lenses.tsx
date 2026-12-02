@@ -53,6 +53,7 @@ import {
   labSectorBreadthCalendar,
   labSectorRotationMap,
   labSmartMoneyRanking,
+  labSmartMoneyUnusualActivity,
 } from "../fixtures/lenses.ts";
 import { LAB_WATCHLIST } from "../fixtures/research.ts";
 import type { LabEntry } from "../registry.ts";
@@ -92,8 +93,9 @@ export const labCongressTradesGateway: CongressTradesGateway = {
 /** The fake ranking sorts and filters like the server does. */
 export const labSmartMoneyGateway: SmartMoneyGateway = {
   ranking: (settings) => Promise.resolve(labSmartMoneyRanking(settings)),
+  unusualActivity: (ticker) =>
+    Promise.resolve(labSmartMoneyUnusualActivity(ticker)),
 };
-
 const LAB_AT = "2026-11-19T21:30:00.000Z";
 /** One fake cluster (fictional issuer and insiders); the lab never reads EDGAR. */
 const labInsiderClustersGateway: InsiderClustersGateway = {

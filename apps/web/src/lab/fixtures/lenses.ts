@@ -33,6 +33,7 @@ import {
   type SmartMoneyRankingOutput,
   type SmartMoneyRankingRow,
   type SmartMoneySort,
+  type SmartMoneyUnusualActivityOutput,
   type VolatilitySeries,
 } from "@darkfactory/api";
 
@@ -615,6 +616,67 @@ export const labSmartMoneyRanking = ({
       premium: sum((row) => row.premium),
       tickers: rows.length,
     },
+  };
+};
+
+const LAB_UNUSUAL_CONTRACTS = [
+  ["NVDA", "2026-12-18", 145, "call", "bullish", 5_200_000, 67_000, 5000, 14],
+  ["TSLA", "2026-12-18", 350, "call", "bullish", 3_800_000, 48_000, 3200, 9],
+  ["SPY", "2026-12-18", 580, "put", "bearish", 2_900_000, 62_000, 6500, 11],
+  ["QQQ", "2026-12-18", 515, "call", "bullish", 2_100_000, 29_500, 2200, 7],
+  ["IWM", "2026-12-18", 230, "put", "bearish", 1_700_000, 34_000, 3800, 5],
+  ["SPX", "2026-12-18", 5900, "call", "bullish", 4_400_000, 18_200, 1400, 6],
+] as const;
+
+/** Fictional unusual option contracts for /lab/smart-money (matches O25 mock). */
+export const labSmartMoneyUnusualActivity = (
+  ticker = ""
+): SmartMoneyUnusualActivityOutput => {
+  const windowEnd = new Date(LAB_NOW.getTime() - 10 * 60_000);
+  const windowStart = new Date(windowEnd.getTime() - 24 * 3_600_000);
+  const rows = LAB_UNUSUAL_CONTRACTS.filter(
+    ([sym]) => ticker === "" || sym === ticker
+  )
+    .map(
+      ([
+        sym,
+        expiry,
+        strike,
+        right,
+        sentiment,
+        premium,
+        volume,
+        oi,
+        trades,
+      ]) => ({
+        bearishPremium: sentiment === "bearish" ? premium : 0,
+        bullishPremium: sentiment === "bullish" ? premium : 0,
+        contract: `${sym} ${expiry} ${strike}${right === "call" ? "C" : "P"}`,
+        expiry,
+        lastTradedAt: windowEnd,
+        openInterest: oi,
+        premium,
+        right,
+        sentiment,
+        strike,
+        ticker: sym,
+        trades,
+        unusual: true,
+        volOiRatio: Number((volume / oi).toFixed(2)),
+        volume,
+        volumeOverOi: volume > oi,
+      })
+    )
+    .sort((a, b) => b.premium - a.premium);
+  return {
+    coveredTickers: ["SPY", "SPX", "QQQ", "NDX", "IWM", "NVDA"],
+    delay: "Demo stored option prints (fake data)",
+    hours: 24,
+    receivedAt: LAB_NOW,
+    rows,
+    source: "QuantData order-flow/consolidated (fake lab data)",
+    windowEnd,
+    windowStart,
   };
 };
 
