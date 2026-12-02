@@ -213,9 +213,9 @@ export const strikeHeatmapRuleText = (rules: FlowStrikeHeatmapRules): string =>
   `Rules ${rules.version}: stored option prints >= ${formatMoney(rules.minPremiumUsd)} over the last ${rules.retentionDays} days, top ${rules.maxStrikes} strikes by gross premium. Net premium = bullish (call at ask, put at bid) minus bearish (put at ask, call at bid); mid and unclassified fills are unsigned. Research view only.`;
 
 /**
- * Diverging semantic CSS background using theme tokens (--color-success / --color-destructive)
- * capped to 10%-42% oklab mix so foreground text stays WCAG AA legible in light, dark, and all
- * ten theme palettes. Returns undefined for flat/zero cells.
+ * Diverging semantic CSS background using Vertex visualization tokens
+ * (--vx-viz-bull / --vx-viz-bear) capped to 10%-40% srgb mix so foreground text
+ * stays WCAG AA legible in light, dark, and all theme palettes.
  */
 export const heatmapCellBackground = (
   netPremium: number,
@@ -223,10 +223,9 @@ export const heatmapCellBackground = (
 ): string | undefined => {
   if (netPremium === 0 || maxAbsNetPremium <= 0) return undefined;
   const ratio = Math.min(1, Math.abs(netPremium) / maxAbsNetPremium);
-  const mix = Math.round(10 + ratio ** 0.65 * 32);
-  const token =
-    netPremium > 0 ? "var(--color-success)" : "var(--color-destructive)";
-  return `color-mix(in oklab, ${token} ${mix}%, transparent)`;
+  const mix = Math.round(10 + ratio ** 0.65 * 30);
+  const token = netPremium > 0 ? "var(--vx-viz-bull)" : "var(--vx-viz-bear)";
+  return `color-mix(in srgb, ${token} ${mix}%, transparent)`;
 };
 
 const computeSpotPlacement = (

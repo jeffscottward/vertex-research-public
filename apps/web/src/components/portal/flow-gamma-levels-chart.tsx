@@ -28,6 +28,10 @@ import {
   type OffScaleGammaLevel,
   type SvgGammaLevelLine,
 } from "../../features/flow/gamma-levels-view-model.ts";
+import {
+  VERTEX_VIZ_CANVAS_CLASS,
+  VERTEX_VIZ_SURFACE_CLASS,
+} from "../../features/viz/vertex-viz-tokens.ts";
 
 /**
  * Draws horizontal gamma level lines and non-overlapping pill badges inside an SVG. The pills
@@ -100,19 +104,20 @@ export const SvgGammaLevelLines = ({
                   />
                 ) : null}
                 <rect
-                  fill="var(--background)"
-                  fillOpacity={0.92}
+                  fill="var(--vx-viz-surface)"
+                  fillOpacity={0.94}
                   height={16}
                   rx={3}
                   stroke={line.hasKingNode ? line.accentColor : line.color}
-                  strokeWidth={1}
+                  strokeWidth={1.15}
                   width={pillWidth}
                   x={pillX}
                   y={line.labelY - 8}
                 />
                 <text
-                  className="fill-foreground font-mono text-[10px]"
+                  className="font-mono text-[10px]"
                   dominantBaseline="middle"
+                  fill="var(--vx-viz-ink)"
                   textAnchor="start"
                   x={pillX + 5}
                   y={line.labelY}
@@ -185,10 +190,10 @@ export const FlowGammaLevelsStrip = ({
   levels,
 }: Readonly<{ levels: FlowPriceOverlayLevels }>) => (
   <div
-    className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-md border border-border bg-muted/30 px-2.5 py-1.5 text-muted-foreground text-xs"
+    className={`flex flex-wrap items-center gap-x-4 gap-y-1 px-2.5 py-1.5 text-[var(--vx-viz-muted)] text-xs ${VERTEX_VIZ_SURFACE_CLASS}`}
     data-flow-gamma-strip=""
   >
-    <span data-flow-gamma-as-of="">
+    <span className="text-[var(--vx-viz-ink)]" data-flow-gamma-as-of="">
       Gamma levels: GEX estimate as of {levels.asOfText}
     </span>
     {levels.visibleLines.length === 0 ? null : (
@@ -228,7 +233,7 @@ export const FlowGammaLevelsChart = ({
           ? `${chart.symbol} intraday close and VWAP with estimated gamma flip, call/put walls, max pain, and king node.`
           : `${chart.symbol} reference spot with estimated gamma flip, call/put walls, max pain, and king node (no intraday tape closes in this window yet).`}
       </figcaption>
-      <div className="overflow-x-auto">
+      <div className={`overflow-x-auto p-2 ${VERTEX_VIZ_CANVAS_CLASS}`}>
         <svg
           aria-label={chart.ariaLabel}
           className="aspect-[3/1] w-full min-w-[480px] select-none"
@@ -236,19 +241,28 @@ export const FlowGammaLevelsChart = ({
           role="img"
           viewBox={`0 0 ${chart.width} ${chart.height}`}
         >
+          <rect
+            fill="var(--vx-viz-canvas)"
+            height={chart.height}
+            rx={6}
+            width={chart.width}
+            x={0}
+            y={0}
+          />
           {chart.priceTicks.map((tick) => (
             <g key={tick.pos}>
               <line
-                stroke="var(--border)"
-                strokeOpacity={0.5}
+                stroke="var(--vx-viz-grid)"
+                strokeOpacity={0.8}
                 x1={chart.chartX}
                 x2={chart.chartX + chart.chartWidth}
                 y1={tick.pos}
                 y2={tick.pos}
               />
               <text
-                className="fill-muted-foreground font-mono text-[10px]"
+                className="font-mono text-[10px]"
                 dominantBaseline="middle"
+                fill="var(--vx-viz-muted)"
                 textAnchor="end"
                 x={chart.chartX - 6}
                 y={tick.pos}
@@ -268,8 +282,9 @@ export const FlowGammaLevelsChart = ({
               fill="none"
               key={points}
               points={points}
-              stroke="var(--muted-foreground)"
+              stroke="var(--vx-viz-cyan)"
               strokeDasharray="3 3"
+              strokeOpacity={0.75}
               strokeWidth={1.25}
               vectorEffect="non-scaling-stroke"
             />
@@ -280,7 +295,7 @@ export const FlowGammaLevelsChart = ({
               fill="none"
               key={points}
               points={points}
-              stroke="var(--foreground)"
+              stroke="var(--vx-viz-price)"
               strokeWidth={2}
               vectorEffect="non-scaling-stroke"
             />
@@ -291,9 +306,9 @@ export const FlowGammaLevelsChart = ({
             <g data-flow-gex-spot="">
               {chart.hasMinuteSeries ? null : (
                 <line
-                  stroke="var(--foreground)"
+                  stroke="var(--vx-viz-gold)"
                   strokeDasharray="4 3"
-                  strokeOpacity={0.75}
+                  strokeOpacity={0.85}
                   strokeWidth={1.5}
                   x1={chart.chartX}
                   x2={chart.chartX + chart.chartWidth}
@@ -304,13 +319,20 @@ export const FlowGammaLevelsChart = ({
               <circle
                 cx={chart.spotX}
                 cy={chart.spotY}
-                fill="var(--foreground)"
-                r={3}
+                fill="var(--vx-viz-gold)"
+                r={3.5}
+                stroke="var(--vx-viz-canvas)"
+                strokeWidth={1.25}
               />
               {/* Above the dot, so the label does not print over the price line. */}
               <text
-                className="fill-foreground font-mono text-[10px]"
+                className="font-mono text-[10px]"
                 dominantBaseline="middle"
+                fill="var(--vx-viz-gold)"
+                paintOrder="stroke"
+                stroke="var(--vx-viz-canvas)"
+                strokeLinejoin="round"
+                strokeWidth={3}
                 textAnchor={
                   chart.spotX > chart.chartX + chart.chartWidth * 0.65
                     ? "end"
@@ -329,7 +351,8 @@ export const FlowGammaLevelsChart = ({
           ) : null}
           {chart.timeTicks.map((tick) => (
             <text
-              className="fill-muted-foreground font-mono text-[10px]"
+              className="font-mono text-[10px]"
+              fill="var(--vx-viz-muted)"
               key={tick.pos}
               textAnchor={tick.anchor}
               x={tick.pos}

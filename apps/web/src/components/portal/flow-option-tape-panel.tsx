@@ -35,7 +35,21 @@ import {
   optionTapeUnreadLine,
   optionTapeWindowLabel,
 } from "../../features/flow/option-tape-view-model.ts";
+import {
+  VERTEX_VIZ_CANVAS_CLASS,
+  VERTEX_VIZ_SURFACE_CLASS,
+} from "../../features/viz/vertex-viz-tokens.ts";
 
+const optionTapeSideTone = (value: string): string => {
+  const upper = value.toUpperCase();
+  if (/ASK|BULL|SWEEP|BLOCK/u.test(upper)) {
+    return "text-[var(--vx-viz-bull)] font-medium";
+  }
+  if (/BID|BEAR/u.test(upper)) {
+    return "text-[var(--vx-viz-bear)] font-medium";
+  }
+  return "text-[var(--vx-viz-muted)]";
+};
 export type FlowOptionTapePanelProps = Readonly<{
   client?: Pick<ApiClient["flow"], "optionPrints">;
   initialTicker?: FlowOptionTicker;
@@ -199,13 +213,13 @@ export function FlowOptionTapePanel({
             <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
               {metrics.map((metric) => (
                 <div
-                  className="rounded-md border border-border bg-card/50 p-3"
+                  className={`p-3 ${VERTEX_VIZ_SURFACE_CLASS}`}
                   key={metric.label}
                 >
-                  <dt className="text-muted-foreground text-xs">
+                  <dt className="text-[var(--vx-viz-muted)] text-xs">
                     {metric.label}
                   </dt>
-                  <dd className="mt-1 font-mono font-semibold text-foreground text-sm">
+                  <dd className="mt-1 font-mono font-semibold text-[var(--vx-viz-ink)] text-sm tabular-nums">
                     {metric.value}
                   </dd>
                 </div>
@@ -217,45 +231,61 @@ export function FlowOptionTapePanel({
                 No stored option prints for {data.ticker} in this window.
               </p>
             ) : (
-              <div className="overflow-x-auto">
+              <div className={`overflow-x-auto ${VERTEX_VIZ_CANVAS_CLASS}`}>
                 <Table>
-                  <TableCaption>
+                  <TableCaption className="text-[var(--vx-viz-muted)]">
                     Newest {rows.length} of {data.summary.trades} stored{" "}
                     {data.ticker} prints ({data.source}). Research input only;
                     never a trade signal.
                   </TableCaption>
-                  <TableHeader>
-                    <TableRow>
+                  <TableHeader className="bg-[var(--vx-viz-surface)]">
+                    <TableRow className="border-[var(--vx-viz-grid)] border-b hover:bg-transparent">
                       {OPTION_TAPE_HEADERS.map((header) => (
-                        <TableHead key={header}>{header}</TableHead>
+                        <TableHead
+                          className="text-[var(--vx-viz-muted)] text-xs"
+                          key={header}
+                        >
+                          {header}
+                        </TableHead>
                       ))}
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {rows.map((row) => (
-                      <TableRow key={row.key}>
-                        <TableCell className="whitespace-nowrap font-mono text-xs">
+                      <TableRow
+                        className="border-[var(--vx-viz-grid)]/60 border-b hover:bg-[var(--vx-viz-surface)]/70"
+                        key={row.key}
+                      >
+                        <TableCell className="whitespace-nowrap font-mono text-[var(--vx-viz-muted)] text-xs tabular-nums">
                           {row.time}
                         </TableCell>
-                        <TableCell className="whitespace-nowrap font-mono text-xs">
+                        <TableCell className="whitespace-nowrap font-mono text-[var(--vx-viz-ink)] text-xs">
                           {row.contract}
                         </TableCell>
-                        <TableCell className="whitespace-nowrap text-xs">
+                        <TableCell
+                          className={`whitespace-nowrap text-xs ${optionTapeSideTone(row.side)}`}
+                        >
                           {row.side}
                         </TableCell>
-                        <TableCell className="whitespace-nowrap text-xs">
+                        <TableCell
+                          className={`whitespace-nowrap text-xs ${optionTapeSideTone(row.sentiment)}`}
+                        >
                           {row.sentiment}
                         </TableCell>
-                        <TableCell className="whitespace-nowrap font-mono text-xs">
+                        <TableCell className="whitespace-nowrap font-mono text-[var(--vx-viz-ink)] text-xs tabular-nums">
                           {row.size}
                         </TableCell>
-                        <TableCell className="whitespace-nowrap font-mono text-xs">
+                        <TableCell className="whitespace-nowrap font-mono text-[var(--vx-viz-ink)] text-xs tabular-nums">
                           {row.price}
                         </TableCell>
-                        <TableCell className="whitespace-nowrap font-mono text-xs">
+                        <TableCell
+                          className={`whitespace-nowrap font-mono text-xs tabular-nums ${optionTapeSideTone(row.sentiment)}`}
+                        >
                           {row.premium}
                         </TableCell>
-                        <TableCell className="whitespace-nowrap text-xs">
+                        <TableCell
+                          className={`whitespace-nowrap text-xs ${optionTapeSideTone(row.kind)}`}
+                        >
                           {row.kind}
                         </TableCell>
                       </TableRow>

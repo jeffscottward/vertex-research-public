@@ -59,7 +59,7 @@ import {
   putCallRatioTotalsLine,
   sessionRatioAriaLabel,
 } from "../../features/flow/put-call-ratio-view-model.ts";
-
+import { VERTEX_VIZ_CANVAS_CLASS } from "../../features/viz/vertex-viz-tokens.ts";
 /** A failed flow.putCallRatio call: the error code and message, and when it failed. */
 export type FlowPutCallRatioFailure = FlowControlFailure &
   Readonly<{ failedAt: number }>;
@@ -84,20 +84,20 @@ const LINE_STYLE: Readonly<
 > = {
   parity: {
     dash: "2 3",
-    opacity: 0.45,
-    stroke: "currentColor",
-    width: 1,
+    opacity: 0.85,
+    stroke: "var(--vx-viz-grid)",
+    width: 1.25,
   },
   premium: {
     dash: undefined,
     opacity: 1,
-    stroke: "currentColor",
-    width: 2,
+    stroke: "var(--vx-viz-gold)",
+    width: 2.25,
   },
   volume: {
     dash: "6 3",
     opacity: 1,
-    stroke: "var(--color-info)",
+    stroke: "var(--vx-viz-cyan)",
     width: 1.75,
   },
 };
@@ -146,18 +146,20 @@ const PriceSubplot = ({
   view: PutCallRatioView;
 }>) => (
   <>
-    <h3 className="font-medium text-sm">{putCallRatioPriceName(response)}</h3>
+    <h3 className="font-medium text-[var(--vx-viz-ink)] text-sm">
+      {putCallRatioPriceName(response)}
+    </h3>
     <div className="flex gap-2">
       <div
         aria-hidden="true"
-        className="flex h-16 w-14 shrink-0 flex-col justify-between text-right text-muted-foreground text-xs tabular-nums"
+        className="flex h-16 w-14 shrink-0 flex-col justify-between text-right font-mono text-[var(--vx-viz-muted)] text-xs tabular-nums"
       >
         <span data-flow-pcr-price-high="">{chart.highLabel}</span>
         <span data-flow-pcr-price-low="">{chart.lowLabel}</span>
       </div>
       <svg
         aria-label={putCallRatioPriceAriaLabel(response, chart, view)}
-        className="h-16 w-full min-w-0"
+        className="h-16 w-full min-w-0 rounded border border-[var(--vx-viz-grid)] bg-[var(--vx-viz-canvas)]"
         data-flow-pcr-chart="price"
         preserveAspectRatio="none"
         role="img"
@@ -169,9 +171,9 @@ const PriceSubplot = ({
             d={chart.path}
             data-flow-pcr-line="price"
             fill="none"
-            stroke="currentColor"
-            strokeOpacity={0.7}
-            strokeWidth={1.25}
+            stroke="var(--vx-viz-price)"
+            strokeOpacity={0.85}
+            strokeWidth={1.35}
             vectorEffect="non-scaling-stroke"
           />
         )}
@@ -179,9 +181,9 @@ const PriceSubplot = ({
           <line
             data-flow-pcr-price-marker=""
             key={marker.label}
-            stroke="currentColor"
+            stroke="var(--vx-viz-price)"
             strokeLinecap="round"
-            strokeOpacity={0.85}
+            strokeOpacity={0.9}
             strokeWidth={5}
             vectorEffect="non-scaling-stroke"
             x1={marker.x}
@@ -209,14 +211,14 @@ const SessionView = ({
             : PUT_CALL_RATIO_NO_CALLS_SESSION}
         </p>
       ) : (
-        <figure className="space-y-2">
-          <h3 className="font-medium text-sm">
+        <figure className={`space-y-2 p-3 ${VERTEX_VIZ_CANVAS_CLASS}`}>
+          <h3 className="font-medium text-[var(--vx-viz-ink)] text-sm">
             Running session put/call ratio (premium and volume)
           </h3>
           <div className="flex gap-2">
             <div
               aria-hidden="true"
-              className="relative h-32 w-14 shrink-0 text-right text-muted-foreground text-xs tabular-nums"
+              className="relative h-32 w-14 shrink-0 text-right font-mono text-[var(--vx-viz-muted)] text-xs tabular-nums"
             >
               {chart.ticks.map((tick) => (
                 <span
@@ -231,7 +233,7 @@ const SessionView = ({
             </div>
             <svg
               aria-label={sessionRatioAriaLabel(response)}
-              className="h-32 w-full min-w-0"
+              className="h-32 w-full min-w-0 rounded border border-[var(--vx-viz-grid)] bg-[var(--vx-viz-canvas)]"
               data-flow-pcr-chart="session"
               preserveAspectRatio="none"
               role="img"
@@ -330,14 +332,14 @@ const DaysView = ({ response }: Readonly<{ response: FlowPutCallRatio }>) => {
             : PUT_CALL_RATIO_NO_CALLS_DAYS}
         </p>
       ) : (
-        <figure className="space-y-2">
-          <h3 className="font-medium text-sm">
+        <figure className={`space-y-2 p-3 ${VERTEX_VIZ_CANVAS_CLASS}`}>
+          <h3 className="font-medium text-[var(--vx-viz-ink)] text-sm">
             Daily session put/call ratio (premium and volume)
           </h3>
           <div className="flex gap-2">
             <div
               aria-hidden="true"
-              className="relative h-32 w-14 shrink-0 text-right text-muted-foreground text-xs tabular-nums"
+              className="relative h-32 w-14 shrink-0 text-right font-mono text-[var(--vx-viz-muted)] text-xs tabular-nums"
             >
               {chart.ticks.map((tick) => (
                 <span
@@ -352,7 +354,7 @@ const DaysView = ({ response }: Readonly<{ response: FlowPutCallRatio }>) => {
             </div>
             <svg
               aria-label={daysRatioAriaLabel(response)}
-              className="h-32 w-full min-w-0"
+              className="h-32 w-full min-w-0 rounded border border-[var(--vx-viz-grid)] bg-[var(--vx-viz-canvas)]"
               data-flow-pcr-chart="days"
               preserveAspectRatio="none"
               role="img"

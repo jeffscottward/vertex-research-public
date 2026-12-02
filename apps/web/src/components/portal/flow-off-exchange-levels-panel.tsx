@@ -64,9 +64,9 @@ export type FlowOffExchangeLevelsPanelProps = Readonly<{
 }>;
 
 const DIRECTION_STROKE: Readonly<Record<FlowDirection, string>> = {
-  bearish: "var(--color-destructive)",
-  bullish: "var(--color-success)",
-  neutral: "var(--color-warning)",
+  bearish: "var(--vx-viz-bear)",
+  bullish: "var(--vx-viz-bull)",
+  neutral: "var(--vx-viz-cyan)",
 };
 
 const DIRECTION_DASH: Readonly<Record<FlowDirection, string | undefined>> = {
@@ -196,12 +196,12 @@ const OffExchangeChartSvg = ({
     <figure className="space-y-2">
       <ChartLegend />
       <TableScroll
-        className="space-y-1 rounded-md border border-border bg-card/40 p-2"
+        className="space-y-1 rounded-md border border-[var(--vx-viz-grid)] bg-[var(--vx-viz-canvas)] p-2 text-[var(--vx-viz-ink)]"
         label="Off-exchange print levels chart (scrolls sideways)"
       >
         <svg
           aria-label={offExchangeAriaLabel(response)}
-          className="block h-auto w-full min-w-[600px] text-foreground"
+          className="block h-auto w-full min-w-[600px] text-[var(--vx-viz-ink)]"
           data-flow-off-exchange-chart=""
           role="img"
           viewBox={`0 0 ${width} ${priceHeight}`}
@@ -234,7 +234,7 @@ const OffExchangeChartSvg = ({
           {plot.sessionDividers.map((divider) => (
             <line
               key={divider.session}
-              stroke="var(--color-border)"
+              stroke="var(--vx-viz-grid)"
               strokeDasharray="3 4"
               strokeOpacity={0.85}
               strokeWidth={1}
@@ -287,12 +287,11 @@ const OffExchangeChartSvg = ({
                 />
                 {level.showRailLabel || active ? (
                   <text
+                    className="font-mono"
                     dominantBaseline="middle"
-                    fill={
-                      active ? "currentColor" : "var(--color-muted-foreground)"
-                    }
+                    fill={active ? "var(--vx-viz-ink)" : "var(--vx-viz-cyan)"}
                     fontSize={10}
-                    fontWeight={active ? 600 : 400}
+                    fontWeight={active ? 600 : 500}
                     x={railLeft + 4}
                     y={level.y - 8}
                   >
@@ -309,9 +308,9 @@ const OffExchangeChartSvg = ({
               fill="none"
               key={`vwap-${idx}`}
               points={points}
-              stroke="var(--color-info)"
+              stroke="var(--vx-viz-cyan)"
               strokeDasharray="5 3"
-              strokeOpacity={0.8}
+              strokeOpacity={0.85}
               strokeWidth={1.5}
             />
           ))}
@@ -320,8 +319,8 @@ const OffExchangeChartSvg = ({
               cx={pt.x}
               cy={pt.y}
               data-flow-off-exchange-vwap-point=""
-              fill="var(--color-info)"
-              fillOpacity={0.8}
+              fill="var(--vx-viz-cyan)"
+              fillOpacity={0.85}
               key={`vwap-pt-${idx}`}
               r={2}
             />
@@ -333,7 +332,7 @@ const OffExchangeChartSvg = ({
               fill="none"
               key={`price-${idx}`}
               points={points}
-              stroke="currentColor"
+              stroke="var(--vx-viz-price)"
               strokeLinejoin="round"
               strokeWidth={2}
             />
@@ -343,7 +342,7 @@ const OffExchangeChartSvg = ({
               cx={pt.x}
               cy={pt.y}
               data-flow-off-exchange-price-point=""
-              fill="currentColor"
+              fill="var(--vx-viz-price)"
               key={`price-pt-${idx}`}
               r={2.2}
             />
@@ -352,7 +351,7 @@ const OffExchangeChartSvg = ({
           {plot.spotLine === null ? null : (
             <g data-flow-off-exchange-spot="">
               <line
-                stroke="var(--color-warning)"
+                stroke="var(--vx-viz-gold)"
                 strokeDasharray="2 3"
                 strokeWidth={1.5}
                 x1={plotLeft}

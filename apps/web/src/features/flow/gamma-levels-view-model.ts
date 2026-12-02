@@ -22,15 +22,16 @@ import {
   groupCoincidentGammaLevels,
   resolveGammaLabelY,
 } from "../charts/gamma-levels-overlay.ts";
+import { VERTEX_VIZ_VARS } from "../viz/vertex-viz-tokens.ts";
 import { formatNyDateTime, formatNyTime, formatPrice } from "./format.ts";
 
 export const FLOW_GAMMA_COLOR_VAR: Readonly<Record<GammaLevelKind, string>> =
   Object.freeze({
-    callWall: "var(--success)",
-    flip: "var(--warning)",
-    kingNode: "var(--chart-1)",
-    maxPain: "var(--info)",
-    putWall: "var(--destructive)",
+    callWall: VERTEX_VIZ_VARS.bull,
+    flip: VERTEX_VIZ_VARS.cyan,
+    kingNode: VERTEX_VIZ_VARS.gold,
+    maxPain: VERTEX_VIZ_VARS.purple,
+    putWall: VERTEX_VIZ_VARS.bear,
   });
 
 export type SvgGammaLevelLine = Readonly<{

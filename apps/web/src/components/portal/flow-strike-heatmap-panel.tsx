@@ -137,10 +137,10 @@ const HeatmapLegend = ({
     <li className="flex items-center gap-1.5">
       <span
         aria-hidden="true"
-        className="inline-block h-3 w-5 rounded-xs border border-border"
+        className="inline-block h-3 w-5 rounded-xs border border-[var(--vx-viz-grid)]"
         style={{
           backgroundColor:
-            "color-mix(in oklab, var(--color-success) 32%, transparent)",
+            "color-mix(in srgb, var(--vx-viz-bull) 55%, transparent)",
         }}
       />
       <span>Net bullish (+)</span>
@@ -148,10 +148,10 @@ const HeatmapLegend = ({
     <li className="flex items-center gap-1.5">
       <span
         aria-hidden="true"
-        className="inline-block h-3 w-5 rounded-xs border border-border"
+        className="inline-block h-3 w-5 rounded-xs border border-[var(--vx-viz-grid)]"
         style={{
           backgroundColor:
-            "color-mix(in oklab, var(--color-destructive) 32%, transparent)",
+            "color-mix(in srgb, var(--vx-viz-bear) 55%, transparent)",
         }}
       />
       <span>Net bearish (−)</span>
@@ -159,7 +159,7 @@ const HeatmapLegend = ({
     <li className="flex items-center gap-1.5">
       <span
         aria-hidden="true"
-        className="inline-block h-3 w-5 rounded-xs border border-muted-foreground/70 border-dashed bg-muted/40"
+        className="inline-block h-3 w-5 rounded-xs border border-[var(--vx-viz-grid)] border-dashed bg-[var(--vx-viz-surface)]"
       />
       <span>Flat / unsigned ($0)</span>
     </li>
@@ -189,12 +189,16 @@ const HeatmapSpotDividerRow = ({
   label: string;
 }>) => (
   <TableRow
-    className="border-primary/70 border-y-2 bg-primary/5 hover:bg-primary/5"
+    className="border-[var(--vx-viz-gold)] border-y-2 border-dashed hover:bg-transparent"
     data-flow-strike-heatmap-spot={kind}
+    style={{
+      backgroundColor:
+        "color-mix(in srgb, var(--vx-viz-gold-accent) 12%, transparent)",
+    }}
   >
     <TableCell className="px-3 py-1.5" colSpan={colSpan}>
-      <div className="sticky left-3 flex w-fit items-center gap-2 font-medium text-foreground text-xs">
-        <span className="inline-block rounded-xs bg-primary px-1.5 py-0.5 font-semibold text-[11px] text-primary-foreground">
+      <div className="sticky left-3 flex w-fit items-center gap-2 font-medium font-mono text-[var(--vx-viz-gold)] text-xs">
+        <span className="inline-block rounded-xs bg-[var(--vx-viz-gold)] px-1.5 py-0.5 font-sans font-semibold text-[11px] text-[var(--vx-viz-canvas)]">
           Spot
         </span>
         <span className="tabular-nums">{label}</span>
@@ -232,13 +236,13 @@ const HeatmapCellButton = ({
   );
   const borderClass =
     direction === "flat"
-      ? "border-dashed border-muted-foreground/70 bg-muted/35 text-muted-foreground"
-      : "border-border/70 text-foreground";
+      ? "border-dashed border-[var(--vx-viz-grid)] bg-[var(--vx-viz-surface)]/70 text-[var(--vx-viz-muted)]"
+      : "border-[var(--vx-viz-grid)]/70 text-[var(--vx-viz-ink)]";
   return (
     <button
       aria-label={cellAriaLabel(response, cell, slot, slotRange)}
       aria-pressed={isSelected}
-      className={`flex min-h-11 w-full min-w-15 items-center justify-center rounded-sm border px-1.5 py-1 font-medium text-xs tabular-nums outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring ${borderClass} ${isSelected ? "ring-2 ring-ring ring-offset-1 ring-offset-background" : ""}`}
+      className={`flex min-h-11 w-full min-w-15 items-center justify-center rounded-sm border px-1.5 py-1 font-medium font-mono text-xs tabular-nums outline-none transition-colors focus-visible:ring-2 focus-visible:ring-[var(--vx-viz-gold)] ${borderClass} ${isSelected ? "ring-2 ring-[var(--vx-viz-gold)] ring-offset-1 ring-offset-[var(--vx-viz-canvas)]" : ""}`}
       data-flow-strike-heatmap-cell={key}
       data-flow-strike-heatmap-direction={direction}
       onClick={() => onSelect(key)}
@@ -325,21 +329,21 @@ const HeatmapGrid = ({
   const spot = grid.spot;
 
   return (
-    <div>
+    <div className="rounded-md border border-[var(--vx-viz-grid)] bg-[var(--vx-viz-canvas)] text-[var(--vx-viz-ink)]">
       <TableScroll
         data-flow-strike-heatmap-scroll=""
         label={`${strikeHeatmapTitle(response.symbol)} matrix`}
         minWidth={`${minWidthRem}rem`}
       >
         <Table data-flow-strike-heatmap-table="">
-          <TableHeader>
-            <TableRow>
-              <TableHead className="sticky left-0 z-10 border-border border-r bg-card">
+          <TableHeader className="bg-[var(--vx-viz-surface)]">
+            <TableRow className="border-[var(--vx-viz-grid)] border-b hover:bg-transparent">
+              <TableHead className="sticky left-0 z-10 border-[var(--vx-viz-grid)] border-r bg-[var(--vx-viz-surface)] text-[var(--vx-viz-muted)]">
                 Strike
               </TableHead>
               {response.slots.map((slot) => (
                 <TableHead
-                  className="px-1.5 text-center"
+                  className="px-1.5 text-center font-mono text-[var(--vx-viz-muted)]"
                   data-flow-strike-heatmap-slot={String(slot.index)}
                   data-flow-strike-heatmap-unread={
                     slot.unread ? "true" : undefined
@@ -355,7 +359,10 @@ const HeatmapGrid = ({
                   {formatSlotShortTime(slot.start)}
                 </TableHead>
               ))}
-              <TableHead className="border-border border-l text-right" numeric>
+              <TableHead
+                className="border-[var(--vx-viz-grid)] border-l text-right text-[var(--vx-viz-muted)]"
+                numeric
+              >
                 Net
               </TableHead>
             </TableRow>
@@ -371,22 +378,28 @@ const HeatmapGrid = ({
             {grid.rows.map((row) => (
               <Fragment key={row.strike.strike}>
                 <TableRow
-                  className={
-                    row.spotAt ? "bg-primary/5 hover:bg-primary/10" : undefined
-                  }
+                  className="border-[var(--vx-viz-grid)]/60 border-b hover:bg-transparent"
                   data-flow-strike-heatmap-row={formatStrikeLabel(
                     row.strike.strike
                   )}
+                  style={
+                    row.spotAt
+                      ? {
+                          backgroundColor:
+                            "color-mix(in srgb, var(--vx-viz-gold-accent) 10%, transparent)",
+                        }
+                      : undefined
+                  }
                 >
                   <th
-                    className="sticky left-0 z-10 border-border border-r bg-card px-3 py-2.5 text-left align-middle font-semibold text-foreground tabular-nums"
+                    className="sticky left-0 z-10 border-[var(--vx-viz-grid)] border-r bg-[var(--vx-viz-surface)] px-3 py-2.5 text-left align-middle font-mono font-semibold text-[var(--vx-viz-ink)] tabular-nums"
                     scope="row"
                   >
                     <span className="inline-flex items-center gap-1.5">
                       <span>{formatStrikeLabel(row.strike.strike)}</span>
                       {row.spotAt && spot !== null ? (
                         <span
-                          className="rounded-xs bg-primary px-1 py-0.5 font-semibold text-[10px] text-primary-foreground"
+                          className="rounded-xs bg-[var(--vx-viz-gold)] px-1 py-0.5 font-sans font-semibold text-[10px] text-[var(--vx-viz-canvas)]"
                           data-flow-strike-heatmap-spot="at"
                           title={spot.label}
                         >
