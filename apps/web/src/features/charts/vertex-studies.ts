@@ -56,6 +56,7 @@ export type StudyPalette = Readonly<{
   accent: string;
   falling: string;
   foreground: string;
+  purple?: string;
   warning?: string;
 }>;
 export type StudyLineStyle = Readonly<{
@@ -286,15 +287,15 @@ export const VERTEX_STUDIES: Readonly<Record<VertexStudyId, VertexStudy>> = {
     id: "vwap",
     label: "VWAP 1σ, 2σ",
     lineStyles: (palette) => {
-      const center = palette.warning ?? palette.accent;
+      const center = palette.purple ?? palette.warning ?? palette.accent;
       const inner: StudyLineStyle = {
-        color: palette.foreground,
+        color: palette.purple ?? palette.foreground,
         dashedValue: [6, 4],
         size: 1,
         style: "dashed",
       };
       const outer: StudyLineStyle = {
-        color: palette.falling,
+        color: palette.purple ?? palette.falling,
         dashedValue: [2, 3],
         size: 1,
         style: "dashed",

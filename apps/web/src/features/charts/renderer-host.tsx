@@ -48,23 +48,28 @@ const readChartPalette = (element: HTMLElement): ChartPalette => {
   const style = getComputedStyle(element);
   const token = (name: string, fallback: string): string =>
     style.getPropertyValue(name).trim() || fallback;
-  const foreground = token("--foreground", style.color);
-  const background = token("--background", style.backgroundColor);
-  const accent = token("--vx-gold", foreground);
-  const warning = token("--warning", accent);
+  const foreground = token("--vx-viz-ink", token("--foreground", style.color));
+  const background = token(
+    "--vx-viz-canvas",
+    token("--background", style.backgroundColor)
+  );
+  const accent = token("--vx-viz-gold", token("--vx-gold", foreground));
+  const warning = token("--vx-viz-gold", token("--warning", accent));
   const fontFamily = style.fontFamily.trim() || undefined;
   return {
     accent,
     background,
-    destructive: token("--destructive", foreground),
-    falling: token("--muted-foreground", foreground),
+    destructive: token("--vx-viz-bear", token("--destructive", foreground)),
+    falling: token("--vx-viz-bear", token("--muted-foreground", foreground)),
     ...(fontFamily === undefined ? {} : { fontFamily }),
     foreground,
-    grid: token("--border", foreground),
-    info: token("--info", foreground),
-    king: token("--chart-1", warning),
-    rising: foreground,
-    success: token("--success", foreground),
+    grid: token("--vx-viz-grid", token("--border", foreground)),
+    info: token("--vx-viz-cyan", token("--info", foreground)),
+    king: token("--vx-viz-gold", token("--chart-1", warning)),
+    orange: token("--vx-viz-orange", warning),
+    purple: token("--vx-viz-purple", token("--chart-1", foreground)),
+    rising: token("--vx-viz-bull", foreground),
+    success: token("--vx-viz-bull", token("--success", foreground)),
     warning,
   };
 };
@@ -237,7 +242,7 @@ export const CandleCanvas = ({
       <div
         aria-describedby={description}
         aria-label={label}
-        className="h-[calc(clamp(22rem,45cqi,32rem)+var(--vx-chart-sub-panes,0)*6rem)] min-h-[22rem] w-full min-w-0 max-w-full overflow-hidden bg-background"
+        className="h-[calc(clamp(22rem,45cqi,32rem)+var(--vx-chart-sub-panes,0)*6rem)] min-h-[22rem] w-full min-w-0 max-w-full overflow-hidden rounded-md border border-[var(--vx-viz-border)] bg-[var(--vx-viz-canvas)]"
         data-chart-canvas=""
         ref={element}
         role="group"

@@ -201,6 +201,13 @@ describe("expectedMoveConeFigures", () => {
     expect(expectedMoveConeFigures(coords.slice(0, 4), data)).toEqual([]);
     expect(expectedMoveConeFigures(coords, null)).toEqual([]);
     expect(expectedMoveConeFigures(coords, { bad: true })).toEqual([]);
+    const cyanData = expectedMoveOverlayData(
+      baseCone,
+      { ...palette, info: "#38bdf8" },
+      2
+    );
+    expect(cyanData.stroke).toBe("#38bdf8");
+    expect(cyanData.fill).toBe("rgba(56, 189, 248, 0.15)");
   });
 
   it("draws √t cone polygon, dashed bands, guides, straddle ticks, and clamped pills", () => {
