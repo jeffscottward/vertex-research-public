@@ -9,7 +9,10 @@ import type {
 } from "@darkfactory/db/server";
 import { storageNotConfiguredMessage } from "./storage-not-configured.ts";
 import { storageReadRequestFailedMessage } from "./storage-request-failed.ts";
-import { marketDailyBars } from "@darkfactory/db/server";
+import {
+  isSealedHoldoutRetestError,
+  marketDailyBars,
+} from "@darkfactory/db/server";
 import { implement } from "@orpc/server";
 
 import { COST_PROFILE_PRESETS } from "../backtest-costs.ts";
@@ -580,18 +583,46 @@ const submit = api.backtestRuns.submit
         updatedAt: "",
       };
     }
+    if (
+      libraryId !== null &&
+      context.repositories.sealedHoldout !== undefined
+    ) {
+      const holdoutCheck = await context.repositories.sealedHoldout.checkWindow(
+        {
+          periodEnd: spec.to,
+          periodStart: spec.from,
+          scope: "strategy",
+          scopeKey: libraryId,
+        }
+      );
+      if (!holdoutCheck.allowed) {
+        throw failures.VALIDATION_ERROR({
+          message: `Backtest window overlaps a sealed final holdout (${holdoutCheck.reason})`,
+        });
+      }
+    }
     const nautilus = context.backtestRunsEngine === "nautilus";
-    const created = await dependencies.runs.create({
-      engineVersion: nautilus
-        ? BACKTEST_RUN_NAUTILUS_ENGINE
-        : BACKTEST_RUN_ENGINE_VERSION,
-      requestedBy: context.principal.userId,
-      spec,
-      strategyId: libraryId,
-      strategyRevision:
-        snapshot === null ? null : await sha256Hex(canonicalJson(snapshot)),
-      strategySnapshot: snapshot,
-    });
+    let created: BacktestRunRecord;
+    try {
+      created = await dependencies.runs.create({
+        engineVersion: nautilus
+          ? BACKTEST_RUN_NAUTILUS_ENGINE
+          : BACKTEST_RUN_ENGINE_VERSION,
+        requestedBy: context.principal.userId,
+        spec,
+        strategyId: libraryId,
+        strategyRevision:
+          snapshot === null ? null : await sha256Hex(canonicalJson(snapshot)),
+        strategySnapshot: snapshot,
+      });
+    } catch (error) {
+      if (isSealedHoldoutRetestError(error)) {
+        throw failures.VALIDATION_ERROR({
+          message: "Backtest window overlaps a sealed final holdout",
+        });
+      }
+      throw error;
+    }
     // A Nautilus run waits for the research worker (backtestRuns.engine.claim).
     if (nautilus) return toOutput(created);
     await schedule(context, () => executeBacktestRun(dependencies, created.id));
