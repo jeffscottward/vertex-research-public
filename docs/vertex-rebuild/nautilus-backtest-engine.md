@@ -115,7 +115,7 @@ Nautilus matches every order and keeps the cash and position ledger. The model g
 - Entry window and decision grid: the compiled signals already carry the intraday gates (entries only in [`entryFrom`, `entryTo`] on the `decisionEvery` grid, exit conditions only on the grid); stops and targets stay live on every bar.
 - `volTarget` sizing (`Compiled.leverage`): the position cost is cash × the leverage at the signal bar; a missing leverage (NaN) blocks the entry, as a missing stop distance does.
 - An open position closes at the last close (exit reason `end`).
-- The fee model charges the flat `costBps`, half the spread, the slippage, the commission and the fees in USD. Nautilus fills at the reference price; the trade record shows the cost-adjusted price.
+- The fee model charges the flat `costBps`, half the spread, the slippage, the commission and the fees in `USDX`. Nautilus fills at the reference price; the trade record shows the cost-adjusted price.
 - One CFD instrument with 9-decimal prices and quantities, so fractional units match the TypeScript sizing.
 
 Known differences: prices, quantities and the ledger have 9 decimals. The account currency is `USDX` (US dollar with 9 decimals, as in the Academy engine): until model version 4 it was Nautilus's built-in USD, which books whole cents, and on a 10,000 capital those roundings moved `totalReturn` by about 2e-5, above the 1e-5 tolerance (8 of 40 Autopilot gate comparisons on 2026-11-13).

@@ -44,7 +44,7 @@ Model (the same rules as the TypeScript engine):
   close (reason "stop") and the run takes no further entries.
 - Costs: Nautilus fills at the reference price. The fee model charges the flat
   `costBps` leg plus, with a cost profile, half the spread, the slippage, the
-  commission and the fees (backtest-costs.ts) as commission in USD. The trade
+  commission and the fees (backtest-costs.ts) as commission in USDX. The trade
   record reports the cost-adjusted fill price, as the TS engine does.
 - Unit equity = account balance + position * close, divided by the capital.
 - No orders leave the process: there is no live client, broker or network.
@@ -326,7 +326,10 @@ def run_signal_backtest(bars: Bars, compiled: Compiled, options: RunOptions, *,
     Money, Price, Quantity, OrderSide = nt["Money"], nt["Price"], nt["Quantity"], nt["OrderSide"]
     # Ledger dollars with 9 decimals: the ISO USD books in whole cents, and those roundings add up to
     # more than the 1e-5 totalReturn tolerance on small capitals (TS keeps unrounded floats).
-    USD = nt["Currency"](LEDGER_CURRENCY, PRECISION, 0, "US dollar, 9 decimals", nt["CurrencyType"].FIAT)
+    USD = nt["Currency"](LEDGER_CURRENCY, PRECISION, 0, "US dollar (9 decimals, research ledger)",
+                         nt["CurrencyType"].FIAT)
+    # Nautilus keeps currencies by code for the whole process: make this definition the one it holds.
+    nt["Currency"].register(USD, overwrite=True)
     profile = None if options.costs is None else options.costs["profile"]
     capital = float(options.costs["capital"]) if options.costs is not None else float(capital or DEFAULT_CAPITAL)
     cost = options.cost_bps / BPS

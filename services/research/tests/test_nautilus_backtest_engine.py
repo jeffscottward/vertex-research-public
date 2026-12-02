@@ -365,5 +365,23 @@ def test_small_capital_ledger_is_not_rounded_to_cents():
     large = engine.run_spec(BARS[case["symbol"]], case["spec"])
     small = engine.run_spec(BARS[case["symbol"]], {**case["spec"], "initialCapital": 10_000})
     assert small.capital == 10_000
-    assert max(abs(a - b) for a, b in zip(large.equity, small.equity)) <= 1e-9
+    assert max(abs(a - b) for a, b in zip(large.equity, small.equity, strict=True)) <= 1e-9
+    assert abs(large.stats["totalReturn"] - small.stats["totalReturn"]) <= 1e-9
+
+
+@needs_nautilus
+def test_nautilus_ledger_keeps_nine_decimals_when_the_currency_code_was_registered_before():
+    from nautilus_trader.model.enums import CurrencyType
+    from nautilus_trader.model.objects import Currency
+
+    # What Nautilus registers when the unknown code is looked up first: a crypto currency, 8 decimals.
+    Currency.register(Currency(engine.LEDGER_CURRENCY, 8, 0, "USDX", CurrencyType.CRYPTO), overwrite=True)
+    assert Currency.from_str(engine.LEDGER_CURRENCY).precision == 8
+    case = next(case for case in GOLDEN["engine"] if len(case["trades"]) >= 5 and "costs" not in case["trades"][0])
+    large = engine.run_spec(BARS[case["symbol"]], case["spec"])
+    small = engine.run_spec(BARS[case["symbol"]], {**case["spec"], "initialCapital": 10_000})
+    registered = Currency.from_str(engine.LEDGER_CURRENCY)
+    assert registered.precision == 9
+    assert registered.currency_type == CurrencyType.FIAT
+    assert max(abs(a - b) for a, b in zip(large.equity, small.equity, strict=True)) <= 1e-9
     assert abs(large.stats["totalReturn"] - small.stats["totalReturn"]) <= 1e-9
