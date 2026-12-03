@@ -17,15 +17,15 @@ import {
 } from "@darkfactory/ui";
 import { ArrowUpRight, RotateCcw } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { OperatorAccessRequired } from "./agent-ops-client.tsx";
+import { describeMarketDataFailure } from "./market-data-client.ts";
 import {
   createBrowserMarketHealthGateway,
   type MarketHealthGateway,
 } from "./market-health-client.ts";
-import { describeMarketDataFailure } from "./market-data-client.ts";
 import type { MarketSourceStatus } from "./market-source-status.ts";
-
 const GROUP_META: readonly Readonly<{
   badge: string;
   group: MarketHealthGroup;
@@ -59,12 +59,12 @@ const STATUS_META: Readonly<
 > = {
   ibkr_delayed: { label: "IBKR Delayed", tone: "warning" },
   ibkr_live: { label: "IBKR Live", tone: "success" },
-  unavailable: { label: "Unavailable", tone: "destructive" },
+  unavailable: { label: "No quote", tone: "destructive" },
   yahoo_delayed: { label: "Yahoo Delayed", tone: "warning" },
 };
 
 const formatPrice = (value: number | null, unit: MarketHealthUnit): string => {
-  if (value === null) return "—";
+  if (value === null) return "No quote";
   const formatted = value.toLocaleString("en-US", {
     maximumFractionDigits: 2,
     minimumFractionDigits: 2,
@@ -78,7 +78,7 @@ const formatChange = (
   change: number | null,
   changePct: number | null
 ): string => {
-  if (change === null || changePct === null) return "—";
+  if (change === null || changePct === null) return "No change";
   const sign = change > 0 ? "+" : "";
   const pctSign = changePct > 0 ? "+" : "";
   return `${sign}${change.toFixed(2)} (${pctSign}${changePct.toFixed(2)}%)`;
@@ -130,7 +130,7 @@ const TickerCardBody = ({
   const path = sparklinePath(ticker.sparkline);
   const trendLabel =
     ticker.dayChange === null
-      ? "Trend unavailable"
+      ? "No trend data"
       : ticker.dayChange >= 0
         ? "Trend up"
         : "Trend down";
@@ -241,24 +241,31 @@ export const MarketHealthBoard = ({
   );
   const [state, setState] = useState<BoardState>({ kind: "loading" });
   const [retryCount, setRetryCount] = useState(0);
+  const latestRef = useRef(0);
 
   const load = useCallback(async () => {
+    const requestId = latestRef.current + 1;
+    latestRef.current = requestId;
     onBusyChange?.(true);
     try {
       const snapshot = await activeGateway.snapshot();
+      if (requestId !== latestRef.current) return;
       setState({ kind: "ready", snapshot });
       onStatusChange?.(summarizeHealthBoardStatus(snapshot.tickers));
     } catch (error) {
+      if (requestId !== latestRef.current) return;
       const failure = describeMarketDataFailure(error);
       if (failure.code === "FORBIDDEN") {
         setState({ kind: "forbidden" });
-        onStatusChange?.("error");
+        onStatusChange?.("forbidden");
       } else {
         setState({ kind: "error", message: failure.message });
         onStatusChange?.("error");
       }
     } finally {
-      onBusyChange?.(false);
+      if (requestId === latestRef.current) {
+        onBusyChange?.(false);
+      }
     }
   }, [activeGateway, onBusyChange, onStatusChange]);
 
@@ -266,18 +273,13 @@ export const MarketHealthBoard = ({
     void refreshSignal;
     void retryCount;
     void load();
+    return () => {
+      latestRef.current += 1;
+    };
   }, [load, refreshSignal, retryCount]);
 
   if (state.kind === "forbidden") {
-    return (
-      <Card data-market-health-board="">
-        <CardContent className="py-6">
-          <p className="text-muted-foreground text-sm" role="alert">
-            Operator access is required to view market health data.
-          </p>
-        </CardContent>
-      </Card>
-    );
+    return <OperatorAccessRequired feature="market-context" />;
   }
   return (
     <Card data-market-health-board="">
@@ -320,7 +322,7 @@ export const MarketHealthBoard = ({
 
         {state.kind === "error" ? (
           <p className="text-destructive text-sm" role="alert">
-            Market health unavailable: {state.message}
+            Market health load failed: {state.message}
           </p>
         ) : null}
 
@@ -336,12 +338,12 @@ export const MarketHealthBoard = ({
                   </h3>
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
                     {items.map((ticker) => {
-                      const cardClass =
-                        "block min-h-11 min-w-11 rounded-lg border border-border bg-card p-3 transition-colors hover:border-primary/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+                      const baseClass =
+                        "block min-h-11 min-w-11 rounded-lg border border-border bg-card p-3";
                       if (ticker.href !== null) {
                         return (
                           <Link
-                            className={cardClass}
+                            className={`${baseClass} transition-colors hover:border-primary/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring`}
                             href={ticker.href}
                             key={ticker.symbol}
                             prefetch={false}
@@ -354,7 +356,7 @@ export const MarketHealthBoard = ({
                         );
                       }
                       return (
-                        <div className={cardClass} key={ticker.symbol}>
+                        <div className={baseClass} key={ticker.symbol}>
                           <TickerCardBody groupBadge={badge} ticker={ticker} />
                         </div>
                       );

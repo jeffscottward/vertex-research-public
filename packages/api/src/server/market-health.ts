@@ -15,7 +15,7 @@ import {
 import type { ApiContext } from "./context.ts";
 import type { DeployStatusConfig } from "./deploy-status.ts";
 import type { HistoryBarsRequest } from "./ibkr-history.ts";
-import { loadMergedBars } from "./merged-bars.ts";
+import { LIVE_HISTORY_TIMEOUT_MS, loadMergedBars } from "./merged-bars.ts";
 import { requireOperator } from "./operator-access.ts";
 import { fetchBoundedJson } from "./research-lenses.ts";
 
@@ -367,6 +367,7 @@ const fetchIbkrQuote = async (
     options: {
       ...(options.fetchImpl === undefined ? {} : { fetch: options.fetchImpl }),
       ...(options.now === undefined ? {} : { now: options.now }),
+      timeoutMs: LIVE_HISTORY_TIMEOUT_MS,
     },
     request,
     site: "market-health",
@@ -431,8 +432,8 @@ const fetchYahooQuote = async (
 
     const previousClose =
       positiveOrNull(meta?.previousClose) ??
-      positiveOrNull(meta?.chartPreviousClose) ??
       closes.at(-2) ??
+      positiveOrNull(meta?.chartPreviousClose) ??
       null;
     const asOf =
       typeof meta?.regularMarketTime === "number" &&

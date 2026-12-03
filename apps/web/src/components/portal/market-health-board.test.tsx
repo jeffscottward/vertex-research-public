@@ -159,7 +159,7 @@ describe("MarketHealthBoard", () => {
     expect(text).toContain("IBKR Delayed");
     expect(text).toContain("Yahoo Delayed");
     expect(text).toContain("IBKR Live");
-    expect(text).toContain("Unavailable");
+    expect(text).toContain("No quote");
 
     const links = Array.from(host.querySelectorAll("a"));
     expect(links.map((a) => a.getAttribute("href"))).toEqual([
@@ -172,18 +172,20 @@ describe("MarketHealthBoard", () => {
     expect(onBusyChange).toHaveBeenCalledWith(false);
   });
 
-  it("renders operator access notice on FORBIDDEN", async () => {
+  it("renders operator access notice and reports forbidden status on FORBIDDEN", async () => {
+    const onStatusChange = vi.fn();
     const gateway: MarketHealthGateway = {
       snapshot: vi.fn(async () => {
         throw { code: "FORBIDDEN", message: "Operator required" };
       }),
     };
 
-    const host = await mount(<MarketHealthBoard gateway={gateway} />);
-
-    expect(host.textContent).toContain(
-      "Operator access is required to view market health data."
+    const host = await mount(
+      <MarketHealthBoard gateway={gateway} onStatusChange={onStatusChange} />
     );
+
+    expect(host.textContent).toContain("Operator access required");
+    expect(onStatusChange).toHaveBeenCalledWith("forbidden");
   });
 
   it("renders error alert and retries on click", async () => {
@@ -195,7 +197,7 @@ describe("MarketHealthBoard", () => {
     const host = await mount(<MarketHealthBoard gateway={{ snapshot }} />);
 
     expect(host.textContent).toContain(
-      "Market health unavailable: Upstream timeout"
+      "Market health load failed: Upstream timeout"
     );
 
     const retry = host.querySelector("button");
