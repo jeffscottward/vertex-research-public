@@ -1108,6 +1108,8 @@ describe("DF-031 through DF-039 ordinary Postgres persistence", {
       "user.image",
       "session.ip_address",
       "session.user_agent",
+      "session.factor_verified_at",
+      "session.registration_allowed_until",
       "account.access_token",
       "account.refresh_token",
       "account.id_token",
