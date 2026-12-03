@@ -79,5 +79,11 @@ describe("runPasskeyHostCli", () => {
       await runPasskeyHostCli(["reset", "--email", "owner@example.test"])
     ).toBe(0);
     expect(finalizeMock).toHaveBeenCalledTimes(2);
+
+    vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    issueMock.mockRejectedValueOnce("non-error-failure");
+    expect(
+      await runPasskeyHostCli(["issue-code", "--email", "owner@example.test"])
+    ).toBe(1);
   });
 });

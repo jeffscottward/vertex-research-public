@@ -1955,3 +1955,40 @@ describe("development seed identity preparation", () => {
     return expect(state.preferences.size).toBe(0);
   });
 });
+
+describe("passkey second factor enforcement in requireSession and requireRole", () => {
+  it("marks factorRequired and rejects unverified admin in requireRole when secondFactor is enforced", async () => {
+    const auth = createAuth({
+      database: {} as never,
+      email: {} as never,
+      operatorEmails: ["op@example.test"],
+      scheduleBackgroundTask: () => undefined,
+      secondFactor: "enforced",
+      secret: "test-secret-with-at-least-thirty-two-characters",
+      signUp: "closed",
+    });
+    const baseSession = sessionValue("admin", "active");
+    const getSession = vi.fn().mockResolvedValueOnce(baseSession);
+    (auth as unknown as { api: { getSession: typeof getSession } }).api = {
+      getSession,
+    };
+    await expect(
+      requireRole(auth, new Headers(), "admin")
+    ).rejects.toMatchObject({
+      code: AUTHORIZATION_ERROR_CODES.SECOND_FACTOR_REQUIRED,
+      status: 403,
+    });
+
+    const verifiedSession = {
+      ...baseSession,
+      session: {
+        ...baseSession.session,
+        factorVerifiedAt: new Date(Date.now() - 5000),
+      },
+    };
+    getSession.mockResolvedValueOnce(verifiedSession);
+    const verified = await requireRole(auth, new Headers(), "admin");
+    expect(verified.factorRequired).toBe(true);
+    expect(verified.factor?.ageSeconds).toBeGreaterThanOrEqual(0);
+  });
+});
