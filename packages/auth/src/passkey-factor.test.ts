@@ -356,12 +356,15 @@ describe("createPasskeyFactorPlugin", () => {
     const afterHandler = afterRegister?.handler as (
       ctx: unknown
     ) => Promise<void>;
+    await afterHandler({ context: {} });
+    expect(updated).toHaveLength(0);
+
     getSessionMock.mockResolvedValueOnce(null);
-    await afterHandler(makeCtx());
+    await afterHandler({ context: { returned: { id: "pk1" } } });
     expect(updated).toHaveLength(0);
 
     getSessionMock.mockResolvedValueOnce(activeSession);
-    await afterHandler(makeCtx());
+    await afterHandler({ context: { returned: { id: "pk1" } } });
     expect(updated).toHaveLength(1);
     expect(inserted).toHaveLength(1);
   });

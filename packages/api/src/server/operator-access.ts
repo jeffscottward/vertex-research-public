@@ -187,6 +187,15 @@ export const requireOperator = api.middleware(
           !callerCanWrite &&
           isOperatorIdentity(loadedSession.user, context.agentViewerEmails);
         if (!(callerCanWrite || callerIsAgentViewer)) throw denied();
+        if (
+          loadedSession.factorRequired === true &&
+          loadedSession.factor === null
+        ) {
+          throw new ORPCError("SECOND_FACTOR_REQUIRED", {
+            message: "Passkey second factor required",
+            status: 403,
+          });
+        }
         principal = loadedSession.principal;
       }
     } catch (error) {

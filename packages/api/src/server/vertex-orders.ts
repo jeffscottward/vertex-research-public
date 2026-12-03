@@ -1,4 +1,8 @@
-import { FACTOR_FRESH_SECONDS } from "@darkfactory/auth/types";
+import {
+  AUTHORIZATION_ERROR_CODES,
+  AuthAuthorizationError,
+  FACTOR_FRESH_SECONDS,
+} from "@darkfactory/auth/types";
 import type { SemanticEvent } from "@darkfactory/observability/port";
 import { call, implement } from "@orpc/server";
 import { appContract } from "../contract.ts";
@@ -300,6 +304,7 @@ type Failures = Readonly<
     | "UPSTREAM_ERROR"
     | "AUDIT_UNAVAILABLE"
     | "FORBIDDEN"
+    | "SECOND_FACTOR_REQUIRED"
     | "STEP_UP_REQUIRED",
     (options?: { message?: string }) => Error
   >
@@ -414,10 +419,17 @@ const requireAudit = async (
 
 // Owner only: operator allow-list (requireOperator) AND the admin role. Agent keys never pass.
 const requireOwner = api.middleware(async ({ context, next, errors }) => {
+  const failures = errors as unknown as Failures;
   try {
     await context.requireRole("admin");
-  } catch {
-    throw (errors as unknown as Failures).FORBIDDEN({
+  } catch (error) {
+    if (
+      error instanceof AuthAuthorizationError &&
+      error.code === AUTHORIZATION_ERROR_CODES.SECOND_FACTOR_REQUIRED
+    ) {
+      throw failures.SECOND_FACTOR_REQUIRED();
+    }
+    throw failures.FORBIDDEN({
       message: "Owner (admin) access required",
     });
   }

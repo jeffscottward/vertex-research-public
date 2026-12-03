@@ -422,6 +422,8 @@ export const createPasskeyFactorPlugin = (
       after: [
         {
           handler: createAuthMiddleware(async (ctx) => {
+            const returned = (ctx.context as { returned?: unknown }).returned;
+            if (returned === undefined || returned instanceof APIError) return;
             const session = await getSessionFromCtx(ctx);
             if (!session) return;
             const now = nowFn();
