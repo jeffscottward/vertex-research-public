@@ -57,7 +57,7 @@ export const runPasskeyFactorCheck = async (
   } catch {
     return {
       code: "PASSKEY_CANCELLED",
-      message: "Passkey check cancelled or unavailable. Try again.",
+      message: "Passkey check cancelled. Try again.",
       ok: false,
     };
   }
