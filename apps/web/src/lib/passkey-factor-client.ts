@@ -1,0 +1,118 @@
+// What: Browser-side WebAuthn adapter wrapping @simplewebauthn/browser for passkey factor checks.
+// Used by: apps/web/src/components/portal/use-order-step-up.ts, apps/web/src/app/(auth)/sign-in/passkey/page.tsx.
+import {
+  type PublicKeyCredentialRequestOptionsJSON,
+  startAuthentication,
+} from "@simplewebauthn/browser";
+
+export type PasskeyFactorVerifyResult =
+  | Readonly<{ ok: true; verifiedAt: string }>
+  | Readonly<{ ok: false; code: string; message: string }>;
+
+export type RedeemEnrollmentCodeResult =
+  | Readonly<{ ok: true; registrationAllowedUntil: string }>
+  | Readonly<{ ok: false; code: string; message: string }>;
+
+const parseJsonSafe = async (
+  response: Response
+): Promise<Record<string, unknown>> => {
+  try {
+    const data: unknown = await response.json();
+    return typeof data === "object" && data !== null && !Array.isArray(data)
+      ? (data as Record<string, unknown>)
+      : {};
+  } catch {
+    return {};
+  }
+};
+
+export const runPasskeyFactorCheck = async (
+  fetchImpl: typeof fetch = fetch
+): Promise<PasskeyFactorVerifyResult> => {
+  const optionsResponse = await fetchImpl("/api/auth/passkey-factor/options", {
+    body: "{}",
+    credentials: "include",
+    headers: { "content-type": "application/json" },
+    method: "POST",
+  });
+
+  if (!optionsResponse.ok) {
+    const body = await parseJsonSafe(optionsResponse);
+    return {
+      code: typeof body["code"] === "string" ? body["code"] : "OPTIONS_FAILED",
+      message:
+        typeof body["message"] === "string"
+          ? body["message"]
+          : "Passkey check failed. Try again.",
+      ok: false,
+    };
+  }
+
+  const options =
+    (await optionsResponse.json()) as PublicKeyCredentialRequestOptionsJSON;
+
+  let assertion: Awaited<ReturnType<typeof startAuthentication>>;
+  try {
+    assertion = await startAuthentication({ optionsJSON: options });
+  } catch {
+    return {
+      code: "PASSKEY_CANCELLED",
+      message: "Passkey check cancelled or unavailable. Try again.",
+      ok: false,
+    };
+  }
+
+  const verifyResponse = await fetchImpl("/api/auth/passkey-factor/verify", {
+    body: JSON.stringify({ response: assertion }),
+    credentials: "include",
+    headers: { "content-type": "application/json" },
+    method: "POST",
+  });
+
+  const verifyBody = await parseJsonSafe(verifyResponse);
+  if (!verifyResponse.ok || typeof verifyBody["verifiedAt"] !== "string") {
+    return {
+      code:
+        typeof verifyBody["code"] === "string"
+          ? verifyBody["code"]
+          : "PASSKEY_CHECK_FAILED",
+      message:
+        typeof verifyBody["message"] === "string"
+          ? verifyBody["message"]
+          : "Passkey check failed. Try again.",
+      ok: false,
+    };
+  }
+
+  return { ok: true, verifiedAt: verifyBody["verifiedAt"] };
+};
+
+export const redeemPasskeyEnrollmentCode = async (
+  code: string,
+  fetchImpl: typeof fetch = fetch
+): Promise<RedeemEnrollmentCodeResult> => {
+  const response = await fetchImpl("/api/auth/passkey-factor/redeem-code", {
+    body: JSON.stringify({ code }),
+    credentials: "include",
+    headers: { "content-type": "application/json" },
+    method: "POST",
+  });
+  const body = await parseJsonSafe(response);
+  if (!response.ok || typeof body["registrationAllowedUntil"] !== "string") {
+    return {
+      code:
+        typeof body["code"] === "string"
+          ? body["code"]
+          : "ENROLLMENT_CODE_INVALID",
+      message:
+        typeof body["message"] === "string"
+          ? body["message"]
+          : "Enrollment code is invalid or expired.",
+      ok: false,
+    };
+  }
+  return {
+    ok: true,
+    registrationAllowedUntil: body["registrationAllowedUntil"],
+  };
+};
