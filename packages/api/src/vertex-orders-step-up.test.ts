@@ -86,4 +86,48 @@ describe("vertex-orders confirm token sessionId and Postgres nonce repository", 
       status: 403,
     });
   });
+
+  it("rejects unverified factorRequired sessions in requireOperator", async () => {
+    const now = new Date();
+    await expect(
+      call(
+        appRouter.agentApiKeys.list,
+        {},
+        {
+          context: {
+            operatorEmails: ["owner@example.test"],
+            requestId: "req-step-up-2",
+            requireSession: async () => ({
+              factor: null,
+              factorRequired: true,
+              principal: { role: "admin", status: "active", userId: "u1" },
+              session: {
+                createdAt: now,
+                expiresAt: new Date(now.getTime() + 60_000),
+                id: "s1",
+                ipAddress: null,
+                updatedAt: now,
+                userAgent: null,
+                userId: "u1",
+              },
+              user: {
+                createdAt: now,
+                email: "owner@example.test",
+                emailVerified: true,
+                id: "u1",
+                image: null,
+                name: "Owner",
+                role: "admin",
+                status: "active",
+                updatedAt: now,
+              },
+            }),
+          } as never,
+        }
+      )
+    ).rejects.toMatchObject({
+      code: "SECOND_FACTOR_REQUIRED",
+      status: 403,
+    });
+  });
 });

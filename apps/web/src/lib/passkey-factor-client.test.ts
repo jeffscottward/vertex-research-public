@@ -142,5 +142,25 @@ describe("passkey-factor-client", () => {
       message: "Failed",
       ok: false,
     });
+
+    const fetchOptionsNonJson = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response("err", { status: 403 }));
+    expect(await registerPasskey(undefined, fetchOptionsNonJson)).toEqual({
+      code: "PASSKEY_REGISTRATION_NOT_ALLOWED",
+      message: "Passkey registration is not allowed.",
+      ok: false,
+    });
+
+    startRegMock.mockResolvedValueOnce({ id: "pk-bad-2" });
+    const fetchVerifyNonJson = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(jsonResponse({ challenge: "reg-4" }))
+      .mockResolvedValueOnce(new Response("err", { status: 500 }));
+    expect(await registerPasskey("My Key", fetchVerifyNonJson)).toEqual({
+      code: "PASSKEY_REGISTRATION_FAILED",
+      message: "Passkey registration failed. Try again.",
+      ok: false,
+    });
   });
 });
