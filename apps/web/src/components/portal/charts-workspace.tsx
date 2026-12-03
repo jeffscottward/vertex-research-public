@@ -274,9 +274,9 @@ const pushChartUrl = (
   if (secType !== "STK" && secType !== "CONTFUT") return;
   const { pathname, search } = window.location;
   const params = new URLSearchParams(withSymbolParam(search, symbol));
-  if (secType === "CONTFUT") {
+  if (secType === "CONTFUT" && exchange !== undefined) {
     params.set("secType", "CONTFUT");
-    params.set("exchange", exchange ?? "CME");
+    params.set("exchange", exchange);
   } else {
     params.delete("secType");
     params.delete("exchange");

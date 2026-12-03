@@ -241,6 +241,86 @@ describe("marketHealth service", () => {
     expect(closesOnly?.lastPrice).toBe(106.2);
     expect(closesOnly?.previousClose).toBe(105.5);
     expect(closesOnly?.asOf).toBeNull();
+
+    const chartPrevFallback = await provider.fetchQuote(dxy, {
+      config: null,
+      fetchImpl: vi.fn(async () =>
+        jsonResponse({
+          chart: {
+            result: [
+              {
+                indicators: { quote: [{ close: [] }] },
+                meta: {
+                  chartPreviousClose: 104.5,
+                  regularMarketPrice: 105.0,
+                  regularMarketTime: 1_764_777_600,
+                },
+              },
+            ],
+          },
+        })
+      ),
+      now: () => FIXED_NOW,
+    });
+    expect(chartPrevFallback?.lastPrice).toBe(105.0);
+    expect(chartPrevFallback?.previousClose).toBe(104.5);
+    expect(chartPrevFallback?.sparkline).toEqual([105.0]);
+
+    const closesOverChartPrev = await provider.fetchQuote(dxy, {
+      config: null,
+      fetchImpl: vi.fn(async () =>
+        jsonResponse({
+          chart: {
+            result: [
+              {
+                indicators: { quote: [{ close: [104.0, 105.2, 106.0] }] },
+                meta: {
+                  chartPreviousClose: 101.0,
+                  regularMarketPrice: 106.0,
+                  regularMarketTime: 1_764_777_600,
+                },
+              },
+            ],
+          },
+        })
+      ),
+      now: () => FIXED_NOW,
+    });
+
+    const metaPrevNoIndicators = await provider.fetchQuote(dxy, {
+      config: null,
+      fetchImpl: vi.fn(async () =>
+        jsonResponse({
+          chart: {
+            result: [
+              {
+                meta: {
+                  previousClose: 100,
+                  regularMarketPrice: 101,
+                },
+              },
+            ],
+          },
+        })
+      ),
+      now: () => FIXED_NOW,
+    });
+    expect(metaPrevNoIndicators?.previousClose).toBe(100);
+    expect(metaPrevNoIndicators?.sparkline).toEqual([101]);
+
+    const noPrevClose = await provider.fetchQuote(dxy, {
+      config: null,
+      fetchImpl: vi.fn(async () =>
+        jsonResponse({
+          chart: {
+            result: [{ meta: { regularMarketPrice: 101 } }],
+          },
+        })
+      ),
+      now: () => FIXED_NOW,
+    });
+    expect(noPrevClose?.previousClose).toBeNull();
+    expect(closesOverChartPrev?.previousClose).toBe(105.2);
   });
 
   it("caches snapshots within TTL and supports custom provider", async () => {

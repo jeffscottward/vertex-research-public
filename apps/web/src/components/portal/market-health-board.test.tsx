@@ -209,4 +209,45 @@ describe("MarketHealthBoard", () => {
     expect(host.textContent).toContain("6,042.50");
     expect(snapshot).toHaveBeenCalledTimes(2);
   });
+
+  it("ignores late resolved or rejected snapshots after unmount", async () => {
+    let resolveFirst: ((value: MarketHealthSnapshotOutput) => void) | undefined;
+    const firstPromise = new Promise<MarketHealthSnapshotOutput>((resolve) => {
+      resolveFirst = resolve;
+    });
+    const onStatusChange = vi.fn();
+    const onBusyChange = vi.fn();
+    await mount(
+      <MarketHealthBoard
+        gateway={{ snapshot: () => firstPromise }}
+        onBusyChange={onBusyChange}
+        onStatusChange={onStatusChange}
+      />
+    );
+    for (const root of roots.splice(0)) await act(async () => root.unmount());
+    await act(async () => {
+      resolveFirst?.(SAMPLE_SNAPSHOT);
+      await firstPromise;
+    });
+    expect(onStatusChange).not.toHaveBeenCalled();
+
+    let rejectSecond: ((reason?: unknown) => void) | undefined;
+    const secondPromise = new Promise<MarketHealthSnapshotOutput>(
+      (_, reject) => {
+        rejectSecond = reject;
+      }
+    );
+    await mount(
+      <MarketHealthBoard
+        gateway={{ snapshot: () => secondPromise }}
+        onStatusChange={onStatusChange}
+      />
+    );
+    for (const root of roots.splice(0)) await act(async () => root.unmount());
+    await act(async () => {
+      rejectSecond?.(new Error("late failure"));
+      await secondPromise.catch(() => undefined);
+    });
+    expect(onStatusChange).not.toHaveBeenCalled();
+  });
 });

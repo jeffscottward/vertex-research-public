@@ -213,8 +213,8 @@ export type MarketHealthQuoteSample = Readonly<{
 
 export type MarketHealthProviderOptions = Readonly<{
   config: DeployStatusConfig | null;
-  fetchImpl?: typeof fetch;
-  now?: () => Date;
+  fetchImpl: typeof fetch;
+  now: () => Date;
 }>;
 
 export interface MarketHealthQuoteProvider {
@@ -352,39 +352,37 @@ const fetchIbkrQuote = async (
   };
   const merged = await loadMergedBars<IbkrBarRow>({
     config: options.config,
-    fromIbkr: (bar) => {
-      const close = positiveOrNull(bar.c);
-      if (close === null) return null;
-      return {
-        close,
-        high: bar.h,
-        low: bar.l,
-        timeIso: new Date(bar.t * 1000).toISOString(),
-      };
-    },
+    fromIbkr: (bar) => ({
+      close: bar.c,
+      high: bar.h,
+      low: bar.l,
+      timeIso: new Date(bar.t * 1000).toISOString(),
+    }),
     ibkrOnly: true,
     keyOf: (row) => row.timeIso,
     options: {
-      ...(options.fetchImpl === undefined ? {} : { fetch: options.fetchImpl }),
-      ...(options.now === undefined ? {} : { now: options.now }),
+      fetch: options.fetchImpl,
+      now: options.now,
       timeoutMs: LIVE_HISTORY_TIMEOUT_MS,
     },
     request,
     site: "market-health",
-    yahoo: async () => [],
+    yahoo: Promise.resolve.bind(
+      Promise,
+      [] as readonly IbkrBarRow[]
+    ) as () => Promise<readonly IbkrBarRow[]>,
   });
 
   const latest = merged.bars.at(-1);
-  if (latest === undefined) return null;
+  if (latest === undefined || merged.history === null) return null;
   const prior = merged.bars.at(-2);
-  const asOf = merged.history?.fetchedAt ?? latest.timeIso;
 
   return {
-    asOf,
+    asOf: merged.history.fetchedAt,
     dayHigh: positiveOrNull(latest.high),
     dayLow: positiveOrNull(latest.low),
     lastPrice: latest.close,
-    note: merged.history?.stale
+    note: merged.history.stale
       ? "IBKR history cache is stale"
       : "IBKR historical bars (delayed)",
     previousClose: prior === undefined ? null : prior.close,
@@ -410,9 +408,7 @@ const fetchYahooQuote = async (
         url,
       },
       {
-        ...(options.fetchImpl === undefined
-          ? {}
-          : { fetch: options.fetchImpl }),
+        fetch: options.fetchImpl,
         timeoutMs: YAHOO_TIMEOUT_MS,
       }
     );
@@ -502,9 +498,7 @@ export const loadMarketHealthSnapshot = async (
   const provider = options.provider ?? createDefaultMarketHealthProvider();
   const providerOptions: MarketHealthProviderOptions = {
     config: options.config ?? null,
-    ...(options.fetchImpl === undefined
-      ? {}
-      : { fetchImpl: options.fetchImpl }),
+    fetchImpl: options.fetchImpl ?? fetch,
     now: nowFn,
   };
 
