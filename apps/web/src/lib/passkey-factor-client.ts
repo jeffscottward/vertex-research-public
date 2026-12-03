@@ -1,8 +1,10 @@
 // What: Browser-side WebAuthn adapter wrapping @simplewebauthn/browser for passkey factor checks.
 // Used by: apps/web/src/components/portal/use-order-step-up.ts, apps/web/src/app/(auth)/sign-in/passkey/page.tsx.
 import {
+  type PublicKeyCredentialCreationOptionsJSON,
   type PublicKeyCredentialRequestOptionsJSON,
   startAuthentication,
+  startRegistration,
 } from "@simplewebauthn/browser";
 
 export type PasskeyFactorVerifyResult =
@@ -13,6 +15,9 @@ export type RedeemEnrollmentCodeResult =
   | Readonly<{ ok: true; registrationAllowedUntil: string }>
   | Readonly<{ ok: false; code: string; message: string }>;
 
+export type RegisterPasskeyResult =
+  | Readonly<{ ok: true }>
+  | Readonly<{ ok: false; code: string; message: string }>;
 const parseJsonSafe = async (
   response: Response
 ): Promise<Record<string, unknown>> => {
@@ -115,4 +120,65 @@ export const redeemPasskeyEnrollmentCode = async (
     ok: true,
     registrationAllowedUntil: body["registrationAllowedUntil"],
   };
+};
+
+export const registerPasskey = async (
+  name?: string,
+  fetchImpl: typeof fetch = fetch
+): Promise<RegisterPasskeyResult> => {
+  const query = name ? `?name=${encodeURIComponent(name)}` : "";
+  const optionsResponse = await fetchImpl(
+    `/api/auth/passkey/generate-register-options${query}`,
+    { credentials: "include", method: "GET" }
+  );
+  if (!optionsResponse.ok) {
+    const body = await parseJsonSafe(optionsResponse);
+    return {
+      code:
+        typeof body["code"] === "string"
+          ? body["code"]
+          : "PASSKEY_REGISTRATION_NOT_ALLOWED",
+      message:
+        typeof body["message"] === "string"
+          ? body["message"]
+          : "Passkey registration is not allowed.",
+      ok: false,
+    };
+  }
+  const options =
+    (await optionsResponse.json()) as PublicKeyCredentialCreationOptionsJSON;
+  let attestation: Awaited<ReturnType<typeof startRegistration>>;
+  try {
+    attestation = await startRegistration({ optionsJSON: options });
+  } catch {
+    return {
+      code: "PASSKEY_CANCELLED",
+      message: "Passkey registration cancelled. Try again.",
+      ok: false,
+    };
+  }
+  const verifyResponse = await fetchImpl(
+    "/api/auth/passkey/verify-registration",
+    {
+      body: JSON.stringify({ name, response: attestation }),
+      credentials: "include",
+      headers: { "content-type": "application/json" },
+      method: "POST",
+    }
+  );
+  if (!verifyResponse.ok) {
+    const body = await parseJsonSafe(verifyResponse);
+    return {
+      code:
+        typeof body["code"] === "string"
+          ? body["code"]
+          : "PASSKEY_REGISTRATION_FAILED",
+      message:
+        typeof body["message"] === "string"
+          ? body["message"]
+          : "Passkey registration failed. Try again.",
+      ok: false,
+    };
+  }
+  return { ok: true };
 };

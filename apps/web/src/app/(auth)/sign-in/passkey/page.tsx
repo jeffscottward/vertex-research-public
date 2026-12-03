@@ -1,8 +1,9 @@
 "use client";
 
-import { type FormEvent, useState } from "react";
+import { type SubmitEvent, useState } from "react";
 import {
   redeemPasskeyEnrollmentCode,
+  registerPasskey,
   runPasskeyFactorCheck,
 } from "../../../../lib/passkey-factor-client.ts";
 
@@ -29,21 +30,32 @@ export default function SignInPasskeyPage() {
     }
   };
 
-  const handleRedeem = async (event: FormEvent<HTMLFormElement>) => {
+  const handleRedeem = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
     setBusy(true);
     setErrorMessage(null);
     setStatusMessage(null);
     try {
-      const result = await redeemPasskeyEnrollmentCode(code);
-      if (!result.ok) {
-        setErrorMessage(result.message);
+      const redeemed = await redeemPasskeyEnrollmentCode(code);
+      if (!redeemed.ok) {
+        setErrorMessage(redeemed.message);
         return;
       }
-      setStatusMessage(
-        "Enrollment window active for 10 minutes. Register your passkey now."
-      );
       setCode("");
+      const registered = await registerPasskey("Vertex passkey");
+      if (!registered.ok) {
+        setErrorMessage(registered.message);
+        return;
+      }
+      const verified = await runPasskeyFactorCheck();
+      if (!verified.ok) {
+        setStatusMessage(
+          "Passkey registered. Click Verify with passkey to continue."
+        );
+        return;
+      }
+      setStatusMessage("Passkey registered and verified. Redirecting...");
+      window.location.assign("/dashboard");
     } finally {
       setBusy(false);
     }

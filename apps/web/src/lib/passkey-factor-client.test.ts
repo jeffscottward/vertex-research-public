@@ -1,13 +1,16 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   redeemPasskeyEnrollmentCode,
+  registerPasskey,
   runPasskeyFactorCheck,
 } from "./passkey-factor-client.ts";
 
 const startAuthMock = vi.fn();
+const startRegMock = vi.fn();
 
 vi.mock("@simplewebauthn/browser", () => ({
   startAuthentication: (...args: unknown[]) => startAuthMock(...args),
+  startRegistration: (...args: unknown[]) => startRegMock(...args),
 }));
 
 const jsonResponse = (body: unknown, status = 200): Response =>
@@ -93,6 +96,50 @@ describe("passkey-factor-client", () => {
     ).toEqual({
       code: "ENROLLMENT_CODE_INVALID",
       message: "Bad code",
+      ok: false,
+    });
+  });
+
+  it("registers a passkey and handles options, cancel, and verify errors", async () => {
+    startRegMock.mockResolvedValueOnce({ id: "pk-new" });
+    const fetchOk = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(jsonResponse({ challenge: "reg-1" }))
+      .mockResolvedValueOnce(jsonResponse({ id: "pk-new" }));
+    expect(await registerPasskey("My Key", fetchOk)).toEqual({ ok: true });
+
+    const fetchForbidden = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        jsonResponse(
+          { code: "PASSKEY_REGISTRATION_NOT_ALLOWED", message: "No window" },
+          403
+        )
+      );
+    expect(await registerPasskey(undefined, fetchForbidden)).toEqual({
+      code: "PASSKEY_REGISTRATION_NOT_ALLOWED",
+      message: "No window",
+      ok: false,
+    });
+
+    startRegMock.mockRejectedValueOnce(new Error("AbortError"));
+    const fetchCancel = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(jsonResponse({ challenge: "reg-2" }));
+    const cancelRes = await registerPasskey("My Key", fetchCancel);
+    expect(cancelRes.ok).toBe(false);
+    if (!cancelRes.ok) expect(cancelRes.code).toBe("PASSKEY_CANCELLED");
+
+    startRegMock.mockResolvedValueOnce({ id: "pk-bad" });
+    const fetchVerifyFail = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(jsonResponse({ challenge: "reg-3" }))
+      .mockResolvedValueOnce(
+        jsonResponse({ code: "BAD", message: "Failed" }, 400)
+      );
+    expect(await registerPasskey("My Key", fetchVerifyFail)).toEqual({
+      code: "BAD",
+      message: "Failed",
       ok: false,
     });
   });

@@ -1,6 +1,7 @@
 "use client";
 
-import { createApiClient, type ApiClient } from "@darkfactory/api";
+import { type ApiClient, createApiClient } from "@darkfactory/api";
+import { runWithOrderStepUp } from "./use-order-step-up.ts";
 
 // Owner order screen calls (vertexOrders.*). Every submit/cancel needs the confirm token from the
 // matching preview call; the server refuses anything else.
@@ -21,13 +22,15 @@ export const createBrowserVertexOrdersGateway = (): VertexOrdersGateway => {
     return client.vertexOrders;
   };
   return Object.freeze({
-    status: (input, options) => orders().status(input, options),
-    preview: (input) => orders().preview(input),
-    submit: (input) => orders().submit(input),
-    comboPreview: (input) => orders().comboPreview(input),
-    comboSubmit: (input) => orders().comboSubmit(input),
     cancelPreview: (input) => orders().cancelPreview(input),
-    cancelSubmit: (input) => orders().cancelSubmit(input),
+    cancelSubmit: (input) =>
+      runWithOrderStepUp(() => orders().cancelSubmit(input)),
+    comboPreview: (input) => orders().comboPreview(input),
+    comboSubmit: (input) =>
+      runWithOrderStepUp(() => orders().comboSubmit(input)),
+    preview: (input) => orders().preview(input),
+    status: (input, options) => orders().status(input, options),
+    submit: (input) => runWithOrderStepUp(() => orders().submit(input)),
   });
 };
 
