@@ -29,6 +29,7 @@ import {
 } from "@darkfactory/api/server";
 import {
   createAgentApiKeyService,
+  createAtomicAuthRateLimitStorage,
   requireRole,
   requireSession,
 } from "@darkfactory/auth/server";
@@ -378,6 +379,8 @@ const vertexContextDependencies = (
       bridgeToken: env.VERTEX_ORDER_BRIDGE_TOKEN ?? null,
       bridgeUrl: env.VERTEX_ORDER_BRIDGE_URL ?? null,
       confirmSecret: `vertex-orders-confirm:${env.BETTER_AUTH_SECRET}`,
+      consumeRateLimit: (key, rule) =>
+        createAtomicAuthRateLimitStorage(scope.db).consume(key, rule),
       enabled: env.VERTEX_ORDERS_ENABLED,
       secondFactorEnforced: env.AUTH_SECOND_FACTOR === "enforced",
       submission: env.VERTEX_ORDER_SUBMISSION,

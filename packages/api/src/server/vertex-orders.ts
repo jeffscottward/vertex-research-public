@@ -721,18 +721,26 @@ const status = api.vertexOrders.status
     };
   });
 
-const rateCheck = (
+const rateCheck = async (
   context: ApiContext,
   failures: Failures,
   kind: keyof typeof RATE_LIMITS
-): void => {
-  if (
-    !allow(
-      `${userOf(context)}:${kind}`,
-      RATE_LIMITS[kind],
-      deps().now().getTime()
-    )
-  )
+): Promise<void> => {
+  const consume = context.vertexOrders?.consumeRateLimit;
+  const allowed =
+    consume === undefined
+      ? allow(
+          `${userOf(context)}:${kind}`,
+          RATE_LIMITS[kind],
+          deps().now().getTime()
+        )
+      : (
+          await consume(`vertex-orders:${userOf(context)}:${kind}`, {
+            max: RATE_LIMITS[kind],
+            window: 60,
+          })
+        ).allowed;
+  if (!allowed)
     throw failures.RATE_LIMITED({
       message: `Too many order requests: at most ${RATE_LIMITS[kind]} per minute`,
     });
@@ -743,7 +751,7 @@ const preview = api.vertexOrders.preview
   .use(requireOwner)
   .handler(async ({ context, input, errors }) => {
     const failures = errors as unknown as Failures;
-    rateCheck(context, failures, "preview");
+    await rateCheck(context, failures, "preview");
     const config = configOf(context, failures);
     const gateway = selectOrderGateway(config);
     const account = await guarded(failures, gateway.account);
@@ -801,7 +809,7 @@ const submit = api.vertexOrders.submit
   .use(onePlacementAtATime)
   .handler(async ({ context, input, errors }) => {
     const failures = errors as unknown as Failures;
-    rateCheck(context, failures, "submit");
+    await rateCheck(context, failures, "submit");
     const config = configOf(context, failures);
     const now = deps().now();
     const label = contractLabel(input.order);
@@ -918,7 +926,7 @@ const comboPreview = api.vertexOrders.comboPreview
   .use(requireOwner)
   .handler(async ({ context, input, errors }) => {
     const failures = errors as unknown as Failures;
-    rateCheck(context, failures, "preview");
+    await rateCheck(context, failures, "preview");
     const config = configOf(context, failures);
     const gateway = selectOrderGateway(config);
     const { goLiveDraftId, ...order } = input;
@@ -998,7 +1006,7 @@ const comboSubmit = api.vertexOrders.comboSubmit
   .use(onePlacementAtATime)
   .handler(async ({ context, input, errors }) => {
     const failures = errors as unknown as Failures;
-    rateCheck(context, failures, "submit");
+    await rateCheck(context, failures, "submit");
     const config = configOf(context, failures);
     const now = deps().now();
     const order = input.order;
@@ -1177,7 +1185,7 @@ const cancelPreview = api.vertexOrders.cancelPreview
   .use(requireOwner)
   .handler(async ({ context, input, errors }) => {
     const failures = errors as unknown as Failures;
-    rateCheck(context, failures, "preview");
+    await rateCheck(context, failures, "preview");
     const config = configOf(context, failures);
     const gateway = selectOrderGateway(config);
     const account = await guarded(failures, gateway.account);
@@ -1215,7 +1223,7 @@ const cancelSubmit = api.vertexOrders.cancelSubmit
   .use(requireOwner)
   .handler(async ({ context, input, errors }) => {
     const failures = errors as unknown as Failures;
-    rateCheck(context, failures, "submit");
+    await rateCheck(context, failures, "submit");
     const config = configOf(context, failures);
     const claims = await verifyStepUpAndConsumeToken(
       context,

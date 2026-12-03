@@ -22,4 +22,8 @@ export type VertexOrdersConfig = Readonly<{
   bridgeToken?: string | null;
   confirmSecret: string;
   secondFactorEnforced?: boolean;
+  consumeRateLimit?: (
+    key: string,
+    rule: Readonly<{ window: number; max: number }>
+  ) => Promise<Readonly<{ allowed: boolean }>>;
 }>;
