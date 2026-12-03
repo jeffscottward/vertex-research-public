@@ -226,6 +226,9 @@ export const e2eEnvironment = (
       APP_ENV: "test",
       APP_NAME: "DarkFactory",
       APP_URL: appUrl,
+      // Local Playwright E2E exercises password sign-in and sign-up flows without a WebAuthn authenticator.
+      AUTH_SECOND_FACTOR: "optional",
+      AUTH_SIGN_UP: "open",
       BETTER_AUTH_SECRET: authSecret,
       BETTER_AUTH_URL: appUrl,
       // The build's .dev.vars is removed, so wrangler takes bindings from this env.
