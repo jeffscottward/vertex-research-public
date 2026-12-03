@@ -144,7 +144,8 @@
     "research:nautilus-parity": "bun scripts/research-nautilus-parity.ts",
     "academy:sources": "bun scripts/academy/build-sources.ts",
     "academy:lessons": "bun scripts/academy/build-lesson-index.ts",
-    "academy:lessons:check": "bun scripts/academy/build-lesson-index.ts --check"
+    "academy:lessons:check": "bun scripts/academy/build-lesson-index.ts --check",
+    "vertex:passkey:host": "bun scripts/vertex-passkey-host.ts"
   },
   "devDependencies": {
     "@axe-core/playwright": "catalog:",

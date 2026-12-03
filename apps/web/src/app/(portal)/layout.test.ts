@@ -178,7 +178,7 @@ describe("PortalLayout", () => {
     return expect(results).toEqual([true, false, undefined]);
   });
 
-  return it.each([
+  it.each([
     ["member", false, true, MEMBER_PORTAL_ROUTE_PATHS],
     ["admin", true, true, ADMIN_PORTAL_ROUTE_PATHS],
     [
@@ -195,13 +195,13 @@ describe("PortalLayout", () => {
     async (role, isAdmin, isOperator, availableRoutes) => {
       mocks.getRequestPortalSession.mockResolvedValueOnce({
         expiresAt: new Date("2030-01-01T00:00:00.000Z"),
+        factorVerifiedAt: new Date("2026-12-03T12:00:00.000Z"),
         isOperator,
         name: "Example User",
         role,
         status: "active",
         userId: "user-1",
       });
-
       const result = await PortalLayout({ children: "protected" });
 
       expect(result.type).toBe("portal-shell");
@@ -211,8 +211,102 @@ describe("PortalLayout", () => {
       return expect(result.props.availableRoutes).toEqual(availableRoutes);
     }
   );
-});
 
+  it("redirects unverified admin/operator sessions to /sign-in/passkey unless AUTH_SECOND_FACTOR is off", async () => {
+    const prev = process.env["AUTH_SECOND_FACTOR"];
+    delete process.env["AUTH_SECOND_FACTOR"];
+    try {
+      // Default (unset) is enforced: unverified admin (undefined or null) redirects.
+      mocks.getRequestPortalSession.mockResolvedValueOnce({
+        expiresAt: new Date("2030-01-01T00:00:00.000Z"),
+        isOperator: true,
+        name: "Owner",
+        role: "admin",
+        status: "active",
+        userId: "owner-1",
+      });
+      await expect(PortalLayout({ children: "protected" })).rejects.toThrow(
+        "REDIRECT:/sign-in/passkey"
+      );
+      mocks.getRequestPortalSession.mockResolvedValueOnce({
+        expiresAt: new Date("2030-01-01T00:00:00.000Z"),
+        factorVerifiedAt: null,
+        isOperator: true,
+        name: "Owner",
+        role: "admin",
+        status: "active",
+        userId: "owner-1",
+      });
+      await expect(PortalLayout({ children: "protected" })).rejects.toThrow(
+        "REDIRECT:/sign-in/passkey"
+      );
+      mocks.getRequestPortalSession.mockResolvedValueOnce({
+        expiresAt: new Date("2030-01-01T00:00:00.000Z"),
+        factorVerifiedAt: new Date("2026-12-03T12:00:00.000Z"),
+        isOperator: true,
+        name: "Owner",
+        role: "admin",
+        status: "active",
+        userId: "owner-1",
+      });
+      const ok = await PortalLayout({ children: "protected" });
+      expect(ok.type).toBe("portal-shell");
+      mocks.getRequestPortalSession.mockResolvedValueOnce({
+        expiresAt: new Date("2030-01-01T00:00:00.000Z"),
+        isOperator: true,
+        name: "Operator",
+        role: "member",
+        status: "active",
+        userId: "op-1",
+      });
+      await expect(PortalLayout({ children: "protected" })).rejects.toThrow(
+        "REDIRECT:/sign-in/passkey"
+      );
+      mocks.getRequestPortalSession.mockResolvedValueOnce({
+        expiresAt: new Date("2030-01-01T00:00:00.000Z"),
+        isOperator: false,
+        name: "Member",
+        role: "member",
+        status: "active",
+        userId: "member-1",
+      });
+      const memberOk = await PortalLayout({ children: "protected" });
+      expect(memberOk.type).toBe("portal-shell");
+
+      // Non-admin read-only agent viewer is exempt from passkey redirect.
+      mocks.getRequestPortalSession.mockResolvedValueOnce({
+        expiresAt: new Date("2030-01-01T00:00:00.000Z"),
+        isAgentViewer: true,
+        isOperator: true,
+        name: "Viewer",
+        role: "member",
+        status: "active",
+        userId: "viewer-1",
+      });
+      const viewerOk = await PortalLayout({ children: "protected" });
+      expect(viewerOk.type).toBe("portal-shell");
+
+      // Explicit AUTH_SECOND_FACTOR="off" allows unverified admin through.
+      process.env["AUTH_SECOND_FACTOR"] = "off";
+      mocks.getRequestPortalSession.mockResolvedValueOnce({
+        expiresAt: new Date("2030-01-01T00:00:00.000Z"),
+        isOperator: true,
+        name: "Owner",
+        role: "admin",
+        status: "active",
+        userId: "owner-1",
+      });
+      const offOk = await PortalLayout({ children: "protected" });
+      expect(offOk.type).toBe("portal-shell");
+    } finally {
+      if (prev === undefined) {
+        delete process.env["AUTH_SECOND_FACTOR"];
+      } else {
+        process.env["AUTH_SECOND_FACTOR"] = prev;
+      }
+    }
+  });
+});
 describe("operator route filter", () =>
   it("removes operator-only pages for non-operators and keeps them for operators", () => {
     expect(portalRoutePathsFor({ isAdmin: false, isOperator: true })).toBe(
@@ -316,6 +410,7 @@ describe("portal route manifests", () =>
 
 const activeSession = (role: "admin" | "member") => ({
   expiresAt: new Date("2030-01-01T00:00:00.000Z"),
+  factorVerifiedAt: new Date("2026-12-03T12:00:00.000Z"),
   isOperator: true,
   name: "Example User",
   role,

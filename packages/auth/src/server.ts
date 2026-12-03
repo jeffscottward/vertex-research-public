@@ -3,6 +3,7 @@
 // See: docs/debugging.md#symptom--where-to-look (Auth cookie missing); packages/auth/src/db.ts.
 import { apiKey } from "@better-auth/api-key";
 import { drizzleAdapter } from "@better-auth/drizzle-adapter";
+import { passkey } from "@better-auth/passkey";
 // biome-ignore lint/performance/noNamespaceImport: Drizzle consumes the complete schema module object as its relational schema.
 import * as databaseSchema from "@darkfactory/db/schema";
 import {
@@ -36,9 +37,17 @@ import { hashPassword, verifyPassword } from "better-auth/crypto";
 import { haveIBeenPwned } from "better-auth/plugins/haveibeenpwned";
 import { eq } from "drizzle-orm";
 
+import { createPasskeyFactorPlugin } from "./passkey-factor.ts";
 import { createAtomicAuthRateLimitStorage } from "./rate-limit-storage.ts";
 import { canonicalRequestPath } from "./request-path.ts";
 
+export {
+  generateEnrollmentCode,
+  hashCredentialId,
+  hashEnrollmentCode,
+  issueEnrollmentCode,
+  resetSecondFactor,
+} from "./passkey-enrollment.ts";
 export { createAtomicAuthRateLimitStorage } from "./rate-limit-storage.ts";
 export { canonicalRequestPath } from "./request-path.ts";
 
@@ -48,16 +57,19 @@ import {
   AGENT_API_KEY_PERMISSIONS,
   AGENT_API_KEY_PREFIX,
   AGENT_API_KEY_READ_PERMISSIONS,
-  AUTH_BASE_URL,
-  AUTHORIZATION_ERROR_CODES,
   type AgentApiKeyAccess,
   type AgentApiKeyPrincipal,
   AgentApiKeyRateLimitedError,
   type AgentApiKeyRecord,
   type AgentApiKeyService,
+  AUTH_BASE_URL,
+  AUTHORIZATION_ERROR_CODES,
   AuthAuthorizationError,
+  type AuthSecondFactorMode,
+  type AuthSignUpMode,
   agentApiKeyAccessFrom,
   type SafeAuthSession,
+  SESSION_LIFETIME_SECONDS,
 } from "./types.ts";
 
 const DEFAULT_RESET_PASSWORD_EXPIRES_IN_SECONDS = 60 * 60;
@@ -67,23 +79,23 @@ const MAX_VERIFICATION_EMAIL_EXPIRES_IN_SECONDS = 24 * 60 * 60;
 const DEFAULT_VERIFICATION_RATE_LIMIT_MAX = 5;
 const DEFAULT_SIGN_IN_RATE_LIMIT_MAX = 10;
 // Per-client sign-up limit: each accepted sign-up sends one verification email.
-const SIGN_UP_RATE_LIMIT = { window: 60 * 60, max: 5 } as const;
+const SIGN_UP_RATE_LIMIT = { max: 5, window: 60 * 60 } as const;
 // Per-account sign-in limit: a per-IP limit alone does not stop credential
 // stuffing that rotates client addresses against one account. A successful
 // sign-in clears it, so only attempts since the last success count.
-const ACCOUNT_SIGN_IN_RATE_LIMIT = { window: 15 * 60, max: 10 } as const;
+const ACCOUNT_SIGN_IN_RATE_LIMIT = { max: 10, window: 15 * 60 } as const;
 // Per-recipient mail limit (email pumping). Verification and reset mail use
 // separate buckets, so reset requests cannot use up verification mail.
-const RECIPIENT_EMAIL_RATE_LIMIT = { window: 60 * 60, max: 5 } as const;
+const RECIPIENT_EMAIL_RATE_LIMIT = { max: 5, window: 60 * 60 } as const;
 const SAFE_RESET_RESPONSE = {
-  status: true,
   message:
     "If this email exists in our system, check your email for the reset link",
+  status: true,
 } as const;
 const SAFE_SIGN_UP_RESPONSE = {
-  status: true,
   message:
     "If this email can be registered, check your email for a verification link",
+  status: true,
 } as const;
 const SIGN_UP_RESPONSE_FLOOR_MILLISECONDS = 250;
 const DUPLICATE_SIGN_UP_ERROR_CODE = "USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL";
@@ -137,18 +149,18 @@ const emitPasswordResetDeliveryFailure = async (
   const requestId = observability.requestId.trim() || eventId;
   const errorCategory = "code" in detail ? detail.code : detail.errorName;
   const event: SemanticEvent = Object.freeze({
-    eventId,
-    name: PASSWORD_RESET_DELIVERY_FAILED_EVENT,
-    occurredAt: new Date().toISOString(),
+    action: "send-password-reset",
+    attributes: Object.freeze({ ...detail }),
     correlation: Object.freeze({
       requestId,
       route: PASSWORD_RESET_ROUTE,
     }),
-    action: "send-password-reset",
+    errorCategory,
+    eventId,
+    name: PASSWORD_RESET_DELIVERY_FAILED_EVENT,
+    occurredAt: new Date().toISOString(),
     outcome: "failure",
     source: "web",
-    errorCategory,
-    attributes: Object.freeze({ ...detail }),
   });
   await Promise.resolve()
     .then(() => observability.sink.emit(event))
@@ -183,6 +195,9 @@ export type AuthFactoryOptions = Readonly<{
   verificationRateLimitMax?: number;
   signInRateLimitMax?: number;
   rateLimitEnabled?: boolean;
+  secondFactor?: AuthSecondFactorMode;
+  signUp?: AuthSignUpMode;
+  operatorEmails?: readonly string[];
   /**
    * Rejects new passwords found in the Have I Been Pwned corpus (k-anonymity:
    * only a 5-character SHA-1 prefix leaves the server). Defaults to true.
@@ -268,7 +283,7 @@ const createEmailDigest = (secret: string) => {
     key ??= globalThis.crypto.subtle.importKey(
       "raw",
       encoder.encode(secret),
-      { name: "HMAC", hash: "SHA-256" },
+      { hash: "SHA-256", name: "HMAC" },
       false,
       ["sign"]
     );
@@ -303,8 +318,8 @@ const ensureUserResourcesWithExecutor = async (
   await database
     .insert(profiles)
     .values({
-      userId: user.id,
       displayName: user.name,
+      userId: user.id,
     })
     .onConflictDoNothing({ target: profiles.userId });
 
@@ -397,14 +412,24 @@ export const createAgentApiKeyPlugin = () =>
   apiKey({
     apiKeyHeaders: AGENT_API_KEY_HEADER,
     defaultPrefix: AGENT_API_KEY_PREFIX,
-    requireName: true,
-    maximumNameLength: AGENT_API_KEY_NAME_MAX,
+    disableKeyHashing: false,
     enableMetadata: false,
     enableSessionForAPIKeys: false,
-    disableKeyHashing: false,
-    rateLimit: { enabled: true, timeWindow: 60_000, maxRequests: 600 },
+    maximumNameLength: AGENT_API_KEY_NAME_MAX,
+    rateLimit: { enabled: true, maxRequests: 600, timeWindow: 60_000 },
+    requireName: true,
     schema: { apikey: { modelName: "apiKeys" } },
   });
+
+const authFactorPolicyMap = new WeakMap<
+  object,
+  Readonly<{
+    secondFactor: AuthSecondFactorMode;
+    isFactorRequired: (
+      user: Readonly<{ role?: string; email?: string }>
+    ) => boolean;
+  }>
+>();
 
 export const createAuth = (options: AuthFactoryOptions) => {
   const baseURL = options.baseURL ?? AUTH_BASE_URL;
@@ -414,6 +439,19 @@ export const createAuth = (options: AuthFactoryOptions) => {
   const emailSignInRateLimitMax = signInRateLimitMax(options);
   const rateLimitStorage = createAtomicAuthRateLimitStorage(options.database);
   const rateLimitEnabled = options.rateLimitEnabled ?? true;
+  const parsedBaseUrl = new URL(baseURL);
+  const webAuthnOrigin = parsedBaseUrl.origin;
+  const webAuthnRpId = parsedBaseUrl.hostname;
+  const signUpMode: AuthSignUpMode = options.signUp ?? "open";
+  const operatorEmailSet = new Set(
+    (options.operatorEmails ?? []).map((email) => email.trim().toLowerCase())
+  );
+  const isFactorRequired = (
+    user: Readonly<{ role?: string; email?: string }>
+  ): boolean =>
+    user.role === "admin" ||
+    (typeof user.email === "string" &&
+      operatorEmailSet.has(user.email.trim().toLowerCase()));
   const emailDigest = createEmailDigest(options.secret);
   const accountSignInKey = async (email: string): Promise<string> =>
     `sign-in-email:${await emailDigest(email.trim().toLowerCase())}`;
@@ -444,33 +482,137 @@ export const createAuth = (options: AuthFactoryOptions) => {
   const clearAccountSignInLimit = async (email: string): Promise<void> => {
     if (!rateLimitEnabled) return;
     const key = await accountSignInKey(email);
-    await rateLimitStorage.set(key, { key, count: 0, lastRequest: Date.now() });
+    await rateLimitStorage.set(key, { count: 0, key, lastRequest: Date.now() });
   };
 
-  return betterAuth({
-    baseURL,
-    secret: options.secret,
-    trustedOrigins: trustedOrigins(baseURL, options.trustedOrigins),
-    database: drizzleAdapter(options.database, {
-      provider: "pg",
-      schema: databaseSchema,
-      transaction: supportsTransactions(options.database),
-    }),
+  const auth = betterAuth({
+    account: {
+      modelName: "accounts",
+    },
     advanced: {
-      useSecureCookies: true,
+      backgroundTasks: {
+        handler: options.scheduleBackgroundTask,
+      },
       disableCSRFCheck: false,
       disableOriginCheck: false,
       ipAddress: {
         ipAddressHeaders: ["cf-connecting-ip"],
       },
-      backgroundTasks: {
-        handler: options.scheduleBackgroundTask,
-      },
+      useSecureCookies: true,
       ...(options.generateId
         ? { database: { generateId: options.generateId } }
         : {}),
     },
+    baseURL,
+    database: drizzleAdapter(options.database, {
+      provider: "pg",
+      schema: databaseSchema,
+      transaction: supportsTransactions(options.database),
+    }),
+    databaseHooks: {
+      session: {
+        create: {
+          before: async (session) => {
+            await requireActiveUserId(options.database, session.userId);
+          },
+        },
+      },
+      user: {
+        create: {
+          after: async (user) => {
+            await ensureUserResources(options.database, user);
+          },
+        },
+      },
+    },
+    emailAndPassword: {
+      autoSignIn: false,
+      disableSignUp: signUpMode === "closed",
+      enabled: true,
+      requireEmailVerification: true,
+      resetPasswordTokenExpiresIn: resetPasswordTokenExpiresInSeconds,
+      revokeSessionsOnPasswordReset: true,
+      sendResetPassword: async ({ user, url }) => {
+        let allowed: boolean;
+        try {
+          allowed = await recipientMayReceiveMail("reset", user.email);
+        } catch (error) {
+          await emitPasswordResetDeliveryFailure(options.observability, {
+            errorName: safeErrorName(error),
+            stage: "recipient-rate-limit",
+          });
+          throw passwordResetDeliveryError();
+        }
+        if (!allowed) return;
+        let result: EmailDeliveryResult;
+        try {
+          result = await options.email.sendPasswordReset({
+            expiresInMinutes: resetPasswordTokenExpiresInSeconds / 60,
+            recipientName: user.name,
+            resetUrl: url,
+            to: user.email,
+          });
+        } catch (error) {
+          await emitPasswordResetDeliveryFailure(options.observability, {
+            errorName: safeErrorName(error),
+            stage: "email-delivery",
+          });
+          throw passwordResetDeliveryError();
+        }
+        if (result.status === "failed") {
+          await emitPasswordResetDeliveryFailure(options.observability, {
+            code: result.code,
+            provider: result.provider,
+            retryable: result.retryable,
+            stage: "email-delivery",
+          });
+          throw passwordResetDeliveryError();
+        }
+        return;
+      },
+    },
+    emailVerification: {
+      autoSignInAfterVerification: false,
+      expiresIn: verificationEmailTokenExpiresInSeconds,
+      sendOnSignIn: false,
+      sendOnSignUp: true,
+      sendVerificationEmail: async ({ user, url }) => {
+        try {
+          // Over the cap: skip silently so the response does not change. A
+          // store failure maps to the delivery error the handler normalizes.
+          if (!(await recipientMayReceiveMail("verification", user.email))) {
+            return;
+          }
+          const result = await options.email.sendEmailVerification({
+            expiresInMinutes: verificationEmailTokenExpiresInSeconds / 60,
+            recipientName: user.name,
+            to: user.email,
+            verificationUrl: url,
+          });
+          if (result.status === "failed") {
+            throw emailVerificationDeliveryError();
+          }
+          return;
+        } catch {
+          throw emailVerificationDeliveryError();
+        }
+      },
+    },
     hooks: {
+      after: createAuthMiddleware(async (context) => {
+        if (context.path !== "/sign-in/email") return;
+        const signedInUser = (
+          context.context as {
+            newSession?: {
+              user?: ProvisionableUser & Readonly<{ email: string }>;
+            } | null;
+          }
+        ).newSession?.user;
+        if (signedInUser) {
+          await clearAccountSignInLimit(signedInUser.email);
+          await ensureUserResources(options.database, signedInUser);
+        }
+      }),
       before: createAuthMiddleware(async (context) => {
         if (context.path !== "/sign-out") {
           const currentSession = readPlainDataProperty(
@@ -506,165 +648,104 @@ export const createAuth = (options: AuthFactoryOptions) => {
           },
         };
       }),
-      after: createAuthMiddleware(async (context) => {
-        if (context.path !== "/sign-in/email") return;
-        const signedInUser = (
-          context.context as {
-            newSession?: {
-              user?: ProvisionableUser & Readonly<{ email: string }>;
-            } | null;
-          }
-        ).newSession?.user;
-        if (signedInUser) {
-          await clearAccountSignInLimit(signedInUser.email);
-          await ensureUserResources(options.database, signedInUser);
-        }
-      }),
     },
+    plugins: [
+      createAgentApiKeyPlugin(),
+      passkey({
+        origin: webAuthnOrigin,
+        rpID: webAuthnRpId,
+        rpName: "Vertex Research",
+        schema: { passkey: { modelName: "passkeys" } },
+      }),
+      createPasskeyFactorPlugin({
+        database: options.database,
+        isFactorRequired,
+        origin: webAuthnOrigin,
+        rpID: webAuthnRpId,
+        ...(options.observability
+          ? { observability: options.observability }
+          : {}),
+      }),
+      haveIBeenPwned({ enabled: options.passwordBreachCheck ?? true }),
+    ],
     rateLimit: {
-      enabled: rateLimitEnabled,
-      storage: "database",
-      customStorage: rateLimitStorage,
-      window: 60,
-      max: 1000,
       customRules: {
+        "/passkey-factor/options": { max: 20, window: 60 },
+        "/passkey-factor/redeem-code": { max: 5, window: 60 },
+        "/passkey-factor/verify": { max: 10, window: 60 },
+        "/passkey/generate-register-options": { max: 5, window: 60 },
+        "/passkey/verify-registration": { max: 5, window: 60 },
         "/request-password-reset": {
-          window: 60,
           max: options.resetRateLimitMax ?? 5,
+          window: 60,
+        },
+        "/send-verification-email": {
+          max: verificationResendRateLimitMax,
+          window: 60,
         },
         "/sign-in/email": {
-          window: 60,
           max: emailSignInRateLimitMax,
+          window: 60,
         },
         "/sign-up/email": { ...SIGN_UP_RATE_LIMIT },
-        "/send-verification-email": {
-          window: 60,
-          max: verificationResendRateLimitMax,
-        },
       },
+      customStorage: rateLimitStorage,
+      enabled: rateLimitEnabled,
+      max: 1000,
+      storage: "database",
+      window: 60,
     },
-    emailVerification: {
-      expiresIn: verificationEmailTokenExpiresInSeconds,
-      sendOnSignUp: true,
-      sendOnSignIn: false,
-      autoSignInAfterVerification: false,
-      sendVerificationEmail: async ({ user, url }) => {
-        try {
-          // Over the cap: skip silently so the response does not change. A
-          // store failure maps to the delivery error the handler normalizes.
-          if (!(await recipientMayReceiveMail("verification", user.email))) {
-            return;
-          }
-          const result = await options.email.sendEmailVerification({
-            to: user.email,
-            recipientName: user.name,
-            verificationUrl: url,
-            expiresInMinutes: verificationEmailTokenExpiresInSeconds / 60,
-          });
-          if (result.status === "failed") {
-            throw emailVerificationDeliveryError();
-          }
-          return;
-        } catch {
-          throw emailVerificationDeliveryError();
-        }
-      },
-    },
-    emailAndPassword: {
-      enabled: true,
-      autoSignIn: false,
-      requireEmailVerification: true,
-      revokeSessionsOnPasswordReset: true,
-      resetPasswordTokenExpiresIn: resetPasswordTokenExpiresInSeconds,
-      sendResetPassword: async ({ user, url }) => {
-        let allowed: boolean;
-        try {
-          allowed = await recipientMayReceiveMail("reset", user.email);
-        } catch (error) {
-          await emitPasswordResetDeliveryFailure(options.observability, {
-            stage: "recipient-rate-limit",
-            errorName: safeErrorName(error),
-          });
-          throw passwordResetDeliveryError();
-        }
-        if (!allowed) return;
-        let result: EmailDeliveryResult;
-        try {
-          result = await options.email.sendPasswordReset({
-            to: user.email,
-            recipientName: user.name,
-            resetUrl: url,
-            expiresInMinutes: resetPasswordTokenExpiresInSeconds / 60,
-          });
-        } catch (error) {
-          await emitPasswordResetDeliveryFailure(options.observability, {
-            stage: "email-delivery",
-            errorName: safeErrorName(error),
-          });
-          throw passwordResetDeliveryError();
-        }
-        if (result.status === "failed") {
-          await emitPasswordResetDeliveryFailure(options.observability, {
-            stage: "email-delivery",
-            code: result.code,
-            provider: result.provider,
-            retryable: result.retryable,
-          });
-          throw passwordResetDeliveryError();
-        }
-        return;
-      },
-    },
-    user: {
-      modelName: "users",
-      additionalFields: {
-        role: {
-          type: [...USER_ROLES] as ["member", "admin"],
-          required: true,
-          input: false,
-          returned: true,
-          defaultValue: "member",
-        },
-        status: {
-          type: [...USER_STATUSES] as ["active", "suspended", "deactivated"],
-          required: true,
-          input: false,
-          returned: true,
-          defaultValue: "active",
-        },
-      },
-    },
+    secret: options.secret,
     session: {
+      additionalFields: {
+        factorVerifiedAt: {
+          input: false,
+          required: false,
+          returned: true,
+          type: "date",
+        },
+        registrationAllowedUntil: {
+          input: false,
+          required: false,
+          returned: false,
+          type: "date",
+        },
+      },
+      cookieCache: { enabled: false },
+      disableSessionRefresh: true,
+      expiresIn: SESSION_LIFETIME_SECONDS,
       modelName: "sessions",
     },
-    account: {
-      modelName: "accounts",
+    trustedOrigins: trustedOrigins(baseURL, options.trustedOrigins),
+    user: {
+      additionalFields: {
+        role: {
+          defaultValue: "member",
+          input: false,
+          required: true,
+          returned: true,
+          type: [...USER_ROLES] as ["member", "admin"],
+        },
+        status: {
+          defaultValue: "active",
+          input: false,
+          required: true,
+          returned: true,
+          type: [...USER_STATUSES] as ["active", "suspended", "deactivated"],
+        },
+      },
+      modelName: "users",
     },
     verification: {
       modelName: "verifications",
       storeIdentifier: "hashed",
     },
-    databaseHooks: {
-      user: {
-        create: {
-          after: async (user) => {
-            await ensureUserResources(options.database, user);
-          },
-        },
-      },
-      session: {
-        create: {
-          before: async (session) => {
-            await requireActiveUserId(options.database, session.userId);
-          },
-        },
-      },
-    },
-    plugins: [
-      createAgentApiKeyPlugin(),
-      haveIBeenPwned({ enabled: options.passwordBreachCheck ?? true }),
-    ],
   });
+  authFactorPolicyMap.set(auth, {
+    isFactorRequired,
+    secondFactor: options.secondFactor ?? "off",
+  });
+  return auth;
 };
 
 export type DarkFactoryAuth = ReturnType<typeof createAuth>;
@@ -697,43 +778,43 @@ const createDevelopmentSeedAuth = (
   options: DevelopmentSeedIdentityPreparationOptions
 ) =>
   betterAuth({
+    account: { modelName: "accounts" },
     baseURL: options.baseURL ?? AUTH_BASE_URL,
-    secret: options.secret,
-    trustedOrigins: trustedOrigins(
-      options.baseURL ?? AUTH_BASE_URL,
-      options.trustedOrigins
-    ),
     database: drizzleAdapter(database, {
       provider: "pg",
       schema: databaseSchema,
       transaction: false,
     }),
     emailAndPassword: {
-      enabled: true,
       autoSignIn: false,
+      enabled: true,
       requireEmailVerification: true,
     },
+    secret: options.secret,
+    session: { modelName: "sessions" },
+    trustedOrigins: trustedOrigins(
+      options.baseURL ?? AUTH_BASE_URL,
+      options.trustedOrigins
+    ),
     user: {
-      modelName: "users",
       additionalFields: {
         role: {
-          type: [...USER_ROLES] as ["member", "admin"],
-          required: true,
-          input: false,
-          returned: true,
           defaultValue: "member",
+          input: false,
+          required: true,
+          returned: true,
+          type: [...USER_ROLES] as ["member", "admin"],
         },
         status: {
-          type: [...USER_STATUSES] as ["active", "suspended", "deactivated"],
-          required: true,
-          input: false,
-          returned: true,
           defaultValue: "active",
+          input: false,
+          required: true,
+          returned: true,
+          type: [...USER_STATUSES] as ["active", "suspended", "deactivated"],
         },
       },
+      modelName: "users",
     },
-    session: { modelName: "sessions" },
-    account: { modelName: "accounts" },
     verification: { modelName: "verifications", storeIdentifier: "hashed" },
   });
 
@@ -812,10 +893,10 @@ export const ensureDevelopmentSeedIdentity = async (
         currentState.status !== "active"
       ) {
         await context.internalAdapter.updateUser(identity.userId, {
-          name: identity.name,
           email: identity.email,
           emailVerified: true,
           image: identity.image,
+          name: identity.name,
           role: identity.role,
           status: "active",
         });
@@ -852,11 +933,11 @@ export const ensureDevelopmentSeedIdentity = async (
       // "admin" provisioning source rather than a self-service method.
       const created = await context.internalAdapter.createUser(
         {
-          id: identity.userId,
-          name: identity.name,
           email: identity.email,
           emailVerified: true,
+          id: identity.userId,
           image: identity.image,
+          name: identity.name,
           role: identity.role,
           status: "active",
         },
@@ -866,11 +947,11 @@ export const ensureDevelopmentSeedIdentity = async (
         throw new Error("Seed user received an unexpected identifier");
       }
       const account = await context.internalAdapter.linkAccount({
-        id: identity.accountId,
-        userId: identity.userId,
-        providerId: "credential",
         accountId: identity.userId,
+        id: identity.accountId,
         password: entry.passwordHash,
+        providerId: "credential",
+        userId: identity.userId,
       });
       if (
         account.id !== identity.accountId ||
@@ -905,45 +986,67 @@ const userStatus = (value: unknown): UserStatus => {
   throw new TypeError("Auth user has an invalid status");
 };
 
-const safeSession = (value: AuthSession): SafeAuthSession => {
+const safeSession = (
+  value: AuthSession,
+  factorRequired = false
+): SafeAuthSession => {
   const extendedUser = value.user as typeof value.user & {
     role?: unknown;
     status?: unknown;
   };
   const role = userRole(extendedUser.role);
   const status = userStatus(extendedUser.status);
+  const rawFactorVerifiedAt = (
+    value.session as typeof value.session & { factorVerifiedAt?: unknown }
+  ).factorVerifiedAt;
+  const verifiedAt = optionalDate(rawFactorVerifiedAt);
+  const factor =
+    verifiedAt === null
+      ? null
+      : {
+          ageSeconds: Math.max(
+            0,
+            Math.floor((Date.now() - verifiedAt.getTime()) / 1000)
+          ),
+          verifiedAt,
+        };
 
   return {
-    user: {
-      id: value.user.id,
-      name: value.user.name,
-      email: value.user.email,
-      emailVerified: value.user.emailVerified,
-      image: value.user.image ?? null,
-      createdAt: value.user.createdAt,
-      updatedAt: value.user.updatedAt,
+    factor,
+    factorRequired,
+    principal: {
       role,
       status,
+      userId: value.user.id,
     },
     session: {
-      id: value.session.id,
-      userId: value.session.userId,
-      expiresAt: value.session.expiresAt,
       createdAt: value.session.createdAt,
-      updatedAt: value.session.updatedAt,
+      expiresAt: value.session.expiresAt,
+      id: value.session.id,
       ipAddress: value.session.ipAddress ?? null,
+      updatedAt: value.session.updatedAt,
       userAgent: value.session.userAgent ?? null,
+      userId: value.session.userId,
     },
-    principal: {
-      userId: value.user.id,
+    user: {
+      createdAt: value.user.createdAt,
+      email: value.user.email,
+      emailVerified: value.user.emailVerified,
+      id: value.user.id,
+      image: value.user.image ?? null,
+      name: value.user.name,
       role,
       status,
+      updatedAt: value.user.updatedAt,
     },
   };
 };
 
-const activeSession = (value: AuthSession): SafeAuthSession => {
-  const session = safeSession(value);
+const activeSession = (
+  value: AuthSession,
+  factorRequired = false
+): SafeAuthSession => {
+  const session = safeSession(value, factorRequired);
   if (session.user.status === "suspended") {
     throw new AuthAuthorizationError(
       AUTHORIZATION_ERROR_CODES.ACCOUNT_SUSPENDED,
@@ -965,12 +1068,12 @@ const sanitizeJsonTokens = (value: unknown): SanitizedJson => {
   if (Array.isArray(value)) {
     const entries = value.map(sanitizeJsonTokens);
     return {
-      value: entries.map((entry) => entry.value),
       changed: entries.some((entry) => entry.changed),
+      value: entries.map((entry) => entry.value),
     };
   }
   if (typeof value !== "object" || value === null) {
-    return { value, changed: false };
+    return { changed: false, value };
   }
 
   const sanitized: Record<string, unknown> = {};
@@ -984,7 +1087,7 @@ const sanitizeJsonTokens = (value: unknown): SanitizedJson => {
     sanitized[key] = entry.value;
     changed ||= entry.changed;
   }
-  return { value: sanitized, changed };
+  return { changed, value: sanitized };
 };
 
 const isJsonResponse = (response: Response): boolean => {
@@ -1016,9 +1119,9 @@ const sanitizeParsedTokenResponse = (
   headers.set("content-type", "application/json");
   headers.delete("content-length");
   return new Response(JSON.stringify(result.value), {
+    headers,
     status: response.status,
     statusText: response.statusText,
-    headers,
   });
 };
 
@@ -1040,7 +1143,13 @@ export const requireSession = async (
       401
     );
   }
-  return activeSession(session);
+  const policy = authFactorPolicyMap.get(auth);
+  const factorRequired =
+    policy?.secondFactor === "enforced" &&
+    policy.isFactorRequired(
+      session.user as Readonly<{ role?: string; email?: string }>
+    );
+  return activeSession(session, factorRequired);
 };
 
 export const requireRole = async (
@@ -1051,6 +1160,12 @@ export const requireRole = async (
   const session = await requireSession(auth, headers);
   if (session.principal.role !== role) {
     throw new AuthAuthorizationError(AUTHORIZATION_ERROR_CODES.FORBIDDEN, 403);
+  }
+  if (session.factorRequired === true && session.factor === null) {
+    throw new AuthAuthorizationError(
+      AUTHORIZATION_ERROR_CODES.SECOND_FACTOR_REQUIRED,
+      403
+    );
   }
   return session;
 };
@@ -1097,15 +1212,15 @@ export const toAgentApiKeyRecord = (
   if (typeof id !== "string" || id.length === 0 || createdAt === null)
     return null;
   return {
+    access: agentApiKeyAccessFrom(field(value, "permissions")),
+    createdAt,
+    enabled: field(value, "enabled") !== false,
+    expiresAt: optionalDate(field(value, "expiresAt")),
     id,
+    lastUsedAt: optionalDate(field(value, "lastRequest")),
     name: optionalText(field(value, "name")),
     prefix: optionalText(field(value, "prefix")),
     start: optionalText(field(value, "start")),
-    enabled: field(value, "enabled") !== false,
-    createdAt,
-    lastUsedAt: optionalDate(field(value, "lastRequest")),
-    expiresAt: optionalDate(field(value, "expiresAt")),
-    access: agentApiKeyAccessFrom(field(value, "permissions")),
   };
 };
 
@@ -1181,10 +1296,10 @@ export const createAgentApiKeyService = (
     }
     const [owner] = await database
       .select({
-        role: users.role,
-        status: users.status,
         email: users.email,
         emailVerified: users.emailVerified,
+        role: users.role,
+        status: users.status,
       })
       .from(users)
       .where(eq(users.id, referenceId))
@@ -1205,29 +1320,15 @@ export const createAgentApiKeyService = (
       );
     }
     const principal: AgentApiKeyPrincipal = {
-      userId: referenceId,
-      role: userRole(owner.role),
-      status: "active",
+      access,
       apiKeyId,
       email: owner.email,
       emailVerified: owner.emailVerified === true,
-      access,
+      role: userRole(owner.role),
+      status: "active",
+      userId: referenceId,
     };
     return principal;
-  },
-
-  list: async (headers) => {
-    await requireSession(auth, headers);
-    await removeExpiredAgentApiKeys(auth);
-    const result: unknown = await auth.api.listApiKeys({ headers });
-    const rows = field(result, "apiKeys");
-    if (!Array.isArray(rows)) return [];
-    return rows
-      .map(toAgentApiKeyRecord)
-      .filter((row): row is AgentApiKeyRecord => row !== null)
-      .sort(
-        (left, right) => right.createdAt.getTime() - left.createdAt.getTime()
-      );
   },
 
   create: async (headers, input) => {
@@ -1244,8 +1345,8 @@ export const createAgentApiKeyService = (
     const created: unknown = await auth.api.createApiKey({
       body: {
         name,
-        userId: session.user.id,
         permissions: ledgerPermissions(input.access ?? "read"),
+        userId: session.user.id,
       },
     });
     const key = field(created, "key");
@@ -1257,14 +1358,28 @@ export const createAgentApiKeyService = (
     ) {
       throw new Error("Agent API key creation returned an unexpected shape");
     }
-    return { record, key };
+    return { key, record };
+  },
+
+  list: async (headers) => {
+    await requireSession(auth, headers);
+    await removeExpiredAgentApiKeys(auth);
+    const result: unknown = await auth.api.listApiKeys({ headers });
+    const rows = field(result, "apiKeys");
+    if (!Array.isArray(rows)) return [];
+    return rows
+      .map(toAgentApiKeyRecord)
+      .filter((row): row is AgentApiKeyRecord => row !== null)
+      .sort(
+        (left, right) => right.createdAt.getTime() - left.createdAt.getTime()
+      );
   },
 
   revoke: async (headers, id) => {
     await requireSession(auth, headers);
     await removeExpiredAgentApiKeys(auth);
     try {
-      await auth.api.deleteApiKey({ headers, body: { keyId: id } });
+      await auth.api.deleteApiKey({ body: { keyId: id }, headers });
       return true;
     } catch (error) {
       if (apiErrorStatusCode(error) === 404) return false;
@@ -1345,8 +1460,8 @@ const normalizeSignUpResponse = async (
     await new Promise<void>((resolve) => setTimeout(resolve, remaining));
   }
   return Response.json(SAFE_SIGN_UP_RESPONSE, {
-    status: 200,
     headers: { "cache-control": "no-store" },
+    status: 200,
   });
 };
 
@@ -1427,8 +1542,8 @@ export const createAuthHandler = (
   return async (request) => {
     if (isApiKeyPluginRequest(request)) {
       return new Response("Not Found", {
-        status: 404,
         headers: { "cache-control": "no-store" },
+        status: 404,
       });
     }
     const signUpStartedAt = isSignUpRequest(request) ? Date.now() : undefined;
@@ -1447,8 +1562,8 @@ export const createAuthHandler = (
         (await isDeliveryFailure(response, PASSWORD_RESET_DELIVERY_ERROR_CODE)))
     ) {
       response = Response.json(SAFE_RESET_RESPONSE, {
-        status: 200,
         headers: { "cache-control": "no-store" },
+        status: 200,
       });
     }
     // Better Auth mails only existing unverified users; a delivery failure
@@ -1463,7 +1578,7 @@ export const createAuthHandler = (
     ) {
       response = Response.json(
         { status: true },
-        { status: 200, headers: { "cache-control": "no-store" } }
+        { headers: { "cache-control": "no-store" }, status: 200 }
       );
     }
     return await sanitizeTokenResponse(response);

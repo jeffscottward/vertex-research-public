@@ -17,6 +17,9 @@ export type PortalRole = "member" | "admin";
 
 export interface PortalSession {
   readonly expiresAt: Date;
+  readonly factorVerifiedAt?: Date | null;
+  /** True when the session email is listed in VERTEX_AGENT_VIEWER_EMAILS. */
+  readonly isAgentViewer?: boolean;
   /** Same rule as `requireOperator` in packages/api: active, verified, on VERTEX_OPERATOR_EMAILS (or VERTEX_AGENT_VIEWER_EMAILS). */
   readonly isOperator: boolean;
   /** Same rule as `requireOwner` in vertex-orders.ts: active, verified operator with the admin role and not an agent viewer. */
@@ -202,8 +205,19 @@ export const parsePortalSession = (
     agentViewerEmails.some(
       (viewer) => viewer.trim().toLowerCase() === normalizedEmail
     );
+  const rawFactor = session["factorVerifiedAt"];
+  const parsedFactor =
+    typeof rawFactor === "string" || rawFactor instanceof Date
+      ? new Date(rawFactor)
+      : null;
+  const factorVerifiedAt =
+    parsedFactor !== null && !Number.isNaN(parsedFactor.getTime())
+      ? parsedFactor
+      : null;
   return {
     expiresAt,
+    ...(factorVerifiedAt === null ? {} : { factorVerifiedAt }),
+    ...(isAgentViewer ? { isAgentViewer: true } : {}),
     isOperator,
     isOwner: isOperator && role === "admin" && !isAgentViewer,
     name: name.trim(),

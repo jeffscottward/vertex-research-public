@@ -38,7 +38,9 @@ export const createOperatorAuthForDatabase = (
     passwordBreachCheck: env.APP_ENV !== "test",
     rateLimitEnabled: env.APP_ENV !== "test",
     scheduleBackgroundTask,
+    secondFactor: "off",
     secret: env.BETTER_AUTH_SECRET,
+    signUp: "open",
     trustedOrigins: [OPERATOR_APP_ORIGIN],
   });
 };

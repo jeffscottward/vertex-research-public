@@ -43,9 +43,9 @@ const withRequestIdHeader = (
   const headers = new Headers(response.headers);
   headers.set("x-request-id", requestId);
   return new Response(response.body, {
+    headers,
     status: response.status,
     statusText: response.statusText,
-    headers,
   });
 };
 
@@ -100,23 +100,23 @@ export const withRequestScope = async (
     resolveDatabaseRequestBinding()
   ).connection.connectionString;
   const sink = createEvlogSink({
-    runtime: initializeEvlog({ serviceName: env.OTEL_SERVICE_NAME }),
-    request,
     executionContext: { waitUntil },
+    request,
+    runtime: initializeEvlog({ serviceName: env.OTEL_SERVICE_NAME }),
   });
 
   let database: DatabaseRequestScope;
   try {
     database = await openRequestScope({
       connectionString,
+      diagnosticSink: createRequestDatabaseDiagnosticSink({
+        requestId,
+        scheduleBackgroundTask: waitUntil,
+        sink,
+      }),
       // Named in request-database.slot-reclaimed when this slot is reclaimed.
       route: requestRouteLabel(request.url),
       schedule: waitUntil,
-      diagnosticSink: createRequestDatabaseDiagnosticSink({
-        sink,
-        scheduleBackgroundTask: waitUntil,
-        requestId,
-      }),
     });
   } catch (error) {
     if (error instanceof RequestDatabaseCapacityError) {
@@ -129,32 +129,35 @@ export const withRequestScope = async (
     const previewOptions = resolveEmailPreviewOptions(env);
     const email = selectEmailPort({
       environment: env.APP_ENV,
-      transport: env.EMAIL_TRANSPORT,
-      previewDirectory: previewOptions?.authDirectory,
+      from: env.EMAIL_FROM,
       previewBinding: previewOptions?.binding,
       previewCaptureEndpoint: previewOptions?.captureEndpoint,
+      previewDirectory: previewOptions?.authDirectory,
       resendApiKey: env.RESEND_API_KEY,
-      from: env.EMAIL_FROM,
+      transport: env.EMAIL_TRANSPORT,
       trustedAppOrigin: env.APP_URL,
     });
     const auth = createAuth({
+      baseURL: env.BETTER_AUTH_URL,
       database: database.db,
       email,
-      secret: env.BETTER_AUTH_SECRET,
-      baseURL: env.BETTER_AUTH_URL,
-      trustedOrigins: [env.APP_URL],
-      rateLimitEnabled: env.APP_ENV !== "test",
+      observability: { requestId, sink },
+      operatorEmails: env.VERTEX_OPERATOR_EMAILS,
       passwordBreachCheck: env.APP_ENV !== "test",
+      rateLimitEnabled: env.APP_ENV !== "test",
       scheduleBackgroundTask: database.schedule,
-      observability: { sink, requestId },
+      secondFactor: env.AUTH_SECOND_FACTOR,
+      secret: env.BETTER_AUTH_SECRET,
+      signUp: env.AUTH_SIGN_UP,
+      trustedOrigins: [env.APP_URL],
     });
     const response = await run({
+      auth,
+      db: database.db,
       env,
       requestId,
-      sink,
-      db: database.db,
-      auth,
       schedule: database.schedule,
+      sink,
     });
     return withRequestIdHeader(response, requestId);
   } finally {

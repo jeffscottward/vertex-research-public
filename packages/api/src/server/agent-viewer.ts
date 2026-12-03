@@ -108,6 +108,8 @@ export const agentViewerReadOnlyInterceptor = async (
   try {
     email = (await options.context.requireSession()).user.email;
   } catch (error) {
+    if (error instanceof ORPCError && error.code === "SECOND_FACTOR_REQUIRED")
+      throw error;
     if (!(error instanceof AuthAuthorizationError))
       throw new ORPCError("FORBIDDEN", {
         status: 403,

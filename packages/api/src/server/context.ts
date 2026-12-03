@@ -17,6 +17,7 @@ import type {
   SpanHandle,
   WaitUntil,
 } from "@darkfactory/observability/port";
+import { ORPCError } from "@orpc/server";
 import type { CapabilityProjection } from "../contract.ts";
 import { DEFAULT_HOST_LABEL } from "../contracts/engine-comparison.ts";
 import {
@@ -337,7 +338,16 @@ export const createApiContext = (
         );
       return session;
     },
-    requireSession: () => dependencies.requireSession(request.headers),
+    requireSession: async () => {
+      const session = await dependencies.requireSession(request.headers);
+      if (session.factorRequired === true && session.factor === null) {
+        throw new ORPCError("SECOND_FACTOR_REQUIRED", {
+          message: "Passkey second factor required",
+          status: 403,
+        });
+      }
+      return session;
+    },
     ...(dependencies.vertexOrders === undefined
       ? {}
       : { vertexOrders: dependencies.vertexOrders }),

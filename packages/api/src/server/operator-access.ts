@@ -1,6 +1,7 @@
 import {
   AgentApiKeyRateLimitedError,
   AuthAuthorizationError,
+  type SafeAuthSession,
   type SafePrincipal,
 } from "@darkfactory/auth/server";
 import { isOperatorIdentity } from "@darkfactory/config/server";
@@ -165,6 +166,7 @@ export const requireOperator = api.middleware(
     let principal: SafePrincipal;
     let callerCanWrite: boolean;
     let callerIsAgentViewer = false;
+    let session: SafeAuthSession | undefined;
     try {
       if (context.agentApiKeyPresented === true) {
         ({ canWrite: callerCanWrite, principal } = await agentKeyOwner(
@@ -173,18 +175,28 @@ export const requireOperator = api.middleware(
           errors
         ));
       } else {
-        const session = await context.requireSession();
+        const loadedSession = await context.requireSession();
+        session = loadedSession;
         // A read-only agent viewer passes here; agentViewerReadOnlyInterceptor already refused
         // every non-read procedure for it.
         callerCanWrite = isOperatorIdentity(
-          session.user,
+          loadedSession.user,
           context.operatorEmails
         );
         callerIsAgentViewer =
           !callerCanWrite &&
-          isOperatorIdentity(session.user, context.agentViewerEmails);
+          isOperatorIdentity(loadedSession.user, context.agentViewerEmails);
         if (!(callerCanWrite || callerIsAgentViewer)) throw denied();
-        principal = session.principal;
+        if (
+          loadedSession.factorRequired === true &&
+          loadedSession.factor === null
+        ) {
+          throw new ORPCError("SECOND_FACTOR_REQUIRED", {
+            message: "Passkey second factor required",
+            status: 403,
+          });
+        }
+        principal = loadedSession.principal;
       }
     } catch (error) {
       if (error instanceof AgentApiKeyRateLimitedError) {
@@ -198,7 +210,7 @@ export const requireOperator = api.middleware(
       throw denied();
     }
     return next({
-      context: { callerCanWrite, callerIsAgentViewer, principal },
+      context: { callerCanWrite, callerIsAgentViewer, principal, session },
     });
   }
 );

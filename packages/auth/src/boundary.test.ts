@@ -98,6 +98,12 @@ describe("auth package boundaries", () => {
         "AUTHORIZATION_ERROR_CODES",
         "AgentApiKeyRateLimitedError",
         "AuthAuthorizationError",
+        "CONFIRM_TOKEN_SECONDS",
+        "ENROLLMENT_CODE_SECONDS",
+        "FACTOR_FRESH_SECONDS",
+        "FACTOR_TOKEN_ISSUE_SECONDS",
+        "REGISTRATION_WINDOW_SECONDS",
+        "SESSION_LIFETIME_SECONDS",
         "agentApiKeyAccessFrom",
       ].sort()
     );

@@ -2,11 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   betterAuth: vi.fn(),
+  context: undefined as unknown,
   createAuthMiddleware: vi.fn(),
   drizzleAdapter: vi.fn(),
   hashPassword: vi.fn(),
   verifyPassword: vi.fn(),
-  context: undefined as unknown,
 }));
 
 vi.mock("better-auth", () => ({ betterAuth: mocks.betterAuth }));
@@ -40,9 +40,9 @@ import {
 
 const BASE_URL = "https://darkfactory.localhost";
 const SAFE_SIGN_UP_RESPONSE = {
-  status: true,
   message:
     "If this email can be registered, check your email for a verification link",
+  status: true,
 };
 
 beforeEach(() => {
@@ -54,8 +54,8 @@ beforeEach(() => {
   mocks.verifyPassword.mockReset();
 
   mocks.betterAuth.mockImplementation((options: unknown) => ({
-    options,
     $context: Promise.resolve(mocks.context),
+    options,
   }));
   mocks.createAuthMiddleware.mockImplementation(
     (middleware: unknown) => middleware
@@ -108,8 +108,8 @@ const createResourceDatabase = (
   initialProfiles: Readonly<Record<string, string>> = {}
 ) => {
   const state: ResourceState = {
-    profiles: new Map(Object.entries(initialProfiles)),
     preferences: new Set(),
+    profiles: new Map(Object.entries(initialProfiles)),
   };
   const insert = vi.fn((_table: unknown) => ({
     values: vi.fn((value: Readonly<Record<string, unknown>>) => ({
@@ -134,30 +134,30 @@ const createResourceDatabase = (
       return await operation(database);
     }
   );
-  return { database, state, insert };
+  return { database, insert, state };
 };
 
 const createEmail = () => ({
-  sendPasswordReset: vi.fn().mockResolvedValue({
-    status: "previewed",
-    provider: "preview",
-    artifactPath: "/tmp/reset.html",
-  }),
   sendEmailVerification: vi.fn().mockResolvedValue({
-    status: "previewed",
-    provider: "preview",
     artifactPath: "/tmp/verification.html",
+    provider: "preview",
+    status: "previewed",
+  }),
+  sendPasswordReset: vi.fn().mockResolvedValue({
+    artifactPath: "/tmp/reset.html",
+    provider: "preview",
+    status: "previewed",
   }),
 });
 
 const createConfiguredAuth = (database: unknown) => {
   return createAuth({
-    database: database as never,
-    secret: "auth-server-test-secret-at-least-thirty-two-characters",
     baseURL: BASE_URL,
+    database: database as never,
     email: createEmail() as never,
-    scheduleBackgroundTask: () => undefined,
     rateLimitEnabled: false,
+    scheduleBackgroundTask: () => undefined,
+    secret: "auth-server-test-secret-at-least-thirty-two-characters",
   }) as unknown as { options: CapturedAuthOptions };
 };
 
@@ -165,27 +165,27 @@ const sessionValue = (
   role: unknown = "member",
   status: unknown = "active"
 ) => ({
+  session: {
+    createdAt: new Date("2025-01-01T00:00:00.000Z"),
+    expiresAt: new Date("2025-02-01T00:00:00.000Z"),
+    id: "session-1",
+    ipAddress: undefined,
+    token: "must-not-escape",
+    updatedAt: new Date("2025-01-02T00:00:00.000Z"),
+    userAgent: undefined,
+    userId: "user-1",
+  },
   user: {
-    id: "user-1",
-    name: "Member Example",
+    createdAt: new Date("2025-01-01T00:00:00.000Z"),
     email: "member@domain.test",
     emailVerified: true,
+    id: "user-1",
     image: undefined,
-    createdAt: new Date("2025-01-01T00:00:00.000Z"),
-    updatedAt: new Date("2025-01-02T00:00:00.000Z"),
+    name: "Member Example",
     role,
     status,
     token: "must-not-escape",
-  },
-  session: {
-    id: "session-1",
-    userId: "user-1",
-    expiresAt: new Date("2025-02-01T00:00:00.000Z"),
-    createdAt: new Date("2025-01-01T00:00:00.000Z"),
     updatedAt: new Date("2025-01-02T00:00:00.000Z"),
-    ipAddress: undefined,
-    userAgent: undefined,
-    token: "must-not-escape",
   },
 });
 
@@ -223,9 +223,9 @@ describe("safe authorization sessions", () => {
     await expect(
       requireSession({ api: { getSession } } as never, headers)
     ).rejects.toMatchObject({
-      name: "AuthAuthorizationError",
-      message: AUTHORIZATION_ERROR_CODES.AUTH_REQUIRED,
       code: AUTHORIZATION_ERROR_CODES.AUTH_REQUIRED,
+      message: AUTHORIZATION_ERROR_CODES.AUTH_REQUIRED,
+      name: "AuthAuthorizationError",
       status: 401,
     });
     expect(getSession).toHaveBeenCalledOnce();
@@ -239,7 +239,7 @@ describe("safe authorization sessions", () => {
         new Headers()
       )
     ).resolves.toMatchObject({
-      principal: { userId: "user-1", role: "admin", status: "active" },
+      principal: { role: "admin", status: "active", userId: "user-1" },
     }));
 
   it.each([
@@ -254,9 +254,9 @@ describe("safe authorization sessions", () => {
           new Headers()
         )
       ).rejects.toMatchObject({
-        name: "AuthAuthorizationError",
-        message: code,
         code,
+        message: code,
+        name: "AuthAuthorizationError",
         status: 403,
       })
   );
@@ -283,30 +283,32 @@ describe("safe authorization sessions", () => {
     );
 
     expect(result).toEqual({
-      user: {
-        id: "user-1",
-        name: "Member Example",
-        email: "member@domain.test",
-        emailVerified: true,
-        image: null,
-        createdAt: new Date("2025-01-01T00:00:00.000Z"),
-        updatedAt: new Date("2025-01-02T00:00:00.000Z"),
+      factor: null,
+      factorRequired: false,
+      principal: {
         role: "member",
         status: "active",
+        userId: "user-1",
       },
       session: {
-        id: "session-1",
-        userId: "user-1",
-        expiresAt: new Date("2025-02-01T00:00:00.000Z"),
         createdAt: new Date("2025-01-01T00:00:00.000Z"),
-        updatedAt: new Date("2025-01-02T00:00:00.000Z"),
+        expiresAt: new Date("2025-02-01T00:00:00.000Z"),
+        id: "session-1",
         ipAddress: null,
+        updatedAt: new Date("2025-01-02T00:00:00.000Z"),
         userAgent: null,
-      },
-      principal: {
         userId: "user-1",
+      },
+      user: {
+        createdAt: new Date("2025-01-01T00:00:00.000Z"),
+        email: "member@domain.test",
+        emailVerified: true,
+        id: "user-1",
+        image: null,
+        name: "Member Example",
         role: "member",
         status: "active",
+        updatedAt: new Date("2025-01-02T00:00:00.000Z"),
       },
     });
     return expect(JSON.stringify(result)).not.toContain("must-not-escape");
@@ -318,14 +320,14 @@ describe("safe authorization sessions", () => {
     await expect(
       requireRole(auth, new Headers(), "admin")
     ).rejects.toMatchObject({
-      name: "AuthAuthorizationError",
       code: AUTHORIZATION_ERROR_CODES.FORBIDDEN,
+      name: "AuthAuthorizationError",
       status: 403,
     });
     return await expect(
       requireRole(auth, new Headers(), "member")
     ).resolves.toMatchObject({
-      principal: { userId: "user-1", role: "member", status: "active" },
+      principal: { role: "member", status: "active", userId: "user-1" },
     });
   });
 });
@@ -434,13 +436,13 @@ describe("createAuth hooks", () => {
       const beforeHook = createConfiguredAuth(database).options.hooks.before;
       const body = { email: "  Member@Domain.TEST  ", password: "unchanged" };
 
-      const result = await beforeHook({ path, body, context: {} });
+      const result = await beforeHook({ body, context: {}, path });
 
       expect(result).toEqual({
         context: {
-          path,
           body: { email: "member@domain.test", password: "unchanged" },
           context: {},
+          path,
         },
       });
       return expect(body).toEqual({
@@ -462,7 +464,7 @@ describe("createAuth hooks", () => {
       const beforeHook = createConfiguredAuth(database).options.hooks.before;
 
       return await expect(
-        beforeHook({ path, body, context: {} })
+        beforeHook({ body, context: {}, path })
       ).resolves.toBeUndefined();
     }
   );
@@ -472,16 +474,16 @@ describe("createAuth hooks", () => {
     const beforeHook = createConfiguredAuth(database).options.hooks.before;
 
     const result = await beforeHook({
-      path: "/sign-in/email",
       body: { email: "  ACTIVE@Domain.TEST  ", password: "unchanged" },
       context: { session: { user: { status: "active" } } },
+      path: "/sign-in/email",
     });
 
     return expect(result).toEqual({
       context: {
-        path: "/sign-in/email",
         body: { email: "active@domain.test", password: "unchanged" },
         context: { session: { user: { status: "active" } } },
+        path: "/sign-in/email",
       },
     });
   });
@@ -497,8 +499,8 @@ describe("createAuth hooks", () => {
 
       return await expect(
         beforeHook({
-          path: "/change-password",
           context: { session: { user: { status } } },
+          path: "/change-password",
         })
       ).rejects.toMatchObject({
         body: { code, message: "Account is unavailable" },
@@ -518,8 +520,8 @@ describe("createAuth hooks", () => {
 
       return await expect(
         beforeHook({
-          path: "/change-password",
           context: { session: { user: { status } } },
+          path: "/change-password",
         })
       ).rejects.toMatchObject({
         body: {
@@ -541,8 +543,8 @@ describe("createAuth hooks", () => {
 
       return await expect(
         beforeHook({
-          path: "/change-password",
           context: { session },
+          path: "/change-password",
         })
       ).resolves.toBeUndefined();
     }
@@ -557,8 +559,8 @@ describe("createAuth hooks", () => {
 
       await expect(
         beforeHook({
-          path: "/change-password",
           context: { session },
+          path: "/change-password",
         })
       ).rejects.toMatchObject({
         body: {
@@ -580,8 +582,8 @@ describe("createAuth hooks", () => {
 
     return await expect(
       beforeHook({
-        path: "/sign-out",
         context: { session: { user: { status: "suspended" } } },
+        path: "/sign-out",
       })
     ).resolves.toBeUndefined();
   });
@@ -600,8 +602,8 @@ describe("createAuth hooks", () => {
 
     await expect(
       beforeHook({
-        path: "/sign-out",
         context,
+        path: "/sign-out",
       })
     ).resolves.toBeUndefined();
     return expect(accessor).not.toHaveBeenCalled();
@@ -612,18 +614,18 @@ describe("createAuth hooks", () => {
     const afterHook = createConfiguredAuth(database).options.hooks.after;
 
     await afterHook({
-      path: "/sign-in/email",
       context: {
         newSession: { user: { id: "user-2", name: "Signed In Member" } },
       },
-    });
-    await afterHook({
       path: "/sign-in/email",
-      context: { newSession: null },
     });
     await afterHook({
-      path: "/sign-out",
+      context: { newSession: null },
+      path: "/sign-in/email",
+    });
+    await afterHook({
       context: { newSession: { user: { id: "ignored", name: "Ignored" } } },
+      path: "/sign-out",
     });
 
     expect([...state.profiles]).toEqual([["user-2", "Signed In Member"]]);
@@ -739,14 +741,14 @@ describe("fetch-native auth handler status gate", () => {
     contentType: string | null = "application/json; charset=utf-8"
   ): Response => {
     const response = new Response(body, {
-      status,
-      statusText,
       headers: {
         ...(contentType === null ? {} : { "content-type": contentType }),
         "cache-control": "no-store",
         "set-cookie": "better-auth.session_data=refreshed; Path=/; HttpOnly",
         "x-auth-resolution": "handler",
       },
+      status,
+      statusText,
     });
     if (contentType === null) response.headers.delete("content-type");
     return response;
@@ -863,8 +865,8 @@ describe("fetch-native auth handler status gate", () => {
       206,
       "Partial Content",
       {
-        token: "root-token",
         session: { id: "active-session", token: "session-token" },
+        token: "root-token",
         user: { status: "active", token: "user-token" },
       },
       {
@@ -1093,7 +1095,7 @@ describe("fetch-native auth handler status gate", () => {
 
 describe("fetch-native auth response normalization", () => {
   it.each([
-    [200, { user: { id: "new-user" }, token: "signup-token" }],
+    [200, { token: "signup-token", user: { id: "new-user" } }],
     [
       422,
       { code: "USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL", message: "duplicate" },
@@ -1127,7 +1129,7 @@ describe("fetch-native auth response normalization", () => {
   it("skips an extra delay after the delegated signup already consumed the response floor", async () => {
     const { auth } = handlerAuth(
       Response.json(
-        { user: { id: "new-user" }, token: "signup-token" },
+        { token: "signup-token", user: { id: "new-user" } },
         { status: 200 }
       )
     );
@@ -1147,8 +1149,8 @@ describe("fetch-native auth response normalization", () => {
   it("reports malformed duplicate-signup JSON instead of treating it as a duplicate", async () => {
     const { auth } = handlerAuth(
       new Response("{not-json", {
-        status: 422,
         headers: { "content-type": "application/json" },
+        status: 422,
       })
     );
 
@@ -1191,12 +1193,11 @@ describe("fetch-native auth response normalization", () => {
     const { auth: ordinaryAuth } = handlerAuth(
       new Response(
         JSON.stringify({
-          status: true,
           message: "upstream noncanonical success",
           providerDetail: "must not escape",
+          status: true,
         }),
         {
-          status: 200,
           headers: {
             "cache-control": "private, max-age=60",
             "content-encoding": "identity",
@@ -1207,6 +1208,7 @@ describe("fetch-native auth response normalization", () => {
             "set-cookie": "ordinary_provider_session=secret; HttpOnly",
             "x-provider-request-id": "ordinary-private-provider-id",
           },
+          status: 200,
         }
       )
     );
@@ -1218,7 +1220,6 @@ describe("fetch-native auth response normalization", () => {
           token: "provider-token",
         }),
         {
-          status: 503,
           headers: {
             "cache-control": "public, max-age=300",
             "content-encoding": "identity",
@@ -1229,6 +1230,7 @@ describe("fetch-native auth response normalization", () => {
             "set-cookie": "provider_session=secret; HttpOnly",
             "x-provider-request-id": "private-provider-id",
           },
+          status: 503,
         }
       )
     );
@@ -1243,13 +1245,13 @@ describe("fetch-native auth response normalization", () => {
     const normalizedBody = await normalized.text();
 
     expect({
-      status: normalized.status,
       body: normalizedBody,
       headers: Object.fromEntries(normalized.headers),
+      status: normalized.status,
     }).toEqual({
-      status: ordinary.status,
       body: ordinaryBody,
       headers: Object.fromEntries(ordinary.headers),
+      status: ordinary.status,
     });
     expect(Object.fromEntries(normalized.headers)).toEqual({
       "cache-control": "no-store",
@@ -1290,7 +1292,7 @@ describe("fetch-native auth response normalization", () => {
     const { auth: ordinaryAuth } = handlerAuth(
       Response.json(
         { status: true },
-        { status: 200, headers: { etag: '"ordinary"' } }
+        { headers: { etag: '"ordinary"' }, status: 200 }
       )
     );
     const { auth: outageAuth } = handlerAuth(
@@ -1299,7 +1301,7 @@ describe("fetch-native auth response normalization", () => {
           code: EMAIL_VERIFICATION_DELIVERY_ERROR_CODE,
           message: "private provider details",
         },
-        { status: 503, headers: { "retry-after": "30" } }
+        { headers: { "retry-after": "30" }, status: 503 }
       )
     );
 
@@ -1311,13 +1313,13 @@ describe("fetch-native auth response normalization", () => {
     );
 
     expect({
-      status: normalized.status,
       body: await normalized.text(),
       headers: Object.fromEntries(normalized.headers),
+      status: normalized.status,
     }).toEqual({
-      status: ordinary.status,
       body: await ordinary.text(),
       headers: Object.fromEntries(ordinary.headers),
+      status: ordinary.status,
     });
     return expect(Object.fromEntries(normalized.headers)).toEqual({
       "cache-control": "no-store",
@@ -1340,8 +1342,8 @@ describe("fetch-native auth response normalization", () => {
   it("preserves a non-JSON reset delivery response", async () => {
     const { auth } = handlerAuth(
       new Response("provider unavailable", {
-        status: 503,
         headers: { "content-type": "text/plain" },
+        status: 503,
       })
     );
 
@@ -1427,23 +1429,23 @@ describe("fetch-native auth token sanitization", () => {
     const { auth } = handlerAuth(
       new Response(
         JSON.stringify({
-          token: "root-secret",
           callbackURL: "/dashboard?source=auth",
+          entries: [{ allowed: true, token: "array-secret" }, "token", null],
           nested: {
-            token: "nested-secret",
             callbackURL: "/feature-items",
+            token: "nested-secret",
             value: "a token word is ordinary content",
           },
-          entries: [{ token: "array-secret", allowed: true }, "token", null],
+          token: "root-secret",
         }),
         {
-          status: 201,
-          statusText: "Created",
           headers: {
-            "content-type": "application/json; charset=utf-8",
             "content-length": "999",
+            "content-type": "application/json; charset=utf-8",
             "x-auth-result": "created",
           },
+          status: 201,
+          statusText: "Created",
         }
       )
     );
@@ -1459,11 +1461,11 @@ describe("fetch-native auth token sanitization", () => {
     expect(response.headers.get("x-auth-result")).toBe("created");
     return await expect(jsonBody(response)).resolves.toEqual({
       callbackURL: "/dashboard?source=auth",
+      entries: [{ allowed: true }, "token", null],
       nested: {
         callbackURL: "/feature-items",
         value: "a token word is ordinary content",
       },
-      entries: [{ allowed: true }, "token", null],
     });
   });
 
@@ -1483,7 +1485,7 @@ describe("fetch-native auth token sanitization", () => {
     [
       "token-free JSON",
       new Response('{"callbackURL":"/dashboard"}', {
-        headers: { "content-type": "application/json", "content-length": "42" },
+        headers: { "content-length": "42", "content-type": "application/json" },
       }),
       '{"callbackURL":"/dashboard"}',
     ],
@@ -1503,8 +1505,8 @@ describe("fetch-native auth token sanitization", () => {
   it("reports malformed JSON with a stable redacted error", async () => {
     const { auth } = handlerAuth(
       new Response("{not-json", {
-        status: 502,
         headers: { "content-type": "application/json" },
+        status: 502,
       })
     );
 
@@ -1516,8 +1518,8 @@ describe("fetch-native auth token sanitization", () => {
   return it("does not relabel malformed reset-provider JSON", async () => {
     const { auth } = handlerAuth(
       new Response("{not-json", {
-        status: 503,
         headers: { "content-type": "application/json" },
+        status: 503,
       })
     );
 
@@ -1528,13 +1530,13 @@ describe("fetch-native auth token sanitization", () => {
 });
 
 const IDENTITY: DevelopmentSeedIdentity = {
-  userId: "seed-user",
   accountId: "seed-account",
-  name: "Development Member",
   email: "developer@domain.test",
   image: "https://assets.domain.test/member.png",
-  role: "member",
+  name: "Development Member",
   password: "DevelopmentPassword!42",
+  role: "member",
+  userId: "seed-user",
 };
 
 type SeedUser = Record<string, unknown> & Readonly<{ id: string }>;
@@ -1551,21 +1553,15 @@ const createSeedAdapter = (
       currentUser = { ...value };
       return { ...currentUser };
     }),
-    linkAccount: vi.fn(async (value: SeedAccount) => {
-      accounts.push({ ...value });
-      return { ...value };
+    findAccounts: vi.fn(async (_userId: string) => {
+      return accounts.map((account) => ({ ...account }));
     }),
     findUserById: vi.fn(async (_userId: string) => {
       return currentUser === undefined ? null : { ...currentUser };
     }),
-    updateUser: vi.fn(
-      async (_userId: string, value: Record<string, unknown>) => {
-        currentUser = { ...currentUser, ...value } as SeedUser;
-        return { ...currentUser };
-      }
-    ),
-    findAccounts: vi.fn(async (_userId: string) => {
-      return accounts.map((account) => ({ ...account }));
+    linkAccount: vi.fn(async (value: SeedAccount) => {
+      accounts.push({ ...value });
+      return { ...value };
     }),
     updateAccount: vi.fn(
       async (accountId: string, value: Record<string, unknown>) => {
@@ -1575,22 +1571,28 @@ const createSeedAdapter = (
         return accounts.find((account) => account.id === accountId);
       }
     ),
+    updateUser: vi.fn(
+      async (_userId: string, value: Record<string, unknown>) => {
+        currentUser = { ...currentUser, ...value } as SeedUser;
+        return { ...currentUser };
+      }
+    ),
   };
   return {
+    accounts: () => accounts,
     adapter,
     user: () => currentUser,
-    accounts: () => accounts,
   };
 };
 
 const exactExistingSeedUser = (
   identity: DevelopmentSeedIdentity = IDENTITY
 ): SeedUser => ({
-  id: identity.userId,
-  name: identity.name,
   email: identity.email,
   emailVerified: true,
+  id: identity.userId,
   image: identity.image,
+  name: identity.name,
   role: identity.role,
   status: "active",
 });
@@ -1599,11 +1601,11 @@ const seedCredential = (
   identity: DevelopmentSeedIdentity = IDENTITY,
   password = "stored-hash"
 ): SeedAccount => ({
-  id: identity.accountId,
-  userId: identity.userId,
-  providerId: "credential",
   accountId: identity.userId,
+  id: identity.accountId,
   password,
+  providerId: "credential",
+  userId: identity.userId,
 });
 
 describe("development seed identity preparation", () => {
@@ -1624,11 +1626,11 @@ describe("development seed identity preparation", () => {
     ).resolves.toBeUndefined();
 
     expect(seed.user()).toEqual({
-      id: IDENTITY.userId,
-      name: IDENTITY.name,
       email: IDENTITY.email,
       emailVerified: true,
+      id: IDENTITY.userId,
       image: IDENTITY.image,
+      name: IDENTITY.name,
       role: "member",
       status: "active",
     });
@@ -1638,11 +1640,11 @@ describe("development seed identity preparation", () => {
     );
     expect(seed.accounts()).toEqual([
       {
-        id: IDENTITY.accountId,
-        userId: IDENTITY.userId,
-        providerId: "credential",
         accountId: IDENTITY.userId,
+        id: IDENTITY.accountId,
         password: `hashed::${IDENTITY.password}`,
+        providerId: "credential",
+        userId: IDENTITY.userId,
       },
     ]);
     expect([...state.profiles]).toEqual([[IDENTITY.userId, IDENTITY.name]]);
@@ -1657,11 +1659,11 @@ describe("development seed identity preparation", () => {
     };
     const seed = createSeedAdapter(
       {
-        id: IDENTITY.userId,
-        name: "Old Name",
         email: "old@domain.test",
         emailVerified: false,
+        id: IDENTITY.userId,
         image: null,
+        name: "Old Name",
         role: "member",
         status: "suspended",
       },
@@ -1791,9 +1793,9 @@ describe("development seed identity preparation", () => {
   it("binds a prepared batch to one transaction", async () => {
     const secondIdentity: DevelopmentSeedIdentity = {
       ...IDENTITY,
-      userId: "seed-user-2",
       accountId: "seed-account-2",
       email: "developer-2@domain.test",
+      userId: "seed-user-2",
     };
     const seed = createSeedAdapter();
     const first = createResourceDatabase();
@@ -1843,10 +1845,10 @@ describe("development seed identity preparation", () => {
   it("rejects malformed identifiers returned for a created credential", async () => {
     const seed = createSeedAdapter();
     seed.adapter.linkAccount.mockResolvedValue({
-      id: "unexpected-account",
-      userId: "another-user",
-      providerId: "oauth",
       accountId: "external-account",
+      id: "unexpected-account",
+      providerId: "oauth",
+      userId: "another-user",
     });
     const { database, state } = createResourceDatabase();
     mocks.context = { internalAdapter: seed.adapter };
@@ -1951,5 +1953,57 @@ describe("development seed identity preparation", () => {
     expect(seed.adapter.linkAccount).not.toHaveBeenCalled();
     expect(state.profiles.size).toBe(0);
     return expect(state.preferences.size).toBe(0);
+  });
+});
+
+describe("passkey second factor enforcement in requireSession and requireRole", () => {
+  it("marks factorRequired and rejects unverified admin in requireRole when secondFactor is enforced", async () => {
+    const auth = createAuth({
+      database: {} as never,
+      email: {} as never,
+      operatorEmails: ["op@example.test"],
+      scheduleBackgroundTask: () => undefined,
+      secondFactor: "enforced",
+      secret: "test-secret-with-at-least-thirty-two-characters",
+      signUp: "closed",
+    });
+    const baseSession = sessionValue("admin", "active");
+    const getSession = vi.fn().mockResolvedValueOnce(baseSession);
+    (auth as unknown as { api: { getSession: typeof getSession } }).api = {
+      getSession,
+    };
+    await expect(
+      requireRole(auth, new Headers(), "admin")
+    ).rejects.toMatchObject({
+      code: AUTHORIZATION_ERROR_CODES.SECOND_FACTOR_REQUIRED,
+      status: 403,
+    });
+
+    const verifiedSession = {
+      ...baseSession,
+      session: {
+        ...baseSession.session,
+        factorVerifiedAt: new Date(Date.now() - 5000),
+      },
+    };
+    getSession.mockResolvedValueOnce(verifiedSession);
+    const verified = await requireRole(auth, new Headers(), "admin");
+    expect(verified.factorRequired).toBe(true);
+    expect(verified.factor?.ageSeconds).toBeGreaterThanOrEqual(0);
+
+    const memberOpSession = {
+      ...sessionValue("member", "active"),
+      user: {
+        ...sessionValue("member", "active").user,
+        email: "op@example.test",
+      },
+    };
+    getSession.mockResolvedValueOnce(memberOpSession);
+    const opRes = await requireSession(auth, new Headers());
+    expect(opRes.factorRequired).toBe(true);
+
+    getSession.mockResolvedValueOnce(sessionValue("member", "active"));
+    const nonOpRes = await requireSession(auth, new Headers());
+    expect(nonOpRes.factorRequired).toBe(false);
   });
 });

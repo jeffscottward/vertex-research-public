@@ -1240,3 +1240,50 @@ describe("development email capture", () => {
     return expect(error.message).not.toContain(captureKey);
   });
 });
+
+describe("AUTH_SECOND_FACTOR and AUTH_SIGN_UP", () => {
+  it("defaults AUTH_SECOND_FACTOR to enforced and AUTH_SIGN_UP to closed", () => {
+    const env = parseServerEnv(validCoreEnv());
+    expect(env.AUTH_SECOND_FACTOR).toBe("enforced");
+    expect(env.AUTH_SIGN_UP).toBe("closed");
+  });
+
+  it("accepts off and open on a local development origin when order submission is disabled", () => {
+    const env = parseServerEnv({
+      ...validCoreEnv(),
+      AUTH_SECOND_FACTOR: "off",
+      AUTH_SIGN_UP: "open",
+      VERTEX_ORDER_SUBMISSION: "disabled",
+    });
+    expect(env.AUTH_SECOND_FACTOR).toBe("off");
+    expect(env.AUTH_SIGN_UP).toBe("open");
+  });
+
+  it("rejects AUTH_SECOND_FACTOR=off when VERTEX_ORDER_SUBMISSION is enabled", () => {
+    const error = captureValidationError({
+      ...validCoreEnv(),
+      AUTH_SECOND_FACTOR: "off",
+      VERTEX_ORDER_SUBMISSION: "enabled",
+    });
+    expect(
+      error.issues.some((issue) => issue.path === "AUTH_SECOND_FACTOR")
+    ).toBe(true);
+  });
+
+  it("rejects AUTH_SECOND_FACTOR=off and AUTH_SIGN_UP=open on a non-local APP_URL even in development", () => {
+    const error = captureValidationError({
+      ...validCoreEnv(),
+      APP_ENV: "development",
+      APP_URL: "https://vertex.example.test",
+      BETTER_AUTH_URL: "https://vertex.example.test",
+      AUTH_SECOND_FACTOR: "off",
+      AUTH_SIGN_UP: "open",
+    });
+    expect(
+      error.issues.some((issue) => issue.path === "AUTH_SECOND_FACTOR")
+    ).toBe(true);
+    expect(error.issues.some((issue) => issue.path === "AUTH_SIGN_UP")).toBe(
+      true
+    );
+  });
+});

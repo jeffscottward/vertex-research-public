@@ -4,15 +4,15 @@ import { PgDialect } from "drizzle-orm/pg-core";
 import { describe, expect, it, vi } from "vitest";
 import {
   type Address,
+  APPEARANCE_THEMES,
   addresses,
   auditRecords,
-  APPEARANCE_THEMES,
   DENSITIES,
   FONT_SIZES,
   featureItems,
   outboxEvents,
-  RADII,
   profiles,
+  RADII,
   userPreferences,
 } from "../schema/index.ts";
 import type { Database } from "./client.ts";
@@ -49,9 +49,9 @@ interface InsertOperation {
 }
 
 interface DatabaseDoubleOptions {
+  beforeTransaction?: () => void | Promise<void>;
   failOnTable?: string;
   transactionError?: unknown;
-  beforeTransaction?: () => void | Promise<void>;
 }
 
 const createDatabaseDouble = (options: DatabaseDoubleOptions = {}) => {
@@ -122,33 +122,33 @@ type QueryRows = readonly Record<string, unknown>[];
 type QueryOutcome = QueryRows | Error;
 
 interface QueryOperation {
+  conflict?: unknown;
   kind: QueryKind | "execute";
+  limit?: number;
+  orderBy?: unknown[];
+  returning?: unknown;
   scope: QueryScope;
-  table?: string;
   selection?: unknown;
+  statement?: unknown;
+  table?: string;
   value?: Record<string, unknown>;
   where?: unknown;
-  orderBy?: unknown[];
-  limit?: number;
-  conflict?: unknown;
-  returning?: unknown;
-  statement?: unknown;
 }
 
 interface QueryBuilder {
   from: (table: unknown) => QueryBuilder;
-  where: (condition: unknown) => QueryBuilder;
-  orderBy: (...clauses: unknown[]) => QueryBuilder;
   limit: (value: number) => QueryBuilder;
-  values: (value: Record<string, unknown>) => QueryBuilder;
-  set: (value: Record<string, unknown>) => QueryBuilder;
   onConflictDoNothing: () => QueryBuilder;
   onConflictDoUpdate: (config: unknown) => QueryBuilder;
+  orderBy: (...clauses: unknown[]) => QueryBuilder;
   returning: (selection?: unknown) => QueryBuilder;
+  set: (value: Record<string, unknown>) => QueryBuilder;
   then: (
     onFulfilled: (rows: QueryRows) => unknown,
     onRejected?: (error: unknown) => unknown
   ) => Promise<unknown>;
+  values: (value: Record<string, unknown>) => QueryBuilder;
+  where: (condition: unknown) => QueryBuilder;
 }
 
 type QueryDatabaseDoubleOptions = Partial<Record<QueryKind, QueryOutcome[]>> & {
@@ -161,10 +161,10 @@ const createQueryDatabaseDouble = (
   const operations: QueryOperation[] = [];
   const lifecycle: string[] = [];
   const outcomes: Record<QueryKind, QueryOutcome[]> = {
-    select: [...(options.select ?? [])],
-    insert: [...(options.insert ?? [])],
-    update: [...(options.update ?? [])],
     delete: [...(options.delete ?? [])],
+    insert: [...(options.insert ?? [])],
+    select: [...(options.select ?? [])],
+    update: [...(options.update ?? [])],
   };
 
   const resolveOutcome = async (outcome: QueryOutcome): Promise<QueryRows> => {
@@ -251,18 +251,18 @@ const createQueryDatabaseDouble = (
   );
 
   const createExecutor = (scope: QueryScope) => ({
-    select: vi.fn((selection?: unknown) => {
-      return query("select", scope, undefined, selection);
-    }),
-    insert: vi.fn((table: unknown) => query("insert", scope, table)),
-    update: vi.fn((table: unknown) => query("update", scope, table)),
     delete: vi.fn((table: unknown) => query("delete", scope, table)),
     execute: vi.fn(async (statement: unknown) => {
       operations.push({ kind: "execute", scope, statement });
       if (options.executeError !== undefined) throw options.executeError;
       return [];
     }),
+    insert: vi.fn((table: unknown) => query("insert", scope, table)),
+    select: vi.fn((selection?: unknown) => {
+      return query("select", scope, undefined, selection);
+    }),
     transaction,
+    update: vi.fn((table: unknown) => query("update", scope, table)),
   });
 
   transactionExecutor = createExecutor("transaction") as unknown as Database;
@@ -431,25 +431,25 @@ const createStatefulAddressDatabaseDouble = (
   );
   createExecutor = (scope, currentRows) => {
     return {
-      select: vi.fn((selection?: unknown) => {
-        return query("select", scope, currentRows, undefined, selection);
-      }),
-      update: vi.fn((table: unknown) => {
-        return query("update", scope, currentRows, table);
-      }),
       execute: vi.fn(async (statement: unknown) => {
         operations.push({ kind: "execute", scope, statement });
         return [];
       }),
+      select: vi.fn((selection?: unknown) => {
+        return query("select", scope, currentRows, undefined, selection);
+      }),
       transaction,
+      update: vi.fn((table: unknown) => {
+        return query("update", scope, currentRows, table);
+      }),
     } as unknown as Database;
   };
 
   return {
+    addresses: () => cloneAddressRows(rows),
     database: createExecutor("database", () => rows),
     lifecycle,
     operations,
-    addresses: () => cloneAddressRows(rows),
   };
 };
 
@@ -457,18 +457,18 @@ const PREVIOUS_VERSION = new Date("2026-01-01T03:04:05.000Z");
 const NEXT_VERSION = new Date(FIXED_NOW.getTime() + 1);
 
 const PROFILE_INPUT = {
-  userId: "user_alice",
-  firstName: "Alice",
-  lastName: null,
-  displayName: "Alice A.",
   avatarUrl: null,
-  phone: null,
-  businessName: null,
-  jobTitle: "Engineer",
   biography: null,
-  timezone: "America/New_York",
-  locale: "en-US",
+  businessName: null,
   dateOfBirth: null,
+  displayName: "Alice A.",
+  firstName: "Alice",
+  jobTitle: "Engineer",
+  lastName: null,
+  locale: "en-US",
+  phone: null,
+  timezone: "America/New_York",
+  userId: "user_alice",
 } as const;
 
 const PROFILE_ROW = {
@@ -478,43 +478,43 @@ const PROFILE_ROW = {
 };
 
 const ADDRESS_ROW = {
+  city: "Springfield",
+  country: "US",
+  createdAt: PREVIOUS_VERSION,
   id: "address_home",
-  userId: "user_alice",
-  type: "home" as const,
+  isPrimary: false,
   line1: "123 Main Street",
   line2: null,
-  city: "Springfield",
-  region: "IL",
   postalCode: "62701",
-  country: "US",
-  isPrimary: false,
-  createdAt: PREVIOUS_VERSION,
+  region: "IL",
+  type: "home" as const,
   updatedAt: FIXED_NOW,
+  userId: "user_alice",
 };
 
 const PREFERENCES_ROW = {
-  userId: "user_alice",
-  theme: "system" as const,
-  fontSize: "default" as const,
-  density: "default" as const,
-  radius: "small" as const,
-  emailNotifications: true,
-  productUpdates: false,
   analyticsConsent: false,
-  personalizationConsent: true,
-  profileVisibility: "members" as const,
   createdAt: PREVIOUS_VERSION,
+  density: "default" as const,
+  emailNotifications: true,
+  fontSize: "default" as const,
+  personalizationConsent: true,
+  productUpdates: false,
+  profileVisibility: "members" as const,
+  radius: "small" as const,
+  theme: "system" as const,
   updatedAt: FIXED_NOW,
+  userId: "user_alice",
 };
 
 const FEATURE_ROW = {
-  id: "feature_123",
-  ownerId: "user_alice",
-  name: "Domain-neutral item",
-  description: "A removable vertical slice",
-  status: "draft" as const,
-  metadata: {},
   createdAt: FIXED_NOW,
+  description: "A removable vertical slice",
+  id: "feature_123",
+  metadata: {},
+  name: "Domain-neutral item",
+  ownerId: "user_alice",
+  status: "draft" as const,
   updatedAt: FIXED_NOW,
 };
 
@@ -522,27 +522,27 @@ describe("feature item mutation repository", () => {
   it("writes feature state, redacted audit context, and an outbox event atomically", async () => {
     const double = createDatabaseDouble();
     const repository = createFeatureItemRepository(double.database, {
-      now: () => FIXED_NOW,
       generateId: () => "generated_event_id",
+      now: () => FIXED_NOW,
     });
 
     const created = await repository.create(
       {
-        id: "feature_123",
-        ownerId: "user_alice",
-        name: "Domain-neutral item",
         description: "A removable vertical slice",
-        status: "draft",
+        id: "feature_123",
         metadata: { priority: "normal" },
+        name: "Domain-neutral item",
+        ownerId: "user_alice",
+        status: "draft",
       },
       mutationContext
     );
 
     expect(created).toMatchObject({
       id: "feature_123",
+      metadata: { priority: "normal" },
       ownerId: "user_alice",
       status: "draft",
-      metadata: { priority: "normal" },
     });
     expect(double.lifecycle).toEqual([
       "begin",
@@ -556,10 +556,10 @@ describe("feature item mutation repository", () => {
       (operation) => operation.table === "audit_records"
     )!.value;
     expect(audit).toMatchObject({
-      actorUserId: "user_alice",
       action: "feature_item.created",
-      entityType: "feature_item",
+      actorUserId: "user_alice",
       entityId: "feature_123",
+      entityType: "feature_item",
       metadata: { status: "draft" },
       requestId: "request_123",
     });
@@ -570,32 +570,32 @@ describe("feature item mutation repository", () => {
       (operation) => operation.table === "outbox_events"
     )!.value;
     return expect(outbox).toMatchObject({
-      eventType: "feature_item.created",
-      aggregateType: "feature_item",
       aggregateId: "feature_123",
+      aggregateType: "feature_item",
+      attemptCount: 0,
+      eventType: "feature_item.created",
       payload: {
         id: "feature_123",
         ownerId: "user_alice",
         status: "draft",
       },
-      attemptCount: 0,
     });
   });
 
   it("rolls back the whole mutation when a companion write fails", async () => {
     const double = createDatabaseDouble({ failOnTable: "outbox_events" });
     const repository = createFeatureItemRepository(double.database, {
-      now: () => FIXED_NOW,
       generateId: () => "generated_event_id",
+      now: () => FIXED_NOW,
     });
 
     await expect(
       repository.create(
         {
-          id: "feature_rollback",
-          ownerId: "user_alice",
-          name: "Rollback item",
           description: "Must not partially persist",
+          id: "feature_rollback",
+          name: "Rollback item",
+          ownerId: "user_alice",
         },
         mutationContext
       )
@@ -613,10 +613,10 @@ describe("feature item mutation repository", () => {
     await expect(
       repository.create(
         {
-          id: "feature_duplicate",
-          ownerId: "user_alice",
-          name: "Duplicate",
           description: "Duplicate stable identifier",
+          id: "feature_duplicate",
+          name: "Duplicate",
+          ownerId: "user_alice",
         },
         mutationContext
       )
@@ -624,10 +624,10 @@ describe("feature item mutation repository", () => {
     return await expect(
       repository.create(
         {
-          id: "feature_duplicate",
-          ownerId: "user_alice",
-          name: "Duplicate",
           description: "Duplicate stable identifier",
+          id: "feature_duplicate",
+          name: "Duplicate",
+          ownerId: "user_alice",
         },
         mutationContext
       )
@@ -643,10 +643,10 @@ describe("feature item mutation repository", () => {
     await expect(
       repository.create(
         {
-          id: "feature_companion_conflict",
-          ownerId: "user_alice",
-          name: "Companion conflict",
           description: "Outbox identifiers are infrastructure-owned",
+          id: "feature_companion_conflict",
+          name: "Companion conflict",
+          ownerId: "user_alice",
         },
         mutationContext
       )
@@ -654,10 +654,10 @@ describe("feature item mutation repository", () => {
     return await expect(
       repository.create(
         {
-          id: "feature_companion_conflict",
-          ownerId: "user_alice",
-          name: "Companion conflict",
           description: "Outbox identifiers are infrastructure-owned",
+          id: "feature_companion_conflict",
+          name: "Companion conflict",
+          ownerId: "user_alice",
         },
         mutationContext
       )
@@ -677,10 +677,10 @@ describe("feature item mutation repository", () => {
     try {
       await repository.create(
         {
-          id: "feature_metadata_check",
-          ownerId: "user_alice",
-          name: "Metadata check",
           description: "Database remains authoritative",
+          id: "feature_metadata_check",
+          name: "Metadata check",
+          ownerId: "user_alice",
         },
         mutationContext
       );
@@ -716,10 +716,10 @@ describe("feature item mutation repository", () => {
     await expect(
       repository.create(
         {
-          ownerId: "user_alice",
-          name: "Invalid metadata",
           description: "Top-level arrays are not supported",
           metadata: [] as never,
+          name: "Invalid metadata",
+          ownerId: "user_alice",
         },
         mutationContext
       )
@@ -728,10 +728,10 @@ describe("feature item mutation repository", () => {
     await expect(
       repository.create(
         {
-          ownerId: "user_alice",
-          name: "Oversized metadata",
           description: "Payload is bounded",
           metadata: { value: "x".repeat(17_000) },
+          name: "Oversized metadata",
+          ownerId: "user_alice",
         },
         mutationContext
       )
@@ -755,10 +755,10 @@ describe("feature item mutation repository", () => {
       await expect(
         repository.create(
           {
-            ownerId: "user_alice",
-            name: "Canonical size",
             description: "Compact JSON would undercount this payload",
             metadata,
+            name: "Canonical size",
+            ownerId: "user_alice",
           },
           mutationContext
         )
@@ -771,30 +771,30 @@ describe("feature item mutation repository", () => {
   it("accepts nested strict JSON metadata without coercion", async () => {
     const double = createDatabaseDouble();
     const repository = createFeatureItemRepository(double.database, {
-      now: () => FIXED_NOW,
       generateId: () => "generated_json_id",
+      now: () => FIXED_NOW,
     });
     const nullPrototype = Object.assign(Object.create(null), {
       value: "supported",
     });
     const metadata = {
       enabled: true,
-      ratio: 1.5,
       fractionalExponent: -1.234_567_890_123_456_7e100,
       nested: {
-        values: [null, "value", 0, false],
-        nullPrototype,
         label: "é".repeat(8000),
+        nullPrototype,
+        values: [null, "value", 0, false],
       },
+      ratio: 1.5,
     } as const;
 
     const created = await repository.create(
       {
-        id: "feature_json",
-        ownerId: "user_alice",
-        name: "Strict JSON",
         description: "Metadata is preserved",
+        id: "feature_json",
         metadata,
+        name: "Strict JSON",
+        ownerId: "user_alice",
       },
       mutationContext
     );
@@ -806,30 +806,30 @@ describe("feature item mutation repository", () => {
   it("preserves the live finite-number and top-level object normalization paths", async () => {
     const double = createDatabaseDouble();
     const repository = createFeatureItemRepository(double.database, {
-      now: () => FIXED_NOW,
       generateId: () => "generated_numeric_metadata_id",
+      now: () => FIXED_NOW,
     });
     const metadata = Object.assign(Object.create(null), {
-      positiveExponent: 1e308,
       negativeExponent: 1e-308,
       ordinaryNumber: 42.5,
+      positiveExponent: 1e308,
     });
 
     const created = await repository.create(
       {
-        id: "feature_numeric_metadata",
-        ownerId: "user_alice",
-        name: "Numeric metadata",
         description: "Finite numeric forms remain supported",
+        id: "feature_numeric_metadata",
         metadata,
+        name: "Numeric metadata",
+        ownerId: "user_alice",
       },
       mutationContext
     );
 
     expect(created.metadata).toEqual({
-      positiveExponent: 1e308,
       negativeExponent: 1e-308,
       ordinaryNumber: 42.5,
+      positiveExponent: 1e308,
     });
     return expect(double.lifecycle).toEqual([
       "begin",
@@ -849,17 +849,17 @@ describe("feature item mutation repository", () => {
       },
     });
     const repository = createFeatureItemRepository(double.database, {
-      now: () => FIXED_NOW,
       generateId: () => "generated_snapshot_id",
+      now: () => FIXED_NOW,
     });
 
     const created = await repository.create(
       {
-        id: "feature_snapshot",
-        ownerId: "user_alice",
-        name: "Snapshot",
         description: "Caller mutation cannot change persisted metadata",
+        id: "feature_snapshot",
         metadata,
+        name: "Snapshot",
+        ownerId: "user_alice",
       },
       mutationContext
     );
@@ -946,10 +946,10 @@ describe("feature item mutation repository", () => {
       await expect(
         repository.create(
           {
-            ownerId: "user_alice",
-            name: "Invalid JSON",
             description: "Must fail before persistence",
             metadata: metadata as never,
+            name: "Invalid JSON",
+            ownerId: "user_alice",
           },
           mutationContext
         )
@@ -971,10 +971,10 @@ describe("feature item mutation repository", () => {
       repository.findThemeByUserId("user_alice")
     ).resolves.toBeNull();
     expect(select).toHaveBeenCalledWith({
-      theme: userPreferences.theme,
-      fontSize: userPreferences.fontSize,
       density: userPreferences.density,
+      fontSize: userPreferences.fontSize,
       radius: userPreferences.radius,
+      theme: userPreferences.theme,
       updatedAt: userPreferences.updatedAt,
     });
     expect(from).toHaveBeenCalledWith(userPreferences);
@@ -984,10 +984,10 @@ describe("feature item mutation repository", () => {
   it("creates versioned theme fields without touching unrelated preferences", async () => {
     const returning = vi.fn(async () => [
       {
-        theme: "night-owl" as const,
-        fontSize: "large" as const,
         density: "comfortable" as const,
+        fontSize: "large" as const,
         radius: "medium" as const,
+        theme: "night-owl" as const,
         updatedAt: FIXED_NOW,
       },
     ]);
@@ -1001,35 +1001,35 @@ describe("feature item mutation repository", () => {
 
     await expect(
       repository.upsertTheme({
-        userId: "user_alice",
-        theme: "night-owl",
-        fontSize: "large",
         density: "comfortable",
-        radius: "medium",
         expectedUpdatedAt: null,
+        fontSize: "large",
+        radius: "medium",
+        theme: "night-owl",
+        userId: "user_alice",
       })
     ).resolves.toEqual({
-      theme: "night-owl",
-      fontSize: "large",
       density: "comfortable",
+      fontSize: "large",
       radius: "medium",
+      theme: "night-owl",
       updatedAt: FIXED_NOW,
     });
     expect(insert).toHaveBeenCalledWith(userPreferences);
     expect(values).toHaveBeenCalledWith({
-      userId: "user_alice",
-      theme: "night-owl",
-      fontSize: "large",
       density: "comfortable",
+      fontSize: "large",
       radius: "medium",
+      theme: "night-owl",
       updatedAt: FIXED_NOW,
+      userId: "user_alice",
     });
     expect(onConflictDoNothing).toHaveBeenCalledOnce();
     return expect(returning).toHaveBeenCalledWith({
-      theme: userPreferences.theme,
-      fontSize: userPreferences.fontSize,
       density: userPreferences.density,
+      fontSize: userPreferences.fontSize,
       radius: userPreferences.radius,
+      theme: userPreferences.theme,
       updatedAt: userPreferences.updatedAt,
     });
   });
@@ -1039,11 +1039,11 @@ describe("feature item mutation repository", () => {
     const database = { insert } as unknown as Database;
     const repository = createUserPreferencesRepository(database);
     const valid = {
-      userId: "user_alice",
-      theme: "night-owl",
-      fontSize: "default",
       density: "default",
+      fontSize: "default",
       radius: "small",
+      theme: "night-owl",
+      userId: "user_alice",
     };
     const invalidInputs = [
       { ...valid, userId: " " },
@@ -1137,6 +1137,7 @@ describe("feature item mutation repository", () => {
       "paperOrders",
       "viewerGrantAudit",
       "sealedHoldout",
+      "orderConfirmNonces",
     ]);
     return expect(repositories.generated).toEqual({});
   });
@@ -1152,9 +1153,9 @@ describe("profile repository", () => {
     const lookup = double.operations[0]!;
     expect(lookup).toMatchObject({
       kind: "select",
+      limit: 1,
       scope: "database",
       table: "profiles",
-      limit: 1,
     });
     return expect(queryParameters(lookup)).toEqual(["user_missing"]);
   });
@@ -1177,16 +1178,16 @@ describe("profile repository", () => {
       value: PROFILE_INPUT,
     });
     return expect(insertion.conflict).toMatchObject({
-      target: profiles.userId,
       set: {
+        avatarUrl: null,
+        dateOfBirth: null,
         firstName: "Alice",
         lastName: null,
-        avatarUrl: null,
-        timezone: "America/New_York",
         locale: "en-US",
-        dateOfBirth: null,
+        timezone: "America/New_York",
         updatedAt: FIXED_NOW,
       },
+      target: profiles.userId,
     });
   });
 
@@ -1205,10 +1206,10 @@ describe("profile repository", () => {
       })
     ).resolves.toEqual(PROFILE_ROW);
     expect(createdDouble.operations[0]).toMatchObject({
+      conflict: "nothing",
       kind: "insert",
       table: "profiles",
       value: { ...PROFILE_INPUT, updatedAt: FIXED_NOW },
-      conflict: "nothing",
     });
 
     const conflictDouble = createQueryDatabaseDouble({ insert: [[]] });
@@ -1309,15 +1310,15 @@ describe("address repository", () => {
     const [list, lookup] = double.operations;
     expect(list).toMatchObject({
       kind: "select",
-      table: "addresses",
       limit: 20,
+      table: "addresses",
     });
     expect(list!.orderBy).toHaveLength(3);
     expect(queryParameters(list!)).toEqual(["user_alice"]);
     expect(lookup).toMatchObject({
       kind: "select",
-      table: "addresses",
       limit: 1,
+      table: "addresses",
     });
     return expect(queryParameters(lookup!)).toEqual([
       "address_missing",
@@ -1328,15 +1329,15 @@ describe("address repository", () => {
   it("creates default address fields inside the propagated transaction", async () => {
     const createdAddress = {
       ...ADDRESS_ROW,
-      id: "generated_address",
-      line1: "45 State Street",
       country: "US",
       createdAt: FIXED_NOW,
+      id: "generated_address",
+      line1: "45 State Street",
       updatedAt: FIXED_NOW,
     };
     const double = createQueryDatabaseDouble({
-      select: [[]],
       insert: [[createdAddress]],
+      select: [[]],
     });
     const repository = createAddressRepository(double.database, {
       generateId: () => "generated_address",
@@ -1345,13 +1346,13 @@ describe("address repository", () => {
 
     await expect(
       repository.create({
-        userId: "user_alice",
-        type: "home",
-        line1: "45 State Street",
         city: "Springfield",
-        region: "IL",
-        postalCode: "62701",
         country: "us",
+        line1: "45 State Street",
+        postalCode: "62701",
+        region: "IL",
+        type: "home",
+        userId: "user_alice",
       })
     ).resolves.toEqual(createdAddress);
 
@@ -1369,18 +1370,18 @@ describe("address repository", () => {
     return expect(insertion).toMatchObject({
       table: "addresses",
       value: {
+        city: "Springfield",
+        country: "US",
+        createdAt: FIXED_NOW,
         id: "generated_address",
-        userId: "user_alice",
-        type: "home",
+        isPrimary: false,
         line1: "45 State Street",
         line2: null,
-        city: "Springfield",
-        region: "IL",
         postalCode: "62701",
-        country: "US",
-        isPrimary: false,
-        createdAt: FIXED_NOW,
+        region: "IL",
+        type: "home",
         updatedAt: FIXED_NOW,
+        userId: "user_alice",
       },
     });
   });
@@ -1389,17 +1390,17 @@ describe("address repository", () => {
     const primaryVersion = new Date(NEXT_VERSION.getTime() + 1);
     const createdAddress = {
       ...ADDRESS_ROW,
-      id: "address_new_primary",
-      type: "work" as const,
-      line1: "1 Work Plaza",
-      isPrimary: true,
       createdAt: primaryVersion,
+      id: "address_new_primary",
+      isPrimary: true,
+      line1: "1 Work Plaza",
+      type: "work" as const,
       updatedAt: primaryVersion,
     };
     const double = createQueryDatabaseDouble({
+      insert: [[createdAddress]],
       select: [[{ value: 1 }], [{ updatedAt: NEXT_VERSION }]],
       update: [[]],
-      insert: [[createdAddress]],
     });
     const repository = createAddressRepository(double.database, {
       now: () => FIXED_NOW,
@@ -1407,15 +1408,15 @@ describe("address repository", () => {
 
     await expect(
       repository.create({
-        id: "address_new_primary",
-        userId: "user_alice",
-        type: "work",
-        line1: "1 Work Plaza",
         city: "Springfield",
-        region: "IL",
-        postalCode: "62701",
         country: "US",
+        id: "address_new_primary",
         isPrimary: true,
+        line1: "1 Work Plaza",
+        postalCode: "62701",
+        region: "IL",
+        type: "work",
+        userId: "user_alice",
       })
     ).resolves.toEqual(createdAddress);
 
@@ -1431,9 +1432,9 @@ describe("address repository", () => {
       (operation) => operation.kind === "insert"
     )!;
     expect(insertion.value).toMatchObject({
+      createdAt: primaryVersion,
       id: "address_new_primary",
       isPrimary: true,
-      createdAt: primaryVersion,
       updatedAt: primaryVersion,
     });
     return expect(double.lifecycle).toEqual(["begin", "commit"]);
@@ -1447,13 +1448,13 @@ describe("address repository", () => {
 
     await expect(
       repository.create({
-        userId: "user_alice",
-        type: "other",
-        line1: "Overflow",
         city: "Springfield",
-        region: "IL",
-        postalCode: "62701",
         country: "US",
+        line1: "Overflow",
+        postalCode: "62701",
+        region: "IL",
+        type: "other",
+        userId: "user_alice",
       })
     ).rejects.toThrow("address limit reached");
 
@@ -1469,8 +1470,8 @@ describe("address repository", () => {
 
   it("maps unique address conflicts after the transaction rolls back", async () => {
     const double = createQueryDatabaseDouble({
-      select: [[{ value: 0 }]],
       insert: [wrappedDatabaseError("23505", "addresses_pkey")],
+      select: [[{ value: 0 }]],
     });
     const repository = createAddressRepository(double.database, {
       now: () => FIXED_NOW,
@@ -1478,14 +1479,14 @@ describe("address repository", () => {
 
     await expect(
       repository.create({
-        id: "address_duplicate",
-        userId: "user_alice",
-        type: "home",
-        line1: "Duplicate",
         city: "Springfield",
-        region: "IL",
-        postalCode: "62701",
         country: "US",
+        id: "address_duplicate",
+        line1: "Duplicate",
+        postalCode: "62701",
+        region: "IL",
+        type: "home",
+        userId: "user_alice",
       })
     ).rejects.toBeInstanceOf(DatabaseConflictError);
     return expect(double.lifecycle).toEqual(["begin", "rollback"]);
@@ -1498,13 +1499,13 @@ describe("address repository", () => {
 
     await expect(
       repository.create({
-        userId: "user_alice",
-        type: "home",
-        line1: "123 Main Street",
         city: "Springfield",
-        region: "IL",
-        postalCode: "62701",
         country: "US",
+        line1: "123 Main Street",
+        postalCode: "62701",
+        region: "IL",
+        type: "home",
+        userId: "user_alice",
       })
     ).rejects.toBe(failure);
     expect(double.lifecycle).toEqual(["begin", "rollback"]);
@@ -1519,13 +1520,13 @@ describe("address repository", () => {
     const double = createQueryDatabaseDouble();
     const repository = createAddressRepository(double.database);
     const validCreate = {
-      userId: "user_alice",
-      type: "home",
-      line1: "123 Main Street",
       city: "Springfield",
-      region: "IL",
-      postalCode: "62701",
       country: "US",
+      line1: "123 Main Street",
+      postalCode: "62701",
+      region: "IL",
+      type: "home",
+      userId: "user_alice",
     } as const;
 
     for (const input of [
@@ -1541,8 +1542,8 @@ describe("address repository", () => {
     for (const input of [
       { id: " ", userId: "user_alice" },
       { id: "address_home", userId: "" },
-      { id: "address_home", userId: "user_alice", line1: " " },
-      { id: "address_home", userId: "user_alice", country: "U" },
+      { id: "address_home", line1: " ", userId: "user_alice" },
+      { country: "U", id: "address_home", userId: "user_alice" },
     ]) {
       await expect(repository.update(input)).rejects.toBeInstanceOf(
         InvalidRepositoryInputError
@@ -1551,32 +1552,32 @@ describe("address repository", () => {
 
     await expect(
       repository.updateOptimistic({
+        expectedUpdatedAt: PREVIOUS_VERSION,
         id: " ",
         userId: "user_alice",
-        expectedUpdatedAt: PREVIOUS_VERSION,
       })
     ).rejects.toBeInstanceOf(InvalidRepositoryInputError);
     await expect(
       repository.updateOptimistic({
+        expectedUpdatedAt: PREVIOUS_VERSION,
         id: "address_home",
         userId: " ",
-        expectedUpdatedAt: PREVIOUS_VERSION,
       })
     ).rejects.toBeInstanceOf(InvalidRepositoryInputError);
     await expect(
       repository.updateOptimistic({
+        expectedUpdatedAt: PREVIOUS_VERSION,
         id: "address_home",
-        userId: "user_alice",
         line1: "\t",
-        expectedUpdatedAt: PREVIOUS_VERSION,
+        userId: "user_alice",
       })
     ).rejects.toBeInstanceOf(InvalidRepositoryInputError);
     await expect(
       repository.updateOptimistic({
-        id: "address_home",
-        userId: "user_alice",
         country: "USA",
         expectedUpdatedAt: PREVIOUS_VERSION,
+        id: "address_home",
+        userId: "user_alice",
       })
     ).rejects.toBeInstanceOf(InvalidRepositoryInputError);
 
@@ -1590,9 +1591,9 @@ describe("address repository", () => {
 
     await expect(
       repository.update({
+        city: "Elsewhere",
         id: "address_missing",
         userId: "user_alice",
-        city: "Elsewhere",
       })
     ).resolves.toBeNull();
 
@@ -1610,8 +1611,8 @@ describe("address repository", () => {
   it("updates only supplied address fields within the owner's transaction", async () => {
     const updatedAddress = {
       ...ADDRESS_ROW,
-      line2: "Suite 5",
       country: "CA",
+      line2: "Suite 5",
       updatedAt: FIXED_NOW,
     };
     const double = createQueryDatabaseDouble({
@@ -1624,11 +1625,11 @@ describe("address repository", () => {
 
     await expect(
       repository.update({
-        id: "address_home",
-        userId: "user_alice",
-        line2: "Suite 5",
         country: "ca",
+        id: "address_home",
         isPrimary: false,
+        line2: "Suite 5",
+        userId: "user_alice",
       })
     ).resolves.toEqual(updatedAddress);
 
@@ -1637,9 +1638,9 @@ describe("address repository", () => {
     )!;
     expect(update.scope).toBe("transaction");
     expect(update.value).toEqual({
-      line2: "Suite 5",
       country: "CA",
       isPrimary: false,
+      line2: "Suite 5",
       updatedAt: FIXED_NOW,
     });
     expect(update.value).not.toHaveProperty("line1");
@@ -1653,10 +1654,10 @@ describe("address repository", () => {
     const primaryVersion = new Date(NEXT_VERSION.getTime() + 1);
     const primaryAddress = {
       ...ADDRESS_ROW,
-      line1: "456 Oak Avenue",
       city: "New City",
       country: "CA",
       isPrimary: true,
+      line1: "456 Oak Avenue",
       updatedAt: primaryVersion,
     };
     const double = createQueryDatabaseDouble({
@@ -1669,12 +1670,12 @@ describe("address repository", () => {
 
     await expect(
       repository.update({
-        id: "address_home",
-        userId: "user_alice",
-        line1: "456 Oak Avenue",
         city: "New City",
         country: "ca",
+        id: "address_home",
         isPrimary: true,
+        line1: "456 Oak Avenue",
+        userId: "user_alice",
       })
     ).resolves.toEqual(primaryAddress);
 
@@ -1696,10 +1697,10 @@ describe("address repository", () => {
       "address_home",
     ]);
     expect(updates[1]!.value).toEqual({
-      line1: "456 Oak Avenue",
       city: "New City",
       country: "CA",
       isPrimary: true,
+      line1: "456 Oak Avenue",
       updatedAt: primaryVersion,
     });
     return expect(queryParameters(updates[1]!)).toEqual([
@@ -1711,10 +1712,10 @@ describe("address repository", () => {
   it("advances, normalizes, and owner-scopes a false optimistic address update", async () => {
     const updatedAddress = {
       ...ADDRESS_ROW,
-      line1: "456 Oak Avenue",
+      city: "New City",
       country: "CA",
       isPrimary: false,
-      city: "New City",
+      line1: "456 Oak Avenue",
       updatedAt: NEXT_VERSION,
     };
     const double = createQueryDatabaseDouble({
@@ -1726,22 +1727,22 @@ describe("address repository", () => {
 
     await expect(
       repository.updateOptimistic({
-        id: "address_home",
-        userId: "user_alice",
-        line1: "456 Oak Avenue",
-        country: "ca",
-        isPrimary: false,
         city: "New City",
+        country: "ca",
         expectedUpdatedAt: FIXED_NOW,
+        id: "address_home",
+        isPrimary: false,
+        line1: "456 Oak Avenue",
+        userId: "user_alice",
       })
     ).resolves.toEqual(updatedAddress);
 
     const update = double.operations[0]!;
     expect(update.value).toEqual({
       city: "New City",
-      line1: "456 Oak Avenue",
       country: "CA",
       isPrimary: false,
+      line1: "456 Oak Avenue",
       updatedAt: NEXT_VERSION,
     });
     return expect(queryParameters(update)).toEqual([
@@ -1753,34 +1754,34 @@ describe("address repository", () => {
 
   it("distinguishes a missing optimistic address from a stale owned address", async () => {
     const missingDouble = createQueryDatabaseDouble({
-      update: [[]],
       select: [[]],
+      update: [[]],
     });
     const missingRepository = createAddressRepository(missingDouble.database, {
       now: () => FIXED_NOW,
     });
     await expect(
       missingRepository.updateOptimistic({
-        id: "address_missing",
-        userId: "user_alice",
         city: "New City",
         expectedUpdatedAt: PREVIOUS_VERSION,
+        id: "address_missing",
+        userId: "user_alice",
       })
     ).resolves.toBeNull();
 
     const staleDouble = createQueryDatabaseDouble({
-      update: [[]],
       select: [[ADDRESS_ROW]],
+      update: [[]],
     });
     const staleRepository = createAddressRepository(staleDouble.database, {
       now: () => FIXED_NOW,
     });
     await expect(
       staleRepository.updateOptimistic({
-        id: "address_home",
-        userId: "user_alice",
         city: "New City",
         expectedUpdatedAt: PREVIOUS_VERSION,
+        id: "address_home",
+        userId: "user_alice",
       })
     ).rejects.toBeInstanceOf(OptimisticConcurrencyError);
 
@@ -1801,14 +1802,14 @@ describe("address repository", () => {
     const primaryVersion = new Date(NEXT_VERSION.getTime() + 1);
     const primaryAddress = {
       ...ADDRESS_ROW,
-      type: "work" as const,
-      line1: "456 Oak Avenue",
-      line2: "Floor 4",
       city: "New City",
-      region: "NY",
-      postalCode: "10001",
       country: "CA",
       isPrimary: true,
+      line1: "456 Oak Avenue",
+      line2: "Floor 4",
+      postalCode: "10001",
+      region: "NY",
+      type: "work" as const,
       updatedAt: primaryVersion,
     };
     const double = createQueryDatabaseDouble({
@@ -1821,17 +1822,17 @@ describe("address repository", () => {
 
     await expect(
       repository.updateOptimistic({
+        city: "New City",
+        country: "ca",
+        expectedUpdatedAt: FIXED_NOW,
         id: "address_home",
-        userId: "user_alice",
-        type: "work",
+        isPrimary: true,
         line1: "456 Oak Avenue",
         line2: "Floor 4",
-        city: "New City",
-        region: "NY",
         postalCode: "10001",
-        country: "ca",
-        isPrimary: true,
-        expectedUpdatedAt: FIXED_NOW,
+        region: "NY",
+        type: "work",
+        userId: "user_alice",
       })
     ).resolves.toEqual(primaryAddress);
 
@@ -1857,14 +1858,14 @@ describe("address repository", () => {
       "address_home",
     ]);
     expect(updates[1]!.value).toEqual({
-      type: "work",
-      line1: "456 Oak Avenue",
-      line2: "Floor 4",
       city: "New City",
-      region: "NY",
-      postalCode: "10001",
       country: "CA",
       isPrimary: true,
+      line1: "456 Oak Avenue",
+      line2: "Floor 4",
+      postalCode: "10001",
+      region: "NY",
+      type: "work",
       updatedAt: primaryVersion,
     });
     return expect(queryParameters(updates[1]!)).toEqual([
@@ -1882,9 +1883,9 @@ describe("address repository", () => {
     const secondary: Address = {
       ...ADDRESS_ROW,
       id: "address_work",
-      type: "work",
-      line1: "1 Work Plaza",
       isPrimary: false,
+      line1: "1 Work Plaza",
+      type: "work",
       updatedAt: PREVIOUS_VERSION,
     };
     const updatedAddress: Address = {
@@ -1902,11 +1903,11 @@ describe("address repository", () => {
 
     await expect(
       repository.updateOptimistic({
-        id: "address_home",
-        userId: "user_alice",
         city: "Updated City",
-        isPrimary: true,
         expectedUpdatedAt: FIXED_NOW,
+        id: "address_home",
+        isPrimary: true,
+        userId: "user_alice",
       })
     ).resolves.toEqual(updatedAddress);
 
@@ -1932,11 +1933,11 @@ describe("address repository", () => {
 
     await expect(
       repository.updateOptimistic({
-        id: "address_missing",
-        userId: "user_alice",
         city: "New City",
-        isPrimary: true,
         expectedUpdatedAt: PREVIOUS_VERSION,
+        id: "address_missing",
+        isPrimary: true,
+        userId: "user_alice",
       })
     ).resolves.toBeNull();
 
@@ -1963,11 +1964,11 @@ describe("address repository", () => {
     const staleRepository = createAddressRepository(staleDouble.database);
     await expect(
       staleRepository.updateOptimistic({
-        id: "address_home",
-        userId: "user_alice",
         city: "New City",
-        isPrimary: true,
         expectedUpdatedAt: PREVIOUS_VERSION,
+        id: "address_home",
+        isPrimary: true,
+        userId: "user_alice",
       })
     ).rejects.toBeInstanceOf(OptimisticConcurrencyError);
     expect(staleDouble.lifecycle).toEqual(["begin", "rollback"]);
@@ -1984,11 +1985,11 @@ describe("address repository", () => {
     });
     await expect(
       racedRepository.updateOptimistic({
-        id: "address_home",
-        userId: "user_alice",
         city: "New City",
-        isPrimary: true,
         expectedUpdatedAt: FIXED_NOW,
+        id: "address_home",
+        isPrimary: true,
+        userId: "user_alice",
       })
     ).rejects.toBeInstanceOf(OptimisticConcurrencyError);
     expect(racedDouble.lifecycle).toEqual(["begin", "rollback"]);
@@ -2026,8 +2027,8 @@ describe("address repository", () => {
     await expect(
       normalRepository.update({
         id: "address_home",
-        userId: "user_alice",
         isPrimary: true,
+        userId: "user_alice",
       })
     ).rejects.toBeInstanceOf(DatabaseConflictError);
     expect(normalDouble.lifecycle).toEqual(["begin", "rollback"]);
@@ -2045,10 +2046,10 @@ describe("address repository", () => {
     );
     await expect(
       optimisticRepository.updateOptimistic({
-        id: "address_home",
-        userId: "user_alice",
-        isPrimary: true,
         expectedUpdatedAt: FIXED_NOW,
+        id: "address_home",
+        isPrimary: true,
+        userId: "user_alice",
       })
     ).rejects.toBeInstanceOf(DatabaseConflictError);
     return expect(optimisticDouble.lifecycle).toEqual(["begin", "rollback"]);
@@ -2084,9 +2085,9 @@ describe("address repository", () => {
     const removedRepository = createAddressRepository(removedDouble.database);
     await expect(
       removedRepository.removeOptimistic({
+        expectedUpdatedAt: FIXED_NOW,
         id: "address_home",
         userId: "user_alice",
-        expectedUpdatedAt: FIXED_NOW,
       })
     ).resolves.toBe(true);
     expect(removedDouble.operations).toHaveLength(1);
@@ -2103,9 +2104,9 @@ describe("address repository", () => {
     const missingRepository = createAddressRepository(missingDouble.database);
     await expect(
       missingRepository.removeOptimistic({
+        expectedUpdatedAt: PREVIOUS_VERSION,
         id: "address_missing",
         userId: "user_alice",
-        expectedUpdatedAt: PREVIOUS_VERSION,
       })
     ).resolves.toBe(false);
 
@@ -2116,9 +2117,9 @@ describe("address repository", () => {
     const staleRepository = createAddressRepository(staleDouble.database);
     await expect(
       staleRepository.removeOptimistic({
+        expectedUpdatedAt: PREVIOUS_VERSION,
         id: "address_home",
         userId: "user_alice",
-        expectedUpdatedAt: PREVIOUS_VERSION,
       })
     ).rejects.toBeInstanceOf(OptimisticConcurrencyError);
 
@@ -2155,9 +2156,9 @@ describe("address repository", () => {
     );
     await expect(
       optimisticRepository.setPrimaryOptimistic({
+        expectedUpdatedAt: PREVIOUS_VERSION,
         id: "address_missing",
         userId: "user_alice",
-        expectedUpdatedAt: PREVIOUS_VERSION,
       })
     ).resolves.toBeNull();
     expect(optimisticDouble.lifecycle).toEqual(["begin", "commit"]);
@@ -2229,8 +2230,8 @@ describe("address repository", () => {
     await expect(
       repository.setPrimary("address_home", "user_alice")
     ).rejects.toMatchObject({
-      name: "DatabaseConflictError",
       message: "address conflicts with an existing record",
+      name: "DatabaseConflictError",
     });
     expect(double.lifecycle).toEqual(["begin", "rollback"]);
     return expect(
@@ -2254,9 +2255,9 @@ describe("address repository", () => {
 
     await expect(
       repository.setPrimaryOptimistic({
+        expectedUpdatedAt: FIXED_NOW,
         id: "address_home",
         userId: "user_alice",
-        expectedUpdatedAt: FIXED_NOW,
       })
     ).resolves.toEqual(primaryAddress);
 
@@ -2294,9 +2295,9 @@ describe("address repository", () => {
     const staleRepository = createAddressRepository(staleDouble.database);
     await expect(
       staleRepository.setPrimaryOptimistic({
+        expectedUpdatedAt: PREVIOUS_VERSION,
         id: "address_home",
         userId: "user_alice",
-        expectedUpdatedAt: PREVIOUS_VERSION,
       })
     ).rejects.toBeInstanceOf(OptimisticConcurrencyError);
     expect(staleDouble.lifecycle).toEqual(["begin", "rollback"]);
@@ -2313,9 +2314,9 @@ describe("address repository", () => {
     });
     await expect(
       racedRepository.setPrimaryOptimistic({
+        expectedUpdatedAt: FIXED_NOW,
         id: "address_home",
         userId: "user_alice",
-        expectedUpdatedAt: FIXED_NOW,
       })
     ).rejects.toBeInstanceOf(OptimisticConcurrencyError);
     expect(racedDouble.lifecycle).toEqual(["begin", "rollback"]);
@@ -2340,9 +2341,9 @@ describe("user preferences repository", () => {
     const lookup = double.operations[0]!;
     expect(lookup).toMatchObject({
       kind: "select",
+      limit: 1,
       scope: "database",
       table: "user_preferences",
-      limit: 1,
     });
     return expect(queryParameters(lookup)).toEqual(["user_missing"]);
   });
@@ -2380,10 +2381,10 @@ describe("user preferences repository", () => {
 
   it("advances and user-scopes an optimistic theme update", async () => {
     const updatedTheme = {
-      theme: "tokyo-night" as const,
-      fontSize: "small" as const,
       density: "compact" as const,
+      fontSize: "small" as const,
       radius: "none" as const,
+      theme: "tokyo-night" as const,
       updatedAt: NEXT_VERSION,
     };
     const double = createQueryDatabaseDouble({
@@ -2395,12 +2396,12 @@ describe("user preferences repository", () => {
 
     await expect(
       repository.upsertTheme({
-        userId: "user_alice",
-        theme: "tokyo-night",
-        fontSize: "small",
         density: "compact",
-        radius: "none",
         expectedUpdatedAt: FIXED_NOW,
+        fontSize: "small",
+        radius: "none",
+        theme: "tokyo-night",
+        userId: "user_alice",
       })
     ).resolves.toEqual(updatedTheme);
 
@@ -2409,19 +2410,19 @@ describe("user preferences repository", () => {
       kind: "update",
       table: "user_preferences",
       value: {
-        theme: "tokyo-night",
-        fontSize: "small",
         density: "compact",
+        fontSize: "small",
         radius: "none",
+        theme: "tokyo-night",
         updatedAt: NEXT_VERSION,
       },
     });
     expect(queryParameters(update)).toEqual(["user_alice", FIXED_NOW]);
     return expect(update.returning).toEqual({
-      theme: userPreferences.theme,
-      fontSize: userPreferences.fontSize,
       density: userPreferences.density,
+      fontSize: userPreferences.fontSize,
       radius: userPreferences.radius,
+      theme: userPreferences.theme,
       updatedAt: userPreferences.updatedAt,
     });
   });
@@ -2434,18 +2435,18 @@ describe("user preferences repository", () => {
     );
     await expect(
       initialRepository.upsertTheme({
-        userId: "user_alice",
-        theme: "night-owl",
-        fontSize: "large",
         density: "comfortable",
-        radius: "medium",
         expectedUpdatedAt: null,
+        fontSize: "large",
+        radius: "medium",
+        theme: "night-owl",
+        userId: "user_alice",
       })
     ).rejects.toBeInstanceOf(OptimisticConcurrencyError);
     expect(initialConflictDouble.operations[0]).toMatchObject({
+      conflict: "nothing",
       kind: "insert",
       table: "user_preferences",
-      conflict: "nothing",
     });
 
     const staleDouble = createQueryDatabaseDouble({ update: [[]] });
@@ -2455,12 +2456,12 @@ describe("user preferences repository", () => {
     );
     await expect(
       staleRepository.upsertTheme({
-        userId: "user_alice",
-        theme: "night-owl",
-        fontSize: "large",
         density: "comfortable",
-        radius: "medium",
         expectedUpdatedAt: PREVIOUS_VERSION,
+        fontSize: "large",
+        radius: "medium",
+        theme: "night-owl",
+        userId: "user_alice",
       })
     ).rejects.toBeInstanceOf(OptimisticConcurrencyError);
     return expect(queryParameters(staleDouble.operations[0]!)).toEqual([
@@ -2480,12 +2481,12 @@ describe("user preferences repository", () => {
     let thrown: unknown;
     try {
       await repository.upsertTheme({
-        userId: "user_alice",
-        theme: "night-owl",
-        fontSize: "large",
         density: "comfortable",
-        radius: "medium",
         expectedUpdatedAt: null,
+        fontSize: "large",
+        radius: "medium",
+        theme: "night-owl",
+        userId: "user_alice",
       });
     } catch (error) {
       thrown = error;
@@ -2498,16 +2499,16 @@ describe("user preferences repository", () => {
 
   it("upserts all preference and consent fields on the user conflict", async () => {
     const input = {
-      userId: "user_alice",
-      theme: "system" as const,
-      fontSize: "default" as const,
-      density: "default" as const,
-      radius: "small" as const,
-      emailNotifications: true,
-      productUpdates: false,
       analyticsConsent: false,
+      density: "default" as const,
+      emailNotifications: true,
+      fontSize: "default" as const,
       personalizationConsent: true,
+      productUpdates: false,
       profileVisibility: "members" as const,
+      radius: "small" as const,
+      theme: "system" as const,
+      userId: "user_alice",
     };
     const double = createQueryDatabaseDouble({
       insert: [[PREFERENCES_ROW]],
@@ -2521,31 +2522,31 @@ describe("user preferences repository", () => {
     const insertion = double.operations[0]!;
     expect(insertion.value).toEqual(input);
     return expect(insertion.conflict).toMatchObject({
-      target: userPreferences.userId,
       set: {
-        theme: "system",
-        fontSize: "default",
-        density: "default",
-        radius: "small",
-        emailNotifications: true,
-        productUpdates: false,
         analyticsConsent: false,
+        density: "default",
+        emailNotifications: true,
+        fontSize: "default",
         personalizationConsent: true,
+        productUpdates: false,
         profileVisibility: "members",
+        radius: "small",
+        theme: "system",
         updatedAt: FIXED_NOW,
       },
+      target: userPreferences.userId,
     });
   });
 
   it("creates consent preferences only while the initial version is absent", async () => {
     const initialInput = {
-      userId: "user_alice",
-      emailNotifications: true,
-      productUpdates: false,
       analyticsConsent: false,
-      personalizationConsent: true,
-      profileVisibility: "members" as const,
+      emailNotifications: true,
       expectedUpdatedAt: null,
+      personalizationConsent: true,
+      productUpdates: false,
+      profileVisibility: "members" as const,
+      userId: "user_alice",
     };
     const createdDouble = createQueryDatabaseDouble({
       insert: [[PREFERENCES_ROW]],
@@ -2559,18 +2560,18 @@ describe("user preferences repository", () => {
       createdRepository.updateOptimistic(initialInput)
     ).resolves.toEqual(PREFERENCES_ROW);
     expect(createdDouble.operations[0]).toMatchObject({
+      conflict: "nothing",
       kind: "insert",
       table: "user_preferences",
       value: {
-        userId: "user_alice",
-        emailNotifications: true,
-        productUpdates: false,
         analyticsConsent: false,
+        emailNotifications: true,
         personalizationConsent: true,
+        productUpdates: false,
         profileVisibility: "members",
         updatedAt: FIXED_NOW,
+        userId: "user_alice",
       },
-      conflict: "nothing",
     });
     for (const field of ["theme", "fontSize", "density", "radius"]) {
       expect(createdDouble.operations[0]!.value).not.toHaveProperty(field);
@@ -2589,8 +2590,8 @@ describe("user preferences repository", () => {
   it("advances and user-scopes optimistic consent updates", async () => {
     const updatedPreferences = {
       ...PREFERENCES_ROW,
-      emailNotifications: false,
       analyticsConsent: true,
+      emailNotifications: false,
       updatedAt: NEXT_VERSION,
     };
     const double = createQueryDatabaseDouble({
@@ -2602,22 +2603,22 @@ describe("user preferences repository", () => {
 
     await expect(
       repository.updateOptimistic({
-        userId: "user_alice",
-        emailNotifications: false,
-        productUpdates: false,
         analyticsConsent: true,
-        personalizationConsent: true,
-        profileVisibility: "members",
+        emailNotifications: false,
         expectedUpdatedAt: FIXED_NOW,
+        personalizationConsent: true,
+        productUpdates: false,
+        profileVisibility: "members",
+        userId: "user_alice",
       })
     ).resolves.toEqual(updatedPreferences);
 
     const update = double.operations[0]!;
     expect(update.value).toEqual({
-      emailNotifications: false,
-      productUpdates: false,
       analyticsConsent: true,
+      emailNotifications: false,
       personalizationConsent: true,
+      productUpdates: false,
       profileVisibility: "members",
       updatedAt: NEXT_VERSION,
     });
@@ -2632,13 +2633,13 @@ describe("user preferences repository", () => {
     );
     await expect(
       staleRepository.updateOptimistic({
-        userId: "user_alice",
-        emailNotifications: true,
-        productUpdates: true,
         analyticsConsent: false,
-        personalizationConsent: false,
-        profileVisibility: "private",
+        emailNotifications: true,
         expectedUpdatedAt: PREVIOUS_VERSION,
+        personalizationConsent: false,
+        productUpdates: true,
+        profileVisibility: "private",
+        userId: "user_alice",
       })
     ).rejects.toBeInstanceOf(OptimisticConcurrencyError);
     expect(queryParameters(staleDouble.operations[0]!)).toEqual([
@@ -2652,27 +2653,27 @@ describe("user preferences repository", () => {
     );
     await expect(
       blankRepository.upsert({
-        userId: " ",
-        theme: "system",
-        fontSize: "default",
-        density: "default",
-        radius: "small",
-        emailNotifications: true,
-        productUpdates: false,
         analyticsConsent: false,
+        density: "default",
+        emailNotifications: true,
+        fontSize: "default",
         personalizationConsent: true,
+        productUpdates: false,
         profileVisibility: "members",
+        radius: "small",
+        theme: "system",
+        userId: " ",
       })
     ).rejects.toBeInstanceOf(InvalidRepositoryInputError);
     await expect(
       blankRepository.updateOptimistic({
-        userId: "\t",
-        emailNotifications: true,
-        productUpdates: true,
         analyticsConsent: false,
-        personalizationConsent: false,
-        profileVisibility: "private",
+        emailNotifications: true,
         expectedUpdatedAt: null,
+        personalizationConsent: false,
+        productUpdates: true,
+        profileVisibility: "private",
+        userId: "\t",
       })
     ).rejects.toBeInstanceOf(InvalidRepositoryInputError);
     return expect(blankDouble.operations).toEqual([]);
@@ -2691,23 +2692,23 @@ describe("feature item query and mutation contracts", () => {
     ]);
     await expect(
       repository.listByOwner("user_alice", {
+        limit: 25,
         query: "50%_off\\today",
         status: "active",
-        limit: 25,
       })
     ).resolves.toEqual([FEATURE_ROW]);
 
     const [defaultList, filteredList] = double.operations;
     expect(defaultList).toMatchObject({
       kind: "select",
-      table: "feature_items",
       limit: 50,
+      table: "feature_items",
     });
     expect(queryParameters(defaultList!)).toEqual(["user_alice"]);
     expect(filteredList).toMatchObject({
       kind: "select",
-      table: "feature_items",
       limit: 25,
+      table: "feature_items",
     });
     expect(filteredList!.orderBy).toHaveLength(2);
     return expect(queryParameters(filteredList!)).toEqual([
@@ -2747,8 +2748,8 @@ describe("feature item query and mutation contracts", () => {
     const lookup = double.operations[0]!;
     expect(lookup).toMatchObject({
       kind: "select",
-      table: "feature_items",
       limit: 1,
+      table: "feature_items",
     });
     return expect(queryParameters(lookup)).toEqual([
       "feature_missing",
@@ -2759,9 +2760,9 @@ describe("feature item query and mutation contracts", () => {
   it("creates default feature state and companion records in one transaction", async () => {
     const createdFeature = {
       ...FEATURE_ROW,
+      description: "Defaults stay explicit",
       id: "feature_generated",
       name: "Generated defaults",
-      description: "Defaults stay explicit",
     };
     const generatedIds = [
       "feature_generated",
@@ -2779,9 +2780,9 @@ describe("feature item query and mutation contracts", () => {
     await expect(
       repository.create(
         {
-          ownerId: "user_alice",
-          name: "Generated defaults",
           description: "Defaults stay explicit",
+          name: "Generated defaults",
+          ownerId: "user_alice",
         },
         { actorUserId: null, requestId: "request_defaults" }
       )
@@ -2796,13 +2797,13 @@ describe("feature item query and mutation contracts", () => {
       kind: "insert",
       table: "feature_items",
       value: {
-        id: "feature_generated",
-        ownerId: "user_alice",
-        name: "Generated defaults",
-        description: "Defaults stay explicit",
-        status: "draft",
-        metadata: {},
         createdAt: FIXED_NOW,
+        description: "Defaults stay explicit",
+        id: "feature_generated",
+        metadata: {},
+        name: "Generated defaults",
+        ownerId: "user_alice",
+        status: "draft",
         updatedAt: FIXED_NOW,
       },
     });
@@ -2810,10 +2811,10 @@ describe("feature item query and mutation contracts", () => {
       kind: "insert",
       table: "audit_records",
       value: {
-        id: "audit_generated",
-        actorUserId: null,
         action: "feature_item.created",
+        actorUserId: null,
         entityId: "feature_generated",
+        id: "audit_generated",
         metadata: { status: "draft" },
         requestId: "request_defaults",
       },
@@ -2822,9 +2823,9 @@ describe("feature item query and mutation contracts", () => {
       kind: "insert",
       table: "outbox_events",
       value: {
-        id: "outbox_generated",
-        eventType: "feature_item.created",
         aggregateId: "feature_generated",
+        eventType: "feature_item.created",
+        id: "outbox_generated",
         payload: {
           id: "feature_generated",
           ownerId: "user_alice",
@@ -2838,9 +2839,9 @@ describe("feature item query and mutation contracts", () => {
     const double = createQueryDatabaseDouble();
     const repository = createFeatureItemRepository(double.database);
     const validInput = {
-      ownerId: "user_alice",
-      name: "Valid name",
       description: "Valid description",
+      name: "Valid name",
+      ownerId: "user_alice",
     };
 
     await expect(
@@ -2858,9 +2859,9 @@ describe("feature item query and mutation contracts", () => {
     await expect(
       repository.update(
         {
+          description: "Changed",
           id: " ",
           ownerId: "user_alice",
-          description: "Changed",
         },
         mutationContext
       )
@@ -2882,9 +2883,9 @@ describe("feature item query and mutation contracts", () => {
     await expect(
       repository.update(
         {
+          description: "Changed",
           id: "feature_missing",
           ownerId: "user_alice",
-          description: "Changed",
         },
         mutationContext
       )
@@ -2910,14 +2911,14 @@ describe("feature item query and mutation contracts", () => {
   it("updates supplied feature fields and records the public change set atomically", async () => {
     const updatedFeature = {
       ...FEATURE_ROW,
-      name: "Updated item",
       description: "Updated description",
-      status: "active" as const,
       metadata: { priority: "high" },
+      name: "Updated item",
+      status: "active" as const,
     };
     const double = createQueryDatabaseDouble({
-      update: [[updatedFeature]],
       insert: [[], []],
+      update: [[updatedFeature]],
     });
     const repository = createFeatureItemRepository(double.database, {
       generateId: () => "generated_companion_id",
@@ -2927,12 +2928,12 @@ describe("feature item query and mutation contracts", () => {
     await expect(
       repository.update(
         {
-          id: "feature_123",
-          ownerId: "user_alice",
-          name: "Updated item",
           description: "Updated description",
-          status: "active",
+          id: "feature_123",
           metadata: { priority: "high" },
+          name: "Updated item",
+          ownerId: "user_alice",
+          status: "active",
         },
         mutationContext
       )
@@ -2944,10 +2945,10 @@ describe("feature item query and mutation contracts", () => {
       scope: "transaction",
       table: "feature_items",
       value: {
-        name: "Updated item",
         description: "Updated description",
-        status: "active",
         metadata: { priority: "high" },
+        name: "Updated item",
+        status: "active",
         updatedAt: FIXED_NOW,
       },
     });
@@ -2985,8 +2986,8 @@ describe("feature item query and mutation contracts", () => {
       name: "Renamed item",
     };
     const double = createQueryDatabaseDouble({
-      update: [[renamedFeature]],
       insert: [[], []],
+      update: [[renamedFeature]],
     });
     const repository = createFeatureItemRepository(double.database, {
       generateId: () => "generated_name_companion",
@@ -2997,8 +2998,8 @@ describe("feature item query and mutation contracts", () => {
       repository.update(
         {
           id: "feature_123",
-          ownerId: "user_alice",
           name: "Renamed item",
+          ownerId: "user_alice",
         },
         mutationContext
       )
@@ -3041,8 +3042,8 @@ describe("feature item query and mutation contracts", () => {
       status: "archived" as const,
     };
     const double = createQueryDatabaseDouble({
-      update: [[archivedFeature]],
       insert: [[], []],
+      update: [[archivedFeature]],
     });
     const repository = createFeatureItemRepository(double.database, {
       generateId: () => "generated_archive_companion",
@@ -3100,8 +3101,8 @@ describe("feature item query and mutation contracts", () => {
     await expect(
       repository.archive("feature_123", "user_alice", mutationContext)
     ).rejects.toMatchObject({
-      name: "DatabasePersistenceError",
       message: "Database operation failed: feature item mutation",
+      name: "DatabasePersistenceError",
     });
     expect(double.lifecycle).toEqual(["begin", "rollback"]);
     expect(double.operations).toHaveLength(1);
@@ -3118,8 +3119,8 @@ describe("feature item query and mutation contracts", () => {
       description: "Changed before rollback",
     };
     const double = createQueryDatabaseDouble({
-      update: [[updatedFeature]],
       insert: [[], failure],
+      update: [[updatedFeature]],
     });
     const repository = createFeatureItemRepository(double.database, {
       now: () => FIXED_NOW,
@@ -3128,9 +3129,9 @@ describe("feature item query and mutation contracts", () => {
     await expect(
       repository.update(
         {
+          description: "Changed before rollback",
           id: "feature_123",
           ownerId: "user_alice",
-          description: "Changed before rollback",
         },
         mutationContext
       )
@@ -3151,10 +3152,10 @@ describe("repository residual boundaries", () => {
       await expect(
         repository.create(
           {
-            ownerId: "user_alice",
-            name: "Invalid top-level metadata",
             description: "Metadata must remain an object",
             metadata: metadata as never,
+            name: "Invalid top-level metadata",
+            ownerId: "user_alice",
           },
           mutationContext
         )
@@ -3169,12 +3170,12 @@ describe("repository residual boundaries", () => {
     const query = "x".repeat(200);
 
     await expect(
-      repository.listByOwner("user_alice", { query, limit: 100 })
+      repository.listByOwner("user_alice", { limit: 100, query })
     ).resolves.toEqual([FEATURE_ROW]);
     expect(double.operations[0]).toMatchObject({
       kind: "select",
-      table: "feature_items",
       limit: 100,
+      table: "feature_items",
     });
     return expect(queryParameters(double.operations[0]!)).toEqual([
       "user_alice",
@@ -3186,17 +3187,17 @@ describe("repository residual boundaries", () => {
   it("creates the first primary address without a prior version", async () => {
     const createdAddress = {
       ...ADDRESS_ROW,
+      createdAt: FIXED_NOW,
       id: "address_first_primary",
+      isPrimary: true,
       line1: "10 First Street",
       line2: "Unit 1",
-      isPrimary: true,
-      createdAt: FIXED_NOW,
       updatedAt: FIXED_NOW,
     };
     const double = createQueryDatabaseDouble({
+      insert: [[createdAddress]],
       select: [[{ value: 0 }], []],
       update: [[]],
-      insert: [[createdAddress]],
     });
     const repository = createAddressRepository(double.database, {
       now: () => FIXED_NOW,
@@ -3204,25 +3205,25 @@ describe("repository residual boundaries", () => {
 
     await expect(
       repository.create({
+        city: "Springfield",
+        country: "us",
         id: "address_first_primary",
-        userId: "user_alice",
-        type: "home",
+        isPrimary: true,
         line1: "10 First Street",
         line2: "Unit 1",
-        city: "Springfield",
-        region: "IL",
         postalCode: "62701",
-        country: "us",
-        isPrimary: true,
+        region: "IL",
+        type: "home",
+        userId: "user_alice",
       })
     ).resolves.toEqual(createdAddress);
     const insertion = double.operations.find(({ kind }) => kind === "insert")!;
     expect(insertion.value).toMatchObject({
-      id: "address_first_primary",
-      line2: "Unit 1",
       country: "US",
-      isPrimary: true,
       createdAt: FIXED_NOW,
+      id: "address_first_primary",
+      isPrimary: true,
+      line2: "Unit 1",
       updatedAt: FIXED_NOW,
     });
     return expect(double.lifecycle).toEqual(["begin", "commit"]);
@@ -3231,13 +3232,13 @@ describe("repository residual boundaries", () => {
   it("persists every supported optimistic address patch field", async () => {
     const updatedAddress = {
       ...ADDRESS_ROW,
-      type: "work" as const,
+      city: "Updated City",
+      country: "CA",
       line1: "20 Updated Street",
       line2: null,
-      city: "Updated City",
-      region: "CA",
       postalCode: "90210",
-      country: "CA",
+      region: "CA",
+      type: "work" as const,
       updatedAt: NEXT_VERSION,
     };
     const double = createQueryDatabaseDouble({
@@ -3249,26 +3250,26 @@ describe("repository residual boundaries", () => {
 
     await expect(
       repository.updateOptimistic({
-        id: "address_home",
-        userId: "user_alice",
-        type: "work",
-        line1: "20 Updated Street",
-        line2: null,
         city: "Updated City",
-        region: "CA",
-        postalCode: "90210",
         country: "ca",
         expectedUpdatedAt: FIXED_NOW,
+        id: "address_home",
+        line1: "20 Updated Street",
+        line2: null,
+        postalCode: "90210",
+        region: "CA",
+        type: "work",
+        userId: "user_alice",
       })
     ).resolves.toEqual(updatedAddress);
     return expect(double.operations[0]!.value).toEqual({
-      type: "work",
+      city: "Updated City",
+      country: "CA",
       line1: "20 Updated Street",
       line2: null,
-      city: "Updated City",
-      region: "CA",
       postalCode: "90210",
-      country: "CA",
+      region: "CA",
+      type: "work",
       updatedAt: NEXT_VERSION,
     });
   });
@@ -3276,9 +3277,9 @@ describe("repository residual boundaries", () => {
   it("persists every supported address patch field with the default clock", async () => {
     const updatedAddress = {
       ...ADDRESS_ROW,
-      type: "work" as const,
-      region: "CA",
       postalCode: "90210",
+      region: "CA",
+      type: "work" as const,
     };
     const double = createQueryDatabaseDouble({
       select: [[ADDRESS_ROW]],
@@ -3289,19 +3290,19 @@ describe("repository residual boundaries", () => {
     await expect(
       repository.update({
         id: "address_home",
-        userId: "user_alice",
-        type: "work",
-        region: "CA",
         postalCode: "90210",
+        region: "CA",
+        type: "work",
+        userId: "user_alice",
       })
     ).resolves.toEqual(updatedAddress);
     const update = double.operations.find(
       (operation) => operation.kind === "update"
     );
     return expect(update?.value).toEqual({
-      type: "work",
-      region: "CA",
       postalCode: "90210",
+      region: "CA",
+      type: "work",
       updatedAt: expect.any(Date),
     });
   });
@@ -3312,8 +3313,8 @@ describe("repository residual boundaries", () => {
     };
     providerFailure.cause = providerFailure;
     const double = createQueryDatabaseDouble({
-      select: [[{ value: 0 }]],
       insert: [providerFailure],
+      select: [[{ value: 0 }]],
     });
     const repository = createAddressRepository(double.database, {
       now: () => FIXED_NOW,
@@ -3321,13 +3322,13 @@ describe("repository residual boundaries", () => {
 
     await expect(
       repository.create({
-        userId: "user_alice",
-        type: "home",
-        line1: "30 Failure Street",
         city: "Springfield",
-        region: "IL",
-        postalCode: "62701",
         country: "US",
+        line1: "30 Failure Street",
+        postalCode: "62701",
+        region: "IL",
+        type: "home",
+        userId: "user_alice",
       })
     ).rejects.toBe(providerFailure);
     return expect(double.lifecycle).toEqual(["begin", "rollback"]);
@@ -3346,12 +3347,12 @@ describe("repository residual boundaries", () => {
 
     return await expect(
       repository.upsertTheme({
-        userId: "user_alice",
-        theme: "one-dark",
-        fontSize: "default",
         density: "compact",
-        radius: "large",
         expectedUpdatedAt: null,
+        fontSize: "default",
+        radius: "large",
+        theme: "one-dark",
+        userId: "user_alice",
       })
     ).rejects.toBe(providerFailure);
   });
@@ -3376,10 +3377,10 @@ describe("repository residual boundaries", () => {
     });
 
     const theme = {
-      theme: "night-owl" as const,
-      fontSize: "large" as const,
       density: "comfortable" as const,
+      fontSize: "large" as const,
       radius: "medium" as const,
+      theme: "night-owl" as const,
       updatedAt: FIXED_NOW,
     };
     const preferencesDouble = createQueryDatabaseDouble({
@@ -3391,23 +3392,23 @@ describe("repository residual boundaries", () => {
     );
     await expect(
       preferencesRepository.upsertTheme({
-        userId: "user_alice",
-        theme: "night-owl",
-        fontSize: "large",
         density: "comfortable",
-        radius: "medium",
         expectedUpdatedAt: PREVIOUS_VERSION,
+        fontSize: "large",
+        radius: "medium",
+        theme: "night-owl",
+        userId: "user_alice",
       })
     ).resolves.toEqual(theme);
     await expect(
       preferencesRepository.updateOptimistic({
-        userId: "user_alice",
-        emailNotifications: true,
-        productUpdates: true,
         analyticsConsent: false,
-        personalizationConsent: false,
-        profileVisibility: "private",
+        emailNotifications: true,
         expectedUpdatedAt: PREVIOUS_VERSION,
+        personalizationConsent: false,
+        productUpdates: true,
+        profileVisibility: "private",
+        userId: "user_alice",
       })
     ).resolves.toEqual(PREFERENCES_ROW);
     return expect(
@@ -3425,9 +3426,9 @@ describe("repository residual boundaries", () => {
     });
     await expect(
       updateRepository.update({
+        city: "Race City",
         id: "address_home",
         userId: "user_alice",
-        city: "Race City",
       })
     ).resolves.toBeNull();
     expect(updateDouble.lifecycle).toEqual(["begin", "commit"]);

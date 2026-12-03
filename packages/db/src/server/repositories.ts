@@ -20,6 +20,10 @@ import {
   type GeneratedFeatureRepositories,
 } from "../generated/repository-registry.ts";
 import {
+  createOrderConfirmNonceRepository,
+  type OrderConfirmNonceRepository,
+} from "./order-confirm-nonces.ts";
+import {
   type Address,
   type AddressType,
   addresses,
@@ -4603,6 +4607,7 @@ export type Repositories = Readonly<{
   paperOrders?: PaperOrdersRepository;
   viewerGrantAudit?: ViewerGrantAuditRepository;
   sealedHoldout?: SealedHoldoutRepository;
+  orderConfirmNonces?: OrderConfirmNonceRepository;
 }>;
 
 export const createRepositories = (
@@ -4734,4 +4739,5 @@ export const createRepositories = (
     database,
     resolveDependencies(dependencies)
   ),
+  orderConfirmNonces: createOrderConfirmNonceRepository(database),
 });

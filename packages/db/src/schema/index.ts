@@ -170,10 +170,47 @@ export const sessions = pgTable(
     userId: text("user_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
+    factorVerifiedAt: utcTimestamp("factor_verified_at"),
+    registrationAllowedUntil: utcTimestamp("registration_allowed_until"),
   },
   (table) => [
     index("session_user_id_idx").on(table.userId),
     index("session_expires_at_idx").on(table.expiresAt),
+  ]
+);
+
+export const passkeys = pgTable(
+  "passkey",
+  {
+    id: text("id").primaryKey(),
+    name: text("name"),
+    publicKey: text("public_key").notNull(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    credentialID: text("credential_id").notNull().unique(),
+    counter: integer("counter").notNull(),
+    deviceType: text("device_type").notNull(),
+    backedUp: boolean("backed_up").notNull(),
+    transports: text("transports"),
+    createdAt: utcTimestamp("created_at").defaultNow(),
+    aaguid: text("aaguid"),
+  },
+  (table) => [
+    index("passkey_user_id_idx").on(table.userId),
+    index("passkey_credential_id_idx").on(table.credentialID),
+  ]
+);
+
+export const vertexOrderConfirmNonces = pgTable(
+  "vertex_order_confirm_nonces",
+  {
+    nonce: text("nonce").primaryKey(),
+    expiresAt: utcTimestamp("expires_at").notNull(),
+    consumedAt: utcTimestamp("consumed_at").defaultNow().notNull(),
+  },
+  (table) => [
+    index("vertex_order_confirm_nonces_expires_at_idx").on(table.expiresAt),
   ]
 );
 

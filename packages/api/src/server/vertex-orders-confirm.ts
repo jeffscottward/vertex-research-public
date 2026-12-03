@@ -1,16 +1,18 @@
+import type { OrderConfirmNonceRepository } from "@darkfactory/db/server";
 import { z } from "zod";
 
 // Signed confirm tokens for the owner order screen. A preview call issues a token that binds the
-// user, the exact action (order fields or permId), a nonce and an expiry. Submit/cancel verify the
-// HMAC and the binding, then consume the nonce once (in-process). The nonce also becomes the
-// IBKR orderRef, so a replay on another process is refused by the gateway's orderRef check.
+// user, optional sessionId (when second factor is enforced), the exact action (order fields or
+// permId), a nonce and an expiry. Submit/cancel verify the HMAC and the binding, check step-up,
+// then consume the nonce once in PostgreSQL.
 
 const ConfirmClaimsSchema = z
   .object({
-    userId: z.string().min(1),
     action: z.string().min(1),
-    nonce: z.string().min(1).max(64),
     expiresAt: z.number().int(),
+    nonce: z.string().min(1).max(64),
+    sessionId: z.string().min(1).optional(),
+    userId: z.string().min(1),
   })
   .strict();
 
@@ -18,11 +20,11 @@ export const CONFIRM_TTL_MS = 120_000;
 
 export type ConfirmClaims = Readonly<{
   userId: string;
+  sessionId?: string | undefined;
   action: string;
   nonce: string;
   expiresAt: number;
 }>;
-
 const encoder = new TextEncoder();
 
 const base64url = (bytes: Uint8Array): string =>
@@ -35,7 +37,7 @@ const hmacKey = (secret: string, usage: "sign" | "verify") =>
   crypto.subtle.importKey(
     "raw",
     encoder.encode(secret),
-    { name: "HMAC", hash: "SHA-256" },
+    { hash: "SHA-256", name: "HMAC" },
     false,
     [usage]
   );
@@ -66,8 +68,8 @@ export const issueConfirmToken = async (
 
 const consumed = new Map<string, number>();
 
-// Returns the claims when the token is valid for this user and action, else null. One use only.
-export const consumeConfirmToken = async (
+// Pure verification: checks HMAC, schema, userId, action, and expiry without consuming the nonce.
+export const verifyConfirmToken = async (
   secret: string,
   token: string,
   expected: Readonly<{ userId: string; action: string }>,
@@ -102,10 +104,27 @@ export const consumeConfirmToken = async (
   if (
     claims.userId !== expected.userId ||
     claims.action !== expected.action ||
-    claims.expiresAt < now ||
-    consumed.has(claims.nonce)
+    claims.expiresAt < now
   )
     return null;
+  return claims;
+};
+
+export const consumeConfirmNonce = (
+  repository: OrderConfirmNonceRepository,
+  claims: ConfirmClaims
+): Promise<boolean> =>
+  repository.consume(claims.nonce, new Date(claims.expiresAt));
+
+// Returns the claims when the token is valid for this user and action, else null. One use only.
+export const consumeConfirmToken = async (
+  secret: string,
+  token: string,
+  expected: Readonly<{ userId: string; action: string }>,
+  now: number
+): Promise<ConfirmClaims | null> => {
+  const claims = await verifyConfirmToken(secret, token, expected, now);
+  if (claims === null || consumed.has(claims.nonce)) return null;
   for (const [nonce, expiry] of consumed)
     if (expiry < now) consumed.delete(nonce);
   consumed.set(claims.nonce, claims.expiresAt);

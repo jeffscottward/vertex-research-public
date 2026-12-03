@@ -609,6 +609,8 @@ const baseServerEnvSchema = z.object({
   APP_NAME: z.string().trim().min(1).default("Vertex Research"),
   APP_URL: appOriginUrl("APP_URL").default(CANONICAL_APP_URL),
 
+  AUTH_SECOND_FACTOR: z.enum(["enforced", "off"]).default("enforced"),
+  AUTH_SIGN_UP: z.enum(["closed", "open"]).default("closed"),
   BETTER_AUTH_SECRET: secretSchema("BETTER_AUTH_SECRET"),
   BETTER_AUTH_URL: appOriginUrl("BETTER_AUTH_URL").default(CANONICAL_APP_URL),
   CHART_RENDERER: z
@@ -929,7 +931,35 @@ export const serverEnvSchema = baseServerEnvSchema
       });
     }
 
+    if (
+      env.AUTH_SECOND_FACTOR === "off" &&
+      env.VERTEX_ORDER_SUBMISSION === "enabled"
+    ) {
+      context.addIssue({
+        code: "custom",
+        message:
+          "AUTH_SECOND_FACTOR cannot be off when VERTEX_ORDER_SUBMISSION is enabled",
+        path: ["AUTH_SECOND_FACTOR"],
+      });
+    }
+
     const secretScope = deployedSecretScope(env.APP_ENV, env.APP_URL);
+    if (secretScope !== undefined) {
+      if (env.AUTH_SECOND_FACTOR === "off") {
+        context.addIssue({
+          code: "custom",
+          message: `AUTH_SECOND_FACTOR cannot be off ${secretScope}`,
+          path: ["AUTH_SECOND_FACTOR"],
+        });
+      }
+      if (env.AUTH_SIGN_UP === "open") {
+        context.addIssue({
+          code: "custom",
+          message: `AUTH_SIGN_UP cannot be open ${secretScope}`,
+          path: ["AUTH_SIGN_UP"],
+        });
+      }
+    }
     for (const name of [
       "BETTER_AUTH_SECRET",
       "CONTACT_THROTTLE_SECRET",

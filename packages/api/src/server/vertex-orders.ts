@@ -1,6 +1,10 @@
+import {
+  AUTHORIZATION_ERROR_CODES,
+  AuthAuthorizationError,
+  FACTOR_FRESH_SECONDS,
+} from "@darkfactory/auth/types";
 import type { SemanticEvent } from "@darkfactory/observability/port";
 import { call, implement } from "@orpc/server";
-
 import { appContract } from "../contract.ts";
 import { ORDER_INTENT_LOOKBACK_MS } from "../contracts/golive-drafts.ts";
 import type { JevVerdictOutput } from "../contracts/jev-verdict.ts";
@@ -31,8 +35,11 @@ import type { VertexOrdersConfig } from "./service-config.ts";
 import { utcClock } from "./status-time.ts";
 import {
   CONFIRM_TTL_MS,
+  type ConfirmClaims,
+  consumeConfirmNonce,
   consumeConfirmToken,
   issueConfirmToken,
+  verifyConfirmToken,
 } from "./vertex-orders-confirm.ts";
 import {
   BRIDGE_TIMEOUT_MS,
@@ -296,10 +303,70 @@ type Failures = Readonly<
     | "NOT_CONFIGURED"
     | "UPSTREAM_ERROR"
     | "AUDIT_UNAVAILABLE"
-    | "FORBIDDEN",
+    | "FORBIDDEN"
+    | "SECOND_FACTOR_REQUIRED"
+    | "STEP_UP_REQUIRED",
     (options?: { message?: string }) => Error
   >
 >;
+
+const verifyStepUpAndConsumeToken = async (
+  context: ApiContext,
+  config: VertexOrdersConfig,
+  failures: Failures,
+  token: string,
+  action: string,
+  nowMs: number,
+  auditAction: "submit" | "comboSubmit" | "cancel",
+  auditMeta: Record<string, string | number | boolean | null>
+): Promise<ConfirmClaims | null> => {
+  const userId = userOf(context);
+  const claims = await verifyConfirmToken(
+    config.confirmSecret,
+    token,
+    { action, userId },
+    nowMs
+  );
+  if (claims === null) return null;
+  if (config.secondFactorEnforced === true) {
+    const session = (
+      context as ApiContext & {
+        session?: {
+          session: { id: string };
+          factor?: { ageSeconds: number } | null;
+        };
+      }
+    ).session;
+    const sessionId = session?.session.id;
+    const factor = session?.factor;
+    if (
+      sessionId === undefined ||
+      claims.sessionId !== sessionId ||
+      factor === null ||
+      factor === undefined ||
+      factor.ageSeconds > FACTOR_FRESH_SECONDS
+    ) {
+      await audit(context, auditAction, "failure", {
+        ...auditMeta,
+        result: "step-up required",
+      });
+      throw failures.STEP_UP_REQUIRED();
+    }
+  }
+  if (context.repositories.orderConfirmNonces !== undefined) {
+    const ok = await consumeConfirmNonce(
+      context.repositories.orderConfirmNonces,
+      claims
+    );
+    return ok ? claims : null;
+  }
+  return consumeConfirmToken(
+    config.confirmSecret,
+    token,
+    { action, userId },
+    nowMs
+  );
+};
 
 const api = implement(appContract).$context<ApiContext>();
 
@@ -352,10 +419,17 @@ const requireAudit = async (
 
 // Owner only: operator allow-list (requireOperator) AND the admin role. Agent keys never pass.
 const requireOwner = api.middleware(async ({ context, next, errors }) => {
+  const failures = errors as unknown as Failures;
   try {
     await context.requireRole("admin");
-  } catch {
-    throw (errors as unknown as Failures).FORBIDDEN({
+  } catch (error) {
+    if (
+      error instanceof AuthAuthorizationError &&
+      error.code === AUTHORIZATION_ERROR_CODES.SECOND_FACTOR_REQUIRED
+    ) {
+      throw failures.SECOND_FACTOR_REQUIRED();
+    }
+    throw failures.FORBIDDEN({
       message: "Owner (admin) access required",
     });
   }
@@ -659,18 +733,26 @@ const status = api.vertexOrders.status
     };
   });
 
-const rateCheck = (
+const rateCheck = async (
   context: ApiContext,
   failures: Failures,
   kind: keyof typeof RATE_LIMITS
-): void => {
-  if (
-    !allow(
-      `${userOf(context)}:${kind}`,
-      RATE_LIMITS[kind],
-      deps().now().getTime()
-    )
-  )
+): Promise<void> => {
+  const consume = context.vertexOrders?.consumeRateLimit;
+  const allowed =
+    consume === undefined
+      ? allow(
+          `${userOf(context)}:${kind}`,
+          RATE_LIMITS[kind],
+          deps().now().getTime()
+        )
+      : (
+          await consume(`vertex-orders:${userOf(context)}:${kind}`, {
+            max: RATE_LIMITS[kind],
+            window: 60,
+          })
+        ).allowed;
+  if (!allowed)
     throw failures.RATE_LIMITED({
       message: `Too many order requests: at most ${RATE_LIMITS[kind]} per minute`,
     });
@@ -681,7 +763,7 @@ const preview = api.vertexOrders.preview
   .use(requireOwner)
   .handler(async ({ context, input, errors }) => {
     const failures = errors as unknown as Failures;
-    rateCheck(context, failures, "preview");
+    await rateCheck(context, failures, "preview");
     const config = configOf(context, failures);
     const gateway = selectOrderGateway(config);
     const account = await guarded(failures, gateway.account);
@@ -704,6 +786,14 @@ const preview = api.vertexOrders.preview
           action: orderAction(input),
           expiresAt,
           nonce: crypto.randomUUID().replaceAll("-", "").slice(0, 20),
+          ...(() => {
+            const sid = (
+              context as ApiContext & { session?: { session: { id: string } } }
+            ).session?.session.id;
+            return config.secondFactorEnforced === true && sid !== undefined
+              ? { sessionId: sid }
+              : {};
+          })(),
           userId: userOf(context),
         })
       : null;
@@ -731,7 +821,7 @@ const submit = api.vertexOrders.submit
   .use(onePlacementAtATime)
   .handler(async ({ context, input, errors }) => {
     const failures = errors as unknown as Failures;
-    rateCheck(context, failures, "submit");
+    await rateCheck(context, failures, "submit");
     const config = configOf(context, failures);
     const now = deps().now();
     const label = contractLabel(input.order);
@@ -741,11 +831,15 @@ const submit = api.vertexOrders.submit
       quantity: input.order.quantity,
       side: input.order.side,
     };
-    const claims = await consumeConfirmToken(
-      config.confirmSecret,
+    const claims = await verifyStepUpAndConsumeToken(
+      context,
+      config,
+      failures,
       input.confirmToken,
-      { action: orderAction(input.order), userId: userOf(context) },
-      now.getTime()
+      orderAction(input.order),
+      now.getTime(),
+      "submit",
+      base
     );
     if (claims === null) {
       await audit(context, "submit", "failure", {
@@ -844,7 +938,7 @@ const comboPreview = api.vertexOrders.comboPreview
   .use(requireOwner)
   .handler(async ({ context, input, errors }) => {
     const failures = errors as unknown as Failures;
-    rateCheck(context, failures, "preview");
+    await rateCheck(context, failures, "preview");
     const config = configOf(context, failures);
     const gateway = selectOrderGateway(config);
     const { goLiveDraftId, ...order } = input;
@@ -884,6 +978,14 @@ const comboPreview = api.vertexOrders.comboPreview
           action: comboAction(order, goLiveDraftId),
           expiresAt,
           nonce: crypto.randomUUID().replaceAll("-", "").slice(0, 20),
+          ...(() => {
+            const sid = (
+              context as ApiContext & { session?: { session: { id: string } } }
+            ).session?.session.id;
+            return config.secondFactorEnforced === true && sid !== undefined
+              ? { sessionId: sid }
+              : {};
+          })(),
           userId: userOf(context),
         })
       : null;
@@ -916,7 +1018,7 @@ const comboSubmit = api.vertexOrders.comboSubmit
   .use(onePlacementAtATime)
   .handler(async ({ context, input, errors }) => {
     const failures = errors as unknown as Failures;
-    rateCheck(context, failures, "submit");
+    await rateCheck(context, failures, "submit");
     const config = configOf(context, failures);
     const now = deps().now();
     const order = input.order;
@@ -925,14 +1027,15 @@ const comboSubmit = api.vertexOrders.comboSubmit
       limitPrice: order.limitPrice,
       quantity: order.quantity,
     };
-    const claims = await consumeConfirmToken(
-      config.confirmSecret,
+    const claims = await verifyStepUpAndConsumeToken(
+      context,
+      config,
+      failures,
       input.confirmToken,
-      {
-        action: comboAction(order, input.goLiveDraftId),
-        userId: userOf(context),
-      },
-      now.getTime()
+      comboAction(order, input.goLiveDraftId),
+      now.getTime(),
+      "comboSubmit",
+      base
     );
     if (claims === null) {
       await audit(context, "comboSubmit", "failure", {
@@ -1094,7 +1197,7 @@ const cancelPreview = api.vertexOrders.cancelPreview
   .use(requireOwner)
   .handler(async ({ context, input, errors }) => {
     const failures = errors as unknown as Failures;
-    rateCheck(context, failures, "preview");
+    await rateCheck(context, failures, "preview");
     const config = configOf(context, failures);
     const gateway = selectOrderGateway(config);
     const account = await guarded(failures, gateway.account);
@@ -1104,6 +1207,14 @@ const cancelPreview = api.vertexOrders.cancelPreview
       action: `cancel:${input.permId}`,
       expiresAt,
       nonce: crypto.randomUUID().replaceAll("-", "").slice(0, 20),
+      ...(() => {
+        const sid = (
+          context as ApiContext & { session?: { session: { id: string } } }
+        ).session?.session.id;
+        return config.secondFactorEnforced === true && sid !== undefined
+          ? { sessionId: sid }
+          : {};
+      })(),
       userId: userOf(context),
     });
     await audit(context, "cancelPreview", "success", {
@@ -1124,13 +1235,17 @@ const cancelSubmit = api.vertexOrders.cancelSubmit
   .use(requireOwner)
   .handler(async ({ context, input, errors }) => {
     const failures = errors as unknown as Failures;
-    rateCheck(context, failures, "submit");
+    await rateCheck(context, failures, "submit");
     const config = configOf(context, failures);
-    const claims = await consumeConfirmToken(
-      config.confirmSecret,
+    const claims = await verifyStepUpAndConsumeToken(
+      context,
+      config,
+      failures,
       input.confirmToken,
-      { action: `cancel:${input.permId}`, userId: userOf(context) },
-      deps().now().getTime()
+      `cancel:${input.permId}`,
+      deps().now().getTime(),
+      "cancel",
+      { permId: input.permId }
     );
     if (claims === null) {
       await audit(context, "cancel", "failure", {

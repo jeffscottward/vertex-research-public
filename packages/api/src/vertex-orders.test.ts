@@ -3,11 +3,12 @@ import {
   AuthAuthorizationError,
   type SafeAuthSession,
 } from "@darkfactory/auth/server";
-import type {
-  OrderIntent,
-  OrderIntentRepository,
-  OrderSendState,
-  Repositories,
+import {
+  createInMemoryOrderConfirmNonceRepository,
+  type OrderIntent,
+  type OrderIntentRepository,
+  type OrderSendState,
+  type Repositories,
 } from "@darkfactory/db/server";
 import type {
   SemanticEvent,
@@ -2600,5 +2601,182 @@ describe("final JEV order gate on the simulated gateway (merge plan P6)", () => 
     expect(badDate.review.reasons.join(" ")).toMatch(
       /expiry must be after today/
     );
+  });
+});
+
+describe("passkey step-up, Postgres nonces, and atomic rate limit", () => {
+  const makeStepUpClient = (opts: {
+    secondFactorEnforced?: boolean;
+    factorAgeSeconds?: number | null;
+    requireRoleSecondFactor?: boolean;
+    consumeRateLimit?: (
+      key: string,
+      limit: { max: number; window: number }
+    ) => Promise<{ allowed: boolean; remaining: number }>;
+    nonces?: ReturnType<typeof createInMemoryOrderConfirmNonceRepository>;
+    sessionId?: string;
+  }) => {
+    const now = new Date("2026-11-13T15:00:00.000Z");
+    const baseSession: SafeAuthSession = {
+      ...(opts.factorAgeSeconds === undefined
+        ? {}
+        : {
+            factor:
+              opts.factorAgeSeconds === null
+                ? null
+                : {
+                    ageSeconds: opts.factorAgeSeconds,
+                    verifiedAt: new Date(
+                      now.getTime() - opts.factorAgeSeconds * 1000
+                    ),
+                  },
+            factorRequired: true,
+          }),
+      principal: { role: "admin", status: "active", userId: "u-owner" },
+      session: {
+        createdAt: now,
+        expiresAt: new Date(now.getTime() + 3_600_000),
+        id: opts.sessionId ?? "sess-owner-1",
+        ipAddress: null,
+        updatedAt: now,
+        userAgent: null,
+        userId: "u-owner",
+      },
+      user: {
+        createdAt: now,
+        email: "operator@domain.test",
+        emailVerified: true,
+        id: "u-owner",
+        image: null,
+        name: "Owner",
+        role: "admin",
+        status: "active",
+        updatedAt: now,
+      },
+    };
+    const fetch = async (request: Request): Promise<Response> => {
+      const context = createApiContext(request, {
+        capabilities: {
+          ai: false,
+          analytics: false,
+          emailDelivery: false,
+          telemetryExport: false,
+        },
+        operatorEmails: ["operator@domain.test"],
+        repositories: {
+          orderIntents: intentStore().store,
+          ...(opts.nonces === undefined
+            ? {}
+            : { orderConfirmNonces: opts.nonces }),
+        } as unknown as Repositories,
+        requestId: "req-step-up",
+        requireRole: async () => {
+          if (opts.requireRoleSecondFactor) {
+            throw new AuthAuthorizationError(
+              AUTHORIZATION_ERROR_CODES.SECOND_FACTOR_REQUIRED,
+              403
+            );
+          }
+          return baseSession;
+        },
+        requireSession: async () => baseSession,
+        semanticEvents: {
+          emit: async () => ({
+            analytics: "skipped" as const,
+            span: "skipped" as const,
+            structuredEvent: "emitted" as const,
+          }),
+        },
+        vertexOrders: {
+          ...OFF,
+          ...(opts.consumeRateLimit === undefined
+            ? {}
+            : { consumeRateLimit: opts.consumeRateLimit }),
+          secondFactorEnforced: opts.secondFactorEnforced ?? false,
+          submission: "enabled",
+        },
+      });
+      return handleApiRequest(request, context);
+    };
+    return createApiClient({ baseUrl: "https://darkfactory.localhost", fetch });
+  };
+
+  it("maps AuthAuthorizationError SECOND_FACTOR_REQUIRED in requireOwner", async () => {
+    const client = makeStepUpClient({ requireRoleSecondFactor: true });
+    await expectCode(
+      client.vertexOrders.status({}),
+      "SECOND_FACTOR_REQUIRED",
+      403
+    );
+  });
+
+  it("uses consumeRateLimit when provided", async () => {
+    const deny = makeStepUpClient({
+      consumeRateLimit: async () => ({ allowed: false, remaining: 0 }),
+    });
+    await expectCode(deny.vertexOrders.preview(order()), "RATE_LIMITED", 429);
+  });
+
+  it("enforces fresh passkey step-up and Postgres confirm nonces across preview, comboPreview, cancelPreview, and submit", async () => {
+    const nonces = createInMemoryOrderConfirmNonceRepository();
+
+    // Stale factor fails with STEP_UP_REQUIRED on submit
+    const staleClient = makeStepUpClient({
+      factorAgeSeconds: 1000,
+      nonces,
+      secondFactorEnforced: true,
+    });
+    const p1 = await staleClient.vertexOrders.preview(order());
+    expect(p1.confirmToken).toBeTruthy();
+    if (!p1.confirmToken) throw new Error("expected token");
+    await expectCode(
+      staleClient.vertexOrders.submit({
+        confirm: true,
+        confirmToken: p1.confirmToken,
+        order: order(),
+      }),
+      "STEP_UP_REQUIRED",
+      403
+    );
+
+    // Fresh factor succeeds once, then replay is rejected by Postgres nonce repo
+    const freshClient = makeStepUpClient({
+      factorAgeSeconds: 5,
+      nonces,
+      secondFactorEnforced: true,
+    });
+    const p2 = await freshClient.vertexOrders.preview(order());
+    if (!p2.confirmToken) throw new Error("expected token");
+    const sub = await freshClient.vertexOrders.submit({
+      confirm: true,
+      confirmToken: p2.confirmToken,
+      order: order(),
+    });
+    expect(sub.state).toBe("submitted");
+    await expectCode(
+      freshClient.vertexOrders.submit({
+        confirm: true,
+        confirmToken: p2.confirmToken,
+        order: order(),
+      }),
+      "CONFIRM_INVALID",
+      409
+    );
+
+    // comboPreview & cancelPreview also bind sessionId when secondFactorEnforced
+    const cp = await freshClient.vertexOrders.comboPreview({
+      legs: [
+        { expiry: "20280121", ratio: 1, right: "C", side: "BUY", strike: 100 },
+        { expiry: "20280121", ratio: 1, right: "C", side: "SELL", strike: 105 },
+      ],
+      limitPrice: 1.5,
+      quantity: 1,
+      symbol: "MOCKS",
+    });
+    expect(cp.confirmToken).toBeTruthy();
+    const cancelP = await freshClient.vertexOrders.cancelPreview({
+      permId: sub.permId ?? 0,
+    });
+    expect(cancelP.confirmToken).toBeTruthy();
   });
 });

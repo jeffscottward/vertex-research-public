@@ -23,7 +23,14 @@ export default async function PortalLayout({
   if (session === null) redirect(portalSignInHref(requestHeaders));
 
   const isAdmin = session.role === "admin";
-  // Keys the client privacy lifetime (research read scope) by trusted user, role and session expiry.
+  if (
+    process.env["AUTH_SECOND_FACTOR"] !== "off" &&
+    (isAdmin || (session.isOperator && session.isAgentViewer !== true)) &&
+    (session.factorVerifiedAt === undefined ||
+      session.factorVerifiedAt === null)
+  ) {
+    redirect("/sign-in/passkey");
+  }
   const sessionScopeKey = JSON.stringify([
     session.userId,
     session.role,
