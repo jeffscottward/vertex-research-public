@@ -34,6 +34,9 @@ const main = async (): Promise<void> => {
   const { command, email } = parseArgs(process.argv.slice(2));
   const scope = await openRequestScope({
     connectionString: databaseUrl,
+    schedule: (task) => {
+      task.catch(() => undefined);
+    },
   });
   try {
     if (command === "issue-code") {
