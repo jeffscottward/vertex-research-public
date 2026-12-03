@@ -15,8 +15,8 @@ import { ENROLLMENT_CODE_SECONDS } from "./types.ts";
 const BASE32_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 const ENROLLMENT_CODE_LENGTH = 20;
 
-export const ENROLLMENT_IDENTIFIER_PREFIX = "passkey-enroll:";
-export const FACTOR_CHALLENGE_IDENTIFIER_PREFIX = "passkey-factor:";
+const ENROLLMENT_IDENTIFIER_PREFIX = "passkey-enroll:";
+const FACTOR_CHALLENGE_IDENTIFIER_PREFIX = "passkey-factor:";
 
 export const enrollmentIdentifier = (userId: string): string =>
   `${ENROLLMENT_IDENTIFIER_PREFIX}${userId}`;

@@ -20,7 +20,7 @@ export const CONFIRM_TTL_MS = 120_000;
 
 export type ConfirmClaims = Readonly<{
   userId: string;
-  sessionId?: string;
+  sessionId?: string | undefined;
   action: string;
   nonce: string;
   expiresAt: number;

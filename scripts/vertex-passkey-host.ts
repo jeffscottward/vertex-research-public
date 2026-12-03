@@ -32,9 +32,8 @@ const main = async (): Promise<void> => {
     throw new Error("DATABASE_URL is required");
   }
   const { command, email } = parseArgs(process.argv.slice(2));
-  const scope = openRequestScope({
+  const scope = await openRequestScope({
     connectionString: databaseUrl,
-    provider: "postgres",
   });
   try {
     if (command === "issue-code") {

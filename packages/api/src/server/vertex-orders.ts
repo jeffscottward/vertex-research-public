@@ -324,8 +324,16 @@ const verifyStepUpAndConsumeToken = async (
   );
   if (claims === null) return null;
   if (config.secondFactorEnforced === true) {
-    const sessionId = context.session?.session.id;
-    const factor = context.session?.factor;
+    const session = (
+      context as ApiContext & {
+        session?: {
+          session: { id: string };
+          factor?: { ageSeconds: number } | null;
+        };
+      }
+    ).session;
+    const sessionId = session?.session.id;
+    const factor = session?.factor;
     if (
       sessionId === undefined ||
       claims.sessionId !== sessionId ||
@@ -758,10 +766,14 @@ const preview = api.vertexOrders.preview
           action: orderAction(input),
           expiresAt,
           nonce: crypto.randomUUID().replaceAll("-", "").slice(0, 20),
-          ...(config.secondFactorEnforced === true &&
-          context.session?.session.id !== undefined
-            ? { sessionId: context.session.session.id }
-            : {}),
+          ...(() => {
+            const sid = (
+              context as ApiContext & { session?: { session: { id: string } } }
+            ).session?.session.id;
+            return config.secondFactorEnforced === true && sid !== undefined
+              ? { sessionId: sid }
+              : {};
+          })(),
           userId: userOf(context),
         })
       : null;
@@ -946,10 +958,14 @@ const comboPreview = api.vertexOrders.comboPreview
           action: comboAction(order, goLiveDraftId),
           expiresAt,
           nonce: crypto.randomUUID().replaceAll("-", "").slice(0, 20),
-          ...(config.secondFactorEnforced === true &&
-          context.session?.session.id !== undefined
-            ? { sessionId: context.session.session.id }
-            : {}),
+          ...(() => {
+            const sid = (
+              context as ApiContext & { session?: { session: { id: string } } }
+            ).session?.session.id;
+            return config.secondFactorEnforced === true && sid !== undefined
+              ? { sessionId: sid }
+              : {};
+          })(),
           userId: userOf(context),
         })
       : null;
@@ -1171,10 +1187,14 @@ const cancelPreview = api.vertexOrders.cancelPreview
       action: `cancel:${input.permId}`,
       expiresAt,
       nonce: crypto.randomUUID().replaceAll("-", "").slice(0, 20),
-      ...(config.secondFactorEnforced === true &&
-      context.session?.session.id !== undefined
-        ? { sessionId: context.session.session.id }
-        : {}),
+      ...(() => {
+        const sid = (
+          context as ApiContext & { session?: { session: { id: string } } }
+        ).session?.session.id;
+        return config.secondFactorEnforced === true && sid !== undefined
+          ? { sessionId: sid }
+          : {};
+      })(),
       userId: userOf(context),
     });
     await audit(context, "cancelPreview", "success", {
