@@ -308,7 +308,7 @@
 
   <!-- Arrow 1 -> 2a (Repo CLI) -->
   <path
-    d="M 624 162 L 664 162"
+    d="M 624 162 L 654 162"
     fill="none"
     marker-end="url(#arrow)"
     stroke="#d4a72c"
@@ -316,7 +316,7 @@
   />
   <!-- Arrow 1 -> 2b (Migration) -->
   <path
-    d="M 624 192 C 644 192, 644 252, 664 252"
+    d="M 624 192 C 640 192, 640 252, 654 252"
     fill="none"
     marker-end="url(#arrowMuted)"
     stroke="#64748b"
@@ -324,14 +324,14 @@
   />
 
   <!-- Node 2a: Repo Seed CLI -->
-  <g transform="translate(672, 134)">
+  <g transform="translate(660, 134)">
     <rect
       fill="#172033"
       height="58"
       rx="10"
       stroke="#2dd4bf"
       stroke-width="1.5"
-      width="112"
+      width="138"
     />
     <text
       fill="#2dd4bf"
@@ -364,14 +364,14 @@
   </g>
 
   <!-- Node 2b: Migration 0109 -->
-  <g transform="translate(672, 222)">
+  <g transform="translate(660, 222)">
     <rect
       fill="#172033"
       height="58"
       rx="10"
       stroke="#64748b"
       stroke-width="1.5"
-      width="112"
+      width="138"
     />
     <text
       fill="#e2e8f0"
@@ -386,8 +386,8 @@
     <text
       fill="#94a3b8"
       font-family="Public Sans, system-ui, sans-serif"
-      font-size="8.2"
-      x="12"
+      font-size="8"
+      x="10"
       y="39"
     >
       ON CONFLICT DO NOTHING
@@ -405,14 +405,14 @@
 
   <!-- Arrows -> Postgres -->
   <path
-    d="M 784 162 C 804 162, 804 194, 818 194"
+    d="M 798 162 C 814 162, 814 194, 828 194"
     fill="none"
     marker-end="url(#arrow)"
     stroke="#d4a72c"
     stroke-width="2"
   />
   <path
-    d="M 784 252 C 804 252, 804 218, 818 218"
+    d="M 798 252 C 814 252, 814 218, 828 218"
     fill="none"
     marker-end="url(#arrowMuted)"
     stroke="#64748b"
@@ -420,7 +420,7 @@
   />
 
   <!-- Node 3: Postgres Cylinder -->
-  <g transform="translate(826, 166)">
+  <g transform="translate(832, 166)">
     <ellipse
       cx="42"
       cy="14"
@@ -482,8 +482,8 @@
     <text
       fill="#e2e8f0"
       font-family="Public Sans, system-ui, sans-serif"
-      font-size="10.5"
-      x="28"
+      font-size="9.8"
+      x="25"
       y="28"
     >
       Note b947ef4a (16/16)
@@ -492,8 +492,8 @@
     <text
       fill="#e2e8f0"
       font-family="Public Sans, system-ui, sans-serif"
-      font-size="10.5"
-      x="28"
+      font-size="9.8"
+      x="25"
       y="50"
     >
       Academy lessons (9/16)
@@ -503,7 +503,7 @@
       fill="#94a3b8"
       font-family="Public Sans, system-ui, sans-serif"
       font-size="10"
-      x="28"
+      x="25"
       y="70"
     >
       0 invented lessons
