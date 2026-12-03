@@ -1,5 +1,7 @@
 import { createInMemoryOrderConfirmNonceRepository } from "@darkfactory/db/server";
+import { call } from "@orpc/server";
 import { describe, expect, it } from "vitest";
+import { appRouter } from "./server/router.ts";
 import {
   consumeConfirmNonce,
   issueConfirmToken,
@@ -40,5 +42,48 @@ describe("vertex-orders confirm token sessionId and Postgres nonce repository", 
     if (!first) throw new Error("expected claims");
     expect(await consumeConfirmNonce(repo, first)).toBe(true);
     expect(await consumeConfirmNonce(repo, first)).toBe(false);
+  });
+
+  it("rejects unverified factorRequired sessions in requireAuthenticated", async () => {
+    const now = new Date();
+    await expect(
+      call(
+        appRouter.dashboard.summary,
+        {},
+        {
+          context: {
+            requestId: "req-step-up-1",
+            requireSession: async () => ({
+              factor: null,
+              factorRequired: true,
+              principal: { role: "admin", status: "active", userId: "u1" },
+              session: {
+                createdAt: now,
+                expiresAt: new Date(now.getTime() + 60_000),
+                id: "s1",
+                ipAddress: null,
+                updatedAt: now,
+                userAgent: null,
+                userId: "u1",
+              },
+              user: {
+                createdAt: now,
+                email: "owner@example.test",
+                emailVerified: true,
+                id: "u1",
+                image: null,
+                name: "Owner",
+                role: "admin",
+                status: "active",
+                updatedAt: now,
+              },
+            }),
+          } as never,
+        }
+      )
+    ).rejects.toMatchObject({
+      code: "SECOND_FACTOR_REQUIRED",
+      status: 403,
+    });
   });
 });
