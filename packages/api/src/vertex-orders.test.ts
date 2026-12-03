@@ -2626,7 +2626,6 @@ describe("passkey step-up, Postgres nonces, and atomic rate limit", () => {
                 ? null
                 : {
                     ageSeconds: opts.factorAgeSeconds,
-                    method: "passkey",
                     verifiedAt: new Date(
                       now.getTime() - opts.factorAgeSeconds * 1000
                     ),
