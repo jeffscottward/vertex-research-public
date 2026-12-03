@@ -6,7 +6,7 @@ import {
 } from "@darkfactory/auth/server";
 import { openRequestScope } from "@darkfactory/db/server";
 
-export const parsePasskeyHostArgs = (
+const parsePasskeyHostArgs = (
   argv: readonly string[]
 ): Readonly<{ command: "issue-code" | "reset"; email: string }> => {
   const [command, ...rest] = argv;
