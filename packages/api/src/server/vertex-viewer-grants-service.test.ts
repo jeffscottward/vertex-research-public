@@ -796,7 +796,8 @@ describe("createVertexViewerGrantService", () => {
       appUrl: APP_URL,
       db,
       request: makeRequest("/api/orpc/vertex/viewerGrants/grant"),
-      requireSession: async () => ownerSession(),
+      requireSession: async () =>
+        ownerSession({ expiresAt: new Date(Date.now() + 86_400_000) }),
       operatorEmails: ["owner@example.test"],
       agentViewerEmails: ["viewer@example.test"],
     });

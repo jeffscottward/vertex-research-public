@@ -764,6 +764,13 @@
       "when": 1796214369891,
       "tag": "0108_sealed_holdout_ledger",
       "breakpoints": true
+    },
+    {
+      "idx": 109,
+      "version": "7",
+      "when": 1796297445845,
+      "tag": "0109_strategy_catalog_quant_16_models",
+      "breakpoints": true
     }
   ]
 }

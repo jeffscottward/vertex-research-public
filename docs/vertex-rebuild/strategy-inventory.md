@@ -64,6 +64,14 @@ Source: Instagram carousel `DfFnuSOkqi9` (daytrading, 7 strategies). Owner decis
 
 All four validated strategies are research only. None has a paper or live execution path (paper deployment requests are locked records; order submission is disabled). The pairs and NR7 rules short shares, and all four enter shares, which the owner's options-only rule does not allow.
 
+## Quantfinance.ai 16 quant models catalog (added 2026-12-03)
+
+Source: Instagram carousel `DfhdwYLISKb` by `quantfinance.ai` (2026-11-09, <https://www.instagram.com/p/DfhdwYLISKb/>; owner request 2026-11-30, owner Discord message (private); card `vertex-quant-16-models-catalog`). Market note on Vertex: `b947ef4a-1183-4949-9968-c726005ccfd8` (theme `quant-model-validation`). Spec: [quant-16-models-catalog.md](../specs/strategies/quant-16-models-catalog.md); design plan: [designs/quant-16-models-catalog/plan.md](designs/quant-16-models-catalog/plan.md).
+
+- Catalog entries: 16 research-only rows (`status = "idea"`, `section = "Quant models"`, source tag `instagram-carousel`, tagged `research-only` and `quant-model`), each recording the core formula/rule, where the model breaks, how to validate it, typed parameter knobs only where real knobs exist (15 of 16; `black-scholes` keeps `params: []`), the market note ID, and links to existing Vertex Academy lessons where a matching lesson exists (9 of 16; zero invented lessons).
+- Write paths: idempotent repository-backed CLI `bun run vertex:strategy-library:seed-quant-16` (`scripts/strategy-library/quant-16-models.ts`, using `createStrategyLibraryRepository`, zero raw SQL) and Drizzle data migration `0109_strategy_catalog_quant_16_models.sql` (with guarded rollback `packages/db/rollback/0109_strategy_catalog_quant_16_models.down.sql`, unit and Postgres integration tests).
+- Research only: no backtest presets, no backtest studies, no deployment requests, and no order or risk paths.
+
 ## QuantJourney example library (added 2026-10-31)
 
 Source: <https://quants.md> lists QuantJourney's 50 open-source (Apache-2.0) example strategies with dashboards. An X post called it a leaked Jane Street library; that framing is false. Inventory, rules, published versus re-run figures and gates: [quantjourney-library.md](quantjourney-library.md). Code is pinned at quantjourney-bt `4f403d853833e1daa6de01c5b6c6cb3983dc0044` (clone `~/Github/tools/quantjourney-bt` on the rig).
