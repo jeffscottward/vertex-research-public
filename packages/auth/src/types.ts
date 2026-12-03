@@ -3,12 +3,23 @@ import type { UserRole, UserStatus } from "@darkfactory/db/schema";
 export const AUTH_BASE_URL = "https://darkfactory.localhost" as const;
 
 export const AUTHORIZATION_ERROR_CODES = {
+  ACCOUNT_DEACTIVATED: "ACCOUNT_DEACTIVATED",
+  ACCOUNT_SUSPENDED: "ACCOUNT_SUSPENDED",
   AUTH_REQUIRED: "AUTH_REQUIRED",
   FORBIDDEN: "FORBIDDEN",
-  ACCOUNT_SUSPENDED: "ACCOUNT_SUSPENDED",
-  ACCOUNT_DEACTIVATED: "ACCOUNT_DEACTIVATED",
+  SECOND_FACTOR_REQUIRED: "SECOND_FACTOR_REQUIRED",
 } as const;
 
+export type AuthSecondFactorMode = "enforced" | "off";
+export type AuthSignUpMode = "closed" | "open";
+
+export const FACTOR_FRESH_SECONDS = 900;
+export const CONFIRM_TOKEN_SECONDS = 120;
+export const FACTOR_TOKEN_ISSUE_SECONDS =
+  FACTOR_FRESH_SECONDS - CONFIRM_TOKEN_SECONDS;
+export const REGISTRATION_WINDOW_SECONDS = 600;
+export const ENROLLMENT_CODE_SECONDS = 1800;
+export const SESSION_LIFETIME_SECONDS = 43_200;
 export type AuthAuthorizationErrorCode =
   (typeof AUTHORIZATION_ERROR_CODES)[keyof typeof AUTHORIZATION_ERROR_CODES];
 
@@ -52,10 +63,17 @@ export type SafePrincipal = Readonly<{
   status: UserStatus;
 }>;
 
+export type SafeSessionFactor = Readonly<{
+  verifiedAt: Date;
+  ageSeconds: number;
+}>;
+
 export type SafeAuthSession = Readonly<{
   user: SafeAuthUser;
   session: SafeSessionRecord;
   principal: SafePrincipal;
+  factor?: SafeSessionFactor | null;
+  factorRequired?: boolean;
 }>;
 
 // Agent API keys (@better-auth/api-key). Keys authenticate ONLY the agent
