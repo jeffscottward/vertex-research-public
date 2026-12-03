@@ -79,7 +79,7 @@ describe("webauthn adapter", () => {
       verified: true,
     });
     const res = await verifyFactorAssertion({
-      credential: { ...baseCred, counter: 5 },
+      credential: { ...baseCred, counter: 5, transports: null },
       expectedChallenge: "ch-1",
       expectedOrigin: "https://darkfactory.localhost",
       expectedRPID: "darkfactory.localhost",
