@@ -25,7 +25,7 @@ export default async function PortalLayout({
   const isAdmin = session.role === "admin";
   if (
     process.env["AUTH_SECOND_FACTOR"] !== "off" &&
-    (isAdmin || session.isOperator) &&
+    (isAdmin || (session.isOperator && session.isAgentViewer !== true)) &&
     (session.factorVerifiedAt === undefined ||
       session.factorVerifiedAt === null)
   ) {

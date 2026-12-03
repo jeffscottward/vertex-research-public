@@ -273,6 +273,19 @@ describe("PortalLayout", () => {
       const memberOk = await PortalLayout({ children: "protected" });
       expect(memberOk.type).toBe("portal-shell");
 
+      // Non-admin read-only agent viewer is exempt from passkey redirect.
+      mocks.getRequestPortalSession.mockResolvedValueOnce({
+        expiresAt: new Date("2030-01-01T00:00:00.000Z"),
+        isAgentViewer: true,
+        isOperator: true,
+        name: "Viewer",
+        role: "member",
+        status: "active",
+        userId: "viewer-1",
+      });
+      const viewerOk = await PortalLayout({ children: "protected" });
+      expect(viewerOk.type).toBe("portal-shell");
+
       // Explicit AUTH_SECOND_FACTOR="off" allows unverified admin through.
       process.env["AUTH_SECOND_FACTOR"] = "off";
       mocks.getRequestPortalSession.mockResolvedValueOnce({

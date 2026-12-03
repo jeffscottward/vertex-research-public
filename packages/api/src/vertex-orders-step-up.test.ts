@@ -1,6 +1,7 @@
 import { createInMemoryOrderConfirmNonceRepository } from "@darkfactory/db/server";
 import { call } from "@orpc/server";
 import { describe, expect, it } from "vitest";
+import { agentViewerReadOnlyInterceptor } from "./server/agent-viewer.ts";
 import { createApiContext } from "./server/context.ts";
 import { appRouter } from "./server/router.ts";
 import {
@@ -174,6 +175,17 @@ describe("vertex-orders confirm token sessionId and Postgres nonce repository", 
     });
     await expect(
       call(appRouter.todos.list, {}, { context: ctx })
+    ).rejects.toMatchObject({
+      code: "SECOND_FACTOR_REQUIRED",
+      status: 403,
+    });
+
+    await expect(
+      agentViewerReadOnlyInterceptor({
+        context: { ...ctx, agentViewerEmails: ["viewer@example.test"] },
+        next: async () => "unreachable",
+        path: ["todos", "create"],
+      })
     ).rejects.toMatchObject({
       code: "SECOND_FACTOR_REQUIRED",
       status: 403,
