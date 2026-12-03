@@ -51,6 +51,14 @@ export {
   SealedHoldoutWindowBlockedError,
   sealedHoldoutWindowsOverlap,
 } from "./sealed-holdout.ts";
+export type {
+  OrderConfirmNonceRepository,
+  OrderConfirmNonceRepositoryOptions,
+} from "./order-confirm-nonces.ts";
+export {
+  createInMemoryOrderConfirmNonceRepository,
+  createOrderConfirmNonceRepository,
+} from "./order-confirm-nonces.ts";
 export {
   AdminUsersPersistenceError,
   createAdminUsersRepository,
