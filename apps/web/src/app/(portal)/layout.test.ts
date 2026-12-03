@@ -227,6 +227,17 @@ describe("PortalLayout", () => {
       await expect(PortalLayout({ children: "protected" })).rejects.toThrow(
         "REDIRECT:/sign-in/passkey"
       );
+      mocks.getRequestPortalSession.mockResolvedValueOnce({
+        expiresAt: new Date("2030-01-01T00:00:00.000Z"),
+        factorVerifiedAt: new Date("2026-12-03T12:00:00.000Z"),
+        isOperator: true,
+        name: "Owner",
+        role: "admin",
+        status: "active",
+        userId: "owner-1",
+      });
+      const ok = await PortalLayout({ children: "protected" });
+      expect(ok.type).toBe("portal-shell");
     } finally {
       if (prev === undefined) {
         delete process.env["AUTH_SECOND_FACTOR"];
