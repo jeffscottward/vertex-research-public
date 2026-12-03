@@ -1159,7 +1159,9 @@ describe("DF-031 through DF-039 ordinary Postgres persistence", {
       rows
         .filter((row) => {
           return (
-            row.column_name.endsWith("_at") || row.column_name === "expires_at"
+            row.column_name.endsWith("_at") ||
+            row.column_name === "expires_at" ||
+            row.column_name === "registration_allowed_until"
           );
         })
         .map((row) => `${row.table_name}.${row.column_name}`)
