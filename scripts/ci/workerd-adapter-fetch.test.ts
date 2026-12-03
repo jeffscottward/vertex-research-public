@@ -1,9 +1,7 @@
 import { existsSync } from "node:fs";
 import type { SafeAuthSession } from "@darkfactory/auth/server";
 import type { Repositories } from "@darkfactory/db/server";
-import { RECOVERY_CONFIRMATION } from "../../packages/shared/src/vertex/index.ts";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-
 import { createAuthenticatedDashboardFetch } from "../../apps/web/src/lib/dashboard-transport.ts";
 import { getPortalSession } from "../../apps/web/src/lib/server-session.ts";
 import { forwardThemeApiRequest } from "../../apps/web/src/lib/server-theme-api.ts";
@@ -42,6 +40,7 @@ import { createResendNotificationEmailPort } from "../../packages/email/src/serv
 import { createResendEmailPort } from "../../packages/email/src/server/provider.ts";
 import { createRemotePreviewEmailPort } from "../../packages/email/src/server/remote-preview.ts";
 import { createNtfyNotificationAdapter } from "../../packages/notifications/src/server/ntfy.ts";
+import { RECOVERY_CONFIRMATION } from "../../packages/shared/src/vertex/index.ts";
 
 import { scaledTimeout } from "../lib/test-timeout-scale.ts";
 import {
@@ -49,8 +48,8 @@ import {
   type LoopbackResponseConfig,
   type ReplayRecord,
   startWorkerdReplayHarness,
-  withCapturedRequestCache,
   type WorkerdReplayHarness,
+  withCapturedRequestCache,
 } from "./workerd-replay.ts";
 
 // Replays every workerd-reachable fetch-based and fetch-SDK outbound adapter's actual
@@ -813,6 +812,8 @@ const NON_WORKERD_OR_CLIENT_FETCH_FILES: Readonly<Record<string, string>> = {
     "Browser client click telemetry helper, not workerd",
   "apps/web/src/features/experience/browser-provider.tsx":
     "Browser client oRPC provider, not workerd",
+  "apps/web/src/lib/passkey-factor-client.ts":
+    "Browser-only WebAuthn passkey factor client calling same-origin /api/auth/passkey-factor/*",
   "packages/effect-ui/vendor/Query.js":
     "Vendored browser client Effect UI query module (dynamically loaded in browser useEffect, not workerd)",
   "packages/jobs/src/server/model-relay.ts":
