@@ -308,7 +308,7 @@
 
   <!-- Arrow 1 -> 2a (Repo CLI) -->
   <path
-    d="M 624 162 L 654 162"
+    d="M 624 162 L 660 162"
     fill="none"
     marker-end="url(#arrow)"
     stroke="#d4a72c"
@@ -316,7 +316,7 @@
   />
   <!-- Arrow 1 -> 2b (Migration) -->
   <path
-    d="M 624 192 C 640 192, 640 252, 654 252"
+    d="M 624 192 C 648 192, 648 252, 660 252"
     fill="none"
     marker-end="url(#arrowMuted)"
     stroke="#64748b"
@@ -324,14 +324,14 @@
   />
 
   <!-- Node 2a: Repo Seed CLI -->
-  <g transform="translate(660, 134)">
+  <g transform="translate(666, 134)">
     <rect
       fill="#172033"
       height="58"
       rx="10"
       stroke="#2dd4bf"
       stroke-width="1.5"
-      width="138"
+      width="132"
     />
     <text
       fill="#2dd4bf"
@@ -364,14 +364,14 @@
   </g>
 
   <!-- Node 2b: Migration 0109 -->
-  <g transform="translate(660, 222)">
+  <g transform="translate(666, 222)">
     <rect
       fill="#172033"
       height="58"
       rx="10"
       stroke="#64748b"
       stroke-width="1.5"
-      width="138"
+      width="132"
     />
     <text
       fill="#e2e8f0"
@@ -476,34 +476,34 @@
       rx="8"
       stroke="#334155"
       stroke-width="1"
-      width="154"
+      width="144"
     />
-    <circle cx="16" cy="24" fill="#f5c94c" r="5" />
+    <circle cx="12" cy="24" fill="#f5c94c" r="5" />
     <text
       fill="#e2e8f0"
       font-family="Public Sans, system-ui, sans-serif"
       font-size="9.8"
-      x="25"
+      x="21"
       y="28"
     >
       Note b947ef4a (16/16)
     </text>
-    <circle cx="16" cy="46" fill="#2dd4bf" r="5" />
+    <circle cx="12" cy="46" fill="#2dd4bf" r="5" />
     <text
       fill="#e2e8f0"
       font-family="Public Sans, system-ui, sans-serif"
       font-size="9.8"
-      x="25"
+      x="21"
       y="50"
     >
       Academy lessons (9/16)
     </text>
-    <circle cx="16" cy="66" fill="#64748b" r="5" />
+    <circle cx="12" cy="66" fill="#64748b" r="5" />
     <text
       fill="#94a3b8"
       font-family="Public Sans, system-ui, sans-serif"
       font-size="10"
-      x="25"
+      x="21"
       y="70"
     >
       0 invented lessons
