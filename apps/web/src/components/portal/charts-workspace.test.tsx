@@ -1777,4 +1777,37 @@ describe("ChartsWorkspace order-flow marks", () => {
     });
     expect(host.querySelector("[data-chart-paper-drawer]")).not.toBeNull();
   });
+
+  it("loads a CONTFUT deep link with exchange and preserves secType/exchange in URL", async () => {
+    window.history.replaceState(
+      null,
+      "",
+      "/charts?symbol=YM&secType=CONTFUT&exchange=CBOT"
+    );
+    const market = marketGateway(async () => output());
+    await mount(<ChartsWorkspace marketData={market} />);
+    expect(market.bars).toHaveBeenCalledWith(
+      expect.objectContaining({
+        exchange: "CBOT",
+        secType: "CONTFUT",
+        symbol: "YM",
+      })
+    );
+    expect(window.location.search).toContain("symbol=YM");
+    expect(window.location.search).toContain("secType=CONTFUT");
+    expect(window.location.search).toContain("exchange=CBOT");
+  });
+
+  it("defaults CONTFUT deep link without exchange to CME", async () => {
+    window.history.replaceState(null, "", "/charts?symbol=ES&secType=CONTFUT");
+    const market = marketGateway(async () => output());
+    await mount(<ChartsWorkspace marketData={market} />);
+    expect(market.bars).toHaveBeenCalledWith(
+      expect.objectContaining({
+        exchange: "CME",
+        secType: "CONTFUT",
+        symbol: "ES",
+      })
+    );
+  });
 });

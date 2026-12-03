@@ -80,7 +80,7 @@ export const MarketSymbolSchema = z
   .regex(/^[A-Za-z][A-Za-z0-9.]{0,11}$/, {
     message: "Symbol: letters, digits and dots, at most 12",
   });
-const exchangeSchema = z
+export const MarketExchangeSchema = z
   .string()
   .trim()
   .regex(/^[A-Za-z][A-Za-z0-9.]{1,15}$/, {
@@ -91,7 +91,7 @@ export const MarketBarsInputSchema = z
   .object({
     symbol: MarketSymbolSchema,
     secType: z.enum(MARKET_SEC_TYPES).default("STK"),
-    exchange: exchangeSchema.optional(),
+    exchange: MarketExchangeSchema.optional(),
     currency: z
       .string()
       .trim()
@@ -292,7 +292,7 @@ const instrumentRefinements = (
 const instrumentFields = {
   symbol: MarketSymbolSchema,
   secType: z.enum(MARKET_SEC_TYPES).default("STK"),
-  exchange: exchangeSchema.optional(),
+  exchange: MarketExchangeSchema.optional(),
   currency: z
     .string()
     .trim()

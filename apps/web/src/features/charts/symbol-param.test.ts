@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import {
   isLinkableSymbol,
+  parseExchangeParam,
+  parseSecTypeParam,
   parseSymbolParam,
   withSymbolParam,
 } from "./symbol-param.ts";
@@ -41,5 +43,24 @@ describe("withSymbolParam", () => {
   it("sets the symbol and keeps other params", () => {
     expect(withSymbolParam("?a=1&symbol=X", "NVDA")).toBe("?a=1&symbol=NVDA");
     expect(withSymbolParam("", "NVDA")).toBe("?symbol=NVDA");
+  });
+});
+
+describe("parseSecTypeParam", () => {
+  it("parses valid security types and rejects invalid or missing values", () => {
+    expect(parseSecTypeParam("")).toBeNull();
+    expect(parseSecTypeParam("?secType=contfut")).toBe("CONTFUT");
+    expect(parseSecTypeParam("?secType=STK")).toBe("STK");
+    expect(parseSecTypeParam("?secType=BOGUS")).toBeNull();
+  });
+});
+
+describe("parseExchangeParam", () => {
+  it("parses valid exchanges and rejects invalid or blank values", () => {
+    expect(parseExchangeParam("")).toBeNull();
+    expect(parseExchangeParam("?exchange=%20")).toBeNull();
+    expect(parseExchangeParam("?exchange=cme")).toBe("CME");
+    expect(parseExchangeParam("?exchange=CBOT")).toBe("CBOT");
+    expect(parseExchangeParam("?exchange=bad!exch")).toBeNull();
   });
 });

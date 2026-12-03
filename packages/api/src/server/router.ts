@@ -82,6 +82,7 @@ import { instantBacktestRouter } from "./instant-backtest.ts";
 import { jevVerdictRouter } from "./jev-verdict.ts";
 import { marketContextRouter } from "./market-context.ts";
 import { marketDataRouter } from "./market-data.ts";
+import { marketHealthRouter } from "./market-health.ts";
 import { marketNewsRouter } from "./market-news.ts";
 import { marketNotesRouter } from "./market-notes.ts";
 import { marketRegimeRouter } from "./market-regime.ts";
@@ -1800,6 +1801,7 @@ export const appRouter = api.router({
   jevVerdict: jevVerdictRouter,
   marketContext: marketContextRouter,
   marketData: marketDataRouter,
+  marketHealth: marketHealthRouter,
   marketNews: marketNewsRouter,
   marketNotes: marketNotesRouter,
   marketRegime: marketRegimeRouter,

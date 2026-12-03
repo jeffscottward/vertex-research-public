@@ -1,0 +1,532 @@
+import { implement } from "@orpc/server";
+import { z } from "zod";
+
+import { appContract } from "../contract.ts";
+import type { HistorySecType } from "../contracts/market-data.ts";
+import {
+  type MarketHealthGroup,
+  type MarketHealthSnapshotOutput,
+  type MarketHealthSource,
+  type MarketHealthStatus,
+  type MarketHealthTicker,
+  type MarketHealthUnit,
+  MarketHealthSnapshotOutputSchema,
+} from "../contracts/market-health.ts";
+import type { ApiContext } from "./context.ts";
+import type { DeployStatusConfig } from "./deploy-status.ts";
+import type { HistoryBarsRequest } from "./ibkr-history.ts";
+import { LIVE_HISTORY_TIMEOUT_MS, loadMergedBars } from "./merged-bars.ts";
+import { requireOperator } from "./operator-access.ts";
+import { fetchBoundedJson } from "./research-lenses.ts";
+
+// Main Tickers & Futures Market Health service (card vertex-markets-futures-health-board).
+// Read-only public market data: IBKR (vertex-history) first via merged-bars pacing, Yahoo Finance
+// chart v8 as delayed gap-filler. Designed behind MarketHealthQuoteProvider so a future live-entitled
+// feed (IBKR CME L1 or QuantPad Live) plugs in with zero UI rewrite.
+
+const MARKET_HEALTH_CACHE_TTL_MS = 60_000;
+const YAHOO_MAX_BYTES = 2 * 1024 * 1024;
+const YAHOO_TIMEOUT_MS = 8000;
+const YAHOO_USER_AGENT =
+  "Mozilla/5.0 (X11; Linux x86_64) vertex-research/market-health";
+
+export type MarketHealthTickerSpec = Readonly<{
+  symbol: string;
+  name: string;
+  group: MarketHealthGroup;
+  unit: MarketHealthUnit;
+  href: string | null;
+  yahooSymbol: string;
+  ibkr: Readonly<{
+    symbol: string;
+    secType: HistorySecType;
+    exchange: string;
+    useRTH: boolean;
+  }> | null;
+}>;
+
+const contFutHref = (symbol: string, exchange: string): string =>
+  `/charts?symbol=${symbol}&secType=CONTFUT&exchange=${exchange}`;
+
+export const MARKET_HEALTH_UNIVERSE: readonly MarketHealthTickerSpec[] =
+  Object.freeze([
+    {
+      group: "futures",
+      href: contFutHref("ES", "CME"),
+      ibkr: {
+        exchange: "CME",
+        secType: "CONTFUT",
+        symbol: "ES",
+        useRTH: false,
+      },
+      name: "S&P 500 E-mini",
+      symbol: "ES",
+      unit: "points",
+      yahooSymbol: "ES=F",
+    },
+    {
+      group: "futures",
+      href: contFutHref("NQ", "CME"),
+      ibkr: {
+        exchange: "CME",
+        secType: "CONTFUT",
+        symbol: "NQ",
+        useRTH: false,
+      },
+      name: "Nasdaq 100 E-mini",
+      symbol: "NQ",
+      unit: "points",
+      yahooSymbol: "NQ=F",
+    },
+    {
+      group: "futures",
+      href: contFutHref("RTY", "CME"),
+      ibkr: {
+        exchange: "CME",
+        secType: "CONTFUT",
+        symbol: "RTY",
+        useRTH: false,
+      },
+      name: "Russell 2000 E-mini",
+      symbol: "RTY",
+      unit: "points",
+      yahooSymbol: "RTY=F",
+    },
+    {
+      group: "futures",
+      href: contFutHref("YM", "CBOT"),
+      ibkr: {
+        exchange: "CBOT",
+        secType: "CONTFUT",
+        symbol: "YM",
+        useRTH: false,
+      },
+      name: "Dow 30 E-mini",
+      symbol: "YM",
+      unit: "points",
+      yahooSymbol: "YM=F",
+    },
+    {
+      group: "etf",
+      href: "/stock/SPY",
+      ibkr: { exchange: "SMART", secType: "STK", symbol: "SPY", useRTH: true },
+      name: "SPDR S&P 500 ETF",
+      symbol: "SPY",
+      unit: "price",
+      yahooSymbol: "SPY",
+    },
+    {
+      group: "etf",
+      href: "/stock/QQQ",
+      ibkr: { exchange: "SMART", secType: "STK", symbol: "QQQ", useRTH: true },
+      name: "Invesco QQQ Trust",
+      symbol: "QQQ",
+      unit: "price",
+      yahooSymbol: "QQQ",
+    },
+    {
+      group: "etf",
+      href: "/stock/IWM",
+      ibkr: { exchange: "SMART", secType: "STK", symbol: "IWM", useRTH: true },
+      name: "iShares Russell 2000 ETF",
+      symbol: "IWM",
+      unit: "price",
+      yahooSymbol: "IWM",
+    },
+    {
+      group: "etf",
+      href: "/stock/DIA",
+      ibkr: { exchange: "SMART", secType: "STK", symbol: "DIA", useRTH: true },
+      name: "SPDR Dow Jones ETF",
+      symbol: "DIA",
+      unit: "price",
+      yahooSymbol: "DIA",
+    },
+    {
+      group: "macro",
+      href: null,
+      ibkr: { exchange: "CBOE", secType: "IND", symbol: "VIX", useRTH: true },
+      name: "CBOE Volatility Index",
+      symbol: "VIX",
+      unit: "points",
+      yahooSymbol: "^VIX",
+    },
+    {
+      group: "macro",
+      href: contFutHref("GC", "COMEX"),
+      ibkr: {
+        exchange: "COMEX",
+        secType: "CONTFUT",
+        symbol: "GC",
+        useRTH: false,
+      },
+      name: "Gold Futures",
+      symbol: "GC",
+      unit: "price",
+      yahooSymbol: "GC=F",
+    },
+    {
+      group: "macro",
+      href: contFutHref("CL", "NYMEX"),
+      ibkr: {
+        exchange: "NYMEX",
+        secType: "CONTFUT",
+        symbol: "CL",
+        useRTH: false,
+      },
+      name: "WTI Crude Futures",
+      symbol: "CL",
+      unit: "price",
+      yahooSymbol: "CL=F",
+    },
+    {
+      group: "macro",
+      href: null,
+      ibkr: null,
+      name: "US Dollar Index",
+      symbol: "DXY",
+      unit: "points",
+      yahooSymbol: "DX-Y.NYB",
+    },
+    {
+      group: "macro",
+      href: null,
+      ibkr: null,
+      name: "10Y Treasury Yield",
+      symbol: "TNX",
+      unit: "yield_pct",
+      yahooSymbol: "^TNX",
+    },
+  ]);
+
+export type MarketHealthQuoteSample = Readonly<{
+  asOf: string | null;
+  dayHigh: number | null;
+  dayLow: number | null;
+  lastPrice: number;
+  note?: string | null;
+  previousClose: number | null;
+  source: MarketHealthSource;
+  sparkline: readonly number[];
+  status: Exclude<MarketHealthStatus, "no_quote">;
+}>;
+
+export type MarketHealthProviderOptions = Readonly<{
+  config: DeployStatusConfig | null;
+  fetchImpl: typeof fetch;
+  now: () => Date;
+}>;
+
+export interface MarketHealthQuoteProvider {
+  readonly fetchQuote: (
+    spec: MarketHealthTickerSpec,
+    options: MarketHealthProviderOptions
+  ) => Promise<MarketHealthQuoteSample | null>;
+}
+
+const YahooHealthChartSchema = z.object({
+  chart: z.object({
+    result: z
+      .array(
+        z.object({
+          indicators: z
+            .object({
+              quote: z
+                .array(
+                  z.object({
+                    close: z.array(z.number().nullable()).optional(),
+                  })
+                )
+                .optional(),
+            })
+            .optional(),
+          meta: z
+            .object({
+              chartPreviousClose: z.number().optional(),
+              previousClose: z.number().optional(),
+              regularMarketDayHigh: z.number().optional(),
+              regularMarketDayLow: z.number().optional(),
+              regularMarketPrice: z.number().optional(),
+              regularMarketTime: z.number().optional(),
+            })
+            .optional(),
+        })
+      )
+      .nullable(),
+  }),
+});
+
+const positiveOrNull = (value: number | null | undefined): number | null =>
+  typeof value === "number" && Number.isFinite(value) && value > 0
+    ? value
+    : null;
+
+const computeRangePosition = (
+  lastPrice: number,
+  dayLow: number | null,
+  dayHigh: number | null
+): number | null => {
+  if (dayLow === null || dayHigh === null || dayHigh <= dayLow) return null;
+  const raw = (lastPrice - dayLow) / (dayHigh - dayLow);
+  return Math.min(1, Math.max(0, raw));
+};
+
+export const buildMarketHealthTicker = (
+  spec: MarketHealthTickerSpec,
+  sample: MarketHealthQuoteSample | null
+): MarketHealthTicker => {
+  if (sample === null) {
+    return {
+      asOf: null,
+      dayChange: null,
+      dayChangePct: null,
+      dayHigh: null,
+      dayLow: null,
+      group: spec.group,
+      href: spec.href,
+      lastPrice: null,
+      name: spec.name,
+      note: "No quote returned from IBKR or Yahoo",
+      previousClose: null,
+      rangePosition: null,
+      source: null,
+      sparkline: [],
+      status: "no_quote",
+      symbol: spec.symbol,
+      unit: spec.unit,
+    };
+  }
+
+  const prev = positiveOrNull(sample.previousClose);
+  const dayChange = prev === null ? null : sample.lastPrice - prev;
+  const dayChangePct =
+    prev === null || dayChange === null ? null : (dayChange / prev) * 100;
+  const dayHigh = positiveOrNull(sample.dayHigh);
+  const dayLow = positiveOrNull(sample.dayLow);
+  const sparkline = sample.sparkline
+    .filter((point) => Number.isFinite(point) && point > 0)
+    .slice(-20);
+
+  return {
+    asOf: sample.asOf,
+    dayChange,
+    dayChangePct,
+    dayHigh,
+    dayLow,
+    group: spec.group,
+    href: spec.href,
+    lastPrice: sample.lastPrice,
+    name: spec.name,
+    note: sample.note ?? null,
+    previousClose: prev,
+    rangePosition: computeRangePosition(sample.lastPrice, dayLow, dayHigh),
+    source: sample.source,
+    sparkline,
+    status: sample.status,
+    symbol: spec.symbol,
+    unit: spec.unit,
+  };
+};
+
+type IbkrBarRow = Readonly<{
+  close: number;
+  high: number;
+  low: number;
+  timeIso: string;
+}>;
+
+const fetchIbkrQuote = async (
+  spec: MarketHealthTickerSpec,
+  options: MarketHealthProviderOptions
+): Promise<MarketHealthQuoteSample | null> => {
+  if (spec.ibkr === null) return null;
+  const request: HistoryBarsRequest = {
+    barSize: "1 day",
+    currency: "USD",
+    duration: "10 D",
+    exchange: spec.ibkr.exchange,
+    secType: spec.ibkr.secType,
+    symbol: spec.ibkr.symbol,
+    useRTH: spec.ibkr.useRTH,
+    whatToShow: "TRADES",
+  };
+  const merged = await loadMergedBars<IbkrBarRow>({
+    config: options.config,
+    fromIbkr: (bar) => ({
+      close: bar.c,
+      high: bar.h,
+      low: bar.l,
+      timeIso: new Date(bar.t * 1000).toISOString(),
+    }),
+    ibkrOnly: true,
+    keyOf: (row) => row.timeIso,
+    options: {
+      fetch: options.fetchImpl,
+      now: options.now,
+      timeoutMs: LIVE_HISTORY_TIMEOUT_MS,
+    },
+    request,
+    site: "market-health",
+    yahoo: Promise.resolve.bind(
+      Promise,
+      [] as readonly IbkrBarRow[]
+    ) as () => Promise<readonly IbkrBarRow[]>,
+  });
+
+  const latest = merged.bars.at(-1);
+  if (latest === undefined || merged.history === null) return null;
+  const prior = merged.bars.at(-2);
+
+  return {
+    asOf: merged.history.fetchedAt,
+    dayHigh: positiveOrNull(latest.high),
+    dayLow: positiveOrNull(latest.low),
+    lastPrice: latest.close,
+    note: merged.history.stale
+      ? "IBKR history cache is stale"
+      : "IBKR historical bars (delayed)",
+    previousClose: prior === undefined ? null : prior.close,
+    source: "ibkr",
+    sparkline: merged.bars.map((row) => row.close),
+    status: "ibkr_delayed",
+  };
+};
+
+const fetchYahooQuote = async (
+  spec: MarketHealthTickerSpec,
+  options: MarketHealthProviderOptions
+): Promise<MarketHealthQuoteSample | null> => {
+  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(
+    spec.yahooSymbol
+  )}?range=5d&interval=1d`;
+  try {
+    const raw = await fetchBoundedJson(
+      {
+        headers: { "user-agent": YAHOO_USER_AGENT },
+        label: "Yahoo Finance",
+        maxBytes: YAHOO_MAX_BYTES,
+        url,
+      },
+      {
+        fetch: options.fetchImpl,
+        timeoutMs: YAHOO_TIMEOUT_MS,
+      }
+    );
+    const parsed = YahooHealthChartSchema.safeParse(raw);
+    if (!parsed.success) return null;
+    const entry = parsed.data.chart.result?.[0];
+    if (entry === undefined) return null;
+
+    const closes = (entry.indicators?.quote?.[0]?.close ?? []).filter(
+      (value): value is number =>
+        typeof value === "number" && Number.isFinite(value) && value > 0
+    );
+    const meta = entry.meta;
+    const lastPrice =
+      positiveOrNull(meta?.regularMarketPrice) ?? closes.at(-1) ?? null;
+    if (lastPrice === null) return null;
+
+    const previousClose =
+      positiveOrNull(meta?.previousClose) ??
+      closes.at(-2) ??
+      positiveOrNull(meta?.chartPreviousClose) ??
+      null;
+    const asOf =
+      typeof meta?.regularMarketTime === "number" &&
+      Number.isFinite(meta.regularMarketTime) &&
+      meta.regularMarketTime > 0
+        ? new Date(meta.regularMarketTime * 1000).toISOString()
+        : null;
+
+    return {
+      asOf,
+      dayHigh: positiveOrNull(meta?.regularMarketDayHigh),
+      dayLow: positiveOrNull(meta?.regularMarketDayLow),
+      lastPrice,
+      note: "Yahoo Finance delayed quote",
+      previousClose,
+      source: "yahoo",
+      sparkline: closes.length > 0 ? closes : [lastPrice],
+      status: "yahoo_delayed",
+    };
+  } catch {
+    return null;
+  }
+};
+
+export const createDefaultMarketHealthProvider =
+  (): MarketHealthQuoteProvider => ({
+    fetchQuote: async (spec, options) => {
+      const ibkr = await fetchIbkrQuote(spec, options);
+      if (ibkr !== null) return ibkr;
+      return fetchYahooQuote(spec, options);
+    },
+  });
+
+let cachedSnapshot: Readonly<{
+  atMs: number;
+  snapshot: MarketHealthSnapshotOutput;
+}> | null = null;
+
+export const clearMarketHealthCache = (): void => {
+  cachedSnapshot = null;
+};
+
+export type LoadMarketHealthOptions = Readonly<{
+  config?: DeployStatusConfig | null;
+  fetchImpl?: typeof fetch;
+  now?: () => Date;
+  provider?: MarketHealthQuoteProvider;
+  skipCache?: boolean;
+}>;
+
+export const loadMarketHealthSnapshot = async (
+  options: LoadMarketHealthOptions = {}
+): Promise<MarketHealthSnapshotOutput> => {
+  const nowFn = options.now ?? (() => new Date());
+  const nowDate = nowFn();
+  const nowMs = nowDate.getTime();
+
+  if (
+    !options.skipCache &&
+    cachedSnapshot !== null &&
+    nowMs - cachedSnapshot.atMs < MARKET_HEALTH_CACHE_TTL_MS
+  ) {
+    return cachedSnapshot.snapshot;
+  }
+
+  const provider = options.provider ?? createDefaultMarketHealthProvider();
+  const providerOptions: MarketHealthProviderOptions = {
+    config: options.config ?? null,
+    fetchImpl: options.fetchImpl ?? fetch,
+    now: nowFn,
+  };
+
+  const tickers = await Promise.all(
+    MARKET_HEALTH_UNIVERSE.map(async (spec) => {
+      const sample = await provider.fetchQuote(spec, providerOptions);
+      return buildMarketHealthTicker(spec, sample);
+    })
+  );
+
+  const snapshot = MarketHealthSnapshotOutputSchema.parse({
+    generatedAt: nowDate.toISOString(),
+    tickers,
+  });
+
+  if (!options.skipCache) {
+    cachedSnapshot = { atMs: nowMs, snapshot };
+  }
+
+  return snapshot;
+};
+
+const os = implement(appContract.marketHealth).$context<ApiContext>();
+
+export const marketHealthRouter = os.router({
+  snapshot: os.snapshot
+    .use(requireOperator)
+    .handler(async ({ context }) =>
+      loadMarketHealthSnapshot({ config: context.deployStatus ?? null })
+    ),
+});

@@ -79,6 +79,8 @@ import {
 import { ChartRendererBoundary } from "../../features/charts/renderer-host.tsx";
 import {
   isLinkableSymbol,
+  parseExchangeParam,
+  parseSecTypeParam,
   parseSymbolParam,
   withSymbolParam,
 } from "../../features/charts/symbol-param.ts";
@@ -232,19 +234,26 @@ type UrlChart = Readonly<{
   linked: boolean;
 }>;
 
-// `?symbol=` and `?interval=` (1m..1M); missing values keep the SPY 1D default.
+// `?symbol=`, optional `?secType=CONTFUT&exchange=<EXCH>`, and `?interval=` (1m..1M).
 const formFromUrl = (search: string): UrlChart => {
   const interval = parseIntervalParam(search);
   const { barSize, duration } = INTERVAL_BARS[interval];
   const base = { ...DEFAULT_CHARTS_FORM, barSize, duration };
   const param = parseSymbolParam(search);
-  if (param.type === "valid")
+  if (param.type === "valid") {
+    const secType = parseSecTypeParam(search);
+    const exchange = parseExchangeParam(search);
+    const market =
+      secType === "CONTFUT"
+        ? { exchange: exchange ?? "CME", secType: "CONTFUT" as const }
+        : {};
     return {
       error: null,
-      form: { ...base, symbol: param.symbol },
+      form: { ...base, ...market, symbol: param.symbol },
       interval,
       linked: true,
     };
+  }
   return {
     error:
       param.type === "invalid"
@@ -256,16 +265,22 @@ const formFromUrl = (search: string): UrlChart => {
   };
 };
 
-// Adds a history entry only when the loaded symbol or interval differs from the
-// URL, and only for STK requests the link can reproduce: a reloaded link rebuilds
-// the stock defaults, so a futures entry would re-request the root as a stock.
+// Adds a history entry only when the loaded symbol, market, or interval differs from the URL.
 const pushChartUrl = (
-  { secType, symbol }: MarketBarsInput,
+  { exchange, secType, symbol }: MarketBarsInput,
   interval: ChartInterval | null
 ): void => {
-  if (!(secType === "STK" && isLinkableSymbol(symbol))) return;
+  if (!isLinkableSymbol(symbol)) return;
+  if (secType !== "STK" && secType !== "CONTFUT") return;
   const { pathname, search } = window.location;
   const params = new URLSearchParams(withSymbolParam(search, symbol));
+  if (secType === "CONTFUT" && exchange !== undefined) {
+    params.set("secType", "CONTFUT");
+    params.set("exchange", exchange);
+  } else {
+    params.delete("secType");
+    params.delete("exchange");
+  }
   if (interval === null || interval === DEFAULT_CHART_INTERVAL)
     params.delete("interval");
   else params.set("interval", interval);
@@ -323,7 +338,14 @@ const LinkError = ({ message }: { readonly message: string | null }) =>
   );
 
 // SMART routing applies to stocks, IDEALPRO to forex; futures need a venue (CME by default).
-const DEFAULT_EXCHANGES = ["SMART", "CME", "IDEALPRO"];
+const DEFAULT_EXCHANGES = [
+  "SMART",
+  "CME",
+  "CBOT",
+  "COMEX",
+  "NYMEX",
+  "IDEALPRO",
+];
 const exchangeFor = (secType: MarketSecType, current: string): string => {
   const value = current.trim().toUpperCase();
   const preset = value === "" || DEFAULT_EXCHANGES.includes(value);
