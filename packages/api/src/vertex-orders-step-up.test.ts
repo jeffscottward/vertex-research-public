@@ -1,6 +1,7 @@
 import { createInMemoryOrderConfirmNonceRepository } from "@darkfactory/db/server";
 import { call } from "@orpc/server";
 import { describe, expect, it } from "vitest";
+import { createApiContext } from "./server/context.ts";
 import { appRouter } from "./server/router.ts";
 import {
   consumeConfirmNonce,
@@ -125,6 +126,54 @@ describe("vertex-orders confirm token sessionId and Postgres nonce repository", 
           } as never,
         }
       )
+    ).rejects.toMatchObject({
+      code: "SECOND_FACTOR_REQUIRED",
+      status: 403,
+    });
+  });
+
+  it("rejects unverified factorRequired sessions centrally in createApiContext requireSession (todos/watchlist/clickLog)", async () => {
+    const now = new Date();
+    const ctx = createApiContext(new Request("https://example.test/api/orpc"), {
+      capabilities: {
+        ai: false,
+        analytics: false,
+        emailDelivery: false,
+        telemetryExport: false,
+      },
+      repositories: {} as never,
+      requestId: "req-ctx-2fa",
+      requireRole: async () => {
+        throw new Error("unused");
+      },
+      requireSession: async () => ({
+        factor: null,
+        factorRequired: true,
+        principal: { role: "admin", status: "active", userId: "u1" },
+        session: {
+          createdAt: now,
+          expiresAt: new Date(now.getTime() + 60_000),
+          id: "s1",
+          ipAddress: null,
+          updatedAt: now,
+          userAgent: null,
+          userId: "u1",
+        },
+        user: {
+          createdAt: now,
+          email: "owner@example.test",
+          emailVerified: true,
+          id: "u1",
+          image: null,
+          name: "Owner",
+          role: "admin",
+          status: "active",
+          updatedAt: now,
+        },
+      }),
+    });
+    await expect(
+      call(appRouter.todos.list, {}, { context: ctx })
     ).rejects.toMatchObject({
       code: "SECOND_FACTOR_REQUIRED",
       status: 403,
