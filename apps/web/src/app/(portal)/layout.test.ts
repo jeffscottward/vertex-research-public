@@ -178,7 +178,7 @@ describe("PortalLayout", () => {
     return expect(results).toEqual([true, false, undefined]);
   });
 
-  return it.each([
+  it.each([
     ["member", false, true, MEMBER_PORTAL_ROUTE_PATHS],
     ["admin", true, true, ADMIN_PORTAL_ROUTE_PATHS],
     [
@@ -211,8 +211,31 @@ describe("PortalLayout", () => {
       return expect(result.props.availableRoutes).toEqual(availableRoutes);
     }
   );
-});
 
+  it("redirects unverified admin sessions to /sign-in/passkey when AUTH_SECOND_FACTOR is enforced", async () => {
+    const prev = process.env["AUTH_SECOND_FACTOR"];
+    process.env["AUTH_SECOND_FACTOR"] = "enforced";
+    try {
+      mocks.getRequestPortalSession.mockResolvedValueOnce({
+        expiresAt: new Date("2030-01-01T00:00:00.000Z"),
+        isOperator: true,
+        name: "Owner",
+        role: "admin",
+        status: "active",
+        userId: "owner-1",
+      });
+      await expect(PortalLayout({ children: "protected" })).rejects.toThrow(
+        "REDIRECT:/sign-in/passkey"
+      );
+    } finally {
+      if (prev === undefined) {
+        delete process.env["AUTH_SECOND_FACTOR"];
+      } else {
+        process.env["AUTH_SECOND_FACTOR"] = prev;
+      }
+    }
+  });
+});
 describe("operator route filter", () =>
   it("removes operator-only pages for non-operators and keeps them for operators", () => {
     expect(portalRoutePathsFor({ isAdmin: false, isOperator: true })).toBe(
