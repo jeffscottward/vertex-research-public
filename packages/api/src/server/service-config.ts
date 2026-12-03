@@ -21,4 +21,5 @@ export type VertexOrdersConfig = Readonly<{
   // VERTEX_ORDER_BRIDGE_TOKEN: shared secret the bridge requires on every call. Never logged.
   bridgeToken?: string | null;
   confirmSecret: string;
+  secondFactorEnforced?: boolean;
 }>;

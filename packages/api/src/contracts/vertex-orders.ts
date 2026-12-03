@@ -23,6 +23,15 @@ export const VERTEX_ORDERS_ERRORS = {
   NOT_FOUND: { message: "Order not found", status: 404 },
   ORDER_REJECTED: { message: "Order rejected by the order rules", status: 422 },
   RATE_LIMITED: { message: "Too many order requests", status: 429 },
+  SECOND_FACTOR_REQUIRED: {
+    message: "Passkey second factor required",
+    status: 403,
+  },
+  STEP_UP_REQUIRED: {
+    message:
+      "Fresh passkey check required before sending or cancelling an order",
+    status: 403,
+  },
   UNAUTHORIZED: { message: "Authentication required", status: 401 },
   UPSTREAM_ERROR: { message: "Order gateway request failed", status: 502 },
 } as const;

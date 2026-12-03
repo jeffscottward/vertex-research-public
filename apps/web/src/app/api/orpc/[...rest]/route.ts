@@ -344,6 +344,8 @@ const vertexContextDependencies = (
     ),
     // Operator allow-list (fail closed when unset) for agentOps.*, papers.*, agentApiKeys.*.
     operatorEmails: env.VERTEX_OPERATOR_EMAILS,
+    // Isolated paper order screen (LuxAlgo P7): raw secret checked for >= 32 chars and domain-separated in paper-orders.ts.
+    paperOrdersConfirmSecret: env.BETTER_AUTH_SECRET,
     // Read-only IBKR portfolio monitor (portfolioMonitor.snapshot); operator-only, never agent keys.
     portfolioMonitor: resolveDeployStatusConfig(
       env.VERTEX_PORTFOLIO_URL,
@@ -371,14 +373,13 @@ const vertexContextDependencies = (
     // Academy rule overrides: Better Auth checks the signed-in user's own password (session-bound).
     verifyPassword: async (headers, password) =>
       await verifyOwnPassword(scope.auth.api, headers, password),
-    // Isolated paper order screen (LuxAlgo P7): raw secret checked for >= 32 chars and domain-separated in paper-orders.ts.
-    paperOrdersConfirmSecret: env.BETTER_AUTH_SECRET,
     // Owner order screen: off by default (mock gateway only). The auth secret signs confirm tokens.
     vertexOrders: {
       bridgeToken: env.VERTEX_ORDER_BRIDGE_TOKEN ?? null,
       bridgeUrl: env.VERTEX_ORDER_BRIDGE_URL ?? null,
       confirmSecret: `vertex-orders-confirm:${env.BETTER_AUTH_SECRET}`,
       enabled: env.VERTEX_ORDERS_ENABLED,
+      secondFactorEnforced: env.AUTH_SECOND_FACTOR === "enforced",
       submission: env.VERTEX_ORDER_SUBMISSION,
     },
   } satisfies Partial<ApiContextDependencies>;
