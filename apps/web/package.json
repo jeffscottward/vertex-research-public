@@ -37,6 +37,7 @@
     "@darkfactory/ui": "workspace:*",
     "@effect/ui": "workspace:*",
     "@effect/ui-kit": "workspace:*",
+    "@simplewebauthn/browser": "catalog:",
     "@tanstack/charts": "0.18.0",
     "@tanstack/react-form": "catalog:",
     "@vinext/cloudflare": "catalog:",
