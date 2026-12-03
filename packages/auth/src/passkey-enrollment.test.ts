@@ -67,12 +67,24 @@ describe("passkey-enrollment helpers", () => {
         [{ email: "owner@example.test", id: "u1", status: "active" }],
       ],
     });
-
     const res = await issueEnrollmentCode(db, " Owner@Example.Test ", {
       now: () => fixedNow,
     });
     expect(res.userId).toBe("u1");
     expect(res.code).toMatch(/^[A-Z2-7]{20}$/);
+    expect(res.expiresAt.toISOString()).toBe("2026-12-03T12:30:00.000Z");
+    expect(insertedValues).toHaveLength(2);
+
+    const { db: dbDefaultNow } = makeDb({
+      selectQueue: [
+        [{ email: "owner@example.test", id: "u1", status: "active" }],
+      ],
+    });
+    const resDefault = await issueEnrollmentCode(
+      dbDefaultNow,
+      "owner@example.test"
+    );
+    expect(resDefault.code).toMatch(/^[A-Z2-7]{20}$/);
     expect(res.expiresAt.toISOString()).toBe("2026-12-03T12:30:00.000Z");
     expect(insertedValues).toHaveLength(2);
   });

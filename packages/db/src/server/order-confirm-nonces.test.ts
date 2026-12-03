@@ -11,15 +11,15 @@ const makeFakeDb = (
 ): { db: DatabaseExecutor; deleteMock: ReturnType<typeof vi.fn> } => {
   const deleteMock = vi.fn(deleteImpl);
   const db = {
+    delete: vi.fn(() => ({
+      where: deleteMock,
+    })),
     insert: vi.fn(() => ({
       values: vi.fn(() => ({
         onConflictDoNothing: vi.fn(() => ({
           returning: vi.fn(async () => insertRows),
         })),
       })),
-    })),
-    delete: vi.fn(() => ({
-      where: deleteMock,
     })),
   } as unknown as DatabaseExecutor;
   return { db, deleteMock };
@@ -51,6 +51,10 @@ describe("createOrderConfirmNonceRepository", () => {
     const repo = createOrderConfirmNonceRepository(db);
     expect(await repo.consume("dup", new Date())).toBe(false);
     expect(deleteMock).not.toHaveBeenCalled();
+
+    const { db: dbOk } = makeFakeDb([{ nonce: "default-now" }]);
+    const repoDefault = createOrderConfirmNonceRepository(dbOk);
+    expect(await repoDefault.consume("default-now", new Date())).toBe(true);
   });
 
   it("returns true even when amortized cleanup fails and invokes onCleanupError", async () => {

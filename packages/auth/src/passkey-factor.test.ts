@@ -107,7 +107,6 @@ describe("createPasskeyFactorPlugin", () => {
     const plugin = createPasskeyFactorPlugin({
       database: db,
       isFactorRequired: () => true,
-      now: () => fixedNow,
       origin: "https://darkfactory.localhost",
       rpID: "darkfactory.localhost",
     });
