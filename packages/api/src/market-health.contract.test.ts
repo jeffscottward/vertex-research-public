@@ -36,7 +36,7 @@ describe("marketHealth contract schemas", () => {
       "ibkr_live",
       "ibkr_delayed",
       "yahoo_delayed",
-      "unavailable",
+      "no_quote",
     ]);
     expect(MARKET_HEALTH_SOURCES).toEqual(["ibkr", "yahoo"]);
     expect(MARKET_HEALTH_UNITS).toEqual(["price", "points", "yield_pct"]);
@@ -77,7 +77,7 @@ describe("marketHealth contract schemas", () => {
         rangePosition: null,
         source: null,
         sparkline: [],
-        status: "unavailable",
+        status: "no_quote",
         symbol: "DXY",
         unit: "points",
       }).success
@@ -91,7 +91,7 @@ describe("marketHealth contract schemas", () => {
         lastPrice: 100,
         source: null,
         sparkline: [],
-        status: "unavailable",
+        status: "no_quote",
       }).success
     ).toBe(false);
     expect(
@@ -100,7 +100,7 @@ describe("marketHealth contract schemas", () => {
         lastPrice: null,
         source: "yahoo",
         sparkline: [],
-        status: "unavailable",
+        status: "no_quote",
       }).success
     ).toBe(false);
     expect(
@@ -109,7 +109,7 @@ describe("marketHealth contract schemas", () => {
         lastPrice: null,
         source: null,
         sparkline: [100],
-        status: "unavailable",
+        status: "no_quote",
       }).success
     ).toBe(false);
   });

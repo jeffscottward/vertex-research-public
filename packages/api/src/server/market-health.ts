@@ -208,7 +208,7 @@ export type MarketHealthQuoteSample = Readonly<{
   previousClose: number | null;
   source: MarketHealthSource;
   sparkline: readonly number[];
-  status: Exclude<MarketHealthStatus, "unavailable">;
+  status: Exclude<MarketHealthStatus, "no_quote">;
 }>;
 
 export type MarketHealthProviderOptions = Readonly<{
@@ -286,12 +286,12 @@ export const buildMarketHealthTicker = (
       href: spec.href,
       lastPrice: null,
       name: spec.name,
-      note: "Quote unavailable from IBKR and Yahoo",
+      note: "No quote returned from IBKR or Yahoo",
       previousClose: null,
       rangePosition: null,
       source: null,
       sparkline: [],
-      status: "unavailable",
+      status: "no_quote",
       symbol: spec.symbol,
       unit: spec.unit,
     };

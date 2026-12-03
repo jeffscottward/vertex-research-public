@@ -14,7 +14,7 @@ export const MARKET_HEALTH_STATUSES = [
   "ibkr_live",
   "ibkr_delayed",
   "yahoo_delayed",
-  "unavailable",
+  "no_quote",
 ] as const;
 export type MarketHealthStatus = (typeof MARKET_HEALTH_STATUSES)[number];
 
@@ -53,7 +53,7 @@ export const MarketHealthTickerSchema = z
     unit: z.enum(MARKET_HEALTH_UNITS),
   })
   .superRefine((ticker, ctx) => {
-    if (ticker.status === "unavailable") {
+    if (ticker.status === "no_quote") {
       if (
         ticker.lastPrice !== null ||
         ticker.source !== null ||
@@ -62,7 +62,7 @@ export const MarketHealthTickerSchema = z
         ctx.addIssue({
           code: "custom",
           message:
-            "Unavailable ticker must have null lastPrice, null source, and empty sparkline",
+            "A no_quote ticker must have null lastPrice, null source, and empty sparkline",
         });
       }
       return;

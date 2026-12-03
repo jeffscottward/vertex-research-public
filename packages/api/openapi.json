@@ -149706,7 +149706,7 @@
                               "ibkr_live",
                               "ibkr_delayed",
                               "yahoo_delayed",
-                              "unavailable"
+                              "no_quote"
                             ],
                             "type": "string"
                           },

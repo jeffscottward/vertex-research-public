@@ -300,6 +300,7 @@ const REVIEWED_READS: readonly string[] = [
   "marketData.bars",
   "marketData.depth",
   "marketData.ticks",
+  "marketHealth.snapshot",
   "marketNews.watchlist",
   "marketNotes.get",
   "marketNotes.list",

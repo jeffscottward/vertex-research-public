@@ -59,7 +59,7 @@ const STATUS_META: Readonly<
 > = {
   ibkr_delayed: { label: "IBKR Delayed", tone: "warning" },
   ibkr_live: { label: "IBKR Live", tone: "success" },
-  unavailable: { label: "No quote", tone: "destructive" },
+  no_quote: { label: "No quote", tone: "destructive" },
   yahoo_delayed: { label: "Yahoo Delayed", tone: "warning" },
 };
 
@@ -112,7 +112,7 @@ export const summarizeHealthBoardStatus = (
   tickers: readonly MarketHealthTicker[]
 ): MarketSourceStatus => {
   if (tickers.length === 0) return "error";
-  const unavailable = tickers.filter((t) => t.status === "unavailable").length;
+  const unavailable = tickers.filter((t) => t.status === "no_quote").length;
   if (unavailable === tickers.length) return "error";
   if (unavailable > 0) return "partial";
   const allLive = tickers.every((t) => t.status === "ibkr_live");

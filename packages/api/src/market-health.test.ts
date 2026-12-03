@@ -100,7 +100,7 @@ describe("marketHealth service", () => {
     if (es === undefined) throw new Error("missing ES");
 
     const unavailable = buildMarketHealthTicker(es, null);
-    expect(unavailable.status).toBe("unavailable");
+    expect(unavailable.status).toBe("no_quote");
     expect(unavailable.lastPrice).toBeNull();
     expect(unavailable.dayChange).toBeNull();
     expect(unavailable.sparkline).toEqual([]);
@@ -190,11 +190,11 @@ describe("marketHealth service", () => {
     expect(spy?.lastPrice).toBe(500);
 
     const dxy = snapshot.tickers.find((t) => t.symbol === "DXY");
-    expect(dxy?.status).toBe("unavailable");
+    expect(dxy?.status).toBe("no_quote");
     expect(dxy?.lastPrice).toBeNull();
 
     const tnx = snapshot.tickers.find((t) => t.symbol === "TNX");
-    expect(tnx?.status).toBe("unavailable");
+    expect(tnx?.status).toBe("no_quote");
   });
 
   it("handles malformed Yahoo responses and fallback to closes when meta lacks price", async () => {
