@@ -45,5 +45,5 @@ Non-goals:
 
 ## Rollback Plan
 
-- Reverse migration `0109` with `psql -v ON_ERROR_STOP=1 -f packages/db/rollback/0109_strategy_catalog_quant_16_models.down.sql` (without `--single-transaction`). The script locks `strategies`, refuses to run if any seeded row was edited or referenced by presets, specs, backtests, runs, optimizations, deployment requests, or Autopilot candidates, and deletes only untouched unreferenced catalog rows.
+- Reverse migration `0109` with `psql -v ON_ERROR_STOP=1 -f packages/db/rollback/0109_strategy_catalog_quant_16_models.down.sql` (without `--single-transaction`). The script locks `strategies`, refuses to run if any seeded row was edited or referenced by presets, specs, backtests, runs, optimizations, deployment requests, sealed holdout ledger rows, or Autopilot candidates, and deletes only untouched unreferenced catalog rows.
 - Code revert is a clean `git revert` of the PR merge commit.

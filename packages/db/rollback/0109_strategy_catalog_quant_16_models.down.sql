@@ -1,6 +1,6 @@
 -- Guarded reversal of 0109_strategy_catalog_quant_16_models only.
 -- Deletes the 16 catalog rows only while none were edited and no preset, spec, backtest, backtest run,
--- optimization run, deployment request or Autopilot candidate references any of them (no silent SET NULL).
+-- optimization run, deployment request, sealed holdout ledger or Autopilot candidate references any of them (no silent SET NULL).
 -- No research_studies document belongs to these rows.
 -- Drizzle ledger reconciliation is deliberately not automated. Outside discoverable migrations.
 -- Run with `psql -v ON_ERROR_STOP=1` WITHOUT `--single-transaction` (the file has its own BEGIN/COMMIT).
@@ -38,6 +38,7 @@ BEGIN
         OR EXISTS (SELECT 1 FROM "public"."optimization_runs" o WHERE o."strategy_id" = s."id")
         OR EXISTS (SELECT 1 FROM "public"."strategy_specs" q WHERE q."strategy_id" = s."id")
         OR EXISTS (SELECT 1 FROM "public"."deployment_requests" d WHERE d."strategy_id" = s."id")
+        OR EXISTS (SELECT 1 FROM "public"."sealed_holdout_ledger" h WHERE h."strategy_id" = s."id")
         OR EXISTS (SELECT 1 FROM "public"."autopilot_candidates" a WHERE a."strategy_id" = s."id")
       )
   ) THEN

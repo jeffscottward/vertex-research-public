@@ -122,6 +122,7 @@ describe(TAG, () => {
       "optimization_runs",
       "strategy_specs",
       "deployment_requests",
+      "sealed_holdout_ledger",
       "autopilot_candidates",
     ]) {
       expect(rollback).toContain(`"public"."${table}"`);

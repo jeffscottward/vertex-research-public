@@ -150,6 +150,26 @@ describe("QUANT_16_MODELS catalog", () => {
 
       const normalizedParams = normalizeStrategyParams(input.params);
       expect(normalizedParams).toEqual(entry.params);
+      for (const param of normalizedParams) {
+        if (
+          (param.type === "integer" || param.type === "decimal") &&
+          param.step !== undefined &&
+          param.min !== undefined
+        ) {
+          const defSteps = (Number(param.default) - param.min) / param.step;
+          expect(
+            Math.abs(defSteps - Math.round(defSteps)),
+            `${entry.slug}.${param.name} default step alignment`
+          ).toBeLessThan(1e-9);
+          if (param.max !== undefined) {
+            const maxSteps = (param.max - param.min) / param.step;
+            expect(
+              Math.abs(maxSteps - Math.round(maxSteps)),
+              `${entry.slug}.${param.name} max step alignment`
+            ).toBeLessThan(1e-9);
+          }
+        }
+      }
       if (normalizedParams.length > 0) withParams += 1;
 
       if (entry.academyLessons.length > 0) {
