@@ -154,7 +154,7 @@ describe("marketHealth service", () => {
         }
         return jsonResponse({ error: "not found" }, 404);
       }
-      if (url.includes("query1.finance.yahoo.com")) {
+      if (new URL(url).hostname === "query1.finance.yahoo.com") {
         if (url.includes("DX-Y.NYB")) {
           return jsonResponse({ chart: { result: [] } }, 200);
         }
