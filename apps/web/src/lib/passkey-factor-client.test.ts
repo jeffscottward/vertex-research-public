@@ -163,4 +163,54 @@ describe("passkey-factor-client", () => {
       ok: false,
     });
   });
+
+  it("covers non-object JSON, fallback error messages, and default fetch", async () => {
+    startAuthMock.mockResolvedValueOnce({ id: "cred-fallback" });
+    const fetchVerifyFallback = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(jsonResponse({ challenge: "c-fb" }))
+      .mockResolvedValueOnce(jsonResponse(["not-an-object"], 500));
+    expect(await runPasskeyFactorCheck(fetchVerifyFallback)).toEqual({
+      code: "PASSKEY_CHECK_FAILED",
+      message: "Passkey check failed. Try again.",
+      ok: false,
+    });
+
+    startAuthMock.mockResolvedValueOnce({ id: "cred-err" });
+    const fetchVerifyJsonErr = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(jsonResponse({ challenge: "c-err" }))
+      .mockResolvedValueOnce(
+        jsonResponse({ code: "VERIFY_ERR", message: "Bad assertion" }, 403)
+      );
+    expect(await runPasskeyFactorCheck(fetchVerifyJsonErr)).toEqual({
+      code: "VERIFY_ERR",
+      message: "Bad assertion",
+      ok: false,
+    });
+    const fetchRedeemFallback = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response("err", { status: 400 }));
+    expect(
+      await redeemPasskeyEnrollmentCode("bad", fetchRedeemFallback)
+    ).toEqual({
+      code: "ENROLLMENT_CODE_INVALID",
+      message: "Enrollment code is invalid or expired.",
+      ok: false,
+    });
+
+    const globalFetch = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response("err", { status: 500 }))
+      .mockResolvedValueOnce(new Response("err", { status: 400 }))
+      .mockResolvedValueOnce(new Response("err", { status: 403 }));
+    vi.stubGlobal("fetch", globalFetch);
+    try {
+      expect((await runPasskeyFactorCheck()).ok).toBe(false);
+      expect((await redeemPasskeyEnrollmentCode("code")).ok).toBe(false);
+      expect((await registerPasskey()).ok).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });
