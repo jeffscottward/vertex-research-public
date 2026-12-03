@@ -128,7 +128,9 @@ describe("createPasskeyFactorPlugin", () => {
   });
 
   it("POST /passkey-factor/verify handles all failure reasons and success path with sink", async () => {
-    const sink: StructuredEventSink = { emit: vi.fn() };
+    const sink: StructuredEventSink = {
+      emit: vi.fn().mockRejectedValueOnce(new Error("sink down")),
+    };
     const validBody = {
       response: {
         id: "cred-1",
