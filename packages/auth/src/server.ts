@@ -421,6 +421,16 @@ export const createAgentApiKeyPlugin = () =>
     schema: { apikey: { modelName: "apiKeys" } },
   });
 
+const authFactorPolicyMap = new WeakMap<
+  object,
+  Readonly<{
+    secondFactor: AuthSecondFactorMode;
+    isFactorRequired: (
+      user: Readonly<{ role?: string; email?: string }>
+    ) => boolean;
+  }>
+>();
+
 export const createAuth = (options: AuthFactoryOptions) => {
   const baseURL = options.baseURL ?? AUTH_BASE_URL;
   const resetPasswordTokenExpiresInSeconds = resetExpiry(options);
@@ -475,7 +485,7 @@ export const createAuth = (options: AuthFactoryOptions) => {
     await rateLimitStorage.set(key, { count: 0, key, lastRequest: Date.now() });
   };
 
-  return betterAuth({
+  const auth = betterAuth({
     account: {
       modelName: "accounts",
     },
@@ -645,6 +655,7 @@ export const createAuth = (options: AuthFactoryOptions) => {
         origin: webAuthnOrigin,
         rpID: webAuthnRpId,
         rpName: "Vertex Research",
+        schema: { passkey: { modelName: "passkeys" } },
       }),
       createPasskeyFactorPlugin({
         database: options.database,
@@ -730,6 +741,11 @@ export const createAuth = (options: AuthFactoryOptions) => {
       storeIdentifier: "hashed",
     },
   });
+  authFactorPolicyMap.set(auth, {
+    isFactorRequired,
+    secondFactor: options.secondFactor ?? "off",
+  });
+  return auth;
 };
 
 export type DarkFactoryAuth = ReturnType<typeof createAuth>;
@@ -970,15 +986,34 @@ const userStatus = (value: unknown): UserStatus => {
   throw new TypeError("Auth user has an invalid status");
 };
 
-const safeSession = (value: AuthSession): SafeAuthSession => {
+const safeSession = (
+  value: AuthSession,
+  factorRequired = false
+): SafeAuthSession => {
   const extendedUser = value.user as typeof value.user & {
     role?: unknown;
     status?: unknown;
   };
   const role = userRole(extendedUser.role);
   const status = userStatus(extendedUser.status);
+  const rawFactorVerifiedAt = (
+    value.session as typeof value.session & { factorVerifiedAt?: unknown }
+  ).factorVerifiedAt;
+  const verifiedAt = optionalDate(rawFactorVerifiedAt);
+  const factor =
+    verifiedAt === null
+      ? null
+      : {
+          ageSeconds: Math.max(
+            0,
+            Math.floor((Date.now() - verifiedAt.getTime()) / 1000)
+          ),
+          verifiedAt,
+        };
 
   return {
+    factor,
+    factorRequired,
     principal: {
       role,
       status,
@@ -1007,8 +1042,11 @@ const safeSession = (value: AuthSession): SafeAuthSession => {
   };
 };
 
-const activeSession = (value: AuthSession): SafeAuthSession => {
-  const session = safeSession(value);
+const activeSession = (
+  value: AuthSession,
+  factorRequired = false
+): SafeAuthSession => {
+  const session = safeSession(value, factorRequired);
   if (session.user.status === "suspended") {
     throw new AuthAuthorizationError(
       AUTHORIZATION_ERROR_CODES.ACCOUNT_SUSPENDED,
@@ -1105,7 +1143,13 @@ export const requireSession = async (
       401
     );
   }
-  return activeSession(session);
+  const policy = authFactorPolicyMap.get(auth);
+  const factorRequired =
+    policy?.secondFactor === "enforced" &&
+    policy.isFactorRequired(
+      session.user as Readonly<{ role?: string; email?: string }>
+    );
+  return activeSession(session, factorRequired);
 };
 
 export const requireRole = async (
@@ -1116,6 +1160,12 @@ export const requireRole = async (
   const session = await requireSession(auth, headers);
   if (session.principal.role !== role) {
     throw new AuthAuthorizationError(AUTHORIZATION_ERROR_CODES.FORBIDDEN, 403);
+  }
+  if (session.factorRequired === true && session.factor === null) {
+    throw new AuthAuthorizationError(
+      AUTHORIZATION_ERROR_CODES.SECOND_FACTOR_REQUIRED,
+      403
+    );
   }
   return session;
 };

@@ -1,5 +1,6 @@
 import { apiKey } from "@better-auth/api-key";
 import { drizzleAdapter } from "@better-auth/drizzle-adapter";
+import { passkey } from "@better-auth/passkey";
 import { betterAuth } from "better-auth";
 import { drizzle } from "drizzle-orm/node-postgres";
 
@@ -10,59 +11,79 @@ import { drizzle } from "drizzle-orm/node-postgres";
 const toolingDatabase = drizzle.mock();
 
 export const auth = betterAuth({
-  baseURL: "https://darkfactory.localhost",
-  secret: "schema-generation-only-secret-32-characters",
-  trustedOrigins: ["https://darkfactory.localhost"],
-  database: drizzleAdapter(toolingDatabase, {
-    provider: "pg",
-    schema: {},
-    transaction: true,
-  }),
   advanced: {
-    useSecureCookies: true,
     disableCSRFCheck: false,
     disableOriginCheck: false,
     ipAddress: {
       ipAddressHeaders: ["cf-connecting-ip"],
     },
+    useSecureCookies: true,
   },
-  rateLimit: {
-    storage: "database",
-  },
+  baseURL: "https://darkfactory.localhost",
+  database: drizzleAdapter(toolingDatabase, {
+    provider: "pg",
+    schema: {},
+    transaction: true,
+  }),
   emailAndPassword: {
-    enabled: true,
     autoSignIn: false,
+    enabled: true,
   },
-  user: {
-    additionalFields: {
-      role: {
-        type: ["member", "admin"],
-        required: true,
-        input: false,
-        returned: true,
-        defaultValue: "member",
-      },
-      status: {
-        type: ["active", "suspended", "deactivated"],
-        required: true,
-        input: false,
-        returned: true,
-        defaultValue: "active",
-      },
-    },
-  },
-  // Mirrors the production agent API key plugin options in src/server.ts
   // (createAgentApiKeyPlugin). Only the per-key rate-limit defaults change the
   // generated schema; keep both copies aligned.
   plugins: [
     apiKey({
       apiKeyHeaders: "x-api-key",
       defaultPrefix: "vrk_",
-      requireName: true,
-      maximumNameLength: 64,
       enableMetadata: false,
       enableSessionForAPIKeys: false,
-      rateLimit: { enabled: true, timeWindow: 60_000, maxRequests: 600 },
+      maximumNameLength: 64,
+      rateLimit: { enabled: true, maxRequests: 600, timeWindow: 60_000 },
+      requireName: true,
+    }),
+    passkey({
+      origin: "https://darkfactory.localhost",
+      rpID: "darkfactory.localhost",
+      rpName: "Vertex Research",
     }),
   ],
+  rateLimit: {
+    storage: "database",
+  },
+  secret: "schema-generation-only-secret-32-characters",
+  session: {
+    additionalFields: {
+      factorVerifiedAt: {
+        input: false,
+        required: false,
+        returned: true,
+        type: "date",
+      },
+      registrationAllowedUntil: {
+        input: false,
+        required: false,
+        returned: false,
+        type: "date",
+      },
+    },
+  },
+  trustedOrigins: ["https://darkfactory.localhost"],
+  user: {
+    additionalFields: {
+      role: {
+        defaultValue: "member",
+        input: false,
+        required: true,
+        returned: true,
+        type: ["member", "admin"],
+      },
+      status: {
+        defaultValue: "active",
+        input: false,
+        required: true,
+        returned: true,
+        type: ["active", "suspended", "deactivated"],
+      },
+    },
+  },
 });
