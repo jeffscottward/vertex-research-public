@@ -1990,5 +1990,20 @@ describe("passkey second factor enforcement in requireSession and requireRole", 
     const verified = await requireRole(auth, new Headers(), "admin");
     expect(verified.factorRequired).toBe(true);
     expect(verified.factor?.ageSeconds).toBeGreaterThanOrEqual(0);
+
+    const memberOpSession = {
+      ...sessionValue("member", "active"),
+      user: {
+        ...sessionValue("member", "active").user,
+        email: "op@example.test",
+      },
+    };
+    getSession.mockResolvedValueOnce(memberOpSession);
+    const opRes = await requireSession(auth, new Headers());
+    expect(opRes.factorRequired).toBe(true);
+
+    getSession.mockResolvedValueOnce(sessionValue("member", "active"));
+    const nonOpRes = await requireSession(auth, new Headers());
+    expect(nonOpRes.factorRequired).toBe(false);
   });
 });
