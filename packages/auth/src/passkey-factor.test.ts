@@ -369,4 +369,29 @@ describe("createPasskeyFactorPlugin", () => {
     expect(updated).toHaveLength(1);
     expect(inserted).toHaveLength(1);
   });
+
+  it("rejects malformed verify and redeemCode payloads", async () => {
+    const plugin = createPasskeyFactorPlugin({
+      database: {} as never,
+      isFactorRequired: () => true,
+      origin: "https://example.test",
+      rpID: "example.test",
+    });
+    const verify = plugin.endpoints?.["passkeyFactorVerify"] as (
+      ctx: unknown
+    ) => Promise<unknown>;
+    const redeem = plugin.endpoints?.["passkeyFactorRedeemCode"] as (
+      ctx: unknown
+    ) => Promise<unknown>;
+
+    getSessionMock.mockResolvedValueOnce(activeSession);
+    await expect(verify(makeCtx({}))).rejects.toThrow(
+      "Invalid passkey assertion payload"
+    );
+
+    getSessionMock.mockResolvedValueOnce(activeSession);
+    await expect(redeem(makeCtx({}))).rejects.toThrow(
+      "Enrollment code is invalid"
+    );
+  });
 });
