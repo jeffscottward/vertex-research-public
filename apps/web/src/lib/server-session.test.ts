@@ -814,3 +814,38 @@ describe("getPortalSession failure log", () => {
     return expect(loggedLines()).toEqual([]);
   });
 });
+
+describe("parsePortalSession factorVerifiedAt", () => {
+  const baseUser = {
+    email: "owner@example.test",
+    id: "user-1",
+    name: "Owner",
+    role: "admin",
+    status: "active",
+  };
+  const expiresAt = new Date(Date.now() + 60_000).toISOString();
+
+  it("parses ISO string and Date values and omits invalid values", () => {
+    const verifiedAt = new Date("2026-12-03T12:00:00.000Z");
+    expect(
+      parsePortalSession({
+        session: { expiresAt, factorVerifiedAt: verifiedAt.toISOString() },
+        user: baseUser,
+      })?.factorVerifiedAt
+    ).toEqual(verifiedAt);
+
+    expect(
+      parsePortalSession({
+        session: { expiresAt, factorVerifiedAt: verifiedAt },
+        user: baseUser,
+      })?.factorVerifiedAt
+    ).toEqual(verifiedAt);
+
+    expect(
+      parsePortalSession({
+        session: { expiresAt, factorVerifiedAt: "not-a-date" },
+        user: baseUser,
+      })?.factorVerifiedAt
+    ).toBeUndefined();
+  });
+});
