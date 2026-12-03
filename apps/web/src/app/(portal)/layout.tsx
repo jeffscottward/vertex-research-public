@@ -24,9 +24,10 @@ export default async function PortalLayout({
 
   const isAdmin = session.role === "admin";
   if (
-    process.env["AUTH_SECOND_FACTOR"] === "enforced" &&
+    process.env["AUTH_SECOND_FACTOR"] !== "off" &&
     (isAdmin || session.isOperator) &&
-    session.factorVerifiedAt === undefined
+    (session.factorVerifiedAt === undefined ||
+      session.factorVerifiedAt === null)
   ) {
     redirect("/sign-in/passkey");
   }
