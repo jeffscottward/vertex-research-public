@@ -152,6 +152,7 @@ export * from "./contracts/instant-backtest.ts";
 export * from "./contracts/jev-verdict.ts";
 export * from "./contracts/market-context.ts";
 export * from "./contracts/market-data.ts";
+export * from "./contracts/market-health.ts";
 export * from "./contracts/market-news.ts";
 export * from "./contracts/market-notes.ts";
 export * from "./contracts/market-regime.ts";

@@ -198,6 +198,31 @@ const queued = <Value,>() => {
   return { answers, call };
 };
 
+const LIVE_HEALTH_SNAPSHOT = {
+  generatedAt: "2026-12-03T16:00:00.000Z",
+  tickers: [
+    {
+      asOf: "2026-12-03T16:00:00.000Z",
+      dayChange: 10,
+      dayChangePct: 0.2,
+      dayHigh: 6050,
+      dayLow: 6000,
+      group: "futures" as const,
+      href: "/charts?symbol=ES&secType=CONTFUT&exchange=CME",
+      lastPrice: 6040,
+      name: "S&P 500 E-mini",
+      note: null,
+      previousClose: 6030,
+      rangePosition: 0.8,
+      source: "ibkr" as const,
+      sparkline: [6030, 6040],
+      status: "ibkr_live" as const,
+      symbol: "ES",
+      unit: "points" as const,
+    },
+  ],
+};
+
 const mount = async (
   props: MarketContextPageProps = {}
 ): Promise<HTMLElement> => {
@@ -205,7 +230,14 @@ const mount = async (
   document.body.append(container);
   const root = createRoot(container);
   roots.push(root);
-  await act(async () => root.render(<MarketContextPage {...props} />));
+  const resolvedProps: MarketContextPageProps =
+    runtime.client === null && props.healthGateway === undefined
+      ? {
+          ...props,
+          healthGateway: { snapshot: vi.fn(async () => LIVE_HEALTH_SNAPSHOT) },
+        }
+      : props;
+  await act(async () => root.render(<MarketContextPage {...resolvedProps} />));
   return container;
 };
 
@@ -247,11 +279,14 @@ describe("Market context page", () => {
     expect(body?.children[0]?.querySelector("h1")?.textContent).toBe(
       "Market context"
     );
-    expect(body?.children[1]?.getAttribute("data-regime-state")).toBe(
+    expect(body?.children[1]?.hasAttribute("data-market-health-board")).toBe(
+      true
+    );
+    expect(body?.children[2]?.getAttribute("data-regime-state")).toBe(
       "loading"
     );
-    expect(body?.children[2]?.getAttribute("data-slot")).toBe("below-header");
-    expect(body?.children.length).toBeGreaterThan(3);
+    expect(body?.children[3]?.getAttribute("data-slot")).toBe("below-header");
+    expect(body?.children.length).toBeGreaterThan(4);
   });
 
   it("sums regime and both feeds into the chip and refreshes all on Refresh", async () => {
@@ -438,6 +473,7 @@ describe("Market context page", () => {
           };
         }),
       },
+      marketHealth: { snapshot: vi.fn(async () => LIVE_HEALTH_SNAPSHOT) },
       marketRegime: { get: vi.fn(async () => regimeSnapshot(false)) },
     } as unknown as ApiClient;
     const container = await mount();
