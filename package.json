@@ -77,6 +77,7 @@
     "vertex:bars:import": "bun --no-env-file scripts/vertex-market-bars-import.ts",
     "vertex:series:import": "bun --no-env-file scripts/vertex-market-series-import.ts",
     "vertex:baskets:seed": "bun --no-env-file scripts/vertex-baskets-seed.ts",
+    "vertex:strategy-library:seed-quant-16": "bun --no-env-file scripts/vertex-quant-16-models-seed.ts",
     "vertex:quantlab:record": "bun --no-env-file scripts/vertex-quant-lab-record.ts",
     "vertex:research-reports:import": "bun --no-env-file scripts/vertex-research-reports-import.ts",
     "vertex:research-studies:import": "bun --no-env-file scripts/vertex-research-studies-import.ts",
