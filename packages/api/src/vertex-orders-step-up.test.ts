@@ -1,3 +1,7 @@
+import {
+  AUTHORIZATION_ERROR_CODES,
+  AuthAuthorizationError,
+} from "@darkfactory/auth/types";
 import { createInMemoryOrderConfirmNonceRepository } from "@darkfactory/db/server";
 import { call } from "@orpc/server";
 import { describe, expect, it } from "vitest";
@@ -186,6 +190,27 @@ describe("vertex-orders confirm token sessionId and Postgres nonce repository", 
         next: async () => "unreachable",
         path: ["todos", "create"],
       })
+    ).rejects.toMatchObject({
+      code: "SECOND_FACTOR_REQUIRED",
+      status: 403,
+    });
+
+    await expect(
+      call(
+        appRouter.admin.users.list,
+        {},
+        {
+          context: {
+            requestId: "req-admin-2fa",
+            requireRole: async () => {
+              throw new AuthAuthorizationError(
+                AUTHORIZATION_ERROR_CODES.SECOND_FACTOR_REQUIRED,
+                403
+              );
+            },
+          } as never,
+        }
+      )
     ).rejects.toMatchObject({
       code: "SECOND_FACTOR_REQUIRED",
       status: 403,

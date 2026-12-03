@@ -543,6 +543,12 @@ const requireAdmin = api.middleware(async ({ context, next, errors }) => {
     if (error.status === 401) {
       throw authErrors.UNAUTHORIZED();
     }
+    if (error.code === "SECOND_FACTOR_REQUIRED") {
+      throw new ORPCError("SECOND_FACTOR_REQUIRED", {
+        message: "Passkey second factor required",
+        status: 403,
+      });
+    }
     throw authErrors.FORBIDDEN();
   }
 });
