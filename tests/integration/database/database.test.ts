@@ -146,6 +146,7 @@ const VERTEX_PRIMARY_KEYS: Readonly<Record<string, string>> = {
   option_chain_snapshot_quotes: "snapshot_id,strike,right",
   option_chain_snapshots: "id",
   paper_captures: "id",
+  passkey: "id",
   pick_list_members: "snapshot_id,symbol",
   pick_list_snapshots: "id",
   pick_lists: "id",
@@ -235,6 +236,7 @@ const VERTEX_PRIMARY_KEYS: Readonly<Record<string, string>> = {
     "account_alias,environment,projection_id,source_ordinal",
   vertex_native_settlements: "account_alias,environment,projection_id",
   vertex_object_metadata: "account_alias,environment,collection_key,object_key",
+  vertex_order_confirm_nonces: "nonce",
   vertex_order_send_claims: "order_ref,attempt",
   vertex_outbox: "account_alias,environment,event_id",
   vertex_paper_accounts: "user_id",
@@ -330,6 +332,8 @@ const SESSION_COLUMNS = [
   "ip_address",
   "user_agent",
   "user_id",
+  "factor_verified_at",
+  "registration_allowed_until",
 ];
 
 const ACCOUNT_COLUMNS = [
@@ -809,6 +813,7 @@ describe("DF-031 through DF-039 ordinary Postgres persistence", {
     expectedKeys.push(
       // Target of academy_lesson_specs_source_fk (a lesson's course is its source's course).
       "u:academy_lesson_sources:source_id,course",
+      "u:passkey:credential_id",
       "u:rate_limit:key",
       "u:session:token",
       "u:user:email",
