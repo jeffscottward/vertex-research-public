@@ -193,12 +193,11 @@ describe("vertex-option-chain units", () => {
     );
   });
   it("extended forms-etfs and leaders timers run on staggered weekday ET slots without overlapping core7", () => {
-    const coreSlots = new Set(
-      values(read("vertex-option-chain.timer"), "OnCalendar")
-    );
+    const coreTimer = read("vertex-option-chain.timer");
     const etfsTimer = read("vertex-option-chain-forms-etfs.timer");
     const leadersTimer = read("vertex-option-chain-leaders.timer");
 
+    const coreSlots = values(coreTimer, "OnCalendar");
     const etfsSlots = values(etfsTimer, "OnCalendar");
     const leadersSlots = values(leadersTimer, "OnCalendar");
 
@@ -212,18 +211,42 @@ describe("vertex-option-chain units", () => {
         (time) => `Mon..Fri *-*-* ${time}:00 America/New_York`
       )
     );
-    expect(values(etfsTimer, "Persistent")).toEqual(["false"]);
-    expect(values(leadersTimer, "Persistent")).toEqual(["false"]);
-
-    for (const slot of [...etfsSlots, ...leadersSlots]) {
-      expect(coreSlots.has(slot)).toBe(false);
+    for (const timer of [etfsTimer, leadersTimer]) {
+      expect(values(timer, "Persistent")).toEqual(["false"]);
+      expect(values(timer, "AccuracySec")).toEqual(["30s"]);
+      expect(values(timer, "WantedBy")).toEqual(["timers.target"]);
     }
-    expect(new Set([...etfsSlots, ...leadersSlots]).size).toBe(
-      etfsSlots.length + leadersSlots.length
-    );
+
+    // Verify full [start, start + TimeoutStartSec) windows never overlap across the 3 option-chain timers.
+    const parseEtSeconds = (slot: string): number => {
+      const match = /\s(\d{2}):(\d{2}):(\d{2})\sAmerica\/New_York$/.exec(slot);
+      expect(match).not.toBeNull();
+      return (
+        Number(match?.[1]) * 3600 + Number(match?.[2]) * 60 + Number(match?.[3])
+      );
+    };
+    const unitWindows = (
+      slots: string[],
+      serviceName: string
+    ): Array<{ end: number; name: string; start: number }> => {
+      const timeout = Number(values(read(serviceName), "TimeoutStartSec")[0]);
+      expect(timeout).toBeGreaterThan(0);
+      return slots.map((slot) => {
+        const start = parseEtSeconds(slot);
+        return { end: start + timeout, name: serviceName, start };
+      });
+    };
+    const windows = [
+      ...unitWindows(coreSlots, "vertex-option-chain.service"),
+      ...unitWindows(etfsSlots, "vertex-option-chain-forms-etfs.service"),
+      ...unitWindows(leadersSlots, "vertex-option-chain-leaders.service"),
+    ].sort((a, b) => a.start - b.start);
+    for (let i = 1; i < windows.length; i += 1) {
+      expect(windows[i].start).toBeGreaterThanOrEqual(windows[i - 1].end);
+    }
   });
 
-  it("extended services reuse the wrapper with universe presets, pacing, and non-overlapping timeouts", () => {
+  it("extended services reuse the wrapper with universe presets, pacing, and timeouts", () => {
     const etfsService = read("vertex-option-chain-forms-etfs.service");
     expect(values(etfsService, "ExecStart")).toEqual([
       "%h/.local/bin/vertex-option-chain-run --symbols forms-etfs --symbol-delay 0.5",

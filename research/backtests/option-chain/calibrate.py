@@ -184,7 +184,7 @@ def main() -> int:
     parser.add_argument(
         "--check-ready",
         action="store_true",
-        help="exit 2 when the report is not ready yet (0 when ready), for gate timers",
+        help="exit 3 when the report is not ready yet (0 when ready), for gate timers (distinct from argparse exit 2)",
     )
     args = parser.parse_args()
     store = args.store.expanduser()
@@ -193,7 +193,7 @@ def main() -> int:
     if args.out is not None:
         args.out.parent.mkdir(parents=True, exist_ok=True)
         args.out.write_text(json.dumps(report, indent=1))
-    return 2 if args.check_ready and not report["ready"] else 0
+    return 3 if args.check_ready and not report["ready"] else 0
 
 if __name__ == "__main__":
     sys.exit(main())

@@ -712,10 +712,10 @@ def _allocate_run_dir(store: Path, today: date, now: datetime) -> tuple[Path, da
     day_dir.mkdir(parents=True, exist_ok=True)
     base_utc = now.astimezone(timezone.utc)
     for offset in range(_MAX_RUN_DIR_ATTEMPTS):
-        candidate_now = now + timedelta(seconds=offset)
         candidate_utc = base_utc + timedelta(seconds=offset)
         if candidate_utc.date() != base_utc.date():
             break
+        candidate_now = candidate_utc.astimezone(now.tzinfo) if now.tzinfo is not None else candidate_utc
         out = day_dir / candidate_utc.strftime("%H%M%SZ")
         try:
             out.mkdir(exist_ok=False)
