@@ -242,7 +242,13 @@ describe("vertex-option-chain units", () => {
       ...unitWindows(leadersSlots, "vertex-option-chain-leaders.service"),
     ].sort((a, b) => a.start - b.start);
     for (let i = 1; i < windows.length; i += 1) {
-      expect(windows[i].start).toBeGreaterThanOrEqual(windows[i - 1].end);
+      const prev = windows[i - 1];
+      const curr = windows[i];
+      expect(prev).toBeDefined();
+      expect(curr).toBeDefined();
+      if (prev && curr) {
+        expect(curr.start).toBeGreaterThanOrEqual(prev.end);
+      }
     }
   });
 
