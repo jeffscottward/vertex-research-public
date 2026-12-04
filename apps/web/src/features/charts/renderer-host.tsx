@@ -90,6 +90,8 @@ export type CandleCanvasProps = Readonly<{
   onRenderer?: (renderer: CandleRenderer | null) => void;
   // Panes the host adds below the candles besides pane studies (script layers).
   extraPanes?: number;
+  // Edge-to-edge full-bleed canvas inside a flush Panel (no side border/radius).
+  fullBleed?: boolean;
 }>;
 export const CandleCanvas = ({
   values,
@@ -102,6 +104,7 @@ export const CandleCanvas = ({
   captions,
   onRenderer,
   extraPanes = 0,
+  fullBleed = false,
 }: CandleCanvasProps) => {
   const latestOnRenderer = useRef(onRenderer);
   latestOnRenderer.current = onRenderer;
@@ -237,12 +240,20 @@ export const CandleCanvas = ({
   return (
     <figure
       aria-label={label}
-      className="@container min-w-0 max-w-full border-border-strong border-t-2 pt-4 text-foreground [&>*]:min-w-0 [&>*]:max-w-full motion-reduce:[&_*]:animate-none motion-reduce:[&_*]:scroll-auto motion-reduce:[&_*]:transition-none [&_:focus-visible]:outline-2 [&_:focus-visible]:outline-foreground [&_:focus-visible]:outline-solid [&_:focus-visible]:outline-offset-3"
+      className={
+        fullBleed
+          ? "@container min-w-0 max-w-full text-foreground [&>*]:min-w-0 [&>*]:max-w-full motion-reduce:[&_*]:animate-none motion-reduce:[&_*]:scroll-auto motion-reduce:[&_*]:transition-none [&_:focus-visible]:outline-2 [&_:focus-visible]:outline-foreground [&_:focus-visible]:outline-solid [&_:focus-visible]:outline-offset-3"
+          : "@container min-w-0 max-w-full border-border-strong border-t-2 pt-4 text-foreground [&>*]:min-w-0 [&>*]:max-w-full motion-reduce:[&_*]:animate-none motion-reduce:[&_*]:scroll-auto motion-reduce:[&_*]:transition-none [&_:focus-visible]:outline-2 [&_:focus-visible]:outline-foreground [&_:focus-visible]:outline-solid [&_:focus-visible]:outline-offset-3"
+      }
     >
       <div
         aria-describedby={description}
         aria-label={label}
-        className="h-[calc(clamp(22rem,45cqi,32rem)+var(--vx-chart-sub-panes,0)*6rem)] min-h-[22rem] w-full min-w-0 max-w-full overflow-hidden rounded-md border border-[var(--vx-viz-border)] bg-[var(--vx-viz-canvas)]"
+        className={
+          fullBleed
+            ? "h-[calc(clamp(22rem,45cqi,32rem)+var(--vx-chart-sub-panes,0)*6rem)] min-h-[22rem] w-full min-w-0 max-w-full overflow-hidden border-[var(--vx-viz-border)] border-y bg-[var(--vx-viz-canvas)]"
+            : "h-[calc(clamp(22rem,45cqi,32rem)+var(--vx-chart-sub-panes,0)*6rem)] min-h-[22rem] w-full min-w-0 max-w-full overflow-hidden rounded-md border border-[var(--vx-viz-border)] bg-[var(--vx-viz-canvas)]"
+        }
         data-chart-canvas=""
         ref={element}
         role="group"
@@ -256,7 +267,11 @@ export const CandleCanvas = ({
         }
       />
       <figcaption
-        className="my-3 text-muted-foreground text-sm leading-[1.6] [overflow-wrap:anywhere]"
+        className={
+          fullBleed
+            ? "my-1.5 px-3 text-muted-foreground text-xs leading-[1.5] [overflow-wrap:anywhere] sm:px-4"
+            : "my-3 text-muted-foreground text-sm leading-[1.6] [overflow-wrap:anywhere]"
+        }
         id={description}
       >
         {state.phase === "error"

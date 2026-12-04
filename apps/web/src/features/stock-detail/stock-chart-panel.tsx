@@ -24,6 +24,7 @@ import {
   INTERVAL_BARS,
 } from "../charts/chart-intervals.ts";
 import { ChartToolbar } from "../charts/chart-toolbar.tsx";
+import { CHART_CHIP } from "../charts/chart-ui.ts";
 import {
   barSpacing,
   expectedMoveTargetIndex,
@@ -32,6 +33,7 @@ import {
 import { barsToDisplayCandles } from "../charts/market-bars.ts";
 import { ChartRendererBoundary } from "../charts/renderer-host.tsx";
 import type { ChartMarker } from "../charts/types.ts";
+import { useOrderflowProfiles } from "../charts/use-orderflow-profiles.ts";
 
 // Symbol price chart for /stock/<SYMBOL>: IBKR bars for the selected interval with the reference signal chart
 // controls (interval, Overlay, Study, Volume). Loads on mount; no input is needed.
@@ -77,6 +79,8 @@ export const StockChartPanel = ({
   );
   const [volume, setVolume] = useState(true);
   const [showExpectedMove, setShowExpectedMove] = useState(true);
+  const [orderflowProfiles, setOrderflowProfiles] =
+    useOrderflowProfiles(symbol);
   const request = INTERVAL_BARS[interval];
 
   useEffect(() => {
@@ -149,64 +153,73 @@ export const StockChartPanel = ({
           ? "IBKR bars, regular trading hours."
           : `IBKR daily bars merged into ${request.aggregate}ly candles (up to one year).`
       }
+      flush
       title={`${symbol} price · ${interval}`}
     >
-      <div className="space-y-3">
-        <ChartToolbar
-          indicators={indicators}
-          interval={interval}
-          onIndicators={setIndicators}
-          onInterval={onInterval}
-          onVolume={setVolume}
-          volume={volume}
-        >
-          <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-md border border-border bg-background px-3 text-sm">
-            <input
-              checked={showExpectedMove}
-              className="size-4"
-              data-expected-move-toggle=""
-              onChange={(event) => setShowExpectedMove(event.target.checked)}
-              type="checkbox"
-            />
-            Expected move
-          </label>
-        </ChartToolbar>
-        <ExpectedMoveBar
-          enabled={showExpectedMove}
-          errorRole="status"
-          expiries={expectedMove.expiries}
-          horizonScale={horizonScale}
-          onExpiry={expectedMove.onExpiry}
-          onRetry={expectedMove.onRetry}
-          priceDigits={2}
-          selectedExpiry={expectedMove.selectedExpiry}
-          state={expectedMove.state}
-        />
+      <div className="space-y-2.5">
+        <div className="space-y-2 px-3 pt-2.5 sm:px-4">
+          <ChartToolbar
+            indicators={indicators}
+            interval={interval}
+            onIndicators={setIndicators}
+            onInterval={onInterval}
+            onProfiles={setOrderflowProfiles}
+            onVolume={setVolume}
+            profiles={orderflowProfiles}
+            volume={volume}
+          >
+            <label className={CHART_CHIP}>
+              <input
+                checked={showExpectedMove}
+                className="size-3.5"
+                data-expected-move-toggle=""
+                onChange={(event) => setShowExpectedMove(event.target.checked)}
+                type="checkbox"
+              />
+              Expected move
+            </label>
+          </ChartToolbar>
+          <ExpectedMoveBar
+            enabled={showExpectedMove}
+            errorRole="status"
+            expiries={expectedMove.expiries}
+            horizonScale={horizonScale}
+            onExpiry={expectedMove.onExpiry}
+            onRetry={expectedMove.onRetry}
+            priceDigits={2}
+            selectedExpiry={expectedMove.selectedExpiry}
+            state={expectedMove.state}
+          />
+        </div>
         {bars.type === "loading" ? (
           <p
             aria-busy="true"
-            className="flex h-72 items-center justify-center text-muted-foreground text-sm"
+            className="flex h-72 items-center justify-center px-4 text-muted-foreground text-sm"
           >
             Loading {symbol} {interval} bars…
           </p>
         ) : bars.type === "error" ? (
-          <div
-            className="space-y-1 rounded-md border border-border p-4"
-            data-error-code={bars.failure.code}
-            role="alert"
-          >
-            <p className="font-mono text-sm">{bars.failure.code}</p>
-            <p className="text-sm">{bars.failure.message}</p>
+          <div className="px-3 pb-3 sm:px-4">
+            <div
+              className="space-y-1 rounded-md border border-border p-4"
+              data-error-code={bars.failure.code}
+              role="alert"
+            >
+              <p className="font-mono text-sm">{bars.failure.code}</p>
+              <p className="text-sm">{bars.failure.message}</p>
+            </div>
           </div>
         ) : candles.length === 0 ? (
-          <p className="text-muted-foreground text-sm" role="status">
+          <p className="px-4 pb-3 text-muted-foreground text-sm" role="status">
             No bars returned for {symbol}.
           </p>
         ) : (
           <ChartRendererBoundary>
             <Suspense
               fallback={
-                <p className="text-muted-foreground text-xs">Loading chart…</p>
+                <p className="px-4 pb-3 text-muted-foreground text-xs">
+                  Loading chart…
+                </p>
               }
             >
               <LazyMarketBarsChart
@@ -214,6 +227,7 @@ export const StockChartPanel = ({
                 expectedMove={expectedMoveCone}
                 label={`${symbol} ${interval} price chart`}
                 markers={NO_MARKERS}
+                orderflowProfiles={orderflowProfiles}
                 pricePrecision={2}
                 studies={studies}
                 symbol={symbol}

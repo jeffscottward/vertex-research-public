@@ -59,6 +59,7 @@ import {
   ChartToolbar,
   type ChartToolbarOpenInterest,
 } from "../../features/charts/chart-toolbar.tsx";
+import { CHART_CHIP, CHART_FIELD } from "../../features/charts/chart-ui.ts";
 import {
   type FuturesOiBar,
   futuresOiBars,
@@ -88,6 +89,7 @@ import type {
   ChartMarker,
   DisplayCandle,
 } from "../../features/charts/types.ts";
+import { useOrderflowProfiles } from "../../features/charts/use-orderflow-profiles.ts";
 import {
   createBrowserOpenbbGateway,
   type IvHistoryGateway,
@@ -496,7 +498,7 @@ const BarsForm = ({
       <Input
         aria-label="Symbol"
         autoCapitalize="characters"
-        className="h-11 w-28 font-medium uppercase"
+        className="h-8 w-24 font-medium text-xs uppercase"
         id={`${fieldId}-symbol`}
         maxLength={12}
         onChange={(event) => onChange({ ...form, symbol: event.target.value })}
@@ -506,7 +508,7 @@ const BarsForm = ({
       />
       <select
         aria-label="Quick pick"
-        className="h-11 rounded-sm border border-border-strong bg-surface px-2 text-sm"
+        className="h-8 rounded-md border border-border-strong bg-surface px-2 text-xs"
         onChange={changeQuickPick}
         value=""
       >
@@ -519,11 +521,11 @@ const BarsForm = ({
           </option>
         ))}
       </select>
-      <Button disabled={busy} type="submit">
+      <Button className="h-8 px-3 text-xs" disabled={busy} type="submit">
         Open
       </Button>
       <details className="open:w-full" data-bar-settings="">
-        <summary className="inline-flex min-h-11 cursor-pointer items-center rounded-md border border-border-strong px-3 text-sm">
+        <summary className="inline-flex h-8 cursor-pointer items-center rounded-md border border-border-strong px-2.5 font-medium text-xs hover:bg-muted">
           Settings
         </summary>
         <div className="mt-2 grid w-full gap-3 rounded-md border border-border-strong bg-popover p-4 text-popover-foreground shadow-md sm:grid-cols-2">
@@ -1155,6 +1157,7 @@ export const ChartsWorkspace = ({
   });
 
   const shown = marketLabel(data?.request ?? form);
+  const [orderflowProfiles, setOrderflowProfiles] = useOrderflowProfiles(shown);
   const activeIntervalKey = interval ?? form.barSize;
   const activeReplayBar = replay.active ? replayCandles.at(-1) : undefined;
   useEffect(() => {
@@ -1186,7 +1189,7 @@ export const ChartsWorkspace = ({
             />
             {stockLink === null ? null : (
               <Link
-                className="inline-flex min-h-11 items-center rounded-md px-3 font-medium text-sm underline-offset-4 hover:underline"
+                className="inline-flex h-8 items-center rounded-md px-2.5 font-medium text-xs underline-offset-4 hover:underline"
                 href={`/stock/${encodeURIComponent(stockLink)}`}
                 prefetch={false}
               >
@@ -1195,7 +1198,7 @@ export const ChartsWorkspace = ({
             )}
             <Button
               aria-expanded={paperDrawerOpen}
-              className="min-h-11"
+              className="h-8 px-2.5 text-xs"
               onClick={() => {
                 setPaperDrawerOpen((open) => {
                   const next = !open;
@@ -1223,188 +1226,197 @@ export const ChartsWorkspace = ({
         }
         data-chart-panel=""
         description="IBKR historical bars. The symbol and interval stay in the URL."
+        flush
         title={`${shown} · ${interval ?? form.barSize}`}
       >
-        <div className="space-y-4">
-          <LinkError message={linkError} />
-          <ChartToolbar
-            indicators={indicators}
-            interval={interval}
-            onIndicators={setIndicators}
-            onInterval={chooseInterval}
-            onVolume={setVolume}
-            volume={volume}
-            {...(oi.control === null ? {} : { openInterest: oi.control })}
-          >
-            <div className="flex min-w-64 items-center gap-2 text-sm">
-              <label
-                className="whitespace-nowrap text-muted-foreground"
-                htmlFor={backtestSelectId}
-              >
-                Backtest trades
-              </label>
-              {backtestList.type === "forbidden" ? (
-                <span className="block text-sm" role="status">
-                  {OPERATOR_ACCESS_REQUIRED_TEXT}
-                </span>
-              ) : backtestList.type === "error" ? (
-                <span className="block text-sm" role="status">
-                  {backtestList.message}
-                </span>
-              ) : (
-                <select
-                  aria-label="Backtest trades"
-                  className={selectClass}
-                  disabled={backtestList.type === "loading"}
-                  id={backtestSelectId}
-                  onChange={(event) => void chooseBacktest(event.target.value)}
-                  value={selectedBacktest}
+        <div className="space-y-2.5">
+          <div className="space-y-2 px-3 pt-2.5 sm:px-4">
+            <LinkError message={linkError} />
+            <ChartToolbar
+              indicators={indicators}
+              interval={interval}
+              onIndicators={setIndicators}
+              onInterval={chooseInterval}
+              onProfiles={setOrderflowProfiles}
+              onVolume={setVolume}
+              profiles={orderflowProfiles}
+              volume={volume}
+              {...(oi.control === null ? {} : { openInterest: oi.control })}
+            >
+              <div className="flex items-center gap-1.5 text-xs">
+                <label
+                  className="whitespace-nowrap text-muted-foreground"
+                  htmlFor={backtestSelectId}
                 >
-                  <option value="">None</option>
-                  {backtestList.type === "ready"
-                    ? backtestList.rows.map((row) => (
-                        <option key={row.id} value={row.id}>
-                          {row.strategy} · {row.instruments} · {row.periodStart}{" "}
-                          to {row.periodEnd}
-                        </option>
-                      ))
-                    : null}
-                </select>
-              )}
-            </div>
-            <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-md border border-border bg-background px-3 text-sm">
-              <input
-                checked={showFlowMarks}
-                className="size-4"
-                data-flow-marks-toggle=""
-                onChange={(event) => setShowFlowMarks(event.target.checked)}
-                type="checkbox"
-              />
-              Order-flow marks
-            </label>
-            {expectedMove.eligible ? (
-              <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-md border border-border bg-background px-3 text-sm">
+                  Backtest trades
+                </label>
+                {backtestList.type === "forbidden" ? (
+                  <span className="block text-xs" role="status">
+                    {OPERATOR_ACCESS_REQUIRED_TEXT}
+                  </span>
+                ) : backtestList.type === "error" ? (
+                  <span className="block text-xs" role="status">
+                    {backtestList.message}
+                  </span>
+                ) : (
+                  <select
+                    aria-label="Backtest trades"
+                    className={`${CHART_FIELD} max-w-44`}
+                    disabled={backtestList.type === "loading"}
+                    id={backtestSelectId}
+                    onChange={(event) =>
+                      void chooseBacktest(event.target.value)
+                    }
+                    value={selectedBacktest}
+                  >
+                    <option value="">None</option>
+                    {backtestList.type === "ready"
+                      ? backtestList.rows.map((row) => (
+                          <option key={row.id} value={row.id}>
+                            {row.strategy} · {row.instruments} ·{" "}
+                            {row.periodStart} to {row.periodEnd}
+                          </option>
+                        ))
+                      : null}
+                  </select>
+                )}
+              </div>
+              <label className={CHART_CHIP}>
                 <input
-                  checked={expectedMove.enabled}
-                  className="size-4"
-                  data-expected-move-toggle=""
-                  onChange={(event) =>
-                    expectedMove.setEnabled(event.target.checked)
-                  }
+                  checked={showFlowMarks}
+                  className="size-3.5"
+                  data-flow-marks-toggle=""
+                  onChange={(event) => setShowFlowMarks(event.target.checked)}
                   type="checkbox"
                 />
-                Expected move
+                Order-flow marks
               </label>
-            ) : null}
-            {gammaLevels.eligible ? (
-              <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-md border border-border bg-background px-3 text-sm">
-                <input
-                  checked={gammaLevels.enabled}
-                  className="size-4"
-                  data-gamma-levels-toggle=""
-                  onChange={(event) =>
-                    gammaLevels.setEnabled(event.target.checked)
-                  }
-                  type="checkbox"
-                />
-                Gamma levels
-              </label>
-            ) : null}
-          </ChartToolbar>
-          <OrderFlowMarksBar
-            enabled={showFlowMarks}
-            priceDigits={data === null ? 2 : pricePrecisionFor(data)}
-            state={flowEventsState}
-            summary={flowMarkerOverlay}
-          />
-          {expectedMove.eligible ? (
-            <ExpectedMoveBar
-              enabled={expectedMove.enabled}
-              expiries={expectedMove.expiries}
-              horizonScale={expectedMove.horizonScale}
-              onExpiry={expectedMove.onExpiry}
-              onRetry={expectedMove.onRetry}
+              {expectedMove.eligible ? (
+                <label className={CHART_CHIP}>
+                  <input
+                    checked={expectedMove.enabled}
+                    className="size-3.5"
+                    data-expected-move-toggle=""
+                    onChange={(event) =>
+                      expectedMove.setEnabled(event.target.checked)
+                    }
+                    type="checkbox"
+                  />
+                  Expected move
+                </label>
+              ) : null}
+              {gammaLevels.eligible ? (
+                <label className={CHART_CHIP}>
+                  <input
+                    checked={gammaLevels.enabled}
+                    className="size-3.5"
+                    data-gamma-levels-toggle=""
+                    onChange={(event) =>
+                      gammaLevels.setEnabled(event.target.checked)
+                    }
+                    type="checkbox"
+                  />
+                  Gamma levels
+                </label>
+              ) : null}
+            </ChartToolbar>
+            <OrderFlowMarksBar
+              enabled={showFlowMarks}
               priceDigits={data === null ? 2 : pricePrecisionFor(data)}
-              replayActive={replay.active}
-              selectedExpiry={expectedMove.selectedExpiry}
-              state={expectedMove.state}
+              state={flowEventsState}
+              summary={flowMarkerOverlay}
             />
-          ) : null}
-          {gammaLevels.eligible && data !== null ? (
-            <GammaLevelsBar
-              enabled={gammaLevels.enabled}
-              onRetry={gammaLevels.onRetry}
-              priceDigits={pricePrecisionFor(data)}
-              replayActive={replay.active}
-              state={gammaLevels.state}
-            />
-          ) : null}
-          {trades.type === "loading" ? (
-            <p aria-busy="true" className="text-muted-foreground text-xs">
-              Loading trades…
-            </p>
-          ) : null}
-          {trades.type === "error" ? (
-            <p className="text-xs" role="alert">
-              {trades.message}
-            </p>
-          ) : null}
-          {overlay === null ? null : (
-            <p
-              className="font-mono text-muted-foreground text-xs"
-              data-marker-summary=""
-              role="status"
-            >
-              Trade markers: {overlay.shown} shown · {overlay.outside} outside
-              loaded bars
-              {overlay.otherSymbol > 0
-                ? ` · ${overlay.otherSymbol} trades for other symbols skipped`
-                : ""}
-            </p>
-          )}
-          {bars.type === "loading" ? (
-            <p aria-busy="true" className="text-muted-foreground text-sm">
-              Loading bars…
-            </p>
-          ) : bars.type === "error" ? (
-            <div
-              className="space-y-1 rounded-md border border-border p-4"
-              data-error-code={bars.failure.code}
-              role="alert"
-            >
-              <p className="font-mono text-sm">{bars.failure.code}</p>
-              <p className="text-sm">{bars.failure.message}</p>
-            </div>
-          ) : null}
+            {expectedMove.eligible ? (
+              <ExpectedMoveBar
+                enabled={expectedMove.enabled}
+                expiries={expectedMove.expiries}
+                horizonScale={expectedMove.horizonScale}
+                onExpiry={expectedMove.onExpiry}
+                onRetry={expectedMove.onRetry}
+                priceDigits={data === null ? 2 : pricePrecisionFor(data)}
+                replayActive={replay.active}
+                selectedExpiry={expectedMove.selectedExpiry}
+                state={expectedMove.state}
+              />
+            ) : null}
+            {gammaLevels.eligible && data !== null ? (
+              <GammaLevelsBar
+                enabled={gammaLevels.enabled}
+                onRetry={gammaLevels.onRetry}
+                priceDigits={pricePrecisionFor(data)}
+                replayActive={replay.active}
+                state={gammaLevels.state}
+              />
+            ) : null}
+            {trades.type === "loading" ? (
+              <p aria-busy="true" className="text-muted-foreground text-xs">
+                Loading trades…
+              </p>
+            ) : null}
+            {trades.type === "error" ? (
+              <p className="text-xs" role="alert">
+                {trades.message}
+              </p>
+            ) : null}
+            {overlay === null ? null : (
+              <p
+                className="font-mono text-muted-foreground text-xs"
+                data-marker-summary=""
+                role="status"
+              >
+                Trade markers: {overlay.shown} shown · {overlay.outside} outside
+                loaded bars
+                {overlay.otherSymbol > 0
+                  ? ` · ${overlay.otherSymbol} trades for other symbols skipped`
+                  : ""}
+              </p>
+            )}
+            {bars.type === "loading" ? (
+              <p aria-busy="true" className="text-muted-foreground text-sm">
+                Loading bars…
+              </p>
+            ) : bars.type === "error" ? (
+              <div
+                className="space-y-1 rounded-md border border-border p-4"
+                data-error-code={bars.failure.code}
+                role="alert"
+              >
+                <p className="font-mono text-sm">{bars.failure.code}</p>
+                <p className="text-sm">{bars.failure.message}</p>
+              </div>
+            ) : null}
+          </div>
           {data !== null && display !== null ? (
-            <div className="space-y-4" data-chart-results="" ref={resultsRef}>
+            <div className="space-y-3" data-chart-results="" ref={resultsRef}>
               {display.candles.length === 0 ? (
-                <p className="text-muted-foreground text-sm">
+                <p className="px-4 pb-3 text-muted-foreground text-sm">
                   No bars returned.
                 </p>
               ) : (
                 <ChartRendererBoundary>
-                  <BarReplayControls
-                    dispatch={replayDispatch}
-                    label={replayLabel}
-                    state={replay}
-                    total={display.candles.length}
-                  />
-                  {replay.active ? (
-                    <ReplayTradingPanel
-                      dispatch={dispatchReplayPaper}
-                      onLoadTicket={(draft) => {
-                        setPaperDraft(draft);
-                        setPaperDrawerOpen(true);
-                      }}
-                      secType={data.request.secType}
-                      state={replayPaper}
-                      symbol={data.request.symbol}
+                  <div className="space-y-2 px-3 sm:px-4">
+                    <BarReplayControls
+                      dispatch={replayDispatch}
+                      label={replayLabel}
+                      state={replay}
+                      total={display.candles.length}
                     />
-                  ) : null}
+                    {replay.active ? (
+                      <ReplayTradingPanel
+                        dispatch={dispatchReplayPaper}
+                        onLoadTicket={(draft) => {
+                          setPaperDraft(draft);
+                          setPaperDrawerOpen(true);
+                        }}
+                        secType={data.request.secType}
+                        state={replayPaper}
+                        symbol={data.request.symbol}
+                      />
+                    ) : null}
+                  </div>
                   <Suspense
                     fallback={
-                      <p className="text-muted-foreground text-xs">
+                      <p className="px-4 pb-3 text-muted-foreground text-xs">
                         Loading chart…
                       </p>
                     }
@@ -1415,6 +1427,7 @@ export const ChartsWorkspace = ({
                       gammaLevels={gammaLevels.overlay}
                       label={`${data.contract.localSymbol} ${interval ?? data.request.barSize} bars`}
                       markers={markers}
+                      orderflowProfiles={orderflowProfiles}
                       pricePrecision={pricePrecisionFor(data)}
                       seriesPane={oi.pane}
                       studies={studies}
@@ -1423,19 +1436,21 @@ export const ChartsWorkspace = ({
                   </Suspense>
                 </ChartRendererBoundary>
               )}
-              <SourceSummary
-                data={data}
-                dropped={display.dropped}
-                skipped={display.skipped}
-              />
-              {oi.market === null ? null : (
-                <FuturesOiPanel
-                  bars={oi.bars}
-                  candles={replayCandles}
-                  market={oi.market}
-                  state={oi.state}
+              <div className="space-y-3 px-3 pb-3 sm:px-4">
+                <SourceSummary
+                  data={data}
+                  dropped={display.dropped}
+                  skipped={display.skipped}
                 />
-              )}
+                {oi.market === null ? null : (
+                  <FuturesOiPanel
+                    bars={oi.bars}
+                    candles={replayCandles}
+                    market={oi.market}
+                    state={oi.state}
+                  />
+                )}
+              </div>
             </div>
           ) : null}
         </div>

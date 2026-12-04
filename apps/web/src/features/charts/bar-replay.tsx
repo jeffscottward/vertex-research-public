@@ -58,7 +58,8 @@ export const useBarReplayView = (
   return { candles: shown, dispatch, label, markers: shownMarkers, state };
 };
 
-const BUTTON = "min-h-11 min-w-11 rounded-md border px-3 text-sm";
+const BUTTON =
+  "inline-flex h-7 items-center justify-center rounded-md border border-border bg-surface px-2 font-medium text-xs hover:bg-muted focus-visible:outline-2 focus-visible:outline-foreground focus-visible:outline-offset-1 disabled:opacity-50";
 
 export const BarReplayControls = ({
   dispatch,
@@ -89,7 +90,7 @@ export const BarReplayControls = ({
   return (
     <section
       aria-label="Bar replay"
-      className="flex flex-wrap items-center gap-3 rounded-md border p-2"
+      className="flex flex-wrap items-center gap-1.5 rounded-md border border-border bg-muted/30 p-1.5"
     >
       <button
         className={BUTTON}
@@ -129,7 +130,7 @@ export const BarReplayControls = ({
         Replay position
       </label>
       <input
-        className="min-h-11 min-w-40 flex-1"
+        className="h-7 min-w-36 flex-1"
         id={sliderId}
         max={state.total - 1}
         min={0}
@@ -139,10 +140,10 @@ export const BarReplayControls = ({
         type="range"
         value={state.index}
       />
-      <label className="flex items-center gap-2 text-sm" htmlFor={speedId}>
+      <label className="flex items-center gap-1.5 text-xs" htmlFor={speedId}>
         Speed
         <select
-          className="min-h-11 rounded-md border bg-background px-2"
+          className="h-7 rounded-md border border-border bg-background px-1.5 text-xs"
           id={speedId}
           onChange={(event) =>
             dispatch({

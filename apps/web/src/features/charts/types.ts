@@ -183,6 +183,53 @@ export type GammaLevelsOverlay = Readonly<{
   maxPain: number | null;
   kingNode: number | null;
 }>;
+// Toggle state for the three price-aligned orderflow profile overlays
+// (Volume Profile = WHERE, Delta Profile = WHO, TPO Market Profile = HOW LONG).
+// Display only: research context, never an order or risk input.
+export type OrderflowProfileKey =
+  | "volumeProfile"
+  | "deltaProfile"
+  | "tpoProfile";
+export type OrderflowProfilesSelection = Readonly<
+  Record<OrderflowProfileKey, boolean>
+>;
+export type OrderflowProfileBin = Readonly<{
+  price: number;
+  volume: number;
+  inValueArea: boolean;
+  isPoc: boolean;
+  isHvn: boolean;
+  isLvn: boolean;
+  buyVolume: number;
+  sellVolume: number;
+  delta: number;
+  isDeltaOutlier: boolean;
+  tpoCount: number;
+  inTpoValueArea: boolean;
+  isTpoPoc: boolean;
+  isSinglePrint: boolean;
+  isConfluence: boolean;
+}>;
+export type OrderflowProfilesModel = Readonly<{
+  bins: readonly OrderflowProfileBin[];
+  priceStep: number;
+  poc: number | null;
+  vah: number | null;
+  val: number | null;
+  maxVolume: number;
+  maxAbsDelta: number;
+  tpoPoc: number;
+  tpoVah: number;
+  tpoVal: number;
+  maxTpoCount: number;
+  singlePrintCount: number;
+  confluencePrices: readonly number[];
+  hasVolume: boolean;
+}>;
+export type OrderflowProfilesOverlay = Readonly<{
+  model: OrderflowProfilesModel;
+  selection: OrderflowProfilesSelection;
+}>;
 export type CandleRenderer = Readonly<{
   replace: (candles: readonly DisplayCandle[]) => void;
   resize: () => void;
@@ -193,6 +240,8 @@ export type CandleRenderer = Readonly<{
   setExpectedMove?: (cone: ExpectedMoveCone | null) => void;
   // Replace the horizontal gamma levels overlay (null clears it).
   setGammaLevels?: (levels: GammaLevelsOverlay | null) => void;
+  // Replace the stacked Volume / Delta / TPO profile overlay (null clears it).
+  setOrderflowProfiles?: (overlay: OrderflowProfilesOverlay | null) => void;
   // Replace all applied script layers (an empty list removes them and their panes).
   setScriptPlots?: (layers: readonly ScriptLayer[]) => void;
   // Replace the page-supplied histogram pane (null removes it and its pane).

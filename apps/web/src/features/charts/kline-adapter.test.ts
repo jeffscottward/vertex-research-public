@@ -41,7 +41,13 @@ import {
   VOLUME_PANE_ID,
   validDisplayCandles,
 } from "./kline-adapter.ts";
-import type { ExpectedMoveCone } from "./types.ts";
+import {
+  computeOrderflowProfiles,
+  DEFAULT_ORDERFLOW_PROFILES,
+  ORDERFLOW_PROFILES_GROUP_ID,
+  ORDERFLOW_PROFILES_OVERLAY,
+} from "./orderflow-profiles-overlay.ts";
+import type { ExpectedMoveCone, OrderflowProfilesOverlay } from "./types.ts";
 import { VERTEX_STUDY_IDS, type VertexStudyId } from "./vertex-studies.ts";
 
 const bar: DisplayCandle = {
@@ -1122,6 +1128,122 @@ describe("pinned KLine browser adapter (authored, not executed)", () => {
     renderer.setGammaLevels!(levels);
   });
 
+  it("renders, updates, re-applies, and clears orderflow profiles overlay", async () => {
+    stubBrowser();
+    const fake = studyChart();
+    mocks.init.mockReturnValue(fake);
+    const renderer = await createKLineRenderer(
+      {} as HTMLElement,
+      options(new AbortController().signal)
+    );
+    const day = 86_400_000;
+    const t0 = Date.parse("2026-11-10T00:00:00.000Z");
+    const bars: DisplayCandle[] = [
+      {
+        ...bar,
+        close: 102,
+        high: 104,
+        id: "b0",
+        low: 98,
+        open: 100,
+        timestamp: t0,
+        volume: 1000,
+      },
+      {
+        ...bar,
+        close: 105,
+        high: 107,
+        id: "b1",
+        low: 101,
+        open: 102,
+        timestamp: t0 + day,
+        volume: 1500,
+      },
+      {
+        ...bar,
+        close: 103,
+        high: 108,
+        id: "b2",
+        low: 102,
+        open: 105,
+        timestamp: t0 + 2 * day,
+        volume: 1200,
+      },
+    ];
+    const model = computeOrderflowProfiles(bars, DEFAULT_ORDERFLOW_PROFILES);
+    expect(model).not.toBeNull();
+    const overlay: OrderflowProfilesOverlay = {
+      model: model!,
+      selection: DEFAULT_ORDERFLOW_PROFILES,
+    };
+
+    // Before bars arrive, setOrderflowProfiles stores the overlay without drawing yet.
+    renderer.setOrderflowProfiles!(overlay);
+    expect(fake.createOverlay).not.toHaveBeenCalled();
+
+    // Once bars arrive, the stored orderflow profiles overlay draws automatically.
+    renderer.replace(bars);
+    expect(fake.createOverlay).toHaveBeenCalledWith(
+      expect.objectContaining({
+        groupId: ORDERFLOW_PROFILES_GROUP_ID,
+        lock: true,
+        name: ORDERFLOW_PROFILES_OVERLAY,
+      })
+    );
+    const templateCall = mocks.registerOverlay.mock.calls.find((call) => {
+      const first: unknown = call[0];
+      return (
+        typeof first === "object" &&
+        first !== null &&
+        "name" in first &&
+        first.name === ORDERFLOW_PROFILES_OVERLAY
+      );
+    });
+    const template = templateCall?.[0] as {
+      totalStep: number;
+      createPointFigures: (args: {
+        bounding: { width: number; height: number };
+        coordinates: { x: number; y: number }[];
+        overlay: { extendData: unknown };
+      }) => unknown[];
+    };
+    expect(template.totalStep).toBe(2);
+    const created = (fake.createOverlay.mock.calls as unknown[][]).at(
+      -1
+    )?.[0] as { extendData: unknown };
+    expect(
+      template.createPointFigures({
+        bounding: { height: 400, width: 900 },
+        coordinates: overlay.model.bins.map((_, index) => ({
+          x: 100,
+          y: 360 - index * 12,
+        })),
+        overlay: { extendData: created.extendData },
+      }).length
+    ).toBeGreaterThan(5);
+
+    // Identical overlay value is a no-op.
+    fake.createOverlay.mockClear();
+    renderer.setOrderflowProfiles!({ ...overlay });
+    expect(fake.createOverlay).not.toHaveBeenCalled();
+
+    // Clearing bars removes the overlay.
+    renderer.replace([]);
+    expect(fake.removeOverlay).toHaveBeenCalledWith({
+      groupId: ORDERFLOW_PROFILES_GROUP_ID,
+    });
+
+    // Null clears; invalid throws TypeError; disposed is a no-op.
+    renderer.setOrderflowProfiles!(null);
+    expect(() =>
+      renderer.setOrderflowProfiles!({
+        ...overlay,
+        model: { ...overlay.model, bins: [] },
+      })
+    ).toThrow(TypeError);
+    renderer.dispose();
+    renderer.setOrderflowProfiles!(overlay);
+  });
   it("uses compact legend styles and pane gaps on narrow containers and updates them on resize", async () => {
     stubBrowser();
     const fake = {
