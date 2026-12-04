@@ -703,6 +703,37 @@ def resolve_symbols(spec: str | None) -> tuple[str, ...]:
         raise ValueError("No symbols resolved from --symbols")
     return tuple(out)
 
+_MAX_RUN_DIR_ATTEMPTS = 60
+
+
+def _allocate_run_dir(store: Path, today: date, now: datetime) -> tuple[Path, datetime]:
+    """Create a unique <store>/<day>/<HHMMSS>Z directory, advancing by +1s on same-second collision."""
+    day_dir = store / today.isoformat()
+    day_dir.mkdir(parents=True, exist_ok=True)
+    base_utc = now.astimezone(timezone.utc)
+    for offset in range(_MAX_RUN_DIR_ATTEMPTS):
+        candidate_utc = base_utc + timedelta(seconds=offset)
+        if candidate_utc.date() != base_utc.date():
+            break
+        candidate_now = candidate_utc.astimezone(now.tzinfo) if now.tzinfo is not None else candidate_utc
+        out = day_dir / candidate_utc.strftime("%H%M%SZ")
+        try:
+            out.mkdir(exist_ok=False)
+        except FileExistsError:
+            continue
+        return out, candidate_now
+    raise FileExistsError(f"Could not allocate unique run directory under {day_dir} from {base_utc:%H%M%SZ}")
+
+
+def _non_negative_float(raw: str) -> float:
+    try:
+        value = float(raw)
+    except ValueError as err:
+        raise argparse.ArgumentTypeError(f"invalid float value: {raw!r}") from err
+    if not math.isfinite(value) or value < 0:
+        raise argparse.ArgumentTypeError(f"must be a non-negative finite number, got {raw!r}")
+    return value
+
 
 def collect(
     ticker_for,
@@ -714,11 +745,15 @@ def collect(
     api_client: VertexOptionChainClient | None = None,
     use_ibkr: bool = True,
     symbols: Sequence[str] = SYMBOLS,
+    symbol_delay_s: float = 0.0,
+    sleep: Callable[[float], None] = clock.sleep,
 ) -> int:
     """One snapshot run. `ticker_for(symbol)` returns a yfinance-like ticker. Returns the exit code."""
     target_symbols = tuple(symbols)
     if not target_symbols:
         raise ValueError("symbols must not be empty")
+    if not math.isfinite(symbol_delay_s) or symbol_delay_s < 0:
+        raise ValueError(f"symbol_delay_s must be a non-negative finite number, got {symbol_delay_s!r}")
     today = now.astimezone(NEW_YORK).date()
     if not in_session(now):
         log(f"skipped: {now.astimezone(NEW_YORK):%a %H:%M} New York is outside {SESSION[0]:%H:%M} to {SESSION[1]:%H:%M} on a weekday")
@@ -738,13 +773,12 @@ def collect(
     if now - latest > timedelta(minutes=MAX_TRADE_AGE_MIN):
         log(f"skipped: no {PROBE} option trade in the last {MAX_TRADE_AGE_MIN} minutes (latest {latest}); the market is closed")
         return 0
-    out = store / today.isoformat() / now.strftime("%H%M%SZ")
-    out.mkdir(parents=True, exist_ok=False)
-    snapshot_iso = now.astimezone(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+    out, run_now = _allocate_run_dir(store, today, now)
+    snapshot_iso = run_now.astimezone(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
     summary: dict[str, Any] = {
         "schema": SCHEMA,
         "day": today.isoformat(),
-        "fetchedAt": now.isoformat(timespec="seconds"),
+        "fetchedAt": run_now.isoformat(timespec="seconds"),
         "source": source,
         "probeLastTrade": latest.isoformat(timespec="seconds"),
         "complete": False,
@@ -753,7 +787,9 @@ def collect(
         "storedExpiries": {},
         "symbols": {},
     }
-    for symbol in target_symbols:
+    for index, symbol in enumerate(target_symbols):
+        if index > 0 and symbol_delay_s > 0:
+            sleep(symbol_delay_s)
         items, chains = [], []
         try:
             ticker = probe if symbol == PROBE else ticker_for(symbol)
@@ -1027,6 +1063,12 @@ def main() -> int:
         default=None,
         help="universe preset (core7, forms-etfs, leaders, forms-all) or comma-separated symbols (default: core7)",
     )
+    parser.add_argument(
+        "--symbol-delay",
+        type=_non_negative_float,
+        default=0.0,
+        help="seconds to pause between symbols to ease Yahoo rate limits (default: 0)",
+    )
     args = parser.parse_args()
     if args.remeasure is not None:
         return remeasure(
@@ -1047,6 +1089,7 @@ def main() -> int:
         api_client=client,
         use_ibkr=not args.yahoo_only,
         symbols=target_symbols,
+        symbol_delay_s=args.symbol_delay,
     )
 
 if __name__ == "__main__":

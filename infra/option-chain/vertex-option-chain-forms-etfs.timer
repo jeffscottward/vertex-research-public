@@ -1,0 +1,18 @@
+# Extended option-chain snapshots (forms-etfs: 24 ETFs) on weekdays, New York time: 12:00 and 15:00.
+# Staggered 30 min ahead of Core 7 (12:30, 15:30) and off leveraged-etf-spreads start times (10:45,
+# 12:45, 14:45; normal 14:45 candidate runs finish quickly, though degraded-mode Cboe->Yahoo fallback
+# can still overlap 15:00 while Core 7 remains strictly protected). 15:00 is the primary afternoon
+# sample; 12:00 covers half days (13:00 close) and a failed 15:00 run. Persistent=false so a missed
+# run never fires late outside market hours or collides on boot. The snapshot itself checks for a
+# fresh SPY option trade and exits 0 on holidays.
+[Unit]
+Description=Vertex option-chain extended snapshot timer: forms-etfs (research only)
+
+[Timer]
+OnCalendar=Mon..Fri *-*-* 12:00:00 America/New_York
+OnCalendar=Mon..Fri *-*-* 15:00:00 America/New_York
+AccuracySec=30s
+Persistent=false
+
+[Install]
+WantedBy=timers.target

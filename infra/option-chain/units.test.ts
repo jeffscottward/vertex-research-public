@@ -192,4 +192,135 @@ describe("vertex-option-chain units", () => {
       "OPTION_CHAIN_PUSH=1 but VERTEX_ORIGIN/VERTEX_API_URL or the key file is missing"
     );
   });
+  it("extended forms-etfs and leaders timers run on staggered weekday ET slots without overlapping core7", () => {
+    const coreTimer = read("vertex-option-chain.timer");
+    const etfsTimer = read("vertex-option-chain-forms-etfs.timer");
+    const leadersTimer = read("vertex-option-chain-leaders.timer");
+
+    const coreSlots = values(coreTimer, "OnCalendar");
+    const etfsSlots = values(etfsTimer, "OnCalendar");
+    const leadersSlots = values(leadersTimer, "OnCalendar");
+
+    expect(etfsSlots).toEqual(
+      ["12:00", "15:00"].map(
+        (time) => `Mon..Fri *-*-* ${time}:00 America/New_York`
+      )
+    );
+    expect(leadersSlots).toEqual(
+      ["11:15", "14:00"].map(
+        (time) => `Mon..Fri *-*-* ${time}:00 America/New_York`
+      )
+    );
+    for (const timer of [etfsTimer, leadersTimer]) {
+      expect(values(timer, "Persistent")).toEqual(["false"]);
+      expect(values(timer, "AccuracySec")).toEqual(["30s"]);
+      expect(values(timer, "WantedBy")).toEqual(["timers.target"]);
+    }
+
+    // Verify full [start, start + TimeoutStartSec) windows never overlap across the 3 option-chain timers.
+    const parseEtSeconds = (slot: string): number => {
+      const match = /\s(\d{2}):(\d{2}):(\d{2})\sAmerica\/New_York$/.exec(slot);
+      expect(match).not.toBeNull();
+      return (
+        Number(match?.[1]) * 3600 + Number(match?.[2]) * 60 + Number(match?.[3])
+      );
+    };
+    const unitWindows = (
+      slots: string[],
+      serviceName: string
+    ): Array<{ end: number; name: string; start: number }> => {
+      const timeout = Number(values(read(serviceName), "TimeoutStartSec")[0]);
+      expect(timeout).toBeGreaterThan(0);
+      return slots.map((slot) => {
+        const start = parseEtSeconds(slot);
+        return { end: start + timeout, name: serviceName, start };
+      });
+    };
+    const windows = [
+      ...unitWindows(coreSlots, "vertex-option-chain.service"),
+      ...unitWindows(etfsSlots, "vertex-option-chain-forms-etfs.service"),
+      ...unitWindows(leadersSlots, "vertex-option-chain-leaders.service"),
+    ].sort((a, b) => a.start - b.start);
+    for (let i = 1; i < windows.length; i += 1) {
+      const prev = windows[i - 1];
+      const curr = windows[i];
+      expect(prev).toBeDefined();
+      expect(curr).toBeDefined();
+      if (prev && curr) {
+        expect(curr.start).toBeGreaterThanOrEqual(prev.end);
+      }
+    }
+  });
+
+  it("extended services reuse the wrapper with universe presets, pacing, and timeouts", () => {
+    const etfsService = read("vertex-option-chain-forms-etfs.service");
+    expect(values(etfsService, "ExecStart")).toEqual([
+      "%h/.local/bin/vertex-option-chain-run --symbols forms-etfs --symbol-delay 0.5",
+    ]);
+    expect(values(etfsService, "WorkingDirectory")).toEqual([]);
+    expect(values(etfsService, "Type")).toEqual(["oneshot"]);
+    expect(values(etfsService, "NoNewPrivileges")).toEqual(["yes"]);
+    expect(values(etfsService, "EnvironmentFile")).toEqual([
+      "-%h/.config/vertex/option-chain.env",
+    ]);
+    expect(values(etfsService, "TimeoutStartSec")).toEqual(["1200"]);
+
+    const leadersService = read("vertex-option-chain-leaders.service");
+    expect(values(leadersService, "ExecStart")).toEqual([
+      "%h/.local/bin/vertex-option-chain-run --symbols leaders --yahoo-only --symbol-delay 0.5",
+    ]);
+    expect(values(leadersService, "WorkingDirectory")).toEqual([]);
+    expect(values(leadersService, "Type")).toEqual(["oneshot"]);
+    expect(values(leadersService, "NoNewPrivileges")).toEqual(["yes"]);
+    expect(values(leadersService, "EnvironmentFile")).toEqual([
+      "-%h/.config/vertex/option-chain.env",
+    ]);
+    expect(values(leadersService, "TimeoutStartSec")).toEqual(["1800"]);
+  });
+
+  it("the wrapper forwards extended universe and pacing flags to snapshot.py", () => {
+    const root = mkdtempSync(join(tmpdir(), "option-chain-units-"));
+    roots.push(root);
+    const shims = join(root, ".local/share/mise/shims");
+    mkdirSync(shims, { recursive: true });
+    mkdirSync(join(root, "runner"), { recursive: true });
+    writeFileSync(
+      join(shims, "uv"),
+      '#!/usr/bin/env bash\necho "args:${*//"$HOME"/HOME}"\n'
+    );
+    chmodSync(join(shims, "uv"), 0o755);
+
+    const etfs = spawnSync(
+      "bash",
+      [WRAPPER, "--symbols", "forms-etfs", "--symbol-delay", "0.5"],
+      {
+        encoding: "utf8",
+        env: { HOME: root, OPTION_CHAIN_RUNNER_DIR: join(root, "runner") },
+      }
+    );
+    expect(etfs.status).toBe(0);
+    expect(etfs.stdout.trim()).toBe(
+      `args:${SNAPSHOT_ARGS} HOME/.local/share/vertex/option-chain --symbols forms-etfs --symbol-delay 0.5`
+    );
+
+    const leaders = spawnSync(
+      "bash",
+      [
+        WRAPPER,
+        "--symbols",
+        "leaders",
+        "--yahoo-only",
+        "--symbol-delay",
+        "0.5",
+      ],
+      {
+        encoding: "utf8",
+        env: { HOME: root, OPTION_CHAIN_RUNNER_DIR: join(root, "runner") },
+      }
+    );
+    expect(leaders.status).toBe(0);
+    expect(leaders.stdout.trim()).toBe(
+      `args:${SNAPSHOT_ARGS} HOME/.local/share/vertex/option-chain --symbols leaders --yahoo-only --symbol-delay 0.5`
+    );
+  });
 });

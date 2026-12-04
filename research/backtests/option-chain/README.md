@@ -15,9 +15,9 @@ It creates no order and reads no account. The data is free public Yahoo data, 15
 
 | File | What it is |
 | --- | --- |
-| `snapshot.py` | One snapshot run: up to three standard monthly expiries per symbol (next two monthlies >= 21 DTE covering 30-75 DTE calibration, plus nearest LEAPS >= 365 DTE) for Core 7 by default, or `--symbols` presets (`forms-etfs`, `leaders`, `forms-all`) or a comma-separated ticker list. Overlays IBKR live quotes from `optionsChain.chain` onto Yahoo gaps and posts each snapshot to Postgres (`optionsChain.ingestSnapshot`), while keeping local Yahoo CSVs and `summary.json` for `calibrate.py`. Also supports `--backfill` for historical day folders. |
-| `calibrate.py` | Reads all stored days. Reports the median half-spread and the median call and put wing slope per symbol (Core 7 by default, or `--symbols` presets `forms-etfs`, `leaders`, `forms-all`, `observed`, or a comma-separated ticker list) next to the model constants, and says if the proposal is ready (20 trading days). |
-| `infra/option-chain/` (repository root) | The rig timer that runs `snapshot.py` at 12:30 and 15:30 New York time on weekdays. |
+| `snapshot.py` | One snapshot run: up to three standard monthly expiries per symbol (next two monthlies >= 21 DTE covering 30-75 DTE calibration, plus nearest LEAPS >= 365 DTE) for Core 7 by default, or `--symbols` presets (`forms-etfs`, `leaders`, `forms-all`) or a comma-separated ticker list. Supports `--symbol-delay` inter-symbol pacing, collision-safe `<HHMMSS>Z` run folders, IBKR live quote overlay from `optionsChain.chain` onto Yahoo gaps (skippable via `--yahoo-only`), Postgres ingest (`optionsChain.ingestSnapshot`), local Yahoo CSVs + `summary.json` for `calibrate.py`, and `--backfill`. |
+| `calibrate.py` | Reads all stored days. Reports the median half-spread and the median call and put wing slope per symbol (Core 7 by default, or `--symbols` presets `forms-etfs`, `leaders`, `forms-all`, `observed`, or a comma-separated ticker list) next to the model constants, says if the proposal is ready (20 trading days), and supports `--check-ready` (exit 0 when ready, 3 when not ready — distinct from argparse exit 2) for gate timers. |
+| `infra/option-chain/` (repository root) | Rig systemd user timers and wrapper: `vertex-option-chain.{service,timer}` (Core 7 at 12:30 and 15:30 ET), plus isolated extended-universe timers `vertex-option-chain-forms-etfs.{service,timer}` (24 ETFs at 12:00 and 15:00 ET) and `vertex-option-chain-leaders.{service,timer}` (98 S&P 100 stocks at 11:15 and 14:00 ET, `--yahoo-only` to protect IBKR pacing). |
 | `services/research/tests/test_option_chain.py` | Tests of both scripts with fake chains (no network). |
 
 ## What one run measures
@@ -72,8 +72,8 @@ Failures exit 1, so the systemd unit shows them:
 OPTION_CHAIN_RUNNER_DIR="$PWD" infra/option-chain/vertex-option-chain-run
 
 # Extended universes for the options-forms measured rerun (presets: core7, forms-etfs, leaders, forms-all, or CSV):
-OPTION_CHAIN_RUNNER_DIR="$PWD" infra/option-chain/vertex-option-chain-run --symbols forms-etfs
-OPTION_CHAIN_RUNNER_DIR="$PWD" infra/option-chain/vertex-option-chain-run --symbols leaders
+OPTION_CHAIN_RUNNER_DIR="$PWD" infra/option-chain/vertex-option-chain-run --symbols forms-etfs --symbol-delay 0.5
+OPTION_CHAIN_RUNNER_DIR="$PWD" infra/option-chain/vertex-option-chain-run --symbols leaders --yahoo-only --symbol-delay 0.5
 
 # Backfill historical stored day folders into Postgres (add --dry-run to preview):
 OPTION_CHAIN_RUNNER_DIR="$PWD" infra/option-chain/vertex-option-chain-run --backfill
@@ -82,6 +82,16 @@ OPTION_CHAIN_RUNNER_DIR="$PWD" infra/option-chain/vertex-option-chain-run --back
 python3 research/backtests/option-chain/calibrate.py --store ~/.local/share/vertex/option-chain
 python3 research/backtests/option-chain/calibrate.py --store ~/.local/share/vertex/option-chain \
   --symbols forms-all --out /tmp/option-chain-calibration-all.json
+
+# Gate readiness check (exit 0 when all 129 symbols reach 20 trading days, exit 3 otherwise):
+python3 research/backtests/option-chain/calibrate.py --store ~/.local/share/vertex/option-chain \
+  --symbols forms-all --min-days 20 --check-ready
+
+# Install extended timers on the rig (leaves Core 7 vertex-option-chain.timer untouched):
+cp infra/option-chain/vertex-option-chain-forms-etfs.{service,timer} \
+   infra/option-chain/vertex-option-chain-leaders.{service,timer} ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user enable --now vertex-option-chain-forms-etfs.timer vertex-option-chain-leaders.timer
 
 # Tests:
 cd services/research && python -m pytest tests/test_option_chain.py
