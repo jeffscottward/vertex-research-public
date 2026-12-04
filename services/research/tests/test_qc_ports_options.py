@@ -172,3 +172,21 @@ def test_strike_step_and_costs():
     assert om.leg_cost("DIA", 0.2) == pytest.approx(1.65)
     with pytest.raises(ValueError, match="spread model"):
         om.half_spread("TLT", 1.0)
+
+
+def test_wing_slope_applies_call_slope_above_spot_and_put_slope_at_or_below():
+    atm, t = 0.2, 0.25
+    wing = om.WingSlope(-0.30, -0.10)
+    assert float(wing) == pytest.approx(-0.30) and wing.call == pytest.approx(-0.10)
+    assert repr(wing) == "WingSlope(put=-0.3, call=-0.1)"
+    assert om.smile_iv(atm, 100, 90, t, wing) == pytest.approx(om.smile_iv(atm, 100, 90, t, -0.30))
+    assert om.smile_iv(atm, 100, 110, t, wing) == pytest.approx(om.smile_iv(atm, 100, 110, t, -0.10))
+    assert om.smile_iv(atm, 100, 100, t, wing) == atm
+    assert om.smile_iv(atm, 100, 110, t, om.WingSlope(-0.30, 0.0)) == atm
+    assert om.smile_iv(atm, 100, 90, t, om.WingSlope(0.0, -0.10)) == atm
+    assert om.WingSlope(-0.25).call == pytest.approx(-0.25)
+    for bad in ((math.nan, -0.1), (-0.2, math.inf), (True, -0.1)):
+        with pytest.raises(ValueError):
+            om.WingSlope(*bad)
+    with pytest.raises(ValueError, match="finite number"):
+        om.smile_iv(atm, 100, "bad", t, wing)  # type: ignore[arg-type]

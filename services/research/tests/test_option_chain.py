@@ -869,3 +869,113 @@ def test_overlay_ibkr_chain_preserves_yahoo_source_and_quantdata_header_provenan
     assert by_key[(105.0, "call")]["source"] == "mixed"
     assert by_key[(110.0, "call")]["source"] == "ibkr"
     assert header_source == "ibkr+quantdata+yahoo"
+
+
+def test_extended_universe_constants_match_forms_proxy_models() -> None:
+    from strategies.qc_ports import forms as fm
+
+    forms_etfs = tuple(symbol for symbol in fm.PROXY_MODELS if symbol not in ("KO", "PEP"))
+    assert set(snapshot.FORMS_ETFS) == set(forms_etfs)
+    assert len(snapshot.FORMS_ETFS) == len(forms_etfs)
+    expected_baseline = {symbol: (model.half_spread_pct, model.skew) for symbol, model in fm.PROXY_MODELS.items()}
+    assert calibrate.PROXY_BASELINE == expected_baseline
+    assert calibrate.LEADER_DEFAULT_BASELINE == (fm.LIQUID_EQUITY.half_spread_pct, fm.LIQUID_EQUITY.skew)
+
+
+def test_resolve_symbols_supports_presets_and_custom_lists() -> None:
+    assert snapshot.resolve_symbols(None) == snapshot.SYMBOLS
+    assert snapshot.resolve_symbols("core7") == snapshot.SYMBOLS
+    assert snapshot.resolve_symbols("forms-etfs") == snapshot.FORMS_ETFS
+    leaders = snapshot.resolve_symbols("leaders")
+    assert "AAPL" in leaders and "BRK-B" in leaders and len(leaders) >= 90
+    all_syms = snapshot.resolve_symbols("forms-all")
+    assert set(snapshot.SYMBOLS) <= set(all_syms)
+    assert set(snapshot.FORMS_ETFS) <= set(all_syms)
+    assert set(leaders) <= set(all_syms)
+    assert len(all_syms) == len(set(all_syms))
+    assert snapshot.resolve_symbols(" xlk , efa, brk-b , XLK ") == ("XLK", "EFA", "BRK-B")
+    for bad in ("SPY,", "bad symbol", "../etc", "observed"):
+        with pytest.raises(ValueError):
+            snapshot.resolve_symbols(bad)
+
+
+def test_collect_and_remeasure_support_extended_symbols(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="empty"):
+        snapshot.collect(lambda _: None, NOW, tmp_path, "fake", log=lambda *_: None, symbols=())
+    target = ("XLK", "TLT")
+    tickers = {
+        "SPY": Ticker("SPY", spot=SPOT, stamp=FRESH),
+        "XLK": Ticker("XLK", spot=SPOT + 0.2, stamp=FRESH),
+        "TLT": Ticker("TLT", spot=SPOT + 0.3, stamp=FRESH),
+    }
+    rc = snapshot.collect(tickers.__getitem__, NOW, tmp_path, "fake", log=lambda *_: None, symbols=target)
+    assert rc == 0
+    run_dir = next(tmp_path.glob("*/*"))
+    summary = json.loads((run_dir / "summary.json").read_text())
+    assert list(summary["symbols"]) == list(target)
+    assert "SPY" not in summary["symbols"]
+    assert summary["spots"] == {"XLK": SPOT + 0.2, "TLT": SPOT + 0.3}
+    # Remeasure infers the stored non-Core-7 symbols automatically from summary.json, and honors explicit override.
+    assert snapshot.remeasure(run_dir, log=lambda *_: None) == 0
+    rem = json.loads((run_dir / "summary.json").read_text())
+    assert rem["remeasured"] is True and list(rem["symbols"]) == list(target)
+    assert snapshot.remeasure(run_dir, log=lambda *_: None, symbols=("XLK",)) == 0
+    rem_one = json.loads((run_dir / "summary.json").read_text())
+    assert list(rem_one["symbols"]) == ["XLK"]
+
+
+def test_collect_marks_missing_dte_range_and_remeasure_separates_prefixed_symbols(tmp_path: Path) -> None:
+    far_only = "2027-12-17"
+    tickers = {
+        "SPY": Ticker("SPY", spot=SPOT, stamp=FRESH),
+        "BRK": Ticker("BRK", spot=SPOT + 0.1, stamp=FRESH, listed=(EXPIRY,)),
+        "BRK-B": Ticker("BRK-B", spot=SPOT + 0.2, stamp=FRESH, listed=(far_only,)),
+    }
+    rc = snapshot.collect(tickers.__getitem__, NOW, tmp_path, "fake", log=lambda *_: None, symbols=("BRK", "BRK-B"))
+    assert rc == 1
+    run_dir = next(tmp_path.glob("*/*"))
+    summary = json.loads((run_dir / "summary.json").read_text())
+    assert summary["errors"]["BRK-B"] == "no DTE-range monthly chain stored"
+    assert "BRK" not in summary["errors"]
+    assert snapshot.remeasure(run_dir, log=lambda *_: None) == 1
+    rem = json.loads((run_dir / "summary.json").read_text())
+    assert rem["storedExpiries"]["BRK"] == [EXPIRY]
+    assert rem["storedExpiries"]["BRK-B"] == [far_only]
+    assert rem["errors"]["BRK-B"] == "no DTE-range monthly chain stored"
+
+
+def test_calibrate_model_for_extended_and_observed_universes(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="requires --store"):
+        calibrate.model_for("observed")
+    empty_obs = calibrate.calibrate(tmp_path, calibrate.model_for("observed", tmp_path), min_days=2)
+    assert empty_obs["ready"] is False and empty_obs["daysMin"] == 0 and empty_obs["symbols"] == {}
+
+    forms_model = calibrate.model_for("forms-etfs")
+    assert set(forms_model["halfSpread"]) == set(snapshot.FORMS_ETFS)
+    assert forms_model["halfSpread"]["XLK"] == 0.02 and forms_model["slope"]["XLK"] == -0.25
+    assert forms_model["halfSpread"]["TLT"] == 0.02 and forms_model["slope"]["TLT"] == 0.0
+    leaders_model = calibrate.model_for("leaders")
+    assert leaders_model["halfSpread"]["AAPL"] == 0.02 and leaders_model["halfSpread"]["KO"] == 0.03
+    custom = calibrate.model_for("XLK,ZZZZ")
+    assert custom["halfSpread"] == {"XLK": 0.02, "ZZZZ": None}
+    assert custom["slope"] == {"XLK": -0.25, "ZZZZ": None}
+    # Write two days of snapshots for XLK and an unknown symbol ZZZZ and calibrate observed symbols.
+    for day, hs in (("2026-11-12", 0.6), ("2026-11-13", 0.8)):
+        folder = tmp_path / day / "193000Z"
+        folder.mkdir(parents=True)
+        (folder / "summary.json").write_text(json.dumps({
+            "schema": snapshot.SCHEMA,
+            "day": day,
+            "symbols": {
+                "XLK": [{"halfSpreadPct": {"atmCall": hs}, "callSlope": -0.08, "putSlope": -0.22}],
+                "ZZZZ": [{"halfSpreadPct": {"atmCall": 1.2}, "callSlope": -0.05, "putSlope": -0.18}],
+            },
+        }))
+    obs_model = calibrate.model_for("observed", tmp_path)
+    assert set(obs_model["halfSpread"]) == {"XLK", "ZZZZ"}
+    report = calibrate.calibrate(tmp_path, obs_model, min_days=2)
+    assert report["ready"] is True
+    assert report["proposed"]["halfSpread"] == {"XLK": 0.007, "ZZZZ": 0.012}
+    rendered = calibrate.table(report)
+    assert "| XLK | 2 | 2.00 |" in rendered
+    assert "| ZZZZ | 2 | n/a |" in rendered

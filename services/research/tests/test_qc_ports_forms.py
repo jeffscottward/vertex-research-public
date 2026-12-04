@@ -348,12 +348,20 @@ def test_proxy_symbols_are_in_the_tables_only_inside_the_block():
     assert "XLK:IVX" not in om.ATM_FACTOR
 
 
+def test_proxy_symbols_supports_separate_call_and_put_skew():
+    model = fm.ProxyModel(0.008, -0.24, call_skew=-0.06)
+    with fm.proxy_symbols({"XLK": model}, {"XLK": 0.008}):
+        assert isinstance(om.SKEW["XLK"], om.WingSlope)
+        assert om.smile_iv(0.2, 100, 90, 0.25, om.SKEW["XLK"]) == pytest.approx(om.smile_iv(0.2, 100, 90, 0.25, -0.24))
+        assert om.smile_iv(0.2, 100, 110, 0.25, om.SKEW["XLK"]) == pytest.approx(om.smile_iv(0.2, 100, 110, 0.25, -0.06))
+    assert "XLK" not in om.SKEW
+
+
 def test_proxy_symbols_refuse_a_symbol_that_has_a_model():
     with pytest.raises(ValueError, match="Already in the symbol tables"):
         with fm.proxy_symbols({"SPY": fm.EQUITY}, {}):
             pass
     assert om.HALF_SPREAD_PCT["SPY"] == 0.01
-
 
 def test_a_proxy_symbol_is_priced_by_the_option_book():
     closes = [50 + 0.1 * day for day in range(150)]

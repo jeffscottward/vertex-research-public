@@ -26,8 +26,8 @@ from collections.abc import Sequence
 
 __all__ = [
     "ATM_FACTOR", "COMMISSION", "DIVIDEND_YIELD", "HALF_SPREAD_PCT", "MULTIPLIER", "SKEW", "SKEW_FLOOR",
-    "atm_iv", "bs_delta", "bs_price", "half_spread", "intrinsic", "leg_cost", "norm_cdf", "smile_iv", "strike_step",
-    "term_atm_iv",
+    "WingSlope", "atm_iv", "bs_delta", "bs_price", "half_spread", "intrinsic", "leg_cost", "norm_cdf", "smile_iv",
+    "strike_step", "term_atm_iv",
 ]
 
 MULTIPLIER = 100
@@ -59,6 +59,20 @@ def _finite(**values: float) -> None:
             raise ValueError(f"{name} must be a finite number")
 
 
+class WingSlope(float):
+    """Skew slope with separate call (strike > spot) and put (strike <= spot) wings."""
+
+    call: float
+
+    def __new__(cls, put: float, call: float | None = None) -> WingSlope:
+        call_value = put if call is None else call
+        _finite(put=put, call=call_value)
+        value = super().__new__(cls, put)
+        value.call = float(call_value)
+        return value
+
+    def __repr__(self) -> str:
+        return f"WingSlope(put={float(self)!r}, call={self.call!r})"
 def _check(right: str, spot: float, strike: float, sigma: float, t: float = 0.0, r: float = 0.0,
            q: float = 0.0) -> None:
     """Refuses NaN, infinities and out-of-range inputs (spot, strike, sigma > 0; t, r, q >= 0)."""
@@ -109,14 +123,16 @@ def atm_iv(index_id: str, level: float) -> float:
 
 def smile_iv(atm: float, spot: float, strike: float, t: float, slope: float) -> float:
     """IV at `strike`: ATM scaled by the linear skew in standardized moneyness (floored, clamped)."""
-    _finite(atm=atm, spot=spot, strike=strike, t=t, slope=slope)
+    _finite(atm=atm, spot=spot, strike=strike, t=t)
+    effective = getattr(slope, "call", slope) if strike > spot else slope
+    _finite(slope=effective)
     if not atm > 0:
         raise ValueError("ATM IV must be above 0")
-    if t <= 0 or slope == 0:
+    if t <= 0 or effective == 0:
         return atm
     x = math.log(strike / spot) / (atm * math.sqrt(t))
     x = max(-SKEW_CLAMP, min(SKEW_CLAMP, x))
-    return atm * max(SKEW_FLOOR, 1 + slope * x)
+    return atm * max(SKEW_FLOOR, 1 + effective * x)
 
 
 def term_atm_iv(points: Sequence[tuple[float, float]], days: float) -> float:

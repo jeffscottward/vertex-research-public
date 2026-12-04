@@ -9,6 +9,7 @@ median. It is ready when every symbol has MIN_DAYS days (20 trading days = 4 wee
 report says "not ready" and the model constants stay as they are.
 
   python3 research/backtests/option-chain/calibrate.py --store ~/.local/share/vertex/option-chain \
+      [--symbols core7|forms-etfs|leaders|forms-all|observed|SYM1,SYM2] \
       [--out <report work dir>/option-chain-calibration.json]
 
 The JSON has `proposed.halfSpread` (fraction of the mid), `proposed.callSlope` and `proposed.putSlope`
@@ -29,7 +30,17 @@ SNAPSHOT_SCHEMA = 2  # the summary.json schema of snapshot.py that this report r
 MIN_DAYS = 20
 ROOT = Path(__file__).resolve().parents[3]
 MODEL = ROOT / "services/research/strategies/qc_ports/options.py"
-
+SNAPSHOT = Path(__file__).with_name("snapshot.py")
+# Assumed class baselines matching services/research/strategies/qc_ports/forms.py PROXY_MODELS + LIQUID_EQUITY.
+# Verified for exact parity in services/research/tests/test_option_chain.py.
+PROXY_BASELINE: dict[str, tuple[float, float]] = {
+    **dict.fromkeys(("EEM", "EFA", "XLE", "XLF", "XLK", "GDX"), (0.02, -0.25)),
+    **dict.fromkeys(("XLB", "XLI", "XLP", "XLU", "XLV", "XLY", "XLRE", "XLC", "KO", "PEP"), (0.03, -0.25)),
+    **dict.fromkeys(("VNQ", "EWA", "EWC"), (0.04, -0.25)),
+    "TLT": (0.02, 0.0),
+    **dict.fromkeys(("IEF", "DBC", "FXE", "FXB", "FXA", "CORN"), (0.04, 0.0)),
+}
+LEADER_DEFAULT_BASELINE: tuple[float, float] = (0.02, -0.25)
 
 def day_value(items: list[dict]) -> dict | None:
     """Half-spread (fraction of the mid) and wing slopes of one symbol on one day; None when a part is missing."""
@@ -96,15 +107,30 @@ def table(report: dict) -> str:
             return "no data"
         return f"{entry['median'] * scale:.{digits}f} ({entry['p25'] * scale:.{digits}f} to {entry['p75'] * scale:.{digits}f})"
 
+    def model_spread(value: float | None) -> str:
+        return "n/a" if value is None else f"{value * 100:.2f}"
+
+    def model_slope(value: float | None) -> str:
+        return "n/a" if value is None else f"{value:+.2f}"
+
     lines = ["| ETF | Days | Half-spread %, model | Measured: median (p25 to p75) | Skew slope, model | Calls | Puts |",
              "|---|---|---|---|---|---|---|"]
     for symbol, entry in report["symbols"].items():
-        lines.append(f"| {symbol} | {entry['days']} | {entry['model']['halfSpread'] * 100:.2f} | {cell(entry['halfSpread'], 100, 2)} "
-                     f"| {entry['model']['slope']:+.2f} | {cell(entry['callSlope'], 1, 3)} | {cell(entry['putSlope'], 1, 3)} |")
+        lines.append(f"| {symbol} | {entry['days']} | {model_spread(entry['model']['halfSpread'])} | {cell(entry['halfSpread'], 100, 2)} "
+                     f"| {model_slope(entry['model']['slope'])} | {cell(entry['callSlope'], 1, 3)} | {cell(entry['putSlope'], 1, 3)} |")
     state = "ready" if report["ready"] else "not ready"
     lines.append(f"\n{state}: {report['daysMin']} of {report['minDays']} days (the symbol with the fewest days)")
     lines.extend(f"left out: {entry}" for entry in report["skipped"])
     return "\n".join(lines)
+
+
+def _load_snapshot_module():
+    spec = importlib.util.spec_from_file_location("option_chain_snapshot_helper", SNAPSHOT)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"Cannot load {SNAPSHOT}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 def current_model() -> dict:
@@ -115,19 +141,54 @@ def current_model() -> dict:
     return {"halfSpread": dict(module.HALF_SPREAD_PCT), "slope": dict(module.SKEW)}
 
 
+def model_for(spec: str | None = None, store: Path | None = None) -> dict:
+    """Reference model constants for a universe preset (`core7`, `forms-etfs`, `leaders`, `forms-all`,
+    `observed`) or a comma-separated symbol list."""
+    if spec is None or not spec.strip() or spec.strip().lower() == "core7":
+        return current_model()
+    core = current_model()
+    snap = _load_snapshot_module()
+    sp100 = set(snap.load_sp100())
+    if spec.strip().lower() == "observed":
+        if store is None:
+            raise ValueError("--symbols observed requires --store")
+        days, _ = load_days(store)
+        symbols = tuple(sorted(days))
+    else:
+        symbols = snap.resolve_symbols(spec)
+    half_spread: dict[str, float | None] = {}
+    slope: dict[str, float | None] = {}
+    for symbol in symbols:
+        if symbol in core["halfSpread"]:
+            half_spread[symbol] = core["halfSpread"][symbol]
+            slope[symbol] = core["slope"][symbol]
+        elif symbol in PROXY_BASELINE:
+            half_spread[symbol], slope[symbol] = PROXY_BASELINE[symbol]
+        elif symbol in sp100:
+            half_spread[symbol], slope[symbol] = LEADER_DEFAULT_BASELINE
+        else:
+            half_spread[symbol], slope[symbol] = None, None
+    return {"halfSpread": half_spread, "slope": slope}
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--store", required=True, type=Path, help="snapshot store directory of snapshot.py")
     parser.add_argument("--min-days", type=int, default=MIN_DAYS)
+    parser.add_argument(
+        "--symbols",
+        default=None,
+        help="universe preset (core7, forms-etfs, leaders, forms-all, observed) or comma-separated symbols (default: core7)",
+    )
     parser.add_argument("--out", type=Path, default=None, help="write the report JSON here")
     args = parser.parse_args()
-    report = calibrate(args.store.expanduser(), current_model(), args.min_days)
+    store = args.store.expanduser()
+    report = calibrate(store, model_for(args.symbols, store), args.min_days)
     print(table(report))
     if args.out is not None:
         args.out.parent.mkdir(parents=True, exist_ok=True)
         args.out.write_text(json.dumps(report, indent=1))
     return 0
-
 
 if __name__ == "__main__":
     sys.exit(main())

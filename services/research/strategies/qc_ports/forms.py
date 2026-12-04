@@ -376,11 +376,12 @@ DIVIDEND_YIELD_CAP = 0.06
 @dataclass(frozen=True)
 class ProxyModel:
     """Cost model of an underlying without a Cboe IV index: half the bid/ask spread as a share of the
-    option mid (options.HALF_SPREAD_PCT) and the skew slope (options.SKEW)."""
+    option mid (options.HALF_SPREAD_PCT) and the skew slope (options.SKEW; optional `call_skew` sets
+    a separate slope for strikes above spot via options.WingSlope)."""
 
     half_spread_pct: float
     skew: float
-
+    call_skew: float | None = None
 
 # Classes follow the Core 7 table of options.py: 2% like IWM, 3% like DIA, 4% like SLV and USO.
 # Equity skew is the QQQ slope; rates, currencies and commodities get no slope.
@@ -459,7 +460,7 @@ def proxy_symbols(models: Mapping[str, ProxyModel], yields: Mapping[str, float])
             qd.IV_INDEX[symbol] = proxy_index_id(symbol)
             om.ATM_FACTOR[proxy_index_id(symbol)] = PROXY_ATM_FACTOR
             om.HALF_SPREAD_PCT[symbol] = model.half_spread_pct
-            om.SKEW[symbol] = model.skew
+            om.SKEW[symbol] = model.skew if model.call_skew is None else om.WingSlope(model.skew, model.call_skew)
             om.DIVIDEND_YIELD[symbol] = yields.get(symbol, 0.0)
         yield
     finally:

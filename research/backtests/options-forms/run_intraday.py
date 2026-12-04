@@ -86,7 +86,7 @@ def load_sessions(ib: Path, spy_1min: Path, last_day: date, log) -> tuple[dict, 
     return cut, cover
 
 
-def prior_trials(path: Path, cost_scale: float, chain: Path | None) -> dict:
+def prior_trials(path: Path, cost_scale: float, has_measured_core7: bool) -> dict:
     """The trials of the daily study under the same option model: {count, variance, sharpes}.
 
     `sharpes` (per-day Sharpe by trial key) is None for a daily result written before run.py stored them
@@ -98,7 +98,7 @@ def prior_trials(path: Path, cost_scale: float, chain: Path | None) -> dict:
         raise SystemExit(f"{path} is an intraday result: --prior takes the result of run.py")
     if document.get("only"):
         raise SystemExit(f"{path} is a run of some forms only (--only): its trial count is not the study's")
-    if document["costScale"] != cost_scale or (document["measuredCore7"] is None) != (chain is None):
+    if document["costScale"] != cost_scale or (document["measuredCore7"] is None) != (not has_measured_core7):
         raise SystemExit(f"{path} is a daily run under another option model (cost scale, measured chain)")
     trials = document["trials"]
     sharpes = trials.get("dailySharpes")
@@ -154,19 +154,16 @@ def main() -> None:
     parser.add_argument("--capital", type=float, required=True, help="account value for sizing (rounded)")
     parser.add_argument("--cost-scale", type=float, default=1.0,
                         help="diagnostic: multiply every half spread (1 = the study model, 0 = commissions only)")
-    parser.add_argument("--chain", type=Path, default=None,
-                        help="diagnostic: the chain snapshot summary of the allocation study (measured Core 7 model)")
+    parser.add_argument("--chain", type=Path, action="append", default=None,
+                        help="measured option-chain calibration JSON (calibrate.py) or snapshot summary.json; "
+                             "repeatable (applied to Core 7)")
     parser.add_argument("--only", default=None, help="comma-separated form keys (a partial run; trial counts differ)")
     args = parser.parse_args()
     log = lambda text: print(text, file=sys.stderr, flush=True)  # noqa: E731
 
-    if args.chain is not None:
-        daily.sensitivity.apply_model(daily.sensitivity.SCENARIOS["calibrated"], str(args.chain))
-    if args.cost_scale != 1.0:
-        daily.scale_spread_costs(args.cost_scale)
-    prior = prior_trials(args.prior, args.cost_scale, args.chain)
+    daily._finite_number(args.cost_scale, "--cost-scale", non_negative=True)
+    measured = daily.load_measured_quotes(args.chain) if args.chain else None
     trials: dict[str, float] = {}
-
     forms = fi.study_forms()
     if args.only:
         wanted = set(args.only.split(","))
@@ -195,33 +192,35 @@ def main() -> None:
         return market_cache[key]
 
     done: dict[str, dict] = {}
-    for item in forms:
-        form = item.form
-        bars = {symbol: bars_of(item.source, symbol, item.minutes) for symbol in form.symbols}
-        markets = {symbol: market_of(item.source, symbol, item.minutes) for symbol in form.symbols}
-        inputs = fm.Inputs(bars, {symbol: markets[symbol].iv_index for symbol in form.symbols})
-        window = fm.WINDOW_BARS * it.bars_per_day(item.minutes)
-        book = fm.form_book(form, inputs, markets, start=daily.START, window_bars=window, trim=True)
-        first = min(daily.first_iv_day(markets[symbol]) for symbol in form.symbols)
-        keys = sorted({key for symbol in form.symbols for key in bars[symbol].dates if key >= first})
-        run = {"priced": book.trades, "refused": book.refused, "result": None, "daily": None, "gap": None,
-               "keys": keys, "phases": None, "engine": None}
-        done[form.key] = run
-        if not book.trades:
-            log(f"form {form.key}: no trade")
-            continue
-        run["result"], run["gap"], run["engine"] = base.nautilus_run(book.trades, args.capital, keys)
-        run["daily"] = it.daily_result(run["result"])
-        trials[f"form:{form.key}"] = study.daily_sharpe(run["daily"])
-        if form.rule is fm.always_on:
-            # The same basket started later: the baseline Sharpe of check G7 is the mean over the phases.
-            run["phases"] = [al.sharpe(al.daily_returns(run["daily"].equity))]
-            for days in PHASE_DAYS[1:]:
-                delayed = dataclasses.replace(form, rule=fm.always_on_after(days * it.bars_per_day(item.minutes)))
-                later = fm.form_trades(delayed, inputs, markets, start=daily.START, window_bars=window, trim=True)
-                shifted = it.daily_result(run_ledger(later, args.capital, dates=keys))
-                run["phases"].append(al.sharpe(al.daily_returns(shifted.equity)))
-        log(f"form {form.key} trades {len(run['result'].trades)} of {len(book.trades)} priced, gap {run['gap']:.2g}")
+    with daily.applied_core7_model(measured, args.cost_scale) as measured_core7:
+        prior = prior_trials(args.prior, args.cost_scale, measured_core7 is not None)
+        for item in forms:
+            form = item.form
+            bars = {symbol: bars_of(item.source, symbol, item.minutes) for symbol in form.symbols}
+            markets = {symbol: market_of(item.source, symbol, item.minutes) for symbol in form.symbols}
+            inputs = fm.Inputs(bars, {symbol: markets[symbol].iv_index for symbol in form.symbols})
+            window = fm.WINDOW_BARS * it.bars_per_day(item.minutes)
+            book = fm.form_book(form, inputs, markets, start=daily.START, window_bars=window, trim=True)
+            first = min(daily.first_iv_day(markets[symbol], [b for s in form.structures.values() for b in s]) for symbol in form.symbols)
+            keys = sorted({key for symbol in form.symbols for key in bars[symbol].dates if key >= first})
+            run = {"priced": book.trades, "refused": book.refused, "result": None, "daily": None, "gap": None,
+                   "keys": keys, "phases": None, "engine": None}
+            done[form.key] = run
+            if not book.trades:
+                log(f"form {form.key}: no trade")
+                continue
+            run["result"], run["gap"], run["engine"] = base.nautilus_run(book.trades, args.capital, keys)
+            run["daily"] = it.daily_result(run["result"])
+            trials[f"form:{form.key}"] = study.daily_sharpe(run["daily"])
+            if form.rule is fm.always_on:
+                # The same basket started later: the baseline Sharpe of check G7 is the mean over the phases.
+                run["phases"] = [al.sharpe(al.daily_returns(run["daily"].equity))]
+                for days in PHASE_DAYS[1:]:
+                    delayed = dataclasses.replace(form, rule=fm.always_on_after(days * it.bars_per_day(item.minutes)))
+                    later = fm.form_trades(delayed, inputs, markets, start=daily.START, window_bars=window, trim=True)
+                    shifted = it.daily_result(run_ledger(later, args.capital, dates=keys))
+                    run["phases"].append(al.sharpe(al.daily_returns(shifted.equity)))
+            log(f"form {form.key} trades {len(run['result'].trades)} of {len(book.trades)} priced, gap {run['gap']:.2g}")
 
     traded = [run for run in done.values() if run["result"] is not None]
     if not traded:
@@ -258,7 +257,7 @@ def main() -> None:
     document = {
         "generatedFor": last_day, "engine": traded[0]["engine"], "gate": al.GATE,
         "lowerBar": daily.funded_pie.LOWER_BAR, "start": daily.START, "costScale": args.cost_scale,
-        "measuredCore7": daily.sensitivity.measured_model(str(args.chain)) if args.chain is not None else None,
+        "measuredCore7": measured_core7,
         "baselinePhaseDays": list(PHASE_DAYS),
         "trials": {"count": n_trials, "prior": prior["count"], "forms": len(trials),
                    "dailySharpeVariance": trial_variance, "varianceIncludesIntradayRuns": exact,
