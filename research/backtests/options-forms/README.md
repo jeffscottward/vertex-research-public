@@ -186,16 +186,22 @@ profitable, max drawdown at most 25%, at least 30 trades, no deflated Sharpe and
 picked it on 2026-11-11 for the funded pie of the allocation study (`allocation/funded_pie.py`, `LOWER_BAR`). It
 is an owner decision, not a repository gate.
 
-Two diagnostics run everything again under another option model. They are not the study model, and a pass there
-does not make a form eligible.
+Two diagnostics (and measured-quote reruns) run everything again under another option model. Diagnostic runs are
+not the study model, and a pass there does not make a form eligible.
 
-- `run.py --chain <chain summary>`: the Core 7 use the half spreads and the skew the allocation study measured
-  in its chain snapshot of 2026-11-11 (`allocation/sensitivity.py`). The other underlyings keep their class
-  model: no snapshot exists for them. The owner's funded pie was judged under this measured model too.
+- `run.py --chain <path>` (repeatable): accepts either a multi-day `option-chain/calibrate.py` report JSON or a
+  `snapshot.py` / `fetch_chain_snapshot.py` `summary.json`, applying measured half-spreads and separate call/put
+  wing slopes to both Core 7 and matching non-Core-7 symbols (later `--chain` files override earlier ones). Each
+  row records `quoteSource` (`measured`, `mixed`, or `assumed`), `measuredSymbols`, `assumedSymbols`, and
+  per-symbol size skips (`pricedTrades`, `sizeSkips`, `sizeSkipRate`, `skipsBySymbol`, plus a `Size skips by
+  symbol` breakdown in the Markdown table).
+- `run.py --require-measured`: refuses to start unless every traded symbol in the selected forms has measured
+  quotes from `--chain`.
 - `run.py --cost-scale 0`: commissions only, no bid/ask spread. A form that fails there cannot be rescued by a
   better cost model.
 
-The daily option-chain snapshots of card `vertex-option-model-calibration` will replace the assumed spreads.
+The daily option-chain snapshots of card `vertex-option-model-calibration` (plus extended `--symbols forms-etfs`
+and `--symbols leaders` snapshots) supply the measured quotes for `vertex-options-forms-measured-rerun`.
 
 ### The long calendar spread (fixed on 2026-11-12; VIX6M and configs B and C added after the first run of config A, spec D2)
 

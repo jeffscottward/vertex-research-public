@@ -15,8 +15,8 @@ It creates no order and reads no account. The data is free public Yahoo data, 15
 
 | File | What it is |
 | --- | --- |
-| `snapshot.py` | One snapshot run: up to three standard monthly expiries per ETF (next two monthlies >= 21 DTE covering 30-75 DTE calibration, plus nearest LEAPS >= 365 DTE) of SPY, QQQ, DIA, IWM, GLD, SLV and USO. Overlays IBKR live quotes from `optionsChain.chain` onto Yahoo gaps and posts each snapshot to Postgres (`optionsChain.ingestSnapshot`), while keeping local Yahoo CSVs and `summary.json` for `calibrate.py`. Also supports `--backfill` for historical day folders. |
-| `calibrate.py` | Reads all stored days. Reports the median half-spread and the median call and put wing slope per ETF next to the model constants, and says if the proposal is ready (20 trading days). |
+| `snapshot.py` | One snapshot run: up to three standard monthly expiries per symbol (next two monthlies >= 21 DTE covering 30-75 DTE calibration, plus nearest LEAPS >= 365 DTE) for Core 7 by default, or `--symbols` presets (`forms-etfs`, `leaders`, `forms-all`) or a comma-separated ticker list. Overlays IBKR live quotes from `optionsChain.chain` onto Yahoo gaps and posts each snapshot to Postgres (`optionsChain.ingestSnapshot`), while keeping local Yahoo CSVs and `summary.json` for `calibrate.py`. Also supports `--backfill` for historical day folders. |
+| `calibrate.py` | Reads all stored days. Reports the median half-spread and the median call and put wing slope per symbol (Core 7 by default, or `--symbols` presets `forms-etfs`, `leaders`, `forms-all`, `observed`, or a comma-separated ticker list) next to the model constants, and says if the proposal is ready (20 trading days). |
 | `infra/option-chain/` (repository root) | The rig timer that runs `snapshot.py` at 12:30 and 15:30 New York time on weekdays. |
 | `services/research/tests/test_option_chain.py` | Tests of both scripts with fake chains (no network). |
 
@@ -68,14 +68,20 @@ Failures exit 1, so the systemd unit shows them:
 ## Run
 
 ```bash
-# One snapshot (while the US market is open), with the same pinned packages as the timer:
+# One Core 7 snapshot (while the US market is open), with the same pinned packages as the timer:
 OPTION_CHAIN_RUNNER_DIR="$PWD" infra/option-chain/vertex-option-chain-run
+
+# Extended universes for the options-forms measured rerun (presets: core7, forms-etfs, leaders, forms-all, or CSV):
+OPTION_CHAIN_RUNNER_DIR="$PWD" infra/option-chain/vertex-option-chain-run --symbols forms-etfs
+OPTION_CHAIN_RUNNER_DIR="$PWD" infra/option-chain/vertex-option-chain-run --symbols leaders
 
 # Backfill historical stored day folders into Postgres (add --dry-run to preview):
 OPTION_CHAIN_RUNNER_DIR="$PWD" infra/option-chain/vertex-option-chain-run --backfill
 
-# The calibration report:
+# The calibration report (Core 7 default; or --symbols forms-etfs|leaders|forms-all|observed):
 python3 research/backtests/option-chain/calibrate.py --store ~/.local/share/vertex/option-chain
+python3 research/backtests/option-chain/calibrate.py --store ~/.local/share/vertex/option-chain \
+  --symbols forms-all --out /tmp/option-chain-calibration-all.json
 
 # Tests:
 cd services/research && python -m pytest tests/test_option_chain.py

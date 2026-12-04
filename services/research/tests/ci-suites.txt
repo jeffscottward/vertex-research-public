@@ -192,3 +192,4 @@ tests/test_stoploss_alt_exit.py
 tests/test_l2_fill_models.py
 tests/test_hftbacktest_fills.py
 tests/test_qc_ports_lean.py
+tests/test_options_forms_run.py

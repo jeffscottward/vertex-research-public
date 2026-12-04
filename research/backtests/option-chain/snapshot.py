@@ -1,8 +1,9 @@
-"""Daily option-chain snapshot of the Core 7 ETF twins (research only, no orders).
+"""Daily option-chain snapshot of the Core 7 ETF twins or extended options-forms universes (research only, no orders).
 
-Captures up to three standard monthly expiries per ETF (next two monthly expiries >= 21 DTE,
+Captures up to three standard monthly expiries per symbol (next two monthly expiries >= 21 DTE,
 covering DTE_RANGE 30-75 for model calibration and spread studies, plus the nearest LEAPS expiry
->= 365 DTE). One run writes <store>/<New York day>/<HHMMSS>Z/ with coherent Yahoo CSVs and
+>= 365 DTE). Pass `--symbols core7|forms-etfs|leaders|forms-all` or a comma-separated ticker list
+(default: Core 7). One run writes <store>/<New York day>/<HHMMSS>Z/ with coherent Yahoo CSVs and
 summary.json (measuring DTE_RANGE monthlies only so calibrate.py and golive stay unchanged), and
 when VERTEX_ORIGIN (or VERTEX_API_URL) and VERTEX_AGENT_API_KEY are set, overlays live IBKR
 quotes from optionsChain.chain (Yahoo fills every gap) and posts each (snapshotAt, underlying,
@@ -28,6 +29,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import importlib.util
 import ipaddress
 import json
 import math
@@ -39,7 +41,7 @@ import time as clock
 import urllib.error
 import urllib.parse
 import urllib.request
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
@@ -48,7 +50,19 @@ from zoneinfo import ZoneInfo
 
 SCHEMA = 2  # 2: implied volatility from the mids on the parity forward (1 used the Yahoo column)
 SYMBOLS = ("SPY", "QQQ", "DIA", "IWM", "GLD", "SLV", "USO")
+# Non-Core-7 ETFs of the options-forms study (services/research/strategies/qc_ports/forms.py PROXY_MODELS,
+# excluding KO and PEP which belong to SP100). Verified for parity in tests/test_option_chain.py.
+FORMS_ETFS = (
+    "EEM", "EFA", "XLE", "XLF", "XLK", "GDX",
+    "XLB", "XLI", "XLP", "XLU", "XLV", "XLY", "XLRE", "XLC",
+    "VNQ", "EWA", "EWC",
+    "TLT",
+    "IEF", "DBC", "FXE", "FXB", "FXA", "CORN",
+)
 PROBE = "SPY"
+ROOT = Path(__file__).resolve().parents[3]
+UNIVERSE_PATH = ROOT / "research" / "backtests" / "freestockalerts" / "universe.py"
+_SYMBOL_RE = re.compile(r"^[A-Z][A-Z0-9]{0,9}(?:[.-][A-Z0-9]{1,4})?$")
 DTE_RANGE = (30, 75)  # calibration and go-live monthly window (read by services/research/golive/generator.py)
 NEAR_DTE_RANGE = (21, 150)  # next two liquid monthly expiries for spread entry and management
 NEAR_MONTHLY_COUNT = 2
@@ -653,6 +667,43 @@ def write_summary(out: Path, summary: dict) -> None:
     partial.replace(out / "summary.json")
 
 
+def load_sp100() -> tuple[str, ...]:
+    """The S&P 100 leader list of the options-forms study (stdlib-only loader)."""
+    spec = importlib.util.spec_from_file_location("freestockalerts_universe", UNIVERSE_PATH)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"Cannot load universe from {UNIVERSE_PATH}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return tuple(module.SP100)
+
+
+def resolve_symbols(spec: str | None) -> tuple[str, ...]:
+    """Resolve a preset (`core7`, `forms-etfs`, `leaders`, `forms-all`) or comma-separated symbols."""
+    if spec is None or not spec.strip() or spec.strip().lower() == "core7":
+        return SYMBOLS
+    key = spec.strip().lower()
+    if key == "observed":
+        raise ValueError("'observed' is a calibrate.py preset, not a snapshot.py --symbols target")
+    if key == "forms-etfs":
+        return FORMS_ETFS
+    if key == "leaders":
+        return load_sp100()
+    if key == "forms-all":
+        return tuple(dict.fromkeys((*SYMBOLS, *FORMS_ETFS, *load_sp100())))
+    out: list[str] = []
+    seen: set[str] = set()
+    for raw in spec.split(","):
+        symbol = raw.strip().upper()
+        if not symbol or not _SYMBOL_RE.match(symbol):
+            raise ValueError(f"Invalid symbol in --symbols: {raw!r}")
+        if symbol not in seen:
+            seen.add(symbol)
+            out.append(symbol)
+    if not out:
+        raise ValueError("No symbols resolved from --symbols")
+    return tuple(out)
+
+
 def collect(
     ticker_for,
     now: datetime,
@@ -662,8 +713,12 @@ def collect(
     *,
     api_client: VertexOptionChainClient | None = None,
     use_ibkr: bool = True,
+    symbols: Sequence[str] = SYMBOLS,
 ) -> int:
     """One snapshot run. `ticker_for(symbol)` returns a yfinance-like ticker. Returns the exit code."""
+    target_symbols = tuple(symbols)
+    if not target_symbols:
+        raise ValueError("symbols must not be empty")
     today = now.astimezone(NEW_YORK).date()
     if not in_session(now):
         log(f"skipped: {now.astimezone(NEW_YORK):%a %H:%M} New York is outside {SESSION[0]:%H:%M} to {SESSION[1]:%H:%M} on a weekday")
@@ -698,7 +753,7 @@ def collect(
         "storedExpiries": {},
         "symbols": {},
     }
-    for symbol in SYMBOLS:
+    for symbol in target_symbols:
         items, chains = [], []
         try:
             ticker = probe if symbol == PROBE else ticker_for(symbol)
@@ -721,7 +776,9 @@ def collect(
             ]
             items = [item for item in measured if item is not None]
             symbol_errors: list[str] = []
-            if len(items) < len(cal_chains):
+            if not cal_chains:
+                symbol_errors.append("no DTE-range monthly chain stored")
+            elif len(items) < len(cal_chains):
                 symbol_errors.append(
                     f"{len(cal_chains) - len(items)} of {len(cal_chains)} expiries without usable quotes"
                 )
@@ -810,7 +867,7 @@ def csv_rows(path: Path) -> list:
         ]
 
 
-def remeasure(run: Path, log=print) -> int:
+def remeasure(run: Path, log=print, *, symbols: Sequence[str] | None = None) -> int:
     """Computes summary.json of a stored run again from its CSV files and the stored spot prices.
     Measures only DTE_RANGE monthly expiries for summary['symbols'] (calibrate.py compatibility)."""
     if not (run / "summary.json").is_file():
@@ -818,7 +875,14 @@ def remeasure(run: Path, log=print) -> int:
         return 1
     old = json.loads((run / "summary.json").read_text())
     today = date.fromisoformat(old.get("day") or run.parent.name)
-    spots = {symbol: items[0]["spot"] for symbol, items in old["symbols"].items() if items} | old.get("spots", {})
+    old_symbols = old.get("symbols")
+    if symbols is not None:
+        target_symbols = tuple(symbols)
+    elif isinstance(old_symbols, dict) and old_symbols:
+        target_symbols = tuple(old_symbols)
+    else:
+        target_symbols = SYMBOLS
+    spots = {symbol: items[0]["spot"] for symbol, items in (old_symbols or {}).items() if items} | old.get("spots", {})
     summary: dict[str, Any] = {
         **old,
         "schema": SCHEMA,
@@ -829,8 +893,13 @@ def remeasure(run: Path, log=print) -> int:
         "storedExpiries": {},
         "symbols": {},
     }
-    for symbol in SYMBOLS:
-        found = sorted(path.name.removeprefix(f"{symbol}-").removesuffix("-calls.csv") for path in run.glob(f"{symbol}-*-calls.csv"))
+    found_by_symbol: dict[str, list[str]] = {}
+    for csv_path in sorted(run.glob("*-*-calls.csv")):
+        match = _CSV_NAME_RE.match(csv_path.name)
+        if match is not None and match.group(3) == "calls":
+            found_by_symbol.setdefault(match.group(1), []).append(match.group(2))
+    for symbol in target_symbols:
+        found = sorted(found_by_symbol.get(symbol, ()))
         summary["storedExpiries"][symbol] = found
         expiries = monthly_expiries(found, today) if found else []
         items = []
@@ -953,12 +1022,21 @@ def main() -> int:
     parser.add_argument("--dry-run", action="store_true", help="with --backfill, validate stored runs without posting")
     parser.add_argument("--no-push", action="store_true", help="do not push snapshots to Vertex or call optionsChain.chain")
     parser.add_argument("--yahoo-only", action="store_true", help="skip optionsChain.chain IBKR overlay (still push if configured)")
+    parser.add_argument(
+        "--symbols",
+        default=None,
+        help="universe preset (core7, forms-etfs, leaders, forms-all) or comma-separated symbols (default: core7)",
+    )
     args = parser.parse_args()
     if args.remeasure is not None:
-        return remeasure(args.remeasure.expanduser())
+        return remeasure(
+            args.remeasure.expanduser(),
+            symbols=resolve_symbols(args.symbols) if args.symbols is not None else None,
+        )
     client = None if args.no_push else VertexOptionChainClient.from_env()
     if args.backfill:
         return backfill(args.store.expanduser(), client, dry_run=args.dry_run)
+    target_symbols = resolve_symbols(args.symbols)
     import yfinance as yf
 
     return collect(
@@ -968,8 +1046,8 @@ def main() -> int:
         f"Yahoo Finance via yfinance {yf.__version__}",
         api_client=client,
         use_ibkr=not args.yahoo_only,
+        symbols=target_symbols,
     )
-
 
 if __name__ == "__main__":
     sys.exit(main())

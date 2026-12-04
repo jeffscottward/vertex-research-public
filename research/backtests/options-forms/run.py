@@ -8,22 +8,27 @@ the app never reads it).
 Run (rig, in the venv with services/research/requirements-nautilus-linux-py312.lock):
   python research/backtests/options-forms/run.py --data <data dir> --capital <account value, rounded> \
       --out <report work dir>/results.json
-Diagnostics (not the study model): `--cost-scale 0` (commissions only) and `--chain <chain summary>` (the
-option model the allocation study measured for the Core 7 in a chain snapshot).
+Diagnostics / measured reruns: `--cost-scale 0` (commissions only), `--chain <path>` (repeatable;
+accepts calibrate.py JSON or snapshot summary.json and applies measured half-spreads and wing slopes
+to Core 7 and every matching non-Core-7 underlying) and `--require-measured` (refuse any traded
+symbol without measured quotes).
 
 Method: research/backtests/options-forms/README.md.
 """
 from __future__ import annotations
 
 import argparse
+import contextlib
 import csv
 import dataclasses
 import hashlib
 import json
+import math
 import sys
+from collections.abc import Iterator, Mapping, Sequence
 from pathlib import Path
 from statistics import mean, median, variance
-
+from typing import Any
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "services" / "research"))
 sys.path.insert(0, str(ROOT / "research" / "backtests" / "freestockalerts"))
@@ -120,6 +125,183 @@ def scale_spread_costs(scale: float) -> None:
         om.MIN_HALF_SPREAD = 0.0
 
 
+def _finite_number(value: Any, label: str, *, non_negative: bool = False) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+        raise ValueError(f"{label} must be a finite number")
+    if non_negative and value < 0:
+        raise ValueError(f"{label} must not be negative")
+    return float(value)
+
+
+def load_measured_quotes(paths: Sequence[Path]) -> dict[str, Any]:
+    """Load measured half-spreads and wing skew slopes from one or more calibrate.py reports or
+    snapshot.py / fetch_chain_snapshot.py summary.json files. Later files override earlier ones."""
+    if not paths:
+        raise ValueError("load_measured_quotes needs at least one path")
+    half_spread: dict[str, float] = {}
+    call_slope: dict[str, float] = {}
+    put_slope: dict[str, float] = {}
+    sources: list[dict[str, Any]] = []
+    for raw_path in paths:
+        path = Path(raw_path)
+        payload = json.loads(path.read_text())
+        if not isinstance(payload, Mapping):
+            raise ValueError(f"Unrecognized chain file format (expected JSON object): {path}")
+        loaded: list[str] = []
+        missing_in_file: list[str] = []
+        if isinstance(payload.get("proposed"), Mapping):
+            proposed = payload["proposed"]
+            hs_map = proposed.get("halfSpread")
+            cs_map = proposed.get("callSlope")
+            ps_map = proposed.get("putSlope")
+            if not all(isinstance(part, Mapping) for part in (hs_map, cs_map, ps_map)):
+                raise ValueError(f"Calibration file {path} is missing proposed halfSpread/callSlope/putSlope")
+            if set(hs_map) != set(cs_map) or set(hs_map) != set(ps_map):
+                raise ValueError(f"Calibration file {path} has mismatched symbol sets in proposed")
+            for symbol in sorted(hs_map):
+                half_spread[symbol] = _finite_number(hs_map[symbol], f"{symbol} halfSpread", non_negative=True)
+                call_slope[symbol] = _finite_number(cs_map[symbol], f"{symbol} callSlope")
+                put_slope[symbol] = _finite_number(ps_map[symbol], f"{symbol} putSlope")
+                loaded.append(symbol)
+            if not loaded:
+                raise ValueError(f"Calibration file {path} has no usable measured symbols")
+            sources.append({
+                "path": str(path), "kind": "calibration", "ready": payload.get("ready"),
+                "daysMin": payload.get("daysMin"), "minDays": payload.get("minDays"), "symbols": loaded,
+            })
+        elif isinstance(payload.get("symbols"), Mapping):
+            errors = payload.get("errors") if isinstance(payload.get("errors"), Mapping) else {}
+            sym_map = payload["symbols"]
+            extended = not set(sym_map).issubset(qi.CORE7)
+            for symbol, expiries in sym_map.items():
+                if not isinstance(expiries, list):
+                    raise ValueError(f"Snapshot file {path} has invalid expiries for {symbol}")
+                spreads = [
+                    _finite_number(value, f"{symbol} halfSpreadPct", non_negative=True)
+                    for item in expiries
+                    for value in item["halfSpreadPct"].values()
+                    if value is not None
+                ]
+                calls = [
+                    _finite_number(item["callSlope"], f"{symbol} callSlope")
+                    for item in expiries
+                    if item["callSlope"] is not None
+                ]
+                puts = [
+                    _finite_number(item["putSlope"], f"{symbol} putSlope")
+                    for item in expiries
+                    if item["putSlope"] is not None
+                ]
+                if not (spreads and calls and puts):
+                    if symbol in errors or extended:
+                        missing_in_file.append(symbol)
+                        continue
+                    raise ValueError(f"The chain snapshot has no usable quotes for {symbol}")
+                half_spread[symbol] = sum(spreads) / len(spreads) / 100
+                call_slope[symbol] = sum(calls) / len(calls)
+                put_slope[symbol] = sum(puts) / len(puts)
+                loaded.append(symbol)
+            if not loaded:
+                raise ValueError(f"Snapshot file {path} has no usable measured symbols")
+            sources.append({
+                "path": str(path), "kind": "snapshot", "fetchedAt": payload.get("fetchedAt"),
+                "source": payload.get("source"), "day": payload.get("day"),
+                "symbols": sorted(loaded), "missingInFile": sorted(missing_in_file),
+            })
+        else:
+            raise ValueError(f"Unrecognized chain file format: {path}")
+    return {"sources": sources, "halfSpread": half_spread, "callSlope": call_slope, "putSlope": put_slope}
+
+
+@contextlib.contextmanager
+def applied_core7_model(measured: Mapping[str, Any] | None, cost_scale: float) -> Iterator[dict[str, Any] | None]:
+    """Temporarily apply measured Core 7 half-spreads/wing slopes and `cost_scale` to options.py."""
+    saved_spreads = dict(om.HALF_SPREAD_PCT)
+    saved_skew = dict(om.SKEW)
+    saved_min_spread = om.MIN_HALF_SPREAD
+    core7_summary: dict[str, Any] | None = None
+    try:
+        if measured is not None:
+            core7_syms = [symbol for symbol in qi.CORE7 if symbol in measured["halfSpread"]]
+            for symbol in core7_syms:
+                om.HALF_SPREAD_PCT[symbol] = measured["halfSpread"][symbol]
+                om.SKEW[symbol] = om.WingSlope(measured["putSlope"][symbol], measured["callSlope"][symbol])
+            if core7_syms:
+                core7_set = set(core7_syms)
+                core7_sources = [src for src in measured["sources"] if set(src.get("symbols", ())) & core7_set]
+                last_src = core7_sources[-1] if core7_sources else {}
+                core7_summary = {
+                    "fetchedAt": last_src.get("fetchedAt") if len(core7_sources) == 1 else None,
+                    "source": last_src.get("source") or last_src.get("kind") if len(core7_sources) == 1 else "multiple",
+                    "sources": core7_sources,
+                    "halfSpread": {symbol: measured["halfSpread"][symbol] for symbol in core7_syms},
+                    "callSlope": {symbol: measured["callSlope"][symbol] for symbol in core7_syms},
+                    "putSlope": {symbol: measured["putSlope"][symbol] for symbol in core7_syms},
+                }
+        if cost_scale != 1.0:
+            scale_spread_costs(cost_scale)
+        yield core7_summary
+    finally:
+        om.HALF_SPREAD_PCT.clear()
+        om.HALF_SPREAD_PCT.update(saved_spreads)
+        om.SKEW.clear()
+        om.SKEW.update(saved_skew)
+        om.MIN_HALF_SPREAD = saved_min_spread
+
+
+def build_proxy_models(
+    extra_symbols: Sequence[str],
+    stocks: Mapping[str, Any],
+    cost_scale: float,
+    measured: Mapping[str, Any] | None = None,
+) -> tuple[dict[str, fm.ProxyModel], list[str], list[str]]:
+    """Build ProxyModel entries for non-Core-7 symbols, substituting measured quotes when present."""
+    defaults = {**dict.fromkeys(stocks, fm.LIQUID_EQUITY), **fm.PROXY_MODELS}
+    models: dict[str, fm.ProxyModel] = {}
+    measured_syms: list[str] = []
+    assumed_syms: list[str] = []
+    measured_hs = measured["halfSpread"] if measured is not None else {}
+    for symbol in extra_symbols:
+        if symbol in measured_hs:
+            models[symbol] = fm.ProxyModel(
+                measured_hs[symbol] * cost_scale,
+                measured["putSlope"][symbol],
+                call_skew=measured["callSlope"][symbol],
+            )
+            measured_syms.append(symbol)
+        else:
+            base_model = defaults[symbol]
+            models[symbol] = dataclasses.replace(base_model, half_spread_pct=base_model.half_spread_pct * cost_scale)
+            assumed_syms.append(symbol)
+    return models, sorted(measured_syms), sorted(assumed_syms)
+
+
+def quote_source(symbols: Sequence[str], measured_symbols: set[str]) -> str:
+    """Classify a form's quote provenance: `measured`, `mixed`, or `assumed`."""
+    covered = sum(1 for symbol in symbols if symbol in measured_symbols)
+    if covered == 0:
+        return "assumed"
+    return "measured" if covered == len(symbols) else "mixed"
+
+
+def size_skips_by_symbol(priced: Sequence[Any], result: Any) -> dict[str, dict[str, int | float]]:
+    """Per-symbol priced, booked and size-skipped counts and skip rate for one form run."""
+    counts: dict[str, dict[str, int]] = {}
+    for trade in priced:
+        counts.setdefault(trade.symbol, {"priced": 0, "booked": 0, "skipped": 0})["priced"] += 1
+    for trade in result.trades:
+        counts.setdefault(trade["symbol"], {"priced": 0, "booked": 0, "skipped": 0})["booked"] += 1
+    for skip in result.skipped:
+        counts.setdefault(skip["symbol"], {"priced": 0, "booked": 0, "skipped": 0})["skipped"] += 1
+    return {
+        symbol: {
+            **entry,
+            "skipRate": entry["skipped"] / entry["priced"] if entry["priced"] else 0.0,
+        }
+        for symbol, entry in sorted(counts.items())
+    }
+
+
 def first_iv_day(market, blocks) -> str:
     """The first date the book can price `blocks` on (forms.first_priced: the IV index, and the IV term for a
     calendar), a date after every bar when there is none."""
@@ -141,31 +323,56 @@ def signed(value) -> str:
 
 
 def markdown(rows: list[dict]) -> str:
-    lines = [("| Form | Universe | Sharpe | Out-of-sample | Deflated Sharpe | MC P(profit) | Max drawdown | CAGR | Trades "
-              "| Baseline Sharpe | Gate checks failed | Lower bar |"),
-             "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |"]
+    lines = [("| Form | Universe | Quotes | Sharpe | Out-of-sample | Deflated Sharpe | MC P(profit) | Max drawdown | CAGR "
+              "| Trades | Skip % | Baseline Sharpe | Gate checks failed | Lower bar |"),
+             "| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |"]
+
     def rank(row: dict) -> float:
         value = (row["stats"] or {}).get("sharpe")
         return -9.0 if value is None else value
 
-    for row in sorted(rows, key=rank, reverse=True):
+    ordered = sorted(rows, key=rank, reverse=True)
+    for row in ordered:
         stats = row["stats"]
         name = f"`{row['key']}`" + (f" (= `{row['duplicateOf']}`)" if row["duplicateOf"] else "")
         where = f"{len(row['symbols'])} symbols, {row['iv']} IV"
+        quotes = row.get("quoteSource", "assumed")
+        skip_pct = f"{row.get('sizeSkipRate', 0.0) * 100:.1f}%"
         if stats is None or stats["sharpe"] is None:
-            lines.append(f"| {name} | {where} | no trade | | | | | | 0 | | | |")
+            lines.append(f"| {name} | {where} | {quotes} | no trade | | | | | | 0 | {skip_pct} | | | |")
             continue
         carlo = stats["monteCarlo"] or {}
         failed = sum(1 for check in row["checks"] if not check["pass"])
         baseline = "none" if row["baselineSharpe"] is None else signed(row["baselineSharpe"])
         lines.append(
-            f"| {name} | {where} | {signed(stats['sharpe'])} | {signed(stats['oosSharpe'])} "
+            f"| {name} | {where} | {quotes} | {signed(stats['sharpe'])} | {signed(stats['oosSharpe'])} "
             f"| {signed(stats['deflatedSharpe']).lstrip('+')} "
             f"| {percent(carlo.get('probabilityOfProfit'), 0).lstrip('+')} | {percent(stats['maxDrawdown'])} "
-            f"| {percent(stats['cagr'])} | {stats['trades']} | {baseline} | {failed} of {len(row['checks'])} "
+            f"| {percent(stats['cagr'])} | {stats['trades']} | {skip_pct} | {baseline} | {failed} of {len(row['checks'])} "
             f"| {'pass' if row['passesLowerBar'] else 'fail'} |")
+    skipped_forms = [row for row in ordered if row.get("sizeSkips", 0) > 0 and row.get("skipsBySymbol")]
+    if skipped_forms:
+        lines.append("")
+        lines.append("## Size skips by symbol")
+        for row in skipped_forms:
+            lines.append("")
+            lines.append(
+                f"### `{row['key']}` ({row['sizeSkips']} of {row['pricedTrades']} priced skipped, "
+                f"{row['sizeSkipRate'] * 100:.1f}%)"
+            )
+            lines.append("")
+            lines.append("| Symbol | Priced | Booked | Skipped | Skip % |")
+            lines.append("| --- | ---: | ---: | ---: | ---: |")
+            by_sym = [
+                (sym, info)
+                for sym, info in row["skipsBySymbol"].items()
+                if info["skipped"] > 0
+            ]
+            for sym, info in sorted(by_sym, key=lambda item: (-item[1]["skipRate"], -item[1]["skipped"], item[0])):
+                lines.append(
+                    f"| {sym} | {info['priced']} | {info['booked']} | {info['skipped']} | {info['skipRate'] * 100:.1f}% |"
+                )
     return "\n".join(lines) + "\n"
-
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
@@ -175,17 +382,18 @@ def main() -> None:
     parser.add_argument("--library", type=Path, default=ROOT / "research/backtests/quantjourney/library.json")
     parser.add_argument("--cost-scale", type=float, default=1.0,
                         help="diagnostic: multiply every half spread (1 = the study model, 0 = commissions only)")
-    parser.add_argument("--chain", type=Path, default=None,
-                        help="diagnostic: the chain snapshot summary of the allocation study; the Core 7 then use "
-                             "its measured half spreads and skew, the other underlyings keep their class model")
+    parser.add_argument("--chain", type=Path, action="append", default=None,
+                        help="measured option-chain calibration JSON (calibrate.py) or snapshot summary.json; "
+                             "repeatable (later files override earlier ones), applied to Core 7 and proxy symbols")
+    parser.add_argument("--require-measured", action="store_true",
+                        help="fail before running if any traded symbol lacks measured quotes from --chain")
     parser.add_argument("--only", default=None, help="comma-separated form keys (a partial run; trial counts differ)")
     args = parser.parse_args()
     log = lambda text: print(text, file=sys.stderr, flush=True)  # noqa: E731
-    if args.chain is not None:
-        sensitivity.apply_model(sensitivity.SCENARIOS["calibrated"], str(args.chain))
-    if args.cost_scale != 1.0:
-        scale_spread_costs(args.cost_scale)
-
+    _finite_number(args.cost_scale, "--cost-scale", non_negative=True)
+    if args.require_measured and not args.chain:
+        raise SystemExit("--require-measured needs at least one --chain file")
+    measured = load_measured_quotes(args.chain) if args.chain else None
     data = study.load_study_data(args.data)
     dataset = data.dataset
     stocks = load_extra(args.data, universe.SP100, required=False, log=log)
@@ -218,44 +426,56 @@ def main() -> None:
     extra, factors, events = {}, {}, {}
     for symbol, bars in loaded.items():
         extra[symbol], factors[symbol], events[symbol] = fm.raw_priced(bars, load_splits(args.data, symbol))
-    models = {**dict.fromkeys(stocks, fm.LIQUID_EQUITY), **fm.PROXY_MODELS}
-    models = {symbol: dataclasses.replace(models[symbol], half_spread_pct=models[symbol].half_spread_pct * args.cost_scale)
-              for symbol in extra}
+    models, measured_extra, assumed_extra = build_proxy_models(
+        tuple(extra), stocks, args.cost_scale, measured=measured,
+    )
+    measured_traded = sorted(symbol for symbol in traded if measured is not None and symbol in measured["halfSpread"])
+    assumed_traded = sorted(symbol for symbol in traded if symbol not in set(measured_traded))
+    if args.require_measured:
+        # prior_trials() prices the Core 7 allocation-study trials too, so Core 7 must be measured as well.
+        missing_measured = sorted(
+            symbol for symbol in (traded | set(qi.CORE7))
+            if measured is None or symbol not in measured["halfSpread"]
+        )
+        if missing_measured:
+            raise SystemExit(
+                f"Missing measured quotes for {len(missing_measured)} symbol(s): {', '.join(missing_measured)}"
+            )
     yields = {symbol: fm.dividend_yield(bars) for symbol, bars in extra.items()}
     reference = dataset.bars[pf.CALENDAR_SYMBOL]
-
-    trials = prior_trials(data, args.capital, args.library, log)
     done: dict[str, dict] = {}
-    with fm.proxy_symbols(models, yields):
-        markets = {symbol: pf.market_of(dataset, symbol) for symbol in qi.CORE7}
-        for symbol, bars in extra.items():
-            index = fm.proxy_iv_index(bars, reference, dataset.series["VIX"])
-            markets[symbol] = fm.proxy_market(bars, index, dataset.series["IRX"])
-        bars_of = {**{symbol: dataset.bars[symbol] for symbol in qi.CORE7}, **extra}
-        for form in forms:
-            inputs = fm.Inputs({symbol: bars_of[symbol] for symbol in form.symbols},
-                               {symbol: markets[symbol].iv_index for symbol in form.symbols})
-            book = fm.form_book(form, inputs, markets, start=START, factors=factors)
-            blocks = [block for side in form.structures.values() for block in side]
-            first = min(first_iv_day(markets[symbol], blocks) for symbol in form.symbols)
-            dates = [day for day in dataset.calendar if day >= max(first, START)]
-            run = {"priced": book.trades, "refused": book.refused, "result": None, "gap": None, "dates": dates,
-                   "alwaysOn": fm.is_always_on(fm.stance_of(form, inputs), form.symbols), "phases": None}
-            done[form.key] = run
-            if not book.trades:
-                log(f"form {form.key}: no trade")
-                continue
-            run["result"], run["gap"], run["engine"] = base.nautilus_run(book.trades, args.capital, dates)
-            trials[f"form:{form.key}"] = study.daily_sharpe(run["result"])
-            if form.rule is fm.always_on:
-                # The same basket started later: the baseline Sharpe of check G7 is the mean over the phases.
-                run["phases"] = [al.sharpe(al.daily_returns(run["result"].equity))]
-                for delay in BASELINE_DELAYS[1:]:
-                    later = fm.form_trades(dataclasses.replace(form, rule=fm.always_on_after(delay)), inputs, markets,
-                                           start=START, factors=factors)
-                    shifted = run_ledger(later, args.capital, dates=dates)
-                    run["phases"].append(al.sharpe(al.daily_returns(shifted.equity)))
-            log(f"form {form.key} trades {len(run['result'].trades)} gap {run['gap']:.2g}")
+    with applied_core7_model(measured, args.cost_scale) as measured_core7:
+        trials = prior_trials(data, args.capital, args.library, log)
+        with fm.proxy_symbols(models, yields):
+            markets = {symbol: pf.market_of(dataset, symbol) for symbol in qi.CORE7}
+            for symbol, bars in extra.items():
+                index = fm.proxy_iv_index(bars, reference, dataset.series["VIX"])
+                markets[symbol] = fm.proxy_market(bars, index, dataset.series["IRX"])
+            bars_of = {**{symbol: dataset.bars[symbol] for symbol in qi.CORE7}, **extra}
+            for form in forms:
+                inputs = fm.Inputs({symbol: bars_of[symbol] for symbol in form.symbols},
+                                   {symbol: markets[symbol].iv_index for symbol in form.symbols})
+                book = fm.form_book(form, inputs, markets, start=START, factors=factors)
+                blocks = [block for side in form.structures.values() for block in side]
+                first = min(first_iv_day(markets[symbol], blocks) for symbol in form.symbols)
+                dates = [day for day in dataset.calendar if day >= max(first, START)]
+                run = {"priced": book.trades, "refused": book.refused, "result": None, "gap": None, "dates": dates,
+                       "alwaysOn": fm.is_always_on(fm.stance_of(form, inputs), form.symbols), "phases": None}
+                done[form.key] = run
+                if not book.trades:
+                    log(f"form {form.key}: no trade")
+                    continue
+                run["result"], run["gap"], run["engine"] = base.nautilus_run(book.trades, args.capital, dates)
+                trials[f"form:{form.key}"] = study.daily_sharpe(run["result"])
+                if form.rule is fm.always_on:
+                    # The same basket started later: the baseline Sharpe of check G7 is the mean over the phases.
+                    run["phases"] = [al.sharpe(al.daily_returns(run["result"].equity))]
+                    for delay in BASELINE_DELAYS[1:]:
+                        later = fm.form_trades(dataclasses.replace(form, rule=fm.always_on_after(delay)), inputs, markets,
+                                               start=START, factors=factors)
+                        shifted = run_ledger(later, args.capital, dates=dates)
+                        run["phases"].append(al.sharpe(al.daily_returns(shifted.equity)))
+                log(f"form {form.key} trades {len(run['result'].trades)} skips {len(run['result'].skipped)} gap {run['gap']:.2g}")
 
     traded_runs = [run for run in done.values() if run["result"] is not None]
     if not traded_runs:
@@ -263,13 +483,20 @@ def main() -> None:
     n_trials = len(trials)
     trial_variance = variance(trials.values())
     baseline_sharpe = {key: mean(run["phases"]) for key, run in done.items() if run["phases"]}
+    measured_set = set(measured_traded)
     rows, seen = [], {}
     for form in forms:
         run = done[form.key]
         proxies = sorted(symbol for symbol in form.symbols if symbol in extra)
+        form_measured = sorted(symbol for symbol in form.symbols if symbol in measured_set)
+        form_assumed = sorted(symbol for symbol in form.symbols if symbol not in measured_set)
+        priced_count = len(run["priced"])
         row = {"key": form.key, "slug": form.slug, "name": form.name, "sleeve": form.sleeve, "symbols": list(form.symbols),
                "keeps": form.keeps, "baselineKey": form.baseline, "proxySymbols": proxies,
                "iv": "index" if not proxies else ("proxy" if len(proxies) == len(form.symbols) else "index and proxy"),
+               "quoteSource": quote_source(form.symbols, measured_set),
+               "measuredSymbols": form_measured, "assumedSymbols": form_assumed,
+               "pricedTrades": priced_count, "sizeSkips": 0, "sizeSkipRate": 0.0, "skipsBySymbol": {},
                "start": run["dates"][0] if run["dates"] else None, "nautilusGap": run["gap"], "stats": None, "checks": [],
                "baselineSharpe": None, "baselinePhaseSharpes": run["phases"], "passesGate": False, "passesLowerBar": False,
                "duplicateOf": None, "refusedBars": run["refused"]}
@@ -281,19 +508,40 @@ def main() -> None:
             checks = al.gate_checks(stats, baseline)
             mark = (run["dates"][0], tuple(run["result"].equity))
             copy_of = seen.get(mark) or (form.baseline if run["alwaysOn"] and form.baseline else None)
-            row.update(stats=stats, checks=checks, baselineSharpe=baseline, duplicateOf=copy_of,
-                       passesGate=all(check["pass"] for check in checks), passesLowerBar=lower_bar(stats))
+            skip_count = len(run["result"].skipped)
+            row.update(
+                stats=stats, checks=checks, baselineSharpe=baseline, duplicateOf=copy_of,
+                passesGate=all(check["pass"] for check in checks), passesLowerBar=lower_bar(stats),
+                sizeSkips=skip_count,
+                sizeSkipRate=skip_count / priced_count if priced_count else 0.0,
+                skipsBySymbol=size_skips_by_symbol(run["priced"], run["result"]),
+            )
             seen.setdefault(mark, form.key)
         rows.append(row)
 
     strategies = [row for row in rows if not row["key"].startswith("base/")]
     sums = args.data / FORMS_SUMS
+    measured_extra_set = set(measured_extra)
+    measured_quotes_doc = (
+        None
+        if measured is None
+        else {
+            "sources": measured["sources"],
+            "requireMeasured": bool(args.require_measured),
+            "measuredSymbols": measured_traded,
+            "assumedSymbols": assumed_traded,
+            "halfSpread": {symbol: measured["halfSpread"][symbol] for symbol in measured_traded},
+            "callSlope": {symbol: measured["callSlope"][symbol] for symbol in measured_traded},
+            "putSlope": {symbol: measured["putSlope"][symbol] for symbol in measured_traded},
+        }
+    )
     document = {
         "generatedFor": dataset.calendar[-1], "engine": traded_runs[0]["engine"],
         "nautilusTrader": study.provenance("", data, True, "")["engine"], "dataSha256": data.manifest,
         "formsDataSha256": hashlib.sha256(sums.read_bytes()).hexdigest() if sums.exists() else None,
         "gate": al.GATE, "lowerBar": funded_pie.LOWER_BAR, "start": START, "costScale": args.cost_scale,
-        "measuredCore7": sensitivity.measured_model(str(args.chain)) if args.chain is not None else None,
+        "measuredCore7": measured_core7,
+        "measuredQuotes": measured_quotes_doc,
         "baselineDelays": list(BASELINE_DELAYS),
         # `only`: the forms of an --only run (null: the whole study). run_intraday.py takes no such run as --prior.
         "only": sorted(args.only.split(",")) if args.only else None,
@@ -303,7 +551,9 @@ def main() -> None:
                    "dailySharpes": dict(sorted(trials.items()))},
         "proxy": {"window": fm.RV_WINDOW, "premium": fm.RV_PREMIUM, "ratioRange": fm.RATIO_RANGE,
                   "atmFactor": fm.PROXY_ATM_FACTOR, "check": proxy_check(dataset),
+                  "measuredSymbols": measured_extra, "assumedSymbols": assumed_extra,
                   "models": {symbol: {"halfSpreadPct": model.half_spread_pct, "skew": model.skew,
+                                      "callSkew": model.call_skew, "measured": symbol in measured_extra_set,
                                       "dividendYield": yields[symbol]} for symbol, model in sorted(models.items())}},
         "splitSymbols": sorted(symbol for symbol, values in factors.items() if values and values[0] != 1.0),
         "distributions": {symbol: found for symbol, found in sorted(events.items()) if found},
