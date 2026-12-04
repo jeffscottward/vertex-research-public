@@ -184,7 +184,7 @@ export const ChartToolbar = ({
             return (
               <label
                 className={cn(
-                  "inline-flex h-6 cursor-pointer select-none items-center gap-1 rounded-sm px-1.5 font-medium text-xs transition-colors focus-within:outline-2 focus-within:outline-foreground focus-within:outline-offset-1 sm:px-2",
+                  "relative inline-flex h-6 cursor-pointer select-none items-center gap-1 rounded-sm px-1.5 font-medium text-xs transition-colors focus-within:outline-2 focus-within:outline-foreground focus-within:outline-offset-1 sm:px-2",
                   active
                     ? "bg-background text-foreground shadow-xs ring-1 ring-border-strong"
                     : "text-muted-foreground hover:text-foreground"
@@ -195,7 +195,7 @@ export const ChartToolbar = ({
                 title={meta.description}
               >
                 <input
-                  aria-label={`${meta.label} (${meta.axisTag})`}
+                  aria-label={`${meta.shortLabel} — ${meta.label} (${meta.axisTag})`}
                   checked={active}
                   className="sr-only"
                   onChange={() =>

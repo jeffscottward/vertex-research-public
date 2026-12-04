@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import {
   DEFAULT_ORDERFLOW_PROFILES,
@@ -30,30 +30,33 @@ const readStored = (
   }
 };
 
-/** Per-ticker Volume / Delta / TPO overlay toggle state persisted in localStorage. */
+/**
+ * Per-ticker Volume / Delta / TPO overlay toggle state persisted in localStorage.
+ * Initializes with SSR-safe defaults and hydrates from storage in an effect so
+ * server-rendered markup and initial client hydration always match.
+ */
 export const useOrderflowProfiles = (
   symbol: string,
-  storage: ProfileStorage | null = defaultStorage()
+  storage?: ProfileStorage | null
 ): readonly [
   OrderflowProfilesSelection,
   (next: OrderflowProfilesSelection) => void,
 ] => {
   const key = orderflowProfilesStorageKey(symbol);
   const [profiles, setProfilesState] = useState<OrderflowProfilesSelection>(
-    () => readStored(storage, key)
+    DEFAULT_ORDERFLOW_PROFILES
   );
-  const keyRef = useRef(key);
   useEffect(() => {
-    if (keyRef.current === key) return;
-    keyRef.current = key;
-    setProfilesState(readStored(storage, key));
+    const resolved = storage === undefined ? defaultStorage() : storage;
+    setProfilesState(readStored(resolved, key));
   }, [key, storage]);
 
   const setProfiles = useCallback(
     (next: OrderflowProfilesSelection) => {
       setProfilesState(next);
+      const resolved = storage === undefined ? defaultStorage() : storage;
       try {
-        storage?.setItem(key, JSON.stringify(next));
+        resolved?.setItem(key, JSON.stringify(next));
       } catch {
         // Storage unavailable or full: keep the in-memory toggle state.
       }

@@ -530,4 +530,142 @@ describe("validation, equality, object labels, and figure generation", () => {
       ).toEqual([]);
     }
   });
+
+  it("guards against arrays in stored JSON, NaN/inverted bars, NaN bins, and single-candle false positives", () => {
+    // Stored JSON array falls back to defaults instead of being coerced.
+    expect(parseOrderflowProfiles("[true, false, true]")).toEqual(
+      DEFAULT_ORDERFLOW_PROFILES
+    );
+
+    // Non-finite close/open, inverted low > high, and non-finite requestedBins never poison bins.
+    const dirtyCandles = [
+      makeCandle(0, 100, 105, 95, Number.NaN, 1000),
+      makeCandle(1, Number.NaN, 100, 100, 100, 500),
+      makeCandle(2, 100, 90, 110, 95, 800), // inverted: low > high -> skipped
+      makeCandle(3, 100, 104, 98, 103, 1200),
+    ];
+    const dirtyModel = computeOrderflowProfiles(
+      dirtyCandles,
+      DEFAULT_ORDERFLOW_PROFILES,
+      Number.NaN
+    );
+    expect(dirtyModel).not.toBeNull();
+    expect(
+      dirtyModel !== null &&
+        validOrderflowProfilesOverlay({
+          model: dirtyModel,
+          selection: DEFAULT_ORDERFLOW_PROFILES,
+        })
+    ).toBe(true);
+
+    // Single non-flat candle (Bar Replay step 1): no false single prints, delta outliers, or confluence.
+    const oneBar = computeOrderflowProfiles(
+      [makeCandle(0, 100, 112, 100, 111, 5000)],
+      DEFAULT_ORDERFLOW_PROFILES
+    );
+    expect(oneBar).not.toBeNull();
+    expect(oneBar?.singlePrintCount).toBe(0);
+    expect(oneBar?.bins.some((b) => b.isSinglePrint)).toBe(false);
+    expect(oneBar?.bins.some((b) => b.isDeltaOutlier)).toBe(false);
+    expect(oneBar?.confluencePrices).toHaveLength(0);
+  });
+
+  it("detects interior bin mutations in sameOrderflowProfilesOverlay and labels 2-way vs 3-way confluence accurately", () => {
+    const model = computeOrderflowProfiles(
+      structuredCandles(),
+      DEFAULT_ORDERFLOW_PROFILES,
+      20
+    );
+    expect(model).not.toBeNull();
+    if (model === null) return;
+    const base = { model, selection: DEFAULT_ORDERFLOW_PROFILES };
+    // Mutate an interior bin volume/delta while keeping poc/vah/val/maxes identical.
+    const mutatedBins = model.bins.map((bin, idx) =>
+      idx === 1 ? { ...bin, delta: bin.delta + 1, volume: bin.volume + 1 } : bin
+    );
+    expect(
+      sameOrderflowProfilesOverlay(base, {
+        model: { ...model, bins: mutatedBins },
+        selection: DEFAULT_ORDERFLOW_PROFILES,
+      })
+    ).toBe(false);
+
+    // Verify accurate 2-way confluence labels (LVN·Δ and Δ·TPO) and overlapping VAH/VAL suppression.
+    const syntheticBins = [
+      {
+        buyVolume: 90,
+        delta: 80,
+        inTpoValueArea: true,
+        inValueArea: true,
+        isConfluence: true,
+        isDeltaOutlier: true,
+        isHvn: false,
+        isLvn: true,
+        isPoc: false,
+        isSinglePrint: false,
+        isTpoPoc: false,
+        price: 100,
+        sellVolume: 10,
+        tpoCount: 3,
+        volume: 100,
+      },
+      {
+        buyVolume: 10,
+        delta: -80,
+        inTpoValueArea: true,
+        inValueArea: true,
+        isConfluence: true,
+        isDeltaOutlier: true,
+        isHvn: false,
+        isLvn: false,
+        isPoc: true,
+        isSinglePrint: true,
+        isTpoPoc: true,
+        price: 101,
+        sellVolume: 90,
+        tpoCount: 1,
+        volume: 100,
+      },
+    ];
+    const syntheticData = orderflowProfilesOverlayData(
+      {
+        model: {
+          bins: syntheticBins,
+          confluencePrices: [100, 101],
+          hasVolume: true,
+          maxAbsDelta: 80,
+          maxTpoCount: 3,
+          maxVolume: 100,
+          poc: 101,
+          priceStep: 1,
+          singlePrintCount: 1,
+          tpoPoc: 101,
+          tpoVah: 101,
+          tpoVal: 100,
+          vah: 101,
+          val: 100,
+        },
+        selection: DEFAULT_ORDERFLOW_PROFILES,
+      },
+      PALETTE,
+      2
+    );
+    // Place the two bins 6px apart so VAL (y=126) is within 12px of POC (y=120) and suppressed.
+    const figs = orderflowProfilesFigures(
+      [
+        { x: 100, y: 126 },
+        { x: 100, y: 120 },
+      ],
+      syntheticData,
+      { height: 400, width: 900 }
+    );
+    const texts = figs
+      .filter((f) => f.type === "text")
+      .map((f) => String(f.attrs["text"]));
+    expect(texts).toContain("LVN·Δ 100.00");
+    expect(texts).toContain("Δ·TPO 101.00");
+    expect(texts).toContain("POC 101.00");
+    expect(texts).not.toContain("VAH");
+    expect(texts).not.toContain("VAL");
+  });
 });

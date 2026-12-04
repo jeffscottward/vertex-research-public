@@ -207,8 +207,18 @@ describe("ChartToolbar", () => {
       '[data-profile-toggle="tpoProfile"]'
     );
     expect(vp?.dataset["profileActive"]).toBe("true");
+    expect(vp?.className).toContain("relative");
+    expect(vp?.querySelector("input")?.getAttribute("aria-label")).toBe(
+      "VP — Volume Profile (WHERE)"
+    );
     expect(delta?.dataset["profileActive"]).toBe("false");
+    expect(delta?.querySelector("input")?.getAttribute("aria-label")).toBe(
+      "Delta — Delta Profile (WHO)"
+    );
     expect(tpo?.dataset["profileActive"]).toBe("true");
+    expect(tpo?.querySelector("input")?.getAttribute("aria-label")).toBe(
+      "TPO — TPO Profile (HOW LONG)"
+    );
 
     await act(async () => delta?.querySelector("input")?.click());
     expect(handlers.onProfiles).toHaveBeenCalledWith({

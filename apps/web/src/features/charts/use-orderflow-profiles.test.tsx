@@ -136,4 +136,54 @@ describe("useOrderflowProfiles", () => {
       if (desc) Object.defineProperty(window, "localStorage", desc);
     }
   });
+
+  it("starts SSR-safe with defaults and hydrates saved toggles after mount and on storage swap", async () => {
+    const key = orderflowProfilesStorageKey("MSFT");
+    const saved: OrderflowProfilesSelection = {
+      deltaProfile: false,
+      tpoProfile: false,
+      volumeProfile: true,
+    };
+    const storeA = {
+      getItem: vi.fn((k: string) => (k === key ? JSON.stringify(saved) : null)),
+      setItem: vi.fn(),
+    };
+    const storeB = {
+      getItem: vi.fn(() =>
+        JSON.stringify({
+          deltaProfile: true,
+          tpoProfile: false,
+          volumeProfile: false,
+        })
+      ),
+      setItem: vi.fn(),
+    };
+
+    const renders: OrderflowProfilesSelection[] = [];
+    const Probe = ({
+      storage,
+    }: {
+      storage: Pick<Storage, "getItem" | "setItem">;
+    }) => {
+      const [profiles] = useOrderflowProfiles("MSFT", storage);
+      renders.push(profiles);
+      return null;
+    };
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    roots.push(root);
+    await act(async () => root.render(<Probe storage={storeA} />));
+    // First render uses SSR-safe defaults before hydrating from storage in useEffect.
+    expect(renders[0]).toEqual(DEFAULT_ORDERFLOW_PROFILES);
+    expect(renders.at(-1)).toEqual(saved);
+
+    // Swapping the storage object re-reads immediately for the same symbol.
+    await act(async () => root.render(<Probe storage={storeB} />));
+    expect(renders.at(-1)).toEqual({
+      deltaProfile: true,
+      tpoProfile: false,
+      volumeProfile: false,
+    });
+  });
 });

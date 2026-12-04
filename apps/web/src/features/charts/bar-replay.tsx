@@ -10,8 +10,8 @@ import {
 } from "@darkfactory/api";
 import { type Dispatch, useEffect, useId, useMemo, useReducer } from "react";
 
+import { CHART_FIELD } from "./chart-ui.ts";
 import type { ChartMarker, DisplayCandle } from "./types.ts";
-
 // Bar-by-bar replay for the charts page: hides bars after the cursor and reveals them one by one.
 // One tick per second at 1x; speed multiplies the rate.
 const BASE_TICK_MS = 1000;
@@ -130,7 +130,7 @@ export const BarReplayControls = ({
         Replay position
       </label>
       <input
-        className="h-7 min-w-36 flex-1"
+        className="h-7 min-w-36 flex-1 focus-visible:outline-2 focus-visible:outline-foreground focus-visible:outline-offset-1"
         id={sliderId}
         max={state.total - 1}
         min={0}
@@ -143,7 +143,7 @@ export const BarReplayControls = ({
       <label className="flex items-center gap-1.5 text-xs" htmlFor={speedId}>
         Speed
         <select
-          className="h-7 rounded-md border border-border bg-background px-1.5 text-xs"
+          className={CHART_FIELD}
           id={speedId}
           onChange={(event) =>
             dispatch({

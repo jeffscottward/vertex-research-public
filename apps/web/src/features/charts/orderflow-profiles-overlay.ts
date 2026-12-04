@@ -29,7 +29,6 @@ import type {
 } from "./types.ts";
 
 export type {
-  OrderflowProfileBin,
   OrderflowProfileKey,
   OrderflowProfilesModel,
   OrderflowProfilesOverlay,
@@ -49,7 +48,7 @@ export const DEFAULT_ORDERFLOW_PROFILES: OrderflowProfilesSelection =
     volumeProfile: true,
   });
 
-export type OrderflowProfileMeta = Readonly<{
+type OrderflowProfileMeta = Readonly<{
   key: OrderflowProfileKey;
   shortLabel: string;
   label: string;
@@ -93,14 +92,14 @@ const VALUE_AREA_SHARE = 0.7;
 const MAX_CONFLUENCE_LEVELS = 2;
 const STORAGE_PREFIX = "vx.chart.orderflow-profiles.v1:";
 
-export type OrderflowProfileFigure = Readonly<{
+type OrderflowProfileFigure = Readonly<{
   type: "polygon" | "line" | "text";
   attrs: Record<string, unknown>;
   styles: Record<string, unknown>;
   ignoreEvent: true;
 }>;
 
-export type OrderflowProfilesOverlayData = Readonly<{
+type OrderflowProfilesOverlayData = Readonly<{
   background: string;
   bins: readonly OrderflowProfileBin[];
   bullColor: string;
@@ -145,6 +144,15 @@ export const toggleOrderflowProfile = (
 export const orderflowProfilesStorageKey = (symbol: string): string =>
   `${STORAGE_PREFIX}${symbol.trim().toUpperCase() || "DEFAULT"}`;
 
+const readBooleanField = (
+  source: object,
+  key: OrderflowProfileKey,
+  fallback: boolean
+): boolean => {
+  const value: unknown = Reflect.get(source, key);
+  return typeof value === "boolean" ? value : fallback;
+};
+
 /** Parses stored JSON into a valid selection, falling back to all-on defaults. */
 export const parseOrderflowProfiles = (
   raw: string | null
@@ -152,27 +160,32 @@ export const parseOrderflowProfiles = (
   if (raw === null || raw.trim() === "") return DEFAULT_ORDERFLOW_PROFILES;
   try {
     const parsed: unknown = JSON.parse(raw);
-    if (typeof parsed !== "object" || parsed === null)
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed))
       return DEFAULT_ORDERFLOW_PROFILES;
-    const record = parsed as Record<string, unknown>;
     return {
-      deltaProfile:
-        typeof record["deltaProfile"] === "boolean"
-          ? record["deltaProfile"]
-          : DEFAULT_ORDERFLOW_PROFILES.deltaProfile,
-      tpoProfile:
-        typeof record["tpoProfile"] === "boolean"
-          ? record["tpoProfile"]
-          : DEFAULT_ORDERFLOW_PROFILES.tpoProfile,
-      volumeProfile:
-        typeof record["volumeProfile"] === "boolean"
-          ? record["volumeProfile"]
-          : DEFAULT_ORDERFLOW_PROFILES.volumeProfile,
+      deltaProfile: readBooleanField(
+        parsed,
+        "deltaProfile",
+        DEFAULT_ORDERFLOW_PROFILES.deltaProfile
+      ),
+      tpoProfile: readBooleanField(
+        parsed,
+        "tpoProfile",
+        DEFAULT_ORDERFLOW_PROFILES.tpoProfile
+      ),
+      volumeProfile: readBooleanField(
+        parsed,
+        "volumeProfile",
+        DEFAULT_ORDERFLOW_PROFILES.volumeProfile
+      ),
     };
   } catch {
     return DEFAULT_ORDERFLOW_PROFILES;
   }
 };
+
+const countAt = (values: readonly number[], index: number): number =>
+  values[index] ?? 0;
 
 /** Computes 70% value area indices growing symmetrically out from POC. */
 const valueAreaIndices = (
@@ -183,14 +196,14 @@ const valueAreaIndices = (
   const target = total * VALUE_AREA_SHARE;
   let low = pocIndex;
   let high = pocIndex;
-  let covered = counts[pocIndex] as number;
+  let covered = countAt(counts, pocIndex);
   while (covered < target && (low > 0 || high < counts.length - 1)) {
     const up =
       high < counts.length - 1
-        ? (counts[high + 1] as number) + (counts[high + 2] ?? 0)
+        ? countAt(counts, high + 1) + countAt(counts, high + 2)
         : -1;
     const down =
-      low > 0 ? (counts[low - 1] as number) + (counts[low - 2] ?? 0) : -1;
+      low > 0 ? countAt(counts, low - 1) + countAt(counts, low - 2) : -1;
     if (up >= down) {
       covered += up;
       high = Math.min(high + 2, counts.length - 1);
@@ -226,6 +239,9 @@ type CandleBounds = Readonly<{
   minLow: number;
 }>;
 
+const isValidCandleRange = (bar: DisplayCandle): boolean =>
+  Number.isFinite(bar.low) && Number.isFinite(bar.high) && bar.high >= bar.low;
+
 const scanCandleBounds = (
   candles: readonly DisplayCandle[]
 ): CandleBounds | null => {
@@ -233,7 +249,7 @@ const scanCandleBounds = (
   let maxHigh = Number.NEGATIVE_INFINITY;
   let hasVolume = false;
   for (const bar of candles) {
-    if (!(Number.isFinite(bar.low) && Number.isFinite(bar.high))) continue;
+    if (!isValidCandleRange(bar)) continue;
     minLow = Math.min(minLow, bar.low);
     maxHigh = Math.max(maxHigh, bar.high);
     if (
@@ -257,12 +273,26 @@ interface BinSlot {
   tpoCount: number;
 }
 
+const barBuyRatio = (bar: DisplayCandle): number => {
+  const range = bar.high - bar.low;
+  if (range > 0) {
+    return Number.isFinite(bar.close)
+      ? Math.min(1, Math.max(0, (bar.close - bar.low) / range))
+      : 0.5;
+  }
+  if (!(Number.isFinite(bar.close) && Number.isFinite(bar.open))) return 0.5;
+  return bar.close >= bar.open ? 1 : 0;
+};
+
 const accumulateBins = (
   candles: readonly DisplayCandle[],
   bounds: CandleBounds,
   requestedBins: number
 ): Readonly<{ priceStep: number; slots: readonly BinSlot[] }> => {
   const span = bounds.maxHigh - bounds.minLow;
+  const safeRequested = Number.isFinite(requestedBins)
+    ? Math.floor(requestedBins)
+    : DEFAULT_MAX_BINS;
   const binCount =
     span <= 0
       ? 1
@@ -270,10 +300,7 @@ const accumulateBins = (
           MAX_BINS,
           Math.max(
             MIN_BINS,
-            Math.min(
-              Math.floor(requestedBins),
-              Math.max(MIN_BINS, candles.length)
-            )
+            Math.min(safeRequested, Math.max(MIN_BINS, candles.length))
           )
         );
   const priceStep =
@@ -295,7 +322,7 @@ const accumulateBins = (
   };
 
   for (const bar of candles) {
-    if (!(Number.isFinite(bar.low) && Number.isFinite(bar.high))) continue;
+    if (!isValidCandleRange(bar)) continue;
     const from = indexFor(bar.low);
     const to = indexFor(bar.high);
     const touched = to - from + 1;
@@ -303,18 +330,11 @@ const accumulateBins = (
       bar.volume !== undefined && Number.isFinite(bar.volume) && bar.volume > 0
         ? bar.volume
         : 0;
-    const range = bar.high - bar.low;
-    const buyRatio =
-      range > 0
-        ? Math.min(1, Math.max(0, (bar.close - bar.low) / range))
-        : bar.close >= bar.open
-          ? 1
-          : 0;
+    const buyRatio = barBuyRatio(bar);
     const perBinVol = barVol / touched;
     const perBinBuy = perBinVol * buyRatio;
     const perBinSell = perBinVol * (1 - buyRatio);
-    for (let index = from; index <= to; index += 1) {
-      const slot = slots[index] as BinSlot;
+    for (const slot of slots.slice(from, to + 1)) {
       slot.volume += perBinVol;
       slot.buyVolume += perBinBuy;
       slot.sellVolume += perBinSell;
@@ -387,9 +407,11 @@ export const computeOrderflowProfiles = (
     maxAbsDelta * 0.65
   );
 
-  const hasStrictSinglePrint = tpoCounts.some(
-    (count, index) => index > 0 && index < slots.length - 1 && count === 1
-  );
+  const hasStrictSinglePrint =
+    maxTpoCount > 1 &&
+    tpoCounts.some(
+      (count, index) => index > 0 && index < slots.length - 1 && count === 1
+    );
   const thinTpoThreshold = hasStrictSinglePrint
     ? 1
     : Math.max(1, Math.floor(maxTpoCount * 0.2));
@@ -412,6 +434,7 @@ export const computeOrderflowProfiles = (
       isDeltaOutlier:
         bounds.hasVolume &&
         maxAbsDelta > 0 &&
+        variance > 0 &&
         (absDelta >= deltaOutlierFloor || directionalOutlier),
       isHvn:
         bounds.hasVolume &&
@@ -429,7 +452,10 @@ export const computeOrderflowProfiles = (
         slot.volume <= nextVol,
       isPoc: bounds.hasVolume && index === vpPocIndex,
       isSinglePrint:
-        interior && slot.tpoCount > 0 && slot.tpoCount <= thinTpoThreshold,
+        maxTpoCount > 1 &&
+        interior &&
+        slot.tpoCount > 0 &&
+        slot.tpoCount <= thinTpoThreshold,
       isTpoPoc: index === tpoPocIndex,
       price: slot.price,
       sellVolume: slot.sellVolume,
@@ -448,9 +474,24 @@ export const computeOrderflowProfiles = (
   const bins: readonly OrderflowProfileBin[] = rawBins.map((bin, index) =>
     confluenceSet.has(index) ? { ...bin, isConfluence: true } : bin
   );
-  const confluencePrices = confluenceIndices.map(
-    (index) => (bins[index] as OrderflowProfileBin).price
-  );
+  const confluencePrices = bins
+    .filter((bin) => bin.isConfluence)
+    .map((bin) => bin.price);
+
+  let tpoPoc = bounds.minLow;
+  let tpoVah = bounds.maxHigh;
+  let tpoVal = bounds.minLow;
+  let poc: number | null = null;
+  let vah: number | null = null;
+  let val: number | null = null;
+  slots.forEach((slot, index) => {
+    if (index === tpoPocIndex) tpoPoc = slot.price;
+    if (index === tpoVa.high) tpoVah = slot.price;
+    if (index === tpoVa.low) tpoVal = slot.price;
+    if (index === vpPocIndex) poc = slot.price;
+    if (index === vpVa.high) vah = slot.price;
+    if (index === vpVa.low) val = slot.price;
+  });
 
   return {
     bins,
@@ -459,14 +500,14 @@ export const computeOrderflowProfiles = (
     maxAbsDelta,
     maxTpoCount,
     maxVolume,
-    poc: vpPocIndex >= 0 ? (slots[vpPocIndex] as BinSlot).price : null,
+    poc,
     priceStep,
     singlePrintCount: bins.filter((bin) => bin.isSinglePrint).length,
-    tpoPoc: (slots[tpoPocIndex] as BinSlot).price,
-    tpoVah: (slots[tpoVa.high] as BinSlot).price,
-    tpoVal: (slots[tpoVa.low] as BinSlot).price,
-    vah: vpPocIndex >= 0 ? (slots[vpVa.high] as BinSlot).price : null,
-    val: vpPocIndex >= 0 ? (slots[vpVa.low] as BinSlot).price : null,
+    tpoPoc,
+    tpoVah,
+    tpoVal,
+    vah,
+    val,
   };
 };
 
@@ -486,6 +527,9 @@ export const validOrderflowProfilesOverlay = (
       Number.isFinite(bin.tpoCount)
   );
 
+const binSignature = (bin: OrderflowProfileBin): string =>
+  `${bin.price}|${bin.volume}|${bin.delta}|${bin.tpoCount}|${bin.inValueArea}|${bin.inTpoValueArea}|${bin.isPoc}|${bin.isTpoPoc}|${bin.isHvn}|${bin.isLvn}|${bin.isDeltaOutlier}|${bin.isSinglePrint}|${bin.isConfluence}`;
+
 /** Value equality check to avoid redundant KLineCharts overlay rebuilds. */
 export const sameOrderflowProfilesOverlay = (
   left: OrderflowProfilesOverlay | null,
@@ -500,11 +544,23 @@ export const sameOrderflowProfilesOverlay = (
     left.model.hasVolume === right.model.hasVolume &&
     left.model.priceStep === right.model.priceStep &&
     left.model.poc === right.model.poc &&
+    left.model.vah === right.model.vah &&
+    left.model.val === right.model.val &&
     left.model.tpoPoc === right.model.tpoPoc &&
-    left.model.bins.length === right.model.bins.length &&
+    left.model.tpoVah === right.model.tpoVah &&
+    left.model.tpoVal === right.model.tpoVal &&
+    left.model.singlePrintCount === right.model.singlePrintCount &&
     left.model.maxVolume === right.model.maxVolume &&
     left.model.maxAbsDelta === right.model.maxAbsDelta &&
-    left.model.maxTpoCount === right.model.maxTpoCount
+    left.model.maxTpoCount === right.model.maxTpoCount &&
+    left.model.confluencePrices.length ===
+      right.model.confluencePrices.length &&
+    left.model.confluencePrices.every(
+      (price, index) => price === right.model.confluencePrices[index]
+    ) &&
+    left.model.bins.length === right.model.bins.length &&
+    left.model.bins.map(binSignature).join("\n") ===
+      right.model.bins.map(binSignature).join("\n")
   );
 };
 
@@ -643,11 +699,15 @@ const labelFigure = (
   type: "text",
 });
 
+type ProfileColumn = Readonly<{
+  key: OrderflowProfileKey;
+  startX: number;
+}>;
+
 type ProfileLayout = Readonly<{
-  activeColumns: readonly OrderflowProfileKey[];
   barHeight: number;
   colWidth: number;
-  columnStart: ReadonlyMap<OrderflowProfileKey, number>;
+  columns: readonly ProfileColumn[];
   compact: boolean;
   deltaX: number | undefined;
   halfBar: number;
@@ -694,22 +754,25 @@ const buildProfileLayout = (
   const stepPx = Number.isFinite(rawStep) && rawStep > 0 ? rawStep : 10;
   const barHeight = Math.max(2, Math.min(18, stepPx * 0.78));
 
-  const columnStart = new Map<OrderflowProfileKey, number>();
-  activeColumns.forEach((col, index) => {
-    columnStart.set(col, leftMargin + index * (colWidth + gap));
-  });
+  const columns: ProfileColumn[] = activeColumns.map((key, index) => ({
+    key,
+    startX: leftMargin + index * (colWidth + gap),
+  }));
+  const columnStart = new Map(columns.map((col) => [col.key, col.startX]));
+  const stripWidth =
+    activeColumns.length * colWidth +
+    Math.max(0, activeColumns.length - 1) * gap;
 
   return {
-    activeColumns,
     barHeight,
     colWidth,
-    columnStart,
+    columns,
     compact,
     deltaX: columnStart.get("deltaProfile"),
     halfBar: barHeight / 2,
     headerY,
     leftMargin,
-    stripEndX: leftMargin + maxTotalWidth,
+    stripEndX: leftMargin + stripWidth,
     tpoX: columnStart.get("tpoProfile"),
     vpX: columnStart.get("volumeProfile"),
   };
@@ -816,11 +879,17 @@ const confluenceRowFigures = (
     },
   ];
   if (!layout.compact) {
+    const tag =
+      bin.isLvn && bin.isSinglePrint
+        ? "LVN·Δ·TPO"
+        : bin.isLvn
+          ? "LVN·Δ"
+          : "Δ·TPO";
     out.push(
       labelFigure(
         boundingWidth - 6,
         y,
-        `LVN·Δ·TPO ${bin.price.toFixed(data.pricePrecision)}`,
+        `${tag} ${bin.price.toFixed(data.pricePrecision)}`,
         data,
         data.confluenceColor,
         "right",
@@ -848,8 +917,7 @@ const headerAndSpineFigures = (
     tpoProfile: data.tpoColor,
     volumeProfile: data.vpInsideColor,
   };
-  for (const col of layout.activeColumns) {
-    const startX = layout.columnStart.get(col) as number;
+  for (const { key: col, startX } of layout.columns) {
     out.push(
       labelFigure(
         startX + layout.colWidth / 2,
@@ -862,7 +930,6 @@ const headerAndSpineFigures = (
       )
     );
   }
-
   if (layout.deltaX === undefined) return out;
   const visibleYs = coordinates
     .slice(0, data.bins.length)
@@ -903,6 +970,9 @@ const vpGuideFigures = (
 ): OrderflowProfileFigure[] => {
   if (layout.vpX === undefined) return [];
   const out: OrderflowProfileFigure[] = [];
+  const placedLabelYs: number[] = [];
+  const canPlaceLabel = (y: number): boolean =>
+    placedLabelYs.every((prevY) => Math.abs(prevY - y) >= 12);
   if (pocY !== null && data.poc !== null) {
     out.push({
       attrs: {
@@ -921,6 +991,7 @@ const vpGuideFigures = (
       type: "line",
     });
     if (!layout.compact) {
+      placedLabelYs.push(pocY);
       out.push(
         labelFigure(
           layout.stripEndX + 6,
@@ -956,7 +1027,8 @@ const vpGuideFigures = (
       },
       type: "line",
     });
-    if (!layout.compact) {
+    if (!layout.compact && canPlaceLabel(y)) {
+      placedLabelYs.push(y);
       out.push(
         labelFigure(
           layout.stripEndX + 6,
@@ -1028,7 +1100,7 @@ export const orderflowProfilesFigures = (
     if (
       coord === undefined ||
       !Number.isFinite(coord.y) ||
-      coord.y < layout.headerY + 6 ||
+      coord.y < layout.headerY + 10 + layout.halfBar ||
       coord.y > bounding.height - 2
     )
       return;
