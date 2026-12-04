@@ -1,0 +1,20 @@
+# Vertex option-chain extended snapshot: forms-etfs (research only: 24 non-Core-7 ETFs of the
+# options-forms study into Postgres via optionsChain.ingestSnapshot + local CSV mirror per
+# research/backtests/option-chain/README.md; no orders, no account, no secret in unit files).
+# Install: copy this file and the .timer to ~/.config/systemd/user/, ensure
+# ~/.local/bin/vertex-option-chain-run is installed (mode 0755) and up to date, and run
+# systemctl --user daemon-reload && systemctl --user enable --now vertex-option-chain-forms-etfs.timer
+# Rollback: systemctl --user disable --now vertex-option-chain-forms-etfs.timer and remove the two
+# unit files. Core 7 (vertex-option-chain.timer) is untouched.
+# Uses the same optional nonsecret EnvironmentFile (~/.config/vertex/option-chain.env) and wrapper as
+# vertex-option-chain.service. The wrapper changes to the runner checkout, so no WorkingDirectory.
+[Unit]
+Description=Vertex option-chain extended snapshot: forms-etfs (research only)
+After=network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=-%h/.config/vertex/option-chain.env
+ExecStart=%h/.local/bin/vertex-option-chain-run --symbols forms-etfs --symbol-delay 0.5
+TimeoutStartSec=1200
+NoNewPrivileges=yes

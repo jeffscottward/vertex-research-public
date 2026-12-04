@@ -979,3 +979,144 @@ def test_calibrate_model_for_extended_and_observed_universes(tmp_path: Path) -> 
     rendered = calibrate.table(report)
     assert "| XLK | 2 | 2.00 |" in rendered
     assert "| ZZZZ | 2 | n/a |" in rendered
+
+
+def test_collect_paces_symbols_when_symbol_delay_is_set(tmp_path: Path) -> None:
+    tickers = {
+        sym: Ticker(sym, spot=SPOT + i * 0.1, stamp=FRESH)
+        for i, sym in enumerate(("SPY", "XLK", "TLT", "EFA"))
+    }
+    sleeps: list[float] = []
+    rc = snapshot.collect(
+        tickers.__getitem__,
+        NOW,
+        tmp_path,
+        "fake",
+        log=lambda *_: None,
+        symbols=("XLK", "TLT", "EFA"),
+        symbol_delay_s=0.5,
+        sleep=sleeps.append,
+    )
+    assert rc == 0
+    assert sleeps == [0.5, 0.5]
+
+    sleeps.clear()
+    rc_zero = snapshot.collect(
+        tickers.__getitem__,
+        NOW + timedelta(seconds=10),
+        tmp_path,
+        "fake",
+        log=lambda *_: None,
+        symbols=("XLK", "TLT"),
+        symbol_delay_s=0.0,
+        sleep=sleeps.append,
+    )
+    assert rc_zero == 0
+    assert sleeps == []
+
+    for bad in (-0.1, math.nan, math.inf):
+        with pytest.raises(ValueError, match="symbol_delay_s"):
+            snapshot.collect(
+                tickers.__getitem__,
+                NOW + timedelta(seconds=20),
+                tmp_path,
+                "fake",
+                log=lambda *_: None,
+                symbols=("XLK",),
+                symbol_delay_s=bad,
+                sleep=sleeps.append,
+            )
+
+
+def test_collect_allocates_distinct_run_dirs_on_same_second_collision(tmp_path: Path) -> None:
+    tickers = {
+        sym: Ticker(sym, spot=SPOT + i * 0.1, stamp=FRESH)
+        for i, sym in enumerate(("SPY", "XLK", "AAPL"))
+    }
+    rc1 = snapshot.collect(
+        tickers.__getitem__, NOW, tmp_path, "fake", log=lambda *_: None, symbols=("XLK",)
+    )
+    rc2 = snapshot.collect(
+        tickers.__getitem__, NOW, tmp_path, "fake", log=lambda *_: None, symbols=("AAPL",)
+    )
+    assert rc1 == 0 and rc2 == 0
+    run_dirs = sorted(p.name for p in (tmp_path / "2026-11-12").iterdir() if p.is_dir())
+    assert run_dirs == ["203000Z", "203001Z"]
+    first = json.loads((tmp_path / "2026-11-12" / "203000Z" / "summary.json").read_text())
+    second = json.loads((tmp_path / "2026-11-12" / "203001Z" / "summary.json").read_text())
+    assert list(first["symbols"]) == ["XLK"]
+    assert list(second["symbols"]) == ["AAPL"]
+    assert second["fetchedAt"] == (NOW + timedelta(seconds=1)).isoformat(timespec="seconds")
+    report = calibrate.calibrate(tmp_path, calibrate.model_for("XLK,AAPL"), min_days=1)
+    assert report["ready"] is True
+    assert report["symbols"]["XLK"]["days"] == 1 and report["symbols"]["AAPL"]["days"] == 1
+
+
+def test_calibrate_cli_check_ready_exit_codes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    day_dir = tmp_path / "2026-11-12" / "193000Z"
+    day_dir.mkdir(parents=True)
+    (day_dir / "summary.json").write_text(json.dumps({
+        "schema": snapshot.SCHEMA,
+        "day": "2026-11-12",
+        "symbols": {
+            "XLK": [{"halfSpreadPct": {"atmCall": 0.8}, "callSlope": -0.09, "putSlope": -0.21}],
+        },
+    }))
+    out_not_ready = tmp_path / "out-not-ready.json"
+    monkeypatch.setattr(
+        "sys.argv",
+        [
+            "calibrate.py",
+            "--store",
+            str(tmp_path),
+            "--symbols",
+            "XLK",
+            "--min-days",
+            "2",
+            "--out",
+            str(out_not_ready),
+            "--check-ready",
+        ],
+    )
+    assert calibrate.main() == 2
+    assert json.loads(out_not_ready.read_text())["ready"] is False
+
+    out_ready = tmp_path / "out-ready.json"
+    monkeypatch.setattr(
+        "sys.argv",
+        [
+            "calibrate.py",
+            "--store",
+            str(tmp_path),
+            "--symbols",
+            "XLK",
+            "--min-days",
+            "1",
+            "--out",
+            str(out_ready),
+            "--check-ready",
+        ],
+    )
+    assert calibrate.main() == 0
+    assert json.loads(out_ready.read_text())["ready"] is True
+
+
+def test_symbol_delay_parser_and_run_dir_exhaustion(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import argparse
+
+    assert snapshot._non_negative_float("0") == 0.0
+    assert snapshot._non_negative_float("0.5") == 0.5
+    for bad in ("-0.1", "nan", "inf", "abc"):
+        with pytest.raises(argparse.ArgumentTypeError):
+            snapshot._non_negative_float(bad)
+
+    monkeypatch.setattr("sys.argv", ["snapshot.py", "--store", str(tmp_path), "--symbol-delay", "-1"])
+    with pytest.raises(SystemExit) as exc:
+        snapshot.main()
+    assert exc.value.code == 2
+
+    # Exhaustion at UTC midnight boundary stops instead of wrapping to 000000Z.
+    late = datetime(2026, 11, 12, 23, 59, 59, tzinfo=UTC)
+    (tmp_path / "2026-11-12" / "235959Z").mkdir(parents=True)
+    with pytest.raises(FileExistsError):
+        snapshot._allocate_run_dir(tmp_path, date(2026, 11, 12), late)

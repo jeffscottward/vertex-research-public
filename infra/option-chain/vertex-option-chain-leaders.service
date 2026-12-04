@@ -1,0 +1,23 @@
+# Vertex option-chain extended snapshot: leaders (research only: 98 S&P 100 leader stocks of the
+# options-forms study into local CSV mirror + Postgres via optionsChain.ingestSnapshot per
+# research/backtests/option-chain/README.md; no orders, no account, no secret in unit files).
+# Passes --yahoo-only so 98 x 3 = 294 live chain calls do not trigger IBKR market-data pacing limits
+# during market hours; Yahoo CSVs and summary.json feed calibrate.py and Postgres ingest still runs
+# when VERTEX_ORIGIN and the write key are configured.
+# Install: copy this file and the .timer to ~/.config/systemd/user/, ensure
+# ~/.local/bin/vertex-option-chain-run is installed (mode 0755) and up to date, and run
+# systemctl --user daemon-reload && systemctl --user enable --now vertex-option-chain-leaders.timer
+# Rollback: systemctl --user disable --now vertex-option-chain-leaders.timer and remove the two
+# unit files. Core 7 (vertex-option-chain.timer) is untouched.
+# Uses the same optional nonsecret EnvironmentFile (~/.config/vertex/option-chain.env) and wrapper as
+# vertex-option-chain.service. The wrapper changes to the runner checkout, so no WorkingDirectory.
+[Unit]
+Description=Vertex option-chain extended snapshot: leaders (research only)
+After=network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=-%h/.config/vertex/option-chain.env
+ExecStart=%h/.local/bin/vertex-option-chain-run --symbols leaders --yahoo-only --symbol-delay 0.5
+TimeoutStartSec=1800
+NoNewPrivileges=yes
