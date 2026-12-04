@@ -397,6 +397,8 @@ export const computeOrderflowProfiles = (
   const tpoPocIndex = peakIndex(tpoCounts);
   const tpoVa = valueAreaIndices(tpoCounts, tpoPocIndex);
 
+  const minAbsDelta = Math.min(...absDeltas);
+  const hasDeltaSpread = maxAbsDelta - minAbsDelta > maxAbsDelta * 1e-9;
   const meanAbs =
     absDeltas.reduce((sum, value) => sum + value, 0) / slots.length;
   const variance =
@@ -406,7 +408,6 @@ export const computeOrderflowProfiles = (
     meanAbs + 1.15 * Math.sqrt(variance),
     maxAbsDelta * 0.65
   );
-
   const hasStrictSinglePrint =
     maxTpoCount > 1 &&
     tpoCounts.some(
@@ -434,7 +435,7 @@ export const computeOrderflowProfiles = (
       isDeltaOutlier:
         bounds.hasVolume &&
         maxAbsDelta > 0 &&
-        variance > 0 &&
+        hasDeltaSpread &&
         (absDelta >= deltaOutlierFloor || directionalOutlier),
       isHvn:
         bounds.hasVolume &&

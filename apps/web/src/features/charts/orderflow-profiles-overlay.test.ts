@@ -558,18 +558,24 @@ describe("validation, equality, object labels, and figure generation", () => {
         })
     ).toBe(true);
 
-    // Single non-flat candle (Bar Replay step 1): no false single prints, delta outliers, or confluence.
-    const oneBar = computeOrderflowProfiles(
-      [makeCandle(0, 100, 112, 100, 111, 5000)],
-      DEFAULT_ORDERFLOW_PROFILES
-    );
-    expect(oneBar).not.toBeNull();
-    expect(oneBar?.singlePrintCount).toBe(0);
-    expect(oneBar?.bins.some((b) => b.isSinglePrint)).toBe(false);
-    expect(oneBar?.bins.some((b) => b.isDeltaOutlier)).toBe(false);
-    expect(oneBar?.confluencePrices).toHaveLength(0);
+    // Single non-flat candle (Bar Replay step 1): no false single prints, delta outliers, or confluence,
+    // including volumes/closes where IEEE-754 mean rounding produces tiny non-zero variance.
+    for (const [close, volume] of [
+      [111, 5000],
+      [111, 100_000],
+      [109, 100],
+    ] as const) {
+      const oneBar = computeOrderflowProfiles(
+        [makeCandle(0, 100, 112, 100, close, volume)],
+        DEFAULT_ORDERFLOW_PROFILES
+      );
+      expect(oneBar).not.toBeNull();
+      expect(oneBar?.singlePrintCount).toBe(0);
+      expect(oneBar?.bins.some((b) => b.isSinglePrint)).toBe(false);
+      expect(oneBar?.bins.some((b) => b.isDeltaOutlier)).toBe(false);
+      expect(oneBar?.confluencePrices).toHaveLength(0);
+    }
   });
-
   it("detects interior bin mutations in sameOrderflowProfilesOverlay and labels 2-way vs 3-way confluence accurately", () => {
     const model = computeOrderflowProfiles(
       structuredCandles(),
