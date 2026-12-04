@@ -8,7 +8,7 @@ import {
   ChartToolbar,
   type ChartToolbarOpenInterest,
 } from "./chart-toolbar.tsx";
-
+import type { OrderflowProfilesSelection } from "./types.ts";
 const testGlobal: typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean } =
   globalThis;
 const roots: Root[] = [];
@@ -22,11 +22,13 @@ afterEach(async () => {
 
 const mount = async (
   indicators: readonly ChartIndicatorKey[] = ["MA"],
-  openInterest?: ChartToolbarOpenInterest
+  openInterest?: ChartToolbarOpenInterest,
+  profiles?: OrderflowProfilesSelection
 ) => {
   const handlers = {
     onIndicators: vi.fn(),
     onInterval: vi.fn(),
+    onProfiles: vi.fn(),
     onVolume: vi.fn(),
   };
   const container = document.createElement("div");
@@ -38,9 +40,14 @@ const mount = async (
       <ChartToolbar
         indicators={indicators}
         interval="1D"
+        onIndicators={handlers.onIndicators}
+        onInterval={handlers.onInterval}
+        onVolume={handlers.onVolume}
         volume
-        {...handlers}
         {...(openInterest === undefined ? {} : { openInterest })}
+        {...(profiles === undefined
+          ? {}
+          : { onProfiles: handlers.onProfiles, profiles })}
       >
         <span data-extra="">extra</span>
       </ChartToolbar>
@@ -177,5 +184,47 @@ describe("ChartToolbar", () => {
     expect(described?.tagName).toBe("SPAN");
     expect(described?.textContent).toBe(hint);
     expect(input?.parentElement?.nextElementSibling).toBe(described);
+  });
+
+  it("renders compact orderflow profile toggles (VP, Delta, TPO) and reports toggles", async () => {
+    const { container: without } = await mount();
+    expect(without.querySelector("[data-orderflow-profiles]")).toBeNull();
+
+    const { container, handlers } = await mount(["MA"], undefined, {
+      deltaProfile: false,
+      tpoProfile: true,
+      volumeProfile: true,
+    });
+    const group = container.querySelector("[data-orderflow-profiles]");
+    expect(group).not.toBeNull();
+    const vp = group?.querySelector<HTMLLabelElement>(
+      '[data-profile-toggle="volumeProfile"]'
+    );
+    const delta = group?.querySelector<HTMLLabelElement>(
+      '[data-profile-toggle="deltaProfile"]'
+    );
+    const tpo = group?.querySelector<HTMLLabelElement>(
+      '[data-profile-toggle="tpoProfile"]'
+    );
+    expect(vp?.dataset["profileActive"]).toBe("true");
+    expect(vp?.className).toContain("relative");
+    expect(vp?.querySelector("input")?.getAttribute("aria-label")).toBe(
+      "VP — Volume Profile (WHERE)"
+    );
+    expect(delta?.dataset["profileActive"]).toBe("false");
+    expect(delta?.querySelector("input")?.getAttribute("aria-label")).toBe(
+      "Delta — Delta Profile (WHO)"
+    );
+    expect(tpo?.dataset["profileActive"]).toBe("true");
+    expect(tpo?.querySelector("input")?.getAttribute("aria-label")).toBe(
+      "TPO — TPO Profile (HOW LONG)"
+    );
+
+    await act(async () => delta?.querySelector("input")?.click());
+    expect(handlers.onProfiles).toHaveBeenCalledWith({
+      deltaProfile: true,
+      tpoProfile: true,
+      volumeProfile: true,
+    });
   });
 });

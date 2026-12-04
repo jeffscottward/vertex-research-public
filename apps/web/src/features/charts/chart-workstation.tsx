@@ -12,10 +12,14 @@ import {
   sendChartCommand,
   subscribeChartCommands,
 } from "./chart-bus.ts";
-import { CHART_BUTTON as BUTTON } from "./chart-ui.ts";
+import { CHART_BUTTON as BUTTON, CHART_FIELD } from "./chart-ui.ts";
 import { gammaLevelsObjectLabel } from "./gamma-levels-overlay.ts";
 import { validScriptLayer } from "./kline-adapter.ts";
 import { dataWindowRows, displayValues } from "./market-bars.ts";
+import {
+  computeOrderflowProfiles,
+  orderflowProfilesObjectLabels,
+} from "./orderflow-profiles-overlay.ts";
 import { CandleCanvas } from "./renderer-host.tsx";
 import { ScriptPanel, type ScriptRequest } from "./script-panel.tsx";
 import type { ScriptRunner } from "./script-runner.ts";
@@ -27,6 +31,8 @@ import type {
   DisplayCandle,
   ExpectedMoveCone,
   GammaLevelsOverlay,
+  OrderflowProfilesOverlay,
+  OrderflowProfilesSelection,
   ScriptLayer,
   SeriesPane,
 } from "./types.ts";
@@ -57,6 +63,8 @@ export type ChartWorkstationProps = Readonly<{
   expectedMove?: ExpectedMoveCone | null;
   // Optional horizontal dealer gamma levels overlay; null clears it.
   gammaLevels?: GammaLevelsOverlay | null;
+  // Optional stacked Volume / Delta / TPO profile overlay selection.
+  orderflowProfiles?: OrderflowProfilesSelection;
   // One histogram pane under the candles; missing or null means none.
   seriesPane?: SeriesPane | null;
   factory: CandleRendererFactory;
@@ -141,6 +149,7 @@ export const ChartWorkstation = ({
   markers,
   expectedMove,
   gammaLevels,
+  orderflowProfiles,
   seriesPane,
   factory,
   captions,
@@ -266,6 +275,28 @@ export const ChartWorkstation = ({
     }
     return;
   }, [renderer, gammaLevels]);
+  const orderflowProfileModel = useMemo(
+    () =>
+      orderflowProfiles === undefined
+        ? null
+        : computeOrderflowProfiles(values, orderflowProfiles),
+    [orderflowProfiles, values]
+  );
+  const orderflowOverlay = useMemo(
+    (): OrderflowProfilesOverlay | null =>
+      orderflowProfileModel === null || orderflowProfiles === undefined
+        ? null
+        : { model: orderflowProfileModel, selection: orderflowProfiles },
+    [orderflowProfileModel, orderflowProfiles]
+  );
+  useEffect(() => {
+    try {
+      renderer?.setOrderflowProfiles?.(orderflowOverlay);
+    } catch {
+      setStatus("Orderflow profile overlays could not be drawn on the chart.");
+    }
+    return;
+  }, [renderer, orderflowOverlay]);
   // A script from the Quant assistant: the stored copy first, then the command's own.
   const requests = useRef(0);
   const takePendingScript = useCallback(
@@ -374,16 +405,16 @@ export const ChartWorkstation = ({
     setStatus("Screenshot saved as PNG.");
   };
   return (
-    <div className="space-y-3" data-chart-workstation="">
+    <div className="space-y-2" data-chart-workstation="">
       <div
         aria-label="Chart tools"
-        className="flex flex-wrap items-center gap-2"
+        className="flex flex-wrap items-center gap-1.5 px-3 sm:px-4"
         role="toolbar"
       >
-        <label className="flex min-h-11 items-center gap-2 text-sm">
+        <label className="flex h-7 items-center gap-1.5 text-muted-foreground text-xs">
           Chart type
           <select
-            className="min-h-11 rounded-md border border-border bg-background px-2"
+            className={CHART_FIELD}
             data-chart-type=""
             onChange={(event) => {
               if (isChartType(event.target.value))
@@ -410,10 +441,10 @@ export const ChartWorkstation = ({
             {tool.label}
           </button>
         ))}
-        <label className="flex min-h-11 items-center gap-2 text-sm">
+        <label className="flex h-7 items-center gap-1.5 text-muted-foreground text-xs">
           Note text
           <input
-            className="min-h-11 w-32 rounded-md border border-border bg-background px-2"
+            className={`${CHART_FIELD} w-28`}
             maxLength={80}
             onChange={(event) => setNoteText(event.target.value)}
             value={noteText}
@@ -439,10 +470,17 @@ export const ChartWorkstation = ({
           </button>
         ) : null}
       </div>
-      <p aria-live="polite" className="min-h-5 text-muted-foreground text-xs">
+      <p
+        aria-live="polite"
+        className={
+          status === ""
+            ? "sr-only"
+            : "px-3 text-muted-foreground text-xs sm:px-4"
+        }
+      >
         {status}
       </p>
-      <div className="space-y-4" data-chart-layout="full-bleed">
+      <div className="space-y-3" data-chart-layout="full-bleed">
         {/* KLineCharts sends no crosshair event on leave: reset the data window here (mouse and pen). */}
         <div
           className="w-full min-w-0"
@@ -458,6 +496,7 @@ export const ChartWorkstation = ({
               (seriesPane ? 1 : 0)
             }
             factory={factory}
+            fullBleed
             label={label}
             markers={markers}
             onRenderer={setRenderer}
@@ -467,7 +506,7 @@ export const ChartWorkstation = ({
             volumePrecision={0}
           />
         </div>
-        <aside className="grid gap-4 text-sm md:grid-cols-2">
+        <aside className="grid gap-4 px-3 pb-3 text-sm sm:px-4 md:grid-cols-2">
           <section aria-labelledby="vx-data-window" data-data-window="">
             <h3 className="font-semibold" id="vx-data-window">
               Data window
@@ -513,6 +552,13 @@ export const ChartWorkstation = ({
                 markers.length > 0 ? `Trade markers (${markers.length})` : null,
                 expectedMove ? `Expected move (${expectedMove.expiry})` : null,
                 gammaLevels ? gammaLevelsObjectLabel(gammaLevels) : null,
+                ...(orderflowProfiles === undefined
+                  ? []
+                  : orderflowProfilesObjectLabels(
+                      orderflowProfileModel,
+                      orderflowProfiles,
+                      pricePrecision
+                    )),
               ]
                 .filter((entry): entry is string => entry !== null)
                 .map((entry) => (

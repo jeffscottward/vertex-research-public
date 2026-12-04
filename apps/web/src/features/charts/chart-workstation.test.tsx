@@ -17,6 +17,8 @@ import type {
   DisplayCandle,
   ExpectedMoveCone,
   GammaLevelsOverlay,
+  OrderflowProfilesOverlay,
+  OrderflowProfilesSelection,
   SeriesPane,
 } from "./types.ts";
 import type { Drawing } from "./workstation.ts";
@@ -543,13 +545,15 @@ describe("chart workstation series pane", () => {
   const seriesRenderer = (
     setSeriesPane = vi.fn(),
     setExpectedMove = vi.fn(),
-    setGammaLevels = vi.fn()
+    setGammaLevels = vi.fn(),
+    setOrderflowProfiles = vi.fn()
   ) => ({
     dispose: vi.fn(),
     replace: vi.fn(),
     resize: vi.fn(),
     setExpectedMove,
     setGammaLevels,
+    setOrderflowProfiles,
     setSeriesPane,
   });
   // Each factory call takes the next renderer; the last one is used again.
@@ -570,6 +574,7 @@ describe("chart workstation series pane", () => {
     const render = async (props: {
       expectedMove?: ExpectedMoveCone | null;
       gammaLevels?: GammaLevelsOverlay | null;
+      orderflowProfiles?: OrderflowProfilesSelection;
       seriesPane?: SeriesPane | null;
     }) => {
       await act(async () =>
@@ -740,5 +745,46 @@ describe("chart workstation series pane", () => {
     expect(aside?.previousElementSibling).toBe(chartContainer);
     expect(aside?.querySelector("[data-data-window]")).not.toBeNull();
     expect(aside?.querySelector("[data-object-tree]")).not.toBeNull();
+  });
+
+  it("computes and applies orderflow profiles, lists them in the object tree, and handles renderer errors", async () => {
+    const selection: OrderflowProfilesSelection = {
+      deltaProfile: true,
+      tpoProfile: true,
+      volumeProfile: true,
+    };
+    const ok = seriesRenderer();
+    const { host, render } = await mountSeries([ok]);
+    await render({ orderflowProfiles: selection });
+    const lastCall = ok.setOrderflowProfiles.mock.calls.at(-1)?.[0] as
+      | OrderflowProfilesOverlay
+      | null
+      | undefined;
+    expect(lastCall?.selection).toEqual(selection);
+    expect(host.textContent).toContain("Volume Profile (POC");
+    expect(host.textContent).toContain("Delta Profile (OHLCV est.)");
+    expect(host.textContent).toContain("TPO Profile (POC");
+    await render({
+      orderflowProfiles: {
+        deltaProfile: false,
+        tpoProfile: false,
+        volumeProfile: false,
+      },
+    });
+    expect(ok.setOrderflowProfiles).toHaveBeenLastCalledWith(null);
+
+    const failing = seriesRenderer(
+      vi.fn(),
+      vi.fn(),
+      vi.fn(),
+      vi.fn((next: OrderflowProfilesOverlay | null) => {
+        if (next !== null) throw new TypeError("Bad profiles");
+      })
+    );
+    const { host: errHost, render: renderErr } = await mountSeries([failing]);
+    await renderErr({ orderflowProfiles: selection });
+    expect(errHost.textContent).toContain(
+      "Orderflow profile overlays could not be drawn on the chart."
+    );
   });
 });

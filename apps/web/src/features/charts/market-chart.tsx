@@ -8,6 +8,7 @@ import type {
   DisplayCandle,
   ExpectedMoveCone,
   GammaLevelsOverlay,
+  OrderflowProfilesSelection,
   SeriesPane,
 } from "./types.ts";
 
@@ -22,6 +23,7 @@ export type MarketBarsChartProps = Readonly<{
   markers: readonly ChartMarker[];
   expectedMove?: ExpectedMoveCone | null;
   gammaLevels?: GammaLevelsOverlay | null;
+  orderflowProfiles?: OrderflowProfilesSelection;
   seriesPane?: SeriesPane | null;
 }>;
 
@@ -41,6 +43,7 @@ export const MarketBarsChart = ({
   markers,
   expectedMove,
   gammaLevels,
+  orderflowProfiles,
   seriesPane,
 }: MarketBarsChartProps) => {
   if (typeof window === "undefined")
@@ -60,6 +63,7 @@ export const MarketBarsChart = ({
       markers={markers}
       pricePrecision={pricePrecision}
       seriesPane={seriesPane ?? null}
+      {...(orderflowProfiles === undefined ? {} : { orderflowProfiles })}
       studies={studies}
       symbol={symbol}
     />

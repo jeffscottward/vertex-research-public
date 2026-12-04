@@ -32,6 +32,14 @@ import {
   sameGammaLevelsOverlay,
   validGammaLevelsOverlay,
 } from "./gamma-levels-overlay.ts";
+import {
+  ORDERFLOW_PROFILES_GROUP_ID,
+  ORDERFLOW_PROFILES_OVERLAY,
+  orderflowProfilesFigures,
+  orderflowProfilesOverlayData,
+  sameOrderflowProfilesOverlay,
+  validOrderflowProfilesOverlay,
+} from "./orderflow-profiles-overlay.ts";
 import type {
   CandleRendererFactory,
   ChartMarker,
@@ -40,6 +48,7 @@ import type {
   DisplayCandle,
   ExpectedMoveCone,
   GammaLevelsOverlay,
+  OrderflowProfilesOverlay,
   ScriptLayer,
   SeriesPane,
 } from "./types.ts";
@@ -772,6 +781,16 @@ export const createKLineRenderer: CandleRendererFactory = async (
     needDefaultYAxisFigure: false,
     totalStep: 2,
   });
+  library.registerOverlay({
+    createPointFigures: ({ bounding, coordinates, overlay }) => [
+      ...orderflowProfilesFigures(coordinates, overlay.extendData, bounding),
+    ],
+    name: ORDERFLOW_PROFILES_OVERLAY,
+    needDefaultPointFigure: false,
+    needDefaultXAxisFigure: false,
+    needDefaultYAxisFigure: false,
+    totalStep: 2,
+  });
   for (const id of VERTEX_STUDY_IDS)
     library.registerIndicator(
       indicatorTemplate(VERTEX_STUDIES[id], options.pricePrecision)
@@ -968,6 +987,26 @@ export const createKLineRenderer: CandleRendererFactory = async (
       })),
     });
   };
+  let activeOrderflowProfiles: OrderflowProfilesOverlay | null = null;
+  const applyOrderflowProfiles = (overlay: OrderflowProfilesOverlay | null) => {
+    chart.removeOverlay({ groupId: ORDERFLOW_PROFILES_GROUP_ID });
+    if (overlay === null || previous.length === 0) return;
+    const anchorIndex = previous.length - 1;
+    chart.createOverlay({
+      extendData: orderflowProfilesOverlayData(
+        overlay,
+        palette,
+        options.pricePrecision
+      ),
+      groupId: ORDERFLOW_PROFILES_GROUP_ID,
+      lock: true,
+      name: ORDERFLOW_PROFILES_OVERLAY,
+      points: overlay.model.bins.map((bin) => ({
+        dataIndex: anchorIndex,
+        value: bin.price,
+      })),
+    });
+  };
   const remember = (
     values: readonly DisplayCandle[],
     newLast: number,
@@ -980,6 +1019,8 @@ export const createKLineRenderer: CandleRendererFactory = async (
       redrawAfter(Math.min(oldLast, newLast));
       if (activeCone !== null) applyExpectedMove(activeCone, false);
       if (activeGammaLevels !== null) applyGammaLevels(activeGammaLevels);
+      if (activeOrderflowProfiles !== null)
+        applyOrderflowProfiles(activeOrderflowProfiles);
     }
   };
   const replace = (values: readonly DisplayCandle[]) => {
@@ -997,6 +1038,7 @@ export const createKLineRenderer: CandleRendererFactory = async (
       previous = [];
       applyExpectedMove(null, false);
       applyGammaLevels(null);
+      applyOrderflowProfiles(null);
       return;
     }
     const samePrefix =
@@ -1379,6 +1421,17 @@ export const createKLineRenderer: CandleRendererFactory = async (
     activeGammaLevels = levels;
     applyGammaLevels(levels);
   };
+  const setOrderflowProfiles = (overlay: OrderflowProfilesOverlay | null) => {
+    if (overlay !== null && !validOrderflowProfilesOverlay(overlay))
+      throw new TypeError("Invalid orderflow profiles overlay");
+    if (
+      disposed ||
+      sameOrderflowProfilesOverlay(activeOrderflowProfiles, overlay)
+    )
+      return;
+    activeOrderflowProfiles = overlay;
+    applyOrderflowProfiles(overlay);
+  };
   const setChartType = (type: ChartType) => {
     if (disposed) return;
     chart.setStyles({
@@ -1451,6 +1504,7 @@ export const createKLineRenderer: CandleRendererFactory = async (
     setExpectedMove,
     setGammaLevels,
     setMarkers,
+    setOrderflowProfiles,
     setScriptPlots,
     setSeriesPane,
     setStudies,
