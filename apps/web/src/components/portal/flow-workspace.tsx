@@ -465,7 +465,11 @@ const MinuteChart = ({ chart }: Readonly<{ chart: FlowChart }>) => (
         <span className="font-medium text-[var(--vx-viz-ink)]">
           Cumulative volume delta
         </span>
-        <span className="font-mono text-[var(--vx-viz-cyan)] tabular-nums">
+        <span className="inline-flex items-center gap-1.5 font-mono text-[var(--vx-viz-ink)] tabular-nums">
+          <span
+            aria-hidden="true"
+            className="inline-block h-0.5 w-3 rounded-full bg-[var(--vx-viz-cyan)]"
+          />
           {formatSigned(chart.lastCvd)}
         </span>
       </div>
