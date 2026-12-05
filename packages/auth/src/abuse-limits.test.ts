@@ -34,6 +34,8 @@ vi.mock("./passkey-factor.ts", async (importOriginal) => {
 
 import type { EmailPort } from "@darkfactory/email";
 import type { SemanticEvent } from "@darkfactory/observability/port";
+import type * as PasskeyFactorModule from "./passkey-factor.ts";
+import type { PasskeyFactorPluginOptions } from "./passkey-factor.ts";
 import {
   type AuthObservabilityOptions,
   createAuth,
