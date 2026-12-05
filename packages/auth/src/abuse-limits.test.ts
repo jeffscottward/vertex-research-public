@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
+  allowEnrollmentEmail: undefined as
+    | ((email: string) => Promise<boolean>)
+    | undefined,
   betterAuth: vi.fn((options: unknown) => ({ options })),
   consume: vi.fn(),
   drizzleAdapter: vi.fn(() => ({ id: "drizzle-adapter" })),
@@ -18,6 +21,16 @@ vi.mock("./rate-limit-storage.ts", () => ({
     set: mocks.set,
   }),
 }));
+vi.mock("./passkey-factor.ts", async (importOriginal) => {
+  const actual = await importOriginal<typeof PasskeyFactorModule>();
+  return {
+    ...actual,
+    createPasskeyFactorPlugin: (pluginOptions: PasskeyFactorPluginOptions) => {
+      mocks.allowEnrollmentEmail = pluginOptions.allowEnrollmentEmail;
+      return actual.createPasskeyFactorPlugin(pluginOptions);
+    },
+  };
+});
 
 import type { EmailPort } from "@darkfactory/email";
 import type { SemanticEvent } from "@darkfactory/observability/port";
@@ -143,6 +156,7 @@ const hmacHex = async (value: string): Promise<string> => {
 
 describe("auth abuse limits", () => {
   beforeEach(() => {
+    mocks.allowEnrollmentEmail = undefined;
     mocks.betterAuth.mockClear();
     mocks.consume.mockReset();
     mocks.set.mockReset();
@@ -461,5 +475,11 @@ describe("auth abuse limits", () => {
       body: { code: "EMAIL_NOT_VERIFIED" },
       status: "FORBIDDEN",
     });
+
+    expect(mocks.allowEnrollmentEmail).toBeTypeOf("function");
+    mocks.consume.mockResolvedValueOnce({ allowed: true, retryAfter: null });
+    await expect(mocks.allowEnrollmentEmail?.(EMAIL)).resolves.toBe(true);
+    mocks.consume.mockResolvedValueOnce({ allowed: false, retryAfter: 60 });
+    await expect(mocks.allowEnrollmentEmail?.(EMAIL)).resolves.toBe(false);
   });
 });
