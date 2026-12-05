@@ -5,6 +5,7 @@ import type {
   EmailDeliveryResult,
   EmailPort,
   EmailVerificationEmailInput,
+  PasskeyEnrollmentCodeEmailInput,
   PasswordResetEmailInput,
 } from "../index.ts";
 import type { PreviewEmailBinding } from "./preview.ts";
@@ -27,12 +28,16 @@ export type RemotePreviewPortOptions = Readonly<{
   fetcher?: PreviewCaptureFetch | undefined;
 }>;
 
-type CaptureOperation = "contact" | "reset-password" | "verify-email";
+type CaptureOperation =
+  | "contact"
+  | "reset-password"
+  | "verify-email"
+  | "passkey-enrollment-code";
 
 const DEVELOPMENT_LOOPBACK_HOSTS: Readonly<Record<string, true>> = {
-  localhost: true,
-  "127.0.0.1": true,
   "[::1]": true,
+  "127.0.0.1": true,
+  localhost: true,
 };
 
 const assertDevelopmentCaptureOrigin = (
@@ -112,24 +117,25 @@ const capture = async (
   input:
     | ContactEmailInput
     | EmailVerificationEmailInput
+    | PasskeyEnrollmentCodeEmailInput
     | PasswordResetEmailInput
 ): Promise<boolean> => {
   const fetcher = options.fetcher ?? globalThis.fetch;
   try {
     const response = await fetcher(endpoint, {
-      method: "POST",
-      redirect: "manual",
-      signal: AbortSignal.timeout(CAPTURE_TIMEOUT_MS),
+      body: JSON.stringify({
+        input,
+        operation,
+        runId: options.binding.runId,
+        version: 1,
+      }),
       headers: {
         authorization: `Bearer ${options.binding.hmacKey}`,
         "content-type": "application/json",
       },
-      body: JSON.stringify({
-        version: 1,
-        runId: options.binding.runId,
-        operation,
-        input,
-      }),
+      method: "POST",
+      redirect: "manual",
+      signal: AbortSignal.timeout(CAPTURE_TIMEOUT_MS),
     });
     return response.status === 201;
   } catch {
@@ -142,34 +148,42 @@ export const createRemotePreviewEmailPort = (
 ): EmailPort => {
   const endpoint = assertCaptureOptions(options);
   const deliver = async (
-    operation: "reset-password" | "verify-email",
-    input: PasswordResetEmailInput | EmailVerificationEmailInput
+    operation: "reset-password" | "verify-email" | "passkey-enrollment-code",
+    input:
+      | PasswordResetEmailInput
+      | EmailVerificationEmailInput
+      | PasskeyEnrollmentCodeEmailInput
   ): Promise<EmailDeliveryResult> => {
     if (await capture(options, endpoint, operation, input)) {
       return {
-        status: "previewed",
-        provider: "preview",
         artifactPath: previewArtifactPath(options),
+        provider: "preview",
+        status: "previewed",
       };
     }
     return {
-      status: "failed",
-      provider: "preview",
       code: "EMAIL_PREVIEW_WRITE_FAILED",
+      provider: "preview",
       retryable: false,
+      status: "failed",
     };
   };
 
   return Object.freeze({
-    sendPasswordReset: async (
-      input: PasswordResetEmailInput
-    ): Promise<EmailDeliveryResult> => {
-      return await deliver("reset-password", input);
-    },
     sendEmailVerification: async (
       input: EmailVerificationEmailInput
     ): Promise<EmailDeliveryResult> => {
       return await deliver("verify-email", input);
+    },
+    sendPasskeyEnrollmentCode: async (
+      input: PasskeyEnrollmentCodeEmailInput
+    ): Promise<EmailDeliveryResult> => {
+      return await deliver("passkey-enrollment-code", input);
+    },
+    sendPasswordReset: async (
+      input: PasswordResetEmailInput
+    ): Promise<EmailDeliveryResult> => {
+      return await deliver("reset-password", input);
     },
   });
 };
@@ -184,16 +198,16 @@ export const createRemotePreviewContactEmailPort = (
     ): Promise<ContactEmailDeliveryResult> => {
       if (await capture(options, endpoint, "contact", input)) {
         return {
-          status: "previewed",
-          provider: "preview",
           artifactPath: previewArtifactPath(options),
+          provider: "preview",
+          status: "previewed",
         };
       }
       return {
-        status: "not-delivered",
-        provider: "preview",
         code: "CONTACT_PREVIEW_WRITE_FAILED",
+        provider: "preview",
         retryable: false,
+        status: "not-delivered",
       };
     },
   });

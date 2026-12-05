@@ -3,12 +3,12 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const browserAuthSdk = vi.hoisted(() => ({
-  signIn: { email: vi.fn() },
-  signUp: { email: vi.fn() },
+  getSession: vi.fn(),
   requestPasswordReset: vi.fn(),
   resetPassword: vi.fn(),
   sendVerificationEmail: vi.fn(),
-  getSession: vi.fn(),
+  signIn: { email: vi.fn(), passkey: vi.fn() },
+  signUp: { email: vi.fn() },
 }));
 
 vi.mock("@darkfactory/auth/client", () => ({ authClient: browserAuthSdk }));
@@ -19,6 +19,7 @@ import {
   normalizeAuthDestination,
   SAFE_ACCOUNT_EMAIL_MESSAGE,
   submitForgotPassword,
+  submitPasskeySignIn,
   submitResetPassword,
   submitSignIn,
   submitSignUp,
@@ -39,12 +40,13 @@ afterEach(() => {
 const authClient = (
   overrides: Partial<AuthFlowClient> = {}
 ): AuthFlowClient => ({
-  signInEmail: vi.fn().mockResolvedValue({ data: {}, error: null }),
-  signUpEmail: vi.fn().mockResolvedValue({ data: {}, error: null }),
+  getSession: vi.fn().mockResolvedValue({ data: null, error: null }),
   requestPasswordReset: vi.fn().mockResolvedValue({ data: {}, error: null }),
   resetPassword: vi.fn().mockResolvedValue({ data: {}, error: null }),
   sendVerificationEmail: vi.fn().mockResolvedValue({ data: {}, error: null }),
-  getSession: vi.fn().mockResolvedValue({ data: null, error: null }),
+  signInEmail: vi.fn().mockResolvedValue({ data: {}, error: null }),
+  signInPasskey: vi.fn().mockResolvedValue({ data: {}, error: null }),
+  signUpEmail: vi.fn().mockResolvedValue({ data: {}, error: null }),
   ...overrides,
 });
 
@@ -52,6 +54,7 @@ describe("browserAuthClient", () =>
   it("forwards every browser operation to the Better Auth client without changing its response", async () => {
     const response = { data: { accepted: true }, error: null };
     browserAuthSdk.signIn.email.mockResolvedValueOnce(response);
+    browserAuthSdk.signIn.passkey.mockResolvedValueOnce(response);
     browserAuthSdk.signUp.email.mockResolvedValueOnce(response);
     browserAuthSdk.requestPasswordReset.mockResolvedValueOnce(response);
     browserAuthSdk.resetPassword.mockResolvedValueOnce(response);
@@ -63,10 +66,10 @@ describe("browserAuthClient", () =>
       password: "CorrectHorseBatteryStaple!42",
     };
     const signUpInput = {
-      name: "Member Example",
-      email: "member@domain.test",
-      password: "CorrectHorseBatteryStaple!42",
       callbackURL: "/verify-email?verified=1",
+      email: "member@domain.test",
+      name: "Member Example",
+      password: "CorrectHorseBatteryStaple!42",
     };
     const resetRequest = {
       email: "member@domain.test",
@@ -77,13 +80,14 @@ describe("browserAuthClient", () =>
       token: "one-time-reset-token",
     };
     const verification = {
-      email: "member@domain.test",
       callbackURL: "/verify-email?verified=1",
+      email: "member@domain.test",
     };
 
     await expect(browserAuthClient.signInEmail(signInInput)).resolves.toBe(
       response
     );
+    await expect(browserAuthClient.signInPasskey()).resolves.toBe(response);
     await expect(browserAuthClient.signUpEmail(signUpInput)).resolves.toBe(
       response
     );
@@ -236,9 +240,9 @@ describe("typed auth operations", () => {
     const client = authClient({ signInEmail });
 
     const result = await submitSignIn(client, {
+      callbackURL: "//attacker.test/steal",
       email: "  MEMBER@DOMAIN.TEST ",
       password: "CorrectHorseBatteryStaple!42",
-      callbackURL: "//attacker.test/steal",
     });
 
     // No callbackURL: Better Auth's redirect plugin would start a second navigation.
@@ -247,8 +251,8 @@ describe("typed auth operations", () => {
       password: "CorrectHorseBatteryStaple!42",
     });
     return expect(result).toEqual({
-      status: "success",
       destination: "/dashboard",
+      status: "success",
     });
   });
 
@@ -266,15 +270,15 @@ describe("typed auth operations", () => {
 
     return await expect(
       submitSignIn(client, {
+        callbackURL: "/feature-items",
         email: "member@domain.test",
         password: "CorrectHorseBatteryStaple!42",
-        callbackURL: "/feature-items",
       })
     ).resolves.toEqual({
-      status: "error",
-      message: "Verify your email before signing in.",
       actionHref: "/verify-email",
       actionLabel: "Send another verification email",
+      message: "Verify your email before signing in.",
+      status: "error",
     });
   });
 
@@ -292,13 +296,13 @@ describe("typed auth operations", () => {
 
     return await expect(
       submitSignIn(client, {
+        callbackURL: "/dashboard",
         email: "member@domain.test",
         password: "CorrectHorseBatteryStaple!42",
-        callbackURL: "/dashboard",
       })
     ).resolves.toEqual({
-      status: "error",
       message: "This account is suspended. Contact the project administrator.",
+      status: "error",
     });
   });
 
@@ -310,20 +314,20 @@ describe("typed auth operations", () => {
     const client = authClient({ signUpEmail });
 
     const result = await submitSignUp(client, {
-      name: "Member Example",
       email: " Member@Domain.Test ",
+      name: "Member Example",
       password: "CorrectHorseBatteryStaple!42",
     });
 
     expect(signUpEmail).toHaveBeenCalledWith({
-      name: "Member Example",
-      email: "member@domain.test",
-      password: "CorrectHorseBatteryStaple!42",
       callbackURL: "/verify-email?verified=1",
+      email: "member@domain.test",
+      name: "Member Example",
+      password: "CorrectHorseBatteryStaple!42",
     });
     return expect(result).toEqual({
-      status: "success",
       message: SAFE_ACCOUNT_EMAIL_MESSAGE,
+      status: "success",
     });
   });
 
@@ -339,22 +343,22 @@ describe("typed auth operations", () => {
     await expect(
       submitForgotPassword(client, " Member@Domain.Test ")
     ).resolves.toEqual({
-      status: "success",
       message: SAFE_ACCOUNT_EMAIL_MESSAGE,
+      status: "success",
     });
     await expect(
       submitVerificationEmail(client, " Member@Domain.Test ")
     ).resolves.toEqual({
-      status: "success",
       message: SAFE_ACCOUNT_EMAIL_MESSAGE,
+      status: "success",
     });
     expect(requestPasswordReset).toHaveBeenCalledWith({
       email: "member@domain.test",
       redirectTo: "/reset-password",
     });
     return expect(sendVerificationEmail).toHaveBeenCalledWith({
-      email: "member@domain.test",
       callbackURL: "/verify-email?verified=1",
+      email: "member@domain.test",
     });
   });
 
@@ -364,14 +368,14 @@ describe("typed auth operations", () => {
 
     await expect(
       submitResetPassword(client, {
-        token: undefined,
         newPassword: "NewCorrectHorseBatteryStaple!84",
+        token: undefined,
       })
     ).resolves.toEqual({
-      status: "error",
-      message: "This password reset link is invalid or has expired.",
       actionHref: "/forgot-password",
       actionLabel: "Request a new link",
+      message: "This password reset link is invalid or has expired.",
+      status: "error",
     });
     expect(resetPassword).not.toHaveBeenCalled();
 
@@ -384,14 +388,14 @@ describe("typed auth operations", () => {
     ]) {
       await expect(
         submitResetPassword(client, {
-          token: malformedToken,
           newPassword: "NewCorrectHorseBatteryStaple!84",
+          token: malformedToken,
         })
       ).resolves.toEqual({
-        status: "error",
-        message: "This password reset link is invalid or has expired.",
         actionHref: "/forgot-password",
         actionLabel: "Request a new link",
+        message: "This password reset link is invalid or has expired.",
+        status: "error",
       });
     }
     expect(resetPassword).not.toHaveBeenCalled();
@@ -404,14 +408,14 @@ describe("typed auth operations", () => {
     });
     return await expect(
       submitResetPassword(invalidClient, {
-        token: "one-time-reset-token",
         newPassword: "NewCorrectHorseBatteryStaple!84",
+        token: "one-time-reset-token",
       })
     ).resolves.toEqual({
-      status: "error",
-      message: "This password reset link is invalid or has expired.",
       actionHref: "/forgot-password",
       actionLabel: "Request a new link",
+      message: "This password reset link is invalid or has expired.",
+      status: "error",
     });
   });
 
@@ -429,13 +433,13 @@ describe("typed auth operations", () => {
       .mockImplementation(() => undefined);
 
     const result = await submitResetPassword(authClient({ resetPassword }), {
-      token,
       newPassword: "NewCorrectHorseBatteryStaple!84",
+      token,
     });
 
     expect(resetPassword).toHaveBeenCalledWith({
-      token,
       newPassword: "NewCorrectHorseBatteryStaple!84",
+      token,
     });
     expect(JSON.stringify(result)).not.toContain(token);
     return expect(
@@ -445,9 +449,9 @@ describe("typed auth operations", () => {
 
   it("distinguishes deactivated, rejected, and unreachable sign-in attempts", async () => {
     const input = {
+      callbackURL: "/dashboard",
       email: "member@domain.test",
       password: "CorrectHorseBatteryStaple!42",
-      callbackURL: "/dashboard",
     };
     await expect(
       submitSignIn(
@@ -463,9 +467,9 @@ describe("typed auth operations", () => {
         input
       )
     ).resolves.toEqual({
-      status: "error",
       message:
         "This account is deactivated. Contact the project administrator.",
+      status: "error",
     });
     await expect(
       submitSignIn(
@@ -481,11 +485,11 @@ describe("typed auth operations", () => {
         input
       )
     ).resolves.toEqual({
-      status: "error",
-      message:
-        "The email or password was not accepted. Check both fields and try again.",
       actionHref: "/forgot-password",
       actionLabel: "Reset your password",
+      message:
+        "The email or password was not accepted. Check both fields and try again.",
+      status: "error",
     });
     return await expect(
       submitSignIn(
@@ -495,38 +499,38 @@ describe("typed auth operations", () => {
         input
       )
     ).resolves.toEqual({
-      status: "error",
       message:
         "We could not complete the request. Check your connection and try again.",
+      status: "error",
     });
   });
 
   it("asks for another password when the new one is in a known breach", async () => {
     const breached = {
       data: null,
-      error: { code: "PASSWORD_COMPROMISED", status: 400, message: "detail" },
+      error: { code: "PASSWORD_COMPROMISED", message: "detail", status: 400 },
     };
     const client = authClient({
-      signUpEmail: vi.fn().mockResolvedValue(breached),
       resetPassword: vi.fn().mockResolvedValue(breached),
+      signUpEmail: vi.fn().mockResolvedValue(breached),
     });
     const breachedPassword = {
-      status: "error",
       message:
         "This password appears in a known data breach. Choose a different password.",
+      status: "error",
     };
 
     await expect(
       submitSignUp(client, {
-        name: "Member Example",
         email: "member@domain.test",
+        name: "Member Example",
         password: "CorrectHorseBatteryStaple!42",
       })
     ).resolves.toEqual(breachedPassword);
     return await expect(
       submitResetPassword(client, {
-        token: "one-time-reset-token",
         newPassword: "NewCorrectHorseBatteryStaple!84",
+        token: "one-time-reset-token",
       })
     ).resolves.toEqual(breachedPassword);
   });
@@ -535,19 +539,111 @@ describe("typed auth operations", () => {
     const client = authClient({
       signInEmail: vi.fn().mockResolvedValue({
         data: null,
-        error: { status: 429, message: "Too many requests." },
+        error: { message: "Too many requests.", status: 429 },
       }),
     });
 
     return await expect(
       submitSignIn(client, {
+        callbackURL: "/dashboard",
         email: "member@domain.test",
         password: "CorrectHorseBatteryStaple!42",
-        callbackURL: "/dashboard",
       })
     ).resolves.toEqual({
-      status: "error",
       message: "Too many sign-in attempts. Wait a few minutes, then try again.",
+      status: "error",
+    });
+  });
+
+  it("handles passkey sign-in success, destination normalization, error mappings, and transport failure", async () => {
+    const okClient = authClient({
+      signInPasskey: vi.fn().mockResolvedValue({
+        data: { session: { id: "s1" } },
+        error: null,
+      }),
+    });
+    await expect(
+      submitPasskeySignIn(okClient, "/dashboard?tab=live")
+    ).resolves.toEqual({
+      destination: "/dashboard?tab=live",
+      status: "success",
+    });
+    await expect(
+      submitPasskeySignIn(okClient, "https://evil.example")
+    ).resolves.toEqual({
+      destination: "/dashboard",
+      status: "success",
+    });
+
+    const cases: readonly Readonly<{
+      error: Readonly<{ code?: string; status?: number; message?: string }>;
+      expected: string;
+    }>[] = [
+      {
+        error: { status: 429 },
+        expected:
+          "Too many sign-in attempts. Wait a few minutes, then try again.",
+      },
+      {
+        error: { code: "AUTH_CANCELLED" },
+        expected:
+          "Passkey sign-in was cancelled. Try again or sign in with email and password.",
+      },
+      {
+        error: { code: "ERROR_CEREMONY_ABORTED" },
+        expected:
+          "Passkey sign-in was cancelled. Try again or sign in with email and password.",
+      },
+      {
+        error: { code: "PASSKEY_NOT_FOUND" },
+        expected:
+          "No passkey was found for this site. Sign in with email and password instead.",
+      },
+      {
+        error: { code: "PASSKEY_UV_REQUIRED" },
+        expected:
+          "Passkey verification was not completed. Try again or sign in with email and password.",
+      },
+      {
+        error: { code: "ACCOUNT_SUSPENDED" },
+        expected:
+          "This account is suspended. Contact the project administrator.",
+      },
+      {
+        error: { code: "ACCOUNT_DEACTIVATED" },
+        expected:
+          "This account is deactivated. Contact the project administrator.",
+      },
+      {
+        error: { code: "UNKNOWN" },
+        expected:
+          "Passkey sign-in could not be completed. Try again or sign in with email and password.",
+      },
+    ];
+    for (const entry of cases) {
+      const errClient = authClient({
+        signInPasskey: vi.fn().mockResolvedValue({
+          data: null,
+          error: entry.error,
+        }),
+      });
+      await expect(
+        submitPasskeySignIn(errClient, "/dashboard")
+      ).resolves.toEqual({
+        message: entry.expected,
+        status: "error",
+      });
+    }
+
+    const offlineClient = authClient({
+      signInPasskey: vi.fn().mockRejectedValue(new Error("offline")),
+    });
+    await expect(
+      submitPasskeySignIn(offlineClient, "/dashboard")
+    ).resolves.toEqual({
+      message:
+        "We could not complete the request. Check your connection and try again.",
+      status: "error",
     });
   });
 
@@ -557,20 +653,20 @@ describe("typed auth operations", () => {
       error: { code: "PROVIDER_FAILURE", message: "private provider detail" },
     };
     const deniedClient = authClient({
-      signUpEmail: vi.fn().mockResolvedValue(providerDenial),
       requestPasswordReset: vi.fn().mockResolvedValue(providerDenial),
       sendVerificationEmail: vi.fn().mockResolvedValue(providerDenial),
+      signUpEmail: vi.fn().mockResolvedValue(providerDenial),
     });
     const connectionFailure = {
-      status: "error",
       message:
         "We could not complete the request. Check your connection and try again.",
+      status: "error",
     };
 
     await expect(
       submitSignUp(deniedClient, {
-        name: "Member Example",
         email: "member@domain.test",
+        name: "Member Example",
         password: "CorrectHorseBatteryStaple!42",
       })
     ).resolves.toEqual(connectionFailure);
@@ -582,15 +678,15 @@ describe("typed auth operations", () => {
     ).resolves.toEqual(connectionFailure);
 
     const offlineClient = authClient({
-      signUpEmail: vi.fn().mockRejectedValue(new Error("offline")),
       requestPasswordReset: vi.fn().mockRejectedValue(new Error("offline")),
-      sendVerificationEmail: vi.fn().mockRejectedValue(new Error("offline")),
       resetPassword: vi.fn().mockRejectedValue(new Error("offline")),
+      sendVerificationEmail: vi.fn().mockRejectedValue(new Error("offline")),
+      signUpEmail: vi.fn().mockRejectedValue(new Error("offline")),
     });
     await expect(
       submitSignUp(offlineClient, {
-        name: "Member Example",
         email: "member@domain.test",
+        name: "Member Example",
         password: "CorrectHorseBatteryStaple!42",
       })
     ).resolves.toEqual(connectionFailure);
@@ -602,8 +698,8 @@ describe("typed auth operations", () => {
     ).resolves.toEqual(connectionFailure);
     return await expect(
       submitResetPassword(offlineClient, {
-        token: "one-time-reset-token",
         newPassword: "NewCorrectHorseBatteryStaple!84",
+        token: "one-time-reset-token",
       })
     ).resolves.toEqual(connectionFailure);
   });
@@ -616,9 +712,9 @@ describe("PasswordField accessibility", () =>
         id: "password",
         label: "Password",
         name: "password",
-        value: "secret",
         onBlur: () => undefined,
         onChange: () => undefined,
+        value: "secret",
       })
     );
 

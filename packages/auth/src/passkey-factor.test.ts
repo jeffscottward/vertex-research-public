@@ -78,7 +78,13 @@ const makeDb = (config: {
 
 const activeSession = {
   session: { id: "s1" },
-  user: { email: "owner@example.test", id: "u1", role: "admin" },
+  user: {
+    email: "owner@example.test",
+    emailVerified: true,
+    id: "u1",
+    name: "Owner",
+    role: "admin",
+  },
 };
 
 const makeCtx = (body?: unknown) => {
@@ -410,6 +416,7 @@ describe("createPasskeyFactorPlugin", () => {
     const afterHandler = afterRegister?.handler as (
       ctx: unknown
     ) => Promise<void>;
+    await afterHandler({ context: null });
     await afterHandler({ context: {} });
     expect(updated).toHaveLength(0);
 
@@ -446,5 +453,294 @@ describe("createPasskeyFactorPlugin", () => {
     await expect(redeem(makeCtx({}))).rejects.toThrow(
       "Enrollment code is invalid"
     );
+  });
+
+  it("POST /passkey-factor/send-enrollment-code enforces auth, verification, 0-passkey, rate limit, and email delivery", async () => {
+    const emitted: unknown[] = [];
+    const sink: StructuredEventSink = {
+      emit: (event) => {
+        emitted.push(event);
+      },
+    };
+    const sendPasskeyEnrollmentCode = vi.fn();
+    const allowEnrollmentEmail = vi.fn(async () => true);
+    const { db, inserted } = makeDb({
+      selectQueue: [[{ id: "pk-existing" }], [], [], [], [], []],
+    });
+    const isFactorRequired = vi.fn(() => true);
+    const plugin = createPasskeyFactorPlugin({
+      allowEnrollmentEmail,
+      database: db,
+      email: {
+        sendEmailVerification: vi.fn(),
+        sendPasskeyEnrollmentCode,
+        sendPasswordReset: vi.fn(),
+      },
+      isFactorRequired,
+      now: () => fixedNow,
+      observability: { requestId: "req-enroll-1", sink },
+      origin: "https://darkfactory.localhost",
+      rpID: "darkfactory.localhost",
+    });
+    const send = plugin.endpoints?.["passkeyFactorSendEnrollmentCode"] as (
+      ctx: unknown
+    ) => Promise<unknown>;
+
+    // 401 when unauthenticated
+    getSessionMock.mockResolvedValueOnce(null);
+    await expect(send(makeCtx())).rejects.toMatchObject({
+      body: { code: "AUTH_REQUIRED" },
+      status: "UNAUTHORIZED",
+    });
+
+    // 403 when factor is not enabled for account
+    getSessionMock.mockResolvedValueOnce(activeSession);
+    isFactorRequired.mockReturnValueOnce(false);
+    await expect(send(makeCtx())).rejects.toMatchObject({
+      body: { code: "PASSKEY_REGISTRATION_NOT_ALLOWED" },
+      status: "FORBIDDEN",
+    });
+
+    // 403 when email not verified
+    getSessionMock.mockResolvedValueOnce({
+      ...activeSession,
+      user: { ...activeSession.user, emailVerified: false },
+    });
+    await expect(send(makeCtx())).rejects.toMatchObject({
+      body: { code: "EMAIL_NOT_VERIFIED" },
+      status: "FORBIDDEN",
+    });
+
+    // 409 when user already has >= 1 passkey
+    getSessionMock.mockResolvedValueOnce(activeSession);
+    await expect(send(makeCtx())).rejects.toMatchObject({
+      body: { code: "PASSKEY_ALREADY_ENROLLED" },
+      status: "CONFLICT",
+    });
+
+    // 429 when per-recipient rate limit rejects
+    getSessionMock.mockResolvedValueOnce(activeSession);
+    allowEnrollmentEmail.mockResolvedValueOnce(false);
+    await expect(send(makeCtx())).rejects.toMatchObject({
+      body: { code: "RATE_LIMITED" },
+      status: "TOO_MANY_REQUESTS",
+    });
+
+    // 503 when email transport throws
+    getSessionMock.mockResolvedValueOnce(activeSession);
+    sendPasskeyEnrollmentCode.mockRejectedValueOnce(new Error("network"));
+    await expect(send(makeCtx())).rejects.toMatchObject({
+      body: { code: "EMAIL_DELIVERY_FAILED" },
+      status: "SERVICE_UNAVAILABLE",
+    });
+
+    // 503 EMAIL_NOT_CONFIGURED when transport reports disabled
+    getSessionMock.mockResolvedValueOnce(activeSession);
+    sendPasskeyEnrollmentCode.mockResolvedValueOnce({
+      code: "EMAIL_DELIVERY_DISABLED",
+      provider: "disabled",
+      retryable: false,
+      status: "failed",
+    });
+    await expect(send(makeCtx())).rejects.toMatchObject({
+      body: { code: "EMAIL_NOT_CONFIGURED" },
+      status: "SERVICE_UNAVAILABLE",
+    });
+
+    // 503 EMAIL_DELIVERY_FAILED when provider rejects
+    getSessionMock.mockResolvedValueOnce(activeSession);
+    sendPasskeyEnrollmentCode.mockResolvedValueOnce({
+      code: "EMAIL_PROVIDER_UNAVAILABLE",
+      provider: "resend",
+      retryable: true,
+      status: "failed",
+    });
+    await expect(send(makeCtx())).rejects.toMatchObject({
+      body: { code: "EMAIL_DELIVERY_FAILED" },
+      status: "SERVICE_UNAVAILABLE",
+    });
+
+    // 200 success: sends code, persists hashed code with 15 min TTL, audits without plaintext code
+    getSessionMock.mockResolvedValueOnce(activeSession);
+    sendPasskeyEnrollmentCode.mockResolvedValueOnce({
+      messageId: "msg_1",
+      provider: "resend",
+      status: "sent",
+    });
+    const okCtx = makeCtx();
+    const result = await send(okCtx);
+    expect(result).toEqual({
+      expiresAt: "2026-12-03T12:15:00.000Z",
+      expiresInMinutes: 15,
+    });
+    expect(okCtx.headers.get("cache-control")).toBe("no-store");
+    expect(sendPasskeyEnrollmentCode).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        code: expect.stringMatching(/^[A-Z2-7]{20}$/),
+        expiresInMinutes: 15,
+        recipientName: "Owner",
+        to: "owner@example.test",
+      })
+    );
+    const sentCode = sendPasskeyEnrollmentCode.mock.calls.at(-1)?.[0]?.code;
+    expect(JSON.stringify(inserted)).not.toContain(sentCode);
+    expect(JSON.stringify(emitted)).not.toContain(sentCode);
+    expect(
+      emitted.some((e) => (e as { outcome: string }).outcome === "failure")
+    ).toBe(true);
+    expect(
+      emitted.some(
+        (e) => (e as { name: string }).name === "auth.factor.code-emailed"
+      )
+    ).toBe(true);
+
+    // 503 EMAIL_NOT_CONFIGURED when EmailPort omits sendPasskeyEnrollmentCode
+    const noEmailDb = makeDb({ selectQueue: [[]] });
+    const noEmailPlugin = createPasskeyFactorPlugin({
+      database: noEmailDb.db,
+      isFactorRequired: () => true,
+      now: () => fixedNow,
+      origin: "https://darkfactory.localhost",
+      rpID: "darkfactory.localhost",
+    });
+    const noEmailSend = noEmailPlugin.endpoints?.[
+      "passkeyFactorSendEnrollmentCode"
+    ] as (ctx: unknown) => Promise<unknown>;
+    getSessionMock.mockResolvedValueOnce(activeSession);
+    await expect(noEmailSend(makeCtx())).rejects.toMatchObject({
+      body: { code: "EMAIL_NOT_CONFIGURED" },
+      status: "SERVICE_UNAVAILABLE",
+    });
+  });
+
+  it("enables passkey sign-in routes, enforces userVerification=required on options, and marks factorVerifiedAt on verify-authentication", async () => {
+    const { db, updated, inserted } = makeDb({});
+    const plugin = createPasskeyFactorPlugin({
+      database: db,
+      isFactorRequired: () => true,
+      now: () => fixedNow,
+      origin: "https://darkfactory.localhost",
+      rpID: "darkfactory.localhost",
+    });
+    const beforeDisabled = plugin.hooks?.before?.[0];
+    expect(
+      beforeDisabled?.matcher({
+        path: "/passkey/generate-authenticate-options",
+      } as never)
+    ).toBe(false);
+    expect(
+      beforeDisabled?.matcher({
+        path: "/passkey/verify-authentication",
+      } as never)
+    ).toBe(false);
+
+    // After hook 1: generate-authenticate-options forces userVerification: "required"
+    const afterGen = plugin.hooks?.after?.[1];
+    expect(
+      afterGen?.matcher({
+        path: "/passkey/generate-authenticate-options",
+      } as never)
+    ).toBe(true);
+    const afterGenHandler = afterGen?.handler as (
+      ctx: unknown
+    ) => Promise<unknown>;
+    expect(
+      await afterGenHandler({ ...makeCtx(), context: null })
+    ).toBeUndefined();
+    expect(
+      await afterGenHandler({
+        ...makeCtx(),
+        context: {
+          returned: { challenge: "abc", userVerification: "preferred" },
+        },
+      })
+    ).toEqual({ challenge: "abc", userVerification: "required" });
+
+    // After hook 2: verify-authentication marks factorVerifiedAt and audits
+    const afterVerify = plugin.hooks?.after?.[2];
+    expect(
+      afterVerify?.matcher({ path: "/passkey/verify-authentication" } as never)
+    ).toBe(true);
+    const afterVerifyHandler = afterVerify?.handler as (
+      ctx: unknown
+    ) => Promise<unknown>;
+    expect(
+      await afterVerifyHandler({ ...makeCtx(), context: null })
+    ).toBeUndefined();
+    expect(
+      await afterVerifyHandler({ ...makeCtx(), context: {} })
+    ).toBeUndefined();
+    expect(
+      await afterVerifyHandler({
+        ...makeCtx(),
+        context: { newSession: null, returned: { ok: true } },
+      })
+    ).toBeUndefined();
+    expect(
+      await afterVerifyHandler({
+        ...makeCtx(),
+        context: {
+          newSession: { session: null, user: {} },
+          returned: { ok: true },
+        },
+      })
+    ).toBeUndefined();
+    expect(
+      await afterVerifyHandler({
+        ...makeCtx(),
+        context: {
+          newSession: { session: { id: 1 }, user: { id: "u1" } },
+          returned: { ok: true },
+        },
+      })
+    ).toBeUndefined();
+    expect(updated).toHaveLength(0);
+
+    // With newSession + credentialId + session in returned payload
+    const updatedPayload = await afterVerifyHandler({
+      ...makeCtx({ response: { id: "cred-sign-in-1" } }),
+      context: {
+        newSession: activeSession,
+        returned: { session: { id: "s1" }, user: activeSession.user },
+      },
+    });
+    expect(updated).toEqual([
+      { factorVerifiedAt: fixedNow, updatedAt: fixedNow },
+    ]);
+    expect(inserted).toHaveLength(1);
+    expect(updatedPayload).toEqual({
+      session: { factorVerifiedAt: fixedNow, id: "s1" },
+      user: activeSession.user,
+    });
+
+    // Without credentialId (non-object body, missing response, non-string id) or session object
+    expect(
+      await afterVerifyHandler({
+        ...makeCtx("non-object-body"),
+        context: {
+          newSession: activeSession,
+          returned: "plain",
+        },
+      })
+    ).toBeUndefined();
+    expect(
+      await afterVerifyHandler({
+        ...makeCtx({ response: null }),
+        context: {
+          newSession: activeSession,
+          returned: "plain",
+        },
+      })
+    ).toBeUndefined();
+    expect(
+      await afterVerifyHandler({
+        ...makeCtx({ response: { id: 123 } }),
+        context: {
+          newSession: activeSession,
+          returned: "plain",
+        },
+      })
+    ).toBeUndefined();
+    expect(updated).toHaveLength(4);
   });
 });

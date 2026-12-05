@@ -1,13 +1,13 @@
-// What: Client passkey verification and enrollment panel with unauthenticated redirect guard and enrolled-state UX.
+// What: Client passkey verification and first-time enrollment panel with email-code self-service and enrolled-state guard.
 // Used by: apps/web/src/app/(auth)/sign-in/passkey/page.tsx.
 "use client";
 
 import { Button, Input, Label, StatusBadge } from "@darkfactory/ui";
 import {
   CheckCircle2,
-  ChevronDown,
   CircleAlert,
   KeyRound,
+  Mail,
   ShieldCheck,
 } from "lucide-react";
 import Link from "next/link";
@@ -17,10 +17,11 @@ import {
   redeemPasskeyEnrollmentCode,
   registerPasskey,
   runPasskeyFactorCheck,
+  sendPasskeyEnrollmentCode,
 } from "../../lib/passkey-factor-client.ts";
 
 export const ENROLLMENT_CODE_EXPIRED_MESSAGE =
-  "This enrollment code was already used or expired. If you already enrolled a passkey, tap Verify with passkey above; otherwise request a new code.";
+  "This enrollment code was already used or expired. Request a new code by email above or from the host CLI.";
 
 type LoadState =
   | Readonly<{ kind: "loading" }>
@@ -28,12 +29,18 @@ type LoadState =
   | Readonly<{ kind: "ready"; hasPasskey: boolean }>
   | Readonly<{ kind: "error"; message: string }>;
 
-type BusyAction = "verify" | "redeem" | null;
+type BusyAction = "verify" | "redeem" | "send-code" | null;
 
 type ErrorState = Readonly<{
   message: string;
-  source: "verify" | "redeem";
+  source: "verify" | "redeem" | "send-code";
 }> | null;
+
+type EnrollmentStepResult =
+  | Readonly<{ kind: "unauthorized" }>
+  | Readonly<{ kind: "error"; message: string; clearCode: boolean }>
+  | Readonly<{ kind: "registered-unverified" }>
+  | Readonly<{ kind: "verified" }>;
 
 export type PasskeySignInPanelProps = Readonly<{
   assignLocation?: (destination: string) => void;
@@ -47,6 +54,109 @@ const assignBrowserLocation = (destination: string): void => {
 const replaceBrowserLocation = (destination: string): void => {
   window.location.replace(destination);
 };
+
+const runFirstTimeEnrollment = async (
+  trimmedCode: string
+): Promise<EnrollmentStepResult> => {
+  const redeemed = await redeemPasskeyEnrollmentCode(trimmedCode);
+  if (!redeemed.ok) {
+    if (redeemed.code === "AUTH_REQUIRED") return { kind: "unauthorized" };
+    return {
+      clearCode: false,
+      kind: "error",
+      message:
+        redeemed.code === "ENROLLMENT_CODE_INVALID"
+          ? ENROLLMENT_CODE_EXPIRED_MESSAGE
+          : redeemed.message,
+    };
+  }
+  const registered = await registerPasskey("Vertex passkey");
+  if (!registered.ok) {
+    if (registered.code === "AUTH_REQUIRED") return { kind: "unauthorized" };
+    return { clearCode: true, kind: "error", message: registered.message };
+  }
+  const verified = await runPasskeyFactorCheck();
+  if (!verified.ok) {
+    if (verified.code === "AUTH_REQUIRED") return { kind: "unauthorized" };
+    return { kind: "registered-unverified" };
+  }
+  return { kind: "verified" };
+};
+
+const FirstTimeEnrollmentSection = ({
+  busy,
+  busyAction,
+  code,
+  isRedeemError,
+  onCodeChange,
+  onRedeem,
+  onSendEmailCode,
+}: Readonly<{
+  busy: boolean;
+  busyAction: BusyAction;
+  code: string;
+  isRedeemError: boolean;
+  onCodeChange: (next: string) => void;
+  onRedeem: (event: SubmitEvent<HTMLFormElement>) => void;
+  onSendEmailCode: () => void;
+}>) => (
+  <>
+    <div className="flex items-start gap-2.5 rounded-md border border-border bg-muted/40 p-3">
+      <KeyRound
+        aria-hidden="true"
+        className="mt-0.5 size-4 shrink-0 text-primary"
+      />
+      <p className="text-muted-foreground text-sm leading-6">
+        No passkey enrolled yet. Send a one-time enrollment code to your
+        verified email below, or enter a code from the host CLI. Enrollment only
+        runs once for your account.
+      </p>
+    </div>
+
+    <Button
+      className="min-h-11"
+      disabled={busy}
+      fullWidth
+      onClick={onSendEmailCode}
+      type="button"
+      variant="outline"
+    >
+      <Mail aria-hidden="true" className="size-4 shrink-0" />
+      {busyAction === "send-code"
+        ? "Sending code..."
+        : "Send enrollment code to my email"}
+    </Button>
+
+    <form className="space-y-3" onSubmit={onRedeem}>
+      <div className="grid gap-2">
+        <Label htmlFor="enrollment-code">First-time enrollment code</Label>
+        <Input
+          aria-describedby={isRedeemError ? "passkey-error-message" : undefined}
+          aria-invalid={isRedeemError ? true : undefined}
+          autoComplete="one-time-code"
+          className="min-h-11"
+          disabled={busy}
+          id="enrollment-code"
+          name="code"
+          onChange={(event) => onCodeChange(event.target.value)}
+          placeholder="20-character enrollment code"
+          type="text"
+          value={code}
+        />
+      </div>
+      <Button
+        className="min-h-11"
+        disabled={busy || code.trim().length === 0}
+        fullWidth
+        type="submit"
+      >
+        {busyAction === "redeem"
+          ? "Redeeming code..."
+          : "Redeem enrollment code"}
+      </Button>
+    </form>
+  </>
+);
 
 export const PasskeySignInPanel = ({
   assignLocation = assignBrowserLocation,
@@ -112,6 +222,38 @@ export const PasskeySignInPanel = ({
     }
   };
 
+  const handleSendEnrollmentCode = async () => {
+    if (inFlightRef.current) return;
+    inFlightRef.current = true;
+    setBusyAction("send-code");
+    setErrorState(null);
+    setStatusMessage(null);
+    try {
+      const result = await sendPasskeyEnrollmentCode();
+      if (!result.ok) {
+        if (result.code === "AUTH_REQUIRED") {
+          redirectToSignIn();
+          return;
+        }
+        if (result.code === "PASSKEY_ALREADY_ENROLLED") {
+          setLoadState({ hasPasskey: true, kind: "ready" });
+          setStatusMessage(
+            "Passkey already enrolled — tap Verify with passkey to sign in."
+          );
+          return;
+        }
+        setErrorState({ message: result.message, source: "send-code" });
+        return;
+      }
+      setStatusMessage(
+        `Enrollment code sent to your email. It expires in ${result.expiresInMinutes} minutes.`
+      );
+    } finally {
+      inFlightRef.current = false;
+      setBusyAction(null);
+    }
+  };
+
   const handleRedeem = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
     const trimmedCode = code.trim();
@@ -121,38 +263,19 @@ export const PasskeySignInPanel = ({
     setErrorState(null);
     setStatusMessage(null);
     try {
-      const redeemed = await redeemPasskeyEnrollmentCode(trimmedCode);
-      if (!redeemed.ok) {
-        if (redeemed.code === "AUTH_REQUIRED") {
-          redirectToSignIn();
-          return;
-        }
-        setErrorState({
-          message:
-            redeemed.code === "ENROLLMENT_CODE_INVALID"
-              ? ENROLLMENT_CODE_EXPIRED_MESSAGE
-              : redeemed.message,
-          source: "redeem",
-        });
+      const outcome = await runFirstTimeEnrollment(trimmedCode);
+      if (outcome.kind === "unauthorized") {
+        redirectToSignIn();
+        return;
+      }
+      if (outcome.kind === "error") {
+        if (outcome.clearCode) setCode("");
+        setErrorState({ message: outcome.message, source: "redeem" });
         return;
       }
       setCode("");
-      const registered = await registerPasskey("Vertex passkey");
-      if (!registered.ok) {
-        if (registered.code === "AUTH_REQUIRED") {
-          redirectToSignIn();
-          return;
-        }
-        setErrorState({ message: registered.message, source: "redeem" });
-        return;
-      }
       setLoadState({ hasPasskey: true, kind: "ready" });
-      const verified = await runPasskeyFactorCheck();
-      if (!verified.ok) {
-        if (verified.code === "AUTH_REQUIRED") {
-          redirectToSignIn();
-          return;
-        }
+      if (outcome.kind === "registered-unverified") {
         setStatusMessage(
           "Passkey registered. Tap Verify with passkey to continue."
         );
@@ -197,58 +320,6 @@ export const PasskeySignInPanel = ({
   const hasPasskey = loadState.kind === "ready" && loadState.hasPasskey;
   const needsFirstEnrollment =
     loadState.kind === "ready" && !loadState.hasPasskey;
-  const isRedeemError = errorState?.source === "redeem";
-  const disclosureSummary = hasPasskey
-    ? "Add another passkey"
-    : "Use an enrollment code";
-  const disclosureHint = hasPasskey
-    ? "Only needed when enrolling a new device."
-    : "Only needed if you have not enrolled a passkey on this device yet.";
-
-  const verifyButton = (
-    <Button
-      disabled={busy}
-      fullWidth
-      onClick={() => {
-        void handleVerify();
-      }}
-      type="button"
-      variant={needsFirstEnrollment ? "outline" : "default"}
-    >
-      {busyAction === "verify" ? "Checking passkey..." : "Verify with passkey"}
-    </Button>
-  );
-
-  const enrollmentForm = (
-    <form className="space-y-3" onSubmit={(event) => void handleRedeem(event)}>
-      <div className="grid gap-2">
-        <Label htmlFor="enrollment-code">First-time enrollment code</Label>
-        <Input
-          aria-describedby={isRedeemError ? "passkey-error-message" : undefined}
-          aria-invalid={isRedeemError ? true : undefined}
-          autoComplete="one-time-code"
-          className="min-h-11"
-          disabled={busy}
-          id="enrollment-code"
-          name="code"
-          onChange={(event) => setCode(event.target.value)}
-          placeholder="20-character code from host CLI"
-          type="text"
-          value={code}
-        />
-      </div>
-      <Button
-        disabled={busy || code.trim().length === 0}
-        fullWidth
-        type="submit"
-        variant={needsFirstEnrollment ? "default" : "outline"}
-      >
-        {busyAction === "redeem"
-          ? "Redeeming code..."
-          : "Redeem enrollment code"}
-      </Button>
-    </form>
-  );
 
   return (
     <div className="space-y-5">
@@ -296,41 +367,35 @@ export const PasskeySignInPanel = ({
       ) : null}
 
       {needsFirstEnrollment ? (
-        <>
-          <div className="flex items-start gap-2.5 rounded-md border border-border bg-muted/40 p-3">
-            <KeyRound
-              aria-hidden="true"
-              className="mt-0.5 size-4 shrink-0 text-primary"
-            />
-            <p className="text-muted-foreground text-sm leading-6">
-              No passkey enrolled yet. Enter a one-time enrollment code from the
-              host CLI below — enrollment only runs once per new device.
-            </p>
-          </div>
-
-          {enrollmentForm}
-
-          <div className="border-border border-t pt-4">{verifyButton}</div>
-        </>
+        <FirstTimeEnrollmentSection
+          busy={busy}
+          busyAction={busyAction}
+          code={code}
+          isRedeemError={errorState?.source === "redeem"}
+          onCodeChange={setCode}
+          onRedeem={(event) => void handleRedeem(event)}
+          onSendEmailCode={() => void handleSendEnrollmentCode()}
+        />
       ) : (
         <>
-          {verifyButton}
+          <Button
+            className="min-h-11"
+            disabled={busy}
+            fullWidth
+            onClick={() => void handleVerify()}
+            type="button"
+          >
+            {busyAction === "verify"
+              ? "Checking passkey..."
+              : "Verify with passkey"}
+          </Button>
 
-          <details className="group rounded-md border border-border px-3 py-1">
-            <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 font-medium text-foreground text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
-              <span>{disclosureSummary}</span>
-              <ChevronDown
-                aria-hidden="true"
-                className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180 motion-reduce:transition-none"
-              />
-            </summary>
-            <div className="border-border border-t pt-4 pb-3">
-              <p className="mb-3 text-muted-foreground text-xs leading-5">
-                {disclosureHint}
-              </p>
-              {enrollmentForm}
-            </div>
-          </details>
+          {hasPasskey ? (
+            <p className="text-muted-foreground text-xs leading-5">
+              To add a passkey on another device, open Account security settings
+              after signing in.
+            </p>
+          ) : null}
         </>
       )}
 

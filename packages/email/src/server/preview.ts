@@ -22,10 +22,12 @@ import type {
   EmailDeliveryResult,
   EmailPort,
   EmailVerificationEmailInput,
+  PasskeyEnrollmentCodeEmailInput,
   PasswordResetEmailInput,
 } from "../index.ts";
 import { normalizeRecipient } from "../recipient.ts";
 import { renderEmailVerificationEmail } from "./render-email-verification.ts";
+import { renderPasskeyEnrollmentCodeEmail } from "./render-passkey-enrollment-code.ts";
 import { renderPasswordResetEmail } from "./render-reset-password.ts";
 
 const DEFAULT_MAX_ARTIFACTS = 20;
@@ -48,7 +50,10 @@ export type PreviewEmailPortOptions = Readonly<{
   trustedAppOrigin?: string | undefined;
 }>;
 
-type PreviewOperation = "reset-password" | "verify-email";
+type PreviewOperation =
+  | "reset-password"
+  | "verify-email"
+  | "passkey-enrollment-code";
 type PreviewMetadata = Readonly<{
   version: 1;
   runId: string;
@@ -84,7 +89,7 @@ const sanitizeArtifactName = (candidate: string): string => {
 
 const assertCanonicalDirectory = async (directory: string): Promise<string> => {
   const requestedPath = resolve(directory);
-  await mkdir(requestedPath, { recursive: true, mode: 0o700 });
+  await mkdir(requestedPath, { mode: 0o700, recursive: true });
   const requestedDirectory = await lstat(requestedPath);
   if (!requestedDirectory.isDirectory()) {
     throw new Error("Unsafe preview directory");
@@ -117,12 +122,12 @@ const MAX_METADATA_BYTES = 1024;
 
 interface ArtifactInventory {
   artifactName: string;
+  hasDeleting: boolean;
+  hasHtml: boolean;
+  hasMetadata: boolean;
+  hasText: boolean;
   modifiedAt: number;
   totalBytes: number;
-  hasHtml: boolean;
-  hasText: boolean;
-  hasMetadata: boolean;
-  hasDeleting: boolean;
 }
 
 const removeFile = async (path: string): Promise<void> => {
@@ -176,7 +181,7 @@ const resolveBinding = (
   binding?: PreviewEmailBinding
 ): ResolvedPreviewBinding => {
   if (!binding) {
-    return { runId: "local", hmacKey: randomBytes(32) };
+    return { hmacKey: randomBytes(32), runId: "local" };
   }
   const runId = binding.runId.trim();
   if (!/^[A-Za-z0-9_-]{1,128}$/.test(runId)) {
@@ -186,7 +191,7 @@ const resolveBinding = (
     throw new TypeError("Preview email binding HMAC key is invalid");
   }
   const hmacKey = Buffer.from(binding.hmacKey, "base64url");
-  return { runId, hmacKey };
+  return { hmacKey, runId };
 };
 
 const createMetadata = (
@@ -209,20 +214,20 @@ const createMetadata = (
     textSha256,
   ]);
   const metadata: PreviewMetadata = {
-    version: 1,
-    runId: binding.runId,
-    operation,
     artifact: artifactName,
-    content: {
-      htmlSha256,
-      textSha256,
-    },
     binding: {
       algorithm: "hmac-sha256",
       hmac: createHmac("sha256", binding.hmacKey)
         .update(hmacPayload, "utf8")
         .digest("hex"),
     },
+    content: {
+      htmlSha256,
+      textSha256,
+    },
+    operation,
+    runId: binding.runId,
+    version: 1,
   };
   return JSON.stringify(metadata);
 };
@@ -281,12 +286,12 @@ const removeExpiredArtifacts = async (
     if (!fileDetails) continue;
     const inventory = inventories.get(artifactName) ?? {
       artifactName,
+      hasDeleting: false,
+      hasHtml: false,
+      hasMetadata: false,
+      hasText: false,
       modifiedAt: 0,
       totalBytes: 0,
-      hasHtml: false,
-      hasText: false,
-      hasMetadata: false,
-      hasDeleting: false,
     };
     if (fileDetails.mtimeMs > inventory.modifiedAt) {
       inventory.modifiedAt = fileDetails.mtimeMs;
@@ -377,24 +382,24 @@ const cleanupPartialArtifacts = async (
 };
 
 const renderFailure = (): EmailDeliveryResult => ({
-  status: "failed",
-  provider: "preview",
   code: "EMAIL_RENDER_FAILED",
+  provider: "preview",
   retryable: false,
+  status: "failed",
 });
 
 const writeFailure = (): EmailDeliveryResult => ({
-  status: "failed",
-  provider: "preview",
   code: "EMAIL_PREVIEW_WRITE_FAILED",
+  provider: "preview",
   retryable: false,
+  status: "failed",
 });
 
 const recipientFailure = (): EmailDeliveryResult => ({
-  status: "failed",
-  provider: "preview",
   code: "EMAIL_RECIPIENT_INVALID",
+  provider: "preview",
   retryable: false,
+  status: "failed",
 });
 
 type PreviewRendererOptions = Readonly<{
@@ -431,6 +436,18 @@ async function sendEmailVerificationPreview(
     "verify-email",
     input.to,
     renderEmailVerificationEmail,
+    input
+  );
+}
+
+async function sendPasskeyEnrollmentCodePreview(
+  writePreview: PreviewWriter,
+  input: PasskeyEnrollmentCodeEmailInput
+): Promise<EmailDeliveryResult> {
+  return await writePreview(
+    "passkey-enrollment-code",
+    input.to,
+    renderPasskeyEnrollmentCodeEmail,
     input
   );
 }
@@ -617,9 +634,9 @@ const createPreviewPort = (
     }
 
     return {
-      status: "previewed",
-      provider: "preview",
       artifactPath: htmlPath,
+      provider: "preview",
+      status: "previewed",
     };
   };
 
@@ -633,10 +650,16 @@ const createPreviewPort = (
   ): Promise<EmailDeliveryResult> {
     return await sendEmailVerificationPreview(writePreview, input);
   }
+  async function sendPasskeyEnrollmentCode(
+    input: PasskeyEnrollmentCodeEmailInput
+  ): Promise<EmailDeliveryResult> {
+    return await sendPasskeyEnrollmentCodePreview(writePreview, input);
+  }
 
   return Object.freeze({
-    sendPasswordReset,
     sendEmailVerification,
+    sendPasskeyEnrollmentCode,
+    sendPasswordReset,
   });
 };
 

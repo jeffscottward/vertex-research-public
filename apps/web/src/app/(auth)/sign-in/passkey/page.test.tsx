@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   redeemPasskeyEnrollmentCode: vi.fn(),
   registerPasskey: vi.fn(),
   runPasskeyFactorCheck: vi.fn(),
+  sendPasskeyEnrollmentCode: vi.fn(),
 }));
 
 vi.mock("next/link", () => ({ default: "a" }));
@@ -19,6 +20,8 @@ vi.mock("../../../../lib/passkey-factor-client.ts", () => ({
   registerPasskey: (...args: unknown[]) => mocks.registerPasskey(...args),
   runPasskeyFactorCheck: (...args: unknown[]) =>
     mocks.runPasskeyFactorCheck(...args),
+  sendPasskeyEnrollmentCode: (...args: unknown[]) =>
+    mocks.sendPasskeyEnrollmentCode(...args),
 }));
 
 import {
@@ -94,7 +97,7 @@ describe("PasskeySignInPanel", () => {
     ).toBe("Sign in");
   });
 
-  it("shows already-enrolled badge, collapses enrollment form behind details, guards double-submit, and formats code errors", async () => {
+  it("never renders enrollment code form when >= 1 passkey is enrolled and guards verify double-submit", async () => {
     const assignLocation = vi.fn();
     const replaceLocation = vi.fn();
     mocks.getPasskeyFactorStatus.mockResolvedValueOnce({
@@ -115,12 +118,10 @@ describe("PasskeySignInPanel", () => {
     expect(container.textContent).toContain(
       "Passkey already enrolled — no code needed"
     );
-    const details = container.querySelector<HTMLDetailsElement>("details");
-    if (!details) throw new Error("expected collapsed details element");
-    expect(details.open).toBe(false);
-    expect(details.querySelector("summary")?.textContent).toContain(
-      "Add another passkey"
-    );
+    expect(container.textContent).toContain("Account security settings");
+    expect(container.querySelector("#enrollment-code")).toBeNull();
+    expect(container.querySelector("details")).toBeNull();
+    expect(container.querySelector("form")).toBeNull();
 
     // Verify busy state + synchronous re-entry guard + failure message
     const verifyDeferred = deferred<unknown>();
@@ -143,7 +144,79 @@ describe("PasskeySignInPanel", () => {
       "Passkey check failed"
     );
 
-    // Blank code submit is ignored (even when Enter submits the form directly)
+    // Verify success redirects to /dashboard
+    mocks.runPasskeyFactorCheck.mockResolvedValueOnce({
+      ok: true,
+      verifiedAt: "2026-12-05T12:00:00.000Z",
+    });
+    await act(async () => {
+      findButton("Verify with passkey").click();
+    });
+    expect(container.querySelector("[role='status']")?.textContent).toContain(
+      "Passkey verified"
+    );
+    expect(assignLocation).toHaveBeenCalledWith("/dashboard");
+  });
+
+  it("shows email enrollment code button and redeem form for 0-passkey accounts and handles all send/redeem paths", async () => {
+    const assignLocation = vi.fn();
+    const replaceLocation = vi.fn();
+    mocks.getPasskeyFactorStatus.mockResolvedValueOnce({
+      enrolledCount: 0,
+      hasPasskey: false,
+      ok: true,
+    });
+
+    await act(async () => {
+      root.render(
+        <PasskeySignInPanel
+          assignLocation={assignLocation}
+          replaceLocation={replaceLocation}
+        />
+      );
+    });
+
+    expect(container.textContent).toContain(
+      "Enrollment only runs once for your account"
+    );
+    expect(container.querySelector("details")).toBeNull();
+
+    // Send email enrollment code: double-click guard, busy state, success
+    const sendDeferred = deferred<unknown>();
+    mocks.sendPasskeyEnrollmentCode.mockReturnValueOnce(sendDeferred.promise);
+    const sendBtn = findButton("Send enrollment code to my email");
+    await act(async () => {
+      sendBtn.click();
+      sendBtn.click();
+    });
+    expect(mocks.sendPasskeyEnrollmentCode).toHaveBeenCalledTimes(1);
+    expect(findButton("Sending code...").disabled).toBe(true);
+    await act(async () => {
+      sendDeferred.resolve({
+        expiresAt: "2026-12-05T12:15:00.000Z",
+        expiresInMinutes: 15,
+        ok: true,
+      });
+    });
+    expect(container.querySelector("[role='status']")?.textContent).toContain(
+      "Enrollment code sent to your email. It expires in 15 minutes."
+    );
+
+    // Email transport not configured error
+    mocks.sendPasskeyEnrollmentCode.mockResolvedValueOnce({
+      code: "EMAIL_NOT_CONFIGURED",
+      message:
+        "Email delivery is not configured in this environment. Request a code from the host CLI instead.",
+      ok: false,
+    });
+    await act(async () => {
+      findButton("Send enrollment code to my email").click();
+    });
+    expect(container.querySelector("[role='alert']")?.textContent).toContain(
+      "Email delivery is not configured"
+    );
+
+    // Blank code submit is ignored
     const input = container.querySelector<HTMLInputElement>("#enrollment-code");
     const form = container.querySelector<HTMLFormElement>("form");
     if (!(input && form)) throw new Error("missing enrollment form");
@@ -155,7 +228,7 @@ describe("PasskeySignInPanel", () => {
     });
     expect(mocks.redeemPasskeyEnrollmentCode).not.toHaveBeenCalled();
 
-    // Redeem busy label + synchronous double-submit guard + expired code actionable guidance + aria-invalid
+    // Expired/invalid code + synchronous double-submit guard + aria-invalid
     const redeemDeferred = deferred<unknown>();
     mocks.redeemPasskeyEnrollmentCode.mockReturnValueOnce(
       redeemDeferred.promise
@@ -174,8 +247,6 @@ describe("PasskeySignInPanel", () => {
       "A".repeat(20)
     );
     expect(findButton("Redeeming code...").disabled).toBe(true);
-    expect(findButton("Verify with passkey").disabled).toBe(true);
-
     await act(async () => {
       redeemDeferred.resolve({
         code: "ENROLLMENT_CODE_INVALID",
@@ -191,7 +262,7 @@ describe("PasskeySignInPanel", () => {
       "passkey-error-message"
     );
 
-    // Rate-limit / non-invalid redeem error preserves server message instead of expired-code message
+    // Rate-limit preserves server message
     mocks.redeemPasskeyEnrollmentCode.mockResolvedValueOnce({
       code: "RATE_LIMITED",
       message: "Too many attempts. Try again later.",
@@ -206,39 +277,7 @@ describe("PasskeySignInPanel", () => {
       "Too many attempts. Try again later."
     );
 
-    // Verify success redirects to /dashboard
-    mocks.runPasskeyFactorCheck.mockResolvedValueOnce({
-      ok: true,
-      verifiedAt: "2026-12-05T12:00:00.000Z",
-    });
-    await act(async () => {
-      findButton("Verify with passkey").click();
-    });
-    expect(container.querySelector("[role='status']")?.textContent).toContain(
-      "Passkey verified"
-    );
-    expect(assignLocation).toHaveBeenCalledWith("/dashboard");
-  });
-
-  it("shows expanded enrollment form when 0 passkeys exist and transitions to enrolled after registration", async () => {
-    const assignLocation = vi.fn();
-    mocks.getPasskeyFactorStatus.mockResolvedValueOnce({
-      enrolledCount: 0,
-      hasPasskey: false,
-      ok: true,
-    });
-
-    await act(async () => {
-      root.render(<PasskeySignInPanel assignLocation={assignLocation} />);
-    });
-
-    expect(container.textContent).toContain("only runs once per new device");
-    expect(container.querySelector("details")).toBeNull();
-    const input = container.querySelector<HTMLInputElement>("#enrollment-code");
-    const form = container.querySelector<HTMLFormElement>("form");
-    if (!(input && form)) throw new Error("missing enrollment form");
-
-    // Registration failure reports error
+    // Registration failure clears code and shows error
     mocks.redeemPasskeyEnrollmentCode.mockResolvedValueOnce({
       ok: true,
       registrationAllowedUntil: "2026-12-05T12:10:00.000Z",
@@ -258,7 +297,7 @@ describe("PasskeySignInPanel", () => {
       "Registration cancelled"
     );
 
-    // Registration succeeds + verify cancelled -> flips UI to enrolled state
+    // Registration succeeds + verify cancelled -> flips UI to enrolled state (no enrollment form!)
     mocks.redeemPasskeyEnrollmentCode.mockResolvedValueOnce({
       ok: true,
       registrationAllowedUntil: "2026-12-05T12:10:00.000Z",
@@ -278,13 +317,22 @@ describe("PasskeySignInPanel", () => {
     expect(container.querySelector("[role='status']")?.textContent).toContain(
       "Passkey registered. Tap Verify with passkey to continue."
     );
-    expect(container.querySelector("details")).not.toBeNull();
+    expect(container.querySelector("#enrollment-code")).toBeNull();
+  });
 
-    // Full redeem -> register -> verify success redirects to /dashboard
-    const collapsedInput =
-      container.querySelector<HTMLInputElement>("#enrollment-code");
-    const collapsedForm = container.querySelector<HTMLFormElement>("form");
-    if (!(collapsedInput && collapsedForm)) throw new Error("missing form");
+  it("handles full first-time redeem -> register -> verify success and PASSKEY_ALREADY_ENROLLED from send-code", async () => {
+    const assignLocation = vi.fn();
+    mocks.getPasskeyFactorStatus.mockResolvedValueOnce({
+      enrolledCount: 0,
+      hasPasskey: false,
+      ok: true,
+    });
+    await act(async () => {
+      root.render(<PasskeySignInPanel assignLocation={assignLocation} />);
+    });
+    const input = container.querySelector<HTMLInputElement>("#enrollment-code");
+    const form = container.querySelector<HTMLFormElement>("form");
+    if (!(input && form)) throw new Error("missing form");
     mocks.redeemPasskeyEnrollmentCode.mockResolvedValueOnce({
       ok: true,
       registrationAllowedUntil: "2026-12-05T12:10:00.000Z",
@@ -295,8 +343,8 @@ describe("PasskeySignInPanel", () => {
       verifiedAt: "2026-12-05T12:00:00.000Z",
     });
     await act(async () => {
-      setInputValue(collapsedInput, "C".repeat(20));
-      collapsedForm.dispatchEvent(
+      setInputValue(input, "C".repeat(20));
+      form.dispatchEvent(
         new Event("submit", { bubbles: true, cancelable: true })
       );
     });
@@ -304,9 +352,33 @@ describe("PasskeySignInPanel", () => {
       "Passkey registered and verified"
     );
     expect(assignLocation).toHaveBeenCalledWith("/dashboard");
+
+    // PASSKEY_ALREADY_ENROLLED flips to enrolled state without showing enrollment form
+    mocks.getPasskeyFactorStatus.mockResolvedValueOnce({
+      enrolledCount: 0,
+      hasPasskey: false,
+      ok: true,
+    });
+    await act(async () => {
+      root.unmount();
+      root = createRoot(container);
+      root.render(<PasskeySignInPanel assignLocation={assignLocation} />);
+    });
+    mocks.sendPasskeyEnrollmentCode.mockResolvedValueOnce({
+      code: "PASSKEY_ALREADY_ENROLLED",
+      message: "Already enrolled",
+      ok: false,
+    });
+    await act(async () => {
+      findButton("Send enrollment code to my email").click();
+    });
+    expect(container.querySelector("[role='status']")?.textContent).toContain(
+      "Passkey already enrolled"
+    );
+    expect(container.querySelector("#enrollment-code")).toBeNull();
   });
 
-  it("redirects to /sign-in if session expires during verify, redeem, register, or post-register verify", async () => {
+  it("redirects to /sign-in if session expires during verify, send-code, redeem, register, or post-register verify", async () => {
     const replaceLocation = vi.fn();
 
     // Verify 401
@@ -325,6 +397,28 @@ describe("PasskeySignInPanel", () => {
     });
     await act(async () => {
       findButton("Verify with passkey").click();
+    });
+    expect(replaceLocation).toHaveBeenCalledWith("/sign-in");
+
+    // Send-code 401
+    replaceLocation.mockClear();
+    mocks.getPasskeyFactorStatus.mockResolvedValueOnce({
+      enrolledCount: 0,
+      hasPasskey: false,
+      ok: true,
+    });
+    await act(async () => {
+      root.unmount();
+      root = createRoot(container);
+      root.render(<PasskeySignInPanel replaceLocation={replaceLocation} />);
+    });
+    mocks.sendPasskeyEnrollmentCode.mockResolvedValueOnce({
+      code: "AUTH_REQUIRED",
+      message: "Authentication required",
+      ok: false,
+    });
+    await act(async () => {
+      findButton("Send enrollment code to my email").click();
     });
     expect(replaceLocation).toHaveBeenCalledWith("/sign-in");
 
@@ -425,7 +519,7 @@ describe("PasskeySignInPanel", () => {
     expect(replaceLocation).toHaveBeenCalledWith("/sign-in");
   });
 
-  it("handles transient status errors with neutral disclosure copy, clears stale alerts on retry, ignores stale status after unmount, and exercises default location helpers", async () => {
+  it("handles transient status errors without showing enrollment form, clears stale alerts on retry, ignores stale status after unmount, and exercises default location helpers", async () => {
     mocks.getPasskeyFactorStatus
       .mockResolvedValueOnce({
         code: "STATUS_FAILED",
@@ -444,9 +538,8 @@ describe("PasskeySignInPanel", () => {
     expect(container.querySelector("[role='alert']")?.textContent).toContain(
       "Temporary status outage"
     );
-    expect(container.querySelector("details summary")?.textContent).toContain(
-      "Use an enrollment code"
-    );
+    expect(container.querySelector("#enrollment-code")).toBeNull();
+    expect(container.querySelector("details")).toBeNull();
 
     // Trigger an action error before retrying so we verify retry clears it
     mocks.runPasskeyFactorCheck.mockResolvedValueOnce({

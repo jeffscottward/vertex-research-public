@@ -36,6 +36,7 @@ export type AuthFlowClient = Readonly<{
   // No callbackURL: Better Auth's client would then set window.location.href itself,
   // and the sign-in form's own location.replace would abort that first navigation.
   signInEmail: (input: { email: string; password: string }) => AuthResponse;
+  signInPasskey: () => AuthResponse;
   signUpEmail: (input: {
     name: string;
     email: string;
@@ -68,12 +69,13 @@ export type AuthFlowResult =
     }>;
 
 export const browserAuthClient: AuthFlowClient = Object.freeze({
-  signInEmail: (input) => authClient.signIn.email(input),
-  signUpEmail: (input) => authClient.signUp.email(input),
+  getSession: () => authClient.getSession(),
   requestPasswordReset: (input) => authClient.requestPasswordReset(input),
   resetPassword: (input) => authClient.resetPassword(input),
   sendVerificationEmail: (input) => authClient.sendVerificationEmail(input),
-  getSession: () => authClient.getSession(),
+  signInEmail: (input) => authClient.signIn.email(input),
+  signInPasskey: () => authClient.signIn.passkey(),
+  signUpEmail: (input) => authClient.signUp.email(input),
 });
 
 const decodedDestination = (candidate: string): string | null => {
@@ -173,64 +175,115 @@ export const validatePasswordConfirmation = (
 };
 
 const connectionError = (): AuthFlowResult => ({
-  status: "error",
   message:
     "We could not complete the request. Check your connection and try again.",
+  status: "error",
 });
 
 // Better Auth haveIBeenPwned plugin code for a new password found in a breach.
 const PASSWORD_COMPROMISED_CODE = "PASSWORD_COMPROMISED";
 
 const breachedPasswordError = (): AuthFlowResult => ({
-  status: "error",
   message:
     "This password appears in a known data breach. Choose a different password.",
+  status: "error",
 });
 
 const signInError = (error: AuthError): AuthFlowResult => {
   if (error?.status === 429) {
     return {
-      status: "error",
       message: "Too many sign-in attempts. Wait a few minutes, then try again.",
+      status: "error",
     };
   }
   if (error?.code === "EMAIL_NOT_VERIFIED") {
     return {
-      status: "error",
-      message: "Verify your email before signing in.",
       actionHref: "/verify-email",
       actionLabel: "Send another verification email",
+      message: "Verify your email before signing in.",
+      status: "error",
     };
   }
   // The server sends these codes only after the correct password (the status check runs when the
   // session is created), so naming the state discloses nothing to a caller without it.
   if (error?.code === "ACCOUNT_SUSPENDED") {
     return {
-      status: "error",
       message: "This account is suspended. Contact the project administrator.",
+      status: "error",
     };
   }
   if (error?.code === "ACCOUNT_DEACTIVATED") {
     return {
-      status: "error",
       message:
         "This account is deactivated. Contact the project administrator.",
+      status: "error",
     };
   }
   return {
-    status: "error",
-    message:
-      "The email or password was not accepted. Check both fields and try again.",
     actionHref: "/forgot-password",
     actionLabel: "Reset your password",
+    message:
+      "The email or password was not accepted. Check both fields and try again.",
+    status: "error",
+  };
+};
+
+const passkeySignInError = (error: AuthError): AuthFlowResult => {
+  if (error?.status === 429) {
+    return {
+      message: "Too many sign-in attempts. Wait a few minutes, then try again.",
+      status: "error",
+    };
+  }
+  if (
+    error?.code === "AUTH_CANCELLED" ||
+    error?.code === "ERROR_CEREMONY_ABORTED"
+  ) {
+    return {
+      message:
+        "Passkey sign-in was cancelled. Try again or sign in with email and password.",
+      status: "error",
+    };
+  }
+  if (error?.code === "PASSKEY_NOT_FOUND") {
+    return {
+      message:
+        "No passkey was found for this site. Sign in with email and password instead.",
+      status: "error",
+    };
+  }
+  if (error?.code === "PASSKEY_UV_REQUIRED") {
+    return {
+      message:
+        "Passkey verification was not completed. Try again or sign in with email and password.",
+      status: "error",
+    };
+  }
+  if (error?.code === "ACCOUNT_SUSPENDED") {
+    return {
+      message: "This account is suspended. Contact the project administrator.",
+      status: "error",
+    };
+  }
+  if (error?.code === "ACCOUNT_DEACTIVATED") {
+    return {
+      message:
+        "This account is deactivated. Contact the project administrator.",
+      status: "error",
+    };
+  }
+  return {
+    message:
+      "Passkey sign-in could not be completed. Try again or sign in with email and password.",
+    status: "error",
   };
 };
 
 const resetTokenError = (): AuthFlowResult => ({
-  status: "error",
-  message: "This password reset link is invalid or has expired.",
   actionHref: "/forgot-password",
   actionLabel: "Request a new link",
+  message: "This password reset link is invalid or has expired.",
+  status: "error",
 });
 
 export const submitSignIn = async (
@@ -249,7 +302,21 @@ export const submitSignIn = async (
       password: input.password,
     });
     if (result.error) return signInError(result.error);
-    return { status: "success", destination };
+    return { destination, status: "success" };
+  } catch {
+    return connectionError();
+  }
+};
+
+export const submitPasskeySignIn = async (
+  client: AuthFlowClient,
+  callbackURL: unknown
+): Promise<AuthFlowResult> => {
+  const destination = normalizeAuthDestination(callbackURL);
+  try {
+    const result = await client.signInPasskey();
+    if (result.error) return passkeySignInError(result.error);
+    return { destination, status: "success" };
   } catch {
     return connectionError();
   }
@@ -261,17 +328,17 @@ export const submitSignUp = async (
 ): Promise<AuthFlowResult> => {
   try {
     const result = await client.signUpEmail({
-      name: input.name.trim(),
-      email: input.email.trim().toLowerCase(),
-      password: input.password,
       callbackURL: "/verify-email?verified=1",
+      email: input.email.trim().toLowerCase(),
+      name: input.name.trim(),
+      password: input.password,
     });
     if (result.error) {
       return result.error.code === PASSWORD_COMPROMISED_CODE
         ? breachedPasswordError()
         : connectionError();
     }
-    return { status: "success", message: SAFE_ACCOUNT_EMAIL_MESSAGE };
+    return { message: SAFE_ACCOUNT_EMAIL_MESSAGE, status: "success" };
   } catch {
     return connectionError();
   }
@@ -287,7 +354,7 @@ export const submitForgotPassword = async (
       redirectTo: "/reset-password",
     });
     if (result.error) return connectionError();
-    return { status: "success", message: SAFE_ACCOUNT_EMAIL_MESSAGE };
+    return { message: SAFE_ACCOUNT_EMAIL_MESSAGE, status: "success" };
   } catch {
     return connectionError();
   }
@@ -299,11 +366,11 @@ export const submitVerificationEmail = async (
 ): Promise<AuthFlowResult> => {
   try {
     const result = await client.sendVerificationEmail({
-      email: email.trim().toLowerCase(),
       callbackURL: "/verify-email?verified=1",
+      email: email.trim().toLowerCase(),
     });
     if (result.error) return connectionError();
-    return { status: "success", message: SAFE_ACCOUNT_EMAIL_MESSAGE };
+    return { message: SAFE_ACCOUNT_EMAIL_MESSAGE, status: "success" };
   } catch {
     return connectionError();
   }
@@ -318,15 +385,15 @@ export const submitResetPassword = async (
   }
   try {
     const result = await client.resetPassword({
-      token: input.token,
       newPassword: input.newPassword,
+      token: input.token,
     });
     if (result.error) {
       return result.error.code === PASSWORD_COMPROMISED_CODE
         ? breachedPasswordError()
         : resetTokenError();
     }
-    return { status: "success", destination: "/sign-in?reset=1" };
+    return { destination: "/sign-in?reset=1", status: "success" };
   } catch {
     return connectionError();
   }

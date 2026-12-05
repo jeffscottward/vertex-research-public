@@ -2,6 +2,7 @@
 
 import { Button, Input, Label } from "@darkfactory/ui";
 import { useForm } from "@tanstack/react-form";
+import { KeyRound } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
@@ -9,6 +10,7 @@ import {
   type AuthFlowClient,
   type AuthFlowResult,
   browserAuthClient,
+  submitPasskeySignIn,
   submitSignIn,
   validateEmail,
   validatePasswordPresent,
@@ -50,6 +52,7 @@ export const SignInForm = ({
   const [result, setResult] = useState<AuthFlowResult | null>(null);
   const [isPending, setIsPending] = useState(false);
   const [requestGuard] = useState(createRequestGuard);
+  const [isPasskeyPending, setIsPasskeyPending] = useState(false);
   useEffect(() => requestGuard.dispose, [requestGuard]);
   const form = useForm({
     defaultValues: {
@@ -60,22 +63,40 @@ export const SignInForm = ({
       setResult(null);
       setIsPending(true);
       return await signInRequestController({
-        guard: requestGuard,
-        request: () => {
-          return submitSignIn(auth, {
-            email: value.email,
-            password: value.password,
-            callbackURL,
-          });
-        },
         commit: (nextResult) => {
           setResult(nextResult);
           return completeSuccessfulSignInNavigation(nextResult, replace);
+        },
+        guard: requestGuard,
+        request: () => {
+          return submitSignIn(auth, {
+            callbackURL,
+            email: value.email,
+            password: value.password,
+          });
         },
         settle: () => setIsPending(false),
       });
     },
   });
+
+  const handlePasskeySignIn = async () => {
+    setResult(null);
+    setIsPending(true);
+    setIsPasskeyPending(true);
+    return await signInRequestController({
+      commit: (nextResult) => {
+        setResult(nextResult);
+        return completeSuccessfulSignInNavigation(nextResult, replace);
+      },
+      guard: requestGuard,
+      request: () => submitPasskeySignIn(auth, callbackURL),
+      settle: () => {
+        setIsPasskeyPending(false);
+        setIsPending(false);
+      },
+    });
+  };
 
   return (
     <form
@@ -94,6 +115,24 @@ export const SignInForm = ({
         });
       }}
     >
+      <Button
+        className="min-h-11 w-full"
+        disabled={isPending}
+        onClick={() => void handlePasskeySignIn()}
+        type="button"
+      >
+        <KeyRound aria-hidden="true" className="size-4 shrink-0" />
+        {isPasskeyPending ? "Signing in with passkey…" : "Sign in with passkey"}
+      </Button>
+
+      <div className="flex items-center gap-3" role="separator">
+        <span aria-hidden="true" className="h-px flex-1 bg-border" />
+        <span className="text-muted-foreground text-xs">
+          or sign in with email and password
+        </span>
+        <span aria-hidden="true" className="h-px flex-1 bg-border" />
+      </div>
+
       <form.Field
         name="email"
         validators={{
@@ -195,8 +234,11 @@ export const SignInForm = ({
             className="min-h-11 w-full"
             disabled={!canSubmit || isSubmitting || isPending}
             type="submit"
+            variant="outline"
           >
-            {isSubmitting || isPending ? "Signing in…" : "Sign in"}
+            {isSubmitting || (isPending && !isPasskeyPending)
+              ? "Signing in…"
+              : "Sign in"}
           </Button>
         )}
       </form.Subscribe>

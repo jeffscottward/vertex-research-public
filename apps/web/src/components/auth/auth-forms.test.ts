@@ -23,12 +23,13 @@ import {
 import { SignUpForm } from "./sign-up-form.tsx";
 
 const client: AuthFlowClient = {
-  signInEmail: vi.fn().mockResolvedValue({ data: {}, error: null }),
-  signUpEmail: vi.fn().mockResolvedValue({ data: {}, error: null }),
+  getSession: vi.fn().mockResolvedValue({ data: null, error: null }),
   requestPasswordReset: vi.fn().mockResolvedValue({ data: {}, error: null }),
   resetPassword: vi.fn().mockResolvedValue({ data: {}, error: null }),
   sendVerificationEmail: vi.fn().mockResolvedValue({ data: {}, error: null }),
-  getSession: vi.fn().mockResolvedValue({ data: null, error: null }),
+  signInEmail: vi.fn().mockResolvedValue({ data: {}, error: null }),
+  signInPasskey: vi.fn().mockResolvedValue({ data: {}, error: null }),
+  signUpEmail: vi.fn().mockResolvedValue({ data: {}, error: null }),
 };
 
 const markup = (
@@ -41,9 +42,9 @@ describe("auth form surface", () => {
   it("renders the shadcn login card with a labelled heading", () => {
     const html = markup(
       createElement(AuthPanel, {
-        title: "Sign in",
-        description: "Use your DarkFactory account.",
         children: createElement("p", {}, "Form body"),
+        description: "Use your DarkFactory account.",
+        title: "Sign in",
       })
     );
 
@@ -56,10 +57,10 @@ describe("auth form surface", () => {
     expect(html).not.toContain("<footer");
     const withFooter = markup(
       createElement(AuthPanel, {
-        title: "Sign in",
-        description: "Use your DarkFactory account.",
         children: createElement("p", {}, "Form body"),
+        description: "Use your DarkFactory account.",
         footer: "Need an account?",
+        title: "Sign in",
       })
     );
     return expect(withFooter).toContain("Need an account?</footer>");
@@ -73,6 +74,11 @@ describe("auth form surface", () => {
       })
     );
 
+    expect(html).toContain("Sign in with passkey");
+    expect(html).toContain("or sign in with email and password");
+    expect(html.indexOf("Sign in with passkey")).toBeLessThan(
+      html.indexOf('type="email"')
+    );
     expect(html).toContain('type="email"');
     expect(html).toContain('autoComplete="email"');
     expect(html).toContain('autoComplete="current-password"');
@@ -88,7 +94,7 @@ describe("auth form surface", () => {
     const replace = vi.fn();
 
     completeSuccessfulSignInNavigation(
-      { status: "success", destination: "/dashboard" },
+      { destination: "/dashboard", status: "success" },
       replace
     );
 
@@ -100,11 +106,11 @@ describe("auth form surface", () => {
     const replace = vi.fn();
 
     completeSuccessfulSignInNavigation(
-      { status: "success", message: "Check your inbox." },
+      { message: "Check your inbox.", status: "success" },
       replace
     );
     completeSuccessfulSignInNavigation(
-      { status: "error", message: "Sign-in failed." },
+      { message: "Sign-in failed.", status: "error" },
       replace
     );
 
@@ -157,7 +163,7 @@ describe("auth form surface", () => {
 
   it("captures a reset token in memory and immediately removes query data from history", () => {
     const replaceState = vi.fn();
-    const history = { state: { key: "value" }, replaceState };
+    const history = { replaceState, state: { key: "value" } };
 
     expect(
       captureAndScrubResetToken("?token=one-time-reset-token", history)
@@ -184,10 +190,10 @@ describe("auth form surface", () => {
 
   return it("removes hydrated route scripts that retain the captured reset token", () => {
     const sensitiveScript = {
-      textContent: 'self.__next_f.push(["one-time-reset-token"])',
       remove: vi.fn(),
+      textContent: 'self.__next_f.push(["one-time-reset-token"])',
     };
-    const safeScript = { textContent: "bootstrap()", remove: vi.fn() };
+    const safeScript = { remove: vi.fn(), textContent: "bootstrap()" };
 
     scrubResetTokenMarkup("one-time-reset-token", {
       querySelectorAll: () => [sensitiveScript, safeScript],
