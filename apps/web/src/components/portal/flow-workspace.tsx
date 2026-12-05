@@ -121,6 +121,10 @@ import {
   windowLabel,
 } from "../../features/flow/view-model.ts";
 import { flowWallDriftView } from "../../features/flow/wall-drift-view-model.ts";
+import {
+  VERTEX_VIZ_CANVAS_CLASS,
+  VERTEX_VIZ_VARS,
+} from "../../features/viz/vertex-viz-tokens.ts";
 import { loadFailedLabel } from "../status-time.ts";
 import { OperatorAccessRequired } from "./agent-ops-client.tsx";
 import { describeApiFailure } from "./api-failure.ts";
@@ -215,8 +219,8 @@ export const createBrowserFlowGateway = (): FlowGateway => {
   });
 };
 
-const BUY_FILL = "var(--color-success)";
-const SELL_FILL = "var(--color-destructive)";
+const BUY_FILL = VERTEX_VIZ_VARS.bull;
+const SELL_FILL = VERTEX_VIZ_VARS.bear;
 
 type Failure =
   | Readonly<{ kind: "forbidden" }>
@@ -396,81 +400,111 @@ const ConfluencePanel = ({
 );
 
 const MinuteChart = ({ chart }: Readonly<{ chart: FlowChart }>) => (
-  <figure className="space-y-2" data-flow-chart="">
-    <figcaption className="text-muted-foreground text-xs">
+  <figure
+    className={`space-y-3 p-3 ${VERTEX_VIZ_CANVAS_CLASS}`}
+    data-flow-chart=""
+  >
+    <figcaption className="text-[var(--vx-viz-muted)] text-xs">
       Delta per minute (buy − sell) and cumulative delta. {chart.covered} of{" "}
       {chart.slots} minutes with tape; shaded minutes have none.
     </figcaption>
-    <svg
-      aria-label={`Delta per minute from ${chart.startLabel} to ${chart.endLabel}, largest ${formatCount(chart.maxAbsDelta)}`}
-      className="h-24 w-full"
-      data-flow-delta-chart=""
-      preserveAspectRatio="none"
-      role="img"
-      viewBox={`0 0 ${chart.width} ${chart.height}`}
-    >
-      {chart.gaps.map((gap) => (
-        <rect
-          data-flow-gap=""
-          fill="currentColor"
-          fillOpacity={0.06}
-          height={chart.height}
-          key={gap.x}
-          width={gap.width}
-          x={gap.x}
-          y={0}
-        />
-      ))}
-      <line
-        stroke="currentColor"
-        strokeOpacity={0.3}
-        x1={0}
-        x2={chart.width}
-        y1={chart.zeroY}
-        y2={chart.zeroY}
-      />
-      {chart.bars.map((bar) => (
-        <rect
-          data-flow-bar={bar.positive ? "buy" : "sell"}
-          fill={bar.positive ? BUY_FILL : SELL_FILL}
-          height={bar.height}
-          key={bar.minute}
-          width={bar.width}
-          x={bar.x}
-          y={bar.y}
-        />
-      ))}
-    </svg>
-    <svg
-      aria-label={`Cumulative delta ending at ${formatSigned(chart.lastCvd)}`}
-      className="h-24 w-full text-primary"
-      data-flow-cvd-chart=""
-      preserveAspectRatio="none"
-      role="img"
-      viewBox={`0 0 ${chart.width} ${chart.height}`}
-    >
-      <line
-        stroke="currentColor"
-        strokeDasharray="4 4"
-        strokeOpacity={0.3}
-        x1={0}
-        x2={chart.width}
-        y1={chart.cvdZeroY}
-        y2={chart.cvdZeroY}
-      />
-      {chart.cvdSegments.map((points) => (
-        <polyline
-          data-flow-cvd-segment=""
-          fill="none"
-          key={points}
-          points={points}
-          stroke="currentColor"
-          strokeWidth={2}
+    <div className="space-y-1.5">
+      <div className="flex items-baseline justify-between gap-2 text-xs">
+        <span className="font-medium text-[var(--vx-viz-ink)]">
+          Delta per minute
+        </span>
+        <span className="font-mono text-[var(--vx-viz-muted)] tabular-nums">
+          max ±{formatCount(chart.maxAbsDelta)}
+        </span>
+      </div>
+      <svg
+        aria-label={`Delta per minute from ${chart.startLabel} to ${chart.endLabel}, largest ${formatCount(chart.maxAbsDelta)}`}
+        className="h-24 w-full rounded border border-[var(--vx-viz-grid)] bg-[var(--vx-viz-canvas)]"
+        data-flow-delta-chart=""
+        preserveAspectRatio="none"
+        role="img"
+        viewBox={`0 0 ${chart.width} ${chart.height}`}
+      >
+        {chart.gaps.map((gap) => (
+          <rect
+            data-flow-gap=""
+            fill={VERTEX_VIZ_VARS.muted}
+            fillOpacity={0.08}
+            height={chart.height}
+            key={gap.x}
+            width={gap.width}
+            x={gap.x}
+            y={0}
+          />
+        ))}
+        <line
+          stroke={VERTEX_VIZ_VARS.grid}
+          strokeOpacity={0.95}
           vectorEffect="non-scaling-stroke"
+          x1={0}
+          x2={chart.width}
+          y1={chart.zeroY}
+          y2={chart.zeroY}
         />
-      ))}
-    </svg>
-    <div className="flex justify-between text-muted-foreground text-xs">
+        {chart.bars.map((bar) => (
+          <rect
+            data-flow-bar={bar.positive ? "buy" : "sell"}
+            fill={bar.positive ? BUY_FILL : SELL_FILL}
+            fillOpacity={0.85}
+            height={bar.height}
+            key={bar.minute}
+            width={bar.width}
+            x={bar.x}
+            y={bar.y}
+          />
+        ))}
+      </svg>
+    </div>
+    <div className="space-y-1.5">
+      <div className="flex items-baseline justify-between gap-2 text-xs">
+        <span className="font-medium text-[var(--vx-viz-ink)]">
+          Cumulative volume delta
+        </span>
+        <span className="inline-flex items-center gap-1.5 font-mono text-[var(--vx-viz-ink)] tabular-nums">
+          <span
+            aria-hidden="true"
+            className="inline-block h-0.5 w-3 rounded-full bg-[var(--vx-viz-cyan)]"
+          />
+          {formatSigned(chart.lastCvd)}
+        </span>
+      </div>
+      <svg
+        aria-label={`Cumulative delta ending at ${formatSigned(chart.lastCvd)}`}
+        className="h-24 w-full rounded border border-[var(--vx-viz-grid)] bg-[var(--vx-viz-canvas)]"
+        data-flow-cvd-chart=""
+        preserveAspectRatio="none"
+        role="img"
+        viewBox={`0 0 ${chart.width} ${chart.height}`}
+      >
+        <line
+          stroke={VERTEX_VIZ_VARS.grid}
+          strokeDasharray="4 4"
+          strokeOpacity={0.85}
+          vectorEffect="non-scaling-stroke"
+          x1={0}
+          x2={chart.width}
+          y1={chart.cvdZeroY}
+          y2={chart.cvdZeroY}
+        />
+        {chart.cvdSegments.map((points) => (
+          <polyline
+            data-flow-cvd-segment=""
+            fill="none"
+            key={points}
+            points={points}
+            stroke={VERTEX_VIZ_VARS.cyan}
+            strokeWidth={2}
+            vectorEffect="non-scaling-stroke"
+          />
+        ))}
+      </svg>
+    </div>
+    <div className="flex justify-between font-mono text-[var(--vx-viz-muted)] text-xs tabular-nums">
       <span>{chart.startLabel}</span>
       <span>{chart.endLabel}</span>
     </div>

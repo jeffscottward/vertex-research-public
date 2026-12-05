@@ -593,15 +593,25 @@ describe("FlowWorkspace", () => {
     expect(
       container.querySelector('[data-flow-metrics="order-flow"]')?.textContent
     ).toContain("Off-exchange share");
-    expect(
-      container.querySelectorAll("[data-flow-bar]").length
-    ).toBeGreaterThan(0);
+    const flowChart = container.querySelector("[data-flow-chart]");
+    expect(flowChart?.className).toContain("--vx-viz-canvas");
+    expect(flowChart?.className).toContain("--vx-viz-grid");
+    const buyBars = container.querySelectorAll('[data-flow-bar="buy"]');
+    const sellBars = container.querySelectorAll('[data-flow-bar="sell"]');
+    expect(buyBars.length).toBeGreaterThan(0);
+    expect(sellBars.length).toBeGreaterThan(0);
+    expect(buyBars[0]?.getAttribute("fill")).toBe("var(--vx-viz-bull)");
+    expect(buyBars[0]?.getAttribute("fill-opacity")).toBe("0.85");
+    expect(sellBars[0]?.getAttribute("fill")).toBe("var(--vx-viz-bear)");
+    expect(sellBars[0]?.getAttribute("fill-opacity")).toBe("0.85");
     expect(
       container.querySelectorAll("[data-flow-gap]").length
     ).toBeGreaterThan(0);
-    expect(
-      container.querySelectorAll("[data-flow-cvd-segment]").length
-    ).toBeGreaterThan(1);
+    const cvdSegments = container.querySelectorAll("[data-flow-cvd-segment]");
+    expect(cvdSegments.length).toBeGreaterThan(1);
+    expect(cvdSegments[0]?.getAttribute("stroke")).toBe("var(--vx-viz-cyan)");
+    expect(flowChart?.textContent).toContain("Delta per minute");
+    expect(flowChart?.textContent).toContain("Cumulative volume delta");
     expect(
       container.querySelector('[data-flow-metrics="book"]')
     ).not.toBeNull();
