@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  getPasskeyFactorStatus,
   redeemPasskeyEnrollmentCode,
   registerPasskey,
   runPasskeyFactorCheck,
@@ -209,6 +210,100 @@ describe("passkey-factor-client", () => {
       expect((await runPasskeyFactorCheck()).ok).toBe(false);
       expect((await redeemPasskeyEnrollmentCode("code")).ok).toBe(false);
       expect((await registerPasskey()).ok).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("fetches passkey factor status for enrolled, unenrolled, unauthorized, and error states", async () => {
+    const fetchEnrolled = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        jsonResponse({ enrolledCount: 2, hasPasskey: true })
+      );
+    expect(await getPasskeyFactorStatus(fetchEnrolled)).toEqual({
+      enrolledCount: 2,
+      hasPasskey: true,
+      ok: true,
+    });
+
+    const fetchEmpty = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        jsonResponse({ enrolledCount: 0, hasPasskey: false })
+      );
+    expect(await getPasskeyFactorStatus(fetchEmpty)).toEqual({
+      enrolledCount: 0,
+      hasPasskey: false,
+      ok: true,
+    });
+
+    const fetchUnauthJson = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        jsonResponse(
+          { code: "AUTH_REQUIRED", message: "Authentication required" },
+          401
+        )
+      );
+    expect(await getPasskeyFactorStatus(fetchUnauthJson)).toEqual({
+      code: "AUTH_REQUIRED",
+      message: "Authentication required",
+      ok: false,
+      unauthorized: true,
+    });
+
+    const fetchUnauthFallback = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response("unauth", { status: 401 }));
+    expect(await getPasskeyFactorStatus(fetchUnauthFallback)).toEqual({
+      code: "AUTH_REQUIRED",
+      message: "Sign in to continue.",
+      ok: false,
+      unauthorized: true,
+    });
+
+    const fetchServerJson = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        jsonResponse({ code: "RATE_LIMITED", message: "Slow down" }, 429)
+      );
+    expect(await getPasskeyFactorStatus(fetchServerJson)).toEqual({
+      code: "RATE_LIMITED",
+      message: "Slow down",
+      ok: false,
+    });
+
+    const fetchMalformed = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(jsonResponse({ hasPasskey: "yes" }, 200));
+    expect(await getPasskeyFactorStatus(fetchMalformed)).toEqual({
+      code: "STATUS_FAILED",
+      message: "Could not check passkey status. Try again.",
+      ok: false,
+    });
+
+    const fetchNetworkErr = vi
+      .fn<typeof fetch>()
+      .mockRejectedValueOnce(new Error("offline"));
+    expect(await getPasskeyFactorStatus(fetchNetworkErr)).toEqual({
+      code: "STATUS_FAILED",
+      message: "Could not check passkey status. Try again.",
+      ok: false,
+    });
+
+    const globalFetch = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        jsonResponse({ enrolledCount: 1, hasPasskey: true })
+      );
+    vi.stubGlobal("fetch", globalFetch);
+    try {
+      expect(await getPasskeyFactorStatus()).toEqual({
+        enrolledCount: 1,
+        hasPasskey: true,
+        ok: true,
+      });
     } finally {
       vi.unstubAllGlobals();
     }

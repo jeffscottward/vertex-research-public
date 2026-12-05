@@ -1,5 +1,5 @@
 // What: Browser-side WebAuthn adapter wrapping @simplewebauthn/browser for passkey factor checks.
-// Used by: apps/web/src/components/portal/use-order-step-up.ts, apps/web/src/app/(auth)/sign-in/passkey/page.tsx.
+// Used by: apps/web/src/components/portal/use-order-step-up.ts, apps/web/src/components/auth/passkey-sign-in-panel.tsx.
 import {
   type PublicKeyCredentialCreationOptionsJSON,
   type PublicKeyCredentialRequestOptionsJSON,
@@ -18,6 +18,15 @@ export type RedeemEnrollmentCodeResult =
 export type RegisterPasskeyResult =
   | Readonly<{ ok: true }>
   | Readonly<{ ok: false; code: string; message: string }>;
+
+export type PasskeyFactorStatusResult =
+  | Readonly<{ ok: true; hasPasskey: boolean; enrolledCount: number }>
+  | Readonly<{
+      ok: false;
+      code: string;
+      message: string;
+      unauthorized?: boolean;
+    }>;
 const parseJsonSafe = async (
   response: Response
 ): Promise<Record<string, unknown>> => {
@@ -29,6 +38,58 @@ const parseJsonSafe = async (
   } catch {
     return {};
   }
+};
+
+export const getPasskeyFactorStatus = async (
+  fetchImpl: typeof fetch = fetch
+): Promise<PasskeyFactorStatusResult> => {
+  let response: Response;
+  try {
+    response = await fetchImpl("/api/auth/passkey-factor/status", {
+      credentials: "include",
+      method: "GET",
+    });
+  } catch {
+    return {
+      code: "STATUS_FAILED",
+      message: "Could not check passkey status. Try again.",
+      ok: false,
+    };
+  }
+
+  const body = await parseJsonSafe(response);
+  if (response.status === 401) {
+    return {
+      code: typeof body["code"] === "string" ? body["code"] : "AUTH_REQUIRED",
+      message:
+        typeof body["message"] === "string"
+          ? body["message"]
+          : "Sign in to continue.",
+      ok: false,
+      unauthorized: true,
+    };
+  }
+
+  if (
+    !response.ok ||
+    typeof body["hasPasskey"] !== "boolean" ||
+    typeof body["enrolledCount"] !== "number"
+  ) {
+    return {
+      code: typeof body["code"] === "string" ? body["code"] : "STATUS_FAILED",
+      message:
+        typeof body["message"] === "string"
+          ? body["message"]
+          : "Could not check passkey status. Try again.",
+      ok: false,
+    };
+  }
+
+  return {
+    enrolledCount: body["enrolledCount"],
+    hasPasskey: body["hasPasskey"],
+    ok: true,
+  };
 };
 
 export const runPasskeyFactorCheck = async (

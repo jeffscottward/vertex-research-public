@@ -143,6 +143,30 @@ export const createPasskeyFactorPlugin = (
 
   return {
     endpoints: {
+      passkeyFactorStatus: createAuthEndpoint(
+        "/passkey-factor/status",
+        { method: "GET" },
+        async (ctx) => {
+          const session = await getSessionFromCtx(ctx);
+          if (!session) {
+            throw new APIError("UNAUTHORIZED", {
+              code: "AUTH_REQUIRED",
+              message: "Authentication required",
+            });
+          }
+
+          const creds = await options.database
+            .select({ id: passkeys.id })
+            .from(passkeys)
+            .where(eq(passkeys.userId, session.user.id));
+
+          return ctx.json({
+            enrolledCount: creds.length,
+            hasPasskey: creds.length > 0,
+          });
+        }
+      ),
+
       passkeyFactorOptions: createAuthEndpoint(
         "/passkey-factor/options",
         { method: "POST" },

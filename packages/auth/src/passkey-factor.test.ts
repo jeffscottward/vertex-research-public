@@ -89,6 +89,35 @@ const makeCtx = (body?: unknown) => ({
 const fixedNow = new Date("2026-12-03T12:00:00.000Z");
 
 describe("createPasskeyFactorPlugin", () => {
+  it("GET /passkey-factor/status requires session and returns enrollment counts without secrets", async () => {
+    const { db } = makeDb({
+      selectQueue: [[], [{ id: "pk1" }, { id: "pk2" }]],
+    });
+    const plugin = createPasskeyFactorPlugin({
+      database: db,
+      isFactorRequired: () => true,
+      origin: "https://darkfactory.localhost",
+      rpID: "darkfactory.localhost",
+    });
+    const handler = plugin.endpoints?.["passkeyFactorStatus"] as (
+      ctx: unknown
+    ) => Promise<unknown>;
+
+    getSessionMock.mockResolvedValueOnce(null);
+    await expect(handler(makeCtx())).rejects.toThrow("Authentication required");
+
+    getSessionMock.mockResolvedValueOnce(activeSession);
+    await expect(handler(makeCtx())).resolves.toEqual({
+      enrolledCount: 0,
+      hasPasskey: false,
+    });
+
+    getSessionMock.mockResolvedValueOnce(activeSession);
+    await expect(handler(makeCtx())).resolves.toEqual({
+      enrolledCount: 2,
+      hasPasskey: true,
+    });
+  });
   it("POST /passkey-factor/options requires session and enrolled passkey, then stores challenge", async () => {
     const { db, inserted } = makeDb({
       selectQueue: [

@@ -672,6 +672,7 @@ export const createAuth = (options: AuthFactoryOptions) => {
       customRules: {
         "/passkey-factor/options": { max: 20, window: 60 },
         "/passkey-factor/redeem-code": { max: 5, window: 60 },
+        "/passkey-factor/status": { max: 30, window: 60 },
         "/passkey-factor/verify": { max: 10, window: 60 },
         "/passkey/generate-register-options": { max: 5, window: 60 },
         "/passkey/verify-registration": { max: 5, window: 60 },
