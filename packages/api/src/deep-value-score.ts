@@ -1,3 +1,5 @@
+import { evaluateDeepValueHorizonAlignment } from "@darkfactory/shared/horizon-drivers";
+
 import type {
   DeepValueCriterion,
   DeepValueCriterionId,
@@ -473,6 +475,7 @@ export const scoreDeepValueTicker = (
     coverage,
     criteria,
     flags: deepValueRiskFlags(facts, d),
+    horizonAlignment: evaluateDeepValueHorizonAlignment(criteria),
     industry: facts.industry ?? null,
     marketCap: d.marketCap,
     metrics: {

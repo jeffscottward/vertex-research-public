@@ -13,6 +13,7 @@ import {
   type StrategyDefinition,
   validateStrategyDefinition,
 } from "../strategy-dsl.ts";
+import { evaluateStrategyDefinitionHorizonAlignment } from "../strategy-horizon-alignment.ts";
 import { canonicalJson, sha256Hex } from "../canonical-json.ts";
 import type { ApiContext } from "./context.ts";
 import { requireOperator } from "./operator-access.ts";
@@ -101,6 +102,9 @@ const validate = api.backtestRuns.definitions.validate
     if (!result.ok) return { issues: [...result.issues], ok: false as const };
     return {
       definition: result.definition,
+      horizonAlignment: evaluateStrategyDefinitionHorizonAlignment(
+        result.definition
+      ),
       ok: true as const,
       sha256: await strategyDefinitionSha256(result.definition),
     };

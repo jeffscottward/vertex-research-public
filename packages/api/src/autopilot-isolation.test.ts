@@ -17,11 +17,13 @@ describe("autopilot broker isolation", () => {
     resolve(here, "../../../scripts/vertex-autopilot-tick.ts"),
   ];
   const FORBIDDEN = /broker|ibkr|order|execution|quant-?vps|native|gateway/iu;
+  // `@darkfactory/shared/horizon-drivers` is pure domain math: its own test proves it imports nothing.
   // `@darkfactory/shared/universes` is constants only: its own test proves it imports nothing.
   // `@darkfactory/shared/indicators` is pure indicator math: its own test (trend.test.ts) proves it is a leaf; the
   // strategy DSL compiler reads its SuperTrend, AlphaTrend and Chandelier Exit kernels.
   const ALLOWED_PACKAGES = new Set([
     "@darkfactory/db/server",
+    "@darkfactory/shared/horizon-drivers",
     "@darkfactory/shared/indicators",
     "@darkfactory/shared/universes",
     "@orpc/contract",

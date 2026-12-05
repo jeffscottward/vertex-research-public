@@ -30,6 +30,7 @@ import {
   STRATEGY_TEMPLATES,
   StrategyDefinitionSchema,
 } from "./strategy-dsl.ts";
+import { evaluateStrategyDefinitionHorizonAlignment } from "./strategy-horizon-alignment.ts";
 
 const at = new Date("2026-10-23T12:00:00.000Z");
 
@@ -235,6 +236,7 @@ describe("backtestRuns.definitions procedures", () => {
     const parsed = StrategyDefinitionSchema.parse(sma);
     expect(ok).toEqual({
       definition: parsed,
+      horizonAlignment: evaluateStrategyDefinitionHorizonAlignment(parsed),
       ok: true,
       sha256: await sha256Hex(canonicalJson(parsed)),
     });

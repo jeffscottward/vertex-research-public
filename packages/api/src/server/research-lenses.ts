@@ -1,3 +1,7 @@
+import {
+  evaluateDeepValueHorizonAlignment,
+  rotationMatrixHorizonAlignment,
+} from "@darkfactory/shared/horizon-drivers";
 import type { SemanticEvent } from "@darkfactory/observability/port";
 import { implement } from "@orpc/server";
 import type { z } from "zod";
@@ -269,6 +273,7 @@ export const fetchRotationMatrix = async (
     asOf: document.asOf,
     capLabels: document.capLabels,
     generatedAt: document.generatedAt,
+    horizonAlignment: rotationMatrixHorizonAlignment(period),
     ours: document.ours,
     period,
     receivedAt: at.toISOString(),
@@ -288,7 +293,11 @@ export const fetchDeepValue = async (
     industryBySymbol: _industries,
     ...view
   } = document;
-  return { ...view, receivedAt: at.toISOString() };
+  return {
+    ...view,
+    horizonAlignment: evaluateDeepValueHorizonAlignment({}),
+    receivedAt: at.toISOString(),
+  };
 };
 
 export type SecTicker = Readonly<{ cik: number; title: string }>;

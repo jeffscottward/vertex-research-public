@@ -1,5 +1,6 @@
 import { oc } from "@orpc/contract";
 import { z } from "zod";
+import { HorizonAlignmentSummarySchema } from "./horizon-drivers.ts";
 
 // Read-only research lenses (ported from the vertex-research workspace views ?view=rotation and
 // ?view=deep-value). Source: JSON documents written by the rig data jobs and served on the QuantVPS
@@ -143,6 +144,7 @@ export const RotationMatrixOutputSchema = RotationPeriodSchema.extend({
   asOf: text(40).nullable(),
   capLabels: RotationCapLabelsSchema,
   generatedAt: text(40),
+  horizonAlignment: HorizonAlignmentSummarySchema.optional(),
   ours: list(RotationOurNameSchema),
   period: z.enum(ROTATION_PERIODS),
   receivedAt: text(40),
@@ -173,6 +175,7 @@ export const DeepValueRowSchema = z.object({
   criteria: z.record(text(40), DeepValueCriterionResultSchema),
   errors: list(text(300)).optional(),
   flags: list(DeepValueFlagSchema),
+  horizonAlignment: HorizonAlignmentSummarySchema.optional(),
   industry: text(160).nullable(),
   marketCap: num,
   metrics: z.record(text(40), z.union([z.number(), z.boolean(), z.null()])),
@@ -232,6 +235,7 @@ export const DeepValueInputSchema = z.object({}).strict();
 
 export const DeepValueOutputSchema = z.object({
   ...deepValueShape,
+  horizonAlignment: HorizonAlignmentSummarySchema.optional(),
   receivedAt: text(40),
 });
 

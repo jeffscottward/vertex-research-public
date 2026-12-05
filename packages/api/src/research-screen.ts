@@ -1,3 +1,7 @@
+import {
+  type HorizonAlignmentSummary,
+  OPTION_HORIZON_PROFILES,
+} from "@darkfactory/shared/horizon-drivers";
 import { z } from "zod";
 
 import type {
@@ -124,6 +128,29 @@ export const RESEARCH_SCREEN_LIMITATIONS: readonly string[] = Object.freeze([
 
 export const CALENDAR_UNVERIFIED_LIMITATION =
   "The trading calendar is not verified for this year. Slots that depend on the market close can be at the wrong time.";
+
+/** Horizon profile of the scheduled research screen: 1m holding window using technical/sentiment entry-timing signals (not a macro model). */
+export const RESEARCH_SCREEN_HORIZON_ALIGNMENT: HorizonAlignmentSummary =
+  Object.freeze({
+    alignmentRatio: 1,
+    confidence: "explicit",
+    detectedDrivers: [],
+    dteAlignment: null,
+    horizon: "1m",
+    isLeaps: false,
+    mismatches: [],
+    note: "20/50-day SMA trend, 20-day momentum, ATR buy zone and Swinglytics act as 1m technical/sentiment entry-timing filters rather than a macroeconomic model.",
+    preferredStructures: OPTION_HORIZON_PROFILES["1m"].preferredStructures,
+    primaryDrivers: OPTION_HORIZON_PROFILES["1m"].primaryDrivers,
+    recommendedDte: Object.freeze({
+      max: OPTION_HORIZON_PROFILES["1m"].maxDte,
+      min: OPTION_HORIZON_PROFILES["1m"].minDte,
+      target: OPTION_HORIZON_PROFILES["1m"].targetDte,
+    }),
+    status: "aligned",
+    timingDrivers: Object.freeze(["market_sentiment"] as const),
+    weightedScore: null,
+  });
 
 const LONE_HIGH_SURROGATE_AT_END = /[\uD800-\uDBFF]$/u;
 
