@@ -4,6 +4,7 @@ import {
   redeemPasskeyEnrollmentCode,
   registerPasskey,
   runPasskeyFactorCheck,
+  sendPasskeyEnrollmentCode,
 } from "./passkey-factor-client.ts";
 
 const startAuthMock = vi.fn();
@@ -463,6 +464,107 @@ describe("passkey-factor-client", () => {
       expect(await getPasskeyFactorStatus()).toEqual({
         enrolledCount: 1,
         hasPasskey: true,
+        ok: true,
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("sends self-service passkey enrollment code and handles 200, 401, 409, 429, 503, malformed, and network errors", async () => {
+    const fetchOk = vi.fn<typeof fetch>().mockResolvedValueOnce(
+      jsonResponse({
+        expiresAt: "2026-12-05T12:15:00.000Z",
+        expiresInMinutes: 15,
+      })
+    );
+    expect(await sendPasskeyEnrollmentCode(fetchOk)).toEqual({
+      expiresAt: "2026-12-05T12:15:00.000Z",
+      expiresInMinutes: 15,
+      ok: true,
+    });
+    expect(fetchOk).toHaveBeenCalledWith(
+      "/api/auth/passkey-factor/send-enrollment-code",
+      {
+        body: "{}",
+        cache: "no-store",
+        credentials: "include",
+        headers: { "content-type": "application/json" },
+        method: "POST",
+      }
+    );
+
+    const fetchNetErr = vi
+      .fn<typeof fetch>()
+      .mockRejectedValueOnce(new Error("offline"));
+    expect(await sendPasskeyEnrollmentCode(fetchNetErr)).toEqual({
+      code: "ENROLLMENT_EMAIL_FAILED",
+      message: "Could not send enrollment code email. Try again.",
+      ok: false,
+    });
+
+    const fetchUnauth = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response("no", { status: 401 }));
+    expect(await sendPasskeyEnrollmentCode(fetchUnauth)).toEqual({
+      code: "AUTH_REQUIRED",
+      message: "Sign in to continue.",
+      ok: false,
+    });
+
+    const fetchConflict = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response("conflict", { status: 409 }));
+    expect(await sendPasskeyEnrollmentCode(fetchConflict)).toEqual({
+      code: "PASSKEY_ALREADY_ENROLLED",
+      message: "A passkey is already enrolled for this account.",
+      ok: false,
+    });
+
+    const fetchRateLimit = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response("limit", { status: 429 }));
+    expect(await sendPasskeyEnrollmentCode(fetchRateLimit)).toEqual({
+      code: "RATE_LIMITED",
+      message: "Too many requests. Try again later.",
+      ok: false,
+    });
+
+    const fetchNotConfigured = vi.fn<typeof fetch>().mockResolvedValueOnce(
+      jsonResponse(
+        {
+          code: "EMAIL_NOT_CONFIGURED",
+          message: "Email delivery is not configured in this environment.",
+        },
+        503
+      )
+    );
+    expect(await sendPasskeyEnrollmentCode(fetchNotConfigured)).toEqual({
+      code: "EMAIL_NOT_CONFIGURED",
+      message: "Email delivery is not configured in this environment.",
+      ok: false,
+    });
+
+    const fetchMalformed = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(jsonResponse({ expiresAt: 123 }, 200));
+    expect(await sendPasskeyEnrollmentCode(fetchMalformed)).toEqual({
+      code: "ENROLLMENT_EMAIL_FAILED",
+      message: "Could not send enrollment code email. Try again.",
+      ok: false,
+    });
+
+    const globalFetch = vi.fn<typeof fetch>().mockResolvedValueOnce(
+      jsonResponse({
+        expiresAt: "2026-12-05T12:15:00.000Z",
+        expiresInMinutes: 15,
+      })
+    );
+    vi.stubGlobal("fetch", globalFetch);
+    try {
+      expect(await sendPasskeyEnrollmentCode()).toEqual({
+        expiresAt: "2026-12-05T12:15:00.000Z",
+        expiresInMinutes: 15,
         ok: true,
       });
     } finally {

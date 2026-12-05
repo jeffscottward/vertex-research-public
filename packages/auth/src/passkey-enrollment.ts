@@ -14,6 +14,7 @@ import { ENROLLMENT_CODE_SECONDS } from "./types.ts";
 
 const BASE32_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 const ENROLLMENT_CODE_LENGTH = 20;
+export const SELF_SERVICE_ENROLLMENT_CODE_SECONDS = 900;
 
 const ENROLLMENT_IDENTIFIER_PREFIX = "passkey-enroll:";
 const FACTOR_CHALLENGE_IDENTIFIER_PREFIX = "passkey-factor:";
@@ -45,6 +46,35 @@ export type IssueEnrollmentCodeResult = Readonly<{
   expiresAt: Date;
 }>;
 
+export const persistEnrollmentCode = async (
+  database: DatabaseExecutor,
+  input: Readonly<{
+    userId: string;
+    code: string;
+    now: Date;
+    ttlSeconds: number;
+  }>
+): Promise<Date> => {
+  const expiresAt = new Date(input.now.getTime() + input.ttlSeconds * 1000);
+  const identifier = enrollmentIdentifier(input.userId);
+  const hashed = hashEnrollmentCode(input.code);
+
+  await database
+    .delete(verifications)
+    .where(eq(verifications.identifier, identifier));
+
+  await database.insert(verifications).values({
+    createdAt: input.now,
+    expiresAt,
+    id: randomUUID(),
+    identifier,
+    updatedAt: input.now,
+    value: hashed,
+  });
+
+  return expiresAt;
+};
+
 export const issueEnrollmentCode = async (
   database: DatabaseExecutor,
   email: string,
@@ -66,22 +96,12 @@ export const issueEnrollmentCode = async (
   }
 
   const now = options.now ? options.now() : new Date();
-  const expiresAt = new Date(now.getTime() + ENROLLMENT_CODE_SECONDS * 1000);
   const code = generateEnrollmentCode();
-  const identifier = enrollmentIdentifier(user.id);
-  const hashed = hashEnrollmentCode(code);
-
-  await database
-    .delete(verifications)
-    .where(eq(verifications.identifier, identifier));
-
-  await database.insert(verifications).values({
-    createdAt: now,
-    expiresAt,
-    id: randomUUID(),
-    identifier,
-    updatedAt: now,
-    value: hashed,
+  const expiresAt = await persistEnrollmentCode(database, {
+    code,
+    now,
+    ttlSeconds: ENROLLMENT_CODE_SECONDS,
+    userId: user.id,
   });
 
   await database.insert(auditRecords).values({

@@ -60,12 +60,13 @@ import { destinationForSession, SessionRedirect } from "./session-redirect.tsx";
 const authClient = (
   overrides: Partial<AuthFlowClient> = {}
 ): AuthFlowClient => ({
-  signInEmail: vi.fn().mockResolvedValue({ data: {}, error: null }),
-  signUpEmail: vi.fn().mockResolvedValue({ data: {}, error: null }),
+  getSession: vi.fn().mockResolvedValue({ data: null, error: null }),
   requestPasswordReset: vi.fn().mockResolvedValue({ data: {}, error: null }),
   resetPassword: vi.fn().mockResolvedValue({ data: {}, error: null }),
   sendVerificationEmail: vi.fn().mockResolvedValue({ data: {}, error: null }),
-  getSession: vi.fn().mockResolvedValue({ data: null, error: null }),
+  signInEmail: vi.fn().mockResolvedValue({ data: {}, error: null }),
+  signInPasskey: vi.fn().mockResolvedValue({ data: {}, error: null }),
+  signUpEmail: vi.fn().mockResolvedValue({ data: {}, error: null }),
   ...overrides,
 });
 

@@ -2006,4 +2006,40 @@ describe("passkey second factor enforcement in requireSession and requireRole", 
     const nonOpRes = await requireSession(auth, new Headers());
     expect(nonOpRes.factorRequired).toBe(false);
   });
+
+  it("exempts passkey sign-in endpoints from the stale-session status gate", async () => {
+    const auth = createAuth({
+      database: {} as never,
+      email: {} as never,
+      scheduleBackgroundTask: () => undefined,
+      secret: "test-secret-with-at-least-thirty-two-characters",
+      signUp: "closed",
+    });
+    const suspendedSession = sessionValue("member", "suspended");
+    const getSession = vi.fn().mockResolvedValue(suspendedSession);
+    const handlerImpl = vi.fn(async () =>
+      Response.json({ ok: true }, { status: 200 })
+    );
+    (auth as unknown as { api: { getSession: typeof getSession } }).api = {
+      getSession,
+    };
+    (auth as unknown as { handler: typeof handlerImpl }).handler = handlerImpl;
+
+    const authHandler = createAuthHandler(auth);
+    const optRes = await authHandler(
+      new Request(
+        "https://darkfactory.localhost/api/auth/passkey/generate-authenticate-options",
+        { method: "GET" }
+      )
+    );
+    expect(optRes.status).toBe(200);
+    const verifyRes = await authHandler(
+      new Request(
+        "https://darkfactory.localhost/api/auth/passkey/verify-authentication",
+        { method: "POST" }
+      )
+    );
+    expect(verifyRes.status).toBe(200);
+    expect(getSession).not.toHaveBeenCalled();
+  });
 });

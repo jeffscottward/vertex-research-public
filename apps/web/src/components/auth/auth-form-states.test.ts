@@ -62,10 +62,10 @@ const reactHarness = vi.hoisted(() => {
 const formHarness = vi.hoisted(() => {
   type Values = Record<string, string>;
   interface State {
-    values: Values;
-    isValid: boolean;
     canSubmit: boolean;
     isSubmitting: boolean;
+    isValid: boolean;
+    values: Values;
   }
   type Setup = Partial<Omit<State, "values">> & {
     values?: Values;
@@ -83,27 +83,26 @@ const formHarness = vi.hoisted(() => {
     // No-op until the test replaces it.
   };
   let state: State = {
-    values: {},
-    isValid: true,
     canSubmit: true,
     isSubmitting: false,
+    isValid: true,
+    values: {},
   };
 
   const begin = (setup: Setup = {}): void => {
     currentOptions = undefined;
     handleSubmit = setup.handleSubmit ?? (async () => undefined);
     state = {
-      values: setup.values ?? {},
-      isValid: setup.isValid ?? true,
       canSubmit: setup.canSubmit ?? true,
       isSubmitting: setup.isSubmitting ?? false,
+      isValid: setup.isValid ?? true,
+      values: setup.values ?? {},
     };
   };
 
   return {
-    Field,
-    Subscribe,
     begin,
+    Field,
     options: (): Options => {
       if (currentOptions === undefined)
         throw new Error("Expected useForm to be called");
@@ -112,15 +111,16 @@ const formHarness = vi.hoisted(() => {
     reset: (): void => {
       begin();
     },
+    Subscribe,
     state: (): State => state,
     useForm: (options: Options) => {
       currentOptions = options;
       state.values = { ...options.defaultValues, ...state.values };
       return {
         Field,
+        handleSubmit: () => handleSubmit(),
         Subscribe,
         state,
-        handleSubmit: () => handleSubmit(),
       };
     },
   };
@@ -204,12 +204,13 @@ type FormSetup = Parameters<typeof formHarness.begin>[0];
 const authClient = (
   overrides: Partial<AuthFlowClient> = {}
 ): AuthFlowClient => ({
-  signInEmail: vi.fn().mockResolvedValue({ data: {}, error: null }),
-  signUpEmail: vi.fn().mockResolvedValue({ data: {}, error: null }),
+  getSession: vi.fn().mockResolvedValue({ data: null, error: null }),
   requestPasswordReset: vi.fn().mockResolvedValue({ data: {}, error: null }),
   resetPassword: vi.fn().mockResolvedValue({ data: {}, error: null }),
   sendVerificationEmail: vi.fn().mockResolvedValue({ data: {}, error: null }),
-  getSession: vi.fn().mockResolvedValue({ data: null, error: null }),
+  signInEmail: vi.fn().mockResolvedValue({ data: {}, error: null }),
+  signInPasskey: vi.fn().mockResolvedValue({ data: {}, error: null }),
+  signUpEmail: vi.fn().mockResolvedValue({ data: {}, error: null }),
   ...overrides,
 });
 
@@ -303,10 +304,10 @@ const fieldView = (
   const handleBlur = vi.fn();
   const handleChange = vi.fn();
   const view = (render as (field: FieldRenderInput) => unknown)({
-    name,
-    state: { value, meta: { errors, isTouched } },
     handleBlur,
     handleChange,
+    name,
+    state: { meta: { errors, isTouched }, value },
   });
   return { handleBlur, handleChange, view };
 };
@@ -474,12 +475,12 @@ afterEach(() => {
 describe("SignUpForm", () => {
   it("exposes accessible errors, delegates every validator, and clears stale server feedback on edits", () => {
     const serverError: AuthFlowResult = {
-      status: "error",
       message: "We could not complete the request.",
+      status: "error",
     };
     const { setResult, tree } = mountSignUp({
-      result: serverError,
       form: { values: { password: "a".repeat(12) } },
+      result: serverError,
     });
     const status = requiredElement(
       tree,
@@ -585,10 +586,10 @@ describe("SignUpForm", () => {
     const success = mountSignUp({ auth: authClient({ signUpEmail }) });
     const successSubmission = formHarness.options().onSubmit({
       value: {
-        name: "  Member Example  ",
-        email: "  MEMBER@DOMAIN.TEST  ",
-        password: "CorrectHorseBatteryStaple!42",
         confirmPassword: "CorrectHorseBatteryStaple!42",
+        email: "  MEMBER@DOMAIN.TEST  ",
+        name: "  Member Example  ",
+        password: "CorrectHorseBatteryStaple!42",
       },
     });
     expect(success.setResult).toHaveBeenCalledWith(null);
@@ -596,14 +597,14 @@ describe("SignUpForm", () => {
     gate.resolve({ data: { user: { id: "user-1" } }, error: null });
     await successSubmission;
     expect(signUpEmail).toHaveBeenCalledWith({
-      name: "Member Example",
-      email: "member@domain.test",
-      password: "CorrectHorseBatteryStaple!42",
       callbackURL: "/verify-email?verified=1",
+      email: "member@domain.test",
+      name: "Member Example",
+      password: "CorrectHorseBatteryStaple!42",
     });
     expect(success.setResult).toHaveBeenLastCalledWith({
-      status: "success",
       message: SAFE_ACCOUNT_EMAIL_MESSAGE,
+      status: "success",
     });
     expect(success.setIsPending).toHaveBeenLastCalledWith(false);
 
@@ -617,16 +618,16 @@ describe("SignUpForm", () => {
     });
     await formHarness.options().onSubmit({
       value: {
-        name: "Member Example",
-        email: "member@domain.test",
-        password: "CorrectHorseBatteryStaple!42",
         confirmPassword: "CorrectHorseBatteryStaple!42",
+        email: "member@domain.test",
+        name: "Member Example",
+        password: "CorrectHorseBatteryStaple!42",
       },
     });
     expect(denial.setResult).toHaveBeenLastCalledWith({
-      status: "error",
       message:
         "We could not complete the request. Check your connection and try again.",
+      status: "error",
     });
     return expect(denial.setIsPending).toHaveBeenLastCalledWith(false);
   });
@@ -667,11 +668,11 @@ describe("ResetPasswordForm", () => {
 
   it("validates both password fields accessibly and clears stale server feedback on edits", () => {
     const { setResult, tree } = mountReset({
-      result: {
-        status: "error",
-        message: "This password reset link is invalid or has expired.",
-      },
       form: { values: { newPassword: "a".repeat(12) } },
+      result: {
+        message: "This password reset link is invalid or has expired.",
+        status: "error",
+      },
     });
     const cases = [
       ["newPassword", "reset-new-password", "Use at least 12 characters."],
@@ -749,19 +750,19 @@ describe("ResetPasswordForm", () => {
     const success = mountReset({ auth: authClient({ resetPassword }) });
     await formHarness.options().onSubmit({
       value: {
-        newPassword: "NewCorrectHorseBatteryStaple!84",
         confirmPassword: "NewCorrectHorseBatteryStaple!84",
+        newPassword: "NewCorrectHorseBatteryStaple!84",
       },
     });
     expect(success.setResult).toHaveBeenNthCalledWith(1, null);
     expect(success.setIsPending).toHaveBeenNthCalledWith(1, true);
     expect(resetPassword).toHaveBeenCalledWith({
-      token: "one-time-reset-token",
       newPassword: "NewCorrectHorseBatteryStaple!84",
+      token: "one-time-reset-token",
     });
     expect(success.setResult).toHaveBeenLastCalledWith({
-      status: "success",
       destination: "/sign-in?reset=1",
+      status: "success",
     });
     expect(navigationHarness.replace).toHaveBeenCalledWith("/sign-in?reset=1");
     expect(success.setIsPending).toHaveBeenLastCalledWith(false);
@@ -777,15 +778,15 @@ describe("ResetPasswordForm", () => {
     });
     await formHarness.options().onSubmit({
       value: {
-        newPassword: "NewCorrectHorseBatteryStaple!84",
         confirmPassword: "NewCorrectHorseBatteryStaple!84",
+        newPassword: "NewCorrectHorseBatteryStaple!84",
       },
     });
     expect(denied.setResult).toHaveBeenLastCalledWith({
-      status: "error",
-      message: "This password reset link is invalid or has expired.",
       actionHref: "/forgot-password",
       actionLabel: "Request a new link",
+      message: "This password reset link is invalid or has expired.",
+      status: "error",
     });
     expect(navigationHarness.replace).not.toHaveBeenCalled();
     return expect(denied.setIsPending).toHaveBeenLastCalledWith(false);
@@ -800,8 +801,8 @@ describe("ResetPasswordForm", () => {
     expect(cleanup).toBeTypeOf("function");
     const submission = formHarness.options().onSubmit({
       value: {
-        newPassword: "NewCorrectHorseBatteryStaple!84",
         confirmPassword: "NewCorrectHorseBatteryStaple!84",
+        newPassword: "NewCorrectHorseBatteryStaple!84",
       },
     });
     cleanup?.();
@@ -843,8 +844,8 @@ describe("ResetPasswordForm", () => {
 describe("SignInForm", () => {
   it("exposes touched validation, delegates validators, and clears stale feedback on edits", () => {
     const serverError: AuthFlowResult = {
-      status: "error",
       message: "The email or password was not accepted.",
+      status: "error",
     };
     const { setResult, tree } = mountSignIn({ result: serverError });
     const status = requiredElement(
@@ -984,8 +985,8 @@ describe("SignInForm", () => {
       password: "CorrectHorseBatteryStaple!42",
     });
     expect(mounted.setResult).toHaveBeenLastCalledWith({
-      status: "success",
       destination: "/feature-items?status=active",
+      status: "success",
     });
     expect(replace).toHaveBeenCalledWith("/feature-items?status=active");
     return expect(mounted.setIsPending).toHaveBeenLastCalledWith(false);
@@ -1012,10 +1013,10 @@ describe("SignInForm", () => {
       },
     });
     expect(denied.setResult).toHaveBeenLastCalledWith({
-      status: "error",
-      message: "Verify your email before signing in.",
       actionHref: "/verify-email",
       actionLabel: "Send another verification email",
+      message: "Verify your email before signing in.",
+      status: "error",
     });
     expect(deniedReplace).not.toHaveBeenCalled();
     expect(denied.setIsPending).toHaveBeenLastCalledWith(false);
@@ -1034,9 +1035,9 @@ describe("SignInForm", () => {
       },
     });
     expect(offline.setResult).toHaveBeenLastCalledWith({
-      status: "error",
       message:
         "We could not complete the request. Check your connection and try again.",
+      status: "error",
     });
     expect(offlineReplace).not.toHaveBeenCalled();
     return expect(offline.setIsPending).toHaveBeenLastCalledWith(false);
@@ -1080,7 +1081,7 @@ describe("SignInForm", () => {
     return expect(textOf(buttonView(tree))).toBe("Sign in");
   });
 
-  return it("disables controls and identifies invalid, submitting, and guarded pending states", () => {
+  it("disables controls and identifies invalid, submitting, and guarded pending states", () => {
     const idle = mountSignIn();
     expect(buttonView(idle.tree).props["disabled"]).toBe(false);
     expect(textOf(buttonView(idle.tree))).toBe("Sign in");
@@ -1107,13 +1108,87 @@ describe("SignInForm", () => {
       ).props["disabled"]
     ).toBe(true);
   });
+
+  return it("triggers passkey sign-in, navigates on success, and reports pending state and errors", async () => {
+    const replace = vi.fn();
+    const signInPasskey = vi.fn().mockResolvedValue({
+      data: { session: { id: "s1" } },
+      error: null,
+    });
+    const mounted = mountSignIn({
+      auth: authClient({ signInPasskey }),
+      callbackURL: "/dashboard",
+      replace,
+    });
+    const passkeyBtn = requiredElement(
+      mounted.tree,
+      (element) =>
+        element.props["type"] === "button" &&
+        textOf(element).includes("Sign in with passkey"),
+      "passkey sign-in button"
+    );
+    expect(passkeyBtn.props["disabled"]).toBe(false);
+    await (passkeyBtn.props["onClick"] as () => Promise<void>)();
+    await flushMicrotasks();
+    expect(signInPasskey).toHaveBeenCalledOnce();
+    expect(replace).toHaveBeenCalledWith("/dashboard");
+    expect(mounted.setIsPending).toHaveBeenLastCalledWith(false);
+
+    const setPasskeyPending = vi.fn();
+    reactHarness.begin([
+      [null, vi.fn()],
+      [true, vi.fn()],
+      [undefined, vi.fn()],
+      [true, setPasskeyPending],
+    ]);
+    formHarness.begin();
+    const passkeyBusyTree = SignInForm({
+      auth: authClient(),
+      callbackURL: "/dashboard",
+    });
+    const busyPasskeyBtn = requiredElement(
+      passkeyBusyTree,
+      (element) =>
+        element.props["type"] === "button" &&
+        textOf(element).includes("Signing in with passkey"),
+      "busy passkey button"
+    );
+    expect(busyPasskeyBtn.props["disabled"]).toBe(true);
+    expect(textOf(buttonView(passkeyBusyTree))).toBe("Sign in");
+
+    // Pending guard ignores concurrent form submit, onSubmit, and passkey clicks
+    const pendingAuth = authClient();
+    const pendingMounted = mountSignIn({
+      auth: pendingAuth,
+      isPending: true,
+    });
+    const pendingPasskeyBtn = requiredElement(
+      pendingMounted.tree,
+      (element) =>
+        element.props["type"] === "button" &&
+        textOf(element).includes("Sign in with passkey"),
+      "pending passkey button"
+    );
+    await (pendingPasskeyBtn.props["onClick"] as () => Promise<void>)();
+    await formHarness.options().onSubmit({
+      value: { email: "member@domain.test", password: "secret" },
+    });
+    const preventDefault = vi.fn();
+    const querySelector = vi.fn();
+    (pendingMounted.tree.props["onSubmit"] as (event: FormSubmitEvent) => void)(
+      { currentTarget: { querySelector }, preventDefault }
+    );
+    expect(preventDefault).toHaveBeenCalledOnce();
+    expect(pendingAuth.signInPasskey).not.toHaveBeenCalled();
+    expect(pendingAuth.signInEmail).not.toHaveBeenCalled();
+  });
 });
 
 describe("EmailActionForm", () => {
   it("renders touched email errors, delegates validation, and clears stale feedback", () => {
     const serverError: AuthFlowResult = {
-      status: "error",
       message: "We could not complete the request.",
+      status: "error",
     };
     const { setResult, tree } = mountEmailAction({ result: serverError });
     const status = requiredElement(
@@ -1204,8 +1279,8 @@ describe("EmailActionForm", () => {
     });
     expect(reset.setResult).toHaveBeenNthCalledWith(1, null);
     expect(reset.setResult).toHaveBeenLastCalledWith({
-      status: "success",
       message: SAFE_ACCOUNT_EMAIL_MESSAGE,
+      status: "success",
     });
 
     const sendVerificationEmail = vi
@@ -1219,21 +1294,21 @@ describe("EmailActionForm", () => {
       value: { email: "  MEMBER@DOMAIN.TEST  " },
     });
     expect(sendVerificationEmail).toHaveBeenCalledWith({
-      email: "member@domain.test",
       callbackURL: "/verify-email?verified=1",
+      email: "member@domain.test",
     });
     expect(verification.setResult).toHaveBeenNthCalledWith(1, null);
     return expect(verification.setResult).toHaveBeenLastCalledWith({
-      status: "success",
       message: SAFE_ACCOUNT_EMAIL_MESSAGE,
+      status: "success",
     });
   });
 
   it("recovers from provider denial and thrown transport failures with generic feedback", async () => {
     const genericFailure: AuthFlowResult = {
-      status: "error",
       message:
         "We could not complete the request. Check your connection and try again.",
+      status: "error",
     };
     const denied = mountEmailAction({
       auth: authClient({
@@ -1307,9 +1382,9 @@ describe("PasswordField state", () =>
       id: "account-password",
       label: "Password",
       name: "password",
-      value: "secret",
       onBlur: vi.fn(),
       onChange: vi.fn(),
+      value: "secret",
     });
     const hiddenInput = controlById(hidden, "account-password");
     expect(hiddenInput.props["type"]).toBe("password");
@@ -1334,17 +1409,17 @@ describe("PasswordField state", () =>
     const visibleSetter = vi.fn();
     reactHarness.begin([[true, visibleSetter]]);
     const visible = PasswordField({
+      autoComplete: "new-password",
+      description: "Use 12 to 128 characters.",
+      disabled: true,
+      error: "Use at least 12 characters.",
       id: "new-password",
       label: "New password",
       name: "newPassword",
-      value: "new-secret",
       onBlur: vi.fn(),
       onChange: vi.fn(),
-      autoComplete: "new-password",
-      description: "Use 12 to 128 characters.",
-      error: "Use at least 12 characters.",
-      disabled: true,
       required: false,
+      value: "new-secret",
     });
     const visibleInput = controlById(visible, "new-password");
     expect(visibleInput.props["type"]).toBe("text");
@@ -1381,19 +1456,19 @@ describe("ResetPasswordEntry", () => {
     const token = "one-time-reset-token";
     const replaceState = vi.fn();
     const sensitiveScript = {
-      textContent: `bootstrap("${token}")`,
       remove: vi.fn(),
+      textContent: `bootstrap("${token}")`,
     };
-    const safeScript = { textContent: "bootstrap()", remove: vi.fn() };
-    const emptyScript = { textContent: null, remove: vi.fn() };
+    const safeScript = { remove: vi.fn(), textContent: "bootstrap()" };
+    const emptyScript = { remove: vi.fn(), textContent: null };
     const querySelectorAll = vi.fn(() => [
       sensitiveScript,
       safeScript,
       emptyScript,
     ]);
     vi.stubGlobal("window", {
+      history: { replaceState, state: { key: "value" } },
       location: { search: `?token=${token}` },
-      history: { state: { key: "value" }, replaceState },
     });
     vi.stubGlobal("document", { querySelectorAll });
     const setReady = vi.fn();

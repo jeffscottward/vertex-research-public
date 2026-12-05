@@ -1,9 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
+  allowEnrollmentEmail: undefined as
+    | ((email: string) => Promise<boolean>)
+    | undefined,
   betterAuth: vi.fn((options: unknown) => ({ options })),
-  drizzleAdapter: vi.fn(() => ({ id: "drizzle-adapter" })),
   consume: vi.fn(),
+  drizzleAdapter: vi.fn(() => ({ id: "drizzle-adapter" })),
   set: vi.fn(),
 }));
 
@@ -13,14 +16,26 @@ vi.mock("@better-auth/drizzle-adapter", () => ({
 }));
 vi.mock("./rate-limit-storage.ts", () => ({
   createAtomicAuthRateLimitStorage: () => ({
+    consume: mocks.consume,
     get: vi.fn(),
     set: mocks.set,
-    consume: mocks.consume,
   }),
 }));
+vi.mock("./passkey-factor.ts", async (importOriginal) => {
+  const actual = await importOriginal<typeof PasskeyFactorModule>();
+  return {
+    ...actual,
+    createPasskeyFactorPlugin: (pluginOptions: PasskeyFactorPluginOptions) => {
+      mocks.allowEnrollmentEmail = pluginOptions.allowEnrollmentEmail;
+      return actual.createPasskeyFactorPlugin(pluginOptions);
+    },
+  };
+});
 
 import type { EmailPort } from "@darkfactory/email";
 import type { SemanticEvent } from "@darkfactory/observability/port";
+import type * as PasskeyFactorModule from "./passkey-factor.ts";
+import type { PasskeyFactorPluginOptions } from "./passkey-factor.ts";
 import {
   type AuthObservabilityOptions,
   createAuth,
@@ -68,15 +83,15 @@ type CapturedAuthOptions = Readonly<{
 }>;
 
 const delivered = {
-  status: "previewed",
-  provider: "preview",
   artifactPath: "/tmp/mail.html",
+  provider: "preview",
+  status: "previewed",
 } as const;
 
 const createEmail = () => {
   const email: EmailPort = {
-    sendPasswordReset: vi.fn().mockResolvedValue(delivered),
     sendEmailVerification: vi.fn().mockResolvedValue(delivered),
+    sendPasswordReset: vi.fn().mockResolvedValue(delivered),
   };
   return email;
 };
@@ -93,6 +108,7 @@ const profileDatabase = {
 const configure = (
   email: EmailPort,
   overrides: Readonly<{
+    database?: unknown;
     rateLimitEnabled?: boolean;
     passwordBreachCheck?: boolean;
     observability?: AuthObservabilityOptions;
@@ -100,13 +116,13 @@ const configure = (
 ) =>
   (
     createAuth({
-      // Enough of a database for the post-sign-in profile provisioning.
-      database: profileDatabase as never,
-      secret: AUTH_SECRET,
       baseURL: BASE_URL,
+      // Enough of a database for the post-sign-in profile provisioning.
+      database: (overrides.database ?? profileDatabase) as never,
       email,
-      scheduleBackgroundTask: () => undefined,
       rateLimitEnabled: overrides.rateLimitEnabled ?? true,
+      scheduleBackgroundTask: () => undefined,
+      secret: AUTH_SECRET,
       ...(overrides.passwordBreachCheck === undefined
         ? {}
         : { passwordBreachCheck: overrides.passwordBreachCheck }),
@@ -117,16 +133,16 @@ const configure = (
   ).options;
 
 const deliveryInput = {
-  user: { id: "user-1", email: EMAIL, name: "Member Example" },
-  url: `${BASE_URL}/api/auth/verify-email?token=t`,
   token: "t",
+  url: `${BASE_URL}/api/auth/verify-email?token=t`,
+  user: { email: EMAIL, id: "user-1", name: "Member Example" },
 };
 
 const hmacHex = async (value: string): Promise<string> => {
   const key = await globalThis.crypto.subtle.importKey(
     "raw",
     new TextEncoder().encode(AUTH_SECRET),
-    { name: "HMAC", hash: "SHA-256" },
+    { hash: "SHA-256", name: "HMAC" },
     false,
     ["sign"]
   );
@@ -142,6 +158,7 @@ const hmacHex = async (value: string): Promise<string> => {
 
 describe("auth abuse limits", () => {
   beforeEach(() => {
+    mocks.allowEnrollmentEmail = undefined;
     mocks.betterAuth.mockClear();
     mocks.consume.mockReset();
     mocks.set.mockReset();
@@ -152,8 +169,8 @@ describe("auth abuse limits", () => {
     const options = configure(createEmail());
 
     return expect(options.rateLimit.customRules["/sign-up/email"]).toEqual({
-      window: 3600,
       max: 5,
+      window: 3600,
     });
   });
 
@@ -177,9 +194,9 @@ describe("auth abuse limits", () => {
     const before = configure(createEmail()).hooks.before;
 
     await before({
-      path: "/sign-in/email",
       body: { email: "  Member@Domain.TEST ", password: "pw" },
       context: {},
+      path: "/sign-in/email",
     });
 
     expect(mocks.consume).toHaveBeenCalledOnce();
@@ -191,7 +208,7 @@ describe("auth abuse limits", () => {
         .digest("SHA-256", new TextEncoder().encode(EMAIL))
         .then((digest) => Buffer.from(digest).toString("hex"))
     );
-    return expect(rule).toEqual({ window: 900, max: 10 });
+    return expect(rule).toEqual({ max: 10, window: 900 });
   });
 
   it("rejects an email sign-in when the account limit is exhausted", async () => {
@@ -200,9 +217,9 @@ describe("auth abuse limits", () => {
 
     return await expect(
       before({
-        path: "/sign-in/email",
         body: { email: EMAIL, password: "pw" },
         context: {},
+        path: "/sign-in/email",
       })
     ).rejects.toMatchObject({ statusCode: 429 });
   });
@@ -212,14 +229,14 @@ describe("auth abuse limits", () => {
     const before = configure(createEmail()).hooks.before;
 
     const failure = await before({
-      path: "/sign-in/email",
       body: { email: EMAIL, password: "pw" },
       context: {},
+      path: "/sign-in/email",
     }).catch((error: unknown) => error);
 
     return expect(failure).toMatchObject({
-      statusCode: 429,
       headers: { "retry-after": "1" },
+      statusCode: 429,
     });
   });
 
@@ -228,22 +245,22 @@ describe("auth abuse limits", () => {
     vi.spyOn(Date, "now").mockReturnValue(1_800_000_000_000);
 
     await after({
-      path: "/sign-in/email",
       context: {
         newSession: {
           user: {
+            email: " Member@Domain.TEST",
             id: "user-1",
             name: "Member Example",
-            email: " Member@Domain.TEST",
           },
         },
       },
+      path: "/sign-in/email",
     });
 
     const key = `sign-in-email:${await hmacHex(EMAIL)}`;
     vi.restoreAllMocks();
     return expect(mocks.set.mock.calls).toEqual([
-      [key, { key, count: 0, lastRequest: 1_800_000_000_000 }],
+      [key, { count: 0, key, lastRequest: 1_800_000_000_000 }],
     ]);
   });
 
@@ -252,12 +269,12 @@ describe("auth abuse limits", () => {
       .after;
 
     await after({
-      path: "/sign-in/email",
       context: {
         newSession: {
-          user: { id: "user-1", name: "Member Example", email: EMAIL },
+          user: { email: EMAIL, id: "user-1", name: "Member Example" },
         },
       },
+      path: "/sign-in/email",
     });
 
     return expect(mocks.set).not.toHaveBeenCalled();
@@ -272,7 +289,7 @@ describe("auth abuse limits", () => {
       const before = configure(createEmail(), { rateLimitEnabled }).hooks
         .before;
 
-      await before({ path, body: { email: EMAIL }, context: {} });
+      await before({ body: { email: EMAIL }, context: {}, path });
 
       return expect(mocks.consume).not.toHaveBeenCalled();
     }
@@ -282,7 +299,7 @@ describe("auth abuse limits", () => {
     const email = createEmail();
     const emit = vi.fn();
     const options = configure(email, {
-      observability: { sink: { emit }, requestId: "req-cap-skip" },
+      observability: { requestId: "req-cap-skip", sink: { emit } },
     });
     mocks.consume.mockResolvedValue({ allowed: false, retryAfter: 600 });
 
@@ -298,8 +315,8 @@ describe("auth abuse limits", () => {
     expect(emit).not.toHaveBeenCalled();
     const digest = await hmacHex(EMAIL);
     return expect(mocks.consume.mock.calls).toEqual([
-      [`auth-email-verification:${digest}`, { window: 3600, max: 5 }],
-      [`auth-email-reset:${digest}`, { window: 3600, max: 5 }],
+      [`auth-email-verification:${digest}`, { max: 5, window: 3600 }],
+      [`auth-email-reset:${digest}`, { max: 5, window: 3600 }],
     ]);
   });
 
@@ -308,12 +325,12 @@ describe("auth abuse limits", () => {
     const events: SemanticEvent[] = [];
     const options = configure(email, {
       observability: {
+        requestId: "req-cap-store-down",
         sink: {
           emit: (event) => {
             events.push(event);
           },
         },
-        requestId: "req-cap-store-down",
       },
     });
     mocks.consume.mockImplementation(async () => {
@@ -336,17 +353,17 @@ describe("auth abuse limits", () => {
     expect(email.sendPasswordReset).not.toHaveBeenCalled();
     expect(events).toHaveLength(1);
     expect(events[0]).toMatchObject({
-      name: PASSWORD_RESET_DELIVERY_FAILED_EVENT,
-      outcome: "failure",
-      errorCategory: "DatabaseError",
+      attributes: {
+        errorName: "DatabaseError",
+        stage: "recipient-rate-limit",
+      },
       correlation: {
         requestId: "req-cap-store-down",
         route: "/api/auth/request-password-reset",
       },
-      attributes: {
-        stage: "recipient-rate-limit",
-        errorName: "DatabaseError",
-      },
+      errorCategory: "DatabaseError",
+      name: PASSWORD_RESET_DELIVERY_FAILED_EVENT,
+      outcome: "failure",
     });
     const serialized = JSON.stringify(events[0]);
     expect(serialized).not.toContain(EMAIL);
@@ -372,5 +389,99 @@ describe("auth abuse limits", () => {
 
     expect(mocks.consume).not.toHaveBeenCalled();
     return expect(email.sendEmailVerification).toHaveBeenCalledOnce();
+  });
+
+  it("configures passkey sign-in and enrollment email rate limits, clears limit after passkey sign-in, and requires UV and verified email", async () => {
+    const selectQueue: unknown[][] = [
+      [{ emailVerified: true }],
+      [{ emailVerified: false }],
+      [],
+    ];
+    const passkeyDb = {
+      ...profileDatabase,
+      select: vi.fn(() => ({
+        from: vi.fn(() => ({
+          innerJoin: vi.fn(() => ({
+            where: vi.fn(() => ({
+              limit: vi.fn(async () => selectQueue.shift() ?? []),
+            })),
+          })),
+        })),
+      })),
+    };
+    const options = configure(createEmail(), { database: passkeyDb });
+    expect(
+      options.rateLimit.customRules["/passkey/generate-authenticate-options"]
+    ).toEqual({ max: 20, window: 60 });
+    expect(
+      options.rateLimit.customRules["/passkey/verify-authentication"]
+    ).toEqual({ max: 10, window: 60 });
+    expect(
+      options.rateLimit.customRules["/passkey-factor/send-enrollment-code"]
+    ).toEqual({ max: 3, window: 300 });
+
+    await options.hooks.after({
+      context: {
+        newSession: {
+          user: { email: EMAIL, id: "user-1", name: "Member Example" },
+        },
+      },
+      path: "/passkey/verify-authentication",
+    });
+    expect(mocks.set).toHaveBeenCalledOnce();
+
+    const passkeyPlugin = options.plugins.find((p) => p.id === "passkey") as
+      | {
+          options?: {
+            authentication?: {
+              afterVerification?: (args: {
+                clientData: { id: string };
+                verification: {
+                  authenticationInfo: { userVerified: boolean };
+                };
+              }) => Promise<void>;
+            };
+          };
+        }
+      | undefined;
+    const afterVerification =
+      passkeyPlugin?.options?.authentication?.afterVerification;
+    expect(afterVerification).toBeTypeOf("function");
+    await expect(
+      afterVerification?.({
+        clientData: { id: "cred-1" },
+        verification: { authenticationInfo: { userVerified: true } },
+      })
+    ).resolves.toBeUndefined();
+    await expect(
+      afterVerification?.({
+        clientData: { id: "cred-1" },
+        verification: { authenticationInfo: { userVerified: false } },
+      })
+    ).rejects.toThrow("Passkey user verification is required");
+    await expect(
+      afterVerification?.({
+        clientData: { id: "cred-unverified" },
+        verification: { authenticationInfo: { userVerified: true } },
+      })
+    ).rejects.toMatchObject({
+      body: { code: "EMAIL_NOT_VERIFIED" },
+      status: "FORBIDDEN",
+    });
+    await expect(
+      afterVerification?.({
+        clientData: { id: "cred-missing" },
+        verification: { authenticationInfo: { userVerified: true } },
+      })
+    ).rejects.toMatchObject({
+      body: { code: "EMAIL_NOT_VERIFIED" },
+      status: "FORBIDDEN",
+    });
+
+    expect(mocks.allowEnrollmentEmail).toBeTypeOf("function");
+    mocks.consume.mockResolvedValueOnce({ allowed: true, retryAfter: null });
+    await expect(mocks.allowEnrollmentEmail?.(EMAIL)).resolves.toBe(true);
+    mocks.consume.mockResolvedValueOnce({ allowed: false, retryAfter: 60 });
+    await expect(mocks.allowEnrollmentEmail?.(EMAIL)).resolves.toBe(false);
   });
 });

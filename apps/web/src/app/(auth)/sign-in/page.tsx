@@ -7,9 +7,9 @@ import {
 } from "../auth-search-params.ts";
 
 export const metadata = {
-  title: "Sign in",
   description:
     "Sign in to the Vertex Research workspace with a verified account.",
+  title: "Sign in",
 };
 
 export default async function SignInPage({
@@ -21,7 +21,7 @@ export default async function SignInPage({
 
   return (
     <AuthPanel
-      description="Enter the email and password for your account."
+      description="Sign in with a passkey, or use your email and password."
       title="Sign in"
     >
       <SessionRedirect callbackURL={callbackURL}>
