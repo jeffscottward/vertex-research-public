@@ -7,6 +7,7 @@ import { passkey } from "@better-auth/passkey";
 // biome-ignore lint/performance/noNamespaceImport: Drizzle consumes the complete schema module object as its relational schema.
 import * as databaseSchema from "@darkfactory/db/schema";
 import {
+  passkeys,
   profiles,
   USER_ROLES,
   USER_STATUSES,
@@ -658,11 +659,23 @@ export const createAuth = (options: AuthFactoryOptions) => {
       createAgentApiKeyPlugin(),
       passkey({
         authentication: {
-          afterVerification: ({ verification }) => {
+          afterVerification: async ({ clientData, verification }) => {
             if (verification.authenticationInfo.userVerified !== true) {
               throw new APIError("UNAUTHORIZED", {
                 code: "PASSKEY_UV_REQUIRED",
                 message: "Passkey user verification is required",
+              });
+            }
+            const rows = await options.database
+              .select({ emailVerified: users.emailVerified })
+              .from(passkeys)
+              .innerJoin(users, eq(users.id, passkeys.userId))
+              .where(eq(passkeys.credentialID, clientData.id))
+              .limit(1);
+            if (rows[0]?.emailVerified !== true) {
+              throw new APIError("FORBIDDEN", {
+                code: "EMAIL_NOT_VERIFIED",
+                message: "Verify your email before signing in.",
               });
             }
           },
@@ -1504,6 +1517,8 @@ const isStatusGateExempt = (request: Request): boolean => {
     path.endsWith("/api/auth/ok") ||
     path.endsWith("/api/auth/sign-up/email") ||
     path.endsWith("/api/auth/sign-in/email") ||
+    path.endsWith("/api/auth/passkey/generate-authenticate-options") ||
+    path.endsWith("/api/auth/passkey/verify-authentication") ||
     path.endsWith("/api/auth/sign-out") ||
     path.endsWith("/api/auth/request-password-reset") ||
     path.endsWith("/api/auth/send-verification-email") ||

@@ -332,6 +332,7 @@ export const PasskeySignInPanel = ({
             {loadState.message}
           </p>
           <Button
+            className="min-h-11"
             disabled={busy}
             fullWidth
             onClick={() => {

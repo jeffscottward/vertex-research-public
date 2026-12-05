@@ -53,6 +53,7 @@ export const SignInForm = ({
   const [isPending, setIsPending] = useState(false);
   const [requestGuard] = useState(createRequestGuard);
   const [isPasskeyPending, setIsPasskeyPending] = useState(false);
+  const [inFlight] = useState(() => ({ current: false }));
   useEffect(() => requestGuard.dispose, [requestGuard]);
   const form = useForm({
     defaultValues: {
@@ -60,42 +61,57 @@ export const SignInForm = ({
       password: "",
     },
     onSubmit: async ({ value }) => {
+      if (isPending || inFlight.current) return;
+      inFlight.current = true;
       setResult(null);
       setIsPending(true);
+      try {
+        return await signInRequestController({
+          commit: (nextResult) => {
+            setResult(nextResult);
+            return completeSuccessfulSignInNavigation(nextResult, replace);
+          },
+          guard: requestGuard,
+          request: () => {
+            return submitSignIn(auth, {
+              callbackURL,
+              email: value.email,
+              password: value.password,
+            });
+          },
+          settle: () => {
+            setIsPasskeyPending(false);
+            setIsPending(false);
+          },
+        });
+      } finally {
+        inFlight.current = false;
+      }
+    },
+  });
+
+  const handlePasskeySignIn = async () => {
+    if (isPending || inFlight.current) return;
+    inFlight.current = true;
+    setResult(null);
+    setIsPending(true);
+    setIsPasskeyPending(true);
+    try {
       return await signInRequestController({
         commit: (nextResult) => {
           setResult(nextResult);
           return completeSuccessfulSignInNavigation(nextResult, replace);
         },
         guard: requestGuard,
-        request: () => {
-          return submitSignIn(auth, {
-            callbackURL,
-            email: value.email,
-            password: value.password,
-          });
+        request: () => submitPasskeySignIn(auth, callbackURL),
+        settle: () => {
+          setIsPasskeyPending(false);
+          setIsPending(false);
         },
-        settle: () => setIsPending(false),
       });
-    },
-  });
-
-  const handlePasskeySignIn = async () => {
-    setResult(null);
-    setIsPending(true);
-    setIsPasskeyPending(true);
-    return await signInRequestController({
-      commit: (nextResult) => {
-        setResult(nextResult);
-        return completeSuccessfulSignInNavigation(nextResult, replace);
-      },
-      guard: requestGuard,
-      request: () => submitPasskeySignIn(auth, callbackURL),
-      settle: () => {
-        setIsPasskeyPending(false);
-        setIsPending(false);
-      },
-    });
+    } finally {
+      inFlight.current = false;
+    }
   };
 
   return (
@@ -104,6 +120,7 @@ export const SignInForm = ({
       noValidate
       onSubmit={(event) => {
         event.preventDefault();
+        if (isPending || inFlight.current) return;
         const formElement = event.currentTarget;
         return void form.handleSubmit().then(() => {
           if (!form.state.isValid) {
@@ -125,7 +142,7 @@ export const SignInForm = ({
         {isPasskeyPending ? "Signing in with passkey…" : "Sign in with passkey"}
       </Button>
 
-      <div className="flex items-center gap-3" role="separator">
+      <div className="flex items-center gap-3">
         <span aria-hidden="true" className="h-px flex-1 bg-border" />
         <span className="text-muted-foreground text-xs">
           or sign in with email and password

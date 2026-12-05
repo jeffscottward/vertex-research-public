@@ -1155,6 +1155,32 @@ describe("SignInForm", () => {
     );
     expect(busyPasskeyBtn.props["disabled"]).toBe(true);
     expect(textOf(buttonView(passkeyBusyTree))).toBe("Sign in");
+
+    // Pending guard ignores concurrent form submit, onSubmit, and passkey clicks
+    const pendingAuth = authClient();
+    const pendingMounted = mountSignIn({
+      auth: pendingAuth,
+      isPending: true,
+    });
+    const pendingPasskeyBtn = requiredElement(
+      pendingMounted.tree,
+      (element) =>
+        element.props["type"] === "button" &&
+        textOf(element).includes("Sign in with passkey"),
+      "pending passkey button"
+    );
+    await (pendingPasskeyBtn.props["onClick"] as () => Promise<void>)();
+    await formHarness.options().onSubmit({
+      value: { email: "member@domain.test", password: "secret" },
+    });
+    const preventDefault = vi.fn();
+    const querySelector = vi.fn();
+    (pendingMounted.tree.props["onSubmit"] as (event: FormSubmitEvent) => void)(
+      { currentTarget: { querySelector }, preventDefault }
+    );
+    expect(preventDefault).toHaveBeenCalledOnce();
+    expect(pendingAuth.signInPasskey).not.toHaveBeenCalled();
+    expect(pendingAuth.signInEmail).not.toHaveBeenCalled();
   });
 });
 

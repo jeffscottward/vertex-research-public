@@ -24,11 +24,12 @@ export const PasskeySecuritySection = () => {
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const inFlightRef = useRef(false);
+  const mountedRef = useRef(true);
 
   useEffect(() => {
-    let active = true;
+    mountedRef.current = true;
     void getPasskeyFactorStatus().then((result) => {
-      if (!active) return;
+      if (!mountedRef.current) return;
       if (result.ok) {
         setLoadState({ enrolledCount: result.enrolledCount, kind: "ready" });
         return;
@@ -36,7 +37,7 @@ export const PasskeySecuritySection = () => {
       setLoadState({ kind: "error", message: result.message });
     });
     return () => {
-      active = false;
+      mountedRef.current = false;
     };
   }, []);
 
@@ -48,22 +49,26 @@ export const PasskeySecuritySection = () => {
     setErrorMessage(null);
     try {
       let registered = await registerPasskey("Vertex passkey");
+      if (!mountedRef.current) return;
       if (
         !registered.ok &&
         registered.code === "PASSKEY_REGISTRATION_NOT_ALLOWED"
       ) {
         const verified = await runPasskeyFactorCheck();
+        if (!mountedRef.current) return;
         if (!verified.ok) {
           setErrorMessage(verified.message);
           return;
         }
         registered = await registerPasskey("Vertex passkey");
+        if (!mountedRef.current) return;
       }
       if (!registered.ok) {
         setErrorMessage(registered.message);
         return;
       }
       const nextStatus = await getPasskeyFactorStatus();
+      if (!mountedRef.current) return;
       if (nextStatus.ok) {
         setLoadState({
           enrolledCount: nextStatus.enrolledCount,
@@ -73,7 +78,7 @@ export const PasskeySecuritySection = () => {
       setStatusMessage("Passkey added to your account.");
     } finally {
       inFlightRef.current = false;
-      setIsAdding(false);
+      if (mountedRef.current) setIsAdding(false);
     }
   };
 

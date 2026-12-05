@@ -93,6 +93,7 @@ const profileDatabase = {
 const configure = (
   email: EmailPort,
   overrides: Readonly<{
+    database?: unknown;
     rateLimitEnabled?: boolean;
     passwordBreachCheck?: boolean;
     observability?: AuthObservabilityOptions;
@@ -102,7 +103,7 @@ const configure = (
     createAuth({
       baseURL: BASE_URL,
       // Enough of a database for the post-sign-in profile provisioning.
-      database: profileDatabase as never,
+      database: (overrides.database ?? profileDatabase) as never,
       email,
       rateLimitEnabled: overrides.rateLimitEnabled ?? true,
       scheduleBackgroundTask: () => undefined,
@@ -374,8 +375,25 @@ describe("auth abuse limits", () => {
     return expect(email.sendEmailVerification).toHaveBeenCalledOnce();
   });
 
-  it("configures passkey sign-in and enrollment email rate limits, clears limit after passkey sign-in, and requires user verification", async () => {
-    const options = configure(createEmail());
+  it("configures passkey sign-in and enrollment email rate limits, clears limit after passkey sign-in, and requires UV and verified email", async () => {
+    const selectQueue: unknown[][] = [
+      [{ emailVerified: true }],
+      [{ emailVerified: false }],
+      [],
+    ];
+    const passkeyDb = {
+      ...profileDatabase,
+      select: vi.fn(() => ({
+        from: vi.fn(() => ({
+          innerJoin: vi.fn(() => ({
+            where: vi.fn(() => ({
+              limit: vi.fn(async () => selectQueue.shift() ?? []),
+            })),
+          })),
+        })),
+      })),
+    };
+    const options = configure(createEmail(), { database: passkeyDb });
     expect(
       options.rateLimit.customRules["/passkey/generate-authenticate-options"]
     ).toEqual({ max: 20, window: 60 });
@@ -401,10 +419,11 @@ describe("auth abuse limits", () => {
           options?: {
             authentication?: {
               afterVerification?: (args: {
+                clientData: { id: string };
                 verification: {
                   authenticationInfo: { userVerified: boolean };
                 };
-              }) => void;
+              }) => Promise<void>;
             };
           };
         }
@@ -412,15 +431,35 @@ describe("auth abuse limits", () => {
     const afterVerification =
       passkeyPlugin?.options?.authentication?.afterVerification;
     expect(afterVerification).toBeTypeOf("function");
-    expect(() =>
+    await expect(
       afterVerification?.({
+        clientData: { id: "cred-1" },
         verification: { authenticationInfo: { userVerified: true } },
       })
-    ).not.toThrow();
-    expect(() =>
+    ).resolves.toBeUndefined();
+    await expect(
       afterVerification?.({
+        clientData: { id: "cred-1" },
         verification: { authenticationInfo: { userVerified: false } },
       })
-    ).toThrow("Passkey user verification is required");
+    ).rejects.toThrow("Passkey user verification is required");
+    await expect(
+      afterVerification?.({
+        clientData: { id: "cred-unverified" },
+        verification: { authenticationInfo: { userVerified: true } },
+      })
+    ).rejects.toMatchObject({
+      body: { code: "EMAIL_NOT_VERIFIED" },
+      status: "FORBIDDEN",
+    });
+    await expect(
+      afterVerification?.({
+        clientData: { id: "cred-missing" },
+        verification: { authenticationInfo: { userVerified: true } },
+      })
+    ).rejects.toMatchObject({
+      body: { code: "EMAIL_NOT_VERIFIED" },
+      status: "FORBIDDEN",
+    });
   });
 });

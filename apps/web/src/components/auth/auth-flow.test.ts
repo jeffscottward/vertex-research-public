@@ -635,6 +635,21 @@ describe("typed auth operations", () => {
       });
     }
 
+    const unverifiedClient = authClient({
+      signInPasskey: vi.fn().mockResolvedValue({
+        data: null,
+        error: { code: "EMAIL_NOT_VERIFIED" },
+      }),
+    });
+    await expect(
+      submitPasskeySignIn(unverifiedClient, "/dashboard")
+    ).resolves.toEqual({
+      actionHref: "/verify-email",
+      actionLabel: "Send another verification email",
+      message: "Verify your email before signing in.",
+      status: "error",
+    });
+
     const offlineClient = authClient({
       signInPasskey: vi.fn().mockRejectedValue(new Error("offline")),
     });

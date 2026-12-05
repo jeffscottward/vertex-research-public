@@ -183,4 +183,115 @@ describe("PasskeySecuritySection", () => {
       lateGate.resolve({ enrolledCount: 1, hasPasskey: true, ok: true });
     });
   });
+
+  it("stops add-passkey workflow cleanly if unmounted during registration, step-up, retry, or status refresh", async () => {
+    // 1. Unmount during initial registerPasskey
+    mocks.getPasskeyFactorStatus.mockResolvedValueOnce({
+      enrolledCount: 1,
+      hasPasskey: true,
+      ok: true,
+    });
+    await act(async () => {
+      root.render(<PasskeySecuritySection />);
+    });
+    const gate1 = deferred<unknown>();
+    mocks.registerPasskey.mockReturnValueOnce(gate1.promise);
+    await act(async () => {
+      findButton("Add another passkey").click();
+    });
+    await act(async () => {
+      root.unmount();
+    });
+    await act(async () => {
+      gate1.resolve({
+        code: "PASSKEY_REGISTRATION_NOT_ALLOWED",
+        message: "Need check",
+        ok: false,
+      });
+    });
+    expect(mocks.runPasskeyFactorCheck).not.toHaveBeenCalled();
+
+    // 2. Unmount during runPasskeyFactorCheck step-up
+    mocks.getPasskeyFactorStatus.mockResolvedValueOnce({
+      enrolledCount: 1,
+      hasPasskey: true,
+      ok: true,
+    });
+    await act(async () => {
+      root = createRoot(container);
+      root.render(<PasskeySecuritySection />);
+    });
+    const gate2 = deferred<unknown>();
+    mocks.registerPasskey.mockResolvedValueOnce({
+      code: "PASSKEY_REGISTRATION_NOT_ALLOWED",
+      message: "Need check",
+      ok: false,
+    });
+    mocks.runPasskeyFactorCheck.mockReturnValueOnce(gate2.promise);
+    await act(async () => {
+      findButton("Add another passkey").click();
+    });
+    await act(async () => {
+      root.unmount();
+    });
+    await act(async () => {
+      gate2.resolve({ ok: true, verifiedAt: "2026-12-05T12:00:00.000Z" });
+    });
+    expect(mocks.registerPasskey).toHaveBeenCalledTimes(2);
+
+    // 3. Unmount during second registerPasskey after step-up
+    mocks.getPasskeyFactorStatus.mockResolvedValueOnce({
+      enrolledCount: 1,
+      hasPasskey: true,
+      ok: true,
+    });
+    await act(async () => {
+      root = createRoot(container);
+      root.render(<PasskeySecuritySection />);
+    });
+    const gate3 = deferred<unknown>();
+    mocks.registerPasskey
+      .mockResolvedValueOnce({
+        code: "PASSKEY_REGISTRATION_NOT_ALLOWED",
+        message: "Need check",
+        ok: false,
+      })
+      .mockReturnValueOnce(gate3.promise);
+    mocks.runPasskeyFactorCheck.mockResolvedValueOnce({
+      ok: true,
+      verifiedAt: "2026-12-05T12:00:00.000Z",
+    });
+    await act(async () => {
+      findButton("Add another passkey").click();
+    });
+    await act(async () => {
+      root.unmount();
+    });
+    await act(async () => {
+      gate3.resolve({ ok: true });
+    });
+
+    // 4. Unmount during post-registration status refresh
+    mocks.getPasskeyFactorStatus.mockResolvedValueOnce({
+      enrolledCount: 1,
+      hasPasskey: true,
+      ok: true,
+    });
+    await act(async () => {
+      root = createRoot(container);
+      root.render(<PasskeySecuritySection />);
+    });
+    const gate4 = deferred<unknown>();
+    mocks.registerPasskey.mockResolvedValueOnce({ ok: true });
+    mocks.getPasskeyFactorStatus.mockReturnValueOnce(gate4.promise);
+    await act(async () => {
+      findButton("Add another passkey").click();
+    });
+    await act(async () => {
+      root.unmount();
+    });
+    await act(async () => {
+      gate4.resolve({ enrolledCount: 2, hasPasskey: true, ok: true });
+    });
+  });
 });

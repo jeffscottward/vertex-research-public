@@ -37,17 +37,17 @@ const createFixture = async () => {
   );
   temporaryDirectories.add(root);
   const binding = {
-    runId: "run_capture_test",
     hmacKey: Buffer.alloc(32, 7).toString("base64url"),
+    runId: "run_capture_test",
   };
   const server = await startPreviewCaptureServer({
     appOrigin: "https://darkfactory.localhost:43123",
     authDirectory: join(root, "auth"),
-    contactDirectory: join(root, "contact"),
     binding,
+    contactDirectory: join(root, "contact"),
   });
   servers.add(server);
-  return { root, binding, server };
+  return { binding, root, server };
 };
 
 afterEach(async () => {
@@ -68,23 +68,23 @@ describe("preview capture server", () => {
   it("accepts one authenticated loopback capture and persists signed artifacts", async () => {
     const { root, binding, server } = await createFixture();
     const response = await fetch(server.endpoint, {
-      method: "POST",
+      body: JSON.stringify({
+        input: {
+          expiresInMinutes: 60,
+          recipientName: "Member Example",
+          to: "member@domain.test",
+          verificationUrl:
+            "https://darkfactory.localhost:43123/api/auth/verify-email?token=header.payload.signature&callbackURL=%2Fverify-email%3Fverified%3D1",
+        },
+        operation: "verify-email",
+        runId: binding.runId,
+        version: 1,
+      }),
       headers: {
         authorization: `Bearer ${binding.hmacKey}`,
         "content-type": "application/json",
       },
-      body: JSON.stringify({
-        version: 1,
-        runId: binding.runId,
-        operation: "verify-email",
-        input: {
-          to: "member@domain.test",
-          recipientName: "Member Example",
-          verificationUrl:
-            "https://darkfactory.localhost:43123/api/auth/verify-email?token=header.payload.signature&callbackURL=%2Fverify-email%3Fverified%3D1",
-          expiresInMinutes: 60,
-        },
-      }),
+      method: "POST",
     });
 
     expect(response.status).toBe(201);
@@ -100,9 +100,9 @@ describe("preview capture server", () => {
       await readFile(join(root, "auth", metadataName!), "utf8")
     );
     expect(metadata).toMatchObject({
-      version: 1,
-      runId: binding.runId,
       operation: "verify-email",
+      runId: binding.runId,
+      version: 1,
     });
     return expect(metadata.binding).toEqual({
       algorithm: "hmac-sha256",
@@ -113,49 +113,49 @@ describe("preview capture server", () => {
   it("rejects a wrong bearer, run, path, and content type without writing files", async () => {
     const { root, binding, server } = await createFixture();
     const payload = JSON.stringify({
-      version: 1,
-      runId: "another_run",
-      operation: "contact",
       input: {
-        name: "Ada Lovelace",
         email: "ada@example.test",
-        subject: "Question",
         message: "Hello",
+        name: "Ada Lovelace",
+        subject: "Question",
       },
+      operation: "contact",
+      runId: "another_run",
+      version: 1,
     });
     const stderr = vi.spyOn(process.stderr, "write").mockReturnValue(true);
     const responses = await Promise.all([
       fetch(server.endpoint, {
-        method: "POST",
+        body: payload,
         headers: {
           authorization: `Bearer ${"x".repeat(binding.hmacKey.length)}`,
           "content-type": "application/json",
         },
-        body: payload,
+        method: "POST",
       }),
       fetch(server.endpoint, {
-        method: "POST",
+        body: payload,
         headers: {
           authorization: `Bearer ${binding.hmacKey}`,
           "content-type": "application/json",
         },
-        body: payload,
+        method: "POST",
       }),
       fetch(server.endpoint.replace("/v1/capture", "/wrong"), {
-        method: "POST",
+        body: payload,
         headers: {
           authorization: `Bearer ${binding.hmacKey}`,
           "content-type": "application/json",
         },
-        body: payload,
+        method: "POST",
       }),
       fetch(server.endpoint, {
-        method: "POST",
+        body: payload,
         headers: {
           authorization: `Bearer ${binding.hmacKey}`,
           "content-type": "text/plain",
         },
-        body: payload,
+        method: "POST",
       }),
     ]);
 
@@ -186,29 +186,29 @@ describe("preview capture server", () => {
     const server = await startPreviewCaptureServer({
       appOrigin: "https://darkfactory.localhost:43123",
       authDirectory: join(root, "not-a-folder", "auth"),
-      contactDirectory: join(root, "contact"),
       binding,
+      contactDirectory: join(root, "contact"),
     });
     servers.add(server);
     const stderr = vi.spyOn(process.stderr, "write").mockReturnValue(true);
     const response = await fetch(server.endpoint, {
-      method: "POST",
+      body: JSON.stringify({
+        input: {
+          expiresInMinutes: 60,
+          recipientName: "Member Example",
+          to: "member@domain.test",
+          verificationUrl:
+            "https://darkfactory.localhost:43123/api/auth/verify-email?token=header.payload.signature&callbackURL=%2Fverify-email%3Fverified%3D1",
+        },
+        operation: "verify-email",
+        runId: binding.runId,
+        version: 1,
+      }),
       headers: {
         authorization: `Bearer ${binding.hmacKey}`,
         "content-type": "application/json",
       },
-      body: JSON.stringify({
-        version: 1,
-        runId: binding.runId,
-        operation: "verify-email",
-        input: {
-          to: "member@domain.test",
-          recipientName: "Member Example",
-          verificationUrl:
-            "https://darkfactory.localhost:43123/api/auth/verify-email?token=header.payload.signature&callbackURL=%2Fverify-email%3Fverified%3D1",
-          expiresInMinutes: 60,
-        },
-      }),
+      method: "POST",
     });
     const lines = stderr.mock.calls.map(([chunk]) => String(chunk));
     stderr.mockRestore();
@@ -223,12 +223,12 @@ describe("preview capture server", () => {
     const { binding, server } = await createFixture();
     const stderr = vi.spyOn(process.stderr, "write").mockReturnValue(true);
     const response = await fetch(server.endpoint, {
-      method: "POST",
+      body: "{",
       headers: {
         authorization: `Bearer ${binding.hmacKey}`,
         "content-type": "application/json",
       },
-      body: "{",
+      method: "POST",
     });
     const lines = stderr.mock.calls.map(([chunk]) => String(chunk));
     stderr.mockRestore();
@@ -238,6 +238,33 @@ describe("preview capture server", () => {
     ]);
   });
 
+  it("captures passkey-enrollment-code emails into the auth preview directory", async () => {
+    const { root, binding, server } = await createFixture();
+    const response = await fetch(server.endpoint, {
+      body: JSON.stringify({
+        input: {
+          code: "ABCDEFGHIJKLMNOPQRST",
+          expiresInMinutes: 15,
+          recipientName: "Member Example",
+          to: "member@domain.test",
+        },
+        operation: "passkey-enrollment-code",
+        runId: binding.runId,
+        version: 1,
+      }),
+      headers: {
+        authorization: `Bearer ${binding.hmacKey}`,
+        "content-type": "application/json",
+      },
+      method: "POST",
+    });
+    expect(response.status).toBe(201);
+    const files = await readdir(join(root, "auth"));
+    expect(
+      files.some((file) => file.startsWith("passkey-enrollment-code-"))
+    ).toBe(true);
+  });
+
   return it("binds the fixed port the app server was told about", async () => {
     const { root, binding, server } = await createFixture();
     const port = Number(new URL(server.endpoint).port);
@@ -245,8 +272,8 @@ describe("preview capture server", () => {
     const fixed = await startPreviewCaptureServer({
       appOrigin: "https://darkfactory.localhost:43123",
       authDirectory: join(root, "auth"),
-      contactDirectory: join(root, "contact"),
       binding,
+      contactDirectory: join(root, "contact"),
       port,
     });
     servers.add(fixed);

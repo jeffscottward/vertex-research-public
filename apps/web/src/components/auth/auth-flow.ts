@@ -259,6 +259,14 @@ const passkeySignInError = (error: AuthError): AuthFlowResult => {
       status: "error",
     };
   }
+  if (error?.code === "EMAIL_NOT_VERIFIED") {
+    return {
+      actionHref: "/verify-email",
+      actionLabel: "Send another verification email",
+      message: "Verify your email before signing in.",
+      status: "error",
+    };
+  }
   if (error?.code === "ACCOUNT_SUSPENDED") {
     return {
       message: "This account is suspended. Contact the project administrator.",

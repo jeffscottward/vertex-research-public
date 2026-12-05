@@ -452,11 +452,14 @@ async function sendPasskeyEnrollmentCodePreview(
   );
 }
 
+type FullPreviewEmailPort = EmailPort &
+  Required<Pick<EmailPort, "sendPasskeyEnrollmentCode">>;
+
 const createPreviewPort = (
   options: PreviewEmailPortOptions,
   artifactName: (operation: PreviewOperation) => string,
   removeArtifactFile: RemoveFile
-): EmailPort => {
+): FullPreviewEmailPort => {
   if (options.environment === "production") {
     throw new Error("Preview email transport is unavailable in production");
   }
@@ -665,7 +668,8 @@ const createPreviewPort = (
 
 export const createPreviewEmailPort = (
   options: PreviewEmailPortOptions
-): EmailPort => createPreviewPort(options, defaultArtifactName, removeFile);
+): FullPreviewEmailPort =>
+  createPreviewPort(options, defaultArtifactName, removeFile);
 
 export const createPreviewEmailPortForTest = (
   options: PreviewEmailPortTestOptions
