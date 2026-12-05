@@ -183,10 +183,11 @@ const specifiersIn = (text: string): string[] =>
   );
 const FORBIDDEN_MODULE =
   /order|broker|ibkr|deploy|vertex-worker|execution|gateway|quant-?vps|portfolio-monitor|paper-forward/iu;
-// `@darkfactory/shared/universes` is constants only: its own test proves it imports nothing.
+// `@darkfactory/shared/horizon-drivers` and `@darkfactory/shared/universes` are zero-import leaves (proved by their own tests).
 const ALLOWED_PACKAGES = new Set([
   "zod",
   "@orpc/contract",
+  "@darkfactory/shared/horizon-drivers",
   "@darkfactory/shared/universes",
 ]);
 

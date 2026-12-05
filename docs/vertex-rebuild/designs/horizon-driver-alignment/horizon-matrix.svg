@@ -1,0 +1,1804 @@
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  viewBox="0 0 1400 820"
+  width="1400"
+  height="820"
+  font-family="'Public Sans', 'Manrope', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"
+>
+  <title>
+    Canonical 8x5 Horizon-Driver Weight Matrix and Defined-Risk DTE Spectrum
+  </title>
+  <defs>
+    <linearGradient id="bg2" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0a0f1a" />
+      <stop offset="100%" stop-color="#111827" />
+    </linearGradient>
+    <linearGradient id="gold2" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#b8922e" />
+      <stop offset="50%" stop-color="#e5c158" />
+      <stop offset="100%" stop-color="#b8922e" />
+    </linearGradient>
+  </defs>
+  <rect width="1400" height="820" fill="url(#bg2)" />
+  <rect x="0" y="0" width="1400" height="4" fill="url(#gold2)" />
+
+  <text
+    x="44"
+    y="42"
+    fill="#e5c158"
+    font-size="13"
+    font-weight="700"
+    letter-spacing="2.2"
+  >
+    CANONICAL WEIGHT MATRIX &amp; DEFINED-RISK DTE SPECTRUM
+  </text>
+  <text x="44" y="76" fill="#f9fafb" font-size="26" font-weight="800">
+    8 Price Drivers × 5 Option Horizons (Every Column Sums to 100%)
+  </text>
+
+  <!-- Driver Column Header -->
+  <rect
+    x="44"
+    y="108"
+    width="314"
+    height="52"
+    rx="10"
+    fill="#151e2e"
+    stroke="#334155"
+  />
+  <text x="62" y="131" fill="#f8fafc" font-size="13" font-weight="800">
+    PRICE DRIVER HORIZON
+  </text>
+  <text x="62" y="149" fill="#94a3b8" font-size="11">
+    Mapped to free / existing Vertex sources
+  </text>
+
+  <rect
+    x="370"
+    y="108"
+    width="110"
+    height="52"
+    rx="10"
+    fill="#151e2e"
+    stroke="#f87171"
+    stroke-width="1.5"
+  />
+  <text
+    x="425"
+    y="131"
+    fill="#f87171"
+    font-size="15"
+    font-weight="800"
+    text-anchor="middle"
+  >
+    1d
+  </text>
+  <text x="425" y="149" fill="#cbd5e1" font-size="10.5" text-anchor="middle">
+    7–14 DTE
+  </text>
+
+  <rect
+    x="492"
+    y="108"
+    width="110"
+    height="52"
+    rx="10"
+    fill="#151e2e"
+    stroke="#fbbf24"
+    stroke-width="1.5"
+  />
+  <text
+    x="547"
+    y="131"
+    fill="#fbbf24"
+    font-size="15"
+    font-weight="800"
+    text-anchor="middle"
+  >
+    1w
+  </text>
+  <text x="547" y="149" fill="#cbd5e1" font-size="10.5" text-anchor="middle">
+    15–30 DTE
+  </text>
+
+  <rect
+    x="614"
+    y="108"
+    width="110"
+    height="52"
+    rx="10"
+    fill="#151e2e"
+    stroke="#60a5fa"
+    stroke-width="1.5"
+  />
+  <text
+    x="669"
+    y="131"
+    fill="#60a5fa"
+    font-size="15"
+    font-weight="800"
+    text-anchor="middle"
+  >
+    1m
+  </text>
+  <text x="669" y="149" fill="#cbd5e1" font-size="10.5" text-anchor="middle">
+    31–75 DTE
+  </text>
+
+  <rect
+    x="736"
+    y="108"
+    width="110"
+    height="52"
+    rx="10"
+    fill="#151e2e"
+    stroke="#a78bfa"
+    stroke-width="1.5"
+  />
+  <text
+    x="791"
+    y="131"
+    fill="#a78bfa"
+    font-size="15"
+    font-weight="800"
+    text-anchor="middle"
+  >
+    1q
+  </text>
+  <text x="791" y="149" fill="#cbd5e1" font-size="10.5" text-anchor="middle">
+    90–180 DTE
+  </text>
+
+  <rect
+    x="858"
+    y="108"
+    width="110"
+    height="52"
+    rx="10"
+    fill="#151e2e"
+    stroke="#e5c158"
+    stroke-width="1.5"
+  />
+  <text
+    x="913"
+    y="131"
+    fill="#e5c158"
+    font-size="15"
+    font-weight="800"
+    text-anchor="middle"
+  >
+    1y+
+  </text>
+  <text x="913" y="149" fill="#cbd5e1" font-size="10.5" text-anchor="middle">
+    365–730 DTE
+  </text>
+
+  <rect
+    x="44"
+    y="172"
+    width="314"
+    height="56"
+    rx="10"
+    fill="#151e2e"
+    stroke="#263348"
+  />
+  <rect
+    x="54"
+    y="184"
+    width="74"
+    height="32"
+    rx="6"
+    fill="#1e293b"
+    stroke="#334155"
+  />
+  <text
+    x="91"
+    y="204"
+    fill="#e5c158"
+    font-size="11"
+    font-weight="800"
+    text-anchor="middle"
+  >
+    1 day
+  </text>
+  <text x="140" y="197" fill="#f8fafc" font-size="13" font-weight="700">
+    News headlines
+  </text>
+  <text x="140" y="215" fill="#94a3b8" font-size="10.5">
+    Breaking news, alerts, catalysts
+  </text>
+
+  <rect
+    x="370"
+    y="172"
+    width="110"
+    height="56"
+    rx="10"
+    fill="#3b2f0b"
+    stroke="#e5c158"
+    stroke-width="1.6"
+  />
+  <text
+    x="425"
+    y="199"
+    fill="#fef3c7"
+    font-size="17"
+    font-weight="800"
+    text-anchor="middle"
+  >
+    60%
+  </text>
+  <rect x="382" y="211" width="86" height="6" rx="3" fill="#0b111c" />
+  <rect x="382" y="211" width="86" height="6" rx="3" fill="#e5c158" />
+
+  <rect
+    x="492"
+    y="172"
+    width="110"
+    height="56"
+    rx="10"
+    fill="#172554"
+    stroke="#3b82f6"
+    stroke-width="1"
+  />
+  <text
+    x="547"
+    y="199"
+    fill="#dbeafe"
+    font-size="17"
+    font-weight="800"
+    text-anchor="middle"
+  >
+    20%
+  </text>
+  <rect x="504" y="211" width="86" height="6" rx="3" fill="#0b111c" />
+  <rect x="504" y="211" width="29" height="6" rx="3" fill="#60a5fa" />
+
+  <rect
+    x="614"
+    y="172"
+    width="110"
+    height="56"
+    rx="10"
+    fill="#1e293b"
+    stroke="#475569"
+    stroke-width="1"
+  />
+  <text
+    x="669"
+    y="199"
+    fill="#cbd5e1"
+    font-size="14"
+    font-weight="600"
+    text-anchor="middle"
+  >
+    5%
+  </text>
+  <rect x="626" y="211" width="86" height="6" rx="3" fill="#0b111c" />
+  <rect x="626" y="211" width="7" height="6" rx="3" fill="#94a3b8" />
+
+  <rect
+    x="736"
+    y="172"
+    width="110"
+    height="56"
+    rx="10"
+    fill="#0f1623"
+    stroke="#1e293b"
+    stroke-width="1"
+  />
+  <text
+    x="791"
+    y="199"
+    fill="#475569"
+    font-size="14"
+    font-weight="600"
+    text-anchor="middle"
+  >
+    0%
+  </text>
+  <rect x="748" y="211" width="86" height="6" rx="3" fill="#0b111c" />
+
+  <rect
+    x="858"
+    y="172"
+    width="110"
+    height="56"
+    rx="10"
+    fill="#0f1623"
+    stroke="#1e293b"
+    stroke-width="1"
+  />
+  <text
+    x="913"
+    y="199"
+    fill="#475569"
+    font-size="14"
+    font-weight="600"
+    text-anchor="middle"
+  >
+    0%
+  </text>
+  <rect x="870" y="211" width="86" height="6" rx="3" fill="#0b111c" />
+
+  <rect
+    x="44"
+    y="238"
+    width="314"
+    height="56"
+    rx="10"
+    fill="#151e2e"
+    stroke="#263348"
+  />
+  <rect
+    x="54"
+    y="250"
+    width="74"
+    height="32"
+    rx="6"
+    fill="#1e293b"
+    stroke="#334155"
+  />
+  <text
+    x="91"
+    y="270"
+    fill="#e5c158"
+    font-size="11"
+    font-weight="800"
+    text-anchor="middle"
+  >
+    1 week
+  </text>
+  <text x="140" y="263" fill="#f8fafc" font-size="13" font-weight="700">
+    Market sentiment
+  </text>
+  <text x="140" y="281" fill="#94a3b8" font-size="10.5">
+    Flow, GEX, breadth, fear/greed
+  </text>
+
+  <rect
+    x="370"
+    y="238"
+    width="110"
+    height="56"
+    rx="10"
+    fill="#0f342b"
+    stroke="#10b981"
+    stroke-width="1.6"
+  />
+  <text
+    x="425"
+    y="265"
+    fill="#d1fae5"
+    font-size="17"
+    font-weight="800"
+    text-anchor="middle"
+  >
+    25%
+  </text>
+  <rect x="382" y="277" width="86" height="6" rx="3" fill="#0b111c" />
+  <rect x="382" y="277" width="36" height="6" rx="3" fill="#34d399" />
+
+  <rect
+    x="492"
+    y="238"
+    width="110"
+    height="56"
+    rx="10"
+    fill="#3b2f0b"
+    stroke="#e5c158"
+    stroke-width="1.6"
+  />
+  <text
+    x="547"
+    y="265"
+    fill="#fef3c7"
+    font-size="17"
+    font-weight="800"
+    text-anchor="middle"
+  >
+    45%
+  </text>
+  <rect x="504" y="277" width="86" height="6" rx="3" fill="#0b111c" />
+  <rect x="504" y="277" width="64" height="6" rx="3" fill="#e5c158" />
+
+  <rect
+    x="614"
+    y="238"
+    width="110"
+    height="56"
+    rx="10"
+    fill="#172554"
+    stroke="#3b82f6"
+    stroke-width="1"
+  />
+  <text
+    x="669"
+    y="265"
+    fill="#dbeafe"
+    font-size="17"
+    font-weight="800"
+    text-anchor="middle"
+  >
+    20%
+  </text>
+  <rect x="626" y="277" width="86" height="6" rx="3" fill="#0b111c" />
+  <rect x="626" y="277" width="29" height="6" rx="3" fill="#60a5fa" />
+
+  <rect
+    x="736"
+    y="238"
+    width="110"
+    height="56"
+    rx="10"
+    fill="#1e293b"
+    stroke="#475569"
+    stroke-width="1"
+  />
+  <text
+    x="791"
+    y="265"
+    fill="#cbd5e1"
+    font-size="14"
+    font-weight="600"
+    text-anchor="middle"
+  >
+    5%
+  </text>
+  <rect x="748" y="277" width="86" height="6" rx="3" fill="#0b111c" />
+  <rect x="748" y="277" width="7" height="6" rx="3" fill="#94a3b8" />
+
+  <rect
+    x="858"
+    y="238"
+    width="110"
+    height="56"
+    rx="10"
+    fill="#0f1623"
+    stroke="#1e293b"
+    stroke-width="1"
+  />
+  <text
+    x="913"
+    y="265"
+    fill="#475569"
+    font-size="14"
+    font-weight="600"
+    text-anchor="middle"
+  >
+    0%
+  </text>
+  <rect x="870" y="277" width="86" height="6" rx="3" fill="#0b111c" />
+
+  <rect
+    x="44"
+    y="304"
+    width="314"
+    height="56"
+    rx="10"
+    fill="#151e2e"
+    stroke="#263348"
+  />
+  <rect
+    x="54"
+    y="316"
+    width="74"
+    height="32"
+    rx="6"
+    fill="#1e293b"
+    stroke="#334155"
+  />
+  <text
+    x="91"
+    y="336"
+    fill="#e5c158"
+    font-size="11"
+    font-weight="800"
+    text-anchor="middle"
+  >
+    1 month
+  </text>
+  <text x="140" y="329" fill="#f8fafc" font-size="13" font-weight="700">
+    Macroeconomics
+  </text>
+  <text x="140" y="347" fill="#94a3b8" font-size="10.5">
+    Rates, inflation, FRED, VIX regime
+  </text>
+
+  <rect
+    x="370"
+    y="304"
+    width="110"
+    height="56"
+    rx="10"
+    fill="#1e293b"
+    stroke="#475569"
+    stroke-width="1"
+  />
+  <text
+    x="425"
+    y="331"
+    fill="#cbd5e1"
+    font-size="14"
+    font-weight="600"
+    text-anchor="middle"
+  >
+    10%
+  </text>
+  <rect x="382" y="343" width="86" height="6" rx="3" fill="#0b111c" />
+  <rect x="382" y="343" width="14" height="6" rx="3" fill="#94a3b8" />
+
+  <rect
+    x="492"
+    y="304"
+    width="110"
+    height="56"
+    rx="10"
+    fill="#172554"
+    stroke="#3b82f6"
+    stroke-width="1"
+  />
+  <text
+    x="547"
+    y="331"
+    fill="#dbeafe"
+    font-size="17"
+    font-weight="800"
+    text-anchor="middle"
+  >
+    20%
+  </text>
+  <rect x="504" y="343" width="86" height="6" rx="3" fill="#0b111c" />
+  <rect x="504" y="343" width="29" height="6" rx="3" fill="#60a5fa" />
+
+  <rect
+    x="614"
+    y="304"
+    width="110"
+    height="56"
+    rx="10"
+    fill="#3b2f0b"
+    stroke="#e5c158"
+    stroke-width="1.6"
+  />
+  <text
+    x="669"
+    y="331"
+    fill="#fef3c7"
+    font-size="17"
+    font-weight="800"
+    text-anchor="middle"
+  >
+    45%
+  </text>
+  <rect x="626" y="343" width="86" height="6" rx="3" fill="#0b111c" />
+  <rect x="626" y="343" width="64" height="6" rx="3" fill="#e5c158" />
+
+  <rect
+    x="736"
+    y="304"
+    width="110"
+    height="56"
+    rx="10"
+    fill="#172554"
+    stroke="#3b82f6"
+    stroke-width="1"
+  />
+  <text
+    x="791"
+    y="331"
+    fill="#dbeafe"
+    font-size="17"
+    font-weight="800"
+    text-anchor="middle"
+  >
+    20%
+  </text>
+  <rect x="748" y="343" width="86" height="6" rx="3" fill="#0b111c" />
+  <rect x="748" y="343" width="29" height="6" rx="3" fill="#60a5fa" />
+
+  <rect
+    x="858"
+    y="304"
+    width="110"
+    height="56"
+    rx="10"
+    fill="#0f1623"
+    stroke="#1e293b"
+    stroke-width="1"
+  />
+  <text
+    x="913"
+    y="331"
+    fill="#475569"
+    font-size="14"
+    font-weight="600"
+    text-anchor="middle"
+  >
+    0%
+  </text>
+  <rect x="870" y="343" width="86" height="6" rx="3" fill="#0b111c" />
+
+  <rect
+    x="44"
+    y="370"
+    width="314"
+    height="56"
+    rx="10"
+    fill="#151e2e"
+    stroke="#263348"
+  />
+  <rect
+    x="54"
+    y="382"
+    width="74"
+    height="32"
+    rx="6"
+    fill="#1e293b"
+    stroke="#334155"
+  />
+  <text
+    x="91"
+    y="402"
+    fill="#e5c158"
+    font-size="11"
+    font-weight="800"
+    text-anchor="middle"
+  >
+    1 quarter
+  </text>
+  <text x="140" y="395" fill="#f8fafc" font-size="13" font-weight="700">
+    Earnings &amp; guidance
+  </text>
+  <text x="140" y="413" fill="#94a3b8" font-size="10.5">
+    Results, revisions, PEAD
+  </text>
+
+  <rect
+    x="370"
+    y="370"
+    width="110"
+    height="56"
+    rx="10"
+    fill="#1e293b"
+    stroke="#475569"
+    stroke-width="1"
+  />
+  <text
+    x="425"
+    y="397"
+    fill="#cbd5e1"
+    font-size="14"
+    font-weight="600"
+    text-anchor="middle"
+  >
+    5%
+  </text>
+  <rect x="382" y="409" width="86" height="6" rx="3" fill="#0b111c" />
+  <rect x="382" y="409" width="7" height="6" rx="3" fill="#94a3b8" />
+
+  <rect
+    x="492"
+    y="370"
+    width="110"
+    height="56"
+    rx="10"
+    fill="#1e293b"
+    stroke="#475569"
+    stroke-width="1"
+  />
+  <text
+    x="547"
+    y="397"
+    fill="#cbd5e1"
+    font-size="14"
+    font-weight="600"
+    text-anchor="middle"
+  >
+    10%
+  </text>
+  <rect x="504" y="409" width="86" height="6" rx="3" fill="#0b111c" />
+  <rect x="504" y="409" width="14" height="6" rx="3" fill="#94a3b8" />
+
+  <rect
+    x="614"
+    y="370"
+    width="110"
+    height="56"
+    rx="10"
+    fill="#172554"
+    stroke="#3b82f6"
+    stroke-width="1"
+  />
+  <text
+    x="669"
+    y="397"
+    fill="#dbeafe"
+    font-size="17"
+    font-weight="800"
+    text-anchor="middle"
+  >
+    20%
+  </text>
+  <rect x="626" y="409" width="86" height="6" rx="3" fill="#0b111c" />
+  <rect x="626" y="409" width="29" height="6" rx="3" fill="#60a5fa" />
+
+  <rect
+    x="736"
+    y="370"
+    width="110"
+    height="56"
+    rx="10"
+    fill="#3b2f0b"
+    stroke="#e5c158"
+    stroke-width="1.6"
+  />
+  <text
+    x="791"
+    y="397"
+    fill="#fef3c7"
+    font-size="17"
+    font-weight="800"
+    text-anchor="middle"
+  >
+    45%
+  </text>
+  <rect x="748" y="409" width="86" height="6" rx="3" fill="#0b111c" />
+  <rect x="748" y="409" width="64" height="6" rx="3" fill="#e5c158" />
+
+  <rect
+    x="858"
+    y="370"
+    width="110"
+    height="56"
+    rx="10"
+    fill="#1e293b"
+    stroke="#475569"
+    stroke-width="1"
+  />
+  <text
+    x="913"
+    y="397"
+    fill="#cbd5e1"
+    font-size="14"
+    font-weight="600"
+    text-anchor="middle"
+  >
+    5%
+  </text>
+  <rect x="870" y="409" width="86" height="6" rx="3" fill="#0b111c" />
+  <rect x="870" y="409" width="7" height="6" rx="3" fill="#94a3b8" />
+
+  <rect
+    x="44"
+    y="436"
+    width="314"
+    height="56"
+    rx="10"
+    fill="#151e2e"
+    stroke="#263348"
+  />
+  <rect
+    x="54"
+    y="448"
+    width="74"
+    height="32"
+    rx="6"
+    fill="#1e293b"
+    stroke="#334155"
+  />
+  <text
+    x="91"
+    y="468"
+    fill="#e5c158"
+    font-size="11"
+    font-weight="800"
+    text-anchor="middle"
+  >
+    1 year
+  </text>
+  <text x="140" y="461" fill="#f8fafc" font-size="13" font-weight="700">
+    Growth &amp; valuation
+  </text>
+  <text x="140" y="479" fill="#94a3b8" font-size="10.5">
+    EV/sales, P/B, margins, growth
+  </text>
+
+  <rect
+    x="370"
+    y="436"
+    width="110"
+    height="56"
+    rx="10"
+    fill="#0f1623"
+    stroke="#1e293b"
+    stroke-width="1"
+  />
+  <text
+    x="425"
+    y="463"
+    fill="#475569"
+    font-size="14"
+    font-weight="600"
+    text-anchor="middle"
+  >
+    0%
+  </text>
+  <rect x="382" y="475" width="86" height="6" rx="3" fill="#0b111c" />
+
+  <rect
+    x="492"
+    y="436"
+    width="110"
+    height="56"
+    rx="10"
+    fill="#1e293b"
+    stroke="#475569"
+    stroke-width="1"
+  />
+  <text
+    x="547"
+    y="463"
+    fill="#cbd5e1"
+    font-size="14"
+    font-weight="600"
+    text-anchor="middle"
+  >
+    5%
+  </text>
+  <rect x="504" y="475" width="86" height="6" rx="3" fill="#0b111c" />
+  <rect x="504" y="475" width="7" height="6" rx="3" fill="#94a3b8" />
+
+  <rect
+    x="614"
+    y="436"
+    width="110"
+    height="56"
+    rx="10"
+    fill="#1e293b"
+    stroke="#475569"
+    stroke-width="1"
+  />
+  <text
+    x="669"
+    y="463"
+    fill="#cbd5e1"
+    font-size="14"
+    font-weight="600"
+    text-anchor="middle"
+  >
+    10%
+  </text>
+  <rect x="626" y="475" width="86" height="6" rx="3" fill="#0b111c" />
+  <rect x="626" y="475" width="14" height="6" rx="3" fill="#94a3b8" />
+
+  <rect
+    x="736"
+    y="436"
+    width="110"
+    height="56"
+    rx="10"
+    fill="#172554"
+    stroke="#3b82f6"
+    stroke-width="1"
+  />
+  <text
+    x="791"
+    y="463"
+    fill="#dbeafe"
+    font-size="17"
+    font-weight="800"
+    text-anchor="middle"
+  >
+    20%
+  </text>
+  <rect x="748" y="475" width="86" height="6" rx="3" fill="#0b111c" />
+  <rect x="748" y="475" width="29" height="6" rx="3" fill="#60a5fa" />
+
+  <rect
+    x="858"
+    y="436"
+    width="110"
+    height="56"
+    rx="10"
+    fill="#0f342b"
+    stroke="#10b981"
+    stroke-width="1.6"
+  />
+  <text
+    x="913"
+    y="463"
+    fill="#d1fae5"
+    font-size="17"
+    font-weight="800"
+    text-anchor="middle"
+  >
+    30%
+  </text>
+  <rect x="870" y="475" width="86" height="6" rx="3" fill="#0b111c" />
+  <rect x="870" y="475" width="43" height="6" rx="3" fill="#34d399" />
+
+  <rect
+    x="44"
+    y="502"
+    width="314"
+    height="56"
+    rx="10"
+    fill="#151e2e"
+    stroke="#263348"
+  />
+  <rect
+    x="54"
+    y="514"
+    width="74"
+    height="32"
+    rx="6"
+    fill="#1e293b"
+    stroke="#334155"
+  />
+  <text
+    x="91"
+    y="534"
+    fill="#e5c158"
+    font-size="11"
+    font-weight="800"
+    text-anchor="middle"
+  >
+    5 years
+  </text>
+  <text x="140" y="527" fill="#f8fafc" font-size="13" font-weight="700">
+    Earnings &amp; FCF growth
+  </text>
+  <text x="140" y="545" fill="#94a3b8" font-size="10.5">
+    Cash runway, multi-year profits
+  </text>
+
+  <rect
+    x="370"
+    y="502"
+    width="110"
+    height="56"
+    rx="10"
+    fill="#0f1623"
+    stroke="#1e293b"
+    stroke-width="1"
+  />
+  <text
+    x="425"
+    y="529"
+    fill="#475569"
+    font-size="14"
+    font-weight="600"
+    text-anchor="middle"
+  >
+    0%
+  </text>
+  <rect x="382" y="541" width="86" height="6" rx="3" fill="#0b111c" />
+
+  <rect
+    x="492"
+    y="502"
+    width="110"
+    height="56"
+    rx="10"
+    fill="#0f1623"
+    stroke="#1e293b"
+    stroke-width="1"
+  />
+  <text
+    x="547"
+    y="529"
+    fill="#475569"
+    font-size="14"
+    font-weight="600"
+    text-anchor="middle"
+  >
+    0%
+  </text>
+  <rect x="504" y="541" width="86" height="6" rx="3" fill="#0b111c" />
+
+  <rect
+    x="614"
+    y="502"
+    width="110"
+    height="56"
+    rx="10"
+    fill="#0f1623"
+    stroke="#1e293b"
+    stroke-width="1"
+  />
+  <text
+    x="669"
+    y="529"
+    fill="#475569"
+    font-size="14"
+    font-weight="600"
+    text-anchor="middle"
+  >
+    0%
+  </text>
+  <rect x="626" y="541" width="86" height="6" rx="3" fill="#0b111c" />
+
+  <rect
+    x="736"
+    y="502"
+    width="110"
+    height="56"
+    rx="10"
+    fill="#1e293b"
+    stroke="#475569"
+    stroke-width="1"
+  />
+  <text
+    x="791"
+    y="529"
+    fill="#cbd5e1"
+    font-size="14"
+    font-weight="600"
+    text-anchor="middle"
+  >
+    10%
+  </text>
+  <rect x="748" y="541" width="86" height="6" rx="3" fill="#0b111c" />
+  <rect x="748" y="541" width="14" height="6" rx="3" fill="#94a3b8" />
+
+  <rect
+    x="858"
+    y="502"
+    width="110"
+    height="56"
+    rx="10"
+    fill="#0f342b"
+    stroke="#10b981"
+    stroke-width="1.6"
+  />
+  <text
+    x="913"
+    y="529"
+    fill="#d1fae5"
+    font-size="17"
+    font-weight="800"
+    text-anchor="middle"
+  >
+    30%
+  </text>
+  <rect x="870" y="541" width="86" height="6" rx="3" fill="#0b111c" />
+  <rect x="870" y="541" width="43" height="6" rx="3" fill="#34d399" />
+
+  <rect
+    x="44"
+    y="568"
+    width="314"
+    height="56"
+    rx="10"
+    fill="#151e2e"
+    stroke="#263348"
+  />
+  <rect
+    x="54"
+    y="580"
+    width="74"
+    height="32"
+    rx="6"
+    fill="#1e293b"
+    stroke="#334155"
+  />
+  <text
+    x="91"
+    y="600"
+    fill="#e5c158"
+    font-size="11"
+    font-weight="800"
+    text-anchor="middle"
+  >
+    10 years
+  </text>
+  <text x="140" y="593" fill="#f8fafc" font-size="13" font-weight="700">
+    Competitive moat
+  </text>
+  <text x="140" y="611" fill="#94a3b8" font-size="10.5">
+    Durability (SEC yrs), balance sheet
+  </text>
+
+  <rect
+    x="370"
+    y="568"
+    width="110"
+    height="56"
+    rx="10"
+    fill="#0f1623"
+    stroke="#1e293b"
+    stroke-width="1"
+  />
+  <text
+    x="425"
+    y="595"
+    fill="#475569"
+    font-size="14"
+    font-weight="600"
+    text-anchor="middle"
+  >
+    0%
+  </text>
+  <rect x="382" y="607" width="86" height="6" rx="3" fill="#0b111c" />
+
+  <rect
+    x="492"
+    y="568"
+    width="110"
+    height="56"
+    rx="10"
+    fill="#0f1623"
+    stroke="#1e293b"
+    stroke-width="1"
+  />
+  <text
+    x="547"
+    y="595"
+    fill="#475569"
+    font-size="14"
+    font-weight="600"
+    text-anchor="middle"
+  >
+    0%
+  </text>
+  <rect x="504" y="607" width="86" height="6" rx="3" fill="#0b111c" />
+
+  <rect
+    x="614"
+    y="568"
+    width="110"
+    height="56"
+    rx="10"
+    fill="#0f1623"
+    stroke="#1e293b"
+    stroke-width="1"
+  />
+  <text
+    x="669"
+    y="595"
+    fill="#475569"
+    font-size="14"
+    font-weight="600"
+    text-anchor="middle"
+  >
+    0%
+  </text>
+  <rect x="626" y="607" width="86" height="6" rx="3" fill="#0b111c" />
+
+  <rect
+    x="736"
+    y="568"
+    width="110"
+    height="56"
+    rx="10"
+    fill="#0f1623"
+    stroke="#1e293b"
+    stroke-width="1"
+  />
+  <text
+    x="791"
+    y="595"
+    fill="#475569"
+    font-size="14"
+    font-weight="600"
+    text-anchor="middle"
+  >
+    0%
+  </text>
+  <rect x="748" y="607" width="86" height="6" rx="3" fill="#0b111c" />
+
+  <rect
+    x="858"
+    y="568"
+    width="110"
+    height="56"
+    rx="10"
+    fill="#172554"
+    stroke="#3b82f6"
+    stroke-width="1"
+  />
+  <text
+    x="913"
+    y="595"
+    fill="#dbeafe"
+    font-size="17"
+    font-weight="800"
+    text-anchor="middle"
+  >
+    20%
+  </text>
+  <rect x="870" y="607" width="86" height="6" rx="3" fill="#0b111c" />
+  <rect x="870" y="607" width="29" height="6" rx="3" fill="#60a5fa" />
+
+  <rect
+    x="44"
+    y="634"
+    width="314"
+    height="56"
+    rx="10"
+    fill="#151e2e"
+    stroke="#263348"
+  />
+  <rect
+    x="54"
+    y="646"
+    width="74"
+    height="32"
+    rx="6"
+    fill="#1e293b"
+    stroke="#334155"
+  />
+  <text
+    x="91"
+    y="666"
+    fill="#e5c158"
+    font-size="11"
+    font-weight="800"
+    text-anchor="middle"
+  >
+    Decades
+  </text>
+  <text x="140" y="659" fill="#f8fafc" font-size="13" font-weight="700">
+    Management &amp; culture
+  </text>
+  <text x="140" y="677" fill="#94a3b8" font-size="10.5">
+    Buybacks/dilution, insider buys
+  </text>
+
+  <rect
+    x="370"
+    y="634"
+    width="110"
+    height="56"
+    rx="10"
+    fill="#0f1623"
+    stroke="#1e293b"
+    stroke-width="1"
+  />
+  <text
+    x="425"
+    y="661"
+    fill="#475569"
+    font-size="14"
+    font-weight="600"
+    text-anchor="middle"
+  >
+    0%
+  </text>
+  <rect x="382" y="673" width="86" height="6" rx="3" fill="#0b111c" />
+
+  <rect
+    x="492"
+    y="634"
+    width="110"
+    height="56"
+    rx="10"
+    fill="#0f1623"
+    stroke="#1e293b"
+    stroke-width="1"
+  />
+  <text
+    x="547"
+    y="661"
+    fill="#475569"
+    font-size="14"
+    font-weight="600"
+    text-anchor="middle"
+  >
+    0%
+  </text>
+  <rect x="504" y="673" width="86" height="6" rx="3" fill="#0b111c" />
+
+  <rect
+    x="614"
+    y="634"
+    width="110"
+    height="56"
+    rx="10"
+    fill="#0f1623"
+    stroke="#1e293b"
+    stroke-width="1"
+  />
+  <text
+    x="669"
+    y="661"
+    fill="#475569"
+    font-size="14"
+    font-weight="600"
+    text-anchor="middle"
+  >
+    0%
+  </text>
+  <rect x="626" y="673" width="86" height="6" rx="3" fill="#0b111c" />
+
+  <rect
+    x="736"
+    y="634"
+    width="110"
+    height="56"
+    rx="10"
+    fill="#0f1623"
+    stroke="#1e293b"
+    stroke-width="1"
+  />
+  <text
+    x="791"
+    y="661"
+    fill="#475569"
+    font-size="14"
+    font-weight="600"
+    text-anchor="middle"
+  >
+    0%
+  </text>
+  <rect x="748" y="673" width="86" height="6" rx="3" fill="#0b111c" />
+
+  <rect
+    x="858"
+    y="634"
+    width="110"
+    height="56"
+    rx="10"
+    fill="#172554"
+    stroke="#3b82f6"
+    stroke-width="1"
+  />
+  <text
+    x="913"
+    y="661"
+    fill="#dbeafe"
+    font-size="14"
+    font-weight="600"
+    text-anchor="middle"
+  >
+    15%
+  </text>
+  <rect x="870" y="673" width="86" height="6" rx="3" fill="#0b111c" />
+  <rect x="870" y="673" width="22" height="6" rx="3" fill="#60a5fa" />
+
+  <!-- Column Sum Strip -->
+  <rect
+    x="44"
+    y="704"
+    width="314"
+    height="40"
+    rx="8"
+    fill="#111b2b"
+    stroke="#263348"
+  />
+  <text
+    x="201"
+    y="729"
+    fill="#e5c158"
+    font-size="12"
+    font-weight="800"
+    text-anchor="middle"
+  >
+    NORMALIZED COLUMN SUM
+  </text>
+  <rect
+    x="370"
+    y="704"
+    width="110"
+    height="40"
+    rx="8"
+    fill="#0d261f"
+    stroke="#10b981"
+  />
+  <text
+    x="425"
+    y="729"
+    fill="#6ee7b7"
+    font-size="13"
+    font-weight="800"
+    text-anchor="middle"
+  >
+    100%
+  </text>
+  <rect
+    x="492"
+    y="704"
+    width="110"
+    height="40"
+    rx="8"
+    fill="#0d261f"
+    stroke="#10b981"
+  />
+  <text
+    x="547"
+    y="729"
+    fill="#6ee7b7"
+    font-size="13"
+    font-weight="800"
+    text-anchor="middle"
+  >
+    100%
+  </text>
+  <rect
+    x="614"
+    y="704"
+    width="110"
+    height="40"
+    rx="8"
+    fill="#0d261f"
+    stroke="#10b981"
+  />
+  <text
+    x="669"
+    y="729"
+    fill="#6ee7b7"
+    font-size="13"
+    font-weight="800"
+    text-anchor="middle"
+  >
+    100%
+  </text>
+  <rect
+    x="736"
+    y="704"
+    width="110"
+    height="40"
+    rx="8"
+    fill="#0d261f"
+    stroke="#10b981"
+  />
+  <text
+    x="791"
+    y="729"
+    fill="#6ee7b7"
+    font-size="13"
+    font-weight="800"
+    text-anchor="middle"
+  >
+    100%
+  </text>
+  <rect
+    x="858"
+    y="704"
+    width="110"
+    height="40"
+    rx="8"
+    fill="#0d261f"
+    stroke="#10b981"
+  />
+  <text
+    x="913"
+    y="729"
+    fill="#6ee7b7"
+    font-size="13"
+    font-weight="800"
+    text-anchor="middle"
+  >
+    100%
+  </text>
+
+  <!-- Right Panel: DTE Spectrum -->
+  <rect
+    x="1002"
+    y="108"
+    width="358"
+    height="636"
+    rx="14"
+    fill="#131c2b"
+    stroke="#334155"
+    stroke-width="1.5"
+  />
+  <text
+    x="1026"
+    y="140"
+    fill="#e5c158"
+    font-size="14"
+    font-weight="800"
+    letter-spacing="1"
+  >
+    DEFINED-RISK DTE SPECTRUM
+  </text>
+  <text x="1026" y="160" fill="#94a3b8" font-size="11.5">
+    Log-scaled expiry bands · white dot = target DTE
+  </text>
+  <line x1="1026" y1="174" x2="1340" y2="174" stroke="#263348" />
+
+  <text x="1026" y="196" fill="#f8fafc" font-size="13" font-weight="800">
+    1d · Event
+  </text>
+  <text
+    x="1340"
+    y="196"
+    fill="#f87171"
+    font-size="12"
+    font-weight="700"
+    text-anchor="end"
+  >
+    7–14 DTE
+  </text>
+  <rect
+    x="1026"
+    y="208"
+    width="314"
+    height="18"
+    rx="9"
+    fill="#0b111c"
+    stroke="#1e293b"
+  />
+  <rect
+    x="1042"
+    y="210"
+    width="32"
+    height="14"
+    rx="7"
+    fill="#f87171"
+    opacity="0.82"
+  />
+  <circle
+    cx="1058"
+    cy="217"
+    r="5.5"
+    fill="#ffffff"
+    stroke="#0b111c"
+    stroke-width="2"
+  />
+  <text x="1026" y="244" fill="#94a3b8" font-size="11">
+    Target:
+    <tspan fill="#e2e8f0" font-weight="700">7 DTE</tspan>
+    · Debit vert / Long opt
+  </text>
+
+  <text x="1026" y="292" fill="#f8fafc" font-size="13" font-weight="800">
+    1w · Swing
+  </text>
+  <text
+    x="1340"
+    y="292"
+    fill="#fbbf24"
+    font-size="12"
+    font-weight="700"
+    text-anchor="end"
+  >
+    15–30 DTE
+  </text>
+  <rect
+    x="1026"
+    y="304"
+    width="314"
+    height="18"
+    rx="9"
+    fill="#0b111c"
+    stroke="#1e293b"
+  />
+  <rect
+    x="1082"
+    y="306"
+    width="42"
+    height="14"
+    rx="7"
+    fill="#fbbf24"
+    opacity="0.82"
+  />
+  <circle
+    cx="1103"
+    cy="313"
+    r="5.5"
+    fill="#ffffff"
+    stroke="#0b111c"
+    stroke-width="2"
+  />
+  <text x="1026" y="340" fill="#94a3b8" font-size="11">
+    Target:
+    <tspan fill="#e2e8f0" font-weight="700">21 DTE</tspan>
+    · Verticals (>-3d exit)
+  </text>
+
+  <text x="1026" y="388" fill="#f8fafc" font-size="13" font-weight="800">
+    1m · Macro
+  </text>
+  <text
+    x="1340"
+    y="388"
+    fill="#60a5fa"
+    font-size="12"
+    font-weight="700"
+    text-anchor="end"
+  >
+    31–75 DTE
+  </text>
+  <rect
+    x="1026"
+    y="400"
+    width="314"
+    height="18"
+    rx="9"
+    fill="#0b111c"
+    stroke="#1e293b"
+  />
+  <rect
+    x="1122"
+    y="402"
+    width="56"
+    height="14"
+    rx="7"
+    fill="#60a5fa"
+    opacity="0.82"
+  />
+  <circle
+    cx="1150"
+    cy="409"
+    r="5.5"
+    fill="#ffffff"
+    stroke="#0b111c"
+    stroke-width="2"
+  />
+  <text x="1026" y="436" fill="#94a3b8" font-size="11">
+    Target:
+    <tspan fill="#e2e8f0" font-weight="700">45 DTE</tspan>
+    · Verticals / Calendar
+  </text>
+
+  <text x="1026" y="484" fill="#f8fafc" font-size="13" font-weight="800">
+    1q · Earnings
+  </text>
+  <text
+    x="1340"
+    y="484"
+    fill="#a78bfa"
+    font-size="12"
+    font-weight="700"
+    text-anchor="end"
+  >
+    90–180 DTE
+  </text>
+  <rect
+    x="1026"
+    y="496"
+    width="314"
+    height="18"
+    rx="9"
+    fill="#0b111c"
+    stroke="#1e293b"
+  />
+  <rect
+    x="1188"
+    y="498"
+    width="62"
+    height="14"
+    rx="7"
+    fill="#a78bfa"
+    opacity="0.82"
+  />
+  <circle
+    cx="1219"
+    cy="505"
+    r="5.5"
+    fill="#ffffff"
+    stroke="#0b111c"
+    stroke-width="2"
+  />
+  <text x="1026" y="532" fill="#94a3b8" font-size="11">
+    Target:
+    <tspan fill="#e2e8f0" font-weight="700">120 DTE</tspan>
+    · Pick-list 120 DTE
+  </text>
+
+  <text x="1026" y="580" fill="#f8fafc" font-size="13" font-weight="800">
+    1y+ · LEAPS
+  </text>
+  <text
+    x="1340"
+    y="580"
+    fill="#e5c158"
+    font-size="12"
+    font-weight="700"
+    text-anchor="end"
+  >
+    365–730 DTE
+  </text>
+  <rect
+    x="1026"
+    y="592"
+    width="314"
+    height="18"
+    rx="9"
+    fill="#0b111c"
+    stroke="#1e293b"
+  />
+  <rect
+    x="1266"
+    y="594"
+    width="76"
+    height="14"
+    rx="7"
+    fill="#e5c158"
+    opacity="0.82"
+  />
+  <circle
+    cx="1304"
+    cy="601"
+    r="5.5"
+    fill="#ffffff"
+    stroke="#0b111c"
+    stroke-width="2"
+  />
+  <text x="1026" y="628" fill="#94a3b8" font-size="11">
+    Target:
+    <tspan fill="#e2e8f0" font-weight="700">450 DTE</tspan>
+    · Deep-ITM / LEAPS vert
+  </text>
+
+  <!-- Owner Guardrails Box inside Right Panel -->
+  <rect
+    x="1020"
+    y="668"
+    width="322"
+    height="60"
+    rx="10"
+    fill="#1a1f2e"
+    stroke="#d4af37"
+  />
+  <text x="1036" y="690" fill="#fde68a" font-size="11.5" font-weight="800">
+    OWNER HARD RULES (PRESERVED)
+  </text>
+  <text x="1036" y="707" fill="#cbd5e1" font-size="10.5">
+    Options only · Defined risk · ≤2% max loss/trade
+  </text>
+  <text x="1036" y="721" fill="#94a3b8" font-size="10.5">
+    Winners → 15:45 ET expiry · Losers → -3 trading days
+  </text>
+
+  <!-- Legend Footer -->
+  <g transform="translate(44, 766)">
+    <rect
+      x="0"
+      y="0"
+      width="14"
+      height="14"
+      rx="3"
+      fill="#3b2f0b"
+      stroke="#e5c158"
+    />
+    <text x="22" y="12" fill="#cbd5e1" font-size="11.5">Primary (≥45%)</text>
+    <rect
+      x="132"
+      y="0"
+      width="14"
+      height="14"
+      rx="3"
+      fill="#0f342b"
+      stroke="#10b981"
+    />
+    <text x="154" y="12" fill="#cbd5e1" font-size="11.5">Core (25–30%)</text>
+    <rect
+      x="260"
+      y="0"
+      width="14"
+      height="14"
+      rx="3"
+      fill="#172554"
+      stroke="#3b82f6"
+    />
+    <text x="282" y="12" fill="#cbd5e1" font-size="11.5">
+      Secondary (15–20%)
+    </text>
+    <rect
+      x="418"
+      y="0"
+      width="14"
+      height="14"
+      rx="3"
+      fill="#1e293b"
+      stroke="#475569"
+    />
+    <text x="440" y="12" fill="#cbd5e1" font-size="11.5">Minor (5–10%)</text>
+    <rect
+      x="544"
+      y="0"
+      width="14"
+      height="14"
+      rx="3"
+      fill="#0f1623"
+      stroke="#1e293b"
+    />
+    <text x="566" y="12" fill="#94a3b8" font-size="11.5">
+      0% (Off-horizon → down-weighted &amp; flagged)
+    </text>
+  </g>
+</svg>

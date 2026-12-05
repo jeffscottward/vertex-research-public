@@ -3,6 +3,10 @@
 // Statistics come from returnStats over the latest linked backtest's reported equity, the same
 // derivation the backtest detail view uses; reported metrics are never used for sorting.
 import {
+  classifyStrategyHorizon,
+  type HorizonAlignmentSummary,
+} from "@darkfactory/shared/horizon-drivers";
+import {
   returnStats,
   type AnalyticsEquityPoint,
 } from "./backtest-analytics.ts";
@@ -166,3 +170,37 @@ export const sortStrategies = <T extends Sortable>(
 ): T[] => {
   return [...rows].sort(highFirst(selectedSort(sort)));
 };
+
+export type StrategyHorizonInput = Readonly<{
+  slug: string;
+  name: string;
+  description: string | null;
+  tags: readonly string[] | null;
+  section: string | null;
+  params: readonly Readonly<{ name: string; default?: unknown }>[] | null;
+}>;
+
+const dteParamDefault = (
+  params: StrategyHorizonInput["params"]
+): number | null => {
+  for (const param of params ?? []) {
+    if (/dte/iu.test(param.name) && typeof param.default === "number") {
+      return param.default;
+    }
+  }
+  return null;
+};
+
+/** Derives deterministic time-horizon driver alignment metadata for a strategy library row. */
+export const strategyHorizonAlignment = (
+  row: StrategyHorizonInput
+): HorizonAlignmentSummary =>
+  classifyStrategyHorizon({
+    description: row.description,
+    dteTarget: dteParamDefault(row.params),
+    name: row.name,
+    paramNames: (row.params ?? []).map((param) => param.name),
+    section: row.section,
+    slug: row.slug,
+    tags: row.tags ?? [],
+  });

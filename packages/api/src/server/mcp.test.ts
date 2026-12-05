@@ -1751,3 +1751,32 @@ describe("terms_list MCP presenter", () => {
     expect(present?.({ terms: "x" }, {})).toEqual({ terms: "x" });
   });
 });
+
+describe("strategies_list MCP presenter", () => {
+  it("omits horizonAlignment from list rows to keep agent context compact and passes other shapes through", () => {
+    const tool = MCP_TOOLS.find((entry) => entry.name === "strategies_list");
+    const present = tool?.present;
+    expect(present).toBeTypeOf("function");
+    expect(
+      present?.(
+        {
+          strategies: [
+            {
+              horizonAlignment: { horizon: "1m" },
+              id: "s_1",
+              name: "ORB",
+            },
+            null,
+            "not-a-row",
+          ],
+        },
+        {}
+      )
+    ).toEqual({
+      strategies: [{ id: "s_1", name: "ORB" }, null, "not-a-row"],
+    });
+    expect(present?.(null, {})).toBeNull();
+    expect(present?.("raw", {})).toBe("raw");
+    expect(present?.({ strategies: "x" }, {})).toEqual({ strategies: "x" });
+  });
+});

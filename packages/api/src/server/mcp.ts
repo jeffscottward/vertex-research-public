@@ -185,6 +185,26 @@ export const presentOptimization = (
   };
 };
 
+// Keep strategies_list agent context compact (full horizonAlignment stays on strategyLibrary.list,
+// strategyLibrary.get and strategies_get) and preserve recorded semantic-layer eval tool payloads.
+const presentStrategyList = (value: unknown): unknown => {
+  if (typeof value !== "object" || value === null) return value;
+  const output = value as Record<string, unknown>;
+  const strategies = output["strategies"];
+  if (!Array.isArray(strategies)) return value;
+  return {
+    ...output,
+    strategies: strategies.map((row) => {
+      if (typeof row !== "object" || row === null) return row;
+      const { horizonAlignment: _omitted, ...rest } = row as Record<
+        string,
+        unknown
+      >;
+      return rest;
+    }),
+  };
+};
+
 const MarketBarsToolInputSchema = MarketBarsInputSchema.safeExtend({
   lastBars: z
     .number()
@@ -917,6 +937,7 @@ export const MCP_TOOLS: readonly McpTool[] = Object.freeze([
     procedure: "strategyLibrary/list",
     input: StrategyListInputSchema,
     readOnly: true,
+    present: (value) => presentStrategyList(value),
   },
   {
     name: "strategies_get",

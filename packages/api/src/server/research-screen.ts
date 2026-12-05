@@ -32,6 +32,7 @@ import {
   type CatalogEntry,
   effectiveRow,
   parseCatalogEntry,
+  RESEARCH_SCREEN_HORIZON_ALIGNMENT,
   RESEARCH_SCREEN_LIMITATIONS,
   RESEARCH_SCREEN_LIMITS,
   runStatusOf,
@@ -792,6 +793,7 @@ const statusOf = (
         ? null
         : toRun(stored.activeRun, shownStatusOf(stored.activeRun, now)),
     evaluatedAt: now,
+    horizonAlignment: RESEARCH_SCREEN_HORIZON_ALIGNMENT,
     lastRun:
       stored.lastRun === null
         ? null

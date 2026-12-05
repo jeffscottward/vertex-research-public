@@ -20,6 +20,7 @@ import type {
 import {
   latestBacktestStats,
   sortStrategies,
+  strategyHorizonAlignment,
   studyCandidateSlugs,
   studyVerdictsBySlug,
 } from "../strategy-library.ts";
@@ -126,6 +127,7 @@ const toStrategySummaryOutput = (
   backtestCount: row.backtestCount,
   latestBacktest,
   vertexStudy,
+  horizonAlignment: strategyHorizonAlignment(row),
 });
 
 const toStrategyPresetOutput = (row: StrategyPreset): StrategyPresetOutput => ({

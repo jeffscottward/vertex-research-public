@@ -6,6 +6,7 @@ import {
   BASKET_SYMBOL_PATTERN,
 } from "./baskets.ts";
 import { CalendarDateSchema } from "./calendar-date.ts";
+import { HorizonAlignmentSummarySchema } from "./horizon-drivers.ts";
 import { SECTOR_ROTATION_QUADRANTS } from "./sector-rotation.ts";
 
 // Research pick lists (pickLists.*): dated snapshots of external stock-pick lists (a newsletter's
@@ -224,6 +225,7 @@ export const PickListProposalSchema = z.object({
     dteMin: z.number().int().positive(),
     fullMaxLossPct: positive,
     halfMaxLossPct: positive,
+    horizonAlignment: HorizonAlignmentSummarySchema.optional(),
     longDelta: positive,
     maxLossGatePct: positive,
     namePremiumCapPct: positive,

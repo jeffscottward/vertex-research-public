@@ -1,0 +1,901 @@
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  viewBox="0 0 1400 760"
+  width="1400"
+  height="760"
+  font-family="'Public Sans', 'Manrope', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"
+>
+  <title>Before vs After: Horizon Driver Alignment for Vertex Research</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0a0f1a" />
+      <stop offset="100%" stop-color="#111827" />
+    </linearGradient>
+    <linearGradient id="goldGrad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#b8922e" />
+      <stop offset="50%" stop-color="#e5c158" />
+      <stop offset="100%" stop-color="#b8922e" />
+    </linearGradient>
+    <linearGradient id="redFade" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#ef4444" stop-opacity="0.28" />
+      <stop offset="100%" stop-color="#ef4444" stop-opacity="0.06" />
+    </linearGradient>
+    <linearGradient id="greenFade" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#10b981" stop-opacity="0.24" />
+      <stop offset="100%" stop-color="#10b981" stop-opacity="0.05" />
+    </linearGradient>
+    <marker
+      id="arrowRed"
+      viewBox="0 0 10 10"
+      refX="8"
+      refY="5"
+      markerWidth="6"
+      markerHeight="6"
+      orient="auto-start-reverse"
+    >
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#f87171" />
+    </marker>
+    <marker
+      id="arrowGold"
+      viewBox="0 0 10 10"
+      refX="8"
+      refY="5"
+      markerWidth="6"
+      markerHeight="6"
+      orient="auto-start-reverse"
+    >
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#e5c158" />
+    </marker>
+    <marker
+      id="arrowGreen"
+      viewBox="0 0 10 10"
+      refX="8"
+      refY="5"
+      markerWidth="6"
+      markerHeight="6"
+      orient="auto-start-reverse"
+    >
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#34d399" />
+    </marker>
+  </defs>
+
+  <!-- Background -->
+  <rect width="1400" height="760" fill="url(#bg)" />
+  <!-- Subtle grid dots -->
+  <g fill="#1f2937" opacity="0.45">
+    <circle cx="40" cy="40" r="1.2" />
+    <circle cx="140" cy="40" r="1.2" />
+    <circle cx="240" cy="40" r="1.2" />
+    <circle cx="1160" cy="40" r="1.2" />
+    <circle cx="1260" cy="40" r="1.2" />
+    <circle cx="1360" cy="40" r="1.2" />
+  </g>
+
+  <!-- Top Header -->
+  <rect x="0" y="0" width="1400" height="4" fill="url(#goldGrad)" />
+  <text
+    x="48"
+    y="46"
+    fill="#e5c158"
+    font-size="13"
+    font-weight="700"
+    letter-spacing="2.2"
+  >
+    VERTEX RESEARCH · HORIZON DRIVER ALIGNMENT
+  </text>
+  <text x="48" y="80" fill="#f9fafb" font-size="28" font-weight="800">
+    Time-Horizon Price Drivers Baked into Strategies, Lenses &amp; Option DTEs
+  </text>
+  <rect
+    x="1095"
+    y="34"
+    width="257"
+    height="36"
+    rx="18"
+    fill="#1e293b"
+    stroke="#334155"
+  />
+  <text
+    x="1223"
+    y="57"
+    fill="#cbd5e1"
+    font-size="12"
+    font-weight="600"
+    text-anchor="middle"
+  >
+    RESEARCH ONLY · DEFINED RISK · ≤2% MAX LOSS
+  </text>
+
+  <!-- LEFT PANEL: BEFORE -->
+  <rect
+    x="44"
+    y="108"
+    width="586"
+    height="584"
+    rx="16"
+    fill="#111827"
+    stroke="#374151"
+    stroke-width="1.5"
+  />
+  <rect x="44" y="108" width="586" height="48" rx="16" fill="url(#redFade)" />
+  <circle cx="72" cy="132" r="8" fill="#ef4444" />
+  <path
+    d="M68 128 L76 136 M76 128 L68 136"
+    stroke="#fff"
+    stroke-width="2"
+    stroke-linecap="round"
+  />
+  <text
+    x="92"
+    y="138"
+    fill="#fca5a5"
+    font-size="16"
+    font-weight="800"
+    letter-spacing="1"
+  >
+    BEFORE · HORIZON-BLIND SIGNALS
+  </text>
+
+  <!-- Left column: Unweighted Signals (pictograms + short labels) -->
+  <!-- Signal 1: News 1d -->
+  <g transform="translate(68, 184)">
+    <rect width="166" height="58" rx="10" fill="#1e293b" stroke="#475569" />
+    <circle cx="28" cy="29" r="15" fill="#7f1d1d" stroke="#f87171" />
+    <!-- lightning bolt icon -->
+    <path d="M30 19 L22 30 H28 L26 39 L34 28 H28 Z" fill="#fca5a5" />
+    <text x="52" y="26" fill="#f1f5f9" font-size="13" font-weight="700">
+      News &amp; Events
+    </text>
+    <text x="52" y="44" fill="#94a3b8" font-size="11">1-day driver</text>
+  </g>
+  <!-- Signal 2: Sentiment 1w -->
+  <g transform="translate(68, 262)">
+    <rect width="166" height="58" rx="10" fill="#1e293b" stroke="#475569" />
+    <circle cx="28" cy="29" r="15" fill="#78350f" stroke="#fbbf24" />
+    <!-- wave/pulse icon -->
+    <path
+      d="M18 30 L23 30 L26 22 L30 36 L33 27 L38 27"
+      fill="none"
+      stroke="#fde68a"
+      stroke-width="2"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <text x="52" y="26" fill="#f1f5f9" font-size="13" font-weight="700">
+      Sentiment / Flow
+    </text>
+    <text x="52" y="44" fill="#94a3b8" font-size="11">1-week driver</text>
+  </g>
+  <!-- Signal 3: Macro 1m -->
+  <g transform="translate(68, 340)">
+    <rect width="166" height="58" rx="10" fill="#1e293b" stroke="#475569" />
+    <circle cx="28" cy="29" r="15" fill="#1e3a8a" stroke="#60a5fa" />
+    <!-- globe/bars icon -->
+    <rect x="20" y="30" width="4" height="8" rx="1" fill="#93c5fd" />
+    <rect x="26" y="24" width="4" height="14" rx="1" fill="#93c5fd" />
+    <rect x="32" y="20" width="4" height="18" rx="1" fill="#93c5fd" />
+    <text x="52" y="26" fill="#f1f5f9" font-size="13" font-weight="700">
+      Macro &amp; Rates
+    </text>
+    <text x="52" y="44" fill="#94a3b8" font-size="11">1-month driver</text>
+  </g>
+  <!-- Signal 4: Earnings 1q -->
+  <g transform="translate(68, 418)">
+    <rect width="166" height="58" rx="10" fill="#1e293b" stroke="#475569" />
+    <circle cx="28" cy="29" r="15" fill="#4c1d95" stroke="#a78bfa" />
+    <!-- calendar icon -->
+    <rect
+      x="20"
+      y="22"
+      width="16"
+      height="14"
+      rx="2"
+      fill="none"
+      stroke="#ddd6fe"
+      stroke-width="1.8"
+    />
+    <line x1="20" y1="27" x2="36" y2="27" stroke="#ddd6fe" stroke-width="1.8" />
+    <text x="52" y="26" fill="#f1f5f9" font-size="13" font-weight="700">
+      Earnings / Guide
+    </text>
+    <text x="52" y="44" fill="#94a3b8" font-size="11">1-quarter driver</text>
+  </g>
+  <!-- Signal 5: FCF / Moat 1y-Decades -->
+  <g transform="translate(68, 496)">
+    <rect width="166" height="58" rx="10" fill="#1e293b" stroke="#475569" />
+    <circle cx="28" cy="29" r="15" fill="#064e3b" stroke="#34d399" />
+    <!-- shield/moat icon -->
+    <path
+      d="M28 19 L36 23 V30 C36 35 32 38 28 40 C24 38 20 35 20 30 V23 Z"
+      fill="none"
+      stroke="#6ee7b7"
+      stroke-width="1.8"
+    />
+    <text x="52" y="26" fill="#f1f5f9" font-size="13" font-weight="700">
+      FCF · Moat · Mgmt
+    </text>
+    <text x="52" y="44" fill="#94a3b8" font-size="11">1y–Decades drivers</text>
+  </g>
+
+  <!-- Tangled crossed arrows showing mismatch -->
+  <g fill="none" stroke-width="2.2" stroke-dasharray="6 4">
+    <!-- News 1d hitting LEAPS -->
+    <path
+      d="M234 213 C315 213, 305 520, 396 520"
+      stroke="#f87171"
+      marker-end="url(#arrowRed)"
+    />
+    <!-- FCF 5y hitting 7 DTE swing -->
+    <path
+      d="M234 525 C325 525, 305 215, 396 215"
+      stroke="#f87171"
+      marker-end="url(#arrowRed)"
+    />
+    <!-- Flat unaligned feeds -->
+    <path d="M234 291 L396 320" stroke="#64748b" />
+    <path d="M234 369 L396 420" stroke="#64748b" />
+    <path d="M234 447 L396 320" stroke="#64748b" />
+  </g>
+  <!-- Center Mismatch Badge on Left -->
+  <g transform="translate(274, 342)">
+    <rect
+      width="92"
+      height="36"
+      rx="18"
+      fill="#450a0a"
+      stroke="#ef4444"
+      stroke-width="1.5"
+    />
+    <text
+      x="46"
+      y="22"
+      fill="#fecaca"
+      font-size="11"
+      font-weight="800"
+      text-anchor="middle"
+    >
+      MISMATCH!
+    </text>
+  </g>
+
+  <!-- Right column of BEFORE: Unchecked Vertex Outputs -->
+  <g transform="translate(402, 184)">
+    <rect
+      width="204"
+      height="86"
+      rx="12"
+      fill="#181f2e"
+      stroke="#7f1d1d"
+      stroke-width="1.5"
+    />
+    <text x="16" y="26" fill="#f87171" font-size="12" font-weight="800">
+      STRATEGY LIBRARY &amp; DSL
+    </text>
+    <text x="16" y="47" fill="#cbd5e1" font-size="12">
+      No horizon tag or driver weights
+    </text>
+    <text x="16" y="67" fill="#94a3b8" font-size="11">
+      Signal-vs-DTE drift unflagged
+    </text>
+  </g>
+  <g transform="translate(402, 290)">
+    <rect
+      width="204"
+      height="96"
+      rx="12"
+      fill="#181f2e"
+      stroke="#7f1d1d"
+      stroke-width="1.5"
+    />
+    <text x="16" y="26" fill="#f87171" font-size="12" font-weight="800">
+      TRUE SLAP &amp; ROTATION
+    </text>
+    <text x="16" y="47" fill="#cbd5e1" font-size="12">
+      All 8 criteria weighted flat (0–2)
+    </text>
+    <text x="16" y="67" fill="#94a3b8" font-size="11">
+      Short-term entry mixed w/ moat
+    </text>
+    <text x="16" y="84" fill="#94a3b8" font-size="11">
+      No period-to-DTE mapping
+    </text>
+  </g>
+  <g transform="translate(402, 406)">
+    <rect
+      width="204"
+      height="86"
+      rx="12"
+      fill="#181f2e"
+      stroke="#7f1d1d"
+      stroke-width="1.5"
+    />
+    <text x="16" y="26" fill="#f87171" font-size="12" font-weight="800">
+      PICK-LIST PROPOSALS
+    </text>
+    <text x="16" y="47" fill="#cbd5e1" font-size="12">
+      Hardcoded 90–180 / 120 DTE
+    </text>
+    <text x="16" y="67" fill="#94a3b8" font-size="11">
+      Unlinked from horizon taxonomy
+    </text>
+  </g>
+  <g transform="translate(402, 512)">
+    <rect
+      width="204"
+      height="58"
+      rx="12"
+      fill="#2a1215"
+      stroke="#ef4444"
+      stroke-dasharray="4 3"
+    />
+    <text
+      x="102"
+      y="34"
+      fill="#fca5a5"
+      font-size="12"
+      font-weight="700"
+      text-anchor="middle"
+    >
+      1d noise leaks into LEAPS
+    </text>
+  </g>
+  <!-- Bottom summary pill BEFORE -->
+  <rect
+    x="68"
+    y="608"
+    width="538"
+    height="60"
+    rx="10"
+    fill="#1b141a"
+    stroke="#7f1d1d"
+  />
+  <text x="90" y="633" fill="#fca5a5" font-size="13" font-weight="700">
+    Blind spots:
+  </text>
+  <text x="178" y="633" fill="#cbd5e1" font-size="12">
+    Off-horizon drivers &amp; DTEs unflagged · flat TRUE SLAP weighting
+  </text>
+  <text x="90" y="654" fill="#94a3b8" font-size="12">
+    No shared horizon-to-driver-to-DTE model across strategies, lenses &amp;
+    proposals
+  </text>
+
+  <!-- CENTER CONNECTOR -->
+  <g transform="translate(642, 340)">
+    <circle
+      cx="38"
+      cy="52"
+      r="34"
+      fill="#1e293b"
+      stroke="#e5c158"
+      stroke-width="2.5"
+    />
+    <path
+      d="M24 52 H50 M42 42 L52 52 L42 62"
+      fill="none"
+      stroke="#e5c158"
+      stroke-width="3.2"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <text
+      x="38"
+      y="106"
+      fill="#e5c158"
+      font-size="11"
+      font-weight="800"
+      text-anchor="middle"
+    >
+      SHARED
+    </text>
+    <text
+      x="38"
+      y="121"
+      fill="#e5c158"
+      font-size="11"
+      font-weight="800"
+      text-anchor="middle"
+    >
+      ENGINE
+    </text>
+  </g>
+
+  <!-- RIGHT PANEL: AFTER -->
+  <rect
+    x="730"
+    y="108"
+    width="626"
+    height="584"
+    rx="16"
+    fill="#111827"
+    stroke="#d4af37"
+    stroke-width="1.8"
+  />
+  <rect
+    x="730"
+    y="108"
+    width="626"
+    height="48"
+    rx="16"
+    fill="url(#greenFade)"
+  />
+  <circle cx="758" cy="132" r="8" fill="#10b981" />
+  <path
+    d="M754 132 L757 135 L763 129"
+    fill="none"
+    stroke="#fff"
+    stroke-width="2"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <text
+    x="778"
+    y="138"
+    fill="#6ee7b7"
+    font-size="16"
+    font-weight="800"
+    letter-spacing="1"
+  >
+    AFTER · HORIZON-ALIGNED VERTEX RESEARCH
+  </text>
+
+  <!-- 5 Clean Aligned Horizontal Lanes -->
+  <!-- Lane 1: 1d -->
+  <g transform="translate(754, 174)">
+    <rect width="578" height="62" rx="10" fill="#162032" stroke="#334155" />
+    <rect
+      x="8"
+      y="10"
+      width="54"
+      height="42"
+      rx="8"
+      fill="#7f1d1d"
+      stroke="#f87171"
+    />
+    <text
+      x="35"
+      y="36"
+      fill="#fecaca"
+      font-size="15"
+      font-weight="800"
+      text-anchor="middle"
+    >
+      1d
+    </text>
+    <text x="76" y="28" fill="#f8fafc" font-size="13" font-weight="700">
+      News Headlines
+    </text>
+    <text x="76" y="46" fill="#94a3b8" font-size="11">
+      60% primary · 25% sentiment
+    </text>
+    <line
+      x1="252"
+      y1="31"
+      x2="294"
+      y2="31"
+      stroke="#34d399"
+      stroke-width="2.2"
+      marker-end="url(#arrowGreen)"
+    />
+    <rect
+      x="302"
+      y="12"
+      width="126"
+      height="38"
+      rx="8"
+      fill="#0f2922"
+      stroke="#10b981"
+    />
+    <text
+      x="365"
+      y="29"
+      fill="#6ee7b7"
+      font-size="12"
+      font-weight="800"
+      text-anchor="middle"
+    >
+      7–14 DTE (7t)
+    </text>
+    <text x="365" y="44" fill="#94a3b8" font-size="10" text-anchor="middle">
+      Event Verticals
+    </text>
+    <text x="442" y="28" fill="#cbd5e1" font-size="11" font-weight="600">
+      Intraday / Flow
+    </text>
+    <text x="442" y="44" fill="#64748b" font-size="10">Rotation 1D</text>
+  </g>
+  <!-- Lane 2: 1w -->
+  <g transform="translate(754, 246)">
+    <rect width="578" height="62" rx="10" fill="#162032" stroke="#334155" />
+    <rect
+      x="8"
+      y="10"
+      width="54"
+      height="42"
+      rx="8"
+      fill="#78350f"
+      stroke="#fbbf24"
+    />
+    <text
+      x="35"
+      y="36"
+      fill="#fde68a"
+      font-size="15"
+      font-weight="800"
+      text-anchor="middle"
+    >
+      1w
+    </text>
+    <text x="76" y="28" fill="#f8fafc" font-size="13" font-weight="700">
+      Market Sentiment
+    </text>
+    <text x="76" y="46" fill="#94a3b8" font-size="11">
+      45% primary · 20% news · 20% macro
+    </text>
+    <line
+      x1="268"
+      y1="31"
+      x2="294"
+      y2="31"
+      stroke="#34d399"
+      stroke-width="2.2"
+      marker-end="url(#arrowGreen)"
+    />
+    <rect
+      x="302"
+      y="12"
+      width="126"
+      height="38"
+      rx="8"
+      fill="#0f2922"
+      stroke="#10b981"
+    />
+    <text
+      x="365"
+      y="29"
+      fill="#6ee7b7"
+      font-size="12"
+      font-weight="800"
+      text-anchor="middle"
+    >
+      15–30 DTE (21t)
+    </text>
+    <text x="365" y="44" fill="#94a3b8" font-size="10" text-anchor="middle">
+      Swing Verticals
+    </text>
+    <text x="442" y="28" fill="#cbd5e1" font-size="11" font-weight="600">
+      OPEX / MeanRev
+    </text>
+    <text x="442" y="44" fill="#64748b" font-size="10">5y+ FCF = 0 wt</text>
+  </g>
+  <!-- Lane 3: 1m -->
+  <g transform="translate(754, 318)">
+    <rect width="578" height="62" rx="10" fill="#162032" stroke="#334155" />
+    <rect
+      x="8"
+      y="10"
+      width="54"
+      height="42"
+      rx="8"
+      fill="#1e3a8a"
+      stroke="#60a5fa"
+    />
+    <text
+      x="35"
+      y="36"
+      fill="#bfdbfe"
+      font-size="15"
+      font-weight="800"
+      text-anchor="middle"
+    >
+      1m
+    </text>
+    <text x="76" y="28" fill="#f8fafc" font-size="13" font-weight="700">
+      Macroeconomics
+    </text>
+    <text x="76" y="46" fill="#94a3b8" font-size="11">
+      45% primary · 20% sent · 20% earn
+    </text>
+    <line
+      x1="268"
+      y1="31"
+      x2="294"
+      y2="31"
+      stroke="#34d399"
+      stroke-width="2.2"
+      marker-end="url(#arrowGreen)"
+    />
+    <rect
+      x="302"
+      y="12"
+      width="126"
+      height="38"
+      rx="8"
+      fill="#0f2922"
+      stroke="#10b981"
+    />
+    <text
+      x="365"
+      y="29"
+      fill="#6ee7b7"
+      font-size="12"
+      font-weight="800"
+      text-anchor="middle"
+    >
+      31–75 DTE (45t)
+    </text>
+    <text x="365" y="44" fill="#94a3b8" font-size="10" text-anchor="middle">
+      Macro / Calendars
+    </text>
+    <text x="442" y="28" fill="#cbd5e1" font-size="11" font-weight="600">
+      Regime / Screen
+    </text>
+    <text x="442" y="44" fill="#64748b" font-size="10">Rotation 1M</text>
+  </g>
+  <!-- Lane 4: 1q -->
+  <g transform="translate(754, 390)">
+    <rect width="578" height="62" rx="10" fill="#162032" stroke="#334155" />
+    <rect
+      x="8"
+      y="10"
+      width="54"
+      height="42"
+      rx="8"
+      fill="#4c1d95"
+      stroke="#a78bfa"
+    />
+    <text
+      x="35"
+      y="36"
+      fill="#ddd6fe"
+      font-size="15"
+      font-weight="800"
+      text-anchor="middle"
+    >
+      1q
+    </text>
+    <text x="76" y="28" fill="#f8fafc" font-size="13" font-weight="700">
+      Earnings &amp; Guidance
+    </text>
+    <text x="76" y="46" fill="#94a3b8" font-size="11">
+      45% primary · 20% macro · 20% val
+    </text>
+    <line
+      x1="268"
+      y1="31"
+      x2="294"
+      y2="31"
+      stroke="#34d399"
+      stroke-width="2.2"
+      marker-end="url(#arrowGreen)"
+    />
+    <rect
+      x="302"
+      y="12"
+      width="126"
+      height="38"
+      rx="8"
+      fill="#0f2922"
+      stroke="#10b981"
+    />
+    <text
+      x="365"
+      y="29"
+      fill="#6ee7b7"
+      font-size="12"
+      font-weight="800"
+      text-anchor="middle"
+    >
+      90–180 DTE (120t)
+    </text>
+    <text x="365" y="44" fill="#94a3b8" font-size="10" text-anchor="middle">
+      Quarterly Verticals
+    </text>
+    <text x="442" y="28" fill="#cbd5e1" font-size="11" font-weight="600">
+      Pick-Lists / PEAD
+    </text>
+    <text x="442" y="44" fill="#64748b" font-size="10">Rotation 3M / 6M</text>
+  </g>
+  <!-- Lane 5: 1y+ LEAPS -->
+  <g transform="translate(754, 462)">
+    <rect
+      width="578"
+      height="68"
+      rx="10"
+      fill="#17232c"
+      stroke="#d4af37"
+      stroke-width="1.4"
+    />
+    <rect
+      x="8"
+      y="12"
+      width="54"
+      height="44"
+      rx="8"
+      fill="#3b2f0b"
+      stroke="#e5c158"
+    />
+    <text
+      x="35"
+      y="39"
+      fill="#fde68a"
+      font-size="14"
+      font-weight="800"
+      text-anchor="middle"
+    >
+      1y+
+    </text>
+    <text x="76" y="29" fill="#fef3c7" font-size="13" font-weight="800">
+      Growth · FCF · Moat · Mgmt
+    </text>
+    <text x="76" y="48" fill="#cbd5e1" font-size="11">
+      30% val · 30% FCF · 20% moat · 15% mgmt
+    </text>
+    <line
+      x1="280"
+      y1="34"
+      x2="294"
+      y2="34"
+      stroke="#e5c158"
+      stroke-width="2.2"
+      marker-end="url(#arrowGold)"
+    />
+    <rect
+      x="302"
+      y="14"
+      width="126"
+      height="40"
+      rx="8"
+      fill="#2c240c"
+      stroke="#e5c158"
+    />
+    <text
+      x="365"
+      y="32"
+      fill="#fde68a"
+      font-size="12"
+      font-weight="800"
+      text-anchor="middle"
+    >
+      365–730 DTE (450t)
+    </text>
+    <text x="365" y="47" fill="#e5c158" font-size="10" text-anchor="middle">
+      LEAPS Defined Risk
+    </text>
+    <text x="442" y="29" fill="#fef3c7" font-size="11" font-weight="700">
+      TRUE SLAP Lens
+    </text>
+    <text x="442" y="46" fill="#94a3b8" font-size="10">1d news = 0 wt</text>
+  </g>
+
+  <!-- Wired Surfaces Strip -->
+  <g transform="translate(754, 548)">
+    <text
+      x="0"
+      y="14"
+      fill="#e5c158"
+      font-size="11"
+      font-weight="800"
+      letter-spacing="1.2"
+    >
+      WIRED END-TO-END (STRICT TS · ZOD · 100% COVERAGE · NO PAID DATA)
+    </text>
+    <rect
+      x="0"
+      y="24"
+      width="136"
+      height="44"
+      rx="8"
+      fill="#1e293b"
+      stroke="#34d399"
+    />
+    <text
+      x="68"
+      y="43"
+      fill="#f8fafc"
+      font-size="11"
+      font-weight="700"
+      text-anchor="middle"
+    >
+      Strategy Library
+    </text>
+    <text x="68" y="58" fill="#6ee7b7" font-size="10" text-anchor="middle">
+      list &amp; get
+    </text>
+
+    <rect
+      x="148"
+      y="24"
+      width="136"
+      height="44"
+      rx="8"
+      fill="#1e293b"
+      stroke="#34d399"
+    />
+    <text
+      x="216"
+      y="43"
+      fill="#f8fafc"
+      font-size="11"
+      font-weight="700"
+      text-anchor="middle"
+    >
+      Strategy DSL
+    </text>
+    <text x="216" y="58" fill="#6ee7b7" font-size="10" text-anchor="middle">
+      validate + DTE
+    </text>
+
+    <rect
+      x="296"
+      y="24"
+      width="136"
+      height="44"
+      rx="8"
+      fill="#1e293b"
+      stroke="#34d399"
+    />
+    <text
+      x="364"
+      y="43"
+      fill="#f8fafc"
+      font-size="11"
+      font-weight="700"
+      text-anchor="middle"
+    >
+      Research Lenses
+    </text>
+    <text x="364" y="58" fill="#6ee7b7" font-size="10" text-anchor="middle">
+      SLAP &amp; Rotation
+    </text>
+
+    <rect
+      x="444"
+      y="24"
+      width="134"
+      height="44"
+      rx="8"
+      fill="#1e293b"
+      stroke="#34d399"
+    />
+    <text
+      x="511"
+      y="43"
+      fill="#f8fafc"
+      font-size="11"
+      font-weight="700"
+      text-anchor="middle"
+    >
+      Pick-List &amp; Screen
+    </text>
+    <text x="511" y="58" fill="#6ee7b7" font-size="10" text-anchor="middle">
+      1q / 1m Rules
+    </text>
+  </g>
+
+  <!-- Bottom summary pill AFTER -->
+  <rect
+    x="754"
+    y="628"
+    width="578"
+    height="44"
+    rx="10"
+    fill="#0d261f"
+    stroke="#10b981"
+  />
+  <text x="774" y="655" fill="#6ee7b7" font-size="12" font-weight="700">
+    Mismatch Guard:
+  </text>
+  <text x="886" y="655" fill="#e2e8f0" font-size="12">
+    Flags off-horizon signals &amp; DTEs · Preserves all owner hard rules
+  </text>
+
+  <!-- Footer -->
+  <text x="48" y="728" fill="#64748b" font-size="12">
+    Card: vertex-horizon-driver-alignment · Research &amp; scoring metadata only
+    (never arms trading, places orders, or alters risk caps)
+  </text>
+  <text x="1352" y="728" fill="#64748b" font-size="12" text-anchor="end">
+    Options only · Defined risk · Losers -3d · Winners 15:45 ET
+  </text>
+</svg>

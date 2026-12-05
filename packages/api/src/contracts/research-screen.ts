@@ -2,6 +2,7 @@ import { oc } from "@orpc/contract";
 import { z } from "zod";
 
 import { SwinglyticsSnapshotSchema } from "../swinglytics.ts";
+import { HorizonAlignmentSummarySchema } from "./horizon-drivers.ts";
 
 // Research screen (researchScreen.*): a scheduled screen of the catalog reports against public
 // price evidence. `tick` is scheduler-only and works one share of a run; `status` is
@@ -166,6 +167,7 @@ export const ResearchScreenContextSchema = z.strictObject({
 export const ResearchScreenStatusOutputSchema = z.strictObject({
   activeRun: ResearchScreenRunSchema.nullable(),
   evaluatedAt: z.date(),
+  horizonAlignment: HorizonAlignmentSummarySchema.optional(),
   lastRun: ResearchScreenRunSchema.nullable(),
   limitations: z.array(z.string()),
   /** Slots of the last 24 hours with no run, newest first. */
