@@ -4,6 +4,7 @@ export {
   createPreviewContactEmailPort,
   type PreviewContactEmailPortOptions,
 } from "./server/contact-preview.ts";
+export * from "./server/notification.ts";
 export {
   createPreviewEmailPort,
   type PreviewEmailBinding,
@@ -20,8 +21,11 @@ export {
   renderEmailVerificationEmail,
 } from "./server/render-email-verification.ts";
 export {
+  type RenderedPasskeyEnrollmentCodeEmail,
+  renderPasskeyEnrollmentCodeEmail,
+} from "./server/render-passkey-enrollment-code.ts";
+export {
   type RenderedPasswordResetEmail,
   type RenderPasswordResetEmailOptions,
   renderPasswordResetEmail,
 } from "./server/render-reset-password.ts";
-export * from "./server/notification.ts";

@@ -7,6 +7,7 @@ import {
 import type {
   ContactEmailInput,
   EmailVerificationEmailInput,
+  PasskeyEnrollmentCodeEmailInput,
   PasswordResetEmailInput,
 } from "@darkfactory/email";
 import {
@@ -19,7 +20,11 @@ const CAPTURE_PATH = "/v1/capture";
 const MAX_REQUEST_BYTES = 64 * 1024;
 const REQUEST_TIMEOUT_MS = 5000;
 
-type CaptureOperation = "contact" | "reset-password" | "verify-email";
+type CaptureOperation =
+  | "contact"
+  | "reset-password"
+  | "verify-email"
+  | "passkey-enrollment-code";
 type CapturePayload = Readonly<{
   version: 1;
   runId: string;
@@ -72,7 +77,8 @@ const parsePayload = (value: unknown): CapturePayload | null => {
     !isRecord(value["input"]) ||
     (value["operation"] !== "contact" &&
       value["operation"] !== "reset-password" &&
-      value["operation"] !== "verify-email")
+      value["operation"] !== "verify-email" &&
+      value["operation"] !== "passkey-enrollment-code")
   ) {
     return null;
   }
@@ -233,9 +239,13 @@ export const startPreviewCaptureServer = async (
             ? await authEmail.sendPasswordReset(
                 payload.input as PasswordResetEmailInput
               )
-            : await authEmail.sendEmailVerification(
-                payload.input as EmailVerificationEmailInput
-              );
+            : payload.operation === "passkey-enrollment-code"
+              ? await authEmail.sendPasskeyEnrollmentCode(
+                  payload.input as PasskeyEnrollmentCodeEmailInput
+                )
+              : await authEmail.sendEmailVerification(
+                  payload.input as EmailVerificationEmailInput
+                );
       if (result.status !== "previewed") {
         reject(
           response,

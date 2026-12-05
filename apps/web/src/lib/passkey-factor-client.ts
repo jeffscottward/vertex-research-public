@@ -15,6 +15,10 @@ export type RedeemEnrollmentCodeResult =
   | Readonly<{ ok: true; registrationAllowedUntil: string }>
   | Readonly<{ ok: false; code: string; message: string }>;
 
+export type SendEnrollmentCodeResult =
+  | Readonly<{ ok: true; expiresAt: string; expiresInMinutes: number }>
+  | Readonly<{ ok: false; code: string; message: string }>;
+
 export type RegisterPasskeyResult =
   | Readonly<{ ok: true }>
   | Readonly<{ ok: false; code: string; message: string }>;
@@ -263,6 +267,68 @@ export const redeemPasskeyEnrollmentCode = async (
   return {
     ok: true,
     registrationAllowedUntil: body["registrationAllowedUntil"],
+  };
+};
+
+export const sendPasskeyEnrollmentCode = async (
+  fetchImpl: typeof fetch = fetch
+): Promise<SendEnrollmentCodeResult> => {
+  const response = await safeFetch(
+    fetchImpl,
+    "/api/auth/passkey-factor/send-enrollment-code",
+    {
+      body: "{}",
+      cache: "no-store",
+      credentials: "include",
+      headers: { "content-type": "application/json" },
+      method: "POST",
+    }
+  );
+  if (!response) {
+    return {
+      code: "ENROLLMENT_EMAIL_FAILED",
+      message: "Could not send enrollment code email. Try again.",
+      ok: false,
+    };
+  }
+
+  const body = await parseJsonSafe(response);
+  if (response.status === 401) {
+    return {
+      code: readErrorField(body, "code", "AUTH_REQUIRED"),
+      message: readErrorField(body, "message", "Sign in to continue."),
+      ok: false,
+    };
+  }
+
+  if (
+    !response.ok ||
+    typeof body["expiresAt"] !== "string" ||
+    typeof body["expiresInMinutes"] !== "number"
+  ) {
+    const defaultCode =
+      response.status === 409
+        ? "PASSKEY_ALREADY_ENROLLED"
+        : response.status === 429
+          ? "RATE_LIMITED"
+          : "ENROLLMENT_EMAIL_FAILED";
+    const defaultMessage =
+      response.status === 409
+        ? "A passkey is already enrolled for this account."
+        : response.status === 429
+          ? "Too many requests. Try again later."
+          : "Could not send enrollment code email. Try again.";
+    return {
+      code: readErrorField(body, "code", defaultCode),
+      message: readErrorField(body, "message", defaultMessage),
+      ok: false,
+    };
+  }
+
+  return {
+    expiresAt: body["expiresAt"],
+    expiresInMinutes: body["expiresInMinutes"],
+    ok: true,
   };
 };
 

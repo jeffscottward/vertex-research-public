@@ -7,6 +7,7 @@ import { passkey } from "@better-auth/passkey";
 // biome-ignore lint/performance/noNamespaceImport: Drizzle consumes the complete schema module object as its relational schema.
 import * as databaseSchema from "@darkfactory/db/schema";
 import {
+  passkeys,
   profiles,
   USER_ROLES,
   USER_STATUSES,
@@ -456,7 +457,7 @@ export const createAuth = (options: AuthFactoryOptions) => {
   const accountSignInKey = async (email: string): Promise<string> =>
     `sign-in-email:${await emailDigest(email.trim().toLowerCase())}`;
   const recipientMayReceiveMail = async (
-    kind: "verification" | "reset",
+    kind: "verification" | "reset" | "passkey-enrollment",
     email: string
   ): Promise<boolean> => {
     if (!rateLimitEnabled) return true;
@@ -600,7 +601,12 @@ export const createAuth = (options: AuthFactoryOptions) => {
     },
     hooks: {
       after: createAuthMiddleware(async (context) => {
-        if (context.path !== "/sign-in/email") return;
+        if (
+          context.path !== "/sign-in/email" &&
+          context.path !== "/passkey/verify-authentication"
+        ) {
+          return;
+        }
         const signedInUser = (
           context.context as {
             newSession?: {
@@ -652,13 +658,38 @@ export const createAuth = (options: AuthFactoryOptions) => {
     plugins: [
       createAgentApiKeyPlugin(),
       passkey({
+        authentication: {
+          afterVerification: async ({ clientData, verification }) => {
+            if (verification.authenticationInfo.userVerified !== true) {
+              throw new APIError("UNAUTHORIZED", {
+                code: "PASSKEY_UV_REQUIRED",
+                message: "Passkey user verification is required",
+              });
+            }
+            const rows = await options.database
+              .select({ emailVerified: users.emailVerified })
+              .from(passkeys)
+              .innerJoin(users, eq(users.id, passkeys.userId))
+              .where(eq(passkeys.credentialID, clientData.id))
+              .limit(1);
+            if (rows[0]?.emailVerified !== true) {
+              throw new APIError("FORBIDDEN", {
+                code: "EMAIL_NOT_VERIFIED",
+                message: "Verify your email before signing in.",
+              });
+            }
+          },
+        },
         origin: webAuthnOrigin,
         rpID: webAuthnRpId,
         rpName: "Vertex Research",
         schema: { passkey: { modelName: "passkeys" } },
       }),
       createPasskeyFactorPlugin({
+        allowEnrollmentEmail: (email) =>
+          recipientMayReceiveMail("passkey-enrollment", email),
         database: options.database,
+        email: options.email,
         isFactorRequired,
         origin: webAuthnOrigin,
         rpID: webAuthnRpId,
@@ -672,9 +703,12 @@ export const createAuth = (options: AuthFactoryOptions) => {
       customRules: {
         "/passkey-factor/options": { max: 20, window: 60 },
         "/passkey-factor/redeem-code": { max: 5, window: 60 },
+        "/passkey-factor/send-enrollment-code": { max: 3, window: 300 },
         "/passkey-factor/status": { max: 30, window: 60 },
         "/passkey-factor/verify": { max: 10, window: 60 },
+        "/passkey/generate-authenticate-options": { max: 20, window: 60 },
         "/passkey/generate-register-options": { max: 5, window: 60 },
+        "/passkey/verify-authentication": { max: 10, window: 60 },
         "/passkey/verify-registration": { max: 5, window: 60 },
         "/request-password-reset": {
           max: options.resetRateLimitMax ?? 5,
@@ -1483,6 +1517,8 @@ const isStatusGateExempt = (request: Request): boolean => {
     path.endsWith("/api/auth/ok") ||
     path.endsWith("/api/auth/sign-up/email") ||
     path.endsWith("/api/auth/sign-in/email") ||
+    path.endsWith("/api/auth/passkey/generate-authenticate-options") ||
+    path.endsWith("/api/auth/passkey/verify-authentication") ||
     path.endsWith("/api/auth/sign-out") ||
     path.endsWith("/api/auth/request-password-reset") ||
     path.endsWith("/api/auth/send-verification-email") ||

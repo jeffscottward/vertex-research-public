@@ -30,6 +30,21 @@ export const renderTransactionalEmailHtml = (
 ): string =>
   `${XHTML_DOCTYPE}<html dir="ltr" lang="en"><head><title>${escapeHtml(input.title)}</title></head><body dir="ltr" lang="en" style="background-color:${input.backgroundColor};color:#211f1b;font-family:${FONT_STACK};margin:0;padding:32px 12px"><div style="display:none">${escapeHtml(input.title)}</div><div style="background-color:${input.containerColor};border:1px solid #d6d0c4;border-radius:12px;box-sizing:border-box;margin:0 auto;max-width:600px;padding:40px"><main aria-labelledby="transactional-email-heading"><h1 id="transactional-email-heading" style="font-size:28px;line-height:1.2;margin:0 0 24px">${escapeHtml(input.heading)}</h1><p>${escapeHtml(input.greeting)}</p><p>${escapeHtml(input.body)}</p><a aria-label="${escapeHtml(input.actionAriaLabel)}" href="${escapeHtml(input.actionUrl)}" style="background-color:#211f1b;border-radius:6px;color:#fff;display:inline-block;font-weight:700;padding:14px 20px;text-decoration:none">${escapeHtml(input.actionLabel)}</a><p>${escapeHtml(input.expiry)}</p><p style="color:#615d55;font-size:14px">${escapeHtml(input.footer)}</p></main></div></body></html>`;
 
+export type CodeEmailHtmlInput = Readonly<{
+  backgroundColor: string;
+  body: string;
+  code: string;
+  containerColor: string;
+  expiry: string;
+  footer: string;
+  greeting: string;
+  heading: string;
+  title: string;
+}>;
+
+export const renderCodeEmailHtml = (input: CodeEmailHtmlInput): string =>
+  `${XHTML_DOCTYPE}<html dir="ltr" lang="en"><head><title>${escapeHtml(input.title)}</title></head><body dir="ltr" lang="en" style="background-color:${input.backgroundColor};color:#211f1b;font-family:${FONT_STACK};margin:0;padding:32px 12px"><div style="display:none">${escapeHtml(input.title)}</div><div style="background-color:${input.containerColor};border:1px solid #d6d0c4;border-radius:12px;box-sizing:border-box;margin:0 auto;max-width:600px;padding:40px"><main aria-labelledby="transactional-email-heading"><h1 id="transactional-email-heading" style="font-size:28px;line-height:1.2;margin:0 0 24px">${escapeHtml(input.heading)}</h1><p>${escapeHtml(input.greeting)}</p><p>${escapeHtml(input.body)}</p><p style="background-color:#efeae0;border:1px solid #d6d0c4;border-radius:6px;color:#211f1b;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:20px;font-weight:700;letter-spacing:2px;margin:20px 0;padding:16px 20px;text-align:center">${escapeHtml(input.code)}</p><p>${escapeHtml(input.expiry)}</p><p style="color:#615d55;font-size:14px">${escapeHtml(input.footer)}</p></main></div></body></html>`;
+
 export type ContactEmailHtmlInput = Readonly<{
   email: string;
   message: string;

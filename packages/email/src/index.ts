@@ -15,6 +15,12 @@ export type EmailVerificationEmailInput = Readonly<{
   expiresInMinutes: number;
   recipientName?: string;
 }>;
+export type PasskeyEnrollmentCodeEmailInput = Readonly<{
+  to: string;
+  code: string;
+  expiresInMinutes: number;
+  recipientName?: string;
+}>;
 
 export type ContactEmailInput = Readonly<{
   name: string;
@@ -88,10 +94,13 @@ export type EmailDeliveryResult =
   | FailedEmailDelivery;
 
 export interface EmailPort {
-  sendPasswordReset: (
-    input: PasswordResetEmailInput
-  ) => Promise<EmailDeliveryResult>;
   sendEmailVerification: (
     input: EmailVerificationEmailInput
+  ) => Promise<EmailDeliveryResult>;
+  sendPasskeyEnrollmentCode?: (
+    input: PasskeyEnrollmentCodeEmailInput
+  ) => Promise<EmailDeliveryResult>;
+  sendPasswordReset: (
+    input: PasswordResetEmailInput
   ) => Promise<EmailDeliveryResult>;
 }

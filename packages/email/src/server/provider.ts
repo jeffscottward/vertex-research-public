@@ -9,6 +9,7 @@ import type {
   EmailDeliveryResult,
   EmailPort,
   EmailVerificationEmailInput,
+  PasskeyEnrollmentCodeEmailInput,
   PasswordResetEmailInput,
 } from "../index.ts";
 import { normalizeRecipient } from "../recipient.ts";
@@ -19,6 +20,7 @@ import {
 } from "./preview.ts";
 import { createRemotePreviewEmailPort } from "./remote-preview.ts";
 import { renderEmailVerificationEmail } from "./render-email-verification.ts";
+import { renderPasskeyEnrollmentCodeEmail } from "./render-passkey-enrollment-code.ts";
 import { renderPasswordResetEmail } from "./render-reset-password.ts";
 
 export type ResendMessage = Readonly<{
@@ -76,17 +78,23 @@ const RETRYABLE_RESEND_ERROR_NAMES = new Set([
 
 const createDisabledEmailPort = (code: EmailDeliveryFailureCode): EmailPort => {
   return Object.freeze({
-    sendPasswordReset: async (): Promise<EmailDeliveryResult> => ({
-      status: "failed",
-      provider: "disabled",
-      code,
-      retryable: false,
-    }),
     sendEmailVerification: async (): Promise<EmailDeliveryResult> => ({
-      status: "failed",
-      provider: "disabled",
       code,
+      provider: "disabled",
       retryable: false,
+      status: "failed",
+    }),
+    sendPasskeyEnrollmentCode: async (): Promise<EmailDeliveryResult> => ({
+      code,
+      provider: "disabled",
+      retryable: false,
+      status: "failed",
+    }),
+    sendPasswordReset: async (): Promise<EmailDeliveryResult> => ({
+      code,
+      provider: "disabled",
+      retryable: false,
+      status: "failed",
     }),
   });
 };
@@ -95,10 +103,10 @@ const resendFailure = (
   code: EmailDeliveryFailureCode,
   retryable: boolean
 ): EmailDeliveryResult => ({
-  status: "failed",
-  provider: "resend",
   code,
+  provider: "resend",
   retryable,
+  status: "failed",
 });
 
 const isRetryableProviderError = (error: ResendProviderError): boolean => {
@@ -161,10 +169,10 @@ export const createResendEmailPort = (
     try {
       response = await send({
         from,
-        to: [recipient],
-        subject: rendered.subject,
         html: rendered.html,
+        subject: rendered.subject,
         text: rendered.text,
+        to: [recipient],
       });
     } catch {
       return resendFailure("EMAIL_PROVIDER_UNAVAILABLE", true);
@@ -183,31 +191,35 @@ export const createResendEmailPort = (
     }
 
     return {
-      status: "sent",
-      provider: "resend",
       messageId: response.data.id,
+      provider: "resend",
+      status: "sent",
     };
   };
 
   return Object.freeze({
-    sendPasswordReset: async (
-      input: PasswordResetEmailInput
-    ): Promise<EmailDeliveryResult> => {
-      const renderEmail = () => {
-        return renderPasswordResetEmail(input, {
-          trustedAppOrigin: options.trustedAppOrigin,
-          appEnvironment: options.appEnvironment,
-        });
-      };
-      return await deliver(input.to, renderEmail);
-    },
     sendEmailVerification: async (
       input: EmailVerificationEmailInput
     ): Promise<EmailDeliveryResult> => {
       const renderEmail = () => {
         return renderEmailVerificationEmail(input, {
-          trustedAppOrigin: options.trustedAppOrigin,
           appEnvironment: options.appEnvironment,
+          trustedAppOrigin: options.trustedAppOrigin,
+        });
+      };
+      return await deliver(input.to, renderEmail);
+    },
+    sendPasskeyEnrollmentCode: async (
+      input: PasskeyEnrollmentCodeEmailInput
+    ): Promise<EmailDeliveryResult> =>
+      await deliver(input.to, () => renderPasskeyEnrollmentCodeEmail(input)),
+    sendPasswordReset: async (
+      input: PasswordResetEmailInput
+    ): Promise<EmailDeliveryResult> => {
+      const renderEmail = () => {
+        return renderPasswordResetEmail(input, {
+          appEnvironment: options.appEnvironment,
+          trustedAppOrigin: options.trustedAppOrigin,
         });
       };
       return await deliver(input.to, renderEmail);
@@ -218,12 +230,12 @@ export const createResendEmailPort = (
 export const selectEmailPort = (options: SelectEmailPortOptions): EmailPort => {
   if (options.transport === "resend") {
     return createResendEmailPort({
-      enabled: true,
       apiKey: options.resendApiKey,
-      from: options.from,
-      trustedAppOrigin: options.trustedAppOrigin,
       appEnvironment: options.environment,
       client: options.resendClient,
+      enabled: true,
+      from: options.from,
+      trustedAppOrigin: options.trustedAppOrigin,
     });
   }
 
@@ -238,9 +250,9 @@ export const selectEmailPort = (options: SelectEmailPortOptions): EmailPort => {
         throw new Error("Remote preview transport requires a binding");
       }
       return createRemotePreviewEmailPort({
-        environment: options.environment,
-        endpoint: options.previewCaptureEndpoint,
         binding: options.previewBinding,
+        endpoint: options.previewCaptureEndpoint,
+        environment: options.environment,
         trustedAppOrigin: options.trustedAppOrigin,
       });
     }
@@ -250,11 +262,11 @@ export const selectEmailPort = (options: SelectEmailPortOptions): EmailPort => {
       return createDisabledEmailPort("EMAIL_DELIVERY_DISABLED");
     }
     const previewOptions: PreviewEmailPortOptions = {
-      environment: options.environment,
+      binding: options.previewBinding,
       directory: options.previewDirectory,
+      environment: options.environment,
       maxArtifacts: options.previewMaxArtifacts,
       maxBytes: options.previewMaxBytes,
-      binding: options.previewBinding,
       trustedAppOrigin: options.trustedAppOrigin,
     };
     return createPreviewEmailPort(previewOptions);
