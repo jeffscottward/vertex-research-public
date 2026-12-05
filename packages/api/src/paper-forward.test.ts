@@ -164,9 +164,10 @@ describe("paper forward broker isolation", () => {
     resolve(here, "../../../scripts/vertex-paper-forward-tick.ts"),
   ];
   const FORBIDDEN = /broker|ibkr|order|execution|quant-?vps|native|gateway/iu;
-  // `@darkfactory/shared/universes` is constants only: its own test proves it imports nothing.
+  // `@darkfactory/shared/horizon-drivers` and `@darkfactory/shared/universes` are zero-import leaves (proved by their own tests).
   const ALLOWED_PACKAGES = new Set([
     "@darkfactory/db/server",
+    "@darkfactory/shared/horizon-drivers",
     "@darkfactory/shared/universes",
     "@orpc/contract",
     "zod",

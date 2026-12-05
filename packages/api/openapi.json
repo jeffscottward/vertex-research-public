@@ -194295,6 +194295,356 @@
                           "exclusiveMinimum": 0,
                           "type": "number"
                         },
+                        "horizonAlignment": {
+                          "properties": {
+                            "alignmentRatio": {
+                              "maximum": 1,
+                              "minimum": 0,
+                              "type": "number"
+                            },
+                            "confidence": {
+                              "enum": [
+                                "explicit",
+                                "inferred"
+                              ],
+                              "type": "string"
+                            },
+                            "detectedDrivers": {
+                              "items": {
+                                "enum": [
+                                  "news_headlines",
+                                  "market_sentiment",
+                                  "macroeconomics",
+                                  "earnings_guidance",
+                                  "growth_valuation",
+                                  "earnings_cash_flow_growth",
+                                  "competitive_advantages",
+                                  "management_culture"
+                                ],
+                                "type": "string"
+                              },
+                              "readOnly": true,
+                              "type": "array"
+                            },
+                            "dteAlignment": {
+                              "anyOf": [
+                                {
+                                  "properties": {
+                                    "dte": {
+                                      "type": "number"
+                                    },
+                                    "dteBucket": {
+                                      "anyOf": [
+                                        {
+                                          "enum": [
+                                            "1d",
+                                            "1w",
+                                            "1m",
+                                            "1q",
+                                            "1y+"
+                                          ],
+                                          "type": "string"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "expectedHorizon": {
+                                      "enum": [
+                                        "1d",
+                                        "1w",
+                                        "1m",
+                                        "1q",
+                                        "1y+"
+                                      ],
+                                      "type": "string"
+                                    },
+                                    "recommendedMaxDte": {
+                                      "exclusiveMinimum": 0,
+                                      "maximum": 9007199254740991,
+                                      "minimum": -9007199254740991,
+                                      "type": "integer"
+                                    },
+                                    "recommendedMinDte": {
+                                      "exclusiveMinimum": 0,
+                                      "maximum": 9007199254740991,
+                                      "minimum": -9007199254740991,
+                                      "type": "integer"
+                                    },
+                                    "recommendedTargetDte": {
+                                      "exclusiveMinimum": 0,
+                                      "maximum": 9007199254740991,
+                                      "minimum": -9007199254740991,
+                                      "type": "integer"
+                                    },
+                                    "status": {
+                                      "enum": [
+                                        "aligned",
+                                        "borderline",
+                                        "mismatched"
+                                      ],
+                                      "type": "string"
+                                    },
+                                    "warning": {
+                                      "anyOf": [
+                                        {
+                                          "properties": {
+                                            "code": {
+                                              "enum": [
+                                                "dte-invalid",
+                                                "dte-near-loser-cut",
+                                                "dte-outside-optimal-band",
+                                                "dte-horizon-mismatch",
+                                                "signal-horizon-mismatch"
+                                              ],
+                                              "type": "string"
+                                            },
+                                            "driver": {
+                                              "enum": [
+                                                "news_headlines",
+                                                "market_sentiment",
+                                                "macroeconomics",
+                                                "earnings_guidance",
+                                                "growth_valuation",
+                                                "earnings_cash_flow_growth",
+                                                "competitive_advantages",
+                                                "management_culture"
+                                              ],
+                                              "type": "string"
+                                            },
+                                            "message": {
+                                              "type": "string"
+                                            },
+                                            "severity": {
+                                              "enum": [
+                                                "medium",
+                                                "high"
+                                              ],
+                                              "type": "string"
+                                            }
+                                          },
+                                          "required": [
+                                            "code",
+                                            "message",
+                                            "severity"
+                                          ],
+                                          "type": "object"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "dte",
+                                    "dteBucket",
+                                    "expectedHorizon",
+                                    "recommendedMaxDte",
+                                    "recommendedMinDte",
+                                    "recommendedTargetDte",
+                                    "status",
+                                    "warning"
+                                  ],
+                                  "type": "object"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "horizon": {
+                              "enum": [
+                                "1d",
+                                "1w",
+                                "1m",
+                                "1q",
+                                "1y+"
+                              ],
+                              "type": "string"
+                            },
+                            "isLeaps": {
+                              "type": "boolean"
+                            },
+                            "mismatches": {
+                              "items": {
+                                "properties": {
+                                  "code": {
+                                    "enum": [
+                                      "dte-invalid",
+                                      "dte-near-loser-cut",
+                                      "dte-outside-optimal-band",
+                                      "dte-horizon-mismatch",
+                                      "signal-horizon-mismatch"
+                                    ],
+                                    "type": "string"
+                                  },
+                                  "driver": {
+                                    "enum": [
+                                      "news_headlines",
+                                      "market_sentiment",
+                                      "macroeconomics",
+                                      "earnings_guidance",
+                                      "growth_valuation",
+                                      "earnings_cash_flow_growth",
+                                      "competitive_advantages",
+                                      "management_culture"
+                                    ],
+                                    "type": "string"
+                                  },
+                                  "message": {
+                                    "type": "string"
+                                  },
+                                  "severity": {
+                                    "enum": [
+                                      "medium",
+                                      "high"
+                                    ],
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "code",
+                                  "message",
+                                  "severity"
+                                ],
+                                "type": "object"
+                              },
+                              "readOnly": true,
+                              "type": "array"
+                            },
+                            "note": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "preferredStructures": {
+                              "items": {
+                                "enum": [
+                                  "callDebitVertical",
+                                  "putDebitVertical",
+                                  "putCreditVertical",
+                                  "callCreditVertical",
+                                  "longCall",
+                                  "longPut",
+                                  "longCalendarSpread",
+                                  "leapsCallDebitVertical",
+                                  "leapsPutDebitVertical",
+                                  "leapsLongCall",
+                                  "leapsLongPut"
+                                ],
+                                "type": "string"
+                              },
+                              "readOnly": true,
+                              "type": "array"
+                            },
+                            "primaryDrivers": {
+                              "items": {
+                                "enum": [
+                                  "news_headlines",
+                                  "market_sentiment",
+                                  "macroeconomics",
+                                  "earnings_guidance",
+                                  "growth_valuation",
+                                  "earnings_cash_flow_growth",
+                                  "competitive_advantages",
+                                  "management_culture"
+                                ],
+                                "type": "string"
+                              },
+                              "readOnly": true,
+                              "type": "array"
+                            },
+                            "recommendedDte": {
+                              "properties": {
+                                "max": {
+                                  "exclusiveMinimum": 0,
+                                  "maximum": 9007199254740991,
+                                  "minimum": -9007199254740991,
+                                  "type": "integer"
+                                },
+                                "min": {
+                                  "exclusiveMinimum": 0,
+                                  "maximum": 9007199254740991,
+                                  "minimum": -9007199254740991,
+                                  "type": "integer"
+                                },
+                                "target": {
+                                  "exclusiveMinimum": 0,
+                                  "maximum": 9007199254740991,
+                                  "minimum": -9007199254740991,
+                                  "type": "integer"
+                                }
+                              },
+                              "required": [
+                                "max",
+                                "min",
+                                "target"
+                              ],
+                              "type": "object"
+                            },
+                            "status": {
+                              "enum": [
+                                "aligned",
+                                "mixed",
+                                "mismatched"
+                              ],
+                              "type": "string"
+                            },
+                            "timingDrivers": {
+                              "items": {
+                                "enum": [
+                                  "news_headlines",
+                                  "market_sentiment",
+                                  "macroeconomics",
+                                  "earnings_guidance",
+                                  "growth_valuation",
+                                  "earnings_cash_flow_growth",
+                                  "competitive_advantages",
+                                  "management_culture"
+                                ],
+                                "type": "string"
+                              },
+                              "readOnly": true,
+                              "type": "array"
+                            },
+                            "weightedScore": {
+                              "anyOf": [
+                                {
+                                  "maximum": 1,
+                                  "minimum": 0,
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "alignmentRatio",
+                            "confidence",
+                            "detectedDrivers",
+                            "dteAlignment",
+                            "horizon",
+                            "isLeaps",
+                            "mismatches",
+                            "note",
+                            "preferredStructures",
+                            "primaryDrivers",
+                            "recommendedDte",
+                            "status",
+                            "timingDrivers",
+                            "weightedScore"
+                          ],
+                          "type": "object"
+                        },
                         "longDelta": {
                           "exclusiveMinimum": 0,
                           "type": "number"
@@ -210204,6 +210554,356 @@
                       "maxLength": 40,
                       "type": "string"
                     },
+                    "horizonAlignment": {
+                      "properties": {
+                        "alignmentRatio": {
+                          "maximum": 1,
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "confidence": {
+                          "enum": [
+                            "explicit",
+                            "inferred"
+                          ],
+                          "type": "string"
+                        },
+                        "detectedDrivers": {
+                          "items": {
+                            "enum": [
+                              "news_headlines",
+                              "market_sentiment",
+                              "macroeconomics",
+                              "earnings_guidance",
+                              "growth_valuation",
+                              "earnings_cash_flow_growth",
+                              "competitive_advantages",
+                              "management_culture"
+                            ],
+                            "type": "string"
+                          },
+                          "readOnly": true,
+                          "type": "array"
+                        },
+                        "dteAlignment": {
+                          "anyOf": [
+                            {
+                              "properties": {
+                                "dte": {
+                                  "type": "number"
+                                },
+                                "dteBucket": {
+                                  "anyOf": [
+                                    {
+                                      "enum": [
+                                        "1d",
+                                        "1w",
+                                        "1m",
+                                        "1q",
+                                        "1y+"
+                                      ],
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "expectedHorizon": {
+                                  "enum": [
+                                    "1d",
+                                    "1w",
+                                    "1m",
+                                    "1q",
+                                    "1y+"
+                                  ],
+                                  "type": "string"
+                                },
+                                "recommendedMaxDte": {
+                                  "exclusiveMinimum": 0,
+                                  "maximum": 9007199254740991,
+                                  "minimum": -9007199254740991,
+                                  "type": "integer"
+                                },
+                                "recommendedMinDte": {
+                                  "exclusiveMinimum": 0,
+                                  "maximum": 9007199254740991,
+                                  "minimum": -9007199254740991,
+                                  "type": "integer"
+                                },
+                                "recommendedTargetDte": {
+                                  "exclusiveMinimum": 0,
+                                  "maximum": 9007199254740991,
+                                  "minimum": -9007199254740991,
+                                  "type": "integer"
+                                },
+                                "status": {
+                                  "enum": [
+                                    "aligned",
+                                    "borderline",
+                                    "mismatched"
+                                  ],
+                                  "type": "string"
+                                },
+                                "warning": {
+                                  "anyOf": [
+                                    {
+                                      "properties": {
+                                        "code": {
+                                          "enum": [
+                                            "dte-invalid",
+                                            "dte-near-loser-cut",
+                                            "dte-outside-optimal-band",
+                                            "dte-horizon-mismatch",
+                                            "signal-horizon-mismatch"
+                                          ],
+                                          "type": "string"
+                                        },
+                                        "driver": {
+                                          "enum": [
+                                            "news_headlines",
+                                            "market_sentiment",
+                                            "macroeconomics",
+                                            "earnings_guidance",
+                                            "growth_valuation",
+                                            "earnings_cash_flow_growth",
+                                            "competitive_advantages",
+                                            "management_culture"
+                                          ],
+                                          "type": "string"
+                                        },
+                                        "message": {
+                                          "type": "string"
+                                        },
+                                        "severity": {
+                                          "enum": [
+                                            "medium",
+                                            "high"
+                                          ],
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "code",
+                                        "message",
+                                        "severity"
+                                      ],
+                                      "type": "object"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "dte",
+                                "dteBucket",
+                                "expectedHorizon",
+                                "recommendedMaxDte",
+                                "recommendedMinDte",
+                                "recommendedTargetDte",
+                                "status",
+                                "warning"
+                              ],
+                              "type": "object"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "horizon": {
+                          "enum": [
+                            "1d",
+                            "1w",
+                            "1m",
+                            "1q",
+                            "1y+"
+                          ],
+                          "type": "string"
+                        },
+                        "isLeaps": {
+                          "type": "boolean"
+                        },
+                        "mismatches": {
+                          "items": {
+                            "properties": {
+                              "code": {
+                                "enum": [
+                                  "dte-invalid",
+                                  "dte-near-loser-cut",
+                                  "dte-outside-optimal-band",
+                                  "dte-horizon-mismatch",
+                                  "signal-horizon-mismatch"
+                                ],
+                                "type": "string"
+                              },
+                              "driver": {
+                                "enum": [
+                                  "news_headlines",
+                                  "market_sentiment",
+                                  "macroeconomics",
+                                  "earnings_guidance",
+                                  "growth_valuation",
+                                  "earnings_cash_flow_growth",
+                                  "competitive_advantages",
+                                  "management_culture"
+                                ],
+                                "type": "string"
+                              },
+                              "message": {
+                                "type": "string"
+                              },
+                              "severity": {
+                                "enum": [
+                                  "medium",
+                                  "high"
+                                ],
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "code",
+                              "message",
+                              "severity"
+                            ],
+                            "type": "object"
+                          },
+                          "readOnly": true,
+                          "type": "array"
+                        },
+                        "note": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "preferredStructures": {
+                          "items": {
+                            "enum": [
+                              "callDebitVertical",
+                              "putDebitVertical",
+                              "putCreditVertical",
+                              "callCreditVertical",
+                              "longCall",
+                              "longPut",
+                              "longCalendarSpread",
+                              "leapsCallDebitVertical",
+                              "leapsPutDebitVertical",
+                              "leapsLongCall",
+                              "leapsLongPut"
+                            ],
+                            "type": "string"
+                          },
+                          "readOnly": true,
+                          "type": "array"
+                        },
+                        "primaryDrivers": {
+                          "items": {
+                            "enum": [
+                              "news_headlines",
+                              "market_sentiment",
+                              "macroeconomics",
+                              "earnings_guidance",
+                              "growth_valuation",
+                              "earnings_cash_flow_growth",
+                              "competitive_advantages",
+                              "management_culture"
+                            ],
+                            "type": "string"
+                          },
+                          "readOnly": true,
+                          "type": "array"
+                        },
+                        "recommendedDte": {
+                          "properties": {
+                            "max": {
+                              "exclusiveMinimum": 0,
+                              "maximum": 9007199254740991,
+                              "minimum": -9007199254740991,
+                              "type": "integer"
+                            },
+                            "min": {
+                              "exclusiveMinimum": 0,
+                              "maximum": 9007199254740991,
+                              "minimum": -9007199254740991,
+                              "type": "integer"
+                            },
+                            "target": {
+                              "exclusiveMinimum": 0,
+                              "maximum": 9007199254740991,
+                              "minimum": -9007199254740991,
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "max",
+                            "min",
+                            "target"
+                          ],
+                          "type": "object"
+                        },
+                        "status": {
+                          "enum": [
+                            "aligned",
+                            "mixed",
+                            "mismatched"
+                          ],
+                          "type": "string"
+                        },
+                        "timingDrivers": {
+                          "items": {
+                            "enum": [
+                              "news_headlines",
+                              "market_sentiment",
+                              "macroeconomics",
+                              "earnings_guidance",
+                              "growth_valuation",
+                              "earnings_cash_flow_growth",
+                              "competitive_advantages",
+                              "management_culture"
+                            ],
+                            "type": "string"
+                          },
+                          "readOnly": true,
+                          "type": "array"
+                        },
+                        "weightedScore": {
+                          "anyOf": [
+                            {
+                              "maximum": 1,
+                              "minimum": 0,
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "alignmentRatio",
+                        "confidence",
+                        "detectedDrivers",
+                        "dteAlignment",
+                        "horizon",
+                        "isLeaps",
+                        "mismatches",
+                        "note",
+                        "preferredStructures",
+                        "primaryDrivers",
+                        "recommendedDte",
+                        "status",
+                        "timingDrivers",
+                        "weightedScore"
+                      ],
+                      "type": "object"
+                    },
                     "method": {
                       "maxLength": 200,
                       "type": "string"
@@ -210291,6 +210991,356 @@
                             },
                             "maxItems": 5000,
                             "type": "array"
+                          },
+                          "horizonAlignment": {
+                            "properties": {
+                              "alignmentRatio": {
+                                "maximum": 1,
+                                "minimum": 0,
+                                "type": "number"
+                              },
+                              "confidence": {
+                                "enum": [
+                                  "explicit",
+                                  "inferred"
+                                ],
+                                "type": "string"
+                              },
+                              "detectedDrivers": {
+                                "items": {
+                                  "enum": [
+                                    "news_headlines",
+                                    "market_sentiment",
+                                    "macroeconomics",
+                                    "earnings_guidance",
+                                    "growth_valuation",
+                                    "earnings_cash_flow_growth",
+                                    "competitive_advantages",
+                                    "management_culture"
+                                  ],
+                                  "type": "string"
+                                },
+                                "readOnly": true,
+                                "type": "array"
+                              },
+                              "dteAlignment": {
+                                "anyOf": [
+                                  {
+                                    "properties": {
+                                      "dte": {
+                                        "type": "number"
+                                      },
+                                      "dteBucket": {
+                                        "anyOf": [
+                                          {
+                                            "enum": [
+                                              "1d",
+                                              "1w",
+                                              "1m",
+                                              "1q",
+                                              "1y+"
+                                            ],
+                                            "type": "string"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "expectedHorizon": {
+                                        "enum": [
+                                          "1d",
+                                          "1w",
+                                          "1m",
+                                          "1q",
+                                          "1y+"
+                                        ],
+                                        "type": "string"
+                                      },
+                                      "recommendedMaxDte": {
+                                        "exclusiveMinimum": 0,
+                                        "maximum": 9007199254740991,
+                                        "minimum": -9007199254740991,
+                                        "type": "integer"
+                                      },
+                                      "recommendedMinDte": {
+                                        "exclusiveMinimum": 0,
+                                        "maximum": 9007199254740991,
+                                        "minimum": -9007199254740991,
+                                        "type": "integer"
+                                      },
+                                      "recommendedTargetDte": {
+                                        "exclusiveMinimum": 0,
+                                        "maximum": 9007199254740991,
+                                        "minimum": -9007199254740991,
+                                        "type": "integer"
+                                      },
+                                      "status": {
+                                        "enum": [
+                                          "aligned",
+                                          "borderline",
+                                          "mismatched"
+                                        ],
+                                        "type": "string"
+                                      },
+                                      "warning": {
+                                        "anyOf": [
+                                          {
+                                            "properties": {
+                                              "code": {
+                                                "enum": [
+                                                  "dte-invalid",
+                                                  "dte-near-loser-cut",
+                                                  "dte-outside-optimal-band",
+                                                  "dte-horizon-mismatch",
+                                                  "signal-horizon-mismatch"
+                                                ],
+                                                "type": "string"
+                                              },
+                                              "driver": {
+                                                "enum": [
+                                                  "news_headlines",
+                                                  "market_sentiment",
+                                                  "macroeconomics",
+                                                  "earnings_guidance",
+                                                  "growth_valuation",
+                                                  "earnings_cash_flow_growth",
+                                                  "competitive_advantages",
+                                                  "management_culture"
+                                                ],
+                                                "type": "string"
+                                              },
+                                              "message": {
+                                                "type": "string"
+                                              },
+                                              "severity": {
+                                                "enum": [
+                                                  "medium",
+                                                  "high"
+                                                ],
+                                                "type": "string"
+                                              }
+                                            },
+                                            "required": [
+                                              "code",
+                                              "message",
+                                              "severity"
+                                            ],
+                                            "type": "object"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "dte",
+                                      "dteBucket",
+                                      "expectedHorizon",
+                                      "recommendedMaxDte",
+                                      "recommendedMinDte",
+                                      "recommendedTargetDte",
+                                      "status",
+                                      "warning"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "horizon": {
+                                "enum": [
+                                  "1d",
+                                  "1w",
+                                  "1m",
+                                  "1q",
+                                  "1y+"
+                                ],
+                                "type": "string"
+                              },
+                              "isLeaps": {
+                                "type": "boolean"
+                              },
+                              "mismatches": {
+                                "items": {
+                                  "properties": {
+                                    "code": {
+                                      "enum": [
+                                        "dte-invalid",
+                                        "dte-near-loser-cut",
+                                        "dte-outside-optimal-band",
+                                        "dte-horizon-mismatch",
+                                        "signal-horizon-mismatch"
+                                      ],
+                                      "type": "string"
+                                    },
+                                    "driver": {
+                                      "enum": [
+                                        "news_headlines",
+                                        "market_sentiment",
+                                        "macroeconomics",
+                                        "earnings_guidance",
+                                        "growth_valuation",
+                                        "earnings_cash_flow_growth",
+                                        "competitive_advantages",
+                                        "management_culture"
+                                      ],
+                                      "type": "string"
+                                    },
+                                    "message": {
+                                      "type": "string"
+                                    },
+                                    "severity": {
+                                      "enum": [
+                                        "medium",
+                                        "high"
+                                      ],
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "code",
+                                    "message",
+                                    "severity"
+                                  ],
+                                  "type": "object"
+                                },
+                                "readOnly": true,
+                                "type": "array"
+                              },
+                              "note": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "preferredStructures": {
+                                "items": {
+                                  "enum": [
+                                    "callDebitVertical",
+                                    "putDebitVertical",
+                                    "putCreditVertical",
+                                    "callCreditVertical",
+                                    "longCall",
+                                    "longPut",
+                                    "longCalendarSpread",
+                                    "leapsCallDebitVertical",
+                                    "leapsPutDebitVertical",
+                                    "leapsLongCall",
+                                    "leapsLongPut"
+                                  ],
+                                  "type": "string"
+                                },
+                                "readOnly": true,
+                                "type": "array"
+                              },
+                              "primaryDrivers": {
+                                "items": {
+                                  "enum": [
+                                    "news_headlines",
+                                    "market_sentiment",
+                                    "macroeconomics",
+                                    "earnings_guidance",
+                                    "growth_valuation",
+                                    "earnings_cash_flow_growth",
+                                    "competitive_advantages",
+                                    "management_culture"
+                                  ],
+                                  "type": "string"
+                                },
+                                "readOnly": true,
+                                "type": "array"
+                              },
+                              "recommendedDte": {
+                                "properties": {
+                                  "max": {
+                                    "exclusiveMinimum": 0,
+                                    "maximum": 9007199254740991,
+                                    "minimum": -9007199254740991,
+                                    "type": "integer"
+                                  },
+                                  "min": {
+                                    "exclusiveMinimum": 0,
+                                    "maximum": 9007199254740991,
+                                    "minimum": -9007199254740991,
+                                    "type": "integer"
+                                  },
+                                  "target": {
+                                    "exclusiveMinimum": 0,
+                                    "maximum": 9007199254740991,
+                                    "minimum": -9007199254740991,
+                                    "type": "integer"
+                                  }
+                                },
+                                "required": [
+                                  "max",
+                                  "min",
+                                  "target"
+                                ],
+                                "type": "object"
+                              },
+                              "status": {
+                                "enum": [
+                                  "aligned",
+                                  "mixed",
+                                  "mismatched"
+                                ],
+                                "type": "string"
+                              },
+                              "timingDrivers": {
+                                "items": {
+                                  "enum": [
+                                    "news_headlines",
+                                    "market_sentiment",
+                                    "macroeconomics",
+                                    "earnings_guidance",
+                                    "growth_valuation",
+                                    "earnings_cash_flow_growth",
+                                    "competitive_advantages",
+                                    "management_culture"
+                                  ],
+                                  "type": "string"
+                                },
+                                "readOnly": true,
+                                "type": "array"
+                              },
+                              "weightedScore": {
+                                "anyOf": [
+                                  {
+                                    "maximum": 1,
+                                    "minimum": 0,
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "alignmentRatio",
+                              "confidence",
+                              "detectedDrivers",
+                              "dteAlignment",
+                              "horizon",
+                              "isLeaps",
+                              "mismatches",
+                              "note",
+                              "preferredStructures",
+                              "primaryDrivers",
+                              "recommendedDte",
+                              "status",
+                              "timingDrivers",
+                              "weightedScore"
+                            ],
+                            "type": "object"
                           },
                           "industry": {
                             "anyOf": [
@@ -210875,6 +211925,356 @@
                       },
                       "maxItems": 5000,
                       "type": "array"
+                    },
+                    "horizonAlignment": {
+                      "properties": {
+                        "alignmentRatio": {
+                          "maximum": 1,
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "confidence": {
+                          "enum": [
+                            "explicit",
+                            "inferred"
+                          ],
+                          "type": "string"
+                        },
+                        "detectedDrivers": {
+                          "items": {
+                            "enum": [
+                              "news_headlines",
+                              "market_sentiment",
+                              "macroeconomics",
+                              "earnings_guidance",
+                              "growth_valuation",
+                              "earnings_cash_flow_growth",
+                              "competitive_advantages",
+                              "management_culture"
+                            ],
+                            "type": "string"
+                          },
+                          "readOnly": true,
+                          "type": "array"
+                        },
+                        "dteAlignment": {
+                          "anyOf": [
+                            {
+                              "properties": {
+                                "dte": {
+                                  "type": "number"
+                                },
+                                "dteBucket": {
+                                  "anyOf": [
+                                    {
+                                      "enum": [
+                                        "1d",
+                                        "1w",
+                                        "1m",
+                                        "1q",
+                                        "1y+"
+                                      ],
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "expectedHorizon": {
+                                  "enum": [
+                                    "1d",
+                                    "1w",
+                                    "1m",
+                                    "1q",
+                                    "1y+"
+                                  ],
+                                  "type": "string"
+                                },
+                                "recommendedMaxDte": {
+                                  "exclusiveMinimum": 0,
+                                  "maximum": 9007199254740991,
+                                  "minimum": -9007199254740991,
+                                  "type": "integer"
+                                },
+                                "recommendedMinDte": {
+                                  "exclusiveMinimum": 0,
+                                  "maximum": 9007199254740991,
+                                  "minimum": -9007199254740991,
+                                  "type": "integer"
+                                },
+                                "recommendedTargetDte": {
+                                  "exclusiveMinimum": 0,
+                                  "maximum": 9007199254740991,
+                                  "minimum": -9007199254740991,
+                                  "type": "integer"
+                                },
+                                "status": {
+                                  "enum": [
+                                    "aligned",
+                                    "borderline",
+                                    "mismatched"
+                                  ],
+                                  "type": "string"
+                                },
+                                "warning": {
+                                  "anyOf": [
+                                    {
+                                      "properties": {
+                                        "code": {
+                                          "enum": [
+                                            "dte-invalid",
+                                            "dte-near-loser-cut",
+                                            "dte-outside-optimal-band",
+                                            "dte-horizon-mismatch",
+                                            "signal-horizon-mismatch"
+                                          ],
+                                          "type": "string"
+                                        },
+                                        "driver": {
+                                          "enum": [
+                                            "news_headlines",
+                                            "market_sentiment",
+                                            "macroeconomics",
+                                            "earnings_guidance",
+                                            "growth_valuation",
+                                            "earnings_cash_flow_growth",
+                                            "competitive_advantages",
+                                            "management_culture"
+                                          ],
+                                          "type": "string"
+                                        },
+                                        "message": {
+                                          "type": "string"
+                                        },
+                                        "severity": {
+                                          "enum": [
+                                            "medium",
+                                            "high"
+                                          ],
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "code",
+                                        "message",
+                                        "severity"
+                                      ],
+                                      "type": "object"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "dte",
+                                "dteBucket",
+                                "expectedHorizon",
+                                "recommendedMaxDte",
+                                "recommendedMinDte",
+                                "recommendedTargetDte",
+                                "status",
+                                "warning"
+                              ],
+                              "type": "object"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "horizon": {
+                          "enum": [
+                            "1d",
+                            "1w",
+                            "1m",
+                            "1q",
+                            "1y+"
+                          ],
+                          "type": "string"
+                        },
+                        "isLeaps": {
+                          "type": "boolean"
+                        },
+                        "mismatches": {
+                          "items": {
+                            "properties": {
+                              "code": {
+                                "enum": [
+                                  "dte-invalid",
+                                  "dte-near-loser-cut",
+                                  "dte-outside-optimal-band",
+                                  "dte-horizon-mismatch",
+                                  "signal-horizon-mismatch"
+                                ],
+                                "type": "string"
+                              },
+                              "driver": {
+                                "enum": [
+                                  "news_headlines",
+                                  "market_sentiment",
+                                  "macroeconomics",
+                                  "earnings_guidance",
+                                  "growth_valuation",
+                                  "earnings_cash_flow_growth",
+                                  "competitive_advantages",
+                                  "management_culture"
+                                ],
+                                "type": "string"
+                              },
+                              "message": {
+                                "type": "string"
+                              },
+                              "severity": {
+                                "enum": [
+                                  "medium",
+                                  "high"
+                                ],
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "code",
+                              "message",
+                              "severity"
+                            ],
+                            "type": "object"
+                          },
+                          "readOnly": true,
+                          "type": "array"
+                        },
+                        "note": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "preferredStructures": {
+                          "items": {
+                            "enum": [
+                              "callDebitVertical",
+                              "putDebitVertical",
+                              "putCreditVertical",
+                              "callCreditVertical",
+                              "longCall",
+                              "longPut",
+                              "longCalendarSpread",
+                              "leapsCallDebitVertical",
+                              "leapsPutDebitVertical",
+                              "leapsLongCall",
+                              "leapsLongPut"
+                            ],
+                            "type": "string"
+                          },
+                          "readOnly": true,
+                          "type": "array"
+                        },
+                        "primaryDrivers": {
+                          "items": {
+                            "enum": [
+                              "news_headlines",
+                              "market_sentiment",
+                              "macroeconomics",
+                              "earnings_guidance",
+                              "growth_valuation",
+                              "earnings_cash_flow_growth",
+                              "competitive_advantages",
+                              "management_culture"
+                            ],
+                            "type": "string"
+                          },
+                          "readOnly": true,
+                          "type": "array"
+                        },
+                        "recommendedDte": {
+                          "properties": {
+                            "max": {
+                              "exclusiveMinimum": 0,
+                              "maximum": 9007199254740991,
+                              "minimum": -9007199254740991,
+                              "type": "integer"
+                            },
+                            "min": {
+                              "exclusiveMinimum": 0,
+                              "maximum": 9007199254740991,
+                              "minimum": -9007199254740991,
+                              "type": "integer"
+                            },
+                            "target": {
+                              "exclusiveMinimum": 0,
+                              "maximum": 9007199254740991,
+                              "minimum": -9007199254740991,
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "max",
+                            "min",
+                            "target"
+                          ],
+                          "type": "object"
+                        },
+                        "status": {
+                          "enum": [
+                            "aligned",
+                            "mixed",
+                            "mismatched"
+                          ],
+                          "type": "string"
+                        },
+                        "timingDrivers": {
+                          "items": {
+                            "enum": [
+                              "news_headlines",
+                              "market_sentiment",
+                              "macroeconomics",
+                              "earnings_guidance",
+                              "growth_valuation",
+                              "earnings_cash_flow_growth",
+                              "competitive_advantages",
+                              "management_culture"
+                            ],
+                            "type": "string"
+                          },
+                          "readOnly": true,
+                          "type": "array"
+                        },
+                        "weightedScore": {
+                          "anyOf": [
+                            {
+                              "maximum": 1,
+                              "minimum": 0,
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "alignmentRatio",
+                        "confidence",
+                        "detectedDrivers",
+                        "dteAlignment",
+                        "horizon",
+                        "isLeaps",
+                        "mismatches",
+                        "note",
+                        "preferredStructures",
+                        "primaryDrivers",
+                        "recommendedDte",
+                        "status",
+                        "timingDrivers",
+                        "weightedScore"
+                      ],
+                      "type": "object"
                     },
                     "industry": {
                       "anyOf": [
@@ -211468,6 +212868,356 @@
                     "generatedAt": {
                       "maxLength": 40,
                       "type": "string"
+                    },
+                    "horizonAlignment": {
+                      "properties": {
+                        "alignmentRatio": {
+                          "maximum": 1,
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "confidence": {
+                          "enum": [
+                            "explicit",
+                            "inferred"
+                          ],
+                          "type": "string"
+                        },
+                        "detectedDrivers": {
+                          "items": {
+                            "enum": [
+                              "news_headlines",
+                              "market_sentiment",
+                              "macroeconomics",
+                              "earnings_guidance",
+                              "growth_valuation",
+                              "earnings_cash_flow_growth",
+                              "competitive_advantages",
+                              "management_culture"
+                            ],
+                            "type": "string"
+                          },
+                          "readOnly": true,
+                          "type": "array"
+                        },
+                        "dteAlignment": {
+                          "anyOf": [
+                            {
+                              "properties": {
+                                "dte": {
+                                  "type": "number"
+                                },
+                                "dteBucket": {
+                                  "anyOf": [
+                                    {
+                                      "enum": [
+                                        "1d",
+                                        "1w",
+                                        "1m",
+                                        "1q",
+                                        "1y+"
+                                      ],
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "expectedHorizon": {
+                                  "enum": [
+                                    "1d",
+                                    "1w",
+                                    "1m",
+                                    "1q",
+                                    "1y+"
+                                  ],
+                                  "type": "string"
+                                },
+                                "recommendedMaxDte": {
+                                  "exclusiveMinimum": 0,
+                                  "maximum": 9007199254740991,
+                                  "minimum": -9007199254740991,
+                                  "type": "integer"
+                                },
+                                "recommendedMinDte": {
+                                  "exclusiveMinimum": 0,
+                                  "maximum": 9007199254740991,
+                                  "minimum": -9007199254740991,
+                                  "type": "integer"
+                                },
+                                "recommendedTargetDte": {
+                                  "exclusiveMinimum": 0,
+                                  "maximum": 9007199254740991,
+                                  "minimum": -9007199254740991,
+                                  "type": "integer"
+                                },
+                                "status": {
+                                  "enum": [
+                                    "aligned",
+                                    "borderline",
+                                    "mismatched"
+                                  ],
+                                  "type": "string"
+                                },
+                                "warning": {
+                                  "anyOf": [
+                                    {
+                                      "properties": {
+                                        "code": {
+                                          "enum": [
+                                            "dte-invalid",
+                                            "dte-near-loser-cut",
+                                            "dte-outside-optimal-band",
+                                            "dte-horizon-mismatch",
+                                            "signal-horizon-mismatch"
+                                          ],
+                                          "type": "string"
+                                        },
+                                        "driver": {
+                                          "enum": [
+                                            "news_headlines",
+                                            "market_sentiment",
+                                            "macroeconomics",
+                                            "earnings_guidance",
+                                            "growth_valuation",
+                                            "earnings_cash_flow_growth",
+                                            "competitive_advantages",
+                                            "management_culture"
+                                          ],
+                                          "type": "string"
+                                        },
+                                        "message": {
+                                          "type": "string"
+                                        },
+                                        "severity": {
+                                          "enum": [
+                                            "medium",
+                                            "high"
+                                          ],
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "code",
+                                        "message",
+                                        "severity"
+                                      ],
+                                      "type": "object"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "dte",
+                                "dteBucket",
+                                "expectedHorizon",
+                                "recommendedMaxDte",
+                                "recommendedMinDte",
+                                "recommendedTargetDte",
+                                "status",
+                                "warning"
+                              ],
+                              "type": "object"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "horizon": {
+                          "enum": [
+                            "1d",
+                            "1w",
+                            "1m",
+                            "1q",
+                            "1y+"
+                          ],
+                          "type": "string"
+                        },
+                        "isLeaps": {
+                          "type": "boolean"
+                        },
+                        "mismatches": {
+                          "items": {
+                            "properties": {
+                              "code": {
+                                "enum": [
+                                  "dte-invalid",
+                                  "dte-near-loser-cut",
+                                  "dte-outside-optimal-band",
+                                  "dte-horizon-mismatch",
+                                  "signal-horizon-mismatch"
+                                ],
+                                "type": "string"
+                              },
+                              "driver": {
+                                "enum": [
+                                  "news_headlines",
+                                  "market_sentiment",
+                                  "macroeconomics",
+                                  "earnings_guidance",
+                                  "growth_valuation",
+                                  "earnings_cash_flow_growth",
+                                  "competitive_advantages",
+                                  "management_culture"
+                                ],
+                                "type": "string"
+                              },
+                              "message": {
+                                "type": "string"
+                              },
+                              "severity": {
+                                "enum": [
+                                  "medium",
+                                  "high"
+                                ],
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "code",
+                              "message",
+                              "severity"
+                            ],
+                            "type": "object"
+                          },
+                          "readOnly": true,
+                          "type": "array"
+                        },
+                        "note": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "preferredStructures": {
+                          "items": {
+                            "enum": [
+                              "callDebitVertical",
+                              "putDebitVertical",
+                              "putCreditVertical",
+                              "callCreditVertical",
+                              "longCall",
+                              "longPut",
+                              "longCalendarSpread",
+                              "leapsCallDebitVertical",
+                              "leapsPutDebitVertical",
+                              "leapsLongCall",
+                              "leapsLongPut"
+                            ],
+                            "type": "string"
+                          },
+                          "readOnly": true,
+                          "type": "array"
+                        },
+                        "primaryDrivers": {
+                          "items": {
+                            "enum": [
+                              "news_headlines",
+                              "market_sentiment",
+                              "macroeconomics",
+                              "earnings_guidance",
+                              "growth_valuation",
+                              "earnings_cash_flow_growth",
+                              "competitive_advantages",
+                              "management_culture"
+                            ],
+                            "type": "string"
+                          },
+                          "readOnly": true,
+                          "type": "array"
+                        },
+                        "recommendedDte": {
+                          "properties": {
+                            "max": {
+                              "exclusiveMinimum": 0,
+                              "maximum": 9007199254740991,
+                              "minimum": -9007199254740991,
+                              "type": "integer"
+                            },
+                            "min": {
+                              "exclusiveMinimum": 0,
+                              "maximum": 9007199254740991,
+                              "minimum": -9007199254740991,
+                              "type": "integer"
+                            },
+                            "target": {
+                              "exclusiveMinimum": 0,
+                              "maximum": 9007199254740991,
+                              "minimum": -9007199254740991,
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "max",
+                            "min",
+                            "target"
+                          ],
+                          "type": "object"
+                        },
+                        "status": {
+                          "enum": [
+                            "aligned",
+                            "mixed",
+                            "mismatched"
+                          ],
+                          "type": "string"
+                        },
+                        "timingDrivers": {
+                          "items": {
+                            "enum": [
+                              "news_headlines",
+                              "market_sentiment",
+                              "macroeconomics",
+                              "earnings_guidance",
+                              "growth_valuation",
+                              "earnings_cash_flow_growth",
+                              "competitive_advantages",
+                              "management_culture"
+                            ],
+                            "type": "string"
+                          },
+                          "readOnly": true,
+                          "type": "array"
+                        },
+                        "weightedScore": {
+                          "anyOf": [
+                            {
+                              "maximum": 1,
+                              "minimum": 0,
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "alignmentRatio",
+                        "confidence",
+                        "detectedDrivers",
+                        "dteAlignment",
+                        "horizon",
+                        "isLeaps",
+                        "mismatches",
+                        "note",
+                        "preferredStructures",
+                        "primaryDrivers",
+                        "recommendedDte",
+                        "status",
+                        "timingDrivers",
+                        "weightedScore"
+                      ],
+                      "type": "object"
                     },
                     "industries": {
                       "items": {
@@ -215927,6 +217677,356 @@
                       "format": "date-time",
                       "type": "string",
                       "x-native-type": "date"
+                    },
+                    "horizonAlignment": {
+                      "properties": {
+                        "alignmentRatio": {
+                          "maximum": 1,
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "confidence": {
+                          "enum": [
+                            "explicit",
+                            "inferred"
+                          ],
+                          "type": "string"
+                        },
+                        "detectedDrivers": {
+                          "items": {
+                            "enum": [
+                              "news_headlines",
+                              "market_sentiment",
+                              "macroeconomics",
+                              "earnings_guidance",
+                              "growth_valuation",
+                              "earnings_cash_flow_growth",
+                              "competitive_advantages",
+                              "management_culture"
+                            ],
+                            "type": "string"
+                          },
+                          "readOnly": true,
+                          "type": "array"
+                        },
+                        "dteAlignment": {
+                          "anyOf": [
+                            {
+                              "properties": {
+                                "dte": {
+                                  "type": "number"
+                                },
+                                "dteBucket": {
+                                  "anyOf": [
+                                    {
+                                      "enum": [
+                                        "1d",
+                                        "1w",
+                                        "1m",
+                                        "1q",
+                                        "1y+"
+                                      ],
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "expectedHorizon": {
+                                  "enum": [
+                                    "1d",
+                                    "1w",
+                                    "1m",
+                                    "1q",
+                                    "1y+"
+                                  ],
+                                  "type": "string"
+                                },
+                                "recommendedMaxDte": {
+                                  "exclusiveMinimum": 0,
+                                  "maximum": 9007199254740991,
+                                  "minimum": -9007199254740991,
+                                  "type": "integer"
+                                },
+                                "recommendedMinDte": {
+                                  "exclusiveMinimum": 0,
+                                  "maximum": 9007199254740991,
+                                  "minimum": -9007199254740991,
+                                  "type": "integer"
+                                },
+                                "recommendedTargetDte": {
+                                  "exclusiveMinimum": 0,
+                                  "maximum": 9007199254740991,
+                                  "minimum": -9007199254740991,
+                                  "type": "integer"
+                                },
+                                "status": {
+                                  "enum": [
+                                    "aligned",
+                                    "borderline",
+                                    "mismatched"
+                                  ],
+                                  "type": "string"
+                                },
+                                "warning": {
+                                  "anyOf": [
+                                    {
+                                      "properties": {
+                                        "code": {
+                                          "enum": [
+                                            "dte-invalid",
+                                            "dte-near-loser-cut",
+                                            "dte-outside-optimal-band",
+                                            "dte-horizon-mismatch",
+                                            "signal-horizon-mismatch"
+                                          ],
+                                          "type": "string"
+                                        },
+                                        "driver": {
+                                          "enum": [
+                                            "news_headlines",
+                                            "market_sentiment",
+                                            "macroeconomics",
+                                            "earnings_guidance",
+                                            "growth_valuation",
+                                            "earnings_cash_flow_growth",
+                                            "competitive_advantages",
+                                            "management_culture"
+                                          ],
+                                          "type": "string"
+                                        },
+                                        "message": {
+                                          "type": "string"
+                                        },
+                                        "severity": {
+                                          "enum": [
+                                            "medium",
+                                            "high"
+                                          ],
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "code",
+                                        "message",
+                                        "severity"
+                                      ],
+                                      "type": "object"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "dte",
+                                "dteBucket",
+                                "expectedHorizon",
+                                "recommendedMaxDte",
+                                "recommendedMinDte",
+                                "recommendedTargetDte",
+                                "status",
+                                "warning"
+                              ],
+                              "type": "object"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "horizon": {
+                          "enum": [
+                            "1d",
+                            "1w",
+                            "1m",
+                            "1q",
+                            "1y+"
+                          ],
+                          "type": "string"
+                        },
+                        "isLeaps": {
+                          "type": "boolean"
+                        },
+                        "mismatches": {
+                          "items": {
+                            "properties": {
+                              "code": {
+                                "enum": [
+                                  "dte-invalid",
+                                  "dte-near-loser-cut",
+                                  "dte-outside-optimal-band",
+                                  "dte-horizon-mismatch",
+                                  "signal-horizon-mismatch"
+                                ],
+                                "type": "string"
+                              },
+                              "driver": {
+                                "enum": [
+                                  "news_headlines",
+                                  "market_sentiment",
+                                  "macroeconomics",
+                                  "earnings_guidance",
+                                  "growth_valuation",
+                                  "earnings_cash_flow_growth",
+                                  "competitive_advantages",
+                                  "management_culture"
+                                ],
+                                "type": "string"
+                              },
+                              "message": {
+                                "type": "string"
+                              },
+                              "severity": {
+                                "enum": [
+                                  "medium",
+                                  "high"
+                                ],
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "code",
+                              "message",
+                              "severity"
+                            ],
+                            "type": "object"
+                          },
+                          "readOnly": true,
+                          "type": "array"
+                        },
+                        "note": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "preferredStructures": {
+                          "items": {
+                            "enum": [
+                              "callDebitVertical",
+                              "putDebitVertical",
+                              "putCreditVertical",
+                              "callCreditVertical",
+                              "longCall",
+                              "longPut",
+                              "longCalendarSpread",
+                              "leapsCallDebitVertical",
+                              "leapsPutDebitVertical",
+                              "leapsLongCall",
+                              "leapsLongPut"
+                            ],
+                            "type": "string"
+                          },
+                          "readOnly": true,
+                          "type": "array"
+                        },
+                        "primaryDrivers": {
+                          "items": {
+                            "enum": [
+                              "news_headlines",
+                              "market_sentiment",
+                              "macroeconomics",
+                              "earnings_guidance",
+                              "growth_valuation",
+                              "earnings_cash_flow_growth",
+                              "competitive_advantages",
+                              "management_culture"
+                            ],
+                            "type": "string"
+                          },
+                          "readOnly": true,
+                          "type": "array"
+                        },
+                        "recommendedDte": {
+                          "properties": {
+                            "max": {
+                              "exclusiveMinimum": 0,
+                              "maximum": 9007199254740991,
+                              "minimum": -9007199254740991,
+                              "type": "integer"
+                            },
+                            "min": {
+                              "exclusiveMinimum": 0,
+                              "maximum": 9007199254740991,
+                              "minimum": -9007199254740991,
+                              "type": "integer"
+                            },
+                            "target": {
+                              "exclusiveMinimum": 0,
+                              "maximum": 9007199254740991,
+                              "minimum": -9007199254740991,
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "max",
+                            "min",
+                            "target"
+                          ],
+                          "type": "object"
+                        },
+                        "status": {
+                          "enum": [
+                            "aligned",
+                            "mixed",
+                            "mismatched"
+                          ],
+                          "type": "string"
+                        },
+                        "timingDrivers": {
+                          "items": {
+                            "enum": [
+                              "news_headlines",
+                              "market_sentiment",
+                              "macroeconomics",
+                              "earnings_guidance",
+                              "growth_valuation",
+                              "earnings_cash_flow_growth",
+                              "competitive_advantages",
+                              "management_culture"
+                            ],
+                            "type": "string"
+                          },
+                          "readOnly": true,
+                          "type": "array"
+                        },
+                        "weightedScore": {
+                          "anyOf": [
+                            {
+                              "maximum": 1,
+                              "minimum": 0,
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "alignmentRatio",
+                        "confidence",
+                        "detectedDrivers",
+                        "dteAlignment",
+                        "horizon",
+                        "isLeaps",
+                        "mismatches",
+                        "note",
+                        "preferredStructures",
+                        "primaryDrivers",
+                        "recommendedDte",
+                        "status",
+                        "timingDrivers",
+                        "weightedScore"
+                      ],
+                      "type": "object"
                     },
                     "lastRun": {
                       "anyOf": [
@@ -239048,6 +241148,356 @@
                           ],
                           "type": "object"
                         },
+                        "horizonAlignment": {
+                          "properties": {
+                            "alignmentRatio": {
+                              "maximum": 1,
+                              "minimum": 0,
+                              "type": "number"
+                            },
+                            "confidence": {
+                              "enum": [
+                                "explicit",
+                                "inferred"
+                              ],
+                              "type": "string"
+                            },
+                            "detectedDrivers": {
+                              "items": {
+                                "enum": [
+                                  "news_headlines",
+                                  "market_sentiment",
+                                  "macroeconomics",
+                                  "earnings_guidance",
+                                  "growth_valuation",
+                                  "earnings_cash_flow_growth",
+                                  "competitive_advantages",
+                                  "management_culture"
+                                ],
+                                "type": "string"
+                              },
+                              "readOnly": true,
+                              "type": "array"
+                            },
+                            "dteAlignment": {
+                              "anyOf": [
+                                {
+                                  "properties": {
+                                    "dte": {
+                                      "type": "number"
+                                    },
+                                    "dteBucket": {
+                                      "anyOf": [
+                                        {
+                                          "enum": [
+                                            "1d",
+                                            "1w",
+                                            "1m",
+                                            "1q",
+                                            "1y+"
+                                          ],
+                                          "type": "string"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "expectedHorizon": {
+                                      "enum": [
+                                        "1d",
+                                        "1w",
+                                        "1m",
+                                        "1q",
+                                        "1y+"
+                                      ],
+                                      "type": "string"
+                                    },
+                                    "recommendedMaxDte": {
+                                      "exclusiveMinimum": 0,
+                                      "maximum": 9007199254740991,
+                                      "minimum": -9007199254740991,
+                                      "type": "integer"
+                                    },
+                                    "recommendedMinDte": {
+                                      "exclusiveMinimum": 0,
+                                      "maximum": 9007199254740991,
+                                      "minimum": -9007199254740991,
+                                      "type": "integer"
+                                    },
+                                    "recommendedTargetDte": {
+                                      "exclusiveMinimum": 0,
+                                      "maximum": 9007199254740991,
+                                      "minimum": -9007199254740991,
+                                      "type": "integer"
+                                    },
+                                    "status": {
+                                      "enum": [
+                                        "aligned",
+                                        "borderline",
+                                        "mismatched"
+                                      ],
+                                      "type": "string"
+                                    },
+                                    "warning": {
+                                      "anyOf": [
+                                        {
+                                          "properties": {
+                                            "code": {
+                                              "enum": [
+                                                "dte-invalid",
+                                                "dte-near-loser-cut",
+                                                "dte-outside-optimal-band",
+                                                "dte-horizon-mismatch",
+                                                "signal-horizon-mismatch"
+                                              ],
+                                              "type": "string"
+                                            },
+                                            "driver": {
+                                              "enum": [
+                                                "news_headlines",
+                                                "market_sentiment",
+                                                "macroeconomics",
+                                                "earnings_guidance",
+                                                "growth_valuation",
+                                                "earnings_cash_flow_growth",
+                                                "competitive_advantages",
+                                                "management_culture"
+                                              ],
+                                              "type": "string"
+                                            },
+                                            "message": {
+                                              "type": "string"
+                                            },
+                                            "severity": {
+                                              "enum": [
+                                                "medium",
+                                                "high"
+                                              ],
+                                              "type": "string"
+                                            }
+                                          },
+                                          "required": [
+                                            "code",
+                                            "message",
+                                            "severity"
+                                          ],
+                                          "type": "object"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "dte",
+                                    "dteBucket",
+                                    "expectedHorizon",
+                                    "recommendedMaxDte",
+                                    "recommendedMinDte",
+                                    "recommendedTargetDte",
+                                    "status",
+                                    "warning"
+                                  ],
+                                  "type": "object"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "horizon": {
+                              "enum": [
+                                "1d",
+                                "1w",
+                                "1m",
+                                "1q",
+                                "1y+"
+                              ],
+                              "type": "string"
+                            },
+                            "isLeaps": {
+                              "type": "boolean"
+                            },
+                            "mismatches": {
+                              "items": {
+                                "properties": {
+                                  "code": {
+                                    "enum": [
+                                      "dte-invalid",
+                                      "dte-near-loser-cut",
+                                      "dte-outside-optimal-band",
+                                      "dte-horizon-mismatch",
+                                      "signal-horizon-mismatch"
+                                    ],
+                                    "type": "string"
+                                  },
+                                  "driver": {
+                                    "enum": [
+                                      "news_headlines",
+                                      "market_sentiment",
+                                      "macroeconomics",
+                                      "earnings_guidance",
+                                      "growth_valuation",
+                                      "earnings_cash_flow_growth",
+                                      "competitive_advantages",
+                                      "management_culture"
+                                    ],
+                                    "type": "string"
+                                  },
+                                  "message": {
+                                    "type": "string"
+                                  },
+                                  "severity": {
+                                    "enum": [
+                                      "medium",
+                                      "high"
+                                    ],
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "code",
+                                  "message",
+                                  "severity"
+                                ],
+                                "type": "object"
+                              },
+                              "readOnly": true,
+                              "type": "array"
+                            },
+                            "note": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "preferredStructures": {
+                              "items": {
+                                "enum": [
+                                  "callDebitVertical",
+                                  "putDebitVertical",
+                                  "putCreditVertical",
+                                  "callCreditVertical",
+                                  "longCall",
+                                  "longPut",
+                                  "longCalendarSpread",
+                                  "leapsCallDebitVertical",
+                                  "leapsPutDebitVertical",
+                                  "leapsLongCall",
+                                  "leapsLongPut"
+                                ],
+                                "type": "string"
+                              },
+                              "readOnly": true,
+                              "type": "array"
+                            },
+                            "primaryDrivers": {
+                              "items": {
+                                "enum": [
+                                  "news_headlines",
+                                  "market_sentiment",
+                                  "macroeconomics",
+                                  "earnings_guidance",
+                                  "growth_valuation",
+                                  "earnings_cash_flow_growth",
+                                  "competitive_advantages",
+                                  "management_culture"
+                                ],
+                                "type": "string"
+                              },
+                              "readOnly": true,
+                              "type": "array"
+                            },
+                            "recommendedDte": {
+                              "properties": {
+                                "max": {
+                                  "exclusiveMinimum": 0,
+                                  "maximum": 9007199254740991,
+                                  "minimum": -9007199254740991,
+                                  "type": "integer"
+                                },
+                                "min": {
+                                  "exclusiveMinimum": 0,
+                                  "maximum": 9007199254740991,
+                                  "minimum": -9007199254740991,
+                                  "type": "integer"
+                                },
+                                "target": {
+                                  "exclusiveMinimum": 0,
+                                  "maximum": 9007199254740991,
+                                  "minimum": -9007199254740991,
+                                  "type": "integer"
+                                }
+                              },
+                              "required": [
+                                "max",
+                                "min",
+                                "target"
+                              ],
+                              "type": "object"
+                            },
+                            "status": {
+                              "enum": [
+                                "aligned",
+                                "mixed",
+                                "mismatched"
+                              ],
+                              "type": "string"
+                            },
+                            "timingDrivers": {
+                              "items": {
+                                "enum": [
+                                  "news_headlines",
+                                  "market_sentiment",
+                                  "macroeconomics",
+                                  "earnings_guidance",
+                                  "growth_valuation",
+                                  "earnings_cash_flow_growth",
+                                  "competitive_advantages",
+                                  "management_culture"
+                                ],
+                                "type": "string"
+                              },
+                              "readOnly": true,
+                              "type": "array"
+                            },
+                            "weightedScore": {
+                              "anyOf": [
+                                {
+                                  "maximum": 1,
+                                  "minimum": 0,
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "alignmentRatio",
+                            "confidence",
+                            "detectedDrivers",
+                            "dteAlignment",
+                            "horizon",
+                            "isLeaps",
+                            "mismatches",
+                            "note",
+                            "preferredStructures",
+                            "primaryDrivers",
+                            "recommendedDte",
+                            "status",
+                            "timingDrivers",
+                            "weightedScore"
+                          ],
+                          "type": "object"
+                        },
                         "ok": {
                           "const": true
                         },
@@ -239662,6 +242112,356 @@
                           },
                           "favorite": {
                             "type": "boolean"
+                          },
+                          "horizonAlignment": {
+                            "properties": {
+                              "alignmentRatio": {
+                                "maximum": 1,
+                                "minimum": 0,
+                                "type": "number"
+                              },
+                              "confidence": {
+                                "enum": [
+                                  "explicit",
+                                  "inferred"
+                                ],
+                                "type": "string"
+                              },
+                              "detectedDrivers": {
+                                "items": {
+                                  "enum": [
+                                    "news_headlines",
+                                    "market_sentiment",
+                                    "macroeconomics",
+                                    "earnings_guidance",
+                                    "growth_valuation",
+                                    "earnings_cash_flow_growth",
+                                    "competitive_advantages",
+                                    "management_culture"
+                                  ],
+                                  "type": "string"
+                                },
+                                "readOnly": true,
+                                "type": "array"
+                              },
+                              "dteAlignment": {
+                                "anyOf": [
+                                  {
+                                    "properties": {
+                                      "dte": {
+                                        "type": "number"
+                                      },
+                                      "dteBucket": {
+                                        "anyOf": [
+                                          {
+                                            "enum": [
+                                              "1d",
+                                              "1w",
+                                              "1m",
+                                              "1q",
+                                              "1y+"
+                                            ],
+                                            "type": "string"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "expectedHorizon": {
+                                        "enum": [
+                                          "1d",
+                                          "1w",
+                                          "1m",
+                                          "1q",
+                                          "1y+"
+                                        ],
+                                        "type": "string"
+                                      },
+                                      "recommendedMaxDte": {
+                                        "exclusiveMinimum": 0,
+                                        "maximum": 9007199254740991,
+                                        "minimum": -9007199254740991,
+                                        "type": "integer"
+                                      },
+                                      "recommendedMinDte": {
+                                        "exclusiveMinimum": 0,
+                                        "maximum": 9007199254740991,
+                                        "minimum": -9007199254740991,
+                                        "type": "integer"
+                                      },
+                                      "recommendedTargetDte": {
+                                        "exclusiveMinimum": 0,
+                                        "maximum": 9007199254740991,
+                                        "minimum": -9007199254740991,
+                                        "type": "integer"
+                                      },
+                                      "status": {
+                                        "enum": [
+                                          "aligned",
+                                          "borderline",
+                                          "mismatched"
+                                        ],
+                                        "type": "string"
+                                      },
+                                      "warning": {
+                                        "anyOf": [
+                                          {
+                                            "properties": {
+                                              "code": {
+                                                "enum": [
+                                                  "dte-invalid",
+                                                  "dte-near-loser-cut",
+                                                  "dte-outside-optimal-band",
+                                                  "dte-horizon-mismatch",
+                                                  "signal-horizon-mismatch"
+                                                ],
+                                                "type": "string"
+                                              },
+                                              "driver": {
+                                                "enum": [
+                                                  "news_headlines",
+                                                  "market_sentiment",
+                                                  "macroeconomics",
+                                                  "earnings_guidance",
+                                                  "growth_valuation",
+                                                  "earnings_cash_flow_growth",
+                                                  "competitive_advantages",
+                                                  "management_culture"
+                                                ],
+                                                "type": "string"
+                                              },
+                                              "message": {
+                                                "type": "string"
+                                              },
+                                              "severity": {
+                                                "enum": [
+                                                  "medium",
+                                                  "high"
+                                                ],
+                                                "type": "string"
+                                              }
+                                            },
+                                            "required": [
+                                              "code",
+                                              "message",
+                                              "severity"
+                                            ],
+                                            "type": "object"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "dte",
+                                      "dteBucket",
+                                      "expectedHorizon",
+                                      "recommendedMaxDte",
+                                      "recommendedMinDte",
+                                      "recommendedTargetDte",
+                                      "status",
+                                      "warning"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "horizon": {
+                                "enum": [
+                                  "1d",
+                                  "1w",
+                                  "1m",
+                                  "1q",
+                                  "1y+"
+                                ],
+                                "type": "string"
+                              },
+                              "isLeaps": {
+                                "type": "boolean"
+                              },
+                              "mismatches": {
+                                "items": {
+                                  "properties": {
+                                    "code": {
+                                      "enum": [
+                                        "dte-invalid",
+                                        "dte-near-loser-cut",
+                                        "dte-outside-optimal-band",
+                                        "dte-horizon-mismatch",
+                                        "signal-horizon-mismatch"
+                                      ],
+                                      "type": "string"
+                                    },
+                                    "driver": {
+                                      "enum": [
+                                        "news_headlines",
+                                        "market_sentiment",
+                                        "macroeconomics",
+                                        "earnings_guidance",
+                                        "growth_valuation",
+                                        "earnings_cash_flow_growth",
+                                        "competitive_advantages",
+                                        "management_culture"
+                                      ],
+                                      "type": "string"
+                                    },
+                                    "message": {
+                                      "type": "string"
+                                    },
+                                    "severity": {
+                                      "enum": [
+                                        "medium",
+                                        "high"
+                                      ],
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "code",
+                                    "message",
+                                    "severity"
+                                  ],
+                                  "type": "object"
+                                },
+                                "readOnly": true,
+                                "type": "array"
+                              },
+                              "note": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "preferredStructures": {
+                                "items": {
+                                  "enum": [
+                                    "callDebitVertical",
+                                    "putDebitVertical",
+                                    "putCreditVertical",
+                                    "callCreditVertical",
+                                    "longCall",
+                                    "longPut",
+                                    "longCalendarSpread",
+                                    "leapsCallDebitVertical",
+                                    "leapsPutDebitVertical",
+                                    "leapsLongCall",
+                                    "leapsLongPut"
+                                  ],
+                                  "type": "string"
+                                },
+                                "readOnly": true,
+                                "type": "array"
+                              },
+                              "primaryDrivers": {
+                                "items": {
+                                  "enum": [
+                                    "news_headlines",
+                                    "market_sentiment",
+                                    "macroeconomics",
+                                    "earnings_guidance",
+                                    "growth_valuation",
+                                    "earnings_cash_flow_growth",
+                                    "competitive_advantages",
+                                    "management_culture"
+                                  ],
+                                  "type": "string"
+                                },
+                                "readOnly": true,
+                                "type": "array"
+                              },
+                              "recommendedDte": {
+                                "properties": {
+                                  "max": {
+                                    "exclusiveMinimum": 0,
+                                    "maximum": 9007199254740991,
+                                    "minimum": -9007199254740991,
+                                    "type": "integer"
+                                  },
+                                  "min": {
+                                    "exclusiveMinimum": 0,
+                                    "maximum": 9007199254740991,
+                                    "minimum": -9007199254740991,
+                                    "type": "integer"
+                                  },
+                                  "target": {
+                                    "exclusiveMinimum": 0,
+                                    "maximum": 9007199254740991,
+                                    "minimum": -9007199254740991,
+                                    "type": "integer"
+                                  }
+                                },
+                                "required": [
+                                  "max",
+                                  "min",
+                                  "target"
+                                ],
+                                "type": "object"
+                              },
+                              "status": {
+                                "enum": [
+                                  "aligned",
+                                  "mixed",
+                                  "mismatched"
+                                ],
+                                "type": "string"
+                              },
+                              "timingDrivers": {
+                                "items": {
+                                  "enum": [
+                                    "news_headlines",
+                                    "market_sentiment",
+                                    "macroeconomics",
+                                    "earnings_guidance",
+                                    "growth_valuation",
+                                    "earnings_cash_flow_growth",
+                                    "competitive_advantages",
+                                    "management_culture"
+                                  ],
+                                  "type": "string"
+                                },
+                                "readOnly": true,
+                                "type": "array"
+                              },
+                              "weightedScore": {
+                                "anyOf": [
+                                  {
+                                    "maximum": 1,
+                                    "minimum": 0,
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "alignmentRatio",
+                              "confidence",
+                              "detectedDrivers",
+                              "dteAlignment",
+                              "horizon",
+                              "isLeaps",
+                              "mismatches",
+                              "note",
+                              "preferredStructures",
+                              "primaryDrivers",
+                              "recommendedDte",
+                              "status",
+                              "timingDrivers",
+                              "weightedScore"
+                            ],
+                            "type": "object"
                           },
                           "id": {
                             "minLength": 1,
@@ -241803,6 +244603,356 @@
                         },
                         "favorite": {
                           "type": "boolean"
+                        },
+                        "horizonAlignment": {
+                          "properties": {
+                            "alignmentRatio": {
+                              "maximum": 1,
+                              "minimum": 0,
+                              "type": "number"
+                            },
+                            "confidence": {
+                              "enum": [
+                                "explicit",
+                                "inferred"
+                              ],
+                              "type": "string"
+                            },
+                            "detectedDrivers": {
+                              "items": {
+                                "enum": [
+                                  "news_headlines",
+                                  "market_sentiment",
+                                  "macroeconomics",
+                                  "earnings_guidance",
+                                  "growth_valuation",
+                                  "earnings_cash_flow_growth",
+                                  "competitive_advantages",
+                                  "management_culture"
+                                ],
+                                "type": "string"
+                              },
+                              "readOnly": true,
+                              "type": "array"
+                            },
+                            "dteAlignment": {
+                              "anyOf": [
+                                {
+                                  "properties": {
+                                    "dte": {
+                                      "type": "number"
+                                    },
+                                    "dteBucket": {
+                                      "anyOf": [
+                                        {
+                                          "enum": [
+                                            "1d",
+                                            "1w",
+                                            "1m",
+                                            "1q",
+                                            "1y+"
+                                          ],
+                                          "type": "string"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "expectedHorizon": {
+                                      "enum": [
+                                        "1d",
+                                        "1w",
+                                        "1m",
+                                        "1q",
+                                        "1y+"
+                                      ],
+                                      "type": "string"
+                                    },
+                                    "recommendedMaxDte": {
+                                      "exclusiveMinimum": 0,
+                                      "maximum": 9007199254740991,
+                                      "minimum": -9007199254740991,
+                                      "type": "integer"
+                                    },
+                                    "recommendedMinDte": {
+                                      "exclusiveMinimum": 0,
+                                      "maximum": 9007199254740991,
+                                      "minimum": -9007199254740991,
+                                      "type": "integer"
+                                    },
+                                    "recommendedTargetDte": {
+                                      "exclusiveMinimum": 0,
+                                      "maximum": 9007199254740991,
+                                      "minimum": -9007199254740991,
+                                      "type": "integer"
+                                    },
+                                    "status": {
+                                      "enum": [
+                                        "aligned",
+                                        "borderline",
+                                        "mismatched"
+                                      ],
+                                      "type": "string"
+                                    },
+                                    "warning": {
+                                      "anyOf": [
+                                        {
+                                          "properties": {
+                                            "code": {
+                                              "enum": [
+                                                "dte-invalid",
+                                                "dte-near-loser-cut",
+                                                "dte-outside-optimal-band",
+                                                "dte-horizon-mismatch",
+                                                "signal-horizon-mismatch"
+                                              ],
+                                              "type": "string"
+                                            },
+                                            "driver": {
+                                              "enum": [
+                                                "news_headlines",
+                                                "market_sentiment",
+                                                "macroeconomics",
+                                                "earnings_guidance",
+                                                "growth_valuation",
+                                                "earnings_cash_flow_growth",
+                                                "competitive_advantages",
+                                                "management_culture"
+                                              ],
+                                              "type": "string"
+                                            },
+                                            "message": {
+                                              "type": "string"
+                                            },
+                                            "severity": {
+                                              "enum": [
+                                                "medium",
+                                                "high"
+                                              ],
+                                              "type": "string"
+                                            }
+                                          },
+                                          "required": [
+                                            "code",
+                                            "message",
+                                            "severity"
+                                          ],
+                                          "type": "object"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "dte",
+                                    "dteBucket",
+                                    "expectedHorizon",
+                                    "recommendedMaxDte",
+                                    "recommendedMinDte",
+                                    "recommendedTargetDte",
+                                    "status",
+                                    "warning"
+                                  ],
+                                  "type": "object"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "horizon": {
+                              "enum": [
+                                "1d",
+                                "1w",
+                                "1m",
+                                "1q",
+                                "1y+"
+                              ],
+                              "type": "string"
+                            },
+                            "isLeaps": {
+                              "type": "boolean"
+                            },
+                            "mismatches": {
+                              "items": {
+                                "properties": {
+                                  "code": {
+                                    "enum": [
+                                      "dte-invalid",
+                                      "dte-near-loser-cut",
+                                      "dte-outside-optimal-band",
+                                      "dte-horizon-mismatch",
+                                      "signal-horizon-mismatch"
+                                    ],
+                                    "type": "string"
+                                  },
+                                  "driver": {
+                                    "enum": [
+                                      "news_headlines",
+                                      "market_sentiment",
+                                      "macroeconomics",
+                                      "earnings_guidance",
+                                      "growth_valuation",
+                                      "earnings_cash_flow_growth",
+                                      "competitive_advantages",
+                                      "management_culture"
+                                    ],
+                                    "type": "string"
+                                  },
+                                  "message": {
+                                    "type": "string"
+                                  },
+                                  "severity": {
+                                    "enum": [
+                                      "medium",
+                                      "high"
+                                    ],
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "code",
+                                  "message",
+                                  "severity"
+                                ],
+                                "type": "object"
+                              },
+                              "readOnly": true,
+                              "type": "array"
+                            },
+                            "note": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "preferredStructures": {
+                              "items": {
+                                "enum": [
+                                  "callDebitVertical",
+                                  "putDebitVertical",
+                                  "putCreditVertical",
+                                  "callCreditVertical",
+                                  "longCall",
+                                  "longPut",
+                                  "longCalendarSpread",
+                                  "leapsCallDebitVertical",
+                                  "leapsPutDebitVertical",
+                                  "leapsLongCall",
+                                  "leapsLongPut"
+                                ],
+                                "type": "string"
+                              },
+                              "readOnly": true,
+                              "type": "array"
+                            },
+                            "primaryDrivers": {
+                              "items": {
+                                "enum": [
+                                  "news_headlines",
+                                  "market_sentiment",
+                                  "macroeconomics",
+                                  "earnings_guidance",
+                                  "growth_valuation",
+                                  "earnings_cash_flow_growth",
+                                  "competitive_advantages",
+                                  "management_culture"
+                                ],
+                                "type": "string"
+                              },
+                              "readOnly": true,
+                              "type": "array"
+                            },
+                            "recommendedDte": {
+                              "properties": {
+                                "max": {
+                                  "exclusiveMinimum": 0,
+                                  "maximum": 9007199254740991,
+                                  "minimum": -9007199254740991,
+                                  "type": "integer"
+                                },
+                                "min": {
+                                  "exclusiveMinimum": 0,
+                                  "maximum": 9007199254740991,
+                                  "minimum": -9007199254740991,
+                                  "type": "integer"
+                                },
+                                "target": {
+                                  "exclusiveMinimum": 0,
+                                  "maximum": 9007199254740991,
+                                  "minimum": -9007199254740991,
+                                  "type": "integer"
+                                }
+                              },
+                              "required": [
+                                "max",
+                                "min",
+                                "target"
+                              ],
+                              "type": "object"
+                            },
+                            "status": {
+                              "enum": [
+                                "aligned",
+                                "mixed",
+                                "mismatched"
+                              ],
+                              "type": "string"
+                            },
+                            "timingDrivers": {
+                              "items": {
+                                "enum": [
+                                  "news_headlines",
+                                  "market_sentiment",
+                                  "macroeconomics",
+                                  "earnings_guidance",
+                                  "growth_valuation",
+                                  "earnings_cash_flow_growth",
+                                  "competitive_advantages",
+                                  "management_culture"
+                                ],
+                                "type": "string"
+                              },
+                              "readOnly": true,
+                              "type": "array"
+                            },
+                            "weightedScore": {
+                              "anyOf": [
+                                {
+                                  "maximum": 1,
+                                  "minimum": 0,
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "alignmentRatio",
+                            "confidence",
+                            "detectedDrivers",
+                            "dteAlignment",
+                            "horizon",
+                            "isLeaps",
+                            "mismatches",
+                            "note",
+                            "preferredStructures",
+                            "primaryDrivers",
+                            "recommendedDte",
+                            "status",
+                            "timingDrivers",
+                            "weightedScore"
+                          ],
+                          "type": "object"
                         },
                         "id": {
                           "minLength": 1,

@@ -1,4 +1,8 @@
 import { blackScholes, CONTRACT_MULTIPLIER } from "@darkfactory/academy";
+import {
+  OPTION_HORIZON_PROFILES,
+  selectOptionFormForHorizon,
+} from "@darkfactory/shared/horizon-drivers";
 
 import type {
   PickListProposalOutput,
@@ -35,9 +39,10 @@ const PROPOSAL_FULL_MAX_LOSS_PCT = 0.5;
 const PROPOSAL_HALF_MAX_LOSS_PCT = 0.25;
 /** Owner hard gate (2026-11-02), shared with the order rules: max loss of a new position <= 2% NLV. */
 const PROPOSAL_MAX_LOSS_GATE_PCT = MAX_LOSS_PCT;
-const PROPOSAL_DTE_MIN = 90;
-const PROPOSAL_DTE_MAX = 180;
-const PROPOSAL_TARGET_DTE = 120;
+const PROPOSAL_HORIZON_PROFILE = selectOptionFormForHorizon("1q");
+const PROPOSAL_DTE_MIN = PROPOSAL_HORIZON_PROFILE.minDte;
+const PROPOSAL_DTE_MAX = PROPOSAL_HORIZON_PROFILE.maxDte;
+const PROPOSAL_TARGET_DTE = PROPOSAL_HORIZON_PROFILE.targetDte;
 const PROPOSAL_LONG_DELTA = 0.6;
 const PROPOSAL_SHORT_DELTA = 0.3;
 const PROPOSAL_RISK_FREE_RATE = 0.04;
@@ -58,6 +63,26 @@ export const PROPOSAL_RULES: PickListProposalOutput["rules"] = Object.freeze({
   dteMin: PROPOSAL_DTE_MIN,
   fullMaxLossPct: PROPOSAL_FULL_MAX_LOSS_PCT,
   halfMaxLossPct: PROPOSAL_HALF_MAX_LOSS_PCT,
+  horizonAlignment: Object.freeze({
+    alignmentRatio: 1,
+    confidence: "explicit" as const,
+    detectedDrivers: OPTION_HORIZON_PROFILES["1q"].primaryDrivers,
+    dteAlignment: null,
+    horizon: "1q" as const,
+    isLeaps: false,
+    mismatches: [],
+    note: "Pick-list proposals target 90-180 DTE (120 target) quarterly structures with 3 tactical entry-timing gates.",
+    preferredStructures: PROPOSAL_HORIZON_PROFILE.preferredStructures,
+    primaryDrivers: PROPOSAL_HORIZON_PROFILE.primaryDrivers,
+    recommendedDte: {
+      max: PROPOSAL_DTE_MAX,
+      min: PROPOSAL_DTE_MIN,
+      target: PROPOSAL_TARGET_DTE,
+    },
+    status: "aligned" as const,
+    timingDrivers: ["market_sentiment"] as const,
+    weightedScore: null,
+  }),
   longDelta: PROPOSAL_LONG_DELTA,
   maxLossGatePct: PROPOSAL_MAX_LOSS_GATE_PCT,
   namePremiumCapPct: OWNER_RISK_CAPS.shortPremiumPct,

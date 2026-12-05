@@ -12,6 +12,10 @@
   "type": "module",
   "sideEffects": false,
   "exports": {
+    "./horizon-drivers": {
+      "import": "./src/horizon-drivers/index.ts",
+      "default": "./src/horizon-drivers/index.ts"
+    },
     "./indicators": {
       "import": "./src/indicators/index.ts",
       "default": "./src/indicators/index.ts"

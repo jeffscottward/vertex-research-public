@@ -1,6 +1,7 @@
 import { oc } from "@orpc/contract";
 import { z } from "zod";
 import { StrategyDefinitionSchema } from "../strategy-dsl.ts";
+import { HorizonAlignmentSummarySchema } from "./horizon-drivers.ts";
 
 // Saved strategy definitions (backtestRuns.definitions.*): append-only revisions of one strategy
 // definition (see ../strategy-dsl.ts). `save` without an id starts a new definition at revision 1;
@@ -39,6 +40,8 @@ export const StrategyDefinitionValidateOutputSchema = z.discriminatedUnion(
     z.object({
       /** The definition with defaults applied. */
       definition: StrategyDefinitionSchema,
+      /** Time-horizon price-driver and DTE alignment metadata (research only). */
+      horizonAlignment: HorizonAlignmentSummarySchema.optional(),
       ok: z.literal(true),
       /** SHA-256 of the canonical JSON; equal definitions have equal values. */
       sha256,

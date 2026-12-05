@@ -5,6 +5,7 @@ import {
   AGENT_OPS_API_ERRORS,
   BacktestResultSummarySchema,
 } from "./agent-ops.ts";
+import { HorizonAlignmentSummarySchema } from "./horizon-drivers.ts";
 import {
   QC_PORT_STUDY_KIND,
   QcPortStudySchema,
@@ -178,6 +179,7 @@ export const StrategySummarySchema = StrategySchema.extend({
   backtestCount: z.number().int().nonnegative(),
   latestBacktest: StrategyLatestBacktestSchema.nullable(),
   vertexStudy: StrategyVertexStudySchema.nullable(),
+  horizonAlignment: HorizonAlignmentSummarySchema.optional(),
 });
 
 export const StrategyPresetSchema = z.object({

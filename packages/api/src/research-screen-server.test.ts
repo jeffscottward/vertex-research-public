@@ -24,6 +24,7 @@ import { createApiClient } from "./client.ts";
 import {
   CALENDAR_UNVERIFIED_LIMITATION,
   type CatalogEntry,
+  RESEARCH_SCREEN_HORIZON_ALIGNMENT,
   RESEARCH_SCREEN_LIMITATIONS,
   RESEARCH_SCREEN_WARNING_TEXTS,
 } from "./research-screen.ts";
@@ -1939,6 +1940,7 @@ describe("researchScreen.status", () => {
     expect(answer).toStrictEqual({
       activeRun: null,
       evaluatedAt: NOW,
+      horizonAlignment: RESEARCH_SCREEN_HORIZON_ALIGNMENT,
       lastRun: null,
       limitations: [...RESEARCH_SCREEN_LIMITATIONS],
       missedSlots: slotsBetween(at(-DAY_MS), NOW)
