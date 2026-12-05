@@ -81,14 +81,57 @@ const activeSession = {
   user: { email: "owner@example.test", id: "u1", role: "admin" },
 };
 
-const makeCtx = (body?: unknown) => ({
-  body,
-  json: (data: unknown) => data,
-});
+const makeCtx = (body?: unknown) => {
+  const headers = new Map<string, string>();
+  return {
+    body,
+    headers,
+    json: (data: unknown) => data,
+    setHeader: (name: string, value: string) => {
+      headers.set(name.toLowerCase(), value);
+    },
+  };
+};
 
 const fixedNow = new Date("2026-12-03T12:00:00.000Z");
 
 describe("createPasskeyFactorPlugin", () => {
+  it("GET /passkey-factor/status requires session and returns enrollment counts without secrets", async () => {
+    const { db } = makeDb({
+      selectQueue: [[], [{ id: "pk1" }, { id: "pk2" }]],
+    });
+    const plugin = createPasskeyFactorPlugin({
+      database: db,
+      isFactorRequired: () => true,
+      origin: "https://darkfactory.localhost",
+      rpID: "darkfactory.localhost",
+    });
+    const handler = plugin.endpoints?.["passkeyFactorStatus"] as (
+      ctx: unknown
+    ) => Promise<unknown>;
+
+    getSessionMock.mockResolvedValueOnce(null);
+    await expect(handler(makeCtx())).rejects.toMatchObject({
+      body: { code: "AUTH_REQUIRED", message: "Authentication required" },
+      status: "UNAUTHORIZED",
+    });
+
+    const emptyCtx = makeCtx();
+    getSessionMock.mockResolvedValueOnce(activeSession);
+    await expect(handler(emptyCtx)).resolves.toEqual({
+      enrolledCount: 0,
+      hasPasskey: false,
+    });
+    expect(emptyCtx.headers.get("cache-control")).toBe("no-store");
+
+    const enrolledCtx = makeCtx();
+    getSessionMock.mockResolvedValueOnce(activeSession);
+    await expect(handler(enrolledCtx)).resolves.toEqual({
+      enrolledCount: 2,
+      hasPasskey: true,
+    });
+    expect(enrolledCtx.headers.get("cache-control")).toBe("no-store");
+  });
   it("POST /passkey-factor/options requires session and enrolled passkey, then stores challenge", async () => {
     const { db, inserted } = makeDb({
       selectQueue: [
@@ -305,9 +348,10 @@ describe("createPasskeyFactorPlugin", () => {
         ],
       ],
     });
+    const isFactorRequired = vi.fn(() => true);
     const plugin = createPasskeyFactorPlugin({
       database: db,
-      isFactorRequired: () => true,
+      isFactorRequired,
       now: () => fixedNow,
       origin: "https://darkfactory.localhost",
       rpID: "darkfactory.localhost",
@@ -335,8 +379,17 @@ describe("createPasskeyFactorPlugin", () => {
     ) => Promise<void>;
 
     getSessionMock.mockResolvedValueOnce(null);
-    await expect(regHandler(makeCtx())).rejects.toThrow("not allowed");
+    await expect(regHandler(makeCtx())).rejects.toMatchObject({
+      body: { code: "AUTH_REQUIRED", message: "Authentication required" },
+      status: "UNAUTHORIZED",
+    });
 
+    getSessionMock.mockResolvedValueOnce(activeSession);
+    isFactorRequired.mockReturnValueOnce(false);
+    await expect(regHandler(makeCtx())).rejects.toMatchObject({
+      body: { code: "PASSKEY_REGISTRATION_NOT_ALLOWED" },
+      status: "FORBIDDEN",
+    });
     getSessionMock.mockResolvedValueOnce(activeSession);
     await expect(regHandler(makeCtx())).rejects.toThrow(
       "Redeem an enrollment code"

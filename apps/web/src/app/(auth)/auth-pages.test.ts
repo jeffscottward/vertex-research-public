@@ -2,11 +2,29 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
+const routeMocks = vi.hoisted(() => ({
+  getRequestPortalSession: vi.fn(),
+  headers: vi.fn(
+    async () =>
+      new Headers({
+        "cf-connecting-ip": "203.0.113.42",
+        cookie: "better-auth.session_token=opaque",
+      })
+  ),
+  redirect: vi.fn((href: string) => {
+    throw new Error(`REDIRECT:${href}`);
+  }),
+}));
+
+vi.mock("next/headers", () => ({ headers: routeMocks.headers }));
 vi.mock("next/navigation", () => ({
+  redirect: routeMocks.redirect,
   useRouter: () => ({ replace: vi.fn() }),
 }));
 vi.mock("next/link", () => ({ default: "a" }));
-
+vi.mock("../../lib/request-portal-session.ts", () => ({
+  getRequestPortalSession: routeMocks.getRequestPortalSession,
+}));
 import { AuthShell } from "../../components/auth-shell.tsx";
 import ForgotPasswordPage from "./forgot-password/page.tsx";
 import AuthLayout from "./layout.tsx";
@@ -14,6 +32,9 @@ import ResetPasswordPage, {
   metadata as resetMetadata,
 } from "./reset-password/page.tsx";
 import SignInPage, { metadata as signInMetadata } from "./sign-in/page.tsx";
+import SignInPasskeyPage, {
+  metadata as passkeyMetadata,
+} from "./sign-in/passkey/page.tsx";
 import SignUpPage from "./sign-up/page.tsx";
 import VerifyEmailPage, {
   metadata as verifyEmailMetadata,
@@ -131,6 +152,28 @@ describe("auth route pages", () => {
     return expect(expiredAction).not.toContain("TOKEN_EXPIRED");
   });
 
+  it("redirects unauthenticated visitors on /sign-in/passkey to /sign-in and renders panel when signed in", async () => {
+    routeMocks.getRequestPortalSession.mockResolvedValueOnce(null);
+    await expect(SignInPasskeyPage()).rejects.toThrow("REDIRECT:/sign-in");
+    expect(routeMocks.getRequestPortalSession).toHaveBeenCalledWith(
+      "better-auth.session_token=opaque",
+      "203.0.113.42"
+    );
+
+    routeMocks.getRequestPortalSession.mockResolvedValueOnce({
+      expiresAt: new Date("2030-01-01T00:00:00.000Z"),
+      isOperator: true,
+      isOwner: true,
+      name: "Owner",
+      role: "admin",
+      status: "active",
+      userId: "owner-1",
+    });
+    const html = markup(await SignInPasskeyPage());
+    expect(passkeyMetadata.title).toBe("Passkey verification");
+    expect(html).toContain(">Passkey verification</h1>");
+    expect(html).toContain("Checking passkey status");
+  });
   return it("composes authentication children through the shared shell", () => {
     const result = AuthLayout({ children: "auth content" });
 

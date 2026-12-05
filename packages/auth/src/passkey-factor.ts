@@ -143,6 +143,31 @@ export const createPasskeyFactorPlugin = (
 
   return {
     endpoints: {
+      passkeyFactorStatus: createAuthEndpoint(
+        "/passkey-factor/status",
+        { method: "GET" },
+        async (ctx) => {
+          const session = await getSessionFromCtx(ctx);
+          if (!session) {
+            throw new APIError("UNAUTHORIZED", {
+              code: "AUTH_REQUIRED",
+              message: "Authentication required",
+            });
+          }
+
+          const creds = await options.database
+            .select({ id: passkeys.id })
+            .from(passkeys)
+            .where(eq(passkeys.userId, session.user.id));
+
+          ctx.setHeader("cache-control", "no-store");
+          return ctx.json({
+            enrolledCount: creds.length,
+            hasPasskey: creds.length > 0,
+          });
+        }
+      ),
+
       passkeyFactorOptions: createAuthEndpoint(
         "/passkey-factor/options",
         { method: "POST" },
@@ -456,9 +481,13 @@ export const createPasskeyFactorPlugin = (
         {
           handler: createAuthMiddleware(async (ctx) => {
             const session = await getSessionFromCtx(ctx);
-            const allowedUser =
-              session !== null && options.isFactorRequired(session.user);
-            if (!allowedUser) {
+            if (session === null) {
+              throw new APIError("UNAUTHORIZED", {
+                code: "AUTH_REQUIRED",
+                message: "Authentication required",
+              });
+            }
+            if (!options.isFactorRequired(session.user)) {
               throw new APIError("FORBIDDEN", {
                 code: "PASSKEY_REGISTRATION_NOT_ALLOWED",
                 message: "Passkey registration is not allowed",
