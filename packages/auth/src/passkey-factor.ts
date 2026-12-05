@@ -160,6 +160,7 @@ export const createPasskeyFactorPlugin = (
             .from(passkeys)
             .where(eq(passkeys.userId, session.user.id));
 
+          ctx.setHeader("cache-control", "no-store");
           return ctx.json({
             enrolledCount: creds.length,
             hasPasskey: creds.length > 0,
@@ -480,9 +481,13 @@ export const createPasskeyFactorPlugin = (
         {
           handler: createAuthMiddleware(async (ctx) => {
             const session = await getSessionFromCtx(ctx);
-            const allowedUser =
-              session !== null && options.isFactorRequired(session.user);
-            if (!allowedUser) {
+            if (session === null) {
+              throw new APIError("UNAUTHORIZED", {
+                code: "AUTH_REQUIRED",
+                message: "Authentication required",
+              });
+            }
+            if (!options.isFactorRequired(session.user)) {
               throw new APIError("FORBIDDEN", {
                 code: "PASSKEY_REGISTRATION_NOT_ALLOWED",
                 message: "Passkey registration is not allowed",

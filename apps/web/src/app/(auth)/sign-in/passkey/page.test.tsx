@@ -94,7 +94,7 @@ describe("PasskeySignInPanel", () => {
     ).toBe("Sign in");
   });
 
-  it("shows already-enrolled badge, collapses enrollment form behind details, and handles verify and code errors", async () => {
+  it("shows already-enrolled badge, collapses enrollment form behind details, guards double-submit, and formats code errors", async () => {
     const assignLocation = vi.fn();
     const replaceLocation = vi.fn();
     mocks.getPasskeyFactorStatus.mockResolvedValueOnce({
@@ -122,13 +122,15 @@ describe("PasskeySignInPanel", () => {
       "Add another passkey"
     );
 
-    // Verify busy state + failure message
+    // Verify busy state + synchronous re-entry guard + failure message
     const verifyDeferred = deferred<unknown>();
     mocks.runPasskeyFactorCheck.mockReturnValueOnce(verifyDeferred.promise);
     const verifyBtn = findButton("Verify with passkey");
     await act(async () => {
       verifyBtn.click();
+      verifyBtn.click();
     });
+    expect(mocks.runPasskeyFactorCheck).toHaveBeenCalledTimes(1);
     expect(findButton("Checking passkey...").disabled).toBe(true);
     await act(async () => {
       verifyDeferred.resolve({
@@ -141,30 +143,58 @@ describe("PasskeySignInPanel", () => {
       "Passkey check failed"
     );
 
-    // Expired/used enrollment code shows actionable guidance
+    // Blank code submit is ignored (even when Enter submits the form directly)
     const input = container.querySelector<HTMLInputElement>("#enrollment-code");
     const form = container.querySelector<HTMLFormElement>("form");
     if (!(input && form)) throw new Error("missing enrollment form");
-
-    mocks.redeemPasskeyEnrollmentCode.mockResolvedValueOnce({
-      code: "ENROLLMENT_CODE_INVALID",
-      message: "Enrollment code is invalid or expired",
-      ok: false,
-    });
     await act(async () => {
-      setInputValue(input, "A".repeat(20));
+      setInputValue(input, "   ");
       form.dispatchEvent(
         new Event("submit", { bubbles: true, cancelable: true })
       );
+    });
+    expect(mocks.redeemPasskeyEnrollmentCode).not.toHaveBeenCalled();
+
+    // Redeem busy label + synchronous double-submit guard + expired code actionable guidance + aria-invalid
+    const redeemDeferred = deferred<unknown>();
+    mocks.redeemPasskeyEnrollmentCode.mockReturnValueOnce(
+      redeemDeferred.promise
+    );
+    await act(async () => {
+      setInputValue(input, ` ${"A".repeat(20)} `);
+      form.dispatchEvent(
+        new Event("submit", { bubbles: true, cancelable: true })
+      );
+      form.dispatchEvent(
+        new Event("submit", { bubbles: true, cancelable: true })
+      );
+    });
+    expect(mocks.redeemPasskeyEnrollmentCode).toHaveBeenCalledTimes(1);
+    expect(mocks.redeemPasskeyEnrollmentCode).toHaveBeenCalledWith(
+      "A".repeat(20)
+    );
+    expect(findButton("Redeeming code...").disabled).toBe(true);
+    expect(findButton("Verify with passkey").disabled).toBe(true);
+
+    await act(async () => {
+      redeemDeferred.resolve({
+        code: "ENROLLMENT_CODE_INVALID",
+        message: "Enrollment code is invalid or expired",
+        ok: false,
+      });
     });
     expect(container.querySelector("[role='alert']")?.textContent).toBe(
       ENROLLMENT_CODE_EXPIRED_MESSAGE
     );
+    expect(input.getAttribute("aria-invalid")).toBe("true");
+    expect(input.getAttribute("aria-describedby")).toBe(
+      "passkey-error-message"
+    );
 
-    // Other redeem error falls back to server message
+    // Rate-limit / non-invalid redeem error preserves server message instead of expired-code message
     mocks.redeemPasskeyEnrollmentCode.mockResolvedValueOnce({
-      code: "PASSKEY_REGISTRATION_NOT_ALLOWED",
-      message: "Passkey registration is not enabled for this account",
+      code: "RATE_LIMITED",
+      message: "Too many attempts. Try again later.",
       ok: false,
     });
     await act(async () => {
@@ -173,7 +203,7 @@ describe("PasskeySignInPanel", () => {
       );
     });
     expect(container.querySelector("[role='alert']")?.textContent).toBe(
-      "Passkey registration is not enabled for this account"
+      "Too many attempts. Try again later."
     );
 
     // Verify success redirects to /dashboard
@@ -276,7 +306,7 @@ describe("PasskeySignInPanel", () => {
     expect(assignLocation).toHaveBeenCalledWith("/dashboard");
   });
 
-  it("redirects to /sign-in if session expires during verify, redeem, or register", async () => {
+  it("redirects to /sign-in if session expires during verify, redeem, register, or post-register verify", async () => {
     const replaceLocation = vi.fn();
 
     // Verify 401
@@ -359,9 +389,43 @@ describe("PasskeySignInPanel", () => {
       );
     });
     expect(replaceLocation).toHaveBeenCalledWith("/sign-in");
+
+    // Post-register verify 401
+    replaceLocation.mockClear();
+    mocks.getPasskeyFactorStatus.mockResolvedValueOnce({
+      enrolledCount: 0,
+      hasPasskey: false,
+      ok: true,
+    });
+    await act(async () => {
+      root.unmount();
+      root = createRoot(container);
+      root.render(<PasskeySignInPanel replaceLocation={replaceLocation} />);
+    });
+    const input3 =
+      container.querySelector<HTMLInputElement>("#enrollment-code");
+    const form3 = container.querySelector<HTMLFormElement>("form");
+    if (!(input3 && form3)) throw new Error("missing form");
+    mocks.redeemPasskeyEnrollmentCode.mockResolvedValueOnce({
+      ok: true,
+      registrationAllowedUntil: "2026-12-05T12:10:00.000Z",
+    });
+    mocks.registerPasskey.mockResolvedValueOnce({ ok: true });
+    mocks.runPasskeyFactorCheck.mockResolvedValueOnce({
+      code: "AUTH_REQUIRED",
+      message: "Authentication required",
+      ok: false,
+    });
+    await act(async () => {
+      setInputValue(input3, "F".repeat(20));
+      form3.dispatchEvent(
+        new Event("submit", { bubbles: true, cancelable: true })
+      );
+    });
+    expect(replaceLocation).toHaveBeenCalledWith("/sign-in");
   });
 
-  it("handles transient status errors with retry, ignores stale status after unmount, and exercises default location helpers", async () => {
+  it("handles transient status errors with neutral disclosure copy, clears stale alerts on retry, ignores stale status after unmount, and exercises default location helpers", async () => {
     mocks.getPasskeyFactorStatus
       .mockResolvedValueOnce({
         code: "STATUS_FAILED",
@@ -380,12 +444,28 @@ describe("PasskeySignInPanel", () => {
     expect(container.querySelector("[role='alert']")?.textContent).toContain(
       "Temporary status outage"
     );
+    expect(container.querySelector("details summary")?.textContent).toContain(
+      "Use an enrollment code"
+    );
+
+    // Trigger an action error before retrying so we verify retry clears it
+    mocks.runPasskeyFactorCheck.mockResolvedValueOnce({
+      code: "PASSKEY_CHECK_FAILED",
+      message: "Old action error",
+      ok: false,
+    });
+    await act(async () => {
+      findButton("Verify with passkey").click();
+    });
+    expect(container.textContent).toContain("Old action error");
+
     await act(async () => {
       findButton("Retry status check").click();
     });
     expect(container.textContent).toContain(
       "Passkey already enrolled — no code needed"
     );
+    expect(container.textContent).not.toContain("Old action error");
 
     // Exercise default assignBrowserLocation + replaceBrowserLocation safely
     mocks.runPasskeyFactorCheck.mockResolvedValueOnce({
@@ -395,6 +475,9 @@ describe("PasskeySignInPanel", () => {
     await act(async () => {
       findButton("Verify with passkey").click();
     });
+    expect(container.querySelector("[role='status']")?.textContent).toContain(
+      "Passkey verified"
+    );
     mocks.runPasskeyFactorCheck.mockResolvedValueOnce({
       code: "AUTH_REQUIRED",
       message: "Authentication required",
@@ -403,6 +486,9 @@ describe("PasskeySignInPanel", () => {
     await act(async () => {
       findButton("Verify with passkey").click();
     });
+    expect(container.querySelector("[role='status']")?.textContent).toContain(
+      "Redirecting to sign in"
+    );
 
     // Unmount before status resolves does not update state
     const lateStatus = deferred<unknown>();

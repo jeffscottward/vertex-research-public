@@ -11,7 +11,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import Link from "next/link";
-import { type SubmitEvent, useEffect, useState } from "react";
+import { type SubmitEvent, useEffect, useRef, useState } from "react";
 import {
   getPasskeyFactorStatus,
   redeemPasskeyEnrollmentCode,
@@ -27,6 +27,13 @@ type LoadState =
   | Readonly<{ kind: "redirecting" }>
   | Readonly<{ kind: "ready"; hasPasskey: boolean }>
   | Readonly<{ kind: "error"; message: string }>;
+
+type BusyAction = "verify" | "redeem" | null;
+
+type ErrorState = Readonly<{
+  message: string;
+  source: "verify" | "redeem";
+}> | null;
 
 export type PasskeySignInPanelProps = Readonly<{
   assignLocation?: (destination: string) => void;
@@ -48,9 +55,12 @@ export const PasskeySignInPanel = ({
   const [loadState, setLoadState] = useState<LoadState>({ kind: "loading" });
   const [reloadAttempt, setReloadAttempt] = useState(0);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [errorState, setErrorState] = useState<ErrorState>(null);
+  const [busyAction, setBusyAction] = useState<BusyAction>(null);
   const [code, setCode] = useState("");
+  const inFlightRef = useRef(false);
+
+  const busy = busyAction !== null;
 
   useEffect(() => {
     let active = true;
@@ -79,8 +89,10 @@ export const PasskeySignInPanel = ({
   };
 
   const handleVerify = async () => {
-    setBusy(true);
-    setErrorMessage(null);
+    if (inFlightRef.current) return;
+    inFlightRef.current = true;
+    setBusyAction("verify");
+    setErrorState(null);
     setStatusMessage(null);
     try {
       const result = await runPasskeyFactorCheck();
@@ -89,33 +101,39 @@ export const PasskeySignInPanel = ({
           redirectToSignIn();
           return;
         }
-        setErrorMessage(result.message);
+        setErrorState({ message: result.message, source: "verify" });
         return;
       }
       setStatusMessage("Passkey verified. Redirecting to portal...");
       assignLocation("/dashboard");
     } finally {
-      setBusy(false);
+      inFlightRef.current = false;
+      setBusyAction(null);
     }
   };
 
   const handleRedeem = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
-    setBusy(true);
-    setErrorMessage(null);
+    const trimmedCode = code.trim();
+    if (inFlightRef.current || trimmedCode.length === 0) return;
+    inFlightRef.current = true;
+    setBusyAction("redeem");
+    setErrorState(null);
     setStatusMessage(null);
     try {
-      const redeemed = await redeemPasskeyEnrollmentCode(code);
+      const redeemed = await redeemPasskeyEnrollmentCode(trimmedCode);
       if (!redeemed.ok) {
         if (redeemed.code === "AUTH_REQUIRED") {
           redirectToSignIn();
           return;
         }
-        setErrorMessage(
-          redeemed.code === "ENROLLMENT_CODE_INVALID"
-            ? ENROLLMENT_CODE_EXPIRED_MESSAGE
-            : redeemed.message
-        );
+        setErrorState({
+          message:
+            redeemed.code === "ENROLLMENT_CODE_INVALID"
+              ? ENROLLMENT_CODE_EXPIRED_MESSAGE
+              : redeemed.message,
+          source: "redeem",
+        });
         return;
       }
       setCode("");
@@ -125,12 +143,16 @@ export const PasskeySignInPanel = ({
           redirectToSignIn();
           return;
         }
-        setErrorMessage(registered.message);
+        setErrorState({ message: registered.message, source: "redeem" });
         return;
       }
       setLoadState({ hasPasskey: true, kind: "ready" });
       const verified = await runPasskeyFactorCheck();
       if (!verified.ok) {
+        if (verified.code === "AUTH_REQUIRED") {
+          redirectToSignIn();
+          return;
+        }
         setStatusMessage(
           "Passkey registered. Tap Verify with passkey to continue."
         );
@@ -139,7 +161,8 @@ export const PasskeySignInPanel = ({
       setStatusMessage("Passkey registered and verified. Redirecting...");
       assignLocation("/dashboard");
     } finally {
-      setBusy(false);
+      inFlightRef.current = false;
+      setBusyAction(null);
     }
   };
 
@@ -174,6 +197,13 @@ export const PasskeySignInPanel = ({
   const hasPasskey = loadState.kind === "ready" && loadState.hasPasskey;
   const needsFirstEnrollment =
     loadState.kind === "ready" && !loadState.hasPasskey;
+  const isRedeemError = errorState?.source === "redeem";
+  const disclosureSummary = hasPasskey
+    ? "Add another passkey"
+    : "Use an enrollment code";
+  const disclosureHint = hasPasskey
+    ? "Only needed when enrolling a new device."
+    : "Only needed if you have not enrolled a passkey on this device yet.";
 
   const verifyButton = (
     <Button
@@ -185,7 +215,7 @@ export const PasskeySignInPanel = ({
       type="button"
       variant={needsFirstEnrollment ? "outline" : "default"}
     >
-      {busy ? "Checking passkey..." : "Verify with passkey"}
+      {busyAction === "verify" ? "Checking passkey..." : "Verify with passkey"}
     </Button>
   );
 
@@ -194,6 +224,8 @@ export const PasskeySignInPanel = ({
       <div className="grid gap-2">
         <Label htmlFor="enrollment-code">First-time enrollment code</Label>
         <Input
+          aria-describedby={isRedeemError ? "passkey-error-message" : undefined}
+          aria-invalid={isRedeemError ? true : undefined}
           autoComplete="one-time-code"
           className="min-h-11"
           disabled={busy}
@@ -211,7 +243,9 @@ export const PasskeySignInPanel = ({
         type="submit"
         variant={needsFirstEnrollment ? "default" : "outline"}
       >
-        Redeem enrollment code
+        {busyAction === "redeem"
+          ? "Redeeming code..."
+          : "Redeem enrollment code"}
       </Button>
     </form>
   );
@@ -230,6 +264,8 @@ export const PasskeySignInPanel = ({
             disabled={busy}
             fullWidth
             onClick={() => {
+              setErrorState(null);
+              setStatusMessage(null);
               setReloadAttempt((attempt) => attempt + 1);
             }}
             type="button"
@@ -281,8 +317,8 @@ export const PasskeySignInPanel = ({
           {verifyButton}
 
           <details className="group rounded-md border border-border px-3 py-1">
-            <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 font-medium text-foreground text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-              <span>Add another passkey</span>
+            <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 font-medium text-foreground text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+              <span>{disclosureSummary}</span>
               <ChevronDown
                 aria-hidden="true"
                 className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180 motion-reduce:transition-none"
@@ -290,7 +326,7 @@ export const PasskeySignInPanel = ({
             </summary>
             <div className="border-border border-t pt-4 pb-3">
               <p className="mb-3 text-muted-foreground text-xs leading-5">
-                Only needed when enrolling a new device.
+                {disclosureHint}
               </p>
               {enrollmentForm}
             </div>
@@ -298,27 +334,30 @@ export const PasskeySignInPanel = ({
         </>
       )}
 
-      {statusMessage ? (
-        <div
-          className="grid grid-cols-[auto_1fr] gap-2 text-foreground text-sm leading-6"
-          role="status"
-        >
-          <CheckCircle2
-            aria-hidden="true"
-            className="mt-1 size-4 text-primary"
-          />
-          <p>{statusMessage}</p>
-        </div>
-      ) : null}
-      {errorMessage ? (
-        <div
-          className="grid grid-cols-[auto_1fr] gap-2 text-destructive text-sm leading-6"
-          role="alert"
-        >
-          <CircleAlert aria-hidden="true" className="mt-1 size-4" />
-          <p>{errorMessage}</p>
-        </div>
-      ) : null}
+      <div aria-atomic="true" aria-live="polite" className="min-h-6">
+        {statusMessage ? (
+          <div
+            className="grid grid-cols-[auto_1fr] gap-2 text-foreground text-sm leading-6"
+            role="status"
+          >
+            <CheckCircle2
+              aria-hidden="true"
+              className="mt-1 size-4 text-primary"
+            />
+            <p>{statusMessage}</p>
+          </div>
+        ) : null}
+        {errorState ? (
+          <div
+            className="grid grid-cols-[auto_1fr] gap-2 text-destructive text-sm leading-6"
+            id="passkey-error-message"
+            role="alert"
+          >
+            <CircleAlert aria-hidden="true" className="mt-1 size-4" />
+            <p>{errorState.message}</p>
+          </div>
+        ) : null}
+      </div>
     </div>
   );
 };

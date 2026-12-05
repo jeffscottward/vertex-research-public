@@ -36,8 +36,8 @@ describe("passkey-factor-client", () => {
     expect(res).toEqual({ ok: true, verifiedAt: "2026-12-03T12:00:00.000Z" });
   });
 
-  it("returns error when options request fails", async () => {
-    const fetchMock = vi
+  it("handles options errors, 401 normalization, bad options JSON, and network errors", async () => {
+    const fetchConflict = vi
       .fn<typeof fetch>()
       .mockResolvedValueOnce(
         jsonResponse(
@@ -45,9 +45,47 @@ describe("passkey-factor-client", () => {
           409
         )
       );
-    expect(await runPasskeyFactorCheck(fetchMock)).toEqual({
+    expect(await runPasskeyFactorCheck(fetchConflict)).toEqual({
       code: "NO_PASSKEY_ENROLLED",
       message: "No passkey",
+      ok: false,
+    });
+
+    const fetchUnauth = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response("unauth", { status: 401 }));
+    expect(await runPasskeyFactorCheck(fetchUnauth)).toEqual({
+      code: "AUTH_REQUIRED",
+      message: "Sign in to continue.",
+      ok: false,
+    });
+
+    const fetchOptionsNetwork = vi
+      .fn<typeof fetch>()
+      .mockRejectedValueOnce(new Error("offline"));
+    expect(await runPasskeyFactorCheck(fetchOptionsNetwork)).toEqual({
+      code: "OPTIONS_FAILED",
+      message: "Passkey check failed. Try again.",
+      ok: false,
+    });
+
+    const fetchOptionsBadJson = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response("not-json", { status: 200 }));
+    expect(await runPasskeyFactorCheck(fetchOptionsBadJson)).toEqual({
+      code: "OPTIONS_FAILED",
+      message: "Passkey check failed. Try again.",
+      ok: false,
+    });
+
+    startAuthMock.mockResolvedValueOnce({ id: "cred-net" });
+    const fetchVerifyNetwork = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(jsonResponse({ challenge: "ch-net" }))
+      .mockRejectedValueOnce(new Error("offline"));
+    expect(await runPasskeyFactorCheck(fetchVerifyNetwork)).toEqual({
+      code: "PASSKEY_CHECK_FAILED",
+      message: "Passkey check failed. Try again.",
       ok: false,
     });
   });
@@ -73,7 +111,7 @@ describe("passkey-factor-client", () => {
     if (!res.ok) expect(res.code).toBe("PASSKEY_CHECK_FAILED");
   });
 
-  it("redeems enrollment code and handles invalid code", async () => {
+  it("redeems enrollment code and classifies 400, 401, 429, 5xx, and network errors accurately", async () => {
     const fetchOk = vi
       .fn<typeof fetch>()
       .mockResolvedValueOnce(
@@ -99,9 +137,66 @@ describe("passkey-factor-client", () => {
       message: "Bad code",
       ok: false,
     });
+
+    const fetchUnauth = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response("unauth", { status: 401 }));
+    expect(
+      await redeemPasskeyEnrollmentCode("C".repeat(20), fetchUnauth)
+    ).toEqual({
+      code: "AUTH_REQUIRED",
+      message: "Sign in to continue.",
+      ok: false,
+    });
+
+    const fetchRateLimited = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        jsonResponse({ message: "Too many requests." }, 429)
+      );
+    expect(
+      await redeemPasskeyEnrollmentCode("D".repeat(20), fetchRateLimited)
+    ).toEqual({
+      code: "RATE_LIMITED",
+      message: "Too many requests.",
+      ok: false,
+    });
+
+    const fetchRateLimitedNoBody = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response("limit", { status: 429 }));
+    expect(
+      await redeemPasskeyEnrollmentCode("D".repeat(20), fetchRateLimitedNoBody)
+    ).toEqual({
+      code: "RATE_LIMITED",
+      message: "Too many attempts. Try again later.",
+      ok: false,
+    });
+
+    const fetchServerError = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response("boom", { status: 503 }));
+    expect(
+      await redeemPasskeyEnrollmentCode("E".repeat(20), fetchServerError)
+    ).toEqual({
+      code: "ENROLLMENT_REDEEM_FAILED",
+      message: "Could not redeem enrollment code. Try again.",
+      ok: false,
+    });
+
+    const fetchNetwork = vi
+      .fn<typeof fetch>()
+      .mockRejectedValueOnce(new Error("offline"));
+    expect(
+      await redeemPasskeyEnrollmentCode("F".repeat(20), fetchNetwork)
+    ).toEqual({
+      code: "ENROLLMENT_REDEEM_FAILED",
+      message: "Could not redeem enrollment code. Try again.",
+      ok: false,
+    });
   });
 
-  it("registers a passkey and handles options, cancel, and verify errors", async () => {
+  it("registers a passkey and handles options, 401, bad JSON, network, cancel, and verify errors", async () => {
     startRegMock.mockResolvedValueOnce({ id: "pk-new" });
     const fetchOk = vi
       .fn<typeof fetch>()
@@ -123,6 +218,33 @@ describe("passkey-factor-client", () => {
       ok: false,
     });
 
+    const fetchOptionsUnauth = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response("unauth", { status: 401 }));
+    expect(await registerPasskey("My Key", fetchOptionsUnauth)).toEqual({
+      code: "AUTH_REQUIRED",
+      message: "Sign in to continue.",
+      ok: false,
+    });
+
+    const fetchOptionsNetwork = vi
+      .fn<typeof fetch>()
+      .mockRejectedValueOnce(new Error("offline"));
+    expect(await registerPasskey("My Key", fetchOptionsNetwork)).toEqual({
+      code: "PASSKEY_REGISTRATION_FAILED",
+      message: "Passkey registration failed. Try again.",
+      ok: false,
+    });
+
+    const fetchOptionsBadJson = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response("not-json", { status: 200 }));
+    expect(await registerPasskey("My Key", fetchOptionsBadJson)).toEqual({
+      code: "PASSKEY_REGISTRATION_FAILED",
+      message: "Passkey registration failed. Try again.",
+      ok: false,
+    });
+
     startRegMock.mockRejectedValueOnce(new Error("AbortError"));
     const fetchCancel = vi
       .fn<typeof fetch>()
@@ -141,6 +263,28 @@ describe("passkey-factor-client", () => {
     expect(await registerPasskey("My Key", fetchVerifyFail)).toEqual({
       code: "BAD",
       message: "Failed",
+      ok: false,
+    });
+
+    startRegMock.mockResolvedValueOnce({ id: "pk-401" });
+    const fetchVerifyUnauth = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(jsonResponse({ challenge: "reg-401" }))
+      .mockResolvedValueOnce(new Response("unauth", { status: 401 }));
+    expect(await registerPasskey("My Key", fetchVerifyUnauth)).toEqual({
+      code: "AUTH_REQUIRED",
+      message: "Sign in to continue.",
+      ok: false,
+    });
+
+    startRegMock.mockResolvedValueOnce({ id: "pk-net" });
+    const fetchVerifyNetwork = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(jsonResponse({ challenge: "reg-net" }))
+      .mockRejectedValueOnce(new Error("offline"));
+    expect(await registerPasskey("My Key", fetchVerifyNetwork)).toEqual({
+      code: "PASSKEY_REGISTRATION_FAILED",
+      message: "Passkey registration failed. Try again.",
       ok: false,
     });
 
@@ -215,7 +359,7 @@ describe("passkey-factor-client", () => {
     }
   });
 
-  it("fetches passkey factor status for enrolled, unenrolled, unauthorized, and error states", async () => {
+  it("fetches passkey factor status with no-store for enrolled, unenrolled, unauthorized, malformed, and error states", async () => {
     const fetchEnrolled = vi
       .fn<typeof fetch>()
       .mockResolvedValueOnce(
@@ -226,6 +370,14 @@ describe("passkey-factor-client", () => {
       hasPasskey: true,
       ok: true,
     });
+    expect(fetchEnrolled).toHaveBeenCalledWith(
+      "/api/auth/passkey-factor/status",
+      {
+        cache: "no-store",
+        credentials: "include",
+        method: "GET",
+      }
+    );
 
     const fetchEmpty = vi
       .fn<typeof fetch>()
@@ -274,10 +426,19 @@ describe("passkey-factor-client", () => {
       ok: false,
     });
 
-    const fetchMalformed = vi
+    const fetchBadHasPasskey = vi
       .fn<typeof fetch>()
       .mockResolvedValueOnce(jsonResponse({ hasPasskey: "yes" }, 200));
-    expect(await getPasskeyFactorStatus(fetchMalformed)).toEqual({
+    expect(await getPasskeyFactorStatus(fetchBadHasPasskey)).toEqual({
+      code: "STATUS_FAILED",
+      message: "Could not check passkey status. Try again.",
+      ok: false,
+    });
+
+    const fetchMissingCount = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(jsonResponse({ hasPasskey: true }, 200));
+    expect(await getPasskeyFactorStatus(fetchMissingCount)).toEqual({
       code: "STATUS_FAILED",
       message: "Could not check passkey status. Try again.",
       ok: false,
