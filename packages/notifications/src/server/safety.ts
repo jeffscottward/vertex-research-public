@@ -44,8 +44,8 @@ export const boundedCall = async <T>(
     resolveDeadline({ ok: false });
     controller.abort();
   };
-  const timer = setTimeout(abort, timeoutMs);
   parentSignal?.addEventListener("abort", abort, { once: true });
+  const timer = setTimeout(abort, timeoutMs);
   const operation = Promise.resolve()
     .then(() => {
       if (controller.signal.aborted) throw new Error("NOTIFICATION_ABORTED");

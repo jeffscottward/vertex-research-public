@@ -222,8 +222,8 @@ export const createResendNotificationEmailPort = (
         resolveDeadline({ acceptance: "unknown" });
         controller.abort();
       };
-      const timer = setTimeout(abort, timeoutMs);
       parent.addEventListener("abort", abort, { once: true });
+      const timer = setTimeout(abort, timeoutMs);
       const operation = Promise.resolve()
         .then(async (): Promise<NotificationEmailResult> => {
           if (controller.signal.aborted) return { acceptance: "not-sent" };

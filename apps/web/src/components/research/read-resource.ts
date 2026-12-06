@@ -67,7 +67,6 @@ export const createReadResource = <Input, Value>(
       const scopeRevision = scope?.getRevision();
       const active = new AbortController();
       controller = active;
-      publish({ type: "loading" });
       timer = setTimeout(() => {
         cancel();
         return publish({
@@ -81,6 +80,8 @@ export const createReadResource = <Input, Value>(
         });
       }, timeoutMs);
       try {
+        publish({ type: "loading" });
+        if (request !== sequence) return;
         const value = await read(input, active.signal);
         if (
           request !== sequence ||
