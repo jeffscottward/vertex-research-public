@@ -772,6 +772,33 @@ describe("lseData oRPC procedures", () => {
         })
       ).pairId
     ).toBeNull();
+    // Negative sentinels (-1) and unsafe integers (1e25) coerce to null instead of HTTP 500
+    const sentinelClient = clientFor({
+      lseDataPort: makePort({
+        getJson: async () => ({
+          cached: false,
+          data: {
+            estimated_bytes: -1,
+            measured_rows: 1e25,
+            rows: -5,
+          },
+          ok: true,
+        }),
+      }),
+      session: operator,
+    });
+    expect(
+      await sentinelClient.lseData.estimate({
+        from: "2026-01-01",
+        market: "us_stocks",
+        symbol: "AAPL",
+        to: "2026-02-01",
+      })
+    ).toMatchObject({
+      estimatedBytes: null,
+      measuredRows: null,
+      rows: null,
+    });
     expect(
       (await variantClient.lseData.preview({ market: "us_stocks" })).rows
     ).toEqual([]);

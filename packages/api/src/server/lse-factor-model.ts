@@ -23,6 +23,7 @@ export const computeLseFactorModel = (
   let totalExcess = 0;
   let activeVariance = 0;
   let crossCovariance = 0;
+  let correlationNormSq = 0;
 
   const contributions = input.factors.map((factor) => {
     const excessReturn = factor.tilt * factor.premium;
@@ -31,6 +32,9 @@ export const computeLseFactorModel = (
     activeVariance += activeRisk * activeRisk;
     crossCovariance +=
       2 * input.marketVol * factor.correlation * factor.tilt * factor.vol;
+    if (factor.vol > 0) {
+      correlationNormSq += factor.correlation * factor.correlation;
+    }
     return {
       activeRisk: round6(activeRisk),
       excessReturn: round6(excessReturn),
@@ -38,13 +42,17 @@ export const computeLseFactorModel = (
     };
   });
 
-  const portfolioVariance =
-    input.marketVol * input.marketVol + activeVariance + crossCovariance;
-  if (!Number.isFinite(portfolioVariance) || portfolioVariance < 0) {
+  if (correlationNormSq > 1 + 1e-9) {
     throw new LseFactorModelError(
-      "Factor correlations and tilts yield a negative (non-PSD) portfolio variance"
+      "Factor correlations with the market exceed the orthogonal non-PSD bound (sum of squared correlations > 1)"
     );
   }
+
+  const rawVariance =
+    input.marketVol * input.marketVol + activeVariance + crossCovariance;
+  // Clamp tiny IEEE 754 rounding noise around exact hedges (e.g. -4.44e-16) to zero.
+  const portfolioVariance =
+    rawVariance < 0 && rawVariance >= -1e-12 ? 0 : rawVariance;
 
   const portfolioReturn = input.marketReturn + totalExcess;
   const trackingError = Math.sqrt(activeVariance);

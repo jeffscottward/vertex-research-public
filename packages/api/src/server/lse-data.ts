@@ -55,11 +55,16 @@ const asObject = (value: unknown): Record<string, unknown> | null =>
 const asStringOrNull = (value: unknown, maxLen: number): string | null =>
   typeof value === "string" && value.length > 0 ? value.slice(0, maxLen) : null;
 
-const asIntOrNull = (value: unknown): number | null =>
-  typeof value === "number" && Number.isFinite(value)
-    ? Math.trunc(value)
-    : null;
+const asIntOrNull = (value: unknown): number | null => {
+  if (typeof value !== "number" || !Number.isFinite(value)) return null;
+  const truncated = Math.trunc(value);
+  return Number.isSafeInteger(truncated) ? truncated : null;
+};
 
+const asNonNegIntOrNull = (value: unknown): number | null => {
+  const parsed = asIntOrNull(value);
+  return parsed !== null && parsed >= 0 ? parsed : null;
+};
 const asBoolOrNull = (value: unknown): boolean | null =>
   typeof value === "boolean" ? value : null;
 
@@ -163,12 +168,12 @@ const parseUsageSummary = (payload: unknown) => {
   const rows = asObject(obj["rows"]);
   const history = asObject(obj["data_history"]);
   return {
-    callsPerMinute: asIntOrNull(obj["calls_per_minute"]),
+    callsPerMinute: asNonNegIntOrNull(obj["calls_per_minute"]),
     historyFirst: asStringOrNull(history?.["first"], 32),
     plan: asStringOrNull(obj["plan"], 64),
-    rowsPerDay: asIntOrNull(rows?.["per_day"]),
-    rowsPerExport: asIntOrNull(rows?.["per_export"]),
-    rowsUsedToday: asIntOrNull(rows?.["used_today"]),
+    rowsPerDay: asNonNegIntOrNull(rows?.["per_day"]),
+    rowsPerExport: asNonNegIntOrNull(rows?.["per_export"]),
+    rowsUsedToday: asNonNegIntOrNull(rows?.["used_today"]),
   };
 };
 
@@ -256,7 +261,7 @@ const lseMarkets = api.lseData.markets
           code: asStringOrNull(entry["code"], 64),
           folder,
           name: asStringOrNull(entry["name"], 128) ?? folder,
-          pairs: asIntOrNull(entry["pairs"]),
+          pairs: asNonNegIntOrNull(entry["pairs"]),
           timeZone: asStringOrNull(entry["time_zone"], 64),
         };
       });
@@ -316,7 +321,7 @@ const lsePairs = api.lseData.pairs
       nextCursor,
       pairs,
       researchOnly: true as const,
-      total: asIntOrNull(body["total"]),
+      total: asNonNegIntOrNull(body["total"]),
     };
   });
 
@@ -344,7 +349,7 @@ const lseOverview = api.lseData.overview
       market: asStringOrNull(body["market"], 64) ?? input.market,
       pairId: asIntOrNull(body["pair_id"]) ?? input.pairId ?? null,
       researchOnly: true as const,
-      rowCount: asIntOrNull(body["rows"]),
+      rowCount: asNonNegIntOrNull(body["rows"]),
       symbol: asStringOrNull(body["symbol"], 64) ?? input.symbol ?? null,
     };
   });
@@ -433,12 +438,12 @@ const lseEstimate = api.lseData.estimate
     );
     const body = asObject(raw) ?? {};
     return {
-      estimatedBytes: asIntOrNull(body["estimated_bytes"]),
+      estimatedBytes: asNonNegIntOrNull(body["estimated_bytes"]),
       filename: asStringOrNull(body["filename"], 256),
-      measuredRows: asIntOrNull(body["measured_rows"]),
+      measuredRows: asNonNegIntOrNull(body["measured_rows"]),
       mode: asStringOrNull(body["mode"], 32),
       researchOnly: true as const,
-      rows: asIntOrNull(body["rows"]),
+      rows: asNonNegIntOrNull(body["rows"]),
     };
   });
 
@@ -560,7 +565,7 @@ const lseOptionsChain = api.lseData.optionsChain
     return {
       contracts: rows,
       researchOnly: true as const,
-      total: asIntOrNull(body["total"]),
+      total: asNonNegIntOrNull(body["total"]),
       underlying: input.underlying,
     };
   });
@@ -595,7 +600,7 @@ const lseOptionsFlow = api.lseData.optionsFlow
     return {
       prints: rows,
       researchOnly: true as const,
-      total: asIntOrNull(body["total"]),
+      total: asNonNegIntOrNull(body["total"]),
     };
   });
 

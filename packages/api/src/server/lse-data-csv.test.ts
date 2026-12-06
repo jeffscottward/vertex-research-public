@@ -67,7 +67,13 @@ describe("lse-data-csv", () => {
     expect(() => parseLseTabularCsv('a,b\n"unclosed,2', 10)).toThrow(
       /unclosed quoted/u
     );
-    expect(() => parseLseTabularCsv("a,\n1,2", 10)).toThrow(/empty column/u);
+    expect(() => parseLseTabularCsv("a,\n1,2", 10)).toThrow(/1-64 characters/u);
+    expect(() => parseLseTabularCsv(`${"a".repeat(65)}\n1`, 10)).toThrow(
+      /1-64 characters/u
+    );
+    expect(() => parseLseTabularCsv("__proto__,b\n1,2", 10)).toThrow(
+      /forbidden property/u
+    );
     expect(() => parseLseTabularCsv("a,a\n1,2", 10)).toThrow(/duplicate/u);
     expect(() => parseLseTabularCsv("a,b\n1", 10)).toThrow(/expected 2/u);
 
@@ -86,6 +92,7 @@ describe("lse-data-csv", () => {
       Date.UTC(2026, 9, 1, 14, 30, 0)
     );
     expect(parseLseTimestampMs("1700000000")).toBe(1_700_000_000_000);
+    expect(() => parseLseTimestampMs("1e25")).toThrow(/safe range/u);
     expect(parseLseTimestampMs("1700000000000")).toBe(1_700_000_000_000);
 
     expect(() => parseLseTimestampMs("")).toThrow(/Missing OHLCV timestamp/u);

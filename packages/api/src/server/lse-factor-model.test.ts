@@ -54,14 +54,33 @@ describe("computeLseFactorModel", () => {
     });
     expect(perfectHedge.portfolioVol).toBe(0);
     expect(perfectHedge.sharpe).toBeNull();
+
+    // IEEE 754 rounding noise on exact hedge (-4.44e-16) clamps cleanly to 0 instead of throwing
+    const noisyHedge = computeLseFactorModel({
+      factors: [
+        {
+          correlation: -1,
+          name: "Hedge",
+          premium: -1,
+          tilt: 1.7,
+          vol: 1.17 / 1.7,
+        },
+        { correlation: 1, name: "ZeroVol", premium: 0, tilt: 0, vol: 0 },
+      ],
+      marketReturn: 8,
+      marketVol: 1.17,
+      riskFreeRate: 3,
+    });
+    expect(noisyHedge.portfolioVol).toBe(0);
+    expect(noisyHedge.sharpe).toBeNull();
   });
 
-  it("rejects non-PSD correlation combinations that yield negative portfolio variance", () => {
+  it("rejects non-PSD orthogonal correlation combinations (sum of squared correlations > 1)", () => {
     expect(() =>
       computeLseFactorModel({
         factors: [
-          { correlation: -1, name: "A", premium: 1, tilt: 1, vol: 10 },
-          { correlation: -1, name: "B", premium: 1, tilt: 1, vol: 10 },
+          { correlation: 0.9, name: "A", premium: 1, tilt: 1, vol: 10 },
+          { correlation: 0.9, name: "B", premium: 1, tilt: 1, vol: 10 },
         ],
         marketReturn: 8,
         marketVol: 10,

@@ -39,6 +39,7 @@ const DEFAULT_MAX_JSON_BYTES = 2 * 1024 * 1024;
 const DEFAULT_MAX_CSV_BYTES = 4 * 1024 * 1024;
 const DEFAULT_MAX_PER_MINUTE = 60;
 const DEFAULT_MIN_INTERVAL_MS = 250;
+const MAX_COOLDOWN_S = 3600;
 const DEFAULT_AUTH_COOLDOWN_S = 300;
 const MAX_CACHE_ENTRIES = 200;
 const WINDOW_MS = 60_000;
@@ -46,8 +47,8 @@ const STEP_DEADLINE_MARGIN_MS = 2000;
 const CLAIM_WINDOW_MS = 2000;
 
 const LOOPBACK_HOSTS: Readonly<Record<string, true>> = {
-  "127.0.0.1": true,
   "[::1]": true,
+  "127.0.0.1": true,
   localhost: true,
 };
 
@@ -254,19 +255,28 @@ export const createLseDataClient = (
   };
 
   const acquireTurn = async (): Promise<Turn> => {
-    while (now() - activeTurn.startedAt < stepDeadlineMs) {
-      const [woken, wake] = createWakeSignal();
-      const waiter: TurnWaiter = { granted: false, wake };
-      waiters.push(waiter);
-      const remaining = Math.max(
-        1,
-        stepDeadlineMs - (now() - activeTurn.startedAt)
-      );
-      const wait = await waitAtMost(woken, remaining);
-      if (wait.timedOut) {
-        waiters.splice(waiters.indexOf(waiter), 1);
+    if (now() - activeTurn.startedAt >= stepDeadlineMs) {
+      const turn: Turn = { startedAt: now() };
+      activeTurn = turn;
+      return turn;
+    }
+    let [woken, wake] = createWakeSignal();
+    const waiter: TurnWaiter = { granted: false, wake };
+    waiters.push(waiter);
+    try {
+      while (now() - activeTurn.startedAt < stepDeadlineMs) {
+        const remaining = Math.max(
+          1,
+          stepDeadlineMs - (now() - activeTurn.startedAt)
+        );
+        await waitAtMost(woken, remaining);
+        if (waiter.granted) break;
+        [woken, wake] = createWakeSignal();
+        waiter.wake = wake;
       }
-      if (waiter.granted) break;
+    } finally {
+      const idx = waiters.indexOf(waiter);
+      if (idx !== -1) waiters.splice(idx, 1);
     }
     const turn: Turn = { startedAt: now() };
     activeTurn = turn;
@@ -283,6 +293,8 @@ export const createLseDataClient = (
       };
       next.granted = true;
       next.wake();
+      // Wake remaining waiters so they re-arm their timers for the shorter CLAIM_WINDOW_MS lease.
+      for (const other of waiters) other.wake();
     }
   };
 
@@ -450,8 +462,9 @@ export const createLseDataClient = (
       if (status === 429) {
         const parsed = parseRefusalBody(bodyText);
         const headerRetry = headers.get("retry-after");
-        const retryAfter =
+        const rawRetryAfter =
           parsed.retryAfter ?? parseRetryAfter(headerRetry, endMs);
+        const retryAfter = Math.min(Math.max(1, rawRetryAfter), MAX_COOLDOWN_S);
         gateState = transitionProviderGate(gateState, {
           nowMs: endMs,
           retryAfterSeconds: retryAfter,
@@ -545,7 +558,11 @@ export const createLseDataClient = (
         return {
           code: parsed.code,
           kind: "http",
-          message: safeErrorMessage(status, parsed.code, parsed.message),
+          message: safeErrorMessage(
+            status,
+            parsed.code,
+            status >= 500 ? null : parsed.message
+          ),
           ok: false,
           retryAfterSeconds: null,
           status,

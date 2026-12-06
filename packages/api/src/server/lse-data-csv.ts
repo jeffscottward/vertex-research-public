@@ -9,6 +9,12 @@ const LSE_CSV_MAX_ROWS = 50_000;
 const NUMERIC_CELL = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/u;
 const INTEGER_SECONDS_CUTOFF = 1e12;
 const ISO_DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/u;
+const MAX_HEADER_LENGTH = 64;
+const FORBIDDEN_HEADERS: readonly string[] = [
+  "__proto__",
+  "constructor",
+  "prototype",
+];
 const SPACE_TIMESTAMP = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d+)?$/u;
 
 export class LseCsvParseError extends Error {
@@ -117,8 +123,15 @@ const parseRawCsv = (rawText: string, maxDataRows: number): RawCsvRows => {
 
   const firstRow = rows[0] as string[];
   const headers = firstRow.map((h) => h.trim());
-  if (headers.some((h) => h.length === 0)) {
-    throw new LseCsvParseError("LSE CSV header contains an empty column name");
+  if (headers.some((h) => h.length === 0 || h.length > MAX_HEADER_LENGTH)) {
+    throw new LseCsvParseError(
+      `LSE CSV header names must be 1-${MAX_HEADER_LENGTH} characters`
+    );
+  }
+  if (headers.some((h) => FORBIDDEN_HEADERS.includes(h))) {
+    throw new LseCsvParseError(
+      "LSE CSV header contains a forbidden property name"
+    );
   }
   if (headers.length > LSE_MAX_COLUMNS) {
     throw new LseCsvParseError(
@@ -190,9 +203,14 @@ export const parseLseTimestampMs = (raw: string): number => {
     if (!Number.isFinite(numeric)) {
       throw new LseCsvParseError("Non-finite OHLCV numeric timestamp");
     }
-    return Math.abs(numeric) < INTEGER_SECONDS_CUTOFF
-      ? Math.round(numeric * 1000)
-      : Math.round(numeric);
+    const ms =
+      Math.abs(numeric) < INTEGER_SECONDS_CUTOFF
+        ? Math.round(numeric * 1000)
+        : Math.round(numeric);
+    if (!Number.isSafeInteger(ms)) {
+      throw new LseCsvParseError("OHLCV numeric timestamp out of safe range");
+    }
+    return ms;
   }
   const iso = ISO_DATE_ONLY.test(trimmed)
     ? `${trimmed}T00:00:00Z`

@@ -174,12 +174,14 @@ describe("createLseDataClient", () => {
 
     const p1 = client.getJson("/v3/markets", undefined, 60_000);
     const p2 = client.getJson("/v3/markets", undefined, 60_000);
-    // Let p1 start, then resolve it so p2 wakes up and gets post-turn cache hit!
+    const p3 = client.getJson("/v3/markets", undefined, 60_000);
+    // Let p1 start, then resolve it so p2 & p3 wake in FIFO order (exercising multi-waiter wake) and hit cache
     await Promise.resolve();
     releaseFirst();
-    const [r1, r2] = await Promise.all([p1, p2]);
+    const [r1, r2, r3Cached] = await Promise.all([p1, p2, p3]);
     expect(r1.ok && r1.cached).toBe(false);
     expect(r2.ok && r2.cached).toBe(true);
+    expect(r3Cached.ok && r3Cached.cached).toBe(true);
     expect(fetchCount).toBe(1);
 
     // Second distinct call waits for minIntervalMs spacing
@@ -400,6 +402,34 @@ describe("createLseDataClient", () => {
       status: 429,
     });
 
+    // 429 body retry_after is clamped to [1, 3600]
+    const rlClampedMax = makeSingle(async () =>
+      makeResponse(
+        429,
+        JSON.stringify({ code: "calls-exhausted", retry_after: 999_999 })
+      )
+    );
+    expect(
+      await rlClampedMax.getJson("/v3/health", undefined, 0)
+    ).toMatchObject({
+      kind: "rate_limited",
+      retryAfterSeconds: 3600,
+      status: 429,
+    });
+    const rlClampedMin = makeSingle(async () =>
+      makeResponse(
+        429,
+        JSON.stringify({ code: "calls-exhausted", retry_after: 0 })
+      )
+    );
+    expect(
+      await rlClampedMin.getJson("/v3/health", undefined, 0)
+    ).toMatchObject({
+      kind: "rate_limited",
+      retryAfterSeconds: 1,
+      status: 429,
+    });
+
     // 404, 400, 413, 502 (with detail, with code-only, with plain HTML, with array JSON)
     expect(
       await makeSingle(async () =>
@@ -434,6 +464,37 @@ describe("createLseDataClient", () => {
       kind: "http",
       message: "LSE Data 3.0 upstream returned HTTP 503",
       status: 503,
+    });
+    // 5xx JSON error with code never echoes raw upstream message text
+    expect(
+      await makeSingle(async () =>
+        makeResponse(
+          502,
+          JSON.stringify({
+            code: "backend-crash",
+            message: "secret internal stack",
+          })
+        )
+      ).getJson("/v3/health", undefined, 0)
+    ).toMatchObject({
+      code: "backend-crash",
+      kind: "http",
+      message: "LSE Data 3.0 HTTP 502 (backend-crash)",
+      status: 502,
+    });
+    // Unhandled 4xx (e.g. 422) preserves parsed safe message
+    expect(
+      await makeSingle(async () =>
+        makeResponse(
+          422,
+          JSON.stringify({ code: "unprocessable", message: "invalid range" })
+        )
+      ).getJson("/v3/health", undefined, 0)
+    ).toMatchObject({
+      code: "unprocessable",
+      kind: "http",
+      message: "LSE Data 3.0 HTTP 422 (unprocessable): invalid range",
+      status: 422,
     });
     expect(
       await makeSingle(async () =>

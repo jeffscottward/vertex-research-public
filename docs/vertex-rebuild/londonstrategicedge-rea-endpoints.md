@@ -62,7 +62,7 @@ Live unauthenticated probes returned `401 {"error": "Unauthorized"}` on every Po
 ## Architecture and safety controls
 
 1. **Configuration & Fail-Closed Production Validation (`packages/config/src/server.ts`, `.env.example`):**
-   - `LSE_API_BASE_URL`: optional HTTPS URL (`optionalUrl` + reject embedded `username`/`password`, query strings, and fragments; defaults to `https://download.londonstrategicedge.com`). `resolveLseDataConfig` enforces `https:` by default (matching `resolveQuantDataConfig`) and permits exact loopback `http:` (`127.0.0.1`, `localhost`, `[::1]`) only via an explicit test-only option; `parseServerEnv` fails closed on non-HTTPS `LSE_API_BASE_URL` in production / deployed scopes.
+   - `LSE_API_BASE_URL`: optional HTTPS URL (`tailnetServiceUrl("LSE_API_BASE_URL")` enforces HTTPS and rejects embedded `username`/`password`, query strings, and fragments in all environments; defaults to `https://download.londonstrategicedge.com`). `resolveLseDataConfig` enforces `https:` by default (matching `resolveQuantDataConfig`) and permits exact loopback `http:` (`127.0.0.1`, `localhost`, `[::1]`) only via an explicit test-only option.
    - `LSE_API_KEY`: optional printable-ASCII secret (`/^[\x21-\x7e]+$/`, bounded 8–512 chars, no whitespace); never logged, never echoed in errors, never placed in URL query strings, never exposed in `toClientEnv`.
 2. **Workerd-Safe Port & Adapter (`packages/api/src/server/lse-data-port.ts`, `lse-data-client.ts`):**
    - `LseDataPort` isolates all upstream HTTP details behind a narrow read-only interface; all server-only code stays behind `@darkfactory/api/server` (guarded by `unsupported.ts`).
@@ -83,7 +83,7 @@ Live unauthenticated probes returned `401 {"error": "Unauthorized"}` on every Po
        - Per-factor excess contribution: $\Delta r_i = \text{tilt}_i \cdot \text{premium}_i$; total excess return $E_{\text{excess}} = \sum_i \Delta r_i$.
        - Portfolio expected return: $R_p = R_m + E_{\text{excess}}$.
        - Active variance (tracking error squared, assuming orthogonal factor tilts): $\text{TE}^2 = \sum_i (\text{tilt}_i \cdot \sigma_i)^2$, $\text{TE} = \sqrt{\text{TE}^2}$.
-       - Portfolio variance with optional market-factor correlations $\rho_i$: $\sigma_p^2 = \sigma_m^2 + \text{TE}^2 + 2 \sigma_m \sum_i \rho_i \cdot \text{tilt}_i \cdot \sigma_i$, clamped with guard $\sigma_p^2 \le 0 \Rightarrow$ `BAD_REQUEST` (invalid non-PSD correlation combination).
+       - Orthogonal PSD check: for factors with $\sigma_i > 0$, require $\sum_i \rho_i^2 \le 1$ (else `BAD_REQUEST`). Portfolio variance with market-factor correlations $\rho_i$: $\sigma_p^2 = \sigma_m^2 + \text{TE}^2 + 2 \sigma_m \sum_i \rho_i \cdot \text{tilt}_i \cdot \sigma_i$, clamping tiny IEEE 754 negative rounding noise around exact hedges (`[-1e-12, 0)`) to `0`.
        - Portfolio volatility $\sigma_p = \sqrt{\sigma_p^2}$, Sharpe ratio $(R_p - R_f) / \sigma_p$ (`null` if $\sigma_p === 0$), Information ratio $E_{\text{excess}} / \text{TE}$ (`null` if $\text{TE} === 0$).
 5. **oRPC Surface, Context Wiring & Access Boundaries:**
    - **Contracts (`packages/api/src/contracts/lse-data.ts`):** `.strict()` Zod schemas with explicit array/string/cell caps (max 64 columns, scalar cell union `string | number | boolean | null`, bounded row limits) and full error map (`UNAUTHORIZED`, `FORBIDDEN`, `NOT_CONFIGURED`, `NOT_FOUND`, `BAD_REQUEST`, `TOO_MANY_REQUESTS`, `BAD_GATEWAY`).
@@ -106,7 +106,7 @@ Because the `egm@egm` plugin is not installed in this Boat cloud sandbox, plan a
 
 - Verified REA endpoint map saved in this design doc with live unauthenticated probe receipts for all 4 LSE surfaces.
 - Contracts, port, CSV parser, factor model, HTTP adapter, oRPC handlers, OpenAPI spec, and config schema implemented in strict TypeScript with 100% statements/branches/functions/lines coverage on every new file.
-- Live read-only probe via `createLseDataClient` against `https://download.londonstrategicedge.com/v3/health` verifies real upstream `401 key-missing` typed refusal handling.
+- Live read-only probe via `createLseDataClient` against `https://download.londonstrategicedge.com/v3/health` verifies real upstream `401 key-unknown` typed refusal handling (and unauthenticated probes verified `401 key-missing`).
 - `bun run verify:prepush` passes, fresh-context exact-head diff review has 0 open findings, PR passes required `ci-gate` with dark before-vs-after visual at top, and merges cleanly.
 
 ## Verification
