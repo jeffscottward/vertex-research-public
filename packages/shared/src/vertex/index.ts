@@ -37,7 +37,7 @@ export const timestampToEpochNanoseconds = (value: string): bigint => {
     30,
     31,
   ];
-  if (day > Number(monthLengths[month - 1]))
+  if (day > (monthLengths[month - 1] ?? 0))
     throw new TypeError("Invalid Gregorian calendar date");
   // Floor division, not truncation, also handles astronomical year zero.
   const previousYear = year - 1;
@@ -78,8 +78,8 @@ export type DeepReadonly<T> = T extends object
 const compareCodePoints = (left: string, right: string): number => {
   let index = 0;
   while (index < left.length && index < right.length) {
-    const a = Number(left.codePointAt(index));
-    const b = Number(right.codePointAt(index));
+    const a = left.codePointAt(index) ?? 0;
+    const b = right.codePointAt(index) ?? 0;
     if (a !== b) return a - b;
     index += a > 0xff_ff ? 2 : 1;
   }
@@ -315,12 +315,9 @@ export const decimalUnits = (value: string): bigint => {
     throw new TypeError("Expected a canonical bounded decimal string");
   }
   const negative = value.startsWith("-");
-  const unsigned = negative ? value.slice(1) : value;
-  const dot = unsigned.indexOf(".");
-  const whole = dot === -1 ? unsigned : unsigned.slice(0, dot);
-  const fraction = dot === -1 ? "" : unsigned.slice(dot + 1);
+  const [whole, fraction = ""] = (negative ? value.slice(1) : value).split(".");
   const magnitude =
-    BigInt(whole) * 10n ** 18n + BigInt(fraction.padEnd(18, "0"));
+    BigInt(whole ?? "0") * 10n ** 18n + BigInt(fraction.padEnd(18, "0"));
   return negative ? -magnitude : magnitude;
 };
 
