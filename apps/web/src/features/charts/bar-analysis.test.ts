@@ -13,13 +13,13 @@ const day = (iso: string): number => Date.parse(iso) / 1000;
 describe("close-to-close bar analysis", () => {
   it("computes simple returns attributed to the later bar and skips unusable closes", () => {
     const bars = [
-      { t: 1, c: 100 },
-      { t: 2, c: 110 },
-      { t: 3, c: 99 },
-      { t: 4, c: Number.NaN },
-      { t: 5, c: 99 },
-      { t: 6, c: 0 },
-      { t: 7, c: 50 },
+      { c: 100, t: 1 },
+      { c: 110, t: 2 },
+      { c: 99, t: 3 },
+      { c: Number.NaN, t: 4 },
+      { c: 99, t: 5 },
+      { c: 0, t: 6 },
+      { c: 50, t: 7 },
     ];
     const returns = closeReturns(bars);
     // NaN close breaks the chain; a zero close is a -100% return and cannot start the next one.
@@ -28,7 +28,7 @@ describe("close-to-close bar analysis", () => {
     expect(returns[0]!.r).toBeCloseTo(0.1, 12);
     expect(returns[1]!.r).toBeCloseTo(-0.1, 12);
     expect(closeReturns([])).toEqual([]);
-    return expect(closeReturns([{ t: 1, c: 10 }])).toEqual([]);
+    return expect(closeReturns([{ c: 10, t: 1 }])).toEqual([]);
   });
 
   it("reports count, mean, sample stdev, adjusted skew, min and max", () => {
@@ -46,19 +46,19 @@ describe("close-to-close bar analysis", () => {
   it("returns nulls instead of invented values when there is too little data", () => {
     expect(returnStats([])).toEqual({
       count: 0,
-      mean: null,
-      stdev: null,
-      skew: null,
-      min: null,
       max: null,
+      mean: null,
+      min: null,
+      skew: null,
+      stdev: null,
     });
     expect(returnStats([0.02])).toEqual({
       count: 1,
-      mean: 0.02,
-      stdev: null,
-      skew: null,
-      min: 0.02,
       max: 0.02,
+      mean: 0.02,
+      min: 0.02,
+      skew: null,
+      stdev: null,
     });
     const pair = returnStats([0.01, 0.03]);
     expect(pair.stdev).not.toBeNull();
@@ -86,7 +86,7 @@ describe("close-to-close bar analysis", () => {
     expect(many).toHaveLength(20);
     expect(many.reduce((sum, bin) => sum + bin.count, 0)).toBe(101);
     expect(returnHistogram([0.02, 0.02])).toEqual([
-      { from: 0.02, to: 0.02, count: 2 },
+      { count: 2, from: 0.02, to: 0.02 },
     ]);
     expect(returnHistogram([])).toEqual([]);
     return expect(() => returnHistogram([0.1], 0)).toThrow(RangeError);
@@ -95,28 +95,37 @@ describe("close-to-close bar analysis", () => {
   it("groups returns by UTC weekday in Monday-first order", () => {
     const rows = sessionStats(
       [
-        { t: day("2024-01-02T00:00:00Z"), r: 0.02 },
-        { t: day("2024-01-01T00:00:00Z"), r: -0.01 },
-        { t: day("2024-01-08T00:00:00Z"), r: 0.03 },
-        { t: day("2024-01-05T00:00:00Z"), r: 0 },
+        { r: 0.02, t: day("2024-01-02T00:00:00Z") },
+        { r: -0.01, t: day("2024-01-01T00:00:00Z") },
+        { r: 0.03, t: day("2024-01-08T00:00:00Z") },
+        { r: 0, t: day("2024-01-05T00:00:00Z") },
       ],
       "weekday"
     );
     expect(rows.map((row) => row.label)).toEqual(["Mon", "Tue", "Fri"]);
     expect(rows[0]).toMatchObject({ count: 2, positiveShare: 0.5 });
     expect(rows[0]!.meanReturn).toBeCloseTo(0.01, 12);
-    return expect(rows[2]).toMatchObject({
+    expect(rows[2]).toMatchObject({
       count: 1,
       meanReturn: 0,
       positiveShare: 0,
     });
+    expect(
+      sessionStats(
+        [
+          { r: Number.NaN, t: day("2024-01-02T00:00:00Z") },
+          { r: 0.01, t: Number.NaN },
+        ],
+        "weekday"
+      )
+    ).toEqual([]);
   });
 
   it("groups intraday returns by hour in the requested IANA zone", () => {
     const returns = [
-      { t: day("2024-01-02T14:30:00Z"), r: 0.001 },
-      { t: day("2024-01-02T15:00:00Z"), r: -0.002 },
-      { t: day("2024-01-03T14:45:00Z"), r: 0.003 },
+      { r: 0.001, t: day("2024-01-02T14:30:00Z") },
+      { r: -0.002, t: day("2024-01-02T15:00:00Z") },
+      { r: 0.003, t: day("2024-01-03T14:45:00Z") },
     ];
     expect(
       sessionStats(returns, "hour").map((row) => [row.label, row.count])
