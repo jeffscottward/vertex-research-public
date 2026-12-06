@@ -254,7 +254,115 @@ if [ -n "${VERTEX_WEB_DIR:-}" ]; then
 else
   GUARD="w=\$(systemctl show $UNIT -p WorkingDirectory --value); [ -n \"\$w\" ] || exit 3; cd \"\$w/../..\" || exit 3"
 fi
-GUARD="LC_ALL=C; export LC_ALL; $GUARD; [ -d apps/web ] && [ -f RUNTIME_SHA ] || exit 3"
+GUARD="LC_ALL=C; export LC_ALL; UNIT='$UNIT'; $GUARD; [ -d apps/web ] && [ -f RUNTIME_SHA ] || exit 3"
+
+# Active-reference check run on QuantVPS in LIST, RENAME (under lock), and DELETE (before rm).
+# Detects any .runtime-bak-*, .runtime-failed-*, or .runtime-prune-* directory referenced by
+# ./current, ../current, a live checkout symlink, systemd WorkingDirectory/ExecStart, or any
+# running process (/proc/<pid>/cwd, exe, fd/*, maps, cmdline).
+read -r -d '' ACTIVE_LIB <<'EOS' || true
+active_nl=""
+is_active() {
+  case "$active_nl" in
+    *"
+$1
+"*) return 0 ;;
+  esac
+  return 1
+}
+load_active_dirs() {
+  active_nl=""
+  local has_any=0 d
+  for d in .runtime-bak-* .runtime-failed-* .runtime-prune-*; do
+    if [ -e "$d" ] || [ -L "$d" ]; then has_any=1; break; fi
+  done
+  [ "$has_any" = 1 ] || return 0
+  [ -d /proc/self ] || { echo "error cannot verify running processes (/proc unavailable)"; return 1; }
+  local root_p refs="" x wd f pid pdir line mypid="$$" subpid="${BASHPID:-$$}"
+  root_p="$(pwd -P)" || return 1
+  refs="$({
+    [ -L ./current ] && readlink -m ./current 2>/dev/null
+    [ -L ../current ] && readlink -m ../current 2>/dev/null
+    for x in * .[!.]* ..?*; do
+      [ -L "$x" ] || continue
+      case "$x" in .runtime-bak-* | .runtime-failed-* | .runtime-prune-*) continue ;; esac
+      readlink -m "$x" 2>/dev/null
+    done
+    [ -L apps/web/dist ] && readlink -m apps/web/dist 2>/dev/null
+    [ -L apps/web/.wrangler ] && readlink -m apps/web/.wrangler 2>/dev/null
+    if command -v systemctl >/dev/null 2>&1; then
+      systemctl show --property=WorkingDirectory --property=ExecStart --value -- "$UNIT" '*.service' 2>/dev/null | awk -v r="$root_p" '
+        /^\/.*$/ { print; next }
+        index($0, ".runtime-") || index($0, "current") || index($0, r "/") {
+          n = split($0, a, /[ ;]+/)
+          for (i = 1; i <= n; i++) {
+            s = a[i]; sub(/^[^=]*=/, "", s)
+            if (s ~ /^\//) print s
+          }
+        }
+      ' | while IFS= read -r wd; do
+        [ -n "$wd" ] && readlink -m "$wd" 2>/dev/null
+      done
+    fi
+    find /proc/[0-9]*/cwd /proc/[0-9]*/exe /proc/[0-9]*/fd -maxdepth 1 -type l -printf '%p %l\n' 2>/dev/null | awk -v r="$root_p" '
+      {
+        sp = index($0, " ")
+        if (sp == 0) next
+        pp = substr($0, 1, sp - 1)
+        pt = substr($0, sp + 1)
+        if (index(pt, r "/.runtime-") == 1) print pt
+        else if (pt == r && pp ~ /^\/proc\/[0-9]+\/cwd$/) print "CWD " substr(pp, 1, length(pp) - 4)
+      }
+    ' | while IFS= read -r line; do
+      case "$line" in
+        "CWD "*)
+          pdir="${line#CWD }"
+          pid="${pdir#/proc/}"
+          if [ "$pid" != "$mypid" ] && [ "$pid" != "$subpid" ] && [ -r "$pdir/cmdline" ]; then
+            tr '\0' '\n' <"$pdir/cmdline" 2>/dev/null | while IFS= read -r wd; do
+              wd="${wd#*=}"; wd="${wd#./}"
+              case "$wd" in .runtime-*) printf '%s/%s\n' "$root_p" "$wd" ;; esac
+            done
+          fi ;;
+        *) printf '%s\n' "$line" ;;
+      esac
+    done
+    awk -v r="$root_p/.runtime-" '
+      {
+        i = index($0, r)
+        if (i > 0) { s = substr($0, i); sub(/ \(deleted\)$/, "", s); print s }
+      }
+    ' /proc/[0-9]*/maps 2>/dev/null
+    for f in $(grep -aFl "$root_p/.runtime-" /proc/[0-9]*/cmdline 2>/dev/null); do
+      pid="${f#/proc/}"; pid="${pid%/cmdline}"
+      [ "$pid" = "$mypid" ] || [ "$pid" = "$subpid" ] && continue
+      tr '\0' '\n' <"$f" 2>/dev/null | while IFS= read -r wd; do
+        wd="${wd#*=}"
+        case "$wd" in
+          "$root_p/.runtime-"*) printf '%s\n' "$wd" ;;
+        esac
+      done
+    done
+  } | awk -v r="$root_p/" '
+    {
+      sub(/ \(deleted\)$/, "", $0)
+      if (index($0, r) == 1) {
+        rest = substr($0, length(r) + 1)
+        sub(/\/.*/, "", rest)
+        if (rest ~ /^\.runtime-(bak|failed|prune)-/) seen[rest] = 1
+      }
+    }
+    END { for (k in seen) print k }
+  ')"
+  if [ -n "$refs" ]; then
+    active_nl="
+$refs
+"
+  fi
+  return 0
+}
+EOS
+
 # One line per name of a managed or reported family. The shell pattern gives each name as one
 # word, so a blank or a newline in a name cannot forge a line: such a name becomes a "B" line.
 # The state test follows a symlink, as the unfinished-swap checks of the restart and stage
