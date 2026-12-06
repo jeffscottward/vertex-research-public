@@ -8,7 +8,7 @@
 // APP_URL and BETTER_AUTH_URL are that tailnet origin, so auth links (password reset,
 // verification) and same-origin checks use it.
 //
-// Unit: infra/quantvps/vertex-web.service runs this as the non-login user vertex-web
+// Unit: infra/quant-vps/web/vertex-web.service runs this as the non-login user vertex-web
 // from /opt/vertex-web/app (roadmap P0-2). The service user owns only
 // private/basic-app-named (its state) and the bindings copy in dist/server.
 //
@@ -46,7 +46,7 @@ import { fileURLToPath } from "node:url";
 import { parseEnv } from "node:util";
 
 process.umask(0o077);
-const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 const directory = join(root, "private/basic-app-named");
 const web = join(root, "apps/web");
 const WEB_ROLE = "vertex_web";

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-import { BASE_CSP } from "../../apps/web/src/security-headers.ts";
+import { BASE_CSP } from "../../../apps/web/src/security-headers.ts";
 
 const caddyfile = readFileSync(new URL("./Caddyfile", import.meta.url), "utf8");
 

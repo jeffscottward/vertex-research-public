@@ -1,6 +1,6 @@
 # vertex-web-tailnet: Vertex Research web app ONLY on the VPS tailnet address.
 # 2026-10-18: first version (app origin http://vertex.localhost, Host/Origin rewrite).
-# 2026-10-21 (audit P0-1): the app is a production build (`vite preview`, infra/quantvps/run-preview.mjs)
+# 2026-10-21 (audit P0-1): the app is a production build (`vite preview`, infra/quant-vps/web/run-preview.mjs)
 # whose APP_URL/BETTER_AUTH_URL is this tailnet origin, so nothing is rewritten any more. This proxy:
 #  - serves https://<VERTEX_TAILNET_HOST>:3451 with the Tailscale certificate,
 #  - rejects any request whose Origin header is present and is not exactly that URL (defence in
@@ -12,11 +12,11 @@
 #  cf-connecting-ip and no Cloudflare is in front, so the proxy overwrites that header
 #  with the peer address; the CSP adds object-src, base-uri and form-action.
 # The fallback CSP equals BASE_CSP in apps/web/src/security-headers.ts;
-#  infra/quantvps/caddyfile.test.ts compares the two.
+#  infra/quant-vps/web/caddyfile.test.ts compares the two.
 # 2026-11-05 (public repository): the host values are server-side config, never committed.
 #  Caddy reads VERTEX_TAILNET_HOST (the MagicDNS name) and VERTEX_TAILNET_IPV4 (the VPS
 #  tailnet IPv4) from its environment when it loads this file; the container gets them
-#  with `--env-file /etc/vertex/hosts.env` (infra/quantvps/recreate-tailnet-proxies.sh
+#  with `--env-file /etc/vertex/hosts.env` (infra/quant-vps/web/recreate-tailnet-proxies.sh
 #  refuses to run without them). An unset value falls back to a name under the reserved
 #  .invalid domain, so Caddy cannot bind its listener; an empty value leaves the site
 #  without an address, so Caddy starts no listener. Either way it serves nothing and never

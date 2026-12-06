@@ -1,6 +1,6 @@
 # Vertex research screen tick (research only, no orders). Runs on QuantVPS with the Autopilot
 # operator write key file; the key stays here. ProtectHome=read-only lets the tick read the pause
-# file of the restart script (infra/quantvps/restart-when-idle.sh).
+# file of the restart script (infra/quant-vps/web/restart-when-idle.sh).
 [Unit]
 Description=Vertex research screen tick (research only)
 After=network-online.target vertex-web.service

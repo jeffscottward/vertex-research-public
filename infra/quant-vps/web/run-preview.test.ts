@@ -92,7 +92,7 @@ const fakeCheckout = (bindings: string) => {
   const base = mkdtempSync(join(tmpdir(), "vertex-run-preview-"));
   temps.push(base);
   write(
-    join(base, "infra/quantvps/run-preview.mjs"),
+    join(base, "infra/quant-vps/web/run-preview.mjs"),
     readFileSync(runner, "utf8")
   );
   write(join(base, "private/basic-app-named/.prod.vars"), bindings, 0o600);
@@ -121,7 +121,7 @@ const run = (
 ) => {
   const runner = [
     process.execPath,
-    join(base, "infra/quantvps/run-preview.mjs"),
+    join(base, "infra/quant-vps/web/run-preview.mjs"),
   ];
   const [command = "", ...args] = asRoot
     ? ["unshare", "-r", ...runner]

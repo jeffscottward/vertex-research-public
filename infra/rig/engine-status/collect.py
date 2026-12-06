@@ -4,7 +4,7 @@
 Runs on the rig as a user timer. It reads systemd *unit state only* for the trading-engine timers
 (and their services) and copies one JSON document to QuantVPS over the existing `quantvps` SSH
 alias host with a dedicated key: QuantVPS forces the only command it may run (write
-status.json; see infra/quantvps/engine-status/README.md). No logs, no command lines, no environment, no unit descriptions, no account data.
+status.json; see infra/quant-vps/web/engine-status/README.md). No logs, no command lines, no environment, no unit descriptions, no account data.
 
 Output schema `vertex-engine-status-v1`:
   {"schema": "...", "generatedAt": <unix s>, "host": "dev-rig",

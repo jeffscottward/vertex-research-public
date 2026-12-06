@@ -460,10 +460,7 @@ describe("recreate-tailnet-proxies", () => {
   });
 
   it("keeps every install script on the directory mount", () => {
-    const install = readFileSync(
-      here("../quant-vps/status/install-tailnet.sh"),
-      "utf8"
-    );
+    const install = readFileSync(here("../status/install-tailnet.sh"), "utf8");
     expect(install).toContain(dirMount);
     expect(install).not.toContain(fileMount);
     expect(install).toContain("RuntimeDirectoryPreserve=yes");

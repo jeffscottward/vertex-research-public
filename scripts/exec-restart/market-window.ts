@@ -1,6 +1,6 @@
 // Restart time window for the Vertex exec engines (docs/exec-safe-restart.md).
 // A restart may run only from 16:00 to 07:00 New York time on NYSE trading days, and all day on
-// weekends and NYSE full-day closures (infra/quantvps/nyse-calendar.txt). An early-close day keeps
+// weekends and NYSE full-day closures (infra/quant-vps/web/nyse-calendar.txt). An early-close day keeps
 // the whole 07:00-16:00 block. A calendar that is missing, malformed or does not cover the year
 // fails closed: the day counts as a trading day.
 
@@ -59,7 +59,7 @@ const parseCalendarLine = (line: string): CalendarLine => {
   return { closed: kind === "closed", date, kind: "day", year: Number(y) };
 };
 
-/** Parses infra/quantvps/nyse-calendar.txt. Any bad line fails the whole file. */
+/** Parses infra/quant-vps/web/nyse-calendar.txt. Any bad line fails the whole file. */
 export const parseNyseCalendar = (text: string): CalendarResult => {
   let years: readonly [number, number] | null = null;
   const closed = new Set<string>();

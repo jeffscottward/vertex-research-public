@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Stage the build output of a build commit on QuantVPS, next to the live one (infra/quantvps/).
+# Stage the build output of a build commit on QuantVPS, next to the live one (infra/quant-vps/web/).
 # Run it on the rig, in the build worktree, after the build (`bun run build`) and after
 # `git rev-parse HEAD > apps/web/dist/DEPLOYED_SHA` (README deploy step 1). It changes no file that
 # the running web app reads and restarts nothing: `restart-when-idle.sh --deploy <sha>` moves the
@@ -27,7 +27,7 @@
 # A stage is used only by `restart-when-idle.sh --deploy <sha>` for the same commit. A restart
 # without --deploy ignores it, and the next stage replaces it.
 #
-# Usage: infra/quantvps/stage-build.sh   (no arguments; the current directory selects the worktree)
+# Usage: infra/quant-vps/web/stage-build.sh   (no arguments; the current directory selects the worktree)
 # Exit codes: 0 staged; 2 usage; 3 refused, nothing on QuantVPS changed; 5 the copy or the check
 #   failed and the stage is incomplete; 8 the restart lock is held; 11 the lock file could not be
 #   opened or flock failed.
@@ -101,4 +101,4 @@ echo '$SHA' >STAGED_SHA.tmp && mv -f STAGED_SHA.tmp STAGED_SHA"
 marked="$(remote "$MARK" 2>&1)" ||
   refuse "the check of the copied stage failed: ${marked:-no answer}. .build-next has no marker and will not be used." 5
 
-echo "staged build $SHA in $WEB/.build-next; next: infra/quantvps/stage-runtime.sh, then infra/quantvps/restart-when-idle.sh --deploy $SHA"
+echo "staged build $SHA in $WEB/.build-next; next: infra/quant-vps/web/stage-runtime.sh, then infra/quant-vps/web/restart-when-idle.sh --deploy $SHA"

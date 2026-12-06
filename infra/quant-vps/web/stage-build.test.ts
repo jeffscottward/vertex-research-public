@@ -113,7 +113,7 @@ describe("stage-build.sh", () => {
     const t = setup();
     const result = t.run();
     expect(result.stdout).toContain(
-      `staged build ${t.sha} in ${t.web}/.build-next; next: infra/quantvps/stage-runtime.sh, then infra/quantvps/restart-when-idle.sh --deploy ${t.sha}`
+      `staged build ${t.sha} in ${t.web}/.build-next; next: infra/quant-vps/web/stage-runtime.sh, then infra/quant-vps/web/restart-when-idle.sh --deploy ${t.sha}`
     );
     expect(result.status).toBe(0);
     expect(result.syntax).toEqual([]);

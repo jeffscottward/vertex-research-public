@@ -152,7 +152,7 @@ describe("runtime sources", () => {
       "packages/api/scripts/openapi.ts",
       "scripts/ci/json-data.ts",
       "packages/api/README.md",
-      "infra/quantvps/engine-status/vertex-engine-status-write",
+      "infra/quant-vps/web/engine-status/vertex-engine-status-write",
     ])
       expect([path, isRuntimeSource(path)]).toEqual([path, false]);
   });
@@ -160,7 +160,7 @@ describe("runtime sources", () => {
   it("covers executable files whatever their name", () => {
     expect(
       isRuntimeSource(
-        "infra/quantvps/engine-status/vertex-engine-status-write",
+        "infra/quant-vps/web/engine-status/vertex-engine-status-write",
         true
       )
     ).toBe(true);

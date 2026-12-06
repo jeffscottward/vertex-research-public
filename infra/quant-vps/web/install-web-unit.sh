@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Installs the committed vertex-web.service on QuantVPS (roadmap P0-2). Run on the rig from a
 # checkout of the commit to install:
-#   infra/quantvps/install-web-unit.sh --check           read-only: prerequisites and the unit diff
-#   infra/quantvps/install-web-unit.sh                   back up the installed unit, install, daemon-reload
-#   infra/quantvps/install-web-unit.sh --rollback <TS>   restore the unit saved as unit-backup-<TS>
+#   infra/quant-vps/web/install-web-unit.sh --check           read-only: prerequisites and the unit diff
+#   infra/quant-vps/web/install-web-unit.sh                   back up the installed unit, install, daemon-reload
+#   infra/quant-vps/web/install-web-unit.sh --rollback <TS>   restore the unit saved as unit-backup-<TS>
 #
 # It never starts, stops or restarts a unit: the restart goes through restart-when-idle.sh. It
 # changes nothing when a prerequisite fails (exit 3). Prerequisites on the host:
@@ -56,7 +56,7 @@ if [ "$mode" = rollback ]; then
   [ -f "$saved" ] && [ ! -L "$saved" ] || { echo "no saved unit $saved"; exit 3; }
   install -m 0644 "$saved" "$unit" || exit 4
   "${systemctl_cmd[@]}" daemon-reload || exit 4
-  echo "restored the unit of unit-backup-$ts; not restarted: run infra/quantvps/restart-when-idle.sh"
+  echo "restored the unit of unit-backup-$ts; not restarted: run infra/quant-vps/web/restart-when-idle.sh"
   exit 0
 fi
 
@@ -85,7 +85,7 @@ owned "$app/apps/web/.wrangler/state" "$web_owner" '7[0-7][0-7]' || problem "$ap
 for dir in apps/web/dist apps/web/dist/server; do
   owned "$app/$dir" "$root_owner" '7[05][05]' || problem "$app/$dir must be a directory owned by $root_owner and not writable by others"
 done
-for file in apps/web/dist/server/wrangler.json infra/quantvps/run-preview.mjs; do
+for file in apps/web/dist/server/wrangler.json infra/quant-vps/web/run-preview.mjs; do
   owned "$app/$file" "$root_owner" '6[04][04]' || problem "$app/$file must be a file owned by $root_owner and not writable by others"
 done
 [ ! -e "$unit.d" ] || problem "$unit.d exists; a drop-in would change the installed unit"
@@ -111,7 +111,7 @@ install -d -m 0700 "$backup" || exit 4
 if [ -f "$unit" ]; then cp -p "$unit" "$backup/vertex-web.service" || exit 4; fi
 install -m 0644 "$src/vertex-web.service" "$unit" || exit 4
 "${systemctl_cmd[@]}" daemon-reload || exit 4
-echo "installed the committed unit (backup: unit-backup-$ts); not restarted: run infra/quantvps/restart-when-idle.sh"
+echo "installed the committed unit (backup: unit-backup-$ts); not restarted: run infra/quant-vps/web/restart-when-idle.sh"
 REMOTE
 }
 
@@ -131,7 +131,7 @@ if [ "${VERTEX_WEB_UNIT_ALLOW_DIRTY:-}" = 1 ]; then
 fi
 if [ "$mode" != rollback ] && [ "${VERTEX_WEB_UNIT_ALLOW_DIRTY:-}" != 1 ] &&
   ! git -C "$here" diff --quiet HEAD -- vertex-web.service; then
-  echo "NOT INSTALLED: infra/quantvps/vertex-web.service differs from HEAD; commit it first" >&2
+  echo "NOT INSTALLED: infra/quant-vps/web/vertex-web.service differs from HEAD; commit it first" >&2
   exit 3
 fi
 read -r -a ssh_cmd <<<"${VERTEX_WEB_UNIT_SSH:-ssh -o BatchMode=yes -o ConnectTimeout=15 quantvps}"

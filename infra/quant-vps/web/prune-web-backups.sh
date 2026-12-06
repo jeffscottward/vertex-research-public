@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Retention rule for the web build backups of the QuantVPS web app (`vertex-web.service`).
 # Run it on the rig. It reaches QuantVPS through the `quantvps` SSH alias, as
-# infra/quantvps/restart-when-idle.sh does. It restarts nothing and changes no unit.
+# infra/quant-vps/web/restart-when-idle.sh does. It restarts nothing and changes no unit.
 #
 # Three build pair families live in apps/web on QuantVPS:
 #  - `bak`: `dist.bak-<TS>` with `.wrangler.bak-<TS>` (build swap on deploy; keep newest KEEP=10).
@@ -47,7 +47,7 @@
 #   <UTC time> finish <TS> none <bak|failed|undeployed>
 #   <UTC time> run renamed=<n> keep=<KEEP> keep_failed=<KEEP_FAILED> keep_undeployed=<KEEP_UNDEPLOYED> rc=<0|1>
 #
-# Usage: infra/quantvps/prune-web-backups.sh [--dry-run | --apply]
+# Usage: infra/quant-vps/web/prune-web-backups.sh [--dry-run | --apply]
 #   (no flag)  preview: print the plan; change nothing. `--dry-run` means the same.
 #   --apply    rename and delete up to LIMIT pairs of the plan.
 # Exit codes: 0 preview printed, or the run did its work (the last line says when more pairs

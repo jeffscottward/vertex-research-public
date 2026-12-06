@@ -1152,7 +1152,7 @@ describe("runMigrationCheckCli", () => {
     );
     expect(drift.code).toBe(EXIT_WEB_ROLE_DRIFT);
     expect(drift.lines).toEqual([
-      "vertex_web privileges differ from vertex_research on 1 table(s); run infra/quantvps/web-db-role.sql as postgres:",
+      "vertex_web privileges differ from vertex_research on 1 table(s); run infra/quant-vps/web/web-db-role.sql as postgres:",
       "  - t1: missing INSERT; extra DELETE",
     ]);
   });
@@ -1190,7 +1190,7 @@ describe("runMigrationCheckCli", () => {
       },
     });
     expect(lines).toEqual([
-      "vertex_web privileges differ from vertex_research on 5 table(s); run infra/quantvps/web-db-role.sql as postgres:",
+      "vertex_web privileges differ from vertex_research on 5 table(s); run infra/quant-vps/web/web-db-role.sql as postgres:",
       "  - a: extra UPDATE",
       "  - b: extra UPDATE",
       "  - c: extra UPDATE",
@@ -1233,7 +1233,7 @@ describe("runMigrationCheckCli", () => {
     expect(lines).toEqual([
       "1 build migration(s) not applied on prod:",
       "  - 0000_t: missing table t1",
-      "vertex_web privileges differ from vertex_research on 1 table(s); run infra/quantvps/web-db-role.sql as postgres:",
+      "vertex_web privileges differ from vertex_research on 1 table(s); run infra/quant-vps/web/web-db-role.sql as postgres:",
       "  - t0: extra SELECT",
     ]);
   });

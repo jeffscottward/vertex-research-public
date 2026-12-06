@@ -1171,8 +1171,8 @@ research machine and never on the trading server.
 
 ## Deploy
 
-1. Merge, then deploy the app as in `infra/quantvps/README.md` (build on the rig, rsync `dist`,
-   `infra/quantvps/restart-when-idle.sh`). Do not run `db:migrate` against the QuantVPS database (its
+1. Merge, then deploy the app as in `infra/quant-vps/web/README.md` (build on the rig, rsync `dist`,
+   `infra/quant-vps/web/restart-when-idle.sh`). Do not run `db:migrate` against the QuantVPS database (its
    Drizzle ledger is incomplete): apply `packages/db/migrations/0052_flow_pipeline.sql` alone with
    `psql -v ON_ERROR_STOP=1 --single-transaction` in the `vertex-postgres` container, then check
    that the six `flow_*` tables exist and `vertex_research` has SELECT, INSERT, UPDATE and DELETE.
@@ -1236,7 +1236,7 @@ The order is that of the plan, section 9
 5. Apply `packages/db/migrations/0083_flow_capture_streamed.sql` alone with
    `psql -v ON_ERROR_STOP=1 --single-transaction` in the `vertex-postgres` container. It widens the
    check constraint on `flow_large_trades.capture` to accept `streamed`.
-6. Deploy the app through `infra/quantvps/restart-when-idle.sh`.
+6. Deploy the app through `infra/quant-vps/web/restart-when-idle.sh`.
 7. Live check the same evening: `/health` of the service, one collector run, the stored rows, and
    the tape of one window against `/ticks`. The next regular session repeats the comparison and
    checks the futures state, the agreement line and the coverage sentence on `/flow`.
@@ -1253,7 +1253,7 @@ The order is that of the plan, section 9
    `psql -v ON_ERROR_STOP=1 --single-transaction` in the `vertex-postgres` container. It needs 0081.
 2. Check that the descriptions of `futures_deep_trades` and `flow_control_state` name the streamed
    tape and no longer hold `sampled_tape`. A row with an operator mark keeps its text.
-3. Deploy the app (`infra/quantvps/restart-when-idle.sh`) for the new MCP tool descriptions.
+3. Deploy the app (`infra/quant-vps/web/restart-when-idle.sh`) for the new MCP tool descriptions.
 4. Rollback: deploy the previous app. The 0084 texts stay correct while the app has the streamed tape
    (migration 0083). Run the down script only when the app goes back to before the streamed tape: it
    restores the 0081 texts only while both rows still have the 0084 text and no operator mark.
@@ -1270,7 +1270,7 @@ Deploy after 16:00 ET or before 08:30 ET (owner rule 2026-11-16). The tick scrip
 3. Check that `flow_market_premium` and `flow_market_premium_sessions` exist, that `vertex_research`
    has SELECT, INSERT, UPDATE and DELETE on the first and SELECT, INSERT and UPDATE on the second,
    and that `flow_samples_check` lists `market_premium`.
-4. Deploy the app with `infra/quantvps/restart-when-idle.sh`.
+4. Deploy the app with `infra/quant-vps/web/restart-when-idle.sh`.
 5. Start the timer: `systemctl start vertex-flow.timer`. The gap fill then stores the past year at
    one session per run (about 5 hours); `select status, count(*) from flow_market_premium_sessions
    group by 1` shows the progress.
@@ -1306,7 +1306,7 @@ locks no existing table. The tick script and `vertex-history` do not change.
    ROLLBACK;
    ```
 
-3. Deploy the app with `infra/quantvps/restart-when-idle.sh`. It restarts `vertex-web` only.
+3. Deploy the app with `infra/quant-vps/web/restart-when-idle.sh`. It restarts `vertex-web` only.
 4. Page check with headless Chrome and the viewer account: `/flow` shows the Tape speed panel.
    In a closed market the window ends at the last session, and the panel shows that session
    shaded as "Collected, but no per-second counts".
@@ -1360,7 +1360,7 @@ and locks no existing table. The tick script and `vertex-history` do not change.
    ROLLBACK;
    ```
 
-3. Deploy the app with `infra/quantvps/restart-when-idle.sh`. It restarts `vertex-web` only.
+3. Deploy the app with `infra/quant-vps/web/restart-when-idle.sh`. It restarts `vertex-web` only.
 4. Checks with a live tape (after the first collector runs of a session):
    - The journal: `journalctl -u vertex-flow.service -n 60 --no-pager`. ES and NQ tape messages
      hold `history check N of M s match` in their turns, and never `tape gap not stored`,
@@ -1400,7 +1400,7 @@ locks no existing table.
    ROLLBACK;
    ```
 
-3. Deploy `vertex-web` with `infra/quantvps/restart-when-idle.sh`. The collector immediately
+3. Deploy `vertex-web` with `infra/quant-vps/web/restart-when-idle.sh`. The collector immediately
    records 1-minute `sampled` L2 snapshots even before `vertex-history` upgrades.
 4. Upgrade `vertex-history` to 1.7.0 under `/opt/vertex-history` (backup first, run
    `test_vertex_history.py`, copy `vertex_history.py`, restart `vertex-history` off-hours,
@@ -1415,7 +1415,7 @@ locks no existing table.
 No PostgreSQL migration is required. Deploy off-hours (after 16:00 ET or before 08:30 ET, owner
 rule 2026-11-16):
 
-1. Deploy `vertex-web` via `infra/quantvps/restart-when-idle.sh`. Until `vertex-history` upgrades
+1. Deploy `vertex-web` via `infra/quant-vps/web/restart-when-idle.sh`. Until `vertex-history` upgrades
    to `1.8.0`, `/flow` Live DOM gracefully shows the latest recorded `flow_book_snapshots` +
    `flow_large_trades` fallback and retries every 5 s.
 2. Upgrade `vertex-history` to `1.8.0` under `/opt/vertex-history` (backup first, run
@@ -1471,7 +1471,7 @@ so they add zero IBKR requests, zero GEX fetches, and zero net-drift fetches.
      `db:migrate`).
   3. Run a rolled-back write probe as `vertex_research` inserting an `IWM` row into
      `flow_option_prints` and `flow_samples` (`source = 'options'`).
-  4. Deploy `vertex-web` at the exact merged commit SHA via `infra/quantvps/restart-when-idle.sh`.
+  4. Deploy `vertex-web` at the exact merged commit SHA via `infra/quant-vps/web/restart-when-idle.sh`.
   5. Run one QuantVPS dry-run tick, resume `vertex-flow.timer`, and run the live Postgres, `/flow`
      dark-mode screenshot, and MCP checks.
 - **Rollback:** Pause `vertex-flow.timer`, deploy the previous `vertex-web` SHA, and resume the

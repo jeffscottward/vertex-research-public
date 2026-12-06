@@ -266,7 +266,7 @@ describe("Vite application plugin contract", () => {
     };
     // A `pkg#task` entry replaces the generic task, so it must repeat it: the
     // same config plus the SHA key. The outputs must keep the Worker deploy
-    // config vinext writes (infra/quantvps/README.md copies
+    // config vinext writes (infra/quant-vps/web/README.md copies
     // .wrangler/deploy/config.json).
     const generic = turbo.tasks["build"];
     expect(turbo.tasks["@darkfactory/web#build"]).toEqual({

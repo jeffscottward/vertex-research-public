@@ -15,7 +15,7 @@ WorkingDirectory=/opt/vertex-web/app/private/basic-app-named
 # Root (the "+" prefix) creates the bindings copy that the runner writes into the build output at
 # each start; the build output itself stays root-owned and read-only to the service user.
 ExecStartPre=+/usr/bin/install -o vertex-web -g vertex-web -m 0600 /dev/null /opt/vertex-web/app/apps/web/dist/server/.dev.vars
-ExecStart=/opt/vertex-web/bin/node /opt/vertex-web/app/infra/quantvps/run-preview.mjs
+ExecStart=/opt/vertex-web/bin/node /opt/vertex-web/app/infra/quant-vps/web/run-preview.mjs
 Restart=on-failure
 RestartSec=10s
 # Type=simple: this limits only the ExecStartPre step; the runner's own database wait is 120 s.

@@ -12,7 +12,7 @@ import {
 
 const REAL = readFileSync(
   fileURLToPath(
-    new URL("../../infra/quantvps/nyse-calendar.txt", import.meta.url)
+    new URL("../../infra/quant-vps/web/nyse-calendar.txt", import.meta.url)
   ),
   "utf8"
 );

@@ -18,7 +18,7 @@ export VERTEX_NAUTILUS_PYTHON="__NAUTILUS_VENV__/bin/python" # venv with the Nau
 # export VERTEX_WORKER_IDLE_MAX_MS=3000
 # export VERTEX_WORKER_REQUEST_BUDGET=550       # 1..580
 # export VERTEX_WORKER_QUIET_PAUSE_MS=65000     # at least 61000; 65000 or more with its own key
-# Web restarts pause the worker through this file (infra/quantvps/restart-when-idle.sh):
+# Web restarts pause the worker through this file (infra/quant-vps/web/restart-when-idle.sh):
 # export VERTEX_WORKER_PAUSE_FILE="$HOME/.local/state/vertex-nautilus-worker.pause"
 # Optional alert route (a loopback chat endpoint that takes {channel, text}); set both to "" for none.
 export VERTEX_ALERT_POST_URL="__ALERT_POST_URL__"  # for example http://127.0.0.1:47821/post

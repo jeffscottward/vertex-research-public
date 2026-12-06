@@ -235,7 +235,7 @@ export const areUiFlagClientOverridesAllowed = (
  * True only when VERTEX_UI_LAB=on and APP_ENV is explicitly development or test.
  * Production, an unset APP_ENV and any other value keep /lab closed (404).
  * The QuantVPS production serve runs with APP_ENV=development, so
- * infra/quantvps/run-preview.mjs refuses any VERTEX_UI_LAB binding itself.
+ * infra/quant-vps/web/run-preview.mjs refuses any VERTEX_UI_LAB binding itself.
  */
 export const isUiLabEnabled = (
   source: Readonly<Record<string, string | undefined>>
@@ -540,7 +540,7 @@ const databaseSelfHostedEndpointSchema = z.preprocess(
     .optional()
 );
 
-// Self-hosted web origin; only infra/quantvps/run-preview.mjs writes this binding.
+// Self-hosted web origin; only infra/quant-vps/web/run-preview.mjs writes this binding.
 const selfHostedOriginSchema = z.preprocess(
   emptyStringToUndefined,
   z

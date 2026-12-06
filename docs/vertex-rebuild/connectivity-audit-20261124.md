@@ -23,7 +23,7 @@ All fixes are research/diagnostics/alerting only: no secrets are printed or auto
 | Flow collector & tick runner | `packages/api/src/server/flow-collect.ts`, `scripts/flow/tick.ts` | `flow.collect` recorded `status: "unavailable"` in `flow_samples` and returned HTTP `200`; `scripts/flow/tick.ts` printed run lines and always exited `0`, so systemd/`unitheal` never fired and no ntfy/Discord alert was sent. | **Fixed in PR** — `scripts/flow/tick.ts` now detects unavailable runs, logs auth failures to `stderr`, invokes `connectivity.checkAlerts` (ntfy + `#omp-alerts` fallback), and exits `1` if an auth failure could not be delivered to any alert channel. |
 | Flow Market Premium collector | `packages/api/src/server/flow-market-premium-collect.ts` | Only skips on `"rate_limited"` or `"reserved"`; with `"auth_failed"` now distinct, `401`/`403` records `unavailable` instead of silent skip. | **Verified healthy** (protected by Brick 1 change). |
 | Rig market context collector | `infra/rig/engine-status/market_context.py` | Reads local `gex.json`/`macro.json`/`news.json`, pushes explicit section error categories (`state_file_missing`, `state_file_unreadable`, `state_file_invalid`), and exits `1` on any unreadable section. | **Verified healthy**. |
-| Production `QUANTDATA_API_KEY` secret | QuantVPS runtime env (external to repo) | Active `HTTP 401` on QuantVPS requires rotating `QUANTDATA_API_KEY` and restarting `vertex-web.service` via `infra/quantvps/restart-when-idle.sh`. | **Needs owner credential/config gate** (never auto-rotated). |
+| Production `QUANTDATA_API_KEY` secret | QuantVPS runtime env (external to repo) | Active `HTTP 401` on QuantVPS requires rotating `QUANTDATA_API_KEY` and restarting `vertex-web.service` via `infra/quant-vps/web/restart-when-idle.sh`. | **Needs owner credential/config gate** (never auto-rotated). |
 
 ### 2. OpenBB & Price Freshness Layer
 
@@ -63,6 +63,6 @@ All fixes are research/diagnostics/alerting only: no secrets are printed or auto
 
 ## Summary of Follow-Up Owner Gates
 
-1. **Rotate `QUANTDATA_API_KEY`** on QuantVPS (resolves active `QuantData orderFlow: HTTP 401`) and restart `vertex-web.service` via `infra/quantvps/restart-when-idle.sh` outside market hours.
+1. **Rotate `QUANTDATA_API_KEY`** on QuantVPS (resolves active `QuantData orderFlow: HTTP 401`) and restart `vertex-web.service` via `infra/quant-vps/web/restart-when-idle.sh` outside market hours.
 2. **Verify alert environment on QuantVPS**: confirm `VERTEX_PRICE_ALERTS_NTFY_ORIGIN`/`TOPIC` on `vertex-web` or `VERTEX_ALERT_POST_URL` + `VERTEX_ALERT_CHANNEL` on `vertex-flow.service` so `connectivity.checkAlerts` delivers immediately to ntfy / `#omp-alerts`.
 3. **Optional follow-up for `golive-live-quotes.ts`**: if bridge quote failures should surface explicitly on go-live drafts, open a dedicated owner-reviewed PR (touches an owner-decision `go-live` path).

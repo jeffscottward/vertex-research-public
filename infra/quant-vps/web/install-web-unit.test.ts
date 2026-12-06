@@ -63,7 +63,7 @@ const fakeHost = (options: HostOptions = {}): FakeHost => {
   executable(join(root, "opt/vertex-web/bin/node"), 'echo "v24.0.0"');
   chmodSync(join(root, "opt/vertex-web"), 0o755);
   file(join(app, "apps/web/dist/server/wrangler.json"), "{}", 0o644);
-  file(join(app, "infra/quantvps/run-preview.mjs"), "", 0o644);
+  file(join(app, "infra/quant-vps/web/run-preview.mjs"), "", 0o644);
   mkdirSync(join(app, "apps/web/.wrangler/state"), { recursive: true });
   chmodSync(join(app, "apps/web/.wrangler/state"), 0o700);
   file(join(app, "private/basic-app-named/.prod.vars"), "APP_ENV=x\n", 0o600);
@@ -140,7 +140,7 @@ describe("install-web-unit.sh", () => {
       "systemd-analyze verify\nsystemctl daemon-reload\n"
     );
     expect(result.output).toContain(
-      "not restarted: run infra/quantvps/restart-when-idle.sh"
+      "not restarted: run infra/quant-vps/web/restart-when-idle.sh"
     );
     const backups = readdirSync(join(host.root, "var/lib/vertex-web"));
     expect(backups).toHaveLength(1);

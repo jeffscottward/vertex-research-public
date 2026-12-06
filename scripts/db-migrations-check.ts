@@ -1,4 +1,4 @@
-// QuantVPS deploy migration guard checker; invoked by infra/quantvps/restart-when-idle.sh.
+// QuantVPS deploy migration guard checker; invoked by infra/quant-vps/web/restart-when-idle.sh.
 // See scripts/migrations/check-applied.ts.
 import { readFileSync } from "node:fs";
 

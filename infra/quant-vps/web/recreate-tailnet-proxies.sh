@@ -21,7 +21,7 @@
 # reads VERTEX_TAILNET_HOST and VERTEX_TAILNET_IPV4 from the host-local /etc/vertex/hosts.env (not in git);
 # the script refuses to run when either value is missing or malformed.
 # Proxy file (2026-11-15): this script is the only writer of the installed vertex-web-tailnet Caddyfile.
-#   /opt/vertex-web-tailnet/caddy/Caddyfile   copy of the committed infra/quantvps/Caddyfile; the directory
+#   /opt/vertex-web-tailnet/caddy/Caddyfile   copy of the committed infra/quant-vps/web/Caddyfile; the directory
 #                                             is mounted read-only at /etc/caddy and holds nothing else, so a
 #                                             replaced file is visible in the container
 #   /opt/vertex-web-tailnet/staging/          the new copy while it is checked; removed when the script ends
@@ -34,7 +34,7 @@
 # It never touches tailscaled itself, vertex-web, Nautilus, the IB gateway, the exec node, the recovery
 # bridge or any trading container.
 #
-# Usage: infra/quantvps/recreate-tailnet-proxies.sh [--caddyfile-only] [--dry-run]
+# Usage: infra/quant-vps/web/recreate-tailnet-proxies.sh [--caddyfile-only] [--dry-run]
 #   --caddyfile-only  install the committed Caddyfile and reload vertex-web-tailnet; recreate nothing.
 #   --dry-run         print the remote program only; change nothing.
 # Exit codes: 0 done (full mode: the inodes match); 2 usage error; 3 a precondition failed (nothing changed);

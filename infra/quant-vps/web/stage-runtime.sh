@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Stage the runtime tree of a build commit on QuantVPS, next to the live one (infra/quantvps/).
+# Stage the runtime tree of a build commit on QuantVPS, next to the live one (infra/quant-vps/web/).
 # Run it on the rig, in the build worktree, after `pnpm install --frozen-lockfile` and the build
 # stage (stage-build.sh). It changes no live file and restarts nothing: `restart-when-idle.sh` moves the
 # staged tree into place at the restart (see its "Runtime tree" header section).
@@ -31,7 +31,7 @@
 # RUNTIME_SHA. Server-side state (private/, and in apps/web: dist, .wrangler, their backups,
 # .build-next, DEPLOYED_SHA, .next, .vinext) is in no unit and stays in place.
 #
-# Usage: infra/quantvps/stage-runtime.sh   (no arguments; the current directory selects the worktree)
+# Usage: infra/quant-vps/web/stage-runtime.sh   (no arguments; the current directory selects the worktree)
 # Exit codes: 0 staged; 2 usage; 3 refused, nothing on QuantVPS changed; 4 program check failed;
 #   5 the earlier stage was removed and the new copy failed;
 #   8 the restart lock is held; 11 the lock file could not be opened or flock failed.
@@ -122,14 +122,14 @@ for d in .runtime-bak-* .runtime-failed-*; do
 echo \"free \$(df -Pk . | awk 'NR == 2 { print \$4 }')\""
 space="$(remote "$SPACE" 2>&1)" || {
   case "$space" in
-    incomplete\ *) refuse "an earlier runtime swap did not finish (${space#incomplete } has no COMPLETE file). Repair it first: infra/quantvps/README.md, \"Repair an unfinished runtime swap\"." ;;
+    incomplete\ *) refuse "an earlier runtime swap did not finish (${space#incomplete } has no COMPLETE file). Repair it first: infra/quant-vps/web/README.md, \"Repair an unfinished runtime swap\"." ;;
     *) refuse "cannot check $CHECKOUT on QuantVPS: ${space:-no answer}" ;;
   esac
 }
 free_kb="$(sed -n 's/^free //p' <<<"$space" | head -n 1)"
 [[ "$free_kb" =~ ^[0-9]+$ ]] || refuse "no free-space answer from QuantVPS: ${space:-none}"
 [ "$free_kb" -ge "$MIN_FREE_KB" ] ||
-  refuse "only $((free_kb / 1024)) MiB free on QuantVPS (minimum $((MIN_FREE_KB / 1024)) MiB). Run infra/quantvps/prune-web-backups.sh --apply for old dist.bak-*, dist.failed-*, and dist.undeployed-* build backups and infra/quantvps/prune-runtime-backups.sh --apply for old .runtime-bak-* and .runtime-failed-* runtime backups; backups that these scripts keep need an owner decision before removal."
+  refuse "only $((free_kb / 1024)) MiB free on QuantVPS (minimum $((MIN_FREE_KB / 1024)) MiB). Run infra/quant-vps/web/prune-web-backups.sh --apply for old dist.bak-*, dist.failed-*, and dist.undeployed-* build backups and infra/quant-vps/web/prune-runtime-backups.sh --apply for old .runtime-bak-* and .runtime-failed-* runtime backups; backups that these scripts keep need an owner decision before removal."
 
 # From here the earlier stage is gone. It loses its completeness marker first, then it is removed.
 PREPARE=": prepare; cd '$CHECKOUT' && rm -f .runtime-next/RUNTIME_SHA && rm -rf .runtime-next && mkdir .runtime-next"
@@ -166,4 +166,4 @@ timeout 300 rsync -rlpgoD "${OWNERSHIP[@]}" "$WORK/PATHS" "$TARGET/.runtime-next
   refuse "could not write PATHS and RUNTIME_SHA; .runtime-next is incomplete and will not be used" 5
 
 echo "program check: $(paste -sd ',' <<<"$smoke" | sed 's/,/, /g')"
-echo "staged runtime $SHA in $CHECKOUT/.runtime-next ($(wc -l <"$WORK/PATHS" | tr -d ' ') swap units); next: infra/quantvps/restart-when-idle.sh --deploy $SHA"
+echo "staged runtime $SHA in $CHECKOUT/.runtime-next ($(wc -l <"$WORK/PATHS" | tr -d ' ') swap units); next: infra/quant-vps/web/restart-when-idle.sh --deploy $SHA"

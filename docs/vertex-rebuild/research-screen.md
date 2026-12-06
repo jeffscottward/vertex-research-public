@@ -44,14 +44,14 @@ journalctl -u vertex-research-screen.service --since "1 hour ago"
 
 The service prints one JSON line per tick. Exit code 0: done, nothing due, paused for a deploy, or the 28-minute wall limit. Exit code 1: the web app answered with an error. Exit code 2: no answer within 200 seconds.
 
-A deploy does not need a stop of the timer: while the pause file of `infra/quantvps/restart-when-idle.sh` exists, the tick script makes no call, and the next timer run continues an open run.
+A deploy does not need a stop of the timer: while the pause file of `infra/quant-vps/web/restart-when-idle.sh` exists, the tick script makes no call, and the next timer run continues an open run.
 
 ## Install and rollback
 
 Install, after the web build with the feature is live and the migration is applied:
 
 1. Apply the migration file of the research screen (the file in `packages/db/migrations/` whose name ends in `research_screen.sql`) by hand with `psql -v ON_ERROR_STOP=1 --single-transaction`, as the [go-live draft queue runbook](golive-draft-queue.md) describes for its migration. Check that the 5 tables exist and that the role `vertex_research` has SELECT, INSERT and UPDATE on each.
-2. Deploy the web build through `infra/quantvps/restart-when-idle.sh` ([QuantVPS web app](../../infra/quantvps/README.md)).
+2. Deploy the web build through `infra/quant-vps/web/restart-when-idle.sh` ([QuantVPS web app](../../infra/quant-vps/web/README.md)).
 3. From a clean checkout of the deployed commit on the rig: `infra/research-screen/quantvps/install.sh`. It needs `/opt/vertex-autopilot/bin/node` and `/etc/vertex-autopilot/autopilot.env` on QuantVPS.
 
 The first tick claims the newest due slot. In that first run every report reads its IBKR bars.

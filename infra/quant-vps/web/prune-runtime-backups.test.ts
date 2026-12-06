@@ -534,7 +534,7 @@ describe("--apply", { timeout: 30_000 }, () => {
       const result = run(["--apply"]);
       expect(result.status).toBe(3);
       expect(result.last).toBe(
-        `NOT PRUNED: an unfinished runtime swap: ${name} has neither COMPLETE nor UNDONE; repair it first (infra/quantvps/README.md, "Repair an unfinished runtime swap"); nothing changed`
+        `NOT PRUNED: an unfinished runtime swap: ${name} has neither COMPLETE nor UNDONE; repair it first (infra/quant-vps/web/README.md, "Repair an unfinished runtime swap"); nothing changed`
       );
       expect(names()).toEqual(before);
       expect(existsSync(join(dir, "lock"))).toBe(false);
@@ -782,7 +782,7 @@ describe("--apply", { timeout: 30_000 }, () => {
     }
     const cwdDir = join(root(), `.runtime-failed-${stamp(0)}`);
     const fdFile = join(root(), `.runtime-failed-${stamp(1)}`, "package.json");
-    const cmdArg = `file://${join(root(), `.runtime-failed-${stamp(2)}`, "infra", "quantvps", "run-preview.mjs")}`;
+    const cmdArg = `file://${join(root(), `.runtime-failed-${stamp(2)}`, "infra", "quant-vps", "web", "run-preview.mjs")}`;
     const mapFile = join(root(), `.runtime-failed-${stamp(3)}`, "mapped.bin");
     writeFileSync(mapFile, "x".repeat(4096));
 
@@ -859,7 +859,7 @@ describe("--apply", { timeout: 30_000 }, () => {
     // Verify systemd WorkingDirectory + quoted/relative ExecStart references via mock systemctl.
     mkdirSync(join(dir, "sysbin"), { recursive: true });
     const svcTarget = join(root(), `.runtime-failed-${stamp(0)}`);
-    const relTarget = `.runtime-failed-${stamp(1)}/infra/quantvps/run-preview.mjs`;
+    const relTarget = `.runtime-failed-${stamp(1)}/infra/quant-vps/web/run-preview.mjs`;
     writeFileSync(
       join(dir, "sysbin", "systemctl"),
       `#!/usr/bin/env bash\necho "${svcTarget}"\necho '{ path=/usr/bin/node ; argv[]=/usr/bin/node "${relTarget}" ; }'\n`

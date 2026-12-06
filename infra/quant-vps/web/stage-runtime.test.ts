@@ -100,7 +100,7 @@ const setup = () => {
   put(repo, "apps/web/src/proxy.ts", "export {};");
   put(repo, "apps/operator/package.json", "{}");
   put(repo, "packages/ui/package.json", "{}");
-  put(repo, "infra/quantvps/run-preview.mjs", "// runner");
+  put(repo, "infra/quant-vps/web/run-preview.mjs", "// runner");
   put(repo, "my notes.md", "a name with a space");
   put(repo, "café.md", "a name that git would quote");
   git("add", "-A");
@@ -193,7 +193,7 @@ describe("stage-runtime.sh", () => {
     expect(result.stdout).toContain(`staged runtime ${sha} in `);
     // The next step is a deploy restart: a restart without --deploy would ignore the build stage.
     expect(result.stdout).toContain(
-      `next: infra/quantvps/restart-when-idle.sh --deploy ${sha}`
+      `next: infra/quant-vps/web/restart-when-idle.sh --deploy ${sha}`
     );
     expect(result.stdout).toContain("program check: vite/8.3.5");
     const stage = join(checkout, ".runtime-next");
@@ -218,7 +218,7 @@ describe("stage-runtime.sh", () => {
     ]);
     expect(read("apps/web/package.json")).toBe('{"name":"web"}');
     expect(read("apps/web/src/proxy.ts")).toBe("export {};");
-    expect(read("infra/quantvps/run-preview.mjs")).toBe("// runner");
+    expect(read("infra/quant-vps/web/run-preview.mjs")).toBe("// runner");
     expect(read("node_modules/.modules.yaml")).toContain("layoutVersion");
     // The package link resolves inside the staged tree.
     expect(read("apps/web/node_modules/a/index.js")).toBe("a");

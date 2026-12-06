@@ -1,5 +1,5 @@
 # NYSE full-day holidays and early closes (New York time).
-# Read by infra/quantvps/restart-when-idle.sh for the QuantVPS web deploy market hours guard.
+# Read by infra/quant-vps/web/restart-when-idle.sh for the QuantVPS web deploy market hours guard.
 #
 # Sources:
 #   - https://www.nyse.com/markets/hours-calendars (2026-2028 schedule, checked 2026-11-08)

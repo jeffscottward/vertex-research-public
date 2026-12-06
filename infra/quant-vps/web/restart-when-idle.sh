@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The only restart route for the QuantVPS web app (`vertex-web.service`, infra/quantvps/).
+# The only restart route for the QuantVPS web app (`vertex-web.service`, infra/quant-vps/web/).
 # Run it on the rig. It reaches QuantVPS through the `quantvps` SSH alias and restarts ONLY
 # `vertex-web`. It never starts, stops or restarts Nautilus, the IB gateway, the exec node, the
 # recovery bridge, Docker or any container.
@@ -95,7 +95,7 @@
 # Market hours guard (owner rule 2026-11-16): a real run refuses (exit 14) on NYSE trading days from
 # 08:30 to 16:00 New York time (08:30 to the early close, 13:00, on NYSE early-close days), before
 # the lock, before each idle poll and after the idle wait. Full-day NYSE holidays in
-# infra/quantvps/nyse-calendar.txt count as closed; a time that cannot be read, or a missing,
+# infra/quant-vps/web/nyse-calendar.txt count as closed; a time that cannot be read, or a missing,
 # malformed or out-of-range calendar during weekday 08:30-16:00, counts as market hours.
 # --allow-market-hours <reason> skips the guard with one #omp-alerts notice. --dry-run prints the
 # decision and never refuses.
@@ -114,7 +114,7 @@
 # and the broken parse can discard the whole idle-wait loop: the script then goes on to the restart,
 # or ends with exit 0 without a restart.
 #
-# Usage: infra/quantvps/restart-when-idle.sh [--dry-run] [--deploy <sha>] [--backup <TS>]
+# Usage: infra/quant-vps/web/restart-when-idle.sh [--dry-run] [--deploy <sha>] [--backup <TS>]
 #          [--allow-older <reason>] [--allow-stale-runtime <reason>] [--allow-market-hours <reason>]
 #          [--allow-unapplied-migrations <reason>]
 #   --deploy   swap the staged build of this commit (7 to 40 hex digits) in with the restart. An old
@@ -156,7 +156,7 @@
 #   VERTEX_RESTART_POLL, VERTEX_RESTART_QUIET, VERTEX_RESTART_GIVE_UP_AFTER,
 #   VERTEX_RESTART_HEALTH_TIMEOUT (wall-clock seconds), VERTEX_WORKER_PAUSE_FILE (worker pause
 #   file), VERTEX_DEPLOY_NY_TIME (the New York time for the market hours guard; a set hook is
-#   printed), VERTEX_DEPLOY_NYSE_CALENDAR (replaces infra/quantvps/nyse-calendar.txt; a set hook is
+#   printed), VERTEX_DEPLOY_NYSE_CALENDAR (replaces infra/quant-vps/web/nyse-calendar.txt; a set hook is
 #   printed), VERTEX_RESTART_BASH_VERSION (the bash version the guard checks, <major>.<minor>, default
 #   from BASH_VERSINFO; the tests set it, CI has bash 5.2), VERTEX_DEPLOY_GIT_DIR (checkout for the
 #   ancestry and migration checks, default this repository), VERTEX_MIGRATIONS_CHECKER (replaces
@@ -451,9 +451,9 @@ build_guard() {
   if [ -z "$state" ]; then
     cause="no answer from QuantVPS about .build-next. Check ssh, then run this script again."
   elif [ "$state" = none ]; then
-    cause="--deploy $DEPLOY was given, but no build is staged in apps/web/.build-next. Run infra/quantvps/stage-build.sh in the build worktree first."
+    cause="--deploy $DEPLOY was given, but no build is staged in apps/web/.build-next. Run infra/quant-vps/web/stage-build.sh in the build worktree first."
   elif [ "$state" = incomplete ]; then
-    cause="the stage in apps/web/.build-next is not complete. Run infra/quantvps/stage-build.sh in the build worktree again."
+    cause="the stage in apps/web/.build-next is not complete. Run infra/quant-vps/web/stage-build.sh in the build worktree again."
   elif same_sha "$state" "$DEPLOY"; then
     BUILD_ACTION=swap
     BUILD_STAGED="$state"
@@ -461,7 +461,7 @@ build_guard() {
     set_shas
     echo "build: the staged build $state will be swapped in at the restart"; return 0
   else
-    cause="the staged build is $state, not $DEPLOY. Stage the build of $DEPLOY with infra/quantvps/stage-build.sh, or pass the staged commit."
+    cause="the staged build is $state, not $DEPLOY. Stage the build of $DEPLOY with infra/quant-vps/web/stage-build.sh, or pass the staged commit."
   fi
   echo "NOT RESTARTED: build stage: $cause"
   return 1
@@ -472,7 +472,7 @@ NYSE_CALENDAR="${VERTEX_DEPLOY_NYSE_CALENDAR:-$SCRIPT_DIR/nyse-calendar.txt}"
 
 # Market hours guard (owner rule 2026-11-16): no restart of the web app on NYSE trading days from
 # 08:30 to 16:00 New York time (08:30 to early close, 13:00, on NYSE early-close days). Full-day
-# NYSE holidays and early closes are read from infra/quantvps/nyse-calendar.txt. The time is read as
+# NYSE holidays and early closes are read from infra/quant-vps/web/nyse-calendar.txt. The time is read as
 # in prune-runtime-backups.sh: GNU date falls back to UTC without an error when the zone data is
 # missing, so the zone name must be EST or EDT, and a time that cannot be read counts as market
 # hours. A missing, malformed or out-of-range calendar fails closed during weekday 08:30-16:00.
@@ -752,7 +752,7 @@ runtime_guard() {
   if [ -z "$live" ] || [ -z "$inc" ]; then
     cause="no answer from QuantVPS about the runtime tree. Check ssh, then run this script again."
   elif [ "$inc" != none ]; then
-    cause="an earlier runtime swap did not finish ($inc has no COMPLETE file). Repair it first: infra/quantvps/README.md, \"Repair an unfinished runtime swap\"."
+    cause="an earlier runtime swap did not finish ($inc has no COMPLETE file). Repair it first: infra/quant-vps/web/README.md, \"Repair an unfinished runtime swap\"."
   elif same_sha "$live" "$CHECKED_SHA"; then
     echo "runtime: live runtime tree is at build $CHECKED_SHA"; return 0
   elif same_sha "$staged" "$CHECKED_SHA"; then
@@ -767,13 +767,13 @@ runtime_guard() {
   elif [ -z "$CHECKED_SHA" ]; then
     cause="the new build SHA is unknown, so the runtime tree cannot be compared with it."
   else
-    cause="the runtime tree is at $live, the build is $CHECKED_SHA, and no complete stage for this build exists (staged: $staged). Run infra/quantvps/stage-runtime.sh in the build worktree, then run this script again."
+    cause="the runtime tree is at $live, the build is $CHECKED_SHA, and no complete stage for this build exists (staged: $staged). Run infra/quant-vps/web/stage-runtime.sh in the build worktree, then run this script again."
   fi
   echo "NOT RESTARTED: runtime guard: $cause"
   return 1
 }
 
-MIGRATION_CHECKER="${VERTEX_MIGRATIONS_CHECKER:-$SCRIPT_DIR/../../scripts/db-migrations-check.ts}"
+MIGRATION_CHECKER="${VERTEX_MIGRATIONS_CHECKER:-$SCRIPT_DIR/../../../scripts/db-migrations-check.ts}"
 run_migration_checker() {
   if [ -x "$MIGRATION_CHECKER" ]; then
     "$MIGRATION_CHECKER" "$@"
@@ -837,7 +837,7 @@ VERTEX_MIGRATIONS_SQL"
   if [ "$check_rc" -eq 4 ]; then
     echo "NOT RESTARTED: migration guard: the privileges of the web database role vertex_web differ from vertex_research on QuantVPS."
     printf '%s\n' "$out"
-    echo "  Run infra/quantvps/web-db-role.sql as postgres in vertex-postgres (infra/quantvps/README.md, \"Web service account\"), then run this script again. --allow-unapplied-migrations does not skip this check."
+    echo "  Run infra/quant-vps/web/web-db-role.sql as postgres in vertex-postgres (infra/quant-vps/web/README.md, \"Web service account\"), then run this script again. --allow-unapplied-migrations does not skip this check."
     return 1
   fi
   echo "NOT RESTARTED: migration guard: cannot verify database migrations for build $CHECKED_SHA: ${out:-checker failed (exit $check_rc)}"
@@ -975,7 +975,7 @@ build_guard || exit 3
 gate="$(remote "$GATE" 2>/dev/null)"
 if [ "$gate" != build-output-ok ]; then
   echo "NOT RESTARTED: build output missing in apps/web on QuantVPS: $gate"
-  echo "  When dist is missing after a cut swap: infra/quantvps/README.md, \"Repair a cut build swap\"."
+  echo "  When dist is missing after a cut swap: infra/quant-vps/web/README.md, \"Repair a cut build swap\"."
   exit 3
 fi
 # With --deploy the swap itself makes the rollback source (the live build becomes the backup pair
@@ -1022,7 +1022,7 @@ while :; do
     [ -n "$busy_since" ] || busy_since="$(date +%s)"
     if [ $(($(date +%s) - busy_since)) -ge "$GIVE_UP_AFTER" ]; then
       reasons="$(tail -n +2 <<<"$d" | head -n 3 | paste -sd ';' -)"
-      alert "⚠️ **vertex-web restart abandoned** (QuantVPS): the web app stayed busy for $((GIVE_UP_AFTER / 60)) min, so it was not restarted. Still busy: ${reasons:-unknown}. Run infra/quantvps/restart-when-idle.sh again when it is quiet."
+      alert "⚠️ **vertex-web restart abandoned** (QuantVPS): the web app stayed busy for $((GIVE_UP_AFTER / 60)) min, so it was not restarted. Still busy: ${reasons:-unknown}. Run infra/quant-vps/web/restart-when-idle.sh again when it is quiet."
       echo "gave up after ${GIVE_UP_AFTER}s busy: ${reasons:-unknown}"
       exit 4
     fi
@@ -1137,7 +1137,7 @@ swap_paths .runtime-next .runtime-bak-$RT_TS strict && systemctl restart $UNIT"
   UNSWAP=": unswap; $ROOT_CD || exit 1
 $SWAP_LIB
 if [ -f .runtime-bak-$RT_TS/COMPLETE ]; then swap_paths .runtime-bak-$RT_TS .runtime-failed-$RT_TS
-elif [ -d .runtime-bak-$RT_TS ] && [ ! -f .runtime-bak-$RT_TS/UNDONE ]; then echo 'the swap into .runtime-bak-$RT_TS is unfinished; repair it (infra/quantvps/README.md)'; exit 1
+elif [ -d .runtime-bak-$RT_TS ] && [ ! -f .runtime-bak-$RT_TS/UNDONE ]; then echo 'the swap into .runtime-bak-$RT_TS is unfinished; repair it (infra/quant-vps/web/README.md)'; exit 1
 else echo 'the runtime tree was not swapped'; fi"
   # Proof that the swap of this run happened, for a run whose restart command sent no closing line:
   # the backup pair of this run exists, the staged build is gone from the stage, dist holds the new

@@ -1,6 +1,6 @@
 # Safe restart of a Vertex exec engine
 
-Owner decision (2026-11-29, owner Discord message (private), card exec-restart-inflight-guard): restarts that load the latest code are wanted, as long as they do not interfere with submitting orders. `scripts/vertex-exec-restart.ts` is the only restart route for the Vertex exec engines. Run it on the rig; it reaches QuantVPS through the `quantvps` SSH alias, like [`infra/quantvps/restart-when-idle.sh`](../infra/quantvps/README.md) does for `vertex-web`.
+Owner decision (2026-11-29, owner Discord message (private), card exec-restart-inflight-guard): restarts that load the latest code are wanted, as long as they do not interfere with submitting orders. `scripts/vertex-exec-restart.ts` is the only restart route for the Vertex exec engines. Run it on the rig; it reaches QuantVPS through the `quantvps` SSH alias, like [`infra/quant-vps/web/restart-when-idle.sh`](../infra/quant-vps/web/README.md) does for `vertex-web`.
 
 ```sh
 bun run vertex:exec:safe-restart -- --engine nautilus --check   # report only, never restarts
@@ -10,7 +10,7 @@ bun run vertex:exec:safe-restart -- --engine order-bridge --wait 120 --poll 60
 
 The script restarts the engine only when both gates pass, in this order:
 
-1. **Time.** Not from 07:00 to 16:00 New York time on an NYSE trading day. Weekends and NYSE full-day closures ([`infra/quantvps/nyse-calendar.txt`](../infra/quantvps/nyse-calendar.txt)) are allowed all day. An early-close day keeps the whole 07:00-16:00 block. A calendar that cannot be read, or that does not cover the year, counts the day as a trading day. The time is checked again after the order checks, right before the restart.
+1. **Time.** Not from 07:00 to 16:00 New York time on an NYSE trading day. Weekends and NYSE full-day closures ([`infra/quant-vps/web/nyse-calendar.txt`](../infra/quant-vps/web/nyse-calendar.txt)) are allowed all day. An early-close day keeps the whole 07:00-16:00 block. A calendar that cannot be read, or that does not cover the year, counts the day as a trading day. The time is checked again after the order checks, right before the restart.
 2. **No order in flight.** Every read-only check below reports nothing working. A probe that fails, times out or prints something unexpected blocks: an unknown state is never "no order".
 
 When a gate blocks, the script prints each reason, waits `--poll` seconds (default 60) and checks again. After `--wait` minutes (default 30; `0` = one check) it stops with exit 3 and the reasons. `--check` runs the checks once and never restarts.

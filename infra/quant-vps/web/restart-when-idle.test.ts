@@ -1197,7 +1197,7 @@ describe("runtime guard and swap", () => {
     expect(result.status).toBe(12);
     expect(result.stdout).toContain("NOT RESTARTED: runtime guard:");
     expect(result.stdout).toContain(
-      "Run infra/quantvps/stage-runtime.sh in the build worktree"
+      "Run infra/quant-vps/web/stage-runtime.sh in the build worktree"
     );
     expect(result.calls).not.toContain("probe");
     expect(result.calls).not.toContain("restart");
@@ -2673,7 +2673,7 @@ if [ "$(wc -l <"${join(dir, "clock-reads")}")" -le 2 ]; then echo "2026-11-27 5 
     ).toBe(0);
   });
 
-  it("keeps infra/quantvps/nyse-calendar.txt in parity with repo NYSE calendars", () => {
+  it("keeps infra/quant-vps/web/nyse-calendar.txt in parity with repo NYSE calendars", () => {
     const calFile = fileURLToPath(
       new URL("./nyse-calendar.txt", import.meta.url)
     );
@@ -2698,7 +2698,7 @@ if [ "$(wc -l <"${join(dir, "clock-reads")}")" -le 2 ]; then echo "2026-11-27 5 
     // Parity with scripts/breadth-90/calendar.ts (2025-2027 holidays and early closes).
     const breadthSrc = readFileSync(
       fileURLToPath(
-        new URL("../../scripts/breadth-90/calendar.ts", import.meta.url)
+        new URL("../../../scripts/breadth-90/calendar.ts", import.meta.url)
       ),
       "utf8"
     );
@@ -2719,7 +2719,7 @@ if [ "$(wc -l <"${join(dir, "clock-reads")}")" -le 2 ]; then echo "2026-11-27 5 
     const openbbSrc = readFileSync(
       fileURLToPath(
         new URL(
-          "../../services/openbb/vertex_openbb/jobs/nyse_closures.py",
+          "../../../services/openbb/vertex_openbb/jobs/nyse_closures.py",
           import.meta.url
         )
       ),

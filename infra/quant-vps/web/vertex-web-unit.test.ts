@@ -20,7 +20,7 @@ describe("vertex-web.service", () => {
       "/opt/vertex-web/app/private/basic-app-named",
     ]);
     expect(directives("ExecStart")).toEqual([
-      "/opt/vertex-web/bin/node /opt/vertex-web/app/infra/quantvps/run-preview.mjs",
+      "/opt/vertex-web/bin/node /opt/vertex-web/app/infra/quant-vps/web/run-preview.mjs",
     ]);
     expect(unit).not.toMatch(/\/home\/|\/root\/|mise\/installs/u);
   });

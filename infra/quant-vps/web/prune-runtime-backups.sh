@@ -2,7 +2,7 @@
 # Retention rule for the runtime tree backups and failed rollback trees of the QuantVPS web app
 # (`vertex-web.service`).
 # Run it on the rig. It reaches QuantVPS through the `quantvps` SSH alias, as
-# infra/quantvps/restart-when-idle.sh does. It restarts nothing and changes no unit.
+# infra/quant-vps/web/restart-when-idle.sh does. It restarts nothing and changes no unit.
 # Design: docs/vertex-rebuild/designs/quantvps-runtime-backup-retention/design.md.
 #
 # Two runtime tree families live in the checkout root on QuantVPS:
@@ -58,7 +58,7 @@
 #   <UTC time> delete <TS> <sha|none> <bak|failed>                    an entry this run renamed
 #   <UTC time> run renamed=<n> keep=<KEEP> keep_failed=<KEEP_FAILED> rc=<0|1>
 #
-# Usage: infra/quantvps/prune-runtime-backups.sh [--dry-run | --apply]
+# Usage: infra/quant-vps/web/prune-runtime-backups.sh [--dry-run | --apply]
 #   (no flag)  preview: print the plan; change nothing. `--dry-run` means the same.
 #   --apply    rename and delete up to LIMIT entry of the plan.
 # Exit codes (the same as prune-web-backups.sh): 0 preview printed, or the run did its work (the
@@ -160,7 +160,7 @@ NF != 4 || $0 != "N " $2 " " $3 " " $4 || $4 !~ /^[A-Za-z0-9._-]+$/ { strange++;
 }
 END {
   if (unfinished != "") {
-    print "error an unfinished runtime swap: " unfinished " has neither COMPLETE nor UNDONE; repair it first (infra/quantvps/README.md, \"Repair an unfinished runtime swap\")"
+    print "error an unfinished runtime swap: " unfinished " has neither COMPLETE nor UNDONE; repair it first (infra/quant-vps/web/README.md, \"Repair an unfinished runtime swap\")"
     exit
   }
   rem_budget = limit - waiting
