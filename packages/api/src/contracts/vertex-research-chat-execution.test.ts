@@ -363,9 +363,8 @@ describe("native-evidence first-mate configuration", () => {
         reviewPins: [{ ...pin, collectionId: "foreign-collection" }],
       }).success
     ).toBe(false);
-    const { mode: _firstMateMode, ...expertBase } = participantConfig;
     const expertConfig = {
-      ...expertBase,
+      ...participantConfig,
       format: "vertex-research-chat-expert-configuration-v1" as const,
       participantId: "analyst-1",
     };
