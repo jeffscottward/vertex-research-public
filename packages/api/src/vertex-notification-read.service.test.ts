@@ -4,33 +4,33 @@ import {
   type NotificationDeliveryStatus,
 } from "@darkfactory/notifications/server/dispatch";
 import { describe, expect, it, vi } from "vitest";
+import type { VertexNotificationDeliveryInput } from "./contracts/vertex-notification-read.ts";
 import {
   createVertexNotificationReadService,
   type VertexNotificationReadService,
 } from "./server/vertex-notification-read-service.ts";
 import { VertexReadServiceError } from "./server/vertex-service.ts";
-import type { VertexNotificationDeliveryInput } from "./contracts/vertex-notification-read.ts";
 
 // Source-authored regression cases; no providers, real permissions or DB effects.
 const principal: SafePrincipal = {
-  userId: "member-1",
   role: "member",
   status: "active",
+  userId: "member-1",
 };
 const input: VertexNotificationDeliveryInput = {
   accountAlias: "account-1",
   environment: "paper",
+  eventId: "event-1",
   grantId: "grant-1",
   version: "1",
-  eventId: "event-1",
 };
 const accepted: NotificationDeliveryStatus = {
-  status: "accepted",
   admittedAt: 1000,
   expiresAt: 2000,
   outcomeAt: 1001,
   receipt: "unconfirmed",
   retryable: false,
+  status: "accepted",
 };
 const fixture = () => {
   const context = { trustedSession: "session-1" };
@@ -47,11 +47,11 @@ const fixture = () => {
   );
   const service: VertexNotificationReadService =
     createVertexNotificationReadService({
-      serverContext,
       deliveries: { read },
+      serverContext,
       signal: controller.signal,
     });
-  return { context, controller, serverContext, read, service };
+  return { context, controller, read, serverContext, service };
 };
 const failure = async (work: Promise<unknown>, code: string): Promise<void> => {
   await expect(work).rejects.toBeInstanceOf(VertexReadServiceError);
@@ -140,7 +140,9 @@ describe("notification delivery API service", () => {
     Object.defineProperty(source, "status", { enumerable: true, get: getter });
     h.read.mockResolvedValueOnce(source);
     await failure(h.service.delivery(principal, input), "INVALID_SOURCE");
-    return expect(getter).not.toHaveBeenCalled();
+    expect(getter).not.toHaveBeenCalled();
+    h.read.mockResolvedValueOnce(null as unknown as NotificationDeliveryStatus);
+    await failure(h.service.delivery(principal, input), "INVALID_SOURCE");
   });
 
   it("discards results on cancellation before context, after context and after ledger read", async () => {

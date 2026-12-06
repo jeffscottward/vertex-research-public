@@ -11,11 +11,13 @@ import { z } from "zod";
 
 import { createApiClient } from "./client.ts";
 import {
+  historyDurationAllowed,
   MARKET_DATA_ERRORS,
   MarketBarsInputSchema,
   MarketDepthInputSchema,
   MarketTicksInputSchema,
   marketDurationAllowed,
+  marketDurationDays,
 } from "./contracts/market-data.ts";
 import { createApiContext } from "./server/context.ts";
 import type { DeployStatusConfig } from "./server/deploy-status.ts";
@@ -1751,5 +1753,17 @@ describe("fetchMarketDom", () => {
     expect((midErr as MarketDataError).message).toBe(
       "History request cancelled"
     );
+  });
+
+  it("validates market and history duration helpers across invalid, intraday, and multi-year daily windows", () => {
+    expect(marketDurationDays("invalid")).toBeNull();
+    expect(marketDurationAllowed("1 day", "invalid")).toBe(false);
+    expect(historyDurationAllowed("1 day", "invalid")).toBe(false);
+    expect(historyDurationAllowed("5 mins", "1 M")).toBe(true);
+    expect(historyDurationAllowed("5 mins", "1 Y")).toBe(false);
+    expect(historyDurationAllowed("1 day", "6 M")).toBe(true);
+    expect(historyDurationAllowed("1 day", "20 Y")).toBe(true);
+    expect(historyDurationAllowed("1 day", "31 Y")).toBe(false);
+    expect(historyDurationAllowed("1 day", "400 D")).toBe(false);
   });
 });

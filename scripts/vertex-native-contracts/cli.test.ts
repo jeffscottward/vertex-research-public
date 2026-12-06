@@ -1,3 +1,6 @@
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import {
   runVertexContractsCli,
@@ -13,18 +16,18 @@ const fakeCommands = () => {
   const fixtures = vi.fn(async () => 0);
   const proofFixtures = vi.fn(async () => 3);
   const commands: VertexContractCommands = {
-    generate,
     fixtures,
+    generate,
     "proof-fixtures": proofFixtures,
   };
-  return { commands, generate, fixtures, proofFixtures };
+  return { commands, fixtures, generate, proofFixtures };
 };
 
 describe("vertex native contracts CLI", () => {
   it("binds each subcommand to its exclusive-output writer", () => {
     expect(VERTEX_CONTRACT_COMMANDS).toEqual({
-      generate: runNativeContractGeneratorCli,
       fixtures: runNativeContractFixtureCli,
+      generate: runNativeContractGeneratorCli,
       "proof-fixtures": runNativeProofFixtureCli,
     });
   });
@@ -64,6 +67,37 @@ describe("vertex native contracts CLI", () => {
     );
     for (const command of [generate, fixtures, proofFixtures]) {
       expect(command).not.toHaveBeenCalled();
+    }
+  });
+
+  it("validates CLI args and writes contract and proof fixtures exclusively", async () => {
+    await expect(runNativeContractFixtureCli([])).rejects.toThrow(TypeError);
+    await expect(
+      runNativeContractFixtureCli(["--bad", "/tmp/x.json"])
+    ).rejects.toThrow(TypeError);
+    await expect(runNativeContractFixtureCli(["--output", ""])).rejects.toThrow(
+      TypeError
+    );
+
+    await expect(runNativeProofFixtureCli([])).rejects.toThrow(TypeError);
+    await expect(
+      runNativeProofFixtureCli(["--bad", "/tmp/x.json"])
+    ).rejects.toThrow(TypeError);
+    await expect(runNativeProofFixtureCli(["--output", ""])).rejects.toThrow(
+      TypeError
+    );
+
+    const dir = await mkdtemp(join(tmpdir(), "vertex-native-cli-"));
+    const logSpy = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    try {
+      const proofOut = join(dir, "proof-fixtures.json");
+      expect(await runNativeProofFixtureCli(["--output", proofOut])).toBe(0);
+      expect(JSON.parse(await readFile(proofOut, "utf8"))).toHaveProperty(
+        "cases"
+      );
+    } finally {
+      logSpy.mockRestore();
+      await rm(dir, { force: true, recursive: true });
     }
   });
 });

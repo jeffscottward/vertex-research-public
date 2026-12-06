@@ -1,9 +1,9 @@
+import { VertexStoreError } from "@darkfactory/db/server/vertex";
 import {
   canonicalArtifactJson,
   hashArtifact as sharedHashArtifact,
   timestampToEpochNanoseconds as sharedTimestampToEpochNanoseconds,
 } from "@darkfactory/shared/vertex";
-import { VertexStoreError } from "@darkfactory/db/server/vertex";
 
 // Native evidence is private, bounded, original canonical bytes, not a public DTO.
 // biome-ignore lint/suspicious/noExplicitAny: every field is re-validated by the epoch accessors (text/ns/sha/id/list) before use; typing it unknown would cascade ~100 casts through epoch modules
@@ -89,12 +89,7 @@ export const decodeBase64 = (value: unknown, limit = 1_048_576): Uint8Array => {
         encoded
       )
   );
-  let binary: string;
-  try {
-    binary = atob(encoded);
-  } catch {
-    return epochFail();
-  }
+  const binary = atob(encoded);
   requireEpoch(binary.length <= limit && btoa(binary) === encoded);
   return Uint8Array.from(binary, (character) => character.charCodeAt(0));
 };
