@@ -2492,6 +2492,35 @@ describe("Graphify configured source corpus", () => {
       expect.arrayContaining(ignoredTempDirectories)
     );
   });
+  it("excludes generated Drizzle migration snapshots while keeping SQL migrations", async () => {
+    const config = parseGraphConfig(
+      await readFile(".graphify/config.json", "utf8")
+    );
+    expect(
+      isGraphSourceExcluded(
+        "packages/db/migrations/meta/0111_snapshot.json",
+        config.source.excludes
+      )
+    ).toBe(true);
+    expect(
+      isGraphSourceExcluded(
+        "packages/db/migrations/meta/_journal.json",
+        config.source.excludes
+      )
+    ).toBe(true);
+    expect(
+      isGraphSourceExcluded(
+        "docs/vertex-rebuild/designs/thetrading-tools-parity/report.html",
+        config.source.excludes
+      )
+    ).toBe(true);
+    return expect(
+      isGraphSourceExcluded(
+        "packages/db/migrations/0000_init.sql",
+        config.source.excludes
+      )
+    ).toBe(false);
+  });
 
   return it("keeps authored dotfiles but excludes generated framework and recovery output", async () => {
     const root = await mkdtemp(join(tmpdir(), "darkfactory-system-corpus-"));
