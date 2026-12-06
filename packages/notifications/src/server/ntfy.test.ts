@@ -7,34 +7,34 @@ import {
 
 const grant: NotificationGrant = {
   authenticated: true,
-  tenantKey: "tenant-a",
-  recipientKey: "recipient-a",
-  recipientRef: "member-a",
   channel: "phone",
-  purpose: "market-alert",
   configurationRef: "config-a",
+  cooldownMs: 30_000,
   enabled: true,
   expiresAt: 1_700_000_060_000,
-  cooldownMs: 30_000,
+  purpose: "market-alert",
+  recipientKey: "recipient-a",
+  recipientRef: "member-a",
+  tenantKey: "tenant-a",
 };
 const config: NtfyNotificationConfiguration = {
-  enabled: true,
-  tenantKey: "tenant-a",
-  recipientKey: "recipient-a",
-  origin: "https://ntfy.example.test",
-  topic: "private-test-topic",
   bearerToken: "test-token-only",
+  enabled: true,
+  origin: "https://ntfy.example.test",
+  recipientKey: "recipient-a",
+  tenantKey: "tenant-a",
+  topic: "private-test-topic",
 };
 const message: NotificationMessage = {
-  title: "Advisory update",
   body: "Informational only",
   providerIdempotencyKey: "a".repeat(64),
+  title: "Advisory update",
 };
 const response = () =>
   new Response(
     JSON.stringify({
-      id: "provider-id",
       event: "message",
+      id: "provider-id",
       topic: config.topic,
     }),
     { status: 200 }
@@ -45,10 +45,10 @@ const fixture = (value: NtfyNotificationConfiguration = config) => {
   const resolveConfiguration = vi.fn(async () => value);
   const adapter = createNtfyNotificationAdapter({
     enabled: true,
-    resolveConfiguration,
     fetcher,
+    resolveConfiguration,
   });
-  return { fetcher, resolveConfiguration, adapter };
+  return { adapter, fetcher, resolveConfiguration };
 };
 const deliver = async (h: ReturnType<typeof fixture>) => {
   const prepared = await h.adapter.prepare(grant, signal());
@@ -66,8 +66,8 @@ describe("opt-in ntfy phone boundary", () => {
   it("does no lookup or publish unless explicitly enabled and configured", async () => {
     const h = fixture();
     const disabled = createNtfyNotificationAdapter({
-      resolveConfiguration: h.resolveConfiguration,
       fetcher: h.fetcher,
+      resolveConfiguration: h.resolveConfiguration,
     });
     expect(await disabled.prepare(grant, signal())).toEqual({
       status: "disabled",
@@ -99,22 +99,22 @@ describe("opt-in ntfy phone boundary", () => {
     expect(h.fetcher).toHaveBeenCalledWith(
       `${config.origin}/`,
       expect.objectContaining({
+        cache: "no-store",
+        credentials: "omit",
+        headers: {
+          Authorization: "Bearer test-token-only",
+          "Content-Type": "application/json",
+        },
         method: "POST",
         redirect: "manual",
-        credentials: "omit",
-        cache: "no-store",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: "Bearer test-token-only",
-        },
       })
     );
     return expect(
       JSON.parse(h.fetcher.mock.calls[0]![1].body as string)
     ).toEqual({
-      topic: config.topic,
-      title: message.title,
       message: message.body,
+      title: message.title,
+      topic: config.topic,
     });
   });
 
@@ -167,7 +167,7 @@ describe("opt-in ntfy phone boundary", () => {
       new Response(null, { status: 302 }),
       new Response("not-json", { status: 200 }),
       new Response(null, { status: 204 }),
-      Response.json({ id: "provider-id", event: "message", topic: "wrong" }),
+      Response.json({ event: "message", id: "provider-id", topic: "wrong" }),
     ]) {
       h.fetcher.mockResolvedValueOnce(next);
 
@@ -183,8 +183,8 @@ describe("opt-in ntfy phone boundary", () => {
     expect(await deliver(h)).toEqual({ acceptance: "unknown" });
     const cancel = vi.fn();
     const body = new ReadableStream<Uint8Array>({
-      start: (controller) => controller.enqueue(new Uint8Array(8193)),
       cancel,
+      start: (controller) => controller.enqueue(new Uint8Array(8193)),
     });
     h.fetcher.mockResolvedValueOnce(new Response(body));
     expect(await deliver(h)).toEqual({ acceptance: "unknown" });
@@ -208,8 +208,8 @@ describe("opt-in ntfy phone boundary", () => {
     );
     const adapter = createNtfyNotificationAdapter({
       enabled: true,
-      resolveConfiguration: async () => config,
       fetcher,
+      resolveConfiguration: async () => config,
       timeoutMs: 25,
     });
     const prepared = await adapter.prepare(grant, signal());
@@ -221,7 +221,7 @@ describe("opt-in ntfy phone boundary", () => {
     return expect(fetcher).toHaveBeenCalledTimes(1);
   });
 
-  return it("does not publish pre-aborted or unbounded messages", async () => {
+  it("does not publish pre-aborted or unbounded messages", async () => {
     const h = fixture();
     const prepared = await h.adapter.prepare(grant, signal());
     if (prepared.status !== "ready") throw new Error("fixture unavailable");
@@ -234,5 +234,69 @@ describe("opt-in ntfy phone boundary", () => {
       await prepared.send({ ...message, body: "x".repeat(4097) }, signal())
     ).toEqual({ acceptance: "not-sent" });
     return expect(h.fetcher).not.toHaveBeenCalled();
+  });
+
+  it("handles invalid grants, malformed configs, bad URLs, invalid messages, and rejecting cancels", async () => {
+    const h = fixture();
+    expect(await h.adapter.prepare(null as never, signal())).toEqual({
+      status: "unavailable",
+    });
+    expect(
+      await h.adapter.prepare({ ...grant, enabled: false }, signal())
+    ).toEqual({ status: "disabled" });
+    const failingResolve = createNtfyNotificationAdapter({
+      enabled: true,
+      fetcher: h.fetcher,
+      resolveConfiguration: async () => {
+        throw new Error("resolve failed");
+      },
+    });
+    expect(await failingResolve.prepare(grant, signal())).toEqual({
+      status: "unavailable",
+    });
+    const badRecord = createNtfyNotificationAdapter({
+      enabled: true,
+      fetcher: h.fetcher,
+      resolveConfiguration: async () => null as never,
+    });
+    expect(await badRecord.prepare(grant, signal())).toEqual({
+      status: "unavailable",
+    });
+    const badUrl = createNtfyNotificationAdapter({
+      enabled: true,
+      fetcher: h.fetcher,
+      resolveConfiguration: async () => ({ ...config, origin: "not a url" }),
+    });
+    expect(await badUrl.prepare(grant, signal())).toEqual({
+      status: "unavailable",
+    });
+
+    const prepared = await h.adapter.prepare(grant, signal());
+    if (prepared.status !== "ready") throw new Error("fixture unavailable");
+    expect(
+      await prepared.send(
+        { ...message, providerIdempotencyKey: "not-hex" },
+        signal()
+      )
+    ).toEqual({ acceptance: "not-sent" });
+
+    // Rejecting body cancel on non-2xx and 3xx responses
+    const rejectingStream = () =>
+      new ReadableStream<Uint8Array>({
+        cancel: () => Promise.reject(new Error("cancel failed")),
+      });
+    h.fetcher.mockResolvedValueOnce(
+      new Response(rejectingStream(), { status: 400 })
+    );
+    expect(await prepared.send(message, signal())).toEqual({
+      acceptance: "rejected",
+    });
+    h.fetcher.mockResolvedValueOnce(
+      new Response(rejectingStream(), { status: 503 })
+    );
+    expect(await prepared.send(message, signal())).toEqual({
+      acceptance: "unknown",
+    });
+    await Promise.resolve();
   });
 });

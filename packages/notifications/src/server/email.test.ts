@@ -1,30 +1,30 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
   NotificationEmailPort,
   NotificationEmailResult,
 } from "@darkfactory/email/server";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { NotificationGrant, NotificationMessage } from "./contracts.ts";
 import {
   createEmailNotificationAdapter,
   type EmailNotificationConfiguration,
 } from "./email.ts";
-import type { NotificationGrant, NotificationMessage } from "./contracts.ts";
 
 const grant: NotificationGrant = {
   authenticated: true,
-  tenantKey: "tenant-a",
-  recipientKey: "recipient-a",
-  recipientRef: "member-a",
   channel: "email",
-  purpose: "research-update",
   configurationRef: "email-config",
+  cooldownMs: 30_000,
   enabled: true,
   expiresAt: 1_700_000_060_000,
-  cooldownMs: 30_000,
+  purpose: "research-update",
+  recipientKey: "recipient-a",
+  recipientRef: "member-a",
+  tenantKey: "tenant-a",
 };
 const message: NotificationMessage = {
-  title: "Advisory update",
   body: "Informational only",
   providerIdempotencyKey: "a".repeat(64),
+  title: "Advisory update",
 };
 const signal = () => new AbortController().signal;
 const fixture = () => {
@@ -34,17 +34,17 @@ const fixture = () => {
   const port: NotificationEmailPort = { availability: "ready", send };
   const config: EmailNotificationConfiguration = {
     enabled: true,
-    tenantKey: "tenant-a",
-    recipientKey: "recipient-a",
-    to: "Member@EXAMPLE.TEST",
     port,
+    recipientKey: "recipient-a",
+    tenantKey: "tenant-a",
+    to: "Member@EXAMPLE.TEST",
   };
   const resolveConfiguration = vi.fn(async () => config);
   const adapter = createEmailNotificationAdapter({
     enabled: true,
     resolveConfiguration,
   });
-  return { send, port, config, resolveConfiguration, adapter };
+  return { adapter, config, port, resolveConfiguration, send };
 };
 
 afterEach(() => {
@@ -75,10 +75,10 @@ describe("provider-neutral email notification adapter", () => {
     });
     return expect(h.send).toHaveBeenCalledWith(
       {
-        to: "Member@example.test",
+        idempotencyKey: message.providerIdempotencyKey,
         subject: message.title,
         text: message.body,
-        idempotencyKey: message.providerIdempotencyKey,
+        to: "Member@example.test",
       },
       expect.any(AbortSignal)
     );
@@ -146,7 +146,7 @@ describe("provider-neutral email notification adapter", () => {
     return expect(h.send).toHaveBeenCalledTimes(2);
   });
 
-  return it("bounds arbitrary injected provider ports with no retry", async () => {
+  it("bounds arbitrary injected provider ports with no retry", async () => {
     vi.useFakeTimers();
     const h = fixture();
     h.send.mockImplementation(() => new Promise(() => undefined));
@@ -161,5 +161,52 @@ describe("provider-neutral email notification adapter", () => {
     await vi.advanceTimersByTimeAsync(20);
     expect(await result).toEqual({ acceptance: "unknown" });
     return expect(h.send).toHaveBeenCalledTimes(1);
+  });
+
+  it("handles malformed grants, disabled grants, bad timeout, resolver failure, non-string recipient, and aborted send", async () => {
+    const h = fixture();
+    const adapter = createEmailNotificationAdapter({
+      enabled: true,
+      resolveConfiguration: h.resolveConfiguration,
+    });
+    expect(await adapter.prepare(null as never, signal())).toEqual({
+      status: "unavailable",
+    });
+    expect(
+      await adapter.prepare({ ...grant, enabled: false }, signal())
+    ).toEqual({ status: "disabled" });
+    expect(
+      await adapter.prepare({ ...grant, channel: "phone" }, signal())
+    ).toEqual({ status: "unavailable" });
+
+    const failingAdapter = createEmailNotificationAdapter({
+      enabled: true,
+      resolveConfiguration: async () => {
+        throw new Error("boom");
+      },
+    });
+    expect(await failingAdapter.prepare(grant, signal())).toEqual({
+      status: "unavailable",
+    });
+
+    const nonStringTo = createEmailNotificationAdapter({
+      enabled: true,
+      resolveConfiguration: async () =>
+        ({
+          ...(await h.resolveConfiguration(grant.configurationRef, signal())),
+          to: 123,
+        }) as never,
+    });
+    expect(await nonStringTo.prepare(grant, signal())).toEqual({
+      status: "unavailable",
+    });
+
+    const prepared = await adapter.prepare(grant, signal());
+    if (prepared.status !== "ready") throw new Error("fixture unavailable");
+    const aborted = new AbortController();
+    aborted.abort();
+    expect(await prepared.send(message, aborted.signal)).toEqual({
+      acceptance: "not-sent",
+    });
   });
 });
