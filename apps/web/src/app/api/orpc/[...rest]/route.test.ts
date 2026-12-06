@@ -100,6 +100,7 @@ vi.mock("@darkfactory/api/server", async () => ({
   createVertexRuntimeConfiguredOptions: vi.fn(() => ({ options: {} })),
   resolveDeployStatusConfig: vi.fn(() => null),
   resolveJevConfig: vi.fn(() => null),
+  resolveLseDataConfig: vi.fn(() => null),
   resolveMarketHistoryConfig: vi.fn(() => null),
   resolvePriceAlertsNtfyConfig: vi.fn(() => null),
   resolveQuantDataConfig: vi.fn(() => null),
