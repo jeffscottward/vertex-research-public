@@ -457,6 +457,8 @@ describe("parseServerEnv", () => {
       FINANCIAL_DATASETS_API_KEY: "fictional-financial-data-key",
       IBKR_ACCOUNT_ID: "fictional-paper-account",
       JEV_API_TOKEN: "fictional-browser-token",
+      LSE_API_BASE_URL: "https://download.londonstrategicedge.com",
+      LSE_API_KEY: "fictional-lse-data-key",
       NTFY_TOPIC: "fictional-private-topic",
       QUANT_VPS_API_TOKEN: "",
       QUANTDATA_API_KEY: "fictional-market-key",
@@ -464,6 +466,10 @@ describe("parseServerEnv", () => {
       SSRN_CORPUS_PATH: "/private/example/papers",
     });
     expect(env.QUANTDATA_API_KEY).toBe("fictional-market-key");
+    expect(env.LSE_API_BASE_URL).toBe(
+      "https://download.londonstrategicedge.com"
+    );
+    expect(env.LSE_API_KEY).toBe("fictional-lse-data-key");
     expect(env.QUANT_VPS_API_TOKEN).toBeUndefined();
     expect(Object.keys(toClientEnv(env))).toEqual([
       "APP_ENV",
@@ -473,6 +479,36 @@ describe("parseServerEnv", () => {
     return expect(JSON.stringify(toClientEnv(env))).not.toMatch(
       /fictional|private/
     );
+  });
+  it("rejects insecure LSE_API_BASE_URL or malformed LSE_API_KEY", () => {
+    const httpError = captureValidationError({
+      ...validCoreEnv(),
+      LSE_API_BASE_URL: "http://download.londonstrategicedge.com",
+    });
+    expect(httpError.issues.some((i) => i.message.includes("HTTPS"))).toBe(
+      true
+    );
+    const credsError = captureValidationError({
+      ...validCoreEnv(),
+      LSE_API_BASE_URL: "https://user:pass@download.londonstrategicedge.com",
+    });
+    expect(
+      credsError.issues.some((i) => i.message.includes("credentials"))
+    ).toBe(true);
+    const keySpaceError = captureValidationError({
+      ...validCoreEnv(),
+      LSE_API_KEY: "bad key with spaces",
+    });
+    expect(
+      keySpaceError.issues.some((i) => i.message.includes("printable ASCII"))
+    ).toBe(true);
+    const shortKeyError = captureValidationError({
+      ...validCoreEnv(),
+      LSE_API_KEY: "short",
+    });
+    expect(
+      shortKeyError.issues.some((i) => i.message.includes("at least 8"))
+    ).toBe(true);
   });
 
   it("requires every R2 key when storage is enabled", () => {

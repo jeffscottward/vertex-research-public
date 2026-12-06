@@ -52,6 +52,7 @@ import { playsContract } from "./contracts/plays.ts";
 import { setupReplayContract } from "./contracts/setup-replay.ts";
 import { researchLensesContract } from "./contracts/research-lenses.ts";
 import { openbbContract } from "./contracts/openbb.ts";
+import { lseDataContract } from "./contracts/lse-data.ts";
 import { openbbOverdueContract } from "./contracts/openbb-overdue.ts";
 import { openbbPriceFreshnessContract } from "./contracts/price-freshness.ts";
 import { sectorRotationContract } from "./contracts/sector-rotation.ts";
@@ -365,6 +366,7 @@ export const appContract = {
     ...openbbOverdueContract,
     ...openbbPriceFreshnessContract,
   },
+  lseData: lseDataContract,
   sectorBreadth: sectorBreadthContract,
   sectorRotation: sectorRotationContract,
   breadth90: breadth90Contract,

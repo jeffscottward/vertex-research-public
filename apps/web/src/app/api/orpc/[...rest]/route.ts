@@ -25,6 +25,7 @@ import {
   resolveMarketHistoryConfig,
   resolvePriceAlertsNtfyConfig,
   resolveQuantDataConfig,
+  resolveLseDataConfig,
   setResearchContactEmail,
 } from "@darkfactory/api/server";
 import {
@@ -364,6 +365,8 @@ const vertexContextDependencies = (
       env.QUANTDATA_API_BASE_URL,
       env.QUANTDATA_API_KEY
     ),
+    // Read-only London Strategic Edge Data 3.0 (lseData.*); key stays server-side.
+    lseData: resolveLseDataConfig(env.LSE_API_BASE_URL, env.LSE_API_KEY),
     // Read-only research lens documents (researchLenses.*); operator-only, never agent keys.
     researchLenses: resolveDeployStatusConfig(
       env.VERTEX_RESEARCH_LENSES_URL,

@@ -95,6 +95,8 @@ export {
   resolvePriceAlertsNtfyConfig,
 } from "./price-alerts.ts";
 export { resolveQuantDataConfig } from "./quantdata-client.ts";
+export { resolveLseDataConfig } from "./lse-data-client.ts";
+export type { LseDataConfig, LseDataPort } from "./lse-data-port.ts";
 export { setResearchContactEmail } from "./research-contact.ts";
 export type { AuthenticatedApiContext } from "./router.ts";
 export { appRouter } from "./router.ts";

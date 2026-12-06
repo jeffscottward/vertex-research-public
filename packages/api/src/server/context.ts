@@ -32,6 +32,7 @@ import type {
 import type { GoLiveQuotesPort } from "./golive-live-quotes.ts";
 import type { JevConfig } from "./jev-client.ts";
 import type { QuantDataConfig } from "./quantdata-client.ts";
+import type { LseDataConfig, LseDataPort } from "./lse-data-port.ts";
 import type {
   DeployStatusConfig,
   PriceAlertsNtfyConfig,
@@ -103,6 +104,10 @@ export type ApiContext = Readonly<{
   marketHistory?: DeployStatusConfig | null;
   // QuantData options analytics (QUANTDATA_API_BASE_URL/KEY). Server-only; null => not configured.
   quantData?: QuantDataConfig | null;
+  // London Strategic Edge Data 3.0 (LSE_API_BASE_URL/KEY). Server-only; null => not configured.
+  lseData?: LseDataConfig | null;
+  // Optional injected LSE Data 3.0 port for tests and callers.
+  lseDataPort?: LseDataPort | null;
   // JEV decisions model over OpenRouter (OPENROUTER_API_KEY). Server-only; null => not configured.
   jev?: JevConfig | null;
   // Tailnet-only research lens documents (VERTEX_RESEARCH_LENSES_URL, same token). Server-only; null => not configured.
@@ -178,6 +183,8 @@ export type ApiContextDependencies = Readonly<{
   deployStatusV2?: DeployStatusConfig | null;
   marketHistory?: DeployStatusConfig | null;
   quantData?: QuantDataConfig | null;
+  lseData?: LseDataConfig | null;
+  lseDataPort?: LseDataPort | null;
   jev?: JevConfig | null;
   researchLenses?: DeployStatusConfig | null;
   priceAlertsNtfy?: PriceAlertsNtfyConfig | null;
@@ -291,6 +298,8 @@ export const createApiContext = (
     portfolioMonitor: dependencies.portfolioMonitor ?? null,
     priceAlertsNtfy: dependencies.priceAlertsNtfy ?? null,
     quantData: dependencies.quantData ?? null,
+    lseData: dependencies.lseData ?? null,
+    lseDataPort: dependencies.lseDataPort ?? null,
     requestId: resolveApiRequestId(request, dependencies),
     researchLenses: dependencies.researchLenses ?? null,
     semanticDatabaseUrl: dependencies.semanticDatabaseUrl ?? null,
