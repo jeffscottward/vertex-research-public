@@ -54,6 +54,64 @@ Workspace packages are listed with every dependency edge in the generated [packa
 
 Vertex is a downstream of [DarkFactory](https://github.com/jeffscottward/darkfactory), a strict-TypeScript product template. Workspace packages still use the `@darkfactory/*` package scope. [ARCHITECTURE.md](ARCHITECTURE.md) describes the inherited bricks, the request flow and the decisions.
 
+## Directory structure
+
+```text
+vertex-research-public/
+├── apps/
+│   ├── web/                  # Main portal & public site (Vinext + React + Tailwind)
+│   ├── operator/             # Opt-in agent-SDLC operator console
+│   ├── academy-video/        # Remotion renderer for Academy lesson videos
+│   └── desktop/              # Electron desktop shell
+├── packages/
+│   ├── api/                  # Contract-first oRPC contracts, services, strategy DSL, OpenAPI
+│   ├── db/                   # Drizzle PostgreSQL schema, migrations & repositories
+│   ├── auth/                 # Better Auth server/client & generated auth schema
+│   ├── config/               # Zod environment contract & capabilities.yaml loader
+│   ├── ui/                   # Presentational design-system components
+│   ├── effect-ui/            # Vendored Effect UI components (MIT)
+│   ├── effect-ui-kit/        # Vendored Effect UI Kit components (MIT)
+│   ├── state/                # XState machines & ephemeral Zustand UI stores
+│   ├── shared/               # Cross-package Vertex domain helpers
+│   ├── storage/              # Storage port, R2 adapters & chat-copy lifecycle
+│   ├── notifications/        # Notification port, validation, email & ntfy dispatch
+│   ├── email/                # Email capability port, preview & provider adapters
+│   ├── analytics/            # Product analytics port & adapter registry
+│   ├── ai/                   # AI provider port & adapter registry
+│   ├── observability/        # evlog, OpenTelemetry, redaction & chat tracer
+│   ├── jobs/                 # Agent-SDLC workflow runtime & verifier
+│   ├── operator/             # Operator domain schema & API helpers
+│   ├── academy/              # Interactive options Academy content & curriculum
+│   ├── scripting/            # Sandboxed strategy scripting helpers
+│   └── testkit/              # Isolated PostgreSQL test databases
+├── services/                 # Separately deployable Python & Rust product services
+│   ├── research/             # Nautilus backtest worker, research agents & lenses
+│   ├── openbb/               # Scheduled OpenBB research data collector
+│   ├── execution-kernel/     # Latency-sensitive Rust execution kernel (Quant VPS)
+│   ├── kernel-bridge/        # Bridge between host services and execution kernel
+│   ├── host/                 # Read-only Quant VPS host service (live exec disabled)
+│   ├── gateway/              # Broker/IBKR gateway service & Python test suite
+│   ├── ibkr-history/         # Historical market-data reader
+│   ├── market-data/          # Market data ingestion service
+│   ├── execution/            # Execution service adapters
+│   ├── control-client/       # Control-plane client library
+│   ├── contracts/            # Cross-language contract artifacts & fixtures
+│   └── vibe-trading/         # Isolated experimental research service
+├── infra/                    # Deployment units, Docker Compose & host runbooks
+│   ├── quant-vps/            # Execution-host systemd units, exec-node & status services
+│   ├── quantvps/             # Idle-aware vertex-web.service deploy & restart wrapper
+│   ├── research-worker/      # Research-host Nautilus backtest worker units
+│   ├── flow/                 # SPY/ES flow collector timers & service templates
+│   ├── openbb/               # OpenBB timer & host install scripts
+│   └── docker/               # Local PostgreSQL development & test Compose stack
+├── scripts/                  # Bun CLI scripts behind root package.json commands & CI gates
+├── research/                 # Backtests, macro studies, master-rules pack & theses
+├── design-system/            # Authoritative UI tokens & MASTER.md specification
+├── docs/                     # ADRs, specs, Vertex rebuild plans & generated package graph
+├── tests/                    # Integration, generator, fixture & Playwright E2E/a11y suites
+└── licenses/                 # Third-party license notices
+```
+
 ## Build and develop
 
 ### Prerequisites
