@@ -2,11 +2,13 @@ import { spawn, spawnSync } from "node:child_process";
 import {
   accessSync,
   chmodSync,
+  closeSync,
   constants,
   existsSync,
   linkSync,
   mkdirSync,
   mkdtempSync,
+  openSync,
   readdirSync,
   readFileSync,
   rmSync,
@@ -773,51 +775,94 @@ describe("--apply", { timeout: 30_000 }, () => {
     expect(existsSync(join(dir, "current"))).toBe(true);
   });
 
-  it("never deletes a .runtime-failed-* directory referenced by a running process cwd, open fd, cmdline, or systemd unit", () => {
+  it("never deletes a .runtime-failed-* directory referenced by a running process cwd, open fd, mmap, embedded cmdline, or systemd unit", async () => {
     sandbox(0);
-    for (let n = 0; n < 5; n += 1) {
+    for (let n = 0; n < 6; n += 1) {
       addFailed(stamp(n), n);
     }
     const cwdDir = join(root(), `.runtime-failed-${stamp(0)}`);
     const fdFile = join(root(), `.runtime-failed-${stamp(1)}`, "package.json");
-    const cmdArg = join(
-      root(),
-      `.runtime-failed-${stamp(2)}`,
-      "infra",
-      "quantvps",
-      "run-preview.mjs"
-    );
+    const cmdArg = `file://${join(root(), `.runtime-failed-${stamp(2)}`, "infra", "quantvps", "run-preview.mjs")}`;
+    const mapFile = join(root(), `.runtime-failed-${stamp(3)}`, "mapped.bin");
+    writeFileSync(mapFile, "x".repeat(4096));
+
     const cwdProc = spawn("sleep", ["30"], { cwd: cwdDir, stdio: "ignore" });
-    const fdProc = spawn("bash", ["-c", 'exec 3<"$1"; sleep 30', "_", fdFile], {
-      stdio: "ignore",
+    // Pass the open descriptor directly via stdio so fdFile never appears in cmdline.
+    const rawFd = openSync(fdFile, "r");
+    const fdProc = spawn("sleep", ["30"], {
+      stdio: ["ignore", "ignore", "ignore", rawFd],
     });
+    closeSync(rawFd);
     const cmdProc = spawn(
       process.execPath,
-      ["-e", "setTimeout(() => {}, 30000)", cmdArg],
+      ["-e", "setTimeout(() => {}, 30000)", "--", `--import=${cmdArg}`],
       { stdio: "ignore" }
     );
-    spawnSync("sleep", ["0.15"]);
+    // Map the file and close the fd so ONLY /proc/<pid>/maps references stamp(3).
+    const mapProc = spawn(
+      "python3",
+      [
+        "-c",
+        "import mmap, os, time; fd = os.open(os.environ['MAP_FILE'], os.O_RDONLY); m = mmap.mmap(fd, 0, access=mmap.ACCESS_READ); os.close(fd); print('ready', flush=True); time.sleep(30)",
+      ],
+      {
+        env: { ...process.env, MAP_FILE: mapFile },
+        stdio: ["ignore", "pipe", "ignore"],
+      }
+    );
+    await new Promise<void>((resolve, reject) => {
+      let buf = "";
+      mapProc.stdout.on("data", (chunk: Buffer) => {
+        buf += chunk.toString("utf8");
+        if (buf.includes("ready")) {
+          resolve();
+        }
+      });
+      mapProc.once("exit", (code) => {
+        if (!buf.includes("ready")) {
+          reject(new Error(`map helper exited early (${String(code)})`));
+        }
+      });
+    });
+
+    const stopAll = async () => {
+      const procs = [cwdProc, fdProc, cmdProc, mapProc];
+      await Promise.all(
+        procs.map(
+          (proc) =>
+            new Promise<void>((resolve) => {
+              if (proc.exitCode !== null || proc.signalCode !== null) {
+                resolve();
+                return;
+              }
+              proc.once("close", () => resolve());
+              proc.kill("SIGKILL");
+            })
+        )
+      );
+    };
+
     try {
       const applied = run(["--apply"]);
       expect(applied.status).toBe(0);
-      for (const idx of [0, 1, 2]) {
+      for (const idx of [0, 1, 2, 3]) {
         expect(applied.lines).toContain(
           `skip .runtime-failed-${stamp(idx)} (in use: referenced by active symlink or running service)`
         );
       }
       expect(applied.last).toBe("PRUNED: 0 backup(s)");
-      expect(failedStamps()).toEqual(stamps(0, 5));
+      expect(failedStamps()).toEqual(stamps(0, 6));
     } finally {
-      cwdProc.kill("SIGKILL");
-      fdProc.kill("SIGKILL");
-      cmdProc.kill("SIGKILL");
+      await stopAll();
     }
 
+    // Verify systemd WorkingDirectory + quoted/relative ExecStart references via mock systemctl.
     mkdirSync(join(dir, "sysbin"), { recursive: true });
     const svcTarget = join(root(), `.runtime-failed-${stamp(0)}`);
+    const relTarget = `.runtime-failed-${stamp(1)}/infra/quantvps/run-preview.mjs`;
     writeFileSync(
       join(dir, "sysbin", "systemctl"),
-      `#!/usr/bin/env bash\necho "${svcTarget}"\n`
+      `#!/usr/bin/env bash\necho "${svcTarget}"\necho '{ path=/usr/bin/node ; argv[]=/usr/bin/node "${relTarget}" ; }'\n`
     );
     chmodSync(join(dir, "sysbin", "systemctl"), 0o755);
     const bySystemd = run(["--apply"], {
@@ -827,8 +872,36 @@ describe("--apply", { timeout: 30_000 }, () => {
     expect(bySystemd.lines).toContain(
       `skip .runtime-failed-${stamp(0)} (in use: referenced by active symlink or running service)`
     );
-    expect(deletedIn(bySystemd.lines)).toEqual([`.runtime-failed-${stamp(1)}`]);
-    expect(failedStamps()).toEqual([stamp(0), stamp(2), stamp(3), stamp(4)]);
+    expect(bySystemd.lines).toContain(
+      `skip .runtime-failed-${stamp(1)} (in use: referenced by active symlink or running service)`
+    );
+    expect(deletedIn(bySystemd.lines)).toEqual([`.runtime-failed-${stamp(2)}`]);
+    expect(failedStamps()).toEqual([
+      stamp(0),
+      stamp(1),
+      stamp(3),
+      stamp(4),
+      stamp(5),
+    ]);
+  });
+
+  it("deletes a normal target cleanly even when an unrelated active .runtime-prune-failed-* coexists", () => {
+    sandbox(3);
+    const activePrune = join(root(), ".runtime-prune-failed-20261001T000000Z");
+    mkdirSync(join(activePrune, "node_modules"), { recursive: true });
+    symlinkSync(
+      ".runtime-prune-failed-20261001T000000Z",
+      join(root(), "current")
+    );
+    const result = run(["--apply"]);
+    expect(result.status).toBe(0);
+    expect(result.lines).toContain(
+      "skip .runtime-prune-failed-20261001T000000Z (in use: referenced by active symlink or running service)"
+    );
+    expect(deletedIn(result.lines)).toEqual([stamp(0)]);
+    expect(result.last).toBe("PRUNED: 1 backup(s)");
+    expect(backupStamps()).toEqual(stamps(1, 2));
+    expect(existsSync(activePrune)).toBe(true);
   });
 });
 
@@ -840,12 +913,14 @@ cmd="$1"; name="\${cmd#: }"; name="\${name%%;*}"
 echo "$name" >>"$CALLS"
 [ "$name:$(grep -cx "$name" "$CALLS")" = "$FAIL" ] && exit 255
 [ "$name" = runtime-prune-rename ] && [ -n "$BEFORE_RENAME" ] && bash -c "$BEFORE_RENAME"
+[ "$name" = runtime-prune-delete ] && [ -n "$BEFORE_DELETE" ] && bash -c "$BEFORE_DELETE"
 exec bash -c "$cmd"
 `;
   const runWithFailure = (fail: string, env: Record<string, string> = {}) => {
     writeFileSync(join(dir, "runner.sh"), RUNNER);
     chmodSync(join(dir, "runner.sh"), 0o755);
     return run(["--apply"], {
+      BEFORE_DELETE: "",
       BEFORE_RENAME: "",
       CALLS: join(dir, "calls"),
       FAIL: fail,
@@ -900,6 +975,17 @@ exec bash -c "$cmd"
       `skip .runtime-prune-failed-${stamp(0)} (in use: referenced by active symlink or running service)`
     );
     expect(result.last).toBe("PRUNED: 0 backup(s)");
+    expect(existsSync(stale)).toBe(true);
+  });
+
+  it("refuses to delete in DELETE (exit 13 PARTIAL) if a leftover .runtime-prune-failed-* becomes active before rm", () => {
+    sandbox(0);
+    const stale = join(root(), `.runtime-prune-failed-${stamp(0)}`);
+    mkdirSync(join(stale, "node_modules"), { recursive: true });
+    const link = `ln -s ".runtime-prune-failed-${stamp(0)}" "${root()}/current"`;
+    const result = runWithFailure("none", { BEFORE_DELETE: link });
+    expect(result.status).toBe(13);
+    expect(result.last).toContain("PARTIAL: the delete step failed");
     expect(existsSync(stale)).toBe(true);
   });
 

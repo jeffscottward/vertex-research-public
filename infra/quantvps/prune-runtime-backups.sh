@@ -278,30 +278,38 @@ load_active_dirs() {
   done
   [ "$has_any" = 1 ] || return 0
   [ -d /proc/self ] || { echo "error cannot verify running processes (/proc unavailable)"; return 1; }
-  local root_p refs="" x wd f pid pdir line mypid="$$" subpid="${BASHPID:-$$}"
+  local root_p refs="" x wd f pid pdir line mypid="$$"
   root_p="$(pwd -P)" || return 1
   refs="$({
-    [ -L ./current ] && readlink -m ./current 2>/dev/null
-    [ -L ../current ] && readlink -m ../current 2>/dev/null
+    local subpid="${BASHPID:-$$}"
+    [ -L ./current ] && readlink -m -- ./current 2>/dev/null
+    [ -L ../current ] && readlink -m -- ../current 2>/dev/null
     for x in * .[!.]* ..?*; do
       [ -L "$x" ] || continue
       case "$x" in .runtime-bak-* | .runtime-failed-* | .runtime-prune-*) continue ;; esac
-      readlink -m "$x" 2>/dev/null
+      readlink -m -- "$x" 2>/dev/null
     done
-    [ -L apps/web/dist ] && readlink -m apps/web/dist 2>/dev/null
-    [ -L apps/web/.wrangler ] && readlink -m apps/web/.wrangler 2>/dev/null
+    [ -L apps/web/dist ] && readlink -m -- apps/web/dist 2>/dev/null
+    [ -L apps/web/.wrangler ] && readlink -m -- apps/web/.wrangler 2>/dev/null
     if command -v systemctl >/dev/null 2>&1; then
       systemctl show --property=WorkingDirectory --property=ExecStart --value -- "$UNIT" '*.service' 2>/dev/null | awk -v r="$root_p" '
         /^\/.*$/ { print; next }
         index($0, ".runtime-") || index($0, "current") || index($0, r "/") {
           n = split($0, a, /[ ;]+/)
           for (i = 1; i <= n; i++) {
-            s = a[i]; sub(/^[^=]*=/, "", s)
+            s = a[i]
+            sub(/^[^=]*=/, "", s)
+            gsub(/^["\047]+|["\047]+$/, "", s)
+            sub(/^file:\/\//, "", s)
             if (s ~ /^\//) print s
+            else if (s ~ /^(\.\/)?\.runtime-/) {
+              sub(/^\.\//, "", s)
+              print r "/" s
+            }
           }
         }
       ' | while IFS= read -r wd; do
-        [ -n "$wd" ] && readlink -m "$wd" 2>/dev/null
+        [ -n "$wd" ] && readlink -m -- "$wd" 2>/dev/null
       done
     fi
     find /proc/[0-9]*/cwd /proc/[0-9]*/exe /proc/[0-9]*/fd -maxdepth 1 -type l -printf '%p %l\n' 2>/dev/null | awk -v r="$root_p" '
@@ -313,35 +321,51 @@ load_active_dirs() {
         if (index(pt, r "/.runtime-") == 1) print pt
         else if (pt == r && pp ~ /^\/proc\/[0-9]+\/cwd$/) print "CWD " substr(pp, 1, length(pp) - 4)
       }
-    ' | while IFS= read -r line; do
-      case "$line" in
-        "CWD "*)
-          pdir="${line#CWD }"
-          pid="${pdir#/proc/}"
-          if [ "$pid" != "$mypid" ] && [ "$pid" != "$subpid" ] && [ -r "$pdir/cmdline" ]; then
-            tr '\0' '\n' <"$pdir/cmdline" 2>/dev/null | while IFS= read -r wd; do
-              wd="${wd#*=}"; wd="${wd#./}"
-              case "$wd" in .runtime-*) printf '%s/%s\n' "$root_p" "$wd" ;; esac
-            done
-          fi ;;
-        *) printf '%s\n' "$line" ;;
-      esac
-    done
-    awk -v r="$root_p/.runtime-" '
+    ' | {
+      local wpid="${BASHPID:-$$}"
+      while IFS= read -r line; do
+        case "$line" in
+          "CWD "*)
+            pdir="${line#CWD }"
+            pid="${pdir#/proc/}"
+            if [ "$pid" != "$mypid" ] && [ "$pid" != "$subpid" ] && [ "$pid" != "$wpid" ] && [ -r "$pdir/cmdline" ]; then
+              tr '\0' '\n' <"$pdir/cmdline" 2>/dev/null | awk -v r="$root_p" '
+                {
+                  n = split($0, a, /[ \t;]+/)
+                  for (i = 1; i <= n; i++) {
+                    s = a[i]
+                    sub(/^[^=]*=/, "", s)
+                    gsub(/^["\047]+|["\047]+$/, "", s)
+                    sub(/^\.\//, "", s)
+                    if (s ~ /^\.runtime-/) print r "/" s
+                  }
+                }
+              '
+            fi ;;
+          *) printf '%s\n' "$line" ;;
+        esac
+      done
+    }
+    grep -hF "$root_p/.runtime-" /proc/[0-9]*/maps 2>/dev/null | awk -v r="$root_p/.runtime-" '
       {
         i = index($0, r)
         if (i > 0) { s = substr($0, i); sub(/ \(deleted\)$/, "", s); print s }
       }
-    ' /proc/[0-9]*/maps 2>/dev/null
+    '
     for f in $(grep -aFl "$root_p/.runtime-" /proc/[0-9]*/cmdline 2>/dev/null); do
       pid="${f#/proc/}"; pid="${pid%/cmdline}"
       [ "$pid" = "$mypid" ] || [ "$pid" = "$subpid" ] && continue
-      tr '\0' '\n' <"$f" 2>/dev/null | while IFS= read -r wd; do
-        wd="${wd#*=}"
-        case "$wd" in
-          "$root_p/.runtime-"*) printf '%s\n' "$wd" ;;
-        esac
-      done
+      tr '\0' '\n' <"$f" 2>/dev/null | awk -v r="$root_p/.runtime-" '
+        {
+          s = $0
+          while ((i = index(s, r)) > 0) {
+            t = substr(s, i)
+            sub(/[^A-Za-z0-9._\/-].*$/, "", t)
+            print t
+            s = substr(s, i + length(r))
+          }
+        }
+      '
     done
   } | awk -v r="$root_p/" '
     {
@@ -449,11 +473,12 @@ echo \"@@END \$rc\""
 # I/O priority (ionice where it exists), so the services on the host keep their share of the disk;
 # the seconds that each delete took are printed.
 DELETE=": runtime-prune-delete; $GUARD; $ACTIVE_LIB
-load_active_dirs || { echo \"@@END 1\"; exit 1; }; rc=0; n=0; low=; command -v ionice >/dev/null 2>&1 && low='ionice -c3';
+load_active_dirs || { echo \"@@END 1\"; exit 1; }; rc=0; n=0; skipped_active=0; low=; command -v ionice >/dev/null 2>&1 && low='ionice -c3';
 for d in .runtime-prune-$TS_GLOB .runtime-prune-failed-$TS_GLOB; do
   [ -d \"\$d\" ] && [ ! -L \"\$d\" ] || continue;
-  if is_active \"\$d\"; then rc=1; continue; fi;
-  [ \$n -ge $LIMIT ] && break; n=\$((n + 1)); t0=\$(date +%s);
+  [ \$n -ge $LIMIT ] && break;
+  if is_active \"\$d\"; then skipped_active=1; continue; fi;
+  n=\$((n + 1)); t0=\$(date +%s);
   \$low nice -n 19 rm -rf -- \"./\$d\" || rc=1;
   if [ -e \"\$d\" ] || [ -L \"\$d\" ]; then rc=1; else
     case \"\$d\" in
@@ -461,7 +486,9 @@ for d in .runtime-prune-$TS_GLOB .runtime-prune-failed-$TS_GLOB; do
       *) echo \"deleted \${d#.runtime-prune-} \$(( \$(date +%s) - t0 ))\" ;;
     esac;
   fi;
-done; echo \"@@END \$rc\""
+done;
+if [ \$n -eq 0 ] && [ \$skipped_active -eq 1 ]; then rc=1; fi;
+echo \"@@END \$rc\""
 
 # Read one listing into the globals DIR, LIVE, DF_USED, SHA[], OTHER[] and PLAN.
 declare -A SHA OTHER
