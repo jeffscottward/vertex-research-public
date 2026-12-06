@@ -1298,14 +1298,18 @@ describe("strategy MCP tools", () => {
     const sorted = sortStrategies(
       [
         {
+          id: "strat-zeta",
           latestBacktest: sharedBacktest,
           name: "Zeta",
           priority: "normal",
+          updatedAt: at,
         },
         {
+          id: "strat-alpha",
           latestBacktest: sharedBacktest,
           name: "Alpha",
           priority: "normal",
+          updatedAt: at,
         },
       ],
       "sharpe"
