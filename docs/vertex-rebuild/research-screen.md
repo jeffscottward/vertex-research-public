@@ -6,7 +6,7 @@ The research screen is a scheduled market and technical screen of the research c
 
 | Part | Place |
 | --- | --- |
-| Timer and tick script | QuantVPS: `vertex-research-screen.timer` starts `vertex-research-screen.service` every 5 minutes (`infra/research-screen/quantvps/`) |
+| Timer and tick script | QuantVPS: `vertex-research-screen.timer` starts `vertex-research-screen.service` every 5 minutes (`infra/research-screen/quant-vps/`) |
 | Slot decision, claim, price reads, screen | the web app, procedure `researchScreen.tick` (`packages/api/src/server/research-screen.ts`) |
 | State | Postgres tables `research_screen_runs`, `research_screen_rows`, `research_screen_bars`, `research_screen_scheduler`, `research_screen_swinglytics` |
 | Page | `/research/screen` (operators), procedure `researchScreen.status` |
@@ -52,7 +52,7 @@ Install, after the web build with the feature is live and the migration is appli
 
 1. Apply the migration file of the research screen (the file in `packages/db/migrations/` whose name ends in `research_screen.sql`) by hand with `psql -v ON_ERROR_STOP=1 --single-transaction`, as the [go-live draft queue runbook](golive-draft-queue.md) describes for its migration. Check that the 5 tables exist and that the role `vertex_research` has SELECT, INSERT and UPDATE on each.
 2. Deploy the web build through `infra/quant-vps/web/restart-when-idle.sh` ([QuantVPS web app](../../infra/quant-vps/web/README.md)).
-3. From a clean checkout of the deployed commit on the rig: `infra/research-screen/quantvps/install.sh`. It needs `/opt/vertex-autopilot/bin/node` and `/etc/vertex-autopilot/autopilot.env` on QuantVPS.
+3. From a clean checkout of the deployed commit on the rig: `infra/research-screen/quant-vps/install.sh`. It needs `/opt/vertex-autopilot/bin/node` and `/etc/vertex-autopilot/autopilot.env` on QuantVPS.
 
 The first tick claims the newest due slot. In that first run every report reads its IBKR bars.
 

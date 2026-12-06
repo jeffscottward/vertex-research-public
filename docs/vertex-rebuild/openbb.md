@@ -441,7 +441,7 @@ Reads (operator, read-only):
   `filersWithTwoBooks`, `totalFilers`).
 - `openbb.checkSourceOverdue` `{ dryRun? }` and `openbb.recordSourceOverdueChat`
   `{ eventId, delivery }` (scheduler, agent write key): QuantVPS 15-minute overdue alert check
-  (`infra/openbb-overdue/quantvps/vertex-openbb-overdue.timer`, `scripts/openbb-overdue/tick.ts`)
+  (`infra/openbb/overdue/vertex-openbb-overdue.timer`, `scripts/openbb-overdue/tick.ts`)
   monitoring the 27 OpenBB jobs + `flow:market_premium` via `price_freshness_state`
   (`monitor = "openbb-overdue"`), sending one alert per incident via `sendPriceAlertsNtfy` (with
   `#omp-alerts` fallback outbox) and one recovery notice when all overdue sources catch up.

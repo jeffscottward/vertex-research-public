@@ -20,7 +20,7 @@ const directives = (text: string, key: string): string[] =>
 describe("vertex-autopilot units", () => {
   const timer = readRepo("./vertex-autopilot.timer");
   const service = readRepo("./vertex-autopilot.service");
-  const flowTimer = readRepo("../flow/quantvps/vertex-flow.timer");
+  const flowTimer = readRepo("../flow/quant-vps/vertex-flow.timer");
   const restartScript = readRepo("../quant-vps/web/restart-when-idle.sh");
 
   it("aligns to the :00 minute boundary without phase drift", () => {

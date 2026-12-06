@@ -3,8 +3,8 @@
 # alerting only; no broker, order, or deployment calls). See docs/vertex-rebuild/openbb-price-freshness.md.
 #
 # Run on the rig from a clean checkout of the commit to deploy (dependencies installed):
-#   infra/openbb-freshness/quantvps/install.sh                 build, copy, and install on QuantVPS
-#   infra/openbb-freshness/quantvps/install.sh --build-only DIR build staged files into DIR only (no ssh)
+#   infra/openbb/freshness/install.sh                 build, copy, and install on QuantVPS
+#   infra/openbb/freshness/install.sh --build-only DIR build staged files into DIR only (no ssh)
 #
 # QuantVPS has no bun and no source checkout. This script bundles scripts/vertex-price-freshness-tick.ts
 # with `bun build --target=node --format=esm`, installs it with SOURCE_SHA in /opt/vertex-openbb-freshness

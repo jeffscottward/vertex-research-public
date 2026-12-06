@@ -68,7 +68,7 @@ describe("QuantVPS units", () => {
     const model = readFileSync(
       fileURLToPath(
         new URL(
-          "../../sector-rotation/quantvps/vertex-sector-rotation.service",
+          "../../sector-rotation/quant-vps/vertex-sector-rotation.service",
           import.meta.url
         )
       ),

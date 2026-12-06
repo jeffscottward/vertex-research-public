@@ -3,8 +3,8 @@
 # points, alert lines; no broker, order or deployment calls). See docs/vertex-rebuild/sector-rotation.md.
 #
 # Run it on the rig from a clean checkout of the commit to deploy (dependencies installed):
-#   infra/sector-rotation/quantvps/install.sh                 build, copy and install on QuantVPS
-#   infra/sector-rotation/quantvps/install.sh --build-only DIR build the files into DIR only (no ssh)
+#   infra/sector-rotation/quant-vps/install.sh                 build, copy and install on QuantVPS
+#   infra/sector-rotation/quant-vps/install.sh --build-only DIR build the files into DIR only (no ssh)
 #
 # QuantVPS has no bun and no source checkout. The script bundles scripts/vertex-sector-rotation-tick.ts
 # with `bun build --target=node` into one file, then installs it with SOURCE_SHA in

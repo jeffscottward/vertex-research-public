@@ -155,7 +155,7 @@ Most feature jobs (the `vertex:` scripts) are documented with their feature unde
 ### Deploy
 
 - A change reaches the live branch through a pull request whose required checks are green. Before any deploy, dispatch `ci.yml` on the exact commit and confirm the run's `head_sha` ([docs/deploy.md](docs/deploy.md#release-checklist)).
-- Execution host: the web app runs as `vertex-web.service`. Deploy a web build and restart the unit only through `infra/quant-vps/web/restart-when-idle.sh` ([infra/quant-vps/web/README.md](infra/quant-vps/web/README.md)). The other host services and their install and rollback steps are in `infra/quant-vps/`; the flow collector timer installs from `infra/flow/quantvps/`.
+- Execution host: the web app runs as `vertex-web.service`. Deploy a web build and restart the unit only through `infra/quant-vps/web/restart-when-idle.sh` ([infra/quant-vps/web/README.md](infra/quant-vps/web/README.md)). The other host services and their install and rollback steps are in `infra/quant-vps/`; the flow collector timer installs from `infra/flow/quant-vps/`.
 - Cloudflare: only through the official `@vinext/cloudflare` path (`bun run deploy:web:check`, [docs/deploy.md](docs/deploy.md)). This deployment is blocked today ([docs/vertex-deployment-safety.md](docs/vertex-deployment-safety.md)).
 
 ## Safety and trading authority

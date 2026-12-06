@@ -1,15 +1,14 @@
 #!/usr/bin/env bash
-# Installs the research screen tick on QuantVPS (research only: the tick asks Vertex to refresh the
-# stored screen; no broker, order or deployment calls). See
-# docs/vertex-rebuild/designs/research-screen/design.md.
+# Installs the flow pipeline sampled collection on QuantVPS (research only: sampled ingest through
+# the server; no order or deployment calls). See docs/vertex-rebuild/flow-pipeline.md.
 #
 # Run it on the rig from a clean checkout of the commit to deploy (dependencies installed):
-#   infra/research-screen/quantvps/install.sh                 build, copy and install on QuantVPS
-#   infra/research-screen/quantvps/install.sh --build-only DIR build the files into DIR only (no ssh)
+#   infra/flow/quant-vps/install.sh                 build, copy and install on QuantVPS
+#   infra/flow/quant-vps/install.sh --build-only DIR build the files into DIR only (no ssh)
 #
-# QuantVPS has no bun and no source checkout. The script bundles scripts/vertex-research-screen-tick.ts
+# QuantVPS has no bun and no source checkout. The script bundles scripts/vertex-flow-tick.ts
 # with `bun build --target=node` into one file, then installs it with SOURCE_SHA in
-# /opt/vertex-research-screen, where the Autopilot Node (/opt/vertex-autopilot/bin/node) runs it. It
+# /opt/vertex-flow, where the Autopilot Node (/opt/vertex-autopilot/bin/node) runs it. It
 # installs the units in this folder to /etc/systemd/system and enables the timer. The previous bundle
 # stays as *.prev for rollback.
 #
@@ -17,13 +16,13 @@
 # /etc/vertex-autopilot/autopilot.env (VERTEX_ORIGIN, VERTEX_AGENT_API_KEY).
 #
 # Environment:
-#   VERTEX_RESEARCH_SCREEN_SSH          remote command prefix (default: ssh to the `quantvps` alias)
-#   VERTEX_RESEARCH_SCREEN_ALLOW_DIRTY  1 = allow uncommitted changes (SOURCE_SHA gets "-dirty")
+#   VERTEX_FLOW_SSH          remote command prefix (default: ssh to the `quantvps` alias)
+#   VERTEX_FLOW_ALLOW_DIRTY  1 = allow uncommitted changes (SOURCE_SHA gets "-dirty")
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 root="$(git -C "$here" rev-parse --show-toplevel)"
-bundle=vertex-research-screen-tick.mjs
+bundle=vertex-flow-tick.mjs
 
 fail() {
   echo "install.sh: $*" >&2
@@ -31,7 +30,7 @@ fail() {
 }
 
 usage() {
-  sed -n '7,9p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,3\}//' >&2
+  sed -n '6,8p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,3\}//' >&2
   exit 2
 }
 
@@ -40,17 +39,17 @@ stage() {
   local out sha
   sha="$(git -C "$root" rev-parse HEAD)"
   if [ -n "$(git -C "$root" status --porcelain)" ]; then
-    [ "${VERTEX_RESEARCH_SCREEN_ALLOW_DIRTY:-}" = 1 ] || fail "uncommitted changes in $root; commit first"
+    [ "${VERTEX_FLOW_ALLOW_DIRTY:-}" = 1 ] || fail "uncommitted changes in $root; commit first"
     sha="$sha-dirty"
   fi
   mkdir -p "$1"
   # Absolute, because the build below runs from the repository root.
   out="$(cd "$1" && pwd)"
   # Build from the repository root, so the bundle's module comments are repository-relative.
-  (cd "$root" && bun build scripts/vertex-research-screen-tick.ts --target=node --format=esm \
+  (cd "$root" && bun build scripts/vertex-flow-tick.ts --target=node --format=esm \
     --outfile "$out/$bundle" >/dev/null) || fail "bun build failed"
   printf '%s\n' "$sha" >"$out/SOURCE_SHA"
-  cp "$here/vertex-research-screen.service" "$here/vertex-research-screen.timer" "$out/"
+  cp "$here/vertex-flow.service" "$here/vertex-flow.timer" "$out/"
   remote_step >"$out/remote-install.sh"
 }
 
@@ -64,9 +63,9 @@ prefix="${VERTEX_INSTALL_ROOT:-}"
 read -r -a systemctl_cmd <<<"${VERTEX_SYSTEMCTL:-systemctl}"
 fail() { echo "remote install: $*" >&2; exit 1; }
 node="$prefix/opt/vertex-autopilot/bin/node"
-app="$prefix/opt/vertex-research-screen"
+app="$prefix/opt/vertex-flow"
 units="$prefix/etc/systemd/system"
-bundle=vertex-research-screen-tick.mjs
+bundle=vertex-flow-tick.mjs
 [ -x "$node" ] || fail "missing $node (install the Autopilot tick first)"
 [ -f "$prefix/etc/vertex-autopilot/autopilot.env" ] || fail "missing /etc/vertex-autopilot/autopilot.env"
 "$node" --check "$src/$bundle" || fail "the bundle does not parse with $node"
@@ -82,10 +81,10 @@ for file in "$bundle" SOURCE_SHA; do
   install -m 0644 "$src/$file" "$app/$file"
 done
 install -d -m 0755 "$units"
-install -m 0644 "$src/vertex-research-screen.service" "$src/vertex-research-screen.timer" "$units/"
+install -m 0644 "$src/vertex-flow.service" "$src/vertex-flow.timer" "$units/"
 "${systemctl_cmd[@]}" daemon-reload
-"${systemctl_cmd[@]}" enable --now vertex-research-screen.timer
-"${systemctl_cmd[@]}" is-active --quiet vertex-research-screen.timer || fail "timer is not active"
+"${systemctl_cmd[@]}" enable --now vertex-flow.timer
+"${systemctl_cmd[@]}" is-active --quiet vertex-flow.timer || fail "timer is not active"
 echo "installed $(cat "$app/SOURCE_SHA") ($(sha256sum "$app/$bundle" | cut -d' ' -f1))"
 REMOTE
 }
@@ -97,7 +96,7 @@ case "${1:-}" in
     echo "built $(cat "$2/SOURCE_SHA") in $2"
     ;;
   "")
-    read -r -a ssh_cmd <<<"${VERTEX_RESEARCH_SCREEN_SSH:-ssh -o BatchMode=yes -o ConnectTimeout=15 quantvps}"
+    read -r -a ssh_cmd <<<"${VERTEX_FLOW_SSH:-ssh -o BatchMode=yes -o ConnectTimeout=15 quantvps}"
     work="$(mktemp -d)"
     trap 'rm -rf "$work"' EXIT
     stage "$work"

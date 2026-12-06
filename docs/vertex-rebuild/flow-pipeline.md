@@ -61,7 +61,7 @@ Code:
   `packages/db/migrations/0091_flow_tape_seconds.sql` (rollback file
   `packages/db/rollback/0091_flow_tape_seconds.down.sql`).
 - Scheduler: `scripts/flow/tick.ts` (`bun run vertex:flow:tick [--dry-run]`) and the QuantVPS timer in
-  `infra/flow/quantvps/`.
+  `infra/flow/quant-vps/`.
 - Tape speed panel: `apps/web/src/components/portal/flow-tape-speed-panel.tsx`, view-model
   `apps/web/src/features/flow/tape-speed-view-model.ts`.
 - Hedging pressure (section "Hedging pressure (SPY, ES)"): rules
@@ -1179,7 +1179,7 @@ research machine and never on the trading server.
    Apply `0053_flow_option_gaps.sql` the same way (alone, one transaction) before the collector that
    reads gaps is deployed, and check `flow_option_gaps` and its grants.
 2. Install the timer from a clean checkout of the deployed commit:
-   `infra/flow/quantvps/install.sh` (needs `/etc/vertex-autopilot/autopilot.env` with an operator write
+   `infra/flow/quant-vps/install.sh` (needs `/etc/vertex-autopilot/autopilot.env` with an operator write
    key). `journalctl -u vertex-flow.service` shows each run.
 3. Optional on a weekend or after an outage: one operator backfill so the page shows the last
    session, `bun run vertex:flow:tick --seed` with the operator write key (no session or due checks,
@@ -1197,7 +1197,7 @@ Net drift (migration 0077), in this order:
 3. Check that `flow_net_drift` exists, that `vertex_research` has SELECT, INSERT, UPDATE and DELETE on
    it, and that one replaced check (for example `flow_samples_check`) lists QQQ, NQ and `net_drift`.
 4. Deploy the app.
-5. Re-run `infra/flow/quantvps/install.sh` (it installs the new tick script).
+5. Re-run `infra/flow/quant-vps/install.sh` (it installs the new tick script).
 6. Run `bun run vertex:flow:tick --dry-run`, then start the timer: `systemctl start vertex-flow.timer`.
 7. Rollback: deploy the previous app; it runs on the migrated database. The down script
    `packages/db/rollback/0077_flow_net_drift.down.sql` is not the rollback path: before it runs, a

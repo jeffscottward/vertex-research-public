@@ -50,7 +50,7 @@ Every map response returns the parameters it used (`params`).
 | Yahoo daily closes (shared with sector breadth) | `packages/api/src/server/yahoo-daily-closes.ts` |
 | Tables `sector_rotation_points` and `sector_rotation_alerts`, repository | `packages/db/src/schema/index.ts`, `packages/db/src/server/sector-rotation.ts`, migration `0047_sector_rotation`, rollback `packages/db/rollback/0047_sector_rotation.down.sql` |
 | Scheduler client | `scripts/sector-rotation/tick.ts`, `bun run vertex:sector-rotation:tick` |
-| QuantVPS system units and install script (live) | `infra/sector-rotation/quantvps/` |
+| QuantVPS system units and install script (live) | `infra/sector-rotation/quant-vps/` |
 | Rig user units (not used) | `infra/sector-rotation/vertex-sector-rotation.{service,timer}` |
 | Snapshot compatibility fixture | `packages/api/src/fixtures/sector-rotation-snapshot.v1.json` |
 | Sector breadth: contract `sectorBreadth.calendar`, `.collect` | `packages/api/src/contracts/sector-breadth.ts` |
@@ -111,7 +111,7 @@ Second alert route (optional): when `VERTEX_ALERT_POST_URL` (a loopback chat bot
 
 ### QuantVPS deployment (live)
 
-The live scheduler runs on QuantVPS as the system units `vertex-sector-rotation.service` and `vertex-sector-rotation.timer` (owner decision 2026-11-04). It is the only scheduler: the rig user timer also ran the collection from 2026-11-05 to 2026-11-10 and is retired (see [Rig user units](#rig-user-units-retired)). The repository copies are in `infra/sector-rotation/quantvps/`; they are byte-identical to the files in `/etc/systemd/system/`. The timer runs Monday to Friday at 16:50 and 18:40 New York time (the second run picks up late or corrected bars) with `Persistent=true`.
+The live scheduler runs on QuantVPS as the system units `vertex-sector-rotation.service` and `vertex-sector-rotation.timer` (owner decision 2026-11-04). It is the only scheduler: the rig user timer also ran the collection from 2026-11-05 to 2026-11-10 and is retired (see [Rig user units](#rig-user-units-retired)). The repository copies are in `infra/sector-rotation/quant-vps/`; they are byte-identical to the files in `/etc/systemd/system/`. The timer runs Monday to Friday at 16:50 and 18:40 New York time (the second run picks up late or corrected bars) with `Persistent=true`.
 
 QuantVPS has no bun and no source checkout. `bun build --target=node` bundles `scripts/vertex-sector-rotation-tick.ts` into one file, `/opt/vertex-sector-rotation/vertex-sector-rotation-tick.mjs`, with the source commit in `/opt/vertex-sector-rotation/SOURCE_SHA`. The service runs it with the Autopilot Node (`/opt/vertex-autopilot/bin/node`, Node 24) and the systemd sandbox settings of the Autopilot unit.
 
@@ -136,8 +136,8 @@ The web app has no ntfy settings, so the server stores each alert as `not-config
 To install or update, run the install script on the rig from a clean checkout of the commit to deploy, with dependencies installed:
 
 ```sh
-infra/sector-rotation/quantvps/install.sh                   # build, copy over `ssh quantvps`, install, enable the timer
-infra/sector-rotation/quantvps/install.sh --build-only DIR   # build the files into DIR only
+infra/sector-rotation/quant-vps/install.sh                   # build, copy over `ssh quantvps`, install, enable the timer
+infra/sector-rotation/quant-vps/install.sh --build-only DIR   # build the files into DIR only
 ```
 
 The script refuses uncommitted changes and stops before any change when the Autopilot Node or `autopilot.env` is missing, or when `agent-key.env` is not a regular root-owned file with mode 0600 or has no `VERTEX_AGENT_API_KEY` value. It checks that Node can parse the bundle. When the bundle changes, it keeps the replaced bundle and `SOURCE_SHA` as `*.prev`; a repeated install of the same build keeps the earlier `*.prev`. Then it installs the units, installs the key drop-in only when `agent-key.env` exists (and removes it when that file is missing, because the drop-in names the file without the `-` prefix and every start would fail), installs the chat route drop-in only when `alert.env` exists, then runs `systemctl daemon-reload` and `systemctl enable --now vertex-sector-rotation.timer`. It does not start a collection. To compare a checkout with the live bundle, run `--build-only` and compare `sha256sum` with `/opt/vertex-sector-rotation/vertex-sector-rotation-tick.mjs`.
@@ -177,7 +177,7 @@ The QuantVPS scheduler run (`vertex-sector-rotation.service`, 16:50 and 18:40 Ne
 
 To turn the step off without a redeploy, add an override on QuantVPS: `systemctl edit vertex-sector-rotation.service` with `[Service]` and `Environment=VERTEX_SECTOR_BREADTH=off`, then `systemctl daemon-reload`. Remove the override to turn it on again. `--dry-run` also skips the step.
 
-Rollout order: migration, web deploy, then the scheduler bundle (`infra/sector-rotation/quantvps/install.sh`). An older web app answers the breadth call with HTTP 404, which the client only logs.
+Rollout order: migration, web deploy, then the scheduler bundle (`infra/sector-rotation/quant-vps/install.sh`). An older web app answers the breadth call with HTTP 404, which the client only logs.
 
 ## Rollback
 

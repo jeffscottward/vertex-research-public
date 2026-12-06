@@ -3,8 +3,8 @@
 # only; no broker, order, or deployment calls). See docs/vertex-rebuild/designs/smart-money/plan-pr6.md.
 #
 # Run on the rig from a clean checkout of the commit to deploy (dependencies installed):
-#   infra/openbb-overdue/quantvps/install.sh                 build, copy, and install on QuantVPS
-#   infra/openbb-overdue/quantvps/install.sh --build-only DIR build staged files into DIR only (no ssh)
+#   infra/openbb/overdue/install.sh                 build, copy, and install on QuantVPS
+#   infra/openbb/overdue/install.sh --build-only DIR build staged files into DIR only (no ssh)
 #
 # QuantVPS has no bun and no source checkout. This script bundles scripts/vertex-openbb-overdue-tick.ts
 # with `bun build --target=node --format=esm`, installs it with SOURCE_SHA in /opt/vertex-openbb-overdue
