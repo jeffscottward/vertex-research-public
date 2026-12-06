@@ -73,6 +73,24 @@ describe("computeLseFactorModel", () => {
     });
     expect(noisyHedge.portfolioVol).toBe(0);
     expect(noisyHedge.sharpe).toBeNull();
+
+    // Exact hedge at high vol (marketVol = 199.97 -> ULP ~7.28e-12) also clamps cleanly to 0
+    const highVolHedge = computeLseFactorModel({
+      factors: [
+        {
+          correlation: -1,
+          name: "HighVolHedge",
+          premium: -1,
+          tilt: 2.9,
+          vol: 199.97 / 2.9,
+        },
+      ],
+      marketReturn: 8,
+      marketVol: 199.97,
+      riskFreeRate: 3,
+    });
+    expect(highVolHedge.portfolioVol).toBe(0);
+    expect(highVolHedge.sharpe).toBeNull();
   });
 
   it("rejects non-PSD orthogonal correlation combinations (sum of squared correlations > 1)", () => {

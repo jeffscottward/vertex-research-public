@@ -50,10 +50,9 @@ export const computeLseFactorModel = (
 
   const rawVariance =
     input.marketVol * input.marketVol + activeVariance + crossCovariance;
-  // Clamp tiny IEEE 754 rounding noise around exact hedges (e.g. -4.44e-16) to zero.
-  const portfolioVariance =
-    rawVariance < 0 && rawVariance >= -1e-12 ? 0 : rawVariance;
-
+  // With sum(rho_i^2) <= 1 + 1e-9, any negative rawVariance is floating-point cancellation
+  // or within the 1e-9 PSD tolerance band; clamp cleanly to 0 so sqrt never yields NaN.
+  const portfolioVariance = Math.max(0, rawVariance);
   const portfolioReturn = input.marketReturn + totalExcess;
   const trackingError = Math.sqrt(activeVariance);
   const portfolioVol = Math.sqrt(portfolioVariance);
