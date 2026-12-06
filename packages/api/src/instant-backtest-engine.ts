@@ -563,6 +563,12 @@ export type SignalRunOptions = Readonly<{
    * riskPct.
    */
   leverage?: Float64Array;
+  /**
+   * Additional bars to delay every entry execution past the normal next-bar open (0 = next bar
+   * open `t + 1`; 1 = one-bar execution delay `t + 2` open). Exits remain un-delayed. A pending
+   * delayed entry is cancelled if an exit signal or session close fires before it fills.
+   */
+  entryDelayBars?: number;
 }>;
 
 /**
@@ -602,6 +608,19 @@ const assertSignalOptions = (
   ) {
     throw new InstantBacktestInputError(
       "maxHoldBars must be a whole number of at least 1"
+    );
+  }
+  const { entryDelayBars } = options;
+  if (
+    entryDelayBars !== undefined &&
+    !(
+      Number.isInteger(entryDelayBars) &&
+      entryDelayBars >= 0 &&
+      entryDelayBars <= 20
+    )
+  ) {
+    throw new InstantBacktestInputError(
+      "entryDelayBars must be a whole number from 0 to 20"
     );
   }
   assertManagementOptions(size, options);
@@ -699,6 +718,8 @@ export const runSignalBacktest = (
   let cash = 1;
   let position: PositionState | null = null;
   let pending: 1 | -1 | 0 = 0;
+  const entryDelayBars = options.entryDelayBars ?? 0;
+  let pendingDelay = 0;
   /** Set once equity marked at a close falls to 0 or below (see the ruin rule below). */
   let ruined = false;
   let pendingStop = Number.NaN;
@@ -929,9 +950,17 @@ export const runSignalBacktest = (
   for (let index = 0; index < size; index += 1) {
     const open = bars.o[index] as number;
     // A pending entry exists only while flat and a pending exit only while in a position.
-    if (pending === 1) enter(index, open);
-    else if (pending === -1) exitPosition(index, open, "signal");
-    pending = 0;
+    if (pending === 1) {
+      if (pendingDelay > 0) {
+        pendingDelay -= 1;
+      } else {
+        enter(index, open);
+        pending = 0;
+      }
+    } else if (pending === -1) {
+      exitPosition(index, open, "signal");
+      pending = 0;
+    }
     if (position !== null) checkLevels(index, open, position);
     manage(index);
     // Ruin: equity marked at the close at or below 0 (possible with maxLeverage, usually after a
@@ -950,9 +979,25 @@ export const runSignalBacktest = (
       exitPosition(index, close, "sessionClose");
     }
     const signal = signals[index] as number;
+    if (
+      pending === 1 &&
+      (closing ||
+        signal === -1 ||
+        (options.exits?.[index] === 1 && signal !== 1))
+    ) {
+      pending = 0;
+      pendingDelay = 0;
+    }
     if (index < size - 1) {
-      if (signal === 1 && position === null && !ruined && !closing) {
+      if (
+        signal === 1 &&
+        position === null &&
+        pending === 0 &&
+        !ruined &&
+        !closing
+      ) {
         pending = 1;
+        pendingDelay = entryDelayBars;
         pendingStop = distanceAt(options.stopDistance, index);
         pendingTarget = distanceAt(options.targetDistance, index);
         pendingLeverage = distanceAt(options.leverage, index);

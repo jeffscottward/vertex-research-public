@@ -277,6 +277,80 @@ export const affordableUnits = (
   }
   return low;
 };
+/**
+ * Scales every linear cost component of a profile by `multiplier` (>= 0) for cost-stress testing
+ * (e.g. 1.5x or 2.0x). `fees.ofCommission` stays unscaled because `commission` is already scaled,
+ * keeping `commission * ofCommission` linear in `multiplier`.
+ */
+export const scaleCostProfile = (
+  profile: CostProfile,
+  multiplier: number
+): CostProfile => {
+  if (!(Number.isFinite(multiplier) && multiplier >= 0)) {
+    throw new RangeError(
+      "Cost multiplier must be a non-negative finite number"
+    );
+  }
+  const { commission, fees, slippage } = profile;
+  return {
+    ...profile,
+    borrowFeeAnnualPct: profile.borrowFeeAnnualPct * multiplier,
+    commission: {
+      maxPercentOfValue:
+        commission.maxPercentOfValue === null
+          ? null
+          : commission.maxPercentOfValue * multiplier,
+      maxPerOrder:
+        commission.maxPerOrder === null
+          ? null
+          : commission.maxPerOrder * multiplier,
+      minPerOrder: commission.minPerOrder * multiplier,
+      perContract: commission.perContract * multiplier,
+      percentOfValue: commission.percentOfValue * multiplier,
+      perShare: commission.perShare * multiplier,
+      premiumTiers: commission.premiumTiers.map((tier) => ({
+        belowPremium: tier.belowPremium,
+        perContract: tier.perContract * multiplier,
+      })),
+    },
+    fees: {
+      ofCommission: fees.ofCommission,
+      ofSaleValue: fees.ofSaleValue * multiplier,
+      perUnit: fees.perUnit * multiplier,
+    },
+    slippage:
+      slippage.kind === "bps"
+        ? { bps: slippage.bps * multiplier, kind: "bps" }
+        : {
+            fraction: slippage.fraction * multiplier,
+            kind: "atr",
+            period: slippage.period,
+          },
+    spreadBps: profile.spreadBps * multiplier,
+  };
+};
+
+/** True when every friction term of `profile` is zero (so scaling it produces zero costs). */
+export const isZeroCostProfile = (profile: CostProfile): boolean => {
+  const { commission, fees, slippage } = profile;
+  const slippageZero =
+    slippage.kind === "bps" ? slippage.bps === 0 : slippage.fraction === 0;
+  const tiersZero = commission.premiumTiers.every(
+    (tier) => tier.perContract === 0
+  );
+  return (
+    profile.spreadBps === 0 &&
+    slippageZero &&
+    commission.perShare === 0 &&
+    commission.perContract === 0 &&
+    tiersZero &&
+    commission.percentOfValue === 0 &&
+    commission.minPerOrder === 0 &&
+    fees.perUnit === 0 &&
+    fees.ofSaleValue === 0 &&
+    profile.borrowFeeAnnualPct === 0
+  );
+};
 
 /** Borrow fee of a short position of `value` held for `days` calendar days. */
 export const borrowFee = (

@@ -3,6 +3,8 @@ export {
   COST_PROFILE_PRESETS,
   type CostProfile,
   type CostProfilePresetId,
+  isZeroCostProfile,
+  scaleCostProfile,
   ZERO_COST_PROFILE,
 } from "./backtest-costs.ts";
 export * from "./backtest-report-depth.ts";
@@ -182,6 +184,7 @@ export * from "./contracts/signal-alerts.ts";
 export * from "./contracts/smart-money.ts";
 export * from "./contracts/strategy-definitions.ts";
 export * from "./contracts/strategy-library.ts";
+export * from "./contracts/stress-audit.ts";
 export * from "./contracts/todos.ts";
 export * from "./contracts/vertex-chart-read.ts";
 export * from "./contracts/vertex-experience.ts";
@@ -269,6 +272,11 @@ export {
 } from "./options-expected-move.ts";
 export * from "./pick-list-sources.ts";
 export {
+  auditNonEmptyTradeConcentration,
+  auditTradeConcentration,
+  type ConcentrationTradeInput,
+} from "./quant-concentration.ts";
+export {
   extractMonkeyMetric,
   type InstantRuleMonkeyTestInput,
   type MonkeyTestInput,
@@ -277,6 +285,15 @@ export {
   runStrategyMonkeyTest,
   type StrategyMonkeyTestInput,
 } from "./quant-monkey-test.ts";
+export {
+  evaluateStressScorecard,
+  type InstantRuleStressAuditInput,
+  runInstantRuleStressAudit,
+  runStrategyStressAudit,
+  runStressAudit,
+  type StrategyStressAuditInput,
+  type StressAuditInput,
+} from "./quant-stress-audit.ts";
 export {
   type AlignedTrialReturns,
   alignTrialReturns,

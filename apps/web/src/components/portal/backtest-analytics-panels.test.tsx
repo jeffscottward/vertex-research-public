@@ -309,9 +309,9 @@ describe("MC p99, Ulcer Index, underwater percentiles and pre-committed quit rul
     });
     const container = render(<RiskPanel analytics={empty} />);
     expect(container.querySelector("[data-quit-rules]")).toBeNull();
+    expect(container.querySelector("[data-concentration-audit]")).toBeNull();
     expect(container.textContent).toContain(MONTE_CARLO_MISSING);
   });
-
   it("shows Ulcer Index and underwater duration percentiles on PeriodsPanel", () => {
     const container = render(<PeriodsPanel analytics={analytics} />);
     expect(container.textContent).toContain("Ulcer Index");
@@ -320,5 +320,17 @@ describe("MC p99, Ulcer Index, underwater percentiles and pre-committed quit rul
     expect(pctLine?.textContent).toContain("p50");
     expect(pctLine?.textContent).toContain("p95");
     expect(pctLine?.textContent).toContain("p99");
+  });
+
+  it("renders trade concentration and directional symmetry audit in RiskPanel", () => {
+    const container = render(<RiskPanel analytics={analytics} />);
+    const section = container.querySelector("[data-concentration-audit]");
+    expect(section).not.toBeNull();
+    expect(container.textContent).toContain(
+      "Trade concentration & directional symmetry (advisory)"
+    );
+    expect(container.textContent).toContain("Net P&L ex top-5");
+    expect(container.textContent).toContain("Long net P&L");
+    expect(container.textContent).toContain("Short net P&L");
   });
 });
