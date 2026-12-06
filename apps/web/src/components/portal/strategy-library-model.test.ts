@@ -227,9 +227,10 @@ describe("strategy metric texts", () => {
 
   it("rejects missing non-string and non-finite numeric preset form values", () => {
     const numericParam = {
+      default: 10,
       name: "lookback",
       title: "Lookback",
-      type: "number" as const,
+      type: "decimal" as const,
     };
     expect(presetValuesFromForm([numericParam], {})).toBe(
       "Lookback is required."
