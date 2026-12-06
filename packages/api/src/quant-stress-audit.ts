@@ -419,7 +419,8 @@ const buildAuditSummary = (
   const verdict = scorecard.passed
     ? "PASS"
     : `FAIL (${scorecard.hardFails.join(", ")})`;
-  const shareText = top5Share === null ? "n/a" : pctText(top5Share);
+  const shareText =
+    top5Share === null ? "unprofitable (net <= 0)" : pctText(top5Share);
   return `${verdict}: base ${pctText(baseline.totalReturn)}, 1.5x cost ${pctText(cost1_5x.metrics.totalReturn)}, 2.0x cost ${pctText(cost2_0x.metrics.totalReturn)}, +1-bar delay ${pctText(delay1Bar.metrics.totalReturn)}, top-5 share ${shareText}. Cost/Delay score ${scorecard.costDelayScore}/100.`;
 };
 

@@ -409,7 +409,7 @@ describe("runStressAudit", () => {
     expect(res.passed).toBe(false);
     expect(res.scorecard.hardFails).toContain("baseline_unprofitable");
     expect(res.scorecard.warnings).toContain("cost_2_0x_catastrophic");
-    expect(res.summary).toContain("top-5 share n/a");
+    expect(res.summary).toContain("top-5 share unprofitable (net <= 0)");
 
     // Zero-return bars where sharpe is null -> deltaVsBaseline.sharpe is null and delay has 0 trades when cancelled
     const flatRows: [number, number, number, number][] = Array.from(
