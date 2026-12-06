@@ -173,7 +173,7 @@ const snapshotInput = (input: unknown): NotificationEmailInput | undefined => {
       return undefined;
     const recipient = normalizeRecipient(to);
     if (!recipient) return undefined;
-    return Object.freeze({ to: recipient, subject, text, idempotencyKey });
+    return Object.freeze({ idempotencyKey, subject, text, to: recipient });
   } catch {
     return undefined;
   }
@@ -208,39 +208,37 @@ export const createResendNotificationEmailPort = (
       if (!input || parent.aborted) return { acceptance: "not-sent" };
       const message: ResendMessage = Object.freeze({
         from,
-        to: Object.freeze([input.to]),
+        html: `<div style="white-space:pre-wrap">${escapeHtml(input.text)}</div>`,
         subject: input.subject,
         text: input.text,
-        html: `<div style="white-space:pre-wrap">${escapeHtml(input.text)}</div>`,
+        to: Object.freeze([input.to]),
       });
       const controller = new AbortController();
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      let abort: (() => void) | undefined;
-      const deadline = new Promise<NotificationEmailResult>((resolve) => {
-        abort = () => {
-          resolve({ acceptance: "unknown" });
-          return controller.abort();
-        };
-        timer = setTimeout(abort, timeoutMs);
-        return parent.addEventListener("abort", abort, { once: true });
-      });
+      const { promise: deadline, resolve: resolveDeadline } =
+        Promise.withResolvers<NotificationEmailResult>();
+      const abort = (): void => {
+        resolveDeadline({ acceptance: "unknown" });
+        controller.abort();
+      };
+      const timer = setTimeout(abort, timeoutMs);
+      parent.addEventListener("abort", abort, { once: true });
       const operation = Promise.resolve()
         .then(async (): Promise<NotificationEmailResult> => {
           if (controller.signal.aborted) return { acceptance: "not-sent" };
           const response = await fetcher("https://api.resend.com/emails", {
-            method: "POST",
-            // workerd rejects redirect "error"; "manual" returns a 3xx as-is and the 2xx check
-            // below reads it as "unknown", so a redirect is never followed.
-            redirect: "manual",
-            credentials: "omit",
+            body: JSON.stringify(message),
             cache: "no-store",
-            signal: controller.signal,
+            credentials: "omit",
             headers: {
               Authorization: `Bearer ${key}`,
               "Content-Type": "application/json",
               "Idempotency-Key": input.idempotencyKey,
             },
-            body: JSON.stringify(message),
+            method: "POST",
+            // workerd rejects redirect "error"; "manual" returns a 3xx as-is and the 2xx check
+            // below reads it as "unknown", so a redirect is never followed.
+            redirect: "manual",
+            signal: controller.signal,
           });
           if ([400, 401, 403, 404, 413, 422, 429].includes(response.status)) {
             discardResponseBody(response);
@@ -263,8 +261,8 @@ export const createResendNotificationEmailPort = (
       try {
         return Object.freeze(await Promise.race([operation, deadline]));
       } finally {
-        if (timer !== undefined) clearTimeout(timer);
-        if (abort) parent.removeEventListener("abort", abort);
+        clearTimeout(timer);
+        parent.removeEventListener("abort", abort);
       }
     },
   });

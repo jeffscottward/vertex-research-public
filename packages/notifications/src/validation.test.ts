@@ -5,14 +5,14 @@ import {
 } from "./index.ts";
 
 const input = {
-  recipientRef: "recipient-ref",
-  channel: "phone",
-  purpose: "market-alert",
-  idempotencyKey: "event-a",
-  expiresAt: 1_700_000_030_000,
-  title: "Informational alert",
   body: "Advisory content only.\nNo trading permission.",
+  channel: "phone",
   dryRun: false,
+  expiresAt: 1_700_000_030_000,
+  idempotencyKey: "event-a",
+  purpose: "market-alert",
+  recipientRef: "recipient-ref",
+  title: "Informational alert",
 };
 
 describe("bounded notification contract", () => {
@@ -93,10 +93,10 @@ describe("bounded notification contract", () => {
 
   return it("only admits bounded neutral results, never receipt claims or secret extras", () => {
     const accepted = {
-      status: "accepted",
       persistence: "recorded",
       receipt: "unconfirmed",
       retryable: false,
+      status: "accepted",
     };
     expect(snapshotNotificationResult(accepted)).toEqual(accepted);
     expect(
@@ -116,18 +116,39 @@ describe("bounded notification contract", () => {
     ).toBeUndefined();
     expect(
       snapshotNotificationResult({
-        status: "not-sent",
         reason: "unknown-custom-error",
         receipt: "unconfirmed",
         retryable: false,
+        status: "not-sent",
       })
     ).toBeUndefined();
-    return expect(
+    expect(
       snapshotNotificationResult({
-        status: "dry-run",
         receipt: "unconfirmed",
         retryable: false,
+        status: "dry-run",
       })?.status
     ).toBe("dry-run");
+    expect(
+      snapshotNotificationResult({
+        persistence: "uncertain",
+        receipt: "unconfirmed",
+        retryable: false,
+        status: "unknown",
+      })
+    ).toEqual({
+      persistence: "uncertain",
+      receipt: "unconfirmed",
+      retryable: false,
+      status: "unknown",
+    });
+    expect(
+      snapshotNotificationResult({
+        persistence: "bogus",
+        receipt: "unconfirmed",
+        retryable: false,
+        status: "unknown",
+      })
+    ).toBeUndefined();
   });
 });

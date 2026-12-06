@@ -1,24 +1,24 @@
 import { createHash } from "node:crypto";
-import { afterEach, describe, expect, it, vi } from "vitest";
 import { canonicalArtifactJson } from "@darkfactory/shared/vertex";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  snapshotVertexChatCopyBinding,
-  vertexChatCopyKey,
-  VERTEX_CHAT_COPY_FENCE_PROFILE,
   MAX_VERTEX_CHAT_COPY_BYTES,
+  snapshotVertexChatCopyBinding,
+  VERTEX_CHAT_COPY_FENCE_PROFILE,
   type VertexChatCopyBinding,
+  vertexChatCopyKey,
 } from "./chat-copies.ts";
+import {
+  createVertexR2ObjectStore,
+  type VertexR2Bucket,
+  type VertexR2GetOptions,
+  type VertexR2Object,
+  type VertexR2PutOptions,
+} from "./r2.ts";
 import {
   createVertexR2ChatCopyCapabilities,
   type VertexR2ChatCopyOptions,
 } from "./r2-chat-copies.ts";
-import {
-  createVertexR2ObjectStore,
-  type VertexR2Bucket,
-  type VertexR2Object,
-  type VertexR2PutOptions,
-  type VertexR2GetOptions,
-} from "./r2.ts";
 
 // Offline structural fake only. Conditions are evaluated at COMMIT, after any
 // injected pause, never at dispatch. No service/bucket qualification follows.
@@ -38,16 +38,16 @@ const fixture = (
 ) => {
   const bytes = new TextEncoder().encode(text);
   const binding: VertexChatCopyBinding = {
-    scope: { ...scope },
-    ownerActorId: "fixture:owner",
-    threadId: "fixture:thread",
-    responseRequestId: "fixture:request",
+    content: { byteLength: bytes.byteLength, sha256: hash(bytes) },
     copyId: "fixture:copy",
     kind: "context",
-    reservationSha256: "b".repeat(64),
-    storageProfileSha256: profile,
     maximumBytes: 1024,
-    content: { sha256: hash(bytes), byteLength: bytes.byteLength },
+    ownerActorId: "fixture:owner",
+    reservationSha256: "b".repeat(64),
+    responseRequestId: "fixture:request",
+    scope: { ...scope },
+    storageProfileSha256: profile,
+    threadId: "fixture:thread",
     ...change,
   };
   return { binding, bytes, key: vertexChatCopyKey(binding) };
@@ -59,12 +59,12 @@ const deferred = <T>() => {
     resolve = accept;
     return (reject = deny);
   });
-  return { promise, resolve, reject };
+  return { promise, reject, resolve };
 };
 interface DeferredVoid {
   promise: Promise<void>;
-  resolve: () => void;
   reject: (reason: unknown) => void;
+  resolve: () => void;
 }
 interface Row {
   bytes: Uint8Array;
@@ -72,10 +72,10 @@ interface Row {
 }
 const copyObject = (object: VertexR2Object): VertexR2Object => ({
   ...object,
-  uploaded: new Date(object.uploaded.getTime()),
   checksums: { sha256: object.checksums.sha256?.slice(0) },
-  httpMetadata: { ...object.httpMetadata },
   customMetadata: { ...object.customMetadata },
+  httpMetadata: { ...object.httpMetadata },
+  uploaded: new Date(object.uploaded.getTime()),
 });
 const transport = () => {
   const rows = new Map<string, Row>();
@@ -88,6 +88,7 @@ const transport = () => {
     let index = 0;
     return new ReadableStream<Uint8Array>(
       {
+        cancel: cancellations,
         pull: (controller) => {
           if (index === chunks.length) {
             controller.close();
@@ -95,7 +96,6 @@ const transport = () => {
             controller.enqueue(chunks[index++]!);
           }
         },
-        cancel: cancellations,
       },
       { highWaterMark: 0 }
     );
@@ -109,9 +109,9 @@ const transport = () => {
   const pauseNextPut = (loseAck = false) => {
     const plan = {
       entered: deferred<void>(),
-      release: deferred<void>(),
       finished: deferred<void>(),
       loseAck,
+      release: deferred<void>(),
     };
     plans.push(plan);
     return plan;
@@ -122,7 +122,7 @@ const transport = () => {
     return row
       ? {
           ...copyObject(row.object),
-          range: { offset: 0, length: row.object.size },
+          range: { length: row.object.size, offset: 0 },
         }
       : null;
   });
@@ -161,14 +161,14 @@ const transport = () => {
       ) {
         uploads += 1;
         const object: VertexR2Object = {
+          checksums: { sha256: checksum(options.sha256) },
+          customMetadata: { ...options.customMetadata },
+          etag: `opaque-etag-${uploads}`,
+          httpMetadata: { ...options.httpMetadata },
           key,
           size: bytes.byteLength,
-          etag: `opaque-etag-${uploads}`,
-          version: `upload-${uploads}`,
           uploaded: new Date("2026-09-24T10:00:00.000Z"),
-          checksums: { sha256: checksum(options.sha256) },
-          httpMetadata: { ...options.httpMetadata },
-          customMetadata: { ...options.customMetadata },
+          version: `upload-${uploads}`,
         };
         rows.set(key, { bytes, object });
         result = copyObject(object);
@@ -194,33 +194,33 @@ const transport = () => {
       );
       return {
         ...copyObject(row.object),
-        range: { offset: 0, length: bytes.byteLength },
         body: stream([bytes]),
+        range: { length: bytes.byteLength, offset: 0 },
       };
     }
   );
-  const bucket: VertexR2Bucket = { head, get, put };
+  const bucket: VertexR2Bucket = { get, head, put };
   const bind = (
     options: Partial<Omit<VertexR2ChatCopyOptions, "bucket">> = {}
   ) =>
     createVertexR2ChatCopyCapabilities({
       bucket,
+      maximumBytes: 1024,
       scope,
       storageProfileSha256: profile,
-      maximumBytes: 1024,
       ...options,
     });
   return {
-    rows,
-    events,
-    head,
-    put,
-    get,
-    bucket,
     bind,
-    pauseNextPut,
-    stream,
+    bucket,
     cancellations,
+    events,
+    get,
+    head,
+    pauseNextPut,
+    put,
+    rows,
+    stream,
     uploads: () => uploads,
   };
 };
@@ -287,7 +287,7 @@ describe("isolated research chat copy storage primitives", () => {
     expect(Object.isFrozen(result.proof)).toBe(true);
     return expect(fake.get.mock.calls[0]![1]).toEqual({
       onlyIf: { etagMatches: result.proof.etag },
-      range: { offset: 0, length: fake.bytes.byteLength },
+      range: { length: fake.bytes.byteLength, offset: 0 },
     });
   });
 
@@ -313,11 +313,11 @@ describe("isolated research chat copy storage primitives", () => {
       { ...value.binding, content: { ...value.binding.content, extra: true } },
       {
         ...value.binding,
-        content: { sha256: value.binding.content!.sha256, byteLength: 0 },
+        content: { byteLength: 0, sha256: value.binding.content!.sha256 },
       },
       {
         ...value.binding,
-        content: { sha256: value.binding.content!.sha256, byteLength: 2000 },
+        content: { byteLength: 2000, sha256: value.binding.content!.sha256 },
       },
       { ...value.binding, content: undefined },
       { ...value.binding, kind: "manifest" },
@@ -368,7 +368,7 @@ describe("isolated research chat copy storage primitives", () => {
       await fake.bind().readCopy({
         ...value.binding,
         content: Object.defineProperty(
-          { sha256: hash(value.bytes), byteLength: value.bytes.byteLength },
+          { byteLength: value.bytes.byteLength, sha256: hash(value.bytes) },
           "sha256",
           { get: getter }
         ),
@@ -392,11 +392,11 @@ describe("isolated research chat copy storage primitives", () => {
     expect(() =>
       vertexChatCopyKey({
         ...value.binding,
-        scope: { ...scope, accountAlias: long },
-        ownerActorId: long,
-        threadId: long,
-        responseRequestId: long,
         copyId: long,
+        ownerActorId: long,
+        responseRequestId: long,
+        scope: { ...scope, accountAlias: long },
+        threadId: long,
       })
     ).toThrow();
     return expect(fake.events).toEqual([]);
@@ -409,9 +409,9 @@ describe("isolated research chat copy storage primitives", () => {
     const mutable = JSON.parse(JSON.stringify(value.binding));
     const options = {
       bucket: fake.bucket,
+      maximumBytes: 1024,
       scope: { ...scope },
       storageProfileSha256: profile,
-      maximumBytes: 1024,
     };
     const adapter = createVertexR2ChatCopyCapabilities(options);
     const pending = adapter.createCopy(mutable, value.bytes);
@@ -445,8 +445,8 @@ describe("isolated research chat copy storage primitives", () => {
     );
     const marker = new TextEncoder().encode(
       canonicalArtifactJson({
-        profile: VERTEX_CHAT_COPY_FENCE_PROFILE,
         bindingSha256,
+        profile: VERTEX_CHAT_COPY_FENCE_PROFILE,
       })
     );
     expect(fake.rows.get(value.key)!.bytes).toEqual(marker);
@@ -490,13 +490,13 @@ describe("isolated research chat copy storage primitives", () => {
     );
     const bytes = new TextEncoder().encode(
       canonicalArtifactJson({
-        profile: VERTEX_CHAT_COPY_FENCE_PROFILE,
         bindingSha256,
+        profile: VERTEX_CHAT_COPY_FENCE_PROFILE,
       })
     );
     const binding = {
       ...value.binding,
-      content: { sha256: hash(bytes), byteLength: bytes.byteLength },
+      content: { byteLength: bytes.byteLength, sha256: hash(bytes) },
     };
     const adapter = fake.bind();
     expect((await adapter.createCopy(binding, bytes)).status).toBe("live");
@@ -616,8 +616,8 @@ describe("isolated research chat copy storage primitives", () => {
       const value = fixture();
       const controller = new AbortController();
       const adapter = fake.bind({
-        signal: controller.signal,
         operationTimeoutMs: 25,
+        signal: controller.signal,
       });
       const delay = fake.pauseNextPut(true);
       const pending = adapter.createCopy(value.binding, value.bytes);
@@ -684,20 +684,20 @@ describe("isolated research chat copy storage primitives", () => {
     const inspectInput = vi.fn(() => Object.prototype);
     const binding = new Proxy(value.binding, { getPrototypeOf: inspectInput });
     expect(await adapter.createCopy(binding, value.bytes)).toEqual({
-      status: "unavailable",
       reason: "cancelled",
+      status: "unavailable",
     });
     expect(await adapter.fenceCopy(binding)).toEqual({
-      status: "unavailable",
       reason: "cancelled",
+      status: "unavailable",
     });
     expect(await adapter.inspectCopy(binding)).toEqual({
-      status: "unavailable",
       reason: "cancelled",
+      status: "unavailable",
     });
     expect(await adapter.readCopy(binding)).toEqual({
-      status: "unavailable",
       reason: "cancelled",
+      status: "unavailable",
     });
     expect(inspectInput).not.toHaveBeenCalled();
     return expect(fake.events).toEqual([]);
@@ -709,8 +709,8 @@ describe("isolated research chat copy storage primitives", () => {
       const fake = transport();
       const value = fixture();
       fake.put.mockRejectedValue({
-        status,
         message: "private provider diagnostic",
+        status,
       });
       expect(await fake.bind().createCopy(value.binding, value.bytes)).toEqual(
         unknown
@@ -719,8 +719,8 @@ describe("isolated research chat copy storage primitives", () => {
       expect(fake.head).not.toHaveBeenCalled();
       fake.head.mockRejectedValue({ status });
       return expect(await fake.bind().inspectCopy(value.binding)).toEqual({
-        status: "unavailable",
         reason: "backend",
+        status: "unavailable",
       });
     }
   );
@@ -832,8 +832,8 @@ describe("isolated research chat copy storage primitives", () => {
                                     : {
                                         ...object,
                                         range: {
-                                          offset: 1,
                                           length: object.size,
+                                          offset: 1,
                                         },
                                       };
       fake.head.mockResolvedValue(altered);
@@ -877,8 +877,8 @@ describe("isolated research chat copy storage primitives", () => {
       const body = fake.stream([fake.bytes]);
       const response = {
         ...object,
-        range: { offset: 0, length: object.size },
         body,
+        range: { length: object.size, offset: 0 },
       };
       fake.get.mockResolvedValue(
         mode === "etag"
@@ -911,8 +911,8 @@ describe("isolated research chat copy storage primitives", () => {
                 : new Uint8Array(fake.bytes.byteLength);
       fake.get.mockResolvedValue({
         ...copyObject(fake.row.object),
-        range: { offset: 0, length: fake.bytes.byteLength },
         body: fake.stream([bytes]),
+        range: { length: fake.bytes.byteLength, offset: 0 },
       });
       expect(await fake.adapter.readCopy(fake.binding)).toEqual(conflict);
       return expect(fake.cancellations).toHaveBeenCalledTimes(
@@ -931,6 +931,7 @@ describe("isolated research chat copy storage primitives", () => {
     let emitted = 0;
     const body = new ReadableStream<Uint8Array>(
       {
+        cancel: fake.cancellations,
         pull: (controller) => {
           if (emitted++ < 65_537) {
             controller.enqueue(new Uint8Array([120]));
@@ -938,14 +939,13 @@ describe("isolated research chat copy storage primitives", () => {
             controller.close();
           }
         },
-        cancel: fake.cancellations,
       },
       { highWaterMark: 0 }
     );
     fake.get.mockResolvedValue({
       ...copyObject(fake.rows.get(value.key)!.object),
-      range: { offset: 0, length: value.bytes.byteLength },
       body,
+      range: { length: value.bytes.byteLength, offset: 0 },
     });
     expect(await adapter.readCopy(value.binding)).toEqual(conflict);
     return expect(fake.cancellations).toHaveBeenCalledTimes(1);
@@ -966,8 +966,8 @@ describe("isolated research chat copy storage primitives", () => {
     await entered.promise;
     controller.abort();
     expect(await pending).toEqual({
-      status: "unavailable",
       reason: "cancelled",
+      status: "unavailable",
     });
     gate.resolve({
       ...copyObject(fake.row.object),
@@ -983,9 +983,9 @@ describe("isolated research chat copy storage primitives", () => {
     const getter = vi.fn(() => profile);
     const options = {
       bucket: fake.bucket,
+      maximumBytes: 1024,
       scope,
       storageProfileSha256: profile,
-      maximumBytes: 1024,
     };
     const bad = [
       { ...options, extra: true },
@@ -1007,9 +1007,9 @@ describe("isolated research chat copy storage primitives", () => {
     return expect(fake.events).toEqual([]);
   });
 
-  return it("keeps legacy factory shape/default deletion denial and explicitly enables only account research", async () => {
+  it("keeps legacy factory shape/default deletion denial and explicitly enables only account research", async () => {
     const fake = transport();
-    const base = { bucket: fake.bucket, scope, collectionId: null };
+    const base = { bucket: fake.bucket, collectionId: null, scope };
     const legacy = createVertexR2ObjectStore(base);
     expect(Object.keys(legacy).sort()).toEqual([
       "objectCapabilities",
@@ -1027,22 +1027,22 @@ describe("isolated research chat copy storage primitives", () => {
     ]);
     const value = fixture();
     expect(await legacy.objects.delete(value.key)).toEqual({
-      status: "unavailable",
       state: "disabled",
+      status: "unavailable",
     });
     expect((await legacy.objects.get(value.key)).status).toBe("unavailable");
     expect(() =>
       createVertexR2ObjectStore({
         ...base,
-        collectionId: "fixture:collection",
         chatCopyProfileSha256: profile,
+        collectionId: "fixture:collection",
       })
     ).toThrow();
     expect(() =>
       createVertexR2ObjectStore({
         ...base,
-        scope: { ...scope, environment: "paper" },
         chatCopyProfileSha256: profile,
+        scope: { ...scope, environment: "paper" },
       })
     ).toThrow();
     expect(() =>
@@ -1070,5 +1070,15 @@ describe("isolated research chat copy storage primitives", () => {
     ).toThrow();
     expect(getter).not.toHaveBeenCalled();
     return expect(fake.events).toEqual([]);
+  });
+
+  it("rejects non-string identifiers in chat copy bindings", () => {
+    const sample = fixture();
+    expect(() =>
+      snapshotVertexChatCopyBinding({
+        ...sample.binding,
+        copyId: 123 as unknown as string,
+      })
+    ).toThrow("Invalid Vertex chat copy binding");
   });
 });

@@ -7,15 +7,15 @@ import {
 } from "./remote-preview.ts";
 
 const binding = {
-  runId: "run_remote_preview",
   hmacKey: Buffer.alloc(32, 7).toString("base64url"),
+  runId: "run_remote_preview",
 };
 const endpoint = "http://127.0.0.1:43123/v1/capture";
 const resetInput = {
-  to: "member@domain.test",
+  expiresInMinutes: 60,
   recipientName: "Member Example",
   resetUrl: "https://darkfactory.localhost/api/auth/reset-password/reset_token",
-  expiresInMinutes: 60,
+  to: "member@domain.test",
 };
 
 const createFetch = (status = 201) =>
@@ -27,16 +27,16 @@ describe("remote preview transport", () => {
   it("posts a bounded authenticated reset capture to the exact loopback endpoint", async () => {
     const fetcher = createFetch();
     const email = createRemotePreviewEmailPort({
-      environment: "test",
-      endpoint,
       binding,
+      endpoint,
+      environment: "test",
       fetcher,
     });
 
     await expect(email.sendPasswordReset(resetInput)).resolves.toEqual({
-      status: "previewed",
-      provider: "preview",
       artifactPath: "e2e-preview-capture",
+      provider: "preview",
+      status: "previewed",
     });
     expect(fetcher).toHaveBeenCalledOnce();
     const [url, request] = fetcher.mock.calls[0]!;
@@ -47,33 +47,33 @@ describe("remote preview transport", () => {
       "content-type": "application/json",
     });
     return expect(JSON.parse(String(request?.body))).toEqual({
-      version: 1,
-      runId: binding.runId,
-      operation: "reset-password",
       input: resetInput,
+      operation: "reset-password",
+      runId: binding.runId,
+      version: 1,
     });
   });
 
   it("fails closed on a rejected capture and never retries", async () => {
     const fetcher = createFetch(503);
     const email = createRemotePreviewEmailPort({
-      environment: "test",
-      endpoint,
       binding,
+      endpoint,
+      environment: "test",
       fetcher,
     });
 
     await expect(
       email.sendEmailVerification({
+        expiresInMinutes: 60,
         to: "member@domain.test",
         verificationUrl:
           "https://darkfactory.localhost/api/auth/verify-email?token=header.payload.signature&callbackURL=%2Fverify-email%3Fverified%3D1",
-        expiresInMinutes: 60,
       })
     ).resolves.toMatchObject({
-      status: "failed",
       code: "EMAIL_PREVIEW_WRITE_FAILED",
       retryable: false,
+      status: "failed",
     });
     return expect(fetcher).toHaveBeenCalledOnce();
   });
@@ -84,17 +84,17 @@ describe("remote preview transport", () => {
       .spyOn(globalThis, "fetch")
       .mockRejectedValue(new Error(providerSecret));
     const email = createRemotePreviewEmailPort({
-      environment: "test",
-      endpoint,
       binding,
+      endpoint,
+      environment: "test",
     });
 
     const result = await email.sendPasswordReset(resetInput);
     expect(result).toEqual({
-      status: "failed",
-      provider: "preview",
       code: "EMAIL_PREVIEW_WRITE_FAILED",
+      provider: "preview",
       retryable: false,
+      status: "failed",
     });
     expect(JSON.stringify(result)).not.toContain(providerSecret);
     return expect(fetcher).toHaveBeenCalledOnce();
@@ -103,47 +103,47 @@ describe("remote preview transport", () => {
   it("captures contact input through the same authenticated channel", async () => {
     const fetcher = createFetch();
     const email = createRemotePreviewContactEmailPort({
-      environment: "test",
-      endpoint,
       binding,
+      endpoint,
+      environment: "test",
       fetcher,
     });
     const input = {
-      name: "Ada Lovelace",
       email: "ada@example.test",
-      subject: "Architecture review",
       message: "Please review the deployment boundary.",
+      name: "Ada Lovelace",
+      subject: "Architecture review",
     };
 
     await expect(email.sendContact(input)).resolves.toMatchObject({
-      status: "previewed",
       provider: "preview",
+      status: "previewed",
     });
     const body = JSON.parse(String(fetcher.mock.calls[0]?.[1]?.body));
-    return expect(body).toMatchObject({ operation: "contact", input });
+    return expect(body).toMatchObject({ input, operation: "contact" });
   });
 
   it("returns the contact-specific failure when capture does not accept the request", async () => {
     const fetcher = createFetch(429);
     const email = createRemotePreviewContactEmailPort({
-      environment: "test",
-      endpoint,
       binding,
+      endpoint,
+      environment: "test",
       fetcher,
     });
 
     await expect(
       email.sendContact({
-        name: "Ada Lovelace",
         email: "ada@example.test",
-        subject: "Architecture review",
         message: "Please review the deployment boundary.",
+        name: "Ada Lovelace",
+        subject: "Architecture review",
       })
     ).resolves.toEqual({
-      status: "not-delivered",
-      provider: "preview",
       code: "CONTACT_PREVIEW_WRITE_FAILED",
+      provider: "preview",
       retryable: false,
+      status: "not-delivered",
     });
     return expect(fetcher).toHaveBeenCalledOnce();
   });
@@ -156,9 +156,9 @@ describe("remote preview transport", () => {
   ])("rejects an untrusted capture endpoint: %s", (untrustedEndpoint) =>
     expect(() =>
       createRemotePreviewEmailPort({
-        environment: "test",
-        endpoint: untrustedEndpoint,
         binding,
+        endpoint: untrustedEndpoint,
+        environment: "test",
       })
     ).toThrowError("exact loopback")
   );
@@ -173,24 +173,24 @@ describe("remote preview transport", () => {
     (untrustedEndpoint) =>
       expect(() =>
         createRemotePreviewEmailPort({
-          environment: "test",
-          endpoint: untrustedEndpoint,
           binding,
+          endpoint: untrustedEndpoint,
+          environment: "test",
         })
       ).toThrowError("exact loopback")
   );
 
   it.each([
-    { runId: "", hmacKey: binding.hmacKey },
-    { runId: "contains spaces", hmacKey: binding.hmacKey },
-    { runId: "a".repeat(129), hmacKey: binding.hmacKey },
-    { runId: binding.runId, hmacKey: "short" },
+    { hmacKey: binding.hmacKey, runId: "" },
+    { hmacKey: binding.hmacKey, runId: "contains spaces" },
+    { hmacKey: binding.hmacKey, runId: "a".repeat(129) },
+    { hmacKey: "short", runId: binding.runId },
   ])("rejects a malformed remote binding", (malformedBinding) =>
     expect(() =>
       createRemotePreviewEmailPort({
-        environment: "test",
-        endpoint,
         binding: malformedBinding,
+        endpoint,
+        environment: "test",
       })
     ).toThrowError("Remote preview binding is invalid")
   );
@@ -198,25 +198,25 @@ describe("remote preview transport", () => {
   it("rejects remote capture outside local development and tests", () =>
     expect(() =>
       createRemotePreviewEmailPort({
-        environment: "production",
-        endpoint,
         binding,
+        endpoint,
+        environment: "production",
       })
     ).toThrowError("unavailable outside local development and tests"));
 
   it("accepts development capture only for a clean loopback HTTPS origin", async () => {
     const fetcher = createFetch();
     const email = createRemotePreviewEmailPort({
-      environment: "development",
-      endpoint,
       binding,
-      trustedAppOrigin: "https://localhost:3450",
+      endpoint,
+      environment: "development",
       fetcher,
+      trustedAppOrigin: "https://localhost:3450",
     });
     await expect(email.sendPasswordReset(resetInput)).resolves.toEqual({
-      status: "previewed",
-      provider: "preview",
       artifactPath: "development-preview-capture",
+      provider: "preview",
+      status: "previewed",
     });
 
     for (const trustedAppOrigin of [
@@ -228,20 +228,38 @@ describe("remote preview transport", () => {
     ]) {
       expect(() =>
         createRemotePreviewEmailPort({
-          environment: "development",
-          endpoint,
           binding,
+          endpoint,
+          environment: "development",
           trustedAppOrigin,
         })
       ).toThrowError("requires a clean loopback HTTPS origin");
     }
     return expect(() =>
       createRemotePreviewContactEmailPort({
-        environment: "development",
-        endpoint: "http://127.0.0.1:043123/v1/capture",
         binding,
+        endpoint: "http://127.0.0.1:043123/v1/capture",
+        environment: "development",
         trustedAppOrigin: "https://localhost:3450",
       })
     ).toThrowError("exact loopback capture URL");
+  });
+
+  it("rejects development capture when NODE_ENV is production", () => {
+    const previous = process.env["NODE_ENV"];
+    process.env["NODE_ENV"] = "production";
+    try {
+      expect(() =>
+        createRemotePreviewEmailPort({
+          binding,
+          endpoint,
+          environment: "development",
+          trustedAppOrigin: "https://localhost:3450",
+        })
+      ).toThrowError("unavailable in production builds");
+    } finally {
+      if (previous === undefined) delete process.env["NODE_ENV"];
+      else process.env["NODE_ENV"] = previous;
+    }
   });
 });
