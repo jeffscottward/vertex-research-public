@@ -1,25 +1,26 @@
 import { describe, expect, it } from "vitest";
 import {
+  VERTEX_RESEARCH_CHAT_EXECUTION_SCHEMAS,
   VertexResearchChatApproveInputSchema,
+  VertexResearchChatInputPolicyV1Schema,
+  VertexResearchChatNativeEvidenceConfigurationV1Schema,
   VertexResearchChatPlanInputSchema,
   VertexResearchChatPlanV1Schema,
-  VertexResearchChatInputPolicyV1Schema,
-  VertexResearchChatStorageReviewInputSchema,
   VertexResearchChatStorageEvidenceV1Schema,
-  VertexResearchChatNativeEvidenceConfigurationV1Schema,
+  VertexResearchChatStorageReviewInputSchema,
 } from "./vertex-research-chat-execution.ts";
 
 const sha = "a".repeat(64);
 const request = {
   accountAlias: "fixture",
+  contextStartSequence: "1",
   environment: "research",
-  threadId: "chat-fixture",
+  idempotencyKey: "fixture-response",
   parentMessageId: "message-fixture",
   participantId: "jan-smolen",
-  snapshotRevision: "2",
-  contextStartSequence: "1",
   retrievalQuery: "SYNTHETIC literal query",
-  idempotencyKey: "fixture-response",
+  snapshotRevision: "2",
+  threadId: "chat-fixture",
 };
 const evidence = {
   artifactId: "storage-report",
@@ -28,68 +29,68 @@ const evidence = {
   schemaVersion: "1.0.0",
 };
 const inputPolicy = {
-  modelPolicySha256: sha,
-  modelPolicy: { ...evidence, artifactId: "synthetic-model-policy" },
-  endpointPolicySha256: { "model-tokenize": sha, "model-completion": sha },
-  modelDescriptorSha256: sha,
+  endpointPolicySha256: { "model-completion": sha, "model-tokenize": sha },
   modelDescriptor: { ...evidence, artifactId: "synthetic-descriptor" },
+  modelDescriptorSha256: sha,
+  modelPolicy: { ...evidence, artifactId: "synthetic-model-policy" },
+  modelPolicySha256: sha,
 };
 const descriptivePlan = () => {
   const { retrievalQuery: omittedQuery, ...origin } = request;
   return {
     ...origin,
-    schemaVersion: "1.0.0",
-    format: "vertex-research-chat-plan-v1",
-    ownerActorId: "synthetic-owner",
-    responseRequestId: "synthetic-response",
-    requestSha256: sha,
-    planId: "synthetic-plan",
-    planSha256: sha,
-    plannedAt: "2026-09-25T00:00:00Z",
-    expiresAt: "2026-09-26T00:00:00Z",
-    participantConfiguration: evidence,
+    advisoryMaximumBytes: 1000,
+    backendDeploymentId: "synthetic-backend",
+    capabilityReferenceId: "synthetic-capability",
     collectionId: "synthetic-collection",
-    snapshotId: "synthetic-snapshot",
+    completionInput: { byteLength: 1, sha256: sha },
+    context: { byteLength: 1, sha256: sha },
+    executionAuthorized: false,
+    expiresAt: "2026-09-26T00:00:00Z",
+    format: "vertex-research-chat-plan-v1",
+    inputPolicy,
+    ownerActorId: "synthetic-owner",
+    participantConfiguration: evidence,
+    planId: "synthetic-plan",
+    plannedAt: "2026-09-25T00:00:00Z",
+    planSha256: sha,
+    provider: {
+      completionEndpoint: evidence,
+      maximumCostUsd: "1",
+      maximumInputTokens: 1000,
+      maximumOutputTokens: 100,
+      modelVersion: "synthetic-model",
+      providerId: "synthetic-provider",
+      servedModel: "synthetic-model",
+      tokenizeEndpoint: evidence,
+      tokenizerArtifact: evidence,
+    },
+    requestSha256: sha,
+    responseRequestId: "synthetic-response",
+    retentionArtifact: evidence,
+    retentionSha256: sha,
     reviewPins: [
       {
-        collectionId: "synthetic-collection",
-        evidenceId: "synthetic-evidence",
         artifactId: "synthetic-evidence-artifact",
         artifactSha256: sha,
+        collectionId: "synthetic-collection",
+        evidenceId: "synthetic-evidence",
         reviewId: "synthetic-review",
         reviewVersion: "1.0.0",
         rightsPolicyId: "synthetic-rights",
         rightsVersion: "1.0.0",
       },
     ],
+    runId: "synthetic-run",
+    schemaVersion: "1.0.0",
     selectionId: "synthetic-selection",
     selectionSha256: sha,
-    retentionArtifact: evidence,
-    retentionSha256: sha,
+    snapshotId: "synthetic-snapshot",
     storageEvidence: evidence,
-    capabilityReferenceId: "synthetic-capability",
-    backendDeploymentId: "synthetic-backend",
     storageProfileSha256: sha,
-    provider: {
-      providerId: "synthetic-provider",
-      modelVersion: "synthetic-model",
-      servedModel: "synthetic-model",
-      tokenizerArtifact: evidence,
-      tokenizeEndpoint: evidence,
-      completionEndpoint: evidence,
-      maximumInputTokens: 1000,
-      maximumOutputTokens: 100,
-      maximumCostUsd: "1",
-    },
-    inputPolicy,
-    context: { sha256: sha, byteLength: 1 },
-    tokenizeInput: { sha256: sha, byteLength: 1 },
-    completionInput: { sha256: sha, byteLength: 1 },
-    runId: "synthetic-run",
-    traceId: "synthetic-trace",
     taskContract: "synthetic-task",
-    advisoryMaximumBytes: 1000,
-    executionAuthorized: false,
+    tokenizeInput: { byteLength: 1, sha256: sha },
+    traceId: "synthetic-trace",
   };
 };
 describe("private one-expert governance contracts", () => {
@@ -162,10 +163,10 @@ describe("private one-expert governance contracts", () => {
     ).toBe(false);
     expect(
       VertexResearchChatApproveInputSchema.safeParse({
+        inputPolicy,
         planId: plan.planId,
         planSha256: sha,
         request,
-        inputPolicy,
       }).success
     ).toBe(false);
     return expect(
@@ -199,16 +200,16 @@ describe("private one-expert governance contracts", () => {
   it("requires request-specific plan and all fixed copy operations for storage review", () => {
     const value = {
       accountAlias: "fixture",
+      allowedCopyOperations: ["create", "inspect", "read", "fence"],
+      decision: "accepted",
       environment: "research",
-      responseRequestId: "response-fixture",
+      evidence,
+      expectedReviewId: null,
+      expiresAt: "2026-09-26T00:00:00Z",
+      idempotencyKey: "review-fixture",
       planId: "plan-fixture",
       planSha256: sha,
-      evidence,
-      decision: "accepted",
-      allowedCopyOperations: ["create", "inspect", "read", "fence"],
-      expiresAt: "2026-09-26T00:00:00Z",
-      expectedReviewId: null,
-      idempotencyKey: "review-fixture",
+      responseRequestId: "response-fixture",
     };
     expect(VertexResearchChatStorageReviewInputSchema.parse(value)).toEqual(
       value
@@ -233,9 +234,9 @@ describe("private one-expert governance contracts", () => {
   it("does not accept canary success or an owner boolean as technical evidence", () => {
     return expect(
       VertexResearchChatStorageEvidenceV1Schema.safeParse({
-        schemaVersion: "1.0.0",
-        qualified: true,
         canaryPassed: true,
+        qualified: true,
+        schemaVersion: "1.0.0",
       }).success
     ).toBe(false);
   });
@@ -258,57 +259,57 @@ describe("private one-expert governance contracts", () => {
 describe("native-evidence first-mate configuration", () => {
   const plan = descriptivePlan();
   const configuration = {
-    schemaVersion: "1.0.0",
-    format: "vertex-research-chat-native-evidence-configuration-v1",
     accountAlias: "fixture",
-    environment: "research",
-    participantId: "first-mate",
-    participantLabel: "First Mate",
-    personaText: "Synthetic persona",
-    collectionId: plan.collectionId,
-    snapshotId: plan.snapshotId,
-    taskContract: plan.taskContract,
-    provider: plan.provider,
-    modelPolicy: inputPolicy.modelPolicy,
+    advisoryMaximumBytes: 1000,
     budgets: {
-      requestTokens: 1000,
-      attemptTokens: 1000,
-      requestCostUsd: "1",
       attemptCostUsd: "1",
-      tokenizeCostUsd: "0.1",
+      attemptTokens: 1000,
       completionCostUsd: "0.9",
+      requestCostUsd: "1",
+      requestTokens: 1000,
+      tokenizeCostUsd: "0.1",
     },
-    reviewPins: plan.reviewPins,
+    collectionId: plan.collectionId,
+    environment: "research",
+    expiresAt: "2026-09-26T00:00:00Z",
+    format: "vertex-research-chat-native-evidence-configuration-v1",
+    modelPolicy: inputPolicy.modelPolicy,
     nativeEvidence: {
-      profile: "first-mate-read-reviewed-evidence-v1",
-      toolName: "read_reviewed_evidence",
-      maximumCalls: 1,
-      phaseCount: 2,
+      aggregateCostUsd: "0.22",
+      aggregateTokens: 768,
       derivationProfile: "reviewed-evidence-single-projection-v1",
-      serializerProfile: "agno-1.7.12-openai-1.93.0-native-single-invoke-v1",
+      maximumCalls: 1,
+      maximumIntermediateBytes: 262_144,
       nativeCapability: { ...evidence, artifactId: "synthetic-capability" },
       operationCeilings: ([1, 2] as const).flatMap((phaseOrdinal) => [
         {
-          phaseOrdinal,
-          operation: "model-tokenize",
+          maximumCostUsd: "0.01",
           maximumInputTokens: 100,
           maximumOutputTokens: 0,
-          maximumCostUsd: "0.01",
+          operation: "model-tokenize",
+          phaseOrdinal,
         },
         {
-          phaseOrdinal,
-          operation: "model-completion",
+          maximumCostUsd: "0.1",
           maximumInputTokens: 100,
           maximumOutputTokens: 50,
-          maximumCostUsd: "0.1",
+          operation: "model-completion",
+          phaseOrdinal,
         },
       ]),
-      aggregateTokens: 768,
-      aggregateCostUsd: "0.22",
-      maximumIntermediateBytes: 262_144,
+      phaseCount: 2,
+      profile: "first-mate-read-reviewed-evidence-v1",
+      serializerProfile: "agno-1.7.12-openai-1.93.0-native-single-invoke-v1",
+      toolName: "read_reviewed_evidence",
     },
-    advisoryMaximumBytes: 1000,
-    expiresAt: "2026-09-26T00:00:00Z",
+    participantId: "first-mate",
+    participantLabel: "First Mate",
+    personaText: "Synthetic persona",
+    provider: plan.provider,
+    reviewPins: plan.reviewPins,
+    schemaVersion: "1.0.0",
+    snapshotId: plan.snapshotId,
+    taskContract: plan.taskContract,
   };
   const [pin] = plan.reviewPins;
 
@@ -318,7 +319,7 @@ describe("native-evidence first-mate configuration", () => {
     ).toEqual(configuration);
   });
 
-  return it("rejects duplicate review pins, foreign collections and unbounded output", () => {
+  it("rejects duplicate review pins, foreign collections and unbounded output", () => {
     const parses = (value: unknown): boolean =>
       VertexResearchChatNativeEvidenceConfigurationV1Schema.safeParse(value)
         .success;
@@ -336,6 +337,92 @@ describe("native-evidence first-mate configuration", () => {
         ...configuration,
         provider: { ...plan.provider, maximumOutputTokens: 1000 },
       })
+    ).toBe(false);
+  });
+
+  it("validates participant configuration and delivery sequence invariants", () => {
+    const { nativeEvidence: _omitted, ...participantConfig } = configuration;
+    const baseConfig = {
+      ...participantConfig,
+      format: "vertex-research-chat-first-mate-configuration-v1" as const,
+      mode: "single-turn-advisory" as const,
+    };
+    expect(
+      VERTEX_RESEARCH_CHAT_EXECUTION_SCHEMAS.configuration.safeParse(baseConfig)
+        .success
+    ).toBe(true);
+    expect(
+      VERTEX_RESEARCH_CHAT_EXECUTION_SCHEMAS.configuration.safeParse({
+        ...baseConfig,
+        reviewPins: [pin, { ...pin }],
+      }).success
+    ).toBe(false);
+    expect(
+      VERTEX_RESEARCH_CHAT_EXECUTION_SCHEMAS.configuration.safeParse({
+        ...baseConfig,
+        reviewPins: [{ ...pin, collectionId: "foreign-collection" }],
+      }).success
+    ).toBe(false);
+    const expertConfig = {
+      ...participantConfig,
+      format: "vertex-research-chat-expert-configuration-v1" as const,
+      participantId: "analyst-1",
+    };
+    expect(
+      VERTEX_RESEARCH_CHAT_EXECUTION_SCHEMAS.configuration.safeParse(
+        expertConfig
+      ).success
+    ).toBe(true);
+    expect(
+      VERTEX_RESEARCH_CHAT_EXECUTION_SCHEMAS.configuration.safeParse({
+        ...expertConfig,
+        participantId: "first-mate",
+      }).success
+    ).toBe(false);
+    expect(
+      VERTEX_RESEARCH_CHAT_EXECUTION_SCHEMAS.configuration.safeParse({
+        ...expertConfig,
+        provider: { ...plan.provider, maximumOutputTokens: 1000 },
+      }).success
+    ).toBe(false);
+    expect(
+      VERTEX_RESEARCH_CHAT_EXECUTION_SCHEMAS.configuration.safeParse({
+        ...expertConfig,
+        reviewPins: [pin, { ...pin }],
+      }).success
+    ).toBe(false);
+    expect(
+      VERTEX_RESEARCH_CHAT_EXECUTION_SCHEMAS.configuration.safeParse({
+        ...expertConfig,
+        reviewPins: [{ ...pin, collectionId: "foreign-collection" }],
+      }).success
+    ).toBe(false);
+
+    const delivery = {
+      accountAlias: "fixture",
+      environment: "research" as const,
+      executionAuthorized: false as const,
+      jobId: "job-1",
+      messageId: "msg-1",
+      planSha256: sha,
+      projectionSha256: sha,
+      recordedAt: "2026-09-25T00:00:00Z",
+      responseRequestId: "req-1",
+      runId: "run-1",
+      schemaVersion: "1.0.0" as const,
+      sequence: "1",
+      threadId: "chat-fixture",
+      threadRevision: "2",
+    };
+    expect(
+      VERTEX_RESEARCH_CHAT_EXECUTION_SCHEMAS.delivery.safeParse(delivery)
+        .success
+    ).toBe(true);
+    expect(
+      VERTEX_RESEARCH_CHAT_EXECUTION_SCHEMAS.delivery.safeParse({
+        ...delivery,
+        threadRevision: "9",
+      }).success
     ).toBe(false);
   });
 });

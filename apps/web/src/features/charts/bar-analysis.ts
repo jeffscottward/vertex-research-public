@@ -30,9 +30,8 @@ const HISTOGRAM_BINS = 20;
 export const closeReturns = (bars: readonly AnalysisBar[]): BarReturn[] => {
   const returns: BarReturn[] = [];
   for (let index = 1; index < bars.length; index += 1) {
-    const previousBar = bars[index - 1];
-    const currentBar = bars[index];
-    if (previousBar === undefined || currentBar === undefined) continue;
+    const previousBar = bars[index - 1] as AnalysisBar;
+    const currentBar = bars[index] as AnalysisBar;
     const previous = previousBar.c;
     const current = currentBar.c;
     if (
@@ -40,7 +39,7 @@ export const closeReturns = (bars: readonly AnalysisBar[]): BarReturn[] => {
       previous <= 0
     )
       continue;
-    returns.push({ t: currentBar.t, r: current / previous - 1 });
+    returns.push({ r: current / previous - 1, t: currentBar.t });
   }
   return returns;
 };
@@ -52,11 +51,11 @@ export const returnStats = (values: readonly number[]): ReturnStats => {
   if (count === 0)
     return {
       count: 0,
-      mean: null,
-      stdev: null,
-      skew: null,
-      min: null,
       max: null,
+      mean: null,
+      min: null,
+      skew: null,
+      stdev: null,
     };
   const mean = finite.reduce((sum, value) => sum + value, 0) / count;
   const min = finite.reduce(
@@ -67,7 +66,7 @@ export const returnStats = (values: readonly number[]): ReturnStats => {
     (high, value) => Math.max(high, value),
     Number.NEGATIVE_INFINITY
   );
-  if (count < 2) return { count, mean, stdev: null, skew: null, min, max };
+  if (count < 2) return { count, max, mean, min, skew: null, stdev: null };
   const variance =
     finite.reduce((sum, value) => sum + (value - mean) ** 2, 0) / (count - 1);
   // Equal returns have no variance. Rounding still leaves a tiny one (0.1 x390 gives a stdev
@@ -78,7 +77,7 @@ export const returnStats = (values: readonly number[]): ReturnStats => {
       ? null
       : (count / ((count - 1) * (count - 2))) *
         finite.reduce((sum, value) => sum + ((value - mean) / stdev) ** 3, 0);
-  return { count, mean, stdev, skew, min, max };
+  return { count, max, mean, min, skew, stdev };
 };
 
 export const returnHistogram = (
@@ -97,17 +96,17 @@ export const returnHistogram = (
     (most, value) => Math.max(most, value),
     Number.NEGATIVE_INFINITY
   );
-  if (low === high) return [{ from: low, to: high, count: finite.length }];
+  if (low === high) return [{ count: finite.length, from: low, to: high }];
   const width = (high - low) / binCount;
   const counts = Array.from({ length: binCount }, () => 0);
   for (const value of finite) {
     const bin = Math.min(binCount - 1, Math.floor((value - low) / width));
-    counts[bin] = (counts[bin] ?? 0) + 1;
+    counts[bin] = (counts[bin] as number) + 1;
   }
   return counts.map((count, index) => ({
+    count,
     from: low + index * width,
     to: index === binCount - 1 ? high : low + (index + 1) * width,
-    count,
   }));
 };
 
@@ -117,10 +116,10 @@ const formatterFor = (timeZone: string): Intl.DateTimeFormat => {
   let formatter = formatters.get(timeZone);
   if (formatter === undefined) {
     formatter = new Intl.DateTimeFormat("en-US", {
-      timeZone,
-      weekday: "short",
       hour: "2-digit",
       hourCycle: "h23",
+      timeZone,
+      weekday: "short",
     });
     formatters.set(timeZone, formatter);
   }
@@ -132,16 +131,15 @@ const sessionKey = (
   grouping: SessionGrouping,
   timeZone: string
 ): number | null => {
+  if (!Number.isFinite(seconds)) return null;
   const parts = formatterFor(timeZone).formatToParts(new Date(seconds * 1000));
   if (grouping === "weekday") {
-    const index = WEEKDAYS.indexOf(
+    return WEEKDAYS.indexOf(
       parts.find((part) => part.type === "weekday")
         ?.value as (typeof WEEKDAYS)[number]
     );
-    return index < 0 ? null : index;
   }
-  const hour = Number(parts.find((part) => part.type === "hour")?.value);
-  return Number.isInteger(hour) && hour >= 0 && hour <= 23 ? hour : null;
+  return Number(parts.find((part) => part.type === "hour")?.value);
 };
 
 // Groups returns by weekday (Monday first) or hour of day in an IANA zone. Only groups with data appear.
@@ -158,7 +156,7 @@ export const sessionStats = (
     if (!Number.isFinite(row.r)) continue;
     const key = sessionKey(row.t, grouping, timeZone);
     if (key === null) continue;
-    const group = groups.get(key) ?? { count: 0, sum: 0, positive: 0 };
+    const group = groups.get(key) ?? { count: 0, positive: 0, sum: 0 };
     group.count += 1;
     group.sum += row.r;
     if (row.r > 0) group.positive += 1;
@@ -167,12 +165,12 @@ export const sessionStats = (
   return [...groups.entries()]
     .sort(([left], [right]) => left - right)
     .map(([key, group]) => ({
+      count: group.count,
       key,
       label:
         grouping === "weekday"
-          ? (WEEKDAYS[key] ?? String(key))
+          ? (WEEKDAYS[key] as string)
           : `${String(key).padStart(2, "0")}:00`,
-      count: group.count,
       meanReturn: group.sum / group.count,
       positiveShare: group.positive / group.count,
     }));

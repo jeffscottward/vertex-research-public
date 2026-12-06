@@ -1,27 +1,27 @@
 import {
+  type AgentApiKeyService,
   AUTHORIZATION_ERROR_CODES,
   AuthAuthorizationError,
-  type AgentApiKeyService,
   type SafeAuthSession,
 } from "@darkfactory/auth/server";
-import {
-  DatabasePersistenceError,
-  InvalidRepositoryInputError,
-  normalizeBacktestResult,
-  type AgentOpsRepository,
-  type BacktestResultsRepository,
-  type BacktestTrialLedger,
-  type BacktestResultSummary,
-  type Repositories,
-  type ResearchStudyRepository,
-  type StrategyLibraryRepository,
-  type StrategyListRow,
-} from "@darkfactory/db/server";
 import type {
   AgentTask,
   BacktestResult,
   StrategyPreset,
 } from "@darkfactory/db/schema";
+import {
+  type AgentOpsRepository,
+  type BacktestResultSummary,
+  type BacktestResultsRepository,
+  type BacktestTrialLedger,
+  DatabasePersistenceError,
+  InvalidRepositoryInputError,
+  normalizeBacktestResult,
+  type Repositories,
+  type ResearchStudyRepository,
+  type StrategyLibraryRepository,
+  type StrategyListRow,
+} from "@darkfactory/db/server";
 import type {
   SemanticEvent,
   SemanticEventPort,
@@ -31,17 +31,18 @@ import { ORPCError } from "@orpc/client";
 import { describe, expect, it, vi } from "vitest";
 
 import { createApiClient } from "./client.ts";
-import {
-  MCP_TOOLS,
-  callMcpTool,
-  listMcpTools,
-  type CallProcedure,
-} from "./server/mcp.ts";
 import { createApiContext } from "./server/context.ts";
 import { handleApiRequest } from "./server/handler.ts";
 import {
+  type CallProcedure,
+  callMcpTool,
+  listMcpTools,
+  MCP_TOOLS,
+} from "./server/mcp.ts";
+import {
   latestBacktestStats,
   sortStrategies,
+  strategyHorizonAlignment,
   studyCandidateSlugs,
   studyVerdictsBySlug,
 } from "./strategy-library.ts";
@@ -53,72 +54,72 @@ const PLAINTEXT = `vrk_${"B".repeat(64)}`;
 const strategyRow = (
   overrides: Partial<StrategyListRow> = {}
 ): StrategyListRow => ({
-  id: "s-hmm",
-  slug: "hmm",
-  name: "HMM forward filter",
-  description: null,
-  kind: "python",
-  status: "researching",
-  sourceRef: "services/research/strategies/hmm.py",
-  tags: ["regime"],
-  favorite: false,
-  section: null,
-  params: [],
-  priority: "normal",
-  externalValidation: null,
-  createdAt: at,
-  updatedAt: at,
-  presetCount: 0,
   backtestCount: 0,
+  createdAt: at,
+  description: null,
+  externalValidation: null,
+  favorite: false,
+  id: "s-hmm",
+  kind: "python",
+  name: "HMM forward filter",
+  params: [],
+  presetCount: 0,
+  priority: "normal",
+  section: null,
+  slug: "hmm",
+  sourceRef: "services/research/strategies/hmm.py",
+  status: "researching",
+  tags: ["regime"],
+  updatedAt: at,
   ...overrides,
 });
 
 // A third party's claim, in the shape migration 0065 stores for the volume spike breakout row.
 const claim = {
-  sourceUrl: "https://youtu.be/XLMG6-SATRk",
-  sourceTitle: "I Backtested 10,000 Strategies",
-  sourceAuthor: "Lil Fish, YouTube",
-  publishedOn: "2026-09-24",
   claimedMethod: "10,500 strategies ranked by total net R.",
   claimedMetrics: [
     { label: "Rank", value: "1 of 10,500" },
     { label: "Win rate", value: "14%" },
   ],
+  publishedOn: "2026-09-24",
+  sourceAuthor: "Lil Fish, YouTube",
+  sourceTitle: "I Backtested 10,000 Strategies",
+  sourceUrl: "https://youtu.be/XLMG6-SATRk",
 };
 
 const presetRow = (
   overrides: Partial<StrategyPreset> = {}
 ): StrategyPreset => ({
-  id: "p-1",
-  strategyId: "s-hmm",
-  name: "fast",
-  values: { lookback: 10 },
   createdAt: at,
+  id: "p-1",
+  name: "fast",
+  strategyId: "s-hmm",
   updatedAt: at,
+  values: { lookback: 10 },
   ...overrides,
 });
 
 const task = (): AgentTask => ({
+  agent: "omp",
+  createdAt: at,
+  finishedAt: null,
   id: "task-1",
   kind: "backtest",
-  agent: "omp",
-  title: "Backtest HMM",
-  summary: null,
-  status: "running",
-  metrics: {},
   links: [],
+  metrics: {},
   paperId: null,
-  createdAt: at,
-  updatedAt: at,
   startedAt: at,
-  finishedAt: null,
+  status: "running",
+  summary: null,
+  title: "Backtest HMM",
+  updatedAt: at,
 });
 
 // Rising equity (positive Sharpe) and falling equity (negative Sharpe), daily points.
 const equity = (start: number, step: number) => {
   return Array.from({ length: 10 }, (_, index) => ({
-    t: `2024-01-${String(index + 1).padStart(2, "0")}`,
     equity: start + step * index + (index % 2 === 0 ? 0 : step / 3),
+    t: `2024-01-${String(index + 1).padStart(2, "0")}`,
   }));
 };
 
@@ -128,23 +129,59 @@ const strategiesRepository = (
   [K in keyof StrategyLibraryRepository]: ReturnType<typeof vi.fn>;
 } => {
   return {
-    list: vi.fn(async () => rows),
+    create: vi.fn(async (input) =>
+      strategyRow({
+        externalValidation: input.externalValidation ?? null,
+        id: "s-new",
+        kind: input.kind,
+        name: input.name,
+        priority: input.priority ?? "normal",
+        slug: "new",
+      })
+    ),
     get: vi.fn(async (id: string) => {
       const found = rows.find((row) => row.id === id);
       return found === undefined
         ? null
-        : { strategy: found, presets: [presetRow()] };
+        : { presets: [presetRow()], strategy: found };
     }),
-    create: vi.fn(async (input) =>
-      strategyRow({
-        id: "s-new",
+    latestBacktests: vi.fn(async (ids: readonly string[]) => [
+      ...(ids.includes("s-up")
+        ? [
+            {
+              createdAt: later,
+              equity: equity(100, 2),
+              id: "bt-up",
+              maxDrawdown: -0.01,
+              strategyId: "s-up",
+            },
+          ]
+        : []),
+      ...(ids.includes("s-down")
+        ? [
+            {
+              createdAt: later,
+              equity: equity(200, -3),
+              id: "bt-down",
+              maxDrawdown: -0.2,
+              strategyId: "s-down",
+            },
+          ]
+        : []),
+    ]),
+    list: vi.fn(async () => rows),
+    removePreset: vi.fn(async (input) => input.id === "p-1"),
+    savePreset: vi.fn(async (input) => {
+      if (input.strategyId === "missing") return null;
+      if ((input.values as Record<string, unknown>)["lookback"] === 1)
+        throw new InvalidRepositoryInputError(
+          "values.lookback must be at least 5"
+        );
+      return presetRow({
         name: input.name,
-        kind: input.kind,
-        slug: "new",
-        priority: input.priority ?? "normal",
-        externalValidation: input.externalValidation ?? null,
-      })
-    ),
+        values: input.values as StrategyPreset["values"],
+      });
+    }),
     update: vi.fn(async (input) => {
       const found = rows.find((row) => row.id === input.id);
       return found === undefined
@@ -162,42 +199,6 @@ const strategiesRepository = (
               : { externalValidation: input.externalValidation }),
           };
     }),
-    savePreset: vi.fn(async (input) => {
-      if (input.strategyId === "missing") return null;
-      if ((input.values as Record<string, unknown>)["lookback"] === 1)
-        throw new InvalidRepositoryInputError(
-          "values.lookback must be at least 5"
-        );
-      return presetRow({
-        name: input.name,
-        values: input.values as StrategyPreset["values"],
-      });
-    }),
-    removePreset: vi.fn(async (input) => input.id === "p-1"),
-    latestBacktests: vi.fn(async (ids: readonly string[]) => [
-      ...(ids.includes("s-up")
-        ? [
-            {
-              strategyId: "s-up",
-              id: "bt-up",
-              createdAt: later,
-              maxDrawdown: -0.01,
-              equity: equity(100, 2),
-            },
-          ]
-        : []),
-      ...(ids.includes("s-down")
-        ? [
-            {
-              strategyId: "s-down",
-              id: "bt-down",
-              createdAt: later,
-              maxDrawdown: -0.2,
-              equity: equity(200, -3),
-            },
-          ]
-        : []),
-    ]),
   } as unknown as StrategyLibraryRepository & {
     [K in keyof StrategyLibraryRepository]: ReturnType<typeof vi.fn>;
   };
@@ -208,16 +209,7 @@ const memoryBacktests = (): BacktestResultsRepository & {
 } => {
   const rows: BacktestResult[] = [];
   return {
-    rows,
-    record: vi.fn(async (input) => {
-      const row: BacktestResult = {
-        id: `bt-${rows.length + 1}`,
-        ...normalizeBacktestResult(input),
-        createdAt: at,
-      };
-      rows.push(row);
-      return row;
-    }),
+    get: vi.fn(async (id: string) => rows.find((row) => row.id === id) ?? null),
     list: vi.fn(async (filters = {}) => {
       return rows
         .filter(
@@ -236,12 +228,21 @@ const memoryBacktests = (): BacktestResultsRepository & {
             ...rest
           }): BacktestResultSummary => ({
             ...rest,
-            pointCount: points.length,
             foldCount: folds.length,
+            pointCount: points.length,
           })
         );
     }),
-    get: vi.fn(async (id: string) => rows.find((row) => row.id === id) ?? null),
+    record: vi.fn(async (input) => {
+      const row: BacktestResult = {
+        id: `bt-${rows.length + 1}`,
+        ...normalizeBacktestResult(input),
+        createdAt: at,
+      };
+      rows.push(row);
+      return row;
+    }),
+    rows,
     // Ledger fake: counts results in scope; per-trial return stats are database-computed in production.
     trialLedger: vi.fn(
       async (
@@ -253,10 +254,10 @@ const memoryBacktests = (): BacktestResultsRepository & {
             : row.strategyId === backtest.strategyId
         );
         return {
-          scope: backtest.strategyId === null ? "task" : "strategy",
           key: backtest.strategyId ?? backtest.taskId,
-          total: inScope.length,
           others: [],
+          scope: backtest.strategyId === null ? "task" : "strategy",
+          total: inScope.length,
         };
       }
     ),
@@ -265,33 +266,33 @@ const memoryBacktests = (): BacktestResultsRepository & {
 
 const agentOps = (): AgentOpsRepository => {
   return {
-    listTasks: vi.fn(async () => [task()]),
     getTask: vi.fn(async () => null),
+    listTasks: vi.fn(async () => [task()]),
   } as unknown as AgentOpsRepository;
 };
 
 const session = (email = "operator@domain.test"): SafeAuthSession => ({
+  principal: { role: "member", status: "active", userId: "user-a" },
+  session: {
+    createdAt: at,
+    expiresAt: new Date("2026-01-03T03:04:05.000Z"),
+    id: "session-a",
+    ipAddress: null,
+    updatedAt: at,
+    userAgent: null,
+    userId: "user-a",
+  },
   user: {
-    id: "user-a",
-    name: "user-a",
+    createdAt: at,
     email,
     emailVerified: true,
+    id: "user-a",
     image: null,
-    createdAt: at,
-    updatedAt: at,
+    name: "user-a",
     role: "member",
     status: "active",
-  },
-  session: {
-    id: "session-a",
-    userId: "user-a",
-    expiresAt: new Date("2026-01-03T03:04:05.000Z"),
-    createdAt: at,
     updatedAt: at,
-    ipAddress: null,
-    userAgent: null,
   },
-  principal: { userId: "user-a", role: "member", status: "active" },
 });
 
 type Harness = Readonly<{
@@ -308,13 +309,13 @@ const clientFor = (options: Harness = {}) => {
   const denied = () =>
     new AuthAuthorizationError(AUTHORIZATION_ERROR_CODES.AUTH_REQUIRED, 401);
   const repositories: Repositories = {
-    profiles: {} as Repositories["profiles"],
     addresses: {} as Repositories["addresses"],
-    userPreferences: {} as Repositories["userPreferences"],
-    featureItems: {} as Repositories["featureItems"],
     adminUsers: {} as Repositories["adminUsers"],
-    dashboard: {} as Repositories["dashboard"],
     agentOps: agentOps(),
+    dashboard: {} as Repositories["dashboard"],
+    featureItems: {} as Repositories["featureItems"],
+    profiles: {} as Repositories["profiles"],
+    userPreferences: {} as Repositories["userPreferences"],
     ...(options.strategyLibrary === undefined
       ? {}
       : { strategyLibrary: options.strategyLibrary }),
@@ -329,13 +330,13 @@ const clientFor = (options: Harness = {}) => {
     authenticate: vi.fn(async (headers: Headers) => {
       if (headers.get("x-api-key") !== PLAINTEXT) throw denied();
       return {
-        userId: "user-a",
-        role: "member" as const,
-        status: "active" as const,
-        apiKeyId: "key-1",
         access: options.apiKeyAccess ?? "read",
+        apiKeyId: "key-1",
         email: "operator@domain.test",
         emailVerified: true,
+        role: "member" as const,
+        status: "active" as const,
+        userId: "user-a",
       };
     }),
   } as unknown as AgentApiKeyService;
@@ -349,23 +350,23 @@ const clientFor = (options: Harness = {}) => {
           ? session()
           : options.requestSession;
       const context = createApiContext(request, {
-        repositories,
-        requestId: "request-1",
+        agentApiKeys: keys,
         capabilities: {
           ai: false,
-          emailDelivery: false,
           analytics: false,
+          emailDelivery: false,
           telemetryExport: false,
+        },
+        operatorEmails: ["operator@domain.test"],
+        repositories,
+        requestId: "request-1",
+        requireRole: async () => {
+          throw denied();
         },
         requireSession: async () => {
           if (requestSession === null) throw denied();
           return requestSession;
         },
-        requireRole: async () => {
-          throw denied();
-        },
-        operatorEmails: ["operator@domain.test"],
-        agentApiKeys: keys,
         ...(options.semanticEvents === undefined
           ? {}
           : { semanticEvents: options.semanticEvents }),
@@ -405,55 +406,55 @@ const expectCode = async (
 describe("strategy library rules", () => {
   it("derives latest-backtest statistics from equity, falling back to the stored drawdown", () => {
     const stats = latestBacktestStats({
-      id: "bt",
       createdAt: at,
-      maxDrawdown: -0.5,
       equity: equity(100, 2),
+      id: "bt",
+      maxDrawdown: -0.5,
     });
     expect(stats.sharpe).toBeGreaterThan(0);
     expect(stats.sharpeReason).toBeUndefined();
     expect(stats.totalReturn).toBeCloseTo((100 + 18 + 2 / 3) / 100 - 1, 10);
     return expect(
       latestBacktestStats({
-        id: "bt",
         createdAt: at,
-        maxDrawdown: -0.5,
         equity: [],
+        id: "bt",
+        maxDrawdown: -0.5,
       })
     ).toEqual({
-      id: "bt",
+      cagr: null,
+      cagrReason: "few-equity-points",
       createdAt: at,
+      id: "bt",
+      maxDrawdown: -0.5,
       sharpe: null,
       sharpeReason: "few-equity-points",
       totalReturn: null,
       totalReturnReason: "few-equity-points",
-      cagr: null,
-      cagrReason: "few-equity-points",
-      maxDrawdown: -0.5,
     });
   });
 
   it("names why a latest-backtest statistic is null", () => {
     const sameTime = latestBacktestStats({
-      id: "bt",
       createdAt: at,
-      maxDrawdown: null,
       equity: [100, 101, 102].map((value) => ({
-        t: "2024-01-01",
         equity: value,
+        t: "2024-01-01",
       })),
+      id: "bt",
+      maxDrawdown: null,
     });
     expect(sameTime).toMatchObject({
-      sharpeReason: "period-too-short",
-      totalReturnReason: "period-too-short",
       cagrReason: "period-too-short",
       maxDrawdown: null,
+      sharpeReason: "period-too-short",
+      totalReturnReason: "period-too-short",
     });
     const flat = latestBacktestStats({
-      id: "bt",
       createdAt: at,
-      maxDrawdown: null,
       equity: equity(100, 0),
+      id: "bt",
+      maxDrawdown: null,
     });
     expect(flat.sharpe).toBeNull();
     expect(flat.sharpeReason).toBe("flat-returns");
@@ -464,42 +465,42 @@ describe("strategy library rules", () => {
 
   it("sorts by name, update time, or metric descending with missing values last", () => {
     const latest = (sharpe: number | null, totalReturn: number | null) => ({
-      id: "b",
+      cagr: null,
       createdAt: at,
+      id: "b",
+      maxDrawdown: null,
       sharpe,
       totalReturn,
-      cagr: null,
-      maxDrawdown: null,
     });
     const normal = "normal" as const;
     const rows = [
       {
         id: "a",
+        latestBacktest: null,
         name: "beta",
         priority: normal,
         updatedAt: at,
-        latestBacktest: null,
       },
       {
         id: "b",
+        latestBacktest: latest(0.5, -0.1),
         name: "Alpha",
         priority: normal,
         updatedAt: later,
-        latestBacktest: latest(0.5, -0.1),
       },
       {
         id: "c",
+        latestBacktest: latest(1.2, 0.3),
         name: "gamma",
         priority: normal,
         updatedAt: at,
-        latestBacktest: latest(1.2, 0.3),
       },
       {
         id: "d",
+        latestBacktest: latest(null, null),
         name: "delta",
         priority: normal,
         updatedAt: at,
-        latestBacktest: latest(null, null),
       },
     ];
     expect(sortStrategies(rows, "name").map((row) => row.id)).toEqual([
@@ -531,20 +532,20 @@ describe("strategy library rules", () => {
       sharpe: number | null
     ) => ({
       id,
-      name: id,
-      priority,
-      updatedAt,
       latestBacktest:
         sharpe === null
           ? null
           : {
-              id: `bt-${id}`,
+              cagr: null,
               createdAt: at,
+              id: `bt-${id}`,
+              maxDrawdown: null,
               sharpe,
               totalReturn: sharpe,
-              cagr: null,
-              maxDrawdown: null,
             },
+      name: id,
+      priority,
+      updatedAt,
     });
     // Without priority every sort would lead with "a": first by name, newest and best metric.
     const rows = [
@@ -657,8 +658,8 @@ describe("strategyLibrary study verdicts", () => {
       { id: "triple-rsi", kind: "strategy-backtest", verdict: "no-edge" },
     ]);
     const client = clientFor({
-      strategyLibrary: strategiesRepository(studyRows()),
       researchStudies: studies,
+      strategyLibrary: strategiesRepository(studyRows()),
     });
     const listed = await client.strategyLibrary.list({ sort: "name" });
     expect(
@@ -682,17 +683,17 @@ describe("strategyLibrary study verdicts", () => {
     const studies = studiesRepository(async () => []);
     const sink = eventSink();
     const client = clientFor({
-      strategyLibrary: strategiesRepository([strategyRow()]),
       researchStudies: studies,
       semanticEvents: sink.port,
+      strategyLibrary: strategiesRepository([strategyRow()]),
     });
     const listed = await client.strategyLibrary.list({});
     expect(listed.strategies[0]?.vertexStudy).toBeNull();
     expect(studies.verdicts).not.toHaveBeenCalled();
     await expect(
       clientFor({
-        strategyLibrary: strategiesRepository([strategyRow()]),
         semanticEvents: sink.port,
+        strategyLibrary: strategiesRepository([strategyRow()]),
       }).strategyLibrary.list({})
     ).resolves.toMatchObject({ strategies: [{ vertexStudy: null }] });
     expect(sink.events).toEqual([]);
@@ -700,12 +701,12 @@ describe("strategyLibrary study verdicts", () => {
 
   it("gives a read key the study verdict through list and get", async () => {
     const reader = clientFor({
-      requestSession: null,
       apiKeyAccess: "read",
-      strategyLibrary: strategiesRepository(studyRows()),
+      requestSession: null,
       researchStudies: studiesRepository(async () => [
         { id: "triple-rsi", kind: "strategy-backtest", verdict: "no-edge" },
       ]),
+      strategyLibrary: strategiesRepository(studyRows()),
     });
     const verdict = { kind: "strategy-backtest", verdict: "no-edge" };
     expect(
@@ -722,11 +723,11 @@ describe("strategyLibrary study verdicts", () => {
   it("still lists when the lookup fails and reports one storage-error event", async () => {
     const sink = eventSink();
     const client = clientFor({
-      strategyLibrary: strategiesRepository(studyRows()),
       researchStudies: studiesRepository(() =>
         Promise.reject(new DatabasePersistenceError("research study read"))
       ),
       semanticEvents: sink.port,
+      strategyLibrary: strategiesRepository(studyRows()),
     });
     const listed = await client.strategyLibrary.list({});
     expect(listed.strategies.map((row) => row.vertexStudy)).toEqual([
@@ -757,9 +758,9 @@ describe("strategyLibrary study verdicts", () => {
       recordMetric: () => undefined,
     };
     const client = clientFor({
-      strategyLibrary: strategiesRepository(studyRows()),
       semanticEvents: sink.port,
       span,
+      strategyLibrary: strategiesRepository(studyRows()),
     });
     const detail = await client.strategyLibrary.get({ id: "s-triple" });
     expect(detail.strategy.vertexStudy).toBeNull();
@@ -779,8 +780,8 @@ describe("strategyLibrary study verdicts", () => {
       studiesRepository(() => Promise.reject(new Error("down")));
     for (const semanticEvents of [eventSink(true).port, undefined]) {
       const client = clientFor({
-        strategyLibrary: strategiesRepository(studyRows()),
         researchStudies: failing(),
+        strategyLibrary: strategiesRepository(studyRows()),
         ...(semanticEvents === undefined ? {} : { semanticEvents }),
       });
       expect((await client.strategyLibrary.list({})).strategies).toHaveLength(
@@ -805,7 +806,7 @@ describe("strategyLibrary procedures", () => {
       clientFor({
         requestSession: session("outsider@domain.test"),
         strategyLibrary: repository,
-      }).strategyLibrary.create({ name: "x", kind: "python" }),
+      }).strategyLibrary.create({ kind: "python", name: "x" }),
       "FORBIDDEN",
       403
     );
@@ -815,24 +816,24 @@ describe("strategyLibrary procedures", () => {
   it("lists with filters and sorts by the latest linked backtest's derived Sharpe", async () => {
     const rows = [
       strategyRow({ id: "s-none", name: "No backtests" }),
-      strategyRow({ id: "s-down", name: "Falling", backtestCount: 1 }),
-      strategyRow({ id: "s-up", name: "Rising", backtestCount: 2 }),
+      strategyRow({ backtestCount: 1, id: "s-down", name: "Falling" }),
+      strategyRow({ backtestCount: 2, id: "s-up", name: "Rising" }),
     ];
     const repository = strategiesRepository(rows);
     const client = clientFor({ strategyLibrary: repository });
     const result = await client.strategyLibrary.list({
-      search: "regime",
-      status: "researching",
       favorite: false,
+      search: "regime",
       section: null,
-      tag: " quantjourney ",
       sort: "sharpe",
+      status: "researching",
+      tag: " quantjourney ",
     });
     expect(repository.list).toHaveBeenCalledWith({
-      search: "regime",
-      status: "researching",
       favorite: false,
+      search: "regime",
       section: null,
+      status: "researching",
       tag: "quantjourney",
     });
     expect(repository.latestBacktests).toHaveBeenCalledWith(["s-down", "s-up"]);
@@ -847,12 +848,12 @@ describe("strategyLibrary procedures", () => {
 
   it("returns the priority and the external claim and lists high priority first", async () => {
     const rows = [
-      strategyRow({ id: "s-up", name: "Rising", backtestCount: 2 }),
+      strategyRow({ backtestCount: 2, id: "s-up", name: "Rising" }),
       strategyRow({
+        externalValidation: claim,
         id: "s-claim",
         name: "Volume spike breakout",
         priority: "high",
-        externalValidation: claim,
         updatedAt: at,
       }),
       strategyRow({ id: "s-new", name: "Newest", updatedAt: later }),
@@ -869,12 +870,12 @@ describe("strategyLibrary procedures", () => {
       "s-up",
     ]);
     expect(strategies[0]).toMatchObject({
-      priority: "high",
       externalValidation: claim,
+      priority: "high",
     });
     expect(strategies[1]).toMatchObject({
-      priority: "normal",
       externalValidation: null,
+      priority: "normal",
     });
     const found = await client.strategyLibrary.get({ id: "s-claim" });
     expect(found.strategy.priority).toBe("high");
@@ -915,35 +916,35 @@ describe("strategyLibrary procedures", () => {
 
   it("accepts and rejects the priority and the external claim on create and update", async () => {
     const repository = strategiesRepository([
-      strategyRow({ priority: "high", externalValidation: claim }),
+      strategyRow({ externalValidation: claim, priority: "high" }),
     ]);
     const client = clientFor({ strategyLibrary: repository });
     expect(
-      await client.strategyLibrary.create({ name: "Plain", kind: "python" })
-    ).toMatchObject({ priority: "normal", externalValidation: null });
+      await client.strategyLibrary.create({ kind: "python", name: "Plain" })
+    ).toMatchObject({ externalValidation: null, priority: "normal" });
     expect(
       await client.strategyLibrary.create({
-        name: "Claimed",
-        kind: "python",
-        priority: "high",
         externalValidation: claim,
+        kind: "python",
+        name: "Claimed",
+        priority: "high",
       })
-    ).toMatchObject({ priority: "high", externalValidation: claim });
+    ).toMatchObject({ externalValidation: claim, priority: "high" });
     expect(repository.create).toHaveBeenLastCalledWith({
-      name: "Claimed",
-      kind: "python",
-      priority: "high",
       externalValidation: claim,
+      kind: "python",
+      name: "Claimed",
+      priority: "high",
     });
     expect(
       await client.strategyLibrary.update({
-        id: "s-hmm",
         externalValidation: null,
+        id: "s-hmm",
       })
-    ).toMatchObject({ priority: "high", externalValidation: null });
+    ).toMatchObject({ externalValidation: null, priority: "high" });
     expect(repository.update).toHaveBeenLastCalledWith({
-      id: "s-hmm",
       externalValidation: null,
+      id: "s-hmm",
     });
     expect(
       await client.strategyLibrary.update({ id: "s-hmm", priority: "normal" })
@@ -1001,8 +1002,8 @@ describe("strategyLibrary procedures", () => {
     for (const fields of invalid) {
       await expectCode(
         client.strategyLibrary.create({
-          name: "x",
           kind: "python",
+          name: "x",
           ...fields,
         } as never),
         "BAD_REQUEST",
@@ -1022,8 +1023,8 @@ describe("strategyLibrary procedures", () => {
     );
     return await expectCode(
       client.strategyLibrary.update({
-        id: "s-hmm",
         externalValidation: { ...claim, claimedMethod: "line\nbreak" },
+        id: "s-hmm",
       }),
       "VALIDATION_ERROR",
       422,
@@ -1036,21 +1037,21 @@ describe("strategyLibrary procedures", () => {
     const client = clientFor({ strategyLibrary: repository });
     expect(
       await client.strategyLibrary.create({
-        name: "New idea",
         kind: "native",
+        name: "New idea",
         section: " ",
       })
     ).toMatchObject({ id: "s-new", kind: "native" });
     expect(repository.create).toHaveBeenCalledWith({
-      name: "New idea",
       kind: "native",
+      name: "New idea",
       section: null,
     });
     expect(
-      await client.strategyLibrary.update({ id: "s-hmm", favorite: true })
+      await client.strategyLibrary.update({ favorite: true, id: "s-hmm" })
     ).toMatchObject({ favorite: true });
     await expectCode(
-      client.strategyLibrary.update({ id: "nope", favorite: true }),
+      client.strategyLibrary.update({ favorite: true, id: "nope" }),
       "NOT_FOUND",
       404
     );
@@ -1061,15 +1062,15 @@ describe("strategyLibrary procedures", () => {
     );
     expect(
       await client.strategyLibrary.presets.save({
-        strategyId: "s-hmm",
         name: "slow",
+        strategyId: "s-hmm",
         values: { lookback: 50 },
       })
     ).toMatchObject({ name: "slow", values: { lookback: 50 } });
     await expectCode(
       client.strategyLibrary.presets.save({
-        strategyId: "s-hmm",
         name: "x",
+        strategyId: "s-hmm",
         values: { lookback: 1 },
       }),
       "VALIDATION_ERROR",
@@ -1078,8 +1079,8 @@ describe("strategyLibrary procedures", () => {
     );
     await expectCode(
       client.strategyLibrary.presets.save({
-        strategyId: "missing",
         name: "x",
+        strategyId: "missing",
         values: { lookback: 9 },
       }),
       "NOT_FOUND",
@@ -1087,12 +1088,12 @@ describe("strategyLibrary procedures", () => {
     );
     expect(
       await client.strategyLibrary.presets.remove({
-        strategyId: "s-hmm",
         id: "p-1",
+        strategyId: "s-hmm",
       })
     ).toEqual({ removed: true });
     await expectCode(
-      client.strategyLibrary.presets.remove({ strategyId: "s-hmm", id: "p-2" }),
+      client.strategyLibrary.presets.remove({ id: "p-2", strategyId: "s-hmm" }),
       "NOT_FOUND",
       404
     );
@@ -1101,8 +1102,8 @@ describe("strategyLibrary procedures", () => {
     );
     return await expectCode(
       client.strategyLibrary.create({
-        name: "x",
         kind: "python",
+        name: "x",
         params: [{ name: "a" }],
       }),
       "VALIDATION_ERROR",
@@ -1117,17 +1118,17 @@ describe("strategyLibrary procedures", () => {
       strategyRow({ backtestCount: 1 }),
     ]);
     const client = clientFor({
-      strategyLibrary: repository,
       backtestResults: backtests,
+      strategyLibrary: repository,
     });
     const recorded = await client.agentOps.backtests.record({
-      taskId: "task-1",
-      strategyId: "s-hmm",
-      strategy: "hmm v1",
-      instruments: "SPY",
-      periodStart: "2024-01-01",
-      periodEnd: "2024-01-10",
       dataSource: "fixture",
+      instruments: "SPY",
+      periodEnd: "2024-01-10",
+      periodStart: "2024-01-01",
+      strategy: "hmm v1",
+      strategyId: "s-hmm",
+      taskId: "task-1",
     });
     expect(recorded.strategyId).toBe("s-hmm");
     expect(
@@ -1155,8 +1156,8 @@ describe("strategyLibrary procedures", () => {
   it("lets a read key list and get but refuses every write; a write key may write", async () => {
     const repository = strategiesRepository([strategyRow()]);
     const reader = clientFor({
-      requestSession: null,
       apiKeyAccess: "read",
+      requestSession: null,
       strategyLibrary: repository,
     });
     expect((await reader.strategyLibrary.list({})).strategies).toHaveLength(1);
@@ -1168,21 +1169,21 @@ describe("strategyLibrary procedures", () => {
       (await reader.strategyLibrary.get({ id: "s-hmm" })).strategy.id
     ).toBe("s-hmm");
     await expectCode(
-      reader.strategyLibrary.create({ name: "x", kind: "python" }),
+      reader.strategyLibrary.create({ kind: "python", name: "x" }),
       "FORBIDDEN",
       403,
       "This API key is read-only"
     );
     await expectCode(
-      reader.strategyLibrary.update({ id: "s-hmm", favorite: true }),
+      reader.strategyLibrary.update({ favorite: true, id: "s-hmm" }),
       "FORBIDDEN",
       403,
       "This API key is read-only"
     );
     await expectCode(
       reader.strategyLibrary.presets.save({
-        strategyId: "s-hmm",
         name: "x",
+        strategyId: "s-hmm",
         values: { a: 1 },
       }),
       "FORBIDDEN",
@@ -1190,7 +1191,7 @@ describe("strategyLibrary procedures", () => {
       "This API key is read-only"
     );
     await expectCode(
-      reader.strategyLibrary.presets.remove({ strategyId: "s-hmm", id: "p-1" }),
+      reader.strategyLibrary.presets.remove({ id: "p-1", strategyId: "s-hmm" }),
       "FORBIDDEN",
       403,
       "This API key is read-only"
@@ -1198,12 +1199,12 @@ describe("strategyLibrary procedures", () => {
     expect(repository.create).not.toHaveBeenCalled();
     expect(repository.update).not.toHaveBeenCalled();
     const writer = clientFor({
-      requestSession: null,
       apiKeyAccess: "write",
+      requestSession: null,
       strategyLibrary: repository,
     });
     return expect(
-      await writer.strategyLibrary.create({ name: "x", kind: "python" })
+      await writer.strategyLibrary.create({ kind: "python", name: "x" })
     ).toMatchObject({ id: "s-new" });
   });
 });
@@ -1250,38 +1251,92 @@ describe("strategy MCP tools", () => {
     expect(call).not.toHaveBeenCalled();
     await callMcpTool(
       "strategies_list",
-      { sort: "sharpe", favorite: true },
+      { favorite: true, sort: "sharpe" },
       call as unknown as CallProcedure
     );
     expect(call).toHaveBeenCalledWith("strategyLibrary/list", {
-      sort: "sharpe",
       favorite: true,
+      sort: "sharpe",
     });
     await callMcpTool(
       "strategy_presets_save",
-      { strategyId: "s-hmm", name: "fast", values: { lookback: 10 } },
+      { name: "fast", strategyId: "s-hmm", values: { lookback: 10 } },
       call as unknown as CallProcedure
     );
     expect(call).toHaveBeenLastCalledWith("strategyLibrary/presets/save", {
-      strategyId: "s-hmm",
       name: "fast",
+      strategyId: "s-hmm",
       values: { lookback: 10 },
     });
     const refused: CallProcedure = async () => ({
-      ok: false,
-      status: 403,
       code: "FORBIDDEN",
       message: "This API key is read-only",
+      ok: false,
+      status: 403,
     });
     return expect(
       await callMcpTool(
         "strategies_update",
-        { id: "s-hmm", favorite: true },
+        { favorite: true, id: "s-hmm" },
         refused
       )
     ).toMatchObject({
-      isError: true,
       content: [{ text: "FORBIDDEN (403): This API key is read-only" }],
+      isError: true,
     });
+  });
+
+  it("breaks equal-metric ties by strategy name and handles DTE and null metadata in horizon alignment", () => {
+    const sharedBacktest = {
+      cagr: 0.1,
+      createdAt: at,
+      id: "bt-1",
+      maxDrawdown: -0.04,
+      sharpe: 1.5,
+      totalReturn: 0.12,
+    };
+    const sorted = sortStrategies(
+      [
+        {
+          id: "strat-zeta",
+          latestBacktest: sharedBacktest,
+          name: "Zeta",
+          priority: "normal",
+          updatedAt: at,
+        },
+        {
+          id: "strat-alpha",
+          latestBacktest: sharedBacktest,
+          name: "Alpha",
+          priority: "normal",
+          updatedAt: at,
+        },
+      ],
+      "sharpe"
+    );
+    expect(sorted.map((item) => item.name)).toEqual(["Alpha", "Zeta"]);
+
+    const withDte = strategyHorizonAlignment({
+      description: "Options strategy",
+      name: "DTE Test",
+      params: [
+        { default: "not-a-number", name: "note" },
+        { default: 45, name: "targetDte" },
+      ],
+      section: "options",
+      slug: "dte-test",
+      tags: ["options"],
+    });
+    expect(withDte).toBeDefined();
+
+    const withNulls = strategyHorizonAlignment({
+      description: null,
+      name: "Null Metadata",
+      params: null,
+      section: null,
+      slug: "null-metadata",
+      tags: null,
+    });
+    expect(withNulls).toBeDefined();
   });
 });

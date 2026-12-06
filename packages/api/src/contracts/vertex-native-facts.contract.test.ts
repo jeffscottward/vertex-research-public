@@ -1,16 +1,16 @@
-import { describe, expect, it } from "vitest";
 import {
   canonicalArtifactJson,
   hashArtifact,
 } from "@darkfactory/shared/vertex";
+import { describe, expect, it } from "vitest";
 import {
-  NativeFactSchema,
-  NativeFactProjectionSchema,
-  NativeJournalProofSchema,
-  VERTEX_NATIVE_FACT_CONTRACT_SCHEMAS,
   computeNativeFactProjectionHash,
+  NativeFactProjectionSchema,
+  NativeFactSchema,
+  NativeJournalProofSchema,
   parseNativeFactProjection,
   parseNativeJournalProof,
+  VERTEX_NATIVE_FACT_CONTRACT_SCHEMAS,
 } from "./vertex-native-facts.ts";
 
 const at = "2026-09-22T12:00:00.000000001Z";
@@ -20,118 +20,118 @@ const sha = "a".repeat(64);
 const scope = {
   accountAlias: "synthetic-paper",
   environment: "paper",
-  streamId: "native-stream",
   ownerEpoch: "1",
+  streamId: "native-stream",
 } as const;
 const option = {
-  settlementId: "settlement-1",
-  instrumentId: "option-1",
-  underlyingId: "equity-1",
-  settlementKind: "physical",
-  settlementState: "pending",
-  quantity: "1",
-  currency: "USD",
   cashDelta: "-100",
-  shareDelta: "1",
+  currency: "USD",
   dueAt: expires,
   fillEventIds: ["fill-1"],
+  instrumentId: "option-1",
+  quantity: "1",
+  settlementId: "settlement-1",
+  settlementKind: "physical",
+  settlementState: "pending",
+  shareDelta: "1",
+  underlyingId: "equity-1",
 } as const;
 const facts = [
   {
+    journalHeadHash: sha,
+    journalSequence: "9007199254740993",
     kind: "checkpoint",
     snapshotId: "snapshot-1",
     snapshotSha256: sha,
-    journalSequence: "9007199254740993",
-    journalHeadHash: sha,
   },
   {
+    cashDelta: "10",
+    currency: "USD",
+    fillEventIds: ["fill-1"],
     kind: "cash-settlement",
     settlementId: "cash-1",
-    currency: "USD",
-    cashDelta: "10",
-    fillEventIds: ["fill-1"],
   },
   { kind: "assignment", ...option },
   { kind: "exercise", ...option },
   { kind: "option-expiry", ...option, cashDelta: "0", shareDelta: "0" },
   {
-    kind: "corporate-action",
     actionId: "split-1",
-    oldInstrumentId: "old-1",
-    newInstrumentId: "new-1",
-    quantityNumerator: "2",
-    quantityDenominator: "1",
-    previousQuantity: "1",
-    newQuantity: "2",
     cashDelta: "0",
     currency: "USD",
+    kind: "corporate-action",
+    newInstrumentId: "new-1",
+    newQuantity: "2",
+    oldInstrumentId: "old-1",
     previousQualificationSha256: sha,
+    previousQuantity: "1",
+    quantityDenominator: "1",
+    quantityNumerator: "2",
     replacementQualificationSha256: "b".repeat(64),
   },
   {
     kind: "reconciliation",
-    reconciliationId: "reconcile-1",
     observedSnapshotId: "snapshot-1",
-    unknownCount: 0,
     reconciled: true,
+    reconciliationId: "reconcile-1",
+    unknownCount: 0,
   },
   {
-    kind: "kill-state",
     action: "pause-new-risk",
-    reasonCodes: ["operator-pause"],
     grantId: null,
+    kind: "kill-state",
+    reasonCodes: ["operator-pause"],
   },
 ] as const;
 const fixture = async (factInput: unknown = facts[2]) => {
   const fact = NativeFactSchema.parse(factInput);
   const proof = NativeJournalProofSchema.parse({
-    schemaVersion: "1.0.0",
     proofKind: "native-journal-event",
+    schemaVersion: "1.0.0",
     ...scope,
-    sourceEventId: "journal-event-1",
+    eventType: fact.kind,
+    factOrdinal: 0,
+    journalHeadHash: fact.kind === "checkpoint" ? fact.journalHeadHash : sha,
     journalSequence:
       fact.kind === "checkpoint" ? fact.journalSequence : "9007199254740993",
-    journalHeadHash: fact.kind === "checkpoint" ? fact.journalHeadHash : sha,
-    factOrdinal: 0,
     occurredAt: at,
-    eventType: fact.kind,
     payload: fact,
+    sourceEventId: "journal-event-1",
   });
   const proofBytes = new TextEncoder().encode(canonicalArtifactJson(proof));
   const projection = NativeFactProjectionSchema.parse({
-    schemaVersion: "1.0.0",
     projectionId: "fact-2",
+    schemaVersion: "1.0.0",
     ...scope,
-    sequence: "2",
-    proofJournalSequence: proof.journalSequence,
-    proofJournalHeadHash: proof.journalHeadHash,
-    factOrdinal: proof.factOrdinal,
-    previousEventHash: sha,
-    eventHash: sha,
-    occurredAt: at,
-    receivedAt: later,
     actorId: "native-emitter",
-    policyVersion: "1.0.0",
+    authoritative: false,
+    eventHash: sha,
+    executionAuthorized: false,
     expiresAt: expires,
+    fact,
+    factOrdinal: proof.factOrdinal,
     idempotencyKey: "fact-key-2",
-    sourceKind: "paper-simulation",
+    occurredAt: at,
+    policyVersion: "1.0.0",
+    previousEventHash: sha,
     proof: {
       artifactId: "journal-proof-1",
       sha256: await hashArtifact(proofBytes),
       sourceEventId: proof.sourceEventId,
     },
-    fact,
-    authoritative: false,
+    proofJournalHeadHash: proof.journalHeadHash,
+    proofJournalSequence: proof.journalSequence,
+    receivedAt: later,
     reservationAuthority: "native-owner-only",
-    executionAuthorized: false,
+    sequence: "2",
+    sourceKind: "paper-simulation",
   });
   return {
-    proof,
-    proofBytes,
     projection: NativeFactProjectionSchema.parse({
       ...projection,
       eventHash: await computeNativeFactProjectionHash(projection),
     }),
+    proof,
+    proofBytes,
   };
 };
 
@@ -204,9 +204,9 @@ describe("strict native simulation fact projections", () => {
         ...projection,
         fact: {
           ...option,
+          dueAt: at,
           kind: "assignment",
           settlementState: "settled",
-          dueAt: at,
         },
       }).success
     ).toBe(true);
@@ -223,8 +223,8 @@ describe("strict native simulation fact projections", () => {
     return expect(
       NativeFactSchema.safeParse({
         ...option,
-        kind: "assignment",
         instrumentId: option.underlyingId,
+        kind: "assignment",
       }).success
     ).toBe(false);
   });
@@ -323,8 +323,8 @@ describe("strict native simulation fact projections", () => {
       { factOrdinal: 1 },
       { occurredAt: later },
       {
-        payload: NativeFactSchema.parse(facts[1]),
         eventType: "cash-settlement",
+        payload: NativeFactSchema.parse(facts[1]),
       },
     ]) {
       const proofBytes = new TextEncoder().encode(
@@ -385,11 +385,11 @@ describe("strict native simulation fact projections", () => {
     );
     const proposal = {
       ...original.projection,
-      proofJournalSequence: "2",
       proof: {
         ...original.projection.proof,
         sha256: await hashArtifact(proofBytes),
       },
+      proofJournalSequence: "2",
     };
     const projection = {
       ...proposal,
@@ -444,5 +444,19 @@ describe("strict native simulation fact projections", () => {
     );
     original.proofBytes.fill(0);
     return expect(await pending).toEqual(original.proof);
+  });
+
+  it("rejects invalid Gregorian timestamps during ordering checks and mismatched proof digests", async () => {
+    const original = await fixture();
+    expect(
+      NativeFactProjectionSchema.safeParse({
+        ...original.projection,
+        occurredAt: "2026-02-31T00:00:00Z",
+      }).success
+    ).toBe(false);
+    const tamperedBytes = new TextEncoder().encode('{"tampered":true}');
+    await expect(
+      parseNativeJournalProof(original.projection, tamperedBytes)
+    ).rejects.toThrow("Native proof hash mismatch");
   });
 });

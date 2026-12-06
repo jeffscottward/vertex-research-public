@@ -376,7 +376,7 @@ describe("bounded read resource", () => {
     return expect(resource.getSnapshot()).toEqual({ type: "idle" });
   });
 
-  return it("allows an explicit retry after failure and releases its deadline", async () => {
+  it("allows an explicit retry after failure and releases its deadline", async () => {
     vi.useFakeTimers();
     let succeeds = false;
     const resource = createReadResource(async () => {
@@ -394,6 +394,40 @@ describe("bounded read resource", () => {
       type: "ready",
       value: "verified",
     });
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  return it("prevents orphaned timeouts when a loading subscriber re-entrantly clears or reloads", async () => {
+    vi.useFakeTimers();
+    const read = vi.fn(async (input: string) => `ok:${input}`);
+    const cleared = createReadResource(read, 100);
+    const unsubClear = cleared.subscribe(() => {
+      if (cleared.getSnapshot().type === "loading") cleared.clear();
+    });
+    await cleared.load("first");
+    unsubClear();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(cleared.getSnapshot()).toEqual({ type: "idle" });
+    expect(read).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
+
+    let triggered = false;
+    const reloaded = createReadResource(read, 100);
+    const unsubReload = reloaded.subscribe(() => {
+      if (!triggered && reloaded.getSnapshot().type === "loading") {
+        triggered = true;
+        void reloaded.load("second");
+      }
+    });
+    await reloaded.load("first");
+    unsubReload();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(reloaded.getSnapshot()).toEqual({
+      type: "ready",
+      value: "ok:second",
+    });
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(read).toHaveBeenCalledWith("second", expect.any(AbortSignal));
     return expect(vi.getTimerCount()).toBe(0);
   });
 });

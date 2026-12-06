@@ -1,9 +1,9 @@
-import { describe, expect, it } from "vitest";
-import { CandleSchema } from "@darkfactory/api/vertex";
 import type { Candle } from "@darkfactory/api/vertex";
+import { CandleSchema } from "@darkfactory/api/vertex";
 import { decimalUnits } from "@darkfactory/shared/vertex";
-import type { ChartView, IndicatorRequest } from "./types";
+import { describe, expect, it } from "vitest";
 import { calculateIndicator, parseIndicatorRequest } from "./indicators";
+import type { ChartView, IndicatorRequest } from "./types";
 
 const at = (second: number): string => {
   const hours = Math.floor(second / 3600)
@@ -18,74 +18,74 @@ const at = (second: number): string => {
 
 const candle = (close: string, index: number, volume = "1"): Candle => {
   return CandleSchema.parse({
-    schemaVersion: "1.0.0",
     candleId: `candle-${index}`,
-    instrumentId: "instrument-1",
-    currency: "USD",
-    startAtInclusive: at(index),
-    endAtExclusive: at(index + 1),
-    interval: "1s",
-    open: close,
-    high: close,
-    low: close,
     close,
-    volume,
+    currency: "USD",
+    endAtExclusive: at(index + 1),
+    high: close,
+    instrumentId: "instrument-1",
+    interval: "1s",
+    low: close,
+    open: close,
+    schemaVersion: "1.0.0",
     source: {
-      identity: {
-        provider: "fixture",
-        sourceId: "fixture-source",
-        snapshotId: "snapshot-1",
-        contentHash: "a".repeat(64),
-      },
       dataKind: "synthetic",
-      syntheticReason: "indicator regression fixture",
-      providerTimezone: "UTC",
       entitlement: {
-        policyId: "fixture-policy",
-        status: "granted",
         checkedAt: at(0),
         expiresAt: "2026-09-23T00:00:00Z",
+        policyId: "fixture-policy",
+        status: "granted",
       },
       freshness: {
-        status: "fresh",
-        observedAt: at(index + 1),
         evaluatedAt: at(43_200),
         maxAgeMs: 86_400_000,
+        observedAt: at(index + 1),
+        status: "fresh",
       },
+      identity: {
+        contentHash: "a".repeat(64),
+        provider: "fixture",
+        snapshotId: "snapshot-1",
+        sourceId: "fixture-source",
+      },
+      providerTimezone: "UTC",
+      syntheticReason: "indicator regression fixture",
     },
+    startAtInclusive: at(index),
+    volume,
   });
 };
 
 const viewOf = (records: readonly Candle[]): ChartView<"candles"> => ({
-  selection: {
-    kind: "candles",
-    instrumentId: "instrument-1",
-    currency: "USD",
-    provider: "fixture",
-    sourceId: "fixture-source",
-    interval: "1s",
-    calendar: "fixture-calendar",
-    sessionLabel: "2026-09-22-regular",
-    sessionMembership: "verified",
-    derivationRights: "granted",
-    derivationExpiresAt: "2026-09-23T00:00:00Z",
-    quantityUnit: "shares",
-  },
-  phase: "live",
-  transport: "live",
+  asOf: records.at(-1)?.endAtExclusive ?? null,
+  evaluatedAt: at(43_200),
+  evicted: 0,
   freshness: "fresh",
+  phase: "live",
   reason: "fixture",
   records,
-  sources: records.map((row) => row.source.identity),
-  evaluatedAt: at(43_200),
-  asOf: records.at(-1)?.endAtExclusive ?? null,
-  synthetic: true,
   retained: records.length,
-  withheld: 0,
-  evicted: 0,
-  snapshotId: "snapshot-1",
+  selection: {
+    calendar: "fixture-calendar",
+    currency: "USD",
+    derivationExpiresAt: "2026-09-23T00:00:00Z",
+    derivationRights: "granted",
+    instrumentId: "instrument-1",
+    interval: "1s",
+    kind: "candles",
+    provider: "fixture",
+    quantityUnit: "shares",
+    sessionLabel: "2026-09-22-regular",
+    sessionMembership: "verified",
+    sourceId: "fixture-source",
+  },
   sequence: "1",
+  snapshotId: "snapshot-1",
+  sources: records.map((row) => row.source.identity),
+  synthetic: true,
   tradingAuthority: false,
+  transport: "live",
+  withheld: 0,
 });
 
 const view = (
@@ -225,7 +225,7 @@ describe("bounded exact display indicators", () => {
   });
 
   it("uses typical-price weighted approximation with no intermediate price floor", () => {
-    const first = { ...candle("2", 0, "1"), open: "1", low: "1", high: "2" };
+    const first = { ...candle("2", 0, "1"), high: "2", low: "1", open: "1" };
     const second = candle("4", 1, "2");
     const result = calculateIndicator(viewOf([first, second]), {
       kind: "vwap",
@@ -289,8 +289,8 @@ describe("bounded exact display indicators", () => {
     const snapshot: ChartView<"candles"> = {
       ...input,
       phase: "snapshot",
-      transport: "snapshot",
       selection: { ...input.selection, sessionMembership: "unavailable" },
+      transport: "snapshot",
     };
     expect(
       calculateIndicator(snapshot, { kind: "sma", period: 2 }).points.map(
@@ -422,8 +422,8 @@ describe("bounded exact display indicators", () => {
         ...original.source,
         entitlement: {
           ...original.source.entitlement,
-          status: "denied",
           expiresAt: null,
+          status: "denied",
         },
       },
     };
@@ -466,13 +466,13 @@ describe("bounded exact display indicators", () => {
     };
     const named =
       "candle candle-0 (fixture/fixture-source, policy fixture-policy)";
-    expect(reasonOf(withRights({ status: "denied", expiresAt: null }))).toBe(
+    expect(reasonOf(withRights({ expiresAt: null, status: "denied" }))).toBe(
       `Display rights denied for ${named}.`
     );
-    expect(reasonOf(withRights({ status: "expired", expiresAt: at(0) }))).toBe(
+    expect(reasonOf(withRights({ expiresAt: at(0), status: "expired" }))).toBe(
       `Display rights expired for ${named}.`
     );
-    expect(reasonOf(withRights({ status: "unknown", expiresAt: null }))).toBe(
+    expect(reasonOf(withRights({ expiresAt: null, status: "unknown" }))).toBe(
       `Display rights were not verified for ${named}.`
     );
     expect(reasonOf(withRights({ expiresAt: at(2) }))).toBe(
@@ -501,14 +501,14 @@ describe("bounded exact display indicators", () => {
     const reasonOf = (row: Candle) =>
       calculateIndicator(viewOf([row]), { kind: "sma", period: 1 }).reason;
     expect(
-      reasonOf(withFreshness({ status: "missing", observedAt: null }))
+      reasonOf(withFreshness({ observedAt: null, status: "missing" }))
     ).toBe(
       "Candle candle-0 has no observation time from fixture/fixture-source; freshness cannot be checked."
     );
     expect(reasonOf(withFreshness({ status: "unknown" }))).toBe(
       "Freshness of candle candle-0 was not evaluated (fixture/fixture-source)."
     );
-    const stale = withFreshness({ status: "stale", maxAgeMs: 1 });
+    const stale = withFreshness({ maxAgeMs: 1, status: "stale" });
     return expect(
       calculateIndicator(viewOf([stale]), { kind: "sma", period: 1 }).status
     ).toBe("available");
@@ -522,8 +522,8 @@ describe("bounded exact display indicators", () => {
         ...first.source,
         identity: {
           ...first.source.identity,
-          snapshotId: "snapshot-2",
           contentHash: "b".repeat(64),
+          snapshotId: "snapshot-2",
         },
       },
     };
@@ -576,13 +576,13 @@ describe("bounded exact display indicators", () => {
   it("orders nanoseconds and equivalent offsets instead of timestamp spellings", () => {
     const first: Candle = {
       ...candle("1", 0),
-      startAtInclusive: "2026-09-22T01:00:00+01:00",
       endAtExclusive: "2026-09-22T01:00:00.000000001+01:00",
+      startAtInclusive: "2026-09-22T01:00:00+01:00",
     };
     const second: Candle = {
       ...candle("2", 1),
-      startAtInclusive: "2026-09-22T00:00:00.000000001Z",
       endAtExclusive: "2026-09-22T00:00:00.000000002Z",
+      startAtInclusive: "2026-09-22T00:00:00.000000001Z",
     };
     expect(
       calculateIndicator(viewOf([first, second]), { kind: "sma", period: 1 })
@@ -631,7 +631,7 @@ describe("bounded exact display indicators", () => {
     return;
   });
 
-  return it("fails closed on malformed exact values without throwing or mutating input", () => {
+  it("fails closed on malformed exact values without throwing or mutating input", () => {
     const input = view(["1", "2"]);
     const malformed = { ...input.records[0]!, close: "NaN" };
     expect(
@@ -647,5 +647,57 @@ describe("bounded exact display indicators", () => {
     calculateIndicator(input, { kind: "ema", period: 1 });
     expect(JSON.stringify(input)).toBe(before);
     return;
+  });
+
+  it("rejects non-candle selections, catches malformed decimals inside candle parsing, and marks candle-level synthetic rows", () => {
+    const input = view(["1", "2"]);
+    expect(
+      calculateIndicator(
+        {
+          ...input,
+          selection: { ...input.selection, kind: "quotes" as never },
+        },
+        { kind: "sma", period: 1 }
+      ).status
+    ).toBe("unavailable");
+
+    // Pass a candle whose close mutates to an invalid decimal when read in the parsing loop (covers L235 catch)
+    let reads = 0;
+    const throwingClose = { ...input.records[0]! };
+    Object.defineProperty(throwingClose, "close", {
+      enumerable: true,
+      get: () => {
+        reads += 1;
+        return reads <= 1 ? "1" : "not-a-decimal";
+      },
+    });
+    expect(
+      calculateIndicator(viewOf([throwingClose]), { kind: "sma", period: 1 })
+        .status
+    ).toBe("unavailable");
+    // view.synthetic=false with a candle carrying dataKind="synthetic"
+    const synthCandle = {
+      ...input.records[0]!,
+      source: { ...input.records[0]!.source, dataKind: "synthetic" as const },
+    };
+    const synthResult = calculateIndicator(
+      { ...viewOf([synthCandle]), synthetic: false },
+      { kind: "sma", period: 1 }
+    );
+    expect(synthResult.reason).toContain("Synthetic input.");
+    const realCandle = {
+      ...input.records[0]!,
+      source: {
+        ...input.records[0]!.source,
+        dataKind: "real" as const,
+        syntheticReason: null,
+      },
+    };
+    const realResult = calculateIndicator(
+      { ...viewOf([realCandle]), synthetic: false },
+      { kind: "sma", period: 1 }
+    );
+    expect(realResult.status).toBe("available");
+    expect(realResult.reason).not.toContain("Synthetic input.");
   });
 });

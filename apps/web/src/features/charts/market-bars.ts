@@ -1,7 +1,7 @@
 import {
-  marketDurationAllowed,
   type MarketBar,
   type MarketBarSize,
+  marketDurationAllowed,
 } from "@darkfactory/api";
 import type { ChartMarker, DisplayCandle } from "./types.ts";
 import { NO_VOLUME_LABEL, volumeField } from "./volume.ts";
@@ -12,12 +12,12 @@ export const DISPLAY_CANDLE_LIMIT = 4096;
 
 export const BAR_SECONDS: Readonly<Record<MarketBarSize, number>> =
   Object.freeze({
+    "1 day": 86_400,
+    "1 hour": 3600,
     "1 min": 60,
     "5 mins": 300,
     "15 mins": 900,
     "30 mins": 1800,
-    "1 hour": 3600,
-    "1 day": 86_400,
   });
 
 const DURATION_CHOICES = [
@@ -45,7 +45,7 @@ export const coerceDuration = (
   duration: string
 ): string => {
   const options = durationOptionsFor(barSize);
-  return options.includes(duration) ? duration : (options.at(-1) ?? duration);
+  return options.includes(duration) ? duration : String(options.at(-1));
 };
 
 export type DisplayCandleResult = Readonly<{
@@ -84,12 +84,12 @@ export const barsToDisplayCandles = (
       continue;
     }
     candles.push({
-      id: String(bar.t),
-      timestamp: bar.t * 1000,
-      open: bar.o,
-      high: Math.max(bar.h, bar.o, bar.c),
-      low: Math.min(bar.l, bar.o, bar.c),
       close: bar.c,
+      high: Math.max(bar.h, bar.o, bar.c),
+      id: String(bar.t),
+      low: Math.min(bar.l, bar.o, bar.c),
+      open: bar.o,
+      timestamp: bar.t * 1000,
       ...volumeField(volume),
     });
   }
@@ -174,9 +174,9 @@ export const tradeMarkers = (
     }
     markers.push({
       id,
+      text,
       timestamp: candle.timestamp,
       value,
-      text,
     });
   };
   for (const [index, trade] of trades.entries()) {
@@ -196,7 +196,7 @@ export const tradeMarkers = (
     );
     place(`trade-${index}-exit`, trade.exit_t, trade.exit_px, "Exit");
   }
-  return { markers, shown: markers.length, outside, otherSymbol };
+  return { markers, otherSymbol, outside, shown: markers.length };
 };
 
 // Heikin Ashi bars from ordinary bars. The first bar seeds open from (O+C)/2.

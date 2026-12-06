@@ -1,26 +1,27 @@
-import { describe, expect, it } from "vitest";
 import {
   canonicalArtifactJson,
   hashArtifact,
 } from "@darkfactory/shared/vertex";
+import { describe, expect, it } from "vitest";
 import { RiskDecisionSchema, TradeIntentSchema } from "./vertex.ts";
 import {
   AcceptedReviewSchema,
+  computeExecutionProjectionHash,
+  computePortfolioGenesisHash,
   ExecutionProjectionSchema,
   PaperSimulationAdmissionSchema,
   PortfolioSnapshotSchema,
   ProjectionContinuitySchema,
   ProjectionSequenceSchema,
+  parseExecutionProjection,
+  parsePortfolioGenesis,
+  VERTEX_CONTROL_CONTRACT_SCHEMAS,
   VertexContinuityGetInputSchema,
   VertexContinuityReadSchema,
+  VertexControlArtifactRefsSchema,
   VertexPortfolioGetInputSchema,
   VertexPortfolioReadSchema,
   VertexReviewListInputSchema,
-  VERTEX_CONTROL_CONTRACT_SCHEMAS,
-  computeExecutionProjectionHash,
-  parseExecutionProjection,
-  computePortfolioGenesisHash,
-  parsePortfolioGenesis,
 } from "./vertex-control.ts";
 
 // Entirely synthetic fixtures. No account, provider, broker or store is opened.
@@ -32,168 +33,168 @@ const expires = "2026-09-22T12:01:00Z";
 const scope = {
   accountAlias: "synthetic-paper",
   environment: "paper",
-  streamId: "synthetic-stream",
   ownerEpoch: "1",
+  streamId: "synthetic-stream",
 } as const;
 const continuity = {
   ...scope,
-  highWaterSequence: "1",
-  highWaterEventHash: hash,
-  lastOccurredAt: asOf,
-  lastReceivedAt: received,
+  authoritative: false,
   evaluatedAt: evaluated,
+  expectedNextSequence: "2",
   freshness: {
-    status: "fresh",
-    observedAt: asOf,
     evaluatedAt: evaluated,
     maxAgeMs: 1000,
+    observedAt: asOf,
+    status: "fresh",
   },
-  state: "continuous",
-  expectedNextSequence: "2",
-  receivedSequence: null,
+  highWaterEventHash: hash,
+  highWaterSequence: "1",
+  lastOccurredAt: asOf,
+  lastReceivedAt: received,
   newRiskInhibited: true,
-  authoritative: false,
+  receivedSequence: null,
+  state: "continuous",
 } as const;
 const position = {
-  instrumentId: "synthetic-equity",
-  quantity: "2",
-  marketValue: "20",
   costBasis: "18",
   currency: "USD",
+  instrumentId: "synthetic-equity",
+  marketValue: "20",
   priceAsOf: asOf,
+  quantity: "2",
   sleeveId: "synthetic-sleeve",
 } as const;
 const portfolio = {
   schemaVersion: "1.0.0",
   snapshotId: "synthetic-snapshot",
   ...scope,
-  sequence: "1",
-  sourceEventHash: hash,
-  sourceKind: "paper-simulation",
   asOfAt: asOf,
-  receivedAt: received,
-  currency: "USD",
   cash: "80",
-  netAssetValue: "100",
-  positions: [position],
+  continuity,
+  currency: "USD",
+  executionAuthorized: false,
   lots: [
     {
-      lotId: "lot-1",
-      instrumentId: "synthetic-equity",
-      quantity: "2",
-      unitCost: "9",
       currency: "USD",
+      instrumentId: "synthetic-equity",
+      lotId: "lot-1",
       openedAt: asOf,
+      quantity: "2",
       sourceEventId: "source-event-1",
+      unitCost: "9",
     },
   ],
+  netAssetValue: "100",
+  observationOnly: true,
+  positions: [position],
+  receivedAt: received,
+  researchNotionalIncluded: false,
   reservations: [
     {
-      reservationId: "reservation-1",
-      submissionKey: "submission-1",
-      instrumentId: null,
-      cashAmount: "5",
-      shareQuantity: "0",
-      currency: "USD",
-      state: "reserved",
-      sourceEventId: "source-event-1",
       authoritative: false,
+      cashAmount: "5",
+      currency: "USD",
+      instrumentId: null,
+      reservationId: "reservation-1",
+      shareQuantity: "0",
+      sourceEventId: "source-event-1",
+      state: "reserved",
+      submissionKey: "submission-1",
     },
   ],
+  sequence: "1",
   sleeveAllocations: [
     {
-      sleeveId: "synthetic-sleeve",
       allocatedAmount: "20",
-      currency: "USD",
-      sourceEventId: "source-event-1",
       authoritative: false,
+      currency: "USD",
+      sleeveId: "synthetic-sleeve",
+      sourceEventId: "source-event-1",
     },
   ],
-  continuity,
-  observationOnly: true,
-  executionAuthorized: false,
-  researchNotionalIncluded: false,
+  sourceEventHash: hash,
+  sourceKind: "paper-simulation",
 } as const;
 const review = {
-  schemaVersion: "1.0.0",
-  reviewId: "review-1",
   accountAlias: scope.accountAlias,
-  environment: "paper",
-  collectionId: null,
+  actorId: "synthetic-reviewer",
   artifactId: "intent-artifact-1",
   artifactSha256: hash,
-  reviewVersion: "1.0.0",
+  collectionId: null,
   decision: "accepted",
-  purpose: "paper-simulation",
-  actorId: "synthetic-reviewer",
-  reviewedAt: asOf,
+  environment: "paper",
+  executionAuthorized: false,
   expiresAt: expires,
   policyVersion: "1.0.0",
+  purpose: "paper-simulation",
+  reviewedAt: asOf,
+  reviewId: "review-1",
+  reviewVersion: "1.0.0",
+  schemaVersion: "1.0.0",
   strategyVersion: "strategy-1.0.0",
   supersedesReviewId: null,
-  executionAuthorized: false,
 } as const;
 const admission = {
-  schemaVersion: "1.0.0",
   admissionId: "admission-1",
   admissionKind: "PAPER-SIMULATION",
+  schemaVersion: "1.0.0",
   ...scope,
-  simulatorId: "synthetic-simulator",
+  actorId: "synthetic-reviewer",
+  admittedAt: received,
+  brokerSubmissionAllowed: false,
+  executionAuthorized: false,
+  expiresAt: expires,
+  idempotencyKey: "paper-admission-1",
   intentId: "intent-1",
   intentSha256: hash,
+  liveAuthorization: false,
+  maximumLoss: "5",
+  maximumNotional: "10",
+  policyVersion: "1.0.0",
+  portfolioSequence: "1",
+  portfolioSnapshotId: "synthetic-snapshot",
   reviewedArtifactSha256: hash,
   reviewId: "review-1",
   reviewVersion: "1.0.0",
-  actorId: "synthetic-reviewer",
-  policyVersion: "1.0.0",
-  strategyVersion: "strategy-1.0.0",
-  portfolioSnapshotId: "synthetic-snapshot",
-  portfolioSequence: "1",
-  maximumLoss: "5",
-  maximumNotional: "10",
-  admittedAt: received,
-  expiresAt: expires,
-  idempotencyKey: "paper-admission-1",
   simulationOnly: true,
-  brokerSubmissionAllowed: false,
-  liveAuthorization: false,
-  executionAuthorized: false,
+  simulatorId: "synthetic-simulator",
+  strategyVersion: "strategy-1.0.0",
 } as const;
 const receipt = {
-  schemaVersion: "1.0.0",
-  intentId: "intent-1",
-  submissionKey: "submission-1",
+  auditEventIds: ["source-event-1"],
   brokerOrderRef: null,
   environment: "paper",
-  observationOnly: true,
-  status: "not-submitted",
-  totalQuantity: "1",
-  filledQuantity: "0",
-  remainingQuantity: "1",
-  lastReconciledAt: asOf,
   errorClass: null,
-  auditEventIds: ["source-event-1"],
+  filledQuantity: "0",
+  intentId: "intent-1",
+  lastReconciledAt: asOf,
+  observationOnly: true,
+  remainingQuantity: "1",
+  schemaVersion: "1.0.0",
+  status: "not-submitted",
+  submissionKey: "submission-1",
+  totalQuantity: "1",
 } as const;
 const projection = {
-  schemaVersion: "1.0.0",
   projectionId: "projection-1",
+  schemaVersion: "1.0.0",
   ...scope,
-  sequence: "1",
-  previousEventHash: null,
-  eventHash: hash,
-  occurredAt: asOf,
-  receivedAt: received,
   actorId: "synthetic-native-owner",
-  policyVersion: "1.0.0",
-  strategyVersion: "strategy-1.0.0",
-  reviewedArtifactSha256: hash,
   admissionId: "admission-1",
+  authoritative: false,
+  eventHash: hash,
   expiresAt: expires,
   idempotencyKey: "projection-key-1",
-  sourceKind: "paper-simulation",
+  occurredAt: asOf,
+  policyVersion: "1.0.0",
+  previousEventHash: null,
   receipt,
-  authoritative: false,
+  receivedAt: received,
   reservationAuthority: "native-owner-only",
+  reviewedArtifactSha256: hash,
+  sequence: "1",
+  sourceKind: "paper-simulation",
+  strategyVersion: "strategy-1.0.0",
 } as const;
 
 // Authored under build-first instruction; execution belongs to the final gate.
@@ -232,8 +233,8 @@ describe("Vertex additive control contracts", () => {
     );
     const sealed = {
       ...parsed,
-      sourceEventHash: digest,
       continuity: { ...parsed.continuity, highWaterEventHash: digest },
+      sourceEventHash: digest,
     };
     expect(await parsePortfolioGenesis(sealed)).toEqual(sealed);
     await expect(
@@ -254,12 +255,12 @@ describe("Vertex additive control contracts", () => {
       computePortfolioGenesisHash(
         PortfolioSnapshotSchema.parse({
           ...portfolio,
-          sequence: "2",
           continuity: {
             ...continuity,
-            highWaterSequence: "2",
             expectedNextSequence: "3",
+            highWaterSequence: "2",
           },
+          sequence: "2",
         })
       )
     ).rejects.toThrow("initial paper-simulation");
@@ -322,17 +323,17 @@ describe("Vertex additive control contracts", () => {
   it("represents empty continuity honestly and requires consecutive high-water marks", () => {
     const empty = {
       ...continuity,
-      highWaterSequence: "0",
-      highWaterEventHash: null,
-      lastOccurredAt: null,
-      lastReceivedAt: null,
       expectedNextSequence: "1",
-      state: "empty",
       freshness: {
         ...continuity.freshness,
-        status: "missing",
         observedAt: null,
+        status: "missing",
       },
+      highWaterEventHash: null,
+      highWaterSequence: "0",
+      lastOccurredAt: null,
+      lastReceivedAt: null,
+      state: "empty",
     };
     expect(ProjectionContinuitySchema.safeParse(empty).success).toBe(true);
     expect(
@@ -342,8 +343,8 @@ describe("Vertex additive control contracts", () => {
     expect(
       ProjectionContinuitySchema.safeParse({
         ...continuity,
-        highWaterSequence: "9007199254740993",
         expectedNextSequence: "9007199254740994",
+        highWaterSequence: "9007199254740993",
       }).success
     ).toBe(true);
     expect(
@@ -388,13 +389,13 @@ describe("Vertex additive control contracts", () => {
     const later = "2026-09-22T12:00:02Z";
     const stale = {
       ...continuity,
-      state: "stale",
       evaluatedAt: later,
       freshness: {
         ...continuity.freshness,
-        status: "stale",
         evaluatedAt: later,
+        status: "stale",
       },
+      state: "stale",
     };
     expect(ProjectionContinuitySchema.safeParse(stale).success).toBe(true);
     expect(
@@ -478,14 +479,14 @@ describe("Vertex additive control contracts", () => {
     ).toBe(false);
     const unavailable = {
       ...portfolio,
-      sourceKind: "source-unavailable",
       cash: null,
+      continuity: { ...continuity, state: "unavailable" },
+      lots: [],
       netAssetValue: null,
       positions: [],
-      lots: [],
       reservations: [],
       sleeveAllocations: [],
-      continuity: { ...continuity, state: "unavailable" },
+      sourceKind: "source-unavailable",
     };
     expect(PortfolioSnapshotSchema.safeParse(unavailable).success).toBe(true);
     expect(
@@ -496,9 +497,9 @@ describe("Vertex additive control contracts", () => {
     ).toBe(false);
     const research = {
       ...portfolio,
+      continuity: { ...continuity, environment: "research" },
       environment: "research",
       sourceKind: "broker-observation",
-      continuity: { ...continuity, environment: "research" },
     };
     expect(PortfolioSnapshotSchema.safeParse(research).success).toBe(false);
     return expect(
@@ -591,15 +592,15 @@ describe("Vertex additive control contracts", () => {
     expect(
       ExecutionProjectionSchema.safeParse({
         ...projection,
-        sequence: "2",
         previousEventHash: null,
+        sequence: "2",
       }).success
     ).toBe(false);
     expect(
       ExecutionProjectionSchema.safeParse({
         ...projection,
-        sequence: "2",
         previousEventHash: hash,
+        sequence: "2",
       }).success
     ).toBe(true);
     expect(
@@ -683,12 +684,12 @@ describe("Vertex additive control contracts", () => {
   it("distinguishes not-found and unavailable read states without exposing mutation", () => {
     expect(
       VertexPortfolioReadSchema.safeParse({
-        status: "available",
         snapshot: portfolio,
+        status: "available",
       }).success
     ).toBe(true);
     expect(
-      VertexContinuityReadSchema.safeParse({ status: "available", continuity })
+      VertexContinuityReadSchema.safeParse({ continuity, status: "available" })
         .success
     ).toBe(true);
     for (const reason of [
@@ -698,16 +699,16 @@ describe("Vertex additive control contracts", () => {
     ]) {
       expect(
         VertexPortfolioReadSchema.safeParse({
-          status: "unavailable",
-          reason,
           executionAuthorized: false,
+          reason,
+          status: "unavailable",
         }).success
       ).toBe(true);
       expect(
         VertexContinuityReadSchema.safeParse({
-          status: "unavailable",
-          reason,
           executionAuthorized: false,
+          reason,
+          status: "unavailable",
         }).success
       ).toBe(true);
     }
@@ -715,16 +716,16 @@ describe("Vertex additive control contracts", () => {
     // a continuity read always names one stream.
     expect(
       VertexPortfolioReadSchema.safeParse({
-        status: "unavailable",
-        reason: "not-configured",
         executionAuthorized: false,
+        reason: "not-configured",
+        status: "unavailable",
       }).success
     ).toBe(true);
     expect(
       VertexContinuityReadSchema.safeParse({
-        status: "unavailable",
-        reason: "not-configured",
         executionAuthorized: false,
+        reason: "not-configured",
+        status: "unavailable",
       }).success
     ).toBe(false);
     expect(
@@ -743,8 +744,8 @@ describe("Vertex additive control contracts", () => {
     expect(
       VertexReviewListInputSchema.safeParse({
         accountAlias: scope.accountAlias,
-        environment: "paper",
         artifactId: "artifact-1",
+        environment: "paper",
       }).success
     ).toBe(true);
     expect(
@@ -763,10 +764,37 @@ describe("Vertex additive control contracts", () => {
     ).toBe(false);
     return expect(
       VertexPortfolioReadSchema.safeParse({
-        status: "unavailable",
-        reason: "unknown",
         executionAuthorized: false,
+        reason: "unknown",
+        status: "unavailable",
       }).success
+    ).toBe(false);
+  });
+
+  it("rejects duplicate auditEventIds and mismatched continuity freshness timestamps", () => {
+    expect(
+      ExecutionProjectionSchema.safeParse({
+        ...projection,
+        receipt: { ...receipt, auditEventIds: ["dup-1", "dup-1"] },
+      }).success
+    ).toBe(false);
+    expect(
+      PortfolioSnapshotSchema.safeParse({
+        ...portfolio,
+        continuity: {
+          ...portfolio.continuity,
+          freshness: {
+            ...portfolio.continuity.freshness,
+            evaluatedAt: "2026-09-25T00:00:00Z",
+          },
+        },
+      }).success
+    ).toBe(false);
+    expect(
+      VertexControlArtifactRefsSchema.safeParse(["ref-1", "ref-2"]).success
+    ).toBe(true);
+    expect(
+      VertexControlArtifactRefsSchema.safeParse(["ref-1", "ref-1"]).success
     ).toBe(false);
   });
 });

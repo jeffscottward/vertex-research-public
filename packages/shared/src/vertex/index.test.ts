@@ -6,9 +6,9 @@ import {
   decimalUnits,
   deepFreezeArtifact,
   hashArtifact,
+  isTickAligned,
   serverSha256,
   sha256Hex,
-  isTickAligned,
   timestampToEpochNanoseconds,
   verifyArtifactHash,
 } from "./index.ts";
@@ -16,8 +16,8 @@ import {
 describe("Vertex canonical artifacts", () => {
   it("encodes JSON scalars, dense arrays and shared plain records without changing order", () => {
     const leaf = Object.assign(Object.create(null), {
-      label: "café",
       amount: "0.1",
+      label: "café",
     });
     expect(canonicalArtifactJson(null)).toBe("null");
     expect(canonicalArtifactJson(true)).toBe("true");
@@ -35,7 +35,7 @@ describe("Vertex canonical artifacts", () => {
     expect(canonicalArtifactJson([])).toBe("[]");
     expect(canonicalArtifactJson({})).toBe("{}");
     expect(
-      canonicalArtifactJson({ 𐀀: 4, "\ue000": 3, ab: 2, a: 1, "": 0 })
+      canonicalArtifactJson({ "": 0, "\ue000": 3, a: 1, ab: 2, 𐀀: 4 })
     ).toBe('{"":0,"a":1,"ab":2,"\ue000":3,"𐀀":4}');
     return expect(canonicalArtifactJson('\n\t"\\')).toBe('"\\n\\t\\"\\\\"');
   });
@@ -165,6 +165,12 @@ describe("Vertex canonical artifacts", () => {
     );
   });
 
+  it("sorts keys sharing an astral Unicode prefix by code point", () => {
+    expect(canonicalArtifactJson({ 𐀀: 0, 𐀀a: 1, 𐀀b: 2 })).toBe(
+      '{"𐀀":0,"𐀀a":1,"𐀀b":2}'
+    );
+  });
+
   it("freezes shared descendants even when their parent was already shallow-frozen", () => {
     const leaf = { values: [null, true, "retained", 1] };
     const parent = Object.freeze({ first: leaf, second: leaf });
@@ -187,11 +193,11 @@ describe("Vertex canonical artifacts", () => {
     expect(await hashArtifact(new Uint8Array())).toBe(
       "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     );
-    expect(await hashArtifact({ b: 2, a: 1 })).toBe(
+    expect(await hashArtifact({ a: 1, b: 2 })).toBe(
       "43258cff783fe7036d8a43033f830adfc60ec037382473548ac742b888292777"
     );
     expect(await hashArtifact({ a: 1, b: 2 })).toBe(
-      await hashArtifact({ b: 2, a: 1 })
+      await hashArtifact({ a: 1, b: 2 })
     );
     expect(await hashArtifact([1, 2])).not.toBe(await hashArtifact([2, 1]));
     expect(await hashArtifact("abc")).not.toBe(await hashArtifact(["abc"]));
@@ -329,7 +335,7 @@ describe("sha256Hex server and browser paths", () => {
     expect(serverSha256({})).toBeNull();
     expect(serverSha256({ process: {} })).toBeNull();
     expect(
-      serverSha256({ window: {}, process: globalThis.process })
+      serverSha256({ process: globalThis.process, window: {} })
     ).toBeNull();
     expect(serverSha256()).not.toBeNull();
     expect(await sha256Hex(new TextEncoder().encode("abc"), null)).toBe(

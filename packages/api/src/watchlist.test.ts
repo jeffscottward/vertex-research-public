@@ -3,23 +3,25 @@ import {
   AuthAuthorizationError,
   type SafeAuthSession,
 } from "@darkfactory/auth/server";
+import type { WatchlistItem } from "@darkfactory/db/schema";
 import {
+  DatabaseConflictError,
   DatabasePersistenceError,
+  InvalidRepositoryInputError,
   type Repositories,
   type UpdateWatchlistItemInput,
   type WatchlistRepository,
 } from "@darkfactory/db/server";
-import type { WatchlistItem } from "@darkfactory/db/schema";
 import { ORPCError } from "@orpc/client";
 import { describe, expect, it, vi } from "vitest";
 
 import { createApiClient } from "./client.ts";
 import {
+  partitionWatchlistSymbols,
+  splitWatchlistPaste,
   WatchlistAddInputSchema,
   WatchlistBuyZoneSchema,
   WatchlistUpdateInputSchema,
-  partitionWatchlistSymbols,
-  splitWatchlistPaste,
 } from "./contracts/watchlist.ts";
 import { createApiContext } from "./server/context.ts";
 import { handleApiRequest } from "./server/handler.ts";
@@ -30,14 +32,14 @@ const row = (
   symbol: string,
   overrides: Partial<WatchlistItem> = {}
 ): WatchlistItem => ({
-  id: `${userId}-${symbol}`,
-  userId,
-  symbol,
-  note: null,
-  buyZoneLow: null,
   buyZoneHigh: null,
+  buyZoneLow: null,
   createdAt: at,
+  id: `${userId}-${symbol}`,
+  note: null,
+  symbol,
   updatedAt: at,
+  userId,
   ...overrides,
 });
 
@@ -47,12 +49,6 @@ const memoryRepository = (): WatchlistRepository & {
 } => {
   const rows: WatchlistItem[] = [];
   return {
-    rows,
-    listByUser: vi.fn(async (userId: string) => {
-      return rows
-        .filter((item) => item.userId === userId)
-        .sort((a, b) => a.symbol.localeCompare(b.symbol));
-    }),
     addMany: vi.fn(async (userId: string, symbols: readonly string[]) => {
       const added: WatchlistItem[] = [];
       const existing: string[] = [];
@@ -69,6 +65,20 @@ const memoryRepository = (): WatchlistRepository & {
       }
       return { added, existing };
     }),
+    listByUser: vi.fn(async (userId: string) => {
+      return rows
+        .filter((item) => item.userId === userId)
+        .sort((a, b) => a.symbol.localeCompare(b.symbol));
+    }),
+    remove: vi.fn(async (id: string, userId: string) => {
+      const index = rows.findIndex(
+        (item) => item.id === id && item.userId === userId
+      );
+      if (index < 0) return false;
+      rows.splice(index, 1);
+      return true;
+    }),
+    rows,
     update: vi.fn(async (input: UpdateWatchlistItemInput) => {
       const index = rows.findIndex(
         (item) => item.id === input.id && item.userId === input.userId
@@ -79,44 +89,36 @@ const memoryRepository = (): WatchlistRepository & {
         ...(input.note === undefined ? {} : { note: input.note }),
         ...(input.buyZone === undefined
           ? {}
-          : { buyZoneLow: input.buyZone.low, buyZoneHigh: input.buyZone.high }),
+          : { buyZoneHigh: input.buyZone.high, buyZoneLow: input.buyZone.low }),
       };
       rows[index] = next;
       return next;
-    }),
-    remove: vi.fn(async (id: string, userId: string) => {
-      const index = rows.findIndex(
-        (item) => item.id === id && item.userId === userId
-      );
-      if (index < 0) return false;
-      rows.splice(index, 1);
-      return true;
     }),
   };
 };
 
 const session = (userId: string): SafeAuthSession => ({
+  principal: { role: "member", status: "active", userId },
+  session: {
+    createdAt: at,
+    expiresAt: new Date("2026-01-03T03:04:05.000Z"),
+    id: `session-${userId}`,
+    ipAddress: null,
+    updatedAt: at,
+    userAgent: null,
+    userId,
+  },
   user: {
-    id: userId,
-    name: userId,
+    createdAt: at,
     email: `${userId}@domain.test`,
     emailVerified: true,
+    id: userId,
     image: null,
-    createdAt: at,
-    updatedAt: at,
+    name: userId,
     role: "member",
     status: "active",
-  },
-  session: {
-    id: `session-${userId}`,
-    userId,
-    expiresAt: new Date("2026-01-03T03:04:05.000Z"),
-    createdAt: at,
     updatedAt: at,
-    ipAddress: null,
-    userAgent: null,
   },
-  principal: { userId, role: "member", status: "active" },
 });
 
 const clientFor = (
@@ -124,32 +126,32 @@ const clientFor = (
   watchlist?: WatchlistRepository
 ) => {
   const repositories: Repositories = {
-    profiles: {} as Repositories["profiles"],
     addresses: {} as Repositories["addresses"],
-    userPreferences: {} as Repositories["userPreferences"],
-    featureItems: {} as Repositories["featureItems"],
     adminUsers: {} as Repositories["adminUsers"],
     dashboard: {} as Repositories["dashboard"],
+    featureItems: {} as Repositories["featureItems"],
+    profiles: {} as Repositories["profiles"],
+    userPreferences: {} as Repositories["userPreferences"],
     ...(watchlist === undefined ? {} : { watchlist }),
   };
   const fetch = async (request: Request): Promise<Response> => {
     const denied = () =>
       new AuthAuthorizationError(AUTHORIZATION_ERROR_CODES.AUTH_REQUIRED, 401);
     const context = createApiContext(request, {
-      repositories,
-      requestId: "request-1",
       capabilities: {
         ai: false,
-        emailDelivery: false,
         analytics: false,
+        emailDelivery: false,
         telemetryExport: false,
+      },
+      repositories,
+      requestId: "request-1",
+      requireRole: async () => {
+        throw denied();
       },
       requireSession: async () => {
         if (requestSession === null) throw denied();
         return requestSession;
-      },
-      requireRole: async () => {
-        throw denied();
       },
     });
     return handleApiRequest(request, context);
@@ -196,29 +198,29 @@ describe("watchlist contract helpers", () => {
         "",
       ])
     ).toEqual({
-      symbols: ["AAA", "BBB.X"],
       rejected: ["1BAD", "A$"],
+      symbols: ["AAA", "BBB.X"],
     }));
 
   it("accepts decimal strings or numbers and enforces 0 < low <= high", () => {
-    expect(WatchlistBuyZoneSchema.parse({ low: 10.5, high: "12" })).toEqual({
-      low: "10.5",
+    expect(WatchlistBuyZoneSchema.parse({ high: "12", low: 10.5 })).toEqual({
       high: "12",
+      low: "10.5",
     });
-    expect(WatchlistBuyZoneSchema.parse({ low: "5", high: "5" })).toEqual({
-      low: "5",
+    expect(WatchlistBuyZoneSchema.parse({ high: "5", low: "5" })).toEqual({
       high: "5",
+      low: "5",
     });
-    expect(WatchlistBuyZoneSchema.parse({ low: null, high: "7" })).toEqual({
-      low: null,
+    expect(WatchlistBuyZoneSchema.parse({ high: "7", low: null })).toEqual({
       high: "7",
+      low: null,
     });
 
     for (const zone of [
-      { low: "12", high: "10" },
-      { low: 0, high: 1 },
-      { low: "-1", high: null },
-      { low: "1e3", high: null },
+      { high: "10", low: "12" },
+      { high: 1, low: 0 },
+      { high: null, low: "-1" },
+      { high: null, low: "1e3" },
     ]) {
       expect(WatchlistBuyZoneSchema.safeParse(zone).success).toBe(false);
     }
@@ -293,8 +295,8 @@ describe("watchlist RPC", () => {
     expect(result).toMatchObject({
       added: [],
       existing: [],
-      rejected: ["$$", "9"],
       items: [],
+      rejected: ["$$", "9"],
     });
     return expect(repository.addMany).not.toHaveBeenCalled();
   });
@@ -329,21 +331,21 @@ describe("watchlist RPC", () => {
     repository.rows.push(row("user-a", "AAA"));
     const client = clientFor(session("user-a"), repository);
     const updated = await client.watchlist.update({
+      buyZone: { high: 12.5, low: "10" },
       id: "user-a-AAA",
       note: "base",
-      buyZone: { low: "10", high: 12.5 },
     });
     expect(updated).toMatchObject({
-      symbol: "AAA",
-      note: "base",
-      buyZoneLow: "10",
       buyZoneHigh: "12.5",
+      buyZoneLow: "10",
+      note: "base",
+      symbol: "AAA",
     });
     expect(updated).not.toHaveProperty("userId");
     await expectCode(
       client.watchlist.update({
+        buyZone: { high: "12", low: "13" },
         id: "user-a-AAA",
-        buyZone: { low: "13", high: "12" },
       }),
       "BAD_REQUEST",
       400
@@ -397,6 +399,103 @@ describe("watchlist RPC", () => {
     };
     await expectCode(
       clientFor(session("user-a"), fault).watchlist.list({}),
+      "INTERNAL_SERVER_ERROR",
+      500
+    );
+  });
+
+  it("covers null note normalization, auth error mapping, and repository write error mappings", async () => {
+    expect(
+      WatchlistUpdateInputSchema.parse({ id: "user-a-AAA", note: null })
+    ).toEqual({ id: "user-a-AAA", note: null });
+
+    const repository = memoryRepository();
+    repository.rows.push(row("user-a", "AAA"));
+
+    // Update with buyZone only (note omitted)
+    const buyZoneOnly = await clientFor(
+      session("user-a"),
+      repository
+    ).watchlist.update({
+      buyZone: { high: "12", low: "10" },
+      id: "user-a-AAA",
+    });
+    expect(buyZoneOnly.buyZoneLow).toBe("10");
+
+    // addMany InvalidRepositoryInputError -> VALIDATION_ERROR (400)
+    const invalidAdd = {
+      ...memoryRepository(),
+      addMany: vi.fn(async () => {
+        throw new InvalidRepositoryInputError("bad watchlist input");
+      }),
+    };
+    await expectCode(
+      clientFor(session("user-a"), invalidAdd).watchlist.add({
+        symbols: ["AAA"],
+      }),
+      "VALIDATION_ERROR",
+      422
+    );
+
+    // update DatabaseConflictError -> CONFLICT (409)
+    const conflictUpdate = {
+      ...memoryRepository(),
+      update: vi.fn(async () => {
+        throw new DatabaseConflictError("duplicate");
+      }),
+    };
+    await expectCode(
+      clientFor(session("user-a"), conflictUpdate).watchlist.update({
+        id: "user-a-AAA",
+        note: "conflict",
+      }),
+      "CONFLICT",
+      409
+    );
+
+    const clientWithAuthError = (error: Error) =>
+      createApiClient({
+        baseUrl: "https://darkfactory.localhost",
+        fetch: async (request: Request) =>
+          handleApiRequest(
+            request,
+            createApiContext(request, {
+              capabilities: {
+                ai: false,
+                analytics: false,
+                emailDelivery: false,
+                telemetryExport: false,
+              },
+              repositories: {
+                addresses: {} as Repositories["addresses"],
+                adminUsers: {} as Repositories["adminUsers"],
+                dashboard: {} as Repositories["dashboard"],
+                featureItems: {} as Repositories["featureItems"],
+                profiles: {} as Repositories["profiles"],
+                userPreferences: {} as Repositories["userPreferences"],
+                watchlist: repository,
+              },
+              requestId: "request-auth-err",
+              requireRole: async () => {
+                throw error;
+              },
+              requireSession: async () => {
+                throw error;
+              },
+            })
+          ),
+      });
+    await expectCode(
+      clientWithAuthError(
+        new AuthAuthorizationError(AUTHORIZATION_ERROR_CODES.FORBIDDEN, 403)
+      ).watchlist.list({}),
+      "FORBIDDEN",
+      403
+    );
+    await expectCode(
+      clientWithAuthError(new Error("unexpected auth fault")).watchlist.list(
+        {}
+      ),
       "INTERNAL_SERVER_ERROR",
       500
     );

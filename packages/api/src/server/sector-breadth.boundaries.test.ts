@@ -25,9 +25,15 @@ const autopilotModules = [api, `${api}/server`, `${api}/contracts`].flatMap(
       )
       .map((name) => `${folder}/${name}`)
 );
+const strategyDslCompileModules = readdirSync(
+  join(repository, `${api}/strategy-dsl-compile`)
+)
+  .filter((name) => name.endsWith(".ts") && !name.includes(".test"))
+  .map((name) => `${api}/strategy-dsl-compile/${name}`);
 const consumers = [
   `${api}/strategy-dsl.ts`,
   `${api}/strategy-dsl-compile.ts`,
+  ...strategyDslCompileModules,
   `${api}/server/sector-quadrant-series.ts`,
   `${api}/signal-alerts.ts`,
   `${api}/server/signal-alerts.ts`,

@@ -5,10 +5,10 @@ import {
 } from "./notification.ts";
 
 const input: NotificationEmailInput = {
-  to: "Member@EXAMPLE.TEST",
+  idempotencyKey: "a".repeat(64),
   subject: "Research update",
   text: "A < B & C\nInformational only.",
-  idempotencyKey: "a".repeat(64),
+  to: "Member@EXAMPLE.TEST",
 };
 const signal = () => new AbortController().signal;
 const fixture = () => {
@@ -16,10 +16,10 @@ const fixture = () => {
     Response.json({ id: "email-accepted" })
   );
   const options = {
-    enabled: true,
     apiKey: "re_test_only",
-    from: "research@example.test",
+    enabled: true,
     fetcher,
+    from: "research@example.test",
   };
   return { fetcher, options, port: createResendNotificationEmailPort(options) };
 };
@@ -67,15 +67,15 @@ describe("additive notification email port", () => {
     expect(h.fetcher).toHaveBeenCalledWith(
       "https://api.resend.com/emails",
       expect.objectContaining({
-        method: "POST",
-        credentials: "omit",
-        redirect: "manual",
         cache: "no-store",
+        credentials: "omit",
         headers: {
           Authorization: "Bearer re_test_only",
           "Content-Type": "application/json",
           "Idempotency-Key": input.idempotencyKey,
         },
+        method: "POST",
+        redirect: "manual",
       })
     );
     const payload = JSON.parse(h.fetcher.mock.calls[0]![1].body as string);
@@ -252,7 +252,7 @@ describe("additive notification email port", () => {
     return expect(h.fetcher).toHaveBeenCalledTimes(1);
   });
 
-  return it("never publishes when cancelled before dispatch", async () => {
+  it("never publishes when cancelled before dispatch", async () => {
     const h = fixture();
     const controller = new AbortController();
     controller.abort();
@@ -260,5 +260,135 @@ describe("additive notification email port", () => {
       acceptance: "not-sent",
     });
     return expect(h.fetcher).not.toHaveBeenCalled();
+  });
+
+  it("handles null bodies, rejected cancel streams, mid-flight aborts, and malformed inputs", async () => {
+    const h = fixture();
+    // Null body on 200 response -> unknown
+    h.fetcher.mockResolvedValueOnce(new Response(null, { status: 200 }));
+    expect(await h.port.send(input, signal())).toEqual({
+      acceptance: "unknown",
+    });
+
+    // Rejected cancel on non-2xx (discardResponseBody)
+    const rejectingStream = () =>
+      new ReadableStream<Uint8Array>({
+        cancel: () => Promise.reject(new Error("cancel failed")),
+      });
+    h.fetcher.mockResolvedValueOnce(
+      new Response(rejectingStream(), { status: 400 })
+    );
+    expect(await h.port.send(input, signal())).toEqual({
+      acceptance: "rejected",
+    });
+
+    // Rejected cancel on oversized content-length
+    h.fetcher.mockResolvedValueOnce(
+      new Response(rejectingStream(), {
+        headers: { "content-length": "99999" },
+        status: 200,
+      })
+    );
+    expect(await h.port.send(input, signal())).toEqual({
+      acceptance: "unknown",
+    });
+
+    // Aborted between fetch resolution and parseBoundedResponse + rejected cancel
+    const postFetchAbort = new AbortController();
+    h.fetcher.mockImplementationOnce(async () => {
+      postFetchAbort.abort();
+      return new Response(rejectingStream(), { status: 200 });
+    });
+    expect(await h.port.send(input, postFetchAbort.signal)).toEqual({
+      acceptance: "unknown",
+    });
+
+    // Aborted during stream read with rejecting cancel
+    const streamAbort = new AbortController();
+    h.fetcher.mockImplementationOnce(async () => {
+      const stream = new ReadableStream<Uint8Array>({
+        cancel: () => Promise.reject(new Error("reader cancel failed")),
+        start: () => {
+          queueMicrotask(() => streamAbort.abort());
+        },
+      });
+      return new Response(stream, { status: 200 });
+    });
+    expect(await h.port.send(input, streamAbort.signal)).toEqual({
+      acceptance: "unknown",
+    });
+
+    // Oversized stream body whose finally reader.cancel() rejects (covers L129 catch)
+    h.fetcher.mockResolvedValueOnce(
+      new Response(
+        new ReadableStream<Uint8Array>(
+          {
+            cancel: () => Promise.reject(new Error("finally cancel failed")),
+            pull(controller) {
+              controller.enqueue(new Uint8Array(9000));
+            },
+          },
+          { highWaterMark: 0 }
+        ),
+        { status: 200 }
+      )
+    );
+    expect(await h.port.send(input, signal())).toEqual({
+      acceptance: "unknown",
+    });
+
+    // Abort inside pull() with rejecting reader.cancel() (covers L104 catch)
+    const pullAbort = new AbortController();
+    h.fetcher.mockResolvedValueOnce(
+      new Response(
+        new ReadableStream<Uint8Array>(
+          {
+            cancel: () => Promise.reject(new Error("abort cancel failed")),
+            pull() {
+              pullAbort.abort();
+            },
+          },
+          { highWaterMark: 0 }
+        ),
+        { status: 200 }
+      )
+    );
+    expect(await h.port.send(input, pullAbort.signal)).toEqual({
+      acceptance: "unknown",
+    });
+    await Promise.resolve();
+
+    // Aborted synchronously after send() starts before promise microtask runs
+    const earlyAbort = new AbortController();
+    const earlyPending = h.port.send(input, earlyAbort.signal);
+    earlyAbort.abort();
+    expect(await earlyPending).toEqual({ acceptance: "unknown" });
+
+    // Malformed snapshotInput shapes: null, unknown key, and throwing Proxy
+    expect(await h.port.send(null as never, signal())).toEqual({
+      acceptance: "not-sent",
+    });
+    expect(
+      await h.port.send(
+        {
+          extra: "bad",
+          subject: input.subject,
+          text: input.text,
+          to: input.to,
+        } as never,
+        signal()
+      )
+    ).toEqual({ acceptance: "not-sent" });
+    const throwingInput = new Proxy(
+      {},
+      {
+        getPrototypeOf: () => {
+          throw new Error("proxy trap");
+        },
+      }
+    );
+    expect(await h.port.send(throwingInput as never, signal())).toEqual({
+      acceptance: "not-sent",
+    });
   });
 });

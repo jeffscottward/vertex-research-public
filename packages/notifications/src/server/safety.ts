@@ -36,16 +36,16 @@ export const boundedCall = async <T>(
 ): Promise<BoundedResult<T>> => {
   if (parentSignal?.aborted) return { ok: false };
   const controller = new AbortController();
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  let abort: (() => void) | undefined;
+  let resolveDeadline!: (result: BoundedResult<T>) => void;
   const deadline = new Promise<BoundedResult<T>>((resolve) => {
-    abort = () => {
-      resolve({ ok: false });
-      return controller.abort();
-    };
-    timer = setTimeout(abort, timeoutMs);
-    return parentSignal?.addEventListener("abort", abort, { once: true });
+    resolveDeadline = resolve;
   });
+  const abort = (): void => {
+    resolveDeadline({ ok: false });
+    controller.abort();
+  };
+  parentSignal?.addEventListener("abort", abort, { once: true });
+  const timer = setTimeout(abort, timeoutMs);
   const operation = Promise.resolve()
     .then(() => {
       if (controller.signal.aborted) throw new Error("NOTIFICATION_ABORTED");
@@ -58,8 +58,8 @@ export const boundedCall = async <T>(
   try {
     return await Promise.race([operation, deadline]);
   } finally {
-    if (timer !== undefined) clearTimeout(timer);
-    if (abort) parentSignal?.removeEventListener("abort", abort);
+    clearTimeout(timer);
+    parentSignal?.removeEventListener("abort", abort);
   }
 };
 
@@ -109,15 +109,15 @@ export const snapshotGrant = (
     return undefined;
   return Object.freeze({
     authenticated,
-    tenantKey,
-    recipientKey,
-    recipientRef,
     channel,
-    purpose,
     configurationRef,
+    cooldownMs,
     enabled,
     expiresAt,
-    cooldownMs,
+    purpose,
+    recipientKey,
+    recipientRef,
+    tenantKey,
   });
 };
 
@@ -139,8 +139,8 @@ export const snapshotAdmission = (
     isOpaqueKey(admitted["attemptId"])
   ) {
     return Object.freeze({
-      status: "admitted",
       attemptId: admitted["attemptId"],
+      status: "admitted",
     });
   }
   const duplicate = dataRecord(input, ["status", "acceptance"]);
@@ -150,8 +150,8 @@ export const snapshotAdmission = (
     acceptances.includes(duplicate["acceptance"] as NotificationAcceptance)
   ) {
     return Object.freeze({
-      status: "duplicate",
       acceptance: duplicate["acceptance"] as NotificationAcceptance,
+      status: "duplicate",
     });
   }
   const simple = dataRecord(input, ["status"]);
