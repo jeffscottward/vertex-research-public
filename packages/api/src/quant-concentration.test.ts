@@ -113,7 +113,7 @@ describe("auditTradeConcentration", () => {
       { length: 20 },
       (_, i) => ({
         entryT: Date.UTC(2025, 0, i + 1),
-        exitT: Number.NaN,
+        exitT: i === 0 ? Number.NaN : 1e16,
         pnl: 100,
         side: "short" as const,
       })
@@ -127,6 +127,7 @@ describe("auditTradeConcentration", () => {
     expect(only.directional.long.expectancy).toBeNull();
     expect(only.topTrades[0]?.entryT).toBe("2025-01-01T00:00:00.000Z");
     expect(only.topTrades[0]?.exitT).toBeNull();
+    expect(only.topTrades[1]?.exitT).toBeNull();
   });
 
   it("flags caution when top-5 share is in [50%, 100%) and reports balanced directional legs", () => {

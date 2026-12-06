@@ -19,7 +19,7 @@ All outputs are research-only validation diagnostics (`researchOnly: true` / `ad
 | 1-bar entry delay | `delay1Bar.totalReturn <= 0` or Sharpe retention `< 50%` | Warning (`delay_1bar_non_positive`, `delay_1bar_sharpe_decay`) |
 | Top-5 concentration | `top5.shareOfNetProfit >= 1.00` (unprofitable without top 5) | Hard fail (`top5_concentration_gte_100pct`) |
 | Top-5 caution band | `0.50 <= top5.shareOfNetProfit < 1.00` | Warning (`top5_concentration_caution`) |
-| Directional symmetry | Both long and short legs traded, net P&L `> 0`, one side carries `> 100%` while the other is `<= 0` | Warning (`directional_asymmetry`) |
+| Directional symmetry | Both long and short legs traded, net P&L `> 0`, one side carries `>= 100%` while the other is `<= 0` | Warning (`directional_asymmetry`) |
 
 Transparent `0–100` sub-scores (Kwaant RE Spec Section 2.5):
 

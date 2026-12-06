@@ -1534,8 +1534,22 @@ describe("runSignalBacktest entryDelayBars", () => {
       }
     );
     expect(sessionClose.trades).toHaveLength(0);
-  });
 
+    // Overlapping exits[1] === 1 and signals[1] === 1 while flat does not cancel or loop-reset the delayed entry.
+    const overlap = runSignalBacktest(
+      bars,
+      Int8Array.from([1, 1, 0, -1, 0, 0]),
+      {
+        costBps: 0,
+        entryDelayBars: 1,
+        exits: Uint8Array.from([0, 1, 0, 1, 0, 0]),
+        stopLossPct: 0,
+        takeProfitPct: 0,
+      }
+    );
+    expect(overlap.trades).toHaveLength(1);
+    expect(overlap.trades[0]?.entryIndex).toBe(2);
+  });
   it("rejects negative, fractional, or out-of-range entryDelayBars", () => {
     const signals = Int8Array.from([1, 0, 0, -1, 0, 0]);
     for (const bad of [-1, 1.5, 21, Number.NaN]) {

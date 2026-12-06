@@ -4,7 +4,7 @@
 //   - Caution: top-5 winning trades in [50%, 100%) of total net profit
 //   - Pass: top-5 winning trades < 50% of total net profit
 //   - Directional asymmetry flag: both long and short legs traded, net P&L > 0, and one leg
-//     carries >100% of net profit while the opposite leg loses money or breaks even.
+//     carries >= 100% of net profit while the opposite leg loses money or breaks even.
 // Pure research analytics only; never creates, sizes, or authorizes an order.
 
 import {
@@ -37,10 +37,14 @@ type IndexedTrade = Readonly<{
   trade: ConcentrationTradeInput;
 }>;
 
+const MAX_JS_DATE_MS = 8.64e15;
+
 const formatTimestamp = (value: string | number | undefined): string | null => {
   if (value === undefined) return null;
   if (typeof value === "string") return value;
-  return Number.isFinite(value) ? new Date(value).toISOString() : null;
+  return Number.isFinite(value) && Math.abs(value) <= MAX_JS_DATE_MS
+    ? new Date(value).toISOString()
+    : null;
 };
 
 const formatPct = (value: number): string => `${(value * 100).toFixed(1)}%`;

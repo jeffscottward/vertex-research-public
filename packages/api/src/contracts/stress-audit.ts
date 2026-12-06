@@ -231,7 +231,7 @@ export const StressScenarioMetricsSchema = z
     calmar: nullableNumber,
     expectancy: nullableNumber,
     exposure: z.number().min(0).max(1),
-    maxDrawdown: z.number().max(0),
+    maxDrawdown: z.number().finite().max(0),
     netPnl: z.number().finite(),
     profitFactor: nullableNumber,
     sharpe: nullableNumber,

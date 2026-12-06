@@ -375,10 +375,17 @@ export const evaluateStressScorecard = (
     (delay1Bar.passed ? 25 : 0);
 
   // Drawdown & Concentration Quality = 50 * clip(Calmar / 2.0, 0, 1) + 50 * I(top5_share < 0.50)
-  const calmarPart =
-    baseline.calmar !== null && baseline.calmar > 0
-      ? 50 * Math.min(1, Math.max(0, baseline.calmar / 2))
-      : 0;
+  let calmarPart = 0;
+  if (baseline.calmar !== null && baseline.calmar > 0) {
+    calmarPart = 50 * Math.min(1, Math.max(0, baseline.calmar / 2));
+  } else if (
+    baseline.calmar === null &&
+    baseline.cagr !== null &&
+    baseline.cagr > 0 &&
+    baseline.maxDrawdown === 0
+  ) {
+    calmarPart = 50;
+  }
   const concentrationPart = concentrationPassesStrict ? 50 : 0;
   const drawdownConcentrationScore =
     Math.round((calmarPart + concentrationPart) * 100) / 100;
@@ -456,8 +463,12 @@ export const runStressAudit = (input: StressAuditInput): StressAuditResult => {
     );
   }
 
-  const zeroCost = isZeroCostBaseline(baseOptions);
   const baselineMetrics = extractScenarioMetrics(baselineRun);
+  const zeroCost =
+    isZeroCostBaseline(baseOptions) ||
+    (baseOptions.costBps === 0 &&
+      baselineMetrics.totalCostDrag !== null &&
+      baselineMetrics.totalCostDrag <= 0);
 
   const [mult1_5, mult2_0] = STRESS_AUDIT_COST_MULTIPLIERS;
   const run1_5x = runSignalBacktest(

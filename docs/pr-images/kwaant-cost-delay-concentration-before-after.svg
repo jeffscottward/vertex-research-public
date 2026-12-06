@@ -741,7 +741,7 @@
       &gt;= 100%: hard fail
     </text>
     <text x="14" y="186" fill="#fbbf24" font-family="monospace" font-size="10">
-      50–99%: caution flag
+      50% to &lt;100%: caution flag
     </text>
     <text x="14" y="204" fill="#34d399" font-family="monospace" font-size="10">
       &lt; 50%: +50 quality pts

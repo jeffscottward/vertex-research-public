@@ -806,4 +806,144 @@ describe("evaluateStressScorecard", () => {
       "directional_asymmetry",
     ]);
   });
+
+  it("awards full Calmar credit for a zero-drawdown profitable strategy and flags zero realized cost drag", () => {
+    const zeroDd = evaluateStressScorecard(
+      {
+        bars: 100,
+        cagr: 0.25,
+        calmar: null,
+        expectancy: 0.01,
+        exposure: 0.5,
+        maxDrawdown: 0,
+        netPnl: 0.25,
+        profitFactor: null,
+        sharpe: 3,
+        sortino: null,
+        totalCostDrag: null,
+        totalReturn: 0.25,
+        trades: 20,
+        winRate: 1,
+      },
+      {
+        costBps: 15,
+        costMultiplier: 1.5,
+        deltaVsBaseline: {
+          maxDrawdown: 0,
+          sharpe: 0,
+          totalReturn: 0,
+          trades: 0,
+        },
+        entryDelayBars: 0,
+        label: "1.5x",
+        metrics: {
+          bars: 100,
+          cagr: 0.2,
+          calmar: null,
+          expectancy: 0.01,
+          exposure: 0.5,
+          maxDrawdown: 0,
+          netPnl: 0.2,
+          profitFactor: null,
+          sharpe: 2.5,
+          sortino: null,
+          totalCostDrag: null,
+          totalReturn: 0.2,
+          trades: 20,
+          winRate: 1,
+        },
+        passed: true,
+        retentionVsBaseline: { sharpe: 0.8, totalReturn: 0.8 },
+      },
+      {
+        costBps: 20,
+        costMultiplier: 2,
+        deltaVsBaseline: {
+          maxDrawdown: 0,
+          sharpe: 0,
+          totalReturn: 0,
+          trades: 0,
+        },
+        entryDelayBars: 0,
+        label: "2.0x",
+        metrics: {
+          bars: 100,
+          cagr: 0.15,
+          calmar: null,
+          expectancy: 0.008,
+          exposure: 0.5,
+          maxDrawdown: 0,
+          netPnl: 0.15,
+          profitFactor: null,
+          sharpe: 2,
+          sortino: null,
+          totalCostDrag: null,
+          totalReturn: 0.15,
+          trades: 20,
+          winRate: 1,
+        },
+        passed: true,
+        retentionVsBaseline: { sharpe: 0.7, totalReturn: 0.6 },
+      },
+      {
+        costBps: 10,
+        costMultiplier: 1,
+        deltaVsBaseline: {
+          maxDrawdown: 0,
+          sharpe: 0,
+          totalReturn: 0,
+          trades: 0,
+        },
+        entryDelayBars: 1,
+        label: "delay",
+        metrics: {
+          bars: 100,
+          cagr: 0.15,
+          calmar: null,
+          expectancy: 0.008,
+          exposure: 0.5,
+          maxDrawdown: 0,
+          netPnl: 0.15,
+          profitFactor: null,
+          sharpe: 2,
+          sortino: null,
+          totalCostDrag: null,
+          totalReturn: 0.15,
+          trades: 20,
+          winRate: 1,
+        },
+        passed: true,
+        retentionVsBaseline: { sharpe: 0.7, totalReturn: 0.6 },
+      },
+      false,
+      true,
+      "pass",
+      false,
+      false
+    );
+    expect(zeroDd.drawdownConcentrationScore).toBe(100);
+
+    // Custom profile with only borrowFeeAnnualPct (never deducted by equity engine) -> totalCostDrag === 0 -> fails closed
+    const { bars, signals } = steadyWaveData(12);
+    const nonCharging = StressAuditResultSchema.parse(
+      runStressAudit({
+        bars,
+        options: {
+          costBps: 0,
+          costs: {
+            capital: 100_000,
+            profile: { ...ZERO_COST_PROFILE, borrowFeeAnnualPct: 5 },
+          },
+          stopLossPct: 0,
+          takeProfitPct: 0,
+        },
+        signals,
+      })
+    );
+    expect(nonCharging.status).toBe("ready");
+    if (nonCharging.status === "ready") {
+      expect(nonCharging.zeroCostBaseline).toBe(true);
+      expect(nonCharging.scorecard.hardFails).toContain("zero_cost_baseline");
+    }
+  });
 });

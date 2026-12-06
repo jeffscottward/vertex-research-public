@@ -981,7 +981,9 @@ export const runSignalBacktest = (
     const signal = signals[index] as number;
     if (
       pending === 1 &&
-      (closing || signal === -1 || options.exits?.[index] === 1)
+      (closing ||
+        signal === -1 ||
+        (options.exits?.[index] === 1 && signal !== 1))
     ) {
       pending = 0;
       pendingDelay = 0;

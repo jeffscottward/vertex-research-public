@@ -664,7 +664,7 @@ const QuitRulesSection = ({
 const CONCENTRATION_STATUS_LABELS: Readonly<
   Record<NonNullable<Analytics["concentration"]>["status"], string>
 > = {
-  caution: "Caution (50%–99%)",
+  caution: "Caution (50% to <100%)",
   fail: "Concentrated (>= 100%)",
   pass: "Broad (< 50%)",
   unprofitable: "Unprofitable",

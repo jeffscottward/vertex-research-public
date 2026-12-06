@@ -592,6 +592,7 @@ describe("computeBacktestAnalytics", () => {
     expect(empty.quitRules).toBeNull();
     expect(empty.concentration).toBeNull();
     expect(empty.bootstrap.sharpe).toBeNull();
+    expect(empty.volatility.garch).toBeNull();
     expect(empty.significance).toEqual({
       tTest: null,
       stationaryBootstrap: null,
