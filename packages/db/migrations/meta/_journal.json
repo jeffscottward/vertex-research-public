@@ -778,6 +778,13 @@
       "when": 1796298013180,
       "tag": "0110_dapper_betty_brant",
       "breakpoints": true
+    },
+    {
+      "idx": 111,
+      "version": "7",
+      "when": 1796517681740,
+      "tag": "0111_strategy_catalog_qqq_25_30d_monthly_put",
+      "breakpoints": true
     }
   ]
 }
