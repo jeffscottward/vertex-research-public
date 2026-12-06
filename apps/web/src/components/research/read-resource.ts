@@ -1,9 +1,9 @@
+import type { ResearchReadScope } from "./read-scope.tsx";
 import {
   classifyVertexFailure,
-  VertexReadError,
   type VertexFailure,
+  VertexReadError,
 } from "./vertex-client.ts";
-import type { ResearchReadScope } from "./read-scope.tsx";
 
 export type ReadState<Value> =
   | Readonly<{ type: "idle" }>
@@ -12,10 +12,10 @@ export type ReadState<Value> =
   | Readonly<{ type: "error"; failure: VertexFailure }>;
 
 export interface ReadResource<Input, Value> {
-  readonly getSnapshot: () => ReadState<Value>;
-  readonly subscribe: (listener: () => void) => () => void;
-  readonly load: (input: Input) => Promise<void>;
   readonly clear: () => void;
+  readonly getSnapshot: () => ReadState<Value>;
+  readonly load: (input: Input) => Promise<void>;
+  readonly subscribe: (listener: () => void) => () => void;
 }
 
 // Request-local, memory-only state. No artifact is retained when a new read begins,
@@ -28,8 +28,8 @@ export const createReadResource = <Input, Value>(
   let state: ReadState<Value> = { type: "idle" };
   let stateScopeRevision = scope?.getRevision();
   const suspended: ReadState<Value> = {
-    type: "error",
     failure: classifyVertexFailure(new VertexReadError("suspended")),
+    type: "error",
   };
   let sequence = 0;
   let controller: AbortController | undefined;
@@ -48,26 +48,15 @@ export const createReadResource = <Input, Value>(
     timer = undefined;
   };
   return {
+    clear: () => {
+      cancel();
+      return publish({ type: "idle" });
+    },
     getSnapshot: () =>
       scope?.isCurrent() === false ||
       scope?.getRevision() !== stateScopeRevision
         ? suspended
         : state,
-    subscribe: (listener) => {
-      listeners.add(listener);
-      const unsubscribeScope = scope?.subscribe(() => {
-        cancel();
-        return publish(suspended);
-      });
-      return () => {
-        unsubscribeScope?.();
-        return listeners.delete(listener);
-      };
-    },
-    clear: () => {
-      cancel();
-      return publish({ type: "idle" });
-    },
     load: async (input) => {
       cancel();
       if (scope?.isCurrent() === false) {
@@ -80,16 +69,15 @@ export const createReadResource = <Input, Value>(
       controller = active;
       publish({ type: "loading" });
       timer = setTimeout(() => {
-        if (request !== sequence) return;
         cancel();
         return publish({
-          type: "error",
           failure: classifyVertexFailure(
             new VertexReadError("timed-out", {
               at: Date.now(),
               seconds: timeoutMs / 1000,
             })
           ),
+          type: "error",
         });
       }, timeoutMs);
       try {
@@ -112,7 +100,7 @@ export const createReadResource = <Input, Value>(
           return;
         const failure = classifyVertexFailure(error);
         if (failure.kind === "unauthorized") scope?.invalidate();
-        return publish({ type: "error", failure });
+        return publish({ failure, type: "error" });
       } finally {
         if (request === sequence) {
           clearTimeout(timer);
@@ -120,6 +108,17 @@ export const createReadResource = <Input, Value>(
           controller = undefined;
         }
       }
+    },
+    subscribe: (listener) => {
+      listeners.add(listener);
+      const unsubscribeScope = scope?.subscribe(() => {
+        cancel();
+        return publish(suspended);
+      });
+      return () => {
+        unsubscribeScope?.();
+        return listeners.delete(listener);
+      };
     },
   };
 };

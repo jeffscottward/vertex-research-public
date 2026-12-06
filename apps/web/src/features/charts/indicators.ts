@@ -1,5 +1,5 @@
-import { CandleSchema } from "@darkfactory/api/vertex";
 import type { SourceIdentity } from "@darkfactory/api/vertex";
+import { CandleSchema } from "@darkfactory/api/vertex";
 import {
   decimalUnits,
   timestampToEpochNanoseconds,
@@ -35,7 +35,7 @@ export const parseIndicatorRequest = (
   if (typeof text !== "string" || text.length > 9) return null;
   const match = /^(SMA|EMA|VWAP|RSI)\(([1-9][0-9]{0,2})\)$/.exec(text);
   if (!match || match[0] !== text) return null;
-  const kind = (match[1] ?? "").toLowerCase() as IndicatorRequest["kind"];
+  const kind = String(match[1]).toLowerCase() as IndicatorRequest["kind"];
   const period = Number(match[2]);
   return period <= MAX_PERIOD ? { kind, period } : null;
 };
@@ -53,10 +53,10 @@ const fixed = (units: bigint): string => {
 };
 
 const methods: Record<IndicatorRequest["kind"], string> = {
-  sma: "SMA uses trailing closing prices. Warmup requires a full period. The final value is rounded down to 18 decimal places.",
   ema: "EMA uses closing prices. The first full-period SMA supplies the initial value. Alpha=2/(period+1). Recurrence uses exact rational arithmetic. The final value is rounded down to 18 decimal places.",
-  vwap: "VWAP uses a trailing full-period volume-weighted candle approximation with typical price ((high+low+close)/3). It is not tick VWAP or session-cumulative VWAP. The host must select one calendar and session. Zero-total-volume windows are omitted. The final value is rounded down to 18 decimal places.",
   rsi: "Wilder RSI uses closing prices. The initial value uses one period of closing-price changes. Alpha=1/period. Recurrence uses exact rational arithmetic. Flat gain/loss=50, no loss=100, no gain=0. The final value is rounded down to 18 decimal places.",
+  sma: "SMA uses trailing closing prices. Warmup requires a full period. The final value is rounded down to 18 decimal places.",
+  vwap: "VWAP uses a trailing full-period volume-weighted candle approximation with typical price ((high+low+close)/3). It is not tick VWAP or session-cumulative VWAP. The host must select one calendar and session. Zero-total-volume windows are omitted. The final value is rounded down to 18 decimal places.",
 };
 
 type CandleRecord = ChartView<"candles">["records"][number];
@@ -117,14 +117,14 @@ export const calculateIndicator = (
     ? methods[request.kind]
     : "Unsupported indicator request.";
   const unavailable = (reason: string): IndicatorSeries => ({
-    request,
-    points: [],
-    warmup,
-    method,
     inputSources: [],
-    status: "unavailable",
+    method,
+    points: [],
     reason,
+    request,
+    status: "unavailable",
     tradingAuthority: false,
+    warmup,
   });
   if (!usableRequest)
     return unavailable(
@@ -247,7 +247,7 @@ export const calculateIndicator = (
   let omitted = 0;
   // Indices stay within [0, closes.length), where all three series are populated.
   const at = (values: readonly bigint[], index: number): bigint =>
-    values[index] ?? 0n;
+    values[index] as bigint;
   for (let index = 0; index < closes.length; index += 1) {
     const close = at(closes, index);
     let value: bigint | null = null;
@@ -328,13 +328,13 @@ export const calculateIndicator = (
         : "No defined indicator points."
     );
   return {
-    request,
-    points,
-    warmup,
-    method,
     inputSources,
-    status: points.length > 0 ? "available" : "unavailable",
+    method,
+    points,
     reason: labels.join(" "),
+    request,
+    status: points.length > 0 ? "available" : "unavailable",
     tradingAuthority: false,
+    warmup,
   };
 };

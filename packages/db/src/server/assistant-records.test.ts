@@ -77,4 +77,28 @@ describe("assistant record validation", () => {
       },
     ]);
   });
+
+  it("defaults nullish traces/tokens and preserves primitive values in cleaned artifacts", () => {
+    expect(normalizeAssistantToolTrace(undefined)).toEqual([]);
+    expect(normalizeAssistantToolTrace(null)).toEqual([]);
+    expect(normalizeAssistantTokens(undefined, "inputTokens")).toBe(0);
+    expect(normalizeAssistantTokens(null, "inputTokens")).toBe(0);
+    expect(
+      normalizeAssistantToolTrace([
+        {
+          ...entry,
+          artifact: { count: 3, enabled: true, tags: ["a", 7, null] },
+        },
+      ])
+    ).toEqual([
+      {
+        args: "",
+        artifact: { count: 3, enabled: true, tags: ["a", 7, null] },
+        durationMs: 3,
+        error: null,
+        ok: true,
+        tool: "chart_draw",
+      },
+    ]);
+  });
 });

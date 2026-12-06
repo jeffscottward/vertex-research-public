@@ -1,17 +1,17 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import {
+  toVertexVerifiedNativeApproval,
+  type VertexEpochAuthority,
+  type VertexNativeApprovalBinding,
+  verifyVertexHistoricalEpochApproval,
+  verifyVertexNativeApproval,
+} from "./vertex-runtime-epoch-approval.ts";
 import {
   canonical,
   decodeBase64,
   hashArtifact,
   rawSha,
 } from "./vertex-runtime-epoch-bytes.ts";
-import {
-  toVertexVerifiedNativeApproval,
-  verifyVertexHistoricalEpochApproval,
-  verifyVertexNativeApproval,
-  type VertexEpochAuthority,
-  type VertexNativeApprovalBinding,
-} from "./vertex-runtime-epoch-approval.ts";
 
 // Unexecuted regression definitions. The deterministic seed below is PUBLIC
 // TEST MATERIAL, never enrollment/default config. No keys are created at import.
@@ -66,105 +66,105 @@ const fixture = async () => {
   const signer = await testKey(1);
   const statusSigner = await testKey(2);
   const common = {
+    accountAlias: "fixture-account",
+    currency: "USD",
+    environment: "paper" as const,
     policyId: "fixture-policy",
     policySha256: "a".repeat(64),
     policyVersion: "1.0.0",
-    accountAlias: "fixture-account",
-    environment: "paper" as const,
     simulatorId: "fixture-simulator",
-    currency: "USD",
   };
   const statusPayload = {
     ...common,
-    format: "vertex-native-approval-status-v1",
-    revision: "1",
     checkedNs: "100",
     expiresNs: "200",
-    revokedKeyIds: [] as string[],
+    format: "vertex-native-approval-status-v1",
+    revision: "1",
     revokedApprovalIds: [] as string[],
+    revokedKeyIds: [] as string[],
     revokedNonces: [] as string[],
   };
   const approvalPayload = {
     ...common,
-    format: "vertex-native-approval-v1",
-    approvalId: "fixture-approval",
-    nonce: "b".repeat(64),
-    actorId: "fixture-approver",
-    ownerEpoch: "2",
     action: "owner-epoch-transition",
-    issuedNs: "100",
+    actorId: "fixture-approver",
+    approvalId: "fixture-approval",
     expiresNs: "200",
+    format: "vertex-native-approval-v1",
+    issuedNs: "100",
+    nonce: "b".repeat(64),
+    ownerEpoch: "2",
     subject: { transitionSha256: "c".repeat(64) },
   };
   const status = await sign("fixture-status", statusPayload, statusSigner.key);
   const approval = await sign("fixture-approver", approvalPayload, signer.key);
   const authority: VertexEpochAuthority = {
     configuredAtNs: "100",
-    validUntilNs: "200",
+    currentStatusBase64: base64(canonical(status)),
+    currentStatusSha256: await hashArtifact(status),
+    grants: [
+      {
+        accountAlias: "fixture-account",
+        action: "owner-epoch-transition",
+        actorId: "fixture-approver",
+        environment: "paper",
+        expiresNs: "200",
+        grantId: "fixture-grant",
+        journalIdentity: "fixture-journal",
+        keyId: "fixture-approver",
+        notBeforeNs: "100",
+        requestingActorId: "fixture-emitter",
+        revoked: false,
+        simulatorId: "fixture-simulator",
+        streamId: "fixture-stream",
+      },
+    ],
+    keys: [
+      {
+        actorId: "fixture-approver",
+        expiresNs: "1000",
+        keyId: "fixture-approver",
+        notBeforeNs: "0",
+        publicKeyBase64: signer.publicKeyBase64,
+        roles: ["approval"],
+      },
+      {
+        actorId: "fixture-status-owner",
+        expiresNs: "1000",
+        keyId: "fixture-status",
+        notBeforeNs: "0",
+        publicKeyBase64: statusSigner.publicKeyBase64,
+        roles: ["status"],
+      },
+    ],
+    minimumStatusRevision: "1",
     policy: {
       ...common,
       maximumApprovalTtlNs: "100",
       maximumStatusAgeNs: "100",
     },
-    keys: [
-      {
-        keyId: "fixture-approver",
-        actorId: "fixture-approver",
-        publicKeyBase64: signer.publicKeyBase64,
-        roles: ["approval"],
-        notBeforeNs: "0",
-        expiresNs: "1000",
-      },
-      {
-        keyId: "fixture-status",
-        actorId: "fixture-status-owner",
-        publicKeyBase64: statusSigner.publicKeyBase64,
-        roles: ["status"],
-        notBeforeNs: "0",
-        expiresNs: "1000",
-      },
-    ],
     statusKeyId: "fixture-status",
-    currentStatusBase64: base64(canonical(status)),
-    currentStatusSha256: await hashArtifact(status),
-    minimumStatusRevision: "1",
-    grants: [
-      {
-        grantId: "fixture-grant",
-        keyId: "fixture-approver",
-        actorId: "fixture-approver",
-        requestingActorId: "fixture-emitter",
-        accountAlias: "fixture-account",
-        environment: "paper",
-        simulatorId: "fixture-simulator",
-        streamId: "fixture-stream",
-        journalIdentity: "fixture-journal",
-        action: "owner-epoch-transition",
-        notBeforeNs: "100",
-        expiresNs: "200",
-        revoked: false,
-      },
-    ],
+    validUntilNs: "200",
   };
   const binding: VertexNativeApprovalBinding = {
-    action: "owner-epoch-transition",
-    subject: { transitionSha256: "c".repeat(64) },
     accountAlias: "fixture-account",
+    action: "owner-epoch-transition",
     environment: "paper",
-    simulatorId: "fixture-simulator",
-    streamId: "fixture-stream",
     journalIdentity: "fixture-journal",
     ownerEpoch: "2",
+    simulatorId: "fixture-simulator",
+    streamId: "fixture-stream",
+    subject: { transitionSha256: "c".repeat(64) },
   };
   return {
+    approval,
+    approvalBase64: base64(canonical(approval)),
+    approvalPayload,
     authority,
     binding,
-    approval,
-    approvalPayload,
-    statusPayload,
     signer,
+    statusPayload,
     statusSigner,
-    approvalBase64: base64(canonical(approval)),
   };
 };
 
@@ -180,8 +180,8 @@ describe("independently enrolled native Ed25519 authority (deferred)", () => {
     );
     expect(proof).toMatchObject({
       approvalId: "fixture-approval",
-      keyId: "fixture-approver",
       grantId: "fixture-grant",
+      keyId: "fixture-approver",
       nativeTransitionSha256: "c".repeat(64),
       statusRevision: "1",
     });
@@ -340,19 +340,19 @@ const historicalFixture = async () => {
   const currentSigner = await testKey(3);
   const nativeSubject = {
     account_alias: "fixture-account",
-    environment: "paper",
-    simulator_id: "fixture-simulator",
-    stream_id: "fixture-stream",
-    journal_identity: "fixture-journal",
-    prior_owner_epoch: "1",
     current_owner_epoch: "2",
-    prior_projection_sequence: "1",
-    prior_projection_hash: "a".repeat(64),
-    journal_sequence: "4",
+    environment: "paper",
     journal_head_sha256: "b".repeat(64),
-    new_snapshot_sha256: "c".repeat(64),
+    journal_identity: "fixture-journal",
+    journal_sequence: "4",
     native_outbox_evidence_sha256: "d".repeat(64),
     native_owner_fence_sha256: "e".repeat(64),
+    new_snapshot_sha256: "c".repeat(64),
+    prior_owner_epoch: "1",
+    prior_projection_hash: "a".repeat(64),
+    prior_projection_sequence: "1",
+    simulator_id: "fixture-simulator",
+    stream_id: "fixture-stream",
   };
   const originalPayload = {
     ...old.approvalPayload,
@@ -365,9 +365,9 @@ const historicalFixture = async () => {
   );
   const statusPayload = {
     ...old.statusPayload,
-    revision: "2",
     checkedNs: "300",
     expiresNs: "400",
+    revision: "2",
   };
   const status = await sign(
     "fixture-status",
@@ -376,13 +376,13 @@ const historicalFixture = async () => {
   );
   const currentPayload = {
     ...old.approvalPayload,
-    approvalId: "fixture-current-replay",
-    nonce: "f".repeat(64),
-    actorId: "fixture-ratifier",
     action: "native-outbox-replay",
-    ownerEpoch: "3",
-    issuedNs: "300",
+    actorId: "fixture-ratifier",
+    approvalId: "fixture-current-replay",
     expiresNs: "400",
+    issuedNs: "300",
+    nonce: "f".repeat(64),
+    ownerEpoch: "3",
     subject: { replaySha256: "9".repeat(64) },
   };
   const current = await sign(
@@ -393,52 +393,52 @@ const historicalFixture = async () => {
   const authority: VertexEpochAuthority = {
     ...old.authority,
     configuredAtNs: "300",
-    validUntilNs: "400",
-    minimumStatusRevision: "2",
     currentStatusBase64: base64(canonical(status)),
     currentStatusSha256: await hashArtifact(status),
+    grants: [
+      {
+        ...old.authority.grants[0]!,
+        action: "native-outbox-replay",
+        actorId: "fixture-ratifier",
+        expiresNs: "400",
+        grantId: "fixture-current-grant",
+        keyId: "fixture-ratifier",
+        notBeforeNs: "300",
+      },
+    ],
     keys: [
       ...old.authority.keys.map((key) =>
         key.keyId === "fixture-approver" ? { ...key, expiresNs: "200" } : key
       ),
       {
-        keyId: "fixture-ratifier",
         actorId: "fixture-ratifier",
+        expiresNs: "1000",
+        keyId: "fixture-ratifier",
+        notBeforeNs: "300",
         publicKeyBase64: currentSigner.publicKeyBase64,
         roles: ["approval"],
-        notBeforeNs: "300",
-        expiresNs: "1000",
       },
     ],
-    grants: [
-      {
-        ...old.authority.grants[0]!,
-        grantId: "fixture-current-grant",
-        keyId: "fixture-ratifier",
-        actorId: "fixture-ratifier",
-        action: "native-outbox-replay",
-        notBeforeNs: "300",
-        expiresNs: "400",
-      },
-    ],
+    minimumStatusRevision: "2",
+    validUntilNs: "400",
   };
   const fresh = {
     approvalBase64: base64(canonical(current)),
     binding: {
       ...old.binding,
       action: "native-outbox-replay" as const,
-      subject: { replaySha256: "9".repeat(64) },
       ownerEpoch: "3",
+      subject: { replaySha256: "9".repeat(64) },
     },
   };
   return {
     authority,
-    nativeSubject,
-    originalBase64: base64(canonical(original)),
     fresh,
+    nativeSubject,
+    oldBinding: { ...old.binding, subject: originalPayload.subject },
+    originalBase64: base64(canonical(original)),
     statusPayload,
     statusSigner: old.statusSigner,
-    oldBinding: { ...old.binding, subject: originalPayload.subject },
   };
 };
 
@@ -454,16 +454,16 @@ describe("historical epoch signatures under independent fresh replay ratificatio
       f.fresh
     );
     expect(result.historicalApproval).toMatchObject({
-      historicalOnly: true,
       approvalId: "fixture-approval",
-      issuedNs: "100",
       expiresNs: "200",
+      historicalOnly: true,
+      issuedNs: "100",
       statusRevision: "2",
     });
     expect(result.ratification).toMatchObject({
       action: "native-outbox-replay",
-      keyId: "fixture-ratifier",
       approvalId: "fixture-current-replay",
+      keyId: "fixture-ratifier",
     });
     expect(result.historicalApproval.ratifyingApprovalSha256).toBe(
       result.ratification.approvalSha256
@@ -546,7 +546,7 @@ describe("historical epoch signatures under independent fresh replay ratificatio
       )
     ).rejects.toThrow();
   });
-  return it("rejects altered original subject and missing explicit historical enrollment", async () => {
+  it("rejects altered original subject and missing explicit historical enrollment", async () => {
     const f = await historicalFixture();
     await expect(
       verifyVertexHistoricalEpochApproval(
@@ -572,5 +572,47 @@ describe("historical epoch signatures under independent fresh replay ratificatio
         f.fresh
       )
     ).rejects.toThrow();
+  });
+
+  it("checks multi-entry revocation ordering and maps subtle crypto failures to unavailable", async () => {
+    const f = await fixture();
+    // Two sorted revoked key IDs (not matching active key) exercises index > 0 ordering branch
+    f.statusPayload.revokedKeyIds = ["other-key-a", "other-key-b"];
+    const status = await sign(
+      "fixture-status",
+      f.statusPayload,
+      f.statusSigner.key
+    );
+    const authority = {
+      ...f.authority,
+      currentStatusBase64: base64(canonical(status)),
+      currentStatusSha256: await hashArtifact(status),
+    };
+    const receipt = await verifyVertexNativeApproval(
+      authority,
+      f.approvalBase64,
+      f.binding,
+      "fixture-emitter",
+      150n
+    );
+    expect(receipt.approvalId).toBe("fixture-approval");
+
+    // Subtle crypto failure maps to unavailable
+    const verifySpy = vi
+      .spyOn(globalThis.crypto.subtle, "verify")
+      .mockRejectedValueOnce(new Error("crypto hardware unavailable"));
+    try {
+      await expect(
+        verifyVertexNativeApproval(
+          f.authority,
+          f.approvalBase64,
+          f.binding,
+          "fixture-emitter",
+          150n
+        )
+      ).rejects.toMatchObject({ code: "unavailable" });
+    } finally {
+      verifySpy.mockRestore();
+    }
   });
 });

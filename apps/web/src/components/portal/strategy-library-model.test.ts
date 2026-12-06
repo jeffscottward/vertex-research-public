@@ -7,18 +7,19 @@ import {
   formatRatio,
   formatSignedPercent,
   latestBacktestTexts,
+  presetValuesFromForm,
   strategyBadges,
   VERDICT_LABELS,
   vertexResultBadgeFor,
 } from "./strategy-library-model.ts";
 
 const CLAIM = {
-  sourceUrl: "https://example.test/claim",
-  sourceTitle: "Fictional claim",
-  sourceAuthor: "Fictional author",
-  publishedOn: "2026-09-24",
   claimedMethod: "Fictional method.",
   claimedMetrics: [{ label: "Rank", value: "1" }],
+  publishedOn: "2026-09-24",
+  sourceAuthor: "Fictional author",
+  sourceTitle: "Fictional claim",
+  sourceUrl: "https://example.test/claim",
 };
 
 const label = (
@@ -221,6 +222,20 @@ describe("strategy metric texts", () => {
     );
     return expect(formatPresetValues({ fast: 10, long: true })).toBe(
       "fast=10 · long=true"
+    );
+  });
+
+  it("rejects missing non-string and non-finite numeric preset form values", () => {
+    const numericParam = {
+      name: "lookback",
+      title: "Lookback",
+      type: "number" as const,
+    };
+    expect(presetValuesFromForm([numericParam], {})).toBe(
+      "Lookback is required."
+    );
+    expect(presetValuesFromForm([numericParam], { lookback: "abc" })).toBe(
+      "Lookback must be a number."
     );
   });
 });
