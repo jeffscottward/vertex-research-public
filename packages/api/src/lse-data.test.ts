@@ -433,7 +433,7 @@ describe("lseData oRPC procedures", () => {
     const mkts = await client.lseData.markets({});
     expect(mkts.markets).toHaveLength(3);
     expect(mkts.markets[0]?.folder).toBe("us_stocks");
-    expect(mkts.markets[2]?.folder).toBe("unknown");
+    expect(mkts.markets[2]?.folder).toBe("not_reported");
 
     const pairs = await client.lseData.pairs({
       market: "us_stocks",
@@ -442,7 +442,7 @@ describe("lseData oRPC procedures", () => {
     expect(pairs.hasMore).toBe(true);
     expect(pairs.nextCursor).toBe("cur-2");
     expect(pairs.pairs[0]?.symbol).toBe("AAPL");
-    expect(pairs.pairs[1]?.symbol).toBe("UNKNOWN");
+    expect(pairs.pairs[1]?.symbol).toBe("NOT_REPORTED");
 
     const ov = await client.lseData.overview({
       market: "us_stocks",

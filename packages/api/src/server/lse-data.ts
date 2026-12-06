@@ -255,7 +255,7 @@ const lseMarkets = api.lseData.markets
       .filter((entry): entry is Record<string, unknown> => entry !== null)
       .slice(0, 64)
       .map((entry) => {
-        const folder = asStringOrNull(entry["folder"], 64) ?? "unknown";
+        const folder = asStringOrNull(entry["folder"], 64) ?? "not_reported";
         return {
           allowed: asBoolOrNull(entry["allowed"]),
           code: asStringOrNull(entry["code"], 64),
@@ -309,7 +309,8 @@ const lsePairs = api.lseData.pairs
         market: asStringOrNull(entry["market"], 64),
         name: asStringOrNull(entry["name"] ?? entry["display_name"], 256),
         pairId: asIntOrNull(entry["pair_id"]),
-        symbol: asStringOrNull(entry["symbol"] ?? entry["id"], 64) ?? "UNKNOWN",
+        symbol:
+          asStringOrNull(entry["symbol"] ?? entry["id"], 64) ?? "NOT_REPORTED",
       }));
     const nextCursor = asStringOrNull(body["next_cursor"], 256);
     const hasMore =

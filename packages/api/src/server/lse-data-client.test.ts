@@ -507,7 +507,11 @@ describe("createLseDataClient", () => {
         undefined,
         0
       )
-    ).toMatchObject({ code: "key-unknown", kind: "auth_failed", status: 401 });
+    ).toMatchObject({
+      code: "auth-rejected",
+      kind: "auth_failed",
+      status: 401,
+    });
     expect(
       await makeSingle(async () => makeResponse(404, "missing")).getJson(
         "/v3/health",

@@ -489,7 +489,7 @@ export const createLseDataClient = (
           type: "AUTH_FAILED",
         });
         return {
-          code: parsed.code ?? "key-unknown",
+          code: parsed.code ?? "auth-rejected",
           kind: "auth_failed",
           message: safeErrorMessage(status, parsed.code, parsed.message),
           ok: false,
