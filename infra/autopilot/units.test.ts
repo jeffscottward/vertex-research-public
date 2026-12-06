@@ -21,7 +21,7 @@ describe("vertex-autopilot units", () => {
   const timer = readRepo("./vertex-autopilot.timer");
   const service = readRepo("./vertex-autopilot.service");
   const flowTimer = readRepo("../flow/quantvps/vertex-flow.timer");
-  const restartScript = readRepo("../quantvps/restart-when-idle.sh");
+  const restartScript = readRepo("../quant-vps/web/restart-when-idle.sh");
 
   it("aligns to the :00 minute boundary without phase drift", () => {
     expect(directives(timer, "OnCalendar")).toEqual(["*-*-* *:*:00"]);
