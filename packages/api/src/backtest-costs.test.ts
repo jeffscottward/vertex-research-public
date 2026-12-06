@@ -8,7 +8,9 @@ import {
   COST_PROFILE_PRESETS,
   type CostProfile,
   fillCosts,
+  isZeroCostProfile,
   orderCharges,
+  scaleCostProfile,
   ZERO_COST_PROFILE,
 } from "./backtest-costs.ts";
 import { CostProfileSchema } from "./contracts/backtest-cost-profiles.ts";
@@ -212,5 +214,88 @@ describe("borrowFee and averageTrueRange", () => {
     // Ranges: 2, max(2, 2, 0) = 2, max(2, 4, 2) = 4.
     expect(Number.isNaN(atr[0])).toBe(true);
     expect(Array.from(atr.slice(1))).toEqual([2, 3]);
+  });
+});
+describe("scaleCostProfile and isZeroCostProfile", () => {
+  it("scales bps, commission, caps, premium tiers, fees and borrow linearly without quadratic pass-through", () => {
+    const base: CostProfile = {
+      ...tiered,
+      borrowFeeAnnualPct: 2,
+      commission: {
+        ...tiered.commission,
+        maxPerOrder: 10,
+        premiumTiers: [{ belowPremium: 0.1, perContract: 0.5 }],
+      },
+      slippage: { bps: 4, kind: "bps" },
+      spreadBps: 6,
+    };
+    const doubled = scaleCostProfile(base, 2);
+    expect(doubled.spreadBps).toBe(12);
+    expect(doubled.slippage).toEqual({ bps: 8, kind: "bps" });
+    expect(doubled.borrowFeeAnnualPct).toBe(4);
+    expect(doubled.commission.perShare).toBe(base.commission.perShare * 2);
+    expect(doubled.commission.minPerOrder).toBe(
+      base.commission.minPerOrder * 2
+    );
+    expect(doubled.commission.maxPerOrder).toBe(20);
+    expect(doubled.commission.maxPercentOfValue).toBe(2);
+    expect(doubled.commission.premiumTiers).toEqual([
+      { belowPremium: 0.1, perContract: 1 },
+    ]);
+    // Pass-through rate stays unchanged so commission * ofCommission scales 2x, not 4x.
+    expect(doubled.fees.ofCommission).toBe(base.fees.ofCommission);
+    const charges1x = orderCharges(base, "sell", 1000, 50);
+    const charges2x = orderCharges(doubled, "sell", 1000, 50);
+    expect(charges2x.commission).toBeCloseTo(charges1x.commission * 2, 12);
+    expect(charges2x.fees).toBeCloseTo(charges1x.fees * 2, 12);
+  });
+
+  it("scales ATR slippage and preserves null caps", () => {
+    const atrProfile: CostProfile = {
+      ...option,
+      slippage: { fraction: 0.25, kind: "atr", period: 14 },
+    };
+    const stressed = scaleCostProfile(atrProfile, 1.5);
+    expect(stressed.slippage).toEqual({
+      fraction: 0.375,
+      kind: "atr",
+      period: 14,
+    });
+    expect(stressed.commission.maxPerOrder).toBeNull();
+    expect(stressed.commission.maxPercentOfValue).toBeNull();
+  });
+
+  it("rejects negative or non-finite multipliers", () => {
+    expect(() => scaleCostProfile(fixed, -0.5)).toThrow(RangeError);
+    expect(() => scaleCostProfile(fixed, Number.NaN)).toThrow(RangeError);
+    expect(() => scaleCostProfile(fixed, Number.POSITIVE_INFINITY)).toThrow(
+      RangeError
+    );
+  });
+
+  it("identifies zero-cost and non-zero cost profiles", () => {
+    expect(isZeroCostProfile(ZERO_COST_PROFILE)).toBe(true);
+    expect(
+      isZeroCostProfile({
+        ...ZERO_COST_PROFILE,
+        slippage: { fraction: 0, kind: "atr", period: 14 },
+      })
+    ).toBe(true);
+    expect(isZeroCostProfile(fixed)).toBe(false);
+    expect(
+      isZeroCostProfile({
+        ...ZERO_COST_PROFILE,
+        slippage: { fraction: 0.1, kind: "atr", period: 14 },
+      })
+    ).toBe(false);
+    expect(
+      isZeroCostProfile({
+        ...ZERO_COST_PROFILE,
+        commission: {
+          ...ZERO_COST_PROFILE.commission,
+          premiumTiers: [{ belowPremium: 0.1, perContract: 0.25 }],
+        },
+      })
+    ).toBe(false);
   });
 });

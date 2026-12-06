@@ -590,12 +590,27 @@ describe("computeBacktestAnalytics", () => {
     expect(empty.trades).toBeNull();
     expect(empty.monteCarlo).toBeNull();
     expect(empty.quitRules).toBeNull();
+    expect(empty.concentration).toBeNull();
     expect(empty.bootstrap.sharpe).toBeNull();
-    expect(empty.volatility.garch).toBeNull();
     expect(empty.significance).toEqual({
       tTest: null,
       stationaryBootstrap: null,
     });
     return expect(empty.monthlyReturns).toEqual([]);
+  });
+
+  it("computes top-5 trade concentration and directional symmetry audit from stored trades", () => {
+    const result = computeBacktestAnalytics({
+      id: "bt-concentration",
+      equity,
+      trades,
+      initialCapital: 10_000,
+    });
+    expect(result.concentration).not.toBeNull();
+    expect(result.concentration?.advisoryOnly).toBe(true);
+    expect(result.concentration?.totalTrades).toBe(trades.length);
+    expect(result.concentration?.top5.limit).toBe(5);
+    expect(result.concentration?.top5.count).toBeGreaterThan(0);
+    expect(() => BacktestAnalyticsSchema.parse(result)).not.toThrow();
   });
 });

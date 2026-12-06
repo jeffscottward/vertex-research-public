@@ -930,6 +930,121 @@
           "pValue": 0.3016983016983017
         }
       }
+    },
+    "concentration": {
+      "advisoryOnly": true,
+      "directional": {
+        "asymmetric": false,
+        "dominantSide": "long",
+        "long": {
+          "breakeven": 0,
+          "expectancy": 252.64454545454538,
+          "grossLoss": -4587.24,
+          "grossProfit": 7366.329999999999,
+          "losses": 5,
+          "netPnl": 2779.0899999999992,
+          "profitFactor": 1.6058305211848518,
+          "shareOfNetProfit": 0.9567167673039977,
+          "trades": 11,
+          "winRate": 0.5454545454545454,
+          "wins": 6
+        },
+        "mode": "both",
+        "short": {
+          "breakeven": 0,
+          "expectancy": 41.910000000000004,
+          "grossLoss": -671.32,
+          "grossProfit": 797.0500000000001,
+          "losses": 1,
+          "netPnl": 125.73000000000002,
+          "profitFactor": 1.1872877316332002,
+          "shareOfNetProfit": 0.04328323269600182,
+          "trades": 3,
+          "winRate": 0.6666666666666666,
+          "wins": 2
+        }
+      },
+      "flags": ["top5_concentration_fail"],
+      "grossLoss": -5258.5599999999995,
+      "grossProfit": 8163.38,
+      "hardFail": true,
+      "largestTradePnl": 1679.94,
+      "largestTradeShareOfNetProfit": 0.5783284334313312,
+      "losingTrades": 6,
+      "passesStrictThreshold": false,
+      "status": "fail",
+      "summary": "Concentration fail: top 5 winning trades account for 245.9% of net profit across 14 trades (remaining trades are non-positive).",
+      "top5": {
+        "count": 5,
+        "limit": 5,
+        "netPnlExcludingTop": -4237.029999999999,
+        "pnl": 7141.849999999999,
+        "shareOfGrossProfit": 0.8748643331561191,
+        "shareOfNetProfit": 2.4586204997211523
+      },
+      "top5Pct": {
+        "count": 1,
+        "limit": 1,
+        "netPnlExcludingTop": 1224.8800000000006,
+        "pnl": 1679.94,
+        "shareOfGrossProfit": 0.2057897586538909,
+        "shareOfNetProfit": 0.5783284334313312
+      },
+      "topTrades": [
+        {
+          "entryT": "2026-09-12",
+          "exitT": "2026-09-18",
+          "pnl": 1679.94,
+          "rank": 1,
+          "shareOfGrossProfit": 0.2057897586538909,
+          "shareOfNetProfit": 0.5783284334313312,
+          "side": "long",
+          "tradeIndex": 3
+        },
+        {
+          "entryT": "2026-10-04",
+          "exitT": "2026-10-10",
+          "pnl": 1616.8,
+          "rank": 2,
+          "shareOfGrossProfit": 0.1980552173241966,
+          "shareOfNetProfit": 0.5565921468455876,
+          "side": "long",
+          "tradeIndex": 1
+        },
+        {
+          "entryT": "2026-07-30",
+          "exitT": "2026-08-05",
+          "pnl": 1567.32,
+          "rank": 3,
+          "shareOfGrossProfit": 0.1919940024842651,
+          "shareOfNetProfit": 0.5395583891600855,
+          "side": "long",
+          "tradeIndex": 7
+        },
+        {
+          "entryT": "2026-07-19",
+          "exitT": "2026-07-25",
+          "pnl": 1411.54,
+          "rank": 4,
+          "shareOfGrossProfit": 0.1729112205973506,
+          "shareOfNetProfit": 0.485930281394372,
+          "side": "long",
+          "tradeIndex": 8
+        },
+        {
+          "entryT": "2026-10-15",
+          "exitT": "2026-10-21",
+          "pnl": 866.25,
+          "rank": 5,
+          "shareOfGrossProfit": 0.10611413409641594,
+          "shareOfNetProfit": 0.29821124888977624,
+          "side": "long",
+          "tradeIndex": 0
+        }
+      ],
+      "totalNetPnl": 2904.8200000000006,
+      "totalTrades": 14,
+      "winningTrades": 8
     }
   },
   "bt-demo-reversion": {
@@ -1863,6 +1978,121 @@
           "pValue": 0.000999000999000999
         }
       }
+    },
+    "concentration": {
+      "advisoryOnly": true,
+      "directional": {
+        "asymmetric": false,
+        "dominantSide": "long",
+        "long": {
+          "breakeven": 0,
+          "expectancy": 1221.5436363636363,
+          "grossLoss": -1231.47,
+          "grossProfit": 14668.449999999999,
+          "losses": 2,
+          "netPnl": 13436.98,
+          "profitFactor": 11.911333609426132,
+          "shareOfNetProfit": 0.9809862003209363,
+          "trades": 11,
+          "winRate": 0.8181818181818182,
+          "wins": 9
+        },
+        "mode": "both",
+        "short": {
+          "breakeven": 0,
+          "expectancy": 86.81333333333332,
+          "grossLoss": -744.2,
+          "grossProfit": 1004.64,
+          "losses": 1,
+          "netPnl": 260.43999999999994,
+          "profitFactor": 1.3499596882558451,
+          "shareOfNetProfit": 0.019013799679063643,
+          "trades": 3,
+          "winRate": 0.6666666666666666,
+          "wins": 2
+        }
+      },
+      "flags": ["top5_concentration_caution"],
+      "grossLoss": -1975.67,
+      "grossProfit": 15673.09,
+      "hardFail": false,
+      "largestTradePnl": 2300.9,
+      "largestTradeShareOfNetProfit": 0.16798053940085067,
+      "losingTrades": 3,
+      "passesStrictThreshold": false,
+      "status": "caution",
+      "summary": "Concentration caution: top 5 winning trades account for 74.0% of net profit across 14 trades (target < 50%).",
+      "top5": {
+        "count": 5,
+        "limit": 5,
+        "netPnlExcludingTop": 3564.2000000000007,
+        "pnl": 10133.22,
+        "shareOfGrossProfit": 0.646536196755075,
+        "shareOfNetProfit": 0.7397904130850919
+      },
+      "top5Pct": {
+        "count": 1,
+        "limit": 1,
+        "netPnlExcludingTop": 11396.52,
+        "pnl": 2300.9,
+        "shareOfGrossProfit": 0.14680576708230478,
+        "shareOfNetProfit": 0.16798053940085067
+      },
+      "topTrades": [
+        {
+          "entryT": "2026-06-13",
+          "exitT": "2026-06-19",
+          "pnl": 2300.9,
+          "rank": 1,
+          "shareOfGrossProfit": 0.14680576708230478,
+          "shareOfNetProfit": 0.16798053940085067,
+          "side": "long",
+          "tradeIndex": 11
+        },
+        {
+          "entryT": "2026-09-09",
+          "exitT": "2026-09-15",
+          "pnl": 2180.56,
+          "rank": 2,
+          "shareOfGrossProfit": 0.13912763851927093,
+          "shareOfNetProfit": 0.15919494328128947,
+          "side": "long",
+          "tradeIndex": 3
+        },
+        {
+          "entryT": "2026-08-18",
+          "exitT": "2026-08-24",
+          "pnl": 1977.3,
+          "rank": 3,
+          "shareOfGrossProfit": 0.12615891314348351,
+          "shareOfNetProfit": 0.1443556523783311,
+          "side": "long",
+          "tradeIndex": 5
+        },
+        {
+          "entryT": "2026-07-16",
+          "exitT": "2026-07-22",
+          "pnl": 1875.3,
+          "rank": 4,
+          "shareOfGrossProfit": 0.11965094311332353,
+          "shareOfNetProfit": 0.1369089945405777,
+          "side": "long",
+          "tradeIndex": 8
+        },
+        {
+          "entryT": "2026-05-22",
+          "exitT": "2026-05-28",
+          "pnl": 1799.16,
+          "rank": 5,
+          "shareOfGrossProfit": 0.11479293489669236,
+          "shareOfNetProfit": 0.13135028348404298,
+          "side": "long",
+          "tradeIndex": 13
+        }
+      ],
+      "totalNetPnl": 13697.42,
+      "totalTrades": 14,
+      "winningTrades": 11
     }
   },
   "bt-demo-breakout": {
@@ -2796,6 +3026,111 @@
           "pValue": 0.001998001998001998
         }
       }
+    },
+    "concentration": {
+      "advisoryOnly": true,
+      "directional": {
+        "asymmetric": false,
+        "dominantSide": "none",
+        "long": {
+          "breakeven": 0,
+          "expectancy": 6.101818181818172,
+          "grossLoss": -1222.1100000000001,
+          "grossProfit": 1289.23,
+          "losses": 7,
+          "netPnl": 67.11999999999989,
+          "profitFactor": 1.0549214064200438,
+          "shareOfNetProfit": null,
+          "trades": 11,
+          "winRate": 0.36363636363636365,
+          "wins": 4
+        },
+        "mode": "both",
+        "short": {
+          "breakeven": 0,
+          "expectancy": -216.24,
+          "grossLoss": -648.72,
+          "grossProfit": 0,
+          "losses": 3,
+          "netPnl": -648.72,
+          "profitFactor": 0,
+          "shareOfNetProfit": null,
+          "trades": 3,
+          "winRate": 0,
+          "wins": 0
+        }
+      },
+      "flags": ["unprofitable"],
+      "grossLoss": -1870.83,
+      "grossProfit": 1289.23,
+      "hardFail": true,
+      "largestTradePnl": 510.85,
+      "largestTradeShareOfNetProfit": null,
+      "losingTrades": 10,
+      "passesStrictThreshold": false,
+      "status": "unprofitable",
+      "summary": "Strategy is net unprofitable across 14 trades; top-5 net-profit share is undefined.",
+      "top5": {
+        "count": 4,
+        "limit": 5,
+        "netPnlExcludingTop": -1870.83,
+        "pnl": 1289.23,
+        "shareOfGrossProfit": 1,
+        "shareOfNetProfit": null
+      },
+      "top5Pct": {
+        "count": 1,
+        "limit": 1,
+        "netPnlExcludingTop": -1092.4499999999998,
+        "pnl": 510.85,
+        "shareOfGrossProfit": 0.3962442698354832,
+        "shareOfNetProfit": null
+      },
+      "topTrades": [
+        {
+          "entryT": "2026-05-18",
+          "exitT": "2026-05-24",
+          "pnl": 510.85,
+          "rank": 1,
+          "shareOfGrossProfit": 0.3962442698354832,
+          "shareOfNetProfit": null,
+          "side": "long",
+          "tradeIndex": 13
+        },
+        {
+          "entryT": "2026-09-05",
+          "exitT": "2026-09-11",
+          "pnl": 424.5,
+          "rank": 2,
+          "shareOfGrossProfit": 0.3292663062448128,
+          "shareOfNetProfit": null,
+          "side": "long",
+          "tradeIndex": 3
+        },
+        {
+          "entryT": "2026-09-27",
+          "exitT": "2026-10-03",
+          "pnl": 196.35,
+          "rank": 3,
+          "shareOfGrossProfit": 0.15230021020298937,
+          "shareOfNetProfit": null,
+          "side": "long",
+          "tradeIndex": 1
+        },
+        {
+          "entryT": "2026-07-01",
+          "exitT": "2026-07-07",
+          "pnl": 157.53,
+          "rank": 4,
+          "shareOfGrossProfit": 0.12218921371671462,
+          "shareOfNetProfit": null,
+          "side": "long",
+          "tradeIndex": 9
+        }
+      ],
+      "totalNetPnl": -581.5999999999999,
+      "totalTrades": 14,
+      "winningTrades": 4
     }
   },
   "bt-demo-carry": {
@@ -3729,6 +4064,121 @@
           "pValue": 0.002997002997002997
         }
       }
+    },
+    "concentration": {
+      "advisoryOnly": true,
+      "directional": {
+        "asymmetric": false,
+        "dominantSide": "balanced",
+        "long": {
+          "breakeven": 0,
+          "expectancy": 21.115454545454543,
+          "grossLoss": -2117.48,
+          "grossProfit": 2349.75,
+          "losses": 5,
+          "netPnl": 232.26999999999998,
+          "profitFactor": 1.1096917090126,
+          "shareOfNetProfit": 0.5064762320104662,
+          "trades": 11,
+          "winRate": 0.5454545454545454,
+          "wins": 6
+        },
+        "mode": "both",
+        "short": {
+          "breakeven": 0,
+          "expectancy": 75.44333333333334,
+          "grossLoss": -595.14,
+          "grossProfit": 821.47,
+          "losses": 2,
+          "netPnl": 226.33000000000004,
+          "profitFactor": 1.3802970729576234,
+          "shareOfNetProfit": 0.49352376798953307,
+          "trades": 3,
+          "winRate": 0.3333333333333333,
+          "wins": 1
+        }
+      },
+      "flags": ["top5_concentration_fail"],
+      "grossLoss": -2712.62,
+      "grossProfit": 3171.2200000000003,
+      "hardFail": true,
+      "largestTradePnl": 821.47,
+      "largestTradeShareOfNetProfit": 1.7912559965111194,
+      "losingTrades": 7,
+      "passesStrictThreshold": false,
+      "status": "fail",
+      "summary": "Concentration fail: top 5 winning trades account for 576.3% of net profit across 14 trades (remaining trades are non-positive).",
+      "top5": {
+        "count": 5,
+        "limit": 5,
+        "netPnlExcludingTop": -2184.3999999999996,
+        "pnl": 2643,
+        "shareOfGrossProfit": 0.8334331897503169,
+        "shareOfNetProfit": 5.763192324465761
+      },
+      "top5Pct": {
+        "count": 1,
+        "limit": 1,
+        "netPnlExcludingTop": -362.86999999999966,
+        "pnl": 821.47,
+        "shareOfGrossProfit": 0.25903910797737145,
+        "shareOfNetProfit": 1.7912559965111194
+      },
+      "topTrades": [
+        {
+          "entryT": "2026-06-15",
+          "exitT": "2026-06-21",
+          "pnl": 821.47,
+          "rank": 1,
+          "shareOfGrossProfit": 0.25903910797737145,
+          "shareOfNetProfit": 1.7912559965111194,
+          "side": "short",
+          "tradeIndex": 10
+        },
+        {
+          "entryT": "2026-05-24",
+          "exitT": "2026-05-30",
+          "pnl": 571.96,
+          "rank": 2,
+          "shareOfGrossProfit": 0.18035960923556232,
+          "shareOfNetProfit": 1.247187091146968,
+          "side": "long",
+          "tradeIndex": 12
+        },
+        {
+          "entryT": "2026-07-07",
+          "exitT": "2026-07-13",
+          "pnl": 433.71,
+          "rank": 3,
+          "shareOfGrossProfit": 0.13676439982088912,
+          "shareOfNetProfit": 0.945726122982991,
+          "side": "long",
+          "tradeIndex": 8
+        },
+        {
+          "entryT": "2026-06-26",
+          "exitT": "2026-07-02",
+          "pnl": 412.1,
+          "rank": 4,
+          "shareOfGrossProfit": 0.1299499877018939,
+          "shareOfNetProfit": 0.8986044483209762,
+          "side": "long",
+          "tradeIndex": 9
+        },
+        {
+          "entryT": "2026-08-09",
+          "exitT": "2026-08-15",
+          "pnl": 403.76,
+          "rank": 5,
+          "shareOfGrossProfit": 0.12732008501460004,
+          "shareOfNetProfit": 0.8804186655037062,
+          "side": "long",
+          "tradeIndex": 5
+        }
+      ],
+      "totalNetPnl": 458.60000000000036,
+      "totalTrades": 14,
+      "winningTrades": 7
     }
   }
 }

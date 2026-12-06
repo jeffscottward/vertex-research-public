@@ -1,0 +1,977 @@
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  viewBox="0 0 1200 640"
+  width="1200"
+  height="640"
+  role="img"
+  aria-label="Before vs After: Automated 1.5x/2.0x Cost Stress, 1-Bar Execution Delay, and Top-5 Trade Concentration Audit"
+>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b0e14" />
+      <stop offset="100%" stop-color="#131926" />
+    </linearGradient>
+    <linearGradient id="goldBar" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#eab308" />
+      <stop offset="100%" stop-color="#a16207" />
+    </linearGradient>
+    <linearGradient id="greenBar" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#34d399" />
+      <stop offset="100%" stop-color="#059669" />
+    </linearGradient>
+    <linearGradient id="amberBar" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fbbf24" />
+      <stop offset="100%" stop-color="#d97706" />
+    </linearGradient>
+    <linearGradient id="redBar" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f87171" />
+      <stop offset="100%" stop-color="#b91c1c" />
+    </linearGradient>
+    <marker
+      id="arrowGold"
+      viewBox="0 0 10 10"
+      refX="8"
+      refY="5"
+      markerWidth="7"
+      markerHeight="7"
+      orient="auto"
+    >
+      <path d="M0,1 L9,5 L0,9 z" fill="#eab308" />
+    </marker>
+    <marker
+      id="arrowBlue"
+      viewBox="0 0 10 10"
+      refX="8"
+      refY="5"
+      markerWidth="7"
+      markerHeight="7"
+      orient="auto"
+    >
+      <path d="M0,1 L9,5 L0,9 z" fill="#38bdf8" />
+    </marker>
+    <marker
+      id="arrowRed"
+      viewBox="0 0 10 10"
+      refX="8"
+      refY="5"
+      markerWidth="7"
+      markerHeight="7"
+      orient="auto"
+    >
+      <path d="M0,1 L9,5 L0,9 z" fill="#f87171" />
+    </marker>
+    <marker
+      id="arrowMuted"
+      viewBox="0 0 10 10"
+      refX="8"
+      refY="5"
+      markerWidth="7"
+      markerHeight="7"
+      orient="auto"
+    >
+      <path d="M0,1 L9,5 L0,9 z" fill="#64748b" />
+    </marker>
+  </defs>
+
+  <!-- Canvas -->
+  <rect width="1200" height="640" fill="url(#bg)" />
+
+  <!-- Top Header -->
+  <text
+    x="48"
+    y="48"
+    fill="#f8fafc"
+    font-family="system-ui, -apple-system, sans-serif"
+    font-size="22"
+    font-weight="700"
+    letter-spacing="0.2"
+  >
+    Vertex Backtest Stress &amp; Concentration Audit
+  </text>
+  <text
+    x="48"
+    y="72"
+    fill="#94a3b8"
+    font-family="system-ui, -apple-system, sans-serif"
+    font-size="13"
+  >
+    Kwaant RE Suite · 1.5x/2.0x Cost Ladder · +1-Bar Entry Delay · Top-5 &amp;
+    Directional Audit (Research Only)
+  </text>
+  <rect
+    x="1032"
+    y="28"
+    width="120"
+    height="28"
+    rx="14"
+    fill="#1e293b"
+    stroke="#eab308"
+    stroke-width="1.2"
+  />
+  <text
+    x="1092"
+    y="46"
+    text-anchor="middle"
+    fill="#facc15"
+    font-family="monospace"
+    font-size="11"
+    font-weight="700"
+  >
+    stress-audit-v1
+  </text>
+
+  <!-- Divider between BEFORE (left) and AFTER (right) -->
+  <line
+    x1="406"
+    y1="96"
+    x2="406"
+    y2="608"
+    stroke="#1e293b"
+    stroke-width="2"
+    stroke-dasharray="6 6"
+  />
+
+  <!-- ==================== BEFORE PANEL (Left) ==================== -->
+  <rect
+    x="48"
+    y="96"
+    width="332"
+    height="512"
+    rx="14"
+    fill="#111622"
+    stroke="#334155"
+    stroke-width="1.2"
+  />
+  <rect
+    x="68"
+    y="114"
+    width="84"
+    height="24"
+    rx="12"
+    fill="#3f1d24"
+    stroke="#f87171"
+    stroke-width="1"
+  />
+  <text
+    x="110"
+    y="130"
+    text-anchor="middle"
+    fill="#fca5a5"
+    font-family="monospace"
+    font-size="11"
+    font-weight="700"
+  >
+    BEFORE
+  </text>
+  <text
+    x="164"
+    y="130"
+    fill="#cbd5e1"
+    font-family="system-ui, sans-serif"
+    font-size="13"
+    font-weight="600"
+  >
+    Single-Point Backtest
+  </text>
+
+  <!-- Single 1.0x bar chart -->
+  <g transform="translate(76, 162)">
+    <text
+      x="0"
+      y="14"
+      fill="#94a3b8"
+      font-family="system-ui, sans-serif"
+      font-size="11"
+      font-weight="600"
+    >
+      1.0x COST ONLY
+    </text>
+    <line
+      x1="0"
+      y1="120"
+      x2="276"
+      y2="120"
+      stroke="#334155"
+      stroke-width="1.2"
+    />
+    <rect x="26" y="44" width="54" height="76" rx="5" fill="url(#greenBar)" />
+    <text
+      x="53"
+      y="38"
+      text-anchor="middle"
+      fill="#34d399"
+      font-family="monospace"
+      font-size="11"
+      font-weight="700"
+    >
+      1.0x
+    </text>
+    <!-- Ghosted untested 1.5x & 2.0x -->
+    <rect
+      x="110"
+      y="64"
+      width="54"
+      height="56"
+      rx="5"
+      fill="none"
+      stroke="#475569"
+      stroke-width="1.5"
+      stroke-dasharray="5 4"
+    />
+    <text
+      x="137"
+      y="96"
+      text-anchor="middle"
+      fill="#64748b"
+      font-family="monospace"
+      font-size="14"
+      font-weight="700"
+    >
+      ?
+    </text>
+    <text
+      x="137"
+      y="136"
+      text-anchor="middle"
+      fill="#64748b"
+      font-family="monospace"
+      font-size="10"
+    >
+      1.5x
+    </text>
+    <rect
+      x="194"
+      y="80"
+      width="54"
+      height="40"
+      rx="5"
+      fill="none"
+      stroke="#475569"
+      stroke-width="1.5"
+      stroke-dasharray="5 4"
+    />
+    <text
+      x="221"
+      y="104"
+      text-anchor="middle"
+      fill="#64748b"
+      font-family="monospace"
+      font-size="14"
+      font-weight="700"
+    >
+      ?
+    </text>
+    <text
+      x="221"
+      y="136"
+      text-anchor="middle"
+      fill="#64748b"
+      font-family="monospace"
+      font-size="10"
+    >
+      2.0x
+    </text>
+    <text
+      x="53"
+      y="136"
+      text-anchor="middle"
+      fill="#cbd5e1"
+      font-family="monospace"
+      font-size="10"
+    >
+      base
+    </text>
+  </g>
+
+  <!-- Untested latency blindspot -->
+  <g transform="translate(76, 326)">
+    <text
+      x="0"
+      y="14"
+      fill="#94a3b8"
+      font-family="system-ui, sans-serif"
+      font-size="11"
+      font-weight="600"
+    >
+      ENTRY TIMING
+    </text>
+    <!-- 3 candles -->
+    <line x1="42" y1="36" x2="42" y2="86" stroke="#64748b" stroke-width="2" />
+    <rect x="34" y="48" width="16" height="24" rx="2" fill="#475569" />
+    <text
+      x="42"
+      y="102"
+      text-anchor="middle"
+      fill="#94a3b8"
+      font-family="monospace"
+      font-size="10"
+    >
+      t
+    </text>
+
+    <line x1="126" y1="30" x2="126" y2="84" stroke="#34d399" stroke-width="2" />
+    <rect x="118" y="40" width="16" height="28" rx="2" fill="#10b981" />
+    <text
+      x="126"
+      y="102"
+      text-anchor="middle"
+      fill="#34d399"
+      font-family="monospace"
+      font-size="10"
+    >
+      t+1
+    </text>
+
+    <line
+      x1="210"
+      y1="40"
+      x2="210"
+      y2="88"
+      stroke="#475569"
+      stroke-width="1.5"
+      stroke-dasharray="3 3"
+    />
+    <rect
+      x="202"
+      y="50"
+      width="16"
+      height="24"
+      rx="2"
+      fill="none"
+      stroke="#475569"
+      stroke-width="1.5"
+      stroke-dasharray="3 3"
+    />
+    <text
+      x="210"
+      y="102"
+      text-anchor="middle"
+      fill="#64748b"
+      font-family="monospace"
+      font-size="10"
+    >
+      t+2 ?
+    </text>
+
+    <path
+      d="M52,56 Q84,26 114,44"
+      fill="none"
+      stroke="#34d399"
+      stroke-width="1.8"
+      marker-end="url(#arrowGold)"
+    />
+  </g>
+
+  <!-- Blind aggregated P&L -->
+  <g transform="translate(76, 464)">
+    <text
+      x="0"
+      y="14"
+      fill="#94a3b8"
+      font-family="system-ui, sans-serif"
+      font-size="11"
+      font-weight="600"
+    >
+      AGGREGATE NET P&amp;L
+    </text>
+    <rect
+      x="0"
+      y="28"
+      width="276"
+      height="30"
+      rx="6"
+      fill="#1e293b"
+      stroke="#475569"
+      stroke-width="1"
+    />
+    <rect x="2" y="30" width="272" height="26" rx="5" fill="#334155" />
+    <text
+      x="138"
+      y="47"
+      text-anchor="middle"
+      fill="#cbd5e1"
+      font-family="monospace"
+      font-size="11"
+    >
+      All trades opaque (no top-5 / L-S audit)
+    </text>
+    <!-- Red warning dot -->
+    <circle cx="10" cy="84" r="5" fill="#f87171" />
+    <text
+      x="22"
+      y="88"
+      fill="#fca5a5"
+      font-family="system-ui, sans-serif"
+      font-size="11"
+    >
+      Thin edges, latency spikes &amp; lucky outliers unseen
+    </text>
+  </g>
+
+  <!-- ==================== AFTER PANEL (Right) ==================== -->
+  <rect
+    x="432"
+    y="96"
+    width="720"
+    height="512"
+    rx="14"
+    fill="#111622"
+    stroke="#eab308"
+    stroke-width="1.4"
+  />
+  <rect
+    x="452"
+    y="114"
+    width="78"
+    height="24"
+    rx="12"
+    fill="#064e3b"
+    stroke="#34d399"
+    stroke-width="1"
+  />
+  <text
+    x="491"
+    y="130"
+    text-anchor="middle"
+    fill="#6ee7b7"
+    font-family="monospace"
+    font-size="11"
+    font-weight="700"
+  >
+    AFTER
+  </text>
+  <text
+    x="542"
+    y="130"
+    fill="#f8fafc"
+    font-family="system-ui, sans-serif"
+    font-size="13"
+    font-weight="600"
+  >
+    Automated 3-Check Stress Suite + Backtest Analytics Wiring
+  </text>
+
+  <!-- Check 1: 1.5x / 2.0x Cost Stress Ladder -->
+  <g transform="translate(454, 156)">
+    <rect
+      x="0"
+      y="0"
+      width="214"
+      height="218"
+      rx="10"
+      fill="#0d121d"
+      stroke="#1e293b"
+      stroke-width="1.2"
+    />
+    <text
+      x="14"
+      y="24"
+      fill="#facc15"
+      font-family="monospace"
+      font-size="11"
+      font-weight="700"
+    >
+      1. COST STRESS LADDER
+    </text>
+
+    <!-- Zero baseline -->
+    <line
+      x1="16"
+      y1="140"
+      x2="198"
+      y2="140"
+      stroke="#475569"
+      stroke-width="1.2"
+    />
+    <text
+      x="196"
+      y="135"
+      text-anchor="end"
+      fill="#64748b"
+      font-family="monospace"
+      font-size="9"
+    >
+      0%
+    </text>
+
+    <!-- 1.0x bar -->
+    <rect x="28" y="54" width="38" height="86" rx="4" fill="url(#greenBar)" />
+    <text
+      x="47"
+      y="48"
+      text-anchor="middle"
+      fill="#34d399"
+      font-family="monospace"
+      font-size="10"
+      font-weight="700"
+    >
+      1.0x
+    </text>
+
+    <!-- 1.5x bar -->
+    <rect x="88" y="82" width="38" height="58" rx="4" fill="url(#amberBar)" />
+    <text
+      x="107"
+      y="76"
+      text-anchor="middle"
+      fill="#fbbf24"
+      font-family="monospace"
+      font-size="10"
+      font-weight="700"
+    >
+      1.5x
+    </text>
+
+    <!-- 2.0x bar -->
+    <rect x="148" y="106" width="38" height="34" rx="4" fill="url(#goldBar)" />
+    <text
+      x="167"
+      y="100"
+      text-anchor="middle"
+      fill="#facc15"
+      font-family="monospace"
+      font-size="10"
+      font-weight="700"
+    >
+      2.0x
+    </text>
+
+    <!-- Gate pills -->
+    <text x="14" y="168" fill="#cbd5e1" font-family="monospace" font-size="10">
+      0 bps guard: fail closed
+    </text>
+    <text x="14" y="186" fill="#34d399" font-family="monospace" font-size="10">
+      1.5x &gt; 0: +50 (hard gate)
+    </text>
+    <text x="14" y="204" fill="#fbbf24" font-family="monospace" font-size="10">
+      2.0x &gt; 0: +25 (warn/cat)
+    </text>
+  </g>
+
+  <!-- Check 2: 1-Bar Execution Delay -->
+  <g transform="translate(684, 156)">
+    <rect
+      x="0"
+      y="0"
+      width="214"
+      height="218"
+      rx="10"
+      fill="#0d121d"
+      stroke="#1e293b"
+      stroke-width="1.2"
+    />
+    <text
+      x="14"
+      y="24"
+      fill="#38bdf8"
+      font-family="monospace"
+      font-size="11"
+      font-weight="700"
+    >
+      2. +1-BAR ENTRY DELAY
+    </text>
+
+    <!-- Candles t, t+1, t+2 -->
+    <line x1="42" y1="62" x2="42" y2="122" stroke="#94a3b8" stroke-width="2" />
+    <rect x="34" y="76" width="16" height="28" rx="2" fill="#475569" />
+    <text
+      x="42"
+      y="138"
+      text-anchor="middle"
+      fill="#94a3b8"
+      font-family="monospace"
+      font-size="10"
+    >
+      t (sig)
+    </text>
+
+    <line
+      x1="106"
+      y1="54"
+      x2="106"
+      y2="116"
+      stroke="#34d399"
+      stroke-width="2"
+    />
+    <rect x="98" y="68" width="16" height="30" rx="2" fill="#059669" />
+    <text
+      x="106"
+      y="138"
+      text-anchor="middle"
+      fill="#34d399"
+      font-family="monospace"
+      font-size="10"
+    >
+      t+1
+    </text>
+
+    <line
+      x1="170"
+      y1="50"
+      x2="170"
+      y2="114"
+      stroke="#38bdf8"
+      stroke-width="2.2"
+    />
+    <rect x="162" y="62" width="16" height="32" rx="2" fill="#0284c7" />
+    <text
+      x="170"
+      y="138"
+      text-anchor="middle"
+      fill="#38bdf8"
+      font-family="monospace"
+      font-size="10"
+    >
+      t+2
+    </text>
+
+    <!-- Baseline arc t -> t+1 -->
+    <path
+      d="M46,62 Q74,40 98,58"
+      fill="none"
+      stroke="#64748b"
+      stroke-width="1.4"
+      stroke-dasharray="3 2"
+      marker-end="url(#arrowMuted)"
+    />
+    <!-- Delayed arc t -> t+2 -->
+    <path
+      d="M46,58 Q108,26 164,52"
+      fill="none"
+      stroke="#38bdf8"
+      stroke-width="2"
+      marker-end="url(#arrowBlue)"
+    />
+
+    <text x="14" y="168" fill="#cbd5e1" font-family="monospace" font-size="10">
+      entryDelayBars: 1
+    </text>
+    <text x="14" y="186" fill="#38bdf8" font-family="monospace" font-size="10">
+      Delay &gt; 0: +25 score
+    </text>
+    <text x="14" y="204" fill="#94a3b8" font-family="monospace" font-size="10">
+      Exits/stops un-delayed
+    </text>
+  </g>
+
+  <!-- Check 3: Top-5 Concentration & Directional Symmetry -->
+  <g transform="translate(914, 156)">
+    <rect
+      x="0"
+      y="0"
+      width="218"
+      height="218"
+      rx="10"
+      fill="#0d121d"
+      stroke="#1e293b"
+      stroke-width="1.2"
+    />
+    <text
+      x="14"
+      y="24"
+      fill="#34d399"
+      font-family="monospace"
+      font-size="11"
+      font-weight="700"
+    >
+      3. TOP-5 &amp; L/S AUDIT
+    </text>
+
+    <!-- Stacked concentration bar (healthy) -->
+    <text x="14" y="50" fill="#94a3b8" font-family="monospace" font-size="10">
+      Top-5 Share (&lt;50% pass)
+    </text>
+    <rect x="14" y="58" width="190" height="18" rx="4" fill="#1e293b" />
+    <rect x="14" y="58" width="68" height="18" rx="4" fill="#eab308" />
+    <rect x="84" y="58" width="120" height="18" rx="4" fill="#10b981" />
+    <line
+      x1="109"
+      y1="53"
+      x2="109"
+      y2="81"
+      stroke="#f8fafc"
+      stroke-width="1.2"
+      stroke-dasharray="2 2"
+    />
+    <text
+      x="48"
+      y="71"
+      text-anchor="middle"
+      fill="#0b0e14"
+      font-family="monospace"
+      font-size="9"
+      font-weight="700"
+    >
+      Top 5
+    </text>
+    <text
+      x="144"
+      y="71"
+      text-anchor="middle"
+      fill="#0b0e14"
+      font-family="monospace"
+      font-size="9"
+      font-weight="700"
+    >
+      Rest
+    </text>
+
+    <!-- Long vs Short bar -->
+    <text x="14" y="106" fill="#94a3b8" font-family="monospace" font-size="10">
+      Directional Split (L vs S)
+    </text>
+    <line
+      x1="109"
+      y1="112"
+      x2="109"
+      y2="146"
+      stroke="#475569"
+      stroke-width="1.2"
+    />
+    <rect x="109" y="116" width="72" height="11" rx="2" fill="#34d399" />
+    <text x="186" y="125" fill="#34d399" font-family="monospace" font-size="9">
+      L
+    </text>
+    <rect x="75" y="131" width="34" height="11" rx="2" fill="#f87171" />
+    <text x="64" y="140" fill="#f87171" font-family="monospace" font-size="9">
+      S
+    </text>
+
+    <text x="14" y="168" fill="#f87171" font-family="monospace" font-size="10">
+      &gt;= 100%: hard fail
+    </text>
+    <text x="14" y="186" fill="#fbbf24" font-family="monospace" font-size="10">
+      50–99%: caution flag
+    </text>
+    <text x="14" y="204" fill="#34d399" font-family="monospace" font-size="10">
+      &lt; 50%: +50 quality pts
+    </text>
+  </g>
+
+  <!-- Pipeline Flow Arrows into Outputs -->
+  <line
+    x1="561"
+    y1="374"
+    x2="561"
+    y2="410"
+    stroke="#eab308"
+    stroke-width="1.8"
+    marker-end="url(#arrowGold)"
+  />
+  <line
+    x1="791"
+    y1="374"
+    x2="791"
+    y2="410"
+    stroke="#38bdf8"
+    stroke-width="1.8"
+    marker-end="url(#arrowBlue)"
+  />
+  <line
+    x1="1023"
+    y1="374"
+    x2="1023"
+    y2="410"
+    stroke="#eab308"
+    stroke-width="1.8"
+    marker-end="url(#arrowGold)"
+  />
+
+  <!-- Bottom Integration Strip: oRPC Endpoint + Backtest Analytics + Portal UI -->
+  <g transform="translate(454, 416)">
+    <!-- Left output: POST /stress-audit/run -->
+    <rect
+      x="0"
+      y="0"
+      width="328"
+      height="168"
+      rx="10"
+      fill="#0d121d"
+      stroke="#eab308"
+      stroke-width="1.2"
+    />
+    <text
+      x="16"
+      y="26"
+      fill="#facc15"
+      font-family="monospace"
+      font-size="12"
+      font-weight="700"
+    >
+      POST /stress-audit/run
+    </text>
+    <text
+      x="16"
+      y="46"
+      fill="#94a3b8"
+      font-family="system-ui, sans-serif"
+      font-size="11"
+    >
+      instantRule · strategyDefinition · CostProfile
+    </text>
+
+    <!-- Mini Gauge / Scorecard Visual -->
+    <rect x="16" y="64" width="296" height="10" rx="5" fill="#1e293b" />
+    <rect x="16" y="64" width="148" height="10" rx="5" fill="#34d399" />
+    <rect x="166" y="64" width="74" height="10" rx="5" fill="#fbbf24" />
+    <rect x="242" y="64" width="70" height="10" rx="5" fill="#38bdf8" />
+    <text x="16" y="92" fill="#cbd5e1" font-family="monospace" font-size="10">
+      Cost/Delay Score: 50 + 25 + 25 = 0..100
+    </text>
+    <text x="16" y="112" fill="#cbd5e1" font-family="monospace" font-size="10">
+      DD/Conc Score: Calmar(50) + Top5(50)
+    </text>
+    <text x="16" y="134" fill="#6ee7b7" font-family="monospace" font-size="10">
+      100% unit &amp; handler test coverage
+    </text>
+    <text x="16" y="152" fill="#94a3b8" font-family="monospace" font-size="10">
+      researchOnly: true (zero order path)
+    </text>
+
+    <!-- Right output: Stored Backtest Analytics + Risk Panel -->
+    <rect
+      x="348"
+      y="0"
+      width="330"
+      height="168"
+      rx="10"
+      fill="#0d121d"
+      stroke="#34d399"
+      stroke-width="1.2"
+    />
+    <text
+      x="364"
+      y="26"
+      fill="#34d399"
+      font-family="monospace"
+      font-size="12"
+      font-weight="700"
+    >
+      Backtest Analytics &amp; Risk Panel
+    </text>
+    <rect
+      x="614"
+      y="12"
+      width="48"
+      height="18"
+      rx="9"
+      fill="#3f1d24"
+      stroke="#f87171"
+      stroke-width="1"
+    />
+    <text
+      x="638"
+      y="24"
+      text-anchor="middle"
+      fill="#fca5a5"
+      font-family="monospace"
+      font-size="9"
+      font-weight="700"
+    >
+      MOCK
+    </text>
+    <text
+      x="364"
+      y="46"
+      fill="#94a3b8"
+      font-family="system-ui, sans-serif"
+      font-size="11"
+    >
+      computeBacktestAnalytics() → Portal UI
+    </text>
+    <!-- Mini UI stat tiles mockup -->
+    <rect
+      x="364"
+      y="60"
+      width="94"
+      height="44"
+      rx="6"
+      fill="#151c2c"
+      stroke="#334155"
+    />
+    <text
+      x="372"
+      y="76"
+      fill="#94a3b8"
+      font-family="system-ui, sans-serif"
+      font-size="9"
+    >
+      Top-5 Share
+    </text>
+    <text
+      x="372"
+      y="94"
+      fill="#34d399"
+      font-family="monospace"
+      font-size="13"
+      font-weight="700"
+    >
+      34.2%
+    </text>
+
+    <rect
+      x="466"
+      y="60"
+      width="94"
+      height="44"
+      rx="6"
+      fill="#151c2c"
+      stroke="#334155"
+    />
+    <text
+      x="474"
+      y="76"
+      fill="#94a3b8"
+      font-family="system-ui, sans-serif"
+      font-size="9"
+    >
+      Net ex Top-5
+    </text>
+    <text
+      x="474"
+      y="94"
+      fill="#f8fafc"
+      font-family="monospace"
+      font-size="13"
+      font-weight="700"
+    >
+      +$12.1k
+    </text>
+
+    <rect
+      x="568"
+      y="60"
+      width="94"
+      height="44"
+      rx="6"
+      fill="#151c2c"
+      stroke="#334155"
+    />
+    <text
+      x="576"
+      y="76"
+      fill="#94a3b8"
+      font-family="system-ui, sans-serif"
+      font-size="9"
+    >
+      Top-5% Share
+    </text>
+    <text
+      x="576"
+      y="94"
+      fill="#facc15"
+      font-family="monospace"
+      font-size="13"
+      font-weight="700"
+    >
+      41.8%
+    </text>
+
+    <text x="364" y="128" fill="#cbd5e1" font-family="monospace" font-size="10">
+      Long / Short P&amp;L + asymmetry flag
+    </text>
+    <text x="364" y="148" fill="#94a3b8" font-family="monospace" font-size="10">
+      Auto-computed on every backtests.get
+    </text>
+  </g>
+</svg>

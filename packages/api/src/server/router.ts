@@ -88,6 +88,7 @@ import { marketNotesRouter } from "./market-notes.ts";
 import { marketRegimeRouter } from "./market-regime.ts";
 import { masterRulesRouter } from "./master-rules.ts";
 import { monkeyTestRouter } from "./monkey-test.ts";
+import { stressAuditRouter } from "./stress-audit.ts";
 import { nautilusArmRouter } from "./nautilus-arm.ts";
 import { observabilityRouter } from "./observability.ts";
 import { openbbRouter } from "./openbb.ts";
@@ -1807,6 +1808,7 @@ export const appRouter = api.router({
   marketRegime: marketRegimeRouter,
   masterRules: masterRulesRouter,
   monkeyTest: monkeyTestRouter,
+  stressAudit: stressAuditRouter,
   nautilusArm: nautilusArmRouter,
   observability: observabilityRouter,
   openbb: {

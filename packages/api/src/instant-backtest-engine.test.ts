@@ -1448,3 +1448,105 @@ describe("barsInPositionOf", () => {
     expect(barsInPositionOf([])).toBe(0);
   });
 });
+
+describe("runSignalBacktest entryDelayBars", () => {
+  const bars = columns([
+    [100, 101, 99, 100],
+    [102, 103, 101, 102],
+    [105, 106, 104, 105],
+    [108, 109, 107, 108],
+    [110, 112, 109, 111],
+    [114, 115, 113, 114],
+  ]);
+
+  it("shifts pulse and persistent entry fills by entryDelayBars while keeping exits un-delayed", () => {
+    const pulse = runSignalBacktest(bars, Int8Array.from([1, 0, 0, -1, 0, 0]), {
+      costBps: 0,
+      entryDelayBars: 1,
+      stopLossPct: 0,
+      takeProfitPct: 0,
+    });
+    // Signal at bar 0 fills at bar 2 open (105) instead of bar 1 open (102); exit signal at bar 3 still exits at bar 4 open (110).
+    expect(pulse.trades).toHaveLength(1);
+    expect(pulse.trades[0]).toMatchObject({
+      entryIndex: 2,
+      entryPrice: 105,
+      exitIndex: 4,
+      exitPrice: 110,
+      exitReason: "signal",
+    });
+
+    // Persistent signals (1, 1, 1, ...) do not re-reset the delay countdown.
+    const persistent = runSignalBacktest(
+      bars,
+      Int8Array.from([1, 1, 1, -1, 0, 0]),
+      {
+        costBps: 0,
+        entryDelayBars: 1,
+        stopLossPct: 0,
+        takeProfitPct: 0,
+      }
+    );
+    expect(persistent.trades).toHaveLength(1);
+    expect(persistent.trades[0]).toMatchObject({
+      entryIndex: 2,
+      entryPrice: 105,
+      exitIndex: 4,
+      exitPrice: 110,
+    });
+  });
+
+  it("cancels a pending delayed entry if an exit signal, exits mask, or session close fires before fill", () => {
+    const exitSignal = runSignalBacktest(
+      bars,
+      Int8Array.from([1, -1, 0, 0, 0, 0]),
+      {
+        costBps: 0,
+        entryDelayBars: 1,
+        stopLossPct: 0,
+        takeProfitPct: 0,
+      }
+    );
+    expect(exitSignal.trades).toHaveLength(0);
+
+    const exitMask = runSignalBacktest(
+      bars,
+      Int8Array.from([1, 0, 0, 0, 0, 0]),
+      {
+        costBps: 0,
+        entryDelayBars: 1,
+        exits: Uint8Array.from([0, 1, 0, 0, 0, 0]),
+        stopLossPct: 0,
+        takeProfitPct: 0,
+      }
+    );
+    expect(exitMask.trades).toHaveLength(0);
+
+    const sessionClose = runSignalBacktest(
+      bars,
+      Int8Array.from([1, 0, 0, 0, 0, 0]),
+      {
+        closeAt: Uint8Array.from([0, 1, 0, 0, 0, 0]),
+        costBps: 0,
+        entryDelayBars: 1,
+        stopLossPct: 0,
+        takeProfitPct: 0,
+      }
+    );
+    expect(sessionClose.trades).toHaveLength(0);
+  });
+
+  it("rejects negative, fractional, or out-of-range entryDelayBars", () => {
+    const signals = Int8Array.from([1, 0, 0, -1, 0, 0]);
+    for (const bad of [-1, 1.5, 21, Number.NaN]) {
+      expect(() =>
+        runSignalBacktest(bars, signals, {
+          costBps: 0,
+          entryDelayBars: bad,
+          stopLossPct: 0,
+          takeProfitPct: 0,
+        })
+      ).toThrow(InstantBacktestInputError);
+    }
+  });
+});

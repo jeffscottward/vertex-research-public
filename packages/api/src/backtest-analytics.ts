@@ -12,6 +12,8 @@ import {
   stdev,
   timeMs,
 } from "./quant-arrays.ts";
+import type { TradeConcentrationAudit } from "./contracts/stress-audit.ts";
+import { auditTradeConcentration } from "./quant-concentration.ts";
 import { normalCdfPrecise } from "./quant-distributions.ts";
 import {
   multipleTesting,
@@ -258,6 +260,8 @@ export type BacktestAnalytics = Readonly<{
   volatility: VolatilityClustering;
   // Pre-committed quit rules derived from MC p95/p99 and realized drawdowns. Advisory only.
   quitRules: PreCommittedQuitRules | null;
+  // Top-5 / top-5% trade profit concentration and long/short directional symmetry audit. Advisory only.
+  concentration: TradeConcentrationAudit | null;
 }>;
 
 // ---------------------------------------------------------------------------
@@ -1164,6 +1168,14 @@ export const computeBacktestAnalytics = (
     ? monteCarloSummary(mc.pnls, capital, random, seed, mc.source)
     : null;
   const quitRules = quitRulesFor(monteCarloResult, returns, drawdowns, trades);
+  const concentration = auditTradeConcentration(
+    input.trades.map((trade) => ({
+      entryT: trade.entry_t,
+      exitT: trade.exit_t,
+      pnl: trade.pnl,
+      side: trade.side,
+    }))
+  );
   return {
     method: {
       version: BACKTEST_ANALYTICS_VERSION,
@@ -1205,6 +1217,7 @@ export const computeBacktestAnalytics = (
     multipleTesting: ledgerTesting(input, series, returns),
     volatility: volatilityClustering(series, returns?.periodsPerYear ?? null),
     quitRules,
+    concentration,
     significance: {
       tTest: meanTTest(series),
       stationaryBootstrap:

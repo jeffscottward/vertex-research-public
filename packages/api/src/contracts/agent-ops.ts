@@ -1,6 +1,7 @@
 import { oc } from "@orpc/contract";
 import { z } from "zod";
 
+import { TradeConcentrationAuditSchema } from "./stress-audit.ts";
 // Workspace-scoped agent operations ledger and research paper library.
 // Any authenticated session reads and writes; rows carry no owner. No orders, intents or execution linkage.
 
@@ -806,6 +807,7 @@ export const BacktestAnalyticsSchema = z.object({
       .nullable(),
   }),
   quitRules: PreCommittedQuitRulesSchema.nullable(),
+  concentration: TradeConcentrationAuditSchema.nullable(),
 });
 
 // Server-derived replay of a rating series (agent-rating-placebo.ts). Research only: a rating evaluation
