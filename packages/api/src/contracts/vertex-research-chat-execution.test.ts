@@ -363,6 +363,41 @@ describe("native-evidence first-mate configuration", () => {
         reviewPins: [{ ...pin, collectionId: "foreign-collection" }],
       }).success
     ).toBe(false);
+    const { mode: _firstMateMode, ...expertBase } = participantConfig;
+    const expertConfig = {
+      ...expertBase,
+      format: "vertex-research-chat-expert-configuration-v1" as const,
+      participantId: "analyst-1",
+    };
+    expect(
+      VERTEX_RESEARCH_CHAT_EXECUTION_SCHEMAS.configuration.safeParse(
+        expertConfig
+      ).success
+    ).toBe(true);
+    expect(
+      VERTEX_RESEARCH_CHAT_EXECUTION_SCHEMAS.configuration.safeParse({
+        ...expertConfig,
+        participantId: "first-mate",
+      }).success
+    ).toBe(false);
+    expect(
+      VERTEX_RESEARCH_CHAT_EXECUTION_SCHEMAS.configuration.safeParse({
+        ...expertConfig,
+        provider: { ...plan.provider, maximumOutputTokens: 1000 },
+      }).success
+    ).toBe(false);
+    expect(
+      VERTEX_RESEARCH_CHAT_EXECUTION_SCHEMAS.configuration.safeParse({
+        ...expertConfig,
+        reviewPins: [pin, { ...pin }],
+      }).success
+    ).toBe(false);
+    expect(
+      VERTEX_RESEARCH_CHAT_EXECUTION_SCHEMAS.configuration.safeParse({
+        ...expertConfig,
+        reviewPins: [{ ...pin, collectionId: "foreign-collection" }],
+      }).success
+    ).toBe(false);
 
     const delivery = {
       accountAlias: "fixture",

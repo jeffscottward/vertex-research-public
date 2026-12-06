@@ -121,12 +121,6 @@
       "functions": 86.66,
       "statements": 92.42
     },
-    "apps/web/src/components/portal/strategy-library-model.ts": {
-      "lines": 100.0,
-      "branches": 97.36,
-      "functions": 100.0,
-      "statements": 99.18
-    },
     "apps/web/src/components/portal/strategy-library-workspace.tsx": {
       "lines": 90.05,
       "branches": 85.45,
@@ -144,12 +138,6 @@
       "branches": 82.14,
       "functions": 62.5,
       "statements": 76.31
-    },
-    "apps/web/src/components/research/read-resource.ts": {
-      "lines": 100.0,
-      "branches": 96.0,
-      "functions": 100.0,
-      "statements": 98.24
     },
     "apps/web/src/components/research/research-views.tsx": {
       "lines": 100.0,
@@ -169,29 +157,11 @@
       "functions": 0.0,
       "statements": 30.43
     },
-    "apps/web/src/features/charts/bar-analysis.ts": {
-      "lines": 100.0,
-      "branches": 89.23,
-      "functions": 100.0,
-      "statements": 97.02
-    },
-    "apps/web/src/features/charts/indicators.ts": {
-      "lines": 98.15,
-      "branches": 96.71,
-      "functions": 88.88,
-      "statements": 98.25
-    },
     "apps/web/src/features/charts/kline-adapter.ts": {
       "lines": 98.31,
       "branches": 97.26,
       "functions": 100.0,
       "statements": 97.75
-    },
-    "apps/web/src/features/charts/market-bars.ts": {
-      "lines": 100.0,
-      "branches": 98.48,
-      "functions": 100.0,
-      "statements": 100.0
     },
     "apps/web/src/features/charts/market-chart.tsx": {
       "lines": 50.0,
@@ -283,12 +253,6 @@
       "functions": 93.61,
       "statements": 97.53
     },
-    "apps/web/src/lib/email-preview-options.ts": {
-      "lines": 50.0,
-      "branches": 14.28,
-      "functions": 100.0,
-      "statements": 50.0
-    },
     "packages/api/src/backtest-analytics.ts": {
       "lines": 100.0,
       "branches": 93.65,
@@ -301,35 +265,17 @@
       "functions": 88.88,
       "statements": 97.36
     },
-    "packages/api/src/contracts/market-data.ts": {
-      "lines": 100.0,
-      "branches": 97.29,
-      "functions": 100.0,
-      "statements": 98.64
-    },
     "packages/api/src/contracts/strategy-library.ts": {
       "lines": 100.0,
       "branches": 50.0,
       "functions": 100.0,
       "statements": 98.27
     },
-    "packages/api/src/contracts/vertex-control.ts": {
-      "lines": 98.78,
-      "branches": 100.0,
-      "functions": 94.11,
-      "statements": 98.79
-    },
     "packages/api/src/contracts/vertex-model-use.test-support.ts": {
       "lines": 100.0,
       "branches": 50.0,
       "functions": 100.0,
       "statements": 100.0
-    },
-    "packages/api/src/contracts/vertex-native-facts.ts": {
-      "lines": 98.68,
-      "branches": 100.0,
-      "functions": 100.0,
-      "statements": 98.7
     },
     "packages/api/src/contracts/vertex-policy.test-support.ts": {
       "lines": 96.96,
@@ -348,12 +294,6 @@
       "branches": 95.08,
       "functions": 100.0,
       "statements": 94.02
-    },
-    "packages/api/src/contracts/vertex-research-chat-execution.ts": {
-      "lines": 98.03,
-      "branches": 100.0,
-      "functions": 92.85,
-      "statements": 98.11
     },
     "packages/api/src/contracts/vertex-research-chat-native-evidence.ts": {
       "lines": 84.37,
@@ -390,12 +330,6 @@
       "branches": 92.0,
       "functions": 100.0,
       "statements": 97.66
-    },
-    "packages/api/src/contracts/watchlist.ts": {
-      "lines": 100.0,
-      "branches": 96.55,
-      "functions": 100.0,
-      "statements": 98.33
     },
     "packages/api/src/optimization-analytics.ts": {
       "lines": 99.13,
@@ -481,12 +415,6 @@
       "functions": 100.0,
       "statements": 91.17
     },
-    "packages/api/src/server/present.ts": {
-      "lines": 75.0,
-      "branches": 75.0,
-      "functions": 100.0,
-      "statements": 75.0
-    },
     "packages/api/src/server/research-python.test-support.ts": {
       "lines": 100.0,
       "branches": 93.75,
@@ -546,12 +474,6 @@
       "branches": 0.0,
       "functions": 0.0,
       "statements": 7.14
-    },
-    "packages/api/src/server/vertex-notification-read-service.ts": {
-      "lines": 100.0,
-      "branches": 96.0,
-      "functions": 100.0,
-      "statements": 100.0
     },
     "packages/api/src/server/vertex-research-chat-conversation-runtime-suite.test-support.ts": {
       "lines": 96.15,
@@ -697,18 +619,6 @@
       "functions": 92.3,
       "statements": 87.5
     },
-    "packages/api/src/server/vertex-runtime-epoch-approval.ts": {
-      "lines": 99.17,
-      "branches": 98.87,
-      "functions": 100.0,
-      "statements": 99.18
-    },
-    "packages/api/src/server/vertex-runtime-epoch-bytes.ts": {
-      "lines": 98.41,
-      "branches": 100.0,
-      "functions": 100.0,
-      "statements": 98.5
-    },
     "packages/api/src/server/vertex-runtime-epoch-evidence.ts": {
       "lines": 77.72,
       "branches": 73.07,
@@ -835,18 +745,6 @@
       "functions": 100.0,
       "statements": 60.0
     },
-    "packages/api/src/server/watchlist.ts": {
-      "lines": 93.1,
-      "branches": 83.87,
-      "functions": 100.0,
-      "statements": 90.76
-    },
-    "packages/api/src/strategy-library.ts": {
-      "lines": 100.0,
-      "branches": 97.77,
-      "functions": 100.0,
-      "statements": 100.0
-    },
     "packages/auth/src/server.ts": {
       "lines": 98.86,
       "branches": 96.34,
@@ -900,12 +798,6 @@
       "branches": 86.27,
       "functions": 100.0,
       "statements": 91.15
-    },
-    "packages/db/src/server/assistant-records.ts": {
-      "lines": 98.63,
-      "branches": 96.25,
-      "functions": 100.0,
-      "statements": 96.38
     },
     "packages/db/src/server/backtest-results.ts": {
       "lines": 94.96,
@@ -1147,18 +1039,6 @@
       "functions": 42.97,
       "statements": 39.68
     },
-    "packages/email/src/server/notification.ts": {
-      "lines": 95.57,
-      "branches": 93.13,
-      "functions": 73.68,
-      "statements": 90.9
-    },
-    "packages/email/src/server/remote-preview.ts": {
-      "lines": 97.91,
-      "branches": 97.61,
-      "functions": 100.0,
-      "statements": 97.91
-    },
     "packages/notifications/src/server/dispatch/composition.ts": {
       "lines": 86.02,
       "branches": 78.0,
@@ -1171,53 +1051,17 @@
       "functions": 90.0,
       "statements": 73.33
     },
-    "packages/notifications/src/server/dispatch/validation.ts": {
-      "lines": 92.3,
-      "branches": 77.55,
-      "functions": 100.0,
-      "statements": 89.55
-    },
-    "packages/notifications/src/server/email.ts": {
-      "lines": 96.66,
-      "branches": 85.71,
-      "functions": 100.0,
-      "statements": 89.18
-    },
-    "packages/notifications/src/server/ntfy.ts": {
-      "lines": 96.42,
-      "branches": 93.42,
-      "functions": 77.77,
-      "statements": 89.23
-    },
-    "packages/notifications/src/server/safety.ts": {
-      "lines": 97.56,
-      "branches": 92.18,
-      "functions": 77.77,
-      "statements": 91.57
-    },
     "packages/notifications/src/server/service.ts": {
       "lines": 89.28,
       "branches": 84.34,
       "functions": 100.0,
       "statements": 85.49
     },
-    "packages/notifications/src/validation.ts": {
-      "lines": 100.0,
-      "branches": 98.68,
-      "functions": 100.0,
-      "statements": 100.0
-    },
     "packages/shared/src/vertex/index.ts": {
       "lines": 100.0,
-      "branches": 96.15,
+      "branches": 96.92,
       "functions": 100.0,
       "statements": 100.0
-    },
-    "packages/storage/src/chat-copies.ts": {
-      "lines": 100.0,
-      "branches": 97.43,
-      "functions": 100.0,
-      "statements": 98.33
     },
     "packages/storage/src/r2-chat-copies.ts": {
       "lines": 95.58,
@@ -1292,16 +1136,10 @@
       "statements": 91.6
     },
     "scripts/vertex-native-contracts/export-fixtures.ts": {
-      "lines": 13.33,
-      "branches": 0.0,
-      "functions": 0.0,
-      "statements": 13.33
-    },
-    "scripts/vertex-native-contracts/export-proof-fixtures.ts": {
-      "lines": 14.28,
-      "branches": 0.0,
-      "functions": 0.0,
-      "statements": 14.28
+      "lines": 26.66,
+      "branches": 50.0,
+      "functions": 50.0,
+      "statements": 26.66
     },
     "scripts/vertex-native-contracts/generate.ts": {
       "lines": 81.41,

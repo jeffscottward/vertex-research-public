@@ -685,5 +685,19 @@ describe("bounded exact display indicators", () => {
       { kind: "sma", period: 1 }
     );
     expect(synthResult.reason).toContain("Synthetic input.");
+    const realCandle = {
+      ...input.records[0]!,
+      source: {
+        ...input.records[0]!.source,
+        dataKind: "real" as const,
+        syntheticReason: null,
+      },
+    };
+    const realResult = calculateIndicator(
+      { ...viewOf([realCandle]), synthetic: false },
+      { kind: "sma", period: 1 }
+    );
+    expect(realResult.status).toBe("available");
+    expect(realResult.reason).not.toContain("Synthetic input.");
   });
 });
