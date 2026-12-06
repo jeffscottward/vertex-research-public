@@ -6,7 +6,7 @@
 - **Status:** Draft, revised after the EGM review of 2026-11-16 (all PROPOSE FIX findings applied)
 - **Date:** 2026-11-16
 - **Baseline:** commit `07b65042` of branch `vertex/rebuild-darkfactory-20260921`
-- **Card:** `quantvps-runtime-backup-retention`. It also does the remaining part of card `quantvps-web-backup-retention`: the rule for `.runtime-bak-<TS>/`. The rule for `.runtime-failed-*` stays open (see "Non-Goals").
+- **Card:** `quantvps-runtime-backup-retention`. It also does the remaining part of card `quantvps-web-backup-retention`: the rule for `.runtime-bak-<TS>/`. Follow-up card `quantvps-runtime-failed-retention` (2026-12-05, owner Discord message (private)) later extended `prune-runtime-backups.sh` to retain the newest 2 complete `.runtime-failed-<TS>/` trees with disjoint `.runtime-prune-failed-<TS>` staging and active symlink/process reference verification (see `infra/quantvps/README.md`).
 
 ---
 

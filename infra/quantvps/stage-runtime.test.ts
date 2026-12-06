@@ -283,6 +283,7 @@ describe("stage-runtime.sh", () => {
     expect(low.stdout).toContain("MiB free on QuantVPS");
     expect(low.stdout).toContain("owner decision");
     expect(low.stdout).toContain("prune-runtime-backups.sh --apply");
+    expect(low.stdout).toContain(".runtime-bak-* and .runtime-failed-*");
     // A refusal changes nothing on the target: the earlier stage is still there.
     expect(low.calls).toEqual(["checkout", "space"]);
     expect(

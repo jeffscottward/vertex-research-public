@@ -1,12 +1,14 @@
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import {
   accessSync,
   chmodSync,
+  closeSync,
   constants,
   existsSync,
   linkSync,
   mkdirSync,
   mkdtempSync,
+  openSync,
   readdirSync,
   readFileSync,
   rmSync,
@@ -63,6 +65,18 @@ const addBackup = (ts: string, n: number): void => {
   writeFileSync(join(b, "COMPLETE"), "");
 };
 
+/** A complete failed rollback tree: its units, PATHS, DONE and COMPLETE. */
+const addFailed = (ts: string, n: number): void => {
+  const f = join(root(), `.runtime-failed-${ts}`);
+  mkdirSync(join(f, "node_modules", "pkg"), { recursive: true });
+  writeFileSync(join(f, "node_modules", "pkg", "index.js"), `failed ${n}`);
+  writeFileSync(join(f, "package.json"), "{}");
+  writeFileSync(join(f, "RUNTIME_SHA"), `${sha(n)}\n`);
+  writeFileSync(join(f, "PATHS"), "RUNTIME_SHA\nnode_modules\npackage.json\n");
+  writeFileSync(join(f, "DONE"), "RUNTIME_SHA\nnode_modules\npackage.json\n");
+  writeFileSync(join(f, "COMPLETE"), "");
+};
+
 /** A sandbox checkout with a live runtime tree and `count` complete backups. */
 const sandbox = (count: number): void => {
   dir = mkdtempSync(join(tmpdir(), "prune-runtime-backups-"));
@@ -83,6 +97,10 @@ const backupStamps = (): string[] =>
   names()
     .filter((name) => name.startsWith(".runtime-bak-"))
     .map((name) => name.slice(".runtime-bak-".length));
+const failedStamps = (): string[] =>
+  names()
+    .filter((name) => name.startsWith(".runtime-failed-"))
+    .map((name) => name.slice(".runtime-failed-".length));
 const renamed = (): string[] =>
   names().filter((name) => name.startsWith(".runtime-prune-"));
 
@@ -123,6 +141,8 @@ const plan = (listing: string[], args: string[] = []): string[] => {
 };
 const backupLines = (count: number): string[] =>
   stamps(0, count).map((ts) => `N d C .runtime-bak-${ts}`);
+const failedLines = (count: number, from = 0): string[] =>
+  stamps(from, count).map((ts) => `N d C .runtime-failed-${ts}`);
 const of = (lines: string[], kind: string): string[] =>
   lines
     .filter((line) => line.startsWith(`${kind} `))
@@ -189,7 +209,7 @@ describe("rule (--plan)", { timeout: 30_000 }, () => {
     }
   });
 
-  it("never counts an UNDONE, empty or failed folder as a backup", () => {
+  it("never counts an UNDONE or empty folder as a backup and manages complete failed folders separately", () => {
     const lines = plan([
       ...backupLines(3),
       "N d U .runtime-bak-20261201T000000Z",
@@ -197,14 +217,91 @@ describe("rule (--plan)", { timeout: 30_000 }, () => {
       "N d C .runtime-failed-20261202T000000Z",
       "N d U .runtime-failed-20261203T000000Z",
     ]);
-    expect(of(lines, "keep")).toEqual(stamps(1, 2));
+    expect(of(lines, "keep")).toEqual([
+      ...stamps(1, 2),
+      "20261202T000000Z failed",
+    ]);
     expect(of(lines, "delete")).toEqual([stamp(0)]);
     expect(of(lines, "unmanaged").sort()).toEqual([
       ".runtime-bak-20261201T000000Z UNDONE: a refused swap, put back",
       ".runtime-bak-20261202T000000Z empty: its tree went back live in a rollback",
-      ".runtime-failed-20261202T000000Z failed tree of a rollback",
-      ".runtime-failed-20261203T000000Z failed tree of a rollback",
+      ".runtime-failed-20261203T000000Z UNDONE: a refused rollback, put back",
     ]);
+    expect(lines).toContain("over_bak 1");
+    expect(lines).toContain("over_failed 0");
+  });
+
+  it("retains the newest 2 complete .runtime-failed-* folders and orders them by timestamp", () => {
+    const preview = plan([...failedLines(5)].reverse());
+    expect(of(preview, "delete")).toEqual(
+      stamps(0, 3).map((ts) => `${ts} failed`)
+    );
+    expect(of(preview, "keep")).toEqual(
+      stamps(3, 2).map((ts) => `${ts} failed`)
+    );
+    expect(preview).toContain("over 3");
+    expect(preview).toContain("over_bak 0");
+    expect(preview).toContain("over_failed 3");
+    expect(preview.at(-1)).toBe("plan-ok");
+
+    const apply = plan(failedLines(5), ["--apply"]);
+    expect(of(apply, "delete")).toEqual([`${stamp(0)} failed`]);
+    expect(of(apply, "keep")).toEqual(stamps(1, 4).map((ts) => `${ts} failed`));
+  });
+
+  it("shares the apply limit with bak priority over failed and counts failed leftovers", () => {
+    const both = plan([...backupLines(3), ...failedLines(4, 10)], ["--apply"]);
+    expect(of(both, "delete")).toEqual([stamp(0)]);
+    expect(of(both, "keep")).toEqual([
+      ...stamps(1, 2),
+      ...stamps(10, 4).map((ts) => `${ts} failed`),
+    ]);
+    expect(both).toContain("over 3");
+    expect(both).toContain("over_bak 1");
+    expect(both).toContain("over_failed 2");
+
+    const waitingFailed = plan(
+      [...failedLines(4), "N d - .runtime-prune-failed-20261001T000000Z"],
+      ["--apply"]
+    );
+    expect(of(waitingFailed, "delete")).toEqual([]);
+    expect(waitingFailed).toContain("waiting 1");
+    expect(of(waitingFailed, "leftover")).toEqual([
+      ".runtime-prune-failed-20261001T000000Z",
+    ]);
+  });
+
+  it("keeps bak and failed staging namespaces disjoint and skips active/in-use folders", () => {
+    const lines = plan(
+      [
+        ...backupLines(3),
+        ...failedLines(4),
+        `N f - .runtime-prune-failed-${stamp(0)}`,
+        `N d A .runtime-failed-${stamp(10)}`,
+        `N d A .runtime-bak-${stamp(11)}`,
+        "N l C .runtime-failed-20261201T000000Z",
+        "N f - .runtime-failed-20261202T000000Z",
+        "N d C .runtime-failed-badname",
+        "N d X .runtime-failed-20261204T000000Z",
+        "N d - .runtime-prune-failed-badname",
+        "N d A .runtime-prune-failed-20261205T000000Z",
+      ],
+      []
+    );
+    expect(of(lines, "blocked")).toEqual([`${stamp(0)} failed`]);
+    expect(of(lines, "delete")).toEqual([stamp(0), `${stamp(1)} failed`]);
+    expect(of(lines, "skip").sort()).toEqual([
+      `.runtime-bak-${stamp(11)} in use: referenced by active symlink or running service`,
+      `.runtime-failed-${stamp(10)} in use: referenced by active symlink or running service`,
+      ".runtime-failed-20261201T000000Z not a directory",
+      ".runtime-failed-20261202T000000Z not a directory",
+      ".runtime-failed-20261204T000000Z both COMPLETE and UNDONE",
+      ".runtime-failed-badname name form",
+      `.runtime-prune-failed-${stamp(0)} not a directory`,
+      ".runtime-prune-failed-20261205T000000Z in use: referenced by active symlink or running service",
+      ".runtime-prune-failed-badname name form",
+    ]);
+    expect(lines).toContain("waiting 0");
   });
 
   it("skips symlinks, files, other name forms and folders with both markers", () => {
@@ -250,15 +347,15 @@ describe("preview", { timeout: 30_000 }, () => {
     const result = run();
     expect(result.status).toBe(0);
     expect(result.lines[0]).toBe(
-      `prune-runtime-backups: mode=preview folder=${root().replace(/^\/home\/[^/]+\//, "/home/*/")} live=fedcba000099 keep=2 limit=1`
+      `prune-runtime-backups: mode=preview folder=${root().replace(/^\/home\/[^/]+\//, "/home/*/")} live=fedcba000099 keep=2 keep_failed=2 limit=1`
     );
     expect(result.lines).toContain(`delete ${stamp(0)} ${sha(0)}`);
     expect(result.lines).toContain(`keep ${stamp(6)} ${sha(6)}`);
     expect(result.stdout).toContain(
-      "note: 5 complete backups are over the keep count; one --apply run deletes at most 1 (the oldest first)"
+      "note: 5 complete backups are over the keep count; one --apply run deletes at most 1 (bak first, then failed; oldest first)"
     );
     expect(result.stdout).toMatch(
-      /summary mode=preview backups_before=7 delete=5 over=5 leftover_folders=0 used_before_mib=\d+/
+      /summary mode=preview backups_before=7 delete=5 over=5 bak_over=5 failed_over=0 leftover_folders=0 used_before_mib=\d+/
     );
     expect(result.last).toBe("PREVIEW: nothing deleted");
     expect(names()).toEqual(before);
@@ -266,19 +363,23 @@ describe("preview", { timeout: 30_000 }, () => {
     expect(run(["--dry-run"]).last).toBe("PREVIEW: nothing deleted");
   });
 
-  it("marks a backup at the live commit and lists folders it does not manage", () => {
+  it("marks a backup at the live commit, manages complete failed folders, and lists unmanaged folders", () => {
     sandbox(3);
     writeFileSync(join(root(), "RUNTIME_SHA"), `${sha(2)}\n`);
-    mkdirSync(join(root(), ".runtime-failed-20261205T000000Z"));
+    addFailed("20261205T000000Z", 2);
+    mkdirSync(join(root(), ".runtime-failed-20261206T000000Z"));
     writeFileSync(
-      join(root(), ".runtime-failed-20261205T000000Z", "COMPLETE"),
+      join(root(), ".runtime-failed-20261206T000000Z", "UNDONE"),
       ""
     );
     mkdirSync(join(root(), ".runtime-next"));
     const result = run();
     expect(result.lines).toContain(`keep ${stamp(2)} ${sha(2)} = live`);
     expect(result.lines).toContain(
-      "not managed: .runtime-failed-20261205T000000Z (failed tree of a rollback; 0 MiB with the files it shares by hard link)"
+      `keep .runtime-failed-20261205T000000Z ${sha(2)} = live`
+    );
+    expect(result.lines).toContain(
+      "not managed: .runtime-failed-20261206T000000Z (UNDONE: a refused rollback, put back; 0 MiB with the files it shares by hard link)"
     );
     expect(result.stdout).not.toContain(".runtime-next");
   });
@@ -293,13 +394,13 @@ describe("--apply", { timeout: 30_000 }, () => {
     expect(result.lines).toContain(`  renamed ${stamp(0)} ${sha(0)}`);
     expect(deletedIn(result.lines)).toContain(`${stamp(0)}`);
     expect(result.stdout).toMatch(
-      /summary mode=apply backups_before=3 renamed=1 deleted=1 backups_after=2 over_after=0 leftover_folders=0 /
+      /summary mode=apply backups_before=3 renamed=1 deleted=1 backups_after=2 over_after=0 bak_over_after=0 failed_over_after=0 leftover_folders=0 /
     );
     expect(backupStamps()).toEqual(stamps(1, 2));
     expect(renamed()).toEqual([]);
     expect(log()).toMatch(
       new RegExp(
-        `^\\S+ delete ${stamp(0)} ${sha(0)}\\n\\S+ run renamed=1 keep=2 rc=0\\n$`
+        `^\\S+ delete ${stamp(0)} ${sha(0)} bak\\n\\S+ run renamed=1 keep=2 keep_failed=2 rc=0\\n$`
       )
     );
   });
@@ -405,7 +506,7 @@ describe("--apply", { timeout: 30_000 }, () => {
       `not managed: .runtime-bak-${stamp(5)} (empty: its tree went back live in a rollback)`
     );
     expect(result.lines).toContain(
-      `not managed: .runtime-failed-${stamp(6)} (failed tree of a rollback; 0 MiB with the files it shares by hard link)`
+      `keep .runtime-failed-${stamp(6)} 0123456789ab`
     );
     expect(deletedIn(result.lines)).toContain(`${stamp(0)}`);
     expect(backupStamps()).toEqual([...stamps(1, 2), stamp(5)]);
@@ -541,6 +642,267 @@ describe("--apply", { timeout: 30_000 }, () => {
     expect(renamed()).toEqual([]);
     expect(backupStamps()).toEqual(stamps(1, 3));
   });
+
+  it("handles an empty checkout (no backups and no failed dirs) cleanly without taking a lock", () => {
+    sandbox(0);
+    const preview = run();
+    expect(preview.status).toBe(0);
+    expect(preview.stdout).toMatch(
+      /summary mode=preview backups_before=0 delete=0 over=0 bak_over=0 failed_over=0 leftover_folders=0 /
+    );
+    expect(preview.last).toBe("PREVIEW: nothing deleted");
+
+    const applied = run(["--apply"]);
+    expect(applied.status).toBe(0);
+    expect(applied.last).toBe("PRUNED: 0 backup(s)");
+    expect(existsSync(join(dir, "lock"))).toBe(false);
+  });
+
+  it("retains the newest 2 .runtime-failed-* folders and prunes older ones one per run", () => {
+    sandbox(0);
+    for (let n = 0; n < 4; n += 1) {
+      addFailed(stamp(n), n);
+    }
+    const preview = run();
+    expect(preview.status).toBe(0);
+    expect(preview.lines).toContain(
+      `delete .runtime-failed-${stamp(0)} ${sha(0)}`
+    );
+    expect(preview.lines).toContain(
+      `delete .runtime-failed-${stamp(1)} ${sha(1)}`
+    );
+    expect(preview.lines).toContain(
+      `keep .runtime-failed-${stamp(2)} ${sha(2)}`
+    );
+    expect(preview.lines).toContain(
+      `keep .runtime-failed-${stamp(3)} ${sha(3)}`
+    );
+    expect(preview.stdout).toMatch(
+      /summary mode=preview backups_before=4 delete=2 over=2 bak_over=0 failed_over=2 leftover_folders=0 /
+    );
+
+    const first = run(["--apply"]);
+    expect(first.status).toBe(0);
+    expect(first.lines).toContain(`  renamed ${stamp(0)} ${sha(0)} failed`);
+    expect(deletedIn(first.lines)).toContain(`.runtime-failed-${stamp(0)}`);
+    expect(first.last).toBe(
+      "PRUNED: 1 backup(s); more remain (1 over the keep count, 0 renamed folder(s) wait); the next run continues"
+    );
+    expect(failedStamps()).toEqual(stamps(1, 3));
+    expect(log()).toMatch(
+      new RegExp(
+        `^\\S+ delete ${stamp(0)} ${sha(0)} failed\\n\\S+ run renamed=1 keep=2 keep_failed=2 rc=0\\n$`
+      )
+    );
+
+    const second = run(["--apply"]);
+    expect(second.status).toBe(0);
+    expect(deletedIn(second.lines)).toContain(`.runtime-failed-${stamp(1)}`);
+    expect(second.last).toBe("PRUNED: 1 backup(s)");
+    expect(failedStamps()).toEqual(stamps(2, 2));
+
+    const idle = run(["--apply"]);
+    expect(idle.status).toBe(0);
+    expect(idle.last).toBe("PRUNED: 0 backup(s)");
+    expect(failedStamps()).toEqual(stamps(2, 2));
+  });
+
+  it("prunes bak before failed and handles identical timestamps without staging collision", () => {
+    sandbox(3);
+    for (let n = 0; n < 3; n += 1) {
+      addFailed(stamp(n), 100 + n);
+    }
+    const first = run(["--apply"]);
+    expect(first.status).toBe(0);
+    expect(deletedIn(first.lines)).toEqual([stamp(0)]);
+    expect(backupStamps()).toEqual(stamps(1, 2));
+    expect(failedStamps()).toEqual(stamps(0, 3));
+
+    const second = run(["--apply"]);
+    expect(second.status).toBe(0);
+    expect(deletedIn(second.lines)).toEqual([`.runtime-failed-${stamp(0)}`]);
+    expect(backupStamps()).toEqual(stamps(1, 2));
+    expect(failedStamps()).toEqual(stamps(1, 2));
+  });
+
+  it("deletes leftover .runtime-prune-failed-* folders first and counts them toward the limit", () => {
+    sandbox(0);
+    for (let n = 0; n < 3; n += 1) {
+      addFailed(stamp(n), n);
+    }
+    mkdirSync(
+      join(root(), ".runtime-prune-failed-20261001T000000Z", "node_modules"),
+      { recursive: true }
+    );
+    const first = run(["--apply"]);
+    expect(first.status).toBe(0);
+    expect(deletedIn(first.lines)).toEqual([
+      ".runtime-failed-20261001T000000Z",
+    ]);
+    expect(renamed()).toEqual([]);
+    expect(failedStamps()).toEqual(stamps(0, 3));
+
+    const second = run(["--apply"]);
+    expect(second.status).toBe(0);
+    expect(deletedIn(second.lines)).toEqual([`.runtime-failed-${stamp(0)}`]);
+    expect(failedStamps()).toEqual(stamps(1, 2));
+  });
+
+  it("never deletes a .runtime-failed-* directory referenced by ./current, ../current, or a checkout symlink", () => {
+    sandbox(0);
+    for (let n = 0; n < 4; n += 1) {
+      addFailed(stamp(n), n);
+    }
+    symlinkSync(`.runtime-failed-${stamp(0)}`, join(root(), "current"));
+    symlinkSync(
+      join("checkout", `.runtime-failed-${stamp(1)}`),
+      join(dir, "current")
+    );
+    const preview = run();
+    expect(preview.status).toBe(0);
+    expect(preview.lines).toContain(
+      `skip .runtime-failed-${stamp(0)} (in use: referenced by active symlink or running service)`
+    );
+    expect(preview.lines).toContain(
+      `skip .runtime-failed-${stamp(1)} (in use: referenced by active symlink or running service)`
+    );
+
+    const applied = run(["--apply"]);
+    expect(applied.status).toBe(0);
+    expect(applied.last).toBe("PRUNED: 0 backup(s)");
+    expect(failedStamps()).toEqual(stamps(0, 4));
+    expect(existsSync(join(root(), "current"))).toBe(true);
+    expect(existsSync(join(dir, "current"))).toBe(true);
+  });
+
+  it("never deletes a .runtime-failed-* directory referenced by a running process cwd, open fd, mmap, embedded cmdline, or systemd unit", async () => {
+    sandbox(0);
+    for (let n = 0; n < 6; n += 1) {
+      addFailed(stamp(n), n);
+    }
+    const cwdDir = join(root(), `.runtime-failed-${stamp(0)}`);
+    const fdFile = join(root(), `.runtime-failed-${stamp(1)}`, "package.json");
+    const cmdArg = `file://${join(root(), `.runtime-failed-${stamp(2)}`, "infra", "quantvps", "run-preview.mjs")}`;
+    const mapFile = join(root(), `.runtime-failed-${stamp(3)}`, "mapped.bin");
+    writeFileSync(mapFile, "x".repeat(4096));
+
+    const cwdProc = spawn("sleep", ["30"], { cwd: cwdDir, stdio: "ignore" });
+    // Pass the open descriptor directly via stdio so fdFile never appears in cmdline.
+    const rawFd = openSync(fdFile, "r");
+    const fdProc = spawn("sleep", ["30"], {
+      stdio: ["ignore", "ignore", "ignore", rawFd],
+    });
+    closeSync(rawFd);
+    const cmdProc = spawn(
+      process.execPath,
+      ["-e", "setTimeout(() => {}, 30000)", "--", `--import=${cmdArg}`],
+      { stdio: "ignore" }
+    );
+    // Map the file and close the fd so ONLY /proc/<pid>/maps references stamp(3).
+    const mapProc = spawn(
+      "python3",
+      [
+        "-c",
+        "import mmap, os, time; fd = os.open(os.environ['MAP_FILE'], os.O_RDONLY); m = mmap.mmap(fd, 0, access=mmap.ACCESS_READ); os.close(fd); print('ready', flush=True); time.sleep(30)",
+      ],
+      {
+        env: { ...process.env, MAP_FILE: mapFile },
+        stdio: ["ignore", "pipe", "ignore"],
+      }
+    );
+    await new Promise<void>((resolve, reject) => {
+      let buf = "";
+      mapProc.stdout.on("data", (chunk: Buffer) => {
+        buf += chunk.toString("utf8");
+        if (buf.includes("ready")) {
+          resolve();
+        }
+      });
+      mapProc.once("exit", (code) => {
+        if (!buf.includes("ready")) {
+          reject(new Error(`map helper exited early (${String(code)})`));
+        }
+      });
+    });
+
+    const stopAll = async () => {
+      const procs = [cwdProc, fdProc, cmdProc, mapProc];
+      await Promise.all(
+        procs.map(
+          (proc) =>
+            new Promise<void>((resolve) => {
+              if (proc.exitCode !== null || proc.signalCode !== null) {
+                resolve();
+                return;
+              }
+              proc.once("close", () => resolve());
+              proc.kill("SIGKILL");
+            })
+        )
+      );
+    };
+
+    try {
+      const applied = run(["--apply"]);
+      expect(applied.status).toBe(0);
+      for (const idx of [0, 1, 2, 3]) {
+        expect(applied.lines).toContain(
+          `skip .runtime-failed-${stamp(idx)} (in use: referenced by active symlink or running service)`
+        );
+      }
+      expect(applied.last).toBe("PRUNED: 0 backup(s)");
+      expect(failedStamps()).toEqual(stamps(0, 6));
+    } finally {
+      await stopAll();
+    }
+
+    // Verify systemd WorkingDirectory + quoted/relative ExecStart references via mock systemctl.
+    mkdirSync(join(dir, "sysbin"), { recursive: true });
+    const svcTarget = join(root(), `.runtime-failed-${stamp(0)}`);
+    const relTarget = `.runtime-failed-${stamp(1)}/infra/quantvps/run-preview.mjs`;
+    writeFileSync(
+      join(dir, "sysbin", "systemctl"),
+      `#!/usr/bin/env bash\necho "${svcTarget}"\necho '{ path=/usr/bin/node ; argv[]=/usr/bin/node "${relTarget}" ; }'\n`
+    );
+    chmodSync(join(dir, "sysbin", "systemctl"), 0o755);
+    const bySystemd = run(["--apply"], {
+      PATH: `${join(dir, "sysbin")}:${process.env["PATH"] ?? ""}`,
+    });
+    expect(bySystemd.status).toBe(0);
+    expect(bySystemd.lines).toContain(
+      `skip .runtime-failed-${stamp(0)} (in use: referenced by active symlink or running service)`
+    );
+    expect(bySystemd.lines).toContain(
+      `skip .runtime-failed-${stamp(1)} (in use: referenced by active symlink or running service)`
+    );
+    expect(deletedIn(bySystemd.lines)).toEqual([`.runtime-failed-${stamp(2)}`]);
+    expect(failedStamps()).toEqual([
+      stamp(0),
+      stamp(1),
+      stamp(3),
+      stamp(4),
+      stamp(5),
+    ]);
+  });
+
+  it("deletes a normal target cleanly even when an unrelated active .runtime-prune-failed-* coexists", () => {
+    sandbox(3);
+    const activePrune = join(root(), ".runtime-prune-failed-20261001T000000Z");
+    mkdirSync(join(activePrune, "node_modules"), { recursive: true });
+    symlinkSync(
+      ".runtime-prune-failed-20261001T000000Z",
+      join(root(), "current")
+    );
+    const result = run(["--apply"]);
+    expect(result.status).toBe(0);
+    expect(result.lines).toContain(
+      "skip .runtime-prune-failed-20261001T000000Z (in use: referenced by active symlink or running service)"
+    );
+    expect(deletedIn(result.lines)).toEqual([stamp(0)]);
+    expect(result.last).toBe("PRUNED: 1 backup(s)");
+    expect(backupStamps()).toEqual(stamps(1, 2));
+    expect(existsSync(activePrune)).toBe(true);
+  });
 });
 
 describe("remote call failures", { timeout: 30_000 }, () => {
@@ -551,12 +913,14 @@ cmd="$1"; name="\${cmd#: }"; name="\${name%%;*}"
 echo "$name" >>"$CALLS"
 [ "$name:$(grep -cx "$name" "$CALLS")" = "$FAIL" ] && exit 255
 [ "$name" = runtime-prune-rename ] && [ -n "$BEFORE_RENAME" ] && bash -c "$BEFORE_RENAME"
+[ "$name" = runtime-prune-delete ] && [ -n "$BEFORE_DELETE" ] && bash -c "$BEFORE_DELETE"
 exec bash -c "$cmd"
 `;
   const runWithFailure = (fail: string, env: Record<string, string> = {}) => {
     writeFileSync(join(dir, "runner.sh"), RUNNER);
     chmodSync(join(dir, "runner.sh"), 0o755);
     return run(["--apply"], {
+      BEFORE_DELETE: "",
       BEFORE_RENAME: "",
       CALLS: join(dir, "calls"),
       FAIL: fail,
@@ -585,6 +949,44 @@ exec bash -c "$cmd"
     expect(result.status).toBe(3);
     expect(result.last).toContain("NOT PRUNED: an unfinished runtime swap:");
     expect(backupStamps()).toEqual([...stamps(0, 4), stamp(9)]);
+  });
+
+  it("refuses to rename a .runtime-failed-* dir that becomes referenced by current between list and rename", () => {
+    sandbox(0);
+    for (let n = 0; n < 3; n += 1) {
+      addFailed(stamp(n), n);
+    }
+    const link = `ln -s ".runtime-failed-${stamp(0)}" "${root()}/current"`;
+    const result = runWithFailure("none", { BEFORE_RENAME: link });
+    expect(result.status).toBe(0);
+    expect(result.last).toBe("PRUNED: 0 backup(s)");
+    expect(failedStamps()).toEqual(stamps(0, 3));
+    expect(renamed()).toEqual([]);
+  });
+
+  it("refuses to delete a leftover .runtime-prune-failed-* dir that is referenced by current", () => {
+    sandbox(0);
+    const stale = join(root(), `.runtime-prune-failed-${stamp(0)}`);
+    mkdirSync(join(stale, "node_modules"), { recursive: true });
+    symlinkSync(`.runtime-prune-failed-${stamp(0)}`, join(root(), "current"));
+    const result = run(["--apply"]);
+    expect(result.status).toBe(0);
+    expect(result.lines).toContain(
+      `skip .runtime-prune-failed-${stamp(0)} (in use: referenced by active symlink or running service)`
+    );
+    expect(result.last).toBe("PRUNED: 0 backup(s)");
+    expect(existsSync(stale)).toBe(true);
+  });
+
+  it("refuses to delete in DELETE (exit 13 PARTIAL) if a leftover .runtime-prune-failed-* becomes active before rm", () => {
+    sandbox(0);
+    const stale = join(root(), `.runtime-prune-failed-${stamp(0)}`);
+    mkdirSync(join(stale, "node_modules"), { recursive: true });
+    const link = `ln -s ".runtime-prune-failed-${stamp(0)}" "${root()}/current"`;
+    const result = runWithFailure("none", { BEFORE_DELETE: link });
+    expect(result.status).toBe(13);
+    expect(result.last).toContain("PARTIAL: the delete step failed");
+    expect(existsSync(stale)).toBe(true);
   });
 
   it("stops with exit 3 and takes no lock when the first listing fails", () => {
