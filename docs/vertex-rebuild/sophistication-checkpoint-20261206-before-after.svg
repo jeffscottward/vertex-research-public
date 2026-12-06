@@ -1,184 +1,1053 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 780" width="1280" height="780">
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  viewBox="0 0 1280 780"
+  width="1280"
+  height="780"
+>
+  <title>
+    Vertex Research — Canonical Sophistication Checkpoint (Before vs Target)
+  </title>
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#0b0f17"/>
-      <stop offset="100%" stop-color="#111827"/>
+      <stop offset="0%" stop-color="#0b0f17" />
+      <stop offset="100%" stop-color="#111827" />
     </linearGradient>
     <linearGradient id="redBar" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0%" stop-color="#dc2626"/>
-      <stop offset="100%" stop-color="#f87171"/>
+      <stop offset="0%" stop-color="#dc2626" />
+      <stop offset="100%" stop-color="#f87171" />
     </linearGradient>
     <linearGradient id="greenBar" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0%" stop-color="#059669"/>
-      <stop offset="100%" stop-color="#34d399"/>
+      <stop offset="0%" stop-color="#059669" />
+      <stop offset="100%" stop-color="#34d399" />
     </linearGradient>
     <linearGradient id="goldBar" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0%" stop-color="#d97706"/>
-      <stop offset="100%" stop-color="#fbbf24"/>
+      <stop offset="0%" stop-color="#d97706" />
+      <stop offset="100%" stop-color="#fbbf24" />
     </linearGradient>
-    <marker id="arrowGold" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-      <path d="M 0 1 L 10 5 L 0 9 z" fill="#f59e0b"/>
+    <marker
+      id="arrowGold"
+      viewBox="0 0 10 10"
+      refX="8"
+      refY="5"
+      markerWidth="7"
+      markerHeight="7"
+      orient="auto-start-reverse"
+    >
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#f59e0b" />
     </marker>
-    <marker id="arrowGreen" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-      <path d="M 0 1 L 10 5 L 0 9 z" fill="#34d399"/>
+    <marker
+      id="arrowGreen"
+      viewBox="0 0 10 10"
+      refX="8"
+      refY="5"
+      markerWidth="7"
+      markerHeight="7"
+      orient="auto-start-reverse"
+    >
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#34d399" />
     </marker>
   </defs>
 
   <!-- Canvas -->
-  <rect width="1280" height="780" fill="url(#bg)"/>
+  <rect width="1280" height="780" fill="url(#bg)" />
 
   <!-- Header -->
-  <rect x="32" y="24" width="1216" height="68" rx="12" fill="#141c2b" stroke="#263248" stroke-width="1.5"/>
-  <circle cx="66" cy="58" r="14" fill="#f59e0b" fill-opacity="0.18" stroke="#f59e0b" stroke-width="2"/>
-  <path d="M60 58 L65 63 L73 53" fill="none" stroke="#fbbf24" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
-  <text x="94" y="54" font-family="DejaVu Sans, sans-serif" font-size="22" font-weight="700" fill="#f8fafc">Vertex Research — Canonical Sophistication Checkpoint</text>
-  <text x="94" y="76" font-family="DejaVu Sans, sans-serif" font-size="13" fill="#94a3b8">Before vs Target Architecture · Graphify · Monolith Decomposition · Coverage Ratchet · README Tree · Zero Gate Widening</text>
-  <rect x="1064" y="42" width="164" height="32" rx="16" fill="#064e3b" stroke="#10b981" stroke-width="1"/>
-  <text x="1146" y="63" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-size="12" font-weight="700" fill="#6ee7b7">SAFE SCOPE ONLY</text>
+  <rect
+    x="32"
+    y="24"
+    width="1216"
+    height="68"
+    rx="12"
+    fill="#141c2b"
+    stroke="#263248"
+    stroke-width="1.5"
+  />
+  <circle
+    cx="66"
+    cy="58"
+    r="14"
+    fill="#f59e0b"
+    fill-opacity="0.18"
+    stroke="#f59e0b"
+    stroke-width="2"
+  />
+  <path
+    d="M60 58 L65 63 L73 53"
+    fill="none"
+    stroke="#fbbf24"
+    stroke-width="2.5"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <text
+    x="94"
+    y="54"
+    font-family="DejaVu Sans, sans-serif"
+    font-size="22"
+    font-weight="700"
+    fill="#f8fafc"
+  >
+    Vertex Research — Canonical Sophistication Checkpoint
+  </text>
+  <text
+    x="94"
+    y="76"
+    font-family="DejaVu Sans, sans-serif"
+    font-size="13"
+    fill="#94a3b8"
+  >
+    Before vs Target Architecture · Graphify · Monolith Decomposition · Coverage
+    Ratchet · README Tree · Zero Gate Widening
+  </text>
+  <rect
+    x="1064"
+    y="42"
+    width="164"
+    height="32"
+    rx="16"
+    fill="#064e3b"
+    stroke="#10b981"
+    stroke-width="1"
+  />
+  <text
+    x="1146"
+    y="63"
+    text-anchor="middle"
+    font-family="DejaVu Sans, sans-serif"
+    font-size="12"
+    font-weight="700"
+    fill="#6ee7b7"
+  >
+    SAFE SCOPE ONLY
+  </text>
 
   <!-- Section 1: Graphify Corpus Gauge (Top Left) -->
-  <rect x="32" y="112" width="596" height="218" rx="12" fill="#131a27" stroke="#243045" stroke-width="1.5"/>
-  <text x="54" y="142" font-family="DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#f1f5f9">1. Graphify Corpus Limit (128 MiB Cap)</text>
-  <text x="54" y="162" font-family="DejaVu Sans, sans-serif" font-size="12" fill="#94a3b8">94 Drizzle JSON snapshots (76.66 MiB) overflow MAX_SOURCE_TOTAL_BYTES</text>
+  <rect
+    x="32"
+    y="112"
+    width="596"
+    height="218"
+    rx="12"
+    fill="#131a27"
+    stroke="#243045"
+    stroke-width="1.5"
+  />
+  <text
+    x="54"
+    y="142"
+    font-family="DejaVu Sans, sans-serif"
+    font-size="16"
+    font-weight="700"
+    fill="#f1f5f9"
+  >
+    1. Graphify Corpus Limit (128 MiB Cap)
+  </text>
+  <text
+    x="54"
+    y="162"
+    font-family="DejaVu Sans, sans-serif"
+    font-size="12"
+    fill="#94a3b8"
+  >
+    94 Drizzle JSON snapshots (76.66 MiB) overflow MAX_SOURCE_TOTAL_BYTES
+  </text>
 
   <!-- Before Bar (scale: 170 MiB = 340px => 2px/MiB, track x=122..462, cap 128 MiB = x=378) -->
-  <text x="54" y="201" font-family="DejaVu Sans, sans-serif" font-size="12" font-weight="700" fill="#fca5a5">BEFORE</text>
-  <rect x="122" y="185" width="340" height="24" rx="5" fill="#1f2937"/>
-  <rect x="122" y="185" width="310" height="24" rx="5" fill="url(#redBar)"/>
-  <text x="132" y="202" font-family="DejaVu Sans, sans-serif" font-size="11.5" font-weight="700" fill="#0b0f17">154.88 MiB (6,061 files)</text>
-  <rect x="474" y="185" width="132" height="24" rx="12" fill="#450a0a" stroke="#ef4444" stroke-width="1"/>
-  <text x="540" y="201" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-size="11" font-weight="700" fill="#fca5a5">BUILD FAILS</text>
+  <text
+    x="54"
+    y="201"
+    font-family="DejaVu Sans, sans-serif"
+    font-size="12"
+    font-weight="700"
+    fill="#fca5a5"
+  >
+    BEFORE
+  </text>
+  <rect x="122" y="185" width="340" height="24" rx="5" fill="#1f2937" />
+  <rect x="122" y="185" width="310" height="24" rx="5" fill="url(#redBar)" />
+  <text
+    x="132"
+    y="202"
+    font-family="DejaVu Sans, sans-serif"
+    font-size="11.5"
+    font-weight="700"
+    fill="#0b0f17"
+  >
+    154.88 MiB (6,061 files)
+  </text>
+  <rect
+    x="474"
+    y="185"
+    width="132"
+    height="24"
+    rx="12"
+    fill="#450a0a"
+    stroke="#ef4444"
+    stroke-width="1"
+  />
+  <text
+    x="540"
+    y="201"
+    text-anchor="middle"
+    font-family="DejaVu Sans, sans-serif"
+    font-size="11"
+    font-weight="700"
+    fill="#fca5a5"
+  >
+    BUILD FAILS
+  </text>
 
   <!-- Cap dashed line at 128 MiB = 122 + 256 = 378 -->
-  <line x1="378" y1="176" x2="378" y2="266" stroke="#fbbf24" stroke-width="2" stroke-dasharray="5,4"/>
-  <text x="378" y="284" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-size="11" font-weight="700" fill="#fbbf24">128 MiB Cap</text>
+  <line
+    x1="378"
+    y1="176"
+    x2="378"
+    y2="266"
+    stroke="#fbbf24"
+    stroke-width="2"
+    stroke-dasharray="5,4"
+  />
+  <text
+    x="378"
+    y="284"
+    text-anchor="middle"
+    font-family="DejaVu Sans, sans-serif"
+    font-size="11"
+    font-weight="700"
+    fill="#fbbf24"
+  >
+    128 MiB Cap
+  </text>
 
   <!-- Target Bar (78.21 MiB = 156px) -->
-  <text x="54" y="246" font-family="DejaVu Sans, sans-serif" font-size="12" font-weight="700" fill="#6ee7b7">TARGET</text>
-  <rect x="122" y="230" width="340" height="24" rx="5" fill="#1f2937"/>
-  <rect x="122" y="230" width="156" height="24" rx="5" fill="url(#greenBar)"/>
-  <text x="132" y="247" font-family="DejaVu Sans, sans-serif" font-size="11.5" font-weight="700" fill="#0b0f17">78.21 MiB</text>
-  <rect x="474" y="230" width="132" height="24" rx="12" fill="#064e3b" stroke="#10b981" stroke-width="1"/>
-  <text x="540" y="246" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-size="11" font-weight="700" fill="#6ee7b7">VERIFY GREEN</text>
+  <text
+    x="54"
+    y="246"
+    font-family="DejaVu Sans, sans-serif"
+    font-size="12"
+    font-weight="700"
+    fill="#6ee7b7"
+  >
+    TARGET
+  </text>
+  <rect x="122" y="230" width="340" height="24" rx="5" fill="#1f2937" />
+  <rect x="122" y="230" width="156" height="24" rx="5" fill="url(#greenBar)" />
+  <text
+    x="132"
+    y="247"
+    font-family="DejaVu Sans, sans-serif"
+    font-size="11.5"
+    font-weight="700"
+    fill="#0b0f17"
+  >
+    78.21 MiB
+  </text>
+  <rect
+    x="474"
+    y="230"
+    width="132"
+    height="24"
+    rx="12"
+    fill="#064e3b"
+    stroke="#10b981"
+    stroke-width="1"
+  />
+  <text
+    x="540"
+    y="246"
+    text-anchor="middle"
+    font-family="DejaVu Sans, sans-serif"
+    font-size="11"
+    font-weight="700"
+    fill="#6ee7b7"
+  >
+    VERIFY GREEN
+  </text>
 
-  <text x="54" y="312" font-family="DejaVu Sans, sans-serif" font-size="11" fill="#cbd5e1">Fix: exclude packages/db/migrations/meta/** (keep all 112 authored *.sql migrations)</text>
+  <text
+    x="54"
+    y="312"
+    font-family="DejaVu Sans, sans-serif"
+    font-size="11"
+    fill="#cbd5e1"
+  >
+    Fix: exclude packages/db/migrations/meta/** (keep all 112 authored *.sql
+    migrations)
+  </text>
 
   <!-- Section 2: Coverage Ratchet (Top Right) -->
-  <rect x="652" y="112" width="596" height="218" rx="12" fill="#131a27" stroke="#243045" stroke-width="1.5"/>
-  <text x="674" y="142" font-family="DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#f1f5f9">2. Coverage Baseline Ratchet (Zero Weakened Gates)</text>
-  <text x="674" y="162" font-family="DejaVu Sans, sans-serif" font-size="12" fill="#94a3b8">Graduate full packages + safe pure-TS files to 100% via real unit/contract tests</text>
+  <rect
+    x="652"
+    y="112"
+    width="596"
+    height="218"
+    rx="12"
+    fill="#131a27"
+    stroke="#243045"
+    stroke-width="1.5"
+  />
+  <text
+    x="674"
+    y="142"
+    font-family="DejaVu Sans, sans-serif"
+    font-size="16"
+    font-weight="700"
+    fill="#f1f5f9"
+  >
+    2. Coverage Baseline Ratchet (Zero Weakened Gates)
+  </text>
+  <text
+    x="674"
+    y="162"
+    font-family="DejaVu Sans, sans-serif"
+    font-size="12"
+    fill="#94a3b8"
+  >
+    Graduate full packages + safe pure-TS files to 100% via real unit/contract
+    tests
+  </text>
 
   <!-- Package progress bars (bars x=840..1080 = 240px, labels right of x=1092..1232) -->
-  <text x="674" y="195" font-family="DejaVu Sans, sans-serif" font-size="12" fill="#cbd5e1">packages/shared</text>
-  <rect x="840" y="182" width="240" height="16" rx="4" fill="#1f2937"/>
-  <rect x="840" y="182" width="240" height="16" rx="4" fill="url(#greenBar)"/>
-  <text x="1094" y="195" font-family="DejaVu Sans, sans-serif" font-size="12" font-weight="700" fill="#6ee7b7">1 → 0 (100%)</text>
+  <text
+    x="674"
+    y="195"
+    font-family="DejaVu Sans, sans-serif"
+    font-size="12"
+    fill="#cbd5e1"
+  >
+    packages/shared
+  </text>
+  <rect x="840" y="182" width="240" height="16" rx="4" fill="#1f2937" />
+  <rect x="840" y="182" width="240" height="16" rx="4" fill="url(#greenBar)" />
+  <text
+    x="1094"
+    y="195"
+    font-family="DejaVu Sans, sans-serif"
+    font-size="12"
+    font-weight="700"
+    fill="#6ee7b7"
+  >
+    1 → 0 (100%)
+  </text>
 
-  <text x="674" y="220" font-family="DejaVu Sans, sans-serif" font-size="12" fill="#cbd5e1">packages/email</text>
-  <rect x="840" y="207" width="240" height="16" rx="4" fill="#1f2937"/>
-  <rect x="840" y="207" width="240" height="16" rx="4" fill="url(#greenBar)"/>
-  <text x="1094" y="220" font-family="DejaVu Sans, sans-serif" font-size="12" font-weight="700" fill="#6ee7b7">2 → 0 (100%)</text>
+  <text
+    x="674"
+    y="220"
+    font-family="DejaVu Sans, sans-serif"
+    font-size="12"
+    fill="#cbd5e1"
+  >
+    packages/email
+  </text>
+  <rect x="840" y="207" width="240" height="16" rx="4" fill="#1f2937" />
+  <rect x="840" y="207" width="240" height="16" rx="4" fill="url(#greenBar)" />
+  <text
+    x="1094"
+    y="220"
+    font-family="DejaVu Sans, sans-serif"
+    font-size="12"
+    font-weight="700"
+    fill="#6ee7b7"
+  >
+    2 → 0 (100%)
+  </text>
 
-  <text x="674" y="245" font-family="DejaVu Sans, sans-serif" font-size="12" fill="#cbd5e1">packages/notifications</text>
-  <rect x="840" y="232" width="240" height="16" rx="4" fill="#1f2937"/>
-  <rect x="840" y="232" width="240" height="16" rx="4" fill="url(#greenBar)"/>
-  <text x="1094" y="245" font-family="DejaVu Sans, sans-serif" font-size="12" font-weight="700" fill="#6ee7b7">8 → 0 (100%)</text>
+  <text
+    x="674"
+    y="245"
+    font-family="DejaVu Sans, sans-serif"
+    font-size="12"
+    fill="#cbd5e1"
+  >
+    packages/notifications
+  </text>
+  <rect x="840" y="232" width="240" height="16" rx="4" fill="#1f2937" />
+  <rect x="840" y="232" width="240" height="16" rx="4" fill="url(#greenBar)" />
+  <text
+    x="1094"
+    y="245"
+    font-family="DejaVu Sans, sans-serif"
+    font-size="12"
+    font-weight="700"
+    fill="#6ee7b7"
+  >
+    8 → 0 (100%)
+  </text>
 
-  <text x="674" y="270" font-family="DejaVu Sans, sans-serif" font-size="12" fill="#cbd5e1">storage + api/web/db</text>
-  <rect x="840" y="257" width="240" height="16" rx="4" fill="#1f2937"/>
-  <rect x="840" y="257" width="192" height="16" rx="4" fill="url(#goldBar)"/>
-  <text x="1094" y="270" font-family="DejaVu Sans, sans-serif" font-size="12" font-weight="700" fill="#fbbf24">+13–20 files → 100%</text>
+  <text
+    x="674"
+    y="270"
+    font-family="DejaVu Sans, sans-serif"
+    font-size="12"
+    fill="#cbd5e1"
+  >
+    storage + api/web/db
+  </text>
+  <rect x="840" y="257" width="240" height="16" rx="4" fill="#1f2937" />
+  <rect x="840" y="257" width="192" height="16" rx="4" fill="url(#goldBar)" />
+  <text
+    x="1094"
+    y="270"
+    font-family="DejaVu Sans, sans-serif"
+    font-size="12"
+    font-weight="700"
+    fill="#fbbf24"
+  >
+    +13–20 files → 100%
+  </text>
 
-  <text x="674" y="298" font-family="DejaVu Sans, sans-serif" font-size="11" fill="#94a3b8">Ratchet: 222 entries (all classifyPath safe; auth/deploy untouched) → &lt;= 198</text>
-  <text x="674" y="315" font-family="DejaVu Sans, sans-serif" font-size="11" fill="#94a3b8">Verified by verify:coverage + coverage:ratchet + COVERAGE_RATCHET_LIMIT</text>
+  <text
+    x="674"
+    y="298"
+    font-family="DejaVu Sans, sans-serif"
+    font-size="11"
+    fill="#94a3b8"
+  >
+    Ratchet: 222 entries (all classifyPath safe; auth/deploy untouched) → &lt;=
+    198
+  </text>
+  <text
+    x="674"
+    y="315"
+    font-family="DejaVu Sans, sans-serif"
+    font-size="11"
+    fill="#94a3b8"
+  >
+    Verified by verify:coverage + coverage:ratchet + COVERAGE_RATCHET_LIMIT
+  </text>
 
   <!-- Section 3: Monolith Decomposition Architecture Flow (Bottom Left) -->
-  <rect x="32" y="350" width="760" height="402" rx="12" fill="#131a27" stroke="#243045" stroke-width="1.5"/>
-  <text x="54" y="380" font-family="DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#f1f5f9">3. Monolith Decomposition (4 100%-Covered Core Files · 9,122 LOC)</text>
-  <text x="54" y="400" font-family="DejaVu Sans, sans-serif" font-size="12" fill="#94a3b8">Zero biome.jsonc widening · Zero import cycles · Public entrypoints intact · 100% coverage</text>
+  <rect
+    x="32"
+    y="350"
+    width="760"
+    height="402"
+    rx="12"
+    fill="#131a27"
+    stroke="#243045"
+    stroke-width="1.5"
+  />
+  <text
+    x="54"
+    y="380"
+    font-family="DejaVu Sans, sans-serif"
+    font-size="16"
+    font-weight="700"
+    fill="#f1f5f9"
+  >
+    3. Monolith Decomposition (4 100%-Covered Core Files · 9,122 LOC)
+  </text>
+  <text
+    x="54"
+    y="400"
+    font-family="DejaVu Sans, sans-serif"
+    font-size="12"
+    fill="#94a3b8"
+  >
+    Zero biome.jsonc widening · Zero import cycles · Public entrypoints intact ·
+    100% coverage
+  </text>
 
   <!-- Before Monoliths Column -->
-  <text x="166" y="432" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-size="12" font-weight="700" fill="#fca5a5">BEFORE: 4 Monolithic Files</text>
+  <text
+    x="166"
+    y="432"
+    text-anchor="middle"
+    font-family="DejaVu Sans, sans-serif"
+    font-size="12"
+    font-weight="700"
+    fill="#fca5a5"
+  >
+    BEFORE: 4 Monolithic Files
+  </text>
 
-  <rect x="54" y="446" width="224" height="56" rx="8" fill="#2a161c" stroke="#ef4444" stroke-width="1.2"/>
-  <text x="166" y="469" text-anchor="middle" font-family="DejaVu Sans Mono, monospace" font-size="11" fill="#fecaca">api/src/system-status.ts</text>
-  <text x="166" y="489" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-size="10.5" fill="#f87171">1,966 lines · 65 private fns</text>
+  <rect
+    x="54"
+    y="446"
+    width="224"
+    height="56"
+    rx="8"
+    fill="#2a161c"
+    stroke="#ef4444"
+    stroke-width="1.2"
+  />
+  <text
+    x="166"
+    y="469"
+    text-anchor="middle"
+    font-family="DejaVu Sans Mono, monospace"
+    font-size="11"
+    fill="#fecaca"
+  >
+    api/src/system-status.ts
+  </text>
+  <text
+    x="166"
+    y="489"
+    text-anchor="middle"
+    font-family="DejaVu Sans, sans-serif"
+    font-size="10.5"
+    fill="#f87171"
+  >
+    1,966 lines · 65 private fns
+  </text>
 
-  <rect x="54" y="518" width="224" height="56" rx="8" fill="#2a161c" stroke="#ef4444" stroke-width="1.2"/>
-  <text x="166" y="541" text-anchor="middle" font-family="DejaVu Sans Mono, monospace" font-size="10.5" fill="#fecaca">api/src/strategy-dsl-compile.ts</text>
-  <text x="166" y="561" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-size="10.5" fill="#f87171">2,284 lines · 32 exports · 75 priv</text>
+  <rect
+    x="54"
+    y="518"
+    width="224"
+    height="56"
+    rx="8"
+    fill="#2a161c"
+    stroke="#ef4444"
+    stroke-width="1.2"
+  />
+  <text
+    x="166"
+    y="541"
+    text-anchor="middle"
+    font-family="DejaVu Sans Mono, monospace"
+    font-size="10.5"
+    fill="#fecaca"
+  >
+    api/src/strategy-dsl-compile.ts
+  </text>
+  <text
+    x="166"
+    y="561"
+    text-anchor="middle"
+    font-family="DejaVu Sans, sans-serif"
+    font-size="10.5"
+    fill="#f87171"
+  >
+    2,284 lines · 32 exports · 75 priv
+  </text>
 
-  <rect x="54" y="590" width="224" height="56" rx="8" fill="#2a161c" stroke="#ef4444" stroke-width="1.2"/>
-  <text x="166" y="613" text-anchor="middle" font-family="DejaVu Sans Mono, monospace" font-size="11" fill="#fecaca">db/src/server/flow.ts</text>
-  <text x="166" y="633" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-size="10.5" fill="#f87171">1,864 lines · 2 exports</text>
+  <rect
+    x="54"
+    y="590"
+    width="224"
+    height="56"
+    rx="8"
+    fill="#2a161c"
+    stroke="#ef4444"
+    stroke-width="1.2"
+  />
+  <text
+    x="166"
+    y="613"
+    text-anchor="middle"
+    font-family="DejaVu Sans Mono, monospace"
+    font-size="11"
+    fill="#fecaca"
+  >
+    db/src/server/flow.ts
+  </text>
+  <text
+    x="166"
+    y="633"
+    text-anchor="middle"
+    font-family="DejaVu Sans, sans-serif"
+    font-size="10.5"
+    fill="#f87171"
+  >
+    1,864 lines · 2 exports
+  </text>
 
-  <rect x="54" y="662" width="224" height="56" rx="8" fill="#2a161c" stroke="#ef4444" stroke-width="1.2"/>
-  <text x="166" y="685" text-anchor="middle" font-family="DejaVu Sans Mono, monospace" font-size="10" fill="#fecaca">jobs/src/server/workflow-repository.ts</text>
-  <text x="166" y="705" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-size="10.5" fill="#f87171">3,008 lines · 51 private fns</text>
+  <rect
+    x="54"
+    y="662"
+    width="224"
+    height="56"
+    rx="8"
+    fill="#2a161c"
+    stroke="#ef4444"
+    stroke-width="1.2"
+  />
+  <text
+    x="166"
+    y="685"
+    text-anchor="middle"
+    font-family="DejaVu Sans Mono, monospace"
+    font-size="10"
+    fill="#fecaca"
+  >
+    jobs/src/server/workflow-repository.ts
+  </text>
+  <text
+    x="166"
+    y="705"
+    text-anchor="middle"
+    font-family="DejaVu Sans, sans-serif"
+    font-size="10.5"
+    fill="#f87171"
+  >
+    3,008 lines · 51 private fns
+  </text>
 
   <!-- Arrows -->
-  <line x1="284" y1="474" x2="338" y2="474" stroke="#f59e0b" stroke-width="2" marker-end="url(#arrowGold)"/>
-  <line x1="284" y1="546" x2="338" y2="546" stroke="#f59e0b" stroke-width="2" marker-end="url(#arrowGold)"/>
-  <line x1="284" y1="618" x2="338" y2="618" stroke="#f59e0b" stroke-width="2" marker-end="url(#arrowGold)"/>
-  <line x1="284" y1="690" x2="338" y2="690" stroke="#f59e0b" stroke-width="2" marker-end="url(#arrowGold)"/>
+  <line
+    x1="284"
+    y1="474"
+    x2="338"
+    y2="474"
+    stroke="#f59e0b"
+    stroke-width="2"
+    marker-end="url(#arrowGold)"
+  />
+  <line
+    x1="284"
+    y1="546"
+    x2="338"
+    y2="546"
+    stroke="#f59e0b"
+    stroke-width="2"
+    marker-end="url(#arrowGold)"
+  />
+  <line
+    x1="284"
+    y1="618"
+    x2="338"
+    y2="618"
+    stroke="#f59e0b"
+    stroke-width="2"
+    marker-end="url(#arrowGold)"
+  />
+  <line
+    x1="284"
+    y1="690"
+    x2="338"
+    y2="690"
+    stroke="#f59e0b"
+    stroke-width="2"
+    marker-end="url(#arrowGold)"
+  />
 
   <!-- After Modular Sub-packages Column -->
-  <text x="560" y="432" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-size="12" font-weight="700" fill="#6ee7b7">AFTER: Entrypoint Orchestrator + Focused Sub-Modules</text>
+  <text
+    x="560"
+    y="432"
+    text-anchor="middle"
+    font-family="DejaVu Sans, sans-serif"
+    font-size="12"
+    font-weight="700"
+    fill="#6ee7b7"
+  >
+    AFTER: Entrypoint Orchestrator + Focused Sub-Modules
+  </text>
 
-  <rect x="348" y="446" width="422" height="56" rx="8" fill="#0d261f" stroke="#10b981" stroke-width="1.2"/>
-  <text x="362" y="469" font-family="DejaVu Sans Mono, monospace" font-size="11" fill="#a7f3d0">system-status/</text>
-  <text x="362" y="489" font-family="DejaVu Sans, sans-serif" font-size="10.5" fill="#cbd5e1">helpers · infra-services · feed-services · entities</text>
+  <rect
+    x="348"
+    y="446"
+    width="422"
+    height="56"
+    rx="8"
+    fill="#0d261f"
+    stroke="#10b981"
+    stroke-width="1.2"
+  />
+  <text
+    x="362"
+    y="469"
+    font-family="DejaVu Sans Mono, monospace"
+    font-size="11"
+    fill="#a7f3d0"
+  >
+    system-status/
+  </text>
+  <text
+    x="362"
+    y="489"
+    font-family="DejaVu Sans, sans-serif"
+    font-size="10.5"
+    fill="#cbd5e1"
+  >
+    helpers · infra-services · feed-services · entities
+  </text>
 
-  <rect x="348" y="518" width="422" height="56" rx="8" fill="#0d261f" stroke="#10b981" stroke-width="1.2"/>
-  <text x="362" y="541" font-family="DejaVu Sans Mono, monospace" font-size="11" fill="#a7f3d0">strategy-dsl-compile/</text>
-  <text x="362" y="561" font-family="DejaVu Sans, sans-serif" font-size="10.5" fill="#cbd5e1">errors · indicators · series · evaluator</text>
+  <rect
+    x="348"
+    y="518"
+    width="422"
+    height="56"
+    rx="8"
+    fill="#0d261f"
+    stroke="#10b981"
+    stroke-width="1.2"
+  />
+  <text
+    x="362"
+    y="541"
+    font-family="DejaVu Sans Mono, monospace"
+    font-size="11"
+    fill="#a7f3d0"
+  >
+    strategy-dsl-compile/
+  </text>
+  <text
+    x="362"
+    y="561"
+    font-family="DejaVu Sans, sans-serif"
+    font-size="10.5"
+    fill="#cbd5e1"
+  >
+    errors · indicators · series · evaluator
+  </text>
 
-  <rect x="348" y="590" width="422" height="56" rx="8" fill="#0d261f" stroke="#10b981" stroke-width="1.2"/>
-  <text x="362" y="613" font-family="DejaVu Sans Mono, monospace" font-size="11" fill="#a7f3d0">db/src/server/flow/</text>
-  <text x="362" y="633" font-family="DejaVu Sans, sans-serif" font-size="10.5" fill="#cbd5e1">snapshots · heatmaps · tape-and-dom</text>
+  <rect
+    x="348"
+    y="590"
+    width="422"
+    height="56"
+    rx="8"
+    fill="#0d261f"
+    stroke="#10b981"
+    stroke-width="1.2"
+  />
+  <text
+    x="362"
+    y="613"
+    font-family="DejaVu Sans Mono, monospace"
+    font-size="11"
+    fill="#a7f3d0"
+  >
+    db/src/server/flow/
+  </text>
+  <text
+    x="362"
+    y="633"
+    font-family="DejaVu Sans, sans-serif"
+    font-size="10.5"
+    fill="#cbd5e1"
+  >
+    snapshots · heatmaps · tape-and-dom
+  </text>
 
-  <rect x="348" y="662" width="422" height="56" rx="8" fill="#0d261f" stroke="#10b981" stroke-width="1.2"/>
-  <text x="362" y="685" font-family="DejaVu Sans Mono, monospace" font-size="11" fill="#a7f3d0">workflow-repository/</text>
-  <text x="362" y="705" font-family="DejaVu Sans, sans-serif" font-size="10.5" fill="#cbd5e1">helpers · runs · steps · queries</text>
+  <rect
+    x="348"
+    y="662"
+    width="422"
+    height="56"
+    rx="8"
+    fill="#0d261f"
+    stroke="#10b981"
+    stroke-width="1.2"
+  />
+  <text
+    x="362"
+    y="685"
+    font-family="DejaVu Sans Mono, monospace"
+    font-size="11"
+    fill="#a7f3d0"
+  >
+    workflow-repository/
+  </text>
+  <text
+    x="362"
+    y="705"
+    font-family="DejaVu Sans, sans-serif"
+    font-size="10.5"
+    fill="#cbd5e1"
+  >
+    helpers · runs · steps · queries
+  </text>
 
   <!-- Section 4: README Tree + Quality Gates (Bottom Right) -->
-  <rect x="812" y="350" width="436" height="402" rx="12" fill="#131a27" stroke="#243045" stroke-width="1.5"/>
-  <text x="834" y="380" font-family="DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#f1f5f9">4. README Tree &amp; Verification Loop</text>
-  <text x="834" y="400" font-family="DejaVu Sans, sans-serif" font-size="12" fill="#94a3b8">Exact Directory Structure + AMS / EGM Gates</text>
+  <rect
+    x="812"
+    y="350"
+    width="436"
+    height="402"
+    rx="12"
+    fill="#131a27"
+    stroke="#243045"
+    stroke-width="1.5"
+  />
+  <text
+    x="834"
+    y="380"
+    font-family="DejaVu Sans, sans-serif"
+    font-size="16"
+    font-weight="700"
+    fill="#f1f5f9"
+  >
+    4. README Tree &amp; Verification Loop
+  </text>
+  <text
+    x="834"
+    y="400"
+    font-family="DejaVu Sans, sans-serif"
+    font-size="12"
+    fill="#94a3b8"
+  >
+    Exact Directory Structure + AMS / EGM Gates
+  </text>
 
   <!-- Mini directory tree visual -->
-  <rect x="834" y="418" width="392" height="178" rx="8" fill="#0b111c" stroke="#1e293b" stroke-width="1"/>
-  <text x="848" y="439" font-family="DejaVu Sans Mono, monospace" font-size="11" fill="#fbbf24">vertex-research-public/</text>
-  <text x="848" y="457" font-family="DejaVu Sans Mono, monospace" font-size="10.5" fill="#93c5fd">├── apps/      <tspan fill="#94a3b8">web · operator · academy-video · desktop</tspan></text>
-  <text x="848" y="474" font-family="DejaVu Sans Mono, monospace" font-size="10.5" fill="#93c5fd">├── packages/  <tspan fill="#94a3b8">api · db · auth · ui · storage · jobs ...</tspan></text>
-  <text x="848" y="491" font-family="DejaVu Sans Mono, monospace" font-size="10.5" fill="#93c5fd">├── services/  <tspan fill="#94a3b8">research · openbb · execution-kernel ...</tspan></text>
-  <text x="848" y="508" font-family="DejaVu Sans Mono, monospace" font-size="10.5" fill="#93c5fd">├── infra/     <tspan fill="#94a3b8">quant-vps · flow · docker ...</tspan></text>
-  <text x="848" y="525" font-family="DejaVu Sans Mono, monospace" font-size="10.5" fill="#93c5fd">├── scripts/   <tspan fill="#94a3b8">ci · graph · deployment ...</tspan></text>
-  <text x="848" y="542" font-family="DejaVu Sans Mono, monospace" font-size="10.5" fill="#93c5fd">├── research/  <tspan fill="#94a3b8">backtests · macro · master-rules · theses</tspan></text>
-  <text x="848" y="559" font-family="DejaVu Sans Mono, monospace" font-size="10.5" fill="#93c5fd">├── docs/      <tspan fill="#94a3b8">adr · specs · vertex-rebuild · generated</tspan></text>
-  <text x="848" y="576" font-family="DejaVu Sans Mono, monospace" font-size="10.5" fill="#93c5fd">└── tests/     <tspan fill="#94a3b8">e2e · integration · generator · fixtures</tspan></text>
-  <text x="848" y="592" font-family="DejaVu Sans, sans-serif" font-size="9.5" fill="#34d399">✓ Checked by test:readme · docs:check · markdownlint · public-names</text>
+  <rect
+    x="834"
+    y="418"
+    width="392"
+    height="178"
+    rx="8"
+    fill="#0b111c"
+    stroke="#1e293b"
+    stroke-width="1"
+  />
+  <text
+    x="848"
+    y="439"
+    font-family="DejaVu Sans Mono, monospace"
+    font-size="11"
+    fill="#fbbf24"
+  >
+    vertex-research-public/
+  </text>
+  <text
+    x="848"
+    y="457"
+    font-family="DejaVu Sans Mono, monospace"
+    font-size="10.5"
+    fill="#93c5fd"
+  >
+    ├── apps/
+    <tspan fill="#94a3b8">web · operator · academy-video · desktop</tspan>
+  </text>
+  <text
+    x="848"
+    y="474"
+    font-family="DejaVu Sans Mono, monospace"
+    font-size="10.5"
+    fill="#93c5fd"
+  >
+    ├── packages/
+    <tspan fill="#94a3b8">api · db · auth · ui · storage · jobs ...</tspan>
+  </text>
+  <text
+    x="848"
+    y="491"
+    font-family="DejaVu Sans Mono, monospace"
+    font-size="10.5"
+    fill="#93c5fd"
+  >
+    ├── services/
+    <tspan fill="#94a3b8">research · openbb · execution-kernel ...</tspan>
+  </text>
+  <text
+    x="848"
+    y="508"
+    font-family="DejaVu Sans Mono, monospace"
+    font-size="10.5"
+    fill="#93c5fd"
+  >
+    ├── infra/
+    <tspan fill="#94a3b8">quant-vps · flow · docker ...</tspan>
+  </text>
+  <text
+    x="848"
+    y="525"
+    font-family="DejaVu Sans Mono, monospace"
+    font-size="10.5"
+    fill="#93c5fd"
+  >
+    ├── scripts/
+    <tspan fill="#94a3b8">ci · graph · deployment ...</tspan>
+  </text>
+  <text
+    x="848"
+    y="542"
+    font-family="DejaVu Sans Mono, monospace"
+    font-size="10.5"
+    fill="#93c5fd"
+  >
+    ├── research/
+    <tspan fill="#94a3b8">backtests · macro · master-rules · theses</tspan>
+  </text>
+  <text
+    x="848"
+    y="559"
+    font-family="DejaVu Sans Mono, monospace"
+    font-size="10.5"
+    fill="#93c5fd"
+  >
+    ├── docs/
+    <tspan fill="#94a3b8">adr · specs · vertex-rebuild · generated</tspan>
+  </text>
+  <text
+    x="848"
+    y="576"
+    font-family="DejaVu Sans Mono, monospace"
+    font-size="10.5"
+    fill="#93c5fd"
+  >
+    └── tests/
+    <tspan fill="#94a3b8">e2e · integration · generator · fixtures</tspan>
+  </text>
+  <text
+    x="848"
+    y="592"
+    font-family="DejaVu Sans, sans-serif"
+    font-size="9.5"
+    fill="#34d399"
+  >
+    ✓ Checked by test:readme · docs:check · markdownlint · public-names
+  </text>
 
   <!-- Gate Pipeline Visual -->
-  <text x="834" y="618" font-family="DejaVu Sans, sans-serif" font-size="12" font-weight="700" fill="#cbd5e1">Verification Pipeline</text>
-  <rect x="834" y="628" width="118" height="46" rx="8" fill="#172554" stroke="#3b82f6" stroke-width="1"/>
-  <text x="893" y="648" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-size="11" font-weight="700" fill="#93c5fd">verify:core</text>
-  <text x="893" y="664" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-size="9.5" fill="#bfdbfe">biome · tsc · knip</text>
+  <text
+    x="834"
+    y="618"
+    font-family="DejaVu Sans, sans-serif"
+    font-size="12"
+    font-weight="700"
+    fill="#cbd5e1"
+  >
+    Verification Pipeline
+  </text>
+  <rect
+    x="834"
+    y="628"
+    width="118"
+    height="46"
+    rx="8"
+    fill="#172554"
+    stroke="#3b82f6"
+    stroke-width="1"
+  />
+  <text
+    x="893"
+    y="648"
+    text-anchor="middle"
+    font-family="DejaVu Sans, sans-serif"
+    font-size="11"
+    font-weight="700"
+    fill="#93c5fd"
+  >
+    verify:core
+  </text>
+  <text
+    x="893"
+    y="664"
+    text-anchor="middle"
+    font-family="DejaVu Sans, sans-serif"
+    font-size="9.5"
+    fill="#bfdbfe"
+  >
+    biome · tsc · knip
+  </text>
 
-  <line x1="954" y1="651" x2="970" y2="651" stroke="#34d399" stroke-width="2" marker-end="url(#arrowGreen)"/>
+  <line
+    x1="954"
+    y1="651"
+    x2="970"
+    y2="651"
+    stroke="#34d399"
+    stroke-width="2"
+    marker-end="url(#arrowGreen)"
+  />
 
-  <rect x="972" y="628" width="118" height="46" rx="8" fill="#064e3b" stroke="#10b981" stroke-width="1"/>
-  <text x="1031" y="648" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-size="11" font-weight="700" fill="#6ee7b7">verify:cov</text>
-  <text x="1031" y="664" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-size="9.5" fill="#a7f3d0">100% + ratchet</text>
+  <rect
+    x="972"
+    y="628"
+    width="118"
+    height="46"
+    rx="8"
+    fill="#064e3b"
+    stroke="#10b981"
+    stroke-width="1"
+  />
+  <text
+    x="1031"
+    y="648"
+    text-anchor="middle"
+    font-family="DejaVu Sans, sans-serif"
+    font-size="11"
+    font-weight="700"
+    fill="#6ee7b7"
+  >
+    verify:cov
+  </text>
+  <text
+    x="1031"
+    y="664"
+    text-anchor="middle"
+    font-family="DejaVu Sans, sans-serif"
+    font-size="9.5"
+    fill="#a7f3d0"
+  >
+    100% + ratchet
+  </text>
 
-  <line x1="1092" y1="651" x2="1108" y2="651" stroke="#34d399" stroke-width="2" marker-end="url(#arrowGreen)"/>
+  <line
+    x1="1092"
+    y1="651"
+    x2="1108"
+    y2="651"
+    stroke="#34d399"
+    stroke-width="2"
+    marker-end="url(#arrowGreen)"
+  />
 
-  <rect x="1110" y="628" width="116" height="46" rx="8" fill="#451a03" stroke="#f59e0b" stroke-width="1"/>
-  <text x="1168" y="648" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-size="11" font-weight="700" fill="#fde68a">Fresh Review</text>
-  <text x="1168" y="664" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-size="9.5" fill="#fef3c7">AMS + Drift + SHA</text>
+  <rect
+    x="1110"
+    y="628"
+    width="116"
+    height="46"
+    rx="8"
+    fill="#451a03"
+    stroke="#f59e0b"
+    stroke-width="1"
+  />
+  <text
+    x="1168"
+    y="648"
+    text-anchor="middle"
+    font-family="DejaVu Sans, sans-serif"
+    font-size="11"
+    font-weight="700"
+    fill="#fde68a"
+  >
+    Fresh Review
+  </text>
+  <text
+    x="1168"
+    y="664"
+    text-anchor="middle"
+    font-family="DejaVu Sans, sans-serif"
+    font-size="9.5"
+    fill="#fef3c7"
+  >
+    AMS + Drift + SHA
+  </text>
 
   <!-- Hard Guard Footer Pill -->
-  <rect x="834" y="688" width="392" height="50" rx="8" fill="#1e1b2e" stroke="#a855f7" stroke-width="1"/>
-  <text x="850" y="709" font-family="DejaVu Sans, sans-serif" font-size="11.5" font-weight="700" fill="#e9d5ff">Hard Guard Enforced (classifyPath === "none")</text>
-  <text x="850" y="727" font-family="DejaVu Sans, sans-serif" font-size="10.5" fill="#cbd5e1">0 edits to order, execution, arming, risk, auth, or deploy paths</text>
+  <rect
+    x="834"
+    y="688"
+    width="392"
+    height="50"
+    rx="8"
+    fill="#1e1b2e"
+    stroke="#a855f7"
+    stroke-width="1"
+  />
+  <text
+    x="850"
+    y="709"
+    font-family="DejaVu Sans, sans-serif"
+    font-size="11.5"
+    font-weight="700"
+    fill="#e9d5ff"
+  >
+    Hard Guard Enforced (classifyPath === "none")
+  </text>
+  <text
+    x="850"
+    y="727"
+    font-family="DejaVu Sans, sans-serif"
+    font-size="10.5"
+    fill="#cbd5e1"
+  >
+    0 edits to order, execution, arming, risk, auth, or deploy paths
+  </text>
 </svg>

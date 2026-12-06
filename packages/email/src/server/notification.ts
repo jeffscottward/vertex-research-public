@@ -214,8 +214,10 @@ export const createResendNotificationEmailPort = (
         to: Object.freeze([input.to]),
       });
       const controller = new AbortController();
-      const { promise: deadline, resolve: resolveDeadline } =
-        Promise.withResolvers<NotificationEmailResult>();
+      let resolveDeadline!: (result: NotificationEmailResult) => void;
+      const deadline = new Promise<NotificationEmailResult>((resolve) => {
+        resolveDeadline = resolve;
+      });
       const abort = (): void => {
         resolveDeadline({ acceptance: "unknown" });
         controller.abort();

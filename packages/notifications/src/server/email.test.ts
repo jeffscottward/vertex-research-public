@@ -193,7 +193,7 @@ describe("provider-neutral email notification adapter", () => {
       enabled: true,
       resolveConfiguration: async () =>
         ({
-          ...(await h.resolveConfiguration(grant.configurationRef, signal())),
+          ...(await h.resolveConfiguration()),
           to: 123,
         }) as never,
     });

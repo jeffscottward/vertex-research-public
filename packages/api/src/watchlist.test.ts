@@ -487,10 +487,7 @@ describe("watchlist RPC", () => {
       });
     await expectCode(
       clientWithAuthError(
-        new AuthAuthorizationError(
-          AUTHORIZATION_ERROR_CODES.ADMIN_REQUIRED,
-          403
-        )
+        new AuthAuthorizationError(AUTHORIZATION_ERROR_CODES.FORBIDDEN, 403)
       ).watchlist.list({}),
       "FORBIDDEN",
       403

@@ -77,10 +77,7 @@ export const statusTotal = (sample: SystemStatusStatusCounts): number =>
 export const statusNewest = (sample: SystemStatusStatusCounts): string | null =>
   newestIso(sample.counts.map((entry) => entry.newestAt));
 
-export const PROBLEM_STATES: readonly SystemServiceState[] = [
-  "degraded",
-  "outage",
-];
+const PROBLEM_STATES: readonly SystemServiceState[] = ["degraded", "outage"];
 
 // A service is at least `degraded` while one of its own sub-items reports a problem.
 export const withSubItemFloor = (

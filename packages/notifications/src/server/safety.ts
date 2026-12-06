@@ -36,8 +36,10 @@ export const boundedCall = async <T>(
 ): Promise<BoundedResult<T>> => {
   if (parentSignal?.aborted) return { ok: false };
   const controller = new AbortController();
-  const { promise: deadline, resolve: resolveDeadline } =
-    Promise.withResolvers<BoundedResult<T>>();
+  let resolveDeadline!: (result: BoundedResult<T>) => void;
+  const deadline = new Promise<BoundedResult<T>>((resolve) => {
+    resolveDeadline = resolve;
+  });
   const abort = (): void => {
     resolveDeadline({ ok: false });
     controller.abort();

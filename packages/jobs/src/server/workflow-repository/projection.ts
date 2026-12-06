@@ -61,7 +61,7 @@ export const lockRun = async (
   return run;
 };
 
-export const verifyProjection = (
+const verifyProjection = (
   run: WorkflowRun,
   snapshot: WorkflowSnapshot,
   journal: readonly WorkflowJournalEntry[]
@@ -270,7 +270,7 @@ export const insertEffects = async (
   }
 };
 
-export const fenceCancelledRunEffects = async (
+const fenceCancelledRunEffects = async (
   transaction: Transaction,
   runId: string,
   timestamp: Date

@@ -1288,11 +1288,12 @@ describe("strategy MCP tools", () => {
 
   it("breaks equal-metric ties by strategy name and handles DTE and null metadata in horizon alignment", () => {
     const sharedBacktest = {
-      createdAt: "2026-01-02T00:00:00.000Z",
+      cagr: 0.1,
+      createdAt: at,
       id: "bt-1",
-      maxDrawdownPct: -4,
+      maxDrawdown: -0.04,
       sharpe: 1.5,
-      totalReturnPct: 12,
+      totalReturn: 0.12,
     };
     const sorted = sortStrategies(
       [

@@ -76,7 +76,7 @@ export const databaseNonNegativeInteger = (
   return parsed;
 };
 
-export const toBase64Url = (value: string): string => {
+const toBase64Url = (value: string): string => {
   const bytes = new TextEncoder().encode(value);
   let binary = "";
   for (const byte of bytes) binary += String.fromCharCode(byte);
@@ -86,7 +86,7 @@ export const toBase64Url = (value: string): string => {
     .replace(/[=]+$/u, "");
 };
 
-export const fromBase64Url = (value: string): string => {
+const fromBase64Url = (value: string): string => {
   if (!/^[A-Za-z0-9_-]+$/u.test(value)) {
     throw new WorkflowPersistenceInputError("workflow run cursor is invalid");
   }
@@ -188,9 +188,7 @@ export type WorkflowRecordCursorKey = Readonly<{
   createdAt: Date;
 }>;
 
-export const encodeWorkflowRecordCursor = (
-  key: WorkflowRecordCursorKey
-): string => {
+const encodeWorkflowRecordCursor = (key: WorkflowRecordCursorKey): string => {
   const encoded = toBase64Url(
     JSON.stringify({
       createdAt: key.createdAt.toISOString(),
@@ -286,10 +284,7 @@ export const recordPage = <
   });
 };
 
-export const canonicalize = (
-  value: unknown,
-  ancestors: Set<object>
-): JsonValue => {
+const canonicalize = (value: unknown, ancestors: Set<object>): JsonValue => {
   if (
     value === null ||
     typeof value === "string" ||
@@ -364,11 +359,11 @@ export const hashWorkflowJournalEntryV1 = (
 export const byteLength = (value: string): number =>
   new TextEncoder().encode(value).byteLength;
 
-export const isJsonObject = (value: JsonValue): value is JsonObject => {
+const isJsonObject = (value: JsonValue): value is JsonObject => {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 };
 
-export const requireBoundedJsonObject = (
+const requireBoundedJsonObject = (
   value: unknown,
   maximumBytes: number,
   field: string
@@ -385,10 +380,7 @@ export const requireBoundedJsonObject = (
   return normalized;
 };
 
-export const hardenedRedact = (
-  value: JsonValue,
-  maximumBytes: number
-): JsonValue => {
+const hardenedRedact = (value: JsonValue, maximumBytes: number): JsonValue => {
   return redact(value, {
     maxDepth: MAX_REDACTION_DEPTH,
     maxEntries: maximumBytes,

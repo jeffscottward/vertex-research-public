@@ -400,7 +400,7 @@ export const volRegimeMask = (
 
 const INTRADAY_GAP_MS = 20 * HOUR_MS;
 
-export const isIntraday = (t: Float64Array): boolean => {
+const isIntraday = (t: Float64Array): boolean => {
   for (let index = 1; index < t.length; index += 1) {
     if ((t[index] as number) - (t[index - 1] as number) < INTRADAY_GAP_MS)
       return true;
