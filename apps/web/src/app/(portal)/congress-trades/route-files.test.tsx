@@ -13,10 +13,10 @@ vi.mock("next/navigation", () => ({
 }));
 
 vi.mock(
-  "../../../components/portal/congress-trades-workspace.tsx",
+  "../../../components/portal/smart-money/congress-trades-workspace.tsx",
   async (importOriginal) => ({
     ...(await importOriginal<
-      typeof import("../../../components/portal/congress-trades-workspace.tsx")
+      typeof import("../../../components/portal/smart-money/congress-trades-workspace.tsx")
     >()),
     CongressTradesWorkspace: (props: { initial: unknown }) => (
       <div data-workspace={JSON.stringify(props.initial)} />

@@ -16,7 +16,7 @@ import {
   vi,
 } from "vitest";
 
-import type { FlowSnapshotGateway } from "./flow-events-client.ts";
+import type { FlowSnapshotGateway } from "./flow/flow-events-client.ts";
 import {
   type GammaLevelsView,
   type OptionsAnalyticsReport,

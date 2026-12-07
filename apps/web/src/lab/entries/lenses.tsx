@@ -10,14 +10,14 @@ import {
   suggestAllocation,
 } from "@darkfactory/api";
 
-import type { CongressTradesGateway } from "../../components/portal/congress-trades-client.ts";
-import { parseCongressTradesParams } from "../../components/portal/congress-trades-params.ts";
-import { CongressTradesWorkspace } from "../../components/portal/congress-trades-workspace.tsx";
+import type { CongressTradesGateway } from "../../components/portal/smart-money/congress-trades-client.ts";
+import { parseCongressTradesParams } from "../../components/portal/smart-money/congress-trades-params.ts";
+import { CongressTradesWorkspace } from "../../components/portal/smart-money/congress-trades-workspace.tsx";
 import { parseDeepValueParams } from "../../components/portal/deep-value-params.ts";
 import { DeepValueWorkspace } from "../../components/portal/deep-value-workspace.tsx";
-import type { InsiderClustersGateway } from "../../components/portal/insider-clusters-client.ts";
-import { parseInsiderClustersParams } from "../../components/portal/insider-clusters-params.ts";
-import { InsiderClustersWorkspace } from "../../components/portal/insider-clusters-workspace.tsx";
+import type { InsiderClustersGateway } from "../../components/portal/smart-money/insider-clusters-client.ts";
+import { parseInsiderClustersParams } from "../../components/portal/smart-money/insider-clusters-params.ts";
+import { InsiderClustersWorkspace } from "../../components/portal/smart-money/insider-clusters-workspace.tsx";
 import { MarketContextPage } from "../../components/portal/market-context-page.tsx";
 import type { MarketContextGateway } from "../../components/portal/market-context-workspace.tsx";
 import type { MarketFeedsGateway } from "../../components/portal/market-feeds-workspace.tsx";
@@ -33,13 +33,13 @@ import {
 } from "../../components/portal/risk-allocator-workspace.tsx";
 import { parseRotationMatrixParams } from "../../components/portal/rotation-matrix-params.ts";
 import { RotationMatrixWorkspace } from "../../components/portal/rotation-matrix-workspace.tsx";
-import type { SectorBreadthGateway } from "../../components/portal/sector-breadth-client.ts";
-import type { SectorRotationGateway } from "../../components/portal/sector-rotation-client.ts";
-import { parseSectorRotationParams } from "../../components/portal/sector-rotation-params.ts";
-import { SectorRotationWorkspace } from "../../components/portal/sector-rotation-workspace.tsx";
-import type { SmartMoneyGateway } from "../../components/portal/smart-money-client.ts";
-import { parseSmartMoneyParams } from "../../components/portal/smart-money-params.ts";
-import { SmartMoneyWorkspace } from "../../components/portal/smart-money-workspace.tsx";
+import type { SectorBreadthGateway } from "../../components/portal/sector-rotation/sector-breadth-client.ts";
+import type { SectorRotationGateway } from "../../components/portal/sector-rotation/sector-rotation-client.ts";
+import { parseSectorRotationParams } from "../../components/portal/sector-rotation/sector-rotation-params.ts";
+import { SectorRotationWorkspace } from "../../components/portal/sector-rotation/sector-rotation-workspace.tsx";
+import type { SmartMoneyGateway } from "../../components/portal/smart-money/smart-money-client.ts";
+import { parseSmartMoneyParams } from "../../components/portal/smart-money/smart-money-params.ts";
+import { SmartMoneyWorkspace } from "../../components/portal/smart-money/smart-money-workspace.tsx";
 import { LAB_NOW, labDaysAgo } from "../fixtures/core.ts";
 import {
   LAB_MARKET_CONTEXT,

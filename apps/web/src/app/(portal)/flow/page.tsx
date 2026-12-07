@@ -1,6 +1,6 @@
 import { PageHeader } from "@darkfactory/ui";
-import { FlowOptionTapePanel } from "../../../components/portal/flow-option-tape-panel.tsx";
-import { FlowWorkspace } from "../../../components/portal/flow-workspace.tsx";
+import { FlowOptionTapePanel } from "../../../components/portal/flow/flow-option-tape-panel.tsx";
+import { FlowWorkspace } from "../../../components/portal/flow/flow-workspace.tsx";
 import { OpenbbShortsPanel } from "../../../features/openbb/openbb-panels.tsx";
 
 export const metadata = { title: "Flow" };

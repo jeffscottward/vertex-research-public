@@ -13,7 +13,7 @@ import { ChartsWorkspace } from "../../components/portal/charts-workspace.tsx";
 import type {
   FlowEventsGateway,
   FlowSnapshotGateway,
-} from "../../components/portal/flow-events-client.ts";
+} from "../../components/portal/flow/flow-events-client.ts";
 import type { JevVerdictGateway } from "../../components/portal/jev-verdict-client.ts";
 import type { MarketDataGateway } from "../../components/portal/market-data-client.ts";
 import type { OptionsAnalyticsGateway } from "../../components/portal/options-analytics-client.ts";

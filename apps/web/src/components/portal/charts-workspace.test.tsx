@@ -34,7 +34,7 @@ import type { OrderFlowGateway } from "../../features/order-flow/order-flow-clie
 import { createFakeOptionsChainGateway } from "../../features/stock-detail/fake-gateways.ts";
 import type { BacktestsGateway } from "./agent-ops-client.tsx";
 import { ChartsWorkspace } from "./charts-workspace.tsx";
-import type { FlowEventsGateway } from "./flow-events-client.ts";
+import type { FlowEventsGateway } from "./flow/flow-events-client.ts";
 import type { JevVerdictGateway } from "./jev-verdict-client.ts";
 import type { MarketDataGateway } from "./market-data-client.ts";
 import type { OptionsAnalyticsGateway } from "./options-analytics-client.ts";

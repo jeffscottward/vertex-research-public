@@ -11,11 +11,11 @@ vi.mock("next/navigation", () => ({
   usePathname: () => "/",
   useRouter: () => ({ refresh: vi.fn() }),
 }));
-vi.mock("../../../components/portal/flow-option-tape-panel.tsx", () => ({
+vi.mock("../../../components/portal/flow/flow-option-tape-panel.tsx", () => ({
   FlowOptionTapePanel: () => <div data-panel="option-tape" />,
 }));
 
-vi.mock("../../../components/portal/flow-workspace.tsx", () => ({
+vi.mock("../../../components/portal/flow/flow-workspace.tsx", () => ({
   FlowWorkspace: () => <div data-workspace="flow" />,
 }));
 vi.mock("../../../features/openbb/openbb-panels.tsx", () => ({
