@@ -495,15 +495,26 @@ signal.
   yet), the collector records `empty` and `/v1/depth` refuses one-shot `fetch_depth` so no
   duplicate L2 slot is opened. When the stream reports `halted`, the collector records
   `unavailable` and avoids adding another L2 request.
+- **Tape bubbles storage (`flow_tape_second_bubbles`, migration 0112).** Design:
+  [vertex-bookmap-tape-bubbles/design.md](designs/vertex-bookmap-tape-bubbles/design.md). One row
+  per `(symbol, minute)` for ES and NQ storing 60-element 1D arrays (`buy_contracts`,
+  `sell_contracts`, `unknown_contracts`, `vwap_prices`, `trades`, plus `covered` mask and
+  `total_trades`) populated from `signTape()` inside `flow-collect/tape.ts` as a guarded step
+  (never disrupts existing writes). Retention: 7 days, pruned on the hourly sweep (guarded on
+  SQLSTATE `42P01` for rolling deploys).
 - **Read procedure and page.** `flow.liquidityHeatmap` (`GET /flow/liquidity-heatmap`, schema
   `flow-liquidity-heatmap.v1`) bins snapshots into up to 240 time columns (`15m -> 5s`,
   `30m -> 10s`, `60m -> 15s`, `120m -> 30s`, `240m -> 60s`, `390m -> 120s`; 60 s minimum when
   sampled-only) and up to 80 price buckets, normalizes intensity to the window 95th percentile,
   detects up to 10 persistent resting walls, projects the newest snapshot as right-edge DOM bars,
-  and overlays large futures prints from `flow_large_trades` (up to 500). `FlowLiquidityHeatmapPanel`
-  sits below Tape speed on `/flow` with dark/light-safe tokens, keyboard column scrubbing
-  (`ArrowLeft`/`ArrowRight`/`Home`/`End`/`Escape`), `aria-live="polite"` inspection strip,
-  and accessible wall and print tables.
+  reports observed `bookLevelsPerSide` (10 levels/side on IBKR CME L2, vs full-depth MBO), and
+  emits up to 600 bounded signed tape bubbles (`tape_seconds` with auto 1 s→60 s bucketing, or
+  honest `large_trades` fallback before bubble rows populate) plus up to 500 large prints from
+  `flow_large_trades`. `FlowLiquidityHeatmapPanel` sits below Tape speed on `/flow` with green
+  best-bid and red best-offer step lines, translucent relative-sized buy/sell/unsigned bubbles,
+  toggleable heatmap visibility, bubble size and colour palette controls (`Bookmap`, `Classic`,
+  `Colorblind`), keyboard column scrubbing (`ArrowLeft`/`ArrowRight`/`Home`/`End`/`Escape`),
+  `aria-live="polite"` inspection strip, and accessible wall and print tables.
 
 ## Hedging pressure (SPY, ES)
 
@@ -1042,8 +1053,9 @@ its counts cannot be collected again, and a later burst study sets the cutoff. E
 index and backup overhead. The deploy subsection "Tape speed (migration 0091)" has the size query;
 set a cutoff before the table passes 2 GB. A build from before the table does not write or read it.
 
-`flow_book_snapshots` is pruned at 7 days (`FLOW_RETENTION_DAYS.flow_book_snapshots = 7`) on the hourly
-collector sweep so continuous 5 s L2 history stays bounded.
+`flow_book_snapshots` and `flow_tape_second_bubbles` are pruned at 7 days
+(`FLOW_RETENTION_DAYS.flow_book_snapshots = 7`, `FLOW_RETENTION_DAYS.flow_tape_second_bubbles = 7`)
+on the hourly collector sweep so continuous 5 s L2 and 1 s tape-bubble history stays bounded.
 
 ## Options paging and gaps
 

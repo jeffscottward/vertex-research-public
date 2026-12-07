@@ -1,0 +1,764 @@
+<svg
+  font-family="'Geist', 'Public Sans', system-ui, -apple-system, sans-serif"
+  height="620"
+  viewBox="0 0 1200 620"
+  width="1200"
+  xmlns="http://www.w3.org/2000/svg"
+>
+  <title>
+    Before vs After MOCK: Vertex /flow Bookmap chart with tape bubbles and best
+    bid/offer step lines
+  </title>
+  <defs>
+    <linearGradient id="bg" x1="0" x2="0" y1="0" y2="1">
+      <stop offset="0%" stop-color="#0f1115" />
+      <stop offset="100%" stop-color="#14171d" />
+    </linearGradient>
+    <marker
+      id="arrowGold"
+      markerHeight="7"
+      markerWidth="7"
+      orient="auto"
+      refX="8"
+      refY="5"
+      viewBox="0 0 10 10"
+    >
+      <path d="M0,1 L9,5 L0,9 z" fill="#eab308" />
+    </marker>
+    <filter height="120%" id="glow" width="120%" x="-10%" y="-10%">
+      <feGaussianBlur result="blur" stdDeviation="2" />
+      <feMerge>
+        <feMergeNode in="blur" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+  </defs>
+
+  <rect fill="url(#bg)" height="620" width="1200" />
+
+  <!-- Header -->
+  <text fill="#f3f4f6" font-size="22" font-weight="700" x="36" y="42">
+    Vertex /flow Bookmap Upgrade — Before vs After
+  </text>
+  <text fill="#9aa0a8" font-size="13" x="36" y="64">
+    CME ES / NQ · IBKR L2 (10 levels/side · 5s snapshots) + Streamed
+    Tick-by-Tick Tape (1s signed bubbles)
+  </text>
+  <rect
+    fill="#2a1f0b"
+    height="28"
+    rx="6"
+    stroke="#eab308"
+    stroke-width="1.5"
+    width="102"
+    x="1062"
+    y="22"
+  />
+  <text
+    fill="#eab308"
+    font-size="13"
+    font-weight="700"
+    text-anchor="middle"
+    x="1113"
+    y="41"
+  >
+    MOCK
+  </text>
+
+  <!-- LEFT PANEL: BEFORE -->
+  <g transform="translate(36, 92)">
+    <rect
+      fill="#181b21"
+      height="442"
+      rx="10"
+      stroke="#2a2f3a"
+      stroke-width="1.5"
+      width="528"
+    />
+    <rect
+      fill="#2b1e24"
+      height="24"
+      rx="5"
+      stroke="#ef4444"
+      stroke-width="1"
+      width="84"
+      x="16"
+      y="14"
+    />
+    <text
+      fill="#fca5a5"
+      font-size="12"
+      font-weight="700"
+      text-anchor="middle"
+      x="58"
+      y="30"
+    >
+      BEFORE
+    </text>
+    <text fill="#dbdee1" font-size="14" font-weight="600" x="112" y="31">
+      Current /flow Liquidity Heatmap
+    </text>
+
+    <!-- Mock chart canvas (BEFORE) -->
+    <rect
+      fill="#141518"
+      height="260"
+      rx="6"
+      stroke="#2a2c31"
+      width="492"
+      x="18"
+      y="52"
+    />
+    <!-- Price axis -->
+    <g fill="#7c838f" font-family="monospace" font-size="10" text-anchor="end">
+      <text x="64" y="82">5920.00</text>
+      <text x="64" y="138">5916.00</text>
+      <text x="64" y="194">5912.00</text>
+      <text x="64" y="250">5908.00</text>
+      <text x="64" y="294">5905.50</text>
+    </g>
+    <!-- Plot area -->
+    <rect
+      fill="#141518"
+      height="232"
+      stroke="#2a2c31"
+      width="380"
+      x="72"
+      y="64"
+    />
+    <!-- Purple/gold checkered bands -->
+    <g opacity="0.55">
+      <rect
+        fill="#7c3aed"
+        height="18"
+        opacity="0.35"
+        width="376"
+        x="74"
+        y="84"
+      />
+      <rect
+        fill="#eab308"
+        height="14"
+        opacity="0.72"
+        width="376"
+        x="74"
+        y="102"
+      />
+      <rect
+        fill="#a855f7"
+        height="40"
+        opacity="0.28"
+        width="376"
+        x="74"
+        y="116"
+      />
+      <rect
+        fill="#7c3aed"
+        height="44"
+        opacity="0.26"
+        width="376"
+        x="74"
+        y="156"
+      />
+      <rect
+        fill="#eab308"
+        height="16"
+        opacity="0.72"
+        width="376"
+        x="74"
+        y="200"
+      />
+      <rect
+        fill="#7c3aed"
+        height="40"
+        opacity="0.28"
+        width="376"
+        x="74"
+        y="216"
+      />
+    </g>
+    <!-- Gap column -->
+    <rect
+      fill="#9aa0a8"
+      height="230"
+      opacity="0.16"
+      width="18"
+      x="236"
+      y="65"
+    />
+    <!-- Diagonal thick white mid line -->
+    <polyline
+      fill="none"
+      points="80,185 112,154 148,195 186,140 220,178 234,192"
+      stroke="#ffffff"
+      stroke-width="2.2"
+    />
+    <polyline
+      fill="none"
+      points="258,186 294,142 332,188 370,136 410,176 446,148"
+      stroke="#ffffff"
+      stroke-width="2.2"
+    />
+    <!-- Few opaque large-print dots only -->
+    <circle
+      cx="112"
+      cy="154"
+      fill="#ef4444"
+      fill-opacity="0.88"
+      r="6"
+      stroke="#141518"
+    />
+    <circle
+      cx="186"
+      cy="140"
+      fill="#22c55e"
+      fill-opacity="0.88"
+      r="6.5"
+      stroke="#141518"
+    />
+    <circle
+      cx="294"
+      cy="142"
+      fill="#22c55e"
+      fill-opacity="0.88"
+      r="5.5"
+      stroke="#141518"
+    />
+    <circle
+      cx="370"
+      cy="136"
+      fill="#ef4444"
+      fill-opacity="0.88"
+      r="6"
+      stroke="#141518"
+    />
+    <!-- DOM bars -->
+    <g transform="translate(458, 72)">
+      <text fill="#7c838f" font-family="monospace" font-size="9" x="0" y="-2">
+        DOM
+      </text>
+      <rect fill="#ef4444" height="5" opacity="0.75" width="16" x="0" y="16" />
+      <rect fill="#ef4444" height="5" opacity="0.85" width="40" x="0" y="28" />
+      <rect fill="#ef4444" height="5" opacity="0.75" width="22" x="0" y="40" />
+      <rect fill="#22c55e" height="5" opacity="0.75" width="28" x="0" y="128" />
+      <rect fill="#22c55e" height="5" opacity="0.75" width="18" x="0" y="140" />
+    </g>
+
+    <!-- Callout pills (concise icons + short gap tags) -->
+    <g font-size="12" transform="translate(18, 326)">
+      <circle cx="8" cy="12" fill="#ef4444" r="5" />
+      <text fill="#e5e7eb" x="20" y="16">
+        Large prints only (≥40 ES / ≥10 NQ) — no unknown side
+      </text>
+      <circle cx="8" cy="38" fill="#ef4444" r="5" />
+      <text fill="#e5e7eb" x="20" y="42">
+        Diagonal white mid line over faint BBO diagonals
+      </text>
+      <circle cx="8" cy="64" fill="#ef4444" r="5" />
+      <text fill="#e5e7eb" x="20" y="68">
+        No bubble size, palette, or heatmap visibility controls
+      </text>
+      <circle cx="8" cy="90" fill="#ef4444" r="5" />
+      <text fill="#e5e7eb" x="20" y="94">
+        Depth count (10 levels/side) not stated in header
+      </text>
+    </g>
+  </g>
+
+  <!-- CENTER TRANSITION ARROW -->
+  <g transform="translate(572, 275)">
+    <line
+      marker-end="url(#arrowGold)"
+      stroke="#eab308"
+      stroke-width="3"
+      x1="0"
+      x2="50"
+      y1="30"
+      y2="30"
+    />
+    <text
+      fill="#eab308"
+      font-size="11"
+      font-weight="700"
+      text-anchor="middle"
+      x="25"
+      y="16"
+    >
+      UPGRADE
+    </text>
+  </g>
+
+  <!-- RIGHT PANEL: AFTER -->
+  <g transform="translate(636, 92)">
+    <rect
+      fill="#181b21"
+      height="442"
+      rx="10"
+      stroke="#38bdf8"
+      stroke-width="1.5"
+      width="528"
+    />
+    <rect
+      fill="#11281d"
+      height="24"
+      rx="5"
+      stroke="#22c55e"
+      stroke-width="1"
+      width="76"
+      x="16"
+      y="14"
+    />
+    <text
+      fill="#86efac"
+      font-size="12"
+      font-weight="700"
+      text-anchor="middle"
+      x="54"
+      y="30"
+    >
+      AFTER
+    </text>
+    <text fill="#f3f4f6" font-size="14" font-weight="600" x="104" y="31">
+      Bookmap Tape Bubbles &amp; BBO Steps
+    </text>
+
+    <!-- Indicator controls bar -->
+    <g font-size="10" transform="translate(18, 46)">
+      <rect
+        fill="#1e293b"
+        height="22"
+        rx="4"
+        stroke="#38bdf8"
+        width="90"
+        x="0"
+        y="0"
+      />
+      <text fill="#7dd3fc" text-anchor="middle" x="45" y="15">Heatmap: On</text>
+      <rect
+        fill="#1d1f23"
+        height="22"
+        rx="4"
+        stroke="#374151"
+        width="118"
+        x="98"
+        y="0"
+      />
+      <text fill="#dbdee1" text-anchor="middle" x="157" y="15">
+        Bubbles: Standard ▾
+      </text>
+      <rect
+        fill="#1d1f23"
+        height="22"
+        rx="4"
+        stroke="#374151"
+        width="136"
+        x="224"
+        y="0"
+      />
+      <text fill="#dbdee1" text-anchor="middle" x="292" y="15">
+        Palette: Bookmap ▾
+      </text>
+      <rect
+        fill="#15221a"
+        height="22"
+        rx="4"
+        stroke="#22c55e"
+        stroke-opacity="0.5"
+        width="124"
+        x="368"
+        y="0"
+      />
+      <text fill="#86efac" text-anchor="middle" x="430" y="15">
+        10L/side · 5s · 1s
+      </text>
+    </g>
+
+    <!-- Mock chart canvas (AFTER) -->
+    <rect
+      fill="#0d1117"
+      height="236"
+      rx="6"
+      stroke="#2a2c31"
+      width="492"
+      x="18"
+      y="76"
+    />
+    <g fill="#7c838f" font-family="monospace" font-size="10" text-anchor="end">
+      <text x="64" y="102">5920.00</text>
+      <text x="64" y="150">5916.00</text>
+      <text x="64" y="198">5912.00</text>
+      <text x="64" y="246">5908.00</text>
+      <text x="64" y="290">5905.50</text>
+    </g>
+    <rect
+      fill="#0d1117"
+      height="212"
+      stroke="#2a2c31"
+      width="380"
+      x="72"
+      y="86"
+    />
+
+    <!-- Blue-to-orange resting-liquidity horizontal bands -->
+    <g>
+      <rect
+        fill="#38bdf8"
+        height="16"
+        opacity="0.16"
+        width="378"
+        x="73"
+        y="92"
+      />
+      <rect
+        fill="#38bdf8"
+        height="12"
+        opacity="0.30"
+        width="378"
+        x="73"
+        y="108"
+      />
+      <rect
+        fill="#f97316"
+        height="10"
+        opacity="0.62"
+        width="378"
+        x="73"
+        y="120"
+      />
+      <rect
+        fill="#eab308"
+        height="8"
+        opacity="0.82"
+        width="378"
+        x="73"
+        y="130"
+      />
+      <rect
+        fill="#38bdf8"
+        height="36"
+        opacity="0.18"
+        width="378"
+        x="73"
+        y="138"
+      />
+      <rect
+        fill="#38bdf8"
+        height="34"
+        opacity="0.22"
+        width="378"
+        x="73"
+        y="174"
+      />
+      <rect
+        fill="#f97316"
+        height="10"
+        opacity="0.66"
+        width="378"
+        x="73"
+        y="208"
+      />
+      <rect
+        fill="#eab308"
+        height="8"
+        opacity="0.82"
+        width="378"
+        x="73"
+        y="218"
+      />
+      <rect
+        fill="#38bdf8"
+        height="32"
+        opacity="0.24"
+        width="378"
+        x="73"
+        y="226"
+      />
+      <rect
+        fill="#38bdf8"
+        height="28"
+        opacity="0.14"
+        width="378"
+        x="73"
+        y="258"
+      />
+    </g>
+    <!-- Honest recording gap (no forward fill, broken BBO lines) -->
+    <rect fill="#141518" height="210" width="18" x="236" y="87" />
+    <rect
+      fill="#9aa0a8"
+      height="210"
+      opacity="0.18"
+      width="18"
+      x="236"
+      y="87"
+    />
+
+    <!-- Red best-offer STEP line (breaks at gap) -->
+    <polyline
+      fill="none"
+      points="76,184 96,184 96,166 118,166 118,154 142,154 142,172 164,172 164,186 188,186 188,158 212,158 212,170 236,170"
+      stroke="#ef4444"
+      stroke-width="1.8"
+    />
+    <polyline
+      fill="none"
+      points="254,176 278,176 278,156 304,156 304,142 330,142 330,168 358,168 358,150 388,150 388,138 418,138 418,154 450,154"
+      stroke="#ef4444"
+      stroke-width="1.8"
+    />
+
+    <!-- Green best-bid STEP line (breaks at gap) -->
+    <polyline
+      fill="none"
+      points="76,192 96,192 96,174 118,174 118,162 142,162 142,180 164,180 164,194 188,194 188,166 212,166 212,178 236,178"
+      stroke="#22c55e"
+      stroke-width="1.8"
+    />
+    <polyline
+      fill="none"
+      points="254,184 278,184 278,164 304,164 304,150 330,150 330,176 358,176 358,158 388,158 388,146 418,146 418,162 450,162"
+      stroke="#22c55e"
+      stroke-width="1.8"
+    />
+
+    <!-- Translucent all-tape bubbles: green buy, red sell, gray unknown, relative radii -->
+    <g stroke-width="1.2">
+      <circle
+        cx="86"
+        cy="186"
+        fill="#22c55e"
+        fill-opacity="0.46"
+        r="4.5"
+        stroke="#22c55e"
+      />
+      <circle
+        cx="106"
+        cy="168"
+        fill="#22c55e"
+        fill-opacity="0.46"
+        r="9.5"
+        stroke="#22c55e"
+      />
+      <circle
+        cx="128"
+        cy="158"
+        fill="#9aa0a8"
+        fill-opacity="0.46"
+        r="5"
+        stroke="#9aa0a8"
+      />
+      <circle
+        cx="152"
+        cy="178"
+        fill="#ef4444"
+        fill-opacity="0.46"
+        r="7.5"
+        stroke="#ef4444"
+      />
+      <circle
+        cx="174"
+        cy="190"
+        fill="#ef4444"
+        fill-opacity="0.46"
+        r="11"
+        stroke="#ef4444"
+      />
+      <circle
+        cx="198"
+        cy="162"
+        fill="#22c55e"
+        fill-opacity="0.46"
+        r="8"
+        stroke="#22c55e"
+      />
+      <circle
+        cx="222"
+        cy="174"
+        fill="#9aa0a8"
+        fill-opacity="0.46"
+        r="4.5"
+        stroke="#9aa0a8"
+      />
+      <circle
+        cx="266"
+        cy="180"
+        fill="#22c55e"
+        fill-opacity="0.46"
+        r="6"
+        stroke="#22c55e"
+      />
+      <circle
+        cx="290"
+        cy="158"
+        fill="#22c55e"
+        fill-opacity="0.46"
+        r="9"
+        stroke="#22c55e"
+      />
+      <circle
+        cx="316"
+        cy="144"
+        fill="#22c55e"
+        fill-opacity="0.46"
+        r="13"
+        stroke="#22c55e"
+      />
+      <circle
+        cx="342"
+        cy="172"
+        fill="#ef4444"
+        fill-opacity="0.46"
+        r="8.5"
+        stroke="#ef4444"
+      />
+      <circle
+        cx="372"
+        cy="154"
+        fill="#9aa0a8"
+        fill-opacity="0.46"
+        r="5.5"
+        stroke="#9aa0a8"
+      />
+      <circle
+        cx="402"
+        cy="140"
+        fill="#22c55e"
+        fill-opacity="0.46"
+        r="11.5"
+        stroke="#22c55e"
+      />
+      <circle
+        cx="432"
+        cy="158"
+        fill="#ef4444"
+        fill-opacity="0.46"
+        r="7"
+        stroke="#ef4444"
+      />
+    </g>
+
+    <!-- Right-edge DOM profile -->
+    <g transform="translate(458, 92)">
+      <text fill="#7c838f" font-family="monospace" font-size="9" x="0" y="-2">
+        DOM
+      </text>
+      <rect fill="#ef4444" height="5" opacity="0.72" width="16" x="0" y="10" />
+      <rect fill="#ef4444" height="5" opacity="0.78" width="24" x="0" y="22" />
+      <rect fill="#ef4444" height="6" opacity="0.90" width="44" x="0" y="34" />
+      <rect fill="#ef4444" height="5" opacity="0.75" width="20" x="0" y="46" />
+      <rect fill="#22c55e" height="5" opacity="0.75" width="22" x="0" y="108" />
+      <rect fill="#22c55e" height="6" opacity="0.90" width="40" x="0" y="120" />
+      <rect fill="#22c55e" height="5" opacity="0.78" width="26" x="0" y="132" />
+      <rect fill="#22c55e" height="5" opacity="0.70" width="14" x="0" y="144" />
+    </g>
+
+    <!-- After feature callouts -->
+    <g font-size="12" transform="translate(18, 326)">
+      <circle cx="8" cy="12" fill="#22c55e" r="5" />
+      <text fill="#e5e7eb" x="20" y="16">
+        All-tape bubbles (buy / sell / gray unknown), relative radii
+      </text>
+      <circle cx="8" cy="38" fill="#22c55e" r="5" />
+      <text fill="#e5e7eb" x="20" y="42">
+        Green best-bid &amp; red best-offer step lines (gap-honest)
+      </text>
+      <circle cx="8" cy="64" fill="#22c55e" r="5" />
+      <text fill="#e5e7eb" x="20" y="68">
+        Controls: heatmap toggle, bubble scale, colour palette
+      </text>
+      <circle cx="8" cy="90" fill="#22c55e" r="5" />
+      <text fill="#e5e7eb" x="20" y="94">
+        Honest badge: 10 levels/side · 5s L2 · 1s tape (no MBO claim)
+      </text>
+    </g>
+  </g>
+
+  <!-- Footer legend -->
+  <g fill="#9aa0a8" font-size="11.5" transform="translate(36, 560)">
+    <rect
+      fill="#181b21"
+      height="40"
+      rx="8"
+      stroke="#2a2f3a"
+      width="1128"
+      x="0"
+      y="0"
+    />
+    <circle
+      cx="24"
+      cy="20"
+      fill="#22c55e"
+      fill-opacity="0.48"
+      r="6"
+      stroke="#22c55e"
+    />
+    <text fill="#dbdee1" x="38" y="24">Buy bubble</text>
+    <circle
+      cx="134"
+      cy="20"
+      fill="#ef4444"
+      fill-opacity="0.48"
+      r="6"
+      stroke="#ef4444"
+    />
+    <text fill="#dbdee1" x="148" y="24">Sell bubble</text>
+    <circle
+      cx="244"
+      cy="20"
+      fill="#9aa0a8"
+      fill-opacity="0.48"
+      r="6"
+      stroke="#9aa0a8"
+    />
+    <text fill="#dbdee1" x="258" y="24">Unknown / balanced</text>
+    <line
+      stroke="#22c55e"
+      stroke-width="2.2"
+      x1="382"
+      x2="408"
+      y1="20"
+      y2="20"
+    />
+    <text fill="#dbdee1" x="416" y="24">Best bid step</text>
+    <line
+      stroke="#ef4444"
+      stroke-width="2.2"
+      x1="522"
+      x2="548"
+      y1="20"
+      y2="20"
+    />
+    <text fill="#dbdee1" x="556" y="24">Best offer step</text>
+    <rect
+      fill="#38bdf8"
+      height="14"
+      opacity="0.4"
+      rx="2"
+      width="14"
+      x="676"
+      y="13"
+    />
+    <rect
+      fill="#f97316"
+      height="14"
+      opacity="0.75"
+      rx="2"
+      width="14"
+      x="694"
+      y="13"
+    />
+    <rect
+      fill="#eab308"
+      height="14"
+      opacity="0.9"
+      rx="2"
+      width="14"
+      x="712"
+      y="13"
+    />
+    <text fill="#dbdee1" x="734" y="24">Resting liquidity (light → heavy)</text>
+    <text fill="#eab308" font-weight="600" text-anchor="end" x="1110" y="24">
+      Research only · MOCK
+    </text>
+  </g>
+</svg>

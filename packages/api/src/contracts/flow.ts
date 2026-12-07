@@ -1516,6 +1516,17 @@ export const FLOW_LIQUIDITY_HEATMAP_MAX_COLUMNS = 240;
 export const FLOW_LIQUIDITY_HEATMAP_MAX_PRICE_BUCKETS = 80;
 export const FLOW_LIQUIDITY_HEATMAP_MAX_TRADES = 500;
 export const FLOW_LIQUIDITY_HEATMAP_MAX_WALLS = 10;
+export const FLOW_LIQUIDITY_HEATMAP_MAX_BUBBLES = 600;
+export const FLOW_LIQUIDITY_HEATMAP_BUBBLE_SIDES = [
+  "buy",
+  "sell",
+  "unsigned",
+] as const;
+export const FLOW_LIQUIDITY_HEATMAP_BUBBLE_SOURCES = [
+  "tape_seconds",
+  "large_trades",
+  "none",
+] as const;
 export const FLOW_LIQUIDITY_HEATMAP_CAPTURE_MODES = [
   "streamed",
   "sampled",
@@ -1538,6 +1549,10 @@ export type FlowLiquidityHeatmapCellSide =
   (typeof FLOW_LIQUIDITY_HEATMAP_CELL_SIDES)[number];
 export type FlowLiquidityHeatmapColumnState =
   (typeof FLOW_LIQUIDITY_HEATMAP_COLUMN_STATES)[number];
+export type FlowLiquidityHeatmapBubbleSide =
+  (typeof FLOW_LIQUIDITY_HEATMAP_BUBBLE_SIDES)[number];
+export type FlowLiquidityHeatmapBubbleSource =
+  (typeof FLOW_LIQUIDITY_HEATMAP_BUBBLE_SOURCES)[number];
 
 export const FlowLiquidityHeatmapInputSchema = z
   .object({
@@ -1598,6 +1613,19 @@ export const FlowLiquidityHeatmapTradeSchema = z
   })
   .strict();
 
+export const FlowLiquidityHeatmapBubbleSchema = z
+  .object({
+    buySize: z.number().nonnegative(),
+    price: z.number().positive(),
+    sellSize: z.number().nonnegative(),
+    side: z.enum(FLOW_LIQUIDITY_HEATMAP_BUBBLE_SIDES),
+    size: z.number().positive(),
+    t: timestamp,
+    trades: z.number().int().positive(),
+    unknownSize: z.number().nonnegative(),
+  })
+  .strict();
+
 export const FlowLiquidityHeatmapWallSchema = z
   .object({
     columnsPresent: z.number().int().min(1),
@@ -1612,6 +1640,7 @@ export const FlowLiquidityHeatmapRulesSchema = z
   .object({
     intensityQuantile: z.number().positive().max(1),
     largeTradeLimit: z.number().positive(),
+    maxBubbles: z.number().int().positive(),
     maxColumns: z.number().int().positive(),
     maxPriceBuckets: z.number().int().positive(),
     sampleSeconds: z.number().int().positive(),
@@ -1623,6 +1652,20 @@ export const FlowLiquidityHeatmapSchema = z
   .object({
     axisEnd: timestamp,
     axisStart: timestamp,
+    bookLevelsPerSide: z.number().int().nonnegative().max(20),
+    bubbleScale: z
+      .object({
+        maxSize: z.number().nonnegative(),
+        p95Size: z.number().nonnegative(),
+        totalBubbles: z.number().int().nonnegative(),
+      })
+      .strict(),
+    bubbleSource: z.enum(FLOW_LIQUIDITY_HEATMAP_BUBBLE_SOURCES),
+    bubbleStepSeconds: z.number().int().positive().nullable(),
+    bubbles: z
+      .array(FlowLiquidityHeatmapBubbleSchema)
+      .max(FLOW_LIQUIDITY_HEATMAP_MAX_BUBBLES),
+    bubblesTruncated: z.boolean(),
     capture: z.enum(FLOW_LIQUIDITY_HEATMAP_CAPTURE_MODES),
     columnSeconds: z.number().int().positive(),
     columns: z
@@ -2526,6 +2569,9 @@ export type FlowLiquidityHeatmapParsedInput = z.output<
   typeof FlowLiquidityHeatmapInputSchema
 >;
 export type FlowLiquidityHeatmap = z.infer<typeof FlowLiquidityHeatmapSchema>;
+export type FlowLiquidityHeatmapBubble = z.infer<
+  typeof FlowLiquidityHeatmapBubbleSchema
+>;
 export type FlowLiquidityHeatmapCell = z.infer<
   typeof FlowLiquidityHeatmapCellSchema
 >;

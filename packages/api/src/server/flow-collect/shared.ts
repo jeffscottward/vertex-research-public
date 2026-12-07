@@ -121,6 +121,7 @@ export const FLOW_RETENTION_DAYS: Readonly<Record<FlowPruneTable, number>> = {
   flow_option_gaps: 14,
   flow_option_prints: 14,
   flow_samples: 14,
+  flow_tape_second_bubbles: 7,
 };
 /**
  * Collector calls leave 6 of the shared client's 54 starts per 60 s free; the client holds the

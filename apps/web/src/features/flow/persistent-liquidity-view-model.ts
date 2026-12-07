@@ -11,12 +11,13 @@ import type { FlowLiquidityHeatmap } from "@darkfactory/api";
 
 import { formatDuration, formatEtSeconds, formatPrice } from "./format.ts";
 import {
-  HEAT_TIER_STOPS,
+  type HeatmapPalette,
   type HeatmapPlotCell,
   type HeatTierStop,
   heatCellTier,
   heatmapAriaLabel,
   heatmapRuleLine,
+  heatTierStopsFor,
   type LiquidityHeatmapPlot,
   type VisibleHeatTier,
 } from "./liquidity-heatmap-view-model.ts";
@@ -103,12 +104,13 @@ export const PERSISTENT_LEVEL_HEADERS = Object.freeze([
 
 /** Legend stops of the persistent view: same colors as depth tiers, labelled cold to hot. */
 const PERSISTENCE_TIER_LABELS = ["Cold", "Cool", "Warm", "Hot", "Hottest"];
-const PERSISTENCE_TIER_STOPS: readonly HeatTierStop[] = Object.freeze(
-  HEAT_TIER_STOPS.map((stop, index) => ({
+const persistenceTierStopsFor = (
+  palette: HeatmapPalette
+): readonly HeatTierStop[] =>
+  heatTierStopsFor(palette).map((stop, index) => ({
     ...stop,
     label: PERSISTENCE_TIER_LABELS[index] as string,
-  }))
-);
+  }));
 
 /** A persistent bin is one side of the book: bins holding both bid and ask are the touch. */
 type CellSide = "ask" | "bid";
@@ -585,14 +587,15 @@ export const heatmapLayer = (
   document: FlowLiquidityHeatmap,
   depthPlot: LiquidityHeatmapPlot,
   view: HeatmapView,
-  settings: PersistenceSettings
+  settings: PersistenceSettings,
+  palette: HeatmapPalette = "bookmap"
 ): HeatmapLayer => {
   if (view === "depth") {
     return {
       caption: heatmapAriaLabel(document),
       cells: depthPlot.cells,
       horizonNote: null,
-      legendStops: HEAT_TIER_STOPS,
+      legendStops: heatTierStopsFor(palette),
       legendTitle: "Depth",
       levelsNote: null,
       persistent: null,
@@ -601,6 +604,10 @@ export const heatmapLayer = (
     };
   }
   const persistent = buildPersistentLiquidity(document, settings);
+  const depthNote =
+    document.bookLevelsPerSide > 0
+      ? `IBKR CME L2 (${document.bookLevelsPerSide} levels/side; not full-depth MBO)`
+      : "IBKR CME L2 (top-10 ceiling; not full-depth MBO)";
   return {
     caption: persistentAriaLabel(persistent, document.symbol),
     cells: persistentPlotCells(
@@ -609,11 +616,11 @@ export const heatmapLayer = (
       document.priceLevels.length
     ),
     horizonNote: persistenceHorizonNote(persistent),
-    legendStops: PERSISTENCE_TIER_STOPS,
+    legendStops: persistenceTierStopsFor(palette),
     legendTitle: "Persistence",
     levelsNote: persistentLevelsNote(document, persistent),
     persistent,
     persistentRows: persistentLevelRows(persistent),
-    ruleLine: persistenceRuleLine(persistent, settings),
+    ruleLine: `${persistenceRuleLine(persistent, settings)} · ${depthNote}`,
   };
 };

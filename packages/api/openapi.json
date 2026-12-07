@@ -119821,6 +119821,117 @@
                       "maxLength": 40,
                       "type": "string"
                     },
+                    "bookLevelsPerSide": {
+                      "maximum": 20,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "bubbles": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "buySize": {
+                            "minimum": 0,
+                            "type": "number"
+                          },
+                          "price": {
+                            "exclusiveMinimum": 0,
+                            "type": "number"
+                          },
+                          "sellSize": {
+                            "minimum": 0,
+                            "type": "number"
+                          },
+                          "side": {
+                            "enum": [
+                              "buy",
+                              "sell",
+                              "unsigned"
+                            ],
+                            "type": "string"
+                          },
+                          "size": {
+                            "exclusiveMinimum": 0,
+                            "type": "number"
+                          },
+                          "t": {
+                            "maxLength": 40,
+                            "type": "string"
+                          },
+                          "trades": {
+                            "exclusiveMinimum": 0,
+                            "maximum": 9007199254740991,
+                            "minimum": -9007199254740991,
+                            "type": "integer"
+                          },
+                          "unknownSize": {
+                            "minimum": 0,
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "buySize",
+                          "price",
+                          "sellSize",
+                          "side",
+                          "size",
+                          "t",
+                          "trades",
+                          "unknownSize"
+                        ],
+                        "type": "object"
+                      },
+                      "maxItems": 600,
+                      "type": "array"
+                    },
+                    "bubbleScale": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "maxSize": {
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "p95Size": {
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "totalBubbles": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "maxSize",
+                        "p95Size",
+                        "totalBubbles"
+                      ],
+                      "type": "object"
+                    },
+                    "bubbleSource": {
+                      "enum": [
+                        "tape_seconds",
+                        "large_trades",
+                        "none"
+                      ],
+                      "type": "string"
+                    },
+                    "bubbleStepSeconds": {
+                      "anyOf": [
+                        {
+                          "exclusiveMinimum": 0,
+                          "maximum": 9007199254740991,
+                          "minimum": -9007199254740991,
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "bubblesTruncated": {
+                      "type": "boolean"
+                    },
                     "capture": {
                       "enum": [
                         "streamed",
@@ -120126,6 +120237,12 @@
                           "exclusiveMinimum": 0,
                           "type": "number"
                         },
+                        "maxBubbles": {
+                          "exclusiveMinimum": 0,
+                          "maximum": 9007199254740991,
+                          "minimum": -9007199254740991,
+                          "type": "integer"
+                        },
                         "maxColumns": {
                           "exclusiveMinimum": 0,
                           "maximum": 9007199254740991,
@@ -120151,6 +120268,7 @@
                       "required": [
                         "intensityQuantile",
                         "largeTradeLimit",
+                        "maxBubbles",
                         "maxColumns",
                         "maxPriceBuckets",
                         "sampleSeconds",
@@ -120338,6 +120456,12 @@
                   "required": [
                     "axisEnd",
                     "axisStart",
+                    "bookLevelsPerSide",
+                    "bubbleScale",
+                    "bubbleSource",
+                    "bubbleStepSeconds",
+                    "bubbles",
+                    "bubblesTruncated",
                     "capture",
                     "columnSeconds",
                     "columns",

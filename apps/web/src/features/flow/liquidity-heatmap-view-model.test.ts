@@ -9,12 +9,15 @@ import {
   columnIndexFromRatio,
   depthStatusLine,
   HEAT_TIER_STOPS,
+  HEATMAP_PALETTES,
   heatCellTier,
   heatmapAriaLabel,
   heatmapRuleLine,
   heatmapSymbolOf,
+  heatTierStopsFor,
   inspectColumnSummary,
   liquidityHeatmapTitle,
+  relativeBubbleRadius,
   tradeDotRadius,
   tradeRows,
   wallRows,
@@ -25,7 +28,45 @@ const makeDoc = (
 ): FlowLiquidityHeatmap => ({
   axisEnd: "2026-11-23T15:00:00.000Z",
   axisStart: "2026-11-23T14:55:00.000Z",
+  bookLevelsPerSide: 10,
+  bubbleScale: { maxSize: 80, p95Size: 80, totalBubbles: 3 },
+  bubbleSource: "tape_seconds",
+  bubbleStepSeconds: 1,
+  bubbles: [
+    {
+      buySize: 28,
+      price: 6001.25,
+      sellSize: 7,
+      side: "buy",
+      size: 35,
+      t: "2026-11-23T14:55:15.000Z",
+      trades: 6,
+      unknownSize: 0,
+    },
+    {
+      buySize: 4,
+      price: 6001.25,
+      sellSize: 4,
+      side: "unsigned",
+      size: 10,
+      t: "2026-11-23T14:56:15.000Z",
+      trades: 3,
+      unknownSize: 2,
+    },
+    {
+      buySize: 10,
+      price: 6001,
+      sellSize: 70,
+      side: "sell",
+      size: 80,
+      t: "2026-11-23T14:59:10.000Z",
+      trades: 12,
+      unknownSize: 0,
+    },
+  ],
+  bubblesTruncated: false,
   capture: "streamed",
+  columnSeconds: 60,
   columns: [
     {
       bestAsk: 6001.25,
@@ -83,7 +124,6 @@ const makeDoc = (
       t: "2026-11-23T14:59:00.000Z",
     },
   ],
-  columnSeconds: 60,
   contract: "ESZ6",
   currentDom: [
     { askSize: 0, bidSize: 40, p: 0, price: 6000 },
@@ -107,6 +147,7 @@ const makeDoc = (
   rules: {
     intensityQuantile: 0.95,
     largeTradeLimit: 25,
+    maxBubbles: 600,
     maxColumns: 240,
     maxPriceBuckets: 80,
     sampleSeconds: 5,
@@ -260,15 +301,25 @@ describe("liquidity-heatmap-view-model", () => {
     expect(plot.gapRects).toHaveLength(1);
     expect(plot.gapRects[0]?.startIndex).toBe(2);
     expect(plot.gapRects[0]?.endIndex).toBe(2);
-    // Cols 0-1 form a 2-point polyline segment; col 4 is an isolated 1-point mid dot
+    // Cols 0-1 form a 2-point mid segment; col 4 is an isolated 1-point mid dot
     expect(plot.midSegments).toHaveLength(1);
     expect(plot.midDots).toHaveLength(1);
+    // Step lines break across gaps (col 2) and nulls (col 3 ask) and draw isolated column 4 ask step
     expect(plot.bestBidSegments).toHaveLength(2); // cols 0-1 and cols 3-4
-    expect(plot.bestAskSegments).toHaveLength(1); // cols 0-1 (col 4 is isolated)
+    expect(plot.bestAskSegments).toHaveLength(2); // cols 0-1 and col 4
+    expect(plot.bestBidSegments[0]?.split(" ").length).toBe(4);
     expect(plot.cells).toHaveLength(8);
     expect(plot.tradeDots).toHaveLength(2);
     expect(plot.tradeDots[0]?.side).toBe("buy");
     expect(plot.tradeDots[1]?.side).toBe("sell");
+    expect(plot.tapeBubbles).toHaveLength(3);
+    expect(plot.tapeBubbles.map((b) => b.side)).toEqual([
+      "buy",
+      "unsigned",
+      "sell",
+    ]);
+    expect(plot.bubbleFillOpacity).toBe(0.44);
+    expect(buildLiquidityHeatmapPlot(doc, "hidden").tapeBubbles).toEqual([]);
     // p=0 has bid only, p=1 has BOTH ask and bid (2 bars), p=2 has ask only => 4 bars
     expect(plot.domBars).toHaveLength(4);
     expect(plot.defaultInspectIndex).toBe(4);
@@ -279,8 +330,111 @@ describe("liquidity-heatmap-view-model", () => {
     expect(columnIndexFromRatio(0, 0.5)).toBeNull();
   });
 
+  it("computes relativeBubbleRadius, rolling >200 density opacity, palettes, and partial coverage disclosures", () => {
+    expect(relativeBubbleRadius(0, 10, "standard")).toBe(2);
+    expect(relativeBubbleRadius(Number.NaN, 0, "compact")).toBe(2);
+    expect(relativeBubbleRadius(50, 50, "large")).toBeGreaterThan(
+      relativeBubbleRadius(50, 50, "standard")
+    );
+    expect(relativeBubbleRadius(50, 50, "standard")).toBeGreaterThan(
+      relativeBubbleRadius(50, 50, "compact")
+    );
+    expect(heatTierStopsFor("bookmap")).toBe(HEAT_TIER_STOPS);
+    expect(heatTierStopsFor("classic")).toBe(
+      HEATMAP_PALETTES.classic.tierStops
+    );
+    expect(heatTierStopsFor("colorblind")).toBe(
+      HEATMAP_PALETTES.colorblind.tierStops
+    );
+
+    // Dense >200 bubbles triggers rolling window eviction and lower fill opacity (0.34)
+    const manyBubbles = Array.from({ length: 205 }, (_, i) => ({
+      buySize: 10 + (i % 7),
+      price: 6001,
+      sellSize: 2,
+      side: "buy" as const,
+      size: 12 + (i % 7),
+      t: new Date(
+        Date.parse("2026-11-23T14:55:00.000Z") + i * 1000
+      ).toISOString(),
+      trades: 2,
+      unknownSize: 0,
+    }));
+    const densePlot = buildLiquidityHeatmapPlot(
+      makeDoc({
+        bubbleScale: { maxSize: 18, p95Size: 0, totalBubbles: 205 },
+        bubbles: manyBubbles,
+      }),
+      "compact"
+    );
+    expect(densePlot.tapeBubbles).toHaveLength(205);
+    expect(densePlot.bubbleFillOpacity).toBe(0.34);
+
+    // Partial coverage note when first bubble starts > 2m after first recorded column
+    const partial = makeDoc({
+      bubbleStepSeconds: null,
+      bubbles: [
+        {
+          buySize: 15,
+          price: 6001,
+          sellSize: 0,
+          side: "buy",
+          size: 15,
+          t: "2026-11-23T14:58:30.000Z",
+          trades: 2,
+          unknownSize: 0,
+        },
+      ],
+    });
+    expect(depthStatusLine(partial)).toContain("from");
+    expect(heatmapRuleLine(partial)).toContain("1s signed volume");
+    // Recorded column with null bestBid covers bestBid===null step-line branch
+    const askOnlyPlot = buildLiquidityHeatmapPlot(
+      makeDoc({
+        columns: [
+          {
+            bestAsk: 6001.25,
+            bestBid: null,
+            capture: "streamed",
+            cells: [{ p: 2, s: 50, side: "ask" }],
+            mid: null,
+            state: "recorded",
+            t: "2026-11-23T14:55:00.000Z",
+          },
+        ],
+      })
+    );
+    expect(askOnlyPlot.bestBidSegments).toEqual([]);
+    expect(askOnlyPlot.bestAskSegments).toHaveLength(1);
+
+    const noneDoc = makeDoc({
+      bookLevelsPerSide: 0,
+      bubbleSource: "none",
+      bubbleStepSeconds: null,
+      bubbles: [],
+    });
+    expect(depthStatusLine(noneDoc)).toContain("no tape bubbles");
+    expect(heatmapRuleLine(noneDoc)).toContain("top-10 ceiling");
+    expect(heatmapAriaLabel(noneDoc)).not.toContain("levels per side");
+  });
+
   it("handles trailing gaps, zero-p95 cells, single price level, empty documents, and truncated trade rules", () => {
     const emptyDoc = makeDoc({
+      bookLevelsPerSide: 0,
+      bubbleSource: "large_trades",
+      bubbleStepSeconds: null,
+      bubbles: [
+        {
+          buySize: 30,
+          price: 6000,
+          sellSize: 0,
+          side: "buy",
+          size: 30,
+          t: "2026-11-23T14:56:00.000Z",
+          trades: 1,
+          unknownSize: 0,
+        },
+      ],
       capture: "none",
       columns: [],
       currentDom: [],
@@ -311,14 +465,15 @@ describe("liquidity-heatmap-view-model", () => {
     const emptyPlot = buildLiquidityHeatmapPlot(emptyDoc);
     expect(emptyPlot.cells).toEqual([]);
     expect(emptyPlot.tradeDots).toEqual([]);
+    expect(emptyPlot.tapeBubbles).toEqual([]);
     expect(emptyPlot.domBars).toEqual([]);
     expect(emptyPlot.priceTicks).toEqual([]);
     expect(emptyPlot.timeTicks).toEqual([]);
     expect(emptyPlot.defaultInspectIndex).toBeNull();
     expect(columnCenterX(emptyPlot, 0)).toBe(emptyPlot.chartX);
+    expect(depthStatusLine(emptyDoc)).toContain("large prints only");
     expect(heatmapAriaLabel(emptyDoc)).toContain("no recorded L2 depth");
     expect(heatmapRuleLine(emptyDoc)).toContain("newest 1 plotted");
-
     // Trailing gap + single price level + cell with p95Size=0 (skipped) + non-empty tick dedup
     const singlePriceDoc = makeDoc({
       columns: [
@@ -421,10 +576,13 @@ describe("liquidity-heatmap-view-model", () => {
     expect(trades[1]?.side).toBe("Buy");
     expect(trades[1]?.signing).toBe("Quote");
 
+    expect(rec?.bubbleSummaryLabel).toBe("35 cts (28B / 7S / 0U)");
+    expect(gap?.bubbleSummaryLabel).toBe("No prints");
     expect(heatmapAriaLabel(doc)).toContain(
       "ES Bookmap-style liquidity heatmap"
     );
-    expect(heatmapRuleLine(doc)).toContain("95th percentile");
+    expect(heatmapRuleLine(doc)).toContain("IBKR CME L2 (10 levels/side");
+    expect(heatmapRuleLine(doc)).toContain("relative to recent p95");
     expect(heatmapRuleLine(doc)).not.toContain("newest");
   });
 });

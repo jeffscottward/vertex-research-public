@@ -268,6 +268,7 @@ const pruneIfDue = async (state: RunState): Promise<number> => {
     flow_option_gaps: cutoff("flow_option_gaps"),
     flow_option_prints: cutoff("flow_option_prints"),
     flow_samples: cutoff("flow_samples"),
+    flow_tape_second_bubbles: cutoff("flow_tape_second_bubbles"),
   });
 };
 

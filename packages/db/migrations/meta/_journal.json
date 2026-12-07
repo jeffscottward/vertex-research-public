@@ -785,6 +785,13 @@
       "when": 1796517681740,
       "tag": "0111_strategy_catalog_qqq_25_30d_monthly_put",
       "breakpoints": true
+    },
+    {
+      "idx": 112,
+      "version": "7",
+      "when": 1796607721500,
+      "tag": "0112_flow_tape_second_bubbles",
+      "breakpoints": true
     }
   ]
 }

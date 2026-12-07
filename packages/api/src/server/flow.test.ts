@@ -100,17 +100,14 @@ const unreadableWindow = {
 const fakeRepository = (overrides: Partial<FlowRepository> = {}) =>
   ({
     addOptionGap: vi.fn(async () => undefined),
-    deleteOptionGap: vi.fn(async () => undefined),
     addTapeGap: vi.fn(async () => undefined),
+    deleteOptionGap: vi.fn(async () => undefined),
     deleteTapeGap: vi.fn(async () => undefined),
-    insertTapeAudit: vi.fn(async () => 1),
-    moveTapeGapStart: vi.fn(async () => undefined),
-    readTapeAudits: vi.fn(async () => []),
-    tapeGaps: vi.fn(async () => []),
     insertBooks: vi.fn(async (rows: readonly unknown[]) => rows.length),
     insertEvents: vi.fn(async (rows: readonly unknown[]) => rows.length),
     insertGex: vi.fn(async (rows: readonly unknown[]) => rows.length),
     insertOptionPrints: vi.fn(async (rows: readonly unknown[]) => rows.length),
+    insertTapeAudit: vi.fn(async () => 1),
     insertTickSample: vi.fn(async () => ({ events: 0, trades: 0 })),
     latestSamples: vi.fn(async () => ({ latest: [], latestOk: [] })),
     marketPremiumLedger: vi.fn(async () => []),
@@ -119,6 +116,7 @@ const fakeRepository = (overrides: Partial<FlowRepository> = {}) =>
       totals: { bearishPremium: 0, bullishPremium: 0, premium: 0, tickers: 0 },
     })),
     moveOptionGapEnd: vi.fn(async () => undefined),
+    moveTapeGapStart: vi.fn(async () => undefined),
     netDriftPriceAtOrBefore: vi.fn(async () => null),
     newestDataAt: vi.fn(async () => null),
     newestMinuteAt: vi.fn(async () => null),
@@ -153,17 +151,23 @@ const fakeRepository = (overrides: Partial<FlowRepository> = {}) =>
         unusualCount: 0,
       },
     })),
+    readTapeAudits: vi.fn(async () => []),
+    readTapeSecondBubbles: vi.fn(async () => []),
+    readTapeSeconds: vi.fn(async () => []),
     readUnusualOptionActivity: vi.fn<
       FlowRepository["readUnusualOptionActivity"]
     >(async () => ({ rows: [], windowEnd: null, windowStart: null })),
-    readTapeSeconds: vi.fn(async () => []),
     readWindow: vi.fn(async () => emptyWindow),
     recentSamples: vi.fn(async () => []),
     recordSample: vi.fn(async () => undefined),
     storeMarketPremium: vi.fn(async () => 0),
+    tapeGaps: vi.fn(async () => []),
     upsertBookSnapshots: vi.fn(async (rows: readonly unknown[]) => rows.length),
     upsertMinutes: vi.fn(async (rows: readonly unknown[]) => rows.length),
     upsertNetDrift: vi.fn(async (rows: readonly unknown[]) => rows.length),
+    upsertTapeSecondBubbles: vi.fn(
+      async (rows: readonly unknown[]) => rows.length
+    ),
     upsertTapeSeconds: vi.fn(async (rows: readonly unknown[]) => rows.length),
     ...overrides,
   }) satisfies FlowRepository;

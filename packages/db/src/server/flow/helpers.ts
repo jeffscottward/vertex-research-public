@@ -98,3 +98,20 @@ export const createNewestSample =
       .limit(1);
     return row ?? null;
   };
+
+const ERROR_CAUSE_DEPTH = 4;
+
+/**
+ * True only when `error` or a wrapped cause carries Postgres SQLSTATE `42P01` (`undefined_table`).
+ * Used strictly to keep rolling deploys safe during the brief window before a new optional table
+ * migration runs; every other database error still propagates.
+ */
+export const isUndefinedTableError = (error: unknown): boolean => {
+  let current: unknown = error;
+  for (let depth = 0; depth <= ERROR_CAUSE_DEPTH; depth += 1) {
+    if (typeof current !== "object" || current === null) return false;
+    if ("code" in current && current.code === "42P01") return true;
+    current = "cause" in current ? current.cause : null;
+  }
+  return false;
+};

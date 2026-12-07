@@ -1,6 +1,7 @@
 import type {
   FlowBookSnapshotRecord,
   FlowLargeTradeRecord,
+  FlowTapeSecondBubblesRecord,
 } from "@darkfactory/db/server";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -37,6 +38,18 @@ describe("flow-liquidity-heatmap server assembly", () => {
       size: 60,
       symbol: "ES",
     };
+    const bubbleMinute: FlowTapeSecondBubblesRecord = {
+      buyContracts: [0, 0, 12, ...new Array<number>(57).fill(0)],
+      contract: "ESZ6",
+      covered: "1".repeat(60),
+      minute: new Date("2026-11-23T14:58:00.000Z"),
+      sellContracts: new Array<number>(60).fill(0),
+      symbol: "ES",
+      totalTrades: 3,
+      trades: [0, 0, 3, ...new Array<number>(57).fill(0)],
+      unknownContracts: new Array<number>(60).fill(0),
+      vwapPrices: [0, 0, 6000.25, ...new Array<number>(57).fill(0)],
+    };
     const repo = {
       latestSamples: vi.fn(async () => ({
         latest: [
@@ -62,6 +75,7 @@ describe("flow-liquidity-heatmap server assembly", () => {
       })),
       readBookSnapshots: vi.fn(async () => [snap]),
       readLargeTrades: vi.fn(async () => [trade]),
+      readTapeSecondBubbles: vi.fn(async () => [bubbleMinute]),
     };
 
     const rows = await readFlowLiquidityHeatmapRows(
@@ -81,6 +95,11 @@ describe("flow-liquidity-heatmap server assembly", () => {
       symbol: "ES",
       to: now,
     });
+    expect(repo.readTapeSecondBubbles).toHaveBeenCalledWith({
+      from: new Date("2026-11-23T14:42:00.000Z"),
+      symbol: "ES",
+      to: now,
+    });
     expect(repo.latestSamples).toHaveBeenCalledWith("ES", ["depth"]);
 
     const doc = buildFlowLiquidityHeatmapFromRows(rows);
@@ -90,5 +109,9 @@ describe("flow-liquidity-heatmap server assembly", () => {
     expect(doc.depth.state).toBe("fresh");
     expect(doc.trades).toHaveLength(1);
     expect(doc.walls[0]?.size).toBe(40);
+    expect(doc.bookLevelsPerSide).toBe(1);
+    expect(doc.bubbleSource).toBe("tape_seconds");
+    expect(doc.bubbles).toHaveLength(1);
+    expect(doc.bubbles[0]?.size).toBe(12);
   });
 });

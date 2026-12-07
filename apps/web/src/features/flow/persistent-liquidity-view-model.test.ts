@@ -660,5 +660,80 @@ describe("heatmapLayer", () => {
     expect(layer.ruleLine).toContain("full at 6h");
     expect(layer.horizonNote).toContain("6h horizon");
     expect(layer.levelsNote).not.toBeNull();
+    expect(layer.ruleLine).toContain("IBKR CME L2");
+
+    const colorblind = heatmapLayer(
+      { ...base, bookLevelsPerSide: 0 },
+      depthPlot,
+      "persistent",
+      rowSettings,
+      "colorblind"
+    );
+    expect(colorblind.legendStops[0]?.fill).toBe("var(--vx-viz-muted)");
+    expect(colorblind.ruleLine).toContain("top-10 ceiling");
+  });
+
+  it("picks the longer-running neighbour donor when both adjacent bins drop below threshold simultaneously", () => {
+    const twoDonorDoc: FlowLiquidityHeatmap = {
+      ...base,
+      columnSeconds: 60,
+      columns: [
+        // Col 0: only bin 1 (price 6001) is strong
+        {
+          bestAsk: 6000.25,
+          bestBid: 6000,
+          capture: "streamed",
+          cells: [
+            { p: 0, s: 10, side: "bid" },
+            { p: 1, s: 120, side: "ask" },
+            { p: 2, s: 10, side: "ask" },
+            { p: 3, s: 10, side: "ask" },
+            { p: 4, s: 10, side: "ask" },
+          ],
+          mid: 6000.125,
+          state: "recorded",
+          t: "2026-11-23T14:55:00.000Z",
+        },
+        // Col 1: both bin 1 (older run) and bin 3 (newer run) are strong
+        {
+          bestAsk: 6000.25,
+          bestBid: 6000,
+          capture: "streamed",
+          cells: [
+            { p: 0, s: 10, side: "bid" },
+            { p: 1, s: 120, side: "ask" },
+            { p: 2, s: 10, side: "ask" },
+            { p: 3, s: 120, side: "ask" },
+            { p: 4, s: 10, side: "ask" },
+          ],
+          mid: 6000.125,
+          state: "recorded",
+          t: "2026-11-23T14:56:00.000Z",
+        },
+        // Col 2: both bin 1 & bin 3 drop below threshold while middle bin 2 rises above
+        {
+          bestAsk: 6000.25,
+          bestBid: 6000,
+          capture: "streamed",
+          cells: [
+            { p: 0, s: 10, side: "bid" },
+            { p: 1, s: 10, side: "ask" },
+            { p: 2, s: 150, side: "ask" },
+            { p: 3, s: 10, side: "ask" },
+            { p: 4, s: 10, side: "ask" },
+          ],
+          mid: 6000.125,
+          state: "recorded",
+          t: "2026-11-23T14:57:00.000Z",
+        },
+      ],
+      priceLevels: [6000, 6001, 6002, 6003, 6004],
+      priceMax: 6004,
+      priceMin: 6000,
+      priceStep: 1,
+    };
+    const persistent = buildPersistentLiquidity(twoDonorDoc, rowSettings);
+    const inherited = persistent.levels.find((lvl) => lvl.lowPrice === 6002);
+    expect(inherited?.restingSeconds).toBe(180);
   });
 });

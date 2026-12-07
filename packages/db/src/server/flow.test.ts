@@ -16,9 +16,11 @@ import {
   flowSamples,
   flowTapeAudits,
   flowTapeGaps,
+  flowTapeSecondBubbles,
   flowTapeSeconds,
 } from "../schema/index.ts";
 import type { DatabaseExecutor } from "./client.ts";
+import { isUndefinedTableError } from "./flow/helpers.ts";
 import {
   createFlowRepository,
   FLOW_UPSERT_BATCH,
@@ -33,6 +35,7 @@ import {
   type FlowNetDriftRecord,
   type FlowOptionPrintRecord,
   type FlowSampleRecord,
+  type FlowTapeSecondBubblesRecord,
   type FlowTapeSecondsRecord,
 } from "./flow.ts";
 import { InvalidRepositoryInputError } from "./repository-errors.ts";
@@ -433,6 +436,7 @@ describe("createFlowRepository.prune", () => {
       [{}, {}],
       [{}, {}, {}, {}],
       [{}],
+      [{}, {}],
     ]);
     const repository = createFlowRepository(double.database);
     const at = (day: number) => new Date(Date.UTC(2026, 0, day));
@@ -447,10 +451,11 @@ describe("createFlowRepository.prune", () => {
       flow_option_gaps: at(7),
       flow_option_prints: at(4),
       flow_samples: at(1),
+      flow_tape_second_bubbles: at(11),
     };
-    await expect(repository.prune(cutoffs)).resolves.toBe(15);
+    await expect(repository.prune(cutoffs)).resolves.toBe(17);
     expect(double.operations.map((operation) => operation.kind)).toEqual(
-      new Array(10).fill("delete")
+      new Array(11).fill("delete")
     );
     expect(double.operations.map((operation) => operation.table)).toEqual([
       flowSamples,
@@ -463,9 +468,11 @@ describe("createFlowRepository.prune", () => {
       flowNetDrift,
       flowLargeTrades,
       flowBookSnapshots,
+      flowTapeSecondBubbles,
     ]);
     expect(whereOf(double.operations[8]).sql).toContain('"second" < $1');
     expect(whereOf(double.operations[9]).sql).toContain('"captured_at" < $1');
+    expect(whereOf(double.operations[10]).sql).toContain('"minute" < $1');
     expect(whereOf(double.operations[6]).sql).toContain('"end_time" < $1');
     expect(whereOf(double.operations[7]).sql).toContain('"minute" < $1');
     double.operations.forEach((operation, index) => {
@@ -473,6 +480,51 @@ describe("createFlowRepository.prune", () => {
       expect(where.sql).toContain(" < $1");
       expect(where.params).toEqual([at(index + 1).toISOString()]);
     });
+  });
+
+  it("ignores SQLSTATE 42P01 on flow_tape_second_bubbles during rolling deploys and rethrows other errors", async () => {
+    const at = (day: number) => new Date(Date.UTC(2026, 0, day));
+    const cutoffs = {
+      flow_book: at(3),
+      flow_book_snapshots: at(10),
+      flow_events: at(5),
+      flow_gex: at(6),
+      flow_large_trades: at(9),
+      flow_minutes: at(2),
+      flow_net_drift: at(8),
+      flow_option_gaps: at(7),
+      flow_option_prints: at(4),
+      flow_samples: at(1),
+      flow_tape_second_bubbles: at(11),
+    };
+    const makeDeleteDb = (bubblesError: Error): DatabaseExecutor => {
+      let count = 0;
+      return {
+        delete: () => ({
+          where: () => ({
+            returning: () => {
+              count += 1;
+              if (count === 11) return Promise.reject(bubblesError);
+              return Promise.resolve([{}]);
+            },
+          }),
+        }),
+      } as unknown as DatabaseExecutor;
+    };
+
+    const missingTable = Object.assign(new Error("missing"), {
+      cause: { code: "42P01" },
+    });
+    await expect(
+      createFlowRepository(makeDeleteDb(missingTable)).prune(cutoffs)
+    ).resolves.toBe(10);
+
+    const otherError = Object.assign(new Error("permission denied"), {
+      code: "42501",
+    });
+    await expect(
+      createFlowRepository(makeDeleteDb(otherError)).prune(cutoffs)
+    ).rejects.toThrow("permission denied");
   });
 });
 
@@ -2209,5 +2261,98 @@ describe("createFlowRepository.readUnusualOptionActivity", () => {
       volume: null,
       volumeOverOi: null,
     });
+  });
+});
+
+describe("createFlowRepository tape second bubbles", () => {
+  const bubbleRow = (
+    minute: Date,
+    totalTrades = 5
+  ): FlowTapeSecondBubblesRecord => ({
+    buyContracts: [3, ...new Array<number>(59).fill(0)],
+    contract: "ESZ6",
+    covered: "1".repeat(60),
+    minute,
+    sellContracts: [1, ...new Array<number>(59).fill(0)],
+    symbol: "ES",
+    totalTrades,
+    trades: [totalTrades, ...new Array<number>(59).fill(0)],
+    unknownContracts: [1, ...new Array<number>(59).fill(0)],
+    vwapPrices: [6000.25, ...new Array<number>(59).fill(0)],
+  });
+
+  it("upserts flow_tape_second_bubbles with the total_trades replace rule", async () => {
+    const double = createDouble([
+      [{ minute: new Date("2026-11-23T15:00:00.000Z") }],
+    ]);
+    const repo = createFlowRepository(double.database);
+    const row = bubbleRow(new Date("2026-11-23T15:00:00.000Z"));
+    await expect(repo.upsertTapeSecondBubbles([row])).resolves.toBe(1);
+    expect(double.operations).toHaveLength(1);
+    expect(double.operations[0]?.table).toBe(flowTapeSecondBubbles);
+    const conflict = double.operations[0]?.conflict as {
+      setWhere: SQL;
+    };
+    const rendered = new PgDialect().sqlToQuery(conflict.setWhere);
+    expect(rendered.sql).toBe(
+      'excluded.total_trades >= "flow_tape_second_bubbles"."total_trades"'
+    );
+  });
+
+  it("reads flow_tape_second_bubbles in [from, to) ascending by minute, returns [] on 42P01, and rethrows other errors", async () => {
+    const minute = new Date("2026-11-23T15:00:00.000Z");
+    const row = bubbleRow(minute);
+    const double = createDouble([[row]]);
+    const repo = createFlowRepository(double.database);
+    const from = new Date("2026-11-23T14:55:00.000Z");
+    const to = new Date("2026-11-23T15:05:00.000Z");
+    await expect(
+      repo.readTapeSecondBubbles({ from, symbol: "ES", to })
+    ).resolves.toEqual([row]);
+    expect(double.operations).toHaveLength(1);
+    expect(double.operations[0]?.table).toBe(flowTapeSecondBubbles);
+    const where = whereOf(double.operations[0]);
+    expect(where.sql).toContain('"symbol" = $1');
+    expect(where.sql).toContain('"minute" >= $2');
+    expect(where.sql).toContain('"minute" < $3');
+    expect(where.params).toEqual(["ES", from.toISOString(), to.toISOString()]);
+
+    const makeFailingSelectDb = (error: unknown): DatabaseExecutor =>
+      ({
+        select: () => ({
+          from: () => ({
+            where: () => ({
+              orderBy: () => Promise.reject(error),
+            }),
+          }),
+        }),
+      }) as unknown as DatabaseExecutor;
+
+    await expect(
+      createFlowRepository(
+        makeFailingSelectDb({ cause: { code: "42P01" } })
+      ).readTapeSecondBubbles({ from, symbol: "ES", to })
+    ).resolves.toEqual([]);
+
+    await expect(
+      createFlowRepository(
+        makeFailingSelectDb(Object.assign(new Error("boom"), { code: "42501" }))
+      ).readTapeSecondBubbles({ from, symbol: "ES", to })
+    ).rejects.toThrow("boom");
+  });
+
+  it("detects SQLSTATE 42P01 through bounded cause chains only", () => {
+    expect(isUndefinedTableError({ code: "42P01" })).toBe(true);
+    expect(isUndefinedTableError({ cause: { cause: { code: "42P01" } } })).toBe(
+      true
+    );
+    expect(isUndefinedTableError({ code: "42501" })).toBe(false);
+    expect(isUndefinedTableError(null)).toBe(false);
+    expect(isUndefinedTableError("42P01")).toBe(false);
+    expect(
+      isUndefinedTableError({
+        cause: { cause: { cause: { cause: { cause: { code: "42P01" } } } } },
+      })
+    ).toBe(false);
   });
 });

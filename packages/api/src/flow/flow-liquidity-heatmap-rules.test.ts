@@ -412,4 +412,202 @@ describe("buildFlowLiquidityHeatmap", () => {
       "; book snapshots not stored (string)"
     );
   });
+
+  it("builds 1s tape bubbles with buy/sell/unknown sides, bookLevelsPerSide, and price grid expansion", () => {
+    const minute = new Date("2026-11-23T14:58:00.000Z");
+    const zeros = () => new Array<number>(60).fill(0);
+    const tradesArr = zeros();
+    const buyArr = zeros();
+    const sellArr = zeros();
+    const unkArr = zeros();
+    const vwapArr = zeros();
+    // Second 1: buy majority
+    tradesArr[1] = 3;
+    buyArr[1] = 10;
+    sellArr[1] = 2;
+    vwapArr[1] = 6000.5;
+    // Second 2: sell majority
+    tradesArr[2] = 2;
+    buyArr[2] = 1;
+    sellArr[2] = 7;
+    vwapArr[2] = 5999.75;
+    // Second 3: balanced tie -> unknown
+    tradesArr[3] = 2;
+    buyArr[3] = 4;
+    sellArr[3] = 4;
+    vwapArr[3] = 6000.0;
+    // Second 4: unsigned majority -> unknown
+    tradesArr[4] = 3;
+    buyArr[4] = 2;
+    sellArr[4] = 1;
+    unkArr[4] = 5;
+    vwapArr[4] = 6001.25;
+    // Second 5: invalid vwap=0 ignored
+    tradesArr[5] = 1;
+    buyArr[5] = 2;
+    vwapArr[5] = 0;
+
+    const doc = buildFlowLiquidityHeatmap({
+      depth: freshDepth,
+      largeTrades: [],
+      minutes: 15,
+      now,
+      snapshots: [
+        makeSnap({
+          askPrices: [6000.25, 6000.5, 6000.75],
+          askSizes: [10, 20, 30],
+          bidPrices: [6000, 5999.75],
+          bidSizes: [15, 25],
+          capturedAt: new Date("2026-11-23T14:58:00.000Z"),
+        }),
+      ],
+      symbol: "ES",
+      tapeSecondBubbles: [
+        {
+          buyContracts: new Array<number>(60).fill(5),
+          minute: new Date("2026-11-23T14:40:00.000Z"),
+          sellContracts: zeros(),
+          trades: new Array<number>(60).fill(1),
+          unknownContracts: zeros(),
+          vwapPrices: new Array<number>(60).fill(5995),
+        },
+        {
+          buyContracts: buyArr,
+          minute,
+          sellContracts: sellArr,
+          trades: tradesArr,
+          unknownContracts: unkArr,
+          vwapPrices: vwapArr,
+        },
+      ],
+      windowEnd: now,
+      windowStart,
+    });
+
+    expect(doc.bookLevelsPerSide).toBe(3);
+    expect(doc.bubbleSource).toBe("tape_seconds");
+    expect(doc.bubbleStepSeconds).toBe(1);
+    expect(doc.bubblesTruncated).toBe(false);
+    expect(doc.bubbles.map((b) => b.side)).toEqual([
+      "buy",
+      "sell",
+      "unsigned",
+      "unsigned",
+    ]);
+    expect(doc.bubbleScale).toEqual({
+      maxSize: 12,
+      p95Size: 12,
+      totalBubbles: 4,
+    });
+    // Price grid includes the bubble at 6001.25 above the snapshot asks
+    expect(doc.priceMax).toBeGreaterThanOrEqual(6001.25);
+  });
+
+  it("aggregates dense tape seconds into clean multi-second buckets up to 600 and truncates over 600 if ultra-long", () => {
+    // 15m streamed window with 750 active seconds -> steps up from 1s to 2s (375 buckets <= 600)
+    const rows = Array.from({ length: 13 }, (_, m) => ({
+      buyContracts: new Array<number>(60).fill(5),
+      minute: new Date(Date.parse("2026-11-23T14:46:00.000Z") + m * 60_000),
+      sellContracts: new Array<number>(60).fill(1),
+      trades: new Array<number>(60).fill(2),
+      unknownContracts: new Array<number>(60).fill(0),
+      vwapPrices: new Array<number>(60).fill(6000.25),
+    }));
+    const dense = buildFlowLiquidityHeatmap({
+      depth: freshDepth,
+      largeTrades: [],
+      minutes: 15,
+      now,
+      snapshots: [
+        makeSnap({ capturedAt: new Date("2026-11-23T14:58:00.000Z") }),
+      ],
+      symbol: "ES",
+      tapeSecondBubbles: rows,
+      windowEnd: now,
+      windowStart,
+    });
+    expect(dense.bubbleSource).toBe("tape_seconds");
+    expect(dense.bubbleStepSeconds).toBe(2);
+    expect(dense.bubbles.length).toBeLessThanOrEqual(600);
+    expect(dense.bubblesTruncated).toBe(false);
+    expect(dense.bubbles[1]?.trades).toBe(4);
+
+    // Ultra-long synthetic 700-minute input with 1 active second per minute exercises step=60 fallback & truncation
+    const ultraEnd = new Date("2026-11-23T22:00:00.000Z");
+    const ultraStart = new Date(ultraEnd.getTime() - 700 * 60_000);
+    const ultraRows = Array.from({ length: 650 }, (_, m) => {
+      const ones = [1, ...new Array<number>(59).fill(0)];
+      const prices = [6000, ...new Array<number>(59).fill(0)];
+      return {
+        buyContracts: ones,
+        minute: new Date(ultraEnd.getTime() - (650 - m) * 60_000),
+        sellContracts: new Array<number>(60).fill(0),
+        trades: ones,
+        unknownContracts: new Array<number>(60).fill(0),
+        vwapPrices: prices,
+      };
+    });
+    const ultra = buildFlowLiquidityHeatmap({
+      depth: freshDepth,
+      largeTrades: [],
+      minutes: 700,
+      now: ultraEnd,
+      snapshots: [],
+      symbol: "ES",
+      tapeSecondBubbles: ultraRows,
+      windowEnd: ultraEnd,
+      windowStart: ultraStart,
+    });
+    expect(ultra.bubbleStepSeconds).toBe(60);
+    expect(ultra.bubbles).toHaveLength(600);
+    expect(ultra.bubblesTruncated).toBe(true);
+  });
+
+  it("falls back cleanly to large_trades when no tape-second bubbles exist and reports none when empty", () => {
+    const fallback = buildFlowLiquidityHeatmap({
+      depth: freshDepth,
+      largeTrades: [
+        {
+          capture: "streamed",
+          price: 6000.25,
+          second: new Date("2026-11-23T14:58:05.000Z"),
+          seq: 0,
+          side: "buy",
+          signing: "quote",
+          size: 55,
+        },
+        {
+          capture: "streamed",
+          price: 6000,
+          second: new Date("2026-11-23T14:58:10.000Z"),
+          seq: 1,
+          side: "sell",
+          signing: "tick",
+          size: 42,
+        },
+      ],
+      minutes: 15,
+      now,
+      snapshots: [],
+      symbol: "ES",
+      tapeSecondBubbles: [],
+      windowEnd: now,
+      windowStart,
+    });
+    expect(fallback.bubbleSource).toBe("large_trades");
+    expect(fallback.bubbleStepSeconds).toBeNull();
+    expect(fallback.bubbles).toHaveLength(2);
+    expect(fallback.bubbles[0]).toMatchObject({
+      buySize: 55,
+      sellSize: 0,
+      side: "buy",
+      unknownSize: 0,
+    });
+    expect(fallback.bubbles[1]).toMatchObject({
+      buySize: 0,
+      sellSize: 42,
+      side: "sell",
+      unknownSize: 0,
+    });
+  });
 });

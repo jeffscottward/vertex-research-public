@@ -22,6 +22,7 @@ import type {
   flowSamples,
   flowTapeAudits,
   flowTapeGaps,
+  flowTapeSecondBubbles,
   flowTapeSeconds,
 } from "../schema/index.ts";
 import type { DatabaseExecutor } from "./client.ts";
@@ -131,6 +132,8 @@ export type FlowGexRecord = typeof flowGex.$inferSelect;
 export type FlowNetDriftRecord = typeof flowNetDrift.$inferSelect;
 export type FlowLargeTradeRecord = typeof flowLargeTrades.$inferSelect;
 export type FlowTapeSecondsRecord = typeof flowTapeSeconds.$inferSelect;
+export type FlowTapeSecondBubblesRecord =
+  typeof flowTapeSecondBubbles.$inferSelect;
 export type FlowTapeGapRecord = typeof flowTapeGaps.$inferSelect;
 export type FlowTapeAuditRecord = typeof flowTapeAudits.$inferSelect;
 export type FlowMarketPremiumRecord = typeof flowMarketPremium.$inferSelect;
@@ -302,7 +305,8 @@ export type FlowPruneTable =
   | "flow_gex"
   | "flow_option_gaps"
   | "flow_net_drift"
-  | "flow_large_trades";
+  | "flow_large_trades"
+  | "flow_tape_second_bubbles";
 export type FlowNetDriftQuery = Readonly<{
   tickers: readonly FlowNetDriftTickerValue[];
   /** Inclusive. */
@@ -402,6 +406,20 @@ export type FlowRepository = Readonly<{
   readTapeSeconds: (
     query: FlowTapeSecondsQuery
   ) => Promise<FlowTapeSecondsRecord[]>;
+  /**
+   * Upserts per-second signed tape bubble aggregates by (symbol, minute). Replaces a stored row
+   * only when the new read holds at least as many trades. Returns the rows written.
+   */
+  upsertTapeSecondBubbles: (
+    rows: readonly FlowTapeSecondBubblesRecord[]
+  ) => Promise<number>;
+  /**
+   * Per-second signed tape bubble aggregates of a symbol with from <= minute < to, ascending by
+   * minute. Returns an empty array if migration 0112 has not yet been applied (SQLSTATE 42P01).
+   */
+  readTapeSecondBubbles: (
+    query: FlowTapeSecondsQuery
+  ) => Promise<FlowTapeSecondBubblesRecord[]>;
   /**
    * Upserts CME L2 depth snapshots by (symbol, captured_at). A streamed snapshot replaces a
    * sampled snapshot at the same timestamp, and equal-mode updates refresh the book.

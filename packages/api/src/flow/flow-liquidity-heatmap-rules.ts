@@ -8,6 +8,7 @@
 
 import {
   type FLOW_CAPTURE_MODES,
+  FLOW_LIQUIDITY_HEATMAP_MAX_BUBBLES,
   FLOW_LIQUIDITY_HEATMAP_MAX_COLUMNS,
   FLOW_LIQUIDITY_HEATMAP_MAX_PRICE_BUCKETS,
   FLOW_LIQUIDITY_HEATMAP_MAX_TRADES,
@@ -18,6 +19,9 @@ import {
   type FLOW_TRADE_SIDES,
   type FlowFreshness,
   type FlowLiquidityHeatmap,
+  type FlowLiquidityHeatmapBubble,
+  type FlowLiquidityHeatmapBubbleSide,
+  type FlowLiquidityHeatmapBubbleSource,
   type FlowLiquidityHeatmapCaptureMode,
   type FlowLiquidityHeatmapCell,
   type FlowLiquidityHeatmapColumn,
@@ -33,6 +37,7 @@ export const FLOW_LIQUIDITY_HEATMAP_INTENSITY_QUANTILE = 0.95;
 export const FLOW_BOOK_SNAPSHOT_MAX_LEVELS = 20;
 
 const PRICE_STEP_MULTIPLIERS = [1, 2, 4, 8, 12, 20, 40, 80, 160] as const;
+const BUBBLE_STEP_CANDIDATES = [1, 2, 5, 10, 15, 30] as const;
 
 type CaptureKind = (typeof FLOW_CAPTURE_MODES)[number];
 type TradeSideKind = (typeof FLOW_TRADE_SIDES)[number];
@@ -199,6 +204,15 @@ export type StoredLargeTradeInput = Readonly<{
   size: number;
 }>;
 
+export type StoredTapeSecondBubblesInput = Readonly<{
+  buyContracts: readonly number[];
+  minute: Date;
+  sellContracts: readonly number[];
+  trades: readonly number[];
+  unknownContracts: readonly number[];
+  vwapPrices: readonly number[];
+}>;
+
 export type BuildFlowLiquidityHeatmapInput = Readonly<{
   depth: FlowFreshness;
   largeTrades: readonly StoredLargeTradeInput[];
@@ -206,6 +220,7 @@ export type BuildFlowLiquidityHeatmapInput = Readonly<{
   now: Date;
   snapshots: readonly StoredBookSnapshotInput[];
   symbol: FlowTapeSymbol;
+  tapeSecondBubbles?: readonly StoredTapeSecondBubblesInput[];
   windowEnd: Date;
   windowStart: Date;
 }>;
@@ -277,6 +292,7 @@ type PriceGrid = Readonly<{
 const buildPriceGrid = (
   byCol: ReadonlyMap<number, StoredBookSnapshotInput>,
   keptTrades: readonly StoredLargeTradeInput[],
+  bubbles: readonly FlowLiquidityHeatmapBubble[],
   defaultMinTick: number
 ): PriceGrid => {
   let newestSnap: StoredBookSnapshotInput | null = null;
@@ -297,7 +313,7 @@ const buildPriceGrid = (
     for (const p of snap.askPrices) expand(p);
   }
   for (const trade of keptTrades) expand(trade.price);
-
+  for (const bubble of bubbles) expand(bubble.price);
   const minTick = newestSnap?.minTick ?? defaultMinTick;
   if (!(Number.isFinite(minPrice) && Number.isFinite(maxPrice))) {
     return {
@@ -505,6 +521,222 @@ const rankActiveDomAndWalls = (
  * Pure assembly of flow-liquidity-heatmap.v1 from stored L2 snapshots, large trades, and depth
  * freshness. Never invents prints or forward-fills missing columns.
  */
+type ActiveTapeSecond = Readonly<{
+  buy: number;
+  sec: number;
+  sell: number;
+  size: number;
+  trades: number;
+  unknown: number;
+  vwap: number;
+}>;
+
+const extractActiveTapeSeconds = (
+  rows: readonly StoredTapeSecondBubblesInput[],
+  axisStartSec: number,
+  axisEndSec: number
+): ActiveTapeSecond[] => {
+  const out: ActiveTapeSecond[] = [];
+  for (const row of rows) {
+    const minuteSec = Math.floor(row.minute.getTime() / 1000);
+    const limit = Math.min(
+      60,
+      row.trades.length,
+      row.vwapPrices.length,
+      row.buyContracts.length,
+      row.sellContracts.length,
+      row.unknownContracts.length
+    );
+    for (let s = 0; s < limit; s += 1) {
+      const sec = minuteSec + s;
+      if (sec < axisStartSec || sec >= axisEndSec) continue;
+      const trades = row.trades[s] as number;
+      const vwap = row.vwapPrices[s] as number;
+      const buy = row.buyContracts[s] as number;
+      const sell = row.sellContracts[s] as number;
+      const unknown = row.unknownContracts[s] as number;
+      const size = buy + sell + unknown;
+      if (trades <= 0 || size <= 0 || !Number.isFinite(vwap) || vwap <= 0)
+        continue;
+      out.push({ buy, sec, sell, size, trades, unknown, vwap });
+    }
+  }
+  out.sort((a, b) => a.sec - b.sec);
+  return out;
+};
+
+const chooseBubbleStepSeconds = (
+  activeSeconds: readonly ActiveTapeSecond[],
+  axisStartSec: number
+): number => {
+  for (const step of BUBBLE_STEP_CANDIDATES) {
+    let buckets = 0;
+    let lastBucket = -1;
+    for (const item of activeSeconds) {
+      const bucket = Math.floor((item.sec - axisStartSec) / step);
+      if (bucket !== lastBucket) {
+        buckets += 1;
+        lastBucket = bucket;
+      }
+    }
+    if (buckets <= FLOW_LIQUIDITY_HEATMAP_MAX_BUBBLES) return step;
+  }
+  return 60;
+};
+
+const bubbleSideOf = (
+  buySize: number,
+  sellSize: number,
+  unknownSize: number
+): FlowLiquidityHeatmapBubbleSide => {
+  if (unknownSize >= buySize + sellSize || buySize === sellSize)
+    return "unsigned";
+  return buySize > sellSize ? "buy" : "sell";
+};
+
+interface MutableBubbleBucket {
+  bucket: number;
+  buySize: number;
+  notional: number;
+  sellSize: number;
+  timeWeight: number;
+  trades: number;
+  unknownSize: number;
+}
+
+const finalizeBucket = (
+  acc: MutableBubbleBucket,
+  axisStartSec: number,
+  axisEndSec: number,
+  step: number
+): FlowLiquidityHeatmapBubble => {
+  const size = acc.buySize + acc.sellSize + acc.unknownSize;
+  const bucketStart = axisStartSec + acc.bucket * step;
+  const bucketEnd = Math.min(axisEndSec - 1, bucketStart + step - 1);
+  const meanSec = Math.max(
+    bucketStart,
+    Math.min(bucketEnd, Math.round(acc.timeWeight / size))
+  );
+  return {
+    buySize: acc.buySize,
+    price: roundDecimals(acc.notional / size),
+    sellSize: acc.sellSize,
+    side: bubbleSideOf(acc.buySize, acc.sellSize, acc.unknownSize),
+    size,
+    t: new Date(meanSec * 1000).toISOString(),
+    trades: acc.trades,
+    unknownSize: acc.unknownSize,
+  };
+};
+
+const aggregateTapeBubbles = (
+  activeSeconds: readonly [ActiveTapeSecond, ...ActiveTapeSecond[]],
+  axisStartSec: number,
+  axisEndSec: number,
+  step: number
+): FlowLiquidityHeatmapBubble[] => {
+  const bubbles: FlowLiquidityHeatmapBubble[] = [];
+  const first = activeSeconds[0];
+  let current: MutableBubbleBucket = {
+    bucket: Math.floor((first.sec - axisStartSec) / step),
+    buySize: first.buy,
+    notional: first.vwap * first.size,
+    sellSize: first.sell,
+    timeWeight: first.sec * first.size,
+    trades: first.trades,
+    unknownSize: first.unknown,
+  };
+  for (let i = 1; i < activeSeconds.length; i += 1) {
+    const item = activeSeconds[i] as ActiveTapeSecond;
+    const bucket = Math.floor((item.sec - axisStartSec) / step);
+    if (current.bucket === bucket) {
+      current.buySize += item.buy;
+      current.sellSize += item.sell;
+      current.unknownSize += item.unknown;
+      current.trades += item.trades;
+      current.notional += item.vwap * item.size;
+      current.timeWeight += item.sec * item.size;
+    } else {
+      bubbles.push(finalizeBucket(current, axisStartSec, axisEndSec, step));
+      current = {
+        bucket,
+        buySize: item.buy,
+        notional: item.vwap * item.size,
+        sellSize: item.sell,
+        timeWeight: item.sec * item.size,
+        trades: item.trades,
+        unknownSize: item.unknown,
+      };
+    }
+  }
+  bubbles.push(finalizeBucket(current, axisStartSec, axisEndSec, step));
+  return bubbles;
+};
+
+type BuiltBubbles = Readonly<{
+  bubbles: FlowLiquidityHeatmapBubble[];
+  bubbleSource: FlowLiquidityHeatmapBubbleSource;
+  bubbleStepSeconds: number | null;
+  bubblesTruncated: boolean;
+}>;
+
+const buildBubbles = (
+  tapeRows: readonly StoredTapeSecondBubblesInput[],
+  keptTrades: readonly StoredLargeTradeInput[],
+  tradesTruncated: boolean,
+  axisStartSec: number,
+  axisEndSec: number
+): BuiltBubbles => {
+  const activeSeconds = extractActiveTapeSeconds(
+    tapeRows,
+    axisStartSec,
+    axisEndSec
+  );
+  const [firstActive, ...restActive] = activeSeconds;
+  if (firstActive !== undefined) {
+    const step = chooseBubbleStepSeconds(activeSeconds, axisStartSec);
+    const all = aggregateTapeBubbles(
+      [firstActive, ...restActive],
+      axisStartSec,
+      axisEndSec,
+      step
+    );
+    const bubblesTruncated = all.length > FLOW_LIQUIDITY_HEATMAP_MAX_BUBBLES;
+    const bubbles = bubblesTruncated
+      ? all.slice(-FLOW_LIQUIDITY_HEATMAP_MAX_BUBBLES)
+      : all;
+    return {
+      bubbleSource: "tape_seconds",
+      bubbleStepSeconds: step,
+      bubbles,
+      bubblesTruncated,
+    };
+  }
+  if (keptTrades.length > 0) {
+    return {
+      bubbleSource: "large_trades",
+      bubbleStepSeconds: null,
+      bubbles: keptTrades.map((trade) => ({
+        buySize: trade.side === "buy" ? trade.size : 0,
+        price: trade.price,
+        sellSize: trade.side === "sell" ? trade.size : 0,
+        side: trade.side,
+        size: trade.size,
+        t: trade.second.toISOString(),
+        trades: 1,
+        unknownSize: 0,
+      })),
+      bubblesTruncated: tradesTruncated,
+    };
+  }
+  return {
+    bubbleSource: "none",
+    bubbleStepSeconds: null,
+    bubbles: [],
+    bubblesTruncated: false,
+  };
+};
+
 export const buildFlowLiquidityHeatmap = (
   input: BuildFlowLiquidityHeatmapInput
 ): FlowLiquidityHeatmap => {
@@ -562,8 +794,30 @@ export const buildFlowLiquidityHeatmap = (
     size: trade.size,
     t: trade.second.toISOString(),
   }));
+  const builtBubbles = buildBubbles(
+    input.tapeSecondBubbles ?? [],
+    keptTrades,
+    tradesTruncated,
+    axisStartSec,
+    axisEndSec
+  );
+  const bookLevelsPerSide = Math.min(
+    FLOW_BOOK_SNAPSHOT_MAX_LEVELS,
+    snapshotsInWindow.reduce(
+      (max, snap) =>
+        Math.max(max, snap.bidPrices.length, snap.askPrices.length),
+      0
+    )
+  );
+  const bubbleSizes = builtBubbles.bubbles.map((b) => b.size);
+  const maxBubbleSize = bubbleSizes.reduce((m, s) => Math.max(m, s), 0);
 
-  const grid = buildPriceGrid(byCol, keptTrades, instrument.minTick);
+  const grid = buildPriceGrid(
+    byCol,
+    keptTrades,
+    builtBubbles.bubbles,
+    instrument.minTick
+  );
   const built = buildHeatmapColumns(
     axisStartSec,
     columnSeconds,
@@ -576,6 +830,16 @@ export const buildFlowLiquidityHeatmap = (
   return {
     axisEnd: axis.axisEnd.toISOString(),
     axisStart: axis.axisStart.toISOString(),
+    bookLevelsPerSide,
+    bubbleScale: {
+      maxSize: roundDecimals(maxBubbleSize),
+      p95Size: roundDecimals(percentile95(bubbleSizes)),
+      totalBubbles: builtBubbles.bubbles.length,
+    },
+    bubbleSource: builtBubbles.bubbleSource,
+    bubbleStepSeconds: builtBubbles.bubbleStepSeconds,
+    bubbles: builtBubbles.bubbles,
+    bubblesTruncated: builtBubbles.bubblesTruncated,
     capture,
     columnSeconds,
     columns: built.columns,
@@ -590,6 +854,7 @@ export const buildFlowLiquidityHeatmap = (
     rules: {
       intensityQuantile: FLOW_LIQUIDITY_HEATMAP_INTENSITY_QUANTILE,
       largeTradeLimit,
+      maxBubbles: FLOW_LIQUIDITY_HEATMAP_MAX_BUBBLES,
       maxColumns: FLOW_LIQUIDITY_HEATMAP_MAX_COLUMNS,
       maxPriceBuckets: FLOW_LIQUIDITY_HEATMAP_MAX_PRICE_BUCKETS,
       sampleSeconds: FLOW_LIQUIDITY_HEATMAP_SAMPLE_SECONDS,

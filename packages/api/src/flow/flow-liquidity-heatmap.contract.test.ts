@@ -43,6 +43,33 @@ describe("flow.liquidityHeatmap contract", () => {
     const sample = {
       axisEnd: "2026-11-23T15:00:05.000Z",
       axisStart: "2026-11-23T14:45:05.000Z",
+      bookLevelsPerSide: 10,
+      bubbleScale: { maxSize: 15, p95Size: 15, totalBubbles: 2 },
+      bubbleSource: "tape_seconds" as const,
+      bubbleStepSeconds: 1,
+      bubbles: [
+        {
+          buySize: 12,
+          price: 6000.25,
+          sellSize: 3,
+          side: "buy" as const,
+          size: 15,
+          t: "2026-11-23T14:59:56.000Z",
+          trades: 4,
+          unknownSize: 0,
+        },
+        {
+          buySize: 2,
+          price: 6000,
+          sellSize: 2,
+          side: "unsigned" as const,
+          size: 5,
+          t: "2026-11-23T14:59:57.000Z",
+          trades: 2,
+          unknownSize: 1,
+        },
+      ],
+      bubblesTruncated: false,
       capture: "streamed" as const,
       columnSeconds: 5,
       columns: [
@@ -75,6 +102,7 @@ describe("flow.liquidityHeatmap contract", () => {
       rules: {
         intensityQuantile: 0.95,
         largeTradeLimit: 40,
+        maxBubbles: 600,
         maxColumns: 240,
         maxPriceBuckets: 80,
         sampleSeconds: 5,
