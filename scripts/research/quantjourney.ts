@@ -286,7 +286,7 @@ export const beatsBothHalves = (
 
 // Existing Vertex gates: CAGR and Sharpe above the benchmark in both halves (151 Strategies
 // rule), plus the deflated Sharpe ratio and Benjamini-Hochberg q-value of
-// packages/api/src/quant-multiple-testing.ts with all TRIALS strategies in the ledger.
+// packages/api/src/quant-lab/quant-multiple-testing.ts with all TRIALS strategies in the ledger.
 export const applyGates = (
   results: readonly StrategyResult[],
   trials: number = TRIALS
