@@ -7,10 +7,10 @@ import {
   type FlowControl,
   type FlowDeepTrades,
 } from "../../contracts/flow.ts";
-import { FLOW_FUTURES_RULES } from "../../flow-control-rules.ts";
-import type { FlowDeepTradeRow } from "../../flow-deep-trades.ts";
-import { FLOW_INSTRUMENTS, type FlowGroup } from "../../flow-features.ts";
-import type { FlowNetDriftRow } from "../../flow-net-drift.ts";
+import { FLOW_FUTURES_RULES } from "../../flow/flow-control-rules.ts";
+import type { FlowDeepTradeRow } from "../../flow/flow-deep-trades.ts";
+import { FLOW_INSTRUMENTS, type FlowGroup } from "../../flow/flow-features.ts";
+import type { FlowNetDriftRow } from "../../flow/flow-net-drift.ts";
 import { type FuturesSession, flowCaptureOf } from "./futures-side.ts";
 import {
   type FlowControlRows,

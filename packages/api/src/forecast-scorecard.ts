@@ -11,8 +11,8 @@
 
 import { z } from "zod";
 
-import { at, quantile, sorted } from "./quant-arrays.ts";
-import { stationaryResample } from "./quant-significance.ts";
+import { at, quantile, sorted } from "./quant-lab/quant-arrays.ts";
+import { stationaryResample } from "./quant-lab/quant-significance.ts";
 
 const FORECAST_SCORECARD_VERSION = "1";
 const FORECAST_LABEL_RULE_VERSION = "direction-sign-v1";

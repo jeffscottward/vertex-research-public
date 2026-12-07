@@ -23,7 +23,7 @@ import {
   type SymbolBars,
   type scoreForecasts,
 } from "../../packages/api/src/forecast-scorecard.ts";
-import { at } from "../../packages/api/src/quant-arrays.ts";
+import { at } from "../../packages/api/src/quant-lab/quant-arrays.ts";
 import {
   baselineCopyControl,
   type Control,

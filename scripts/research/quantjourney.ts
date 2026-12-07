@@ -20,12 +20,16 @@ import {
   returnStats,
 } from "../../packages/api/src/backtest-analytics.ts";
 import type { BarColumns } from "../../packages/api/src/instant-backtest-engine.ts";
-import { at, mean, stdev } from "../../packages/api/src/quant-arrays.ts";
+import {
+  at,
+  mean,
+  stdev,
+} from "../../packages/api/src/quant-lab/quant-arrays.ts";
 import {
   type MultipleTesting,
   multipleTesting,
   type TrialReturns,
-} from "../../packages/api/src/quant-multiple-testing.ts";
+} from "../../packages/api/src/quant-lab/quant-multiple-testing.ts";
 import {
   catchNautilusErrors,
   type DslJob,

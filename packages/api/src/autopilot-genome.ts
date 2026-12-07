@@ -3,7 +3,7 @@
 // parameter neighbourhood used by the refine step work on genomes; the backtest engine sees only the
 // compiled definition. Pure and deterministic for a given random source. Research only.
 
-import { at } from "./quant-arrays.ts";
+import { at } from "./quant-lab/quant-arrays.ts";
 import {
   STRATEGY_DSL_VERSION,
   type StrategyCondition,

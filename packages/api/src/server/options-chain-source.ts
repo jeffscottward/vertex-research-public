@@ -10,7 +10,7 @@
 //   when Yahoo Finance lacks a positive value. Adapter: options-chain-nasdaq.ts.
 // Greeks are computed by the merge, never by an adapter. Dates are YYYY-MM-DD.
 
-import type { OptionRight } from "../options-chain-greeks.ts";
+import type { OptionRight } from "../options/options-chain-greeks.ts";
 
 export type OptionQuote = Readonly<{
   contractSymbol: string;

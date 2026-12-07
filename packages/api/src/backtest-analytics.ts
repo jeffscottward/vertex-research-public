@@ -11,16 +11,16 @@ import {
   sorted as sortedCopy,
   stdev,
   timeMs,
-} from "./quant-arrays.ts";
+} from "./quant-lab/quant-arrays.ts";
 import type { TradeConcentrationAudit } from "./contracts/stress-audit.ts";
-import { auditTradeConcentration } from "./quant-concentration.ts";
-import { normalCdfPrecise } from "./quant-distributions.ts";
+import { auditTradeConcentration } from "./quant-lab/quant-concentration.ts";
+import { normalCdfPrecise } from "./quant-lab/quant-distributions.ts";
 import {
   multipleTesting,
   type CurrentTrial,
   type MultipleTesting,
   type TrialLedger,
-} from "./quant-multiple-testing.ts";
+} from "./quant-lab/quant-multiple-testing.ts";
 import {
   durationPercentiles,
   preCommittedQuitRules,
@@ -30,18 +30,18 @@ import {
   type DurationPercentiles,
   type PreCommittedQuitRules,
   type TailCountPercentiles,
-} from "./quant-quit-rules.ts";
+} from "./quant-lab/quant-quit-rules.ts";
 import {
   meanTTest,
   stationaryBootstrap,
   type MeanTTest,
   type StationaryBootstrapResult,
-} from "./quant-significance.ts";
+} from "./quant-lab/quant-significance.ts";
 
 import {
   volatilityClustering,
   type VolatilityClustering,
-} from "./quant-volatility.ts";
+} from "./quant-lab/quant-volatility.ts";
 
 const BACKTEST_ANALYTICS_VERSION = "vertex-backtest-analytics-v2";
 const ANALYTICS_RESAMPLES = 1000;

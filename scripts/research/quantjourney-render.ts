@@ -1,5 +1,5 @@
 // Markdown rendering of the QuantJourney inventory and re-run results (see quantjourney.ts).
-import { timeMs } from "../../packages/api/src/quant-arrays.ts";
+import { timeMs } from "../../packages/api/src/quant-lab/quant-arrays.ts";
 import {
   type LibraryDoc,
   primarySummary,

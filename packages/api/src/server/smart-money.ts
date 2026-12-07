@@ -15,11 +15,11 @@ import type {
 import {
   MARKET_PREMIUM_FILTER_PROFILE,
   MARKET_PREMIUM_MIN_SESSION_TICKERS,
-} from "../flow-market-premium.ts";
+} from "../flow/flow-market-premium.ts";
 import { isMarketPremiumSessionOpen } from "../openbb-overdue.ts";
 import type { ApiContext } from "./context.ts";
-import { MARKET_PREMIUM_HISTORY_DAYS } from "./flow-market-premium-collect.ts";
-import { FLOW_STALE_SECONDS } from "./flow-snapshot.ts";
+import { MARKET_PREMIUM_HISTORY_DAYS } from "./flow/flow-market-premium-collect.ts";
+import { FLOW_STALE_SECONDS } from "./flow/flow-snapshot.ts";
 import { newYorkDate, newYorkParts } from "./gex-context.ts";
 import { requireOperator } from "./operator-access.ts";
 

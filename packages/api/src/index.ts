@@ -198,8 +198,8 @@ export * from "./contracts/vertex-research-chat-debate.ts";
 export * from "./contracts/vertex-research-chat-response.ts";
 export * from "./contracts/vertex-worker-rpc.ts";
 export * from "./contracts/watchlist.ts";
-export * from "./flow-control-rules.ts";
-export * from "./flow-exhaustion.ts";
+export * from "./flow/flow-control-rules.ts";
+export * from "./flow/flow-exhaustion.ts";
 export {
   ABSORPTION_DELTA_RATIO,
   ABSORPTION_MIN_TRADES,
@@ -222,17 +222,17 @@ export {
   type LevelCell,
   STACK_LEVELS,
   type StackedImbalanceRun,
-} from "./flow-features.ts";
-export * from "./flow-hedging-pressure-rules.ts";
-export * from "./flow-liquidity-heatmap-rules.ts";
-export * from "./flow-live-dom-rules.ts";
-export * from "./flow-off-exchange-levels-rules.ts";
-export * from "./flow-option-bubbles-rules.ts";
-export * from "./flow-put-call-ratio-rules.ts";
-export * from "./flow-strike-heatmap-rules.ts";
-export * from "./flow-tape-speed-rules.ts";
-export * from "./flow-trade-bubbles-rules.ts";
-export * from "./flow-trade-signing.ts";
+} from "./flow/flow-features.ts";
+export * from "./flow/flow-hedging-pressure-rules.ts";
+export * from "./flow/flow-liquidity-heatmap-rules.ts";
+export * from "./flow/flow-live-dom-rules.ts";
+export * from "./flow/flow-off-exchange-levels-rules.ts";
+export * from "./flow/flow-option-bubbles-rules.ts";
+export * from "./flow/flow-put-call-ratio-rules.ts";
+export * from "./flow/flow-strike-heatmap-rules.ts";
+export * from "./flow/flow-tape-speed-rules.ts";
+export * from "./flow/flow-trade-bubbles-rules.ts";
+export * from "./flow/flow-trade-signing.ts";
 export * from "./generated/public-registry.ts";
 export * from "./gex-wall-drift-rules.ts";
 export {
@@ -263,19 +263,19 @@ export {
   optionMarkPrice,
   type OptionRight,
   yearsToExpiry,
-} from "./options-chain-greeks.ts";
+} from "./options/options-chain-greeks.ts";
 export {
   type AtmPairRow,
   computeOptionsExpectedMove,
   findAtmPairRow,
   STRADDLE_TO_ONE_SIGMA,
-} from "./options-expected-move.ts";
-export * from "./pick-list-sources.ts";
+} from "./options/options-expected-move.ts";
+export * from "./pick-lists/pick-list-sources.ts";
 export {
   auditNonEmptyTradeConcentration,
   auditTradeConcentration,
   type ConcentrationTradeInput,
-} from "./quant-concentration.ts";
+} from "./quant-lab/quant-concentration.ts";
 export {
   extractMonkeyMetric,
   type InstantRuleMonkeyTestInput,
@@ -284,7 +284,7 @@ export {
   runMonkeyTest,
   runStrategyMonkeyTest,
   type StrategyMonkeyTestInput,
-} from "./quant-monkey-test.ts";
+} from "./quant-lab/quant-monkey-test.ts";
 export {
   evaluateStressScorecard,
   type InstantRuleStressAuditInput,
@@ -293,7 +293,7 @@ export {
   runStressAudit,
   type StrategyStressAuditInput,
   type StressAuditInput,
-} from "./quant-stress-audit.ts";
+} from "./quant-lab/quant-stress-audit.ts";
 export {
   type AlignedTrialReturns,
   alignTrialReturns,
@@ -331,7 +331,7 @@ export {
   type TrialEquitySeries,
   TrialEquitySeriesSchema,
   toOptimizationPbo,
-} from "./quant-pbo.ts";
+} from "./quant-lab/quant-pbo.ts";
 export { OWNER_RISK_CAPS, suggestAllocation } from "./risk-allocator.ts";
 export * from "./service-health.ts";
 export * from "./signal-alerts.ts";

@@ -8,7 +8,7 @@ import type {
   ResearchScreenAction,
   ResearchScreenErrorCode,
 } from "./contracts/research-screen.ts";
-import { wilderAtr } from "./pick-list-screen.ts";
+import { wilderAtr } from "./pick-lists/pick-list-screen.ts";
 import type {
   ResearchScreenBar,
   ResearchScreenQuote,
