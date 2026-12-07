@@ -15,12 +15,12 @@ import {
   type StrategyStatus,
   strategies,
   strategySpecs,
-} from "../schema/index.ts";
-import type { DatabaseExecutor } from "./client.ts";
+} from "../../schema/index.ts";
+import type { DatabaseExecutor } from "../client.ts";
 import {
   DatabasePersistenceError,
   databaseErrorDetails,
-} from "./repository-errors.ts";
+} from "../repository-errors.ts";
 
 export const QUANT_LAB_STUDIES_MAX_LISTED = 50;
 export const QUANT_LAB_CAPTURES_MAX_LISTED = 20;

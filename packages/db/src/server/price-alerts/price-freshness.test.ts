@@ -1,8 +1,8 @@
 import { getTableConfig } from "drizzle-orm/pg-core";
 import { describe, expect, it } from "vitest";
 
-import { openbbFreshnessState } from "../schema/openbb-freshness.ts";
-import type { DatabaseExecutor } from "./client.ts";
+import { openbbFreshnessState } from "../../schema/openbb-freshness.ts";
+import type { DatabaseExecutor } from "../client.ts";
 import {
   createOpenbbFreshnessRepository,
   type OpenbbFreshnessState,

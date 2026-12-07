@@ -1,18 +1,21 @@
 import { ACADEMY_LESSONS } from "@darkfactory/academy/lessons";
 import { describe, expect, it } from "vitest";
 
-import { academyLessonSources, academyLessonSpecs } from "../schema/index.ts";
+import {
+  academyLessonSources,
+  academyLessonSpecs,
+} from "../../schema/index.ts";
 import {
   academyLessonSpecHash,
   canonicalJson,
   createAcademyContentRepository,
   parseAcademyCourseImport,
 } from "./academy-content.ts";
-import type { DatabaseExecutor } from "./client.ts";
+import type { DatabaseExecutor } from "../client.ts";
 import {
   DatabasePersistenceError,
   InvalidRepositoryInputError,
-} from "./repository-errors.ts";
+} from "../repository-errors.ts";
 
 type Outcome = readonly Record<string, unknown>[] | Error;
 type Call = readonly [string, unknown];

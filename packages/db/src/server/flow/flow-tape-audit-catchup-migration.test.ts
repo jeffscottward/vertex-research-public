@@ -2,14 +2,20 @@ import { readFileSync } from "node:fs";
 import { getTableConfig, PgDialect } from "drizzle-orm/pg-core";
 import { describe, expect, it } from "vitest";
 
-import { flowTapeAudits, flowTapeGaps } from "../schema/index.ts";
+import { flowTapeAudits, flowTapeGaps } from "../../schema/index.ts";
 
 describe("0101_flow_tape_audit_catchup migration", () => {
   const read = (path: string) =>
     readFileSync(new URL(path, import.meta.url), "utf8");
-  const migration = read("../../migrations/0101_flow_tape_audit_catchup.sql");
-  const rollback = read("../../rollback/0101_flow_tape_audit_catchup.down.sql");
-  const journal = JSON.parse(read("../../migrations/meta/_journal.json")) as {
+  const migration = read(
+    "../../../migrations/0101_flow_tape_audit_catchup.sql"
+  );
+  const rollback = read(
+    "../../../rollback/0101_flow_tape_audit_catchup.down.sql"
+  );
+  const journal = JSON.parse(
+    read("../../../migrations/meta/_journal.json")
+  ) as {
     entries: { idx: number; tag: string }[];
   };
 

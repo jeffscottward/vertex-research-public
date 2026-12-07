@@ -14,8 +14,8 @@ import {
   researchPapers,
   strategies,
   strategySpecs,
-} from "../schema/index.ts";
-import type { Database, DatabaseExecutor } from "./client.ts";
+} from "../../schema/index.ts";
+import type { Database, DatabaseExecutor } from "../client.ts";
 
 export type QuantLabPaperRow = typeof researchPapers.$inferInsert &
   Readonly<{ identifier: string }>;

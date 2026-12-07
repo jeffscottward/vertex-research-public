@@ -2,22 +2,22 @@ import { readFileSync } from "node:fs";
 import { getTableConfig, PgDialect } from "drizzle-orm/pg-core";
 import { describe, expect, it } from "vitest";
 
-import { paperCaptures, strategySpecs } from "../schema/index.ts";
+import { paperCaptures, strategySpecs } from "../../schema/index.ts";
 
 const dialect = new PgDialect();
 
 describe("0043_quant_lab migration", () => {
   const migration = readFileSync(
-    new URL("../../migrations/0043_quant_lab.sql", import.meta.url),
+    new URL("../../../migrations/0043_quant_lab.sql", import.meta.url),
     "utf8"
   );
   const rollback = readFileSync(
-    new URL("../../rollback/0043_quant_lab.down.sql", import.meta.url),
+    new URL("../../../rollback/0043_quant_lab.down.sql", import.meta.url),
     "utf8"
   );
   const journal = JSON.parse(
     readFileSync(
-      new URL("../../migrations/meta/_journal.json", import.meta.url),
+      new URL("../../../migrations/meta/_journal.json", import.meta.url),
       "utf8"
     )
   ) as { entries: Array<{ idx: number; tag: string }> };

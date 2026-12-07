@@ -6,11 +6,13 @@ import { describe, expect, it } from "vitest";
 // the streamed tape (semantic-terms-flow-streamed-tape-migration.test.ts).
 const read = (path: string) =>
   readFileSync(new URL(path, import.meta.url), "utf8");
-const migration = read("../../migrations/0081_semantic_terms_flow_control.sql");
-const rollback = read(
-  "../../rollback/0081_semantic_terms_flow_control.down.sql"
+const migration = read(
+  "../../../migrations/0081_semantic_terms_flow_control.sql"
 );
-const journal = JSON.parse(read("../../migrations/meta/_journal.json")) as {
+const rollback = read(
+  "../../../rollback/0081_semantic_terms_flow_control.down.sql"
+);
+const journal = JSON.parse(read("../../../migrations/meta/_journal.json")) as {
   entries: { idx: number; tag: string }[];
 };
 

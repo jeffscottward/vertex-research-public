@@ -2,14 +2,16 @@ import { readFileSync } from "node:fs";
 import { getTableConfig, PgDialect } from "drizzle-orm/pg-core";
 import { describe, expect, it } from "vitest";
 
-import { flowTapeSeconds } from "../schema/index.ts";
+import { flowTapeSeconds } from "../../schema/index.ts";
 
 describe("0091_flow_tape_seconds migration", () => {
   const read = (path: string) =>
     readFileSync(new URL(path, import.meta.url), "utf8");
-  const migration = read("../../migrations/0091_flow_tape_seconds.sql");
-  const rollback = read("../../rollback/0091_flow_tape_seconds.down.sql");
-  const journal = JSON.parse(read("../../migrations/meta/_journal.json")) as {
+  const migration = read("../../../migrations/0091_flow_tape_seconds.sql");
+  const rollback = read("../../../rollback/0091_flow_tape_seconds.down.sql");
+  const journal = JSON.parse(
+    read("../../../migrations/meta/_journal.json")
+  ) as {
     entries: { idx: number; tag: string }[];
   };
   const config = getTableConfig(flowTapeSeconds);

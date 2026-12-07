@@ -28,14 +28,14 @@ import {
   type AcademyTranscriptSegment,
   academyLessonSources,
   academyLessonSpecs,
-} from "../schema/index.ts";
-import type { DatabaseExecutor } from "./client.ts";
+} from "../../schema/index.ts";
+import type { DatabaseExecutor } from "../client.ts";
 import {
   DatabasePersistenceError,
   databaseErrorDetails,
   InvalidRepositoryInputError,
-} from "./repository-errors.ts";
-import { rowWasInserted } from "./upsert-outcome.ts";
+} from "../repository-errors.ts";
+import { rowWasInserted } from "../upsert-outcome.ts";
 
 export type AcademyLessonSourceRecord = Readonly<{
   course: string;

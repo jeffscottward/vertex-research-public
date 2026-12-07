@@ -1,7 +1,7 @@
 import { and, count, eq, gte } from "drizzle-orm";
 
-import { type AuditMetadata, auditRecords } from "../schema/index.ts";
-import type { DatabaseExecutor } from "./client.ts";
+import { type AuditMetadata, auditRecords } from "../../schema/index.ts";
+import type { DatabaseExecutor } from "../client.ts";
 
 // Audit rows for Academy deployment requests. Every Academy request writes one
 // "academy.deploy.request" row; a request that overrides a rule gate writes an

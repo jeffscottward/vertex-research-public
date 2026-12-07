@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { createAcademyAuditRepository } from "./academy-audit.ts";
-import type { DatabaseExecutor } from "./client.ts";
+import type { DatabaseExecutor } from "../client.ts";
 
 const fakeDatabase = (countValue: number) => {
   const inserted: unknown[] = [];

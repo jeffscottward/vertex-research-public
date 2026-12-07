@@ -5,12 +5,14 @@ import { describe, expect, it } from "vitest";
 // Data migration 0075: one strategy DSL sentence appended to three of the 0074 trend indicator descriptions.
 const read = (path: string) =>
   readFileSync(new URL(path, import.meta.url), "utf8");
-const seed = read("../../migrations/0074_semantic_terms_trend_indicators.sql");
+const seed = read(
+  "../../../migrations/0074_semantic_terms_trend_indicators.sql"
+);
 const migration = read(
-  "../../migrations/0075_semantic_terms_trend_dsl_names.sql"
+  "../../../migrations/0075_semantic_terms_trend_dsl_names.sql"
 );
 const rollback = read(
-  "../../rollback/0075_semantic_terms_trend_dsl_names.down.sql"
+  "../../../rollback/0075_semantic_terms_trend_dsl_names.down.sql"
 );
 
 const TERM_IDS = ["supertrend", "alphatrend", "chandelier_exit"];

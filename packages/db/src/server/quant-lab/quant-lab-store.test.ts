@@ -9,8 +9,8 @@ import {
   researchPapers,
   strategies,
   strategySpecs,
-} from "../schema/index.ts";
-import type { Database } from "./client.ts";
+} from "../../schema/index.ts";
+import type { Database } from "../client.ts";
 import {
   createQuantLabStore,
   QuantLabStoreError,

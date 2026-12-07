@@ -6,7 +6,7 @@ import {
   semanticRelationships,
   semanticSqlAttributes,
   semanticTerms,
-} from "../schema/index.ts";
+} from "../../schema/index.ts";
 
 const dialect = new PgDialect();
 
@@ -48,16 +48,16 @@ const ADDED_IN_0058 = {
 
 describe("0056_semantic_layer migration", () => {
   const migration = readFileSync(
-    new URL("../../migrations/0056_semantic_layer.sql", import.meta.url),
+    new URL("../../../migrations/0056_semantic_layer.sql", import.meta.url),
     "utf8"
   );
   const rollback = readFileSync(
-    new URL("../../rollback/0056_semantic_layer.down.sql", import.meta.url),
+    new URL("../../../rollback/0056_semantic_layer.down.sql", import.meta.url),
     "utf8"
   );
   const journal = JSON.parse(
     readFileSync(
-      new URL("../../migrations/meta/_journal.json", import.meta.url),
+      new URL("../../../migrations/meta/_journal.json", import.meta.url),
       "utf8"
     )
   ) as { entries: { idx: number; tag: string }[] };
@@ -236,21 +236,21 @@ describe("0056_semantic_layer migration", () => {
 describe("0058_semantic_unlinked_runs migration", () => {
   const migration = readFileSync(
     new URL(
-      "../../migrations/0058_semantic_unlinked_runs.sql",
+      "../../../migrations/0058_semantic_unlinked_runs.sql",
       import.meta.url
     ),
     "utf8"
   );
   const rollback = readFileSync(
     new URL(
-      "../../rollback/0058_semantic_unlinked_runs.down.sql",
+      "../../../rollback/0058_semantic_unlinked_runs.down.sql",
       import.meta.url
     ),
     "utf8"
   );
   const journal = JSON.parse(
     readFileSync(
-      new URL("../../migrations/meta/_journal.json", import.meta.url),
+      new URL("../../../migrations/meta/_journal.json", import.meta.url),
       "utf8"
     )
   ) as { entries: { idx: number; tag: string }[] };
@@ -358,21 +358,21 @@ describe("0058_semantic_unlinked_runs migration", () => {
 describe("0100_semantic_terms_smart_money migration", () => {
   const migration = readFileSync(
     new URL(
-      "../../migrations/0100_semantic_terms_smart_money.sql",
+      "../../../migrations/0100_semantic_terms_smart_money.sql",
       import.meta.url
     ),
     "utf8"
   );
   const rollback = readFileSync(
     new URL(
-      "../../rollback/0100_semantic_terms_smart_money.down.sql",
+      "../../../rollback/0100_semantic_terms_smart_money.down.sql",
       import.meta.url
     ),
     "utf8"
   );
   const journal = JSON.parse(
     readFileSync(
-      new URL("../../migrations/meta/_journal.json", import.meta.url),
+      new URL("../../../migrations/meta/_journal.json", import.meta.url),
       "utf8"
     )
   ) as { entries: { idx: number; tag: string; when: number }[] };

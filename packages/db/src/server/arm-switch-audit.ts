@@ -1,7 +1,7 @@
 import { and, count, eq, gte } from "drizzle-orm";
 
 import { type AuditMetadata, auditRecords } from "../schema/index.ts";
-import { hasForbiddenKey } from "./academy-audit.ts";
+import { hasForbiddenKey } from "./academy/academy-audit.ts";
 import type { DatabaseExecutor } from "./client.ts";
 
 // Audit rows for the Nautilus node arm switch (file name avoids "nautilus": repositories.ts import paths are

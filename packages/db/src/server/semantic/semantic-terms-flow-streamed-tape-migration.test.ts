@@ -5,14 +5,14 @@ import { describe, expect, it } from "vitest";
 // Data migration 0084: the flow control term texts after the streamed tape (pull request #328, migration 0083).
 const read = (path: string) =>
   readFileSync(new URL(path, import.meta.url), "utf8");
-const seed = read("../../migrations/0081_semantic_terms_flow_control.sql");
+const seed = read("../../../migrations/0081_semantic_terms_flow_control.sql");
 const migration = read(
-  "../../migrations/0084_semantic_terms_flow_streamed_tape.sql"
+  "../../../migrations/0084_semantic_terms_flow_streamed_tape.sql"
 );
 const rollback = read(
-  "../../rollback/0084_semantic_terms_flow_streamed_tape.down.sql"
+  "../../../rollback/0084_semantic_terms_flow_streamed_tape.down.sql"
 );
-const journal = JSON.parse(read("../../migrations/meta/_journal.json")) as {
+const journal = JSON.parse(read("../../../migrations/meta/_journal.json")) as {
   entries: { idx: number; tag: string }[];
 };
 

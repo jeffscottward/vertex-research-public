@@ -5,12 +5,12 @@ import {
   semanticRelationships,
   semanticSqlAttributes,
   semanticTerms,
-} from "../schema/index.ts";
-import { createRequestDatabase, type DatabaseExecutor } from "./client.ts";
+} from "../../schema/index.ts";
+import { createRequestDatabase, type DatabaseExecutor } from "../client.ts";
 import {
   DatabasePersistenceError,
   databaseErrorDetails,
-} from "./repository-errors.ts";
+} from "../repository-errors.ts";
 
 // Agent semantic layer (docs/vertex-rebuild/agent-semantic-layer.md). The catalog is read by the
 // assistant tools and edited and certified on the operator page. Any edit removes the certification of

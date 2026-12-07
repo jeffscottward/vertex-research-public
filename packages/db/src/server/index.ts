@@ -193,7 +193,7 @@ export {
   type AcademyAuditInput,
   type AcademyAuditRepository,
   createAcademyAuditRepository,
-} from "./academy-audit.ts";
+} from "./academy/academy-audit.ts";
 export {
   createNautilusArmAuditRepository,
   NAUTILUS_ARM_AUDIT_ACTIONS,
@@ -236,7 +236,7 @@ export {
   type PriceAlertRuleState,
   type PriceAlertTriggerInput,
   priceAlertRecordOf,
-} from "./price-alerts.ts";
+} from "./price-alerts/price-alerts.ts";
 export {
   createSignalAlertRepository,
   SIGNAL_ALERT_RULES_PER_USER_MAX,
@@ -498,8 +498,8 @@ export type {
   OpenbbFreshnessStageDecision,
   OpenbbFreshnessStageResult,
   OpenbbFreshnessState,
-} from "./price-freshness.ts";
-export { createOpenbbFreshnessRepository } from "./price-freshness.ts";
+} from "./price-alerts/price-freshness.ts";
+export { createOpenbbFreshnessRepository } from "./price-alerts/price-freshness.ts";
 export type {
   MarketDailyBars,
   MarketDailyViews,
@@ -555,20 +555,20 @@ export type {
   SemanticSqlAttributeRow,
   SemanticTermPatch,
   SemanticTermRow,
-} from "./semantic-layer.ts";
+} from "./semantic/semantic-layer.ts";
 export type {
   CertifiedStatement,
   SemanticReader,
   SemanticReaderClient,
   SemanticReaderConnection,
-} from "./semantic-layer.ts";
+} from "./semantic/semantic-layer.ts";
 export {
   certifiedStatement,
   createSemanticLayerRepository,
   createSemanticReader,
   SEMANTIC_READER_ROLE,
   SemanticSqlParameterError,
-} from "./semantic-layer.ts";
+} from "./semantic/semantic-layer.ts";
 export {
   createResearchReportsRepository,
   ResearchReportsInputError,
@@ -709,12 +709,12 @@ export type {
   QuantLabStudyPaperRow,
   QuantLabStudyRow,
   QuantLabStudyStrategyRow,
-} from "./quant-lab-read.ts";
+} from "./quant-lab/quant-lab-read.ts";
 export {
   createQuantLabReadRepository,
   QUANT_LAB_CAPTURES_MAX_LISTED,
   QUANT_LAB_STUDIES_MAX_LISTED,
-} from "./quant-lab-read.ts";
+} from "./quant-lab/quant-lab-read.ts";
 export {
   createResearchStudyRepository,
   type ResearchStudyRecord,
@@ -741,7 +741,7 @@ export {
   createAcademyContentRepository,
   parseAcademyCourseImport,
   type ValidatedAcademyImport,
-} from "./academy-content.ts";
+} from "./academy/academy-content.ts";
 export type {
   QuantLabBacktestRow,
   QuantLabCaptureRow,
@@ -751,12 +751,12 @@ export type {
   QuantLabStore,
   QuantLabStrategyRow,
   QuantLabTaskRow,
-} from "./quant-lab-store.ts";
+} from "./quant-lab/quant-lab-store.ts";
 export {
   createQuantLabStore,
   QuantLabStoreError,
   recordQuantLab,
-} from "./quant-lab-store.ts";
+} from "./quant-lab/quant-lab-store.ts";
 export {
   type CountRecordsByStatusInput,
   countRecordsByStatus,

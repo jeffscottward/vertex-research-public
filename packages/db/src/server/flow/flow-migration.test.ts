@@ -22,7 +22,7 @@ import {
   flowOptionGaps,
   flowOptionPrints,
   flowSamples,
-} from "../schema/index.ts";
+} from "../../schema/index.ts";
 
 const TABLES = [
   flowSamples,
@@ -35,16 +35,16 @@ const TABLES = [
 
 describe("0052_flow_pipeline migration", () => {
   const migration = readFileSync(
-    new URL("../../migrations/0052_flow_pipeline.sql", import.meta.url),
+    new URL("../../../migrations/0052_flow_pipeline.sql", import.meta.url),
     "utf8"
   );
   const rollback = readFileSync(
-    new URL("../../rollback/0052_flow_pipeline.down.sql", import.meta.url),
+    new URL("../../../rollback/0052_flow_pipeline.down.sql", import.meta.url),
     "utf8"
   );
   const journal = JSON.parse(
     readFileSync(
-      new URL("../../migrations/meta/_journal.json", import.meta.url),
+      new URL("../../../migrations/meta/_journal.json", import.meta.url),
       "utf8"
     )
   ) as { entries: { idx: number; tag: string }[] };
@@ -101,9 +101,11 @@ describe("0052_flow_pipeline migration", () => {
 describe("0053_flow_option_gaps migration", () => {
   const read = (path: string) =>
     readFileSync(new URL(path, import.meta.url), "utf8");
-  const migration = read("../../migrations/0053_flow_option_gaps.sql");
-  const rollback = read("../../rollback/0053_flow_option_gaps.down.sql");
-  const journal = JSON.parse(read("../../migrations/meta/_journal.json")) as {
+  const migration = read("../../../migrations/0053_flow_option_gaps.sql");
+  const rollback = read("../../../rollback/0053_flow_option_gaps.down.sql");
+  const journal = JSON.parse(
+    read("../../../migrations/meta/_journal.json")
+  ) as {
     entries: { idx: number; tag: string }[];
   };
   const config = getTableConfig(flowOptionGaps);
@@ -149,9 +151,11 @@ describe("0053_flow_option_gaps migration", () => {
 describe("0077_flow_net_drift migration", () => {
   const read = (path: string) =>
     readFileSync(new URL(path, import.meta.url), "utf8");
-  const migration = read("../../migrations/0077_flow_net_drift.sql");
-  const rollback = read("../../rollback/0077_flow_net_drift.down.sql");
-  const journal = JSON.parse(read("../../migrations/meta/_journal.json")) as {
+  const migration = read("../../../migrations/0077_flow_net_drift.sql");
+  const rollback = read("../../../rollback/0077_flow_net_drift.down.sql");
+  const journal = JSON.parse(
+    read("../../../migrations/meta/_journal.json")
+  ) as {
     entries: { idx: number; tag: string }[];
   };
   const config = getTableConfig(flowNetDrift);
@@ -253,9 +257,11 @@ describe("0077_flow_net_drift migration", () => {
 describe("0078_flow_large_trades migration", () => {
   const read = (path: string) =>
     readFileSync(new URL(path, import.meta.url), "utf8");
-  const migration = read("../../migrations/0078_flow_large_trades.sql");
-  const rollback = read("../../rollback/0078_flow_large_trades.down.sql");
-  const journal = JSON.parse(read("../../migrations/meta/_journal.json")) as {
+  const migration = read("../../../migrations/0078_flow_large_trades.sql");
+  const rollback = read("../../../rollback/0078_flow_large_trades.down.sql");
+  const journal = JSON.parse(
+    read("../../../migrations/meta/_journal.json")
+  ) as {
     entries: { idx: number; tag: string }[];
   };
   const config = getTableConfig(flowLargeTrades);
@@ -306,9 +312,13 @@ describe("0078_flow_large_trades migration", () => {
 describe("0083_flow_capture_streamed migration", () => {
   const read = (path: string) =>
     readFileSync(new URL(path, import.meta.url), "utf8");
-  const migration = read("../../migrations/0083_flow_capture_streamed.sql");
-  const rollback = read("../../rollback/0083_flow_capture_streamed.down.sql");
-  const journal = JSON.parse(read("../../migrations/meta/_journal.json")) as {
+  const migration = read("../../../migrations/0083_flow_capture_streamed.sql");
+  const rollback = read(
+    "../../../rollback/0083_flow_capture_streamed.down.sql"
+  );
+  const journal = JSON.parse(
+    read("../../../migrations/meta/_journal.json")
+  ) as {
     entries: { idx: number; tag: string }[];
   };
   const config = getTableConfig(flowLargeTrades);
@@ -363,7 +373,7 @@ describe("0083_flow_capture_streamed migration", () => {
     expect(rollback).toContain(
       'ALTER TABLE "public"."flow_large_trades" DROP CONSTRAINT "flow_large_trades_check";'
     );
-    const created = read("../../migrations/0078_flow_large_trades.sql");
+    const created = read("../../../migrations/0078_flow_large_trades.sql");
     const old = /CONSTRAINT "flow_large_trades_check" CHECK \((.+)\)$/mu.exec(
       created
     )?.[1];
@@ -381,9 +391,11 @@ describe("0083_flow_capture_streamed migration", () => {
 describe("0088_flow_market_premium migration", () => {
   const read = (path: string) =>
     readFileSync(new URL(path, import.meta.url), "utf8");
-  const migration = read("../../migrations/0088_flow_market_premium.sql");
-  const rollback = read("../../rollback/0088_flow_market_premium.down.sql");
-  const journal = JSON.parse(read("../../migrations/meta/_journal.json")) as {
+  const migration = read("../../../migrations/0088_flow_market_premium.sql");
+  const rollback = read("../../../rollback/0088_flow_market_premium.down.sql");
+  const journal = JSON.parse(
+    read("../../../migrations/meta/_journal.json")
+  ) as {
     entries: { idx: number; tag: string }[];
   };
   const samplesCheck = (text: string) =>
@@ -455,9 +467,11 @@ describe("0088_flow_market_premium migration", () => {
 describe("0095_flow_option_tickers migration", () => {
   const read = (path: string) =>
     readFileSync(new URL(path, import.meta.url), "utf8");
-  const migration = read("../../migrations/0095_flow_option_tickers.sql");
-  const rollback = read("../../rollback/0095_flow_option_tickers.down.sql");
-  const journal = JSON.parse(read("../../migrations/meta/_journal.json")) as {
+  const migration = read("../../../migrations/0095_flow_option_tickers.sql");
+  const rollback = read("../../../rollback/0095_flow_option_tickers.down.sql");
+  const journal = JSON.parse(
+    read("../../../migrations/meta/_journal.json")
+  ) as {
     entries: Array<{ tag: string }>;
   };
 
@@ -528,9 +542,11 @@ describe("0095_flow_option_tickers migration", () => {
 describe("0098_flow_gex_king_node migration", () => {
   const read = (path: string) =>
     readFileSync(new URL(path, import.meta.url), "utf8");
-  const migration = read("../../migrations/0098_flow_gex_king_node.sql");
-  const rollback = read("../../rollback/0098_flow_gex_king_node.down.sql");
-  const journal = JSON.parse(read("../../migrations/meta/_journal.json")) as {
+  const migration = read("../../../migrations/0098_flow_gex_king_node.sql");
+  const rollback = read("../../../rollback/0098_flow_gex_king_node.down.sql");
+  const journal = JSON.parse(
+    read("../../../migrations/meta/_journal.json")
+  ) as {
     entries: { idx: number; tag: string }[];
   };
 
@@ -564,12 +580,14 @@ describe("0099_flow_option_prints_oi_flags migration", () => {
   const read = (path: string) =>
     readFileSync(new URL(path, import.meta.url), "utf8");
   const migration = read(
-    "../../migrations/0099_flow_option_prints_oi_flags.sql"
+    "../../../migrations/0099_flow_option_prints_oi_flags.sql"
   );
   const rollback = read(
-    "../../rollback/0099_flow_option_prints_oi_flags.down.sql"
+    "../../../rollback/0099_flow_option_prints_oi_flags.down.sql"
   );
-  const journal = JSON.parse(read("../../migrations/meta/_journal.json")) as {
+  const journal = JSON.parse(
+    read("../../../migrations/meta/_journal.json")
+  ) as {
     entries: Array<{ tag: string }>;
   };
 

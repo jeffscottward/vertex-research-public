@@ -6,15 +6,15 @@ import {
   backtestResults,
   paperCaptures,
   strategySpecs,
-} from "../schema/index.ts";
-import type { Database } from "./client.ts";
+} from "../../schema/index.ts";
+import type { Database } from "../client.ts";
 import {
   createQuantLabReadRepository,
   QUANT_LAB_CAPTURES_MAX_LISTED,
   QUANT_LAB_STUDIES_MAX_LISTED,
   quantLabBacktestPrefix,
 } from "./quant-lab-read.ts";
-import { DatabasePersistenceError } from "./repository-errors.ts";
+import { DatabasePersistenceError } from "../repository-errors.ts";
 
 const NOW = new Date("2026-11-03T10:00:00.000Z");
 const dialect = new PgDialect();

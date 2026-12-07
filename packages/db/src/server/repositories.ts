@@ -133,7 +133,7 @@ import { createOpenbbRepository, type OpenbbRepository } from "./openbb.ts";
 import {
   createOpenbbFreshnessRepository,
   type OpenbbFreshnessRepository,
-} from "./price-freshness.ts";
+} from "./price-alerts/price-freshness.ts";
 import {
   type BacktestRunsRepository,
   createBacktestRunsRepository,
@@ -141,7 +141,7 @@ import {
 import {
   type AcademyAuditRepository,
   createAcademyAuditRepository,
-} from "./academy-audit.ts";
+} from "./academy/academy-audit.ts";
 import {
   type NautilusArmAuditRepository,
   createNautilusArmAuditRepository,
@@ -167,7 +167,7 @@ import {
 import {
   createPriceAlertRepository,
   type PriceAlertRepository,
-} from "./price-alerts.ts";
+} from "./price-alerts/price-alerts.ts";
 import {
   createSignalAlertRepository,
   type SignalAlertRepository,
@@ -180,7 +180,7 @@ import {
 import {
   createSemanticLayerRepository,
   type SemanticLayerRepository,
-} from "./semantic-layer.ts";
+} from "./semantic/semantic-layer.ts";
 import {
   createResearchReportsRepository,
   type ResearchReportsRepository,
@@ -300,7 +300,7 @@ import {
 import {
   createQuantLabReadRepository,
   type QuantLabReadRepository,
-} from "./quant-lab-read.ts";
+} from "./quant-lab/quant-lab-read.ts";
 import {
   createResearchStudyRepository,
   type ResearchStudyRepository,
@@ -308,7 +308,7 @@ import {
 import {
   type AcademyContentRepository,
   createAcademyContentRepository,
-} from "./academy-content.ts";
+} from "./academy/academy-content.ts";
 import {
   createSectorBreadthRepository,
   type SectorBreadthRepository,

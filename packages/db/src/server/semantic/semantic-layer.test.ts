@@ -6,16 +6,16 @@ import {
   semanticRelationships,
   semanticSqlAttributes,
   semanticTerms,
-} from "../schema/index.ts";
-import type { DatabaseExecutor } from "./client.ts";
+} from "../../schema/index.ts";
+import type { DatabaseExecutor } from "../client.ts";
 
 /** When set, createRequestDatabase resolves this resource instead of connecting. */
 const requestDatabase = vi.hoisted(() => ({
   calls: [] as unknown[],
   resource: undefined as unknown,
 }));
-vi.mock("./client.ts", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("./client.ts")>();
+vi.mock("../client.ts", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../client.ts")>();
   return {
     ...actual,
     createRequestDatabase: (
@@ -29,7 +29,7 @@ vi.mock("./client.ts", async (importOriginal) => {
   };
 });
 
-import { DatabasePersistenceError } from "./repository-errors.ts";
+import { DatabasePersistenceError } from "../repository-errors.ts";
 import {
   certifiedStatement,
   createSemanticLayerRepository,

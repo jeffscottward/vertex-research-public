@@ -5,12 +5,12 @@ import { describe, expect, it } from "vitest";
 const read = (path: string) =>
   readFileSync(new URL(path, import.meta.url), "utf8");
 const migration = read(
-  "../../migrations/0074_semantic_terms_trend_indicators.sql"
+  "../../../migrations/0074_semantic_terms_trend_indicators.sql"
 );
 const rollback = read(
-  "../../rollback/0074_semantic_terms_trend_indicators.down.sql"
+  "../../../rollback/0074_semantic_terms_trend_indicators.down.sql"
 );
-const journal = JSON.parse(read("../../migrations/meta/_journal.json")) as {
+const journal = JSON.parse(read("../../../migrations/meta/_journal.json")) as {
   entries: { idx: number; tag: string }[];
 };
 

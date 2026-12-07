@@ -6,10 +6,10 @@ import {
   type PriceAlertRoleValue,
   type PriceAlertRuleRow,
   priceAlertRules,
-} from "../schema/index.ts";
-import type { DatabaseExecutor } from "./client.ts";
-import { operatorOwnerCondition } from "./operator-owner.ts";
-import { decodeRecordTime } from "./record-counts.ts";
+} from "../../schema/index.ts";
+import type { DatabaseExecutor } from "../client.ts";
+import { operatorOwnerCondition } from "../operator-owner.ts";
+import { decodeRecordTime } from "../record-counts.ts";
 
 // Owner price alert rules (priceAlerts.*). Every owner query is scoped by user id. A rule is active
 // until one evaluation reaches its level; trigger moves it to triggered exactly once (the update

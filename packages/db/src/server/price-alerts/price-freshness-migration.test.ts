@@ -2,14 +2,18 @@ import { readFileSync } from "node:fs";
 import { getTableConfig, PgDialect } from "drizzle-orm/pg-core";
 import { describe, expect, it } from "vitest";
 
-import { openbbFreshnessState } from "../schema/index.ts";
+import { openbbFreshnessState } from "../../schema/index.ts";
 
 describe("0092_price_freshness_state migration", () => {
   const read = (path: string) =>
     readFileSync(new URL(path, import.meta.url), "utf8");
-  const migration = read("../../migrations/0092_price_freshness_state.sql");
-  const rollback = read("../../rollback/0092_price_freshness_state.down.sql");
-  const journal = JSON.parse(read("../../migrations/meta/_journal.json")) as {
+  const migration = read("../../../migrations/0092_price_freshness_state.sql");
+  const rollback = read(
+    "../../../rollback/0092_price_freshness_state.down.sql"
+  );
+  const journal = JSON.parse(
+    read("../../../migrations/meta/_journal.json")
+  ) as {
     entries: { idx: number; tag: string }[];
   };
   const config = getTableConfig(openbbFreshnessState);

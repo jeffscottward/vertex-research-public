@@ -2,15 +2,18 @@ import { readFileSync } from "node:fs";
 import { getTableConfig, PgDialect, type PgTable } from "drizzle-orm/pg-core";
 import { describe, expect, it } from "vitest";
 
-import { academyLessonSources, academyLessonSpecs } from "../schema/index.ts";
+import {
+  academyLessonSources,
+  academyLessonSpecs,
+} from "../../schema/index.ts";
 
 // Migration 0060: Academy course content (lesson sources and specs) moves into Postgres.
 const dialect = new PgDialect();
 const read = (path: string) =>
   readFileSync(new URL(path, import.meta.url), "utf8");
-const migration = read("../../migrations/0062_academy_content.sql");
-const rollback = read("../../rollback/0062_academy_content.down.sql");
-const journal = JSON.parse(read("../../migrations/meta/_journal.json")) as {
+const migration = read("../../../migrations/0062_academy_content.sql");
+const rollback = read("../../../rollback/0062_academy_content.down.sql");
+const journal = JSON.parse(read("../../../migrations/meta/_journal.json")) as {
   entries: { idx: number; tag: string; when: number }[];
 };
 

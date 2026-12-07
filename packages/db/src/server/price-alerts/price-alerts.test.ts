@@ -3,8 +3,8 @@ import { asc, type SQL } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
 import { describe, expect, it } from "vitest";
 
-import { type PriceAlertRuleRow, priceAlertRules } from "../schema/index.ts";
-import type { Database } from "./client.ts";
+import { type PriceAlertRuleRow, priceAlertRules } from "../../schema/index.ts";
+import type { Database } from "../client.ts";
 import {
   createPriceAlertRepository,
   PRICE_ALERT_RULES_PER_USER_MAX,
@@ -336,9 +336,11 @@ describe("price alert repository", () => {
 describe("0040_price_alert_rules migration", () => {
   const read = (path: string) =>
     readFileSync(new URL(path, import.meta.url), "utf8");
-  const migration = read("../../migrations/0040_price_alert_rules.sql");
-  const rollback = read("../../rollback/0040_price_alert_rules.down.sql");
-  const journal = JSON.parse(read("../../migrations/meta/_journal.json")) as {
+  const migration = read("../../../migrations/0040_price_alert_rules.sql");
+  const rollback = read("../../../rollback/0040_price_alert_rules.down.sql");
+  const journal = JSON.parse(
+    read("../../../migrations/meta/_journal.json")
+  ) as {
     entries: Array<{ idx: number; tag: string }>;
   };
 
