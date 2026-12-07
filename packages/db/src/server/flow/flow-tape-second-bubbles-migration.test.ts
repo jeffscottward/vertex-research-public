@@ -2,16 +2,20 @@ import { readFileSync } from "node:fs";
 import { getTableConfig, PgDialect } from "drizzle-orm/pg-core";
 import { describe, expect, it } from "vitest";
 
-import { flowTapeSecondBubbles } from "../schema/index.ts";
+import { flowTapeSecondBubbles } from "../../schema/index.ts";
 
 describe("0112_flow_tape_second_bubbles migration", () => {
   const read = (path: string) =>
     readFileSync(new URL(path, import.meta.url), "utf8");
-  const migration = read("../../migrations/0112_flow_tape_second_bubbles.sql");
-  const rollback = read(
-    "../../rollback/0112_flow_tape_second_bubbles.down.sql"
+  const migration = read(
+    "../../../migrations/0112_flow_tape_second_bubbles.sql"
   );
-  const journal = JSON.parse(read("../../migrations/meta/_journal.json")) as {
+  const rollback = read(
+    "../../../rollback/0112_flow_tape_second_bubbles.down.sql"
+  );
+  const journal = JSON.parse(
+    read("../../../migrations/meta/_journal.json")
+  ) as {
     entries: { idx: number; tag: string }[];
   };
   const config = getTableConfig(flowTapeSecondBubbles);

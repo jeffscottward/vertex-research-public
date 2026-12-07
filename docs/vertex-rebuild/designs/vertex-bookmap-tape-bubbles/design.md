@@ -87,11 +87,11 @@ Evidence: extracted reel frames `frame_011` (1:50), `frame_012` (2:00), `frame_0
   - `readTapeSecondBubbles({ symbol, from, to })`: selects all columns where `symbol = $1 AND minute >= $2 AND minute < $3`, `ORDER BY minute ASC`. Narrowly guards Postgres SQLSTATE `42P01` (`undefined_table`) to return `[]` during rolling deploys before migration `0112` applies (never swallows other errors).
 - `packages/db/src/server/flow/snapshots.ts`: import `flowTapeSecondBubbles` and delete `minute < cutoffs.flow_tape_second_bubbles` inside `prune()`, narrowly guarded on SQLSTATE `42P01` (returns `[]` removed if table is not yet migrated so other tables continue pruning).
 - `packages/api/src/server/flow-collect/shared.ts`: set `FLOW_RETENTION_DAYS.flow_tape_second_bubbles = 7`.
-- `packages/api/src/server/flow-collect.ts`: add `flow_tape_second_bubbles: cutoff("flow_tape_second_bubbles")` to `pruneIfDue`.
+- `packages/api/src/server/flow/flow-collect.ts`: add `flow_tape_second_bubbles: cutoff("flow_tape_second_bubbles")` to `pruneIfDue`.
 
 ---
 
-## 4. Collector Pipeline (`packages/api/src/flow-tape-second-bubbles.ts` & `flow-collect/tape.ts`)
+## 4. Collector Pipeline (`packages/api/src/flow/flow-tape-second-bubbles.ts` & `flow-collect/tape.ts`)
 
 - **Pure aggregation (`countTapeSecondBubbles`):**
   - Input: `{ symbol, contract, signed: readonly SignedTrade[], covered: readonly (readonly [number, number])[], since, end }`.
@@ -102,7 +102,7 @@ Evidence: extracted reel frames `frame_011` (1:50), `frame_012` (2:00), `frame_0
   - Contract sanitized via `input.contract.trim().slice(0, 20) || input.symbol`.
 - **Guarded collector step (`storeTapeSecondBubbles` in `packages/api/src/server/flow-collect/tape.ts`):**
   - Runs immediately after `storeTapeSeconds` inside `storeTapeRange`, passing `covered: read.covered` and `signed`.
-  - Never throws: catches any error and returns `tapeSecondBubblesFailureNote(error)` built via `tapeFailureNote("; tape bubbles not stored", error)` from `packages/api/src/flow-tape-seconds.ts`, combined with `secondsNote` inside `tapeMessage` (`SAMPLE_MESSAGE_MAX = 300`).
+  - Never throws: catches any error and returns `tapeSecondBubblesFailureNote(error)` built via `tapeFailureNote("; tape bubbles not stored", error)` from `packages/api/src/flow/flow-tape-seconds.ts`, combined with `secondsNote` inside `tapeMessage` (`SAMPLE_MESSAGE_MAX = 300`).
   - Skips write on `state.dryRun`.
 
 ---
@@ -154,13 +154,13 @@ Exported inferred types: `FlowLiquidityHeatmapBubble`, `FlowLiquidityHeatmapBubb
 
 ## 6. Pure Rules & Server Assembly
 
-### 6.1 Server Reader (`packages/api/src/server/flow-liquidity-heatmap.ts`)
+### 6.1 Server Reader (`packages/api/src/server/flow/flow-liquidity-heatmap.ts`)
 
 - Add `"readTapeSecondBubbles"` to `Pick<FlowRepository, ...>` and `tapeSecondBubbles: readonly FlowTapeSecondBubblesRecord[]` to `FlowLiquidityHeatmapRows`.
 - Define local `floorMinuteDate(date: Date): Date` (`Math.floor(date.getTime() / 60_000) * 60_000`) and call `repository.readTapeSecondBubbles({ from: floorMinuteDate(readFrom), symbol: input.symbol, to: windowEnd })` in parallel inside `Promise.all`.
 - Because `readTapeSecondBubbles` narrowly guards SQLSTATE `42P01` to return `[]`, `/flow` continues working seamlessly with honest `bubbleSource: "large_trades"` fallback if deployed briefly ahead of migration `0112`.
 
-### 6.2 Bubble Assembly & Bucketing (`packages/api/src/flow-liquidity-heatmap-rules.ts`)
+### 6.2 Bubble Assembly & Bucketing (`packages/api/src/flow/flow-liquidity-heatmap-rules.ts`)
 
 1. **Book depth count:** `bookLevelsPerSide = Math.min(20, max(snap.bidPrices.length, snap.askPrices.length))` across `snapshotsInWindow` (`0` if empty).
 2. **Tape-second bubbles (primary):**
@@ -243,13 +243,13 @@ Every new and changed non-baseline file must achieve **100% coverage** (`pnpm --
 
 1. **Database:**
    - `packages/db/migrations/0112_flow_tape_second_bubbles.sql`, `meta/0112_snapshot.json`, `meta/_journal.json`, `rollback/0112_flow_tape_second_bubbles.down.sql`
-   - New: `packages/db/src/server/flow-tape-second-bubbles-migration.test.ts`
+   - New: `packages/db/src/server/flow/flow-tape-second-bubbles-migration.test.ts`
    - Updated: `packages/db/src/server/migration-journal.test.ts` (run to verify), `packages/db/src/server/flow.test.ts` (upsert, read, `42P01` guard, 11-table `prune`), `tests/integration/database/database.test.ts` (`VERTEX_PRIMARY_KEYS`), new `tests/integration/database/flow-tape-second-bubbles.test.ts`.
 2. **API:**
-   - New: `packages/api/src/flow-tape-second-bubbles.ts` + `packages/api/src/flow-tape-second-bubbles.test.ts`
-   - Updated: `packages/api/src/contracts/flow.ts` + `packages/api/openapi.json` (`bun run openapi:generate`), `packages/api/src/flow-liquidity-heatmap.contract.test.ts`, `packages/api/src/flow-liquidity-heatmap-rules.ts` + `flow-liquidity-heatmap-rules.test.ts`, `packages/api/src/server/flow-liquidity-heatmap.ts` + `flow-liquidity-heatmap.test.ts`, `packages/api/src/server/flow.test.ts`, `packages/api/src/server/flow-collect.ts` + `flow-collect/tape.ts` + `flow-collect/shared.ts` + `flow-collect.test.ts`.
+   - New: `packages/api/src/flow/flow-tape-second-bubbles.ts` + `packages/api/src/flow/flow-tape-second-bubbles.test.ts`
+   - Updated: `packages/api/src/contracts/flow.ts` + `packages/api/openapi.json` (`bun run openapi:generate`), `packages/api/src/flow/flow-liquidity-heatmap.contract.test.ts`, `packages/api/src/flow/flow-liquidity-heatmap-rules.ts` + `flow-liquidity-heatmap-rules.test.ts`, `packages/api/src/server/flow/flow-liquidity-heatmap.ts` + `flow-liquidity-heatmap.test.ts`, `packages/api/src/server/flow.test.ts`, `packages/api/src/server/flow/flow-collect.ts` + `flow-collect/tape.ts` + `flow-collect/shared.ts` + `flow-collect.test.ts`.
 3. **Web & Lab Fixture:**
-   - Updated: `apps/web/src/lab/fixtures/flow.ts` (tick-aligned `levelStep` + deterministic `tapeSecondBubbles` with `buy`/`sell`/`unknown` seconds), `apps/web/src/features/flow/liquidity-heatmap-view-model.ts` + `liquidity-heatmap-view-model.test.ts`, `apps/web/src/features/flow/persistent-liquidity-view-model.ts` + `persistent-liquidity-view-model.test.ts`, `apps/web/src/components/portal/flow-liquidity-heatmap-panel.tsx` + `flow-liquidity-heatmap-panel.test.tsx`.
+   - Updated: `apps/web/src/lab/fixtures/flow.ts` (tick-aligned `levelStep` + deterministic `tapeSecondBubbles` with `buy`/`sell`/`unknown` seconds), `apps/web/src/features/flow/liquidity-heatmap-view-model.ts` + `liquidity-heatmap-view-model.test.ts`, `apps/web/src/features/flow/persistent-liquidity-view-model.ts` + `persistent-liquidity-view-model.test.ts`, `apps/web/src/components/portal/flow/flow-liquidity-heatmap-panel.tsx` + `flow-liquidity-heatmap-panel.test.tsx`.
 4. **Browser QA, Drift Report & Gates:**
    - Headless Chrome screenshots of `/lab/flow` (ES & NQ, dark, `1440 px` & `375 px`, `scrollWidth <= innerWidth`, `MOCK` label on fixture evidence) side-by-side with reel `frame_013`.
    - `bun run verify:prepush`, `2026-12-07_DRIFT_REPORT.md` (`egm-drift-report`), fresh-context head diff review, PR with dark before-vs-after graphic at top, green `ci-gate`, merge via `scripts/merge-pr`.

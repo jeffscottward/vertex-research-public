@@ -13,7 +13,7 @@ across `packages/db`, `packages/api`, `apps/web`, `tests/`, and `docs/vertex-reb
   `packages/db/src/server/flow/helpers.ts` (walking up to `ERROR_CAUSE_DEPTH = 4` wrapped `cause`
   levels for `code === "42P01"`) and shares it across `readTapeSecondBubbles` and `prune`.
   (`packages/db/src/schema/index.ts` needed no edit because it already re-exports `* from "./flow.ts"`.)
-- **`packages/api/src/contracts/flow.ts` (`FLOW_LIQUIDITY_HEATMAP_BUBBLE_SIDES`), `packages/api/openapi.json`, `packages/api/src/flow-liquidity-heatmap-rules.ts` (`bubbleSideOf`), `apps/web/src/features/flow/liquidity-heatmap-view-model.ts` (`BUBBLE_SIDE_LABELS`), `apps/web/src/components/portal/flow-liquidity-heatmap-panel.tsx` (`HeatmapLegend`), & `docs/vertex-rebuild/flow-pipeline.md`**:
+- **`packages/api/src/contracts/flow.ts` (`FLOW_LIQUIDITY_HEATMAP_BUBBLE_SIDES`), `packages/api/openapi.json`, `packages/api/src/flow/flow-liquidity-heatmap-rules.ts` (`bubbleSideOf`), `apps/web/src/features/flow/liquidity-heatmap-view-model.ts` (`BUBBLE_SIDE_LABELS`), `apps/web/src/components/portal/flow/flow-liquidity-heatmap-panel.tsx` (`HeatmapLegend`), & `docs/vertex-rebuild/flow-pipeline.md`**:
   `design.md` (§1, §2.2, §5, §6.2, §7.2, §7.4) specified the neutral bubble side enum value as
   `"unknown"` and UI copy as `"Unknown / balanced"`. To satisfy the repository's status-language
   guard (`packages/api/src/status-language.test.ts` and `apps/web/src/status-language.test.ts`)
@@ -21,7 +21,7 @@ across `packages/db`, `packages/api`, `apps/web`, `tests/`, and `docs/vertex-reb
   (`FLOW_LIQUIDITY_HEATMAP_BUBBLE_SIDES = ["buy", "sell", "unsigned"]`), `data-flow-heatmap-bubble="unsigned"`,
   and `"Unsigned / balanced"` in tooltips and the legend (while the underlying DB column
   `unknown_contracts` and contract count field `unknownSize` keep their exact schema names).
-- **`packages/api/src/flow-liquidity-heatmap-rules.ts` (`BuildFlowLiquidityHeatmapInput`, `BUBBLE_STEP_CANDIDATES`, `chooseBubbleStepSeconds`, `buildBubbles`)**:
+- **`packages/api/src/flow/flow-liquidity-heatmap-rules.ts` (`BuildFlowLiquidityHeatmapInput`, `BUBBLE_STEP_CANDIDATES`, `chooseBubbleStepSeconds`, `buildBubbles`)**:
   - `tapeSecondBubbles` on `BuildFlowLiquidityHeatmapInput` is optional (`tapeSecondBubbles?: readonly StoredTapeSecondBubblesInput[]`, defaulting to `[]`) to preserve compatibility with existing callers and tests.
   - `design.md` (§6.2) specified checking step candidates `[1, 2, 5, 10, 15, 30, 60]`. The
     implementation loops `BUBBLE_STEP_CANDIDATES = [1, 2, 5, 10, 15, 30]` with `return 60` as the
@@ -53,7 +53,7 @@ across `packages/db`, `packages/api`, `apps/web`, `tests/`, and `docs/vertex-reb
   `· IBKR CME L2 (${document.bookLevelsPerSide} levels/side; not full-depth MBO)` to the
   `ruleLine` returned by `heatmapLayer()` (while the shared `depthStatusLine` above the chart
   continues displaying snapshot cadence and bubble source).
-- **`apps/web/src/components/portal/flow-liquidity-heatmap-panel.tsx` (`HeatmapLegend`, `InspectionStrip`, `HeatmapSvg`)**:
+- **`apps/web/src/components/portal/flow/flow-liquidity-heatmap-panel.tsx` (`HeatmapLegend`, `InspectionStrip`, `HeatmapSvg`)**:
   - `HeatmapLegend` labels the BBO lines `"Best bid"` and `"Best offer"` (design §7.4: `"Best bid step"`, `"Best offer step"`) and neutral bubbles `"Unsigned / balanced"`.
   - `HeatmapSvg` raises no-data gap rectangle `fillOpacity` from `0.1` to `0.14` for clearer gap
     contrast against the blue-orange heatmap.
