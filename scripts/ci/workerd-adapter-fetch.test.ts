@@ -19,6 +19,7 @@ import { fetchIbkrMonitorJson } from "../../packages/api/src/server/ibkr-monitor
 import { setIbkrRecoveryDependenciesForTesting } from "../../packages/api/src/server/ibkr-recovery.ts";
 import { callJev } from "../../packages/api/src/server/jev-client.ts";
 import { fetchLoopbackStatus } from "../../packages/api/src/server/loopback-status.ts";
+import { createLseDataClient } from "../../packages/api/src/server/lse-data-client.ts";
 import { fetchHistoryDocument } from "../../packages/api/src/server/market-data.ts";
 import { fetchBoundedText } from "../../packages/api/src/server/market-news.ts";
 import { setNautilusArmDependenciesForTesting } from "../../packages/api/src/server/nautilus-arm.ts";
@@ -510,6 +511,24 @@ const ADAPTER_CASES: readonly AdapterReplayCase[] = [
           }
         )
       );
+    },
+  },
+  {
+    expectManualRedirect: true,
+    file: "packages/api/src/server/lse-data-client.ts",
+    name: "api/lse-data-client: createLseDataClient",
+    run: async (replayFetch) => {
+      const client = createLseDataClient(
+        {
+          apiKey: "lse_workerd_replay",
+          baseUrl: "https://download.londonstrategicedge.com",
+        },
+        {
+          fetch: (url, init) => replayFetch(url, init),
+          minIntervalMs: 0,
+        }
+      );
+      await ignoreAdapterOutcome(client.getJson("/v3/health", undefined, 0));
     },
   },
   {
