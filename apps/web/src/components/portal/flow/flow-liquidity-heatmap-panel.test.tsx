@@ -145,16 +145,19 @@ describe("FlowLiquidityHeatmapPanel", () => {
       container.querySelectorAll("[data-flow-heatmap-gap]").length
     ).toBeGreaterThan(0);
     expect(
-      container.querySelectorAll("[data-flow-heatmap-mid]").length
-    ).toBeGreaterThan(0);
-    expect(
       container.querySelectorAll("[data-flow-heatmap-bbo='bid']").length
     ).toBeGreaterThan(0);
     expect(
       container.querySelectorAll("[data-flow-heatmap-bbo='ask']").length
     ).toBeGreaterThan(0);
     expect(
-      container.querySelectorAll("[data-flow-heatmap-trade]").length
+      container.querySelectorAll("[data-flow-heatmap-bubble='buy']").length
+    ).toBeGreaterThan(0);
+    expect(
+      container.querySelectorAll("[data-flow-heatmap-bubble='sell']").length
+    ).toBeGreaterThan(0);
+    expect(
+      container.querySelectorAll("[data-flow-heatmap-bubble='unsigned']").length
     ).toBeGreaterThan(0);
     expect(
       container.querySelectorAll("[data-flow-heatmap-dom]").length
@@ -329,7 +332,10 @@ describe("FlowLiquidityHeatmapPanel", () => {
       />
     );
     expect(
-      dotContainer.querySelectorAll("[data-flow-heatmap-mid-dot]")
+      dotContainer.querySelectorAll("[data-flow-heatmap-bbo='bid']")
+    ).toHaveLength(1);
+    expect(
+      dotContainer.querySelectorAll("[data-flow-heatmap-bbo='ask']")
     ).toHaveLength(1);
     expect(
       dotContainer.querySelectorAll("[data-flow-heatmap-wall-row]")
@@ -612,5 +618,95 @@ describe("FlowLiquidityHeatmapPanel", () => {
     ).toBeNull();
     await act(async () => button("depth")?.click());
     expect(button("depth")?.getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("toggles heatmap visibility, changes bubble size scale, and switches colour palettes", async () => {
+    const container = await mount(
+      <FlowLiquidityHeatmapPanel
+        document={es}
+        failure={null}
+        refreshMs={60_000}
+        symbol="ES"
+      />
+    );
+    const toggle = container.querySelector<HTMLButtonElement>(
+      "[data-flow-heatmap-visibility]"
+    );
+    const bubbleSelect = container.querySelector<HTMLSelectElement>(
+      "[data-flow-heatmap-bubble-size]"
+    );
+    const paletteSelect = container.querySelector<HTMLSelectElement>(
+      "[data-flow-heatmap-palette]"
+    );
+    expect(toggle?.textContent).toBe("Heatmap: On");
+    expect(toggle?.getAttribute("aria-pressed")).toBe("true");
+    const initialCells = container.querySelectorAll(
+      "[data-flow-heatmap-cell]"
+    ).length;
+    expect(initialCells).toBeGreaterThan(0);
+    const initialBubbles = container.querySelectorAll(
+      "[data-flow-heatmap-bubble]"
+    ).length;
+    expect(initialBubbles).toBeGreaterThan(0);
+
+    // Toggle heatmap off: cells hide, BBO step lines & bubbles stay visible
+    await act(async () => {
+      toggle?.click();
+    });
+    expect(toggle?.textContent).toBe("Heatmap: Off");
+    expect(toggle?.getAttribute("aria-pressed")).toBe("false");
+    expect(container.querySelectorAll("[data-flow-heatmap-cell]")).toHaveLength(
+      0
+    );
+    expect(
+      container.querySelectorAll("[data-flow-heatmap-bubble]").length
+    ).toBe(initialBubbles);
+
+    // Toggle heatmap back on
+    await act(async () => {
+      toggle?.click();
+    });
+    expect(container.querySelectorAll("[data-flow-heatmap-cell]").length).toBe(
+      initialCells
+    );
+
+    // Change bubble size -> Large then Hidden
+    const firstRadius = () =>
+      Number(
+        container
+          .querySelector("[data-flow-heatmap-bubble]")
+          ?.getAttribute("r") ?? "0"
+      );
+    const standardR = firstRadius();
+    await act(async () => {
+      if (bubbleSelect) {
+        bubbleSelect.value = "large";
+        bubbleSelect.dispatchEvent(new Event("change", { bubbles: true }));
+      }
+    });
+    expect(firstRadius()).toBeGreaterThan(standardR);
+
+    await act(async () => {
+      if (bubbleSelect) {
+        bubbleSelect.value = "hidden";
+        bubbleSelect.dispatchEvent(new Event("change", { bubbles: true }));
+      }
+    });
+    expect(
+      container.querySelectorAll("[data-flow-heatmap-bubble]")
+    ).toHaveLength(0);
+
+    // Switch colour palette -> colorblind
+    await act(async () => {
+      if (paletteSelect) {
+        paletteSelect.value = "colorblind";
+        paletteSelect.dispatchEvent(new Event("change", { bubbles: true }));
+      }
+    });
+    expect(
+      container
+        .querySelector("[data-flow-heatmap-bbo='bid']")
+        ?.getAttribute("stroke")
+    ).toBe("var(--vx-viz-cyan)");
   });
 });

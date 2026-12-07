@@ -1,16 +1,18 @@
 // What: pure view-model of the Bookmap-style liquidity heatmap panel of /flow
 // (flow.liquidityHeatmap, flow-liquidity-heatmap.v1): the future that a page symbol shows, title,
-// depth status line, capture badge, heat-tier color stops, trade-dot sizing, SVG plot geometry
-// (heatmap cells, gap rects, segmented mid/BBO lines, trade dots, right-edge DOM bars, price/time
-// ticks), keyboard/hover column inspection, wall table rows, and large-print table rows.
-// Research only: resting book size and trade dots describe market depth and prints, never a signal.
+// depth status line, capture badge, selectable colour palettes (Bookmap blue-to-orange, Classic
+// purple-to-gold, Colorblind blue-to-orange), relative translucent tape bubbles, horizontal-then-
+// vertical best bid/offer step lines, SVG plot geometry, keyboard/hover column inspection, wall
+// table rows, and large-print table rows.
+// Research only: resting book size and tape bubbles describe market depth and prints, never a signal.
 // Used by: apps/web/src/components/portal/flow-liquidity-heatmap-panel.tsx,
 // apps/web/src/components/portal/flow-workspace.tsx.
-// See: docs/vertex-rebuild/designs/vertex-viz-liquidity-heatmap/design.md.
+// See: docs/vertex-rebuild/designs/vertex-bookmap-tape-bubbles/design.md.
 import {
   FLOW_GROUPS,
   FLOW_INSTRUMENTS,
   type FlowLiquidityHeatmap,
+  type FlowLiquidityHeatmapBubbleSide,
   type FlowLiquidityHeatmapCaptureMode,
   type FlowTapeSymbol,
 } from "@darkfactory/api";
@@ -39,35 +41,153 @@ export type HeatTierStop = Readonly<{
   tier: VisibleHeatTier;
 }>;
 
-/**
- * Five progressive Bookmap-style thermal stops (violet -> magenta -> orange -> gold)
- * matching mocks/F2.svg via theme-aware Vertex visualization CSS tokens.
- */
-export const HEAT_TIER_STOPS: readonly HeatTierStop[] = Object.freeze([
-  { fill: "var(--vx-viz-violet)", label: "<15% p95", opacity: 0.3, tier: 1 },
-  { fill: "var(--vx-viz-violet)", label: "15–35%", opacity: 0.56, tier: 2 },
-  { fill: "var(--vx-viz-magenta)", label: "35–55%", opacity: 0.72, tier: 3 },
-  { fill: "var(--vx-viz-orange)", label: "55–80%", opacity: 0.85, tier: 4 },
+export type HeatmapPalette = "bookmap" | "classic" | "colorblind";
+export type BubbleSizeScale = "compact" | "standard" | "large" | "hidden";
+
+export type HeatmapPaletteTheme = Readonly<{
+  askDom: string;
+  askLine: string;
+  bidDom: string;
+  bidLine: string;
+  buyBubble: string;
+  label: string;
+  sellBubble: string;
+  tierStops: readonly HeatTierStop[];
+  tierStyles: Readonly<
+    Record<VisibleHeatTier, Readonly<{ fill: string; opacity: number }>>
+  >;
+  unknownBubble: string;
+}>;
+
+const buildTierStyles = (
+  stops: readonly HeatTierStop[]
+): Readonly<
+  Record<VisibleHeatTier, Readonly<{ fill: string; opacity: number }>>
+> => {
+  const s1 = stops[0] as HeatTierStop;
+  const s2 = stops[1] as HeatTierStop;
+  const s3 = stops[2] as HeatTierStop;
+  const s4 = stops[3] as HeatTierStop;
+  const s5 = stops[4] as HeatTierStop;
+  return Object.freeze({
+    1: { fill: s1.fill, opacity: s1.opacity },
+    2: { fill: s2.fill, opacity: s2.opacity },
+    3: { fill: s3.fill, opacity: s3.opacity },
+    4: { fill: s4.fill, opacity: s4.opacity },
+    5: { fill: s5.fill, opacity: s5.opacity },
+  });
+};
+
+const BOOKMAP_TIER_STOPS: readonly HeatTierStop[] = Object.freeze([
+  { fill: "var(--vx-viz-cyan)", label: "<15% p95", opacity: 0.16, tier: 1 },
+  { fill: "var(--vx-viz-cyan)", label: "15–35%", opacity: 0.32, tier: 2 },
+  { fill: "var(--vx-viz-cyan)", label: "35–55%", opacity: 0.5, tier: 3 },
+  { fill: "var(--vx-viz-orange)", label: "55–80%", opacity: 0.68, tier: 4 },
   {
     fill: "var(--vx-viz-gold-accent)",
     label: "≥80% p95",
-    opacity: 0.96,
+    opacity: 0.86,
     tier: 5,
   },
 ]);
 
-export const HEAT_TIER_STYLE: Readonly<
-  Record<VisibleHeatTier, Readonly<{ fill: string; opacity: number }>>
+const CLASSIC_TIER_STOPS: readonly HeatTierStop[] = Object.freeze([
+  { fill: "var(--vx-viz-violet)", label: "<15% p95", opacity: 0.28, tier: 1 },
+  { fill: "var(--vx-viz-purple)", label: "15–35%", opacity: 0.44, tier: 2 },
+  { fill: "var(--vx-viz-magenta)", label: "35–55%", opacity: 0.64, tier: 3 },
+  { fill: "var(--vx-viz-orange)", label: "55–80%", opacity: 0.78, tier: 4 },
+  {
+    fill: "var(--vx-viz-gold-accent)",
+    label: "≥80% p95",
+    opacity: 0.92,
+    tier: 5,
+  },
+]);
+
+const COLORBLIND_TIER_STOPS: readonly HeatTierStop[] = Object.freeze([
+  { fill: "var(--vx-viz-muted)", label: "<15% p95", opacity: 0.18, tier: 1 },
+  { fill: "var(--vx-viz-violet)", label: "15–35%", opacity: 0.34, tier: 2 },
+  { fill: "var(--vx-viz-purple)", label: "35–55%", opacity: 0.5, tier: 3 },
+  { fill: "var(--vx-viz-magenta)", label: "55–80%", opacity: 0.66, tier: 4 },
+  {
+    fill: "var(--vx-viz-gold-accent)",
+    label: "≥80% p95",
+    opacity: 0.86,
+    tier: 5,
+  },
+]);
+
+/** Selectable theme-safe palettes built strictly from Vertex --vx-viz-* tokens. */
+export const HEATMAP_PALETTES: Readonly<
+  Record<HeatmapPalette, HeatmapPaletteTheme>
 > = Object.freeze({
-  1: { fill: "var(--vx-viz-violet)", opacity: 0.3 },
-  2: { fill: "var(--vx-viz-violet)", opacity: 0.56 },
-  3: { fill: "var(--vx-viz-magenta)", opacity: 0.72 },
-  4: { fill: "var(--vx-viz-orange)", opacity: 0.85 },
-  5: { fill: "var(--vx-viz-gold-accent)", opacity: 0.96 },
+  bookmap: Object.freeze({
+    askDom: "var(--vx-viz-bear)",
+    askLine: "var(--vx-viz-bear)",
+    bidDom: "var(--vx-viz-bull)",
+    bidLine: "var(--vx-viz-bull)",
+    buyBubble: "var(--vx-viz-bull)",
+    label: "Bookmap (Blue–Orange)",
+    sellBubble: "var(--vx-viz-bear)",
+    tierStops: BOOKMAP_TIER_STOPS,
+    tierStyles: buildTierStyles(BOOKMAP_TIER_STOPS),
+    unknownBubble: "var(--vx-viz-muted)",
+  }),
+  classic: Object.freeze({
+    askDom: "var(--vx-viz-bear)",
+    askLine: "var(--vx-viz-bear)",
+    bidDom: "var(--vx-viz-bull)",
+    bidLine: "var(--vx-viz-bull)",
+    buyBubble: "var(--vx-viz-bull)",
+    label: "Classic (Purple–Gold)",
+    sellBubble: "var(--vx-viz-bear)",
+    tierStops: CLASSIC_TIER_STOPS,
+    tierStyles: buildTierStyles(CLASSIC_TIER_STOPS),
+    unknownBubble: "var(--vx-viz-muted)",
+  }),
+  colorblind: Object.freeze({
+    askDom: "var(--vx-viz-orange)",
+    askLine: "var(--vx-viz-orange)",
+    bidDom: "var(--vx-viz-cyan)",
+    bidLine: "var(--vx-viz-cyan)",
+    buyBubble: "var(--vx-viz-cyan)",
+    label: "Colorblind (Blue–Orange)",
+    sellBubble: "var(--vx-viz-orange)",
+    tierStops: COLORBLIND_TIER_STOPS,
+    tierStyles: buildTierStyles(COLORBLIND_TIER_STOPS),
+    unknownBubble: "var(--vx-viz-muted)",
+  }),
 });
 
+export const HEATMAP_PALETTE_OPTIONS: readonly Readonly<{
+  label: string;
+  value: HeatmapPalette;
+}>[] = Object.freeze([
+  { label: HEATMAP_PALETTES.bookmap.label, value: "bookmap" },
+  { label: HEATMAP_PALETTES.classic.label, value: "classic" },
+  { label: HEATMAP_PALETTES.colorblind.label, value: "colorblind" },
+]);
+
+export const BUBBLE_SIZE_OPTIONS: readonly Readonly<{
+  label: string;
+  value: BubbleSizeScale;
+}>[] = Object.freeze([
+  { label: "Compact", value: "compact" },
+  { label: "Standard", value: "standard" },
+  { label: "Large", value: "large" },
+  { label: "Hidden", value: "hidden" },
+]);
+
+/** Default Bookmap-style thermal stops (cyan -> orange -> gold-accent). */
+export const HEAT_TIER_STOPS: readonly HeatTierStop[] = BOOKMAP_TIER_STOPS;
+
+/** Returns the 5-stop thermal legend for the selected palette. */
+export const heatTierStopsFor = (
+  palette: HeatmapPalette
+): readonly HeatTierStop[] => HEATMAP_PALETTES[palette].tierStops;
+
 const HEATMAP_PLOT_WIDTH = 920;
-const HEATMAP_PLOT_HEIGHT = 340;
+const HEATMAP_PLOT_HEIGHT = 360;
 const HEATMAP_MARGIN_LEFT = 68;
 const HEATMAP_MARGIN_RIGHT = 82;
 const HEATMAP_MARGIN_TOP = 14;
@@ -75,6 +195,19 @@ const HEATMAP_MARGIN_BOTTOM = 28;
 const HEATMAP_DOM_GAP = 8;
 const HEATMAP_DOM_WIDTH = 66;
 const HEATMAP_TABLE_TRADE_LIMIT = 20;
+const BUBBLE_RECENT_WINDOW = 20;
+const BUBBLE_REF_FLOOR = 4;
+
+const BUBBLE_SCALE_MULTIPLIER: Readonly<
+  Record<
+    Exclude<BubbleSizeScale, "hidden">,
+    Readonly<{ maxR: number; mult: number }>
+  >
+> = {
+  compact: { maxR: 11, mult: 0.72 },
+  large: { maxR: 16, mult: 1.32 },
+  standard: { maxR: 12.5, mult: 1 },
+};
 
 export const LIQUIDITY_HEATMAP_LOADING = "Loading liquidity heatmap…";
 export const LIQUIDITY_HEATMAP_EMPTY =
@@ -126,6 +259,14 @@ const CAPTURE_BADGES: Readonly<
   streamed: { label: "Streamed L2", tone: "success" },
 };
 
+const BUBBLE_SIDE_LABELS: Readonly<
+  Record<FlowLiquidityHeatmapBubbleSide, string>
+> = {
+  buy: "Buy",
+  sell: "Sell",
+  unsigned: "Unsigned / balanced",
+};
+
 /** The future of the symbol's index group: the L2 book that the panel shows for the symbol. */
 export const heatmapSymbolOf = (symbol: FlowSymbol): FlowTapeSymbol =>
   FLOW_GROUPS[FLOW_INSTRUMENTS[symbol].group].future as FlowTapeSymbol;
@@ -143,14 +284,39 @@ export const captureBadge = (
   capture: FlowLiquidityHeatmapCaptureMode
 ): Readonly<{ label: string; tone: Tone }> => CAPTURE_BADGES[capture];
 
-/** Summary line of contract, freshness state, capture mode, coverage, and stale/never detail. */
+const bubbleSourceSummary = (document: FlowLiquidityHeatmap): string => {
+  if (document.bubbleSource === "tape_seconds") {
+    const step = document.bubbleStepSeconds ?? 1;
+    const firstRecordedCol = document.columns.find(
+      (c) => c.state === "recorded"
+    );
+    const firstBubble = document.bubbles[0];
+    const partialNote =
+      firstRecordedCol !== undefined &&
+      firstBubble !== undefined &&
+      Date.parse(firstBubble.t) - Date.parse(firstRecordedCol.t) > 120_000
+        ? ` from ${formatNyTime(firstBubble.t)}`
+        : "";
+    return `${formatDuration(step)} tape bubbles (${whole.format(document.bubbles.length)}${partialNote})`;
+  }
+  if (document.bubbleSource === "large_trades") {
+    return `large prints only (${whole.format(document.bubbles.length)})`;
+  }
+  return "no tape bubbles";
+};
+
+/** Summary line of contract, real depth, capture mode, coverage, cadence, and bubble source. */
 export const depthStatusLine = (document: FlowLiquidityHeatmap): string => {
   const { message, state } = document.depth;
   const parts = [
     `CME L2 ${document.contract ?? document.symbol}: ${DEPTH_STATE_WORDS[state]}`,
+    ...(document.bookLevelsPerSide > 0
+      ? [`${document.bookLevelsPerSide} levels/side`]
+      : []),
     CAPTURE_WORDS[document.capture],
     `${document.totals.recordedColumns} of ${document.totals.totalColumns} columns (${Math.round(document.totals.coveragePct)}%)`,
     `${formatDuration(document.columnSeconds)} columns`,
+    bubbleSourceSummary(document),
   ];
   if ((state === "stale" || state === "never") && message !== null) {
     parts.push(`last read: ${message}`);
@@ -178,10 +344,38 @@ export const heatCellTier = (size: number, p95Size: number): HeatTier => {
   return 5;
 };
 
-/** Trade bubble radius in SVG px, bounded to [3, 11]. */
+/** Legacy trade dot radius in SVG px, bounded to [3, 11]. */
 export const tradeDotRadius = (size: number): number => {
   const safe = Number.isFinite(size) && size > 0 ? size : 0;
   return Math.min(11, Math.max(3, 2.5 + Math.sqrt(safe) * 0.6));
+};
+
+const localPercentile95 = (values: readonly number[]): number => {
+  const sorted = [...values].sort((a, b) => a - b);
+  const index = Math.min(
+    sorted.length - 1,
+    Math.max(0, Math.ceil(sorted.length * 0.95) - 1)
+  );
+  return sorted[index] as number;
+};
+
+/**
+ * Computes a relative bubble radius in SVG px using a rolling reference size and user scale.
+ */
+export const relativeBubbleRadius = (
+  size: number,
+  referenceSize: number,
+  scale: Exclude<BubbleSizeScale, "hidden"> = "standard"
+): number => {
+  const safeSize = Number.isFinite(size) && size > 0 ? size : 0;
+  const safeRef =
+    Number.isFinite(referenceSize) && referenceSize > 0
+      ? Math.max(BUBBLE_REF_FLOOR, referenceSize)
+      : BUBBLE_REF_FLOOR;
+  const ratio = Math.min(2.2, safeSize / safeRef);
+  const cfg = BUBBLE_SCALE_MULTIPLIER[scale];
+  const raw = (1.8 + Math.sqrt(ratio) * 5.2) * cfg.mult;
+  return Math.round(Math.min(cfg.maxR, Math.max(2, raw)) * 100) / 100;
 };
 
 export type HeatmapGapRect = Readonly<{
@@ -218,6 +412,21 @@ export type HeatmapTradeDot = Readonly<{
   size: number;
 }>;
 
+export type HeatmapTapeBubble = Readonly<{
+  buySize: number;
+  cx: number;
+  cy: number;
+  key: string;
+  label: string;
+  price: number;
+  r: number;
+  sellSize: number;
+  side: FlowLiquidityHeatmapBubbleSide;
+  size: number;
+  trades: number;
+  unknownSize: number;
+}>;
+
 export type HeatmapDomBar = Readonly<{
   height: number;
   key: string;
@@ -243,6 +452,7 @@ export type HeatmapTimeTick = Readonly<{
 export type LiquidityHeatmapPlot = Readonly<{
   bestAskSegments: readonly string[];
   bestBidSegments: readonly string[];
+  bubbleFillOpacity: number;
   cells: readonly HeatmapPlotCell[];
   chartHeight: number;
   chartWidth: number;
@@ -259,6 +469,7 @@ export type LiquidityHeatmapPlot = Readonly<{
   midDots: readonly HeatmapPoint[];
   midSegments: readonly string[];
   priceTicks: readonly HeatmapPriceTick[];
+  tapeBubbles: readonly HeatmapTapeBubble[];
   timeTicks: readonly HeatmapTimeTick[];
   tradeDots: readonly HeatmapTradeDot[];
   width: number;
@@ -289,6 +500,38 @@ const buildSegments = (
   }
   flush();
   return { dots, segments };
+};
+
+/**
+ * Builds horizontal-then-vertical step polylines across contiguous recorded columns.
+ * Breaks cleanly on every null/no_data gap and draws a full column-width bar for single columns.
+ */
+const buildStepSegments = (
+  yValues: readonly (number | null)[],
+  chartX: number,
+  columnWidth: number
+): string[] => {
+  const segments: string[] = [];
+  let current: string[] = [];
+  const flush = () => {
+    if (current.length >= 2) {
+      segments.push(current.join(" "));
+    }
+    current = [];
+  };
+  for (let i = 0; i < yValues.length; i += 1) {
+    const y = yValues[i] ?? null;
+    if (y === null) {
+      flush();
+      continue;
+    }
+    const leftX = roundCoord(chartX + i * columnWidth);
+    const rightX = roundCoord(chartX + (i + 1) * columnWidth);
+    current.push(`${leftX},${y}`);
+    current.push(`${rightX},${y}`);
+  }
+  flush();
+  return segments;
 };
 
 const pickTickIndices = (count: number, maxTicks: number): number[] => {
@@ -440,8 +683,8 @@ const buildColumnsLayer = (
   const gapRects: HeatmapGapRect[] = [];
   const cells: HeatmapPlotCell[] = [];
   const midPoints: (HeatmapPoint | null)[] = [];
-  const bidPoints: (HeatmapPoint | null)[] = [];
-  const askPoints: (HeatmapPoint | null)[] = [];
+  const bidYs: (number | null)[] = [];
+  const askYs: (number | null)[] = [];
   let defaultInspectIndex: number | null = null;
   let openGapStart: number | null = null;
 
@@ -452,8 +695,8 @@ const buildColumnsLayer = (
     if (col.state === "no_data") {
       openGapStart ??= colIdx;
       midPoints.push(null);
-      bidPoints.push(null);
-      askPoints.push(null);
+      bidYs.push(null);
+      askYs.push(null);
       continue;
     }
     if (openGapStart !== null) {
@@ -464,13 +707,10 @@ const buildColumnsLayer = (
     const centerX = roundCoord(
       coords.chartX + (colIdx + 0.5) * coords.columnWidth
     );
-    const pointAt = (price: number | null): HeatmapPoint | null => {
-      const y = price === null ? null : coords.yOfPrice(price);
-      return y === null ? null : { x: centerX, y };
-    };
-    midPoints.push(pointAt(col.mid));
-    bidPoints.push(pointAt(col.bestBid));
-    askPoints.push(pointAt(col.bestAsk));
+    const midY = col.mid === null ? null : coords.yOfPrice(col.mid);
+    midPoints.push(midY === null ? null : { x: centerX, y: midY });
+    bidYs.push(col.bestBid === null ? null : coords.yOfPrice(col.bestBid));
+    askYs.push(col.bestAsk === null ? null : coords.yOfPrice(col.bestAsk));
     collectColumnCells(col, colIdx, document.scale.p95Size, coords, cells);
   }
 
@@ -479,8 +719,8 @@ const buildColumnsLayer = (
   }
 
   return {
-    askBuilt: buildSegments(askPoints),
-    bidBuilt: buildSegments(bidPoints),
+    askSegments: buildStepSegments(askYs, coords.chartX, coords.columnWidth),
+    bidSegments: buildStepSegments(bidYs, coords.chartX, coords.columnWidth),
     cells,
     defaultInspectIndex,
     gapRects,
@@ -515,6 +755,56 @@ const buildTradeDots = (
     });
   }
   return dots;
+};
+
+const buildTapeBubbles = (
+  document: FlowLiquidityHeatmap,
+  coords: PlotCoords,
+  scale: BubbleSizeScale
+): HeatmapTapeBubble[] => {
+  if (scale === "hidden" || document.bubbles.length === 0) return [];
+  const axisStartMs = Date.parse(document.axisStart);
+  const axisSpanMs = Math.max(1, Date.parse(document.axisEnd) - axisStartMs);
+  const globalP95 = document.bubbleScale.p95Size;
+  const recentSizes: number[] = [];
+  const out: HeatmapTapeBubble[] = [];
+
+  for (let i = 0; i < document.bubbles.length; i += 1) {
+    const bubble = document.bubbles[
+      i
+    ] as FlowLiquidityHeatmap["bubbles"][number];
+    recentSizes.push(bubble.size);
+    if (recentSizes.length > BUBBLE_RECENT_WINDOW) recentSizes.shift();
+    const cy = coords.yOfPrice(bubble.price);
+    if (cy === null) continue;
+    const recentRef = localPercentile95(recentSizes);
+    const refSize =
+      i >= 4
+        ? 0.65 * recentRef + 0.35 * globalP95
+        : globalP95 > 0
+          ? globalP95
+          : recentRef;
+    const ratio = Math.max(
+      0,
+      Math.min(1, (Date.parse(bubble.t) - axisStartMs) / axisSpanMs)
+    );
+    const split = `${whole.format(bubble.buySize)}B / ${whole.format(bubble.sellSize)}S / ${whole.format(bubble.unknownSize)}U`;
+    out.push({
+      buySize: bubble.buySize,
+      cx: roundCoord(coords.chartX + ratio * coords.chartWidth),
+      cy,
+      key: `${bubble.t}:${i}`,
+      label: `${BUBBLE_SIDE_LABELS[bubble.side]} ${whole.format(bubble.size)} cts (${split}, ${whole.format(bubble.trades)} prints) @ ${formatPrice(bubble.price)} (${formatEtSeconds(bubble.t)})`,
+      price: bubble.price,
+      r: relativeBubbleRadius(bubble.size, refSize, scale),
+      sellSize: bubble.sellSize,
+      side: bubble.side,
+      size: bubble.size,
+      trades: bubble.trades,
+      unknownSize: bubble.unknownSize,
+    });
+  }
+  return out;
 };
 
 const buildDomBars = (
@@ -571,10 +861,12 @@ const buildDomBars = (
 
 /** Builds all deterministic SVG plot geometry for a FlowLiquidityHeatmap document. */
 export const buildLiquidityHeatmapPlot = (
-  document: FlowLiquidityHeatmap
+  document: FlowLiquidityHeatmap,
+  bubbleSizeScale: BubbleSizeScale = "standard"
 ): LiquidityHeatmapPlot => {
   const coords = createPlotCoords(document);
   const columnsLayer = buildColumnsLayer(document, coords);
+  const tapeBubbles = buildTapeBubbles(document, coords, bubbleSizeScale);
   const priceTicks: HeatmapPriceTick[] = pickTickIndices(
     coords.priceCount,
     6
@@ -600,8 +892,9 @@ export const buildLiquidityHeatmapPlot = (
   });
 
   return {
-    bestAskSegments: columnsLayer.askBuilt.segments,
-    bestBidSegments: columnsLayer.bidBuilt.segments,
+    bestAskSegments: columnsLayer.askSegments,
+    bestBidSegments: columnsLayer.bidSegments,
+    bubbleFillOpacity: tapeBubbles.length > 200 ? 0.34 : 0.44,
     cells: columnsLayer.cells,
     chartHeight: coords.chartHeight,
     chartWidth: coords.chartWidth,
@@ -618,6 +911,7 @@ export const buildLiquidityHeatmapPlot = (
     midDots: columnsLayer.midBuilt.dots,
     midSegments: columnsLayer.midBuilt.segments,
     priceTicks,
+    tapeBubbles,
     timeTicks,
     tradeDots: buildTradeDots(document, coords),
     width: HEATMAP_PLOT_WIDTH,
@@ -627,6 +921,7 @@ export const buildLiquidityHeatmapPlot = (
 export type ColumnInspection = Readonly<{
   bestAskLabel: string;
   bestBidLabel: string;
+  bubbleSummaryLabel: string;
   captureLabel: string;
   cellCount: number;
   index: number;
@@ -636,6 +931,26 @@ export type ColumnInspection = Readonly<{
   timeLabel: string;
   topLevelLabel: string;
 }>;
+
+const columnBubbleSummary = (
+  document: FlowLiquidityHeatmap,
+  colStartMs: number
+): string => {
+  const colEndMs = colStartMs + document.columnSeconds * 1000;
+  let buy = 0;
+  let sell = 0;
+  let unknown = 0;
+  for (const bubble of document.bubbles) {
+    const tMs = Date.parse(bubble.t);
+    if (tMs < colStartMs || tMs >= colEndMs) continue;
+    buy += bubble.buySize;
+    sell += bubble.sellSize;
+    unknown += bubble.unknownSize;
+  }
+  const total = buy + sell + unknown;
+  if (total <= 0) return "No prints";
+  return `${whole.format(total)} cts (${whole.format(buy)}B / ${whole.format(sell)}S / ${whole.format(unknown)}U)`;
+};
 
 /** Returns a formatted summary of one column for hover / keyboard inspection. */
 export const inspectColumnSummary = (
@@ -675,6 +990,7 @@ export const inspectColumnSummary = (
   return {
     bestAskLabel: formatPrice(col.bestAsk, "No ask"),
     bestBidLabel: formatPrice(col.bestBid, "No bid"),
+    bubbleSummaryLabel: columnBubbleSummary(document, Date.parse(col.t)),
     captureLabel,
     cellCount: col.cells.length,
     index,
@@ -736,9 +1052,22 @@ export const heatmapAriaLabel = (document: FlowLiquidityHeatmap): string => {
   if (document.totals.recordedColumns === 0) {
     return `${document.symbol} liquidity heatmap: no recorded L2 depth snapshots in this window.`;
   }
-  return `${document.symbol} Bookmap-style liquidity heatmap from ${formatNyTime(document.axisStart)} to ${formatNyTime(document.axisEnd)}: ${document.totals.recordedColumns} of ${document.totals.totalColumns} columns recorded (${CAPTURE_WORDS[document.capture]}), ${document.walls.length} resting walls, ${document.totals.largeTrades} large prints.`;
+  const depthText =
+    document.bookLevelsPerSide > 0
+      ? `${document.bookLevelsPerSide} levels per side, `
+      : "";
+  return `${document.symbol} Bookmap-style liquidity heatmap from ${formatNyTime(document.axisStart)} to ${formatNyTime(document.axisEnd)}: ${depthText}${document.totals.recordedColumns} of ${document.totals.totalColumns} columns recorded (${CAPTURE_WORDS[document.capture]}), ${bubbleSourceSummary(document)}, ${document.walls.length} resting walls, ${document.totals.largeTrades} large prints.`;
 };
 
-/** Method and limits sentence below the liquidity heatmap. */
-export const heatmapRuleLine = (document: FlowLiquidityHeatmap): string =>
-  `Color scale normalizes to the window 95th percentile (${whole.format(document.scale.p95Size)} contracts; max ${whole.format(document.scale.maxSize)}). Trade dots show prints ≥ ${whole.format(document.rules.largeTradeLimit)} contracts (${document.totals.largeTrades} in window${document.tradesTruncated ? `; newest ${whole.format(document.trades.length)} plotted` : ""}). Read-only research view; not a trade signal.`;
+/** Honest data-ceiling and method disclosure below the Bookmap liquidity heatmap. */
+export const heatmapRuleLine = (document: FlowLiquidityHeatmap): string => {
+  const depthDisclosure =
+    document.bookLevelsPerSide > 0
+      ? `IBKR CME L2 (${document.bookLevelsPerSide} levels/side at ${formatDuration(document.rules.sampleSeconds)} snapshots, not full-depth CME MBO). `
+      : "IBKR CME L2 (top-10 ceiling per side, not full-depth CME MBO). ";
+  const bubbleDisclosure =
+    document.bubbleSource === "tape_seconds"
+      ? `Tape bubbles show ${formatDuration(document.bubbleStepSeconds ?? 1)} signed volume (${whole.format(document.bubbles.length)} plotted; relative to recent p95 ${whole.format(document.bubbleScale.p95Size)} contracts).`
+      : `Tape bubbles show large prints ≥ ${whole.format(document.rules.largeTradeLimit)} contracts (${document.totals.largeTrades} in window${document.tradesTruncated ? `; newest ${whole.format(document.trades.length)} plotted` : ""}).`;
+  return `${depthDisclosure}Heatmap normalizes to p95 (${whole.format(document.scale.p95Size)} contracts; max ${whole.format(document.scale.maxSize)}). ${bubbleDisclosure} Read-only research view; not a trade signal.`;
+};

@@ -1157,12 +1157,12 @@ type LabHeatmapSpec = Readonly<{
 const LAB_HEATMAP_SPECS: Readonly<Record<FlowTapeSymbol, LabHeatmapSpec>> = {
   ES: {
     ageSeconds: 8,
-    askWallOffset: 4.5,
+    askWallOffset: 2.5,
     basePrice: 5912,
-    bidWallOffset: -2,
+    bidWallOffset: -1.25,
     capture: "streamed",
     contract: "ESZ6",
-    levelStep: 0.5,
+    levelStep: 0.25,
     message: "streamed depth ESZ6: 12 snapshots, 20 levels",
     seed: "flow-liquidity-heatmap-es",
     sizeBase: 22,
@@ -1171,8 +1171,8 @@ const LAB_HEATMAP_SPECS: Readonly<Record<FlowTapeSymbol, LabHeatmapSpec>> = {
     tradeBase: 32,
     tradeMod: 14,
     tradeRange: 85,
-    wallRadius: 0.75,
-    wallSize: 140,
+    wallRadius: 0.25,
+    wallSize: 160,
   },
   NQ: {
     ageSeconds: 42,
@@ -1181,7 +1181,7 @@ const LAB_HEATMAP_SPECS: Readonly<Record<FlowTapeSymbol, LabHeatmapSpec>> = {
     bidWallOffset: -18,
     capture: "sampled",
     contract: "NQZ6",
-    levelStep: 2,
+    levelStep: 1,
     message: "20 levels",
     seed: "flow-liquidity-heatmap-nq",
     sizeBase: 8,
@@ -1261,14 +1261,42 @@ export const labFlowLiquidityHeatmap = (
   const largeTrades: Parameters<
     typeof buildFlowLiquidityHeatmap
   >[0]["largeTrades"][number][] = [];
+  const bubbleRowsByMinute = new Map<
+    number,
+    {
+      buyContracts: number[];
+      minute: Date;
+      sellContracts: number[];
+      trades: number[];
+      unknownContracts: number[];
+      vwapPrices: number[];
+    }
+  >();
+
+  const ensureMinute = (sec: number) => {
+    const minuteSec = Math.floor(sec / 60) * 60;
+    let row = bubbleRowsByMinute.get(minuteSec);
+    if (row === undefined) {
+      row = {
+        buyContracts: new Array<number>(60).fill(0),
+        minute: new Date(minuteSec * 1000),
+        sellContracts: new Array<number>(60).fill(0),
+        trades: new Array<number>(60).fill(0),
+        unknownContracts: new Array<number>(60).fill(0),
+        vwapPrices: new Array<number>(60).fill(0),
+      };
+      bubbleRowsByMinute.set(minuteSec, row);
+    }
+    return { offset: sec - minuteSec, row };
+  };
 
   for (let i = 0; i < count; i++) {
     if (i >= gapStart && i <= gapEnd) continue;
     const tMs = windowStart.getTime() + (i + 1) * spec.stepMs;
     const drift =
       symbol === "ES"
-        ? Math.sin(i / 7) * 2.5 + (i / count) * 3.5
-        : -Math.cos(i / 6) * 14 - (i / count) * 18;
+        ? Math.sin(i / 7) * 0.7 + (i / count) * 0.9
+        : -Math.cos(i / 6) * 5 - (i / count) * 6;
     const mid = Math.round((spec.basePrice + drift) * 4) / 4;
     const bestBid = mid - minTick;
     const bestAsk = mid + minTick;
@@ -1298,6 +1326,41 @@ export const labFlowLiquidityHeatmap = (
       contract: spec.contract,
       minTick,
     });
+
+    // Populate per-second tape bubbles (buy, sell, and unknown/balanced) around each recorded step.
+    const baseSec = Math.floor(tMs / 1000);
+    const subPrints = i % 5 === 0 ? 3 : 2;
+    for (let k = 0; k < subPrints; k += 1) {
+      const sec = baseSec + k * 4;
+      const { offset, row } = ensureMinute(sec);
+      const phase = (i + k) % 9;
+      const burst = i % 11 === 4 && k === 0 ? 5.5 : i % 4 === 0 ? 2.1 : 1;
+      const vol = Math.max(
+        1,
+        Math.round((4 + rand() * (symbol === "ES" ? 18 : 9)) * burst)
+      );
+      const tradeCount = Math.max(1, Math.round(1 + rand() * 5));
+      if (phase === 2 || phase === 7) {
+        // Unknown / balanced second (gray bubble)
+        const split = Math.floor(vol / 3);
+        row.buyContracts[offset] = split;
+        row.sellContracts[offset] = split;
+        row.unknownContracts[offset] = Math.max(1, vol - split * 2);
+        row.vwapPrices[offset] = mid;
+      } else if (phase % 2 === 0) {
+        row.buyContracts[offset] = vol;
+        row.sellContracts[offset] = Math.floor(vol * 0.15);
+        row.unknownContracts[offset] = 0;
+        row.vwapPrices[offset] = bestAsk;
+      } else {
+        row.buyContracts[offset] = Math.floor(vol * 0.15);
+        row.sellContracts[offset] = vol;
+        row.unknownContracts[offset] = 0;
+        row.vwapPrices[offset] = bestBid;
+      }
+      row.trades[offset] = tradeCount;
+    }
+
     if (i % 7 === 3) {
       const buy = i % spec.tradeMod === 3;
       largeTrades.push({
@@ -1311,6 +1374,10 @@ export const labFlowLiquidityHeatmap = (
       });
     }
   }
+
+  const tapeSecondBubbles = [...bubbleRowsByMinute.values()].sort(
+    (a, b) => a.minute.getTime() - b.minute.getTime()
+  );
 
   return buildFlowLiquidityHeatmap({
     depth: {
@@ -1329,6 +1396,7 @@ export const labFlowLiquidityHeatmap = (
     now: windowEnd,
     snapshots,
     symbol,
+    tapeSecondBubbles,
     windowEnd,
     windowStart,
   });

@@ -1,13 +1,15 @@
 // What: the Bookmap-style liquidity heatmap panel of /flow (flow.liquidityHeatmap): recorded CME
-// L2 resting depth over time behind the price line, large futures trade dots, right-edge current
-// DOM bars, hover/keyboard column inspection, persistent resting walls, and recent large prints.
+// L2 resting depth over time, green best-bid and red best-offer step lines, translucent relative-
+// sized all-tape bubbles (buy / sell / unknown), right-edge current DOM bars, indicator controls
+// (heatmap visibility, bubble size, colour palette), hover/keyboard column inspection, persistent
+// resting walls, and recent large prints.
 // A view switch shows "Persistent levels" instead of raw depth: only price bins above the column
 // average, heated by how long they have rested (persistent-liquidity-view-model.ts).
 // It has its own loading and failure state, so a fault of its call changes no other panel.
-// Research only: resting depth and trade dots describe the book and tape, never a trade signal.
+// Research only: resting depth and tape bubbles describe the book and tape, never a trade signal.
 // Used by: apps/web/src/components/portal/flow-workspace.tsx.
 // See: apps/web/src/features/flow/liquidity-heatmap-view-model.ts;
-// docs/vertex-rebuild/designs/vertex-viz-liquidity-heatmap/design.md;
+// docs/vertex-rebuild/designs/vertex-bookmap-tape-bubbles/design.md;
 // docs/vertex-rebuild/persistent-liquidity-levels.md.
 "use client";
 
@@ -34,13 +36,18 @@ import {
 
 import type { FlowControlFailure } from "../../../features/flow/control-view-model.ts";
 import {
+  BUBBLE_SIZE_OPTIONS,
+  type BubbleSizeScale,
   buildLiquidityHeatmapPlot,
   type ColumnInspection,
   captureBadge,
   columnCenterX,
   columnIndexFromRatio,
   depthStatusLine,
-  HEAT_TIER_STYLE,
+  HEATMAP_PALETTE_OPTIONS,
+  HEATMAP_PALETTES,
+  type HeatmapPalette,
+  type HeatmapPaletteTheme,
   type HeatTierStop,
   heatmapSymbolOf,
   inspectColumnSummary,
@@ -93,42 +100,96 @@ const nextKeyIndex = (
   return null;
 };
 
+const bubbleColor = (
+  side: LiquidityHeatmapPlot["tapeBubbles"][number]["side"],
+  paletteTheme: HeatmapPaletteTheme
+): string => {
+  if (side === "buy") return paletteTheme.buyBubble;
+  if (side === "sell") return paletteTheme.sellBubble;
+  return paletteTheme.unknownBubble;
+};
+
 const HeatmapLegend = ({
+  paletteTheme,
+  showHeatmap,
   stops,
   title,
-}: Readonly<{ stops: readonly HeatTierStop[]; title: string }>) => (
+}: Readonly<{
+  paletteTheme: HeatmapPaletteTheme;
+  showHeatmap: boolean;
+  stops: readonly HeatTierStop[];
+  title: string;
+}>) => (
   <div
     className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-muted-foreground text-xs"
     data-flow-heatmap-legend=""
   >
-    <div className="flex flex-wrap items-center gap-1.5">
-      <span>{title}</span>
-      {stops.map((stop) => (
-        <span className="inline-flex items-center gap-1" key={stop.tier}>
-          <span
-            aria-hidden="true"
-            className="inline-block size-3 rounded-xs border border-border"
-            style={{ backgroundColor: stop.fill, opacity: stop.opacity }}
-          />
-          <span>{stop.label}</span>
-        </span>
-      ))}
-    </div>
+    {showHeatmap ? (
+      <div className="flex flex-wrap items-center gap-1.5">
+        <span>{title}</span>
+        {stops.map((stop) => (
+          <span className="inline-flex items-center gap-1" key={stop.tier}>
+            <span
+              aria-hidden="true"
+              className="inline-block size-3 rounded-xs border border-border"
+              style={{ backgroundColor: stop.fill, opacity: stop.opacity }}
+            />
+            <span>{stop.label}</span>
+          </span>
+        ))}
+      </div>
+    ) : null}
     <span className="inline-flex items-center gap-1">
       <span
         aria-hidden="true"
-        className="inline-block size-2.5 rounded-full"
-        style={{ backgroundColor: "var(--vx-viz-bull)" }}
+        className="inline-block h-0.5 w-3.5"
+        style={{ backgroundColor: paletteTheme.bidLine }}
       />
-      <span>Buy print</span>
+      <span>Best bid</span>
     </span>
     <span className="inline-flex items-center gap-1">
       <span
         aria-hidden="true"
-        className="inline-block size-2.5 rounded-full"
-        style={{ backgroundColor: "var(--vx-viz-bear)" }}
+        className="inline-block h-0.5 w-3.5"
+        style={{ backgroundColor: paletteTheme.askLine }}
       />
-      <span>Sell print</span>
+      <span>Best offer</span>
+    </span>
+    <span className="inline-flex items-center gap-1">
+      <span
+        aria-hidden="true"
+        className="inline-block size-2.5 rounded-full border"
+        style={{
+          backgroundColor: paletteTheme.buyBubble,
+          borderColor: paletteTheme.buyBubble,
+          opacity: 0.72,
+        }}
+      />
+      <span>Buy bubble</span>
+    </span>
+    <span className="inline-flex items-center gap-1">
+      <span
+        aria-hidden="true"
+        className="inline-block size-2.5 rounded-full border"
+        style={{
+          backgroundColor: paletteTheme.sellBubble,
+          borderColor: paletteTheme.sellBubble,
+          opacity: 0.72,
+        }}
+      />
+      <span>Sell bubble</span>
+    </span>
+    <span className="inline-flex items-center gap-1">
+      <span
+        aria-hidden="true"
+        className="inline-block size-2.5 rounded-full border"
+        style={{
+          backgroundColor: paletteTheme.unknownBubble,
+          borderColor: paletteTheme.unknownBubble,
+          opacity: 0.72,
+        }}
+      />
+      <span>Unsigned / balanced</span>
     </span>
     <span className="inline-flex items-center gap-1">
       <span
@@ -141,7 +202,7 @@ const HeatmapLegend = ({
       <span
         aria-hidden="true"
         className="inline-block h-2 w-3 rounded-xs"
-        style={{ backgroundColor: "var(--vx-viz-bull)" }}
+        style={{ backgroundColor: paletteTheme.bidDom }}
       />
       <span>Bid DOM</span>
     </span>
@@ -149,7 +210,7 @@ const HeatmapLegend = ({
       <span
         aria-hidden="true"
         className="inline-block h-2 w-3 rounded-xs"
-        style={{ backgroundColor: "var(--vx-viz-bear)" }}
+        style={{ backgroundColor: paletteTheme.askDom }}
       />
       <span>Ask DOM</span>
     </span>
@@ -175,12 +236,6 @@ const InspectionStrip = ({
       </span>
       <span className="text-muted-foreground">{inspection.captureLabel}</span>
       <span>
-        Mid{" "}
-        <strong className="font-medium text-foreground">
-          {inspection.midLabel}
-        </strong>
-      </span>
-      <span>
         Bid{" "}
         <strong className="font-medium text-foreground">
           {inspection.bestBidLabel}
@@ -196,6 +251,18 @@ const InspectionStrip = ({
         Spread{" "}
         <strong className="font-medium text-foreground">
           {inspection.spreadLabel}
+        </strong>
+      </span>
+      <span>
+        Mid{" "}
+        <strong className="font-medium text-foreground">
+          {inspection.midLabel}
+        </strong>
+      </span>
+      <span data-flow-heatmap-inspect-tape="">
+        Tape{" "}
+        <strong className="font-medium text-foreground">
+          {inspection.bubbleSummaryLabel}
         </strong>
       </span>
       <span>
@@ -219,12 +286,17 @@ const InspectionStrip = ({
 const HeatmapSvg = ({
   inspectIndex,
   onPointerMove,
+  paletteTheme,
   plot,
+  showHeatmap,
 }: Readonly<{
   inspectIndex: number | null;
   onPointerMove: (event: PointerEvent<SVGSVGElement>) => void;
+  paletteTheme: HeatmapPaletteTheme;
   plot: LiquidityHeatmapPlot;
+  showHeatmap: boolean;
 }>) => {
+  const clipId = useId();
   const crosshairX =
     inspectIndex === null || plot.columnCount === 0
       ? null
@@ -238,6 +310,16 @@ const HeatmapSvg = ({
       onPointerMove={onPointerMove}
       viewBox={`0 0 ${plot.width} ${plot.height}`}
     >
+      <defs>
+        <clipPath id={clipId}>
+          <rect
+            height={plot.chartHeight}
+            width={plot.chartWidth}
+            x={plot.chartX}
+            y={plot.chartY}
+          />
+        </clipPath>
+      </defs>
       <rect
         fill="var(--vx-viz-canvas)"
         height={plot.height}
@@ -283,102 +365,105 @@ const HeatmapSvg = ({
         </g>
       ))}
 
-      {/* No-data gap shading */}
-      {plot.gapRects.map((gap) => (
-        <rect
-          data-flow-heatmap-gap=""
-          fill="var(--vx-viz-muted)"
-          fillOpacity={0.1}
-          height={plot.chartHeight}
-          key={`${gap.startIndex}-${gap.endIndex}`}
-          width={gap.width}
-          x={gap.x}
-          y={plot.chartY}
-        />
-      ))}
-
-      {/* Resting liquidity cells */}
-      {plot.cells.map((cell) => {
-        const stop = HEAT_TIER_STYLE[cell.tier];
-        return (
+      <g clipPath={`url(#${clipId})`}>
+        {/* No-data gap shading */}
+        {plot.gapRects.map((gap) => (
           <rect
-            data-flow-heatmap-cell={cell.tier}
-            fill={stop.fill}
-            fillOpacity={stop.opacity}
-            height={cell.height}
-            key={cell.key}
-            width={cell.width}
-            x={cell.x}
-            y={cell.y}
+            data-flow-heatmap-gap=""
+            fill="var(--vx-viz-muted)"
+            fillOpacity={0.14}
+            height={plot.chartHeight}
+            key={`${gap.startIndex}-${gap.endIndex}`}
+            width={gap.width}
+            x={gap.x}
+            y={plot.chartY}
           />
-        );
-      })}
+        ))}
 
-      {/* Subtle best bid / best ask overlays */}
-      {plot.bestBidSegments.map((points, idx) => (
-        <polyline
-          data-flow-heatmap-bbo="bid"
-          fill="none"
-          key={`bid-${idx}`}
-          points={points}
-          stroke="var(--vx-viz-cyan)"
-          strokeOpacity={0.6}
-          strokeWidth={1}
-        />
-      ))}
-      {plot.bestAskSegments.map((points, idx) => (
-        <polyline
-          data-flow-heatmap-bbo="ask"
-          fill="none"
-          key={`ask-${idx}`}
-          points={points}
-          stroke="var(--vx-viz-orange)"
-          strokeOpacity={0.6}
-          strokeWidth={1}
-        />
-      ))}
+        {/* Resting liquidity heatmap cells (toggleable) */}
+        {showHeatmap
+          ? plot.cells.map((cell) => {
+              const stop = paletteTheme.tierStyles[cell.tier];
+              return (
+                <rect
+                  data-flow-heatmap-cell={cell.tier}
+                  fill={stop.fill}
+                  fillOpacity={stop.opacity}
+                  height={cell.height}
+                  key={cell.key}
+                  width={cell.width}
+                  x={cell.x}
+                  y={cell.y}
+                />
+              );
+            })
+          : null}
 
-      {/* Mid-price line */}
-      {plot.midSegments.map((points, idx) => (
-        <polyline
-          data-flow-heatmap-mid=""
-          fill="none"
-          key={`mid-${idx}`}
-          points={points}
-          stroke="var(--vx-viz-king-ring)"
-          strokeLinejoin="round"
-          strokeWidth={1.85}
-        />
-      ))}
-      {plot.midDots.map((dot, idx) => (
-        <circle
-          cx={dot.x}
-          cy={dot.y}
-          data-flow-heatmap-mid-dot=""
-          fill="var(--vx-viz-king-ring)"
-          key={`mid-dot-${idx}`}
-          r={2}
-        />
-      ))}
+        {/* Best bid / best offer horizontal-then-vertical step lines with contrast casing */}
+        {plot.bestBidSegments.map((points, idx) => (
+          <g key={`bid-${idx}`}>
+            <polyline
+              fill="none"
+              points={points}
+              stroke="var(--vx-viz-canvas)"
+              strokeLinejoin="miter"
+              strokeOpacity={0.72}
+              strokeWidth={3.2}
+            />
+            <polyline
+              data-flow-heatmap-bbo="bid"
+              fill="none"
+              points={points}
+              stroke={paletteTheme.bidLine}
+              strokeLinejoin="miter"
+              strokeOpacity={0.95}
+              strokeWidth={1.65}
+            />
+          </g>
+        ))}
+        {plot.bestAskSegments.map((points, idx) => (
+          <g key={`ask-${idx}`}>
+            <polyline
+              fill="none"
+              points={points}
+              stroke="var(--vx-viz-canvas)"
+              strokeLinejoin="miter"
+              strokeOpacity={0.72}
+              strokeWidth={3.2}
+            />
+            <polyline
+              data-flow-heatmap-bbo="ask"
+              fill="none"
+              points={points}
+              stroke={paletteTheme.askLine}
+              strokeLinejoin="miter"
+              strokeOpacity={0.95}
+              strokeWidth={1.65}
+            />
+          </g>
+        ))}
 
-      {/* Large-trade dots */}
-      {plot.tradeDots.map((dot) => (
-        <circle
-          cx={dot.cx}
-          cy={dot.cy}
-          data-flow-heatmap-trade={dot.side}
-          fill={
-            dot.side === "buy" ? "var(--vx-viz-bull)" : "var(--vx-viz-bear)"
-          }
-          fillOpacity={0.86}
-          key={dot.key}
-          r={dot.r}
-          stroke="var(--vx-viz-canvas)"
-          strokeWidth={1}
-        >
-          <title>{dot.label}</title>
-        </circle>
-      ))}
+        {/* Translucent relative-sized tape bubbles (buy / sell / unknown) */}
+        {plot.tapeBubbles.map((bubble) => {
+          const color = bubbleColor(bubble.side, paletteTheme);
+          return (
+            <circle
+              cx={bubble.cx}
+              cy={bubble.cy}
+              data-flow-heatmap-bubble={bubble.side}
+              fill={color}
+              fillOpacity={plot.bubbleFillOpacity}
+              key={bubble.key}
+              r={bubble.r}
+              stroke={color}
+              strokeOpacity={0.9}
+              strokeWidth={1.15}
+            >
+              <title>{bubble.label}</title>
+            </circle>
+          );
+        })}
+      </g>
 
       {/* Right-edge current DOM bars */}
       <text
@@ -394,10 +479,8 @@ const HeatmapSvg = ({
       {plot.domBars.map((bar) => (
         <rect
           data-flow-heatmap-dom={bar.side}
-          fill={
-            bar.side === "bid" ? "var(--vx-viz-bull)" : "var(--vx-viz-bear)"
-          }
-          fillOpacity={0.78}
+          fill={bar.side === "bid" ? paletteTheme.bidDom : paletteTheme.askDom}
+          fillOpacity={0.8}
           height={bar.height}
           key={bar.key}
           width={bar.width}
@@ -594,21 +677,35 @@ const PersistentLevelsTable = ({
 };
 
 const ViewControls = ({
+  bubbleSize,
+  onBubbleSizeChange,
+  onPaletteChange,
   onSettingsChange,
+  onToggleHeatmap,
   onViewChange,
+  palette,
   priceStep,
   settings,
+  showHeatmap,
   view,
 }: Readonly<{
+  bubbleSize: BubbleSizeScale;
+  onBubbleSizeChange: (next: BubbleSizeScale) => void;
+  onPaletteChange: (next: HeatmapPalette) => void;
   onSettingsChange: (next: PersistenceSettings) => void;
+  onToggleHeatmap: () => void;
   onViewChange: (next: HeatmapView) => void;
+  palette: HeatmapPalette;
   priceStep: number;
   settings: PersistenceSettings;
+  showHeatmap: boolean;
   view: HeatmapView;
 }>) => {
   const horizonId = useId();
   const binId = useId();
   const thresholdId = useId();
+  const bubbleSizeId = useId();
+  const paletteId = useId();
   return (
     <div
       className="flex flex-wrap items-end gap-3"
@@ -631,6 +728,53 @@ const ViewControls = ({
           </Button>
         ))}
       </fieldset>
+      <Button
+        aria-pressed={showHeatmap}
+        className="min-h-11 min-w-11"
+        data-flow-heatmap-visibility=""
+        onClick={onToggleHeatmap}
+        size="sm"
+        type="button"
+        variant={showHeatmap ? "secondary" : "outline"}
+      >
+        {showHeatmap ? "Heatmap: On" : "Heatmap: Off"}
+      </Button>
+      <label className="space-y-1" htmlFor={bubbleSizeId}>
+        <span className="block text-muted-foreground text-xs">Bubble size</span>
+        <select
+          className={FLOW_SELECT_CLASS}
+          data-flow-heatmap-bubble-size=""
+          id={bubbleSizeId}
+          onChange={(event) =>
+            onBubbleSizeChange(event.target.value as BubbleSizeScale)
+          }
+          value={bubbleSize}
+        >
+          {BUBBLE_SIZE_OPTIONS.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="space-y-1" htmlFor={paletteId}>
+        <span className="block text-muted-foreground text-xs">Palette</span>
+        <select
+          className={FLOW_SELECT_CLASS}
+          data-flow-heatmap-palette=""
+          id={paletteId}
+          onChange={(event) =>
+            onPaletteChange(event.target.value as HeatmapPalette)
+          }
+          value={palette}
+        >
+          {HEATMAP_PALETTE_OPTIONS.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+      </label>
       {view === "persistent" ? (
         <>
           <label className="space-y-1" htmlFor={horizonId}>
@@ -716,17 +860,21 @@ const HeatmapDocument = ({
   document,
 }: Readonly<{ document: FlowLiquidityHeatmap }>) => {
   const captionId = useId();
-  const depthPlot = useMemo(
-    () => buildLiquidityHeatmapPlot(document),
-    [document]
-  );
   const [view, setView] = useState<HeatmapView>("depth");
   const [settings, setSettings] = useState<PersistenceSettings>(
     DEFAULT_PERSISTENCE_SETTINGS
   );
+  const [showHeatmap, setShowHeatmap] = useState(true);
+  const [bubbleSize, setBubbleSize] = useState<BubbleSizeScale>("standard");
+  const [palette, setPalette] = useState<HeatmapPalette>("bookmap");
+  const paletteTheme = HEATMAP_PALETTES[palette];
+  const depthPlot = useMemo(
+    () => buildLiquidityHeatmapPlot(document, bubbleSize),
+    [bubbleSize, document]
+  );
   const layer = useMemo(
-    () => heatmapLayer(document, depthPlot, view, settings),
-    [depthPlot, document, settings, view]
+    () => heatmapLayer(document, depthPlot, view, settings, palette),
+    [depthPlot, document, palette, settings, view]
   );
   const plot = useMemo(
     () => ({ ...depthPlot, cells: layer.cells }),
@@ -776,10 +924,16 @@ const HeatmapDocument = ({
       </div>
 
       <ViewControls
+        bubbleSize={bubbleSize}
+        onBubbleSizeChange={setBubbleSize}
+        onPaletteChange={setPalette}
         onSettingsChange={setSettings}
+        onToggleHeatmap={() => setShowHeatmap((current) => !current)}
         onViewChange={setView}
+        palette={palette}
         priceStep={document.priceStep}
         settings={settings}
+        showHeatmap={showHeatmap}
         view={view}
       />
       {layer.horizonNote === null ? null : (
@@ -805,7 +959,12 @@ const HeatmapDocument = ({
           >
             {layer.caption}
           </figcaption>
-          <HeatmapLegend stops={layer.legendStops} title={layer.legendTitle} />
+          <HeatmapLegend
+            paletteTheme={paletteTheme}
+            showHeatmap={showHeatmap}
+            stops={layer.legendStops}
+            title={layer.legendTitle}
+          />
           <div
             aria-describedby={captionId}
             aria-label={`Inspect ${document.symbol} liquidity heatmap columns with Left, Right, Home, End, or Escape`}
@@ -815,7 +974,7 @@ const HeatmapDocument = ({
             aria-valuetext={
               inspection === null
                 ? undefined
-                : `${inspection.timeLabel}, ${inspection.captureLabel}, mid ${inspection.midLabel}, top wall ${inspection.topLevelLabel}${persistentLabel === null ? "" : `, hottest level ${persistentLabel}`}`
+                : `${inspection.timeLabel}, ${inspection.captureLabel}, bid ${inspection.bestBidLabel}, ask ${inspection.bestAskLabel}, mid ${inspection.midLabel}, tape ${inspection.bubbleSummaryLabel}, top wall ${inspection.topLevelLabel}${persistentLabel === null ? "" : `, hottest level ${persistentLabel}`}`
             }
             className="overflow-x-auto rounded-md border border-border bg-card p-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             data-flow-heatmap-interactive=""
@@ -827,7 +986,9 @@ const HeatmapDocument = ({
             <HeatmapSvg
               inspectIndex={activeIndex}
               onPointerMove={handlePointerMove}
+              paletteTheme={paletteTheme}
               plot={plot}
+              showHeatmap={showHeatmap}
             />
           </div>
           <InspectionStrip
@@ -850,15 +1011,19 @@ const HeatmapDocument = ({
 
       {(layer.persistentRows ?? walls).length > 0 || trades.length > 0 ? (
         <div className="grid gap-4 lg:grid-cols-2">
-          {layer.persistentRows === null ? (
-            <WallsTable rows={walls} symbol={document.symbol} />
-          ) : (
-            <PersistentLevelsTable
-              rows={layer.persistentRows}
-              symbol={document.symbol}
-            />
-          )}
-          <TradesTable rows={trades} symbol={document.symbol} />
+          <div className="min-w-0">
+            {layer.persistentRows === null ? (
+              <WallsTable rows={walls} symbol={document.symbol} />
+            ) : (
+              <PersistentLevelsTable
+                rows={layer.persistentRows}
+                symbol={document.symbol}
+              />
+            )}
+          </div>
+          <div className="min-w-0">
+            <TradesTable rows={trades} symbol={document.symbol} />
+          </div>
         </div>
       ) : null}
     </div>
