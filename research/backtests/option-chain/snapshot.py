@@ -334,10 +334,12 @@ def parity_forward(calls, puts, spot: float, discount: float, *, window: float |
     """Forward of one expiry from put-call parity, F = K + (C - P) / DF: the median over the PARITY_STRIKES
     strikes nearest to spot that have a call and a put quote and are within the strike-step-aware parity
     window of spot. None without three such strikes."""
-    limit = parity_window_for(calls, puts, spot) if window is None else window
-    put_mid = {row.strike: mid_of(row) for row in puts}
+    call_list = list(calls)
+    put_list = list(puts)
+    limit = parity_window_for(call_list, put_list, spot) if window is None else window
+    put_mid = {row.strike: mid_of(row) for row in put_list}
     pairs = sorted((abs(row.strike / spot - 1), row.strike + (mid_of(row) - put_mid[row.strike]) / discount)
-                   for row in calls if row.strike in put_mid)
+                   for row in call_list if row.strike in put_mid)
     forwards = [forward for distance, forward in pairs[:PARITY_STRIKES] if distance <= limit]
     return statistics.median(forwards) if len(forwards) >= 3 else None
 

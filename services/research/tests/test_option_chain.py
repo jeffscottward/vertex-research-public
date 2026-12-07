@@ -1173,6 +1173,7 @@ def test_measure_and_parity_iv_support_coarse_equity_strike_grids(
     item = snapshot.measure(iter(calls), iter(puts), spot, EXPIRY, TODAY)
     assert item is not None
     assert item["forward"] == pytest.approx(forward, rel=1e-3)
+    assert snapshot.parity_forward(iter(calls), iter(puts), spot, DISCOUNT) == pytest.approx(forward, rel=1e-3)
     call_iv, put_iv = snapshot._parity_iv_maps(iter(calls), iter(puts), spot, EXPIRY, TODAY)
     assert len(call_iv) >= 3 and len(put_iv) >= 3
 
