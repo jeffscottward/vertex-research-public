@@ -31,7 +31,7 @@ The screen is research only. It is not a backtest and not a trading path: it sen
 - **QuantVPS:** the host of the web app (`vertex-web.service`) and its Postgres database. **The rig:** the development machine; it runs no part of this feature.
 - **History service:** the read-only IBKR market data service on QuantVPS (`infra/quant-vps/history/vertex_history.py`) that the web app reads through `packages/api/src/server/merged-bars.ts`. It allows at most 6 history requests per 120 seconds for all features together.
 - **Agent write key:** an API key of an operator with write access. **Scheduler-only:** a procedure that passes `requireOperator` and also requires that the request carries an agent key (`context.agentApiKeyPresented`); a read key is refused for it (`packages/api/src/server/operator-access.ts`). **Operator-only:** a procedure behind `requireOperator` for a signed-in operator; the agent viewer (a read-only session account) can read GET procedures.
-- **Restart script:** `infra/quantvps/restart-when-idle.sh`, the only allowed way to restart the web app. It waits until no request is open and none finished in the last 30 seconds.
+- **Restart script:** `infra/quant-vps/web/restart-when-idle.sh`, the only allowed way to restart the web app. It waits until no request is open and none finished in the last 30 seconds.
 - **Swinglytics:** a public third-party website with a daily market summary. See "Swinglytics context".
 
 ### Sources
@@ -185,7 +185,7 @@ operator page /research/screen
    - A tick takes the lease when it is free or expired (database clock) and raises the fence number. Every write of that tick checks the fence, so a late tick of an older lease writes nothing.
    - A tick works on reports until 50 seconds have passed and starts a report only then; it renews the lease after each report, frees the lease when it stops with work left, and returns the count that remains. Order: the report with the oldest last attempt first.
    - When the deadline comes before all reports are done, the tick that sees it ends the run.
-5. **Tick script and timer.** The timer fires every 5 minutes; the unit is a oneshot service that systemd does not start again while it runs. The script calls the tick, and calls again while the answer says that work remains. Before each call it checks the pause file of the restart script (`VERTEX_WORKER_PAUSE_FILE`, younger than 90 minutes) and stops when it exists. It holds no calendar and sends no slot. The flow timer (`infra/flow/quantvps/vertex-flow.timer`) is the model: a frequent tick, and the server decides.
+5. **Tick script and timer.** The timer fires every 5 minutes; the unit is a oneshot service that systemd does not start again while it runs. The script calls the tick, and calls again while the answer says that work remains. Before each call it checks the pause file of the restart script (`VERTEX_WORKER_PAUSE_FILE`, younger than 90 minutes) and stops when it exists. It holds no calendar and sends no slot. The flow timer (`infra/flow/quant-vps/vertex-flow.timer`) is the model: a frequent tick, and the server decides.
 6. **Swinglytics context** (server). Once per run, in the tick that claims the slot and before the first report. A failure of the read is stored as the last attempt and never changes the run. If the read throws or the storage of its result fails, the run continues and the event `research.screen.context.failed` is emitted with a one-line message.
 7. **Status and page.** `researchScreen.status` returns the scheduler state, the active and the last finished run, next and missed slots, the rows after the read-time rule, the Swinglytics snapshot and the limitation texts. The page `/research/screen` is linked from `/research`.
 
@@ -453,7 +453,7 @@ Values (all from completed bars; `last` is the newest completed bar):
 - `changePercent` = (price / close of the newest completed bar before the date of the quote in the entry time zone, minus 1) x 100; null when no such bar exists.
 - `momentumPercent` = (close of `last` / close of the bar 20 bars before it, minus 1) x 100; null with fewer than 21 bars.
 - `sma20`, `sma50`: mean of the last 20 and 50 closes.
-- `atr`: `wilderAtr(bars, 14)` of `packages/api/src/pick-list-screen.ts`.
+- `atr`: `wilderAtr(bars, 14)` of `packages/api/src/pick-lists/pick-list-screen.ts`.
 - `support` = lowest low of the last 20 bars. `target` = highest high of the last 20 bars (observed resistance).
 - `buyZone` = `{ low: support, high: min(target, support + 0.5 x atr) }`.
 - `stop` = support minus atr when that is above 0, else null.
@@ -604,7 +604,7 @@ Down file: one transaction that locks and drops the 5 tables (rows and bars firs
 
 #### 3. Screen
 
-- packages/api/src/research-screen.ts (Create): `parseCatalogEntry`, `screenReport`, `effectiveRow`, `runStatusOf(counts)`, the warning codes and texts, the limitation texts (4: research only; quotes can be delayed and the quote-age rule; schedule and calendar limits; provider limits and "Options are not checked by this screen"), the constants. It imports `wilderAtr` from `packages/api/src/pick-list-screen.ts`; SMA 20 and 50 are plain means of the last closes.
+- packages/api/src/research-screen.ts (Create): `parseCatalogEntry`, `screenReport`, `effectiveRow`, `runStatusOf(counts)`, the warning codes and texts, the limitation texts (4: research only; quotes can be delayed and the quote-age rule; schedule and calendar limits; provider limits and "Options are not checked by this screen"), the constants. It imports `wilderAtr` from `packages/api/src/pick-lists/pick-list-screen.ts`; SMA 20 and 50 are plain means of the last closes.
 - packages/api/src/research-screen.test.ts (Create): each failure step 1 to 6; each blocking warning alone; each action; the score sums; null cases of change, momentum, stop and reward to risk; a split inside the window; the parity series; `effectiveRow` at 3 hours 59 minutes, 4 hours 1 minute and a future quote; each `runStatusOf` result; each parser failure.
 
 #### 4. Yahoo chart parser
@@ -686,9 +686,9 @@ Down file: one transaction that locks and drops the 5 tables (rows and bars firs
 #### 14. Units and install
 
 - infra/research-screen/quantvps/vertex-research-screen.timer (Create): `OnCalendar=*:0/5`, `Persistent=false`, `RandomizedDelaySec=20`.
-- infra/research-screen/quantvps/vertex-research-screen.service (Create): the service of `infra/sector-rotation/quantvps/vertex-sector-rotation.service` with `TimeoutStartSec=2100` (above the script's worst case of 1,880 seconds), `Environment=VERTEX_WORKER_PAUSE_FILE=/root/.local/state/vertex-nautilus-worker.pause` (a system unit has no HOME; the restart script runs as root), the new paths (/opt/vertex-research-screen), the same env file, `Nice`, `After` and hardening lines; `ProtectHome=read-only` allows the pause-file read.
-- infra/research-screen/quantvps/install.sh (Create): `infra/sector-rotation/quantvps/install.sh` with the new names and without the alert-route drop-in; the dirty-tree override is `VERTEX_RESEARCH_SCREEN_ALLOW_DIRTY`.
-- infra/research-screen/quantvps/install.test.ts (Create): the cases of `infra/sector-rotation/quantvps/install.test.ts` for the new names, and a check that every unit line above is present.
+- infra/research-screen/quantvps/vertex-research-screen.service (Create): the service of `infra/sector-rotation/quant-vps/vertex-sector-rotation.service` with `TimeoutStartSec=2100` (above the script's worst case of 1,880 seconds), `Environment=VERTEX_WORKER_PAUSE_FILE=/root/.local/state/vertex-nautilus-worker.pause` (a system unit has no HOME; the restart script runs as root), the new paths (/opt/vertex-research-screen), the same env file, `Nice`, `After` and hardening lines; `ProtectHome=read-only` allows the pause-file read.
+- infra/research-screen/quantvps/install.sh (Create): `infra/sector-rotation/quant-vps/install.sh` with the new names and without the alert-route drop-in; the dirty-tree override is `VERTEX_RESEARCH_SCREEN_ALLOW_DIRTY`.
+- infra/research-screen/quantvps/install.test.ts (Create): the cases of `infra/sector-rotation/quant-vps/install.test.ts` for the new names, and a check that every unit line above is present.
 
 #### 15. Page
 
@@ -725,13 +725,13 @@ Each step ends with `bun run typecheck` and the named tests green.
 ### Rollout
 
 1. After the merge and the final migration number, on QuantVPS: apply the one SQL file as in [the go-live draft queue runbook](../../golive-draft-queue.md) (`psql -v ON_ERROR_STOP=1 --single-transaction`, the production database URL from the private vars file). Pass: the 5 tables exist and `has_table_privilege('vertex_research', <table>, 'SELECT, INSERT, UPDATE')` is true for each.
-2. Deploy the web build as `infra/quantvps/README.md` describes, through `infra/quantvps/restart-when-idle.sh`. The deploying agent first takes the deploy claim for the web app in the job tracker, which is outside this repository.
+2. Deploy the web build as `infra/quant-vps/web/README.md` describes, through `infra/quant-vps/web/restart-when-idle.sh`. The deploying agent first takes the deploy claim for the web app in the job tracker, which is outside this repository.
 3. Run the install script from the deployed commit. It needs `/opt/vertex-autopilot/bin/node` and `/etc/vertex-autopilot/autopilot.env` with `VERTEX_ORIGIN` and `VERTEX_AGENT_API_KEY`; both exist for the sector-rotation unit. The first tick claims the newest due slot (cold start: every report reads its IBKR bars in the first run).
 
 ### Rollback
 
 1. `systemctl disable --now vertex-research-screen.timer`.
-2. Restore the previous web build (the backup pair of `infra/quantvps/README.md`) through the restart script.
+2. Restore the previous web build (the backup pair of `infra/quant-vps/web/README.md`) through the restart script.
 3. Apply the down file with `psql -v ON_ERROR_STOP=1`.
 
 ### Verification Plan

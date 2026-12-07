@@ -251,7 +251,7 @@ The chart toolbar gets one optional control, a checkbox "Open interest" after "V
 
 The rig and the server deploy separately, and the server's contract must know the job before the rig runs it. One merge carries all commits; the measurements that the page rules need are in this document, so the pane does not wait for a separate collector release.
 
-1. Merge. Deploy the web app as `infra/quantvps/README.md` describes (`restart-when-idle.sh`), outside regular trading hours. No database change is part of this deploy.
+1. Merge. Deploy the web app as `infra/quant-vps/web/README.md` describes (`restart-when-idle.sh`), outside regular trading hours. No database change is part of this deploy.
 2. On the rig: `infra/openbb/rig/install.sh <merged sha>` (installs the checkout, the venv and the steps file; its warm check imports `openpyxl`).
 3. `vertex-openbb-run cme-futures-oi --dry-run` (an option of the tick script: fetch and check, store nothing). Expected: status ok and rows for both series.
 4. Backfill: `vertex-openbb-run cme-futures-oi --since "$(date -d '369 days ago' +%F)"` (369 days before today, the longest range one run accepts). Expected: status ok and about 504 rows written. If the run reports that it reached its time limit, run it again with `--until` set to the oldest date it stored. The command is safe to repeat (upsert).
@@ -371,7 +371,7 @@ Rollback: install the previous sha on the rig first (this removes the step), the
 ## Additional Resources
 
 - [OpenBB data sources](../../openbb.md): the pipeline, its jobs, the schedule and the macro series ids.
-- `infra/quantvps/README.md`: web app deploy.
+- `infra/quant-vps/web/README.md`: web app deploy.
 - Research card vertex-flow-viz-gap (chart F15) and the job folder of card vertex-viz-futures-oi (concept, brief, 17 reviewer reports, FTP listing, extracted figures, knowledge-base answers). Both are in the owner's tracker and report folders, not in this repository.
 - J. J. Murphy, "Technical Analysis of the Financial Markets" (1999), chapter on volume and open interest: the source of the four readings in the key.
 

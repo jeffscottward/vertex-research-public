@@ -126,7 +126,7 @@ Deploy (after 16:00 ET or before 08:30 ET):
 
 1. Pause `vertex-openbb.timer` on the rig (the old fetcher would otherwise get the new tick's `--skip-accessions` flag, or post rows the old schema refuses).
 2. Apply migration 0086.
-3. Deploy the app with `infra/quantvps/restart-when-idle.sh`.
+3. Deploy the app with `infra/quant-vps/web/restart-when-idle.sh`.
 4. Install the rig at the same SHA (`infra/openbb/rig/install.sh <sha>`).
 5. Run `sec-ftd --since <today - 2 years>`, then `finra-short-volume`, then `sec-13f` until it no longer warns `row budget ... reached`.
 6. Run the live checks in section 6.

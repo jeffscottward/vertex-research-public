@@ -1,6 +1,6 @@
 # Automated Cost, Delay & Concentration Stress Audit
 
-The automated backtest stress and concentration audit (`packages/api/src/quant-stress-audit.ts`, `packages/api/src/quant-concentration.ts`) runs the three execution-realism and profit-breadth checks from the [Kwaant Validation & Robustness Scoring Specification](specs/research/kwaant-validation-score-re.md):
+The automated backtest stress and concentration audit (`packages/api/src/quant-lab/quant-stress-audit.ts`, `packages/api/src/quant-lab/quant-concentration.ts`) runs the three execution-realism and profit-breadth checks from the [Kwaant Validation & Robustness Scoring Specification](specs/research/kwaant-validation-score-re.md):
 
 1. **1.5x and 2.0x transaction-cost stress**: linearly scales flat `costBps` and every linear component of an optional `CostProfile` (`scaleCostProfile` in `packages/api/src/backtest-costs.ts`, keeping `fees.ofCommission` unscaled so pass-through fees scale linearly rather than quadratically).
 2. **1-bar execution delay stress**: shifts every entry execution one bar later (`entryDelayBars: 1` in `packages/api/src/instant-backtest-engine.ts`, filling at `t + 2` open instead of `t + 1` open) while keeping stops, targets, signal exits, and session closes un-delayed. A pending delayed entry is cancelled if an exit signal or session close fires before it fills.
@@ -37,8 +37,8 @@ When the audit cannot be computed honestly, `runStressAudit` returns `status: "i
 
 - **Pure TypeScript modules (`@darkfactory/api`)**:
   - `scaleCostProfile(profile, multiplier)` and `isZeroCostProfile(profile)` in `packages/api/src/backtest-costs.ts`
-  - `auditTradeConcentration(trades)` and `auditNonEmptyTradeConcentration(trades)` in `packages/api/src/quant-concentration.ts`
-  - `runStressAudit(input)`, `runInstantRuleStressAudit(input)`, `runStrategyStressAudit(input)`, and `evaluateStressScorecard(...)` in `packages/api/src/quant-stress-audit.ts`
+  - `auditTradeConcentration(trades)` and `auditNonEmptyTradeConcentration(trades)` in `packages/api/src/quant-lab/quant-concentration.ts`
+  - `runStressAudit(input)`, `runInstantRuleStressAudit(input)`, `runStrategyStressAudit(input)`, and `evaluateStressScorecard(...)` in `packages/api/src/quant-lab/quant-stress-audit.ts`
 - **oRPC endpoint (`packages/api/src/contracts/stress-audit.ts`, `packages/api/src/server/stress-audit.ts`)**:
   - `POST /stress-audit/run` (`stressAudit.run`, operator-authenticated)
   - Accepts `target.kind === "instantRule"` or `target.kind === "strategyDefinition"`, optional `costProfileId` from `COST_PROFILE_PRESETS`, `costBps` (`0..250`, capped so `2.0x` stays within the 500 bps engine ceiling), and `inSampleFraction` (`0..0.9`).

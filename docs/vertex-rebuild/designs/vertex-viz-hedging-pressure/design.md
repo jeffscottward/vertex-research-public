@@ -26,9 +26,9 @@ segments where the panel draws stepped lines.
 ### Terms
 
 - **Print**: one option trade stored in `flow_option_prints` (QuantData
-  `order-flow/consolidated`, read by the flow collector `packages/api/src/server/flow-collect.ts`).
+  `order-flow/consolidated`, read by the flow collector `packages/api/src/server/flow/flow-collect.ts`).
 - **Symbol and ticker**: `/flow` uses four symbols (SPY, ES, QQQ, NQ; `FLOW_INSTRUMENTS` in
-  `packages/api/src/flow-features.ts`). Option prints are collected for two of them: symbol SPY
+  `packages/api/src/flow/flow-features.ts`). Option prints are collected for two of them: symbol SPY
   stores SPY options (ticker SPY), and symbol ES stores SPX options (ticker SPX), the index options
   of the S&P 500 group. For ES the stored `underlying_price` is the SPX index, so the ES line is in
   SPX index dollars, not ES futures dollars.
@@ -46,12 +46,12 @@ segments where the panel draws stepped lines.
 - **Hedging pressure line**: the running sum of the hedge notional of the prints of one regular
   options session (09:30 to 16:15 New York time), in time order.
 - **Options session**: 09:30 to 16:15 New York time of one date (`optionsSessionRange` in
-  `packages/api/src/server/flow-control.ts`, the session that the `/flow` control panel uses).
+  `packages/api/src/server/flow/flow-control.ts`, the session that the `/flow` control panel uses).
 - **Gap**: a time range that the collector has not read yet. It reads at most 6 pages per run and
   queues the rest in `flow_option_gaps`; later runs fill it (section "Options paging and gaps" of
   `docs/vertex-rebuild/flow-pipeline.md`). A filled gap adds prints to the past of the line.
 - **Source freshness**: the state of the options source of a symbol from its newest stored sample
-  (`buildSourceFreshness` in `packages/api/src/server/flow-snapshot.ts`): `fresh` (an ok sample
+  (`buildSourceFreshness` in `packages/api/src/server/flow/flow-snapshot.ts`): `fresh` (an ok sample
   newer than the source's stale limit while the session is open), `stale` (older), `closed` (the
   session is closed) or `never` (no ok sample).
 - **Operator session and agent viewer**: `/flow` procedures need an operator session
@@ -326,7 +326,7 @@ procedure keeps a slow fold from delaying the other panels (the same reason as `
 
 ## Rollout
 
-No migration and no collector change. The QuantVPS web deploy follows `infra/quantvps/README.md`
+No migration and no collector change. The QuantVPS web deploy follows `infra/quant-vps/web/README.md`
 (`restart-when-idle.sh`, which refuses to run in US market hours). Rollback: deploy the previous
 build; nothing stored changes. Verification after deploy: headless Chrome with the agent viewer
 account on `/flow` (SPY and ES), dark and light, 375 px and 1440 px.
@@ -372,18 +372,18 @@ and `bun run verify:coverage`.
 
 | Action | File |
 | --- | --- |
-| Create | `packages/api/src/flow-hedging-pressure-rules.ts`, `packages/api/src/flow-hedging-pressure-rules.test.ts` |
-| Create | `packages/api/src/flow-hedging-pressure.contract.test.ts` |
-| Create | `packages/api/src/server/flow-hedging-pressure.ts`, `packages/api/src/server/flow-hedging-pressure.test.ts` |
+| Create | `packages/api/src/flow/flow-hedging-pressure-rules.ts`, `packages/api/src/flow/flow-hedging-pressure-rules.test.ts` |
+| Create | `packages/api/src/flow/flow-hedging-pressure.contract.test.ts` |
+| Create | `packages/api/src/server/flow/flow-hedging-pressure.ts`, `packages/api/src/server/flow/flow-hedging-pressure.test.ts` |
 | Create | `tests/integration/database/flow-hedging-prints.test.ts` |
 | Create | `apps/web/src/features/flow/hedging-pressure-view-model.ts`, `apps/web/src/features/flow/hedging-pressure-view-model.test.ts` |
-| Create | `apps/web/src/components/portal/flow-hedging-pressure-panel.tsx`, `apps/web/src/components/portal/flow-hedging-pressure-panel.test.tsx` |
+| Create | `apps/web/src/components/portal/flow/flow-hedging-pressure-panel.tsx`, `apps/web/src/components/portal/flow/flow-hedging-pressure-panel.test.tsx` |
 | Modify | `packages/api/src/contracts/flow.ts`, `packages/api/openapi.json` (generated), `packages/api/src/index.ts` |
-| Modify | `packages/api/src/server/flow.ts`, `packages/api/src/server/flow.test.ts`, `packages/api/src/server/flow-collect.test.ts` (repository double) |
-| Modify | `packages/api/src/flow-tape-speed.contract.test.ts` (expected `flowContract` keys), `packages/api/src/agent-viewer.test.ts` (reviewed read list) |
+| Modify | `packages/api/src/server/flow.ts`, `packages/api/src/server/flow.test.ts`, `packages/api/src/server/flow/flow-collect.test.ts` (repository double) |
+| Modify | `packages/api/src/flow/flow-tape-speed.contract.test.ts` (expected `flowContract` keys), `packages/api/src/agent-viewer.test.ts` (reviewed read list) |
 | Modify | `packages/db/src/server/flow.ts`, `packages/db/src/server/flow.test.ts`, `packages/db/src/server/index.ts` |
 | Modify | `apps/web/src/features/flow/format.ts`, `apps/web/src/features/flow/format.test.ts` |
-| Modify | `apps/web/src/components/portal/flow-workspace.tsx`, `apps/web/src/components/portal/flow-workspace.test.tsx` |
+| Modify | `apps/web/src/components/portal/flow/flow-workspace.tsx`, `apps/web/src/components/portal/flow/flow-workspace.test.tsx` |
 | Modify | `apps/web/src/lab/fixtures/flow.ts`, `apps/web/src/lab/fixtures/fixtures.test.ts`, `apps/web/src/lab/entries/research.tsx`, `apps/web/src/lab/entries/research.test.tsx` |
 | Modify | `docs/vertex-rebuild/flow-pipeline.md`, `docs/debugging.md`, `CHANGELOG.md` |
 
@@ -408,7 +408,7 @@ and `bun run verify:coverage`.
      and extra keys; output accepts a valid response and refuses 406 points and unknown
      keys; `FLOW_HEDGING_SYMBOLS` equals the symbols whose `FLOW_INSTRUMENTS` sources include
      `options`. Update `flow-tape-speed.contract.test.ts` to expect the key `hedgingPressure`.
-2. **Rules** (`packages/api/src/flow-hedging-pressure-rules.ts`, pure; imports contract types,
+2. **Rules** (`packages/api/src/flow/flow-hedging-pressure-rules.ts`, pure; imports contract types,
    `FlowOptionPrintRow` and `OPTION_SIDE_SIGN` from `./flow-options.ts`, `bsDelta`,
    `DIVIDEND_YIELD` and `OPTIONS_CHAIN_RISK_FREE_RATE` only):
    - Move `SIDE_SIGN` from `server/flow-control.ts` to `flow-options.ts` as the exported
@@ -441,7 +441,7 @@ and `bun run verify:coverage`.
      columns passed through.
    - Add `readHedgingPrints: vi.fn(async () => [])` to the repository doubles in
      `server/flow-collect.test.ts` and `server/flow.test.ts`.
-4. **Assembly** (`packages/api/src/server/flow-hedging-pressure.ts`):
+4. **Assembly** (`packages/api/src/server/flow/flow-hedging-pressure.ts`):
    - `FlowHedgingPressureRows = { symbol, now, session: string | null, prints:
      HedgingPrint[], gaps: FlowOptionGapRecord[], latest, latestOk }` (the procedure maps the
      database rows to `HedgingPrint`).
@@ -482,13 +482,13 @@ and `bun run verify:coverage`.
      sentence), `HEDGING_LOADING`, `hedgingEmptyLine`, `hedgingAriaLabel`.
    - Tests: scales with only positive, only negative and mixed values; one point; path commands;
      the unread rectangle; every text function with a fixture value.
-3. **Panel** (`apps/web/src/components/portal/flow-hedging-pressure-panel.tsx`):
+3. **Panel** (`apps/web/src/components/portal/flow/flow-hedging-pressure-panel.tsx`):
    `FlowHedgingPressurePanel({ document, failure, refreshMs, symbol })`, with
    `FlowHedgingPressureFailure = FlowControlFailure & { failedAt: number }`. SVG as in the Tape
    speed panel (`role="img"`, `vectorEffect="non-scaling-stroke"`, `h-32` and `h-16`). Tests:
    loading, failed with and without a response, empty, lines and legend, aria label, truncated and
    incomplete header.
-4. **Workspace** (`apps/web/src/components/portal/flow-workspace.tsx`):
+4. **Workspace** (`apps/web/src/components/portal/flow/flow-workspace.tsx`):
    - `FlowGateway.hedgingPressure(input: HedgingPressureRequest)`, browser gateway
      `api().flow.hedgingPressure(input)`.
    - State `hedging` and `hedgingFailure`; a `hedgingForbidden` ref set and cleared only by

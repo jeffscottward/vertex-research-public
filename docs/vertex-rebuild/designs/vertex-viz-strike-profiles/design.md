@@ -206,7 +206,7 @@ StrikeProfiles = {
 The field is named per side (`bullishPremium`, `bearishPremium`); the web computes the net, so
 "net premium" keeps one meaning in the flow section (call minus put). Readers of the full output:
 the web panel, the `/lab` fixture and their tests. `packages/api/src/server/mcp.ts` and
-`packages/api/src/server/flow-collect.ts` read named fields only and do not change.
+`packages/api/src/server/flow/flow-collect.ts` read named fields only and do not change.
 `packages/api/openapi.json` is regenerated.
 
 ### Stored prints query (`packages/db/src/server/flow.ts`)
@@ -366,8 +366,8 @@ HTML table with CSS bars (R1 rejected), strike on the vertical axis.
 ## Rollout
 
 The change ships with the web app. On the QuantVPS the build is staged with
-`infra/quantvps/stage-build.sh` and `vertex-web` is restarted only through
-`infra/quantvps/restart-when-idle.sh`, after 16:00 ET or before 08:30 ET (the script refuses the
+`infra/quant-vps/web/stage-build.sh` and `vertex-web` is restarted only through
+`infra/quant-vps/web/restart-when-idle.sh`, after 16:00 ET or before 08:30 ET (the script refuses the
 hours in between). No trading unit is touched. Rollback: deploy the previous build the same way;
 nothing stored changes.
 
@@ -387,9 +387,9 @@ nothing stored changes.
 |`packages/api/src/server/options-analytics-engine.ts`|Modify|add `holderPayout`, `isCountedPrint`, `profileStrikes`, `withProfileFlow`, `strikeProfiles`, `pageProfileFlow` and the types `FlowPrintGroup`, `StrikeProfileFlowInput`; `maxPain` uses `holderPayout`|
 |`packages/api/src/server/options-analytics.ts`|Modify|add `flowWindow`, `storedPrintsSymbol`, `storedProfileFlow`; `buildOptionsAnalytics` sets `strikeProfiles`; the handler applies stored prints|
 |`packages/api/src/server/options-chain-quantdata.ts`|Modify|use `isCountedPrint`|
-|`packages/api/src/server/flow-hedging-pressure.ts`|Modify|export `unreadOf`|
-|`packages/api/src/options-analytics.test.ts`|Modify|engine, stored-flow and procedure tests|
-|`packages/api/src/server/flow.test.ts`, `packages/api/src/server/flow-collect.test.ts`|Modify|repository doubles get `readOptionStrikeTotals`|
+|`packages/api/src/server/flow/flow-hedging-pressure.ts`|Modify|export `unreadOf`|
+|`packages/api/src/options/options-analytics.test.ts`|Modify|engine, stored-flow and procedure tests|
+|`packages/api/src/server/flow.test.ts`, `packages/api/src/server/flow/flow-collect.test.ts`|Modify|repository doubles get `readOptionStrikeTotals`|
 |`packages/db/src/server/flow.ts`, `packages/db/src/server/index.ts`|Modify|add `readOptionStrikeTotals`, `FlowOptionStrikeTotalRecord`, `FlowOptionStrikeTotalsQuery`|
 |`packages/db/src/server/flow.test.ts`|Modify|query shape through the fake database|
 |`tests/integration/database/flow-option-strike-totals.test.ts`|Create|grouping and filters on Postgres|
@@ -422,7 +422,7 @@ The API, database, web and fixture changes go in one commit, so every commit bui
    `storedProfileFlow` for `flowWindow(flowHours, now)` and replaces the flow with
    `withProfileFlow`; when that throws, it keeps the page flow.
 7. `readOptionStrikeTotals` as in the Architecture section.
-8. Tests (`packages/api/src/options-analytics.test.ts`):
+8. Tests (`packages/api/src/options/options-analytics.test.ts`):
    - payout: OI `{80: call 10, put 500}`, `{100: call 300, put 300}`, `{120: call 800}` gives
      600,000 at 80, 20,000 at 100 and 640,000 at 120; `maxPain` is 100; ties keep the first;
    - counted prints: strike 0, negative premium and an expired expiry are left out;

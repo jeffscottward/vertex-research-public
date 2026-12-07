@@ -214,7 +214,7 @@ No contract schema, database schema, migration or OpenAPI output changes: the er
 4. Run `bun run verify:prepush`, push, open the pull request with its before and after graphic.
 5. A fresh-context reviewer agent reviews the full diff at the head; add the line `Agent review: <head SHA>` to the pull request body. Wait for the required check `ci-gate`.
 6. Merge with `scripts/merge-pr`.
-7. Deploy the merged commit by the eight steps of `infra/quantvps/README.md` ("Deploy a new web build"), with the deploy claim `deploy:quantvps-web`. `infra/quantvps/restart-when-idle.sh` restarts only the unit `vertex-web` and refuses in US market hours (08:30 to 16:00 New York time on trading days; owner rule of 2026-11-16). It never restarts Nautilus, the IB gateway, the exec node or a container.
+7. Deploy the merged commit by the eight steps of `infra/quant-vps/web/README.md` ("Deploy a new web build"), with the deploy claim `deploy:quantvps-web`. `infra/quant-vps/web/restart-when-idle.sh` restarts only the unit `vertex-web` and refuses in US market hours (08:30 to 16:00 New York time on trading days; owner rule of 2026-11-16). It never restarts Nautilus, the IB gateway, the exec node or a container.
 8. Run acceptance check 5 with a Playwright script on the rig; store the JSON result and the PNG screenshots in the job report folder.
 
 Rollback: revert the commit and deploy again; the change adds no schema and no stored data. `restart-when-idle.sh` restores the previous build by itself only when the health check after the restart fails (exit 5). Exit 6 means that the restore failed or the state is unknown: check the unit and the build folders on QuantVPS by hand before any new run. The README lists every other exit code.

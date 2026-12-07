@@ -40,7 +40,7 @@ The consolidated, deduplicated action items A1–A15 with the full traceability 
 * **Rationale:** The Markets page runs on QuantVPS `vertex-web` (predecessor plan deploy step 1).
 * ***AI Suggestion:*** PROPOSE FIX
 * ***Justification:** Without the web deploy the feature's visible half never ships.
-* ***Proposed Edit:** Deploy section: merge → build merged SHA on the rig (`pnpm install --frozen-lockfile && bun run build`, DEPLOYED_SHA) → copy dist + config, `stage-runtime.sh`, `restart-when-idle.sh` (outside market hours, per `infra/quantvps/README.md`) → rig install `infra/openbb/rig/install.sh <sha>` → live checks. Revert: rig install of the earlier SHA, then web revert + redeploy of the earlier build. No migration.
+* ***Proposed Edit:** Deploy section: merge → build merged SHA on the rig (`pnpm install --frozen-lockfile && bun run build`, DEPLOYED_SHA) → copy dist + config, `stage-runtime.sh`, `restart-when-idle.sh` (outside market hours, per `infra/quant-vps/web/README.md`) → rig install `infra/openbb/rig/install.sh <sha>` → live checks. Revert: rig install of the earlier SHA, then web revert + redeploy of the earlier build. No migration.
 
 ### A4 [readiness, style-impl, zoom-out] - Severity: Major
 

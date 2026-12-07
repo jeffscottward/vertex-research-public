@@ -42,7 +42,7 @@ Design: [design.md, section "PR 2"](design.md#pr-2-market-wide-options-premium-d
 ## Alternatives considered
 
 * **A. Intraday snapshot table** (every capture kept, or one pre-close capture): rejected. No user journey or PR 7 test reads intraday state (design.md, PR 7). A table can be added later; the live captures from that day on would then be kept. Accepted limitation: what the totals were at a given time of a past day is not stored.
-* **B. A backfill procedure and a script** (`flow.marketPremiumBackfill`, `bun run …`): rejected. QuantVPS has no bun and no source checkout (`infra/flow/quantvps/install.sh`); a script needs a host, a key and a manual rerun; a one-time run does not repair sessions missed later.
+* **B. A backfill procedure and a script** (`flow.marketPremiumBackfill`, `bun run …`): rejected. QuantVPS has no bun and no source checkout (`infra/flow/quant-vps/install.sh`); a script needs a host, a key and a manual rerun; a one-time run does not repair sessions missed later.
 * **C. `flow.collect --seed`:** rejected for the backfill. It has no date input. A seed run still captures the newest session (section 4).
 * **D. A rig OpenBB job:** rejected. It would use a second QuantData client outside the app's budget view.
 * **E. A `MARKET` flow symbol:** rejected for PR 2. It widens every reader that assumes the four flow symbols. The source records its attempts under SPY instead.
@@ -90,7 +90,7 @@ File markers: **C** = create, **M** = modify.
 * Add `gainersLosers: "/v1/options/tool/gainers-losers"` to `QUANTDATA_ENDPOINTS`.
 * Add the optional field `httpStatus?: number` to the failure variant of `QuantDataResult`. It is set when an HTTP answer arrived that was not 200 (including 429). It is absent when no answer arrived (cooldown, quota wait, timeout, network error). Existing callers and fakes need no change.
 
-### 2. Pure request and parser (C `packages/api/src/flow-market-premium.ts`; M `packages/api/src/contracts/openbb.ts`)
+### 2. Pure request and parser (C `packages/api/src/flow/flow-market-premium.ts`; M `packages/api/src/contracts/openbb.ts`)
 
 * Constants: `MARKET_PREMIUM_FILTER_PROFILE = "premium-gte-100k.v1"`, `MARKET_PREMIUM_MIN_TRADE_PREMIUM = 100_000`, `MARKET_PREMIUM_MAX_TICKERS = 10_000`.
 * `marketPremiumRequest(sessionDate)` returns `{ sessionDate, filterExpression: { conjunction: "AND", filters: [{ field: "premium", operation: ">=", value: 100000 }, { field: "isCancelled", operation: "=", value: false }] } }`.
@@ -137,7 +137,7 @@ Files: C `packages/db/migrations/0088_flow_market_premium.sql`, C `packages/db/m
 
 ### 4. Collector source `market_premium`
 
-Files: C `packages/api/src/server/flow-market-premium-collect.ts`, M `packages/api/src/server/{flow-collect.ts,flow-snapshot.ts}`, M `packages/api/src/contracts/flow.ts`, M `packages/api/src/flow-features.ts`, M tests `packages/api/src/server/{flow-collect.test.ts,flow.test.ts}` (the fake `FlowRepository` objects gain the three methods; `fakeQuantData` sends `gainersLosers` to its own mock).
+Files: C `packages/api/src/server/flow/flow-market-premium-collect.ts`, M `packages/api/src/server/{flow-collect.ts,flow-snapshot.ts}`, M `packages/api/src/contracts/flow.ts`, M `packages/api/src/flow/flow-features.ts`, M tests `packages/api/src/server/{flow-collect.test.ts,flow.test.ts}` (the fake `FlowRepository` objects gain the three methods; `fakeQuantData` sends `gainersLosers` to its own mock).
 
 * `FLOW_SOURCES` adds `market_premium`. `FLOW_SNAPSHOT_SOURCES` does not change: `/flow` freshness does not list the source.
 * Only the SPY entry of `FLOW_INSTRUMENTS` lists `market_premium`, because `flow_samples.symbol` is one of the four flow symbols. `flow.collect` with `symbols` that leave out SPY skips the source.
@@ -241,9 +241,9 @@ Files: C `apps/web/src/app/(portal)/smart-money/{page.tsx,loading.tsx,error.tsx,
 ### 8. Verification
 
 * Unit (Vitest, 100% on each new or changed file):
-  * `packages/api/src/flow-market-premium.test.ts`: request body; ticker order; ignored fields; skipped keys; negative, fractional, text and infinite values; non-object values; root shapes; the 10,000-key cap.
-  * `packages/api/src/server/flow-market-premium-collect.test.ts`: completeness by date; gap-date choice (missing, partial, unavailable, retry time, no attempt limit, final statuses); ledger transitions; live capture and its interval; gap fill after 16:15 and on a weekend; seed; reserved; HTTP 422; other failures; unreadable answer; shrink guard; skipped keys; dry run.
-  * `packages/api/src/server/flow-collect.test.ts`: the new run entry, the Saturday gap fill, the worst case 24.
+  * `packages/api/src/flow/flow-market-premium.test.ts`: request body; ticker order; ignored fields; skipped keys; negative, fractional, text and infinite values; non-object values; root shapes; the 10,000-key cap.
+  * `packages/api/src/server/flow/flow-market-premium-collect.test.ts`: completeness by date; gap-date choice (missing, partial, unavailable, retry time, no attempt limit, final statuses); ledger transitions; live capture and its interval; gap fill after 16:15 and on a weekend; seed; reserved; HTTP 422; other failures; unreadable answer; shrink guard; skipped keys; dry run.
+  * `packages/api/src/server/flow/flow-collect.test.ts`: the new run entry, the Saturday gap fill, the worst case 24.
   * `packages/api/src/smart-money-ranking.test.ts`: access, errors, reads, market rank with a ticker, sessions and statuses, coverage states (never, fresh, stale, closed before the open, after 16:15, Saturday, no data), history counts, defaults, bad input, agent lists and the MCP tool.
   * `packages/api/src/server/mcp.test.ts`: tool list and the 50-row presenter.
   * `packages/db/src/server/flow.test.ts` and `flow-migration.test.ts`: the three repository methods; the migration text, columns, checks, grants, journal entry and rollback.
@@ -260,13 +260,13 @@ Files: C `apps/web/src/app/(portal)/smart-money/{page.tsx,loading.tsx,error.tsx,
 
 ### 9. Deploy and rollback
 
-Deploy after 16:00 ET or before 08:30 ET (owner rule 2026-11-16). No rig change: this PR adds no OpenBB job. The flow tick script does not change (its schema reads `source` as text), so `infra/flow/quantvps/install.sh` needs no rerun.
+Deploy after 16:00 ET or before 08:30 ET (owner rule 2026-11-16). No rig change: this PR adds no OpenBB job. The flow tick script does not change (its schema reads `source` as text), so `infra/flow/quant-vps/install.sh` needs no rerun.
 
 1. `fm claim vertex-smart-money-pr2-market-premium service:vertex-postgres` (the claim name other jobs use for the QuantVPS database).
 2. On QuantVPS: `systemctl stop vertex-flow.timer`.
 3. Apply `0088_flow_market_premium.sql` alone with `psql -v ON_ERROR_STOP=1 --single-transaction` in the `vertex-postgres` container (never `db:migrate`: the QuantVPS Drizzle ledger is incomplete).
 4. Check: `\d flow_market_premium` and `\d flow_market_premium_sessions`; `select pg_get_constraintdef(oid) from pg_constraint where conname = 'flow_samples_check'` lists `market_premium`; `\dp flow_market_premium*` shows the grants of section 3.
-5. Deploy the app with `infra/quantvps/restart-when-idle.sh`.
+5. Deploy the app with `infra/quant-vps/web/restart-when-idle.sh`.
 6. `systemctl start vertex-flow.timer`; `fm release vertex-smart-money-pr2-market-premium service:vertex-postgres`.
 7. Live checks of section 8.
 

@@ -23,7 +23,7 @@ Figure 1 is a mock. It shows layout, intraday underlying price trajectory, propo
 - **Options session:** Regular options hours `[09:30, 16:15)` New York time (405 minutes, end-exclusive) of the newest stored print's session date (`flowSessionDate` + `optionsSessionRange`).
 - **Minimum premium floor (`minPremiumUsd`):** User-selectable preset `$100,000`, `$250,000` (default), `$500,000`, or `$1,000,000`.
 - **Aggressor side (`side`):** QuantData fill classification relative to the quote: `above_ask`, `ask`, `mid`, `bid`, `below_bid`, or `not_classified` (stored as `unknown`).
-- **Directional sign:** Shared `OPTION_SIDE_SIGN` (`packages/api/src/flow-options.ts`):
+- **Directional sign:** Shared `OPTION_SIDE_SIGN` (`packages/api/src/flow/flow-options.ts`):
   - `+1` bullish: call at `ask`/`above_ask`, or put at `bid`/`below_bid`.
   - `-1` bearish: put at `ask`/`above_ask`, or call at `bid`/`below_bid`.
   - `0` unsigned: `mid` or `not_classified`.
@@ -42,7 +42,7 @@ Figure 1 is a mock. It shows layout, intraday underlying price trajectory, propo
 
 - **Procedure:** `flow.optionBubbles` (`GET /flow/option-bubbles`, schema `flow-option-bubbles.v1`, protected by `requireOperator`, permitted for read-only agent viewer as a `GET` read procedure).
 - **Input:** `{ symbol: "SPY" | "ES", minPremiumUsd?: 100_000 | 250_000 | 500_000 | 1_000_000 }` (default `250_000`, accepting number or numeric string for HTTP GET query parameters).
-- **Pure rules (`packages/api/src/flow-option-bubbles-rules.ts`):** `foldOptionBubbles` caps bubbles to `FLOW_OPTION_BUBBLES_MAX_BUBBLES = 120` largest prints (setting `truncated: true` when `limit + 1` rows are returned), sorts returned bubbles chronologically (`tradedAt ASC, id ASC`), maps `side`/`moneyness` to contract values, computes `directionalSign`, builds 1-minute `pricePoints` and clipped `gaps` / `unread`, and tallies honest totals.
+- **Pure rules (`packages/api/src/flow/flow-option-bubbles-rules.ts`):** `foldOptionBubbles` caps bubbles to `FLOW_OPTION_BUBBLES_MAX_BUBBLES = 120` largest prints (setting `truncated: true` when `limit + 1` rows are returned), sorts returned bubbles chronologically (`tradedAt ASC, id ASC`), maps `side`/`moneyness` to contract values, computes `directionalSign`, builds 1-minute `pricePoints` and clipped `gaps` / `unread`, and tallies honest totals.
 
 ### Portal UI (`apps/web`)
 
@@ -54,7 +54,7 @@ Figure 1 is a mock. It shows layout, intraday underlying price trajectory, propo
     - **Side:** `ask`/`above_ask` = solid filled circle (`above_ask` or `goldenSweep` adds a subtle outer ring halo); `bid`/`below_bid` = hollow thick-ringed circle; `mid`/`not_classified` = dashed-ring circle.
   - Draws larger bubbles first so smaller bubbles render on top and remain clickable.
   - Client-side right filter (`All`, `Calls`, `Puts`) and side filter (`All sides`, `Ask-side`, `Bid-side`).
-- **Component (`apps/web/src/components/portal/flow-option-bubbles-panel.tsx`):**
+- **Component (`apps/web/src/components/portal/flow/flow-option-bubbles-panel.tsx`):**
   - Independent loading, failure + Retry, and threshold switching on `/flow` without resetting the 60 s refresh timer or affecting sibling panels.
   - Keyboard navigation (`ArrowLeft`, `ArrowRight`, `Home`, `End`, `Escape`), pinned bubble inspector strip (`aria-live="polite"`), and synced accessible table inside `TableScroll`.
   - Dark + light mode via semantic tokens; responsive from 375 px to 1440 px with `min-h-11` interactive targets.

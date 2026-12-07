@@ -177,7 +177,7 @@ I checked every repository reference in the whole document (lines 1–313) and b
 - **Server:** `quantDataStockPrice` supplies spot, and the three cached requests are as described.
 - **Panel:** the GEX table already uses `data-spot-row` and a `max-h-96` (24 rem) scroll box, as the document says.
 - **Readers:** `mcp.ts` reads only `exposure.strikes.length` and named fields.
-- **Pages and tools:** the `/stock/SPY?tab=analytics` tab exists, as do `labOptionsAnalytics` in `apps/web/src/lab/fixtures/market.ts`, `bun run openapi:generate`, `bun run verify:prepush`, `CHANGELOG.md ## [Unreleased]`, and `infra/quantvps/restart-when-idle.sh` (its guard covers 08:30–16:00 New York time). None of the changed files is in `scripts/ci/coverage-baseline.json`, so the 100 % coverage rule does apply.
+- **Pages and tools:** the `/stock/SPY?tab=analytics` tab exists, as do `labOptionsAnalytics` in `apps/web/src/lab/fixtures/market.ts`, `bun run openapi:generate`, `bun run verify:prepush`, `CHANGELOG.md ## [Unreleased]`, and `infra/quant-vps/web/restart-when-idle.sh` (its guard covers 08:30–16:00 New York time). None of the changed files is in `scripts/ci/coverage-baseline.json`, so the 100 % coverage rule does apply.
 
 **Important context:** the Phase A server work is already in the working tree, uncommitted. `contracts/options-analytics.ts`, `options-analytics-engine.ts`, `options-analytics.ts` and `gex-context.ts` are modified, and in several places they already differ from the document.
 
@@ -333,7 +333,7 @@ It also has phasing and file-list gaps.
 
 **19. 🟢 Nit — Rollout, lines 233–237. The deploy steps and rollback are incomplete.**
 
-- **Problem:** The rollout names `restart-when-idle.sh` but not the build stage (`infra/quantvps/stage-build.sh`, `--deploy <sha>`) and gives no rollback. The sibling design `vertex-viz-hedging-pressure/design.md` (lines 328–331) states both.
+- **Problem:** The rollout names `restart-when-idle.sh` but not the build stage (`infra/quant-vps/web/stage-build.sh`, `--deploy <sha>`) and gives no rollback. The sibling design `vertex-viz-hedging-pressure/design.md` (lines 328–331) states both.
 - **Fix:** Add "stage with `stage-build.sh`, restart with `restart-when-idle.sh --deploy <sha>`; rollback: deploy the previous build, nothing stored changes".
 
 ## egm-style

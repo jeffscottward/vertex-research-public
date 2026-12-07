@@ -173,8 +173,8 @@ The Brier score of one window is `(pUp - outcome)^2`, from 0 to 1; lower is bett
 Scored windows of different symbols on the same or near dates share market moves. The bootstrap therefore resamples date clusters, not windows:
 
 1. A window's cluster is `floor(weekdayNumber(decision date) / horizonBars)`, where `weekdayNumber` counts Monday-to-Friday days from Monday 1970-01-05. A cluster is a fixed two-week span of the calendar. It does not depend on which symbols are in the run.
-2. The non-empty clusters are ordered by time and numbered 0 to k - 1. `stationaryResample` (`packages/api/src/quant-significance.ts`) draws k numbers from this list with an expected block length of 2, because a window near the end of one cluster reaches into the next. A cluster that is drawn twice counts twice.
-3. 2,000 resamples. For each resample, `best` is computed from the windows of the drawn clusters; the baseline choice is made again inside each resample. The interval is the 5th and 95th percentile (`low`, `high`; the levels are the parameters `intervalLow` and `intervalHigh`) by `quantile` of `packages/api/src/quant-arrays.ts`.
+2. The non-empty clusters are ordered by time and numbered 0 to k - 1. `stationaryResample` (`packages/api/src/quant-lab/quant-significance.ts`) draws k numbers from this list with an expected block length of 2, because a window near the end of one cluster reaches into the next. A cluster that is drawn twice counts twice.
+3. 2,000 resamples. For each resample, `best` is computed from the windows of the drawn clusters; the baseline choice is made again inside each resample. The interval is the 5th and 95th percentile (`low`, `high`; the levels are the parameters `intervalLow` and `intervalHigh`) by `quantile` of `packages/api/src/quant-lab/quant-arrays.ts`.
 
 `random` is a parameter of `scoreForecasts` and is used only by the bootstrap.
 
@@ -383,7 +383,7 @@ Each test file builds its own synthetic bars with a small local function (a seed
 
 #### 3. `scripts/research/forecast-scorecard-controls.ts` (Create)
 
-* **Type / Scope**: TypeScript module, pure. Imports only types from file 1 and `at` from `packages/api/src/quant-arrays.ts`, by relative path. The command (file 5) also imports `at`, `createRandom` and `seedFrom`.
+* **Type / Scope**: TypeScript module, pure. Imports only types from file 1 and `at` from `packages/api/src/quant-lab/quant-arrays.ts`, by relative path. The command (file 5) also imports `at`, `createRandom` and `seedFrom`.
 * **Why**: the controls give the scorer inputs with known answers and an independent check value. They stay outside the product package because two of them read outcomes.
 * **Proposed Changes** (named exports):
   * `type GridPoint = Readonly<{ symbol: string; date: string; prior: number; up: boolean }>`.

@@ -20,9 +20,9 @@ Figure 1 is a mock. It shows layout, descending strike ladder, diverging net-pre
 
 - **Print:** One option trade stored in `flow_option_prints` (QuantData `order-flow/consolidated`, premium `>= $10,000`, retained 14 days).
 - **Symbol and ticker:** `/flow` tracks four symbols (`SPY`, `ES`, `QQQ`, `NQ`). Stored option prints exist only for `SPY` (options ticker `SPY`) and `ES` (options ticker `SPX`, where `underlying_price` is the SPX index). `QQQ` and `NQ` have no stored option prints and do not render this panel.
-- **Options session:** Regular options hours `[09:30, 16:15)` New York time (405 minutes, end-exclusive) of the newest stored print's session date (`flowSessionDate` + `optionsSessionRange` in `packages/api/src/server/flow-control.ts`).
+- **Options session:** Regular options hours `[09:30, 16:15)` New York time (405 minutes, end-exclusive) of the newest stored print's session date (`flowSessionDate` + `optionsSessionRange` in `packages/api/src/server/flow/flow-control.ts`).
 - **Aggressor side (`side`):** QuantData fill classification relative to the quote: `above_ask`, `ask`, `mid`, `bid`, `below_bid`, or `unknown`.
-- **Directional sign:** Uses `OPTION_SIDE_SIGN` (`packages/api/src/flow-options.ts`, the single sign table shared with the `flow.control` options cross-check and `flow.hedgingPressure`):
+- **Directional sign:** Uses `OPTION_SIDE_SIGN` (`packages/api/src/flow/flow-options.ts`, the single sign table shared with the `flow.control` options cross-check and `flow.hedgingPressure`):
   - **Bullish (`+1`):** Call at `ask`/`above_ask`, or Put at `bid`/`below_bid`.
   - **Bearish (`-1`):** Put at `ask`/`above_ask`, or Call at `bid`/`below_bid`.
   - **Unsigned (`0`):** Fill at `mid` or `unknown` side. Contributes `0` to `netPremium`, and counts toward `grossPremium`, `prints`, `unsignedPrints`, and `volume`.
@@ -43,7 +43,7 @@ Figure 1 is a mock. It shows layout, descending strike ladder, diverging net-pre
    - `flow_net_drift` (the vendor one-minute OTM net-drift table) aggregates across all strikes and cannot build a strike axis.
 2. **Domain-agnostic DB layer; single sign table in `packages/api`.**
    - Postgres groups rows by `(strike, slotIndex, right, side)` without hardcoding directional sign rules in SQL.
-   - `packages/api/src/flow-strike-heatmap-rules.ts` applies `OPTION_SIDE_SIGN` as the sole source of truth so numbers reconcile with `flow.control` and `flow.hedgingPressure`.
+   - `packages/api/src/flow/flow-strike-heatmap-rules.ts` applies `OPTION_SIDE_SIGN` as the sole source of truth so numbers reconcile with `flow.control` and `flow.hedgingPressure`.
 3. **Granularity: `5`, `15` (default), or `30` minutes.**
    - `15` minutes gives up to 27 slots (`09:30`–`16:15` ET), balancing intraday detail and scannability.
    - `5` minutes (up to 81 slots) exposes short bursts; `30` minutes (up to 14 slots) gives a compact overview on 375 px phones.
@@ -82,7 +82,7 @@ Add two methods to `FlowRepository` (exported from `packages/db/src/server/index
    - Uses `DISTINCT ON ("slotIndex")` over `flow_option_prints` filtered by `symbol = $symbol and traded_at >= $from and traded_at < $to and underlying_price > 0 and underlying_price < 'Infinity'::double precision and underlying_price = underlying_price`, ordered by `"slotIndex" asc, traded_at desc, id desc`.
    - Output fields per row (at most 81 rows, zero `array_agg`): `slotIndex: number`, `price: number`, `pricedAt: Date`.
 
-### 2. Pure Rules (`packages/api/src/flow-strike-heatmap-rules.ts`)
+### 2. Pure Rules (`packages/api/src/flow/flow-strike-heatmap-rules.ts`)
 
 Constants (`STRIKE_HEATMAP_RULES`, version `"strike-heatmap.v1"`):
 
@@ -105,7 +105,7 @@ Pure function `foldStrikeHeatmap(input)`:
 - **Slot prices:** For each `slotIndex` in `0 .. slotCount - 1`, takes the slot's `price` from `slotPrices` when present, else carries forward the previous slot's `price` (`null` for leading slots prior to the first priced print). `latestPrice` is the newest non-null slot price (or `null`).
 - **Gap overlap:** Slot `[slotStart, slotEnd)` is marked `unread: true` if any open gap satisfies `gap.startTime < slotEnd && (gap.endTime > slotStart || (gap.endTime === gap.startTime && gap.startTime === slotStart))`.
 
-### 3. oRPC Contract & Handler (`packages/api/src/contracts/flow.ts`, `packages/api/src/server/flow-strike-heatmap.ts`, `packages/api/src/server/flow.ts`)
+### 3. oRPC Contract & Handler (`packages/api/src/contracts/flow.ts`, `packages/api/src/server/flow/flow-strike-heatmap.ts`, `packages/api/src/server/flow.ts`)
 
 - Procedure: `flow.strikeHeatmap` → `GET /flow/strike-heatmap`, auth `requireOperator` (operator session or read-only agent viewer; not on agent API key read list).
 - Input (`FlowStrikeHeatmapInputSchema`, `.strict()`):
@@ -130,7 +130,7 @@ Pure function `foldStrikeHeatmap(input)`:
   - Otherwise computes `range = optionsSessionRange(session)` and runs `readOptionPrintStrikeBuckets`, `readOptionPrintSlotPrices`, `optionGaps`, and `latestSamples(symbol, ["options"])` in `Promise.all`.
 - **Performance & payload budget:** Indexed scan over one session of `flow_option_prints`; at `15m` default, typical response is `<= 27` slots, `<= 20` strikes, `<= 300` sparse cells (~35–60 KB JSON); worst-case `5m` full session is bounded at `<= 81` slots, `<= 20` strikes, `<= 1620` cells.
 
-### 4. Portal UI (`apps/web/src/features/flow/strike-heatmap-view-model.ts`, `apps/web/src/components/portal/flow-strike-heatmap-panel.tsx`, `apps/web/src/components/portal/flow-workspace.tsx`)
+### 4. Portal UI (`apps/web/src/features/flow/strike-heatmap-view-model.ts`, `apps/web/src/components/portal/flow/flow-strike-heatmap-panel.tsx`, `apps/web/src/components/portal/flow/flow-workspace.tsx`)
 
 - **Placement:** Below `FlowPutCallRatioPanel` on `/flow`, rendered only when `symbol` is `SPY` or `ES`.
 - **Independent lifecycle in `FlowWorkspace`:**
@@ -153,10 +153,10 @@ Pure function `foldStrikeHeatmap(input)`:
 - `docs/vertex-rebuild/designs/vertex-viz-flow-strike-time-heatmap/{design.md,goldfish_review_report.md,before-after-mock.svg,data-flow.svg,2026-11-23_DRIFT_REPORT.md}`
 - `packages/db/src/server/flow.ts`, `packages/db/src/server/flow.test.ts`, `packages/db/src/server/index.ts`
 - `tests/integration/database/flow-strike-heatmap.test.ts`
-- `packages/api/src/contracts/flow.ts`, `packages/api/src/flow-strike-heatmap-rules.ts`, `packages/api/src/flow-strike-heatmap-rules.test.ts`, `packages/api/src/flow-strike-heatmap.contract.test.ts`
-- `packages/api/src/server/flow-strike-heatmap.ts`, `packages/api/src/server/flow-strike-heatmap.test.ts`, `packages/api/src/server/flow.ts`, `packages/api/src/server/flow.test.ts`, `packages/api/src/server/flow-collect.test.ts`, `packages/api/src/index.ts`, `packages/api/src/agent-viewer.test.ts`, `packages/api/openapi.json`
+- `packages/api/src/contracts/flow.ts`, `packages/api/src/flow/flow-strike-heatmap-rules.ts`, `packages/api/src/flow/flow-strike-heatmap-rules.test.ts`, `packages/api/src/flow/flow-strike-heatmap.contract.test.ts`
+- `packages/api/src/server/flow/flow-strike-heatmap.ts`, `packages/api/src/server/flow/flow-strike-heatmap.test.ts`, `packages/api/src/server/flow.ts`, `packages/api/src/server/flow.test.ts`, `packages/api/src/server/flow/flow-collect.test.ts`, `packages/api/src/index.ts`, `packages/api/src/agent-viewer.test.ts`, `packages/api/openapi.json`
 - `apps/web/src/features/flow/strike-heatmap-view-model.ts`, `apps/web/src/features/flow/strike-heatmap-view-model.test.ts`
-- `apps/web/src/components/portal/flow-strike-heatmap-panel.tsx`, `apps/web/src/components/portal/flow-strike-heatmap-panel.test.tsx`, `apps/web/src/components/portal/flow-workspace.tsx`, `apps/web/src/components/portal/flow-workspace.test.tsx`
+- `apps/web/src/components/portal/flow/flow-strike-heatmap-panel.tsx`, `apps/web/src/components/portal/flow/flow-strike-heatmap-panel.test.tsx`, `apps/web/src/components/portal/flow/flow-workspace.tsx`, `apps/web/src/components/portal/flow/flow-workspace.test.tsx`
 - `apps/web/src/lab/fixtures/flow.ts`, `apps/web/src/lab/fixtures/fixtures.test.ts`, `apps/web/src/lab/entries/research.tsx`, `apps/web/src/lab/entries/research.test.tsx`
 - `docs/vertex-rebuild/flow-pipeline.md`, `docs/debugging.md`, `CHANGELOG.md`
 

@@ -8,11 +8,11 @@ Updated: 2026-11-05. Research only. A pick list is a dated snapshot of an extern
 | --- | --- |
 | oRPC contract `pickLists.import`, `.list`, `.proposal`, `.screen`, `.syncBucket` | `packages/api/src/contracts/pick-lists.ts` |
 | Procedures | `packages/api/src/server/pick-lists.ts` |
-| Pure screen math (gates, sector ETF map, quadrants) | `packages/api/src/pick-list-screen.ts` |
-| Pure buy-proposal math (tier, size, call debit spread estimate) | `packages/api/src/pick-list-proposal.ts` |
-| Data-source port, registry and adapters | `packages/api/src/pick-list-sources.ts` |
+| Pure screen math (gates, sector ETF map, quadrants) | `packages/api/src/pick-lists/pick-list-screen.ts` |
+| Pure buy-proposal math (tier, size, call debit spread estimate) | `packages/api/src/pick-lists/pick-list-proposal.ts` |
+| Data-source port, registry and adapters | `packages/api/src/pick-lists/pick-list-sources.ts` |
 | Tables `pick_lists`, `pick_list_snapshots`, `pick_list_members` and repository | `packages/db/src/schema/index.ts`, `packages/db/src/server/pick-list-repository.ts`, migration `0048_pick_lists`, rollback in `packages/db/rollback/` |
-| Portal page `/pick-lists` | `apps/web/src/app/(portal)/pick-lists/page.tsx`, `apps/web/src/components/portal/pick-lists-workspace.tsx`, `apps/web/src/components/portal/pick-list-proposal-panel.tsx` |
+| Portal page `/pick-lists` | `apps/web/src/app/(portal)/pick-lists/page.tsx`, `apps/web/src/components/portal/pick-lists/pick-lists-workspace.tsx`, `apps/web/src/components/portal/pick-lists/pick-list-proposal-panel.tsx` |
 | Importer | `scripts/pick-lists/import.ts`, `scripts/vertex-pick-lists.ts`, `bun run vertex:pick-lists` |
 
 ## Provenance

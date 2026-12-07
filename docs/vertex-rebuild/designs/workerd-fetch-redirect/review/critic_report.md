@@ -86,7 +86,7 @@
 - **Severity:** Low
 - **Lines:** 50, 59
 - **Problem:**
-  - The guard scans only `.ts` and `.tsx` under `packages/` and `apps/`. It skips `.mjs`/`.js` files (for example `infra/quantvps/run-preview.mjs`) and `scripts/`.
+  - The guard scans only `.ts` and `.tsx` under `packages/` and `apps/`. It skips `.mjs`/`.js` files (for example `infra/quant-vps/web/run-preview.mjs`) and `scripts/`.
   - It does not catch a value passed through a variable or object spread (row 4 admits the variable case).
   - It matches comment lines too. A comment written as `redirect: "error"` in an adapter would fail CI. The current code works only because its comments avoid the colon.
   - It will also reject `"error"` in non-test browser code under `apps/`, where the value is valid (line 39).
@@ -109,14 +109,14 @@
 - **Lines:** 5, 11, 22
 - **Problem:**
   - Line 5 dates the fix with "2026-11-15", which is the date of the owner rule. The failure itself happened 2026-11-28 01:17 UTC (2026-11-27 local, as the guard's own comment says).
-  - Line 11 names `run-preview.mjs` without its path, `infra/quantvps/run-preview.mjs`.
+  - Line 11 names `run-preview.mjs` without its path, `infra/quant-vps/web/run-preview.mjs`.
 - **Fix:** Write "owner rule of 2026-11-15; fault found 2026-11-28 01:26 UTC", and give the full path.
 
 ##### F10: Outside the FeatureRange: rollback steps would hit the version guard
 
 - **Severity:** Low (noted for the DetailedRange reviewer)
 - **Line:** 84
-- **Problem:** "Deploy the previous build with `restart-when-idle.sh`" deploys a strict ancestor commit. The version guard then stops with exit 9 unless `--allow-older "<reason>"` (and `--backup <TS>`) is passed (`infra/quantvps/README.md:95`). Also, a rollback brings back the broken Nasdaq, PostHog, email and ntfy behavior.
+- **Problem:** "Deploy the previous build with `restart-when-idle.sh`" deploys a strict ancestor commit. The version guard then stops with exit 9 unless `--allow-older "<reason>"` (and `--backup <TS>`) is passed (`infra/quant-vps/web/README.md:95`). Also, a rollback brings back the broken Nasdaq, PostHog, email and ntfy behavior.
 - **Fix:** Give the exact command: either deploy the revert commit with `--deploy <sha>`, or use `--allow-older "<reason>" --backup <TS>`. State that a rollback brings the original fault back.
 
 #### Checks that held up

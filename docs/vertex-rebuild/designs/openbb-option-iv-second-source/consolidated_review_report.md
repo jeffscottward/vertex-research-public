@@ -57,7 +57,7 @@ equal gamma (style-impl M4).
 Sources: readiness B1.
 Fact: the Markets page runs on QuantVPS `vertex-web`; the plan only installs the rig fetcher.
 Resolution (PROPOSE FIX): deploy section rewritten to the predecessor's order: merge → build the
-merged SHA on the rig and deploy `vertex-web` per `infra/quantvps/README.md`
+merged SHA on the rig and deploy `vertex-web` per `infra/quant-vps/web/README.md`
 (`stage-runtime.sh` + `restart-when-idle.sh`, outside market hours) → rig install
 `infra/openbb/rig/install.sh <sha>` → live checks. Revert covers both sides. No migration in this
 change.

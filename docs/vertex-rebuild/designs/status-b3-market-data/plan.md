@@ -69,22 +69,22 @@ Non-goals:
 
 | Enum | Old value | New values | Meaning | Stored `unknown` maps to |
 | --- | --- | --- | --- | --- |
-| `FLOW_OPTION_SIDES` | `unknown` | `not_classified` | The feed's side code for the print is missing or not in the `SIDES` map of `packages/api/src/flow-options.ts`. | `not_classified` |
+| `FLOW_OPTION_SIDES` | `unknown` | `not_classified` | The feed's side code for the print is missing or not in the `SIDES` map of `packages/api/src/flow/flow-options.ts`. | `not_classified` |
 | `FLOW_VOTES` | `unknown` | `no_data`, `context` | `no_data`: the factor has no input that it can use; its `value` text names the cause. `context`: the factor gives background and has no vote (the GEX factor). | not stored |
 | `GEX_REGIMES` | `unknown` | `no_data`, `zero` | `no_data`: no GEX estimate. `zero`: net GEX is exactly 0, so it has no sign. Both come from the live options analytics, not from a stored row. | not stored (guard: `no_data`) |
 | `GEX_FLOW_BIASES` | `unknown` | `no_signed_flow`, `not_received` | `no_signed_flow`: the flow window has no signed premium. `not_received`: the flow request failed. | not stored |
 | `IV_TERM_REGIMES` | `unknown` | `no_term_data` | Fewer than two expiries with IV. The factor's `detail` says which is missing: the front expiry, the back expiry, or both. | `no_term_data` |
 
-The type `TradeSide` (`packages/api/src/flow-trade-signing.ts`) keeps its value `unknown`: the web already shows it as `Unsigned (no usable quote or earlier price)`, and a rename would change a response key (`counts.unknown`) with no change for the user. Row B17 is kept with this reason.
+The type `TradeSide` (`packages/api/src/flow/flow-trade-signing.ts`) keeps its value `unknown`: the web already shows it as `Unsigned (no usable quote or earlier price)`, and a rename would change a response key (`counts.unknown`) with no change for the user. Row B17 is kept with this reason.
 
 One value replaces `unknown` for the option side and for the IV term regime, because the stored word is one word (rule 9) and the label is definite. The vote `no_data` is one value for three causes (source not collected, sample empty, source failed): the vote is a direction, and the cause is a property of the source. The snapshot already returns each source's sample status (`ok`, `empty`, `unavailable`, `skipped`) and collection time as fields, so a program reads the cause there; the factor's `value` text names it for the user.
 
 Code that reads these enums:
 
-- `packages/api/src/server/flow-control.ts` reads `print.side` through `SIDE_SIGN[print.side] ?? 0`. The old and the new value both give 0. A test asserts this.
-- `packages/api/src/server/flow-snapshot.ts` counts a factor as known when its vote is not `unknown`. After the change a factor is known when its vote is `bullish`, `bearish` or `neutral`. The GEX factor is outside this count today and stays outside.
+- `packages/api/src/server/flow/flow-control.ts` reads `print.side` through `SIDE_SIGN[print.side] ?? 0`. The old and the new value both give 0. A test asserts this.
+- `packages/api/src/server/flow/flow-snapshot.ts` counts a factor as known when its vote is not `unknown`. After the change a factor is known when its vote is `bullish`, `bearish` or `neutral`. The GEX factor is outside this count today and stays outside.
 - `packages/api/src/server/mcp.ts` returns these enums in two read-only tools for the assistant (`options_gex_context`, `flow_snapshot`). Their outputs take the new values. A consumer outside this repository that matches the string `unknown` is not known to exist; if one exists, it must be updated by its owner.
-- `packages/api/src/server/flow-collect.ts` does not store a GEX row whose regime is not `positive` or `negative`; the condition is rewritten for the new values and keeps its result. `packages/api/src/server/gex-context.ts` computes the regime, bias and IV regime and writes the factor texts; it is the main file of the change.
+- `packages/api/src/server/flow/flow-collect.ts` does not store a GEX row whose regime is not `positive` or `negative`; the condition is rewritten for the new values and keeps its result. `packages/api/src/server/gex-context.ts` computes the regime, bias and IV regime and writes the factor texts; it is the main file of the change.
 - The descriptions of the two assistant tools are checked for an old value in the same pull request. The pull request text lists the changed enum values, so the owner of an outside client that holds an agent API key can update it.
 
 ### Area C: feed sections
@@ -185,7 +185,7 @@ Base branch of each pull request: `vertex/rebuild-darkfactory-20260921`.
 ### Deploy and live check
 
 1. After the five merges: `gh workflow run ci.yml --ref vertex/rebuild-darkfactory-20260921` (in the public repository), then confirm that the run's `head_sha` is the deploy commit and that the run is green.
-2. Deploy the web app on the Quant VPS as `infra/quantvps/README.md` says, with `infra/quantvps/restart-when-idle.sh`, after 16:00 ET or before 08:30 ET. The script restarts only `vertex-web`, checks health and rolls back a failed build. No trading unit is restarted.
+2. Deploy the web app on the Quant VPS as `infra/quant-vps/web/README.md` says, with `infra/quant-vps/web/restart-when-idle.sh`, after 16:00 ET or before 08:30 ET. The script restarts only `vertex-web`, checks health and rolls back a failed build. No trading unit is restarted.
 3. Update the rig collector from the merged commit as `infra/rig/engine-status/README.md` says. Read the next document through the API (`marketContext.get` in the live check) and confirm that it has `sections`.
 4. Rollback: revert the pull request of the area and deploy again with the same script. No data step is needed (rule 9; `sections` is optional).
 5. Live check in headless Chrome on the rig with the agent viewer account (`~/.config/vertex/agent-viewer.env`), dark mode:

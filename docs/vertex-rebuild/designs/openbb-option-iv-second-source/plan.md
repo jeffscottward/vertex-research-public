@@ -68,7 +68,7 @@ Checked again on 2026-11-21 from the rig:
   (`apps/web` + `packages/api`). `optionsChain` is its read-only options-chain API
   (`packages/api/src/contracts/options-chain.ts`), merged from Quant Data (the paid options-data
   vendor, first source), IBKR live quotes, and Yahoo. Its greeks are computed by
-  `packages/api/src/options-chain-greeks.ts` (Black-Scholes-Merton).
+  `packages/api/src/options/options-chain-greeks.ts` (Black-Scholes-Merton).
 - **Yahoo IV column**: the `impliedVolatility` field Yahoo sends per contract. It is Yahoo's own
   model output; the call and the put at one strike can carry different values.
 - **BSM greeks**: delta and gamma computed from the Black-Scholes-Merton formula with a continuous
@@ -213,7 +213,7 @@ exposure. IBKR gateway load: none. Quant Data quota: none.
   q = Yahoo's `trailingAnnualDividendYield` (0 when absent; present in the measured payload for
   SPY 0.0079, QQQ 0.0027, IWM 0.0076), rate fixed 0.04 — the same formula and rate as
   `optionsChain` (`OPTIONS_CHAIN_RISK_FREE_RATE = 0.04`,
-  `packages/api/src/options-chain-merge.ts`). T differs: this job uses whole days (dte/365) from
+  `packages/api/src/options/options-chain-merge.ts`). T differs: this job uses whole days (dte/365) from
   the session date, a stated approximation of the portal's fractional years to the 16:00 New York
   expiry close (`yearsToExpiry`, ACT/365). Python uses exact `math.erf`; the TS reference uses the
   Abramowitz–Stegun erf approximation (error < 1.5e-7), so cross-language parity is tested at
@@ -319,7 +319,7 @@ cboe-option-iv run:
   the function, like `_cboe_chain` does for OpenBB) and the payload → `Contract` conversion. Pure
   math lives in `options_math.py` (new `bsm_delta_gamma`, new `RISK_FREE_RATE = 0.04` next to the
   other model conventions, with a comment cross-referencing `OPTIONS_CHAIN_RISK_FREE_RATE` in
-  `packages/api/src/options-chain-merge.ts`).
+  `packages/api/src/options/options-chain-merge.ts`).
 - **Fetch sequence and payload** (pinned): `fetch_symbol(symbol)` calls `yf.Ticker(symbol)`;
   `first = t.option_chain()` (no date — one request; fills `t._expirations`); then
   `t.option_chain(e)` for each remaining ISO expiration in `sorted(t._expirations)`, 0.1 s apart.
@@ -605,10 +605,10 @@ cboe-option-iv run:
 ## Deploy order and revert
 
 1. Merge through `scripts/merge-pr` (CI green on the reviewed head).
-2. Deploy the web app on the QuantVPS per `infra/quantvps/README.md`: build the merged SHA in a
+2. Deploy the web app on the QuantVPS per `infra/quant-vps/web/README.md`: build the merged SHA in a
    rig worktree (`pnpm install --frozen-lockfile && bun run build`, record
    `apps/web/dist/DEPLOYED_SHA`), copy `dist/` and `.wrangler/deploy/config.json`, run
-   `infra/quantvps/stage-runtime.sh`, then `infra/quantvps/restart-when-idle.sh` (waits for idle,
+   `infra/quant-vps/web/stage-runtime.sh`, then `infra/quant-vps/web/restart-when-idle.sh` (waits for idle,
    restarts only `vertex-web`, checks health, rolls back a failed build). Operator rule: no
    deploy during market hours (after 16:00 ET or before 08:30 ET). No migration in this change;
    the old fetcher works with the new server, so this order is safe.

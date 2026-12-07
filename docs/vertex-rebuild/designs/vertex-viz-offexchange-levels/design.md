@@ -41,7 +41,7 @@ Figure 1 is a mock. It shows layout, range selector (`1d` / `5d` / `14d`), SPY p
    - `14d`: up to 10 recent trading sessions within 14 calendar days (matching `flow_events` 14-day retention), `15`-minute bars (up to 260 bars).
    - Price lines break across session boundaries and unsampled gaps (`> max(2 * bucketMinutes, 12) min`), rendering isolated single-bar points as markers instead of invisible single-point polylines, never fabricating price continuity over missing samples.
 4. **Pure rules in `packages/api`, pure view-model in `apps/web`.**
-   - `packages/api/src/flow-off-exchange-levels-rules.ts` owns bar bucketing, `$0.25` level clustering, VWAP calculation, ranking, spot distance, and FINRA weekly folding.
+   - `packages/api/src/flow/flow-off-exchange-levels-rules.ts` owns bar bucketing, `$0.25` level clustering, VWAP calculation, ranking, spot distance, and FINRA weekly folding.
    - `apps/web/src/features/flow/off-exchange-levels-view-model.ts` owns SVG geometry, formatters, keyboard selection, and ARIA copy.
 5. **Accessible, dual-theme, responsive UI (375–1440 px).**
    - Semantic CSS variables (`var(--color-success)`, `var(--color-destructive)`, `var(--color-warning)`, `var(--color-info)`, `var(--color-primary)`) support both light and dark modes.

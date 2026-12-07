@@ -233,7 +233,7 @@ Modify:
 
 ## 6. Deploy, Live Checks, and Rollback
 
-Because PR 7 modifies no web or API runtime code (`apps/web`, `packages/api` unchanged), **redeploying `vertex-web` is not required**; applying migration `0096` and importing `studies.jsonl` into QuantVPS Postgres immediately updates `/library` and MCP `strategies_list`/`strategies_get`. (If a `vertex-web` restart is ever performed later, it must use `infra/quantvps/stage-build.sh`, `stage-runtime.sh`, and `restart-when-idle.sh --deploy <sha>` after exact-SHA CI.)
+Because PR 7 modifies no web or API runtime code (`apps/web`, `packages/api` unchanged), **redeploying `vertex-web` is not required**; applying migration `0096` and importing `studies.jsonl` into QuantVPS Postgres immediately updates `/library` and MCP `strategies_list`/`strategies_get`. (If a `vertex-web` restart is ever performed later, it must use `infra/quant-vps/web/stage-build.sh`, `stage-runtime.sh`, and `restart-when-idle.sh --deploy <sha>` after exact-SHA CI.)
 
 1. **Market-hours gate (owner rule 2026-11-16):** Run production DB changes only after 16:00 ET or before 08:30 ET on a trading day.
 2. **Apply migration `0096` on QuantVPS Postgres:** run `0096_strategy_catalog_smart_money_backtests.sql` inside one transaction via `psql -v ON_ERROR_STOP=1 --single-transaction`.

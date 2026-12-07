@@ -1,7 +1,7 @@
 # Goldfish Fresh-Context Review: `docs/vertex-rebuild/designs/vertex-viz-live-dom/design.md`
 
 **Reviewed artifacts:** `design.md`, `before-after-mock.svg`, `data-flow.svg`  
-**Verified against codebase:** `infra/quant-vps/history/vertex_history.py`, `packages/api/src/contracts/flow.ts`, `packages/api/src/server/{flow,market-data,handler,agent-viewer,operator-access,assistant}.ts`, `packages/api/src/{market-data.test.ts,flow-trade-signing.ts,flow-liquidity-heatmap-rules.ts,status-language.test.ts,openapi.ts,index.ts}`, `packages/db/src/{schema/flow.ts,server/flow.ts,server/request-scope.ts}`, `apps/web/src/server/request-scope.ts`, `apps/web/src/app/api/orpc/[...rest]/route.ts`, `apps/web/src/components/portal/flow-workspace.tsx`, `apps/web/wrangler.jsonc`, `scripts/lib/status-language.ts`, `scripts/ci/public-names.ts`, `AGENTS.md`.
+**Verified against codebase:** `infra/quant-vps/history/vertex_history.py`, `packages/api/src/contracts/flow.ts`, `packages/api/src/server/{flow,market-data,handler,agent-viewer,operator-access,assistant}.ts`, `packages/api/src/{market-data.test.ts,flow-trade-signing.ts,flow-liquidity-heatmap-rules.ts,status-language.test.ts,openapi.ts,index.ts}`, `packages/db/src/{schema/flow.ts,server/flow.ts,server/request-scope.ts}`, `apps/web/src/server/request-scope.ts`, `apps/web/src/app/api/orpc/[...rest]/route.ts`, `apps/web/src/components/portal/flow/flow-workspace.tsx`, `apps/web/wrangler.jsonc`, `scripts/lib/status-language.ts`, `scripts/ci/public-names.ts`, `AGENTS.md`.
 
 **Overall readiness:** **Not implementation-ready as written** — strong overall direction (reuses existing IBKR L2 + tape streams, zero new DB tables, bounded SSE lease), but contains **1 CRITICAL**, **8 HIGH**, **5 MEDIUM**, and **3 LOW** findings that must be resolved in `design.md` and the SVGs before implementation.
 
@@ -168,7 +168,7 @@
 #### F12 · MEDIUM · PROPOSE FIX — Alignment with `FlowGateway`, `packages/api/src/index.ts`, `FLOW_API_ERRORS`, and `/flow` workspace
 
 - **Evidence:**
-  - `apps/web/src/components/portal/flow-workspace.tsx:123-139`: adding `liveDom` and `liveDomStream` to `FlowGateway` requires updating test doubles in `flow-workspace.test.tsx` and `lab/entries/research.tsx`, AND `liveDomStream` must accept `(input: LiveDomStreamRequest, options?: { signal?: AbortSignal }) => Promise<AsyncIterable<FlowLiveDomStreamEvent>>` (matching `apps/web/src/components/portal/assistant-client.ts:15-26`).
+  - `apps/web/src/components/portal/flow/flow-workspace.tsx:123-139`: adding `liveDom` and `liveDomStream` to `FlowGateway` requires updating test doubles in `flow-workspace.test.tsx` and `lab/entries/research.tsx`, AND `liveDomStream` must accept `(input: LiveDomStreamRequest, options?: { signal?: AbortSignal }) => Promise<AsyncIterable<FlowLiveDomStreamEvent>>` (matching `apps/web/src/components/portal/assistant-client.ts:15-26`).
   - `packages/api/src/index.ts:176-181` re-exports every sibling `flow-*-rules.ts` module so `apps/web/src/lab/fixtures/flow.ts` can build valid fixtures via `@darkfactory/api`. `design.md` omits `export * from "./flow-live-dom-rules.ts"`.
   - `packages/api/src/contracts/flow.ts` defines `FLOW_API_ERRORS` (`BAD_REQUEST`, `FORBIDDEN`, `STORAGE_ERROR`, `UNAUTHORIZED`); `design.md` does not state that both new procedures reuse `flow = oc.errors(FLOW_API_ERRORS)`.
   - `flow-workspace.tsx:1058-1060` footer copy says *"ES and NQ depth is recorded (streamed at 5 s when active, 1 min sampled fallback)"*, which will slightly contradict the Live DOM panel unless clarified.

@@ -40,7 +40,7 @@
 ### Z6 (Medium) — Missing Cloudflare Workers materialization/retention topology and baseline schema drift
 
 - **References:** `design.md` §5.2–5.4; `data-flow.svg`; repo migrations `0000`–`0094`.
-- **Finding:** Heavy engines (600-stock P&F BPI, 100×100 pairwise correlation, 33-year replay) lack ingest-time materialization vs Worker-request boundaries; storage retention and `infra/openbb/rig` vs `infra/quantvps` cron ownership are missing; doc cites `0000`–`0022` instead of `0000`–`0094` and non-existent table names (`openbb_daily_series`, `breadth_90_days`).
+- **Finding:** Heavy engines (600-stock P&F BPI, 100×100 pairwise correlation, 33-year replay) lack ingest-time materialization vs Worker-request boundaries; storage retention and `infra/openbb/rig` vs `infra/quant-vps/web` cron ownership are missing; doc cites `0000`–`0022` instead of `0000`–`0094` and non-existent table names (`openbb_daily_series`, `breadth_90_days`).
 - **PROPOSE FIX:** Add §5.7 Compute Materialization, Retention & Scheduler Topology and correct all migration and table references to match the live schema.
 
 ### Z7 (Low) — Horizontal 3-PR waves create oversized PRs under 100% coverage

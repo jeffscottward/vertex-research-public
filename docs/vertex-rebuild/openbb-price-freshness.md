@@ -23,7 +23,7 @@ Lag thresholds and hysteresis:
 
 ## Incident State Machine and Table (`price_freshness_state`)
 
-Durable state lives in Postgres table `price_freshness_state` (schema `packages/db/src/schema/openbb-freshness.ts`, repository `packages/db/src/server/price-freshness.ts`, migration `0092_price_freshness_state.sql`):
+Durable state lives in Postgres table `price_freshness_state` (schema `packages/db/src/schema/openbb-freshness.ts`, repository `packages/db/src/server/price-alerts/price-freshness.ts`, migration `0092_price_freshness_state.sql`):
 
 - One row per named monitor (`monitor = 'price-freshness'`).
 - Every write acquires `pg_advisory_xact_lock(hashtextextended('price_freshness_state:' || monitor, 0))` for a short transaction only; outbound HTTP calls never run inside a database transaction.

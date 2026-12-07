@@ -21,7 +21,7 @@ side with the options side (section "Control document").
 | Deep trades (ES, NQ) | the streamed tape of the ticks row | `flow_large_trades` (single prints at or above the deep-trade limit: second, sequence, side, size, price, limit, signing method, capture mode) | with each tape read |
 | Tape speed counts (ES, NQ) | the streamed tape of the ticks row | `flow_tape_seconds` (per minute: the prints and the contracts of each of its 60 seconds, and which seconds were covered) | with each tape read |
 
-Instrument registry (`FLOW_INSTRUMENTS` in `packages/api/src/flow-features.ts`):
+Instrument registry (`FLOW_INSTRUMENTS` in `packages/api/src/flow/flow-features.ts`):
 
 | Symbol | Kind | Group | Options ticker | Sources |
 | --- | --- | --- | --- | --- |
@@ -44,31 +44,31 @@ sampling.
 Code:
 
 - Contract: `packages/api/src/contracts/flow.ts` (`flow.collect`, `flow.snapshot`, `flow.control`, `flow.events`, `flow-snapshot.v1`, `flow-events.v1`).
-- Pure features: `packages/api/src/flow-features.ts` (minutes, events, book pressure, shared `findStacks` and `absorptionOf` rules),
-  `packages/api/src/flow-options.ts` (QuantData rows to prints and events),
-  `packages/api/src/flow-trade-signing.ts` (quote rule, then tick rule; shared with `/charts`).
-- Collector: `packages/api/src/server/flow-collect.ts`; snapshot assembly and confluence:
-  `packages/api/src/server/flow-snapshot.ts`; procedures: `packages/api/src/server/flow.ts`.
+- Pure features: `packages/api/src/flow/flow-features.ts` (minutes, events, book pressure, shared `findStacks` and `absorptionOf` rules),
+  `packages/api/src/flow/flow-options.ts` (QuantData rows to prints and events),
+  `packages/api/src/flow/flow-trade-signing.ts` (quote rule, then tick rule; shared with `/charts`).
+- Collector: `packages/api/src/server/flow/flow-collect.ts`; snapshot assembly and confluence:
+  `packages/api/src/server/flow/flow-snapshot.ts`; procedures: `packages/api/src/server/flow.ts`.
 - Storage: `packages/db/src/schema/flow.ts`, `packages/db/src/server/flow.ts` (`readEvents` reads stored `flow_events` by symbol, range, kind and limit), migration
   `0052_flow_pipeline` (rollback `packages/db/rollback/0052_flow_pipeline.down.sql`).
 - Streamed tape: service `infra/quant-vps/history/vertex_history.py` (endpoint `/tape`), client
   `fetchMarketTape` in `packages/api/src/server/market-data.ts`, migration
   `packages/db/migrations/0083_flow_capture_streamed.sql`.
-- Tape speed (section "Tape speed (ES, NQ)"): counting `packages/api/src/flow-tape-seconds.ts`
-  (pure), burst rule `packages/api/src/flow-tape-speed-rules.ts` (pure), document assembly
-  `packages/api/src/server/flow-tape-speed.ts`, procedure `flow.tapeSpeed`
+- Tape speed (section "Tape speed (ES, NQ)"): counting `packages/api/src/flow/flow-tape-seconds.ts`
+  (pure), burst rule `packages/api/src/flow/flow-tape-speed-rules.ts` (pure), document assembly
+  `packages/api/src/server/flow/flow-tape-speed.ts`, procedure `flow.tapeSpeed`
   (`flow-tape-speed.v1`), table `flow_tape_seconds`, migration
   `packages/db/migrations/0091_flow_tape_seconds.sql` (rollback file
   `packages/db/rollback/0091_flow_tape_seconds.down.sql`).
 - Scheduler: `scripts/flow/tick.ts` (`bun run vertex:flow:tick [--dry-run]`) and the QuantVPS timer in
   `infra/flow/quant-vps/`.
-- Tape speed panel: `apps/web/src/components/portal/flow-tape-speed-panel.tsx`, view-model
+- Tape speed panel: `apps/web/src/components/portal/flow/flow-tape-speed-panel.tsx`, view-model
   `apps/web/src/features/flow/tape-speed-view-model.ts`.
 - Hedging pressure (section "Hedging pressure (SPY, ES)"): rules
-  `packages/api/src/flow-hedging-pressure-rules.ts` (pure), response assembly
-  `packages/api/src/server/flow-hedging-pressure.ts`, procedure `flow.hedgingPressure`
+  `packages/api/src/flow/flow-hedging-pressure-rules.ts` (pure), response assembly
+  `packages/api/src/server/flow/flow-hedging-pressure.ts`, procedure `flow.hedgingPressure`
   (`flow-hedging-pressure.v1`), read `readHedgingPrints` of `flow_option_prints`; panel
-  `apps/web/src/components/portal/flow-hedging-pressure-panel.tsx`, view-model
+  `apps/web/src/components/portal/flow/flow-hedging-pressure-panel.tsx`, view-model
   `apps/web/src/features/flow/hedging-pressure-view-model.ts`.
 - Pages: `apps/web/src/app/(portal)/flow/` and `apps/web/src/app/(portal)/charts/` (price chart overlays stored `stacked_imbalance` and `absorption` marks from `flow.events` with an Order-flow marks toggle; the Footprint tab highlights diagonal stacked-imbalance cells and bucket absorption using `findStacks` and `absorptionOf` and correlates matching stored `flow_events`). Agent: MCP tool `flow_snapshot` (read-only), and
   `flow.snapshot`, `flow.control` and `flow.events` are readable with an agent read key.
@@ -104,7 +104,7 @@ share that budget, and `/charts` keeps priority, except for a starved symbol (be
   can fill the window to 6 of 6, so a new bar request may be paced (or get a cached copy) for up to
   about 70 s. A failed starved fetch counts as an attempt: the symbol yields again for 410 s. A
   back-off still stops every tick fetch. The operator seed (`seed: true`) always keeps the limit of 2.
-- The turn guard test of `packages/api/src/server/flow-collect.test.ts` asserts that one turn every
+- The turn guard test of `packages/api/src/server/flow/flow-collect.test.ts` asserts that one turn every
   360 s is below the starved limit of 410 s (`FLOW_TICKS_STARVED_SECONDS`).
 - A tick answer marked `cache.stale` (the previous payload, served because a request was paced out)
   is recorded as `unavailable` and not stored, so `/flow` never shows old ticks as a fresh sample.
@@ -252,7 +252,7 @@ checks of the session (`deepTrades.audit`).
   `flow_option_prints_check` so both flags are `NULL` together and only when `open_interest = 0`.
   `parseOptionPrints` stores `NULL` ("not reported") for both flags when `openInterest === 0`,
   while rows stored before migration keep QuantData's raw booleans until the 14-day retention prune
-  removes them. `oiFlags` and `oiFlagsKnown` (`packages/api/src/flow-options.ts`) read both legacy
+  removes them. `oiFlags` and `oiFlagsKnown` (`packages/api/src/flow/flow-options.ts`) read both legacy
   OI-0 rows and stored `NULL` rows as `{ opening: null, volumeOverOi: null }`. Print views and
   bubbles return `null` flags, `FlowOptionsSummary.oiFlagsNotReported` counts them, `volumeOverOi`
   and `openingPremiumShare` exclude them, `/flow` discloses the gap on the `Vol > OI` and `Opening
@@ -267,7 +267,7 @@ checks of the session (`deepTrades.audit`).
 
 - **One pass, one write.** `buildMinuteFeatures` finds the events and the prints at or above the
   deep-trade limit (`deepPrints`) in the same pass; `deepTradesOf`
-  (`packages/api/src/flow-deep-trades.ts`) turns them into rows, and the collector stores the
+  (`packages/api/src/flow/flow-deep-trades.ts`) turns them into rows, and the collector stores the
   events and the rows of a tape read in one transaction (`insertTickSample`).
 - **Capture modes.** `sampled` and `streamed` (`FLOW_CAPTURE_MODES`). Migration
   `0083_flow_capture_streamed` widens the check constraint on `flow_large_trades.capture` to accept
@@ -665,8 +665,8 @@ Rules (`STRIKE_HEATMAP_RULES`, version `strike-heatmap.v1`):
 - **Session range.** Regular options hours (09:30 to 16:15 New York, end-exclusive) of the newest
   stored print's session date (`flowSessionDate`).
 - **Signed net premium.** `readOptionPrintStrikeBuckets` groups rows in Postgres by
-  `(strike, slotIndex, right, side)`. `packages/api/src/flow-strike-heatmap-rules.ts` classifies
-  direction using `OPTION_SIDE_SIGN` from `packages/api/src/flow-options.ts`: bullish is call at
+  `(strike, slotIndex, right, side)`. `packages/api/src/flow/flow-strike-heatmap-rules.ts` classifies
+  direction using `OPTION_SIDE_SIGN` from `packages/api/src/flow/flow-options.ts`: bullish is call at
   ask/above ask or put at bid/below bid (`+1`), bearish is put at ask/above ask or call at
   bid/below bid (`-1`), and mid/unknown fills are unsigned (`0`, counted in `unsignedPrints` and
   included in `grossPremium`).
@@ -765,7 +765,7 @@ Rules (`OFF_EXCHANGE_LEVELS_RULES`, version `flow-off-exchange-levels-rules.v1`)
   regular US equity hours (`09:30`–`16:00` New York, end-exclusive). Each bar aggregates OHLC,
   volume-weighted VWAP, total volume, `off_exchange_volume`, `off_exchange_share`, and
   `coveredSeconds` / `possibleSeconds`.
-- **Clustering and ranking.** `packages/api/src/flow-off-exchange-levels-rules.ts` assigns each
+- **Clustering and ranking.** `packages/api/src/flow/flow-off-exchange-levels-rules.ts` assigns each
   valid print to band `floor(price / 0.25) * 0.25`, computes VWAP level price, share/notional
   totals, buy/sell/neutral split, dominant direction (`bullish`, `bearish`, or `neutral`), and
   distance from latest stored close (`distanceFromSpot`, `distancePct`), then ranks levels by
@@ -825,7 +825,7 @@ trade, the session totals of the trades with premium >= $100,000 each (filter pr
 leg as its own trade, as in QuantData's own tool). The source has no symbol of its own: its attempts
 are recorded under SPY in `flow_samples`, so `flow.collect` with `symbols` that leave out SPY skips it.
 
-Each run makes at most one request (`packages/api/src/server/flow-market-premium-collect.ts`):
+Each run makes at most one request (`packages/api/src/server/flow/flow-market-premium-collect.ts`):
 
 1. **Live capture.** While options trade (09:30-16:15 New York, 13:15 on an early close, on an
    NYSE trading day; `isMarketPremiumSessionOpen`), today's session is captured when its ledger row is missing or its
@@ -883,8 +883,8 @@ snapshot; the freshness list is folded behind "Show sources" while every source 
 `flow.control` (`GET /flow/control`, input `group`: `sp500` or `nasdaq100`) returns
 `flow-control.v1`: who is in control of one index group on the options side and the futures side,
 the agreement of the two sides, the net drift series of the primary and the check ticker, a
-cross-check, the study status and the freshness of the net drift and of the tape. Assembly: `packages/api/src/server/flow-control.ts`; rules and texts:
-`packages/api/src/flow-control-rules.ts`. It is readable with an agent read key and by the viewer
+cross-check, the study status and the freshness of the net drift and of the tape. Assembly: `packages/api/src/server/flow/flow-control.ts`; rules and texts:
+`packages/api/src/flow/flow-control-rules.ts`. It is readable with an agent read key and by the viewer
 role.
 
 Options rules (`flow-control-rules.v1`, field `rules`):
@@ -1022,7 +1022,7 @@ close (`flowSessionOpen`). CME holidays are not modelled.
 ## Retention
 
 The collector prunes each table with its own cutoff, at most once an hour (`FLOW_RETENTION_DAYS` in
-`packages/api/src/server/flow-collect.ts`): 730 days for `flow_net_drift`, `flow_large_trades`, `flow_minutes` and `flow_gex`, 14 days for every other
+`packages/api/src/server/flow/flow-collect.ts`): 730 days for `flow_net_drift`, `flow_large_trades`, `flow_minutes` and `flow_gex`, 14 days for every other
 flow table except `flow_market_premium` and `flow_market_premium_sessions`, which are never pruned. `flow_gex` was kept 14 days
 until 2026-11-22. It is kept 730 days so that the gamma flip of every session stays available for the forward test of the
 bearish put-spread rule ([spec](../specs/strategies/bearish-put-spread.md)); a rollback to a 14-day build deletes the older rows. `flow_minutes` was kept 14 days before the streamed tape. It is kept 730 days so that
@@ -1436,7 +1436,7 @@ required: the endpoint reads existing 730-day `flow_large_trades` (`readLargeTra
 - Window anchoring: when `newestDataAt(symbol)` precedes `now`, `windowEnd` is set to
   `min(now, newestDataAt + 60 s)` so deep trades recorded inside the newest minute row remain
   visible after the close or on weekends.
-- Rules (`trade-bubbles.v1`, `packages/api/src/flow-trade-bubbles-rules.ts`): computes full-window
+- Rules (`trade-bubbles.v1`, `packages/api/src/flow/flow-trade-bubbles-rules.ts`): computes full-window
   buy/sell trade and contract totals, nearest-rank `p95Size`, `captureMode`, and `largestBubble`;
   caps returned bubbles at 500 by keeping the largest prints (re-sorted chronologically) and marking
   `totals.truncated = true` when exceeded.

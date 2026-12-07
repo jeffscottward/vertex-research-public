@@ -62,8 +62,8 @@ Measured on 2026-11-22 (read-only calls to `openbb.dailyPricesState`, `openbb.vo
 1. Expose read-only `openbb.priceFreshness` (accessible to operators and read-only agent API keys via `AGENT_API_KEY_READ_PROCEDURES`) reporting `expectedSession`, `ntfyConfigured`, counts (`31` daily, `14` bars), every stale/missing series, `activeAlertKeys`, and pending delivery status (`pendingKind`, `pendingDelivery`).
 2. Expose server-owned write procedures `openbb.checkPriceFreshness` (supporting `dryRun: true`) and `openbb.recordPriceFreshnessChat` (both requiring operator agent write keys) backed by a dedicated Postgres table `price_freshness_state` (1 row per monitor, zero DB writes on steady-state healthy ticks, serialized with `pg_advisory_xact_lock`, no DB transaction held during outbound HTTP, and a 60 s in-flight lease preventing concurrent double-sends).
 3. Deliver one consolidated alert per incident (`newlyStale` non-empty) and one recovery alert when all active keys clear (`activeKeys` transitions from non-empty to empty), with silent per-series pruning on partial recovery so a fixed series alerts again if it breaks a second time while another series stays stale.
-4. Run the scheduled check on **QuantVPS** (`infra/openbb-freshness/quantvps/vertex-openbb-freshness.{service,timer}`, hourly `06..23:15` America/New_York every day including weekends, `Persistent=true`). On day 1, QuantVPS detects `vertex-openbb.timer`/service failures and delivers live via the `#omp-alerts` tunnel, and detects and durably queues rig-down staleness in Postgres until the tunnel returns; once the owner configures `VERTEX_PRICE_ALERTS_NTFY_*` in QuantVPS `.prod.vars` and restarts `vertex-web.service`, server-side `sendPriceAlertsNtfy` delivers rig-down alerts out-of-band without code changes.
-5. Follow the QuantVPS deployment and drop-in conventions (`sendPriceAlertsNtfy`, optional `agent-key.env` and `alert.env` drop-ins, monitor-keyed state table) established by `infra/sector-rotation/quantvps/` and referenced in [smart-money design](../smart-money/design.md) (L166, L230 — PR 6), while keeping this change strictly scoped to the 45 daily price and bar series.
+4. Run the scheduled check on **QuantVPS** (`infra/openbb/freshness/vertex-openbb-freshness.{service,timer}`, hourly `06..23:15` America/New_York every day including weekends, `Persistent=true`). On day 1, QuantVPS detects `vertex-openbb.timer`/service failures and delivers live via the `#omp-alerts` tunnel, and detects and durably queues rig-down staleness in Postgres until the tunnel returns; once the owner configures `VERTEX_PRICE_ALERTS_NTFY_*` in QuantVPS `.prod.vars` and restarts `vertex-web.service`, server-side `sendPriceAlertsNtfy` delivers rig-down alerts out-of-band without code changes.
+5. Follow the QuantVPS deployment and drop-in conventions (`sendPriceAlertsNtfy`, optional `agent-key.env` and `alert.env` drop-ins, monitor-keyed state table) established by `infra/sector-rotation/quant-vps/` and referenced in [smart-money design](../smart-money/design.md) (L166, L230 — PR 6), while keeping this change strictly scoped to the 45 daily price and bar series.
 
 ### Non-Goals
 
@@ -85,7 +85,7 @@ Measured on 2026-11-22 (read-only calls to `openbb.dailyPricesState`, `openbb.vo
 3. **Rejected: Local JSON state file on QuantVPS or the rig.**
    - Violates `AGENTS.md` rule 13 (`bun run test:json-data`) and hides active incident state from Postgres and `openbb.priceFreshness`.
 4. **Rejected: Posting directly to `127.0.0.1:47821/post` inside `vertex-web.service` (`packages/api`).**
-   - Couples Cloudflare Worker-portable `packages/api` code to a host-local Discord tunnel URL and breaks parity with `scripts/sector-rotation/tick.ts` and `infra/sector-rotation/quantvps/`.
+   - Couples Cloudflare Worker-portable `packages/api` code to a host-local Discord tunnel URL and breaks parity with `scripts/sector-rotation/tick.ts` and `infra/sector-rotation/quant-vps/`.
 5. **Chosen: QuantVPS timer (`vertex-openbb-freshness`) + dedicated Postgres table `price_freshness_state` + server-side `sendPriceAlertsNtfy` + tick-side `#omp-alerts` pending-outbox fallback.**
    - Keeps `OPENBB_JOBS` and `openbb_ingest_runs` strictly ingest-only.
    - Zero row growth (1 row per monitor; healthy steady-state ticks write 0 rows).
@@ -95,7 +95,7 @@ Measured on 2026-11-22 (read-only calls to `openbb.dailyPricesState`, `openbb.vo
 
 - **Read path (`openbb.priceFreshness`, `GET /openbb/price-freshness`)**: requires `requireOperator`; listed in `AGENT_API_KEY_READ_PROCEDURES` (`packages/api/src/server/operator-access.ts`) and `REVIEWED_READS` (`packages/api/src/agent-viewer.test.ts`), so operators, read-only agent keys, and agent viewers can inspect current freshness, `ntfyConfigured`, `activeAlertKeys`, `pendingKind`, and `pendingDelivery` with zero side effects.
 - **Write path (`openbb.checkPriceFreshness`, `openbb.recordPriceFreshnessChat`)**: requires `requireOperator` plus `requireWriteKey` (operator agent write key in `x-api-key` header; read-only keys receive `403`).
-- **QuantVPS drop-ins**: `vertex-openbb-freshness.service` reads `/etc/vertex-autopilot/autopilot.env` (`VERTEX_ORIGIN`, `VERTEX_AGENT_API_KEY`) by default, and `install.sh` conditionally installs or removes systemd `.conf` drop-ins (`agent-key.conf` for `/etc/vertex-openbb-freshness/agent-key.env`, `alert-route.conf` for `/etc/vertex-openbb-freshness/alert.env`), matching `infra/sector-rotation/quantvps/`.
+- **QuantVPS drop-ins**: `vertex-openbb-freshness.service` reads `/etc/vertex-autopilot/autopilot.env` (`VERTEX_ORIGIN`, `VERTEX_AGENT_API_KEY`) by default, and `install.sh` conditionally installs or removes systemd `.conf` drop-ins (`agent-key.conf` for `/etc/vertex-openbb-freshness/agent-key.env`, `alert-route.conf` for `/etc/vertex-openbb-freshness/alert.env`), matching `infra/sector-rotation/quant-vps/`.
 
 ### Data Flow and Two-Phase Outbox State Machine
 
@@ -180,8 +180,8 @@ Measured on 2026-11-22 (read-only calls to `openbb.dailyPricesState`, `openbb.vo
   ```
 
 - **Create guarded rollback `packages/db/rollback/0092_price_freshness_state.down.sql`**: header comment noting to stop `vertex-openbb-freshness.timer` first and noting Drizzle ledger reconciliation; `BEGIN; SET LOCAL search_path = pg_catalog, public; SET LOCAL row_security = off; LOCK TABLE "public"."price_freshness_state" IN ACCESS EXCLUSIVE MODE; DROP TABLE "public"."price_freshness_state"; COMMIT;`.
-- **Create `packages/db/src/server/price-freshness.ts`, and wire in `packages/db/src/server/index.ts` and `packages/db/src/server/repositories.ts`**:
-  - Export `createOpenbbFreshnessRepository`, `OpenbbFreshnessRepository`, `OpenbbFreshnessState`, `OpenbbFreshnessStageDecision`, `OpenbbFreshnessStageResult`, and `OpenbbFreshnessDeliveryOutcome` from `packages/db/src/server/price-freshness.ts`, re-export them from `packages/db/src/server/index.ts`, and wire `openbbFreshness?: OpenbbFreshnessRepository` in `packages/db/src/server/repositories.ts`.
+- **Create `packages/db/src/server/price-alerts/price-freshness.ts`, and wire in `packages/db/src/server/index.ts` and `packages/db/src/server/repositories.ts`**:
+  - Export `createOpenbbFreshnessRepository`, `OpenbbFreshnessRepository`, `OpenbbFreshnessState`, `OpenbbFreshnessStageDecision`, `OpenbbFreshnessStageResult`, and `OpenbbFreshnessDeliveryOutcome` from `packages/db/src/server/price-alerts/price-freshness.ts`, re-export them from `packages/db/src/server/index.ts`, and wire `openbbFreshness?: OpenbbFreshnessRepository` in `packages/db/src/server/repositories.ts`.
   - Exact discriminated union types:
     - `OpenbbFreshnessStageDecision = { kind: "noop" } | { kind: "in-flight" } | { kind: "prune-active"; activeKeys: readonly string[] } | { kind: "clear-pending" } | { kind: "stage-pending"; eventId: string; pendingKind: OpenbbFreshnessKind; pendingKeys: readonly string[] }`
     - `OpenbbFreshnessStageResult = { kind: "noop" | "in-flight" | "prune-active" | "clear-pending"; activeKeys: string[] } | { kind: "stage-pending"; activeKeys: string[]; eventId: string; pendingKind: OpenbbFreshnessKind; pendingKeys: string[] }`
@@ -191,8 +191,8 @@ Measured on 2026-11-22 (read-only calls to `openbb.dailyPricesState`, `openbb.vo
     - `completeFreshnessDelivery(monitor: string, eventId: string, delivery: "sent" | "not-configured" | "failed", now: Date): Promise<boolean>` — under the same advisory lock, returns `false` if no row exists or `row.pendingEventId !== eventId`; on `"sent"` commits `activeKeys = row.pendingKeys`, clears all `pending_*` columns (`pendingKeys = []`), updates `lastTransitionAt = now` and `updatedAt = now`; on `"not-configured"` or `"failed"` updates `pendingDelivery = delivery` and `updatedAt = now`, returning `true`.
 - **Add DB unit tests and Postgres integration tests**:
   - `packages/db/src/server/openbb.test.ts` stays unchanged because `price_freshness_state` does not use the `openbb_` prefix.
-  - Create `packages/db/src/server/price-freshness.test.ts`: unit tests for all 3 repository methods and the Drizzle `price_freshness_state` table config and CHECK constraint.
-  - Create `packages/db/src/server/price-freshness-migration.test.ts`: static unit tests for `0092_price_freshness_state.sql`, `0092_price_freshness_state.down.sql`, app-role grants, journal entry, and Drizzle table/CHECK parity; add `price_freshness_state: "monitor"` to `VERTEX_PRIMARY_KEYS` in `tests/integration/database/database.test.ts` and `"openbbFreshness"` to `packages/db/src/server/repositories.test.ts`.
+  - Create `packages/db/src/server/price-alerts/price-freshness.test.ts`: unit tests for all 3 repository methods and the Drizzle `price_freshness_state` table config and CHECK constraint.
+  - Create `packages/db/src/server/price-alerts/price-freshness-migration.test.ts`: static unit tests for `0092_price_freshness_state.sql`, `0092_price_freshness_state.down.sql`, app-role grants, journal entry, and Drizzle table/CHECK parity; add `price_freshness_state: "monitor"` to `VERTEX_PRIMARY_KEYS` in `tests/integration/database/database.test.ts` and `"openbbFreshness"` to `packages/db/src/server/repositories.test.ts`.
   - Create `tests/integration/database/price-freshness.test.ts`: real Postgres integration tests verifying `0092_price_freshness_state.sql`, `price_freshness_state_check` constraints, advisory lock SQL, 0-write `"noop"`, `"prune-active"`, `"clear-pending"`, `"stage-pending"`, `completeFreshnessDelivery` (`"sent"`, `"not-configured"`, `"failed"`, mismatched `eventId`), and rollback/re-apply.
 
 ### 2. Calendar leaf module, freshness domain logic, contracts, server handlers, and OpenAPI (`packages/api`)
@@ -237,7 +237,7 @@ Measured on 2026-11-22 (read-only calls to `openbb.dailyPricesState`, `openbb.vo
   - When `pendingChat !== null` and chat env vars are unset: if `reply.delivery === "not-configured"`, do not overwrite server `pendingDelivery` with `"failed"`; log error to stderr and exit `1`.
   - Add `"vertex:price-freshness:tick": "bun --no-env-file scripts/vertex-price-freshness-tick.ts"` to root `package.json`.
   - Create `scripts/price-freshness/tick.test.ts` (100% coverage of all paths and exit codes).
-- **Create `infra/openbb-freshness/quantvps/`**:
+- **Create `infra/openbb/freshness/`**:
   - `vertex-openbb-freshness.service`: hardened `oneshot` unit (`After=network-online.target vertex-web.service`, `Wants=network-online.target`, `EnvironmentFile=/etc/vertex-autopilot/autopilot.env`, `WorkingDirectory=/opt/vertex-openbb-freshness`, `ExecStart=/opt/vertex-autopilot/bin/node /opt/vertex-openbb-freshness/vertex-price-freshness-tick.mjs`, `TimeoutStartSec=120`, `Nice=10`, `DynamicUser=yes`, `NoNewPrivileges=yes`, `CapabilityBoundingSet=`, `AmbientCapabilities=`, `ProtectSystem=strict`, `ProtectHome=yes`, `PrivateTmp=yes`, `PrivateDevices=yes`, `ProtectKernelTunables=yes`, `ProtectKernelModules=yes`, `ProtectControlGroups=yes`, `RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX`, `RestrictSUIDSGID=yes`, `LockPersonality=yes`, `RestrictNamespaces=yes`, `SystemCallFilter=@system-service`).
   - `vertex-openbb-freshness.timer`: `OnCalendar=*-*-* 06..23:15:00 America/New_York`, `RandomizedDelaySec=60`, `Persistent=true`.
   - `vertex-openbb-freshness.service.d/agent-key.conf` (`/etc/vertex-openbb-freshness/agent-key.env`) and `alert-route.conf` (`/etc/vertex-openbb-freshness/alert.env`).
@@ -247,19 +247,19 @@ Measured on 2026-11-22 (read-only calls to `openbb.dailyPricesState`, `openbb.vo
 
 ### 4. Deploy and live verification (after merge, outside market hours)
 
-Order: **Database migration first, then QuantVPS `vertex-web`, then QuantVPS `vertex-openbb-freshness` timer**. Rollback: disable/stop `vertex-openbb-freshness.timer`, roll back `vertex-web` via `infra/quantvps/restart-when-idle.sh` (safe on the migrated schema). Running `0092_price_freshness_state.down.sql` is an optional schema-reversal step that requires Drizzle ledger reconciliation before re-applying `0092`.
+Order: **Database migration first, then QuantVPS `vertex-web`, then QuantVPS `vertex-openbb-freshness` timer**. Rollback: disable/stop `vertex-openbb-freshness.timer`, roll back `vertex-web` via `infra/quant-vps/web/restart-when-idle.sh` (safe on the migrated schema). Running `0092_price_freshness_state.down.sql` is an optional schema-reversal step that requires Drizzle ledger reconciliation before re-applying `0092`.
 
 1. `[Rig]` Confirm outside market hours (after 16:00 ET, before 08:30 ET, or weekend) and claim `deploy:quantvps-web`.
 2. `[QuantVPS]` Apply migration `0092_price_freshness_state.sql` on QuantVPS Postgres and verify `price_freshness_state` table and `vertex_research` grants.
-3. `[Rig]` From a clean detached worktree at `<merged-sha>`: run `bun run build`, write `git rev-parse HEAD > apps/web/dist/DEPLOYED_SHA`, run `infra/quantvps/stage-build.sh` and `infra/quantvps/stage-runtime.sh`, then run `infra/quantvps/restart-when-idle.sh --deploy <merged-sha>`.
+3. `[Rig]` From a clean detached worktree at `<merged-sha>`: run `bun run build`, write `git rev-parse HEAD > apps/web/dist/DEPLOYED_SHA`, run `infra/quant-vps/web/stage-build.sh` and `infra/quant-vps/web/stage-runtime.sh`, then run `infra/quant-vps/web/restart-when-idle.sh --deploy <merged-sha>`.
 4. `[Rig]` Call live `openbb.priceFreshness` and verify `dailySeriesCount: 31`, `dailyBarsCount: 14`, `stale: []`, `expectedSession` equals the current expected NYSE session, and `ntfyConfigured` matches `.prod.vars`.
 5. `[QuantVPS]` Create mode `0600` `/etc/vertex-openbb-freshness/alert.env` with `VERTEX_ALERT_POST_URL=http://127.0.0.1:47821/post` and `VERTEX_ALERT_CHANNEL=omp-alerts`.
-6. `[Rig]` Run `infra/openbb-freshness/quantvps/install.sh` from the clean detached checkout at `<merged-sha>`.
+6. `[Rig]` Run `infra/openbb/freshness/install.sh` from the clean detached checkout at `<merged-sha>`.
 7. `[QuantVPS]` Run `/opt/vertex-autopilot/bin/node /opt/vertex-openbb-freshness/vertex-price-freshness-tick.mjs --dry-run`, then run one non-dry-run `systemctl start vertex-openbb-freshness.service`; verify exit `0`, journal success, `vertex-openbb-freshness.timer` enabled and active, and `openbb.priceFreshness` healthy.
 
 ## Acceptance Checks
 
-1. **100% test coverage on every new/changed TS file**: `packages/db/src/server/price-freshness.test.ts`, `packages/db/src/server/openbb.test.ts`, `packages/api/src/price-freshness.test.ts`, `packages/api/src/price-freshness-server.test.ts`, `packages/api/src/agent-viewer.test.ts`, `scripts/price-freshness/tick.test.ts`, and `infra/openbb-freshness/quantvps/install.test.ts` pass with 100% lines, branches, functions, and statements on all new/changed files.
+1. **100% test coverage on every new/changed TS file**: `packages/db/src/server/price-alerts/price-freshness.test.ts`, `packages/db/src/server/openbb.test.ts`, `packages/api/src/price-freshness.test.ts`, `packages/api/src/price-freshness-server.test.ts`, `packages/api/src/agent-viewer.test.ts`, `scripts/price-freshness/tick.test.ts`, and `infra/openbb/freshness/install.test.ts` pass with 100% lines, branches, functions, and statements on all new/changed files.
 2. **Calendar, SLA, and threshold proofs**:
    - `05:59 ET` vs `06:00 ET` SLA boundary, weekends (including Sat `06:15` ET catching Friday), NYSE holidays (Thanksgiving and special closure `2025-01-09`), DST transitions, and 50/50 parity between `nyseHolidays(2024..2028)` and `nyse_closures.py`.
    - `0`, `1` (bond holiday), and `2` fresh vs `3` stale for 30 daily series + 14 `1d` bar series; `25` fresh vs `26` stale for `EY_TNX_RATIO`; missing (`null`) always stale.

@@ -11,10 +11,10 @@ Execute a structure-only directory-tree, non-redundancy, and modularization swee
 - **Tracked files:** 7,145 across 763 directories.
 - **Root:** 33 files, 18 top-level directories (`.agents`, `.claude`, `.darkfactory`, `.devcontainer`, `.github`, `.graphify`, `.husky`, `.vscode`, `apps`, `design-system`, `docs`, `infra`, `licenses`, `packages`, `research`, `scripts`, `services`, `tests`).
 - **Near-duplicate sibling directories (1 collision across all 763 dirs):**
-  - `infra/quant-vps/` (140 files) vs `infra/quantvps/` (38 files).
+  - `infra/quant-vps/` (140 files) vs *infra/quantvps/* (38 files).
 - **Overlapping `infra/` buckets (21 top-level folders):**
-  - Three separate OpenBB top-level folders: `infra/openbb/rig/` (6 files), `infra/openbb-freshness/quantvps/` (6 files), `infra/openbb-overdue/quantvps/` (6 files).
-  - Three scattered `*/quantvps/` subfolders using the inconsistent non-hyphenated spelling: `infra/flow/quantvps/`, `infra/research-screen/quantvps/`, `infra/sector-rotation/quantvps/`.
+  - Three separate OpenBB top-level folders: `infra/openbb/rig/` (6 files), *infra/openbb-freshness/quantvps/* (6 files), *infra/openbb-overdue/quantvps/* (6 files).
+  - Three scattered `*/quantvps/` subfolders using the inconsistent non-hyphenated spelling: *infra/flow/quantvps/*, *infra/research-screen/quantvps/*, *infra/sector-rotation/quantvps/*.
 - **Oversized flat directories (>25 direct files; 39 total, top 4 application buckets):**
   - `apps/web/src/components/portal/`: 393 direct files (222 src, 171 tests; 20 in `coverage-baseline.json`).
   - `packages/api/src/`: 343 direct files (101 src, 242 tests; 2 in `coverage-baseline.json`).
@@ -40,7 +40,7 @@ Execute a structure-only directory-tree, non-redundancy, and modularization swee
 
 ## Structural Changes
 
-### 1. Consolidate `infra/quantvps/` into `infra/quant-vps/web/`
+### 1. Consolidate *infra/quantvps/* into `infra/quant-vps/web/`
 
 - `git mv infra/quantvps infra/quant-vps/web` (38 files, including `engine-status/` and `fixtures/restart-when-idle/`).
 - Fix depth-dependent relative paths inside `infra/quant-vps/web/` (`../..` -> `../../..`):
@@ -58,13 +58,13 @@ Execute a structure-only directory-tree, non-redundancy, and modularization swee
 ### 2. Clean `infra/` Overlapping Buckets & Document Host-Pinned Units
 
 - Consolidate OpenBB under `infra/openbb/`:
-  - `infra/openbb-freshness/quantvps/` -> `infra/openbb/freshness/` (6 files; installs to `/opt/vertex-openbb-freshness`, no host-pinned repo path).
-  - `infra/openbb-overdue/quantvps/` -> `infra/openbb/overdue/` (6 files; installs to `/opt/vertex-openbb-overdue`, no host-pinned repo path).
+  - *infra/openbb-freshness/quantvps/* -> `infra/openbb/freshness/` (6 files; installs to `/opt/vertex-openbb-freshness`, no host-pinned repo path).
+  - *infra/openbb-overdue/quantvps/* -> `infra/openbb/overdue/` (6 files; installs to `/opt/vertex-openbb-overdue`, no host-pinned repo path).
   - `infra/openbb/rig/` remains in place.
 - Normalize the remaining three `*/quantvps/` subfolders to the canonical hyphenated name `quant-vps`:
-  - `infra/flow/quantvps/` -> `infra/flow/quant-vps/`
-  - `infra/research-screen/quantvps/` -> `infra/research-screen/quant-vps/`
-  - `infra/sector-rotation/quantvps/` -> `infra/sector-rotation/quant-vps/`
+  - *infra/flow/quantvps/* -> `infra/flow/quant-vps/`
+  - *infra/research-screen/quantvps/* -> `infra/research-screen/quant-vps/`
+  - *infra/sector-rotation/quantvps/* -> `infra/sector-rotation/quant-vps/`
 - Top-level `infra/` folders drop from **21 -> 18** with zero `quantvps` vs `quant-vps` mismatches anywhere in the tree.
 - Create `infra/README.md` documenting each `infra/` subdirectory's target host (`rig`, `quant-vps`, or local Docker; explicitly calling out `infra/openbb/rig/` on the rig vs `infra/openbb/{freshness,overdue}/` on QuantVPS) and **host-pinned repo paths kept in place:**
   - `infra/quant-lab/vertex-quantlab-ssrn.service` (`ExecStart=%h/Github/trading/vertex-research-platform/infra/quant-lab/ssrn-search.sh 10`)

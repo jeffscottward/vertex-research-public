@@ -10,7 +10,7 @@
 
 ##### F1. Medium: the rollback cannot be run as written (line 84)
 
-**Problem:** "Revert the merge commit and deploy the previous build with `infra/quantvps/restart-when-idle.sh`" mixes two different actions.
+**Problem:** "Revert the merge commit and deploy the previous build with `infra/quant-vps/web/restart-when-idle.sh`" mixes two different actions.
 
 - If it means redeploying the **old SHA**, the script's version guard (step 1b) refuses a build that is a strict ancestor of the deployed SHA. It exits 9 unless `--allow-older <reason>` is passed.
 - If it means deploying the **revert commit**, the plan leaves out the build stage. `--deploy <sha>` needs a complete stage made by `stage-build.sh` first, or the script exits 3.
@@ -22,8 +22,8 @@
 **Fix:** Replace line 84 with explicit steps:
 
 1. `git revert -m 1 <merge-sha>` and merge it.
-2. On the rig, stage the revert commit with `infra/quantvps/stage-build.sh`.
-3. Off-hours, run `infra/quantvps/restart-when-idle.sh --deploy <revert-sha>`. Do not redeploy the old SHA, because the version guard refuses it.
+2. On the rig, stage the revert commit with `infra/quant-vps/web/stage-build.sh`.
+3. Off-hours, run `infra/quant-vps/web/restart-when-idle.sh --deploy <revert-sha>`. Do not redeploy the old SHA, because the version guard refuses it.
 4. Expect this effect: the five adapters fail in workerd again, as they did before. No data or schema effect.
 
 ##### F2. Medium: the "test file" rule of the CI guard is not defined (line 77, which points to Design line 52)
@@ -116,7 +116,7 @@ Add one sentence: "No other file is changed."
 - **Steps 5 and 7:** The 307 PostHog test and the 302 ntfy test exist.
 - **Step 7:** `dispatch.test.ts` asserted `redirect: "error"`, so it is correctly included.
 - **No other affected files:** No other non-test source under `packages/` or `apps/` uses a non-literal or quoted-key `redirect` form. The only remaining `"error"` uses are the two exempt files named in the plan.
-- **References in steps 10-11 and the rollback:** `scripts/tsconfig.json`, `infra/quantvps/README.md`, `infra/quantvps/restart-when-idle.sh` and the four `@darkfactory/*` package names all exist. The compatibility date and flag match `apps/web/wrangler.jsonc`.
+- **References in steps 10-11 and the rollback:** `scripts/tsconfig.json`, `infra/quant-vps/web/README.md`, `infra/quant-vps/web/restart-when-idle.sh` and the four `@darkfactory/*` package names all exist. The compatibility date and flag match `apps/web/wrangler.jsonc`.
 - **Coverage ratchet:** The changes only add comments, tests and removed lines, so no baseline entry in `scripts/ci/coverage-baseline.json` needs an update.
 
 ## egm-codebase-details
@@ -178,7 +178,7 @@ I checked every factual claim in lines 1-67 and every step in lines 68-84 agains
 
 ##### F5 — Medium — line 84 (Rollback)
 
-- **Problem:** "deploy the previous build with `infra/quantvps/restart-when-idle.sh`" cannot be done as written. `infra/quantvps/README.md` describes how deploys and the script actually work:
+- **Problem:** "deploy the previous build with `infra/quant-vps/web/restart-when-idle.sh`" cannot be done as written. `infra/quant-vps/web/README.md` describes how deploys and the script actually work:
   - A deploy needs `stage-build.sh` and `stage-runtime.sh`, then `restart-when-idle.sh --deploy <sha>`.
   - The version guard exits 9 when the build is older than the deployed one, unless `--allow-older "<reason>"` is passed.
   - Without `--deploy`, the script only restarts the build that is already live.
@@ -218,13 +218,13 @@ I checked every factual claim in lines 1-67 and every step in lines 68-84 agains
 ##### F10 — Low — line 11
 
 - **Problem:** `run-preview.mjs` is given without its path.
-- **Fix:** write `infra/quantvps/run-preview.mjs`.
+- **Fix:** write `infra/quant-vps/web/run-preview.mjs`.
 
 #### Claims I checked and found correct
 
 - **Line 7:** base `b101b659` matches `origin/vertex/rebuild-darkfactory-20260921`.
 - **Line 22:** `8909e65c3e60717edbd3872f1f383cc359c19275` is the merge of PR #491 (2026-11-27 19:35 −05:00, which is 00:35 UTC on 11-28). It is an ancestor of the base.
-- **Lines 11 and 25:** `apps/web/wrangler.jsonc` has compatibility date `2026-07-22` and flag `nodejs_compat`. `workerd@1.20261023.1` is installed. `infra/quantvps/run-preview.mjs` exists.
+- **Lines 11 and 25:** `apps/web/wrangler.jsonc` has compatibility date `2026-07-22` and flag `nodejs_compat`. `workerd@1.20261023.1` is installed. `infra/quant-vps/web/run-preview.mjs` exists.
 - **Lines 26 and 58:** `COOLDOWN_MS = 300_000` and `MAX_FAILURES_BEFORE_COOLDOWN = 3` (consecutive `UNAVAILABLE`). A fetch exception gives "Nasdaq options could not be reached". `nasdaqSkipReason` in `options-chain-merge.ts` matches the Yahoo-positive-OI condition.
 - **Line 27:** `arxiv.ts:336` and `deploy-status.ts:220` already have the workerd comment.
 - **Line 46:** Swinglytics and Yahoo share `boundedRead` (`!response.ok` gives `provider-http`). `readChart` already used `"manual"`.
@@ -250,11 +250,11 @@ The Implementation Plan section (lines 68–84) is mostly ready to follow but no
 
 S1 — Medium — line 84 (Rollback):
 
-- **Problem:** "deploy the previous build with `infra/quantvps/restart-when-idle.sh`" can mean two different procedures:
+- **Problem:** "deploy the previous build with `infra/quant-vps/web/restart-when-idle.sh`" can mean two different procedures:
   - Deploy a new revert commit.
   - Redeploy the old SHA.
-- **Why it matters:** `infra/quantvps/README.md` (Version guard, line 95) says the script stops with exit 9 when the new SHA is an ancestor of the deployed SHA, unless `--allow-older "<reason>"` is passed. A `--deploy <sha>` run also needs the README build-stage steps first. An operator who follows line 84 literally can hit exit 9 or exit 3.
-- **Fix:** "Revert the merge commit through a PR. Deploy the revert commit with the normal procedure in `infra/quantvps/README.md` (`restart-when-idle.sh --deploy <revert-sha>`). To redeploy the old build SHA directly instead, pass `--allow-older "<reason>"`."
+- **Why it matters:** `infra/quant-vps/web/README.md` (Version guard, line 95) says the script stops with exit 9 when the new SHA is an ancestor of the deployed SHA, unless `--allow-older "<reason>"` is passed. A `--deploy <sha>` run also needs the README build-stage steps first. An operator who follows line 84 literally can hit exit 9 or exit 3.
+- **Fix:** "Revert the merge commit through a PR. Deploy the revert commit with the normal procedure in `infra/quant-vps/web/README.md` (`restart-when-idle.sh --deploy <revert-sha>`). To redeploy the old build SHA directly instead, pass `--allow-older "<reason>"`."
 
 S2 — Low — line 84 (CALIBRATE):
 
@@ -309,4 +309,4 @@ S10 — Low — line 74:
 S11 — Low — line 80:
 
 - **Problem:** "deploys the merge commit off-hours" does not define "off-hours". The README has a specific rule for it: exit 14 under "Market hours guard".
-- **Fix:** "…deploys the merge commit outside US market hours (see 'Market hours guard' in `infra/quantvps/README.md`)…".
+- **Fix:** "…deploys the merge commit outside US market hours (see 'Market hours guard' in `infra/quant-vps/web/README.md`)…".

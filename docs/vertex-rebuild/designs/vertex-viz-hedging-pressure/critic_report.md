@@ -17,7 +17,7 @@ None. The change is read-only research tooling with no trading path, so no findi
 F1. Incomplete sessions from the collector's gap backfill are not modelled
 
 - **Lines:** 13, 59, 87–92 (rules 6 and 7), 114–115 (header line), 143 (`storedUntil`), 151–159 (risks).
-- **Discrepancy:** The QuantData collector caps each run at `FLOW_OPTION_PAGES_MAX = 6` pages. It records skipped time ranges in `flow_option_gaps` and fills them later, newest first (`packages/api/src/server/flow-collect.ts` ~lines 145 and 950–974; `flowOptionGaps` in `packages/db/src/schema/flow.ts`).
+- **Discrepancy:** The QuantData collector caps each run at `FLOW_OPTION_PAGES_MAX = 6` pages. It records skipped time ranges in `flow_option_gaps` and fills them later, newest first (`packages/api/src/server/flow/flow-collect.ts` ~lines 145 and 950–974; `flowOptionGaps` in `packages/db/src/schema/flow.ts`).
   - So a session can have holes in the middle while its newest print is current.
   - The design treats "newest counted print" as the only completeness signal (`storedUntil`, "as of").
   - It never reads `optionGaps(symbol)`.
@@ -267,7 +267,7 @@ None.
 
 **S2. The "vendor premium floor" is an inference, but the screen states it as a fact** — lines 40–41 (Goal 3), 60, 124, 157
 
-- **Discrepancy:** The only evidence is that the smallest stored premium is $10,000 for both symbols over the stored days. `packages/api/src/flow-options.ts` parses `order-flow/consolidated` rows. Nothing in that file or the collector shows a vendor-documented floor. The Rule text (line 124) will show users "the $10,000 vendor floor" as established vendor behavior.
+- **Discrepancy:** The only evidence is that the smallest stored premium is $10,000 for both symbols over the stored days. `packages/api/src/flow/flow-options.ts` parses `order-flow/consolidated` rows. Nothing in that file or the collector shows a vendor-documented floor. The Rule text (line 124) will show users "the $10,000 vendor floor" as established vendor behavior.
 - **Rationale:** An observed minimum over 12 calendar days does not prove a vendor contract. The text goes out on the screen, so the unverified claim reaches users.
 - **Fix (CALIBRATE):**
   - Line 60: "$10,000 for both symbols (smallest stored premium; consistent with a QuantData minimum, not confirmed in vendor documentation)".
@@ -353,7 +353,7 @@ None.
 
 S15. Two Rollout points are missing
 
-- **Lines 163–164 (RELOCATE):** `infra/quantvps/README.md` has an owner rule of 2026-11-16: `restart-when-idle.sh` refuses to run in US market hours (exit 14). The deploy step should say so, because that is where the operator picks a time.
+- **Lines 163–164 (RELOCATE):** `infra/quant-vps/web/README.md` has an owner rule of 2026-11-16: `restart-when-idle.sh` refuses to run in US market hours (exit 14). The deploy step should say so, because that is where the operator picks a time.
 - **Line 117 (Chart 1):** "Thicker" names no stroke width; give the px values.
 
 #### Checked and left alone

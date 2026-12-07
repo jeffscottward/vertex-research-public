@@ -28,7 +28,7 @@ There is one blocker (wrong ticker set), three majors and five nits.
 
 **Problem:**
 
-- In `FLOW_INSTRUMENTS` (`packages/api/src/flow-features.ts`), only ES and SPY have `"options"` in `sources`. NQ is `["ticks","depth","gex","net_drift"]` and QQQ is `["depth","gex","net_drift"]`.
+- In `FLOW_INSTRUMENTS` (`packages/api/src/flow/flow-features.ts`), only ES and SPY have `"options"` in `sources`. NQ is `["ticks","depth","gex","net_drift"]` and QQQ is `["depth","gex","net_drift"]`.
 - `flow-collect.ts` collects a source only for instruments whose `sources` contain it (line ~1571; `optionSymbols` at line ~1344 counts only those).
 - The repository already states the correct set: `FLOW_HEDGING_SYMBOLS = ["SPY", "ES"]` in `contracts/flow.ts:226`, with the comment "The symbols with stored option prints (FLOW_INSTRUMENTS sources include "options")".
 - The four-ticker list in the design appears to come from the CHECK constraint on `flow_option_prints.ticker`. That constraint allows four tickers; it does not mean all four are collected.

@@ -68,4 +68,4 @@ Structure: long put near delta -0.40 to -0.45, short put near delta -0.25, month
 
 * All method gates above are decided from the knowledge bases (owner rule 2026-11-14 for trading research jobs).
 * One PR with focused commits: pricing tool, breadth series, rule definition, driver change, docs.
-* Deploy: web on QuantVPS through `infra/quantvps/restart-when-idle.sh` (outside market hours), the research worker on the rig, the driver runner checkout on the rig.
+* Deploy: web on QuantVPS through `infra/quant-vps/web/restart-when-idle.sh` (outside market hours), the research worker on the rig, the driver runner checkout on the rig.

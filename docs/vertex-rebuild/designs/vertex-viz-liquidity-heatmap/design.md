@@ -159,7 +159,7 @@ Today on Vertex:
 - `VertexDepthHistoryUpstreamSchema` matching `/depth-history` payload (`source`, `client_id`, `fetchedAt`, `symbol`, `contract`, `minTick`, `sampleSeconds`, `rows`, `stream: { state, error }`, `since`, `snapshots`).
 - `fetchMarketDepthHistory(config: DeployStatusConfig | null, input: Readonly<{ symbol: string; since: number }>, options?: FetchMarketBarsOptions): Promise<MarketDepthHistory>` with error redaction via `tapeStreamError`.
 
-#### Dual-Mode Ingest (`packages/api/src/server/flow-collect.ts`)
+#### Dual-Mode Ingest (`packages/api/src/server/flow/flow-collect.ts`)
 
 - `FLOW_RETENTION_DAYS.flow_book_snapshots = 7`, wired in `pruneIfDue`.
 - `FlowCollectDeps.depthHistory?: (instrument: FlowInstrument, since: number) => Promise<MarketDepthHistory>` (wired in `packages/api/src/server/flow.ts`).
@@ -178,7 +178,7 @@ Today on Vertex:
 - Excluded from `AGENT_API_KEY_READ_PROCEDURES` (matching `flow.tapeSpeed`, `flow.hedgingPressure`, `flow.putCallRatio`); update `packages/api/src/agent-viewer.test.ts` sorted GET procedure list.
 - Output `FlowLiquidityHeatmapSchema` (`schemaVersion: "flow-liquidity-heatmap.v1"`): `symbol`, `contract`, `capture`, `windowStart`, `windowEnd`, `axisStart`, `axisEnd`, `columnSeconds`, `minTick`, `priceStep`, `priceMin`, `priceMax`, `priceLevels` (max 80), `columns` (max 240; each `{ t, state, capture, bestBid, bestAsk, mid, cells: [{ p, s, side: "bid" | "ask" | "both" }] }`), `currentDom` (`[{ p, price, bidSize, askSize }]`), `trades` (max 500), `tradesTruncated`, `walls` (max 10), `scale` (`{ p95Size, maxSize, totalCells }`), `totals` (`{ snapshots, recordedColumns, totalColumns, coveragePct, largeTrades }`), `depth` (`FlowFreshnessSchema`), `rules` (`{ version: "flow-liquidity-heatmap-rules.v1", sampleSeconds: 5, maxColumns: 240, maxPriceBuckets: 80, intensityQuantile: 0.95, largeTradeLimit }`).
 
-#### Pure Rules (`packages/api/src/flow-liquidity-heatmap-rules.ts`) & Server Assembly (`packages/api/src/server/flow-liquidity-heatmap.ts`)
+#### Pure Rules (`packages/api/src/flow/flow-liquidity-heatmap-rules.ts`) & Server Assembly (`packages/api/src/server/flow/flow-liquidity-heatmap.ts`)
 
 - `liquidityColumnSeconds(minutes, hasStreamed)`:
   - `hasStreamed`: `<= 15 ? 5 : <= 30 ? 10 : <= 60 ? 15 : <= 120 ? 30 : <= 240 ? 60 : 120` (always `<= 240` columns!).
@@ -187,7 +187,7 @@ Today on Vertex:
 - `choosePriceStep(minPrice, maxPrice, minTick)`: tests `[1, 2, 4, 8, 12, 20, 40, 80, 160]`, with mathematical fallback `Math.ceil((maxPrice - minPrice) / ((80 - 1) * minTick)) * minTick` so `priceLevels.length <= 80` is an invariant.
 - Trade truncation: keeps the newest 500 `flow_large_trades` in `[axisStart, axisEnd)`, returned ascending by `(second, seq)`, sets `tradesTruncated = allInWindow.length > 500`.
 - Walls: computed from newest recorded column's non-zero `(p, side)` resting sums; `columnsPresent` counts recorded columns with positive resting size on that same `(p, side)` (or `"both"`); sorted by `(size DESC, persistencePct DESC, Math.abs(price - mid) ASC, price DESC, side ASC)`; returns `[]` when `recordedColumns === 0`.
-- Server assembly (`packages/api/src/server/flow-liquidity-heatmap.ts`): reads `readBookSnapshots({ symbol, from: axisStart, to: windowEnd, limit: 5000 })`, `readLargeTrades({ symbol, from: axisStart, to: windowEnd })`, and `readLatestSamples(symbol)` in parallel, passes to `buildFlowLiquidityHeatmap`, wired in `packages/api/src/server/flow.ts` using `requireOperator`, `repositoryFor`, `readRows`, and `assemble` (`STORAGE_ERROR`). Re-exported from `packages/api/src/index.ts`.
+- Server assembly (`packages/api/src/server/flow/flow-liquidity-heatmap.ts`): reads `readBookSnapshots({ symbol, from: axisStart, to: windowEnd, limit: 5000 })`, `readLargeTrades({ symbol, from: axisStart, to: windowEnd })`, and `readLatestSamples(symbol)` in parallel, passes to `buildFlowLiquidityHeatmap`, wired in `packages/api/src/server/flow.ts` using `requireOperator`, `repositoryFor`, `readRows`, and `assemble` (`STORAGE_ERROR`). Re-exported from `packages/api/src/index.ts`.
 
 ### 4. Portal UI (`apps/web`)
 
@@ -198,9 +198,9 @@ Today on Vertex:
   - `tradeDotRadius(size)`: `Math.min(11, Math.max(3, 2.5 + Math.sqrt(Math.max(0, size)) * 0.6))`.
   - `buildLiquidityHeatmapPlot(document)`: builds segmented mid-price polylines (breaking across `no_data` AND `mid === null`), subtle BBO lines, heatmap cells, gap rects, trade dots (`var(--color-success)` / `var(--color-destructive)`), right-edge DOM bars (rendering separate bid/ask bars when both exist in one bucket), price ticks, and ET time ticks.
   - `inspectColumnSummary(document, index)`: returns ET time, mid (`"—"` if null), spread (`"—"` if null), capture label, and top resting level in that column.
-- `apps/web/src/components/portal/flow-liquidity-heatmap-panel.tsx`:
+- `apps/web/src/components/portal/flow/flow-liquidity-heatmap-panel.tsx`:
   - Interactive focusable wrapper (`tabIndex={0}`, `onKeyDown` for `ArrowLeft`/`ArrowRight`/`Home`/`End`, `aria-label` describing keyboard scrubbing) around the `<svg role="img">` + live readout strip (`aria-live="polite"`) + accessible resting-wall and large-print tables + isolated error/empty/loading states.
-- `apps/web/src/components/portal/flow-workspace.tsx`:
+- `apps/web/src/components/portal/flow/flow-workspace.tsx`:
   - Extend `FlowGateway` with `liquidityHeatmap`, add `liquidityHeatmap` / `liquidityHeatmapFailure` state and `heatmapForbidden` ref (matching `tapeSpeed`), reset on symbol group / window change, render `<FlowLiquidityHeatmapPanel />` directly below `<FlowTapeSpeedPanel />`, and update footer copy to reflect recorded ES/NQ depth.
 - `apps/web/src/lab/fixtures/flow.ts` & `apps/web/src/lab/entries/research.tsx`: add realistic fixture and wire `labFlowGateway.liquidityHeatmap`.
 
@@ -231,18 +231,18 @@ Today on Vertex:
 - `packages/db/migrations/0094_flow_book_snapshots.sql` + `meta/0094_snapshot.json` + `meta/_journal.json`
 - `packages/db/rollback/0094_flow_book_snapshots.down.sql`
 - `packages/db/src/server/flow.ts`, `packages/db/src/server/index.ts`
-- `packages/db/src/server/flow.test.ts`, `packages/db/src/server/flow-book-snapshots-migration.test.ts`
+- `packages/db/src/server/flow.test.ts`, `packages/db/src/server/flow/flow-book-snapshots-migration.test.ts`
 - `tests/integration/database/database.test.ts`
 - Verify: `bun run db:check`, `pnpm --filter @darkfactory/db exec vitest run`
 
 ### Commit 4: oRPC contract, pure rules, collector dual-mode ingest, and server handler
 
 - `packages/api/src/contracts/flow.ts` + `packages/api/openapi.json` (`bun run openapi:generate`)
-- `packages/api/src/flow-liquidity-heatmap-rules.ts` + `.test.ts`
-- `packages/api/src/flow-liquidity-heatmap.contract.test.ts`
+- `packages/api/src/flow/flow-liquidity-heatmap-rules.ts` + `.test.ts`
+- `packages/api/src/flow/flow-liquidity-heatmap.contract.test.ts`
 - `packages/api/src/server/market-data.ts` + `packages/api/src/market-data.test.ts`
-- `packages/api/src/server/flow-collect.ts` + `.test.ts`
-- `packages/api/src/server/flow-liquidity-heatmap.ts` + `.test.ts`
+- `packages/api/src/server/flow/flow-collect.ts` + `.test.ts`
+- `packages/api/src/server/flow/flow-liquidity-heatmap.ts` + `.test.ts`
 - `packages/api/src/server/flow.ts` + `.test.ts`
 - `packages/api/src/index.ts`, `packages/api/src/agent-viewer.test.ts`, plus test fakes (`flow-market-premium-collect.test.ts`, `smart-money-ranking.test.ts` if affected)
 - Verify: `bun run openapi:check`, `bun run check`, `pnpm --filter @darkfactory/api exec vitest run`
@@ -251,8 +251,8 @@ Today on Vertex:
 
 - `apps/web/src/features/flow/view-model.ts` + `.test.ts`
 - `apps/web/src/features/flow/liquidity-heatmap-view-model.ts` + `.test.ts`
-- `apps/web/src/components/portal/flow-liquidity-heatmap-panel.tsx` + `.test.tsx`
-- `apps/web/src/components/portal/flow-workspace.tsx` + `.test.tsx`
+- `apps/web/src/components/portal/flow/flow-liquidity-heatmap-panel.tsx` + `.test.tsx`
+- `apps/web/src/components/portal/flow/flow-workspace.tsx` + `.test.tsx`
 - `apps/web/src/lab/fixtures/flow.ts`, `apps/web/src/lab/entries/research.tsx`
 - Verify: `pnpm --filter @darkfactory/web exec vitest run`, `bun run verify:prepush`, real browser visual check (dark + light, 375 px & 1440 px)
 

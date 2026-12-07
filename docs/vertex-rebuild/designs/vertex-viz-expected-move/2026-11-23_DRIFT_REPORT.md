@@ -12,7 +12,7 @@
    - Route `GET /options-chain/expected-move`, `operationId: "optionsChain.expectedMove"`, `requireOperator` auth, 60-second cached `readChain` + `mergeOptionsChain` reuse, and `NOT_FOUND` on missing expiries match the spec.
    - `operator-access.ts` and `handler.ts` are untouched (`x-api-key` allowlists not widened); `agent-viewer` GET allowlist snapshot in `packages/api/src/agent-viewer.test.ts` is updated.
    - `computeOptionsExpectedMove`, `findAtmPairRow`, `STRADDLE_TO_ONE_SIGMA`, and `expiryCloseMs` are re-exported from `packages/api/src/index.ts`.
-2. **Pure Calculation (`packages/api/src/options-expected-move.ts`):**
+2. **Pure Calculation (`packages/api/src/options/options-expected-move.ts`):**
    - Browser-safe (zero `./server/*` imports), `STRADDLE_TO_ONE_SIGMA = Math.sqrt(Math.PI / 2)`, pair-required `findAtmPairRow` with deterministic lower-strike tie-break, three-tier hierarchy (`atm_straddle_mid` requiring `bid > 0 && ask >= bid && sources.quote !== null`, `atm_straddle_last`, `atm_iv_model` with null straddle fields), and prioritized deduplicated `notes` cap.
 3. **KLineCharts Overlay (`apps/web/src/features/charts/`):**
    - `expected-move-overlay.ts`: `vxExpectedMoveCone`, `vx_expected_move`, `[4, 24]` bar horizon with 3-way `horizonScale`, 12-step `√t` curve polygon + dashed bands + spot/expiry guides + straddle ticks + `BE+`/`BE-` labels + clamped `±1σ` pills (20 px edge margin with `↑`/`↓` prefixes) + off-canvas X hiding + `ignoreEvent: true`.

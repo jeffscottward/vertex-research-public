@@ -11,9 +11,9 @@ The plan passes the zoom-out review. It fixes the real cause: today the early-cl
 - **TargetFile lines:** 18, 33, 44–45, 62, 64, 96, 102–103, 122, 139 (CHANGELOG text).
 - **Problem:** The plan describes the stock-session change as "the SPY tape" or "SPY ticks and depth". Step 3 (line 122) applies the new window to every stock-session symbol, which also includes QQQ. QQQ collects order-book depth and is a stock-session instrument. So on a holiday and after an early close, QQQ depth reads also stop, and `/flow` shows QQQ depth as `closed`. The Background, Goal, the window table, the before/after table, the load line, the acceptance tests and the CHANGELOG entry never mention this. A new reader would wrongly think only SPY's stock-session reads change, and no test pins the QQQ behaviour.
 - **Evidence:**
-  - `packages/api/src/flow-features.ts:95-108`: QQQ has `session: "stock"` and its sources include `"depth"`.
-  - `packages/api/src/server/flow-snapshot.ts:75-76`: the stock branch of `flowSessionOpen` applies to any symbol with `session === "stock"`.
-  - `packages/api/src/server/flow-collect.ts:2016`: the collector calls `flowSessionOpen` for every source of every instrument.
+  - `packages/api/src/flow/flow-features.ts:95-108`: QQQ has `session: "stock"` and its sources include `"depth"`.
+  - `packages/api/src/server/flow/flow-snapshot.ts:75-76`: the stock branch of `flowSessionOpen` applies to any symbol with `session === "stock"`.
+  - `packages/api/src/server/flow/flow-collect.ts:2016`: the collector calls `flowSessionOpen` for every source of every instrument.
   - `docs/vertex-rebuild/flow-pipeline.md:1016`: the docs already say "QQQ: depth and GEX".
 - **Fix:**
   - Name the affected set accurately everywhere: "the stock-session sources (SPY ticks and depth, QQQ depth)", or "every `session: "stock"` instrument".
@@ -40,7 +40,7 @@ The plan passes the zoom-out review. It fixes the real cause: today the early-cl
 
 - **TargetFile lines:** 20–23, against the Goal (33) and step 6 (138).
 - **Problem:** The Goal shortens the market premium window on early-close days. That changes two readers the Background never names:
-  - the live capture in `flow.collect` (`packages/api/src/server/flow-market-premium-collect.ts:255`);
+  - the live capture in `flow.collect` (`packages/api/src/server/flow/flow-market-premium-collect.ts:255`);
   - the `/smart-money` coverage state (`packages/api/src/server/smart-money.ts:65`), which will show `closed` after 13:15 on an early close.
   The plan clearly knows about them, since step 6 edits their comments, but a new reader only finds this out in the implementation steps.
 - **Fix:** Add one sentence to the "Readers of the same check" bullet: "`isMarketPremiumSessionOpen` also gates the market premium live capture and the `coverage` state of `smartMoney.ranking`."
@@ -56,9 +56,9 @@ The plan passes the zoom-out review. It fixes the real cause: today the early-cl
 - **TargetFile line:** Out of scope (78–85).
 - **Evidence:** Two other NYSE early-close copies exist outside `packages/api`:
   - `scripts/breadth-90/calendar.ts:38-46,81-83` (`NYSE_EARLY_CLOSES`, `closeMinutes`);
-  - `infra/quantvps/nyse-calendar.txt`, with parity tests in `infra/quantvps/restart-when-idle.test.ts:2698-2735`.
+  - `infra/quant-vps/web/nyse-calendar.txt`, with parity tests in `infra/quant-vps/web/restart-when-idle.test.ts:2698-2735`.
 - **Problem:** Because the plan creates a new canonical `nyseCloseMinute`, a reader will ask whether these copies should use it. They sit across dependency boundaries (scripts and a shell guard), so unifying them is rightly not this fix.
-- **Fix:** Add one Out-of-scope bullet: "The early-close lists of `scripts/breadth-90/calendar.ts` and `infra/quantvps/nyse-calendar.txt` stay separate (other dependency boundaries)."
+- **Fix:** Add one Out-of-scope bullet: "The early-close lists of `scripts/breadth-90/calendar.ts` and `infra/quant-vps/web/nyse-calendar.txt` stay separate (other dependency boundaries)."
 
 #### Z6 · 🟢 Nit: a small speculative export and lint-level steps in the detailed range
 

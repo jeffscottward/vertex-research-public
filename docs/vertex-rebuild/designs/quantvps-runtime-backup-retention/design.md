@@ -6,19 +6,19 @@
 - **Status:** Draft, revised after the EGM review of 2026-11-16 (all PROPOSE FIX findings applied)
 - **Date:** 2026-11-16
 - **Baseline:** commit `07b65042` of branch `vertex/rebuild-darkfactory-20260921`
-- **Card:** `quantvps-runtime-backup-retention`. It also does the remaining part of card `quantvps-web-backup-retention`: the rule for `.runtime-bak-<TS>/`. Follow-up card `quantvps-runtime-failed-retention` (2026-12-05, owner Discord message (private)) later extended `prune-runtime-backups.sh` to retain the newest 2 complete `.runtime-failed-<TS>/` trees with disjoint `.runtime-prune-failed-<TS>` staging and active symlink/process reference verification (see `infra/quantvps/README.md`).
+- **Card:** `quantvps-runtime-backup-retention`. It also does the remaining part of card `quantvps-web-backup-retention`: the rule for `.runtime-bak-<TS>/`. Follow-up card `quantvps-runtime-failed-retention` (2026-12-05, owner Discord message (private)) later extended `prune-runtime-backups.sh` to retain the newest 2 complete `.runtime-failed-<TS>/` trees with disjoint `.runtime-prune-failed-<TS>` staging and active symlink/process reference verification (see `infra/quant-vps/web/README.md`).
 
 ---
 
 ## Overview
 
-The Vertex web app runs on the QuantVPS host as `vertex-web.service`. It reads its program files from a copy of the repository tree on that host, without `.git` (the "checkout"). The files that a web deploy replaces there are the "runtime tree": every tracked file of the build commit plus the installed packages (`node_modules`). See "Runtime tree" in [the QuantVPS README](../../../../infra/quantvps/README.md).
+The Vertex web app runs on the QuantVPS host as `vertex-web.service`. It reads its program files from a copy of the repository tree on that host, without `.git` (the "checkout"). The files that a web deploy replaces there are the "runtime tree": every tracked file of the build commit plus the installed packages (`node_modules`). See "Runtime tree" in [the QuantVPS README](../../../../infra/quant-vps/web/README.md).
 
 The deploy scripts run on the rig (the build machine; `dev-rig`) and reach QuantVPS over SSH. `stage-runtime.sh` copies the runtime tree of a new build commit to `.runtime-next/` in the checkout. It writes `.runtime-next/PATHS` (the list of swap units, one top-level path per line) and `.runtime-next/RUNTIME_SHA` (the commit). `restart-when-idle.sh` then swaps the tree in with the restart: it moves each live unit into a new folder `.runtime-bak-<TS>/` (`<TS>` has the form `20261116T114258Z`) and moves the staged unit into its place. The swap copies `PATHS` into the folder, lists finished units in `DONE`, and writes `COMPLETE` when every unit moved. A swap that fails is put back and gets `UNDONE` instead. Because `RUNTIME_SHA` is a unit, each backup holds the `RUNTIME_SHA` of the tree it saved.
 
 When the new build fails its health check, the rollback runs the same swap in reverse: it moves the new units to `.runtime-failed-<now>/` and the units of `.runtime-bak-<TS>/` back to live. The backup folder then keeps only `PATHS`, `DONE`, `COMPLETE` and empty parent folders.
 
-At the baseline commit no script deletes these folders ("Disk" in the README: "never deleted by a script"). This design adds the script `infra/quantvps/prune-runtime-backups.sh` and runs it in deploy step 8, after the existing build-backup prune `infra/quantvps/prune-web-backups.sh` ([its design](../quantvps-web-backup-retention/design.md)). The new script keeps the newest 2 runtime backups that hold a tree and deletes older ones, 1 per run.
+At the baseline commit no script deletes these folders ("Disk" in the README: "never deleted by a script"). This design adds the script `infra/quant-vps/web/prune-runtime-backups.sh` and runs it in deploy step 8, after the existing build-backup prune `infra/quant-vps/web/prune-web-backups.sh` ([its design](../quantvps-web-backup-retention/design.md)). The new script keeps the newest 2 runtime backups that hold a tree and deletes older ones, 1 per run.
 
 ## The Problem
 
@@ -56,7 +56,7 @@ The oldest backup holds the packages of 2026-10-21. A read-only search of `node_
 ## Decisions
 
 1. **Keep rule (owner, rule A, 2026-11-15, rule A decision (owner Discord message, private)):** keep the newest 2 package backups. **Deletion (owner, 2026-11-16, deletion approval (owner Discord message, private)):** the old runtime backups may be deleted.
-2. **A separate script.** The runtime backups live in another folder (the checkout root, not `apps/web`), are single folders (not `dist`/`.wrangler` pairs) and carry swap markers. A second script keeps `prune-web-backups.sh` unchanged. It copies the runner and lock lines instead of sourcing a shared file: the scripts in `infra/quantvps/` carry their own copies by convention (build-backup design), and `prune-web-backups.sh` stays unchanged. Each script has its own tests, so a drift between the copies cannot weaken either one. The pair-only parts of the web rule (half pairs, the `finish` step) have no counterpart. A test checks that the copies keep the same lock path and swap markers.
+2. **A separate script.** The runtime backups live in another folder (the checkout root, not `apps/web`), are single folders (not `dist`/`.wrangler` pairs) and carry swap markers. A second script keeps `prune-web-backups.sh` unchanged. It copies the runner and lock lines instead of sourcing a shared file: the scripts in `infra/quant-vps/web/` carry their own copies by convention (build-backup design), and `prune-web-backups.sh` stays unchanged. Each script has its own tests, so a drift between the copies cannot weaken either one. The pair-only parts of the web rule (half pairs, the `finish` step) have no counterpart. A test checks that the copies keep the same lock path and swap markers.
 3. **What counts as a backup.** A folder `.runtime-bak-<TS>` where `<TS>` matches `^[0-9]{8}T[0-9]{6}Z$`, that is a directory (not a symlink), has `COMPLETE`, has no `UNDONE`, and still holds at least one unit of its `PATHS`. Backups are ordered by the timestamp in the name. A folder that a rollback emptied (every unit of `PATHS` gone) is not a backup, so a rollback never takes one of the 2 places.
 4. **An unfinished swap stops the run.** A `.runtime-bak-*` or `.runtime-failed-*` directory (symlinks followed, any name) with neither `COMPLETE` nor `UNDONE` means a swap was interrupted between two renames. The restart script (exit 12) and the stage script (exit 3) already refuse to run then, with the same test. The prune refuses too (exit 3), so it never deletes a folder that the repair in the README needs.
 5. **The prune never renames the backup that a running restart needs.** The keep rule protects it: the backup of the last swap is the newest. The restart lock is a second layer: `restart-when-idle.sh` holds `${XDG_STATE_HOME:-$HOME/.local/state}/vertex-web-restart.lock` on the rig from before its swap until after its rollback, and the prune renames only while it holds the same lock (`flock -n`; held = exit 8). The lock orders runs from one rig and one user only; all deploy scripts run there.
@@ -69,7 +69,7 @@ The oldest backup holds the packages of 2026-10-21. A read-only search of `node_
 ### CUJ 1: Preview
 
 - **Given** 7 backups in the checkout.
-- **When** the deploy agent (the coding agent that runs a deploy) runs `infra/quantvps/prune-runtime-backups.sh`.
+- **When** the deploy agent (the coding agent that runs a deploy) runs `infra/quant-vps/web/prune-runtime-backups.sh`.
 - **Then** it prints one `keep <TS> <sha>` or `delete <TS> <sha>` line per backup, the `not managed` and `skip` lines, a `summary mode=preview ...` line and `PREVIEW: nothing deleted`. Nothing changes and no lock is taken.
 
 ### CUJ 2: Routine run after a deploy
@@ -100,8 +100,8 @@ The oldest backup holds the packages of 2026-10-21. A read-only search of `node_
 
 ### Components
 
-- **New:** `infra/quantvps/prune-runtime-backups.sh` and its tests `infra/quantvps/prune-runtime-backups.test.ts`.
-- **Changed:** `infra/quantvps/README.md` (tool list, deploy step 8, "Disk", "Backup retention"), the free-space message and header of `infra/quantvps/stage-runtime.sh`.
+- **New:** `infra/quant-vps/web/prune-runtime-backups.sh` and its tests `infra/quant-vps/web/prune-runtime-backups.test.ts`.
+- **Changed:** `infra/quant-vps/web/README.md` (tool list, deploy step 8, "Disk", "Backup retention"), the free-space message and header of `infra/quant-vps/web/stage-runtime.sh`.
 - **Not changed:** `restart-when-idle.sh`, `prune-web-backups.sh`, every unit and timer on QuantVPS.
 
 ### Names in the checkout root
@@ -161,7 +161,7 @@ Escalation, as for the build backups: when the runtime prune ends with exit 3, 1
 ## Alternatives Considered
 
 - **Extend `prune-web-backups.sh`.** One run and one lock for both kinds. Rejected: the pair rule and the single-folder rule with swap markers would share one plan program, and a bug in either would stop both prunes.
-- **A shared sourced library for the prune mechanics.** About 85 copied lines less. Rejected: the convention in `infra/quantvps/` is one self-contained file per script, and moving `prune-web-backups.sh` to a library would change a tool that this card does not need to change. A contract test checks the lock path and the swap markers.
+- **A shared sourced library for the prune mechanics.** About 85 copied lines less. Rejected: the convention in `infra/quant-vps/web/` is one self-contained file per script, and moving `prune-web-backups.sh` to a library would change a tool that this card does not need to change. A contract test checks the lock path and the swap markers.
 - **Prune inside `restart-when-idle.sh` after a healthy restart.** It runs after every healthy restart, but it adds a delete to the restart command. Rejected: a prune failure must not change the restart's exit code.
 - **Prune inside `stage-runtime.sh`.** The stage already holds the lock and checks the free space. Rejected: the stage promises that it never deletes backups, and it would hold the lock during a long delete.
 - **A timer on QuantVPS.** Rejected for the same reasons as in the build-backup design: a new unit on the trading host, it cannot see the restart lock on the rig, and a deploy is the only event that adds a backup.
@@ -182,8 +182,8 @@ One PR. Deploy step 8 goes live with the merge. The first deploy after the merge
 
 ### Target Files to Create/Modify
 
-1. `infra/quantvps/prune-runtime-backups.sh` (create): implements "Run sequence". `KEEP=2`, `LIMIT=1`. `--plan <file>` reads a listing file and prints the plan without remote calls (for tests). Test hooks: `VERTEX_PRUNE_NY_TIME` (replaces the New York clock), `VERTEX_WEB_SSH` (the remote runner), `VERTEX_WEB_DIR` (`apps/web` of the checkout, as in `prune-web-backups.sh`; the checkout root is two folders up), `VERTEX_RESTART_LOCK`, `XDG_STATE_HOME` (the log).
-2. `infra/quantvps/prune-runtime-backups.test.ts` (create): vitest tests with the remote runner `bash -c` against a temporary checkout (real renames and deletes). Cases:
+1. `infra/quant-vps/web/prune-runtime-backups.sh` (create): implements "Run sequence". `KEEP=2`, `LIMIT=1`. `--plan <file>` reads a listing file and prints the plan without remote calls (for tests). Test hooks: `VERTEX_PRUNE_NY_TIME` (replaces the New York clock), `VERTEX_WEB_SSH` (the remote runner), `VERTEX_WEB_DIR` (`apps/web` of the checkout, as in `prune-web-backups.sh`; the checkout root is two folders up), `VERTEX_RESTART_LOCK`, `XDG_STATE_HOME` (the log).
+2. `infra/quant-vps/web/prune-runtime-backups.test.ts` (create): vitest tests with the remote runner `bash -c` against a temporary checkout (real renames and deletes). Cases:
    - the rule: keep the newest 2, order by the timestamp in the name, 1 per apply run, renamed folders that wait, `blocked`, `not managed` (UNDONE, emptied, failed), `skip`, an unfinished swap stops the plan;
    - preview changes nothing; `--apply` deletes and logs; a backlog over several runs;
    - lock held (exit 8) and lock errors (exit 11);
@@ -191,18 +191,18 @@ One PR. Deploy step 8 goes live with the merge. The first deploy after the merge
    - a live file that a backup shares by hard link survives, and a symlink inside a backup is not followed;
    - the folders that the real `swap_paths` of `restart-when-idle.sh` leaves after a swap and a rollback;
    - the contract: the restart and stage scripts check only `.runtime-bak-*` and `.runtime-failed-*`, and all scripts use the same lock path.
-3. `infra/quantvps/README.md` (modify):
+3. `infra/quant-vps/web/README.md` (modify):
    - the tool list names the new script;
    - deploy step 8: run `prune-web-backups.sh --apply`, then `prune-runtime-backups.sh --apply`; run both whatever the first one returns, and report both exit codes and last lines;
    - "Disk" in "Runtime tree": replace "never deleted by a script" with "`prune-runtime-backups.sh` keeps the newest 2 `.runtime-bak-<TS>/`; `.runtime-failed-<now>/` folders are never deleted by a script";
    - "Backup retention": a runtime part with the commands, the rule, the exit codes, the log and the escalation rule.
-4. `infra/quantvps/stage-runtime.sh` and `infra/quantvps/stage-runtime.test.ts` (modify): the free-space refusal names both prune scripts and keeps "owner decision" for `.runtime-failed-*` (its test checks that phrase and now also the new script name); the header says that the stage itself never deletes backups.
+4. `infra/quant-vps/web/stage-runtime.sh` and `infra/quant-vps/web/stage-runtime.test.ts` (modify): the free-space refusal names both prune scripts and keeps "owner decision" for `.runtime-failed-*` (its test checks that phrase and now also the new script name); the header says that the stage itself never deletes backups.
 5. This document and `before-after.svg` (create).
 
 ### Verification Plan
 
-- `pnpm exec vitest run --config vitest.config.ts --project unit infra/quantvps/prune-runtime-backups.test.ts infra/quantvps/prune-web-backups.test.ts infra/quantvps/stage-runtime.test.ts infra/quantvps/restart-when-idle.test.ts`. Pass: no failed test.
-- `bash -n infra/quantvps/prune-runtime-backups.sh` and `bun run check`. Pass: each exits 0.
+- `pnpm exec vitest run --config vitest.config.ts --project unit infra/quant-vps/web/prune-runtime-backups.test.ts infra/quant-vps/web/prune-web-backups.test.ts infra/quant-vps/web/stage-runtime.test.ts infra/quant-vps/web/restart-when-idle.test.ts`. Pass: no failed test.
+- `bash -n infra/quant-vps/web/prune-runtime-backups.sh` and `bun run check`. Pass: each exits 0.
 - `bunx --bun --no-install markdownlint-cli2` on the changed Markdown files and `bun scripts/docs.ts check`. Pass: each exits 0.
 - After the merge: a preview against QuantVPS shows `keep` for the 2 newest backups and `delete` for every older one.
 

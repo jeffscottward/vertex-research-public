@@ -62,7 +62,7 @@ Today QQQ depth goes through `marketSession` (`flow-snapshot.ts:75-76`). If the 
 
 **Problem:** "only when `fm market` exits 0" has no definition anywhere in the repository. The only occurrence is this plan, and `review/comprehension_report.md:60-65` already asked what it means. The referenced procedure gates market hours differently:
 
-- `infra/quantvps/README.md:45` and step 5 at `:85`: `restart-when-idle.sh` refuses with exit 14 during US market hours and already knows the 13:00 early close.
+- `infra/quant-vps/web/README.md:45` and step 5 at `:85`: `restart-when-idle.sh` refuses with exit 14 during US market hours and already knows the 13:00 early close.
 - The README also requires steps 1-8: build, record `DEPLOYED_SHA`, `stage-build.sh`, `stage-runtime.sh`, the restart, the Caddyfile reload, the CSP header check, the two prune scripts, and releasing the claim.
 
 The implementer cannot tell whether `fm market` is an extra gate, a stand-in for the exit-14 guard, or a mistake.
@@ -217,7 +217,7 @@ Standard applied: `implementation-readiness-standard.md`. The checks in this rep
   - The prescribed doc sentence "the page shows the last trading session, as on a weekend" is false for the futures side. On a weekend `futuresReason` returns `market_closed`.
   - Line 80 says the futures side of `flow.control` is out of scope, but this change alters it.
 - **Fix:** The plan must decide this behaviour; it cannot be left to the implementer. Recommended:
-  - Add `packages/api/src/server/flow-control.ts` (Modify). In `futuresReason`, return `"market_closed"` when `rows.sessionDate !== newYorkClock(now).day` (the shown session is not today's).
+  - Add `packages/api/src/server/flow/flow-control.ts` (Modify). In `futuresReason`, return `"market_closed"` when `rows.sessionDate !== newYorkClock(now).day` (the shown session is not today's).
   - Add a case to `server/flow-control.test.ts`: on 2026-11-26 at 12:00 New York, futures reason `market_closed` and `session.date` equal to `2026-11-25`.
   - Alternatively, explicitly accept and document the prior-session futures state in lines 137 and 139, and pin it with a test.
 
@@ -241,7 +241,7 @@ Standard applied: `implementation-readiness-standard.md`. The checks in this rep
 
 - **Plan lines:** 113 (file list) and 120-126.
 - **Evidence:**
-  - `packages/api/src/flow-control-rules.ts:441` builds `Last session ended 16:15 ET on ${facts.sessionDate}`. It is shown whenever the reason is `market_closed` (`flow-control.ts:200`, through `flowSessionOpen("options")`).
+  - `packages/api/src/flow/flow-control-rules.ts:441` builds `Last session ended 16:15 ET on ${facts.sessionDate}`. It is shown whenever the reason is `market_closed` (`flow-control.ts:200`, through `flowSessionOpen("options")`).
   - After the change, `market_closed` appears from 13:15 on an early-close day. At 14:00 on 2026-11-27, `/flow` would say the session "ended 16:15 ET on 2026-11-27", a time still in the future.
   - On 2026-12-25 it would say "ended 16:15 ET on 2026-12-24", but that session closed at 13:15.
   - The text is pinned in `flow-control-rules.test.ts:351-367` and `server/flow-control.test.ts:410`.
@@ -301,9 +301,9 @@ Standard applied: `implementation-readiness-standard.md`. The checks in this rep
 - **N5 (line 122, Background line 18, doc and CHANGELOG text):** QQQ is also `session: "stock"` with a `depth` source (`flow-features.ts:106-109`). QQQ depth therefore also stops on holidays and at 17:00 on early closes.
   - The parenthetical "(SPY)", the "SPY tape" wording in lines 137 and 139, and the tests name only SPY.
   - Say "SPY ticks and depth, QQQ depth" and add one QQQ `depth` assertion.
-- **N6 (line 132):** No new test proves the 3 July *true* branch of `isNyseEarlyClose`. 2026-07-03 is a holiday, and 2027-07-03 is a Saturday. Add 2028-07-03 (early close per `infra/quantvps/nyse-calendar.txt:71`) or 2025-07-03 (`:30`). It is currently covered only indirectly through the `nyseSession` tests.
+- **N6 (line 132):** No new test proves the 3 July *true* branch of `isNyseEarlyClose`. 2026-07-03 is a holiday, and 2027-07-03 is a Saturday. Add 2028-07-03 (early close per `infra/quant-vps/web/nyse-calendar.txt:71`) or 2025-07-03 (`:30`). It is currently covered only indirectly through the `nyseSession` tests.
 - **N7 (Goal line 33, Load line 96, CHANGELOG line 139):** "No option print … read runs" overstates the effect. With `open` false, `collectOptions` still drains stored option gaps with QuantData requests (`flow-collect.ts:1652-1694`), the same as on a weekend. Reword to "no live option window read".
-- **N8 (line 141):** `fm market` (exit 0 means the market is safe) and "the four CI verification lanes" are not defined anywhere in the repository. `fm` exists only on the rig (`infra/quantvps/README.md:80`), and no file contains "four … lanes". Cite where these are defined, or name the lanes.
+- **N8 (line 141):** `fm market` (exit 0 means the market is safe) and "the four CI verification lanes" are not defined anywhere in the repository. `fm` exists only on the rig (`infra/quant-vps/web/README.md:80`), and no file contains "four … lanes". Cite where these are defined, or name the lanes.
 
 ---
 
@@ -318,9 +318,9 @@ Standard applied: `implementation-readiness-standard.md`. The checks in this rep
   - Callers of `isMarketPremiumSessionOpen`: `flow-market-premium-collect.ts:255` and `smart-money.ts:65`.
   - Apart from B1 and M2 (`flow-control-rules.ts:441`), no other dependent reader was found.
 - **Test targets:** `describe("flowSessionOpen")` exists (`flow-snapshot.test.ts:170`). `describe("isMarketPremiumSessionOpen")` and `describe("evaluateOpenbbSources")` exist (`openbb-overdue.test.ts:76`, `:187`). `nyseSession` tests exist (`strategy-dsl-compile.test.ts:3850`).
-- **Calendar dates:** the acceptance-criteria dates (2026-11-27, 2026-12-24, 2027-11-26 early; 2026-07-03 and 2026-11-26 closed) match `infra/quantvps/nyse-calendar.txt`.
+- **Calendar dates:** the acceptance-criteria dates (2026-11-27, 2026-12-24, 2027-11-26 early; 2026-07-03 and 2026-11-26 closed) match `infra/quant-vps/web/nyse-calendar.txt`.
 - **Coverage baseline:** none of the changed source files is in `scripts/ci/coverage-baseline.json`.
-- **Other references:** `CHANGELOG.md` has `## [Unreleased]` → `### Fixed` (line 102). `verify:prepush` exists (`package.json:60`). The "Deploy a new web build" section and `restart-when-idle.sh --deploy <sha>` exist in `infra/quantvps/README.md:78-84`.
+- **Other references:** `CHANGELOG.md` has `## [Unreleased]` → `### Fixed` (line 102). `verify:prepush` exists (`package.json:60`). The "Deploy a new web build" section and `restart-when-idle.sh --deploy <sha>` exist in `infra/quant-vps/web/README.md:78-84`.
 
 ## Reviewer: egm-style
 
@@ -334,7 +334,7 @@ The DetailedRange is mostly dry and direct. It has no marketing language and alm
 
 - **Line:** 123
 - **Problem:** "`day` is the UTC day number of the New York date (`utcDay` of the `year`, `month` and `day` parts of `newYorkParts`)" has three problems:
-  1. In `flowSessionOpen` the name `day` already holds the weekday string, and the Globex branch reads it (`packages/api/src/server/flow-snapshot.ts:50`, used at lines 77–80).
+  1. In `flowSessionOpen` the name `day` already holds the weekday string, and the Globex branch reads it (`packages/api/src/server/flow/flow-snapshot.ts:50`, used at lines 77–80).
   2. `newYorkParts` returns strings with a 1-based month (`packages/api/src/server/gex-context.ts:306-316`). `utcDay` takes a 0-based month: the existing call is `utcDay(year, month - 1, day)` (`packages/api/src/openbb-overdue.ts:87`), and `nthWeekday(year, 10, …)` means November (`nyse-calendar.ts`).
   3. Read literally, the sentence gives a date one month off, computed from strings.
 - **Fix (CALIBRATE):** "Let `tradingDay = utcDay(Number(parts.year), Number(parts.month) - 1, Number(parts.day))`. Keep `day` (the weekday) for the Globex branch. Return `isNyseTradingDay(tradingDay) && minutes >= open && minutes < nyseCloseMinute(tradingDay, close)`."
@@ -365,8 +365,8 @@ The DetailedRange is mostly dry and direct. It has no marketing language and alm
 
 - **Line:** 141
 - **Problem:**
-  - `fm market` appears nowhere in the repository except this line. `infra/quantvps/README.md:78-88` and `AGENTS.md` do not mention it.
-  - The documented guard is already in the script: `restart-when-idle.sh` exits 14 during US market hours, including early closes (`infra/quantvps/README.md:45`, `:84`).
+  - `fm market` appears nowhere in the repository except this line. `infra/quant-vps/web/README.md:78-88` and `AGENTS.md` do not mention it.
+  - The documented guard is already in the script: `restart-when-idle.sh` exits 14 during US market hours, including early closes (`infra/quant-vps/web/README.md:45`, `:84`).
   - The implementer cannot check what this gate means.
 - **Fix (CALIBRATE or DROP):** Cite where `fm market` is defined and what exit 0 means. Otherwise replace it with "outside US market hours (the script refuses with exit 14 otherwise)".
 
@@ -374,7 +374,7 @@ The DetailedRange is mostly dry and direct. It has no marketing language and alm
 
 - **Line:** 141
 - **Problem:**
-  - The README's step 2 says "Release the claim after step 8" (`infra/quantvps/README.md:81`). The plan takes the claim but never releases it.
+  - The README's step 2 says "Release the claim after step 8" (`infra/quant-vps/web/README.md:81`). The plan takes the claim but never releases it.
   - "A failed health check rolls back in the script" is awkward.
   - "the four CI verification lanes" does not name them. `AGENTS.md:187` calls them checks and names them: core, coverage, integration, browser.
 - **Fix:**
@@ -449,4 +449,4 @@ The DetailedRange is mostly dry and direct. It has no marketing language and alm
 - The `### Fixed` section under `## [Unreleased]` exists (`CHANGELOG.md:102`).
 - `describe("flowSessionOpen")` exists (`flow-snapshot.test.ts:170`), and `nyse-calendar.test.ts` does not exist yet, so "New" is correct.
 - `MARKET_PREMIUM_CLEAR_MINUTE`, `isCapturedNearClose` and `isOffHoursMarketPremiumClearable` exist as named (`openbb-overdue.ts:23`, `:347`, `:472`).
-- `restart-when-idle.sh --deploy <sha>` and `fm claim <card> deploy:quantvps-web` match `infra/quantvps/README.md:24` and `:81`.
+- `restart-when-idle.sh --deploy <sha>` and `fm claim <card> deploy:quantvps-web` match `infra/quant-vps/web/README.md:24` and `:81`.

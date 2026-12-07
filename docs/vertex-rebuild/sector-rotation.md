@@ -57,7 +57,7 @@ Every map response returns the parameters it used (`params`).
 | Sector breadth: pure rules (member list gates, SMA20 rows, sessions, cells) | `packages/api/src/sector-breadth.ts` |
 | Sector breadth: procedures | `packages/api/src/server/sector-breadth.ts` |
 | Sector breadth: tables `sector_breadth_members`, `sector_breadth_member_days`, `sector_breadth_status`, repository | `packages/db/src/schema/sector-breadth.ts`, `packages/db/src/server/sector-breadth.ts`, migration `0107_sector_breadth`, rollback `packages/db/rollback/0107_sector_breadth.down.sql` |
-| Sector breadth: card and view-model | `apps/web/src/components/portal/sector-breadth-calendar.tsx`, `apps/web/src/features/sector-breadth/view-model.ts` |
+| Sector breadth: card and view-model | `apps/web/src/components/portal/sector-rotation/sector-breadth-calendar.tsx`, `apps/web/src/features/sector-breadth/view-model.ts` |
 
 ## Data path
 

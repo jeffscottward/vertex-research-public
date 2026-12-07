@@ -61,7 +61,7 @@ The job `cme-futures-oi` reads the CME public FTP server through its own adapter
   snapshot, measured 2026-11-21), 0.1 s apart. IV is Yahoo's per-contract column with a 0.01
   sentinel floor (Yahoo sends ~1e-5 placeholders; below the floor the contract keeps OI/volume
   with no IV/greeks); delta and gamma are computed with Black-Scholes-Merton (rate 4%, Yahoo's
-  trailing dividend yield, whole days/365 — the formula of `packages/api/src/options-chain-greeks.ts`,
+  trailing dividend yield, whole days/365 — the formula of `packages/api/src/options/options-chain-greeks.ts`,
   whose erf approximation bounds cross-language parity at 2e-7). `asOf` is the New York date of
   the quote's `regularMarketTime` (epoch seconds), capped at today; a missing quote time fails
   the symbol. The run then has the warning

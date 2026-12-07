@@ -65,7 +65,7 @@ The observable output exists (verified: `cli.py:245` prints `warm: ok <version>`
 
 **N8 — Lines 262–263: verbless sentence; unscoped parity claim.**
 "`bsm_delta_gamma` in `options_math.py` + unit tests …" has no verb, and "same inputs, same outputs to 1e-9" implies all inputs, while `blackScholes` returns null outside its domain (verified: positive spot/strike/years/volatility required, `options-chain-greeks.ts:57-69`). CALIBRATE the parity scope.
-*Rewrite:* "Implement `bsm_delta_gamma` in `options_math.py`. Test it against known values and against `blackScholes` in `packages/api/src/options-chain-greeks.ts`: for inputs in the `blackScholes` domain (positive spot, strike, years and IV), outputs must agree within 1e-9."
+*Rewrite:* "Implement `bsm_delta_gamma` in `options_math.py`. Test it against known values and against `blackScholes` in `packages/api/src/options/options-chain-greeks.ts`: for inputs in the `blackScholes` domain (positive spot, strike, years and IV), outputs must agree within 1e-9."
 
 **N9 — Lines 267–269: two function specs stacked inside parentheticals; "the existing regex" unnamed.**
 The regex is `options_math.OCC` (verified, `options_math.py:31`); `jobs/cboe.py` also contains other regexes, so "existing" alone is ambiguous. STE: one instruction per sentence.

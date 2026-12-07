@@ -57,5 +57,5 @@
   - Basis-selection tests prove automatic switch from `vol_index_proxy` to `own_atm_iv` at 252 sessions and `basis: null` with combined reason when neither qualifies.
   - 100% line, branch, function, and statement coverage on all new/changed source files; `bun run verify:prepush` and GitHub PR CI green.
 - **Evidence pending outside this cloud sandbox**:
-  - Live QuantVPS web deploy (outside 08:30–16:00 ET via `infra/quantvps/restart-when-idle.sh`) and live agent-read-key verification of `openbb.volContext` returning 1-year IV percentile and rank for `QQQ`, `SPY`, `IWM`, and `DIA`.
+  - Live QuantVPS web deploy (outside 08:30–16:00 ET via `infra/quant-vps/web/restart-when-idle.sh`) and live agent-read-key verification of `openbb.volContext` returning 1-year IV percentile and rank for `QQQ`, `SPY`, `IWM`, and `DIA`.
   - Optional post-merge confirmation with live `kb-chat` agents on the research host if desired (the neutral question above is ready to replay verbatim).
