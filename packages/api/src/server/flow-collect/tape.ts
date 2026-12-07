@@ -8,6 +8,11 @@ import {
 } from "../../flow/flow-features.ts";
 import { compareTapeWithHistory } from "../../flow/flow-tape-audit.ts";
 import {
+  countTapeSecondBubbles,
+  type TapeSecondBubblesInput,
+  tapeSecondBubblesFailureNote,
+} from "../../flow/flow-tape-second-bubbles.ts";
+import {
   countTapeSeconds,
   type TapeSecondsInput,
   tapeFailureNote,
@@ -145,6 +150,25 @@ const storeTapeSeconds = async (
 };
 
 /**
+ * Stores the per-second signed tape bubbles of one tape read (flow_tape_second_bubbles). Runs
+ * after the minute rows, deep trades, events, and per-second counts, and never throws: a failure
+ * becomes a short non-sensitive note on the sample message. A dry run stores nothing.
+ */
+const storeTapeSecondBubbles = async (
+  state: RunState,
+  input: TapeSecondBubblesInput
+): Promise<string> => {
+  try {
+    await store(state, countTapeSecondBubbles(input), (rows) =>
+      state.deps.repository.upsertTapeSecondBubbles(rows)
+    );
+    return "";
+  } catch (error) {
+    return tapeSecondBubblesFailureNote(error);
+  }
+};
+
+/**
  * The first second of a tape read: one minute before the minute of the last stored ok sample, but
  * not before the look-back limit. Without an ok sample the read starts two minutes before the
  * present minute: a read that reaches the service in the first seconds of a minute ends in the
@@ -231,11 +255,20 @@ const storeTapeRange = async (
       });
   // Tape speed: the per-second counts of the same read, after the writes above. A failure is a
   // note in the message and changes nothing else.
+  const contract = read.first.contract?.localSymbol ?? instrument.symbol;
   const secondsNote = await storeTapeSeconds(state, {
-    contract: read.first.contract?.localSymbol ?? instrument.symbol,
+    contract,
     covered: read.covered,
     end,
     prints,
+    since,
+    symbol: instrument.symbol as TapeSymbol,
+  });
+  const bubblesNote = await storeTapeSecondBubbles(state, {
+    contract,
+    covered: read.covered,
+    end,
+    signed,
     since,
     symbol: instrument.symbol as TapeSymbol,
   });
@@ -243,7 +276,7 @@ const storeTapeRange = async (
     deep: deep.rows.length,
     features,
     items,
-    secondsNote,
+    secondsNote: `${secondsNote}${bubblesNote}`,
     signed,
     stored,
   };

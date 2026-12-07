@@ -367,17 +367,14 @@ const fakeRepository = (
   const count = async (rows: readonly unknown[]) => rows.length;
   return {
     addOptionGap: gaps.addOptionGap,
-    deleteOptionGap: gaps.deleteOptionGap,
     addTapeGap: tapeGaps.addTapeGap,
+    deleteOptionGap: gaps.deleteOptionGap,
     deleteTapeGap: tapeGaps.deleteTapeGap,
-    insertTapeAudit: vi.fn<FlowRepository["insertTapeAudit"]>(async () => 1),
-    moveTapeGapStart: tapeGaps.moveTapeGapStart,
-    readTapeAudits: vi.fn<FlowRepository["readTapeAudits"]>(async () => []),
-    tapeGaps: tapeGaps.tapeGaps,
     insertBooks: vi.fn(count),
     insertEvents: vi.fn(count),
     insertGex: vi.fn(count),
     insertOptionPrints: vi.fn(count),
+    insertTapeAudit: vi.fn<FlowRepository["insertTapeAudit"]>(async () => 1),
     insertTickSample: vi.fn<FlowRepository["insertTickSample"]>(
       async ({ events, trades }) => ({
         events: events.length,
@@ -403,6 +400,7 @@ const fakeRepository = (
     ),
     marketPremiumRanking: vi.fn<FlowRepository["marketPremiumRanking"]>(),
     moveOptionGapEnd: gaps.moveOptionGapEnd,
+    moveTapeGapStart: tapeGaps.moveTapeGapStart,
     netDriftPriceAtOrBefore: vi.fn(async () => null),
     newestDataAt: vi.fn(async () => null),
     newestMinuteAt: vi.fn(async () => null),
@@ -437,16 +435,19 @@ const fakeRepository = (
         unusualCount: 0,
       },
     })),
+    readTapeAudits: vi.fn<FlowRepository["readTapeAudits"]>(async () => []),
+    readTapeSecondBubbles: vi.fn(async () => []),
+    readTapeSeconds: vi.fn(async () => []),
     readUnusualOptionActivity: vi.fn<
       FlowRepository["readUnusualOptionActivity"]
     >(async () => ({ rows: [], windowEnd: null, windowStart: null })),
-    readTapeSeconds: vi.fn(async () => []),
     readWindow: vi.fn(),
     recentSamples: vi.fn<FlowRepository["recentSamples"]>(async () => []),
     recordSample: vi.fn<FlowRepository["recordSample"]>(async () => undefined),
     storeMarketPremium: vi.fn<FlowRepository["storeMarketPremium"]>(
       async ({ rows }) => rows.length
     ),
+    tapeGaps: tapeGaps.tapeGaps,
     upsertBookSnapshots: vi.fn<FlowRepository["upsertBookSnapshots"]>(
       async (rows) => rows.length
     ),
@@ -455,6 +456,9 @@ const fakeRepository = (
         rows.length
     ),
     upsertNetDrift: vi.fn<FlowRepository["upsertNetDrift"]>(
+      async (rows) => rows.length
+    ),
+    upsertTapeSecondBubbles: vi.fn<FlowRepository["upsertTapeSecondBubbles"]>(
       async (rows) => rows.length
     ),
     upsertTapeSeconds: vi.fn<FlowRepository["upsertTapeSeconds"]>(
@@ -2056,6 +2060,7 @@ describe("runFlowCollect storage", () => {
       flow_option_gaps: days14,
       flow_option_prints: days14,
       flow_samples: days14,
+      flow_tape_second_bubbles: new Date(OPEN.getTime() - 7 * 86_400_000),
     });
     expect(FLOW_RETENTION_DAYS.flow_net_drift).toBe(730);
     expect(FLOW_RETENTION_DAYS.flow_minutes).toBe(730);
@@ -3585,6 +3590,23 @@ describe("runFlowCollect streamed tape (ES and NQ)", () => {
       expect(recorded(faulty)).toContain("ES:ticks:ok");
       // The sources after the tape still run.
       expect(run("ES", "depth").status).toBe("ok");
+    });
+
+    it("a failed tape-bubble write appends its note without disrupting tape collection", async () => {
+      const good = tapeDeps();
+      const baseline = (await collect(good, { symbols: ["ES"] })).run(
+        "ES",
+        "ticks"
+      );
+      const faulty = tapeDeps();
+      faulty.repository.upsertTapeSecondBubbles.mockRejectedValue(noGrant());
+      const { run } = await collect(faulty, { symbols: ["ES"] });
+      expect(baseline.status).toBe("ok");
+      expect(good.repository.upsertTapeSecondBubbles).toHaveBeenCalledTimes(1);
+      expect(run("ES", "ticks")).toEqual({
+        ...baseline,
+        message: `${baseline.message}; tape bubbles not stored (PostgresError 42501)`,
+      });
     });
 
     it("puts the note before the skip note and keeps the message inside 300 characters", async () => {
