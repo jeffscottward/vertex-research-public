@@ -109,6 +109,21 @@ export const AGENT_API_KEY_READ_PROCEDURES: ReadonlySet<string> = new Set([
   "optionsChain.chain",
   "optionsChain.snapshot",
   "connectivity.health",
+  "lseData.status",
+  "lseData.markets",
+  "lseData.pairs",
+  "lseData.overview",
+  "lseData.factors",
+  "lseData.preview",
+  "lseData.estimate",
+  "lseData.candles",
+  "lseData.dataset",
+  "lseData.optionsChain",
+  "lseData.optionsFlow",
+  "lseData.macro",
+  "lseData.reference",
+  "lseData.backtest",
+  "lseData.factorModel",
 ]);
 
 type OperatorErrorFactories = Readonly<{

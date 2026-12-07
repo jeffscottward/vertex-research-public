@@ -1,0 +1,1022 @@
+<svg
+  aria-label="Before vs After architecture for London Strategic Edge Data 3.0 and REA endpoints in Vertex Research"
+  height="660"
+  role="img"
+  viewBox="0 0 1200 660"
+  width="1200"
+  xmlns="http://www.w3.org/2000/svg"
+>
+  <defs>
+    <linearGradient id="bg" x1="0%" x2="100%" y1="0%" y2="100%">
+      <stop offset="0%" stop-color="#0b0f14" />
+      <stop offset="100%" stop-color="#131922" />
+    </linearGradient>
+    <linearGradient id="goldGrad" x1="0%" x2="100%" y1="0%" y2="0%">
+      <stop offset="0%" stop-color="#d4af37" />
+      <stop offset="100%" stop-color="#f3d26b" />
+    </linearGradient>
+    <marker
+      id="arrowGold"
+      markerHeight="7"
+      markerWidth="7"
+      orient="auto-start-reverse"
+      refX="8"
+      refY="5"
+      viewBox="0 0 10 10"
+    >
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#d4af37" />
+    </marker>
+    <marker
+      id="arrowTeal"
+      markerHeight="7"
+      markerWidth="7"
+      orient="auto-start-reverse"
+      refX="8"
+      refY="5"
+      viewBox="0 0 10 10"
+    >
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#34d399" />
+    </marker>
+  </defs>
+
+  <rect fill="url(#bg)" height="660" width="1200" />
+
+  <!-- Header -->
+  <text
+    fill="#f8fafc"
+    font-family="system-ui, -apple-system, sans-serif"
+    font-size="24"
+    font-weight="700"
+    x="44"
+    y="48"
+  >
+    London Strategic Edge (LSE) Data 3.0 + REA Tool Endpoints
+  </text>
+  <text
+    fill="#94a3b8"
+    font-family="system-ui, -apple-system, sans-serif"
+    font-size="13"
+    x="44"
+    y="72"
+  >
+    Vertex Research · Read-Only Data Sourcing &amp; Typed oRPC Tools · Zero
+    Order / Risk-Setting Paths
+  </text>
+  <rect
+    fill="#1e293b"
+    height="30"
+    rx="15"
+    stroke="#d4af37"
+    stroke-width="1.2"
+    width="182"
+    x="975"
+    y="28"
+  />
+  <text
+    fill="#f3d26b"
+    font-family="system-ui, sans-serif"
+    font-size="12"
+    font-weight="600"
+    text-anchor="middle"
+    x="1066"
+    y="47"
+  >
+    RESEARCH / READ-ONLY
+  </text>
+
+  <!-- BEFORE Panel -->
+  <rect
+    fill="#111720"
+    height="528"
+    rx="14"
+    stroke="#334155"
+    stroke-width="1.4"
+    width="330"
+    x="44"
+    y="96"
+  />
+  <rect
+    fill="#3f1d28"
+    height="24"
+    rx="12"
+    stroke="#f87171"
+    stroke-width="1"
+    width="84"
+    x="64"
+    y="114"
+  />
+  <text
+    fill="#fca5a5"
+    font-family="system-ui, sans-serif"
+    font-size="11"
+    font-weight="700"
+    text-anchor="middle"
+    x="106"
+    y="130"
+  >
+    BEFORE
+  </text>
+  <text
+    fill="#e2e8f0"
+    font-family="system-ui, sans-serif"
+    font-size="14"
+    font-weight="600"
+    x="160"
+    y="131"
+  >
+    No Live LSE Integration
+  </text>
+
+  <!-- Before Node 1: LSE site -->
+  <rect
+    fill="#161f2c"
+    height="78"
+    rx="10"
+    stroke="#475569"
+    stroke-width="1.2"
+    width="286"
+    x="66"
+    y="160"
+  />
+  <circle
+    cx="94"
+    cy="199"
+    fill="#1e293b"
+    r="15"
+    stroke="#94a3b8"
+    stroke-width="1.4"
+  />
+  <circle
+    cx="94"
+    cy="199"
+    fill="none"
+    r="6.5"
+    stroke="#94a3b8"
+    stroke-width="1.4"
+  />
+  <line
+    stroke="#94a3b8"
+    stroke-width="1.2"
+    x1="84"
+    x2="104"
+    y1="199"
+    y2="199"
+  />
+  <text
+    fill="#f1f5f9"
+    font-family="system-ui, sans-serif"
+    font-size="12.5"
+    font-weight="600"
+    x="120"
+    y="191"
+  >
+    londonstrategicedge.com
+  </text>
+  <text
+    fill="#94a3b8"
+    font-family="system-ui, sans-serif"
+    font-size="10"
+    x="120"
+    y="209"
+  >
+    Data 3.0 · 13 Markets · 18 Ref Sets
+  </text>
+  <text
+    fill="#64748b"
+    font-family="system-ui, sans-serif"
+    font-size="10"
+    x="120"
+    y="225"
+  >
+    Unmapped SPA &amp; v3 endpoints
+  </text>
+
+  <!-- Broken link indicator -->
+  <line
+    stroke="#f87171"
+    stroke-dasharray="6,6"
+    stroke-width="2"
+    x1="209"
+    x2="209"
+    y1="238"
+    y2="306"
+  />
+  <circle
+    cx="209"
+    cy="272"
+    fill="#3f1d28"
+    r="14"
+    stroke="#f87171"
+    stroke-width="1.5"
+  />
+  <line
+    stroke="#fca5a5"
+    stroke-width="2.2"
+    x1="203"
+    x2="215"
+    y1="266"
+    y2="278"
+  />
+  <line
+    stroke="#fca5a5"
+    stroke-width="2.2"
+    x1="215"
+    x2="203"
+    y1="266"
+    y2="278"
+  />
+  <text
+    fill="#fca5a5"
+    font-family="system-ui, sans-serif"
+    font-size="11"
+    font-weight="600"
+    x="234"
+    y="276"
+  >
+    No port / adapter
+  </text>
+
+  <!-- Before Node 2: Quant Lab only -->
+  <rect
+    fill="#161f2c"
+    height="92"
+    rx="10"
+    stroke="#475569"
+    stroke-width="1.2"
+    width="286"
+    x="66"
+    y="314"
+  />
+  <rect
+    fill="#1e293b"
+    height="24"
+    rx="5"
+    stroke="#d4af37"
+    stroke-width="1.3"
+    width="24"
+    x="82"
+    y="336"
+  />
+  <path
+    d="M88 352 L92 344 L96 349 L101 340"
+    fill="none"
+    stroke="#d4af37"
+    stroke-width="1.8"
+  />
+  <text
+    fill="#f1f5f9"
+    font-family="system-ui, sans-serif"
+    font-size="12.5"
+    font-weight="600"
+    x="118"
+    y="346"
+  >
+    Local Quant Lab (PR #505)
+  </text>
+  <text
+    fill="#94a3b8"
+    font-family="system-ui, sans-serif"
+    font-size="10"
+    x="118"
+    y="364"
+  >
+    23 browser calculators (manual input)
+  </text>
+  <text
+    fill="#94a3b8"
+    font-family="system-ui, sans-serif"
+    font-size="10"
+    x="118"
+    y="380"
+  >
+    No LSE data sourcing or v3 tools
+  </text>
+  <text
+    fill="#64748b"
+    font-family="system-ui, sans-serif"
+    font-size="10"
+    x="118"
+    y="396"
+  >
+    Missing factor model &amp; LSE backtest
+  </text>
+
+  <!-- Before Node 3: OpenBB partial fills -->
+  <rect
+    fill="#161f2c"
+    height="82"
+    rx="10"
+    stroke="#475569"
+    stroke-width="1.2"
+    width="286"
+    x="66"
+    y="428"
+  />
+  <ellipse
+    cx="94"
+    cy="456"
+    fill="none"
+    rx="11"
+    ry="5"
+    stroke="#38bdf8"
+    stroke-width="1.4"
+  />
+  <path
+    d="M83 456 v16 c0 3 22 3 22 0 v-16"
+    fill="none"
+    stroke="#38bdf8"
+    stroke-width="1.4"
+  />
+  <text
+    fill="#f1f5f9"
+    font-family="system-ui, sans-serif"
+    font-size="12.5"
+    font-weight="600"
+    x="118"
+    y="456"
+  >
+    OpenBB Public Feeds Only
+  </text>
+  <text
+    fill="#94a3b8"
+    font-family="system-ui, sans-serif"
+    font-size="10"
+    x="118"
+    y="474"
+  >
+    5 feeds (ECB, WB, SEC, Yahoo, AIS)
+  </text>
+  <text
+    fill="#64748b"
+    font-family="system-ui, sans-serif"
+    font-size="10"
+    x="118"
+    y="490"
+  >
+    No global LSE candles / dataset builder
+  </text>
+
+  <!-- Before Summary Badge -->
+  <rect
+    fill="#1b1520"
+    height="68"
+    rx="10"
+    stroke="#7f1d1d"
+    stroke-width="1"
+    width="286"
+    x="66"
+    y="534"
+  />
+  <text
+    fill="#fca5a5"
+    font-family="system-ui, sans-serif"
+    font-size="12"
+    font-weight="700"
+    x="84"
+    y="558"
+  >
+    Gaps Before This PR
+  </text>
+  <text
+    fill="#cbd5e1"
+    font-family="system-ui, sans-serif"
+    font-size="10.5"
+    x="84"
+    y="576"
+  >
+    • 0 LSE oRPC procedures or contracts
+  </text>
+  <text
+    fill="#cbd5e1"
+    font-family="system-ui, sans-serif"
+    font-size="10.5"
+    x="84"
+    y="592"
+  >
+    • No REA endpoint &amp; auth boundary map
+  </text>
+
+  <!-- AFTER Panel -->
+  <rect
+    fill="#111720"
+    height="528"
+    rx="14"
+    stroke="#d4af37"
+    stroke-width="1.5"
+    width="758"
+    x="398"
+    y="96"
+  />
+  <rect
+    fill="#0d3326"
+    height="24"
+    rx="12"
+    stroke="#34d399"
+    stroke-width="1"
+    width="76"
+    x="418"
+    y="114"
+  />
+  <text
+    fill="#6ee7b7"
+    font-family="system-ui, sans-serif"
+    font-size="11"
+    font-weight="700"
+    text-anchor="middle"
+    x="456"
+    y="130"
+  >
+    AFTER
+  </text>
+  <text
+    fill="#f8fafc"
+    font-family="system-ui, sans-serif"
+    font-size="14"
+    font-weight="600"
+    x="506"
+    y="131"
+  >
+    Contracts-First LSE Data 3.0 Port, Adapter &amp; 15 Typed oRPC Endpoints
+  </text>
+
+  <!-- Column 1: LSE Upstream (REA Verified) -->
+  <rect
+    fill="#15202e"
+    height="214"
+    rx="10"
+    stroke="#38bdf8"
+    stroke-width="1.3"
+    width="214"
+    x="420"
+    y="156"
+  />
+  <text
+    fill="#7dd3fc"
+    font-family="system-ui, sans-serif"
+    font-size="11"
+    font-weight="700"
+    x="434"
+    y="178"
+  >
+    OFFICIAL LSE DATA 3.0
+  </text>
+  <text fill="#94a3b8" font-family="monospace" font-size="9.5" x="434" y="194">
+    download.londonstrategicedge.com
+  </text>
+  <line stroke="#1e293b" stroke-width="1" x1="434" x2="620" y1="204" y2="204" />
+  <text fill="#e2e8f0" font-family="monospace" font-size="10" x="434" y="222">
+    /v3/health · /v3/usage
+  </text>
+  <text fill="#e2e8f0" font-family="monospace" font-size="10" x="434" y="240">
+    /v3/markets · /v3/pairs
+  </text>
+  <text fill="#e2e8f0" font-family="monospace" font-size="10" x="434" y="258">
+    /v3/overview · /v3/factors
+  </text>
+  <text fill="#e2e8f0" font-family="monospace" font-size="10" x="434" y="276">
+    /v3/preview · /v3/estimate
+  </text>
+  <text fill="#e2e8f0" font-family="monospace" font-size="10" x="434" y="294">
+    /v3/export · /v3/dataset/export
+  </text>
+  <text fill="#e2e8f0" font-family="monospace" font-size="10" x="434" y="312">
+    /v3/options/chain · flow
+  </text>
+  <text fill="#e2e8f0" font-family="monospace" font-size="10" x="434" y="330">
+    /v3/macro · /v3/macro/series
+  </text>
+  <text fill="#e2e8f0" font-family="monospace" font-size="10" x="434" y="348">
+    /v3/reference/* (18 sets)
+  </text>
+
+  <!-- Blocked SPA surface callout -->
+  <rect
+    fill="#1c161b"
+    height="106"
+    rx="10"
+    stroke="#f87171"
+    stroke-dasharray="5,4"
+    stroke-width="1.2"
+    width="214"
+    x="420"
+    y="388"
+  />
+  <text
+    fill="#fca5a5"
+    font-family="system-ui, sans-serif"
+    font-size="11"
+    font-weight="700"
+    x="434"
+    y="409"
+  >
+    EXPLICITLY NOT BYPASSED
+  </text>
+  <text fill="#cbd5e1" font-family="monospace" font-size="9.5" x="434" y="427">
+    api.londonstrategicedge.com
+  </text>
+  <text
+    fill="#94a3b8"
+    font-family="system-ui, sans-serif"
+    font-size="10"
+    x="434"
+    y="445"
+  >
+    • SPA PostgREST + /compute (401)
+  </text>
+  <text
+    fill="#94a3b8"
+    font-family="system-ui, sans-serif"
+    font-size="10"
+    x="434"
+    y="461"
+  >
+    • Firebase backtest_reports
+  </text>
+  <text
+    fill="#94a3b8"
+    font-family="system-ui, sans-serif"
+    font-size="10"
+    x="434"
+    y="477"
+  >
+    • data-api.* (410 Gone)
+  </text>
+
+  <!-- Licence compliance pill -->
+  <rect
+    fill="#0f231e"
+    height="92"
+    rx="10"
+    stroke="#34d399"
+    stroke-width="1.2"
+    width="214"
+    x="420"
+    y="510"
+  />
+  <text
+    fill="#6ee7b7"
+    font-family="system-ui, sans-serif"
+    font-size="11"
+    font-weight="700"
+    x="434"
+    y="531"
+  >
+    LICENCE &amp; KEY HYGIENE
+  </text>
+  <text
+    fill="#cbd5e1"
+    font-family="system-ui, sans-serif"
+    font-size="10"
+    x="434"
+    y="550"
+  >
+    • X-API-Key via LSE_API_KEY env
+  </text>
+  <text
+    fill="#cbd5e1"
+    font-family="system-ui, sans-serif"
+    font-size="10"
+    x="434"
+    y="566"
+  >
+    • Personal research + AI allowed
+  </text>
+  <text
+    fill="#cbd5e1"
+    font-family="system-ui, sans-serif"
+    font-size="10"
+    x="434"
+    y="582"
+  >
+    • Absent key -> 503 NOT_CONFIGURED
+  </text>
+
+  <!-- Arrow Col 1 -> Col 2 -->
+  <line
+    marker-end="url(#arrowTeal)"
+    stroke="#34d399"
+    stroke-width="2.2"
+    x1="634"
+    x2="674"
+    y1="262"
+    y2="262"
+  />
+
+  <!-- Column 2: Port + Shielded Adapter -->
+  <rect
+    fill="#161f2c"
+    height="310"
+    rx="10"
+    stroke="#d4af37"
+    stroke-width="1.4"
+    width="210"
+    x="678"
+    y="156"
+  />
+  <text
+    fill="#f3d26b"
+    font-family="system-ui, sans-serif"
+    font-size="11"
+    font-weight="700"
+    x="692"
+    y="178"
+  >
+    PORT &amp; ADAPTER SHIELD
+  </text>
+  <text fill="#94a3b8" font-family="monospace" font-size="9.5" x="692" y="195">
+    lse-data-port.ts / client.ts
+  </text>
+
+  <!-- Shield icon -->
+  <path
+    d="M783 212 L805 220 L805 236 C805 248 794 256 783 261 C772 256 761 248 761 236 L761 220 Z"
+    fill="#1e293b"
+    stroke="#d4af37"
+    stroke-width="1.6"
+  />
+  <path
+    d="M775 236 L781 242 L793 228"
+    fill="none"
+    stroke="#34d399"
+    stroke-width="2.2"
+  />
+
+  <rect
+    fill="#0f172a"
+    height="28"
+    rx="6"
+    stroke="#334155"
+    width="186"
+    x="690"
+    y="274"
+  />
+  <text
+    fill="#e2e8f0"
+    font-family="system-ui, sans-serif"
+    font-size="10"
+    text-anchor="middle"
+    x="783"
+    y="292"
+  >
+    60 rpm Lease + 429 Cooldown
+  </text>
+
+  <rect
+    fill="#0f172a"
+    height="28"
+    rx="6"
+    stroke="#334155"
+    width="186"
+    x="690"
+    y="310"
+  />
+  <text
+    fill="#e2e8f0"
+    font-family="system-ui, sans-serif"
+    font-size="10"
+    text-anchor="middle"
+    x="783"
+    y="328"
+  >
+    Bounded TTL Cache (200 max)
+  </text>
+
+  <rect
+    fill="#0f172a"
+    height="28"
+    rx="6"
+    stroke="#334155"
+    width="186"
+    x="690"
+    y="346"
+  />
+  <text
+    fill="#e2e8f0"
+    font-family="system-ui, sans-serif"
+    font-size="10"
+    text-anchor="middle"
+    x="783"
+    y="364"
+  >
+    15s Timeout · 4 MiB · No Redir
+  </text>
+
+  <rect
+    fill="#0f172a"
+    height="28"
+    rx="6"
+    stroke="#334155"
+    width="186"
+    x="690"
+    y="382"
+  />
+  <text
+    fill="#e2e8f0"
+    font-family="system-ui, sans-serif"
+    font-size="10"
+    text-anchor="middle"
+    x="783"
+    y="400"
+  >
+    RFC-4180 CSV -> Valid OHLCV
+  </text>
+
+  <rect
+    fill="#1a1f2e"
+    height="32"
+    rx="6"
+    stroke="#38bdf8"
+    width="186"
+    x="690"
+    y="418"
+  />
+  <text
+    fill="#7dd3fc"
+    font-family="system-ui, sans-serif"
+    font-size="10.5"
+    font-weight="600"
+    text-anchor="middle"
+    x="783"
+    y="438"
+  >
+    Scoped v3 Refusal Mapping
+  </text>
+
+  <!-- Local Deterministic Compute Box under Adapter -->
+  <rect
+    fill="#161f2c"
+    height="118"
+    rx="10"
+    stroke="#38bdf8"
+    stroke-width="1.3"
+    width="210"
+    x="678"
+    y="484"
+  />
+  <text
+    fill="#7dd3fc"
+    font-family="system-ui, sans-serif"
+    font-size="11"
+    font-weight="700"
+    x="692"
+    y="505"
+  >
+    VERTEX LOCAL ENGINES
+  </text>
+  <text
+    fill="#e2e8f0"
+    font-family="system-ui, sans-serif"
+    font-size="11"
+    font-weight="600"
+    x="692"
+    y="525"
+  >
+    runInstantBacktest()
+  </text>
+  <text
+    fill="#94a3b8"
+    font-family="system-ui, sans-serif"
+    font-size="10"
+    x="692"
+    y="541"
+  >
+    Stateless · No DB / Nautilus queue
+  </text>
+  <line stroke="#1e293b" stroke-width="1" x1="692" x2="874" y1="552" y2="552" />
+  <text
+    fill="#e2e8f0"
+    font-family="system-ui, sans-serif"
+    font-size="11"
+    font-weight="600"
+    x="692"
+    y="570"
+  >
+    computeLseFactorModel()
+  </text>
+  <text
+    fill="#94a3b8"
+    font-family="system-ui, sans-serif"
+    font-size="10"
+    x="692"
+    y="586"
+  >
+    Local math · Works without key
+  </text>
+
+  <!-- Arrows Col 2 -> Col 3 -->
+  <line
+    marker-end="url(#arrowGold)"
+    stroke="#d4af37"
+    stroke-width="2.2"
+    x1="888"
+    x2="926"
+    y1="262"
+    y2="262"
+  />
+  <line
+    marker-end="url(#arrowGold)"
+    stroke="#d4af37"
+    stroke-width="2.2"
+    x1="888"
+    x2="926"
+    y1="540"
+    y2="485"
+  />
+
+  <!-- Column 3: Typed oRPC Surface -->
+  <rect
+    fill="#141d29"
+    height="446"
+    rx="10"
+    stroke="url(#goldGrad)"
+    stroke-width="1.6"
+    width="206"
+    x="930"
+    y="156"
+  />
+  <text
+    fill="#f3d26b"
+    font-family="system-ui, sans-serif"
+    font-size="11"
+    font-weight="700"
+    x="944"
+    y="178"
+  >
+    TYPED oRPC (lseData.*)
+  </text>
+  <text
+    fill="#94a3b8"
+    font-family="system-ui, sans-serif"
+    font-size="9.5"
+    x="944"
+    y="194"
+  >
+    Operator + Read Key (15 read-safe)
+  </text>
+
+  <!-- GET Endpoints -->
+  <text
+    fill="#34d399"
+    font-family="monospace"
+    font-size="10"
+    font-weight="700"
+    x="944"
+    y="218"
+  >
+    GET · DATA SOURCING (12)
+  </text>
+  <text fill="#e2e8f0" font-family="monospace" font-size="10" x="944" y="236">
+    status · markets · pairs
+  </text>
+  <text fill="#e2e8f0" font-family="monospace" font-size="10" x="944" y="254">
+    overview · factors
+  </text>
+  <text fill="#e2e8f0" font-family="monospace" font-size="10" x="944" y="272">
+    preview · estimate
+  </text>
+  <text fill="#e2e8f0" font-family="monospace" font-size="10" x="944" y="290">
+    candles (OHLCV bars)
+  </text>
+  <text fill="#e2e8f0" font-family="monospace" font-size="10" x="944" y="308">
+    optionsChain · optionsFlow
+  </text>
+  <text fill="#e2e8f0" font-family="monospace" font-size="10" x="944" y="326">
+    macro (catalogue/series)
+  </text>
+  <text fill="#e2e8f0" font-family="monospace" font-size="10" x="944" y="344">
+    reference (18 collections)
+  </text>
+
+  <line
+    stroke="#1e293b"
+    stroke-width="1"
+    x1="944"
+    x2="1122"
+    y1="362"
+    y2="362"
+  />
+
+  <!-- POST Tool Endpoints -->
+  <text
+    fill="#f59e0b"
+    font-family="monospace"
+    font-size="10"
+    font-weight="700"
+    x="944"
+    y="384"
+  >
+    POST · ONLINE TOOLS (3)
+  </text>
+
+  <rect
+    fill="#1e293b"
+    height="44"
+    rx="7"
+    stroke="#d4af37"
+    stroke-width="1"
+    width="178"
+    x="944"
+    y="396"
+  />
+  <text
+    fill="#f8fafc"
+    font-family="monospace"
+    font-size="11"
+    font-weight="700"
+    x="954"
+    y="414"
+  >
+    lseData.backtest
+  </text>
+  <text
+    fill="#94a3b8"
+    font-family="system-ui, sans-serif"
+    font-size="10"
+    x="954"
+    y="430"
+  >
+    LSE bars -> Vertex engine
+  </text>
+
+  <rect
+    fill="#1e293b"
+    height="44"
+    rx="7"
+    stroke="#38bdf8"
+    stroke-width="1"
+    width="178"
+    x="944"
+    y="450"
+  />
+  <text
+    fill="#f8fafc"
+    font-family="monospace"
+    font-size="11"
+    font-weight="700"
+    x="954"
+    y="468"
+  >
+    lseData.dataset
+  </text>
+  <text
+    fill="#94a3b8"
+    font-family="system-ui, sans-serif"
+    font-size="10"
+    x="954"
+    y="484"
+  >
+    Indicators + companion corr
+  </text>
+
+  <rect
+    fill="#1e293b"
+    height="44"
+    rx="7"
+    stroke="#34d399"
+    stroke-width="1"
+    width="178"
+    x="944"
+    y="504"
+  />
+  <text
+    fill="#f8fafc"
+    font-family="monospace"
+    font-size="11"
+    font-weight="700"
+    x="954"
+    y="522"
+  >
+    lseData.factorModel
+  </text>
+  <text
+    fill="#94a3b8"
+    font-family="system-ui, sans-serif"
+    font-size="10"
+    x="954"
+    y="538"
+  >
+    Factor tilts, Sharpe &amp; TE
+  </text>
+
+  <!-- OpenAPI + 100% Coverage badge -->
+  <rect
+    fill="#0d3326"
+    height="28"
+    rx="6"
+    stroke="#34d399"
+    width="178"
+    x="944"
+    y="560"
+  />
+  <text
+    fill="#6ee7b7"
+    font-family="system-ui, sans-serif"
+    font-size="10"
+    font-weight="700"
+    text-anchor="middle"
+    x="1033"
+    y="578"
+  >
+    Zod + OpenAPI + 100% Cov
+  </text>
+</svg>
