@@ -69,7 +69,7 @@ Execute a structure-only directory-tree, non-redundancy, and modularization swee
 - Create `infra/README.md` documenting each `infra/` subdirectory's target host (`rig`, `quant-vps`, or local Docker; explicitly calling out `infra/openbb/rig/` on the rig vs `infra/openbb/{freshness,overdue}/` on QuantVPS) and **host-pinned repo paths kept in place:**
   - `infra/quant-lab/vertex-quantlab-ssrn.service` (`ExecStart=%h/Github/trading/vertex-research-platform/infra/quant-lab/ssrn-search.sh 10`)
   - `infra/quant-vps/web/vertex-web.service` (`ExecStart=/opt/vertex-web/bin/node /opt/vertex-web/app/infra/quant-vps/web/run-preview.mjs`; requires one-time `install-web-unit.sh` on next deploy)
-  - `infra/quant-vps/exec-node/` and `infra/golive-drafts/` (protected byte-identical)
+  - `infra/quant-vps/exec-node/` (all 45 executable/config/Compose/systemd/test files untouched; only `README.md:66` doc link updated for `docs:check`) and `infra/golive-drafts/` (100% byte-identical)
   - Remaining rig user-unit folders (`autopilot`, `breadth-90`, `engine-comparison-driver`, `leveraged-etf-spreads`, `market-notes`, `option-chain`, `paper-forward`, `price-alerts`, `research-worker`, `rig`) keep stable paths.
 
 ### 3. Domain-Bucket Safe Modules Out of the 4 Oversized Flat Directories
@@ -101,7 +101,7 @@ Note: Two moved portal files (`flow-live-dom-panel.tsx`, `sector-rotation-worksp
 - Full directory-tree audit and dark before-vs-after graphic committed in `docs/vertex-rebuild/designs/tree-sweep/`.
 - Fresh-context Goldfish consolidated review completed and PROPOSE FIX items resolved.
 - Zero near-duplicate sibling directories remain across all tracked directories (`directory-hygiene.test.ts` green).
-- `infra/quant-vps/exec-node/`, `services/execution-kernel/`, `infra/golive-drafts/`, and `scripts/golive/` are byte-identical to base `6063cf29`.
+- `services/execution-kernel/`, `infra/golive-drafts/`, `scripts/golive/`, and all 45 non-README files in `infra/quant-vps/exec-node/` are byte-identical to base `6063cf29` (only `infra/quant-vps/exec-node/README.md:66` updates its moved doc link for `docs:check`).
 - `README.md` matches the actual tracked tree (`bun run test:readme` passes).
 - `bun run verify:prepush`, `bun run test:json-data`, `node scripts/public-names.ts`, and affected coverage/unit suites pass with 0 import cycles and 0 coverage regressions.
 - Fresh-context exact-head diff review (`Agent review: <40-char head SHA>`) has 0 open findings, PR opens with dark before-vs-after visual at the top, CI `ci-gate` is green, and PR merges cleanly.
