@@ -485,14 +485,14 @@ export const STATUS_LANGUAGE_ALLOWLIST: readonly StatusLanguageEntry[] = [
       "Identifier of a score flag, not a sentence. Its label names the state: 'Debt not tagged in SEC data (counted as $0)'.",
   },
   {
-    file: "flow-options.ts",
+    file: "flow/flow-options.ts",
     text: "unknown",
     count: 2,
     reason:
       "Stored word in flow_option_prints (side, moneyness) for a print that the feed did not classify. The stored word does not change, so a rollback reads every row. The response maps it to not_classified and not_reported (server/flow-snapshot.ts).",
   },
   {
-    file: "flow-trade-signing.ts",
+    file: "flow/flow-trade-signing.ts",
     text: "unknown",
     count: 1,
     reason:
@@ -532,7 +532,7 @@ export const STATUS_LANGUAGE_ALLOWLIST: readonly StatusLanguageEntry[] = [
       "Not a status: the character that replaces '.' or '/' in a ticker symbol for a Yahoo request or a ticker lookup.",
   },
   {
-    file: "quant-multiple-testing.ts",
+    file: "quant-lab/quant-multiple-testing.ts",
     text: "Other trials exist, but none has usable returns, so the Sharpe variance across trials is unknown.",
     count: 1,
     reason:
@@ -683,7 +683,7 @@ export const STATUS_LANGUAGE_ALLOWLIST: readonly StatusLanguageEntry[] = [
       "Kept: names the cause (the store did not answer or its tables are missing) and the next step (the migration to apply).",
   },
   {
-    file: "server/flow-collect.ts",
+    file: "server/flow/flow-collect.ts",
     text: "unavailable",
     count: 1,
     reason:
@@ -746,7 +746,7 @@ export const STATUS_LANGUAGE_ALLOWLIST: readonly StatusLanguageEntry[] = [
       "Wire or stored value: a state or reason code that code compares. It is not a sentence. Recorded as it was on 2026-11-22: a rename is a contract change of its own.",
   },
   {
-    file: "server/flow-market-premium-collect.ts",
+    file: "server/flow/flow-market-premium-collect.ts",
     text: "unavailable",
     count: 2,
     reason:
