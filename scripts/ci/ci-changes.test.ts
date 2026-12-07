@@ -87,7 +87,7 @@ describe("ci-changes.sh", () => {
 
   it("treats the root README as code, because a test checks it", () => {
     expect(classify(["README.md"])).toBe("code");
-    expect(classify(["infra/quantvps/README.md"])).toBe("docs");
+    expect(classify(["infra/quant-vps/web/README.md"])).toBe("docs");
   });
 
   it("treats code, tested data and anything else as code", () => {

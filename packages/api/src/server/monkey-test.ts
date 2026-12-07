@@ -12,7 +12,7 @@ import { InstantBacktestInputError } from "../instant-backtest-engine.ts";
 import {
   runInstantRuleMonkeyTest,
   runStrategyMonkeyTest,
-} from "../quant-monkey-test.ts";
+} from "../quant-lab/quant-monkey-test.ts";
 import type { ApiContext } from "./context.ts";
 import { columnsFor } from "./instant-backtest.ts";
 import { requireOperator } from "./operator-access.ts";

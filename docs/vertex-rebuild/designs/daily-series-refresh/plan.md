@@ -422,7 +422,7 @@ One PR. Paths are from the repo root. Each numbered part holds its tests.
 Order: web app first, then the rig (a new fetcher sends `adjClose`, which the old server schema
 refuses). Rollback in the opposite order.
 
-1. Web app on the trading server: `infra/quantvps/restart-when-idle.sh` with the merged SHA
+1. Web app on the trading server: `infra/quant-vps/web/restart-when-idle.sh` with the merged SHA
    (claim `deploy:quantvps:vertex-web`). Check: `openbb.dailyPricesState` answers 17 series and
    14 bar series.
 2. Rig: back up `~/.config/vertex/openbb.env`, add the two history variables (values copied from

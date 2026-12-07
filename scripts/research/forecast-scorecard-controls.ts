@@ -12,7 +12,7 @@ import type {
   ForecastRecord,
   SymbolBars,
 } from "../../packages/api/src/forecast-scorecard.ts";
-import { at } from "../../packages/api/src/quant-arrays.ts";
+import { at } from "../../packages/api/src/quant-lab/quant-arrays.ts";
 
 export type GridPoint = Readonly<{
   symbol: string;

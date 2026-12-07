@@ -3,7 +3,7 @@
 // It calls researchScreen.tick with an operator agent WRITE key, and calls again at once while the
 // answer says that work remains (done: false). The server decides what is due; this client holds no
 // calendar and sends no slot. Before each call it checks the pause file of the restart script
-// (infra/quantvps/restart-when-idle.sh) and stops while that file is fresh. Research only: no
+// (infra/quant-vps/web/restart-when-idle.sh) and stops while that file is fresh. Research only: no
 // orders. The key is never printed.
 
 export type ResearchScreenTickIo = Readonly<{

@@ -61,7 +61,7 @@ The job `cme-futures-oi` reads the CME public FTP server through its own adapter
   snapshot, measured 2026-11-21), 0.1 s apart. IV is Yahoo's per-contract column with a 0.01
   sentinel floor (Yahoo sends ~1e-5 placeholders; below the floor the contract keeps OI/volume
   with no IV/greeks); delta and gamma are computed with Black-Scholes-Merton (rate 4%, Yahoo's
-  trailing dividend yield, whole days/365 — the formula of `packages/api/src/options-chain-greeks.ts`,
+  trailing dividend yield, whole days/365 — the formula of `packages/api/src/options/options-chain-greeks.ts`,
   whose erf approximation bounds cross-language parity at 2e-7). `asOf` is the New York date of
   the quote's `regularMarketTime` (epoch seconds), capped at today; a missing quote time fails
   the symbol. The run then has the warning
@@ -441,7 +441,7 @@ Reads (operator, read-only):
   `filersWithTwoBooks`, `totalFilers`).
 - `openbb.checkSourceOverdue` `{ dryRun? }` and `openbb.recordSourceOverdueChat`
   `{ eventId, delivery }` (scheduler, agent write key): QuantVPS 15-minute overdue alert check
-  (`infra/openbb-overdue/quantvps/vertex-openbb-overdue.timer`, `scripts/openbb-overdue/tick.ts`)
+  (`infra/openbb/overdue/vertex-openbb-overdue.timer`, `scripts/openbb-overdue/tick.ts`)
   monitoring the 27 OpenBB jobs + `flow:market_premium` via `price_freshness_state`
   (`monitor = "openbb-overdue"`), sending one alert per incident via `sendPriceAlertsNtfy` (with
   `#omp-alerts` fallback outbox) and one recovery notice when all overdue sources catch up.

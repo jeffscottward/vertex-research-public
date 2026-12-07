@@ -147,7 +147,7 @@ Each goal names the item of the source request (Overview) that it serves.
 
 ### 1. One registry for instruments and groups
 
-`FLOW_INSTRUMENTS` in `packages/api/src/flow-features.ts` becomes the one home of every per-symbol fact. Each entry gains: `kind` (`future` or `etf`), `group` (`sp500` or `nasdaq100`), `session` (`stock` or `globex`), `minTick`, `sources` (the sources the collector runs for the symbol), `ticks` (`trades_and_quotes` or `none`) and the note texts. A second constant `FLOW_GROUPS` names, per group, the future, the primary option ticker and the check option ticker.
+`FLOW_INSTRUMENTS` in `packages/api/src/flow/flow-features.ts` becomes the one home of every per-symbol fact. Each entry gains: `kind` (`future` or `etf`), `group` (`sp500` or `nasdaq100`), `session` (`stock` or `globex`), `minTick`, `sources` (the sources the collector runs for the symbol), `ticks` (`trades_and_quotes` or `none`) and the note texts. A second constant `FLOW_GROUPS` names, per group, the future, the primary option ticker and the check option ticker.
 
 | Flow symbol | Kind | Group | Session | Min tick | Option ticker | Sources | Ticks |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -360,8 +360,8 @@ Deploy order for each pull request with a migration, as in `docs/vertex-rebuild/
 1. Pause `vertex-flow.timer`.
 2. Apply each migration file alone with `psql -v ON_ERROR_STOP=1 --single-transaction` in the `vertex-postgres` container.
 3. Check tables and grants.
-4. Deploy the app with `infra/quantvps/restart-when-idle.sh`.
-5. Re-run `infra/flow/quantvps/install.sh` from a clean checkout of the deployed commit, so the timer uses the new tick script.
+4. Deploy the app with `infra/quant-vps/web/restart-when-idle.sh`.
+5. Re-run `infra/flow/quant-vps/install.sh` from a clean checkout of the deployed commit, so the timer uses the new tick script.
 6. Run one `bun run vertex:flow:tick --dry-run`.
 7. Start the timer.
 

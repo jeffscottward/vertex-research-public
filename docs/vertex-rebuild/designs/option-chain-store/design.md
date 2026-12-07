@@ -119,11 +119,11 @@ Added to `optionsChainContract` (`packages/api/src/contracts/options-chain.ts`) 
 2. `bun run verify:prepush`, `bun run openapi:check`, `bun run test:json-data` (zero new allowlist entries), and `scripts/ci/public-names.ts` pass cleanly.
 3. `calibrate.py` reports the exact same day count and calibration constants on multi-expiry stores (including after `--remeasure`).
 4. Fresh-context code review recorded in the PR body (`Agent review: <40-character head SHA>`) with dark before-vs-after graphic at the top of the PR description.
-5. Post-merge live deployment (outside market hours, via `infra/quantvps/restart-when-idle.sh`) + rig unit install + `vertex-option-chain-run --backfill` populates Postgres for all stored day folders (2026-11-11 onward) and the newest scheduled run.
+5. Post-merge live deployment (outside market hours, via `infra/quant-vps/web/restart-when-idle.sh`) + rig unit install + `vertex-option-chain-run --backfill` populates Postgres for all stored day folders (2026-11-11 onward) and the newest scheduled run.
 
 ## Rollout & Rollback
 
 1. Merge PR after CI `ci-gate` is green and fresh-context review is recorded on exact HEAD.
-2. Deploy web app + migration `0093` on QuantVPS outside market hours using `infra/quantvps/restart-when-idle.sh` (claim `deploy:quantvps:vertex-web` first).
+2. Deploy web app + migration `0093` on QuantVPS outside market hours using `infra/quant-vps/web/restart-when-idle.sh` (claim `deploy:quantvps:vertex-web` first).
 3. Copy updated `infra/option-chain/vertex-option-chain-run` and `vertex-option-chain.service` to rig (`~/.local/bin/` and `~/.config/systemd/user/`), configure `VERTEX_ORIGIN` in `~/.config/vertex/option-chain.env`, run `vertex-option-chain-run --backfill`, run one live collection by hand, and verify the next scheduled run.
 4. Rollback: redeploy the previous web build (it ignores the new tables); optionally revert the rig wrapper script.

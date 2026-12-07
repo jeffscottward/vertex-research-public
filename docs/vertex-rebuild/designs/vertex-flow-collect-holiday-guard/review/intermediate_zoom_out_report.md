@@ -87,7 +87,7 @@ The following Stage 6 and Stage 7 proposals add code or cross a dependency bound
 | Rewrite `collectorCaughtUp` locally | Critic B1 fix step 2 | Already solved at the helper (ZO8-1, ZO8-2); a local rewrite is a second copy. |
 | `NYSE_SPECIAL_EARLY_CLOSES` list | Critic M6 | No one-off early close is announced. State the limit in the risk row (Stage 5 Z4); build the list when one is announced. |
 | `LAST_VERIFIED_CALENDAR_YEAR` guard | Critic M6 | The calendar is rule-based for any year, and the holiday rules are already pinned for 2024-2028. A year gate is speculative. |
-| Parity test of `packages/api` against `infra/quantvps/nyse-calendar.txt` | Critic M5(a) | It crosses a dependency boundary (a test in `packages/api` would read an infra data file). The critic already checked agreement for 2025-2028, and the infra side has its own parity tests (`restart-when-idle.test.ts:2698-2735`). At most a Nit, or a one-line rejected alternative. |
+| Parity test of `packages/api` against `infra/quant-vps/web/nyse-calendar.txt` | Critic M5(a) | It crosses a dependency boundary (a test in `packages/api` would read an infra data file). The critic already checked agreement for 2025-2028, and the infra side has its own parity tests (`restart-when-idle.test.ts:2698-2735`). At most a Nit, or a one-line rejected alternative. |
 | Vendor trading hours (IBKR contract details) | Critic M5(b) | A new data dependency; that is the CME follow-up's job. At most one "Rejected" row. |
 | Absolute per-window early-close times | Critic M5(c) | Line 75 already rejects the per-source table. One sentence on line 75 is enough. |
 | Calendar-disagreement probe read; shared window table | Stage 5 IC-1, IC-2 | Not raised again in Stages 6 and 7, and still YAGNI for a bug fix. Stage 5 Z2 (a duplication note) is the right size. |
@@ -119,7 +119,7 @@ The following Stage 6 and Stage 7 proposals add code or cross a dependency bound
 - "No live window read; stored option gaps drain as on a weekend" (critic N1).
 - Scope line 37 to `packages/api` (critic M5).
 
-Keep the definitions from Comprehension C3, C7, C10 and C12 to one clause each, or a link (for example to `infra/quantvps/README.md` for `fm` and the lanes). Do not grow the Background into a glossary.
+Keep the definitions from Comprehension C3, C7, C10 and C12 to one clause each, or a link (for example to `infra/quant-vps/web/README.md` for `fm` and the lanes). Do not grow the Background into a glossary.
 
 #### ZO8-7 🟢 Nit: the closed-session text should not need a third copy of the close
 

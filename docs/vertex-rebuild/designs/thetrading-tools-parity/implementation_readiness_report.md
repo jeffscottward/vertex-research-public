@@ -37,9 +37,9 @@
 
 ### R6 (High) — `scripts/flow/tick.ts` mischaracterized as IBKR collector / DB writer
 
-- **References:** `design.md` §5.3, §6 PR 4.1; actual `scripts/flow/tick.ts`, `packages/api/src/server/flow-collect.ts`, `packages/api/src/contracts/flow.ts` (`FLOW_SYMBOLS = ["SPY", "ES", "QQQ", "NQ"]`), `packages/db/src/server/flow.ts`.
+- **References:** `design.md` §5.3, §6 PR 4.1; actual `scripts/flow/tick.ts`, `packages/api/src/server/flow/flow-collect.ts`, `packages/api/src/contracts/flow.ts` (`FLOW_SYMBOLS = ["SPY", "ES", "QQQ", "NQ"]`), `packages/db/src/server/flow.ts`.
 - **Finding:** `scripts/flow/tick.ts` is a thin HTTP scheduler wrapper calling `flow.collect` over oRPC; it never reads IBKR or writes Postgres directly. `FLOW_SYMBOLS` does not include `YM` or `RTY`.
-- **PROPOSE FIX:** Target `packages/api/src/server/flow-collect.ts`, `packages/db/src/server/flow.ts`, and `packages/api/src/contracts/flow.ts` (`FLOW_SYMBOLS`), keeping `scripts/flow/tick.ts` strictly as the HTTP oRPC scheduler caller.
+- **PROPOSE FIX:** Target `packages/api/src/server/flow/flow-collect.ts`, `packages/db/src/server/flow.ts`, and `packages/api/src/contracts/flow.ts` (`FLOW_SYMBOLS`), keeping `scripts/flow/tick.ts` strictly as the HTTP oRPC scheduler caller.
 
 ### R7 (Medium) — Proposed "packages/api/src/ports/" directory does not exist and lacks server/browser boundary
 
@@ -78,4 +78,4 @@
 
 ### R14 (Low) — Baseline repo counts, component paths, palette count, `capabilities.yaml`, and SVG font stack
 
-- **PROPOSE FIX:** Update baseline counts to `88` non-test contract files (`65` `appContract` keys), `34` schema files, `79` `page.tsx` routes (`64` portal); cite `apps/web/src/components/portal/futures-oi-panel.tsx`, `apps/web/src/components/portal/flow-strike-heatmap-panel.tsx`, and `docs/vertex-rebuild/flow-pipeline.md`; cite `THEME_NAMES` (`system` + `default-light` + `default-dark` + 9 named palettes); keep `capabilities.yaml` strictly wired-only; prepend `"Public Sans", "Manrope"` in all 4 SVGs.
+- **PROPOSE FIX:** Update baseline counts to `88` non-test contract files (`65` `appContract` keys), `34` schema files, `79` `page.tsx` routes (`64` portal); cite `apps/web/src/components/portal/futures-oi-panel.tsx`, `apps/web/src/components/portal/flow/flow-strike-heatmap-panel.tsx`, and `docs/vertex-rebuild/flow-pipeline.md`; cite `THEME_NAMES` (`system` + `default-light` + `default-dark` + 9 named palettes); keep `capabilities.yaml` strictly wired-only; prepend `"Public Sans", "Manrope"` in all 4 SVGs.

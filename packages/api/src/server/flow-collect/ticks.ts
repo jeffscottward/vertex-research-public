@@ -2,13 +2,13 @@
 // Used by: packages/api/src/server/flow-collect.ts, packages/api/src/server/flow-collect/tape.ts.
 import { FLOW_SYMBOLS, type FlowSymbol } from "../../contracts/flow.ts";
 import type { MarketTicksOutput } from "../../contracts/market-data.ts";
-import { deepTradesOf } from "../../flow-deep-trades.ts";
+import { deepTradesOf } from "../../flow/flow-deep-trades.ts";
 import {
   buildMinuteFeatures,
   FLOW_INSTRUMENTS,
   type FlowInstrument,
-} from "../../flow-features.ts";
-import { type SignedTrade, signTrades } from "../../flow-trade-signing.ts";
+} from "../../flow/flow-features.ts";
+import { type SignedTrade, signTrades } from "../../flow/flow-trade-signing.ts";
 import type { MarketHistoryPacing } from "../market-data.ts";
 import {
   type Attempt,

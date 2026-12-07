@@ -15,20 +15,20 @@ import {
   type FlowTapeMinute,
   foldFuturesState,
   futuresWindowTotals,
-} from "../../flow-control-rules.ts";
+} from "../../flow/flow-control-rules.ts";
 import {
   type FlowDeepMinute,
   type FlowDeepTradeRow,
   sumDeepTradesByMinute,
-} from "../../flow-deep-trades.ts";
+} from "../../flow/flow-deep-trades.ts";
 import {
   FLOW_INSTRUMENTS,
   type FlowGroup,
   type FlowMinuteRow,
-} from "../../flow-features.ts";
+} from "../../flow/flow-features.ts";
 import { isNyseTradingDay, utcDayOfIso } from "../../nyse-calendar.ts";
 import { newYorkClock } from "../../signal-alerts.ts";
-import { flowStaleSeconds } from "../flow-snapshot.ts";
+import { flowStaleSeconds } from "../flow/flow-snapshot.ts";
 import {
   atMinute,
   directionOf,

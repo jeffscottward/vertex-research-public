@@ -3,11 +3,11 @@
 import type { FlowBookSnapshotRecord } from "@darkfactory/db/server";
 
 import type { MarketDepthOutput } from "../../contracts/market-data.ts";
-import { buildBook, type FlowInstrument } from "../../flow-features.ts";
+import { buildBook, type FlowInstrument } from "../../flow/flow-features.ts";
 import {
   bookSnapshotsFailureNote,
   sanitizeDepthSide,
-} from "../../flow-liquidity-heatmap-rules.ts";
+} from "../../flow/flow-liquidity-heatmap-rules.ts";
 import type { MarketDepthHistory } from "../market-data.ts";
 import {
   type Attempt,

@@ -14,9 +14,9 @@
 
 ## Overview
 
-The Vertex web app runs on the QuantVPS host as `vertex-web.service`. Each web deploy first copies the live build into a backup pair in `apps/web` on that host: `dist.bak-<TS>` with `.wrangler.bak-<TS>`, where `<TS>` has the form `20261101T125501Z` (deploy step 2 in [the QuantVPS README](../../../../infra/quantvps/README.md), "Deploy a new web build"). The restart script `infra/quantvps/restart-when-idle.sh` copies the newest pair back when a new build fails its health check.
+The Vertex web app runs on the QuantVPS host as `vertex-web.service`. Each web deploy first copies the live build into a backup pair in `apps/web` on that host: `dist.bak-<TS>` with `.wrangler.bak-<TS>`, where `<TS>` has the form `20261101T125501Z` (deploy step 2 in [the QuantVPS README](../../../../infra/quant-vps/web/README.md), "Deploy a new web build"). The restart script `infra/quant-vps/web/restart-when-idle.sh` copies the newest pair back when a new build fails its health check.
 
-At the baseline commit, no script and no document in the repository deletes a backup pair. This design adds one script, `infra/quantvps/prune-web-backups.sh`, and one deploy step that runs it. The script keeps the newest 10 pairs and deletes older ones, at most 3 pairs per run. An agent (an automated coding agent that runs a deploy) runs it on the rig, the machine that the deploy scripts run from. It reaches QuantVPS through the `quantvps` SSH alias, as the restart script does.
+At the baseline commit, no script and no document in the repository deletes a backup pair. This design adds one script, `infra/quant-vps/web/prune-web-backups.sh`, and one deploy step that runs it. The script keeps the newest 10 pairs and deletes older ones, at most 3 pairs per run. An agent (an automated coding agent that runs a deploy) runs it on the rig, the machine that the deploy scripts run from. It reaches QuantVPS through the `quantvps` SSH alias, as the restart script does.
 
 ## The Problem
 
@@ -30,7 +30,7 @@ Measured on QuantVPS on 2026-11-15 at 19:43 UTC (read-only):
 - 0 to 17 web deploys ran per day, 6.8 per day on average.
 - 83 pairs record a build SHA, with 79 distinct values. The 18 oldest pairs record none.
 
-Backups alone add about 0.76 GiB per day at the average rate and about 2 GiB per day at 17 deploys per day. Deploy step 4 (`infra/quantvps/stage-runtime.sh`) refuses to stage a build when less than 5 GiB is free. That leaves 12.2 GiB of room: about 16 days at the average rate and about 6 days at the peak rate, if nothing else grew.
+Backups alone add about 0.76 GiB per day at the average rate and about 2 GiB per day at 17 deploys per day. Deploy step 4 (`infra/quant-vps/web/stage-runtime.sh`) refuses to stage a build when less than 5 GiB is free. That leaves 12.2 GiB of room: about 16 days at the average rate and about 6 days at the peak rate, if nothing else grew.
 
 Other folders also grow and are outside this change. Since 2026-11-15 each deploy that changes the runtime tree leaves a `.runtime-bak-<TS>` folder in the checkout root; no script deletes it. One exists now (1.3 GiB as `du` counts it; unchanged files are hard links to the live tree, so its own data is smaller). So this change removes the largest known growth, and the disk still needs the follow-up cards named in "Non-Goals".
 
@@ -53,10 +53,10 @@ Effects of low free space, each from a documented step:
 
 ## Non-Goals
 
-- No edit to `infra/quantvps/restart-when-idle.sh` or `infra/quantvps/stage-runtime.sh`.
+- No edit to `infra/quant-vps/web/restart-when-idle.sh` or `infra/quant-vps/web/stage-runtime.sh`.
 - No rule for `dist.failed-<TS>` and `dist.undeployed-<TS>` in `apps/web` (later implemented by [../quantvps-web-failed-undeployed-retention/design.md](../quantvps-web-failed-undeployed-retention/design.md)), or for `.runtime-bak-<TS>` and `.runtime-failed-<TS>` in the checkout root (card `quantvps-runtime-backup-retention`).
 - No change to how a backup is made (deploy step 2).
-- No shared sourced file for the scripts in `infra/quantvps/`. Each script carries its own copy of the runner and lock lines, as the restart and stage scripts do; a sourced file would add a way for the only restart route to fail.
+- No shared sourced file for the scripts in `infra/quant-vps/web/`. Each script carries its own copy of the runner and lock lines, as the restart and stage scripts do; a sourced file would add a way for the only restart route to fail.
 - No disk monitor, timer or unit on QuantVPS.
 - No restart, stop or change of any service, container or trading unit.
 
@@ -78,7 +78,7 @@ None.
 ### CUJ 1: Preview
 
 - **Given**: `apps/web` on QuantVPS holds 101 complete backup pairs.
-- **When**: an agent runs `infra/quantvps/prune-web-backups.sh` on the rig with no flag.
+- **When**: an agent runs `infra/quant-vps/web/prune-web-backups.sh` on the rig with no flag.
 - **Then**: nothing changes on the host and no lock is taken. The output lists each pair as `keep` or `delete` with its build SHA and size, lists the names it does not manage, and ends with `PREVIEW: nothing deleted`. Exit code 0.
 
 ### CUJ 2: Routine run after a deploy
@@ -115,9 +115,9 @@ None.
 
 ### Components
 
-- **New:** `infra/quantvps/prune-web-backups.sh`, a bash script that runs on the rig. It follows the conventions of the restart script: one remote runner over the `quantvps` SSH alias and the same test hooks (`VERTEX_WEB_SSH`, `VERTEX_WEB_DIR`, `VERTEX_RESTART_LOCK`). It finds `apps/web` from the `WorkingDirectory` of the `vertex-web` unit, as the restart script does.
-- **New:** `infra/quantvps/prune-web-backups.test.ts`, vitest tests in the existing `infra` test run.
-- **Changed:** `infra/quantvps/README.md` and `infra/research-worker/README.md` (see "Detailed Implementation Plan").
+- **New:** `infra/quant-vps/web/prune-web-backups.sh`, a bash script that runs on the rig. It follows the conventions of the restart script: one remote runner over the `quantvps` SSH alias and the same test hooks (`VERTEX_WEB_SSH`, `VERTEX_WEB_DIR`, `VERTEX_RESTART_LOCK`). It finds `apps/web` from the `WorkingDirectory` of the `vertex-web` unit, as the restart script does.
+- **New:** `infra/quant-vps/web/prune-web-backups.test.ts`, vitest tests in the existing `infra` test run.
+- **Changed:** `infra/quant-vps/web/README.md` and `infra/research-worker/README.md` (see "Detailed Implementation Plan").
 - **Not changed:** the restart script, the stage script, the worker code, any unit or timer.
 
 ### Names in `apps/web`
@@ -278,7 +278,7 @@ PR 1 holds files 1, 2, 4 and 5. PR 2 holds files 3 and 6 and lands after the fir
 
 ### Target Files to Create/Modify
 
-#### 1. `infra/quantvps/prune-web-backups.sh` (Create)
+#### 1. `infra/quant-vps/web/prune-web-backups.sh` (Create)
 
 The script of the Technical Plan. Its header comment is the reference for the rule, the usage, the exit codes, the test hooks, the record lines and the text formats ("Text formats": listing lines and plan lines). It is executable and uses `set -uo pipefail`, like the restart script.
 
@@ -287,7 +287,7 @@ The script of the Technical Plan. Its header comment is the reference for the ru
 - The lock is released right after the rename call returns, before any message is printed.
 - The script names no `.json` path, so it needs no `json-data-ignore` mark.
 
-#### 2. `infra/quantvps/prune-web-backups.test.ts` (Create)
+#### 2. `infra/quant-vps/web/prune-web-backups.test.ts` (Create)
 
 Vitest tests that run the script with `spawnSync`. The remote runner is `VERTEX_WEB_SSH="bash -c"`, so each remote command runs on the test machine against a temp folder (`VERTEX_WEB_DIR`); the lock and the state folder are in the same temp folder. The file is picked up by the existing `infra` path of `bun run test:unit:root` with no config change.
 
@@ -299,28 +299,28 @@ Vitest tests that run the script with `spawnSync`. The remote runner is `VERTEX_
 - **Not tested:** a failed plan check and a kept pair that is missing at the rename call (both exit 3; no input reaches them without a change to the script), the 15 s stop of the rename loop, and a failed record append.
 - **Contract with the restart script:** after a prune of 13 pairs, `restart-when-idle.sh --dry-run` against the same folder prints the newest pair as its rollback source. The test brings its own runner file: it executes the `candidate` command and answers nothing for every other command; the exit code of the dry run is not checked. A second test compares the default lock path text and the strict timestamp glob of both scripts.
 
-#### 3. `infra/quantvps/README.md` (Modify, PR 2)
+#### 3. `infra/quant-vps/web/README.md` (Modify, PR 2)
 
 - One bullet for the script in the file list at the top.
-- Deploy step 8: after step 7 passed and the restart ended with exit code 0, run `infra/quantvps/prune-web-backups.sh --apply`; the prune never fails the deploy; report its exit code and last line with the deploy.
+- Deploy step 8: after step 7 passed and the restart ended with exit code 0, run `infra/quant-vps/web/prune-web-backups.sh --apply`; the prune never fails the deploy; report its exit code and last line with the deploy.
 - A section `## Backup retention` directly before `## Change the installed Caddyfile`: the rule, the preview command and the `--apply` command, the exit codes with their effect, the escalation rule, the catch-up loop, the `dist.prune-<TS>` names, the log file with its line formats and the command that reads it, and the sentence that `--backup <TS>` reaches only kept pairs.
 - One sentence in the exit-code paragraph of "Restart route": exit 8 can also mean that a prune holds the lock for its rename call; run the restart again.
 
 #### 4. `infra/research-worker/README.md` (Modify)
 
-One sentence in "Web restarts": `infra/quantvps/prune-web-backups.sh --apply` holds the restart lock for one rename call, and the worker pauses for that time with the same log lines.
+One sentence in "Web restarts": `infra/quant-vps/web/prune-web-backups.sh --apply` holds the restart lock for one rename call, and the worker pauses for that time with the same log lines.
 
 #### 5. This document and its figures (Create)
 
 `docs/vertex-rebuild/designs/quantvps-web-backup-retention/design.md`, `docs/vertex-rebuild/designs/quantvps-web-backup-retention/before-after.svg` and `docs/vertex-rebuild/designs/quantvps-web-backup-retention/flow.svg`.
 
-#### 6. `infra/quantvps/stage-runtime.sh` (Modify, PR 2)
+#### 6. `infra/quant-vps/web/stage-runtime.sh` (Modify, PR 2)
 
 One message text: the low-disk refusal says that old `dist.bak-*` directories need an owner decision before removal. The new text names the prune script for the build backups and keeps the owner decision for the runtime backups. No logic changes. This edit is listed here although the file is a Non-Goal for PR 1.
 
 ### Verification Plan
 
-1. **Tests:** `pnpm exec vitest run --config vitest.config.ts --project unit infra/quantvps/prune-web-backups.test.ts` and `bun run test:unit:root`. Pass: no failed test.
+1. **Tests:** `pnpm exec vitest run --config vitest.config.ts --project unit infra/quant-vps/web/prune-web-backups.test.ts` and `bun run test:unit:root`. Pass: no failed test.
 2. **Repository checks:** `bun run check`, `bun run test:json-data`, `bun scripts/docs.ts check`, `bunx --bun --no-install markdownlint-cli2` on the changed Markdown files, and `bash -n` on the script. Pass: each exits 0. `bun run verify:prepush` runs on push.
 3. **Live preview (read-only), from the merged checkout:** record `ls -1a | sort | md5sum` of `apps/web` on QuantVPS over SSH, run the preview, record the listing again. Pass: exit 0; last line `PREVIEW: nothing deleted`; the two checksums are equal; `pairs_before` equals the number of `dist.bak-*` names on the host minus the `skip` lines for such names.
 4. **Drift:** `egm-drift-report` on this document against the code, after PR 1 and again after PR 2. Pass after PR 1: no drift except the parts that this plan assigns to PR 2 (files 3 and 6). Pass after PR 2: no drift.
@@ -333,7 +333,7 @@ It runs after the owner approval of rollout step 2. The same steps 3 to 5 are th
 1. **Window:** not on a US trading day between 14:30 and 21:00 UTC, and not between 02:15 and 03:30 UTC (exec-node containers restart at 03:00 UTC). End the loop before one of these windows starts.
 2. **No deploy in the window:** take the deploy claim for the QuantVPS web app with `fm claim <card> deploy:quantvps-web` and release it after step 5. Check that no web deploy job is active on `fm board --stack vertex`. Check the restart lock without taking it: with `LOCK="${VERTEX_RESTART_LOCK:-${XDG_STATE_HOME:-$HOME/.local/state}/vertex-web-restart.lock}"`, a missing file means free; else `grep -c ":$(stat -c %i "$LOCK") " /proc/locks` prints 0 when it is free.
 3. **Before state:** save the preview output and its `keep` lines in the job notes folder, next to the approval link. Record the `vertex-web` start time (`systemctl show vertex-web -p ActiveEnterTimestamp`), the container start times (`docker ps -aq | xargs -r docker inspect -f '{{.Name}} {{.State.StartedAt}}'`), `df -Pk` of the folder and `cat /proc/loadavg`, all on QuantVPS over SSH.
-4. **Loop:** before every run, also the first, compare the `keep` lines of a new preview with the saved ones (`grep '^keep ' | cut -d' ' -f2 | diff - approved-keep.txt`). Then run `infra/quantvps/prune-web-backups.sh --apply`, measure its time, read `/proc/loadavg` on the host, and wait 5 s. Repeat until the summary line holds `over_after=0 leftover_folders=0`.
+4. **Loop:** before every run, also the first, compare the `keep` lines of a new preview with the saved ones (`grep '^keep ' | cut -d' ' -f2 | diff - approved-keep.txt`). Then run `infra/quant-vps/web/prune-web-backups.sh --apply`, measure its time, read `/proc/loadavg` on the host, and wait 5 s. Repeat until the summary line holds `over_after=0 leftover_folders=0`.
 5. **Stops and what follows:**
    - The keep lines differ: a deploy added a backup. The approval covers this case (rollout step 2). Save the new keep lines, note it in the report, and go on.
    - Exit code 8: a restart or a stage runs. Wait 60 s and run again, 5 times at most; then stop and report.

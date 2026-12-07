@@ -50,7 +50,7 @@ I did not read the payoff SVG or `video-metadata.txt`. I read the transcript onl
 
 **M3. Lines 132, 138, 141, 147-149, 169: data sources and snapshot times are not named.**
 
-- Chain IV (4.1): `packages/api/src/options-chain-greeks.ts` has no IV solver, so "from the chain" means a vendor IV. The strategy file used Yahoo, and gate 4.2 at 1.10 is sensitive to the source.
+- Chain IV (4.1): `packages/api/src/options/options-chain-greeks.ts` has no IV solver, so "from the chain" means a vendor IV. The strategy file used Yahoo, and gate 4.2 at 1.10 is sensitive to the source.
 - Near-leg delta (3.4): chain or model is not stated, and `play` prints only net spread delta.
 - Bid/ask for the half-spread (3.5): no venue or time.
 - VIX and VIX3M (4.4): no source, and no choice between last close and live.

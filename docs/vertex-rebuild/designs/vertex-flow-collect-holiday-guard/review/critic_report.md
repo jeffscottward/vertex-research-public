@@ -9,7 +9,7 @@ The plan meets the Feature Specification Standard on structure: problem, goal, a
 - `nyseSession` contains the early-close rule as described (`strategy-dsl-compile.ts:1821-1838`).
 - `isFlowSourceSessionOpen` already checks trading days (`openbb-overdue.ts:177-191`).
 - `price-freshness.test.ts:27-40` pins the holiday rules for 2024-2028.
-- The proposed early-close rule matches the exchange-sourced list `infra/quantvps/nyse-calendar.txt` for every weekday from 2025 to 2028. I checked this by running `isNyseTradingDay` plus the rule against the file.
+- The proposed early-close rule matches the exchange-sourced list `infra/quant-vps/web/nyse-calendar.txt` for every weekday from 2025 to 2028. I checked this by running `isNyseTradingDay` plus the rule against the file.
 
 But the list of readers on line 21 is incomplete, and one reader it misses gets worse because of this change. The remaining findings are factual errors, missing alternatives, and test and risk gaps. Each finding gives the problem, the evidence and a fix.
 
@@ -97,7 +97,7 @@ The plan neither changes `flowSessionDate` nor lists it as out of scope. The doc
 
 The detailed plan (line 116 and following) does cover QQQ through its "stock-session `FlowSymbol`" rule, so the behaviour changes without being specified or tested. This also hits `/flow` liquidity heatmap freshness (`flow-liquidity-heatmap.ts:78`).
 
-**Evidence:** `packages/api/src/flow-features.ts:96-113` (QQQ: `session: "stock"`, `sources: ["depth", …]`); `server/flow-snapshot.ts:75-76`.
+**Evidence:** `packages/api/src/flow/flow-features.ts:96-113` (QQQ: `session: "stock"`, `sources: ["depth", …]`); `server/flow-snapshot.ts:75-76`.
 
 **Fix:**
 
@@ -123,7 +123,7 @@ The detailed plan (line 116 and following) does cover QQQ through its "stock-ses
 
 There is no RUT anywhere in `packages/api/src`.
 
-**Evidence:** `packages/api/src/flow-features.ts:190-232`; a grep for `RUT` in `packages/api/src` finds no matches.
+**Evidence:** `packages/api/src/flow/flow-features.ts:190-232`; a grep for `RUT` in `packages/api/src` finds no matches.
 
 **Fix:** Correct lines 15 and 41 to the actual streams, and note that ES and NQ carry the SPX and NDX streams. Better, refer to `FLOW_OPTION_STREAMS[*].closeMinuteEt` instead of copying the list.
 
@@ -135,7 +135,7 @@ There is no RUT anywhere in `packages/api/src`.
 
 **Problem.** The Alternatives Rule asks for the viable designs. The plan does not evaluate any of these:
 
-- **(a) Reuse the existing exchange-sourced list.** `infra/quantvps/nyse-calendar.txt` holds the holidays and `early:1300` closes for 2025-2028. Its source is nyse.com, checked 2026-11-08, and it states it was cross-checked against `scripts/breadth-90/calendar.ts`, `services/openbb/vertex_openbb/jobs/nyse_closures.py` and `services/execution/vertex_execution/paper_deploy/calendar.py`. The deploy guard (`infra/quantvps/restart-when-idle.sh:474-475`) already uses it. The alternative is to use this list, or pin the rule to it with a test, instead of a pure rule.
+- **(a) Reuse the existing exchange-sourced list.** `infra/quant-vps/web/nyse-calendar.txt` holds the holidays and `early:1300` closes for 2025-2028. Its source is nyse.com, checked 2026-11-08, and it states it was cross-checked against `scripts/breadth-90/calendar.ts`, `services/openbb/vertex_openbb/jobs/nyse_closures.py` and `services/execution/vertex_execution/paper_deploy/calendar.py`. The deploy guard (`infra/quant-vps/web/restart-when-idle.sh:474-475`) already uses it. The alternative is to use this list, or pin the rule to it with a test, instead of a pure rule.
 - **(b) Per-instrument trading hours from the data vendor**, for example IBKR contract-details trading hours, which would also cover the CME calendar.
 - **(c) Absolute early-close times per window instead of a shift.** The 180-minute shift only holds because every exchange happens to move by the same amount.
 
@@ -147,7 +147,7 @@ Row 1's rationale also leans on "The card asks for both" without linking or quot
 
 - Add rows (a)-(c) with concrete trade-offs.
 - Scope line 37 to `packages/api`.
-- Add a parity test that runs `isNyseTradingDay` and `isNyseEarlyClose` against `infra/quantvps/nyse-calendar.txt` for its covered years. They agree today, and the test keeps it that way.
+- Add a parity test that runs `isNyseTradingDay` and `isNyseEarlyClose` against `infra/quant-vps/web/nyse-calendar.txt` for its covered years. They agree today, and the test keeps it that way.
 - Link or quote the card.
 
 ---
@@ -344,7 +344,7 @@ I checked the plan's claims against the code at the working tree: `flow-snapshot
 #### S1 — 🔴 Blocker — Lines 15 and 41: the stream list names RUT, which is not a stream
 
 **Problem.** Line 15 says "16:15 for SPX, NDX, RUT, SPY, QQQ and IWM options; 16:00 for NVDA", which is seven streams. The Fix table row on line 41 repeats RUT. Line 93 says "All six streams". The text contradicts itself, and the claim about existing behavior does not match the code.
-**Evidence.** `packages/api/src/flow-features.ts:189-231` defines `FLOW_OPTION_STREAMS` with exactly six keys: ES→SPX, IWM, NQ→NDX, NVDA, QQQ and SPY. There is no RUT entry. Five streams close at `16 * 60 + 15` and NVDA closes at `16 * 60`.
+**Evidence.** `packages/api/src/flow/flow-features.ts:189-231` defines `FLOW_OPTION_STREAMS` with exactly six keys: ES→SPX, IWM, NQ→NDX, NVDA, QQQ and SPY. There is no RUT entry. Five streams close at `16 * 60 + 15` and NVDA closes at `16 * 60`.
 **Fix (CALIBRATE).**
 
 - Line 15: "09:30 to the stream close (16:15 for the SPX, NDX, SPY, QQQ and IWM options; 16:00 for NVDA)".
@@ -453,7 +453,7 @@ If neither is checked, DROP the sentence "No ranking or number is wrong".
 
 #### Claims checked and accurate (no finding)
 
-- The 60-second timer exists: `infra/flow/quantvps/vertex-flow.timer:8`.
+- The 60-second timer exists: `infra/flow/quant-vps/vertex-flow.timer:8`.
 - The windows in `flowSessionOpen` (`flow-snapshot.ts:43-80`) match lines 15–20, including `market_premium → true`.
 - The overdue windows and the trading-day check match line 22: `openbb-overdue.ts:177-189`. The stock window is 09:30–16:00.
 - `marketSession` uses 04:00–20:00: `gex-context.ts:323`.

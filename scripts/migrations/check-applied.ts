@@ -1,11 +1,11 @@
 // What: Verifies that every database migration of a build commit is applied on QuantVPS Postgres
-// before `infra/quantvps/restart-when-idle.sh` restarts `vertex-web`.
+// before `infra/quant-vps/web/restart-when-idle.sh` restarts `vertex-web`.
 // QuantVPS applies individual migrations with `psql` (leaving `drizzle.__drizzle_migrations`
 // incomplete), so this checker inspects the live catalog (tables, columns, nullability, indexes,
 // constraints, replaced CHECK literals, `vertex_research` grants, functions, and triggers)
 // alongside the Drizzle ledger.
-// Used by: scripts/db-migrations-check.ts (called by infra/quantvps/restart-when-idle.sh).
-// See: infra/quantvps/README.md (Migration guard); card vertex-deploy-migration-guard.
+// Used by: scripts/db-migrations-check.ts (called by infra/quant-vps/web/restart-when-idle.sh).
+// See: infra/quant-vps/web/README.md (Migration guard); card vertex-deploy-migration-guard.
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 
@@ -17,7 +17,7 @@ const PG_MAX_IDENT_BYTES = 63;
 const APP_ROLE = "vertex_research";
 /**
  * The least-privilege login of the QuantVPS web app (roadmap P0-2). When it exists, its data
- * privileges on every public table must equal those of APP_ROLE; infra/quantvps/web-db-role.sql
+ * privileges on every public table must equal those of APP_ROLE; infra/quant-vps/web/web-db-role.sql
  * copies them after a migration.
  */
 const WEB_ROLE = "vertex_web";
@@ -1444,7 +1444,7 @@ function parseCliArgs(args: readonly string[]): ParsedCliArgs {
   return { gitDir, mode: "check", sha };
 }
 
-/** CLI entry point invoked by `infra/quantvps/restart-when-idle.sh`. */
+/** CLI entry point invoked by `infra/quant-vps/web/restart-when-idle.sh`. */
 export function runMigrationCheckCli(
   args: readonly string[],
   deps: MigrationCheckCliDeps
@@ -1504,7 +1504,7 @@ export function runMigrationCheckCli(
   }
   if (report.webRoleProblems.length > 0) {
     deps.stdout(
-      `${WEB_ROLE} privileges differ from ${APP_ROLE} on ${report.webRoleProblems.length} table(s); run infra/quantvps/web-db-role.sql as postgres:`
+      `${WEB_ROLE} privileges differ from ${APP_ROLE} on ${report.webRoleProblems.length} table(s); run infra/quant-vps/web/web-db-role.sql as postgres:`
     );
     const shown = report.webRoleProblems.slice(0, MAX_REASONS_PER_MIGRATION);
     for (const line of shown) {

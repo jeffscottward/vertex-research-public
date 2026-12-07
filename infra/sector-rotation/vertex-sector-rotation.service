@@ -1,6 +1,6 @@
 # Vertex sector rotation collection (research only: public daily bars, stored points, one ntfy line
 # per new entry into leading or lagging, no orders).
-# NOT USED: the live scheduler is the QuantVPS system unit in quantvps/ (owner 2026-11-04); do not
+# NOT USED: the live scheduler is the QuantVPS system unit in quant-vps/ (owner 2026-11-04); do not
 # enable this beside it (the rig ran it beside QuantVPS from 2026-11-05 until it was disabled on
 # 2026-11-10; see docs/vertex-rebuild/sector-rotation.md). To install as a user unit anyway: copy
 # this file and the .timer to ~/.config/systemd/user/, create the environment file below (mode 0600)

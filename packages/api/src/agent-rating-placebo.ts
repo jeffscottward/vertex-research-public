@@ -30,7 +30,7 @@ import {
   type RatingEvaluationOutput,
 } from "./contracts/agent-ops.ts";
 import { downsampleIndexes } from "./instant-backtest-engine.ts";
-import { mean, stdev } from "./quant-arrays.ts";
+import { mean, stdev } from "./quant-lab/quant-arrays.ts";
 
 /** Daily bar columns (MarketBarColumns satisfies this): t is the bar open time in ms since the epoch. */
 export type RatingBars = Readonly<{

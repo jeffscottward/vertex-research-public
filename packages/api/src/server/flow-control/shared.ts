@@ -6,12 +6,12 @@ import type {
   FlowStudyStatus,
   FlowSymbol,
 } from "../../contracts/flow.ts";
-import type { FlowDeepTradeRow } from "../../flow-deep-trades.ts";
-import type { FlowEventRow, FlowMinuteRow } from "../../flow-features.ts";
-import type { FlowNetDriftRow } from "../../flow-net-drift.ts";
-import type { FlowOptionPrintRow } from "../../flow-options.ts";
+import type { FlowDeepTradeRow } from "../../flow/flow-deep-trades.ts";
+import type { FlowEventRow, FlowMinuteRow } from "../../flow/flow-features.ts";
+import type { FlowNetDriftRow } from "../../flow/flow-net-drift.ts";
+import type { FlowOptionPrintRow } from "../../flow/flow-options.ts";
 import { nyseCloseMinute, utcDayOfIso } from "../../nyse-calendar.ts";
-import { type FlowSampleRow, flowClockText } from "../flow-snapshot.ts";
+import { type FlowSampleRow, flowClockText } from "../flow/flow-snapshot.ts";
 import { newYorkTime } from "../merged-bars.ts";
 
 export const MINUTE_MS = 60_000;

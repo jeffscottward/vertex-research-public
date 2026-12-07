@@ -8,7 +8,7 @@
 - **Lens:** tone, precision, terminology, claim calibration. Code and behaviour were not reviewed.
 - **Evidence checked:** `FLOW_SOURCE_METADATA` in `packages/api/src/contracts/flow.ts` (`gex` 1800 s, `net_drift`
   300 s) matches design line 97 and spec line 91; `FLOW_NET_DRIFT_SLOPE_MINUTES = 15` is in
-  `packages/api/src/flow-control-rules.ts:46`; the cadences (GEX about every 14 minutes, net drift every 2 minutes) are
+  `packages/api/src/flow/flow-control-rules.ts:46`; the cadences (GEX about every 14 minutes, net drift every 2 minutes) are
   documented in `docs/vertex-rebuild/flow-pipeline.md`; `docs/specs/strategies/flow-control-continuation.md` lines
   57-62 and 89-90 were read for the provenance claim at spec line 87.
 

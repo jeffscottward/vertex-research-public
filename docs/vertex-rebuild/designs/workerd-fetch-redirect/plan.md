@@ -12,14 +12,14 @@
 ## Terms
 
 - **QuantVPS host:** the server that runs `vertex-web.service`. The rig is the separate build machine that deploys to it.
-- **workerd:** the Cloudflare Workers runtime. `vertex-web.service` runs the web app and its oRPC server code in workerd through `infra/quantvps/run-preview.mjs`, with compatibility date `2026-07-22` and flag `nodejs_compat` (`apps/web/wrangler.jsonc`).
+- **workerd:** the Cloudflare Workers runtime. `vertex-web.service` runs the web app and its oRPC server code in workerd through `infra/quant-vps/web/run-preview.mjs`, with compatibility date `2026-07-22` and flag `nodejs_compat` (`apps/web/wrangler.jsonc`).
 - **Redirect mode:** the `redirect` field of the `fetch` options. `"follow"` follows a 3xx response, `"manual"` returns the 3xx response to the caller, `"error"` makes `fetch` fail on a 3xx response.
 - **Adapter:** a module that calls one external HTTP service (for example Nasdaq, PostHog, Resend, ntfy).
 - **Acceptance (email and ntfy):** the adapter result for one send. `accepted` means the provider confirmed the message; `rejected` means the provider refused it; `unknown` means the result is not known, and the message is never sent again.
 - **Order-flow print:** one trade record from the Quant Data order-flow feed. Live check A looks only at contracts with at least one print in the last 24 hours.
 - **False zero:** a contract shown with OI `0` while the provider's real OI is above 0.
 - **Live check A:** `live-check.mjs` of card `vertex-chain-oi-quantdata-zero` (PR #461 acceptance check 5). For SPY and NVDA contracts with a print, it compares the open interest (OI) that `optionsChain.chain` shows with Yahoo Finance OI and Nasdaq OI. It passes (exit 0) only when no OI from Quant Data prints is shown while Yahoo has one, no OI from Quant Data prints is `0`, the shown OI equals Yahoo OI where Yahoo has one, and the shown OI equals Nasdaq OI where Nasdaq has one. Its script and output stay on the rig.
-- **Off-hours deploy:** a deploy outside US market hours, as the market hours guard in `infra/quantvps/README.md` defines.
+- **Off-hours deploy:** a deploy outside US market hours, as the market hours guard in `infra/quant-vps/web/README.md` defines.
 
 ## Goals and non-goals
 
@@ -100,7 +100,7 @@ Each changed `redirect` line gets a comment that names the workerd limit. No fil
 Phase A: adapters and their tests (checkpoint: the focused Vitest run passes).
 
 1. Modify `packages/api/src/server/options-chain-nasdaq.ts`: in `readDocument`, change `redirect: "error"` to `redirect: "manual"`, and add `(response.status >= 300 && response.status < 400)` to the `UNAVAILABLE` condition before the `!response.ok` check.
-2. Modify `packages/api/src/options-chain-nasdaq.test.ts`: in "normalizes symbols, falls back from stocks to etf…", assert that both requests (stocks, then the etf fallback) use `redirect: "manual"`; in the case list of "rejects bad inputs, maps HTTP and parse errors safely…", add `Response.redirect("https://example.test/", 302)` with expected code `UNAVAILABLE`; add the test "pauses after repeated 3xx answers, like other UNAVAILABLE answers" (3 × 302 gives 3 × `UNAVAILABLE`, then `OptionsChainSourceOff`, with 3 fetch calls).
+2. Modify `packages/api/src/options/options-chain-nasdaq.test.ts`: in "normalizes symbols, falls back from stocks to etf…", assert that both requests (stocks, then the etf fallback) use `redirect: "manual"`; in the case list of "rejects bad inputs, maps HTTP and parse errors safely…", add `Response.redirect("https://example.test/", 302)` with expected code `UNAVAILABLE`; add the test "pauses after repeated 3xx answers, like other UNAVAILABLE answers" (3 × 302 gives 3 × `UNAVAILABLE`, then `OptionsChainSourceOff`, with 3 fetch calls).
 3. Modify `packages/api/src/server/research-screen-evidence.ts`: remove `redirect` from `BoundedRequest` and from the `readChart` and `readSwinglytics` request objects; `boundedRead` sends `redirect: "manual"`.
 4. Modify `packages/api/src/server/research-screen-evidence.test.ts`: expect `redirect: "manual"` in the Swinglytics request; add `302` to the `refuses HTTP %i` cases (Yahoo chart uses the same `boundedRead`).
 5. Modify `packages/analytics/src/server/posthog.ts`: send `redirect: "manual"`. Modify `packages/analytics/src/server/posthog.test.ts`: expect it in "maps one allowlisted capture…" and in "fails closed instead of forwarding a redirect response" (which keeps `provider-rejected` for 307).
@@ -123,12 +123,12 @@ Phase C: docs (checkpoint: `bun run docs:check`).
 Phase D: verification, PR and deploy.
 
  1. Run:
-    - `pnpm exec vitest run --config vitest.config.ts scripts/ci/fetch-redirect.test.ts packages/api/src/options-chain-nasdaq.test.ts packages/api/src/server/research-screen-evidence.test.ts packages/analytics/src/server/posthog.test.ts packages/email/src/server/notification.test.ts packages/notifications/src/server/ntfy.test.ts packages/notifications/src/server/dispatch/dispatch.test.ts`
+    - `pnpm exec vitest run --config vitest.config.ts scripts/ci/fetch-redirect.test.ts packages/api/src/options/options-chain-nasdaq.test.ts packages/api/src/server/research-screen-evidence.test.ts packages/analytics/src/server/posthog.test.ts packages/email/src/server/notification.test.ts packages/notifications/src/server/ntfy.test.ts packages/notifications/src/server/dispatch/dispatch.test.ts`
     - Negative guard check: put `redirect: "error"` back in `options-chain-nasdaq.ts`, run the guard test alone, confirm that it fails and names `packages/api/src/server/options-chain-nasdaq.ts:<line>`, then restore the file.
     - `biome lint` and `biome format` (check only) on the changed files.
     - `bunx --no-install turbo run typecheck --filter=@darkfactory/api --filter=@darkfactory/analytics --filter=@darkfactory/email --filter=@darkfactory/notifications` and `tsc --noEmit -p scripts/tsconfig.json`.
     - `bun run verify:prepush` (runs on `git push`), PR CI, and then acceptance check 3 on the merge commit.
- 2. Card `vertex-chain-oi-quantdata-zero-deploy` deploys the merge commit outside US market hours with the steps of "Deploy a new web build" in `infra/quantvps/README.md` (`stage-build.sh`, `stage-runtime.sh`, `restart-when-idle.sh --deploy <sha>`), then runs acceptance check 4.
+ 2. Card `vertex-chain-oi-quantdata-zero-deploy` deploys the merge commit outside US market hours with the steps of "Deploy a new web build" in `infra/quant-vps/web/README.md` (`stage-build.sh`, `stage-runtime.sh`, `restart-when-idle.sh --deploy <sha>`), then runs acceptance check 4.
 
 ## Rollback
 

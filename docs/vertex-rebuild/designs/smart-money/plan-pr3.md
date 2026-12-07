@@ -122,7 +122,7 @@ Modify: `services/openbb/vertex_openbb/{cli.py,context.py,rows.py}`, `services/o
 
 1. Pause `vertex-openbb.timer` on the rig.
 2. Apply `0089_sec_form4.sql` on QuantVPS Postgres in one transaction (it holds the grants of the other openbb tables, as in `0064_openbb_sources.sql`).
-3. Deploy the app with `infra/quantvps/restart-when-idle.sh` (after 16:00 ET or before 08:30 ET).
+3. Deploy the app with `infra/quant-vps/web/restart-when-idle.sh` (after 16:00 ET or before 08:30 ET).
 4. `infra/openbb/rig/install.sh <sha>` on the rig.
 5. Run `vertex-openbb-run sec-form4` until the previous business day is complete, do the live check, resume the timer. The timer fills the rest of the 40-day window.
 

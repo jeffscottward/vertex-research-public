@@ -1,4 +1,4 @@
-import { blackScholes } from "./options-chain-greeks.ts";
+import { blackScholes } from "./options/options-chain-greeks.ts";
 
 // Pure Bar-by-Bar Replay Paper Trading engine (LuxAlgo gap P7).
 // Reuses blackScholes from options-chain-greeks.ts (dividendYield = 0, constant IV, r = 4.5%)

@@ -10,8 +10,8 @@
 // the provider quota. One failed request does not hide the other. Read-only.
 
 import { z } from "zod";
-import type { OptionRight } from "../options-chain-greeks.ts";
-import { OPTIONS_CHAIN_FLOW_HOURS } from "../options-chain-merge.ts";
+import type { OptionRight } from "../options/options-chain-greeks.ts";
+import { OPTIONS_CHAIN_FLOW_HOURS } from "../options/options-chain-merge.ts";
 import { newYorkDate } from "./gex-context.ts";
 import { quantDataRequests, quantDataStockPrice } from "./options-analytics.ts";
 import {

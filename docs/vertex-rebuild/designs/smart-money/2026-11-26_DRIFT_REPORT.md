@@ -8,7 +8,7 @@
 
 The reader found two divergences, both in the section "Background", both resolved in the document:
 
-- The plan said that the gap fill requests a weekday whose ledger row is missing or `partial`. The code (`wanted` in `packages/api/src/server/flow-market-premium-collect.ts`) also requests an `unavailable` row after the same 6 hours. The plan now says "`partial` or `unavailable`".
+- The plan said that the gap fill requests a weekday whose ledger row is missing or `partial`. The code (`wanted` in `packages/api/src/server/flow/flow-market-premium-collect.ts`) also requests an `unavailable` row after the same 6 hours. The plan now says "`partial` or `unavailable`".
 - The plan said that both readers sum the newest 1, 5 or 20 sessions. The SQL term takes each whole number from 1 to 20 (`packages/db/migrations/0100_semantic_terms_smart_money.sql`). The plan now states both.
 
 The fresh-context code review of the same commit found three text gaps. The code and the plan changed together:

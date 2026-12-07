@@ -5,7 +5,7 @@ import type {
   GexContextFactor,
 } from "./contracts/options-analytics.ts";
 import { GexContextSchema } from "./contracts/options-analytics.ts";
-import { blackScholes } from "./options-chain-greeks.ts";
+import { blackScholes } from "./options/options-chain-greeks.ts";
 import {
   buildGexContext,
   callGreeks,

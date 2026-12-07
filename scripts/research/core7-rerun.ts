@@ -16,7 +16,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
 import type { AnalyticsEquityPoint } from "../../packages/api/src/backtest-analytics.ts";
-import { at } from "../../packages/api/src/quant-arrays.ts";
+import { at } from "../../packages/api/src/quant-lab/quant-arrays.ts";
 import type { StrategyDefinition } from "../../packages/api/src/strategy-dsl.ts";
 import {
   BACKTEST_UNIVERSES,

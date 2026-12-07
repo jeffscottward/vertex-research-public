@@ -38,7 +38,7 @@ import {
   STATUS_LABELS,
   TASK_KIND_LABELS,
 } from "./agent-ops-client.tsx";
-import { SectorRotationChanges } from "./sector-rotation-changes.tsx";
+import { SectorRotationChanges } from "./sector-rotation/sector-rotation-changes.tsx";
 
 export interface MissionControlProps {
   readonly gateway?: AgentOpsGateway;

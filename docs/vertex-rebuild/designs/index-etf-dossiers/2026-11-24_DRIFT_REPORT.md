@@ -19,5 +19,5 @@
 
 ## Remaining Operational Steps (Post-Merge on QuantVPS)
 
-- Deploy `vertex-web` via `infra/quantvps/restart-when-idle.sh` outside market hours (after 16:00 ET or before 08:30 ET).
+- Deploy `vertex-web` via `infra/quant-vps/web/restart-when-idle.sh` outside market hours (after 16:00 ET or before 08:30 ET).
 - Verify live with the read-only agent viewer session: `researchReports.list` includes `SPY`, `QQQ`, `IWM`, `DIA`, each `technicals` response has `bars.lastDate` no older than the previous trading session, and capture dark 375 px and 1440 px screenshots of `/research/reports/IWM` and `/research/reports/QQQ`.

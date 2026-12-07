@@ -209,14 +209,14 @@ export const STATUS_LANGUAGE_ALLOWLIST: readonly StatusLanguageEntry[] = [
       "Kept: state.message is `${failure.code}: ${failure.message}` from describeApiFailure: the server error code and message (fallback 'ERROR: Request failed' only when the error has neither). A retry button follows.",
   },
   {
-    file: "components/portal/congress-trades-workspace.tsx",
+    file: "components/portal/smart-money/congress-trades-workspace.tsx",
     text: "–",
     count: 1,
     reason:
       'Kept: the en dash is the range in the pager text "Showing 1–50 of N", not a missing value.',
   },
   {
-    file: "components/portal/congress-trades-workspace.tsx",
+    file: "components/portal/smart-money/congress-trades-workspace.tsx",
     text: "—",
     count: 1,
     reason:
@@ -266,13 +266,13 @@ export const STATUS_LANGUAGE_ALLOWLIST: readonly StatusLanguageEntry[] = [
       "Kept: state.message is `${failure.code}: ${failure.message}` from describeApiFailure: the server error code and message (fallback 'ERROR: Request failed' only when the error has neither). A retry button follows. A timeout gives 'No answer in N s'.",
   },
   {
-    file: "components/portal/flow-workspace.tsx",
+    file: "components/portal/flow/flow-workspace.tsx",
     text: "–",
     count: 1,
     reason: "Kept: En dash separates two real times.",
   },
   {
-    file: "components/portal/flow-workspace.tsx",
+    file: "components/portal/flow/flow-workspace.tsx",
     text: "—",
     count: 1,
     reason: 'Kept: Empty flag list means none; could read "none".',
@@ -388,7 +388,7 @@ export const STATUS_LANGUAGE_ALLOWLIST: readonly StatusLanguageEntry[] = [
       "Not displayed: Discriminator value; text comes from sendOutcomeText.",
   },
   {
-    file: "components/portal/insider-clusters-workspace.tsx",
+    file: "components/portal/smart-money/insider-clusters-workspace.tsx",
     text: "—",
     count: 1,
     reason:
@@ -449,7 +449,7 @@ export const STATUS_LANGUAGE_ALLOWLIST: readonly StatusLanguageEntry[] = [
     reason: "Kept: En dash separates two real numbers.",
   },
   {
-    file: "components/portal/pick-list-import.ts",
+    file: "components/portal/pick-lists/pick-list-import.ts",
     text: "-",
     count: 1,
     reason:
@@ -483,7 +483,7 @@ export const STATUS_LANGUAGE_ALLOWLIST: readonly StatusLanguageEntry[] = [
       "Kept: state.message is `${failure.code}: ${failure.message}` from describeApiFailure: the server error code and message (fallback 'ERROR: Request failed' only when the error has neither). A retry button follows.",
   },
   {
-    file: "components/portal/sector-rotation-workspace.tsx",
+    file: "components/portal/sector-rotation/sector-rotation-workspace.tsx",
     text: "–",
     count: 1,
     reason:

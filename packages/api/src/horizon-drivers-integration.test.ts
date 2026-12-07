@@ -8,7 +8,7 @@ import {
 import { StrategyDefinitionValidateOutputSchema } from "./contracts/strategy-definitions.ts";
 import { StrategySummarySchema } from "./contracts/strategy-library.ts";
 import { scoreDeepValueTicker } from "./deep-value-score.ts";
-import { PROPOSAL_RULES } from "./pick-list-proposal.ts";
+import { PROPOSAL_RULES } from "./pick-lists/pick-list-proposal.ts";
 import { RESEARCH_SCREEN_HORIZON_ALIGNMENT } from "./research-screen.ts";
 import {
   fetchDeepValue,

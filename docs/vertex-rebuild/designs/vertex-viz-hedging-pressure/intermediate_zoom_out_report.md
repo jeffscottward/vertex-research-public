@@ -80,7 +80,7 @@ Z8-N3: The "not collected" message repeats a notice the page already shows
 Z8-N4: The new `HedgingPrint` type replaces one existing type with a weaker one
 
 - **Lines:** 392–395, 406–408.
-- **Rationale:** resolution A13 removed the database import but wrote a new type with `side: string`. `FlowOptionPrintRow` in `packages/api/src/flow-options.ts` is pure, in the same package, already used by `flow-snapshot.ts` and `flow-control.ts`, and types `side` as `StoredOptionSide`.
+- **Rationale:** resolution A13 removed the database import but wrote a new type with `side: string`. `FlowOptionPrintRow` in `packages/api/src/flow/flow-options.ts` is pure, in the same package, already used by `flow-snapshot.ts` and `flow-control.ts`, and types `side` as `StoredOptionSide`.
 - **Fix:** use `HedgingPrint = Pick<FlowOptionPrintRow, …>`. The compiler then checks that the "sign table for all six sides" is complete.
 
 Z8-N5: The design adds a third copy of the side-to-sign mapping

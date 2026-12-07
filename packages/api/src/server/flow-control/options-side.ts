@@ -24,15 +24,15 @@ import {
   foldControlState,
   groupOptionsState,
   windowTotals,
-} from "../../flow-control-rules.ts";
-import { FLOW_GROUPS, flowSymbolForTicker } from "../../flow-features.ts";
-import type { FlowNetDriftRow } from "../../flow-net-drift.ts";
-import { OPTION_SIDE_SIGN } from "../../flow-options.ts";
+} from "../../flow/flow-control-rules.ts";
+import { FLOW_GROUPS, flowSymbolForTicker } from "../../flow/flow-features.ts";
+import type { FlowNetDriftRow } from "../../flow/flow-net-drift.ts";
+import { OPTION_SIDE_SIGN } from "../../flow/flow-options.ts";
 import {
   FLOW_STALE_SECONDS,
   flowSessionOpen,
   flowStaleSeconds,
-} from "../flow-snapshot.ts";
+} from "../flow/flow-snapshot.ts";
 import {
   atMinute,
   directionOf,

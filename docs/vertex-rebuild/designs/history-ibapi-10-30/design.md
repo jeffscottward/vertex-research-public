@@ -125,13 +125,13 @@ The owner decided B himself and delegated the other technical choices to a knowl
 
 ### Missing volume stays missing
 
-* `packages/api/src/server/pick-lists.ts`: the IBKR and the Yahoo paths keep null volume; `packages/api/src/pick-list-screen.ts`: `vwap` returns null when a bar in the window has no volume.
+* `packages/api/src/server/pick-lists.ts`: the IBKR and the Yahoo paths keep null volume; `packages/api/src/pick-lists/pick-list-screen.ts`: `vwap` returns null when a bar in the window has no volume.
 * `services/research/quantlab/data.py`: null volume is an empty cell; fractional volume is not rounded.
 * Already correct, no change: `jev-verdict-engine.ts`, `deep-value-sources.ts`.
 
 ### Rollout (one PR, two deploy steps, outside market hours)
 
-1. **Readers.** `vertex-web` through `infra/quantvps/restart-when-idle.sh`; the rig research checkout and lens extract updated. Until step 2, the merged and research readers use Yahoo (v1 is an IBKR failure), and Charts shows no stock volume.
+1. **Readers.** `vertex-web` through `infra/quant-vps/web/restart-when-idle.sh`; the rig research checkout and lens extract updated. Until step 2, the merged and research readers use Yahoo (v1 is an IBKR failure), and Charts shows no stock volume.
 2. **Service.** In the same after-close window (after 16:00 ET, which is 21:00 UTC until 2027-03-14), right after step 1 is confirmed live: the installer as above.
 
 ### Risks
@@ -255,8 +255,8 @@ One PR against `vertex/rebuild-darkfactory-20260921` (already contains PR #328).
 
 #### Missing volume
 
- 1. `packages/api/src/server/pick-lists.ts` and `packages/api/src/pick-lists-server.test.ts` (Modify): keep null volume on both paths; the "continuous volume" test states the step.
- 2. `packages/api/src/pick-list-screen.ts` and `pick-list-screen.test.ts` (Modify): nullable `v`; `vwap` null when a bar has no volume; fractional case.
+ 1. `packages/api/src/server/pick-lists.ts` and `packages/api/src/pick-lists/pick-lists-server.test.ts` (Modify): keep null volume on both paths; the "continuous volume" test states the step.
+ 2. `packages/api/src/pick-lists/pick-list-screen.ts` and `pick-list-screen.test.ts` (Modify): nullable `v`; `vwap` null when a bar has no volume; fractional case.
  3. `services/research/quantlab/data.py` and `services/research/tests/test_quantlab.py` (Modify): empty cell for null; fractional kept.
 
 #### Docs

@@ -1,25 +1,25 @@
 // What: streamed futures tape reading, gap catch-up, and IBKR history audit for flow.collect.
 // Used by: packages/api/src/server/flow-collect.ts.
-import { deepTradesOf } from "../../flow-deep-trades.ts";
+import { deepTradesOf } from "../../flow/flow-deep-trades.ts";
 import {
   buildMinuteFeatures,
   type FlowInstrument,
   type MinuteFeatures,
-} from "../../flow-features.ts";
-import { compareTapeWithHistory } from "../../flow-tape-audit.ts";
+} from "../../flow/flow-features.ts";
+import { compareTapeWithHistory } from "../../flow/flow-tape-audit.ts";
 import {
   countTapeSeconds,
   type TapeSecondsInput,
   tapeFailureNote,
   tapeSecondsFailureNote,
-} from "../../flow-tape-seconds.ts";
+} from "../../flow/flow-tape-seconds.ts";
 import {
   countSigning,
   type SignedTrade,
   signTape,
   type TapePrint,
-} from "../../flow-trade-signing.ts";
-import { flowSessionOpen } from "../flow-snapshot.ts";
+} from "../../flow/flow-trade-signing.ts";
+import { flowSessionOpen } from "../flow/flow-snapshot.ts";
 import type { MarketTape } from "../market-data.ts";
 import {
   type Attempt,

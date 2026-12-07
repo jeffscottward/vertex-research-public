@@ -4,7 +4,7 @@
 - Target: `docs/vertex-rebuild/designs/gex-wall-drift-confluence/design.md` (lines 1-190), companion spec
   `docs/specs/strategies/gex-wall-drift-confluence.md`
 - Repository state read: worktree `ws/vertex-gex-drift` on baseline `d86d57d9` (implementation files already present,
-  uncommitted); `packages/api/src/contracts/flow.ts`, `packages/api/src/server/flow-control.ts`,
+  uncommitted); `packages/api/src/contracts/flow.ts`, `packages/api/src/server/flow/flow-control.ts`,
   `packages/api/src/gex-wall-drift-rules.ts`.
 
 ## Verdict

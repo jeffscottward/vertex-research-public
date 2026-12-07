@@ -104,7 +104,7 @@ A live trading KB query (`kb-chat` at `127.0.0.1:8787`) returned a model usage l
     * `prints`: `z.array(FlowOptionPrintViewSchema)` (existing print view schema: `id, tradedAt, expiry, strike, right, price, size, premium, side, consolidation, sentiment, moneyness, unusual, goldenSweep, volumeOverOi, opening`; up to `limit` newest prints in `[windowStart, windowEnd]`, descending `tradedAt`, `id`)
   * Auth: `api.flow.optionPrints.use(requireOperator)` (same operator/agent-read middleware as `flow.snapshot`).
 
-### `packages/api/src/flow-features.ts` and `packages/api/src/index.ts`
+### `packages/api/src/flow/flow-features.ts` and `packages/api/src/index.ts`
 
 * Add `"options"` to `FLOW_INSTRUMENTS.QQQ.sources` and `FLOW_INSTRUMENTS.NQ.sources`.
 * Type `FLOW_GROUPS.{primaryTicker,checkTicker}` with `FlowIndexOptionTicker`.
@@ -160,7 +160,7 @@ A live trading KB query (`kb-chat` at `127.0.0.1:8787`) returned a model usage l
 * Lower `DEFAULT_QUOTA_RESERVE` from `120` to `60` (matching the 25% safety margin on the 240/60 s account cap).
 * Keep `minIntervalMs = 1000` unchanged. Update header comments with the 2026-11-23 measured budget math.
 
-### `packages/api/src/server/flow-collect.ts`
+### `packages/api/src/server/flow/flow-collect.ts`
 
 * Keep `FLOW_QUANTDATA_CALLER_RESERVE = 6` unchanged (48 collector starts per 60 s inside the 54/60 s cap).
 * Lower `FLOW_DUE_SECONDS.options` from `110` to `50` so `optionTurn` parity alone controls the 2-minute live cadence without jitter skips while blocking duplicate runs within the same minute.
@@ -173,10 +173,10 @@ A live trading KB query (`kb-chat` at `127.0.0.1:8787`) returned a model usage l
   * Keep `FLOW_QUANTDATA_SOURCE_MAX.options = 8` pre-check enforced on live, gap-drain, and `--seed` runs.
 * Update `flowQuantDataRunWorstCase(instruments, groups, optionStreams)` to compute `Math.max(evenCount, oddCount) * FLOW_OPTION_RUN_PAGES_MAX + net_drift(4) + gex(3) + market_premium(1) = 32` (`<= DEFAULT_MAX_PER_MINUTE - FLOW_QUANTDATA_CALLER_RESERVE = 48`).
 
-### `packages/api/src/server/flow-snapshot.ts` and `packages/api/src/server/flow-option-prints.ts`
+### `packages/api/src/server/flow/flow-snapshot.ts` and `packages/api/src/server/flow/flow-option-prints.ts`
 
 * In `flow-snapshot.ts`: widen `flowSessionOpen`, `flowStaleSeconds`, `buildSourceFreshness`, and `FlowSampleRow.symbol` to `FlowOptionPrintSymbol` (for `source === "options"`, read `closeMinuteEt` from `FLOW_OPTION_STREAMS`, closing `NVDA` at `16:00 ET` and index/ETF tickers at `16:15 ET`). Export `printView`.
-* Create `packages/api/src/server/flow-option-prints.ts` exporting `readFlowOptionPrints`:
+* Create `packages/api/src/server/flow/flow-option-prints.ts` exporting `readFlowOptionPrints`:
   * Maps `ticker` to `stream` via `flowOptionSymbolForTicker` + `flowOptionStreamForSymbol`.
   * Determines window `[windowStart, windowEnd]`: if `flowSessionOpen("options", symbol, now)` is true, tries `to = now`; if closed (or if `[now - windowMinutes, now]` has 0 trades and `newestOptionPrintAt(symbol)` exists), anchors `to = newestOptionPrintAt(symbol) ?? now` and `from = new Date(to.getTime() - windowMinutes * 60_000)`.
   * Calls `repository.readOptionTape({ symbol, from, to, limit })`, `repository.optionGaps(symbol)`, and `repository.latestSamples(symbol)`.
@@ -196,7 +196,7 @@ A live trading KB query (`kb-chat` at `127.0.0.1:8787`) returned a model usage l
 ## 4. Web (`apps/web`)
 
 * Create pure view-model `apps/web/src/features/flow/option-tape-view-model.ts` formatting ticker tabs (`SPY, SPX, QQQ, NDX, IWM, NVDA`), freshness badge (`fresh | stale | closed | never`), source and delay caption, unread gap count (`unreadRanges`), summary metrics (`trades`, `callPremium`, `putPremium`, `bullishPremium`, `bearishPremium`, `sweeps`, `blocks`, `goldenSweeps`), and table rows (`Time, Contract, Side, Sentiment, Size, Premium, Kind`).
-* Create `apps/web/src/components/portal/flow-option-tape-panel.tsx`:
+* Create `apps/web/src/components/portal/flow/flow-option-tape-panel.tsx`:
   * Fetches `flow.optionPrints` via the portal oRPC client (`useQuery` / client call matching existing `/flow` panels) with loading, error, empty, and populated states.
   * 6-ticker selector bar with 44x44 px targets and visible keyboard focus; window selector (`15m`, `60m`, `390m`).
   * Responsive table at 375, 768, 1024, and 1440 px using light/dark/system Tailwind/shadcn tokens (no emoji controls).
@@ -208,16 +208,16 @@ A live trading KB query (`kb-chat` at `127.0.0.1:8787`) returned a model usage l
   * Modify: `docs/vertex-rebuild/designs/smart-money/plan-pr4.md`, `docs/vertex-rebuild/designs/smart-money/plan-pr4.svg`, `docs/vertex-rebuild/designs/smart-money/design.md`, `docs/vertex-rebuild/flow-pipeline.md`.
 * **DB (`packages/db`):**
   * Create: `packages/db/migrations/0095_flow_option_tickers.sql`, `packages/db/migrations/meta/0095_snapshot.json`, `packages/db/rollback/0095_flow_option_tickers.down.sql`.
-  * Modify: `packages/db/migrations/meta/_journal.json`, `packages/db/src/schema/flow.ts`, `packages/db/src/server/flow.ts`, `packages/db/src/server/index.ts`, `packages/db/src/server/flow.test.ts`, `packages/db/src/server/flow-migration.test.ts`.
+  * Modify: `packages/db/migrations/meta/_journal.json`, `packages/db/src/schema/flow.ts`, `packages/db/src/server/flow.ts`, `packages/db/src/server/index.ts`, `packages/db/src/server/flow.test.ts`, `packages/db/src/server/flow/flow-migration.test.ts`.
 * **API (`packages/api`):**
-  * Create: `packages/api/src/server/flow-option-prints.ts`, `packages/api/src/server/flow-option-prints.test.ts`.
-  * Modify: `packages/api/src/contracts/flow.ts`, `packages/api/src/flow-features.ts`, `packages/api/src/flow-features.test.ts`, `packages/api/src/flow-net-drift.ts`, `packages/api/src/flow-options.ts`, `packages/api/src/flow-tape-speed.contract.test.ts`, `packages/api/src/index.ts`, `packages/api/src/options-analytics.test.ts`, `packages/api/src/server/quantdata-client.ts`, `packages/api/src/server/flow-collect.ts`, `packages/api/src/server/flow-collect.test.ts`, `packages/api/src/server/flow-snapshot.ts`, `packages/api/src/server/flow-control.ts`, `packages/api/src/server/flow-control.test.ts`, `packages/api/src/server/flow.ts`, `packages/api/src/server/flow.test.ts`, `packages/api/src/server/mcp.ts`, `packages/api/src/server/mcp.test.ts`, `packages/api/src/server/assistant-runtime.ts`, `packages/api/openapi.json`.
+  * Create: `packages/api/src/server/flow/flow-option-prints.ts`, `packages/api/src/server/flow/flow-option-prints.test.ts`.
+  * Modify: `packages/api/src/contracts/flow.ts`, `packages/api/src/flow/flow-features.ts`, `packages/api/src/flow/flow-features.test.ts`, `packages/api/src/flow/flow-net-drift.ts`, `packages/api/src/flow/flow-options.ts`, `packages/api/src/flow/flow-tape-speed.contract.test.ts`, `packages/api/src/index.ts`, `packages/api/src/options/options-analytics.test.ts`, `packages/api/src/server/quantdata-client.ts`, `packages/api/src/server/flow/flow-collect.ts`, `packages/api/src/server/flow/flow-collect.test.ts`, `packages/api/src/server/flow/flow-snapshot.ts`, `packages/api/src/server/flow/flow-control.ts`, `packages/api/src/server/flow/flow-control.test.ts`, `packages/api/src/server/flow.ts`, `packages/api/src/server/flow.test.ts`, `packages/api/src/server/mcp.ts`, `packages/api/src/server/mcp.test.ts`, `packages/api/src/server/assistant-runtime.ts`, `packages/api/openapi.json`.
 * **Scheduler & Integration tests:**
   * Create: `tests/integration/database/flow-option-tickers.test.ts`.
   * Modify: `scripts/flow/tick.test.ts`.
 * **Web (`apps/web`):**
-  * Create: `apps/web/src/features/flow/option-tape-view-model.ts`, `apps/web/src/features/flow/option-tape-view-model.test.ts`, `apps/web/src/components/portal/flow-option-tape-panel.tsx`, `apps/web/src/components/portal/flow-option-tape-panel.test.tsx`.
-  * Modify: `apps/web/src/app/(portal)/flow/page.tsx`, `apps/web/src/app/(portal)/flow/route-files.test.tsx`, `apps/web/src/features/flow/view-model.ts`, `apps/web/src/features/flow/view-model.test.ts`, `apps/web/src/components/portal/flow-workspace.test.tsx`.
+  * Create: `apps/web/src/features/flow/option-tape-view-model.ts`, `apps/web/src/features/flow/option-tape-view-model.test.ts`, `apps/web/src/components/portal/flow/flow-option-tape-panel.tsx`, `apps/web/src/components/portal/flow/flow-option-tape-panel.test.tsx`.
+  * Modify: `apps/web/src/app/(portal)/flow/page.tsx`, `apps/web/src/app/(portal)/flow/route-files.test.tsx`, `apps/web/src/features/flow/view-model.ts`, `apps/web/src/features/flow/view-model.test.ts`, `apps/web/src/components/portal/flow/flow-workspace.test.tsx`.
 
 ## 6. Verification
 
@@ -241,11 +241,11 @@ Deploy after 16:00 ET or before 08:30 ET (owner rule 2026-11-16):
 1. Pause the flow timer on QuantVPS: `sudo systemctl stop vertex-flow.timer`.
 2. Apply `packages/db/migrations/0095_flow_option_tickers.sql` alone with `psql -v ON_ERROR_STOP=1 --single-transaction` in `vertex-postgres` (do not run `db:migrate`; the QuantVPS Drizzle ledger is incomplete per `flow-pipeline.md`).
 3. Verify the 4 CHECK constraints and run a rolled-back `vertex_research` write probe inserting an `IWM` option print and options sample.
-4. Build and deploy `vertex-web` at the exact merged commit SHA via `infra/quantvps/restart-when-idle.sh --deploy <sha>` (`vertex-flow-tick.mjs` does not change, so no `infra/flow/quantvps/install.sh` reinstall is needed).
+4. Build and deploy `vertex-web` at the exact merged commit SHA via `infra/quant-vps/web/restart-when-idle.sh --deploy <sha>` (`vertex-flow-tick.mjs` does not change, so no `infra/flow/quant-vps/install.sh` reinstall is needed).
 5. Run one QuantVPS dry-run tick (`/opt/vertex-autopilot/bin/node /opt/vertex-flow/vertex-flow-tick.mjs --dry-run` with `/etc/vertex-autopilot/autopilot.env`), then resume the timer: `sudo systemctl start vertex-flow.timer`.
 6. Run the live checks in section 6.
 
 Rollback:
 
-1. Pause `vertex-flow.timer`, deploy the previous `vertex-web` SHA via `infra/quantvps/restart-when-idle.sh`, and resume `vertex-flow.timer`. The previous app runs cleanly against the widened CHECK constraints.
+1. Pause `vertex-flow.timer`, deploy the previous `vertex-web` SHA via `infra/quant-vps/web/restart-when-idle.sh`, and resume `vertex-flow.timer`. The previous app runs cleanly against the widened CHECK constraints.
 2. Only if reverting the DB constraints is also required: pause `vertex-flow.timer`, explicitly delete `IWM`/`NVDA` rows from `flow_option_prints`, `flow_option_gaps`, `flow_samples`, and `flow_events`, then apply `packages/db/rollback/0095_flow_option_tickers.down.sql` (which refuses while any `IWM`/`NVDA` rows exist), and resume `vertex-flow.timer`.

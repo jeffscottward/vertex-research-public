@@ -10,7 +10,7 @@ import {
   expiryCloseMs,
   normalCdf,
   normalPdf,
-} from "../options-chain-greeks.ts";
+} from "../options/options-chain-greeks.ts";
 import { nyseSession } from "../strategy-dsl-compile.ts";
 import {
   type ChainRow,

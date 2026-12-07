@@ -31,7 +31,7 @@ Counts: 0 Blocker, 7 Major, 7 Nit.
 - The no-data order (lines 101-102) is exactly the order of `readInputs`; the no-read wall order (line 103) is the
   order of `locateWall`; the truth table (lines 106-110) is exactly `gradeTouch` (both rising is checked first, then
   push side, then flat, then hold by flip side).
-- The `drift.points` really are settled: `packages/api/src/server/flow-control.ts` drops the in-progress minute
+- The `drift.points` really are settled: `packages/api/src/server/flow/flow-control.ts` drops the in-progress minute
   (`totals.slice(0, -1)` while the session is open) before building `points`.
 - Pages (lines 118-123): `flow-workspace.tsx` renders `WallDriftBadge` before `FlowControlPanel`, uses
   `snapshot.gex.levels` (not `symbolLevels`) and the `flow.control` series of `gex.ticker`; loading and failed

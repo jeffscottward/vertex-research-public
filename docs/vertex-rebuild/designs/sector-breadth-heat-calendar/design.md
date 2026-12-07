@@ -283,7 +283,7 @@ Errors (both procedures): `BAD_REQUEST`, `FORBIDDEN`, `NOT_FOUND`, `STORAGE_ERRO
 
 ### The card
 
-- `apps/web/src/components/portal/sector-breadth-calendar.tsx`: `SectorBreadthCalendarCard`, a `Panel` titled "Sector breadth heat calendar", description "Share of each sector's S&P 500 members above their 20-day average, by trading day". It loads on its own (loading, error with a "Try again" button, not-yet-collected, ready), so a breadth failure never blocks the rotation map.
+- `apps/web/src/components/portal/sector-rotation/sector-breadth-calendar.tsx`: `SectorBreadthCalendarCard`, a `Panel` titled "Sector breadth heat calendar", description "Share of each sector's S&P 500 members above their 20-day average, by trading day". It loads on its own (loading, error with a "Try again" button, not-yet-collected, ready), so a breadth failure never blocks the rotation map.
 - Placement: in `SectorRotationWorkspace`, directly after the "Rotation map" panel and before the table panel.
 - Grid: a `<table>` inside `TableScroll` with a caption, sticky sector row headers, one column per session (newest at the right), a month label row, fixed column widths, and the scroll position set to the newest column on first render.
 - Cell (`ok`): the number on its band fill. Cell (`low-coverage`, `no-data`): no number, no fill, a hatched outline. Every cell has an `aria-label` and a `title` with the full text.
@@ -350,7 +350,7 @@ Errors (both procedures): `BAD_REQUEST`, `FORBIDDEN`, `NOT_FOUND`, `STORAGE_ERRO
 - **Security and privacy**: Public data only. `collect` accepts the agent write key only; signed-in operators get `FORBIDDEN`. The scheduler reads only its existing agent key from its environment and never prints or logs it. The server stores no secret.
 - **Load**: Yahoo, see Risks. Wikipedia: at most one accepted or rejected read per New York day.
 - **Read cost**: `calendar` runs one grouped query over at most about 65 × 503 rows.
-- **Rollout**: migration, then web deploy, then the QuantVPS scheduler bundle (`infra/sector-rotation/quantvps/install.sh`). A scheduler that meets a web app without the procedure logs the HTTP 404 and keeps its exit code.
+- **Rollout**: migration, then web deploy, then the QuantVPS scheduler bundle (`infra/sector-rotation/quant-vps/install.sh`). A scheduler that meets a web app without the procedure logs the HTTP 404 and keeps its exit code.
 - **Rollback**: reverse order. Reinstall the previous scheduler bundle (`*.prev`), revert the web change, then run the guarded rollback SQL. It refuses while `sector_breadth_member_days` holds rows, because those rows are the point-in-time history since launch and cannot be fetched again; export or delete them on purpose first.
 
 ## Additional Resources
@@ -552,18 +552,18 @@ export const footerText = (calendar: SectorBreadthCalendar): string;
 
   Texts: `ok` "Technology, 2026-11-28: 64% above the 20-day average (49 of 76 eligible, 76 members)"; `low-coverage` "Energy, 2026-11-28: not enough prices, 17 of 21 members (needs 19)"; `no-data` "Energy, 2026-11-28: no stored prices". Tests: each band edge (19, 20, 39, 40, 59, 60, 79, 80, 100), each cell text, month spans across a year end, every badge, the footer with and without a rejected last check, and before and after the launch session.
 
-#### 6.2 `apps/web/src/components/portal/sector-breadth-calendar.tsx` (Create), `apps/web/src/components/portal/sector-breadth-calendar.test.tsx` (Create), `apps/web/src/components/portal/sector-breadth-client.ts` (Create), `apps/web/src/components/portal/sector-breadth-calendar.test.tsx` (client tests included) (Create)
+#### 6.2 `apps/web/src/components/portal/sector-rotation/sector-breadth-calendar.tsx` (Create), `apps/web/src/components/portal/sector-rotation/sector-breadth-calendar.test.tsx` (Create), `apps/web/src/components/portal/sector-rotation/sector-breadth-client.ts` (Create), `apps/web/src/components/portal/sector-rotation/sector-breadth-calendar.test.tsx` (client tests included) (Create)
 
 - **Proposed Changes**: `SectorBreadthGateway { calendar(): Promise<SectorBreadthCalendar> }` and `createBrowserSectorBreadthGateway()` (calls `sectorBreadth.calendar` through `createApiClient`). The card `SectorBreadthCalendarCard` from [The card](#the-card) takes an optional `gateway` (default `createBrowserSectorBreadthGateway()`, built in the card): states loading (fixed-height skeleton), error (inline message with a "Try again" button), not yet collected (`isNotYetCollected`: "No breadth data stored yet. The scheduler stores it after the US close.", a status line, not `role="alert"`), and ready. Tests (the client tests are in the card test): each state, a gap cell, the legend, the session picker, the scroll-to-newest effect (`scrollLeft` set to `scrollWidth`), the badge and the footer.
 
-#### 6.3 `apps/web/src/components/portal/sector-rotation-workspace.tsx`, `sector-rotation-workspace.test.tsx`, `sector-rotation-test-fixtures.ts`, `apps/web/src/lab/entries/lenses.tsx`, `apps/web/src/lab/entries/lenses.test.tsx`, `apps/web/src/lab/fixtures/lenses.ts`, `apps/web/src/status-language-allowlist.ts` (Modify)
+#### 6.3 `apps/web/src/components/portal/sector-rotation/sector-rotation-workspace.tsx`, `sector-rotation-workspace.test.tsx`, `sector-rotation-test-fixtures.ts`, `apps/web/src/lab/entries/lenses.tsx`, `apps/web/src/lab/entries/lenses.test.tsx`, `apps/web/src/lab/fixtures/lenses.ts`, `apps/web/src/status-language-allowlist.ts` (Modify)
 
 - **Proposed Changes**: The workspace takes an optional `breadthGateway?: SectorBreadthGateway` and renders `<SectorBreadthCalendarCard gateway={breadthGateway} />` after the map panel; when it is absent the card builds the browser gateway. The workspace test passes a fake gateway that never resolves, so the card stays in its loading state; there is no separate calendar fixture in `sector-rotation-test-fixtures.ts`. The lab entry passes `labSectorBreadthGateway` built on `labSectorBreadthCalendar()`. The web allowlist changes only if a new text matches the scanner; the card texts above avoid dashes and "unknown".
 
 #### 6.4 `tests/e2e/sector-rotation.spec.ts`, `tests/e2e/helpers/database.ts` (Modify)
 
 - **Proposed Changes**: The seed adds 11 members (one per sector, launch session = the first seeded date), member-day rows for the seeded sessions and a status row. The spec checks the card heading, the legend and one cell's aria-label; existing alert assertions are scoped to the rotation map region.
-- **Gate**: `pnpm exec vitest run apps/web/src/features/sector-breadth apps/web/src/components/portal/sector-breadth-calendar.test.tsx apps/web/src/components/portal/sector-rotation-workspace.test.tsx apps/web/src/lab apps/web/src/status-language.test.ts`, `bun run check`.
+- **Gate**: `pnpm exec vitest run apps/web/src/features/sector-breadth apps/web/src/components/portal/sector-rotation/sector-breadth-calendar.test.tsx apps/web/src/components/portal/sector-rotation-workspace.test.tsx apps/web/src/lab apps/web/src/status-language.test.ts`, `bun run check`.
 
 ### Phase 7: Documentation
 

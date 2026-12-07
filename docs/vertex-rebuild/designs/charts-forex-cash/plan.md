@@ -71,7 +71,7 @@ The baseline is the inverse of commit `1c7987817`: put back what it removed. A d
 | Load on the history service | Unchanged rules: the service paces IBKR requests (6 distinct requests in 120 s) and caches answers. A pick loads nothing until the operator submits. A paced request shows the existing typed `PACED` error with the retry time. |
 | IBKR or the history service refuses forex after a later change | Accepted for a read-only chart: the chart panel shows the typed error, as for every other symbol. The history installer (`infra/quant-vps/history/install-history.sh`) already runs `EUR.USD` and `GBP.USD` smoke checks and rolls back on a failure. |
 | The coverage gate fails | Each new branch has a test (steps 2 and 5). No file is added to `scripts/ci/coverage-baseline.json` and no minimum is lowered. |
-| The deploy disturbs the web app or trading | The deploy follows `infra/quantvps/README.md`: it restarts only `vertex-web.service` (plus a proxy config reload), waits for an idle web app, and refuses Monday to Friday 08:30 to 16:00 New York time. No trading process is touched. |
+| The deploy disturbs the web app or trading | The deploy follows `infra/quant-vps/web/README.md`: it restarts only `vertex-web.service` (plus a proxy config reload), waits for an idle web app, and refuses Monday to Friday 08:30 to 16:00 New York time. No trading process is touched. |
 | The live check fails after the deploy | The failure affects forex charts only (a typed error). Leave the build live, open a fix, and revert the PR if the fix is not small. A failed health check is rolled back by the restart script itself. |
 
 ## Acceptance criteria
@@ -126,5 +126,5 @@ Not planned: the Graphify update of `AGENTS.md` work-sequence step 7 is deferred
 ### Merge and deploy
 
 1. PR against `vertex/rebuild-darkfactory-20260921` (card `vertex-fx-history`), a fresh-context review of the full diff at the head, then `scripts/merge-pr` after `ci-gate` passes on that head.
-2. Web-only deploy of the merged commit by `infra/quantvps/README.md`, section "Deploy a new web build", with the deploy claim of card `vertex-fx-history`. No step for the history service. Before the deploy, confirm a full CI run whose `head_sha` is the merged commit (`docs/deploy.md`, release checklist).
+2. Web-only deploy of the merged commit by `infra/quant-vps/web/README.md`, section "Deploy a new web build", with the deploy claim of card `vertex-fx-history`. No step for the history service. Before the deploy, confirm a full CI run whose `head_sha` is the merged commit (`docs/deploy.md`, release checklist).
 3. Live check with headless Chrome on the development machine and the read-only viewer account, in dark mode at 1440 px and 375 px: `Forex (CASH)` and the three forex picks are listed; `EUR.USD` draws daily bars and `1 hour` bars; the title says `EUR.USD`; no `[data-order-flow]` element; the browser console logs no error.

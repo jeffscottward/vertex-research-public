@@ -172,7 +172,7 @@ Verdict: pass, with 3 minor findings and 2 notes. All fixed in the next commit.
 
 - `apps/web/src/features/stock-detail/options-chain-table.tsx`
 - `apps/web/src/features/stock-detail/options-chain-table.test.tsx`
-- `packages/api/src/options-chain-merge.ts`
+- `packages/api/src/options/options-chain-merge.ts`
 - `packages/api/src/server/options-chain-quantdata.ts`
 - `packages/api/src/contracts/options-chain.ts`
 
@@ -184,7 +184,7 @@ The pre-fix Playwright reproduction confirmed that a null-OI route shows `no OI`
 - [Stock detail tests](../../../../apps/web/src/features/stock-detail/stock-detail-workspace.test.tsx)
 - [Stock detail E2E tests](../../../../tests/e2e/stock-detail.spec.ts)
 - [Options-chain table](../../../../apps/web/src/features/stock-detail/options-chain-table.tsx)
-- [Options-chain merge](../../../../packages/api/src/options-chain-merge.ts)
+- [Options-chain merge](../../../../packages/api/src/options/options-chain-merge.ts)
 - [Quant Data chain adapter](../../../../packages/api/src/server/options-chain-quantdata.ts)
 - [Options-chain contract](../../../../packages/api/src/contracts/options-chain.ts)
 - [StatCard](../../../../packages/ui/src/stat-card.tsx)

@@ -630,7 +630,7 @@
       1. infra/quant-vps/ (134f): exec-node, arm_gate, recovery
     </text>
     <text x="50" y="629" fill="#fca5a5" font-size="9.5">
-      2. infra/quantvps/ (33f): vertex-web, restart-when-idle
+      2. infra/quant-vps/web/ (33f): vertex-web, restart-when-idle
     </text>
     <text x="50" y="649" fill="#fde68a" font-size="9.5">
       • isolation finding S1 open · 5 floating image tags

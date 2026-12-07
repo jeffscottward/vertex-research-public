@@ -41,7 +41,7 @@ Claims checked against the code: `STRATEGY_SERIES_IDS` has 32 ids today (`strate
 ### 🟢 Nit Z5. Block bootstrap is specified fresh; two block bootstraps already exist
 
 * **Affected lines:** 72 (D4).
-* **Description:** D4 fixes "blocks of 20 sessions, 10,000 resamples". The repo has `strategies/noise_band_futures_run.bootstrap_ci` (day-block bootstrap 95% interval of the mean, reused by `trend_trio/study.py` for its T2 test) and `packages/api/src/quant-significance.ts` `stationaryBootstrap` (Politis-Romano, geometric blocks with a mean length).
+* **Description:** D4 fixes "blocks of 20 sessions, 10,000 resamples". The repo has `strategies/noise_band_futures_run.bootstrap_ci` (day-block bootstrap 95% interval of the mean, reused by `trend_trio/study.py` for its T2 test) and `packages/api/src/quant-lab/quant-significance.ts` `stationaryBootstrap` (Politis-Romano, geometric blocks with a mean length).
 * **Recommendation:** Reuse one of them (or name why fixed 20-session blocks are required, e.g. overlap of 45-60 day holds) so the study method matches other studies' intervals.
 
 ### 🟢 Nit Z6. Third Black-Scholes path and a 1e-9 agreement test signal duplication

@@ -16,11 +16,11 @@ across `infra/quant-vps/history`, `packages/db`, `packages/api`, `apps/web`, and
   `min_tick <> 'NaN'::double precision` predicate; the implemented check uses
   `min_tick > 0 and min_tick < 'Infinity'::double precision`, which rejects `NaN` in PostgreSQL
   because `'NaN'::double precision < 'Infinity'::double precision` evaluates to false.
-- **`packages/api/src/server/flow-collect.ts` (level sanitization helper)**: `design.md` named a
+- **`packages/api/src/server/flow/flow-collect.ts` (level sanitization helper)**: `design.md` named a
   local `sanitizeBookSnapshotLevels` helper in `flow-collect.ts`; the implementation shares
-  `sanitizeDepthSide` in `packages/api/src/flow-liquidity-heatmap-rules.ts` so rules and collector
+  `sanitizeDepthSide` in `packages/api/src/flow/flow-liquidity-heatmap-rules.ts` so rules and collector
   use one tested sanitizer.
-- **`packages/api/src/server/flow-liquidity-heatmap.ts` (repository reads & time bounds)**:
+- **`packages/api/src/server/flow/flow-liquidity-heatmap.ts` (repository reads & time bounds)**:
   `design.md` referenced `readLatestSamples(symbol)` and reading from `axisStart`; the
   implementation calls the existing `repository.latestSamples(symbol)` method and reads snapshots
   and large trades from `windowStart - 3 minutes` before deriving `axisStart` from the returned

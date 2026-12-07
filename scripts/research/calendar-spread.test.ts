@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { blackScholes } from "../../packages/api/src/options-chain-greeks.ts";
+import { blackScholes } from "../../packages/api/src/options/options-chain-greeks.ts";
 import {
   alignForward,
   buildMarket,

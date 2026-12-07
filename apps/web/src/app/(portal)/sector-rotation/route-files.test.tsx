@@ -13,10 +13,10 @@ vi.mock("next/navigation", () => ({
 }));
 
 vi.mock(
-  "../../../components/portal/sector-rotation-workspace.tsx",
+  "../../../components/portal/sector-rotation/sector-rotation-workspace.tsx",
   async (importOriginal) => ({
     ...(await importOriginal<
-      typeof import("../../../components/portal/sector-rotation-workspace.tsx")
+      typeof import("../../../components/portal/sector-rotation/sector-rotation-workspace.tsx")
     >()),
     SectorRotationWorkspace: (props: { initial: unknown }) => (
       <div data-workspace={JSON.stringify(props.initial)} />

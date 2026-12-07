@@ -49,7 +49,7 @@ vi.mock("react", async (importOriginal) => ({
 
 import { TodayDecisionInbox, TodayWorkspace } from "./today.tsx";
 import { ScopeChooser } from "./shared.tsx";
-import { SectorRotationChanges } from "../../components/portal/sector-rotation-changes.tsx";
+import { SectorRotationChanges } from "../../components/portal/sector-rotation/sector-rotation-changes.tsx";
 
 const hash = "a".repeat(64);
 const scope: ExperienceScope = {

@@ -293,7 +293,9 @@ describe("workerd-replay helpers", () => {
       expect(files).toContain("packages/ai/src/server/groq.ts");
       expect(files).toContain("apps/web/src/lib/theme-api-timeout.ts");
       expect(files).not.toContain("packages/api/src/server/agent-ops.ts");
-      expect(files).not.toContain("packages/api/src/server/flow-collect.ts");
+      expect(files).not.toContain(
+        "packages/api/src/server/flow/flow-collect.ts"
+      );
     },
     scaledTimeout(30_000)
   );

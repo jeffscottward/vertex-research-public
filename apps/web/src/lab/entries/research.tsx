@@ -13,14 +13,14 @@ import { CalendarWorkspace } from "../../components/portal/calendar-workspace.ts
 import {
   type FlowGateway,
   FlowWorkspace,
-} from "../../components/portal/flow-workspace.tsx";
+} from "../../components/portal/flow/flow-workspace.tsx";
 import type { MarketDataGateway } from "../../components/portal/market-data-client.ts";
 import type { MarketFeedsGateway } from "../../components/portal/market-feeds-workspace.tsx";
 import type { MarketNewsGateway } from "../../components/portal/market-news-client.ts";
 import { MarketNewsWorkspace } from "../../components/portal/market-news-workspace.tsx";
 import { PapersWorkspace } from "../../components/portal/papers-workspace.tsx";
-import type { PickListGateway } from "../../components/portal/pick-lists-client.ts";
-import { PickListsWorkspace } from "../../components/portal/pick-lists-workspace.tsx";
+import type { PickListGateway } from "../../components/portal/pick-lists/pick-lists-client.ts";
+import { PickListsWorkspace } from "../../components/portal/pick-lists/pick-lists-workspace.tsx";
 import {
   type PlaysGateway,
   PlaysWorkspace,

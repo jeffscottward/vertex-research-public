@@ -21,7 +21,7 @@ export type DatabaseEnv = Readonly<{
   DATABASE_PRIVILEGED_ROLES?: readonly string[] | undefined;
   /** Optional: the exact loopback address and port of the self-hosted database (QuantVPS). */
   DATABASE_SELF_HOSTED_ENDPOINT?: string | undefined;
-  /** Optional: the self-hosted web origin; only infra/quantvps/run-preview.mjs sets this binding. */
+  /** Optional: the self-hosted web origin; only infra/quant-vps/web/run-preview.mjs sets this binding. */
   VERTEX_SELF_HOSTED_ORIGIN?: string | undefined;
 }>;
 
@@ -325,7 +325,7 @@ const isHttpsOrigin = (value: string | undefined): boolean => {
 /**
  * The self-hosted profile (QuantVPS: `vite preview` on the host, PostgreSQL in a container on a
  * loopback port). It applies only when DATABASE_SELF_HOSTED_ENDPOINT is set, and it also needs the
- * VERTEX_SELF_HOSTED_ORIGIN binding, which only infra/quantvps/run-preview.mjs writes; the Cloudflare
+ * VERTEX_SELF_HOSTED_ORIGIN binding, which only infra/quant-vps/web/run-preview.mjs writes; the Cloudflare
  * deploy check refuses DATABASE_SELF_HOSTED_ENDPOINT (scripts/deployment/database.ts).
  */
 export const SELF_HOSTED_DATABASE_PROFILE = Object.freeze({

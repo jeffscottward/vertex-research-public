@@ -76,7 +76,7 @@ Problem statement, goals/non-goals, architecture, alternatives (5, with concrete
 
 ### N2. "The exact conventions of `optionsChain`" is overstated for T
 
-- **Scope**: plan.md:117–119 (`T = dte/365`); `packages/api/src/options-chain-greeks.ts:134-142` (`yearsToExpiry` measures to **16:00 New York on expiry day**, fractional ACT/365 — at the 16:20 run time T is ~0.014 y shorter than dte/365 for every contract); rate 0.04 verified at `options-chain-merge.ts:62`.
+- **Scope**: plan.md:117–119 (`T = dte/365`); `packages/api/src/options/options-chain-greeks.ts:134-142` (`yearsToExpiry` measures to **16:00 New York on expiry day**, fractional ACT/365 — at the 16:20 run time T is ~0.014 y shorter than dte/365 for every contract); rate 0.04 verified at `options-chain-merge.ts:62`.
 - **Problem**: Whole-day T vs intraday-to-close T changes short-dated delta/gamma slightly (largest at 1–7 DTE, where gamma matters most for walls). Also `trailingAnnualDividendYield` appears nowhere in yfinance's exposed surface (grep of the pinned source: zero hits) — it is a raw quote field the plan assumes is present in the v7 options `quote`; the "(0 when absent)" fallback quietly changes q for the dividend-paying ETFs.
 - **Suggested change**: Say "same formula and rate; T uses whole days (dte/365), a stated approximation of the portal's to-close convention", and record whether the measured payload actually contained `trailingAnnualDividendYield` for SPY/QQQ/DIA/IWM.
 

@@ -74,7 +74,7 @@ The [recommended concept shape](#recommended-concept-shape) below resolves all t
 ### B1. The breadth fetch does not fit in the sector-rotation run - Severity: Blocker
 
 - **Reviewer Lens:** all seven
-- **Affected Scope:** Data path step "called by the existing QuantVPS sector-rotation scheduler after its collect step"; `infra/sector-rotation/quantvps/vertex-sector-rotation.service`; `scripts/sector-rotation/tick.ts`
+- **Affected Scope:** Data path step "called by the existing QuantVPS sector-rotation scheduler after its collect step"; `infra/sector-rotation/quant-vps/vertex-sector-rotation.service`; `scripts/sector-rotation/tick.ts`
 - **Discrepancy Description:**
   - The unit is a oneshot with `TimeoutStartSec=600`.
   - Collect can already spend its 400 s IBKR budget (`COLLECT_IBKR_BUDGET_MS`, `packages/api/src/server/sector-rotation.ts:349`). Then, if any IBKR read fails, it falls back to Yahoo for all 12 symbols.
@@ -125,7 +125,7 @@ The [recommended concept shape](#recommended-concept-shape) below resolves all t
 - **Affected Scope:** Data path "about 6 months of Yahoo daily closes per member", both scheduler slots
 - **Discrepancy Description:**
   - Two full 6-month passes are about 1,006 chart requests per weekday. Each returns about 126 bars, and only one of them is new.
-  - The web app runs on QuantVPS (`infra/quantvps/vertex-web.service`, see [C1](#synthesizer-corrections)). It makes these requests from the same egress IP as several existing consumers:
+  - The web app runs on QuantVPS (`infra/quant-vps/web/vertex-web.service`, see [C1](#synthesizer-corrections)). It makes these requests from the same egress IP as several existing consumers:
     - the sector-rotation Yahoo fallback;
     - price alerts and signal alerts;
     - research-screen quotes;
@@ -175,7 +175,7 @@ The [recommended concept shape](#recommended-concept-shape) below resolves all t
   - The table is community-edited. Vandalism, an edit in progress, or a change to the layout can reshape every sector without any error being raised.
   - The wikitext is irregular even today. In the EMCOR row, the `||` that separates cells comes right after the name on the same line. A simple line-based parse of revision 1384572480 found 502 rows, not 503 (see [C6](#synthesizer-corrections)).
   - No Wikipedia client exists in the repository.
-  - `sectorEtfFor` (`packages/api/src/pick-list-screen.ts:200`) maps loosely ("tech", "finance", "consumer cyclical"). That is right for a screen, but too permissive to validate membership.
+  - `sectorEtfFor` (`packages/api/src/pick-lists/pick-list-screen.ts:200`) maps loosely ("tech", "finance", "consumer cyclical"). That is right for a screen, but too permissive to validate membership.
 - **Rationale & Recommendation:**
   - Parse by header name, not by column position. Read the `Symbol` and `GICS Sector` columns from the header row.
   - Accept a new snapshot only if all of these hold:
@@ -288,7 +288,7 @@ The [recommended concept shape](#recommended-concept-shape) below resolves all t
     - pure math, `packages/api/src/sector-breadth.ts`, with tests;
     - the server module, `packages/api/src/server/sector-breadth.ts`;
     - the repository, `packages/db/src/server/sector-breadth.ts`;
-    - the card, `sector-rotation-breadth-calendar.tsx` (proposed name; built as `apps/web/src/components/portal/sector-breadth-calendar.tsx`), behind an error boundary so a breadth failure cannot break the rotation map;
+    - the card, `sector-rotation-breadth-calendar.tsx` (proposed name; built as `apps/web/src/components/portal/sector-rotation/sector-breadth-calendar.tsx`), behind an error boundary so a breadth failure cannot break the rotation map;
     - a view-model under `apps/web/src/features/`.
   - Add a test that fails if the strategy DSL, the sector-quadrant series or the alerts import the breadth modules.
   - Hard-code SMA20 and 60 sessions. Add no configuration knobs until someone asks for one.
@@ -397,7 +397,7 @@ The [recommended concept shape](#recommended-concept-shape) below resolves all t
 
 - **C1. The web app's egress IP.**
   - The question: `egm-inventive-catalyst` asked whether the web app runs on QuantVPS, because the Yahoo intake check ran from there.
-  - Verified: it does. `infra/quantvps/vertex-web.service` runs the web app on QuantVPS, behind Caddy (`infra/quantvps/Caddyfile`, `reverse_proxy 127.0.0.1:3450`).
+  - Verified: it does. `infra/quant-vps/web/vertex-web.service` runs the web app on QuantVPS, behind Caddy (`infra/quant-vps/web/Caddyfile`, `reverse_proxy 127.0.0.1:3450`).
   - So the intake test used the production egress IP, and the shared-IP risk in B3 is real.
 - **C2. An orange token exists.**
   - The assumption: `egm-comprehension` assumed there was no orange theme token.
@@ -500,7 +500,7 @@ These changes resolve B1 to B3 and do not change the user-facing concept.
 - **E4.** Every sector-rotation procedure uses `requireOperator`.
   - `collect` accepts the write key only, `map` a session only, and `snapshot` a session or a key.
   - Access is listed in `handler.ts` and tested in `agent-api-keys.test.ts`, and `openapi.json` is generated.
-- **E5.** No S&P 500 or GICS data is stored, and no Wikipedia client exists. `sectorEtfFor` (`packages/api/src/pick-list-screen.ts`) maps GICS names and aliases to the SPDR ETFs.
+- **E5.** No S&P 500 or GICS data is stored, and no Wikipedia client exists. `sectorEtfFor` (`packages/api/src/pick-lists/pick-list-screen.ts`) maps GICS names and aliases to the SPDR ETFs.
 - **E6.** No closes of individual stocks are stored. These are the existing close stores, and the reason each does not fit:
   - `market_bar_series` and `market_bars` hold backtest OHLCV, with a sha256 and `bar_count ≥ 2`.
   - `market_daily_series` and `market_daily_points` allow `kind` etf, future, index or derived only, and require `source_sha256`.

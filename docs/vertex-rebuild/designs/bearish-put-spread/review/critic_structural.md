@@ -31,7 +31,7 @@
 
 Heading levels never skip (H1 → H2 → H3). Fences are balanced (88/101, language `text`). Both tables in range are well formed (lines 67-77: 4 columns on every row).
 
-Claims spot-checked against the code and found accurate: `flow_gex` retention 14 days (`packages/api/src/server/flow-collect.ts:162`); `readChain` 60 s cache (`CACHE_TTL_MS = 60_000`, `packages/api/src/server/options-chain.ts:37`); `bsPrice`, `bsDelta`, `atmIv`, `smileIv` exported from `packages/api/src/options-engine/pricing.ts:106,130,150,159`; `loadSeries` and `latestPoints` in `packages/db/src/server/market-daily-series.ts:95,100`; academy specs `itm-cash-secured-put` and `iron-condor-implied-move` exist in `packages/academy/src/lessons/specs/`; `EY_TNX_RATIO` exists as a derived series.
+Claims spot-checked against the code and found accurate: `flow_gex` retention 14 days (`packages/api/src/server/flow/flow-collect.ts:162`); `readChain` 60 s cache (`CACHE_TTL_MS = 60_000`, `packages/api/src/server/options-chain.ts:37`); `bsPrice`, `bsDelta`, `atmIv`, `smileIv` exported from `packages/api/src/options-engine/pricing.ts:106,130,150,159`; `loadSeries` and `latestPoints` in `packages/db/src/server/market-daily-series.ts:95,100`; academy specs `itm-cash-secured-put` and `iron-condor-implied-move` exist in `packages/academy/src/lessons/specs/`; `EY_TNX_RATIO` exists as a derived series.
 
 ## Findings
 

@@ -10,7 +10,7 @@ Status: research only. Nothing in this pipeline places orders, reads broker acco
 | 2. Strategy spec | `quantlab/spec.py`; agent drafts in `quantlab/drafts/` | `private/quantlab/specs/<id>-<sha12>.json` |
 | 3. Frozen data | `quantlab/data.py` | `private/quantlab/data/*.csv` + `.manifest.json` (SHA-256) |
 | 4. Backtest | `quantlab/nautilus_engine.py` (default) or `quantlab/engine.py` (`--engine stdlib`), `quantlab/backtest.py` | `private/quantlab/results/<id>-<sha12>-nautilus.json` (default) or `<id>-<sha12>.json` (`--engine stdlib`) |
-| 5. Record | `scripts/quant-lab/record.ts` (row mapping in `scripts/quant-lab/record-rows.ts`) → Drizzle store `packages/db/src/server/quant-lab-store.ts` | `research_papers`, `paper_captures`, `strategies`, `strategy_specs`, `agent_tasks`, `backtest_results` |
+| 5. Record | `scripts/quant-lab/record.ts` (row mapping in `scripts/quant-lab/record-rows.ts`) → Drizzle store `packages/db/src/server/quant-lab/quant-lab-store.ts` | `research_papers`, `paper_captures`, `strategies`, `strategy_specs`, `agent_tasks`, `backtest_results` |
 
 `private/` is git-ignored. Vendor price data is not committed.
 
@@ -129,7 +129,7 @@ The recorder rejects a `--spec` whose paper (by DOI) is neither in the same run'
 
 Tests:
 
-- Unit: `packages/db/src/server/quant-lab-store.test.ts`, `packages/db/src/server/quant-lab-migration.test.ts`, `packages/db/src/server/quant-lab-read.test.ts`, `packages/api/src/quant-lab.test.ts`, `apps/web/src/components/portal/quant-lab-panel.test.tsx`.
+- Unit: `packages/db/src/server/quant-lab/quant-lab-store.test.ts`, `packages/db/src/server/quant-lab/quant-lab-migration.test.ts`, `packages/db/src/server/quant-lab/quant-lab-read.test.ts`, `packages/api/src/quant-lab/quant-lab.test.ts`, `apps/web/src/components/portal/quant-lab-panel.test.tsx`.
 - Recorder: `scripts/quant-lab/record.test.ts`, `scripts/quant-lab/record-rows.test.ts`.
 - Real Postgres (CI): `tests/integration/database/quant-lab-store.test.ts`, `tests/integration/database/quant-lab-read.test.ts`.
 - Python: `services/research/tests/test_quantlab.py`; `services/research/tests/test_quantmind_mining.py`; `services/research/tests/test_quantlab_nautilus.py` (engine parity; its Nautilus tests skip without the pinned engine, except in the CI Nautilus run, which sets `VERTEX_REQUIRE_NAUTILUS=1`).

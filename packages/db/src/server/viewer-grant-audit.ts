@@ -1,6 +1,6 @@
 import { and, count, eq, gte, inArray, sql } from "drizzle-orm";
 import { type AuditMetadata, auditRecords, users } from "../schema/index.ts";
-import { hasForbiddenKey } from "./academy-audit.ts";
+import { hasForbiddenKey } from "./academy/academy-audit.ts";
 import type { DatabaseExecutor } from "./client.ts";
 
 // Durable audit trail and user lookups for owner-managed agent viewer scope grants

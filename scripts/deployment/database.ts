@@ -114,7 +114,7 @@ export const checkProductionWebDatabaseEndpoint = (
   if (provider !== "hyperdrive" && connectionString === undefined) {
     return failed("DATABASE_URL is required for production web deployment");
   }
-  // The self-hosted profile belongs to the QuantVPS runner (infra/quantvps/run-preview.mjs).
+  // The self-hosted profile belongs to the QuantVPS runner (infra/quant-vps/web/run-preview.mjs).
   for (const name of [
     "DATABASE_SELF_HOSTED_ENDPOINT",
     "VERTEX_SELF_HOSTED_ORIGIN",

@@ -38,7 +38,7 @@ All four pages are portal pages with selects only; no page asks for a typed ID. 
 
 - Procedure `congressTrades.feed` `{ days: 7 | 30 | 90, ticker?, member?, chamber? }` → trades (member, chamber, holder, ticker, asset, type, amount range, transaction and filing dates, delay in days), the filing ledger, unparsed counts by reason, per-chamber coverage and the member list.
 - Data: the rig jobs `congress-house` (House Clerk `<YEAR>FD.zip` index and electronic PTR PDFs, read with pdfplumber) and `congress-senate` (Senate eFD PTR pages) write `openbb_congress_trades` and `openbb_congress_filings` through `openbb.ingest`, every 6 h. Scanned paper filings are ledger rows with reason `scanned_image`. Members may file up to 45 days after a trade.
-- Parts: `services/openbb/vertex_openbb/jobs/congress.py`, `packages/api/src/contracts/congress-trades.ts`, `packages/api/src/server/congress-trades.ts`, `apps/web/src/components/portal/congress-trades-workspace.tsx`, MCP tool `openbb_congress_trades`. Tests: `services/openbb/tests/test_congress.py`, `packages/api/src/congress-trades-feed.test.ts`. Design: `docs/vertex-rebuild/designs/smart-money/plan-pr1.md`.
+- Parts: `services/openbb/vertex_openbb/jobs/congress.py`, `packages/api/src/contracts/congress-trades.ts`, `packages/api/src/server/congress-trades.ts`, `apps/web/src/components/portal/smart-money/congress-trades-workspace.tsx`, MCP tool `openbb_congress_trades`. Tests: `services/openbb/tests/test_congress.py`, `packages/api/src/congress-trades-feed.test.ts`. Design: `docs/vertex-rebuild/designs/smart-money/plan-pr1.md`.
 
 ### News monitor (`/news`, operator only)
 
@@ -62,7 +62,7 @@ All four pages are portal pages with selects only; no page asks for a typed ID. 
 - Evaluation: Yahoo 5-minute bars since the last check plus the last price, so a touch between checks counts.
 - Delivery: the notifications package ntfy adapter, configured by `VERTEX_PRICE_ALERTS_NTFY_ORIGIN`, `VERTEX_PRICE_ALERTS_NTFY_TOPIC` and optional `VERTEX_PRICE_ALERTS_NTFY_TOKEN`. The message text is fixed (no symbol, no price), as the package requires for third-party channels; the page shows the details. When the settings are absent the rule still triggers and the delivery shows `not-configured`.
 - Scheduler: `bun run vertex:alerts:tick` (`scripts/price-alerts/tick.ts`), units in `infra/price-alerts/` (not installed). Operator guide: [price-alerts.md](price-alerts.md).
-- Parts: `packages/api/src/contracts/price-alerts.ts`, `packages/api/src/price-alerts.ts`, `packages/api/src/server/price-alerts.ts`, `packages/db/src/server/price-alerts.ts`, `apps/web/src/components/portal/price-alerts-workspace.tsx`.
+- Parts: `packages/api/src/contracts/price-alerts.ts`, `packages/api/src/price-alerts.ts`, `packages/api/src/server/price-alerts.ts`, `packages/db/src/server/price-alerts/price-alerts.ts`, `apps/web/src/components/portal/price-alerts-workspace.tsx`.
 
 ### No order path
 

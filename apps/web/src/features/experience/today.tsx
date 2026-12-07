@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import { timestampToEpochNanoseconds } from "@darkfactory/shared/vertex";
 import type { AcceptedReview } from "@darkfactory/api/vertex";
 import type { SectorRotationSnapshot } from "@darkfactory/api";
-import { SectorRotationChanges } from "../../components/portal/sector-rotation-changes.tsx";
+import { SectorRotationChanges } from "../../components/portal/sector-rotation/sector-rotation-changes.tsx";
 import { ResearchTableHeading } from "../../components/research/research-table-heading.tsx";
 import type { DecisionInbox, ExperienceScope } from "./ports.ts";
 import { serverClock } from "./research-chat-status.ts";

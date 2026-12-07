@@ -52,8 +52,8 @@ The pattern lives in `services/openbb/tests/record.py:100`, not in the job modul
 *Suggested change:* write "the `_trim_chain` pattern in `services/openbb/tests/record.py`".
 
 **10. 🟢 Nit — L118: `OPTIONS_CHAIN_RISK_FREE_RATE` attributed only to "`optionsChain`".**
-The constant is exported from `packages/api/src/options-chain-merge.ts:62`, not from `options-chain-greeks.ts` cited in Terms (L36); the ACT/365 convention is in greeks.ts. The citation is findable but imprecise.
-*Suggested change:* cite `packages/api/src/options-chain-merge.ts` for the constant.
+The constant is exported from `packages/api/src/options/options-chain-merge.ts:62`, not from `options-chain-greeks.ts` cited in Terms (L36); the ACT/365 convention is in greeks.ts. The citation is findable but imprecise.
+*Suggested change:* cite `packages/api/src/options/options-chain-merge.ts` for the constant.
 
 **11. 🟢 Nit — L108: raw `|call IV − put IV|` pipes in prose.**
 Unescaped pipe characters at the start of a continuation line are a table-parsing hazard in some Markdown renderers and inconsistent with the code-span convention used for formulas elsewhere.

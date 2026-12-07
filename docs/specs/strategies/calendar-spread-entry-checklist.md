@@ -106,7 +106,7 @@ bun run research:calendar-spread -- play --asof 2026-11-27 --rate 0.04 --spot 20
   --near 2027-05-28 --far 2027-11-26 --near-iv 0.30 --far-iv 0.30 --debit 5.85
 ```
 
-The command prints the model price, the net delta, gamma, theta and vega of the spread, the peak, the maximum profit, the break-evens and the P&L at an unchanged price. `--debit` is per share (5.85 = USD 585 per spread). The near-leg delta and the single-leg prices come from `blackScholes` in `packages/api/src/options-chain-greeks.ts`: strike 200 costs USD 18.75 (182 days) and USD 27.46 (364 days) per share; strike 260 costs USD 2.99 and USD 8.84.
+The command prints the model price, the net delta, gamma, theta and vega of the spread, the peak, the maximum profit, the break-evens and the P&L at an unchanged price. `--debit` is per share (5.85 = USD 585 per spread). The near-leg delta and the single-leg prices come from `blackScholes` in `packages/api/src/options/options-chain-greeks.ts`: strike 200 costs USD 18.75 (182 days) and USD 27.46 (364 days) per share; strike 260 costs USD 2.99 and USD 8.84.
 
 ## Checks on the creator's claims
 

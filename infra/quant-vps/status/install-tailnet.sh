@@ -68,7 +68,7 @@ systemctl start vertex-status-collect.service
 test -s "$P/status-v2.json" && test ! -e /opt/vertex-status/public/status-v2.json && echo "collector ok (v2 private only)"
 # Mount the tailscaled socket DIRECTORY, not the socket file: a file mount keeps the old inode when
 # tailscaled re-creates the socket, and TLS then fails. The drop-in keeps the directory across
-# tailscaled restarts (same path and setting as infra/quantvps/tailscaled-preserve-runtime-dir.conf).
+# tailscaled restarts (same path and setting as infra/quant-vps/web/tailscaled-preserve-runtime-dir.conf).
 mkdir -p /etc/systemd/system/tailscaled.service.d
 printf '[Service]\nRuntimeDirectoryPreserve=yes\n' > /etc/systemd/system/tailscaled.service.d/10-vertex-preserve-runtime-dir.conf
 systemctl daemon-reload

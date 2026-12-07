@@ -1,5 +1,5 @@
-import { parseSmartMoneyParams } from "../../../components/portal/smart-money-params.ts";
-import { SmartMoneyWorkspace } from "../../../components/portal/smart-money-workspace.tsx";
+import { parseSmartMoneyParams } from "../../../components/portal/smart-money/smart-money-params.ts";
+import { SmartMoneyWorkspace } from "../../../components/portal/smart-money/smart-money-workspace.tsx";
 
 export const metadata = { title: "Smart money" };
 

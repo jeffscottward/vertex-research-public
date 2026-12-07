@@ -61,7 +61,7 @@ Causes of the 4 defects, measured on the live site on 2026-11-26 with headless C
 
 - **Market context (document width 504 px):** the screen-reader prefix inside `StatusBadge` has `position: absolute`. The badge was not a positioned element, so the prefix of 16 badges in the Market regime table was placed outside the table scroll container. A `table` with the class `sr-only` in `apps/web/src/components/portal/breadth-90-chart.tsx` also kept its content width, because a table ignores a width of 1 px.
 - **Forward drift (document width 1036 px):** the page grids had no column definition, so the single implicit column took the width of the widest child (a table and a select).
-- **Pick lists (document width 407 px):** the file input in `apps/web/src/components/portal/pick-list-import-panel.tsx` sat in an `inline-flex` label that cannot wrap.
+- **Pick lists (document width 407 px):** the file input in `apps/web/src/components/portal/pick-lists/pick-list-import-panel.tsx` sat in an `inline-flex` label that cannot wrap.
 - **Connections:** the read `vertex.experience.gateways` answers HTTP 503 with the cause "not configured" when the server runtime configuration has no gateway list. The check runs before any permission check, so every signed-in user gets it. A retry cannot change the configuration.
 
 ## Goals & Non-Goals
@@ -234,7 +234,7 @@ Part 3, shell notice:
 
 - `apps/web/src/lib/research-notice.ts`, `apps/web/src/lib/research-notice.test.ts`: new.
 - `apps/web/src/components/portal-shell.tsx`: the notice element.
-- The 9 files of the table "Subtitles" (the two ticker inputs of Congress trades and Smart money also keep their placeholder in normal case): `apps/web/src/components/portal/calendar-workspace.tsx`, `apps/web/src/components/portal/congress-trades-workspace.tsx`, `apps/web/src/components/portal/deep-value-workspace.tsx`, `apps/web/src/components/portal/market-news-workspace.tsx`, `apps/web/src/components/portal/research-screen.tsx`, `apps/web/src/components/portal/rotation-matrix-workspace.tsx`, `apps/web/src/components/portal/sector-rotation-workspace.tsx`, `apps/web/src/components/portal/smart-money-workspace.tsx`, `apps/web/src/features/experience/research.tsx`.
+- The 9 files of the table "Subtitles" (the two ticker inputs of Congress trades and Smart money also keep their placeholder in normal case): `apps/web/src/components/portal/calendar-workspace.tsx`, `apps/web/src/components/portal/smart-money/congress-trades-workspace.tsx`, `apps/web/src/components/portal/deep-value-workspace.tsx`, `apps/web/src/components/portal/market-news-workspace.tsx`, `apps/web/src/components/portal/research-screen.tsx`, `apps/web/src/components/portal/rotation-matrix-workspace.tsx`, `apps/web/src/components/portal/sector-rotation/sector-rotation-workspace.tsx`, `apps/web/src/components/portal/smart-money/smart-money-workspace.tsx`, `apps/web/src/features/experience/research.tsx`.
 
 Part 4, portal pages:
 
@@ -244,14 +244,14 @@ Part 4, portal pages:
 - Academy: `apps/web/src/components/portal/academy/academy-gallery.tsx` (the panels around the card lists are plain sections; tag chips are plain text), `apps/web/src/components/portal/academy/academy-lesson.tsx` (tags are one line of plain text with separators), `apps/web/src/components/portal/academy/lesson-video.tsx`, `apps/web/src/components/portal/academy/lesson-interactive.tsx` (labels in sentence case).
 - Strategy library: `apps/web/src/components/portal/strategy-library-workspace.tsx`. The Status column is the one status of a row. "High priority" is plain text beside the name. "Vertex result" and "External claim" are two plain-text columns in place of the tag column. The cards view prints the same plain text and no tag list. The tags stay in the Tags field of the detail view; `apps/web/src/components/portal/strategy-library-detail.tsx` changes only the export and the comment of its badge component.
 - Semantic terms: `apps/web/src/components/portal/semantic-terms-workspace.tsx`. Each row prints "Certified", the time and the certifier as one plain line; a row that is not certified keeps its red text. The edit form inside a term has a top rule in place of a box.
-- Flow: `apps/web/src/features/flow/view-model.ts`, `apps/web/src/features/flow/control-view-model.ts`, `apps/web/src/features/flow/wall-drift-view-model.ts`, `apps/web/src/components/portal/flow-workspace.tsx`, `apps/web/src/components/portal/flow-control-panel.tsx`.
+- Flow: `apps/web/src/features/flow/view-model.ts`, `apps/web/src/features/flow/control-view-model.ts`, `apps/web/src/features/flow/wall-drift-view-model.ts`, `apps/web/src/components/portal/flow/flow-workspace.tsx`, `apps/web/src/components/portal/flow/flow-control-panel.tsx`.
 - Agent runs: `apps/web/src/components/portal/agent-ops-client.tsx` (the fallback of `labelFor`), `apps/web/src/components/portal/agent-runs-workspace.tsx`, `apps/web/src/components/portal/agent-model-run-view.ts`, `apps/web/src/components/portal/agent-model-run-badges.tsx`, `apps/web/src/components/portal/agent-model-runs-client.ts`, `apps/web/src/components/portal/agent-model-runs-workspace.tsx`, `apps/web/src/components/portal/agent-model-run-detail.tsx`.
 - Info icons and eyebrows: `apps/web/src/features/experience/strategies.tsx`, `apps/web/src/features/experience/utilities.tsx`, `apps/web/src/features/experience/agents.tsx`.
 - Local header classes: `apps/web/src/components/portal/agent-frameworks-section.tsx`, `apps/web/src/features/stock-detail/options-chain-table.tsx`.
 
 Part 5, defects:
 
-- `packages/ui/src/status-badge.tsx` (`relative`), `apps/web/src/components/portal/breadth-90-chart.tsx`, `apps/web/src/components/portal/breadth-90-card.tsx`, `apps/web/src/components/portal/market-context-workspace.tsx`, `apps/web/src/components/portal/forward-drift-workspace.tsx`, `apps/web/src/components/portal/pick-lists-workspace.tsx`, `apps/web/src/components/portal/pick-list-import-panel.tsx`, `apps/web/src/components/portal/pick-list-proposal-panel.tsx`.
+- `packages/ui/src/status-badge.tsx` (`relative`), `apps/web/src/components/portal/breadth-90-chart.tsx`, `apps/web/src/components/portal/breadth-90-card.tsx`, `apps/web/src/components/portal/market-context-workspace.tsx`, `apps/web/src/components/portal/forward-drift-workspace.tsx`, `apps/web/src/components/portal/pick-lists/pick-lists-workspace.tsx`, `apps/web/src/components/portal/pick-lists/pick-list-import-panel.tsx`, `apps/web/src/components/portal/pick-lists/pick-list-proposal-panel.tsx`.
 - File path at the server: `packages/api/src/server/breadth-90.ts` and `packages/api/src/breadth-90-server.test.ts`.
 - Connections: `apps/web/src/features/experience/utilities.tsx`, `apps/web/src/features/experience/shared.tsx`.
 
@@ -277,7 +277,7 @@ A changed component changes its test file in the same commit where a test reads 
 3. Local browser check: the public and sign-in pages of a local production build at 375, 768, 1024 and 1440 px with a dark preference and the metric function of the audit; the 4 public metrics are 0.
 4. Fresh-context review of the full diff by a reviewer agent with no job context; no open finding. A drift report of this plan against the final head.
 5. CI passes on the reviewed head; merge with `scripts/merge-pr`.
-6. Deploy `vertex-web` with `infra/quantvps/restart-when-idle.sh` outside the hours 08:30 to 16:00 America/New_York of an exchange trading day.
+6. Deploy `vertex-web` with `infra/quant-vps/web/restart-when-idle.sh` outside the hours 08:30 to 16:00 America/New_York of an exchange trading day.
 7. Live check as the read-only agent viewer with headless Chrome, dark preference, 1440 and 375 px:
    - public and sign-in pages: eyebrows 0, section numbers 0, title periods 0, negative letter-spacing 0; the titles equal the table;
    - every portal page except the 4 routes of D1: exactly 1 element `[data-slot="portal-research-notice"]` that is rendered and not hidden, at both widths; the 4 routes: 0;

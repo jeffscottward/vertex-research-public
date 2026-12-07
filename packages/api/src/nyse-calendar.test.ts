@@ -19,7 +19,7 @@ const deployCalendar = (): Readonly<{
   last: number;
 }> => {
   const text = readFileSync(
-    new URL("../../../infra/quantvps/nyse-calendar.txt", import.meta.url),
+    new URL("../../../infra/quant-vps/web/nyse-calendar.txt", import.meta.url),
     "utf8"
   );
   const years = /^years (\d{4})-(\d{4})$/mu.exec(text);
@@ -40,7 +40,7 @@ const deployCalendar = (): Readonly<{
   };
 };
 
-describe("NYSE calendar parity with infra/quantvps/nyse-calendar.txt", () => {
+describe("NYSE calendar parity with infra/quant-vps/web/nyse-calendar.txt", () => {
   it("has the same trading days and early closes on every day of the covered years", () => {
     const { closed, early, first, last } = deployCalendar();
     expect(closed.size).toBeGreaterThan(30);

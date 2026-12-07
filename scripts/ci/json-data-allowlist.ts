@@ -427,12 +427,14 @@ export const RUNTIME_JSON_READERS: Readonly<Record<string, readonly string[]>> =
       "/priv/status-v2.json",
       "status.json",
     ],
-    "infra/quantvps/engine-status/vertex-engine-status-write": [
+    "infra/quant-vps/web/engine-status/vertex-engine-status-write": [
       "markets.json",
       "status.json",
     ],
-    "infra/quantvps/restart-when-idle.sh": [".wrangler/deploy/config.json"],
-    "infra/quantvps/run-preview.mjs": [".wrangler/deploy/config.json"],
+    "infra/quant-vps/web/restart-when-idle.sh": [
+      ".wrangler/deploy/config.json",
+    ],
+    "infra/quant-vps/web/run-preview.mjs": [".wrangler/deploy/config.json"],
     "infra/rig/engine-status/market_context.py": [
       "gex.json",
       "macro.json",

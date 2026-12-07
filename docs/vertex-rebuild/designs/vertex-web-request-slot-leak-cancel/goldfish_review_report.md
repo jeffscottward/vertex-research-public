@@ -43,7 +43,7 @@ Findings are grouped where several reviewers raised the same issue. Reviewer key
 
 - **Raised by:** Style9 B1; Readiness9 M11.
 - ***AI Suggestion:*** PROPOSE FIX (applied).
-- ***Proposed Edit:*** Step 8: full manual CI on the merged SHA (`browser_tests: on`), then build, stage and `restart-when-idle.sh` with the deploy option for that SHA, per `infra/quantvps/README.md`.
+- ***Proposed Edit:*** Step 8: full manual CI on the merged SHA (`browser_tests: on`), then build, stage and `restart-when-idle.sh` with the deploy option for that SHA, per `infra/quant-vps/web/README.md`.
 
 ### [Issue 6] Reclaimed-slot hand-off and the admission API were undefined — Blocker
 
@@ -91,7 +91,7 @@ Findings are grouped where several reviewers raised the same issue. Reviewer key
 
 - **Raised by:** Style9 M2, N9; Readiness9 M5, M6; Codebase9 M2, M10, M11.
 - ***AI Suggestion:*** PROPOSE FIX (applied).
-- ***Proposed Edit:*** Verification names the real files (`packages/api/src/options-analytics.test.ts`, `options-chain.test.ts`, `instant-backtest.test.ts`, `packages/db/src/server/client.test.ts`, new `request-slots.test.ts` and `request-slot-age.test.ts`); the db request-scope test is not used for lease behavior; fake timers include `Date`; 100% coverage of the changed db files is measured.
+- ***Proposed Edit:*** Verification names the real files (`packages/api/src/options/options-analytics.test.ts`, `options-chain.test.ts`, `instant-backtest.test.ts`, `packages/db/src/server/client.test.ts`, new `request-slots.test.ts` and `request-slot-age.test.ts`); the db request-scope test is not used for lease behavior; fake timers include `Date`; 100% coverage of the changed db files is measured.
 
 ### [Issue 14] File list incomplete; revert statement wrong — Major
 

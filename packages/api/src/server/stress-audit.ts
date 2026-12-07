@@ -13,7 +13,7 @@ import { InstantBacktestInputError } from "../instant-backtest-engine.ts";
 import {
   runInstantRuleStressAudit,
   runStrategyStressAudit,
-} from "../quant-stress-audit.ts";
+} from "../quant-lab/quant-stress-audit.ts";
 import type { ApiContext } from "./context.ts";
 import { columnsFor } from "./instant-backtest.ts";
 import { requireOperator } from "./operator-access.ts";

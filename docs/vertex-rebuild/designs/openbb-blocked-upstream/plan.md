@@ -337,7 +337,7 @@ backoff and escalation rules, the VX second source with the value difference.
 ## Deploy order and revert
 
 1. Merge through `scripts/merge-pr`. Deploy `vertex-web` on the QuantVPS with
-   `infra/quantvps/restart-when-idle.sh`; the migration runs with it. Operator rule, not enforced by the
+   `infra/quant-vps/web/restart-when-idle.sh`; the migration runs with it. Operator rule, not enforced by the
    script: no deploy during market hours (after 16:00 ET or before 08:30 ET). The old tick client works
    with the new server.
 2. Then install the fetcher and tick client on the rig: `infra/openbb/rig/install.sh <sha>`.

@@ -22,7 +22,7 @@ export const EXIT_RESTART_FAILED = 4;
 
 const DEFAULT_SSH = "ssh -o BatchMode=yes -o ConnectTimeout=15 quantvps";
 export const DEFAULT_CALENDAR = fileURLToPath(
-  new URL("../../infra/quantvps/nyse-calendar.txt", import.meta.url)
+  new URL("../../infra/quant-vps/web/nyse-calendar.txt", import.meta.url)
 );
 const PROBE_TIMEOUT_MS = 60_000;
 const RESTART_TIMEOUT_MS = 300_000;

@@ -91,7 +91,7 @@ Delete: the in-app House index parser module `congress-trades.ts` at the root of
 
 1. Pause `vertex-openbb.timer` on the rig.
 2. Apply `0085_congress_trades.sql` on QuantVPS Postgres in one transaction, with the grant block of `0064_openbb_sources.sql`.
-3. Deploy the app with `infra/quantvps/restart-when-idle.sh` (after 16:00 ET or before 08:30 ET).
+3. Deploy the app with `infra/quant-vps/web/restart-when-idle.sh` (after 16:00 ET or before 08:30 ET).
 4. `infra/openbb/rig/install.sh <sha>` on the rig.
 5. Backfill (section 6), live check, resume the timer.
 

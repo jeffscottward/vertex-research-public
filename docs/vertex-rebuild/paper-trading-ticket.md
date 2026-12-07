@@ -18,7 +18,7 @@ LuxAlgo Gap Phase 7 (`vertex-luxalgo-p7`) is the seventh of eight phases in the 
 - Add a persistent, PostgreSQL-backed paper trading ledger (`vertex_paper_*` tables) structurally isolated from every live IBKR path.
 - Add a dedicated `paperOrders.*` oRPC contract and server router enforcing defined-risk options rules, the 2% max-loss gate, the 6%/2% per-name premium caps, buying-power collateral checks, and two-step HMAC preview/confirm discipline on order submissions.
 - Add a **Paper orders** tab (`?tab=paper`) on `/portfolio` with single-leg option tickets, debit/credit vertical spread tickets, working paper orders (simulate fill or cancel), open paper positions (one-click close), fill history, and confirmed paper-account reset.
-- Add a **Trade (Paper)** drawer and **Bar-by-bar Replay Trading** panel on `/charts`, reusing the existing Black-Scholes pricer (`packages/api/src/options-chain-greeks.ts`) for deterministic modeled option marks during historical equity/ETF bar replay and plotting entry/exit markers on the chart without look-ahead bias.
+- Add a **Trade (Paper)** drawer and **Bar-by-bar Replay Trading** panel on `/charts`, reusing the existing Black-Scholes pricer (`packages/api/src/options/options-chain-greeks.ts`) for deterministic modeled option marks during historical equity/ETF bar replay and plotting entry/exit markers on the chart without look-ahead bias.
 
 ### Non-Goals (Out of Scope)
 
@@ -83,7 +83,7 @@ Paper trading enforces the owner's deterministic risk rules by importing pure fu
 
 - **Activation:** Available inside `/charts` whenever Bar Replay is active (`BarReplayControls`) on equity/ETF (`STK`) charts; continuous futures (`CONTFUT`) charts display a clear notice that option replay applies to equity/ETF charts. A **Trade (Paper)** button on the chart header toggles the persistent `PaperOrders` drawer pre-filled with the active chart symbol.
 - **Modeled Black-Scholes option pricing (`packages/api/src/paper-replay.ts`):**
-  - Reuses `blackScholes` from `packages/api/src/options-chain-greeks.ts` (`dividendYield: 0`, `rate: 0.045`, user-adjustable constant IV default `0.25`, range `0.05`–`2.00`), returning intrinsic payoff `max(0, spot - strike)` (call) or `max(0, strike - spot)` (put) when `timeYears <= 0`.
+  - Reuses `blackScholes` from `packages/api/src/options/options-chain-greeks.ts` (`dividendYield: 0`, `rate: 0.045`, user-adjustable constant IV default `0.25`, range `0.05`–`2.00`), returning intrinsic payoff `max(0, spot - strike)` (call) or `max(0, strike - spot)` (put) when `timeYears <= 0`.
   - Vertical spread mark = `longLegMark - shortLegMark`.
 - **Event-sourced deterministic replay ledger:**
   - Managed via `replayPaperReducer` lifted into `ChartsWorkspace` so markers feed `allMarkers` before `useBarReplayView`.
@@ -287,4 +287,4 @@ Paper trading enforces the owner's deterministic risk rules by importing pure fu
 2. Regenerate OpenAPI and docs, pass `bun run test:json-data` and `bun run verify:prepush`.
 3. Complete fresh-context code review at the exact pushed head SHA and resolve all findings.
 4. Open PR against `vertex/rebuild-darkfactory-20260921` with dark before-vs-after visual, `Agent review: <SHA>`, and `Owner decision:` lines; wait for green `ci-gate`; merge via `scripts/merge-pr`.
-5. Deploy to QuantVPS outside market hours (after 16:00 ET) under `fm claim vertex-luxalgo-p7 deploy:quantvps-web` following `infra/quantvps/README.md`: apply `0106_vertex_paper_orders.sql` to prod PostgreSQL first, stage & restart `vertex-web` via `restart-when-idle.sh`, verify `/portfolio?tab=paper` and `/charts` (desktop + 375 px mobile, dark mode, headless Chrome with read-only agent-viewer), and write `fm receipt vertex-luxalgo-p7 done`.
+5. Deploy to QuantVPS outside market hours (after 16:00 ET) under `fm claim vertex-luxalgo-p7 deploy:quantvps-web` following `infra/quant-vps/web/README.md`: apply `0106_vertex_paper_orders.sql` to prod PostgreSQL first, stage & restart `vertex-web` via `restart-when-idle.sh`, verify `/portfolio?tab=paper` and `/charts` (desktop + 375 px mobile, dark mode, headless Chrome with read-only agent-viewer), and write `fm receipt vertex-luxalgo-p7 done`.

@@ -15,7 +15,7 @@ import type {
   MarketTicksOutput,
 } from "../../contracts/market-data.ts";
 import type { OptionsAnalyticsOutput } from "../../contracts/options-analytics.ts";
-import type { FlowEventRow, FlowInstrument } from "../../flow-features.ts";
+import type { FlowEventRow, FlowInstrument } from "../../flow/flow-features.ts";
 import type {
   MarketDepthHistory,
   MarketHistoryPacing,
