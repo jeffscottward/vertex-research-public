@@ -327,4 +327,68 @@ describe("lseData contract schemas", () => {
       }).success
     ).toBe(true);
   });
+
+  it("normalizes UTC timestamps and rejects mixed date/timestamp ranges", () => {
+    // Space-separated UTC timestamp after ISO Z timestamp on same day must fail
+    expect(
+      LseCandlesInputSchema.safeParse({
+        from: "2026-01-01 12:00:00",
+        market: "us_stocks",
+        symbol: "AAPL",
+        timeframe: "1h",
+        to: "2026-01-01T00:00:00Z",
+      }).success
+    ).toBe(false);
+
+    // Space-separated UTC timestamp before ISO Z timestamp must pass
+    expect(
+      LseCandlesInputSchema.safeParse({
+        from: "2026-01-01 00:00:00",
+        market: "us_stocks",
+        symbol: "AAPL",
+        timeframe: "1h",
+        to: "2026-01-01T12:00:00Z",
+      }).success
+    ).toBe(true);
+
+    // Mixed date-only and timestamp precision must fail (matches LSE 400 date-mixed)
+    expect(
+      LseCandlesInputSchema.safeParse({
+        from: "2026-01-01",
+        market: "us_stocks",
+        symbol: "AAPL",
+        timeframe: "1h",
+        to: "2026-01-02T00:00:00Z",
+      }).success
+    ).toBe(false);
+    expect(
+      LseCandlesInputSchema.safeParse({
+        from: "2026-01-01T00:00:00Z",
+        market: "us_stocks",
+        symbol: "AAPL",
+        timeframe: "1h",
+        to: "2026-01-02",
+      }).success
+    ).toBe(false);
+
+    // Invalid calendar dates must fail
+    expect(
+      LseCandlesInputSchema.safeParse({
+        from: "2026-13-40",
+        market: "us_stocks",
+        symbol: "AAPL",
+        timeframe: "1d",
+        to: "2026-13-41",
+      }).success
+    ).toBe(false);
+    expect(
+      LseCandlesInputSchema.safeParse({
+        from: "2026-01-01",
+        market: "us_stocks",
+        symbol: "AAPL",
+        timeframe: "1d",
+        to: "2026-13-40",
+      }).success
+    ).toBe(false);
+  });
 });

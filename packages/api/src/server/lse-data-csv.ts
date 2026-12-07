@@ -159,7 +159,7 @@ const parseRawCsv = (rawText: string, maxDataRows: number): RawCsvRows => {
 
 const parseScalarCell = (raw: string): string | number | boolean | null => {
   const trimmed = raw.trim();
-  if (trimmed.length === 0) return null;
+  if (trimmed.length === 0 || trimmed === "\\N") return null;
   if (trimmed === "true") return true;
   if (trimmed === "false") return false;
   if (NUMERIC_CELL.test(trimmed)) {
@@ -301,7 +301,9 @@ export const parseLseOhlcvCsv = (
     const close = parseStrictFiniteNumber(String(cells[closeIdx]), "close");
     const rawVol = volumeIdx === -1 ? "" : String(cells[volumeIdx]).trim();
     const volume =
-      rawVol === "" ? 0 : parseStrictFiniteNumber(rawVol, "volume");
+      rawVol === "" || rawVol === "\\N"
+        ? 0
+        : parseStrictFiniteNumber(rawVol, "volume");
 
     if (open <= 0 || high <= 0 || low <= 0 || close <= 0) {
       throw new LseCsvParseError("LSE OHLCV prices must be strictly positive");

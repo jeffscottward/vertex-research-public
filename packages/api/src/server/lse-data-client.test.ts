@@ -639,4 +639,90 @@ describe("createLseDataClient", () => {
       fetchSpy.mockRestore();
     }
   });
+
+  it("rejects non-200 and JSON content-type responses in CSV mode without caching", async () => {
+    let calls = 0;
+    const responses = [
+      makeResponse(202, JSON.stringify({ status: "queued" }), {
+        "content-type": "application/json",
+      }),
+      makeResponse(200, JSON.stringify({ error: "unexpected" }), {
+        "content-type": "application/json; charset=utf-8",
+      }),
+      makeResponse(200, JSON.stringify({ detail: "problem" }), {
+        "content-type": "application/problem+json",
+      }),
+      makeResponse(200, "time,close\n2026-10-01 04:00:00,100\n", {
+        "content-type": "text/csv; charset=utf-8",
+      }),
+    ];
+    const client = createLseDataClient(
+      { apiKey: "csv-guard-key", baseUrl: "https://download.test" },
+      {
+        fetch: async () => {
+          calls += 1;
+          return responses[calls - 1] ?? makeResponse(200, "");
+        },
+        minIntervalMs: 0,
+        now: () => 1_700_000_000_000,
+      }
+    );
+
+    const r202 = await client.getCsv("/v3/export", { symbol: "AAPL" }, 60_000);
+    expect(r202).toMatchObject({
+      code: "invalid-csv",
+      kind: "invalid_response",
+      ok: false,
+      status: 202,
+    });
+
+    const rJson = await client.getCsv("/v3/export", { symbol: "AAPL" }, 60_000);
+    expect(rJson).toMatchObject({
+      code: "invalid-csv",
+      kind: "invalid_response",
+      ok: false,
+      status: 200,
+    });
+
+    const rProblem = await client.getCsv(
+      "/v3/export",
+      { symbol: "AAPL" },
+      60_000
+    );
+    expect(rProblem).toMatchObject({
+      code: "invalid-csv",
+      kind: "invalid_response",
+      ok: false,
+      status: 200,
+    });
+
+    // None of the invalid responses were cached, so the 4th call reaches upstream and caches clean CSV.
+    const rOk = await client.getCsv("/v3/export", { symbol: "AAPL" }, 60_000);
+    expect(rOk).toEqual({
+      cached: false,
+      data: "time,close\n2026-10-01 04:00:00,100\n",
+      ok: true,
+    });
+    expect(calls).toBe(4);
+
+    // A 200 CSV response with no content-type header is accepted.
+    const headerlessClient = createLseDataClient(
+      { apiKey: "csv-headerless-key", baseUrl: "https://download.test" },
+      {
+        fetch: async () => {
+          const res = new Response("a,b\n1,2\n", { status: 200 });
+          res.headers.delete("content-type");
+          return res;
+        },
+        minIntervalMs: 0,
+      }
+    );
+    expect(
+      await headerlessClient.getCsv("/v3/export", { symbol: "MSFT" }, 0)
+    ).toEqual({
+      cached: false,
+      data: "a,b\n1,2\n",
+      ok: true,
+    });
+  });
 });

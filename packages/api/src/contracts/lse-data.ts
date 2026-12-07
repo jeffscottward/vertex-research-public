@@ -97,6 +97,23 @@ const symbolSchema = z.string().regex(LSE_SYMBOL_PATTERN);
 const datasetSchema = z.string().regex(LSE_DATASET_PATTERN);
 const dateOrTimestampSchema = z.string().regex(LSE_DATE_PATTERN);
 const isoDaySchema = z.string().regex(LSE_ISO_DAY_PATTERN);
+const parseLseDateBoundMs = (value: string): number => {
+  if (LSE_ISO_DAY_PATTERN.test(value)) {
+    return Date.parse(`${value}T00:00:00Z`);
+  }
+  const iso = value.replace(" ", "T");
+  return Date.parse(iso.endsWith("Z") ? iso : `${iso}Z`);
+};
+
+const isValidLseDateRange = (from: string, to: string): boolean => {
+  if (LSE_ISO_DAY_PATTERN.test(from) !== LSE_ISO_DAY_PATTERN.test(to)) {
+    return false;
+  }
+  const fromMs = parseLseDateBoundMs(from);
+  const toMs = parseLseDateBoundMs(to);
+  return Number.isFinite(fromMs) && Number.isFinite(toMs) && fromMs <= toMs;
+};
+
 const timeframeSchema = z.enum(LSE_TIMEFRAMES);
 const candleTimeframeSchema = z.enum(LSE_CANDLE_TIMEFRAMES);
 const dataKindSchema = z.enum(LSE_DATA_KINDS);
@@ -311,9 +328,15 @@ export const LsePreviewInputSchema = z
     adjusted: z.boolean().default(true),
   })
   .strict()
-  .refine((v) => v.from === undefined || v.to === undefined || v.from <= v.to, {
-    message: "from must not be after to",
-  });
+  .refine(
+    (v) =>
+      v.from === undefined ||
+      v.to === undefined ||
+      isValidLseDateRange(v.from, v.to),
+    {
+      message: "from must not be after to",
+    }
+  );
 
 const LsePreviewOutputSchema = z
   .object({
@@ -344,7 +367,7 @@ export const LseEstimateInputSchema = z
   .refine((v) => v.symbol !== undefined || v.pairId !== undefined, {
     message: "Provide either symbol or pairId",
   })
-  .refine((v) => v.from <= v.to, {
+  .refine((v) => isValidLseDateRange(v.from, v.to), {
     message: "from must not be after to",
   });
 
@@ -371,7 +394,7 @@ export const LseCandlesInputSchema = z
     limit: z.number().int().min(1).max(LSE_MAX_CANDLE_ROWS).default(2000),
   })
   .strict()
-  .refine((v) => v.from <= v.to, {
+  .refine((v) => isValidLseDateRange(v.from, v.to), {
     message: "from must not be after to",
   });
 
@@ -430,7 +453,7 @@ export const LseDatasetInputSchema = z
     limit: z.number().int().min(1).max(LSE_MAX_TABLE_ROWS).default(1000),
   })
   .strict()
-  .refine((v) => v.from <= v.to, {
+  .refine((v) => isValidLseDateRange(v.from, v.to), {
     message: "from must not be after to",
   });
 
@@ -500,9 +523,15 @@ export const LseOptionsFlowInputSchema = z
     offset: z.number().int().min(0).max(1_000_000).default(0),
   })
   .strict()
-  .refine((v) => v.from === undefined || v.to === undefined || v.from <= v.to, {
-    message: "from must not be after to",
-  })
+  .refine(
+    (v) =>
+      v.from === undefined ||
+      v.to === undefined ||
+      isValidLseDateRange(v.from, v.to),
+    {
+      message: "from must not be after to",
+    }
+  )
   .refine(
     (v) =>
       v.minDte === undefined || v.maxDte === undefined || v.minDte <= v.maxDte,
@@ -535,9 +564,15 @@ export const LseMacroInputSchema = z
       v.mode !== "series" || (v.kind !== undefined && v.code !== undefined),
     { message: "kind and code are required when mode is series" }
   )
-  .refine((v) => v.from === undefined || v.to === undefined || v.from <= v.to, {
-    message: "from must not be after to",
-  });
+  .refine(
+    (v) =>
+      v.from === undefined ||
+      v.to === undefined ||
+      isValidLseDateRange(v.from, v.to),
+    {
+      message: "from must not be after to",
+    }
+  );
 
 const LseMacroOutputSchema = z
   .object({
@@ -568,9 +603,15 @@ export const LseReferenceInputSchema = z
   .refine((v) => v.mode === "catalogue" || v.dataset !== undefined, {
     message: "dataset is required when mode is preview or rows",
   })
-  .refine((v) => v.from === undefined || v.to === undefined || v.from <= v.to, {
-    message: "from must not be after to",
-  });
+  .refine(
+    (v) =>
+      v.from === undefined ||
+      v.to === undefined ||
+      isValidLseDateRange(v.from, v.to),
+    {
+      message: "from must not be after to",
+    }
+  );
 
 const LseReferenceOutputSchema = z
   .object({
@@ -617,7 +658,7 @@ export const LseBacktestInputSchema = z
     costBps: z.number().min(0).max(500).finite().default(5),
   })
   .strict()
-  .refine((v) => v.from <= v.to, {
+  .refine((v) => isValidLseDateRange(v.from, v.to), {
     message: "from must not be after to",
   });
 
