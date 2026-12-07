@@ -661,9 +661,16 @@ def retry(call):
             clock.sleep(5 * (attempt + 1))
 
 
-def fetch_chains(ticker, today: date) -> tuple[list[tuple[str, Any]], dict[str, str]]:
+def fetch_chains(
+    ticker,
+    today: date,
+    *,
+    allow_one_sided: bool = False,
+) -> tuple[list[tuple[str, Any]], dict[str, str]]:
     """Fetch target expiries individually so one failed/empty far expiry does not discard the rest.
-    Raises when no expiry is listed or every calibration monthly fails."""
+    Raises when no expiry is listed or every calibration monthly fails. When `allow_one_sided` is
+    True, an expiry with contracts on only one side (calls or puts, as on thin currency ETFs such
+    as FXB) is kept so its quotes and sibling expiries are still stored and measured cleanly."""
     def list_expiries() -> list[str]:
         expiries = target_expiries(ticker.options, today)
         if not expiries:
@@ -678,7 +685,11 @@ def fetch_chains(ticker, today: date) -> tuple[list[tuple[str, Any]], dict[str, 
     for expiry in expiries:
         def fetch_one(exp: str = expiry):
             chain = ticker.option_chain(exp)
-            if chain.calls is None or chain.puts is None or len(chain.calls) == 0 or len(chain.puts) == 0:
+            if chain.calls is None or chain.puts is None:
+                raise RuntimeError(f"Yahoo sent an empty chain for {exp}")
+            no_calls = len(chain.calls) == 0
+            no_puts = len(chain.puts) == 0
+            if (no_calls and no_puts) or (not allow_one_sided and (no_calls or no_puts)):
                 raise RuntimeError(f"Yahoo sent an empty chain for {exp}")
             return chain
 
@@ -850,7 +861,7 @@ def collect(
             chains, expiry_errors = (
                 (probe_chains, dict(probe_expiry_errors))
                 if symbol == PROBE
-                else fetch_chains(ticker, today)
+                else fetch_chains(ticker, today, allow_one_sided=min_measured_ratio < 1.0)
             )
             summary["storedExpiries"][symbol] = [expiry for expiry, _ in chains]
             for expiry, chain in chains:  # the raw quotes first: a later failure must not lose them

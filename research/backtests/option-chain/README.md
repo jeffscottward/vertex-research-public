@@ -52,9 +52,11 @@ Failures exit 1, so the systemd unit shows them:
 - Strict mode (`--min-measured-ratio 1.0`, the default used by Core 7): any fetch or ingest failure or any
   expiry without usable quotes writes the rest with `"complete": false` and exits 1.
 - Extended-universe mode (`--min-measured-ratio <ratio>`, e.g. `0.90` for `leaders`, `0.75` for
-  `forms-etfs`): thin-quote expiries stay in `errors` with `"complete": false`, and the run exits 0
-  only when zero hard errors occurred (no fetch, spot, expiry, or Postgres ingest errors) and at least
-  `<ratio>` of target symbols measured at least one DTE-range expiry.
+  `forms-etfs`): thin-quote expiries (including one-sided Yahoo chains with contracts on only calls
+  or only puts, while keeping two-sided empty chains and the SPY probe strict) stay in `errors` with
+  `"complete": false`, still store CSVs and Postgres quotes for all captured expiries, and exit 0
+  only when zero hard errors occurred (no fetch, spot, empty-chain, expiry, or Postgres ingest
+  errors) and at least `<ratio>` of target symbols measured at least one DTE-range expiry.
 
 ## Store (Postgres + local CSV mirror)
 
