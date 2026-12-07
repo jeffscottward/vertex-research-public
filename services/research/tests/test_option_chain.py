@@ -1292,3 +1292,114 @@ def test_min_measured_ratio_allows_thin_quotes_but_fails_hard_errors_and_low_cov
         min_measured_ratio=0.50,
     )
     assert rc_ingest == 1
+
+
+def test_collect_one_sided_thin_chain_in_extended_mode_vs_strict_and_probe(tmp_path: Path) -> None:
+    """Extended-universe mode keeps one-sided thin chains (e.g. FXB 0 calls, 3 puts) as soft quote gaps
+    so CSVs, other expiries, and Postgres ingest succeed, while strict mode, SPY probe, and two-sided
+    empty chains still fail closed."""
+    far_expiry = "2027-03-19"
+    full_chain = SimpleNamespace(calls=Frame(rows(True)), puts=Frame(rows(False)))
+
+    class OneSidedTicker(Ticker):
+        def __init__(self, symbol: str, one_sided_chain) -> None:
+            super().__init__(symbol, spot=SPOT, listed=(EXPIRY, far_expiry))
+            self._one_sided = one_sided_chain
+
+        def option_chain(self, expiry: str):
+            if expiry == EXPIRY:
+                return self._one_sided
+            return full_chain
+
+    ingested: list[tuple[str, str, int]] = []
+
+    class RecordingApi:
+        def chain(self, symbol: str, expiry: str) -> dict:
+            return {"rows": []}
+
+        def ingest_snapshot(self, payload: dict) -> dict:
+            ingested.append((payload["underlying"], payload["expiry"], len(payload["quotes"])))
+            return {"ok": True}
+
+    # 1. Extended mode (min_measured_ratio < 1.0): NO_CALLS and NO_PUTS on non-probe symbols stay soft quote gaps,
+    # preserve all expiries' CSVs + spot + Postgres ingest, and exit 0 when ratio >= floor.
+    d1 = tmp_path / "extended-one-sided"
+    rc = snapshot.collect(
+        lambda s: (
+            OneSidedTicker(s, NO_CALLS)
+            if s == "FXB"
+            else OneSidedTicker(s, NO_PUTS)
+            if s == "THINP"
+            else Ticker(s, spot=SPOT, listed=(EXPIRY,))
+        ),
+        NOW, d1, "fake",
+        log=lambda *_: None,
+        api_client=RecordingApi(),
+        use_ibkr=False,
+        symbols=("TLT", "IEF", "XLF", "XLK", "XLE", "XLI", "FXB", "THINP"),
+        min_measured_ratio=0.75,
+    )
+    assert rc == 0
+    s1 = summary_of(d1)
+    assert s1["complete"] is False
+    assert s1["errors"] == {
+        "FXB": "1 of 1 expiries without usable quotes",
+        "THINP": "1 of 1 expiries without usable quotes",
+    }
+    assert s1["spots"]["FXB"] == SPOT and s1["spots"]["THINP"] == SPOT
+    assert s1["storedExpiries"]["FXB"] == [EXPIRY, far_expiry]
+    assert s1["storedExpiries"]["THINP"] == [EXPIRY, far_expiry]
+    run_dir = d1 / "2026-11-12" / "203000Z"
+    assert (run_dir / f"FXB-{EXPIRY}-calls.csv").is_file()
+    assert (run_dir / f"FXB-{EXPIRY}-puts.csv").is_file()
+    assert (run_dir / f"FXB-{far_expiry}-calls.csv").is_file()
+    assert ("FXB", EXPIRY, len(NO_CALLS.puts)) in ingested
+    assert ("FXB", far_expiry, len(full_chain.calls) + len(full_chain.puts)) in ingested
+    assert ("THINP", EXPIRY, len(NO_PUTS.calls)) in ingested
+    # Round-trip remeasure handles header-only calls/puts CSVs cleanly.
+    assert snapshot.remeasure(run_dir, log=lambda *_: None) == 1
+    s1_re = summary_of(d1)
+    assert s1_re["storedExpiries"]["FXB"] == [EXPIRY, far_expiry]
+    assert s1_re["errors"]["FXB"] == "1 of 1 expiries without usable quotes"
+
+    # 2. Extended mode still treats truly empty (0 calls AND 0 puts) or None frames as hard errors -> exit 1.
+    for bad_chain, name in ((EMPTY, "both-empty"), (MISSING, "none-frames")):
+        d_bad = tmp_path / name
+        rc_bad = snapshot.collect(
+            lambda s, ch=bad_chain: (
+                Ticker(s, spot=SPOT, listed=(EXPIRY,), chain=ch)
+                if s == "FXB"
+                else Ticker(s, spot=SPOT, listed=(EXPIRY,))
+            ),
+            NOW, d_bad, "fake",
+            log=lambda *_: None,
+            symbols=("TLT", "IEF", "XLF", "FXB"),
+            min_measured_ratio=0.75,
+        )
+        assert rc_bad == 1
+        assert "empty chain" in summary_of(d_bad)["errors"]["FXB"]
+
+    # 3. Strict mode (min_measured_ratio == 1.0) still rejects one-sided chains as empty-chain errors.
+    d_strict = tmp_path / "strict-one-sided"
+    rc_strict = snapshot.collect(
+        lambda s: (
+            OneSidedTicker(s, NO_CALLS) if s == "FXB" else Ticker(s, spot=SPOT, listed=(EXPIRY,))
+        ),
+        NOW, d_strict, "fake",
+        log=lambda *_: None,
+        symbols=("TLT", "FXB"),
+        min_measured_ratio=1.0,
+    )
+    assert rc_strict == 1
+    assert "empty chain" in summary_of(d_strict)["errors"]["FXB"]
+
+    # 4. SPY probe always rejects one-sided chains even when min_measured_ratio < 1.0.
+    d_probe = tmp_path / "probe-one-sided"
+    with pytest.raises(RuntimeError, match="empty chain"):
+        snapshot.collect(
+            lambda s: Ticker(s, spot=SPOT, listed=(EXPIRY,), chain=NO_CALLS if s == "SPY" else None),
+            NOW, d_probe, "fake",
+            log=lambda *_: None,
+            symbols=("TLT", "IEF"),
+            min_measured_ratio=0.75,
+        )
