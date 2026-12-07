@@ -95,24 +95,36 @@ const LSE_TIMEZONE_PATTERN = /^[A-Za-z0-9_/+.-]{2,64}$/u;
 const marketSchema = z.string().regex(LSE_MARKET_PATTERN);
 const symbolSchema = z.string().regex(LSE_SYMBOL_PATTERN);
 const datasetSchema = z.string().regex(LSE_DATASET_PATTERN);
-const dateOrTimestampSchema = z.string().regex(LSE_DATE_PATTERN);
-const isoDaySchema = z.string().regex(LSE_ISO_DAY_PATTERN);
 const parseLseDateBoundMs = (value: string): number => {
-  if (LSE_ISO_DAY_PATTERN.test(value)) {
-    return Date.parse(`${value}T00:00:00Z`);
-  }
-  const iso = value.replace(" ", "T");
-  return Date.parse(iso.endsWith("Z") ? iso : `${iso}Z`);
+  const iso = LSE_ISO_DAY_PATTERN.test(value)
+    ? `${value}T00:00:00Z`
+    : (() => {
+        const normalized = value.replace(" ", "T");
+        return normalized.endsWith("Z") ? normalized : `${normalized}Z`;
+      })();
+  const ms = Date.parse(iso);
+  if (!Number.isFinite(ms)) return Number.NaN;
+  return new Date(ms).toISOString() === `${iso.slice(0, -1)}.000Z`
+    ? ms
+    : Number.NaN;
 };
 
-const isValidLseDateRange = (from: string, to: string): boolean => {
-  if (LSE_ISO_DAY_PATTERN.test(from) !== LSE_ISO_DAY_PATTERN.test(to)) {
-    return false;
-  }
-  const fromMs = parseLseDateBoundMs(from);
-  const toMs = parseLseDateBoundMs(to);
-  return Number.isFinite(fromMs) && Number.isFinite(toMs) && fromMs <= toMs;
-};
+const isValidLseDateRange = (from: string, to: string): boolean =>
+  LSE_ISO_DAY_PATTERN.test(from) === LSE_ISO_DAY_PATTERN.test(to) &&
+  parseLseDateBoundMs(from) <= parseLseDateBoundMs(to);
+
+const dateOrTimestampSchema = z
+  .string()
+  .regex(LSE_DATE_PATTERN)
+  .refine((value) => Number.isFinite(parseLseDateBoundMs(value)), {
+    message: "Invalid calendar date or timestamp",
+  });
+const isoDaySchema = z
+  .string()
+  .regex(LSE_ISO_DAY_PATTERN)
+  .refine((value) => Number.isFinite(parseLseDateBoundMs(value)), {
+    message: "Invalid calendar date",
+  });
 
 const timeframeSchema = z.enum(LSE_TIMEFRAMES);
 const candleTimeframeSchema = z.enum(LSE_CANDLE_TIMEFRAMES);

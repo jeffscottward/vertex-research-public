@@ -371,24 +371,38 @@ describe("lseData contract schemas", () => {
       }).success
     ).toBe(false);
 
-    // Invalid calendar dates must fail
+    // Invalid calendar dates and V8 rollover dates must fail (both paired and single-bound)
+    for (const bad of [
+      "2026-13-40",
+      "2026-02-29",
+      "2026-02-30",
+      "2026-04-31",
+      "2026-01-01T24:00:00Z",
+    ]) {
+      expect(
+        LsePreviewInputSchema.safeParse({
+          from: bad,
+          market: "us_stocks",
+          symbol: "AAPL",
+        }).success
+      ).toBe(false);
+    }
+    expect(
+      LseOptionsChainInputSchema.safeParse({
+        expiry: "2026-02-30",
+        symbol: "AAPL",
+      }).success
+    ).toBe(false);
+
+    // Real leap day 2024-02-29 must pass
     expect(
       LseCandlesInputSchema.safeParse({
-        from: "2026-13-40",
+        from: "2024-02-29",
         market: "us_stocks",
         symbol: "AAPL",
         timeframe: "1d",
-        to: "2026-13-41",
+        to: "2024-03-01",
       }).success
-    ).toBe(false);
-    expect(
-      LseCandlesInputSchema.safeParse({
-        from: "2026-01-01",
-        market: "us_stocks",
-        symbol: "AAPL",
-        timeframe: "1d",
-        to: "2026-13-40",
-      }).success
-    ).toBe(false);
+    ).toBe(true);
   });
 });
