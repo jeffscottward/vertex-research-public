@@ -591,6 +591,22 @@ export const createLseDataClient = (
         return { cached: false, data: jsonSettled.success as T, ok: true };
       }
 
+      const contentType = (headers.get("content-type") ?? "").toLowerCase();
+      if (
+        status !== 200 ||
+        contentType.includes("application/json") ||
+        contentType.includes("+json")
+      ) {
+        return {
+          code: "invalid-csv",
+          kind: "invalid_response",
+          message: `LSE Data 3.0 returned non-CSV response (HTTP ${status})`,
+          ok: false,
+          retryAfterSeconds: null,
+          status,
+        };
+      }
+
       gateState = transitionProviderGate(gateState, {
         nowMs: endMs,
         type: "SUCCEEDED",

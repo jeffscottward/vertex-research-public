@@ -327,4 +327,90 @@ describe("lseData contract schemas", () => {
       }).success
     ).toBe(true);
   });
+
+  it("normalizes UTC timestamps and rejects mixed date/timestamp ranges", () => {
+    // Space-separated UTC timestamp after ISO Z timestamp on same day must fail
+    expect(
+      LseCandlesInputSchema.safeParse({
+        from: "2026-01-01 12:00:00",
+        market: "us_stocks",
+        symbol: "AAPL",
+        timeframe: "1h",
+        to: "2026-01-01T00:00:00Z",
+      }).success
+    ).toBe(false);
+
+    // Space-separated UTC timestamp before ISO Z timestamp must pass
+    expect(
+      LseCandlesInputSchema.safeParse({
+        from: "2026-01-01 00:00:00",
+        market: "us_stocks",
+        symbol: "AAPL",
+        timeframe: "1h",
+        to: "2026-01-01T12:00:00Z",
+      }).success
+    ).toBe(true);
+
+    // Mixed date-only and timestamp precision must fail (matches LSE 400 date-mixed)
+    expect(
+      LseCandlesInputSchema.safeParse({
+        from: "2026-01-01",
+        market: "us_stocks",
+        symbol: "AAPL",
+        timeframe: "1h",
+        to: "2026-01-02T00:00:00Z",
+      }).success
+    ).toBe(false);
+    expect(
+      LseCandlesInputSchema.safeParse({
+        from: "2026-01-01T00:00:00Z",
+        market: "us_stocks",
+        symbol: "AAPL",
+        timeframe: "1h",
+        to: "2026-01-02",
+      }).success
+    ).toBe(false);
+
+    // Invalid calendar dates and V8 rollover dates must fail (both paired and single-bound)
+    for (const bad of [
+      "2026-13-40",
+      "2026-02-29",
+      "2026-02-30",
+      "2026-04-31",
+      "2026-01-01T24:00:00Z",
+    ]) {
+      expect(
+        LsePreviewInputSchema.safeParse({
+          from: bad,
+          market: "us_stocks",
+          symbol: "AAPL",
+        }).success
+      ).toBe(false);
+    }
+    const invalidExpiry = LseOptionsChainInputSchema.safeParse({
+      expiry: "2026-02-30",
+      underlying: "AAPL",
+    });
+    expect(invalidExpiry.success).toBe(false);
+    if (!invalidExpiry.success) {
+      expect(invalidExpiry.error.issues[0]?.path).toEqual(["expiry"]);
+    }
+    expect(
+      LseOptionsChainInputSchema.safeParse({
+        expiry: "2026-02-28",
+        underlying: "AAPL",
+      }).success
+    ).toBe(true);
+
+    // Real leap day 2024-02-29 must pass
+    expect(
+      LseCandlesInputSchema.safeParse({
+        from: "2024-02-29",
+        market: "us_stocks",
+        symbol: "AAPL",
+        timeframe: "1d",
+        to: "2024-03-01",
+      }).success
+    ).toBe(true);
+  });
 });

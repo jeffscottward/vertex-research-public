@@ -156,4 +156,30 @@ describe("lse-data-csv", () => {
       parseLseOhlcvCsv("date,open,high,low,close\n2026-10-01,1e500,12,9,11", 10)
     ).toThrow(/Non-finite OHLCV open/u);
   });
+
+  it("treats PostgreSQL COPY \\N sentinels as null in tabular CSV and zero volume in OHLCV", () => {
+    const tabular = parseLseTabularCsv(
+      "symbol,rsi,note\nAAPL,\\N,warmup\nMSFT,55.2,\\N\n",
+      10
+    );
+    expect(tabular.rows).toEqual([
+      { note: "warmup", rsi: null, symbol: "AAPL" },
+      { note: null, rsi: 55.2, symbol: "MSFT" },
+    ]);
+
+    const ohlcv = parseLseOhlcvCsv(
+      "time,open,high,low,close,volume\n2026-10-01 04:02:00,1.08,1.09,1.07,1.085,\\N\n",
+      10
+    );
+    expect(ohlcv.bars).toEqual([
+      {
+        close: 1.085,
+        high: 1.09,
+        low: 1.07,
+        open: 1.08,
+        timestampMs: Date.parse("2026-10-01T04:02:00Z"),
+        volume: 0,
+      },
+    ]);
+  });
 });
