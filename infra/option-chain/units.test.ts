@@ -255,7 +255,7 @@ describe("vertex-option-chain units", () => {
   it("extended services reuse the wrapper with universe presets, pacing, and timeouts", () => {
     const etfsService = read("vertex-option-chain-forms-etfs.service");
     expect(values(etfsService, "ExecStart")).toEqual([
-      "%h/.local/bin/vertex-option-chain-run --symbols forms-etfs --symbol-delay 0.5",
+      "%h/.local/bin/vertex-option-chain-run --symbols forms-etfs --symbol-delay 0.5 --min-measured-ratio 0.75",
     ]);
     expect(values(etfsService, "WorkingDirectory")).toEqual([]);
     expect(values(etfsService, "Type")).toEqual(["oneshot"]);
@@ -267,7 +267,7 @@ describe("vertex-option-chain units", () => {
 
     const leadersService = read("vertex-option-chain-leaders.service");
     expect(values(leadersService, "ExecStart")).toEqual([
-      "%h/.local/bin/vertex-option-chain-run --symbols leaders --yahoo-only --symbol-delay 0.5",
+      "%h/.local/bin/vertex-option-chain-run --symbols leaders --yahoo-only --symbol-delay 0.5 --min-measured-ratio 0.90",
     ]);
     expect(values(leadersService, "WorkingDirectory")).toEqual([]);
     expect(values(leadersService, "Type")).toEqual(["oneshot"]);
@@ -292,7 +292,15 @@ describe("vertex-option-chain units", () => {
 
     const etfs = spawnSync(
       "bash",
-      [WRAPPER, "--symbols", "forms-etfs", "--symbol-delay", "0.5"],
+      [
+        WRAPPER,
+        "--symbols",
+        "forms-etfs",
+        "--symbol-delay",
+        "0.5",
+        "--min-measured-ratio",
+        "0.75",
+      ],
       {
         encoding: "utf8",
         env: { HOME: root, OPTION_CHAIN_RUNNER_DIR: join(root, "runner") },
@@ -300,7 +308,7 @@ describe("vertex-option-chain units", () => {
     );
     expect(etfs.status).toBe(0);
     expect(etfs.stdout.trim()).toBe(
-      `args:${SNAPSHOT_ARGS} HOME/.local/share/vertex/option-chain --symbols forms-etfs --symbol-delay 0.5`
+      `args:${SNAPSHOT_ARGS} HOME/.local/share/vertex/option-chain --symbols forms-etfs --symbol-delay 0.5 --min-measured-ratio 0.75`
     );
 
     const leaders = spawnSync(
@@ -312,6 +320,8 @@ describe("vertex-option-chain units", () => {
         "--yahoo-only",
         "--symbol-delay",
         "0.5",
+        "--min-measured-ratio",
+        "0.90",
       ],
       {
         encoding: "utf8",
@@ -320,7 +330,7 @@ describe("vertex-option-chain units", () => {
     );
     expect(leaders.status).toBe(0);
     expect(leaders.stdout.trim()).toBe(
-      `args:${SNAPSHOT_ARGS} HOME/.local/share/vertex/option-chain --symbols leaders --yahoo-only --symbol-delay 0.5`
+      `args:${SNAPSHOT_ARGS} HOME/.local/share/vertex/option-chain --symbols leaders --yahoo-only --symbol-delay 0.5 --min-measured-ratio 0.90`
     );
   });
 });
