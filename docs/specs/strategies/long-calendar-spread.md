@@ -28,7 +28,7 @@ Basis codes: S = stated by the creator; I = implied; A = Vertex default, fixed b
 
 ## Payoff and Greeks
 
-Priced with the Vertex Black-Scholes-Merton pricer `packages/api/src/options-chain-greeks.ts` (`blackScholes`, European, continuous dividend yield). Net Greeks are long-leg minus short-leg. At the money the spread is long vega and long theta (it earns time decay) and short gamma: it makes money when the underlying stays near the strike and loses when the price moves far from the strike in either direction, or when far-leg implied volatility falls. The value at the near expiry is the far leg's model value (at the implied volatility then) minus the near leg's intrinsic value; the peak is at the strike. Code: `scripts/research/calendar-spread.ts` (`calendarGreeks`, `payoffAtNearExpiry`).
+Priced with the Vertex Black-Scholes-Merton pricer `packages/api/src/options/options-chain-greeks.ts` (`blackScholes`, European, continuous dividend yield). Net Greeks are long-leg minus short-leg. At the money the spread is long vega and long theta (it earns time decay) and short gamma: it makes money when the underlying stays near the strike and loses when the price moves far from the strike in either direction, or when far-leg implied volatility falls. The value at the near expiry is the far leg's model value (at the implied volatility then) minus the near leg's intrinsic value; the peak is at the strike. Code: `scripts/research/calendar-spread.ts` (`calendarGreeks`, `payoffAtNearExpiry`).
 
 ## Backtest design (fixed 2026-11-08, before the first run)
 

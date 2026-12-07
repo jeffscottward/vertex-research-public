@@ -15,7 +15,7 @@ The idea and the Yahoo fixtures come from `trader-alerts` in [day-trader-skill](
 | oRPC contract `priceAlerts.list`, `.create`, `.remove`, `.check`, `.tick` | `packages/api/src/contracts/price-alerts.ts` |
 | Pure logic: Yahoo chart parser, touch evaluator, run planner, notification text | `packages/api/src/price-alerts.ts` |
 | Procedures, quote fetch and ntfy delivery | `packages/api/src/server/price-alerts.ts` |
-| Table `price_alert_rules` and repository | `packages/db/src/schema/index.ts`, `packages/db/src/server/price-alerts.ts`, migration `0040_price_alert_rules`, rollback `packages/db/rollback/0040_price_alert_rules.down.sql` |
+| Table `price_alert_rules` and repository | `packages/db/src/schema/index.ts`, `packages/db/src/server/price-alerts/price-alerts.ts`, migration `0040_price_alert_rules`, rollback `packages/db/rollback/0040_price_alert_rules.down.sql` |
 | Portal page `/price-alerts` | `apps/web/src/app/(portal)/price-alerts/page.tsx`, `apps/web/src/components/portal/price-alerts-workspace.tsx` |
 | Scheduler client | `scripts/price-alerts/tick.ts`, `bun run vertex:alerts:tick` |
 | User systemd units (not enabled) | `infra/price-alerts/vertex-price-alerts.{service,timer}` |

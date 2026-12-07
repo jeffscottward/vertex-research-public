@@ -172,7 +172,7 @@ This is a separate change with no shared code, input or failure mode. It is in t
 |`services/research/tests/test_value_area.py`|Profile, POC, expansion and ties, both fallbacks|
 |`services/research/tests/test_boundaries.py` (`test_structure_value_area_is_volume_profile_and_range_percent`)|Value area on the boundary corpus|
 
-`apps/web/src/components/portal/flow-workspace.test.tsx` checks the flow page source line (`[data-flow-gex-source]`).
+`apps/web/src/components/portal/flow/flow-workspace.test.tsx` checks the flow page source line (`[data-flow-gex-source]`).
 
 ## Live check
 

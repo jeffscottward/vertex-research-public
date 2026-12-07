@@ -75,7 +75,7 @@ After this change and rollout:
 * **Data loss on permanent drop.** Mitigation: verified backup in two locations (see Precondition) plus 100% overlap (363/363 rows) in `openbb_sec_form4_filings`. Immediately before applying `0102`, re-verify the live row count (`363`) and ordered-row MD5 (`ba77f3777f0b530ca4e03b26d2eb57c1`); abort and take a fresh backup on any mismatch.
 * **Dependent database object blocking the drop.** Mitigation: live DB check on 2026-11-27 found 0 views and 0 incoming foreign keys. Before deploying, run a transactional dry run (`BEGIN; SET LOCAL lock_timeout = '2s'; DROP TABLE "openbb_sec_insider_trades"; ROLLBACK;`) to prove no catalog-tracked object blocks the drop. The migration uses `DROP TABLE` without `CASCADE`, so an unexpected dependent fails loudly rather than cascading.
 * **Hold state if migration `0102` fails after the app deploy.** Mitigation: if `0102` fails after the new build is live, the new build continues running cleanly because it never queries or writes `openbb_sec_insider_trades`, and future deploys still pass the migration guard (which does not check table absence). The operator reports the failure, resolves the blocking object and retries `0102`, or reverts the migration commit.
-* **Market-hours window.** Research portal restarts are restricted outside market hours to avoid interrupting operator research sessions during trading. `infra/quantvps/restart-when-idle.sh` enforces no restarts from 08:30 to 16:00 ET on regular US trading days. On the 2026-11-27 half day (US market 09:30–13:00 ET), no rig install, web restart, or database migration runs between 08:30 and 13:15 ET. Rollout runs after 13:15 ET on 2026-11-27 (or outside 08:30–16:00 ET on a later regular trading day).
+* **Market-hours window.** Research portal restarts are restricted outside market hours to avoid interrupting operator research sessions during trading. `infra/quant-vps/web/restart-when-idle.sh` enforces no restarts from 08:30 to 16:00 ET on regular US trading days. On the 2026-11-27 half day (US market 09:30–13:00 ET), no rig install, web restart, or database migration runs between 08:30 and 13:15 ET. Rollout runs after 13:15 ET on 2026-11-27 (or outside 08:30–16:00 ET on a later regular trading day).
 
 ## Acceptance criteria
 
@@ -115,7 +115,7 @@ Steps 1 through 4 land in **one atomic commit** because `packages/db` (`UPSERT_T
 | Modify | `packages/api/src/openbb-server.test.ts` | Assert `status.sources.length >= OPENBB_JOBS.length` (22) instead of 23 |
 | Modify | `packages/api/src/server/openbb.ts` | Rename `SEC_INSIDER_LIMIT` to `SEC_FORM4_LIMIT` |
 | Modify | `packages/api/openapi.json` | Regenerate via `bun run openapi:generate` |
-| Modify | `apps/web/src/components/portal/smart-money-workspace.test.tsx` | Remove the 5 `retired: false` fixture properties |
+| Modify | `apps/web/src/components/portal/smart-money/smart-money-workspace.test.tsx` | Remove the 5 `retired: false` fixture properties |
 | Modify | `packages/db/src/schema/openbb.ts` | Remove `openbbSecInsiderTrades` table export |
 | Modify | `packages/db/src/server/openbb.ts` | Remove `openbbSecInsiderTrades` import, `UPSERT_TABLES` entry, and `STAT_TABLES` entry |
 | Modify | `packages/db/src/server/openbb.test.ts` | Update expected 0064 active table count (15), `OPENBB_UPSERT_TABLES` count (20), and `tableStats` count (21) |
@@ -153,7 +153,7 @@ Steps 1 through 4 land in **one atomic commit** because `packages/db` (`UPSERT_T
 * Tests & fixtures:
   * Delete packages/api/src/fixtures/openbb/sec_insider_trades.json (deleted).
   * `packages/api/src/openbb-overdue.test.ts`: rename the healthy-path test at line 185 (drop "and keeps retired sec-insider non-overdue"), delete lines 220–224, remove `retired: false` at line 604, and add a contract test confirming the ingest payload schema rejects `table: "sec_insider_trades"`.
-  * `apps/web/src/components/portal/smart-money-workspace.test.tsx`: remove the 5 `retired: false` properties from fixture objects.
+  * `apps/web/src/components/portal/smart-money/smart-money-workspace.test.tsx`: remove the 5 `retired: false` properties from fixture objects.
 * Regenerate OpenAPI: run `bun run openapi:generate`.
 
 ### Step 3: Database, integration tests, and rig install test (`packages/db`, `tests/integration/database`, `infra/openbb/rig`)
@@ -258,7 +258,7 @@ All steps run **after 13:15 ET on 2026-11-27** (or outside 08:30–16:00 ET on a
    infra/openbb/rig/install.sh <merge sha>
    ```
 
-3. **QuantVPS web deploy:** claim `deploy:quantvps-web` (`fm claim vertex-sec-insider-retire-cleanup deploy:quantvps-web`), confirm exact-SHA CI green (`docs/deploy.md#release-checklist`), then run `infra/quantvps/README.md` "Deploy a new web build" steps 1–8 (`stage-build.sh`, `stage-runtime.sh`, `infra/quantvps/restart-when-idle.sh --deploy <merge sha>`, Caddy/CSP checks, prunes). No `--allow-unapplied-migrations` flag is needed because `scripts/migrations/check-applied.ts` clears expectations on `DROP TABLE` and does not check table absence.
+3. **QuantVPS web deploy:** claim `deploy:quantvps-web` (`fm claim vertex-sec-insider-retire-cleanup deploy:quantvps-web`), confirm exact-SHA CI green (`docs/deploy.md#release-checklist`), then run `infra/quant-vps/web/README.md` "Deploy a new web build" steps 1–8 (`stage-build.sh`, `stage-runtime.sh`, `infra/quant-vps/web/restart-when-idle.sh --deploy <merge sha>`, Caddy/CSP checks, prunes). No `--allow-unapplied-migrations` flag is needed because `scripts/migrations/check-applied.ts` clears expectations on `DROP TABLE` and does not check table absence.
 4. **Pre-drop live recheck & apply migration `0102`:**
    * Re-run the count + MD5 query from step 1; abort and take a fresh backup if it differs from `363|ba77f3777f0b530ca4e03b26d2eb57c1`.
    * Apply `0102_drop_openbb_sec_insider_trades.sql` in one transaction:
@@ -270,7 +270,7 @@ All steps run **after 13:15 ET on 2026-11-27** (or outside 08:30–16:00 ET on a
    * If this fails (unexpected dependent object), stop in the safe hold state (new build live, old table still present), report the error, and either remove the dependent and retry or revert the migration commit.
 5. **Live verification (criteria 4–7):**
    * Table absent: `ssh quantvps 'docker exec -i vertex-postgres psql -U postgres -d vertex_research_development -X -A -t -c "SELECT to_regclass('\''public.openbb_sec_insider_trades'\'');"'` returns empty/`NULL`.
-   * Guard dry run: `infra/quantvps/restart-when-idle.sh --deploy <merge sha> --dry-run` prints `migrations: all`.
+   * Guard dry run: `infra/quant-vps/web/restart-when-idle.sh --deploy <merge sha> --dry-run` prints `migrations: all`.
    * Live portal check (using `~/.config/vertex/agent-viewer.env` or authenticated API call): `openbb.status` returns 200 with no `sec-insider` in `sources` and no `openbb_sec_insider_trades` in `tables`; `openbb.sec` (`AAPL`) returns `insiderTrades` rows matching the pre-rollout snapshot.
    * Rig CLI rejection: `~/.local/share/vertex-openbb/venv/bin/vertex-openbb sec-insider --dry-run` exits non-zero rejecting `sec-insider`.
 
@@ -290,4 +290,4 @@ If a rollback to `<prev sha>` is needed after `0102` was applied, reverse the ro
    ssh quantvps 'docker exec -i vertex-postgres pg_restore -U postgres -d vertex_research_development --data-only --exit-on-error < /root/backups/openbb_sec_insider_trades-20261127/openbb_sec_insider_trades.dump'
    ```
 
-3. Redeploy `<prev sha>` using `infra/quantvps/restart-when-idle.sh --deploy <prev sha> --allow-older "rollback of 0102_drop_openbb_sec_insider_trades"` (migration guard passes without override because `openbb_sec_insider_trades` exists again). The previous rig install did not schedule `sec-insider`, so reinstalling the rig is not required unless manual CLI access is needed.
+3. Redeploy `<prev sha>` using `infra/quant-vps/web/restart-when-idle.sh --deploy <prev sha> --allow-older "rollback of 0102_drop_openbb_sec_insider_trades"` (migration guard passes without override because `openbb_sec_insider_trades` exists again). The previous rig install did not schedule `sec-insider`, so reinstalling the rig is not required unless manual CLI access is needed.

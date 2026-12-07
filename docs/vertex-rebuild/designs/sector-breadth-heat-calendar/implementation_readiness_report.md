@@ -155,7 +155,7 @@ The findings below are gaps or mismatches against the actual code.
 - **Reviewer Lens**: Implementation Readiness: Actionable Steps (operations)
 - **Affected Scope**: Item 13 (366–368); Budget and throttling (151).
 - **Discrepancy Description**:
-  - `infra/sector-rotation/quantvps/install.test.ts` asserts that no `Environment=` directive appears in the service, timer or drop-ins. The service reads `/etc/vertex-autopilot/autopilot.env`, which is shared with Autopilot, plus drop-ins `/etc/vertex-sector-rotation/alert.env` and `agent-key.env`.
+  - `infra/sector-rotation/quant-vps/install.test.ts` asserts that no `Environment=` directive appears in the service, timer or drop-ins. The service reads `/etc/vertex-autopilot/autopilot.env`, which is shared with Autopilot, plus drop-ins `/etc/vertex-sector-rotation/alert.env` and `agent-key.env`.
   - The plan does not name the file where an operator sets `VERTEX_SECTOR_BREADTH=off`.
   - Item 13's "(Modify if the unit text is asserted)" is conditional. The test does assert unit text, but only directives, so the comment-only edit needs no test change.
 - **Rationale & Recommendation**:

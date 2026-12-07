@@ -6,7 +6,7 @@ The UI lab is a component browser for layout review. Route `/lab` lists one entr
 
 - `/lab` returns 404 unless `VERTEX_UI_LAB=on` and `APP_ENV` is `development` or `test` (`isUiLabEnabled` in `packages/config/src/server.ts`; gate in `apps/web/src/lab/gate.ts`).
 - The env schema rejects `VERTEX_UI_LAB=on` when `APP_ENV=production` (Cloudflare Worker).
-- The QuantVPS production serve runs with `APP_ENV=development`, so `infra/quantvps/run-preview.mjs` refuses to start when `VERTEX_UI_LAB` is set to any value other than `off`.
+- The QuantVPS production serve runs with `APP_ENV=development`, so `infra/quant-vps/web/run-preview.mjs` refuses to start when `VERTEX_UI_LAB` is set to any value other than `off`.
 - The lab is outside the `(portal)` session gate. It never calls the oRPC API: every gateway is a fake. Write actions (create, update, submit, approve) fail with "UI lab: dummy data only".
 - Fixtures are deterministic and fictional: account "Demo Capital" (`DU0000000`), tickers from the Core 7 ETF twins plus AAPL, NVDA, MSFT, TSLA and AMZN, people and emails on `example.test`. Never put real account data in `apps/web/src/lab/fixtures/`.
 - The frame shows a "Demo data" badge.

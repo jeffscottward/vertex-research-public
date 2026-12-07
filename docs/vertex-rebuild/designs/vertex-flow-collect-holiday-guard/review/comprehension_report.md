@@ -67,7 +67,7 @@ The plan makes the flow collector follow the NYSE calendar. On an NYSE full holi
   - `fm claim … deploy:quantvps-web` and "`fm market` exits 0": what `fm` is, and what a 0 exit means (market closed? safe window?);
   - "the four CI verification lanes", and "lane" on line 107;
   - "the agent viewer session".
-- `infra/quantvps/README.md` is referenced only for `restart-when-idle.sh`.
+- `infra/quant-vps/web/README.md` is referenced only for `restart-when-idle.sh`.
 - **Fix:** Add one clause for each item, for example:
   - "`fm` is the job/market tool; `fm market` exits 0 when …";
   - name the four lanes;

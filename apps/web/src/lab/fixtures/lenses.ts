@@ -37,8 +37,8 @@ import {
   type VolatilitySeries,
 } from "@darkfactory/api";
 
-import type { SectorRotationUniversePreset } from "../../components/portal/sector-rotation-client.ts";
-import type { SmartMoneySettings } from "../../components/portal/smart-money-params.ts";
+import type { SectorRotationUniversePreset } from "../../components/portal/sector-rotation/sector-rotation-client.ts";
+import type { SmartMoneySettings } from "../../components/portal/smart-money/smart-money-params.ts";
 import {
   createSeededRandom,
   LAB_NOW,

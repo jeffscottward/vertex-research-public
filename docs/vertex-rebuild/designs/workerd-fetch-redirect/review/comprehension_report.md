@@ -64,5 +64,5 @@ No section was impossible to paraphrase, so there are no Blockers. Severity belo
 
 #### F11. Low: Rollback mechanism is vague (lines 80, 84)
 
-**Problem:** The document says "Deploy the previous build with `infra/quantvps/restart-when-idle.sh`", but a restart script does not obviously select a build. Step 11 says the deploy goes "through `infra/quantvps/README.md`", which is a document, not a tool. Rollback also brings back the silent failure of all five adapters, and this is not stated.
+**Problem:** The document says "Deploy the previous build with `infra/quant-vps/web/restart-when-idle.sh`", but a restart script does not obviously select a build. Step 11 says the deploy goes "through `infra/quant-vps/web/README.md`", which is a document, not a tool. Rollback also brings back the silent failure of all five adapters, and this is not stated.
 **Fix:** Name the exact deploy or rollback command, or how the script picks the build. Add: "Rollback restores the workerd fault; Nasdaq, PostHog, email and ntfy stop working again."

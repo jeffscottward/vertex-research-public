@@ -271,7 +271,7 @@ One pull request, one phase; the implementation is done and verified with the co
 | `packages/api/src/index.ts` | Modify: export the rule module. |
 | `apps/web/src/features/flow/wall-drift-view-model.ts` (+ test) | Create: page inputs → rule → badge text. |
 | `apps/web/src/components/portal/wall-drift-badge.tsx` (+ test) | Create: `WallDriftBadge`, `StockWallDrift`. |
-| `apps/web/src/components/portal/flow-workspace.tsx` (+ test) | Modify: badge above the control panel. |
+| `apps/web/src/components/portal/flow/flow-workspace.tsx` (+ test) | Modify: badge above the control panel. |
 | `apps/web/src/components/portal/options-analytics-panel.tsx` (+ test) | Modify: `wallDrift` prop, badge in every state. |
 | `apps/web/src/components/portal/options-analytics-client.ts` | Modify: optional `flowControl` on the gateway (covered by the panel test). |
 | `apps/web/src/features/stock-detail/stock-detail-workspace.tsx` | Modify: `operator` prop passed on. |

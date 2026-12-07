@@ -19,11 +19,11 @@ import {
   InstantBacktestInputError,
   type InstantRunResult,
 } from "./instant-backtest-engine.ts";
-import { at, mean, stdev } from "./quant-arrays.ts";
+import { at, mean, stdev } from "./quant-lab/quant-arrays.ts";
 import {
   multipleTesting,
   type TrialReturns,
-} from "./quant-multiple-testing.ts";
+} from "./quant-lab/quant-multiple-testing.ts";
 import type { StrategyDefinition } from "./strategy-dsl.ts";
 import {
   runStrategyDefinition,

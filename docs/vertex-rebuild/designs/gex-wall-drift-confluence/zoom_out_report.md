@@ -60,9 +60,9 @@ net drift window the codebase already has.
   (`window_short`, `window_gap`, `thin_window`, `zero_premium`).
 - **Rationale:** The reason given for declining a shared helper ("the slope is one call-minus-put number; the read
   needs each side") is about the output, not the window. The window itself already exists twice in the codebase:
-  `packages/api/src/server/flow-control.ts` (around lines 400-425) picks the baseline as the newest settled minute at
+  `packages/api/src/server/flow/flow-control.ts` (around lines 400-425) picks the baseline as the newest settled minute at
   or before `last - FLOW_NET_DRIFT_SLOPE_MINUTES` and holds the per-side cumulative sums (`sums.total.call`,
-  `sums.total.put`) before collapsing them into `slopeUsdPerMinute`; `packages/api/src/flow-control-rules.ts`
+  `sums.total.put`) before collapsing them into `slopeUsdPerMinute`; `packages/api/src/flow/flow-control-rules.ts`
   (`inWindow`, `totalsOf`, `windowTotals`) already computes the gross denominator, sum of |call| + |put| per minute,
   and already has `session_start`/`gap` no-data reasons and `minBuckets` 10. The new rule adds a third window
   definition with its own tolerance (3 minutes) and its own gap codes. The spec's "Rule provenance" even justifies

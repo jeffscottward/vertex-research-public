@@ -18,7 +18,7 @@ The design resolves most of its real contradictions well (breadth without a copy
 * **Affected lines:** 41, 58, 79-81 (pathway item 1), 136 (deploy order).
 * **False compromise:** "QQQ flips exist only in `flow_gex` ... keeps 14 days" (line 41) and "A historical gamma-flip data set or new flip collection" as a non-goal (line 58) lead to "after card vertex-gamma-flip-sources fills `openbb_option_iv_daily.gamma_flip` ... the real-flip rule is a forward test" (line 81). The design accepts that real flips cannot accumulate until that card ships. Meanwhile `flow_gex` keeps writing a QQQ flip every collector run and deletes it after 14 days; each session of delay destroys one session of the forward test's only real input.
 * **Evidence:**
-  * `packages/api/src/server/flow-collect.ts:159-169`: `FLOW_RETENTION_DAYS` is already a per-table map; `flow_gex: 14`, while `flow_minutes`, `flow_large_trades` and `flow_net_drift` were raised to 730 by single-key edits (flow-control-signals plan-pr1, flow-streaming-tape plan).
+  * `packages/api/src/server/flow/flow-collect.ts:159-169`: `FLOW_RETENTION_DAYS` is already a per-table map; `flow_gex: 14`, while `flow_minutes`, `flow_large_trades` and `flow_net_drift` were raised to 730 by single-key edits (flow-control-signals plan-pr1, flow-streaming-tape plan).
   * `packages/db/src/schema/flow.ts:243-262`: a `flow_gex` row is one timestamp, symbol, ticker and about ten numerics (flip, walls, totals), keyed by (symbol, at).
   * No document for card `vertex-gamma-flip-sources` exists in the repository; it is referenced only by this design. The forward-test start date therefore has no owner or schedule.
   * Brainstorm M14 / C5 already asked for a prospective flip record; the design kept it out of scope.

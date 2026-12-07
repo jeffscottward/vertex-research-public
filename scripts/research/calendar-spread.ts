@@ -13,8 +13,8 @@ import { join } from "node:path";
 import {
   blackScholes,
   type OptionRight,
-} from "../../packages/api/src/options-chain-greeks.ts";
-import { at } from "../../packages/api/src/quant-arrays.ts";
+} from "../../packages/api/src/options/options-chain-greeks.ts";
+import { at } from "../../packages/api/src/quant-lab/quant-arrays.ts";
 
 const DAY_MS = 86_400_000;
 const DAYS_PER_YEAR = 365;

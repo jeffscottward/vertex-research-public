@@ -26,7 +26,7 @@
 
 | Id | Finding | Reason |
 | --- | --- | --- |
-| C1 | Move `#omp-alerts` loopback fallback directly inside `vertex-web.service` to eliminate `openbb.recordPriceFreshnessChat` (`rev-inventive-catalyst` F3 preferred) | `packages/api` must stay Cloudflare Worker-portable without host-local loopback Discord bot URLs, and `infra/sector-rotation/quantvps/` already establishes the tick-side `alert.env` fallback convention. Adopted the minimal cleanup option (dropping redundant persisted text columns) instead |
+| C1 | Move `#omp-alerts` loopback fallback directly inside `vertex-web.service` to eliminate `openbb.recordPriceFreshnessChat` (`rev-inventive-catalyst` F3 preferred) | `packages/api` must stay Cloudflare Worker-portable without host-local loopback Discord bot URLs, and `infra/sector-rotation/quant-vps/` already establishes the tick-side `alert.env` fallback convention. Adopted the minimal cleanup option (dropping redundant persisted text columns) instead |
 
 ## DECLINE
 

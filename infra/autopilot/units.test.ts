@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 // The Autopilot scheduler timer must share the :00 minute boundary with vertex-flow.timer so the
 // two every-minute pollers never split a minute into <35 s halves and starve
-// infra/quantvps/restart-when-idle.sh (quiet window 30 s + poll interval 5 s).
+// infra/quant-vps/web/restart-when-idle.sh (quiet window 30 s + poll interval 5 s).
 const readRepo = (relativeFromHere: string): string =>
   readFileSync(
     fileURLToPath(new URL(relativeFromHere, import.meta.url)),
@@ -20,8 +20,8 @@ const directives = (text: string, key: string): string[] =>
 describe("vertex-autopilot units", () => {
   const timer = readRepo("./vertex-autopilot.timer");
   const service = readRepo("./vertex-autopilot.service");
-  const flowTimer = readRepo("../flow/quantvps/vertex-flow.timer");
-  const restartScript = readRepo("../quantvps/restart-when-idle.sh");
+  const flowTimer = readRepo("../flow/quant-vps/vertex-flow.timer");
+  const restartScript = readRepo("../quant-vps/web/restart-when-idle.sh");
 
   it("aligns to the :00 minute boundary without phase drift", () => {
     expect(directives(timer, "OnCalendar")).toEqual(["*-*-* *:*:00"]);

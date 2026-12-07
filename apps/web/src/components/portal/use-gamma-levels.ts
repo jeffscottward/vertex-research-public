@@ -27,7 +27,7 @@ import type { GammaLevelsOverlay } from "../../features/charts/types.ts";
 import {
   type FlowSnapshotGateway,
   isFlowInstrument,
-} from "./flow-events-client.ts";
+} from "./flow/flow-events-client.ts";
 import type { GammaLevelsLoadState } from "./gamma-levels-bar.tsx";
 import { describeMarketDataFailure } from "./market-data-client.ts";
 

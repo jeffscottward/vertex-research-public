@@ -64,7 +64,7 @@ This worker ran in an isolated cloud sandbox on Friday 2026-11-27 after 17:18 ET
 
 1. **Yahoo `openInterest < 1` is read as unreported (`null`).**
    - In `packages/api/src/server/options-chain-yahoo.ts`, change `openInterest` from `wholeCount` (accepts `0`) to `positiveCount` (`value !== undefined && value >= 1 ? Math.trunc(value) : null`), matching how `options-chain-yahoo.ts` already filters placeholder IV `< 0.001` and how `options-chain-quantdata.ts` drops print OI `< 1`. `volume` stays `wholeCount` (`0` is valid).
-   - In `packages/api/src/options-chain-merge.ts`, also apply `positiveOpenInterest` (`value !== null && value !== undefined && Number.isFinite(value) && value >= 1 && value <= Number.MAX_SAFE_INTEGER ? Math.trunc(value) : null`) before `pick(OPTIONS_CHAIN_PRIORITY.openInterest, ...)` as defense-in-depth so synthetic snapshots or direct merge callers cannot leak `0`, `NaN`, `Infinity`, or non-integers into `OptionContractSchema.openInterest`.
+   - In `packages/api/src/options/options-chain-merge.ts`, also apply `positiveOpenInterest` (`value !== null && value !== undefined && Number.isFinite(value) && value >= 1 && value <= Number.MAX_SAFE_INTEGER ? Math.trunc(value) : null`) before `pick(OPTIONS_CHAIN_PRIORITY.openInterest, ...)` as defense-in-depth so synthetic snapshots or direct merge callers cannot leak `0`, `NaN`, `Infinity`, or non-integers into `OptionContractSchema.openInterest`.
 2. **Add a narrow OI-only port and read-only Nasdaq adapter.**
    - Port in `packages/api/src/server/options-chain-source.ts`: `OptionsOpenInterestRow`, `OptionsOpenInterestSnapshot`, `OptionsOpenInterestSource.read(symbol, expiry)`.
    - Adapter in `packages/api/src/server/options-chain-nasdaq.ts`:
@@ -148,7 +148,7 @@ In scope:
 - `packages/api/src/server/options-chain-source.ts`
 - `packages/api/src/server/options-chain-yahoo.ts`
 - `packages/api/src/server/options-chain-nasdaq.ts` (new)
-- `packages/api/src/options-chain-merge.ts`
+- `packages/api/src/options/options-chain-merge.ts`
 - `packages/api/src/server/options-chain.ts`
 - Unit & contract tests in `packages/api` (100% coverage on every touched/new file) and updated 4-source fixtures in `apps/web` tests/fake-gateways
 - Documentation updates in `docs/data-sources-and-platform-roles.md` and `CHANGELOG.md`

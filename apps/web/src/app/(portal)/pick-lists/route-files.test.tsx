@@ -12,9 +12,12 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: vi.fn() }),
 }));
 
-vi.mock("../../../components/portal/pick-lists-workspace.tsx", () => ({
-  PickListsWorkspace: () => <div data-workspace="pick-lists" />,
-}));
+vi.mock(
+  "../../../components/portal/pick-lists/pick-lists-workspace.tsx",
+  () => ({
+    PickListsWorkspace: () => <div data-workspace="pick-lists" />,
+  })
+);
 
 const testGlobal: typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean } =
   globalThis;

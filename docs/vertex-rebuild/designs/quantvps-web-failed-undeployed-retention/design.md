@@ -14,9 +14,9 @@
 
 ## Overview
 
-[infra/quantvps/prune-web-backups.sh](../../../../infra/quantvps/prune-web-backups.sh) runs from the development host (`rig`) over SSH against `apps/web` on QuantVPS. It currently keeps the newest 10 complete `dist.bak-<TS>` / `.wrangler.bak-<TS>` rollback pairs and deletes at most 3 older pairs per `--apply` run. Failed rollback pairs (`dist.failed-*` / `.wrangler.failed-*`, created by [infra/quantvps/restart-when-idle.sh](../../../../infra/quantvps/restart-when-idle.sh)) and manually parked pairs (`dist.undeployed-*` / `.wrangler.undeployed-*`) are reported as "not managed" and accumulate indefinitely.
+[infra/quant-vps/web/prune-web-backups.sh](../../../../infra/quant-vps/web/prune-web-backups.sh) runs from the development host (`rig`) over SSH against `apps/web` on QuantVPS. It currently keeps the newest 10 complete `dist.bak-<TS>` / `.wrangler.bak-<TS>` rollback pairs and deletes at most 3 older pairs per `--apply` run. Failed rollback pairs (`dist.failed-*` / `.wrangler.failed-*`, created by [infra/quant-vps/web/restart-when-idle.sh](../../../../infra/quant-vps/web/restart-when-idle.sh)) and manually parked pairs (`dist.undeployed-*` / `.wrangler.undeployed-*`) are reported as "not managed" and accumulate indefinitely.
 
-This design extends `infra/quantvps/prune-web-backups.sh` to manage all three families from one central family table:
+This design extends `infra/quant-vps/web/prune-web-backups.sh` to manage all three families from one central family table:
 
 - `bak`: keep newest `10` complete pairs; stage deletes as `dist.prune-<TS>` and `.wrangler.prune-<TS>` (unchanged from baseline).
 - `failed`: keep newest `2` complete pairs; stage deletes as `dist.prune-failed-<TS>` and `.wrangler.prune-failed-<TS>`.
@@ -26,34 +26,34 @@ All three families share one global `LIMIT=3` pairs-per-run cap to stay within Q
 
 ## The Problem
 
-Each failed deploy rollback in `infra/quantvps/restart-when-idle.sh` moves the live `dist` and `.wrangler` directories to `dist.failed-<now>` and `.wrangler.failed-<now>` (~130 MiB per pair) and does not remove older ones. Operators or manual build staging can also leave `dist.undeployed-<TS>` and `.wrangler.undeployed-<TS>` pairs (~121 MiB per pair).
+Each failed deploy rollback in `infra/quant-vps/web/restart-when-idle.sh` moves the live `dist` and `.wrangler` directories to `dist.failed-<now>` and `.wrangler.failed-<now>` (~130 MiB per pair) and does not remove older ones. Operators or manual build staging can also leave `dist.undeployed-<TS>` and `.wrangler.undeployed-<TS>` pairs (~121 MiB per pair).
 
 | Family | Written by | Rule at baseline `77cce8c1` | Measured on QuantVPS (2026-11-27) |
 | --- | --- | --- | --- |
-| `dist.bak-<TS>` + `.wrangler.bak-<TS>` | `infra/quantvps/restart-when-idle.sh` build swap | Keep newest 10 pairs, delete up to 3 per run | 10 pairs (~1.3 GiB) |
-| `dist.failed-<TS>` + `.wrangler.failed-<TS>` | `infra/quantvps/restart-when-idle.sh` rollback | Reported as "not managed"; never deleted | 0 pairs |
+| `dist.bak-<TS>` + `.wrangler.bak-<TS>` | `infra/quant-vps/web/restart-when-idle.sh` build swap | Keep newest 10 pairs, delete up to 3 per run | 10 pairs (~1.3 GiB) |
+| `dist.failed-<TS>` + `.wrangler.failed-<TS>` | `infra/quant-vps/web/restart-when-idle.sh` rollback | Reported as "not managed"; never deleted | 0 pairs |
 | `dist.undeployed-<TS>` + `.wrangler.undeployed-<TS>` | Operator or manual staging | Reported as "not managed"; never deleted | 1 pair (`20261112T231128Z`, 121 MiB) |
 
-On 2026-11-27, QuantVPS root disk usage is 70% (54 GiB / 78 GiB), and 0 pairs exceed `keep=2`. Without an automatic retention ceiling, repeated rollbacks or manual staging accumulate ~130 MiB per pair on the same disk that serves Postgres, trading units, and [infra/quantvps/stage-runtime.sh](../../../../infra/quantvps/stage-runtime.sh)'s 5 GiB free-space gate. Steady-state footprint with full keep slots (`10 bak + 2 failed + 2 unpinned undeployed`) is 14 pairs (~1.8 GiB) plus any pinned `undeployed` pairs.
+On 2026-11-27, QuantVPS root disk usage is 70% (54 GiB / 78 GiB), and 0 pairs exceed `keep=2`. Without an automatic retention ceiling, repeated rollbacks or manual staging accumulate ~130 MiB per pair on the same disk that serves Postgres, trading units, and [infra/quant-vps/web/stage-runtime.sh](../../../../infra/quant-vps/web/stage-runtime.sh)'s 5 GiB free-space gate. Steady-state footprint with full keep slots (`10 bak + 2 failed + 2 unpinned undeployed`) is 14 pairs (~1.8 GiB) plus any pinned `undeployed` pairs.
 
 ## Goals
 
-1. Keep the newest 2 complete `failed` pairs and the newest 2 unpinned complete `undeployed` pairs in `apps/web` on QuantVPS, and delete older unpinned complete pairs automatically during `infra/quantvps/prune-web-backups.sh --apply`.
+1. Keep the newest 2 complete `failed` pairs and the newest 2 unpinned complete `undeployed` pairs in `apps/web` on QuantVPS, and delete older unpinned complete pairs automatically during `infra/quant-vps/web/prune-web-backups.sh --apply`.
 2. Protect any pinned `undeployed` pair (`dist.undeployed-<TS>/PINNED` exists) from deletion in every run and report every pinned pair with its size in MiB.
 3. Preserve the `bak` retention rule (`keep=10`, `dist.prune-<TS>` / `.wrangler.prune-<TS>`, rollback isolation), verified by existing baseline tests plus a differential `bak` parity test.
 4. Isolate staging namespaces across families so an interrupted rename or identical timestamp in `failed` or `undeployed` cannot collide with `bak`.
 5. Keep the global per-run cap at `LIMIT=3` pairs total across all families (both staged and deleted).
 6. Make plan output, `summary`, and `vertex-web-prune.log` unambiguous across all three families, including exact MiB sizes on pinned pairs.
-7. Update [infra/quantvps/README.md](../../../../infra/quantvps/README.md), [infra/quantvps/stage-runtime.sh](../../../../infra/quantvps/stage-runtime.sh), and the baseline design document where they previously stated that `dist.failed-*` and `dist.undeployed-*` are never deleted.
-8. Verify the updated script live on QuantVPS outside US market hours (per [infra/quantvps/README.md](../../../../infra/quantvps/README.md)) without restarting any service.
+7. Update [infra/quant-vps/web/README.md](../../../../infra/quant-vps/web/README.md), [infra/quant-vps/web/stage-runtime.sh](../../../../infra/quant-vps/web/stage-runtime.sh), and the baseline design document where they previously stated that `dist.failed-*` and `dist.undeployed-*` are never deleted.
+8. Verify the updated script live on QuantVPS outside US market hours (per [infra/quant-vps/web/README.md](../../../../infra/quant-vps/web/README.md)) without restarting any service.
 
 ## Non-Goals
 
-- **Prune immediately after a rollback:** Out of scope and tracked in follow-up work (`quantvps-web-prune-after-rollback`). Deploy step 8 in [infra/quantvps/README.md](../../../../infra/quantvps/README.md) runs only after a healthy restart (exit 0). Growth bound accepted here: a streak of `K` consecutive failed deploy/rollback attempts adds ~260 MiB per attempt (`1 bak` pair + `1 failed` pair, ~130 MiB each) until the next healthy deploy clears the backlog over subsequent runs.
-- **Runtime tree failed folders:** No management of `.runtime-failed-*` directories in the checkout root (different directory, hardlink accounting, and `COMPLETE`/`UNDONE` swap-repair invariants; remains out of scope for `infra/quantvps/prune-web-backups.sh`).
+- **Prune immediately after a rollback:** Out of scope and tracked in follow-up work (`quantvps-web-prune-after-rollback`). Deploy step 8 in [infra/quant-vps/web/README.md](../../../../infra/quant-vps/web/README.md) runs only after a healthy restart (exit 0). Growth bound accepted here: a streak of `K` consecutive failed deploy/rollback attempts adds ~260 MiB per attempt (`1 bak` pair + `1 failed` pair, ~130 MiB each) until the next healthy deploy clears the backlog over subsequent runs.
+- **Runtime tree failed folders:** No management of `.runtime-failed-*` directories in the checkout root (different directory, hardlink accounting, and `COMPLETE`/`UNDONE` swap-repair invariants; remains out of scope for `infra/quant-vps/web/prune-web-backups.sh`).
 - **Lone half-pairs:** No automatic deletion of half-pairs (`dist.<fam>-<TS>` without `.wrangler.<fam>-<TS>` or vice versa); half-pairs remain `skip` so operators can inspect them.
-- **Restart, unit, or trading changes:** No changes to `infra/quantvps/restart-when-idle.sh` (its rollback notice "The failed build is kept as `dist.failed-$NOW`" remains accurate because `keep=2` keeps the newest 2 failed builds), systemd units, service restarts, cron timers, or trading/order/risk controls.
-- **Trading-hours guard in `prune-web-backups.sh`:** No new time guard inside this script (deploy step 8 runs after `infra/quantvps/restart-when-idle.sh --deploy`; see Risks and Mitigations for the `--allow-market-hours` hotfix caveat).
+- **Restart, unit, or trading changes:** No changes to `infra/quant-vps/web/restart-when-idle.sh` (its rollback notice "The failed build is kept as `dist.failed-$NOW`" remains accurate because `keep=2` keeps the newest 2 failed builds), systemd units, service restarts, cron timers, or trading/order/risk controls.
+- **Trading-hours guard in `prune-web-backups.sh`:** No new time guard inside this script (deploy step 8 runs after `infra/quant-vps/web/restart-when-idle.sh --deploy`; see Risks and Mitigations for the `--allow-market-hours` hotfix caveat).
 - **Second lock file:** No `vertex-web-prune.lock`; the script continues using the single existing `vertex-web-restart.lock`.
 - **Hard-linked build staging (`rsync --link-dest`):** Out of scope for this change.
 
@@ -71,17 +71,17 @@ On 2026-11-27, QuantVPS root disk usage is 70% (54 GiB / 78 GiB), and 0 pairs ex
 
 ## Open Questions
 
-- **Pinned pair slot accounting (draft proposal):** This specification protects pinned `undeployed` pairs **outside** the `keep=2` unpinned slots, so pinning 2 manual builds does not immediately delete a newly parked unpinned build. Unbounded growth is surfaced via `pinned` and `pinned_mib` in `summary` plus a `> 500 MiB` escalation threshold in `infra/quantvps/README.md`. If pinned pairs should instead count against the 2 keep slots, changing that rule requires computing effective keep slots `max(0, 2 - pinned_count)` in the planner, updating the planner invariant and `undeployed_over` / `over` semantics, and updating pinned-pair unit tests (no CLI flag or `summary` key-name changes).
+- **Pinned pair slot accounting (draft proposal):** This specification protects pinned `undeployed` pairs **outside** the `keep=2` unpinned slots, so pinning 2 manual builds does not immediately delete a newly parked unpinned build. Unbounded growth is surfaced via `pinned` and `pinned_mib` in `summary` plus a `> 500 MiB` escalation threshold in `infra/quant-vps/web/README.md`. If pinned pairs should instead count against the 2 keep slots, changing that rule requires computing effective keep slots `max(0, 2 - pinned_count)` in the planner, updating the planner invariant and `undeployed_over` / `over` semantics, and updating pinned-pair unit tests (no CLI flag or `summary` key-name changes).
 
 ## Critical User Journeys (CUJs)
 
 ### CUJ 1: Preview with all three families and a pinned undeployed pair
 
-An operator or deploy agent runs `infra/quantvps/prune-web-backups.sh` (no flags or `--dry-run`). The script prints the header showing all three keep counts (`keep=10 keep_failed=2 keep_undeployed=2 limit=3`). It lists every `bak`, `failed`, and `undeployed` pair as `keep`, `pinned`, or `delete` with its commit SHA and MiB size, prints no `not managed:` line, and prints the `summary` line including `pinned` and `pinned_mib`. It exits `0` without taking the lock or changing anything on QuantVPS.
+An operator or deploy agent runs `infra/quant-vps/web/prune-web-backups.sh` (no flags or `--dry-run`). The script prints the header showing all three keep counts (`keep=10 keep_failed=2 keep_undeployed=2 limit=3`). It lists every `bak`, `failed`, and `undeployed` pair as `keep`, `pinned`, or `delete` with its commit SHA and MiB size, prints no `not managed:` line, and prints the `summary` line including `pinned` and `pinned_mib`. It exits `0` without taking the lock or changing anything on QuantVPS.
 
 ### CUJ 2: Routine deploy after rollbacks
 
-A deploy succeeds after 3 earlier rollbacks left 3 `dist.failed-*` pairs and 11 `bak` pairs. Deploy step 8 runs `infra/quantvps/prune-web-backups.sh --apply`. Under the rig restart lock, the script renames the oldest 1 `bak` pair to `*.prune-<TS>` and the oldest 1 `failed` pair to `*.prune-failed-<TS>` (2 pairs total, under `LIMIT=3`) and appends both entries with their families to `vertex-web-prune.log`. After releasing the lock, it deletes both staged pairs, re-lists, prints `over_after=0` and `PRUNED: 2 pairs`, and exits `0`. The newest 10 `bak` pairs and newest 2 `failed` pairs stay untouched.
+A deploy succeeds after 3 earlier rollbacks left 3 `dist.failed-*` pairs and 11 `bak` pairs. Deploy step 8 runs `infra/quant-vps/web/prune-web-backups.sh --apply`. Under the rig restart lock, the script renames the oldest 1 `bak` pair to `*.prune-<TS>` and the oldest 1 `failed` pair to `*.prune-failed-<TS>` (2 pairs total, under `LIMIT=3`) and appends both entries with their families to `vertex-web-prune.log`. After releasing the lock, it deletes both staged pairs, re-lists, prints `over_after=0` and `PRUNED: 2 pairs`, and exits `0`. The newest 10 `bak` pairs and newest 2 `failed` pairs stay untouched.
 
 ### CUJ 3: Pinned undeployed build survives unattended deploys
 
@@ -103,13 +103,13 @@ An operator leaves an unpinned `dist.undeployed-*` directory containing a read-o
 
 ### Components and System Anchors
 
-Only [infra/quantvps/prune-web-backups.sh](../../../../infra/quantvps/prune-web-backups.sh) changes operationally, alongside a one-line disk-space hint update in [infra/quantvps/stage-runtime.sh](../../../../infra/quantvps/stage-runtime.sh) and documentation updates in [infra/quantvps/README.md](../../../../infra/quantvps/README.md). No new scripts, systemd units, timers, or host packages are added.
+Only [infra/quant-vps/web/prune-web-backups.sh](../../../../infra/quant-vps/web/prune-web-backups.sh) changes operationally, alongside a one-line disk-space hint update in [infra/quant-vps/web/stage-runtime.sh](../../../../infra/quant-vps/web/stage-runtime.sh) and documentation updates in [infra/quant-vps/web/README.md](../../../../infra/quant-vps/web/README.md). No new scripts, systemd units, timers, or host packages are added.
 
 The five-stage pipeline illustrated in `flow.svg` is unchanged from the [baseline retention design](../quantvps-web-backup-retention/design.md):
 
 1. **List** (SSH to QuantVPS, no lock): inspect `apps/web` entries, read pair sizes and commit SHAs, and emit the listing wire protocol.
 2. **Plan** (local on `rig`): evaluate retention rules per family and compute keep, pinned, delete, blocked, finish, leftover, and skip decisions.
-3. **Rename** (SSH to QuantVPS, holding `${XDG_STATE_HOME:-$HOME/.local/state}/vertex-web-restart.lock` on `rig`, shared with `infra/quantvps/restart-when-idle.sh`): re-list and re-plan on the host, verify kept/pinned pairs exist on disk, rename selected pairs into their family-specific staging names, and append records to `${XDG_STATE_HOME:-$HOME/.local/state}/vertex-web-prune.log` on QuantVPS.
+3. **Rename** (SSH to QuantVPS, holding `${XDG_STATE_HOME:-$HOME/.local/state}/vertex-web-restart.lock` on `rig`, shared with `infra/quant-vps/web/restart-when-idle.sh`): re-list and re-plan on the host, verify kept/pinned pairs exist on disk, rename selected pairs into their family-specific staging names, and append records to `${XDG_STATE_HOME:-$HOME/.local/state}/vertex-web-prune.log` on QuantVPS.
 4. **Delete** (SSH to QuantVPS, lock released): remove staged directories up to `LIMIT=3` pairs total in family priority order (`bak`, `failed`, `undeployed`).
 5. **List again** (SSH to QuantVPS, no lock): re-read host state and print the `summary` and final status line.
 
@@ -228,17 +228,17 @@ summary mode=apply pairs_before=<N0> renamed=<R> deleted=<DEL> pairs_after=<N1> 
 ```
 
 - **Partial failure line:** when both `rename_ok=0` and `delete_ok=0`, print `PARTIAL: both rename and delete steps failed; ...` (exit `13`) so a delete failure is never masked by a rename failure.
-- **Escalation (`infra/quantvps/README.md`):** open or update a tracking item when exit code `3`, `11`, or `13` repeats across two deploys, or `bak_over_after > 10`, or `failed_over_after > 2`, or `undeployed_over_after > 2`, or `pinned_mib > 500`.
+- **Escalation (`infra/quant-vps/web/README.md`):** open or update a tracking item when exit code `3`, `11`, or `13` repeats across two deploys, or `bak_over_after > 10`, or `failed_over_after > 2`, or `undeployed_over_after > 2`, or `pinned_mib > 500`.
 
 ### Rollout
 
 1. Land changes in one PR on `vertex-research-public` after unit/sandbox tests, lint/docs checks, diff review, and green CI.
 2. Run deploy step 8 from a checkout at or after this merge (an older pre-merge checkout leaves `failed`/`undeployed` unmanaged and skips any `*.prune-failed-*` / `*.prune-undeployed-*` staging leftovers).
-3. Perform first live verification on QuantVPS outside US market hours (`08:30–16:00 ET` on regular NYSE days, `08:30–13:00 ET` on NYSE early-close days, and outside `02:15–03:30 UTC` per [infra/quantvps/README.md](../../../../infra/quantvps/README.md)):
+3. Perform first live verification on QuantVPS outside US market hours (`08:30–16:00 ET` on regular NYSE days, `08:30–13:00 ET` on NYSE early-close days, and outside `02:15–03:30 UTC` per [infra/quant-vps/web/README.md](../../../../infra/quant-vps/web/README.md)):
    - Hold the deploy coordination claim (`deploy:quantvps-web`) across merge and first verification so no concurrent deploy deletes folders before inspection.
-   - Run preview (`infra/quantvps/prune-web-backups.sh`).
+   - Run preview (`infra/quant-vps/web/prune-web-backups.sh`).
    - If preview shows any `failed` or `undeployed` pair marked `delete`, archive those pairs to an off-host path on `rig` (e.g., `/tmp/quantvps-web-prune-backup-<TS>.tar.gz`, keeping QuantVPS's 70%-used root disk free) before deleting.
-   - Run `infra/quantvps/prune-web-backups.sh --apply` (repeating if `over_after > 0` until `over_after=0 leftover_folders=0`).
+   - Run `infra/quant-vps/web/prune-web-backups.sh --apply` (repeating if `over_after > 0` until `over_after=0 leftover_folders=0`).
    - Verify exit `0`, at most 2 `dist.failed-*` and 2 unpinned `dist.undeployed-*` pairs on disk, live `dist`/`.wrangler` unchanged, and `vertex-web.service` not restarted.
 
 ## Risks and Mitigations
@@ -248,12 +248,12 @@ summary mode=apply pairs_before=<N0> renamed=<R> deleted=<DEL> pairs_after=<N1> 
 | Cross-family staging collision or wrong-family `finish` deletion | Disjoint staging prefixes (`prune-`, `prune-failed-`, `prune-undeployed-`), `(<fam>, <TS>)` planner keys, and per-family `DELETE` partner guards. To be verified by same-timestamp cross-family collision tests. |
 | Prefix shadowing (`dist.prune-*` matching `dist.prune-failed-*`) | Test longer staging prefixes first with exact prefix matching; strip explicit prefixes in `DELETE`. To be verified by unit tests for malformed `dist.prune-failed-bad` and mixed staging leftovers. |
 | Deleting a parked `undeployed` build an operator wanted to keep | Operator places `PINNED` inside `dist.undeployed-<TS>/`. `NAMES` encodes `p` (pinned) and `u` (unreadable, fail-closed `skip`), and `RENAME` re-checks readability and absence of `PINNED` right before `mv -T`, skipping cleanly on concurrent pin. |
-| Promoting `dist.undeployed-<TS>` into live `dist` with `PINNED` still present | Document in [infra/quantvps/README.md](../../../../infra/quantvps/README.md) that operators must remove `PINNED` before promoting `dist.undeployed-<TS>` to live `dist`. |
-| Unbounded disk growth from forgotten pinned builds | Every preview and apply prints each pinned pair with its MiB size and emits `pinned` and `pinned_mib` in `summary`; `infra/quantvps/README.md` escalates when `pinned_mib > 500`. |
+| Promoting `dist.undeployed-<TS>` into live `dist` with `PINNED` still present | Document in [infra/quant-vps/web/README.md](../../../../infra/quant-vps/web/README.md) that operators must remove `PINNED` before promoting `dist.undeployed-<TS>` to live `dist`. |
+| Unbounded disk growth from forgotten pinned builds | Every preview and apply prints each pinned pair with its MiB size and emits `pinned` and `pinned_mib` in `summary`; `infra/quant-vps/web/README.md` escalates when `pinned_mib > 500`. |
 | Unwritable `undeployed` directory starving `bak` pruning | `RENAME` verifies source tree writability for non-`bak` pairs before moving them into staging; any stuck already-staged leftover triggers exit `13` on every deploy under global `LIMIT=3` so two-deploy escalation fires reliably. To be verified by an unwritable-directory sandbox test. |
 | Rollback streak growth without immediate prune | Accepted out-of-scope bound (~260 MiB per failed deploy/rollback attempt until next healthy deploy); tracked in follow-up `quantvps-web-prune-after-rollback`. |
 | Trading-host ext4 online-discard I/O bursts | Single global `LIMIT=3` pairs-per-run cap (~380 MiB, ~8,700 files), matching baseline. |
-| Manual `--apply` or `--allow-market-hours` hotfix during US trading hours | Unchanged from baseline: regular deploys gate on `restart-when-idle.sh --deploy`, and `infra/quantvps/README.md` instructs operators and deploy agents to skip `prune-web-backups.sh --apply` during `--allow-market-hours` hotfixes and manual market-hours windows. |
+| Manual `--apply` or `--allow-market-hours` hotfix during US trading hours | Unchanged from baseline: regular deploys gate on `restart-when-idle.sh --deploy`, and `infra/quant-vps/web/README.md` instructs operators and deploy agents to skip `prune-web-backups.sh --apply` during `--allow-market-hours` hotfixes and manual market-hours windows. |
 | Lone `dist.failed-*` half-pair (up to ~130 MiB) after an interrupted rollback | Half-pairs remain skipped (never silently deleted) and are listed on every run via `skip <name> (<reason>)` for operator inspection. |
 | Mid-migration revert to baseline `77cce8c1` | Baseline treats leftover `*.prune-failed-*` / `*.prune-undeployed-*` as `skip (name form)` and leaves them untouched; Rollback below documents manual cleanup. |
 
@@ -283,7 +283,7 @@ summary mode=apply pairs_before=<N0> renamed=<R> deleted=<DEL> pairs_after=<N1> 
 
 ### Phase 1: Script and Automated Tests
 
-#### 1. `infra/quantvps/prune-web-backups.sh` (Modify)
+#### 1. `infra/quant-vps/web/prune-web-backups.sh` (Modify)
 
 - **Constants and header:** add `KEEP_FAILED=2`, `KEEP_UNDEPLOYED=2`, and `FAMILIES="bak:$KEEP:prune failed:$KEEP_FAILED:prune-failed undeployed:$KEEP_UNDEPLOYED:prune-undeployed"`. Update top comments and text-format docs.
 - **Local `plan()` wrapper (baseline line 165):** pass `-v keep="$KEEP" -v keep_failed="$KEEP_FAILED" -v keep_undeployed="$KEEP_UNDEPLOYED" -v limit="$LIMIT" -v mode="$MODE"` into `PLAN_AWK`.
@@ -317,7 +317,7 @@ summary mode=apply pairs_before=<N0> renamed=<R> deleted=<DEL> pairs_after=<N1> 
   - Share one `print_summary` helper across preview (line 327), no-op `--apply` (line 344), and post-delete `--apply` (line 413).
   - Update `PARTIAL:` message to report `both rename and delete steps` when `rename_ok=0 && delete_ok=0`.
 
-#### 2. `infra/quantvps/prune-web-backups.test.ts` (Modify)
+#### 2. `infra/quant-vps/web/prune-web-backups.test.ts` (Modify)
 
 - **Update 5 affected baseline tests** (keep all other baseline `bak` assertions intact):
   - Line 260 (`reports failed and undeployed folders as unmanaged...`): update to assert managed `keep` behavior for `failed` and `undeployed` pairs.
@@ -342,15 +342,15 @@ summary mode=apply pairs_before=<N0> renamed=<R> deleted=<DEL> pairs_after=<N1> 
   - No-op `--apply` emits the full updated `summary mode=apply` format.
   - Rollback contract test verifies `restart-when-idle.sh`'s `dist.failed-<NOW>` + `.wrangler.failed-<NOW>` naming is managed by `prune-web-backups.sh`.
 
-**Phase 1 checkpoint:** `pnpm exec vitest run --config vitest.config.ts --project unit infra/quantvps/prune-web-backups.test.ts` and `bunx --bun --no-install biome check infra/quantvps/prune-web-backups.test.ts` pass with 0 failures.
+**Phase 1 checkpoint:** `pnpm exec vitest run --config vitest.config.ts --project unit infra/quant-vps/web/prune-web-backups.test.ts` and `bunx --bun --no-install biome check infra/quant-vps/web/prune-web-backups.test.ts` pass with 0 failures.
 
 ### Phase 2: Disk-Space Hint and Documentation
 
-#### 3. `infra/quantvps/stage-runtime.sh` (Modify)
+#### 3. `infra/quant-vps/web/stage-runtime.sh` (Modify)
 
-- On line 132, replace `old dist.bak-* build backups` with `old dist.bak-*, dist.failed-*, and dist.undeployed-* build backups` (leaves `infra/quantvps/stage-runtime.test.ts` passing unchanged).
+- On line 132, replace `old dist.bak-* build backups` with `old dist.bak-*, dist.failed-*, and dist.undeployed-* build backups` (leaves `infra/quant-vps/web/stage-runtime.test.ts` passing unchanged).
 
-#### 4. `infra/quantvps/README.md` (Modify)
+#### 4. `infra/quant-vps/web/README.md` (Modify)
 
 - **Script summary (line 14):** update description to include `failed` (`keep=2`) and `undeployed` (`keep=2` unpinned + `PINNED`).
 - **Rollback notes (lines 34 and 105):** update wording to state that `prune-web-backups.sh` keeps the newest 2 `dist.failed-*` pairs (leave runtime-tree line 131 and lines 188+ untouched).
@@ -365,7 +365,7 @@ summary mode=apply pairs_before=<N0> renamed=<R> deleted=<DEL> pairs_after=<N1> 
 
 - Commit `design.md`, `before-after.svg`, and `flow.svg` (all three figures already generated alongside this document).
 
-**Phase 2 checkpoint:** `pnpm exec vitest run --config vitest.config.ts --project unit infra/quantvps/stage-runtime.test.ts`, `bunx --bun --no-install markdownlint-cli2 docs/vertex-rebuild/designs/quantvps-web-failed-undeployed-retention/design.md infra/quantvps/README.md docs/vertex-rebuild/designs/quantvps-web-backup-retention/design.md`, and `bun scripts/docs.ts check` pass with 0 errors.
+**Phase 2 checkpoint:** `pnpm exec vitest run --config vitest.config.ts --project unit infra/quant-vps/web/stage-runtime.test.ts`, `bunx --bun --no-install markdownlint-cli2 docs/vertex-rebuild/designs/quantvps-web-failed-undeployed-retention/design.md infra/quant-vps/web/README.md docs/vertex-rebuild/designs/quantvps-web-backup-retention/design.md`, and `bun scripts/docs.ts check` pass with 0 errors.
 
 ### Phase 3: Verification, CI, and Live Rollout
 
@@ -375,7 +375,7 @@ summary mode=apply pairs_before=<N0> renamed=<R> deleted=<DEL> pairs_after=<N1> 
 
 ### Rollback
 
-- Revert the PR commit to restore all modified files (`infra/quantvps/prune-web-backups.sh`, `infra/quantvps/prune-web-backups.test.ts`, `infra/quantvps/stage-runtime.sh`, `infra/quantvps/README.md`, and design docs) to baseline `77cce8c1`.
+- Revert the PR commit to restore all modified files (`infra/quant-vps/web/prune-web-backups.sh`, `infra/quant-vps/web/prune-web-backups.test.ts`, `infra/quant-vps/web/stage-runtime.sh`, `infra/quant-vps/web/README.md`, and design docs) to baseline `77cce8c1`.
 - If a run was interrupted before revert, inspect QuantVPS `apps/web` outside market hours with `ls -ld dist.prune-* .wrangler.prune-*`.
 - Confirm no deploy lock is held and neither live `dist` nor live `.wrangler` is a symlink into a staging directory.
 - Remove any leftover `dist.prune-failed-<TS>`, `.wrangler.prune-failed-<TS>`, `dist.prune-undeployed-<TS>`, and `.wrangler.prune-undeployed-<TS>` directories; if an interrupted rename left a paired `.wrangler.failed-<TS>` or `.wrangler.undeployed-<TS>` beside a `dist.prune-*` directory, remove that orphaned `.wrangler.<fam>-<TS>` directory as well.

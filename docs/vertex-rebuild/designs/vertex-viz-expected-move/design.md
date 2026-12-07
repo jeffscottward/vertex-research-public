@@ -18,7 +18,7 @@ Vertex already merges listed option chains from three sources (Quant Data analyt
 
 This change adds:
 
-1. A pure, browser-safe calculation module `packages/api/src/options-expected-move.ts` (`computeOptionsExpectedMove`, `STRADDLE_TO_ONE_SIGMA`, re-exported from `packages/api/src/index.ts`) that derives the per-expiry at-the-money (`ATM`) straddle price, straddle breakevens (`±1× straddle`), and one-standard-deviation (`±1σ`) expected move bands from one merged `OptionsChainOutput`, preserving leg-level quote provenance and cleanly separating market quotes from Black-Scholes implied-volatility (`IV`) fallback.
+1. A pure, browser-safe calculation module `packages/api/src/options/options-expected-move.ts` (`computeOptionsExpectedMove`, `STRADDLE_TO_ONE_SIGMA`, re-exported from `packages/api/src/index.ts`) that derives the per-expiry at-the-money (`ATM`) straddle price, straddle breakevens (`±1× straddle`), and one-standard-deviation (`±1σ`) expected move bands from one merged `OptionsChainOutput`, preserving leg-level quote provenance and cleanly separating market quotes from Black-Scholes implied-volatility (`IV`) fallback.
 2. A read-only oRPC procedure `optionsChain.expectedMove` (oRPC path `/api/orpc/optionsChain/expectedMove`, OpenAPI path `GET /api/openapi/options-chain/expected-move`, operator session and automatic `agent-viewer` read-only `GET`) that reuses the 60-second cached `readChain` + `mergeOptionsChain` pipeline and returns a lightweight expected-move payload plus the listed expiry array. Like `optionsChain.spread`, it is session + `agent-viewer` only and does not widen `x-api-key` read allowlists (`operator-access.ts` / `handler.ts`).
 3. A KLineCharts 9.8.12 custom overlay (`vxExpectedMoveCone`, pure geometry in `apps/web/src/features/charts/expected-move-overlay.ts`, wired through `CandleRenderer.setExpectedMove` in `kline-adapter.ts`, `ChartWorkstation`, and `MarketBarsChart`) that draws a translucent square-root-of-time (`√t`) `±1σ` cone expanding forward from the latest candle to the selected expiry, opens sufficient right-hand chart offset automatically, marks inner straddle breakeven ticks (`BE+` / `BE-`) when quoted, lists `Expected move (<expiry>)` in the Object Tree, and stays locked (`lock: true` on overlay, `ignoreEvent: true` on every figure) so it never interferes with user drawings or panning.
 4. A `ChartToolbar` toggle (`Expected move`, matching `Order-flow marks` and `openInterest`) paired with a reusable, accessible, token-styled summary and expiry-selector component `ExpectedMoveBar` (`apps/web/src/components/portal/expected-move-bar.tsx`, returning `null` when disabled) mounted on:
@@ -38,7 +38,7 @@ The calculation aligns with the trading knowledge-base master rules (`~/Github/k
 
 1. **ATM straddle to `1σ` conversion (`√(π/2) ≈ 1.2533`):** Under European Black-Scholes with `S = K`, the ATM straddle price satisfies `C + P ≈ S · σ · √T · √(2/π) ≈ 0.7979 · S · σ · √T`. Multiplying the quoted ATM straddle price by `√(π/2) ≈ 1.253314` converts the market-quoted straddle into the corresponding `±1σ` expected move (`expected-move-cheat-code.json`).
 2. **Raw ATM straddle breakevens shown alongside `±1σ` when quoted:** Traders also read the unscaled ATM straddle price directly as the priced-in breakeven move (`trading-fraternity:indicator:8`, `define-your-risk-instagram:options_structure:4`). When quotes exist, the contract and `ExpectedMoveBar` display both `±1σ` (`spot ± expectedMove`) and the ATM straddle breakeven (`spot ± straddlePrice`, drawn as `BE+` / `BE-` ticks on the expiry guide line).
-3. **Time to expiry (`yearsToExpiry` and `dte`):** Reuses `expiryCloseMs(expiry)` and `yearsToExpiry(expiry, now)` directly from `packages/api/src/options-chain-greeks.ts`: ACT/365 calendar years `(expiryCloseMs - nowMs) / (365 * 86_400_000)` to `16:00 America/New_York` on the expiry date (DST-aware; does not model 13:00 ET early-close holidays). `dte` (Days To Expiration, including `0DTE` for same-day contracts before 16:00 New York) comes directly from `chain.dte`.
+3. **Time to expiry (`yearsToExpiry` and `dte`):** Reuses `expiryCloseMs(expiry)` and `yearsToExpiry(expiry, now)` directly from `packages/api/src/options/options-chain-greeks.ts`: ACT/365 calendar years `(expiryCloseMs - nowMs) / (365 * 86_400_000)` to `16:00 America/New_York` on the expiry date (DST-aware; does not model 13:00 ET early-close holidays). `dte` (Days To Expiration, including `0DTE` for same-day contracts before 16:00 New York) comes directly from `chain.dte`.
 4. **ATM IV aggregation (`atmIv`):** From the selected ATM strike's call and put rows, collect strictly positive (`> 0`) IV values: if both legs have `iv > 0`, `atmIv = (call.iv + put.iv) / 2`; if only one leg has `iv > 0`, use that leg's IV; otherwise `atmIv = null`.
 5. **Honest three-tier quote/model hierarchy (never conflate quotes with model values):**
    - **Tier 1 — `atm_straddle_mid`:** Both call and put at the ATM strike have valid positive two-sided quotes (`bid !== null && ask !== null && bid > 0 && ask >= bid && contract.sources.quote !== null`). Requiring `bid > 0` prevents after-hours zero-bid Yahoo rows from halving leg prices. Each leg price is `(bid + ask) / 2`; each leg's quote source is its own `contract.sources.quote` (`"ibkr"` or `"yahoo"`). `straddlePrice = callPrice + putPrice`, `expectedMove = straddlePrice * STRADDLE_TO_ONE_SIGMA`.
@@ -94,7 +94,7 @@ export const EXPECTED_MOVE_LEG_SOURCES = ["ibkr", "yahoo"] as const;
   - Re-exported in `packages/api/src/index.ts` alongside `computeOptionsExpectedMove` and `STRADDLE_TO_ONE_SIGMA`.
   - Authorization: `requireOperator` in `packages/api/src/server/options-chain.ts`; automatic `agent-viewer` read-only `GET` access via `agentViewerReadOnlyInterceptor` (snapshot updated in `packages/api/src/agent-viewer.test.ts`). No change to `operator-access.ts` or `handler.ts`.
 
-### 2. Pure calculation (`packages/api/src/options-expected-move.ts`)
+### 2. Pure calculation (`packages/api/src/options/options-expected-move.ts`)
 
 - Browser-safe (imports only contract types and `expiryCloseMs`/`yearsToExpiry` from `./options-chain-greeks.ts`; zero `./server/*` imports).
 - `findAtmPairRow(rows, spot)`: filters `rows` to `row.call !== null && row.put !== null` and selects the row minimizing `Math.abs(row.strike - spot)` with deterministic lower-strike tie-break. (Distinct from `options-chain-table.tsx`'s single-sided `atmIndex` highlight because an ATM straddle requires both a call and a put at the same strike.)
@@ -151,9 +151,9 @@ export const EXPECTED_MOVE_LEG_SOURCES = ["ibkr", "yahoo"] as const;
 ## Verification plan
 
 1. **Contract, OpenAPI, & unit tests (100% coverage on all new and non-baseline files):**
-   - `packages/api/src/options-expected-move.test.ts`
+   - `packages/api/src/options/options-expected-move.test.ts`
    - `packages/api/src/contracts/options-chain.contract.test.ts` (schema invariants + route table)
-   - `packages/api/src/options-chain.test.ts` (handler, cache reuse, `NOT_FOUND`, error mapping)
+   - `packages/api/src/options/options-chain.test.ts` (handler, cache reuse, `NOT_FOUND`, error mapping)
    - `packages/api/src/agent-viewer.test.ts` (`optionsChain.expectedMove` in GET allowlist)
    - `bun run openapi:generate` (`packages/api/openapi.json`)
    - `apps/web/src/features/charts/expected-move-overlay.test.ts`

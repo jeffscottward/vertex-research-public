@@ -55,7 +55,7 @@ The external MCP tools for smart money (`openbb_smart_money_ranking`, `openbb_co
 
 **SQL correctness invariants:**
 
-1. **No `$`+digits inside SQL literals or comments:** `certifiedStatement()` (`packages/db/src/server/semantic-layer.ts`) parses `/\$(\d+)/g` across the entire SQL text. Certified SQL uses `100,000 USD` (never `$100,000`) inside string literals and comments, and `semantic-layer-migration.test.ts` asserts no `$N` exceeds each term's parameter count.
+1. **No `$`+digits inside SQL literals or comments:** `certifiedStatement()` (`packages/db/src/server/semantic/semantic-layer.ts`) parses `/\$(\d+)/g` across the entire SQL text. Certified SQL uses `100,000 USD` (never `$100,000`) inside string literals and comments, and `semantic-layer-migration.test.ts` asserts no `$N` exceeds each term's parameter count.
 2. **Numeric clamping & input normalization:** Every numeric parameter is clamped in `numeric` before casting to `integer` (`least(greatest(coalesce(floor($n::numeric), default), min), max)::integer`) so floats, negatives, or huge values (`1e30`) never throw Postgres `22003`/`22P02`. Text ticker filters normalize with `upper(...)`, `member` escapes `\`, `%`, and `_` before `ilike ... escape '\'`, and `short_ratio_percent` guards `total_volume = 0` (`case when s.total_volume > 0 ... else null end`).
 3. **No wall-clock drift in CI or stale-ingest silent hiding:** Relative `days` windows anchor to the newest stored row of the table (`max(filed_on)` in parsed `openbb_congress_filings`, `max(accepted_at)` in parsed Form 4 `openbb_sec_form4_filings`, table-wide `max(date)` in `openbb_short_volume_daily` so delisted/stale symbols do not appear recent), never raw `current_date` / `now()`. Every row exposes its real `as_of` date/timestamp, and descriptions direct the assistant to `openbb_status` / `openbb_*` for real-time overdue flags. Every Postgres `DATE` output column is cast to `::text` (`YYYY-MM-DD`) so `pg` never shifts dates across local server timezones; `bigint` fields (`volume`, `short_volume`, `shares`, `amount_low`, `amount_high`) follow `semantic-layer.ts` `toJson` string serialization; dollar aggregates and ratios cast to `double precision` and counts to `integer`.
 4. **Exact domain filters:**
@@ -83,7 +83,7 @@ The external MCP tools for smart money (`openbb_smart_money_ranking`, `openbb_co
 * `packages/ui/src/status-badge.tsx` & `packages/ui/src/semantics.test.ts`
 * `docs/vertex-rebuild/agent-semantic-layer/fixture.sql`
 * `packages/api/src/assistant.test.ts`
-* `packages/db/src/server/semantic-layer-migration.test.ts`
+* `packages/db/src/server/semantic/semantic-layer-migration.test.ts`
 * `tests/integration/database/semantic-layer.test.ts`
 * `tests/integration/semantic-layer/harness.ts`
 * `tests/integration/semantic-layer/read-tools.test.ts`
@@ -103,6 +103,6 @@ The external MCP tools for smart money (`openbb_smart_money_ranking`, `openbb_co
    * `grader-self-test.test.ts` binds the independent audit to `anthropic/claude-opus-5-5`. Re-recording and 3-run majority grading must run on a host with Anthropic credentials (never faking the grader model with a failover model).
 3. **Merge & off-hours deploy (after eval re-recording + full CI green):**
    * Merge via `scripts/merge-pr` after exact-head fresh-context review and green `ci-gate`.
-   * Dispatch exact-SHA full CI (`browser_tests: on`), apply `0100_semantic_terms_smart_money.sql` on QuantVPS Postgres (via `pnpm db:migrate` or `psql -v ON_ERROR_STOP=1 --single-transaction` with Drizzle ledger reconciliation), deploy `vertex-web` off-hours with `infra/quantvps/restart-when-idle.sh`.
+   * Dispatch exact-SHA full CI (`browser_tests: on`), apply `0100_semantic_terms_smart_money.sql` on QuantVPS Postgres (via `pnpm db:migrate` or `psql -v ON_ERROR_STOP=1 --single-transaction` with Drizzle ledger reconciliation), deploy `vertex-web` off-hours with `infra/quant-vps/web/restart-when-idle.sh`.
    * Verify live (agent viewer session, headless Chrome on the rig, dark 1440 px & 375 px screenshots): `/semantic-terms` lists the 5 certified smart-money terms; live assistant answers "What is big money buying today?", "Who in Congress traded NVDA?", and "Insider cluster buys this week?" with source and data delay; `/smart-money` 375 px dot stays round; `openbb.status` and `openbb.changes13f` answer live.
-4. **Rollback:** Deploy previous `vertex-web` SHA with `infra/quantvps/restart-when-idle.sh`, and (only if no operator edited the seeded terms) run `psql -v ON_ERROR_STOP=1 -f packages/db/rollback/0100_semantic_terms_smart_money.down.sql` (no `--single-transaction`, as the file wraps itself in `BEGIN; ... COMMIT;`).
+4. **Rollback:** Deploy previous `vertex-web` SHA with `infra/quant-vps/web/restart-when-idle.sh`, and (only if no operator edited the seeded terms) run `psql -v ON_ERROR_STOP=1 -f packages/db/rollback/0100_semantic_terms_smart_money.down.sql` (no `--single-transaction`, as the file wraps itself in `BEGIN; ... COMMIT;`).

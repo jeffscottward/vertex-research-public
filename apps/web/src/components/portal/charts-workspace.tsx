@@ -124,7 +124,7 @@ import {
   type FlowEventsGateway,
   type FlowSnapshotGateway,
   isFlowInstrument,
-} from "./flow-events-client.ts";
+} from "./flow/flow-events-client.ts";
 import { FuturesOiPanel } from "./futures-oi-panel.tsx";
 import { GammaLevelsBar } from "./gamma-levels-bar.tsx";
 import { IvRankHistoryPanel } from "./iv-rank-history-panel.tsx";

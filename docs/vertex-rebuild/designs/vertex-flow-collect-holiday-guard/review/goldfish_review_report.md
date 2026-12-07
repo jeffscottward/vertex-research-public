@@ -73,7 +73,7 @@ Resolution gate: **Auto accept** (standing owner exception 2026-11-13): every PR
 
 * **Discrepancy Description:** Reader-level and boundary tests missing.
 * ***AI Suggestion:*** PROPOSE FIX
-* ***Justification:*** Valid; adopt the table-driven test, helper tests, reader tests and a parity test against infra/quantvps/nyse-calendar.txt (precedent: price-freshness.test.ts reads services/openbb nyse_closures.py).
+* ***Justification:*** Valid; adopt the table-driven test, helper tests, reader tests and a parity test against infra/quant-vps/web/nyse-calendar.txt (precedent: price-freshness.test.ts reads services/openbb nyse_closures.py).
 * ***Proposed Edit:*** applied in revision 2: Acceptance criteria; Implementation
 
 ### [A11] [`egm-structural, egm-style, egm-design`] - Severity: Major
@@ -136,7 +136,7 @@ Resolution gate: **Auto accept** (standing owner exception 2026-11-13): every PR
 
 * **Discrepancy Description:** Calendar-disagreement probe read.
 * ***AI Suggestion:*** CONTEST
-* ***Justification:*** The probe adds a new runtime read path and overdue entry for a risk with no seen case. Repository `AGENTS.md` golden rule 12 ("No speculative infrastructure") forbids it, and Stage 8 ZO8-4 rejects it for this bug fix. The rule-based calendar is pinned to the exchange-sourced `infra/quantvps/nyse-calendar.txt` by the parity test (A10), and the common-mode fault is stated in Risks.
+* ***Justification:*** The probe adds a new runtime read path and overdue entry for a risk with no seen case. Repository `AGENTS.md` golden rule 12 ("No speculative infrastructure") forbids it, and Stage 8 ZO8-4 rejects it for this bug fix. The rule-based calendar is pinned to the exchange-sourced `infra/quant-vps/web/nyse-calendar.txt` by the parity test (A10), and the common-mode fault is stated in Risks.
 
 ### [D2] [`egm-inventive-catalyst IC-2, IC-4`] - Severity: Major
 
@@ -160,7 +160,7 @@ Resolution gate: **Auto accept** (standing owner exception 2026-11-13): every PR
 
 * **Discrepancy Description:** NYSE_SPECIAL_EARLY_CLOSES list and a year guard.
 * ***AI Suggestion:*** CONTEST
-* ***Justification:*** No one-off early close is announced, so a special list has no current requirement (`AGENTS.md` golden rule 12; ZO8-4). A year guard is not needed for a rule-based calendar: the parity test checks every day of 2025-2028 against `infra/quantvps/nyse-calendar.txt`, and that file's own guard fails closed outside its years. The limit is stated in Risks.
+* ***Justification:*** No one-off early close is announced, so a special list has no current requirement (`AGENTS.md` golden rule 12; ZO8-4). A year guard is not needed for a rule-based calendar: the parity test checks every day of 2025-2028 against `infra/quant-vps/web/nyse-calendar.txt`, and that file's own guard fails closed outside its years. The limit is stated in Risks.
 
 ### [D6] [`egm-design N6`] - Severity: Nit
 

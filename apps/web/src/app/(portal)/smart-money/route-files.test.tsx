@@ -13,10 +13,10 @@ vi.mock("next/navigation", () => ({
 }));
 
 vi.mock(
-  "../../../components/portal/smart-money-workspace.tsx",
+  "../../../components/portal/smart-money/smart-money-workspace.tsx",
   async (importOriginal) => ({
     ...(await importOriginal<
-      typeof import("../../../components/portal/smart-money-workspace.tsx")
+      typeof import("../../../components/portal/smart-money/smart-money-workspace.tsx")
     >()),
     SmartMoneyWorkspace: (props: { initial: unknown }) => (
       <div data-workspace={JSON.stringify(props.initial)} />

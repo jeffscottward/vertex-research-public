@@ -1,0 +1,741 @@
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  viewBox="0 0 1280 720"
+  width="1280"
+  height="720"
+  font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif"
+>
+  <title>
+    Vertex Research directory-tree and modularization sweep before and after
+  </title>
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b0f17" />
+      <stop offset="100%" stop-color="#111827" />
+    </linearGradient>
+    <linearGradient id="redBar" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#ef4444" />
+      <stop offset="100%" stop-color="#f97316" />
+    </linearGradient>
+    <linearGradient id="goldBar" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#d4a017" />
+      <stop offset="100%" stop-color="#f59e0b" />
+    </linearGradient>
+    <linearGradient id="greenBar" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#10b981" />
+      <stop offset="100%" stop-color="#34d399" />
+    </linearGradient>
+    <marker
+      id="arrowGold"
+      viewBox="0 0 10 10"
+      refX="8"
+      refY="5"
+      markerWidth="7"
+      markerHeight="7"
+      orient="auto-start-reverse"
+    >
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#f59e0b" />
+    </marker>
+    <marker
+      id="arrowGreen"
+      viewBox="0 0 10 10"
+      refX="8"
+      refY="5"
+      markerWidth="6"
+      markerHeight="6"
+      orient="auto-start-reverse"
+    >
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#34d399" />
+    </marker>
+  </defs>
+
+  <!-- Canvas -->
+  <rect width="1280" height="720" fill="url(#bgGrad)" rx="16" />
+
+  <!-- Header -->
+  <text
+    x="48"
+    y="54"
+    fill="#f9fafb"
+    font-size="26"
+    font-weight="700"
+    letter-spacing="-0.4"
+  >
+    Vertex Research — Directory-Tree &amp; Modularization Sweep
+  </text>
+  <text x="48" y="80" fill="#9ca3af" font-size="14">
+    Structure-only pass • 7,145 tracked files • 0 behavior changes • 0 coverage
+    drops • exec-node/ code &amp; golive/ untouched
+  </text>
+
+  <!-- Status Pills Top Right -->
+  <rect
+    x="942"
+    y="34"
+    width="136"
+    height="32"
+    rx="16"
+    fill="#1f2937"
+    stroke="#f59e0b"
+    stroke-width="1.2"
+  />
+  <text
+    x="1010"
+    y="55"
+    fill="#fbbf24"
+    font-size="12"
+    font-weight="600"
+    text-anchor="middle"
+  >
+    0 Duplicate Dirs
+  </text>
+  <rect
+    x="1090"
+    y="34"
+    width="142"
+    height="32"
+    rx="16"
+    fill="#064e3b"
+    stroke="#10b981"
+    stroke-width="1.2"
+  />
+  <text
+    x="1161"
+    y="55"
+    fill="#6ee7b7"
+    font-size="12"
+    font-weight="600"
+    text-anchor="middle"
+  >
+    CI Hygiene Guard
+  </text>
+
+  <!-- LEFT PANEL: BEFORE -->
+  <rect
+    x="44"
+    y="106"
+    width="552"
+    height="574"
+    rx="14"
+    fill="#131a26"
+    stroke="#374151"
+    stroke-width="1.2"
+  />
+  <rect x="44" y="106" width="552" height="40" rx="14" fill="#2a161b" />
+  <rect x="44" y="132" width="552" height="14" fill="#2a161b" />
+  <circle cx="68" cy="126" r="6" fill="#ef4444" />
+  <text x="86" y="131" fill="#fca5a5" font-size="15" font-weight="700">
+    BEFORE — Duplicate Infra &amp; Flat Buckets
+  </text>
+
+  <!-- Before Infra Tree Visual -->
+  <text
+    x="68"
+    y="172"
+    fill="#9ca3af"
+    font-size="12"
+    font-weight="600"
+    letter-spacing="0.8"
+  >
+    INFRA/ (21 TOP-LEVEL FOLDERS)
+  </text>
+
+  <!-- Folder pictograms: Duplicate pair highlighted -->
+  <g transform="translate(68, 186)">
+    <!-- Duplicate box -->
+    <rect
+      x="0"
+      y="0"
+      width="504"
+      height="82"
+      rx="10"
+      fill="#2b1419"
+      stroke="#ef4444"
+      stroke-width="1.4"
+      stroke-dasharray="5,4"
+    />
+    <text
+      x="488"
+      y="20"
+      fill="#f87171"
+      font-size="11"
+      font-weight="700"
+      text-anchor="end"
+    >
+      COLLISION
+    </text>
+
+    <!-- Folder 1: quant-vps -->
+    <path
+      d="M16,18 h14 l4,4 h20 v22 h-38 z"
+      fill="#f59e0b"
+      opacity="0.22"
+      stroke="#f59e0b"
+      stroke-width="1.5"
+    />
+    <text
+      x="64"
+      y="34"
+      fill="#f9fafb"
+      font-size="14"
+      font-weight="600"
+      font-family="ui-monospace, monospace"
+    >
+      infra/quant-vps/
+    </text>
+    <text x="220" y="34" fill="#9ca3af" font-size="12">
+      140 files (exec-node, status, history...)
+    </text>
+
+    <!-- Folder 2: quantvps -->
+    <path
+      d="M16,48 h14 l4,4 h20 v22 h-38 z"
+      fill="#ef4444"
+      opacity="0.28"
+      stroke="#ef4444"
+      stroke-width="1.5"
+    />
+    <text
+      x="64"
+      y="64"
+      fill="#fca5a5"
+      font-size="14"
+      font-weight="600"
+      font-family="ui-monospace, monospace"
+    >
+      infra/quantvps/
+    </text>
+    <text x="220" y="64" fill="#fca5a5" font-size="12">
+      38 files (web deploy, Caddy, engine-status)
+    </text>
+  </g>
+
+  <!-- Fragmented openbb + scattered */quantvps -->
+  <g transform="translate(68, 282)">
+    <rect
+      x="0"
+      y="0"
+      width="244"
+      height="94"
+      rx="10"
+      fill="#1a2232"
+      stroke="#4b5563"
+      stroke-width="1"
+    />
+    <text x="14" y="20" fill="#fbbf24" font-size="11" font-weight="700">
+      3 OPENBB TOP-LEVEL DIRS
+    </text>
+    <text
+      x="14"
+      y="42"
+      fill="#e5e7eb"
+      font-size="12"
+      font-family="ui-monospace, monospace"
+    >
+      openbb/rig/
+    </text>
+    <text
+      x="14"
+      y="60"
+      fill="#fca5a5"
+      font-size="12"
+      font-family="ui-monospace, monospace"
+    >
+      openbb-freshness/quantvps/
+    </text>
+    <text
+      x="14"
+      y="78"
+      fill="#fca5a5"
+      font-size="12"
+      font-family="ui-monospace, monospace"
+    >
+      openbb-overdue/quantvps/
+    </text>
+
+    <rect
+      x="260"
+      y="0"
+      width="244"
+      height="94"
+      rx="10"
+      fill="#1a2232"
+      stroke="#4b5563"
+      stroke-width="1"
+    />
+    <text x="274" y="20" fill="#fbbf24" font-size="11" font-weight="700">
+      INCONSISTENT SUBFOLDERS
+    </text>
+    <text
+      x="274"
+      y="42"
+      fill="#fca5a5"
+      font-size="12"
+      font-family="ui-monospace, monospace"
+    >
+      flow/quantvps/
+    </text>
+    <text
+      x="274"
+      y="60"
+      fill="#fca5a5"
+      font-size="12"
+      font-family="ui-monospace, monospace"
+    >
+      research-screen/quantvps/
+    </text>
+    <text
+      x="274"
+      y="78"
+      fill="#fca5a5"
+      font-size="12"
+      font-family="ui-monospace, monospace"
+    >
+      sector-rotation/quantvps/
+    </text>
+  </g>
+
+  <!-- Before Bar Chart: 4 Flat Directories -->
+  <text
+    x="68"
+    y="410"
+    fill="#9ca3af"
+    font-size="12"
+    font-weight="600"
+    letter-spacing="0.8"
+  >
+    OVERSIZED FLAT DIRECTORIES (DIRECT FILES)
+  </text>
+
+  <g transform="translate(68, 424)">
+    <!-- Row 1: portal 393 -->
+    <text
+      x="0"
+      y="16"
+      fill="#d1d5db"
+      font-size="12"
+      font-family="ui-monospace, monospace"
+    >
+      apps/web/.../portal/
+    </text>
+    <rect x="190" y="4" width="265" height="18" rx="4" fill="url(#redBar)" />
+    <text x="464" y="17" fill="#fca5a5" font-size="13" font-weight="700">
+      393
+    </text>
+
+    <!-- Row 2: api/src 343 -->
+    <text
+      x="0"
+      y="50"
+      fill="#d1d5db"
+      font-size="12"
+      font-family="ui-monospace, monospace"
+    >
+      packages/api/src/
+    </text>
+    <rect x="190" y="38" width="231" height="18" rx="4" fill="url(#redBar)" />
+    <text x="430" y="51" fill="#fca5a5" font-size="13" font-weight="700">
+      343
+    </text>
+
+    <!-- Row 3: api/src/server 305 -->
+    <text
+      x="0"
+      y="84"
+      fill="#d1d5db"
+      font-size="12"
+      font-family="ui-monospace, monospace"
+    >
+      packages/api/src/server/
+    </text>
+    <rect x="190" y="72" width="206" height="18" rx="4" fill="url(#goldBar)" />
+    <text x="405" y="85" fill="#fcd34d" font-size="13" font-weight="700">
+      305
+    </text>
+
+    <!-- Row 4: db/src/server 253 -->
+    <text
+      x="0"
+      y="118"
+      fill="#d1d5db"
+      font-size="12"
+      font-family="ui-monospace, monospace"
+    >
+      packages/db/src/server/
+    </text>
+    <rect x="190" y="106" width="171" height="18" rx="4" fill="url(#goldBar)" />
+    <text x="370" y="119" fill="#fcd34d" font-size="13" font-weight="700">
+      253
+    </text>
+
+    <!-- Missing guard badge -->
+    <rect
+      x="0"
+      y="148"
+      width="504"
+      height="58"
+      rx="10"
+      fill="#1f1620"
+      stroke="#7f1d1d"
+      stroke-width="1"
+    />
+    <circle cx="28" cy="177" r="13" fill="#7f1d1d" />
+    <text
+      x="28"
+      y="182"
+      fill="#fecaca"
+      font-size="15"
+      font-weight="700"
+      text-anchor="middle"
+    >
+      !
+    </text>
+    <text x="54" y="173" fill="#fca5a5" font-size="13" font-weight="600">
+      No CI guard for near-duplicate sibling directories
+    </text>
+    <text x="54" y="192" fill="#9ca3af" font-size="12">
+      quant-vps vs quantvps &amp; test vs tests slip past CI silently
+    </text>
+  </g>
+
+  <!-- CENTER FLOW ARROW -->
+  <g transform="translate(604, 345)">
+    <line
+      x1="2"
+      y1="44"
+      x2="66"
+      y2="44"
+      stroke="#f59e0b"
+      stroke-width="3.5"
+      marker-end="url(#arrowGold)"
+    />
+    <rect
+      x="4"
+      y="0"
+      width="64"
+      height="28"
+      rx="6"
+      fill="#1f2937"
+      stroke="#f59e0b"
+      stroke-width="1"
+    />
+    <text
+      x="36"
+      y="18"
+      fill="#fbbf24"
+      font-size="11"
+      font-weight="700"
+      text-anchor="middle"
+    >
+      SWEEP
+    </text>
+    <text x="36" y="68" fill="#9ca3af" font-size="10" text-anchor="middle">
+      git mv
+    </text>
+    <text x="36" y="82" fill="#9ca3af" font-size="10" text-anchor="middle">
+      + CI gate
+    </text>
+  </g>
+
+  <!-- RIGHT PANEL: AFTER -->
+  <rect
+    x="684"
+    y="106"
+    width="552"
+    height="574"
+    rx="14"
+    fill="#131a26"
+    stroke="#10b981"
+    stroke-width="1.3"
+  />
+  <rect x="684" y="106" width="552" height="40" rx="14" fill="#0d2922" />
+  <rect x="684" y="132" width="552" height="14" fill="#0d2922" />
+  <circle cx="708" cy="126" r="6" fill="#10b981" />
+  <text x="726" y="131" fill="#6ee7b7" font-size="15" font-weight="700">
+    AFTER — Unified Infra, Domain Buckets &amp; CI Guard
+  </text>
+
+  <!-- After Infra Tree Visual -->
+  <text
+    x="708"
+    y="172"
+    fill="#9ca3af"
+    font-size="12"
+    font-weight="600"
+    letter-spacing="0.8"
+  >
+    INFRA/ (18 TOP-LEVEL FOLDERS • 0 DUPLICATES)
+  </text>
+
+  <g transform="translate(708, 186)">
+    <rect
+      x="0"
+      y="0"
+      width="504"
+      height="82"
+      rx="10"
+      fill="#0d2620"
+      stroke="#10b981"
+      stroke-width="1.4"
+    />
+    <text
+      x="488"
+      y="20"
+      fill="#34d399"
+      font-size="11"
+      font-weight="700"
+      text-anchor="end"
+    >
+      UNIFIED
+    </text>
+
+    <!-- Single canonical quant-vps folder -->
+    <path
+      d="M16,24 h14 l4,4 h20 v22 h-38 z"
+      fill="#10b981"
+      opacity="0.25"
+      stroke="#10b981"
+      stroke-width="1.5"
+    />
+    <text
+      x="64"
+      y="34"
+      fill="#f9fafb"
+      font-size="14"
+      font-weight="700"
+      font-family="ui-monospace, monospace"
+    >
+      infra/quant-vps/
+    </text>
+    <text x="220" y="34" fill="#6ee7b7" font-size="12">
+      178 files (1 canonical host root)
+    </text>
+    <text
+      x="64"
+      y="56"
+      fill="#34d399"
+      font-size="12"
+      font-family="ui-monospace, monospace"
+    >
+      ├── web/
+    </text>
+    <text x="150" y="56" fill="#d1d5db" font-size="12">
+      38 files (merged from infra/quantvps/)
+    </text>
+    <text
+      x="64"
+      y="73"
+      fill="#9ca3af"
+      font-size="12"
+      font-family="ui-monospace, monospace"
+    >
+      └── exec-node/ 🔒
+    </text>
+    <text x="200" y="73" fill="#9ca3af" font-size="11">
+      45 code/unit files untouched
+    </text>
+  </g>
+
+  <!-- Unified openbb + canonical quant-vps subfolders -->
+  <g transform="translate(708, 282)">
+    <rect
+      x="0"
+      y="0"
+      width="244"
+      height="94"
+      rx="10"
+      fill="#142329"
+      stroke="#059669"
+      stroke-width="1"
+    />
+    <text x="14" y="20" fill="#34d399" font-size="11" font-weight="700">
+      1 UNIFIED OPENBB/ TREE
+    </text>
+    <text
+      x="14"
+      y="42"
+      fill="#e5e7eb"
+      font-size="12"
+      font-family="ui-monospace, monospace"
+    >
+      openbb/rig/
+    </text>
+    <text
+      x="14"
+      y="60"
+      fill="#6ee7b7"
+      font-size="12"
+      font-family="ui-monospace, monospace"
+    >
+      openbb/freshness/
+    </text>
+    <text
+      x="14"
+      y="78"
+      fill="#6ee7b7"
+      font-size="12"
+      font-family="ui-monospace, monospace"
+    >
+      openbb/overdue/
+    </text>
+
+    <rect
+      x="260"
+      y="0"
+      width="244"
+      height="94"
+      rx="10"
+      fill="#142329"
+      stroke="#059669"
+      stroke-width="1"
+    />
+    <text x="274" y="20" fill="#34d399" font-size="11" font-weight="700">
+      CANONICAL QUANT-VPS/
+    </text>
+    <text
+      x="274"
+      y="42"
+      fill="#6ee7b7"
+      font-size="12"
+      font-family="ui-monospace, monospace"
+    >
+      flow/quant-vps/
+    </text>
+    <text
+      x="274"
+      y="60"
+      fill="#6ee7b7"
+      font-size="12"
+      font-family="ui-monospace, monospace"
+    >
+      research-screen/quant-vps/
+    </text>
+    <text
+      x="274"
+      y="78"
+      fill="#6ee7b7"
+      font-size="12"
+      font-family="ui-monospace, monospace"
+    >
+      sector-rotation/quant-vps/
+    </text>
+  </g>
+
+  <!-- After Bar Chart: Domain-Bucketed Reduction -->
+  <text
+    x="708"
+    y="410"
+    fill="#9ca3af"
+    font-size="12"
+    font-weight="600"
+    letter-spacing="0.8"
+  >
+    DOMAIN-BUCKETED DIRECT FILES (0 BASELINE MOVES)
+  </text>
+
+  <g transform="translate(708, 424)">
+    <!-- Row 1: portal 322 (-71 into 4 buckets) -->
+    <text
+      x="0"
+      y="16"
+      fill="#d1d5db"
+      font-size="12"
+      font-family="ui-monospace, monospace"
+    >
+      apps/web/.../portal/
+    </text>
+    <rect x="190" y="4" width="217" height="18" rx="4" fill="url(#greenBar)" />
+    <text x="415" y="17" fill="#6ee7b7" font-size="13" font-weight="700">
+      322
+    </text>
+    <text x="448" y="17" fill="#34d399" font-size="11">(-71 · 4 dirs)</text>
+
+    <!-- Row 2: api/src 256 (-87 into 4 buckets) -->
+    <text
+      x="0"
+      y="50"
+      fill="#d1d5db"
+      font-size="12"
+      font-family="ui-monospace, monospace"
+    >
+      packages/api/src/
+    </text>
+    <rect x="190" y="38" width="173" height="18" rx="4" fill="url(#greenBar)" />
+    <text x="371" y="51" fill="#6ee7b7" font-size="13" font-weight="700">
+      256
+    </text>
+    <text x="404" y="51" fill="#34d399" font-size="11">(-87 · 4 dirs)</text>
+
+    <!-- Row 3: api/src/server 277 (-28 into flow/) -->
+    <text
+      x="0"
+      y="84"
+      fill="#d1d5db"
+      font-size="12"
+      font-family="ui-monospace, monospace"
+    >
+      packages/api/src/server/
+    </text>
+    <rect x="190" y="72" width="187" height="18" rx="4" fill="url(#greenBar)" />
+    <text x="385" y="85" fill="#6ee7b7" font-size="13" font-weight="700">
+      277
+    </text>
+    <text x="418" y="85" fill="#34d399" font-size="11">(-28 · flow/)</text>
+
+    <!-- Row 4: db/src/server 227 (-26 into 5 buckets) -->
+    <text
+      x="0"
+      y="118"
+      fill="#d1d5db"
+      font-size="12"
+      font-family="ui-monospace, monospace"
+    >
+      packages/db/src/server/
+    </text>
+    <rect
+      x="190"
+      y="106"
+      width="153"
+      height="18"
+      rx="4"
+      fill="url(#greenBar)"
+    />
+    <text x="351" y="119" fill="#6ee7b7" font-size="13" font-weight="700">
+      227
+    </text>
+    <text x="384" y="119" fill="#34d399" font-size="11">(-26 · 5 dirs)</text>
+
+    <!-- CI Hygiene Shield Badge -->
+    <rect
+      x="0"
+      y="148"
+      width="504"
+      height="58"
+      rx="10"
+      fill="#0d2620"
+      stroke="#10b981"
+      stroke-width="1.2"
+    />
+    <path
+      d="M28,162 l12,5 v10 c0,9 -5,15 -12,18 c-7,-3 -12,-9 -12,-18 v-10 z"
+      fill="#10b981"
+      opacity="0.25"
+      stroke="#34d399"
+      stroke-width="1.6"
+    />
+    <path
+      d="M23,178 l4,4 l7,-8"
+      fill="none"
+      stroke="#6ee7b7"
+      stroke-width="2"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <text x="54" y="173" fill="#6ee7b7" font-size="13" font-weight="700">
+      scripts/ci/directory-hygiene.test.ts (100% covered)
+    </text>
+    <text x="54" y="192" fill="#9ca3af" font-size="12">
+      Blocks near-duplicate sibling dirs in pre-push &amp; CI operations lane
+    </text>
+  </g>
+</svg>

@@ -274,7 +274,7 @@ Figure 5 shows the order.
 2. Deploy hours: after 16:00 or before 08:30 New York time (owner rule of 2026-11-16 for service deploys on the trading server). The migration adds one table and locks no existing table.
 3. Apply the one migration file alone with `psql -v ON_ERROR_STOP=1 --single-transaction` in the `vertex-postgres` container. Do not run `db:migrate` there: the migration ledger of that database is incomplete (`docs/vertex-rebuild/flow-pipeline.md`, section "Deploy").
 4. Write probe: in one transaction that is rolled back, as role `vertex_research`, insert one synthetic row with the upsert form of the repository, read it, and delete it. This proves the grants, the check constraint and the array columns. The collector's dry run does not write, so it cannot find a missing grant.
-5. Deploy the app as `infra/quantvps/README.md` states (`infra/quantvps/restart-when-idle.sh`). The deploy restarts `vertex-web` only.
+5. Deploy the app as `infra/quant-vps/web/README.md` states (`infra/quant-vps/web/restart-when-idle.sh`). The deploy restarts `vertex-web` only.
 6. Page check with headless Chrome and the viewer account. In a closed market the window ends at the last session: the panel shows that session shaded as "collected, but no per-second counts". The collector reads no tape while the futures session is closed.
 7. First two collector runs with a live tape (after Sunday 18:00 New York time for a weekend deploy): the journal of `vertex-flow.service` shows the ES and NQ tape messages without the "not stored" note; a query returns one row per symbol for the newest complete minute; the page shows counted bars; one `flow.tapeSpeed` call is timed. The agent of the card `vertex-viz-tape-speed` runs this check. For a deploy in a closed market, a one-shot scheduled job on the rig runs the journal command and the query after the open and posts the result in the card's channel. A fault is fixed forward: nothing but the per-second counts is affected.
 
@@ -481,9 +481,9 @@ The work is one pull request with five commits. Each of the commits 1 to 4 passe
   - `readMinuteStarts`: the table `flow_minutes`, the one selected column, the range, the order, and a result of `Date` values.
   - `prune`: the existing test pins the list of deleted tables; it stays unchanged, with a comment that the new table is not in it.
 
-#### 7. `packages/db/src/server/flow-tape-seconds-migration.test.ts` (Create)
+#### 7. `packages/db/src/server/flow/flow-tape-seconds-migration.test.ts` (Create)
 
-- **Type / Scope**: unit test of the migration files, after the 0078 block of `packages/db/src/server/flow-migration.test.ts`.
+- **Type / Scope**: unit test of the migration files, after the 0078 block of `packages/db/src/server/flow/flow-migration.test.ts`.
 - **Proposed Changes**: the migration creates only `flow_tape_seconds` and alters no other table; it holds the check constraint that the schema renders (`getTableConfig` and `PgDialect`); it holds the grant block; the rollback file has no `IF EXISTS`, and its one drop statement is `DROP TABLE "public"."flow_tape_seconds";`; the journal holds the tag `0091_flow_tape_seconds` (no neighbouring entry is pinned).
 
 #### 8. `tests/integration/database/flow-tape-seconds.test.ts` (Create)
@@ -498,24 +498,24 @@ The work is one pull request with five commits. Each of the commits 1 to 4 passe
   - The check constraint accepts a covered minute of zeros.
   - The grant block is checked by the migration unit test (file 7) and by the write probe of the deploy steps; the test database has no role `vertex_research`.
 
-#### 9. `tests/integration/database/database.test.ts` (Modify), `packages/api/src/server/flow-collect.test.ts` (Modify), `packages/api/src/server/flow.test.ts` (Modify)
+#### 9. `tests/integration/database/database.test.ts` (Modify), `packages/api/src/server/flow/flow-collect.test.ts` (Modify), `packages/api/src/server/flow.test.ts` (Modify)
 
 - **Type / Scope**: pinned lists and repository doubles that must hold the new names in commit 1.
 - **Proposed Changes**:
   - `database.test.ts`: add `flow_tape_seconds: "symbol,minute"` to `VERTEX_PRIMARY_KEYS`, after `flow_samples`.
   - Both repository doubles end with `satisfies FlowRepository`: add `upsertTapeSeconds`, `readTapeSeconds` and `readMinuteStarts` to each (a recording mock that returns the row count, and two mocks that return an empty list). The tests that use them follow in commits 2 and 3.
 
-#### 10. `packages/api/src/flow-tape-seconds.ts` (Create)
+#### 10. `packages/api/src/flow/flow-tape-seconds.ts` (Create)
 
 - **Type / Scope**: pure module, imports types only.
 - **Proposed Changes**:
   - `export type FlowTapeSecondsRow = Readonly<{ symbol: "ES" | "NQ"; minute: Date; contract: string; trades: number[]; contracts: number[]; covered: string; totalTrades: number }>;`
   - `export type TapeSecondsInput`: the input object of `countTapeSeconds` below (the collector names it for `storeTapeSeconds`).
   - `export const TAPE_SECONDS_FAILURE_PREFIX = "; per-second counts not stored";` (the start of the note).
-  - `export const countTapeSeconds = (input: Readonly<{ symbol: "ES" | "NQ"; contract: string; prints: readonly TapePrint[]; covered: readonly (readonly [number, number])[]; since: number; end: number }>): FlowTapeSecondsRow[]`. `TapePrint` is the type of `packages/api/src/flow-trade-signing.ts`. For each minute start `m` in `[since, end)`: element `i` of `trades` and `contracts` holds the count and the rounded size sum of the prints with exchange second `m + i`; character `i` of `covered` is `1` when `m + i` lies inside a covered pair. A print outside `[since, end)` is ignored. A row is returned only when its mask has a `1` or the minute has a print. The contract name is cut to 20 characters; an empty name becomes the symbol. The rows are ascending by minute.
+  - `export const countTapeSeconds = (input: Readonly<{ symbol: "ES" | "NQ"; contract: string; prints: readonly TapePrint[]; covered: readonly (readonly [number, number])[]; since: number; end: number }>): FlowTapeSecondsRow[]`. `TapePrint` is the type of `packages/api/src/flow/flow-trade-signing.ts`. For each minute start `m` in `[since, end)`: element `i` of `trades` and `contracts` holds the count and the rounded size sum of the prints with exchange second `m + i`; character `i` of `covered` is `1` when `m + i` lies inside a covered pair. A print outside `[since, end)` is ignored. A row is returned only when its mask has a `1` or the minute has a print. The contract name is cut to 20 characters; an empty name becomes the symbol. The rows are ascending by minute.
   - `export const tapeSecondsFailureNote = (error: unknown): string`: returns `; per-second counts not stored (<name>)` or `; per-second counts not stored (<name> <code>)`. The name is the deepest name on the error and its `cause` chain (at most five links) that is not the plain `Error`; a link with a string property `causeName` (the wrapped storage error of the collector) gives that name in place of its own; without such a name it is `Error`, or `typeof error` for a value that is not an error; cut to 40 characters. A cause can be two links deep, below the wrappers of the collector and of the query builder. The Postgres driver (node-postgres) names its error `error`; the rule treats that name like the plain `Error`, so a database fault reads `(Error 42501)` and its code tells it apart (found in the code review). The code is the first string property `code` of five characters `[0-9A-Z]` on the chain, else the first system code (`[A-Z][A-Z0-9_]{2,15}`, for example `ECONNREFUSED`). The note has at most 90 characters.
 
-#### 11. `packages/api/src/flow-tape-seconds.test.ts` (Create)
+#### 11. `packages/api/src/flow/flow-tape-seconds.test.ts` (Create)
 
 - **Type / Scope**: unit tests.
 - **Proposed Changes**:
@@ -531,7 +531,7 @@ The work is one pull request with five commits. Each of the commits 1 to 4 passe
   - `since` equal to `end` gives an empty list.
   - `tapeSecondsFailureNote`: an object with `causeName`; an `Error`; a string; a name of 60 characters is cut to 40; a code on the error; a code on the second cause; a `code` of another form is ignored; a cause chain of seven links stops at five.
 
-#### 12. `packages/api/src/server/flow-collect.ts` (Modify)
+#### 12. `packages/api/src/server/flow/flow-collect.ts` (Modify)
 
 - **Type / Scope**: collector.
 - **Proposed Changes**:
@@ -540,7 +540,7 @@ The work is one pull request with five commits. Each of the commits 1 to 4 passe
   - `collectTape`: after `insertTickSample` and before the check of the newest complete minute, `const note = await storeTapeSeconds(state, { contract, covered: read.covered, end, prints, since, symbol })`. The symbol is `instrument.symbol as "ES" | "NQ"` with the comment that `collectTape` runs only for the instruments with a streamed tape (the cast form of `packages/api/src/server/flow.ts` for `group.future`). The `ok` message and the message of the newest-minute check pass `note` to `tapeMessage`: the closure `nothingIn` gets a fourth parameter `note = ""`, and both of its branches pass it on. The early return for a read without a complete minute stays before the new step.
   - No status, item count or event count changes. `FLOW_RETENTION_DAYS` and `pruneIfDue` do not change.
 
-#### 13. `packages/api/src/server/flow-collect.test.ts` (Modify)
+#### 13. `packages/api/src/server/flow/flow-collect.test.ts` (Modify)
 
 - **Type / Scope**: unit tests.
 - **Proposed Changes**:
@@ -554,7 +554,7 @@ The work is one pull request with five commits. Each of the commits 1 to 4 passe
   - The message of a successful run is unchanged: the existing tests of the streamed tape assert the full message text of each run, and they pass without an edit.
   - A read with no complete minute calls no per-second write.
 
-#### 14. `packages/api/src/flow-tape-speed-rules.ts` (Create)
+#### 14. `packages/api/src/flow/flow-tape-speed-rules.ts` (Create)
 
 - **Type / Scope**: pure module, imports contract types only.
 - **Proposed Changes**:
@@ -566,7 +566,7 @@ The work is one pull request with five commits. Each of the commits 1 to 4 passe
   - `export type TapeBurst = Readonly<{ start: number; seconds: number; contracts: number; peakTrades: number; baseline: number }>;`
   - `export const foldTapeBursts = (judged: readonly JudgedTapeSecond[]): TapeBurst[]`.
 
-#### 15. `packages/api/src/flow-tape-speed-rules.test.ts` (Create)
+#### 15. `packages/api/src/flow/flow-tape-speed-rules.test.ts` (Create)
 
 - **Type / Scope**: unit tests.
 - **Proposed Changes**:
@@ -606,12 +606,12 @@ The work is one pull request with five commits. Each of the commits 1 to 4 passe
 - **Type / Scope**: package exports.
 - **Proposed Changes**: one line, `export * from "./flow-tape-speed-rules.ts";`, after the line that exports `./flow-control-rules.ts` (the fixtures of file 31 import `FLOW_TAPE_SPEED_RULES`). The contract names of file 16 are already exported by the existing `export * from "./contracts/flow.ts";`.
 
-#### 18. `packages/api/src/server/flow-snapshot.ts` (Modify)
+#### 18. `packages/api/src/server/flow/flow-snapshot.ts` (Modify)
 
 - **Type / Scope**: one extracted function; no change of behaviour.
 - **Proposed Changes**: `export const buildSourceFreshness = (rows: Pick<FlowSnapshotRows, "latest" | "latestOk" | "now" | "symbol">, source: FlowSnapshotSource): FlowFreshness` holds the body of the `map` callback of `buildFreshness`; `buildFreshness` calls it for each source. The existing tests of `buildFreshness` stay unchanged and pass.
 
-#### 19. `packages/api/src/server/flow-tape-speed.ts` (Create)
+#### 19. `packages/api/src/server/flow/flow-tape-speed.ts` (Create)
 
 - **Type / Scope**: pure assembly of the response document.
 - **Proposed Changes**:
@@ -629,7 +629,7 @@ The work is one pull request with five commits. Each of the commits 1 to 4 passe
     8. `totals.coveredSeconds` and `totals.evaluatedSeconds` count the covered seconds of the axis and those with a verdict other than `not_evaluated`.
     9. `tape` is `buildSourceFreshness(rows, "ticks")`.
 
-#### 20. `packages/api/src/server/flow-tape-speed.test.ts` (Create)
+#### 20. `packages/api/src/server/flow/flow-tape-speed.test.ts` (Create)
 
 - **Type / Scope**: unit tests.
 - **Proposed Changes**:
@@ -657,12 +657,12 @@ The work is one pull request with five commits. Each of the commits 1 to 4 passe
   - Handler `tapeSpeed = api.flow.tapeSpeed.use(requireOperator).handler(...)` with `repositoryFor`, `readRows` and `assemble`, as the `snapshot` handler.
   - `flowRouter` becomes `{ collect, control, snapshot, tapeSpeed }`; the header comment names the procedure.
 
-#### 22. `packages/api/src/server/flow.test.ts` (Modify), `packages/api/src/flow-tape-speed.contract.test.ts` (Create), `packages/api/src/agent-viewer.test.ts` (Modify)
+#### 22. `packages/api/src/server/flow.test.ts` (Modify), `packages/api/src/flow/flow-tape-speed.contract.test.ts` (Create), `packages/api/src/agent-viewer.test.ts` (Modify)
 
 - **Type / Scope**: unit and contract tests of the procedure.
 - **Proposed Changes**:
   - `flow.test.ts` (through the router client): the handler passes `readFrom` and `axisEnd` to `readTapeSeconds`, and `axisStart` and `axisEnd` to `readMinuteStarts`; the window ends at the newest stored data, and at now when that data is newer than now or absent; the handler refuses a caller that is not an operator; a read that throws gives the storage error of `readRows`, and a failed assembly gives the "unexpected error" text; the answer passes the output schema; an API key cannot call the procedure (`isAgentApiKeyProcedurePath`, `AGENT_API_KEY_READ_PROCEDURES`) and the viewer account can (`isAgentViewerReadProcedure`).
-  - `flow-tape-speed.contract.test.ts` (after `packages/api/src/flow-control.contract.test.ts`): the route is `GET /flow/tape-speed` with the operation id `flow.tapeSpeed`; the input refuses SPY, QQQ, 14 minutes, 391 minutes and an unknown key, and defaults to 120 minutes; the output refuses an unknown key at the top, in a bar, in a burst, in `totals` and in `rules`, and refuses 392 bars and 51 bursts; `flowContract` holds the four names `collect`, `control`, `snapshot` and `tapeSpeed`.
+  - `flow-tape-speed.contract.test.ts` (after `packages/api/src/flow/flow-control.contract.test.ts`): the route is `GET /flow/tape-speed` with the operation id `flow.tapeSpeed`; the input refuses SPY, QQQ, 14 minutes, 391 minutes and an unknown key, and defaults to 120 minutes; the output refuses an unknown key at the top, in a bar, in a burst, in `totals` and in `rules`, and refuses 392 bars and 51 bursts; `flowContract` holds the four names `collect`, `control`, `snapshot` and `tapeSpeed`.
   - `agent-viewer.test.ts`: insert `"flow.tapeSpeed"` after `"flow.snapshot"` in `REVIEWED_READS`.
 
 #### 23. `apps/web/src/features/flow/tape-speed-view-model.ts` (Create)
@@ -720,21 +720,21 @@ Geometry of `buildTapeSpeedChart` (it always returns a chart):
 - **Type / Scope**: one formatter moved to the shared file.
 - **Proposed Changes**: `format.ts` gets `export const formatEtSeconds = (iso: string): string`: New York time in the form `16:39:57 ET` (the `Intl.DateTimeFormat` options of the private `etSeconds` of `control-view-model.ts`), and the existing "unreadable time" text for an unreadable timestamp. `control-view-model.ts` uses it for the deep-trade time and loses its private formatter; its tests stay unchanged and pass. One difference: a deep trade with an unreadable timestamp now reads "unreadable time"; before, the formatter threw on it. `format.test.ts` covers a winter time, a summer time and an unreadable input.
 
-#### 26. `apps/web/src/components/portal/flow-tape-speed-panel.tsx` (Create)
+#### 26. `apps/web/src/components/portal/flow/flow-tape-speed-panel.tsx` (Create)
 
 - **Type / Scope**: client component.
 - **Proposed Changes**:
   - `export type FlowTapeSpeedFailure = FlowControlFailure & Readonly<{ failedAt: number }>;`
   - `export const FlowTapeSpeedPanel = ({ symbol, document, failure, refreshMs }: Readonly<{ symbol: FlowSymbol; document: FlowTapeSpeed | null; failure: FlowTapeSpeedFailure | null; refreshMs: number }>)`.
-  - It renders a `Panel` with the title and, by state: the loading text; the failure line `<loadFailedLabel(failedAt)> · Tape speed not loaded: <code>: <message> · retrying every <seconds> s` with `role="alert"` (the form of the error line in `apps/web/src/components/portal/flow-workspace.tsx`); and, for a response document, the parts of section "Page" from the view-model.
+  - It renders a `Panel` with the title and, by state: the loading text; the failure line `<loadFailedLabel(failedAt)> · Tape speed not loaded: <code>: <message> · retrying every <seconds> s` with `role="alert"` (the form of the error line in `apps/web/src/components/portal/flow/flow-workspace.tsx`); and, for a response document, the parts of section "Page" from the view-model.
   - Each chart is an inline SVG as in `MinuteChart` (`viewBox`, `preserveAspectRatio="none"`, `role="img"`, `aria-label`): shades (`no_data` in `currentColor`, `not_recorded` in `var(--color-warning)`), bars (`var(--color-info)` for trades, `currentColor` for contracts; a partial bar at half opacity), and one tick line per counted bar.
   - The mark row is a `div` with `aria-hidden` above the trades chart; each mark is an absolutely positioned, rotated square, placed by `leftPercent`.
   - The fault line has `role="alert"` and a warning badge "Write fault" before the sentence of the view-model. The burst table uses the `Table` parts of `@darkfactory/ui` with a caption, inside a region that scrolls when the table is wider than the panel.
   - Data attributes for the tests: `data-flow-tape-speed` (the tape symbol), `data-flow-tape-state` (`loading`, `failed` or `document`), `data-flow-tape-chart` (`trades` or `contracts`), `data-flow-tape-bar` (`full` or `partial`), `data-flow-tape-tick`, `data-flow-tape-shade` (the state), `data-flow-tape-marks`, `data-flow-tape-mark`, `data-flow-tape-fault`, `data-flow-tape-error`, and one attribute per text part (`-line`, `-empty`, `-legend`, `-rule`, `-evaluated`, `-burst`, `-count`).
 
-#### 27. `apps/web/src/components/portal/flow-tape-speed-panel.test.tsx` (Create)
+#### 27. `apps/web/src/components/portal/flow/flow-tape-speed-panel.test.tsx` (Create)
 
-- **Type / Scope**: component tests in the form of `apps/web/src/components/portal/flow-control-panel.test.tsx`: the `// @vitest-environment jsdom` line, `act` from `react`, `createRoot` from `react-dom/client` and a local `mount` helper. `apps/web` has no Testing Library.
+- **Type / Scope**: component tests in the form of `apps/web/src/components/portal/flow/flow-control-panel.test.tsx`: the `// @vitest-environment jsdom` line, `act` from `react`, `createRoot` from `react-dom/client` and a local `mount` helper. `apps/web` has no Testing Library.
 - **Proposed Changes**:
   - Loading: the loading text and `data-flow-tape-state="loading"`. Without a document the panel keeps a minimum height of the two charts (`min-h-80`), so its answer does not push the panels below it far down.
   - Failed without a document: the error line with code, message and the retry seconds. Failed with a document: the error line and the charts.
@@ -743,7 +743,7 @@ Geometry of `buildTapeSpeedChart` (it always returns a chart):
   - The fault line is present only when the view-model returns one.
   - The title for SPY names ES and the group.
 
-#### 28. `apps/web/src/components/portal/flow-workspace.tsx` (Modify)
+#### 28. `apps/web/src/components/portal/flow/flow-workspace.tsx` (Modify)
 
 - **Type / Scope**: page body.
 - **Proposed Changes**:
@@ -754,7 +754,7 @@ Geometry of `buildTapeSpeedChart` (it always returns a chart):
   - `FlowTapeSpeedPanel` is rendered after the control panel and the not-collected line, above `SnapshotView`. `SnapshotView` does not change.
   - The header comment names the panel.
 
-#### 29. `apps/web/src/components/portal/flow-workspace.test.tsx` (Modify)
+#### 29. `apps/web/src/components/portal/flow/flow-workspace.test.tsx` (Modify)
 
 - **Type / Scope**: component tests; every gateway double and both client doubles of the browser-gateway tests gain `tapeSpeed`.
 - **Proposed Changes**:
@@ -816,7 +816,7 @@ Geometry of `buildTapeSpeedChart` (it always returns a chart):
 
 - **Compilation/Build**: `bun run check` (format check, lint, typecheck).
 - **Unit Tests**: `pnpm exec vitest run --config vitest.config.ts --project unit <file>` for each new or changed unit test file while iterating; `bun run test:unit` before the push.
-- **Contract Tests**: `pnpm exec vitest run --config vitest.config.ts --project contract packages/api/src/flow-tape-speed.contract.test.ts`; `bun run test:contract`.
+- **Contract Tests**: `pnpm exec vitest run --config vitest.config.ts --project contract packages/api/src/flow/flow-tape-speed.contract.test.ts`; `bun run test:contract`.
 - **Integration**: `bun scripts/with-test-env.ts pnpm exec vitest run --config vitest.config.ts --project integration tests/integration/database/flow-tape-seconds.test.ts tests/integration/database/database.test.ts`.
 - **Static Analysis & Linting**: `bun run verify:core` and `bun run test:json-data`.
 - **Test Coverage Requirement**: 100% lines, branches, functions and statements for every new or changed source file (no flow file is in `scripts/ci/coverage-baseline.json`); no file is added to that list, and no listed minimum falls.

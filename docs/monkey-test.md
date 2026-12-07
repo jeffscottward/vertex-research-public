@@ -1,6 +1,6 @@
 # Monkey-Test Entry Randomizer
 
-The Monkey-Test entry randomizer (`packages/api/src/quant-monkey-test.ts`) tests whether a strategy's entry rule beats a 1,000-draw random-entry null distribution under identical market bars, transaction costs, side, and either identical exit/sizing mechanics (`sameExits`) or matched trade count and holding durations (`matchedHold`).
+The Monkey-Test entry randomizer (`packages/api/src/quant-lab/quant-monkey-test.ts`) tests whether a strategy's entry rule beats a 1,000-draw random-entry null distribution under identical market bars, transaction costs, side, and either identical exit/sizing mechanics (`sameExits`) or matched trade count and holding durations (`matchedHold`).
 
 It is a research-only validation check. Passing a Monkey Test never authorizes a live order, arms trading, or changes risk limits.
 

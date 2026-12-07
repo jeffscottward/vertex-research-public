@@ -35,7 +35,7 @@ Non-goals: a new oRPC procedure or schema version, deeper book capture (the reco
 | --- | --- |
 | `packages/api` contract, DB, collector | None. The view reuses the `flow-liquidity-heatmap.v1` document the panel already loads. |
 | `apps/web/src/features/flow/persistent-liquidity-view-model.ts` (new) | Pure functions: `buildPersistentLiquidity`, `persistenceBinSize`, `persistentPlotCells`, `persistentLevelRows`, `persistentLevelsNote`, `persistentInspectLabel`, `persistenceRuleLine`, `persistenceHorizonNote`, `persistentAriaLabel`, `heatmapLayer` (what the panel draws for each view), option lists and defaults. |
-| `apps/web/src/components/portal/flow-liquidity-heatmap-panel.tsx` | A view switch (Resting depth / Persistent levels), three selects in persistent view, persistent legend, rule line, horizon note, and a persistent-levels table in place of the walls table. |
+| `apps/web/src/components/portal/flow/flow-liquidity-heatmap-panel.tsx` | A view switch (Resting depth / Persistent levels), three selects in persistent view, persistent legend, rule line, horizon note, and a persistent-levels table in place of the walls table. |
 
 The computation is client-side because it needs only the document already on the page (at most 240 columns × 80 rows). It is a pure function, so it has no lifecycle, retries or resources: React `useState`/`useMemo` hold the ephemeral view and settings (CONVENTIONS: no XState machine or Effect for a pure, local transform; no telemetry event, because nothing leaves the browser).
 
@@ -88,7 +88,7 @@ The persistent-levels table lists up to 8 drawn bins of the newest recorded colu
 ## Verification
 
 - `apps/web/src/features/flow/persistent-liquidity-view-model.test.ts`: bin sizes, timer growth, saturation, faint cells, one miss held and two misses reset, hold through gaps and unobserved rows, tick moves inside a bin and across a bin edge, longer neighbour run, partly seen edge bins, touch bins, thresholds, level ordering and limit, plot geometry, text helpers and the layer of each view.
-- `apps/web/src/components/portal/flow-liquidity-heatmap-panel.test.tsx`: switch views, change each select, horizon note, levels line, inspection label, persistent table, empty persistent state, and switch back to depth.
+- `apps/web/src/components/portal/flow/flow-liquidity-heatmap-panel.test.tsx`: switch views, change each select, horizon note, levels line, inspection label, persistent table, empty persistent state, and switch back to depth.
 - Focused coverage of the two files: 100% lines, statements, functions and branches.
 - Browser check: the `/lab/flow` lab entry in headless Chrome, dark mode, 1440 px and 375 px (images above and in `designs/persistent-liquidity-levels/`).
 

@@ -23,7 +23,7 @@ For every contract that Yahoo lists, the chain shows the OI that the clearing ho
 
 ## Problem
 
-The chain takes each value from the first source that has it. For OI the order is Quant Data, then Yahoo (`OPTIONS_CHAIN_PRIORITY.openInterest` in `packages/api/src/options-chain-merge.ts`). Quant Data has no OI per option contract. Its value is the `openInterest` field of the newest print of the contract (`flowByContract` in `packages/api/src/server/options-chain-quantdata.ts`), and the adapter accepts 0 as a reported OI.
+The chain takes each value from the first source that has it. For OI the order is Quant Data, then Yahoo (`OPTIONS_CHAIN_PRIORITY.openInterest` in `packages/api/src/options/options-chain-merge.ts`). Quant Data has no OI per option contract. Its value is the `openInterest` field of the newest print of the contract (`flowByContract` in `packages/api/src/server/options-chain-quantdata.ts`), and the adapter accepts 0 as a reported OI.
 
 That print value differed from two other sources for 18 of 57 checked contracts: it was 0 for 15 contracts that have OI, and above 0 but lower for 3. Because Quant Data comes first, the print value replaces the Yahoo value. The chain then shows 0 for contracts with an OI of 1,434 to 35,063, and the put/call OI totals of the expiry are too low.
 
@@ -127,7 +127,7 @@ In scope: the priority order of one field, the adapter rule, their tests, the ch
 
 Not in scope:
 
-- The stored prints (table `flow_option_prints`, written by `parseOptionPrints` in `packages/api/src/flow-options.ts`). The column `open_interest` keeps the raw value; since PRs #451 and #453, `oiFlags` reads `openInterest === 0` on stored prints to treat their Opening and Vol > OI flags as not reported.
+- The stored prints (table `flow_option_prints`, written by `parseOptionPrints` in `packages/api/src/flow/flow-options.ts`). The column `open_interest` keeps the raw value; since PRs #451 and #453, `oiFlags` reads `openInterest === 0` on stored prints to treat their Opening and Vol > OI flags as not reported.
 - The flags Opening and Vol > OI on the Flow page. They are Quant Data's own flags (`isOpeningPosition`, `isVolumeGreaterThanOpenInterest`). Follow-up card `vertex-flow-print-flags-oi-zero` proved from QuantVPS stored prints that both flags are `true` on every `open_interest = 0` print and shipped the not-reported third state in PRs #451, #453, and #459.
 - Strike profiles, GEX and max pain on `/charts`. They read the open-interest-by-strike endpoint (option E). For SPY strike 700 it returned calls 43,925 and puts 223,749 (all expiries together) in the same check.
 
@@ -150,12 +150,12 @@ The change is built. The fix commit of the pull request is the exact text of the
 | Path | Action |
 | --- | --- |
 | `packages/api/src/server/options-chain-quantdata.ts` | Modify |
-| `packages/api/src/options-chain-merge.ts` | Modify |
+| `packages/api/src/options/options-chain-merge.ts` | Modify |
 | `packages/api/src/contracts/options-chain.ts` | Modify |
 | `packages/api/openapi.json` | Modify (generated) |
-| `packages/api/src/options-chain-quantdata.test.ts` | Modify |
-| `packages/api/src/options-chain.test.ts` | Modify |
-| `packages/api/src/options-chain-merge.test.ts` | Modify |
+| `packages/api/src/options/options-chain-quantdata.test.ts` | Modify |
+| `packages/api/src/options/options-chain.test.ts` | Modify |
+| `packages/api/src/options/options-chain-merge.test.ts` | Modify |
 | `docs/data-sources-and-platform-roles.md` | Modify |
 | `docs/vertex-rebuild/data-sources/reel-de8mrtzrrpy.md` | Modify (one sentence) |
 | `CHANGELOG.md` | Modify |
@@ -182,22 +182,22 @@ if (openInterest.success && at >= tally.openInterestAt) {
 
 ### Step 2: source order of one field
 
-- File `packages/api/src/options-chain-merge.ts`: in `OPTIONS_CHAIN_PRIORITY`, `openInterest: ["yahoo", "quantdata"]`, with a comment that states the exception and its reason. `mergeContract` already calls `pick` with this list, so no other merge code changes.
+- File `packages/api/src/options/options-chain-merge.ts`: in `OPTIONS_CHAIN_PRIORITY`, `openInterest: ["yahoo", "quantdata"]`, with a comment that states the exception and its reason. `mergeContract` already calls `pick` with this list, so no other merge code changes.
 - File `packages/api/src/contracts/options-chain.ts`: in `OptionContractSourcesSchema`, `openInterest: z.enum(["yahoo", "quantdata"]).nullable()`. For a client the order of an enum has no meaning. It changes because the existing test "is the one source order per field and names only contract sources" requires the enum order to equal the priority order. The set of values is the same. A client now receives `yahoo` as the OI source of a contract for which it received `quantdata` before.
 - `bun run openapi:generate` rewrites `packages/api/openapi.json`. The two `openInterest` source enums (the call and the put of a chain row) change their order; the commit shows no other change in that file.
 
 ### Step 3: notes for the reader
 
-File: `packages/api/src/options-chain-merge.ts`, function `chainNotes`.
+File: `packages/api/src/options/options-chain-merge.ts`, function `chainNotes`.
 
 - The note built from `IV: ${split("iv")}. Open interest: ${split("openInterest")}.` gets the constant `PRINT_OPEN_INTEREST_NOTE` appended when Quant Data has rows (`facts.quantDataRows`): "A Quant Data print value is used only when no other source has the open interest. A print value of 0 is read as not reported." The sentence is appended to an existing note, because the API schema allows at most 10 notes of at most 300 characters and 10 notes can already occur. With two counts of up to four digits per field the note has 234 characters. The sentence names no second source, because existing tests require that the notes do not name Yahoo when Yahoo failed.
 - The next note changed its first sentence from "Quant Data open interest and flow come from the order-flow prints of the last 24 hours, so a contract without a print shows neither." to "Quant Data flow and print open interest come from the order-flow prints of the last 24 hours, so a contract without a print has neither." The old text said that a contract without a print shows no OI, which is false when Yahoo supplies it.
 
 ### Step 4: tests
 
-- `packages/api/src/options-chain-quantdata.test.ts`: new test "reads a print open interest of 0 as not reported" (check 1). Puts at the strikes 90 to 93 with prints at two trade times.
-- `packages/api/src/options-chain.test.ts`: new test "open interest: Yahoo first; a Quant Data print value fills a contract Yahoo does not list, and a print value of 0 is not used" (check 2). It uses the configured Quant Data client with a fake `fetch`. The Yahoo fixture lists the strikes 90, 100 and 110, so the two contracts without a Yahoo row are puts at 60 and 61. The test "Quant Data present: IV, delta and open interest are tagged quantdata and flow is set" has the new title "Quant Data present: IV and delta are tagged quantdata, flow is set and the open interest stays Yahoo's" and expects the Yahoo OI (2210, source `yahoo`).
-- `packages/api/src/options-chain-merge.test.ts`: the priority test expects the new order. The test "takes each value from the first source of its priority order" expects the Yahoo OI for the contract that both sources have, the split "Open interest: Yahoo Finance for 6, Quant Data for 1" and the two changed notes. New test "shows an open interest of 0 from Yahoo, also when a Quant Data print carries a value" (check 3). The first-page test expects the new first sentence of its note.
+- `packages/api/src/options/options-chain-quantdata.test.ts`: new test "reads a print open interest of 0 as not reported" (check 1). Puts at the strikes 90 to 93 with prints at two trade times.
+- `packages/api/src/options/options-chain.test.ts`: new test "open interest: Yahoo first; a Quant Data print value fills a contract Yahoo does not list, and a print value of 0 is not used" (check 2). It uses the configured Quant Data client with a fake `fetch`. The Yahoo fixture lists the strikes 90, 100 and 110, so the two contracts without a Yahoo row are puts at 60 and 61. The test "Quant Data present: IV, delta and open interest are tagged quantdata and flow is set" has the new title "Quant Data present: IV and delta are tagged quantdata, flow is set and the open interest stays Yahoo's" and expects the Yahoo OI (2210, source `yahoo`).
+- `packages/api/src/options/options-chain-merge.test.ts`: the priority test expects the new order. The test "takes each value from the first source of its priority order" expects the Yahoo OI for the contract that both sources have, the split "Open interest: Yahoo Finance for 6, Quant Data for 1" and the two changed notes. New test "shows an open interest of 0 from Yahoo, also when a Quant Data print carries a value" (check 3). The first-page test expects the new first sentence of its note.
 
 ### Step 5: documentation
 
@@ -214,7 +214,7 @@ The review of the code diff found three more texts that stated the old order: th
 
 ### Step 7: deploy and live check (open)
 
-The web app deploy follows `infra/quantvps/README.md` ("Deploy a new web build"). That route refuses a restart in US market hours. The job that wrote this plan has no access to that server, so a deploy card runs the deploy after the merge: either its own card or the next deploy of the base branch, which then contains the fix. The card that runs the deploy also runs check 5 and records the result on card vertex-chain-oi-quantdata-zero. Wait at least 6 minutes after the deploy: the chain cache lasts 60 s and the shared Quant Data cache 5 minutes.
+The web app deploy follows `infra/quant-vps/web/README.md` ("Deploy a new web build"). That route refuses a restart in US market hours. The job that wrote this plan has no access to that server, so a deploy card runs the deploy after the merge: either its own card or the next deploy of the base branch, which then contains the fix. The card that runs the deploy also runs check 5 and records the result on card vertex-chain-oi-quantdata-zero. Wait at least 6 minutes after the deploy: the chain cache lasts 60 s and the shared Quant Data cache 5 minutes.
 
 ### Rollback
 

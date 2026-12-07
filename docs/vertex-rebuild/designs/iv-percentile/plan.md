@@ -140,5 +140,5 @@ For each underlying in `OPENBB_CORE7`:
 
 ## Rollout and revert
 
-- **Deploy:** After PR merge, deploy `vertex-web` on QuantVPS outside market hours (after 16:00 ET or before 08:30 ET) via `infra/quantvps/restart-when-idle.sh` after claiming `deploy:quantvps:vertex-web`, then verify `openbb.volContext` live with the agent read key for `QQQ`, `SPY`, `IWM`, and `DIA`.
+- **Deploy:** After PR merge, deploy `vertex-web` on QuantVPS outside market hours (after 16:00 ET or before 08:30 ET) via `infra/quant-vps/web/restart-when-idle.sh` after claiming `deploy:quantvps:vertex-web`, then verify `openbb.volContext` live with the agent read key for `QQQ`, `SPY`, `IWM`, and `DIA`.
 - **Revert:** Purely additive contract/UI change with no database migration. `git revert` of the merge commit cleanly restores the prior behavior and OpenAPI spec.

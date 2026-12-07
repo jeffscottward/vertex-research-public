@@ -97,12 +97,12 @@ vertex-research-public/
 │   ├── control-client/       # Control-plane client library
 │   ├── contracts/            # Cross-language contract artifacts & fixtures
 │   └── vibe-trading/         # Isolated experimental research service
-├── infra/                    # Deployment units, Docker Compose & host runbooks
-│   ├── quant-vps/            # Execution-host systemd units, exec-node & status services
-│   ├── quantvps/             # Idle-aware vertex-web.service deploy & restart wrapper
+├── infra/                    # Deployment units, Docker Compose & host runbooks (see infra/README.md)
+│   ├── quant-vps/            # Execution-host systemd units: web/, exec-node/, status/, history/, recovery/
+│   ├── openbb/               # OpenBB rig collector (rig/) & QuantVPS freshness/overdue timers
+│   ├── flow/                 # SPY/ES flow collector QuantVPS timer & install scripts (quant-vps/)
 │   ├── research-worker/      # Research-host Nautilus backtest worker units
-│   ├── flow/                 # SPY/ES flow collector timers & service templates
-│   ├── openbb/               # OpenBB timer & host install scripts
+│   ├── rig/                  # Research-host engine-status & market-context push units
 │   └── docker/               # Local PostgreSQL development & test Compose stack
 ├── scripts/                  # Bun CLI scripts behind root package.json commands & CI gates
 ├── research/                 # Backtests, macro studies, master-rules pack & theses
@@ -155,7 +155,7 @@ Most feature jobs (the `vertex:` scripts) are documented with their feature unde
 ### Deploy
 
 - A change reaches the live branch through a pull request whose required checks are green. Before any deploy, dispatch `ci.yml` on the exact commit and confirm the run's `head_sha` ([docs/deploy.md](docs/deploy.md#release-checklist)).
-- Execution host: the web app runs as `vertex-web.service`. Deploy a web build and restart the unit only through `infra/quantvps/restart-when-idle.sh` ([infra/quantvps/README.md](infra/quantvps/README.md)). The other host services and their install and rollback steps are in `infra/quant-vps/`; the flow collector timer installs from `infra/flow/quantvps/`.
+- Execution host: the web app runs as `vertex-web.service`. Deploy a web build and restart the unit only through `infra/quant-vps/web/restart-when-idle.sh` ([infra/quant-vps/web/README.md](infra/quant-vps/web/README.md)). The other host services, target-host map and host-pinned unit paths are documented in [infra/README.md](infra/README.md); the flow collector timer installs from `infra/flow/quant-vps/`.
 - Cloudflare: only through the official `@vinext/cloudflare` path (`bun run deploy:web:check`, [docs/deploy.md](docs/deploy.md)). This deployment is blocked today ([docs/vertex-deployment-safety.md](docs/vertex-deployment-safety.md)).
 
 ## Safety and trading authority

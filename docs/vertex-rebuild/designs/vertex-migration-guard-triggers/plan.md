@@ -4,7 +4,7 @@
 
 ## Problem
 
-Before every `vertex-web` deployment on QuantVPS, `infra/quantvps/restart-when-idle.sh` (running on `omarchy-rig`, the Linux compute host) executes `scripts/db-migrations-check.ts` (backed by `scripts/migrations/check-applied.ts`). Because QuantVPS applies individual SQL migrations with `psql`, `drizzle.__drizzle_migrations` is incomplete. The guard therefore checks each migration (identified by its journal `tag`, such as `0104_jev_verdict_log_append_only`) against the live PostgreSQL catalog using a single read-only SQL query (`MIGRATIONS_SNAPSHOT_SQL`).
+Before every `vertex-web` deployment on QuantVPS, `infra/quant-vps/web/restart-when-idle.sh` (running on `omarchy-rig`, the Linux compute host) executes `scripts/db-migrations-check.ts` (backed by `scripts/migrations/check-applied.ts`). Because QuantVPS applies individual SQL migrations with `psql`, `drizzle.__drizzle_migrations` is incomplete. The guard therefore checks each migration (identified by its journal `tag`, such as `0104_jev_verdict_log_append_only`) against the live PostgreSQL catalog using a single read-only SQL query (`MIGRATIONS_SNAPSHOT_SQL`).
 
 In `checkAppliedMigrations`, each structural check adds the owning migration's `tag` to `structuralTags` (counted in `structuralCount`) and appends any violation to `reasonsByTag`. A migration passes whenever `reasonsByTag.get(tag)` is empty, regardless of whether its SHA-256 hash exists in `drizzle.__drizzle_migrations`. Currently, `scripts/migrations/check-applied.ts` inspects only tables (`T`), columns and nullability (`C`), indexes (`I`), constraints and widened `CHECK` literals (`K`), roles (`R`), and `vertex_research` table grants (`G`). It ignores function and trigger DDL. Consequently, a trigger-and-function-only migration such as `0104_jev_verdict_log_append_only.sql` produces zero structural expectations and passes (`EXIT_APPLIED`, code 0) even when it has never been applied on QuantVPS.
 
@@ -35,8 +35,8 @@ In `checkAppliedMigrations`, each structural check adds the owning migration's `
 | Modify | `scripts/migrations/check-applied.ts` | Snapshot query (`F`, `TR`), parser, SQL DDL extractor, `stripSqlComments` dollar-quote skip, `checkFunctionsAndTriggers`, header comment |
 | Modify | `scripts/migrations/check-applied.test.ts` | Shared snapshot test helpers (`emptySnapshot`, `buildSnapshot`) and unit tests reaching 100% coverage |
 | Modify | `tests/integration/database/migration-guard.test.ts` | Real-Postgres tests for dropped trigger, disabled trigger, and dropped trigger function (`CASCADE`) |
-| Modify | `infra/quantvps/restart-when-idle.sh` | Update migration guard header comment to include functions and triggers |
-| Modify | `infra/quantvps/README.md` | Update Migration guard section to include functions and triggers |
+| Modify | `infra/quant-vps/web/restart-when-idle.sh` | Update migration guard header comment to include functions and triggers |
+| Modify | `infra/quant-vps/web/README.md` | Update Migration guard section to include functions and triggers |
 | Create | `docs/vertex-rebuild/designs/vertex-migration-guard-triggers/*` | Plan doc, dark before-vs-after SVG, resolved Goldfish review report, EGM drift report |
 
 ## Detailed Design
@@ -116,7 +116,7 @@ In `checkAppliedMigrations`, each structural check adds the owning migration's `
     - Step 7: `DROP FUNCTION public.vertex_reject_native_approval_audit_mutation() CASCADE` -> flags `0008_vertex_buildout` with `expect.arrayContaining(["missing function vertex_reject_native_approval_audit_mutation", "missing trigger vertex_native_approval_audit.vertex_native_approval_audit_immutable", "missing trigger vertex_native_approval_audit.vertex_native_approval_audit_no_truncate"])`.
     - Step 8: `DROP FUNCTION public.jev_verdict_log_reject_mutation() CASCADE` -> flags `0104_jev_verdict_log_append_only` with `expect.arrayContaining(["missing function jev_verdict_log_reject_mutation", "missing trigger jev_verdict_log.jev_verdict_log_immutable", "missing trigger jev_verdict_log.jev_verdict_log_no_truncate"])`.
 - **Documentation**:
-  - Update header comments in `scripts/migrations/check-applied.ts` and `infra/quantvps/restart-when-idle.sh`, and the Migration guard bullet in `infra/quantvps/README.md`.
+  - Update header comments in `scripts/migrations/check-applied.ts` and `infra/quant-vps/web/restart-when-idle.sh`, and the Migration guard bullet in `infra/quant-vps/web/README.md`.
 
 ## Phasing & Checkpoints
 
@@ -129,7 +129,7 @@ In `checkAppliedMigrations`, each structural check adds the owning migration's `
 - **Risk: Pre-existing missing trigger/function on QuantVPS (`0005`, `0008`, `0012`, `0013`) blocks a future deploy.** Mitigation: this is intended guard behavior; `restart-when-idle.sh` reports the exact missing object and supports `--allow-unapplied-migrations "<reason>"` while the missing SQL is applied.
 - **Risk: Overloaded functions or same-function `CREATE OR REPLACE TRIGGER` edits.** Mitigation: `GROUP BY p.proname` deduplicates snapshot rows; adding a second overload of an existing function name or modifying trigger timing/events/`WHEN` without changing the function name will not be detected by existence/fn-name checks alone (documented in Out of scope).
 - **Risk: A future migration intentionally runs `ALTER TABLE ... DISABLE TRIGGER`.** Mitigation: not used in this repository; if introduced later, it would be flagged as disabled until the guard is extended or `--allow-unapplied-migrations` is used.
-- **No QuantVPS web deploy required:** `scripts/migrations/check-applied.ts` runs on `omarchy-rig` inside `infra/quantvps/restart-when-idle.sh`, not in the `apps/web` bundle.
+- **No QuantVPS web deploy required:** `scripts/migrations/check-applied.ts` runs on `omarchy-rig` inside `infra/quant-vps/web/restart-when-idle.sh`, not in the `apps/web` bundle.
 - **Rollback:** `git revert` the merge commit restores previous checker behavior with no database or service changes.
 
 ## Out of scope

@@ -53,8 +53,8 @@ Prefixes: API = `packages/api/src`, WEB = `apps/web/src`. Line numbers are of th
 
 ### Files
 
-- Modify `apps/web/src/components/portal/flow-workspace.tsx`
-- Modify `apps/web/src/components/portal/flow-workspace.test.tsx`
+- Modify `apps/web/src/components/portal/flow/flow-workspace.tsx`
+- Modify `apps/web/src/components/portal/flow/flow-workspace.test.tsx`
 - Modify `apps/web/src/components/portal/options-analytics-panel.tsx`
 - Modify `apps/web/src/components/portal/options-analytics-panel.test.tsx`
 - Modify `apps/web/src/features/flow/control-view-model.ts`
@@ -73,25 +73,25 @@ Prefixes: API = `packages/api/src`, WEB = `apps/web/src`. Line numbers are of th
 - Modify `packages/api/src/contracts/flow.ts`
 - Modify `packages/api/src/contracts/options-analytics.ts`
 - Modify `packages/api/src/contracts/options-chain.ts`
-- Modify `packages/api/src/flow-features.ts`
-- Modify `packages/api/src/flow-features.test.ts`
-- Modify `packages/api/src/flow-options.ts`
-- Modify `packages/api/src/flow-options.test.ts`
+- Modify `packages/api/src/flow/flow-features.ts`
+- Modify `packages/api/src/flow/flow-features.test.ts`
+- Modify `packages/api/src/flow/flow-options.ts`
+- Modify `packages/api/src/flow/flow-options.test.ts`
 - Modify `packages/api/src/gex-context.test.ts`
-- Modify `packages/api/src/options-analytics.test.ts`
-- Modify `packages/api/src/options-chain.test.ts`
+- Modify `packages/api/src/options/options-analytics.test.ts`
+- Modify `packages/api/src/options/options-chain.test.ts`
 - Modify `packages/api/src/server/flow.ts`
 - Modify `packages/api/src/server/flow.test.ts`
-- Modify `packages/api/src/server/flow-collect.ts`
-- Modify `packages/api/src/server/flow-collect.test.ts`
-- Modify `packages/api/src/server/flow-control.test.ts`
-- Modify `packages/api/src/server/flow-snapshot.ts`
-- Modify `packages/api/src/server/flow-snapshot.test.ts`
+- Modify `packages/api/src/server/flow/flow-collect.ts`
+- Modify `packages/api/src/server/flow/flow-collect.test.ts`
+- Modify `packages/api/src/server/flow/flow-control.test.ts`
+- Modify `packages/api/src/server/flow/flow-snapshot.ts`
+- Modify `packages/api/src/server/flow/flow-snapshot.test.ts`
 - Modify `packages/api/src/server/gex-context.ts`
 - Modify `packages/api/src/server/options-chain.ts`
 - Modify `tests/e2e/helpers/options-snapshot.ts`
 
-No file is created. `packages/db` does not change (rule 9). Not modified: `apps/web/src/components/portal/flow-control-panel.tsx` (its `formatMoney` arguments are never null; it compiles with the new default parameter), `packages/api/src/server/mcp.ts` (no description names an old value: the only quoted `unknown` is at :508, in another tool), and the `TradeSide` files (B17 kept).
+No file is created. `packages/db` does not change (rule 9). Not modified: `apps/web/src/components/portal/flow/flow-control-panel.tsx` (its `formatMoney` arguments are never null; it compiles with the new default parameter), `packages/api/src/server/mcp.ts` (no description names an old value: the only quoted `unknown` is at :508, in another tool), and the `TradeSide` files (B17 kept).
 
 ### Rows
 
@@ -143,24 +143,24 @@ Rule 11: one shared function `enumLabel<K extends string>(labels: Partial<Record
 4. `no_data` and `zero` of `GEX_REGIMES` are produced only by the live analytics path (`buildGexContext`, B34) and shown through the factor texts of B28. `tests/e2e/helpers/options-snapshot.ts` `EMPTY_GEX_CONTEXT` takes `bias: "not_received"` (:16), `regime: "no_term_data"` (:23), `regime: "no_data"` (:33) and the comment at :4 is reworded. `apps/web/src/lab/fixtures/market.ts` takes the B33 value text (:185) and `no_term_data` (:197).
 5. `features/flow/format.ts` has three importers outside view-model.ts: control-view-model.ts (modified, B3), flow-control-panel.tsx (not modified, see Files) and lab/fixtures/flow.ts (its GEX factor takes the vote `context`, B24). The other files that call functions with the same names import them from other modules.
 6. Allow list: remove the 6 open entries of this area: flow-workspace.tsx (`Flow snapshot unavailable. ${}`), options-analytics-panel.tsx (dash), features/flow/format.ts (dash), features/flow/view-model.ts (`Unknown` count 3; basis text), options-chain-table.tsx (dash). `MAX_OPEN` falls by 6. Kept entries do not change: flow-workspace.tsx range dash and flags dash (test :343 stays), panel hyphen, fake-gateways.ts dummy text.
-7. Not an audit row, fixed in this pull request: `optionEvents` in `packages/api/src/flow-options.ts` (:203) writes `side not classified` for a stored side `unknown` and `price not reported` for a null price into `flow_events.detail`; a test in `packages/api/src/flow-options.test.ts` asserts both. The same text prints the moneyness: a stored `unknown` moneyness is written as `moneyness not reported`. `printEvent` in `packages/api/src/flow-features.ts` writes `unsigned` for a trade side `unknown` in its detail text (`flow-features.test.ts` asserts it). Rows already stored keep the old words until they expire (14 days).
+7. Not an audit row, fixed in this pull request: `optionEvents` in `packages/api/src/flow/flow-options.ts` (:203) writes `side not classified` for a stored side `unknown` and `price not reported` for a null price into `flow_events.detail`; a test in `packages/api/src/flow/flow-options.test.ts` asserts both. The same text prints the moneyness: a stored `unknown` moneyness is written as `moneyness not reported`. `printEvent` in `packages/api/src/flow/flow-features.ts` writes `unsigned` for a trade side `unknown` in its detail text (`flow-features.test.ts` asserts it). Rows already stored keep the old words until they expire (14 days).
 8. B1: `FlowWorkspace` has no load badge. The alert paragraph carries the whole status line, starting with `loadFailedLabel(failedAt)`.
 9. Times: a time that comes as text (`gex.at`, `asOf`, `generatedAt`) is formatted with `statusTime` from `apps/web/src/components/status-time.ts`, which returns `time not reported by source` for a missing or unreadable time.
 10. Length: the longest new `value` is B22 (c) with a date, `No vote: source failed; last good 2026-11-18 14:05 UTC` (54 characters). The longest new `detail` is B28 `no_data` (prefix of 136 characters on a sentence of 155). A test asserts the longest text of each field.
 11. Existing assertions of an old text or value (file: lines). Update:
     - `packages/api/src/gex-context.test.ts`: 233, 273, 278, 419 (`"unknown"`); 428, 430, 432, 440 (`"Unknown"`); 425, 426, 433 (`"n/a"`)
-    - `packages/api/src/server/flow-snapshot.test.ts`: 269, 324, 350, 702, 703 (`"unknown"`); 276, 339, 340, 341, 342, 349, 350, 628 (`"n/a"`)
-    - `packages/api/src/server/flow-collect.test.ts`: 564 (pacing); 1657, 1661 (regime); 1697, 1705, 1711 (basis)
+    - `packages/api/src/server/flow/flow-snapshot.test.ts`: 269, 324, 350, 702, 703 (`"unknown"`); 276, 339, 340, 341, 342, 349, 350, 628 (`"n/a"`)
+    - `packages/api/src/server/flow/flow-collect.test.ts`: 564 (pacing); 1657, 1661 (regime); 1697, 1705, 1711 (basis)
     - `packages/api/src/server/flow.test.ts`: 160 (pacing)
-    - `packages/api/src/options-analytics.test.ts`: 1094
-    - `packages/api/src/flow-options.test.ts`: 120, 129, 183, 190 hold `"unknown"` as the stored side or moneyness word; they stay (rule 9), no update
-    - `apps/web/src/components/portal/flow-workspace.test.tsx`: 329 (vote), 364, 370, 390 (503 text and alert text)
+    - `packages/api/src/options/options-analytics.test.ts`: 1094
+    - `packages/api/src/flow/flow-options.test.ts`: 120, 129, 183, 190 hold `"unknown"` as the stored side or moneyness word; they stay (rule 9), no update
+    - `apps/web/src/components/portal/flow/flow-workspace.test.tsx`: 329 (vote), 364, 370, 390 (503 text and alert text)
     - `apps/web/src/components/portal/options-analytics-panel.test.tsx`: 219, 286, 309, 369
     - `apps/web/src/features/stock-detail/options-chain-table.test.tsx`: 70, 72, 74, 78, 79, 80
     - `apps/web/src/features/flow/view-model.test.ts`: 4, 122, 138, 152, 177, 209, 226
     - `apps/web/src/features/flow/format.test.ts`: 16, 26, 32, 45, 50, 52, 54, 61, 86, 87
     - `tests/e2e/helpers/options-snapshot.ts`: 4, 16, 23, 33; `apps/web/src/lab/fixtures/market.ts`: 185, 197
-12. `packages/api/src/server/flow-control.test.ts` gets the test that `SIDE_SIGN` gives 0 for the stored side `unknown` (the control path reads stored rows, so it never meets `not_classified`).
+12. `packages/api/src/server/flow/flow-control.test.ts` gets the test that `SIDE_SIGN` gives 0 for the stored side `unknown` (the control path reads stored rows, so it never meets `not_classified`).
 
 ## Area C: market context, feeds, news, calendar, congress (rows C1-C31)
 
@@ -168,8 +168,8 @@ Paths are repository-relative. `portal/` in the Rows table = `apps/web/src/compo
 
 ### Files
 
-- Modify `apps/web/src/components/portal/congress-trades-workspace.tsx`
-- Modify `apps/web/src/components/portal/congress-trades-workspace.test.tsx`
+- Modify `apps/web/src/components/portal/smart-money/congress-trades-workspace.tsx`
+- Modify `apps/web/src/components/portal/smart-money/congress-trades-workspace.test.tsx`
 - Modify `apps/web/src/components/portal/market-context-workspace.tsx`
 - Modify `apps/web/src/components/portal/market-context-workspace.test.tsx`
 - Modify `apps/web/src/components/portal/market-feeds-workspace.tsx`
@@ -258,8 +258,8 @@ No `packages/db` file, no `services/` file. `packages/api/src/server/congress-tr
 - Modify `apps/web/src/components/portal/breadth-90-chart.test.tsx`
 - Modify `apps/web/src/components/portal/rotation-matrix-workspace.tsx`
 - Modify `apps/web/src/components/portal/rotation-matrix-workspace.test.tsx`
-- Modify `apps/web/src/components/portal/sector-rotation-workspace.tsx`
-- Modify `apps/web/src/components/portal/sector-rotation-workspace.test.tsx`
+- Modify `apps/web/src/components/portal/sector-rotation/sector-rotation-workspace.tsx`
+- Modify `apps/web/src/components/portal/sector-rotation/sector-rotation-workspace.test.tsx`
 - Modify `tests/e2e/sector-rotation.spec.ts`
 - Modify `packages/api/src/contracts/sector-rotation.ts`
 - Modify `packages/api/src/server/sector-rotation.ts`

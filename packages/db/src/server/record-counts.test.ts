@@ -18,7 +18,7 @@ import { createBacktestRunsRepository } from "./backtest-runs.ts";
 import type { Database } from "./client.ts";
 import { createFlowRepository } from "./flow.ts";
 import { createOpenbbRepository } from "./openbb.ts";
-import { createPriceAlertRepository } from "./price-alerts.ts";
+import { createPriceAlertRepository } from "./price-alerts/price-alerts.ts";
 import {
   countRecordsByStatus,
   decodeRecordTime,

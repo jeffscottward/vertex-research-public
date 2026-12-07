@@ -82,7 +82,7 @@ systemctl --user daemon-reload && systemctl --user enable --now vertex-rig-push.
 Replaced units (before 2026-11-03): `systemctl --user disable --now vertex-engine-status-push.timer`, then
 delete `~/.config/systemd/user/vertex-engine-status-push.{service,timer}`.
 
-QuantVPS (root): install `infra/quantvps/engine-status/vertex-engine-status-write` to `/usr/local/sbin/`
+QuantVPS (root): install `infra/quant-vps/web/engine-status/vertex-engine-status-write` to `/usr/local/sbin/`
 (0755), create `/var/lib/vertex-engine-status` (0755), add the public key with the forced command above,
 install and start `vertex-engine-status.service`.
 

@@ -173,7 +173,7 @@ the same missing table never stand together.
 
 1. Merge with `scripts/merge-pr` when the required checks pass.
 2. Migration 0101 on the QuantVPS database, the write probe, then the web build through
-   `infra/quantvps/restart-when-idle.sh`, after 16:00 New York time (no deploy 08:30 to 16:00):
+   `infra/quant-vps/web/restart-when-idle.sh`, after 16:00 New York time (no deploy 08:30 to 16:00):
    [flow-pipeline.md, "Tape check and catch-up (migration 0101)"](../../flow-pipeline.md#tape-check-and-catch-up-migration-0101).
 3. Live check: the notes in the sample messages, rows in `flow_tape_audits`, the line on /flow.
 

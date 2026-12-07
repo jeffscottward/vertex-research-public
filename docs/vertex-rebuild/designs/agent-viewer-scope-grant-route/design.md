@@ -219,6 +219,6 @@ Wired into `appContract.vertex.viewerGrants` (`packages/api/src/contract.ts`) an
 
 ## 6. Live verification plan (after owner approval and deploy)
 
-1. Owner approves merge and QuantVPS web deploy (`infra/quantvps/README.md`, outside 07:00-16:00 ET).
+1. Owner approves merge and QuantVPS web deploy (`infra/quant-vps/web/README.md`, outside 07:00-16:00 ET).
 2. Owner (or authorized step) issues bounded read-only `paper` and `live` grants for the configured agent viewer via `/settings/administration`.
 3. Run `node ~/Github/tools/vertex-shot/vertex-portfolio-states.mjs /tmp/vertex-portfolio-states-live` on `omarchy-rig` (headless Chrome, dark mode, 1440px and 375px, projection panel only) and verify paper/live scopes appear and render their actual portfolio source states.

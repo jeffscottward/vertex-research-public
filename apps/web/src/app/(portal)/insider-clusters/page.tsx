@@ -1,5 +1,5 @@
-import { parseInsiderClustersParams } from "../../../components/portal/insider-clusters-params.ts";
-import { InsiderClustersWorkspace } from "../../../components/portal/insider-clusters-workspace.tsx";
+import { parseInsiderClustersParams } from "../../../components/portal/smart-money/insider-clusters-params.ts";
+import { InsiderClustersWorkspace } from "../../../components/portal/smart-money/insider-clusters-workspace.tsx";
 
 export const metadata = { title: "Insider cluster buys" };
 

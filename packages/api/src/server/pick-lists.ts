@@ -28,14 +28,14 @@ import {
   proposalCandidates,
   proposeMember,
   totalMaxLossPct,
-} from "../pick-list-proposal.ts";
+} from "../pick-lists/pick-list-proposal.ts";
 import {
   closesOf,
   notScreenedMember,
   type ScreenBar,
   screenMember,
   sectorEtfFor,
-} from "../pick-list-screen.ts";
+} from "../pick-lists/pick-list-screen.ts";
 import { isAgentViewerEmail } from "./agent-viewer.ts";
 import type { ApiContext } from "./context.ts";
 import type { DeployStatusConfig, DeployStatusFetch } from "./deploy-status.ts";

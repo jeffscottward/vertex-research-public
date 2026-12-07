@@ -57,7 +57,7 @@ S6 changes from the EMT file: cost 5 bp per side (E2) instead of 1 bp, and daily
 |---|---|---|
 |M1|Per variant portfolio (E8): Sharpe = mean daily return / standard deviation (sample, n−1) × √252, no risk-free rate; CAGR from compounded daily returns over 252-day years; maximum drawdown of the compounded equity; trades = round trips over all 14 symbols; trades per year = trades / (window trading days / 252).|T / A|
 |M2|The same Sharpe, CAGR, maximum drawdown and trades for each half (D4). A trade belongs to the half of its entry day.|T|
-|M3|Deflated Sharpe ratio (Bailey and López de Prado 2014) for every variant over the full window: trials = 13 (all variants), Sharpe variance = sample variance of the 13 daily Sharpe ratios, skew and raw kurtosis of the variant's daily returns, observations = window trading days. Same formula as `packages/api/src/quant-multiple-testing.ts`. The probability is reported; 0.95 or more is "significant after deflation".|T|
+|M3|Deflated Sharpe ratio (Bailey and López de Prado 2014) for every variant over the full window: trials = 13 (all variants), Sharpe variance = sample variance of the 13 daily Sharpe ratios, skew and raw kurtosis of the variant's daily returns, observations = window trading days. Same formula as `packages/api/src/quant-lab/quant-multiple-testing.ts`. The probability is reported; 0.95 or more is "significant after deflation".|T|
 |M4|Per-symbol Sharpe and trades for each variant (information only; not used by the decision).|A|
 
 ## Decision rule (per strategy and filter)

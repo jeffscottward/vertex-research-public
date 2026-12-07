@@ -21,7 +21,7 @@ Both PostgreSQL tables are already populated by `flow.collect` and retained for 
 - **Procedure:** `GET /flow/trade-bubbles` (`flow.tradeBubbles`), operator session or read-only agent viewer (`isAgentViewerReadProcedure`), no API key.
 - **Input:** `{ symbol: "ES" | "NQ", minutes: 15..390 (default 120) }`.
 - **Window anchoring:** anchors `windowEnd` to `newestDataAt(symbol)` extended by 60 s (clamped to `now`) when stored data precedes `now`, so deep trades inside the newest minute row are never cut off during post-close or weekend replay.
-- **Rules (`trade-bubbles.v1`, `packages/api/src/flow-trade-bubbles-rules.ts`):**
+- **Rules (`trade-bubbles.v1`, `packages/api/src/flow/flow-trade-bubbles-rules.ts`):**
   - Sanitizes candles and deep prints inside `[windowStart, windowEnd)`, sorts chronologically, computes full-window `buyTrades`, `sellTrades`, `buyVolume`, `sellVolume`, `netVolume`, `maxSize`, nearest-rank `p95Size`, `largestBubble` (largest size, tie-broken by newest `(second, seq)`), and `captureMode` (`streamed` | `sampled` | `mixed` | `none`).
   - Caps returned `bubbles` at 500 by keeping the largest prints when a rare busy window exceeds 500, re-sorting chronologically and flagging `totals.truncated = true` while preserving full-window totals.
 

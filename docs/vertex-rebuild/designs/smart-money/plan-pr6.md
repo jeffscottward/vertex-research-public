@@ -55,7 +55,7 @@ Every source in `FLOW_SOURCES` has `{ label, maxAgeSeconds, smartMoney }`:
 | `ticks` | 600 s (10 min, stock/futures session) | no |
 | `depth` | 180 s (3 min, stock/futures session) | no |
 
-`FLOW_STALE_SECONDS` in `packages/api/src/server/flow-snapshot.ts` derives from `FLOW_SOURCE_METADATA`.
+`FLOW_STALE_SECONDS` in `packages/api/src/server/flow/flow-snapshot.ts` derives from `FLOW_SOURCE_METADATA`.
 
 ### Pure overdue evaluator (`packages/api/src/openbb-overdue.ts`)
 
@@ -90,17 +90,17 @@ Every source in `FLOW_SOURCES` has `{ label, maxAgeSeconds, smartMoney }`:
   * Adds read-only `openbb_13f_changes` MCP tool (capped at 50 rows, explicit source/45-day delay/untrusted-text notice, research-only notice).
   * Updates `openbb_insider_clusters` description to mention optional `symbol` filter.
 
-## 3. QuantVPS timer (`scripts/openbb-overdue/`, `infra/openbb-overdue/quantvps/`)
+## 3. QuantVPS timer (`scripts/openbb-overdue/`, `infra/openbb/overdue/`)
 
 * `scripts/openbb-overdue/tick.ts` + `scripts/vertex-openbb-overdue-tick.ts` (`bun run vertex:openbb-overdue:tick [--dry-run]`): calls `openbb.checkSourceOverdue`, prints one concise summary line, delivers `pendingChat` to `VERTEX_ALERT_POST_URL`/`VERTEX_ALERT_CHANNEL` and acknowledges via `openbb.recordSourceOverdueChat` if server ntfy was not configured or failed.
-* `infra/openbb-overdue/quantvps/`:
+* `infra/openbb/overdue/`:
   * `vertex-openbb-overdue.service`: hardened `DynamicUser=yes`, `ProtectSystem=strict`, `NoNewPrivileges=yes`, `EnvironmentFile=/etc/vertex-autopilot/autopilot.env`, optional drop-ins for `/etc/vertex-openbb-overdue/agent-key.env` and `/etc/vertex-openbb-overdue/alert.env`.
   * `vertex-openbb-overdue.timer`: `OnCalendar=*-*-* *:00/15:00 America/New_York`, `RandomizedDelaySec=30`, `Persistent=true`.
   * `install.sh` + `install.test.ts`: bundles `scripts/vertex-openbb-overdue-tick.ts` with `bun build --target=node --format=esm`, validates optional 0600 env files, installs to `/opt/vertex-openbb-overdue` with `.prev` rollback copies, enables timer.
 
 ## 4. Web UI (`apps/web`)
 
-* **`/smart-money` (`apps/web/src/components/portal/smart-money-workspace.tsx` + `smart-money-client.ts`):**
+* **`/smart-money` (`apps/web/src/components/portal/smart-money/smart-money-workspace.tsx` + `smart-money-client.ts`):**
   * Adds per-source freshness status strip (from `openbb.status` or each section's coverage: Options premium, Form 4 insiders, Congress House, Congress Senate, SEC 13F; shows exact "Overdue since …" when overdue).
   * Keeps `Large options trades (QuantData)` panel unchanged at top.
   * Adds three independent source panels below it, each with its own delay label, coverage badge, loading/error/empty state, and full-page link:
@@ -121,26 +121,26 @@ Every source in `FLOW_SOURCES` has `{ label, maxAgeSeconds, smartMoney }`:
 * Docs & visuals: `docs/vertex-rebuild/designs/smart-money/plan-pr6.md`, `plan-pr6.svg`, `design.md` (link PR 6 plan), `docs/vertex-rebuild/openbb.md`.
 * Contracts & pure domain: `packages/api/src/contracts/openbb.ts`, `packages/api/src/contracts/openbb-overdue.ts`, `packages/api/src/contracts/flow.ts`, `packages/api/src/contracts/congress-trades.ts`, `packages/api/src/contract.ts`, `packages/api/src/openbb-overdue.ts`, `packages/api/src/openbb-overdue.test.ts`, `packages/api/src/insider-clusters.ts`, `packages/api/src/insider-clusters.test.ts`, `packages/api/src/index.ts`, `packages/api/openapi.json`.
 * DB repository: `packages/db/src/server/openbb.ts`, `packages/db/src/server/openbb.test.ts`, `packages/db/src/server/index.ts`.
-* API server & MCP: `packages/api/src/server/flow-snapshot.ts`, `packages/api/src/server/smart-money.ts`, `packages/api/src/server/openbb.ts`, `packages/api/src/server/openbb-overdue.ts`, `packages/api/src/openbb-overdue-server.test.ts`, `packages/api/src/server/router.ts`, `packages/api/src/server/operator-access.ts`, `packages/api/src/server/mcp.ts`, `packages/api/src/openbb-server.test.ts`, `packages/api/src/agent-viewer.test.ts`, `packages/api/src/server/mcp.test.ts`.
-* QuantVPS timer & tick: `package.json`, `scripts/openbb-overdue/tick.ts`, `scripts/openbb-overdue/tick.test.ts`, `scripts/vertex-openbb-overdue-tick.ts`, `infra/openbb-overdue/quantvps/*`.
-* Web UI: `apps/web/src/components/portal/smart-money-client.ts`, `smart-money-client.test.ts`, `smart-money-sections.tsx`, `smart-money-workspace.tsx`, `smart-money-workspace.test.tsx`, `apps/web/src/features/openbb/gateway.ts`, `gateway.test.ts`, `openbb-panels.tsx`, `openbb-panels.test.tsx`, `smart-money-filings-sections.tsx`, `smart-money-filings-sections.test.tsx`.
+* API server & MCP: `packages/api/src/server/flow/flow-snapshot.ts`, `packages/api/src/server/smart-money.ts`, `packages/api/src/server/openbb.ts`, `packages/api/src/server/openbb-overdue.ts`, `packages/api/src/openbb-overdue-server.test.ts`, `packages/api/src/server/router.ts`, `packages/api/src/server/operator-access.ts`, `packages/api/src/server/mcp.ts`, `packages/api/src/openbb-server.test.ts`, `packages/api/src/agent-viewer.test.ts`, `packages/api/src/server/mcp.test.ts`.
+* QuantVPS timer & tick: `package.json`, `scripts/openbb-overdue/tick.ts`, `scripts/openbb-overdue/tick.test.ts`, `scripts/vertex-openbb-overdue-tick.ts`, `infra/openbb/overdue/*`.
+* Web UI: `apps/web/src/components/portal/smart-money/smart-money-client.ts`, `smart-money-client.test.ts`, `smart-money-sections.tsx`, `smart-money-workspace.tsx`, `smart-money-workspace.test.tsx`, `apps/web/src/features/openbb/gateway.ts`, `gateway.test.ts`, `openbb-panels.tsx`, `openbb-panels.test.tsx`, `smart-money-filings-sections.tsx`, `smart-money-filings-sections.test.tsx`.
 
 ## 6. Verification
 
 * Unit & contract tests: 100% line/branch/function/statement coverage on all changed/added files (including `openbb-overdue.ts`, server handlers, tick client, `install.test.ts`, `smart-money-workspace.tsx`, `openbb-panels.tsx`).
 * Repository gates: `bun run check`, `bun run test:json-data`, status-language tests (`apps/web/src/status-language.test.ts`, `packages/api/src/status-language.test.ts`), `public-names` check, OpenAPI drift check, `bun run verify:prepush`.
 * Fresh-context review of full diff at HEAD; CI green on GitHub PR.
-* Deploy & live check (performed on rig/QuantVPS after 16:00 ET or before 08:30 ET, owner rule 2026-11-16): deploy web with `infra/quantvps/restart-when-idle.sh`, install `vertex-openbb-overdue.timer` with `infra/openbb-overdue/quantvps/install.sh`, run `--dry-run` + one real tick, verify `/smart-money`, `/stock/AAPL?tab=filings`, `openbb_status` MCP, and `openbb_13f_changes` MCP.
+* Deploy & live check (performed on rig/QuantVPS after 16:00 ET or before 08:30 ET, owner rule 2026-11-16): deploy web with `infra/quant-vps/web/restart-when-idle.sh`, install `vertex-openbb-overdue.timer` with `infra/openbb/overdue/install.sh`, run `--dry-run` + one real tick, verify `/smart-money`, `/stock/AAPL?tab=filings`, `openbb_status` MCP, and `openbb_13f_changes` MCP.
 
 ## 7. Deploy and rollback
 
 Deploy (after 16:00 ET or before 08:30 ET, or weekend):
 
 1. No database migration needed (`price_freshness_state` from migration 0092 already holds named monitors).
-2. Deploy `vertex-web` via `infra/quantvps/restart-when-idle.sh` (web only; never restarts trading units).
+2. Deploy `vertex-web` via `infra/quant-vps/web/restart-when-idle.sh` (web only; never restarts trading units).
 3. Verify `openbb.status` returns `sources` with `overdue` and `openbb.changes13f` returns 13F changes.
 4. Create `/etc/vertex-openbb-overdue/alert.env` (mode 0600, root) with `VERTEX_ALERT_POST_URL` and `VERTEX_ALERT_CHANNEL` (required whenever `VERTEX_PRICE_ALERTS_NTFY_*` is not configured on QuantVPS so pending alerts deliver cleanly).
-5. Run `infra/openbb-overdue/quantvps/install.sh` from a clean checkout of the merged commit on the rig (builds the Node bundle and installs the timer onto QuantVPS over SSH).
+5. Run `infra/openbb/overdue/install.sh` from a clean checkout of the merged commit on the rig (builds the Node bundle and installs the timer onto QuantVPS over SSH).
 6. Run one `--dry-run` via `systemd-run --wait --pipe -p DynamicUser=yes ...` in the service environment (confirm no surprise never-run alerts), then `systemctl start vertex-openbb-overdue.service` and confirm `vertex-openbb-overdue.timer` is active.
 
-Rollback: `systemctl disable --now vertex-openbb-overdue.timer`, redeploy previous `vertex-web` via `infra/quantvps/restart-when-idle.sh --deploy <prev-sha> --allow-older "<reason>"`.
+Rollback: `systemctl disable --now vertex-openbb-overdue.timer`, redeploy previous `vertex-web` via `infra/quant-vps/web/restart-when-idle.sh --deploy <prev-sha> --allow-older "<reason>"`.

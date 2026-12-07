@@ -12,8 +12,8 @@
 
 Vertex Research is a private, login-only research portal. It shows research data only. Nothing in this plan places, changes or sizes an order.
 
-* **Flow collector.** The procedure `flow.collect` (`packages/api/src/server/flow-collect.ts`) runs every 60 seconds from a timer on QuantVPS. For each source of each instrument it first asks `flowSessionOpen(source, symbol, now)` (`packages/api/src/server/flow-snapshot.ts`). When the answer is false, it makes no live read ("market closed"); the option source then only drains stored gaps, as on a weekend. The sources (all New York time):
-  * `options`: option prints from QuantData, 09:30 to the close of the stream in `FLOW_OPTION_STREAMS` (`packages/api/src/flow-features.ts`): 16:15 for the SPX (ES), NDX (NQ), SPY, QQQ and IWM streams, 16:00 for NVDA.
+* **Flow collector.** The procedure `flow.collect` (`packages/api/src/server/flow/flow-collect.ts`) runs every 60 seconds from a timer on QuantVPS. For each source of each instrument it first asks `flowSessionOpen(source, symbol, now)` (`packages/api/src/server/flow/flow-snapshot.ts`). When the answer is false, it makes no live read ("market closed"); the option source then only drains stored gaps, as on a weekend. The sources (all New York time):
+  * `options`: option prints from QuantData, 09:30 to the close of the stream in `FLOW_OPTION_STREAMS` (`packages/api/src/flow/flow-features.ts`): 16:15 for the SPX (ES), NDX (NQ), SPY, QQQ and IWM streams, 16:00 for NVDA.
   * `gex`: the gamma exposure read, 09:30-16:15.
   * `net_drift`: the QuantData net drift read (net call and put premium per minute), 09:30-16:20.
   * `ticks` and `depth` of the stock-session instruments (`session: "stock"` in `FLOW_INSTRUMENTS`): SPY ticks and depth and QQQ depth from IBKR, 04:00-20:00 (extended hours). The plan calls these "the stock tape".
@@ -22,9 +22,9 @@ Vertex Research is a private, login-only research portal. It shows research data
 * **Shared session helpers.** Three functions decide what the flow pages and tools show, and every reader follows them:
   * `flowSessionOpen`, through `buildSourceFreshness`: the freshness state `fresh`, `stale` or `closed` of every `/flow` view and of options analytics, the no-data reason `market_closed` of `flow.control`, and the window of `flow.optionPrints`.
   * `flowSessionDate(now)` (`flow-snapshot.ts`): the New York date of the newest session at or before a time. Today it steps back over weekends and before 09:30, but not over holidays.
-  * `optionsSessionRange(date)` (`packages/api/src/server/flow-control.ts`): the options session of a date, always 09:30-16:15. Readers use it to bound stored rows, as the shown `sessionEnd`, and in `collectorCaughtUp` (`packages/api/src/server/options-analytics.ts`), which decides whether stored strike-profile flow is complete.
+  * `optionsSessionRange(date)` (`packages/api/src/server/flow/flow-control.ts`): the options session of a date, always 09:30-16:15. Readers use it to bound stored rows, as the shown `sessionEnd`, and in `collectorCaughtUp` (`packages/api/src/server/options-analytics.ts`), which decides whether stored strike-profile flow is complete.
 * **Overdue alert.** `openbb.status` and the overdue monitor (`evaluateOpenbbSources` in `openbb-overdue.ts`) use a second copy of the windows, `isFlowSourceSessionOpen`. It already checks NYSE trading days. Its stock window is the regular session, 09:30-16:00. For the market premium source, an open overdue alert clears after the close when today's capture is `complete`, or was captured at or after the clear cutoff: the close (16:15) minus the source's maximum age (`maxAgeSeconds` 1800, so 30 minutes), 15:45.
-* **Calendar.** `packages/api/src/nyse-calendar.ts` computes the NYSE full-day holidays of any year (`isNyseTradingDay`; one-off closures are in `NYSE_SPECIAL_CLOSURES`). The early-close rule lives in `nyseSession` (`packages/api/src/strategy-dsl-compile.ts`): on a trading day that is 3 July, 24 December or the day after Thanksgiving, the NYSE closes at 13:00 New York instead of 16:00. The exchange-sourced list `infra/quantvps/nyse-calendar.txt` (used by the deploy guard) holds the same holidays and early closes for 2025-2028.
+* **Calendar.** `packages/api/src/nyse-calendar.ts` computes the NYSE full-day holidays of any year (`isNyseTradingDay`; one-off closures are in `NYSE_SPECIAL_CLOSURES`). The early-close rule lives in `nyseSession` (`packages/api/src/strategy-dsl-compile.ts`): on a trading day that is 3 July, 24 December or the day after Thanksgiving, the NYSE closes at 13:00 New York instead of 16:00. The exchange-sourced list `infra/quant-vps/web/nyse-calendar.txt` (used by the deploy guard) holds the same holidays and early closes for 2025-2028.
 
 ## Problem
 
@@ -91,7 +91,7 @@ On the NYSE early-close days the US-listed equity and index options of all six s
 | Call `isFlowSourceSessionOpen` of `openbb-overdue.ts` from `flowSessionOpen` | Rejected | The two stock windows differ on purpose (extended hours for the collector, the regular session for the alert). A shared close-minute function keeps one calendar rule and both windows. |
 | One declarative window table for the collector and the alert | Rejected | A wider refactor than this bug fix; the remaining copies are recorded in Risks. |
 | Change `marketSession` (`packages/api/src/server/gex-context.ts`) to know holidays | Rejected | `marketSession` names the phase of the day for the GEX context and other readers; changing it changes those pages. After this change `flowSessionOpen` does not call it. |
-| Read the calendar from `infra/quantvps/nyse-calendar.txt` at run time | Rejected | It covers 2025-2028 only and is deploy-guard data outside `packages/api`. A test pins the rule to it instead. |
+| Read the calendar from `infra/quant-vps/web/nyse-calendar.txt` at run time | Rejected | It covers 2025-2028 only and is deploy-guard data outside `packages/api`. A test pins the rule to it instead. |
 | Absolute early-close times per window, or trading hours from the data vendor | Rejected | Every listed window shifts by the same 180 minutes; a per-window table is a second rule, and vendor hours are a new data dependency. |
 | Model CME holiday and early-close hours for ES and NQ | Deferred | CME has its own calendar (shortened sessions on most NYSE holidays). It needs its own data and plan (see Out of scope). |
 
@@ -103,7 +103,7 @@ On the NYSE early-close days the US-listed equity and index options of all six s
 * The text of `flowOptionDelayLabel` and the MCP tool description of `flow/optionPrints`: they name the regular hours.
 * The 405-minute point limits of the series contracts (`FLOW_*_MAX_POINTS`): an early-close session has fewer points.
 * The market premium gap fill. A seed run of `flow.collect` (an operator option that reads on request) now targets the last trading session on a holiday, through `flowSessionDate`.
-* The other early-close lists (`scripts/breadth-90/calendar.ts`, `infra/quantvps/nyse-calendar.txt`, the Python services): other dependency boundaries.
+* The other early-close lists (`scripts/breadth-90/calendar.ts`, `infra/quant-vps/web/nyse-calendar.txt`, the Python services): other dependency boundaries.
 * Two weekday statements of `flow-pipeline.md` that describe code this fix does not change: the daily series lists the stored sessions ("stored weekday options session"; a holiday has no stored session), and the `levels` previous close steps back by weekday with its own holiday fallback (`readPreviousClose` in `flow.ts`).
 * Orders, arming, risk settings and trading units.
 
@@ -113,7 +113,7 @@ On the NYSE early-close days the US-listed equity and index options of all six s
 | --- | --- | --- |
 | A closure that the calendar does not hold | The collector reads as before on that day | Same as the baseline; add the date to `NYSE_SPECIAL_CLOSURES` |
 | A one-off early close (none announced) | The rule cannot express it; the collector reads until the regular close | Add a list of one-off early closes when one is announced |
-| The calendar marks a trading day as a holiday or an early close | No option, GEX or net drift data for that day or afternoon; net drift and GEX have no backfill, so the loss is permanent; the overdue alert uses the same calendar and stays silent (common-mode fault); the deploy guard blocks a same-day fix | Accepted. The rule is pinned to the exchange-sourced `infra/quantvps/nyse-calendar.txt` for every day of 2025-2028 by a test, and the holidays of 2024-2028 by `price-freshness.test.ts` |
+| The calendar marks a trading day as a holiday or an early close | No option, GEX or net drift data for that day or afternoon; net drift and GEX have no backfill, so the loss is permanent; the overdue alert uses the same calendar and stays silent (common-mode fault); the deploy guard blocks a same-day fix | Accepted. The rule is pinned to the exchange-sourced `infra/quant-vps/web/nyse-calendar.txt` for every day of 2025-2028 by a test, and the holidays of 2024-2028 by `price-freshness.test.ts` |
 | An option stream that does not close early (none today) | It would stop three hours early | All six streams are US-listed equity or index options, which close early on these days |
 | The regular windows stay in two copies (`flowSessionOpen` and `isFlowSourceSessionOpen`) | A change to one window can miss the other | Accepted for this fix; both now share the calendar rule |
 | Security | None: no new input, no new access | — |
@@ -122,7 +122,7 @@ On the NYSE early-close days the US-listed equity and index options of all six s
 ## Acceptance criteria
 
 * Unit tests prove:
-  * `isNyseTradingDay` and `isNyseEarlyClose` agree with `infra/quantvps/nyse-calendar.txt` on every day of its covered years (2025-2028); `isNyseEarlyClose` is false on a day that is not a trading day; `nyseCloseMinute` returns the regular minute minus 180 on an early close and the regular minute on another day.
+  * `isNyseTradingDay` and `isNyseEarlyClose` agree with `infra/quant-vps/web/nyse-calendar.txt` on every day of its covered years (2025-2028); `isNyseEarlyClose` is false on a day that is not a trading day; `nyseCloseMinute` returns the regular minute minus 180 on an early close and the regular minute on another day.
   * `flowSessionOpen`, table-driven: on 2026-11-26 12:00 (holiday) false for SPY `options`, `gex`, `net_drift`, `ticks`, `depth` and QQQ `depth`, true for ES `ticks`; on 2026-11-27 (early close) the last open and first closed minute of SPY options (13:14/13:15), NVDA options (12:59/13:00), GEX (13:14/13:15), net drift (13:19/13:20), SPY ticks and QQQ depth (16:59/17:00). The existing regular-day cases stay.
   * `flowSessionDate`: 2026-11-26 12:00 → 2026-11-25; 2026-11-27 06:00 → 2026-11-25. The existing cases stay.
   * `optionsSessionRange("2026-11-27").to` is 13:15 New York.
@@ -147,25 +147,25 @@ All files below exist and are modified, except the new `packages/api/src/nyse-ca
    * Move `previousNyseTradingDay(todayUtcDay)` and its formatter `isoDayOf` from `openbb-overdue.ts` (same code); `openbb-overdue.ts` imports them from `./nyse-calendar.ts` and its test imports `previousNyseTradingDay` from there.
    * Add `export const utcDayOfIso = (iso: string): number` (`Date.parse(\`${iso}T00:00:00Z\`) / DAY_MS`) and use it in`openbb-overdue.ts` instead of its private `parseIsoUtcDay`.
 2. `packages/api/src/strategy-dsl-compile.ts`, `nyseSession`: replace the `date`, `month`, `dayOfMonth` locals and the early-close expression with `const earlyClose = isNyseEarlyClose(day);`. The import becomes `import { isNyseEarlyClose, isNyseTradingDay, weekday } from "./nyse-calendar.ts";`.
-3. New `packages/api/src/nyse-calendar.test.ts`: the parity test with `infra/quantvps/nyse-calendar.txt` (read with `readFileSync(new URL("../../../infra/quantvps/nyse-calendar.txt", import.meta.url))`, as `price-freshness.test.ts` reads the Python list): for every day of the `years` range, `isNyseTradingDay` is false exactly on the `closed` dates and weekends, and `isNyseEarlyClose` is true exactly on the `early:1300` dates. Plus `nyseCloseMinute(day, 975)` on 2026-11-27 (795) and 2026-11-23 (975), `isNyseEarlyClose` on 2026-11-26 (false, a holiday), and `previousNyseTradingDay`.
+3. New `packages/api/src/nyse-calendar.test.ts`: the parity test with `infra/quant-vps/web/nyse-calendar.txt` (read with `readFileSync(new URL("../../../infra/quant-vps/web/nyse-calendar.txt", import.meta.url))`, as `price-freshness.test.ts` reads the Python list): for every day of the `years` range, `isNyseTradingDay` is false exactly on the `closed` dates and weekends, and `isNyseEarlyClose` is true exactly on the `early:1300` dates. Plus `nyseCloseMinute(day, 975)` on 2026-11-27 (795) and 2026-11-23 (975), `isNyseEarlyClose` on 2026-11-26 (false, a holiday), and `previousNyseTradingDay`.
 4. Checkpoint: `pnpm exec vitest run src/nyse-calendar.test.ts src/strategy-dsl-compile.test.ts src/openbb-overdue.test.ts src/price-freshness.test.ts` in `packages/api`.
 
 ### Phase B: session helpers
 
-1. `packages/api/src/server/flow-snapshot.ts`:
+1. `packages/api/src/server/flow/flow-snapshot.ts`:
    * `flowSessionOpen`: keep `if (source === "market_premium") return true;` first. Rename the weekday local to `weekdayName`. Compute `const nyDay = newYorkDayOf(parts)`, where the module-private `newYorkDayOf` returns `utcDay(Number(parts["year"]), Number(parts["month"]) - 1, Number(parts["day"]))` (also used by `flowSessionDate`). A local function `nyseWindowOf(source, symbol)` returns the regular window `[open, close)` in New York minutes: `net_drift` 09:30-16:20 `[570, 980)`; `options` 09:30 to `FLOW_OPTION_STREAMS[symbol].closeMinuteEt`; `gex` 09:30-16:15 `[570, 975)`; `ticks` or `depth` of a `FlowSymbol` with `FLOW_INSTRUMENTS[symbol].session === "stock"` 04:00-20:00 `[240, 1200)`; otherwise `null`. With a window: return `isNyseTradingDay(nyDay) && minutes >= open && minutes < nyseCloseMinute(nyDay, close)`. Without a window: the existing `isFlowSymbol` test and the Globex rules on `weekdayName`, unchanged.
    * Doc comment of `flowSessionOpen`: "Is this source's market open now (New York wall time)? Equity and option sources follow the NYSE calendar: closed on a holiday, and on an early close their close moves 180 minutes earlier. ES and NQ ticks and depth follow CME Globex hours; CME holidays are not modelled."
    * `flowSessionDate`: `const today = utcDay(...)` of the New York date; return `isoDayOf(today)` when `isNyseTradingDay(today)` and the time is 09:30 or later, else `previousNyseTradingDay(today)`. Doc comment: "The New York date of the newest NYSE session at or before now (YYYY-MM-DD): today from 09:30 on a trading day, else the previous NYSE trading day."
    * Imports: `import { newYorkParts } from "./gex-context.ts";` (drop `marketSession`), and `isNyseTradingDay`, `isoDayOf`, `nyseCloseMinute`, `previousNyseTradingDay`, `utcDay` from `"../nyse-calendar.ts"`.
-2. `packages/api/src/server/flow-control.ts`:
+2. `packages/api/src/server/flow/flow-control.ts`:
    * `optionsSessionRange(date)`: `to` is `newYorkTime(date, nyseCloseMinute(utcDayOfIso(date), 975))`. Doc comment: "The options session of a New York date: 09:30 to 16:15 (13:15 on an NYSE early close)."
    * `futuresReason`: replace `!isWeekday(today)` with `!isNyseTradingDay(utcDayOfIso(today))`, and delete `isWeekday` (this was its only use).
-3. `packages/api/src/flow-control-rules.ts` imports contract types only, so the close comes in as a fact: `FlowSideFacts` gets `sessionEndEt: string`, which `flow-control.ts` sets to `etClock(optionsSessionRange(rows.sessionDate).to)` ("16:15 ET", "13:15 ET" after an early close). `closedDetail` uses it: `` `Last session ended ${facts.sessionEndEt} on ${facts.sessionDate}; ...` ``.
+3. `packages/api/src/flow/flow-control-rules.ts` imports contract types only, so the close comes in as a fact: `FlowSideFacts` gets `sessionEndEt: string`, which `flow-control.ts` sets to `etClock(optionsSessionRange(rows.sessionDate).to)` ("16:15 ET", "13:15 ET" after an early close). `closedDetail` uses it: `` `Last session ended ${facts.sessionEndEt} on ${facts.sessionDate}; ...` ``.
 4. Tests:
-   * `packages/api/src/server/flow-snapshot.test.ts`: the table-driven `flowSessionOpen` cases (plus SPX options of the ES stream on the holiday), the `flowSessionDate` cases of the acceptance criteria (plus 2026-11-27 14:00 → 2026-11-27), and a `buildFreshness` case: on the holiday the SPY ticks, depth, options and GEX rows are `closed`.
-   * `packages/api/src/server/flow-control.test.ts`: `optionsSessionRange("2026-11-27").to`; `flow.control` rows on 2026-11-26 12:00 (both sides `market_closed`, session date 2026-11-25, using the existing row builders of the file).
-   * `packages/api/src/server/flow-control.test.ts`: with session date 2026-11-27 at 14:00 New York the closed text says "ended 13:15 ET" (the fixture of `flow-control-rules.test.ts` gets `sessionEndEt: "16:15 ET"`).
-   * `packages/api/src/options-analytics.test.ts`: the two `storedProfileFlow` `complete` cases.
+   * `packages/api/src/server/flow/flow-snapshot.test.ts`: the table-driven `flowSessionOpen` cases (plus SPX options of the ES stream on the holiday), the `flowSessionDate` cases of the acceptance criteria (plus 2026-11-27 14:00 → 2026-11-27), and a `buildFreshness` case: on the holiday the SPY ticks, depth, options and GEX rows are `closed`.
+   * `packages/api/src/server/flow/flow-control.test.ts`: `optionsSessionRange("2026-11-27").to`; `flow.control` rows on 2026-11-26 12:00 (both sides `market_closed`, session date 2026-11-25, using the existing row builders of the file).
+   * `packages/api/src/server/flow/flow-control.test.ts`: with session date 2026-11-27 at 14:00 New York the closed text says "ended 13:15 ET" (the fixture of `flow-control-rules.test.ts` gets `sessionEndEt: "16:15 ET"`).
+   * `packages/api/src/options/options-analytics.test.ts`: the two `storedProfileFlow` `complete` cases.
 5. Checkpoint: run the changed test files above plus `src/server/flow-option-prints.test.ts`, `src/server/flow.test.ts`, `src/server/flow-collect.test.ts`.
 
 ### Phase C: overdue alert
@@ -182,7 +182,7 @@ All files below exist and are modified, except the new `packages/api/src/nyse-ca
 ### Phase D: text
 
  1. Comments and documentation (exact replacements):
-    * `packages/api/src/server/smart-money.ts` (comment in `coverageOf`) and `packages/api/src/server/flow-market-premium-collect.ts` (header and the comment above the live capture condition): "09:30-16:15 New York" becomes "09:30-16:15 New York, 13:15 on an early close,". `packages/api/src/contracts/smart-money.ts` (`coverage.state` comment): "(09:30-16:15 New York)" becomes "(09:30-16:15 New York, 13:15 on an NYSE early close)".
+    * `packages/api/src/server/smart-money.ts` (comment in `coverageOf`) and `packages/api/src/server/flow/flow-market-premium-collect.ts` (header and the comment above the live capture condition): "09:30-16:15 New York" becomes "09:30-16:15 New York, 13:15 on an early close,". `packages/api/src/contracts/smart-money.ts` (`coverage.state` comment): "(09:30-16:15 New York)" becomes "(09:30-16:15 New York, 13:15 on an NYSE early close)".
     * `packages/api/src/contracts/flow.ts`, `sessionEnd` comment: "Session close (16:15 New York, 13:15 on an NYSE early close) in ISO UTC; null when no print is stored."
     * `docs/vertex-rebuild/flow-pipeline.md`:
       * `flow.control` "No data" item: the sentence starting "Holidays and half days are not modelled" becomes "On an NYSE holiday both sides are `market_closed` and the page shows the last trading session, as on a weekend; on an early close the options side closes at 13:15. CME early closes are not modelled: after an early close the futures line reads stale until 16:00."
@@ -195,5 +195,5 @@ All files below exist and are modified, except the new `packages/api/src/nyse-ca
 
 ### Deploy and live check
 
- 1. Deploy: steps 1-8 of "Deploy a new web build" in `infra/quantvps/README.md`, with `restart-when-idle.sh --deploy <merged sha>`, the claim `fm claim vertex-flow-collect-holiday-guard deploy:quantvps-web` (`fm` is the job tracker on the rig), and release of the claim after step 8. Preconditions: a full CI run on that exact commit passed all four verification checks (core, coverage, integration, browser), and `fm market` (the rig's market-hours check) exits 0, which it does outside 08:30 to the close on an NYSE trading day. The restart script refuses market hours itself (exit 14). No migration. If the health check fails, the script rolls back.
+ 1. Deploy: steps 1-8 of "Deploy a new web build" in `infra/quant-vps/web/README.md`, with `restart-when-idle.sh --deploy <merged sha>`, the claim `fm claim vertex-flow-collect-holiday-guard deploy:quantvps-web` (`fm` is the job tracker on the rig), and release of the claim after step 8. Preconditions: a full CI run on that exact commit passed all four verification checks (core, coverage, integration, browser), and `fm market` (the rig's market-hours check) exits 0, which it does outside 08:30 to the close on an NYSE trading day. The restart script refuses market hours itself (exit 14). No migration. If the health check fails, the script rolls back.
  2. Live check, read-only: the `flow.collect` timer journal on QuantVPS shows successful runs after the restart, and `openbb.status`, viewed on `/smart-money` while signed in as the agent viewer (`~/.config/vertex/agent-viewer.env` on the rig), lists no overdue flow source.

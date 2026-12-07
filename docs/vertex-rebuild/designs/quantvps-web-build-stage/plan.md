@@ -13,9 +13,9 @@
 
 ## Overview
 
-The Vertex web app runs on the QuantVPS host as `vertex-web.service`. The process serves a prebuilt folder, `dist` in `apps/web`, from a copy of the repository on that host. A deploy is run by an agent on the rig (the build machine). The deploy scripts run on the rig and send named shell commands to QuantVPS over SSH. The steps are in [the README](../../../../infra/quantvps/README.md), section "Deploy a new web build".
+The Vertex web app runs on the QuantVPS host as `vertex-web.service`. The process serves a prebuilt folder, `dist` in `apps/web`, from a copy of the repository on that host. A deploy is run by an agent on the rig (the build machine). The deploy scripts run on the rig and send named shell commands to QuantVPS over SSH. The steps are in [the README](../../../../infra/quant-vps/web/README.md), section "Deploy a new web build".
 
-At the baseline, deploy step 3 copies the new build over the live `dist` with `rsync --delete`. Step 5 runs `infra/quantvps/restart-when-idle.sh`, which waits until the web app has no open request and then restarts it. Between step 3 and the restart, the old process serves from a folder that no longer holds its files.
+At the baseline, deploy step 3 copies the new build over the live `dist` with `rsync --delete`. Step 5 runs `infra/quant-vps/web/restart-when-idle.sh`, which waits until the web app has no open request and then restarts it. Between step 3 and the restart, the old process serves from a folder that no longer holds its files.
 
 This plan has four parts:
 
@@ -40,7 +40,7 @@ The lock made the wait long, but the defect exists on every deploy: after step 3
 Three more defects:
 
 - **Rollback source:** the restart script picks the newest `dist.bak-<TS>` as rollback source and tests only that `.wrangler.bak-<TS>` is a directory. When `dist.bak-<TS>` is a symlink to a directory, the rollback copies the link target. When it is a file, the rollback stops and the web app stays down.
-- **Market hours:** the owner rule of 2026-11-16 (owner Discord message, private) forbids a restart or deploy of a QuantVPS service from 08:30 to 16:00 New York time on weekdays. `infra/quant-vps/odte-quotes/install.sh` checks it. The web restart and `infra/quant-vps/history/install-history.sh` (the installer of the read-only IBKR history service on QuantVPS) do not. The folder name `infra/quant-vps` is a second folder next to `infra/quantvps`; both spellings are correct.
+- **Market hours:** the owner rule of 2026-11-16 (owner Discord message, private) forbids a restart or deploy of a QuantVPS service from 08:30 to 16:00 New York time on weekdays. `infra/quant-vps/odte-quotes/install.sh` checks it. The web restart and `infra/quant-vps/history/install-history.sh` (the installer of the read-only IBKR history service on QuantVPS) do not. The folder name `infra/quant-vps` is a second folder next to `infra/quant-vps/web`; both spellings are correct.
 - **Stale text:** a deployment request is a record that asks to run a strategy on the paper account. The portal shows for every request the dispatch state "not-dispatched" with the reason "Order submission is disabled (VERTEX_ORDER_SUBMISSION=disabled); no execution transport exists." The first half depends on a setting and is false where that setting is `enabled`. The state is true everywhere: the deployment-request code has no way to send an order.
 
 ## Goals
@@ -64,7 +64,7 @@ Three more defects:
 ## Decisions
 
 1. **Stage folder.** The new build waits in `.build-next/` in `apps/web` on QuantVPS: the same file system as `dist`, so the swap is a rename. The name follows the existing `.runtime-next/`.
-2. **Stage script.** A new script, `infra/quantvps/stage-build.sh`, copies the build there (deploy step 3). It writes a completeness marker last, so a cut copy is never swapped in. It stays separate from `stage-runtime.sh`: that script copies other files to another folder and has its own refusals.
+2. **Stage script.** A new script, `infra/quant-vps/web/stage-build.sh`, copies the build there (deploy step 3). It writes a completeness marker last, so a cut copy is never swapped in. It stays separate from `stage-runtime.sh`: that script copies other files to another folder and has its own refusals.
 3. **The caller states the intent.** `restart-when-idle.sh --deploy <sha>` swaps the stage in. The stage must be complete and hold that commit, else the script refuses (exit 3). Without `--deploy` the script restarts the live `dist` and ignores any stage; it prints one line that names the ignored commit. So a leftover stage is inert, and an old copy of the restart script rejects `--deploy` as an unknown argument instead of reporting a deploy that did nothing.
 4. **Swap point.** The swap runs in the `restart` remote command, after the idle decision, directly before `systemctl restart`. No client-side step sits between the swap and the restart.
 5. **Rollback source of a deploy.** The live build of that moment: the swap renames `dist` to `dist.bak-<TS>` and copies `.wrangler` to `.wrangler.bak-<TS>`. The manual backup step is removed. The pair has the same names and content as before, so the rollback command and `prune-web-backups.sh` work unchanged. `.wrangler` is copied because it also holds local state of the running app (`.wrangler/state`, 76 KB on 2026-11-22).
@@ -101,8 +101,8 @@ The step numbers stay, because the scripts and other README sections cite them.
 | --- | --- | --- |
 | 1 | Build the merged commit on the rig; write `apps/web/dist/DEPLOYED_SHA`. | Same. |
 | 2 | Copy `dist` and `.wrangler` to a backup pair on QuantVPS. | Take the deploy claim: `fm claim <card> deploy:quantvps-web` (`fm` is the rig's job tracker; a held claim means another deploy runs). |
-| 3 | `rsync --delete` the build over the live `dist`. | `infra/quantvps/stage-build.sh` in the build worktree. |
-| 4 | `infra/quantvps/stage-runtime.sh`. | Same. |
+| 3 | `rsync --delete` the build over the live `dist`. | `infra/quant-vps/web/stage-build.sh` in the build worktree. |
+| 4 | `infra/quant-vps/web/stage-runtime.sh`. | Same. |
 | 5 | `restart-when-idle.sh`. | `restart-when-idle.sh --deploy <sha>` with the commit of step 1. |
 | 6 to 8 | Proxy file, response check, prune. | Same. Release the claim after step 8. |
 
@@ -118,7 +118,7 @@ Run on the rig in the build worktree. No arguments. Refusals start with `NOT STA
 4. Remote `prepare`: refuse (exit 3, nothing changed) when `.build-next` or one of its three folders (`dist`, `.wrangler`, `.wrangler/deploy`) is a symlink or a file. Then remove `STAGED_SHA` and create `.build-next/dist` and `.build-next/.wrangler/deploy`. Failure: exit 5.
 5. `rsync -a --checksum --delete --exclude server/.dev.vars apps/web/dist/` to `.build-next/dist/`, then the config file. `--checksum`: a stage over an older stage must not skip a changed file of equal size and time. Failure: exit 5; the stage has no marker.
 6. Remote `mark`: check the `staged <sha>` conditions for `HEAD`, then write `STAGED_SHA` through a temporary file and a rename. Failure: exit 5.
-7. Print `staged build <sha> in <path>/.build-next; next: infra/quantvps/stage-runtime.sh, then infra/quantvps/restart-when-idle.sh --deploy <sha>`.
+7. Print `staged build <sha> in <path>/.build-next; next: infra/quant-vps/web/stage-runtime.sh, then infra/quant-vps/web/restart-when-idle.sh --deploy <sha>`.
 
 Exit codes: 0 staged; 2 usage; 3 refused, nothing on QuantVPS changed; 5 the stage is incomplete; 8 lock held; 11 lock file error. Test hooks: `VERTEX_WEB_SSH`, `VERTEX_WEB_DIR`, `VERTEX_RESTART_LOCK` (as in `stage-runtime.sh`) and `VERTEX_BUILD_RSYNC_TARGET` (the rsync destination of `apps/web`, default `quantvps:<path>`).
 
@@ -172,7 +172,7 @@ Accepted residual risk: a reboot of the host or a kill of the remote shell can s
 ### Market hours guard
 
 - Window: Monday to Friday, 08:30 to 15:59, `America/New_York`. 16:00 is allowed. The owner window starts one hour before the 09:30 open; the guard adds no margin of its own.
-- Time read: the form of `infra/quantvps/prune-runtime-backups.sh`: `TZ=America/New_York date +'%u %H%M %Z'`, and the zone name must be `EST` or `EDT`, because GNU `date` falls back to UTC without an error when the zone data is missing. That script keeps its own window (09:15 to 16:05), which was set for delete I/O.
+- Time read: the form of `infra/quant-vps/web/prune-runtime-backups.sh`: `TZ=America/New_York date +'%u %H%M %Z'`, and the zone name must be `EST` or `EDT`, because GNU `date` falls back to UTC without an error when the zone data is missing. That script keeps its own window (09:15 to 16:05), which was set for delete I/O.
 - `restart-when-idle.sh`: refusal text `NOT RESTARTED: market hours guard: ...`, exit 14. With `--allow-market-hours <reason>` it prints `market hours: WARNING guard skipped (...): <reason>` and sends the notice once, at the first guard call that falls inside the window. `--dry-run` sends nothing.
 - `install-history.sh` runs on QuantVPS as root. The guard block sits between the comment lines `# market-hours-guard:start` and `# market-hours-guard:end`, after the `RIG_IPS` check and before the first write: exit 3 with `market hours (08:30-16:00 New York time on a weekday) or unknown time: no QuantVPS deploy now; nothing changed`.
 - Test hook `VERTEX_DEPLOY_NY_TIME` in both scripts: a value such as `6 1200 EST`. In the restart script a value that is the path of an executable file is run and its output is used, so a test can move the clock during the idle wait. A set hook prints one line (`market hours guard: test hook VERTEX_DEPLOY_NY_TIME replaces the clock`).
@@ -210,12 +210,12 @@ Security and limits: unchanged from the baseline. Backups already hold `server/.
 (A) is a new file, (M) a changed file.
 
 - (A) `docs/vertex-rebuild/designs/quantvps-web-build-stage/plan.md`, (A) `docs/vertex-rebuild/designs/quantvps-web-build-stage/before-after.svg`.
-- (M) `infra/quantvps/restart-when-idle.sh`: as in "Restart script with `--deploy <sha>`" and "Market hours guard"; header comment. Shell names: `STAGE` (remote text), `BUILD_LIB` (remote text with `build_in` and `build_back`), `build_guard`, `BUILD_ACTION` (none or swap), `BUILD_SWAPPED` (yes, no, unknown, failed), `BUILD_UNSWAP` (remote text with the marker `: unswap;`), `BUILD_CONFIRM` (remote text with the marker `: confirm;`), `market_guard`. `<TS>` is the existing `RT_TS`. Constraints from other tests: the literals `swap_paths .runtime-next .runtime-bak-$RT_TS strict`, `read -r -d '' SWAP_LIB <<'EOS'` and the `dist.bak-[0-9]...Z` glob stay; a plain restart still sends exactly `: restart; systemctl restart vertex-web`; a `--dry-run` with no answer to `stage` still prints the `rollback source:` line.
-- (M) `infra/quantvps/restart-when-idle.test.ts`. Harness: the fake keeps its `gate|candidate|restart|rollback)` line (two tests replace that text); it answers `staged none` for `stage` when no answer file exists; in real mode it runs `stage`, `shas`, `record` and `confirm` for real when the test asks for it; `run()` and the lock test set `VERTEX_DEPLOY_NY_TIME` to `6 1200 EST`.
-- (A) `infra/quantvps/stage-build.sh`, (A) `infra/quantvps/stage-build.test.ts`.
+- (M) `infra/quant-vps/web/restart-when-idle.sh`: as in "Restart script with `--deploy <sha>`" and "Market hours guard"; header comment. Shell names: `STAGE` (remote text), `BUILD_LIB` (remote text with `build_in` and `build_back`), `build_guard`, `BUILD_ACTION` (none or swap), `BUILD_SWAPPED` (yes, no, unknown, failed), `BUILD_UNSWAP` (remote text with the marker `: unswap;`), `BUILD_CONFIRM` (remote text with the marker `: confirm;`), `market_guard`. `<TS>` is the existing `RT_TS`. Constraints from other tests: the literals `swap_paths .runtime-next .runtime-bak-$RT_TS strict`, `read -r -d '' SWAP_LIB <<'EOS'` and the `dist.bak-[0-9]...Z` glob stay; a plain restart still sends exactly `: restart; systemctl restart vertex-web`; a `--dry-run` with no answer to `stage` still prints the `rollback source:` line.
+- (M) `infra/quant-vps/web/restart-when-idle.test.ts`. Harness: the fake keeps its `gate|candidate|restart|rollback)` line (two tests replace that text); it answers `staged none` for `stage` when no answer file exists; in real mode it runs `stage`, `shas`, `record` and `confirm` for real when the test asks for it; `run()` and the lock test set `VERTEX_DEPLOY_NY_TIME` to `6 1200 EST`.
+- (A) `infra/quant-vps/web/stage-build.sh`, (A) `infra/quant-vps/web/stage-build.test.ts`.
 - (M) `infra/quant-vps/history/install-history.sh`, (A) `infra/quant-vps/history/install-history-market-hours.test.ts`: the test cuts the text between the two comment lines and runs it with `bash -c`.
-- (M) `infra/quantvps/README.md`: file list; new sections "Build stage" and "Market hours guard"; "Restart route" (steps, `--deploy`, exit 14, the exit 8 sentence names the stage scripts); "Deploy a new web build" (table above, lock paragraph, version guard paragraph, host values paragraph); "Runtime tree" (server-side state list names `.build-next`; the rollback bullet and the repair section no longer cite a manual backup step); new paragraph "Repair a cut build swap"; "Backup retention" (where the pair comes from).
-- (M) `infra/quantvps/stage-runtime.sh` (header: build output copy, server-side state list; its last output line names `restart-when-idle.sh --deploy <sha>`) with (M) `infra/quantvps/stage-runtime.test.ts`. (M) comments only: `infra/quantvps/prune-web-backups.sh` and `infra/quantvps/prune-runtime-backups.sh` (who makes the pair; lock users).
+- (M) `infra/quant-vps/web/README.md`: file list; new sections "Build stage" and "Market hours guard"; "Restart route" (steps, `--deploy`, exit 14, the exit 8 sentence names the stage scripts); "Deploy a new web build" (table above, lock paragraph, version guard paragraph, host values paragraph); "Runtime tree" (server-side state list names `.build-next`; the rollback bullet and the repair section no longer cite a manual backup step); new paragraph "Repair a cut build swap"; "Backup retention" (where the pair comes from).
+- (M) `infra/quant-vps/web/stage-runtime.sh` (header: build output copy, server-side state list; its last output line names `restart-when-idle.sh --deploy <sha>`) with (M) `infra/quant-vps/web/stage-runtime.test.ts`. (M) comments only: `infra/quant-vps/web/prune-web-backups.sh` and `infra/quant-vps/web/prune-runtime-backups.sh` (who makes the pair; lock users).
 - (M) `packages/api/src/contracts/deployment-requests.ts`, (M) `packages/api/src/deployment-requests.test.ts`, (M) `apps/web/src/lab/fixtures/automation.ts`, (M) `apps/web/src/components/portal/deployment-requests-model.ts`, (M) `apps/web/src/components/portal/deployment-requests-workspace.test.tsx`, (M) `packages/api/openapi.json`.
 
 JSON-name gate (`bun run test:json-data`): for a script under `infra/` it records every name that ends in `.json`. The restart script may name only `.wrangler/deploy/config.json`. Both scripts keep that one spelling in a shell variable and build the stage and backup paths from it. `stage-build.sh` is a new file, so its line carries the mark `json-data-ignore: wrangler deploy config (build tool config), not app data`. No allowlist entry is added.

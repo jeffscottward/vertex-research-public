@@ -1,5 +1,5 @@
 // Markdown rendering of the QuantJourney inventory and re-run results (see quantjourney.ts).
-import { timeMs } from "../../packages/api/src/quant-arrays.ts";
+import { timeMs } from "../../packages/api/src/quant-lab/quant-arrays.ts";
 import {
   type LibraryDoc,
   primarySummary,
@@ -175,7 +175,7 @@ const METHOD = [
   "2. **QuantJourney engine on Vertex data**: the unchanged strategy file from the pinned clone, run by `research/backtests/quantjourney/qj_adapter.py` with dividend-adjusted Yahoo bars that Vertex fetched (`fetch_data.py`). The adapter replaces only the data download; adjusted bars are what QuantJourney's data behaves like (with split-only bars the order examples miss the dividends). The strategy keeps its own costs. Differences from column 1 come from the data or the period. Flags: total return off by more than 10 points or 25%, maximum drawdown off by more than 5 points, or Sharpe off by more than 0.15 (QuantJourney's own Sharpe, which subtracts a risk-free rate).",
   "3. **Vertex re-run**: Vertex statistics (risk-free rate 0) with Vertex costs of 10 bp per side. Strategies that fit the Vertex DSL (long only, one instrument, SMA/RSI rules with percent stop and target) run on the Vertex signal engine (`runStrategyDefinition`): one sleeve per instrument with equal starting capital, signals at the close and fills at the next open. All others run on the adapter with a fixed 10 bp cost per traded notional (weights) or 10 bp slippage (orders).",
   "",
-  "Gates (existing Vertex rules): CAGR and Sharpe above the declared benchmark in both halves of the period (as in the 151 Strategies 4.1 re-run), a deflated Sharpe probability of at least 0.95 and a Benjamini-Hochberg q-value of at most 0.05 (`packages/api/src/quant-multiple-testing.ts`, with all 50 strategies counted as trials). A pass would allow further research only; nothing is promoted to paper automatically.",
+  "Gates (existing Vertex rules): CAGR and Sharpe above the declared benchmark in both halves of the period (as in the 151 Strategies 4.1 re-run), a deflated Sharpe probability of at least 0.95 and a Benjamini-Hochberg q-value of at most 0.05 (`packages/api/src/quant-lab/quant-multiple-testing.ts`, with all 50 strategies counted as trials). A pass would allow further research only; nothing is promoted to paper automatically.",
 ].join("\n");
 
 const LIMITS = [

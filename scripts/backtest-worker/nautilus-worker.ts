@@ -22,7 +22,7 @@
 // the other clients of the key: see QUIET_PAUSE_MS. A 429 answer pauses the same way, or for its
 // Retry-After when that is longer; during a delivery the worker waits at most once.
 // Pause file: while VERTEX_WORKER_PAUSE_FILE exists and is younger than PAUSE_FILE_MAX_AGE_MS, the
-// worker claims nothing (it checks every PAUSE_POLL_MS). infra/quantvps/restart-when-idle.sh
+// worker claims nothing (it checks every PAUSE_POLL_MS). infra/quant-vps/web/restart-when-idle.sh
 // creates it for its idle wait, so a fast-polling worker does not keep the web app busy. A run in
 // progress finishes normally. The worker also pauses while another process holds the restart
 // lock (VERTEX_WORKER_RESTART_LOCK, default the script's lock file): older copies of the script

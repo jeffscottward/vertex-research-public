@@ -1,6 +1,6 @@
 import { PageHeader } from "@darkfactory/ui";
 
-import { PickListsWorkspace } from "../../../components/portal/pick-lists-workspace.tsx";
+import { PickListsWorkspace } from "../../../components/portal/pick-lists/pick-lists-workspace.tsx";
 
 export const metadata = { title: "Pick lists" };
 

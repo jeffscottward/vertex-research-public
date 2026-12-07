@@ -11,7 +11,7 @@
 // - Greeks are per share in the units of options-chain-greeks.ts: delta and gamma per $1 of the
 //   underlying, theta per calendar day, vega per volatility point.
 
-import { blackScholes } from "./options-chain-greeks.ts";
+import { blackScholes } from "./options/options-chain-greeks.ts";
 import {
   atmIv as atmIvOf,
   bsDelta,

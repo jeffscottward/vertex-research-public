@@ -1,6 +1,6 @@
 // Security headers for every page response (audit P1-7, sec-20 item 7) and for
 // API responses (applyApiSecurityHeaders, used by lib/api-security-headers.ts).
-// BASE_CSP is also the static fallback in infra/quantvps/Caddyfile; keep them
+// BASE_CSP is also the static fallback in infra/quant-vps/web/Caddyfile; keep them
 // equal. Page responses add a per-request script nonce (see scriptCsp).
 //
 // Each fetch directive lists what the browser loads (owner of each source):

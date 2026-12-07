@@ -69,7 +69,7 @@ The gate runs the definition once over all bars (the engine is causal) and judge
 | Costs | campaign cost >= 1 bps per side, and the out-of-sample Sharpe stays above 0 at 2x the cost |
 | Parameter neighbourhood | refine step, only after every check above passed: each parameter moved about 10% down and up (at least one grid step), at most 12 neighbours. At least 75% of the neighbours must keep >= 50% of the candidate's out-of-sample Sharpe and stay above 0 |
 
-The neighbours are stored as candidates (trials). The gate then runs again with the larger trial ledger, so the refine step cannot lower the multiple-testing bar. The deflated Sharpe ratio and Benjamini-Hochberg use `multipleTesting` from `packages/api/src/quant-multiple-testing.ts` with the ledger scope `autopilot`.
+The neighbours are stored as candidates (trials). The gate then runs again with the larger trial ledger, so the refine step cannot lower the multiple-testing bar. The deflated Sharpe ratio and Benjamini-Hochberg use `multipleTesting` from `packages/api/src/quant-lab/quant-multiple-testing.ts` with the ledger scope `autopilot`.
 
 A verified candidate is a research result on past bars. It does not authorize a trade.
 
@@ -103,7 +103,7 @@ Other `autopilot.*` procedures are outside the agent-key scope list (`AGENT_API_
 
 ## Scheduler
 
-Install the timer (every minute on `:00`, `OnCalendar=*-*-* *:*:00` with `AccuracySec=1s`) on the research host that runs the Vertex web app. Sharing the `:00` boundary with `infra/flow/quantvps/vertex-flow.timer` prevents phase drift from splitting the minute into `<35 s` gaps and blocking `infra/quantvps/restart-when-idle.sh`. A tick works for each running campaign's slice and never runs in a trading tick loop.
+Install the timer (every minute on `:00`, `OnCalendar=*-*-* *:*:00` with `AccuracySec=1s`) on the research host that runs the Vertex web app. Sharing the `:00` boundary with `infra/flow/quant-vps/vertex-flow.timer` prevents phase drift from splitting the minute into `<35 s` gaps and blocking `infra/quant-vps/web/restart-when-idle.sh`. A tick works for each running campaign's slice and never runs in a trading tick loop.
 
 ```sh
 install -m 0600 /dev/null ~/.config/vertex/autopilot.env   # then add VERTEX_ORIGIN and VERTEX_AGENT_API_KEY (operator write key)

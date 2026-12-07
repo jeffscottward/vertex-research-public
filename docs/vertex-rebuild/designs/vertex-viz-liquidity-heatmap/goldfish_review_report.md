@@ -69,7 +69,7 @@
 ### 11. [P0] Guarded rollback SQL (no `IF EXISTS`) and explicit `prune()` wiring (`impl-readiness` #4, `zoom-out` #3, `comprehension`)
 
 - **Disposition:** `PROPOSE FIX` (applied)
-- **Resolution:** Replaced `IF EXISTS` rollback with repo's guarded rollback pattern (`BEGIN; SET LOCAL search_path = pg_catalog, public; SET LOCAL row_security = off; LOCK TABLE "public"."flow_book_snapshots" IN ACCESS EXCLUSIVE MODE; DROP TABLE "public"."flow_book_snapshots"; COMMIT;` + timer-stop header). Updated pruning spec to modify `createFlowRepository().prune` (`packages/db/src/server/flow.ts`), `pruneIfDue` and `FLOW_RETENTION_DAYS` (`packages/api/src/server/flow-collect.ts`), and `packages/db/src/server/flow.test.ts`.
+- **Resolution:** Replaced `IF EXISTS` rollback with repo's guarded rollback pattern (`BEGIN; SET LOCAL search_path = pg_catalog, public; SET LOCAL row_security = off; LOCK TABLE "public"."flow_book_snapshots" IN ACCESS EXCLUSIVE MODE; DROP TABLE "public"."flow_book_snapshots"; COMMIT;` + timer-stop header). Updated pruning spec to modify `createFlowRepository().prune` (`packages/db/src/server/flow.ts`), `pruneIfDue` and `FLOW_RETENTION_DAYS` (`packages/api/src/server/flow/flow-collect.ts`), and `packages/db/src/server/flow.test.ts`.
 
 ### 12. [P0] Eight required wiring sites added explicitly (`impl-readiness` #5)
 
@@ -104,7 +104,7 @@
 ### 18. [P1] Server assembly, `/flow` window alignment (`15..390`), `rules.version`, and UI tokens (`impl-readiness` #6, #8; `comprehension` #13; `zoom-out` #4–#6)
 
 - **Disposition:** `PROPOSE FIX` (applied)
-- **Resolution:** Specified `packages/api/src/server/flow-liquidity-heatmap.ts` (`readFlowLiquidityHeatmap`, `windowEnd = now`, `windowStart = now - minutes * 60_000`, `axisStart`/`axisEnd` aligned to `columnSeconds` so `columns.length <= 240`), reused `FLOW_TAPE_SYMBOLS` & `snapshotMinutes`, added `15` and `30` to `FLOW_WINDOW_MINUTES` (`[15, 30, 60, 120, 240, 390]`, default `120`), refined `liquidityColumnSeconds` (`15m -> 5s, 30m -> 10s, 60m -> 15s, 120m -> 30s, 240m -> 60s, 390m -> 120s`), added `rules.version = "flow-liquidity-heatmap-rules.v1"`, defined `heatCellStop` thresholds and `var(--color-success)`/`var(--color-destructive)` dot tokens, and defined focusable container keyboard navigation (`ArrowLeft`/`ArrowRight`) separate from `role="img"`.
+- **Resolution:** Specified `packages/api/src/server/flow/flow-liquidity-heatmap.ts` (`readFlowLiquidityHeatmap`, `windowEnd = now`, `windowStart = now - minutes * 60_000`, `axisStart`/`axisEnd` aligned to `columnSeconds` so `columns.length <= 240`), reused `FLOW_TAPE_SYMBOLS` & `snapshotMinutes`, added `15` and `30` to `FLOW_WINDOW_MINUTES` (`[15, 30, 60, 120, 240, 390]`, default `120`), refined `liquidityColumnSeconds` (`15m -> 5s, 30m -> 10s, 60m -> 15s, 120m -> 30s, 240m -> 60s, 390m -> 120s`), added `rules.version = "flow-liquidity-heatmap-rules.v1"`, defined `heatCellStop` thresholds and `var(--color-success)`/`var(--color-destructive)` dot tokens, and defined focusable container keyboard navigation (`ArrowLeft`/`ArrowRight`) separate from `role="img"`.
 
 ### 19. [P1] Reuse `DEPTH_RESET_CODE`, `CONFIGURATION_DIRECTORY`, `health().depth` shape (`zoom-out` #5, `comprehension` #8)
 

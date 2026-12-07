@@ -18,7 +18,7 @@ Paraphrase caveat: the first paragraph above states that the event study, not th
 
 ## Verification against the repository
 
-Confirmed: `FLOW_RETENTION_DAYS.flow_gex` is 14 (`packages/api/src/server/flow-collect.ts`); `STRATEGY_SERIES_IDS` has 32 entries and its test asserts length 32, so 33 after the change is consistent; `STRATEGY_IV_INDEX.QQQ` is `VXN`; `options-engine/pricing.ts` exports `atmIv`, `smileIv`, `bsPrice`, `bsDelta`; `options-chain-greeks.ts` exports `blackScholes`; `readChain` caches for 60 s (`CACHE_TTL_MS = 60_000`); `exitDte` must be below `dte.min` (3 < 45 holds); `widthSigma` range 0.1-3 admits 0.6; `breadth90_days` has `up_pct` and `final` columns; the driver timer is `06:15 America/New_York`; `/academy/backtest`, `itm-cash-secured-put` and `iron-condor-implied-move` exist; `infra/quantvps/restart-when-idle.sh` exists.
+Confirmed: `FLOW_RETENTION_DAYS.flow_gex` is 14 (`packages/api/src/server/flow/flow-collect.ts`); `STRATEGY_SERIES_IDS` has 32 entries and its test asserts length 32, so 33 after the change is consistent; `STRATEGY_IV_INDEX.QQQ` is `VXN`; `options-engine/pricing.ts` exports `atmIv`, `smileIv`, `bsPrice`, `bsDelta`; `options-chain-greeks.ts` exports `blackScholes`; `readChain` caches for 60 s (`CACHE_TTL_MS = 60_000`); `exitDte` must be below `dte.min` (3 < 45 holds); `widthSigma` range 0.1-3 admits 0.6; `breadth90_days` has `up_pct` and `final` columns; the driver timer is `06:15 America/New_York`; `/academy/backtest`, `itm-cash-secured-put` and `iron-condor-implied-move` exist; `infra/quant-vps/web/restart-when-idle.sh` exists.
 
 Not confirmed: the two embedded images (F1) and read-key access to `optionsChain.spread` (F4). Details below.
 

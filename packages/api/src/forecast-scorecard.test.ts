@@ -19,7 +19,7 @@ import {
   scoreWindows,
   weekdayNumber,
 } from "./forecast-scorecard.ts";
-import { at } from "./quant-arrays.ts";
+import { at } from "./quant-lab/quant-arrays.ts";
 
 const DAY_MS = 86_400_000;
 

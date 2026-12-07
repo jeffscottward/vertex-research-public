@@ -142,7 +142,7 @@ The driver adds an academy phase after the instant runs: one request at a time, 
 ### Deploy order
 
 1. Research worker on the rig (it must know the new series id before a run reads it).
-2. Web on QuantVPS through `infra/quantvps/restart-when-idle.sh`, outside market hours.
+2. Web on QuantVPS through `infra/quant-vps/web/restart-when-idle.sh`, outside market hours.
 3. Driver runner checkout on the rig.
 
 ## Risks and mitigations
@@ -226,12 +226,12 @@ The driver adds an academy phase after the instant runs: one request at a time, 
 | `packages/api/src/contracts/options-chain.ts` | `OptionsSpreadInputSchema` (symbol, expiry, right, longStrike, shortStrike; strikes coerced from query strings and different); `OptionsSpreadOutputSchema` (quotes and model parts, each with legs, priced fields, net Greeks; model inputs with as-of dates; reasons; `modelVsMidPct`); GET `/options-chain/spread`. |
 | `packages/api/src/server/options-spread.ts` (new), `.test.ts` | Builds the answer from the merged chain and the latest closes. Quote reasons: leg not in the chain, no bid and ask, net outside 0..width. Model reasons: no IV index for the symbol (Core 7 only), store missing or failing, no spot, expiry today, close missing or more than 7 days old, pricing refusal. |
 | `packages/api/src/server/options-chain.ts` | `spread` handler: `requireOperator`, cached `readChain`, NOT_FOUND for an unlisted expiry, source errors mapped as for `chain`. |
-| `packages/api/src/options-chain.test.ts` | Router tests: access, validation, cache reuse, model, store failure, error mapping. |
+| `packages/api/src/options/options-chain.test.ts` | Router tests: access, validation, cache reuse, model, store failure, error mapping. |
 | `packages/api/openapi.json` | Regenerated after phases 1 and 2. |
 
 ### Phase 3: flip history (commit 3)
 
-`packages/api/src/server/flow-collect.ts` and `.test.ts`: `flow_gex` 730 days. `docs/vertex-rebuild/flow-pipeline.md`: retention section.
+`packages/api/src/server/flow/flow-collect.ts` and `.test.ts`: `flow_gex` 730 days. `docs/vertex-rebuild/flow-pipeline.md`: retention section.
 
 ### Phase 4: rule definitions and event study (commit 4)
 

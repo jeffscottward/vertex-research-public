@@ -112,7 +112,7 @@ Neither surface gives an operator a live streaming Jigsaw-style DOM ladder where
   - `FlowLiveDomSchema`: `schemaVersion`, `symbol`, `contract`, `source` (`"live_stream" | "recorded_fallback" | "empty"`), `volumeSource` (`"streamed_tape" | "large_trades_only" | "none"`), `minTick`, `seq`, `depthUpdates`, `tapeSeq`, `windowSeconds`, `since` (`int | null`), `capturedAt`, `bookState` (`"normal" | "locked" | "crossed" | "one_sided" | "empty"`), `bestBid`, `bestAsk`, `mid`, `spread` (`finite | null`, `0` when locked, `< 0` when crossed), `spreadTicks` (`int | null`), `pocPrice`, `pocVolume`, `lastTrade` (`{ t, price, size, side: "buy"|"sell"|"unsigned" } | null`), `totals`, `rows` (max 80, highest price first), `depthFeed`, `tapeFeed`, `rules`.
   - `FlowLiveDomStreamEventSchema`: discriminated union of `{ type: "frame", frame: FlowLiveDomSchema }`, `{ type: "heartbeat", at: timestamp, seq: int>=0 }`, `{ type: "reconnect", at: timestamp, reason: "lease_expired"|"recorded_fallback"|"upstream_interrupted", retryAfterMs: int(0..30_000) }`.
   - Procedures: `flow.liveDom` (`GET /flow/live-dom`) and `flow.liveDomStream` (`GET /flow/live-dom/stream`, `eventIterator(FlowLiveDomStreamEventSchema)`). Re-exported via `packages/api/src/index.ts` alongside `flow-live-dom-rules.ts`; `packages/api/openapi.json` regenerated via `bun run openapi:generate`.
-- `packages/api/src/flow-live-dom-rules.ts` — **Edge-Case Rules Checklist:**
+- `packages/api/src/flow/flow-live-dom-rules.ts` — **Edge-Case Rules Checklist:**
   1. **Floating-point canonicalization:** `tickIndex = Math.round(price / minTick)` and canonical `price = Math.round(tickIndex * minTick * 1_000_000) / 1_000_000`.
   2. **Null `minTick` fallback:** uses `FLOW_INSTRUMENTS[symbol].minTick` (`0.25` for ES/NQ).
   3. **Duplicate prices after tick snapping:** sums resting sizes and traded volumes for entries snapping to the same `tickIndex` (never overwrites).
@@ -120,7 +120,7 @@ Neither surface gives an operator a live streaming Jigsaw-style DOM ladder where
   5. **Centering priority & wide spreads:** anchors ladder on `mid` (normal/locked/crossed), `bestBid ?? bestAsk` (one-sided), `lastTrade.price` (empty book with tape), or `pocPrice` (empty book with volume); when `spreadTicks >= 80`, centers the 80-row window on `mid` while header KPIs still report true inside `bestBid`/`bestAsk`.
   6. **POC tie-breaking:** when max `tradedTotal === 0`, `pocPrice = null, pocVolume = 0`. On ties (`> 0`), picks the price closest to `mid ?? lastTrade?.price ?? 0`, breaking exact equidistant ties by higher price.
   7. **Aggressive imbalance:** `tradedBuy >= 15 && tradedBuy >= 3 * tradedSell -> "buy"`, `tradedSell >= 15 && tradedSell >= 3 * tradedBuy -> "sell"`, else `null`.
-- `packages/api/src/server/flow-live-dom.ts`:
+- `packages/api/src/server/flow/flow-live-dom.ts`:
   - `readFlowLiveDomSnapshot(deps, input, now, signal)` and `openFlowLiveDomStream(deps, input, signal)` with injectable `deps: { fetchDom, repository, now, sleep, leaseMs, maxPolls, heartbeatMs }` for deterministic 100% branch coverage.
 
 ### 4. Web Portal (`apps/web`)
@@ -129,9 +129,9 @@ Neither surface gives an operator a live streaming Jigsaw-style DOM ladder where
   - Pure symbol mapping (`domSymbolOf(symbol)` -> `"ES"` for `SPY|ES`, `"NQ"` for `QQQ|NQ`).
   - Pulling/stacking queue diffing keyed by `row.tickIndex` (resetting `prevBookSizes`, Reset `since`, and Axis Lock whenever `symbol`, `contract`, or `source` changes).
   - Axis lock / recenter slicing (`sliceDomRows`), status-language-compliant banner builders (definite state + cause + ET timestamp + next action), KPI summary builders, and row inspection formatter.
-- `apps/web/src/components/portal/flow-live-dom-panel.tsx`:
+- `apps/web/src/components/portal/flow/flow-live-dom-panel.tsx`:
   - Consumes `gateway.liveDomStream(input, { signal })` via `for await`, auto-reconnecting across `20 s` leases, exponential backoff on transport errors, `visibilitychange` auto-pause/resume, Pause/Resume toggle, Cadence selector (`500 ms` / `1 s` / `2 s`), Window selector (`5m` / `15m` / `30m` / `60m`), Reset vol / Full window toggle (sets server `since`), Lock axis / Re-center controls, and keyboard-accessible ladder (`TableScroll`, roving `tabIndex`, row inspection readout).
-- `apps/web/src/components/portal/flow-workspace.tsx`:
+- `apps/web/src/components/portal/flow/flow-workspace.tsx`:
   - Adds `liveDom(input)` and `liveDomStream(input, options?: { signal?: AbortSignal })` to `FlowGateway` / `createBrowserFlowGateway()`.
   - Renders `<FlowLiveDomPanel gateway={gateway} symbol={symbol} />` right below `FlowTapeSpeedPanel` (decoupled from the 60 s workspace poll timer) and updates the `/flow` footer copy to mention both live DOM streaming and recorded snapshots.
 - `apps/web/src/lab/fixtures/flow.ts` & `apps/web/src/lab/entries/research.tsx`:

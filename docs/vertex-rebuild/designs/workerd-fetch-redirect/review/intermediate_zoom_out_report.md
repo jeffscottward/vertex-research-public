@@ -22,7 +22,7 @@ I checked every code claim against the working tree. All of them match, except t
 
 - **TargetFile lines:** 94 (also 38)
 - **Problem:** The check requires that no chain response has the `nasdaq` source status `off`. But `off` is also the normal status when Nasdaq is deliberately not asked:
-  - `nasdaqSkipReason` in `packages/api/src/options-chain-merge.ts:237-259` returns `"Not asked: Yahoo Finance reported open interest for every contract"` or `"Not asked: no option contracts for this expiry"`.
+  - `nasdaqSkipReason` in `packages/api/src/options/options-chain-merge.ts:237-259` returns `"Not asked: Yahoo Finance reported open interest for every contract"` or `"Not asked: no option contracts for this expiry"`.
   - `readNasdaqOpenInterest` in `packages/api/src/server/options-chain.ts:320-322` returns that reason with `status: "off"`.
 
   So a healthy deploy fails the check if any SPY or NVDA expiry has a positive Yahoo OI for every contract. Only the pause message from evidence item 2 shows the bug.
@@ -34,7 +34,7 @@ I checked every code claim against the working tree. All of them match, except t
 - **Problem:**
   - Lines 30-31 say "they get a follow-up card" and "This gets a follow-up card" but name no card.
   - Line 32 (keeping a `fetch` programming error apart from a network error) has no follow-up. That catch-all mapping is what hid this fault, because Nasdaq, PostHog, email and ntfy all reported it as a transient failure.
-  - Elsewhere the repo names deferred work by card slug (for example `quantvps-web-prune-after-rollback` in `infra/quantvps/README.md`). Unnamed deferrals are easy to lose, and the narrow scope depends on them.
+  - Elsewhere the repo names deferred work by card slug (for example `quantvps-web-prune-after-rollback` in `infra/quant-vps/web/README.md`). Unnamed deferrals are easy to lose, and the narrow scope depends on them.
 - **Fix:**
   - Name the cards, for example `vertex-bridge-fetch-redirect-manual` for the two bridge-token adapters and `vertex-workerd-adapter-smoke` for workerd tests.
   - For line 32, either add a card (for example `adapter-fetch-programming-error-class`) or write "dropped, no follow-up" with one reason.

@@ -30,7 +30,7 @@ Two readers can show different NLV at the same moment (audit finding P1-2).
 3. **Remove the procedure.** Delete `portfolioMonitor.snapshot` from the contract, router and
    `route.ts`; keep the shared output schema (ibkr-monitor uses it). Regenerate `openapi.json`.
    Remove `VERTEX_PORTFOLIO_URL` from the env schema and docs.
-4. **Deploy** the web app through `infra/quantvps/restart-when-idle.sh` and check `/portfolio`,
+4. **Deploy** the web app through `infra/quant-vps/web/restart-when-idle.sh` and check `/portfolio`,
    `/dashboard` and an Academy deploy-gate read on the live site.
 5. **Stop the unit (owner approval required).** `systemctl disable --now vertex-portfolio` on
    QuantVPS, only after step 4 is verified live for 24 h. Keep the unit file and the rollback steps

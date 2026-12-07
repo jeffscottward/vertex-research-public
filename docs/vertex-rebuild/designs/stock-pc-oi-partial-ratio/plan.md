@@ -157,7 +157,7 @@ Limits of this choice:
 
 ## Implementation plan
 
-Names used below: card `vertex-stock-pc-ratio-partial-oi`, work branch `ws/put-call-oi-tile-reads-no-4` (originally `ws/put-call-oi-tile-reads-no`), base branch `vertex/rebuild-darkfactory-20260921`, baseline branch `ws/put-call-oi-tile-shows-a-3` (merged in PR #463). Repository process (pre-push gate, review lines of the pull request, merge script, deploy) is defined in `AGENTS.md` ("Lifecycle gates", "Code review practice") and in `infra/quantvps/README.md`; this plan names only what is specific to this change. The probe scripts run from the job report folder of the card, outside the repository; they are not source files of the change.
+Names used below: card `vertex-stock-pc-ratio-partial-oi`, work branch `ws/put-call-oi-tile-reads-no-4` (originally `ws/put-call-oi-tile-reads-no`), base branch `vertex/rebuild-darkfactory-20260921`, baseline branch `ws/put-call-oi-tile-shows-a-3` (merged in PR #463). Repository process (pre-push gate, review lines of the pull request, merge script, deploy) is defined in `AGENTS.md` ("Lifecycle gates", "Code review practice") and in `infra/quant-vps/web/README.md`; this plan names only what is specific to this change. The probe scripts run from the job report folder of the card, outside the repository; they are not source files of the change.
 
 Phases 1 to 3 are done on the work branch. The work branch starts at the head of the baseline branch, because the baseline was not merged at that time. Phase 0 puts the change on the base branch before the push.
 
@@ -246,7 +246,7 @@ Checkpoint: the pull request is merged and the script reports that the merge tre
 ### Phase 5: deploy and live checks
 
 1. Evidence before the deploy (`AGENTS.md`, "Lifecycle gates"): dispatch `ci.yml` on a ref that resolves to the merge commit, with the browser lane on: `gh workflow run ci.yml --ref vertex/rebuild-darkfactory-20260921 -f browser_tests=on` while the head of the base branch is the merge commit; if the head has moved, push a branch `ci/<short SHA>` at the merge commit and dispatch on it. Confirm that the `head_sha` of the run is the merge commit and that the four verification jobs passed (`gh run view <run id> --json headSha,conclusion,jobs`).
-2. Deploy the merge commit with steps 1 to 8 of the section "Deploy a new web build" of `infra/quantvps/README.md` (deploy claim `fm claim vertex-stock-pc-ratio-partial-oi deploy:quantvps-web`). Run the deploy outside US market hours; `infra/quantvps/restart-when-idle.sh` refuses otherwise.
+2. Deploy the merge commit with steps 1 to 8 of the section "Deploy a new web build" of `infra/quant-vps/web/README.md` (deploy claim `fm claim vertex-stock-pc-ratio-partial-oi deploy:quantvps-web`). Run the deploy outside US market hours; `infra/quant-vps/web/restart-when-idle.sh` refuses otherwise.
 3. Acceptance check 7: run the coverage script with the default symbols and take the first chain of its output whose counts make it covered and incomplete (`reported * 100 >= contracts * 50` on both sides, and a side with `reported` below `contracts`). Run the live tile check script of [probe-evidence.md](probe-evidence.md) for that symbol and expiry. It signs in as the read-only viewer account in headless Chrome (dark mode), captures the answer of `optionsChain/chain` of the page load of `/stock/<SYMBOL>?expiry=<date>&tab=options`, reads the tile through the locator `[data-stock-kpis] dl` filtered by `Put/call OI`, and compares the tile value and detail with the row of the "Proposed display" table that the captured answer gives. It saves screenshots at 1440 px and 375 px, scrolled to the top. If no chain of the default symbols is covered and incomplete, run the script for a complete chain (row 1) and for a below-floor chain (row 2), record that an incomplete chain with a ratio was not seen live, and repeat this step in acceptance check 9.
 4. If a live check fails: check the comparison by hand first; if the tile is wrong, revert as "Rollback" describes, and report the failure on the card.
 5. Acceptance check 9: on the first US regular session after the deploy, between 10:00 New York time and 30 minutes before the close, run the measurement of [probe-evidence.md](probe-evidence.md) once and record the output in the pull request.
@@ -271,7 +271,7 @@ Checkpoint: acceptance checks 7 and 9 are recorded with their evidence.
 - `packages/api/src/contracts/options-chain.ts`: `openInterest` is `number | null`; its source is Quant Data or Yahoo; `flowFirstPageOnly`.
 - `apps/web/src/features/stock-detail/fake-gateways.ts`: the fake chain of the tests.
 - `apps/web/src/status-language-allowlist.ts` and `apps/web/src/status-language.test.ts`: the status language guard of Phase 2.
-- `infra/quantvps/README.md` and `scripts/merge-pr`: deploy and merge.
+- `infra/quant-vps/web/README.md` and `scripts/merge-pr`: deploy and merge.
 
 ## Reading list for review
 

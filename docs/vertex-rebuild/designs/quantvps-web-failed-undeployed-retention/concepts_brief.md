@@ -7,7 +7,7 @@
 
 ## Overview
 
-The QuantVPS web prune script (`infra/quantvps/prune-web-backups.sh`) keeps the newest 10 build backup (`bak`) pairs. It reports failed and undeployed build folders as "not managed" and never deletes them. The concept extends the same script: keep the newest 2 failed pairs and the newest 2 undeployed pairs, and delete older ones. The existing safety steps stay: preview by default, rename under the restart lock, at most 3 pairs per run. Today there are 0 failed pairs and 1 undeployed pair (121 MiB), so the first run deletes nothing.
+The QuantVPS web prune script (`infra/quant-vps/web/prune-web-backups.sh`) keeps the newest 10 build backup (`bak`) pairs. It reports failed and undeployed build folders as "not managed" and never deletes them. The concept extends the same script: keep the newest 2 failed pairs and the newest 2 undeployed pairs, and delete older ones. The existing safety steps stay: preview by default, rename under the restart lock, at most 3 pairs per run. Today there are 0 failed pairs and 1 undeployed pair (121 MiB), so the first run deletes nothing.
 
 Review method: 7 independent Goldfish lenses (design, codebase details, zoom-out, comprehension, implementation readiness, structural, inventive catalyst), each a fresh agent with Mode BRAINSTORM. Several lenses reproduced their findings against the parked prototype (branch `ws/failed-undeployed-retention-proto`, commit `d65a1dd6`) in `/tmp` sandboxes. Nothing on QuantVPS was touched.
 

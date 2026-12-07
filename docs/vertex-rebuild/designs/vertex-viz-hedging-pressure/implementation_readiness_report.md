@@ -38,8 +38,8 @@ M1: The file list misses three files that will break
 
 - **Lines:** 186–193, 194–198, 238–240.
 - **Discrepancies:**
-  1. `packages/api/src/flow-tape-speed.contract.test.ts:166-186` asserts that `Object.keys(flowContract).sort()` equals exactly `["collect","control","snapshot","tapeSpeed"]`. Adding `hedgingPressure` makes this test fail.
-  2. `packages/api/src/server/flow-collect.test.ts:371` ends its repository double with `} satisfies FlowRepository;`. Adding `readHedgingPrints` to the `FlowRepository` type breaks typecheck there. The tape-speed design (`designs/vertex-viz-tape-speed/design.md:506`) listed both doubles explicitly; this plan lists only the one in `flow.test.ts`.
+  1. `packages/api/src/flow/flow-tape-speed.contract.test.ts:166-186` asserts that `Object.keys(flowContract).sort()` equals exactly `["collect","control","snapshot","tapeSpeed"]`. Adding `hedgingPressure` makes this test fail.
+  2. `packages/api/src/server/flow/flow-collect.test.ts:371` ends its repository double with `} satisfies FlowRepository;`. Adding `readHedgingPrints` to the `FlowRepository` type breaks typecheck there. The tape-speed design (`designs/vertex-viz-tape-speed/design.md:506`) listed both doubles explicitly; this plan lists only the one in `flow.test.ts`.
   3. `apps/web/src/lab/entries/research.tsx:184` declares `labFlowGateway: FlowGateway`. The step names the file but does not say that `hedgingPressure` must be added to that gateway object, nor which fixture function it calls.
 - **Fix:** add to the file list:
   - `flow-tape-speed.contract.test.ts`: add `"hedgingPressure"` to the expected keys and update the test title ("the other four flow procedures").
@@ -192,8 +192,8 @@ B1. The plan says "agent read key, like flow.tapeSpeed", but `flow.tapeSpeed` is
 
 **M1. The file boundary is incomplete and not marked Create/Modify (lines 170–243).** Only some paths say "new"; test paths are given without directories. Files that must change but are not listed:
 
-- `packages/api/src/flow-tape-speed.contract.test.ts:179-184` asserts the exact `flowContract` keys (`collect`, `control`, `snapshot`, `tapeSpeed`). Adding `hedgingPressure` breaks it.
-- `packages/api/src/server/flow-collect.test.ts:289-372` builds a fake repository with `satisfies FlowRepository`. Adding a required `readHedgingPrints` breaks typecheck there. `server/flow.test.ts:94-127` has the same pattern; the file is listed, but adding the stub is not.
+- `packages/api/src/flow/flow-tape-speed.contract.test.ts:179-184` asserts the exact `flowContract` keys (`collect`, `control`, `snapshot`, `tapeSpeed`). Adding `hedgingPressure` breaks it.
+- `packages/api/src/server/flow/flow-collect.test.ts:289-372` builds a fake repository with `satisfies FlowRepository`. Adding a required `readHedgingPrints` breaks typecheck there. `server/flow.test.ts:94-127` has the same pattern; the file is listed, but adding the stub is not.
 - `packages/db/src/server/index.ts:218-247` re-exports the flow repository types one by one. Any new query or row type for `readHedgingPrints` must be added there.
 - `packages/api/src/index.ts` already has `export * from "./contracts/flow.ts"` (line 98), so "export the new types" (lines 189–190) is a no-op that invites an unneeded edit.
 - **Fix:** give a Create/Modify table with full repository-relative paths for every source and test file, including the four above. Drop the `index.ts` step or say "no change needed (`export *`)".
