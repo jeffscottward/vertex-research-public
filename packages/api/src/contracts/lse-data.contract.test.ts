@@ -387,12 +387,20 @@ describe("lseData contract schemas", () => {
         }).success
       ).toBe(false);
     }
+    const invalidExpiry = LseOptionsChainInputSchema.safeParse({
+      expiry: "2026-02-30",
+      underlying: "AAPL",
+    });
+    expect(invalidExpiry.success).toBe(false);
+    if (!invalidExpiry.success) {
+      expect(invalidExpiry.error.issues[0]?.path).toEqual(["expiry"]);
+    }
     expect(
       LseOptionsChainInputSchema.safeParse({
-        expiry: "2026-02-30",
-        symbol: "AAPL",
+        expiry: "2026-02-28",
+        underlying: "AAPL",
       }).success
-    ).toBe(false);
+    ).toBe(true);
 
     // Real leap day 2024-02-29 must pass
     expect(
