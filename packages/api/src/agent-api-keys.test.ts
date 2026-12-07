@@ -263,6 +263,7 @@ describe("agent API key scope", () => {
       "priceAlerts",
       "agentModelRuns",
       "openbb",
+      "lseData",
     ]);
     expect(AGENT_API_KEY_PROCEDURE_PATHS).toEqual([
       "autopilot.campaigns.tick",
@@ -350,6 +351,7 @@ describe("agent API key scope", () => {
       "agentModelRuns",
       "agentOps",
       "backtestRuns",
+      "lseData",
       "marketData",
       "openbb",
       "papers",
@@ -414,7 +416,7 @@ describe("agent API key scope", () => {
     });
     await expect(keyed.watchlist.list({})).rejects.toMatchObject({
       message: expect.stringMatching(
-        /^API keys may call only agentOps\.\*, papers\.\*, .*openbb\.\* procedures, and autopilot\.campaigns\.tick, .*connectivity\.health, .*optionsChain\.snapshot$/u
+        /^API keys may call only agentOps\.\*, papers\.\*, .*openbb\.\*, lseData\.\* procedures, and autopilot\.campaigns\.tick, .*connectivity\.health, .*optionsChain\.snapshot$/u
       ),
     });
     await expectCode(

@@ -70,7 +70,7 @@ These LSE tools need data Vertex does not store. Each was checked against the Op
 - Dividend history: no stored dividend series.
 - Global economic heatmap and non-US government yields: `oecd-cli` stores the USA only and `fed-rates` only US Treasuries. Needs more OECD or sovereign series.
 - Ship tracking: an AIS vessel-position feed.
-- LSE's own databank and API: a third-party archive; Vertex keeps its own providers.
+- LSE's own databank and API: subsequently audited via REA and integrated behind an optional operator-configured `LSE_API_KEY` adapter (`lseData.*`, 15 typed oRPC procedures including candles, Dataset Builder, options chain/flow, macro, 18 reference collections, stateless backtest, and local factor model); see [londonstrategicedge-rea-endpoints.md](londonstrategicedge-rea-endpoints.md).
 
 ## Review
 

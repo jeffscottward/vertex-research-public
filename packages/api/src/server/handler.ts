@@ -25,6 +25,7 @@ export const AGENT_API_KEY_PROCEDURE_ROOTS: readonly string[] = Object.freeze([
   "priceAlerts",
   "agentModelRuns",
   "openbb",
+  "lseData",
 ]);
 
 // Single procedures outside those roots that keys may call. The Autopilot scheduler ticks running

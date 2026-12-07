@@ -605,6 +605,11 @@ London Strategic Edge tools (migration `0105_openbb_lse_data_gap_feeds`, researc
   and static vessel metadata (CC BY 4.0, capped at 500 freshest vessels per snapshot). Coverage is
   explicitly regional (`baltic_nordic`); global worldwide satellite/chokepoint AIS remains a paid
   or keyed commercial provider decision. Read through `openbb.aisVessels` / MCP `openbb_ais_vessels`.
+- Optional LSE Data 3.0 live data sourcing (`lseData.*`, card `vertex-lse-data-rea-endpoints`):
+  operator-configured `LSE_API_KEY` adapter behind `LseDataPort` exposing 15 read-only oRPC
+  procedures (markets, pairs, overview, factors, preview, estimate, OHLCV candles, Dataset Builder,
+  options chain/flow, macro, 18 reference collections, stateless backtest, and local factor model).
+  See [londonstrategicedge-rea-endpoints.md](londonstrategicedge-rea-endpoints.md).
 
 ## Terms
 

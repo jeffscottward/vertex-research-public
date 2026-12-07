@@ -390,6 +390,19 @@ const openRouterApiKeySchema = z.preprocess(
     })
     .optional()
 );
+// London Strategic Edge Data 3.0 API key (lseData.*). Server-only; never logged or exposed to clients.
+const lseApiKeySchema = z.preprocess(
+  emptyStringToUndefined,
+  z
+    .string()
+    .trim()
+    .min(8, { message: "LSE_API_KEY must be at least 8 characters" })
+    .max(512, { message: "LSE_API_KEY must be at most 512 characters" })
+    .refine((value) => PRINTABLE_ASCII_TOKEN.test(value), {
+      message: "LSE_API_KEY must be printable ASCII without spaces",
+    })
+    .optional()
+);
 
 // OpenRouter model id for the assistant (tool-capable), e.g. anthropic/claude-sonnet-4.5.
 export const DEFAULT_VERTEX_ASSISTANT_MODEL = "anthropic/claude-sonnet-4.5";
@@ -659,6 +672,8 @@ const baseServerEnvSchema = z.object({
   JEV_API_TOKEN: optionalString,
   JEV_API_URL: optionalUrl("JEV_API_URL"),
   JEV_RUNTIME_STATE: pendingRuntimeState,
+  LSE_API_BASE_URL: tailnetServiceUrl("LSE_API_BASE_URL"),
+  LSE_API_KEY: lseApiKeySchema,
   MARKET_DATA_RUNTIME_STATE: pendingRuntimeState,
   NAUTILUS_RUNTIME_STATE: pendingRuntimeState,
   NAUTILUS_TRADING_MODE: z.literal("paper").default("paper"),
