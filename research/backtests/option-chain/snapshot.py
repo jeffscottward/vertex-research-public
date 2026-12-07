@@ -31,6 +31,7 @@ import argparse
 import csv
 import importlib.util
 import ipaddress
+import itertools
 import json
 import math
 import os
@@ -73,9 +74,11 @@ MAX_TRADE_AGE_MIN = 45
 NEW_YORK = ZoneInfo("America/New_York")
 ATTEMPTS = 3
 PARITY_STRIKES = 5  # the forward comes from the nearest strikes that have a call and a put quote
-PARITY_WINDOW = 0.06  # and that are within 6% of spot (three $1 strikes at a $33 spot)
+PARITY_WINDOW = 0.06  # floor: 6% of spot for dense ETF grids (three $1 strikes at a $33 spot)
+MAX_PARITY_WINDOW = 0.12  # cap for coarse equity strike grids ($1 at $12, $5 at $55, $10 at $205)
 RATE = 0.04  # for the discount factor only: one point of rate moves a 75-day price by 0.2%
-ATM_TOLERANCE = 0.02  # the nearest quoted strike must be within 2% of spot
+ATM_TOLERANCE = 0.02  # floor: 2% of spot for dense ETF grids
+MAX_ATM_TOLERANCE = 0.05  # cap for coarse equity strike grids (half of a $10 step at $205 is 2.4%)
 VOL_BOUNDS = (0.005, 5.0)
 MIN_PROVIDER_IV = 0.001
 MAX_IV = 100.0
@@ -300,14 +303,42 @@ def implied_vol(price: float, forward: float, strike: float, t: float, call: boo
     return (low + high) / 2
 
 
-def parity_forward(calls, puts, spot: float, discount: float) -> float | None:
+def strike_step_pct(call_rows, put_rows, spot: float) -> float:
+    """Median relative strike step near spot from listed strikes (0.0 when unknown)."""
+    if not (math.isfinite(spot) and spot > 0):
+        return 0.0
+    strikes = sorted({
+        row.strike
+        for rows in (call_rows, put_rows)
+        for row in rows
+        if math.isfinite(row.strike) and row.strike > 0
+    })
+    if len(strikes) < 2:
+        return 0.0
+    nearest_strikes = sorted(sorted(strikes, key=lambda strike: abs(strike - spot))[:PARITY_STRIKES])
+    steps = [right - left for left, right in itertools.pairwise(nearest_strikes) if right > left]
+    return (statistics.median(steps) / spot) if steps else 0.0
+
+
+def parity_window_for(call_rows, put_rows, spot: float) -> float:
+    """Parity strike window: at least PARITY_WINDOW, scaled to 1.6 strike steps up to MAX_PARITY_WINDOW."""
+    return min(MAX_PARITY_WINDOW, max(PARITY_WINDOW, 1.6 * strike_step_pct(call_rows, put_rows, spot)))
+
+
+def atm_tolerance_for(call_rows, put_rows, spot: float) -> float:
+    """ATM strike tolerance: at least ATM_TOLERANCE, scaled to 0.6 strike steps up to MAX_ATM_TOLERANCE."""
+    return min(MAX_ATM_TOLERANCE, max(ATM_TOLERANCE, 0.6 * strike_step_pct(call_rows, put_rows, spot)))
+
+
+def parity_forward(calls, puts, spot: float, discount: float, *, window: float | None = None) -> float | None:
     """Forward of one expiry from put-call parity, F = K + (C - P) / DF: the median over the PARITY_STRIKES
-    strikes nearest to spot that have a call and a put quote and are within PARITY_WINDOW of spot. None
-    without three such strikes."""
+    strikes nearest to spot that have a call and a put quote and are within the strike-step-aware parity
+    window of spot. None without three such strikes."""
+    limit = parity_window_for(calls, puts, spot) if window is None else window
     put_mid = {row.strike: mid_of(row) for row in puts}
     pairs = sorted((abs(row.strike / spot - 1), row.strike + (mid_of(row) - put_mid[row.strike]) / discount)
                    for row in calls if row.strike in put_mid)
-    forwards = [forward for distance, forward in pairs[:PARITY_STRIKES] if distance <= PARITY_WINDOW]
+    forwards = [forward for distance, forward in pairs[:PARITY_STRIKES] if distance <= limit]
     return statistics.median(forwards) if len(forwards) >= 3 else None
 
 
@@ -328,11 +359,14 @@ def _parity_iv_maps(call_rows, put_rows, spot: float | None, expiry: str,
     days = (date.fromisoformat(expiry) - today).days
     if days <= 0:
         return {}, {}
-    calls = [row for row in call_rows if usable(row)]
-    puts = [row for row in put_rows if usable(row)]
+    raw_calls = list(call_rows)
+    raw_puts = list(put_rows)
+    calls = [row for row in raw_calls if usable(row)]
+    puts = [row for row in raw_puts if usable(row)]
     t = days / 365
     discount = math.exp(-RATE * t)
-    forward = parity_forward(calls, puts, spot, discount)
+    window = parity_window_for(raw_calls, raw_puts, spot)
+    forward = parity_forward(calls, puts, spot, discount, window=window)
     if forward is None:
         return {}, {}
     call_iv: dict[float, float] = {}
@@ -351,13 +385,17 @@ def _parity_iv_maps(call_rows, put_rows, spot: float | None, expiry: str,
 def measure(call_rows, put_rows, spot: float, expiry: str, today: date) -> dict | None:
     """Half-spread of four reference legs and the two wing slopes of one expiry; None without usable quotes."""
     days = (date.fromisoformat(expiry) - today).days
-    calls = [row for row in call_rows if usable(row)]
-    puts = [row for row in put_rows if usable(row)]
+    raw_calls = list(call_rows)
+    raw_puts = list(put_rows)
+    calls = [row for row in raw_calls if usable(row)]
+    puts = [row for row in raw_puts if usable(row)]
     if days <= 0 or not spot > 0:
         return None
+    window = parity_window_for(raw_calls, raw_puts, spot)
+    atm_limit = atm_tolerance_for(raw_calls, raw_puts, spot)
     t = days / 365
     discount = math.exp(-RATE * t)
-    forward = parity_forward(calls, puts, spot, discount)
+    forward = parity_forward(calls, puts, spot, discount, window=window)
     if forward is None:
         return None
     call_iv = {row.strike: implied_vol(mid_of(row) / discount, forward, row.strike, t, call=True) for row in calls}
@@ -365,7 +403,7 @@ def measure(call_rows, put_rows, spot: float, expiry: str, today: date) -> dict 
     calls = [row for row in calls if call_iv[row.strike] is not None]
     puts = [row for row in puts if put_iv[row.strike] is not None]
     atm_call, atm_put = nearest(calls, spot), nearest(puts, spot)
-    if atm_call is None or atm_put is None or max(abs(row.strike / spot - 1) for row in (atm_call, atm_put)) > ATM_TOLERANCE:
+    if atm_call is None or atm_put is None or max(abs(row.strike / spot - 1) for row in (atm_call, atm_put)) > atm_limit:
         return None
     atm_iv = (call_iv[atm_call.strike] + put_iv[atm_put.strike]) / 2
     sigma = spot * atm_iv * math.sqrt(t)
@@ -735,6 +773,16 @@ def _non_negative_float(raw: str) -> float:
     return value
 
 
+def _unit_ratio(raw: str) -> float:
+    try:
+        value = float(raw)
+    except ValueError as err:
+        raise argparse.ArgumentTypeError(f"invalid float value: {raw!r}") from err
+    if not math.isfinite(value) or not (0.0 < value <= 1.0):
+        raise argparse.ArgumentTypeError(f"must be in (0, 1], got {raw!r}")
+    return value
+
+
 def collect(
     ticker_for,
     now: datetime,
@@ -746,6 +794,7 @@ def collect(
     use_ibkr: bool = True,
     symbols: Sequence[str] = SYMBOLS,
     symbol_delay_s: float = 0.0,
+    min_measured_ratio: float = 1.0,
     sleep: Callable[[float], None] = clock.sleep,
 ) -> int:
     """One snapshot run. `ticker_for(symbol)` returns a yfinance-like ticker. Returns the exit code."""
@@ -754,6 +803,8 @@ def collect(
         raise ValueError("symbols must not be empty")
     if not math.isfinite(symbol_delay_s) or symbol_delay_s < 0:
         raise ValueError(f"symbol_delay_s must be a non-negative finite number, got {symbol_delay_s!r}")
+    if not math.isfinite(min_measured_ratio) or not (0.0 < min_measured_ratio <= 1.0):
+        raise ValueError(f"min_measured_ratio must be in (0, 1], got {min_measured_ratio!r}")
     today = now.astimezone(NEW_YORK).date()
     if not in_session(now):
         log(f"skipped: {now.astimezone(NEW_YORK):%a %H:%M} New York is outside {SESSION[0]:%H:%M} to {SESSION[1]:%H:%M} on a weekday")
@@ -787,6 +838,7 @@ def collect(
         "storedExpiries": {},
         "symbols": {},
     }
+    hard_errors: set[str] = set()
     for index, symbol in enumerate(target_symbols):
         if index > 0 and symbol_delay_s > 0:
             sleep(symbol_delay_s)
@@ -814,6 +866,7 @@ def collect(
             symbol_errors: list[str] = []
             if not cal_chains:
                 symbol_errors.append("no DTE-range monthly chain stored")
+                hard_errors.add(symbol)
             elif len(items) < len(cal_chains):
                 symbol_errors.append(
                     f"{len(cal_chains) - len(items)} of {len(cal_chains)} expiries without usable quotes"
@@ -861,12 +914,15 @@ def collect(
                         ingest_errors.append(f"{expiry}: {ingest_err}")
                 if ingest_errors:
                     symbol_errors.append(f"ingest: {'; '.join(ingest_errors)}")
+                    hard_errors.add(symbol)
             for failed_exp, failed_msg in sorted(expiry_errors.items()):
                 symbol_errors.append(f"{failed_exp}: {failed_msg}")
+                hard_errors.add(symbol)
             if symbol_errors:
                 summary["errors"][symbol] = "; ".join(symbol_errors)
         except Exception as error:  # noqa: BLE001 - one failed symbol must not lose the other six
             summary["errors"][symbol] = f"{type(error).__name__}: {error}"
+            hard_errors.add(symbol)
         summary["symbols"][symbol] = items
         write_summary(out, summary)  # a killed run keeps the symbols it has, marked incomplete
         log(symbol, summary["errors"].get(symbol, "ok"), [
@@ -875,8 +931,19 @@ def collect(
              None if item["putSlope"] is None else round(item["putSlope"], 3)) for item in items])
     summary["complete"] = not summary["errors"]
     write_summary(out, summary)
+    if min_measured_ratio < 1.0:
+        measured_count = sum(1 for symbol in target_symbols if summary["symbols"].get(symbol))
+        ratio = measured_count / len(target_symbols)
+        ok = summary["complete"] or (not hard_errors and ratio >= min_measured_ratio)
+        if not summary["complete"]:
+            log(
+                f"coverage: {measured_count}/{len(target_symbols)} symbols measured "
+                f"({ratio:.1%}, floor {min_measured_ratio:.1%}), {len(hard_errors)} hard errors"
+            )
+    else:
+        ok = summary["complete"]
     log(f"wrote {out / 'summary.json'} (complete: {summary['complete']})")
-    return 0 if summary["complete"] else 1
+    return 0 if ok else 1
 
 
 def csv_rows(path: Path) -> list:
@@ -1069,6 +1136,12 @@ def main() -> int:
         default=0.0,
         help="seconds to pause between symbols to ease Yahoo rate limits (default: 0)",
     )
+    parser.add_argument(
+        "--min-measured-ratio",
+        type=_unit_ratio,
+        default=1.0,
+        help="fraction in (0, 1] of symbols with >=1 measured expiry required for exit 0 when 0 hard errors occur (default: 1.0 strict)",
+    )
     args = parser.parse_args()
     if args.remeasure is not None:
         return remeasure(
@@ -1090,6 +1163,7 @@ def main() -> int:
         use_ibkr=not args.yahoo_only,
         symbols=target_symbols,
         symbol_delay_s=args.symbol_delay,
+        min_measured_ratio=args.min_measured_ratio,
     )
 
 if __name__ == "__main__":
