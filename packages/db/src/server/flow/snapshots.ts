@@ -27,6 +27,7 @@ import {
   flowOptionGaps,
   flowOptionPrints,
   flowSamples,
+  flowTapeSecondBubbles,
 } from "../../schema/index.ts";
 import type { DatabaseExecutor } from "../client.ts";
 import type {
@@ -38,6 +39,7 @@ import {
   batches,
   createNewestSample,
   insertOnce,
+  isUndefinedTableError,
   MINUTE_REPLACE_RULES,
   newestDate,
   toDate,
@@ -277,6 +279,22 @@ export const createFlowSnapshotMethods = (
           .delete(flowBookSnapshots)
           .where(lt(flowBookSnapshots.capturedAt, cutoffs.flow_book_snapshots))
           .returning({ at: flowBookSnapshots.capturedAt }),
+        await (async () => {
+          try {
+            return await database
+              .delete(flowTapeSecondBubbles)
+              .where(
+                lt(
+                  flowTapeSecondBubbles.minute,
+                  cutoffs.flow_tape_second_bubbles
+                )
+              )
+              .returning({ at: flowTapeSecondBubbles.minute });
+          } catch (error) {
+            if (isUndefinedTableError(error)) return [];
+            throw error;
+          }
+        })(),
       ];
       return removed.reduce((total, rows) => total + rows.length, 0);
     },

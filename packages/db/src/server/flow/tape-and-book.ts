@@ -7,11 +7,12 @@ import {
   flowMinutes,
   flowTapeAudits,
   flowTapeGaps,
+  flowTapeSecondBubbles,
   flowTapeSeconds,
 } from "../../schema/index.ts";
 import type { DatabaseExecutor } from "../client.ts";
 import type { FlowRepository } from "../flow.ts";
-import { batches, insertOnce } from "./helpers.ts";
+import { batches, insertOnce, isUndefinedTableError } from "./helpers.ts";
 
 export const createFlowTapeAndBookMethods = (
   database: DatabaseExecutor
@@ -29,9 +30,11 @@ export const createFlowTapeAndBookMethods = (
   | "readMinutes"
   | "readTapeAudits"
   | "readTapeSeconds"
+  | "readTapeSecondBubbles"
   | "tapeGaps"
   | "upsertBookSnapshots"
   | "upsertTapeSeconds"
+  | "upsertTapeSecondBubbles"
 > => {
   return {
     addTapeGap: async (gap) => {
@@ -187,6 +190,35 @@ export const createFlowTapeAndBookMethods = (
           )
         )
         .orderBy(asc(flowTapeAudits.fromSecond)),
+    readTapeSecondBubbles: async ({ symbol, from, to }) => {
+      try {
+        return await database
+          .select({
+            buyContracts: flowTapeSecondBubbles.buyContracts,
+            contract: flowTapeSecondBubbles.contract,
+            covered: flowTapeSecondBubbles.covered,
+            minute: flowTapeSecondBubbles.minute,
+            sellContracts: flowTapeSecondBubbles.sellContracts,
+            symbol: flowTapeSecondBubbles.symbol,
+            totalTrades: flowTapeSecondBubbles.totalTrades,
+            trades: flowTapeSecondBubbles.trades,
+            unknownContracts: flowTapeSecondBubbles.unknownContracts,
+            vwapPrices: flowTapeSecondBubbles.vwapPrices,
+          })
+          .from(flowTapeSecondBubbles)
+          .where(
+            and(
+              eq(flowTapeSecondBubbles.symbol, symbol),
+              gte(flowTapeSecondBubbles.minute, from),
+              lt(flowTapeSecondBubbles.minute, to)
+            )
+          )
+          .orderBy(asc(flowTapeSecondBubbles.minute));
+      } catch (error) {
+        if (isUndefinedTableError(error)) return [];
+        throw error;
+      }
+    },
     readTapeSeconds: ({ symbol, from, to }) =>
       database
         .select({
@@ -235,6 +267,34 @@ export const createFlowTapeAndBookMethods = (
             target: [flowBookSnapshots.symbol, flowBookSnapshots.capturedAt],
           })
           .returning({ capturedAt: flowBookSnapshots.capturedAt });
+        written += stored.length;
+      }
+      return written;
+    },
+    upsertTapeSecondBubbles: async (rows) => {
+      let written = 0;
+      for (const batch of batches(rows)) {
+        const stored = await database
+          .insert(flowTapeSecondBubbles)
+          .values(batch)
+          .onConflictDoUpdate({
+            set: {
+              buyContracts: sql`excluded.buy_contracts`,
+              contract: sql`excluded.contract`,
+              covered: sql`excluded.covered`,
+              sellContracts: sql`excluded.sell_contracts`,
+              totalTrades: sql`excluded.total_trades`,
+              trades: sql`excluded.trades`,
+              unknownContracts: sql`excluded.unknown_contracts`,
+              vwapPrices: sql`excluded.vwap_prices`,
+            },
+            setWhere: sql`excluded.total_trades >= ${flowTapeSecondBubbles.totalTrades}`,
+            target: [
+              flowTapeSecondBubbles.symbol,
+              flowTapeSecondBubbles.minute,
+            ],
+          })
+          .returning({ minute: flowTapeSecondBubbles.minute });
         written += stored.length;
       }
       return written;

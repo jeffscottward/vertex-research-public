@@ -303,6 +303,7 @@ export {
   type FlowTapeAuditRecord,
   type FlowTapeGapRecord,
   type FlowTapeSecondsQuery,
+  type FlowTapeSecondBubblesRecord,
   type FlowTapeSecondsRecord,
   type FlowWindowQuery,
   type FlowWindowRows,

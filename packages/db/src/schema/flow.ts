@@ -520,3 +520,31 @@ export const flowBookSnapshots = pgTable(
     ),
   ]
 );
+/**
+ * Per-second signed tape bubble aggregates of ES and NQ (Bookmap tape bubbles on /flow). One row
+ * per complete minute holds parallel 60-element 1D arrays for prints, buyer/seller/unknown signed
+ * contracts, and volume-weighted average price (0 when no trades occurred in that second), plus a
+ * 60-character coverage mask. Pruned after 7 days alongside flow_book_snapshots.
+ */
+export const flowTapeSecondBubbles = pgTable(
+  "flow_tape_second_bubbles",
+  {
+    buyContracts: integer("buy_contracts").array().notNull(),
+    contract: text("contract").notNull(),
+    covered: text("covered").notNull(),
+    minute: utc("minute").notNull(),
+    sellContracts: integer("sell_contracts").array().notNull(),
+    symbol: text("symbol").$type<"ES" | "NQ">().notNull(),
+    totalTrades: integer("total_trades").notNull(),
+    trades: integer("trades").array().notNull(),
+    unknownContracts: integer("unknown_contracts").array().notNull(),
+    vwapPrices: doublePrecision("vwap_prices").array().notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.symbol, table.minute] }),
+    check(
+      "flow_tape_second_bubbles_check",
+      sql`${table.symbol} in ('ES', 'NQ') and coalesce(array_ndims(${table.trades}), 0) = 1 and coalesce(array_ndims(${table.buyContracts}), 0) = 1 and coalesce(array_ndims(${table.sellContracts}), 0) = 1 and coalesce(array_ndims(${table.unknownContracts}), 0) = 1 and coalesce(array_ndims(${table.vwapPrices}), 0) = 1 and cardinality(${table.trades}) = 60 and cardinality(${table.buyContracts}) = 60 and cardinality(${table.sellContracts}) = 60 and cardinality(${table.unknownContracts}) = 60 and cardinality(${table.vwapPrices}) = 60 and array_position(${table.trades}, NULL) is null and array_position(${table.buyContracts}, NULL) is null and array_position(${table.sellContracts}, NULL) is null and array_position(${table.unknownContracts}, NULL) is null and array_position(${table.vwapPrices}, NULL) is null and 0 <= all(${table.trades}) and 0 <= all(${table.buyContracts}) and 0 <= all(${table.sellContracts}) and 0 <= all(${table.unknownContracts}) and 0 <= all(${table.vwapPrices}) and 'Infinity'::double precision > all(${table.vwapPrices}) and ${table.covered} ~ '^[01]{60}$' and ${table.totalTrades} >= 0 and length(${table.contract}) between 1 and 20`
+    ),
+  ]
+);
