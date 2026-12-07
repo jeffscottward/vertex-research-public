@@ -174,11 +174,11 @@ def flat_quotes(call: bool, strikes, forward: float) -> list:
             for strike in strikes for price in [DISCOUNT * snapshot.black(forward, float(strike), T, 0.4, call)]]
 
 
-@pytest.mark.parametrize("spot, forward", [(46.5, 46.7), (46.0, 46.2), (20.0, 20.1), (20.5, None)])
+@pytest.mark.parametrize("spot, forward", [(46.5, 46.7), (46.0, 46.2), (20.0, 20.1), (20.5, 20.6), (7.5, None)])
 def test_the_forward_of_a_low_priced_etf_with_one_dollar_strikes(spot: float, forward: float | None) -> None:
-    """Five nearest strikes within 6% of spot: at 46.5 that is 44 to 49 (a 3% window had two), at 20 it is 19 to 21,
-    and at 20.5 only 20 and 21 are left, which is not enough."""
-    calls, puts = (flat_quotes(side, range(10, 60), forward or 20.6) for side in (True, False))
+    """Strike-step-aware parity window (6% floor, 1.6 listed steps up to 12% cap): $1 strikes around $46.5, $20, and
+    $20.5 all yield at least 3 strikes inside the window, while at $7.5 the 3rd strike (13.3%) exceeds the 12% cap."""
+    calls, puts = (flat_quotes(side, range(5, 60), forward or 7.6) for side in (True, False))
     assert snapshot.parity_forward(calls, puts, spot, DISCOUNT) == (None if forward is None else pytest.approx(forward))
 
 
@@ -1155,3 +1155,140 @@ def test_symbol_delay_parser_and_run_dir_exhaustion(tmp_path: Path, monkeypatch:
     (tmp_path / "2026-11-12" / "235959Z").mkdir(parents=True)
     with pytest.raises(FileExistsError):
         snapshot._allocate_run_dir(tmp_path, date(2026, 11, 12), late)
+@pytest.mark.parametrize(
+    "spot, forward, strikes",
+    [
+        (12.07, 12.13, (10, 11, 12, 13, 14, 15)),            # $1 strikes on $12 stock (F)
+        (55.17, 55.62, (40, 45, 50, 55, 60, 65, 70)),        # $5 strikes on $55 stock (INTC Feb)
+        (204.28, 205.45, (180, 190, 195, 200, 210, 220, 230)),  # $10 strikes on $204 stock (RTX)
+    ],
+)
+def test_measure_and_parity_iv_support_coarse_equity_strike_grids(
+    spot: float, forward: float, strikes: tuple[float, ...]
+) -> None:
+    """Coarse OCC equity strike grids scale parity/ATM windows from listed strike spacing while rejecting dead ATM gaps."""
+    calls = flat_quotes(True, strikes, forward)
+    puts = flat_quotes(False, strikes, forward)
+    # Pass single-pass iterators (like pandas DataFrame.itertuples()) to prove no double-consumption bug.
+    item = snapshot.measure(iter(calls), iter(puts), spot, EXPIRY, TODAY)
+    assert item is not None
+    assert item["forward"] == pytest.approx(forward, rel=1e-3)
+    assert snapshot.parity_forward(iter(calls), iter(puts), spot, DISCOUNT) == pytest.approx(forward, rel=1e-3)
+    call_iv, put_iv = snapshot._parity_iv_maps(iter(calls), iter(puts), spot, EXPIRY, TODAY)
+    assert len(call_iv) >= 3 and len(put_iv) >= 3
+
+
+def test_dense_grid_dead_atm_quotes_do_not_inflate_strike_step() -> None:
+    """Dead ATM quotes on a dense $1 chain must NOT widen the strike step to accept a 3% away quote."""
+    live_strikes = (95, 96, 103, 104, 105)
+    all_strikes = range(90, 111)
+    calls = [
+        SimpleNamespace(
+            strike=float(k),
+            bid=(0.99 * p if k in live_strikes else 0.0),
+            ask=1.01 * p,
+        )
+        for k in all_strikes
+        for p in [DISCOUNT * snapshot.black(FORWARD, float(k), T, 0.25, True)]
+    ]
+    puts = [
+        SimpleNamespace(
+            strike=float(k),
+            bid=(0.99 * p if k in live_strikes else 0.0),
+            ask=1.01 * p,
+        )
+        for k in all_strikes
+        for p in [DISCOUNT * snapshot.black(FORWARD, float(k), T, 0.25, False)]
+    ]
+    assert snapshot.strike_step_pct(calls, puts, SPOT) == pytest.approx(0.01)
+    assert snapshot.atm_tolerance_for(calls, puts, SPOT) == pytest.approx(snapshot.ATM_TOLERANCE)
+    assert snapshot.measure(calls, puts, SPOT, EXPIRY, TODAY) is None
+
+
+def test_leaders_preset_uses_bny_after_bk_ticker_rename() -> None:
+    leaders = snapshot.resolve_symbols("leaders")
+    assert "BNY" in leaders and "BK" not in leaders
+
+
+def test_min_measured_ratio_allows_thin_quotes_but_fails_hard_errors_and_low_coverage(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import argparse
+
+    assert snapshot._unit_ratio("0.90") == pytest.approx(0.90)
+    assert snapshot._unit_ratio("1.0") == pytest.approx(1.0)
+    for bad in ("0", "-0.1", "1.01", "nan", "inf", "abc"):
+        with pytest.raises(argparse.ArgumentTypeError):
+            snapshot._unit_ratio(bad)
+
+    with pytest.raises(ValueError, match="min_measured_ratio"):
+        snapshot.collect(lambda _: None, NOW, tmp_path, "fake", log=lambda *_: None, min_measured_ratio=0.0)
+
+    monkeypatch.setattr("sys.argv", ["snapshot.py", "--store", str(tmp_path), "--min-measured-ratio", "0"])
+    with pytest.raises(SystemExit) as exc:
+        snapshot.main()
+    assert exc.value.code == 2
+
+    class HalfDead(Ticker):
+        def option_chain(self, expiry: str):
+            self.live = expiry == EXPIRY
+            return super().option_chain(expiry)
+
+    listed = (EXPIRY, "2027-01-15")
+    # 1. Partial thin expiry (1 of 2 expiries thin, 0 hard errors, 100% symbols have >=1 expiry): exits 0 under 0.90.
+    d1 = tmp_path / "partial-thin"
+    logs: list[str] = []
+    rc_ok = snapshot.collect(
+        lambda s: (HalfDead if s == "SPG" else Ticker)(s, spot=SPOT, listed=listed),
+        NOW, d1, "fake",
+        log=lambda *parts: logs.append(" ".join(map(str, parts))),
+        symbols=("AAPL", "MSFT", "SPG"),
+        min_measured_ratio=0.90,
+    )
+    assert rc_ok == 0
+    s1 = json.loads((next(d1.glob("*/*")) / "summary.json").read_text())
+    assert s1["complete"] is False
+    assert s1["errors"] == {"SPG": "1 of 2 expiries without usable quotes"}
+    assert any("coverage: 3/3 symbols measured" in line and "0 hard errors" in line for line in logs)
+
+    # 2. Hard error (missing expiry / broken ticker) ALWAYS exits 1 even when measured ratio >= floor.
+    d2 = tmp_path / "hard-err"
+    rc_hard = snapshot.collect(
+        lambda s: Ticker(s, spot=SPOT, listed=() if s == "DEAD" else (EXPIRY,)),
+        NOW, d2, "fake",
+        log=lambda *_: None,
+        symbols=("AAPL", "MSFT", "NVDA", "GOOGL", "META", "AMZN", "AVGO", "JPM", "V", "DEAD"),
+        min_measured_ratio=0.90,
+    )
+    assert rc_hard == 1
+
+    # 3. Thin quotes dropping measured ratio below floor exits 1.
+    d3 = tmp_path / "below-floor"
+    rc_low = snapshot.collect(
+        lambda s: Ticker(s, spot=SPOT, live=(s != "THIN"), listed=(EXPIRY,)),
+        NOW, d3, "fake",
+        log=lambda *_: None,
+        symbols=("AAPL", "MSFT", "THIN"),
+        min_measured_ratio=0.90,
+    )
+    assert rc_low == 1
+
+    # 4. Ingest failure is a hard error and always exits 1 even when all symbols measured.
+    class FailingIngest:
+        def chain(self, symbol: str, expiry: str) -> dict:
+            return {"rows": []}
+
+        def ingest_snapshot(self, payload: dict) -> dict:
+            raise snapshot.OptionChainApiError("ingestSnapshot", 500, "db down")
+
+    d4 = tmp_path / "ingest-err"
+    rc_ingest = snapshot.collect(
+        lambda s: Ticker(s, spot=SPOT, listed=(EXPIRY,)),
+        NOW, d4, "fake",
+        log=lambda *_: None,
+        api_client=FailingIngest(),
+        use_ibkr=False,
+        symbols=("AAPL", "MSFT"),
+        min_measured_ratio=0.50,
+    )
+    assert rc_ingest == 1

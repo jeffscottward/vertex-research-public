@@ -15,6 +15,6 @@ After=network-online.target
 [Service]
 Type=oneshot
 EnvironmentFile=-%h/.config/vertex/option-chain.env
-ExecStart=%h/.local/bin/vertex-option-chain-run --symbols forms-etfs --symbol-delay 0.5
+ExecStart=%h/.local/bin/vertex-option-chain-run --symbols forms-etfs --symbol-delay 0.5 --min-measured-ratio 0.75
 TimeoutStartSec=1200
 NoNewPrivileges=yes

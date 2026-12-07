@@ -28,7 +28,9 @@ For each ETF and expiry, from the quotes with a bid above zero and an ask above 
   standard deviation out of the money, the put at about 25 delta and the put half a standard deviation
   further out.
 - **Implied volatility** of each quote, computed from its mid: Black-76 on the forward that put-call
-  parity gives near the money (median over the five nearest strikes with both quotes, within 6% of spot),
+  parity gives near the money (median over the five nearest strikes with both quotes, within a strike-step-aware
+  window of 6%–12% of spot: 6% floor for dense ETF grids, scaling to 1.6 listed strike steps capped at 12% for
+  coarse equity grids such as $1 strikes on a $12 stock or $10 strikes on a $205 stock),
   with a fixed 4% rate for the discount factor. The implied-volatility column of Yahoo is not used. Its calls and puts disagree at the
   same strike (SPY at the money on day 1: 15.5% and 13.1%), and that shifts the wing slopes (SPY on day 1:
   the call slope by +0.05, the put slope by +0.06).
@@ -37,7 +39,8 @@ For each ETF and expiry, from the quotes with a bid above zero and an ask above 
   with x from -1.5 to 0. This is the quantity `smile_iv` uses.
 
 An expiry is not measured when fewer than three strikes near the money have a call and a put quote, or
-when the nearest quoted strike is more than 2% from spot.
+when the nearest quoted strike is farther from spot than the strike-step-aware ATM tolerance (2% floor for
+dense ETF grids, scaling to 0.6 listed strike steps capped at 5% for coarse equity grids).
 
 A run measures only while the option market trades: a weekday between 09:45 and 16:00 New York time, and
 SPY with an option trade in the last 45 minutes (this covers holidays and half days). Otherwise the bid
@@ -46,8 +49,12 @@ and ask are stale; the run then writes nothing and exits 0.
 Failures exit 1, so the systemd unit shows them:
 
 - Yahoo sends no data for SPY (three attempts): nothing is written.
-- One ETF fails, or one of its expiries has no usable quotes: the run writes the rest, with
-  `"complete": false` and the reason in `errors`.
+- Strict mode (`--min-measured-ratio 1.0`, the default used by Core 7): any fetch or ingest failure or any
+  expiry without usable quotes writes the rest with `"complete": false` and exits 1.
+- Extended-universe mode (`--min-measured-ratio <ratio>`, e.g. `0.90` for `leaders`, `0.75` for
+  `forms-etfs`): thin-quote expiries stay in `errors` with `"complete": false`, and the run exits 0
+  only when zero hard errors occurred (no fetch, spot, expiry, or Postgres ingest errors) and at least
+  `<ratio>` of target symbols measured at least one DTE-range expiry.
 
 ## Store (Postgres + local CSV mirror)
 
@@ -72,8 +79,8 @@ Failures exit 1, so the systemd unit shows them:
 OPTION_CHAIN_RUNNER_DIR="$PWD" infra/option-chain/vertex-option-chain-run
 
 # Extended universes for the options-forms measured rerun (presets: core7, forms-etfs, leaders, forms-all, or CSV):
-OPTION_CHAIN_RUNNER_DIR="$PWD" infra/option-chain/vertex-option-chain-run --symbols forms-etfs --symbol-delay 0.5
-OPTION_CHAIN_RUNNER_DIR="$PWD" infra/option-chain/vertex-option-chain-run --symbols leaders --yahoo-only --symbol-delay 0.5
+OPTION_CHAIN_RUNNER_DIR="$PWD" infra/option-chain/vertex-option-chain-run --symbols forms-etfs --symbol-delay 0.5 --min-measured-ratio 0.75
+OPTION_CHAIN_RUNNER_DIR="$PWD" infra/option-chain/vertex-option-chain-run --symbols leaders --yahoo-only --symbol-delay 0.5 --min-measured-ratio 0.90
 
 # Backfill historical stored day folders into Postgres (add --dry-run to preview):
 OPTION_CHAIN_RUNNER_DIR="$PWD" infra/option-chain/vertex-option-chain-run --backfill
