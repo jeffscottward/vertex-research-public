@@ -57,7 +57,9 @@ const snapshot = (
     message: null,
     status: "ok",
     strikes: [],
+    totalCallGex: null,
     totalGex: null,
+    totalPutGex: null,
   },
   flow: {
     buckets: [],
@@ -204,7 +206,9 @@ describe("StrikeProfilesPanel", () => {
           message: "QuantData openInterest: HTTP 500.",
           status: "unavailable",
           strikes: [],
+          totalCallGex: null,
           totalGex: null,
+          totalPutGex: null,
         },
       })
     );

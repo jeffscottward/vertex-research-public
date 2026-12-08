@@ -70,7 +70,9 @@ const snapshot = (
     message: null,
     status: "ok",
     strikes: [],
+    totalCallGex: null,
     totalGex: null,
+    totalPutGex: null,
     ...over.exposure,
   },
   flow: {

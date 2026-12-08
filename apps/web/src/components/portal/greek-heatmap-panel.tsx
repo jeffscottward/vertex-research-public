@@ -39,13 +39,17 @@ import {
 import {
   buildHeatmapGridView,
   cellBackground,
+  filterGreekHeatmapByScope,
   formatDistancePct,
   formatExpiryShort,
   formatExposure,
   formatExposureFull,
   formatPrice,
   formatStrike,
+  GREEK_HEATMAP_EXPIRY_SCOPE_LABELS,
+  GREEK_HEATMAP_EXPIRY_SCOPES,
   GREEK_HEATMAP_TABS,
+  type GreekHeatmapExpiryScope,
   type HeatmapGridView,
   type HeatmapRowView,
   nextTabIndex,
@@ -605,6 +609,8 @@ export const GreekHeatmapPanel = ({
   const tabBaseId = useId();
   const [activeTab, setActiveTabState] =
     useState<GreekHeatmapMetric>(initialTab);
+  const [expiryScope, setExpiryScope] =
+    useState<GreekHeatmapExpiryScope>("all");
   const [compareAll, setCompareAll] = useState(false);
   const [state, setState] = useState<State>({ type: "loading" });
   const generation = useRef(0);
@@ -625,12 +631,12 @@ export const GreekHeatmapPanel = ({
   }, [gateway, symbol]);
 
   useEffect(() => {
+    setExpiryScope("all");
     void load();
     return () => {
       generation.current += 1;
     };
   }, [load]);
-
   const onTabListKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const current = GREEK_HEATMAP_TABS.findIndex((tab) => tab.id === activeTab);
     const next = nextTabIndex(current, event.key, GREEK_HEATMAP_TABS.length);
@@ -763,41 +769,76 @@ export const GreekHeatmapPanel = ({
         </div>
       ) : null}
 
-      {state.type === "ready" ? (
-        <div
-          aria-labelledby={`${tabBaseId}-tab-${activeTab}`}
-          className="space-y-3"
-          id={`${tabBaseId}-panel`}
-          role="tabpanel"
-        >
-          {state.data.rateLimited ? (
-            <p
-              className="rounded-md border border-warning-border bg-warning-subtle px-3 py-2 text-xs"
-              data-heatmap-rate-limited=""
-              role="status"
-            >
-              QuantData rate limit active
-              {state.data.retryAfterSeconds === null
-                ? "."
-                : ` · retry in ${state.data.retryAfterSeconds} s.`}
-            </p>
-          ) : null}
-
-          {compareAll ? (
-            <HeatmapCompareGrid
-              activeTab={activeTab}
-              data={state.data}
-              onSelectMetric={(metric) => {
-                setActiveTab(metric);
-                setCompareAll(false);
-              }}
-            />
-          ) : null}
-
-          {(() => {
-            const view = buildHeatmapGridView(state.data, activeTab);
+      {state.type === "ready"
+        ? (() => {
+            const scoped = filterGreekHeatmapByScope(state.data, expiryScope);
+            const view = buildHeatmapGridView(scoped.data, activeTab);
             return (
-              <>
+              <div
+                aria-labelledby={`${tabBaseId}-tab-${activeTab}`}
+                className="space-y-3"
+                id={`${tabBaseId}-panel`}
+                role="tabpanel"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div
+                    aria-label="Expiration window"
+                    className={`inline-flex flex-wrap gap-1 p-1 ${VERTEX_VIZ_SURFACE_CLASS}`}
+                    role="group"
+                  >
+                    {GREEK_HEATMAP_EXPIRY_SCOPES.map((scope) => (
+                      <button
+                        aria-pressed={scope === expiryScope}
+                        className={cn(
+                          "inline-flex min-h-11 items-center rounded-sm px-3 py-1 font-medium text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--vx-viz-gold)]",
+                          scope === expiryScope
+                            ? "border border-[var(--vx-viz-gold)]/70 bg-[var(--vx-viz-canvas)] text-[var(--vx-viz-ink)] shadow-xs"
+                            : "border border-transparent text-[var(--vx-viz-muted)] hover:text-[var(--vx-viz-ink)]"
+                        )}
+                        data-heatmap-scope={scope}
+                        key={scope}
+                        onClick={() => setExpiryScope(scope)}
+                        type="button"
+                      >
+                        {GREEK_HEATMAP_EXPIRY_SCOPE_LABELS[scope]}
+                      </button>
+                    ))}
+                  </div>
+                  {scoped.scopeNote === null ? null : (
+                    <p
+                      className="text-[var(--vx-viz-muted)] text-xs"
+                      data-heatmap-scope-note=""
+                      role="status"
+                    >
+                      {scoped.scopeNote}
+                    </p>
+                  )}
+                </div>
+
+                {scoped.data.rateLimited ? (
+                  <p
+                    className="rounded-md border border-warning-border bg-warning-subtle px-3 py-2 text-xs"
+                    data-heatmap-rate-limited=""
+                    role="status"
+                  >
+                    QuantData rate limit active
+                    {scoped.data.retryAfterSeconds === null
+                      ? "."
+                      : ` · retry in ${scoped.data.retryAfterSeconds} s.`}
+                  </p>
+                ) : null}
+
+                {compareAll ? (
+                  <HeatmapCompareGrid
+                    activeTab={activeTab}
+                    data={scoped.data}
+                    onSelectMetric={(metric) => {
+                      setActiveTab(metric);
+                      setCompareAll(false);
+                    }}
+                  />
+                ) : null}
+
                 <p
                   className="text-[var(--vx-viz-muted)] text-xs"
                   data-heatmap-unit=""
@@ -806,8 +847,8 @@ export const GreekHeatmapPanel = ({
                 </p>
                 {view.metric.status === "ok" ? (
                   <>
-                    <HeatmapMarksBar spot={state.data.spot} view={view} />
-                    <HeatmapGrid data={state.data} view={view} />
+                    <HeatmapMarksBar spot={scoped.data.spot} view={view} />
+                    <HeatmapGrid data={scoped.data} view={view} />
                   </>
                 ) : view.metric.status === "failed" ? (
                   <div data-heatmap-metric-status="failed">
@@ -828,17 +869,16 @@ export const GreekHeatmapPanel = ({
                       "No Greek exposure rows returned for this metric."}
                   </p>
                 )}
-              </>
-            );
-          })()}
 
-          <ul className="space-y-0.5 text-muted-foreground text-xs">
-            {state.data.notes.map((note) => (
-              <li key={note}>{note}</li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
+                <ul className="space-y-0.5 text-muted-foreground text-xs">
+                  {scoped.data.notes.map((note) => (
+                    <li key={note}>{note}</li>
+                  ))}
+                </ul>
+              </div>
+            );
+          })()
+        : null}
     </section>
   );
 };

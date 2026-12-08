@@ -2,12 +2,31 @@ import type { FlowFreshness, FlowOptionPrints } from "@darkfactory/api";
 import { describe, expect, it } from "vitest";
 
 import {
+  countActiveOptionTapeFilters,
+  DEFAULT_OPTION_TAPE_FILTERS,
+  filterOptionTapePrints,
+  isSweepPrint,
+  OPTION_TAPE_DTE_LABELS,
+  OPTION_TAPE_DTE_OPTIONS,
+  OPTION_TAPE_FETCH_LIMIT,
   OPTION_TAPE_HEADERS,
+  OPTION_TAPE_KIND_LABELS,
+  OPTION_TAPE_KIND_OPTIONS,
+  OPTION_TAPE_MIN_PREMIUM_LABELS,
+  OPTION_TAPE_MIN_PREMIUM_OPTIONS,
+  OPTION_TAPE_RIGHT_LABELS,
+  OPTION_TAPE_RIGHT_OPTIONS,
+  OPTION_TAPE_SENTIMENT_LABELS,
+  OPTION_TAPE_SENTIMENT_OPTIONS,
+  OPTION_TAPE_SIDE_LABELS,
+  OPTION_TAPE_SIDE_OPTIONS,
   OPTION_TAPE_TICKERS,
   OPTION_TAPE_WINDOWS,
+  optionPrintDte,
   optionTapeFreshness,
   optionTapeMetrics,
   optionTapeRows,
+  optionTapeSliceMetrics,
   optionTapeUnreadLine,
   optionTapeWindowLabel,
 } from "./option-tape-view-model.ts";
@@ -172,7 +191,20 @@ describe("option-tape-view-model", () => {
       "NVDA",
     ]);
     expect(OPTION_TAPE_WINDOWS).toEqual([15, 60, 390]);
-    expect(OPTION_TAPE_HEADERS).toHaveLength(8);
+    expect(OPTION_TAPE_HEADERS).toHaveLength(10);
+    expect(OPTION_TAPE_FETCH_LIMIT).toBe(200);
+    expect(OPTION_TAPE_RIGHT_OPTIONS).toHaveLength(3);
+    expect(OPTION_TAPE_RIGHT_LABELS.call).toBe("Calls");
+    expect(OPTION_TAPE_SENTIMENT_OPTIONS).toHaveLength(4);
+    expect(OPTION_TAPE_SENTIMENT_LABELS.bullish).toBe("Bullish");
+    expect(OPTION_TAPE_KIND_OPTIONS).toHaveLength(7);
+    expect(OPTION_TAPE_KIND_LABELS.golden).toBe("Golden");
+    expect(OPTION_TAPE_SIDE_OPTIONS).toHaveLength(7);
+    expect(OPTION_TAPE_SIDE_LABELS.above_ask).toBe("Above ask");
+    expect(OPTION_TAPE_MIN_PREMIUM_OPTIONS).toHaveLength(5);
+    expect(OPTION_TAPE_MIN_PREMIUM_LABELS[100_000]).toBe("$100K+");
+    expect(OPTION_TAPE_DTE_OPTIONS).toHaveLength(5);
+    expect(OPTION_TAPE_DTE_LABELS.leaps).toBe("LEAPS (≥365D)");
   });
 
   it("formats all freshness states with and without age", () => {
@@ -262,5 +294,219 @@ describe("option-tape-view-model", () => {
     expect(optionTapeWindowLabel(15)).toBe("15m");
     expect(optionTapeWindowLabel(60)).toBe("60m");
     expect(optionTapeWindowLabel(390)).toBe("Session");
+  });
+
+  it("computes DTE, BEP, active filter count, multi-filter predicates, and slice metrics", () => {
+    // DTE calculation in NY calendar days + unreadable date / invalid expiry edge cases.
+    expect(optionPrintDte("2026-11-23", "2026-11-23T15:29:00.000Z")).toBe(0);
+    expect(optionPrintDte("2026-11-20", "2026-11-23T15:29:00.000Z")).toBe(0);
+    expect(optionPrintDte("2026-11-23", "bad-ts")).toBeNull();
+    expect(
+      optionPrintDte("not-an-expiry", "2026-11-23T15:29:00.000Z")
+    ).toBeNull();
+
+    const base = sampleData();
+    const prints: FlowOptionPrints["prints"] = [
+      {
+        ...printDefaults,
+        at: "2026-11-23T15:29:00.000Z",
+        consolidation: "other",
+        contract: "SPY 2026-11-23 600 C",
+        expiry: "2026-11-23",
+        goldenSweep: true,
+        premium: 600_000,
+        price: 2.5,
+        right: "call",
+        sentiment: "bullish",
+        side: "above_ask",
+        size: 200,
+        strike: 600,
+        unusual: true,
+      },
+      {
+        ...printDefaults,
+        at: "2026-11-23T15:28:00.000Z",
+        consolidation: "block",
+        contract: "SPY 2026-11-28 595 P",
+        expiry: "2026-11-28",
+        goldenSweep: false,
+        premium: 120_000,
+        price: 3.0,
+        right: "put",
+        sentiment: "bearish",
+        side: "below_bid",
+        size: 100,
+        strike: 595,
+        unusual: false,
+      },
+      {
+        ...printDefaults,
+        at: "2026-11-23T15:27:00.000Z",
+        consolidation: "split",
+        contract: "SPY 2026-12-18 610 C",
+        expiry: "2026-12-18",
+        goldenSweep: false,
+        premium: 40_000,
+        price: null,
+        right: "call",
+        sentiment: "neutral",
+        side: "not_classified",
+        size: 50,
+        strike: 610,
+        unusual: false,
+      },
+      {
+        ...printDefaults,
+        at: "2026-11-23T15:26:00.000Z",
+        consolidation: "sweep",
+        contract: "SPY 2027-12-17 650 C",
+        expiry: "2027-12-17",
+        goldenSweep: false,
+        premium: 80_000,
+        price: 10,
+        right: "call",
+        sentiment: "bullish",
+        side: "ask",
+        size: 80,
+        strike: 650,
+        unusual: true,
+      },
+      {
+        ...printDefaults,
+        at: "bad-time",
+        consolidation: "other",
+        contract: "SPY BAD",
+        expiry: "2026-12-18",
+        goldenSweep: false,
+        premium: 10_000,
+        price: 1,
+        right: "put",
+        sentiment: "neutral",
+        side: "mid",
+        size: 10,
+        strike: 580,
+        unusual: false,
+      },
+    ];
+
+    expect(countActiveOptionTapeFilters(DEFAULT_OPTION_TAPE_FILTERS)).toBe(0);
+    expect(
+      countActiveOptionTapeFilters({
+        dte: "0dte",
+        kind: "sweep",
+        minPremium: 100_000,
+        right: "call",
+        sentiment: "bullish",
+        side: "above_ask",
+      })
+    ).toBe(6);
+
+    expect(prints[0] ? isSweepPrint(prints[0]) : false).toBe(true);
+    expect(prints[1] ? isSweepPrint(prints[1]) : true).toBe(false);
+
+    expect(
+      filterOptionTapePrints(prints, DEFAULT_OPTION_TAPE_FILTERS)
+    ).toHaveLength(5);
+    expect(
+      filterOptionTapePrints(prints, {
+        ...DEFAULT_OPTION_TAPE_FILTERS,
+        right: "put",
+      })
+    ).toHaveLength(2);
+    expect(
+      filterOptionTapePrints(prints, {
+        ...DEFAULT_OPTION_TAPE_FILTERS,
+        sentiment: "bearish",
+      })
+    ).toHaveLength(1);
+    expect(
+      filterOptionTapePrints(prints, {
+        ...DEFAULT_OPTION_TAPE_FILTERS,
+        kind: "sweep",
+      })
+    ).toHaveLength(2);
+    expect(
+      filterOptionTapePrints(prints, {
+        ...DEFAULT_OPTION_TAPE_FILTERS,
+        kind: "block",
+      })
+    ).toHaveLength(1);
+    expect(
+      filterOptionTapePrints(prints, {
+        ...DEFAULT_OPTION_TAPE_FILTERS,
+        kind: "split",
+      })
+    ).toHaveLength(1);
+    expect(
+      filterOptionTapePrints(prints, {
+        ...DEFAULT_OPTION_TAPE_FILTERS,
+        kind: "unusual",
+      })
+    ).toHaveLength(2);
+    expect(
+      filterOptionTapePrints(prints, {
+        ...DEFAULT_OPTION_TAPE_FILTERS,
+        kind: "golden",
+      })
+    ).toHaveLength(1);
+    expect(
+      filterOptionTapePrints(prints, {
+        ...DEFAULT_OPTION_TAPE_FILTERS,
+        side: "not_classified",
+      })
+    ).toHaveLength(1);
+    expect(
+      filterOptionTapePrints(prints, {
+        ...DEFAULT_OPTION_TAPE_FILTERS,
+        minPremium: 100_000,
+      })
+    ).toHaveLength(2);
+    expect(
+      filterOptionTapePrints(prints, {
+        ...DEFAULT_OPTION_TAPE_FILTERS,
+        dte: "0dte",
+      })
+    ).toHaveLength(1);
+    expect(
+      filterOptionTapePrints(prints, {
+        ...DEFAULT_OPTION_TAPE_FILTERS,
+        dte: "7d",
+      })
+    ).toHaveLength(2);
+    expect(
+      filterOptionTapePrints(prints, {
+        ...DEFAULT_OPTION_TAPE_FILTERS,
+        dte: "30d",
+      })
+    ).toHaveLength(3);
+    expect(
+      filterOptionTapePrints(prints, {
+        ...DEFAULT_OPTION_TAPE_FILTERS,
+        dte: "leaps",
+      })
+    ).toHaveLength(1);
+
+    // BEP and DTE formatting on rows (call = strike + price, put = strike - price, null price = "—", bad time DTE = "—").
+    const rows = optionTapeRows({ ...base, prints });
+    expect(rows[0]).toMatchObject({ bep: "602.50", dte: "0d" });
+    expect(rows[1]).toMatchObject({ bep: "592.00", dte: "5d" });
+    expect(rows[2]).toMatchObject({ bep: "no price", dte: "25d" });
+    expect(rows[4]).toMatchObject({ dte: "no date" });
+
+    // Slice metrics with calls + puts + sweeps, and empty slice fallback ("—").
+    const slice = optionTapeSliceMetrics(prints.slice(0, 2), prints.length);
+    expect(slice).toEqual([
+      { label: "Matched", value: "2 / 5" },
+      { label: "Slice net prem", value: "+$480K" },
+      { label: "Slice P/C vol", value: "0.50x" },
+      { label: "Slice sweep share", value: "83.3%" },
+    ]);
+    const emptySlice = optionTapeSliceMetrics([], prints.length);
+    expect(emptySlice).toEqual([
+      { label: "Matched", value: "0 / 5" },
+      { label: "Slice net prem", value: "$0" },
+      { label: "Slice P/C vol", value: "no calls" },
+      { label: "Slice sweep share", value: "no premium" },
+    ]);
   });
 });

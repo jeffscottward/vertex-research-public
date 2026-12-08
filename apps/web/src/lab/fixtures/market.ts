@@ -306,18 +306,33 @@ export const labOptionsAnalytics = (
   }));
   const strikeStep = spot > 200 ? 10 : spot > 50 ? 5 : 1;
   const atm = Math.round(spot / strikeStep) * strikeStep;
-  const strikes = Array.from({ length: 11 }, (_, index) => {
+  const rawStrikes = Array.from({ length: 11 }, (_, index) => {
     const strike = atm + (index - 5) * strikeStep;
     const distance = Math.abs(index - 5);
     const callOpenInterest = Math.round((6 - distance) * 1800 + random() * 900);
     const putOpenInterest = Math.round((6 - distance) * 1600 + random() * 900);
+    const callGex = roundTo(callOpenInterest * spot * 0.8, 0);
+    const putGex = roundTo(-putOpenInterest * spot * 0.8, 0);
     return {
+      callGex,
       callOpenInterest,
-      gex: roundTo((callOpenInterest - putOpenInterest) * spot * 0.8, 0),
+      gex: callGex + putGex,
+      putGex,
       putOpenInterest,
       strike,
     };
   });
+  const totalGrossGamma = rawStrikes.reduce(
+    (sum, row) => sum + Math.abs(row.callGex) + Math.abs(row.putGex),
+    0
+  );
+  const strikes = rawStrikes.map((row) => ({
+    ...row,
+    shareOfGrossGammaPct: roundTo(
+      ((Math.abs(row.callGex) + Math.abs(row.putGex)) / totalGrossGamma) * 100,
+      1
+    ),
+  }));
   // Eight trades spread over the three nearest expiries.
   const near = expiries.slice(0, 3);
   const events = [...near, ...near, ...near.slice(0, 2)].map(
@@ -386,7 +401,9 @@ export const labOptionsAnalytics = (
   const painRow = profileRows.reduce((best, row) =>
     row.holderPayout < best.holderPayout ? row : best
   );
-  const totalGex = strikes.reduce((sum, row) => sum + row.gex, 0);
+  const totalCallGex = strikes.reduce((sum, row) => sum + row.callGex, 0);
+  const totalPutGex = strikes.reduce((sum, row) => sum + row.putGex, 0);
+  const totalGex = totalCallGex + totalPutGex;
   return {
     context: labGexContext(spot, atm, strikeStep, baseIv, totalGex),
     exposure: {
@@ -395,7 +412,9 @@ export const labOptionsAnalytics = (
       message: null,
       status: "ok",
       strikes,
+      totalCallGex,
       totalGex,
+      totalPutGex,
     },
     flow: {
       buckets: Array.from({ length: 6 }, (_, index) => {

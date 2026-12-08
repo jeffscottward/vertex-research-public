@@ -6,12 +6,15 @@ import { describe, expect, it } from "vitest";
 import {
   buildHeatmapGridView,
   cellBackground,
+  filterGreekHeatmapByScope,
   formatDistancePct,
   formatExpiryShort,
   formatExposure,
   formatExposureFull,
   formatPrice,
   formatStrike,
+  GREEK_HEATMAP_EXPIRY_SCOPE_LABELS,
+  GREEK_HEATMAP_EXPIRY_SCOPES,
   GREEK_HEATMAP_TABS,
   nextTabIndex,
 } from "./view-model.ts";
@@ -262,5 +265,126 @@ describe("buildHeatmapGridView", () => {
     expect(offGrid.kingValue).toBeNull();
     expect(offGrid.callWallValue).toBeNull();
     expect(offGrid.putWallValue).toBeNull();
+  });
+
+  it("filters Greek heatmap by cumulative expiry scopes, clears flip on narrowed scopes, and recomputes marks with tie-breaking", () => {
+    expect(GREEK_HEATMAP_EXPIRY_SCOPES).toEqual(["all", "0dte", "7d", "35d"]);
+    expect(GREEK_HEATMAP_EXPIRY_SCOPE_LABELS["7d"]).toBe("≤7D");
+
+    const output = sampleOutput({
+      expiries: [
+        { dte: 0, expiry: "2026-11-18" },
+        { dte: 5, expiry: "2026-11-23" },
+        { dte: 28, expiry: "2026-12-16" },
+      ],
+      metrics: {
+        charm: baseMetric({
+          expiryTotals: [10],
+          marks: { callWall: null, flip: 598, kingStrike: null, putWall: null },
+          message: "No charm",
+          rows: [],
+          status: "empty",
+        }),
+        dex: baseMetric({
+          expiryTotals: [null, null, null],
+          rows: [
+            { strike: 605, total: null, values: [null, null, null] },
+            { strike: 595, total: 0, values: [0, 0, 0] },
+          ],
+        }),
+        gex: baseMetric({
+          expiryTotals: [500, 1000, -200],
+          marks: { callWall: 605, flip: 598, kingStrike: 605, putWall: 595 },
+          rows: [
+            { strike: 610, total: 400, values: [100, 200, 100] },
+            { strike: 605, total: 900, values: [200, 200, 500] },
+            { strike: 595, total: -600, values: [-200, -200, -200] },
+            { strike: 590, total: -400, values: [-100, -200, -100] },
+          ],
+        }),
+        vex: baseMetric({
+          expiryTotals: [100, 100],
+          // Intentionally shorter values array to exercise out-of-bounds fallback to null.
+          rows: [{ strike: 600, total: 100, values: [100] }],
+        }),
+        volumeGex: baseMetric({
+          expiryTotals: [100, 200, 300],
+          marks: { callWall: 605, flip: 599, kingStrike: 605, putWall: 595 },
+          rows: [
+            { strike: 605, total: 300, values: [100, 100, 100] },
+            { strike: 595, total: -300, values: [-100, -100, -100] },
+          ],
+        }),
+      },
+      spot: 600,
+    });
+
+    // "all" returns identity without recomputing.
+    const all = filterGreekHeatmapByScope(output, "all");
+    expect(all.data).toBe(output);
+    expect(all.scopeNote).toBeNull();
+    expect(all.isEmptyScope).toBe(false);
+
+    // "0dte" keeps only index 0 and clears marks.flip across ALL 5 metrics (including gex & volumeGex).
+    const zero = filterGreekHeatmapByScope(output, "0dte");
+    expect(zero.isEmptyScope).toBe(false);
+    expect(zero.data.expiries).toEqual([{ dte: 0, expiry: "2026-11-18" }]);
+    expect(zero.data.metrics.gex.marks.flip).toBeNull();
+    expect(zero.data.metrics.volumeGex.marks.flip).toBeNull();
+    expect(zero.data.metrics.charm.marks.flip).toBeNull();
+    expect(zero.data.metrics.gex.marks.callWall).toBe(605);
+    expect(zero.data.metrics.gex.marks.putWall).toBe(595);
+    // Tie-break on kingStrike: 605 (+200) and 595 (-200) are equidistant from spot 600 -> higher strike (605) wins.
+    expect(zero.data.metrics.gex.marks.kingStrike).toBe(605);
+    expect(zero.scopeNote).toContain(
+      "gamma flip is shown on All expiries only"
+    );
+    // Reference-flip fallback in buildHeatmapGridView must stay null for non-GEX metric too!
+    const vexView = buildHeatmapGridView(zero.data, "vex");
+    expect(vexView.flipLevel).toBeNull();
+
+    // "7d" keeps dte 0 and 5.
+    const seven = filterGreekHeatmapByScope(output, "7d");
+    expect(seven.data.expiries).toHaveLength(2);
+    expect(seven.data.metrics.gex.expiryTotals).toEqual([0, 0]);
+    expect(seven.data.metrics.dex.grandTotal).toBe(0);
+
+    // "35d" matches all 3 returned expiries -> reports "same as All".
+    const thirtyFive = filterGreekHeatmapByScope(output, "35d");
+    expect(thirtyFive.data.expiries).toHaveLength(3);
+    expect(thirtyFive.scopeNote).toContain("same as All");
+
+    // Single-expiry pluralization + empty 0dte scope + tie-breaking with spot=null and unequal distance.
+    const noZero = sampleOutput({
+      expiries: [{ dte: 12, expiry: "2026-11-30" }],
+      metrics: {
+        ...output.metrics,
+        gex: baseMetric({
+          expiryTotals: [0],
+          rows: [
+            { strike: 615, total: 200, values: [200] },
+            { strike: 605, total: 200, values: [200] },
+            { strike: 585, total: -200, values: [-200] },
+            { strike: 595, total: -200, values: [-200] },
+          ],
+        }),
+      },
+      spot: 600,
+    });
+    const emptyZero = filterGreekHeatmapByScope(noZero, "0dte");
+    expect(emptyZero.isEmptyScope).toBe(true);
+    expect(emptyZero.data.metrics.gex.status).toBe("empty");
+    expect(emptyZero.scopeNote).toContain("No returned expiries");
+
+    // 35d on single expiry: nearer spot (605 vs 615 -> 605; 595 vs 585 -> 595), singular "expiry".
+    const single35 = filterGreekHeatmapByScope(noZero, "35d");
+    expect(single35.scopeNote).toContain("1 returned expiry (same as All)");
+    expect(single35.data.metrics.gex.marks.callWall).toBe(605);
+    expect(single35.data.metrics.gex.marks.putWall).toBe(595);
+
+    // Tie-break when spot is null: prefer higher for callWall/king, lower for putWall.
+    const noSpot = filterGreekHeatmapByScope({ ...noZero, spot: null }, "35d");
+    expect(noSpot.data.metrics.gex.marks.callWall).toBe(615);
+    expect(noSpot.data.metrics.gex.marks.putWall).toBe(585);
   });
 });

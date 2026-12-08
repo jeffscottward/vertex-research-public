@@ -570,4 +570,49 @@ describe("GreekHeatmapPanel", () => {
         ?.getAttribute("aria-selected")
     ).toBe("true");
   });
+
+  it("filters expiries by scope across single and compare-all views, hides flip on narrowed scopes, and handles empty scope", async () => {
+    const data = fixture({
+      expiries: [
+        { dte: 0, expiry: "2026-11-18" },
+        { dte: 14, expiry: "2026-12-02" },
+      ],
+    });
+    const { container } = await mount(
+      <GreekHeatmapPanel gateway={gatewayOf(async () => data)} symbol="SPY" />
+    );
+    // Default "all" shows Gamma flip and no scope note.
+    expect(container.querySelector("[data-heatmap-scope-note]")).toBeNull();
+    expect(
+      container.querySelector('[data-heatmap-mark="flip"]')?.textContent
+    ).toContain("$602.50");
+    // Switch to 0DTE: hides flip and shows scope note.
+    await act(async () => {
+      container
+        .querySelector<HTMLButtonElement>('[data-heatmap-scope="0dte"]')
+        ?.click();
+    });
+    expect(
+      container
+        .querySelector('[data-heatmap-scope="0dte"]')
+        ?.getAttribute("aria-pressed")
+    ).toBe("true");
+    expect(
+      container.querySelector("[data-heatmap-scope-note]")?.textContent
+    ).toContain("gamma flip is shown on All expiries only");
+    expect(
+      container.querySelector('[data-heatmap-mark="flip"]')?.textContent
+    ).toContain("no zero crossing");
+
+    // Switch back to All restores flip.
+    await act(async () => {
+      container
+        .querySelector<HTMLButtonElement>('[data-heatmap-scope="all"]')
+        ?.click();
+    });
+    expect(container.querySelector("[data-heatmap-scope-note]")).toBeNull();
+    expect(
+      container.querySelector('[data-heatmap-mark="flip"]')?.textContent
+    ).toContain("$602.50");
+  });
 });
