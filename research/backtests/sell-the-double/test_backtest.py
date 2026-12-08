@@ -289,3 +289,74 @@ def test_paired_block_bootstrap_determinism() -> None:
     assert r1["delta_mean"] == pytest.approx(0.30, abs=1e-6)
     assert r1["delta_ci90_lo"] > 0.0
     assert r1["p_a_gt_b"] == 1.0
+
+
+def test_execute_next_open_zero_lookahead_and_zirp_rate() -> None:
+    """Under execute_next_open=True, mutating fill-day close/VIX/IRX must not alter entry IV/cost."""
+    from dataclasses import replace
+
+    prices = [100.0 + (0.7 if i % 2 == 0 else -0.7) for i in range(261)] + [102.0 + 0.5 * s for s in range(38)]
+    bars_orig = _make_bars(prices)
+    bars_mut = list(bars_orig)
+    # Mutate close on fill day (entry_idx + 1 = 261) dramatically while keeping open identical
+    bars_mut[261] = replace(bars_orig[261], close=160.0, high=162.0)
+
+    # Use 0.0% IRX (ZIRP) to verify 0.0 is preserved rather than replaced by 2.0%
+    vix_orig = {b.date: 18.0 for b in bars_orig}
+    irx_orig = {b.date: 0.0 for b in bars_orig}
+    vix_mut = dict(vix_orig)
+    irx_mut = dict(irx_orig)
+    vix_mut[bars_orig[261].date] = 65.0
+    irx_mut[bars_orig[261].date] = 9.5
+
+    ind_orig = compute_causal_indicators(bars_orig, vix_orig, irx_orig)
+    ind_mut = compute_causal_indicators(bars_mut, vix_mut, irx_mut)
+
+    spec = ContractSpec("49d_otm2.5", target_dte_cal=49, otm_pct=0.025, nlv_cap_pct=0.02)
+    cost = CostConfig("0x_mid", spread_mult=0.0, commission_per_contract=0.0)
+    pol = ExitPolicy("B_hold", "Hold")
+
+    tr_orig = simulate_trade(
+        ticker="AAPL", bars=bars_orig, ind=ind_orig, entry_idx=260, expiry_idx=295,
+        entry_rule="base_52w", spec=spec, policy=pol, cost=cost, execute_next_open=True,
+    )
+    tr_mut = simulate_trade(
+        ticker="AAPL", bars=bars_mut, ind=ind_mut, entry_idx=260, expiry_idx=295,
+        entry_rule="base_52w", spec=spec, policy=pol, cost=cost, execute_next_open=True,
+    )
+    assert tr_orig is not None and tr_mut is not None
+    assert tr_orig.entry_iv == tr_mut.entry_iv
+    assert tr_orig.entry_delta == tr_mut.entry_delta
+    assert tr_orig.entry_cost_per_contract == tr_mut.entry_cost_per_contract
+    # Verify 0.0% rate produced strictly lower call price than 2.0% rate
+    ind_2pct = compute_causal_indicators(bars_orig, vix_orig, {b.date: 2.0 for b in bars_orig})
+    tr_2pct = simulate_trade(
+        ticker="AAPL", bars=bars_orig, ind=ind_2pct, entry_idx=260, expiry_idx=295,
+        entry_rule="base_52w", spec=spec, policy=pol, cost=cost, execute_next_open=True,
+    )
+    assert tr_2pct is not None
+    assert tr_orig.entry_cost_per_contract < tr_2pct.entry_cost_per_contract
+
+
+def test_single_contract_partial_trim_fallback() -> None:
+    """When budget fits exactly 1 contract, partial trim cannot split 1 contract and holds runner intact."""
+    prices = [100.0 + (0.7 if i % 2 == 0 else -0.7) for i in range(261)] + [100.0 + 1.5 * s for s in range(1, 38)]
+    bars = _make_bars(prices)
+    ind = compute_causal_indicators(bars, {b.date: 18.0 for b in bars}, {b.date: 4.0 for b in bars})
+    spec = ContractSpec("49d_otm2.5", target_dte_cal=49, otm_pct=0.025, nlv_cap_pct=0.02)
+    cost = CostConfig("0x_mid", spread_mult=0.0, commission_per_contract=0.0)
+    pol_a = ExitPolicy("A1_sell_double", "Sell the Double", trim_trigger_ret=1.0, trim_fraction=0.50)
+
+    # Set reference_nlv so 2% budget buys exactly 1 contract (~$200-$300)
+    tr = simulate_trade(
+        ticker="DIS", bars=bars, ind=ind, entry_idx=260, expiry_idx=295,
+        entry_rule="base_52w", spec=spec, policy=pol_a, cost=cost, reference_nlv=15_000.0,
+    )
+    assert tr is not None
+    assert tr.contracts_initial == 1
+    assert tr.contracts_trimmed == 0
+    assert tr.contracts_runner == 1
+    assert tr.hit_double is True
+    assert tr.trim_date is None
+    assert tr.trim_proceeds == 0.0
+    assert tr.runner_exit_reason == "expiry_itm_close"

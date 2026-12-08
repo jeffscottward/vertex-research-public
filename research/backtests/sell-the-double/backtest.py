@@ -14,7 +14,6 @@ from __future__ import annotations
 import csv
 import json
 import math
-import os
 import random
 import sys
 from dataclasses import asdict, dataclass
@@ -187,7 +186,7 @@ class TradeResult:
 
 
 def load_bars(csv_path: str | Path) -> list[Bar]:
-    """Load daily OHLCV CSV sorted ascending by date, adjusting OHLC by split/div ratio."""
+    """Load split-adjusted daily OHLCV CSV sorted ascending by date."""
     rows: list[Bar] = []
     with open(csv_path, newline="") as f:
         for r in csv.DictReader(f):
@@ -475,9 +474,11 @@ def simulate_trade(
         return None
 
     q = DIVIDEND_YIELD[ticker]
-    r0 = float(ind["irx"][fill_idx] or 0.02)
+    ind_idx = entry_idx if execute_next_open else fill_idx
+    raw_r0 = ind["irx"][ind_idx]
+    r0 = 0.02 if raw_r0 is None else float(raw_r0)
     t0 = entry_dte_cal / 365.0
-    atm0 = causal_atm_iv(fill_idx, entry_dte_cal, ind)
+    atm0 = causal_atm_iv(ind_idx, entry_dte_cal, ind)
     strike = pick_strike(spot_entry, spec.otm_pct)
     iv0 = smile_iv(atm0, spot_entry, strike, t0, CALL_SKEW_SLOPE)
     mid0 = bs_price("call", spot_entry, strike, t0, r0, q, iv0)
@@ -514,7 +515,8 @@ def simulate_trade(
         trading_days_left = expiry_idx - j
         dte_cal = max(0, cal_days_between(bar.date, expiry_date))
         t_rem = dte_cal / 365.0
-        r_j = float(ind["irx"][j] or r0)
+        raw_rj = ind["irx"][j]
+        r_j = r0 if raw_rj is None else float(raw_rj)
 
         if dte_cal > 0:
             atm_j = causal_atm_iv(j, dte_cal, ind) * (1.0 + cost.post_entry_iv_shock)
@@ -702,8 +704,6 @@ def summarize_trades(
     trades: Sequence[TradeResult],
     *,
     nlv_cap_pct: float = 0.02,
-    start_year: float = 2011.0,
-    end_year: float = 2026.93,
 ) -> dict[str, float | int]:
     """Compute trade-level and portfolio-level performance metrics."""
     n = len(trades)
@@ -763,22 +763,19 @@ def summarize_trades(
         monthly_pnl[ym] = monthly_pnl.get(ym, 0.0) + step_ret
 
     # Build full monthly grid from first to last month for unbiased Sharpe/Sortino
-    if ordered:
-        y0, m0 = int(ordered[0].entry_date[:4]), int(ordered[0].entry_date[5:7])
-        y1, m1 = int(ordered[-1].exit_date[:4]), int(ordered[-1].exit_date[5:7])
-        months: list[float] = []
-        y, m = y0, m0
-        while (y, m) <= (y1, m1):
-            ym = f"{y:04d}-{m:02d}"
-            months.append(monthly_pnl.get(ym, 0.0))
-            m += 1
-            if m > 12:
-                m = 1
-                y += 1
-        years = max(len(months) / 12.0, 0.5)
-    else:
-        months = [0.0]
-        years = max(end_year - start_year, 1.0)
+    first_entry = min(t.entry_date for t in ordered)
+    y0, m0 = int(first_entry[:4]), int(first_entry[5:7])
+    y1, m1 = int(ordered[-1].exit_date[:4]), int(ordered[-1].exit_date[5:7])
+    months: list[float] = []
+    y, m = y0, m0
+    while (y, m) <= (y1, m1):
+        ym = f"{y:04d}-{m:02d}"
+        months.append(monthly_pnl.get(ym, 0.0))
+        m += 1
+        if m > 12:
+            m = 1
+            y += 1
+    years = max(len(months) / 12.0, 0.5)
 
     cagr = (equity ** (1.0 / years)) - 1.0 if equity > 0 else -1.0
     mu_m = sum(months) / len(months)
