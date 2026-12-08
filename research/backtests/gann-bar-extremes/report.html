@@ -1,0 +1,3290 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Gann Bar-Extremes Reversal — Core 7 Research Backtest</title>
+    <style>
+    :root {
+      --bg: #0b0f17;
+      --surface: #131a26;
+      --border: #243044;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --gold: #eab308;
+      --green: #22c55e;
+      --red: #f43f5e;
+      --sky: #38bdf8;
+    }
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      padding: 16px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Public Sans", system-ui, -apple-system, sans-serif;
+      line-height: 1.55;
+    }
+    main {
+      max-width: 1120px;
+      margin: 0 auto;
+    }
+    header {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px;
+      margin-bottom: 16px;
+    }
+    .badge {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-weight: 700;
+      font-size: 12px;
+      letter-spacing: 0.04em;
+      background: #4c0519;
+      color: #fda4af;
+      border: 1px solid var(--red);
+      margin-bottom: 10px;
+    }
+    h1 {
+      margin: 0 0 6px 0;
+      font-family: "Manrope", system-ui, sans-serif;
+      font-size: clamp(20px, 3vw, 28px);
+      color: #f8fafc;
+    }
+    h2 {
+      margin: 0 0 12px 0;
+      font-family: "Manrope", system-ui, sans-serif;
+      font-size: 17px;
+      color: var(--gold);
+    }
+    .sub {
+      color: var(--muted);
+      font-size: 13.5px;
+      margin: 0;
+    }
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .kpi {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+    }
+    .kpi-label {
+      font-size: 11.5px;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .kpi-val {
+      font-family: "Manrope", sans-serif;
+      font-size: 22px;
+      font-weight: 800;
+      color: #f8fafc;
+      margin: 4px 0;
+    }
+    .kpi-sub {
+      font-size: 11.5px;
+      color: var(--muted);
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px;
+      margin-bottom: 16px;
+    }
+    .svg-wrap {
+      width: 100%;
+      overflow-x: auto;
+    }
+    .svg-wrap svg {
+      width: 100%;
+      height: auto;
+      display: block;
+    }
+    .table-wrap {
+      width: 100%;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12.5px;
+      font-variant-numeric: tabular-nums;
+    }
+    th,
+    td {
+      padding: 8px 10px;
+      border-bottom: 1px solid #1e293b;
+      text-align: right;
+      white-space: nowrap;
+    }
+    th:first-child,
+    td:first-child {
+      text-align: left;
+      font-weight: 600;
+      color: #f8fafc;
+    }
+    th {
+      color: var(--muted);
+      font-weight: 600;
+      background: #0f1623;
+    }
+    .pos {
+      color: var(--green);
+      font-weight: 600;
+    }
+    .neg {
+      color: var(--red);
+      font-weight: 600;
+    }
+    ul {
+      padding-left: 18px;
+      margin: 8px 0;
+    }
+    li {
+      margin-bottom: 6px;
+    }
+    code {
+      background: #0d1117;
+      padding: 2px 5px;
+      border-radius: 4px;
+      font-size: 12px;
+      color: var(--sky);
+    }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <div class="badge">
+          VERDICT: REJECT (FAILS UNDERLYING, INTRADAY, DSR &amp; OPTIONS GATES)
+        </div>
+        <h1>Gann Bar-Extremes Reversal — Core 7 Research Backtest</h1>
+        <p class="sub">
+          IG Reel De9W58xtMNw (@tailwindtrades) · 26-Year Causal OHLCV Audit
+          (2000–2026) · Run 2026-12-08 · Research Only
+        </p>
+        <div style="margin-top:12px;">
+          <ul>
+            <li>
+              Headline Short setup fails on 7/7 futures (-0.25 Sharpe) and 7/7
+              ETFs (-0.32 Sharpe).
+            </li>
+            <li>
+              Combined strategy is flat-to-negative (+0.01 daily futures, -0.10
+              ETFs, -0.84 60m intraday).
+            </li>
+            <li>
+              Daily Long-only (+0.32 futures / +0.16 ETFs) trails passive
+              buy-and-hold (+0.40) and turns negative intraday (-0.07).
+            </li>
+            <li>
+              Max Daily Deflated Sharpe Ratio across 84 daily trials is 51.1%
+              (Vertex promotion gate is 95%).
+            </li>
+            <li>
+              Defined-risk ETF options translation loses money (-0.44 debit
+              spread Sharpe, -0.18 long option Sharpe).
+            </li>
+          </ul>
+        </div>
+      </header>
+      <div class="kpi-grid">
+        <div class="kpi">
+          <div class="kpi-label">Daily Short (Fut)</div>
+          <div class="kpi-val">-0.25 Sh</div>
+          <div class="kpi-sub">7/7 markets negative</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">Daily Combined (Fut)</div>
+          <div class="kpi-val">+0.01 Sh</div>
+          <div class="kpi-sub">Zero net alpha</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">Daily Long (Fut)</div>
+          <div class="kpi-val">+0.32 Sh</div>
+          <div class="kpi-sub">vs B&amp;H +0.40 Sh</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">60m Intraday Comb</div>
+          <div class="kpi-val">-0.84 Sh</div>
+          <div class="kpi-sub">Long -0.07 / Short -0.93</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">Max Daily DSR (84)</div>
+          <div class="kpi-val">51.1%</div>
+          <div class="kpi-sub">Vertex gate &gt;= 95%</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">ETF Opt Spread (Long)</div>
+          <div class="kpi-val">-0.44 Sh</div>
+          <div class="kpi-sub">Long Opt -0.18 Sh</div>
+        </div>
+      </div>
+      <section class="card">
+        <h2>Visual Summary &amp; Signal Anatomy</h2>
+        <div class="svg-wrap">
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            viewBox="0 0 1040 480"
+            role="img"
+            aria-label="Gann Bar-Extremes Reversal Backtest Visual Summary"
+          >
+            <rect
+              width="1040"
+              height="480"
+              rx="14"
+              fill="#0b0f17"
+              stroke="#263042"
+              stroke-width="1.5"
+            />
+            <text
+              x="28"
+              y="36"
+              fill="#f8fafc"
+              font-family="Manrope,system-ui,sans-serif"
+              font-size="20"
+              font-weight="800"
+            >
+              Gann Bar-Extremes Reversal (Reel De9W58xtMNw) — Core 7 Research
+              Audit
+            </text>
+            <text
+              x="28"
+              y="57"
+              fill="#94a3b8"
+              font-family="Public Sans,system-ui,sans-serif"
+              font-size="12.5"
+            >
+              26-Year Causal Backtest (2000–2026) · 7 Futures + 7 ETF Twins +
+              60m Intraday + Defined-Risk Options · Verdict: REJECT
+            </text>
+            <rect
+              x="860"
+              y="18"
+              width="152"
+              height="34"
+              rx="8"
+              fill="#4c0519"
+              stroke="#f43f5e"
+              stroke-width="1.5"
+            />
+            <text
+              x="936"
+              y="40"
+              text-anchor="middle"
+              fill="#fda4af"
+              font-family="Manrope,system-ui,sans-serif"
+              font-size="14"
+              font-weight="800"
+            >
+              VERDICT: REJECT
+            </text>
+            <rect
+              x="24"
+              y="76"
+              width="330"
+              height="270"
+              rx="10"
+              fill="#111827"
+              stroke="#1e293b"
+            />
+            <text
+              x="40"
+              y="100"
+              fill="#eab308"
+              font-family="Manrope,system-ui,sans-serif"
+              font-size="13"
+              font-weight="700"
+            >
+              SIGNAL ANATOMY (CAUSAL SHORT)
+            </text>
+            <line
+              x1="65"
+              y1="225"
+              x2="65"
+              y2="275"
+              stroke="#22c55e"
+              stroke-width="2"
+            />
+            <rect x="57" y="236" width="16" height="28" rx="2" fill="#22c55e" />
+            <line
+              x1="100"
+              y1="190"
+              x2="100"
+              y2="245"
+              stroke="#22c55e"
+              stroke-width="2"
+            />
+            <rect x="92" y="202" width="16" height="32" rx="2" fill="#22c55e" />
+            <line
+              x1="142"
+              y1="122"
+              x2="142"
+              y2="198"
+              stroke="#eab308"
+              stroke-width="2.5"
+            />
+            <rect
+              x="132"
+              y="138"
+              width="20"
+              height="44"
+              rx="2"
+              fill="#22c55e"
+              stroke="#eab308"
+              stroke-width="2"
+            />
+            <text
+              x="142"
+              y="116"
+              text-anchor="middle"
+              fill="#eab308"
+              font-family="ui-monospace,monospace"
+              font-size="10"
+              font-weight="700"
+            >
+              H_max
+            </text>
+            <line
+              x1="125"
+              y1="120"
+              x2="338"
+              y2="120"
+              stroke="#f43f5e"
+              stroke-width="1.4"
+              stroke-dasharray="4,3"
+            />
+            <text
+              x="336"
+              y="114"
+              text-anchor="end"
+              fill="#fda4af"
+              font-family="ui-monospace,monospace"
+              font-size="9.5"
+            >
+              STOP (+5 bps)
+            </text>
+            <line
+              x1="125"
+              y1="198"
+              x2="338"
+              y2="198"
+              stroke="#38bdf8"
+              stroke-width="1.6"
+              stroke-dasharray="5,3"
+            />
+            <text
+              x="336"
+              y="192"
+              text-anchor="end"
+              fill="#7dd3fc"
+              font-family="ui-monospace,monospace"
+              font-size="9.5"
+            >
+              LOWEST TICK TRIGGER
+            </text>
+            <line
+              x1="184"
+              y1="150"
+              x2="184"
+              y2="206"
+              stroke="#94a3b8"
+              stroke-width="2"
+            />
+            <rect
+              x="176"
+              y="162"
+              width="16"
+              height="24"
+              rx="2"
+              fill="#64748b"
+            />
+            <text
+              x="184"
+              y="218"
+              text-anchor="middle"
+              fill="#64748b"
+              font-family="ui-monospace,monospace"
+              font-size="8.5"
+            >
+              wick ok
+            </text>
+            <line
+              x1="228"
+              y1="168"
+              x2="228"
+              y2="236"
+              stroke="#f43f5e"
+              stroke-width="2.2"
+            />
+            <rect
+              x="219"
+              y="176"
+              width="18"
+              height="48"
+              rx="2"
+              fill="#f43f5e"
+            />
+            <text
+              x="228"
+              y="250"
+              text-anchor="middle"
+              fill="#fda4af"
+              font-family="ui-monospace,monospace"
+              font-size="9"
+            >
+              CLOSE &lt;
+            </text>
+            <circle cx="272" cy="226" r="5" fill="#eab308" />
+            <line
+              x1="272"
+              y1="222"
+              x2="272"
+              y2="306"
+              stroke="#f43f5e"
+              stroke-width="2.2"
+            />
+            <rect
+              x="264"
+              y="226"
+              width="16"
+              height="66"
+              rx="2"
+              fill="#f43f5e"
+              fill-opacity="0.85"
+            />
+            <text
+              x="308"
+              y="230"
+              fill="#eab308"
+              font-family="ui-monospace,monospace"
+              font-size="9.5"
+            >
+              OPEN t+1
+            </text>
+            <line
+              x1="240"
+              y1="312"
+              x2="338"
+              y2="312"
+              stroke="#22c55e"
+              stroke-width="1.4"
+              stroke-dasharray="4,3"
+            />
+            <text
+              x="336"
+              y="326"
+              text-anchor="end"
+              fill="#4ade80"
+              font-family="ui-monospace,monospace"
+              font-size="9.5"
+            >
+              TP (3R / Prior Low)
+            </text>
+            <rect
+              x="372"
+              y="76"
+              width="644"
+              height="270"
+              rx="10"
+              fill="#111827"
+              stroke="#1e293b"
+            />
+            <text
+              x="392"
+              y="100"
+              fill="#f8fafc"
+              font-family="Manrope,system-ui,sans-serif"
+              font-size="13"
+              font-weight="700"
+            >
+              CORE 7 FUTURES DAILY — NET EXPECTANCY (R) BY MARKET (FIXED 3R)
+            </text>
+            <rect x="820" y="88" width="10" height="10" rx="2" fill="#f43f5e" />
+            <text
+              x="835"
+              y="97"
+              fill="#cbd5e1"
+              font-family="Public Sans,system-ui,sans-serif"
+              font-size="10.5"
+            >
+              Short
+            </text>
+            <rect x="880" y="88" width="10" height="10" rx="2" fill="#22c55e" />
+            <text
+              x="895"
+              y="97"
+              fill="#cbd5e1"
+              font-family="Public Sans,system-ui,sans-serif"
+              font-size="10.5"
+            >
+              Long
+            </text>
+            <rect x="936" y="88" width="10" height="10" rx="2" fill="#eab308" />
+            <text
+              x="951"
+              y="97"
+              fill="#cbd5e1"
+              font-family="Public Sans,system-ui,sans-serif"
+              font-size="10.5"
+            >
+              Comb
+            </text>
+            <line
+              x1="420"
+              y1="233.6"
+              x2="990"
+              y2="233.6"
+              stroke="#475569"
+              stroke-width="1.3"
+            />
+            <text
+              x="414"
+              y="237.6"
+              text-anchor="end"
+              fill="#64748b"
+              font-family="ui-monospace,monospace"
+              font-size="10"
+            >
+              0R
+            </text>
+            <rect
+              x="432.2"
+              y="233.6"
+              width="17.0"
+              height="39.6"
+              rx="2.5"
+              fill="#f43f5e"
+            />
+            <rect
+              x="452.2"
+              y="210.0"
+              width="17.0"
+              height="23.6"
+              rx="2.5"
+              fill="#22c55e"
+            />
+            <rect
+              x="472.2"
+              y="233.6"
+              width="17.0"
+              height="9.2"
+              rx="2.5"
+              fill="#eab308"
+            />
+            <text
+              x="460.7"
+              y="328"
+              text-anchor="middle"
+              fill="#e2e8f0"
+              font-family="Manrope,system-ui,sans-serif"
+              font-size="11.5"
+              font-weight="700"
+            >
+              ES=F
+            </text>
+            <rect
+              x="513.6"
+              y="233.6"
+              width="17.0"
+              height="55.3"
+              rx="2.5"
+              fill="#f43f5e"
+            />
+            <rect
+              x="533.6"
+              y="204.0"
+              width="17.0"
+              height="29.6"
+              rx="2.5"
+              fill="#22c55e"
+            />
+            <rect
+              x="553.6"
+              y="233.6"
+              width="17.0"
+              height="20.1"
+              rx="2.5"
+              fill="#eab308"
+            />
+            <text
+              x="542.1"
+              y="328"
+              text-anchor="middle"
+              fill="#e2e8f0"
+              font-family="Manrope,system-ui,sans-serif"
+              font-size="11.5"
+              font-weight="700"
+            >
+              NQ=F
+            </text>
+            <rect
+              x="595.1"
+              y="233.6"
+              width="17.0"
+              height="21.5"
+              rx="2.5"
+              fill="#f43f5e"
+            />
+            <rect
+              x="615.1"
+              y="199.6"
+              width="17.0"
+              height="34.0"
+              rx="2.5"
+              fill="#22c55e"
+            />
+            <rect
+              x="635.1"
+              y="233.6"
+              width="17.0"
+              height="8.8"
+              rx="2.5"
+              fill="#eab308"
+            />
+            <text
+              x="623.6"
+              y="328"
+              text-anchor="middle"
+              fill="#e2e8f0"
+              font-family="Manrope,system-ui,sans-serif"
+              font-size="11.5"
+              font-weight="700"
+            >
+              YM=F
+            </text>
+            <rect
+              x="676.5"
+              y="233.6"
+              width="17.0"
+              height="5.5"
+              rx="2.5"
+              fill="#f43f5e"
+            />
+            <rect
+              x="696.5"
+              y="223.0"
+              width="17.0"
+              height="10.6"
+              rx="2.5"
+              fill="#22c55e"
+            />
+            <rect
+              x="716.5"
+              y="208.5"
+              width="17.0"
+              height="25.1"
+              rx="2.5"
+              fill="#eab308"
+            />
+            <text
+              x="705.0"
+              y="328"
+              text-anchor="middle"
+              fill="#e2e8f0"
+              font-family="Manrope,system-ui,sans-serif"
+              font-size="11.5"
+              font-weight="700"
+            >
+              RTY=F
+            </text>
+            <rect
+              x="757.9"
+              y="233.6"
+              width="17.0"
+              height="38.1"
+              rx="2.5"
+              fill="#f43f5e"
+            />
+            <rect
+              x="777.9"
+              y="134.2"
+              width="17.0"
+              height="99.4"
+              rx="2.5"
+              fill="#22c55e"
+            />
+            <rect
+              x="797.9"
+              y="194.5"
+              width="17.0"
+              height="39.1"
+              rx="2.5"
+              fill="#eab308"
+            />
+            <text
+              x="786.4"
+              y="328"
+              text-anchor="middle"
+              fill="#e2e8f0"
+              font-family="Manrope,system-ui,sans-serif"
+              font-size="11.5"
+              font-weight="700"
+            >
+              GC=F
+            </text>
+            <rect
+              x="839.4"
+              y="232.8"
+              width="17.0"
+              height="1.5"
+              rx="2.5"
+              fill="#f43f5e"
+            />
+            <rect
+              x="859.4"
+              y="201.4"
+              width="17.0"
+              height="32.2"
+              rx="2.5"
+              fill="#22c55e"
+            />
+            <rect
+              x="879.4"
+              y="223.2"
+              width="17.0"
+              height="10.4"
+              rx="2.5"
+              fill="#eab308"
+            />
+            <text
+              x="867.9"
+              y="328"
+              text-anchor="middle"
+              fill="#e2e8f0"
+              font-family="Manrope,system-ui,sans-serif"
+              font-size="11.5"
+              font-weight="700"
+            >
+              SI=F
+            </text>
+            <rect
+              x="920.8"
+              y="233.6"
+              width="17.0"
+              height="34.0"
+              rx="2.5"
+              fill="#f43f5e"
+            />
+            <rect
+              x="940.8"
+              y="198.2"
+              width="17.0"
+              height="35.4"
+              rx="2.5"
+              fill="#22c55e"
+            />
+            <rect
+              x="960.8"
+              y="233.6"
+              width="17.0"
+              height="7.1"
+              rx="2.5"
+              fill="#eab308"
+            />
+            <text
+              x="949.3"
+              y="328"
+              text-anchor="middle"
+              fill="#e2e8f0"
+              font-family="Manrope,system-ui,sans-serif"
+              font-size="11.5"
+              font-weight="700"
+            >
+              CL=F
+            </text>
+            <rect
+              x="24"
+              y="362"
+              width="188"
+              height="96"
+              rx="10"
+              fill="#111827"
+              stroke="#f43f5e"
+              stroke-opacity="0.55"
+            />
+            <text
+              x="38"
+              y="386"
+              fill="#94a3b8"
+              font-family="Public Sans,system-ui,sans-serif"
+              font-size="11"
+              font-weight="600"
+            >
+              Daily Short
+            </text>
+            <text
+              x="38"
+              y="422"
+              fill="#f43f5e"
+              font-family="Manrope,system-ui,sans-serif"
+              font-size="24"
+              font-weight="800"
+            >
+              -0.25 Sh
+            </text>
+            <text
+              x="38"
+              y="445"
+              fill="#64748b"
+              font-family="ui-monospace,monospace"
+              font-size="10.5"
+            >
+              7/7 negative
+            </text>
+            <path
+              d="M214 410 L223 410 M220 406 L224 410 L220 414"
+              stroke="#475569"
+              stroke-width="1.6"
+              fill="none"
+            />
+            <rect
+              x="225"
+              y="362"
+              width="188"
+              height="96"
+              rx="10"
+              fill="#111827"
+              stroke="#f43f5e"
+              stroke-opacity="0.55"
+            />
+            <text
+              x="239"
+              y="386"
+              fill="#94a3b8"
+              font-family="Public Sans,system-ui,sans-serif"
+              font-size="11"
+              font-weight="600"
+            >
+              Daily Combined
+            </text>
+            <text
+              x="239"
+              y="422"
+              fill="#f43f5e"
+              font-family="Manrope,system-ui,sans-serif"
+              font-size="24"
+              font-weight="800"
+            >
+              +0.01 Sh
+            </text>
+            <text
+              x="239"
+              y="445"
+              fill="#64748b"
+              font-family="ui-monospace,monospace"
+              font-size="10.5"
+            >
+              No net edge
+            </text>
+            <path
+              d="M415 410 L424 410 M421 406 L425 410 L421 414"
+              stroke="#475569"
+              stroke-width="1.6"
+              fill="none"
+            />
+            <rect
+              x="426"
+              y="362"
+              width="188"
+              height="96"
+              rx="10"
+              fill="#111827"
+              stroke="#f43f5e"
+              stroke-opacity="0.55"
+            />
+            <text
+              x="440"
+              y="386"
+              fill="#94a3b8"
+              font-family="Public Sans,system-ui,sans-serif"
+              font-size="11"
+              font-weight="600"
+            >
+              60m Intraday
+            </text>
+            <text
+              x="440"
+              y="422"
+              fill="#f43f5e"
+              font-family="Manrope,system-ui,sans-serif"
+              font-size="24"
+              font-weight="800"
+            >
+              -0.84 Sh
+            </text>
+            <text
+              x="440"
+              y="445"
+              fill="#64748b"
+              font-family="ui-monospace,monospace"
+              font-size="10.5"
+            >
+              Drift gone -&gt; neg
+            </text>
+            <path
+              d="M616 410 L625 410 M622 406 L626 410 L622 414"
+              stroke="#475569"
+              stroke-width="1.6"
+              fill="none"
+            />
+            <rect
+              x="627"
+              y="362"
+              width="188"
+              height="96"
+              rx="10"
+              fill="#111827"
+              stroke="#f59e0b"
+              stroke-opacity="0.55"
+            />
+            <text
+              x="641"
+              y="386"
+              fill="#94a3b8"
+              font-family="Public Sans,system-ui,sans-serif"
+              font-size="11"
+              font-weight="600"
+            >
+              Max DSR (All)
+            </text>
+            <text
+              x="641"
+              y="422"
+              fill="#f59e0b"
+              font-family="Manrope,system-ui,sans-serif"
+              font-size="24"
+              font-weight="800"
+            >
+              51%
+            </text>
+            <text
+              x="641"
+              y="445"
+              fill="#64748b"
+              font-family="ui-monospace,monospace"
+              font-size="10.5"
+            >
+              Gate &gt;= 95%
+            </text>
+            <path
+              d="M817 410 L826 410 M823 406 L827 410 L823 414"
+              stroke="#475569"
+              stroke-width="1.6"
+              fill="none"
+            />
+            <rect
+              x="828"
+              y="362"
+              width="188"
+              height="96"
+              rx="10"
+              fill="#111827"
+              stroke="#f43f5e"
+              stroke-opacity="0.55"
+            />
+            <text
+              x="842"
+              y="386"
+              fill="#94a3b8"
+              font-family="Public Sans,system-ui,sans-serif"
+              font-size="11"
+              font-weight="600"
+            >
+              ETF Opt Spread
+            </text>
+            <text
+              x="842"
+              y="422"
+              fill="#f43f5e"
+              font-family="Manrope,system-ui,sans-serif"
+              font-size="24"
+              font-weight="800"
+            >
+              -0.44 Sh
+            </text>
+            <text
+              x="842"
+              y="445"
+              fill="#64748b"
+              font-family="ui-monospace,monospace"
+              font-size="10.5"
+            >
+              Long opt -0.18
+            </text>
+          </svg>
+        </div>
+      </section>
+      <section class="card">
+        <h2>Core 7 Net Expectancy (R) by Direction</h2>
+        <div class="svg-wrap">
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            viewBox="0 0 860 390"
+            role="img"
+            aria-label="Net Expectancy (R) by Core 7 Market — Short vs Long vs Combined"
+          >
+            <rect
+              width="860"
+              height="390"
+              rx="12"
+              fill="#0d1117"
+              stroke="#263042"
+            />
+            <text
+              x="64"
+              y="30"
+              fill="#f8fafc"
+              font-family="Manrope,system-ui,sans-serif"
+              font-size="16"
+              font-weight="700"
+            >
+              Net Expectancy (R) by Core 7 Market — Short vs Long vs Combined
+            </text>
+            <text
+              x="64"
+              y="50"
+              fill="#94a3b8"
+              font-family="Public Sans,system-ui,sans-serif"
+              font-size="12"
+            >
+              Daily bars, fixed 1:3 RR, causal next-bar open, 2 bps/side
+              friction
+            </text>
+            <rect x="565" y="20" width="11" height="11" rx="2" fill="#f43f5e" />
+            <text
+              x="582"
+              y="30"
+              fill="#cbd5e1"
+              font-family="Public Sans,system-ui,sans-serif"
+              font-size="11"
+            >
+              Short
+            </text>
+            <rect x="640" y="20" width="11" height="11" rx="2" fill="#22c55e" />
+            <text
+              x="657"
+              y="30"
+              fill="#cbd5e1"
+              font-family="Public Sans,system-ui,sans-serif"
+              font-size="11"
+            >
+              Long
+            </text>
+            <rect x="710" y="20" width="11" height="11" rx="2" fill="#eab308" />
+            <text
+              x="727"
+              y="30"
+              fill="#cbd5e1"
+              font-family="Public Sans,system-ui,sans-serif"
+              font-size="11"
+            >
+              Combined
+            </text>
+            <line
+              x1="64"
+              y1="328.0"
+              x2="832"
+              y2="328.0"
+              stroke="#1e293b"
+              stroke-dasharray="3,4"
+            />
+            <text
+              x="56"
+              y="332.0"
+              text-anchor="end"
+              fill="#64748b"
+              font-family="ui-monospace,monospace"
+              font-size="11"
+            >
+              -0.30R
+            </text>
+            <line
+              x1="64"
+              y1="285.7"
+              x2="832"
+              y2="285.7"
+              stroke="#1e293b"
+              stroke-dasharray="3,4"
+            />
+            <text
+              x="56"
+              y="289.7"
+              text-anchor="end"
+              fill="#64748b"
+              font-family="ui-monospace,monospace"
+              font-size="11"
+            >
+              -0.17R
+            </text>
+            <line
+              x1="64"
+              y1="243.3"
+              x2="832"
+              y2="243.3"
+              stroke="#1e293b"
+              stroke-dasharray="3,4"
+            />
+            <text
+              x="56"
+              y="247.3"
+              text-anchor="end"
+              fill="#64748b"
+              font-family="ui-monospace,monospace"
+              font-size="11"
+            >
+              -0.05R
+            </text>
+            <line
+              x1="64"
+              y1="201.0"
+              x2="832"
+              y2="201.0"
+              stroke="#1e293b"
+              stroke-dasharray="3,4"
+            />
+            <text
+              x="56"
+              y="205.0"
+              text-anchor="end"
+              fill="#64748b"
+              font-family="ui-monospace,monospace"
+              font-size="11"
+            >
+              +0.08R
+            </text>
+            <line
+              x1="64"
+              y1="158.7"
+              x2="832"
+              y2="158.7"
+              stroke="#1e293b"
+              stroke-dasharray="3,4"
+            />
+            <text
+              x="56"
+              y="162.7"
+              text-anchor="end"
+              fill="#64748b"
+              font-family="ui-monospace,monospace"
+              font-size="11"
+            >
+              +0.21R
+            </text>
+            <line
+              x1="64"
+              y1="116.3"
+              x2="832"
+              y2="116.3"
+              stroke="#1e293b"
+              stroke-dasharray="3,4"
+            />
+            <text
+              x="56"
+              y="120.3"
+              text-anchor="end"
+              fill="#64748b"
+              font-family="ui-monospace,monospace"
+              font-size="11"
+            >
+              +0.33R
+            </text>
+            <line
+              x1="64"
+              y1="74.0"
+              x2="832"
+              y2="74.0"
+              stroke="#1e293b"
+              stroke-dasharray="3,4"
+            />
+            <text
+              x="56"
+              y="78.0"
+              text-anchor="end"
+              fill="#64748b"
+              font-family="ui-monospace,monospace"
+              font-size="11"
+            >
+              +0.46R
+            </text>
+            <line
+              x1="64"
+              y1="227.9"
+              x2="832"
+              y2="227.9"
+              stroke="#475569"
+              stroke-width="1.5"
+            />
+            <rect
+              x="81.9"
+              y="227.9"
+              width="22.0"
+              height="53.4"
+              rx="3"
+              fill="#f43f5e"
+              fill-opacity="0.9"
+            />
+            <text
+              x="92.9"
+              y="293.2"
+              text-anchor="middle"
+              fill="#cbd5e1"
+              font-family="ui-monospace,monospace"
+              font-size="9.5"
+            >
+              -0.16
+            </text>
+            <rect
+              x="107.9"
+              y="196.1"
+              width="22.0"
+              height="31.7"
+              rx="3"
+              fill="#22c55e"
+              fill-opacity="0.9"
+            />
+            <text
+              x="118.9"
+              y="191.1"
+              text-anchor="middle"
+              fill="#cbd5e1"
+              font-family="ui-monospace,monospace"
+              font-size="9.5"
+            >
+              +0.10
+            </text>
+            <rect
+              x="133.9"
+              y="227.9"
+              width="22.0"
+              height="12.3"
+              rx="3"
+              fill="#eab308"
+              fill-opacity="0.9"
+            />
+            <text
+              x="144.9"
+              y="252.2"
+              text-anchor="middle"
+              fill="#cbd5e1"
+              font-family="ui-monospace,monospace"
+              font-size="9.5"
+            >
+              -0.04
+            </text>
+            <text
+              x="118.9"
+              y="366"
+              text-anchor="middle"
+              fill="#e2e8f0"
+              font-family="Manrope,system-ui,sans-serif"
+              font-size="12"
+              font-weight="600"
+            >
+              ES=F
+            </text>
+            <rect
+              x="191.6"
+              y="227.9"
+              width="22.0"
+              height="74.4"
+              rx="3"
+              fill="#f43f5e"
+              fill-opacity="0.9"
+            />
+            <text
+              x="202.6"
+              y="314.3"
+              text-anchor="middle"
+              fill="#cbd5e1"
+              font-family="ui-monospace,monospace"
+              font-size="9.5"
+            >
+              -0.22
+            </text>
+            <rect
+              x="217.6"
+              y="188.1"
+              width="22.0"
+              height="39.8"
+              rx="3"
+              fill="#22c55e"
+              fill-opacity="0.9"
+            />
+            <text
+              x="228.6"
+              y="183.1"
+              text-anchor="middle"
+              fill="#cbd5e1"
+              font-family="ui-monospace,monospace"
+              font-size="9.5"
+            >
+              +0.12
+            </text>
+            <rect
+              x="243.6"
+              y="227.9"
+              width="22.0"
+              height="27.0"
+              rx="3"
+              fill="#eab308"
+              fill-opacity="0.9"
+            />
+            <text
+              x="254.6"
+              y="266.9"
+              text-anchor="middle"
+              fill="#cbd5e1"
+              font-family="ui-monospace,monospace"
+              font-size="9.5"
+            >
+              -0.08
+            </text>
+            <text
+              x="228.6"
+              y="366"
+              text-anchor="middle"
+              fill="#e2e8f0"
+              font-family="Manrope,system-ui,sans-serif"
+              font-size="12"
+              font-weight="600"
+            >
+              NQ=F
+            </text>
+            <rect
+              x="301.3"
+              y="227.9"
+              width="22.0"
+              height="29.0"
+              rx="3"
+              fill="#f43f5e"
+              fill-opacity="0.9"
+            />
+            <text
+              x="312.3"
+              y="268.8"
+              text-anchor="middle"
+              fill="#cbd5e1"
+              font-family="ui-monospace,monospace"
+              font-size="9.5"
+            >
+              -0.09
+            </text>
+            <rect
+              x="327.3"
+              y="182.0"
+              width="22.0"
+              height="45.8"
+              rx="3"
+              fill="#22c55e"
+              fill-opacity="0.9"
+            />
+            <text
+              x="338.3"
+              y="177.0"
+              text-anchor="middle"
+              fill="#cbd5e1"
+              font-family="ui-monospace,monospace"
+              font-size="9.5"
+            >
+              +0.14
+            </text>
+            <rect
+              x="353.3"
+              y="227.9"
+              width="22.0"
+              height="11.9"
+              rx="3"
+              fill="#eab308"
+              fill-opacity="0.9"
+            />
+            <text
+              x="364.3"
+              y="251.8"
+              text-anchor="middle"
+              fill="#cbd5e1"
+              font-family="ui-monospace,monospace"
+              font-size="9.5"
+            >
+              -0.04
+            </text>
+            <text
+              x="338.3"
+              y="366"
+              text-anchor="middle"
+              fill="#e2e8f0"
+              font-family="Manrope,system-ui,sans-serif"
+              font-size="12"
+              font-weight="600"
+            >
+              YM=F
+            </text>
+            <rect
+              x="411.0"
+              y="227.9"
+              width="22.0"
+              height="7.5"
+              rx="3"
+              fill="#f43f5e"
+              fill-opacity="0.9"
+            />
+            <text
+              x="422.0"
+              y="247.3"
+              text-anchor="middle"
+              fill="#cbd5e1"
+              font-family="ui-monospace,monospace"
+              font-size="9.5"
+            >
+              -0.02
+            </text>
+            <rect
+              x="437.0"
+              y="213.6"
+              width="22.0"
+              height="14.3"
+              rx="3"
+              fill="#22c55e"
+              fill-opacity="0.9"
+            />
+            <text
+              x="448.0"
+              y="208.6"
+              text-anchor="middle"
+              fill="#cbd5e1"
+              font-family="ui-monospace,monospace"
+              font-size="9.5"
+            >
+              +0.04
+            </text>
+            <rect
+              x="463.0"
+              y="194.1"
+              width="22.0"
+              height="33.8"
+              rx="3"
+              fill="#eab308"
+              fill-opacity="0.9"
+            />
+            <text
+              x="474.0"
+              y="189.1"
+              text-anchor="middle"
+              fill="#cbd5e1"
+              font-family="ui-monospace,monospace"
+              font-size="9.5"
+            >
+              +0.10
+            </text>
+            <text
+              x="448.0"
+              y="366"
+              text-anchor="middle"
+              fill="#e2e8f0"
+              font-family="Manrope,system-ui,sans-serif"
+              font-size="12"
+              font-weight="600"
+            >
+              RTY=F
+            </text>
+            <rect
+              x="520.7"
+              y="227.9"
+              width="22.0"
+              height="51.3"
+              rx="3"
+              fill="#f43f5e"
+              fill-opacity="0.9"
+            />
+            <text
+              x="531.7"
+              y="291.2"
+              text-anchor="middle"
+              fill="#cbd5e1"
+              font-family="ui-monospace,monospace"
+              font-size="9.5"
+            >
+              -0.15
+            </text>
+            <rect
+              x="546.7"
+              y="94.1"
+              width="22.0"
+              height="133.8"
+              rx="3"
+              fill="#22c55e"
+              fill-opacity="0.9"
+            />
+            <text
+              x="557.7"
+              y="89.1"
+              text-anchor="middle"
+              fill="#cbd5e1"
+              font-family="ui-monospace,monospace"
+              font-size="9.5"
+            >
+              +0.40
+            </text>
+            <rect
+              x="572.7"
+              y="175.2"
+              width="22.0"
+              height="52.6"
+              rx="3"
+              fill="#eab308"
+              fill-opacity="0.9"
+            />
+            <text
+              x="583.7"
+              y="170.2"
+              text-anchor="middle"
+              fill="#cbd5e1"
+              font-family="ui-monospace,monospace"
+              font-size="9.5"
+            >
+              +0.16
+            </text>
+            <text
+              x="557.7"
+              y="366"
+              text-anchor="middle"
+              fill="#e2e8f0"
+              font-family="Manrope,system-ui,sans-serif"
+              font-size="12"
+              font-weight="600"
+            >
+              GC=F
+            </text>
+            <rect
+              x="630.4"
+              y="226.7"
+              width="22.0"
+              height="1.5"
+              rx="3"
+              fill="#f43f5e"
+              fill-opacity="0.9"
+            />
+            <text
+              x="641.4"
+              y="221.7"
+              text-anchor="middle"
+              fill="#cbd5e1"
+              font-family="ui-monospace,monospace"
+              font-size="9.5"
+            >
+              +0.00
+            </text>
+            <rect
+              x="656.4"
+              y="184.5"
+              width="22.0"
+              height="43.4"
+              rx="3"
+              fill="#22c55e"
+              fill-opacity="0.9"
+            />
+            <text
+              x="667.4"
+              y="179.5"
+              text-anchor="middle"
+              fill="#cbd5e1"
+              font-family="ui-monospace,monospace"
+              font-size="9.5"
+            >
+              +0.13
+            </text>
+            <rect
+              x="682.4"
+              y="213.9"
+              width="22.0"
+              height="13.9"
+              rx="3"
+              fill="#eab308"
+              fill-opacity="0.9"
+            />
+            <text
+              x="693.4"
+              y="208.9"
+              text-anchor="middle"
+              fill="#cbd5e1"
+              font-family="ui-monospace,monospace"
+              font-size="9.5"
+            >
+              +0.04
+            </text>
+            <text
+              x="667.4"
+              y="366"
+              text-anchor="middle"
+              fill="#e2e8f0"
+              font-family="Manrope,system-ui,sans-serif"
+              font-size="12"
+              font-weight="600"
+            >
+              SI=F
+            </text>
+            <rect
+              x="740.1"
+              y="227.9"
+              width="22.0"
+              height="45.7"
+              rx="3"
+              fill="#f43f5e"
+              fill-opacity="0.9"
+            />
+            <text
+              x="751.1"
+              y="285.6"
+              text-anchor="middle"
+              fill="#cbd5e1"
+              font-family="ui-monospace,monospace"
+              font-size="9.5"
+            >
+              -0.14
+            </text>
+            <rect
+              x="766.1"
+              y="180.2"
+              width="22.0"
+              height="47.7"
+              rx="3"
+              fill="#22c55e"
+              fill-opacity="0.9"
+            />
+            <text
+              x="777.1"
+              y="175.2"
+              text-anchor="middle"
+              fill="#cbd5e1"
+              font-family="ui-monospace,monospace"
+              font-size="9.5"
+            >
+              +0.14
+            </text>
+            <rect
+              x="792.1"
+              y="227.9"
+              width="22.0"
+              height="9.6"
+              rx="3"
+              fill="#eab308"
+              fill-opacity="0.9"
+            />
+            <text
+              x="803.1"
+              y="249.4"
+              text-anchor="middle"
+              fill="#cbd5e1"
+              font-family="ui-monospace,monospace"
+              font-size="9.5"
+            >
+              -0.03
+            </text>
+            <text
+              x="777.1"
+              y="366"
+              text-anchor="middle"
+              fill="#e2e8f0"
+              font-family="Manrope,system-ui,sans-serif"
+              font-size="12"
+              font-weight="600"
+            >
+              CL=F
+            </text>
+          </svg>
+        </div>
+      </section>
+      <section class="card">
+        <h2>In-Sample (60%) vs Out-of-Sample (40%) Sharpe Decay</h2>
+        <div class="svg-wrap">
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            viewBox="0 0 860 360"
+            role="img"
+            aria-label="In-Sample (60%) vs Out-of-Sample (40%) Sharpe — Core 7 Combined (Fixed 3R)"
+          >
+            <rect
+              width="860"
+              height="360"
+              rx="12"
+              fill="#0d1117"
+              stroke="#263042"
+            />
+            <text
+              x="24"
+              y="30"
+              fill="#f8fafc"
+              font-family="Manrope,system-ui,sans-serif"
+              font-size="16"
+              font-weight="700"
+            >
+              In-Sample (60%) vs Out-of-Sample (40%) Sharpe — Core 7 Combined
+              (Fixed 3R)
+            </text>
+            <text
+              x="24"
+              y="50"
+              fill="#94a3b8"
+              font-family="Public Sans,system-ui,sans-serif"
+              font-size="12"
+            >
+              Chronological 60/40 split with causal OOS warmup; dashed line =
+              Vertex 0.50 OOS gate
+            </text>
+            <circle cx="630" cy="26" r="5" fill="#38bdf8" />
+            <text
+              x="642"
+              y="30"
+              fill="#cbd5e1"
+              font-family="Public Sans,system-ui,sans-serif"
+              font-size="11"
+            >
+              In-Sample
+            </text>
+            <circle cx="728" cy="26" r="5" fill="#eab308" />
+            <text
+              x="740"
+              y="30"
+              fill="#cbd5e1"
+              font-family="Public Sans,system-ui,sans-serif"
+              font-size="11"
+            >
+              Out-of-Sample
+            </text>
+            <rect
+              x="611.1"
+              y="70"
+              width="212.9"
+              height="238"
+              fill="#22c55e"
+              fill-opacity="0.06"
+            />
+            <line
+              x1="611.1"
+              y1="70"
+              x2="611.1"
+              y2="308"
+              stroke="#22c55e"
+              stroke-dasharray="4,4"
+              stroke-opacity="0.65"
+            />
+            <text
+              x="617.1"
+              y="84"
+              fill="#4ade80"
+              font-family="ui-monospace,monospace"
+              font-size="10"
+            >
+              Vertex OOS Gate (0.50)
+            </text>
+            <line
+              x1="410.7"
+              y1="70"
+              x2="410.7"
+              y2="308"
+              stroke="#475569"
+              stroke-width="1.5"
+            />
+            <line
+              x1="76"
+              y1="87.0"
+              x2="824"
+              y2="87.0"
+              stroke="#1e293b"
+              stroke-width="1"
+            />
+            <line
+              x1="326.9"
+              y1="87.0"
+              x2="439.5"
+              y2="87.0"
+              stroke="#22c55e"
+              stroke-width="3"
+              stroke-opacity="0.8"
+            />
+            <circle
+              cx="326.9"
+              cy="87.0"
+              r="6"
+              fill="#38bdf8"
+              stroke="#0d1117"
+              stroke-width="1.5"
+            />
+            <circle
+              cx="439.5"
+              cy="87.0"
+              r="6"
+              fill="#eab308"
+              stroke="#0d1117"
+              stroke-width="1.5"
+            />
+            <text
+              x="64"
+              y="91.0"
+              text-anchor="end"
+              fill="#e2e8f0"
+              font-family="Manrope,system-ui,sans-serif"
+              font-size="12"
+              font-weight="600"
+            >
+              ES=F
+            </text>
+            <text
+              x="451.5"
+              y="91.0"
+              fill="#94a3b8"
+              font-family="ui-monospace,monospace"
+              font-size="10"
+            >
+              IS -0.21 -> OOS +0.07
+            </text>
+            <line
+              x1="76"
+              y1="121.0"
+              x2="824"
+              y2="121.0"
+              stroke="#1e293b"
+              stroke-width="1"
+            />
+            <line
+              x1="256.3"
+              y1="121.0"
+              x2="406.4"
+              y2="121.0"
+              stroke="#22c55e"
+              stroke-width="3"
+              stroke-opacity="0.8"
+            />
+            <circle
+              cx="256.3"
+              cy="121.0"
+              r="6"
+              fill="#38bdf8"
+              stroke="#0d1117"
+              stroke-width="1.5"
+            />
+            <circle
+              cx="406.4"
+              cy="121.0"
+              r="6"
+              fill="#eab308"
+              stroke="#0d1117"
+              stroke-width="1.5"
+            />
+            <text
+              x="64"
+              y="125.0"
+              text-anchor="end"
+              fill="#e2e8f0"
+              font-family="Manrope,system-ui,sans-serif"
+              font-size="12"
+              font-weight="600"
+            >
+              NQ=F
+            </text>
+            <text
+              x="418.4"
+              y="125.0"
+              fill="#94a3b8"
+              font-family="ui-monospace,monospace"
+              font-size="10"
+            >
+              IS -0.39 -> OOS -0.01
+            </text>
+            <line
+              x1="76"
+              y1="155.0"
+              x2="824"
+              y2="155.0"
+              stroke="#1e293b"
+              stroke-width="1"
+            />
+            <line
+              x1="191.4"
+              y1="155.0"
+              x2="697.5"
+              y2="155.0"
+              stroke="#22c55e"
+              stroke-width="3"
+              stroke-opacity="0.8"
+            />
+            <circle
+              cx="191.4"
+              cy="155.0"
+              r="6"
+              fill="#38bdf8"
+              stroke="#0d1117"
+              stroke-width="1.5"
+            />
+            <circle
+              cx="697.5"
+              cy="155.0"
+              r="6"
+              fill="#eab308"
+              stroke="#0d1117"
+              stroke-width="1.5"
+            />
+            <text
+              x="64"
+              y="159.0"
+              text-anchor="end"
+              fill="#e2e8f0"
+              font-family="Manrope,system-ui,sans-serif"
+              font-size="12"
+              font-weight="600"
+            >
+              YM=F
+            </text>
+            <text
+              x="709.5"
+              y="159.0"
+              fill="#94a3b8"
+              font-family="ui-monospace,monospace"
+              font-size="10"
+            >
+              IS -0.55 -> OOS +0.72
+            </text>
+            <line
+              x1="76"
+              y1="189.0"
+              x2="824"
+              y2="189.0"
+              stroke="#1e293b"
+              stroke-width="1"
+            />
+            <line
+              x1="763.9"
+              y1="189.0"
+              x2="136.1"
+              y2="189.0"
+              stroke="#f43f5e"
+              stroke-width="3"
+              stroke-opacity="0.8"
+            />
+            <circle
+              cx="763.9"
+              cy="189.0"
+              r="6"
+              fill="#38bdf8"
+              stroke="#0d1117"
+              stroke-width="1.5"
+            />
+            <circle
+              cx="136.1"
+              cy="189.0"
+              r="6"
+              fill="#eab308"
+              stroke="#0d1117"
+              stroke-width="1.5"
+            />
+            <text
+              x="64"
+              y="193.0"
+              text-anchor="end"
+              fill="#e2e8f0"
+              font-family="Manrope,system-ui,sans-serif"
+              font-size="12"
+              font-weight="600"
+            >
+              RTY=F
+            </text>
+            <text
+              x="732.0"
+              y="193.0"
+              fill="#94a3b8"
+              font-family="ui-monospace,monospace"
+              font-size="10"
+            >
+              IS +0.88 -> OOS -0.68
+            </text>
+            <line
+              x1="76"
+              y1="223.0"
+              x2="824"
+              y2="223.0"
+              stroke="#1e293b"
+              stroke-width="1"
+            />
+            <line
+              x1="612.0"
+              y1="223.0"
+              x2="321.9"
+              y2="223.0"
+              stroke="#f43f5e"
+              stroke-width="3"
+              stroke-opacity="0.8"
+            />
+            <circle
+              cx="612.0"
+              cy="223.0"
+              r="6"
+              fill="#38bdf8"
+              stroke="#0d1117"
+              stroke-width="1.5"
+            />
+            <circle
+              cx="321.9"
+              cy="223.0"
+              r="6"
+              fill="#eab308"
+              stroke="#0d1117"
+              stroke-width="1.5"
+            />
+            <text
+              x="64"
+              y="227.0"
+              text-anchor="end"
+              fill="#e2e8f0"
+              font-family="Manrope,system-ui,sans-serif"
+              font-size="12"
+              font-weight="600"
+            >
+              GC=F
+            </text>
+            <text
+              x="624.0"
+              y="227.0"
+              fill="#94a3b8"
+              font-family="ui-monospace,monospace"
+              font-size="10"
+            >
+              IS +0.50 -> OOS -0.22
+            </text>
+            <line
+              x1="76"
+              y1="257.0"
+              x2="824"
+              y2="257.0"
+              stroke="#1e293b"
+              stroke-width="1"
+            />
+            <line
+              x1="363.4"
+              y1="257.0"
+              x2="572.7"
+              y2="257.0"
+              stroke="#22c55e"
+              stroke-width="3"
+              stroke-opacity="0.8"
+            />
+            <circle
+              cx="363.4"
+              cy="257.0"
+              r="6"
+              fill="#38bdf8"
+              stroke="#0d1117"
+              stroke-width="1.5"
+            />
+            <circle
+              cx="572.7"
+              cy="257.0"
+              r="6"
+              fill="#eab308"
+              stroke="#0d1117"
+              stroke-width="1.5"
+            />
+            <text
+              x="64"
+              y="261.0"
+              text-anchor="end"
+              fill="#e2e8f0"
+              font-family="Manrope,system-ui,sans-serif"
+              font-size="12"
+              font-weight="600"
+            >
+              SI=F
+            </text>
+            <text
+              x="584.7"
+              y="261.0"
+              fill="#94a3b8"
+              font-family="ui-monospace,monospace"
+              font-size="10"
+            >
+              IS -0.12 -> OOS +0.40
+            </text>
+            <line
+              x1="76"
+              y1="291.0"
+              x2="824"
+              y2="291.0"
+              stroke="#1e293b"
+              stroke-width="1"
+            />
+            <line
+              x1="350.3"
+              y1="291.0"
+              x2="428.0"
+              y2="291.0"
+              stroke="#22c55e"
+              stroke-width="3"
+              stroke-opacity="0.8"
+            />
+            <circle
+              cx="350.3"
+              cy="291.0"
+              r="6"
+              fill="#38bdf8"
+              stroke="#0d1117"
+              stroke-width="1.5"
+            />
+            <circle
+              cx="428.0"
+              cy="291.0"
+              r="6"
+              fill="#eab308"
+              stroke="#0d1117"
+              stroke-width="1.5"
+            />
+            <text
+              x="64"
+              y="295.0"
+              text-anchor="end"
+              fill="#e2e8f0"
+              font-family="Manrope,system-ui,sans-serif"
+              font-size="12"
+              font-weight="600"
+            >
+              CL=F
+            </text>
+            <text
+              x="440.0"
+              y="295.0"
+              fill="#94a3b8"
+              font-family="ui-monospace,monospace"
+              font-size="10"
+            >
+              IS -0.15 -> OOS +0.04
+            </text>
+            <text
+              x="89.9"
+              y="342"
+              text-anchor="middle"
+              fill="#64748b"
+              font-family="ui-monospace,monospace"
+              font-size="11"
+            >
+              -0.8
+            </text>
+            <text
+              x="250.3"
+              y="342"
+              text-anchor="middle"
+              fill="#64748b"
+              font-family="ui-monospace,monospace"
+              font-size="11"
+            >
+              -0.4
+            </text>
+            <text
+              x="410.7"
+              y="342"
+              text-anchor="middle"
+              fill="#64748b"
+              font-family="ui-monospace,monospace"
+              font-size="11"
+            >
+              +0.0
+            </text>
+            <text
+              x="571.0"
+              y="342"
+              text-anchor="middle"
+              fill="#64748b"
+              font-family="ui-monospace,monospace"
+              font-size="11"
+            >
+              +0.4
+            </text>
+            <text
+              x="731.4"
+              y="342"
+              text-anchor="middle"
+              fill="#64748b"
+              font-family="ui-monospace,monospace"
+              font-size="11"
+            >
+              +0.8
+            </text>
+          </svg>
+        </div>
+      </section>
+      <section class="card">
+        <h2>Cost / Delay Stress &amp; Defined-Risk Options-Twin Drag</h2>
+        <div class="svg-wrap">
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            viewBox="0 0 880 370"
+            role="img"
+            aria-label="Cost stress and options-twin drag"
+          >
+            <rect
+              width="880"
+              height="370"
+              rx="12"
+              fill="#0d1117"
+              stroke="#263042"
+            />
+            <text
+              x="24"
+              y="30"
+              fill="#f8fafc"
+              font-family="Manrope,system-ui,sans-serif"
+              font-size="15"
+              font-weight="700"
+            >
+              Cost / Delay Stress Sensitivity
+            </text>
+            <text
+              x="24"
+              y="48"
+              fill="#94a3b8"
+              font-family="Public Sans,system-ui,sans-serif"
+              font-size="11"
+            >
+              Mean Core 7 Sharpe across friction multiples &amp; +1-bar delay
+            </text>
+            <text
+              x="464"
+              y="30"
+              fill="#f8fafc"
+              font-family="Manrope,system-ui,sans-serif"
+              font-size="15"
+              font-weight="700"
+            >
+              Defined-Risk Options-Twin Drag (Long 3R)
+            </text>
+            <text
+              x="464"
+              y="48"
+              fill="#94a3b8"
+              font-family="Public Sans,system-ui,sans-serif"
+              font-size="11"
+            >
+              ETF Underlying vs 60d Long Option vs 50/25d Debit Spread
+            </text>
+            <line
+              x1="442"
+              y1="20"
+              x2="442"
+              y2="350"
+              stroke="#1e293b"
+              stroke-width="1"
+            />
+            <line
+              x1="56"
+              y1="204.9"
+              x2="416"
+              y2="204.9"
+              stroke="#475569"
+              stroke-width="1.2"
+              stroke-dasharray="3,3"
+            />
+            <text
+              x="50"
+              y="208.9"
+              text-anchor="end"
+              fill="#64748b"
+              font-family="ui-monospace,monospace"
+              font-size="10"
+            >
+              0.0
+            </text>
+            <polyline
+              fill="none"
+              stroke="#22c55e"
+              stroke-width="2.4"
+              points="56.0,113.1 128.0,123.0 200.0,127.9 272.0,132.9 344.0,142.7 416.0,118.8"
+            />
+            <circle cx="56.0" cy="113.1" r="3.5" fill="#22c55e" />
+            <circle cx="128.0" cy="123.0" r="3.5" fill="#22c55e" />
+            <circle cx="200.0" cy="127.9" r="3.5" fill="#22c55e" />
+            <circle cx="272.0" cy="132.9" r="3.5" fill="#22c55e" />
+            <circle cx="344.0" cy="142.7" r="3.5" fill="#22c55e" />
+            <circle cx="416.0" cy="118.8" r="3.5" fill="#22c55e" />
+            <rect x="56" y="338" width="10" height="10" rx="2" fill="#22c55e" />
+            <text
+              x="71"
+              y="347"
+              fill="#cbd5e1"
+              font-family="Public Sans,system-ui,sans-serif"
+              font-size="11"
+            >
+              Fut Long
+            </text>
+            <polyline
+              fill="none"
+              stroke="#38bdf8"
+              stroke-width="2.4"
+              points="56.0,142.9 128.0,164.0 200.0,174.5 272.0,185.0 344.0,205.8 416.0,135.2"
+            />
+            <circle cx="56.0" cy="142.9" r="3.5" fill="#38bdf8" />
+            <circle cx="128.0" cy="164.0" r="3.5" fill="#38bdf8" />
+            <circle cx="200.0" cy="174.5" r="3.5" fill="#38bdf8" />
+            <circle cx="272.0" cy="185.0" r="3.5" fill="#38bdf8" />
+            <circle cx="344.0" cy="205.8" r="3.5" fill="#38bdf8" />
+            <circle cx="416.0" cy="135.2" r="3.5" fill="#38bdf8" />
+            <rect
+              x="168"
+              y="338"
+              width="10"
+              height="10"
+              rx="2"
+              fill="#38bdf8"
+            />
+            <text
+              x="183"
+              y="347"
+              fill="#cbd5e1"
+              font-family="Public Sans,system-ui,sans-serif"
+              font-size="11"
+            >
+              ETF Long
+            </text>
+            <polyline
+              fill="none"
+              stroke="#eab308"
+              stroke-width="2.4"
+              points="56.0,188.1 128.0,201.4 200.0,208.0 272.0,214.7 344.0,227.9 416.0,197.5"
+            />
+            <circle cx="56.0" cy="188.1" r="3.5" fill="#eab308" />
+            <circle cx="128.0" cy="201.4" r="3.5" fill="#eab308" />
+            <circle cx="200.0" cy="208.0" r="3.5" fill="#eab308" />
+            <circle cx="272.0" cy="214.7" r="3.5" fill="#eab308" />
+            <circle cx="344.0" cy="227.9" r="3.5" fill="#eab308" />
+            <circle cx="416.0" cy="197.5" r="3.5" fill="#eab308" />
+            <rect
+              x="280"
+              y="338"
+              width="10"
+              height="10"
+              rx="2"
+              fill="#eab308"
+            />
+            <text
+              x="295"
+              y="347"
+              fill="#cbd5e1"
+              font-family="Public Sans,system-ui,sans-serif"
+              font-size="11"
+            >
+              Fut Comb
+            </text>
+            <text
+              x="56.0"
+              y="326"
+              text-anchor="middle"
+              fill="#94a3b8"
+              font-family="ui-monospace,monospace"
+              font-size="10"
+            >
+              0x (Gross)
+            </text>
+            <text
+              x="128.0"
+              y="326"
+              text-anchor="middle"
+              fill="#94a3b8"
+              font-family="ui-monospace,monospace"
+              font-size="10"
+            >
+              1.0x Base
+            </text>
+            <text
+              x="200.0"
+              y="326"
+              text-anchor="middle"
+              fill="#94a3b8"
+              font-family="ui-monospace,monospace"
+              font-size="10"
+            >
+              1.5x Stress
+            </text>
+            <text
+              x="272.0"
+              y="326"
+              text-anchor="middle"
+              fill="#94a3b8"
+              font-family="ui-monospace,monospace"
+              font-size="10"
+            >
+              2.0x Stress
+            </text>
+            <text
+              x="344.0"
+              y="326"
+              text-anchor="middle"
+              fill="#94a3b8"
+              font-family="ui-monospace,monospace"
+              font-size="10"
+            >
+              3.0x Probe
+            </text>
+            <text
+              x="416.0"
+              y="326"
+              text-anchor="middle"
+              fill="#94a3b8"
+              font-family="ui-monospace,monospace"
+              font-size="10"
+            >
+              1x +1b Delay
+            </text>
+            <line
+              x1="492"
+              y1="129.9"
+              x2="856"
+              y2="129.9"
+              stroke="#475569"
+              stroke-width="1.2"
+            />
+            <text
+              x="486"
+              y="133.9"
+              text-anchor="end"
+              fill="#64748b"
+              font-family="ui-monospace,monospace"
+              font-size="10"
+            >
+              0.0
+            </text>
+            <rect
+              x="496.5"
+              y="124.4"
+              width="13.0"
+              height="5.5"
+              rx="2"
+              fill="#38bdf8"
+              fill-opacity="0.9"
+            />
+            <rect
+              x="511.5"
+              y="129.9"
+              width="13.0"
+              height="16.8"
+              rx="2"
+              fill="#eab308"
+              fill-opacity="0.9"
+            />
+            <rect
+              x="526.5"
+              y="129.9"
+              width="13.0"
+              height="7.3"
+              rx="2"
+              fill="#f43f5e"
+              fill-opacity="0.9"
+            />
+            <text
+              x="518.0"
+              y="326"
+              text-anchor="middle"
+              fill="#e2e8f0"
+              font-family="Manrope,system-ui,sans-serif"
+              font-size="10.5"
+              font-weight="600"
+            >
+              SPY
+            </text>
+            <rect
+              x="548.5"
+              y="129.9"
+              width="13.0"
+              height="1.5"
+              rx="2"
+              fill="#38bdf8"
+              fill-opacity="0.9"
+            />
+            <rect
+              x="563.5"
+              y="129.9"
+              width="13.0"
+              height="13.8"
+              rx="2"
+              fill="#eab308"
+              fill-opacity="0.9"
+            />
+            <rect
+              x="578.5"
+              y="129.9"
+              width="13.0"
+              height="24.2"
+              rx="2"
+              fill="#f43f5e"
+              fill-opacity="0.9"
+            />
+            <text
+              x="570.0"
+              y="326"
+              text-anchor="middle"
+              fill="#e2e8f0"
+              font-family="Manrope,system-ui,sans-serif"
+              font-size="10.5"
+              font-weight="600"
+            >
+              QQQ
+            </text>
+            <rect
+              x="600.5"
+              y="111.8"
+              width="13.0"
+              height="18.2"
+              rx="2"
+              fill="#38bdf8"
+              fill-opacity="0.9"
+            />
+            <rect
+              x="615.5"
+              y="129.9"
+              width="13.0"
+              height="25.8"
+              rx="2"
+              fill="#eab308"
+              fill-opacity="0.9"
+            />
+            <rect
+              x="630.5"
+              y="129.9"
+              width="13.0"
+              height="17.8"
+              rx="2"
+              fill="#f43f5e"
+              fill-opacity="0.9"
+            />
+            <text
+              x="622.0"
+              y="326"
+              text-anchor="middle"
+              fill="#e2e8f0"
+              font-family="Manrope,system-ui,sans-serif"
+              font-size="10.5"
+              font-weight="600"
+            >
+              DIA
+            </text>
+            <rect
+              x="652.5"
+              y="117.1"
+              width="13.0"
+              height="12.9"
+              rx="2"
+              fill="#38bdf8"
+              fill-opacity="0.9"
+            />
+            <rect
+              x="667.5"
+              y="123.6"
+              width="13.0"
+              height="6.3"
+              rx="2"
+              fill="#eab308"
+              fill-opacity="0.9"
+            />
+            <rect
+              x="682.5"
+              y="129.9"
+              width="13.0"
+              height="13.3"
+              rx="2"
+              fill="#f43f5e"
+              fill-opacity="0.9"
+            />
+            <text
+              x="674.0"
+              y="326"
+              text-anchor="middle"
+              fill="#e2e8f0"
+              font-family="Manrope,system-ui,sans-serif"
+              font-size="10.5"
+              font-weight="600"
+            >
+              IWM
+            </text>
+            <rect
+              x="704.5"
+              y="111.9"
+              width="13.0"
+              height="18.0"
+              rx="2"
+              fill="#38bdf8"
+              fill-opacity="0.9"
+            />
+            <rect
+              x="719.5"
+              y="129.9"
+              width="13.0"
+              height="4.7"
+              rx="2"
+              fill="#eab308"
+              fill-opacity="0.9"
+            />
+            <rect
+              x="734.5"
+              y="129.9"
+              width="13.0"
+              height="51.1"
+              rx="2"
+              fill="#f43f5e"
+              fill-opacity="0.9"
+            />
+            <text
+              x="726.0"
+              y="326"
+              text-anchor="middle"
+              fill="#e2e8f0"
+              font-family="Manrope,system-ui,sans-serif"
+              font-size="10.5"
+              font-weight="600"
+            >
+              GLD
+            </text>
+            <rect
+              x="756.5"
+              y="112.8"
+              width="13.0"
+              height="17.1"
+              rx="2"
+              fill="#38bdf8"
+              fill-opacity="0.9"
+            />
+            <rect
+              x="771.5"
+              y="129.9"
+              width="13.0"
+              height="48.0"
+              rx="2"
+              fill="#eab308"
+              fill-opacity="0.9"
+            />
+            <rect
+              x="786.5"
+              y="129.9"
+              width="13.0"
+              height="164.6"
+              rx="2"
+              fill="#f43f5e"
+              fill-opacity="0.9"
+            />
+            <text
+              x="778.0"
+              y="326"
+              text-anchor="middle"
+              fill="#e2e8f0"
+              font-family="Manrope,system-ui,sans-serif"
+              font-size="10.5"
+              font-weight="600"
+            >
+              SLV
+            </text>
+            <rect
+              x="808.5"
+              y="100.4"
+              width="13.0"
+              height="29.6"
+              rx="2"
+              fill="#38bdf8"
+              fill-opacity="0.9"
+            />
+            <rect
+              x="823.5"
+              y="129.9"
+              width="13.0"
+              height="10.3"
+              rx="2"
+              fill="#eab308"
+              fill-opacity="0.9"
+            />
+            <rect
+              x="838.5"
+              y="128.7"
+              width="13.0"
+              height="1.5"
+              rx="2"
+              fill="#f43f5e"
+              fill-opacity="0.9"
+            />
+            <text
+              x="830.0"
+              y="326"
+              text-anchor="middle"
+              fill="#e2e8f0"
+              font-family="Manrope,system-ui,sans-serif"
+              font-size="10.5"
+              font-weight="600"
+            >
+              USO
+            </text>
+            <rect
+              x="492"
+              y="338"
+              width="10"
+              height="10"
+              rx="2"
+              fill="#38bdf8"
+            />
+            <text
+              x="507"
+              y="347"
+              fill="#cbd5e1"
+              font-family="Public Sans,system-ui,sans-serif"
+              font-size="11"
+            >
+              ETF Spot
+            </text>
+            <rect
+              x="612"
+              y="338"
+              width="10"
+              height="10"
+              rx="2"
+              fill="#eab308"
+            />
+            <text
+              x="627"
+              y="347"
+              fill="#cbd5e1"
+              font-family="Public Sans,system-ui,sans-serif"
+              font-size="11"
+            >
+              60d Long Opt
+            </text>
+            <rect
+              x="732"
+              y="338"
+              width="10"
+              height="10"
+              rx="2"
+              fill="#f43f5e"
+            />
+            <text
+              x="747"
+              y="347"
+              fill="#cbd5e1"
+              font-family="Public Sans,system-ui,sans-serif"
+              font-size="11"
+            >
+              50/25d Spread
+            </text>
+          </svg>
+        </div>
+      </section>
+      <section class="card">
+        <h2>Core 7 Futures Daily — Short Only (Fixed 3R)</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Ticker</th>
+                <th>Trades</th>
+                <th>Win%</th>
+                <th>PF</th>
+                <th>Exp R</th>
+                <th>Exp bps</th>
+                <th>CAGR</th>
+                <th>Sharpe</th>
+                <th>MaxDD</th>
+                <th>IS Sh</th>
+                <th>OOS Sh</th>
+                <th>DSR</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>ES=F</td>
+                <td>350</td>
+                <td>26.3%</td>
+                <td>0.78</td>
+                <td><span class="neg">-0.160</span></td>
+                <td><span class="neg">-26.4</span></td>
+                <td><span class="neg">-2.20</span>%</td>
+                <td><span class="neg">-0.37</span></td>
+                <td>-52.9%</td>
+                <td><span class="neg">-0.38</span></td>
+                <td><span class="neg">-0.35</span></td>
+                <td>0.0%</td>
+              </tr>
+              <tr>
+                <td>NQ=F</td>
+                <td>332</td>
+                <td>26.2%</td>
+                <td>0.70</td>
+                <td><span class="neg">-0.223</span></td>
+                <td><span class="neg">-54.5</span></td>
+                <td><span class="neg">-2.90</span>%</td>
+                <td><span class="neg">-0.52</span></td>
+                <td>-62.1%</td>
+                <td><span class="neg">-0.48</span></td>
+                <td><span class="neg">-0.59</span></td>
+                <td>0.0%</td>
+              </tr>
+              <tr>
+                <td>YM=F</td>
+                <td>321</td>
+                <td>27.7%</td>
+                <td>0.86</td>
+                <td><span class="neg">-0.087</span></td>
+                <td><span class="neg">-20.6</span></td>
+                <td><span class="neg">-1.26</span>%</td>
+                <td><span class="neg">-0.21</span></td>
+                <td>-36.9%</td>
+                <td><span class="neg">-0.42</span></td>
+                <td><span class="pos">+0.13</span></td>
+                <td>0.0%</td>
+              </tr>
+              <tr>
+                <td>RTY=F</td>
+                <td>121</td>
+                <td>30.6%</td>
+                <td>0.95</td>
+                <td><span class="neg">-0.022</span></td>
+                <td><span class="neg">-21.7</span></td>
+                <td><span class="neg">-0.42</span>%</td>
+                <td><span class="neg">-0.05</span></td>
+                <td>-15.6%</td>
+                <td><span class="pos">+0.24</span></td>
+                <td><span class="neg">-0.53</span></td>
+                <td>1.6%</td>
+              </tr>
+              <tr>
+                <td>GC=F</td>
+                <td>328</td>
+                <td>33.5%</td>
+                <td>0.86</td>
+                <td><span class="neg">-0.154</span></td>
+                <td><span class="neg">-22.2</span></td>
+                <td><span class="neg">-1.25</span>%</td>
+                <td><span class="neg">-0.19</span></td>
+                <td>-38.3%</td>
+                <td><span class="neg">-0.00</span></td>
+                <td><span class="neg">-0.51</span></td>
+                <td>0.0%</td>
+              </tr>
+              <tr>
+                <td>SI=F</td>
+                <td>335</td>
+                <td>34.6%</td>
+                <td>0.94</td>
+                <td><span class="pos">+0.003</span></td>
+                <td><span class="neg">-9.2</span></td>
+                <td><span class="neg">-0.65</span>%</td>
+                <td><span class="neg">-0.06</span></td>
+                <td>-30.7%</td>
+                <td><span class="pos">+0.02</span></td>
+                <td><span class="neg">-0.20</span></td>
+                <td>0.0%</td>
+              </tr>
+              <tr>
+                <td>CL=F</td>
+                <td>316</td>
+                <td>29.1%</td>
+                <td>0.76</td>
+                <td><span class="neg">-0.137</span></td>
+                <td><span class="neg">-60.5</span></td>
+                <td><span class="neg">-1.76</span>%</td>
+                <td><span class="neg">-0.34</span></td>
+                <td>-45.4%</td>
+                <td><span class="neg">-0.50</span></td>
+                <td><span class="neg">-0.08</span></td>
+                <td>0.0%</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+      <section class="card">
+        <h2>Core 7 Futures Daily — Long Only (Fixed 3R)</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Ticker</th>
+                <th>Trades</th>
+                <th>Win%</th>
+                <th>PF</th>
+                <th>Exp R</th>
+                <th>Exp bps</th>
+                <th>CAGR</th>
+                <th>Sharpe</th>
+                <th>MaxDD</th>
+                <th>IS Sh</th>
+                <th>OOS Sh</th>
+                <th>DSR</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>ES=F</td>
+                <td>265</td>
+                <td>44.9%</td>
+                <td>1.19</td>
+                <td><span class="pos">+0.095</span></td>
+                <td><span class="pos">+20.6</span></td>
+                <td><span class="pos">+0.88</span>%</td>
+                <td><span class="pos">+0.24</span></td>
+                <td>-19.8%</td>
+                <td><span class="pos">+0.04</span></td>
+                <td><span class="pos">+0.61</span></td>
+                <td>1.8%</td>
+              </tr>
+              <tr>
+                <td>NQ=F</td>
+                <td>276</td>
+                <td>41.3%</td>
+                <td>1.22</td>
+                <td><span class="pos">+0.119</span></td>
+                <td><span class="neg">-7.8</span></td>
+                <td><span class="pos">+1.16</span>%</td>
+                <td><span class="pos">+0.30</span></td>
+                <td>-23.5%</td>
+                <td><span class="pos">+0.11</span></td>
+                <td><span class="pos">+0.59</span></td>
+                <td>3.5%</td>
+              </tr>
+              <tr>
+                <td>YM=F</td>
+                <td>252</td>
+                <td>47.2%</td>
+                <td>1.28</td>
+                <td><span class="pos">+0.137</span></td>
+                <td><span class="pos">+39.5</span></td>
+                <td><span class="pos">+1.33</span>%</td>
+                <td><span class="pos">+0.36</span></td>
+                <td>-13.5%</td>
+                <td><span class="pos">+0.03</span></td>
+                <td><span class="pos">+0.90</span></td>
+                <td>7.2%</td>
+              </tr>
+              <tr>
+                <td>RTY=F</td>
+                <td>96</td>
+                <td>44.8%</td>
+                <td>1.06</td>
+                <td><span class="pos">+0.043</span></td>
+                <td><span class="pos">+41.3</span></td>
+                <td><span class="pos">+0.35</span>%</td>
+                <td><span class="pos">+0.10</span></td>
+                <td>-13.0%</td>
+                <td><span class="pos">+0.14</span></td>
+                <td><span class="pos">+0.06</span></td>
+                <td>4.6%</td>
+              </tr>
+              <tr>
+                <td>GC=F</td>
+                <td>289</td>
+                <td>46.7%</td>
+                <td>1.54</td>
+                <td><span class="pos">+0.401</span></td>
+                <td><span class="pos">+70.8</span></td>
+                <td><span class="pos">+3.77</span>%</td>
+                <td><span class="pos">+0.66</span></td>
+                <td>-14.8%</td>
+                <td><span class="pos">+0.74</span></td>
+                <td><span class="pos">+0.50</span></td>
+                <td>51.1%</td>
+              </tr>
+              <tr>
+                <td>SI=F</td>
+                <td>315</td>
+                <td>38.7%</td>
+                <td>1.13</td>
+                <td><span class="pos">+0.130</span></td>
+                <td><span class="pos">+54.9</span></td>
+                <td><span class="pos">+1.26</span>%</td>
+                <td><span class="pos">+0.22</span></td>
+                <td>-42.2%</td>
+                <td><span class="pos">+0.12</span></td>
+                <td><span class="pos">+0.38</span></td>
+                <td>1.4%</td>
+              </tr>
+              <tr>
+                <td>CL=F</td>
+                <td>286</td>
+                <td>41.3%</td>
+                <td>1.21</td>
+                <td><span class="pos">+0.143</span></td>
+                <td><span class="pos">+102.2</span></td>
+                <td><span class="pos">+1.45</span>%</td>
+                <td><span class="pos">+0.34</span></td>
+                <td>-16.7%</td>
+                <td><span class="pos">+0.43</span></td>
+                <td><span class="pos">+0.20</span></td>
+                <td>5.4%</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+      <section class="card">
+        <h2>Core 7 Futures Daily — Combined (Fixed 3R)</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Ticker</th>
+                <th>Trades</th>
+                <th>Win%</th>
+                <th>PF</th>
+                <th>Exp R</th>
+                <th>Exp bps</th>
+                <th>CAGR</th>
+                <th>Sharpe</th>
+                <th>MaxDD</th>
+                <th>IS Sh</th>
+                <th>OOS Sh</th>
+                <th>DSR</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>ES=F</td>
+                <td>407</td>
+                <td>34.2%</td>
+                <td>0.92</td>
+                <td><span class="neg">-0.037</span></td>
+                <td><span class="neg">-6.8</span></td>
+                <td><span class="neg">-0.68</span>%</td>
+                <td><span class="neg">-0.09</span></td>
+                <td>-31.1%</td>
+                <td><span class="neg">-0.21</span></td>
+                <td><span class="pos">+0.07</span></td>
+                <td>0.0%</td>
+              </tr>
+              <tr>
+                <td>NQ=F</td>
+                <td>411</td>
+                <td>32.6%</td>
+                <td>0.84</td>
+                <td><span class="neg">-0.081</span></td>
+                <td><span class="neg">-53.8</span></td>
+                <td><span class="neg">-1.42</span>%</td>
+                <td><span class="neg">-0.23</span></td>
+                <td>-46.0%</td>
+                <td><span class="neg">-0.39</span></td>
+                <td><span class="neg">-0.01</span></td>
+                <td>0.0%</td>
+              </tr>
+              <tr>
+                <td>YM=F</td>
+                <td>383</td>
+                <td>34.5%</td>
+                <td>0.93</td>
+                <td><span class="neg">-0.036</span></td>
+                <td><span class="neg">-6.4</span></td>
+                <td><span class="neg">-0.65</span>%</td>
+                <td><span class="neg">-0.09</span></td>
+                <td>-40.3%</td>
+                <td><span class="neg">-0.55</span></td>
+                <td><span class="pos">+0.72</span></td>
+                <td>0.0%</td>
+              </tr>
+              <tr>
+                <td>RTY=F</td>
+                <td>136</td>
+                <td>41.2%</td>
+                <td>1.15</td>
+                <td><span class="pos">+0.101</span></td>
+                <td><span class="pos">+38.1</span></td>
+                <td><span class="pos">+1.33</span>%</td>
+                <td><span class="pos">+0.26</span></td>
+                <td>-15.7%</td>
+                <td><span class="pos">+0.88</span></td>
+                <td><span class="neg">-0.68</span></td>
+                <td>11.6%</td>
+              </tr>
+              <tr>
+                <td>GC=F</td>
+                <td>393</td>
+                <td>39.4%</td>
+                <td>1.12</td>
+                <td><span class="pos">+0.158</span></td>
+                <td><span class="pos">+17.1</span></td>
+                <td><span class="pos">+1.40</span>%</td>
+                <td><span class="pos">+0.25</span></td>
+                <td>-25.8%</td>
+                <td><span class="pos">+0.50</span></td>
+                <td><span class="neg">-0.22</span></td>
+                <td>1.9%</td>
+              </tr>
+              <tr>
+                <td>SI=F</td>
+                <td>436</td>
+                <td>36.9%</td>
+                <td>1.02</td>
+                <td><span class="pos">+0.042</span></td>
+                <td><span class="pos">+18.2</span></td>
+                <td><span class="pos">+0.27</span>%</td>
+                <td><span class="pos">+0.07</span></td>
+                <td>-41.8%</td>
+                <td><span class="neg">-0.12</span></td>
+                <td><span class="pos">+0.40</span></td>
+                <td>0.2%</td>
+              </tr>
+              <tr>
+                <td>CL=F</td>
+                <td>381</td>
+                <td>34.6%</td>
+                <td>0.94</td>
+                <td><span class="neg">-0.029</span></td>
+                <td><span class="pos">+1.7</span></td>
+                <td><span class="neg">-0.56</span>%</td>
+                <td><span class="neg">-0.08</span></td>
+                <td>-22.3%</td>
+                <td><span class="neg">-0.15</span></td>
+                <td><span class="pos">+0.04</span></td>
+                <td>0.0%</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+      <section class="card">
+        <h2>
+          Defined-Risk Options-Twin Evaluation (Core 7 ETFs — Long Fixed 3R)
+        </h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>ETF</th>
+                <th>B&amp;H Sh</th>
+                <th>Spot Sh</th>
+                <th>Spread Exec (Skip)</th>
+                <th>Spread CAGR</th>
+                <th>Spread Sh</th>
+                <th>Fric/Debit</th>
+                <th>Long Opt Exec (Skip)</th>
+                <th>Long Opt CAGR</th>
+                <th>Long Opt Sh</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>SPY</td>
+                <td><span class="pos">+0.54</span></td>
+                <td><span class="pos">+0.06</span></td>
+                <td>365 (0)</td>
+                <td><span class="neg">-0.37</span>%</td>
+                <td><span class="neg">-0.08</span></td>
+                <td>8.2%</td>
+                <td>322 (43)</td>
+                <td><span class="neg">-0.74</span>%</td>
+                <td><span class="neg">-0.19</span></td>
+              </tr>
+              <tr>
+                <td>QQQ</td>
+                <td><span class="pos">+0.47</span></td>
+                <td><span class="neg">-0.02</span></td>
+                <td>308 (2)</td>
+                <td><span class="neg">-1.11</span>%</td>
+                <td><span class="neg">-0.27</span></td>
+                <td>11.5%</td>
+                <td>261 (49)</td>
+                <td><span class="neg">-0.68</span>%</td>
+                <td><span class="neg">-0.15</span></td>
+              </tr>
+              <tr>
+                <td>DIA</td>
+                <td><span class="pos">+0.44</span></td>
+                <td><span class="pos">+0.20</span></td>
+                <td>316 (0)</td>
+                <td><span class="neg">-0.78</span>%</td>
+                <td><span class="neg">-0.20</span></td>
+                <td>10.6%</td>
+                <td>297 (19)</td>
+                <td><span class="neg">-1.10</span>%</td>
+                <td><span class="neg">-0.29</span></td>
+              </tr>
+              <tr>
+                <td>IWM</td>
+                <td><span class="pos">+0.40</span></td>
+                <td><span class="pos">+0.14</span></td>
+                <td>299 (0)</td>
+                <td><span class="neg">-0.88</span>%</td>
+                <td><span class="neg">-0.15</span></td>
+                <td>11.7%</td>
+                <td>299 (0)</td>
+                <td><span class="pos">+0.24</span>%</td>
+                <td><span class="pos">+0.07</span></td>
+              </tr>
+              <tr>
+                <td>GLD</td>
+                <td><span class="pos">+0.60</span></td>
+                <td><span class="pos">+0.20</span></td>
+                <td>258 (1)</td>
+                <td><span class="neg">-2.15</span>%</td>
+                <td><span class="neg">-0.57</span></td>
+                <td>15.4%</td>
+                <td>257 (2)</td>
+                <td><span class="neg">-0.32</span>%</td>
+                <td><span class="neg">-0.05</span></td>
+              </tr>
+              <tr>
+                <td>SLV</td>
+                <td><span class="pos">+0.33</span></td>
+                <td><span class="pos">+0.19</span></td>
+                <td>235 (3)</td>
+                <td><span class="neg">-6.46</span>%</td>
+                <td><span class="neg">-1.83</span></td>
+                <td>46.9%</td>
+                <td>236 (2)</td>
+                <td><span class="neg">-2.58</span>%</td>
+                <td><span class="neg">-0.53</span></td>
+              </tr>
+              <tr>
+                <td>USO</td>
+                <td><span class="pos">+0.01</span></td>
+                <td><span class="pos">+0.33</span></td>
+                <td>231 (10)</td>
+                <td><span class="neg">-0.03</span>%</td>
+                <td><span class="pos">+0.01</span></td>
+                <td>8.5%</td>
+                <td>194 (47)</td>
+                <td><span class="neg">-0.52</span>%</td>
+                <td><span class="neg">-0.11</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+      <section class="card">
+        <h2>Method Decision Record &amp; Pathway to Proof</h2>
+        <ul>
+          <li>
+            <strong>Method Authority:</strong>
+            Synchronized repository master-rules pack (756 rules), Kwaant
+            Validation Ladder, and standing owner rules (options-only, defined
+            max loss up to 2% NLV, 3-DTE loser exit).
+          </li>
+          <li>
+            <strong>Causal Discipline:</strong>
+            Strictly backward rolling N=10 extreme bar, SMA(20) trend context,
+            first-break close confirmation (wicks ignored), next-bar open fill,
+            conservative intra-bar stop-first tie-breaking, and causal warmup on
+            OOS splits.
+          </li>
+          <li>
+            <strong>Pathway to Proof:</strong>
+            Do not promote as specified. Any future revisit must isolate a
+            non-beta timing edge (positive detrended/intraday alpha), pass DSR
+            at least 95% and OOS Sharpe at least 0.50 at 2x costs, clear
+            measured OPRA option-chain replay, and complete 30+ days of
+            paper-forward validation.
+          </li>
+        </ul>
+      </section>
+    </main>
+  </body>
+</html>
