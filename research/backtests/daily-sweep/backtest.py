@@ -26,7 +26,7 @@ import statistics
 import sys
 from collections import defaultdict
 from collections.abc import Sequence
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
@@ -782,8 +782,8 @@ def deflated_sharpe_ratio(daily_returns: Sequence[float], n_trials: int, sr_var_
     """Bailey & Lopez de Prado (2014) Deflated Sharpe Ratio probability in [0, 1].
 
     Uses observed daily returns (including zero-return flat days) and explicit `n_trials`.
-    When `sr_var_trials` is None, uses a conservative unit cross-trial variance proxy
-    scaled to daily SR (`1.0 / 252.0`) when `n_trials > 1`.
+    When `sr_var_trials` is None, uses the standard sampling variance proxy `1.0 / n`
+    (`sr_std = 1 / sqrt(n)`) for daily Sharpe ratios when `n_trials > 1`.
     """
     n = len(daily_returns)
     if n < 5:
@@ -819,8 +819,9 @@ def compute_metrics(
     session_days: Sequence[str],
     outcomes: Sequence[SetupOutcome] = (),
     n_trials: int = 1,
+    basket_scale: float = 1.0,
 ) -> dict[str, Any]:
-    """Compute comprehensive trade-level and daily-series metrics."""
+    """Compute comprehensive trade-level and chronological daily-series metrics."""
     n = len(trades)
     day_set = set(session_days)
     # Outcomes summary (fill rate & adverse selection).
@@ -856,17 +857,17 @@ def compute_metrics(
     avg_cost = sum(t.cost_bps for t in trades) / n
     exp_r = sum(net_r_list) / n
 
-    # Equity curve & max drawdown in bps and R.
+    # Chronological equity curve & max drawdown in bps (scaled by basket_scale) and R.
+    ordered = sorted(trades, key=lambda t: (t.day, t.entry_ms, t.symbol))
     eq_bps = peak_bps = max_dd_bps = 0.0
     eq_r = peak_r = max_dd_r = 0.0
-    for tb, tr in zip(net_bps_list, net_r_list):
-        eq_bps += tb
+    for t in ordered:
+        eq_bps += t.net_bps * basket_scale
         peak_bps = max(peak_bps, eq_bps)
         max_dd_bps = max(max_dd_bps, peak_bps - eq_bps)
-        eq_r += tr
+        eq_r += t.net_r * basket_scale
         peak_r = max(peak_r, eq_r)
         max_dd_r = max(max_dd_r, peak_r - eq_r)
-
     # Trade-level t-stat and two-sided normal p-value.
     if n >= 2:
         sd_trade = statistics.stdev(net_bps_list)
@@ -875,11 +876,11 @@ def compute_metrics(
     else:
         t_stat, p_value = 0.0, 1.0
 
-    # Daily return series (unlevered 1x underlying notional, 0 on flat days).
+    # Daily return series (scaled by basket_scale; 0 on flat days).
     by_day: dict[str, float] = defaultdict(float)
-    for t in trades:
+    for t in ordered:
         if t.day in day_set:
-            by_day[t.day] += t.net_bps / BPS
+            by_day[t.day] += (t.net_bps / BPS) * basket_scale
     daily_rets = [by_day.get(d, 0.0) for d in session_days]
     if len(daily_rets) >= 2:
         mean_d = sum(daily_rets) / len(daily_rets)
@@ -1064,12 +1065,12 @@ def summarize_options_results(results: Sequence[OptionTradeResult], session_days
         if sd > 0:
             sharpe = (sum(daily) / len(daily)) / sd * math.sqrt(252.0)
 
+    ordered_opt = sorted(results, key=lambda r: (r.day, r.symbol))
     eq = peak = max_dd = 0.0
-    for p in pnls:
-        eq += p / 100.0  # percent of NLV
+    for r in ordered_opt:
+        eq += r.nlv_return_bps / 100.0  # percent of NLV
         peak = max(peak, eq)
         max_dd = max(max_dd, peak - eq)
-
     return {
         "trades": n,
         "win_rate": round(len(wins) / n, 4),
@@ -1094,10 +1095,11 @@ def run_full_study(
     cut_day = datetime.fromtimestamp(cut_ms / 1000.0, UTC).strftime("%Y-%m-%d")
     holdout_start = "2022-01-01"
 
-    # Total trials tested across all variants/sensitivities for DSR multiple-testing adjustment.
+    # Total trials tested across all variants/sensitivities for DSR multiple-testing adjustment:
     # 6 core variants (A_near, A_mid, A_touch, B_reclaim, C_nofilter, D_delay)
-    # + 2 target sensitivities (2R, 3R) + 1 window sensitivity (full session) + 2 pivot lags (k=1, 3) = 11 strategies * 7 ETFs = 77 trials.
-    n_trials_per_symbol = 11
+    # + 7 sensitivities (A_near_2R, A_near_3R, A_near_full_session, A_near_kd1, A_near_kd3,
+    #   B_reclaim_2R, B_reclaim_full_session) = 13 strategies * 7 ETFs = 91 trials.
+    n_trials_per_symbol = 13
     n_trials_total = n_trials_per_symbol * len(symbols)
 
     dataset_info: dict[str, Any] = {}
@@ -1232,19 +1234,19 @@ def run_full_study(
     oos_all = [d for d in all_days if d > cut_day]
     hold_all = [d for d in all_days if d >= holdout_start]
 
+    basket_scale = 1.0 / max(1, len(symbols))
     pooled_summary: dict[str, Any] = {}
     for key, trs in pooled_trades.items():
         ocs = pooled_outcomes[key]
-        # Scale pooled daily return by 1/7 so Sharpe/DD reflect equal-weight 7-ETF basket exposure.
+        # Chronologically sorted equal-weight basket scaled by 1/len(symbols).
         pooled_summary[key] = {
-            "full": compute_metrics(trs, all_days, ocs, n_trials=n_trials_total),
-            "is": compute_metrics([t for t in trs if t.day <= cut_day], is_all, ocs, n_trials=n_trials_total),
-            "oos": compute_metrics([t for t in trs if t.day > cut_day], oos_all, ocs, n_trials=n_trials_total),
-            "holdout_2022_2026": compute_metrics([t for t in trs if t.day >= holdout_start], hold_all, ocs, n_trials=n_trials_total),
-            "long": compute_metrics([t for t in trs if t.side == 1], all_days, [], n_trials=1),
-            "short": compute_metrics([t for t in trs if t.side == -1], all_days, [], n_trials=1),
+            "full": compute_metrics(trs, all_days, ocs, n_trials=n_trials_total, basket_scale=basket_scale),
+            "is": compute_metrics([t for t in trs if t.day <= cut_day], is_all, ocs, n_trials=n_trials_total, basket_scale=basket_scale),
+            "oos": compute_metrics([t for t in trs if t.day > cut_day], oos_all, ocs, n_trials=n_trials_total, basket_scale=basket_scale),
+            "holdout_2022_2026": compute_metrics([t for t in trs if t.day >= holdout_start], hold_all, ocs, n_trials=n_trials_total, basket_scale=basket_scale),
+            "long": compute_metrics([t for t in trs if t.side == 1], all_days, [], n_trials=1, basket_scale=basket_scale),
+            "short": compute_metrics([t for t in trs if t.side == -1], all_days, [], n_trials=1, basket_scale=basket_scale),
         }
-
     # Anchored yearly walk-forward breakdown (2005..2026) for A_near, A_mid, B_reclaim, C_nofilter.
     wf_table: dict[str, list[dict[str, Any]]] = {}
     for v in ("A_near", "A_mid", "A_touch", "B_reclaim", "C_nofilter"):

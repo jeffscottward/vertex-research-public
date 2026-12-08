@@ -316,6 +316,34 @@ class DailySweepCausalityTests(unittest.TestCase):
         self.assertEqual(tr_b.exit_minute, 765)
         self.assertAlmostEqual(tr_b.exit_price, 101.70)
 
+    def test_pooled_drawdown_is_chronological_and_basket_scaled(self) -> None:
+        def _tr(sym: str, day: str, net_bps: float) -> bt.TradeRecord:
+            return bt.TradeRecord(
+                symbol=sym, variant="A_near", day=day, side=1,
+                entry_bar_idx=1, exit_bar_idx=2, entry_minute=575, exit_minute=580,
+                entry_ms=float(bt.ms_at(day, 575)), exit_ms=float(bt.ms_at(day, 580)),
+                entry_price=100.0, exit_price=100.0 * (1.0 + net_bps / bt.BPS),
+                stop_price=99.0, target_price=102.0, exit_reason="eod",
+                gross_bps=net_bps, cost_bps=0.0, net_bps=net_bps, risk_bps=100.0,
+                gross_r=net_bps / 100.0, net_r=net_bps / 100.0, swept_level=99.5, sweep_extreme=99.0,
+            )
+
+        # Symbol-concatenated (unsorted) order: SPY loses -100 on day 1 & -100 on day 2,
+        # while QQQ wins +100 on day 1 & +100 on day 2.
+        # Chronologically they cancel each day (0 -> -100 -> 0 -> -100 -> 0 => max DD = 100 unscaled, 50 at 0.5 basket_scale),
+        # whereas unsorted concatenation would falsely report max DD = 200!
+        unsorted_trades = [
+            _tr("SPY", "2024-01-02", -100.0),
+            _tr("SPY", "2024-01-03", -100.0),
+            _tr("QQQ", "2024-01-02", +100.0),
+            _tr("QQQ", "2024-01-03", +100.0),
+        ]
+        days = ["2024-01-02", "2024-01-03"]
+        m_unscaled = bt.compute_metrics(unsorted_trades, days, n_trials=1, basket_scale=1.0)
+        m_scaled = bt.compute_metrics(unsorted_trades, days, n_trials=1, basket_scale=0.5)
+        self.assertAlmostEqual(m_unscaled["max_dd_bps"], 100.0, places=4)
+        self.assertAlmostEqual(m_scaled["max_dd_bps"], 50.0, places=4)
+
 
 if __name__ == "__main__":
     unittest.main()
