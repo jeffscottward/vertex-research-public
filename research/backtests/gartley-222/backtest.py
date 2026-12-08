@@ -1223,6 +1223,7 @@ def evaluate_options_twin(
     dte_trading_days: int = 25,  # ~35 calendar DTE
     spread_mult: float = 1.0,
     equity_nlv: float = 100_000.0,
+    start_day: str | None = None,
 ) -> tuple[list[OptionTradeResult], dict[str, Any]]:
     """Translate underlying trades to defined-risk options under standing owner rules.
 
@@ -1308,9 +1309,13 @@ def evaluate_options_twin(
             continue
 
         # Walk day by day from entry until exit (enforcing 3-trading-day loser close rule).
+        # Clamp expiry strictly before any unadjusted split discontinuity after entry.
         expiry_i = min(len(daily_bars) - 1, e_i + dte_trading_days)
+        for j in range(e_i + 1, expiry_i + 1):
+            if daily_bars[j].discontinuous_prev:
+                expiry_i = j - 1
+                break
         loser_cut_i = max(e_i, expiry_i - LOSER_CLOSE_DTE_TRADING_DAYS)
-
         def _val_at(day_idx: int, spot: float) -> float:
             rem = max(0, expiry_i - day_idx)
             t_rem = rem / TRADING_DAYS_PER_YEAR
@@ -1401,7 +1406,7 @@ def evaluate_options_twin(
             "expectancy_r": 0.0,
             "expectancy_nlv_bps": 0.0,
             "avg_friction_pct_of_debit": 0.0,
-            "sharpe_trade_ann": 0.0,
+            "sharpe_ann": 0.0,
             "total_pnl_pct": 0.0,
             "max_drawdown_pct": 0.0,
         }
@@ -1411,12 +1416,14 @@ def evaluate_options_twin(
     gw = sum(r.pnl_dollars for r in exec_res if r.pnl_dollars > 0)
     gl = abs(sum(r.pnl_dollars for r in exec_res if r.pnl_dollars < 0))
     pf = gw / gl if gl > 0 else (99.0 if gw > 0 else 0.0)
-    # Daily return series attributed to exit day (or spread across holding period) for Sharpe/DD.
-    day_ret: dict[str, float] = {b.day: 0.0 for b in daily_bars}
+    # Daily return series attributed to exit day over the requested evaluation window.
+    eval_days = [b.day for b in daily_bars if start_day is None or b.day >= start_day]
+    day_ret: dict[str, float] = {d: 0.0 for d in eval_days}
     for r in exec_res:
-        day_ret[r.exit_day] = day_ret.get(r.exit_day, 0.0) + (r.pnl_dollars / equity_nlv)
-    rets = [day_ret[b.day] for b in daily_bars]
-    mu = sum(rets) / len(rets)
+        if r.exit_day in day_ret:
+            day_ret[r.exit_day] += r.pnl_dollars / equity_nlv
+    rets = [day_ret[d] for d in eval_days]
+    mu = sum(rets) / max(1, len(rets))
     var = sum((x - mu) ** 2 for x in rets) / max(1, len(rets) - 1)
     sr = (mu / math.sqrt(var)) * math.sqrt(TRADING_DAYS_PER_YEAR) if var > 0 else 0.0
     eq, pk, mdd = 1.0, 1.0, 0.0
@@ -1629,7 +1636,7 @@ def run_full_study(
         m_full = summarize_daily_returns(pdret, trs_all)
         m_oos = summarize_daily_returns(pdret, trs_all, start_day=OOS_START_DAY)
         sensitivity[sname] = {"full": m_full, "oos": m_oos}
-        if m_oos["trades"] > 0:
+        if m_oos["trades"] > 0 and not sname.endswith("_base"):
             all_oos_sharpes_by_tf[scfg.timeframe].append(m_oos["per_obs_sharpe"])
 
     # Compute Bailey & Lopez de Prado (2014) Deflated Sharpe Ratio strictly within each timeframe family.
@@ -1717,6 +1724,7 @@ def run_full_study(
                 exit_policy=pol,
                 dte_trading_days=dte_td,
                 spread_mult=sp_mult,
+                start_day=OOS_START_DAY,
             )
             per_sym_opt[sym] = {"full": sum_full, "oos": sum_oos}
             # Pool OOS daily returns across symbols

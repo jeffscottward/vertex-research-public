@@ -357,3 +357,51 @@ def test_options_twin_enforces_2pct_nlv_cap_and_3dte_loser_exit() -> None:
     assert opt_small[0].skipped_max_loss_cap is True
     assert opt_small[0].contracts == 0
     assert summary_small["skipped_2pct_cap"] == 1
+    assert summary_small["sharpe_ann"] == 0.0
+
+
+def test_options_twin_oos_start_day_avoids_is_zero_dilution_and_clamps_splits() -> None:
+    """OOS start_day must slice return days cleanly and clamp expiry before split discontinuities."""
+    closes = [100.0] * 40 + [100.0, 105.0, 108.0, 110.0, 112.0, 56.0, 56.0, 56.0, 56.0, 56.0]
+    bars = _make_bars_from_closes(closes, spread=0.2, discontinuous_at={45})
+    iv_map = {b.day: 0.25 for b in bars}
+    rate_map = {b.day: 0.04 for b in bars}
+    tr = BT.TradeRecord(
+        symbol="SPY",
+        timeframe="1D",
+        variant="A_gartley_cont",
+        side=1,
+        confirm_idx=39,
+        entry_idx=40,
+        exit_idx=42,
+        confirm_day=bars[39].day,
+        entry_day=bars[40].day,
+        exit_day=bars[42].day,
+        bars_held=3,
+        entry_price=100.0,
+        exit_price=108.0,
+        stop_price=95.0,
+        target_price=108.0,
+        exit_reason="tp",
+        gross_bps=800.0,
+        cost_bps=1.2,
+        net_bps=798.8,
+        risk_bps=500.0,
+        gross_r=1.6,
+        net_r=1.5976,
+        retrace_ratio=0.618,
+        symmetry_ratio=1.0,
+    )
+    # With hold_winner_to_expiry, expiry must clamp to bar 44 (prior to split at bar 45).
+    opt_full, sum_full = evaluate_options_twin(
+        "SPY", bars, [tr], iv_map, rate_map, exit_policy="hold_winner_to_expiry", dte_trading_days=25
+    )
+    assert len(opt_full) == 1
+    assert opt_full[0].exit_day == bars[44].day
+    assert opt_full[0].pnl_dollars > 0.0
+
+    # Slicing start_day to bar 40 removes the 40 pre-OOS zero days, increasing |sharpe_ann|.
+    _, sum_oos = evaluate_options_twin(
+        "SPY", bars, [tr], iv_map, rate_map, exit_policy="hold_winner_to_expiry", dte_trading_days=25, start_day=bars[40].day
+    )
+    assert sum_oos["sharpe_ann"] > sum_full["sharpe_ann"]
