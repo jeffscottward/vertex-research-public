@@ -1217,8 +1217,8 @@ describe("options analytics engine", () => {
   });
 
   it("totals GEX over every strike within 50-150% of spot, not only the ones shown", () => {
-    // 200 strikes 1..200 around spot 100: 101 are in range, 78 are displayed (55 nearest
-    // plus the 25 largest OI, two of them in both sets).
+    // 200 strikes 1..200 around spot 100: 101 are in range, 78 from displayStrikes
+    // (55 nearest plus 25 largest OI, two in both sets) plus 1 pinned extreme wall = 79.
     const wide = Array.from({ length: 200 }, (_, index) => ({
       callOpenInterest: 1000 + index,
       putOpenInterest: 900,
@@ -1231,10 +1231,13 @@ describe("options analytics engine", () => {
     const { section, strikes } = exposure(wide, front, 100, TODAY);
     expect(strikes).toHaveLength(101);
     expect(strikes[0]?.strike).toBe(50);
-    expect(section.strikes).toHaveLength(78);
+    expect(section.strikes).toHaveLength(79);
     const sum = (rows: readonly { gex: number | null }[]): number =>
       rows.reduce((total, row) => total + (row.gex ?? 0), 0);
     expect(section.totalGex).toBeCloseTo(sum(strikes), 6);
+    expect(
+      (section.totalCallGex ?? 0) + (section.totalPutGex ?? 0)
+    ).toBeCloseTo(section.totalGex ?? 0, 6);
     expect(Math.abs(sum(strikes) - sum(section.strikes))).toBeGreaterThan(0);
     // Displayed rows keep the GEX of the same strike in the full set.
     const byStrike = new Map(strikes.map((row) => [row.strike, row.gex]));
@@ -1243,6 +1246,98 @@ describe("options analytics engine", () => {
     ).toBe(true);
     // No strike in range: every strike counts.
     return expect(inRangeStrikes(wide, 1000)).toHaveLength(200);
+  });
+
+  it("splits callGex, putGex, and shareOfGrossGammaPct with all-or-nothing nullity and zero normalization", () => {
+    const oi = [
+      { callOpenInterest: 1000, putOpenInterest: 1000, strike: 100 },
+      { callOpenInterest: 500, putOpenInterest: 0, strike: 105 },
+      { callOpenInterest: 0, putOpenInterest: 500, strike: 95 },
+    ];
+    const chain: ChainRow[] = [
+      {
+        delta: 0.5,
+        expiry: "2026-10-23",
+        iv: 0.25,
+        right: "call",
+        strike: 100,
+      },
+      {
+        delta: -0.5,
+        expiry: "2026-10-23",
+        iv: 0.25,
+        right: "put",
+        strike: 100,
+      },
+      {
+        delta: 0.3,
+        expiry: "2026-10-23",
+        iv: 0.25,
+        right: "call",
+        strike: 105,
+      },
+      {
+        delta: -0.3,
+        expiry: "2026-10-23",
+        iv: 0.25,
+        right: "put",
+        strike: 105,
+      },
+      { delta: 0.7, expiry: "2026-10-23", iv: 0.25, right: "call", strike: 95 },
+      { delta: -0.7, expiry: "2026-10-23", iv: 0.25, right: "put", strike: 95 },
+    ];
+    const res = exposure(oi, chain, 100, TODAY);
+    const atm = res.section.strikes.find((row) => row.strike === 100);
+    const callOnly = res.section.strikes.find((row) => row.strike === 105);
+    const putOnly = res.section.strikes.find((row) => row.strike === 95);
+    // Opposing equal call and put OI cancel to gex === 0 yet keep a large gross gamma share.
+    expect(atm?.gex).toBe(0);
+    expect(atm?.callGex).toBeGreaterThan(0);
+    expect(atm?.putGex).toBeLessThan(0);
+    expect(atm?.shareOfGrossGammaPct).toBeGreaterThan(50);
+    // Zero put OI normalizes -0 to +0.
+    expect(Object.is(callOnly?.putGex, 0)).toBe(true);
+    expect(callOnly?.callGex).toBeGreaterThan(0);
+    expect(Object.is(putOnly?.callGex, 0)).toBe(true);
+    expect(putOnly?.putGex).toBeLessThan(0);
+    // Totals equal sum of calls and puts.
+    expect(res.section.totalCallGex).toBeGreaterThan(0);
+    expect(res.section.totalPutGex).toBeLessThan(0);
+    expect(
+      (res.section.totalCallGex ?? 0) + (res.section.totalPutGex ?? 0)
+    ).toBeCloseTo(res.section.totalGex ?? 0, 6);
+
+    // Zero open interest across all strikes produces 0% gross share without NaN.
+    const zeroOi = [{ callOpenInterest: 0, putOpenInterest: 0, strike: 100 }];
+    const zeroRes = exposure(zeroOi, chain, 100, TODAY);
+    expect(zeroRes.section.strikes[0]?.shareOfGrossGammaPct).toBe(0);
+    expect(Object.is(zeroRes.section.totalPutGex, 0)).toBe(true);
+
+    // When front expiry has no usable IV, all gamma fields are null together.
+    const noIvChain: ChainRow[] = [
+      {
+        delta: 0.5,
+        expiry: "2026-10-23",
+        iv: null,
+        right: "call",
+        strike: 100,
+      },
+    ];
+    const noIvRes = exposure(
+      [{ callOpenInterest: 100, putOpenInterest: 100, strike: 100 }],
+      noIvChain,
+      100,
+      TODAY
+    );
+    expect(noIvRes.section.strikes[0]).toMatchObject({
+      callGex: null,
+      gex: null,
+      putGex: null,
+      shareOfGrossGammaPct: null,
+    });
+    expect(noIvRes.section.totalCallGex).toBeNull();
+    expect(noIvRes.section.totalPutGex).toBeNull();
+    expect(noIvRes.section.totalGex).toBeNull();
   });
 
   it("reads the first front-expiry IV of a duplicated strike, like a linear find", () => {

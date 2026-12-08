@@ -55,6 +55,13 @@ const etSeconds = new Intl.DateTimeFormat("en-US", {
   timeZone: FLOW_TIME_ZONE,
 });
 
+const nyIsoDateFormatter = new Intl.DateTimeFormat("en-CA", {
+  day: "2-digit",
+  month: "2-digit",
+  timeZone: FLOW_TIME_ZONE,
+  year: "numeric",
+});
+
 /** $1.2M, $950K, $0; null → the `missing` reason. */
 export const formatMoney = (
   value: number | null,
@@ -168,6 +175,12 @@ export const formatNyDateTime = (iso: string): string => {
 export const formatEtSeconds = (iso: string): string => {
   const date = valid(iso);
   return date === null ? UNREADABLE_TIME : `${etSeconds.format(date)} ET`;
+};
+
+/** "2026-11-06" in New York time; an unreadable timestamp → null. */
+export const nyIsoDate = (iso: string): string | null => {
+  const date = valid(iso);
+  return date === null ? null : nyIsoDateFormatter.format(date);
 };
 
 /**

@@ -186209,8 +186209,8 @@
                           }
                         },
                         "required": [
-                          "expiry",
-                          "dte"
+                          "dte",
+                          "expiry"
                         ],
                         "type": "object"
                       },
@@ -186301,10 +186301,10 @@
                                 }
                               },
                               "required": [
-                                "kingStrike",
                                 "callWall",
-                                "putWall",
-                                "flip"
+                                "flip",
+                                "kingStrike",
+                                "putWall"
                               ],
                               "type": "object"
                             },
@@ -186352,8 +186352,8 @@
                                 },
                                 "required": [
                                   "strike",
-                                  "values",
-                                  "total"
+                                  "total",
+                                  "values"
                                 ],
                                 "type": "object"
                               },
@@ -186369,12 +186369,12 @@
                             }
                           },
                           "required": [
-                            "status",
-                            "message",
-                            "rows",
                             "expiryTotals",
                             "grandTotal",
-                            "marks"
+                            "marks",
+                            "message",
+                            "rows",
+                            "status"
                           ],
                           "type": "object"
                         },
@@ -186449,10 +186449,10 @@
                                 }
                               },
                               "required": [
-                                "kingStrike",
                                 "callWall",
-                                "putWall",
-                                "flip"
+                                "flip",
+                                "kingStrike",
+                                "putWall"
                               ],
                               "type": "object"
                             },
@@ -186500,8 +186500,8 @@
                                 },
                                 "required": [
                                   "strike",
-                                  "values",
-                                  "total"
+                                  "total",
+                                  "values"
                                 ],
                                 "type": "object"
                               },
@@ -186517,12 +186517,12 @@
                             }
                           },
                           "required": [
-                            "status",
-                            "message",
-                            "rows",
                             "expiryTotals",
                             "grandTotal",
-                            "marks"
+                            "marks",
+                            "message",
+                            "rows",
+                            "status"
                           ],
                           "type": "object"
                         },
@@ -186597,10 +186597,10 @@
                                 }
                               },
                               "required": [
-                                "kingStrike",
                                 "callWall",
-                                "putWall",
-                                "flip"
+                                "flip",
+                                "kingStrike",
+                                "putWall"
                               ],
                               "type": "object"
                             },
@@ -186648,8 +186648,8 @@
                                 },
                                 "required": [
                                   "strike",
-                                  "values",
-                                  "total"
+                                  "total",
+                                  "values"
                                 ],
                                 "type": "object"
                               },
@@ -186665,12 +186665,12 @@
                             }
                           },
                           "required": [
-                            "status",
-                            "message",
-                            "rows",
                             "expiryTotals",
                             "grandTotal",
-                            "marks"
+                            "marks",
+                            "message",
+                            "rows",
+                            "status"
                           ],
                           "type": "object"
                         },
@@ -186745,10 +186745,10 @@
                                 }
                               },
                               "required": [
-                                "kingStrike",
                                 "callWall",
-                                "putWall",
-                                "flip"
+                                "flip",
+                                "kingStrike",
+                                "putWall"
                               ],
                               "type": "object"
                             },
@@ -186796,8 +186796,8 @@
                                 },
                                 "required": [
                                   "strike",
-                                  "values",
-                                  "total"
+                                  "total",
+                                  "values"
                                 ],
                                 "type": "object"
                               },
@@ -186813,12 +186813,12 @@
                             }
                           },
                           "required": [
-                            "status",
-                            "message",
-                            "rows",
                             "expiryTotals",
                             "grandTotal",
-                            "marks"
+                            "marks",
+                            "message",
+                            "rows",
+                            "status"
                           ],
                           "type": "object"
                         },
@@ -186893,10 +186893,10 @@
                                 }
                               },
                               "required": [
-                                "kingStrike",
                                 "callWall",
-                                "putWall",
-                                "flip"
+                                "flip",
+                                "kingStrike",
+                                "putWall"
                               ],
                               "type": "object"
                             },
@@ -186944,8 +186944,8 @@
                                 },
                                 "required": [
                                   "strike",
-                                  "values",
-                                  "total"
+                                  "total",
+                                  "values"
                                 ],
                                 "type": "object"
                               },
@@ -186961,21 +186961,21 @@
                             }
                           },
                           "required": [
-                            "status",
-                            "message",
-                            "rows",
                             "expiryTotals",
                             "grandTotal",
-                            "marks"
+                            "marks",
+                            "message",
+                            "rows",
+                            "status"
                           ],
                           "type": "object"
                         }
                       },
                       "required": [
-                        "gex",
-                        "vex",
                         "charm",
                         "dex",
+                        "gex",
+                        "vex",
                         "volumeGex"
                       ],
                       "type": "object"
@@ -187030,17 +187030,17 @@
                     }
                   },
                   "required": [
-                    "symbol",
-                    "source",
-                    "receivedAt",
-                    "spot",
-                    "rateLimited",
-                    "retryAfterSeconds",
-                    "status",
-                    "message",
                     "expiries",
+                    "message",
                     "metrics",
-                    "notes"
+                    "notes",
+                    "rateLimited",
+                    "receivedAt",
+                    "retryAfterSeconds",
+                    "source",
+                    "spot",
+                    "status",
+                    "symbol"
                   ],
                   "type": "object"
                 }
@@ -187303,17 +187303,6 @@
             "allowEmptyValue": true,
             "allowReserved": true,
             "in": "query",
-            "name": "symbol",
-            "required": true,
-            "schema": {
-              "pattern": "^[A-Z][A-Z0-9]{0,9}(?:[.-][A-Z0-9]{1,4})?$",
-              "type": "string"
-            }
-          },
-          {
-            "allowEmptyValue": true,
-            "allowReserved": true,
-            "in": "query",
             "name": "flowHours",
             "required": false,
             "schema": {
@@ -187321,6 +187310,17 @@
               "maximum": 9007199254740991,
               "minimum": -9007199254740991,
               "type": "integer"
+            }
+          },
+          {
+            "allowEmptyValue": true,
+            "allowReserved": true,
+            "in": "query",
+            "name": "symbol",
+            "required": true,
+            "schema": {
+              "pattern": "^[A-Z][A-Z0-9]{0,9}(?:[.-][A-Z0-9]{1,4})?$",
+              "type": "string"
             }
           }
         ],
@@ -187374,10 +187374,10 @@
                             }
                           },
                           "required": [
+                            "monthlyOpexDays",
                             "nextExpiry",
                             "nextExpiryDte",
-                            "nextMonthlyOpex",
-                            "monthlyOpexDays"
+                            "nextMonthlyOpex"
                           ],
                           "type": "object"
                         },
@@ -187423,11 +187423,11 @@
                               }
                             },
                             "required": [
+                              "detail",
                               "key",
                               "label",
-                              "value",
                               "tone",
-                              "detail"
+                              "value"
                             ],
                             "type": "object"
                           },
@@ -187484,12 +187484,12 @@
                             }
                           },
                           "required": [
+                            "bearishPremium",
                             "bias",
                             "bullishPremium",
-                            "bearishPremium",
                             "newestTradeAt",
-                            "zeroDteShare",
-                            "weekShare"
+                            "weekShare",
+                            "zeroDteShare"
                           ],
                           "type": "object"
                         },
@@ -187528,9 +187528,9 @@
                             }
                           },
                           "required": [
+                            "netCharm",
                             "netDex",
-                            "netVanna",
-                            "netCharm"
+                            "netVanna"
                           ],
                           "type": "object"
                         },
@@ -187568,9 +187568,9 @@
                             }
                           },
                           "required": [
-                            "regime",
+                            "backIv",
                             "frontIv",
-                            "backIv"
+                            "regime"
                           ],
                           "type": "object"
                         },
@@ -187659,13 +187659,13 @@
                             }
                           },
                           "required": [
-                            "flip",
                             "callWall",
-                            "putWall",
-                            "kingNode",
-                            "dailyMove",
-                            "flipMoves",
                             "callWallMoves",
+                            "dailyMove",
+                            "flip",
+                            "flipMoves",
+                            "kingNode",
+                            "putWall",
                             "putWallMoves"
                           ],
                           "type": "object"
@@ -187683,8 +187683,8 @@
                               }
                             },
                             "required": [
-                              "spot",
-                              "gex"
+                              "gex",
+                              "spot"
                             ],
                             "type": "object"
                           },
@@ -187713,16 +187713,16 @@
                         }
                       },
                       "required": [
-                        "regime",
                         "dealerSignAssumption",
-                        "levels",
-                        "greeks",
-                        "flow",
                         "expiry",
-                        "iv",
-                        "session",
                         "factors",
-                        "profile"
+                        "flow",
+                        "greeks",
+                        "iv",
+                        "levels",
+                        "profile",
+                        "regime",
+                        "session"
                       ],
                       "type": "object"
                     },
@@ -187773,6 +187773,16 @@
                           "items": {
                             "additionalProperties": false,
                             "properties": {
+                              "callGex": {
+                                "anyOf": [
+                                  {
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
                               "callOpenInterest": {
                                 "maximum": 9007199254740991,
                                 "minimum": 0,
@@ -187788,26 +187798,69 @@
                                   }
                                 ]
                               },
+                              "putGex": {
+                                "anyOf": [
+                                  {
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
                               "putOpenInterest": {
                                 "maximum": 9007199254740991,
                                 "minimum": 0,
                                 "type": "integer"
+                              },
+                              "shareOfGrossGammaPct": {
+                                "anyOf": [
+                                  {
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
                               },
                               "strike": {
                                 "type": "number"
                               }
                             },
                             "required": [
-                              "strike",
+                              "callGex",
                               "callOpenInterest",
+                              "gex",
+                              "putGex",
                               "putOpenInterest",
-                              "gex"
+                              "shareOfGrossGammaPct",
+                              "strike"
                             ],
                             "type": "object"
                           },
                           "type": "array"
                         },
+                        "totalCallGex": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "totalGex": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "totalPutGex": {
                           "anyOf": [
                             {
                               "type": "number"
@@ -187819,12 +187872,14 @@
                         }
                       },
                       "required": [
-                        "status",
                         "message",
-                        "strikes",
+                        "status",
+                        "gexExpiry",
                         "maxPain",
+                        "strikes",
+                        "totalCallGex",
                         "totalGex",
-                        "gexExpiry"
+                        "totalPutGex"
                       ],
                       "type": "object"
                     },
@@ -187854,10 +187909,10 @@
                               }
                             },
                             "required": [
-                              "start",
                               "callPremium",
-                              "putPremium",
                               "netPremium",
+                              "putPremium",
+                              "start",
                               "trades"
                             ],
                             "type": "object"
@@ -187958,15 +188013,15 @@
                               }
                             },
                             "required": [
-                              "time",
                               "contract",
-                              "right",
-                              "strike",
                               "expiry",
-                              "premium",
-                              "size",
-                              "sentiment",
                               "flowType",
+                              "premium",
+                              "right",
+                              "sentiment",
+                              "size",
+                              "strike",
+                              "time",
                               "unusual"
                             ],
                             "type": "object"
@@ -188003,13 +188058,13 @@
                         }
                       },
                       "required": [
-                        "status",
                         "message",
-                        "hours",
+                        "status",
+                        "buckets",
                         "callPremium",
-                        "putPremium",
                         "events",
-                        "buckets"
+                        "hours",
+                        "putPremium"
                       ],
                       "type": "object"
                     },
@@ -188098,12 +188153,12 @@
                             }
                           },
                           "required": [
-                            "source",
-                            "trades",
+                            "complete",
+                            "newestTradeAt",
                             "offLadderTrades",
                             "oldestTradeAt",
-                            "newestTradeAt",
-                            "complete"
+                            "source",
+                            "trades"
                           ],
                           "type": "object"
                         },
@@ -188153,14 +188208,14 @@
                               }
                             },
                             "required": [
-                              "strike",
-                              "callOpenInterest",
-                              "putOpenInterest",
-                              "holderPayout",
-                              "callVolume",
-                              "putVolume",
-                              "bullishPremium",
                               "bearishPremium",
+                              "bullishPremium",
+                              "callOpenInterest",
+                              "callVolume",
+                              "holderPayout",
+                              "putOpenInterest",
+                              "putVolume",
+                              "strike",
                               "trades"
                             ],
                             "type": "object"
@@ -188169,8 +188224,8 @@
                         }
                       },
                       "required": [
-                        "strikes",
-                        "flow"
+                        "flow",
+                        "strikes"
                       ],
                       "type": "object"
                     },
@@ -188214,10 +188269,10 @@
                               }
                             },
                             "required": [
-                              "expiry",
-                              "target",
                               "delta",
-                              "iv"
+                              "expiry",
+                              "iv",
+                              "target"
                             ],
                             "type": "object"
                           },
@@ -188268,8 +188323,8 @@
                                   }
                                 },
                                 "required": [
-                                  "expiry",
                                   "dte",
+                                  "expiry",
                                   "ivs"
                                 ],
                                 "type": "object"
@@ -188301,9 +188356,9 @@
                               }
                             },
                             "required": [
-                              "expiry",
+                              "atmIv",
                               "dte",
-                              "atmIv"
+                              "expiry"
                             ],
                             "type": "object"
                           },
@@ -188311,28 +188366,28 @@
                         }
                       },
                       "required": [
-                        "status",
                         "message",
-                        "termStructure",
+                        "status",
                         "skew",
-                        "surface"
+                        "surface",
+                        "termStructure"
                       ],
                       "type": "object"
                     }
                   },
                   "required": [
-                    "symbol",
-                    "source",
-                    "receivedAt",
-                    "spot",
-                    "rateLimited",
-                    "retryAfterSeconds",
-                    "notes",
-                    "volatility",
+                    "context",
                     "exposure",
                     "flow",
-                    "context",
-                    "strikeProfiles"
+                    "notes",
+                    "rateLimited",
+                    "receivedAt",
+                    "retryAfterSeconds",
+                    "source",
+                    "spot",
+                    "strikeProfiles",
+                    "symbol",
+                    "volatility"
                   ],
                   "type": "object"
                 }

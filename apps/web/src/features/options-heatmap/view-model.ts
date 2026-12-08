@@ -305,3 +305,207 @@ export const nextTabIndex = (
   if (key === "End") return count - 1;
   return null;
 };
+
+export const GREEK_HEATMAP_EXPIRY_SCOPES = [
+  "all",
+  "0dte",
+  "7d",
+  "35d",
+] as const;
+export type GreekHeatmapExpiryScope =
+  (typeof GREEK_HEATMAP_EXPIRY_SCOPES)[number];
+
+export const GREEK_HEATMAP_EXPIRY_SCOPE_LABELS: Readonly<
+  Record<GreekHeatmapExpiryScope, string>
+> = {
+  "0dte": "0DTE",
+  "7d": "≤7D",
+  "35d": "≤35D",
+  all: "All",
+};
+
+export type FilteredGreekHeatmap = Readonly<{
+  data: GreekHeatmapOutput;
+  isEmptyScope: boolean;
+  scopeNote: string | null;
+}>;
+
+const matchesExpiryScope = (
+  dte: number,
+  scope: Exclude<GreekHeatmapExpiryScope, "all">
+): boolean => {
+  if (scope === "0dte") return dte === 0;
+  if (scope === "7d") return dte <= 7;
+  return dte <= 35;
+};
+
+const betterScopeTie = (
+  candidate: number,
+  incumbent: number,
+  spot: number | null,
+  preferHigher: boolean
+): boolean => {
+  if (spot !== null) {
+    const candDist = Math.abs(candidate - spot);
+    const incDist = Math.abs(incumbent - spot);
+    if (Math.abs(candDist - incDist) > LEVEL_EPS) return candDist < incDist;
+  }
+  return preferHigher ? candidate > incumbent : candidate < incumbent;
+};
+
+const recomputeScopedMarks = (
+  rows: readonly { strike: number; total: number | null }[],
+  spot: number | null
+): GreekHeatmapMetricData["marks"] => {
+  let king: { strike: number; abs: number } | null = null;
+  let callWall: { strike: number; val: number } | null = null;
+  let putWall: { strike: number; val: number } | null = null;
+  for (const row of rows) {
+    if (row.total === null || row.total === 0) continue;
+    const abs = Math.abs(row.total);
+    if (
+      king === null ||
+      abs > king.abs + LEVEL_EPS ||
+      (Math.abs(abs - king.abs) <= LEVEL_EPS &&
+        betterScopeTie(row.strike, king.strike, spot, true))
+    ) {
+      king = { abs, strike: row.strike };
+    }
+    if (
+      row.total > 0 &&
+      (callWall === null ||
+        row.total > callWall.val + LEVEL_EPS ||
+        (Math.abs(row.total - callWall.val) <= LEVEL_EPS &&
+          betterScopeTie(row.strike, callWall.strike, spot, true)))
+    ) {
+      callWall = { strike: row.strike, val: row.total };
+    }
+    if (
+      row.total < 0 &&
+      (putWall === null ||
+        row.total < putWall.val - LEVEL_EPS ||
+        (Math.abs(row.total - putWall.val) <= LEVEL_EPS &&
+          betterScopeTie(row.strike, putWall.strike, spot, false)))
+    ) {
+      putWall = { strike: row.strike, val: row.total };
+    }
+  }
+  return {
+    callWall: callWall?.strike ?? null,
+    flip: null,
+    kingStrike: king?.strike ?? null,
+    putWall: putWall?.strike ?? null,
+  };
+};
+
+const emptyScopedMetric = (message: string): GreekHeatmapMetricData => ({
+  expiryTotals: [],
+  grandTotal: null,
+  marks: { callWall: null, flip: null, kingStrike: null, putWall: null },
+  message,
+  rows: [],
+  status: "empty",
+});
+
+const sumDefined = (
+  values: readonly (number | null | undefined)[]
+): number | null => {
+  let sum = 0;
+  let hasValue = false;
+  for (const v of values) {
+    if (typeof v === "number") {
+      sum += v;
+      hasValue = true;
+    }
+  }
+  return hasValue ? sum : null;
+};
+
+const scopeMetric = (
+  metric: GreekHeatmapMetricData,
+  keepIndexes: readonly number[],
+  spot: number | null
+): GreekHeatmapMetricData => {
+  if (metric.status !== "ok") {
+    return {
+      ...metric,
+      expiryTotals: keepIndexes.map((idx) => metric.expiryTotals[idx] ?? null),
+      marks: { ...metric.marks, flip: null },
+    };
+  }
+  const rows = metric.rows.map((row) => {
+    const values = keepIndexes.map((idx) => row.values[idx] ?? null);
+    return {
+      strike: row.strike,
+      total: sumDefined(values),
+      values,
+    };
+  });
+  const expiryTotals = keepIndexes.map((_, colIdx) =>
+    sumDefined(rows.map((row) => row.values[colIdx]))
+  );
+  const grandTotal = sumDefined(rows.map((row) => row.total));
+  return {
+    ...metric,
+    expiryTotals,
+    grandTotal,
+    marks: recomputeScopedMarks(rows, spot),
+    rows,
+  };
+};
+
+/**
+ * Filters all five Greek heatmap metrics to a cumulative expiration window.
+ * `all` returns the server payload verbatim; narrowed scopes clear `marks.flip` across
+ * every metric so the reference-flip fallback never shows an all-expiry flip.
+ */
+export const filterGreekHeatmapByScope = (
+  data: GreekHeatmapOutput,
+  scope: GreekHeatmapExpiryScope
+): FilteredGreekHeatmap => {
+  if (scope === "all") {
+    return { data, isEmptyScope: false, scopeNote: null };
+  }
+  const keepIndexes: number[] = [];
+  const expiries = data.expiries.filter((exp, index) => {
+    const keep = matchesExpiryScope(exp.dte, scope);
+    if (keep) keepIndexes.push(index);
+    return keep;
+  });
+  if (keepIndexes.length === 0) {
+    const emptyMessage = "No returned expiries fall inside this window.";
+    const emptyMetric = emptyScopedMetric(emptyMessage);
+    return {
+      data: {
+        ...data,
+        expiries: [],
+        metrics: {
+          charm: emptyMetric,
+          dex: emptyMetric,
+          gex: emptyMetric,
+          vex: emptyMetric,
+          volumeGex: emptyMetric,
+        },
+      },
+      isEmptyScope: true,
+      scopeNote: emptyMessage,
+    };
+  }
+  const scopedMetrics = {
+    charm: scopeMetric(data.metrics.charm, keepIndexes, data.spot),
+    dex: scopeMetric(data.metrics.dex, keepIndexes, data.spot),
+    gex: scopeMetric(data.metrics.gex, keepIndexes, data.spot),
+    vex: scopeMetric(data.metrics.vex, keepIndexes, data.spot),
+    volumeGex: scopeMetric(data.metrics.volumeGex, keepIndexes, data.spot),
+  };
+  const rowCount = scopedMetrics.gex.rows.length;
+  const scopeNote =
+    keepIndexes.length === data.expiries.length
+      ? `Showing all ${data.expiries.length} returned ${data.expiries.length === 1 ? "expiry" : "expiries"} (same as All); gamma flip is shown on All expiries only.`
+      : `Totals and marks cover the ${rowCount} displayed strikes in the selected expiry window; gamma flip is shown on All expiries only.`;
+  return {
+    data: { ...data, expiries, metrics: scopedMetrics },
+    isEmptyScope: false,
+    scopeNote,
+  };
+};
