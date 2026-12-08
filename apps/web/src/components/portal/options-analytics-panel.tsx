@@ -31,6 +31,7 @@ import { fromOptionsAnalyticsFlow } from "../../features/viz/unusual-activity-mo
 import { centerMarkedRow } from "./center-marked-row.ts";
 import { GexContextStrip } from "./gex-context-strip.tsx";
 import { GexSpotCurve } from "./gex-spot-curve.tsx";
+import { GexStrikeProfilePanel } from "./gex-strike-profile-panel.tsx";
 import { GreekHeatmapPanel } from "./greek-heatmap-panel.tsx";
 import { IvSkewChart } from "./iv-skew-chart.tsx";
 import { describeMarketDataFailure } from "./market-data-client.ts";
@@ -43,6 +44,7 @@ import { StrikeProfilesPanel } from "./strike-profiles-panel.tsx";
 import { UnusualActivityScreener } from "./unusual-activity-screener.tsx";
 import type { OptionsAnalyticsReport } from "./use-gamma-levels.ts";
 import { StockWallDrift } from "./wall-drift-badge.tsx";
+
 // Per-symbol options research panel on /charts and the stock page: IV term structure, skew
 // and surface, estimated GEX with OI walls and its context strip, strike profiles (OI, flow
 // volume, net premium and max pain by strike) and recent option flow (QuantData). Read-only.
@@ -439,6 +441,7 @@ const Exposure = ({
           </div>
         ))}
       </dl>
+      <GexStrikeProfilePanel context={context} section={section} spot={spot} />
       <GexSpotCurve
         flip={context.levels.flip}
         noDataReason={spotCurveNoDataReason(

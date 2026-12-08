@@ -404,9 +404,40 @@ export type ExposureEstimate = Readonly<{
   strikes: readonly StrikeGex[];
 }>;
 
-// Estimated GEX per strike, dollars per 1 % move: (callOI*gamma - putOI*gamma) * 100 * S^2 * 0.01.
+const normalizeZero = (value: number): number => (value === 0 ? 0 : value);
+
+const pinGexExtremes = (
+  display: readonly StrikeGex[],
+  all: readonly StrikeGex[]
+): StrikeGex[] => {
+  let callWall: { gex: number; row: StrikeGex } | null = null;
+  let putWall: { gex: number; row: StrikeGex } | null = null;
+  let king: { absGex: number; row: StrikeGex } | null = null;
+  for (const row of all) {
+    if (row.gex === null) continue;
+    if (row.gex > 0 && (callWall === null || row.gex > callWall.gex)) {
+      callWall = { gex: row.gex, row };
+    }
+    if (row.gex < 0 && (putWall === null || row.gex < putWall.gex)) {
+      putWall = { gex: row.gex, row };
+    }
+    const absGex = Math.abs(row.gex);
+    if (absGex > 0 && (king === null || absGex > king.absGex)) {
+      king = { absGex, row };
+    }
+  }
+  const byStrike = new Map(display.map((row) => [row.strike, row]));
+  for (const extreme of [callWall?.row, putWall?.row, king?.row]) {
+    if (extreme !== undefined) byStrike.set(extreme.strike, extreme);
+  }
+  return [...byStrike.values()].sort((a, b) => a.strike - b.strike);
+};
+
+// Estimated GEX per strike, dollars per 1 % move:
+// callGex = callOI * gamma_c * scale, putGex = -putOI * gamma_p * scale, gex = callGex + putGex.
 // Assumes dealers are long calls and short puts; aggregate OI spans all expiries.
-// The total covers every in-range strike; the display list is a subset of them.
+// Totals and gross gamma share cover every in-range strike; the display list is a subset with
+// call wall, put wall, and king node pinned so visual markers never miss an extreme strike.
 export const exposure = (
   oiRows: readonly OpenInterestRow[],
   chain: readonly ChainRow[],
@@ -418,41 +449,88 @@ export const exposure = (
   const model =
     spot === null || spot <= 0 ? null : gammaModel(chain, spot, today);
   if (spot === null || model === null) {
-    const strikes = rows.map((row): StrikeGex => ({ ...row, gex: null }));
+    const strikes = rows.map(
+      (row): StrikeGex => ({
+        ...row,
+        callGex: null,
+        gex: null,
+        putGex: null,
+        shareOfGrossGammaPct: null,
+      })
+    );
     return {
       section: {
         gexExpiry: null,
         maxPain: pain,
         strikes: displayStrikes(strikes, spot),
+        totalCallGex: null,
         totalGex: null,
+        totalPutGex: null,
       },
       strikes,
     };
   }
   const scale = 100 * spot * spot * 0.01;
-  let total = 0;
+  let totalCall = 0;
+  let totalPut = 0;
+  let totalGross = 0;
   let any = false;
-  const strikes = rows.map((row): StrikeGex => {
+  type RawStrike =
+    | (OpenInterestRow & {
+        callGex: null;
+        gex: null;
+        putGex: null;
+      })
+    | (OpenInterestRow & {
+        callGex: number;
+        gex: number;
+        putGex: number;
+      });
+  const rawStrikes = rows.map((row): RawStrike => {
     const callIv = model.ivAt(row.strike, "call");
     const putIv = model.ivAt(row.strike, "put");
-    if (callIv === null || putIv === null) return { ...row, gex: null };
-    const gex =
-      (row.callOpenInterest *
-        blackScholesGamma(spot, row.strike, callIv, model.years) -
+    if (callIv === null || putIv === null) {
+      return { ...row, callGex: null, gex: null, putGex: null };
+    }
+    const callGex = normalizeZero(
+      row.callOpenInterest *
+        blackScholesGamma(spot, row.strike, callIv, model.years) *
+        scale
+    );
+    const putGex = normalizeZero(
+      -(
         row.putOpenInterest *
-          blackScholesGamma(spot, row.strike, putIv, model.years)) *
-      scale;
-    total += gex;
+        blackScholesGamma(spot, row.strike, putIv, model.years) *
+        scale
+      )
+    );
+    const gex = normalizeZero(callGex + putGex);
+    totalCall += callGex;
+    totalPut += putGex;
+    totalGross += Math.abs(callGex) + Math.abs(putGex);
     any = true;
-    return { ...row, gex };
+    return { ...row, callGex, gex, putGex };
   });
+  const strikes = rawStrikes.map((row): StrikeGex => {
+    if (row.gex === null) {
+      return { ...row, shareOfGrossGammaPct: null };
+    }
+    const gross = Math.abs(row.callGex) + Math.abs(row.putGex);
+    const shareOfGrossGammaPct =
+      totalGross === 0 ? 0 : Math.round((gross / totalGross) * 1000) / 10;
+    return { ...row, shareOfGrossGammaPct };
+  });
+  const totalCallGex = any ? normalizeZero(totalCall) : null;
+  const totalPutGex = any ? normalizeZero(totalPut) : null;
+  const totalGex = any ? normalizeZero(totalCall + totalPut) : null;
   return {
     section: {
       gexExpiry: model.expiry,
       maxPain: pain,
-      // The in-range set is its own in-range pool, so this is the usual display set.
-      strikes: displayStrikes(strikes, spot),
-      totalGex: any ? total : null,
+      strikes: pinGexExtremes(displayStrikes(strikes, spot), strikes),
+      totalCallGex,
+      totalGex,
+      totalPutGex,
     },
     strikes,
   };

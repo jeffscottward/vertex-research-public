@@ -179,7 +179,7 @@ describe("FlowOptionTapePanel", () => {
     await act(async () => button(container, "Session").click());
     await vi.waitFor(() => {
       expect(calls.at(-1)).toEqual({
-        limit: 50,
+        limit: 200,
         ticker: "NVDA",
         windowMinutes: 390,
       });
@@ -190,10 +190,10 @@ describe("FlowOptionTapePanel", () => {
       expect(calls).toHaveLength(4);
     });
     expect(calls).toEqual([
-      { limit: 50, ticker: "SPY", windowMinutes: 60 },
-      { limit: 50, ticker: "NVDA", windowMinutes: 60 },
-      { limit: 50, ticker: "NVDA", windowMinutes: 390 },
-      { limit: 50, ticker: "NVDA", windowMinutes: 390 },
+      { limit: 200, ticker: "SPY", windowMinutes: 60 },
+      { limit: 200, ticker: "NVDA", windowMinutes: 60 },
+      { limit: 200, ticker: "NVDA", windowMinutes: 390 },
+      { limit: 200, ticker: "NVDA", windowMinutes: 390 },
     ]);
   });
 
@@ -385,5 +385,80 @@ describe("FlowOptionTapePanel", () => {
     expect(rows[0]?.innerHTML).toContain("--vx-viz-bull");
     expect(rows[1]?.innerHTML).toContain("--vx-viz-bear");
     expect(rows[2]?.innerHTML).toContain("--vx-viz-muted");
+  });
+
+  it("filters loaded tape prints with chips, shows empty-filter message, resets filters, and resets on ticker change", async () => {
+    const base = makeResponse("SPY");
+    const first = base.prints[0];
+    if (!first) throw new Error("Expected fixture print");
+    const response: FlowOptionPrints = {
+      ...base,
+      prints: [
+        first,
+        {
+          ...first,
+          at: "2026-11-23T15:28:00.000Z",
+          consolidation: "block",
+          contract: "SPY 2026-11-23 490 P",
+          expiry: "2026-11-23",
+          goldenSweep: false,
+          premium: 60_000,
+          price: 2.0,
+          right: "put",
+          sentiment: "bearish",
+          side: "bid",
+          size: 300,
+          strike: 490,
+          unusual: false,
+        },
+      ],
+    };
+    const optionPrints = vi.fn().mockResolvedValue(response);
+    const container = await render(
+      <FlowOptionTapePanel client={{ optionPrints }} />
+    );
+    await vi.waitFor(() => {
+      expect(container.querySelectorAll("tbody tr")).toHaveLength(2);
+    });
+    expect(
+      container.querySelector("[data-option-tape-slice-metrics]")?.textContent
+    ).toContain("2 / 2");
+
+    // Click each filter dimension so every handler is exercised.
+    for (const selector of [
+      '[data-filter-right="put"]',
+      '[data-filter-sentiment="bearish"]',
+      '[data-filter-kind="block"]',
+      '[data-filter-side="bid"]',
+      '[data-filter-min-premium="50000"]',
+      '[data-filter-dte="0dte"]',
+    ]) {
+      await act(async () => {
+        container.querySelector<HTMLButtonElement>(selector)?.click();
+      });
+    }
+    expect(container.querySelectorAll("tbody tr")).toHaveLength(1);
+    expect(
+      container.querySelector("[data-option-tape-reset]")?.textContent
+    ).toContain("Reset filters (6)");
+
+    // Filter down to 0 matches -> shows filtered empty message.
+    await act(async () => {
+      container
+        .querySelector<HTMLButtonElement>('[data-filter-min-premium="500000"]')
+        ?.click();
+    });
+    expect(
+      container.querySelector("[data-option-tape-empty-filtered]")?.textContent
+    ).toContain("match the active filters");
+
+    // Click Reset filters restores both rows.
+    await act(async () => {
+      container
+        .querySelector<HTMLButtonElement>("[data-option-tape-reset]")
+        ?.click();
+    });
+    expect(container.querySelectorAll("tbody tr")).toHaveLength(2);
+    expect(container.querySelector("[data-option-tape-reset]")).toBeNull();
   });
 });

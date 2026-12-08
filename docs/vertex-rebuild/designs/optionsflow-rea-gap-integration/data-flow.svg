@@ -1,0 +1,537 @@
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  viewBox="0 0 1200 540"
+  width="1200"
+  height="540"
+  role="img"
+  aria-label="OptionsFlow REA Feature Coverage Chart and Vertex Clean-Room Data Flow"
+>
+  <defs>
+    <linearGradient id="bg2" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0d1016" />
+      <stop offset="100%" stop-color="#141923" />
+    </linearGradient>
+    <marker
+      id="arr"
+      viewBox="0 0 10 10"
+      refX="8"
+      refY="5"
+      markerWidth="6"
+      markerHeight="6"
+      orient="auto-start-reverse"
+    >
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8" />
+    </marker>
+    <marker
+      id="arrG"
+      viewBox="0 0 10 10"
+      refX="8"
+      refY="5"
+      markerWidth="6"
+      markerHeight="6"
+      orient="auto-start-reverse"
+    >
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#22c55e" />
+    </marker>
+  </defs>
+  <rect width="1200" height="540" fill="url(#bg2)" rx="16" />
+  <text
+    x="36"
+    y="42"
+    fill="#f8fafc"
+    font-family="system-ui, sans-serif"
+    font-size="21"
+    font-weight="700"
+  >
+    OptionsFlow REA Audit (19 Audited Capabilities) · Clean-Room Architecture
+  </text>
+
+  <!-- TOP: Stacked Horizontal Bar Chart by Module -->
+  <rect
+    x="36"
+    y="64"
+    width="1128"
+    height="198"
+    rx="12"
+    fill="#12161f"
+    stroke="#2c3547"
+  />
+  <text
+    x="56"
+    y="92"
+    fill="#cbd5e1"
+    font-family="system-ui, sans-serif"
+    font-size="14"
+    font-weight="700"
+  >
+    Feature Coverage Breakdown by OptionsFlow Module (REA Evidence Verified)
+  </text>
+  <!-- Legend -->
+  <rect x="700" y="79" width="14" height="14" rx="3" fill="#22c55e" />
+  <text
+    x="720"
+    y="91"
+    fill="#bbf7d0"
+    font-family="system-ui, sans-serif"
+    font-size="12"
+  >
+    Already in Vertex (8)
+  </text>
+  <rect x="860" y="79" width="14" height="14" rx="3" fill="#eab308" />
+  <text
+    x="880"
+    y="91"
+    fill="#fde047"
+    font-family="system-ui, sans-serif"
+    font-size="12"
+  >
+    Buildable Now (6)
+  </text>
+  <rect x="1002" y="79" width="14" height="14" rx="3" fill="#64748b" />
+  <text
+    x="1022"
+    y="91"
+    fill="#cbd5e1"
+    font-family="system-ui, sans-serif"
+    font-size="12"
+  >
+    New Feed / OOS (5)
+  </text>
+
+  <!-- Bars (scale: 1 feature = 120px) -->
+  <!-- Row 1: GEX (/gex) — 7 total: 3 covered, 3 buildable now, 1 new feed (live WS) -->
+  <text
+    x="56"
+    y="136"
+    fill="#f8fafc"
+    font-family="system-ui, sans-serif"
+    font-size="13"
+    font-weight="600"
+  >
+    /gex (7)
+  </text>
+  <rect x="190" y="118" width="360" height="26" rx="4" fill="#22c55e" />
+  <text
+    x="370"
+    y="136"
+    fill="#052e16"
+    font-family="ui-monospace, monospace"
+    font-size="12"
+    font-weight="700"
+    text-anchor="middle"
+  >
+    3 Covered (Levels, Curve, Matrix)
+  </text>
+  <rect x="554" y="118" width="360" height="26" rx="4" fill="#eab308" />
+  <text
+    x="734"
+    y="136"
+    fill="#1c1917"
+    font-family="ui-monospace, monospace"
+    font-size="12"
+    font-weight="700"
+    text-anchor="middle"
+  >
+    3 Build Now (Split Bars, Read, Scope)
+  </text>
+  <rect x="918" y="118" width="120" height="26" rx="4" fill="#475569" />
+  <text
+    x="978"
+    y="136"
+    fill="#e2e8f0"
+    font-family="ui-monospace, monospace"
+    font-size="11"
+    text-anchor="middle"
+  >
+    1 Live WS
+  </text>
+
+  <!-- Row 2: Flow (/trades) — 6 total: 3 covered, 2 buildable now, 1 new feed (Peak PnL) -->
+  <text
+    x="56"
+    y="182"
+    fill="#f8fafc"
+    font-family="system-ui, sans-serif"
+    font-size="13"
+    font-weight="600"
+  >
+    /trades (6)
+  </text>
+  <rect x="190" y="164" width="360" height="26" rx="4" fill="#22c55e" />
+  <text
+    x="370"
+    y="182"
+    fill="#052e16"
+    font-family="ui-monospace, monospace"
+    font-size="12"
+    font-weight="700"
+    text-anchor="middle"
+  >
+    3 Covered (Tape, Unusual, Ratios)
+  </text>
+  <rect x="554" y="164" width="240" height="26" rx="4" fill="#eab308" />
+  <text
+    x="674"
+    y="182"
+    fill="#1c1917"
+    font-family="ui-monospace, monospace"
+    font-size="12"
+    font-weight="700"
+    text-anchor="middle"
+  >
+    2 Build Now (Chips, BEP/Sweep%)
+  </text>
+  <rect x="798" y="164" width="120" height="26" rx="4" fill="#475569" />
+  <text
+    x="858"
+    y="182"
+    fill="#e2e8f0"
+    font-family="ui-monospace, monospace"
+    font-size="11"
+    text-anchor="middle"
+  >
+    1 Peak P&amp;L
+  </text>
+
+  <!-- Row 3: Dashboard & Other (/dashboard, /videos, /settings) — 6 total: 2 covered, 1 buildable (gainers), 3 new feed/OOS -->
+  <text
+    x="56"
+    y="228"
+    fill="#f8fafc"
+    font-family="system-ui, sans-serif"
+    font-size="13"
+    font-weight="600"
+  >
+    /dashboard+ (6)
+  </text>
+  <rect x="190" y="210" width="240" height="26" rx="4" fill="#22c55e" />
+  <text
+    x="310"
+    y="228"
+    fill="#052e16"
+    font-family="ui-monospace, monospace"
+    font-size="12"
+    font-weight="700"
+    text-anchor="middle"
+  >
+    2 Covered (Net Prem, Dark)
+  </text>
+  <rect x="434" y="210" width="120" height="26" rx="4" fill="#eab308" />
+  <text
+    x="494"
+    y="228"
+    fill="#1c1917"
+    font-family="ui-monospace, monospace"
+    font-size="11"
+    font-weight="700"
+    text-anchor="middle"
+  >
+    1 Gainers
+  </text>
+  <rect x="558" y="210" width="360" height="26" rx="4" fill="#475569" />
+  <text
+    x="738"
+    y="228"
+    fill="#e2e8f0"
+    font-family="ui-monospace, monospace"
+    font-size="12"
+    text-anchor="middle"
+  >
+    3 New Feed / OOS (Sector Flow, Videos, UI Grid)
+  </text>
+
+  <!-- BOTTOM: Clean-Room Data Flow Pipeline -->
+  <rect
+    x="36"
+    y="284"
+    width="1128"
+    height="224"
+    rx="12"
+    fill="#12161f"
+    stroke="#2c3547"
+  />
+  <text
+    x="56"
+    y="312"
+    fill="#cbd5e1"
+    font-family="system-ui, sans-serif"
+    font-size="14"
+    font-weight="700"
+  >
+    Clean-Room Integration Pipeline (Zero New Feeds · Zero Extra API Calls ·
+    Read-Only Research)
+  </text>
+
+  <!-- Node 1: Existing Paid Feeds -->
+  <rect
+    x="56"
+    y="336"
+    width="210"
+    height="144"
+    rx="10"
+    fill="#172030"
+    stroke="#38bdf8"
+    stroke-width="1.5"
+  />
+  <text
+    x="161"
+    y="362"
+    fill="#7dd3fc"
+    font-family="system-ui, sans-serif"
+    font-size="13"
+    font-weight="700"
+    text-anchor="middle"
+  >
+    1. Existing Paid Feeds
+  </text>
+  <text
+    x="161"
+    y="392"
+    fill="#e2e8f0"
+    font-family="ui-monospace, monospace"
+    font-size="12"
+    text-anchor="middle"
+  >
+    QuantData (cached)
+  </text>
+  <text
+    x="161"
+    y="416"
+    fill="#e2e8f0"
+    font-family="ui-monospace, monospace"
+    font-size="12"
+    text-anchor="middle"
+  >
+    IBKR Gateway
+  </text>
+  <text
+    x="161"
+    y="440"
+    fill="#e2e8f0"
+    font-family="ui-monospace, monospace"
+    font-size="12"
+    text-anchor="middle"
+  >
+    OpenBB / Postgres
+  </text>
+  <text
+    x="161"
+    y="466"
+    fill="#4ade80"
+    font-family="system-ui, sans-serif"
+    font-size="11"
+    text-anchor="middle"
+  >
+    0 new vendors
+  </text>
+
+  <line
+    x1="266"
+    y1="408"
+    x2="328"
+    y2="408"
+    stroke="#38bdf8"
+    stroke-width="2.5"
+    marker-end="url(#arr)"
+  />
+
+  <!-- Node 2: Pure Engine + oRPC Contract -->
+  <rect
+    x="336"
+    y="336"
+    width="276"
+    height="144"
+    rx="10"
+    fill="#1c1f2b"
+    stroke="#eab308"
+    stroke-width="1.5"
+  />
+  <text
+    x="474"
+    y="362"
+    fill="#fde047"
+    font-family="system-ui, sans-serif"
+    font-size="13"
+    font-weight="700"
+    text-anchor="middle"
+  >
+    2. Contracts + Pure Engine
+  </text>
+  <text
+    x="474"
+    y="390"
+    fill="#e2e8f0"
+    font-family="ui-monospace, monospace"
+    font-size="11"
+    text-anchor="middle"
+  >
+    options-analytics.ts (Zod)
+  </text>
+  <text
+    x="474"
+    y="412"
+    fill="#cbd5e1"
+    font-family="ui-monospace, monospace"
+    font-size="11"
+    text-anchor="middle"
+  >
+    + callGex, putGex, share%, dist%
+  </text>
+  <text
+    x="474"
+    y="434"
+    fill="#cbd5e1"
+    font-family="ui-monospace, monospace"
+    font-size="11"
+    text-anchor="middle"
+  >
+    + expectedMoveHigh / Low
+  </text>
+  <text
+    x="474"
+    y="456"
+    fill="#cbd5e1"
+    font-family="ui-monospace, monospace"
+    font-size="11"
+    text-anchor="middle"
+  >
+    option-tape-view-model.ts (BEP, %)
+  </text>
+
+  <line
+    x1="612"
+    y1="408"
+    x2="674"
+    y2="408"
+    stroke="#22c55e"
+    stroke-width="2.5"
+    marker-end="url(#arrG)"
+  />
+
+  <!-- Node 3: Vertex UI Surfaces -->
+  <rect
+    x="682"
+    y="336"
+    width="268"
+    height="144"
+    rx="10"
+    fill="#13251e"
+    stroke="#22c55e"
+    stroke-width="1.5"
+  />
+  <text
+    x="816"
+    y="362"
+    fill="#86efac"
+    font-family="system-ui, sans-serif"
+    font-size="13"
+    font-weight="700"
+    text-anchor="middle"
+  >
+    3. Vertex Research UI
+  </text>
+  <text
+    x="816"
+    y="392"
+    fill="#e2e8f0"
+    font-family="system-ui, sans-serif"
+    font-size="12"
+    text-anchor="middle"
+  >
+    GEX Strike Profile Bars (/stock)
+  </text>
+  <text
+    x="816"
+    y="416"
+    fill="#e2e8f0"
+    font-family="system-ui, sans-serif"
+    font-size="12"
+    text-anchor="middle"
+  >
+    Expiry Scope Filter (Heatmap)
+  </text>
+  <text
+    x="816"
+    y="440"
+    fill="#e2e8f0"
+    font-family="system-ui, sans-serif"
+    font-size="12"
+    text-anchor="middle"
+  >
+    Option Tape Filter Chips (/flow)
+  </text>
+  <text
+    x="816"
+    y="466"
+    fill="#94a3b8"
+    font-family="system-ui, sans-serif"
+    font-size="11"
+    text-anchor="middle"
+  >
+    Dark + Light · 375–1440 px
+  </text>
+
+  <!-- Node 4: Hard Safety Boundary -->
+  <rect
+    x="974"
+    y="336"
+    width="170"
+    height="144"
+    rx="10"
+    fill="#2b1417"
+    stroke="#ef4444"
+    stroke-width="1.5"
+    stroke-dasharray="5 3"
+  />
+  <text
+    x="1059"
+    y="364"
+    fill="#fca5a5"
+    font-family="system-ui, sans-serif"
+    font-size="13"
+    font-weight="700"
+    text-anchor="middle"
+  >
+    Safety Boundary
+  </text>
+  <text
+    x="1059"
+    y="394"
+    fill="#fecaca"
+    font-family="system-ui, sans-serif"
+    font-size="11"
+    text-anchor="middle"
+  >
+    No live orders
+  </text>
+  <text
+    x="1059"
+    y="416"
+    fill="#fecaca"
+    font-family="system-ui, sans-serif"
+    font-size="11"
+    text-anchor="middle"
+  >
+    No arming / risk
+  </text>
+  <text
+    x="1059"
+    y="438"
+    fill="#fecaca"
+    font-family="system-ui, sans-serif"
+    font-size="11"
+    text-anchor="middle"
+  >
+    No copied source
+  </text>
+  <text
+    x="1059"
+    y="460"
+    fill="#fecaca"
+    font-family="system-ui, sans-serif"
+    font-size="11"
+    text-anchor="middle"
+  >
+    No saved cookies
+  </text>
+</svg>

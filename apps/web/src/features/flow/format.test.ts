@@ -17,6 +17,7 @@ import {
   formatSignedPrice,
   formatSignedRatio,
   NO_VALUE,
+  nyIsoDate,
   UNREADABLE_TIME,
 } from "./format.ts";
 
@@ -130,5 +131,11 @@ describe("flow formatting", () => {
     expect(enumLabel(labels, "constructor")).toBe(
       'Value "constructor" has no label in this page version · reload the page'
     );
+  });
+
+  it("extracts New York ISO calendar dates and returns null for unreadable timestamps", () => {
+    // 2026-11-07T02:30:00Z is still 2026-11-06 9:30 PM EST in New York.
+    expect(nyIsoDate("2026-11-07T02:30:00.000Z")).toBe("2026-11-06");
+    expect(nyIsoDate("not-a-date")).toBeNull();
   });
 });

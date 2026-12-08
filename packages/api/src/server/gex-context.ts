@@ -37,7 +37,10 @@ export const FLIP_RANGE = 0.3;
 export const FLIP_STEPS = 120;
 const DAY_MS = 86_400_000;
 
-type StrikeOi = ExposureSection["strikes"][number];
+type StrikeOi = Pick<
+  ExposureSection["strikes"][number],
+  "strike" | "callOpenInterest" | "putOpenInterest" | "gex"
+>;
 
 type SideGreeks = Readonly<{
   gamma: number;

@@ -1628,7 +1628,9 @@ describe("ChartsWorkspace order-flow marks", () => {
           message: null,
           status: "ok" as const,
           strikes: [],
+          totalCallGex: 1.4e9,
           totalGex: 1e9,
+          totalPutGex: -4e8,
         },
         flow: {
           buckets: [],
