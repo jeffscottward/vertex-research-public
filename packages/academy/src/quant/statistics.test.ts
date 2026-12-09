@@ -78,9 +78,9 @@ describe("regression mode", () => {
   it("an outlier moves the fit", () => {
     const base = scene("regression", { noise: 1, outlier: 0 });
     const hit = scene("regression", { noise: 1, outlier: 40 });
-    const fit = (s: SceneData) =>
+    const fitPoints = (s: SceneData) =>
       s.panels[0]?.series.find((x) => x.element === "fit")?.points;
-    expect(fit(hit)).not.toEqual(fit(base));
+    expect(fitPoints(hit)).not.toEqual(fitPoints(base));
     expect(drawn(hit).has("outlier")).toBe(true);
     expect(base.panels[0]?.markers.some((m) => m.element === "outlier")).toBe(
       false

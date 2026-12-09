@@ -24,6 +24,7 @@ const EVIDENCE_DIR = process.env["INSTANT_BACKTEST_EVIDENCE_DIR"] ?? "";
 const SERIES = ["SPY-1d", "BTCUSDT-1m"] as const;
 const RUNS = 10;
 
+// biome-ignore lint/suspicious/noSkippedTests: opt-in latency evidence run requires INSTANT_BACKTEST_EVIDENCE_DIR.
 test.skip(
   EVIDENCE_DIR === "",
   "Evidence run only (INSTANT_BACKTEST_EVIDENCE_DIR)"
