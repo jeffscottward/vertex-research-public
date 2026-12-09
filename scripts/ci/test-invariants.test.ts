@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { availableParallelism, tmpdir } from "node:os";
-import { join, matchesGlob, relative } from "node:path";
+import { join, matchesGlob, posix, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import ts from "typescript-api";
@@ -731,5 +731,180 @@ describe("Vitest fs module cache", () => {
       join(root, "packages/core/node_modules/.vitest-cache"),
       join(root, "packages/ui/node_modules/.vitest-cache"),
     ]);
+  });
+});
+
+// Exact AST comment extractor: never misparses string, template, or regex literals, and checks
+// leading, trailing, and end-of-file comments.
+const findCommentDirectives = (
+  file: string,
+  source: string,
+  pattern: RegExp
+): string[] => {
+  if (!pattern.test(source)) return [];
+  const kind = /\.[cm]?tsx$/iu.test(file)
+    ? ts.ScriptKind.TSX
+    : /\.[cm]?jsx$/iu.test(file)
+      ? ts.ScriptKind.JSX
+      : /\.[cm]?js$/iu.test(file)
+        ? ts.ScriptKind.JS
+        : ts.ScriptKind.TS;
+  const sf = ts.createSourceFile(
+    file,
+    source,
+    ts.ScriptTarget.Latest,
+    false,
+    kind
+  );
+  const seen = new Set<number>();
+  const hits: string[] = [];
+  const collect = (ranges: readonly ts.CommentRange[] | undefined): void => {
+    if (ranges === undefined) return;
+    for (const range of ranges) {
+      if (seen.has(range.pos)) continue;
+      seen.add(range.pos);
+      const text = source.slice(range.pos, range.end);
+      if (pattern.test(text)) hits.push(text.trim());
+    }
+  };
+  const visit = (node: ts.Node): void => {
+    collect(ts.getLeadingCommentRanges(source, node.pos));
+    collect(ts.getTrailingCommentRanges(source, node.end));
+    ts.forEachChild(node, visit);
+  };
+  visit(sf);
+  collect(ts.getLeadingCommentRanges(source, sf.endOfFileToken.pos));
+  return hits;
+};
+
+const INLINE_COVERAGE_IGNORE = /\b(?:v8|c8|istanbul)\s+ignore\b/iu;
+// TypeScript honors directives only at the start of a comment line, never mid-sentence prose.
+const TS_SUPPRESSION_DIRECTIVE =
+  /^\s*(?:\/\/+|\/\*+|\*)\s*@ts-(?:ignore|expect-error|nocheck)\b/imu;
+const VENDOR_OR_GENERATED = /(?:^|\/)(?:vendor|generated)\//u;
+
+describe("no inline coverage ignores or TS suppression comments", () => {
+  it(
+    "forbids v8/c8/istanbul ignore comments in measured source and @ts-ignore/@ts-expect-error/@ts-nocheck in non-test source",
+    async () => {
+      // Self-test the AST extractor: real comments fail, while strings, regexes, and prose pass.
+      expect(
+        findCommentDirectives(
+          "probe.ts",
+          'const s = "/* v8 ignore next */";\nconst r = /foo\\/\\/ v8 ignore/;\n/* v8 ignore next */\nconst x = 1;\n',
+          INLINE_COVERAGE_IGNORE
+        )
+      ).toEqual(["/* v8 ignore next */"]);
+      expect(
+        findCommentDirectives(
+          "probe.ts",
+          'const s = "// @ts-expect-error";\nconst r = /foo\\/\\/ @ts-ignore/;\n// prose mentioning `@ts-nocheck` is allowed\n// @ts-expect-error\n/* @ts-nocheck */\nconst x = 1;\n',
+          TS_SUPPRESSION_DIRECTIVE
+        )
+      ).toEqual(["// @ts-expect-error", "/* @ts-nocheck */"]);
+
+      const include = vitestConfig.test?.coverage?.include ?? [];
+      const exclude = vitestConfig.test?.coverage?.exclude ?? [];
+      const tracked = [...(await trackedFiles)];
+      const candidateFiles = tracked.filter(
+        (file) =>
+          SOURCE_EXTENSION.test(file) &&
+          !TEST_FILE.test(file) &&
+          !file.endsWith(".d.ts") &&
+          !VENDOR_OR_GENERATED.test(file)
+      );
+      expect(candidateFiles.length).toBeGreaterThan(500);
+
+      const coverageIgnores: string[] = [];
+      const tsSuppressions: string[] = [];
+      await Promise.all(
+        candidateFiles.map(async (file) => {
+          const source = await readFile(join(root, file), "utf8");
+          const isMeasured =
+            matchesAny(file, include) && !matchesAny(file, exclude);
+          if (isMeasured) {
+            for (const hit of findCommentDirectives(
+              file,
+              source,
+              INLINE_COVERAGE_IGNORE
+            ))
+              coverageIgnores.push(`${file}: ${hit}`);
+          }
+          for (const hit of findCommentDirectives(
+            file,
+            source,
+            TS_SUPPRESSION_DIRECTIVE
+          ))
+            tsSuppressions.push(`${file}: ${hit}`);
+        })
+      );
+      expect(coverageIgnores.sort()).toEqual([]);
+      expect(tsSuppressions.sort()).toEqual([]);
+    },
+    scaledTimeout(60_000)
+  );
+});
+
+describe("every Python service test file runs in research-python.sh", () => {
+  it("registers every tracked services/**/test_*.py in an invoked ci-suites*.txt manifest without missing or duplicate entries", async () => {
+    const tracked = await trackedFiles;
+    const script = await readFile(
+      join(root, "scripts/ci/research-python.sh"),
+      "utf8"
+    );
+    const manifests = [...tracked]
+      .filter((file) =>
+        /^services\/research\/tests\/ci-suites(?:-[a-z0-9-]+)?\.txt$/u.test(
+          file
+        )
+      )
+      .sort();
+    expect(manifests.length).toBeGreaterThan(0);
+
+    const uninvokedManifests: string[] = [];
+    const missingEntries: string[] = [];
+    const duplicateEntries: string[] = [];
+    const coveredTests = new Set<string>();
+
+    for (const manifest of manifests) {
+      const relToResearch = manifest.replace(/^services\/research\//u, "");
+      if (!script.includes(relToResearch)) {
+        uninvokedManifests.push(manifest);
+      }
+      const lines = (await readFile(join(root, manifest), "utf8"))
+        .split("\n")
+        .map((line) => line.trim())
+        .filter((line) => line.length > 0 && !line.startsWith("#"));
+      const seenInManifest = new Set<string>();
+      for (const entry of lines) {
+        const resolved = posix.normalize(
+          posix.join("services/research", entry)
+        );
+        if (seenInManifest.has(resolved)) {
+          duplicateEntries.push(`${manifest}: ${entry}`);
+        }
+        seenInManifest.add(resolved);
+        if (!tracked.has(resolved)) {
+          missingEntries.push(`${manifest}: ${entry} -> ${resolved}`);
+        }
+        coveredTests.add(resolved);
+      }
+    }
+
+    const allPythonTests = [...tracked]
+      .filter(
+        (file) =>
+          file.startsWith("services/") &&
+          !file.includes("/vendor/") &&
+          /(?:^|\/)test_[^/]+\.py$/u.test(file)
+      )
+      .sort();
+    expect(allPythonTests.length).toBeGreaterThan(100);
+    const unlisted = allPythonTests.filter((file) => !coveredTests.has(file));
+
+    expect(uninvokedManifests).toEqual([]);
+    expect(missingEntries).toEqual([]);
+    expect(duplicateEntries).toEqual([]);
+    expect(unlisted).toEqual([]);
   });
 });
