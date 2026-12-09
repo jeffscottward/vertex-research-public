@@ -22,10 +22,10 @@ import {
   createVertexViewerGrantService,
   resolveDeployStatusConfig,
   resolveJevConfig,
+  resolveLseDataConfig,
   resolveMarketHistoryConfig,
   resolvePriceAlertsNtfyConfig,
   resolveQuantDataConfig,
-  resolveLseDataConfig,
   setResearchContactEmail,
 } from "@darkfactory/api/server";
 import {
@@ -340,6 +340,8 @@ const vertexContextDependencies = (
     ),
     // Display-only JEV verdict on /charts (jevVerdict.*); the OpenRouter key stays server-side.
     jev: resolveJevConfig(env.OPENROUTER_API_KEY),
+    // Read-only London Strategic Edge Data 3.0 (lseData.*); key stays server-side.
+    lseData: resolveLseDataConfig(env.LSE_API_BASE_URL, env.LSE_API_KEY),
     marketHistory: resolveMarketHistoryConfig(
       env.VERTEX_HISTORY_URL,
       env.VERTEX_DEPLOY_STATUS_TOKEN
@@ -365,8 +367,6 @@ const vertexContextDependencies = (
       env.QUANTDATA_API_BASE_URL,
       env.QUANTDATA_API_KEY
     ),
-    // Read-only London Strategic Edge Data 3.0 (lseData.*); key stays server-side.
-    lseData: resolveLseDataConfig(env.LSE_API_BASE_URL, env.LSE_API_KEY),
     // Read-only research lens documents (researchLenses.*); operator-only, never agent keys.
     researchLenses: resolveDeployStatusConfig(
       env.VERTEX_RESEARCH_LENSES_URL,
@@ -455,6 +455,9 @@ const handleOrpcRuntimeRequestInner = async (
             requireSession: (headers) => requireSession(scope.auth, headers),
             // Tracked: drained before the request connection closes (backtest runs).
             scheduleDatabaseTask: scope.schedule,
+            ...(scope.releaseDatabaseScope === undefined
+              ? {}
+              : { releaseDatabaseScope: scope.releaseDatabaseScope }),
             semanticEvents: createSemanticEventFanout({
               analytics: analyticsFor(scope.env),
               resolveConsent: () => resolveAnalyticsConsent(request),

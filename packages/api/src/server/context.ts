@@ -31,8 +31,8 @@ import type {
 } from "./contact-service.ts";
 import type { GoLiveQuotesPort } from "./golive-live-quotes.ts";
 import type { JevConfig } from "./jev-client.ts";
-import type { QuantDataConfig } from "./quantdata-client.ts";
 import type { LseDataConfig, LseDataPort } from "./lse-data-port.ts";
+import type { QuantDataConfig } from "./quantdata-client.ts";
 import type {
   DeployStatusConfig,
   PriceAlertsNtfyConfig,
@@ -41,11 +41,11 @@ import type {
 import type { VertexChartReadDependencies } from "./vertex-chart-service.ts";
 import type { VertexExperienceDependencies } from "./vertex-experience-core.ts";
 import type { VertexLocalSetupService } from "./vertex-local-setup.ts";
-import type { VertexViewerGrantService } from "./vertex-viewer-grants-service.ts";
 import type { VertexNotificationReadService } from "./vertex-notification-read-service.ts";
 import type { VertexResearchChatConversationService } from "./vertex-research-chat-conversation-runtime.ts";
 import type { ResearchChatModelPrivacyOperations } from "./vertex-research-chat-model-privacy.ts";
 import type { VertexReadDependencies } from "./vertex-service.ts";
+import type { VertexViewerGrantService } from "./vertex-viewer-grants-service.ts";
 import type { VertexWorkerRequestContext } from "./vertex-worker-auth.ts";
 import type { VertexWorkerServiceDependencies } from "./vertex-worker-service.ts";
 
@@ -150,6 +150,8 @@ export type ApiContext = Readonly<{
   // Tracked background scheduler for database work: the request connection stays open until the
   // task settles. Absent => callers run the work before responding.
   scheduleDatabaseTask?: WaitUntil;
+  // Releases the request DB connection and concurrency slot early before slow external HTTP waits.
+  releaseDatabaseScope?: () => Promise<void>;
   contactDelivery?: ContactDeliveryPort;
   contactThrottle?: ContactThrottlePort;
   contactThrottleKey?: string;
@@ -196,6 +198,7 @@ export type ApiContextDependencies = Readonly<{
   // engines.status, markets.json for marketContext.get. null => not configured.
   engineStatus?: string | null;
   backtestRunsEngine?: BacktestRunsEngineSetting;
+  releaseDatabaseScope?: () => Promise<void>;
   engineComparison?: "off" | "on";
   hostLabel?: string;
   // Tailnet-only human 2FA recovery service (VERTEX_IBKR_RECOVERY_URL, own token
@@ -289,6 +292,8 @@ export const createApiContext = (
     ibkrMonitor: dependencies.ibkrMonitor ?? null,
     ibkrRecovery: dependencies.ibkrRecovery ?? null,
     jev: dependencies.jev ?? null,
+    lseData: dependencies.lseData ?? null,
+    lseDataPort: dependencies.lseDataPort ?? null,
     marketHistory: dependencies.marketHistory ?? null,
     operatorEmails: Object.freeze(
       (dependencies.operatorEmails ?? []).map((email) =>
@@ -298,8 +303,6 @@ export const createApiContext = (
     portfolioMonitor: dependencies.portfolioMonitor ?? null,
     priceAlertsNtfy: dependencies.priceAlertsNtfy ?? null,
     quantData: dependencies.quantData ?? null,
-    lseData: dependencies.lseData ?? null,
-    lseDataPort: dependencies.lseDataPort ?? null,
     requestId: resolveApiRequestId(request, dependencies),
     researchLenses: dependencies.researchLenses ?? null,
     semanticDatabaseUrl: dependencies.semanticDatabaseUrl ?? null,
@@ -427,5 +430,15 @@ export const createApiContext = (
     ...(dependencies.vertexViewerGrants === undefined
       ? {}
       : { vertexViewerGrants: dependencies.vertexViewerGrants }),
+    ...(dependencies.releaseDatabaseScope === undefined
+      ? {}
+      : { releaseDatabaseScope: dependencies.releaseDatabaseScope }),
   };
+};
+
+/** Releases the request DB concurrency slot before a slow external HTTP wait, when wired. */
+export const releaseRequestDatabase = async (
+  context: Pick<ApiContext, "releaseDatabaseScope">
+): Promise<void> => {
+  await context.releaseDatabaseScope?.();
 };

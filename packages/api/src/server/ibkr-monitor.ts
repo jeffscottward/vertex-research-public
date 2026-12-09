@@ -3,6 +3,12 @@ import { z } from "zod";
 
 import { appContract } from "../contract.ts";
 import {
+  type MarketVolatilityOutput,
+  MarketVolatilityOutputSchema,
+  type RoundHandleCheckOutput,
+  RoundHandleCheckOutputSchema,
+} from "../contracts/ibkr-monitor.ts";
+import {
   PORTFOLIO_MONITOR_MAX_MESSAGES,
   PORTFOLIO_MONITOR_MAX_ROWS,
   type PortfolioGatewayState,
@@ -12,13 +18,7 @@ import {
   PortfolioMonitorOutputSchema,
   type PortfolioMonitorPosition,
 } from "../contracts/portfolio-monitor.ts";
-import {
-  type MarketVolatilityOutput,
-  MarketVolatilityOutputSchema,
-  type RoundHandleCheckOutput,
-  RoundHandleCheckOutputSchema,
-} from "../contracts/ibkr-monitor.ts";
-import type { ApiContext } from "./context.ts";
+import { type ApiContext, releaseRequestDatabase } from "./context.ts";
 import type { DeployStatusFetch } from "./deploy-status.ts";
 import { requireOperator } from "./operator-access.ts";
 import {
@@ -99,102 +99,102 @@ const str = z.string().max(400);
 const ms = z.number().finite().nonnegative();
 
 const UpstreamPositionSchema = z.object({
-  id: z.union([z.string().max(40), z.number()]),
-  symbol: str,
-  secType: str,
-  currency: str.optional().default(""),
-  desc: str.optional().default(""),
-  position: z.number().finite(),
   avgPrice: num,
+  costBasis: num,
+  currency: str.optional().default(""),
+  dailyPnl: num,
+  desc: str.optional().default(""),
+  id: z.union([z.string().max(40), z.number()]),
   last: num,
   marketValue: num,
-  costBasis: num,
-  dailyPnl: num,
+  position: z.number().finite(),
+  realized: num,
+  secType: str,
+  symbol: str,
   unrealized: num,
   unrealizedPct: num,
-  realized: num,
   weightPct: num,
 });
 
 const UpstreamOrderSchema = z.object({
-  key: str,
-  permId: z.number().int(),
-  clientId: z.number().int(),
-  orderId: z.number().int(),
-  parentKey: str.nullable().optional(),
-  ocaGroup: str.optional().default(""),
-  orderRef: str.optional().default(""),
-  conId: z.union([z.string().max(40), z.number()]),
-  symbol: str,
-  secType: str,
   action: str,
-  orderType: str,
-  qty: num,
-  filledQty: num,
-  remaining: num,
   avgFill: num,
-  lmt: num,
-  stop: num,
-  trailPct: num,
-  tif: str.optional().default(""),
-  outsideRth: z.boolean().optional().default(false),
-  status: str,
-  completedTime: str.optional().default(""),
+  clientId: z.number().int(),
   completedStatus: str.optional().default(""),
+  completedTime: str.optional().default(""),
+  conId: z.union([z.string().max(40), z.number()]),
+  filledQty: num,
+  key: str,
+  lmt: num,
+  ocaGroup: str.optional().default(""),
+  orderId: z.number().int(),
+  orderRef: str.optional().default(""),
+  orderType: str,
+  outsideRth: z.boolean().optional().default(false),
+  parentKey: str.nullable().optional(),
+  permId: z.number().int(),
+  qty: num,
+  remaining: num,
+  secType: str,
+  status: str,
+  stop: num,
+  symbol: str,
+  tif: str.optional().default(""),
+  trailPct: num,
 });
 
 const UpstreamExecutionSchema = z.object({
-  execId: str,
-  time: str,
-  symbol: str,
-  secType: str,
-  localSymbol: str.optional().default(""),
-  permId: z.number().int().nullable().optional().default(null),
-  side: str,
-  shares: num,
-  price: num,
   avgPrice: num,
   commission: num,
-  realized: num,
   exchange: str.optional().default(""),
+  execId: str,
+  localSymbol: str.optional().default(""),
   orderRef: str.optional().default(""),
+  permId: z.number().int().nullable().optional().default(null),
+  price: num,
+  realized: num,
+  secType: str,
+  shares: num,
+  side: str,
+  symbol: str,
+  time: str,
 });
 
 // Only the fields the Portfolio tab uses are read; other ibkr-monitor fields are dropped.
 const IbkrMonitorSnapshotSchema = z.object({
+  // Absent from an ibkr-monitor version that does not report the account mode.
+  account: z
+    .object({
+      mode: z.string().max(16).nullable(),
+      modeConfirmedAt: ms.nullable(),
+      modeError: z.string().max(32).nullable(),
+      modeSource: z.string().max(16).nullable(),
+    })
+    .optional(),
+  accountCount: z.number().int().nonnegative().optional(),
+  completed: z.array(UpstreamOrderSchema).max(PORTFOLIO_MONITOR_MAX_ROWS),
+  errors: z
+    .array(
+      z.object({ code: z.number().int(), msg: z.string().max(2000), t: ms })
+    )
+    .max(200)
+    .optional()
+    .default([]),
+  executions: z.array(UpstreamExecutionSchema).max(PORTFOLIO_MONITOR_MAX_ROWS),
+  orders: z.array(UpstreamOrderSchema).max(PORTFOLIO_MONITOR_MAX_ROWS),
+  ordersAsOf: ms.nullable().optional(),
+  pnl: z.object({ daily: num, realized: num, unrealized: num }),
+  positions: z.array(UpstreamPositionSchema).max(PORTFOLIO_MONITOR_MAX_ROWS),
   status: z.object({
     bridge: z.string().max(40),
-    stale: z.boolean(),
     dataAsOf: ms.nullable(),
     lastError: z.string().max(2000).nullable().optional(),
     serverTime: ms,
     // Start of the current bridge state (live since / down since). ibkr-monitor with account mode.
     since: ms.nullable().optional(),
+    stale: z.boolean(),
   }),
-  // Absent from an ibkr-monitor version that does not report the account mode.
-  account: z
-    .object({
-      mode: z.string().max(16).nullable(),
-      modeSource: z.string().max(16).nullable(),
-      modeConfirmedAt: ms.nullable(),
-      modeError: z.string().max(32).nullable(),
-    })
-    .optional(),
-  accountCount: z.number().int().nonnegative().optional(),
   summary: z.record(z.string().max(60), z.number().finite().nullable()),
-  pnl: z.object({ daily: num, unrealized: num, realized: num }),
-  positions: z.array(UpstreamPositionSchema).max(PORTFOLIO_MONITOR_MAX_ROWS),
-  orders: z.array(UpstreamOrderSchema).max(PORTFOLIO_MONITOR_MAX_ROWS),
-  ordersAsOf: ms.nullable().optional(),
-  completed: z.array(UpstreamOrderSchema).max(PORTFOLIO_MONITOR_MAX_ROWS),
-  executions: z.array(UpstreamExecutionSchema).max(PORTFOLIO_MONITOR_MAX_ROWS),
-  errors: z
-    .array(
-      z.object({ t: ms, code: z.number().int(), msg: z.string().max(2000) })
-    )
-    .max(200)
-    .optional()
-    .default([]),
 });
 
 /** IBKR sends Double.MAX (~1.8e308) for "unset" values such as realized P&L on opening fills. */
@@ -224,55 +224,55 @@ export const ibkrBridgeGateway = (bridge: string): PortfolioGatewayState => {
 const mapPosition = (
   row: z.infer<typeof UpstreamPositionSchema>
 ): PortfolioMonitorPosition => ({
-  id: scrubPortfolioText(String(row.id), 24),
-  symbol: scrubPortfolioText(row.symbol, 24),
-  secType: scrubPortfolioText(row.secType, 12),
-  currency: scrubPortfolioText(row.currency, 8),
-  description: scrubPortfolioText(row.desc === "" ? row.symbol : row.desc, 80),
-  position: row.position,
   avgPrice: nn(row.avgPrice),
+  costBasis: nn(row.costBasis),
+  currency: scrubPortfolioText(row.currency, 8),
+  dailyPnl: nn(row.dailyPnl),
+  description: scrubPortfolioText(row.desc === "" ? row.symbol : row.desc, 80),
+  id: scrubPortfolioText(String(row.id), 24),
   last: nn(row.last),
   marketValue: nn(row.marketValue),
-  costBasis: nn(row.costBasis),
-  dailyPnl: nn(row.dailyPnl),
+  position: row.position,
+  realized: nn(row.realized),
+  secType: scrubPortfolioText(row.secType, 12),
+  symbol: scrubPortfolioText(row.symbol, 24),
   unrealized: nn(row.unrealized),
   unrealizedPct: nn(row.unrealizedPct),
-  realized: nn(row.realized),
   weightPct: nn(row.weightPct),
 });
 
 const mapOrder = (
   order: z.infer<typeof UpstreamOrderSchema>
 ): PortfolioMonitorOrder => ({
-  key: scrubPortfolioText(order.key, 80),
-  permId: order.permId,
+  action: scrubPortfolioText(order.action, 8),
+  avgFill: nn(order.avgFill),
   clientId: order.clientId,
+  completedStatus: scrubPortfolioText(order.completedStatus, 200),
+  completedTime: scrubPortfolioText(order.completedTime, 40),
+  conId: scrubPortfolioText(String(order.conId), 24),
+  filledQty: nn(order.filledQty),
+  key: scrubPortfolioText(order.key, 80),
+  limitPrice: nn(order.lmt),
+  ocaGroup: scrubPortfolioText(order.ocaGroup, 80),
   orderId: order.orderId,
+  orderRef: scrubPortfolioText(order.orderRef, 80),
+  orderType: scrubPortfolioText(order.orderType, 24),
+  outsideRth: order.outsideRth,
   parentKey:
     order.parentKey === null ||
     order.parentKey === undefined ||
     order.parentKey === ""
       ? null
       : scrubPortfolioText(order.parentKey, 80),
-  ocaGroup: scrubPortfolioText(order.ocaGroup, 80),
-  orderRef: scrubPortfolioText(order.orderRef, 80),
-  conId: scrubPortfolioText(String(order.conId), 24),
-  symbol: scrubPortfolioText(order.symbol, 24),
-  secType: scrubPortfolioText(order.secType, 12),
-  action: scrubPortfolioText(order.action, 8),
-  orderType: scrubPortfolioText(order.orderType, 24),
+  permId: order.permId,
   qty: nn(order.qty),
-  filledQty: nn(order.filledQty),
   remaining: nn(order.remaining),
-  avgFill: nn(order.avgFill),
-  limitPrice: nn(order.lmt),
-  stopPrice: nn(order.stop),
-  trailPct: nn(order.trailPct),
-  tif: scrubPortfolioText(order.tif, 12),
-  outsideRth: order.outsideRth,
+  secType: scrubPortfolioText(order.secType, 12),
   status: scrubPortfolioText(order.status, 40),
-  completedTime: scrubPortfolioText(order.completedTime, 40),
-  completedStatus: scrubPortfolioText(order.completedStatus, 200),
+  stopPrice: nn(order.stop),
+  symbol: scrubPortfolioText(order.symbol, 24),
+  tif: scrubPortfolioText(order.tif, 12),
+  trailPct: nn(order.trailPct),
 });
 
 // A parent key that points at no listed order is dropped, so the table never nests under a ghost.
@@ -291,21 +291,21 @@ const linkOrders = (
 const mapExecution = (
   execution: z.infer<typeof UpstreamExecutionSchema>
 ): PortfolioMonitorExecution => ({
-  execId: scrubPortfolioText(execution.execId, 80),
-  time: scrubPortfolioText(execution.time, 40),
-  symbol: scrubPortfolioText(execution.symbol, 24),
-  secType: scrubPortfolioText(execution.secType, 12),
-  localSymbol: scrubPortfolioText(execution.localSymbol, 40),
-  permId:
-    execution.permId !== null && execution.permId > 0 ? execution.permId : null,
-  side: scrubPortfolioText(execution.side, 8),
-  shares: nn(execution.shares),
-  price: nn(execution.price),
   avgPrice: nn(execution.avgPrice),
   commission: nn(execution.commission),
-  realized: nn(execution.realized),
   exchange: scrubPortfolioText(execution.exchange, 24),
+  execId: scrubPortfolioText(execution.execId, 80),
+  localSymbol: scrubPortfolioText(execution.localSymbol, 40),
   orderRef: scrubPortfolioText(execution.orderRef, 80),
+  permId:
+    execution.permId !== null && execution.permId > 0 ? execution.permId : null,
+  price: nn(execution.price),
+  realized: nn(execution.realized),
+  secType: scrubPortfolioText(execution.secType, 12),
+  shares: nn(execution.shares),
+  side: scrubPortfolioText(execution.side, 8),
+  symbol: scrubPortfolioText(execution.symbol, 24),
+  time: scrubPortfolioText(execution.time, 40),
 });
 
 const summaryValue = (
@@ -335,70 +335,20 @@ export const toIbkrMonitorOutput = (
   const { summary } = document;
   const lastError = document.status.lastError;
   const output: PortfolioMonitorOutput = {
-    source: "ibkr-gateway",
-    readOnly: true,
-    status: {
-      gateway,
-      connected: gateway === "live",
-      dataAsOf:
-        document.status.dataAsOf === null
-          ? null
-          : isoMs(document.status.dataAsOf),
-      ordersAsOf:
-        document.ordersAsOf === null || document.ordersAsOf === undefined
-          ? null
-          : isoMs(document.ordersAsOf),
-      generatedAt: isoMs(document.status.serverTime),
-      receivedAt: receivedAt.toISOString(),
-      lastError:
-        lastError === null || lastError === undefined || lastError === ""
-          ? null
-          : scrubPortfolioText(lastError, 300),
-      since:
-        document.status.since === null || document.status.since === undefined
-          ? null
-          : isoMs(document.status.since),
-      clientId: IBKR_MONITOR_CLIENT_ID,
-    },
     // ibkr-monitor derives live/paper on the VPS (gateway trading mode + account code prefixes) and
     // sends only the word; account codes never reach this server.
     account: toPortfolioAccount({
-      reported: document.account !== undefined,
+      count: document.accountCount ?? 0,
       mode: document.account?.mode,
-      modeSource: document.account?.modeSource,
       modeConfirmedAt:
         document.account?.modeConfirmedAt === null ||
         document.account?.modeConfirmedAt === undefined
           ? null
           : isoMs(document.account.modeConfirmedAt),
       modeError: document.account?.modeError,
-      count: document.accountCount ?? 0,
+      modeSource: document.account?.modeSource,
+      reported: document.account !== undefined,
     }),
-    summary: {
-      netLiquidation: summaryValue(summary, "NetLiquidation"),
-      totalCashValue: summaryValue(summary, "TotalCashValue"),
-      settledCash: summaryValue(summary, "SettledCash"),
-      buyingPower: summaryValue(summary, "BuyingPower"),
-      availableFunds: summaryValue(summary, "AvailableFunds"),
-      excessLiquidity: summaryValue(summary, "ExcessLiquidity"),
-      initMarginReq: summaryValue(summary, "InitMarginReq"),
-      maintMarginReq: summaryValue(summary, "MaintMarginReq"),
-      grossPositionValue: summaryValue(summary, "GrossPositionValue"),
-      equityWithLoanValue: summaryValue(summary, "EquityWithLoanValue"),
-      cushion: summaryValue(summary, "Cushion"),
-      leverage: summaryValue(summary, "Leverage"),
-      lookAheadExcessLiquidity: summaryValue(
-        summary,
-        "LookAheadExcessLiquidity"
-      ),
-    },
-    pnl: {
-      daily: nn(document.pnl.daily),
-      unrealized: nn(document.pnl.unrealized),
-      realized: nn(document.pnl.realized),
-    },
-    positions,
-    orders: linkOrders(document.orders.map(mapOrder)),
     completed: linkOrders(document.completed.map(mapOrder)),
     executions: [...document.executions]
       .sort((left, right) => left.time.localeCompare(right.time))
@@ -410,6 +360,56 @@ export const toIbkrMonitorOutput = (
         code: entry.code,
         message: scrubPortfolioText(entry.msg, 200),
       })),
+    orders: linkOrders(document.orders.map(mapOrder)),
+    pnl: {
+      daily: nn(document.pnl.daily),
+      realized: nn(document.pnl.realized),
+      unrealized: nn(document.pnl.unrealized),
+    },
+    positions,
+    readOnly: true,
+    source: "ibkr-gateway",
+    status: {
+      clientId: IBKR_MONITOR_CLIENT_ID,
+      connected: gateway === "live",
+      dataAsOf:
+        document.status.dataAsOf === null
+          ? null
+          : isoMs(document.status.dataAsOf),
+      gateway,
+      generatedAt: isoMs(document.status.serverTime),
+      lastError:
+        lastError === null || lastError === undefined || lastError === ""
+          ? null
+          : scrubPortfolioText(lastError, 300),
+      ordersAsOf:
+        document.ordersAsOf === null || document.ordersAsOf === undefined
+          ? null
+          : isoMs(document.ordersAsOf),
+      receivedAt: receivedAt.toISOString(),
+      since:
+        document.status.since === null || document.status.since === undefined
+          ? null
+          : isoMs(document.status.since),
+    },
+    summary: {
+      availableFunds: summaryValue(summary, "AvailableFunds"),
+      buyingPower: summaryValue(summary, "BuyingPower"),
+      cushion: summaryValue(summary, "Cushion"),
+      equityWithLoanValue: summaryValue(summary, "EquityWithLoanValue"),
+      excessLiquidity: summaryValue(summary, "ExcessLiquidity"),
+      grossPositionValue: summaryValue(summary, "GrossPositionValue"),
+      initMarginReq: summaryValue(summary, "InitMarginReq"),
+      leverage: summaryValue(summary, "Leverage"),
+      lookAheadExcessLiquidity: summaryValue(
+        summary,
+        "LookAheadExcessLiquidity"
+      ),
+      maintMarginReq: summaryValue(summary, "MaintMarginReq"),
+      netLiquidation: summaryValue(summary, "NetLiquidation"),
+      settledCash: summaryValue(summary, "SettledCash"),
+      totalCashValue: summaryValue(summary, "TotalCashValue"),
+    },
   };
   return PortfolioMonitorOutputSchema.parse(withholdOnModeMismatch(output));
 };
@@ -457,8 +457,8 @@ export const fetchIbkrMonitorJson = async (
     let response: Response;
     try {
       response = await doFetch(url, {
-        method: "GET",
         headers: { accept: "application/json" },
+        method: "GET",
         redirect: "manual",
         signal: controller.signal,
       });
@@ -510,20 +510,20 @@ export const fetchIbkrMonitorSnapshot = async (
 const UpstreamVolatilitySchema = z.object({
   orderCheck: z.object({
     checked: z.number().int().nonnegative(),
-    skippedTrailing: z.number().int().nonnegative(),
     flagged: z
       .array(
         z.object({
+          handle: str,
           key: str,
           kind: z.enum(["stop", "limit"]),
-          price: z.number().finite(),
-          handle: str,
-          side: z.enum(["below", "above"]),
           offset: z.number().finite(),
+          price: z.number().finite(),
+          side: z.enum(["below", "above"]),
           suggested: z.number().finite(),
         })
       )
       .max(PORTFOLIO_MONITOR_MAX_ROWS * 2),
+    skippedTrailing: z.number().int().nonnegative(),
   }),
 });
 
@@ -536,16 +536,16 @@ export const toRoundHandleCheck = (raw: unknown): RoundHandleCheckOutput => {
   const { checked, skippedTrailing, flagged } = parsed.data.orderCheck;
   return RoundHandleCheckOutputSchema.parse({
     checked,
-    skippedTrailing,
     flags: flagged.map((flag) => ({
+      handle: scrubPortfolioText(flag.handle, 80),
       key: scrubPortfolioText(flag.key, 80),
       kind: flag.kind,
-      price: flag.price,
-      handle: scrubPortfolioText(flag.handle, 80),
-      side: flag.side,
       offset: flag.offset,
+      price: flag.price,
+      side: flag.side,
       suggested: flag.suggested,
     })),
+    skippedTrailing,
   });
 };
 
@@ -559,11 +559,11 @@ export const fetchIbkrMonitorRoundHandles = async (
 
 const UpstreamSeriesSchema = z
   .object({
-    value: z.number().finite(),
     asOf: z.string().max(40),
     change1d: num,
     pct1y: num,
     stale: z.boolean(),
+    value: z.number().finite(),
   })
   .nullable()
   .optional();
@@ -574,42 +574,42 @@ const UpstreamSourceSchema = z
 
 // Only market fields are read from GET /api/volatility; orderCheck stays with roundHandles.
 const UpstreamMarketVolatilitySchema = z.object({
+  implied: z
+    .object({
+      band: z.enum(["normal", "notable", "review"]).nullable().optional(),
+      impliedPct: num,
+      multiple: num,
+    })
+    .nullable()
+    .optional(),
   sources: z
     .object({ cboe: UpstreamSourceSchema, spx: UpstreamSourceSchema })
+    .optional(),
+  spread: UpstreamSeriesSchema,
+  spx: z
+    .object({
+      movePct: num,
+      price: z.number().finite(),
+      quoteTime: ms.max(8.64e15).nullable().optional(),
+      sessionDate: z.string().max(40).nullable().optional(),
+      sessionOpen: z.boolean(),
+    })
+    .nullable()
     .optional(),
   vix: UpstreamSeriesSchema,
   vixeq: UpstreamSeriesSchema,
   vvix: UpstreamSeriesSchema,
-  spread: UpstreamSeriesSchema,
-  spx: z
-    .object({
-      price: z.number().finite(),
-      movePct: num,
-      sessionOpen: z.boolean(),
-      quoteTime: ms.max(8.64e15).nullable().optional(),
-      sessionDate: z.string().max(40).nullable().optional(),
-    })
-    .nullable()
-    .optional(),
-  implied: z
-    .object({
-      impliedPct: num,
-      multiple: num,
-      band: z.enum(["normal", "notable", "review"]).nullable().optional(),
-    })
-    .nullable()
-    .optional(),
 });
 
 type UpstreamSeries = z.infer<typeof UpstreamSeriesSchema>;
 const series = (value: UpstreamSeries) =>
   value
     ? {
-        value: value.value,
         asOf: value.asOf,
         change1d: nn(value.change1d),
         pct1y: nn(value.pct1y),
         stale: value.stale,
+        value: value.value,
       }
     : null;
 
@@ -627,15 +627,19 @@ export const toMarketVolatility = (raw: unknown): MarketVolatilityOutput => {
     error ? [`${label}: ${scrubPortfolioText(error, 180)}`] : []
   );
   return MarketVolatilityOutputSchema.parse({
-    vix: series(data.vix),
-    vixeq: series(data.vixeq),
-    vvix: series(data.vvix),
+    implied: data.implied
+      ? {
+          band: data.implied.band ?? null,
+          impliedPct: nn(data.implied.impliedPct),
+          multiple: nn(data.implied.multiple),
+        }
+      : null,
+    sourceErrors,
     spread: series(data.spread),
     spx: data.spx
       ? {
-          price: data.spx.price,
           movePct: nn(data.spx.movePct),
-          sessionOpen: data.spx.sessionOpen,
+          price: data.spx.price,
           quoteTime:
             data.spx.quoteTime === null ||
             data.spx.quoteTime === undefined ||
@@ -646,16 +650,12 @@ export const toMarketVolatility = (raw: unknown): MarketVolatilityOutput => {
             data.spx.sessionDate === null || data.spx.sessionDate === undefined
               ? null
               : scrubPortfolioText(data.spx.sessionDate, 40) || null,
+          sessionOpen: data.spx.sessionOpen,
         }
       : null,
-    implied: data.implied
-      ? {
-          impliedPct: nn(data.implied.impliedPct),
-          multiple: nn(data.implied.multiple),
-          band: data.implied.band ?? null,
-        }
-      : null,
-    sourceErrors,
+    vix: series(data.vix),
+    vixeq: series(data.vixeq),
+    vvix: series(data.vvix),
   });
 };
 
@@ -682,10 +682,12 @@ export const setIbkrMonitorFetchOptionsForTesting = (
 
 // Maps typed proxy failures to the contract errors once for every ibkrMonitor procedure.
 const viaProxy = async <T>(
+  context: ApiContext,
   errors: unknown,
   read: () => Promise<T>
 ): Promise<T> => {
   const failures = errors as IbkrMonitorErrorFactories;
+  await releaseRequestDatabase(context);
   try {
     return await read();
   } catch (error) {
@@ -698,7 +700,7 @@ const viaProxy = async <T>(
 const ibkrMonitorSnapshot = api.ibkrMonitor.snapshot
   .use(requireOperator)
   .handler(({ context, errors }) =>
-    viaProxy(errors, () =>
+    viaProxy(context, errors, () =>
       fetchIbkrMonitorSnapshot(
         context.ibkrMonitor ?? null,
         ibkrMonitorFetchOptions
@@ -709,7 +711,7 @@ const ibkrMonitorSnapshot = api.ibkrMonitor.snapshot
 const ibkrMonitorRoundHandles = api.ibkrMonitor.roundHandles
   .use(requireOperator)
   .handler(({ context, errors }) =>
-    viaProxy(errors, () =>
+    viaProxy(context, errors, () =>
       fetchIbkrMonitorRoundHandles(
         context.ibkrMonitor ?? null,
         ibkrMonitorFetchOptions
@@ -720,7 +722,7 @@ const ibkrMonitorRoundHandles = api.ibkrMonitor.roundHandles
 const ibkrMonitorVolatility = api.ibkrMonitor.volatility
   .use(requireOperator)
   .handler(({ context, errors }) =>
-    viaProxy(errors, () =>
+    viaProxy(context, errors, () =>
       fetchIbkrMonitorVolatility(
         context.ibkrMonitor ?? null,
         ibkrMonitorFetchOptions
@@ -729,7 +731,7 @@ const ibkrMonitorVolatility = api.ibkrMonitor.volatility
   );
 
 export const ibkrMonitorRouter = {
-  snapshot: ibkrMonitorSnapshot,
   roundHandles: ibkrMonitorRoundHandles,
+  snapshot: ibkrMonitorSnapshot,
   volatility: ibkrMonitorVolatility,
 };

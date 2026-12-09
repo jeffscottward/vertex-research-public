@@ -5,7 +5,7 @@ import type {
   PortfolioMonitorOutput,
   PortfolioMonitorPosition,
 } from "@darkfactory/api";
-import { Button, Skeleton, StatusBadge, cn } from "@darkfactory/ui";
+import { Button, cn, Skeleton, StatusBadge } from "@darkfactory/ui";
 import {
   CollapsibleSummary,
   type StickyTab,
@@ -15,36 +15,40 @@ import { RotateCcw } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 
 import { OperatorAccessRequired } from "./agent-ops-client.tsx";
+import { type ApiFailure, describeApiFailure } from "./api-failure.ts";
+import {
+  IbkrRecoveryButton,
+  IbkrRecoveryPanel,
+  type IbkrRecoveryProps,
+  useIbkrRecovery,
+} from "./ibkr-recovery-control.tsx";
 import {
   AllocationChart,
   PnlChart,
   StopLadders,
 } from "./portfolio-monitor-charts.tsx";
-import { type ApiFailure, describeApiFailure } from "./api-failure.ts";
 import {
   createBrowserPortfolioMonitorGateway,
   type PortfolioMonitorGateway,
 } from "./portfolio-monitor-client.ts";
-import { usePositionActions } from "./position-actions.tsx";
 import { useStoredState } from "./portfolio-monitor-controls.tsx";
-import type { VertexOrdersGateway } from "./vertex-orders-client.ts";
 import {
-  PNL_TONE_CLASS,
-  REFRESH_INTERVALS,
   accountBadge,
   accountDataWithheld,
   ageSeconds,
   clock,
   completedToday,
-  isOptionPosition,
   failureVisible,
+  type Health,
+  isOptionPosition,
+  type MonitorSection,
   modeConfirmedText,
   monitorHealth,
   normalizeInterval,
+  PNL_TONE_CLASS,
+  REFRESH_INTERVALS,
   roundHandleFailureText,
   summaryStats,
-  type Health,
-  type MonitorSection,
 } from "./portfolio-monitor-model.ts";
 import {
   ExecutionsTable,
@@ -53,6 +57,8 @@ import {
   type RoundHandleFlags,
   roundHandleFlags,
 } from "./portfolio-monitor-tables.tsx";
+import { usePositionActions } from "./position-actions.tsx";
+import type { VertexOrdersGateway } from "./vertex-orders-client.ts";
 
 export const INTERVAL_STORAGE_KEY = "vertex.monitor.interval.v1";
 const ORDER_ACTIONS_NOTICE =
@@ -61,21 +67,23 @@ export const READ_ONLY_NOTICE =
   "Read-only view of IBKR. Orders cannot be placed, changed or cancelled here.";
 
 export interface PortfolioMonitorProps {
-  readonly gateway?: PortfolioMonitorGateway;
   // false: the server has no portfolio service address; no request is sent.
   readonly configured?: boolean;
-  // Heading text; the Portfolio tab names its source.
-  readonly title?: string;
   // Tab shown when ?tab= is absent or unknown; Positions by default.
   readonly defaultTab?: string;
-  // ?tab= from the server request, so a deep link renders that tab on the first paint.
-  readonly initialTab?: string | undefined;
   // Page views that do not read the snapshot (projection, Vertex orders); after the sections.
   readonly extraTabs?: readonly StickyTab[];
+  readonly gateway?: PortfolioMonitorGateway;
+  // ?tab= from the server request, so a deep link renders that tab on the first paint.
+  readonly initialTab?: string | undefined;
   // Called after a tab's content opens (mounts), with that tab's value.
   readonly onTabShown?: (value: string) => void;
   // Owner order buttons (Close / Buy / Sell) per position; absent => read-only table.
   readonly ordersGateway?: VertexOrdersGateway;
+  // The human "Send IBKR 2FA request" control. Absent or not configured => not shown.
+  readonly recovery?: IbkrRecoveryProps;
+  // Heading text; the Portfolio tab names its source.
+  readonly title?: string;
 }
 
 /** The section tabs, in page order. The labels are the tab names in the sticky tab bar. */
@@ -83,11 +91,11 @@ const MONITOR_SECTION_TABS: readonly Readonly<{
   value: MonitorSection;
   label: string;
 }>[] = [
-  { value: "positions", label: "Positions" },
-  { value: "orders-stops", label: "Orders & stops" },
-  { value: "pnl", label: "P&L" },
-  { value: "allocation", label: "Allocation" },
-  { value: "options", label: "Options" },
+  { label: "Positions", value: "positions" },
+  { label: "Orders & stops", value: "orders-stops" },
+  { label: "P&L", value: "pnl" },
+  { label: "Allocation", value: "allocation" },
+  { label: "Options", value: "options" },
 ];
 
 type PositionActionCell = (
@@ -96,8 +104,8 @@ type PositionActionCell = (
 ) => ReactNode;
 
 const NOT_CONFIGURED_FAILURE: ApiFailure = Object.freeze({
-  kind: "not-configured",
   code: "NOT_CONFIGURED",
+  kind: "not-configured",
   message: "VERTEX_PORTFOLIO_URL is not set on this server",
 });
 
@@ -156,10 +164,10 @@ export const useSnapshotFeed = (
   notConfigured: ApiFailure = NOT_CONFIGURED_FAILURE
 ): Feed => {
   const [feed, setFeed] = useState<Feed>({
-    snapshot: null,
+    failingSince: null,
     failure: enabled ? null : notConfigured,
     fetchedAt: null,
-    failingSince: null,
+    snapshot: null,
   });
   useEffect(() => {
     if (!enabled) return;
@@ -184,8 +192,8 @@ export const useSnapshotFeed = (
       if (alive)
         setFeed((current) => ({
           ...current,
-          failure,
           failingSince: current.failingSince ?? Date.now(),
+          failure,
         }));
     };
     const load = async (): Promise<void> => {
@@ -197,10 +205,10 @@ export const useSnapshotFeed = (
         retried = false;
         if (alive)
           setFeed({
-            snapshot,
+            failingSince: null,
             failure: null,
             fetchedAt: Date.now(),
-            failingSince: null,
+            snapshot,
           });
       } catch (error) {
         onFailure(error);
@@ -239,9 +247,9 @@ const useRoundHandles = (
   enabled: boolean
 ): RoundHandleFeed => {
   const [feed, setFeed] = useState<RoundHandleFeed>({
-    flags: null,
-    failure: null,
     failedAt: null,
+    failure: null,
+    flags: null,
   });
   const read = gateway.roundHandles;
   useEffect(() => {
@@ -252,16 +260,16 @@ const useRoundHandles = (
         const check = await read();
         if (alive)
           setFeed({
-            flags: roundHandleFlags(check.flags),
-            failure: null,
             failedAt: null,
+            failure: null,
+            flags: roundHandleFlags(check.flags),
           });
       } catch (error) {
         if (alive)
           setFeed({
-            flags: null,
-            failure: describeApiFailure(error),
             failedAt: Date.now(),
+            failure: describeApiFailure(error),
+            flags: null,
           });
       }
     };
@@ -486,24 +494,24 @@ const OrdersStopsSection = ({
       <OrdersTable
         empty="No open orders."
         handles={handles.flags ?? undefined}
-        withheld={withheld}
         orders={snapshot.orders}
         title="Open orders"
         titleId="pm-open-orders-title"
+        withheld={withheld}
       />
       <StopLadders
-        withheld={withheld}
         orders={snapshot.orders}
         positions={snapshot.positions}
+        withheld={withheld}
       />
       <ExecutionsTable executions={snapshot.executions} withheld={withheld} />
       <OrdersTable
         completed
         empty="No completed or cancelled orders today."
-        withheld={withheld}
         orders={completedToday(snapshot.completed, new Date(nowMs))}
         title="Completed / cancelled today"
         titleId="pm-completed-title"
+        withheld={withheld}
       />
     </div>
   );
@@ -529,9 +537,9 @@ const SectionBody = ({
       return (
         <OrdersStopsSection
           gateway={gateway}
-          withheld={withheld}
           nowMs={nowMs}
           snapshot={snapshot}
+          withheld={withheld}
         />
       );
     }
@@ -550,11 +558,11 @@ const SectionBody = ({
     case "options": {
       return (
         <PositionsPanel
-          empty="No option positions."
-          withheld={withheld}
           actions={actions}
+          empty="No option positions."
           positions={snapshot.positions.filter(isOptionPosition)}
           title="Option positions"
+          withheld={withheld}
         />
       );
     }
@@ -562,8 +570,8 @@ const SectionBody = ({
       return (
         <PositionsPanel
           actions={actions}
-          withheld={withheld}
           positions={snapshot.positions}
+          withheld={withheld}
         />
       );
     }
@@ -629,8 +637,10 @@ export const PortfolioMonitor = ({
   initialTab,
   onTabShown,
   ordersGateway,
+  recovery,
 }: PortfolioMonitorProps) => {
   const orderActions = usePositionActions(ordersGateway);
+  const recoveryModel = useIbkrRecovery(recovery ?? {});
   const [gateway] = useState(
     () => suppliedGateway ?? createBrowserPortfolioMonitorGateway()
   );
@@ -647,19 +657,19 @@ export const PortfolioMonitor = ({
     feed.failure !== null &&
     (snapshot === null ||
       failureVisible({
-        kind: feed.failure.kind,
         failingSince: feed.failingSince,
-        nowMs,
         intervalS,
+        kind: feed.failure.kind,
+        nowMs,
       }))
       ? feed.failure
       : null;
   const health = monitorHealth({
-    snapshot,
     failureKind: failure?.kind ?? null,
-    nowMs,
     intervalS,
+    nowMs,
     retrying: feed.failure !== null && failure === null,
+    snapshot,
   });
   const age =
     snapshot === null ? null : ageSeconds(snapshot.status.dataAsOf, nowMs);
@@ -746,6 +756,7 @@ export const PortfolioMonitor = ({
           {snapshot === null ? null : (
             <AccountBadge account={snapshot.account} />
           )}
+          <IbkrRecoveryButton model={recoveryModel} nowMs={nowMs} />
           <label
             className="text-muted-foreground text-xs"
             htmlFor="pm-interval"
@@ -770,6 +781,7 @@ export const PortfolioMonitor = ({
           </select>
         </div>
       </header>
+      <IbkrRecoveryPanel model={recoveryModel} nowMs={nowMs} />
       {alert}
       <CollapsibleSummary id="portfolio" title="Summary">
         <div className="space-y-3">

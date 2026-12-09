@@ -7,13 +7,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   dispatchInternalOrpcRequest: vi.fn(),
-  getRequestPortalSession: vi.fn(async () => ({ isOperator: true })),
   emit: vi.fn(async () => undefined),
+  getRequestPortalSession: vi.fn(async () => ({ isOperator: true })),
+  headers: vi.fn(),
   parseServerEnv: vi.fn(() => ({
     APP_URL: "https://darkfactory.localhost",
     OTEL_SERVICE_NAME: "darkfactory-web",
   })),
-  headers: vi.fn(),
   portalSignInHref: vi.fn(() => "/sign-in?callbackURL=%2Fdashboard"),
   redirect: vi.fn((href: string): never => {
     throw new Error(`REDIRECT:${href}`);
@@ -26,8 +26,8 @@ vi.mock("@darkfactory/config/server", () => ({
   parseServerEnv: mocks.parseServerEnv,
 }));
 vi.mock("@darkfactory/observability/server/evlog", () => ({
-  initializeEvlog: vi.fn(() => ({})),
   createEvlogSink: vi.fn(() => ({ emit: mocks.emit })),
+  initializeEvlog: vi.fn(() => ({})),
 }));
 vi.mock("next/navigation", () => ({ redirect: mocks.redirect }));
 vi.mock("../../../lib/server-session.ts", () => ({
@@ -44,8 +44,8 @@ vi.mock("../../../lib/server-internal-dispatch.ts", () => ({
 import { DashboardWidgets } from "../../../components/portal/dashboard-widgets.tsx";
 import { DashboardViews } from "../../../components/portal/portfolio-monitor-dashboard.tsx";
 import type { DashboardSummary } from "../../../features/dashboard/view-model.ts";
+import { isIbkrRecoveryConfigured } from "../../../lib/ibkr-recovery-config.ts";
 import DashboardPage, {
-  isIbkrRecoveryConfigured,
   isIbkrMonitorConfigured,
   loadDashboardSummaryState,
   metadata,
@@ -53,25 +53,25 @@ import DashboardPage, {
 
 const DASHBOARD_EXPIRY = new Date("2030-01-01T00:00:00.000Z");
 const dashboardSummary: DashboardSummary = {
+  capabilities: {
+    ai: false,
+    analytics: false,
+    emailDelivery: false,
+    telemetryExport: false,
+  },
+  featureItems: {
+    active: 0,
+    archived: 0,
+    draft: 0,
+    recent: [],
+    total: 0,
+  },
   session: {
-    userId: "user-1",
+    expiresAt: DASHBOARD_EXPIRY,
     name: "Example Member",
     role: "member",
     status: "active",
-    expiresAt: DASHBOARD_EXPIRY,
-  },
-  featureItems: {
-    total: 0,
-    draft: 0,
-    active: 0,
-    archived: 0,
-    recent: [],
-  },
-  capabilities: {
-    ai: false,
-    emailDelivery: false,
-    analytics: false,
-    telemetryExport: false,
+    userId: "user-1",
   },
 };
 
@@ -100,16 +100,16 @@ const dashboardErrorResponse = (
 
 const dashboardCapacityResponse = (): Response =>
   Response.json(
-    { error: "Service temporarily at capacity", code: "DATABASE_CAPACITY" },
-    { status: 503, headers: { "retry-after": "1" } }
+    { code: "DATABASE_CAPACITY", error: "Service temporarily at capacity" },
+    { headers: { "retry-after": "1" }, status: 503 }
   );
 
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.headers.mockResolvedValue(
     new Headers({
-      cookie: "better-auth.session_token=opaque",
       "cf-connecting-ip": "203.0.113.42",
+      cookie: "better-auth.session_token=opaque",
     })
   );
   return mocks.dispatchInternalOrpcRequest.mockImplementation(async () =>
@@ -144,29 +144,29 @@ describe("dashboard summary loader", () => {
     await vi.advanceTimersByTimeAsync(6);
 
     await expect(result).resolves.toMatchObject({
-      type: "error",
       failure: {
-        kind: "timeout",
-        code: null,
         at: expect.any(String),
+        code: null,
+        kind: "timeout",
         timeoutMs: 5,
       },
+      type: "error",
     });
     return expect(mocks.emit).toHaveBeenCalledWith(
       expect.objectContaining({
-        name: "dashboard.summary-failed",
         errorCategory: "timeout",
+        name: "dashboard.summary-failed",
       })
     );
   });
 
   it("fails closed to an unavailable state when a chunked oRPC response exceeds the byte cap", async () => {
     const oversized = new ReadableStream<Uint8Array>({
+      cancel: vi.fn(),
       start: (controller) => {
         controller.enqueue(new Uint8Array(40_000));
         return controller.enqueue(new Uint8Array(40_000));
       },
-      cancel: vi.fn(),
     });
     const fetcher = vi.fn(async () => {
       return new Response(oversized, {
@@ -196,7 +196,7 @@ describe("dashboard summary loader", () => {
     );
 
     expect(content?.props).toMatchObject({
-      summaryState: { type: "ready", summary: dashboardSummary },
+      summaryState: { summary: dashboardSummary, type: "ready" },
     });
     return expect(mocks.dispatchInternalOrpcRequest).toHaveBeenCalledOnce();
   });
@@ -206,7 +206,7 @@ describe("dashboard summary loader", () => {
 
     await expect(
       loadDashboardSummaryState("better-auth.session_token=opaque", fetcher)
-    ).resolves.toEqual({ type: "ready", summary: dashboardSummary });
+    ).resolves.toEqual({ summary: dashboardSummary, type: "ready" });
     expect(fetcher).toHaveBeenCalledOnce();
     return expect(mocks.emit).not.toHaveBeenCalled();
   });
@@ -231,8 +231,8 @@ describe("dashboard summary loader", () => {
     expect(fetcher).toHaveBeenCalledOnce();
     await vi.advanceTimersByTimeAsync(1);
     await expect(result).resolves.toEqual({
-      type: "ready",
       summary: dashboardSummary,
+      type: "ready",
     });
     expect(fetcher).toHaveBeenCalledTimes(2);
     expect(requests[0]).not.toBe(requests[1]);
@@ -279,9 +279,9 @@ describe("dashboard summary loader", () => {
     await expect(
       loadDashboardSummaryState(null, fetcher, 0)
     ).resolves.toMatchObject({
-      type: "error",
       // Our own deadline ran out: a timeout, not a cancellation.
-      failure: { kind: "timeout", code: null, timeoutMs: 0 },
+      failure: { code: null, kind: "timeout", timeoutMs: 0 },
+      type: "error",
     });
     expect(fetcher).not.toHaveBeenCalled();
     return expect(vi.getTimerCount()).toBe(0);
@@ -358,8 +358,8 @@ describe("dashboard summary loader", () => {
     await expect(
       loadDashboardSummaryState(null, fetcher, undefined, controller.signal)
     ).resolves.toMatchObject({
+      failure: { code: null, kind: "cancelled" },
       type: "error",
-      failure: { kind: "cancelled", code: null },
     });
     expect(fetcher).not.toHaveBeenCalled();
     return expect(vi.getTimerCount()).toBe(0);
@@ -369,39 +369,39 @@ describe("dashboard summary loader", () => {
     vi.useFakeTimers();
     const responses = [
       dashboardErrorResponse(
-        { defined: true, code: "STORAGE_ERROR", status: 503 },
+        { code: "STORAGE_ERROR", defined: true, status: 503 },
         503
       ),
       dashboardErrorResponse(
-        { defined: true, code: "SERVICE_UNAVAILABLE", status: 503 },
+        { code: "SERVICE_UNAVAILABLE", defined: true, status: 503 },
         503
       ),
       dashboardErrorResponse(
-        { defined: false, code: "INTERNAL_SERVER_ERROR", status: 503 },
+        { code: "INTERNAL_SERVER_ERROR", defined: false, status: 503 },
         503
       ),
       dashboardErrorResponse(
-        { defined: false, code: "SERVICE_UNAVAILABLE", status: 500 },
+        { code: "SERVICE_UNAVAILABLE", defined: false, status: 500 },
         503
       ),
       dashboardErrorResponse(
-        { defined: false, code: "SERVICE_UNAVAILABLE", status: 503 },
+        { code: "SERVICE_UNAVAILABLE", defined: false, status: 503 },
         500
       ),
       dashboardErrorResponse(
-        { defined: true, code: "FORBIDDEN", status: 403 },
+        { code: "FORBIDDEN", defined: true, status: 403 },
         403
       ),
       dashboardErrorResponse(
-        { defined: true, code: "VALIDATION_ERROR", status: 400 },
+        { code: "VALIDATION_ERROR", defined: true, status: 400 },
         400
       ),
       dashboardErrorResponse(
-        { defined: true, code: "INTERNAL_SERVER_ERROR", status: 500 },
+        { code: "INTERNAL_SERVER_ERROR", defined: true, status: 500 },
         500
       ),
       dashboardErrorResponse(
-        { defined: false, code: "UNAUTHORIZED", status: 401 },
+        { code: "UNAUTHORIZED", defined: false, status: 401 },
         401
       ),
     ];
@@ -440,7 +440,7 @@ describe("dashboard summary loader", () => {
   it("immediately honors authentication invalidation after an initial capacity response", async () => {
     vi.useFakeTimers();
     const unauthorized = dashboardErrorResponse(
-      { defined: true, code: "UNAUTHORIZED", status: 401 },
+      { code: "UNAUTHORIZED", defined: true, status: 401 },
       401
     );
     unauthorized.headers.set("retry-after", "1");
@@ -469,7 +469,7 @@ describe("dashboard summary loader", () => {
       .fn()
       .mockImplementationOnce(async () => dashboardCapacityResponse())
       .mockImplementationOnce(async () => {
-        throw { defined: false, code: "SERVICE_UNAVAILABLE", status: 503 };
+        throw { code: "SERVICE_UNAVAILABLE", defined: false, status: 503 };
       });
     const result = loadDashboardSummaryState(null, fetcher);
 
@@ -489,8 +489,8 @@ describe("dashboard summary loader", () => {
     vi.useFakeTimers();
     const failure = new Proxy(
       {
-        defined: false,
         code: "SERVICE_UNAVAILABLE",
+        defined: false,
         status: 503,
       },
       {
@@ -506,8 +506,8 @@ describe("dashboard summary loader", () => {
             start: (controller) => controller.error(failure),
           }),
           {
-            status: 503,
             headers: { "retry-after": "1" },
+            status: 503,
           }
         )
     );
@@ -532,8 +532,8 @@ describe("dashboard summary loader", () => {
       loadDashboardSummaryState(null, async () =>
         dashboardErrorResponse(
           {
-            defined: true,
             code: "UNAUTHORIZED",
+            defined: true,
             status: 401,
           },
           401
@@ -543,11 +543,11 @@ describe("dashboard summary loader", () => {
 
   it("classifies every non-exact oRPC or transport failure as generic error", async () => {
     const failures = [
-      [{ defined: false, code: "UNAUTHORIZED", status: 401 }, 401],
-      [{ defined: true, code: "FORBIDDEN", status: 401 }, 401],
-      [{ defined: true, code: "UNAUTHORIZED", status: 403 }, 403],
+      [{ code: "UNAUTHORIZED", defined: false, status: 401 }, 401],
+      [{ code: "FORBIDDEN", defined: true, status: 401 }, 401],
+      [{ code: "UNAUTHORIZED", defined: true, status: 403 }, 403],
       [{ code: "UNAUTHORIZED", status: 401 }, 401],
-      [{ defined: false, code: "INTERNAL_SERVER_ERROR", status: 503 }, 503],
+      [{ code: "INTERNAL_SERVER_ERROR", defined: false, status: 503 }, 503],
     ] as const;
 
     for (const [failure, responseStatus] of failures) {
@@ -586,28 +586,28 @@ describe("dashboard summary loader", () => {
         async () =>
           dashboardErrorResponse(
             {
-              defined: true,
               code,
-              status,
-              message: "private-error-message",
               data: { token: "private-token", user: "private-user" },
+              defined: true,
+              message: "private-error-message",
+              status,
             },
             status
           )
       );
 
       expect(mocks.emit).toHaveBeenCalledWith({
+        correlation: {
+          procedure: "dashboard.summary",
+          requestId: expect.any(String),
+          route: "/dashboard",
+        },
+        errorCategory: `orpc.${code}.${status}`,
         eventId: expect.any(String),
         name: "dashboard.summary-failed",
         occurredAt: expect.any(String),
-        correlation: {
-          requestId: expect.any(String),
-          route: "/dashboard",
-          procedure: "dashboard.summary",
-        },
         outcome: "failure",
         source: "web",
-        errorCategory: `orpc.${code}.${status}`,
       });
       return expect(JSON.stringify(mocks.emit.mock.calls)).not.toContain(
         "private-"
@@ -621,8 +621,8 @@ describe("dashboard summary loader", () => {
         Response.json(
           { error: "Service Unavailable" },
           {
-            status: 503,
             headers: { "retry-after": "1" },
+            status: 503,
           }
         ),
         "orpc.undeclared.SERVICE_UNAVAILABLE.503",
@@ -634,11 +634,11 @@ describe("dashboard summary loader", () => {
       [
         dashboardErrorResponse(
           {
-            defined: false,
             code: "INTERNAL_SERVER_ERROR",
-            status: 500,
-            message: "private-server-error",
             data: { token: "private-token" },
+            defined: false,
+            message: "private-server-error",
+            status: 500,
           },
           500
         ),
@@ -651,12 +651,12 @@ describe("dashboard summary loader", () => {
           async () => response
         )
       ).resolves.toMatchObject({
-        type: "error",
         // The member view names the failure class: the server's code and HTTP status.
         failure: {
-          kind: "request-failed",
           code: category.split(".").slice(-2).join(" "),
+          kind: "request-failed",
         },
+        type: "error",
       });
       expect(mocks.emit).toHaveBeenLastCalledWith(
         expect.objectContaining({
@@ -672,19 +672,19 @@ describe("dashboard summary loader", () => {
   it.each([
     [null, "unknown"],
     ["private-error-message", "unknown"],
-    [{ defined: true, code: 401, status: 401 }, "unknown"],
-    [{ defined: true, code: "private-token", status: 503 }, "unknown"],
-    [{ defined: true, code: "toString", status: 503 }, "unknown"],
-    [{ defined: false, code: "UNAUTHORIZED", status: 401 }, "unknown"],
-    [{ defined: true, code: "UNAUTHORIZED", status: 403 }, "unknown"],
-    [{ defined: true, code: "SERVICE_UNAVAILABLE", status: 503 }, "unknown"],
-    [{ defined: true, code: "INTERNAL_SERVER_ERROR", status: 500 }, "unknown"],
-    [{ defined: false, code: "SERVICE_UNAVAILABLE", status: 500 }, "unknown"],
-    [{ defined: false, code: "INTERNAL_SERVER_ERROR", status: 503 }, "unknown"],
+    [{ code: 401, defined: true, status: 401 }, "unknown"],
+    [{ code: "private-token", defined: true, status: 503 }, "unknown"],
+    [{ code: "toString", defined: true, status: 503 }, "unknown"],
+    [{ code: "UNAUTHORIZED", defined: false, status: 401 }, "unknown"],
+    [{ code: "UNAUTHORIZED", defined: true, status: 403 }, "unknown"],
+    [{ code: "SERVICE_UNAVAILABLE", defined: true, status: 503 }, "unknown"],
+    [{ code: "INTERNAL_SERVER_ERROR", defined: true, status: 500 }, "unknown"],
+    [{ code: "SERVICE_UNAVAILABLE", defined: false, status: 500 }, "unknown"],
+    [{ code: "INTERNAL_SERVER_ERROR", defined: false, status: 503 }, "unknown"],
     [
       Object.create({
-        defined: false,
         code: "SERVICE_UNAVAILABLE",
+        defined: false,
         status: 503,
       }),
       "unknown",
@@ -717,8 +717,8 @@ describe("dashboard summary loader", () => {
 
       expect(mocks.emit).toHaveBeenCalledWith(
         expect.objectContaining({
-          name: "dashboard.summary-failed",
           errorCategory: category,
+          name: "dashboard.summary-failed",
         })
       );
       return expect(JSON.stringify(mocks.emit.mock.calls)).not.toContain(
@@ -730,19 +730,19 @@ describe("dashboard summary loader", () => {
   it.each(["own", "inherited"])(
     "preserves the original authorization decision with %s accessors",
     async (location) => {
-      const reads = { defined: 0, code: 0, status: 0 };
+      const reads = { code: 0, defined: 0, status: 0 };
       const properties = {
-        defined: {
-          get: () => {
-            reads.defined += 1;
-            return true;
-          },
-        },
         code: {
           get: () => {
             reads.code += 1;
             if (reads.code > 1) throw new Error("private-second-read");
             return "UNAUTHORIZED";
+          },
+        },
+        defined: {
+          get: () => {
+            reads.defined += 1;
+            return true;
           },
         },
         status: {
@@ -760,7 +760,7 @@ describe("dashboard summary loader", () => {
           throw failure;
         })
       ).resolves.toEqual({ type: "unauthorized" });
-      expect(reads).toEqual({ defined: 1, code: 1, status: 1 });
+      expect(reads).toEqual({ code: 1, defined: 1, status: 1 });
       return expect(mocks.emit).toHaveBeenCalledWith(
         expect.objectContaining({
           errorCategory: "unknown",
@@ -771,8 +771,8 @@ describe("dashboard summary loader", () => {
 
   it("ignores inherited data and diagnostic-only getters", async () => {
     const inherited = Object.create({
-      defined: true,
       code: "UNAUTHORIZED",
+      defined: true,
       status: 401,
     });
     await expect(
@@ -791,11 +791,11 @@ describe("dashboard summary loader", () => {
     });
     const failure = new Error();
     Object.defineProperties(failure, {
-      defined: { value: false },
       code: { get: getter },
-      status: { get: getter },
-      name: { get: getter },
+      defined: { value: false },
       message: { get: getter },
+      name: { get: getter },
+      status: { get: getter },
     });
     await expect(
       loadDashboardSummaryState(null, async () => {
@@ -844,8 +844,8 @@ describe("dashboard summary loader", () => {
         loadDashboardSummaryState(null, async () =>
           dashboardErrorResponse(
             {
-              defined: true,
               code: "UNAUTHORIZED",
+              defined: true,
               status: 401,
             },
             401
@@ -872,8 +872,8 @@ describe("dashboard summary loader", () => {
       loadDashboardSummaryState(null, async () =>
         dashboardErrorResponse(
           {
-            defined: true,
             code: "UNAUTHORIZED",
+            defined: true,
             status: 401,
           },
           401
@@ -889,8 +889,8 @@ describe("dashboard summary loader", () => {
     mocks.dispatchInternalOrpcRequest.mockResolvedValueOnce(
       dashboardErrorResponse(
         {
-          defined: true,
           code: "UNAUTHORIZED",
+          defined: true,
           status: 401,
         },
         401
@@ -914,8 +914,8 @@ describe("dashboard summary loader", () => {
         expect(request.headers.get("cookie")).toBeNull();
         return dashboardErrorResponse(
           {
-            defined: true,
             code: "UNAUTHORIZED",
+            defined: true,
             status: 401,
           },
           401
@@ -933,8 +933,8 @@ describe("dashboard summary loader", () => {
     mocks.dispatchInternalOrpcRequest.mockResolvedValueOnce(
       dashboardErrorResponse(
         {
-          defined: true,
           code: "UNAUTHORIZED",
+          defined: true,
           status: 403,
         },
         403
@@ -974,7 +974,7 @@ describe("dashboard summary loader", () => {
         recovery: { configured: false },
       },
       operator: true,
-      summaryState: { type: "ready", summary: dashboardSummary },
+      summaryState: { summary: dashboardSummary, type: "ready" },
     });
     expect(content?.props).not.toHaveProperty("session");
     const widgets = Children.toArray(result.props.children).find(
@@ -1022,8 +1022,8 @@ describe("IBKR account card configuration", () => {
     expect(isIbkrMonitorConfigured({})).toBe(true);
     // The vertex-portfolio reader (client 78) no longer feeds Mission control.
     withEnv({
-      VERTEX_PORTFOLIO_URL: "https://quantvps.tailnet.test/vertex-portfolio/v1",
       VERTEX_DEPLOY_STATUS_TOKEN: TOKEN,
+      VERTEX_PORTFOLIO_URL: "https://quantvps.tailnet.test/vertex-portfolio/v1",
     });
     return expect(isIbkrMonitorConfigured({})).toBe(false);
   });
@@ -1047,15 +1047,15 @@ describe("IBKR 2FA recovery configuration", () => {
 
   it("needs the recovery URL and its own token", () => {
     withEnv({
+      VERTEX_IBKR_RECOVERY_TOKEN: TOKEN,
       VERTEX_IBKR_RECOVERY_URL:
         "https://quantvps.tailnet.test:8443/vertex-ibkr-recovery/v1",
-      VERTEX_IBKR_RECOVERY_TOKEN: TOKEN,
     });
     expect(isIbkrRecoveryConfigured({})).toBe(true);
     withEnv({
+      VERTEX_DEPLOY_STATUS_TOKEN: TOKEN,
       VERTEX_IBKR_RECOVERY_URL:
         "https://quantvps.tailnet.test:8443/vertex-ibkr-recovery/v1",
-      VERTEX_DEPLOY_STATUS_TOKEN: TOKEN,
     });
     expect(isIbkrRecoveryConfigured({})).toBe(false);
     mocks.parseServerEnv.mockImplementationOnce(() => {

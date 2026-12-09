@@ -277,6 +277,7 @@ type SessionCheckOutcome =
  */
 export class PortalSessionUnavailableError extends Error {
   override readonly name = "PortalSessionUnavailableError";
+  readonly digest = "DATABASE_CAPACITY";
 
   constructor() {
     super(

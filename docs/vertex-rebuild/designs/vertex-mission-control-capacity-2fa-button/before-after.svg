@@ -1,0 +1,264 @@
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  viewBox="0 0 1120 560"
+  width="1120"
+  height="560"
+  font-family="ui-sans-serif, system-ui, -apple-system, sans-serif"
+>
+  <title>
+    Before vs After: Mission Control 503 Slot Starvation and IBKR 2FA Recovery
+    Fix
+  </title>
+  <rect width="1120" height="560" fill="#0b0f14" rx="14" />
+  <text x="36" y="42" fill="#f8fafc" font-size="22" font-weight="700">
+    Mission Control 503 Slot Starvation &amp; IBKR 2FA Recovery Fix
+  </text>
+  <text x="36" y="66" fill="#94a3b8" font-size="13">
+    Before vs After · Release DB slots before slow bridge HTTP calls · Bounded
+    timeout + coalescing · 2FA button on /dashboard &amp; /portfolio
+  </text>
+
+  <!-- BEFORE COLUMN -->
+  <rect
+    x="32"
+    y="88"
+    width="516"
+    height="444"
+    fill="#131922"
+    stroke="#7f1d1d"
+    stroke-width="1.5"
+    rx="10"
+  />
+  <rect x="32" y="88" width="516" height="36" fill="#450a0a" rx="10" />
+  <text x="52" y="111" fill="#fca5a5" font-size="14" font-weight="700">
+    BEFORE · 8 DB Slots Starved + 2FA Button Hidden
+  </text>
+
+  <!-- Before flow -->
+  <rect
+    x="52"
+    y="144"
+    width="210"
+    height="56"
+    fill="#1e293b"
+    stroke="#ef4444"
+    rx="6"
+  />
+  <text x="64" y="166" fill="#f8fafc" font-size="12" font-weight="600">
+    5× vertexOrders.status
+  </text>
+  <text x="64" y="184" fill="#fca5a5" font-size="11">
+    160s timeout · stacked 21–82s
+  </text>
+
+  <rect
+    x="52"
+    y="212"
+    width="210"
+    height="56"
+    fill="#1e293b"
+    stroke="#f97316"
+    rx="6"
+  />
+  <text x="64" y="234" fill="#f8fafc" font-size="12" font-weight="600">
+    2× goLiveDrafts.queue
+  </text>
+  <text x="64" y="252" fill="#fdba74" font-size="11">
+    DB + bridge HTTP held 28–32s
+  </text>
+
+  <line x1="262" y1="172" x2="306" y2="205" stroke="#ef4444" stroke-width="2" />
+  <line x1="262" y1="240" x2="306" y2="215" stroke="#f97316" stroke-width="2" />
+
+  <rect
+    x="308"
+    y="164"
+    width="220"
+    height="92"
+    fill="#2a1215"
+    stroke="#ef4444"
+    stroke-width="1.5"
+    rx="6"
+  />
+  <text x="320" y="186" fill="#fecaca" font-size="12" font-weight="700">
+    withRequestScope (8/8 FULL)
+  </text>
+  <text x="320" y="206" fill="#fca5a5" font-size="11">
+    Slots held across slow HTTP
+  </text>
+  <text x="320" y="224" fill="#fca5a5" font-size="11">
+    Waiters time out at 2000ms
+  </text>
+  <text x="320" y="242" fill="#ef4444" font-size="11" font-weight="700">
+    → 503 DATABASE_CAPACITY
+  </text>
+
+  <line x1="418" y1="256" x2="418" y2="292" stroke="#ef4444" stroke-width="2" />
+  <polygon points="412,288 424,288 418,298" fill="#ef4444" />
+
+  <rect
+    x="52"
+    y="300"
+    width="476"
+    height="94"
+    fill="#1c1917"
+    stroke="#b91c1c"
+    rx="6"
+  />
+  <text x="66" y="324" fill="#fca5a5" font-size="13" font-weight="700">
+    Mission Control SSR Crash
+  </text>
+  <text x="66" y="344" fill="#e2e8f0" font-size="12">
+    getRequestPortalSession → 503 → "Dashboard failed to render"
+  </text>
+  <text x="66" y="364" fill="#94a3b8" font-size="11">
+    AccountGlance &amp; IbkrRecoveryButton never mount
+  </text>
+  <text x="66" y="382" fill="#94a3b8" font-size="11">
+    First-poll 503 returns null · /portfolio has no 2FA control
+  </text>
+
+  <rect
+    x="52"
+    y="410"
+    width="476"
+    height="102"
+    fill="#18181b"
+    stroke="#52525b"
+    rx="6"
+  />
+  <text x="66" y="434" fill="#e4e4e7" font-size="12" font-weight="600">
+    Operator Impact
+  </text>
+  <text x="66" y="456" fill="#fca5a5" font-size="12">
+    ✗ Opaque crash screen hides real 503 capacity cause
+  </text>
+  <text x="66" y="476" fill="#fca5a5" font-size="12">
+    ✗ No IBKR 2FA button on /dashboard or /portfolio
+  </text>
+  <text x="66" y="496" fill="#fca5a5" font-size="12">
+    ✗ Half-logged-in gateway cannot be recovered from UI
+  </text>
+
+  <!-- AFTER COLUMN -->
+  <rect
+    x="572"
+    y="88"
+    width="516"
+    height="444"
+    fill="#131922"
+    stroke="#14532d"
+    stroke-width="1.5"
+    rx="10"
+  />
+  <rect x="572" y="88" width="516" height="36" fill="#052e16" rx="10" />
+  <text x="592" y="111" fill="#86efac" font-size="14" font-weight="700">
+    AFTER · DB Slots Released Early + Always-Reachable 2FA
+  </text>
+
+  <!-- After flow -->
+  <rect
+    x="592"
+    y="144"
+    width="210"
+    height="56"
+    fill="#1e293b"
+    stroke="#22c55e"
+    rx="6"
+  />
+  <text x="604" y="166" fill="#f8fafc" font-size="12" font-weight="600">
+    vertexOrders.status
+  </text>
+  <text x="604" y="184" fill="#86efac" font-size="11">
+    10s timeout · in-flight coalesced
+  </text>
+
+  <rect
+    x="592"
+    y="212"
+    width="210"
+    height="56"
+    fill="#1e293b"
+    stroke="#22c55e"
+    rx="6"
+  />
+  <text x="604" y="234" fill="#f8fafc" font-size="12" font-weight="600">
+    goLiveDrafts / ibkr* / arm
+  </text>
+  <text x="604" y="252" fill="#86efac" font-size="11">
+    DB first → release slot → HTTP
+  </text>
+
+  <line x1="802" y1="172" x2="846" y2="205" stroke="#22c55e" stroke-width="2" />
+  <line x1="802" y1="240" x2="846" y2="215" stroke="#22c55e" stroke-width="2" />
+
+  <rect
+    x="848"
+    y="164"
+    width="220"
+    height="92"
+    fill="#0d2818"
+    stroke="#22c55e"
+    stroke-width="1.5"
+    rx="6"
+  />
+  <text x="860" y="186" fill="#bbf7d0" font-size="12" font-weight="700">
+    withRequestScope (FREE)
+  </text>
+  <text x="860" y="206" fill="#86efac" font-size="11">
+    Slot released before bridge HTTP
+  </text>
+  <text x="860" y="224" fill="#86efac" font-size="11">
+    Session &amp; summary stay fast
+  </text>
+  <text x="860" y="242" fill="#4ade80" font-size="11" font-weight="700">
+    ✓ Zero 503 slot starvation
+  </text>
+
+  <line x1="958" y1="256" x2="958" y2="292" stroke="#22c55e" stroke-width="2" />
+  <polygon points="952,288 964,288 958,298" fill="#22c55e" />
+
+  <rect
+    x="592"
+    y="300"
+    width="476"
+    height="94"
+    fill="#0f172a"
+    stroke="#16a34a"
+    rx="6"
+  />
+  <text x="606" y="324" fill="#86efac" font-size="13" font-weight="700">
+    Resilient Mission Control &amp; Portfolio
+  </text>
+  <text x="606" y="344" fill="#e2e8f0" font-size="12">
+    Capacity 503 shows clear "temporarily at capacity" retry UI
+  </text>
+  <text x="606" y="364" fill="#94a3b8" font-size="11">
+    First-poll error shows Retry IBKR 2FA check (never hides)
+  </text>
+  <text x="606" y="382" fill="#94a3b8" font-size="11">
+    Human-confirmed 2FA control mounted on /dashboard &amp; /portfolio
+  </text>
+
+  <rect
+    x="592"
+    y="410"
+    width="476"
+    height="102"
+    fill="#18181b"
+    stroke="#22c55e"
+    rx="6"
+  />
+  <text x="606" y="434" fill="#e4e4e7" font-size="12" font-weight="600">
+    Safety &amp; Invariants Preserved
+  </text>
+  <text x="606" y="456" fill="#86efac" font-size="12">
+    ✓ Zero changes to order gates, 2% cap, arming, or live orders
+  </text>
+  <text x="606" y="476" fill="#86efac" font-size="12">
+    ✓ IBKR 2FA stays strictly human-confirmed (never auto-triggered)
+  </text>
+  <text x="606" y="496" fill="#86efac" font-size="12">
+    ✓ Order placement keeps 160s timeout; only GET /account uses 10s
+  </text>
+</svg>

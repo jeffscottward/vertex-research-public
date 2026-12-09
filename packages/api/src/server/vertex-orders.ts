@@ -14,7 +14,7 @@ import type {
   VertexOpenOrder,
   VertexOrderInput,
 } from "../contracts/vertex-orders.ts";
-import type { ApiContext } from "./context.ts";
+import { type ApiContext, releaseRequestDatabase } from "./context.ts";
 import {
   evaluateFinalOrderGate,
   type FinalGateDecision,
@@ -42,6 +42,7 @@ import {
   verifyConfirmToken,
 } from "./vertex-orders-confirm.ts";
 import {
+  BRIDGE_ACCOUNT_TIMEOUT_MS,
   BRIDGE_TIMEOUT_MS,
   createBridgeOrderGateway,
   createMockOrderGateway,
@@ -90,6 +91,7 @@ export const setVertexOrdersDependenciesForTesting = (
   limits.clear();
   goLiveSentRefs.clear();
   placingUntil = 0;
+  inFlightStatusAccount.clear();
 };
 
 const DISABLED: VertexOrdersConfig = {
@@ -242,7 +244,10 @@ const goLiveRefusals = async (
   }
   const node = await (
     deps().goLiveNode ??
-    ((c: ApiContext) => call(nautilusArmRouter.status, {}, { context: c }))
+    ((c: ApiContext) => {
+      const { releaseDatabaseScope: _omit, ...withoutRelease } = c;
+      return call(nautilusArmRouter.status, {}, { context: withoutRelease });
+    })
   )(context).catch(() => null);
   // The working go-live combos of the day hold the max loss of their approved order.
   const goLiveRisk = new Map<string, number>();
@@ -716,15 +721,79 @@ const reviewCombo = (
   );
 };
 
+// Single-flight coalescing for concurrent live vertexOrders.status polls against the same bridge URL.
+// Uses a caller-owned timer and identity eviction so a client-cancelled workerd request cannot pin
+// an orphaned promise in the map forever.
+type StatusAccountFlight = Readonly<{
+  promise: Promise<OrderAccount>;
+  startedAt: number;
+}>;
+
+const inFlightStatusAccount = new Map<string, StatusAccountFlight>();
+
+const waitForStatusFlight = (
+  key: string,
+  flight: StatusAccountFlight,
+  timeoutMs: number
+): Promise<OrderAccount> =>
+  // Executor form: the ES2023 lib has no Promise.withResolvers.
+  new Promise<OrderAccount>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      if (inFlightStatusAccount.get(key) === flight)
+        inFlightStatusAccount.delete(key);
+      reject(
+        new OrderGatewayError("UPSTREAM_ERROR", "Order bridge did not answer")
+      );
+    }, timeoutMs);
+    flight.promise.then(
+      (account) => {
+        clearTimeout(timer);
+        resolve(account);
+      },
+      (error: unknown) => {
+        clearTimeout(timer);
+        reject(error);
+      }
+    );
+  });
+
+const readStatusAccount = (
+  config: VertexOrdersConfig,
+  gateway: OrderGatewayPort
+): Promise<OrderAccount> => {
+  if (gateway.mode !== "live" || config.bridgeUrl === null)
+    return gateway.account({ timeoutMs: BRIDGE_ACCOUNT_TIMEOUT_MS });
+  const key = config.bridgeUrl;
+  const nowMs = deps().now().getTime();
+  const existing = inFlightStatusAccount.get(key);
+  if (
+    existing !== undefined &&
+    nowMs - existing.startedAt < BRIDGE_ACCOUNT_TIMEOUT_MS
+  ) {
+    return waitForStatusFlight(key, existing, BRIDGE_ACCOUNT_TIMEOUT_MS);
+  }
+  const flight: StatusAccountFlight = {
+    promise: gateway.account({ timeoutMs: BRIDGE_ACCOUNT_TIMEOUT_MS }),
+    startedAt: nowMs,
+  };
+  inFlightStatusAccount.set(key, flight);
+  const cleanup = () => {
+    if (inFlightStatusAccount.get(key) === flight)
+      inFlightStatusAccount.delete(key);
+  };
+  void flight.promise.then(cleanup, cleanup);
+  return waitForStatusFlight(key, flight, BRIDGE_ACCOUNT_TIMEOUT_MS);
+};
+
 const status = api.vertexOrders.status
   .use(requireOperator)
   .use(requireOwner)
   .handler(async ({ context, errors }) => {
+    await releaseRequestDatabase(context);
     const config = configOf(context);
     const gateway = selectOrderGateway(config);
-    const account = await guarded(
-      errors as unknown as Failures,
-      gateway.account
+    const account = await guarded(errors as unknown as Failures, () =>
+      readStatusAccount(config, gateway)
     );
     return {
       gates: gatesOf(config, gateway, account),

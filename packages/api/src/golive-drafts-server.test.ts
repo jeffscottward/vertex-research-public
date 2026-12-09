@@ -3281,7 +3281,10 @@ describe("go-live draft queue import boundary", () => {
       new URL("./server/golive-drafts.ts", import.meta.url),
       "utf8"
     );
-    expect(routerUses(source)).toEqual(["nautilusArmRouter.status"]);
+    expect(routerUses(source)).toEqual([]);
+    expect(source).toContain(
+      'import { readNautilusArmStatus } from "./nautilus-arm.ts";'
+    );
     // The rule itself: arm, disarm and any pass-through of the router fail.
     expect(onlyStatus("call(nautilusArmRouter.status, {}, { context })")).toBe(
       true

@@ -13,7 +13,7 @@ import {
   type IbkrRecoveryRequestOutput,
   type IbkrRecoveryStatusOutput,
 } from "../contracts/ibkr-recovery.ts";
-import type { ApiContext } from "./context.ts";
+import { type ApiContext, releaseRequestDatabase } from "./context.ts";
 import type { DeployStatusConfig, DeployStatusFetch } from "./deploy-status.ts";
 import { requireOperator } from "./operator-access.ts";
 import { readCappedText } from "./portfolio-monitor.ts";
@@ -389,6 +389,7 @@ const statusProcedure = api.ibkrRecovery.status
   .use(requireOperator)
   .handler(async ({ context, errors }) => {
     const failures = errors as unknown as Failures;
+    await releaseRequestDatabase(context);
     try {
       const upstream = await fetchIbkrRecoveryStatus(
         context.ibkrRecovery ?? null

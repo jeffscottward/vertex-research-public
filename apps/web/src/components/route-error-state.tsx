@@ -8,6 +8,7 @@ import { utcClock } from "./status-time.ts";
 
 export type RouteErrorCause =
   | "session-expired"
+  | "service-at-capacity"
   | "network-failed"
   | "server-error"
   | "render-error";
@@ -15,6 +16,7 @@ export type RouteErrorCause =
 export type RouteError = Error & { readonly digest?: string };
 
 const SESSION_PATTERN = /\b(401|403)\b|UNAUTHORIZED|FORBIDDEN/;
+const CAPACITY_PATTERN = /at capacity|\b503\b|DATABASE_CAPACITY/i;
 const NETWORK_PATTERN =
   /Failed to fetch|NetworkError|ERR_NETWORK|\btimeout\b|\btimed out\b/i;
 
@@ -23,6 +25,8 @@ export const routeErrorCause = (
 ): RouteErrorCause => {
   const message = error?.message ?? "";
   if (SESSION_PATTERN.test(message)) return "session-expired";
+  if (error?.digest === "DATABASE_CAPACITY" || CAPACITY_PATTERN.test(message))
+    return "service-at-capacity";
   if (NETWORK_PATTERN.test(message)) return "network-failed";
   if (error?.digest) return "server-error";
   return "render-error";
@@ -32,6 +36,8 @@ const CAUSE_TEXT: Readonly<Record<RouteErrorCause, string>> = {
   "network-failed": "Cause: a network request failed.",
   "render-error": "Cause: the page code hit an error while rendering.",
   "server-error": "Cause: the server hit an error while rendering.",
+  "service-at-capacity":
+    "Cause: the server is temporarily at capacity (503). You are not signed out.",
   "session-expired":
     "Cause: your session expired or lacks access. Sign in again.",
 };
@@ -67,7 +73,7 @@ export function RouteErrorState({
   const text = routeErrorText(page, error, at, safety);
   // A server render error needs fresh server data; reset() alone re-renders the cached payload.
   const retry = () =>
-    cause === "server-error"
+    cause === "server-error" || cause === "service-at-capacity"
       ? startTransition(() => {
           router.refresh();
           reset();

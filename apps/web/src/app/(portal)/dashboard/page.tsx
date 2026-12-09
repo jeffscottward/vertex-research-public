@@ -1,5 +1,4 @@
 import { createApiClient } from "@darkfactory/api";
-import { resolveDeployStatusConfig } from "@darkfactory/api/server";
 import {
   type EnvironmentSource,
   parseServerEnv,
@@ -37,12 +36,12 @@ const INTERNAL_DASHBOARD_TIMEOUT_MS = 10_000;
 
 const SUMMARY_ERROR_STATUSES: Readonly<Record<string, number>> = Object.freeze({
   BAD_REQUEST: 400,
-  UNAUTHORIZED: 401,
+  CONFLICT: 409,
   FORBIDDEN: 403,
   NOT_FOUND: 404,
-  CONFLICT: 409,
-  VALIDATION_ERROR: 422,
   STORAGE_ERROR: 503,
+  UNAUTHORIZED: 401,
+  VALIDATION_ERROR: 422,
 });
 
 const summaryFailureCategory = (error: unknown): string => {
@@ -99,37 +98,37 @@ const summaryFailure = (
   const category = summaryFailureCategory(error);
   const at = new Date().toISOString();
   // Our own deadline aborts the request too, so who aborted wins over the error's name.
-  if (aborted === "caller") return { kind: "cancelled", code: null, at };
+  if (aborted === "caller") return { at, code: null, kind: "cancelled" };
   if (aborted === "deadline")
-    return { kind: "timeout", code: null, at, timeoutMs };
-  if (category === "timeout") return { kind: "timeout", code: null, at };
-  if (category === "abort") return { kind: "cancelled", code: null, at };
+    return { at, code: null, kind: "timeout", timeoutMs };
+  if (category === "timeout") return { at, code: null, kind: "timeout" };
+  if (category === "abort") return { at, code: null, kind: "cancelled" };
   // "orpc.STORAGE_ERROR.503" and "orpc.undeclared.SERVICE_UNAVAILABLE.503" -> "<CODE> <status>".
   const code = category.startsWith("orpc.")
     ? category.split(".").slice(-2).join(" ")
     : null;
-  return { kind: "request-failed", code, at };
+  return { at, code, kind: "request-failed" };
 };
 
 const reportSummaryFailure = async (error: unknown): Promise<void> => {
   try {
     const env = parseServerEnv(process.env);
     const sink = createEvlogSink({
-      runtime: initializeEvlog({ serviceName: env.OTEL_SERVICE_NAME }),
       request: new Request(new URL("/dashboard", env.APP_URL)),
+      runtime: initializeEvlog({ serviceName: env.OTEL_SERVICE_NAME }),
     });
     await sink.emit({
+      correlation: {
+        procedure: "dashboard.summary",
+        requestId: crypto.randomUUID(),
+        route: "/dashboard",
+      },
+      errorCategory: summaryFailureCategory(error),
       eventId: crypto.randomUUID(),
       name: "dashboard.summary-failed",
       occurredAt: new Date().toISOString(),
-      correlation: {
-        requestId: crypto.randomUUID(),
-        route: "/dashboard",
-        procedure: "dashboard.summary",
-      },
       outcome: "failure",
       source: "web",
-      errorCategory: summaryFailureCategory(error),
     });
   } catch {
     // Diagnostic emission must not change the original summary outcome.
@@ -149,23 +148,7 @@ export const isIbkrMonitorConfigured = (
   }
 };
 
-// The 2FA recovery control needs the recovery service URL and its own token. Without them the
-// account card shows no button and sends no recovery request.
-export const isIbkrRecoveryConfigured = (
-  source: EnvironmentSource = process.env
-): boolean => {
-  try {
-    const env = parseServerEnv(source);
-    return (
-      resolveDeployStatusConfig(
-        env.VERTEX_IBKR_RECOVERY_URL,
-        env.VERTEX_IBKR_RECOVERY_TOKEN
-      ) !== null
-    );
-  } catch {
-    return false;
-  }
-};
+import { isIbkrRecoveryConfigured } from "../../../lib/ibkr-recovery-config.ts";
 
 const isDefinedUnauthorized = (error: unknown): boolean => {
   if (typeof error !== "object" || error === null) return false;
@@ -213,12 +196,11 @@ export const loadDashboardSummaryState = async (
           },
         }).dashboard.summary({}, { signal: controller.signal })
     );
-    return { type: "ready", summary };
+    return { summary, type: "ready" };
   } catch (error) {
     const state: DashboardSummaryState = isDefinedUnauthorized(error)
       ? { type: "unauthorized" }
       : {
-          type: "error",
           failure: summaryFailure(
             error,
             signal?.aborted === true
@@ -228,6 +210,7 @@ export const loadDashboardSummaryState = async (
                 : null,
             timeoutMs
           ),
+          type: "error",
         };
     await reportSummaryFailure(error);
     return state;

@@ -711,8 +711,13 @@ describe("IbkrRecoveryControl in the Mission control account card", () => {
     ).toBe(
       `IBKR login state not read since ${sinceClock(Date.now(), Date.now())} (UNAVAILABLE: IBKR recovery service unavailable) · no login state read yet · retrying every 15 s`
     );
-    // No state was read yet, so there is no badge and no progress to mark.
-    expect(document.querySelector("[data-ibkr-login]")).toBeNull();
+    // On first-poll failure, the operator still sees an unavailable badge and a Retry button.
+    expect(
+      document.querySelector('[data-ibkr-login="not-read"]')?.textContent
+    ).toContain("IBKR 2FA status not read");
+    expect(
+      document.querySelector('[data-ibkr-recovery-retry="true"]')
+    ).not.toBeNull();
     expect(document.querySelector("[data-ibkr-recovery]")).toBeNull();
     await act(async () => {
       vi.advanceTimersByTime(15_000);

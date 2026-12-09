@@ -61,6 +61,21 @@ describe("route error state", () => {
     expect(routeErrorCause(new Error("request timed out"))).toBe(
       "network-failed"
     );
+    expect(
+      routeErrorCause(
+        new Error(
+          "Session check failed: the session service answered at capacity (503)"
+        )
+      )
+    ).toBe("service-at-capacity");
+    expect(
+      routeErrorCause(
+        withDigest(
+          "An error occurred in the Server Components render.",
+          "DATABASE_CAPACITY"
+        )
+      )
+    ).toBe("service-at-capacity");
     expect(routeErrorCause(new Error("network config missing"))).toBe(
       "render-error"
     );
