@@ -179,11 +179,13 @@ def test_study_gives_not_proven_below_the_signal_minimum_and_restores_the_skew(t
     assert set(result["sensitivity"]) == {"atmIv-4", "atmIv+4", "skew-0.1", "skew+0.1"}
     for case in ("atmIv-4", "atmIv+4", "skew-0.1", "skew+0.1"):
         assert result["sensitivity"][case][0]["rule"] != window["rule"]["meanRor"]
-    assert om.SKEW["QQQ"] == skew
+    assert om.SKEW["QQQ"] == skew and om.SKEW["QQQ"].call == skew.call
     with pytest.raises(RuntimeError), bs.shifted_skew("QQQ", 0.1):
+        assert isinstance(om.SKEW["QQQ"], om.WingSlope)
         assert om.SKEW["QQQ"] == pytest.approx(skew + 0.1)
+        assert om.SKEW["QQQ"].call == pytest.approx(skew.call + 0.1)
         raise RuntimeError("inside")
-    assert om.SKEW["QQQ"] == skew
+    assert om.SKEW["QQQ"] == skew and om.SKEW["QQQ"].call == skew.call
     assert window["truncated"] == {"rule": 0, "baseline": window["truncated"]["baseline"]}
     assert window["truncated"]["baseline"] > 0
     path = tmp_path / "rows.json"

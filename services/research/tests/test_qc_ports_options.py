@@ -165,14 +165,22 @@ def test_strike_step_and_costs():
     assert om.strike_step(25) == 1.0
     assert om.strike_step(24.99) == 0.5
     # Half-spread = max(0.01, pct * mid); leg cost = 0.65 + 100 * half-spread.
-    assert om.half_spread("SPY", 2.5) == pytest.approx(0.025)
+    assert om.half_spread("SPY", 2.5) == pytest.approx(0.0045 * 2.5)
     assert om.half_spread("SPY", 0.5) == 0.01
-    assert om.half_spread("SLV", 1.0) == pytest.approx(0.04)
-    assert om.leg_cost("SPY", 2.5) == pytest.approx(3.15)
-    assert om.leg_cost("DIA", 0.2) == pytest.approx(1.65)
+    assert om.half_spread("SLV", 1.0) == pytest.approx(0.0208)
+    assert om.leg_cost("SPY", 2.5) == pytest.approx(0.65 + 100 * 0.0045 * 2.5)
+    assert om.leg_cost("DIA", 0.2) == pytest.approx(0.65 + 100 * 0.0512 * 0.2)
+    assert om.leg_cost("USO", 1.0) == pytest.approx(0.65 + 100 * 0.0552)
     with pytest.raises(ValueError, match="spread model"):
         om.half_spread("TLT", 1.0)
 
+
+def test_core7_skew_uses_calibrated_wing_slopes():
+    assert set(om.SKEW) == set(om.HALF_SPREAD_PCT)
+    for symbol, slope in om.SKEW.items():
+        assert isinstance(slope, om.WingSlope), symbol
+    assert (float(om.SKEW["SPY"]), om.SKEW["SPY"].call) == pytest.approx((-0.293, -0.236))
+    assert (float(om.SKEW["USO"]), om.SKEW["USO"].call) == pytest.approx((-0.044, 0.070))
 
 def test_wing_slope_applies_call_slope_above_spot_and_put_slope_at_or_below():
     atm, t = 0.2, 0.25

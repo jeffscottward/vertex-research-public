@@ -79,6 +79,13 @@ describe("volatility and cost model", () => {
       smileIv(0.2, 100, 90, 0, -0.3),
       smileIv(0.2, 100, 90, 0.25, 0),
     ]).toEqual([0.2, 0.2]);
+    expect(smileIv(0.2, 100, 90, 0.25, { call: -0.1, put: -0.3 })).toBe(
+      smileIv(0.2, 100, 90, 0.25, -0.3)
+    );
+    expect(smileIv(0.2, 100, 110, 0.25, { call: -0.1, put: -0.3 })).toBe(
+      smileIv(0.2, 100, 110, 0.25, -0.1)
+    );
+    expect(smileIv(0.2, 100, 100, 0.25, { call: -0.1, put: -0.3 })).toBe(0.2);
     expect(() => atmIv("XYZ", 20)).toThrow("No ATM factor for XYZ");
     expect(() => atmIv("VIX", Number.NaN)).toThrow(
       "level must be a finite number"
@@ -91,8 +98,9 @@ describe("volatility and cost model", () => {
 
   it("prices legs at commission plus half the spread", () => {
     expect([strikeStep(25), strikeStep(24.99)]).toEqual([1, 0.5]);
-    expect([legCost("SPY", 3), legCost("SPY", 0.2)]).toEqual([3.65, 1.65]);
+    expect([legCost("SPY", 3), legCost("SPY", 0.2)]).toEqual([2, 1.65]);
     expect(halfSpread("USO", 0)).toBe(0.01);
+    expect(halfSpread("USO", 1)).toBe(0.0552);
     expect(() => halfSpread("XYZ", 1)).toThrow("No spread model for XYZ");
     expect(() => halfSpread("SPY", Number.NaN)).toThrow(
       "mid must be a finite number"

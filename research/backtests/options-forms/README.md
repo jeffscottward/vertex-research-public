@@ -190,7 +190,7 @@ Two diagnostics (and measured-quote reruns) run everything again under another o
 not the study model, and a pass there does not make a form eligible.
 
 - `run.py --chain <path>` (repeatable): accepts either a multi-day `option-chain/calibrate.py` report JSON or a
-  `snapshot.py` / `fetch_chain_snapshot.py` `summary.json`, applying measured half-spreads and separate call/put
+  `snapshot.py` `summary.json`, applying measured half-spreads and separate call/put
   wing slopes to both Core 7 and matching non-Core-7 symbols (later `--chain` files override earlier ones). Each
   row records `quoteSource` (`measured`, `mixed`, or `assumed`), `measuredSymbols`, `assumedSymbols`, and
   per-symbol size skips (`pricedTrades`, `sizeSkips`, `sizeSkipRate`, `skipsBySymbol`, plus a `Size skips by

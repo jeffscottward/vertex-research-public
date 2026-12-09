@@ -7,17 +7,26 @@
  *   risk-free rate r; time in calendar days / 365.
  * - ATM implied vol = factor * IV index / 100 (0.9 for VIX, VXN, VXD and RVX, 0.95 for GVZ, OVX
  *   and VXSLV).
- * - Skew: IV(K) = ATM * max(0.5, 1 + slope * x), x = ln(K/S) / (ATM * sqrt(T)) clamped to [-3, 3].
+ * - Skew: IV(K) = ATM * max(0.5, 1 + slope * x), x = ln(K/S) / (ATM * sqrt(T)) clamped to [-3, 3],
+ *   with calibrated put (x <= 0) and call (x > 0) wing slopes per Core 7 ETF (20 trading days,
+ *   2026-11-11 to 2026-12-09).
  * - Strike grid: step 1 when spot >= 25, else 0.5.
  * - Costs per leg and side: $0.65 commission per contract plus half the bid/ask spread,
- *   half-spread = max(0.01, pct * mid) per share (100 shares a contract).
- *
+ *   half-spread = max(0.01, pct * mid) per share (100 shares a contract), using the 20-day
+ *   measured median quoted half-spread per ETF.
  * norm_cdf goes through the correctly rounded erfc of libm.ts, as CPython's math.erfc on glibc.
  */
 import { erfc, exp, log } from "./libm.ts";
 
 export type Right = "call" | "put";
 
+/** Skew slope with separate put (strike <= spot) and call (strike > spot) wings. */
+export interface WingSlope {
+  readonly put: number;
+  readonly call: number;
+}
+
+export type SkewSlope = number | WingSlope;
 export const MULTIPLIER = 100;
 const COMMISSION = 0.65;
 const MIN_HALF_SPREAD = 0.01;
@@ -30,14 +39,15 @@ const ATM_FACTOR: ReadonlyMap<string, number> = new Map([
   ["OVX", 0.95],
   ["VXSLV", 0.95],
 ]);
+/** 20-day measured median quoted half-spread per ETF (2026-11-11 to 2026-12-09, calibrate.py). */
 const HALF_SPREAD_PCT: ReadonlyMap<string, number> = new Map([
-  ["SPY", 0.01],
-  ["QQQ", 0.015],
-  ["IWM", 0.02],
-  ["DIA", 0.03],
-  ["GLD", 0.025],
-  ["SLV", 0.04],
-  ["USO", 0.04],
+  ["SPY", 0.0045],
+  ["QQQ", 0.0048],
+  ["IWM", 0.0081],
+  ["DIA", 0.0512],
+  ["GLD", 0.0186],
+  ["SLV", 0.0208],
+  ["USO", 0.0552],
 ]);
 export const DIVIDEND_YIELD: ReadonlyMap<string, number> = new Map([
   ["SPY", 0.015],
@@ -45,15 +55,15 @@ export const DIVIDEND_YIELD: ReadonlyMap<string, number> = new Map([
   ["DIA", 0.018],
   ["IWM", 0.012],
 ]);
-/** IV change per standardized-moneyness unit, relative to ATM (model assumption). */
-export const SKEW: ReadonlyMap<string, number> = new Map([
-  ["SPY", -0.3],
-  ["QQQ", -0.25],
-  ["DIA", -0.3],
-  ["IWM", -0.22],
-  ["GLD", 0.05],
-  ["SLV", 0.05],
-  ["USO", -0.1],
+/** IV change per standardized-moneyness unit, relative to ATM: 20-day measured median wing slopes. */
+export const SKEW: ReadonlyMap<string, WingSlope> = new Map([
+  ["SPY", { call: -0.236, put: -0.293 }],
+  ["QQQ", { call: -0.178, put: -0.235 }],
+  ["DIA", { call: -0.168, put: -0.227 }],
+  ["IWM", { call: -0.152, put: -0.232 }],
+  ["GLD", { call: -0.001, put: -0.103 }],
+  ["SLV", { call: 0.024, put: -0.122 }],
+  ["USO", { call: 0.07, put: -0.044 }],
 ]);
 const SKEW_FLOOR = 0.5;
 const SKEW_CLAMP = 3;
@@ -161,16 +171,18 @@ export const smileIv = (
   spot: number,
   strike: number,
   t: number,
-  slope: number
+  slope: SkewSlope
 ): number => {
-  requireFinite({ atm, spot, strike, t, slope });
+  const effective =
+    typeof slope === "number" ? slope : strike > spot ? slope.call : slope.put;
+  requireFinite({ atm, spot, strike, t, slope: effective });
   if (!(atm > 0)) throw new Error("ATM IV must be above 0");
-  if (t <= 0 || slope === 0) return atm;
+  if (t <= 0 || effective === 0) return atm;
   const x = Math.max(
     -SKEW_CLAMP,
     Math.min(SKEW_CLAMP, log(strike / spot) / (atm * Math.sqrt(t)))
   );
-  return atm * Math.max(SKEW_FLOOR, 1 + slope * x);
+  return atm * Math.max(SKEW_FLOOR, 1 + effective * x);
 };
 
 export const strikeStep = (spot: number): number => (spot >= 25 ? 1 : 0.5);

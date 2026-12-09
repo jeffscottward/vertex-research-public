@@ -241,6 +241,41 @@ def test_incomplete_when_a_proxy_scenario_is_missing_and_nothing_counts(sens):
     assert decision["scenarios"] == ["longProxy", "longProxyNoCosts"]
 
 
+def test_apply_model_uses_options_wing_slope_without_monkeypatching_smile_iv(sens, tmp_path, monkeypatch):
+    from strategies.qc_ports import options as om
+
+    summary = {
+        "fetchedAt": "2026-12-09T20:30:00+00:00",
+        "source": "fake",
+        "symbols": {
+            "SPY": [{"halfSpreadPct": {"atmCall": 0.4, "oneSigmaCall": 0.6}, "callSlope": -0.18, "putSlope": -0.28}],
+        },
+    }
+    chain_path = tmp_path / "summary.json"
+    chain_path.write_text(__import__("json").dumps(summary))
+    monkeypatch.setattr(om, "HALF_SPREAD_PCT", dict(om.HALF_SPREAD_PCT))
+    monkeypatch.setattr(om, "SKEW", dict(om.SKEW))
+    orig_smile = om.smile_iv
+    sens.apply_model({"costs": "measured"}, str(chain_path))
+    assert om.smile_iv is orig_smile
+    assert isinstance(om.SKEW["SPY"], om.WingSlope)
+    assert (float(om.SKEW["SPY"]), om.SKEW["SPY"].call) == pytest.approx((-0.28, -0.18))
+    assert om.HALF_SPREAD_PCT["SPY"] == pytest.approx(0.005)
+
+
+def test_flat_call_skew_halves_only_the_call_wing_of_a_wing_slope(sens, monkeypatch):
+    from strategies.qc_ports import options as om
+
+    orig_smile = om.smile_iv
+    monkeypatch.setattr(om, "smile_iv", orig_smile)
+    sens.apply_model({"skew": "flatCalls"})
+    wing = om.WingSlope(-0.30, -0.20)
+    assert om.smile_iv(0.2, 100, 90, 0.25, wing) == pytest.approx(orig_smile(0.2, 100, 90, 0.25, -0.30))
+    assert om.smile_iv(0.2, 100, 110, 0.25, wing) == pytest.approx(orig_smile(0.2, 100, 110, 0.25, -0.10))
+    # Positive call slope (commodity wing) stays unchanged.
+    pos = om.WingSlope(-0.044, 0.070)
+    assert om.smile_iv(0.2, 100, 110, 0.25, pos) == pytest.approx(orig_smile(0.2, 100, 110, 0.25, 0.070))
+
 @pytest.mark.parametrize("row", [
     _row(0.49, 0.9),                      # below the Sharpe floor
     _row(0.9, 0.49),                      # below the out-of-sample floor

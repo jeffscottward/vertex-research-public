@@ -145,9 +145,10 @@ describe("buildOptionsSpread", () => {
       strike: 595,
     });
     const model = answer.model;
-    expect(model?.netMid).toBeCloseTo(12.758, 3);
+    expect(model?.netMid).toBeCloseTo(12.973, 3);
     expect(model?.inputs).toEqual({
       atmIv: 0.9 * 0.3312,
+      callSkew: -0.178,
       days: 57,
       dividendYield: 0.007,
       ivIndex: "VXN",
@@ -155,11 +156,11 @@ describe("buildOptionsSpread", () => {
       ivIndexLevel: 33.12,
       rate: 0.04,
       rateAsOf: "2026-11-18",
-      skew: -0.25,
+      skew: -0.235,
       spot: 645.04,
     });
     expect(model?.legs.map((leg) => leg.side)).toEqual(["long", "short"]);
-    expect(answer.modelVsMidPct).toBeCloseTo((12.758 / 13.06 - 1) * 100, 1);
+    expect(answer.modelVsMidPct).toBeCloseTo((12.973 / 13.06 - 1) * 100, 1);
   });
 
   it("explains a missing quote and still prices the model", () => {

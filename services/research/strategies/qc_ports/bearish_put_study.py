@@ -261,7 +261,11 @@ def with_iv_shift(rows: Mapping[str, Mapping[str, Sequence]], index_id: str, poi
 def shifted_skew(symbol: str, delta: float) -> Iterator[None]:
     """The model skew slope of `symbol` moved by `delta` for the duration of the block (then restored)."""
     before = om.SKEW[symbol]
-    om.SKEW[symbol] = before + delta
+    om.SKEW[symbol] = (
+        om.WingSlope(float(before) + delta, before.call + delta)
+        if isinstance(before, om.WingSlope)
+        else before + delta
+    )
     try:
         yield
     finally:

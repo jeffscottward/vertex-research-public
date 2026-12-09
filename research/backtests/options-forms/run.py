@@ -135,7 +135,7 @@ def _finite_number(value: Any, label: str, *, non_negative: bool = False) -> flo
 
 def load_measured_quotes(paths: Sequence[Path]) -> dict[str, Any]:
     """Load measured half-spreads and wing skew slopes from one or more calibrate.py reports or
-    snapshot.py / fetch_chain_snapshot.py summary.json files. Later files override earlier ones."""
+    snapshot.py summary.json files. Later files override earlier ones."""
     if not paths:
         raise ValueError("load_measured_quotes needs at least one path")
     half_spread: dict[str, float] = {}

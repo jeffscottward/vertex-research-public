@@ -358,11 +358,11 @@ def test_proxy_symbols_supports_separate_call_and_put_skew():
 
 
 def test_proxy_symbols_refuse_a_symbol_that_has_a_model():
+    before = om.HALF_SPREAD_PCT["SPY"]
     with pytest.raises(ValueError, match="Already in the symbol tables"):
         with fm.proxy_symbols({"SPY": fm.EQUITY}, {}):
             pass
-    assert om.HALF_SPREAD_PCT["SPY"] == 0.01
-
+    assert om.HALF_SPREAD_PCT["SPY"] == before
 def test_a_proxy_symbol_is_priced_by_the_option_book():
     closes = [50 + 0.1 * day for day in range(150)]
     bars = _bars("XLK", closes)

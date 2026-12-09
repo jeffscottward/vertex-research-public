@@ -106,6 +106,7 @@ export type ModelVertical = Priced &
     atmIv: number;
     dividendYield: number;
     skew: number;
+    callSkew: number;
   }>;
 
 const positiveStrike = (name: string, value: number): void => {
@@ -277,9 +278,10 @@ export const priceVerticalFromModel = (
   return {
     ...priced(right, longStrike, shortStrike, netMid, netWorst),
     atmIv: atm,
+    callSkew: skew.call,
     dividendYield: q,
     greeks: netGreeks(long.greeks, short.greeks),
     legs: [long.leg, short.leg],
-    skew,
+    skew: skew.put,
   };
 };

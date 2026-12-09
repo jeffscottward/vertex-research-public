@@ -204,10 +204,11 @@ def test_measured_core7_and_proxy_models_do_not_collide_and_restore_state(forms_
                 om.smile_iv(0.2, 100, 110, 0.25, -0.05)
             )
 
-    # Global options.py state is fully restored (including exact float type, not WingSlope).
+    # Global options.py state is fully restored (including WingSlope call and put wings).
     assert om.HALF_SPREAD_PCT["SPY"] == saved_spy_spread
     assert om.SKEW["SPY"] == saved_spy_skew
-    assert not isinstance(om.SKEW["SPY"], om.WingSlope)
+    assert isinstance(om.SKEW["SPY"], om.WingSlope)
+    assert om.SKEW["SPY"].call == saved_spy_skew.call
     assert om.MIN_HALF_SPREAD == saved_min
     assert "XLK" not in om.HALF_SPREAD_PCT
 
