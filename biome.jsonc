@@ -165,6 +165,9 @@
         // A runtime import cycle lets module load order decide which constants exist yet. Fix a
         // cycle by moving the shared code into a leaf module. Type-only imports are not counted.
         "noImportCycles": "error",
+        // AGENTS.md rule 9: never commit focused or skipped tests to make a suite appear green.
+        "noFocusedTests": "error",
+        "noSkippedTests": "error",
         // Security parsers and redaction must match raw control bytes.
         "noControlCharactersInRegex": "off",
         // Biome's inference misses ref mutation across awaits, `while (true)` loops and
@@ -368,10 +371,33 @@
       }
     },
     {
+      // CONVENTIONS.md ("Logging and events"): app and package code emits events through
+      // StructuredEventSink or createLogger; consoleLogWriter in observability/logger.ts is the
+      // only console sink.
+      "includes": [
+        "apps/**",
+        "packages/**",
+        "!packages/observability/src/logger.ts",
+        "!**/*.test.ts",
+        "!**/*.test.tsx",
+        "!**/*.test-support.ts"
+      ],
+      "linter": {
+        "rules": {
+          "suspicious": {
+            "noConsole": "error"
+          }
+        }
+      }
+    },
+    {
       // Import boundary (owner 2026-11-14, card orochi-gitlab, D3): UI components never import
       // server-only modules. They reach the server through API routes. The `browser` export
       // condition (`src/server/unsupported.ts`) throws at run time; this rule fails at lint time.
-      "includes": ["apps/web/src/components/**"],
+      "includes": [
+        "apps/web/src/components/**",
+        "apps/operator/src/components/**"
+      ],
       "linter": {
         "rules": {
           "style": {

@@ -324,6 +324,7 @@ test("live screenshots of the four day-trader pages", async ({
   page,
 }) => {
   const directory = process.env["E2E_SCREENSHOT_DIR"];
+  // biome-ignore lint/suspicious/noSkippedTests: opt-in live screenshot capture requires E2E_SCREENSHOT_DIR.
   test.skip(
     directory === undefined || directory === "",
     "Set E2E_SCREENSHOT_DIR on a networked host to save live screenshots."

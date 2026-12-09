@@ -384,6 +384,7 @@ export const getPortalSession = async ({
     const reported = controller.signal.aborted
       ? `reason=timeout deadlineMs=${deadline}`
       : reason;
+    // biome-ignore lint/suspicious/noConsole: documented server stderr diagnostic (docs/debugging.md) emitted outside request scope.
     console.error(
       `portal session check failed: ${reported} durationMs=${Date.now() - startedAt}`
     );

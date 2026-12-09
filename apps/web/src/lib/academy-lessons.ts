@@ -98,6 +98,7 @@ export const loadCourseListing = async (
   } catch (error) {
     const code = ownErrorData(error, "code");
     const message = ownErrorData(error, "message");
+    // biome-ignore lint/suspicious/noConsole: pre-scope server fallback logs concise failure code to stderr.
     console.error(
       `academy course ${course} read failed: ${typeof code === "string" ? code : "request failed"}`
     );
