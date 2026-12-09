@@ -730,6 +730,10 @@ type StatusAccountFlight = Readonly<{
 }>;
 
 const inFlightStatusAccount = new Map<string, StatusAccountFlight>();
+const evictStatusFlight = (key: string, flight: StatusAccountFlight): void => {
+  if (inFlightStatusAccount.get(key) === flight)
+    inFlightStatusAccount.delete(key);
+};
 
 const waitForStatusFlight = (
   key: string,
@@ -739,8 +743,7 @@ const waitForStatusFlight = (
   // Executor form: the ES2023 lib has no Promise.withResolvers.
   new Promise<OrderAccount>((resolve, reject) => {
     const timer = setTimeout(() => {
-      if (inFlightStatusAccount.get(key) === flight)
-        inFlightStatusAccount.delete(key);
+      evictStatusFlight(key, flight);
       reject(
         new OrderGatewayError("UPSTREAM_ERROR", "Order bridge did not answer")
       );
@@ -777,10 +780,7 @@ const readStatusAccount = (
     startedAt: nowMs,
   };
   inFlightStatusAccount.set(key, flight);
-  const cleanup = () => {
-    if (inFlightStatusAccount.get(key) === flight)
-      inFlightStatusAccount.delete(key);
-  };
+  const cleanup = () => evictStatusFlight(key, flight);
   void flight.promise.then(cleanup, cleanup);
   return waitForStatusFlight(key, flight, BRIDGE_ACCOUNT_TIMEOUT_MS);
 };

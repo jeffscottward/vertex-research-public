@@ -321,4 +321,64 @@ describe("bridge DB slot release and vertexOrders.status coalescing", () => {
       "fetch:nautilusArm",
     ]);
   });
+
+  it("late settlement of a timed-out vertexOrders.status flight does not evict a newer flight", async () => {
+    vi.useFakeTimers();
+    try {
+      let resolveFirst!: (response: Response) => void;
+      let resolveSecond!: (response: Response) => void;
+      const bridgeFetch = vi
+        .fn<() => Promise<Response>>()
+        .mockImplementationOnce(
+          () =>
+            new Promise<Response>((resolve) => {
+              resolveFirst = resolve;
+            })
+        )
+        .mockImplementationOnce(
+          () =>
+            new Promise<Response>((resolve) => {
+              resolveSecond = resolve;
+            })
+        );
+      setVertexOrdersDependenciesForTesting({
+        bridgeFetch,
+        mock: createMockOrderGateway(),
+        now: () => new Date(Date.now()),
+      });
+      const ctx = baseContext({
+        vertexOrders: {
+          bridgeToken: "t".repeat(40),
+          bridgeUrl: "http://127.0.0.1:3470",
+          confirmSecret: "s".repeat(40),
+          enabled: true,
+          submission: "enabled",
+        },
+      });
+      const flush = async () => {
+        for (let i = 0; i < 6; i += 1) await Promise.resolve();
+      };
+      const first = call(vertexOrdersRouter.status, {}, { context: ctx });
+      const firstRejection = expect(first).rejects.toThrow();
+      await flush();
+      await vi.advanceTimersByTimeAsync(10_000);
+      await firstRejection;
+
+      // Start second flight, then let the stale first flight resolve late.
+      const second = call(vertexOrdersRouter.status, {}, { context: ctx });
+      await flush();
+      resolveFirst(Response.json(BRIDGE_ACCOUNT_JSON));
+      await flush();
+      // A third concurrent caller must still coalesce onto the second flight.
+      const third = call(vertexOrdersRouter.status, {}, { context: ctx });
+      await flush();
+      resolveSecond(Response.json(BRIDGE_ACCOUNT_JSON));
+      const [r2, r3] = await Promise.all([second, third]);
+      expect(r2.netLiquidation).toBe(100_000);
+      expect(r3.netLiquidation).toBe(100_000);
+      expect(bridgeFetch).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
