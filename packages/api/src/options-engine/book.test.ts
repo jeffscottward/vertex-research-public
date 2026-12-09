@@ -205,7 +205,7 @@ describe("sizing, expiry, strikes and values", () => {
       instrumentValue("credit", 1.2, 2.5, 5),
       instrumentValue("debit", 1, 2, 5),
     ]).toEqual([370, 0]);
-    expect(worstExitCost("SPY", 5)).toBe(11.3);
+    expect(worstExitCost("SPY", 5)).toBe(5.8);
     expect(() => instrumentValue("debit", Number.NaN, 1, 5)).toThrow(
       "instrument value needs finite leg prices and width"
     );

@@ -30,8 +30,7 @@ def put(spot, strike, days):
 
 
 def fee(*mids):
-    return round(sum(0.65 + 100 * max(0.01, 0.01 * mid) for mid in mids), 2)
-
+    return round(sum(0.65 + 100 * max(0.01, om.HALF_SPREAD_PCT["SPY"] * mid) for mid in mids), 2)
 
 def run(closes, block, events=(("SPY", 0, None),), **kwargs):
     return bk.build_book(events, block, {"SPY": market(closes, **kwargs)})
@@ -261,10 +260,9 @@ def test_stale_iv_closes_the_open_trade():
 
 def test_worst_exit_cost_bounds_every_exit():
     width = 5.0
-    assert bk.worst_exit_cost("SPY", width) == round(2 * (0.65 + 100 * 0.01 * width), 2)
+    assert bk.worst_exit_cost("SPY", width) == round(2 * (0.65 + 100 * om.HALF_SPREAD_PCT["SPY"] * width), 2)
     (trade,) = run([100.0] * 45, {**DEBIT, "exitDte": 7}).trades
     assert trade.exit_fee <= bk.worst_exit_cost("SPY", trade.width)
-
 
 def test_nan_is_refused_not_zero():
     with pytest.raises(ValueError):

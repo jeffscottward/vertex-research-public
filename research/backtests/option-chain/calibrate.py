@@ -91,8 +91,16 @@ def calibrate(store: Path, model: dict, min_days: int = MIN_DAYS) -> dict:
         values = days.get(symbol, {})
         stats = {key: spread_of([value[key] for value in values.values()]) if values else None
                  for key in ("halfSpread", "callSlope", "putSlope")}
+        raw_slope = model["slope"][symbol]
+        model_entry: dict[str, float | None] = {
+            "halfSpread": model["halfSpread"][symbol],
+            "slope": None if raw_slope is None else float(raw_slope),
+        }
+        if raw_slope is not None and hasattr(raw_slope, "call"):
+            model_entry["callSlope"] = float(raw_slope.call)
+            model_entry["putSlope"] = float(raw_slope)
         symbols[symbol] = {"days": len(values), "firstDay": min(values, default=None), "lastDay": max(values, default=None),
-                           "model": {"halfSpread": model["halfSpread"][symbol], "slope": model["slope"][symbol]}, **stats}
+                           "model": model_entry, **stats}
     counted = [entry["days"] for entry in symbols.values()]
     ready = bool(counted) and min(counted) >= min_days
     proposed = {key: {symbol: round(entry[key]["median"], digits) for symbol, entry in symbols.items() if entry[key]}
@@ -110,14 +118,17 @@ def table(report: dict) -> str:
     def model_spread(value: float | None) -> str:
         return "n/a" if value is None else f"{value * 100:.2f}"
 
-    def model_slope(value: float | None) -> str:
+    def model_slope(entry_model: dict) -> str:
+        if "callSlope" in entry_model and "putSlope" in entry_model:
+            return f"{entry_model['callSlope']:+.3f} / {entry_model['putSlope']:+.3f}"
+        value = entry_model["slope"]
         return "n/a" if value is None else f"{value:+.2f}"
 
     lines = ["| ETF | Days | Half-spread %, model | Measured: median (p25 to p75) | Skew slope, model | Calls | Puts |",
              "|---|---|---|---|---|---|---|"]
     for symbol, entry in report["symbols"].items():
         lines.append(f"| {symbol} | {entry['days']} | {model_spread(entry['model']['halfSpread'])} | {cell(entry['halfSpread'], 100, 2)} "
-                     f"| {model_slope(entry['model']['slope'])} | {cell(entry['callSlope'], 1, 3)} | {cell(entry['putSlope'], 1, 3)} |")
+                     f"| {model_slope(entry['model'])} | {cell(entry['callSlope'], 1, 3)} | {cell(entry['putSlope'], 1, 3)} |")
     state = "ready" if report["ready"] else "not ready"
     lines.append(f"\n{state}: {report['daysMin']} of {report['minDays']} days (the symbol with the fewest days)")
     lines.extend(f"left out: {entry}" for entry in report["skipped"])

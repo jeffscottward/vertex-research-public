@@ -108,11 +108,26 @@ cd services/research && python -m pytest tests/test_option_chain.py
 
 ## From the report to the model
 
-The proposal is ready when every ETF has 20 trading days (4 weeks; the first day is 2026-11-11). Until then
-`options.py` stays unchanged. The replacement is a separate change with its own review because it moves the
-results of every options backtest:
+Core 7 calibration completed on 2026-12-09 with 20 trading days per ETF (2026-11-11 to 2026-12-09,
+zero skipped runs). Phase 2 replaced the assumed Core 7 `HALF_SPREAD_PCT` and `SKEW` constants in
+`services/research/strategies/qc_ports/options.py` and its TypeScript port
+`packages/api/src/options-engine/pricing.ts` with the 20-day measured medians below:
 
-- `HALF_SPREAD_PCT`: the proposed half-spread per ETF (median over the days of the mean over the four legs).
-  The report also gives the 75th percentile; quoted spreads widen in stress.
-- `SKEW`: the model has one slope per ETF for both wings. The chains show two (SPY on day 1: calls -0.18,
-  puts -0.29), so the replacement needs a call slope and a put slope per ETF in `smile_iv`.
+| ETF | Old half-spread % | Calibrated median % (p25 to p75) | Old skew slope | Calibrated call slope (x > 0) | Calibrated put slope (x <= 0) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| SPY | 1.00 | 0.45 (0.40 to 0.51) | -0.30 | -0.236 | -0.293 |
+| QQQ | 1.50 | 0.48 (0.37 to 0.55) | -0.25 | -0.178 | -0.235 |
+| IWM | 2.00 | 0.81 (0.70 to 0.94) | -0.22 | -0.152 | -0.232 |
+| DIA | 3.00 | 5.12 (4.24 to 6.61) | -0.30 | -0.168 | -0.227 |
+| GLD | 2.50 | 1.86 (1.67 to 2.06) | +0.05 | -0.001 | -0.103 |
+| SLV | 4.00 | 2.08 (1.69 to 2.41) | +0.05 | +0.024 | -0.122 |
+| USO | 4.00 | 5.52 (4.54 to 5.92) | -0.10 | +0.070 | -0.044 |
+
+- `HALF_SPREAD_PCT`: uses the 20-day median (`proposed.halfSpread`) rather than p75. The measurements
+  are full quoted bid/ask half-spreads without midpoint improvement, the 20-day IQR is narrow
+  (p75 is 1.07x to 1.29x median), and median vs p75 changes zero gate outcomes in the allocation study.
+- `SKEW`: stores per-ETF `WingSlope(put, call)` entries so `smile_iv` applies the call slope for
+  strikes above spot (`x > 0`) and the put slope at or below spot (`x <= 0`).
+- Collector status: `vertex-option-chain.timer` stays enabled because it now feeds the platform
+  Postgres snapshot store (`option_chain_snapshots`, monthlies + LEAPS + IBKR overlay) alongside the
+  extended-universe timers (`forms-etfs` and `leaders`).

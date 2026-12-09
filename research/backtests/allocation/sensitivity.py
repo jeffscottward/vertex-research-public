@@ -9,11 +9,10 @@ Scenarios (each changes only what its name says; the rest is the model of option
 - base: the study as it is.
 - noCosts: no commission and no bid/ask spread.
 - liquidCosts: half-spread per leg of 0.25% of the mid for SPY and QQQ, 0.5% for IWM and GLD,
-  1% for DIA, 1.5% for SLV and USO (assumption for penny-wide monthly options; the study uses
-  1% to 4%). Commission unchanged.
-- flatCallSkew: half the skew slope for strikes above the spot where the slope is negative (the
-  equity ETFs and USO; for SPY a call one standard deviation out of the money goes from 70% to
-  85% of the at-the-money volatility). GLD and SLV are unchanged.
+  1% for DIA, 1.5% for SLV and USO (assumption for penny-wide monthly options; the calibrated model
+  uses 0.45% to 5.52%). Commission unchanged.
+- flatCallSkew: half the call-wing skew slope for strikes above the spot where the call slope is
+  negative (equity ETFs and GLD); positive call slopes (SLV and USO) are unchanged.
 - realistic: liquidCosts and flatCallSkew together.
 - realisticWideItm: realistic, and every debit vertical buys the 0.70-delta leg and is 2 standard
   deviations wide (the study buys 0.50 delta and caps the profit 1 standard deviation away).
@@ -21,12 +20,12 @@ Scenarios (each changes only what its name says; the rest is the model of option
 - longProxy, longProxyNoCosts, longProxyCalibrated: the long option proxy (below) under the study
   model, without costs and under the measured model of `calibrated`.
 
-- calibrated (with --chain): the half-spread and the skew measured in a one-day option-chain
-  snapshot (fetch_chain_snapshot.py): per symbol the mean quoted half-spread of the at-the-money
-  call, the one-sigma call and two out-of-the-money puts at the two monthly expiries, and one skew
-  slope for strikes above the spot and one for strikes below. Quoted spreads, so a fill inside the
-  spread would be cheaper. One day is not a history: spreads widen in stress.
-
+- calibrated (with --chain): the half-spread and the skew measured in an option-chain snapshot
+  (`research/backtests/option-chain/snapshot.py` `summary.json`): per symbol the mean quoted
+  half-spread of the at-the-money call, the one-sigma call and two out-of-the-money puts at the two
+  monthly expiries, and one skew slope for strikes above the spot and one for strikes below. Quoted
+  spreads, so a fill inside the spread would be cheaper. One day is not a history: spreads widen in
+  stress.
 Long option proxy (docs/vertex-rebuild/single-long-option-proxy.md): a stand-in for a single long
 option without new pricing code. Every debit vertical keeps its expiry rule and its long leg and
 gets the widest short leg the parser accepts (3 standard deviations of the move to expiry). It is
@@ -103,12 +102,6 @@ STAT_KEYS = ("start", "end", "cagr", "sharpe", "oosSharpe", "deflatedSharpe", "m
              "sizeSkips")
 
 
-class WingSlope(float):
-    """A skew slope for strikes below the spot that also carries the slope for strikes above it."""
-
-    call: float
-
-
 def measured_model(chain_path: str) -> dict:
     """Half-spread (fraction of the mid) and wing slopes per symbol from a chain snapshot summary."""
     summary = json.loads(Path(chain_path).read_text())
@@ -130,17 +123,10 @@ def apply_model(scenario: dict, chain_path: str | None = None) -> None:
     if scenario.get("costs") == "measured":
         model = measured_model(chain_path)
         om.HALF_SPREAD_PCT = dict(model["halfSpread"])
-        skew = {}
-        for symbol, put_slope in model["putSlope"].items():
-            skew[symbol] = WingSlope(put_slope)
-            skew[symbol].call = model["callSlope"][symbol]
-        om.SKEW = skew
-        original = om.smile_iv
-
-        def wing_iv(atm: float, spot: float, strike: float, t: float, slope: float) -> float:
-            return original(atm, spot, strike, t, float(getattr(slope, "call", slope) if strike > spot else slope))
-
-        om.smile_iv = wing_iv
+        om.SKEW = {
+            symbol: om.WingSlope(put_slope, model["callSlope"][symbol])
+            for symbol, put_slope in model["putSlope"].items()
+        }
         return
     if scenario.get("costs") == "none":
         om.COMMISSION = 0.0
@@ -152,8 +138,11 @@ def apply_model(scenario: dict, chain_path: str | None = None) -> None:
         original = om.smile_iv
 
         def smile_iv(atm: float, spot: float, strike: float, t: float, slope: float) -> float:
-            flatter = slope * CALL_WING_FACTOR if strike > spot and slope < 0 else slope
-            return original(atm, spot, strike, t, flatter)
+            if strike > spot:
+                call = getattr(slope, "call", slope)
+                effective = call * CALL_WING_FACTOR if call < 0 else call
+                return original(atm, spot, strike, t, float(effective))
+            return original(atm, spot, strike, t, float(slope))
 
         om.smile_iv = smile_iv
 
@@ -258,13 +247,17 @@ def main() -> None:
     parser.add_argument("--trial-variance", type=float, required=True, help="trials.dailySharpeVariance of run.py")
     parser.add_argument("--library", type=Path, default=base.ROOT / "research/backtests/quantjourney/library.json")
     parser.add_argument("--workers", type=int, default=len(SCENARIOS))
-    parser.add_argument("--chain", type=Path, default=None, help="summary.json of fetch_chain_snapshot.py (adds the scenarios with measured costs)")
+    parser.add_argument("--chain", type=Path, default=None, help="summary.json of research/backtests/option-chain/snapshot.py (adds the scenarios with measured costs)")
     args = parser.parse_args()
     names = scenario_names(args.chain)
 
+    study_skew = {
+        symbol: {"put": float(slope), "call": slope.call} if isinstance(slope, om.WingSlope) else slope
+        for symbol, slope in om.SKEW.items()
+    }
     document = {"trials": args.trials, "trialVariance": args.trial_variance, "scenarios": {}, "assumptions": {
         "liquidHalfSpread": LIQUID_HALF_SPREAD, "studyHalfSpread": dict(om.HALF_SPREAD_PCT), "callWingFactor": CALL_WING_FACTOR,
-        "structures": STRUCTURE_OVERRIDES, "studySkew": dict(om.SKEW),
+        "structures": STRUCTURE_OVERRIDES, "studySkew": study_skew,
         "measured": measured_model(str(args.chain)) if args.chain is not None else None}}
     # One fresh process per scenario: each changes the option model of its own process only.
     with ProcessPoolExecutor(max_workers=args.workers, mp_context=multiprocessing.get_context("spawn"),

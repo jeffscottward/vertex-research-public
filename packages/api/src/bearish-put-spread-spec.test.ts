@@ -104,19 +104,19 @@ describe("bearish put-spread definitions", () => {
     expect(early.priced).toHaveLength(1);
     expect(early.priced[0]).toMatchObject({
       entryDate: "2024-12-02",
-      entryFee: 11.18,
-      entryPrice: 194.79,
+      entryFee: 4.44,
+      entryPrice: 198.18,
       exitDate: "2025-01-14",
-      exitFee: 9.74,
-      exitPrice: 435.36,
+      exitFee: 4.68,
+      exitPrice: 437.05,
       exitReason: "exitDte",
       expiry: "2025-01-17",
       longStrike: 153,
-      maxLoss: 228.27,
+      maxLoss: 210.64,
       shortStrike: 146,
       structure: "putDebitVertical",
     });
-    expect(early.result.equity.at(-1)).toBeCloseTo(101_757.2, 6);
+    expect(early.result.equity.at(-1)).toBeCloseTo(102_067.75, 6);
     const held = run("RULE_EXPIRY", 55);
     expect(held.priced[0]).toMatchObject({
       exitDate: "2025-01-17",
@@ -124,14 +124,14 @@ describe("bearish put-spread definitions", () => {
       exitPrice: 560,
       exitReason: "expiry",
     });
-    expect(held.result.equity.at(-1)).toBeCloseTo(102_832.24, 6);
+    expect(held.result.equity.at(-1)).toBeCloseTo(103_216.42, 6);
   });
 
   it("skip a heavy down-volume day only with the breadth filter", () => {
     expect(run("RULE_EXIT3", 13.1).priced).toHaveLength(0);
     expect(run("PROXY_EXIT3", 13.1).priced[0]).toMatchObject({
       entryDate: "2024-12-02",
-      exitPrice: 435.36,
+      exitPrice: 437.05,
     });
   });
 
@@ -140,8 +140,8 @@ describe("bearish put-spread definitions", () => {
     expect(baseline.priced).toHaveLength(7);
     expect(baseline.priced[0]).toMatchObject({
       entryDate: "2024-01-03",
-      entryPrice: 318.51,
+      entryPrice: 324.03,
     });
-    expect(baseline.result.equity.at(-1)).toBeCloseTo(114_891.31, 6);
+    expect(baseline.result.equity.at(-1)).toBeCloseTo(117_590.75, 6);
   });
 });

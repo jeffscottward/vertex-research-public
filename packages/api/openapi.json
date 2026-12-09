@@ -192542,6 +192542,9 @@
                                   "exclusiveMinimum": 0,
                                   "type": "number"
                                 },
+                                "callSkew": {
+                                  "type": "number"
+                                },
                                 "days": {
                                   "exclusiveMinimum": 0,
                                   "maximum": 9007199254740991,
@@ -192580,6 +192583,7 @@
                               },
                               "required": [
                                 "atmIv",
+                                "callSkew",
                                 "days",
                                 "dividendYield",
                                 "ivIndex",

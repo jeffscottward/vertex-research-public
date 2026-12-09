@@ -492,10 +492,15 @@ def test_calibrate_leaves_out_damaged_runs_and_runs_of_another_schema(tmp_path: 
     assert calibrate.table(report).count("\nleft out: ") == 7
 
 
-def test_current_model_reads_the_constants_of_the_option_model() -> None:
+def test_current_model_reads_the_constants_of_the_option_model(tmp_path: Path) -> None:
     model = calibrate.current_model()
     assert set(model["halfSpread"]) == set(model["slope"]) == set(snapshot.SYMBOLS)
-
+    assert hasattr(model["slope"]["SPY"], "call")
+    days = {"2026-11-11/203000Z": {sym: [_item(0.45, -0.236, -0.293)] for sym in snapshot.SYMBOLS}}
+    report = calibrate.calibrate(_store(tmp_path, days), model, min_days=1)
+    spy_model = report["symbols"]["SPY"]["model"]
+    assert spy_model["callSlope"] == pytest.approx(-0.236) and spy_model["putSlope"] == pytest.approx(-0.293)
+    assert "| -0.236 / -0.293 |" in calibrate.table(report)
 
 # --------------------------------------------------------------------------- multi-expiry, IBKR overlay, ingest & backfill
 

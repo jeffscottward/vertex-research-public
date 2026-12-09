@@ -182,15 +182,16 @@ describe("priceVerticalFromModel", () => {
     const priced = priceVerticalFromModel("put", 640, 595, consult);
     expect(priced.structure).toBe("putDebitVertical");
     expect(Math.abs(priced.netMid / 12.76 - 1)).toBeLessThan(0.05);
-    expect(priced.netMid).toBeCloseTo(12.758, 3);
+    expect(priced.netMid).toBeCloseTo(12.973, 3);
     expect(priced.legs[0].delta).toBeCloseTo(-0.433, 3);
-    expect(priced.legs[1].delta).toBeCloseTo(-0.244, 3);
+    expect(priced.legs[1].delta).toBeCloseTo(-0.243, 3);
     expect(priced.legs[0].iv).toBeCloseTo(0.303, 3);
-    expect(priced.legs[1].iv).toBeCloseTo(0.3492, 4);
+    expect(priced.legs[1].iv).toBeCloseTo(0.3461, 4);
     expect(priced.atmIv).toBeCloseTo(0.9 * 0.3312, 10);
     expect(priced.dividendYield).toBe(0.007);
-    expect(priced.skew).toBe(-0.25);
-    // Model costs: half-spread 1.5 % of each leg's mid on both sides.
+    expect(priced.skew).toBe(-0.235);
+    expect(priced.callSkew).toBe(-0.178);
+    // Model costs: calibrated half-spread 0.48 % of each leg's mid on both sides.
     expect(priced.netWorst).toBeGreaterThan(priced.netMid);
     expect(priced.maxLossPerContract).toBeCloseTo(priced.netMid * 100, 8);
     expect(priced.greeks.vega).toBeGreaterThan(0);

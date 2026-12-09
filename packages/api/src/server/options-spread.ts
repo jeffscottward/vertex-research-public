@@ -198,6 +198,7 @@ const modelPart = (
       greeks: priced.greeks,
       inputs: {
         atmIv: priced.atmIv,
+        callSkew: priced.callSkew,
         days: chain.dte,
         dividendYield: priced.dividendYield,
         ivIndex: indexId,

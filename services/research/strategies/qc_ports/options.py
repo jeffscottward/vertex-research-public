@@ -1,6 +1,8 @@
 """Black-Scholes option model and cost model of the qc-ports options runner (research only).
 
-Model (assumptions, not market data; there is no option chain in the public data):
+Model (Core 7 half-spreads and wing skew slopes calibrated from 20 trading days
+of Yahoo option-chain snapshots, 2026-11-11 to 2026-12-09; ATM vol factors, term
+structure and strike grid remain modeled assumptions):
 - European Black-Scholes-Merton with continuous dividend yield q per symbol and
   the risk-free rate r from IRX (13-week T-bill, percent / 100). Time in
   calendar days / 365.
@@ -12,11 +14,14 @@ Model (assumptions, not market data; there is no option chain in the public data
   total variance ATM^2 * T is linear in T, outside them the ATM vol of the
   nearest tenor holds.
 - Skew: IV(K) = ATM * max(SKEW_FLOOR, 1 + slope * x) with standardized
-  moneyness x = ln(K/S) / (ATM * sqrt(T)), clamped to [-3, 3]. Negative slope =
-  equity put skew, positive = commodity call skew.
+  moneyness x = ln(K/S) / (ATM * sqrt(T)), clamped to [-3, 3]. Each Core 7 ETF
+  carries separate put (x <= 0) and call (x > 0) wing slopes in `SKEW` via
+  `WingSlope`, set to the 20-day measured medians from
+  `research/backtests/option-chain/calibrate.py`.
 - Strike grid: step 1 when spot >= 25, else 0.5.
 - Costs per leg and side: $0.65 commission per contract plus half the bid/ask
   spread, half-spread = max(0.01, pct * mid) per share (100 shares a contract).
+  `HALF_SPREAD_PCT` uses the 20-day measured median quoted half-spread per ETF.
 """
 from __future__ import annotations
 
@@ -35,10 +40,12 @@ COMMISSION = 0.65
 MIN_HALF_SPREAD = 0.01
 ATM_FACTOR = {"VIX": 0.9, "VIX3M": 0.9, "VIX6M": 0.9, "VXN": 0.9, "VXD": 0.9, "RVX": 0.9, "GVZ": 0.95, "OVX": 0.95,
               "VXSLV": 0.95}
-HALF_SPREAD_PCT = {"SPY": 0.01, "QQQ": 0.015, "IWM": 0.02, "DIA": 0.03, "GLD": 0.025, "SLV": 0.04, "USO": 0.04}
+# 20-day measured median quoted half-spread per ETF (2026-11-11 to 2026-12-09, calibrate.py).
+HALF_SPREAD_PCT = {
+    "SPY": 0.0045, "QQQ": 0.0048, "IWM": 0.0081, "DIA": 0.0512,
+    "GLD": 0.0186, "SLV": 0.0208, "USO": 0.0552,
+}
 DIVIDEND_YIELD = {"SPY": 0.015, "QQQ": 0.007, "DIA": 0.018, "IWM": 0.012}
-# IV change per standardized-moneyness unit, relative to ATM (model assumption).
-SKEW = {"SPY": -0.30, "QQQ": -0.25, "DIA": -0.30, "IWM": -0.22, "GLD": 0.05, "SLV": 0.05, "USO": -0.10}
 SKEW_FLOOR = 0.5
 SKEW_CLAMP = 3.0
 
@@ -73,6 +80,18 @@ class WingSlope(float):
 
     def __repr__(self) -> str:
         return f"WingSlope(put={float(self)!r}, call={self.call!r})"
+
+# IV change per standardized-moneyness unit, relative to ATM: 20-day measured median
+# put (x <= 0) and call (x > 0) wing slopes per ETF (2026-11-11 to 2026-12-09, calibrate.py).
+SKEW: dict[str, float] = {
+    "SPY": WingSlope(-0.293, -0.236),
+    "QQQ": WingSlope(-0.235, -0.178),
+    "DIA": WingSlope(-0.227, -0.168),
+    "IWM": WingSlope(-0.232, -0.152),
+    "GLD": WingSlope(-0.103, -0.001),
+    "SLV": WingSlope(-0.122, 0.024),
+    "USO": WingSlope(-0.044, 0.070),
+}
 def _check(right: str, spot: float, strike: float, sigma: float, t: float = 0.0, r: float = 0.0,
            q: float = 0.0) -> None:
     """Refuses NaN, infinities and out-of-range inputs (spot, strike, sigma > 0; t, r, q >= 0)."""

@@ -531,7 +531,9 @@ class NautilusBookingTest(unittest.TestCase):
         for a, b in zip(ledger.equity, naut.equity):
             self.assertLessEqual(abs(a - b), 1e-6 * max(abs(a), 1.0))
         self.assertEqual([d for d, _ in booked["points"]], days)
-        self.assertEqual(booked["points"], booked["ledgerPoints"])
+        self.assertEqual([d for d, _ in booked["ledgerPoints"]], days)
+        for (_, a), (_, b) in zip(booked["points"], booked["ledgerPoints"]):
+            self.assertAlmostEqual(a, b, places=6)
         self.assertEqual(booked["points"][0][1], 100_000.0)
         self.assertEqual(max(naut.open_positions), 2)  # the 15:30 and 15:45 spreads of 2024-01-10 overlap
         self.assertEqual(len(options.spread_returns(naut, 100_000.0)), 4)

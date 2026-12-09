@@ -61,8 +61,7 @@ def call(spot, strike, days, sigma):
 
 
 def leg_fee(*mids):
-    return round(sum(0.65 + 100 * max(0.01, 0.01 * mid) for mid in mids), 2)
-
+    return round(sum(0.65 + 100 * max(0.01, om.HALF_SPREAD_PCT["SPY"] * mid) for mid in mids), 2)
 
 def run(closes, block=CALENDAR, events=(("SPY", 0, None),), **kwargs):
     return bk.build_book(events, block, {"SPY": calendar_market(closes, **kwargs)})
@@ -214,7 +213,7 @@ def test_calendar_entry_prices_both_legs_on_the_term_structure_and_settles_the_n
     assert trade.entry_price == round((far - near) * 100, 2)
     assert trade.premium == pytest.approx(far - near, rel=1e-12)
     assert trade.entry_fee == leg_fee(far, near)
-    worst = round(2 * (0.65 + 100 * 0.01 * far), 2)
+    worst = round(2 * (0.65 + 100 * om.HALF_SPREAD_PCT["SPY"] * far), 2)
     assert trade.max_loss == round(trade.entry_price + trade.entry_fee + worst, 2)
     # Held to the near expiry: the near leg is out of the money (spot = strike) and settles at 0 without a cost;
     # the far leg (28 days left, flat ATM 0.2 under 30 days) is sold at its model value.
@@ -261,7 +260,7 @@ def test_in_the_money_near_leg_costs_its_close_at_the_near_expiry():
     assert trade.exit_reason == "expiry"
     far_mid = max(call(110, 100, 28, 0.2), 10.0)
     assert trade.exit_price == round((far_mid - 10.0) * 100, 2)
-    worst = round(2 * (0.65 + 100 * 0.01 * call(100, 100, 72, term_atm(72))), 2)
+    worst = round(2 * (0.65 + 100 * om.HALF_SPREAD_PCT["SPY"] * call(100, 100, 72, term_atm(72))), 2)
     assert trade.exit_fee == min(leg_fee(far_mid, 10.0), worst)
 
 

@@ -17,7 +17,6 @@ directory `vertex-allocation`).
 | `research/backtests/allocation/run.py` | The study: runs every candidate and the combined portfolios on NautilusTrader and writes one JSON document to `--out` |
 | `research/backtests/allocation/sensitivity.py` | The candidates again under changed option-model assumptions (diagnostics), and the long option proxy with its decision rule |
 | `services/research/tests/test_allocation_sensitivity.py` | Synthetic tests of the proxy structure, the scenario list and the decision rule (core lane) |
-| `research/backtests/allocation/fetch_chain_snapshot.py` | One-day option-chain snapshot: measured half-spread and skew per ETF |
 | `research/backtests/allocation/funded_pie.py` | The lower-bar pie the owner picked: three sleeves in one account under both option models (proposal) |
 | `research/backtests/allocation/deploy_rehearsal.py` | Deployability rehearsal of the pie, on paper only: every step from a signal to an exit, with the cause of each stop |
 | `scripts/research/deploy-rehearsal-requests.ts` | The deployment-request step of the rehearsal: the request rules in one process, no database (CLI: `scripts/research-deploy-rehearsal-requests.ts`) |
@@ -197,8 +196,9 @@ Not checked here: live option quotes (prices are modeled), intraday exits, inter
 ## Sensitivity: why does nothing pass? (2026-11-11)
 
 The owner asked whether one gate blocks everything. `sensitivity.py` runs the candidates again on NautilusTrader
-under changed model assumptions, and `fetch_chain_snapshot.py` measures the two assumptions that matter (the
-bid/ask half-spread and the volatility skew) in a one-day option-chain snapshot from Yahoo. The scenarios are
+under changed model assumptions, and `research/backtests/option-chain/snapshot.py` measures the two assumptions
+that matter (the bid/ask half-spread and the volatility skew) from option-chain snapshots (replacing the earlier
+one-day `fetch_chain_snapshot.py` script whose Yahoo implied-volatility column was biased). The scenarios are
 diagnostics. A pass in a scenario does not make a strategy eligible.
 
 Findings:

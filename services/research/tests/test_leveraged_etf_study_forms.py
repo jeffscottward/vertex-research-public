@@ -24,6 +24,7 @@ from strategies import noise_band as nb  # noqa: E402 - after the optional-backe
 from strategies.imom import data as idata  # noqa: E402
 from strategies.imom.options import years_to_close  # noqa: E402
 from strategies.leveraged_etf import forms, pairs, prices, signals  # noqa: E402
+from strategies.qc_ports import forms as fm  # noqa: E402
 from strategies.qc_ports import options as om  # noqa: E402
 from strategies.qc_ports.book import OptionsSpec, choose_strikes, contracts_for, worst_exit_cost  # noqa: E402
 from strategies.qc_ports.data import Market  # noqa: E402
@@ -332,9 +333,8 @@ class FundIv(unittest.TestCase):
             self.assertAlmostEqual(om.leg_cost("TQQQ", 2.0), 0.65 + 100 * 0.08, places=12)
         self.assertNotIn("TQQQ", om.HALF_SPREAD_PCT)
 
-    def test_the_fund_class_is_the_widest_class_of_the_model(self):
-        self.assertEqual(forms.FUND_HALF_SPREAD_PCT, max(om.HALF_SPREAD_PCT.values()))
-
+    def test_the_fund_class_is_the_widest_proxy_class_of_the_model(self):
+        self.assertEqual(forms.FUND_HALF_SPREAD_PCT, max(m.half_spread_pct for m in fm.PROXY_MODELS.values()))
 
 DATES = ("2024-02-26", "2024-02-27", "2024-02-28", "2024-02-29", "2024-03-01",
          "2024-03-04", "2024-03-05", "2024-03-06", "2024-03-07", "2024-03-08")
@@ -391,7 +391,7 @@ class PriceForms(unittest.TestCase):
         self.assertEqual((trade.long_strike, trade.short_strike, trade.width), (strike, strike, 0.0))
         self.assertLessEqual(abs(strike - 442.0), 1.0)
         self.assertEqual(trade.entry_price, round(mid * 100, 2))
-        self.assertEqual(trade.entry_fee, round(0.65 + 100 * max(0.01, 0.015 * mid), 2))
+        self.assertEqual(trade.entry_fee, round(0.65 + 100 * max(0.01, om.HALF_SPREAD_PCT["QQQ"] * mid), 2))
         self.assertEqual(trade.max_loss, round(trade.entry_price + trade.entry_fee, 2))
         self.assertEqual((trade.entry_spot, trade.iv, trade.rate), (442.0, atm, RATE))
         # Exit: Tuesday's close 445 with Tuesday's VXN 22.
@@ -399,7 +399,7 @@ class PriceForms(unittest.TestCase):
         exit_mid = om.bs_price("call", 445.0, strike, t, RATE, q, om.smile_iv(exit_atm, 445.0, strike, t, slope))
         self.assertEqual((trade.exit_day, trade.exit_spot), ("2024-03-05", 445.0))
         self.assertEqual(trade.exit_price, round(exit_mid * 100, 2))
-        self.assertEqual(trade.exit_fee, round(0.65 + 100 * 0.015 * exit_mid, 2))
+        self.assertEqual(trade.exit_fee, round(0.65 + 100 * max(0.01, om.HALF_SPREAD_PCT["QQQ"] * exit_mid), 2))
         # One mark: Monday's close 441 with Monday's VXN 21.
         mark_atm, t = om.atm_iv("VXN", 21.0), self.close_t(MONDAY)
         mark = om.bs_price("call", 441.0, strike, t, RATE, q, om.smile_iv(mark_atm, 441.0, strike, t, slope))

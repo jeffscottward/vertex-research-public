@@ -523,6 +523,7 @@ const ModelSpreadLegSchema = z
 export const OptionsSpreadModelInputsSchema = z
   .object({
     atmIv: finite.positive(),
+    callSkew: finite,
     days: z.number().int().positive(),
     dividendYield: finite.nonnegative(),
     ivIndex: z.string(),

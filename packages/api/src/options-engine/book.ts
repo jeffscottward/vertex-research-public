@@ -29,8 +29,10 @@ import {
   MULTIPLIER,
   type Right,
   SKEW,
+  type SkewSlope,
   smileIv,
   strikeStep,
+  type WingSlope,
 } from "./pricing.ts";
 
 export type Structure =
@@ -338,7 +340,7 @@ interface Pricing {
   readonly r: number;
   readonly q: number;
   readonly atm: number;
-  readonly slope: number;
+  readonly slope: SkewSlope;
 }
 
 const ivAt = (pricing: Pricing, strike: number): number =>
@@ -367,7 +369,7 @@ export const chooseStrikes = (
   r: number,
   q: number,
   atm: number,
-  slope: number,
+  slope: SkewSlope,
   spec: OptionsSpec
 ): readonly [number, number, number] | null => {
   if (!(t > 0)) return null;
@@ -550,7 +552,7 @@ type OpenSpread = Readonly<{
   q: number;
   rate: number;
   shortStrike: number;
-  slope: number;
+  slope: SkewSlope;
   width: number;
   worstExit: number;
 }>;
@@ -579,7 +581,7 @@ const openSpread = (
   if (indexId === undefined)
     throw new Error(`No IV index for ${market.symbol}`);
   const q = DIVIDEND_YIELD.get(market.symbol) ?? 0;
-  const slope = SKEW.get(market.symbol) as number;
+  const slope = SKEW.get(market.symbol) as WingSlope;
   const { right, kind } = spec;
   const pricing: Pricing = {
     spot: market.close[entry] as number,
