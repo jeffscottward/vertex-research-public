@@ -33,6 +33,8 @@ export type WebRequestScope = Readonly<{
   auth: DarkFactoryAuth;
   /** Tracked: drained before the connection closes. Use the raw `waitUntil` for non-DB work. */
   schedule: BackgroundTaskScheduler;
+  /** Releases the request DB connection and concurrency slot early before slow non-DB HTTP waits. */
+  releaseDatabaseScope?: () => Promise<void>;
 }>;
 
 const withRequestIdHeader = (
@@ -155,6 +157,7 @@ export const withRequestScope = async (
       auth,
       db: database.db,
       env,
+      releaseDatabaseScope: database.finalize,
       requestId,
       schedule: database.schedule,
       sink,

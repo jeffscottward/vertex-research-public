@@ -21,6 +21,7 @@ vi.mock("@darkfactory/api", async (importOriginal) => {
   };
 });
 
+import type { IbkrRecoveryGateway } from "./ibkr-recovery-client.ts";
 import {
   createBrowserIbkrMonitorGateway,
   createIbkrMonitorGateway,
@@ -605,6 +606,107 @@ describe("Portfolio tab", () => {
       expect(
         window.localStorage.getItem("vertex.summary.portfolio.collapsed")
       ).toBe("false");
+    });
+  });
+
+  it("renders Send IBKR 2FA request for an operator when recovery is configured and feedsMissing is true", async () => {
+    const recoveryGateway: IbkrRecoveryGateway = {
+      request: vi.fn(),
+      status: vi.fn(async () => ({
+        canRequest: true,
+        checkedAt: "2026-12-09T18:30:00.000Z",
+        cooldownUntil: null,
+        gateway: {
+          feedsMissing: true,
+          loginState: "logged-in" as const,
+          needsLogin: false,
+          reason: "feeds-missing",
+          since: "2026-12-09T18:25:00Z",
+        },
+        request: null,
+      })),
+    };
+    await withRoot(async (container, root) => {
+      await act(async () =>
+        root.render(
+          <PortfolioTabs
+            gateway={{ snapshot: vi.fn(async () => fixtureSnapshot()) }}
+            operator
+            projection={<p>projection-marker</p>}
+            recoveryConfigured
+            recoveryGateway={recoveryGateway}
+          />
+        )
+      );
+      expect(recoveryGateway.status).toHaveBeenCalledTimes(1);
+      expect(container.textContent).toContain("Send IBKR 2FA request");
+    });
+  });
+
+  it("renders Retry IBKR 2FA check on first-poll failure and retries immediately on click", async () => {
+    const statusFn = vi
+      .fn<IbkrRecoveryGateway["status"]>()
+      .mockRejectedValueOnce(new Error("timeout"))
+      .mockResolvedValueOnce({
+        canRequest: true,
+        checkedAt: "2026-12-09T18:31:00.000Z",
+        cooldownUntil: null,
+        gateway: {
+          feedsMissing: true,
+          loginState: "logged-in",
+          needsLogin: false,
+          reason: "feeds-missing",
+          since: "2026-12-09T18:25:00Z",
+        },
+        request: null,
+      });
+    const recoveryGateway: IbkrRecoveryGateway = {
+      request: vi.fn(),
+      status: statusFn,
+    };
+    await withRoot(async (container, root) => {
+      await act(async () =>
+        root.render(
+          <PortfolioTabs
+            gateway={{ snapshot: vi.fn(async () => fixtureSnapshot()) }}
+            operator
+            projection={<p>projection-marker</p>}
+            recoveryConfigured
+            recoveryGateway={recoveryGateway}
+          />
+        )
+      );
+      expect(statusFn).toHaveBeenCalledTimes(1);
+      const retryButton = [
+        ...container.querySelectorAll<HTMLButtonElement>("button"),
+      ].find((btn) => btn.textContent?.includes("Retry IBKR 2FA check"));
+      expect(retryButton).toBeDefined();
+      await act(async () => {
+        retryButton?.click();
+      });
+      expect(statusFn).toHaveBeenCalledTimes(2);
+      expect(container.textContent).toContain("Send IBKR 2FA request");
+    });
+  });
+
+  it("never polls recoveryGateway.status for a non-operator", async () => {
+    const recoveryGateway: IbkrRecoveryGateway = {
+      request: vi.fn(),
+      status: vi.fn(),
+    };
+    await withRoot(async (_container, root) => {
+      await act(async () =>
+        root.render(
+          <PortfolioTabs
+            gateway={{ snapshot: vi.fn(async () => fixtureSnapshot()) }}
+            operator={false}
+            projection={<p>projection-marker</p>}
+            recoveryConfigured
+            recoveryGateway={recoveryGateway}
+          />
+        )
+      );
+      expect(recoveryGateway.status).not.toHaveBeenCalled();
     });
   });
 });

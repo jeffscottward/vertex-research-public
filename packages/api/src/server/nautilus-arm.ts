@@ -12,7 +12,7 @@ import {
   NautilusContainerLastKnownSchema,
   type NautilusNodeBadge,
 } from "../contracts/nautilus-arm.ts";
-import type { ApiContext } from "./context.ts";
+import { type ApiContext, releaseRequestDatabase } from "./context.ts";
 import type { DeployStatusConfig, DeployStatusFetch } from "./deploy-status.ts";
 import { requireOperator } from "./operator-access.ts";
 import {
@@ -441,24 +441,28 @@ const change = async (
   return { action: result.action, arm: result.arm, auditId: result.auditId };
 };
 
+export const readNautilusArmStatus = async (
+  config: DeployStatusConfig | null
+): Promise<NautilusArmStatusOutput> => {
+  const reply = await call(config, "/nautilus/status");
+  if (reply.status !== 200) throw refusalOf(reply);
+  const upstream = parseOrFail(UpstreamStatusSchema, reply.json);
+  return {
+    arm: upstream.arm,
+    armError: upstream.armError,
+    badge: nodeBadge(upstream.container, upstream.arm),
+    checkedAt: now().toISOString(),
+    container: upstream.container,
+  };
+};
+
 const statusProcedure = api.nautilusArm.status
   .use(denyAgentKeys)
   .use(requireOperator)
   .handler(async ({ context, errors }) => {
+    await releaseRequestDatabase(context);
     try {
-      const reply = await call(
-        context.ibkrRecovery ?? null,
-        "/nautilus/status"
-      );
-      if (reply.status !== 200) throw refusalOf(reply);
-      const upstream = parseOrFail(UpstreamStatusSchema, reply.json);
-      return {
-        arm: upstream.arm,
-        armError: upstream.armError,
-        badge: nodeBadge(upstream.container, upstream.arm),
-        checkedAt: now().toISOString(),
-        container: upstream.container,
-      };
+      return await readNautilusArmStatus(context.ibkrRecovery ?? null);
     } catch (error) {
       throw mapError(errors as unknown as Failures, error);
     }

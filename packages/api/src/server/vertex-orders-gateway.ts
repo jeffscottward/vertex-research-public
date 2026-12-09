@@ -32,8 +32,11 @@ export type PlaceOrderResult = Readonly<{
 }>;
 
 export interface OrderGatewayPort {
+  readonly account: (
+    options?: Readonly<{ timeoutMs?: number }>
+  ) => Promise<OrderAccount>;
+  readonly cancel: (permId: number) => Promise<PlaceOrderResult>;
   readonly mode: "simulated" | "live";
-  readonly account: () => Promise<OrderAccount>;
   readonly place: (
     order: VertexOrderInput,
     orderRef: string
@@ -43,7 +46,6 @@ export interface OrderGatewayPort {
     order: VertexComboInput,
     orderRef: string
   ) => Promise<PlaceOrderResult>;
-  readonly cancel: (permId: number) => Promise<PlaceOrderResult>;
 }
 
 export class OrderGatewayError extends Error {
@@ -70,80 +72,89 @@ export const createMockOrderGateway = (
   const usedRefs = new Set<string>();
   const positions = [
     {
-      symbol: "MOCKA",
-      secType: "OPT",
       expiry: leapsExpiry,
-      strike: 100,
-      right: "C",
-      quantity: 2,
       premium: 4000,
+      quantity: 2,
+      right: "C",
+      secType: "OPT",
+      strike: 100,
+      symbol: "MOCKA",
     },
     // A share position: never counted as option premium.
     {
-      symbol: "MOCKA",
-      secType: "STK",
       expiry: "",
-      strike: 0,
-      right: "",
-      quantity: 100,
       premium: 9000,
+      quantity: 100,
+      right: "",
+      secType: "STK",
+      strike: 0,
+      symbol: "MOCKA",
     },
   ];
   const openOrders: GatewayOpenOrder[] = [
     {
-      permId: nextPermId++,
-      symbol: "MOCKB",
-      secType: "OPT",
       expiry: shortExpiry,
-      strike: 50,
-      right: "C",
-      side: "BUY",
-      quantity: 1,
-      orderType: "LMT",
       limitPrice: 2.5,
-      status: "Submitted",
       orderRef: "mock-seed",
+      orderType: "LMT",
+      permId: nextPermId++,
+      quantity: 1,
+      right: "C",
+      secType: "OPT",
+      side: "BUY",
+      status: "Submitted",
+      strike: 50,
+      symbol: "MOCKB",
     },
     {
-      permId: nextPermId++,
-      symbol: "MOCKC",
-      secType: "STK",
       expiry: null,
-      strike: null,
-      right: null,
-      side: "SELL",
-      quantity: 10,
-      orderType: "STP",
       limitPrice: null,
-      status: "PreSubmitted",
       orderRef: "mock-stop",
+      orderType: "STP",
+      permId: nextPermId++,
+      quantity: 10,
+      right: null,
+      secType: "STK",
+      side: "SELL",
+      status: "PreSubmitted",
+      strike: null,
+      symbol: "MOCKC",
     },
     // A second resting option order, so more than one cancel flow can run against one mock.
     {
-      permId: nextPermId++,
-      symbol: "MOCKB",
-      secType: "OPT",
       expiry: shortExpiry,
-      strike: 45,
-      right: "P",
-      side: "BUY",
-      quantity: 1,
-      orderType: "LMT",
       limitPrice: 1.5,
-      status: "Submitted",
       orderRef: "mock-seed-2",
+      orderType: "LMT",
+      permId: nextPermId++,
+      quantity: 1,
+      right: "P",
+      secType: "OPT",
+      side: "BUY",
+      status: "Submitted",
+      strike: 45,
+      symbol: "MOCKB",
     },
   ];
   return {
-    mode: "simulated",
     account: () =>
       Promise.resolve({
-        netLiquidation: 200_000,
-        positions: positions.map((p) => ({ ...p })),
-        openOrders: openOrders.map((o) => ({ ...o })),
-        gates: { killSwitch: false, optionsOnly: true },
         caps: MOCK_PREMIUM_CAPS,
+        gates: { killSwitch: false, optionsOnly: true },
+        netLiquidation: 200_000,
+        openOrders: openOrders.map((o) => ({ ...o })),
+        positions: positions.map((p) => ({ ...p })),
       }),
+    cancel: (permId) => {
+      const index = openOrders.findIndex((o) => o.permId === permId);
+      if (index >= 0) openOrders.splice(index, 1);
+      return Promise.resolve({
+        message: "Simulated cancel: mock gateway, nothing sent to IBKR.",
+        permId,
+        state: index >= 0 ? "cancelled" : "not-found",
+      });
+    },
+    mode: "simulated",
     place: (order, orderRef) => {
       // Same rule as the IBKR gateway: an orderRef is used once (replay guard across processes).
       if (
@@ -151,106 +162,97 @@ export const createMockOrderGateway = (
         usedRefs.has(orderRef)
       )
         return Promise.resolve({
-          state: "aborted",
-          permId: null,
           message: `orderRef ${orderRef} already used`,
+          permId: null,
+          state: "aborted",
         });
       usedRefs.add(orderRef);
       const permId = nextPermId++;
       openOrders.push({
-        permId,
-        symbol: order.symbol,
-        secType: "OPT",
         expiry: order.expiry,
-        strike: order.strike,
-        right: order.right,
-        side: order.side,
-        quantity: order.quantity,
-        orderType: "LMT",
         limitPrice: order.limitPrice,
-        status: "Submitted",
         orderRef,
+        orderType: "LMT",
+        permId,
+        quantity: order.quantity,
+        right: order.right,
+        secType: "OPT",
+        side: order.side,
+        status: "Submitted",
+        strike: order.strike,
+        symbol: order.symbol,
       });
       return Promise.resolve({
-        state: "submitted",
-        permId,
         message: "Simulated order: mock gateway, nothing sent to IBKR.",
+        permId,
+        state: "submitted",
       });
     },
     placeCombo: (order, orderRef) => {
       if (usedRefs.has(orderRef))
         return Promise.resolve({
-          state: "aborted",
-          permId: null,
           message: `orderRef ${orderRef} already used`,
+          permId: null,
+          state: "aborted",
         });
       usedRefs.add(orderRef);
       return Promise.resolve({
-        state: "submitted",
-        permId: nextPermId++,
         message: `Simulated combo close (${order.legs.length} legs): mock gateway, nothing sent to IBKR.`,
-      });
-    },
-    cancel: (permId) => {
-      const index = openOrders.findIndex((o) => o.permId === permId);
-      if (index >= 0) openOrders.splice(index, 1);
-      return Promise.resolve({
-        state: index >= 0 ? "cancelled" : "not-found",
-        permId,
-        message: "Simulated cancel: mock gateway, nothing sent to IBKR.",
+        permId: nextPermId++,
+        state: "submitted",
       });
     },
   };
 };
 
 const BridgeOrderSchema = z.object({
-  permId: z.number().int(),
-  symbol: z.string().max(24),
-  secType: z.string().max(12),
   expiry: z.string().max(12).nullable(),
-  strike: z.number().finite().nullable(),
-  right: z.string().max(2).nullable(),
-  side: z.string().max(8),
-  quantity: z.number().finite(),
-  orderType: z.string().max(24),
   limitPrice: z.number().finite().nullable(),
-  status: z.string().max(40),
   orderRef: z.string().max(80),
+  orderType: z.string().max(24),
+  permId: z.number().int(),
+  quantity: z.number().finite(),
+  right: z.string().max(2).nullable(),
+  secType: z.string().max(12),
+  side: z.string().max(8),
+  status: z.string().max(40),
+  strike: z.number().finite().nullable(),
+  symbol: z.string().max(24),
 });
 
 const BridgeAccountSchema = z.object({
-  netLiquidation: z.number().finite().nullable(),
-  positions: z
-    .array(
-      z.object({
-        symbol: z.string().max(24),
-        secType: z.string().max(12),
-        expiry: z.string().max(12),
-        strike: z.number().finite(),
-        right: z.string().max(2),
-        quantity: z.number().finite(),
-        premium: z.number().finite(),
-      })
-    )
-    .max(2000),
-  openOrders: z.array(BridgeOrderSchema).max(2000),
-  gates: z.object({
-    killSwitch: z.boolean(),
-    optionsOnly: z.boolean(),
-    orderPolicy: z.string().max(64).nullable().optional(),
-  }),
   // The gateway's effective caps; required, so a bridge without them fails closed.
   caps: z.object({
     leapsMinDays: z.number().int().positive(),
     leapsPct: z.number().positive().max(100),
     shortPct: z.number().positive().max(100),
   }),
+  gates: z.object({
+    killSwitch: z.boolean(),
+    optionsOnly: z.boolean(),
+    orderPolicy: z.string().max(64).nullable().optional(),
+  }),
+  netLiquidation: z.number().finite().nullable(),
+  openOrders: z.array(BridgeOrderSchema).max(2000),
+  positions: z
+    .array(
+      z.object({
+        expiry: z.string().max(12),
+        premium: z.number().finite(),
+        quantity: z.number().finite(),
+        right: z.string().max(2),
+        secType: z.string().max(12),
+        strike: z.number().finite(),
+        symbol: z.string().max(24),
+      })
+    )
+    .max(2000),
 });
 
 const BridgeResultSchema = z.object({
-  state: z.string().max(40),
-  permId: z.number().int().nullable(),
   message: z.string().max(400),
+  permId: z.number().int().nullable(),
+  state: z.string().max(40),
 });
 
 type BridgeFetch = (input: string, init?: RequestInit) => Promise<Response>;
@@ -258,6 +260,8 @@ const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
 // One bridge order run makes two IBKR connections (account, then order) plus contract lookups for a
 // combo; the bridge itself stops after 150 s. A timeout here is stored as an unknown outcome.
 export const BRIDGE_TIMEOUT_MS = 160_000;
+// Read-only GET /account status polls use a tight bounded timeout so stalled IBKR feeds never pile up.
+export const BRIDGE_ACCOUNT_TIMEOUT_MS = 10_000;
 
 // The bridge places live orders, so every call carries the shared bridge token
 // (VERTEX_ORDER_BRIDGE_TOKEN, header X-Vertex-Bridge-Token). No token: fail closed.
@@ -290,21 +294,22 @@ export const createBridgeOrderGateway = (
   const call = async <T>(
     path: string,
     schema: z.ZodType<T>,
-    body?: unknown
+    body?: unknown,
+    timeoutMs: number = BRIDGE_TIMEOUT_MS
   ): Promise<T> => {
     const url = `${root()}${path}`;
     const key = secret();
     let response: Response;
     try {
       response = await fetchImpl(url, {
-        method: body === undefined ? "GET" : "POST",
         headers: {
           "content-type": "application/json",
           "x-vertex-bridge-token": key,
         },
+        method: body === undefined ? "GET" : "POST",
         // workerd rejects redirect "error"; "manual" returns any 3xx as-is and we refuse it below.
         redirect: "manual",
-        signal: AbortSignal.timeout(BRIDGE_TIMEOUT_MS),
+        signal: AbortSignal.timeout(timeoutMs),
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       });
     } catch {
@@ -332,12 +337,13 @@ export const createBridgeOrderGateway = (
     return parsed.data;
   };
   return {
+    account: (options) =>
+      call("/account", BridgeAccountSchema, undefined, options?.timeoutMs),
+    cancel: (permId) => call("/cancel", BridgeResultSchema, { permId }),
     mode: "live",
-    account: () => call("/account", BridgeAccountSchema),
     place: (order, orderRef) =>
       call("/orders", BridgeResultSchema, { ...order, orderRef }),
     placeCombo: (order, orderRef) =>
       call("/combos", BridgeResultSchema, { ...order, orderRef }),
-    cancel: (permId) => call("/cancel", BridgeResultSchema, { permId }),
   };
 };

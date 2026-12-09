@@ -54,6 +54,7 @@ export type IbkrRecoveryModel = Readonly<{
   progressRef: RefObject<HTMLDivElement | null>;
   open: (origin: HTMLElement) => void;
   cancel: () => void;
+  retry: () => void;
   confirm: () => Promise<void>;
 }>;
 
@@ -144,6 +145,9 @@ export const useIbkrRecovery = ({
       setConfirming(true);
     },
     progressRef: progress,
+    retry: () => {
+      setReloadKey((key) => key + 1);
+    },
     sendError,
     sending,
     status,
@@ -158,7 +162,25 @@ export const IbkrRecoveryButton = ({
   readonly model: IbkrRecoveryModel;
   readonly nowMs: number;
 }) => {
-  if (model.hidden || model.status === null) return null;
+  if (model.hidden) return null;
+  if (model.status === null) {
+    if (model.failure === null) return null;
+    return (
+      <>
+        <StatusBadge data-ibkr-login="not-read" status="warning">
+          IBKR 2FA status not read
+        </StatusBadge>
+        <Button
+          data-ibkr-recovery-retry="true"
+          onClick={model.retry}
+          size="compact"
+          variant="secondary"
+        >
+          Retry IBKR 2FA check
+        </Button>
+      </>
+    );
+  }
   const view = recoveryView(model.status, nowMs);
   const stale = model.failure === null ? "" : LAST_KNOWN_SUFFIX;
   return (

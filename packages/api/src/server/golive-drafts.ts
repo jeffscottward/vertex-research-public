@@ -5,7 +5,7 @@ import type {
   OrderSendState,
   OrderSendStateAt,
 } from "@darkfactory/db/server";
-import { call, implement } from "@orpc/server";
+import { implement } from "@orpc/server";
 
 import { appContract } from "../contract.ts";
 import {
@@ -19,7 +19,7 @@ import {
   goLiveStrikesFitStructure,
 } from "../contracts/golive-drafts.ts";
 import type { JevVerdictOutput } from "../contracts/jev-verdict.ts";
-import type { ApiContext } from "./context.ts";
+import { type ApiContext, releaseRequestDatabase } from "./context.ts";
 import { evaluateFinalOrderGate } from "./final-order-gate.ts";
 import {
   approvedOrderFitsDraft,
@@ -35,7 +35,7 @@ import {
 import type { GoLiveQuotesPort } from "./golive-live-quotes.ts";
 import { goLiveOrderRef } from "./golive-order-ref.ts";
 import { readCachedJevVerdict } from "./jev-verdict.ts";
-import { nautilusArmRouter } from "./nautilus-arm.ts";
+import { readNautilusArmStatus } from "./nautilus-arm.ts";
 import { requireOperator } from "./operator-access.ts";
 import {
   type FetchPortfolioMonitorOptions,
@@ -168,7 +168,9 @@ const readAccount = async (
  */
 const readNode = async (context: ApiContext): Promise<GoLiveNodeReading> => {
   try {
-    const status = await call(nautilusArmRouter.status, {}, { context });
+    if (context.agentApiKeyPresented === true)
+      throw new Error("agent-key-refused");
+    const status = await readNautilusArmStatus(context.ibkrRecovery ?? null);
     const reading = {
       armedAt: status.arm?.armedAt ?? null,
       badge: status.badge,
@@ -392,17 +394,21 @@ const load = async (
   context: ApiContext,
   repository: GoLiveDraftsRepositoryPort,
   tradingDay: string,
-  now: Date
+  now: Date,
+  options: Readonly<{ releaseDbBeforeExternal?: boolean }> = {}
 ): Promise<Loaded> => {
   const forKey = context.agentApiKeyPresented === true;
   const listed = repository.listDrafts({ tradingDay });
-  // The live quotes are read while the account and the node are read.
-  const [plan, records, quoted, sends, run, account, node] = await Promise.all([
+  const [plan, records, sends, run] = await Promise.all([
     repository.planInForce(),
     listed,
-    listed.then((rows) => (forKey ? rows : withLiveQuotes(context, rows))),
     listed.then((rows) => (forKey ? NO_SENDS : readSends(context, rows, now))),
     repository.lastRun(tradingDay),
+  ]);
+  if (options.releaseDbBeforeExternal === true)
+    await releaseRequestDatabase(context);
+  const [quoted, account, node] = await Promise.all([
+    forKey ? Promise.resolve(records) : withLiveQuotes(context, records),
     forKey ? KEY_ACCOUNT : (dependencies.account ?? readAccount)(context, now),
     (dependencies.node ?? readNode)(context),
   ]);
@@ -660,10 +666,10 @@ const queue = api.goLiveDrafts.queue
     const repository = repositoryFor(context, failures);
     const now = clock();
     const tradingDay = input.tradingDay ?? orderSessionDay(now);
-    const [loaded, refusal] = await Promise.all([
-      load(context, repository, tradingDay, now),
-      decisionRefusal(context),
-    ]);
+    const refusal = await decisionRefusal(context);
+    const loaded = await load(context, repository, tradingDay, now, {
+      releaseDbBeforeExternal: true,
+    });
     const problem = storedProblem(loaded);
     if (problem !== null) throw failures.STORAGE_ERROR({ message: problem });
     const drafts = viewsOf(loaded, loaded.records);

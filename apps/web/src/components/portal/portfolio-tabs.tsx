@@ -8,6 +8,12 @@ import {
   type DraftsAndOrdersGateway,
 } from "./drafts-and-orders.tsx";
 import { createBrowserGoLiveDraftsGateway } from "./golive-draft-queue.tsx";
+import type { IbkrRecoveryGateway } from "./ibkr-recovery-client.ts";
+import { PaperOrders } from "./paper-orders.tsx";
+import {
+  createBrowserPaperOrdersGateway,
+  type PaperOrdersGateway,
+} from "./paper-orders-client.ts";
 import { PortfolioMonitor } from "./portfolio-monitor.tsx";
 import {
   createBrowserIbkrMonitorGateway,
@@ -19,11 +25,6 @@ import {
   writeStored,
 } from "./portfolio-monitor-controls.tsx";
 import { MONITOR_SECTIONS } from "./portfolio-monitor-model.ts";
-import { PaperOrders } from "./paper-orders.tsx";
-import {
-  createBrowserPaperOrdersGateway,
-  type PaperOrdersGateway,
-} from "./paper-orders-client.ts";
 import { VertexOrders } from "./vertex-orders.tsx";
 import {
   createBrowserVertexOrdersGateway,
@@ -82,6 +83,8 @@ interface PortfolioTabsProps {
   readonly owner?: boolean;
   readonly paperOrdersGateway?: PaperOrdersGateway;
   readonly projection: ReactNode;
+  readonly recoveryConfigured?: boolean;
+  readonly recoveryGateway?: IbkrRecoveryGateway;
 }
 
 // Portfolio home (owner 2026-11-04): page header -> collapsible account Summary -> one sticky
@@ -97,6 +100,8 @@ export const PortfolioTabs = ({
   initialTab,
   operator = false,
   owner = false,
+  recoveryConfigured = false,
+  recoveryGateway,
 }: PortfolioTabsProps) => {
   const [view, setView] = useStoredState(
     PORTFOLIO_VIEW_STORAGE_KEY,
@@ -137,9 +142,9 @@ export const PortfolioTabs = ({
     ordersGateway === undefined && view === "orders" ? "positions" : view;
   const extraTabs = [
     {
-      value: "projection",
-      label: "Projection",
       content: projection,
+      label: "Projection",
+      value: "projection",
     },
     ...(ordersGateway === undefined
       ? []
@@ -151,9 +156,9 @@ export const PortfolioTabs = ({
           },
         ]),
     {
-      value: "paper",
-      label: "Paper orders",
       content: <PaperOrders gateway={paperOrdersGateway} />,
+      label: "Paper orders",
+      value: "paper",
     },
   ];
   return (
@@ -167,6 +172,12 @@ export const PortfolioTabs = ({
         initialTab={initialTab}
         onTabShown={rememberView}
         {...(ordersGateway === undefined ? {} : { ordersGateway })}
+        recovery={{
+          configured: recoveryConfigured,
+          ...(recoveryGateway === undefined
+            ? {}
+            : { gateway: recoveryGateway }),
+        }}
         title="Portfolio · IBKR (via ibkr-monitor)"
       />
     </div>

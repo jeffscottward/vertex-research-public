@@ -156,6 +156,7 @@ describe("withRequestScope composition", () => {
       sink: { emit: mocks.emit },
       db: mocks.db,
       auth: { kind: "auth" },
+      releaseDatabaseScope: mocks.finalize,
       schedule: mocks.trackedSchedule,
     });
   });

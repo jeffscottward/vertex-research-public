@@ -2,6 +2,7 @@ import { headers } from "next/headers";
 
 import { PortfolioTabs } from "../../../components/portal/portfolio-tabs.tsx";
 import { PortfolioWorkspace } from "../../../features/experience/portfolio.tsx";
+import { isIbkrRecoveryConfigured } from "../../../lib/ibkr-recovery-config.ts";
 import { getRequestPortalSession } from "../../../lib/request-portal-session.ts";
 
 export const metadata = { title: "Portfolio" };
@@ -27,6 +28,7 @@ export default async function PortfolioPage({
       operator={session?.isOperator === true}
       owner={session?.isOwner === true}
       projection={<PortfolioWorkspace />}
+      recoveryConfigured={isIbkrRecoveryConfigured()}
     />
   );
 }
