@@ -188,7 +188,10 @@ pub(crate) fn reserve_leg(leg:&Leg,p:&Policy,total:&mut Reservation)->Result<(Le
     let mut share_risk=D::ZERO;
     let mut settlement_at=None;let mut expiry=None;
     match &i.option {
-        None=>if leg.side==Side::Sell {shares.insert(i.instrument_id.clone(),units);share_risk=gross;},
+        None=>match leg.side {
+            Side::Buy=>return Err(KernelError::UndefinedRisk),
+            Side::Sell=>{shares.insert(i.instrument_id.clone(),units);share_risk=gross;},
+        },
         Some(o)=> {
             settlement_at=Some(o.settlement_at_ns);expiry=Some(o.expiry_ns);
             cost=cost.checked_add(o.exercise_fee_per_contract.checked_mul(quantity)?)?;

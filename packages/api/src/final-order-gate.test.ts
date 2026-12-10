@@ -388,6 +388,38 @@ it("reads a share sale against held shares as risk-reducing", () => {
   expect(isRiskReducing(sale, [])).toBe(false);
 });
 
+it("refuses a new short share sale and allows covering a held short share position", () => {
+  const shortSale = order(
+    [leg("SELL", 0, "", { expiry: "", secType: "STK" })],
+    90,
+    100
+  );
+  const deniedShort = gate({
+    jev: verdict("BEARISH"),
+    order: shortSale,
+    positions: [],
+  });
+  expect(deniedShort.decision).toBe("deny");
+  const heldShort: OrderPosition = {
+    expiry: "",
+    premium: 9000,
+    quantity: -100,
+    right: "",
+    secType: "STK",
+    strike: 0,
+    symbol: "MSFT",
+  };
+  const coverBuy = order(
+    [leg("BUY", 0, "", { expiry: "", secType: "STK" })],
+    90,
+    100
+  );
+  expect(isRiskReducing(coverBuy, [heldShort])).toBe(true);
+  expect(gate({ order: coverBuy, positions: [heldShort] }).decision).toBe(
+    "allow"
+  );
+});
+
 it("applies the account gates to new positions but never to closes", () => {
   const open = gate({
     accountGates: { killSwitch: true, optionsOnly: false },

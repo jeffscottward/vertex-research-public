@@ -205,3 +205,27 @@ fn journal_source_observation_precedes_reconciliation_and_both_precede_now() {
     j.reconciled_at_ns=stamp();j.observed_at_ns=later(-101);
     assert!(matches!(risk::Portfolio::observe(&j,&p,stamp()),Err(KernelError::JournalNotReady)));
 }
+
+#[test]
+fn equity_opening_buys_and_uncovered_shorts_are_blocked_while_closing_sales_pass() {
+    let p=policy();
+    let mut equity_buy=option(OptionRight::Call,Side::Buy,SettlementKind::Physical);
+    equity_buy.instrument.kind=AssetKind::Equity;
+    equity_buy.instrument.instrument_id="stock".into();
+    equity_buy.instrument.multiplier=d("1");
+    equity_buy.instrument.option=None;
+    let mut r_buy=reservation("r-buy",Sleeve::Quant);
+    assert!(matches!(risk::reserve_leg(&equity_buy,&p,&mut r_buy),Err(KernelError::UndefinedRisk)));
+
+    let mut equity_sell=equity_buy.clone();
+    equity_sell.side=Side::Sell;
+    let mut r_sell=reservation("r-sell",Sleeve::Quant);
+    assert!(risk::reserve_leg(&equity_sell,&p,&mut r_sell).is_ok());
+    let mut empty_portfolio=risk::Portfolio::observe(&journal(),&p,stamp()).unwrap();
+    assert_eq!(empty_portfolio.admit(&r_sell,&p),Err(KernelError::CoveredShares));
+
+    let mut held_journal=journal();
+    held_journal.positions.push(stock_position(Sleeve::Quant,"10","10"));
+    let mut held_portfolio=risk::Portfolio::observe(&held_journal,&p,stamp()).unwrap();
+    assert!(held_portfolio.admit(&r_sell,&p).is_ok());
+}

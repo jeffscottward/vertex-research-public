@@ -176,7 +176,7 @@ export const createMockOrderGateway = (
         permId,
         quantity: order.quantity,
         right: order.right,
-        secType: "OPT",
+        secType: order.secType,
         side: order.side,
         status: "Submitted",
         strike: order.strike,

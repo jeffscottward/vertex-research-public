@@ -143,7 +143,7 @@ describe("suggestAllocation", () => {
     expect(expired).toMatchObject({ bindingLimit: null, maxUnits: 0 });
   });
 
-  it("uses the 10%/50% caps only for Crown copy-book legs", () => {
+  it("blocks share targets even for Crown copy-book legs while keeping copy-book caps for options", () => {
     const rows = allocate({
       candidates: [
         { crownCopy: true, kind: "share", symbol: "XOM", unitCost: 100 },
@@ -164,13 +164,17 @@ describe("suggestAllocation", () => {
       ],
     });
     expect(rows[0]).toMatchObject({
-      bindingLimit: "copy-name",
-      maxUnits: 400,
+      bindingLimit: null,
+      maxUnits: 0,
+      maxUsd: 0,
       ruleSet: "crown-copy",
     });
+    expect(rows[0]?.blockedReasons[0]).toMatch(/Options only:/);
     expect(rows[1]).toMatchObject({
-      bindingLimit: "copy-total",
-      maxUnits: 400,
+      bindingLimit: null,
+      maxUnits: 0,
+      maxUsd: 0,
+      ruleSet: "crown-copy",
     });
     expect(rows[2]).toMatchObject({
       bindingLimit: "option-premium",
