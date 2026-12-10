@@ -425,10 +425,10 @@ Measured option-quote coverage from live market-hours snapshots on the rig (`~/.
   `CORN` 52.69% with baseline slopes). Five illiquid ETFs (`EWA`, `EWC`, `FXE`, `FXB`, `FXA`) had zero usable
   option chains across all 6 market-hours captures (raw CSVs show 0 to 2 usable calls and 50% to 96% half-spreads)
   and stay on assumed 4% quotes.
-- **S&P 100 leader stocks (97 of 97 traded):** 94 symbols with 2 to 3 complete days (median half-spread 6.86%,
-  from `NVDA` 1.24%, `AMZN` 1.92%, `AAPL` 1.93% up to `TMO` 25.53%) plus 3 partial-wing symbols with 3 days of
-  measured half-spreads (`F` 6.12% with both wings across days, `DUK` 11.33% with measured call slope `-0.016`,
-  `SPG` 13.61% with both wings across days).
+- **S&P 100 leader stocks (97 of 97 traded):** 94 symbols with 2 to 3 complete days (median half-spread 6.83%;
+  6.86% across all 97 traded leaders, from `NVDA` 1.24%, `AMZN` 1.92%, `AAPL` 1.93% up to `TMO` 25.53%) plus 3
+  partial-wing symbols with 3 days of measured half-spreads (`F` 6.12% with both wings across days, `DUK` 11.33%
+  with measured call slope `-0.016`, `SPG` 13.61% with both wings across days).
 - **Sample-length note:** per the 2026-12-04 and 2026-12-06 owner decisions (owner Discord messages (private)), no
   20-day forward-collection wait into 2027 was parked for the extended universe; the rerun uses all collected
   market-hours snapshots through 2026-12-09.

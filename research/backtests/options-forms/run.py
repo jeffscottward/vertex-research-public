@@ -141,6 +141,7 @@ def load_measured_quotes(paths: Sequence[Path]) -> dict[str, Any]:
     half_spread: dict[str, float] = {}
     call_slope: dict[str, float | None] = {}
     put_slope: dict[str, float | None] = {}
+    complete_symbols: set[str] = set()
     sources: list[dict[str, Any]] = []
     for raw_path in paths:
         path = Path(raw_path)
@@ -163,27 +164,33 @@ def load_measured_quotes(paths: Sequence[Path]) -> dict[str, Any]:
                 half_spread[symbol] = _finite_number(hs_map[symbol], f"{symbol} halfSpread", non_negative=True)
                 call_slope[symbol] = _finite_number(cs_map[symbol], f"{symbol} callSlope")
                 put_slope[symbol] = _finite_number(ps_map[symbol], f"{symbol} putSlope")
+                complete_symbols.add(symbol)
                 loaded.append(symbol)
             partial_map = payload.get("partial")
+            skipped_complete_partial = 0
             if partial_map is not None:
                 if not isinstance(partial_map, Mapping):
                     raise ValueError(f"Calibration file {path} has invalid partial section")
                 for symbol in sorted(partial_map):
-                    if symbol in hs_map:
-                        continue
                     entry = partial_map[symbol]
                     if not isinstance(entry, Mapping) or "halfSpread" not in entry:
                         raise ValueError(f"Calibration file {path} has invalid partial entry for {symbol}")
-                    half_spread[symbol] = _finite_number(
+                    hs_val = _finite_number(
                         entry["halfSpread"], f"{symbol} partial halfSpread", non_negative=True,
                     )
                     raw_cs = entry.get("callSlope")
                     raw_ps = entry.get("putSlope")
-                    call_slope[symbol] = None if raw_cs is None else _finite_number(raw_cs, f"{symbol} partial callSlope")
-                    put_slope[symbol] = None if raw_ps is None else _finite_number(raw_ps, f"{symbol} partial putSlope")
+                    cs_val = None if raw_cs is None else _finite_number(raw_cs, f"{symbol} partial callSlope")
+                    ps_val = None if raw_ps is None else _finite_number(raw_ps, f"{symbol} partial putSlope")
+                    if symbol in hs_map or symbol in complete_symbols:
+                        skipped_complete_partial += 1
+                        continue
+                    half_spread[symbol] = hs_val
+                    call_slope[symbol] = cs_val
+                    put_slope[symbol] = ps_val
                     loaded.append(symbol)
                     partial_loaded.append(symbol)
-            if not loaded:
+            if not loaded and not skipped_complete_partial:
                 raise ValueError(f"Calibration file {path} has no usable measured symbols")
             src_entry: dict[str, Any] = {
                 "path": str(path), "kind": "calibration", "ready": payload.get("ready"),
@@ -223,6 +230,7 @@ def load_measured_quotes(paths: Sequence[Path]) -> dict[str, Any]:
                 half_spread[symbol] = sum(spreads) / len(spreads) / 100
                 call_slope[symbol] = sum(calls) / len(calls)
                 put_slope[symbol] = sum(puts) / len(puts)
+                complete_symbols.add(symbol)
                 loaded.append(symbol)
             if not loaded:
                 raise ValueError(f"Snapshot file {path} has no usable measured symbols")

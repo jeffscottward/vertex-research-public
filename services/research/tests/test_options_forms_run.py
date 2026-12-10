@@ -478,6 +478,14 @@ def test_load_measured_quotes_and_build_proxy_models_support_partial_wing_entrie
     assert merged["halfSpread"]["DBC"] == pytest.approx(0.18)
     assert merged["putSlope"]["DBC"] == pytest.approx(-0.10)
 
+    # Reversed order: a later partial entry must NOT downgrade an earlier complete proposed entry.
+    preserved = forms_run.load_measured_quotes([override, cal])
+    assert preserved["halfSpread"]["DBC"] == pytest.approx(0.18)
+    assert preserved["callSlope"]["DBC"] == pytest.approx(-0.20)
+    assert preserved["putSlope"]["DBC"] == pytest.approx(-0.10)
+    assert "DBC" not in preserved["sources"][1].get("partialSymbols", [])
+    assert preserved["sources"][1]["partialSymbols"] == ["CORN", "F"]
+
     # Proxy models use measured half-spread + measured wing slope + baseline fallback for unmeasured wings.
     models, measured_syms, assumed_syms = forms_run.build_proxy_models(
         ("XLK", "DBC", "CORN", "F", "FXE"),
