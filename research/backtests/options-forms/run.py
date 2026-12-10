@@ -139,8 +139,9 @@ def load_measured_quotes(paths: Sequence[Path]) -> dict[str, Any]:
     if not paths:
         raise ValueError("load_measured_quotes needs at least one path")
     half_spread: dict[str, float] = {}
-    call_slope: dict[str, float] = {}
-    put_slope: dict[str, float] = {}
+    call_slope: dict[str, float | None] = {}
+    put_slope: dict[str, float | None] = {}
+    complete_symbols: set[str] = set()
     sources: list[dict[str, Any]] = []
     for raw_path in paths:
         path = Path(raw_path)
@@ -148,6 +149,7 @@ def load_measured_quotes(paths: Sequence[Path]) -> dict[str, Any]:
         if not isinstance(payload, Mapping):
             raise ValueError(f"Unrecognized chain file format (expected JSON object): {path}")
         loaded: list[str] = []
+        partial_loaded: list[str] = []
         missing_in_file: list[str] = []
         if isinstance(payload.get("proposed"), Mapping):
             proposed = payload["proposed"]
@@ -162,13 +164,41 @@ def load_measured_quotes(paths: Sequence[Path]) -> dict[str, Any]:
                 half_spread[symbol] = _finite_number(hs_map[symbol], f"{symbol} halfSpread", non_negative=True)
                 call_slope[symbol] = _finite_number(cs_map[symbol], f"{symbol} callSlope")
                 put_slope[symbol] = _finite_number(ps_map[symbol], f"{symbol} putSlope")
+                complete_symbols.add(symbol)
                 loaded.append(symbol)
-            if not loaded:
+            partial_map = payload.get("partial")
+            skipped_complete_partial = 0
+            if partial_map is not None:
+                if not isinstance(partial_map, Mapping):
+                    raise ValueError(f"Calibration file {path} has invalid partial section")
+                for symbol in sorted(partial_map):
+                    entry = partial_map[symbol]
+                    if not isinstance(entry, Mapping) or "halfSpread" not in entry:
+                        raise ValueError(f"Calibration file {path} has invalid partial entry for {symbol}")
+                    hs_val = _finite_number(
+                        entry["halfSpread"], f"{symbol} partial halfSpread", non_negative=True,
+                    )
+                    raw_cs = entry.get("callSlope")
+                    raw_ps = entry.get("putSlope")
+                    cs_val = None if raw_cs is None else _finite_number(raw_cs, f"{symbol} partial callSlope")
+                    ps_val = None if raw_ps is None else _finite_number(raw_ps, f"{symbol} partial putSlope")
+                    if symbol in hs_map or symbol in complete_symbols:
+                        skipped_complete_partial += 1
+                        continue
+                    half_spread[symbol] = hs_val
+                    call_slope[symbol] = cs_val
+                    put_slope[symbol] = ps_val
+                    loaded.append(symbol)
+                    partial_loaded.append(symbol)
+            if not loaded and not skipped_complete_partial:
                 raise ValueError(f"Calibration file {path} has no usable measured symbols")
-            sources.append({
+            src_entry: dict[str, Any] = {
                 "path": str(path), "kind": "calibration", "ready": payload.get("ready"),
-                "daysMin": payload.get("daysMin"), "minDays": payload.get("minDays"), "symbols": loaded,
-            })
+                "daysMin": payload.get("daysMin"), "minDays": payload.get("minDays"), "symbols": sorted(loaded),
+            }
+            if partial_loaded:
+                src_entry["partialSymbols"] = sorted(partial_loaded)
+            sources.append(src_entry)
         elif isinstance(payload.get("symbols"), Mapping):
             errors = payload.get("errors") if isinstance(payload.get("errors"), Mapping) else {}
             sym_map = payload["symbols"]
@@ -200,6 +230,7 @@ def load_measured_quotes(paths: Sequence[Path]) -> dict[str, Any]:
                 half_spread[symbol] = sum(spreads) / len(spreads) / 100
                 call_slope[symbol] = sum(calls) / len(calls)
                 put_slope[symbol] = sum(puts) / len(puts)
+                complete_symbols.add(symbol)
                 loaded.append(symbol)
             if not loaded:
                 raise ValueError(f"Snapshot file {path} has no usable measured symbols")
@@ -225,7 +256,12 @@ def applied_core7_model(measured: Mapping[str, Any] | None, cost_scale: float) -
             core7_syms = [symbol for symbol in qi.CORE7 if symbol in measured["halfSpread"]]
             for symbol in core7_syms:
                 om.HALF_SPREAD_PCT[symbol] = measured["halfSpread"][symbol]
-                om.SKEW[symbol] = om.WingSlope(measured["putSlope"][symbol], measured["callSlope"][symbol])
+                base_skew = saved_skew[symbol]
+                raw_put = measured["putSlope"][symbol]
+                raw_call = measured["callSlope"][symbol]
+                put_s = float(base_skew) if raw_put is None else raw_put
+                call_s = float(getattr(base_skew, "call", base_skew)) if raw_call is None else raw_call
+                om.SKEW[symbol] = om.WingSlope(put_s, call_s)
             if core7_syms:
                 core7_set = set(core7_syms)
                 core7_sources = [src for src in measured["sources"] if set(src.get("symbols", ())) & core7_set]
@@ -262,15 +298,18 @@ def build_proxy_models(
     assumed_syms: list[str] = []
     measured_hs = measured["halfSpread"] if measured is not None else {}
     for symbol in extra_symbols:
+        base_model = defaults[symbol]
         if symbol in measured_hs:
+            raw_put = measured["putSlope"].get(symbol)
+            raw_call = measured["callSlope"].get(symbol)
+            default_call = base_model.call_skew if base_model.call_skew is not None else base_model.skew
             models[symbol] = fm.ProxyModel(
                 measured_hs[symbol] * cost_scale,
-                measured["putSlope"][symbol],
-                call_skew=measured["callSlope"][symbol],
+                base_model.skew if raw_put is None else raw_put,
+                call_skew=default_call if raw_call is None else raw_call,
             )
             measured_syms.append(symbol)
         else:
-            base_model = defaults[symbol]
             models[symbol] = dataclasses.replace(base_model, half_spread_pct=base_model.half_spread_pct * cost_scale)
             assumed_syms.append(symbol)
     return models, sorted(measured_syms), sorted(assumed_syms)
@@ -529,6 +568,10 @@ def main() -> None:
             "sources": measured["sources"],
             "requireMeasured": bool(args.require_measured),
             "measuredSymbols": measured_traded,
+            "partialSlopeSymbols": sorted(
+                symbol for symbol in measured_traded
+                if measured["callSlope"].get(symbol) is None or measured["putSlope"].get(symbol) is None
+            ),
             "assumedSymbols": assumed_traded,
             "halfSpread": {symbol: measured["halfSpread"][symbol] for symbol in measured_traded},
             "callSlope": {symbol: measured["callSlope"][symbol] for symbol in measured_traded},
