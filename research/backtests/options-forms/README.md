@@ -191,7 +191,10 @@ not the study model, and a pass there does not make a form eligible.
 
 - `run.py --chain <path>` (repeatable): accepts either a multi-day `option-chain/calibrate.py` report JSON or a
   `snapshot.py` `summary.json`, applying measured half-spreads and separate call/put
-  wing slopes to both Core 7 and matching non-Core-7 symbols (later `--chain` files override earlier ones). Each
+  wing slopes to both Core 7 and matching non-Core-7 symbols (later `--chain` files override earlier ones). When a
+  calibration file includes `partial` entries (measured half-spreads with one or both wing slopes unmeasured on
+  thin chains), `run.py` applies the measured half-spread and any measured wing slope, keeps the symbol's default
+  slope for an unmeasured wing, and lists those symbols under `measuredQuotes.partialSlopeSymbols`. Each
   row records `quoteSource` (`measured`, `mixed`, or `assumed`), `measuredSymbols`, `assumedSymbols`, and
   per-symbol size skips (`pricedTrades`, `sizeSkips`, `sizeSkipRate`, `skipsBySymbol`, plus a `Size skips by
   symbol` breakdown in the Markdown table).
@@ -402,6 +405,86 @@ Reading:
 
 Not checked here: live option quotes of the underlyings outside the Core 7, account-level risk caps for a form
 with many names, intraday exits, interest on cash.
+
+### Measured extended-universe rerun (2026-12-09)
+
+Re-ran the full daily study (`research/backtests/options-forms/run.py`, all 41 strategy forms and 9 baselines,
+111 trials total including the 61 prior allocation trials) on the 2026-11-10 dataset (plus `VIX6M`) with the same
+rounded account capital and `nautilus_trader 1.227.0` parity checks (all 50 runs matched; max relative equity gap
+`4.3e-16`).
+
+Measured option-quote coverage from live market-hours snapshots on the rig (`~/.local/share/vertex/option-chain`,
+123 of 128 traded symbols measured; `BK` has no daily bars in the study dataset):
+
+- **Core 7 (7 of 7):** 20 trading days (2026-11-11 to 2026-12-09), full half-spread and parity-inverted call/put
+  wing slopes (`SPY` 0.45%, `QQQ` 0.48%, `IWM` 0.81%, `GLD` 1.86%, `SLV` 2.08%, `DIA` 5.12%, `USO` 5.52%).
+- **Sector, multi-asset, and futures ETFs (19 of 24 measured):** 17 symbols with 2 to 3 complete trading days
+  (2026-12-07 to 2026-12-09; median half-spread 16.71%, ranging from `TLT` 2.48% and `IEF` 4.27% to `XLF` 7.23%,
+  `XLK` 9.47%, `XLE` 16.94%, `EEM` 24.64%, `VNQ` 25.30%, `EFA` 42.35%, `XLU` 42.78%, `XLRE` 47.81%) plus 2
+  partial-wing symbols with 3 days of measured half-spreads (`DBC` 22.16% with measured call slope `-0.249`,
+  `CORN` 52.69% with baseline slopes). Five illiquid ETFs (`EWA`, `EWC`, `FXE`, `FXB`, `FXA`) had zero usable
+  option chains across all 6 market-hours captures (raw CSVs show 0 to 2 usable calls and 50% to 96% half-spreads)
+  and stay on assumed 4% quotes.
+- **S&P 100 leader stocks (97 of 97 traded):** 94 symbols with 2 to 3 complete days (median half-spread 6.86%,
+  from `NVDA` 1.24%, `AMZN` 1.92%, `AAPL` 1.93% up to `TMO` 25.53%) plus 3 partial-wing symbols with 3 days of
+  measured half-spreads (`F` 6.12% with both wings across days, `DUK` 11.33% with measured call slope `-0.016`,
+  `SPG` 13.61% with both wings across days).
+- **Sample-length note:** per the 2026-12-04 and 2026-12-06 owner decisions (owner Discord messages (private)), no
+  20-day forward-collection wait into 2027 was parked for the extended universe; the rerun uses all collected
+  market-hours snapshots through 2026-12-09.
+
+| Metric | 2026-11-11 Study model | 2026-11-11 Core 7 1-day diag | 2026-12-09 Measured rerun (123/128 symbols) |
+| --- | ---: | ---: | ---: |
+| Forms passing the gate (of 41) | 0 | 0 | 0 |
+| Forms passing the lower bar (of 41) | 1 (`calendar-c`) | 5 (3 verticals + `calendar-b/c`) | 2 (`calendar-b`, `calendar-c`) |
+| Distinct non-calendar forms with positive Sharpe (of 35) | 8 | 15 | 7 |
+| Forms with 100% measured quotes (strategies / baselines) | 0 / 0 | 12 / 3 (Core 7 only) | 37 / 8 (`assumed`: 4 / 1 FX & EWA/EWC) |
+
+Key forms before vs. after measured quotes:
+
+| Form | Universe | Quotes | 2026-11-11 Core 7 1-day Sharpe | 2026-12-09 Measured Sharpe | Out-of-sample | Max drawdown | CAGR | Trades | Skip % | Gate checks failed | Lower bar |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| `lib/long-calendar-spread-c` | SPY (1) | measured | +0.85 | +0.55 | +1.23 | -7.3% | +1.2% | 71 | 0.0% | 1 of 7 (G5 DSR) | pass |
+| `lib/long-calendar-spread-b` | SPY (1) | measured | +0.34 | +0.34 | +0.40 | -4.7% | +0.7% | 69 | 0.0% | 3 of 7 | pass |
+| `base/futures4` | Core 4 | measured | +0.37 | +0.25 | +0.51 | -36.0% | +2.1% | 586 | 0.0% | 4 of 7 | fail |
+| `lib/zakamulin-sma` | SPY (1) | measured | +0.33 | +0.21 | +0.31 | -14.4% | +0.9% | 169 | 0.0% | 4 of 8 | fail |
+| `base/spy` | SPY (1) | measured | +0.32 | +0.19 | +0.48 | -27.8% | +0.9% | 203 | 0.0% | 5 of 7 | fail |
+| `base/core7` | Core 7 | measured | +0.33 | +0.19 | +0.38 | -44.5% | +1.8% | 890 | 0.0% | 5 of 7 | fail |
+| `qj/O09` | Core 7 | measured | +0.31 | +0.16 | +0.23 | -26.8% | +0.9% | 490 | 0.0% | 6 of 8 | fail |
+| `lib/short-strangle` | Core 7 | measured | +0.34 | +0.16 | +0.17 | -7.9% | +0.2% | 954 | 0.8% | 3 of 7 | fail |
+| `leaders/dip` | Leaders (97) | measured | +0.06 | -0.02 | +0.03 | -56.3% | -0.7% | 4109 | 10.3% | 6 of 8 | fail |
+| `leaders/reclaim` | Leaders (97) | measured | -0.01 | -0.07 | +0.08 | -36.7% | -0.4% | 1682 | 10.9% | 6 of 8 | fail |
+| `base/leaders` | Leaders (97) | measured | -0.20 | -0.20 | -0.04 | -92.6% | -5.7% | 9275 | 48.2% | 6 of 7 | fail |
+| `qj/W18` (best multi-8) | Multi-8 | measured | +0.27 | -0.27 | -0.23 | -58.7% | -2.0% | 561 | 0.0% | 6 of 8 | fail |
+| `base/multi8` | Multi-8 | measured | -0.02 | -0.52 | -0.65 | -89.1% | -5.9% | 1120 | 1.9% | 6 of 7 | fail |
+| `base/sector9` | Sector 9 | measured | -0.08 | -0.54 | -0.30 | -94.1% | -9.4% | 1292 | 11.8% | 6 of 7 | fail |
+| `base/sector11` | Sector 11 | measured | -0.10 | -0.58 | -0.43 | -95.0% | -9.9% | 1298 | 17.7% | 6 of 7 | fail |
+| `lib/151-4-1` | Sector 11 | measured | -0.22 | -0.82 | -0.81 | -69.7% | -4.2% | 427 | 0.0% | 7 of 8 | fail |
+| `qj/W21` (best sector) | Sector 9 | measured | -0.03 | -1.53 | -1.24 | -92.8% | -9.0% | 958 | 10.0% | 7 of 8 | fail |
+
+What the measured rerun shows:
+
+- **Core 7 calibration removes the three 2026-11-11 vertical lower-bar passes:** the 2026-11-11 single-day
+  diagnostic used Yahoo's biased IV column (flatter call slope `-0.131` on SPY vs. `-0.236` from 20-day
+  parity-inverted calibration, and narrower DIA/USO spreads). Under the 20-day calibrated Core 7 model,
+  `lib/zakamulin-sma` drops from `+0.33` to `+0.21`, `qj/O09` drops from `+0.31` to `+0.16`, and
+  `lib/short-strangle` drops from `+0.34` to `+0.16`. Only the two long-tenor SPY calendar spreads (`calendar-c`
+  `+0.55`, `calendar-b` `+0.34`) pass the lower bar, and zero forms pass the full gate.
+- **Measured spreads eliminate every sector, multi-asset, futures, pairs, and leader strategy:** real quoted
+  half-spreads on sector ETFs and `EFA`/`EEM`/`DBC`/`VNQ` (6% to 48%, median 16.7%) and S&P 100 leaders (median
+  6.9%) are 3x to 15x wider than the 2% to 4% assumed in 2026-11-11. All 10 multi-8 forms fall to `-0.27` to
+  `-0.96`, all sector forms fall to `-0.63` to `-3.14`, `leaders/dip` falls to `-0.02`, and `leaders/reclaim`
+  falls to `-0.07`. The 4 FX and `EWA`/`EWC` forms stay at `-0.54` to `-0.90` on assumed 4% spreads because live
+  captures showed unquotable chains (50% to 96% raw spreads).
+- **Per-name leader size skips (`skipsBySymbol`):** `base/leaders` skipped 8,620 of 17,895 priced spreads (48.2%)
+  across 96 of 97 stocks as equity shrank (`GOOGL` 132/132 = 100%, `MA` 122/122 = 100%, `BRK-B` 180/182 = 99%,
+  `V` 107/111 = 96%, `CHTR` 95/100 = 95%). `leaders/dip` skipped 474 of 4,583 (10.3% across 51 names: `ISRG` 82%,
+  `GOOGL` 80%, `BKNG` 78%, `BRK-B` 67%, `MA` 63%), and `leaders/reclaim` skipped 205 of 1,887 (10.9% across 40
+  names: `MA` 100%, `ISRG` 79%, `GOOGL` 73%, `BKNG` 67%). Measured sector spreads also triggered heavy shrinking-
+  account skips in `qj/W16` (58.9%) and `qj/W22` (51.3%).
+
+Full tables and per-name skip breakdown are published outside the repository in the rig reports directory
+`vertex-options-forms-measured-rerun`.
 
 ## Intraday forms
 

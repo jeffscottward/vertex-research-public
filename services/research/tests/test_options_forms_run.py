@@ -440,3 +440,68 @@ def test_main_end_to_end_measured_quotes_and_per_name_skips(forms_run, monkeypat
             sys.modules.pop(name, None)
             if mod is not None:
                 sys.modules[name] = mod
+
+
+def test_load_measured_quotes_and_build_proxy_models_support_partial_wing_entries(forms_run, tmp_path: Path) -> None:
+    cal = tmp_path / "cal-partial.json"
+    cal.write_text(json.dumps({
+        "schema": 1, "ready": False, "daysMin": 0, "minDays": 20,
+        "proposed": {
+            "halfSpread": {"XLK": 0.095},
+            "callSlope": {"XLK": -0.176},
+            "putSlope": {"XLK": -0.177},
+        },
+        "partial": {
+            "DBC": {"halfSpreadDays": 3, "halfSpread": 0.2216, "callSlopeDays": 2, "callSlope": -0.249, "putSlopeDays": 0, "putSlope": None},
+            "CORN": {"halfSpreadDays": 3, "halfSpread": 0.5269, "callSlopeDays": 0, "callSlope": None, "putSlopeDays": 0, "putSlope": None},
+            "F": {"halfSpreadDays": 3, "halfSpread": 0.0612, "callSlopeDays": 2, "callSlope": -0.029, "putSlopeDays": 1, "putSlope": -0.056},
+            # Duplicate already in proposed must not overwrite proposed.
+            "XLK": {"halfSpreadDays": 1, "halfSpread": 0.99, "callSlopeDays": 0, "callSlope": None, "putSlopeDays": 0, "putSlope": None},
+        },
+    }), encoding="utf-8")
+
+    loaded = forms_run.load_measured_quotes([cal])
+    assert loaded["halfSpread"] == {"CORN": 0.5269, "DBC": 0.2216, "F": 0.0612, "XLK": 0.095}
+    assert loaded["callSlope"]["DBC"] == pytest.approx(-0.249)
+    assert loaded["putSlope"]["DBC"] is None
+    assert loaded["callSlope"]["CORN"] is None and loaded["putSlope"]["CORN"] is None
+    assert loaded["callSlope"]["F"] == pytest.approx(-0.029) and loaded["putSlope"]["F"] == pytest.approx(-0.056)
+    assert loaded["sources"][0]["partialSymbols"] == ["CORN", "DBC", "F"]
+
+    # Later file with complete proposed overrides earlier partial entry cleanly.
+    override = tmp_path / "override.json"
+    override.write_text(json.dumps({
+        "schema": 1, "ready": True, "daysMin": 20, "minDays": 20,
+        "proposed": {"halfSpread": {"DBC": 0.18}, "callSlope": {"DBC": -0.20}, "putSlope": {"DBC": -0.10}},
+    }), encoding="utf-8")
+    merged = forms_run.load_measured_quotes([cal, override])
+    assert merged["halfSpread"]["DBC"] == pytest.approx(0.18)
+    assert merged["putSlope"]["DBC"] == pytest.approx(-0.10)
+
+    # Proxy models use measured half-spread + measured wing slope + baseline fallback for unmeasured wings.
+    models, measured_syms, assumed_syms = forms_run.build_proxy_models(
+        ("XLK", "DBC", "CORN", "F", "FXE"),
+        {"F": []},
+        cost_scale=1.0,
+        measured=loaded,
+    )
+    assert measured_syms == ["CORN", "DBC", "F", "XLK"]
+    assert assumed_syms == ["FXE"]
+    assert models["DBC"].half_spread_pct == pytest.approx(0.2216)
+    assert models["DBC"].call_skew == pytest.approx(-0.249)
+    assert models["DBC"].skew == pytest.approx(fm.PROXY_MODELS["DBC"].skew)
+    assert models["CORN"].half_spread_pct == pytest.approx(0.5269)
+    assert models["CORN"].skew == pytest.approx(fm.PROXY_MODELS["CORN"].skew)
+    assert models["CORN"].call_skew == pytest.approx(fm.PROXY_MODELS["CORN"].skew)
+    assert models["F"].half_spread_pct == pytest.approx(0.0612)
+    assert models["F"].skew == pytest.approx(-0.056)
+    assert models["F"].call_skew == pytest.approx(-0.029)
+
+    # Bad partial halfSpread is rejected.
+    bad = tmp_path / "bad-partial.json"
+    bad.write_text(json.dumps({
+        "proposed": {"halfSpread": {}, "callSlope": {}, "putSlope": {}},
+        "partial": {"DBC": {"halfSpread": -0.1, "callSlope": None, "putSlope": None}},
+    }), encoding="utf-8")
+    with pytest.raises(ValueError, match="must not be negative"):
+        forms_run.load_measured_quotes([bad])

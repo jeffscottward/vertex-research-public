@@ -1408,3 +1408,51 @@ def test_collect_one_sided_thin_chain_in_extended_mode_vs_strict_and_probe(tmp_p
             symbols=("TLT", "IEF"),
             min_measured_ratio=0.75,
         )
+
+
+def test_calibrate_emits_partial_for_symbols_with_measured_spread_and_missing_wing_slopes(tmp_path: Path) -> None:
+    """Symbols with measured half-spreads but incomplete wing slopes stay 0 complete days in `symbols`/`proposed`
+    (keeping --check-ready strict) while exposing per-metric medians in `partial` for downstream studies."""
+    days = {
+        "2026-12-07/200000Z": {
+            "SPY": [_item(0.4, -0.20, -0.30)],
+            "DBC": [_item(20.0, -0.22, None)],
+            "F": [_item(5.0, None, -0.06)],
+            "CORN": [_item(50.0, None, None)],
+            "FXB": [],
+        },
+        "2026-12-08/200000Z": {
+            "SPY": [_item(0.6, -0.24, -0.28)],
+            "DBC": [_item(24.0, -0.26, None)],
+            "F": [_item(7.0, -0.02, None)],
+            "CORN": [],
+            "FXB": [],
+        },
+    }
+    model = calibrate.model_for("SPY,DBC,F,CORN,FXB")
+    report = calibrate.calibrate(_store(tmp_path, days), model, min_days=2)
+    assert report["ready"] is False
+    assert report["daysMin"] == 0
+    assert report["symbols"]["SPY"]["days"] == 2
+    assert report["symbols"]["DBC"]["days"] == 0
+    assert report["symbols"]["F"]["days"] == 0
+    assert report["symbols"]["CORN"]["days"] == 0
+    assert list(report["proposed"]["halfSpread"]) == ["SPY"]
+    assert set(report["partial"]) == {"DBC", "F", "CORN"}
+    assert report["partial"]["DBC"] == {
+        "halfSpreadDays": 2, "halfSpread": 0.22,
+        "callSlopeDays": 2, "callSlope": -0.24,
+        "putSlopeDays": 0, "putSlope": None,
+    }
+    assert report["partial"]["F"] == {
+        "halfSpreadDays": 2, "halfSpread": 0.06,
+        "callSlopeDays": 1, "callSlope": -0.02,
+        "putSlopeDays": 1, "putSlope": -0.06,
+    }
+    assert report["partial"]["CORN"] == {
+        "halfSpreadDays": 1, "halfSpread": 0.5,
+        "callSlopeDays": 0, "callSlope": None,
+        "putSlopeDays": 0, "putSlope": None,
+    }
+    assert "FXB" not in report["partial"]
+    assert "SPY" not in report["partial"]

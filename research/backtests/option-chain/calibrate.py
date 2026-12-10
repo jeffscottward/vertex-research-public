@@ -53,11 +53,15 @@ def day_value(items: list[dict]) -> dict | None:
             "putSlope": statistics.fmean(puts)}
 
 
-def load_days(store: Path) -> tuple[dict[str, dict[str, dict]], list[str]]:
-    """(symbol -> day -> day value, the run files left out). A day value comes from the latest run of the
-    day that has quotes for the symbol. A file is left out when it is damaged or has another schema
-    (another method of measurement): `snapshot.py --remeasure` writes it again from the stored CSV files."""
-    out: dict[str, dict[str, dict]] = {}
+def _scan_store(store: Path) -> tuple[dict[str, dict[str, dict]], dict[str, dict[str, dict[str, float]]], list[str]]:
+    """Single pass over `<store>/*/*/summary.json`.
+
+    Returns `(complete_days, partial_days, skipped)` where `complete_days[sym][day]` holds only days with all three
+    measurements (`day_value`) and `partial_days[sym][metric][day]` keeps the latest non-null run per metric and day
+    so thin-wing symbols still expose measured half-spreads and single-wing slopes without relaxing `--check-ready`.
+    """
+    complete: dict[str, dict[str, dict]] = {}
+    partial: dict[str, dict[str, dict[str, float]]] = {}
     skipped = []
     for path in sorted(store.glob("*/*/summary.json")):  # day, then run time: later runs replace earlier ones
         try:
@@ -65,14 +69,42 @@ def load_days(store: Path) -> tuple[dict[str, dict[str, dict]], list[str]]:
             if summary["schema"] != SNAPSHOT_SCHEMA:
                 raise ValueError(f"schema {summary['schema']}, not {SNAPSHOT_SCHEMA}")
             day = date.fromisoformat(summary["day"]).isoformat()
-            values = {symbol: day_value(items) for symbol, items in summary["symbols"].items()}
+            raw_symbols = summary["symbols"]
+            parsed: dict[str, tuple[dict | None, float | None, float | None, float | None]] = {}
+            for symbol, items in raw_symbols.items():
+                full = day_value(items)
+                spreads = [value for item in items for value in item["halfSpreadPct"].values() if value is not None]
+                calls = [item["callSlope"] for item in items if item["callSlope"] is not None]
+                puts = [item["putSlope"] for item in items if item["putSlope"] is not None]
+                parsed[symbol] = (
+                    full,
+                    statistics.fmean(spreads) / 100 if spreads else None,
+                    statistics.fmean(calls) if calls else None,
+                    statistics.fmean(puts) if puts else None,
+                )
         except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:  # JSONDecodeError is a ValueError
             skipped.append(f"{path}: {type(error).__name__}: {error}")
             continue
-        for symbol, value in values.items():
-            if value is not None:
-                out.setdefault(symbol, {})[day] = value
-    return out, skipped
+        for symbol, (full, hs, cs, ps) in parsed.items():
+            if full is not None:
+                complete.setdefault(symbol, {})[day] = full
+            if hs is not None or cs is not None or ps is not None:
+                bucket = partial.setdefault(symbol, {"halfSpread": {}, "callSlope": {}, "putSlope": {}})
+                if hs is not None:
+                    bucket["halfSpread"][day] = hs
+                if cs is not None:
+                    bucket["callSlope"][day] = cs
+                if ps is not None:
+                    bucket["putSlope"][day] = ps
+    return complete, partial, skipped
+
+
+def load_days(store: Path) -> tuple[dict[str, dict[str, dict]], list[str]]:
+    """(symbol -> day -> day value, the run files left out). A day value comes from the latest run of the
+    day that has quotes for the symbol. A file is left out when it is damaged or has another schema
+    (another method of measurement): `snapshot.py --remeasure` writes it again from the stored CSV files."""
+    complete, _partial, skipped = _scan_store(store)
+    return complete, skipped
 
 
 def spread_of(values: list[float]) -> dict:
@@ -85,8 +117,9 @@ def spread_of(values: list[float]) -> dict:
 
 def calibrate(store: Path, model: dict, min_days: int = MIN_DAYS) -> dict:
     """The report: per symbol the day count and the statistics, the proposal and whether it is ready."""
-    days, skipped = load_days(store)
+    days, partial_days, skipped = _scan_store(store)
     symbols = {}
+    partial_out: dict[str, dict[str, int | float | None]] = {}
     for symbol in model["halfSpread"]:
         values = days.get(symbol, {})
         stats = {key: spread_of([value[key] for value in values.values()]) if values else None
@@ -101,12 +134,27 @@ def calibrate(store: Path, model: dict, min_days: int = MIN_DAYS) -> dict:
             model_entry["putSlope"] = float(raw_slope)
         symbols[symbol] = {"days": len(values), "firstDay": min(values, default=None), "lastDay": max(values, default=None),
                            "model": model_entry, **stats}
+        if not values:
+            p_bucket = partial_days.get(symbol)
+            if p_bucket and p_bucket["halfSpread"]:
+                hs_vals = list(p_bucket["halfSpread"].values())
+                cs_vals = list(p_bucket["callSlope"].values())
+                ps_vals = list(p_bucket["putSlope"].values())
+                partial_out[symbol] = {
+                    "halfSpreadDays": len(hs_vals),
+                    "halfSpread": round(spread_of(hs_vals)["median"], 4),
+                    "callSlopeDays": len(cs_vals),
+                    "callSlope": round(spread_of(cs_vals)["median"], 3) if cs_vals else None,
+                    "putSlopeDays": len(ps_vals),
+                    "putSlope": round(spread_of(ps_vals)["median"], 3) if ps_vals else None,
+                }
     counted = [entry["days"] for entry in symbols.values()]
     ready = bool(counted) and min(counted) >= min_days
     proposed = {key: {symbol: round(entry[key]["median"], digits) for symbol, entry in symbols.items() if entry[key]}
                 for key, digits in (("halfSpread", 4), ("callSlope", 3), ("putSlope", 3))}
     return {"schema": SCHEMA, "store": str(store), "minDays": min_days, "ready": ready,
-            "daysMin": min(counted, default=0), "daysMax": max(counted, default=0), "skipped": skipped, "symbols": symbols, "proposed": proposed}
+            "daysMin": min(counted, default=0), "daysMax": max(counted, default=0), "skipped": skipped,
+            "symbols": symbols, "proposed": proposed, "partial": partial_out}
 
 
 def table(report: dict) -> str:
