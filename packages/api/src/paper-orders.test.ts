@@ -694,6 +694,17 @@ describe("paperOrders router", () => {
     });
     expect(sharePreview.review.accepted).toBe(false);
     expect(sharePreview.confirmToken).toBeNull();
+    // Short shares rejected
+    const shortSharePreview = await client.paperOrders.preview({
+      ...SINGLE_CALL,
+      expiry: "",
+      right: "",
+      secType: "STK",
+      side: "SELL",
+      strike: 0,
+    });
+    expect(shortSharePreview.review.accepted).toBe(false);
+    expect(shortSharePreview.confirmToken).toBeNull();
 
     // Insufficient buying power ($500 available, order needs $1,000) & > 2% max loss ($3,000 > $2,008)
     const bpPreview = await client.paperOrders.preview({

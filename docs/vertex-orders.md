@@ -13,8 +13,10 @@ every order and every cancel. It grew out of the order screen of Gamma Forge, th
   path on 2026-11-04; the flip itself needs one more FIRSTMATE ask).
 - **Server-side rules** (`packages/api/src/server/vertex-orders-rules.ts`), applied on preview
   and again on submit from a fresh account snapshot:
-  - options only for NEW positions; held shares (STK, which includes ETFs) can always be closed or
-    reduced (owner 2026-11-04: every held position has a working Close); closing and reducing is
+  - options only for NEW positions — no shares ever, long or short, on any engine or book unless
+    an explicit owner exception is set (owner decision 2026-12-10, owner Discord message (private));
+    held shares (STK, which includes ETFs) can always be closed or reduced (owner 2026-11-04: every
+    held position has a working Close); closing and reducing is
     never blocked by `OPTIONS_ONLY`, unknown NLV, the max-loss gate or the kill switch, only by a
     resting order on the same contract or shares (for example a stop or a conditional exit: cancel
     it first) or a working combo on the name;

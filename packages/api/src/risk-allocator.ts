@@ -28,7 +28,7 @@ export const OWNER_RISK_CAPS: OwnerRiskCaps = Object.freeze({
   },
   optionsOnly: true,
   optionsOnlyScope:
-    "No new share positions, long or short, outside the Crown copy book.",
+    "No new share positions, long or short, on any engine or book unless an explicit owner exception is set.",
   shortPremiumPct: 2,
   source: {
     decided: [
@@ -40,6 +40,10 @@ export const OWNER_RISK_CAPS: OwnerRiskCaps = Object.freeze({
       {
         date: "2026-10-22",
         rule: "LEAPS (>= 365 DTE) premium per name <= 6% NLV",
+      },
+      {
+        date: "2026-12-10",
+        rule: "No new share positions, long or short, on any engine or book unless an explicit owner exception is set",
       },
     ],
     files: [
@@ -126,7 +130,7 @@ const allocateCandidate = (
       blockedReasons.push("The option has expired.");
       blocked = true;
     }
-  } else if (ruleSet === "options-only") {
+  } else {
     blockedReasons.push(`Options only: ${caps.optionsOnlyScope}`);
     blocked = true;
   }

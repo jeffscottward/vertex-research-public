@@ -143,7 +143,7 @@ describe("suggestAllocation", () => {
     expect(expired).toMatchObject({ bindingLimit: null, maxUnits: 0 });
   });
 
-  it("uses the 10%/50% caps only for Crown copy-book legs", () => {
+  it("blocks share targets even for Crown copy-book legs while keeping copy-book caps for options", () => {
     const rows = allocate({
       candidates: [
         { crownCopy: true, kind: "share", symbol: "XOM", unitCost: 100 },
@@ -155,26 +155,42 @@ describe("suggestAllocation", () => {
           symbol: "XOM",
           unitCost: 1000,
         },
+        {
+          crownCopy: true,
+          expiry: "2026-12-18",
+          kind: "option",
+          symbol: "CVX",
+          unitCost: 1000,
+        },
       ],
       positions: [
         { crownCopy: true, kind: "share", symbol: "XOM", value: 60_000 },
-        { crownCopy: true, kind: "share", symbol: "SLB", value: 400_000 },
+        { crownCopy: true, kind: "share", symbol: "SLB", value: 438_000 },
         // Not a copy leg: it does not count toward the copy-book caps.
         { kind: "option", symbol: "XOM", value: 15_000 },
       ],
     });
     expect(rows[0]).toMatchObject({
-      bindingLimit: "copy-name",
-      maxUnits: 400,
+      bindingLimit: null,
+      maxUnits: 0,
+      maxUsd: 0,
       ruleSet: "crown-copy",
     });
+    expect(rows[0]?.blockedReasons[0]).toMatch(/Options only:/);
     expect(rows[1]).toMatchObject({
-      bindingLimit: "copy-total",
-      maxUnits: 400,
+      bindingLimit: null,
+      maxUnits: 0,
+      maxUsd: 0,
+      ruleSet: "crown-copy",
     });
     expect(rows[2]).toMatchObject({
-      bindingLimit: "option-premium",
-      maxUnits: 5,
+      bindingLimit: "copy-total",
+      maxUnits: 2,
+      ruleSet: "crown-copy",
+    });
+    expect(rows[3]).toMatchObject({
+      bindingLimit: "copy-total",
+      maxUnits: 2,
       ruleSet: "crown-copy",
     });
   });
