@@ -155,10 +155,17 @@ describe("suggestAllocation", () => {
           symbol: "XOM",
           unitCost: 1000,
         },
+        {
+          crownCopy: true,
+          expiry: "2026-12-18",
+          kind: "option",
+          symbol: "CVX",
+          unitCost: 1000,
+        },
       ],
       positions: [
         { crownCopy: true, kind: "share", symbol: "XOM", value: 60_000 },
-        { crownCopy: true, kind: "share", symbol: "SLB", value: 400_000 },
+        { crownCopy: true, kind: "share", symbol: "SLB", value: 438_000 },
         // Not a copy leg: it does not count toward the copy-book caps.
         { kind: "option", symbol: "XOM", value: 15_000 },
       ],
@@ -177,8 +184,13 @@ describe("suggestAllocation", () => {
       ruleSet: "crown-copy",
     });
     expect(rows[2]).toMatchObject({
-      bindingLimit: "option-premium",
-      maxUnits: 5,
+      bindingLimit: "copy-total",
+      maxUnits: 2,
+      ruleSet: "crown-copy",
+    });
+    expect(rows[3]).toMatchObject({
+      bindingLimit: "copy-total",
+      maxUnits: 2,
       ruleSet: "crown-copy",
     });
   });

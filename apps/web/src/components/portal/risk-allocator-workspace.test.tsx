@@ -274,7 +274,7 @@ describe("RiskAllocatorWorkspace", () => {
     expect(container.querySelector("[data-rule-set]")?.textContent).toContain(
       "Crown copy book"
     );
-    expect(container.textContent).toContain("Max 400 shares");
+    expect(container.textContent).toContain("Options only:");
     await setValue(container, "risk-kind", "option");
     expect(container.querySelector("#risk-expiry")).not.toBeNull();
   });
