@@ -153,7 +153,9 @@ export const SceneSchema = z.discriminatedUnion("type", [
     .object({
       type: z.literal("greeks"),
       legs,
-      greek: z.enum(["delta", "gamma", "theta", "vega"]).default("delta"),
+      greek: z
+        .enum(["delta", "gamma", "theta", "vega", "lambda"])
+        .default("delta"),
     })
     .strict(),
   z
@@ -234,7 +236,16 @@ export const SCENE_ELEMENTS: Readonly<Record<SceneType, readonly string[]>> = {
     "surface",
   ],
   compare: ["axes", "spot", "a", "b", "diff", "breakeven"],
-  greeks: ["axes", "spot", "delta", "gamma", "theta", "vega", "strikes"],
+  greeks: [
+    "axes",
+    "spot",
+    "delta",
+    "gamma",
+    "theta",
+    "vega",
+    "lambda",
+    "strikes",
+  ],
   distribution: [
     "axes",
     "spot",
@@ -287,6 +298,7 @@ const BASE_FORMULA_IDS = [
   "blackScholes",
   "delta",
   "gamma",
+  "lambda",
   "theta",
   "vega",
   "putCallParity",

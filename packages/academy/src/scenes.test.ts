@@ -178,3 +178,37 @@ describe("timeline and captions", () => {
     );
   });
 });
+
+describe("greeksScene lambda panel", () => {
+  it("draws a finite Lambda curve for debit positions and guards credit-only positions with an empty series", () => {
+    const lesson = ACADEMY_LESSONS.find(
+      (entry) => entry.slug === "deep-itm-call-delta-elasticity"
+    );
+    if (lesson === undefined) throw new Error("missing elasticity lesson");
+    const scene = buildScene(lesson, defaultValues(lesson.params), 0.2, 0);
+    const lambdaPanel = scene.panels.find((panel) => panel.id === "lambda");
+    expect(lambdaPanel).toBeDefined();
+    expect(lambdaPanel?.elements).toContain("lambda");
+    const pts = lambdaPanel?.series[0]?.points ?? [];
+    expect(pts.length).toBeGreaterThan(0);
+    expect(pts.every(([, y]) => Number.isFinite(y) && y > 0)).toBe(true);
+
+    const creditOnly = buildScene(
+      {
+        scene: {
+          greek: "lambda",
+          legs: [{ dte: 30, kind: "put", qty: 1, side: "short", strike: 95 }],
+          type: "greeks",
+        },
+      },
+      { iv: 30, rate: 4, spot: 100 },
+      0.2,
+      0
+    );
+    const creditLambda = creditOnly.panels.find(
+      (panel) => panel.id === "lambda"
+    );
+    expect(creditLambda?.series[0]?.points).toEqual([]);
+    expect(creditLambda?.yDomain).toEqual([-1, 1]);
+  });
+});

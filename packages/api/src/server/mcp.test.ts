@@ -715,7 +715,21 @@ describe("callMcpTool", () => {
 
   it("returns the GEX headline and its context from options_gex_context", async () => {
     const context = {
-      factors: [],
+      factors: [
+        {
+          detail: "OI-weighted net elasticity",
+          key: "lambda",
+          label: "Open-interest lambda (Λ)",
+          tone: "neutral",
+          value: "+4.8x",
+        },
+      ],
+      greeks: {
+        netCharm: -500,
+        netDex: 12_000_000,
+        netLambda: 4.8,
+        netVanna: 1000,
+      },
       profile: [
         { gex: -250_000, spot: 90 },
         { gex: 400_000, spot: 110 },
@@ -754,7 +768,11 @@ describe("callMcpTool", () => {
     });
     const structured = result["structuredContent"] as Record<string, unknown>;
     expect(structured).toEqual({
-      context: { factors: [], regime: "positive" },
+      context: {
+        factors: context.factors,
+        greeks: context.greeks,
+        regime: "positive",
+      },
       exposure: {
         displayedStrikeCount: 2,
         gexExpiry: "2026-11-09",

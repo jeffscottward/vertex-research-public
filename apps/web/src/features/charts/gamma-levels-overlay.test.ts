@@ -78,7 +78,7 @@ const optionsSnapshot = (
         weekShare: null,
         zeroDteShare: null,
       },
-      greeks: { netCharm: null, netDex: null, netVanna: null },
+      greeks: { netCharm: null, netDex: null, netLambda: null, netVanna: null },
       iv: { backIv: null, frontIv: null, regime: "no_term_data" },
       levels: {
         callWall: "callWall" in overrides ? overrides.callWall : 615,

@@ -10,6 +10,7 @@ import {
   expiryCloseMs,
   normalCdf,
   normalPdf,
+  optionLambda,
 } from "../options/options-chain-greeks.ts";
 import { nyseSession } from "../strategy-dsl-compile.ts";
 import {
@@ -43,14 +44,16 @@ type StrikeOi = Pick<
 >;
 
 type SideGreeks = Readonly<{
+  callPrice: number;
   gamma: number;
   delta: number;
+  putPrice: number;
   vanna: number;
   charm: number;
 }>;
 
-// Call-side Greeks at zero rate; the put shares gamma, vanna and charm, delta is call - 1.
-// Charm is the change of delta per year as time passes.
+// Call-side Greeks and zero-rate Black-Scholes call/put prices; the put shares gamma,
+// vanna and charm, and put delta is call delta - 1. Charm is delta change per year.
 export const callGreeks = (
   spot: number,
   strike: number,
@@ -61,10 +64,14 @@ export const callGreeks = (
   const d1 = (Math.log(spot / strike) + 0.5 * iv * iv * years) / volT;
   const d2 = d1 - volT;
   const density = normalPdf(d1);
+  const nd1 = normalCdf(d1);
+  const nd2 = normalCdf(d2);
   return {
+    callPrice: Math.max(0, spot * nd1 - strike * nd2),
     charm: (density * d2) / (2 * years),
-    delta: normalCdf(d1),
+    delta: nd1,
     gamma: density / (spot * volT),
+    putPrice: Math.max(0, strike * (1 - nd2) - spot * (1 - nd1)),
     vanna: (-density * d2) / iv,
   };
 };
@@ -72,6 +79,7 @@ export const callGreeks = (
 type DealerTotals = Readonly<{
   gex: number;
   dex: number;
+  lambda: number | null;
   vanna: number;
   charm: number;
 }>;
@@ -101,6 +109,8 @@ const totalsAt = (
 ): DealerTotals => {
   let gex = 0;
   let dex = 0;
+  let netDelta = 0;
+  let totalPremium = 0;
   let vanna = 0;
   let charm = 0;
   for (const { row, callIv, putIv } of priced) {
@@ -108,15 +118,24 @@ const totalsAt = (
     const put = callGreeks(spot, row.strike, putIv, years);
     const calls = row.callOpenInterest * 100;
     const puts = row.putOpenInterest * 100;
+    const cellNetDelta = calls * call.delta + puts * (put.delta - 1);
     gex += (calls * call.gamma - puts * put.gamma) * spot * spot * 0.01;
     // DEX is the vendor-standard net delta of open interest from the holders' side
     // (calls +, puts -: put delta = call delta - 1). It does not use the dealer sign:
     // under that assumption dealer delta would always be positive and say nothing.
-    dex += (calls * call.delta + puts * (put.delta - 1)) * spot;
+    netDelta += cellNetDelta;
+    dex += cellNetDelta * spot;
+    totalPremium += calls * call.callPrice + puts * put.putPrice;
     vanna += (calls * call.vanna - puts * put.vanna) * spot * 0.01;
     charm += ((calls * call.charm - puts * put.charm) * spot) / DAYS_PER_YEAR;
   }
-  return { charm, dex, gex, vanna };
+  return {
+    charm,
+    dex,
+    gex,
+    lambda: optionLambda(netDelta, spot, totalPremium),
+    vanna,
+  };
 };
 
 // Dealer totals at a hypothetical spot over the given strikes; null when no strike has IV.
@@ -407,7 +426,12 @@ const NO_LEVELS: Levels = {
   putWall: null,
   putWallMoves: null,
 };
-const NO_GREEKS: Greeks = { netCharm: null, netDex: null, netVanna: null };
+const NO_GREEKS: Greeks = {
+  netCharm: null,
+  netDex: null,
+  netLambda: null,
+  netVanna: null,
+};
 
 // Why the dealer Greeks (and the levels) were not computed: the first missing input.
 export const greeksMissingCause = (
@@ -460,6 +484,7 @@ const dealerContext = (
     greeks: {
       netCharm: totals.charm,
       netDex: totals.dex,
+      netLambda: totals.lambda,
       netVanna: totals.vanna,
     },
     greeksCause: null,
@@ -638,8 +663,14 @@ const expiryFactor = (
   };
 };
 
-// `cause` is why the three Greeks are null (they are null only together); it is shown
-// only for a null Greek.
+const formatNetLambda = (value: number): string => {
+  const rounded = Number(value.toFixed(1));
+  if (rounded === 0) return "0.0x";
+  return `${rounded > 0 ? `+${rounded.toFixed(1)}` : rounded.toFixed(1)}x`;
+};
+
+// `cause` is why the Greeks are null when spot, OI, or IV is missing; netLambda is also
+// null when total option premium is zero (e.g. zero OI across priced strikes).
 const greekFactors = (
   greeks: Greeks,
   session: MarketSession,
@@ -647,8 +678,15 @@ const greekFactors = (
   cause: string
 ): GexContextFactor[] => {
   const missing = `Not computed: ${cause}`;
-  const detail = (value: number | null, text: string): string =>
-    value === null ? `${missing}. ${text}` : text;
+  const lambdaMissing =
+    greeks.netDex === null
+      ? missing
+      : "Not computed: no positive option premium";
+  const detail = (
+    value: number | null,
+    text: string,
+    reason = missing
+  ): string => (value === null ? `${reason}. ${text}` : text);
   return [
     {
       detail: detail(
@@ -659,6 +697,20 @@ const greekFactors = (
       label: "Open-interest delta (DEX)",
       tone: "neutral",
       value: greeks.netDex === null ? missing : compactMoney(greeks.netDex),
+    },
+    {
+      detail: detail(
+        greeks.netLambda,
+        "OI-weighted net elasticity (% option value move per +1% spot move, holders' side: calls +, puts -; same OI, IV and strikes within 50-150% of spot as GEX). Measures aggregate leverage embedded in open options.",
+        lambdaMissing
+      ),
+      key: "lambda",
+      label: "Open-interest lambda (Λ)",
+      tone: "neutral",
+      value:
+        greeks.netLambda === null
+          ? lambdaMissing
+          : formatNetLambda(greeks.netLambda),
     },
     {
       detail: detail(

@@ -1,7 +1,7 @@
 // What: pure view-model for the Greek exposure heatmap (strike x expiry) panel: tab
-// metadata for GEX / VEX / charm / DEX / volume-GEX, diverging color-mix scale, mark
-// placement (king, call/put wall, spot and gamma flip dividers), formatting and keyboard
-// tab navigation. Pure functions, no React, no I/O.
+// metadata for GEX / VEX / charm / DEX / Lambda / volume-GEX, diverging color-mix scale,
+// mark placement (king, call/put wall, spot and gamma flip dividers), formatting and
+// keyboard tab navigation. Pure functions, no React, no I/O.
 
 import {
   GREEK_HEATMAP_METRICS,
@@ -62,6 +62,17 @@ const GREEK_HEATMAP_TAB_BY_ID: Readonly<
     unitText:
       "Estimated dealer gamma ($ per 1% move, OI-weighted; dealers long calls, short puts).",
   },
+  lambda: {
+    fullName: "Lambda elasticity (Λ)",
+    id: "lambda",
+    label: "Lambda (Λ)",
+    negativeBadge: "Max −Λ",
+    negativeWallLabel: "Most negative Λ (puts)",
+    positiveBadge: "Max +Λ",
+    positiveWallLabel: "Largest positive Λ (calls)",
+    unitText:
+      "OI-premium-weighted net elasticity (% option value move per +1% spot move; calls +, puts −).",
+  },
   vex: {
     fullName: "Vanna exposure (VEX)",
     id: "vex",
@@ -92,12 +103,21 @@ export const GREEK_HEATMAP_TABS: readonly GreekHeatmapTabSpec[] =
 const MINUS = "\u2212";
 
 /**
- * Formats a signed exposure value in compact US dollars (`+$4.2M`, `−$180K`, `$0`).
- * The unit is chosen after rounding, so 999,600 reads `+$1.0M`, not `+$1000K`.
+ * Formats a signed exposure value in compact US dollars (`+$4.2M`, `−$180K`, `$0`),
+ * or as elasticity multiple (`+12.4×`, `−8.1×`, `0.0×`) when `metricKey === "lambda"`.
+ * The dollar unit is chosen after rounding, so 999,600 reads `+$1.0M`, not `+$1000K`.
  */
-export const formatExposure = (value: number | null): string => {
+export const formatExposure = (
+  value: number | null,
+  metricKey: GreekHeatmapMetric = "gex"
+): string => {
   if (value === null) return "";
   const abs = Math.abs(value);
+  if (metricKey === "lambda") {
+    if (abs < 0.05) return "0.0\u00d7";
+    const sign = value < 0 ? MINUS : "+";
+    return `${sign}${abs.toFixed(1)}\u00d7`;
+  }
   if (abs < 0.5) return "$0";
   const sign = value < 0 ? MINUS : "+";
   if (abs >= 999_950_000) return `${sign}$${(abs / 1e9).toFixed(2)}B`;
@@ -107,9 +127,15 @@ export const formatExposure = (value: number | null): string => {
 };
 
 /** Full-precision tooltip value for one heatmap cell. */
-export const formatExposureFull = (value: number): string => {
+export const formatExposureFull = (
+  value: number,
+  metricKey: GreekHeatmapMetric = "gex"
+): string => {
   const abs = Math.abs(value);
   const sign = value < 0 ? MINUS : value > 0 ? "+" : "";
+  if (metricKey === "lambda") {
+    return `${sign}${abs.toFixed(2)}\u00d7 (% per 1% spot)`;
+  }
   return `${sign}$${Math.round(abs).toLocaleString("en-US")}`;
 };
 
@@ -421,10 +447,25 @@ const sumDefined = (
   return hasValue ? sum : null;
 };
 
+const meanDefined = (
+  values: readonly (number | null | undefined)[]
+): number | null => {
+  let sum = 0;
+  let count = 0;
+  for (const v of values) {
+    if (typeof v === "number") {
+      sum += v;
+      count += 1;
+    }
+  }
+  return count > 0 ? sum / count : null;
+};
+
 const scopeMetric = (
   metric: GreekHeatmapMetricData,
   keepIndexes: readonly number[],
-  spot: number | null
+  spot: number | null,
+  metricKey: GreekHeatmapMetric
 ): GreekHeatmapMetricData => {
   if (metric.status !== "ok") {
     return {
@@ -433,18 +474,31 @@ const scopeMetric = (
       marks: { ...metric.marks, flip: null },
     };
   }
+  const isRatio = metricKey === "lambda";
+  // When every returned expiry stays in scope, preserve the server's OI-premium-weighted
+  // Lambda totals and marks verbatim instead of replacing them with unweighted averages.
+  if (isRatio && keepIndexes.length === metric.expiryTotals.length) {
+    return {
+      ...metric,
+      marks: { ...metric.marks, flip: null },
+    };
+  }
   const rows = metric.rows.map((row) => {
     const values = keepIndexes.map((idx) => row.values[idx] ?? null);
     return {
       strike: row.strike,
-      total: sumDefined(values),
+      total: isRatio ? meanDefined(values) : sumDefined(values),
       values,
     };
   });
-  const expiryTotals = keepIndexes.map((_, colIdx) =>
-    sumDefined(rows.map((row) => row.values[colIdx]))
-  );
-  const grandTotal = sumDefined(rows.map((row) => row.total));
+  const expiryTotals = isRatio
+    ? keepIndexes.map((idx) => metric.expiryTotals[idx] ?? null)
+    : keepIndexes.map((_, colIdx) =>
+        sumDefined(rows.map((row) => row.values[colIdx]))
+      );
+  const grandTotal = isRatio
+    ? meanDefined(expiryTotals)
+    : sumDefined(rows.map((row) => row.total));
   return {
     ...metric,
     expiryTotals,
@@ -455,7 +509,7 @@ const scopeMetric = (
 };
 
 /**
- * Filters all five Greek heatmap metrics to a cumulative expiration window.
+ * Filters all six Greek heatmap metrics to a cumulative expiration window.
  * `all` returns the server payload verbatim; narrowed scopes clear `marks.flip` across
  * every metric so the reference-flip fallback never shows an all-expiry flip.
  */
@@ -483,6 +537,7 @@ export const filterGreekHeatmapByScope = (
           charm: emptyMetric,
           dex: emptyMetric,
           gex: emptyMetric,
+          lambda: emptyMetric,
           vex: emptyMetric,
           volumeGex: emptyMetric,
         },
@@ -492,17 +547,25 @@ export const filterGreekHeatmapByScope = (
     };
   }
   const scopedMetrics = {
-    charm: scopeMetric(data.metrics.charm, keepIndexes, data.spot),
-    dex: scopeMetric(data.metrics.dex, keepIndexes, data.spot),
-    gex: scopeMetric(data.metrics.gex, keepIndexes, data.spot),
-    vex: scopeMetric(data.metrics.vex, keepIndexes, data.spot),
-    volumeGex: scopeMetric(data.metrics.volumeGex, keepIndexes, data.spot),
+    charm: scopeMetric(data.metrics.charm, keepIndexes, data.spot, "charm"),
+    dex: scopeMetric(data.metrics.dex, keepIndexes, data.spot, "dex"),
+    gex: scopeMetric(data.metrics.gex, keepIndexes, data.spot, "gex"),
+    lambda: scopeMetric(data.metrics.lambda, keepIndexes, data.spot, "lambda"),
+    vex: scopeMetric(data.metrics.vex, keepIndexes, data.spot, "vex"),
+    volumeGex: scopeMetric(
+      data.metrics.volumeGex,
+      keepIndexes,
+      data.spot,
+      "volumeGex"
+    ),
   };
   const rowCount = scopedMetrics.gex.rows.length;
   const scopeNote =
     keepIndexes.length === data.expiries.length
       ? `Showing all ${data.expiries.length} returned ${data.expiries.length === 1 ? "expiry" : "expiries"} (same as All); gamma flip is shown on All expiries only.`
-      : `Totals and marks cover the ${rowCount} displayed strikes in the selected expiry window; gamma flip is shown on All expiries only.`;
+      : keepIndexes.length > 1
+        ? `Totals and marks cover the ${rowCount} displayed strikes in the selected expiry window (multi-expiry Lambda totals are unweighted averages of kept expiries); gamma flip is shown on All expiries only.`
+        : `Totals and marks cover the ${rowCount} displayed strikes in the selected expiry window; gamma flip is shown on All expiries only.`;
   return {
     data: { ...data, expiries, metrics: scopedMetrics },
     isEmptyScope: false,

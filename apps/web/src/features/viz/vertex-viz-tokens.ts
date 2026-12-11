@@ -126,6 +126,7 @@ export type GreekHeatmapPaletteKey =
   | "vex"
   | "charm"
   | "dex"
+  | "lambda"
   | "volumeGex";
 
 /**
@@ -134,6 +135,7 @@ export type GreekHeatmapPaletteKey =
  * - VEX (Vanna): sky cyan (+VEX) vs warm orange (-VEX)
  * - Charm: gold (+Charm) vs vivid purple (-Charm)
  * - DEX: emerald green (+DEX) vs crisp red (-DEX)
+ * - Lambda (elasticity): sky cyan (+Λ call leverage) vs magenta (-Λ put leverage)
  */
 export const GREEK_HEATMAP_PALETTES: Readonly<
   Record<GreekHeatmapPaletteKey, DivergingMetricPalette>
@@ -155,6 +157,12 @@ export const GREEK_HEATMAP_PALETTES: Readonly<
     negativeLabel: "Negative GEX",
     positive: VERTEX_VIZ_VARS.bull,
     positiveLabel: "Positive GEX",
+  },
+  lambda: {
+    negative: VERTEX_VIZ_VARS.magenta,
+    negativeLabel: "Negative Lambda (put leverage)",
+    positive: VERTEX_VIZ_VARS.cyan,
+    positiveLabel: "Positive Lambda (call leverage)",
   },
   vex: {
     negative: VERTEX_VIZ_VARS.orange,

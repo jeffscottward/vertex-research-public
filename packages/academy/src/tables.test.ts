@@ -40,3 +40,25 @@ describe("GEX table note", () => {
     expect(note).toContain("dealers long calls (+GEX) and short puts (-GEX)");
   });
 });
+
+describe("legs table lambda column", () => {
+  it("displays Lambda (Λ) for debit positions and explicit null-guarded labels when value <= 0", () => {
+    const lesson = lessonBySlug("deep-itm-call-delta-elasticity");
+    if (lesson === null) throw new Error("missing elasticity lesson");
+    const tables = buildTables(lesson, defaultValues(lesson.params), 0);
+    const legs = tables.find((table) => table.id === "legs");
+    expect(legs?.columns.at(-1)).toBe("Lambda (Λ)");
+    expect(legs?.rows[0]?.at(-1)).toMatch(/^\d+\.\d{2}x$/u);
+    expect(legs?.rows.at(-1)?.at(-1)).toMatch(/^\d+\.\d{2}x$/u);
+
+    // At expiry for an OTM call, option price is 0 -> "no price" and net "no debit".
+    const expired = buildTables(
+      lesson,
+      { ...defaultValues(lesson.params), spot: 50, strike: 100 },
+      1
+    );
+    const expiredLegs = expired.find((table) => table.id === "legs");
+    expect(expiredLegs?.rows[0]?.at(-1)).toBe("no price");
+    expect(expiredLegs?.rows.at(-1)?.at(-1)).toBe("no debit");
+  });
+});

@@ -4,6 +4,7 @@ import {
   blackScholes,
   CONTRACT_MULTIPLIER,
   DAYS_PER_YEAR,
+  optionLambda,
   type OptionValue,
 } from "./math.ts";
 import type { Leg, LessonParam } from "./schema.ts";
@@ -78,7 +79,15 @@ const legValue = (
   rate: number
 ): OptionValue => {
   if (leg.kind === "stock")
-    return { price: spot, delta: 1, gamma: 0, theta: 0, vega: 0, rho: 0 };
+    return {
+      price: spot,
+      delta: 1,
+      gamma: 0,
+      lambda: optionLambda(1, spot, spot),
+      theta: 0,
+      vega: 0,
+      rho: 0,
+    };
   return blackScholes({
     kind: leg.kind,
     spot,
@@ -135,6 +144,7 @@ export type PositionPoint = Readonly<{
   pnl: number;
   delta: number;
   gamma: number;
+  lambda: number | null;
   theta: number;
   vega: number;
 }>;
@@ -164,7 +174,15 @@ export const positionAt = (
     theta += units * v.theta;
     vega += units * v.vega;
   }
-  return { value, pnl, delta, gamma, theta, vega };
+  return {
+    value,
+    pnl,
+    delta,
+    gamma,
+    lambda: optionLambda(delta, spot, value),
+    theta,
+    vega,
+  };
 };
 
 /** Per-leg values and Greeks at a spot and time (dollars, options x100). */
@@ -190,6 +208,7 @@ export const legBreakdown = (
       pnl: units * (v.price - leg.entry),
       delta: units * v.delta,
       gamma: units * v.gamma,
+      lambda: v.lambda,
       theta: units * v.theta,
       vega: units * v.vega,
     };

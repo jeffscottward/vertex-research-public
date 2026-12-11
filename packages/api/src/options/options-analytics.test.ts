@@ -1964,7 +1964,7 @@ describe("buildOptionsAnalytics", () => {
       dealerSignAssumption: "dealers long calls, short puts",
       session: "morning",
     });
-    expect(output.context.factors).toHaveLength(11);
+    expect(output.context.factors).toHaveLength(12);
     // The paged flow response marks the flow chip; a fake client gives no fetch times.
     const contextFactor = (key: string) =>
       output.context.factors.find((item) => item.key === key);

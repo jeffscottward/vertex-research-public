@@ -944,4 +944,93 @@ describe("buildOptionsGreekHeatmap & optionsAnalytics.greekHeatmap procedure", (
       setOptionsAnalyticsForTesting({});
     }
   });
+
+  it("computes OI-premium-weighted Lambda cells, totals, and null-guarded empty states", () => {
+    const chainRows = parseChain(chainData, TODAY).rows;
+    const oiCounts = parseHeatMapCounts(oiHeatMapData, TODAY);
+    const result = buildGreekHeatmap({
+      chainFailure: null,
+      chainRows,
+      oiCounts,
+      oiFailure: null,
+      rateLimited: false,
+      receivedAt: NOW.toISOString(),
+      retryAfterSeconds: null,
+      spot: 100,
+      symbol: "SPY",
+      today: TODAY,
+      volumeCounts: [
+        { callCount: 50, expiry: "2026-10-22", putCount: 50, strike: 100 },
+      ],
+      volumeFailure: null,
+    });
+    expect(GreekHeatmapOutputSchema.parse(result)).toEqual(result);
+    const lambda = result.metrics.lambda;
+    expect(lambda.status).toBe("ok");
+    expect(lambda.marks.flip).toBeNull();
+    expect(lambda.marks.callWall).toBe(105);
+    expect(lambda.marks.putWall).toBe(95);
+    // Strike 105 on 2026-10-23 has calls only: Lambda equals single-call delta * S / V.
+    // 2026-10-22 exists only in volumeCounts, so OI lambda cell and expiryTotal are null there.
+    const row105 = lambda.rows.find((row) => row.strike === 105);
+    const years1023 = 1 / 365;
+    const g105 = callGreeks(100, 105, 0.24, years1023);
+    expect(row105?.values[0]).toBeNull();
+    expect(row105?.values[1]).toBeCloseTo(
+      (g105.delta * 100) / g105.callPrice,
+      8
+    );
+    // Strike 95 on 2026-11-20 has puts only: negative Lambda.
+    const row95 = lambda.rows.find((row) => row.strike === 95);
+    expect(row95?.values[2]).toBeLessThan(0);
+    // Expiry totals and grand total are premium-weighted ratios, not naive sums.
+    expect(lambda.expiryTotals[0]).toBeNull();
+    expect(lambda.expiryTotals[1]).not.toBeNull();
+    expect(lambda.grandTotal).not.toBeNull();
+    // When OI fails, lambda fails with the same message; when OI is empty, lambda is empty.
+    const failedOi = buildGreekHeatmap({
+      chainFailure: null,
+      chainRows,
+      oiCounts: [],
+      oiFailure: "OI request timed out",
+      rateLimited: false,
+      receivedAt: NOW.toISOString(),
+      retryAfterSeconds: null,
+      spot: 100,
+      symbol: "SPY",
+      today: TODAY,
+      volumeCounts: [],
+      volumeFailure: null,
+    });
+    expect(failedOi.metrics.lambda.status).toBe("failed");
+    expect(failedOi.metrics.lambda.message).toBe("OI request timed out");
+
+    // Deep OTM with near-zero option value underflows to 0 price -> Lambda null-guarded empty.
+    const zeroPremium = buildGreekHeatmap({
+      chainFailure: null,
+      chainRows: [
+        {
+          delta: 0,
+          expiry: "2026-10-23",
+          iv: 0.001,
+          right: "call",
+          strike: 150,
+        },
+      ],
+      oiCounts: [
+        { callCount: 100, expiry: "2026-10-23", putCount: 0, strike: 150 },
+      ],
+      oiFailure: null,
+      rateLimited: false,
+      receivedAt: NOW.toISOString(),
+      retryAfterSeconds: null,
+      spot: 100,
+      symbol: "SPY",
+      today: TODAY,
+      volumeCounts: [],
+      volumeFailure: null,
+    });
+    expect(zeroPremium.metrics.lambda.status).toBe("empty");
+    expect(zeroPremium.metrics.lambda.message).toContain("Lambda");
+  });
 });

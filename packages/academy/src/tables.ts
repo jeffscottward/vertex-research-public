@@ -113,9 +113,10 @@ const legsTable = (
       "Gamma",
       "Theta/day",
       "Vega/pt",
+      "Lambda (Λ)",
     ],
     id,
-    note: "Option rows are per position (contracts x 100). Entry and Now are per share. Delta is in share equivalents.",
+    note: "Option rows are per position (contracts x 100). Entry and Now are per share. Delta is in share equivalents. Lambda (Λ) is % value move per +1% spot move; shown for positive-value legs and net debit positions.",
     rows: [
       ...rows.map((leg) => [
         leg.label,
@@ -129,6 +130,7 @@ const legsTable = (
         fixed(leg.gamma, 3),
         fixed(leg.theta, 2),
         fixed(leg.vega, 2),
+        leg.lambda === null ? "no price" : `${fixed(leg.lambda, 2)}x`,
       ]),
       [
         "Net position",
@@ -142,6 +144,7 @@ const legsTable = (
         fixed(total.gamma, 3),
         fixed(total.theta, 2),
         fixed(total.vega, 2),
+        total.lambda === null ? "no debit" : `${fixed(total.lambda, 2)}x`,
       ],
     ],
     title,

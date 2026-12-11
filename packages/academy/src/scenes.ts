@@ -60,6 +60,7 @@ export const DEFAULT_ELEMENT_COLORS: Readonly<Record<string, ColorToken>> = {
   flip: "amber",
   gamma: "violet",
   iv: "violet",
+  lambda: "gold",
   legs: "gray",
   marker: "amber",
   maxLoss: "red",
@@ -454,6 +455,36 @@ const greeksScene = (legs: readonly ResolvedLeg[], ctx: Ctx): SceneData => {
       yLabel,
     };
   };
+  const lambdaSeries = points.flatMap(({ x, p }) =>
+    p.lambda === null ? [] : ([[x, p.lambda]] as const)
+  );
+  const lambdaPanel: Panel = {
+    bars: [],
+    elements: ["spot", "strikes", "lambda"],
+    id: "lambda",
+    markers: [
+      { element: "spot", kind: "vline", label: "Spot", x: market.spot },
+      ...strikeMarkers(legs),
+    ],
+    series: [
+      {
+        element: "lambda",
+        label: `Lambda (% per 1% spot) on day ${Math.round(elapsed)}`,
+        points: lambdaSeries,
+        width: 2.5,
+      },
+    ],
+    title: "Lambda (% move per 1% spot)",
+    xDomain: [low, high],
+    xFormat: "price",
+    xLabel: "Underlying price",
+    yDomain:
+      lambdaSeries.length === 0
+        ? [-1, 1]
+        : withZero(span(lambdaSeries.map((point) => point[1]))),
+    yFormat: "num",
+    yLabel: "Lambda (x)",
+  };
   return {
     horizon,
     layout: "grid",
@@ -463,6 +494,7 @@ const greeksScene = (legs: readonly ResolvedLeg[], ctx: Ctx): SceneData => {
       greek("gamma", "Gamma (delta change per $1)", "Gamma"),
       greek("theta", "Theta ($ per day)", "Theta"),
       greek("vega", "Vega ($ per IV point)", "Vega"),
+      lambdaPanel,
     ],
     timeLabel: "Days elapsed",
     timeUnit: "days",

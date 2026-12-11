@@ -218,15 +218,21 @@ const HeatmapMarksBar = ({
   const kingPrimary =
     marks.kingStrike === null ? "no exposure" : formatPrice(marks.kingStrike);
   const kingSecondary =
-    view.kingValue === null ? null : formatExposure(view.kingValue);
+    view.kingValue === null
+      ? null
+      : formatExposure(view.kingValue, view.tab.id);
   const callPrimary =
     marks.callWall === null ? "no positive" : formatPrice(marks.callWall);
   const callSecondary =
-    view.callWallValue === null ? null : formatExposure(view.callWallValue);
+    view.callWallValue === null
+      ? null
+      : formatExposure(view.callWallValue, view.tab.id);
   const putPrimary =
     marks.putWall === null ? "no negative" : formatPrice(marks.putWall);
   const putSecondary =
-    view.putWallValue === null ? null : formatExposure(view.putWallValue);
+    view.putWallValue === null
+      ? null
+      : formatExposure(view.putWallValue, view.tab.id);
   const flipPrimary =
     view.flipLevel === null ? "no zero crossing" : formatPrice(view.flipLevel);
   const flipSecondary =
@@ -368,13 +374,13 @@ const HeatmapGrid = ({
                         title={
                           value === null
                             ? `Strike ${formatStrike(row.strike)} · ${exp.expiry} · no OI, volume or IV`
-                            : `Strike ${formatStrike(row.strike)} · ${exp.expiry} · ${formatExposureFull(value)}`
+                            : `Strike ${formatStrike(row.strike)} · ${exp.expiry} · ${formatExposureFull(value, view.tab.id)}`
                         }
                       >
                         {value === null ? (
                           <EmptyCellMark />
                         ) : (
-                          formatExposure(value)
+                          formatExposure(value, view.tab.id)
                         )}
                       </TableCell>
                     );
@@ -387,7 +393,7 @@ const HeatmapGrid = ({
                             no exposure
                           </span>
                         ) : (
-                          formatExposure(row.total)
+                          formatExposure(row.total, view.tab.id)
                         )}
                       </span>
                       <div
@@ -432,14 +438,18 @@ const HeatmapGrid = ({
                 const total = view.metric.expiryTotals[colIndex] ?? null;
                 return (
                   <TableCell className={numCell} key={exp.expiry}>
-                    {total === null ? <EmptyCellMark /> : formatExposure(total)}
+                    {total === null ? (
+                      <EmptyCellMark />
+                    ) : (
+                      formatExposure(total, view.tab.id)
+                    )}
                   </TableCell>
                 );
               })}
               <TableCell className={numCell} data-heatmap-grand-total="">
                 {view.metric.grandTotal === null
                   ? "no exposure"
-                  : formatExposure(view.metric.grandTotal)}
+                  : formatExposure(view.metric.grandTotal, view.tab.id)}
               </TableCell>
             </TableRow>
           </TableBody>
@@ -483,7 +493,7 @@ const HeatmapGrid = ({
           <strong className="font-mono text-[var(--vx-viz-ink)]">
             {view.metric.grandTotal === null
               ? "no exposure"
-              : formatExposure(view.metric.grandTotal)}
+              : formatExposure(view.metric.grandTotal, view.tab.id)}
           </strong>
         </span>
       </div>
@@ -491,7 +501,7 @@ const HeatmapGrid = ({
   );
 };
 
-/** Compact 5-metric comparison grid so GEX, VEX, Charm, DEX and Vol-GEX are visible at a glance. */
+/** Compact 6-metric comparison grid so GEX, VEX, Charm, DEX, Lambda and Vol-GEX are visible at a glance. */
 const HeatmapCompareGrid = ({
   data,
   activeTab,
@@ -502,7 +512,7 @@ const HeatmapCompareGrid = ({
   onSelectMetric: (metric: GreekHeatmapMetric) => void;
 }>) => (
   <div
-    className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-5"
+    className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6"
     data-heatmap-compare-grid=""
   >
     {GREEK_HEATMAP_TABS.map((tab) => {
@@ -583,7 +593,7 @@ const HeatmapCompareGrid = ({
           <span className="font-mono text-[10px] text-[var(--vx-viz-muted)] tabular-nums">
             {view.metric.grandTotal === null
               ? "no exposure"
-              : formatExposure(view.metric.grandTotal)}
+              : formatExposure(view.metric.grandTotal, tab.id)}
           </span>
         </button>
       );
@@ -734,7 +744,7 @@ export const GreekHeatmapPanel = ({
               type="button"
             >
               <LayoutGrid aria-hidden="true" className="h-3.5 w-3.5" />
-              Compare all 5
+              Compare all {GREEK_HEATMAP_TABS.length}
             </button>
           ) : null}
         </div>

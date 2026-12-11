@@ -247,7 +247,8 @@ const labGexContext = (
         "caution"
       ),
       factor("flow", "Flow (who is paying)", "Bulls +$420K net"),
-      factor("dex", "Dealer delta (DEX)", "+$12.4M"),
+      factor("dex", "Open-interest delta (DEX)", "+$12.4M"),
+      factor("lambda", "Open-interest lambda (Λ)", "+5.4x"),
       factor("charm", "Charm · Midday", "-$310K/day, hedge buying"),
       factor("vanna", "Vanna", "+$95K per IV pt, hedge selling"),
       factor(
@@ -266,7 +267,12 @@ const labGexContext = (
       weekShare: 0.6,
       zeroDteShare: 0,
     },
-    greeks: { netCharm: -310_000, netDex: 12_400_000, netVanna: 95_000 },
+    greeks: {
+      netCharm: -310_000,
+      netDex: 12_400_000,
+      netLambda: 5.4,
+      netVanna: 95_000,
+    },
     iv: { backIv: null, frontIv: roundTo(iv, 4), regime: "no_term_data" },
     levels: {
       callWall: atm + strikeStep,
@@ -555,6 +561,7 @@ export const labGreekHeatmap = (rawSymbol: string): GreekHeatmapOutput => {
       charm: buildMetric(1_200_000, null),
       dex: buildMetric(45_000_000, null),
       gex: buildMetric(6_500_000, gexFlip),
+      lambda: buildMetric(14, null),
       vex: buildMetric(2_800_000, null),
       volumeGex: buildMetric(2_400_000, volFlip),
     },

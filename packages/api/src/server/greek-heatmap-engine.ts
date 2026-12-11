@@ -1,7 +1,8 @@
-// What: pure strike-by-expiry Greek exposure heatmap engine (GEX, VEX, Charm, DEX and
-// Volume-GEX) with king node, call/put walls and per-expiry spot-sweep gamma flip.
-// Reuses zero-rate Black-Scholes Greeks from gex-context.ts and chain helpers from
-// options-analytics-engine.ts. Pure math, no I/O, research-only estimates.
+// What: pure strike-by-expiry Greek exposure heatmap engine (GEX, VEX, Charm, DEX,
+// Lambda and Volume-GEX) with king node, call/put walls and per-expiry spot-sweep
+// gamma flip. Reuses zero-rate Black-Scholes Greeks from gex-context.ts, optionLambda
+// from options-chain-greeks.ts, and chain helpers from options-analytics-engine.ts.
+// Pure math, no I/O, research-only estimates.
 
 import type {
   GreekHeatmapExpiry,
@@ -11,6 +12,7 @@ import type {
   GreekHeatmapRow,
   GreekHeatmapStatus,
 } from "../contracts/options-analytics.ts";
+import { optionLambda } from "../options/options-chain-greeks.ts";
 import {
   callGreeks,
   DAYS_PER_YEAR,
@@ -33,7 +35,8 @@ export const MAX_HEATMAP_EXPIRIES = 10;
 export const MAX_HEATMAP_STRIKES = 25;
 
 const GREEK_HEATMAP_NOTES = [
-  "GEX, VEX, Charm and Volume-GEX assume dealers are long calls and short puts; DEX uses holders' net delta (calls +, puts -).",
+  "GEX, VEX, Charm and Volume-GEX assume dealers are long calls and short puts; DEX and Lambda (Λ) use holders' net side (calls +, puts -).",
+  "Lambda (Λ) is OI-premium-weighted net elasticity (% option value move per +1% spot move); null when option premium is zero.",
   "Each expiry-strike cell uses that expiry's own days to expiry (0 DTE floored at 0.5 days) and QuantData IV (zero rate, expiry ATM IV fallback).",
   "Gamma flip sweeps spot +/-30% across the shown expiries with fixed IV; walls and king rank net exposure across those expiries.",
   "Research view only. Estimates are not observed dealer positions or trade signals.",
@@ -63,6 +66,9 @@ type PricedCell = Readonly<{
   vex: number;
   charm: number;
   dex: number;
+  netDelta: number;
+  totalPremium: number;
+  lambda: number | null;
 }>;
 
 const nonNegCount = (cell: unknown, key: string): number => {
@@ -146,24 +152,29 @@ const priceCell = (
   const putIv = row.putCount > 0 ? model.ivAt(row.strike, "put") : null;
   const call =
     callIv === null
-      ? { charm: 0, delta: 0, gamma: 0, vanna: 0 }
+      ? { callPrice: 0, charm: 0, delta: 0, gamma: 0, putPrice: 0, vanna: 0 }
       : callGreeks(spot, row.strike, callIv, model.years);
   const put =
     putIv === null
-      ? { charm: 0, delta: 1, gamma: 0, vanna: 0 }
+      ? { callPrice: 0, charm: 0, delta: 1, gamma: 0, putPrice: 0, vanna: 0 }
       : callGreeks(spot, row.strike, putIv, model.years);
   const calls = row.callCount * 100;
   const puts = row.putCount * 100;
+  const netDelta = calls * call.delta + puts * (put.delta - 1);
+  const totalPremium = calls * call.callPrice + puts * put.putPrice;
   return {
     callCount: row.callCount,
     callIv,
     charm: ((calls * call.charm - puts * put.charm) * spot) / DAYS_PER_YEAR,
-    dex: (calls * call.delta + puts * (put.delta - 1)) * spot,
+    dex: netDelta * spot,
     expiry: row.expiry,
     gex: (calls * call.gamma - puts * put.gamma) * spot * spot * 0.01,
+    lambda: optionLambda(netDelta, spot, totalPremium),
+    netDelta,
     putCount: row.putCount,
     putIv,
     strike: row.strike,
+    totalPremium,
     vex: (calls * call.vanna - puts * put.vanna) * spot * 0.01,
     years: model.years,
   };
@@ -379,6 +390,78 @@ const buildMetricFromBook = (
   };
 };
 
+const buildLambdaMetricFromBook = (
+  priced: readonly PricedCell[],
+  expiries: readonly GreekHeatmapExpiry[],
+  spot: number,
+  emptyMessage: string
+): GreekHeatmapMetricData => {
+  if (priced.length === 0) return emptyMetric("empty", emptyMessage);
+  const strikeAcc = new Map<
+    number,
+    { netDelta: number; totalPremium: number }
+  >();
+  const expiryAcc = new Map<
+    string,
+    { netDelta: number; totalPremium: number }
+  >();
+  const cellValues = new Map<string, number>();
+  let grandNetDelta = 0;
+  let grandPremium = 0;
+  for (const cell of priced) {
+    if (cell.lambda !== null)
+      cellValues.set(`${cell.strike}|${cell.expiry}`, cell.lambda);
+    const sAcc = strikeAcc.get(cell.strike) ?? { netDelta: 0, totalPremium: 0 };
+    sAcc.netDelta += cell.netDelta;
+    sAcc.totalPremium += cell.totalPremium;
+    strikeAcc.set(cell.strike, sAcc);
+    const eAcc = expiryAcc.get(cell.expiry) ?? { netDelta: 0, totalPremium: 0 };
+    eAcc.netDelta += cell.netDelta;
+    eAcc.totalPremium += cell.totalPremium;
+    expiryAcc.set(cell.expiry, eAcc);
+    grandNetDelta += cell.netDelta;
+    grandPremium += cell.totalPremium;
+  }
+  const strikeTotals = new Map<number, number>();
+  for (const [strike, acc] of strikeAcc) {
+    const val = optionLambda(acc.netDelta, spot, acc.totalPremium);
+    if (val !== null) strikeTotals.set(strike, val);
+  }
+  if (strikeTotals.size === 0) return emptyMetric("empty", NO_LAMBDA_MESSAGE);
+  const marks = computeMarks(strikeTotals, spot, null);
+  const pinned = new Set<number>(
+    [marks.kingStrike, marks.callWall, marks.putWall].filter(
+      (strike): strike is number => strike !== null
+    )
+  );
+  const rows: GreekHeatmapRow[] = selectDisplayEntries(
+    strikeTotals,
+    spot,
+    pinned,
+    MAX_HEATMAP_STRIKES
+  ).map(([strike, total]) => ({
+    strike,
+    total,
+    values: expiries.map(
+      ({ expiry }) => cellValues.get(`${strike}|${expiry}`) ?? null
+    ),
+  }));
+  const expiryTotals = expiries.map(({ expiry }) => {
+    const acc = expiryAcc.get(expiry);
+    return acc === undefined
+      ? null
+      : optionLambda(acc.netDelta, spot, acc.totalPremium);
+  });
+  return {
+    expiryTotals,
+    grandTotal: optionLambda(grandNetDelta, spot, grandPremium),
+    marks,
+    message: null,
+    rows,
+    status: "ok",
+  };
+};
+
 export type BuildGreekHeatmapInput = Readonly<{
   symbol: string;
   spot: number | null;
@@ -398,6 +481,8 @@ const NO_SPOT_MESSAGE =
   "QuantData returned no spot price or option-chain IV for this symbol.";
 const NO_OI_MESSAGE =
   "QuantData returned no per-expiry open interest with IV for this symbol.";
+const NO_LAMBDA_MESSAGE =
+  "No strikes have positive option premium to compute Lambda (Λ) elasticity.";
 const NO_VOLUME_MESSAGE =
   "QuantData returned no per-expiry option volume with IV for this symbol.";
 const NO_EXPIRIES_MESSAGE =
@@ -425,6 +510,7 @@ export const buildGreekHeatmap = (
         charm: failed,
         dex: failed,
         gex: failed,
+        lambda: failed,
         vex: failed,
         volumeGex: failed,
       },
@@ -442,6 +528,7 @@ export const buildGreekHeatmap = (
         charm: empty,
         dex: empty,
         gex: empty,
+        lambda: empty,
         vex: empty,
         volumeGex: empty,
       },
@@ -496,10 +583,16 @@ export const buildGreekHeatmap = (
         )
       : emptyMetric("failed", input.volumeFailure);
 
+  const lambda =
+    input.oiFailure === null
+      ? buildLambdaMetricFromBook(oiPriced, expiries, spot, NO_OI_MESSAGE)
+      : emptyMetric("failed", input.oiFailure);
+
   const metrics = {
     charm: oiMetric("charm", null),
     dex: oiMetric("dex", null),
     gex: oiMetric("gex", gexFlipLevel),
+    lambda,
     vex: oiMetric("vex", null),
     volumeGex,
   };

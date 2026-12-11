@@ -424,6 +424,7 @@ describe("buildGexContext", () => {
       "levels",
       "flow",
       "dex",
+      "lambda",
       "charm",
       "vanna",
       "ivRegime",
@@ -1053,8 +1054,74 @@ describe("buildGexContext", () => {
     expect(context.greeks).toEqual({
       netCharm: all?.charm,
       netDex: all?.dex,
+      netLambda: all?.lambda,
       netVanna: all?.vanna,
     });
     return expect(context.greeks.netDex).not.toBe(shown?.dex);
+  });
+
+  it("computes OI-weighted netLambda and formats positive, negative, zero, and missing premium states", () => {
+    const callOnly = buildGexContext(
+      input({
+        ...section(
+          [{ callOpenInterest: 500, putOpenInterest: 0, strike: 105 }],
+          CHAIN,
+          100
+        ),
+        spot: 100,
+      })
+    );
+    expect(callOnly.greeks.netLambda).not.toBeNull();
+    expect(callOnly.greeks.netLambda as number).toBeGreaterThan(0);
+    expect(factor(callOnly.factors, "lambda").value).toMatch(/^\+\d+\.\dx$/u);
+
+    const putOnly = buildGexContext(
+      input({
+        ...section(
+          [{ callOpenInterest: 0, putOpenInterest: 500, strike: 95 }],
+          CHAIN,
+          100
+        ),
+        spot: 100,
+      })
+    );
+    expect(putOnly.greeks.netLambda as number).toBeLessThan(0);
+    expect(factor(putOnly.factors, "lambda").value).toMatch(/^-\d+\.\dx$/u);
+
+    const atmDelta = callGreeks(100, 100, 0.25, 14 / 365).delta;
+    const flat = buildGexContext(
+      input({
+        ...section(
+          [
+            {
+              callOpenInterest: Math.round((1 - atmDelta) * 1000),
+              putOpenInterest: Math.round(atmDelta * 1000),
+              strike: 100,
+            },
+          ],
+          chainFor([["2026-11-20", 0.25]], false),
+          100
+        ),
+        chain: chainFor([["2026-11-20", 0.25]], false),
+        spot: 100,
+      })
+    );
+    expect(factor(flat.factors, "lambda").value).toBe("0.0x");
+
+    const zeroOi = buildGexContext(
+      input({
+        ...section(
+          [{ callOpenInterest: 0, putOpenInterest: 0, strike: 100 }],
+          CHAIN,
+          100
+        ),
+        spot: 100,
+      })
+    );
+    expect(zeroOi.greeks.netDex).toBe(0);
+    expect(zeroOi.greeks.netLambda).toBeNull();
+    expect(factor(zeroOi.factors, "lambda").value).toBe(
+      "Not computed: no positive option premium"
+    );
   });
 });

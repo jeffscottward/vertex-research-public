@@ -136,6 +136,14 @@ const BASE_FORMULAS: Readonly<Record<BaseFormulaId, Formula>> = {
       )
     ),
   },
+  lambda: {
+    id: "lambda",
+    title: "Lambda (elasticity)",
+    text: "Λ = Δ × (S / V)",
+    mathml: math(
+      row(mi("Λ"), mo("="), mi("Δ"), mo("×"), paren(frac(mi("S"), mi("V"))))
+    ),
+  },
   putCallParity: {
     id: "putCallParity",
     title: "Put-call parity",

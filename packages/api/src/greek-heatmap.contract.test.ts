@@ -36,6 +36,7 @@ const sampleOutput: GreekHeatmapOutput = {
     charm: { ...okMetric, marks: { ...okMetric.marks, flip: null } },
     dex: { ...okMetric, marks: { ...okMetric.marks, flip: null } },
     gex: okMetric,
+    lambda: { ...okMetric, marks: { ...okMetric.marks, flip: null } },
     vex: { ...okMetric, marks: { ...okMetric.marks, flip: null } },
     volumeGex: okMetric,
   },
@@ -59,12 +60,13 @@ describe("optionsAnalytics.greekHeatmap contract", () => {
     expect(meta.route?.operationId).toBe("optionsAnalytics.greekHeatmap");
   });
 
-  it("lists all five tabs and three statuses", () => {
+  it("lists all six tabs and three statuses", () => {
     expect(GREEK_HEATMAP_METRICS).toEqual([
       "gex",
       "vex",
       "charm",
       "dex",
+      "lambda",
       "volumeGex",
     ]);
     expect(GREEK_HEATMAP_STATUSES).toEqual(["ok", "empty", "failed"]);

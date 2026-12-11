@@ -162,6 +162,7 @@ export const GEX_CONTEXT_FACTOR_KEYS = [
   "levels",
   "flow",
   "dex",
+  "lambda",
   "charm",
   "vanna",
   "ivRegime",
@@ -236,9 +237,12 @@ export const GexContextSchema = z
       .object({
         // Estimated change of dealer delta (dollars) per calendar day.
         netCharm: finite.nullable(),
-        // Net delta of open interest in dollars, holders' side (calls +, puts -); the
-        // only field here that does not use the dealer-sign assumption.
+        // Net delta of open interest in dollars, holders' side (calls +, puts -); does
+        // not use the dealer-sign assumption.
         netDex: finite.nullable(),
+        // OI-premium-weighted net elasticity (% option move per +1% spot move, holders'
+        // side: calls +, puts -); null when option premium, spot, or IV is missing.
+        netLambda: finite.nullable(),
         // Estimated change of dealer delta (dollars) per +1 IV point.
         netVanna: finite.nullable(),
       })
@@ -368,6 +372,7 @@ export const GREEK_HEATMAP_METRICS = [
   "vex",
   "charm",
   "dex",
+  "lambda",
   "volumeGex",
 ] as const;
 export type GreekHeatmapMetric = (typeof GREEK_HEATMAP_METRICS)[number];
@@ -435,6 +440,7 @@ export const GreekHeatmapOutputSchema = z
         charm: GreekHeatmapMetricDataSchema,
         dex: GreekHeatmapMetricDataSchema,
         gex: GreekHeatmapMetricDataSchema,
+        lambda: GreekHeatmapMetricDataSchema,
         vex: GreekHeatmapMetricDataSchema,
         volumeGex: GreekHeatmapMetricDataSchema,
       })
@@ -457,7 +463,7 @@ const greekHeatmap = oc
     operationId: "optionsAnalytics.greekHeatmap",
     path: "/options-analytics/greek-heatmap",
     summary:
-      "Read-only strike-by-expiry Greek exposure heatmap (GEX, VEX, charm, DEX and volume-GEX) with king, wall and gamma flip marks for one symbol",
+      "Read-only strike-by-expiry Greek exposure heatmap (GEX, VEX, charm, DEX, lambda and volume-GEX) with king, wall and gamma flip marks for one symbol",
     tags: ["Market data"],
   })
   .input(GreekHeatmapInputSchema)
