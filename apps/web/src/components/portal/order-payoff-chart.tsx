@@ -12,8 +12,12 @@ const PAD_BOTTOM = 36;
 const PLOT_W = CHART_WIDTH - PAD_LEFT - PAD_RIGHT;
 const PLOT_H = CHART_HEIGHT - PAD_TOP - PAD_BOTTOM;
 
-const formatUsd = (value: number): string =>
-  `${value > 0 ? "+" : value < 0 ? "-" : ""}$${Math.abs(Math.round(value)).toLocaleString("en-US")}`;
+const formatUsd = (value: number): string => {
+  const abs = Math.abs(Math.round(value)).toLocaleString("en-US");
+  if (value > 0) return `+$${abs}`;
+  if (value < 0) return `-$${abs}`;
+  return `$${abs}`;
+};
 
 /**
  * Semantic-token SVG payoff graph for a prepared or submitted option order.

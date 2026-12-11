@@ -51,7 +51,7 @@ export const OrderPayoffDialog = ({
                 <p className="text-muted-foreground text-xs">Profit target</p>
                 <p className="font-semibold text-sm text-success-foreground">
                   {summary.profitTargetPrice === null
-                    ? "Not set"
+                    ? "Missing profit target"
                     : `$${summary.profitTargetPrice.toFixed(2)}${
                         summary.maxProfitUsd === null
                           ? ""
@@ -63,7 +63,7 @@ export const OrderPayoffDialog = ({
                 <p className="text-muted-foreground text-xs">Stop / max loss</p>
                 <p className="font-semibold text-destructive text-sm">
                   {summary.stopLossPrice === null
-                    ? "Not set"
+                    ? "Missing stop exit"
                     : `$${summary.stopLossPrice.toFixed(2)}${
                         summary.maxLossUsd === null
                           ? ""
@@ -75,7 +75,7 @@ export const OrderPayoffDialog = ({
                 <p className="text-muted-foreground text-xs">Risk / Reward</p>
                 <p className="font-semibold text-sm">
                   {summary.riskRewardRatio === null
-                    ? "—"
+                    ? "Needs both exits"
                     : `1 : ${summary.riskRewardRatio.toFixed(2)}`}
                 </p>
               </div>
