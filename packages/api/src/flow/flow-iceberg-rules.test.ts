@@ -1493,77 +1493,165 @@ describe("Historical Bookmap iceberg detector & live collector event builder", (
   it("regression-tests all 8 fresh-context review findings (10-level scroll-off, breaking-interval fills, deltaFill seeding, contract match, depleted expiry, z2 overflow, bid-first tie-break)", () => {
     const base = 1_765_400_000;
 
-    // F1: Defended bid iceberg survives scrolling > 10 ticks below visible book edge (and ask above maxAskTick)
+    // F1: A defended level that scrolls past the 10-level visible edge without a break stays
+    // tracked, then counts as exhausted when price returns through it (pre-fix code dropped it).
     const bidLevelsAt = (top: number): [number, number][] =>
       Array.from({ length: 10 }, (_, i) => [top - i * 0.25, 10]);
     const askLevelsAt = (bot: number): [number, number][] =>
       Array.from({ length: 10 }, (_, i) => [bot + i * 0.25, 10]);
-    const scrollSnaps: IcebergSnapshotInput[] = [
+    const bookAt = (sec: number, bid: number, reversed = false) =>
       makeSnapshot(
-        base,
-        6000,
-        bidLevelsAt(6000),
-        6000.25,
-        askLevelsAt(6000.25)
-      ),
-      makeSnapshot(
-        base + 5,
-        6000,
-        [...bidLevelsAt(6000)].reverse(),
-        6000.25,
-        [...askLevelsAt(6000.25)].reverse()
-      ),
-      makeSnapshot(
-        base + 10,
-        6000,
-        bidLevelsAt(6000),
-        6000.25,
-        askLevelsAt(6000.25)
-      ),
-      // Price rallies 11 ticks -> 6000.00 scrolls past 10-level minBidTick (6000.50); also include a stray fill & weak drift > 20 ticks
-      makeSnapshot(
-        base + 15,
-        6002.75,
-        bidLevelsAt(6002.75),
-        6003,
-        askLevelsAt(6003)
-      ),
-      makeSnapshot(
-        base + 20,
-        6008,
-        bidLevelsAt(6008),
-        6008.25,
-        askLevelsAt(6008.25)
-      ),
-      // Now drop down 11 ticks to test ask scroll-off above maxAskTick
-      makeSnapshot(
-        base + 25,
-        5995,
-        bidLevelsAt(5995),
-        5995.25,
-        askLevelsAt(5995.25)
-      ),
-    ];
-    const scrollTape: IcebergTapeSecondInput[] = [
+        sec,
+        bid,
+        reversed ? [...bidLevelsAt(bid)].reverse() : bidLevelsAt(bid),
+        bid + 0.25,
+        reversed
+          ? [...askLevelsAt(bid + 0.25)].reverse()
+          : askLevelsAt(bid + 0.25)
+      );
+    const defendedBidTape: IcebergTapeSecondInput[] = [
       { buy: 0, sec: base + 2, sell: 60, vwap: 6000 },
       { buy: 0, sec: base + 7, sell: 60, vwap: 6000 },
-      { buy: 0, sec: base + 12, sell: 5, vwap: 6000 }, // stray fill during rally
-      { buy: 0, sec: base + 2, sell: 5, vwap: 5999.75 }, // weak candidate -> pruned on >20-tick drift
-      { buy: 90, sec: base + 17, sell: 0, vwap: 6003 }, // defended ask at 6003
-      { buy: 0, sec: base + 18, sell: 0, vwap: 6003 },
     ];
-    const scrollRes = detectHeatmapIcebergs({
+    const bidReturnRes = detectHeatmapIcebergs({
       minTick: 0.25,
-      snapshots: scrollSnaps,
+      snapshots: [
+        bookAt(base, 6000),
+        bookAt(base + 5, 6000, true),
+        bookAt(base + 10, 6000),
+        bookAt(base + 15, 6002.75), // 11-tick rally: bid 6000 is below the visible edge 6000.50
+        bookAt(base + 20, 5999.75), // price returns through 6000 -> broken
+      ],
       symbol: "ES",
-      tapeSeconds: scrollTape,
+      tapeSeconds: defendedBidTape,
     });
-    const defendedBid = scrollRes.find(
-      (l) => l.side === "bid" && l.price === 6000
-    );
-    expect(defendedBid).toBeDefined();
-    expect(defendedBid?.filledVolume).toBe(125);
-    expect(scrollRes.some((l) => l.price === 5999.75)).toBe(false);
+    expect(bidReturnRes).toHaveLength(1);
+    expect(bidReturnRes[0]).toMatchObject({
+      displayedSize: 0,
+      filledVolume: 120,
+      price: 6000,
+      side: "bid",
+      status: "exhausted",
+    });
+
+    const askReturnRes = detectHeatmapIcebergs({
+      minTick: 0.25,
+      snapshots: [
+        bookAt(base, 6000),
+        bookAt(base + 5, 6000),
+        bookAt(base + 10, 6000),
+        bookAt(base + 15, 5997.25), // 11-tick drop: ask 6000.25 is above the visible edge 5999.75
+        bookAt(base + 20, 6000.5), // price returns through 6000.25 -> broken
+      ],
+      symbol: "ES",
+      tapeSeconds: [
+        { buy: 60, sec: base + 2, sell: 0, vwap: 6000.25 },
+        { buy: 60, sec: base + 7, sell: 0, vwap: 6000.25 },
+      ],
+    });
+    expect(askReturnRes).toHaveLength(1);
+    expect(askReturnRes[0]).toMatchObject({
+      displayedSize: 0,
+      filledVolume: 120,
+      price: 6000.25,
+      side: "ask",
+      status: "exhausted",
+    });
+
+    // A qualified scrolled-off level that drifts > 20 ticks away is completed with its last
+    // state; one seen more than 60 s ago is completed too. A weak one is dropped.
+    const farDriftRes = detectHeatmapIcebergs({
+      minTick: 0.25,
+      snapshots: [
+        bookAt(base, 6000),
+        bookAt(base + 5, 6000),
+        bookAt(base + 10, 6000),
+        bookAt(base + 15, 6002.75),
+        bookAt(base + 20, 6006.5), // 26 ticks above the level
+      ],
+      symbol: "ES",
+      tapeSeconds: defendedBidTape,
+    });
+    expect(farDriftRes).toHaveLength(1);
+    expect(farDriftRes[0]).toMatchObject({
+      displayedSize: 10,
+      filledVolume: 120,
+      price: 6000,
+      status: "active",
+    });
+    // After more than 60 s off the ladder the episode is completed; when the level shows
+    // again it starts a new episode instead of merging stale history into it.
+    const staleSnaps = [
+      bookAt(base, 6000),
+      bookAt(base + 5, 6000),
+      bookAt(base + 10, 6000),
+      ...Array.from({ length: 15 }, (_, i) =>
+        bookAt(base + 15 + i * 5, 6002.75)
+      ),
+      bookAt(base + 90, 6000),
+      bookAt(base + 95, 6000),
+    ];
+    const staleRes = detectHeatmapIcebergs({
+      minTick: 0.25,
+      snapshots: staleSnaps,
+      symbol: "ES",
+      tapeSeconds: [
+        ...defendedBidTape,
+        { buy: 0, sec: base + 12, sell: 5, vwap: 6000 }, // fill in the interval where 6000 scrolls off
+        { buy: 0, sec: base + 92, sell: 40, vwap: 6000 },
+      ],
+    });
+    expect(staleRes).toHaveLength(2);
+    expect(staleRes.map((l) => [l.price, l.filledVolume, l.status])).toEqual([
+      [6000, 125, "active"],
+      [6000, 40, "active"],
+    ]);
+    expect(
+      detectHeatmapIcebergs({
+        minTick: 0.25,
+        snapshots: [
+          bookAt(base, 6000),
+          bookAt(base + 5, 6000),
+          bookAt(base + 10, 6000),
+          bookAt(base + 15, 6002.75),
+          bookAt(base + 20, 6006.5),
+        ],
+        symbol: "ES",
+        tapeSeconds: [{ buy: 0, sec: base + 7, sell: 5, vwap: 6000 }],
+      })
+    ).toEqual([]);
+
+    // Round-2 regression: a trend longer than the 256-candidate cap must not stop detection.
+    // Each step defends one bid that later scrolls away; then a defended ask holds at the touch.
+    const trendSteps = 270;
+    const trendSnaps: IcebergSnapshotInput[] = [];
+    const trendTape: IcebergTapeSecondInput[] = [];
+    for (let k = 0; k < trendSteps; k += 1) {
+      const bid = 6000 + Math.min(k, 262) * 0.25;
+      trendSnaps.push(bookAt(base + k * 5, bid));
+      if (k < 262) {
+        trendTape.push({ buy: 0, sec: base + k * 5 + 2, sell: 40, vwap: bid });
+      } else if (k < trendSteps - 1) {
+        trendTape.push({
+          buy: 200,
+          sec: base + k * 5 + 2,
+          sell: 0,
+          vwap: bid + 0.25,
+        });
+      }
+    }
+    const trendRes = detectHeatmapIcebergs({
+      minTick: 0.25,
+      snapshots: trendSnaps,
+      symbol: "ES",
+      tapeSeconds: trendTape,
+    });
+    expect(trendRes[0]).toMatchObject({
+      price: 6000 + 262 * 0.25 + 0.25,
+      side: "ask",
+      status: "active",
+    });
+    expect(trendRes[0]?.filledVolume).toBeGreaterThanOrEqual(1200);
 
     // F2: Breaking-interval fills counted when bestBid drops or bestAsk rises during (prevSec, sec]
     const breakBidSnaps: IcebergSnapshotInput[] = [
@@ -1587,6 +1675,31 @@ describe("Historical Bookmap iceberg detector & live collector event builder", (
       filledVolume: 50,
       price: 6000,
       side: "bid",
+      status: "exhausted",
+    });
+
+    // F2 mirror: ask broken upward counts the breaking-interval buys (refBestAsk uses min).
+    const breakAskRes = detectHeatmapIcebergs({
+      minTick: 0.25,
+      snapshots: [
+        makeSnapshot(base, 6000, [[6000, 10]], 6000.25, [[6000.25, 10]]),
+        makeSnapshot(base + 5, 6000, [[6000, 10]], 6000.25, [[6000.25, 10]]),
+        makeSnapshot(base + 10, 6000.5, [[6000.5, 10]], 6000.75, [
+          [6000.75, 10],
+        ]),
+      ],
+      symbol: "ES",
+      tapeSeconds: [
+        { buy: 20, sec: base + 2, sell: 0, vwap: 6000.25 },
+        { buy: 30, sec: base + 7, sell: 0, vwap: 6000.25 },
+      ],
+    });
+    expect(breakAskRes).toHaveLength(1);
+    expect(breakAskRes[0]).toMatchObject({
+      displayedSize: 0,
+      filledVolume: 50,
+      price: 6000.25,
+      side: "ask",
       status: "exhausted",
     });
 
@@ -1781,6 +1894,50 @@ describe("Historical Bookmap iceberg detector & live collector event builder", (
       symbol: "ES",
     });
     expect(mismatchEvents).toEqual([]);
+    const matchInput = {
+      contract: "ESZ6",
+      end: base + 60,
+      minTick: 0.25,
+      signed: [
+        {
+          ask: 6000.25,
+          bid: 6000,
+          conditions: null,
+          method: "quote" as const,
+          price: 6000,
+          side: "sell" as const,
+          size: 40,
+          t: base + 12,
+          venue: null,
+        },
+      ],
+      since: base,
+      snapshots: mismatchSnaps,
+      symbol: "ES" as const,
+    };
+    expect(detectLiveTapeIcebergEvents(matchInput)).toHaveLength(1);
+    // A local symbol over 20 characters falls back to the root symbol on both sides, the same
+    // rule as the collector's snapshotContractName, so tape and snapshots still match.
+    const longEvents = detectLiveTapeIcebergEvents({
+      ...matchInput,
+      contract: "ES-VERY-LONG-LOCAL-SYMBOL",
+      snapshots: mismatchSnaps.map((snap) => ({ ...snap, contract: "ES" })),
+    });
+    expect(longEvents).toHaveLength(1);
+    expect(longEvents[0]?.key).toContain(":ES:bid:");
+
+    // A one-sided snapshot (no best bid) keeps a shown level: touch distance is unknown.
+    const oneSidedRes = detectHeatmapIcebergs({
+      minTick: 0.25,
+      snapshots: [
+        makeSnapshot(base, 6000, [[6000, 10]], 6000.25, [[6000.25, 10]]),
+        makeSnapshot(base + 5, 6000, [[6000, 10]], 6000.25, [[6000.25, 10]]),
+        makeSnapshot(base + 10, null, [[6000, 10]], 6000.25, [[6000.25, 10]]),
+      ],
+      symbol: "ES",
+      tapeSeconds: [{ buy: 0, sec: base + 2, sell: 40, vwap: 6000 }],
+    });
+    expect(oneSidedRes[0]).toMatchObject({ price: 6000, status: "active" });
 
     // F7: conditionalSurvival returns 0 (never NaN) when z^2 overflows
     expect(conditionalSurvival(1000, 100, 0, 1e-200)).toBe(0);

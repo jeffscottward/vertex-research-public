@@ -1137,17 +1137,54 @@ const visibleEdgeTick = (
   return edge;
 };
 
+const touchDistanceTicks = (
+  ep: HistoricalEpisode,
+  bbo: BboTickQuote
+): number | null => {
+  const touchTick = ep.side === "bid" ? bbo.bestBidTick : bbo.bestAskTick;
+  return touchTick === null ? null : Math.abs(touchTick - ep.tickIndex);
+};
+
 const isDriftedWeak = (
   ep: HistoricalEpisode,
   bbo: BboTickQuote,
   profile: FlowIcebergSymbolProfile
 ): boolean => {
-  const touchTick = ep.side === "bid" ? bbo.bestBidTick : bbo.bestAskTick;
+  const distance = touchDistanceTicks(ep, bbo);
   return (
-    touchTick !== null &&
-    Math.abs(touchTick - ep.tickIndex) > FLOW_ICEBERG_PRUNE_DISTANCE_TICKS &&
+    distance !== null &&
+    distance > FLOW_ICEBERG_PRUNE_DISTANCE_TICKS &&
     ep.filledVolume < profile.minFilledContracts
   );
+};
+
+/**
+ * A level that scrolled past the visible 10-level edge without a break stays tracked only
+ * while it is near the touch and was seen within the retain window; after that it is
+ * completed with its last known state, so off-ladder levels never fill the candidate cap.
+ */
+const stepScrolledOffEpisode = (
+  ep: HistoricalEpisode,
+  deltaFill: number,
+  sec: number,
+  bbo: BboTickQuote,
+  profile: FlowIcebergSymbolProfile,
+  completed: HistoricalEpisode[]
+): boolean => {
+  if (deltaFill > 0) {
+    ep.filledVolume += deltaFill;
+    ep.lastSeenSec = sec;
+  }
+  if (isDriftedWeak(ep, bbo, profile)) return false;
+  const distance = touchDistanceTicks(ep, bbo);
+  const stale =
+    sec - ep.lastSeenSec > FLOW_ICEBERG_EXHAUSTED_RETAIN_MS / 1000 ||
+    (distance !== null && distance > FLOW_ICEBERG_PRUNE_DISTANCE_TICKS);
+  if (stale) {
+    completed.push(ep);
+    return false;
+  }
+  return true;
 };
 
 const closeDepletedEpisode = (
@@ -1188,11 +1225,14 @@ const stepOneHistoricalEpisode = (
       edgeTick !== null &&
       (ep.side === "bid" ? ep.tickIndex < edgeTick : ep.tickIndex > edgeTick);
     if (scrolledPastEdge && !isTickBrokenThrough(ep.side, ep.tickIndex, bbo)) {
-      if (deltaFill > 0) {
-        ep.filledVolume += deltaFill;
-        ep.lastSeenSec = sec;
-      }
-      return !isDriftedWeak(ep, bbo, profile);
+      return stepScrolledOffEpisode(
+        ep,
+        deltaFill,
+        sec,
+        bbo,
+        profile,
+        completed
+      );
     }
     closeDepletedEpisode(ep, deltaFill, sec, bbo, completed);
     return false;
@@ -1504,6 +1544,15 @@ export type DetectLiveTapeIcebergEventsInput = Readonly<{
 }>;
 
 /**
+ * Same rule as the collector's `snapshotContractName`: a trimmed local symbol of 1 to 20
+ * characters, else the root symbol. Snapshots and tape must normalize the same way to match.
+ */
+const icebergContractName = (raw: string, symbol: FlowTapeSymbol): string => {
+  const trimmed = raw.trim();
+  return trimmed.length > 0 && trimmed.length <= 20 ? trimmed : symbol;
+};
+
+/**
  * Builds deduplicated flow_events rows (`iceberg_detected` / `iceberg_exhausted`) from live
  * tape reads overlapping streamed L2 snapshots. Strictly bounded to <= 6 events per run,
  * key <= 160 chars, detail <= 200 chars, and non-directive research language.
@@ -1511,10 +1560,10 @@ export type DetectLiveTapeIcebergEventsInput = Readonly<{
 export const detectLiveTapeIcebergEvents = (
   input: DetectLiveTapeIcebergEventsInput
 ): FlowEventRow[] => {
-  const safeContract = input.contract.trim().slice(0, 20) || input.symbol;
+  const safeContract = icebergContractName(input.contract, input.symbol);
   const overlapping = input.snapshots.filter((snap) => {
     const sec = Math.floor(snap.capturedAt.getTime() / 1000);
-    const snapContract = snap.contract.trim().slice(0, 20) || input.symbol;
+    const snapContract = icebergContractName(snap.contract, input.symbol);
     return (
       sec >= input.since && sec < input.end && snapContract === safeContract
     );
@@ -1541,7 +1590,7 @@ export const buildIcebergFlowEvents = (
   contract: string,
   levels: readonly FlowLiquidityHeatmapIceberg[]
 ): FlowEventRow[] => {
-  const safeContract = contract.trim().slice(0, 20) || symbol;
+  const safeContract = icebergContractName(contract, symbol);
   return levels.slice(0, FLOW_ICEBERG_MAX_EVENTS_PER_RUN).map((level) => {
     const kind =
       level.status === "exhausted" ? "iceberg_exhausted" : "iceberg_detected";
