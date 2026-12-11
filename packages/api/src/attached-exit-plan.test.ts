@@ -97,6 +97,36 @@ describe("validateAttachedExitPlan", () => {
     expect(result.reasons.some((r) => r.includes("spread width"))).toBe(true);
   });
 
+  it("rejects negative stop loss on debit order and negative profit target on credit vertical", () => {
+    const debitNeg = validateAttachedExitPlan({
+      entryPrice: 5.0,
+      plan: {
+        entryThesis: "Debit",
+        profitTargetPrice: 6.0,
+        stopLossPrice: -1,
+      },
+      quantity: 1,
+    });
+    expect(debitNeg.valid).toBe(false);
+    expect(debitNeg.reasons.some((r) => r.includes("cannot be negative"))).toBe(
+      true
+    );
+
+    const creditNeg = validateAttachedExitPlan({
+      entryPrice: -1.5,
+      plan: {
+        entryThesis: "Credit",
+        profitTargetPrice: -0.5,
+        stopLossPrice: 3.0,
+      },
+      quantity: 1,
+      spreadWidth: 5,
+    });
+    expect(creditNeg.valid).toBe(false);
+    expect(
+      creditNeg.reasons.some((r) => r.includes("cannot be negative"))
+    ).toBe(true);
+  });
   it("rejects invalid base inputs (empty thesis, zero entry, non-positive quantity)", () => {
     const result = validateAttachedExitPlan({
       entryPrice: 0,
