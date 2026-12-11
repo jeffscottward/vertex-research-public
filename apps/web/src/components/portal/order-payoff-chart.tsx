@@ -155,7 +155,7 @@ export const OrderPayoffChart = ({
           x={PAD_LEFT - 8}
           y={zeroY + 4}
         >
-          $0
+          {formatUsd(0)}
         </text>
         <text
           className="fill-muted-foreground text-[10px]"

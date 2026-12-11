@@ -68,6 +68,17 @@ describe("order-payoff-model", () => {
     expect(summary.stopLossPrice).toBeNull();
     expect(summary.profitRange).toBeNull();
     expect(summary.riskRewardRatio).toBeNull();
+
+    const creditNoPlan = buildOrderPayoffSummary({
+      attachedExitPlan: null,
+      contractLabel: "SPY 20270115 500/495P",
+      entryPrice: -2.0,
+      quantity: 1,
+      status: "proposed",
+      symbol: "SPY",
+    });
+    expect(creditNoPlan.isCredit).toBe(true);
+    expect(creditNoPlan.profitRange).toBeNull();
   });
 });
 

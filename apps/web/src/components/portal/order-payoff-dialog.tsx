@@ -52,11 +52,7 @@ export const OrderPayoffDialog = ({
                 <p className="font-semibold text-sm text-success-foreground">
                   {summary.profitTargetPrice === null
                     ? "Missing profit target"
-                    : `$${summary.profitTargetPrice.toFixed(2)}${
-                        summary.maxProfitUsd === null
-                          ? ""
-                          : ` (+$${summary.maxProfitUsd.toLocaleString("en-US")})`
-                      }`}
+                    : `$${summary.profitTargetPrice.toFixed(2)} (+$${Number(summary.maxProfitUsd).toLocaleString("en-US")})`}
                 </p>
               </div>
               <div className="rounded-md border border-border p-2.5">
@@ -64,11 +60,7 @@ export const OrderPayoffDialog = ({
                 <p className="font-semibold text-destructive text-sm">
                   {summary.stopLossPrice === null
                     ? "Missing stop exit"
-                    : `$${summary.stopLossPrice.toFixed(2)}${
-                        summary.maxLossUsd === null
-                          ? ""
-                          : ` (-$${summary.maxLossUsd.toLocaleString("en-US")})`
-                      }`}
+                    : `$${summary.stopLossPrice.toFixed(2)} (-$${Number(summary.maxLossUsd).toLocaleString("en-US")})`}
                 </p>
               </div>
               <div className="rounded-md border border-border p-2.5">
