@@ -116,7 +116,10 @@ export const orderRows = (
         const label = orderLabel(order);
         const attachedExitPlan = order.attachedExitPlan ?? null;
         const payoffInput: OrderPayoffInput | null =
-          order.limitPrice !== null && order.limitPrice !== 0
+          order.secType !== "STK" &&
+          !(order.secType === "OPT" && order.side === "SELL") &&
+          order.limitPrice !== null &&
+          order.limitPrice !== 0
             ? {
                 attachedExitPlan,
                 contractLabel: label,

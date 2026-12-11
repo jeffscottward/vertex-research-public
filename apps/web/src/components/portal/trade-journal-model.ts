@@ -325,16 +325,22 @@ export const mergeJournalPlansWithFills = (
   executions: readonly PortfolioMonitorExecution[]
 ): JournalMergedPlanRow[] =>
   plans.map((plan) => {
-    const matched = executions.filter((exec) => {
-      if (
-        plan.permId !== null &&
-        plan.permId !== undefined &&
-        exec.permId !== null
-      ) {
-        return exec.permId === plan.permId;
-      }
-      return exec.symbol.toUpperCase() === plan.symbol.toUpperCase();
-    });
+    const matched =
+      plan.status === "prepared"
+        ? []
+        : executions.filter((exec) => {
+            if (plan.permId !== null && plan.permId !== undefined) {
+              return exec.permId !== null && exec.permId === plan.permId;
+            }
+            if (
+              plan.orderRef !== null &&
+              plan.orderRef !== undefined &&
+              plan.orderRef.trim().length > 0
+            ) {
+              return exec.orderRef === plan.orderRef;
+            }
+            return false;
+          });
     const closingFills = matched.filter(
       (exec) => exec.realized !== null && exec.realized !== 0
     );
