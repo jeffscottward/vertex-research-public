@@ -118738,6 +118738,8 @@
                   "absorption",
                   "stacked_imbalance",
                   "exhaustion",
+                  "iceberg_detected",
+                  "iceberg_exhausted",
                   "option_sweep",
                   "option_block",
                   "option_golden_sweep",
@@ -118745,7 +118747,7 @@
                 ],
                 "type": "string"
               },
-              "maxItems": 9,
+              "maxItems": 11,
               "minItems": 1,
               "type": "array"
             },
@@ -118799,6 +118801,8 @@
                               "absorption",
                               "stacked_imbalance",
                               "exhaustion",
+                              "iceberg_detected",
+                              "iceberg_exhausted",
                               "option_sweep",
                               "option_block",
                               "option_golden_sweep",
@@ -120187,6 +120191,132 @@
                       ],
                       "type": "object"
                     },
+                    "icebergs": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "detectionMethod": {
+                            "enum": [
+                              "l2_tape_inferred"
+                            ],
+                            "type": "string"
+                          },
+                          "displayedSize": {
+                            "minimum": 0,
+                            "type": "number"
+                          },
+                          "estimatedRemaining": {
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "exhaustionProb": {
+                            "maximum": 1,
+                            "minimum": 0,
+                            "type": "number"
+                          },
+                          "filledVolume": {
+                            "exclusiveMinimum": 0,
+                            "type": "number"
+                          },
+                          "firstSeenAt": {
+                            "maxLength": 40,
+                            "type": "string"
+                          },
+                          "lambdaRate": {
+                            "minimum": 0,
+                            "type": "number"
+                          },
+                          "lastSeenAt": {
+                            "maxLength": 40,
+                            "type": "string"
+                          },
+                          "medianDisplayedSize": {
+                            "exclusiveMinimum": 0,
+                            "type": "number"
+                          },
+                          "ofi": {
+                            "type": "number"
+                          },
+                          "price": {
+                            "exclusiveMinimum": 0,
+                            "type": "number"
+                          },
+                          "refillCount": {
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "refillRate": {
+                            "minimum": 0,
+                            "type": "number"
+                          },
+                          "side": {
+                            "enum": [
+                              "bid",
+                              "ask"
+                            ],
+                            "type": "string"
+                          },
+                          "status": {
+                            "enum": [
+                              "active",
+                              "exhausted"
+                            ],
+                            "type": "string"
+                          },
+                          "survivalModel": {
+                            "enum": [
+                              "lognormal_prior"
+                            ],
+                            "type": "string"
+                          },
+                          "tickIndex": {
+                            "exclusiveMinimum": 0,
+                            "maximum": 9007199254740991,
+                            "minimum": -9007199254740991,
+                            "type": "integer"
+                          },
+                          "tradedToDisplayedRatio": {
+                            "exclusiveMinimum": 0,
+                            "type": "number"
+                          },
+                          "zone": {
+                            "enum": [
+                              "intact",
+                              "watch",
+                              "break_risk",
+                              "exhausted"
+                            ],
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "detectionMethod",
+                          "displayedSize",
+                          "estimatedRemaining",
+                          "exhaustionProb",
+                          "filledVolume",
+                          "firstSeenAt",
+                          "lambdaRate",
+                          "lastSeenAt",
+                          "medianDisplayedSize",
+                          "ofi",
+                          "price",
+                          "refillCount",
+                          "refillRate",
+                          "side",
+                          "status",
+                          "survivalModel",
+                          "tickIndex",
+                          "tradedToDisplayedRatio",
+                          "zone"
+                        ],
+                        "type": "object"
+                      },
+                      "maxItems": 20,
+                      "type": "array"
+                    },
                     "minTick": {
                       "exclusiveMinimum": 0,
                       "type": "number"
@@ -120228,6 +120358,25 @@
                     "rules": {
                       "additionalProperties": false,
                       "properties": {
+                        "icebergHorizonContracts": {
+                          "exclusiveMinimum": 0,
+                          "maximum": 9007199254740991,
+                          "minimum": -9007199254740991,
+                          "type": "integer"
+                        },
+                        "icebergMinFilled": {
+                          "exclusiveMinimum": 0,
+                          "maximum": 9007199254740991,
+                          "minimum": -9007199254740991,
+                          "type": "integer"
+                        },
+                        "icebergMinRatio": {
+                          "exclusiveMinimum": 0,
+                          "type": "number"
+                        },
+                        "icebergRulesVersion": {
+                          "const": "flow-iceberg-rules.v1"
+                        },
                         "intensityQuantile": {
                           "exclusiveMinimum": 0,
                           "maximum": 1,
@@ -120266,6 +120415,10 @@
                         }
                       },
                       "required": [
+                        "icebergHorizonContracts",
+                        "icebergMinFilled",
+                        "icebergMinRatio",
+                        "icebergRulesVersion",
                         "intensityQuantile",
                         "largeTradeLimit",
                         "maxBubbles",
@@ -120468,6 +120621,7 @@
                     "contract",
                     "currentDom",
                     "depth",
+                    "icebergs",
                     "minTick",
                     "priceLevels",
                     "priceMax",
@@ -126149,6 +126303,8 @@
                               "absorption",
                               "stacked_imbalance",
                               "exhaustion",
+                              "iceberg_detected",
+                              "iceberg_exhausted",
                               "option_sweep",
                               "option_block",
                               "option_golden_sweep",

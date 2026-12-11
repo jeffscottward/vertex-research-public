@@ -1,6 +1,10 @@
 // What: shared constants, state types, attempt helpers, and storage error tagging for flow.collect.
 // Used by: packages/api/src/server/flow-collect.ts and flow-collect/*.ts.
-import type { FlowPruneTable, FlowRepository } from "@darkfactory/db/server";
+import type {
+  FlowBookSnapshotRecord,
+  FlowPruneTable,
+  FlowRepository,
+} from "@darkfactory/db/server";
 
 import type {
   FlowCollectOutput,
@@ -9,6 +13,7 @@ import type {
   FlowSampleStatus,
   FlowSource,
   FlowSymbol,
+  FlowTapeSymbol,
 } from "../../contracts/flow.ts";
 import type {
   MarketDepthOutput,
@@ -202,6 +207,11 @@ export interface RunState {
   readonly prices: Map<FlowSymbol, number>;
   /** Operator backfill: no session or due checks, longer options look-back. */
   readonly seed: boolean;
+  /** Streamed L2 book snapshots collected by depth in this run (ES/NQ), for live iceberg event correlation. */
+  readonly streamedSnapshots: Map<
+    FlowTapeSymbol,
+    readonly FlowBookSnapshotRecord[]
+  >;
 }
 
 export const sampleKey = (symbol: FlowOptionPrintSymbol, source: FlowSource) =>

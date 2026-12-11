@@ -7,6 +7,7 @@ import {
   type MinuteFeatures,
 } from "../../flow/flow-features.ts";
 import { compareTapeWithHistory } from "../../flow/flow-tape-audit.ts";
+import { detectLiveTapeIcebergEvents } from "../../flow/flow-iceberg-rules.ts";
 import {
   countTapeSecondBubbles,
   type TapeSecondBubblesInput,
@@ -37,6 +38,7 @@ import {
   sampleKey,
   snapshotContractName,
   store,
+  storeEvents,
 } from "./shared.ts";
 import { historyPacing } from "./ticks.ts";
 
@@ -360,6 +362,33 @@ const storeLiveTape = async (
         state.prices.set(instrument.symbol, newest.close);
     }
   );
+  // Live iceberg event correlation: strictly inside storeLiveTape (never catchUpTape), matching
+  // this run's streamed depth snapshots overlapping [since, end) against raw signed prints.
+  let icebergEventsStored = 0;
+  let icebergNote = "";
+  const runSnapshots = state.streamedSnapshots.get(
+    instrument.symbol as TapeSymbol
+  );
+  if (runSnapshots !== undefined && runSnapshots.length >= 2) {
+    try {
+      const icebergEvents = detectLiveTapeIcebergEvents({
+        contract,
+        end,
+        minTick: read.first.minTick ?? instrument.minTick,
+        signed: stored.signed,
+        since,
+        snapshots: runSnapshots,
+        symbol: instrument.symbol as TapeSymbol,
+      });
+      if (icebergEvents.length > 0) {
+        icebergEventsStored = await storeEvents(state, icebergEvents);
+      }
+    } catch (error) {
+      icebergNote = tapeFailureNote("; iceberg events not stored", error);
+    }
+  }
+  const totalEvents = stored.stored.events + icebergEventsStored;
+  const combinedNote = `${stored.secondsNote}${icebergNote}`;
   // A feed that gave nothing in the newest complete minute is reported now, not one run later,
   // whatever state it reports: a feed can say live and deliver no print. The rows above are of
   // the minute that was read again: they are stored, because the second read heals a print that
@@ -367,15 +396,15 @@ const storeLiveTape = async (
   if (covered(newestMinute) === 0 && !prints.some(([t]) => t >= newestMinute))
     return nothingIn(
       "the newest complete minute",
-      stored.stored.events,
+      totalEvents,
       stored.items,
-      stored.secondsNote
+      combinedNote
     );
   const counts = countSigning(stored.signed);
   return {
-    events: stored.stored.events,
+    events: totalEvents,
     items: stored.items,
-    note: stored.secondsNote,
+    note: combinedNote,
     status: "ok",
     text: `streamed tape ${contract}: ${stored.signed.length} prints in ${stored.features.minutes.length} complete minutes, ${coveredSeconds} of ${end - since} s covered; ${stored.deep} deep trades, ${stored.stored.trades} new; ${counts.tick} prints signed by the tick rule, ${counts.none} without a side`,
   };

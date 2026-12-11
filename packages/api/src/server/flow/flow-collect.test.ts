@@ -20,6 +20,7 @@ import type { OptionsAnalyticsOutput } from "../../contracts/options-analytics.t
 import {
   FLOW_GROUPS,
   FLOW_INSTRUMENTS,
+  type FlowEventRow,
   type FlowInstrument,
 } from "../../flow/flow-features.ts";
 import { netDriftRequest as netDriftRequestFor } from "../../flow/flow-net-drift.ts";
@@ -4689,5 +4690,146 @@ describe("runFlowCollect tape check against IBKR history (flow_tape_audits)", ()
     });
     await collect(deps, { symbols: ["ES"] });
     expect(deps.tapeHistory).not.toHaveBeenCalled();
+  });
+});
+
+describe("runFlowCollect live iceberg event correlation", () => {
+  const esDepthHistory = (
+    snapshots: Array<{
+      asks: [number, number][];
+      bestAsk: number | null;
+      bestBid: number | null;
+      bids: [number, number][];
+      t: number;
+    }>
+  ) =>
+    vi.fn(async () => ({
+      contract: {
+        conId: 42,
+        currency: "USD",
+        exchange: "CME",
+        lastTradeDateOrContractMonth: "20261218",
+        localSymbol: "ESZ6",
+        longName: "E-mini S&P 500",
+        matches: 1,
+        multiplier: "50",
+        secType: "CONTFUT",
+        timeZoneId: "America/Chicago",
+      },
+      fetchedAt: OPEN.toISOString(),
+      minTick: 0.25,
+      receivedAt: OPEN.toISOString(),
+      rows: 10,
+      sampleSeconds: 5,
+      since: NOW_S - 120,
+      snapshots,
+      source: "ibkr-gateway" as const,
+      stream: { error: null, state: "live" as const },
+      symbol: "ES" as const,
+    }));
+
+  it("emits iceberg_detected events in storeLiveTape, skips empty matches, and isolates event-write failures", async () => {
+    const reloadingSnapshots = [
+      {
+        asks: [[6000.25, 20]] as [number, number][],
+        bestAsk: 6000.25,
+        bestBid: 6000,
+        bids: [[6000, 10]] as [number, number][],
+        t: NOW_S - 95,
+      },
+      {
+        asks: [[6000.25, 20]] as [number, number][],
+        bestAsk: 6000.25,
+        bestBid: 6000,
+        bids: [[6000, 10]] as [number, number][],
+        t: NOW_S - 85,
+      },
+      {
+        asks: [[6000.25, 20]] as [number, number][],
+        bestAsk: 6000.25,
+        bestBid: 6000,
+        bids: [[6000, 10]] as [number, number][],
+        t: NOW_S - 75,
+      },
+    ];
+    const reloadingTrades: [
+      number,
+      number,
+      number,
+      number | null,
+      number | null,
+    ][] = [];
+    for (let i = 0; i < 6; i += 1) {
+      reloadingTrades.push([NOW_S - 92 + i * 3, 6000, 10, 6000, 6000.25]);
+    }
+    const reloadingTape = vi.fn(async () =>
+      tapeOutput({
+        covered: [[NOW_S - 120, NOW_S]],
+        since: NOW_S - 120,
+        trades: reloadingTrades,
+      })
+    );
+
+    // 1. Live iceberg detected and stored via storeEvents
+    const deps = depsWith({
+      depthHistory: esDepthHistory(reloadingSnapshots),
+      tape: reloadingTape,
+    });
+    const { run } = await collect(deps, { symbols: ["ES"] });
+    expect(run("ES", "ticks").status).toBe("ok");
+    const storedEvents = deps.repository.insertEvents.mock.calls.flatMap(
+      (call) => call[0] as readonly FlowEventRow[]
+    );
+    const icebergEvent = storedEvents.find(
+      (ev) => ev.kind === "iceberg_detected"
+    );
+    expect(icebergEvent).toBeDefined();
+    expect(icebergEvent).toMatchObject({
+      direction: "bullish",
+      price: 6000,
+      source: "ibkr",
+      symbol: "ES",
+    });
+    expect(icebergEvent?.key).toMatch(
+      /^iceberg:iceberg_detected:ESZ6:bid:24000:/
+    );
+
+    // 2. Non-matching quiet tape with >=2 streamed snapshots emits zero iceberg events
+    const quietDeps = depsWith({
+      depthHistory: esDepthHistory(reloadingSnapshots),
+      tape: vi.fn(async () =>
+        tapeOutput({
+          covered: [[NOW_S - 120, NOW_S]],
+          minTick: null,
+          since: NOW_S - 120,
+          trades: [[NOW_S - 80, 6000, 2, 6000, 6000.25]],
+        })
+      ),
+    });
+    await collect(quietDeps, { symbols: ["ES"] });
+    const quietEvents = quietDeps.repository.insertEvents.mock.calls.flatMap(
+      (call) => call[0] as readonly FlowEventRow[]
+    );
+    expect(quietEvents.some((ev) => ev.kind.startsWith("iceberg_"))).toBe(
+      false
+    );
+
+    // 3. Failure in iceberg storeEvents appends note without failing the live tape sample
+    const failingDeps = depsWith({
+      depthHistory: esDepthHistory(reloadingSnapshots),
+      tape: reloadingTape,
+    });
+    failingDeps.repository.insertEvents.mockImplementation(async (rows) => {
+      const list = rows as readonly FlowEventRow[];
+      if (list.some((ev) => ev.kind.startsWith("iceberg_"))) {
+        throw new Error("db timeout");
+      }
+      return list.length;
+    });
+    const { run: failRun } = await collect(failingDeps, { symbols: ["ES"] });
+    expect(failRun("ES", "ticks").status).toBe("ok");
+    expect(failRun("ES", "ticks").message).toContain(
+      "; iceberg events not stored (Error)"
+    );
   });
 });

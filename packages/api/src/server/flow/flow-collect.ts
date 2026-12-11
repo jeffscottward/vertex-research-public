@@ -291,6 +291,7 @@ export const runFlowCollect = async (
     pacing: undefined,
     prices: new Map(),
     seed: input.seed,
+    streamedSnapshots: new Map(),
   };
   const runs: Run[] = [];
   for (const source of SOURCE_ORDER) {
