@@ -568,7 +568,7 @@ describe("FlowLiquidityHeatmapPanel", () => {
     ).not.toBeNull();
     const noTrades = await mount(
       <FlowLiquidityHeatmapPanel
-        document={{ ...flat, trades: [] }}
+        document={{ ...flat, icebergs: [], trades: [] }}
         failure={null}
         refreshMs={60_000}
         symbol="ES"
@@ -708,5 +708,66 @@ describe("FlowLiquidityHeatmapPanel", () => {
         .querySelector("[data-flow-heatmap-bbo='bid']")
         ?.getAttribute("stroke")
     ).toBe("var(--vx-viz-cyan)");
+  });
+
+  it("toggles inferred iceberg bands and renders active/exhausted iceberg rows", async () => {
+    const exhaustedAsk = {
+      detectionMethod: "l2_tape_inferred" as const,
+      displayedSize: 0,
+      estimatedRemaining: 0,
+      exhaustionProb: 1,
+      filledVolume: 110,
+      firstSeenAt: es.axisStart,
+      lambdaRate: 0,
+      lastSeenAt: es.axisEnd,
+      medianDisplayedSize: 10,
+      ofi: 0,
+      price: es.priceMax!,
+      refillCount: 5,
+      refillRate: 0,
+      side: "ask" as const,
+      status: "exhausted" as const,
+      survivalModel: "lognormal_prior" as const,
+      tickIndex: Math.round(es.priceMax! / 0.25),
+      tradedToDisplayedRatio: 11,
+      zone: "exhausted" as const,
+    };
+    const docWithIcebergs: FlowLiquidityHeatmap = {
+      ...es,
+      icebergs: [...es.icebergs, exhaustedAsk],
+    };
+    const container = await mount(
+      <FlowLiquidityHeatmapPanel
+        document={docWithIcebergs}
+        failure={null}
+        refreshMs={60_000}
+        symbol="ES"
+      />
+    );
+    expect(
+      container.querySelectorAll("[data-flow-heatmap-iceberg]").length
+    ).toBeGreaterThanOrEqual(2);
+    expect(container.textContent).toContain("RAN OUT");
+    expect(
+      container.querySelectorAll("[data-flow-heatmap-iceberg-row]").length
+    ).toBeGreaterThanOrEqual(2);
+
+    const toggle = container.querySelector<HTMLButtonElement>(
+      "[data-flow-heatmap-icebergs-toggle]"
+    );
+    expect(toggle?.getAttribute("aria-pressed")).toBe("true");
+    await act(async () => {
+      toggle?.click();
+    });
+    expect(toggle?.getAttribute("aria-pressed")).toBe("false");
+    expect(
+      container.querySelectorAll("[data-flow-heatmap-iceberg]")
+    ).toHaveLength(0);
+    await act(async () => {
+      toggle?.click();
+    });
+    expect(
+      container.querySelectorAll("[data-flow-heatmap-iceberg]").length
+    ).toBeGreaterThanOrEqual(2);
   });
 });

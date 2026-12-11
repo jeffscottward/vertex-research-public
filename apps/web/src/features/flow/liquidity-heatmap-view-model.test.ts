@@ -15,7 +15,9 @@ import {
   heatmapRuleLine,
   heatmapSymbolOf,
   heatTierStopsFor,
+  icebergRows,
   inspectColumnSummary,
+  LIQUIDITY_HEATMAP_ICEBERG_HEADERS,
   liquidityHeatmapTitle,
   relativeBubbleRadius,
   tradeDotRadius,
@@ -139,12 +141,17 @@ const makeDoc = (
     source: "depth",
     state: "fresh",
   },
+  icebergs: [],
   minTick: 0.25,
   priceLevels: [6000, 6001, 6002],
   priceMax: 6002,
   priceMin: 6000,
   priceStep: 1,
   rules: {
+    icebergHorizonContracts: 100,
+    icebergMinFilled: 30,
+    icebergMinRatio: 3,
+    icebergRulesVersion: "flow-iceberg-rules.v1",
     intensityQuantile: 0.95,
     largeTradeLimit: 25,
     maxBubbles: 600,
@@ -584,5 +591,71 @@ describe("liquidity-heatmap-view-model", () => {
     expect(heatmapRuleLine(doc)).toContain("IBKR CME L2 (10 levels/side");
     expect(heatmapRuleLine(doc)).toContain("relative to recent p95");
     expect(heatmapRuleLine(doc)).not.toContain("newest");
+  });
+
+  it("builds clamped iceberg overlay bands, filters out-of-range prices, and formats iceberg table rows", () => {
+    const activeBid = {
+      detectionMethod: "l2_tape_inferred" as const,
+      displayedSize: 10,
+      estimatedRemaining: 140,
+      exhaustionProb: 0.22,
+      filledVolume: 120,
+      firstSeenAt: "2026-11-23T14:56:00.000Z",
+      lambdaRate: 4,
+      lastSeenAt: "2026-11-23T14:58:00.000Z",
+      medianDisplayedSize: 10,
+      ofi: -12,
+      price: 6001,
+      refillCount: 6,
+      refillRate: 0.5,
+      side: "bid" as const,
+      status: "active" as const,
+      survivalModel: "lognormal_prior" as const,
+      tickIndex: 24_004,
+      tradedToDisplayedRatio: 12,
+      zone: "intact" as const,
+    };
+    const exhaustedAsk = {
+      ...activeBid,
+      displayedSize: 0,
+      estimatedRemaining: 0,
+      exhaustionProb: 1,
+      price: 6002,
+      side: "ask" as const,
+      status: "exhausted" as const,
+      tickIndex: 24_008,
+      zone: "exhausted" as const,
+    };
+    const belowMin = { ...activeBid, price: 5990, tickIndex: 23_960 };
+    const aboveMax = { ...activeBid, price: 6020, tickIndex: 24_080 };
+
+    const doc = makeDoc({
+      icebergs: [activeBid, exhaustedAsk, belowMin, aboveMax],
+    });
+    const plot = buildLiquidityHeatmapPlot(doc);
+    expect(plot.icebergBands).toHaveLength(2);
+    expect(plot.icebergBands[0]?.ranOutLabelX).toBeNull();
+    expect(plot.icebergBands[1]?.ranOutLabelX).not.toBeNull();
+
+    // Empty priceLevels yields null yOfPrice -> skips safely
+    const noLevelsPlot = buildLiquidityHeatmapPlot(
+      makeDoc({ icebergs: [activeBid], priceLevels: [] })
+    );
+    expect(noLevelsPlot.icebergBands).toEqual([]);
+
+    // Formatted iceberg rows and headers
+    expect(LIQUIDITY_HEATMAP_ICEBERG_HEADERS).toHaveLength(5);
+    const rows = icebergRows(doc);
+    expect(rows).toHaveLength(4);
+    expect(rows[0]).toMatchObject({
+      price: "6,001.00",
+      side: "Bid",
+      zone: "intact",
+    });
+    expect(rows[1]).toMatchObject({
+      side: "Ask",
+      zoneStatus: "RAN OUT",
+      zone: "exhausted",
+    });
   });
 });

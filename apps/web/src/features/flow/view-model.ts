@@ -532,6 +532,8 @@ export const basisNote = (
 const EVENT_KIND_LABELS: Readonly<Record<FlowEvent["kind"], string>> = {
   absorption: "Absorption",
   exhaustion: "Exhaustion",
+  iceberg_detected: "Iceberg detected",
+  iceberg_exhausted: "Iceberg exhausted",
   large_print: "Large print",
   off_exchange_print: "Off-exchange print",
   option_block: "Option block",

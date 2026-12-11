@@ -1,14 +1,20 @@
-import { buildFlowLiveDom, type FlowLiveDom } from "@darkfactory/api";
+import {
+  buildFlowLiveDom,
+  type FlowLiveDom,
+  type LiveDomIcebergLevel,
+} from "@darkfactory/api";
 import { nextDomBackoffMs } from "@darkfactory/state/live-dom-stream";
 import { describe, expect, it } from "vitest";
 import {
   buildLiveDomDisplayRows,
+  buildLiveDomIcebergSummary,
   buildLiveDomKpis,
   buildLiveDomStatusBanner,
   captureBookSizes,
   domPriceDecimals,
   domSymbolOf,
   formatDomPrice,
+  formatIcebergRowBadge,
   formatSignedContracts,
   frameCenterTick,
   inspectLiveDomRow,
@@ -510,5 +516,83 @@ describe("live-dom-view-model", () => {
         symbol: "NQ",
       }).badge
     ).toBe("No depth yet");
+  });
+
+  it("formats iceberg row badges, summary strips, ARIA labels, and inspection readouts", () => {
+    const makeLevel = (
+      over: Partial<LiveDomIcebergLevel> = {}
+    ): LiveDomIcebergLevel => ({
+      detectionMethod: "l2_tape_inferred",
+      displayedSize: 10,
+      estimatedRemaining: 120,
+      exhaustionProb: 0.18,
+      filledVolume: 90,
+      firstSeenAt: "2026-11-24T14:29:00.000Z",
+      flowSampled: true,
+      lambdaRate: 4.5,
+      lastSeenAt: "2026-11-24T14:30:00.000Z",
+      medianDisplayedSize: 10,
+      ofi: -25,
+      price: 6012.25,
+      refillCount: 6,
+      refillRate: 0.6,
+      side: "bid",
+      status: "active",
+      survivalModel: "lognormal_prior",
+      tickIndex: 24_049,
+      tradedToDisplayedRatio: 9,
+      zone: "intact",
+      ...over,
+    });
+    const bidIntact = makeLevel();
+    const askExhausted = makeLevel({
+      displayedSize: 0,
+      estimatedRemaining: 0,
+      exhaustionProb: 1,
+      flowSampled: false,
+      price: 6012.5,
+      side: "ask",
+      status: "exhausted",
+      tickIndex: 24_050,
+      zone: "exhausted",
+    });
+    expect(formatIcebergRowBadge(bidIntact).shortLabel).toBe("ICE 18% INTACT");
+    expect(formatIcebergRowBadge(askExhausted).shortLabel).toBe("ICE RAN OUT");
+
+    expect(buildLiveDomIcebergSummary(null, 0.25)).toEqual([]);
+    const summary = buildLiveDomIcebergSummary(
+      {
+        byTick: new Map([
+          [24_049, bidIntact],
+          [24_050, askExhausted],
+        ]),
+        flowSampled: true,
+        levels: [bidIntact, askExhausted],
+        ofi10s: -25,
+      },
+      0.25
+    );
+    expect(summary).toHaveLength(2);
+    expect(summary[0]?.sideLabel).toBe("Bid");
+    expect(summary[0]?.telemetry).toContain("λ 4.5/s");
+    expect(summary[1]?.sideLabel).toBe("Ask");
+    expect(summary[1]?.telemetry).toBe("baseline prior");
+
+    const frame = makeFrame();
+    const rows = buildLiveDomDisplayRows(
+      frame,
+      null,
+      null,
+      undefined,
+      new Map([
+        [24_049, bidIntact],
+        [24_050, askExhausted],
+      ])
+    );
+    const bidRow = rows.find((r) => r.row.tickIndex === 24_049)!;
+    const askRow = rows.find((r) => r.row.tickIndex === 24_050)!;
+    expect(bidRow.ariaLabel).toContain("Iceberg (L2+tape inferred");
+    expect(inspectLiveDomRow(bidRow)).toContain("Bid filled 90");
+    expect(inspectLiveDomRow(askRow)).toContain("Ask filled 90");
   });
 });

@@ -11,12 +11,15 @@
 import {
   FLOW_GROUPS,
   FLOW_INSTRUMENTS,
+  type FlowIcebergSide,
+  type FlowIcebergStatus,
+  type FlowIcebergZone,
   type FlowLiquidityHeatmap,
   type FlowLiquidityHeatmapBubbleSide,
   type FlowLiquidityHeatmapCaptureMode,
   type FlowTapeSymbol,
+  formatIcebergExhaustionPct,
 } from "@darkfactory/api";
-
 import {
   formatDuration,
   formatEtSeconds,
@@ -226,6 +229,14 @@ export const LIQUIDITY_HEATMAP_TRADE_HEADERS = Object.freeze([
   "Price",
   "Size",
   "Signing",
+] as const);
+
+export const LIQUIDITY_HEATMAP_ICEBERG_HEADERS = Object.freeze([
+  "Price",
+  "Side",
+  "Filled / Shown",
+  "Est. Hidden",
+  "Zone / Status",
 ] as const);
 
 const whole = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
@@ -438,6 +449,18 @@ export type HeatmapDomBar = Readonly<{
   y: number;
 }>;
 
+export type HeatmapIcebergBand = Readonly<{
+  key: string;
+  label: string;
+  price: number;
+  ranOutLabelX: number | null;
+  side: FlowIcebergSide;
+  status: FlowIcebergStatus;
+  x1: number;
+  x2: number;
+  y: number;
+  zone: FlowIcebergZone;
+}>;
 export type HeatmapPriceTick = Readonly<{
   label: string;
   price: number;
@@ -466,6 +489,7 @@ export type LiquidityHeatmapPlot = Readonly<{
   domX: number;
   gapRects: readonly HeatmapGapRect[];
   height: number;
+  icebergBands: readonly HeatmapIcebergBand[];
   midDots: readonly HeatmapPoint[];
   midSegments: readonly string[];
   priceTicks: readonly HeatmapPriceTick[];
@@ -859,6 +883,69 @@ const buildDomBars = (
   return bars;
 };
 
+const ICEBERG_ZONE_WORDS: Readonly<Record<FlowIcebergZone, string>> =
+  Object.freeze({
+    break_risk: "BREAK RISK",
+    exhausted: "RAN OUT",
+    intact: "INTACT",
+    watch: "WATCH",
+  });
+
+const buildIcebergBands = (
+  document: FlowLiquidityHeatmap,
+  coords: PlotCoords
+): HeatmapIcebergBand[] => {
+  if (
+    document.icebergs.length === 0 ||
+    document.priceMin === null ||
+    document.priceMax === null ||
+    document.priceMax <= document.priceMin
+  ) {
+    return [];
+  }
+  const axisStartMs = Date.parse(document.axisStart);
+  const axisSpanMs = Math.max(1, Date.parse(document.axisEnd) - axisStartMs);
+  const plotRight = coords.chartX + coords.chartWidth;
+  const out: HeatmapIcebergBand[] = [];
+  for (const level of document.icebergs) {
+    if (level.price < document.priceMin || level.price > document.priceMax) {
+      continue;
+    }
+    const y = coords.yOfPrice(level.price);
+    if (y === null) continue;
+    const r1 = Math.max(
+      0,
+      Math.min(1, (Date.parse(level.firstSeenAt) - axisStartMs) / axisSpanMs)
+    );
+    const r2 = Math.max(
+      r1,
+      Math.min(1, (Date.parse(level.lastSeenAt) - axisStartMs) / axisSpanMs)
+    );
+    const rawX1 = roundCoord(coords.chartX + r1 * coords.chartWidth);
+    const rawX2 = roundCoord(coords.chartX + r2 * coords.chartWidth);
+    const x1 = Math.min(rawX1, plotRight - 8);
+    const x2 = Math.min(plotRight, Math.max(x1 + 8, rawX2));
+    const pct = formatIcebergExhaustionPct(level.exhaustionProb, level.zone);
+    const sideWord = level.side === "bid" ? "Bid" : "Ask";
+    out.push({
+      key: `${level.side}:${level.tickIndex}:${level.firstSeenAt}`,
+      label: `${sideWord} iceberg @ ${formatPrice(level.price)}: ${whole.format(level.filledVolume)} filled vs ${whole.format(level.medianDisplayedSize)} shown (${level.tradedToDisplayedRatio.toFixed(1)}x), est. ${whole.format(level.estimatedRemaining)} hidden, ${pct}% (${ICEBERG_ZONE_WORDS[level.zone]})`,
+      price: level.price,
+      ranOutLabelX:
+        level.status === "exhausted"
+          ? roundCoord(Math.min(plotRight - 48, x2 + 4))
+          : null,
+      side: level.side,
+      status: level.status,
+      x1,
+      x2,
+      y,
+      zone: level.zone,
+    });
+  }
+  return out;
+};
+
 /** Builds all deterministic SVG plot geometry for a FlowLiquidityHeatmap document. */
 export const buildLiquidityHeatmapPlot = (
   document: FlowLiquidityHeatmap,
@@ -907,6 +994,7 @@ export const buildLiquidityHeatmapPlot = (
     domWidth: coords.domWidth,
     domX: coords.domX,
     gapRects: columnsLayer.gapRects,
+    icebergBands: buildIcebergBands(document, coords),
     height: HEATMAP_PLOT_HEIGHT,
     midDots: columnsLayer.midBuilt.dots,
     midSegments: columnsLayer.midBuilt.segments,
@@ -1046,6 +1134,35 @@ export const tradeRows = (
       size: whole.format(trade.size),
       time: formatEtSeconds(trade.t),
     }));
+
+export type LiquidityIcebergRow = Readonly<{
+  estimatedHidden: string;
+  filledVsShown: string;
+  key: string;
+  price: string;
+  side: "Bid" | "Ask";
+  zone: FlowIcebergZone;
+  zoneStatus: string;
+}>;
+
+/** Formats inferred iceberg levels for the compact 5-column Detected Icebergs table. */
+export const icebergRows = (
+  document: FlowLiquidityHeatmap
+): readonly LiquidityIcebergRow[] =>
+  document.icebergs.map((level) => {
+    const pct = formatIcebergExhaustionPct(level.exhaustionProb, level.zone);
+    const zoneWord = ICEBERG_ZONE_WORDS[level.zone];
+    return {
+      estimatedHidden: whole.format(level.estimatedRemaining),
+      filledVsShown: `${whole.format(level.filledVolume)} / ${whole.format(level.medianDisplayedSize)} (${level.tradedToDisplayedRatio.toFixed(1)}x)`,
+      key: `${level.side}:${level.tickIndex}:${level.firstSeenAt}`,
+      price: formatPrice(level.price),
+      side: level.side === "bid" ? "Bid" : "Ask",
+      zone: level.zone,
+      zoneStatus:
+        level.zone === "exhausted" ? zoneWord : `${pct}% ${zoneWord} (Active)`,
+    };
+  });
 
 /** Accessible label for the liquidity heatmap SVG graphic. */
 export const heatmapAriaLabel = (document: FlowLiquidityHeatmap): string => {

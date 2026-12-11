@@ -610,3 +610,30 @@ describe("four symbols and the short-term badge", () => {
     );
   });
 });
+
+describe("iceberg event kind labels", () => {
+  it("maps iceberg_detected and iceberg_exhausted cleanly in eventRows", () => {
+    const rows = eventRows([
+      {
+        at: "2026-12-10T15:00:00.000Z",
+        detail: "ES bid reload 60 filled vs 10 shown",
+        direction: "bullish",
+        kind: "iceberg_detected",
+        premium: null,
+        price: 6000,
+        size: 60,
+      },
+      {
+        at: "2026-12-10T15:01:00.000Z",
+        detail: "ES ask ran out at 6001.00",
+        direction: "bullish",
+        kind: "iceberg_exhausted",
+        premium: null,
+        price: 6001,
+        size: 120,
+      },
+    ]);
+    expect(rows[0]?.kind).toBe("Iceberg detected");
+    expect(rows[1]?.kind).toBe("Iceberg exhausted");
+  });
+});

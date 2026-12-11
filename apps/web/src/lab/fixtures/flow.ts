@@ -1361,6 +1361,32 @@ export const labFlowLiquidityHeatmap = (
       row.trades[offset] = tradeCount;
     }
 
+    // Deterministic reloading bid iceberg (ES streamed) holding a fixed bid price across 6 steps
+    // so detectHeatmapIcebergs naturally renders an active defense band on /lab/flow.
+    if (symbol === "ES" && i >= count - 12 && i <= count - 7) {
+      const icePrice = Math.round((spec.basePrice + 0.5) * 4) / 4;
+      const iceClip = 12;
+      const lastSnap = snapshots.at(-1);
+      if (lastSnap !== undefined) {
+        const snapBids = lastSnap.bidPrices as number[];
+        const snapSizes = lastSnap.bidSizes as number[];
+        const existingIdx = snapBids.indexOf(icePrice);
+        if (existingIdx >= 0) {
+          snapSizes[existingIdx] = iceClip;
+        } else if (snapBids.length > 0) {
+          snapBids[0] = icePrice;
+          snapSizes[0] = iceClip;
+        }
+      }
+      const iceSec = baseSec + 1;
+      const { offset, row } = ensureMinute(iceSec);
+      row.sellContracts[offset] = 28;
+      row.buyContracts[offset] = 0;
+      row.unknownContracts[offset] = 0;
+      row.vwapPrices[offset] = icePrice;
+      row.trades[offset] = 6;
+    }
+
     if (i % 7 === 3) {
       const buy = i % spec.tradeMod === 3;
       largeTrades.push({

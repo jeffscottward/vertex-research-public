@@ -11,11 +11,15 @@ import {
   FLOW_INSTRUMENTS,
   FLOW_LIVE_DOM_CADENCE_MS,
   FLOW_LIVE_DOM_WINDOW_SECONDS,
+  type FlowIcebergZone,
   type FlowLiveDom,
   type FlowLiveDomCadenceMs,
   type FlowLiveDomRow,
   type FlowLiveDomWindowSeconds,
   type FlowTapeSymbol,
+  formatIcebergExhaustionPct,
+  type LiveDomIcebergLevel,
+  type LiveDomIcebergSnapshot,
 } from "@darkfactory/api";
 import type { LiveDomConnectionPhase } from "@darkfactory/state/live-dom-stream";
 
@@ -40,6 +44,22 @@ export type BookLevelSizes = Readonly<{
 
 export type BookSizesByTick = ReadonlyMap<number, BookLevelSizes>;
 
+export type LiveDomIcebergRowBadge = Readonly<{
+  level: LiveDomIcebergLevel;
+  shortLabel: string;
+  zone: FlowIcebergZone;
+}>;
+
+export type LiveDomIcebergSummaryItem = Readonly<{
+  detail: string;
+  key: string;
+  priceText: string;
+  shortLabel: string;
+  sideLabel: "Bid" | "Ask";
+  telemetry: string;
+  zone: FlowIcebergZone;
+}>;
+
 export type LiveDomDisplayRow = Readonly<{
   ariaLabel: string;
   askBarPct: number;
@@ -54,6 +74,7 @@ export type LiveDomDisplayRow = Readonly<{
   bidSizeText: string;
   bidTradeBarPct: number;
   bidTradeText: string;
+  iceberg: LiveDomIcebergRowBadge | null;
   priceText: string;
   row: FlowLiveDomRow;
   tradedDeltaText: string;
@@ -62,7 +83,6 @@ export type LiveDomDisplayRow = Readonly<{
   volSellBarPct: number;
   volUnsignedBarPct: number;
 }>;
-
 export type LiveDomKpi = Readonly<{
   detail: string;
   id: "inside" | "last" | "imbalance" | "volume";
@@ -191,11 +211,60 @@ export const sliceDomRows = (
 const pctOf = (value: number, max: number): number =>
   value <= 0 ? 0 : Math.min(100, Math.round((value / max) * 100));
 
+const ICEBERG_ZONE_SHORT_LABELS: Readonly<Record<FlowIcebergZone, string>> =
+  Object.freeze({
+    break_risk: "BREAK RISK",
+    exhausted: "RAN OUT",
+    intact: "INTACT",
+    watch: "WATCH",
+  });
+
+export const formatIcebergRowBadge = (
+  level: LiveDomIcebergLevel
+): LiveDomIcebergRowBadge => {
+  const pct = formatIcebergExhaustionPct(level.exhaustionProb, level.zone);
+  const shortLabel =
+    level.zone === "exhausted"
+      ? "ICE RAN OUT"
+      : `ICE ${pct}% ${ICEBERG_ZONE_SHORT_LABELS[level.zone]}`;
+  return { level, shortLabel, zone: level.zone };
+};
+
+const formatIcebergReadout = (level: LiveDomIcebergLevel): string => {
+  const sideLabel = level.side === "bid" ? "Bid" : "Ask";
+  const pct = formatIcebergExhaustionPct(level.exhaustionProb, level.zone);
+  const zoneLabel = ICEBERG_ZONE_SHORT_LABELS[level.zone];
+  return `Iceberg (L2+tape inferred, heuristic prior): ${sideLabel} filled ${wholeFmt.format(level.filledVolume)} vs shown ${wholeFmt.format(level.medianDisplayedSize)} (${level.tradedToDisplayedRatio.toFixed(1)}x), est. hidden ${wholeFmt.format(level.estimatedRemaining)}, break score ${pct}% (${zoneLabel})`;
+};
+
+export const buildLiveDomIcebergSummary = (
+  snapshot: LiveDomIcebergSnapshot | null,
+  minTick: number
+): readonly LiveDomIcebergSummaryItem[] => {
+  if (snapshot === null || snapshot.levels.length === 0) return [];
+  const decimals = domPriceDecimals(minTick);
+  return snapshot.levels.slice(0, 3).map((level) => {
+    const badge = formatIcebergRowBadge(level);
+    const telemetry = level.flowSampled
+      ? `λ ${level.lambdaRate.toFixed(1)}/s · OFI ${formatSignedContracts(level.ofi)} · ρ ${level.refillRate.toFixed(2)}/s`
+      : "baseline prior";
+    return {
+      detail: `${wholeFmt.format(level.filledVolume)} filled / ${wholeFmt.format(level.medianDisplayedSize)} shown · est. ${wholeFmt.format(level.estimatedRemaining)} hidden`,
+      key: `${level.side}:${level.tickIndex}`,
+      priceText: formatDomPrice(level.price, decimals),
+      shortLabel: badge.shortLabel,
+      sideLabel: level.side === "bid" ? "Bid" : "Ask",
+      telemetry,
+      zone: level.zone,
+    };
+  });
+};
 const buildRowAriaLabel = (
   row: FlowLiveDomRow,
   priceText: string,
   bidDelta: number,
-  askDelta: number
+  askDelta: number,
+  iceberg: LiveDomIcebergRowBadge | null
 ): string => {
   const parts: string[] = [`Price ${priceText}`];
   if (row.isBestAsk) parts.push("best ask");
@@ -215,6 +284,7 @@ const buildRowAriaLabel = (
   }
   if (row.imbalance === "buy") parts.push("3x buy imbalance");
   if (row.imbalance === "sell") parts.push("3x sell imbalance");
+  if (iceberg !== null) parts.push(formatIcebergReadout(iceberg.level));
   return parts.join(", ");
 };
 
@@ -223,7 +293,8 @@ export const buildLiveDomDisplayRows = (
   frame: FlowLiveDom,
   prevBookSizes: BookSizesByTick | null,
   lockedCenterTick: number | null,
-  maxVisibleRows = LIVE_DOM_DEFAULT_VISIBLE_ROWS
+  maxVisibleRows = LIVE_DOM_DEFAULT_VISIBLE_ROWS,
+  icebergsByTick: ReadonlyMap<number, LiveDomIcebergLevel> | null = null
 ): readonly LiveDomDisplayRow[] => {
   const centerTick = lockedCenterTick ?? frameCenterTick(frame);
   const visible = sliceDomRows(frame.rows, centerTick, maxVisibleRows);
@@ -263,9 +334,12 @@ export const buildLiveDomDisplayRows = (
       0,
       totalPct - volBuyBarPct - volSellBarPct
     );
+    const icebergLevel = icebergsByTick?.get(row.tickIndex) ?? null;
+    const iceberg =
+      icebergLevel === null ? null : formatIcebergRowBadge(icebergLevel);
 
     return {
-      ariaLabel: buildRowAriaLabel(row, priceText, bidDelta, askDelta),
+      ariaLabel: buildRowAriaLabel(row, priceText, bidDelta, askDelta, iceberg),
       askBarPct: pctOf(row.askSize, maxBook),
       askDelta,
       askDeltaText: askDelta === 0 ? "" : formatSignedContracts(askDelta),
@@ -278,6 +352,7 @@ export const buildLiveDomDisplayRows = (
       bidSizeText: row.bidSize > 0 ? wholeFmt.format(row.bidSize) : "",
       bidTradeBarPct: pctOf(row.tradedSell, maxSideTrade),
       bidTradeText: row.tradedSell > 0 ? wholeFmt.format(row.tradedSell) : "",
+      iceberg,
       priceText,
       row,
       tradedDeltaText:
@@ -523,5 +598,8 @@ export const inspectLiveDomRow = (displayRow: LiveDomDisplayRow): string => {
       ? `Vol ${wholeFmt.format(row.tradedTotal)} (${wholeFmt.format(row.tradedSell)} sold × ${wholeFmt.format(row.tradedBuy)} bought, net ${formatSignedContracts(row.tradedDelta)})`
       : "Vol 0 contracts";
 
-  return `${header} · ${bidPart} · ${askPart} · ${volPart}`;
+  const base = `${header} · ${bidPart} · ${askPart} · ${volPart}`;
+  return displayRow.iceberg === null
+    ? base
+    : `${base} · ${formatIcebergReadout(displayRow.iceberg.level)}`;
 };
