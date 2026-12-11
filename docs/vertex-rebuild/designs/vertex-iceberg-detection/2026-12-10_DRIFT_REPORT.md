@@ -26,3 +26,19 @@ Implementation matches the resolved `design.md` contract, mathematical formulati
 - **Coverage:** 100% Statements, Branches, Functions, and Lines across all 9 touched `packages/api` files (1583/1583 stmts, 1040/1040 branches) and all 5 touched `apps/web` files (1066/1066 stmts, 824/824 branches).
 - **Mutation Testing (`flow-iceberg-rules.ts`):** 4/4 deliberate mutants killed (zone cutoff boundary, exhaustion refill sign, CKS OFI sign, multi-reload queue conservation); reverted byte-identical (`3d2d9936fb65`).
 - **Headless Dark-Mode Browser Verification (`/lab/flow`, MOCK fixture):** Verified in Chromium at `1440×900` and `375×812` (`isDark: true`, `overflowX: 0`, Live DOM iceberg strip + 1 row badge, Bookmap 12 bands + 12 table rows, toggle Off->0 / On->12, zero `pageerror`).
+
+## Code Review Fixes (Post-Implementation)
+
+Fresh-context code review ran in 3 rounds plus an exact-head review of the full branch diff. Every finding was fixed with a regression test that fails on the earlier code. `design.md` §4.4 was updated in the same change.
+
+| Round | Findings | Fixes |
+| --- | --- | --- |
+| 1 | 0 Blocker, 4 Major, 3 Minor, 1 Nit | Levels scrolling past the 10-level edge are kept until broken; breaking-interval fills use the BBO envelope; live rows seed fills from the frame delta; live tape events use only same-contract snapshots; depleted levels show size 0 and expire after 60 s; overflow-safe survival; bid wins equal badge ties. |
+| 2 | 1 Blocker, 1 Major, 2 Minor | Off-ladder levels are completed after 60 s or beyond 20 ticks, so they never fill the 256-candidate cap; tests assert status and size on both sides; ask-side break test; shared contract-name rule with the collector. |
+| 3 | 1 Minor | Test for the 20-tick off-ladder rule (drift and return). |
+| Exact head | 1 Major, 3 Minor, 3 Nit | Live tape grouped by (second, side, exact price), so §4.4.3 now holds (the pre-review drift check marked §5.2 aligned while a per-second VWAP lost bid sells next to larger ask lifts); exhausted event keys use the break second; a shrinking rolling traded window cannot mark a pull; unsampled telemetry says "window volume"; paused strip text for ineligible frames; no `lastBbo` cast; lab fixture builds the iceberg level into a valid book. |
+
+## Verification Summary (After Review Fixes)
+
+- **Coverage:** 100% statements, branches, functions and lines on the touched `packages/api` files (detector, heatmap rules, collector) and the touched `apps/web` files (view-models, panels, lab fixture).
+- **Mutation testing (`flow-iceberg-rules.ts`):** 7/7 mutants killed: zone cutoff, refill weight sign, CKS ask sign, queue conservation, ask envelope `min`→`max`, 60 s off-ladder retain, 20-tick off-ladder distance. The file was restored byte-identical after each run.
