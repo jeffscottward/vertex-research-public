@@ -97,6 +97,21 @@ describe("validateAttachedExitPlan", () => {
     expect(result.reasons.some((r) => r.includes("spread width"))).toBe(true);
   });
 
+  it("rejects credit vertical when stop loss is at or below credit received", () => {
+    const result = validateAttachedExitPlan({
+      entryPrice: -1.5,
+      plan: {
+        entryThesis: "Credit spread",
+        profitTargetPrice: 0.5,
+        stopLossPrice: 1.0,
+      },
+      quantity: 1,
+      spreadWidth: 5,
+    });
+    expect(result.valid).toBe(false);
+    expect(result.reasons.some((r) => r.includes("above credit"))).toBe(true);
+  });
+
   it("rejects negative stop loss on debit order and negative profit target on credit vertical", () => {
     const debitNeg = validateAttachedExitPlan({
       entryPrice: 5.0,
