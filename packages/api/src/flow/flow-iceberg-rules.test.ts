@@ -1606,6 +1606,30 @@ describe("Historical Bookmap iceberg detector & live collector event builder", (
       [6000, 125, "active"],
       [6000, 40, "active"],
     ]);
+    // A level that drifts more than 20 ticks off the ladder is completed at once, even when
+    // price returns within 60 s: new fills start a second episode at the same price.
+    const driftReturnRes = detectHeatmapIcebergs({
+      minTick: 0.25,
+      snapshots: [
+        bookAt(base, 6000),
+        bookAt(base + 5, 6000),
+        bookAt(base + 10, 6000),
+        bookAt(base + 15, 6006.25), // 25 ticks above the level
+        bookAt(base + 20, 6000),
+        bookAt(base + 25, 6000),
+      ],
+      symbol: "ES",
+      tapeSeconds: [
+        ...defendedBidTape,
+        { buy: 0, sec: base + 22, sell: 40, vwap: 6000 },
+      ],
+    });
+    expect(
+      driftReturnRes.map((l) => [l.price, l.filledVolume, l.status])
+    ).toEqual([
+      [6000, 120, "active"],
+      [6000, 40, "active"],
+    ]);
     expect(
       detectHeatmapIcebergs({
         minTick: 0.25,
