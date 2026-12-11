@@ -164,8 +164,7 @@ export const validateAttachedExitPlan = (
   const maxLossUsd = round2(
     check.lossPerContract * quantity * CONTRACT_MULTIPLIER
   );
-  const riskRewardRatio =
-    maxLossUsd > 0 ? round2(maxProfitUsd / maxLossUsd) : null;
+  const riskRewardRatio = round2(maxProfitUsd / maxLossUsd);
 
   return {
     maxLossUsd,

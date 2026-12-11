@@ -314,8 +314,9 @@ describe("DraftsAndOrders payoff dialog trigger", () => {
     });
     expect(document.body.textContent).toContain("Draft thesis");
     const closeBtn = document.body.querySelector<HTMLButtonElement>(
-      'button[aria-label="Close"]'
+      '[role="dialog"] button'
     );
+    expect(closeBtn).not.toBeNull();
     act(() => {
       closeBtn?.click();
     });
