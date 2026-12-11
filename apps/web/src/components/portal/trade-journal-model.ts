@@ -341,13 +341,13 @@ export const mergeJournalPlansWithFills = (
             }
             return false;
           });
-    const closingFills = matched.filter(
-      (exec) => exec.realized !== null && exec.realized !== 0
+    const closingRealized = matched.flatMap((exec) =>
+      exec.realized !== null && exec.realized !== 0 ? [exec.realized] : []
     );
     const realizedPnl =
-      closingFills.length === 0
+      closingRealized.length === 0
         ? null
-        : closingFills.reduce((sum, exec) => sum + (exec.realized ?? 0), 0);
+        : closingRealized.reduce((sum, value) => sum + value, 0);
     const outcome: JournalMergedPlanRow["outcome"] =
       realizedPnl === null ? "open" : realizedPnl > 0 ? "winner" : "loser";
     return {

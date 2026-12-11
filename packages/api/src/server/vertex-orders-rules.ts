@@ -491,6 +491,14 @@ const comboPremiumReasons = (
 // Opening vertical as ONE combo order (merge plan P6). Both gateways call this (the live order tail accepts opening verticals, market-watch-bot PR #36); the
 // structure, the 2% max loss and the JEV verdict are checked by the final gate
 // (final-order-gate.ts). Here: the account gates and the order-book checks.
+const twoLegSpreadWidth = (
+  legs: readonly { readonly strike: number }[]
+): number | null => {
+  if (legs.length !== 2) return null;
+  const strikes = legs.map((leg) => leg.strike);
+  return Math.abs(Math.max(...strikes) - Math.min(...strikes));
+};
+
 export const evaluateOpeningCombo = (
   order: VertexComboInput,
   account: OrderAccount,
@@ -527,10 +535,7 @@ export const evaluateOpeningCombo = (
     options?.requireAttachedExits === true ||
     order.attachedExitPlan !== undefined
   ) {
-    const spreadWidth =
-      order.legs.length === 2
-        ? Math.abs((order.legs[0]?.strike ?? 0) - (order.legs[1]?.strike ?? 0))
-        : null;
+    const spreadWidth = twoLegSpreadWidth(order.legs);
     const exitCheck = validateAttachedExitPlan({
       entryPrice: order.limitPrice,
       plan: order.attachedExitPlan,

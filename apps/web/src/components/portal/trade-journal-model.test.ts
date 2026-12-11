@@ -14,6 +14,7 @@ import {
   journalTime,
   latestExecutions,
   lineGeometry,
+  mergeJournalPlansWithFills,
   NO_LOSING_TRADES,
   NO_WINNING_TRADES,
   pnlTextClass,
@@ -28,8 +29,8 @@ const fill = (
   exchange: "SMART",
   execId: "e1",
   localSymbol: "",
-  permId: null,
   orderRef: "",
+  permId: null,
   price: 100,
   realized: 0,
   secType: "STK",
@@ -287,5 +288,54 @@ describe("formatters", () => {
     );
     expect(journalTime("20261009-09:30:00")).toBe("2026-10-09 09:30:00");
     expect(journalTime("later")).toBe("later");
+  });
+});
+
+describe("mergeJournalPlansWithFills", () => {
+  const basePlan = {
+    attachedExitPlan: {
+      entryThesis: "Earnings drift",
+      profitTargetPrice: 6.5,
+      stopLossPrice: 3.5,
+    },
+    contractLabel: "AAPL 2027-01-15 $100 C",
+    entryPrice: 5,
+    id: "plan-1",
+    orderRef: null as string | null,
+    permId: null as number | null,
+    quantity: 1,
+    status: "submitted" as const,
+    symbol: "AAPL",
+  };
+
+  it("skips fills for prepared plans and matches submitted plans by permId, orderRef, or neither", () => {
+    const rows = mergeJournalPlansWithFills(
+      [
+        { ...basePlan, id: "p-prep", permId: 101, status: "prepared" },
+        { ...basePlan, id: "p-perm", permId: 101 },
+        { ...basePlan, id: "p-ref", orderRef: "REF-42", permId: null },
+        { ...basePlan, id: "p-none", orderRef: "   ", permId: null },
+      ],
+      [
+        fill({ execId: "e0", permId: 101, realized: null }),
+        fill({ execId: "e1", permId: 101, realized: 150 }),
+        fill({ execId: "e2", orderRef: "REF-42", permId: null, realized: -80 }),
+        fill({ execId: "e2b", orderRef: "REF-42", permId: null, realized: 0 }),
+        fill({ execId: "e3", orderRef: "OTHER", permId: null, realized: 0 }),
+      ]
+    );
+    expect(
+      rows.map((r) => ({
+        id: r.plan.id,
+        matched: r.matchedFills,
+        outcome: r.outcome,
+        pnl: r.realizedPnl,
+      }))
+    ).toEqual([
+      { id: "p-prep", matched: 0, outcome: "open", pnl: null },
+      { id: "p-perm", matched: 2, outcome: "winner", pnl: 150 },
+      { id: "p-ref", matched: 2, outcome: "loser", pnl: -80 },
+      { id: "p-none", matched: 0, outcome: "open", pnl: null },
+    ]);
   });
 });

@@ -255,4 +255,46 @@ describe("evaluateOrder and evaluateOpeningCombo with attached exits", () => {
       review.reasons.some((r) => r.includes("Attached exit plan is required"))
     ).toBe(true);
   });
+
+  it("evaluates a 3-leg combo with attachedExitPlan without assuming a 2-leg spread width", () => {
+    const review = evaluateOpeningCombo(
+      {
+        attachedExitPlan: {
+          entryThesis: "Butterfly defined-risk structure",
+          profitTargetPrice: 4.0,
+          stopLossPrice: 1.0,
+        },
+        legs: [
+          {
+            expiry: "20270115",
+            ratio: 1,
+            right: "C",
+            side: "BUY",
+            strike: 100,
+          },
+          {
+            expiry: "20270115",
+            ratio: 2,
+            right: "C",
+            side: "SELL",
+            strike: 105,
+          },
+          {
+            expiry: "20270115",
+            ratio: 1,
+            right: "C",
+            side: "BUY",
+            strike: 110,
+          },
+        ],
+        limitPrice: 2.0,
+        quantity: 1,
+        symbol: "AAPL",
+      },
+      baseAccount,
+      NOW,
+      { requireAttachedExits: true }
+    );
+    expect(review.accepted).toBe(true);
+  });
 });
