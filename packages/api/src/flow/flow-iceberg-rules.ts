@@ -1354,6 +1354,14 @@ const prepareNewestContractSnapshots = (
   return deduped;
 };
 
+/** Outer BBO envelope of two quotes for one interval; a missing quote falls back to the other. */
+const envelopeQuote = (
+  next: number | null,
+  prev: number | null,
+  pick: (a: number, b: number) => number
+): number | null =>
+  next !== null && prev !== null ? pick(next, prev) : (next ?? prev);
+
 /**
  * Single-pass O(T + S*L) historical iceberg detector over chronological L2 snapshots and
  * sorted 1-second tape bubbles. Filters to newest contract to prevent rollover artifacts.
@@ -1413,14 +1421,8 @@ export const detectHeatmapIcebergs = (
     const bbo = snapshotBboQuote(snap, bids, asks, input.minTick);
     const skipGap = sec - prevSec > FLOW_ICEBERG_HEATMAP_MAX_GAP_SECONDS;
 
-    const refBestBid =
-      snap.bestBid !== null && prevBestBid !== null
-        ? Math.max(snap.bestBid, prevBestBid)
-        : (snap.bestBid ?? prevBestBid);
-    const refBestAsk =
-      snap.bestAsk !== null && prevBestAsk !== null
-        ? Math.min(snap.bestAsk, prevBestAsk)
-        : (snap.bestAsk ?? prevBestAsk);
+    const refBestBid = envelopeQuote(snap.bestBid, prevBestBid, Math.max);
+    const refBestAsk = envelopeQuote(snap.bestAsk, prevBestAsk, Math.min);
     const { askFills, bidFills, nextIdx } = collectIntervalTapeFills(
       input.tapeSeconds,
       tapeIdx,
