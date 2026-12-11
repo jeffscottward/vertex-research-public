@@ -493,4 +493,72 @@ describe("FlowLiveDomPanel", () => {
       viewErr.container.querySelector("[data-live-dom-empty]")?.textContent
     ).toContain("is paused");
   });
+
+  it("tracks reloading bids across SSE frames and renders the iceberg strip and row pill", async () => {
+    const frame1 = makeFrame({
+      asks: [[6012.5, 20]],
+      bids: [[6012.25, 10]],
+      capturedAt: "2026-11-24T14:30:00.000Z",
+      seq: 100,
+      volumeByPrice: [[6012.25, 0, 10, 0, 2]],
+    });
+    const frame2 = makeFrame({
+      asks: [[6012.5, 20]],
+      bids: [[6012.25, 10]],
+      capturedAt: "2026-11-24T14:30:02.000Z",
+      seq: 101,
+      volumeByPrice: [[6012.25, 0, 55, 0, 12]],
+    });
+    const liveDomStream = vi.fn<LiveDomStreamGateway["liveDomStream"]>(
+      async () =>
+        streamOf([
+          { frame: frame1, type: "frame" },
+          { frame: frame2, type: "frame" },
+        ])
+    );
+    const { container } = await mount(
+      <FlowLiveDomPanel gateway={{ liveDomStream }} symbol="ES" />
+    );
+    await flushMicrotasks(8);
+    expect(
+      container.querySelector("[data-live-dom-icebergs]")?.textContent
+    ).toContain("6012.25");
+    expect(
+      container.querySelector("[data-live-dom-iceberg-badge]")?.textContent
+    ).toContain("ICE");
+  });
+
+  it("says iceberg inference is paused when the frame cannot feed the tracker", async () => {
+    const pausedFrame = makeFrame({
+      tapeFeed: {
+        error: null,
+        lastAt: "2026-11-24T14:30:00.000Z",
+        state: "down",
+      },
+    });
+    const liveDomStream = vi.fn<LiveDomStreamGateway["liveDomStream"]>(
+      async () => streamOf([{ frame: pausedFrame, type: "frame" }])
+    );
+    const { container } = await mount(
+      <FlowLiveDomPanel gateway={{ liveDomStream }} symbol="ES" />
+    );
+    await flushMicrotasks(8);
+    const strip = container.querySelector("[data-live-dom-icebergs]");
+    expect(strip?.textContent).toContain("Iceberg inference paused");
+    expect(strip?.textContent).not.toContain("No active iceberg inferred");
+  });
+
+  it("says no iceberg is inferred when a live frame shows none", async () => {
+    const liveDomStream = vi.fn<LiveDomStreamGateway["liveDomStream"]>(
+      async () =>
+        streamOf([{ frame: makeFrame({ volumeByPrice: [] }), type: "frame" }])
+    );
+    const { container } = await mount(
+      <FlowLiveDomPanel gateway={{ liveDomStream }} symbol="ES" />
+    );
+    await flushMicrotasks(8);
+    expect(
+      container.querySelector("[data-live-dom-icebergs]")?.textContent
+    ).toContain("No active iceberg inferred");
+  });
 });

@@ -108,6 +108,8 @@ export const FLOW_EVENT_KINDS = [
   "absorption",
   "stacked_imbalance",
   "exhaustion",
+  "iceberg_detected",
+  "iceberg_exhausted",
   "option_sweep",
   "option_block",
   "option_golden_sweep",
@@ -1543,6 +1545,26 @@ export const FLOW_LIQUIDITY_HEATMAP_COLUMN_STATES = [
   "no_data",
 ] as const;
 
+export const FLOW_ICEBERG_RULES_VERSION = "flow-iceberg-rules.v1" as const;
+export const FLOW_ICEBERG_MAX_LEVELS = 20;
+export const FLOW_ICEBERG_DETECTION_METHODS = ["l2_tape_inferred"] as const;
+export const FLOW_ICEBERG_SURVIVAL_MODELS = ["lognormal_prior"] as const;
+export const FLOW_ICEBERG_SIDES = ["bid", "ask"] as const;
+export const FLOW_ICEBERG_STATUSES = ["active", "exhausted"] as const;
+export const FLOW_ICEBERG_ZONES = [
+  "intact",
+  "watch",
+  "break_risk",
+  "exhausted",
+] as const;
+
+export type FlowIcebergDetectionMethod =
+  (typeof FLOW_ICEBERG_DETECTION_METHODS)[number];
+export type FlowIcebergSurvivalModel =
+  (typeof FLOW_ICEBERG_SURVIVAL_MODELS)[number];
+export type FlowIcebergSide = (typeof FLOW_ICEBERG_SIDES)[number];
+export type FlowIcebergStatus = (typeof FLOW_ICEBERG_STATUSES)[number];
+export type FlowIcebergZone = (typeof FLOW_ICEBERG_ZONES)[number];
 export type FlowLiquidityHeatmapCaptureMode =
   (typeof FLOW_LIQUIDITY_HEATMAP_CAPTURE_MODES)[number];
 export type FlowLiquidityHeatmapCellSide =
@@ -1636,8 +1658,36 @@ export const FlowLiquidityHeatmapWallSchema = z
   })
   .strict();
 
+export const FlowLiquidityHeatmapIcebergSchema = z
+  .object({
+    detectionMethod: z.enum(FLOW_ICEBERG_DETECTION_METHODS),
+    displayedSize: z.number().nonnegative(),
+    estimatedRemaining: z.number().int().nonnegative(),
+    exhaustionProb: z.number().min(0).max(1),
+    filledVolume: z.number().positive(),
+    firstSeenAt: timestamp,
+    lambdaRate: z.number().nonnegative(),
+    lastSeenAt: timestamp,
+    medianDisplayedSize: z.number().positive(),
+    ofi: z.number().finite(),
+    price: z.number().positive(),
+    refillCount: z.number().int().nonnegative(),
+    refillRate: z.number().nonnegative(),
+    side: z.enum(FLOW_ICEBERG_SIDES),
+    status: z.enum(FLOW_ICEBERG_STATUSES),
+    survivalModel: z.enum(FLOW_ICEBERG_SURVIVAL_MODELS),
+    tickIndex: z.number().int().positive(),
+    tradedToDisplayedRatio: z.number().positive(),
+    zone: z.enum(FLOW_ICEBERG_ZONES),
+  })
+  .strict();
+
 export const FlowLiquidityHeatmapRulesSchema = z
   .object({
+    icebergHorizonContracts: z.number().int().positive(),
+    icebergMinFilled: z.number().int().positive(),
+    icebergMinRatio: z.number().positive(),
+    icebergRulesVersion: z.literal(FLOW_ICEBERG_RULES_VERSION),
     intensityQuantile: z.number().positive().max(1),
     largeTradeLimit: z.number().positive(),
     maxBubbles: z.number().int().positive(),
@@ -1676,6 +1726,9 @@ export const FlowLiquidityHeatmapSchema = z
       .array(FlowLiquidityHeatmapDomLevelSchema)
       .max(FLOW_LIQUIDITY_HEATMAP_MAX_PRICE_BUCKETS),
     depth: FlowFreshnessSchema,
+    icebergs: z
+      .array(FlowLiquidityHeatmapIcebergSchema)
+      .max(FLOW_ICEBERG_MAX_LEVELS),
     minTick: z.number().positive(),
     priceLevels: z
       .array(z.number().positive())
@@ -2586,6 +2639,9 @@ export type FlowLiquidityHeatmapTrade = z.infer<
 >;
 export type FlowLiquidityHeatmapWall = z.infer<
   typeof FlowLiquidityHeatmapWallSchema
+>;
+export type FlowLiquidityHeatmapIceberg = z.infer<
+  typeof FlowLiquidityHeatmapIcebergSchema
 >;
 export type FlowLiquidityHeatmapRules = z.infer<
   typeof FlowLiquidityHeatmapRulesSchema

@@ -1195,6 +1195,9 @@ const LAB_HEATMAP_SPECS: Readonly<Record<FlowTapeSymbol, LabHeatmapSpec>> = {
   },
 };
 
+/** Shown size of the lab's reloading bid iceberg (contracts). */
+const LAB_ICEBERG_CLIP = 12;
+
 const buildLabHeatmapDepthSide = (
   best: number,
   direction: -1 | 1,
@@ -1314,11 +1317,33 @@ export const labFlowLiquidityHeatmap = (
       spec,
       rand
     );
+    // Deterministic reloading bid iceberg (ES streamed) holding a fixed bid price for up to 6
+    // steps so detectHeatmapIcebergs renders an active defense band on /lab/flow. The level is
+    // built into the bid arrays before the snapshot, and bestBid follows them, so the book stays
+    // valid; a step whose book cannot hold the level gets no iceberg prints either.
+    const iceStep = symbol === "ES" && i >= count - 12 && i <= count - 7;
+    const icePrice = Math.round((spec.basePrice + 0.5) * 4) / 4;
+    let snapBestBid = bestBid;
+    let icePlaced = false;
+    if (iceStep) {
+      const existingIdx = bids.prices.indexOf(icePrice);
+      if (existingIdx >= 0) {
+        bids.sizes[existingIdx] = LAB_ICEBERG_CLIP;
+        icePlaced = true;
+      } else if (icePrice > bestBid && icePrice < bestAsk) {
+        bids.prices.unshift(icePrice);
+        bids.sizes.unshift(LAB_ICEBERG_CLIP);
+        bids.prices.pop();
+        bids.sizes.pop();
+        snapBestBid = icePrice;
+        icePlaced = true;
+      }
+    }
     snapshots.push({
       askPrices: asks.prices,
       askSizes: asks.sizes,
       bestAsk,
-      bestBid,
+      bestBid: snapBestBid,
       bidPrices: bids.prices,
       bidSizes: bids.sizes,
       capture: spec.capture,
@@ -1359,6 +1384,16 @@ export const labFlowLiquidityHeatmap = (
         row.vwapPrices[offset] = bestBid;
       }
       row.trades[offset] = tradeCount;
+    }
+
+    if (icePlaced) {
+      const iceSec = baseSec + 1;
+      const { offset, row } = ensureMinute(iceSec);
+      row.sellContracts[offset] = 28;
+      row.buyContracts[offset] = 0;
+      row.unknownContracts[offset] = 0;
+      row.vwapPrices[offset] = icePrice;
+      row.trades[offset] = 6;
     }
 
     if (i % 7 === 3) {

@@ -13,7 +13,7 @@
 // docs/vertex-rebuild/persistent-liquidity-levels.md.
 "use client";
 
-import type { FlowLiquidityHeatmap } from "@darkfactory/api";
+import type { FlowIcebergZone, FlowLiquidityHeatmap } from "@darkfactory/api";
 import {
   Button,
   Panel,
@@ -50,12 +50,15 @@ import {
   type HeatmapPaletteTheme,
   type HeatTierStop,
   heatmapSymbolOf,
+  icebergRows,
   inspectColumnSummary,
   LIQUIDITY_HEATMAP_EMPTY,
+  LIQUIDITY_HEATMAP_ICEBERG_HEADERS,
   LIQUIDITY_HEATMAP_LOADING,
   LIQUIDITY_HEATMAP_TRADE_HEADERS,
   LIQUIDITY_HEATMAP_WALL_HEADERS,
   type LiquidityHeatmapPlot,
+  type LiquidityIcebergRow,
   type LiquidityTradeRow,
   type LiquidityWallRow,
   liquidityHeatmapTitle,
@@ -108,6 +111,14 @@ const bubbleColor = (
   if (side === "sell") return paletteTheme.sellBubble;
   return paletteTheme.unknownBubble;
 };
+
+const ICEBERG_BAND_STROKE: Readonly<Record<FlowIcebergZone, string>> =
+  Object.freeze({
+    break_risk: "var(--vx-viz-orange)",
+    exhausted: "var(--vx-viz-bear)",
+    intact: "var(--vx-viz-bull)",
+    watch: "var(--vx-viz-gold)",
+  });
 
 const HeatmapLegend = ({
   paletteTheme,
@@ -289,19 +300,20 @@ const HeatmapSvg = ({
   paletteTheme,
   plot,
   showHeatmap,
+  showIcebergs,
 }: Readonly<{
   inspectIndex: number | null;
   onPointerMove: (event: PointerEvent<SVGSVGElement>) => void;
   paletteTheme: HeatmapPaletteTheme;
   plot: LiquidityHeatmapPlot;
   showHeatmap: boolean;
+  showIcebergs: boolean;
 }>) => {
   const clipId = useId();
   const crosshairX =
     inspectIndex === null || plot.columnCount === 0
       ? null
       : columnCenterX(plot, inspectIndex);
-
   return (
     <svg
       aria-hidden="true"
@@ -463,6 +475,45 @@ const HeatmapSvg = ({
             </circle>
           );
         })}
+
+        {/* Inferred iceberg defense bands & RAN OUT break markers */}
+        {showIcebergs
+          ? plot.icebergBands.map((band) => {
+              const stroke = ICEBERG_BAND_STROKE[band.zone];
+              return (
+                <g data-flow-heatmap-iceberg={band.zone} key={band.key}>
+                  <title>{band.label}</title>
+                  <line
+                    stroke={stroke}
+                    strokeDasharray="6 3"
+                    strokeOpacity={0.92}
+                    strokeWidth={2}
+                    x1={band.x1}
+                    x2={band.x2}
+                    y1={band.y}
+                    y2={band.y}
+                  />
+                  <polygon
+                    fill={stroke}
+                    points={`${band.x1},${band.y - 4} ${band.x1 + 4},${band.y} ${band.x1},${band.y + 4} ${band.x1 - 4},${band.y}`}
+                    stroke="var(--vx-viz-canvas)"
+                    strokeWidth={1}
+                  />
+                  {band.ranOutLabelX === null ? null : (
+                    <text
+                      className="font-mono font-semibold"
+                      fill={stroke}
+                      fontSize={9}
+                      x={band.ranOutLabelX}
+                      y={Math.max(plot.chartY + 10, band.y - 4)}
+                    >
+                      RAN OUT
+                    </text>
+                  )}
+                </g>
+              );
+            })
+          : null}
       </g>
 
       {/* Right-edge current DOM bars */}
@@ -567,6 +618,68 @@ const WallsTable = ({
         ))}
       </TableBody>
     </Table>
+  );
+};
+
+const IcebergsTable = ({
+  rows,
+  symbol,
+}: Readonly<{ rows: readonly LiquidityIcebergRow[]; symbol: string }>) => {
+  if (rows.length === 0) return null;
+  return (
+    <div className="min-w-0 space-y-1.5" data-flow-heatmap-icebergs-table="">
+      <p className="text-muted-foreground text-xs">
+        Detected icebergs ({symbol}) · Heuristic Log-Normal prior · L2+tape
+        inferred (no MBO) · research only
+      </p>
+      <Table
+        className="text-sm"
+        containerClassName="max-h-64 max-w-full overflow-auto"
+        containerProps={{
+          "aria-label": `Detected icebergs for ${symbol}`,
+          role: "region",
+          tabIndex: 0,
+        }}
+      >
+        <TableCaption className="sr-only">
+          Detected icebergs for {symbol}: Heuristic Log-Normal prior, L2+tape
+          inferred (no MBO), research only
+        </TableCaption>
+        <TableHeader>
+          <TableRow>
+            {LIQUIDITY_HEATMAP_ICEBERG_HEADERS.map((header, index) => (
+              <TableHead
+                className={index >= 2 && index <= 3 ? "text-right" : undefined}
+                key={header}
+                scope="col"
+              >
+                {header}
+              </TableHead>
+            ))}
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {rows.map((row) => (
+            <TableRow data-flow-heatmap-iceberg-row={row.zone} key={row.key}>
+              <TableCell className="tabular-nums">{row.price}</TableCell>
+              <TableCell>{row.side}</TableCell>
+              <TableCell className="text-right tabular-nums">
+                {row.filledVsShown}
+              </TableCell>
+              <TableCell className="text-right tabular-nums">
+                {row.estimatedHidden}
+              </TableCell>
+              <TableCell
+                className="font-mono text-xs tabular-nums"
+                style={{ color: ICEBERG_BAND_STROKE[row.zone] }}
+              >
+                {row.zoneStatus}
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </div>
   );
 };
 
@@ -682,11 +795,13 @@ const ViewControls = ({
   onPaletteChange,
   onSettingsChange,
   onToggleHeatmap,
+  onToggleIcebergs,
   onViewChange,
   palette,
   priceStep,
   settings,
   showHeatmap,
+  showIcebergs,
   view,
 }: Readonly<{
   bubbleSize: BubbleSizeScale;
@@ -694,11 +809,13 @@ const ViewControls = ({
   onPaletteChange: (next: HeatmapPalette) => void;
   onSettingsChange: (next: PersistenceSettings) => void;
   onToggleHeatmap: () => void;
+  onToggleIcebergs: () => void;
   onViewChange: (next: HeatmapView) => void;
   palette: HeatmapPalette;
   priceStep: number;
   settings: PersistenceSettings;
   showHeatmap: boolean;
+  showIcebergs: boolean;
   view: HeatmapView;
 }>) => {
   const horizonId = useId();
@@ -738,6 +855,17 @@ const ViewControls = ({
         variant={showHeatmap ? "secondary" : "outline"}
       >
         {showHeatmap ? "Heatmap: On" : "Heatmap: Off"}
+      </Button>
+      <Button
+        aria-pressed={showIcebergs}
+        className="min-h-11 min-w-11"
+        data-flow-heatmap-icebergs-toggle=""
+        onClick={onToggleIcebergs}
+        size="sm"
+        type="button"
+        variant={showIcebergs ? "secondary" : "outline"}
+      >
+        {showIcebergs ? "Icebergs: On" : "Icebergs: Off"}
       </Button>
       <label className="space-y-1" htmlFor={bubbleSizeId}>
         <span className="block text-muted-foreground text-xs">Bubble size</span>
@@ -865,6 +993,7 @@ const HeatmapDocument = ({
     DEFAULT_PERSISTENCE_SETTINGS
   );
   const [showHeatmap, setShowHeatmap] = useState(true);
+  const [showIcebergs, setShowIcebergs] = useState(true);
   const [bubbleSize, setBubbleSize] = useState<BubbleSizeScale>("standard");
   const [palette, setPalette] = useState<HeatmapPalette>("bookmap");
   const paletteTheme = HEATMAP_PALETTES[palette];
@@ -884,6 +1013,7 @@ const HeatmapDocument = ({
   const badge = captureBadge(document.capture);
   const walls = useMemo(() => wallRows(document), [document]);
   const trades = useMemo(() => tradeRows(document), [document]);
+  const icebergs = useMemo(() => icebergRows(document), [document]);
   const activeIndex =
     selectedIndex !== null && selectedIndex < plot.columnCount
       ? selectedIndex
@@ -929,11 +1059,13 @@ const HeatmapDocument = ({
         onPaletteChange={setPalette}
         onSettingsChange={setSettings}
         onToggleHeatmap={() => setShowHeatmap((current) => !current)}
+        onToggleIcebergs={() => setShowIcebergs((current) => !current)}
         onViewChange={setView}
         palette={palette}
         priceStep={document.priceStep}
         settings={settings}
         showHeatmap={showHeatmap}
+        showIcebergs={showIcebergs}
         view={view}
       />
       {layer.horizonNote === null ? null : (
@@ -989,6 +1121,7 @@ const HeatmapDocument = ({
               paletteTheme={paletteTheme}
               plot={plot}
               showHeatmap={showHeatmap}
+              showIcebergs={showIcebergs}
             />
           </div>
           <InspectionStrip
@@ -1026,6 +1159,8 @@ const HeatmapDocument = ({
           </div>
         </div>
       ) : null}
+
+      <IcebergsTable rows={icebergs} symbol={document.symbol} />
     </div>
   );
 };

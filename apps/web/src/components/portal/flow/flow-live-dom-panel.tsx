@@ -9,11 +9,17 @@
 // docs/vertex-rebuild/designs/vertex-viz-live-dom/design.md.
 "use client";
 
-import type {
-  FlowLiveDom,
-  FlowLiveDomCadenceMs,
-  FlowLiveDomStreamEvent,
-  FlowLiveDomWindowSeconds,
+import {
+  createLiveDomIcebergTracker,
+  type FlowIcebergZone,
+  type FlowLiveDom,
+  type FlowLiveDomCadenceMs,
+  type FlowLiveDomStreamEvent,
+  type FlowLiveDomWindowSeconds,
+  isLiveDomEligible,
+  type LiveDomIcebergSnapshot,
+  type LiveDomIcebergTrackerState,
+  updateLiveDomIcebergTracker,
 } from "@darkfactory/api";
 import {
   createInitialLiveDomStreamState,
@@ -47,6 +53,7 @@ import {
 import {
   type BookSizesByTick,
   buildLiveDomDisplayRows,
+  buildLiveDomIcebergSummary,
   buildLiveDomKpis,
   buildLiveDomStatusBanner,
   captureBookSizes,
@@ -56,6 +63,7 @@ import {
   LIVE_DOM_CADENCE_OPTIONS,
   LIVE_DOM_WINDOW_OPTIONS,
   type LiveDomDisplayRow,
+  type LiveDomIcebergSummaryItem,
   type LiveDomStreamRequest,
   liveDomTitle,
   shouldResetDomClientState,
@@ -98,6 +106,69 @@ const deltaColorClass = (delta: number): string => {
   if (delta < 0) return "text-[var(--vx-viz-bear)]";
   return "text-[var(--vx-viz-muted)]";
 };
+const ICEBERG_ZONE_COLOR_VAR: Readonly<Record<FlowIcebergZone, string>> =
+  Object.freeze({
+    break_risk: "var(--vx-viz-orange)",
+    exhausted: "var(--vx-viz-bear)",
+    intact: "var(--vx-viz-bull)",
+    watch: "var(--vx-viz-gold)",
+  });
+
+const IcebergStrip = ({
+  eligible,
+  items,
+}: Readonly<{
+  eligible: boolean;
+  items: readonly LiveDomIcebergSummaryItem[];
+}>) => (
+  <div
+    className="rounded-md border border-border bg-muted/20 px-3 py-2 text-xs"
+    data-live-dom-icebergs=""
+  >
+    {items.length === 0 ? (
+      <p className="text-muted-foreground">
+        {eligible
+          ? "No active iceberg inferred"
+          : "Iceberg inference paused: needs the live stream, live depth, streamed tape and a book that is not crossed or empty"}{" "}
+        · Heuristic Log-Normal prior · L2+tape inferred (no MBO) · research only
+      </p>
+    ) : (
+      <div className="space-y-1.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
+          <span className="font-medium text-foreground">
+            Inferred icebergs (10 s flow · heuristic Log-Normal prior)
+          </span>
+          <span>L2+tape inferred (no MBO) · research only</span>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {items.map((item) => {
+            const accent = ICEBERG_ZONE_COLOR_VAR[item.zone];
+            return (
+              <div
+                className="flex flex-wrap items-center gap-x-2 gap-y-0.5 rounded-sm border px-2 py-1 font-mono text-[11px] tabular-nums"
+                data-live-dom-iceberg-item={item.zone}
+                key={item.key}
+                style={{
+                  backgroundColor: `color-mix(in srgb, ${accent} 12%, transparent)`,
+                  borderColor: accent,
+                }}
+              >
+                <span className="font-semibold text-foreground">
+                  {item.sideLabel} {item.priceText}
+                </span>
+                <span className="font-semibold" style={{ color: accent }}>
+                  {item.shortLabel}
+                </span>
+                <span className="text-muted-foreground">{item.detail}</span>
+                <span className="text-muted-foreground">{item.telemetry}</span>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    )}
+  </div>
+);
 
 const isTerminalAuthError = (error: unknown): boolean => {
   if (typeof error !== "object" || error === null) return false;
@@ -175,7 +246,9 @@ const DomLegend = () => (
       <span>Sold at bid (Bid T)</span>
     </span>
     <span>
-      POC = highest traded volume price · 3x = aggressive imbalance (&ge; 15)
+      POC = highest traded volume price · 3x = aggressive imbalance (&ge; 15) ·
+      ICE = L2+tape inferred iceberg (&lt;25% INTACT, 25–50% WATCH, &gt;50%
+      BREAK RISK)
     </span>
   </div>
 );
@@ -267,7 +340,7 @@ const DomLadderRow = ({
         className="h-auto w-32 whitespace-normal bg-[var(--vx-viz-surface)] text-center font-semibold text-[var(--vx-viz-ink)]"
         scope="row"
       >
-        <span className="inline-flex items-center justify-center gap-1">
+        <span className="inline-flex flex-wrap items-center justify-center gap-1">
           <span>{displayRow.priceText}</span>
           {row.isBestAsk ? (
             <span className="rounded-xs border border-[var(--vx-viz-bear)]/60 px-1 font-medium font-sans text-[10px] text-[var(--vx-viz-bear)]">
@@ -289,6 +362,19 @@ const DomLadderRow = ({
               POC
             </span>
           ) : null}
+          {displayRow.iceberg === null ? null : (
+            <span
+              className="rounded-xs border px-1 font-sans font-semibold text-[10px]"
+              data-live-dom-iceberg-badge={displayRow.iceberg.zone}
+              style={{
+                backgroundColor: `color-mix(in srgb, ${ICEBERG_ZONE_COLOR_VAR[displayRow.iceberg.zone]} 18%, transparent)`,
+                borderColor: ICEBERG_ZONE_COLOR_VAR[displayRow.iceberg.zone],
+                color: ICEBERG_ZONE_COLOR_VAR[displayRow.iceberg.zone],
+              }}
+            >
+              {displayRow.iceberg.shortLabel}
+            </span>
+          )}
         </span>
       </TableHead>
       <TableCell
@@ -423,10 +509,19 @@ export const FlowLiveDomPanel = ({
   const [prevBookSizes, setPrevBookSizes] = useState<BookSizesByTick | null>(
     null
   );
+  const [icebergSnapshot, setIcebergSnapshot] =
+    useState<LiveDomIcebergSnapshot>({
+      byTick: new Map(),
+      flowSampled: false,
+      levels: [],
+      ofi10s: 0,
+    });
 
   const prevFrameRef = useRef<FlowLiveDom | null>(null);
+  const icebergTrackerRef = useRef<LiveDomIcebergTrackerState>(
+    createLiveDomIcebergTracker()
+  );
   const rowRefs = useRef<Map<number, HTMLTableRowElement | null>>(new Map());
-
   // Track browser tab visibility so hidden tabs pause streaming automatically.
   useEffect(() => {
     const onVisibilityChange = () => {
@@ -443,8 +538,15 @@ export const FlowLiveDomPanel = ({
   // Reset client-local ladder state when switching between ES and NQ groups.
   useEffect(() => {
     prevFrameRef.current = null;
+    icebergTrackerRef.current = createLiveDomIcebergTracker();
     setFrame(null);
     setPrevBookSizes(null);
+    setIcebergSnapshot({
+      byTick: new Map(),
+      flowSampled: false,
+      levels: [],
+      ofi10s: 0,
+    });
     setLockedCenterTick(null);
     setSelectedTick(null);
     dispatchStream({ type: "RESET_SYMBOL" });
@@ -490,6 +592,12 @@ export const FlowLiveDomPanel = ({
                 setPrevBookSizes(captureBookSizes(previous.rows));
               }
               prevFrameRef.current = event.frame;
+              const tracked = updateLiveDomIcebergTracker(
+                icebergTrackerRef.current,
+                event.frame
+              );
+              icebergTrackerRef.current = tracked.state;
+              setIcebergSnapshot(tracked.snapshot);
               setFrame(event.frame);
               dispatchStream({ type: "FRAME_RECEIVED" });
             } else if (event.type === "heartbeat") {
@@ -542,15 +650,28 @@ export const FlowLiveDomPanel = ({
     () =>
       frame === null
         ? []
-        : buildLiveDomDisplayRows(frame, prevBookSizes, lockedCenterTick),
-    [frame, lockedCenterTick, prevBookSizes]
+        : buildLiveDomDisplayRows(
+            frame,
+            prevBookSizes,
+            lockedCenterTick,
+            undefined,
+            icebergSnapshot.byTick
+          ),
+    [frame, icebergSnapshot, lockedCenterTick, prevBookSizes]
+  );
+
+  const icebergItems = useMemo(
+    () =>
+      frame === null
+        ? []
+        : buildLiveDomIcebergSummary(icebergSnapshot, frame.minTick),
+    [frame, icebergSnapshot]
   );
 
   const kpis = useMemo(
     () => (frame === null ? [] : buildLiveDomKpis(frame)),
     [frame]
   );
-
   const statusBanner = useMemo(
     () =>
       buildLiveDomStatusBanner({
@@ -777,6 +898,13 @@ export const FlowLiveDomPanel = ({
             ))}
           </dl>
         ) : null}
+
+        {frame === null ? null : (
+          <IcebergStrip
+            eligible={isLiveDomEligible(frame)}
+            items={icebergItems}
+          />
+        )}
 
         {inspectedRow === null ? null : (
           <p

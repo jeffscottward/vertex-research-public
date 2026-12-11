@@ -8,6 +8,7 @@
 
 import {
   type FLOW_CAPTURE_MODES,
+  FLOW_ICEBERG_RULES_VERSION,
   FLOW_LIQUIDITY_HEATMAP_MAX_BUBBLES,
   FLOW_LIQUIDITY_HEATMAP_MAX_COLUMNS,
   FLOW_LIQUIDITY_HEATMAP_MAX_PRICE_BUCKETS,
@@ -31,6 +32,10 @@ import {
   type FlowTapeSymbol,
 } from "../contracts/flow.ts";
 import { FLOW_INSTRUMENTS } from "./flow-features.ts";
+import {
+  detectHeatmapIcebergs,
+  FLOW_ICEBERG_PROFILES,
+} from "./flow-iceberg-rules.ts";
 
 export const FLOW_LIQUIDITY_HEATMAP_SAMPLE_SECONDS = 5;
 export const FLOW_LIQUIDITY_HEATMAP_INTENSITY_QUANTILE = 0.95;
@@ -674,12 +679,12 @@ const aggregateTapeBubbles = (
 };
 
 type BuiltBubbles = Readonly<{
+  activeSeconds: readonly ActiveTapeSecond[];
   bubbles: FlowLiquidityHeatmapBubble[];
   bubbleSource: FlowLiquidityHeatmapBubbleSource;
   bubbleStepSeconds: number | null;
   bubblesTruncated: boolean;
 }>;
-
 const buildBubbles = (
   tapeRows: readonly StoredTapeSecondBubblesInput[],
   keptTrades: readonly StoredLargeTradeInput[],
@@ -706,6 +711,7 @@ const buildBubbles = (
       ? all.slice(-FLOW_LIQUIDITY_HEATMAP_MAX_BUBBLES)
       : all;
     return {
+      activeSeconds,
       bubbleSource: "tape_seconds",
       bubbleStepSeconds: step,
       bubbles,
@@ -714,6 +720,7 @@ const buildBubbles = (
   }
   if (keptTrades.length > 0) {
     return {
+      activeSeconds: [],
       bubbleSource: "large_trades",
       bubbleStepSeconds: null,
       bubbles: keptTrades.map((trade) => ({
@@ -730,6 +737,7 @@ const buildBubbles = (
     };
   }
   return {
+    activeSeconds: [],
     bubbleSource: "none",
     bubbleStepSeconds: null,
     bubbles: [],
@@ -826,6 +834,16 @@ export const buildFlowLiquidityHeatmap = (
     grid
   );
   const { currentDom, walls } = rankActiveDomAndWalls(built, grid.priceLevels);
+  const icebergProfile = FLOW_ICEBERG_PROFILES[input.symbol];
+  const icebergs =
+    builtBubbles.bubbleSource === "tape_seconds"
+      ? detectHeatmapIcebergs({
+          minTick: grid.minTick,
+          snapshots: snapshotsInWindow,
+          symbol: input.symbol,
+          tapeSeconds: builtBubbles.activeSeconds,
+        })
+      : [];
 
   return {
     axisEnd: axis.axisEnd.toISOString(),
@@ -846,12 +864,17 @@ export const buildFlowLiquidityHeatmap = (
     contract: grid.newestSnap?.contract ?? null,
     currentDom,
     depth: input.depth,
+    icebergs,
     minTick: grid.minTick,
     priceLevels: grid.priceLevels,
     priceMax: grid.priceMax,
     priceMin: grid.priceMin,
     priceStep: grid.priceStep,
     rules: {
+      icebergHorizonContracts: icebergProfile.horizonContracts,
+      icebergMinFilled: icebergProfile.minFilledContracts,
+      icebergMinRatio: icebergProfile.minRatio,
+      icebergRulesVersion: FLOW_ICEBERG_RULES_VERSION,
       intensityQuantile: FLOW_LIQUIDITY_HEATMAP_INTENSITY_QUANTILE,
       largeTradeLimit,
       maxBubbles: FLOW_LIQUIDITY_HEATMAP_MAX_BUBBLES,

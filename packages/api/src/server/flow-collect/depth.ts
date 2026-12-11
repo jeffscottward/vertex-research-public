@@ -153,6 +153,7 @@ const collectStreamedDepth = async (
     state.deps.repository.insertBooks(batch)
   );
   const { note, written } = await storeBookSnapshots(state, rows);
+  state.streamedSnapshots.set(instrument.symbol, rows);
   return {
     events: 0,
     items: items + written,

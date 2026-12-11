@@ -1,0 +1,707 @@
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  viewBox="0 0 1200 680"
+  width="1200"
+  height="680"
+  role="img"
+  aria-label="Before vs After MOCK: Vertex Iceberg Detection on Live DOM and Bookmap Heatmap"
+>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0f1115" />
+      <stop offset="100%" stop-color="#14171d" />
+    </linearGradient>
+    <linearGradient id="water" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1e3a5f" stop-opacity="0.35" />
+      <stop offset="100%" stop-color="#0a1628" stop-opacity="0.75" />
+    </linearGradient>
+    <linearGradient id="iceHidden" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#eab308" stop-opacity="0.72" />
+      <stop offset="100%" stop-color="#ca8a04" stop-opacity="0.28" />
+    </linearGradient>
+    <marker
+      id="arrowGold"
+      viewBox="0 0 10 10"
+      refX="8"
+      refY="5"
+      markerWidth="7"
+      markerHeight="7"
+      orient="auto"
+    >
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#eab308" />
+    </marker>
+  </defs>
+
+  <rect width="1200" height="680" fill="url(#bg)" />
+
+  <!-- Header -->
+  <text
+    x="36"
+    y="42"
+    fill="#e5e7eb"
+    font-family="ui-sans-serif, system-ui, sans-serif"
+    font-size="22"
+    font-weight="700"
+  >
+    Vertex Iceberg Detection: Before vs After
+  </text>
+  <rect
+    x="466"
+    y="21"
+    width="66"
+    height="26"
+    rx="4"
+    fill="#eab308"
+    fill-opacity="0.2"
+    stroke="#eab308"
+    stroke-width="1.2"
+  />
+  <text
+    x="499"
+    y="39"
+    text-anchor="middle"
+    fill="#eab308"
+    font-family="ui-monospace, monospace"
+    font-size="13"
+    font-weight="700"
+  >
+    MOCK
+  </text>
+  <text
+    x="550"
+    y="39"
+    fill="#9aa0a8"
+    font-family="ui-sans-serif, system-ui, sans-serif"
+    font-size="13"
+  >
+    Research display only · L2 + tape inferred (no MBO Order IDs) · no live
+    order path
+  </text>
+
+  <!-- BEFORE Panel -->
+  <rect
+    x="36"
+    y="72"
+    width="528"
+    height="572"
+    rx="10"
+    fill="#181b21"
+    stroke="#2a2f3a"
+    stroke-width="1.5"
+  />
+  <text
+    x="58"
+    y="106"
+    fill="#9aa0a8"
+    font-family="ui-sans-serif, system-ui, sans-serif"
+    font-size="16"
+    font-weight="700"
+  >
+    BEFORE — Resting Depth Only
+  </text>
+
+  <!-- Before DOM mini-ladder -->
+  <rect
+    x="58"
+    y="126"
+    width="484"
+    height="236"
+    rx="6"
+    fill="#121418"
+    stroke="#262a33"
+  />
+  <text
+    x="74"
+    y="149"
+    fill="#9aa0a8"
+    font-family="ui-monospace, monospace"
+    font-size="12"
+  >
+    Live DOM (ES) — No hidden-liquidity indicator
+  </text>
+  <line x1="58" y1="158" x2="542" y2="158" stroke="#262a33" />
+  <!-- Rows -->
+  <g font-family="ui-monospace, monospace" font-size="12">
+    <text x="148" y="182" fill="#9aa0a8" text-anchor="end">Bid</text>
+    <text x="278" y="182" fill="#9aa0a8" text-anchor="middle">Price</text>
+    <text x="380" y="182" fill="#9aa0a8">Ask</text>
+    <text x="524" y="182" fill="#9aa0a8" text-anchor="end">Volume</text>
+
+    <rect
+      x="356"
+      y="192"
+      width="52"
+      height="20"
+      rx="2"
+      fill="#ef4444"
+      fill-opacity="0.28"
+    />
+    <text x="278" y="207" fill="#dbdee1" text-anchor="middle">6575.50</text>
+    <text x="364" y="207" fill="#fca5a5">34</text>
+    <text x="524" y="207" fill="#9aa0a8" text-anchor="end">86</text>
+
+    <rect
+      x="356"
+      y="218"
+      width="44"
+      height="20"
+      rx="2"
+      fill="#ef4444"
+      fill-opacity="0.28"
+    />
+    <text x="278" y="233" fill="#dbdee1" text-anchor="middle">6575.25</text>
+    <text x="364" y="233" fill="#fca5a5">29</text>
+    <text x="524" y="233" fill="#9aa0a8" text-anchor="end">112</text>
+
+    <!-- Bid row 6575.00 looks tiny (size 1) -->
+    <rect
+      x="136"
+      y="244"
+      width="14"
+      height="20"
+      rx="2"
+      fill="#22c55e"
+      fill-opacity="0.28"
+    />
+    <text x="148" y="259" fill="#86efac" text-anchor="end">1</text>
+    <text x="278" y="259" fill="#dbdee1" text-anchor="middle">6575.00</text>
+    <text x="524" y="259" fill="#9aa0a8" text-anchor="end">484</text>
+
+    <rect
+      x="102"
+      y="270"
+      width="48"
+      height="20"
+      rx="2"
+      fill="#22c55e"
+      fill-opacity="0.28"
+    />
+    <text x="148" y="285" fill="#86efac" text-anchor="end">31</text>
+    <text x="278" y="285" fill="#dbdee1" text-anchor="middle">6574.75</text>
+    <text x="524" y="285" fill="#9aa0a8" text-anchor="end">41</text>
+
+    <rect
+      x="94"
+      y="296"
+      width="56"
+      height="20"
+      rx="2"
+      fill="#22c55e"
+      fill-opacity="0.28"
+    />
+    <text x="148" y="311" fill="#86efac" text-anchor="end">38</text>
+    <text x="278" y="311" fill="#dbdee1" text-anchor="middle">6574.50</text>
+    <text x="524" y="311" fill="#9aa0a8" text-anchor="end">28</text>
+  </g>
+  <!-- Callout showing hidden gap -->
+  <text
+    x="74"
+    y="346"
+    fill="#9aa0a8"
+    font-family="ui-sans-serif, system-ui, sans-serif"
+    font-size="12"
+  >
+    6575.00 shows size 1 — 484 traded blends into raw volume
+  </text>
+
+  <!-- Before Bookmap mini-chart -->
+  <rect
+    x="58"
+    y="382"
+    width="484"
+    height="238"
+    rx="6"
+    fill="#121418"
+    stroke="#262a33"
+  />
+  <text
+    x="74"
+    y="405"
+    fill="#9aa0a8"
+    font-family="ui-monospace, monospace"
+    font-size="12"
+  >
+    Bookmap Heatmap — BBO + Bubbles, No Iceberg Layer
+  </text>
+  <line x1="58" y1="414" x2="542" y2="414" stroke="#262a33" />
+  <!-- Heat bands -->
+  <rect
+    x="74"
+    y="440"
+    width="448"
+    height="16"
+    fill="#1d4ed8"
+    fill-opacity="0.28"
+  />
+  <rect
+    x="74"
+    y="492"
+    width="448"
+    height="14"
+    fill="#f97316"
+    fill-opacity="0.32"
+  />
+  <rect
+    x="74"
+    y="538"
+    width="448"
+    height="16"
+    fill="#1d4ed8"
+    fill-opacity="0.22"
+  />
+  <!-- BBO step lines -->
+  <polyline
+    points="74,476 160,476 160,468 260,468 260,486 380,486 380,500 520,500"
+    fill="none"
+    stroke="#ef4444"
+    stroke-width="2"
+  />
+  <polyline
+    points="74,492 160,492 160,484 260,484 260,502 380,502 380,516 520,516"
+    fill="none"
+    stroke="#22c55e"
+    stroke-width="2"
+  />
+  <!-- Bubbles -->
+  <circle
+    cx="190"
+    cy="492"
+    r="10"
+    fill="#ef4444"
+    fill-opacity="0.45"
+    stroke="#ef4444"
+  />
+  <circle
+    cx="290"
+    cy="502"
+    r="14"
+    fill="#ef4444"
+    fill-opacity="0.45"
+    stroke="#ef4444"
+  />
+  <circle
+    cx="420"
+    cy="516"
+    r="11"
+    fill="#22c55e"
+    fill-opacity="0.45"
+    stroke="#22c55e"
+  />
+  <text
+    x="74"
+    y="602"
+    fill="#9aa0a8"
+    font-family="ui-sans-serif, system-ui, sans-serif"
+    font-size="12"
+  >
+    No survival estimate, no exhaustion probability, no iceberg events
+  </text>
+
+  <!-- Center Transition Arrow -->
+  <line
+    x1="572"
+    y1="358"
+    x2="626"
+    y2="358"
+    stroke="#eab308"
+    stroke-width="3"
+    marker-end="url(#arrowGold)"
+  />
+
+  <!-- AFTER Panel -->
+  <rect
+    x="636"
+    y="72"
+    width="528"
+    height="572"
+    rx="10"
+    fill="#181b21"
+    stroke="#eab308"
+    stroke-opacity="0.55"
+    stroke-width="1.5"
+  />
+  <text
+    x="658"
+    y="106"
+    fill="#f3f4f6"
+    font-family="ui-sans-serif, system-ui, sans-serif"
+    font-size="16"
+    font-weight="700"
+  >
+    AFTER — Iceberg Survival &amp; Exhaustion Layer
+  </text>
+
+  <!-- Iceberg graphic + gauge strip -->
+  <rect
+    x="658"
+    y="122"
+    width="484"
+    height="128"
+    rx="6"
+    fill="#0d1320"
+    stroke="#263144"
+  />
+  <!-- Waterline -->
+  <rect x="659" y="168" width="482" height="81" rx="0" fill="url(#water)" />
+  <path
+    d="M 659 168 Q 720 163 780 168 T 900 168 T 1020 168 T 1141 168"
+    fill="none"
+    stroke="#38bdf8"
+    stroke-width="1.8"
+  />
+  <!-- Iceberg tip above water -->
+  <polygon
+    points="755,168 775,140 795,168"
+    fill="#fde047"
+    stroke="#eab308"
+    stroke-width="1.2"
+  />
+  <text
+    x="804"
+    y="155"
+    fill="#fde047"
+    font-family="ui-monospace, monospace"
+    font-size="11"
+  >
+    shows 1
+  </text>
+  <!-- Iceberg mass below water -->
+  <polygon
+    points="722,168 828,168 818,205 796,232 752,226 732,198"
+    fill="url(#iceHidden)"
+    stroke="#eab308"
+    stroke-width="1.2"
+  />
+  <text
+    x="775"
+    y="202"
+    text-anchor="middle"
+    fill="#fef08a"
+    font-family="ui-monospace, monospace"
+    font-size="12"
+    font-weight="700"
+  >
+    ~176 hidden
+  </text>
+  <text
+    x="775"
+    y="218"
+    text-anchor="middle"
+    fill="#cbd5e1"
+    font-family="ui-monospace, monospace"
+    font-size="10"
+  >
+    filled 484 · 12 refills
+  </text>
+
+  <!-- Exhaustion Gauge -->
+  <rect
+    x="890"
+    y="134"
+    width="238"
+    height="104"
+    rx="6"
+    fill="#12161f"
+    stroke="#2a3140"
+  />
+  <text
+    x="904"
+    y="152"
+    fill="#9aa0a8"
+    font-family="ui-sans-serif, system-ui, sans-serif"
+    font-size="11"
+  >
+    RUN-OUT PROB (NEXT 100)
+  </text>
+  <text
+    x="904"
+    y="186"
+    fill="#22c55e"
+    font-family="ui-monospace, monospace"
+    font-size="28"
+    font-weight="700"
+  >
+    18%
+  </text>
+  <rect
+    x="976"
+    y="164"
+    width="136"
+    height="22"
+    rx="4"
+    fill="#22c55e"
+    fill-opacity="0.18"
+    stroke="#22c55e"
+  />
+  <text
+    x="1044"
+    y="179"
+    text-anchor="middle"
+    fill="#86efac"
+    font-family="ui-monospace, monospace"
+    font-size="11"
+    font-weight="700"
+  >
+    INTACT (&lt;25%)
+  </text>
+  <text
+    x="904"
+    y="208"
+    fill="#cbd5e1"
+    font-family="ui-monospace, monospace"
+    font-size="11"
+  >
+    λ 26.5/s · OFI +51 · ρ 1.4/s
+  </text>
+  <text
+    x="904"
+    y="226"
+    fill="#9aa0a8"
+    font-family="ui-monospace, monospace"
+    font-size="10"
+  >
+    L2+tape inferred (no MBO)
+  </text>
+
+  <!-- After Live DOM row highlight -->
+  <rect
+    x="658"
+    y="264"
+    width="484"
+    height="148"
+    rx="6"
+    fill="#121418"
+    stroke="#262a33"
+  />
+  <text
+    x="674"
+    y="286"
+    fill="#dbdee1"
+    font-family="ui-monospace, monospace"
+    font-size="12"
+  >
+    Live DOM — Row Badge + Live 10s Telemetry
+  </text>
+  <line x1="658" y1="295" x2="1142" y2="295" stroke="#262a33" />
+  <g font-family="ui-monospace, monospace" font-size="12">
+    <text x="742" y="317" fill="#9aa0a8" text-anchor="end">29</text>
+    <text x="842" y="317" fill="#dbdee1" text-anchor="middle">6575.25</text>
+    <text x="930" y="317" fill="#fca5a5">29</text>
+
+    <rect
+      x="664"
+      y="325"
+      width="472"
+      height="28"
+      rx="4"
+      fill="#eab308"
+      fill-opacity="0.14"
+      stroke="#eab308"
+      stroke-width="1"
+    />
+    <text x="742" y="344" fill="#fde047" text-anchor="end" font-weight="700">
+      1
+    </text>
+    <text x="842" y="344" fill="#fde047" text-anchor="middle" font-weight="700">
+      6575.00
+    </text>
+    <rect
+      x="898"
+      y="330"
+      width="96"
+      height="18"
+      rx="3"
+      fill="#22c55e"
+      fill-opacity="0.22"
+      stroke="#22c55e"
+    />
+    <text
+      x="946"
+      y="343"
+      text-anchor="middle"
+      fill="#86efac"
+      font-size="10"
+      font-weight="700"
+    >
+      ICE 18% INTACT
+    </text>
+    <text x="1126" y="344" fill="#fde047" text-anchor="end">484 (484x)</text>
+    <!-- High break risk example row -->
+    <rect
+      x="664"
+      y="360"
+      width="472"
+      height="24"
+      rx="4"
+      fill="#ef4444"
+      fill-opacity="0.12"
+      stroke="#ef4444"
+      stroke-opacity="0.6"
+    />
+    <text x="842" y="376" fill="#fca5a5" text-anchor="middle">6579.00</text>
+    <rect
+      x="898"
+      y="363"
+      width="96"
+      height="18"
+      rx="3"
+      fill="#ef4444"
+      fill-opacity="0.22"
+      stroke="#ef4444"
+    />
+    <text
+      x="946"
+      y="376"
+      text-anchor="middle"
+      fill="#fca5a5"
+      font-size="10"
+      font-weight="700"
+    >
+      ICE 62% BREAK
+    </text>
+    <text x="1126" y="376" fill="#fca5a5" text-anchor="end">180 (6x)</text>
+  </g>
+  <text
+    x="674"
+    y="403"
+    fill="#9aa0a8"
+    font-family="ui-sans-serif, system-ui, sans-serif"
+    font-size="11"
+  >
+    Row click / keyboard focus inspects S(s|f), R̂, refills, λ, OFI, ρ
+  </text>
+
+  <!-- After Bookmap with Iceberg overlay + Events -->
+  <rect
+    x="658"
+    y="426"
+    width="484"
+    height="196"
+    rx="6"
+    fill="#121418"
+    stroke="#262a33"
+  />
+  <text
+    x="674"
+    y="449"
+    fill="#dbdee1"
+    font-family="ui-monospace, monospace"
+    font-size="12"
+  >
+    Bookmap Heatmap — Iceberg Band + Break Marker + Events
+  </text>
+  <line x1="658" y1="458" x2="1142" y2="458" stroke="#262a33" />
+  <!-- Heat + BBO -->
+  <rect
+    x="674"
+    y="476"
+    width="448"
+    height="14"
+    fill="#1d4ed8"
+    fill-opacity="0.28"
+  />
+  <rect
+    x="674"
+    y="520"
+    width="448"
+    height="14"
+    fill="#f97316"
+    fill-opacity="0.32"
+  />
+  <polyline
+    points="674,504 780,504 780,496 890,496 890,512 985,512 985,554 1118,554"
+    fill="none"
+    stroke="#ef4444"
+    stroke-width="2"
+  />
+  <polyline
+    points="674,518 780,518 780,510 890,510 890,526 985,526 985,568 1118,568"
+    fill="none"
+    stroke="#22c55e"
+    stroke-width="2"
+  />
+  <!-- Gold dashed iceberg band -->
+  <line
+    x1="700"
+    y1="526"
+    x2="985"
+    y2="526"
+    stroke="#eab308"
+    stroke-width="2.5"
+    stroke-dasharray="6,4"
+  />
+  <!-- Diamond active marker -->
+  <polygon
+    points="770,518 778,526 770,534 762,526"
+    fill="#22c55e"
+    stroke="#fef08a"
+    stroke-width="1.2"
+  />
+  <text
+    x="786"
+    y="544"
+    fill="#86efac"
+    font-family="ui-monospace, monospace"
+    font-size="10"
+  >
+    ICE BID 18%
+  </text>
+  <!-- Exhausted break X marker -->
+  <polygon
+    points="985,518 993,526 985,534 977,526"
+    fill="#ef4444"
+    stroke="#fecaca"
+    stroke-width="1.2"
+  />
+  <text
+    x="998"
+    y="530"
+    fill="#fca5a5"
+    font-family="ui-monospace, monospace"
+    font-size="10"
+    font-weight="700"
+  >
+    RAN OUT
+  </text>
+  <!-- Signal pill row -->
+  <rect
+    x="674"
+    y="582"
+    width="214"
+    height="26"
+    rx="4"
+    fill="#eab308"
+    fill-opacity="0.16"
+    stroke="#eab308"
+  />
+  <text
+    x="781"
+    y="599"
+    text-anchor="middle"
+    fill="#fde047"
+    font-family="ui-monospace, monospace"
+    font-size="11"
+  >
+    flow_events: iceberg_detected
+  </text>
+  <rect
+    x="902"
+    y="582"
+    width="220"
+    height="26"
+    rx="4"
+    fill="#ef4444"
+    fill-opacity="0.16"
+    stroke="#ef4444"
+  />
+  <text
+    x="1012"
+    y="599"
+    text-anchor="middle"
+    fill="#fca5a5"
+    font-family="ui-monospace, monospace"
+    font-size="11"
+  >
+    flow_events: iceberg_exhausted
+  </text>
+</svg>

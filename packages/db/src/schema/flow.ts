@@ -60,6 +60,8 @@ export type FlowEventKindValue =
   | "absorption"
   | "stacked_imbalance"
   | "exhaustion"
+  | "iceberg_detected"
+  | "iceberg_exhausted"
   | "option_sweep"
   | "option_block"
   | "option_golden_sweep"
