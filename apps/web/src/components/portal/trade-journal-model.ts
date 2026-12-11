@@ -2,7 +2,10 @@
 // list and the cumulative realized P&L line, all from the IBKR executions of one snapshot.
 // Used by: trade-journal.tsx, trade-journal-chart.tsx, dashboard-widgets.tsx (journal summary).
 // See: packages/api/src/contracts/portfolio-monitor.ts (PortfolioMonitorExecutionSchema).
-import type { PortfolioMonitorExecution } from "@darkfactory/api";
+import type {
+  AttachedExitPlan,
+  PortfolioMonitorExecution,
+} from "@darkfactory/api";
 
 import { ibkrTimeKey } from "./portfolio-monitor-model.ts";
 
@@ -293,3 +296,58 @@ export const journalTime = (time: string): string => {
   const [, year, month, day, clock, zone] = match;
   return `${year}-${month}-${day} ${clock}${zone}`;
 };
+
+export type JournalAttachedTradePlan = Readonly<{
+  attachedExitPlan: AttachedExitPlan;
+  contractLabel: string;
+  entryPrice: number;
+  id: string;
+  orderRef?: string | null | undefined;
+  permId?: number | null | undefined;
+  quantity: number;
+  status: "prepared" | "submitted" | "filled" | "closed";
+  symbol: string;
+}>;
+
+export type JournalMergedPlanRow = Readonly<{
+  matchedFills: number;
+  outcome: "winner" | "loser" | "open";
+  plan: JournalAttachedTradePlan;
+  realizedPnl: number | null;
+}>;
+
+/**
+ * Pairs prepared/submitted trade plans (entry thesis + both attached exit sides) with IBKR
+ * execution fills by permId or symbol so every trade logs its plan and outcome (winners & losers).
+ */
+export const mergeJournalPlansWithFills = (
+  plans: readonly JournalAttachedTradePlan[],
+  executions: readonly PortfolioMonitorExecution[]
+): JournalMergedPlanRow[] =>
+  plans.map((plan) => {
+    const matched = executions.filter((exec) => {
+      if (
+        plan.permId !== null &&
+        plan.permId !== undefined &&
+        exec.permId !== null
+      ) {
+        return exec.permId === plan.permId;
+      }
+      return exec.symbol.toUpperCase() === plan.symbol.toUpperCase();
+    });
+    const closingFills = matched.filter(
+      (exec) => exec.realized !== null && exec.realized !== 0
+    );
+    const realizedPnl =
+      closingFills.length === 0
+        ? null
+        : closingFills.reduce((sum, exec) => sum + (exec.realized ?? 0), 0);
+    const outcome: JournalMergedPlanRow["outcome"] =
+      realizedPnl === null ? "open" : realizedPnl > 0 ? "winner" : "loser";
+    return {
+      matchedFills: matched.length,
+      outcome,
+      plan,
+      realizedPnl,
+    };
+  });

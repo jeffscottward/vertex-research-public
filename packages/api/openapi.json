@@ -135147,6 +135147,32 @@
                   "order": {
                     "additionalProperties": false,
                     "properties": {
+                      "attachedExitPlan": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "entryThesis": {
+                            "maxLength": 500,
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "profitTargetPrice": {
+                            "maximum": 100000,
+                            "minimum": 0,
+                            "type": "number"
+                          },
+                          "stopLossPrice": {
+                            "maximum": 100000,
+                            "minimum": 0,
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "entryThesis",
+                          "profitTargetPrice",
+                          "stopLossPrice"
+                        ],
+                        "type": "object"
+                      },
                       "legs": {
                         "items": {
                           "additionalProperties": false,
@@ -135250,6 +135276,32 @@
                         {
                           "additionalProperties": false,
                           "properties": {
+                            "attachedExitPlan": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "entryThesis": {
+                                  "maxLength": 500,
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "profitTargetPrice": {
+                                  "maximum": 100000,
+                                  "minimum": 0,
+                                  "type": "number"
+                                },
+                                "stopLossPrice": {
+                                  "maximum": 100000,
+                                  "minimum": 0,
+                                  "type": "number"
+                                }
+                              },
+                              "required": [
+                                "entryThesis",
+                                "profitTargetPrice",
+                                "stopLossPrice"
+                              ],
+                              "type": "object"
+                            },
                             "legs": {
                               "items": {
                                 "additionalProperties": false,
@@ -135598,6 +135650,32 @@
                         {
                           "additionalProperties": false,
                           "properties": {
+                            "attachedExitPlan": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "entryThesis": {
+                                  "maxLength": 500,
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "profitTargetPrice": {
+                                  "maximum": 100000,
+                                  "minimum": 0,
+                                  "type": "number"
+                                },
+                                "stopLossPrice": {
+                                  "maximum": 100000,
+                                  "minimum": 0,
+                                  "type": "number"
+                                }
+                              },
+                              "required": [
+                                "entryThesis",
+                                "profitTargetPrice",
+                                "stopLossPrice"
+                              ],
+                              "type": "object"
+                            },
                             "legs": {
                               "items": {
                                 "additionalProperties": false,
@@ -136666,6 +136744,32 @@
                         {
                           "additionalProperties": false,
                           "properties": {
+                            "attachedExitPlan": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "entryThesis": {
+                                  "maxLength": 500,
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "profitTargetPrice": {
+                                  "maximum": 100000,
+                                  "minimum": 0,
+                                  "type": "number"
+                                },
+                                "stopLossPrice": {
+                                  "maximum": 100000,
+                                  "minimum": 0,
+                                  "type": "number"
+                                }
+                              },
+                              "required": [
+                                "entryThesis",
+                                "profitTargetPrice",
+                                "stopLossPrice"
+                              ],
+                              "type": "object"
+                            },
                             "legs": {
                               "items": {
                                 "additionalProperties": false,
@@ -137014,6 +137118,32 @@
                         {
                           "additionalProperties": false,
                           "properties": {
+                            "attachedExitPlan": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "entryThesis": {
+                                  "maxLength": 500,
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "profitTargetPrice": {
+                                  "maximum": 100000,
+                                  "minimum": 0,
+                                  "type": "number"
+                                },
+                                "stopLossPrice": {
+                                  "maximum": 100000,
+                                  "minimum": 0,
+                                  "type": "number"
+                                }
+                              },
+                              "required": [
+                                "entryThesis",
+                                "profitTargetPrice",
+                                "stopLossPrice"
+                              ],
+                              "type": "object"
+                            },
                             "legs": {
                               "items": {
                                 "additionalProperties": false,
@@ -138833,6 +138963,32 @@
                               {
                                 "additionalProperties": false,
                                 "properties": {
+                                  "attachedExitPlan": {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "entryThesis": {
+                                        "maxLength": 500,
+                                        "minLength": 1,
+                                        "type": "string"
+                                      },
+                                      "profitTargetPrice": {
+                                        "maximum": 100000,
+                                        "minimum": 0,
+                                        "type": "number"
+                                      },
+                                      "stopLossPrice": {
+                                        "maximum": 100000,
+                                        "minimum": 0,
+                                        "type": "number"
+                                      }
+                                    },
+                                    "required": [
+                                      "entryThesis",
+                                      "profitTargetPrice",
+                                      "stopLossPrice"
+                                    ],
+                                    "type": "object"
+                                  },
                                   "legs": {
                                     "items": {
                                       "additionalProperties": false,
@@ -139181,6 +139337,32 @@
                               {
                                 "additionalProperties": false,
                                 "properties": {
+                                  "attachedExitPlan": {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "entryThesis": {
+                                        "maxLength": 500,
+                                        "minLength": 1,
+                                        "type": "string"
+                                      },
+                                      "profitTargetPrice": {
+                                        "maximum": 100000,
+                                        "minimum": 0,
+                                        "type": "number"
+                                      },
+                                      "stopLossPrice": {
+                                        "maximum": 100000,
+                                        "minimum": 0,
+                                        "type": "number"
+                                      }
+                                    },
+                                    "required": [
+                                      "entryThesis",
+                                      "profitTargetPrice",
+                                      "stopLossPrice"
+                                    ],
+                                    "type": "object"
+                                  },
                                   "legs": {
                                     "items": {
                                       "additionalProperties": false,
@@ -194582,6 +194764,32 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "attachedExitPlan": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "entryThesis": {
+                        "maxLength": 500,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "profitTargetPrice": {
+                        "maximum": 100000,
+                        "minimum": 0,
+                        "type": "number"
+                      },
+                      "stopLossPrice": {
+                        "maximum": 100000,
+                        "minimum": 0,
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "entryThesis",
+                      "profitTargetPrice",
+                      "stopLossPrice"
+                    ],
+                    "type": "object"
+                  },
                   "legs": {
                     "items": {
                       "additionalProperties": false,
@@ -194839,6 +195047,32 @@
                         "order": {
                           "additionalProperties": false,
                           "properties": {
+                            "attachedExitPlan": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "entryThesis": {
+                                  "maxLength": 500,
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "profitTargetPrice": {
+                                  "maximum": 100000,
+                                  "minimum": 0,
+                                  "type": "number"
+                                },
+                                "stopLossPrice": {
+                                  "maximum": 100000,
+                                  "minimum": 0,
+                                  "type": "number"
+                                }
+                              },
+                              "required": [
+                                "entryThesis",
+                                "profitTargetPrice",
+                                "stopLossPrice"
+                              ],
+                              "type": "object"
+                            },
                             "legs": {
                               "items": {
                                 "additionalProperties": false,
@@ -195453,6 +195687,32 @@
                   "order": {
                     "additionalProperties": false,
                     "properties": {
+                      "attachedExitPlan": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "entryThesis": {
+                            "maxLength": 500,
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "profitTargetPrice": {
+                            "maximum": 100000,
+                            "minimum": 0,
+                            "type": "number"
+                          },
+                          "stopLossPrice": {
+                            "maximum": 100000,
+                            "minimum": 0,
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "entryThesis",
+                          "profitTargetPrice",
+                          "stopLossPrice"
+                        ],
+                        "type": "object"
+                      },
                       "legs": {
                         "items": {
                           "additionalProperties": false,
@@ -197007,6 +197267,32 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "attachedExitPlan": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "entryThesis": {
+                        "maxLength": 500,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "profitTargetPrice": {
+                        "maximum": 100000,
+                        "minimum": 0,
+                        "type": "number"
+                      },
+                      "stopLossPrice": {
+                        "maximum": 100000,
+                        "minimum": 0,
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "entryThesis",
+                      "profitTargetPrice",
+                      "stopLossPrice"
+                    ],
+                    "type": "object"
+                  },
                   "expiry": {
                     "pattern": "^(\\d{8})?$",
                     "type": "string"
@@ -197310,6 +197596,32 @@
                         "order": {
                           "additionalProperties": false,
                           "properties": {
+                            "attachedExitPlan": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "entryThesis": {
+                                  "maxLength": 500,
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "profitTargetPrice": {
+                                  "maximum": 100000,
+                                  "minimum": 0,
+                                  "type": "number"
+                                },
+                                "stopLossPrice": {
+                                  "maximum": 100000,
+                                  "minimum": 0,
+                                  "type": "number"
+                                }
+                              },
+                              "required": [
+                                "entryThesis",
+                                "profitTargetPrice",
+                                "stopLossPrice"
+                              ],
+                              "type": "object"
+                            },
                             "expiry": {
                               "pattern": "^(\\d{8})?$",
                               "type": "string"
@@ -199336,6 +199648,32 @@
                   "order": {
                     "additionalProperties": false,
                     "properties": {
+                      "attachedExitPlan": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "entryThesis": {
+                            "maxLength": 500,
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "profitTargetPrice": {
+                            "maximum": 100000,
+                            "minimum": 0,
+                            "type": "number"
+                          },
+                          "stopLossPrice": {
+                            "maximum": 100000,
+                            "minimum": 0,
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "entryThesis",
+                          "profitTargetPrice",
+                          "stopLossPrice"
+                        ],
+                        "type": "object"
+                      },
                       "expiry": {
                         "pattern": "^(\\d{8})?$",
                         "type": "string"
@@ -266876,6 +267214,32 @@
                     },
                     "order": {
                       "properties": {
+                        "attachedExitPlan": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "entryThesis": {
+                              "maxLength": 500,
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "profitTargetPrice": {
+                              "maximum": 100000,
+                              "minimum": 0,
+                              "type": "number"
+                            },
+                            "stopLossPrice": {
+                              "maximum": 100000,
+                              "minimum": 0,
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "entryThesis",
+                            "profitTargetPrice",
+                            "stopLossPrice"
+                          ],
+                          "type": "object"
+                        },
                         "cancellable": {
                           "type": "boolean"
                         },
@@ -267547,6 +267911,32 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "attachedExitPlan": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "entryThesis": {
+                        "maxLength": 500,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "profitTargetPrice": {
+                        "maximum": 100000,
+                        "minimum": 0,
+                        "type": "number"
+                      },
+                      "stopLossPrice": {
+                        "maximum": 100000,
+                        "minimum": 0,
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "entryThesis",
+                      "profitTargetPrice",
+                      "stopLossPrice"
+                    ],
+                    "type": "object"
+                  },
                   "goLiveDraftId": {
                     "maxLength": 80,
                     "minLength": 1,
@@ -267781,6 +268171,32 @@
                         "order": {
                           "additionalProperties": false,
                           "properties": {
+                            "attachedExitPlan": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "entryThesis": {
+                                  "maxLength": 500,
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "profitTargetPrice": {
+                                  "maximum": 100000,
+                                  "minimum": 0,
+                                  "type": "number"
+                                },
+                                "stopLossPrice": {
+                                  "maximum": 100000,
+                                  "minimum": 0,
+                                  "type": "number"
+                                }
+                              },
+                              "required": [
+                                "entryThesis",
+                                "profitTargetPrice",
+                                "stopLossPrice"
+                              ],
+                              "type": "object"
+                            },
                             "legs": {
                               "items": {
                                 "additionalProperties": false,
@@ -268467,6 +268883,32 @@
                   "order": {
                     "additionalProperties": false,
                     "properties": {
+                      "attachedExitPlan": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "entryThesis": {
+                            "maxLength": 500,
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "profitTargetPrice": {
+                            "maximum": 100000,
+                            "minimum": 0,
+                            "type": "number"
+                          },
+                          "stopLossPrice": {
+                            "maximum": 100000,
+                            "minimum": 0,
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "entryThesis",
+                          "profitTargetPrice",
+                          "stopLossPrice"
+                        ],
+                        "type": "object"
+                      },
                       "legs": {
                         "items": {
                           "additionalProperties": false,
@@ -269168,6 +269610,32 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "attachedExitPlan": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "entryThesis": {
+                        "maxLength": 500,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "profitTargetPrice": {
+                        "maximum": 100000,
+                        "minimum": 0,
+                        "type": "number"
+                      },
+                      "stopLossPrice": {
+                        "maximum": 100000,
+                        "minimum": 0,
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "entryThesis",
+                      "profitTargetPrice",
+                      "stopLossPrice"
+                    ],
+                    "type": "object"
+                  },
                   "expiry": {
                     "pattern": "^(\\d{8})?$",
                     "type": "string"
@@ -269443,6 +269911,32 @@
                         "order": {
                           "additionalProperties": false,
                           "properties": {
+                            "attachedExitPlan": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "entryThesis": {
+                                  "maxLength": 500,
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "profitTargetPrice": {
+                                  "maximum": 100000,
+                                  "minimum": 0,
+                                  "type": "number"
+                                },
+                                "stopLossPrice": {
+                                  "maximum": 100000,
+                                  "minimum": 0,
+                                  "type": "number"
+                                }
+                              },
+                              "required": [
+                                "entryThesis",
+                                "profitTargetPrice",
+                                "stopLossPrice"
+                              ],
+                              "type": "object"
+                            },
                             "expiry": {
                               "pattern": "^(\\d{8})?$",
                               "type": "string"
@@ -270163,6 +270657,32 @@
                     "openOrders": {
                       "items": {
                         "properties": {
+                          "attachedExitPlan": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "entryThesis": {
+                                "maxLength": 500,
+                                "minLength": 1,
+                                "type": "string"
+                              },
+                              "profitTargetPrice": {
+                                "maximum": 100000,
+                                "minimum": 0,
+                                "type": "number"
+                              },
+                              "stopLossPrice": {
+                                "maximum": 100000,
+                                "minimum": 0,
+                                "type": "number"
+                              }
+                            },
+                            "required": [
+                              "entryThesis",
+                              "profitTargetPrice",
+                              "stopLossPrice"
+                            ],
+                            "type": "object"
+                          },
                           "cancellable": {
                             "type": "boolean"
                           },
@@ -270846,6 +271366,32 @@
                   "order": {
                     "additionalProperties": false,
                     "properties": {
+                      "attachedExitPlan": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "entryThesis": {
+                            "maxLength": 500,
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "profitTargetPrice": {
+                            "maximum": 100000,
+                            "minimum": 0,
+                            "type": "number"
+                          },
+                          "stopLossPrice": {
+                            "maximum": 100000,
+                            "minimum": 0,
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "entryThesis",
+                          "profitTargetPrice",
+                          "stopLossPrice"
+                        ],
+                        "type": "object"
+                      },
                       "expiry": {
                         "pattern": "^(\\d{8})?$",
                         "type": "string"

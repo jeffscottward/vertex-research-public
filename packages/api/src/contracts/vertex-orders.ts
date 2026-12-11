@@ -1,6 +1,8 @@
 import { oc } from "@orpc/contract";
 import { z } from "zod";
 
+import { AttachedExitPlanSchema } from "./attached-exit-plan.ts";
+
 // Owner order screen (Portfolio > Orders). Options only, limit orders only, one order at a time.
 // Every submit and every cancel needs a server-issued confirm token from a preview call, so the
 // browser must show the review screen first. While VERTEX_ORDERS_ENABLED is not "true" every
@@ -44,6 +46,7 @@ const symbol = z
 
 export const VertexOrderInputSchema = z
   .object({
+    attachedExitPlan: AttachedExitPlanSchema.optional(),
     expiry: z.string().regex(/^(\d{8})?$/, "Expiry must be YYYYMMDD"),
     limitPrice: z.number().finite().positive().max(100_000),
     orderType: z.string().trim().toUpperCase().max(8),
@@ -110,6 +113,7 @@ export const VertexOrderGatesSchema = z.object({
 });
 
 export const VertexOpenOrderSchema = z.object({
+  attachedExitPlan: AttachedExitPlanSchema.optional(),
   cancellable: z.boolean(),
   expiry: z.string().nullable(),
   limitPrice: z.number().nullable(),
@@ -203,6 +207,7 @@ export type VertexComboLeg = z.infer<typeof VertexComboLegSchema>;
 
 export const VertexComboInputSchema = z
   .object({
+    attachedExitPlan: AttachedExitPlanSchema.optional(),
     legs: z.array(VertexComboLegSchema).min(2).max(6),
     limitPrice: z
       .number()

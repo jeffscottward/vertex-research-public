@@ -1,0 +1,215 @@
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  viewBox="0 0 960 420"
+  width="960"
+  height="420"
+  font-family="system-ui, -apple-system, sans-serif"
+>
+  <title>Vertex Attached Exits, Trade Journal and Payoff Graph</title>
+  <rect width="960" height="420" fill="#0d1117" rx="12" />
+  <text x="32" y="40" fill="#f0f6fc" font-size="20" font-weight="700">
+    Vertex Attached Exits, Trade Journal &amp; Payoff Graph
+  </text>
+  <text x="32" y="62" fill="#8b949e" font-size="13">
+    Before vs After — Every opening option order requires both exit sides before
+    submission
+  </text>
+
+  <!-- BEFORE BOX -->
+  <rect
+    x="32"
+    y="84"
+    width="430"
+    height="140"
+    fill="#161b22"
+    stroke="#30363d"
+    stroke-width="1.5"
+    rx="8"
+  />
+  <text x="52" y="110" fill="#f85149" font-size="14" font-weight="700">
+    BEFORE
+  </text>
+  <text x="52" y="136" fill="#c9d1d9" font-size="13">
+    1. Draft/Order shows only entry + max loss
+  </text>
+  <text x="52" y="160" fill="#c9d1d9" font-size="13">
+    2. No two-sided exit enforcement (TP + SL)
+  </text>
+  <text x="52" y="184" fill="#c9d1d9" font-size="13">
+    3. Trade journal logs fills only (no thesis/exits)
+  </text>
+  <text x="52" y="208" fill="#c9d1d9" font-size="13">
+    4. Clicking an order does not show payoff graph
+  </text>
+
+  <!-- ARROW -->
+  <line
+    x1="470"
+    y1="154"
+    x2="492"
+    y2="154"
+    stroke="#d29922"
+    stroke-width="2.5"
+  />
+  <polygon points="492,148 504,154 492,160" fill="#d29922" />
+
+  <!-- AFTER BOX -->
+  <rect
+    x="510"
+    y="84"
+    width="418"
+    height="140"
+    fill="#161b22"
+    stroke="#238636"
+    stroke-width="1.5"
+    rx="8"
+  />
+  <text x="530" y="110" fill="#3fb950" font-size="14" font-weight="700">
+    AFTER
+  </text>
+  <text x="530" y="136" fill="#f0f6fc" font-size="13">
+    1. Opening orders require TP + SL + Entry Thesis
+  </text>
+  <text x="530" y="160" fill="#f0f6fc" font-size="13">
+    2. Options-only, defined-risk, 2% max-loss gate kept
+  </text>
+  <text x="530" y="184" fill="#f0f6fc" font-size="13">
+    3. Journal records entry thesis + both exit sides
+  </text>
+  <text x="530" y="208" fill="#f0f6fc" font-size="13">
+    4. Click any order -> interactive dark payoff graph
+  </text>
+
+  <!-- PAYOFF MOCK DIAGRAM -->
+  <rect
+    x="32"
+    y="242"
+    width="896"
+    height="154"
+    fill="#161b22"
+    stroke="#30363d"
+    stroke-width="1.5"
+    rx="8"
+  />
+  <text x="52" y="266" fill="#d29922" font-size="13" font-weight="700">
+    DATA FLOW &amp; PAYOFF GRAPH (MOCK)
+  </text>
+
+  <!-- Flow nodes -->
+  <rect
+    x="52"
+    y="284"
+    width="170"
+    height="86"
+    fill="#0d1117"
+    stroke="#58a6ff"
+    stroke-width="1.2"
+    rx="6"
+  />
+  <text x="66" y="308" fill="#58a6ff" font-size="12" font-weight="700">
+    Order Validation
+  </text>
+  <text x="66" y="328" fill="#c9d1d9" font-size="11">Entry + TP + SL</text>
+  <text x="66" y="346" fill="#c9d1d9" font-size="11">
+    Options only / 2% cap
+  </text>
+
+  <line
+    x1="222"
+    y1="327"
+    x2="254"
+    y2="327"
+    stroke="#8b949e"
+    stroke-width="1.5"
+  />
+  <polygon points="254,322 264,327 254,332" fill="#8b949e" />
+
+  <rect
+    x="266"
+    y="284"
+    width="170"
+    height="86"
+    fill="#0d1117"
+    stroke="#a371f7"
+    stroke-width="1.2"
+    rx="6"
+  />
+  <text x="280" y="308" fill="#a371f7" font-size="12" font-weight="700">
+    Trade Journal
+  </text>
+  <text x="280" y="328" fill="#c9d1d9" font-size="11">Thesis + Both Exits</text>
+  <text x="280" y="346" fill="#c9d1d9" font-size="11">
+    Winners &amp; Losers
+  </text>
+
+  <line
+    x1="436"
+    y1="327"
+    x2="468"
+    y2="327"
+    stroke="#8b949e"
+    stroke-width="1.5"
+  />
+  <polygon points="468,322 478,327 468,332" fill="#8b949e" />
+
+  <rect
+    x="480"
+    y="284"
+    width="180"
+    height="86"
+    fill="#0d1117"
+    stroke="#3fb950"
+    stroke-width="1.2"
+    rx="6"
+  />
+  <text x="494" y="308" fill="#3fb950" font-size="12" font-weight="700">
+    Dashboard Orders
+  </text>
+  <text x="494" y="328" fill="#c9d1d9" font-size="11">TP &amp; SL Badges</text>
+  <text x="494" y="346" fill="#c9d1d9" font-size="11">
+    Click -> Payoff Graph
+  </text>
+
+  <line
+    x1="660"
+    y1="327"
+    x2="692"
+    y2="327"
+    stroke="#8b949e"
+    stroke-width="1.5"
+  />
+  <polygon points="692,322 702,327 692,332" fill="#8b949e" />
+
+  <!-- Mini payoff chart -->
+  <rect
+    x="704"
+    y="284"
+    width="204"
+    height="86"
+    fill="#0d1117"
+    stroke="#d29922"
+    stroke-width="1.2"
+    rx="6"
+  />
+  <line
+    x1="720"
+    y1="332"
+    x2="892"
+    y2="332"
+    stroke="#30363d"
+    stroke-width="1"
+    stroke-dasharray="3,3"
+  />
+  <polyline
+    points="724,358 776,358 836,304 888,304"
+    fill="none"
+    stroke="#3fb950"
+    stroke-width="2.2"
+  />
+  <circle cx="776" cy="358" r="3.5" fill="#f85149" />
+  <circle cx="806" cy="332" r="3.5" fill="#d29922" />
+  <circle cx="836" cy="304" r="3.5" fill="#3fb950" />
+  <text x="718" y="300" fill="#f85149" font-size="9">SL</text>
+  <text x="794" y="300" fill="#d29922" font-size="9">BE</text>
+  <text x="856" y="300" fill="#3fb950" font-size="9">TP</text>
+</svg>

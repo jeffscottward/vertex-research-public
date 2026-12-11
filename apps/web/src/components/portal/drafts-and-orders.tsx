@@ -13,6 +13,8 @@ import {
   orderRows,
   summaryText,
 } from "./drafts-and-orders-model.ts";
+import { OrderPayoffDialog } from "./order-payoff-dialog.tsx";
+import type { OrderPayoffInput } from "./order-payoff-model.ts";
 
 export type DraftsAndOrdersGateway = Readonly<{
   drafts: (
@@ -43,6 +45,9 @@ export const DraftsAndOrders = ({
   gateway,
 }: Readonly<{ gateway: DraftsAndOrdersGateway }>) => {
   const [view, setView] = useState<DraftsAndOrdersView | null>(null);
+  const [selectedOrder, setSelectedOrder] = useState<OrderPayoffInput | null>(
+    null
+  );
   useEffect(() => {
     const abort = new AbortController();
     const readOrders = gateway.orders;
@@ -99,18 +104,46 @@ export const DraftsAndOrders = ({
       {view !== null && view.drafts !== null && view.drafts.length > 0 ? (
         <ul className="space-y-2" data-drafts-list="">
           {view.drafts.map((draft) => (
-            <li className="text-sm" key={draft.id}>
-              <Link
-                className="inline-flex min-h-11 items-center font-medium underline underline-offset-4"
-                href={draft.href}
-                prefetch={false}
-              >
-                {draft.label}
-              </Link>{" "}
-              <span className="text-muted-foreground">
-                · {draft.state} · max loss {moneyText(draft.maxLoss)} · waiting
-                for: {draft.waitingFor}
-              </span>
+            <li
+              className="flex flex-wrap items-center justify-between gap-2 text-sm"
+              key={draft.id}
+            >
+              <div>
+                <Link
+                  className="inline-flex min-h-11 items-center font-medium underline underline-offset-4"
+                  href={draft.href}
+                  prefetch={false}
+                >
+                  {draft.label}
+                </Link>{" "}
+                <span className="text-muted-foreground">
+                  · {draft.state} · max loss {moneyText(draft.maxLoss)} ·
+                  waiting for: {draft.waitingFor}
+                </span>
+                {draft.attachedExitPlan === null ? null : (
+                  <span
+                    className="ml-2 inline-flex items-center gap-1.5 text-xs"
+                    data-attached-exits="present"
+                  >
+                    <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-success-foreground">
+                      TP ${draft.attachedExitPlan.profitTargetPrice.toFixed(2)}
+                    </span>
+                    <span className="rounded bg-rose-500/15 px-1.5 py-0.5 text-destructive">
+                      SL ${draft.attachedExitPlan.stopLossPrice.toFixed(2)}
+                    </span>
+                  </span>
+                )}
+              </div>
+              {draft.payoffInput === null ? null : (
+                <button
+                  className="inline-flex min-h-11 items-center rounded-md border border-border px-3 font-medium text-xs hover:bg-muted"
+                  data-payoff-trigger=""
+                  onClick={() => setSelectedOrder(draft.payoffInput)}
+                  type="button"
+                >
+                  Payoff graph
+                </button>
+              )}
             </li>
           ))}
         </ul>
@@ -118,13 +151,47 @@ export const DraftsAndOrders = ({
       {workingOrders.length > 0 ? (
         <ul className="space-y-2" data-orders-list="">
           {workingOrders.map((order) => (
-            <li className="text-sm" key={order.key}>
-              {order.label}{" "}
-              <span className="text-muted-foreground">· {order.status}</span>
+            <li
+              className="flex flex-wrap items-center justify-between gap-2 text-sm"
+              key={order.key}
+            >
+              <div>
+                <span>{order.label}</span>{" "}
+                <span className="text-muted-foreground">· {order.status}</span>
+                {order.attachedExitPlan === null ? null : (
+                  <span
+                    className="ml-2 inline-flex items-center gap-1.5 text-xs"
+                    data-attached-exits="present"
+                  >
+                    <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-success-foreground">
+                      TP ${order.attachedExitPlan.profitTargetPrice.toFixed(2)}
+                    </span>
+                    <span className="rounded bg-rose-500/15 px-1.5 py-0.5 text-destructive">
+                      SL ${order.attachedExitPlan.stopLossPrice.toFixed(2)}
+                    </span>
+                  </span>
+                )}
+              </div>
+              {order.payoffInput === null ? null : (
+                <button
+                  className="inline-flex min-h-11 items-center rounded-md border border-border px-3 font-medium text-xs hover:bg-muted"
+                  data-payoff-trigger=""
+                  onClick={() => setSelectedOrder(order.payoffInput)}
+                  type="button"
+                >
+                  Payoff graph
+                </button>
+              )}
             </li>
           ))}
         </ul>
       ) : null}
+      <OrderPayoffDialog
+        onOpenChange={(open) => {
+          if (!open) setSelectedOrder(null);
+        }}
+        order={selectedOrder}
+      />
     </section>
   );
 };
