@@ -11,7 +11,7 @@
 // - Greeks are per share in the units of options-chain-greeks.ts: delta and gamma per $1 of the
 //   underlying, theta per calendar day, vega per volatility point.
 
-import { blackScholes } from "./options/options-chain-greeks.ts";
+import { blackScholes, optionLambda } from "./options/options-chain-greeks.ts";
 import {
   atmIv as atmIvOf,
   bsDelta,
@@ -42,6 +42,7 @@ export type VerticalPayoff = Readonly<{
 export type SpreadGreeks = Readonly<{
   delta: number;
   gamma: number;
+  lambda: number | null;
   theta: number;
   vega: number;
 }>;
@@ -97,6 +98,7 @@ export type ModelLeg = Readonly<{
   iv: number;
   mid: number;
   delta: number;
+  lambda: number | null;
 }>;
 
 export type ModelVertical = Priced &
@@ -184,12 +186,21 @@ const priced = (
   };
 };
 
-const netGreeks = (long: SpreadGreeks, short: SpreadGreeks): SpreadGreeks => ({
-  delta: long.delta - short.delta,
-  gamma: long.gamma - short.gamma,
-  theta: long.theta - short.theta,
-  vega: long.vega - short.vega,
-});
+const netGreeks = (
+  long: SpreadGreeks,
+  short: SpreadGreeks,
+  spot: number | null,
+  netMid: number
+): SpreadGreeks => {
+  const delta = long.delta - short.delta;
+  return {
+    delta,
+    gamma: long.gamma - short.gamma,
+    lambda: optionLambda(delta, spot, netMid),
+    theta: long.theta - short.theta,
+    vega: long.vega - short.vega,
+  };
+};
 
 const checkQuote = (right: Right, quote: VerticalLegQuote): void => {
   const name = `${quote.strike} ${right}`;
@@ -210,24 +221,20 @@ const checkQuote = (right: Right, quote: VerticalLegQuote): void => {
 export const priceVerticalFromQuotes = (
   right: Right,
   long: VerticalLegQuote,
-  short: VerticalLegQuote
+  short: VerticalLegQuote,
+  spot: number | null = null
 ): QuotedVertical => {
   checkQuote(right, long);
   checkQuote(right, short);
   const longMid = (long.bid + long.ask) / 2;
   const shortMid = (short.bid + short.ask) / 2;
+  const netMid = longMid - shortMid;
   return {
-    ...priced(
-      right,
-      long.strike,
-      short.strike,
-      longMid - shortMid,
-      long.ask - short.bid
-    ),
+    ...priced(right, long.strike, short.strike, netMid, long.ask - short.bid),
     greeks:
       long.greeks === null || short.greeks === null
         ? null
-        : netGreeks(long.greeks, short.greeks),
+        : netGreeks(long.greeks, short.greeks, spot, netMid),
     legs: [
       { ...long, mid: longMid, side: "long" },
       { ...short, mid: shortMid, side: "short" },
@@ -265,7 +272,14 @@ export const priceVerticalFromModel = (
       throw new Error("spot and strikes must be finite numbers above 0");
     const mid = bsPrice(right, spot, strike, t, rate, q, iv);
     const delta = bsDelta(right, spot, strike, t, rate, q, iv);
-    const modelLeg: ModelLeg = { delta, iv, mid, side, strike };
+    const modelLeg: ModelLeg = {
+      delta,
+      iv,
+      lambda: optionLambda(delta, spot, mid),
+      mid,
+      side,
+      strike,
+    };
     return { greeks, leg: modelLeg };
   };
   const long = leg("long", longStrike);
@@ -280,7 +294,7 @@ export const priceVerticalFromModel = (
     atmIv: atm,
     callSkew: skew.call,
     dividendYield: q,
-    greeks: netGreeks(long.greeks, short.greeks),
+    greeks: netGreeks(long.greeks, short.greeks, spot, netMid),
     legs: [long.leg, short.leg],
     skew: skew.put,
   };

@@ -6,6 +6,7 @@ import {
   lognormalPdf,
   mulberry32,
   normCdf,
+  optionLambda,
   probabilityAbove,
   realizedVol,
   round,
@@ -45,18 +46,36 @@ describe("blackScholes", () => {
     expect(call.gamma).toBeGreaterThan(0);
     expect(call.vega).toBeGreaterThan(0);
     expect(call.theta).toBeLessThan(0);
+    expect(call.lambda).toBeCloseTo((call.delta * base.spot) / call.price, 9);
+    expect(put.lambda).toBeCloseTo((put.delta * base.spot) / put.price, 9);
+    expect(call.lambda as number).toBeGreaterThan(1);
+    expect(put.lambda as number).toBeLessThan(-1);
   });
 
-  it("returns intrinsic value at expiry", () => {
+  it("returns intrinsic value and null-guarded lambda at expiry", () => {
     expect(
       blackScholes({ ...base, kind: "call", years: 0, spot: 112 }).price
     ).toBe(12);
     expect(
+      blackScholes({ ...base, kind: "call", years: 0, spot: 112 }).lambda
+    ).toBeCloseTo(112 / 12, 9);
+    expect(
       blackScholes({ ...base, kind: "put", years: 0, spot: 112 }).price
     ).toBe(0);
     expect(
+      blackScholes({ ...base, kind: "put", years: 0, spot: 112 }).lambda
+    ).toBeNull();
+    expect(
       blackScholes({ ...base, kind: "call", years: 0, spot: 112 }).delta
     ).toBe(1);
+  });
+
+  it("null-guards optionLambda for non-positive or non-finite inputs", () => {
+    expect(optionLambda(0.5, 100, 5)).toBeCloseTo(10, 9);
+    expect(optionLambda(0.5, 100, 0)).toBeNull();
+    expect(optionLambda(0.5, 0, 5)).toBeNull();
+    expect(optionLambda(Number.NaN, 100, 5)).toBeNull();
+    expect(optionLambda(1e308, 1e308, 1e-308)).toBeNull();
   });
 });
 

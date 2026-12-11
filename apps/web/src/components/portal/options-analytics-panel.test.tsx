@@ -117,7 +117,12 @@ const context: OptionsAnalyticsOutput["context"] = {
     weekShare: 0.2,
     zeroDteShare: 0,
   },
-  greeks: { netCharm: -1000, netDex: 5_000_000, netVanna: 2000 },
+  greeks: {
+    netCharm: -1000,
+    netDex: 5_000_000,
+    netLambda: 4.5,
+    netVanna: 2000,
+  },
   iv: { backIv: 0.4, frontIv: 0.5, regime: "inverted" },
   levels: {
     callWall: null,

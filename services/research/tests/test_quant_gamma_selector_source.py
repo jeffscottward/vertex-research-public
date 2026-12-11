@@ -43,6 +43,7 @@ def test_selector_builds_long_call_from_quantdata_chain() -> None:
     assert result.strategy_intent.dte == 40
     assert result.strategy_intent.max_loss == 210
     assert result.strategy_intent.liquidity_checks["source"] == "quantdata_option_chain"
+    assert result.strategy_intent.greeks["lambda"] is None
 
 
 def test_selector_carries_quote_provenance_into_liquidity_checks() -> None:
@@ -469,3 +470,49 @@ def _contract(
     if trace_id is not None:
         row["trace_id"] = trace_id
     return row
+
+def test_selector_computes_and_null_guards_lambda() -> None:
+    from gamma.engines.options_strategy_selector import option_lambda
+
+    assert option_lambda(0.5, 100.0, 5.0) == 10.0
+    assert option_lambda(0.5, 100.0, 0.0) is None
+    assert option_lambda(0.5, 0.0, 5.0) is None
+    assert option_lambda(None, 100.0, 5.0) is None
+
+    setup = _setup(iv_rank=0.35)
+    row = _contract("call", 90, delta=0.46, bid=2.0, ask=2.1)
+    row["underlying_price"] = 90.0
+    long_call = OptionsStrategySelector().select(
+        setup=setup,
+        option_chain=[row],
+        as_of=NOW,
+    )
+    assert long_call.strategy_intent is not None
+    assert long_call.strategy_intent.greeks["lambda"] == round(0.46 * (90.0 / 2.05), 4)
+
+    credit_setup = _setup(iv_rank=0.80)
+    p1 = _contract("put", 85, delta=-0.35, bid=2.5, ask=2.6)
+    p2 = _contract("put", 80, delta=-0.20, bid=1.1, ask=1.2)
+    p1["underlying_price"] = 90.0
+    p2["underlying_price"] = 90.0
+    result = OptionsStrategySelector().select(
+        setup=credit_setup,
+        option_chain=[p1, p2],
+        as_of=NOW,
+    )
+    assert result.strategy_intent is not None
+    assert result.selected_strategy_type == "put_credit_spread"
+    assert result.strategy_intent.greeks["lambda"] is None
+
+    flow = OptionContractFlow(
+        underlying="DEMO",
+        expiry=EXPIRY,
+        strike=90.0,
+        right="call",
+        side="ask",
+        premium=1000.0,
+        volume=10,
+        delta=0.46,
+        option_lambda=round(0.46 * (90.0 / 2.05), 4),
+    )
+    assert flow.option_lambda == round(0.46 * (90.0 / 2.05), 4)

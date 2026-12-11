@@ -129,10 +129,17 @@ describe("buildOptionsSpread", () => {
     expect(quotes?.breakeven).toBeCloseTo(626.94, 2);
     expect(quotes?.netPctWidth).toBeCloseTo(29.0, 1);
     expect(quotes?.greeks?.vega).toBeCloseTo(0.2, 10);
+    expect(quotes?.greeks?.lambda).toBeCloseTo((-0.18 * 645.04) / 13.06, 2);
     expect(quotes?.legs[0]).toMatchObject({
       ask: 26.6,
       bid: 26.23,
-      greeks: { delta: -0.42, gamma: 0.0042, theta: -0.21, vega: 1 },
+      greeks: {
+        delta: -0.42,
+        gamma: 0.0042,
+        lambda: -12.6,
+        theta: -0.21,
+        vega: 1,
+      },
       lastTradeAt: "2026-11-19T21:12:00Z",
       mid: 26.415,
       quoteSource: "yahoo",
@@ -160,6 +167,11 @@ describe("buildOptionsSpread", () => {
       spot: 645.04,
     });
     expect(model?.legs.map((leg) => leg.side)).toEqual(["long", "short"]);
+    expect(model?.greeks.lambda).toBeCloseTo(
+      ((model?.greeks.delta ?? 0) * 645.04) / (model?.netMid ?? 1),
+      8
+    );
+    expect(model?.legs[0].lambda).toBeLessThan(0);
     expect(answer.modelVsMidPct).toBeCloseTo((12.973 / 13.06 - 1) * 100, 1);
   });
 

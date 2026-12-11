@@ -12,14 +12,26 @@ import {
 const long640: VerticalLegQuote = {
   ask: 26.6,
   bid: 26.23,
-  greeks: { delta: -0.42, gamma: 0.0042, theta: -0.21, vega: 1.0 },
+  greeks: {
+    delta: -0.42,
+    gamma: 0.0042,
+    lambda: -10.25,
+    theta: -0.21,
+    vega: 1.0,
+  },
   iv: 0.309,
   strike: 640,
 };
 const short595: VerticalLegQuote = {
   ask: 13.48,
   bid: 13.23,
-  greeks: { delta: -0.24, gamma: 0.0031, theta: -0.17, vega: 0.8 },
+  greeks: {
+    delta: -0.24,
+    gamma: 0.0031,
+    lambda: -11.59,
+    theta: -0.17,
+    vega: 0.8,
+  },
   iv: 0.35,
   strike: 595,
 };
@@ -195,7 +207,40 @@ describe("priceVerticalFromModel", () => {
     expect(priced.netWorst).toBeGreaterThan(priced.netMid);
     expect(priced.maxLossPerContract).toBeCloseTo(priced.netMid * 100, 8);
     expect(priced.greeks.vega).toBeGreaterThan(0);
+    expect(priced.greeks.lambda).toBeCloseTo(
+      (priced.greeks.delta * consult.spot) / priced.netMid,
+      10
+    );
+    expect(priced.legs[0].lambda).toBeCloseTo(
+      (priced.legs[0].delta * consult.spot) / priced.legs[0].mid,
+      10
+    );
+    expect(priced.legs[1].lambda).toBeCloseTo(
+      (priced.legs[1].delta * consult.spot) / priced.legs[1].mid,
+      10
+    );
     expect(priced.netPctWidth).toBeCloseTo((priced.netMid / 45) * 100, 10);
+  });
+
+  it("computes quoted spread lambda for debit spreads when spot is given and returns null for credit spreads or missing spot", () => {
+    const withSpot = priceVerticalFromQuotes("put", long640, short595, 645.04);
+    expect(withSpot.greeks?.lambda).toBeCloseTo(
+      (-0.18 * 645.04) / withSpot.netMid,
+      10
+    );
+    const withoutSpot = priceVerticalFromQuotes("put", long640, short595);
+    expect(withoutSpot.greeks?.lambda).toBeNull();
+    const creditWithSpot = priceVerticalFromQuotes(
+      "put",
+      short595,
+      long640,
+      645.04
+    );
+    expect(creditWithSpot.structure).toBe("putCreditVertical");
+    expect(creditWithSpot.greeks?.lambda).toBeNull();
+    const modelCredit = priceVerticalFromModel("put", 595, 640, consult);
+    expect(modelCredit.structure).toBe("putCreditVertical");
+    expect(modelCredit.greeks.lambda).toBeNull();
   });
 
   it("uses no dividend yield where the model has none and refuses a bad horizon", () => {

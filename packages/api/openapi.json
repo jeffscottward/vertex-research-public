@@ -4030,6 +4030,7 @@
                               "blackScholes",
                               "delta",
                               "gamma",
+                              "lambda",
                               "theta",
                               "vega",
                               "putCallParity",
@@ -4489,7 +4490,8 @@
                                     "delta",
                                     "gamma",
                                     "theta",
-                                    "vega"
+                                    "vega",
+                                    "lambda"
                                   ],
                                   "type": "string"
                                 },
@@ -186830,6 +186832,154 @@
                           ],
                           "type": "object"
                         },
+                        "lambda": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "expiryTotals": {
+                              "items": {
+                                "anyOf": [
+                                  {
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "type": "array"
+                            },
+                            "grandTotal": {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "marks": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "callWall": {
+                                  "anyOf": [
+                                    {
+                                      "type": "number"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "flip": {
+                                  "anyOf": [
+                                    {
+                                      "type": "number"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "kingStrike": {
+                                  "anyOf": [
+                                    {
+                                      "type": "number"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "putWall": {
+                                  "anyOf": [
+                                    {
+                                      "type": "number"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "callWall",
+                                "flip",
+                                "kingStrike",
+                                "putWall"
+                              ],
+                              "type": "object"
+                            },
+                            "message": {
+                              "anyOf": [
+                                {
+                                  "maxLength": 300,
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "rows": {
+                              "items": {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "strike": {
+                                    "type": "number"
+                                  },
+                                  "total": {
+                                    "anyOf": [
+                                      {
+                                        "type": "number"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "values": {
+                                    "items": {
+                                      "anyOf": [
+                                        {
+                                          "type": "number"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "type": "array"
+                                  }
+                                },
+                                "required": [
+                                  "strike",
+                                  "total",
+                                  "values"
+                                ],
+                                "type": "object"
+                              },
+                              "type": "array"
+                            },
+                            "status": {
+                              "enum": [
+                                "ok",
+                                "empty",
+                                "failed"
+                              ],
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "expiryTotals",
+                            "grandTotal",
+                            "marks",
+                            "message",
+                            "rows",
+                            "status"
+                          ],
+                          "type": "object"
+                        },
                         "vex": {
                           "additionalProperties": false,
                           "properties": {
@@ -187131,6 +187281,7 @@
                         "charm",
                         "dex",
                         "gex",
+                        "lambda",
                         "vex",
                         "volumeGex"
                       ],
@@ -187445,7 +187596,7 @@
             "description": "503"
           }
         },
-        "summary": "Read-only strike-by-expiry Greek exposure heatmap (GEX, VEX, charm, DEX and volume-GEX) with king, wall and gamma flip marks for one symbol",
+        "summary": "Read-only strike-by-expiry Greek exposure heatmap (GEX, VEX, charm, DEX, lambda and volume-GEX) with king, wall and gamma flip marks for one symbol",
         "tags": [
           "Market data"
         ]
@@ -187554,6 +187705,7 @@
                                   "levels",
                                   "flow",
                                   "dex",
+                                  "lambda",
                                   "charm",
                                   "vanna",
                                   "ivRegime",
@@ -187672,6 +187824,16 @@
                                 }
                               ]
                             },
+                            "netLambda": {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
                             "netVanna": {
                               "anyOf": [
                                 {
@@ -187686,6 +187848,7 @@
                           "required": [
                             "netCharm",
                             "netDex",
+                            "netLambda",
                             "netVanna"
                           ],
                           "type": "object"
@@ -192676,6 +192839,16 @@
                                 "gamma": {
                                   "type": "number"
                                 },
+                                "lambda": {
+                                  "anyOf": [
+                                    {
+                                      "type": "number"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
                                 "theta": {
                                   "type": "number"
                                 },
@@ -192686,6 +192859,7 @@
                               "required": [
                                 "delta",
                                 "gamma",
+                                "lambda",
                                 "theta",
                                 "vega"
                               ],
@@ -192764,6 +192938,16 @@
                                       "exclusiveMinimum": 0,
                                       "type": "number"
                                     },
+                                    "lambda": {
+                                      "anyOf": [
+                                        {
+                                          "type": "number"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
                                     "mid": {
                                       "minimum": 0,
                                       "type": "number"
@@ -192783,6 +192967,7 @@
                                   "required": [
                                     "delta",
                                     "iv",
+                                    "lambda",
                                     "mid",
                                     "side",
                                     "strike"
@@ -192799,6 +192984,16 @@
                                       "exclusiveMinimum": 0,
                                       "type": "number"
                                     },
+                                    "lambda": {
+                                      "anyOf": [
+                                        {
+                                          "type": "number"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
                                     "mid": {
                                       "minimum": 0,
                                       "type": "number"
@@ -192818,6 +193013,7 @@
                                   "required": [
                                     "delta",
                                     "iv",
+                                    "lambda",
                                     "mid",
                                     "side",
                                     "strike"
@@ -192929,6 +193125,16 @@
                                     "gamma": {
                                       "type": "number"
                                     },
+                                    "lambda": {
+                                      "anyOf": [
+                                        {
+                                          "type": "number"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
                                     "theta": {
                                       "type": "number"
                                     },
@@ -192939,6 +193145,7 @@
                                   "required": [
                                     "delta",
                                     "gamma",
+                                    "lambda",
                                     "theta",
                                     "vega"
                                   ],
@@ -192973,6 +193180,16 @@
                                             "gamma": {
                                               "type": "number"
                                             },
+                                            "lambda": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "number"
+                                                },
+                                                {
+                                                  "type": "null"
+                                                }
+                                              ]
+                                            },
                                             "theta": {
                                               "type": "number"
                                             },
@@ -192983,6 +193200,7 @@
                                           "required": [
                                             "delta",
                                             "gamma",
+                                            "lambda",
                                             "theta",
                                             "vega"
                                           ],
@@ -193079,6 +193297,16 @@
                                             "gamma": {
                                               "type": "number"
                                             },
+                                            "lambda": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "number"
+                                                },
+                                                {
+                                                  "type": "null"
+                                                }
+                                              ]
+                                            },
                                             "theta": {
                                               "type": "number"
                                             },
@@ -193089,6 +193317,7 @@
                                           "required": [
                                             "delta",
                                             "gamma",
+                                            "lambda",
                                             "theta",
                                             "vega"
                                           ],

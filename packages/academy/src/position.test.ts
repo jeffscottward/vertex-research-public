@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { num, resolveLegs } from "./position.ts";
+import { legBreakdown, num, positionAt, resolveLegs } from "./position.ts";
 import { lessonTimeline, parseLessonVtt } from "./timeline.ts";
 
 describe("num", () => {
@@ -19,6 +19,30 @@ describe("resolveLegs", () => {
     });
     expect(leg?.strike).toBe(120);
     expect(leg?.dte).toBe(30);
+  });
+});
+
+describe("position and leg lambda", () => {
+  it("computes lambda for long options, stock legs, and null-guards credit positions", () => {
+    const callLegs = resolveLegs(
+      [{ kind: "call", side: "long", qty: 1, strike: 100, dte: 30 }],
+      { spot: 100, iv: 25, rate: 4 }
+    );
+    const breakdown = legBreakdown(callLegs, 100, 0, 0.04);
+    const pos = positionAt(callLegs, 100, 0, 0.04);
+    expect(breakdown[0]?.lambda).not.toBeNull();
+    expect(pos.lambda).toBeCloseTo(breakdown[0]?.lambda as number, 9);
+
+    const stockLegs = resolveLegs([{ kind: "stock", side: "long", qty: 1 }], {
+      spot: 100,
+    });
+    expect(legBreakdown(stockLegs, 100, 0, 0.04)[0]?.lambda).toBe(1);
+
+    const shortLegs = resolveLegs(
+      [{ kind: "put", side: "short", qty: 1, strike: 95, dte: 30 }],
+      { spot: 100, iv: 25, rate: 4 }
+    );
+    expect(positionAt(shortLegs, 100, 0, 0.04).lambda).toBeNull();
   });
 });
 

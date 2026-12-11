@@ -86,7 +86,8 @@ const quotesPart = (
     priced = priceVerticalFromQuotes(
       input.right,
       quoteOf(input.longStrike, long.value),
-      quoteOf(input.shortStrike, short.value)
+      quoteOf(input.shortStrike, short.value),
+      chain.spot
     );
   } catch (error) {
     return missing(failure(error));
@@ -97,6 +98,7 @@ const quotesPart = (
       : {
           delta: contract.greeks.delta,
           gamma: contract.greeks.gamma,
+          lambda: contract.greeks.lambda,
           theta: contract.greeks.theta,
           vega: contract.greeks.vega,
         };

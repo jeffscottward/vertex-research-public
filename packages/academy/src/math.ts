@@ -57,16 +57,41 @@ export type BlackScholesInput = Readonly<{
 
 /**
  * Price and Greeks for one option on one share.
- * theta is per calendar day, vega per 1 volatility point (0.01), rho per 1 rate point.
+ * theta is per calendar day, vega per 1 volatility point (0.01), rho per 1 rate point,
+ * lambda (% option move per +1% spot move; null when price or spot <= 0).
  */
 export type OptionValue = Readonly<{
   price: number;
   delta: number;
   gamma: number;
+  lambda: number | null;
   theta: number;
   vega: number;
   rho: number;
 }>;
+
+/**
+ * Options Lambda (elasticity / omega): `delta * (spot / price)`.
+ * Null when any input is non-finite or when spot or price is non-positive.
+ */
+export const optionLambda = (
+  delta: number,
+  spot: number,
+  price: number
+): number | null => {
+  if (
+    !(
+      Number.isFinite(delta) &&
+      Number.isFinite(spot) &&
+      Number.isFinite(price) &&
+      spot > 0 &&
+      price > 0
+    )
+  )
+    return null;
+  const value = (delta * spot) / price;
+  return Number.isFinite(value) ? value : null;
+};
 
 const intrinsic = (kind: OptionKind, spot: number, strike: number): number =>
   kind === "call" ? Math.max(spot - strike, 0) : Math.max(strike - spot, 0);
@@ -76,10 +101,13 @@ export const blackScholes = (input: BlackScholesInput): OptionValue => {
   const vol = Math.max(input.vol, 1e-6);
   if (years <= 0 || spot <= 0) {
     const itm = kind === "call" ? spot > strike : spot < strike;
+    const price = intrinsic(kind, spot, strike);
+    const delta = itm ? (kind === "call" ? 1 : -1) : 0;
     return {
-      price: intrinsic(kind, spot, strike),
-      delta: itm ? (kind === "call" ? 1 : -1) : 0,
+      price,
+      delta,
       gamma: 0,
+      lambda: optionLambda(delta, spot, price),
       theta: 0,
       vega: 0,
       rho: 0,
@@ -96,19 +124,25 @@ export const blackScholes = (input: BlackScholesInput): OptionValue => {
   const vega = (spot * pdf * sqrtT) / 100;
   const decay = -(spot * pdf * vol) / (2 * sqrtT);
   if (kind === "call") {
+    const price = spot * normCdf(d1) - strike * discount * normCdf(d2);
+    const delta = normCdf(d1);
     return {
-      price: spot * normCdf(d1) - strike * discount * normCdf(d2),
-      delta: normCdf(d1),
+      price,
+      delta,
       gamma,
+      lambda: optionLambda(delta, spot, price),
       theta: (decay - rate * strike * discount * normCdf(d2)) / DAYS_PER_YEAR,
       vega,
       rho: (strike * years * discount * normCdf(d2)) / 100,
     };
   }
+  const price = strike * discount * normCdf(-d2) - spot * normCdf(-d1);
+  const delta = normCdf(d1) - 1;
   return {
-    price: strike * discount * normCdf(-d2) - spot * normCdf(-d1),
-    delta: normCdf(d1) - 1,
+    price,
+    delta,
     gamma,
+    lambda: optionLambda(delta, spot, price),
     theta: (decay + rate * strike * discount * normCdf(-d2)) / DAYS_PER_YEAR,
     vega,
     rho: (-strike * years * discount * normCdf(-d2)) / 100,

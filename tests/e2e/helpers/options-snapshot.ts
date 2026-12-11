@@ -24,7 +24,7 @@ export const EMPTY_GEX_CONTEXT: GexContext = {
     weekShare: null,
     zeroDteShare: null,
   },
-  greeks: { netCharm: null, netDex: null, netVanna: null },
+  greeks: { netCharm: null, netDex: null, netLambda: null, netVanna: null },
   iv: { backIv: null, frontIv: null, regime: "no_term_data" },
   levels: {
     callWall: null,
@@ -64,6 +64,7 @@ export const EMPTY_GREEK_HEATMAP: GreekHeatmapOutput = {
     charm: EMPTY_GREEK_HEATMAP_METRIC,
     dex: EMPTY_GREEK_HEATMAP_METRIC,
     gex: EMPTY_GREEK_HEATMAP_METRIC,
+    lambda: EMPTY_GREEK_HEATMAP_METRIC,
     vex: EMPTY_GREEK_HEATMAP_METRIC,
     volumeGex: EMPTY_GREEK_HEATMAP_METRIC,
   },

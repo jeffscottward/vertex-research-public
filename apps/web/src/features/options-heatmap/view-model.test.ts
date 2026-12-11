@@ -57,6 +57,17 @@ const sampleOutput = (
       marks: { callWall: 610, flip: null, kingStrike: 610, putWall: null },
     }),
     gex: baseMetric(),
+    lambda: baseMetric({
+      expiryTotals: [8.4, -3.2],
+      grandTotal: 4.1,
+      marks: { callWall: 610, flip: null, kingStrike: 610, putWall: 595 },
+      rows: [
+        { strike: 610, total: 14.2, values: [16.4, 12.0] },
+        { strike: 605, total: 8.5, values: [8.5, null] },
+        { strike: 600, total: -1.5, values: [-1.0, -2.0] },
+        { strike: 595, total: -9.6, values: [-11.2, -8.0] },
+      ],
+    }),
     vex: baseMetric({
       marks: { callWall: 610, flip: null, kingStrike: 610, putWall: 595 },
     }),
@@ -97,6 +108,16 @@ describe("greek heatmap formatting helpers", () => {
     expect(formatExposureFull(0)).toBe("$0");
     expect(formatExposureFull(125_400)).toBe("+$125,400");
     expect(formatExposureFull(-125_400)).toBe("−$125,400");
+
+    expect(formatExposure(null, "lambda")).toBe("");
+    expect(formatExposure(0.02, "lambda")).toBe("0.0×");
+    expect(formatExposure(12.44, "lambda")).toBe("+12.4×");
+    expect(formatExposure(-8.16, "lambda")).toBe("−8.2×");
+    expect(formatExposureFull(0, "lambda")).toBe("0.00× (% per 1% spot)");
+    expect(formatExposureFull(12.446, "lambda")).toBe(
+      "+12.45× (% per 1% spot)"
+    );
+    expect(formatExposureFull(-8.12, "lambda")).toBe("−8.12× (% per 1% spot)");
   });
 
   it("formats strikes, prices, short expiry dates and spot distances", () => {
@@ -131,13 +152,14 @@ describe("greek heatmap formatting helpers", () => {
   });
 
   it("computes WAI-ARIA tab keyboard navigation indices", () => {
-    expect(GREEK_HEATMAP_TABS).toHaveLength(5);
-    expect(nextTabIndex(0, "ArrowRight", 5)).toBe(1);
-    expect(nextTabIndex(4, "ArrowRight", 5)).toBe(0);
-    expect(nextTabIndex(0, "ArrowLeft", 5)).toBe(4);
-    expect(nextTabIndex(2, "Home", 5)).toBe(0);
-    expect(nextTabIndex(2, "End", 5)).toBe(4);
-    expect(nextTabIndex(2, "Enter", 5)).toBeNull();
+    expect(GREEK_HEATMAP_TABS).toHaveLength(6);
+    expect(GREEK_HEATMAP_TABS.map((tab) => tab.id)).toContain("lambda");
+    expect(nextTabIndex(0, "ArrowRight", 6)).toBe(1);
+    expect(nextTabIndex(5, "ArrowRight", 6)).toBe(0);
+    expect(nextTabIndex(0, "ArrowLeft", 6)).toBe(5);
+    expect(nextTabIndex(2, "Home", 6)).toBe(0);
+    expect(nextTabIndex(2, "End", 6)).toBe(5);
+    expect(nextTabIndex(2, "Enter", 6)).toBeNull();
   });
 });
 
@@ -235,6 +257,7 @@ describe("buildHeatmapGridView", () => {
         charm: emptyMarks,
         dex: emptyMarks,
         gex: emptyMarks,
+        lambda: emptyMarks,
         vex: emptyMarks,
         volumeGex: emptyMarks,
       },
@@ -302,6 +325,16 @@ describe("buildHeatmapGridView", () => {
             { strike: 590, total: -400, values: [-100, -200, -100] },
           ],
         }),
+        lambda: baseMetric({
+          expiryTotals: [12, 8, null],
+          grandTotal: 10,
+          marks: { callWall: 605, flip: null, kingStrike: 605, putWall: 595 },
+          rows: [
+            { strike: 605, total: 10, values: [12, 8, null] },
+            { strike: 595, total: -6, values: [-8, -4, null] },
+            { strike: 590, total: null, values: [null, null, null] },
+          ],
+        }),
         vex: baseMetric({
           expiryTotals: [100, 100],
           // Intentionally shorter values array to exercise out-of-bounds fallback to null.
@@ -336,6 +369,15 @@ describe("buildHeatmapGridView", () => {
     expect(zero.data.metrics.gex.marks.putWall).toBe(595);
     // Tie-break on kingStrike: 605 (+200) and 595 (-200) are equidistant from spot 600 -> higher strike (605) wins.
     expect(zero.data.metrics.gex.marks.kingStrike).toBe(605);
+    // Lambda preserves exact server expiryTotals and averages ratios (not naive sum) across kept expiries.
+    expect(zero.data.metrics.lambda.expiryTotals).toEqual([12]);
+    expect(zero.data.metrics.lambda.grandTotal).toBe(12);
+    expect(zero.data.metrics.lambda.rows[0]?.total).toBe(12);
+    expect(zero.data.metrics.lambda.rows[2]?.total).toBeNull();
+    const week = filterGreekHeatmapByScope(output, "7d");
+    expect(week.data.metrics.lambda.expiryTotals).toEqual([12, 8]);
+    expect(week.data.metrics.lambda.grandTotal).toBe(10);
+    expect(week.data.metrics.lambda.rows[0]?.total).toBe(10);
     expect(zero.scopeNote).toContain(
       "gamma flip is shown on All expiries only"
     );

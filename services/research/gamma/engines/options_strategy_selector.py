@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass
 from datetime import UTC, date, datetime, timedelta
@@ -70,6 +71,30 @@ class StrategySelectionConstraints:
     max_loss: float = 500.0
 
 
+def option_lambda(
+    delta: float | None,
+    spot: float | None,
+    option_price: float | None,
+) -> float | None:
+    """Options Lambda (elasticity / omega): delta * (spot / option_price).
+
+    Returns None when any input is missing/non-finite or when spot <= 0 or option_price <= 0.
+    """
+    if (
+        delta is None
+        or spot is None
+        or option_price is None
+        or not math.isfinite(delta)
+        or not math.isfinite(spot)
+        or not math.isfinite(option_price)
+        or spot <= 0
+        or option_price <= 0
+    ):
+        return None
+    value = (delta * spot) / option_price
+    return value if math.isfinite(value) else None
+
+
 @dataclass(frozen=True)
 class OptionChainContract:
     """Normalized option-chain row sourced from QuantData."""
@@ -85,6 +110,7 @@ class OptionChainContract:
     gamma: float | None = None
     theta: float | None = None
     vega: float | None = None
+    option_lambda: float | None = None
     implied_volatility: float | None = None
     raw: dict[str, Any] | None = None
 
@@ -96,7 +122,8 @@ class OptionChainContract:
     def spread_pct(self) -> float:
         return (self.ask - self.bid) / self.mid if self.mid else 1.0
 
-
+    def lambda_at(self, spot: float | None) -> float | None:
+        return option_lambda(self.delta, spot, self.mid)
 class StrategySelectionResult(SchemaModel):
     """Selected strategy intent plus deterministic rejection trail."""
 
@@ -251,6 +278,9 @@ def _contract_from_row(row: Mapping[str, Any]) -> OptionChainContract:
     delta = _float_value(row, "delta")
     if bid < 0 or ask <= 0 or ask < bid:
         raise ValueError("bid/ask values are invalid")
+    mid = (bid + ask) / 2
+    explicit_lambda = _optional_float_value(row, "lambda", "option_lambda")
+    row_spot = _optional_float_value(row, "underlying_price", "underlyingPrice", "spot", "stock_price")
     return OptionChainContract(
         expiry=expiry,
         strike=strike,
@@ -263,6 +293,11 @@ def _contract_from_row(row: Mapping[str, Any]) -> OptionChainContract:
         gamma=_optional_float_value(row, "gamma"),
         theta=_optional_float_value(row, "theta"),
         vega=_optional_float_value(row, "vega"),
+        option_lambda=(
+            explicit_lambda
+            if explicit_lambda is not None
+            else option_lambda(delta, row_spot, mid)
+        ),
         implied_volatility=_optional_float_value(
             row,
             "implied_volatility",
@@ -828,7 +863,11 @@ def _intent(
         target_profit_pct=target_profit_pct,
         stop_loss_pct=stop_loss_pct,
         dte=dte,
-        greeks=_aggregate_greeks(legs, contracts),
+        greeks=_aggregate_greeks(
+            legs,
+            contracts,
+            spot=_underlying_spot(setup, contracts),
+        ),
         liquidity_checks=liquidity_checks,
         thesis=setup.thesis,
         invalidation=setup.invalidation,
@@ -894,15 +933,24 @@ def _dte(contract: OptionChainContract, as_of: datetime) -> int:
 def _aggregate_greeks(
     legs: Sequence[OptionLeg],
     contracts: Sequence[OptionChainContract],
-) -> dict[str, float]:
+    *,
+    spot: float | None = None,
+) -> dict[str, float | None]:
     totals = {"delta": 0.0, "gamma": 0.0, "theta": 0.0, "vega": 0.0}
+    net_mid = 0.0
     for leg, contract in zip(legs, contracts, strict=True):
         sign = 1.0 if leg.side == "buy" else -1.0
         totals["delta"] += sign * contract.delta
         totals["gamma"] += sign * (contract.gamma or 0.0)
         totals["theta"] += sign * (contract.theta or 0.0)
         totals["vega"] += sign * (contract.vega or 0.0)
-    return {key: round(value, 4) for key, value in totals.items()}
+        net_mid += sign * contract.mid
+    result: dict[str, float | None] = {
+        key: round(value, 4) for key, value in totals.items()
+    }
+    lam = option_lambda(totals["delta"], spot, net_mid)
+    result["lambda"] = round(lam, 4) if lam is not None else None
+    return result
 
 
 def _liquidity_checks(

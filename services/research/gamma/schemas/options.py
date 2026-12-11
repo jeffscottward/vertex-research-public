@@ -70,6 +70,7 @@ class OptionContractFlow(SchemaModel):
     gamma: float | None = None
     theta: float | None = None
     vega: float | None = None
+    option_lambda: float | None = None
     trade_condition: str | None = None
     raw: dict[str, Any] | None = None
 

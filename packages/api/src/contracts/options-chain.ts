@@ -464,8 +464,15 @@ export const OptionsSpreadInputSchema = z
   });
 
 // Net Greeks per share: long leg minus short leg, in the units of OptionGreeksSchema.
+// Lambda is null for credit spreads (netMid <= 0) or when spot or Greeks are missing.
 export const SpreadGreeksSchema = z
-  .object({ delta: finite, gamma: finite, theta: finite, vega: finite })
+  .object({
+    delta: finite,
+    gamma: finite,
+    lambda: finite.nullable(),
+    theta: finite,
+    vega: finite,
+  })
   .strict();
 
 // Per share unless the name says per contract (100 shares). Net above 0 is a debit, below 0 a
@@ -512,6 +519,7 @@ const ModelSpreadLegSchema = z
   .object({
     delta: finite,
     iv: finite.positive(),
+    lambda: finite.nullable(),
     mid: finite.nonnegative(),
     side: z.enum(["long", "short"]),
     strike: finite.positive(),

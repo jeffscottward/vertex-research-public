@@ -73,6 +73,17 @@ const fixture = (
       marks: { callWall: 610, flip: null, kingStrike: 610, putWall: 595 },
     }),
     gex: metric(),
+    lambda: metric({
+      expiryTotals: [9.4, -3.1],
+      grandTotal: 4.8,
+      marks: { callWall: 610, flip: null, kingStrike: 610, putWall: 595 },
+      rows: [
+        { strike: 610, total: 14.2, values: [16.4, 12.0] },
+        { strike: 605, total: 8.5, values: [8.5, null] },
+        { strike: 600, total: -1.5, values: [-1.0, -2.0] },
+        { strike: 595, total: -9.6, values: [-11.2, -8.0] },
+      ],
+    }),
     vex: metric({
       marks: { callWall: 610, flip: null, kingStrike: 610, putWall: 595 },
     }),
@@ -100,7 +111,7 @@ const gatewayOf = (
 });
 
 describe("GreekHeatmapPanel", () => {
-  it("renders all five tabs, marks, dividers, keyboard navigation and footer totals", async () => {
+  it("renders all six tabs, marks, dividers, keyboard navigation and footer totals", async () => {
     const greekHeatmap = vi.fn(async () => fixture());
     const { container } = await mount(
       <GreekHeatmapPanel gateway={gatewayOf(greekHeatmap)} symbol="SPY" />
@@ -108,8 +119,7 @@ describe("GreekHeatmapPanel", () => {
 
     expect(greekHeatmap).toHaveBeenCalledWith({ symbol: "SPY" });
     expect(container.textContent).toContain("Spot $604.20 · 2 expiries");
-    expect(container.querySelectorAll('[role="tab"]')).toHaveLength(5);
-
+    expect(container.querySelectorAll('[role="tab"]')).toHaveLength(6);
     // GEX tab active by default with King, Call wall, Put wall, Spot & Flip dividers.
     expect(
       container.querySelector('[data-heatmap-mark="king"]')?.textContent
@@ -159,6 +169,33 @@ describe("GreekHeatmapPanel", () => {
       container.querySelector('[data-heatmap-footer] th[scope="row"]')
         ?.textContent
     ).toBe("Expiry net");
+
+    // Click Lambda tab: formats cells, tooltips, marks and totals as elasticity multiples (×), not dollars.
+    const lambdaTab = container.querySelector<HTMLButtonElement>(
+      '[data-heatmap-tab="lambda"]'
+    );
+    await act(async () => {
+      lambdaTab?.click();
+    });
+    expect(
+      container
+        .querySelector("[data-greek-heatmap-table]")
+        ?.getAttribute("data-metric")
+    ).toBe("lambda");
+    expect(
+      container.querySelector('[data-strike-row="610"] td')?.textContent
+    ).toBe("+16.4×");
+    expect(
+      container
+        .querySelector('[data-strike-row="610"] td')
+        ?.getAttribute("title")
+    ).toContain("+16.40× (% per 1% spot)");
+    expect(
+      container.querySelector('[data-heatmap-mark="king"]')?.textContent
+    ).toContain("+14.2×");
+    expect(
+      container.querySelector("[data-heatmap-grand-total]")?.textContent
+    ).toBe("+4.8×");
 
     // Click Volume-GEX tab: flip lands directly ON strike 600 ("at" badge) and col 2 total is null.
     const volTab = container.querySelector<HTMLButtonElement>(
@@ -260,8 +297,20 @@ describe("GreekHeatmapPanel", () => {
           },
           rows: [{ strike: 600, total: null, values: [null] }],
         }),
-        vex: metric({
+        lambda: metric({
           expiryTotals: [],
+          grandTotal: null,
+          marks: {
+            callWall: null,
+            flip: null,
+            kingStrike: null,
+            putWall: null,
+          },
+          message: null,
+          rows: [],
+          status: "empty",
+        }),
+        vex: metric({
           grandTotal: null,
           marks: {
             callWall: null,
@@ -513,7 +562,7 @@ describe("GreekHeatmapPanel", () => {
     expect(onTabChange.mock.calls).toEqual([["charm"], ["dex"]]);
   });
 
-  it("toggles the 5-metric comparison grid and selects a metric from it", async () => {
+  it("toggles the 6-metric comparison grid and selects a metric from it", async () => {
     const data = fixture();
     const withMixedStatuses = {
       ...data,
@@ -550,8 +599,11 @@ describe("GreekHeatmapPanel", () => {
     const grid = container.querySelector("[data-heatmap-compare-grid]");
     expect(grid).not.toBeNull();
     expect(grid?.querySelectorAll("[data-heatmap-compare-card]")).toHaveLength(
-      5
+      6
     );
+    expect(
+      grid?.querySelector('[data-heatmap-compare-card="lambda"]')?.textContent
+    ).toContain("+4.8×");
     expect(
       grid?.querySelector('[data-heatmap-compare-card="charm"]')?.textContent
     ).toContain("No rows");

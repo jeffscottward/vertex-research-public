@@ -42,7 +42,7 @@ describe("vertex-viz-tokens", () => {
     expect(VERTEX_VIZ_SURFACE_CLASS).toContain("bg-[var(--vx-viz-surface)]");
   });
 
-  it("computes diverging heatmap cell backgrounds across all 5 Greek metric palettes", () => {
+  it("computes diverging heatmap cell backgrounds across all 6 Greek metric palettes", () => {
     expect(divergingCellBackground(null, 100)).toBeUndefined();
     expect(divergingCellBackground(0, 100)).toBeUndefined();
     expect(divergingCellBackground(Number.NaN, 100)).toBeUndefined();
@@ -66,6 +66,12 @@ describe("vertex-viz-tokens", () => {
     expect(
       divergingCellBackground(-50, 100, GREEK_HEATMAP_PALETTES.dex)
     ).toContain("var(--vx-viz-bear)");
+    expect(
+      divergingCellBackground(12, 20, GREEK_HEATMAP_PALETTES.lambda)
+    ).toContain("var(--vx-viz-cyan)");
+    expect(
+      divergingCellBackground(-12, 20, GREEK_HEATMAP_PALETTES.lambda)
+    ).toContain("var(--vx-viz-magenta)");
     expect(
       divergingCellBackground(
         250,
