@@ -473,7 +473,8 @@ const extractBboFromFrame = (frame: FlowLiveDom): BboTickQuote => {
   };
 };
 
-const isLiveDomEligible = (frame: FlowLiveDom): boolean =>
+/** True when a Live DOM frame can feed the client iceberg tracker (live stream, streamed tape, normal book). */
+export const isLiveDomEligible = (frame: FlowLiveDom): boolean =>
   frame.source === "live_stream" &&
   frame.volumeSource === "streamed_tape" &&
   frame.depthFeed.state === "live" &&
@@ -646,6 +647,7 @@ const stepLiveExistingCandidate = (
   prevSize: number,
   nextSize: number,
   deltaFill: number,
+  fillUnknown: boolean,
   brokeThrough: boolean,
   nowMs: number
 ): void => {
@@ -665,7 +667,9 @@ const stepLiveExistingCandidate = (
     deltaFill,
     clip
   );
-  if (transition.kind === "pulled") {
+  // When the rolling traded window shrank, this frame's fills are unknown (old prints left
+  // the window), so a size drop cannot be called a pull without fills.
+  if (transition.kind === "pulled" && !fillUnknown) {
     candidates.delete(key);
     return;
   }
@@ -712,6 +716,9 @@ const stepLiveRowSide = (
       : side === "bid"
         ? prevRow.tradedSell
         : prevRow.tradedBuy;
+  // tradedSell/tradedBuy cover a rolling window: a drop means old prints left it, so the
+  // true fill this frame is unknown and is counted as 0 (an undercount, design §4.4.1).
+  const fillUnknown = nextOpposing < prevOpposing;
   const deltaFill = Math.max(0, nextOpposing - prevOpposing);
   const brokeThrough = isTickBrokenThrough(side, row.tickIndex, bbo);
   const existing = candidates.get(key);
@@ -723,6 +730,7 @@ const stepLiveRowSide = (
       prevSize,
       nextSize,
       deltaFill,
+      fillUnknown,
       brokeThrough,
       nowMs
     );
@@ -838,7 +846,8 @@ export const updateLiveDomIcebergTracker = (
   const cutoffMs = nowMs - FLOW_ICEBERG_WINDOW_SECONDS * 1000;
   const ofiSamples = baseState.ofiSamples.filter((item) => item.ms > cutoffMs);
 
-  if (baseState.lastFrame === null) {
+  const lastBbo = baseState.lastBbo;
+  if (baseState.lastFrame === null || lastBbo === null) {
     for (const row of frame.rows) {
       seedTouchSide(candidates, row, "bid", nextBbo, profile, nowMs);
       seedTouchSide(candidates, row, "ask", nextBbo, profile, nowMs);
@@ -859,7 +868,7 @@ export const updateLiveDomIcebergTracker = (
   }
 
   ofiSamples.push({
-    delta: computeCksOfiDelta(baseState.lastBbo as BboTickQuote, nextBbo),
+    delta: computeCksOfiDelta(lastBbo, nextBbo),
     ms: nowMs,
   });
   const rowTicks = new Set<number>();
@@ -1499,40 +1508,36 @@ export const detectHeatmapIcebergs = (
 
 // --- Live Collector Event Builder (storeLiveTape only) ---------------------------------------
 
+/**
+ * Groups raw signed prints by (second, side, exact price), one entry per group, so sells into
+ * the bid and buys at the ask in the same second each keep their own tick (design §4.4.3).
+ */
 const signedTradesToTapeSeconds = (
   trades: readonly SignedTrade[],
   since: number,
   end: number
 ): IcebergTapeSecondInput[] => {
-  const bySec = new Map<
-    number,
-    { buy: number; notional: number; sell: number; vol: number }
+  const groups = new Map<
+    string,
+    { buy: number; sec: number; sell: number; vwap: number }
   >();
   for (const trade of trades) {
     if (trade.t < since || trade.t >= end || trade.side === "unknown") continue;
     if (!(Number.isFinite(trade.price) && trade.price > 0 && trade.size > 0)) {
       continue;
     }
-    const bucket = bySec.get(trade.t) ?? {
+    const key = `${trade.t}:${trade.side}:${trade.price}`;
+    const group = groups.get(key) ?? {
       buy: 0,
-      notional: 0,
+      sec: trade.t,
       sell: 0,
-      vol: 0,
+      vwap: trade.price,
     };
-    if (trade.side === "buy") bucket.buy += trade.size;
-    else bucket.sell += trade.size;
-    bucket.notional += trade.price * trade.size;
-    bucket.vol += trade.size;
-    bySec.set(trade.t, bucket);
+    if (trade.side === "buy") group.buy += trade.size;
+    else group.sell += trade.size;
+    groups.set(key, group);
   }
-  return [...bySec.entries()]
-    .sort(([a], [b]) => a - b)
-    .map(([sec, bucket]) => ({
-      buy: bucket.buy,
-      sec,
-      sell: bucket.sell,
-      vwap: bucket.notional / bucket.vol,
-    }));
+  return [...groups.values()].sort((a, b) => a.sec - b.sec);
 };
 
 export type DetectLiveTapeIcebergEventsInput = Readonly<{
@@ -1604,8 +1609,14 @@ export const buildIcebergFlowEvents = (
         : level.side === "bid"
           ? "bullish"
           : "bearish";
-    const firstSec = Math.floor(Date.parse(level.firstSeenAt) / 1000);
-    const bucket5m = Math.floor(firstSec / 300) * 300;
+    // A break is keyed by its break second, which every overlapping run sees the same way;
+    // a detection is keyed by its first-seen bucket.
+    const keySec = Math.floor(
+      Date.parse(
+        level.status === "exhausted" ? level.lastSeenAt : level.firstSeenAt
+      ) / 1000
+    );
+    const bucket5m = Math.floor(keySec / 300) * 300;
     const key =
       `iceberg:${kind}:${safeContract}:${level.side}:${level.tickIndex}:${bucket5m}`.slice(
         0,

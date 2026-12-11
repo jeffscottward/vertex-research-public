@@ -2046,4 +2046,115 @@ describe("Historical Bookmap iceberg detector & live collector event builder", (
     });
     expect(nullContractEvents).toEqual([]);
   });
+
+  it("regression-tests the exact-head review findings (per-side tape ticks, break-second keys, rolling-window shrink, missing last BBO)", () => {
+    const base = 1_765_400_000;
+    // Major: sells into the bid and larger buys at the ask in the same second keep their own
+    // ticks, so both icebergs are found (a per-second VWAP lost the bid sells).
+    const sameSecondEvents = detectLiveTapeIcebergEvents({
+      contract: "ESZ6",
+      end: base + 60,
+      minTick: 0.25,
+      signed: (
+        [
+          ["sell", 6000, 50],
+          ["buy", 6000.25, 200],
+        ] as const
+      ).map(([side, price, size]) => ({
+        ask: 6000.25,
+        bid: 6000,
+        conditions: null,
+        method: "quote" as const,
+        price,
+        side,
+        size,
+        t: base + 12,
+        venue: null,
+      })),
+      since: base,
+      snapshots: [
+        makeSnapshot(base + 10, 6000, [[6000, 10]], 6000.25, [[6000.25, 10]]),
+        makeSnapshot(base + 20, 6000, [[6000, 10]], 6000.25, [[6000.25, 10]]),
+      ],
+      symbol: "ES",
+    });
+    expect(
+      sameSecondEvents.map((e) => [e.kind, e.price, e.size]).sort()
+    ).toEqual([
+      ["iceberg_detected", 6000, 50],
+      ["iceberg_detected", 6000.25, 200],
+    ]);
+
+    // Minor: an exhausted level is keyed by the bucket of its break second (lastSeenAt), so
+    // runs with different window starts write one row; a detection keeps its first-seen bucket.
+    const level = {
+      detectionMethod: "l2_tape_inferred" as const,
+      displayedSize: 0,
+      estimatedRemaining: 0,
+      exhaustionProb: 1,
+      filledVolume: 120,
+      firstSeenAt: "2026-12-10T14:59:50.000Z",
+      lambdaRate: 5,
+      lastSeenAt: "2026-12-10T15:00:20.000Z",
+      medianDisplayedSize: 10,
+      ofi: 0,
+      price: 6000,
+      refillCount: 4,
+      refillRate: 0.1,
+      side: "bid" as const,
+      status: "exhausted" as const,
+      survivalModel: "lognormal_prior" as const,
+      tickIndex: 24_000,
+      tradedToDisplayedRatio: 12,
+      zone: "exhausted" as const,
+    };
+    const breakBucket =
+      Math.floor(Date.parse(level.lastSeenAt) / 300_000) * 300;
+    const firstBucket =
+      Math.floor(Date.parse(level.firstSeenAt) / 300_000) * 300;
+    expect(breakBucket).not.toBe(firstBucket);
+    const [exhaustedEvent] = buildIcebergFlowEvents("ES", "ESZ6", [level]);
+    expect(exhaustedEvent?.key.endsWith(`:${breakBucket}`)).toBe(true);
+    const [detectedEvent] = buildIcebergFlowEvents("ES", "ESZ6", [
+      { ...level, status: "active", zone: "intact" },
+    ]);
+    expect(detectedEvent?.key.endsWith(`:${firstBucket}`)).toBe(true);
+
+    // Minor: when the rolling traded window shrinks, a size drop is not called a pull.
+    const seedFrame = makeLiveDomFrame({
+      asks: [[6000.25, 10]],
+      bids: [[6000, 40]],
+      capturedAt: "2026-12-10T15:00:00.000Z",
+      volumeByPrice: [[6000, 0, 200, 0, 20]],
+    });
+    const seeded = updateLiveDomIcebergTracker(
+      createLiveDomIcebergTracker(),
+      seedFrame
+    ).state;
+    expect(seeded.candidates.has("bid:24000")).toBe(true);
+    const dropFrame = (sell: number) =>
+      makeLiveDomFrame({
+        asks: [[6000.25, 10]],
+        bids: [[6000, 5]],
+        capturedAt: "2026-12-10T15:00:02.000Z",
+        volumeByPrice: [[6000, 0, sell, 0, 20]],
+      });
+    expect(
+      updateLiveDomIcebergTracker(seeded, dropFrame(150)).state.candidates.has(
+        "bid:24000"
+      )
+    ).toBe(true);
+    expect(
+      updateLiveDomIcebergTracker(seeded, dropFrame(200)).state.candidates.has(
+        "bid:24000"
+      )
+    ).toBe(false);
+
+    // Nit: a state with a last frame but no last BBO re-seeds instead of using a cast.
+    const reseeded = updateLiveDomIcebergTracker(
+      { ...seeded, lastBbo: null },
+      dropFrame(200)
+    );
+    expect(reseeded.state.seededFrameCount).toBe(1);
+  });
 });
