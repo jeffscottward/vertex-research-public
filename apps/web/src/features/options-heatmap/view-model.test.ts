@@ -326,12 +326,12 @@ describe("buildHeatmapGridView", () => {
           ],
         }),
         lambda: baseMetric({
-          expiryTotals: [12, 8, null],
-          grandTotal: 10,
+          expiryTotals: [12, null, 8],
+          grandTotal: 9.2,
           marks: { callWall: 605, flip: null, kingStrike: 605, putWall: 595 },
           rows: [
-            { strike: 605, total: 10, values: [12, 8, null] },
-            { strike: 595, total: -6, values: [-8, -4, null] },
+            { strike: 605, total: 11.4, values: [12, 8, null] },
+            { strike: 595, total: -6.8, values: [-8, -4, null] },
             { strike: 590, total: null, values: [null, null, null] },
           ],
         }),
@@ -375,9 +375,12 @@ describe("buildHeatmapGridView", () => {
     expect(zero.data.metrics.lambda.rows[0]?.total).toBe(12);
     expect(zero.data.metrics.lambda.rows[2]?.total).toBeNull();
     const week = filterGreekHeatmapByScope(output, "7d");
-    expect(week.data.metrics.lambda.expiryTotals).toEqual([12, 8]);
-    expect(week.data.metrics.lambda.grandTotal).toBe(10);
+    expect(week.data.metrics.lambda.expiryTotals).toEqual([12, null]);
+    expect(week.data.metrics.lambda.grandTotal).toBe(12);
     expect(week.data.metrics.lambda.rows[0]?.total).toBe(10);
+    expect(week.scopeNote).toContain(
+      "multi-expiry Lambda totals are unweighted averages of kept expiries"
+    );
     expect(zero.scopeNote).toContain(
       "gamma flip is shown on All expiries only"
     );
@@ -395,6 +398,8 @@ describe("buildHeatmapGridView", () => {
     const thirtyFive = filterGreekHeatmapByScope(output, "35d");
     expect(thirtyFive.data.expiries).toHaveLength(3);
     expect(thirtyFive.scopeNote).toContain("same as All");
+    expect(thirtyFive.data.metrics.lambda.grandTotal).toBe(9.2);
+    expect(thirtyFive.data.metrics.lambda.rows[0]?.total).toBe(11.4);
 
     // Single-expiry pluralization + empty 0dte scope + tie-breaking with spot=null and unequal distance.
     const noZero = sampleOutput({

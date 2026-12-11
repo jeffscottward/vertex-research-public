@@ -475,6 +475,14 @@ const scopeMetric = (
     };
   }
   const isRatio = metricKey === "lambda";
+  // When every returned expiry stays in scope, preserve the server's OI-premium-weighted
+  // Lambda totals and marks verbatim instead of replacing them with unweighted averages.
+  if (isRatio && keepIndexes.length === metric.expiryTotals.length) {
+    return {
+      ...metric,
+      marks: { ...metric.marks, flip: null },
+    };
+  }
   const rows = metric.rows.map((row) => {
     const values = keepIndexes.map((idx) => row.values[idx] ?? null);
     return {
@@ -555,7 +563,9 @@ export const filterGreekHeatmapByScope = (
   const scopeNote =
     keepIndexes.length === data.expiries.length
       ? `Showing all ${data.expiries.length} returned ${data.expiries.length === 1 ? "expiry" : "expiries"} (same as All); gamma flip is shown on All expiries only.`
-      : `Totals and marks cover the ${rowCount} displayed strikes in the selected expiry window; gamma flip is shown on All expiries only.`;
+      : keepIndexes.length > 1
+        ? `Totals and marks cover the ${rowCount} displayed strikes in the selected expiry window (multi-expiry Lambda totals are unweighted averages of kept expiries); gamma flip is shown on All expiries only.`
+        : `Totals and marks cover the ${rowCount} displayed strikes in the selected expiry window; gamma flip is shown on All expiries only.`;
   return {
     data: { ...data, expiries, metrics: scopedMetrics },
     isEmptyScope: false,

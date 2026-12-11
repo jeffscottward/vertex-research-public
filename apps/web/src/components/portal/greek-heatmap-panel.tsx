@@ -744,7 +744,7 @@ export const GreekHeatmapPanel = ({
               type="button"
             >
               <LayoutGrid aria-hidden="true" className="h-3.5 w-3.5" />
-              Compare all 5
+              Compare all {GREEK_HEATMAP_TABS.length}
             </button>
           ) : null}
         </div>

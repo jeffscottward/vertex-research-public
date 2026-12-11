@@ -591,6 +591,7 @@ describe("GreekHeatmapPanel", () => {
     const toggle = container.querySelector<HTMLButtonElement>(
       "[data-heatmap-compare-toggle]"
     );
+    expect(toggle?.textContent).toContain("Compare all 6");
     expect(toggle?.getAttribute("aria-pressed")).toBe("false");
     await act(async () => {
       toggle?.click();
