@@ -16,6 +16,7 @@ import {
   type FlowLiveDomCadenceMs,
   type FlowLiveDomStreamEvent,
   type FlowLiveDomWindowSeconds,
+  isLiveDomEligible,
   type LiveDomIcebergSnapshot,
   type LiveDomIcebergTrackerState,
   updateLiveDomIcebergTracker,
@@ -114,16 +115,22 @@ const ICEBERG_ZONE_COLOR_VAR: Readonly<Record<FlowIcebergZone, string>> =
   });
 
 const IcebergStrip = ({
+  eligible,
   items,
-}: Readonly<{ items: readonly LiveDomIcebergSummaryItem[] }>) => (
+}: Readonly<{
+  eligible: boolean;
+  items: readonly LiveDomIcebergSummaryItem[];
+}>) => (
   <div
     className="rounded-md border border-border bg-muted/20 px-3 py-2 text-xs"
     data-live-dom-icebergs=""
   >
     {items.length === 0 ? (
       <p className="text-muted-foreground">
-        No active iceberg inferred · Heuristic Log-Normal prior · L2+tape
-        inferred (no MBO) · research only
+        {eligible
+          ? "No active iceberg inferred"
+          : "Iceberg inference paused: needs the live stream, streamed tape and a normal book"}{" "}
+        · Heuristic Log-Normal prior · L2+tape inferred (no MBO) · research only
       </p>
     ) : (
       <div className="space-y-1.5">
@@ -892,7 +899,12 @@ export const FlowLiveDomPanel = ({
           </dl>
         ) : null}
 
-        {frame === null ? null : <IcebergStrip items={icebergItems} />}
+        {frame === null ? null : (
+          <IcebergStrip
+            eligible={isLiveDomEligible(frame)}
+            items={icebergItems}
+          />
+        )}
 
         {inspectedRow === null ? null : (
           <p

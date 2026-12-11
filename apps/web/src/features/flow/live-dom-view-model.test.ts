@@ -576,7 +576,7 @@ describe("live-dom-view-model", () => {
     expect(summary[0]?.sideLabel).toBe("Bid");
     expect(summary[0]?.telemetry).toContain("λ 4.5/s");
     expect(summary[1]?.sideLabel).toBe("Ask");
-    expect(summary[1]?.telemetry).toBe("baseline prior");
+    expect(summary[1]?.telemetry).toBe("window volume · baseline prior");
 
     const frame = makeFrame();
     const rows = buildLiveDomDisplayRows(

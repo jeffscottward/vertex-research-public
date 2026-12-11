@@ -247,7 +247,7 @@ export const buildLiveDomIcebergSummary = (
     const badge = formatIcebergRowBadge(level);
     const telemetry = level.flowSampled
       ? `λ ${level.lambdaRate.toFixed(1)}/s · OFI ${formatSignedContracts(level.ofi)} · ρ ${level.refillRate.toFixed(2)}/s`
-      : "baseline prior";
+      : "window volume · baseline prior";
     return {
       detail: `${wholeFmt.format(level.filledVolume)} filled / ${wholeFmt.format(level.medianDisplayedSize)} shown · est. ${wholeFmt.format(level.estimatedRemaining)} hidden`,
       key: `${level.side}:${level.tickIndex}`,

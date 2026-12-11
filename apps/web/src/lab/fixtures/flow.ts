@@ -1195,6 +1195,9 @@ const LAB_HEATMAP_SPECS: Readonly<Record<FlowTapeSymbol, LabHeatmapSpec>> = {
   },
 };
 
+/** Shown size of the lab's reloading bid iceberg (contracts). */
+const LAB_ICEBERG_CLIP = 12;
+
 const buildLabHeatmapDepthSide = (
   best: number,
   direction: -1 | 1,
@@ -1314,11 +1317,29 @@ export const labFlowLiquidityHeatmap = (
       spec,
       rand
     );
+    // Deterministic reloading bid iceberg (ES streamed) holding a fixed bid price across 6 steps
+    // so detectHeatmapIcebergs renders an active defense band on /lab/flow. The level is built
+    // into the bid arrays before the snapshot, and bestBid follows them, so the book stays valid.
+    const iceStep = symbol === "ES" && i >= count - 12 && i <= count - 7;
+    const icePrice = Math.round((spec.basePrice + 0.5) * 4) / 4;
+    let snapBestBid = bestBid;
+    if (iceStep) {
+      const existingIdx = bids.prices.indexOf(icePrice);
+      if (existingIdx >= 0) {
+        bids.sizes[existingIdx] = LAB_ICEBERG_CLIP;
+      } else if (icePrice > bestBid && icePrice < bestAsk) {
+        bids.prices.unshift(icePrice);
+        bids.sizes.unshift(LAB_ICEBERG_CLIP);
+        bids.prices.pop();
+        bids.sizes.pop();
+        snapBestBid = icePrice;
+      }
+    }
     snapshots.push({
       askPrices: asks.prices,
       askSizes: asks.sizes,
       bestAsk,
-      bestBid,
+      bestBid: snapBestBid,
       bidPrices: bids.prices,
       bidSizes: bids.sizes,
       capture: spec.capture,
@@ -1361,23 +1382,7 @@ export const labFlowLiquidityHeatmap = (
       row.trades[offset] = tradeCount;
     }
 
-    // Deterministic reloading bid iceberg (ES streamed) holding a fixed bid price across 6 steps
-    // so detectHeatmapIcebergs naturally renders an active defense band on /lab/flow.
-    if (symbol === "ES" && i >= count - 12 && i <= count - 7) {
-      const icePrice = Math.round((spec.basePrice + 0.5) * 4) / 4;
-      const iceClip = 12;
-      const lastSnap = snapshots.at(-1);
-      if (lastSnap !== undefined) {
-        const snapBids = lastSnap.bidPrices as number[];
-        const snapSizes = lastSnap.bidSizes as number[];
-        const existingIdx = snapBids.indexOf(icePrice);
-        if (existingIdx >= 0) {
-          snapSizes[existingIdx] = iceClip;
-        } else if (snapBids.length > 0) {
-          snapBids[0] = icePrice;
-          snapSizes[0] = iceClip;
-        }
-      }
+    if (iceStep) {
       const iceSec = baseSec + 1;
       const { offset, row } = ensureMinute(iceSec);
       row.sellContracts[offset] = 28;
