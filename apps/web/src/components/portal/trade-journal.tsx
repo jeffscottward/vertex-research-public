@@ -49,10 +49,12 @@ import {
   formatNumber,
   formatPercent,
   formatSignedMoney,
+  type JournalAttachedTradePlan,
   journalKpis,
   journalSymbolRows,
   journalTime,
   latestExecutions,
+  mergeJournalPlansWithFills,
   NO_LOSING_TRADES,
   NO_WINNING_TRADES,
   pnlTextClass,
@@ -271,33 +273,86 @@ export const JournalReport = ({
   executions: received,
   status,
   account,
+  plans,
 }: Readonly<{
   executions: readonly PortfolioMonitorExecution[];
   status?: PortfolioMonitorStatus;
   account?: PortfolioMonitorOutput["account"];
+  plans?: readonly JournalAttachedTradePlan[] | undefined;
 }>) => {
   // Why fills are not shown (gateway not live, or account mode mismatch); null when they are.
   const withheld =
     status === undefined
       ? null
       : accountDataWithheld({
-          status,
           account: account ?? {
+            count: 0,
             mode: null,
-            modeSource: null,
             modeConfirmedAt: null,
             modeError: "not-reported",
-            count: 0,
+            modeSource: null,
           },
+          status,
         });
   const statusLine =
     status === undefined ? null : (
       <JournalStatusLine status={status} withheld={withheld} />
     );
+  const executions = latestExecutions(received);
+  const mergedPlans =
+    plans !== undefined && plans.length > 0
+      ? mergeJournalPlansWithFills(plans, executions)
+      : [];
+  const plansPanel =
+    mergedPlans.length > 0 ? (
+      <Panel
+        description="Entry thesis and both attached exit sides (profit target + stop/max-loss) logged for every trade."
+        flush
+        title="Planned & attached exit journal"
+      >
+        <div className="overflow-x-auto" data-journal="attached-plans">
+          <table className="w-full text-left text-sm">
+            <thead className="border-border border-b text-muted-foreground text-xs">
+              <tr>
+                <th className="px-4 py-2 font-medium">Contract</th>
+                <th className="px-4 py-2 font-medium">Entry thesis</th>
+                <th className="px-4 py-2 font-medium">Profit target</th>
+                <th className="px-4 py-2 font-medium">Stop / max loss</th>
+                <th className="px-4 py-2 font-medium">Outcome</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {mergedPlans.map((row) => (
+                <tr key={row.plan.id}>
+                  <td className="px-4 py-2 font-medium">
+                    {row.plan.contractLabel}
+                  </td>
+                  <td className="px-4 py-2 text-muted-foreground">
+                    {row.plan.attachedExitPlan.entryThesis}
+                  </td>
+                  <td className="px-4 py-2 text-success-foreground">
+                    ${row.plan.attachedExitPlan.profitTargetPrice.toFixed(2)}
+                  </td>
+                  <td className="px-4 py-2 text-destructive">
+                    ${row.plan.attachedExitPlan.stopLossPrice.toFixed(2)}
+                  </td>
+                  <td className="px-4 py-2">
+                    {row.realizedPnl === null
+                      ? row.plan.status
+                      : `${row.outcome} (${formatSignedMoney(row.realizedPnl)})`}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Panel>
+    ) : null;
   if (received.length === 0)
     return (
-      <div className="space-y-3">
+      <div className="space-y-4">
         {statusLine}
+        {plansPanel}
         <EmptyState
           description={
             withheld ??
@@ -308,10 +363,10 @@ export const JournalReport = ({
         />
       </div>
     );
-  const executions = latestExecutions(received);
   return (
     <div className="space-y-6" data-journal="report">
       {statusLine}
+      {plansPanel}
       {received.length >= PORTFOLIO_MONITOR_MAX_ROWS ? (
         <p
           className="text-sm text-warning-foreground"
@@ -343,11 +398,17 @@ export const JournalReport = ({
 export interface TradeJournalProps {
   /** Test seam; defaults to the browser API client for `source`. */
   readonly load?: JournalSnapshotLoader;
+  /** Optional planned/submitted trades with attached exits to display in the journal. */
+  readonly plans?: readonly JournalAttachedTradePlan[] | undefined;
   /** From the server environment; null sends no request and shows "not configured". */
   readonly source: JournalSource | null;
 }
 
-export const TradeJournal = ({ source, load: supplied }: TradeJournalProps) => {
+export const TradeJournal = ({
+  source,
+  load: supplied,
+  plans,
+}: TradeJournalProps) => {
   const [load] = useState<JournalSnapshotLoader | null>(() =>
     source === null ? null : (supplied ?? createBrowserJournalLoader(source))
   );
@@ -381,6 +442,7 @@ export const TradeJournal = ({ source, load: supplied }: TradeJournalProps) => {
       <JournalReport
         account={state.value.account}
         executions={state.value.executions}
+        plans={plans}
         status={state.value.status}
       />
     );

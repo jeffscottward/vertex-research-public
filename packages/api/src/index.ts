@@ -118,6 +118,13 @@ export * from "./contracts/agent-api-keys.ts";
 export * from "./contracts/agent-model-runs.ts";
 export * from "./contracts/agent-ops.ts";
 export * from "./contracts/assistant.ts";
+export {
+  type AttachedExitPlan,
+  AttachedExitPlanSchema,
+  type AttachedExitValidationInput,
+  type AttachedExitValidationResult,
+  validateAttachedExitPlan,
+} from "./contracts/attached-exit-plan.ts";
 export * from "./contracts/autopilot.ts";
 export * from "./contracts/backtest-cost-profiles.ts";
 export * from "./contracts/backtest-runs.ts";
@@ -160,11 +167,13 @@ export * from "./contracts/market-notes.ts";
 export * from "./contracts/market-regime.ts";
 export * from "./contracts/monkey-test.ts";
 export * from "./contracts/nautilus-arm.ts";
+export * from "./contracts/observability.ts";
 export * from "./contracts/openbb.ts";
 export * from "./contracts/openbb-overdue.ts";
 export * from "./contracts/optimizations.ts";
 export * from "./contracts/options-analytics.ts";
 export * from "./contracts/options-chain.ts";
+export * from "./contracts/paper-orders.ts";
 export * from "./contracts/pick-lists.ts";
 export * from "./contracts/plays.ts";
 export * from "./contracts/portfolio-monitor.ts";
@@ -173,7 +182,6 @@ export * from "./contracts/quant-lab.ts";
 export * from "./contracts/research-lenses.ts";
 export * from "./contracts/research-reports.ts";
 export * from "./contracts/research-screen.ts";
-export * from "./contracts/observability.ts";
 export * from "./contracts/research-studies.ts";
 export * from "./contracts/risk-allocator.ts";
 export * from "./contracts/sector-breadth.ts";
@@ -185,17 +193,45 @@ export * from "./contracts/smart-money.ts";
 export * from "./contracts/strategy-definitions.ts";
 export * from "./contracts/strategy-library.ts";
 export * from "./contracts/stress-audit.ts";
+// The System Status page (apps/web) derives its types from the output type; its lab fixture test
+// parses with the schema, and it refreshes at the contract interval. Nothing else of the feature
+// is read outside this package.
+export {
+  SYSTEM_STATUS_REFRESH_SECONDS,
+  type SystemStatusOverviewOutput,
+  SystemStatusOverviewOutputSchema,
+} from "./contracts/system-status.ts";
 export * from "./contracts/todos.ts";
 export * from "./contracts/vertex-chart-read.ts";
 export * from "./contracts/vertex-experience.ts";
 export * from "./contracts/vertex-notification-read.ts";
 export * from "./contracts/vertex-orders.ts";
-export * from "./contracts/paper-orders.ts";
-export * from "./paper-replay.ts";
 export * from "./contracts/vertex-research-chat.ts";
 export * from "./contracts/vertex-research-chat-conversation.ts";
 export * from "./contracts/vertex-research-chat-debate.ts";
 export * from "./contracts/vertex-research-chat-response.ts";
+export {
+  type ConfiguredAgentViewerOutput,
+  VERTEX_VIEWER_GRANTS_ERRORS,
+  type VertexViewerGrantIssueInput,
+  type VertexViewerGrantIssueOutput,
+  type VertexViewerGrantRevokeInput,
+  type VertexViewerGrantRevokeOutput,
+  type VertexViewerGrantsListOutput,
+  VIEWER_GRANT_DEFAULT_TTL_HOURS,
+  VIEWER_GRANT_ENVIRONMENTS,
+  VIEWER_GRANT_MAX_TTL_HOURS,
+  VIEWER_GRANT_MIN_TTL_HOURS,
+  VIEWER_GRANT_REASON_MAX_LENGTH,
+  VIEWER_GRANT_REASON_MIN_LENGTH,
+  VIEWER_GRANT_RESOURCES,
+  type ViewerCandidateScopeOutput,
+  type ViewerEligibilityReason,
+  type ViewerGrantEnvironment,
+  type ViewerGrantGroupOutput,
+  type ViewerGrantGroupState,
+  type ViewerGrantResource,
+} from "./contracts/vertex-viewer-grants.ts";
 export * from "./contracts/vertex-worker-rpc.ts";
 export * from "./contracts/watchlist.ts";
 export * from "./flow/flow-control-rules.ts";
@@ -217,8 +253,8 @@ export {
   flowOptionStreamForSymbol,
   flowOptionSymbolForTicker,
   flowSymbolForTicker,
-  isFlowSymbol,
   IMBALANCE_RATIO,
+  isFlowSymbol,
   type LevelCell,
   STACK_LEVELS,
   type StackedImbalanceRun,
@@ -260,9 +296,9 @@ export {
   blackScholes,
   daysToExpiry,
   expiryCloseMs,
+  type OptionRight,
   optionLambda,
   optionMarkPrice,
-  type OptionRight,
   yearsToExpiry,
 } from "./options/options-chain-greeks.ts";
 export {
@@ -271,6 +307,7 @@ export {
   findAtmPairRow,
   STRADDLE_TO_ONE_SIGMA,
 } from "./options/options-expected-move.ts";
+export * from "./paper-replay.ts";
 export * from "./pick-lists/pick-list-sources.ts";
 export {
   auditNonEmptyTradeConcentration,
@@ -286,15 +323,6 @@ export {
   runStrategyMonkeyTest,
   type StrategyMonkeyTestInput,
 } from "./quant-lab/quant-monkey-test.ts";
-export {
-  evaluateStressScorecard,
-  type InstantRuleStressAuditInput,
-  runInstantRuleStressAudit,
-  runStrategyStressAudit,
-  runStressAudit,
-  type StrategyStressAuditInput,
-  type StressAuditInput,
-} from "./quant-lab/quant-stress-audit.ts";
 export {
   type AlignedTrialReturns,
   alignTrialReturns,
@@ -333,39 +361,18 @@ export {
   TrialEquitySeriesSchema,
   toOptimizationPbo,
 } from "./quant-lab/quant-pbo.ts";
+export {
+  evaluateStressScorecard,
+  type InstantRuleStressAuditInput,
+  runInstantRuleStressAudit,
+  runStrategyStressAudit,
+  runStressAudit,
+  type StrategyStressAuditInput,
+  type StressAuditInput,
+} from "./quant-lab/quant-stress-audit.ts";
 export { OWNER_RISK_CAPS, suggestAllocation } from "./risk-allocator.ts";
 export * from "./service-health.ts";
 export * from "./signal-alerts.ts";
 export * from "./strategy-deployment-eligibility.ts";
 export * from "./strategy-dsl.ts";
 export * from "./strategy-study-tags.ts";
-// The System Status page (apps/web) derives its types from the output type; its lab fixture test
-// parses with the schema, and it refreshes at the contract interval. Nothing else of the feature
-// is read outside this package.
-export {
-  SYSTEM_STATUS_REFRESH_SECONDS,
-  type SystemStatusOverviewOutput,
-  SystemStatusOverviewOutputSchema,
-} from "./contracts/system-status.ts";
-export {
-  type ConfiguredAgentViewerOutput,
-  VERTEX_VIEWER_GRANTS_ERRORS,
-  type VertexViewerGrantIssueInput,
-  type VertexViewerGrantIssueOutput,
-  type VertexViewerGrantRevokeInput,
-  type VertexViewerGrantRevokeOutput,
-  type VertexViewerGrantsListOutput,
-  VIEWER_GRANT_DEFAULT_TTL_HOURS,
-  VIEWER_GRANT_ENVIRONMENTS,
-  VIEWER_GRANT_MAX_TTL_HOURS,
-  VIEWER_GRANT_MIN_TTL_HOURS,
-  VIEWER_GRANT_REASON_MAX_LENGTH,
-  VIEWER_GRANT_REASON_MIN_LENGTH,
-  VIEWER_GRANT_RESOURCES,
-  type ViewerCandidateScopeOutput,
-  type ViewerEligibilityReason,
-  type ViewerGrantEnvironment,
-  type ViewerGrantGroupOutput,
-  type ViewerGrantGroupState,
-  type ViewerGrantResource,
-} from "./contracts/vertex-viewer-grants.ts";

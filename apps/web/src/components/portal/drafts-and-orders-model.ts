@@ -1,27 +1,32 @@
 import type {
+  AttachedExitPlan,
   GoLiveDraftOutput,
   GoLiveQueueOutput,
   VertexOrdersStatus,
 } from "@darkfactory/api";
-
 import { strikesText, structureText } from "./golive-draft-queue-model.ts";
+import type { OrderPayoffInput } from "./order-payoff-model.ts";
 
 // Portfolio "Drafts and orders" (owner 2026-11-20): the open order drafts of the trading day and
 // the working IBKR orders, so the owner sees from the portfolio page what waits for him. Read
 // only: this view never approves, arms or sends anything.
 
 export type DraftRow = Readonly<{
+  attachedExitPlan: AttachedExitPlan | null;
   href: string;
   id: string;
   label: string;
   maxLoss: number | null;
+  payoffInput: OrderPayoffInput | null;
   state: string;
   waitingFor: string;
 }>;
 
 export type OrderRow = Readonly<{
+  attachedExitPlan: AttachedExitPlan | null;
   key: string;
   label: string;
+  payoffInput: OrderPayoffInput | null;
   status: string;
 }>;
 
@@ -61,14 +66,32 @@ export const waitingFor = (draft: GoLiveDraftOutput): string => {
 export const draftRows = (queue: GoLiveQueueOutput): DraftRow[] =>
   queue.drafts
     .filter((draft) => draft.state === "proposed" || draft.state === "approved")
-    .map((draft) => ({
-      href: `/drafts#draft-${draft.id}`,
-      id: draft.id,
-      label: `${draft.symbol} ${structureText(draft.structure)} ${draft.expiry} ${strikesText(draft)}`,
-      maxLoss: draft.approvedRoom?.maxLoss ?? draft.sizing.maxLoss ?? null,
-      state: draft.state,
-      waitingFor: waitingFor(draft),
-    }));
+    .map((draft) => {
+      const label = `${draft.symbol} ${structureText(draft.structure)} ${draft.expiry} ${strikesText(draft)}`;
+      const order = draft.approvedOrder ?? draft.order ?? null;
+      const attachedExitPlan = order?.attachedExitPlan ?? null;
+      const payoffInput: OrderPayoffInput | null =
+        order === null
+          ? null
+          : {
+              attachedExitPlan,
+              contractLabel: label,
+              entryPrice: order.limitPrice,
+              quantity: order.quantity,
+              status: draft.state,
+              symbol: draft.symbol,
+            };
+      return {
+        attachedExitPlan,
+        href: `/drafts#draft-${draft.id}`,
+        id: draft.id,
+        label,
+        maxLoss: draft.approvedRoom?.maxLoss ?? draft.sizing.maxLoss ?? null,
+        payoffInput,
+        state: draft.state,
+        waitingFor: waitingFor(draft),
+      };
+    });
 
 const orderLabel = (order: VertexOrdersStatus["openOrders"][number]): string =>
   [
@@ -89,11 +112,31 @@ export const orderRows = (
   status: VertexOrdersStatus
 ): OrderRow[] | "simulated" =>
   status.gates.mode === "live"
-    ? status.openOrders.map((order) => ({
-        key: `${order.permId}-${order.orderRef}`,
-        label: orderLabel(order),
-        status: order.status,
-      }))
+    ? status.openOrders.map((order) => {
+        const label = orderLabel(order);
+        const attachedExitPlan = order.attachedExitPlan ?? null;
+        const payoffInput: OrderPayoffInput | null =
+          order.secType !== "STK" &&
+          !(order.secType === "OPT" && order.side === "SELL") &&
+          order.limitPrice !== null &&
+          order.limitPrice !== 0
+            ? {
+                attachedExitPlan,
+                contractLabel: label,
+                entryPrice: order.limitPrice,
+                quantity: order.quantity,
+                status: order.status,
+                symbol: order.symbol,
+              }
+            : null;
+        return {
+          attachedExitPlan,
+          key: `${order.permId}-${order.orderRef}`,
+          label,
+          payoffInput,
+          status: order.status,
+        };
+      })
     : "simulated";
 
 export const moneyText = (value: number | null): string =>

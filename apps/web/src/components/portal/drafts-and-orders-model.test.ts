@@ -110,8 +110,17 @@ describe("orderRows and texts", () => {
   it("labels working orders", () => {
     expect(liveRows([ORDER])).toEqual([
       {
+        attachedExitPlan: null,
         key: "7-ref",
         label: "BUY 1 QQQ OPT 20261218 500 P @ 9.5",
+        payoffInput: {
+          attachedExitPlan: null,
+          contractLabel: "BUY 1 QQQ OPT 20261218 500 P @ 9.5",
+          entryPrice: 9.5,
+          quantity: 1,
+          status: "Submitted",
+          symbol: "QQQ",
+        },
         status: "Submitted",
       },
     ]);

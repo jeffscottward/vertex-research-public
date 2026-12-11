@@ -1,3 +1,7 @@
+import {
+  type AttachedExitPlan,
+  validateAttachedExitPlan,
+} from "../contracts/attached-exit-plan.ts";
 import type {
   VertexComboInput,
   VertexComboReview,
@@ -51,6 +55,7 @@ export type GatewayOpenOrder = Readonly<{
   limitPrice: number | null;
   status: string;
   orderRef: string;
+  attachedExitPlan?: AttachedExitPlan | undefined;
 }>;
 
 export type OrderGates = Readonly<{
@@ -186,28 +191,28 @@ const evaluateShareClose = (
     );
   const notional = round2(order.quantity * order.limitPrice);
   return {
-    order,
+    accepted: reasons.length === 0,
+    cap: {
+      afterOrder: 0,
+      afterOrderPct: 0,
+      kind: "none",
+      label: buy
+        ? "No cap: closing buy (covers a short)"
+        : "No cap: closing sale",
+      limitAmount: 0,
+      limitPct: 0,
+      openPremium: 0,
+    },
     contractLabel: `${order.symbol} shares`,
     daysToExpiry: 0,
+    heldContracts: held,
+    netLiquidation: account.netLiquidation,
+    order,
     premium: notional,
     premiumPctNlv:
       account.netLiquidation !== null && account.netLiquidation > 0
         ? round2((notional / account.netLiquidation) * 100)
         : null,
-    netLiquidation: account.netLiquidation,
-    heldContracts: held,
-    cap: {
-      kind: "none",
-      label: buy
-        ? "No cap: closing buy (covers a short)"
-        : "No cap: closing sale",
-      limitPct: 0,
-      limitAmount: 0,
-      openPremium: 0,
-      afterOrder: 0,
-      afterOrderPct: 0,
-    },
-    accepted: reasons.length === 0,
     reasons,
   };
 };
@@ -219,10 +224,15 @@ const missingNlvReason = (nlv: number | null, now: Date): string =>
     ? `Net liquidation not received from IBKR in the account read at ${utcClock(now, now)}: premium caps cannot be checked · no opening order · refresh the preview`
     : `Net liquidation reported as ${nlv} (not above zero): premium caps cannot be checked · no opening order`;
 
+export type OrderEvaluationOptions = Readonly<{
+  requireAttachedExits?: boolean | undefined;
+}>;
+
 export const evaluateOrder = (
   order: VertexOrderInput,
   account: OrderAccount,
-  now: Date
+  now: Date,
+  options?: OrderEvaluationOptions
 ): VertexOrderReview => {
   if (order.secType === "STK") return evaluateShareClose(order, account);
   const reasons: string[] = [];
@@ -271,6 +281,18 @@ export const evaluateOrder = (
     );
   if (opening && (nlv === null || !(nlv > 0)))
     reasons.push(missingNlvReason(nlv, now));
+  if (
+    opening &&
+    (options?.requireAttachedExits === true ||
+      order.attachedExitPlan !== undefined)
+  ) {
+    const exitCheck = validateAttachedExitPlan({
+      entryPrice: order.limitPrice,
+      plan: order.attachedExitPlan,
+      quantity: order.quantity,
+    });
+    reasons.push(...exitCheck.reasons);
+  }
   if (workingCombo(account, order.symbol))
     reasons.push(WORKING_COMBO(order.symbol));
   if (
@@ -339,15 +361,10 @@ export const evaluateOrder = (
     );
 
   return {
-    order,
-    contractLabel: contractLabel(order),
-    daysToExpiry: days ?? 0,
-    premium,
-    premiumPctNlv:
-      usableNlv === null ? null : round2((premium / usableNlv) * 100),
-    netLiquidation: nlv,
-    heldContracts: held,
+    accepted: reasons.length === 0,
     cap: {
+      afterOrder,
+      afterOrderPct,
       kind,
       label:
         kind === "leaps"
@@ -357,13 +374,18 @@ export const evaluateOrder = (
             : buy
               ? "No cap: closing buy (covers a short)"
               : "No cap: closing sale",
-      limitPct,
       limitAmount,
+      limitPct,
       openPremium: bucketOpen,
-      afterOrder,
-      afterOrderPct,
     },
-    accepted: reasons.length === 0,
+    contractLabel: contractLabel(order),
+    daysToExpiry: days ?? 0,
+    heldContracts: held,
+    netLiquidation: nlv,
+    order,
+    premium,
+    premiumPctNlv:
+      usableNlv === null ? null : round2((premium / usableNlv) * 100),
     reasons,
   };
 };
@@ -425,10 +447,10 @@ export const evaluateCombo = (
       );
   }
   return {
-    order,
+    accepted: reasons.length === 0,
     label: comboLabel(order),
     netAmount: round2(order.limitPrice * order.quantity * CONTRACT_MULTIPLIER),
-    accepted: reasons.length === 0,
+    order,
     reasons,
   };
 };
@@ -469,10 +491,19 @@ const comboPremiumReasons = (
 // Opening vertical as ONE combo order (merge plan P6). Both gateways call this (the live order tail accepts opening verticals, market-watch-bot PR #36); the
 // structure, the 2% max loss and the JEV verdict are checked by the final gate
 // (final-order-gate.ts). Here: the account gates and the order-book checks.
+const twoLegSpreadWidth = (
+  legs: readonly { readonly strike: number }[]
+): number | null => {
+  if (legs.length !== 2) return null;
+  const strikes = legs.map((leg) => leg.strike);
+  return Math.abs(Math.max(...strikes) - Math.min(...strikes));
+};
+
 export const evaluateOpeningCombo = (
   order: VertexComboInput,
   account: OrderAccount,
-  now: Date
+  now: Date,
+  options?: OrderEvaluationOptions
 ): VertexComboReview => {
   const reasons: string[] = [];
   if (account.gates.killSwitch)
@@ -500,6 +531,19 @@ export const evaluateOpeningCombo = (
       );
   }
   reasons.push(...comboPremiumReasons(order, account, now));
+  if (
+    options?.requireAttachedExits === true ||
+    order.attachedExitPlan !== undefined
+  ) {
+    const spreadWidth = twoLegSpreadWidth(order.legs);
+    const exitCheck = validateAttachedExitPlan({
+      entryPrice: order.limitPrice,
+      plan: order.attachedExitPlan,
+      quantity: order.quantity,
+      spreadWidth,
+    });
+    reasons.push(...exitCheck.reasons);
+  }
   return {
     accepted: reasons.length === 0,
     label: comboLabel(order),
