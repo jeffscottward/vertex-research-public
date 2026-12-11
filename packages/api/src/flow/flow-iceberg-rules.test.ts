@@ -864,12 +864,12 @@ describe("Historical Bookmap iceberg detector & live collector event builder", (
       volumeByPrice: [
         [6000, 0, 40, 0, 8],
         [5999.75, 0, 30, 0, 8],
-        [5999.5, 0, 95, 0, 11],
+        [5999.5, 0, 125, 0, 15],
       ],
     });
     let r = updateLiveDomIcebergTracker(st, f2);
     st = r.state;
-    // 5999.5 has 95 filled / 10 shown -> qualified; 6000 has 40/50 < 3 -> null in finalizeLiveEntry
+    // 5999.5 has deltaFill=35 / 10 shown -> qualified; 6000 has deltaFill=20 < 30 -> null
     expect(r.snapshot.levels.some((l) => l.price === 5999.5)).toBe(true);
     expect(r.snapshot.levels.some((l) => l.price === 6000)).toBe(false);
 
@@ -881,7 +881,7 @@ describe("Historical Bookmap iceberg detector & live collector event builder", (
       capturedAt: "2026-12-10T15:00:04.000Z",
       volumeByPrice: [
         [6000, 0, 40, 0, 8],
-        [5999.5, 0, 105, 0, 12],
+        [5999.5, 0, 135, 0, 16],
       ],
     });
     r = updateLiveDomIcebergTracker(st, f3);
@@ -940,7 +940,7 @@ describe("Historical Bookmap iceberg detector & live collector event builder", (
       lockedEqual
     );
     expect(rLock.snapshot.levels).toHaveLength(2);
-    expect(rLock.snapshot.byTick.get(24_000)?.side).toBe("ask");
+    expect(rLock.snapshot.byTick.get(24_000)?.side).toBe("bid");
 
     // Frame 1 ratio < 3 on touch skipped cleanly
     const lowRatioTouch = makeLiveDomFrame({
@@ -1488,5 +1488,381 @@ describe("Historical Bookmap iceberg detector & live collector event builder", (
       tapeSeconds: manyTape,
     });
     expect(capRes.length).toBe(20);
+  });
+
+  it("regression-tests all 8 fresh-context review findings (10-level scroll-off, breaking-interval fills, deltaFill seeding, contract match, depleted expiry, z2 overflow, bid-first tie-break)", () => {
+    const base = 1_765_400_000;
+
+    // F1: Defended bid iceberg survives scrolling > 10 ticks below visible book edge (and ask above maxAskTick)
+    const bidLevelsAt = (top: number): [number, number][] =>
+      Array.from({ length: 10 }, (_, i) => [top - i * 0.25, 10]);
+    const askLevelsAt = (bot: number): [number, number][] =>
+      Array.from({ length: 10 }, (_, i) => [bot + i * 0.25, 10]);
+    const scrollSnaps: IcebergSnapshotInput[] = [
+      makeSnapshot(
+        base,
+        6000,
+        bidLevelsAt(6000),
+        6000.25,
+        askLevelsAt(6000.25)
+      ),
+      makeSnapshot(
+        base + 5,
+        6000,
+        [...bidLevelsAt(6000)].reverse(),
+        6000.25,
+        [...askLevelsAt(6000.25)].reverse()
+      ),
+      makeSnapshot(
+        base + 10,
+        6000,
+        bidLevelsAt(6000),
+        6000.25,
+        askLevelsAt(6000.25)
+      ),
+      // Price rallies 11 ticks -> 6000.00 scrolls past 10-level minBidTick (6000.50); also include a stray fill & weak drift > 20 ticks
+      makeSnapshot(
+        base + 15,
+        6002.75,
+        bidLevelsAt(6002.75),
+        6003,
+        askLevelsAt(6003)
+      ),
+      makeSnapshot(
+        base + 20,
+        6008,
+        bidLevelsAt(6008),
+        6008.25,
+        askLevelsAt(6008.25)
+      ),
+      // Now drop down 11 ticks to test ask scroll-off above maxAskTick
+      makeSnapshot(
+        base + 25,
+        5995,
+        bidLevelsAt(5995),
+        5995.25,
+        askLevelsAt(5995.25)
+      ),
+    ];
+    const scrollTape: IcebergTapeSecondInput[] = [
+      { buy: 0, sec: base + 2, sell: 60, vwap: 6000 },
+      { buy: 0, sec: base + 7, sell: 60, vwap: 6000 },
+      { buy: 0, sec: base + 12, sell: 5, vwap: 6000 }, // stray fill during rally
+      { buy: 0, sec: base + 2, sell: 5, vwap: 5999.75 }, // weak candidate -> pruned on >20-tick drift
+      { buy: 90, sec: base + 17, sell: 0, vwap: 6003 }, // defended ask at 6003
+      { buy: 0, sec: base + 18, sell: 0, vwap: 6003 },
+    ];
+    const scrollRes = detectHeatmapIcebergs({
+      minTick: 0.25,
+      snapshots: scrollSnaps,
+      symbol: "ES",
+      tapeSeconds: scrollTape,
+    });
+    const defendedBid = scrollRes.find(
+      (l) => l.side === "bid" && l.price === 6000
+    );
+    expect(defendedBid).toBeDefined();
+    expect(defendedBid?.filledVolume).toBe(125);
+    expect(scrollRes.some((l) => l.price === 5999.75)).toBe(false);
+
+    // F2: Breaking-interval fills counted when bestBid drops or bestAsk rises during (prevSec, sec]
+    const breakBidSnaps: IcebergSnapshotInput[] = [
+      makeSnapshot(base, 6000, [[6000, 10]], 6000.25, [[6000.25, 10]]),
+      makeSnapshot(base + 5, 6000, [[6000, 10]], 6000.25, [[6000.25, 10]]),
+      makeSnapshot(base + 10, 5999.5, [[5999.5, 10]], 5999.75, [[5999.75, 10]]),
+    ];
+    const breakBidTape: IcebergTapeSecondInput[] = [
+      { buy: 0, sec: base + 2, sell: 20, vwap: 6000 },
+      { buy: 0, sec: base + 7, sell: 30, vwap: 6000 }, // breaking-interval fill: 20 + 30 = 50 >= 30
+    ];
+    const breakBidRes = detectHeatmapIcebergs({
+      minTick: 0.25,
+      snapshots: breakBidSnaps,
+      symbol: "ES",
+      tapeSeconds: breakBidTape,
+    });
+    expect(breakBidRes).toHaveLength(1);
+    expect(breakBidRes[0]).toMatchObject({
+      displayedSize: 0,
+      filledVolume: 50,
+      price: 6000,
+      side: "bid",
+      status: "exhausted",
+    });
+
+    // F6: closeDepletedEpisode with !brokeThrough && deltaFill > 0 sets displayedSize to 0
+    const depletedAskSnaps: IcebergSnapshotInput[] = [
+      makeSnapshot(base, 6000, [[6000, 10]], 6000.25, [
+        [6000.25, 10],
+        [6000.5, 10],
+      ]),
+      makeSnapshot(base + 5, 6000, [[6000, 10]], 6000.25, [
+        [6000.25, 10],
+        [6000.5, 10],
+      ]),
+      makeSnapshot(base + 10, 6000, [[6000, 10]], 6000.25, [[6000.5, 10]]),
+    ];
+    const depletedAskTape: IcebergTapeSecondInput[] = [
+      { buy: 40, sec: base + 2, sell: 0, vwap: 6000.25 },
+      { buy: 10, sec: base + 7, sell: 0, vwap: 6000.25 },
+    ];
+    const depletedAskRes = detectHeatmapIcebergs({
+      minTick: 0.25,
+      snapshots: depletedAskSnaps,
+      symbol: "ES",
+      tapeSeconds: depletedAskTape,
+    });
+    expect(depletedAskRes[0]).toMatchObject({
+      displayedSize: 0,
+      filledVolume: 50,
+      price: 6000.25,
+      side: "ask",
+      status: "active",
+    });
+
+    // F3 & F5: Live DOM frame-2+ 1-contract fill does NOT resurrect phantom iceberg; breaking-frame deltaFill counts; depleted non-broken expires on-ladder after 60s
+    const domF1 = makeLiveDomFrame({
+      asks: [[6000.25, 10]],
+      bids: [
+        [6000, 10],
+        [5999.5, 10],
+      ],
+      capturedAt: "2026-12-10T15:00:00.000Z",
+      volumeByPrice: [
+        [6000, 0, 25, 0, 5],
+        [5999.5, 0, 500, 0, 50],
+      ],
+    });
+    let liveSt = updateLiveDomIcebergTracker(
+      createLiveDomIcebergTracker(),
+      domF1
+    ).state;
+    // 1-contract fill at 5999.5 (which had 500 historical prints) must NOT emit a 501-contract phantom iceberg
+    const domF2 = makeLiveDomFrame({
+      asks: [[6000.25, 10]],
+      bids: [
+        [6000, 10],
+        [5999.5, 9],
+      ],
+      capturedAt: "2026-12-10T15:00:02.000Z",
+      volumeByPrice: [
+        [6000, 0, 50, 0, 10], // deltaFill = 25
+        [5999.5, 0, 501, 0, 51], // deltaFill = 1
+      ],
+    });
+    const liveRes = updateLiveDomIcebergTracker(liveSt, domF2);
+    liveSt = liveRes.state;
+    expect(liveRes.snapshot.levels.some((l) => l.price === 5999.5)).toBe(false);
+
+    // Breaking frame adds deltaFill (25 + 20 = 45 >= 30) and marks 6000 exhausted
+    const domF3Break = makeLiveDomFrame({
+      asks: [[5999.75, 10]],
+      bids: [[5999.5, 10]],
+      capturedAt: "2026-12-10T15:00:04.000Z",
+      volumeByPrice: [
+        [6000, 0, 70, 0, 14], // +20 on break
+        [5999.5, 0, 501, 0, 51],
+      ],
+    });
+    const breakLive = updateLiveDomIcebergTracker(liveSt, domF3Break);
+    expect(breakLive.snapshot.levels[0]).toMatchObject({
+      displayedSize: 0,
+      filledVolume: 45,
+      price: 6000,
+      status: "exhausted",
+    });
+
+    // Depleted non-broken level staying on ladder expires after 60s instead of staying active forever
+    let depSt = updateLiveDomIcebergTracker(
+      createLiveDomIcebergTracker(),
+      makeLiveDomFrame({
+        asks: [[6000.25, 10]],
+        bids: [[6000, 10]],
+        capturedAt: "2026-12-10T15:00:00.000Z",
+        volumeByPrice: [[6000, 0, 40, 0, 8]],
+      })
+    ).state;
+    depSt = updateLiveDomIcebergTracker(
+      depSt,
+      makeLiveDomFrame({
+        asks: [[6000.25, 10]],
+        bids: [[5999.75, 10]], // 6000 drops to 0 without breaking (bestBid=5999.75 breaks bid 6000; keep bestBid=6000.25 via locked/higher)
+        capturedAt: "2026-12-10T15:00:02.000Z",
+        volumeByPrice: [[6000, 0, 50, 0, 10]],
+      })
+    ).state;
+    // Test on-ladder non-broken depletion: bid at 5999.75 with bestBid at 6000
+    let onLadderSt = updateLiveDomIcebergTracker(
+      createLiveDomIcebergTracker(),
+      makeLiveDomFrame({
+        asks: [[6000.25, 10]],
+        bids: [
+          [6000, 10],
+          [5999.75, 10],
+        ],
+        capturedAt: "2026-12-10T15:00:00.000Z",
+        volumeByPrice: [[5999.75, 0, 40, 0, 8]],
+      })
+    ).state;
+    onLadderSt = updateLiveDomIcebergTracker(
+      onLadderSt,
+      makeLiveDomFrame({
+        asks: [[6000.25, 10]],
+        bids: [[6000, 10]], // 5999.75 absorbed to 0 with deltaFill=10, bestBid stays 6000 (not broken)
+        capturedAt: "2026-12-10T15:00:02.000Z",
+        volumeByPrice: [[5999.75, 0, 50, 0, 10]],
+      })
+    ).state;
+    expect(onLadderSt.candidates.get("bid:23999")?.lastDisplayedSize).toBe(0);
+    let depRes = updateLiveDomIcebergTracker(
+      onLadderSt,
+      makeLiveDomFrame({
+        asks: [[6000.25, 10]],
+        bids: [[6000, 10]],
+        capturedAt: "2026-12-10T15:00:10.000Z",
+        volumeByPrice: [[5999.75, 0, 50, 0, 10]],
+      })
+    );
+    // Still retained at 10s, then expires past 60s while tick 23999 stays on ladder
+    expect(depRes.state.candidates.has("bid:23999")).toBe(true);
+    for (let s = 18; s <= 72; s += 9) {
+      depRes = updateLiveDomIcebergTracker(
+        depRes.state,
+        makeLiveDomFrame({
+          asks: [[6000.25, 10]],
+          bids: [[6000, 10]],
+          capturedAt: new Date(
+            Date.parse("2026-12-10T15:00:00.000Z") + s * 1000
+          ).toISOString(),
+          volumeByPrice: [[5999.75, 0, 50, 0, 10]],
+        })
+      );
+    }
+    expect(depRes.state.candidates.has("bid:23999")).toBe(false);
+
+    // F4: detectLiveTapeIcebergEvents ignores snapshots from a mismatched rollover contract
+    const mismatchSnaps = [
+      makeSnapshot(
+        base + 10,
+        6000,
+        [[6000, 10]],
+        6000.25,
+        [[6000.25, 10]],
+        "ESZ6"
+      ),
+      makeSnapshot(
+        base + 20,
+        6000,
+        [[6000, 10]],
+        6000.25,
+        [[6000.25, 10]],
+        "ESZ6"
+      ),
+    ];
+    const mismatchEvents = detectLiveTapeIcebergEvents({
+      contract: "ESM7",
+      end: base + 60,
+      minTick: 0.25,
+      signed: [
+        {
+          ask: 6000.25,
+          bid: 6000,
+          conditions: null,
+          method: "quote",
+          price: 6000,
+          side: "sell",
+          size: 40,
+          t: base + 12,
+          venue: null,
+        },
+      ],
+      since: base,
+      snapshots: mismatchSnaps,
+      symbol: "ES",
+    });
+    expect(mismatchEvents).toEqual([]);
+
+    // F7: conditionalSurvival returns 0 (never NaN) when z^2 overflows
+    expect(conditionalSurvival(1000, 100, 0, 1e-200)).toBe(0);
+
+    // F8: equal locked-book tie-break prefers bid over ask per design.md §4.4(1)
+    const eqState = createLiveDomIcebergTracker();
+    const t0 = Date.parse("2026-12-10T15:00:00.000Z");
+    eqState.candidates.set("ask:24000", {
+      displayedSamples: [10],
+      exhaustedAtMs: t0,
+      filledHistory: [],
+      filledVolume: 100,
+      firstSeenMs: t0 - 4000,
+      lastDisplayedSize: 0,
+      lastSeenMs: t0,
+      price: 6000,
+      refillCount: 2,
+      refillHistory: [],
+      side: "ask",
+      status: "exhausted",
+      tickIndex: 24_000,
+    });
+    eqState.candidates.set("bid:24000", {
+      displayedSamples: [10],
+      exhaustedAtMs: t0,
+      filledHistory: [],
+      filledVolume: 100,
+      firstSeenMs: t0 - 4000,
+      lastDisplayedSize: 0,
+      lastSeenMs: t0,
+      price: 6000,
+      refillCount: 2,
+      refillHistory: [],
+      side: "bid",
+      status: "exhausted",
+      tickIndex: 24_000,
+    });
+    const eqRes = updateLiveDomIcebergTracker(
+      {
+        ...eqState,
+        lastBbo: {
+          bestAskSize: 10,
+          bestAskTick: 24_002,
+          bestBidSize: 10,
+          bestBidTick: 24_001,
+          bookState: "normal",
+        },
+        lastFrame: makeLiveDomFrame({ capturedAt: "2026-12-10T15:00:00.000Z" }),
+        lastFrameMs: t0,
+        prevRows: new Map(),
+        seededFrameCount: 1,
+      },
+      makeLiveDomFrame({
+        asks: [[6000.5, 10]],
+        bids: [[6000.25, 10]],
+        capturedAt: "2026-12-10T15:00:02.000Z",
+        volumeByPrice: [],
+      })
+    );
+    expect(eqRes.snapshot.byTick.get(24_000)?.side).toBe("bid");
+    const nullContractEvents = detectLiveTapeIcebergEvents({
+      contract: "   ",
+      end: base + 60,
+      minTick: 0.25,
+      signed: [],
+      since: base,
+      snapshots: [
+        {
+          ...makeSnapshot(base + 10, 6000, [[6000, 10]], 6000.25, [
+            [6000.25, 10],
+          ]),
+          contract: "  ",
+        },
+        {
+          ...makeSnapshot(base + 20, 6000, [[6000, 10]], 6000.25, [
+            [6000.25, 10],
+          ]),
+          contract: "  ",
+        },
+      ],
+      symbol: "ES",
+    });
+    expect(nullContractEvents).toEqual([]);
   });
 });

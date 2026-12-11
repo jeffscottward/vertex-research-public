@@ -124,11 +124,8 @@ export const conditionalSurvival = (
     return clamp(Math.exp(standardNormalLogSurvival(zs)), 0, 1);
   }
   const zf = (Math.log(filled) - priorMu) / priorSigma;
-  return clamp(
-    Math.exp(standardNormalLogSurvival(zs) - standardNormalLogSurvival(zf)),
-    0,
-    1
-  );
+  const logDiff = standardNormalLogSurvival(zs) - standardNormalLogSurvival(zf);
+  return Number.isFinite(logDiff) ? clamp(Math.exp(logDiff), 0, 1) : 0;
 };
 
 /** Conditional median remaining hidden contracts E_med[X - f | X >= f], capped at 1,000,000. */
@@ -504,7 +501,7 @@ const compareSameStatusRowBadge = (
   if (a.exhaustionProb !== b.exhaustionProb)
     return b.exhaustionProb - a.exhaustionProb;
   if (a.filledVolume !== b.filledVolume) return b.filledVolume - a.filledVolume;
-  return a.side.localeCompare(b.side);
+  return b.side.localeCompare(a.side);
 };
 
 const finalizeLiveEntry = (
@@ -654,6 +651,7 @@ const stepLiveExistingCandidate = (
 ): void => {
   if (existing.status === "exhausted") return;
   if (nextSize <= 0 && brokeThrough) {
+    if (deltaFill > 0) existing.filledVolume += deltaFill;
     existing.status = "exhausted";
     existing.lastDisplayedSize = 0;
     existing.lastSeenMs = nowMs;
@@ -684,8 +682,11 @@ const stepLiveExistingCandidate = (
     if (existing.displayedSamples.length < 64) {
       existing.displayedSamples.push(nextSize);
     }
+    existing.lastSeenMs = nowMs;
+  } else {
+    existing.lastDisplayedSize = 0;
+    if (deltaFill > 0) existing.lastSeenMs = nowMs;
   }
-  existing.lastSeenMs = nowMs;
 };
 
 const stepLiveRowSide = (
@@ -739,7 +740,7 @@ const stepLiveRowSide = (
     displayedSamples: [nextSize],
     exhaustedAtMs: null,
     filledHistory: [{ ms: nowMs, volume: deltaFill }],
-    filledVolume: Math.max(nextOpposing, deltaFill),
+    filledVolume: deltaFill,
     firstSeenMs: nowMs,
     lastDisplayedSize: nextSize,
     lastSeenMs: nowMs,
@@ -774,7 +775,15 @@ const pruneLiveCandidates = (
       }
       continue;
     }
-    if (rowTicks.has(entry.tickIndex)) continue;
+    if (rowTicks.has(entry.tickIndex)) {
+      if (
+        entry.lastDisplayedSize <= 0 &&
+        nowMs - entry.lastSeenMs > FLOW_ICEBERG_EXHAUSTED_RETAIN_MS
+      ) {
+        candidates.delete(key);
+      }
+      continue;
+    }
     if (isTickBrokenThrough(entry.side, entry.tickIndex, bbo)) {
       entry.status = "exhausted";
       entry.lastDisplayedSize = 0;
@@ -1115,6 +1124,32 @@ const collectIntervalTapeFills = (
   return { askFills, bidFills, nextIdx: idx };
 };
 
+const visibleEdgeTick = (
+  sideMap: ReadonlyMap<number, number>,
+  side: FlowIcebergSide
+): number | null => {
+  let edge: number | null = null;
+  for (const tick of sideMap.keys()) {
+    if (edge === null || (side === "bid" ? tick < edge : tick > edge)) {
+      edge = tick;
+    }
+  }
+  return edge;
+};
+
+const isDriftedWeak = (
+  ep: HistoricalEpisode,
+  bbo: BboTickQuote,
+  profile: FlowIcebergSymbolProfile
+): boolean => {
+  const touchTick = ep.side === "bid" ? bbo.bestBidTick : bbo.bestAskTick;
+  return (
+    touchTick !== null &&
+    Math.abs(touchTick - ep.tickIndex) > FLOW_ICEBERG_PRUNE_DISTANCE_TICKS &&
+    ep.filledVolume < profile.minFilledContracts
+  );
+};
+
 const closeDepletedEpisode = (
   ep: HistoricalEpisode,
   deltaFill: number,
@@ -1130,6 +1165,7 @@ const closeDepletedEpisode = (
     completed.push(ep);
   } else if (deltaFill > 0) {
     ep.filledVolume += deltaFill;
+    ep.lastDisplayedSize = 0;
     ep.lastSeenSec = sec;
     completed.push(ep);
   }
@@ -1143,10 +1179,21 @@ const stepOneHistoricalEpisode = (
   sec: number,
   ofiDelta: number,
   bbo: BboTickQuote,
+  edgeTick: number | null,
   profile: FlowIcebergSymbolProfile,
   completed: HistoricalEpisode[]
 ): boolean => {
   if (nextSize <= 0) {
+    const scrolledPastEdge =
+      edgeTick !== null &&
+      (ep.side === "bid" ? ep.tickIndex < edgeTick : ep.tickIndex > edgeTick);
+    if (scrolledPastEdge && !isTickBrokenThrough(ep.side, ep.tickIndex, bbo)) {
+      if (deltaFill > 0) {
+        ep.filledVolume += deltaFill;
+        ep.lastSeenSec = sec;
+      }
+      return !isDriftedWeak(ep, bbo, profile);
+    }
     closeDepletedEpisode(ep, deltaFill, sec, bbo, completed);
     return false;
   }
@@ -1164,12 +1211,7 @@ const stepOneHistoricalEpisode = (
   ep.lastSeenSec = sec;
   ep.snapshotsPresent += 1;
   if (ep.displayedSamples.length < 64) ep.displayedSamples.push(nextSize);
-  const touchTick = ep.side === "bid" ? bbo.bestBidTick : bbo.bestAskTick;
-  const driftedWeak =
-    touchTick !== null &&
-    Math.abs(touchTick - ep.tickIndex) > FLOW_ICEBERG_PRUNE_DISTANCE_TICKS &&
-    ep.filledVolume < profile.minFilledContracts;
-  return !driftedWeak;
+  return !isDriftedWeak(ep, bbo, profile);
 };
 
 const stepHistoricalActiveEpisodes = (
@@ -1184,9 +1226,12 @@ const stepHistoricalActiveEpisodes = (
   bidFills: ReadonlyMap<number, number>,
   askFills: ReadonlyMap<number, number>
 ): void => {
+  const minBidTick = visibleEdgeTick(bids, "bid");
+  const maxAskTick = visibleEdgeTick(asks, "ask");
   for (const [key, ep] of active) {
     const sideMap = ep.side === "bid" ? bids : asks;
     const fillMap = ep.side === "bid" ? bidFills : askFills;
+    const edgeTick = ep.side === "bid" ? minBidTick : maxAskTick;
     const keep = stepOneHistoricalEpisode(
       ep,
       ep.lastDisplayedSize,
@@ -1195,6 +1240,7 @@ const stepHistoricalActiveEpisodes = (
       sec,
       ofiDelta,
       bbo,
+      edgeTick,
       profile,
       completed
     );
@@ -1327,14 +1373,22 @@ export const detectHeatmapIcebergs = (
     const bbo = snapshotBboQuote(snap, bids, asks, input.minTick);
     const skipGap = sec - prevSec > FLOW_ICEBERG_HEATMAP_MAX_GAP_SECONDS;
 
+    const refBestBid =
+      snap.bestBid !== null && prevBestBid !== null
+        ? Math.max(snap.bestBid, prevBestBid)
+        : (snap.bestBid ?? prevBestBid);
+    const refBestAsk =
+      snap.bestAsk !== null && prevBestAsk !== null
+        ? Math.min(snap.bestAsk, prevBestAsk)
+        : (snap.bestAsk ?? prevBestAsk);
     const { askFills, bidFills, nextIdx } = collectIntervalTapeFills(
       input.tapeSeconds,
       tapeIdx,
       sec,
       skipGap,
       input.minTick,
-      snap.bestBid ?? prevBestBid,
-      snap.bestAsk ?? prevBestAsk,
+      refBestBid,
+      refBestAsk,
       bids,
       prevBids,
       asks,
@@ -1457,9 +1511,13 @@ export type DetectLiveTapeIcebergEventsInput = Readonly<{
 export const detectLiveTapeIcebergEvents = (
   input: DetectLiveTapeIcebergEventsInput
 ): FlowEventRow[] => {
+  const safeContract = input.contract.trim().slice(0, 20) || input.symbol;
   const overlapping = input.snapshots.filter((snap) => {
     const sec = Math.floor(snap.capturedAt.getTime() / 1000);
-    return sec >= input.since && sec < input.end;
+    const snapContract = snap.contract.trim().slice(0, 20) || input.symbol;
+    return (
+      sec >= input.since && sec < input.end && snapContract === safeContract
+    );
   });
   if (overlapping.length < 2) return [];
   const tapeSeconds = signedTradesToTapeSeconds(
