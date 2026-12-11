@@ -161,18 +161,18 @@ Let $z(x) = \frac{\ln x - \mu}{\sigma}$ for $x > 0$.
    - Inputs: `symbol`, `minTick`, chronological `snapshotsInWindow` (filtered to newest snapshot's `contract` so rollovers cannot trigger false exhaustion), and already-extracted sorted `ActiveTapeSecond[]` (returns `[]` when `bubbleSource !== "tape_seconds"`).
    - Single-pass $O(T + S \cdot L)$ two-pointer traversal advancing tape seconds across consecutive snapshots. Breaks an episode when snapshot gap `> 30 s` or resting size hits `0` (checking integer tick break for `"exhausted"` vs spoof drop).
    - Attributes 1 s bubble `sellContracts` to a resting bid level only when `vwap <= bestBid + 0.5 * minTick` and `|vwapTick - tickIndex| <= 1`; attributes `buyContracts` to a resting ask level only when `vwap >= bestAsk - 0.5 * minTick` and `|vwapTick - tickIndex| <= 1`. Unsigned volume is ignored.
-   - Caps tracked active candidates at `256` (pruning levels $> 20$ ticks from touch that have not met `minFilledContracts`). Computes `medianDisplayedSize` from bounded displayed-size samples (even-length = average of two middle values), requires `>= 2` snapshots present, `filledVolume >= minFilledContracts`, and `filledVolume / medianDisplayedSize >= 3.0`.
    - Caps tracked active candidates at `256` (pruning levels $> 20$ ticks from touch that have not met `minFilledContracts`). A level that scrolls past the visible 10-level edge without a break stays tracked while it is within 20 ticks of the touch and was seen within `60 s`; after that it is completed with its last state, so off-ladder levels never fill the cap. Computes `medianDisplayedSize` from bounded displayed-size samples (even-length = average of two middle values), requires `>= 2` snapshots present, `filledVolume >= minFilledContracts`, and `filledVolume / medianDisplayedSize >= 3.0`.
+   - Uses `effectiveWindowSec = Math.max(10, observedSpanSec)` when snapshot spacing exceeds 10 s.
    - Deterministic 5-key sort (`active` before `exhausted`, `filledVolume` desc, `exhaustionProb` desc, `price` desc, `side` asc), capped at `FLOW_ICEBERG_MAX_LEVELS = 20`.
 3. **Collector Live Event Builder (`detectLiveTapeIcebergEvents`):**
-   - Called ONLY inside `storeLiveTape` (never `catchUpTape`) for `ES`/`NQ` when `state.streamedSnapshots.get(symbol)` has `>= 2` snapshots overlapping `[since, end)` on the same `contract`.
-   - Matches raw exact-tick `signed: readonly SignedTrade[]` directly against those overlapping snapshots (same single-pass algorithm, exact tick price matching) to produce `FlowEventRow[]`:
-     - `kind`: `"iceberg_detected"` (active) or `"iceberg_exhausted"` (exhausted)
    - Called ONLY inside `storeLiveTape` (never `catchUpTape`) for `ES`/`NQ` when `state.streamedSnapshots.get(symbol)` has `>= 2` snapshots overlapping `[since, end)` on the same `contract` (both sides normalized with the collector's `snapshotContractName` rule: a trimmed local symbol of 1–20 characters, else the root symbol).
    - Matches raw exact-tick `signed: readonly SignedTrade[]` against those overlapping snapshots. Prints are grouped by (second, side, exact price), one tape entry per group, so sells into the bid and buys at the ask in the same second each keep their own tick. The same single-pass algorithm then produces `FlowEventRow[]`:
+     - `kind`: `"iceberg_detected"` (active) or `"iceberg_exhausted"` (exhausted)
+     - `direction`: bid detected $\to$ `"bullish"`, ask detected $\to$ `"bearish"`, bid exhausted $\to$ `"bearish"`, ask exhausted $\to$ `"bullish"`
+     - `key`: `"iceberg:${kind}:${contract}:${side}:${tickIndex}:${bucket5m}"` (`bucket5m` is the 5-minute bucket of `firstSeenSec` for `iceberg_detected` and of the break second `lastSeenSec` for `iceberg_exhausted`, which every overlapping run sees the same way; guaranteed `<= 160` chars)
      - `detail`: concise non-directive text truncated to `<= 200` chars (e.g., `"Bid iceberg inferred @ 6575.00: 140 filled vs 20 shown (7.0x), ~190 hidden, 18% break score (L2+tape)"`)
      - `source: "ibkr"`, `premium: null`, `price: level.price`, `size: level.filledVolume`, `at: new Date(level.lastSeenAt)`
-     - `key`: `"iceberg:${kind}:${contract}:${side}:${tickIndex}:${bucket5m}"` (`bucket5m` is the 5-minute bucket of `firstSeenSec` for `iceberg_detected` and of the break second `lastSeenSec` for `iceberg_exhausted`, which every overlapping run sees the same way; guaranteed `<= 160` chars)
+     - Capped at `<= 6` events per symbol per run; persisted via `storeEvents(state, events)` (`repository.insertEvents`), wrapped in try/catch appending `; iceberg events not stored (<cause>)` on failure without failing the tape sample.
 
 ---
 

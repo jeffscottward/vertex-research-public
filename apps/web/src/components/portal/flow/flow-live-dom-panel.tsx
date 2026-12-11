@@ -129,7 +129,7 @@ const IcebergStrip = ({
       <p className="text-muted-foreground">
         {eligible
           ? "No active iceberg inferred"
-          : "Iceberg inference paused: needs the live stream, streamed tape and a normal book"}{" "}
+          : "Iceberg inference paused: needs the live stream, live depth, streamed tape and a book that is not crossed or empty"}{" "}
         · Heuristic Log-Normal prior · L2+tape inferred (no MBO) · research only
       </p>
     ) : (

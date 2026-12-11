@@ -29,7 +29,7 @@ Implementation matches the resolved `design.md` contract, mathematical formulati
 
 ## Code Review Fixes (Post-Implementation)
 
-Fresh-context code review ran in 3 rounds plus an exact-head review of the full branch diff. Every finding was fixed with a regression test that fails on the earlier code. `design.md` §4.4 was updated in the same change.
+Fresh-context code review ran in 3 rounds plus an exact-head review of the full branch diff. Every code finding was fixed with a regression test that fails on the earlier code; the lab fixture fix was checked in the headless lab run. `design.md` §4.4 was updated in the same change.
 
 | Round | Findings | Fixes |
 | --- | --- | --- |
