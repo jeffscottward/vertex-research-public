@@ -187,9 +187,7 @@ export const DraftsAndOrders = ({
         </ul>
       ) : null}
       <OrderPayoffDialog
-        onOpenChange={(open) => {
-          if (!open) setSelectedOrder(null);
-        }}
+        onOpenChange={() => setSelectedOrder(null)}
         order={selectedOrder}
       />
     </section>
