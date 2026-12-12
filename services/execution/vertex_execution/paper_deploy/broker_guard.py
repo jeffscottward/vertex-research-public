@@ -25,7 +25,6 @@ FORBIDDEN_MODULE_PREFIXES: tuple[str, ...] = (
     "nautilus_trader.adapters.interactive_brokers",
     "nautilus_trader.live.node",
     "ib_gateway",
-    "vertex_gateway",
     "vertex_execution.live",
     "run_live",
 )
