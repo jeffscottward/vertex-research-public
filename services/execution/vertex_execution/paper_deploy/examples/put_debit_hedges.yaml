@@ -1,0 +1,97 @@
+# Example broker-free forward paper scenario: 30-45 DTE put debit spreads on XLE, XLF, SPY
+# Trigger levels are illustrative synthetic bounce-entry examples (no real account data).
+name: bear-bounce-put-debit-hedges
+provenance_id: nautilus-forward-paper-hedges
+
+venue_model:
+  tick_size: "0.01"
+  fee_per_contract: "0.65"
+  fee_rate: "0"
+  minimum_fee: "0"
+  slippage_bps: "0"
+  slippage_ticks: 1
+  quote_ttl_ns: 60000000000
+  submit_latency_ns: 0
+  depth_fraction: "1"
+  participation_rate: "1"
+  max_fill_contracts: 500
+
+risk:
+  max_loss_pct_per_spread: "2.0"
+  short_dte_premium_cap_pct: "2.0"
+  leaps_premium_cap_pct: "6.0"
+  total_open_risk_cap_pct: "10.0"
+  leaps_min_dte: 365
+
+sleeves:
+  - request_id: paper-xle-put-debit
+    strategy_id: bear-bounce-hedge-xle
+    symbol: XLE
+    structure: putDebitVertical
+    dte_min: 30
+    dte_target: 38
+    dte_max: 45
+    width_unit: price
+    width_value: "5.00"
+    anchor_delta: "0.45"
+    budget_pct_of_account: "1.5"
+    max_loss_pct_of_account: "2.0"
+    max_order_size: 10
+    max_position: 10
+    max_orders_per_minute: 2
+    daily_loss_limit: "5000"
+    max_net_debit_pct_of_width: "0.75"
+    bounce_entry:
+      trigger_spot: "92.00"
+      direction: rebound_to_or_above
+      require_cross: true
+      cooldown_trading_days: 3
+      max_open_positions: 1
+
+  - request_id: paper-xlf-put-debit
+    strategy_id: bear-bounce-hedge-xlf
+    symbol: XLF
+    structure: putDebitVertical
+    dte_min: 30
+    dte_target: 38
+    dte_max: 45
+    width_unit: price
+    width_value: "3.00"
+    anchor_delta: "0.45"
+    budget_pct_of_account: "1.5"
+    max_loss_pct_of_account: "2.0"
+    max_order_size: 15
+    max_position: 15
+    max_orders_per_minute: 2
+    daily_loss_limit: "5000"
+    max_net_debit_pct_of_width: "0.75"
+    bounce_entry:
+      trigger_spot: "48.00"
+      direction: rebound_to_or_above
+      require_cross: true
+      cooldown_trading_days: 3
+      max_open_positions: 1
+
+  - request_id: paper-spy-put-debit
+    strategy_id: bear-bounce-hedge-spy
+    symbol: SPY
+    structure: putDebitVertical
+    dte_min: 30
+    dte_target: 40
+    dte_max: 45
+    width_unit: price
+    width_value: "10.00"
+    anchor_delta: "0.45"
+    budget_pct_of_account: "1.5"
+    max_loss_pct_of_account: "2.0"
+    max_order_size: 5
+    max_position: 5
+    max_orders_per_minute: 2
+    daily_loss_limit: "5000"
+    max_net_debit_pct_of_width: "0.75"
+    bounce_entry:
+      trigger_spot: "580.00"
+      direction: rebound_to_or_above
+      require_cross: true
+      cooldown_trading_days: 3
+      max_open_positions: 1

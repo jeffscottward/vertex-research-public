@@ -258,13 +258,40 @@ class VenueRefusal:
         return {"code": self.code, "detail": self.detail}
 
 
+def estimate_leg_fee(
+    model: PaperVenueModel,
+    price: Decimal,
+    quantity: int,
+    multiplier: Decimal = Decimal("100"),
+) -> Decimal:
+    """Estimated fee in USD for one option leg fill under ``model``."""
+
+    if not isinstance(model, PaperVenueModel):
+        raise TypeError("model must be a PaperVenueModel")
+    if not _amount(price):
+        raise ValueError("price must be a non-negative finite Decimal")
+    if type(quantity) is not int or quantity <= 0:
+        raise ValueError("quantity must be a positive whole number")
+    if not _amount(multiplier, positive=True):
+        raise ValueError("multiplier must be a positive finite Decimal")
+    with localcontext(_MATH):
+        notional = price * Decimal(quantity) * multiplier
+        computed = model.fee_per_contract * Decimal(quantity) + model.fee_rate * notional
+        return max(computed, model.minimum_fee)
+
+
 class SimulatedPaperVenue:
     """See the module text. One instance keeps the fills it made, in memory."""
 
     __slots__ = ("_calendar", "_fills", "_model", "_provenance", "_sequence")
 
     def __init__(
-        self, model: PaperVenueModel, *, calendar: NyseCalendar = NYSE, provenance_id: str = "paper-deploy"
+        self,
+        model: PaperVenueModel,
+        *,
+        calendar: NyseCalendar = NYSE,
+        provenance_id: str = "paper-deploy",
+        initial_sequence: int = 0,
     ) -> None:
         """``provenance_id``: a text label of this run; it names the simulator of each order."""
 
@@ -276,11 +303,13 @@ class SimulatedPaperVenue:
             raise TypeError("provenance_id must be text")
         if not provenance_id.strip() or len(provenance_id) > 128 or any(ord(char) < 32 for char in provenance_id):
             raise ValueError("provenance_id must be 1 to 128 printable characters")
+        if type(initial_sequence) is not int or initial_sequence < 0:
+            raise TypeError("initial_sequence must be a non-negative whole number")
         self._model = model
         self._calendar = calendar
         self._provenance = provenance_id
         self._fills: list[PaperFill] = []
-        self._sequence = 0
+        self._sequence = initial_sequence
 
     @property
     def provenance_id(self) -> str:
@@ -289,7 +318,6 @@ class SimulatedPaperVenue:
     @property
     def fills(self) -> tuple[PaperFill, ...]:
         return tuple(self._fills)
-
     def fill(self, order: ComboOrder, quote: SpreadQuote, now_ns: int) -> PaperFill | VenueRefusal:
         if not isinstance(order, ComboOrder):
             raise TypeError("order must be a ComboOrder")
