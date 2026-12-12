@@ -325,6 +325,7 @@ class LoadedLedgerState:
     last_marks: dict[str, Decimal]
     last_baseline_values: dict[str, Decimal]
     state_hash: str
+    seed: AccountSnapshotSeed
     open_positions: tuple[PaperPosition, ...]
     opened_intent_ids: frozenset[str]
     all_fills: tuple[PaperFill, ...]
@@ -633,6 +634,7 @@ class PaperLedgerStore:
             seed_row = self._conn.execute("SELECT * FROM account_seed WHERE id = 1").fetchone()
         except sqlite3.Error as error:
             raise CheckpointError("checkpoint_corrupt", f"cannot read checkpoint {self._path}: {error}") from error
+        if meta is None or seed_row is None:
             raise CheckpointError("checkpoint_empty", f"no checkpoint metadata in {self._path}")
         if int(meta["schema_version"]) != SCHEMA_VERSION:
             raise CheckpointError(
@@ -719,6 +721,7 @@ class PaperLedgerStore:
             last_marks=last_marks,
             last_baseline_values=last_baseline_values,
             state_hash=str(meta["state_hash"]),
+            seed=seed,
             open_positions=tuple(open_positions),
             opened_intent_ids=frozenset(opened_ids),
             all_fills=tuple(fills),

@@ -1314,5 +1314,16 @@ max_open_positions = 2
             rc_corrupt = cli_main(["status", "--checkpoint", str(bad_db)], stdout=io.StringIO(), stderr=io.StringIO())
             self.assertEqual(rc_corrupt, 2)
 
+            # 6. Empty initialized SQLite DB raises checkpoint_empty cleanly, and resume(..., seed=None) hydrates seed
+            empty_db = Path(tmp) / "empty.sqlite3"
+            with PaperLedgerStore(empty_db) as empty_store:
+                with self.assertRaises(CheckpointError) as emp_ctx:
+                    empty_store.load_state()
+                self.assertEqual(emp_ctx.exception.code, "checkpoint_empty")
+            with PaperLedgerStore(Path(tmp) / "dual.sqlite3") as resume_store:
+                resumed_no_seed = ForwardPaperRunner.resume(scenario=dual, store=resume_store)
+                self.assertEqual(resumed_no_seed.state_hash, r2.mtm.state_hash)
+                self.assertEqual(resumed_no_seed.high_water_nlv, r2.mtm.high_water_nlv)
+
 if __name__ == "__main__":
     unittest.main()
