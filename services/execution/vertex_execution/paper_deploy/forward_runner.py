@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import ROUND_DOWN, ROUND_UP, Decimal, InvalidOperation
 from fractions import Fraction
 import json
@@ -28,8 +28,9 @@ from .checkpoint import (
     DailyMtmRecord,
     PaperLedgerStore,
     compute_state_hash,
+    format_decimal,
 )
-from .exit_rule import SpreadMark
+from .exit_rule import DEFAULT_MAX_MARK_AGE, SpreadMark
 from .nautilus_ledger import NautilusReconciliation, NautilusSandboxLedger
 from .policy import PolicyDecision, PolicyPort, allow_all
 from .request import MAX_LOSS_PCT_CEILING, STRUCTURES
@@ -45,6 +46,7 @@ from .venue import (
     SpreadQuote,
     epoch_ns,
     estimate_leg_fee,
+    venue_sequence,
 )
 
 MAX_QUOTES_BYTES = 32 * 1024 * 1024
@@ -214,7 +216,7 @@ class MarketSnapshot:
         raw_marks = raw.get("baseline_marks", {})
         if not isinstance(raw_marks, Mapping):
             raise QuoteLoadError("quote_field_invalid", "baseline_marks must be a mapping")
-        baseline_marks = {str(k).strip(): _dec(v, f"baseline_marks.{k}", nonnegative=True) for k, v in raw_marks.items()}
+        baseline_marks = {str(k).strip().upper(): _dec(v, f"baseline_marks.{k}", nonnegative=True) for k, v in raw_marks.items()}
 
         raw_rolls = raw.get("roll_due_positions", [])
         if not isinstance(raw_rolls, list):
@@ -280,6 +282,12 @@ def validate_defined_risk_option_candidate(candidate: RawOrderCandidate) -> Poli
 
     if not isinstance(candidate, RawOrderCandidate):
         raise TypeError("candidate must be a RawOrderCandidate")
+    if type(candidate.quantity) is not int or candidate.quantity <= 0:
+        return PolicyDecision(
+            False,
+            "quantity_invalid",
+            f"candidate quantity must be a positive whole number, got {candidate.quantity!r}",
+        )
     sec_type = candidate.sec_type.strip().upper()
     structure = candidate.structure.strip()
 
@@ -299,20 +307,66 @@ def validate_defined_risk_option_candidate(candidate: RawOrderCandidate) -> Poli
     if candidate.legs:
         long_qty = 0
         short_qty = 0
+        seen_expiries: set[str] = set()
+        expected_right = STRUCTURES[structure][0] if structure in STRUCTURES else None
         for leg in candidate.legs:
+            if not isinstance(leg, Mapping):
+                return PolicyDecision(False, "structure_not_defined_risk", "each leg must be a mapping")
+            leg_sec_type = str(leg.get("sec_type", "OPT")).strip().upper()
+            if leg_sec_type in _SHARE_SEC_TYPES:
+                return PolicyDecision(
+                    False,
+                    "shares_forbidden",
+                    f"options only: share leg ({leg_sec_type}) rejected inside combo for {candidate.symbol}",
+                )
+            if leg_sec_type != "OPT":
+                return PolicyDecision(
+                    False,
+                    "options_only",
+                    f"options only: unsupported leg sec_type {leg_sec_type!r} for {candidate.symbol}",
+                )
+            raw_qty = leg.get("quantity", candidate.quantity)
+            if type(raw_qty) is not int or raw_qty <= 0:
+                return PolicyDecision(
+                    False,
+                    "quantity_invalid",
+                    f"leg quantity must be a positive whole number, got {raw_qty!r}",
+                )
             action = str(leg.get("action", "")).strip().upper()
-            qty = int(leg.get("quantity", candidate.quantity))
             if action == "BUY":
-                long_qty += qty
+                long_qty += raw_qty
             elif action == "SELL":
-                short_qty += qty
+                short_qty += raw_qty
             else:
                 return PolicyDecision(False, "structure_not_defined_risk", f"unknown leg action {action!r}")
+            if "right" in leg and leg["right"] is not None:
+                leg_right = str(leg["right"]).strip().lower()
+                norm_right = "call" if leg_right in ("c", "call") else ("put" if leg_right in ("p", "put") else "")
+                if not norm_right or (expected_right is not None and norm_right != expected_right):
+                    return PolicyDecision(
+                        False,
+                        "structure_not_defined_risk",
+                        f"leg right {leg['right']!r} does not match {structure!r}",
+                    )
+            if "expiry" in leg and leg["expiry"] is not None:
+                seen_expiries.add(str(leg["expiry"]).strip())
         if short_qty > 0 and (long_qty == 0 or short_qty > long_qty):
             return PolicyDecision(
                 False,
                 "naked_short_forbidden",
                 f"defined risk always: short quantity {short_qty} exceeds protective long quantity {long_qty}",
+            )
+        if len(candidate.legs) != 2 or long_qty <= 0 or short_qty <= 0:
+            return PolicyDecision(
+                False,
+                "structure_not_defined_risk",
+                "defined-risk vertical spread requires exactly one long leg and one short leg",
+            )
+        if len(seen_expiries) > 1:
+            return PolicyDecision(
+                False,
+                "structure_not_defined_risk",
+                "both legs of a vertical spread must share the same expiry",
             )
 
     if structure not in STRUCTURES:
@@ -663,7 +717,7 @@ class ForwardPaperRunner:
         )
         self._run_id = run_id or f"{scenario.name}:{seed.snapshot_sha256[:12]}"
         self._step_seq = 0
-        self._venue_sequence = 0
+        self._venue_sequence = venue_sequence(actual_venue)
         self._overlay_cash = _ZERO
         self._overlay_realized_pnl = _ZERO
         self._overlay_fees = _ZERO
@@ -675,7 +729,7 @@ class ForwardPaperRunner:
         self._state_hash = compute_state_hash(
             snapshot_sha256=seed.snapshot_sha256,
             scenario_name=scenario.name,
-            venue_sequence=0,
+            venue_sequence=self._venue_sequence,
             overlay_cash=_ZERO,
             overlay_realized_pnl=_ZERO,
             overlay_fees=_ZERO,
@@ -685,10 +739,14 @@ class ForwardPaperRunner:
             latest_mtm=None,
         )
         if not _resumed:
+            if self._store.has_meta():
+                raise CheckpointError(
+                    "checkpoint_exists",
+                    f"checkpoint {self._store.path} already contains a run; use ForwardPaperRunner.resume()",
+                )
             with self._store.transaction():
                 self._store.save_seed(seed)
                 self._persist_meta()
-
     @classmethod
     def resume(
         cls,
@@ -744,8 +802,8 @@ class ForwardPaperRunner:
         runner._prior_spots = dict(loaded.prior_spots)
         runner._sleeve_state = {k: dict(v) for k, v in loaded.sleeve_state.items()}
         runner._last_marks = dict(loaded.last_marks)
+        runner._last_baseline_values = dict(loaded.last_baseline_values)
         runner._state_hash = loaded.state_hash
-
         for intent_id in sorted(loaded.opened_intent_ids):
             runner._path.restore_opened_intent(intent_id)
         for pos in loaded.open_positions:
@@ -800,6 +858,7 @@ class ForwardPaperRunner:
             prior_spots=self._prior_spots,
             sleeve_state=self._sleeve_state,
             last_marks=self._last_marks,
+            last_baseline_values=self._last_baseline_values,
             state_hash=self._state_hash,
         )
 
@@ -853,7 +912,7 @@ class ForwardPaperRunner:
             for q in quotes:
                 marks[q.mark_key] = q.mid
         for k, v in snapshot.baseline_marks.items():
-            marks[k] = v
+            marks[k.strip().upper()] = v
         return marks
 
     def step(self, snapshot: MarketSnapshot) -> StepSummary:
@@ -882,14 +941,20 @@ class ForwardPaperRunner:
             mark_as_of = snapshot.as_of
             spread_quote: SpreadQuote | None = None
             if long_q is not None and short_q is not None:
-                mark_as_of = min(long_q.observed_at, short_q.observed_at)
-                spread_quote = SpreadQuote(epoch_ns(mark_as_of), long_q.to_leg_quote(), short_q.to_leg_quote())
+                quote_ts = min(long_q.observed_at, short_q.observed_at)
+                spread_quote = SpreadQuote(epoch_ns(quote_ts), long_q.to_leg_quote(), short_q.to_leg_quote())
+                age = snapshot.as_of - quote_ts
+                if timedelta(0) <= age <= DEFAULT_MAX_MARK_AGE:
+                    mark_as_of = quote_ts
+                else:
+                    # Preserve fresh spot at snapshot.as_of instead of letting stale option quotes blank it out
+                    close_val = None
+                    mark_as_of = snapshot.as_of
             mark = None if (spot is None and close_val is None) else SpreadMark(mark_as_of, spot=spot, close_value=close_val)
 
             current_nlv = baseline.baseline_nlv + self._overlay_realized_pnl + self._compute_overlay_unrealized(snapshot)
             self._risk_policy.set_context(RiskContext(current_nlv, ny_date, self._path.positions, self._seed))
 
-            before_fills = len(self._venue.fills)
             res = self._path.evaluate_exit(
                 pos,
                 snapshot.as_of,
@@ -897,8 +962,7 @@ class ForwardPaperRunner:
                 spread_quote,
                 roll_due=pos.position_id in snapshot.roll_due_positions,
             )
-            if len(self._venue.fills) > before_fills:
-                self._venue_sequence += len(self._venue.fills) - before_fills
+            self._venue_sequence = venue_sequence(self._venue)
             exit_results.append(res)
 
             if res.outcome == "closed" and res.fill is not None and res.position is not None:
@@ -923,7 +987,7 @@ class ForwardPaperRunner:
             spot = snapshot.spots.get(sym)
             if spot is None:
                 continue
-            st = self._sleeve_state.setdefault(sym, {"cross_armed": False, "last_entry_date": None})
+            st = self._sleeve_state.setdefault(sleeve.request_id, {"cross_armed": False, "last_entry_date": None})
             rule = sleeve.bounce_entry
 
             if rule.require_cross and rule.is_opposite_side(spot):
@@ -954,10 +1018,8 @@ class ForwardPaperRunner:
             current_nlv = baseline.baseline_nlv + self._overlay_realized_pnl + self._compute_overlay_unrealized(snapshot)
             self._risk_policy.set_context(RiskContext(current_nlv, ny_date, self._path.positions, self._seed))
 
-            before_fills = len(self._venue.fills)
             res = self._path.open(sleeve.to_paper_request(), intent, current_nlv, spread_quote, snapshot.as_of)
-            if len(self._venue.fills) > before_fills:
-                self._venue_sequence += len(self._venue.fills) - before_fills
+            self._venue_sequence = venue_sequence(self._venue)
             open_results.append(res)
 
             if res.outcome == "opened" and res.fill is not None and res.position is not None:
@@ -982,10 +1044,10 @@ class ForwardPaperRunner:
         self._step_seq += 1
         mtm_core = {
             "trading_date": ny_date.isoformat(),
-            "baseline_nlv": str(baseline.baseline_nlv),
-            "overlay_total_pnl": str(overlay_total),
-            "combined_nlv": str(combined_nlv),
-            "drawdown_usd": str(drawdown_usd),
+            "baseline_nlv": format_decimal(baseline.baseline_nlv),
+            "overlay_total_pnl": format_decimal(overlay_total),
+            "combined_nlv": format_decimal(combined_nlv),
+            "drawdown_usd": format_decimal(drawdown_usd),
         }
         self._state_hash = compute_state_hash(
             snapshot_sha256=self._seed.snapshot_sha256,
@@ -1018,7 +1080,8 @@ class ForwardPaperRunner:
             state_hash=self._state_hash,
         )
 
-        # 4. Atomic SQLite persistence
+        # 4. Reconcile optional Nautilus ledger & commit atomically (rollback SQLite on mismatch)
+        reconciliation: NautilusReconciliation | None = None
         with self._store.transaction():
             for closed_pos, status_label, close_fill, realized in closed_positions:
                 self._store.upsert_position(
@@ -1033,11 +1096,8 @@ class ForwardPaperRunner:
                 self._store.append_event(snapshot.as_of, res, symbol=sym)
             self._store.upsert_daily_mtm(mtm)
             self._persist_meta()
-
-        reconciliation: NautilusReconciliation | None = None
-        if self._nautilus_ledger is not None:
-            reconciliation = self._nautilus_ledger.reconcile_cash(self._overlay_cash)
-
+            if self._nautilus_ledger is not None:
+                reconciliation = self._nautilus_ledger.reconcile_cash(self._overlay_cash)
         return StepSummary(
             as_of=snapshot.as_of,
             trading_date=ny_date,

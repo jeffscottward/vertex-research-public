@@ -280,6 +280,14 @@ def estimate_leg_fee(
         return max(computed, model.minimum_fee)
 
 
+def venue_sequence(venue: SimulatedPaperVenue) -> int:
+    """Return the monotonic submission sequence counter of ``venue`` without widening its public attributes."""
+
+    if type(venue) is not SimulatedPaperVenue:
+        raise TypeError("venue must be a SimulatedPaperVenue")
+    return venue._sequence
+
+
 class SimulatedPaperVenue:
     """See the module text. One instance keeps the fills it made, in memory."""
 

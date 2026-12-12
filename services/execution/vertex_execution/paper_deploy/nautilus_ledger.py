@@ -258,13 +258,13 @@ class NautilusSandboxLedger:
             engine.add_instrument(inst)
         engine.add_data(feed)
         engine.add_strategy(_MirrorStrategy(config=nt["StrategyConfig"]()))
-        engine.run()
-
-        account = engine.portfolio.account(venue)
-        balance_total = account.balance_total(usd)
-        ending_cash = Decimal(str(balance_total.as_decimal()))
-        engine.dispose()
-
+        try:
+            engine.run()
+            account = engine.portfolio.account(venue)
+            balance_total = account.balance_total(usd)
+            ending_cash = Decimal(str(balance_total.as_decimal()))
+        finally:
+            engine.dispose()
         nautilus_overlay_cash = ending_cash - self._starting_cash
         delta = abs(nautilus_overlay_cash - expected_overlay_cash)
         if delta > tolerance:

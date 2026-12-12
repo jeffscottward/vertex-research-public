@@ -18,7 +18,7 @@ import re
 from typing import Any
 
 MAX_SNAPSHOT_BYTES = 8 * 1024 * 1024
-_UNMASKED_ACCOUNT_RE = re.compile(r"^(?:[UDFIQ]|D[UFI])[0-9]{4,12}$")
+_UNMASKED_ACCOUNT_RE = re.compile(r"^(?:[UDFIQ]|D[UFI])[0-9]{4,12}$", re.IGNORECASE)
 _ZERO = Decimal("0")
 _HUNDRED = Decimal("100")
 
@@ -81,11 +81,15 @@ def _parse_expiry(raw: object) -> date | None:
     text = str(raw).strip()
     if not text:
         return None
-    digits = text.replace("-", "")
+    head = text.split()[0]
+    digits = head.replace("-", "")
     if len(digits) == 8 and digits.isdigit():
-        return date(int(digits[0:4]), int(digits[4:6]), int(digits[6:8]))
+        try:
+            return date(int(digits[0:4]), int(digits[4:6]), int(digits[6:8]))
+        except ValueError:
+            return None
     try:
-        return date.fromisoformat(text[:10])
+        return date.fromisoformat(head[:10])
     except ValueError:
         return None
 
@@ -170,7 +174,10 @@ class BaselinePosition:
         )
         right = _parse_right(raw.get("right") or contract.get("right"))
         raw_strike = raw.get("strike") if raw.get("strike") is not None else contract.get("strike")
-        strike = _decimal(raw_strike, f"positions[{symbol}].strike", positive=True, required=False)
+        if sec_type == "OPT":
+            strike = _decimal(raw_strike, f"positions[{symbol}].strike", positive=True, required=False)
+        else:
+            strike = None
         raw_mult = raw.get("multiplier") if raw.get("multiplier") is not None else contract.get("multiplier")
         if raw_mult in (None, ""):
             multiplier = _HUNDRED if sec_type == "OPT" else Decimal("1")
@@ -375,18 +382,18 @@ class AccountSnapshotSeed:
         if not opt_positions:
             return _ZERO, _ZERO
 
-        groups: dict[tuple[date, str], list[BaselinePosition]] = {}
+        groups: dict[tuple[date, str, Decimal], list[BaselinePosition]] = {}
         for pos in opt_positions:
             if pos.expiry is None or pos.right is None or pos.strike is None:
                 raise SnapshotError(
                     "baseline_option_risk_unknown",
                     f"baseline option in {target} lacks expiry, right, or strike metadata",
                 )
-            groups.setdefault((pos.expiry, pos.right), []).append(pos)
+            groups.setdefault((pos.expiry, pos.right, pos.multiplier), []).append(pos)
 
         short_dte_total = _ZERO
         all_total = _ZERO
-        for (expiry, _right), legs in groups.items():
+        for (expiry, _right, _multiplier), legs in groups.items():
             longs = [p for p in legs if p.quantity > _ZERO]
             shorts = [p for p in legs if p.quantity < _ZERO]
             group_risk = _ZERO

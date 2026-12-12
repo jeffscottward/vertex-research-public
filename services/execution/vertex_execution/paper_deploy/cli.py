@@ -107,24 +107,35 @@ def _cmd_run(args: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> int:
             )
             return 2
 
-    with PaperLedgerStore(db_path) as store:
-        if args.resume:
-            runner = ForwardPaperRunner.resume(
-                scenario=scenario,
-                store=store,
-                seed=seed,
-                ledger_backend=args.ledger,
-            )
-        else:
-            runner = ForwardPaperRunner(
-                scenario=scenario,
-                seed=seed,
-                store=store,
-                ledger_backend=args.ledger,
-            )
-        summaries = runner.run_feed(snapshots)
-        loaded = store.load_state()
-
+    existed_before = db_path.exists()
+    try:
+        with PaperLedgerStore(db_path) as store:
+            if args.resume:
+                runner = ForwardPaperRunner.resume(
+                    scenario=scenario,
+                    store=store,
+                    seed=seed,
+                    ledger_backend=args.ledger,
+                )
+            else:
+                runner = ForwardPaperRunner(
+                    scenario=scenario,
+                    seed=seed,
+                    store=store,
+                    ledger_backend=args.ledger,
+                )
+            summaries = runner.run_feed(snapshots)
+            loaded = store.load_state()
+    except Exception:
+        if not existed_before:
+            for suffix in ("", "-wal", "-shm"):
+                candidate = Path(f"{db_path}{suffix}")
+                try:
+                    if candidate.exists():
+                        candidate.unlink()
+                except OSError:
+                    pass
+        raise
     opened = sum(1 for s in summaries for r in s.open_results if r.outcome == "opened")
     closed = sum(1 for s in summaries for r in s.exit_results if r.outcome == "closed")
     expired = sum(1 for s in summaries for r in s.exit_results if r.outcome == "expired")

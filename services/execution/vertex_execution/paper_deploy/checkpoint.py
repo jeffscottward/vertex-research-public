@@ -48,6 +48,7 @@ CREATE TABLE IF NOT EXISTS runner_meta (
     prior_spots_payload TEXT NOT NULL,
     sleeve_state_payload TEXT NOT NULL,
     last_marks_payload TEXT NOT NULL,
+    last_baseline_values_payload TEXT NOT NULL,
     state_hash TEXT NOT NULL
 );
 
@@ -134,12 +135,14 @@ def _canon(value: object) -> str:
     return json.dumps(value, sort_keys=True, separators=(",", ":"))
 
 
-def _dec_str(value: Decimal) -> str:
+def format_decimal(value: Decimal) -> str:
     normalized = value.normalize()
     if normalized == Decimal("-0"):
         return "0"
     return format(normalized, "f")
 
+
+_dec_str = format_decimal
 
 def serialize_order(order: ComboOrder) -> dict[str, object]:
     return {
@@ -320,8 +323,8 @@ class LoadedLedgerState:
     prior_spots: dict[str, Decimal]
     sleeve_state: dict[str, dict[str, Any]]
     last_marks: dict[str, Decimal]
+    last_baseline_values: dict[str, Decimal]
     state_hash: str
-    seed: AccountSnapshotSeed
     open_positions: tuple[PaperPosition, ...]
     opened_intent_ids: frozenset[str]
     all_fills: tuple[PaperFill, ...]
@@ -378,11 +381,14 @@ class PaperLedgerStore:
     def __init__(self, db_path: str | Path) -> None:
         self._path = Path(db_path)
         self._path.parent.mkdir(parents=True, exist_ok=True)
-        self._conn = sqlite3.connect(str(self._path), isolation_level=None)
-        self._conn.row_factory = sqlite3.Row
-        self._conn.execute("PRAGMA journal_mode = WAL")
-        self._conn.execute("PRAGMA synchronous = NORMAL")
-        self._conn.executescript(_DDL)
+        try:
+            self._conn = sqlite3.connect(str(self._path), isolation_level=None)
+            self._conn.row_factory = sqlite3.Row
+            self._conn.execute("PRAGMA journal_mode = WAL")
+            self._conn.execute("PRAGMA synchronous = NORMAL")
+            self._conn.executescript(_DDL)
+        except sqlite3.Error as error:
+            raise CheckpointError("checkpoint_corrupt", f"cannot open checkpoint {self._path}: {error}") from error
         self._in_tx = False
 
     @property
@@ -457,6 +463,7 @@ class PaperLedgerStore:
         prior_spots: Mapping[str, Decimal],
         sleeve_state: Mapping[str, Mapping[str, Any]],
         last_marks: Mapping[str, Decimal],
+        last_baseline_values: Mapping[str, Decimal],
         state_hash: str,
     ) -> None:
         now_iso = datetime.now(tz=UTC).isoformat()
@@ -468,8 +475,8 @@ class PaperLedgerStore:
                 id, run_id, schema_version, venue_id, ledger_backend, scenario_name, snapshot_sha256,
                 created_at, updated_at, last_step_seq, venue_sequence, overlay_cash, overlay_realized_pnl,
                 overlay_fees, high_water_nlv, prior_spots_payload, sleeve_state_payload, last_marks_payload,
-                state_hash
-            ) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                last_baseline_values_payload, state_hash
+            ) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 run_id,
@@ -489,6 +496,7 @@ class PaperLedgerStore:
                 _canon({k: str(v) for k, v in prior_spots.items()}),
                 _canon({k: dict(v) for k, v in sleeve_state.items()}),
                 _canon({k: str(v) for k, v in last_marks.items()}),
+                _canon({k: str(v) for k, v in last_baseline_values.items()}),
                 state_hash,
             ),
         )
@@ -620,9 +628,11 @@ class PaperLedgerStore:
         return [dict(r) for r in rows]
 
     def load_state(self) -> LoadedLedgerState:
-        meta = self._conn.execute("SELECT * FROM runner_meta WHERE id = 1").fetchone()
-        seed_row = self._conn.execute("SELECT * FROM account_seed WHERE id = 1").fetchone()
-        if meta is None or seed_row is None:
+        try:
+            meta = self._conn.execute("SELECT * FROM runner_meta WHERE id = 1").fetchone()
+            seed_row = self._conn.execute("SELECT * FROM account_seed WHERE id = 1").fetchone()
+        except sqlite3.Error as error:
+            raise CheckpointError("checkpoint_corrupt", f"cannot read checkpoint {self._path}: {error}") from error
             raise CheckpointError("checkpoint_empty", f"no checkpoint metadata in {self._path}")
         if int(meta["schema_version"]) != SCHEMA_VERSION:
             raise CheckpointError(
@@ -688,6 +698,9 @@ class PaperLedgerStore:
         prior_spots = {k: Decimal(str(v)) for k, v in json.loads(str(meta["prior_spots_payload"])).items()}
         sleeve_state = json.loads(str(meta["sleeve_state_payload"]))
         last_marks = {k: Decimal(str(v)) for k, v in json.loads(str(meta["last_marks_payload"])).items()}
+        last_baseline_values = {
+            k: Decimal(str(v)) for k, v in json.loads(str(meta["last_baseline_values_payload"])).items()
+        }
 
         return LoadedLedgerState(
             run_id=str(meta["run_id"]),
@@ -704,8 +717,8 @@ class PaperLedgerStore:
             prior_spots=prior_spots,
             sleeve_state=sleeve_state,
             last_marks=last_marks,
+            last_baseline_values=last_baseline_values,
             state_hash=str(meta["state_hash"]),
-            seed=seed,
             open_positions=tuple(open_positions),
             opened_intent_ids=frozenset(opened_ids),
             all_fills=tuple(fills),

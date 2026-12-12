@@ -1017,5 +1017,302 @@ max_open_positions = 2
                 self.assertEqual(r1.open_results[0].outcome, "opened")
                 self.assertEqual(len(r2.open_results), 0)
 
+    def test_regression_ibkr_real_stk_contract_zero_strike_and_timestamped_expiry(self):
+        snap = ibkr_snapshot_dict()
+        snap["positions"][0]["contract"] = {
+            "secType": "STK",
+            "symbol": "SPY",
+            "strike": 0.0,
+            "right": "",
+            "multiplier": "",
+            "lastTradeDateOrContractMonth": "",
+        }
+        snap["positions"].append(
+            {
+                "account_masked": "U***1234",
+                "symbol": "SPY",
+                "sec_type": "OPT",
+                "currency": "USD",
+                "quantity": 1,
+                "average_cost": 5.0,
+                "contract": {
+                    "secType": "OPT",
+                    "symbol": "SPY",
+                    "lastTradeDateOrContractMonth": "20261218 15:00:00",
+                    "right": "P",
+                    "strike": 560.0,
+                    "multiplier": "100",
+                },
+                "market_price": 5.0,
+                "market_value": 500.0,
+            }
+        )
+        seed = AccountSnapshotSeed.from_mapping(snap)
+        self.assertIsNone(seed.positions[0].strike)
+        self.assertEqual(seed.positions[1].expiry, date(2026, 12, 18))
+        short_risk, all_risk = seed.baseline_option_risk("SPY", date(2026, 11, 12))
+        self.assertEqual((short_risk, all_risk), (D("500.0"), D("500.0")))
+
+        # Case-insensitive unmasked account rejected
+        with self.assertRaises(SnapshotError) as ctx:
+            AccountSnapshotSeed.from_mapping(ibkr_snapshot_dict(account_masked="du1234567"))
+        self.assertEqual(ctx.exception.code, "unmasked_account_id")
+
+        # Mismatched multiplier cannot pair short and long baseline options
+        mismatch = ibkr_snapshot_dict()
+        mismatch["positions"].extend(
+            [
+                {
+                    "symbol": "SPY",
+                    "sec_type": "OPT",
+                    "currency": "USD",
+                    "quantity": 1,
+                    "contract": {"lastTradeDateOrContractMonth": "20261218", "right": "P", "strike": 570, "multiplier": "10"},
+                    "market_value": 50.0,
+                },
+                {
+                    "symbol": "SPY",
+                    "sec_type": "OPT",
+                    "currency": "USD",
+                    "quantity": -1,
+                    "contract": {"lastTradeDateOrContractMonth": "20261218", "right": "P", "strike": 560, "multiplier": "100"},
+                    "market_value": -300.0,
+                },
+            ]
+        )
+        seed_mm = AccountSnapshotSeed.from_mapping(mismatch)
+        with self.assertRaises(SnapshotError) as mm_ctx:
+            seed_mm.baseline_option_risk("SPY", date(2026, 11, 12))
+        self.assertEqual(mm_ctx.exception.code, "baseline_option_risk_unknown")
+
+    def test_regression_resume_preserves_baseline_carry_and_venue_sequence_after_refusal(self):
+        expiry = date(2026, 12, 18)
+        # depth_fraction=0.5 causes size=2 quote to hit post-sequence simulator refusal (not_filled) on step 1
+        scenario = ForwardScenario(
+            name="seq-and-baseline-resume",
+            venue_model=venue_model(depth_fraction=D("0.5")),
+            risk=ForwardRiskConfig(),
+            sleeves=(
+                SleeveSpec(
+                    request_id="req-spy-seq",
+                    strategy_id="strat-spy-seq",
+                    symbol="SPY",
+                    structure="putDebitVertical",
+                    dte_min=30,
+                    dte_target=38,
+                    dte_max=45,
+                    width_unit="price",
+                    width_value=D("10.00"),
+                    anchor_delta=D("0.45"),
+                    budget_pct_of_account=D("1.5"),
+                    max_loss_pct_of_account=D("2.0"),
+                    max_order_size=10,
+                    max_position=10,
+                    bounce_entry=BounceEntryRule(trigger_spot=D("580.00"), require_cross=False),
+                ),
+            ),
+        )
+        # Seed holds AAPL baseline shares (not in scenario) + SPY
+        snap = ibkr_snapshot_dict()
+        snap["positions"].append(
+            {
+                "symbol": "AAPL",
+                "sec_type": "STK",
+                "currency": "USD",
+                "quantity": 100,
+                "average_cost": 200.0,
+                "market_price": 200.0,
+                "market_value": 20000.0,
+            }
+        )
+        seed = AccountSnapshotSeed.from_mapping(snap)
+        t1 = ny(2026, 11, 12, 10, 0)
+        t2 = ny(2026, 11, 13, 10, 0)
+        # Step 1: AAPL marked at 210 (+$1000 baseline), SPY triggers with size=3 (size>=qty=3, depth_fraction=0.5 -> not_filled AFTER _sequence+=1)
+        s1 = MarketSnapshot(
+            as_of=t1,
+            spots={"SPY": D("581.00")},
+            option_chains={"SPY": put_chain("SPY", t1, expiry, "580", "570", long_bid="7.80", long_ask="7.90", short_bid="4.10", short_ask="4.20", size=3)},
+            baseline_marks={"aapl": D("210.00")},
+        )
+        # Step 2: AAPL missing from marks (must stay at 210, not revert to 200!), SPY fills with plenty of size
+        s2 = MarketSnapshot(
+            as_of=t2,
+            spots={"SPY": D("581.00")},
+            option_chains={"SPY": put_chain("SPY", t2, expiry, "580", "570", long_bid="7.80", long_ask="7.90", short_bid="4.10", short_ask="4.20", size=50)},
+        )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            db_a = Path(tmp) / "a.sqlite3"
+            db_b = Path(tmp) / "b.sqlite3"
+            with PaperLedgerStore(db_a) as sa:
+                ra = ForwardPaperRunner(scenario=scenario, seed=seed, store=sa)
+                out_a = ra.run_feed([s1, s2])
+                hash_a = ra.state_hash
+
+            with PaperLedgerStore(db_b) as sb1:
+                rb1 = ForwardPaperRunner(scenario=scenario, seed=seed, store=sb1)
+                r1 = rb1.step(s1)
+                self.assertEqual(r1.open_results[0].refusal_code, "not_filled")
+            with PaperLedgerStore(db_b) as sb2:
+                rb2 = ForwardPaperRunner.resume(scenario=scenario, store=sb2, seed=seed)
+                r2 = rb2.step(s2)
+                hash_b = rb2.state_hash
+
+            self.assertEqual(out_a[1].open_results[0].fill.submission_key, r2.open_results[0].fill.submission_key)
+            self.assertEqual(out_a[1].mtm.baseline_nlv, r2.mtm.baseline_nlv)
+            self.assertEqual(hash_a, hash_b)
+
+            # Direct init on existing checkpoint fails closed (checkpoint_exists)
+            with PaperLedgerStore(db_b) as sb_dup:
+                with self.assertRaises(CheckpointError) as dup_ctx:
+                    ForwardPaperRunner(scenario=scenario, seed=seed, store=sb_dup)
+                self.assertEqual(dup_ctx.exception.code, "checkpoint_exists")
+
+    def test_regression_multi_sleeve_same_symbol_candidate_validation_bound_methods_and_stale_expiry_quote(self):
+        import functools
+
+        # 1. Bound method and functools.partial wrapping broker client are caught
+        class FakeBroker:
+            def placeOrder(self):
+                pass
+
+            def allow(self, order):
+                return None
+
+        broker = FakeBroker()
+        with self.assertRaises(BrokerClientForbiddenError):
+            assert_broker_free_object(broker.allow, role="policy")
+        with self.assertRaises(BrokerClientForbiddenError):
+            assert_broker_free_object(functools.partial(lambda b, o: None, broker), role="policy")
+
+        # 2. Candidate validation rejects negative/bool qty, embedded STK leg, synthetic stock call+put, and mismatched expiries
+        self.assertFalse(
+            validate_defined_risk_option_candidate(
+                RawOrderCandidate("SPY", "BAG", "putDebitVertical", legs=({"action": "BUY", "quantity": 1}, {"action": "SELL", "quantity": -1}))
+            ).allowed
+        )
+        self.assertFalse(
+            validate_defined_risk_option_candidate(
+                RawOrderCandidate("SPY", "BAG", "putDebitVertical", quantity=True)  # type: ignore[arg-type]
+            ).allowed
+        )
+        stk_combo = validate_defined_risk_option_candidate(
+            RawOrderCandidate(
+                "SPY",
+                "BAG",
+                "putDebitVertical",
+                legs=({"action": "BUY", "sec_type": "STK", "quantity": 1}, {"action": "SELL", "sec_type": "OPT", "quantity": 1}),
+            )
+        )
+        self.assertEqual((stk_combo.allowed, stk_combo.code), (False, "shares_forbidden"))
+        synth = validate_defined_risk_option_candidate(
+            RawOrderCandidate(
+                "SPY",
+                "BAG",
+                "putDebitVertical",
+                legs=({"action": "BUY", "right": "call", "quantity": 1}, {"action": "SELL", "right": "put", "quantity": 1}),
+            )
+        )
+        self.assertFalse(synth.allowed)
+        cal = validate_defined_risk_option_candidate(
+            RawOrderCandidate(
+                "SPY",
+                "BAG",
+                "putDebitVertical",
+                legs=(
+                    {"action": "BUY", "right": "put", "expiry": "2026-12-18", "quantity": 1},
+                    {"action": "SELL", "right": "put", "expiry": "2027-01-15", "quantity": 1},
+                ),
+            )
+        )
+        self.assertFalse(cal.allowed)
+
+        # 3. Two sleeves on the same symbol have independent cross_armed state
+        expiry = date(2026, 12, 18)
+        dual = ForwardScenario(
+            name="dual-spy",
+            venue_model=venue_model(),
+            risk=ForwardRiskConfig(),
+            sleeves=(
+                SleeveSpec(
+                    request_id="req-spy-rebound",
+                    strategy_id="strat-1",
+                    symbol="SPY",
+                    structure="putDebitVertical",
+                    dte_min=30,
+                    dte_target=38,
+                    dte_max=45,
+                    width_unit="price",
+                    width_value=D("10.00"),
+                    anchor_delta=D("0.45"),
+                    budget_pct_of_account=D("0.8"),
+                    max_loss_pct_of_account=D("1.0"),
+                    max_order_size=5,
+                    max_position=5,
+                    bounce_entry=BounceEntryRule(trigger_spot=D("580.00"), direction="rebound_to_or_above", require_cross=True),
+                ),
+                SleeveSpec(
+                    request_id="req-spy-pullback",
+                    strategy_id="strat-2",
+                    symbol="SPY",
+                    structure="putDebitVertical",
+                    dte_min=30,
+                    dte_target=38,
+                    dte_max=45,
+                    width_unit="price",
+                    width_value=D("10.00"),
+                    anchor_delta=D("0.45"),
+                    budget_pct_of_account=D("0.8"),
+                    max_loss_pct_of_account=D("1.0"),
+                    max_order_size=5,
+                    max_position=5,
+                    bounce_entry=BounceEntryRule(trigger_spot=D("590.00"), direction="pullback_to_or_below", require_cross=True),
+                ),
+            ),
+        )
+        seed = AccountSnapshotSeed.from_mapping(ibkr_snapshot_dict())
+        t1 = ny(2026, 11, 11, 10, 0)
+        t2 = ny(2026, 11, 12, 10, 0)
+        with tempfile.TemporaryDirectory() as tmp:
+            with PaperLedgerStore(Path(tmp) / "dual.sqlite3") as store:
+                runner = ForwardPaperRunner(scenario=dual, seed=seed, store=store)
+                # Spot 575 (<580) arms rebound ONLY; pullback (trigger 590) was never >590 so stays unarmed
+                runner.step(MarketSnapshot(as_of=t1, spots={"SPY": D("575.00")}, option_chains={}))
+                r2 = runner.step(
+                    MarketSnapshot(
+                        as_of=t2,
+                        spots={"SPY": D("582.00")},
+                        option_chains={"SPY": put_chain("SPY", t2, expiry, "580", "570")},
+                    )
+                )
+                self.assertEqual([r.order.request_id for r in r2.open_results], ["req-spy-rebound"])
+
+            # 4. Stale option quote on expiry day preserves fresh OTM spot -> expires cleanly (no fail-safe close)
+            with PaperLedgerStore(Path(tmp) / "stale-exp.sqlite3") as store2:
+                runner2 = ForwardPaperRunner(scenario=single_sleeve_scenario("SPY", trigger_spot="580.00", require_cross=False), seed=seed, store=store2)
+                runner2.step(
+                    MarketSnapshot(
+                        as_of=t2,
+                        spots={"SPY": D("581.00")},
+                        option_chains={"SPY": put_chain("SPY", t2, expiry, "580", "570")},
+                    )
+                )
+                t_exp = ny(2026, 12, 18, 15, 46)
+                r_exp = runner2.step(
+                    MarketSnapshot(
+                        as_of=t_exp,
+                        spots={"SPY": D("610.00")},
+                        option_chains={"SPY": put_chain("SPY", t_exp, expiry, "580", "570", age=timedelta(minutes=30))},
+                    )
+                )
+                self.assertEqual(r_exp.exit_results[0].outcome, "expired")
+
+            # 5. Corrupt SQLite file returns exit code 2 cleanly (no unhandled traceback)
+            bad_db = Path(tmp) / "corrupt.sqlite3"
+            bad_db.write_text("not a sqlite database", encoding="utf-8")
+            rc_corrupt = cli_main(["status", "--checkpoint", str(bad_db)], stdout=io.StringIO(), stderr=io.StringIO())
+            self.assertEqual(rc_corrupt, 2)
+
 if __name__ == "__main__":
     unittest.main()

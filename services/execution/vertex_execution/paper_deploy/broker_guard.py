@@ -7,9 +7,10 @@ local Nautilus sandbox execution config/client types are admitted.
 from __future__ import annotations
 
 from collections.abc import Mapping
+import functools
 import inspect
 import sys
-
+import types
 from .venue import SimulatedPaperVenue
 
 ERROR_BROKER_VENUE_FORBIDDEN = "broker_venue_forbidden"
@@ -102,11 +103,30 @@ def assert_no_broker_modules_loaded(
             )
 
 
-def assert_broker_free_object(obj: object, *, role: str) -> None:
-    """Reject any object from a forbidden broker module or exposing broker execution attributes."""
-
-    if obj is None:
+def _assert_broker_free_recursive(obj: object, *, role: str, seen: set[int]) -> None:
+    if obj is None or id(obj) in seen:
         return
+    seen.add(id(obj))
+
+    if isinstance(obj, functools.partial):
+        _assert_broker_free_recursive(obj.func, role=role, seen=seen)
+        for arg in obj.args:
+            _assert_broker_free_recursive(arg, role=role, seen=seen)
+        if obj.keywords:
+            for value in obj.keywords.values():
+                _assert_broker_free_recursive(value, role=role, seen=seen)
+
+    if isinstance(obj, (types.MethodType, types.BuiltinMethodType)):
+        _assert_broker_free_recursive(obj.__self__, role=role, seen=seen)
+        if isinstance(obj, types.MethodType):
+            _assert_broker_free_recursive(obj.__func__, role=role, seen=seen)
+
+    try:
+        wrapped = inspect.getattr_static(obj, "__wrapped__")
+    except AttributeError:
+        wrapped = None
+    if wrapped is not None and wrapped is not obj:
+        _assert_broker_free_recursive(wrapped, role=role, seen=seen)
     cls = type(obj)
     module_name = getattr(cls, "__module__", "")
     if isinstance(module_name, str):
@@ -123,7 +143,6 @@ def assert_broker_free_object(obj: object, *, role: str) -> None:
             ERROR_BROKER_OBJECT_FORBIDDEN,
             f"{role} {cls.__qualname__!r} exposes forbidden broker attributes: {', '.join(forbidden_hits)}",
         )
-    # Also inspect static attributes via inspect.getattr_static for descriptor-defined names
     for attr in FORBIDDEN_BROKER_ATTRS:
         try:
             inspect.getattr_static(obj, attr)
@@ -134,6 +153,11 @@ def assert_broker_free_object(obj: object, *, role: str) -> None:
             f"{role} {cls.__qualname__!r} exposes forbidden broker attribute {attr!r}",
         )
 
+
+def assert_broker_free_object(obj: object, *, role: str) -> None:
+    """Reject any object (including bound methods/partials/wrappers) from a forbidden broker module or exposing broker attributes."""
+
+    _assert_broker_free_recursive(obj, role=role, seen=set())
 
 def assert_broker_free_venue(venue: object) -> SimulatedPaperVenue:
     """Require an exact ``SimulatedPaperVenue`` instance with zero broker attributes."""
