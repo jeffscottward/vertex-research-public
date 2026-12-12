@@ -194,3 +194,5 @@ tests/test_hftbacktest_fills.py
 tests/test_qc_ports_lean.py
 tests/test_options_forms_run.py
 tests/test_gann_bar_extremes.py
+../execution/tests/test_forward_paper_runner.py
+tests/test_forward_paper_runner_nautilus.py

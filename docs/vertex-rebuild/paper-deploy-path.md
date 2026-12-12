@@ -176,3 +176,35 @@ rehearsal sends every sized trade down the path. A follow-up should check why th
   API reads a stored options block without a second shape check.
 - The position book is in memory.
 - Contract ids are made up (`synthetic_con_id`). A real path needs qualified IBKR contracts.
+
+## Forward live-quote paper runner (Nautilus-only, snapshot-seeded)
+
+Card `nautilus-forward-paper-runner` ([design plan](designs/nautilus-forward-paper-runner/plan.md)) adds a
+broker-free forward runner on top of `PaperPath` and `SimulatedPaperVenue`:
+
+| Module | Purpose |
+| --- | --- |
+| `broker_guard.py` | Fail-closed guard rejecting any IBKR/broker client, venue, or module at construction and runtime. |
+| `snapshot.py` | Read-only real-account snapshot seeder (`IbkrAccountSnapshot.to_dict()` and flat formats) + baseline MTM. |
+| `scenario.py` | Bounce-entry trigger rules, risk config, and bounded YAML/TOML scenario loader. |
+| `checkpoint.py` | Durable SQLite checkpoint and daily MTM store (no JSON data files) with deterministic `state_hash`. |
+| `nautilus_ledger.py` | Optional `nautilus_trader` sandbox-config check + offline `BacktestEngine` cash reconciliation. |
+| `forward_runner.py` | `ForwardRiskPolicy` (2% max loss, 2%/6% per-name, 10% portfolio cap), candidate validator, `ForwardPaperRunner`. |
+| `cli.py`, `__main__.py` | CLI subcommands (`validate`, `run`, `status`) via `python -m vertex_execution.paper_deploy`. |
+
+Example scenario: `services/execution/vertex_execution/paper_deploy/examples/put_debit_hedges.yaml` (`XLE`, `XLF`,
+and `SPY` 30–45 DTE `putDebitVertical` bounce-entry hedges).
+
+```text
+python -m vertex_execution.paper_deploy validate \
+  --scenario services/execution/vertex_execution/paper_deploy/examples/put_debit_hedges.yaml
+
+python -m vertex_execution.paper_deploy run \
+  --scenario services/execution/vertex_execution/paper_deploy/examples/put_debit_hedges.yaml \
+  --snapshot /path/to/readonly-account-snapshot \
+  --quotes /path/to/readonly-quote-steps \
+  --checkpoint /path/to/paper-ledger.sqlite3 \
+  [--ledger simulated-paper|nautilus-sandbox] [--resume]
+
+python -m vertex_execution.paper_deploy status --checkpoint /path/to/paper-ledger.sqlite3
+```

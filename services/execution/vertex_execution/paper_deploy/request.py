@@ -361,3 +361,43 @@ class PaperRequest:
             options=None if raw_options is None else OptionsBlock.from_record(raw_options),
             timeframe=_text(record, "timeframe", required=False, limit=16),
         )
+
+    def to_record(self) -> dict[str, object]:
+        """Canonical dict accepted by ``PaperRequest.from_record``."""
+
+        def _plain_num(value: Decimal) -> int | float | str:
+            return float(value) if value != value.to_integral_value() else int(value)
+
+        options_dict: dict[str, object] | None = None
+        if self.options is not None:
+            opt = self.options
+            options_dict = {
+                "structure": opt.structure,
+                "dte": {"target": opt.dte_target, "min": opt.dte_min},
+                "width": {"unit": opt.width_unit, "value": _plain_num(opt.width_value)},
+                "anchorDelta": _plain_num(opt.anchor_delta),
+                "legs": [
+                    {"role": leg.role, "action": leg.action, "right": leg.right}
+                    for leg in opt.legs
+                ],
+                "budgetPctOfAccount": _plain_num(opt.budget_pct_of_account),
+                "maxLossPctOfAccount": _plain_num(opt.max_loss_pct_of_account),
+                "group": None
+                if opt.group is None
+                else {"key": opt.group.key, "symbols": list(opt.group.symbols)},
+            }
+        return {
+            "id": self.request_id,
+            "strategyId": self.strategy_id,
+            "symbol": self.symbol,
+            "mode": self.mode,
+            "status": self.status,
+            "timeframe": self.timeframe,
+            "limits": {
+                "maxOrderSize": _plain_num(self.limits.max_order_size),
+                "maxPosition": _plain_num(self.limits.max_position),
+                "maxOrdersPerMinute": self.limits.max_orders_per_minute,
+                "dailyLossLimit": _plain_num(self.limits.daily_loss_limit),
+            },
+            "options": options_dict,
+        }

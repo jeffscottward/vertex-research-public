@@ -185,6 +185,31 @@ class PaperPath:
     def position(self, position_id: str) -> PaperPosition | None:
         return self._positions.get(position_id)
 
+    @property
+    def opened_intents(self) -> frozenset[str]:
+        """All intent ids already opened (open, closed, or expired)."""
+
+        return frozenset(self._opened)
+
+    def restore_opened_intent(self, intent_id: str) -> None:
+        """Record a previously opened intent id when resuming from a checkpoint."""
+
+        if not isinstance(intent_id, str) or not intent_id.strip():
+            raise ValueError("intent_id must be non-empty text")
+        self._opened.add(intent_id)
+
+    def restore_position(self, position: PaperPosition) -> None:
+        """Hydrate an open ``PaperPosition`` from a durable checkpoint without re-filling."""
+
+        if not isinstance(position, PaperPosition):
+            raise TypeError("position must be a PaperPosition")
+        if position.request.mode != "paper":
+            raise ValueError("restored position request mode must be paper")
+        if position.position_id in self._positions:
+            raise ValueError(f"position {position.position_id!r} is already in the book")
+        self._positions[position.position_id] = position
+        self._opened.add(position.position_id)
+
     def _check_policy(self, order: ComboOrder) -> PolicyDecision:
         decision = self._policy(order)
         if not isinstance(decision, PolicyDecision):
