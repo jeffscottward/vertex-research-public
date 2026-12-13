@@ -18,9 +18,11 @@ import { type ApiContext, releaseRequestDatabase } from "./context.ts";
 import {
   evaluateFinalOrderGate,
   type FinalGateDecision,
+  type FinalGateNetDriftInput,
   type FinalGateOrder,
   isRiskReducing,
 } from "./final-order-gate.ts";
+import { readFinalGateNetDrift } from "./final-order-gate-drift.ts";
 import {
   maxLoss,
   orderSessionDay,
@@ -76,6 +78,12 @@ interface Dependencies {
   // Cached P5 JEV verdict for the final gate; defaults to the shared verdict store.
   jevVerdict?: (symbol: string) => JevVerdictOutput | null;
   mock: OrderGatewayPort;
+  // Live/stored GEX wall x net drift input for the final gate; defaults to reading flow storage.
+  netDrift?: (
+    context: ApiContext,
+    symbol: string,
+    now: Date
+  ) => Promise<FinalGateNetDriftInput | null>;
   now: () => Date;
 }
 
@@ -640,22 +648,36 @@ const blockedBy = <T extends { accepted: boolean; reasons: string[] }>(
     ? review
     : { ...review, accepted: false, reasons: [...review.reasons, ...reasons] };
 
-// Final JEV order gate (merge plan P6): runs on every order, simulated and live (owner approval
-// 2026-11-05). The account gates (kill switch, OPTIONS_ONLY) are inputs to the shared gate.
+// Final JEV + net drift / gamma order gate (merge plan P6 + owner decision 2026-12-13): runs on
+// every order, simulated and live. The account gates (kill switch, OPTIONS_ONLY) are inputs to the
+// shared gate. Risk-reducing orders skip flow storage reads so closes are never blocked by outages.
 // VERTEX_ORDERS_ENABLED and VERTEX_ORDER_SUBMISSION still choose the gateway (liveAllowed).
-const finalGateFor = (
+const finalGateFor = async (
+  context: ApiContext,
   account: OrderAccount,
   order: FinalGateOrder,
   now: Date
-): FinalGateDecision =>
-  evaluateFinalOrderGate({
+): Promise<FinalGateDecision> => {
+  const reader = deps().netDrift;
+  const netDrift = isRiskReducing(order, account.positions)
+    ? null
+    : reader === undefined
+      ? await readFinalGateNetDrift(
+          context.repositories.flow,
+          order.symbol,
+          now
+        )
+      : await reader(context, order.symbol, now);
+  return evaluateFinalOrderGate({
     accountGates: account.gates,
     accountValue: account.netLiquidation,
     jev: (deps().jevVerdict ?? readCachedJevVerdict)(order.symbol),
+    netDrift,
     now,
     order,
     positions: account.positions,
   });
+};
 
 const withFinalGate = <T extends { accepted: boolean; reasons: string[] }>(
   review: T,
@@ -675,7 +697,7 @@ const withFinalGate = <T extends { accepted: boolean; reasons: string[] }>(
 const gateAudit = (
   gate: FinalGateDecision
 ): Readonly<Record<string, string>> => ({
-  finalGate: `${gate.decision} ${gate.structure} jev=${gate.jevState}`,
+  finalGate: `${gate.decision} ${gate.structure} jev=${gate.jevState} drift=${gate.netDriftRead}`,
 });
 
 const singleGateOrder = (order: VertexOrderInput): FinalGateOrder => ({
@@ -708,7 +730,8 @@ const comboGateOrder = (order: VertexComboInput): FinalGateOrder => ({
 // A combo that reverses held legs is a close (evaluateCombo). Any other combo opens a vertical
 // (evaluateOpeningCombo, final gate) on both gateways: the live order tail accepts defined-risk
 // opening verticals since card vertex-bridge-killswitch-closes (market-watch-bot PR #36).
-const reviewCombo = (
+const reviewCombo = async (
+  context: ApiContext,
   order: VertexComboInput,
   account: OrderAccount,
   now: Date
@@ -717,7 +740,7 @@ const reviewCombo = (
   const opening = !isRiskReducing(gateOrder, account.positions);
   return withFinalGate(
     (opening ? evaluateOpeningCombo : evaluateCombo)(order, account, now),
-    finalGateFor(account, gateOrder, now)
+    await finalGateFor(context, account, gateOrder, now)
   );
 };
 
@@ -840,7 +863,7 @@ const preview = api.vertexOrders.preview
     const review = blockedBy(
       withFinalGate(
         evaluateOrder(input, account, now),
-        finalGateFor(account, singleGateOrder(input), now)
+        await finalGateFor(context, account, singleGateOrder(input), now)
       ),
       await reconcileUnknown(
         context,
@@ -929,7 +952,7 @@ const submit = api.vertexOrders.submit
     const review = blockedBy(
       withFinalGate(
         evaluateOrder(input.order, account, now),
-        finalGateFor(account, singleGateOrder(input.order), now)
+        await finalGateFor(context, account, singleGateOrder(input.order), now)
       ),
       await reconcileUnknown(context, store, account, now.getTime())
     );
@@ -1036,7 +1059,7 @@ const comboPreview = api.vertexOrders.comboPreview
             await goLiveOrderRef(goLiveDraftId),
             now
           );
-    const review = blockedBy(reviewCombo(order, account, now), [
+    const review = blockedBy(await reviewCombo(context, order, account, now), [
       ...reconciled,
       ...goLive,
       ...(alreadySent === null ? [] : [alreadySent]),
@@ -1144,7 +1167,7 @@ const comboSubmit = api.vertexOrders.comboSubmit
       goLiveRef === null
         ? null
         : await goLiveAlreadySent(store, goLiveRef, now);
-    const review = blockedBy(reviewCombo(order, account, now), [
+    const review = blockedBy(await reviewCombo(context, order, account, now), [
       ...reconciled,
       ...goLive,
       ...(alreadySent === null ? [] : [alreadySent]),

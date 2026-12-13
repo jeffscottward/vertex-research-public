@@ -9,6 +9,7 @@ import {
   type GexDriftPoint,
   type GexWallDriftInput,
   type GexWallLevelsInput,
+  gexDriftDirection,
   gexDriftWindow,
   gradeGexWallDrift,
 } from "./gex-wall-drift-rules.ts";
@@ -492,5 +493,34 @@ describe("gexDriftWindow", () => {
       putChange: 60,
       spanMinutes: 15,
     });
+  });
+});
+
+describe("gexDriftDirection", () => {
+  it("returns null when drift shares are absent", () => {
+    expect(gexDriftDirection({ callShare: null, putShare: null })).toBeNull();
+    expect(gexDriftDirection({ callShare: 0.4, putShare: null })).toBeNull();
+    expect(gexDriftDirection({ callShare: null, putShare: 0.4 })).toBeNull();
+  });
+
+  it("reads bullish, bearish and neutral windows consistently with risingShare", () => {
+    expect(gexDriftDirection({ callShare: 0.4, putShare: 0.1 })).toBe(
+      "bullish"
+    );
+    expect(gexDriftDirection({ callShare: 0.1, putShare: 0.4 })).toBe(
+      "bearish"
+    );
+    expect(gexDriftDirection({ callShare: 0.0, putShare: -0.4 })).toBe(
+      "bullish"
+    );
+    expect(gexDriftDirection({ callShare: -0.4, putShare: 0.0 })).toBe(
+      "bearish"
+    );
+    expect(gexDriftDirection({ callShare: 0.4, putShare: 0.4 })).toBe(
+      "neutral"
+    );
+    expect(gexDriftDirection({ callShare: 0.1, putShare: 0.1 })).toBe(
+      "neutral"
+    );
   });
 });

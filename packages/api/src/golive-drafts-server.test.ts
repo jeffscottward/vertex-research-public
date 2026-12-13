@@ -6,6 +6,10 @@ import {
   type SafeAuthSession,
 } from "@darkfactory/auth/server";
 import {
+  type FlowGexRecord,
+  type FlowNetDriftRecord,
+  type FlowRepository,
+  type FlowWindowRows,
   GoLiveDraftChangedError,
   GoLiveDraftConflictError,
   GoLiveDraftLimitError,
@@ -23,12 +27,14 @@ import { call } from "@orpc/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createApiClient } from "./client.ts";
+import { FLOW_FILTER_PROFILE } from "./contracts/flow.ts";
 import type {
   GoLiveCollectInput,
   GoLiveDraftApproveInput,
 } from "./contracts/golive-drafts.ts";
 import type { JevVerdictOutput } from "./contracts/jev-verdict.ts";
 import { createApiContext } from "./server/context.ts";
+import type { FinalGateNetDriftInput } from "./server/final-order-gate.ts";
 import {
   type GoLiveAccountReading,
   type GoLiveDraftsDependencies,
@@ -332,6 +338,7 @@ type ClientOptions = Readonly<{
   admin?: boolean;
   agentViewerEmails?: readonly string[];
   apiKey?: string;
+  flow?: FlowRepository;
   ibkrRecovery?: Readonly<{ token: string; url: string }>;
   keyAccess?: "read" | "write";
   // The order intent store (only what the queue reads of it); absent: not configured.
@@ -352,6 +359,7 @@ const contextFor = (request: Request, options: ClientOptions) => {
     featureItems: {},
     profiles: {},
     userPreferences: {},
+    ...(options.flow === undefined ? {} : { flow: options.flow }),
     ...(options.repository === undefined
       ? {}
       : { goLiveDrafts: options.repository }),
@@ -457,10 +465,40 @@ const ACCOUNT: GoLiveAccountReading = {
   unavailableReason: null,
 };
 
+const alignedNetDrift = async (
+  _context: unknown,
+  _symbol: string,
+  now: Date
+): Promise<FinalGateNetDriftInput> => ({
+  drift: {
+    kind: "series",
+    points: Array.from({ length: 16 }, (_, index) => ({
+      minute: new Date(now.getTime() - (17 - index) * 60_000).toISOString(),
+      total: {
+        netCallPremiumUsd: index * 300_000,
+        netPutPremiumUsd: 0,
+      },
+      underlyingPrice: 600.4,
+    })),
+    ticker: "SPY",
+  },
+  levels: {
+    at: new Date(now.getTime() - 5 * 60_000).toISOString(),
+    callWall: 610,
+    flip: 590,
+    kind: "levels",
+    putWall: 600,
+    source: "flow_gex",
+    spot: 600.4,
+    ticker: "SPY",
+  },
+});
+
 const defaults = () =>
   ({
     account: async () => ACCOUNT,
     jevVerdict: () => verdict("BULLISH"),
+    netDrift: alignedNetDrift,
     node: async () => ({ armedAt: null, badge: "running-disarmed" }),
     now: () => NOW,
   }) satisfies GoLiveDraftsDependencies;
@@ -470,7 +508,7 @@ const inject = (overrides: GoLiveDraftsDependencies = {}): void =>
 
 /** The test dependencies without one of them, so the service uses its own reader. */
 const injectWithout = (
-  key: "account" | "jevVerdict" | "node",
+  key: "account" | "jevVerdict" | "netDrift" | "node",
   overrides: GoLiveDraftsDependencies = {}
 ): void => {
   const { [key]: _own, ...rest } = defaults();
@@ -566,6 +604,8 @@ describe("goLiveDrafts.queue", () => {
           jevState: "fresh",
           maxLoss: 2000,
           maxLossPct: 2,
+          netDriftDirection: "bullish",
+          netDriftRead: "hold-A",
           reasons: [],
           structure: "debit-vertical",
         },
@@ -673,6 +713,127 @@ describe("goLiveDrafts.queue", () => {
       notApprovable: ["PRECHECK_DENIED"],
       preCheck: { webFinalGate: { decision: "deny", jevState: "none" } },
     });
+  });
+
+  it("enforces live/stored net drift + gamma in the dry pre-check and fails closed off-hours or on break-risk", async () => {
+    // Friday 2026-11-13 16:30 ET (off-hours): real loader fails closed without hitting DB.
+    injectWithout("netDrift");
+    const memory = createMemoryRepository({ drafts: [record("d-spy")] });
+    const offHoursQueue = await clientFor({
+      repository: memory.repository,
+    }).goLiveDrafts.queue({});
+    expect(offHoursQueue.drafts[0]).toMatchObject({
+      notApprovable: ["PRECHECK_DENIED"],
+      preCheck: {
+        webFinalGate: {
+          decision: "deny",
+          netDriftDirection: null,
+          netDriftRead: "no-data",
+        },
+      },
+    });
+
+    // Regular session open: Friday 2026-11-13 10:30 ET (15:30 UTC).
+    const openNow = new Date("2026-11-13T15:30:00.000Z");
+    const openLiveAsOf = new Date(openNow.getTime() - 30_000).toISOString();
+    const openDay = "2026-11-13";
+    const openMemory = createMemoryRepository({
+      drafts: [
+        record("d-spy", {
+          quote: liveQuote({ asOf: openLiveAsOf }),
+          tradingDay: openDay,
+        }),
+      ],
+    });
+    const makeFlow = (
+      callPerMinute: number,
+      putPerMinute: number
+    ): FlowRepository => {
+      const gex: FlowGexRecord = {
+        at: new Date(openNow.getTime() - 5 * 60_000),
+        basis: null,
+        callWall: 610,
+        flip: 590,
+        ivRegime: "contango",
+        kingNode: 605,
+        maxPain: 605,
+        netDex: 0,
+        putWall: 600,
+        regime: "positive",
+        spot: 600.4,
+        symbol: "SPY",
+        ticker: "SPY",
+        totalGex: 1_000_000,
+        zeroDteShare: 0.4,
+      };
+      const rows: FlowNetDriftRecord[] = Array.from({ length: 17 }, (_, i) => ({
+        filterProfile: FLOW_FILTER_PROFILE,
+        minute: new Date(openNow.getTime() - (17 - i) * 60_000),
+        netCallPremium: callPerMinute,
+        netCallVolume: 50,
+        netPutPremium: putPerMinute,
+        netPutVolume: 10,
+        part: "total",
+        ticker: "SPY",
+        underlyingPrice: 600.4,
+      }));
+      const window: FlowWindowRows = {
+        books: [],
+        events: [],
+        gex,
+        minutes: [],
+        prints: [],
+      };
+      return {
+        readNetDrift: vi.fn(async () => rows),
+        readWindow: vi.fn(async () => window),
+      } as unknown as FlowRepository;
+    };
+
+    injectWithout("netDrift", { now: () => openNow });
+    const allowQueue = await clientFor({
+      flow: makeFlow(300_000, 0),
+      repository: openMemory.repository,
+    }).goLiveDrafts.queue({ tradingDay: openDay });
+    expect(allowQueue.drafts[0]).toMatchObject({
+      notApprovable: [],
+      preCheck: {
+        webFinalGate: {
+          decision: "allow",
+          netDriftDirection: "bullish",
+          netDriftRead: "hold-A",
+        },
+      },
+    });
+
+    const breakQueue = await clientFor({
+      flow: makeFlow(0, 300_000),
+      repository: openMemory.repository,
+    }).goLiveDrafts.queue({ tradingDay: openDay });
+    expect(breakQueue.drafts[0]).toMatchObject({
+      notApprovable: ["PRECHECK_DENIED"],
+      preCheck: {
+        webFinalGate: {
+          decision: "deny",
+          netDriftDirection: "bearish",
+          netDriftRead: "break-risk",
+        },
+      },
+    });
+    await expectCode(
+      clientFor({
+        flow: makeFlow(0, 300_000),
+        repository: openMemory.repository,
+      }).goLiveDrafts.approve({
+        confirm: true,
+        id: "d-spy",
+        order: ORDER,
+        revision: 1,
+      }),
+      "CONFLICT",
+      409,
+      "PRECHECK_DENIED"
+    );
   });
 
   it("attaches market notes only when a reader is wired", async () => {
