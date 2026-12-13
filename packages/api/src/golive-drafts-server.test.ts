@@ -825,6 +825,7 @@ describe("goLiveDrafts.queue", () => {
         flow: makeFlow(0, 300_000),
         repository: openMemory.repository,
       }).goLiveDrafts.approve({
+        confirm: true,
         id: "d-spy",
         order: ORDER,
         revision: 1,
