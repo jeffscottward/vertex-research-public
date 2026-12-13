@@ -53,18 +53,21 @@ def svg_bar_chart(
     plot_w = width - left_pad - right_pad
 
     vals = [x[1] for x in items] or [0.0]
+    neg_label_pad = 92.0 if zero_centered else 0.0
     if zero_centered:
         max_abs = max(max(abs(v) for v in vals), 1.0)
-        zero_x = left_pad + plot_w / 2.0
+        half_w = (plot_w - neg_label_pad) / 2.0
+        zero_x = left_pad + neg_label_pad + half_w
     else:
         max_abs = max(max(vals), 1.0)
+        half_w = float(plot_w)
         zero_x = float(left_pad)
 
     rows = []
     for i, (label, val, color, disp) in enumerate(items):
         y = top_pad + i * (bar_h + gap)
         if zero_centered:
-            bw = (abs(val) / max_abs) * (plot_w / 2.0)
+            bw = (abs(val) / max_abs) * half_w
             bx = zero_x if val >= 0 else zero_x - bw
             tx = bx + bw + 8 if val >= 0 else bx - 8
             anchor = "start" if val >= 0 else "end"
@@ -197,7 +200,8 @@ def svg_tail_histogram(title: str, subtitle: str, pnls: list[float]) -> str:
 def build_charts_and_markdown(results: dict[str, Any], out_dir: Path) -> Path:
     out_dir.mkdir(parents=True, exist_ok=True)
     arms = results["arms"]
-    spx = arms["SPX"]
+    primary_sym = "SPX" if "SPX" in arms else next(iter(arms))
+    spx = arms[primary_sym]
     p50 = spx["primary_top50"]
     gates = p50["gates"]
     oos = p50["oos_summaries"]
@@ -424,10 +428,10 @@ def build_charts_and_markdown(results: dict[str, Any], out_dir: Path) -> Path:
 
 | Vertex File & Line | Verified Current Behavior | Gap for Live 3:05 PM 0DTE CHEX | `ZERO_DTE_GATES` |
 | --- | --- | --- | --- |
-| `packages/api/src/server/options-analytics-engine.ts:375-377` | `gammaModel` selects `daysUntil >= 1` and skips 0DTE whenever a `>= 1 DTE` expiry exists; floors `years` at `0.5/365` | Cannot compute 0DTE front Greeks or 15:05 ET charm | `Z01`, `Z07` |
-| `packages/api/src/server/greek-heatmap-engine.ts:140,168,592` | Floors 0DTE `years` at `0.5/365` (720 min vs 55 min); uses `+C - P` sign (both OTM wings negative); computes `charm` from OI only even though `NET_VOLUME` is fetched | >13x time distortion; no opposing walls under `+C - P`; ignores intraday 0DTE volume; `MAX_HEATMAP_STRIKES = 25` truncation | `Z03`, `Z07` |
-| `packages/api/src/server/gex-context.ts:126` | Scalar aggregate `netCharm` across expiries using `+C - P` | No per-strike 0DTE opposing walls | `Z03`, `Z05` |
-| `packages/api/src/server/options-analytics.ts:52` | `CHAIN_TTL_MS = 300_000` (5-minute cache) | Up to 5-minute stale chain at a 55-minute 0DTE entry | `Z03`, `Z08` |
+| `packages/api/src/server/options-analytics-engine.ts:378,394` | `gammaModel` selects `daysUntil >= 1` and skips 0DTE whenever a `>= 1 DTE` expiry exists; floors `years` at `0.5/365` | Cannot compute 0DTE front Greeks or 15:05 ET charm | `Z01`, `Z07` |
+| `packages/api/src/server/greek-heatmap-engine.ts:35,140,168,592` | Floors 0DTE `years` at `0.5/365` (720 min vs 55 min); uses `+C - P` sign (both OTM wings negative); computes `charm` from OI only even though `NET_VOLUME` is fetched; caps at `MAX_HEATMAP_STRIKES = 25` | >13x time distortion; no opposing walls under `+C - P`; ignores intraday 0DTE volume; 25-strike truncation | `Z03`, `Z07` |
+| `packages/api/src/server/gex-context.ts:130` | Scalar aggregate `netCharm` across expiries using `+C - P` | No per-strike 0DTE opposing walls | `Z03`, `Z05` |
+| `packages/api/src/server/options-analytics.ts:57` | `CHAIN_TTL_MS = 300_000` (5-minute cache) | Up to 5-minute stale chain at a 55-minute 0DTE entry | `Z03`, `Z08` |
 | `apps/web/src/features/options-heatmap/view-model.ts:340-425` | Already implements `"0dte"` expiry scope (`filterGreekHeatmapByScope`) | `recomputeScopedMarks` does not constrain `callWall > spot` and `putWall < spot` | `Z01`, `Z03` |
 
 ## Pathway to Live (Evidence Passed vs Still Missing)

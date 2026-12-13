@@ -38,10 +38,10 @@ Replacing tight-stop futures with defined-risk 0DTE option structures eliminates
 
 | File & Line | Verified Current Behavior | Gap for Live 0DTE CHEX | Gate |
 | --- | --- | --- | --- |
-| `packages/api/src/server/options-analytics-engine.ts:375-377` | `gammaModel` picks `daysUntil >= 1`, skipping 0DTE whenever a `>= 1 DTE` expiry exists, and floors `years` at `0.5 / 365` | Cannot price 0DTE front Greeks at `15:05 ET` | `Z01`, `Z07` |
+| `packages/api/src/server/options-analytics-engine.ts:378,394` | `gammaModel` picks `daysUntil >= 1`, skipping 0DTE whenever a `>= 1 DTE` expiry exists, and floors `years` at `0.5 / 365` | Cannot price 0DTE front Greeks at `15:05 ET` | `Z01`, `Z07` |
 | `packages/api/src/server/greek-heatmap-engine.ts:35,140,168,592` | Floors 0DTE `years` at `0.5 / 365` (`720 min` vs `55 min`); uses `+C - P` sign (both OTM wings negative); computes `charm` from OI only despite fetching `NET_VOLUME`; caps grid at `MAX_HEATMAP_STRIKES = 25` | `>13x` time distortion; no opposing walls under `+C - P`; ignores intraday 0DTE volume | `Z03`, `Z07` |
-| `packages/api/src/server/gex-context.ts:126` | Outputs scalar aggregate `netCharm` across expiries using `+C - P` | No per-strike 0DTE opposing walls | `Z03`, `Z05` |
-| `packages/api/src/server/options-analytics.ts:52` | `CHAIN_TTL_MS = 300_000` (5-minute cache) | Up to 5-minute stale chain on a 55-minute 0DTE window | `Z03`, `Z08` |
+| `packages/api/src/server/gex-context.ts:130` | Outputs scalar aggregate `netCharm` across expiries using `+C - P` | No per-strike 0DTE opposing walls | `Z03`, `Z05` |
+| `packages/api/src/server/options-analytics.ts:57` | `CHAIN_TTL_MS = 300_000` (5-minute cache) | Up to 5-minute stale chain on a 55-minute 0DTE window | `Z03`, `Z08` |
 | `apps/web/src/features/options-heatmap/view-model.ts:340-425` | Already implements `"0dte"` expiry scope (`filterGreekHeatmapByScope`) | `recomputeScopedMarks` does not constrain `callWall > spot` and `putWall < spot` | `Z01`, `Z03` |
 
 ## Reproducing Offline & Live

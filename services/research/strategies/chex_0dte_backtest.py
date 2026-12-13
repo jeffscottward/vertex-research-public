@@ -375,18 +375,12 @@ def select_chex_walls(
     if not in_window or total_abs <= 0.0:
         return WallSelection(None, None, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, net_gex_total, False, "empty_window")
 
-    if sign_mode == "wing_opposing":
-        # Near-spot d2 sign guard: strictly require chex > 0 above spot and chex < 0 below spot.
-        up_candidates = [e for e in in_window if e.strike > spot and e.chex > 0.0]
-        dn_candidates = [e for e in in_window if e.strike < spot and e.chex < 0.0]
-        up_wall = max(up_candidates, key=lambda e: e.chex) if up_candidates else None
-        dn_wall = min(dn_candidates, key=lambda e: e.chex) if dn_candidates else None
-    else:
-        # Vertex dealer-sign convention: opposing positive vs negative CHEX across spot.
-        up_candidates = [e for e in in_window if e.strike > spot and e.chex > 0.0]
-        dn_candidates = [e for e in in_window if e.strike < spot and e.chex < 0.0]
-        up_wall = max(up_candidates, key=lambda e: e.chex) if up_candidates else None
-        dn_wall = min(dn_candidates, key=lambda e: e.chex) if dn_candidates else None
+    # Near-spot d2 sign guard: strictly require chex > 0 above spot and chex < 0 below spot
+    # (under vertex_dealer +C/-P, OTM wings are negative on both sides so up_wall stays None).
+    up_candidates = [e for e in in_window if e.strike > spot and e.chex > 0.0]
+    dn_candidates = [e for e in in_window if e.strike < spot and e.chex < 0.0]
+    up_wall = max(up_candidates, key=lambda e: e.chex) if up_candidates else None
+    dn_wall = min(dn_candidates, key=lambda e: e.chex) if dn_candidates else None
 
     if up_wall is None or dn_wall is None:
         return WallSelection(
@@ -627,7 +621,9 @@ def _price_defined_risk_trade(
         return _skip_trade(session.day, structure, n_legs, side, short_put, long_put, short_call, long_call, "non_positive_credit")
 
     wing_width = config.wing_width
-    max_loss_per_spread = max(1.0, (wing_width - entry_credit_net) * 100.0 + entry_fees)
+    if entry_credit_net >= wing_width:
+        return _skip_trade(session.day, structure, n_legs, side, short_put, long_put, short_call, long_call, "invalid_credit_ge_width")
+    max_loss_per_spread = (wing_width - entry_credit_net) * 100.0 + entry_fees
     risk_budget = config.reference_nlv * config.max_loss_pct_nlv
     contracts = int(math.floor(risk_budget / max_loss_per_spread))
     if contracts < 1:
@@ -1041,7 +1037,7 @@ def evaluate_gates(
         for k in ctrl_keys
     )
     ctrl_a = paired_vs_controls.get("ctrl_a_centered_ic")
-    beats_a_ci = ctrl_a is not None and ctrl_a.ci_low_diff is not None and ctrl_a.ci_low_diff > 0.0
+    beats_a_ci = ctrl_a is not None and ctrl_a.n_paired >= 2 and ctrl_a.ci_low_diff is not None and ctrl_a.ci_low_diff > 0.0
     g2 = beats_all and beats_a_ci
     if not g2:
         reasons.append(
@@ -1135,20 +1131,23 @@ def run_study(
     # Exposure-base robustness (oi, volume, combined)
     exposure_oos_ev: dict[ExposureBase, float | None] = {config.exposure_base: oos_summaries["cand1_chex_ic"].mean_pnl_sized}
     exposure_summaries: dict[ExposureBase, StrategySummary] = {config.exposure_base: oos_summaries["cand1_chex_ic"]}
+    combined_is_summary = is_summaries["cand1_chex_ic"]
     for base in ("oi", "volume", "combined"):
         if base == config.exposure_base:
             continue
         cfg_b = replace(config, exposure_base=base)
         is_b = [evaluate_session_structures(s, cfg_b) for s in is_raw]
         oos_b = [evaluate_session_structures(s, cfg_b) for s in oos_raw]
-        _, oos_bf, _ = filter_sessions_zero_lookahead(is_b, oos_b, filter_mode)
+        is_bf, oos_bf, _ = filter_sessions_zero_lookahead(is_b, oos_b, filter_mode)
         summ = summarize_strategy(oos_bf, "cand1_chex_ic", len(oos_raw), config.bootstrap_iters, config.bootstrap_seed)
         exposure_oos_ev[base] = summ.mean_pnl_sized
         exposure_summaries[base] = summ
+        if base == "combined":
+            combined_is_summary = summarize_strategy(is_bf, "cand1_chex_ic", len(is_raw), config.bootstrap_iters, config.bootstrap_seed)
 
     gates = evaluate_gates(
         primary_oos=oos_summaries["cand1_chex_ic"],
-        primary_is=is_summaries["cand1_chex_ic"],
+        primary_is=combined_is_summary,
         paired_vs_controls=paired_4leg,
         stress_2x_oos=cost_summaries["2x"],
         exposure_oos_ev=exposure_oos_ev,

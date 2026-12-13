@@ -315,16 +315,32 @@ def test_fetcher_cache_quota_guard_and_bar_parsing(tmp_path) -> None:
     fetcher._handle_quota_headers("49", "12")
     assert sleeps == [12.0]  # falling below 60 triggers reset sleep
 
-    # 0DTE chain extraction and 1m bar summary
+    # 0DTE chain extraction with mismatched strike key formatting ("6000" vs "6000.0")
     spot, chain = mod._extract_0dte_chain(
         {"stockPrice": 6000.0, "data": {"2026-10-15": {"6000.0": {"CALL": {"iv": 15.0}, "PUT": {"iv": 16.0}}}}},
         "2026-10-15",
-        {"data": {"2026-10-15": {"6000.0": {"callValue": 100.0, "putValue": 200.0}}}},
+        {"data": {"2026-10-15": {"6000": {"callValue": 100.0, "putValue": 200.0}}}},
         {"data": {"2026-10-15": {"6000.0": {"callValue": 500.0, "putValue": 700.0}}}},
     )
     assert spot == 6000.0 and len(chain) == 1
     assert chain[0].call_oi == 100 and chain[0].put_vol == 700
     assert math.isclose(chain[0].call_iv or 0.0, 0.15)
+
+    # 1m bar summary across 15:06-15:45 and 15:59-16:00 ET
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    ny = ZoneInfo("America/New_York")
+    t_1510 = str(int(datetime(2026, 10, 15, 15, 10, tzinfo=ny).timestamp() * 1000))
+    t_1600 = str(int(datetime(2026, 10, 15, 16, 0, tzinfo=ny).timestamp() * 1000))
+    s1600, h45, l45, h60, l60 = mod._summarize_1m_bars(
+        "2026-10-15",
+        {
+            t_1510: {"highPrice": 6012.0, "lowPrice": 5994.0, "closePrice": 6005.0},
+            t_1600: {"highPrice": 6008.0, "lowPrice": 5990.0, "closePrice": 6001.5},
+        },
+    )
+    assert s1600 == 6001.5 and h45 == 6012.0 and l45 == 5994.0 and h60 == 6012.0 and l60 == 5990.0
 
 
 def test_build_report_renders_charts_and_markdown(tmp_path) -> None:

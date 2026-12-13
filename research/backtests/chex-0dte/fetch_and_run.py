@@ -8,7 +8,7 @@ Usage:
       --symbols SPX QQQ XSP \
       --spx-days 300 --qqq-days 150 --xsp-days 100 \
       --cache-db ~/.local/share/vertex/chex-backtest-cache/cache.sqlite \
-      --out-dir /tmp/chex-0dte-run
+      --out-file /tmp/chex-0dte-results.out
 """
 from __future__ import annotations
 
@@ -16,7 +16,6 @@ import argparse
 import json
 import os
 import sqlite3
-import sys
 import time
 import urllib.error
 import urllib.request
@@ -31,9 +30,7 @@ from strategies.chex_0dte_backtest import (
     StrikeQuote,
     StudyConfig,
     Symbol,
-    evaluate_session_structures,
     run_study,
-    summarize_strategy,
 )
 from strategies.imom.data import is_closed, is_early_close
 
@@ -253,8 +250,21 @@ def _extract_0dte_chain(
     ts_day = (ts_payload.get("data") or {}).get(day)
     if not isinstance(ts_day, dict) or not ts_day:
         return spot, ()
-    oi_day = ((oi_payload or {}).get("data") or {}).get(day) or {}
-    vol_day = ((vol_payload or {}).get("data") or {}).get(day) or {}
+    def _index_by_strike(raw_day: Any) -> dict[float, dict[str, Any]]:
+        indexed: dict[float, dict[str, Any]] = {}
+        if not isinstance(raw_day, dict):
+            return indexed
+        for rk, cell in raw_day.items():
+            if not isinstance(cell, dict):
+                continue
+            try:
+                indexed[round(float(rk), 4)] = cell
+            except (TypeError, ValueError):
+                continue
+        return indexed
+
+    oi_day = _index_by_strike(((oi_payload or {}).get("data") or {}).get(day))
+    vol_day = _index_by_strike(((vol_payload or {}).get("data") or {}).get(day))
 
     def _iv_dec(side_obj: Any) -> float | None:
         if not isinstance(side_obj, dict):
@@ -264,7 +274,7 @@ def _extract_0dte_chain(
             return None
         return float(v) / 100.0
 
-    def _cnt(day_map: dict[str, Any], strike_key: str, field: str) -> int:
+    def _cnt(day_map: dict[float, dict[str, Any]], strike_key: float, field: str) -> int:
         cell = day_map.get(strike_key)
         if not isinstance(cell, dict):
             return 0
@@ -279,15 +289,16 @@ def _extract_0dte_chain(
             continue
         if not isinstance(sides, dict) or k <= 0:
             continue
+        k_norm = round(k, 4)
         rows.append(
             StrikeQuote(
                 strike=k,
                 call_iv=_iv_dec(sides.get("CALL")),
                 put_iv=_iv_dec(sides.get("PUT")),
-                call_oi=_cnt(oi_day, sk, "callValue"),
-                put_oi=_cnt(oi_day, sk, "putValue"),
-                call_vol=_cnt(vol_day, sk, "callValue"),
-                put_vol=_cnt(vol_day, sk, "putValue"),
+                call_oi=_cnt(oi_day, k_norm, "callValue"),
+                put_oi=_cnt(oi_day, k_norm, "putValue"),
+                call_vol=_cnt(vol_day, k_norm, "callValue"),
+                put_vol=_cnt(vol_day, k_norm, "putValue"),
             )
         )
     rows.sort(key=lambda r: r.strike)
