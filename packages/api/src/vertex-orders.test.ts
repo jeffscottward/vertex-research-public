@@ -5,6 +5,10 @@ import {
 } from "@darkfactory/auth/server";
 import {
   createInMemoryOrderConfirmNonceRepository,
+  type FlowGexRecord,
+  type FlowNetDriftRecord,
+  type FlowRepository,
+  type FlowWindowRows,
   type OrderIntent,
   type OrderIntentRepository,
   type OrderSendState,
@@ -18,12 +22,14 @@ import { ORPCError } from "@orpc/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createApiClient } from "./client.ts";
+import { FLOW_FILTER_PROFILE } from "./contracts/flow.ts";
 import type { JevVerdictOutput } from "./contracts/jev-verdict.ts";
 import type {
   VertexComboInput,
   VertexOrderInput,
 } from "./contracts/vertex-orders.ts";
 import { createApiContext } from "./server/context.ts";
+import type { FinalGateNetDriftInput } from "./server/final-order-gate.ts";
 import { goLiveOrderRef } from "./server/golive-order-ref.ts";
 import {
   AGENT_API_KEY_PROCEDURE_ROOTS,
@@ -66,11 +72,44 @@ const neutralJev = (symbol: string): JevVerdictOutput => ({
     stance: "NEUTRAL",
   },
 });
+// Fresh neutral net drift for tests covering non-drift order rules; dedicated tests below cover
+// the live/stored flow repository path and fail-closed rules without this default.
+const neutralNetDrift = async (
+  _context: unknown,
+  _symbol: string,
+  now: Date
+): Promise<FinalGateNetDriftInput> => ({
+  drift: {
+    kind: "series",
+    points: Array.from({ length: 16 }, (_, index) => ({
+      minute: new Date(now.getTime() - (17 - index) * 60_000).toISOString(),
+      total: {
+        netCallPremiumUsd: index * 100_000,
+        netPutPremiumUsd: index * 100_000,
+      },
+      underlyingPrice: 605,
+    })),
+    ticker: "SPY",
+  },
+  levels: {
+    at: new Date(now.getTime() - 5 * 60_000).toISOString(),
+    callWall: 610,
+    flip: 590,
+    kind: "levels",
+    putWall: 600,
+    source: "flow_gex",
+    spot: 605,
+    ticker: "SPY",
+  },
+});
+
 const setVertexOrdersDependenciesForTesting = (
   next: Parameters<typeof setOrdersDependencies>[0]
 ): void =>
   setOrdersDependencies(
-    next === undefined ? undefined : { jevVerdict: neutralJev, ...next }
+    next === undefined
+      ? undefined
+      : { jevVerdict: neutralJev, netDrift: neutralNetDrift, ...next }
   );
 
 // Fictional values only. No test here can reach IBKR: the bridge fetch is a spy.
@@ -118,6 +157,7 @@ type Options = Readonly<{
   span?: SpanHandle;
   intents?: OrderIntentRepository;
   goLiveDrafts?: unknown;
+  flow?: FlowRepository;
 }>;
 
 const clientFor = ({
@@ -129,6 +169,7 @@ const clientFor = ({
   span,
   intents,
   goLiveDrafts,
+  flow,
 }: Options = {}) => {
   const fetch = async (request: Request): Promise<Response> => {
     const denied = () =>
@@ -144,6 +185,7 @@ const clientFor = ({
       repositories: {
         ...(intents === undefined ? {} : { orderIntents: intents }),
         ...(goLiveDrafts === undefined ? {} : { goLiveDrafts }),
+        ...(flow === undefined ? {} : { flow }),
       } as unknown as Repositories,
       requestId: "request-1",
       // Owner = operator allow-list AND admin role; "member-op" is an operator without admin.
@@ -2431,8 +2473,7 @@ describe("final JEV order gate on the simulated gateway (merge plan P6)", () => 
 
   it("audits a refused (aborted) placement as a failure", async () => {
     const events: SemanticEvent[] = [];
-    setOrdersDependencies({
-      jevVerdict: neutralJev,
+    setVertexOrdersDependenciesForTesting({
       mock: {
         ...mock,
         place: async () => ({
@@ -2453,8 +2494,7 @@ describe("final JEV order gate on the simulated gateway (merge plan P6)", () => 
     expect(result.state).toBe("aborted");
     const last = events.at(-1);
     expect(JSON.stringify(last)).toContain("failure");
-    setOrdersDependencies({
-      jevVerdict: neutralJev,
+    setVertexOrdersDependenciesForTesting({
       mock: {
         ...mock,
         placeCombo: async () => ({
@@ -2778,5 +2818,183 @@ describe("passkey step-up, Postgres nonces, and atomic rate limit", () => {
       permId: sub.permId ?? 0,
     });
     expect(cancelP.confirmToken).toBeTruthy();
+  });
+});
+
+describe("net drift + gamma final order gate on vertexOrders", () => {
+  const makeFlow = (
+    options: Readonly<{
+      callPerMinute?: number;
+      putPerMinute?: number;
+      price?: number;
+      newestAgo?: number;
+      gex?: FlowGexRecord | null;
+    }> = {}
+  ): FlowRepository => {
+    const {
+      callPerMinute = 300_000,
+      putPerMinute = 0,
+      price = 600.4,
+      newestAgo = 1,
+    } = options;
+    const gex: FlowGexRecord | null =
+      options.gex === undefined
+        ? {
+            at: new Date(at.getTime() - 5 * 60_000),
+            basis: null,
+            callWall: 610,
+            flip: 590,
+            ivRegime: "contango",
+            kingNode: 605,
+            maxPain: 605,
+            netDex: 0,
+            putWall: 600,
+            regime: "positive",
+            spot: price,
+            symbol: "SPY",
+            ticker: "SPY",
+            totalGex: 1_000_000,
+            zeroDteShare: 0.4,
+          }
+        : options.gex;
+    const rows: FlowNetDriftRecord[] = Array.from({ length: 17 }, (_, i) => ({
+      filterProfile: FLOW_FILTER_PROFILE,
+      minute: new Date(at.getTime() - (newestAgo + 16 - i) * 60_000),
+      netCallPremium: callPerMinute,
+      netCallVolume: 50,
+      netPutPremium: putPerMinute,
+      netPutVolume: 10,
+      part: "total",
+      ticker: "SPY",
+      underlyingPrice: price,
+    }));
+    const window: FlowWindowRows = {
+      books: [],
+      events: [],
+      gex,
+      minutes: [],
+      prints: [],
+    };
+    return {
+      readNetDrift: vi.fn(async () => rows),
+      readWindow: vi.fn(async () => window),
+    } as unknown as FlowRepository;
+  };
+
+  const spyCall = (): VertexOrderInput => ({
+    expiry: "20261218",
+    limitPrice: 2.5,
+    orderType: "LMT",
+    quantity: 1,
+    right: "C",
+    secType: "OPT",
+    side: "BUY",
+    strike: 600,
+    symbol: "SPY",
+  });
+
+  const spyBullVertical = (): VertexComboInput => ({
+    legs: [
+      { expiry: "20261218", ratio: 1, right: "C", side: "BUY", strike: 600 },
+      { expiry: "20261218", ratio: 1, right: "C", side: "SELL", strike: 610 },
+    ],
+    limitPrice: 3,
+    quantity: 1,
+    symbol: "SPY",
+  });
+
+  it("allows opening single and combo orders when flow storage holds fresh aligned hold-A net drift", async () => {
+    setOrdersDependencies({
+      jevVerdict: neutralJev,
+      mock: createMockOrderGateway(),
+      now: () => at,
+    });
+    const client = clientFor({ flow: makeFlow() });
+    const single = await client.vertexOrders.preview(spyCall());
+    expect(single.review.accepted).toBe(true);
+    expect(single.review.finalGate).toMatchObject({
+      decision: "allow",
+      netDriftDirection: "bullish",
+      netDriftRead: "hold-A",
+    });
+    const combo = await client.vertexOrders.comboPreview(spyBullVertical());
+    expect(combo.review.accepted).toBe(true);
+    expect(combo.review.finalGate).toMatchObject({
+      decision: "allow",
+      netDriftDirection: "bullish",
+      netDriftRead: "hold-A",
+    });
+  });
+
+  it("denies opening orders on break-risk, opposing drift, stale (>5 min), off-hours, or missing flow storage", async () => {
+    setOrdersDependencies({
+      jevVerdict: neutralJev,
+      mock: createMockOrderGateway(),
+      now: () => at,
+    });
+    const breakRisk = await clientFor({
+      flow: makeFlow({ callPerMinute: 0, putPerMinute: 300_000 }),
+    }).vertexOrders.comboPreview(spyBullVertical());
+    expect(breakRisk.review.accepted).toBe(false);
+    expect(breakRisk.review.finalGate).toMatchObject({
+      decision: "deny",
+      netDriftDirection: "bearish",
+      netDriftRead: "break-risk",
+    });
+    expect(breakRisk.confirmToken).toBeNull();
+
+    const stale = await clientFor({
+      flow: makeFlow({ newestAgo: 7 }),
+    }).vertexOrders.preview(spyCall());
+    expect(stale.review.accepted).toBe(false);
+    expect(stale.review.finalGate).toMatchObject({
+      decision: "deny",
+      netDriftRead: "no-data",
+    });
+    expect(stale.review.reasons.join(" ")).toMatch(/drift_stale/);
+
+    const missingStore = await clientFor().vertexOrders.preview(spyCall());
+    expect(missingStore.review.accepted).toBe(false);
+    expect(missingStore.review.reasons.join(" ")).toMatch(
+      /Flow storage is not configured/
+    );
+
+    const offHoursAt = new Date("2026-10-22T21:30:00.000Z");
+    setOrdersDependencies({
+      jevVerdict: neutralJev,
+      mock: createMockOrderGateway(),
+      now: () => offHoursAt,
+    });
+    const offHours = await clientFor({
+      flow: makeFlow(),
+    }).vertexOrders.preview(spyCall());
+    expect(offHours.review.accepted).toBe(false);
+    expect(offHours.review.reasons.join(" ")).toMatch(/off-hours/);
+  });
+
+  it("allows risk-reducing closes even when flow storage is absent and skips flow DB reads", async () => {
+    setOrdersDependencies({
+      jevVerdict: neutralJev,
+      mock: createMockOrderGateway(),
+      now: () => at,
+    });
+    const close = await clientFor().vertexOrders.preview({
+      expiry: "",
+      limitPrice: 90,
+      orderType: "LMT",
+      quantity: 100,
+      right: "",
+      secType: "STK",
+      side: "SELL",
+      strike: 0,
+      symbol: "MOCKA",
+    });
+    expect(close.review.accepted).toBe(true);
+    expect(close.review.finalGate).toMatchObject({
+      decision: "allow",
+      netDriftDirection: null,
+      netDriftRead: "skipped",
+      structure: "risk-reducing",
+    });
   });
 });

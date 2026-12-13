@@ -135832,6 +135832,31 @@
                                     }
                                   ]
                                 },
+                                "netDriftDirection": {
+                                  "anyOf": [
+                                    {
+                                      "enum": [
+                                        "bullish",
+                                        "bearish",
+                                        "neutral"
+                                      ],
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "netDriftRead": {
+                                  "enum": [
+                                    "hold-A",
+                                    "break-risk",
+                                    "no-read",
+                                    "no-data",
+                                    "skipped"
+                                  ],
+                                  "type": "string"
+                                },
                                 "reasons": {
                                   "items": {
                                     "type": "string"
@@ -137299,6 +137324,31 @@
                                       "type": "null"
                                     }
                                   ]
+                                },
+                                "netDriftDirection": {
+                                  "anyOf": [
+                                    {
+                                      "enum": [
+                                        "bullish",
+                                        "bearish",
+                                        "neutral"
+                                      ],
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "netDriftRead": {
+                                  "enum": [
+                                    "hold-A",
+                                    "break-risk",
+                                    "no-read",
+                                    "no-data",
+                                    "skipped"
+                                  ],
+                                  "type": "string"
                                 },
                                 "reasons": {
                                   "items": {
@@ -139518,6 +139568,31 @@
                                             "type": "null"
                                           }
                                         ]
+                                      },
+                                      "netDriftDirection": {
+                                        "anyOf": [
+                                          {
+                                            "enum": [
+                                              "bullish",
+                                              "bearish",
+                                              "neutral"
+                                            ],
+                                            "type": "string"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "netDriftRead": {
+                                        "enum": [
+                                          "hold-A",
+                                          "break-risk",
+                                          "no-read",
+                                          "no-data",
+                                          "skipped"
+                                        ],
+                                        "type": "string"
                                       },
                                       "reasons": {
                                         "items": {
@@ -195005,6 +195080,31 @@
                                     }
                                   ]
                                 },
+                                "netDriftDirection": {
+                                  "anyOf": [
+                                    {
+                                      "enum": [
+                                        "bullish",
+                                        "bearish",
+                                        "neutral"
+                                      ],
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "netDriftRead": {
+                                  "enum": [
+                                    "hold-A",
+                                    "break-risk",
+                                    "no-read",
+                                    "no-data",
+                                    "skipped"
+                                  ],
+                                  "type": "string"
+                                },
                                 "reasons": {
                                   "items": {
                                     "type": "string"
@@ -197546,6 +197646,31 @@
                                       "type": "null"
                                     }
                                   ]
+                                },
+                                "netDriftDirection": {
+                                  "anyOf": [
+                                    {
+                                      "enum": [
+                                        "bullish",
+                                        "bearish",
+                                        "neutral"
+                                      ],
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "netDriftRead": {
+                                  "enum": [
+                                    "hold-A",
+                                    "break-risk",
+                                    "no-read",
+                                    "no-data",
+                                    "skipped"
+                                  ],
+                                  "type": "string"
                                 },
                                 "reasons": {
                                   "items": {
@@ -268129,6 +268254,31 @@
                                     }
                                   ]
                                 },
+                                "netDriftDirection": {
+                                  "anyOf": [
+                                    {
+                                      "enum": [
+                                        "bullish",
+                                        "bearish",
+                                        "neutral"
+                                      ],
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "netDriftRead": {
+                                  "enum": [
+                                    "hold-A",
+                                    "break-risk",
+                                    "no-read",
+                                    "no-data",
+                                    "skipped"
+                                  ],
+                                  "type": "string"
+                                },
                                 "reasons": {
                                   "items": {
                                     "type": "string"
@@ -269861,6 +270011,31 @@
                                       "type": "null"
                                     }
                                   ]
+                                },
+                                "netDriftDirection": {
+                                  "anyOf": [
+                                    {
+                                      "enum": [
+                                        "bullish",
+                                        "bearish",
+                                        "neutral"
+                                      ],
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "netDriftRead": {
+                                  "enum": [
+                                    "hold-A",
+                                    "break-risk",
+                                    "no-read",
+                                    "no-data",
+                                    "skipped"
+                                  ],
+                                  "type": "string"
                                 },
                                 "reasons": {
                                   "items": {

@@ -20,7 +20,11 @@ import {
 } from "../contracts/golive-drafts.ts";
 import type { JevVerdictOutput } from "../contracts/jev-verdict.ts";
 import { type ApiContext, releaseRequestDatabase } from "./context.ts";
-import { evaluateFinalOrderGate } from "./final-order-gate.ts";
+import {
+  evaluateFinalOrderGate,
+  type FinalGateNetDriftInput,
+} from "./final-order-gate.ts";
+import { readFinalGateNetDrift } from "./final-order-gate-drift.ts";
 import {
   approvedOrderFitsDraft,
   approvedRoomOf,
@@ -96,6 +100,12 @@ export type GoLiveDraftsDependencies = Readonly<{
   // Live IBKR spread quotes; defaults to context.goLiveQuotes (the bridge POST /quotes reader).
   liveQuotes?: GoLiveQuotesPort;
   marketNotes?: GoLiveMarketNotesPort;
+  // Live/stored GEX wall x net drift input for the dry final gate; defaults to reading flow storage.
+  netDrift?: (
+    context: ApiContext,
+    symbol: string,
+    now: Date
+  ) => Promise<FinalGateNetDriftInput | null>;
   node?: (context: ApiContext) => Promise<GoLiveNodeReading>;
   now?: () => Date;
   // The fetch of the default account reader.
@@ -274,6 +284,7 @@ type Loaded = Readonly<{
   // true: an API key asked. It gets no account value and no order that was sized from one.
   forKey: boolean;
   generatedAt: Date | null;
+  netDrift: ReadonlyMap<string, FinalGateNetDriftInput | null>;
   node: GoLiveQueueOutput["node"];
   // null: no market-notes reader is wired.
   notes: ReadonlyMap<string, readonly DraftNote[]> | null;
@@ -390,6 +401,31 @@ const readSends = async (
     : sendLookup(new Map(refs.map(([id, ref]) => [id, states.get(ref)])), null);
 };
 
+const readNetDriftBySymbol = async (
+  context: ApiContext,
+  records: readonly GoLiveDraftRecord[],
+  now: Date
+): Promise<ReadonlyMap<string, FinalGateNetDriftInput | null>> => {
+  const symbols = [...new Set(records.map((record) => record.symbol))];
+  const reader = dependencies.netDrift;
+  const entries = await Promise.all(
+    symbols.map(
+      async (symbol) =>
+        [
+          symbol,
+          reader === undefined
+            ? await readFinalGateNetDrift(
+                context.repositories.flow,
+                symbol,
+                now
+              )
+            : await reader(context, symbol, now),
+        ] as const
+    )
+  );
+  return new Map(entries);
+};
+
 const load = async (
   context: ApiContext,
   repository: GoLiveDraftsRepositoryPort,
@@ -399,10 +435,13 @@ const load = async (
 ): Promise<Loaded> => {
   const forKey = context.agentApiKeyPresented === true;
   const listed = repository.listDrafts({ tradingDay });
-  const [plan, records, sends, run] = await Promise.all([
+  const [plan, records, sends, netDrift, run] = await Promise.all([
     repository.planInForce(),
     listed,
     listed.then((rows) => (forKey ? NO_SENDS : readSends(context, rows, now))),
+    listed.then((rows) =>
+      forKey ? new Map() : readNetDriftBySymbol(context, rows, now)
+    ),
     repository.lastRun(tradingDay),
   ]);
   if (options.releaseDbBeforeExternal === true)
@@ -422,6 +461,7 @@ const load = async (
     account,
     forKey,
     generatedAt: run?.generatedAt ?? null,
+    netDrift,
     node: { ...node, checkedAt: now },
     notes,
     now,
@@ -543,6 +583,7 @@ const viewsOf = (
             jev: (dependencies.jevVerdict ?? readCachedJevVerdict)(
               order.symbol
             ),
+            netDrift: loaded.netDrift.get(order.symbol),
             now: loaded.now,
             order: {
               engine: "golive-draft-queue",

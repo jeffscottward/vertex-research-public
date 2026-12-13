@@ -449,6 +449,29 @@ const gradeTouch = (
   );
 };
 
+export type GexDriftDirection = "bullish" | "bearish" | "neutral";
+
+/**
+ * Directional read of the 15-minute net drift window: bullish when net call drift leads by at
+ * least `risingShare` (call rising alone or callShare - putShare >= risingShare), bearish when
+ * net put drift leads by at least `risingShare` (put rising alone or putShare - callShare >=
+ * risingShare), neutral when neither side leads, and null when no drift window was read.
+ */
+export const gexDriftDirection = (
+  read: Pick<GexWallDriftRead, "callShare" | "putShare">,
+  rules: GexWallDriftRules = GEX_WALL_DRIFT_RULES
+): GexDriftDirection | null => {
+  if (read.callShare === null || read.putShare === null) return null;
+  const callRising = read.callShare >= rules.risingShare;
+  const putRising = read.putShare >= rules.risingShare;
+  const netShare = read.callShare - read.putShare;
+  if ((callRising && !putRising) || netShare >= rules.risingShare)
+    return "bullish";
+  if ((putRising && !callRising) || netShare <= -rules.risingShare)
+    return "bearish";
+  return "neutral";
+};
+
 /**
  * Grades the current wall touch. Order: missing or stale inputs (no-data), the wall geometry and
  * touch, then the drift: both sides rising (no-read), the side that pushes through the wall rising
