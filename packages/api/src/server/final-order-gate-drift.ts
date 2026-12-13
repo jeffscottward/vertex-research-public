@@ -55,7 +55,7 @@ export const readFinalGateNetDrift = async (
     );
   }
   const flowSymbol = flowSymbolForTicker(upper);
-  if (!flowSessionOpen("net_drift", flowSymbol, now)) {
+  if (!flowSessionOpen("options", flowSymbol, now)) {
     return missingInput(
       `Net drift market session is closed for ${upper} (off-hours)`
     );

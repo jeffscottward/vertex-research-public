@@ -13,8 +13,8 @@ import { readFinalGateNetDrift } from "./server/final-order-gate-drift.ts";
 
 // Thursday 2026-11-05 10:30 New York (EST = UTC-5) => 15:30 UTC (regular session open).
 const OPEN_NOW = new Date("2026-11-05T15:30:00.000Z");
-// Thursday 2026-11-05 16:25 New York => 21:25 UTC (off-hours, net drift closed at 16:20 ET).
-const CLOSED_NOW = new Date("2026-11-05T21:25:00.000Z");
+// Thursday 2026-11-05 16:16 New York => 21:16 UTC (off-hours: options session closed at 16:15 ET).
+const CLOSED_NOW = new Date("2026-11-05T21:16:00.000Z");
 const EXP = "20261218";
 
 const makeGex = (overrides: Partial<FlowGexRecord> = {}): FlowGexRecord => ({
@@ -342,6 +342,26 @@ describe("readFinalGateNetDrift", () => {
       decision: "deny",
       netDriftRead: "no-data",
       reasons: [expect.stringMatching(/No settled net drift rows stored/)],
+    });
+
+    const mismatchedGex = await readFinalGateNetDrift(
+      makeFlowRepo({ gex: makeGex({ ticker: "QQQ" }) }),
+      "SPY",
+      OPEN_NOW
+    );
+    expect(
+      evaluateFinalOrderGate({
+        accountValue: 100_000,
+        jev: jev("BULLISH"),
+        netDrift: mismatchedGex,
+        now: OPEN_NOW,
+        order: spyBullVertical,
+        positions: [],
+      })
+    ).toMatchObject({
+      decision: "deny",
+      netDriftRead: "no-data",
+      reasons: [expect.stringMatching(/ticker_mismatch/)],
     });
   });
 });

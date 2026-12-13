@@ -2972,6 +2972,84 @@ describe("net drift + gamma final order gate on vertexOrders", () => {
     expect(offHours.review.reasons.join(" ")).toMatch(/off-hours/);
   });
 
+  it("rejects submit and comboSubmit if net drift flips to break-risk after preview", async () => {
+    let callPerMinute = 300_000;
+    let putPerMinute = 0;
+    const dynamicFlow = {
+      readNetDrift: vi.fn(async () =>
+        Array.from({ length: 17 }, (_, i) => ({
+          filterProfile: FLOW_FILTER_PROFILE,
+          minute: new Date(at.getTime() - (17 - i) * 60_000),
+          netCallPremium: callPerMinute,
+          netCallVolume: 50,
+          netPutPremium: putPerMinute,
+          netPutVolume: 10,
+          part: "total" as const,
+          ticker: "SPY" as const,
+          underlyingPrice: 600.4,
+        }))
+      ),
+      readWindow: vi.fn(async () => ({
+        books: [],
+        events: [],
+        gex: {
+          at: new Date(at.getTime() - 5 * 60_000),
+          basis: null,
+          callWall: 610,
+          flip: 590,
+          ivRegime: "contango" as const,
+          kingNode: 605,
+          maxPain: 605,
+          netDex: 0,
+          putWall: 600,
+          regime: "positive" as const,
+          spot: 600.4,
+          symbol: "SPY" as const,
+          ticker: "SPY" as const,
+          totalGex: 1_000_000,
+          zeroDteShare: 0.4,
+        },
+        minutes: [],
+        prints: [],
+      })),
+    } as unknown as FlowRepository;
+
+    setOrdersDependencies({
+      jevVerdict: neutralJev,
+      mock: createMockOrderGateway(),
+      now: () => at,
+    });
+    const client = clientFor({ flow: dynamicFlow });
+    const singlePreview = await client.vertexOrders.preview(spyCall());
+    const comboPreview = await client.vertexOrders.comboPreview(
+      spyBullVertical()
+    );
+    expect(singlePreview.confirmToken).not.toBeNull();
+    expect(comboPreview.confirmToken).not.toBeNull();
+
+    // Drift flips to bearish break-risk at the put wall before submit.
+    callPerMinute = 0;
+    putPerMinute = 300_000;
+    await expectCode(
+      client.vertexOrders.submit({
+        confirm: true,
+        confirmToken: singlePreview.confirmToken ?? "",
+        order: spyCall(),
+      }),
+      "ORDER_REJECTED",
+      422
+    );
+    await expectCode(
+      client.vertexOrders.comboSubmit({
+        confirm: true,
+        confirmToken: comboPreview.confirmToken ?? "",
+        order: spyBullVertical(),
+      }),
+      "ORDER_REJECTED",
+      422
+    );
+  });
+
   it("allows risk-reducing closes even when flow storage is absent and skips flow DB reads", async () => {
     setOrdersDependencies({
       jevVerdict: neutralJev,

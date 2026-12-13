@@ -820,6 +820,19 @@ describe("goLiveDrafts.queue", () => {
         },
       },
     });
+    await expectCode(
+      clientFor({
+        flow: makeFlow(0, 300_000),
+        repository: openMemory.repository,
+      }).goLiveDrafts.approve({
+        id: "d-spy",
+        order: ORDER,
+        revision: 1,
+      }),
+      "CONFLICT",
+      409,
+      "PRECHECK_DENIED"
+    );
   });
 
   it("attaches market notes only when a reader is wired", async () => {
