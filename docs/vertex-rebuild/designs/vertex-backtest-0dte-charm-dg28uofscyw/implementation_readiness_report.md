@@ -2,7 +2,7 @@
 
 ## Blockers
 
-1. **Missing CI Suite Registration & Undecided Test Runner Wiring (Lines 184, 192):** Remove `services/research/tests/python-chex-0dte.test.ts`; explicitly register `tests/test_chex_0dte_backtest.py` in `services/research/tests/ci-suites.txt` and mandate Python 3.12 stdlib-only (`math.erf`, `urllib.request`, `zoneinfo`/`tzdata`).
+1. **Missing CI Suite Registration & Undecided Test Runner Wiring (Lines 184, 192):** Remove the proposed `.test.ts` Vitest wrapper; explicitly register `services/research/tests/test_chex_0dte_backtest.py` in `services/research/tests/ci-suites.txt` and mandate Python 3.12 stdlib-only (`math.erf`, `urllib.request`, `zoneinfo`/`tzdata`).
 2. **Real Tailnet Hostname Fails `public-names` CI Gate (Lines 169, 195):** Replace real `*.ts.net` hostname in tracked `design.md` with placeholder `https://<host>.example-tailnet.ts.net/reports/vertex-0dte-charm-dg28uofscyw/`, and replace hardcoded sibling `.env` fallback with `--env-file` CLI flag + `QUANTDATA_API_KEY`.
 3. **Underspecified Function Signatures, Data Schemas, and Formula Units (Lines 72–91, 159–166):** Pin exact `@dataclass(frozen=True)` schemas, literal unions (`"wing_opposing" | "vertex_dealer"`, `"oi" | "volume" | "combined"`, `"CALL" | "PUT"`), avoid double `/365` division in charm, define exact `gex`/`net_gex` formula, and define invalid-input handling.
 

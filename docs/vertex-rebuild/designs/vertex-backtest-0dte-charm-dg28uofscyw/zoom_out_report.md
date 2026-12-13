@@ -5,7 +5,7 @@
 ## Blockers
 
 1. **Public-Repo Leak & Hardcoded External `.env` Coupling (`design.md:195, 168`):** Replace real `*.ts.net` hostname with placeholder; read `QUANTDATA_API_KEY` strictly from `os.environ` (or explicit `--env-file`, never hardcoded sibling repo path).
-2. **Broken CI Test Registration & Impure Layer Placement (`design.md:167-175, 182, 192`):** Remove `python-chex-0dte.test.ts`; register `tests/test_chex_0dte_backtest.py` in `services/research/tests/ci-suites.txt`; keep `services/research/strategies/chex_0dte_backtest.py` pure stdlib Python and place the thin CLI fetcher in `research/backtests/chex-0dte/` (matching `flow-control-continuation/fetch_net_drift.py`).
+2. **Broken CI Test Registration & Impure Layer Placement (`design.md:167-175, 182, 192`):** Remove `python-chex-0dte.test.ts`; register `services/research/tests/test_chex_0dte_backtest.py` in `services/research/tests/ci-suites.txt`; keep `services/research/strategies/chex_0dte_backtest.py` pure stdlib Python and place the thin CLI fetcher in `research/backtests/chex-0dte/` (matching `flow-control-continuation/fetch_net_drift.py`).
 
 ## Majors
 
