@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 420" width="1120" height="420" role="img" aria-label="0DTE CHEX Historical Backtest Data and Evaluation Architecture">
+  <defs>
+    <linearGradient id="bg2" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b0f17"/>
+      <stop offset="100%" stop-color="#111827"/>
+    </linearGradient>
+    <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#94a3b8"/>
+    </marker>
+    <marker id="arrY" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#eab308"/>
+    </marker>
+  </defs>
+  <rect width="1120" height="420" fill="url(#bg2)" rx="16"/>
+  <text x="36" y="44" fill="#f8fafc" font-family="Manrope, sans-serif" font-size="20" font-weight="700">Historical Backtest Architecture &amp; Calibration Flow</text>
+  <text x="36" y="66" fill="#94a3b8" font-family="Public Sans, sans-serif" font-size="12">Point-in-time QuantData snapshots + IBKR real-quote spread calibration · Strictly historical · Read-only</text>
+
+  <!-- Stage 1: Embedded Historical Data -->
+  <rect x="36" y="96" width="230" height="284" rx="12" fill="#131c2e" stroke="#38bdf8" stroke-opacity="0.55" stroke-width="1.5"/>
+  <text x="52" y="124" fill="#7dd3fc" font-family="Manrope, sans-serif" font-size="14" font-weight="700">1. Historical Data</text>
+  <rect x="52" y="142" width="198" height="66" rx="8" fill="#0c1322" stroke="#1e293b"/>
+  <text x="64" y="164" fill="#e2e8f0" font-family="Public Sans, sans-serif" font-size="12" font-weight="700">QuantData Snapshots</text>
+  <text x="64" y="182" fill="#94a3b8" font-family="Public Sans, sans-serif" font-size="10">term-structure @ 15:05, 15:45</text>
+  <text x="64" y="196" fill="#94a3b8" font-family="Public Sans, sans-serif" font-size="10">heat-map OI &amp; Vol @ 15:05</text>
+
+  <rect x="52" y="218" width="198" height="62" rx="8" fill="#0c1322" stroke="#1e293b"/>
+  <text x="64" y="240" fill="#e2e8f0" font-family="Public Sans, sans-serif" font-size="12" font-weight="700">1-Min Price Bars</text>
+  <text x="64" y="258" fill="#94a3b8" font-family="Public Sans, sans-serif" font-size="10">15:00–16:00 ET OHLC path</text>
+  <text x="64" y="272" fill="#94a3b8" font-family="Public Sans, sans-serif" font-size="10">SPX · QQQ · XSP</text>
+
+  <rect x="52" y="290" width="198" height="74" rx="8" fill="#0c1322" stroke="#22c55e" stroke-opacity="0.45"/>
+  <text x="64" y="312" fill="#86efac" font-family="Public Sans, sans-serif" font-size="12" font-weight="700">IBKR 0DTE Calibration</text>
+  <text x="64" y="330" fill="#94a3b8" font-family="Public Sans, sans-serif" font-size="10">16 live SPY quote days</text>
+  <text x="64" y="344" fill="#94a3b8" font-family="Public Sans, sans-serif" font-size="10">BS MAE $0.0045 (T→17:00)</text>
+  <text x="64" y="358" fill="#94a3b8" font-family="Public Sans, sans-serif" font-size="10">Empirical half-spread</text>
+
+  <line x1="266" y1="238" x2="300" y2="238" stroke="#94a3b8" stroke-width="2" marker-end="url(#arr)"/>
+
+  <!-- Stage 2: CHEX Signal Engine -->
+  <rect x="304" y="96" width="234" height="284" rx="12" fill="#131c2e" stroke="#eab308" stroke-opacity="0.55" stroke-width="1.5"/>
+  <text x="320" y="124" fill="#fde047" font-family="Manrope, sans-serif" font-size="14" font-weight="700">2. CHEX Signal Engine</text>
+  <rect x="320" y="142" width="202" height="72" rx="8" fill="#0c1322" stroke="#1e293b"/>
+  <text x="332" y="164" fill="#e2e8f0" font-family="Public Sans, sans-serif" font-size="12" font-weight="700">3 Weighting Bases</text>
+  <text x="332" y="182" fill="#94a3b8" font-family="Public Sans, sans-serif" font-size="10">• OI-only (prior-day EOD)</text>
+  <text x="332" y="196" fill="#94a3b8" font-family="Public Sans, sans-serif" font-size="10">• Volume-only (same-day)</text>
+  <text x="332" y="210" fill="#94a3b8" font-family="Public Sans, sans-serif" font-size="10">• Combined (OI + Vol)</text>
+
+  <rect x="320" y="224" width="202" height="66" rx="8" fill="#0c1322" stroke="#1e293b"/>
+  <text x="332" y="246" fill="#e2e8f0" font-family="Public Sans, sans-serif" font-size="12" font-weight="700">Sign Sensitivity</text>
+  <text x="332" y="264" fill="#94a3b8" font-family="Public Sans, sans-serif" font-size="10">• Wing-opposing (DeLorenzo)</text>
+  <text x="332" y="278" fill="#94a3b8" font-family="Public Sans, sans-serif" font-size="10">• Vertex dealer (+C / −P)</text>
+
+  <rect x="320" y="300" width="202" height="64" rx="8" fill="#0c1322" stroke="#1e293b"/>
+  <text x="332" y="322" fill="#e2e8f0" font-family="Public Sans, sans-serif" font-size="12" font-weight="700">Qualifying-Day Filter</text>
+  <text x="332" y="340" fill="#94a3b8" font-family="Public Sans, sans-serif" font-size="10">Opposing walls ≥2 strikes</text>
+  <text x="332" y="354" fill="#94a3b8" font-family="Public Sans, sans-serif" font-size="10">+ Top-quartile CHEX / +GEX</text>
+
+  <line x1="538" y1="238" x2="572" y2="238" stroke="#94a3b8" stroke-width="2" marker-end="url(#arr)"/>
+
+  <!-- Stage 3: Defined-Risk Structures vs Controls -->
+  <rect x="576" y="96" width="246" height="284" rx="12" fill="#131c2e" stroke="#a78bfa" stroke-opacity="0.55" stroke-width="1.5"/>
+  <text x="592" y="124" fill="#c4b5fd" font-family="Manrope, sans-serif" font-size="14" font-weight="700">3. Structures vs Controls</text>
+  <rect x="592" y="142" width="214" height="106" rx="8" fill="#0c1322" stroke="#1e293b"/>
+  <text x="604" y="164" fill="#86efac" font-family="Public Sans, sans-serif" font-size="12" font-weight="700">CHEX Candidates (≤2% NLV)</text>
+  <text x="604" y="184" fill="#e2e8f0" font-family="Public Sans, sans-serif" font-size="10">1. Iron Condor @ CHEX walls</text>
+  <text x="604" y="200" fill="#e2e8f0" font-family="Public Sans, sans-serif" font-size="10">2. Skewed Credit Spread</text>
+  <text x="604" y="214" fill="#94a3b8" font-family="Public Sans, sans-serif" font-size="10">   (defended side &amp; rejection)</text>
+  <text x="604" y="232" fill="#e2e8f0" font-family="Public Sans, sans-serif" font-size="10">3. Iron Fly sensitivity</text>
+
+  <rect x="592" y="258" width="214" height="106" rx="8" fill="#0c1322" stroke="#1e293b"/>
+  <text x="604" y="280" fill="#fbbf24" font-family="Public Sans, sans-serif" font-size="12" font-weight="700">Matched Controls</text>
+  <text x="604" y="300" fill="#e2e8f0" font-family="Public Sans, sans-serif" font-size="10">A. Same-Width Centered IC</text>
+  <text x="604" y="316" fill="#e2e8f0" font-family="Public Sans, sans-serif" font-size="10">B. 0DTE IV Expected-Move IC</text>
+  <text x="604" y="332" fill="#e2e8f0" font-family="Public Sans, sans-serif" font-size="10">C. GEX-Only Wall IC</text>
+  <text x="604" y="350" fill="#94a3b8" font-family="Public Sans, sans-serif" font-size="10">Exit: 15:45 ET (+16:00 SPX)</text>
+
+  <line x1="822" y1="238" x2="856" y2="238" stroke="#eab308" stroke-width="2.2" marker-end="url(#arrY)"/>
+
+  <!-- Stage 4: OOS Verification & Verdict -->
+  <rect x="860" y="96" width="224" height="284" rx="12" fill="#131c2e" stroke="#22c55e" stroke-opacity="0.55" stroke-width="1.5"/>
+  <text x="876" y="124" fill="#86efac" font-family="Manrope, sans-serif" font-size="14" font-weight="700">4. Gates &amp; Verdict</text>
+  <rect x="876" y="142" width="192" height="96" rx="8" fill="#0c1322" stroke="#1e293b"/>
+  <text x="888" y="164" fill="#e2e8f0" font-family="Public Sans, sans-serif" font-size="12" font-weight="700">Cost Stress Grid</text>
+  <text x="888" y="182" fill="#94a3b8" font-family="Public Sans, sans-serif" font-size="10">• 0× (mid diagnostic)</text>
+  <text x="888" y="198" fill="#94a3b8" font-family="Public Sans, sans-serif" font-size="10">• 1× empirical half-spread</text>
+  <text x="888" y="214" fill="#94a3b8" font-family="Public Sans, sans-serif" font-size="10">• 2× stress + commissions</text>
+  <text x="888" y="228" fill="#94a3b8" font-family="Public Sans, sans-serif" font-size="10">• 4-leg IC vs 2-leg vertical</text>
+
+  <rect x="876" y="248" width="192" height="116" rx="8" fill="#0f1f19" stroke="#22c55e" stroke-opacity="0.45"/>
+  <text x="888" y="270" fill="#86efac" font-family="Public Sans, sans-serif" font-size="12" font-weight="700">GO / NO-GO Decision</text>
+  <text x="888" y="290" fill="#e2e8f0" font-family="Public Sans, sans-serif" font-size="10">✓ Chronological IS → OOS</text>
+  <text x="888" y="306" fill="#e2e8f0" font-family="Public Sans, sans-serif" font-size="10">✓ Net +EV &gt; 0 at 1× cost</text>
+  <text x="888" y="322" fill="#e2e8f0" font-family="Public Sans, sans-serif" font-size="10">✓ Beats Ctrl A, B &amp; C</text>
+  <text x="888" y="338" fill="#e2e8f0" font-family="Public Sans, sans-serif" font-size="10">✓ Live telemetry audit</text>
+  <text x="888" y="354" fill="#fde047" font-family="Public Sans, sans-serif" font-size="10">→ Dark HTML Report</text>
+</svg>
