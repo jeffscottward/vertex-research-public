@@ -1932,7 +1932,12 @@ describe("ChartsWorkspace loads that settle after the page is gone", () => {
       expect(
         container.querySelector('select[aria-label="Backtest trades"]')
       ).toBeNull();
-      expect(container.textContent).toContain(text);
+      // Exact text: the error branch would print "Operator access required."
+      expect(
+        [...container.querySelectorAll('[role="status"]')].map(
+          (node) => node.textContent
+        )
+      ).toContain(text);
     }
   );
 
