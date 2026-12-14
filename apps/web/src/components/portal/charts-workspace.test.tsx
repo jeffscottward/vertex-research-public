@@ -1,13 +1,14 @@
 // @vitest-environment jsdom
 import type {
   BacktestGetOutput,
+  BacktestResultSummaryOutput,
   FlowEventsOutput,
   MarketBarSize,
   MarketBarsInput,
   MarketBarsOutput,
   OpenbbMacroOutput,
 } from "@darkfactory/api";
-import { act, type ReactElement } from "react";
+import { act, type ReactElement, StrictMode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import {
   afterAll,
@@ -1816,5 +1817,116 @@ describe("ChartsWorkspace order-flow marks", () => {
         symbol: "ES",
       })
     );
+  });
+});
+
+describe("ChartsWorkspace loads that settle after the page is gone", () => {
+  // Unmounts every mounted page, then settles the loads as after the jsdom
+  // teardown: there is no usable `window`. React reads it in every state
+  // update, so a late update rejects its load with nobody to catch it.
+  // Returns the unhandled rejections.
+  const settleAfterTeardown = async (
+    settlers: readonly (() => void)[]
+  ): Promise<unknown[]> => {
+    for (const root of roots.splice(0)) await act(async () => root.unmount());
+    const unhandled: unknown[] = [];
+    const record = (reason: unknown) => {
+      unhandled.push(reason);
+    };
+    process.on("unhandledRejection", record);
+    vi.stubGlobal("window", undefined);
+    try {
+      for (const settle of settlers) settle();
+      // Node reports an unhandled rejection after the microtask queue drains.
+      await new Promise((resolve) => {
+        setTimeout(resolve, 0);
+      });
+    } finally {
+      vi.unstubAllGlobals();
+      process.off("unhandledRejection", record);
+    }
+    return unhandled;
+  };
+  // One load that succeeds late and one that fails late.
+  const lateLoads = <T,>(value: T) => {
+    // Executor form: the web TypeScript lib has no Promise.withResolvers.
+    const settlers: (() => void)[] = [];
+    const loads = [
+      new Promise<T>((resolve) => {
+        settlers.push(() => resolve(value));
+      }),
+      new Promise<T>((_resolve, reject) => {
+        settlers.push(() => reject({ code: "STORAGE_ERROR" }));
+      }),
+    ];
+    return { loads, settlers };
+  };
+  const workspace = (
+    overrides: Partial<{
+      backtests: BacktestsGateway;
+      marketData: MarketDataGateway;
+    }>
+  ) => (
+    <ChartsWorkspace
+      backtests={overrides.backtests ?? backtestsGateway()}
+      flowEvents={pendingFlowEventsGateway()}
+      jevVerdict={jevGateway()}
+      marketData={overrides.marketData ?? marketGateway(async () => output())}
+      optionsAnalytics={optionsGateway()}
+    />
+  );
+
+  it("shows the bars and backtest list it loads once under StrictMode", async () => {
+    // StrictMode unmounts and mounts again: the loads still run once, and their
+    // results still show after the second mount.
+    const market = marketGateway(async () => output());
+    const backtests = backtestsGateway();
+    const container = await mount(
+      <StrictMode>{workspace({ backtests, marketData: market })}</StrictMode>
+    );
+    expect(market.bars).toHaveBeenCalledOnce();
+    expect(backtests.list).toHaveBeenCalledOnce();
+    expect(container.querySelector("[data-bar-count]")?.textContent).toContain(
+      "5"
+    );
+    expect(
+      [...select("Backtest trades").options].map((option) => option.value)
+    ).toEqual(["", "bt-1"]);
+  });
+
+  it("ignores a backtest list load that settles after unmount", async () => {
+    const { loads, settlers } = lateLoads<BacktestResultSummaryOutput[]>([]);
+    for (const list of loads)
+      await mount(
+        workspace({
+          backtests: { ...backtestsGateway(), list: vi.fn(() => list) },
+        })
+      );
+    expect(await settleAfterTeardown(settlers)).toEqual([]);
+  });
+
+  it("ignores a bars load that settles after unmount", async () => {
+    const { loads, settlers } = lateLoads(output());
+    for (const bars of loads)
+      await mount(workspace({ marketData: { bars: vi.fn(() => bars) } }));
+    expect(await settleAfterTeardown(settlers)).toEqual([]);
+  });
+
+  it("ignores a backtest trades load that settles after unmount", async () => {
+    const { loads, settlers } = lateLoads(await backtestsGateway().get("bt-1"));
+    for (const detail of loads) {
+      const container = await mount(
+        workspace({
+          backtests: { ...backtestsGateway(), get: vi.fn(() => detail) },
+        })
+      );
+      const picker = container.querySelector<HTMLSelectElement>(
+        'select[aria-label="Backtest trades"]'
+      );
+      if (picker === null) throw new Error("Missing Backtest trades");
+      await change(picker, "bt-1");
+      expect(picker.value).toBe("bt-1");
+    }
+    expect(await settleAfterTeardown(settlers)).toEqual([]);
   });
 });
