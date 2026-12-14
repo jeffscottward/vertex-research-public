@@ -70,10 +70,10 @@ All 16 SPY cells (vetoed/other count, means and lift on the full sample; lift pe
 | 0.50% strict to_close | 45/104 | 0.045% | -0.075% | -0.121% (-0.393% to 0.151%) | -0.124% | -0.116% | 0.786 | 1.000 |
 | 0.50% strict next_close | 45/102 | -0.016% | 0.221% | 0.238% (-0.182% to 0.657%) | 0.376% | 0.103% | 0.181 | 1.000 |
 | 0.75% simple to_close | 42/52 | 0.048% | -0.185% | -0.232% (-0.565% to 0.101%) | -0.330% | -0.137% | 0.904 | 1.000 |
-| 0.75% simple next_close | 41/52 | -0.054% | 0.548% | 0.602% (-0.013% to 1.217%) | 0.766% | 0.422% | 0.032 | 0.485 |
+| 0.75% simple next_close | 41/52 | -0.054% | 0.548% | 0.602% (-0.013% to 1.217%) | 0.766% | 0.422% | 0.032 | 0.484 |
 | 0.75% strict to_close | 30/59 | 0.087% | -0.169% | -0.255% (-0.612% to 0.101%) | -0.379% | -0.217% | 0.905 | 1.000 |
 | 0.75% strict next_close | 30/58 | -0.148% | 0.480% | 0.628% (-0.038% to 1.294%) | 0.701% | 0.712% | 0.036 | 0.506 |
-| 1.00% simple to_close | 17/41 | 0.025% | -0.228% | -0.253% (-0.690% to 0.185%) | -0.359% | -0.130% | 0.829 | 1.000 |
+| 1.00% simple to_close | 17/41 | 0.025% | -0.228% | -0.253% (-0.690% to 0.185%) | -0.359% | -0.130% | 0.828 | 1.000 |
 | 1.00% simple next_close | 17/40 | 0.107% | 0.413% | 0.306% (-0.504% to 1.117%) | 0.499% | 0.034% | 0.296 | 1.000 |
 | 1.00% strict to_close | 14/41 | -0.009% | -0.221% | -0.213% (-0.695% to 0.269%) | -0.427% | 0.018% | 0.758 | 1.000 |
 | 1.00% strict next_close | 14/40 | -0.030% | 0.430% | 0.460% (-0.393% to 1.313%) | 0.509% | 0.712% | 0.222 | 1.000 |
@@ -86,7 +86,7 @@ lift -0.050% (p 0.645).
 - Same day (the claim's horizon): every to-close cell has a negative lift. After an intraday dip in the veto state,
   SPY did not fall further to 15:55 more than after other dips; in this sample it recovered slightly more.
 - Next day (reported, no gate): the vetoed dips had lower close-to-next-close returns in all 8 cells. The two
-  strongest (0.75% dips, raw p 0.032 and 0.036) are not significant after Holm (0.485 and 0.506). This is a lead for a
+  strongest (0.75% dips, raw p 0.032 and 0.036) are not significant after Holm (0.484 and 0.506). This is a lead for a
   separate pre-registered study, not a finding.
 - No change follows for Vertex: the study gives no trading authority, and nothing in `/flow` or the order gates
   changes.
@@ -96,4 +96,6 @@ lift -0.050% (p 0.645).
 - 463 sessions (2025-01-02 to 2026-11-13); only large lifts reach significance.
 - SPY and SPX options flow stand in for Silva's market-wide flow; QuantData classifies buys and sells.
 - 15:55 stands in for the close; SPY price only, no option payoffs or costs.
+- Missing-minute counts of the SPX rows count SPX flow minutes; the gated G5 row uses SPY flow.
+- `--permutations` changes only a dry run; the real run refuses any value other than 20,000.
 - The expected-move target of the claim is not tested.

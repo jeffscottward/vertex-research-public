@@ -138,6 +138,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0 if len(sessions) == EXPECTED_SESSIONS else 1
     if len(sessions) != EXPECTED_SESSIONS:
         raise SystemExit(f"expected {EXPECTED_SESSIONS} sessions, found {len(sessions)}")
+    if args.permutations != study.PERMUTATIONS:
+        raise SystemExit(f"the pre-registered run uses {study.PERMUTATIONS} permutations")
     if dirty := dirty_paths():
         raise SystemExit(f"commit the study first; uncommitted: {dirty}")
     out = outside_repository(args.out, ROOT)

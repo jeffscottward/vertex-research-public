@@ -176,8 +176,8 @@ def permutation(other: Sequence[float], vetoed: Sequence[float], n: int = PERMUT
                 seed: int = SEED) -> float | None:
     """One-sided permutation p-value for mean(other) > mean(vetoed); None when a group is empty.
 
-    The algorithm of order_flow_amt.delta_filter.permutation_test, copied so this frozen study does not change when
-    that module does: each draw takes rng.sample(pool, len(vetoed)) as the vetoed group.
+    Adapted from order_flow_amt.delta_filter.permutation_test (design section 6): each draw takes
+    rng.sample(pool, len(vetoed)) as the vetoed group, with a tie tolerance of 1e-15.
     """
     if not other or not vetoed:
         return None

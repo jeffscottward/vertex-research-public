@@ -150,8 +150,7 @@ def test_events_halves_entry_next_close_and_rules():
 def test_strict_threshold_uses_earlier_sessions_only():
     days = _days(21)
     calm = [_session(d, _price(60, depth=0.006), spy=_bearish(rise=1.0), spx=_bullish()) for d in days[:20]]
-    # Today's rise (2.0 per minute) is above every earlier rise: strict veto. A threshold that read today's own rises
-    # would still pass here, so the next session checks the other direction.
+    # Today's rise (2.0 per minute) is above every earlier rise: strict veto; busier earlier sessions block it.
     hot = _session(days[20], _price(60, depth=0.006), spy=_bearish(rise=2.0), spx=_bullish())
     found = study.events([*calm, hot], {})
     assert [e.vetoed for e in found if e.rule == "strict" and e.flow == "SPY" and e.size == 0.005] == [True]
@@ -159,6 +158,18 @@ def test_strict_threshold_uses_earlier_sessions_only():
     found = study.events([*busy, hot], {})
     assert [e.vetoed for e in found if e.rule == "strict" and e.flow == "SPY" and e.size == 0.005] == [False]
     assert [e.vetoed for e in found if e.rule == "simple" and e.flow == "SPY" and e.size == 0.005][-1] is True
+
+
+def test_strict_threshold_ignores_today_and_later_sessions():
+    days = _days(22)
+    calm = [_session(d, _price(60, depth=0.006), spy=_bearish(rise=1.0), spx=_bullish()) for d in days[:16]]
+    busy = [_session(d, _price(60, depth=0.006), spy=_bearish(rise=3.0), spx=_bullish()) for d in days[16:20]]
+    today = tuple(DriftMinute(m, -5.0, 2.0 if m <= 100 else 100.0) for m in range(390))
+    hot = _session(days[20], _price(60, depth=0.006), spy=today, spx=_bullish())
+    later = _session(days[21], _price(60, depth=0.006), spy=_bearish(rise=100.0), spx=_bullish())
+    found = study.events([*calm, *busy, hot, later], {})
+    assert [e.vetoed for e in found if e.rule == "strict" and e.flow == "SPY" and e.size == 0.005
+            and e.day == days[20]] == [True]
 
 
 def test_events_skip_days_without_dip():
@@ -232,7 +243,7 @@ DOWN = {"full": {"lift": -0.01}}
 
 def test_verdict_words():
     assert study.verdict(_primary(), SPX_UP, UP, UP) == {"G1": True, "G2": True, "G3": True, "G4": True,
-                                                  "G5": True, "verdict": "supported"}
+                                                        "G5": True, "verdict": "supported"}
     assert study.verdict(_primary(n=29), SPX_UP, UP, UP)["verdict"] == "inconclusive"
     assert study.verdict(_primary(n=29, lift=-0.01), SPX_UP, UP, UP)["verdict"] == "inconclusive"
     assert study.verdict(_primary(lift=-0.01, half1=-0.01, p=0.9), SPX_UP, UP, UP)["verdict"] == "not supported"
@@ -243,8 +254,6 @@ def test_verdict_words():
     assert study.verdict(_primary(p=None), SPX_UP, UP, UP)["G3"] is False
     assert study.verdict(_primary(), {"full": {"lift": None}}, UP, UP)["G4"] is False
     assert study.verdict(_primary(lift=None), {"full": {"lift": -0.01}}, UP, UP)["verdict"] == "inconclusive"
-
-
     assert study.verdict(_primary(), SPX_UP, DOWN, UP)["verdict"] == "inconclusive"  # G5: sensitivity row
     assert study.verdict(_primary(), SPX_UP, UP, DOWN)["G5"] is False  # G5: time-scaled returns
 
