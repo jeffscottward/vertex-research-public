@@ -597,6 +597,29 @@ describe("SectorRotationWorkspace", () => {
     return expect(row(container, "XLK")[5]).toBe("2 days");
   });
 
+  it("shows Staples vs S&P 500 on the daily sector map only", async () => {
+    const gateway = gatewayWith(async (input) =>
+      mapFixture({
+        staplesVsSp500: {
+          asOf: "2026-10-30",
+          changePct: 1.5,
+          fromDate: "2025-10-29",
+          reason: "XLP/SPY changed +1.50% over 252 sessions.",
+          sessions: 300,
+          state: "staples_ahead",
+        },
+        timeframe: input.timeframe ?? "weekly",
+      })
+    );
+    const container = await render(gateway);
+    expect(container.querySelector("#sector-rotation-staples")).toBeNull();
+    await click(button(container, "Daily"));
+    expect(
+      container.querySelector('[data-staples-state="staples_ahead"]')
+        ?.textContent
+    ).toBe("+1.50%");
+  });
+
   it("switches to a preset list and to a typed custom list", async () => {
     const gateway = gatewayWith(async () =>
       mapFixture({

@@ -234326,8 +234326,8 @@
                   }
                 },
                 "required": [
-                  "enteredOn",
                   "delivery",
+                  "enteredOn",
                   "quadrant",
                   "symbol"
                 ],
@@ -235360,10 +235360,10 @@
                         }
                       },
                       "required": [
-                        "rsSmoothing",
-                        "trendWindow",
                         "momentumLag",
-                        "momentumSmoothing"
+                        "momentumSmoothing",
+                        "rsSmoothing",
+                        "trendWindow"
                       ],
                       "type": "object"
                     },
@@ -235484,6 +235484,128 @@
                         "computed"
                       ],
                       "type": "string"
+                    },
+                    "staplesVsSp500": {
+                      "anyOf": [
+                        {
+                          "properties": {
+                            "asOf": {
+                              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                              "type": "string"
+                            },
+                            "changePct": {
+                              "type": "number"
+                            },
+                            "fromDate": {
+                              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                              "type": "string"
+                            },
+                            "reason": {
+                              "maxLength": 300,
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "sessions": {
+                              "maximum": 9007199254740991,
+                              "minimum": 253,
+                              "type": "integer"
+                            },
+                            "state": {
+                              "enum": [
+                                "staples_warning",
+                                "staples_ahead",
+                                "sp500_ahead"
+                              ],
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "asOf",
+                            "changePct",
+                            "fromDate",
+                            "reason",
+                            "sessions",
+                            "state"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "properties": {
+                            "asOf": {
+                              "anyOf": [
+                                {
+                                  "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "changePct": {
+                              "type": "null"
+                            },
+                            "fromDate": {
+                              "type": "null"
+                            },
+                            "reason": {
+                              "maxLength": 300,
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "sessions": {
+                              "maximum": 252,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            "state": {
+                              "const": "insufficient_history"
+                            }
+                          },
+                          "required": [
+                            "asOf",
+                            "changePct",
+                            "fromDate",
+                            "reason",
+                            "sessions",
+                            "state"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "properties": {
+                            "asOf": {
+                              "type": "null"
+                            },
+                            "changePct": {
+                              "type": "null"
+                            },
+                            "fromDate": {
+                              "type": "null"
+                            },
+                            "reason": {
+                              "maxLength": 300,
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "sessions": {
+                              "const": 0
+                            },
+                            "state": {
+                              "const": "read_failed"
+                            }
+                          },
+                          "required": [
+                            "asOf",
+                            "changePct",
+                            "fromDate",
+                            "reason",
+                            "sessions",
+                            "state"
+                          ],
+                          "type": "object"
+                        }
+                      ]
                     },
                     "timeframe": {
                       "enum": [
