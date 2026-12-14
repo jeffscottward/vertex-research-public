@@ -189,13 +189,13 @@ Every readout has these common fields:
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `status` | `"ok"` or `"unavailable"` | |
+| `status` | `"ok"` or `"insufficient_data"` | |
 | `reason` | string or null | null when `ok`; a fixed text when `unavailable` (for example "HGX is not stored", "fewer than 11 paired weeks") |
 | `grade` | `"not supported"`, `"weak"` or `"not graded"` | the research grade (constant `CROSS_ASSET_GRADES`) |
 | `inputs` | `{id, lastDate or null}[]` | the newest stored date of each input |
 | `stale` | boolean | true when an input's newest date is more than 5 calendar days before `asOf` |
 
-The `ok` fields of each readout are in "Readout definitions". When `status` is `unavailable` these
+The `ok` fields of each readout are in "Readout definitions". When `status` is `insufficient_data` these
 fields are null.
 
 ### Readout definitions

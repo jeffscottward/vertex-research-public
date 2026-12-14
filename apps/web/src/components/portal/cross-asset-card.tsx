@@ -72,7 +72,7 @@ type Readout = Readonly<{
   inputs: CrossAssetInput[];
   reason: string | null;
   stale: boolean;
-  status: "ok" | "unavailable";
+  status: "ok" | "insufficient_data";
 }>;
 
 const Row = ({

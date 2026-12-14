@@ -151,7 +151,10 @@ const variant = (): CrossAssetOutput => {
 
 const unavailable = (): CrossAssetOutput => {
   const base = ready();
-  const off = { reason: "HGX not stored", status: "unavailable" as const };
+  const off = {
+    reason: "HGX not stored",
+    status: "insufficient_data" as const,
+  };
   return {
     ...base,
     btcGold: {
@@ -223,7 +226,7 @@ describe("CrossAssetCard", () => {
     expect(row(other, "spx-dbc")).toContain("· stale");
     const off = await mount(async () => unavailable());
     expect(
-      off.querySelectorAll('[data-cross-asset-status="unavailable"]')
+      off.querySelectorAll('[data-cross-asset-status="insufficient_data"]')
     ).toHaveLength(6);
     expect(row(off, "hgx-peak")).toContain("not computedHGX not stored");
   });

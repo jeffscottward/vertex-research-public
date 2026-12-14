@@ -195,7 +195,7 @@ describe("btcGoldReadout (#7)", () => {
       reason: "BTC-USD, GC=F not stored",
       roc4: null,
       stale: false,
-      status: "unavailable",
+      status: "insufficient_data",
     });
     const current = columns(daily("2026-12-14", "2026-12-14", () => 1, true));
     expect(
@@ -567,7 +567,7 @@ describe("computeCrossAssetReadouts", () => {
     const out = computeCrossAssetReadouts(new Map([["USO", old]]), AS_OF);
     expect(CrossAssetOutputSchema.parse(out)).toEqual(out);
     expect(out.usoScan.stale).toBe(true);
-    expect(out.btcGold.status).toBe("unavailable");
+    expect(out.btcGold.status).toBe("insufficient_data");
     expect(CROSS_ASSET_INPUT_IDS).toHaveLength(21);
   });
 
@@ -587,7 +587,7 @@ describe("computeCrossAssetReadouts", () => {
     ] as const) {
       expect(out[key]).toMatchObject({
         reason: "Missing: daily price series read failed.",
-        status: "unavailable",
+        status: "insufficient_data",
       });
     }
   });

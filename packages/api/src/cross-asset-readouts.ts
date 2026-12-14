@@ -219,7 +219,7 @@ export const btcGoldReadout = (
     ...base,
     ...BTC_GOLD_EMPTY,
     reason,
-    status: "unavailable",
+    status: "insufficient_data",
   });
   const missing = missingReason(series, ids);
   if (missing !== null) return unavailable(missing);
@@ -284,7 +284,7 @@ export const spxHgxReadout = (
     correlation: null,
     previousCorrelation: null,
     reason,
-    status: "unavailable",
+    status: "insufficient_data",
     week: null,
     weeksBelowZero: null,
   });
@@ -347,7 +347,7 @@ export const hgxPeakReadout = (
     peakDate: null,
     reason,
     spxChangePct: null,
-    status: "unavailable",
+    status: "insufficient_data",
     tradingDaysSincePeak: null,
   });
   const missing = missingReason(series, ids);
@@ -402,7 +402,7 @@ export const usoScanReadout = (
     flaggedCount: null,
     reason,
     rows: [],
-    status: "unavailable",
+    status: "insufficient_data",
   });
   const uso = series.get("USO");
   if (uso === undefined || uso.dates.length < USO_CORRELATION_DAYS)
@@ -475,7 +475,7 @@ export const kwebDxyReadout = (
     kwebNewLow: null,
     reason,
     setup: null,
-    status: "unavailable",
+    status: "insufficient_data",
   });
   const missing = missingReason(series, ids);
   if (missing !== null) return unavailable(missing);
@@ -556,7 +556,7 @@ export const spxDbcReadout = (
     ratio: null,
     reason,
     side: null,
-    status: "unavailable",
+    status: "insufficient_data",
     trend: null,
     week: null,
   });

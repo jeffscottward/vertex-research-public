@@ -116,7 +116,7 @@ describe("crossAsset.get", () => {
     expect(out.usoScan).toMatchObject({ date: "2026-11-30", status: "ok" });
     expect(out.btcGold).toMatchObject({
       reason: "BTC-USD, GC=F not stored",
-      status: "unavailable",
+      status: "insufficient_data",
     });
     expect(out.researchOnlyNote).toBe(
       "Research context only. Not a trade signal."

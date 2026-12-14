@@ -103169,7 +103169,7 @@
                         "status": {
                           "enum": [
                             "ok",
-                            "unavailable"
+                            "insufficient_data"
                           ],
                           "type": "string"
                         },
@@ -103302,7 +103302,7 @@
                         "status": {
                           "enum": [
                             "ok",
-                            "unavailable"
+                            "insufficient_data"
                           ],
                           "type": "string"
                         },
@@ -103484,7 +103484,7 @@
                         "status": {
                           "enum": [
                             "ok",
-                            "unavailable"
+                            "insufficient_data"
                           ],
                           "type": "string"
                         }
@@ -103614,7 +103614,7 @@
                         "status": {
                           "enum": [
                             "ok",
-                            "unavailable"
+                            "insufficient_data"
                           ],
                           "type": "string"
                         },
@@ -103735,7 +103735,7 @@
                         "status": {
                           "enum": [
                             "ok",
-                            "unavailable"
+                            "insufficient_data"
                           ],
                           "type": "string"
                         },
@@ -103892,7 +103892,7 @@
                         "status": {
                           "enum": [
                             "ok",
-                            "unavailable"
+                            "insufficient_data"
                           ],
                           "type": "string"
                         }

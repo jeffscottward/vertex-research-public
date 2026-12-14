@@ -31,7 +31,7 @@ const common = {
   inputs: z.array(CrossAssetInputSchema).min(1).max(21),
   reason: reason.nullable(),
   stale: z.boolean(),
-  status: z.enum(["ok", "unavailable"]),
+  status: z.enum(["ok", "insufficient_data"]),
 };
 
 export const CrossAssetBtcGoldSchema = z
