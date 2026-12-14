@@ -64,11 +64,14 @@ export const STAPLES_RELATIVE_LOOKBACK_SESSIONS = 252;
 export const STAPLES_RELATIVE_AHEAD_PCT = 0;
 /** A change above this percent is the warning zone. */
 export const STAPLES_RELATIVE_WARNING_PCT = 5;
+/** Characters a readout reason may hold. */
+export const STAPLES_RELATIVE_REASON_MAX = 300;
 export const STAPLES_RELATIVE_STATES = [
   "staples_warning",
   "staples_ahead",
   "sp500_ahead",
   "insufficient_history",
+  "read_failed",
 ] as const;
 
 export type SectorRotationQuadrant = (typeof SECTOR_ROTATION_QUADRANTS)[number];
@@ -127,7 +130,7 @@ export const SectorRotationTransitionSchema = z.object({
   to: quadrant,
 });
 
-const staplesReason = z.string().min(1).max(300);
+const staplesReason = z.string().min(1).max(STAPLES_RELATIVE_REASON_MAX);
 
 /**
  * The Staples vs S&P 500 readout: a definite state with its value, dates and reason. `sessions`
@@ -154,6 +157,15 @@ export const StaplesRelativeSchema = z.discriminatedUnion("state", [
     reason: staplesReason,
     sessions: z.number().int().min(0).max(STAPLES_RELATIVE_LOOKBACK_SESSIONS),
     state: z.literal("insufficient_history"),
+  }),
+  z.object({
+    /** XLP or SPY closes could not be read; the reason names the symbol and the failure. */
+    asOf: z.null(),
+    changePct: z.null(),
+    fromDate: z.null(),
+    reason: staplesReason,
+    sessions: z.literal(0),
+    state: z.literal("read_failed"),
   }),
 ]);
 

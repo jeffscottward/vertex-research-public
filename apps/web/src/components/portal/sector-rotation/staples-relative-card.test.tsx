@@ -97,6 +97,26 @@ describe("staplesRelativeView", () => {
       "No date with both XLP and SPY closes yet."
     );
   });
+
+  it("says the closes could not be read and shows the server's reason", () => {
+    expect(
+      staplesRelativeView({
+        asOf: null,
+        changePct: null,
+        fromDate: null,
+        reason: "XLP closes could not be read: Yahoo chart returned HTTP 503.",
+        sessions: 0,
+        state: "read_failed",
+      })
+    ).toEqual({
+      label: "XLP or SPY closes could not be read",
+      period:
+        "The server reads the closes again on a page load after 60 seconds.",
+      reason: "XLP closes could not be read: Yahoo chart returned HTTP 503.",
+      tone: "text-muted-foreground",
+      value: "No change computed",
+    });
+  });
 });
 
 describe("StaplesRelativeCard", () => {

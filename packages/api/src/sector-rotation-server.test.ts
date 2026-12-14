@@ -16,6 +16,7 @@ import { createApiClient } from "./client.ts";
 import {
   SECTOR_ROTATION_API_ERRORS,
   SECTOR_ROTATION_SECTORS,
+  STAPLES_RELATIVE_REASON_MAX,
 } from "./contracts/sector-rotation.ts";
 import {
   computeTimeframePoints,
@@ -809,8 +810,12 @@ describe("sectorRotation.map (stored)", () => {
     expect(custom).not.toHaveProperty("staplesVsSp500");
   });
 
-  it("names an unreadable symbol as insufficient history and reads again next time", async () => {
-    const fetch = useYahoo({ ...DEFAULT_SPECS, XLP: { status: 503 } });
+  it("is read_failed when a symbol cannot be read, kept 60 seconds and then read again", async () => {
+    let now = NOW;
+    const fetch = useYahoo(
+      { ...DEFAULT_SPECS, XLP: { status: 503 } },
+      () => now
+    );
     const { repository } = memoryRepository([
       stored("XLK", LAST_DATE, "leading"),
     ]);
@@ -820,14 +825,48 @@ describe("sectorRotation.map (stored)", () => {
       asOf: null,
       changePct: null,
       fromDate: null,
-      reason:
-        "XLP closes could not be read: Yahoo chart returned HTTP 503. 0 common XLP and SPY sessions; 253 needed for a 252-session change.",
+      reason: "XLP closes could not be read: Yahoo chart returned HTTP 503.",
       sessions: 0,
-      state: "insufficient_history",
+      state: "read_failed",
     });
     const calls = fetch.mock.calls.length;
+    // Within 60 seconds the failed readout answers from memory: no new request.
+    now = new Date(NOW.getTime() + 59_999);
+    await client.sectorRotation.map({ timeframe: "daily" });
+    expect(fetch).toHaveBeenCalledTimes(calls);
+    // After 60 seconds the closes are read again.
+    now = new Date(NOW.getTime() + 60_000);
     await client.sectorRotation.map({ timeframe: "daily" });
     expect(fetch.mock.calls.length).toBeGreaterThan(calls);
+  });
+
+  it("keeps a read_failed reason within 300 characters when both symbols fail with long messages", async () => {
+    const fetch = vi.fn(async (url: string, _init?: RequestInit) => {
+      const symbol = /chart\/([^?]+)\?/u.exec(url)?.[1] ?? "";
+      // A response whose headers throw: the thrown message becomes the symbol's failure reason.
+      return {
+        headers: {
+          get: () => {
+            throw new Error(`${symbol} failure `.padEnd(150, "x"));
+          },
+        },
+        status: 200,
+      } as unknown as Response;
+    });
+    setSectorRotationOptionsForTesting({ fetch, now: () => NOW });
+    const { repository } = memoryRepository([
+      stored("XLK", LAST_DATE, "leading"),
+    ]);
+    const result = await clientFor({ repository }).sectorRotation.map({
+      timeframe: "daily",
+    });
+    const readout = result.staplesVsSp500;
+    expect(readout).toMatchObject({ sessions: 0, state: "read_failed" });
+    const reason = String(readout?.reason);
+    expect(reason.length).toBeLessThanOrEqual(STAPLES_RELATIVE_REASON_MAX);
+    expect(reason).toBe(
+      `XLP closes could not be read: ${"XLP failure ".padEnd(100, "x")}; SPY closes could not be read: ${"SPY failure ".padEnd(100, "x")}.`
+    );
   });
 });
 

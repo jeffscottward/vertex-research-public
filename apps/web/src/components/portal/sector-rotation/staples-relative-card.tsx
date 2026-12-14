@@ -18,6 +18,7 @@ export const STAPLES_RELATIVE_SOURCE_LINE =
 
 const STATE_LABELS: Readonly<Record<StaplesRelativeState, string>> = {
   insufficient_history: "Too little shared price history for a 12-month change",
+  read_failed: `${STAPLES_RELATIVE_SYMBOL} or ${SECTOR_ROTATION_BENCHMARK} closes could not be read`,
   sp500_ahead: `S&P 500 ahead or level: staples at or below ${STAPLES_RELATIVE_AHEAD_PCT}% against it`,
   staples_ahead: `Staples ahead by ${STAPLES_RELATIVE_WARNING_PCT}% or less: defensive rotation`,
   staples_warning: `Staples ahead by more than ${STAPLES_RELATIVE_WARNING_PCT}%: defensive warning zone`,
@@ -26,6 +27,7 @@ const STATE_LABELS: Readonly<Record<StaplesRelativeState, string>> = {
 // The label is always shown; the color only adds a hint (theme tokens, light and dark).
 const STATE_TONES: Readonly<Record<StaplesRelativeState, string>> = {
   insufficient_history: "text-muted-foreground",
+  read_failed: "text-muted-foreground",
   sp500_ahead: "text-foreground",
   staples_ahead: "text-foreground",
   staples_warning: "text-destructive",
@@ -49,6 +51,15 @@ export const staplesRelativeView = (
 ): StaplesRelativeView => {
   const label = STATE_LABELS[readout.state];
   const tone = STATE_TONES[readout.state];
+  if (readout.state === "read_failed")
+    return {
+      label,
+      period:
+        "The server reads the closes again on a page load after 60 seconds.",
+      reason: readout.reason,
+      tone,
+      value: "No change computed",
+    };
   if (readout.state === "insufficient_history")
     return {
       label,

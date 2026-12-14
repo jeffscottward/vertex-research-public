@@ -235571,6 +235571,39 @@
                             "state"
                           ],
                           "type": "object"
+                        },
+                        {
+                          "properties": {
+                            "asOf": {
+                              "type": "null"
+                            },
+                            "changePct": {
+                              "type": "null"
+                            },
+                            "fromDate": {
+                              "type": "null"
+                            },
+                            "reason": {
+                              "maxLength": 300,
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "sessions": {
+                              "const": 0
+                            },
+                            "state": {
+                              "const": "read_failed"
+                            }
+                          },
+                          "required": [
+                            "asOf",
+                            "changePct",
+                            "fromDate",
+                            "reason",
+                            "sessions",
+                            "state"
+                          ],
+                          "type": "object"
                         }
                       ]
                     },

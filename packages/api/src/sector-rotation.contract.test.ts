@@ -12,6 +12,7 @@ import {
   SectorRotationSnapshotInputSchema,
   STAPLES_RELATIVE_AHEAD_PCT,
   STAPLES_RELATIVE_LOOKBACK_SESSIONS,
+  STAPLES_RELATIVE_REASON_MAX,
   STAPLES_RELATIVE_SYMBOL,
   STAPLES_RELATIVE_WARNING_PCT,
   StaplesRelativeSchema,
@@ -166,6 +167,7 @@ describe("sectorRotation contract", () => {
     expect(STAPLES_RELATIVE_LOOKBACK_SESSIONS).toBe(252);
     expect(STAPLES_RELATIVE_AHEAD_PCT).toBe(0);
     expect(STAPLES_RELATIVE_WARNING_PCT).toBe(5);
+    expect(STAPLES_RELATIVE_REASON_MAX).toBe(300);
   });
 
   it("accepts a map output with a definite Staples vs S&P 500 readout", () => {
@@ -185,7 +187,15 @@ describe("sectorRotation contract", () => {
       sessions: 0,
       state: "insufficient_history",
     };
-    for (const staplesVsSp500 of [readout, insufficient]) {
+    const readFailed = {
+      asOf: null,
+      changePct: null,
+      fromDate: null,
+      reason: "XLP closes could not be read: Yahoo chart returned HTTP 503.",
+      sessions: 0,
+      state: "read_failed",
+    };
+    for (const staplesVsSp500 of [readout, insufficient, readFailed]) {
       const output = {
         asOf: "2026-10-30",
         benchmark: "SPY",
@@ -213,6 +223,10 @@ describe("sectorRotation contract", () => {
       { ...insufficient, sessions: 253 },
       { ...insufficient, changePct: 1 },
       { ...insufficient, fromDate: "2025-10-30" },
+      { ...readout, reason: "x".repeat(STAPLES_RELATIVE_REASON_MAX + 1) },
+      { ...readFailed, sessions: 1 },
+      { ...readFailed, asOf: "2026-10-30" },
+      { ...readFailed, reason: "" },
     ])
       expect(StaplesRelativeSchema.safeParse(bad).success).toBe(false);
   });
