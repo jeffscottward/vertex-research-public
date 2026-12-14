@@ -147,7 +147,7 @@ def test_wing_opposing_vs_vertex_dealer_sign_proof() -> None:
     em = expected_move_55m(6000.0, 0.18)
 
     wing_exp = compute_strike_exposures(chain, 6000.0, t, "combined", "wing_opposing")
-    wing_walls = select_chex_walls(wing_exp, 6000.0, em, 5.0, "wing_opposing")
+    wing_walls = select_chex_walls(wing_exp, 6000.0, em, 5.0)
     assert wing_walls.qualifies_base is True
     assert wing_walls.k_dn == 5985.0
     assert wing_walls.k_up == 6015.0
@@ -158,7 +158,7 @@ def test_wing_opposing_vs_vertex_dealer_sign_proof() -> None:
     up_chex = [e.chex for e in vertex_exp if e.strike == 6015.0][0]
     dn_chex = [e.chex for e in vertex_exp if e.strike == 5985.0][0]
     assert up_chex < 0.0 and dn_chex < 0.0
-    vertex_walls = select_chex_walls(vertex_exp, 6000.0, em, 5.0, "vertex_dealer")
+    vertex_walls = select_chex_walls(vertex_exp, 6000.0, em, 5.0)
     assert vertex_walls.qualifies_base is False
     assert vertex_walls.reason == "missing_opposing_wall"
 
@@ -190,6 +190,13 @@ def test_cost_monotonicity_sizing_cap_and_missing_iv_exclusion() -> None:
     ev_m = evaluate_session_structures(sess_missing, StudyConfig(symbol="SPX", wing_width=10.0, strike_step=5.0))
     assert ev_m.trades["cand1_chex_ic"].skipped is True
     assert ev_m.trades["cand1_chex_ic"].skip_reason == "missing_iv"
+
+    # Near-zero 15:05 chain IV leaves the credit at or below entry fees: the trade is excluded.
+    sess_flat = _make_session("2026-10-15", spot_1505=6000.0, wall_dn=5990.0, wall_up=6010.0)
+    sess_flat = replace(sess_flat, chain_1505=_make_chain(6000.0, iv=0.01, wall_dn=5990.0, wall_up=6010.0))
+    ev_f = evaluate_session_structures(sess_flat, StudyConfig(symbol="SPX", wing_width=10.0, strike_step=5.0))
+    assert ev_f.trades["cand1_chex_ic"].skipped is True
+    assert ev_f.trades["cand1_chex_ic"].skip_reason == "non_positive_credit"
 
 
 def test_spx_tick_minimum_and_breached_exit_widening() -> None:
@@ -251,7 +258,8 @@ def test_run_study_deterministic_bootstrap_and_gate_verdict() -> None:
     r1 = run_study(sessions, is_count=6, config=cfg, filter_mode="top50")
     r2 = run_study(sessions, is_count=6, config=cfg, filter_mode="top50")
     assert r1["oos_summaries"]["cand1_chex_ic"] == r2["oos_summaries"]["cand1_chex_ic"]
-    assert r1["gates"].verdict in ("GO", "NO-GO")
+    # Identical sessions give zero alpha over Control A, so G2 fails and the verdict is NO-GO.
+    assert r1["gates"].verdict == "NO-GO"
     # Matched 2-leg control always has 2 legs
     assert r1["oos_evals_filtered"][0].trades["cand2a_defended_spread"].legs == 2
     assert r1["oos_evals_filtered"][0].trades["ctrl_a2_centered_spread"].legs == 2

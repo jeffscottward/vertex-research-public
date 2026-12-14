@@ -617,6 +617,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--offline", action="store_true")
     parser.add_argument("--out-file", type=Path, default=Path("/tmp/chex-0dte-results.out"))
     args = parser.parse_args(argv)
+    args.cache_db = args.cache_db.expanduser().resolve()
+    args.out_file = args.out_file.expanduser().resolve()
 
     repo_root = Path(__file__).resolve().parents[3]
     ensure_outside_repo(args.cache_db, repo_root)

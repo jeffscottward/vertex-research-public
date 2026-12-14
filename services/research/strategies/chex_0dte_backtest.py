@@ -364,7 +364,6 @@ def select_chex_walls(
     spot: float,
     em_55m: float,
     strike_step: float,
-    sign_mode: SignMode = "wing_opposing",
 ) -> WallSelection:
     """Select opposing upper/lower 0DTE CHEX walls within +/- 2.5 * EM_55m of spot."""
     lo_bound = spot - SEARCH_EM_MULTIPLIER * em_55m
@@ -726,7 +725,8 @@ def evaluate_session_structures(session: SessionSnapshot, config: StudyConfig) -
     t_1505 = qd_years_to_1700_et(session.day, "15:05")
     t_1545 = qd_years_to_1700_et(session.day, "15:45")
     t_signal = config.signal_minutes_to_close / MINUTES_PER_YEAR
-    em = expected_move_55m(session.spot_1505, session.atm_iv_1505, config.signal_minutes_to_close)
+    # EM stays on the fixed 55-minute horizon (design 4.1); only the charm clock varies.
+    em = expected_move_55m(session.spot_1505, session.atm_iv_1505)
 
     exposures = compute_strike_exposures(
         session.chain_1505,
@@ -735,7 +735,7 @@ def evaluate_session_structures(session: SessionSnapshot, config: StudyConfig) -
         exposure_base=config.exposure_base,
         sign_mode=config.sign_mode,
     )
-    walls = select_chex_walls(exposures, session.spot_1505, em, config.strike_step, sign_mode=config.sign_mode)
+    walls = select_chex_walls(exposures, session.spot_1505, em, config.strike_step)
     gex_dn, gex_up = select_gex_walls(exposures, session.spot_1505, em)
 
     cmap_1505 = _chain_map(session.chain_1505)
@@ -1000,6 +1000,9 @@ def filter_sessions_zero_lookahead(
             0.0,
         )
     is_base = [e for e in is_evals if e.walls.qualifies_base]
+    if not is_base:
+        # No IS session qualifies: no threshold can be fitted, so keep no OOS session.
+        return [], [], math.inf
     q = 0.50 if filter_mode == "top50" else 0.67
     tau = _percentile([e.walls.conc_score for e in is_base], q)
     is_kept = [e for e in is_base if e.walls.conc_score >= tau]
