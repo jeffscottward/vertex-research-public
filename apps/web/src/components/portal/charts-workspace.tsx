@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  type BacktestGetOutput,
   type BacktestResultSummaryOutput,
   createInitialReplayPaperState,
   futurePaperExpiryFromDte,
@@ -915,19 +916,18 @@ export const ChartsWorkspace = ({
     async (input: MarketBarsInput) => {
       const mine = ++generation.current;
       setBars({ type: "loading" });
+      // Each load sets its success state outside the `try`, so an error of
+      // that update is never shown as a failed load.
+      let data: MarketBarsOutput;
       try {
-        const data = await marketData.bars(input);
-        if (mounted.current && mine === generation.current)
-          return setBars({ data, type: "ready" });
-        return;
+        data = await marketData.bars(input);
       } catch (error) {
         if (mounted.current && mine === generation.current)
-          return setBars({
-            failure: describeMarketDataFailure(error),
-            type: "error",
-          });
+          setBars({ failure: describeMarketDataFailure(error), type: "error" });
         return;
       }
+      if (mounted.current && mine === generation.current)
+        setBars({ data, type: "ready" });
     },
     [marketData]
   );
@@ -948,9 +948,9 @@ export const ChartsWorkspace = ({
     const initial = applyUrlSymbol();
     if (autoLoad) void load(buildBarsInput(initial));
     return void (async () => {
+      let rows: BacktestResultSummaryOutput[];
       try {
-        const rows = await backtests.list();
-        if (mounted.current) setBacktestList({ rows, type: "ready" });
+        rows = await backtests.list();
       } catch (error) {
         if (mounted.current)
           setBacktestList(
@@ -958,7 +958,9 @@ export const ChartsWorkspace = ({
               ? { type: "forbidden" }
               : { message: describeAgentOpsFailure(error), type: "error" }
           );
+        return;
       }
+      if (mounted.current) setBacktestList({ rows, type: "ready" });
     })();
   }, [applyUrlSymbol, autoLoad, backtests, load]);
 
@@ -999,24 +1001,20 @@ export const ChartsWorkspace = ({
         return;
       }
       setTrades({ id, type: "loading" });
+      let detail: BacktestGetOutput;
       try {
-        const detail = await backtests.get(id);
-        if (mounted.current && mine === tradesGeneration.current)
-          return setTrades({
-            id,
-            trades: detail.backtest.trades,
-            type: "ready",
-          });
-        return;
+        detail = await backtests.get(id);
       } catch (error) {
         if (mounted.current && mine === tradesGeneration.current)
-          return setTrades({
+          setTrades({
             id,
             message: describeAgentOpsFailure(error),
             type: "error",
           });
         return;
       }
+      if (mounted.current && mine === tradesGeneration.current)
+        setTrades({ id, trades: detail.backtest.trades, type: "ready" });
     },
     [backtests]
   );
