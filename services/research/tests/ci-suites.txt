@@ -78,6 +78,7 @@ tests/test_regime_composite.py
 tests/test_regime_flags.py
 tests/test_rvol_at_time.py
 tests/test_rvol_intraday.py
+tests/test_santa_checklist.py
 tests/test_sector_rotation.py
 tests/test_setup_parity.py
 tests/test_shiller.py

@@ -1,0 +1,13 @@
+# One run per weekday at 16:40 New York, after the 16:15 bar-final rule (G4); the service retries on
+# exit 1 (O7). The monitor sends only for a session dated today (O2), so an NYSE holiday sends nothing.
+# No catch-up run: a missed day sends nothing; the next weekly digest shows the state (O6).
+[Unit]
+Description=Vertex Santa checklist monitor timer (research only)
+
+[Timer]
+OnCalendar=Mon..Fri *-*-* 16:40:00 America/New_York
+AccuracySec=30s
+Persistent=false
+
+[Install]
+WantedBy=timers.target

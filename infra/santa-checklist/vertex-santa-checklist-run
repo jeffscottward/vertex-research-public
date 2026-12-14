@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Runs the FlexTiger Santa checklist monitor once (research only, no orders): evaluates the six signs
+# on public Yahoo and FRED data and posts flips and the week-end digest to the omp-discord-bot loopback
+# /post route (#trading-alerts). Rules: docs/specs/research/flextiger-santa-checklist.md. It reads no
+# key or secret. Installed copy: ~/.local/bin/vertex-santa-checklist-run. Arguments go to the monitor
+# (--send, --test-alert, --format json); without --send the monitor only prints.
+# Settings (names only, from ~/.config/vertex/santa-checklist.env through the unit):
+#   SANTA_CHECKLIST_RUNNER_DIR  runner checkout (default ~/Github/trading/vertex-research-public-ticks-runner)
+#   SANTA_CHECKLIST_PYTHON      research interpreter (default <runner>/services/research/.venv/bin/python:
+#       CPython 3.12 with services/research/requirements-linux-py312.lock)
+set -euo pipefail
+ME=vertex-santa-checklist-run
+cd "${SANTA_CHECKLIST_RUNNER_DIR:-$HOME/Github/trading/vertex-research-public-ticks-runner}"
+PY="${SANTA_CHECKLIST_PYTHON:-$PWD/services/research/.venv/bin/python}"
+if [[ ! -x "$PY" ]]; then
+  echo "$ME: the research interpreter is not installed ($PY); in $PWD/services/research run: uv venv --python 3.12 .venv && VIRTUAL_ENV=.venv uv pip sync --require-hashes requirements-linux-py312.lock (or set SANTA_CHECKLIST_PYTHON)" >&2
+  exit 127
+fi
+export PYTHONDONTWRITEBYTECODE=1
+# The runner commit goes to the journal with each run, so every alert can be traced to its code.
+echo "$ME: runner $(git rev-parse --short HEAD 2>/dev/null || echo 'not a git checkout') at $PWD" >&2
+cd services/research
+exec "$PY" -m strategies.santa_checklist.monitor "$@"
