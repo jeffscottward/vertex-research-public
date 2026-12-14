@@ -59,8 +59,19 @@ export const useFuturesOi = ({
   const requested = useRef<string | null>(null);
   // The input the hook is enabled with now; null while it is off.
   const live = useRef<string | null>(null);
+  // False once the component is gone: a read that settles later sets no state.
+  // The read effect's cleanup also runs while the component stays (enabled
+  // goes off), so it cannot be this flag.
+  const mounted = useRef(false);
   const active = enabled && market !== null && from !== null;
   const key = `${market}|${from}`;
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (!enabled || market === null || from === null) return;
@@ -72,7 +83,7 @@ export const useFuturesOi = ({
       const started = generation.current;
       const id = FUTURES_OI_SERIES[market];
       const settle = (state: Settled["state"]) => {
-        if (started !== generation.current) return;
+        if (!mounted.current || started !== generation.current) return;
         if (retryable(state)) {
           requested.current = null;
           // The input went away during the read: the result would show for one render when the
