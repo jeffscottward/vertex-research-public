@@ -461,10 +461,13 @@ class TestMonitor:
         with pytest.raises(ValueError):
             monitor.loopback_url("http://10.0.0.1/post")
 
-    def test_openers_ignore_proxies_and_refuse_bad_redirects(self):
+    def test_openers_ignore_proxies_and_refuse_bad_redirects(self, monkeypatch):
+        monkeypatch.setenv("http_proxy", "http://proxy.test:3128")
+        monkeypatch.setenv("https_proxy", "http://proxy.test:3128")
+        default = urllib.request.build_opener()
+        assert any(type(h) is urllib.request.ProxyHandler for h in default.handlers)  # env proxies by default
         for opener in (monitor._POST_OPENER, data._OPENER):
-            proxies = [h for h in opener.handlers if isinstance(h, urllib.request.ProxyHandler)]
-            assert all(h.proxies == {} for h in proxies)
+            assert not any(type(h) is urllib.request.ProxyHandler for h in opener.handlers)
         with pytest.raises(ValueError, match="redirect"):
             monitor._NoRedirects().redirect_request(None, None, 302, "", {}, "http://example.test/")
         with pytest.raises(ValueError, match="left https"):
