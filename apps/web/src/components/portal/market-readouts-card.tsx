@@ -47,7 +47,7 @@ const GRADE_LABEL: Readonly<Record<MarketReadoutGrade, string>> = {
 const signedPct = (value: number): string =>
   `${value > 0 ? "+" : ""}${(value * 100).toFixed(2)}%`;
 const fixed = (value: number | null): string =>
-  value === null ? "n/a" : value.toFixed(2);
+  value === null ? "not received" : value.toFixed(2);
 
 const errorMessage = (error: unknown): string => {
   const message =
@@ -113,7 +113,7 @@ const Row = ({
 const QQQ_STATE: Readonly<Record<QqqIvHvReadout["state"], string>> = {
   at_or_above: "At or above 0.65",
   below_threshold: "Below 0.65",
-  unavailable: "Unavailable",
+  unavailable: "No reading",
 };
 
 const QqqIvHvRow = ({ readout }: Readonly<{ readout: QqqIvHvReadout }>) => (
@@ -138,7 +138,7 @@ const santaState = (readout: SantaClausReadout): string => {
     return readout.result === "rally" ? "Closed: rally" : "Closed: no rally";
   return {
     open: "Open",
-    unavailable: "Unavailable",
+    unavailable: "No reading",
     upcoming: "Upcoming",
   }[readout.state];
 };
@@ -170,7 +170,7 @@ const SantaClausRow = ({
 const MIDTERM_STATE: Readonly<Record<PostMidtermReadout["state"], string>> = {
   active: "Active",
   inactive: "Inactive",
-  unavailable: "Unavailable",
+  unavailable: "No reading",
 };
 
 const PostMidtermRow = ({
@@ -195,7 +195,7 @@ const PostMidtermRow = ({
 const NDX_STATE: Readonly<Record<NdxCorrectionsReadout["state"], string>> = {
   fewer_than_three: "Fewer than 3",
   three_or_more: "3 or more",
-  unavailable: "Unavailable",
+  unavailable: "No reading",
 };
 
 const NdxCorrectionsRow = ({
@@ -232,7 +232,7 @@ const SPY_STATE: Readonly<Record<SpyTrendReadout["state"], string>> = {
   falling: "Falling",
   flat: "Flat",
   rising: "Rising",
-  unavailable: "Unavailable",
+  unavailable: "No reading",
 };
 
 const SpyTrendRow = ({ readout }: Readonly<{ readout: SpyTrendReadout }>) => {
@@ -332,7 +332,7 @@ export const MarketReadoutsCard = ({
     return (
       <Shell>
         <p className="text-sm" role="alert">
-          Readouts unavailable. {state.message}
+          Readouts could not load: {state.message}
         </p>
         <Button onClick={() => void load()} variant="outline">
           <RotateCcw aria-hidden="true" className="size-4" />

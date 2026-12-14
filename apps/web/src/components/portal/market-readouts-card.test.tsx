@@ -237,7 +237,7 @@ describe("MarketReadoutsCard", () => {
           },
         }),
     });
-    expect(stateOf(container, "qqq-iv-hv")).toBe("Unavailable");
+    expect(stateOf(container, "qqq-iv-hv")).toBe("No reading");
     expect(row(container, "qqq-iv-hv").textContent).toContain(
       "No stored VXN closes."
     );
@@ -255,11 +255,11 @@ describe("MarketReadoutsCard", () => {
     expect(row(container, "post-midterm").textContent).toContain(
       "Next window 2030-09-30 to 2031-06-30."
     );
-    expect(stateOf(container, "ndx-corrections")).toBe("Unavailable");
+    expect(stateOf(container, "ndx-corrections")).toBe("No reading");
     expect(row(container, "ndx-corrections").textContent).toContain(
       "No data date."
     );
-    expect(stateOf(container, "spy-trend")).toBe("Unavailable");
+    expect(stateOf(container, "spy-trend")).toBe("No reading");
     expect(row(container, "spy-trend").textContent).toContain(
       "Gamma flip: Market context read failed."
     );
@@ -304,7 +304,7 @@ describe("MarketReadoutsCard", () => {
     expect(row(container, "santa-claus").textContent).toContain(
       "Return +1.20%."
     );
-    expect(stateOf(container, "post-midterm")).toBe("Unavailable");
+    expect(stateOf(container, "post-midterm")).toBe("No reading");
     expect(stateOf(container, "ndx-corrections")).toBe("3 or more");
     expect(row(container, "ndx-corrections").textContent).toContain(
       "2026: 3 corrections"
@@ -345,7 +345,7 @@ describe("MarketReadoutsCard", () => {
       get: async () =>
         ready({ santaClaus: { ...base.santaClaus, state: "unavailable" } }),
     });
-    expect(stateOf(unavailableSanta, "santa-claus")).toBe("Unavailable");
+    expect(stateOf(unavailableSanta, "santa-claus")).toBe("No reading");
 
     // A label from markets.json without a spot price.
     const noSpot = await render({
@@ -358,7 +358,7 @@ describe("MarketReadoutsCard", () => {
         }),
     });
     expect(row(noSpot, "spy-trend").textContent).toContain(
-      "SPY spot n/a is above the gamma flip 580.00"
+      "SPY spot not received is above the gamma flip 580.00"
     );
   });
 
@@ -384,7 +384,7 @@ describe("MarketReadoutsCard", () => {
       .mockResolvedValueOnce(ready());
     const container = await render({ get });
     expect(container.querySelector('[role="alert"]')?.textContent).toBe(
-      "Readouts unavailable. Gateway timed out"
+      "Readouts could not load: Gateway timed out"
     );
     const retry = () =>
       act(async () => {
@@ -392,7 +392,7 @@ describe("MarketReadoutsCard", () => {
       });
     await retry();
     expect(container.querySelector('[role="alert"]')?.textContent).toBe(
-      "Readouts unavailable. Request failed."
+      "Readouts could not load: Request failed."
     );
     await retry();
     expect(stateOf(container, "qqq-iv-hv")).toBe("At or above 0.65");
