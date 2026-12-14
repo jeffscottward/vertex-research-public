@@ -57,20 +57,24 @@ All rules are pure functions in `packages/api/src/market-readouts.ts`. `today` i
    anchor close - 1); `closed` after it (return = end close / anchor close - 1, `rally` when above
    0, else `no_rally`).
 3. **#24 Post-midterm window.** Midterm years are those with year mod 4 = 2. The window runs from
-   30 September of a midterm year to 30 June of the next year. State `active` when today is inside
-   it: return = newest close / close on or before 30 September - 1. Else `inactive` with the next
-   start date and no return.
+   30 September of a midterm year to 30 June of the next year. State `active` when the newest SPY
+   close (today when there is none) is inside it: return = newest close / close on or before 30
+   September - 1. Else `inactive` with the next start date and no return; `inactive` needs no
+   close, so it stays `inactive` without data and its reason says why there is no data date.
 4. **#25 Nasdaq-100 10% corrections.** 10% zigzag tops on QQQ closes (rule B2 of
    `services/research/strategies/regime_flags/analog.py`: a top is confirmed by a 10% fall from it,
    a new top needs a 10% rise from the low first). Count the tops confirmed in the year of the
    newest close. State `three_or_more` or `fewer_than_three`. List each top date, top close and
-   confirmation date.
+   confirmation date. When the first QQQ close is after 31 January of the previous year, the
+   state stays valid and the reason says an early top may be missing.
 5. **#27 SPY 5-day MA slope + gamma flip.** SMA5 of the newest close and of the session before.
    Slope = SMA5 now / SMA5 before - 1. Direction `rising` (> 0), `falling` (< 0) or `flat`. Next to
    it: SPY spot, flip and spot vs flip from the newest `markets.json` (`above`, `below`, `at`, or
    null with a reason). No combined signal: the claim has no historical check yet.
 
-Every readout is `unavailable` with a reason when its input is missing or too short. `stale` is
+Every readout except an `inactive` #24 is `unavailable` with a reason when its input is missing or
+too short; a store fault replaces each such reason with the fault reason. `reason` can also carry
+a limit of the inputs on a valid state (#25). `stale` is
 true when its newest close is older than `previousNyseTradingDay(today)` (`nyse-calendar.ts`): the
 inputs are daily closes, so freshness is counted in sessions, not seconds. #23 and #24 decide their
 state from the newest close (the data clock); a lagging feed shows its own date and `stale`.
@@ -78,7 +82,8 @@ state from the newest close (the data clock); a lagging feed shows its own date 
 Decisions from the goldfish review (2026-12-14):
 
 - #5 uses QQQ's own last 21 sessions (`realizedVol` of `@darkfactory/academy`, x 100), not QQQ
-  aligned to VXN dates; a zero realized volatility is `unavailable`.
+  aligned to VXN dates; a zero realized volatility or a non-positive close in the window is
+  `unavailable`.
 - #23: the end day counts as `closed`; a missing anchor or end close is `unavailable`. From
   February to November the card shows last season's closed result. `warningGrade` carries the
   separate grade of "a missing rally is a warning" (not supported).
@@ -87,8 +92,9 @@ Decisions from the goldfish review (2026-12-14):
 - #27: SMA5 from `simpleMovingAverage`, at least 6 closes; `flat` when |slope| < 0.01%. Spot vs
   flip reuses `normalizeSpotVsFlip`; the markets.json `stale` flag is passed through; reasons:
   not configured, read failed, no gamma section, no SPY row, spot or flip missing.
-- Grades are constants in `packages/api/src/market-readouts.ts`; the output carries `gradesAsOf`
-  (the research run date) and the card shows it.
+- Grades are literals in each readout function of `packages/api/src/market-readouts.ts`; the run
+  date is `MARKET_READOUT_GRADES_AS_OF` in `packages/api/src/contracts/market-readouts.ts`. The
+  output carries it as `gradesAsOf` and the card shows it.
 - Why show #5 and #27 at all: #5 answers "are options pricing QQQ risk below what is realized?",
   which is volatility context even though its timing claim failed; #27 answers "is the short trend
   with or against dealer gamma?". The card shows each grade next to the state, so a not-supported

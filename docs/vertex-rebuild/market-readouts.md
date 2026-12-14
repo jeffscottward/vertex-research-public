@@ -34,7 +34,8 @@ separately (not supported) and shown under a `no_rally` result.
 
 Grades come from the historical check research/backtests/fom-signals/README.md (run of
 2026-12-14, card `vertex-figuringoutmoney-gap-analysis`). When that study is rerun, update
-`MARKET_READOUT_GRADES_AS_OF` and the grades in `packages/api/src/market-readouts.ts`.
+`MARKET_READOUT_GRADES_AS_OF` in `packages/api/src/contracts/market-readouts.ts` and the grade
+literals in `packages/api/src/market-readouts.ts`.
 
 ## Limits
 
