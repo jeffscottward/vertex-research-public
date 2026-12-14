@@ -1825,22 +1825,13 @@ describe("ChartsWorkspace order-flow marks", () => {
       })
     );
   });
-
-  it("sends the requests of the default gateways to the file's fetch stub", async () => {
-    offline.mockClear();
-    await mount(
-      <ChartsWorkspace marketData={marketGateway(async () => output())} />
-    );
-    // At least the backtest list request; none reaches the network.
-    expect(offline).toHaveBeenCalled();
-  });
 });
 
 describe("ChartsWorkspace loads that settle after the page is gone", () => {
   // Unmounts every mounted page, then settles the loads as after the jsdom
-  // teardown: there is no usable `window`. React reads it in every state
-  // update, so a late update rejects its load with nobody to catch it.
-  // Returns the unhandled rejections.
+  // teardown: there is no usable `window`. React reads `window.event` in a
+  // state update made outside a React event, so a late update throws and
+  // rejects its load with nobody to catch it. Returns the unhandled rejections.
   const settleAfterTeardown = async (
     settlers: readonly (() => void)[]
   ): Promise<unknown[]> => {
@@ -1894,9 +1885,18 @@ describe("ChartsWorkspace loads that settle after the page is gone", () => {
     />
   );
 
+  it("sends the requests of the default gateways to the file's fetch stub", async () => {
+    offline.mockClear();
+    await mount(
+      <ChartsWorkspace marketData={marketGateway(async () => output())} />
+    );
+    // At least the backtest list request; none reaches the network.
+    expect(offline).toHaveBeenCalled();
+  });
+
   it("shows the bars and backtest list it loads once under StrictMode", async () => {
-    // StrictMode unmounts and mounts again: the loads still run once, and their
-    // results still show after the second mount.
+    // StrictMode runs each effect's setup, cleanup and setup again: the loads
+    // still run once, and their results still show.
     const market = marketGateway(async () => output());
     const backtests = backtestsGateway();
     const container = await mount(

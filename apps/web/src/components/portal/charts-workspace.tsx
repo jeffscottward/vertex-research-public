@@ -901,8 +901,9 @@ export const ChartsWorkspace = ({
   const flowEventsGeneration = useRef(0);
   const started = useRef(false);
   // False once the page is gone: a load that settles later sets no state.
-  // StrictMode unmounts and mounts again: the second mount sets it back, so
-  // the loads that `started` lets run only once still show their result.
+  // StrictMode runs this effect's cleanup and setup again (refs are kept): the
+  // second setup sets it back, so the loads that `started` lets run only once
+  // still show their result.
   const mounted = useRef(false);
   useEffect(() => {
     mounted.current = true;
