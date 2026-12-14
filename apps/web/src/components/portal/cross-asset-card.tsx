@@ -48,12 +48,15 @@ const errorMessage = (error: unknown): string => {
     : "Request failed.";
 };
 
-const fixed = (value: number | null, digits = 2): string =>
-  value === null ? "n/a" : value.toFixed(digits);
-const signedPct = (value: number | null): string =>
-  value === null ? "n/a" : `${value > 0 ? "+" : ""}${value.toFixed(2)}%`;
+// A null value appears only where the readout says why (an unavailable readout shows its reason
+// instead of these texts), so each helper takes the named state to show for null.
+const NOT_COMPUTED = "not computed";
+const fixed = (value: number | null, missing = NOT_COMPUTED): string =>
+  value === null ? missing : value.toFixed(2);
+const signedPct = (value: number | null, missing = NOT_COMPUTED): string =>
+  value === null ? missing : `${value > 0 ? "+" : ""}${value.toFixed(2)}%`;
 const yesNo = (value: boolean | null): string =>
-  value === null ? "n/a" : value ? "yes" : "no";
+  value === null ? NOT_COMPUTED : value ? "yes" : "no";
 
 /** The oldest newest-date of a readout's inputs ("data to"). */
 const dataTo = (inputs: readonly CrossAssetInput[]): string => {
@@ -93,7 +96,7 @@ const Row = ({
     <div className="flex flex-wrap items-baseline justify-between gap-2">
       <h3 className="font-medium text-sm">{title}</h3>
       <span className="font-semibold tabular-nums">
-        {readout.status === "ok" ? value : "unavailable"}
+        {readout.status === "ok" ? value : NOT_COMPUTED}
       </span>
     </div>
     <p className="wrap-anywhere text-sm">
@@ -151,10 +154,10 @@ const Readouts = ({ data }: Readonly<{ data: CrossAssetOutput }>) => {
         id="hgx-peak"
         readout={hgxPeak}
         title="#10 HGX peak divergence"
-        value={`${hgxPeak.tradingDaysSincePeak ?? "n/a"} trading days`}
+        value={`${hgxPeak.tradingDaysSincePeak ?? 0} trading days`}
       />
       <Row
-        detail={`${usoScan.date}: lowest ${lowest === "" ? "n/a" : lowest}`}
+        detail={`${usoScan.date}: lowest ${lowest === "" ? "none: no ETF has 20 shared dates" : lowest}`}
         id="uso-scan"
         readout={usoScan}
         title="#11 USO 20-day correlation scan"
@@ -166,17 +169,21 @@ const Readouts = ({ data }: Readonly<{ data: CrossAssetOutput }>) => {
         )}, KWEB reversal ${yesNo(kwebDxy.kwebBullishReversal)}, DXY down ${yesNo(
           kwebDxy.dxyDown
         )}, DXY near 20-day high ${yesNo(kwebDxy.dxyStretched)}); 60-day correlation ${fixed(
-          kwebDxy.correlation60
+          kwebDxy.correlation60,
+          "not computed (zero variance)"
         )}; DXY 20-day ${signedPct(kwebDxy.dxyChange20Pct)}`}
         id="kweb-dxy"
         readout={kwebDxy}
         title="#12 KWEB / DXY 20-day correlation"
-        value={fixed(kwebDxy.correlation20)}
+        value={fixed(kwebDxy.correlation20, "not computed (zero variance)")}
       />
       <Row
         detail={`Week of ${spxDbc.week}: ${
           spxDbc.side === "above" ? "above" : "below"
-        } the line; 52-week change ${signedPct(spxDbc.change52wPct)}`}
+        } the line; 52-week change ${signedPct(
+          spxDbc.change52wPct,
+          "not computed (no week 52 weeks earlier)"
+        )}`}
         id="spx-dbc"
         readout={spxDbc}
         title="#13 SPX / DBC vs 2012-2021 line"
@@ -249,7 +256,7 @@ export const CrossAssetCard = ({
     return (
       <Shell>
         <p className="text-sm" role="alert">
-          Cross-asset readouts unavailable. {state.message}
+          Cross-asset readouts did not load: {state.message}
         </p>
         <Button onClick={() => void load()} variant="outline">
           <RotateCcw aria-hidden="true" className="size-4" />

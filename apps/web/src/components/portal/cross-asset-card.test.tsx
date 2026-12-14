@@ -199,7 +199,7 @@ describe("CrossAssetCard", () => {
     expect(row(container, "kweb-dxy")).toContain("setup: no");
     expect(row(container, "spx-dbc")).toContain("-65.60%");
     expect(row(container, "spx-dbc")).toContain(
-      "below the line; 52-week change n/a"
+      "below the line; 52-week change not computed (no week 52 weeks earlier)"
     );
     expect(container.textContent).toContain(
       "Research context only. Not a trade signal."
@@ -211,10 +211,12 @@ describe("CrossAssetCard", () => {
     expect(row(other, "btc-gold")).toContain("below 0");
     expect(row(other, "btc-gold")).not.toContain("crossed");
     expect(row(other, "spx-hgx")).toContain("at or above 0");
-    expect(row(other, "uso-scan")).toContain("lowest n/a");
+    expect(row(other, "uso-scan")).toContain(
+      "lowest none: no ETF has 20 shared dates"
+    );
     expect(row(other, "uso-scan")).toContain("Data to no data");
     expect(row(other, "kweb-dxy")).toContain("setup: yes");
-    expect(row(other, "kweb-dxy")).toContain("DXY down n/a");
+    expect(row(other, "kweb-dxy")).toContain("DXY down not computed");
     expect(row(other, "spx-dbc")).toContain(
       "above the line; 52-week change +4.50%"
     );
@@ -223,7 +225,7 @@ describe("CrossAssetCard", () => {
     expect(
       off.querySelectorAll('[data-cross-asset-status="unavailable"]')
     ).toHaveLength(6);
-    expect(row(off, "hgx-peak")).toContain("unavailableHGX not stored");
+    expect(row(off, "hgx-peak")).toContain("not computedHGX not stored");
   });
 
   it("shows loading, then an operator notice on FORBIDDEN", async () => {
@@ -253,7 +255,7 @@ describe("CrossAssetCard", () => {
       .mockResolvedValue(ready());
     const container = await mount(get);
     expect(container.querySelector('[role="alert"]')?.textContent).toBe(
-      "Cross-asset readouts unavailable. Storage down"
+      "Cross-asset readouts did not load: Storage down"
     );
     await act(async () => container.querySelector("button")?.click());
     expect(row(container, "btc-gold")).toContain("+2.50%");
