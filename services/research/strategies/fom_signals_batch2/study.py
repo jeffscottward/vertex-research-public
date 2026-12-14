@@ -227,6 +227,23 @@ def naaim_bands(naaim: Series, spy: Series) -> list[Claim]:
     ]
 
 
+def _one_at_a_time(bars: g.Ohlc, found: Sequence[int]) -> tuple[list[int], list[g.Trade]]:
+    """The setups taken when a setup on or before the exit bar of the open trade is skipped, and their
+    filled trades (a setup without a fill does not block the next one)."""
+    taken: list[int] = []
+    filled: list[g.Trade] = []
+    busy_until = -1
+    for t in found:
+        if t <= busy_until:
+            continue
+        taken.append(t)
+        trade = g.buy_stop_trade(bars, t)
+        if trade is not None:
+            filled.append(trade)
+            busy_until = trade.exit_bar
+    return taken, filled
+
+
 def holy_grail(etfs: Mapping[str, g.Ohlc]) -> Claim:
     """#31: Holy Grail (ADX above 30 and rising, pullback to the 20-day EMA, buy-stop above the setup high)."""
     trades: list[g.Trade] = []
@@ -237,11 +254,11 @@ def holy_grail(etfs: Mapping[str, g.Ohlc]) -> Claim:
     last: list[date] = []
     warmup = max(g.SWING_BARS, 2 * g.ADX_PERIOD + g.ADX_RISE_BARS)
     for name, bars in sorted(etfs.items()):
-        setups = g.holy_grail_setups(bars)
-        filled = [trade for trade in (g.buy_stop_trade(bars, t) for t in setups) if trade is not None]
+        found = g.holy_grail_setups(bars)
+        taken, filled = _one_at_a_time(bars, found)
         trades += filled
-        setups_total += len(setups)
-        counts.append(f"{name} {len(setups)}/{len(filled)}")
+        setups_total += len(taken)
+        counts.append(f"{name} {len(found)}/{len(taken)}/{len(filled)}")
         pool += [None if (trade := g.buy_stop_trade(bars, t)) is None else trade.ret
                  for t in range(warmup, len(bars.close))]
         if bars.days:
@@ -265,11 +282,12 @@ def holy_grail(etfs: Mapping[str, g.Ohlc]) -> Claim:
              f"{g.ADX_LEVEL:.0f} and above its value {g.ADX_RISE_BARS} bars earlier, +DI above -DI, close above the "
              f"EMA(20); the setup bar's low touches the EMA(20). Buy-stop above the setup high for {g.FILL_BARS} bars; "
              f"stop at the setup low; target the highest high of the {g.SWING_BARS} bars before; else exit at the close "
-             f"{g.HOLD_BARS} bars after entry. A bar that hits stop and target counts as a stop. No costs. Baseline: "
-             "the same buy-stop trade from every 5th bar.",
+             f"{g.HOLD_BARS} bars after entry. A bar that hits stop and target counts as a stop. One trade at a time "
+             "per ETF: a setup on or before the exit bar of the open trade is skipped. No costs. Baseline: the same "
+             "buy-stop trade from every 5th bar.",
         rule="supported if the filled setups beat the same trade from every 5th bar on mean return AND win rate; "
              "contradicted if neither; else mixed.",
-        rows=(("setups / filled trades per ETF", ", ".join(counts)),
+        rows=(("setups / taken (no open trade) / filled per ETF", ", ".join(counts)),
               ("exits (stop / target / time)", f"{exits['stop']} / {exits['target']} / {exits['time']}"),
               describe("Holy Grail trade return", sig), describe("same trade from every 5th bar", ref)),
         verdict=base.bounce_verdict(sig, ref), span=span([min(first), max(last)] if first else []),

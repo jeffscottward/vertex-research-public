@@ -22,8 +22,9 @@ python3 research/backtests/fom-signals-batch2/run.py --data ~/Documents/reports/
 - Prices: IBKR history first and Yahoo for the rest (`ibkr_history.merged_daily`), fixed end 2026-12-11.
   The 2026-12-14 run had no IBKR history service configured on the rig, so every price file is Yahoo
   (`manifest.json` records the source and SHA-256 of each file). Data is not committed (provider terms).
-- Daily OHLC files (#12, #31) are adjusted for splits and dividends. Bars whose open or close is outside
-  the high-low range are dropped (4 to 45 bars per ETF in this run, none for the dollar index).
+- Daily OHLC files (#12, #31) are adjusted for splits and dividends. The adjustment leaves some opens and
+  closes about 2e-16 (relative) outside the high-low range; these are clamped into the range. Bars with a
+  missing price or an open or close further outside the range are dropped (none in this run).
 - NAAIM (#21): the free public table at `index.naaim.org` has only 132 weeks (2024-03-13 to 2026-09-16,
   three months delayed). The free spreadsheet the card names is gone: NAAIM now sells the full history
   since 2006 to subscribers. `fetch_data.py --naaim-csv <file>` takes a full history (date,value) when
@@ -34,11 +35,11 @@ python3 research/backtests/fom-signals-batch2/run.py --data ~/Documents/reports/
 | # | Signal | Direction | Events | p (random) | p (Holm) | Evidence | Data span |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 11 | USO 20-day correlation at or below -0.75 (sector scan) | supported | 134 | 0.011 | 0.069 | weak | 2006-04-10 to 2026-12-11 |
-| 12 | KWEB bullish reversal while the dollar stalls | mixed | 18 | 0.169 | 0.550 | not supported | 2013-08-01 to 2026-12-11 |
+| 12 | KWEB bullish reversal while the dollar stalls | mixed | 18 | 0.181 | 0.550 | not supported | 2013-08-01 to 2026-12-11 |
 | 13 | S&P 500 / commodities ratio below its rising support line | supported | 8 | 0.201 | 0.550 | weak | 2006-02-10 to 2026-12-11 |
 | 21 | NAAIM exposure above 100 (crowded long) | supported | 5 | 0.066 | 0.330 | weak | 2024-03-13 to 2026-12-11 |
 | 21 | NAAIM exposure below 50 (under-invested) | too few events | 1 | 0.137 | 0.550 | not supported | 2024-03-13 to 2026-12-11 |
-| 31 | Holy Grail: ADX above 30 + 20-day EMA pullback, buy-stop entry | mixed | 196 | 0.917 | 0.917 | not supported | 1993-01-29 to 2026-12-11 |
+| 31 | Holy Grail: ADX above 30 + 20-day EMA pullback, buy-stop entry | mixed | 169 | 0.945 | 0.945 | not supported | 1993-01-29 to 2026-12-11 |
 
 No claim reaches **strong** (at least 20 events and Holm p below 0.05).
 
@@ -53,7 +54,7 @@ No claim reaches **strong** (at least 20 events and Holm p below 0.05).
   scan picks groups that gain when oil falls, but the edge depends on calling the oil move. Holm p 0.069.
 - **#12 KWEB vs dollar reversal.** KWEB low under the previous 20 lows with a close above the open and the
   prior close, on a day the dollar index (DX-Y.NYB) closes down after closing above its 20-day average.
-  18 events: 10-day mean +1.66% vs +0.24% baseline, but a 50.0% hit rate vs 52.7% (mixed). The reversal
+  18 events: 10-day mean +1.66% vs +0.24% baseline, but a 50.0% hit rate vs 51.5% (mixed). The reversal
   alone (40 events, +2.24%, 62.5% positive) did better than the version with the dollar condition. The
   60-day KWEB vs dollar correlation was below 0 on 73.4% of days, so the inverse link itself holds.
 - **#13 S&P 500 / CRB ratio trendline break.** DBC is the free proxy for the CRB index (from 2006). The
@@ -68,9 +69,10 @@ No claim reaches **strong** (at least 20 events and Holm p below 0.05).
 - **#31 Holy Grail.** SPY, QQQ and nine sector SPDRs. Setup: on the prior bar ADX(14) above 30 and above
   its value 5 bars earlier, +DI above -DI, close above the 20-day EMA; the setup bar's low touches the
   20-day EMA. Buy-stop above the setup high for 3 bars, stop at the setup low, target the highest high of
-  the 20 bars before, else a time exit after 20 bars; a bar that hits both counts as a stop; no costs. 373
-  setups, 196 fills: mean -0.24% per trade, 39.3% winners. The same buy-stop trade from every 5th bar made
-  -0.03% with 36.8% winners. The ADX and EMA filter adds no measurable edge (random-start p 0.917).
+  the 20 bars before, else a time exit after 20 bars; a bar that hits both counts as a stop; no costs.
+  One trade at a time per ETF: a setup inside an open trade is skipped. 374 setups, 343 taken, 169 fills:
+  mean -0.29% per trade, 38.5% winners. The same buy-stop trade from every 5th bar made about 0.00% with
+  37.1% winners. The ADX and EMA filter adds no measurable edge (random-start p 0.945).
 
 ## Limits
 

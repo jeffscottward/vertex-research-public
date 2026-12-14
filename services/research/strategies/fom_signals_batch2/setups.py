@@ -22,7 +22,7 @@ class Ohlc:
     high: list[float]
     low: list[float]
     close: list[float]
-    dropped: int = 0  # rows without four positive prices, or with the open or close outside the high-low range
+    dropped: int = 0  # rows without four positive prices, or with the open or close clearly outside the range
 
 
 def _price(text: str | None) -> float | None:
@@ -33,17 +33,28 @@ def _price(text: str | None) -> float | None:
     return value if math.isfinite(value) and value > 0.0 else None
 
 
+RANGE_TOLERANCE = 1e-9  # dividend adjustment leaves the open or close up to ~2e-16 outside the high-low range
+
+
 def load_ohlc(path: Path) -> Ohlc:
-    """Daily bars of a fetched file (date,open,high,low,close[,source]); bad bars are dropped and counted."""
+    """Daily bars of a fetched file (date,open,high,low,close[,source]).
+
+    An open or close within RANGE_TOLERANCE (relative) outside the high-low range is rounding from the
+    dividend adjustment and is clamped into the range. Bars with a missing or non-positive price, a high
+    below the low, or an open or close further outside the range are dropped and counted."""
     days: list[date] = []
     columns: dict[str, list[float]] = {"open": [], "high": [], "low": [], "close": []}
     dropped = 0
     with path.open(newline="") as handle:
         for record in csv.DictReader(handle):
             values = [value for value in (_price(record.get(key)) for key in columns) if value is not None]
-            if len(values) < len(columns) or not all(values[2] <= values[i] <= values[1] for i in (0, 3)):
+            if len(values) < len(columns) or not all(
+                    values[2] * (1 - RANGE_TOLERANCE) <= values[i] <= values[1] * (1 + RANGE_TOLERANCE)
+                    for i in (0, 3)):
                 dropped += 1
                 continue
+            high, low = values[1], values[2]
+            values[0], values[3] = (min(max(values[i], low), high) for i in (0, 3))
             days.append(date.fromisoformat(record["date"]))
             for key, value in zip(columns, values, strict=True):
                 columns[key].append(value)

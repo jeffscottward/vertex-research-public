@@ -58,10 +58,12 @@ class TestFiles:
                         "2020-01-07,10,11,9,12,yahoo\n"  # close above the high
                         "2020-01-08,8,11,9,10,yahoo\n"  # open below the low
                         "2020-01-09,-1,11,9,10,yahoo\n"  # not positive
-                        "2020-01-10,10,12,9.5,11,ibkr\n")
+                        "2020-01-10,10,12,9.5,11,ibkr\n"
+                        "2020-01-13,8.999999999999998,11,9,11.000000000000002,yahoo\n")  # rounding: clamped
         bars = g.load_ohlc(path)
-        assert bars.days == [date(2020, 1, 2), date(2020, 1, 10)]
-        assert (bars.open, bars.high, bars.low, bars.close) == ([10.0, 10.0], [11.0, 12.0], [9.0, 9.5], [10.5, 11.0])
+        assert bars.days == [date(2020, 1, 2), date(2020, 1, 10), date(2020, 1, 13)]
+        assert (bars.open, bars.high, bars.low, bars.close) == (
+            [10.0, 10.0, 9.0], [11.0, 12.0, 11.0], [9.0, 9.5, 9.0], [10.5, 11.0, 11.0])
         assert bars.dropped == 5
 
     def test_restrict_keeps_the_given_dates(self):
@@ -177,8 +179,54 @@ class TestBuyStopTrade:
         assert trade is not None and trade.reason == "time"
 
 
+def oil_case(oil_after: float) -> tuple[dict[date, float], dict[date, float], dict[date, float]]:
+    """USO up 1 a day for 20 days, then a straight line to ``oil_after`` 21 days later; the ETF is
+    150 - USO / 2 (correlation -1, one scan hit at index 19); SPY is flat."""
+    days = weekdays(date(2010, 1, 4), 60)
+    path = [100.0 + i for i in range(20)] + [119.0 + (oil_after - 119.0) * k / 21 for k in range(1, 41)]
+    uso = dict(zip(days, path, strict=True))
+    return uso, {day: 150.0 - value / 2 for day, value in uso.items()}, dict.fromkeys(days, 100.0)
+
+
+def weekly_daily(values: list[float]) -> dict[date, float]:
+    """A daily series that holds each weekly value for the five weekdays of its week."""
+    days = weekdays(date(2007, 1, 1), 5 * len(values))
+    return {day: values[i // 5] for i, day in enumerate(days)}
+
+
 class TestClaims:
     days = weekdays(date(2006, 1, 2), 3200)
+
+    def test_oil_scan_splits_hits_by_the_oil_move_and_measures_etf_minus_spy(self):
+        uso, etf, spy = oil_case(oil_after=98.0)
+        claim = study.oil_inverse_scan(uso, spy, {"INV": etf})
+        assert claim.events == 1 and claim.verdict == "too few events"
+        rows = dict(claim.rows)
+        assert rows["scan hits per ETF"] == "INV 1"
+        assert rows["scan hit, USO fell: ETF minus SPY, 21 days"].startswith(f"n=1, mean {101.0 / 90.5 - 1:+.2%}")
+        assert rows["scan hit, USO rose: ETF minus SPY, 21 days"] == "0 events"
+        uso, etf, spy = oil_case(oil_after=140.0)
+        rows = dict(study.oil_inverse_scan(uso, spy, {"INV": etf}).rows)
+        assert rows["scan hit, USO fell: ETF minus SPY, 21 days"] == "0 events"
+        assert rows["scan hit, USO rose: ETF minus SPY, 21 days"].startswith(f"n=1, mean {80.0 / 90.5 - 1:+.2%}")
+
+    def test_commodity_break_measures_dbc_over_the_index_after_a_known_break(self):
+        weeks = 163
+        # a convex rise (every week above the line of the weeks before it), then a 10% drop at week 110
+        equities = [100.0 * math.exp(0.01 * w + 1e-5 * w * w) * (0.9 if w >= 110 else 1.0) for w in range(weeks)]
+        claim = study.spx_commodity_break(weekly_daily(equities), weekly_daily([100.0] * weeks))
+        rows = dict(claim.rows)
+        # only the break at week 110 has 52 later weeks; DBC / S&P 500 falls as the index keeps rising
+        expected = equities[110] / equities[162] - 1
+        assert rows["break, DBC / S&P 500 next 52 weeks"].startswith(f"n=1, mean {expected:+.2%}")
+        assert claim.events >= 1
+
+    def test_one_trade_at_a_time_skips_setups_inside_an_open_trade(self):
+        highs = [10.5, 11.0, 12.5] + [11.0] * g.HOLD_BARS
+        bars = trade_bars(highs, [9.6] * len(highs))
+        t = g.SWING_BARS
+        taken, filled = study._one_at_a_time(bars, [t, t + 1, t + 3, t + 4])
+        assert taken == [t, t + 4] and [trade.setup for trade in filled] == [t]
 
     def test_oil_scan_counts_hits_and_returns_a_verdict(self):
         uso = walk(self.days, 1)
