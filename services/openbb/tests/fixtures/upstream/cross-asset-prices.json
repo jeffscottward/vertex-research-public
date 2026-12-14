@@ -1,0 +1,21 @@
+{
+  "argv": [
+    "cross-asset-prices",
+    "--since",
+    "2026-11-02",
+    "--symbols",
+    "BTC-USD,HGX"
+  ],
+  "calls": [
+    {
+      "key": "http:https://query1.finance.yahoo.com/v8/finance/chart/BTC-USD?period1=1793491200&period2=1794009600&interval=1d&events=split",
+      "result": "{\"chart\": {\"result\": [{\"meta\": {\"symbol\": \"BTC-USD\", \"exchangeTimezoneName\": \"UTC\"}, \"timestamp\": [1793491200, 1793577600, 1793664000, 1793750400, 1793836800, 1793923200], \"indicators\": {\"quote\": [{\"open\": [70000.0, 70100.0, 70200.0, 70300.0, 70400.0, 70500.0], \"high\": [70500.0, 70600.0, null, 70800.0, 70900.0, 71000.0], \"low\": [69500.0, 69600.0, 69700.0, 69800.0, 69900.0, 70000.0], \"close\": [70100.0, 70200.123456789, 70300.0, 70400.0, 70500.0, 70600.0]}]}}], \"error\": null}}"
+    },
+    {
+      "key": "http:https://query1.finance.yahoo.com/v8/finance/chart/%5EHGX?period1=1793491200&period2=1794009600&interval=1d&events=split",
+      "result": "{\"chart\": {\"result\": [{\"meta\": {\"symbol\": \"^HGX\", \"exchangeTimezoneName\": \"America/New_York\"}, \"timestamp\": [1793370600, 1793629800, 1793716200, 1793802600, 1793889000, 1793975400], \"indicators\": {\"quote\": [{\"open\": [400.0, 401.0, 402.5, null, 404.0, 405.0], \"high\": [402.0, 403.0, 404.0, null, 406.0, 407.0], \"low\": [398.0, 399.5, 401.0, null, 402.0, 403.0], \"close\": [401.0, 402.0, 403.25, null, 405.5, 406.0]}], \"adjclose\": [{\"adjclose\": [401.0, 402.0, 403.25, null, 405.5, 406.0]}]}}], \"error\": null}}"
+    }
+  ],
+  "env": {},
+  "today": "2026-11-06"
+}

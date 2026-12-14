@@ -1,0 +1,76 @@
+{
+  "schemaVersion": "openbb-batch.v1",
+  "job": "cross-asset-prices",
+  "openbbVersion": "2.0.1",
+  "tables": [
+    {
+      "table": "daily_series",
+      "rows": [
+        {
+          "adjClose": null,
+          "close": 70200.123457,
+          "date": "2026-11-02",
+          "high": 70600.0,
+          "low": 69600.0,
+          "open": 70100.0,
+          "seriesId": "BTC-USD"
+        },
+        {
+          "adjClose": null,
+          "close": 70300.0,
+          "date": "2026-11-03",
+          "high": null,
+          "low": 69700.0,
+          "open": 70200.0,
+          "seriesId": "BTC-USD"
+        },
+        {
+          "adjClose": null,
+          "close": 70400.0,
+          "date": "2026-11-04",
+          "high": 70800.0,
+          "low": 69800.0,
+          "open": 70300.0,
+          "seriesId": "BTC-USD"
+        },
+        {
+          "adjClose": null,
+          "close": 70500.0,
+          "date": "2026-11-05",
+          "high": 70900.0,
+          "low": 69900.0,
+          "open": 70400.0,
+          "seriesId": "BTC-USD"
+        },
+        {
+          "adjClose": null,
+          "close": 402.0,
+          "date": "2026-11-02",
+          "high": 403.0,
+          "low": 399.5,
+          "open": 401.0,
+          "seriesId": "HGX"
+        },
+        {
+          "adjClose": null,
+          "close": 403.25,
+          "date": "2026-11-03",
+          "high": 404.0,
+          "low": 401.0,
+          "open": 402.5,
+          "seriesId": "HGX"
+        },
+        {
+          "adjClose": null,
+          "close": 405.5,
+          "date": "2026-11-05",
+          "high": 406.0,
+          "low": 402.0,
+          "open": 404.0,
+          "seriesId": "HGX"
+        }
+      ]
+    }
+  ],
+  "warnings": []
+}
