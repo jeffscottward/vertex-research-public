@@ -1,55 +1,212 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="640" viewBox="0 0 1200 640" font-family="DejaVu Sans, sans-serif">
-  <rect width="1200" height="640" fill="#0f1115"/>
-  <text x="600" y="44" fill="#e8e6e1" font-size="26" font-weight="bold" text-anchor="middle">/charts unit tests: a load that settles after the page is gone</text>
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  width="1200"
+  height="640"
+  viewBox="0 0 1200 640"
+  font-family="DejaVu Sans, sans-serif"
+  role="img"
+  aria-label="Before and after: a charts load that settled after the test file was torn down threw as an unhandled rejection; after the fix, a late load sets no state and the test file sends no real request"
+>
+  <rect width="1200" height="640" fill="#0f1115" />
+  <text
+    x="600"
+    y="44"
+    fill="#e8e6e1"
+    font-size="26"
+    font-weight="bold"
+    text-anchor="middle"
+  >
+    /charts unit tests: a load that settles after the page is gone
+  </text>
 
   <!-- BEFORE -->
-  <rect x="30" y="70" width="1140" height="260" rx="14" fill="#1a1416" stroke="#b33a3a" stroke-width="2"/>
-  <text x="54" y="104" fill="#ff7b7b" font-size="22" font-weight="bold">BEFORE</text>
+  <rect
+    x="30"
+    y="70"
+    width="1140"
+    height="260"
+    rx="14"
+    fill="#1a1416"
+    stroke="#b33a3a"
+    stroke-width="2"
+  />
+  <text x="54" y="104" fill="#ff7b7b" font-size="22" font-weight="bold">
+    BEFORE
+  </text>
   <!-- timeline -->
-  <line x1="80" y1="210" x2="1120" y2="210" stroke="#555" stroke-width="3"/>
+  <line x1="80" y1="210" x2="1120" y2="210" stroke="#555" stroke-width="3" />
   <!-- test runs -->
-  <rect x="90" y="180" width="300" height="60" rx="8" fill="#26303f"/>
-  <text x="240" y="216" fill="#cfd8e3" font-size="18" text-anchor="middle">test renders page</text>
+  <rect x="90" y="180" width="300" height="60" rx="8" fill="#26303f" />
+  <text x="240" y="216" fill="#cfd8e3" font-size="18" text-anchor="middle">
+    test renders page
+  </text>
   <!-- request leaves to network -->
-  <circle cx="470" cy="150" r="26" fill="#2b2b2b" stroke="#c9a227" stroke-width="2"/>
-  <text x="470" y="157" fill="#c9a227" font-size="20" text-anchor="middle">🌐</text>
-  <path d="M300 180 C 360 120, 420 130, 444 146" stroke="#c9a227" stroke-width="3" fill="none" marker-end="url(#ay)"/>
-  <text x="470" y="112" fill="#c9a227" font-size="15" text-anchor="middle">real fetch localhost:3000</text>
+  <circle
+    cx="470"
+    cy="150"
+    r="26"
+    fill="#2b2b2b"
+    stroke="#c9a227"
+    stroke-width="2"
+  />
+  <text x="470" y="157" fill="#c9a227" font-size="20" text-anchor="middle">
+    🌐
+  </text>
+  <path
+    d="M300 180 C 360 120, 420 130, 444 146"
+    stroke="#c9a227"
+    stroke-width="3"
+    fill="none"
+    marker-end="url(#ay)"
+  />
+  <text x="470" y="112" fill="#c9a227" font-size="15" text-anchor="middle">
+    real fetch localhost:3000
+  </text>
   <!-- teardown -->
-  <line x1="640" y1="160" x2="640" y2="260" stroke="#888" stroke-width="4" stroke-dasharray="8 6"/>
-  <text x="640" y="285" fill="#aaa" font-size="16" text-anchor="middle">file torn down: no window</text>
+  <line
+    x1="640"
+    y1="160"
+    x2="640"
+    y2="260"
+    stroke="#888"
+    stroke-width="4"
+    stroke-dasharray="8 6"
+  />
+  <text x="640" y="285" fill="#aaa" font-size="16" text-anchor="middle">
+    file torn down: no window
+  </text>
   <!-- late response -->
-  <path d="M496 150 C 700 120, 800 140, 860 190" stroke="#ff7b7b" stroke-width="3" fill="none" marker-end="url(#ar)"/>
-  <text x="720" y="118" fill="#ff7b7b" font-size="15" text-anchor="middle">refusal arrives late</text>
-  <rect x="850" y="186" width="160" height="48" rx="8" fill="#3a1e22"/>
-  <text x="930" y="216" fill="#ffd0d0" font-size="17" text-anchor="middle">setState()</text>
-  <text x="1060" y="222" fill="#ff5555" font-size="44" text-anchor="middle">✖</text>
-  <text x="930" y="270" fill="#ff7b7b" font-size="16" text-anchor="middle">unhandled rejection: lane fails</text>
+  <path
+    d="M496 150 C 700 120, 800 140, 860 190"
+    stroke="#ff7b7b"
+    stroke-width="3"
+    fill="none"
+    marker-end="url(#ar)"
+  />
+  <text x="720" y="118" fill="#ff7b7b" font-size="15" text-anchor="middle">
+    refusal arrives late
+  </text>
+  <rect x="850" y="186" width="160" height="48" rx="8" fill="#3a1e22" />
+  <text x="930" y="216" fill="#ffd0d0" font-size="17" text-anchor="middle">
+    setState()
+  </text>
+  <text x="1060" y="222" fill="#ff5555" font-size="44" text-anchor="middle">
+    ✖
+  </text>
+  <text x="930" y="270" fill="#ff7b7b" font-size="16" text-anchor="middle">
+    unhandled rejection: lane fails
+  </text>
 
   <!-- AFTER -->
-  <rect x="30" y="350" width="1140" height="260" rx="14" fill="#121a15" stroke="#3a9a5a" stroke-width="2"/>
-  <text x="54" y="384" fill="#7bdc9b" font-size="22" font-weight="bold">AFTER</text>
-  <line x1="80" y1="490" x2="1120" y2="490" stroke="#555" stroke-width="3"/>
-  <rect x="90" y="460" width="300" height="60" rx="8" fill="#26303f"/>
-  <text x="240" y="496" fill="#cfd8e3" font-size="18" text-anchor="middle">test renders page</text>
+  <rect
+    x="30"
+    y="350"
+    width="1140"
+    height="260"
+    rx="14"
+    fill="#121a15"
+    stroke="#3a9a5a"
+    stroke-width="2"
+  />
+  <text x="54" y="384" fill="#7bdc9b" font-size="22" font-weight="bold">
+    AFTER
+  </text>
+  <line x1="80" y1="490" x2="1120" y2="490" stroke="#555" stroke-width="3" />
+  <rect x="90" y="460" width="300" height="60" rx="8" fill="#26303f" />
+  <text x="240" y="496" fill="#cfd8e3" font-size="18" text-anchor="middle">
+    test renders page
+  </text>
   <!-- stub plug -->
-  <circle cx="470" cy="430" r="26" fill="#2b2b2b" stroke="#7bdc9b" stroke-width="2"/>
-  <text x="470" y="438" fill="#7bdc9b" font-size="20" text-anchor="middle">⏸</text>
-  <path d="M300 460 C 360 400, 420 410, 444 426" stroke="#7bdc9b" stroke-width="3" fill="none" marker-end="url(#ag)"/>
-  <text x="470" y="392" fill="#7bdc9b" font-size="15" text-anchor="middle">fetch stub: never settles</text>
-  <line x1="640" y1="440" x2="640" y2="540" stroke="#888" stroke-width="4" stroke-dasharray="8 6"/>
-  <text x="640" y="565" fill="#aaa" font-size="16" text-anchor="middle">file torn down</text>
+  <circle
+    cx="470"
+    cy="430"
+    r="26"
+    fill="#2b2b2b"
+    stroke="#7bdc9b"
+    stroke-width="2"
+  />
+  <text x="470" y="438" fill="#7bdc9b" font-size="20" text-anchor="middle">
+    ⏸
+  </text>
+  <path
+    d="M300 460 C 360 400, 420 410, 444 426"
+    stroke="#7bdc9b"
+    stroke-width="3"
+    fill="none"
+    marker-end="url(#ag)"
+  />
+  <text x="470" y="392" fill="#7bdc9b" font-size="15" text-anchor="middle">
+    fetch stub: never settles
+  </text>
+  <line
+    x1="640"
+    y1="440"
+    x2="640"
+    y2="540"
+    stroke="#888"
+    stroke-width="4"
+    stroke-dasharray="8 6"
+  />
+  <text x="640" y="565" fill="#aaa" font-size="16" text-anchor="middle">
+    file torn down
+  </text>
   <!-- guard -->
-  <path d="M700 430 C 760 410, 800 420, 846 452" stroke="#7bdc9b" stroke-width="3" fill="none" marker-end="url(#ag)"/>
-  <text x="760" y="402" fill="#7bdc9b" font-size="15" text-anchor="middle">any late result</text>
-  <path d="M850 446 L 950 446 L 950 476 C 950 514, 900 532, 900 532 C 900 532, 850 514, 850 476 Z" fill="#1f3a29" stroke="#7bdc9b" stroke-width="2"/>
-  <text x="900" y="484" fill="#d7f5e1" font-size="15" text-anchor="middle">mounted?</text>
-  <text x="1060" y="502" fill="#55d07a" font-size="44" text-anchor="middle">✔</text>
-  <text x="980" y="560" fill="#7bdc9b" font-size="16" text-anchor="middle">no → ignored · StrictMode still loads once</text>
+  <path
+    d="M700 430 C 760 410, 800 420, 846 452"
+    stroke="#7bdc9b"
+    stroke-width="3"
+    fill="none"
+    marker-end="url(#ag)"
+  />
+  <text x="760" y="402" fill="#7bdc9b" font-size="15" text-anchor="middle">
+    any late result
+  </text>
+  <path
+    d="M850 446 L 950 446 L 950 476 C 950 514, 900 532, 900 532 C 900 532, 850 514, 850 476 Z"
+    fill="#1f3a29"
+    stroke="#7bdc9b"
+    stroke-width="2"
+  />
+  <text x="900" y="484" fill="#d7f5e1" font-size="15" text-anchor="middle">
+    mounted?
+  </text>
+  <text x="1060" y="502" fill="#55d07a" font-size="44" text-anchor="middle">
+    ✔
+  </text>
+  <text x="980" y="560" fill="#7bdc9b" font-size="16" text-anchor="middle">
+    no → ignored · StrictMode still loads once
+  </text>
 
   <defs>
-    <marker id="ar" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#ff7b7b"/></marker>
-    <marker id="ay" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#c9a227"/></marker>
-    <marker id="ag" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#7bdc9b"/></marker>
+    <marker
+      id="ar"
+      markerWidth="10"
+      markerHeight="10"
+      refX="8"
+      refY="5"
+      orient="auto"
+    >
+      <path d="M0,0 L10,5 L0,10 z" fill="#ff7b7b" />
+    </marker>
+    <marker
+      id="ay"
+      markerWidth="10"
+      markerHeight="10"
+      refX="8"
+      refY="5"
+      orient="auto"
+    >
+      <path d="M0,0 L10,5 L0,10 z" fill="#c9a227" />
+    </marker>
+    <marker
+      id="ag"
+      markerWidth="10"
+      markerHeight="10"
+      refX="8"
+      refY="5"
+      orient="auto"
+    >
+      <path d="M0,0 L10,5 L0,10 z" fill="#7bdc9b" />
+    </marker>
   </defs>
 </svg>
