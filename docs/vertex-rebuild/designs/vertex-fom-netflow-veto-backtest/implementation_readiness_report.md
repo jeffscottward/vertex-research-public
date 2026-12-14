@@ -167,7 +167,7 @@ Separately: `services/research/strategies/fom_netflow_veto/study.py` and `servic
   - The real module path is `strategies.flow_control.data`. It only imports after `sys.path.insert(0, ROOT/"services/research")`, which is the pattern in `research/backtests/flow-control-continuation/run.py:27-28`.
   - `read_ticker(root: Path, ticker, day)` needs a resolved root. Without `data.data_root(args.data)`, the `VERTEX_FLOW_CONTROL_DATA` / `--data` override claimed in §2 does not happen.
   - Session enumeration is not stated. The existing `data.load_all` cannot be reused: it drops a day unless all four tickers (SPX, SPY, QQQ, NDX) load. The runner must call `candidate_days(root)`, drop `is_early_close(...)` days, then call `read_ticker` for SPY and SPX.
-  - The interpreter is not stated. Importing `data.py` pulls `strategies.imom.data`, then `qc_ports`, then `backtesting`, which needs `pydantic`. System `python3` fails with `ModuleNotFoundError: pydantic`; `services/research/.venv/bin/python` works.
+  - The interpreter is not stated. Importing `data.py` pulls `strategies.imom.data`, then `qc_ports`, then `backtesting`, which needs `pydantic`. System `python3` fails with `ModuleNotFoundError: pydantic`; the services/research .venv Python (`.venv/bin/python` in that folder) works.
 - **Rationale:** the implementer has to choose the enumeration, the tickers that must load, the root resolution and the interpreter.
 - **Fix:** add a "`run.py` algorithm" subsection with these steps:
   1. Set `ROOT = Path(__file__).resolve().parents[3]` and run `sys.path.insert`.
@@ -175,7 +175,7 @@ Separately: `services/research/strategies/fom_netflow_veto/study.py` and `servic
   3. Set `days = [d for d in data.candidate_days(root) if not is_early_close(date.fromisoformat(d))]`.
   4. Keep a day only if `read_ticker` returns a `TickerSession` for both SPY and SPX.
   5. Record skip reasons.
-  6. Run with `services/research/.venv/bin/python`, or any Python 3.12 environment built from `requirements-linux-py312.lock`.
+  6. Run with the services/research .venv Python (`.venv/bin/python` in that folder), or any Python 3.12 environment built from `requirements-linux-py312.lock`.
 
 #### F2 🟡 Major: lines 159–160 — `veto` signature cannot do what the text says
 
@@ -227,7 +227,7 @@ Separately: `services/research/strategies/fom_netflow_veto/study.py` and `servic
 
 ##### F6 🟡 Major: line 173 — coverage tool does not exist in the environment
 
-- **Discrepancy:** "run `pytest ... with line and branch coverage`", but neither `pytest-cov` nor `coverage` is in `services/research/requirements-linux-py312.lock`, and both imports fail in `services/research/.venv`. `scripts/ci/research-python.sh` runs plain `pytest -q`.
+- **Discrepancy:** "run `pytest ... with line and branch coverage`", but neither `pytest-cov` nor `coverage` is in `services/research/requirements-linux-py312.lock`, and both imports fail in the services/research virtual env (.venv). `scripts/ci/research-python.sh` runs plain `pytest -q`.
 - **Rationale:** the implementer must either add a dependency, which the standard bans as opportunistic, or drop the check.
 - **Fix:** choose one:
   - Drop the coverage claim and keep "every branch" as a list of named test cases.
