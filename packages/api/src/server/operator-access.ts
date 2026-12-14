@@ -101,6 +101,7 @@ export const AGENT_API_KEY_READ_PROCEDURES: ReadonlySet<string> = new Set([
   "congressTrades.feed",
   "smartMoney.ranking",
   "breadth90.get",
+  "marketReadouts.get",
   "goLiveDrafts.queue",
   "marketNotes.list",
   "marketNotes.get",

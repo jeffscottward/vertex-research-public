@@ -1,0 +1,117 @@
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  width="960"
+  height="420"
+  viewBox="0 0 960 420"
+  font-family="Public Sans, Helvetica, sans-serif"
+  role="img"
+  aria-labelledby="title"
+>
+  <title id="title">
+    Before and after: seasonal and volatility readouts on /markets
+  </title>
+  <rect width="960" height="420" fill="#111317" />
+  <text
+    x="480"
+    y="38"
+    fill="#e8e3d3"
+    font-size="22"
+    font-weight="700"
+    text-anchor="middle"
+  >
+    /markets: seasonal and volatility readouts
+  </text>
+  <!-- Before -->
+  <rect
+    x="30"
+    y="64"
+    width="400"
+    height="330"
+    rx="12"
+    fill="#1b1e24"
+    stroke="#3a3f48"
+  />
+  <text
+    x="230"
+    y="96"
+    fill="#9aa0aa"
+    font-size="18"
+    font-weight="700"
+    text-anchor="middle"
+  >
+    BEFORE
+  </text>
+  <g fill="#3a3f48">
+    <rect x="60" y="120" width="70" height="50" rx="6" />
+    <rect x="145" y="120" width="70" height="50" rx="6" />
+    <rect x="230" y="120" width="70" height="50" rx="6" />
+  </g>
+  <text x="95" y="150" fill="#9aa0aa" font-size="13" text-anchor="middle">
+    VXN
+  </text>
+  <text x="180" y="150" fill="#9aa0aa" font-size="13" text-anchor="middle">
+    QQQ
+  </text>
+  <text x="265" y="150" fill="#9aa0aa" font-size="13" text-anchor="middle">
+    SPY
+  </text>
+  <text x="340" y="152" fill="#9aa0aa" font-size="26">?</text>
+  <text x="60" y="210" fill="#9aa0aa" font-size="14">
+    Closes stored, no readout on the page
+  </text>
+  <text x="60" y="240" fill="#9aa0aa" font-size="14">
+    Santa / midterm / corrections: Python study only
+  </text>
+  <text x="60" y="270" fill="#9aa0aa" font-size="14">
+    Gamma flip shown, no 5-day slope beside it
+  </text>
+  <path
+    d="M60 330 L110 310 L160 340 L210 300 L260 320 L310 290 L360 315"
+    stroke="#5a606b"
+    stroke-width="3"
+    fill="none"
+  />
+  <!-- Arrow -->
+  <path d="M440 230 L520 230" stroke="#c9a227" stroke-width="5" />
+  <path d="M520 216 L545 230 L520 244 Z" fill="#c9a227" />
+  <!-- After -->
+  <rect
+    x="555"
+    y="64"
+    width="380"
+    height="330"
+    rx="12"
+    fill="#1b1e24"
+    stroke="#c9a227"
+  />
+  <text
+    x="745"
+    y="96"
+    fill="#c9a227"
+    font-size="18"
+    font-weight="700"
+    text-anchor="middle"
+  >
+    AFTER
+  </text>
+  <g font-size="14">
+    <circle cx="585" cy="130" r="8" fill="#e8e3d3" />
+    <text x="602" y="135" fill="#e8e3d3">QQQ IV/HV vs 0.65</text>
+    <text x="905" y="135" fill="#9aa0aa" text-anchor="end">not supported</text>
+    <circle cx="585" cy="175" r="8" fill="#2fa36b" />
+    <text x="602" y="180" fill="#e8e3d3">Santa Claus window</text>
+    <text x="905" y="180" fill="#2fa36b" text-anchor="end">strong</text>
+    <circle cx="585" cy="220" r="8" fill="#c9a227" />
+    <text x="602" y="225" fill="#e8e3d3">Post-midterm window</text>
+    <text x="905" y="225" fill="#c9a227" text-anchor="end">weak</text>
+    <circle cx="585" cy="265" r="8" fill="#7a8494" />
+    <text x="602" y="270" fill="#e8e3d3">NDX 10% corrections</text>
+    <text x="905" y="270" fill="#9aa0aa" text-anchor="end">descriptive</text>
+    <circle cx="585" cy="310" r="8" fill="#7a8494" />
+    <text x="602" y="315" fill="#e8e3d3">SPY 5-day slope | flip</text>
+    <text x="905" y="315" fill="#9aa0aa" text-anchor="end">not tested</text>
+  </g>
+  <text x="745" y="370" fill="#9aa0aa" font-size="13" text-anchor="middle">
+    state + data date + grade per row. Research only, no orders.
+  </text>
+</svg>
