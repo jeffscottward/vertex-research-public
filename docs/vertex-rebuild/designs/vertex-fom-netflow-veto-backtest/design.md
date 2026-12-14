@@ -210,6 +210,14 @@ Alternatives considered:
 
 Filled after the single run; the text above this heading does not change after it.
 
+Single run on 2026-12-14, commit `8342462b0991770ecb04df381390bd8047f021c3`, design hash `7beacd55b1295bc3…`,
+463 sessions, second half from 2025-12-10. Full tables: [README](../../../../research/backtests/fom-netflow-veto/README.md#results-single-run-2026-12-14).
+
+**Verdict: not supported.** Primary cell: 69 vetoed and 88 other dips; vetoed mean +0.050%, other mean -0.108%;
+lift -0.158% (95% interval -0.405% to +0.089%); p 0.886. G1 passed (37/48 and 32/40 per half); G2, G3, G4 and G5
+failed. All eight to-close cells have a negative lift. The eight next-close cells (no gate) all have a positive lift;
+none is significant after Holm. No deviation from this design occurred.
+
 ## Detailed Implementation Plan
 
 ### Files
