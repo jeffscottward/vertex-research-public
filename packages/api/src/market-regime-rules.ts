@@ -300,7 +300,9 @@ export const classifyBreadth90Pillar = (
   };
 };
 
-const normalizeSpotVsFlip = (row: GexIndexRow): RegimeSpotVsFlip | null => {
+export const normalizeSpotVsFlip = (
+  row: GexIndexRow
+): RegimeSpotVsFlip | null => {
   const raw = row.spotVsFlip?.trim().toLowerCase();
   if (raw === "above" || raw === "below" || raw === "at") return raw;
   if (row.spot !== null && row.flip !== null) {

@@ -164,6 +164,7 @@ export * from "./contracts/market-data.ts";
 export * from "./contracts/market-health.ts";
 export * from "./contracts/market-news.ts";
 export * from "./contracts/market-notes.ts";
+export * from "./contracts/market-readouts.ts";
 export * from "./contracts/market-regime.ts";
 export * from "./contracts/monkey-test.ts";
 export * from "./contracts/nautilus-arm.ts";

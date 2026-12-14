@@ -316,6 +316,7 @@ const REVIEWED_READS: readonly string[] = [
   "marketNews.watchlist",
   "marketNotes.get",
   "marketNotes.list",
+  "marketReadouts.get",
   "marketRegime.get",
   "masterRules.search",
   "nautilusArm.status",

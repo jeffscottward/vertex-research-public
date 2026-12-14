@@ -287,6 +287,7 @@ describe("agent API key scope", () => {
       "connectivity.recordAlertChat",
       "breadth90.collect",
       "breadth90.get",
+      "marketReadouts.get",
       "goLiveDrafts.collect",
       "goLiveDrafts.queue",
       "instantBacktest.run",
