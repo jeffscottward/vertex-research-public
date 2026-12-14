@@ -40,8 +40,8 @@ $PY -m pytest -q tests/test_fom_netflow_veto.py
 
 ## Results (single run, 2026-12-14)
 
-Commit `8342462b0991770ecb04df381390bd8047f021c3` (local, before the rebase onto `a7e613913`; its study files are
-identical to `8f97f39bb` on the PR branch), design hash `7beacd55b1295bc3…` (before one editorial change after the run; see design section 8), data hash `dbca8dbe5eb2cff1…`.
+Commit `8342462b0991770ecb04df381390bd8047f021c3` (local, before the rebase; its study files are identical to the
+first commit of this branch, "feat(research): pre-register net flow dip-buy veto study"), design hash `7beacd55b1295bc3…` (before one editorial change after the run; see design section 8), data hash `dbca8dbe5eb2cff1…`.
 Report page on the rig: `~/Documents/reports/web/vertex-fom-netflow-veto/index.html`.
 
 **Verdict: not supported.** At the primary cell the vetoed dips did not return less than the other dips. They returned

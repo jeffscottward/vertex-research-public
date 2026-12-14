@@ -17,7 +17,8 @@ from strategies.flow_control.control import DriftMinute
 
 DESIGN = (Path(__file__).resolve().parents[4] / "docs" / "vertex-rebuild" / "designs"
           / "vertex-fom-netflow-veto-backtest" / "design.md")
-# SHA-256 of the design above "## 8. Results", fixed when the study was frozen (the runner refuses a different text).
+# SHA-256 of the design above "## 8. Results", fixed when the study was frozen (the runner refuses a different text);
+# updated once for an editorial change after the run (design section 8).
 DESIGN_SHA256 = "d2443cfbbac02d8e0b2661f53c1d9593e59c2d002b73d0c47f767ad0db6f1d8d"
 RESULTS_HEADING = "## 8. Results"
 
