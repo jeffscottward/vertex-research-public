@@ -165347,9 +165347,9 @@
                               }
                             },
                             "required": [
-                              "topDate",
+                              "confirmedDate",
                               "topClose",
-                              "confirmedDate"
+                              "topDate"
                             ],
                             "type": "object"
                           },
@@ -165419,10 +165419,10 @@
                         "grade",
                         "reason",
                         "stale",
-                        "state",
-                        "year",
+                        "corrections",
                         "count",
-                        "corrections"
+                        "state",
+                        "year"
                       ],
                       "type": "object"
                     },
@@ -165508,11 +165508,11 @@
                         "grade",
                         "reason",
                         "stale",
-                        "state",
-                        "startDate",
-                        "endDate",
                         "anchorDate",
-                        "returnPct"
+                        "endDate",
+                        "returnPct",
+                        "startDate",
+                        "state"
                       ],
                       "type": "object"
                     },
@@ -165602,11 +165602,11 @@
                         "grade",
                         "reason",
                         "stale",
+                        "ratio",
+                        "realizedVol",
                         "state",
                         "threshold",
-                        "vxn",
-                        "realizedVol",
-                        "ratio"
+                        "vxn"
                       ],
                       "type": "object"
                     },
@@ -165708,13 +165708,13 @@
                         "grade",
                         "reason",
                         "stale",
-                        "state",
-                        "season",
                         "anchorDate",
-                        "firstDate",
                         "endDate",
-                        "returnPct",
+                        "firstDate",
                         "result",
+                        "returnPct",
+                        "season",
+                        "state",
                         "warningGrade"
                       ],
                       "type": "object"
@@ -165799,12 +165799,12 @@
                             }
                           },
                           "required": [
-                            "spot",
-                            "flip",
-                            "spotVsFlip",
                             "asOf",
-                            "stale",
-                            "reason"
+                            "flip",
+                            "reason",
+                            "spot",
+                            "spotVsFlip",
+                            "stale"
                           ],
                           "type": "object"
                         },
@@ -165878,11 +165878,11 @@
                         "grade",
                         "reason",
                         "stale",
-                        "state",
+                        "gammaFlip",
+                        "slopePct",
                         "sma5",
                         "sma5Previous",
-                        "slopePct",
-                        "gammaFlip"
+                        "state"
                       ],
                       "type": "object"
                     },
@@ -165893,13 +165893,13 @@
                   },
                   "required": [
                     "generatedAt",
-                    "today",
                     "gradesAsOf",
+                    "ndxCorrections",
+                    "postMidterm",
                     "qqqIvHv",
                     "santaClaus",
-                    "postMidterm",
-                    "ndxCorrections",
-                    "spyTrend"
+                    "spyTrend",
+                    "today"
                   ],
                   "type": "object"
                 }

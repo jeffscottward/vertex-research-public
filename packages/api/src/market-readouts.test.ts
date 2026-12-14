@@ -127,9 +127,18 @@ describe("qqqIvHvReadout (#5)", () => {
       reason: "Fewer than 22 QQQ closes up to 2026-12-11.",
       state: "unavailable",
     });
-    const flat = series("2026-10-01", "2026-12-11", () => 500);
-    expect(qqqIvHvReadout(vxnAt(20), flat, "2026-12-14").state).toBe(
+    const withZero: DailyCloses = {
+      close: qqq.close.map((close, index) =>
+        index === qqq.close.length - 3 ? 0 : close
+      ),
+      dates: qqq.dates,
+    };
+    expect(qqqIvHvReadout(vxnAt(20), withZero, "2026-12-14").state).toBe(
       "unavailable"
+    );
+    const flat = series("2026-10-01", "2026-12-11", () => 500);
+    expect(qqqIvHvReadout(vxnAt(20), flat, "2026-12-14").reason).toBe(
+      "QQQ realized volatility is zero or has a non-positive close up to 2026-12-11."
     );
   });
 });
@@ -260,6 +269,7 @@ describe("postMidtermReadout (#24)", () => {
   it("is inactive outside a window, with the next start", () => {
     expect(postMidtermReadout(null, "2026-05-01")).toMatchObject({
       anchorDate: null,
+      reason: "No stored SPY closes.",
       returnPct: null,
       startDate: "2026-09-30",
       state: "inactive",
@@ -270,6 +280,13 @@ describe("postMidtermReadout (#24)", () => {
       state: "inactive",
     });
     expect(postMidtermReadout(null, "2025-03-01").startDate).toBe("2026-09-30");
+    const july = series("2027-07-01", "2027-08-02", () => 600);
+    expect(postMidtermReadout(july, "2027-08-02")).toMatchObject({
+      asOf: "2027-08-02",
+      reason: null,
+      startDate: "2030-09-30",
+      state: "inactive",
+    });
   });
 
   it("is unavailable in a window without closes or without an anchor close within 7 days", () => {
@@ -437,9 +454,9 @@ describe("computeMarketReadouts", () => {
     expect(output.santaClaus.reason).toBe("Daily series read failed.");
     expect(output.ndxCorrections.reason).toBe("Daily series read failed.");
     expect(output.spyTrend.reason).toBe("Daily series read failed.");
-    // Outside a window the post-midterm readout needs no closes.
+    // Outside a window the post-midterm state needs no closes; the reason says why there is no date.
     expect(output.postMidterm).toMatchObject({
-      reason: null,
+      reason: "Daily series read failed.",
       state: "inactive",
     });
   });

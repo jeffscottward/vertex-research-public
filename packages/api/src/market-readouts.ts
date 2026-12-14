@@ -77,12 +77,17 @@ export const qqqIvHvReadout = (
   if (last < 0)
     return unavailable("VXN and QQQ have no close on the same date.");
   const asOf = qqq.dates[last] as string;
+  if (last < QQQ_IV_HV_WINDOW)
+    return unavailable(
+      `Fewer than ${QQQ_IV_HV_WINDOW + 1} QQQ closes up to ${asOf}.`,
+      asOf
+    );
   // Sample standard deviation of the last 21 log returns x sqrt(252), in percent (as VXN is).
   const annualized = realizedVol(qqq.close, last, QQQ_IV_HV_WINDOW);
   const realized = annualized === null ? null : annualized * 100;
   if (realized === null || realized === 0)
     return unavailable(
-      `Fewer than ${QQQ_IV_HV_WINDOW + 1} QQQ closes up to ${asOf}.`,
+      `QQQ realized volatility is zero or has a non-positive close up to ${asOf}.`,
       asOf
     );
   const implied = vxnByDate.get(asOf) as number;
@@ -229,7 +234,8 @@ export const postMidtermReadout = (
     return {
       ...common,
       anchorDate: null,
-      reason: null,
+      // The state needs no close outside a window; the reason explains the missing data date.
+      reason: asOf === null ? "No stored SPY closes." : null,
       returnPct: null,
       state: "inactive",
     };
@@ -409,7 +415,7 @@ export const computeMarketReadouts = (
   >(
     readout: T
   ): T =>
-    failure === null || readout.state !== "unavailable"
+    failure === null || readout.reason === null
       ? readout
       : { ...readout, reason: failure };
   return {

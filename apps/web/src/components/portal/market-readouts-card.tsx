@@ -292,6 +292,8 @@ export const MarketReadoutsCard = ({
   );
   const [state, setState] = useState<State>({ type: "loading" });
   const load = useCallback(async () => {
+    // A retry shows the busy state again, so the button cannot start parallel requests.
+    setState({ type: "loading" });
     try {
       setState({ data: await gateway.get(), type: "ready" });
     } catch (error) {
