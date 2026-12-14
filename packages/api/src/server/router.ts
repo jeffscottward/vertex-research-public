@@ -87,6 +87,7 @@ import { marketDataRouter } from "./market-data.ts";
 import { marketHealthRouter } from "./market-health.ts";
 import { marketNewsRouter } from "./market-news.ts";
 import { marketNotesRouter } from "./market-notes.ts";
+import { marketReadoutsRouter } from "./market-readouts.ts";
 import { marketRegimeRouter } from "./market-regime.ts";
 import { masterRulesRouter } from "./master-rules.ts";
 import { monkeyTestRouter } from "./monkey-test.ts";
@@ -1789,6 +1790,7 @@ export const appRouter = api.router({
   },
   baskets: basketsRouter,
   breadth90: breadth90Router,
+  marketReadouts: marketReadoutsRouter,
   clickLog: clickLogRouter,
   congressTrades: congressTradesRouter,
   connectivity: connectivityRouter,

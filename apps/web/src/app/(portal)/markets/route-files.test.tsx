@@ -26,6 +26,10 @@ vi.mock("../../../components/portal/market-context-page.tsx", () => ({
   ),
 }));
 
+vi.mock("../../../components/portal/market-readouts-card.tsx", () => ({
+  MarketReadoutsCard: () => <div data-workspace="market-readouts" />,
+}));
+
 vi.mock("../../../components/portal/owner-market-notes-card.tsx", () => ({
   OwnerMarketNotesCard: () => <div data-workspace="owner-market-notes" />,
 }));
@@ -64,15 +68,20 @@ describe("market context route files", () => {
       container.querySelector('[data-workspace="markets"]')
     ).not.toBeNull();
     // The slot under the client page's header holds the owner market notes card, then the
-    // breadth-90 signal card, then the cross-asset readouts card, as direct children (the page
-    // spaces its children).
+    // breadth-90 signal card, the seasonal and volatility readouts card, and the cross-asset
+    // readouts card, as direct children (the page spaces its children).
     expect(
       [
         ...container.querySelectorAll<HTMLElement>(
           '[data-workspace="markets"] > [data-workspace]'
         ),
       ].map((child) => child.dataset["workspace"])
-    ).toEqual(["owner-market-notes", "breadth-90", "cross-asset"]);
+    ).toEqual([
+      "owner-market-notes",
+      "breadth-90",
+      "market-readouts",
+      "cross-asset",
+    ]);
     expect(container.querySelector('[data-openbb="markets"]')).not.toBeNull();
   });
 

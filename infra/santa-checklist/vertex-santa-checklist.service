@@ -1,0 +1,24 @@
+# Vertex Santa checklist monitor (research only: public Yahoo and FRED data, alerts to #trading-alerts
+# through the omp-discord-bot loopback /post route, no orders, no key). Install: copy this file and the
+# .timer to ~/.config/systemd/user/, copy vertex-santa-checklist-run to ~/.local/bin/ (mode 0755) and
+# run systemctl --user daemon-reload && systemctl --user enable --now vertex-santa-checklist.timer
+# Environment file (nonsecret, optional): SANTA_CHECKLIST_RUNNER_DIR, SANTA_CHECKLIST_PYTHON.
+# The wrapper changes to the runner checkout, so the unit sets no WorkingDirectory.
+# Exit 1 (a Yahoo bar not published yet, a fetch error or a failed post) retries every 15 minutes,
+# at most 4 starts in 2 hours (operating rule O7). A post that reached Discord but whose reply was
+# lost can repeat once on the retry. After the last retry the unit stays failed for the rig's unit
+# checks.
+[Unit]
+Description=Vertex Santa checklist monitor (research only)
+After=network-online.target
+StartLimitIntervalSec=2h
+StartLimitBurst=4
+
+[Service]
+Type=oneshot
+EnvironmentFile=-%h/.config/vertex/santa-checklist.env
+ExecStart=%h/.local/bin/vertex-santa-checklist-run --send
+Restart=on-failure
+RestartSec=15min
+TimeoutStartSec=300
+NoNewPrivileges=yes

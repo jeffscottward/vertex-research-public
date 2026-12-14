@@ -4,8 +4,8 @@ import { ORPCError } from "@orpc/server";
 import { RPCHandler } from "@orpc/server/fetch";
 
 import { agentViewerReadOnlyInterceptor } from "./agent-viewer.ts";
-import { procedureTelemetryInterceptor } from "./observability.ts";
 import type { ApiContext } from "./context.ts";
+import { procedureTelemetryInterceptor } from "./observability.ts";
 import { appRouter } from "./router.ts";
 
 export const ORPC_RPC_PREFIX = "/api/orpc";
@@ -41,6 +41,8 @@ export const AGENT_API_KEY_PROCEDURE_ROOTS: readonly string[] = Object.freeze([
 // write key, and research agents read the other openbb.* procedures with a read key.
 // The breadth-90 rig tick pushes sessions with a write key (breadth90.collect) and research agents
 // read the signal with a read key (breadth90.get).
+// Research agents read the /markets seasonal and volatility readouts with a read key
+// (marketReadouts.get).
 // The market-notes rig intake stores a note, records claim checks and reviews a note with a write
 // key (marketNotes.add, recordChecks, review), and research agents read notes with a read key
 // (marketNotes.list, marketNotes.get).
@@ -88,6 +90,7 @@ export const AGENT_API_KEY_PROCEDURE_PATHS: readonly string[] = Object.freeze([
   "connectivity.recordAlertChat",
   "breadth90.collect",
   "breadth90.get",
+  "marketReadouts.get",
   "goLiveDrafts.collect",
   "goLiveDrafts.queue",
   "instantBacktest.run",
