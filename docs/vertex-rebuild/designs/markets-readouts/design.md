@@ -72,9 +72,10 @@ All rules are pure functions in `packages/api/src/market-readouts.ts`. `today` i
    it: SPY spot, flip and spot vs flip from the newest `markets.json` (`above`, `below`, `at`, or
    null with a reason). No combined signal: the claim has no historical check yet.
 
-Every readout except an `inactive` #24 is `unavailable` with a reason when its input is missing or
-too short; a store fault replaces each such reason with the fault reason. `reason` can also carry
-a limit of the inputs on a valid state (#25). `stale` is
+A readout is `unavailable` with a reason when its closes are missing or too short, except an
+`inactive` #24 (reason only) and #25, which counts what history it has and notes the limit in
+`reason`. #27 stays valid when `markets.json` is missing; `gammaFlip.reason` says why. A store
+fault replaces every non-null top-level reason with the fault reason. `stale` is
 true when its newest close is older than `previousNyseTradingDay(today)` (`nyse-calendar.ts`): the
 inputs are daily closes, so freshness is counted in sessions, not seconds. #23 and #24 decide their
 state from the newest close (the data clock); a lagging feed shows its own date and `stale`.
