@@ -277,4 +277,36 @@ describe("useFuturesOi", () => {
     expect(seen.state).toEqual({ series: series("CME_ES_OI"), type: "ready" });
     expect(gateway.macro).toHaveBeenCalledTimes(1);
   });
+
+  it("sets no state when a read settles after unmount", async () => {
+    let resolve: (output: OpenbbMacroOutput) => void = () => undefined;
+    const macro = vi.fn<Macro["macro"]>(
+      () =>
+        new Promise<OpenbbMacroOutput>((done) => {
+          resolve = done;
+        })
+    );
+    await harness({ macro }, ES);
+    for (const root of roots.splice(0)) await act(async () => root.unmount());
+    // As after the jsdom teardown, there is no usable `window`. React reads it
+    // in a state update outside a React event, so a late update throws, and
+    // the read rejects with nobody to catch it.
+    const unhandled: unknown[] = [];
+    const record = (reason: unknown) => {
+      unhandled.push(reason);
+    };
+    process.on("unhandledRejection", record);
+    vi.stubGlobal("window", undefined);
+    try {
+      resolve(reply("CME_ES_OI"));
+      // Node reports an unhandled rejection after the microtask queue drains.
+      await new Promise((done) => {
+        setTimeout(done, 0);
+      });
+    } finally {
+      vi.unstubAllGlobals();
+      process.off("unhandledRejection", record);
+    }
+    expect(unhandled).toEqual([]);
+  });
 });
