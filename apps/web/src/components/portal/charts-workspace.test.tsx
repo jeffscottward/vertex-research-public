@@ -51,7 +51,15 @@ const scrollDescriptor = Object.getOwnPropertyDescriptor(
   "scrollIntoView"
 );
 const scrolled = vi.fn();
+// No network in a unit test: a gateway that a test does not supply sends a
+// request that never settles, so no load ends after the file is torn down.
+// The oRPC link keeps the `fetch` it finds when its browser client is built,
+// so the stub stays for the whole file.
+const offline = vi.fn(
+  (_request: Request) => new Promise<never>(() => undefined)
+);
 beforeAll(() => {
+  vi.stubGlobal("fetch", offline);
   testGlobal.IS_REACT_ACT_ENVIRONMENT = true;
   Object.defineProperty(Element.prototype, "scrollIntoView", {
     configurable: true,
@@ -60,6 +68,7 @@ beforeAll(() => {
   });
 });
 afterAll(() => {
+  vi.unstubAllGlobals();
   if (scrollDescriptor === undefined)
     Reflect.deleteProperty(Element.prototype, "scrollIntoView");
   else
@@ -1817,6 +1826,10 @@ describe("ChartsWorkspace order-flow marks", () => {
         symbol: "ES",
       })
     );
+    // The default backtests gateway sends its list request to the file's stub.
+    expect(
+      offline.mock.calls.map(([request]) => new URL(request.url).pathname)
+    ).toContain("/api/orpc/agentOps/backtests/list");
   });
 });
 
@@ -1834,6 +1847,7 @@ describe("ChartsWorkspace loads that settle after the page is gone", () => {
       unhandled.push(reason);
     };
     process.on("unhandledRejection", record);
+    const page = window;
     vi.stubGlobal("window", undefined);
     try {
       for (const settle of settlers) settle();
@@ -1842,7 +1856,8 @@ describe("ChartsWorkspace loads that settle after the page is gone", () => {
         setTimeout(resolve, 0);
       });
     } finally {
-      vi.unstubAllGlobals();
+      // Puts back only `window`: the file keeps its `fetch` stub.
+      vi.stubGlobal("window", page);
       process.off("unhandledRejection", record);
     }
     return unhandled;
