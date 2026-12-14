@@ -190,7 +190,7 @@ Every readout has these common fields:
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `status` | `"ok"` or `"insufficient_data"` | |
-| `reason` | string or null | null when `ok`; a fixed text when `unavailable` (for example "HGX is not stored", "fewer than 11 paired weeks") |
+| `reason` | string or null | null when `ok`; a fixed text when `insufficient_data` (for example "HGX is not stored", "fewer than 11 paired weeks") |
 | `grade` | `"not supported"`, `"weak"` or `"not graded"` | the research grade (constant `CROSS_ASSET_GRADES`) |
 | `inputs` | `{id, lastDate or null}[]` | the newest stored date of each input |
 | `stale` | boolean | true when an input's newest date is more than 5 calendar days before `asOf` |
@@ -295,7 +295,7 @@ Rejected for now: no licensed commodity index feed is wired. DBC is a free, trad
 - A fetcher run prints `daily_series` rows for all 19 ids (real Yahoo, without ingest).
 - `openbb.ingest` stores a cross-asset batch from `cross-asset-prices` and refuses it from any other
   job; `cross-asset-prices` cannot write `VIX`.
-- `crossAsset.get` returns six readouts, each `ok` or `unavailable` with a reason, with the grade,
+- `crossAsset.get` returns six readouts, each `ok` or `insufficient_data` with a reason, with the grade,
   inputs and `stale`; one missing input makes only its own readouts unavailable.
 - `/markets` shows the card with six rows.
 - After the live backfill, `crossAsset.get` on QuantVPS returns six `ok` readouts.
@@ -360,7 +360,7 @@ to the repository root.
    unavailable reason, up and down crosses, a broken and an unbroken low, the BTC Sunday rule, the
    holiday Friday rule, zero variance, `stale`, nulls last in #11.
 3. New `packages/api/src/server/cross-asset.ts`: `requireOperator`; a missing repository or a failed
-   read gives every readout `unavailable` with "Missing: daily price series storage is not
+   read gives every readout `insufficient_data` with "Missing: daily price series storage is not
    configured." or "Missing: daily price series read failed." (no upstream error text). Clock seam
    `setCrossAssetOptionsForTesting({ now })`. Register in `packages/api/src/server/router.ts`. Do not add it to the agent read-key
    list in `packages/api/src/server/operator-access.ts` (no read key). Test
