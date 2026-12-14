@@ -34,6 +34,7 @@ def main() -> None:
         study.toothpaste(load["XLP"], load["SPY"]),
         study.housing_correlation(load["GSPC"], load["HGX"], date(2007, 1, 1)),
         study.santa_rally(load["GSPC"], last.year - 1),
+        study.santa_warning(load["GSPC"], last.year - 1),
         study.post_midterm(load["GSPC"], 1950, last.year),
         study.three_corrections(load["NDX"]),
         study.thirty_week(load["SPY"]),

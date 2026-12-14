@@ -149,15 +149,20 @@ def calendar_return(days: Sequence[date], closes: Sequence[float], start: date, 
     return closes[last] / closes[first] - 1.0
 
 
-def santa_window(days: Sequence[date], closes: Sequence[float], year: int) -> float | None:
-    """Yale Hirsch's Santa Claus rally: close of the 2nd trading day of January ``year + 1`` over the
-    close before the last five trading days of December ``year``. None when the window is not complete."""
+def santa_bounds(days: Sequence[date], year: int) -> tuple[int, int] | None:
+    """Indexes of Yale Hirsch's Santa Claus window: the close before the last five trading days of
+    December ``year`` and the 2nd trading day of January ``year + 1``. None while it is not complete."""
     december = [t for t, day in enumerate(days) if (day.year, day.month) == (year, 12)]
     january = [t for t, day in enumerate(days) if (day.year, day.month) == (year + 1, 1)]
     if len(december) < SANTA_DECEMBER_DAYS + 1 or len(january) < SANTA_JANUARY_DAYS:
         return None
-    before = december[-SANTA_DECEMBER_DAYS - 1]
-    return closes[january[SANTA_JANUARY_DAYS - 1]] / closes[before] - 1.0
+    return december[-SANTA_DECEMBER_DAYS - 1], january[SANTA_JANUARY_DAYS - 1]
+
+
+def santa_window(days: Sequence[date], closes: Sequence[float], year: int) -> float | None:
+    """Return over the Santa Claus window of ``year``; None while it is not complete."""
+    bounds = santa_bounds(days, year)
+    return None if bounds is None else closes[bounds[1]] / closes[bounds[0]] - 1.0
 
 
 def corrections_by_year(days: Sequence[date], closes: Sequence[float], reversal: float) -> dict[int, int]:

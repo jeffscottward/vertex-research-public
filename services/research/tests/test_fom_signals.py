@@ -111,6 +111,7 @@ class TestSeriesHelpers:
         expected = closes[january[1]] / closes[december[-6]] - 1.0
         assert s.santa_window(days, closes, 2024) == pytest.approx(expected)
         assert s.santa_window(days[:5], closes[:5], 2024) is None
+        assert s.santa_bounds(days, 2024) == (december[-6], january[1])
 
     def test_corrections_are_counted_by_the_year_the_fall_is_confirmed(self):
         days = [date(2020, 1, 1) + timedelta(days=70 * t) for t in range(7)]
@@ -236,12 +237,15 @@ class TestClaims:
     def test_calendar_claims(self):
         spx = walk(date(1950, 1, 2), date(2026, 12, 11), 11, sigma=0.015, drift=0.0002)
         santa = study.santa_rally(spx, 2025)
+        warning = study.santa_warning(spx, 2025)
         midterm = study.post_midterm(spx, 1950, 2026)
         assert santa.verdict in VERDICTS - {"too few events"} and midterm.verdict in VERDICTS
+        assert warning.verdict in VERDICTS - {"too few events"} and warning.p_value is not None
         assert midterm.rows[2][0] == "2026 window so far (to 2026-12-11)"
         assert study.post_midterm(spx, 1950, 2027).rows[2][0].startswith("2026 window")
         short = {day: value for day, value in spx.items() if day.year < 1972}
         assert study.santa_rally(short, 1971).verdict == "too few events"
+        assert study.santa_warning(short, 1971).verdict == "too few events"
 
     def test_three_corrections_lists_years_or_none(self):
         wild = walk(date(1985, 1, 2), date(2026, 12, 11), 12, sigma=0.03, drift=0.0)

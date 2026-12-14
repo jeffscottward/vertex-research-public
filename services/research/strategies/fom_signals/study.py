@@ -30,6 +30,9 @@ HGX_CLAIM_SHARE = 0.91
 COOLDOWN_DAYS = 21
 DAILY_STEP = 5  # baseline: every fifth trading day
 SANTA_SINCE = 1970
+SANTA_HIT = 0.70
+SANTA_MEAN = 0.01
+SANTA_WARNING_GAP = 0.01  # a warning must lower the next-year mean by more than 1 point
 MA_WEEKS = 30
 STRONG_EVENTS = 20  # kb-chat method answers (2026-12-14): about 20-30 independent events before "supported"
 STRONG_P = 0.05
@@ -322,35 +325,59 @@ def describe_vol(label: str, sample: s.Stats | None) -> tuple[str, str]:
     return label, f"n={sample.n}, mean {sample.mean:.1f}%, median {sample.median:.1f}% (annualized)"
 
 
-def santa_rally(spx: Series, last_year: int) -> Claim:
-    """#23: Santa Claus rally positive in 41 of 56 windows since 1970, mean above 1%; a missing rally warns."""
+def _santa(spx: Series, last_year: int) -> tuple[list[date], dict[int, float], list[float], list[float]]:
+    """Santa window returns by year, and the return from each window's last close to the next Dec 31
+    after a positive and after a negative window (the window's January days count once)."""
     days, closes = series(spx)
-    windows = {year: s.santa_window(days, closes, year) for year in range(SANTA_SINCE, last_year + 1)}
-    found = {year: value for year, value in windows.items() if value is not None}
+    bounds = {year: s.santa_bounds(days, year) for year in range(SANTA_SINCE, last_year + 1)}
+    complete = {year: pair for year, pair in bounds.items() if pair is not None}
+    found = {year: closes[end] / closes[start] - 1.0 for year, (start, end) in complete.items()}
     after_hit: list[float] = []
     after_miss: list[float] = []
-    for year, value in found.items():
-        nxt = s.calendar_return(days, closes, date(year, 12, 31), date(year + 1, 12, 31))
+    for year, (_, end) in complete.items():
+        nxt = s.calendar_return(days, closes, days[end], date(year + 1, 12, 31))
         if nxt is not None:
-            (after_hit if value > 0.0 else after_miss).append(nxt)
+            (after_hit if found[year] > 0.0 else after_miss).append(nxt)
+    return days, found, after_hit, after_miss
+
+
+def santa_rally(spx: Series, last_year: int) -> Claim:
+    """#23: Santa Claus rally positive in 41 of 56 windows since 1970, mean above 1%."""
+    days, found, _, _ = _santa(spx, last_year)
     window_stats = s.stats(list(found.values()))
-    hit_stats, miss_stats = s.stats(after_hit), s.stats(after_miss)
-    if window_stats is None or hit_stats is None or miss_stats is None or miss_stats.n < MIN_EVENTS:
+    if window_stats is None or window_stats.n < MIN_EVENTS:
         verdict = "too few events"
     else:
-        verdict = both(window_stats.hit >= 0.70 and window_stats.mean > 0.01, miss_stats.mean < hit_stats.mean)
+        verdict = both(window_stats.hit >= SANTA_HIT, window_stats.mean > SANTA_MEAN)
     return Claim(
         key="santa-claus-rally", signal=23, title="Santa Claus rally (last 5 December + first 2 January sessions)",
-        claim="Positive in 41 of 56 windows since 1970 with a mean above 1%; a missing rally is a warning light.",
-        test=f"^GSPC return over each Hirsch window {SANTA_SINCE} on; next calendar-year return after a positive vs a "
-             "negative window.",
-        rule="supported if at least 70% of windows are positive with mean above 1% AND the next year after a negative "
-             "window trails the next year after a positive one; contradicted if both fail; else mixed.",
+        claim="Positive in 41 of 56 windows since 1970 with a mean above 1%.",
+        test=f"^GSPC return over each Hirsch window, {SANTA_SINCE} on.",
+        rule=f"supported if at least {share(SANTA_HIT)} of windows are positive AND the mean is above "
+             f"{pct(SANTA_MEAN)}; contradicted if both fail; else mixed.",
         rows=(describe("window return", window_stats),
-              describe("next year after a positive window", hit_stats),
-              describe("next year after a negative window", miss_stats),
               ("negative windows", ", ".join(str(year) for year, value in found.items() if value <= 0.0) or "none")),
         verdict=verdict, span=span(days), events=len(found), p_value=s.mean_p(list(found.values())))
+
+
+def santa_warning(spx: Series, last_year: int) -> Claim:
+    """#23: a missing Santa Claus rally is a warning light for the next year."""
+    days, _, after_hit, after_miss = _santa(spx, last_year)
+    hit_stats, miss_stats = s.stats(after_hit), s.stats(after_miss)
+    if hit_stats is None or miss_stats is None or miss_stats.n < MIN_EVENTS:
+        verdict = "too few events"
+    else:
+        verdict = both(miss_stats.mean < hit_stats.mean - SANTA_WARNING_GAP, miss_stats.hit < hit_stats.hit)
+    return Claim(
+        key="santa-claus-warning", signal=23, title="Missing Santa Claus rally as a warning",
+        claim="A missing Santa Claus rally is a warning light, not a crystal ball.",
+        test="^GSPC return from each window's last close to the next Dec 31, after a negative vs a positive window.",
+        rule=f"supported if the mean after a negative window is more than {pct(SANTA_WARNING_GAP)} below the mean "
+             "after a positive one AND its hit rate is lower; contradicted if neither; else mixed.",
+        rows=(describe("next year after a positive window", hit_stats),
+              describe("next year after a negative window", miss_stats)),
+        verdict=verdict, span=span(days), events=len(after_miss),
+        p_value=s.permutation_p(after_miss, after_miss + after_hit, upper=False))
 
 
 def post_midterm(spx: Series, first_year: int, last_year: int) -> Claim:

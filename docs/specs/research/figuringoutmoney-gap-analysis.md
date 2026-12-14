@@ -15,7 +15,7 @@ already-paid source is already wired in Vertex.
 - Partial: 22.
 - Missing: 10 (#7, #9, #10, #13, #17, #21, #22, #23, #26, #30).
 - Added by this card: the Staples vs S&P 500 12-month readout on `/sector-rotation` (#8) and historical
-  checks of 10 claims (#3, #5, #6, #7, #8, #9, #23, #24, #25, #28).
+  checks of 11 claims behind 10 signals (#3, #5, #6, #7, #8, #9, #23 twice, #24, #25, #28).
 
 ## Signal table
 

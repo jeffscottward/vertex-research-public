@@ -43,14 +43,15 @@ python3 research/backtests/fom-signals/run.py --data ~/Documents/reports/vertex-
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 3 | VIX Rule of 16 vs realized daily move | supported | 9304 | 0.000 | 0.000 | strong | 1990-01-02 to 2026-12-11 |
 | 5 | QQQ implied / realized volatility below 0.65 | mixed | 12 | 0.894 | 1.000 | not supported | 2001-01-23 to 2026-12-11 |
-| 6 | VIX / VIX3M above 1 (term-structure inversion) | supported | 73 | 0.216 | 0.680 | weak | 2006-07-17 to 2026-12-11 |
+| 6 | VIX / VIX3M above 1 (term-structure inversion) | supported | 73 | 0.216 | 0.864 | weak | 2006-07-17 to 2026-12-11 |
 | 7 | Bitcoin / gold weekly ROC(4) zero-cross | mixed | 62 | 0.556 | 1.000 | not supported | 2014-09-19 to 2026-12-11 |
-| 8 | Staples vs S&P 500 12-month change above +5% ('Toothpaste') | supported | 24 | 0.136 | 0.680 | weak | 1998-12-22 to 2026-12-11 |
-| 9 | S&P 500 vs housing index 10-week correlation | supported | 24 | 0.156 | 0.680 | weak | 2002-07-05 to 2026-12-11 |
+| 8 | Staples vs S&P 500 12-month change above +5% ('Toothpaste') | supported | 24 | 0.136 | 0.816 | weak | 1998-12-22 to 2026-12-11 |
+| 9 | S&P 500 vs housing index 10-week correlation | supported | 24 | 0.156 | 0.816 | weak | 2002-07-05 to 2026-12-11 |
 | 23 | Santa Claus rally (last 5 December + first 2 January sessions) | supported | 56 | 0.000 | 0.002 | strong | 1928-01-06 to 2026-12-11 |
-| 24 | Post-midterm window (Sep 30 to Jun 30) | supported | 19 | 0.000 | 0.003 | weak | 1928-01-06 to 2026-12-11 |
+| 23 | Missing Santa Claus rally as a warning | contradicted | 14 | 0.485 | 1.000 | not supported | 1928-01-06 to 2026-12-11 |
+| 24 | Post-midterm window (Sep 30 to Jun 30) | supported | 19 | 0.000 | 0.004 | weak | 1928-01-06 to 2026-12-11 |
 | 25 | Nasdaq-100: three or more 10% corrections in one year | mixed | 11 | no test | no test | descriptive | 1985-10-01 to 2026-12-11 |
-| 28 | Above a rising 30-week moving average | supported | 1225 | 0.006 | 0.039 | strong | 1993-01-29 to 2026-12-11 |
+| 28 | Above a rising 30-week moving average | supported | 1225 | 0.006 | 0.045 | strong | 1993-01-29 to 2026-12-11 |
 
 ### #3 VIX Rule of 16 vs realized daily move
 
@@ -85,7 +86,7 @@ python3 research/backtests/fom-signals/run.py --data ~/Documents/reports/vertex-
 - Claim (Silva): Near-term fear above three-month fear marks a washout; with weak positioning it is a tactical bounce alert.
 - Test: First day VIX closes above VIX3M (21-day cooldown); SPY 5-, 21- and 63-day forward returns vs every 5th day.
 - Verdict rule: bounce supported if the 21-day forward mean AND hit rate beat the baseline; contradicted if neither; else mixed.
-- Verdict: **supported**; evidence grade: **weak** (events 73, p 0.216, Holm p 0.680)
+- Verdict: **supported**; evidence grade: **weak** (events 73, p 0.216, Holm p 0.864)
 
 | Measure | Result |
 | --- | --- |
@@ -117,7 +118,7 @@ python3 research/backtests/fom-signals/run.py --data ~/Documents/reports/vertex-
 - Claim (Silva): Staples beating the S&P 500 by more than 5% over 12 months is a macro warning zone.
 - Test: 12-month change of XLP / SPY (adjusted closes); first day above +5% (63-day cooldown); SPY 63-, 126- and 252-day forward return and 252-day drawdown vs every 5th day.
 - Verdict rule: warning supported if the 252-day forward mean is lower AND the 252-day drawdown deeper than the baseline; contradicted if neither; else mixed.
-- Verdict: **supported**; evidence grade: **weak** (events 24, p 0.136, Holm p 0.680)
+- Verdict: **supported**; evidence grade: **weak** (events 24, p 0.136, Holm p 0.816)
 
 | Measure | Result |
 | --- | --- |
@@ -135,7 +136,7 @@ python3 research/backtests/fom-signals/run.py --data ~/Documents/reports/vertex-
 - Claim (Silva): The 10-week correlation sits above 0 in 91.0% of weeks (2007 on); a drop below 0 is a volatility warning.
 - Test: Pearson correlation of the last 10 weekly closes of ^GSPC and ^HGX; share of weeks above 0 since 2007-01-01; S&P 500 realized volatility of the next 8 weeks after each cross below 0 vs every week.
 - Verdict rule: supported if the share is within 5 points of 91% AND volatility after a cross below 0 is higher than the baseline; contradicted if both fail; else mixed.
-- Verdict: **supported**; evidence grade: **weak** (events 24, p 0.156, Holm p 0.680)
+- Verdict: **supported**; evidence grade: **weak** (events 24, p 0.156, Holm p 0.816)
 
 | Measure | Result |
 | --- | --- |
@@ -145,24 +146,34 @@ python3 research/backtests/fom-signals/run.py --data ~/Documents/reports/vertex-
 
 ### #23 Santa Claus rally (last 5 December + first 2 January sessions)
 
-- Claim (Silva): Positive in 41 of 56 windows since 1970 with a mean above 1%; a missing rally is a warning light.
-- Test: ^GSPC return over each Hirsch window 1970 on; next calendar-year return after a positive vs a negative window.
-- Verdict rule: supported if at least 70% of windows are positive with mean above 1% AND the next year after a negative window trails the next year after a positive one; contradicted if both fail; else mixed.
+- Claim (Silva): Positive in 41 of 56 windows since 1970 with a mean above 1%.
+- Test: ^GSPC return over each Hirsch window, 1970 on.
+- Verdict rule: supported if at least 70.0% of windows are positive AND the mean is above +1.00%; contradicted if both fail; else mixed.
 - Verdict: **supported**; evidence grade: **strong** (events 56, p 0.000, Holm p 0.002)
 
 | Measure | Result |
 | --- | --- |
 | window return | n=56, mean +1.17%, median +1.09%, positive 73.2% |
-| next year after a positive window | n=41, mean +10.30%, median +13.41%, positive 75.6% |
-| next year after a negative window | n=14, mean +7.33%, median +8.30%, positive 71.4% |
 | negative windows | 1977, 1979, 1981, 1984, 1990, 1992, 1993, 1999, 2004, 2007, 2014, 2015, 2023, 2024, 2025 |
+
+### #23 Missing Santa Claus rally as a warning
+
+- Claim (Silva): A missing Santa Claus rally is a warning light, not a crystal ball.
+- Test: ^GSPC return from each window's last close to the next Dec 31, after a negative vs a positive window.
+- Verdict rule: supported if the mean after a negative window is more than +1.00% below the mean after a positive one AND its hit rate is lower; contradicted if neither; else mixed.
+- Verdict: **contradicted**; evidence grade: **not supported** (events 14, p 0.485, Holm p 1.000)
+
+| Measure | Result |
+| --- | --- |
+| next year after a positive window | n=41, mean +9.09%, median +11.66%, positive 73.2% |
+| next year after a negative window | n=14, mean +9.06%, median +9.20%, positive 78.6% |
 
 ### #24 Post-midterm window (Sep 30 to Jun 30)
 
 - Claim (Silva): Sep 30 of a US midterm year to Jun 30 of the next year is a bullish seasonal tailwind.
 - Test: ^GSPC return over each Sep 30 to Jun 30 window, 1950 on; midterm years vs all other years.
 - Verdict rule: supported if the midterm windows beat the other windows on mean AND hit rate; contradicted if neither; else mixed.
-- Verdict: **supported**; evidence grade: **weak** (events 19, p 0.000, Holm p 0.003)
+- Verdict: **supported**; evidence grade: **weak** (events 19, p 0.000, Holm p 0.004)
 
 | Measure | Result |
 | --- | --- |
@@ -196,7 +207,7 @@ python3 research/backtests/fom-signals/run.py --data ~/Documents/reports/vertex-
 - Claim (Silva): Higher highs and lows above the 30-week moving average keep a bullish swing bias.
 - Test: SPY weekly close above its 30-week simple average while the average is higher than 4 weeks earlier; 13-week forward return vs all other weeks.
 - Verdict rule: supported if those weeks beat the other weeks on mean AND hit rate; contradicted if neither; else mixed.
-- Verdict: **supported**; evidence grade: **strong** (events 1225, p 0.006, Holm p 0.039)
+- Verdict: **supported**; evidence grade: **strong** (events 1225, p 0.006, Holm p 0.045)
 
 | Measure | Result |
 | --- | --- |
