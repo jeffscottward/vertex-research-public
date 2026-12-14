@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import type { OpenbbMacroOutput } from "@darkfactory/api";
-import { act } from "react";
+import { act, StrictMode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
@@ -44,7 +44,8 @@ const reply = (...ids: string[]): OpenbbMacroOutput => ({
 });
 
 // Renders the hook and records the state of every render (`all`) and of the newest one.
-const harness = async (gateway: Macro, first: Input) => {
+// `strict` renders it inside StrictMode.
+const harness = async (gateway: Macro, first: Input, strict = false) => {
   const seen: { all: FuturesOiState[]; state: FuturesOiState | null } = {
     all: [],
     state: null,
@@ -59,7 +60,17 @@ const harness = async (gateway: Macro, first: Input) => {
   const root = createRoot(container);
   roots.push(root);
   const render = async (input: Input) =>
-    await act(async () => root.render(<Probe {...input} />));
+    await act(async () =>
+      root.render(
+        strict ? (
+          <StrictMode>
+            <Probe {...input} />
+          </StrictMode>
+        ) : (
+          <Probe {...input} />
+        )
+      )
+    );
   await render(first);
   return { render, seen };
 };
@@ -276,6 +287,22 @@ describe("useFuturesOi", () => {
     await render(ES);
     expect(seen.state).toEqual({ series: series("CME_ES_OI"), type: "ready" });
     expect(gateway.macro).toHaveBeenCalledTimes(1);
+  });
+
+  it("reads once and shows the series under StrictMode", async () => {
+    // StrictMode runs each effect's setup, cleanup and setup again before the
+    // read settles: the read still runs once, and its series still shows.
+    let resolve: (output: OpenbbMacroOutput) => void = () => undefined;
+    const macro = vi.fn<Macro["macro"]>(
+      () =>
+        new Promise<OpenbbMacroOutput>((done) => {
+          resolve = done;
+        })
+    );
+    const { seen } = await harness({ macro }, ES, true);
+    await act(async () => resolve(reply("CME_ES_OI")));
+    expect(seen.state).toEqual({ series: series("CME_ES_OI"), type: "ready" });
+    expect(macro).toHaveBeenCalledOnce();
   });
 
   it("sets no state when a read settles after unmount", async () => {

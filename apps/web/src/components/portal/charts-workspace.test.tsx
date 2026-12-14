@@ -1912,6 +1912,30 @@ describe("ChartsWorkspace loads that settle after the page is gone", () => {
     ).toEqual(["", "bt-1"]);
   });
 
+  it.each([
+    [{ code: "FORBIDDEN" }, "Operator access required"],
+    [
+      { code: "STORAGE_ERROR", message: "database did not answer" },
+      "Storage error (503): database did not answer",
+    ],
+  ])(
+    "shows a backtest list failure in place of the picker (%o)",
+    async (error, text) => {
+      const container = await mount(
+        workspace({
+          backtests: {
+            ...backtestsGateway(),
+            list: vi.fn(() => Promise.reject(error)),
+          },
+        })
+      );
+      expect(
+        container.querySelector('select[aria-label="Backtest trades"]')
+      ).toBeNull();
+      expect(container.textContent).toContain(text);
+    }
+  );
+
   it("ignores a backtest list load that settles after unmount", async () => {
     const { loads, settlers } = lateLoads<BacktestResultSummaryOutput[]>([]);
     for (const list of loads)
