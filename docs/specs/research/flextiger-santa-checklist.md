@@ -98,9 +98,9 @@ These rules decide no verdict. Each change goes into "Change log (operating rule
 |O3|Count alerts: `count-reached` when `met` rises from below 4 to 4 or more; `count-dropped` when it falls from 4 or more to below 4. Each message names the count rule's study verdict (FAIL) and its numbers. The source names no count; 4 is a majority of six.|
 |O4|Weekly digest: on the session that completes a week, when there is no count alert, the monitor sends the full checklist. A count alert on that session replaces the digest; both have the same content.|
 |O5|Every message is non-urgent, starts with "RESEARCH" and, on its second line, "Research only, not an instruction to trade". It lists each sign with its state, value, threshold, reason, data date and study verdict, the signs that flipped since the last session of the previous week, and L1. The text is cut at 1,900 characters; the disclaimer is at the top so the cut never removes it.|
-|O6|Only a run with `--send` posts, and only for a session dated today in New York (an NYSE holiday therefore sends nothing). The 16:40 timer is the only scheduled sender; a manual `--send` run on the same day sends again. A missed day is not re-sent; the next weekly digest shows the state and the week's flips.|
+|O6|Only a run with `--send` posts its alert, and only for a session dated today in New York (an NYSE holiday therefore sends nothing). A `--test-alert` run posts one message marked TEST at any time, to check the channel. The 16:40 timer is the only scheduled sender; a manual `--send` run on the same day sends again. A missed day is not re-sent; the next weekly digest shows the state and the week's flips.|
 |O7|The timer runs Monday to Friday at 16:40 New York on the rig. On exit 1 the unit retries every 15 minutes, at most 4 starts in 2 hours, then stays failed for the rig's failed-unit checks. A post that reached Discord but whose reply was lost can repeat once on a retry.|
-|O8|Delivery: the omp-discord-bot (the owner's Discord bot, running on the rig) through its loopback route `POST http://127.0.0.1:47821/post` with `{channel, text, urgent: false}`, channel `trading-alerts` (also used by the breadth-90 timer, `docs/vertex-rebuild/breadth-90.md`). The monitor prints the HTTP result; a failed post exits 1.|
+|O8|Delivery: the omp-discord-bot (the owner's Discord bot, running on the rig) through its loopback route `POST http://127.0.0.1:47821/post` with `{channel, text, urgent: false}`, with no proxy and no redirects, channel `trading-alerts` (also used by the breadth-90 timer, `docs/vertex-rebuild/breadth-90.md`). The monitor prints the HTTP result; a failed post exits 1.|
 |O9|No path to orders, arming, sizing or risk settings. The monitor loads no live broker, order-routing, execution or go-live module; a test checks the loaded modules. It reads no key or secret.|
 
 ## Use
@@ -267,4 +267,4 @@ Count: 1 of 6.
 
 ## Change log (operating rules)
 
-- 2026-12-14: O1-O9 written (deviation 2).
+- 2026-12-14: O1-O9 written (deviation 2). Same day, after the code review: O6 names the `--test-alert` run; O8 states no proxy and no redirects.

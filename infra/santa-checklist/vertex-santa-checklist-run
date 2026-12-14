@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Runs the FlexTiger Santa checklist monitor once (research only, no orders): evaluates the six signs
-# on public Yahoo and FRED data and posts flips and the week-end digest to the omp-discord-bot loopback
+# on public Yahoo and FRED data and posts count crossings and the week-end digest to the omp-discord-bot loopback
 # /post route (#trading-alerts). Rules: docs/specs/research/flextiger-santa-checklist.md. It reads no
 # key or secret. Installed copy: ~/.local/bin/vertex-santa-checklist-run. Arguments go to the monitor
 # (--send, --test-alert, --format json); without --send the monitor only prints.

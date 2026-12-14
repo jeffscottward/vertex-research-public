@@ -64,9 +64,21 @@ TITLES = {
 Post = Callable[[str, bytes], tuple[int, bytes]]
 
 
+class _NoRedirects(urllib.request.HTTPRedirectHandler):
+    """The bot route never redirects; a redirect could carry the alert off this machine."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise ValueError("the post route answered with a redirect")
+
+
+# No proxy from the environment and no redirects: the alert goes to the loopback bot only.
+_POST_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirects())
+
+
 def http_post(url: str, body: bytes) -> tuple[int, bytes]:
-    request = urllib.request.Request(url, data=body, headers={"content-type": "application/json"}, method="POST")
-    with urllib.request.urlopen(request, timeout=20) as response:  # noqa: S310 (loopback only, checked)
+    request = urllib.request.Request(loopback_url(url), data=body, headers={"content-type": "application/json"},
+                                     method="POST")
+    with _POST_OPENER.open(request, timeout=20) as response:
         return response.status, response.read()
 
 
@@ -212,7 +224,7 @@ def run(argv: Sequence[str], now: datetime | None = None, get: Callable[[str, st
     else:
         try:
             ok, delivery = post_alert(post, args.post_url, args.channel, text)
-        except OSError as error:
+        except (OSError, ValueError) as error:
             ok, delivery = False, f"error: {error}"
     report = summary(before, after, kind, flipped, stress, delivery)
     out(json.dumps(report, indent=2) if args.format == "json" else f"{text}\nDelivery: {delivery}")

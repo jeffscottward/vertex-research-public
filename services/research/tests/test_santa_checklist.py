@@ -2,10 +2,12 @@
 from __future__ import annotations
 
 import json
+import math
 import subprocess
 import sys
 from datetime import date, datetime, timedelta
 from pathlib import Path
+import urllib.request
 from urllib.error import URLError
 
 import pytest
@@ -229,6 +231,18 @@ class TestBookAndAlerts:
         assert [s.id for s in checklist.signs] == ["S1", "S2", "S3", "S4", "S5", "S6"]
         assert all(isinstance(s.met, bool) and s.reason and s.value for s in checklist.signs)
 
+    def test_point_in_time(self):
+        """H2: an evaluation on day d equals one on data cut at d, across week and month ends, with a gap."""
+        days = sessions(date(2018, 1, 2), 1300)
+        prices = {name: [100.0 + 10 * math.sin(i / (7 + k)) + i * 0.01 for i in range(len(days))]
+                  for k, name in enumerate(rules.SYMBOLS)}
+        series = {name: make(name, days, values) for name, values in prices.items()}
+        series["HYG"] = make("HYG", days[:1250] + days[1251:], prices["HYG"][:1250] + prices["HYG"][1251:])
+        full = Book.build(series)
+        for day in days[1200::7]:
+            cut = Book.build({name: rules.trim(s, day) for name, s in series.items()})
+            assert full.evaluate(day) == cut.evaluate(day)
+
     def test_evaluate_before_first_session(self):
         days = sessions(date(2026, 1, 5), 5)
         checklist = book_of({}, days).evaluate(date(2025, 1, 1))
@@ -446,6 +460,24 @@ class TestMonitor:
         assert monitor.loopback_url("http://localhost:47821/post")
         with pytest.raises(ValueError):
             monitor.loopback_url("http://10.0.0.1/post")
+
+    def test_openers_ignore_proxies_and_refuse_bad_redirects(self):
+        for opener in (monitor._POST_OPENER, data._OPENER):
+            proxies = [h for h in opener.handlers if isinstance(h, urllib.request.ProxyHandler)]
+            assert all(h.proxies == {} for h in proxies)
+        with pytest.raises(ValueError, match="redirect"):
+            monitor._NoRedirects().redirect_request(None, None, 302, "", {}, "http://example.test/")
+        with pytest.raises(ValueError, match="left https"):
+            data._HttpsRedirects().redirect_request(None, None, 302, "", {}, "http://example.test/")
+        request = urllib.request.Request("https://a.test/")
+        assert data._HttpsRedirects().redirect_request(request, None, 302, "", {}, "https://b.test/") is not None
+
+    def test_redirect_on_post_exits_1(self):
+        def redirecting(url: str, body: bytes) -> tuple[int, bytes]:
+            raise ValueError("the post route answered with a redirect")
+
+        code, lines, _ = self.run(["--send"], post=redirecting)  # type: ignore[arg-type]
+        assert code == 1 and "redirect" in lines[0]
 
 
 class TestImportGuard:

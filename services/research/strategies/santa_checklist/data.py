@@ -28,11 +28,24 @@ _FRED_AGENT = "python-requests/2.32"
 Get = Callable[[str, str], bytes]
 
 
+class _HttpsRedirects(urllib.request.HTTPRedirectHandler):
+    """Follow a redirect only to another https URL."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if not newurl.startswith("https://"):
+            raise ValueError("a redirect left https")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+# No proxy from the environment: the request goes to the named public server only.
+_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}), _HttpsRedirects())
+
+
 def http_get(url: str, agent: str) -> bytes:
     if not url.startswith("https://"):
         raise ValueError("only https URLs are fetched")
     request = urllib.request.Request(url, headers={"User-Agent": agent})
-    with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:  # noqa: S310 (https only)
+    with _OPENER.open(request, timeout=TIMEOUT_SECONDS) as response:
         return response.read()
 
 
