@@ -65,6 +65,7 @@ import {
   TAIL_LENGTHS,
   URL_DEFAULTS,
 } from "./sector-rotation-params.ts";
+import { StaplesRelativeCard } from "./staples-relative-card.tsx";
 
 // Sector rotation page: the map, a time scrubber and a table of the values at the chosen date.
 // Research only: a quadrant describes past prices and never authorizes a trade.
@@ -563,9 +564,9 @@ const RotationTablePanel = ({
   );
 
 export interface SectorRotationWorkspaceProps {
-  readonly gateway?: SectorRotationGateway;
   /** Sector breadth heat calendar source; the browser API client when absent. */
   readonly breadthGateway?: SectorBreadthGateway | undefined;
+  readonly gateway?: SectorRotationGateway;
   /** Settings read from the URL by the page. */
   readonly initial?: SectorRotationSettings | undefined;
 }
@@ -823,6 +824,8 @@ export const SectorRotationWorkspace = ({
           </>
         )}
       </Panel>
+
+      <StaplesRelativeCard map={map} />
 
       <SectorBreadthCalendarCard gateway={breadthGateway} />
 
