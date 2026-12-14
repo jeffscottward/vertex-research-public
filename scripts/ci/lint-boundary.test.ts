@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import {
   copyFileSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   rmSync,
@@ -123,7 +124,9 @@ describe("web component import boundary (biome.jsonc)", () => {
     TIMEOUT
   );
 
-  it(
+  // `bun run init --without-operator` deletes apps/operator and its biome.jsonc
+  // override, so this probe runs only where the operator app exists.
+  it.runIf(existsSync(join(root, "apps", "operator")))(
     "rejects server imports in operator UI components",
     () => {
       const result = lintProbe(
