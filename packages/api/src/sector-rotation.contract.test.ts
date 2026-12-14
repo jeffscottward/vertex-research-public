@@ -10,6 +10,11 @@ import {
   SectorRotationMapInputSchema,
   SectorRotationMapOutputSchema,
   SectorRotationSnapshotInputSchema,
+  STAPLES_RELATIVE_AHEAD_PCT,
+  STAPLES_RELATIVE_LOOKBACK_SESSIONS,
+  STAPLES_RELATIVE_SYMBOL,
+  STAPLES_RELATIVE_WARNING_PCT,
+  StaplesRelativeSchema,
 } from "./contracts/sector-rotation.ts";
 
 describe("sectorRotation contract", () => {
@@ -154,6 +159,62 @@ describe("sectorRotation contract", () => {
       })),
     };
     expect(SectorRotationMapOutputSchema.safeParse(broken).success).toBe(false);
+  });
+
+  it("names the Staples vs S&P 500 thresholds: XLP, 252 sessions, 0% and +5%", () => {
+    expect(STAPLES_RELATIVE_SYMBOL).toBe("XLP");
+    expect(STAPLES_RELATIVE_LOOKBACK_SESSIONS).toBe(252);
+    expect(STAPLES_RELATIVE_AHEAD_PCT).toBe(0);
+    expect(STAPLES_RELATIVE_WARNING_PCT).toBe(5);
+  });
+
+  it("accepts a map output with a definite Staples vs S&P 500 readout", () => {
+    const readout = {
+      asOf: "2026-10-30",
+      changePct: 6.25,
+      fromDate: "2025-10-30",
+      reason: "XLP/SPY rose 6.25% over 252 sessions.",
+      sessions: 300,
+      state: "staples_warning",
+    };
+    const insufficient = {
+      asOf: null,
+      changePct: null,
+      fromDate: null,
+      reason: "0 common XLP and SPY sessions; 253 needed.",
+      sessions: 0,
+      state: "insufficient_history",
+    };
+    for (const staplesVsSp500 of [readout, insufficient]) {
+      const output = {
+        asOf: "2026-10-30",
+        benchmark: "SPY",
+        errors: [],
+        generatedAt: "2026-10-30T21:00:00.000Z",
+        params: {
+          momentumLag: 5,
+          momentumSmoothing: 5,
+          rsSmoothing: 10,
+          trendWindow: 50,
+        },
+        series: [],
+        source: "stored",
+        staplesVsSp500,
+        timeframe: "daily",
+        universe: "sectors",
+      };
+      expect(SectorRotationMapOutputSchema.parse(output)).toEqual(output);
+    }
+    for (const bad of [
+      { ...readout, state: "unknown" },
+      { ...readout, changePct: null },
+      { ...readout, sessions: 252 },
+      { ...readout, changePct: Number.NaN },
+      { ...insufficient, sessions: 253 },
+      { ...insufficient, changePct: 1 },
+      { ...insufficient, fromDate: "2025-10-30" },
+    ])
+      expect(StaplesRelativeSchema.safeParse(bad).success).toBe(false);
   });
 
   it("accepts a collect output with dry-run alerts", () => {

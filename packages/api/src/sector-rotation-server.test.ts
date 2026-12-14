@@ -25,18 +25,19 @@ import {
 import { createApiContext } from "./server/context.ts";
 import type { DeployStatusConfig } from "./server/deploy-status.ts";
 import { handleApiRequest } from "./server/handler.ts";
-import { resetIbkrPacing } from "./server/merged-bars.ts";
 import {
   HISTORY_CONFIG,
   historyBar,
   historyResponse,
   withHistory,
 } from "./server/merged-bars.test-support.ts";
+import { resetIbkrPacing } from "./server/merged-bars.ts";
 import type { PriceAlertsNtfyConfig } from "./server/price-alerts.ts";
 import {
   sectorRotationAlertLine,
   setSectorRotationOptionsForTesting,
 } from "./server/sector-rotation.ts";
+import { staplesRelative } from "./staples-relative.ts";
 
 const NOW = new Date("2026-11-02T22:00:00.000Z");
 const LAST_DATE = "2026-11-02";
@@ -241,14 +242,14 @@ const memoryRepository = (initial: SectorRotationPointRecord[] = []) => {
       alerts.set(alertKey(input), "pending");
       return true;
     }),
-    recordDelivery: vi.fn(async (input) => {
-      alerts.set(alertKey(input), input.delivery);
-    }),
     recordChatDelivery: vi.fn(async (input) => {
       const current = alerts.get(alertKey(input));
       if (current !== "not-configured" && current !== "failed") return false;
       alerts.set(alertKey(input), input.delivery);
       return true;
+    }),
+    recordDelivery: vi.fn(async (input) => {
+      alerts.set(alertKey(input), input.delivery);
     }),
     upsertPoints: vi.fn(async (next: readonly SectorRotationPointRecord[]) => {
       for (const point of next) points.set(keyOf(point), point);
@@ -769,6 +770,65 @@ describe("sectorRotation.map (stored)", () => {
     const weekly = await clientFor({ repository }).sectorRotation.map({});
     expect(weekly).toMatchObject({ asOf: "2026-10-26", timeframe: "weekly" });
   });
+
+  it("adds Staples vs S&P 500 to the daily map only, from XLP and SPY closes cached for 10 minutes", async () => {
+    let now = NOW;
+    const fetch = useYahoo(DEFAULT_SPECS, () => now);
+    const { repository } = memoryRepository([
+      stored("XLK", LAST_DATE, "leading"),
+      stored("XLK", "2026-10-26", "leading", { timeframe: "weekly" }),
+    ]);
+    const client = clientFor({ repository });
+    const daily = await client.sectorRotation.map({ timeframe: "daily" });
+    const expected = staplesRelative(
+      closesOf(BARS["2y"], (k) => sectorClose(k, QUIET)),
+      closesOf(BARS["2y"], benchmarkClose)
+    );
+    expect(expected).toMatchObject({ asOf: LAST_DATE, sessions: 520 });
+    expect(expected.changePct).not.toBeNull();
+    expect(daily.staplesVsSp500).toEqual(expected);
+    const urls = fetch.mock.calls.map(([url]) => url);
+    expect(urls).toEqual([
+      "https://query1.finance.yahoo.com/v8/finance/chart/XLP?range=2y&interval=1d",
+      "https://query1.finance.yahoo.com/v8/finance/chart/SPY?range=2y&interval=1d",
+    ]);
+    // Cached for 10 minutes, then read again.
+    await client.sectorRotation.map({ timeframe: "daily" });
+    expect(fetch).toHaveBeenCalledTimes(2);
+    now = new Date(NOW.getTime() + 10 * 60_000);
+    await client.sectorRotation.map({ timeframe: "daily" });
+    expect(fetch).toHaveBeenCalledTimes(4);
+    // Weekly maps, custom lists and other benchmarks carry no readout.
+    const weekly = await client.sectorRotation.map({});
+    expect(weekly).not.toHaveProperty("staplesVsSp500");
+    expect(fetch).toHaveBeenCalledTimes(4);
+    const custom = await client.sectorRotation.map({
+      timeframe: "daily",
+      universe: { kind: "custom", symbols: ["XLP"] },
+    });
+    expect(custom).not.toHaveProperty("staplesVsSp500");
+  });
+
+  it("names an unreadable symbol as insufficient history and reads again next time", async () => {
+    const fetch = useYahoo({ ...DEFAULT_SPECS, XLP: { status: 503 } });
+    const { repository } = memoryRepository([
+      stored("XLK", LAST_DATE, "leading"),
+    ]);
+    const client = clientFor({ repository });
+    const result = await client.sectorRotation.map({ timeframe: "daily" });
+    expect(result.staplesVsSp500).toEqual({
+      asOf: null,
+      changePct: null,
+      fromDate: null,
+      reason:
+        "XLP closes could not be read: Yahoo chart returned HTTP 503. 0 common XLP and SPY sessions; 253 needed for a 252-session change.",
+      sessions: 0,
+      state: "insufficient_history",
+    });
+    const calls = fetch.mock.calls.length;
+    await client.sectorRotation.map({ timeframe: "daily" });
+    expect(fetch.mock.calls.length).toBeGreaterThan(calls);
+  });
 });
 
 describe("sectorRotation.map (computed)", () => {
@@ -864,20 +924,12 @@ describe("sectorRotation.map (computed)", () => {
     });
     useYahoo({
       ...DEFAULT_SPECS,
+      // After the session a present close stays; a quote without a price fills nothing.
+      CLOSED: { body: chart(dates, full, quote(7), true) },
       EARLY: { body: chart(dates, closes, quote(3), true) },
       FILLED: { body: chart(dates, closes, quote(7), true) },
       // A live intraday price in the newest row is dropped until the session ends.
       LIVE: { body: chart(dates, full, quote(2), true) },
-      // After the session a present close stays; a quote without a price fills nothing.
-      CLOSED: { body: chart(dates, full, quote(7), true) },
-      NOPRICE: {
-        body: chart(
-          dates,
-          closes,
-          { regularMarketTime: opened + 7 * 3600 },
-          true
-        ),
-      },
       // A missing adjusted close drops that date; the raw close never fills it.
       MIXED: {
         body: {
@@ -901,6 +953,14 @@ describe("sectorRotation.map (computed)", () => {
             ],
           },
         },
+      },
+      NOPRICE: {
+        body: chart(
+          dates,
+          closes,
+          { regularMarketTime: opened + 7 * 3600 },
+          true
+        ),
       },
     });
     const result = await clientFor({}).sectorRotation.map({

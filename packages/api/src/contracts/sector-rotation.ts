@@ -53,6 +53,24 @@ export const SECTOR_ROTATION_SNAPSHOT_VERSION = 1;
 /** Quadrant transitions a snapshot lists, newest first. */
 export const SECTOR_ROTATION_SNAPSHOT_MAX_TRANSITIONS = 20;
 
+// Staples vs S&P 500 (12 months): the change of the XLP ÷ SPY close ratio over 252 sessions.
+// Source idea: Michael Silva (@figuringoutmoney), "Toothpaste indicator". Above 0% = staples beat
+// the S&P 500 over 12 months (a defensive rotation); above +5% = his warning zone. Research readout
+// only: no order path, no alert, no instruction to trade. Formula: packages/api/src/staples-relative.ts.
+export const STAPLES_RELATIVE_SYMBOL = "XLP";
+/** Sessions between the two compared ratio values (about 12 months of trading days). */
+export const STAPLES_RELATIVE_LOOKBACK_SESSIONS = 252;
+/** A change above this percent means staples beat the S&P 500 over the lookback. */
+export const STAPLES_RELATIVE_AHEAD_PCT = 0;
+/** A change above this percent is the warning zone. */
+export const STAPLES_RELATIVE_WARNING_PCT = 5;
+export const STAPLES_RELATIVE_STATES = [
+  "staples_warning",
+  "staples_ahead",
+  "sp500_ahead",
+  "insufficient_history",
+] as const;
+
 export type SectorRotationQuadrant = (typeof SECTOR_ROTATION_QUADRANTS)[number];
 export type SectorRotationTimeframe =
   (typeof SECTOR_ROTATION_TIMEFRAMES)[number];
@@ -70,14 +88,14 @@ const inputSymbol = z
   .pipe(z.string().regex(WATCHLIST_SYMBOL_PATTERN));
 
 export const SectorRotationParamsSchema = z.object({
-  /** EMA span applied to the raw relative strength 100 × price ÷ benchmark. */
-  rsSmoothing: z.number().int().min(1),
-  /** Simple moving average window of the smoothed relative strength (the trend). */
-  trendWindow: z.number().int().min(2),
   /** Periods between the two ratio values of the rate of change. */
   momentumLag: z.number().int().min(1),
   /** EMA span applied to the rate of change. */
   momentumSmoothing: z.number().int().min(1),
+  /** EMA span applied to the raw relative strength 100 × price ÷ benchmark. */
+  rsSmoothing: z.number().int().min(1),
+  /** Simple moving average window of the smoothed relative strength (the trend). */
+  trendWindow: z.number().int().min(2),
 });
 
 export const SectorRotationPointSchema = z.object({
@@ -108,6 +126,36 @@ export const SectorRotationTransitionSchema = z.object({
   symbol: outputSymbol,
   to: quadrant,
 });
+
+const staplesReason = z.string().min(1).max(300);
+
+/**
+ * The Staples vs S&P 500 readout: a definite state with its value, dates and reason. `sessions`
+ * counts the dates where both XLP and SPY have a usable close.
+ */
+export const StaplesRelativeSchema = z.discriminatedUnion("state", [
+  z.object({
+    asOf: date,
+    /** ((XLP ÷ SPY at asOf) ÷ (XLP ÷ SPY at fromDate) − 1) × 100. */
+    changePct: value,
+    fromDate: date,
+    reason: staplesReason,
+    sessions: z
+      .number()
+      .int()
+      .min(STAPLES_RELATIVE_LOOKBACK_SESSIONS + 1),
+    state: z.enum(["staples_warning", "staples_ahead", "sp500_ahead"]),
+  }),
+  z.object({
+    /** Newest common date, or null when XLP and SPY share no usable close. */
+    asOf: date.nullable(),
+    changePct: z.null(),
+    fromDate: z.null(),
+    reason: staplesReason,
+    sessions: z.number().int().min(0).max(STAPLES_RELATIVE_LOOKBACK_SESSIONS),
+    state: z.literal("insufficient_history"),
+  }),
+]);
 
 const SymbolErrorSchema = z.object({
   reason: z.string().max(300),
@@ -147,6 +195,11 @@ export const SectorRotationMapOutputSchema = z.object({
   series: z.array(SectorRotationSeriesSchema),
   /** "stored" = nightly sector points from Postgres; "computed" = custom list computed on request. */
   source: z.enum(["stored", "computed"]),
+  /**
+   * Staples vs S&P 500 (12 months). Present only on the daily sector map against SPY; absent on
+   * weekly maps, custom lists and other benchmarks.
+   */
+  staplesVsSp500: StaplesRelativeSchema.optional(),
   timeframe: z.enum(SECTOR_ROTATION_TIMEFRAMES),
   universe: z.enum(["sectors", "custom"]),
 });
@@ -191,10 +244,10 @@ export const SECTOR_ROTATION_CHAT_DELIVERIES = ["sent", "failed"] as const;
 
 export const SectorRotationChatDeliveryInputSchema = z
   .object({
-    /** YYYY-MM-DD of the first period in the new quadrant (the alert's `date`). */
-    enteredOn: date,
     /** "sent" = the chat endpoint accepted the line; "failed" = it did not. */
     delivery: z.enum(SECTOR_ROTATION_CHAT_DELIVERIES),
+    /** YYYY-MM-DD of the first period in the new quadrant (the alert's `date`). */
+    enteredOn: date,
     /** The quadrant entered (the alert's `to`). */
     quadrant,
     symbol: inputSymbol,
@@ -325,6 +378,8 @@ export type SectorRotationMapInput = z.input<
 export type SectorRotationMapOutput = z.infer<
   typeof SectorRotationMapOutputSchema
 >;
+export type StaplesRelative = z.infer<typeof StaplesRelativeSchema>;
+export type StaplesRelativeState = (typeof STAPLES_RELATIVE_STATES)[number];
 export type SectorRotationAlert = z.infer<typeof SectorRotationAlertSchema>;
 export type SectorRotationAlertDelivery =
   (typeof SECTOR_ROTATION_ALERT_DELIVERIES)[number];

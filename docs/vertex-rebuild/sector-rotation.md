@@ -1,6 +1,6 @@
 # Sector rotation map
 
-Updated: 2026-11-29. Research only. The sector rotation map shows how strong each sector (or each symbol of a custom list) is against a benchmark, and whether that strength is rising or falling. A quadrant describes past prices. It is not an instruction to trade, it places no order and it has no broker client.
+Updated: 2026-12-14. Research only. The sector rotation map shows how strong each sector (or each symbol of a custom list) is against a benchmark, and whether that strength is rising or falling. A quadrant describes past prices. It is not an instruction to trade, it places no order and it has no broker client.
 
 ## Purpose
 
@@ -53,6 +53,7 @@ Every map response returns the parameters it used (`params`).
 | QuantVPS system units and install script (live) | `infra/sector-rotation/quant-vps/` |
 | Rig user units (not used) | `infra/sector-rotation/vertex-sector-rotation.{service,timer}` |
 | Snapshot compatibility fixture | `packages/api/src/fixtures/sector-rotation-snapshot.v1.json` |
+| Staples vs S&P 500 (12 months): pure formula and card | `packages/api/src/staples-relative.ts`, `apps/web/src/components/portal/sector-rotation/staples-relative-card.tsx` |
 | Sector breadth: contract `sectorBreadth.calendar`, `.collect` | `packages/api/src/contracts/sector-breadth.ts` |
 | Sector breadth: pure rules (member list gates, SMA20 rows, sessions, cells) | `packages/api/src/sector-breadth.ts` |
 | Sector breadth: procedures | `packages/api/src/server/sector-breadth.ts` |
@@ -66,6 +67,10 @@ Every map response returns the parameters it used (`params`).
 3. **Map (stored).** `sectorRotation.map` with the sector universe and the SPY benchmark reads the stored points: the newest stored date is `asOf`, and the response holds the 366 calendar days before it. Points older than 13 months are not read, so a store that has not been collected for over a year returns `NOT_FOUND`. `generatedAt` is the newest `computed_at`. A sector without stored points is listed in `errors` with "Not yet collected". `source` is `stored`.
 4. **Map (computed).** A custom list, or the sectors against another benchmark, is computed on request from two years of daily bars. `asOf` is the benchmark's last bar. A symbol that Yahoo does not know, that has no bars, or that has too little history for the warm-up is listed in `errors` and has no series. An unknown benchmark is `NOT_FOUND`; a benchmark outage is `UNAVAILABLE`. The result is cached in process for 10 minutes, keyed by timeframe, benchmark, universe kind and sorted symbols (at most 50 entries). `source` is `computed`, and nothing is stored.
 5. **Snapshot.** `sectorRotation.snapshot` reads the stored points of one timeframe (default daily) and returns `schemaVersion: 1`, `asOf`, `previousDate` (the stored period before `asOf`, or null), each sector's current quadrant with its streak (`since`, `periods`), the `changes` between `previousDate` and `asOf`, and up to 20 `recentTransitions` of the last 366 days, newest first.
+
+## Staples vs S&P 500 (12 months)
+
+The daily stored map (sector universe, SPY benchmark) also returns `staplesVsSp500`, and `/sector-rotation` shows it as the card "Staples vs S&P 500 (12 months)" on the daily view of the sector ETFs only (no card for weekly maps, custom lists or another benchmark). The idea is Michael Silva's (@figuringoutmoney) "Toothpaste indicator": `changePct = ((XLP_t ÷ SPY_t) ÷ (XLP_{t−252} ÷ SPY_{t−252}) − 1) × 100`, where `t` is the newest date with a usable close for both and `t − 252` is the common date 252 sessions earlier, rounded to 0.01 percentage point. States: `staples_warning` (above +5%, his warning zone), `staples_ahead` (above 0% up to +5%, staples beat the S&P 500 over 12 months), `sp500_ahead` (0% or below) and `insufficient_history` (fewer than 253 common sessions; the reason gives the count). The server reads two years of XLP and SPY closes on request (IBKR, then Yahoo) and keeps a complete readout for 10 minutes; a symbol it cannot read counts no session and is named in the reason. Thresholds are the named constants `STAPLES_RELATIVE_*` in the contract. Research readout only: no alert, no order path, not a trade signal.
 
 ## Procedures and access
 
