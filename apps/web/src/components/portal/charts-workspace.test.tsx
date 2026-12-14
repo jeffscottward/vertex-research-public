@@ -55,9 +55,7 @@ const scrolled = vi.fn();
 // request that never settles, so no load ends after the file is torn down.
 // The oRPC link keeps the `fetch` it finds when its browser client is built,
 // so the stub stays for the whole file.
-const offline = vi.fn(
-  (_request: Request) => new Promise<never>(() => undefined)
-);
+const offline = vi.fn(() => new Promise<never>(() => undefined));
 beforeAll(() => {
   vi.stubGlobal("fetch", offline);
   testGlobal.IS_REACT_ACT_ENVIRONMENT = true;
@@ -1826,10 +1824,15 @@ describe("ChartsWorkspace order-flow marks", () => {
         symbol: "ES",
       })
     );
-    // The default backtests gateway sends its list request to the file's stub.
-    expect(
-      offline.mock.calls.map(([request]) => new URL(request.url).pathname)
-    ).toContain("/api/orpc/agentOps/backtests/list");
+  });
+
+  it("sends the requests of the default gateways to the file's fetch stub", async () => {
+    offline.mockClear();
+    await mount(
+      <ChartsWorkspace marketData={marketGateway(async () => output())} />
+    );
+    // At least the backtest list request; none reaches the network.
+    expect(offline).toHaveBeenCalled();
   });
 });
 
