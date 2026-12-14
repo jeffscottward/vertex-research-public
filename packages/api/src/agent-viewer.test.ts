@@ -268,6 +268,7 @@ const REVIEWED_READS: readonly string[] = [
   "clickLog.query",
   "congressTrades.feed",
   "connectivity.health",
+  "crossAsset.get",
   "dashboard.summary",
   "deploymentRequests.get",
   "deploymentRequests.list",

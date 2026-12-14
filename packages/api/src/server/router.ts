@@ -65,6 +65,7 @@ import {
   createContactService,
 } from "./contact-service.ts";
 import type { ApiContext } from "./context.ts";
+import { crossAssetRouter } from "./cross-asset.ts";
 import {
   createDashboardService,
   DashboardServiceError,
@@ -80,16 +81,15 @@ import { ibkrMonitorRouter } from "./ibkr-monitor.ts";
 import { ibkrRecoveryRouter } from "./ibkr-recovery.ts";
 import { instantBacktestRouter } from "./instant-backtest.ts";
 import { jevVerdictRouter } from "./jev-verdict.ts";
+import { lseDataRouter } from "./lse-data.ts";
 import { marketContextRouter } from "./market-context.ts";
 import { marketDataRouter } from "./market-data.ts";
 import { marketHealthRouter } from "./market-health.ts";
 import { marketNewsRouter } from "./market-news.ts";
-import { lseDataRouter } from "./lse-data.ts";
 import { marketNotesRouter } from "./market-notes.ts";
 import { marketRegimeRouter } from "./market-regime.ts";
 import { masterRulesRouter } from "./master-rules.ts";
 import { monkeyTestRouter } from "./monkey-test.ts";
-import { stressAuditRouter } from "./stress-audit.ts";
 import { nautilusArmRouter } from "./nautilus-arm.ts";
 import { observabilityRouter } from "./observability.ts";
 import { openbbRouter } from "./openbb.ts";
@@ -125,6 +125,7 @@ import { setupReplayRouter } from "./setup-replay.ts";
 import { smartMoneyRouter } from "./smart-money.ts";
 import { strategyDefinitionsRouter } from "./strategy-definitions.ts";
 import { strategyLibraryRouter } from "./strategy-library.ts";
+import { stressAuditRouter } from "./stress-audit.ts";
 import { systemStatusRouter } from "./system-status.ts";
 import { todosRouter } from "./todos.ts";
 import { createVertexChartReadService } from "./vertex-chart-service.ts";
@@ -1792,6 +1793,7 @@ export const appRouter = api.router({
   congressTrades: congressTradesRouter,
   connectivity: connectivityRouter,
   contact: { submit: contactSubmit },
+  crossAsset: crossAssetRouter,
   dashboard: { summary: dashboardSummary },
   deploymentRequests: deploymentRequestsRouter,
   engines: enginesRouter,
@@ -1801,16 +1803,15 @@ export const appRouter = api.router({
   ibkrRecovery: ibkrRecoveryRouter,
   instantBacktest: instantBacktestRouter,
   jevVerdict: jevVerdictRouter,
+  lseData: lseDataRouter,
   marketContext: marketContextRouter,
   marketData: marketDataRouter,
   marketHealth: marketHealthRouter,
   marketNews: marketNewsRouter,
-  lseData: lseDataRouter,
   marketNotes: marketNotesRouter,
   marketRegime: marketRegimeRouter,
   masterRules: masterRulesRouter,
   monkeyTest: monkeyTestRouter,
-  stressAudit: stressAuditRouter,
   nautilusArm: nautilusArmRouter,
   observability: observabilityRouter,
   openbb: {
@@ -1843,6 +1844,7 @@ export const appRouter = api.router({
   setupReplay: setupReplayRouter,
   smartMoney: smartMoneyRouter,
   strategyLibrary: strategyLibraryRouter,
+  stressAudit: stressAuditRouter,
   systemStatus: systemStatusRouter,
   todos: todosRouter,
   vertex: {

@@ -3,81 +3,82 @@
 // See: packages/api/src/contracts/account.ts; docs/getting-started.md#add-your-first-feature.
 import { oc } from "@orpc/contract";
 import { z } from "zod";
-import { accountContract, preferencesContract } from "./contracts/account.ts";
-import { AppearanceFieldsSchema } from "./contracts/appearance.ts";
-import { adminUsersContract } from "./contracts/admin-users.ts";
-import { contactContract } from "./contracts/contact.ts";
-import { createDashboardContract } from "./contracts/dashboard.ts";
-import { vertexReadContract } from "./contracts/vertex-read.ts";
-import { vertexExperienceContract } from "./contracts/vertex-experience.ts";
-import { vertexChartReadContract } from "./contracts/vertex-chart-read.ts";
-import { vertexWorkerContract } from "./contracts/vertex-worker-rpc.ts";
-import { vertexNotificationReadContract } from "./contracts/vertex-notification-read.ts";
-import { vertexLocalSetupContract } from "./contracts/vertex-local-setup.ts";
-import { vertexViewerGrantsContract } from "./contracts/vertex-viewer-grants.ts";
-import { vertexResearchChatContract } from "./contracts/vertex-research-chat.ts";
-import { vertexResearchChatResponseContract } from "./contracts/vertex-research-chat-response-rpc.ts";
-import { vertexResearchChatCopyCleanupContract } from "./contracts/vertex-research-chat-copy-cleanup-rpc.ts";
-import { todosContract } from "./contracts/todos.ts";
-import { watchlistContract } from "./contracts/watchlist.ts";
-import { priceAlertsContract } from "./contracts/price-alerts.ts";
-import { marketNewsContract } from "./contracts/market-news.ts";
-import { basketsContract } from "./contracts/baskets.ts";
-import { pickListsContract } from "./contracts/pick-lists.ts";
-import { agentOpsContract, papersContract } from "./contracts/agent-ops.ts";
-import { agentModelRunsContract } from "./contracts/agent-model-runs.ts";
-import { optimizationsContract } from "./contracts/optimizations.ts";
-import { sealedHoldoutContract } from "./contracts/sealed-holdout.ts";
-import { quantLabContract } from "./contracts/quant-lab.ts";
-import { researchReportsContract } from "./contracts/research-reports.ts";
-import { researchScreenContract } from "./contracts/research-screen.ts";
-import { observabilityContract } from "./contracts/observability.ts";
-import { researchStudiesContract } from "./contracts/research-studies.ts";
-import { flowContract } from "./contracts/flow.ts";
-import { connectivityContract } from "./contracts/connectivity.ts";
-import { systemStatusContract } from "./contracts/system-status.ts";
-import { semanticTermsContract } from "./contracts/semantic-terms.ts";
-import { masterRulesContract } from "./contracts/master-rules.ts";
-import { clickLogContract } from "./contracts/click-log.ts";
-import { agentApiKeysContract } from "./contracts/agent-api-keys.ts";
-import { strategyLibraryContract } from "./contracts/strategy-library.ts";
-import { deploymentRequestsContract } from "./contracts/deployment-requests.ts";
-import { backtestRunsContract } from "./contracts/backtest-runs.ts";
-import { autopilotContract } from "./contracts/autopilot.ts";
 import { academyContract } from "./contracts/academy.ts";
-import { instantBacktestContract } from "./contracts/instant-backtest.ts";
-import { monkeyTestContract } from "./contracts/monkey-test.ts";
-import { stressAuditContract } from "./contracts/stress-audit.ts";
-import { playsContract } from "./contracts/plays.ts";
-import { setupReplayContract } from "./contracts/setup-replay.ts";
-import { researchLensesContract } from "./contracts/research-lenses.ts";
-import { openbbContract } from "./contracts/openbb.ts";
-import { lseDataContract } from "./contracts/lse-data.ts";
-import { openbbOverdueContract } from "./contracts/openbb-overdue.ts";
-import { openbbPriceFreshnessContract } from "./contracts/price-freshness.ts";
-import { sectorRotationContract } from "./contracts/sector-rotation.ts";
-import { sectorBreadthContract } from "./contracts/sector-breadth.ts";
+import { accountContract, preferencesContract } from "./contracts/account.ts";
+import { adminUsersContract } from "./contracts/admin-users.ts";
+import { agentApiKeysContract } from "./contracts/agent-api-keys.ts";
+import { agentModelRunsContract } from "./contracts/agent-model-runs.ts";
+import { agentOpsContract, papersContract } from "./contracts/agent-ops.ts";
+import { AppearanceFieldsSchema } from "./contracts/appearance.ts";
+import { assistantContract } from "./contracts/assistant.ts";
+import { autopilotContract } from "./contracts/autopilot.ts";
+import { backtestRunsContract } from "./contracts/backtest-runs.ts";
+import { basketsContract } from "./contracts/baskets.ts";
 import { breadth90Contract } from "./contracts/breadth-90.ts";
-import { goLiveDraftsContract } from "./contracts/golive-drafts.ts";
+import { clickLogContract } from "./contracts/click-log.ts";
 import { congressTradesContract } from "./contracts/congress-trades.ts";
-import { smartMoneyContract } from "./contracts/smart-money.ts";
-import { riskAllocatorContract } from "./contracts/risk-allocator.ts";
-import { marketDataContract } from "./contracts/market-data.ts";
-import { optionsAnalyticsContract } from "./contracts/options-analytics.ts";
-import { jevVerdictContract } from "./contracts/jev-verdict.ts";
-import { optionsChainContract } from "./contracts/options-chain.ts";
-import { portfolioMonitorContract } from "./contracts/portfolio-monitor.ts";
+import { connectivityContract } from "./contracts/connectivity.ts";
+import { contactContract } from "./contracts/contact.ts";
+import { crossAssetContract } from "./contracts/cross-asset.ts";
+import { createDashboardContract } from "./contracts/dashboard.ts";
+import { deploymentRequestsContract } from "./contracts/deployment-requests.ts";
 import { enginesContract } from "./contracts/engines.ts";
+import { flowContract } from "./contracts/flow.ts";
+import { goLiveDraftsContract } from "./contracts/golive-drafts.ts";
 import { ibkrMonitorContract } from "./contracts/ibkr-monitor.ts";
+import { ibkrRecoveryContract } from "./contracts/ibkr-recovery.ts";
+import { instantBacktestContract } from "./contracts/instant-backtest.ts";
+import { jevVerdictContract } from "./contracts/jev-verdict.ts";
+import { lseDataContract } from "./contracts/lse-data.ts";
 import { marketContextContract } from "./contracts/market-context.ts";
+import { marketDataContract } from "./contracts/market-data.ts";
 import { marketHealthContract } from "./contracts/market-health.ts";
+import { marketNewsContract } from "./contracts/market-news.ts";
 import { marketNotesContract } from "./contracts/market-notes.ts";
 import { marketRegimeContract } from "./contracts/market-regime.ts";
-import { ibkrRecoveryContract } from "./contracts/ibkr-recovery.ts";
+import { masterRulesContract } from "./contracts/master-rules.ts";
+import { monkeyTestContract } from "./contracts/monkey-test.ts";
 import { nautilusArmContract } from "./contracts/nautilus-arm.ts";
-import { vertexOrdersContract } from "./contracts/vertex-orders.ts";
+import { observabilityContract } from "./contracts/observability.ts";
+import { openbbContract } from "./contracts/openbb.ts";
+import { openbbOverdueContract } from "./contracts/openbb-overdue.ts";
+import { optimizationsContract } from "./contracts/optimizations.ts";
+import { optionsAnalyticsContract } from "./contracts/options-analytics.ts";
+import { optionsChainContract } from "./contracts/options-chain.ts";
 import { paperOrdersContract } from "./contracts/paper-orders.ts";
-import { assistantContract } from "./contracts/assistant.ts";
+import { pickListsContract } from "./contracts/pick-lists.ts";
+import { playsContract } from "./contracts/plays.ts";
+import { portfolioMonitorContract } from "./contracts/portfolio-monitor.ts";
+import { priceAlertsContract } from "./contracts/price-alerts.ts";
+import { openbbPriceFreshnessContract } from "./contracts/price-freshness.ts";
+import { quantLabContract } from "./contracts/quant-lab.ts";
+import { researchLensesContract } from "./contracts/research-lenses.ts";
+import { researchReportsContract } from "./contracts/research-reports.ts";
+import { researchScreenContract } from "./contracts/research-screen.ts";
+import { researchStudiesContract } from "./contracts/research-studies.ts";
+import { riskAllocatorContract } from "./contracts/risk-allocator.ts";
+import { sealedHoldoutContract } from "./contracts/sealed-holdout.ts";
+import { sectorBreadthContract } from "./contracts/sector-breadth.ts";
+import { sectorRotationContract } from "./contracts/sector-rotation.ts";
+import { semanticTermsContract } from "./contracts/semantic-terms.ts";
+import { setupReplayContract } from "./contracts/setup-replay.ts";
+import { smartMoneyContract } from "./contracts/smart-money.ts";
+import { strategyLibraryContract } from "./contracts/strategy-library.ts";
+import { stressAuditContract } from "./contracts/stress-audit.ts";
+import { systemStatusContract } from "./contracts/system-status.ts";
+import { todosContract } from "./contracts/todos.ts";
+import { vertexChartReadContract } from "./contracts/vertex-chart-read.ts";
+import { vertexExperienceContract } from "./contracts/vertex-experience.ts";
+import { vertexLocalSetupContract } from "./contracts/vertex-local-setup.ts";
+import { vertexNotificationReadContract } from "./contracts/vertex-notification-read.ts";
+import { vertexOrdersContract } from "./contracts/vertex-orders.ts";
+import { vertexReadContract } from "./contracts/vertex-read.ts";
+import { vertexResearchChatContract } from "./contracts/vertex-research-chat.ts";
+import { vertexResearchChatCopyCleanupContract } from "./contracts/vertex-research-chat-copy-cleanup-rpc.ts";
+import { vertexResearchChatResponseContract } from "./contracts/vertex-research-chat-response-rpc.ts";
+import { vertexViewerGrantsContract } from "./contracts/vertex-viewer-grants.ts";
+import { vertexWorkerContract } from "./contracts/vertex-worker-rpc.ts";
+import { watchlistContract } from "./contracts/watchlist.ts";
 import { generatedFeatureContracts } from "./generated/contract-registry.ts";
 
 export const FEATURE_ITEM_STATUSES = ["draft", "active", "archived"] as const;
@@ -110,13 +111,13 @@ export const FeatureItemMetadataSchema = z
   .transform((value): FeatureItemMetadata => value);
 
 export const FeatureItemSchema = z.object({
-  id: z.string().min(1),
-  name: z.string(),
-  description: z.string(),
-  status: FeatureItemStatusSchema,
-  metadata: FeatureItemMetadataSchema,
-  ownerId: z.string().min(1),
   createdAt: z.date(),
+  description: z.string(),
+  id: z.string().min(1),
+  metadata: FeatureItemMetadataSchema,
+  name: z.string(),
+  ownerId: z.string().min(1),
+  status: FeatureItemStatusSchema,
   updatedAt: z.date(),
 });
 
@@ -129,38 +130,38 @@ const ItemScopeSchema = OwnerScopeSchema.extend({
 });
 
 const MutationFieldsSchema = z.object({
-  name: z.string().trim().min(1).max(200),
   description: z.string().max(10_000),
   metadata: FeatureItemMetadataSchema.optional(),
+  name: z.string().trim().min(1).max(200),
 });
 
 export const EXPECTED_API_ERRORS = {
-  BAD_REQUEST: { status: 400, message: "Invalid request" },
-  UNAUTHORIZED: { status: 401, message: "Authentication required" },
-  FORBIDDEN: { status: 403, message: "Forbidden" },
-  NOT_FOUND: { status: 404, message: "Feature item not found" },
-  CONFLICT: { status: 409, message: "Feature item conflict" },
-  VALIDATION_ERROR: { status: 422, message: "Feature item validation failed" },
+  BAD_REQUEST: { message: "Invalid request", status: 400 },
+  CONFLICT: { message: "Feature item conflict", status: 409 },
+  FORBIDDEN: { message: "Forbidden", status: 403 },
+  NOT_FOUND: { message: "Feature item not found", status: 404 },
   STORAGE_ERROR: {
-    status: 503,
     message:
       "Feature item storage: database request failed; request not confirmed; reload to check, then retry",
+    status: 503,
   },
+  UNAUTHORIZED: { message: "Authentication required", status: 401 },
+  VALIDATION_ERROR: { message: "Feature item validation failed", status: 422 },
 } as const;
 
 const featureItem = oc.errors(EXPECTED_API_ERRORS);
 
 export const FeatureItemListInputSchema = OwnerScopeSchema.extend({
+  limit: z.number().int().min(1).max(100).default(50),
   query: z.string().trim().min(1).max(200).optional(),
   status: FeatureItemStatusSchema.optional(),
-  limit: z.number().int().min(1).max(100).default(50),
 }).strict();
 
 const list = featureItem
   .route({
     method: "GET",
-    path: "/feature-items",
     operationId: "featureItems.list",
+    path: "/feature-items",
     summary: "List feature items",
     tags: ["Feature items"],
   })
@@ -170,8 +171,8 @@ const list = featureItem
 const get = featureItem
   .route({
     method: "GET",
-    path: "/feature-items/{id}",
     operationId: "featureItems.get",
+    path: "/feature-items/{id}",
     summary: "Get a feature item",
     tags: ["Feature items"],
   })
@@ -181,8 +182,8 @@ const get = featureItem
 const create = featureItem
   .route({
     method: "POST",
-    path: "/feature-items",
     operationId: "featureItems.create",
+    path: "/feature-items",
     summary: "Create a feature item",
     tags: ["Feature items"],
   })
@@ -192,16 +193,16 @@ const create = featureItem
 const update = featureItem
   .route({
     method: "PATCH",
-    path: "/feature-items/{id}",
     operationId: "featureItems.update",
+    path: "/feature-items/{id}",
     summary: "Update a feature item",
     tags: ["Feature items"],
   })
   .input(
     ItemScopeSchema.extend({
-      name: z.string().trim().min(1).max(200).optional(),
       description: z.string().max(10_000).optional(),
       metadata: FeatureItemMetadataSchema.optional(),
+      name: z.string().trim().min(1).max(200).optional(),
     }).refine(
       (input) =>
         input.name !== undefined ||
@@ -215,8 +216,8 @@ const update = featureItem
 const changeStatus = featureItem
   .route({
     method: "PATCH",
-    path: "/feature-items/{id}/status",
     operationId: "featureItems.changeStatus",
+    path: "/feature-items/{id}/status",
     summary: "Change a feature item status",
     tags: ["Feature items"],
   })
@@ -226,8 +227,8 @@ const changeStatus = featureItem
 const archive = featureItem
   .route({
     method: "DELETE",
-    path: "/feature-items/{id}",
     operationId: "featureItems.archive",
+    path: "/feature-items/{id}",
     summary: "Archive a feature item",
     tags: ["Feature items"],
   })
@@ -242,8 +243,8 @@ export const AdminFeatureItemListInputSchema =
 const adminList = featureItem
   .route({
     method: "GET",
-    path: "/admin/feature-items",
     operationId: "admin.featureItems.list",
+    path: "/admin/feature-items",
     summary: "List feature items for an owner",
     tags: ["Admin"],
   })
@@ -251,18 +252,18 @@ const adminList = featureItem
   .output(z.array(FeatureItemSchema));
 
 export const THEME_PREFERENCE_ERRORS = {
-  BAD_REQUEST: { status: 400, message: "Invalid request" },
-  UNAUTHORIZED: { status: 401, message: "Authentication required" },
-  FORBIDDEN: { status: 403, message: "Forbidden" },
-  CONFLICT: { status: 409, message: "Theme preference conflict" },
-  VALIDATION_ERROR: {
-    status: 422,
-    message: "Theme preference validation failed",
-  },
+  BAD_REQUEST: { message: "Invalid request", status: 400 },
+  CONFLICT: { message: "Theme preference conflict", status: 409 },
+  FORBIDDEN: { message: "Forbidden", status: 403 },
   STORAGE_ERROR: {
-    status: 503,
     message:
       "Theme preference storage: database request failed; request not confirmed; reload to check, then retry",
+    status: 503,
+  },
+  UNAUTHORIZED: { message: "Authentication required", status: 401 },
+  VALIDATION_ERROR: {
+    message: "Theme preference validation failed",
+    status: 422,
   },
 } as const;
 
@@ -271,8 +272,8 @@ const themePreference = oc.errors(THEME_PREFERENCE_ERRORS);
 const getThemePreference = themePreference
   .route({
     method: "GET",
-    path: "/preferences/theme",
     operationId: "preferences.theme.get",
+    path: "/preferences/theme",
     summary: "Get the authenticated user's theme preference",
     tags: ["Preferences"],
   })
@@ -282,8 +283,8 @@ const getThemePreference = themePreference
 const updateThemePreference = themePreference
   .route({
     method: "PATCH",
-    path: "/preferences/theme",
     operationId: "preferences.theme.update",
+    path: "/preferences/theme",
     summary: "Update the authenticated user's theme preference",
     tags: ["Preferences"],
   })
@@ -293,99 +294,100 @@ const updateThemePreference = themePreference
 const dashboardDefinitions = createDashboardContract(FeatureItemSchema);
 
 export const appContract = {
-  featureItems: { list, get, create, update, changeStatus, archive },
+  featureItems: { archive, changeStatus, create, get, list, update },
   ...generatedFeatureContracts,
-  contact: contactContract,
+  academy: academyContract,
   account: accountContract,
   admin: {
     featureItems: { list: adminList },
     users: adminUsersContract,
   },
-  preferences: {
-    get: preferencesContract.get,
-    update: preferencesContract.update,
-    theme: { get: getThemePreference, update: updateThemePreference },
-  },
-  dashboard: dashboardDefinitions.contract,
-  vertex: {
-    ...vertexReadContract,
-    experience: vertexExperienceContract,
-    scoped: vertexChartReadContract,
-    notifications: vertexNotificationReadContract,
-    localSetup: vertexLocalSetupContract,
-    viewerGrants: vertexViewerGrantsContract,
-    researchChat: {
-      ...vertexResearchChatContract,
-      ...vertexResearchChatResponseContract,
-      ...vertexResearchChatCopyCleanupContract,
-    },
-  },
-  vertexWorker: vertexWorkerContract,
-  watchlist: watchlistContract,
-  priceAlerts: priceAlertsContract,
-  marketNews: marketNewsContract,
-  baskets: basketsContract,
-  pickLists: pickListsContract,
-  todos: todosContract,
+  agentApiKeys: agentApiKeysContract,
+  agentModelRuns: agentModelRunsContract,
   agentOps: {
     ...agentOpsContract,
     optimizations: optimizationsContract,
     sealedHoldout: sealedHoldoutContract,
   },
-  quantLab: quantLabContract,
-  researchReports: researchReportsContract,
-  researchScreen: researchScreenContract,
-  researchStudies: researchStudiesContract,
-  observability: observabilityContract,
-  flow: flowContract,
-  connectivity: connectivityContract,
-  systemStatus: systemStatusContract,
-  semanticTerms: semanticTermsContract,
-  masterRules: masterRulesContract,
-  clickLog: clickLogContract,
-  papers: papersContract,
-  agentModelRuns: agentModelRunsContract,
-  agentApiKeys: agentApiKeysContract,
-  strategyLibrary: strategyLibraryContract,
-  deploymentRequests: deploymentRequestsContract,
-  marketData: marketDataContract,
-  optionsAnalytics: optionsAnalyticsContract,
-  jevVerdict: jevVerdictContract,
-  optionsChain: optionsChainContract,
-  instantBacktest: instantBacktestContract,
-  monkeyTest: monkeyTestContract,
-  stressAudit: stressAuditContract,
-  setupReplay: setupReplayContract,
-  plays: playsContract,
-  academy: academyContract,
-  backtestRuns: backtestRunsContract,
+  assistant: assistantContract,
   autopilot: autopilotContract,
-  researchLenses: researchLensesContract,
+  backtestRuns: backtestRunsContract,
+  baskets: basketsContract,
+  breadth90: breadth90Contract,
+  clickLog: clickLogContract,
+  congressTrades: congressTradesContract,
+  connectivity: connectivityContract,
+  contact: contactContract,
+  crossAsset: crossAssetContract,
+  dashboard: dashboardDefinitions.contract,
+  deploymentRequests: deploymentRequestsContract,
+  engines: enginesContract,
+  flow: flowContract,
+  goLiveDrafts: goLiveDraftsContract,
+  ibkrMonitor: ibkrMonitorContract,
+  ibkrRecovery: ibkrRecoveryContract,
+  instantBacktest: instantBacktestContract,
+  jevVerdict: jevVerdictContract,
+  lseData: lseDataContract,
+  marketContext: marketContextContract,
+  marketData: marketDataContract,
+  marketHealth: marketHealthContract,
+  marketNews: marketNewsContract,
+  marketNotes: marketNotesContract,
+  marketRegime: marketRegimeContract,
+  masterRules: masterRulesContract,
+  monkeyTest: monkeyTestContract,
+  nautilusArm: nautilusArmContract,
+  observability: observabilityContract,
   openbb: {
     ...openbbContract,
     ...openbbOverdueContract,
     ...openbbPriceFreshnessContract,
   },
-  lseData: lseDataContract,
+  optionsAnalytics: optionsAnalyticsContract,
+  optionsChain: optionsChainContract,
+  paperOrders: paperOrdersContract,
+  papers: papersContract,
+  pickLists: pickListsContract,
+  plays: playsContract,
+  portfolioMonitor: portfolioMonitorContract,
+  preferences: {
+    get: preferencesContract.get,
+    theme: { get: getThemePreference, update: updateThemePreference },
+    update: preferencesContract.update,
+  },
+  priceAlerts: priceAlertsContract,
+  quantLab: quantLabContract,
+  researchLenses: researchLensesContract,
+  researchReports: researchReportsContract,
+  researchScreen: researchScreenContract,
+  researchStudies: researchStudiesContract,
+  riskAllocator: riskAllocatorContract,
   sectorBreadth: sectorBreadthContract,
   sectorRotation: sectorRotationContract,
-  breadth90: breadth90Contract,
-  goLiveDrafts: goLiveDraftsContract,
-  congressTrades: congressTradesContract,
+  semanticTerms: semanticTermsContract,
+  setupReplay: setupReplayContract,
   smartMoney: smartMoneyContract,
-  riskAllocator: riskAllocatorContract,
-  portfolioMonitor: portfolioMonitorContract,
-  ibkrMonitor: ibkrMonitorContract,
-  engines: enginesContract,
-  marketContext: marketContextContract,
-  marketHealth: marketHealthContract,
-  marketNotes: marketNotesContract,
-  marketRegime: marketRegimeContract,
-  ibkrRecovery: ibkrRecoveryContract,
-  nautilusArm: nautilusArmContract,
+  strategyLibrary: strategyLibraryContract,
+  stressAudit: stressAuditContract,
+  systemStatus: systemStatusContract,
+  todos: todosContract,
+  vertex: {
+    ...vertexReadContract,
+    experience: vertexExperienceContract,
+    localSetup: vertexLocalSetupContract,
+    notifications: vertexNotificationReadContract,
+    researchChat: {
+      ...vertexResearchChatContract,
+      ...vertexResearchChatResponseContract,
+      ...vertexResearchChatCopyCleanupContract,
+    },
+    scoped: vertexChartReadContract,
+    viewerGrants: vertexViewerGrantsContract,
+  },
   vertexOrders: vertexOrdersContract,
-  paperOrders: paperOrdersContract,
-  assistant: assistantContract,
+  vertexWorker: vertexWorkerContract,
+  watchlist: watchlistContract,
 };
 
 export type FeatureItemInput = z.input<typeof FeatureItemSchema>;
@@ -439,16 +441,6 @@ export {
   AdminUsersListOutputSchema,
 } from "./contracts/admin-users.ts";
 export type {
-  ContactSubmitInput,
-  ContactSubmitOutput,
-} from "./contracts/contact.ts";
-export {
-  CONTACT_ERRORS,
-  CONTACT_LIMIT_CHECK_FAILED_MESSAGE,
-  ContactSubmitInputSchema,
-  ContactSubmitOutputSchema,
-} from "./contracts/contact.ts";
-export type {
   Density,
   FontSize,
   Radius,
@@ -465,11 +457,21 @@ export {
   THEME_NAMES,
   ThemeNameSchema,
 } from "./contracts/appearance.ts";
+export type {
+  ContactSubmitInput,
+  ContactSubmitOutput,
+} from "./contracts/contact.ts";
+export {
+  CONTACT_ERRORS,
+  CONTACT_LIMIT_CHECK_FAILED_MESSAGE,
+  ContactSubmitInputSchema,
+  ContactSubmitOutputSchema,
+} from "./contracts/contact.ts";
 export type { CapabilityProjection } from "./contracts/dashboard.ts";
 export { CapabilityProjectionSchema } from "./contracts/dashboard.ts";
+export type { VertexModulesListInput } from "./contracts/vertex-read.ts";
 export {
   VERTEX_READ_ERRORS,
   VertexModulesListInputSchema,
   VertexModulesListOutputSchema,
 } from "./contracts/vertex-read.ts";
-export type { VertexModulesListInput } from "./contracts/vertex-read.ts";
