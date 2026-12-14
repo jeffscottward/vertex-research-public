@@ -103008,6 +103008,1111 @@
         ]
       }
     },
+    "/cross-asset": {
+      "get": {
+        "operationId": "crossAsset.get",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "asOf": {
+                      "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                      "type": "string"
+                    },
+                    "btcGold": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "cross": {
+                          "anyOf": [
+                            {
+                              "enum": [
+                                "up",
+                                "down"
+                              ],
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "grade": {
+                          "enum": [
+                            "not supported",
+                            "weak",
+                            "not graded"
+                          ],
+                          "type": "string"
+                        },
+                        "inputs": {
+                          "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "id": {
+                                "maxLength": 20,
+                                "minLength": 1,
+                                "type": "string"
+                              },
+                              "lastDate": {
+                                "anyOf": [
+                                  {
+                                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "lastDate"
+                            ],
+                            "type": "object"
+                          },
+                          "maxItems": 21,
+                          "minItems": 1,
+                          "type": "array"
+                        },
+                        "lastDownCross": {
+                          "anyOf": [
+                            {
+                              "additionalProperties": false,
+                              "properties": {
+                                "btcLow": {
+                                  "type": "number"
+                                },
+                                "lowBroken": {
+                                  "type": "boolean"
+                                },
+                                "week": {
+                                  "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "btcLow",
+                                "lowBroken",
+                                "week"
+                              ],
+                              "type": "object"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "previousRoc4": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "ratio": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "reason": {
+                          "anyOf": [
+                            {
+                              "maxLength": 200,
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "roc4": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "side": {
+                          "anyOf": [
+                            {
+                              "enum": [
+                                "above",
+                                "below"
+                              ],
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "stale": {
+                          "type": "boolean"
+                        },
+                        "status": {
+                          "enum": [
+                            "ok",
+                            "insufficient_data"
+                          ],
+                          "type": "string"
+                        },
+                        "week": {
+                          "anyOf": [
+                            {
+                              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "grade",
+                        "inputs",
+                        "reason",
+                        "stale",
+                        "status",
+                        "cross",
+                        "lastDownCross",
+                        "previousRoc4",
+                        "ratio",
+                        "roc4",
+                        "side",
+                        "week"
+                      ],
+                      "type": "object"
+                    },
+                    "hgxPeak": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "grade": {
+                          "enum": [
+                            "not supported",
+                            "weak",
+                            "not graded"
+                          ],
+                          "type": "string"
+                        },
+                        "hgxChangePct": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "inputs": {
+                          "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "id": {
+                                "maxLength": 20,
+                                "minLength": 1,
+                                "type": "string"
+                              },
+                              "lastDate": {
+                                "anyOf": [
+                                  {
+                                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "lastDate"
+                            ],
+                            "type": "object"
+                          },
+                          "maxItems": 21,
+                          "minItems": 1,
+                          "type": "array"
+                        },
+                        "peakClose": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "peakDate": {
+                          "anyOf": [
+                            {
+                              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "reason": {
+                          "anyOf": [
+                            {
+                              "maxLength": 200,
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "spxChangePct": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "stale": {
+                          "type": "boolean"
+                        },
+                        "status": {
+                          "enum": [
+                            "ok",
+                            "insufficient_data"
+                          ],
+                          "type": "string"
+                        },
+                        "tradingDaysSincePeak": {
+                          "anyOf": [
+                            {
+                              "maximum": 9007199254740991,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "grade",
+                        "inputs",
+                        "reason",
+                        "stale",
+                        "status",
+                        "hgxChangePct",
+                        "peakClose",
+                        "peakDate",
+                        "spxChangePct",
+                        "tradingDaysSincePeak"
+                      ],
+                      "type": "object"
+                    },
+                    "kwebDxy": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "correlation20": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "correlation60": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "date": {
+                          "anyOf": [
+                            {
+                              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "dxyChange20Pct": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "dxyDown": {
+                          "anyOf": [
+                            {
+                              "type": "boolean"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "dxyStretched": {
+                          "anyOf": [
+                            {
+                              "type": "boolean"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "grade": {
+                          "enum": [
+                            "not supported",
+                            "weak",
+                            "not graded"
+                          ],
+                          "type": "string"
+                        },
+                        "inputs": {
+                          "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "id": {
+                                "maxLength": 20,
+                                "minLength": 1,
+                                "type": "string"
+                              },
+                              "lastDate": {
+                                "anyOf": [
+                                  {
+                                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "lastDate"
+                            ],
+                            "type": "object"
+                          },
+                          "maxItems": 21,
+                          "minItems": 1,
+                          "type": "array"
+                        },
+                        "kwebBullishReversal": {
+                          "anyOf": [
+                            {
+                              "type": "boolean"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "kwebNewLow": {
+                          "anyOf": [
+                            {
+                              "type": "boolean"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "reason": {
+                          "anyOf": [
+                            {
+                              "maxLength": 200,
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "setup": {
+                          "anyOf": [
+                            {
+                              "type": "boolean"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "stale": {
+                          "type": "boolean"
+                        },
+                        "status": {
+                          "enum": [
+                            "ok",
+                            "insufficient_data"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "grade",
+                        "inputs",
+                        "reason",
+                        "stale",
+                        "status",
+                        "correlation20",
+                        "correlation60",
+                        "date",
+                        "dxyChange20Pct",
+                        "dxyDown",
+                        "dxyStretched",
+                        "kwebBullishReversal",
+                        "kwebNewLow",
+                        "setup"
+                      ],
+                      "type": "object"
+                    },
+                    "researchOnlyNote": {
+                      "const": "Research context only. Not a trade signal."
+                    },
+                    "spxDbc": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "change52wPct": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "distancePct": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "grade": {
+                          "enum": [
+                            "not supported",
+                            "weak",
+                            "not graded"
+                          ],
+                          "type": "string"
+                        },
+                        "inputs": {
+                          "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "id": {
+                                "maxLength": 20,
+                                "minLength": 1,
+                                "type": "string"
+                              },
+                              "lastDate": {
+                                "anyOf": [
+                                  {
+                                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "lastDate"
+                            ],
+                            "type": "object"
+                          },
+                          "maxItems": 21,
+                          "minItems": 1,
+                          "type": "array"
+                        },
+                        "ratio": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "reason": {
+                          "anyOf": [
+                            {
+                              "maxLength": 200,
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "side": {
+                          "anyOf": [
+                            {
+                              "enum": [
+                                "above",
+                                "below"
+                              ],
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "stale": {
+                          "type": "boolean"
+                        },
+                        "status": {
+                          "enum": [
+                            "ok",
+                            "insufficient_data"
+                          ],
+                          "type": "string"
+                        },
+                        "trend": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "week": {
+                          "anyOf": [
+                            {
+                              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "grade",
+                        "inputs",
+                        "reason",
+                        "stale",
+                        "status",
+                        "change52wPct",
+                        "distancePct",
+                        "ratio",
+                        "side",
+                        "trend",
+                        "week"
+                      ],
+                      "type": "object"
+                    },
+                    "spxHgx": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "correlation": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "grade": {
+                          "enum": [
+                            "not supported",
+                            "weak",
+                            "not graded"
+                          ],
+                          "type": "string"
+                        },
+                        "inputs": {
+                          "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "id": {
+                                "maxLength": 20,
+                                "minLength": 1,
+                                "type": "string"
+                              },
+                              "lastDate": {
+                                "anyOf": [
+                                  {
+                                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "lastDate"
+                            ],
+                            "type": "object"
+                          },
+                          "maxItems": 21,
+                          "minItems": 1,
+                          "type": "array"
+                        },
+                        "previousCorrelation": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "reason": {
+                          "anyOf": [
+                            {
+                              "maxLength": 200,
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "stale": {
+                          "type": "boolean"
+                        },
+                        "status": {
+                          "enum": [
+                            "ok",
+                            "insufficient_data"
+                          ],
+                          "type": "string"
+                        },
+                        "week": {
+                          "anyOf": [
+                            {
+                              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "weeksBelowZero": {
+                          "anyOf": [
+                            {
+                              "maximum": 52,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "grade",
+                        "inputs",
+                        "reason",
+                        "stale",
+                        "status",
+                        "correlation",
+                        "previousCorrelation",
+                        "week",
+                        "weeksBelowZero"
+                      ],
+                      "type": "object"
+                    },
+                    "usoScan": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "date": {
+                          "anyOf": [
+                            {
+                              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "flaggedCount": {
+                          "anyOf": [
+                            {
+                              "maximum": 9007199254740991,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "grade": {
+                          "enum": [
+                            "not supported",
+                            "weak",
+                            "not graded"
+                          ],
+                          "type": "string"
+                        },
+                        "inputs": {
+                          "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "id": {
+                                "maxLength": 20,
+                                "minLength": 1,
+                                "type": "string"
+                              },
+                              "lastDate": {
+                                "anyOf": [
+                                  {
+                                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "lastDate"
+                            ],
+                            "type": "object"
+                          },
+                          "maxItems": 21,
+                          "minItems": 1,
+                          "type": "array"
+                        },
+                        "reason": {
+                          "anyOf": [
+                            {
+                              "maxLength": 200,
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "rows": {
+                          "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "correlation": {
+                                "anyOf": [
+                                  {
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "flagged": {
+                                "type": "boolean"
+                              },
+                              "id": {
+                                "maxLength": 20,
+                                "minLength": 1,
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "correlation",
+                              "flagged",
+                              "id"
+                            ],
+                            "type": "object"
+                          },
+                          "maxItems": 20,
+                          "type": "array"
+                        },
+                        "stale": {
+                          "type": "boolean"
+                        },
+                        "status": {
+                          "enum": [
+                            "ok",
+                            "insufficient_data"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "grade",
+                        "inputs",
+                        "reason",
+                        "stale",
+                        "status",
+                        "date",
+                        "flaggedCount",
+                        "rows"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "asOf",
+                    "btcGold",
+                    "hgxPeak",
+                    "kwebDxy",
+                    "researchOnlyNote",
+                    "spxDbc",
+                    "spxHgx",
+                    "usoScan"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "BAD_REQUEST"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Invalid request",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 400
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "400"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "UNAUTHORIZED"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Authentication required",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 401
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "401"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "FORBIDDEN"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Forbidden",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 403
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "403"
+          }
+        },
+        "summary": "Read-only cross-asset readouts: BTC/gold ROC(4), SPX/HGX correlation, HGX peak divergence, USO correlation scan, KWEB/DXY, SPX/DBC trend",
+        "tags": [
+          "Market context"
+        ]
+      }
+    },
     "/dashboard/summary": {
       "get": {
         "operationId": "dashboard.summary",
@@ -177271,7 +178376,26 @@
                                     "SPY",
                                     "TNX",
                                     "USO",
-                                    "YM=F"
+                                    "YM=F",
+                                    "BTC-USD",
+                                    "DBC",
+                                    "DXY",
+                                    "HGX",
+                                    "JETS",
+                                    "KWEB",
+                                    "SOXX",
+                                    "SPX",
+                                    "XLB",
+                                    "XLC",
+                                    "XLE",
+                                    "XLF",
+                                    "XLI",
+                                    "XLK",
+                                    "XLP",
+                                    "XLRE",
+                                    "XLU",
+                                    "XLV",
+                                    "XLY"
                                   ],
                                   "type": "string"
                                 }
@@ -179689,7 +180813,8 @@
                       "global-macro",
                       "sec-fundamentals",
                       "yahoo-dividends",
-                      "ais-vessels"
+                      "ais-vessels",
+                      "cross-asset-prices"
                     ],
                     "type": "string"
                   }
@@ -182897,7 +184022,8 @@
                       "global-macro",
                       "sec-fundamentals",
                       "yahoo-dividends",
-                      "ais-vessels"
+                      "ais-vessels",
+                      "cross-asset-prices"
                     ],
                     "type": "string"
                   },

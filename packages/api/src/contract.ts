@@ -73,6 +73,7 @@ import { ibkrMonitorContract } from "./contracts/ibkr-monitor.ts";
 import { marketContextContract } from "./contracts/market-context.ts";
 import { marketHealthContract } from "./contracts/market-health.ts";
 import { marketNotesContract } from "./contracts/market-notes.ts";
+import { crossAssetContract } from "./contracts/cross-asset.ts";
 import { marketRegimeContract } from "./contracts/market-regime.ts";
 import { ibkrRecoveryContract } from "./contracts/ibkr-recovery.ts";
 import { nautilusArmContract } from "./contracts/nautilus-arm.ts";
@@ -383,6 +384,7 @@ export const appContract = {
   marketHealth: marketHealthContract,
   marketNotes: marketNotesContract,
   marketRegime: marketRegimeContract,
+  crossAsset: crossAssetContract,
   ibkrRecovery: ibkrRecoveryContract,
   nautilusArm: nautilusArmContract,
   vertexOrders: vertexOrdersContract,

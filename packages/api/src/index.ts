@@ -149,6 +149,7 @@ export {
   type ConnectivityPlannedAlert,
   type ConnectivityProviderStatus,
 } from "./contracts/connectivity.ts";
+export * from "./contracts/cross-asset.ts";
 export * from "./contracts/deployment-requests.ts";
 export * from "./contracts/engine-comparison.ts";
 export * from "./contracts/engines.ts";

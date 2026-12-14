@@ -23,20 +23,25 @@ import {
   OPENBB_BLOCKED_ESCALATE_MS,
   OPENBB_BLOCKED_RETRY_TOLERANCE_MS,
   OPENBB_CFE_FALLBACK_NOTE,
+  OPENBB_CROSS_ASSET_SERIES_IDS,
+  OPENBB_CROSS_ASSET_SOURCE,
   OPENBB_DAILY_BAR_SYMBOLS,
   OPENBB_DAILY_PRICES_SOURCE,
   OPENBB_JOBS,
-  OpenbbAisVesselsInputSchema,
   OPENBB_PRICE_SERIES_IDS,
   OPENBB_ROW_SCHEMAS,
   OPENBB_TABLES,
+  OpenbbAisVesselsInputSchema,
   OpenbbBatchDocumentSchema,
+  type OpenbbCrossAssetSeriesId,
   OpenbbEventsInputSchema,
   OpenbbIngestBatchSchema,
   OpenbbIngestInputSchema,
+  type OpenbbPriceSeriesId,
   OpenbbRecordRunInputSchema,
   openbbBlockedError,
   openbbBlockedRetryAt,
+  openbbSeriesJob,
 } from "./contracts/openbb.ts";
 import { createApiContext } from "./server/context.ts";
 import { handleApiRequest, handleOpenApiRequest } from "./server/handler.ts";
@@ -833,7 +838,10 @@ describe("openbb writes", () => {
 });
 
 describe("openbb daily prices", () => {
-  const point = (seriesId: "SPY" | "TNX" | "VIX", date: string) => ({
+  const point = (
+    seriesId: OpenbbPriceSeriesId | OpenbbCrossAssetSeriesId | "VIX",
+    date: string
+  ) => ({
     adjClose: seriesId === "SPY" ? 99.5 : null,
     close: 100,
     date,
@@ -893,6 +901,66 @@ describe("openbb daily prices", () => {
       { ...row, symbol: "TNX" },
     ])
       expect(parse("daily-prices", [bad], "daily_bars")).toBe(false);
+  });
+
+  it("gives every cross-asset series to cross-asset-prices only", () => {
+    const parse = (job: string, rows: unknown[]) =>
+      OpenbbIngestInputSchema.safeParse({
+        batch: { rows, table: "daily_series" },
+        job,
+      }).success;
+    // The fetcher's id list (services/openbb/vertex_openbb/rows.py) equals the contract's.
+    const rows = readFileSync(
+      new URL(
+        "../../../services/openbb/vertex_openbb/rows.py",
+        import.meta.url
+      ),
+      "utf8"
+    );
+    const tuple = /CROSS_ASSET_IDS = \(([^)]*)\)/u.exec(rows)?.[1] ?? "";
+    expect([...tuple.matchAll(/"([^"]+)"/gu)].map((m) => m[1]).sort()).toEqual(
+      [...OPENBB_CROSS_ASSET_SERIES_IDS].sort()
+    );
+    expect(parse("cross-asset-prices", [point("SPX", "2026-11-20")])).toBe(
+      true
+    );
+    expect(parse("cboe-vol-indices", [point("SPX", "2026-11-20")])).toBe(false);
+    expect(parse("daily-prices", [point("DBC", "2026-11-20")])).toBe(false);
+    expect(parse("cross-asset-prices", [point("VIX", "2026-11-20")])).toBe(
+      false
+    );
+    expect(parse("cross-asset-prices", [point("USO", "2026-11-20")])).toBe(
+      false
+    );
+    expect(openbbSeriesJob("BTC-USD")).toBe("cross-asset-prices");
+    expect(openbbSeriesJob("VIX")).toBe("cboe-vol-indices");
+    expect(openbbSeriesJob("NDX")).toBeNull();
+  });
+
+  it("creates cross-asset series with their kind and the Yahoo source", async () => {
+    const repos = fakes();
+    const client = clientFor({ apiKey: PLAINTEXT, fakes: repos });
+    expect(
+      await client.openbb.ingest({
+        batch: {
+          rows: [point("HGX", "2026-11-20"), point("KWEB", "2026-11-20")],
+          table: "daily_series",
+        },
+        job: "cross-asset-prices",
+      })
+    ).toEqual({ received: 2, table: "daily_series", written: 2 });
+    const calls = repos.series.upsertPoints.mock.calls as [
+      Record<string, unknown>,
+      Record<string, unknown>[],
+      Record<string, unknown>,
+    ][];
+    expect(calls[0]?.[0]).toMatchObject({
+      id: "HGX",
+      kind: "index",
+      source: OPENBB_CROSS_ASSET_SOURCE,
+    });
+    expect(calls[0]?.[2]).toEqual({ createIfMissing: true });
+    expect(calls[1]?.[0]).toMatchObject({ id: "KWEB", kind: "etf" });
   });
 
   it("appends price points with their kind, source, adjusted close and createIfMissing false", async () => {

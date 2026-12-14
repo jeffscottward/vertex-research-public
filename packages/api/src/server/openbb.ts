@@ -1,6 +1,7 @@
 import {
   MarketBarsInputError,
   type MarketBarsRepository,
+  type MarketDailySeriesInput,
   MarketDailySeriesInputError,
   type MarketDailySeriesRepository,
   type Openbb13fFilingRow,
@@ -15,6 +16,8 @@ import {
   OPENBB_AIS_CATEGORIES,
   OPENBB_AIS_COVERAGE_NOTE,
   OPENBB_CORE7,
+  OPENBB_CROSS_ASSET_SERIES_KINDS,
+  OPENBB_CROSS_ASSET_SOURCE,
   OPENBB_DAILY_BAR_SYMBOLS,
   OPENBB_DAILY_PRICES_SOURCE,
   OPENBB_INSIDER_CLUSTER_SPAN_DAYS,
@@ -29,6 +32,7 @@ import {
   type OpenbbMacroOutput,
   type OpenbbVolContextOutput,
   openbbBlockedRetryAt,
+  openbbIsCrossAssetSeriesId,
   openbbIsPriceSeriesId,
   SEC_FORM4_DEFAULT_DAYS,
   SEC_FORM4_STATE_MAX_ACCESSIONS,
@@ -295,6 +299,32 @@ const ratio = (top: Close | undefined, bottom: Close | undefined) =>
     ? null
     : top.close / bottom.close;
 
+/**
+ * Kind, source and create rule of a daily_series id: price series must already exist (manual
+ * import); cross-asset series and Cboe vol indices are created on their first ingest.
+ */
+const dailySeriesOwner = (
+  id: string
+): Readonly<{
+  createIfMissing: boolean;
+  kind: MarketDailySeriesInput["kind"];
+  source: string;
+}> => {
+  if (openbbIsPriceSeriesId(id))
+    return {
+      createIfMissing: false,
+      kind: OPENBB_PRICE_SERIES_KINDS[id],
+      source: OPENBB_DAILY_PRICES_SOURCE,
+    };
+  if (openbbIsCrossAssetSeriesId(id))
+    return {
+      createIfMissing: true,
+      kind: OPENBB_CROSS_ASSET_SERIES_KINDS[id],
+      source: OPENBB_CROSS_ASSET_SOURCE,
+    };
+  return { createIfMissing: true, kind: "index", source: "cboe" };
+};
+
 const ingest = api.openbb.ingest
   .use(requireOperator)
   .handler(async ({ context, input, errors }) => {
@@ -312,20 +342,20 @@ const ingest = api.openbb.ingest
           ...point,
           adjClose: point.adjClose ?? null,
         }));
-        const price = openbbIsPriceSeriesId(id);
+        const owner = dailySeriesOwner(id);
         try {
-          // Price series must already exist (manual import); Cboe vol indices may be created.
-          // Points of a series another source owns are appended only after its last date, so
-          // `written` counts what was stored, not what was sent.
+          // Price series must already exist (manual import); Cboe vol indices and cross-asset
+          // series may be created. Points of a series another source owns are appended only
+          // after its last date, so `written` counts what was stored, not what was sent.
           const result = await series.upsertPoints(
             {
               id,
-              kind: price ? OPENBB_PRICE_SERIES_KINDS[id] : "index",
-              source: price ? OPENBB_DAILY_PRICES_SOURCE : "cboe",
+              kind: owner.kind,
+              source: owner.source,
               sourceSha256: await sha256Hex(JSON.stringify(points)),
             },
             points,
-            { createIfMissing: !price }
+            { createIfMissing: owner.createIfMissing }
           );
           written += result.written;
         } catch (error) {

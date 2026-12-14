@@ -28,6 +28,11 @@ DERIVED_IDS = ("EY_TNX_RATIO",)
 PRICE_SERIES_IDS = ETF_IDS + FUTURE_IDS + YIELD_INDEX_IDS + DERIVED_IDS
 # Symbols with a stored 1d bar series (OPENBB_DAILY_BAR_SYMBOLS in the contract).
 DAILY_BAR_SYMBOLS = ETF_IDS + FUTURE_IDS
+# Series of the job cross-asset-prices (OPENBB_CROSS_ASSET_SERIES_KINDS in the contract).
+CROSS_ASSET_IDS = (
+    "BTC-USD", "SPX", "HGX", "DXY", "DBC", "KWEB", "SOXX", "JETS",
+    "XLB", "XLC", "XLE", "XLF", "XLI", "XLK", "XLP", "XLRE", "XLU", "XLV", "XLY",
+)
 COT_CATEGORIES = (
     "dealer", "asset_manager", "leveraged_funds", "producer_merchant",
     "swap_dealer", "managed_money", "other_reportables", "nonreportable",
@@ -162,7 +167,7 @@ def _label(limit: int, nullable: bool = False) -> Field:
 TABLES: dict[str, dict[str, Field]] = {
     "daily_series": {
         "adjClose": F_NULL, "close": F, "date": D, "high": F_NULL, "low": F_NULL, "open": F_NULL,
-        "seriesId": Field("enum", values=VOL_INDEX_IDS + PRICE_SERIES_IDS),
+        "seriesId": Field("enum", values=VOL_INDEX_IDS + PRICE_SERIES_IDS + CROSS_ASSET_IDS),
     },
     "daily_bars": {
         "close": PRICE, "date": D, "high": PRICE, "low": PRICE, "open": PRICE,
