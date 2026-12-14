@@ -363,9 +363,12 @@ describe("MarketReadoutsCard", () => {
   });
 
   it("shows loading, then an operator notice on FORBIDDEN", async () => {
-    const { promise, reject } =
-      Promise.withResolvers<MarketReadoutsGetOutput>();
-    const container = await render({ get: () => promise });
+    // The web tsconfig library has no Promise.withResolvers, so keep the executor form.
+    let reject: (error: unknown) => void = () => undefined;
+    const pending = new Promise<MarketReadoutsGetOutput>((_resolve, fail) => {
+      reject = fail;
+    });
+    const container = await render({ get: () => pending });
     expect(container.querySelector('[role="status"]')?.textContent).toBe(
       "Loading readouts…"
     );
