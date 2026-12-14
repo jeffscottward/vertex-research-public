@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="360" viewBox="0 0 960 360" font-family="sans-serif">
+  <rect width="960" height="360" fill="#111418"/>
+  <text x="480" y="36" fill="#e8e3d3" font-size="22" text-anchor="middle">Market Net Flow dip-buy veto (@figuringoutmoney #4)</text>
+  <g transform="translate(30,60)">
+    <rect width="430" height="270" rx="14" fill="#1b2027" stroke="#6b7280"/>
+    <text x="215" y="34" fill="#9ca3af" font-size="18" text-anchor="middle">BEFORE</text>
+    <polyline points="40,90 90,80 140,110 190,150 240,175 290,200 340,215 390,225" fill="none" stroke="#e8e3d3" stroke-width="3"/>
+    <text x="40" y="70" fill="#e8e3d3" font-size="13">SPY dip</text>
+    <text x="215" y="250" fill="#f59e0b" font-size="34" text-anchor="middle">?</text>
+    <text x="215" y="138" fill="#9ca3af" font-size="14" text-anchor="middle">"don't buy this dip" = untested claim</text>
+  </g>
+  <g transform="translate(500,60)">
+    <rect width="430" height="270" rx="14" fill="#1b2027" stroke="#c9a227"/>
+    <text x="215" y="34" fill="#c9a227" font-size="18" text-anchor="middle">AFTER</text>
+    <rect x="40" y="70" width="150" height="56" rx="8" fill="#3b1f24" stroke="#ef4444"/>
+    <text x="115" y="94" fill="#fca5a5" font-size="13" text-anchor="middle">vetoed dips</text>
+    <text x="115" y="114" fill="#fca5a5" font-size="12" text-anchor="middle">puts up, calls &lt; 0</text>
+    <rect x="240" y="70" width="150" height="56" rx="8" fill="#16302a" stroke="#22c55e"/>
+    <text x="315" y="94" fill="#86efac" font-size="13" text-anchor="middle">other dips</text>
+    <text x="315" y="114" fill="#86efac" font-size="12" text-anchor="middle">no veto</text>
+    <line x1="115" y1="130" x2="215" y2="170" stroke="#e8e3d3"/><line x1="315" y1="130" x2="215" y2="170" stroke="#e8e3d3"/>
+    <rect x="115" y="170" width="200" height="40" rx="8" fill="#111418" stroke="#c9a227"/>
+    <text x="215" y="195" fill="#e8e3d3" font-size="13" text-anchor="middle">SPY return: to close, next close</text>
+    <text x="215" y="240" fill="#c9a227" font-size="15" text-anchor="middle">verdict: supported / not / inconclusive</text>
+  </g>
+</svg>
