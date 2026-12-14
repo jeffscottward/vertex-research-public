@@ -103,7 +103,7 @@ describe("qqqIvHvReadout (#5)", () => {
     expect(qqqIvHvReadout(null, qqq, "2026-12-14")).toMatchObject({
       reason: "No stored VXN closes.",
       stale: true,
-      state: "unavailable",
+      state: "no_reading",
     });
     expect(qqqIvHvReadout(empty, qqq, "2026-12-14").reason).toBe(
       "No stored VXN closes."
@@ -125,7 +125,7 @@ describe("qqqIvHvReadout (#5)", () => {
     expect(qqqIvHvReadout(vxnAt(20), short, "2026-12-14")).toMatchObject({
       asOf: "2026-12-11",
       reason: "Fewer than 22 QQQ closes up to 2026-12-11.",
-      state: "unavailable",
+      state: "no_reading",
     });
     const withZero: DailyCloses = {
       close: qqq.close.map((close, index) =>
@@ -134,7 +134,7 @@ describe("qqqIvHvReadout (#5)", () => {
       dates: qqq.dates,
     };
     expect(qqqIvHvReadout(vxnAt(20), withZero, "2026-12-14").state).toBe(
-      "unavailable"
+      "no_reading"
     );
     const flat = series("2026-10-01", "2026-12-11", () => 500);
     expect(qqqIvHvReadout(vxnAt(20), flat, "2026-12-14").reason).toBe(
@@ -211,11 +211,11 @@ describe("santaClausReadout (#23)", () => {
     expect(santaClausReadout(null, "2026-12-14")).toMatchObject({
       asOf: null,
       reason: "No stored SPY closes.",
-      state: "unavailable",
+      state: "no_reading",
     });
     expect(
       santaClausReadout({ close: [], dates: [] }, "2026-12-14").state
-    ).toBe("unavailable");
+    ).toBe("no_reading");
     const noAnchor = series("2026-12-24", "2026-12-29", () => 600);
     expect(santaClausReadout(noAnchor, "2026-12-29").reason).toBe(
       "No stored SPY close on 2026-12-23."
@@ -292,11 +292,11 @@ describe("postMidtermReadout (#24)", () => {
   it("is unavailable in a window without closes or without an anchor close within 7 days", () => {
     expect(postMidtermReadout(null, "2026-12-14")).toMatchObject({
       reason: "No stored SPY closes.",
-      state: "unavailable",
+      state: "no_reading",
     });
     expect(
       postMidtermReadout({ close: [], dates: [] }, "2026-12-14").state
-    ).toBe("unavailable");
+    ).toBe("no_reading");
     const late = series("2026-10-15", "2026-12-11", () => 600);
     expect(postMidtermReadout(late, "2026-12-14").reason).toBe(
       "No stored SPY close in the 7 days up to 2026-09-30."
@@ -305,7 +305,7 @@ describe("postMidtermReadout (#24)", () => {
       close: [600, ...late.close],
       dates: ["2026-09-10", ...late.dates],
     };
-    expect(postMidtermReadout(gap, "2026-12-14").state).toBe("unavailable");
+    expect(postMidtermReadout(gap, "2026-12-14").state).toBe("no_reading");
   });
 });
 
@@ -363,12 +363,12 @@ describe("ndxCorrectionsReadout (#25)", () => {
     expect(ndxCorrectionsReadout(null, "2026-12-14")).toMatchObject({
       count: null,
       reason: "No stored QQQ closes.",
-      state: "unavailable",
+      state: "no_reading",
       year: null,
     });
     expect(
       ndxCorrectionsReadout({ close: [], dates: [] }, "2026-12-14").state
-    ).toBe("unavailable");
+    ).toBe("no_reading");
   });
 });
 
@@ -409,7 +409,7 @@ describe("spyTrendReadout (#27)", () => {
   it("is unavailable with fewer than six closes", () => {
     expect(spyTrendReadout(null, flip, "2026-12-14")).toMatchObject({
       reason: "No stored SPY closes.",
-      state: "unavailable",
+      state: "no_reading",
     });
     expect(
       spyTrendReadout({ close: [], dates: [] }, flip, "2026-12-14").reason

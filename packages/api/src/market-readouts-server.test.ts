@@ -269,7 +269,7 @@ describe("marketReadouts.get", () => {
     );
     expect(missing.qqqIvHv).toMatchObject({
       reason: "Daily series storage is not configured.",
-      state: "unavailable",
+      state: "no_reading",
     });
     expect(missing.spyTrend.gammaFlip.reason).toBe(
       "Market context is not configured."

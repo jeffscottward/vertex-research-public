@@ -72,7 +72,7 @@ All rules are pure functions in `packages/api/src/market-readouts.ts`. `today` i
    it: SPY spot, flip and spot vs flip from the newest `markets.json` (`above`, `below`, `at`, or
    null with a reason). No combined signal: the claim has no historical check yet.
 
-A readout is `unavailable` with a reason when its closes are missing or too short, except an
+A readout is `no_reading` with a reason when its closes are missing or too short, except an
 `inactive` #24 (reason only) and #25, which counts what history it has and notes the limit in
 `reason`. #27 stays valid when `markets.json` is missing; `gammaFlip.reason` says why. A store
 fault replaces every non-null top-level reason with the fault reason. `stale` is
@@ -84,8 +84,8 @@ Decisions from the goldfish review (2026-12-14):
 
 - #5 uses QQQ's own last 21 sessions (`realizedVol` of `@darkfactory/academy`, x 100), not QQQ
   aligned to VXN dates; a zero realized volatility or a non-positive close in the window is
-  `unavailable`.
-- #23: the end day counts as `closed`; a missing anchor or end close is `unavailable`. From
+  `no_reading`.
+- #23: the end day counts as `closed`; a missing anchor or end close is `no_reading`. From
   February to November the card shows last season's closed result. `warningGrade` carries the
   separate grade of "a missing rally is a warning" (not supported).
 - #24: both 30 September and 30 June are inside the window; the anchor close may lie at most 7
@@ -116,7 +116,7 @@ Decisions from the goldfish review (2026-12-14):
 
 - Contract `packages/api/src/contracts/market-readouts.ts` (the output schema; field names and
   enums live there): `marketReadouts.get`, `GET /market-readouts`, empty input. Errors: `UNAUTHORIZED`, `FORBIDDEN`. Storage faults do not throw:
-  each readout becomes `unavailable` with a fixed reason (no raw upstream text).
+  each readout becomes `no_reading` with a fixed reason (no raw upstream text).
 - Server `packages/api/src/server/market-readouts.ts`: `requireOperator`; added to
   `AGENT_API_KEY_READ_PROCEDURES` (`server/operator-access.ts`); agent viewers get it as a GET route.
   No cache: one indexed read of about 3,000 rows per page view (as `marketRegime.get`).

@@ -50,7 +50,7 @@ export const qqqIvHvReadout = (
   qqq: DailyCloses | null,
   today: string
 ): QqqIvHvReadout => {
-  const unavailable = (
+  const noReading = (
     why: string,
     dataDate: string | null = null
   ): QqqIvHvReadout => ({
@@ -60,25 +60,24 @@ export const qqqIvHvReadout = (
     realizedVol: null,
     reason: why,
     stale: isStale(dataDate, today),
-    state: "unavailable",
+    state: "no_reading",
     threshold: QQQ_IV_HV_THRESHOLD,
     vxn: null,
   });
   if (vxn === null || vxn.dates.length === 0)
-    return unavailable("No stored VXN closes.");
+    return noReading("No stored VXN closes.");
   if (qqq === null || qqq.dates.length === 0)
-    return unavailable("No stored QQQ closes.");
+    return noReading("No stored QQQ closes.");
   const vxnByDate = new Map<string, number>();
   vxn.dates.forEach((date, index) => {
     vxnByDate.set(date, vxn.close[index] as number);
   });
   let last = qqq.dates.length - 1;
   while (last >= 0 && !vxnByDate.has(qqq.dates[last] as string)) last -= 1;
-  if (last < 0)
-    return unavailable("VXN and QQQ have no close on the same date.");
+  if (last < 0) return noReading("VXN and QQQ have no close on the same date.");
   const asOf = qqq.dates[last] as string;
   if (last < QQQ_IV_HV_WINDOW)
-    return unavailable(
+    return noReading(
       `Fewer than ${QQQ_IV_HV_WINDOW + 1} QQQ closes up to ${asOf}.`,
       asOf
     );
@@ -86,7 +85,7 @@ export const qqqIvHvReadout = (
   const annualized = realizedVol(qqq.close, last, QQQ_IV_HV_WINDOW);
   const realized = annualized === null ? null : annualized * 100;
   if (realized === null || realized === 0)
-    return unavailable(
+    return noReading(
       `QQQ realized volatility is zero or has a non-positive close up to ${asOf}.`,
       asOf
     );
@@ -154,15 +153,14 @@ export const santaClausReadout = (
     stale: isStale(asOf, today),
     warningGrade: "not_supported" as const,
   };
-  const unavailable = (why: string): SantaClausReadout => ({
+  const noReading = (why: string): SantaClausReadout => ({
     ...common,
     reason: why,
     result: null,
     returnPct: null,
-    state: "unavailable",
+    state: "no_reading",
   });
-  if (spy === null || asOf === null)
-    return unavailable("No stored SPY closes.");
+  if (spy === null || asOf === null) return noReading("No stored SPY closes.");
   if (asOf < window.firstDate)
     return {
       ...common,
@@ -173,7 +171,7 @@ export const santaClausReadout = (
     };
   const anchor = spy.dates.indexOf(window.anchorDate);
   if (anchor < 0)
-    return unavailable(`No stored SPY close on ${window.anchorDate}.`);
+    return noReading(`No stored SPY close on ${window.anchorDate}.`);
   const anchorClose = spy.close[anchor] as number;
   if (asOf < window.endDate)
     return {
@@ -184,7 +182,7 @@ export const santaClausReadout = (
       state: "open",
     };
   const end = spy.dates.indexOf(window.endDate);
-  if (end < 0) return unavailable(`No stored SPY close on ${window.endDate}.`);
+  if (end < 0) return noReading(`No stored SPY close on ${window.endDate}.`);
   const returnPct = (spy.close[end] as number) / anchorClose - 1;
   return {
     ...common,
@@ -239,22 +237,21 @@ export const postMidtermReadout = (
       returnPct: null,
       state: "inactive",
     };
-  const unavailable = (why: string): PostMidtermReadout => ({
+  const noReading = (why: string): PostMidtermReadout => ({
     ...common,
     anchorDate: null,
     reason: why,
     returnPct: null,
-    state: "unavailable",
+    state: "no_reading",
   });
-  if (spy === null || asOf === null)
-    return unavailable("No stored SPY closes.");
+  if (spy === null || asOf === null) return noReading("No stored SPY closes.");
   const anchor = indexOnOrBefore(spy, startDate);
   if (
     anchor < 0 ||
     utcDayOfIso(startDate) - utcDayOfIso(spy.dates[anchor] as string) >
       MAX_ANCHOR_GAP_DAYS
   )
-    return unavailable(
+    return noReading(
       `No stored SPY close in the ${MAX_ANCHOR_GAP_DAYS} days up to ${startDate}.`
     );
   return {
@@ -308,7 +305,7 @@ export const ndxCorrectionsReadout = (
       grade: "descriptive",
       reason: "No stored QQQ closes.",
       stale: true,
-      state: "unavailable",
+      state: "no_reading",
       year: null,
     };
   const year = asOf.slice(0, 4);
@@ -361,7 +358,7 @@ export const spyTrendReadout = (
       sma5: null,
       sma5Previous: null,
       stale: isStale(asOf, today),
-      state: "unavailable",
+      state: "no_reading",
     };
   const sma5 = simpleMovingAverage(closes, SPY_SLOPE_SMA_DAYS) as number;
   const sma5Previous = simpleMovingAverage(

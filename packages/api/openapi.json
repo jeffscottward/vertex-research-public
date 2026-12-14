@@ -165397,7 +165397,7 @@
                           "enum": [
                             "three_or_more",
                             "fewer_than_three",
-                            "unavailable"
+                            "no_reading"
                           ],
                           "type": "string"
                         },
@@ -165498,7 +165498,7 @@
                           "enum": [
                             "active",
                             "inactive",
-                            "unavailable"
+                            "no_reading"
                           ],
                           "type": "string"
                         }
@@ -165579,7 +165579,7 @@
                           "enum": [
                             "below_threshold",
                             "at_or_above",
-                            "unavailable"
+                            "no_reading"
                           ],
                           "type": "string"
                         },
@@ -165695,7 +165695,7 @@
                             "upcoming",
                             "open",
                             "closed",
-                            "unavailable"
+                            "no_reading"
                           ],
                           "type": "string"
                         },
@@ -165868,7 +165868,7 @@
                             "rising",
                             "falling",
                             "flat",
-                            "unavailable"
+                            "no_reading"
                           ],
                           "type": "string"
                         }

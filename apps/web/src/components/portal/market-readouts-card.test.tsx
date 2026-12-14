@@ -194,7 +194,7 @@ describe("MarketReadoutsCard", () => {
             count: null,
             reason: "No stored QQQ closes.",
             stale: true,
-            state: "unavailable",
+            state: "no_reading",
             year: null,
           },
           postMidterm: {
@@ -210,7 +210,7 @@ describe("MarketReadoutsCard", () => {
             ratio: null,
             realizedVol: null,
             reason: "No stored VXN closes.",
-            state: "unavailable",
+            state: "no_reading",
             vxn: null,
           },
           santaClaus: {
@@ -233,7 +233,7 @@ describe("MarketReadoutsCard", () => {
             slopePct: null,
             sma5: null,
             sma5Previous: null,
-            state: "unavailable",
+            state: "no_reading",
           },
         }),
     });
@@ -279,7 +279,7 @@ describe("MarketReadoutsCard", () => {
           postMidterm: {
             ...base.postMidterm,
             returnPct: null,
-            state: "unavailable",
+            state: "no_reading",
           },
           qqqIvHv: { ...base.qqqIvHv, state: "below_threshold" },
           santaClaus: {
@@ -343,7 +343,7 @@ describe("MarketReadoutsCard", () => {
     );
     const unavailableSanta = await render({
       get: async () =>
-        ready({ santaClaus: { ...base.santaClaus, state: "unavailable" } }),
+        ready({ santaClaus: { ...base.santaClaus, state: "no_reading" } }),
     });
     expect(stateOf(unavailableSanta, "santa-claus")).toBe("No reading");
 

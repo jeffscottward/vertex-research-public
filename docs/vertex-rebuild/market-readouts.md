@@ -16,7 +16,7 @@ keys may call it. Code: rules in `packages/api/src/market-readouts.ts`, handler 
 
 Inputs: one read of the stored daily series `VXN`, `QQQ` and `SPY` (four years) and the SPY row of
 the newest `markets.json` gamma section. A failed read makes only the readouts that need it
-`unavailable`, with a fixed reason.
+`no_reading`, with a fixed reason.
 
 ## Readouts
 
@@ -28,7 +28,7 @@ the newest `markets.json` gamma section. A failed read makes only the readouts t
 | 25 | Nasdaq-100 10% corrections (QQQ) | `three_or_more`, `fewer_than_three` | 10% zigzag tops confirmed this year | descriptive |
 | 27 | SPY 5-day MA slope + gamma flip | `rising`, `falling`, `flat` | SMA5 now vs one session before; SPY spot vs flip beside it | not tested |
 
-Every readout can also be `unavailable`. `stale` is true when the newest close is older than the
+Every readout can also be `no_reading`. `stale` is true when the newest close is older than the
 previous NYSE session before today. "A missing Santa Claus rally is a warning" is graded
 separately (not supported) and shown under a `no_rally` result.
 

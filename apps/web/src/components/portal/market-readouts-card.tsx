@@ -113,7 +113,7 @@ const Row = ({
 const QQQ_STATE: Readonly<Record<QqqIvHvReadout["state"], string>> = {
   at_or_above: "At or above 0.65",
   below_threshold: "Below 0.65",
-  unavailable: "No reading",
+  no_reading: "No reading",
 };
 
 const QqqIvHvRow = ({ readout }: Readonly<{ readout: QqqIvHvReadout }>) => (
@@ -138,7 +138,7 @@ const santaState = (readout: SantaClausReadout): string => {
     return readout.result === "rally" ? "Closed: rally" : "Closed: no rally";
   return {
     open: "Open",
-    unavailable: "No reading",
+    no_reading: "No reading",
     upcoming: "Upcoming",
   }[readout.state];
 };
@@ -170,7 +170,7 @@ const SantaClausRow = ({
 const MIDTERM_STATE: Readonly<Record<PostMidtermReadout["state"], string>> = {
   active: "Active",
   inactive: "Inactive",
-  unavailable: "No reading",
+  no_reading: "No reading",
 };
 
 const PostMidtermRow = ({
@@ -195,7 +195,7 @@ const PostMidtermRow = ({
 const NDX_STATE: Readonly<Record<NdxCorrectionsReadout["state"], string>> = {
   fewer_than_three: "Fewer than 3",
   three_or_more: "3 or more",
-  unavailable: "No reading",
+  no_reading: "No reading",
 };
 
 const NdxCorrectionsRow = ({
@@ -232,7 +232,7 @@ const SPY_STATE: Readonly<Record<SpyTrendReadout["state"], string>> = {
   falling: "Falling",
   flat: "Flat",
   rising: "Rising",
-  unavailable: "No reading",
+  no_reading: "No reading",
 };
 
 const SpyTrendRow = ({ readout }: Readonly<{ readout: SpyTrendReadout }>) => {

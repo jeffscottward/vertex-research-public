@@ -41,7 +41,7 @@ const base = {
   /** Newest close date the readout used; null when it had none. */
   asOf: day.nullable(),
   grade: z.enum(MARKET_READOUT_GRADES),
-  /** Why the readout is unavailable, or a limit of its inputs; null when there is none. */
+  /** Why the readout has no reading, or a limit of its inputs; null when there is none. */
   reason: reason.nullable(),
   /** The newest close is older than the previous NYSE session before today. */
   stale: z.boolean(),
@@ -53,7 +53,7 @@ export const QqqIvHvReadoutSchema = z
     ratio: finite.nullable(),
     /** Annualized, percent. */
     realizedVol: finite.nullable(),
-    state: z.enum(["below_threshold", "at_or_above", "unavailable"]),
+    state: z.enum(["below_threshold", "at_or_above", "no_reading"]),
     threshold: z.literal(QQQ_IV_HV_THRESHOLD),
     vxn: finite.nullable(),
   })
@@ -72,7 +72,7 @@ export const SantaClausReadoutSchema = z
     returnPct: finite.nullable(),
     /** December year of the window. */
     season: z.number().int(),
-    state: z.enum(["upcoming", "open", "closed", "unavailable"]),
+    state: z.enum(["upcoming", "open", "closed", "no_reading"]),
     /** Grade of the separate claim "a missing rally is a warning" (contradicted in the check). */
     warningGrade: z.literal("not_supported"),
   })
@@ -89,7 +89,7 @@ export const PostMidtermReadoutSchema = z
     returnPct: finite.nullable(),
     /** 30 September of the midterm year of the current window, else of the next one. */
     startDate: day,
-    state: z.enum(["active", "inactive", "unavailable"]),
+    state: z.enum(["active", "inactive", "no_reading"]),
   })
   .strict();
 
@@ -106,7 +106,7 @@ export const NdxCorrectionsReadoutSchema = z
     ...base,
     corrections: z.array(NdxCorrectionSchema).max(40),
     count: z.number().int().min(0).nullable(),
-    state: z.enum(["three_or_more", "fewer_than_three", "unavailable"]),
+    state: z.enum(["three_or_more", "fewer_than_three", "no_reading"]),
     /** Calendar year of the newest close; null when there is none. */
     year: z.number().int().nullable(),
   })
@@ -134,7 +134,7 @@ export const SpyTrendReadoutSchema = z
     slopePct: finite.nullable(),
     sma5: finite.nullable(),
     sma5Previous: finite.nullable(),
-    state: z.enum(["rising", "falling", "flat", "unavailable"]),
+    state: z.enum(["rising", "falling", "flat", "no_reading"]),
   })
   .strict();
 
