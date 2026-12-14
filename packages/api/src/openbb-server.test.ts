@@ -32,12 +32,12 @@ import {
   OPENBB_ROW_SCHEMAS,
   OPENBB_TABLES,
   OpenbbAisVesselsInputSchema,
-  type OpenbbCrossAssetSeriesId,
-  type OpenbbPriceSeriesId,
   OpenbbBatchDocumentSchema,
+  type OpenbbCrossAssetSeriesId,
   OpenbbEventsInputSchema,
   OpenbbIngestBatchSchema,
   OpenbbIngestInputSchema,
+  type OpenbbPriceSeriesId,
   OpenbbRecordRunInputSchema,
   openbbBlockedError,
   openbbBlockedRetryAt,
@@ -909,7 +909,18 @@ describe("openbb daily prices", () => {
         batch: { rows, table: "daily_series" },
         job,
       }).success;
-    expect(OPENBB_CROSS_ASSET_SERIES_IDS).toHaveLength(19);
+    // The fetcher's id list (services/openbb/vertex_openbb/rows.py) equals the contract's.
+    const rows = readFileSync(
+      new URL(
+        "../../../services/openbb/vertex_openbb/rows.py",
+        import.meta.url
+      ),
+      "utf8"
+    );
+    const tuple = /CROSS_ASSET_IDS = \(([^)]*)\)/u.exec(rows)?.[1] ?? "";
+    expect([...tuple.matchAll(/"([^"]+)"/gu)].map((m) => m[1]).sort()).toEqual(
+      [...OPENBB_CROSS_ASSET_SERIES_IDS].sort()
+    );
     expect(parse("cross-asset-prices", [point("SPX", "2026-11-20")])).toBe(
       true
     );

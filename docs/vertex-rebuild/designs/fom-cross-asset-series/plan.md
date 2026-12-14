@@ -362,8 +362,8 @@ to the repository root.
 3. New `packages/api/src/server/cross-asset.ts`: `requireOperator`; a missing repository or a failed
    read gives every readout `unavailable` with "Missing: daily price series storage is not
    configured." or "Missing: daily price series read failed." (no upstream error text). Clock seam
-   `setCrossAssetOptionsForTesting({ now })`. Register in `packages/api/src/server/router.ts` and add
-   `"crossAsset.get"` to `packages/api/src/server/operator-access.ts`. Test
+   `setCrossAssetOptionsForTesting({ now })`. Register in `packages/api/src/server/router.ts`. Do not add it to the agent read-key
+   list in `packages/api/src/server/operator-access.ts` (no read key). Test
    `packages/api/src/cross-asset-server.test.ts`: ok, missing repository, failed read, the
    `loadSeries` arguments.
 4. Lists that enumerate procedures: add `crossAsset.get` to `REVIEWED_READS` in

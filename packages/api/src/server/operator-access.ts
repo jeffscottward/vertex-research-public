@@ -105,7 +105,6 @@ export const AGENT_API_KEY_READ_PROCEDURES: ReadonlySet<string> = new Set([
   "marketNotes.list",
   "marketNotes.get",
   "marketRegime.get",
-  "crossAsset.get",
   "optionsChain.expiries",
   "optionsChain.chain",
   "optionsChain.snapshot",

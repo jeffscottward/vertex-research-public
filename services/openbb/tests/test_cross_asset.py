@@ -134,6 +134,8 @@ def test_split_dates_ignores_bad_payloads() -> None:
     assert split_dates("[]", "2026-01-01", "2026-12-31") == []
     assert split_dates(json.dumps({"chart": []}), "2026-01-01", "2026-12-31") == []
     assert split_dates(json.dumps({"chart": {"result": [{"events": []}]}}), "2026-01-01", "2026-12-31") == []
+    huge = {"chart": {"result": [{"events": {"splits": {"a": {"date": 1e300}}}}]}}
+    assert split_dates(json.dumps(huge), "2026-01-01", "2026-12-31") == []
 
 
 def test_one_failed_series_keeps_the_others(monkeypatch: pytest.MonkeyPatch) -> None:

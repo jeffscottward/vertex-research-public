@@ -141,7 +141,10 @@ def split_dates(text: str, first: str, last: str) -> list[str]:
         stamp = item.get("date") if isinstance(item, dict) else None
         if isinstance(stamp, bool) or not isinstance(stamp, (int, float)):
             continue
-        day = datetime.fromtimestamp(float(stamp), tz=timezone.utc).date().isoformat()
+        try:
+            day = datetime.fromtimestamp(float(stamp), tz=timezone.utc).date().isoformat()
+        except (OverflowError, OSError, ValueError):
+            continue
         if first <= day < last:
             out.append(day)
     return sorted(out)
