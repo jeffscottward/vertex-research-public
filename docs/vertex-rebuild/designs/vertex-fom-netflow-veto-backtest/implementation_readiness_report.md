@@ -130,7 +130,7 @@ The loader reads the part `total` first and sums `zero_dte` + `longer` only as a
 
 ##### IR-13 🟢 Nit: placement and file paths are loose (L146, L149)
 
-- Say where the `ci-suites.txt` entry goes, for example after `tests/test_flow_control_nautilus.py` (L182 of that file).
+- Say where the `ci-suites.txt` entry goes, for example after `services/research/tests/test_flow_control_nautilus.py` (L182 of that file).
 - Row 149 uses a directory glob. List `design.md`, `before-after.svg` and `data-flow.svg` explicitly, and keep the glob only for the EGM report files.
 
 ---

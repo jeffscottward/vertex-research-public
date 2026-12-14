@@ -20,7 +20,7 @@ sharply while cumulative net call premium is below zero, do not buy the dip; exp
 daily expected move. Source: knowledge base `trading/figuringoutmoney` (repository `knowledge-bases`), file
 `concepts/signals.md` row 4, posts [C_I2bOIvdcb](https://www.instagram.com/p/C_I2bOIvdcb/) (2024-08-26) and
 [DfXyt7zBgzl](https://www.instagram.com/p/DfXyt7zBgzl/) (2026-11-05). The gap analysis of card
-`vertex-figuringoutmoney-gap-analysis` (`docs/specs/research/figuringoutmoney-gap-analysis.md` on branch
+`vertex-figuringoutmoney-gap-analysis` (file docs/specs/research/figuringoutmoney-gap-analysis.md on branch
 `ws/figuringoutmoney-gaps`) lists the net flow chart as present on the `/flow` page and this veto as not coded.
 
 Related code that this study does not test or change: the final order gate (`packages/api/src/server/final-order-gate.ts`,
@@ -219,6 +219,11 @@ lift -0.158% (95% interval -0.405% to +0.089%); p 0.886. G1 passed (37/48 and 32
 failed. All eight to-close cells have a negative lift. The eight next-close cells (no gate) all have a positive lift;
 none is significant after Holm. No deviation from this design occurred.
 
+Editorial change after the run: in section 1 the gap analysis path lost its code formatting, because that file exists
+only on another branch and `bun run docs:check` requires backticked paths to exist. No definition changed. The design
+hash moved from `7beacd55b1295bc3eabf75bb539804e32f2729229aa4cc38773ff045ed59e6d0` (recorded in `results.json`) to the
+value in `DESIGN_SHA256`.
+
 ## Detailed Implementation Plan
 
 ### Files
@@ -228,7 +233,7 @@ none is significant after Holm. No deviation from this design occurred.
 | `services/research/strategies/fom_netflow_veto/__init__.py` | Create. Empty package marker. |
 | `services/research/strategies/fom_netflow_veto/study.py` | Create. The functions of the contract below. |
 | `services/research/tests/test_fom_netflow_veto.py` | Create. Synthetic sessions only. |
-| `services/research/tests/ci-suites.txt` | Add `tests/test_fom_netflow_veto.py` after `tests/test_flow_control_nautilus.py`. |
+| `services/research/tests/ci-suites.txt` | Add `services/research/tests/test_fom_netflow_veto.py` after `services/research/tests/test_flow_control_nautilus.py`. |
 | `research/backtests/fom-netflow-veto/run.py` | Create. Runner (algorithm below). |
 | `research/backtests/fom-netflow-veto/README.md` | Create. How to run, data, method, limits, results tables. |
 | `docs/vertex-rebuild/designs/vertex-fom-netflow-veto-backtest/design.md` | Create. This pre-registration. |
