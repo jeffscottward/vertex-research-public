@@ -900,17 +900,27 @@ export const ChartsWorkspace = ({
   const tradesGeneration = useRef(0);
   const flowEventsGeneration = useRef(0);
   const started = useRef(false);
+  // False once the page is gone: a load that settles later sets no state.
+  // StrictMode unmounts and mounts again: the second mount sets it back, so
+  // the loads that `started` lets run only once still show their result.
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const load = useCallback(
     async (input: MarketBarsInput) => {
       const mine = ++generation.current;
       setBars({ type: "loading" });
       try {
         const data = await marketData.bars(input);
-        if (mine === generation.current)
+        if (mounted.current && mine === generation.current)
           return setBars({ data, type: "ready" });
         return;
       } catch (error) {
-        if (mine === generation.current)
+        if (mounted.current && mine === generation.current)
           return setBars({
             failure: describeMarketDataFailure(error),
             type: "error",
@@ -938,13 +948,15 @@ export const ChartsWorkspace = ({
     if (autoLoad) void load(buildBarsInput(initial));
     return void (async () => {
       try {
-        return setBacktestList({ rows: await backtests.list(), type: "ready" });
+        const rows = await backtests.list();
+        if (mounted.current) setBacktestList({ rows, type: "ready" });
       } catch (error) {
-        return setBacktestList(
-          isOperatorAccessDenied(error)
-            ? { type: "forbidden" }
-            : { message: describeAgentOpsFailure(error), type: "error" }
-        );
+        if (mounted.current)
+          setBacktestList(
+            isOperatorAccessDenied(error)
+              ? { type: "forbidden" }
+              : { message: describeAgentOpsFailure(error), type: "error" }
+          );
       }
     })();
   }, [applyUrlSymbol, autoLoad, backtests, load]);
@@ -988,7 +1000,7 @@ export const ChartsWorkspace = ({
       setTrades({ id, type: "loading" });
       try {
         const detail = await backtests.get(id);
-        if (mine === tradesGeneration.current)
+        if (mounted.current && mine === tradesGeneration.current)
           return setTrades({
             id,
             trades: detail.backtest.trades,
@@ -996,7 +1008,7 @@ export const ChartsWorkspace = ({
           });
         return;
       } catch (error) {
-        if (mine === tradesGeneration.current)
+        if (mounted.current && mine === tradesGeneration.current)
           return setTrades({
             id,
             message: describeAgentOpsFailure(error),
