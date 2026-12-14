@@ -11,6 +11,6 @@ Checked `plan.md` against `charts-workspace.tsx`, `charts-workspace.test.tsx`, `
 
 ## plan.md after code review round 1
 
-- The code review found that a missing success guard could not be detected: the success update sat inside the `try`, so its error went to the guarded `catch`. The success update now sits after the `try`/`catch` in all three loads; the plan's Fix step 1 and Implementation step 2 describe this. Removing any success guard now fails a test (checked by mutation).
+- The code review found that a missing success guard could not be detected: the success update sat inside the `try`, so its error went to the guarded `catch`. The success update now sits after the `try`/`catch` in all three loads; the plan's Fix step 1 and Implementation step 2 describe this. Removing a whole success guard now fails a test (checked by mutation); removing only its generation half does not, as at base `b76608684`.
 - The plan now lists the two list-failure tests and the `useFuturesOi` StrictMode test, and the new coverage figures.
 - No other drift detected.
