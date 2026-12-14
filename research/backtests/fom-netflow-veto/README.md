@@ -97,5 +97,5 @@ lift -0.050% (p 0.645).
 - SPY and SPX options flow stand in for Silva's market-wide flow; QuantData classifies buys and sells.
 - 15:55 stands in for the close; SPY price only, no option payoffs or costs.
 - Missing-minute counts of the SPX rows count SPX flow minutes; the gated G5 row uses SPY flow.
-- `--permutations` changes only a dry run; the real run refuses any value other than 20,000.
+- `--permutations` has no effect on a dry run; the real run refuses any value other than 20,000.
 - The expected-move target of the claim is not tested.
