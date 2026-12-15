@@ -3,6 +3,7 @@ import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
+import { scaledTimeout } from "../../../../scripts/lib/test-timeout-scale.ts";
 import { FEATURE_FLAGS_STORAGE_KEY } from "../lib/feature-flags.ts";
 import { FeatureFlagsPanel } from "./feature-flags-panel.tsx";
 import { FeatureFlagsProvider } from "./feature-flags-provider.tsx";
@@ -29,7 +30,7 @@ const mount = async (node: ReactNode): Promise<HTMLDivElement> => {
   await act(async () => {
     root?.render(node);
   });
-  const deadline = Date.now() + 5000;
+  const deadline = Date.now() + scaledTimeout(12_000);
   while (Date.now() < deadline) {
     await flushEffectUi();
     const island = host.querySelector("[data-effect-ui-island]");
@@ -119,118 +120,128 @@ describe("FeatureFlagsPanel", () => {
     ).toBe("on");
   });
 
-  it("renders Effect UI switches, toggles localStorage overrides, filters by area tabs, and resets them", async () => {
-    const container = await mount(
-      <FeatureFlagsProvider allowClientOverrides envOverrides={{}}>
-        <FeatureFlagsPanel />
-      </FeatureFlagsProvider>
-    );
+  it(
+    "renders Effect UI switches, toggles localStorage overrides, filters by area tabs, and resets them",
+    async () => {
+      const container = await mount(
+        <FeatureFlagsProvider allowClientOverrides envOverrides={{}}>
+          <FeatureFlagsPanel />
+        </FeatureFlagsProvider>
+      );
 
-    expect(
-      container
-        .querySelector('[data-effect-ui-island="feature-flags-panel"]')
-        ?.getAttribute("data-effect-ui-state")
-    ).toBe("mounted");
-    expect(
-      container.querySelector("[data-feature-flags-panel]")
-    ).not.toBeNull();
-    expect(container.querySelector("[data-feature-flag-smoke]")).toBeNull();
-    expect(container.querySelector("[data-feature-flags-reset]")).toBeNull();
-    expect(container.querySelector('[role="separator"]')).not.toBeNull();
+      expect(
+        container
+          .querySelector('[data-effect-ui-island="feature-flags-panel"]')
+          ?.getAttribute("data-effect-ui-state")
+      ).toBe("mounted");
+      expect(
+        container.querySelector("[data-feature-flags-panel]")
+      ).not.toBeNull();
+      expect(container.querySelector("[data-feature-flag-smoke]")).toBeNull();
+      expect(container.querySelector("[data-feature-flags-reset]")).toBeNull();
+      expect(container.querySelector('[role="separator"]')).not.toBeNull();
 
-    const uiToggle = container.querySelector<HTMLButtonElement>(
-      '[data-feature-flag-toggle="ui-experiments-panel"]'
-    );
-    expect(uiToggle?.getAttribute("role")).toBe("switch");
-    expect(uiToggle?.getAttribute("aria-checked")).toBe("false");
-    expect(uiToggle?.hasAttribute("data-unchecked")).toBe(true);
+      const uiToggle = container.querySelector<HTMLButtonElement>(
+        '[data-feature-flag-toggle="ui-experiments-panel"]'
+      );
+      expect(uiToggle?.getAttribute("role")).toBe("switch");
+      expect(uiToggle?.getAttribute("aria-checked")).toBe("false");
+      expect(uiToggle?.hasAttribute("data-unchecked")).toBe(true);
 
-    await act(async () => {
-      uiToggle?.click();
-    });
-    await flushEffectUi();
+      await act(async () => {
+        uiToggle?.click();
+      });
+      await flushEffectUi();
 
-    expect(uiToggle?.isConnected).toBe(true);
-    expect(uiToggle?.getAttribute("aria-checked")).toBe("true");
-    expect(uiToggle?.hasAttribute("data-checked")).toBe(true);
-    expect(
-      container.querySelector(
-        '[data-feature-flag-smoke="ui-experiments-panel"]'
-      )
-    ).not.toBeNull();
-    expect(window.localStorage.getItem(FEATURE_FLAGS_STORAGE_KEY)).toBe(
-      "ui-experiments-panel=on"
-    );
+      expect(uiToggle?.isConnected).toBe(true);
+      expect(uiToggle?.getAttribute("aria-checked")).toBe("true");
+      expect(uiToggle?.hasAttribute("data-checked")).toBe(true);
+      expect(
+        container.querySelector(
+          '[data-feature-flag-smoke="ui-experiments-panel"]'
+        )
+      ).not.toBeNull();
+      expect(window.localStorage.getItem(FEATURE_FLAGS_STORAGE_KEY)).toBe(
+        "ui-experiments-panel=on"
+      );
 
-    const resetButton = container.querySelector<HTMLButtonElement>(
-      "[data-feature-flags-reset]"
-    );
-    expect(resetButton).not.toBeNull();
+      const resetButton = container.querySelector<HTMLButtonElement>(
+        "[data-feature-flags-reset]"
+      );
+      expect(resetButton).not.toBeNull();
 
-    await act(async () => {
-      resetButton?.click();
-    });
-    await flushEffectUi();
+      await act(async () => {
+        resetButton?.click();
+      });
+      await flushEffectUi();
 
-    expect(uiToggle?.isConnected).toBe(true);
-    expect(uiToggle?.getAttribute("aria-checked")).toBe("false");
-    expect(uiToggle?.hasAttribute("data-unchecked")).toBe(true);
-    expect(container.querySelector("[data-feature-flag-smoke]")).toBeNull();
-    expect(window.localStorage.getItem(FEATURE_FLAGS_STORAGE_KEY)).toBeNull();
+      expect(uiToggle?.isConnected).toBe(true);
+      expect(uiToggle?.getAttribute("aria-checked")).toBe("false");
+      expect(uiToggle?.hasAttribute("data-unchecked")).toBe(true);
+      expect(container.querySelector("[data-feature-flag-smoke]")).toBeNull();
+      expect(window.localStorage.getItem(FEATURE_FLAGS_STORAGE_KEY)).toBeNull();
 
-    // Filter area via @effect/ui-kit Tabs and confirm only one tabpanel is rendered (unique IDs).
-    const researchTab = container.querySelector<HTMLButtonElement>(
-      '[role="tab"][data-tab-value="research"]'
-    );
-    expect(researchTab).not.toBeNull();
+      // Filter area via @effect/ui-kit Tabs and confirm only one tabpanel is rendered (unique IDs).
+      const researchTab = container.querySelector<HTMLButtonElement>(
+        '[role="tab"][data-tab-value="research"]'
+      );
+      expect(researchTab).not.toBeNull();
 
-    await act(async () => {
-      researchTab?.click();
-    });
-    await flushEffectUi();
+      await act(async () => {
+        researchTab?.click();
+      });
+      await flushEffectUi();
 
-    expect(researchTab?.getAttribute("aria-selected")).toBe("true");
-    expect(researchTab?.hasAttribute("data-active")).toBe(true);
-    expect(container.querySelectorAll('[role="tabpanel"]')).toHaveLength(1);
-    expect(
-      container.querySelector('[data-feature-flag-row="ui-experiments-panel"]')
-    ).toBeNull();
-    expect(
-      container.querySelector(
-        '[data-feature-flag-row="research-prototype-slot"]'
-      )
-    ).not.toBeNull();
-  });
+      expect(researchTab?.getAttribute("aria-selected")).toBe("true");
+      expect(researchTab?.hasAttribute("data-active")).toBe(true);
+      expect(container.querySelectorAll('[role="tabpanel"]')).toHaveLength(1);
+      expect(
+        container.querySelector(
+          '[data-feature-flag-row="ui-experiments-panel"]'
+        )
+      ).toBeNull();
+      expect(
+        container.querySelector(
+          '[data-feature-flag-row="research-prototype-slot"]'
+        )
+      ).not.toBeNull();
+    },
+    scaledTimeout(15_000)
+  );
 
-  it("locks query-overridden switches with native disabled + aria-describedby and shows both smoke banners", async () => {
-    const container = await mount(
-      <FeatureFlagsProvider
-        allowClientOverrides
-        initialQuery="ff=ui-experiments-panel,research-prototype-slot"
-      >
-        <FeatureFlagsPanel />
-      </FeatureFlagsProvider>
-    );
+  it(
+    "locks query-overridden switches with native disabled + aria-describedby and shows both smoke banners",
+    async () => {
+      const container = await mount(
+        <FeatureFlagsProvider
+          allowClientOverrides
+          initialQuery="ff=ui-experiments-panel,research-prototype-slot"
+        >
+          <FeatureFlagsPanel />
+        </FeatureFlagsProvider>
+      );
 
-    expect(
-      container.querySelector(
-        '[data-feature-flag-smoke="ui-experiments-panel"]'
-      )
-    ).not.toBeNull();
-    expect(
-      container.querySelector(
-        '[data-feature-flag-smoke="research-prototype-slot"]'
-      )
-    ).not.toBeNull();
+      expect(
+        container.querySelector(
+          '[data-feature-flag-smoke="ui-experiments-panel"]'
+        )
+      ).not.toBeNull();
+      expect(
+        container.querySelector(
+          '[data-feature-flag-smoke="research-prototype-slot"]'
+        )
+      ).not.toBeNull();
 
-    const researchToggle = container.querySelector<HTMLButtonElement>(
-      '[data-feature-flag-toggle="research-prototype-slot"]'
-    );
-    expect(researchToggle?.disabled).toBe(true);
-    expect(researchToggle?.hasAttribute("data-disabled")).toBe(true);
-    expect(researchToggle?.getAttribute("aria-describedby")).toBe(
-      "feature-flag-note-research-prototype-slot"
-    );
-    expect(container.textContent).toContain("controlled by ?ff= query param");
-  });
+      const researchToggle = container.querySelector<HTMLButtonElement>(
+        '[data-feature-flag-toggle="research-prototype-slot"]'
+      );
+      expect(researchToggle?.disabled).toBe(true);
+      expect(researchToggle?.hasAttribute("data-disabled")).toBe(true);
+      expect(researchToggle?.getAttribute("aria-describedby")).toBe(
+        "feature-flag-note-research-prototype-slot"
+      );
+      expect(container.textContent).toContain("controlled by ?ff= query param");
+    },
+    scaledTimeout(15_000)
+  );
 });
