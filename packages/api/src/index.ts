@@ -295,7 +295,9 @@ export {
 export {
   type BlackScholesInput,
   type BlackScholesResult,
+  type HigherOrderGreeks,
   blackScholes,
+  blackScholesHigherOrder,
   daysToExpiry,
   expiryCloseMs,
   type OptionRight,

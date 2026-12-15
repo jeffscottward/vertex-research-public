@@ -4048,6 +4048,18 @@
                               "positionSize",
                               "extrinsic",
                               "annualizedYield",
+                              "epsilon",
+                              "vanna",
+                              "charm",
+                              "vomma",
+                              "veta",
+                              "vera",
+                              "speed",
+                              "zomma",
+                              "color",
+                              "ultima",
+                              "dualDelta",
+                              "dualGamma",
                               "randomWalk",
                               "sqrtTime",
                               "normalPdf",
@@ -191302,7 +191314,22 @@
                                       {
                                         "additionalProperties": false,
                                         "properties": {
+                                          "charm": {
+                                            "type": "number"
+                                          },
+                                          "color": {
+                                            "type": "number"
+                                          },
                                           "delta": {
+                                            "type": "number"
+                                          },
+                                          "dualDelta": {
+                                            "type": "number"
+                                          },
+                                          "dualGamma": {
+                                            "type": "number"
+                                          },
+                                          "epsilon": {
                                             "type": "number"
                                           },
                                           "gamma": {
@@ -191321,20 +191348,53 @@
                                           "rho": {
                                             "type": "number"
                                           },
+                                          "speed": {
+                                            "type": "number"
+                                          },
                                           "theta": {
+                                            "type": "number"
+                                          },
+                                          "ultima": {
+                                            "type": "number"
+                                          },
+                                          "vanna": {
                                             "type": "number"
                                           },
                                           "vega": {
                                             "type": "number"
+                                          },
+                                          "vera": {
+                                            "type": "number"
+                                          },
+                                          "veta": {
+                                            "type": "number"
+                                          },
+                                          "vomma": {
+                                            "type": "number"
+                                          },
+                                          "zomma": {
+                                            "type": "number"
                                           }
                                         },
                                         "required": [
+                                          "charm",
+                                          "color",
                                           "delta",
+                                          "dualDelta",
+                                          "dualGamma",
+                                          "epsilon",
                                           "gamma",
                                           "lambda",
                                           "rho",
+                                          "speed",
                                           "theta",
-                                          "vega"
+                                          "ultima",
+                                          "vanna",
+                                          "vega",
+                                          "vera",
+                                          "veta",
+                                          "vomma",
+                                          "zomma"
                                         ],
                                         "type": "object"
                                       },
@@ -191574,7 +191634,22 @@
                                       {
                                         "additionalProperties": false,
                                         "properties": {
+                                          "charm": {
+                                            "type": "number"
+                                          },
+                                          "color": {
+                                            "type": "number"
+                                          },
                                           "delta": {
+                                            "type": "number"
+                                          },
+                                          "dualDelta": {
+                                            "type": "number"
+                                          },
+                                          "dualGamma": {
+                                            "type": "number"
+                                          },
+                                          "epsilon": {
                                             "type": "number"
                                           },
                                           "gamma": {
@@ -191593,20 +191668,53 @@
                                           "rho": {
                                             "type": "number"
                                           },
+                                          "speed": {
+                                            "type": "number"
+                                          },
                                           "theta": {
+                                            "type": "number"
+                                          },
+                                          "ultima": {
+                                            "type": "number"
+                                          },
+                                          "vanna": {
                                             "type": "number"
                                           },
                                           "vega": {
                                             "type": "number"
+                                          },
+                                          "vera": {
+                                            "type": "number"
+                                          },
+                                          "veta": {
+                                            "type": "number"
+                                          },
+                                          "vomma": {
+                                            "type": "number"
+                                          },
+                                          "zomma": {
+                                            "type": "number"
                                           }
                                         },
                                         "required": [
+                                          "charm",
+                                          "color",
                                           "delta",
+                                          "dualDelta",
+                                          "dualGamma",
+                                          "epsilon",
                                           "gamma",
                                           "lambda",
                                           "rho",
+                                          "speed",
                                           "theta",
-                                          "vega"
+                                          "ultima",
+                                          "vanna",
+                                          "vega",
+                                          "vera",
+                                          "veta",
+                                          "vomma",
+                                          "zomma"
                                         ],
                                         "type": "object"
                                       },

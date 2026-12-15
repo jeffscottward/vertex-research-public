@@ -4,6 +4,7 @@
 import { z } from "zod";
 
 import { COURSE_IDS, type CourseId, DEFAULT_COURSE_ID } from "./courses.ts";
+import { GREEK_FORMULA_IDS } from "./greek-ids.ts";
 import { OPTIONS_ELEMENTS, OPTIONS_FORMULA_IDS } from "./quant/options-ids.ts";
 import {
   PORTFOLIO_ELEMENTS,
@@ -321,6 +322,7 @@ export type BaseFormulaId = (typeof BASE_FORMULA_IDS)[number];
 
 export const FORMULA_IDS = [
   ...BASE_FORMULA_IDS,
+  ...GREEK_FORMULA_IDS,
   ...PROCESS_FORMULA_IDS,
   ...GROWTH_FORMULA_IDS,
   ...PORTFOLIO_FORMULA_IDS,

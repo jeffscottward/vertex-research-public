@@ -12,6 +12,22 @@ import {
   MODEL_INPUT_MAX_AGE_DAYS,
 } from "./options-spread.ts";
 
+// Higher-order Greeks are not under test here.
+const HIGHER_ORDER = {
+  charm: 0,
+  color: 0,
+  dualDelta: 0,
+  dualGamma: 0,
+  epsilon: 0,
+  speed: 0,
+  ultima: 0,
+  vanna: 0,
+  vera: 0,
+  veta: 0,
+  vomma: 0,
+  zomma: 0,
+} as const;
+
 // Consult 2026-11-19: QQQ 2027-01-15 puts at the close, 57 days to expiry, VXN 33.12, IRX 4.00.
 const contract = (overrides: Partial<OptionContract> = {}): OptionContract => ({
   ask: 1,
@@ -20,6 +36,7 @@ const contract = (overrides: Partial<OptionContract> = {}): OptionContract => ({
   contractSymbol: "QQQ270115P00640000",
   flow: null,
   greeks: {
+    ...HIGHER_ORDER,
     delta: -0.42,
     gamma: 0.0042,
     lambda: -12.6,
@@ -67,6 +84,7 @@ const chain = (
         ask: 13.48,
         bid: 13.23,
         greeks: {
+          ...HIGHER_ORDER,
           delta: -0.24,
           gamma: 0.0031,
           lambda: -10.8,

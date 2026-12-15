@@ -12,6 +12,7 @@ import {
   sub,
   sup,
 } from "./mathml.ts";
+import { GREEK_FORMULAS } from "./greek-formulas.ts";
 import { GROWTH_FORMULAS } from "./quant/growth-formulas.ts";
 import { OPTIONS_FORMULAS } from "./quant/options-formulas.ts";
 import { PORTFOLIO_FORMULAS } from "./quant/portfolio-formulas.ts";
@@ -345,6 +346,7 @@ const BASE_FORMULAS: Readonly<Record<BaseFormulaId, Formula>> = {
 
 export const FORMULAS: Readonly<Record<FormulaId, Formula>> = {
   ...BASE_FORMULAS,
+  ...GREEK_FORMULAS,
   ...PROCESS_FORMULAS,
   ...GROWTH_FORMULAS,
   ...PORTFOLIO_FORMULAS,
