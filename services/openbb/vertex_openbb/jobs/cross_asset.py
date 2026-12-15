@@ -8,7 +8,10 @@ Yahoo rescales every older adjusted close after a dividend, so a short window of
 does not join the stored rows. Only finished sessions are kept: a row dated today (New York) or
 later is dropped. Yahoo's chart close is split-adjusted: when the answer holds a split dated inside
 the window, the series is read again from FULL_REFRESH_SINCE, so the upsert by date puts the whole
-stored history on the scale of the new split. Research only: public market data, no orders.
+stored history on the scale of the new split. MOVE (ICE BofA bond volatility, Yahoo ^MOVE) and
+US02Y (2-year Treasury constant maturity, keyless FRED DGS2; Yahoo has no 2-year yield history)
+feed the market health board's macro tiles and backtests (card vertex-health-board-macro-tickers).
+Research only: public market data, no orders.
 """
 
 from __future__ import annotations
@@ -31,6 +34,7 @@ YAHOO_SYMBOLS: dict[str, str] = {
     "SPX": "^GSPC",
     "HGX": "^HGX",
     "DXY": "DX-Y.NYB",
+    "MOVE": "^MOVE",
     "DBC": "DBC",
     "KWEB": "KWEB",
     "SOXX": "SOXX",
@@ -47,6 +51,9 @@ YAHOO_SYMBOLS: dict[str, str] = {
     "XLV": "XLV",
     "XLY": "XLY",
 }
+# Series id -> keyless FRED id (fredgraph.csv), for series without Yahoo history.
+FRED_IDS: dict[str, str] = {"US02Y": "DGS2"}
+FRED_CSV = "https://fred.stlouisfed.org/graph/fredgraph.csv?id={fred_id}&cosd={start}"
 CHART_URL = "https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?period1={p1}&period2={p2}&interval=1d&events=split"
 HEADERS = {"User-Agent": "Mozilla/5.0"}
 DEFAULT_DAYS = 10
@@ -150,6 +157,45 @@ def split_dates(text: str, first: str, last: str) -> list[str]:
     return sorted(out)
 
 
+def parse_fred(series_id: str, text: str, first: str, last: str) -> list[dict[str, Any]]:
+    """FRED fredgraph.csv -> daily_series rows dated `first <= date < last`; '.' (a gap) is skipped."""
+    lines = text.splitlines()
+    if not lines or "," not in lines[0]:
+        raise ValueError(f"unexpected fredgraph.csv header: {lines[:1]!r}")
+    rows = []
+    for line in lines[1:]:
+        day, _, raw = line.partition(",")
+        if not (first <= day < last):
+            continue
+        try:
+            close = rounded(float(raw), DECIMALS)
+        except ValueError:
+            continue
+        if close is None or close <= 0:
+            continue
+        rows.append(
+            {"adjClose": None, "close": close, "date": day, "high": None, "low": None, "open": None, "seriesId": series_id}
+        )
+    return sorted(rows, key=lambda row: row["date"])
+
+
+async def _fred_rows(ctx: Context, series_id: str, first: str, last: str, rows: list[dict[str, Any]]) -> None:
+    fred_id = FRED_IDS[series_id]
+    source = f"fred {fred_id}"
+    try:
+        text = await ctx.up.http_text(FRED_CSV.format(fred_id=fred_id, start=first))
+    except UpstreamError as exc:
+        ctx.failed(source, exc)
+        return
+    if text is None:
+        ctx.failed(source, UpstreamError("not_found", "fredgraph.csv answered 404"))
+        return
+    failed_before = ctx.sources_failed
+    out = ctx.take(source, [text], lambda t=text: parse_fred(series_id, t, first, last), rows, expect_rows=False)
+    if not out and ctx.sources_failed == failed_before:
+        ctx.warn(f"{source}: no observation since {first}")
+
+
 def _epoch(day: date) -> int:
     return int(datetime(day.year, day.month, day.day, tzinfo=timezone.utc).timestamp())
 
@@ -171,7 +217,7 @@ async def _chart_text(ctx: Context, source: str, series_id: str, start: date, p2
 async def cross_asset_prices(ctx: Context) -> dict[str, list[dict[str, Any]]]:
     """Yahoo chart daily rows of the cross-asset series -> daily_series."""
     ids = ctx.symbol_list(CROSS_ASSET_IDS)
-    unknown = [s for s in ids if s not in YAHOO_SYMBOLS]
+    unknown = [s for s in ids if s not in YAHOO_SYMBOLS and s not in FRED_IDS]
     if unknown:
         raise ArgumentError(f"--symbols for cross-asset-prices must be cross-asset series ids, not {', '.join(unknown)}")
     start = ctx.start(DEFAULT_DAYS)
@@ -184,6 +230,9 @@ async def cross_asset_prices(ctx: Context) -> dict[str, list[dict[str, Any]]]:
     for position, series_id in enumerate(ids):
         if position:
             await asyncio.sleep(REQUEST_SPACING_S)
+        if series_id in FRED_IDS:
+            await _fred_rows(ctx, series_id, first, last, rows)
+            continue
         source = f"yahoo chart {series_id}"
         text = await _chart_text(ctx, source, series_id, start, p2)
         if text is None:

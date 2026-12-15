@@ -9,7 +9,7 @@ from typing import Any
 import pytest
 from conftest import call, error, run
 
-from vertex_openbb.jobs.cross_asset import CHART_URL, YAHOO_SYMBOLS, parse_chart, split_dates
+from vertex_openbb.jobs.cross_asset import CHART_URL, FRED_IDS, YAHOO_SYMBOLS, parse_chart, parse_fred, split_dates
 from vertex_openbb.rows import CROSS_ASSET_IDS
 
 TODAY = date(2026, 11, 6)
@@ -37,7 +37,8 @@ def _url(symbol: str, since: date) -> str:
 
 
 def test_every_series_id_has_a_yahoo_symbol() -> None:
-    assert tuple(YAHOO_SYMBOLS) == CROSS_ASSET_IDS
+    assert tuple(s for s in CROSS_ASSET_IDS if s not in FRED_IDS) == tuple(YAHOO_SYMBOLS)
+    assert set(FRED_IDS) <= set(CROSS_ASSET_IDS)
 
 
 def test_parse_keeps_finished_sessions_in_range_and_skips_bad_closes() -> None:
@@ -158,6 +159,38 @@ def test_one_failed_series_keeps_the_others(monkeypatch: pytest.MonkeyPatch) -> 
     assert "yahoo chart JETS: could not read the upstream payload" in warnings
     assert "yahoo chart XLE: no finished session since 2026-11-02" in warnings
     assert "KWEB: no finished" not in warnings
+
+
+def test_parse_fred_keeps_finished_observations_and_skips_gaps() -> None:
+    text = "observation_date,DGS2\n2026-11-02,3.55\n2026-11-03,.\n2026-11-04,3.6\n2026-11-05,nan\n2026-11-06,3.7\n"
+    rows = parse_fred("US02Y", text, "2026-11-03", "2026-11-06")
+    assert rows == [
+        {"adjClose": None, "close": 3.6, "date": "2026-11-04", "high": None, "low": None, "open": None, "seriesId": "US02Y"}
+    ]
+    with pytest.raises(ValueError, match="fredgraph.csv header"):
+        parse_fred("US02Y", "", "2026-11-03", "2026-11-06")
+
+
+def test_us02y_reads_keyless_fred_and_move_reads_yahoo(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("vertex_openbb.jobs.cross_asset.REQUEST_SPACING_S", 0.0)
+    since = date(2026, 11, 2)
+    fred_url = "http:https://fred.stlouisfed.org/graph/fredgraph.csv?id=DGS2&cosd=2026-11-02"
+    calls = [
+        call(_url("%5EMOVE", since), _chart([_ts(date(2026, 11, 3))], [92.5])),
+        call(fred_url, "observation_date,DGS2\n2026-11-03,3.58\n2026-11-06,3.6\n"),
+    ]
+    result = run(["cross-asset-prices", "--since", since.isoformat(), "--symbols", "MOVE,US02Y"], calls, today=TODAY)
+    assert result.code == 0, result.stderr
+    assert [(r["seriesId"], r["date"], r["close"]) for r in result.table("daily_series")] == [
+        ("MOVE", "2026-11-03", 92.5),
+        ("US02Y", "2026-11-03", 3.58),
+    ]
+    missing = run(["cross-asset-prices", "--since", since.isoformat(), "--symbols", "US02Y"], [call(fred_url, None)], today=TODAY)
+    assert "fred DGS2: fredgraph.csv answered 404" in missing.stderr + missing.stdout
+    failed = run(["cross-asset-prices", "--since", since.isoformat(), "--symbols", "US02Y"], [error(fred_url, kind="error", message="timeout")], today=TODAY)
+    assert "fred DGS2: timeout" in failed.stderr + failed.stdout
+    empty = run(["cross-asset-prices", "--since", since.isoformat(), "--symbols", "US02Y"], [call(fred_url, "observation_date,DGS2\n")], today=TODAY)
+    assert "fred DGS2: no observation since 2026-11-02" in " | ".join(empty.document["warnings"])
 
 
 def test_symbols_must_be_cross_asset_ids() -> None:

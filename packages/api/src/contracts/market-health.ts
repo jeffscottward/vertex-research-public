@@ -2,9 +2,11 @@ import { oc } from "@orpc/contract";
 import { z } from "zod";
 
 import { AGENT_OPS_API_ERRORS } from "./agent-ops.ts";
+import { CalendarDateSchema } from "./calendar-date.ts";
 
 // Main Tickers & Futures Market Health board on /markets (card vertex-markets-futures-health-board).
-// Read-only public market data: IBKR (vertex-history) first, Yahoo Finance as delayed gap-filler.
+// Read-only public market data: IBKR (vertex-history) first, Yahoo Finance as delayed gap-filler,
+// and stored daily series (market_daily_series) for US02Y and date-paired 10Y-2Y.
 // Never places orders, never arms trading, and never coerces missing quotes to zero.
 
 export const MARKET_HEALTH_GROUPS = ["futures", "etf", "macro"] as const;
@@ -14,14 +16,24 @@ export const MARKET_HEALTH_STATUSES = [
   "ibkr_live",
   "ibkr_delayed",
   "yahoo_delayed",
+  "stored_daily",
   "no_quote",
 ] as const;
 export type MarketHealthStatus = (typeof MARKET_HEALTH_STATUSES)[number];
 
-export const MARKET_HEALTH_SOURCES = ["ibkr", "yahoo"] as const;
+export const MARKET_HEALTH_SOURCES = ["ibkr", "yahoo", "stored_daily"] as const;
 export type MarketHealthSource = (typeof MARKET_HEALTH_SOURCES)[number];
 
-export const MARKET_HEALTH_UNITS = ["price", "points", "yield_pct"] as const;
+/**
+ * `spread_bp`: a derived spread in basis points (US10Y minus US02Y). Its value, previous close
+ * and sparkline may be zero or negative (an inverted curve); every other unit stays positive.
+ */
+export const MARKET_HEALTH_UNITS = [
+  "price",
+  "points",
+  "yield_pct",
+  "spread_bp",
+] as const;
 export type MarketHealthUnit = (typeof MARKET_HEALTH_UNITS)[number];
 
 export const MARKET_HEALTH_API_ERRORS = {
@@ -30,29 +42,56 @@ export const MARKET_HEALTH_API_ERRORS = {
 
 const PORTAL_HREF_RE = /^\/(charts(\?[^#]*)?|stock\/[A-Z0-9.-]+)$/;
 
-const positiveFinite = z.number().positive();
+const finite = z.number().finite();
+const isoDatetime = z.iso.datetime();
+const asOfValue = z.union([isoDatetime, CalendarDateSchema]).nullable();
+
+const REQUIRED_SOURCE_BY_STATUS: Readonly<
+  Record<Exclude<MarketHealthStatus, "no_quote">, MarketHealthSource>
+> = {
+  ibkr_delayed: "ibkr",
+  ibkr_live: "ibkr",
+  stored_daily: "stored_daily",
+  yahoo_delayed: "yahoo",
+};
 
 export const MarketHealthTickerSchema = z
   .strictObject({
-    asOf: z.iso.datetime().nullable(),
+    asOf: asOfValue,
     dayChange: z.number().nullable(),
     dayChangePct: z.number().nullable(),
-    dayHigh: positiveFinite.nullable(),
-    dayLow: positiveFinite.nullable(),
+    dayHigh: finite.nullable(),
+    dayLow: finite.nullable(),
     group: z.enum(MARKET_HEALTH_GROUPS),
     href: z.string().regex(PORTAL_HREF_RE).nullable(),
-    lastPrice: positiveFinite.nullable(),
+    lastPrice: finite.nullable(),
     name: z.string().min(1).max(80),
     note: z.string().min(1).max(200).nullable(),
-    previousClose: positiveFinite.nullable(),
+    previousClose: finite.nullable(),
     rangePosition: z.number().min(0).max(1).nullable(),
     source: z.enum(MARKET_HEALTH_SOURCES).nullable(),
-    sparkline: z.array(positiveFinite).max(120),
+    sparkline: z.array(finite).max(120),
     status: z.enum(MARKET_HEALTH_STATUSES),
     symbol: z.string().min(1).max(16),
     unit: z.enum(MARKET_HEALTH_UNITS),
   })
   .superRefine((ticker, ctx) => {
+    if (ticker.unit !== "spread_bp") {
+      const values = [
+        ticker.lastPrice,
+        ticker.previousClose,
+        ticker.dayHigh,
+        ticker.dayLow,
+        ...ticker.sparkline,
+      ];
+      if (values.some((value) => value !== null && value <= 0)) {
+        ctx.addIssue({
+          code: "custom",
+          message:
+            "Only a spread_bp ticker may carry a zero or negative price, close, range or sparkline point",
+        });
+      }
+    }
     if (ticker.status === "no_quote") {
       if (
         ticker.lastPrice !== null ||
@@ -71,24 +110,36 @@ export const MarketHealthTickerSchema = z
     if (ticker.lastPrice === null) {
       ctx.addIssue({
         code: "custom",
-        message: "Available ticker must have a positive lastPrice",
+        message: "Available ticker must have a lastPrice",
       });
     }
 
-    if (ticker.status === "yahoo_delayed" && ticker.source !== "yahoo") {
+    const requiredSource = REQUIRED_SOURCE_BY_STATUS[ticker.status];
+    if (ticker.source !== requiredSource) {
       ctx.addIssue({
         code: "custom",
-        message: "yahoo_delayed ticker must have source 'yahoo'",
+        message: `${ticker.status} ticker must have source '${requiredSource}'`,
       });
     }
 
-    if (
-      (ticker.status === "ibkr_live" || ticker.status === "ibkr_delayed") &&
-      ticker.source !== "ibkr"
-    ) {
+    if (ticker.status === "stored_daily") {
+      if (
+        ticker.asOf === null ||
+        !CalendarDateSchema.safeParse(ticker.asOf).success
+      ) {
+        ctx.addIssue({
+          code: "custom",
+          message:
+            "stored_daily ticker must have a YYYY-MM-DD calendar date asOf",
+        });
+      }
+      return;
+    }
+
+    if (ticker.asOf !== null && !isoDatetime.safeParse(ticker.asOf).success) {
       ctx.addIssue({
         code: "custom",
-        message: "IBKR ticker status must have source 'ibkr'",
+        message: "Live or delayed ticker asOf must be an ISO datetime or null",
       });
     }
   });
@@ -108,7 +159,7 @@ const snapshot = oc
   .errors(MARKET_HEALTH_API_ERRORS)
   .route({
     description:
-      "Read-only market health snapshot for main CME/CBOT index futures, index ETFs, and cross-asset macro tickers (IBKR first, Yahoo delayed gap-fill).",
+      "Read-only market health snapshot for main CME/CBOT index futures, index ETFs, and cross-asset macro tickers (IBKR first, Yahoo delayed gap-fill, stored daily series for US02Y and 10Y-2Y).",
     method: "GET",
     path: "/market-health/snapshot",
     summary: "Read main tickers and futures market health snapshot",

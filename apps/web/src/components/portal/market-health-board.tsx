@@ -26,6 +26,7 @@ import {
   type MarketHealthGateway,
 } from "./market-health-client.ts";
 import type { MarketSourceStatus } from "./market-source-status.ts";
+
 const GROUP_META: readonly Readonly<{
   badge: string;
   group: MarketHealthGroup;
@@ -53,13 +54,14 @@ const STATUS_META: Readonly<
     MarketHealthStatus,
     Readonly<{
       label: string;
-      tone: "success" | "warning" | "destructive";
+      tone: "success" | "warning" | "destructive" | "info";
     }>
   >
 > = {
   ibkr_delayed: { label: "IBKR Delayed", tone: "warning" },
   ibkr_live: { label: "IBKR Live", tone: "success" },
   no_quote: { label: "No quote", tone: "destructive" },
+  stored_daily: { label: "Stored Daily", tone: "info" },
   yahoo_delayed: { label: "Yahoo Delayed", tone: "warning" },
 };
 
@@ -71,13 +73,18 @@ const formatPrice = (value: number | null, unit: MarketHealthUnit): string => {
   });
   if (unit === "price") return `$${formatted}`;
   if (unit === "yield_pct") return `${formatted}%`;
+  if (unit === "spread_bp") return `${formatted} bp`;
   return formatted;
 };
 
 const formatChange = (
   change: number | null,
-  changePct: number | null
+  changePct: number | null,
+  unit: MarketHealthUnit
 ): string => {
+  if (unit === "spread_bp" && change !== null) {
+    return `${change > 0 ? "+" : ""}${change.toFixed(2)} bp`;
+  }
   if (change === null || changePct === null) return "No change";
   const sign = change > 0 ? "+" : "";
   const pctSign = changePct > 0 ? "+" : "";
@@ -167,7 +174,7 @@ const TickerCardBody = ({
           <div
             className={`font-medium text-xs tabular-nums ${changeToneClass(ticker.dayChange)}`}
           >
-            {formatChange(ticker.dayChange, ticker.dayChangePct)}
+            {formatChange(ticker.dayChange, ticker.dayChangePct, ticker.unit)}
           </div>
         </div>
         {path === null ? null : (
@@ -202,13 +209,22 @@ const TickerCardBody = ({
         </div>
       )}
 
+      {ticker.note !== null &&
+      (ticker.unit === "spread_bp" ||
+        ticker.status === "stored_daily" ||
+        ticker.status === "no_quote") ? (
+        <p className="text-[11px] text-muted-foreground">{ticker.note}</p>
+      ) : null}
+
       <div className="flex items-center justify-between gap-2 pt-1">
         <StatusBadge data-health-status={ticker.status} status={status.tone}>
           {status.label}
         </StatusBadge>
         {ticker.asOf === null ? null : (
           <span className="truncate text-[11px] text-muted-foreground tabular-nums">
-            {ticker.asOf.slice(11, 16)} UTC
+            {ticker.asOf.length === 10
+              ? `${ticker.asOf} daily`
+              : `${ticker.asOf.slice(5, 10)} ${ticker.asOf.slice(11, 16)} UTC`}
           </span>
         )}
       </div>
@@ -289,7 +305,8 @@ export const MarketHealthBoard = ({
             Market Health — Main Tickers &amp; Futures
           </CardTitle>
           <p className="text-muted-foreground text-xs">
-            IBKR first, Yahoo Finance delayed gap-fill. Read-only.
+            IBKR first, Yahoo Finance delayed gap-fill, stored daily series for
+            2Y and 10Y-2Y. Read-only.
           </p>
         </div>
         {state.kind === "error" ? (

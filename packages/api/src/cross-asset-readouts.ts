@@ -64,7 +64,7 @@ const CROSS_ASSET_GRADES = {
 } as const satisfies Record<string, CrossAssetGradeLabel>;
 
 /** An input is stale when its newest date is more than this many calendar days before asOf. */
-const CROSS_ASSET_STALE_DAYS = 5;
+export const CROSS_ASSET_STALE_DAYS = 5;
 
 const DAY_MS = 86_400_000;
 const WEEK_DAYS = 7;
@@ -92,12 +92,12 @@ const round4 = (value: number): number => Math.round(value * 10_000) / 10_000;
 const roundOrNull = (value: number | null): number | null =>
   value === null ? null : round4(value);
 
-const addDays = (date: string, days: number): string =>
+export const addDays = (date: string, days: number): string =>
   new Date(Date.parse(`${date}T00:00:00Z`) + days * DAY_MS)
     .toISOString()
     .slice(0, 10);
 
-const daysBetween = (from: string, to: string): number =>
+export const daysBetween = (from: string, to: string): number =>
   Math.round(
     (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS
   );

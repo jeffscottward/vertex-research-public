@@ -14,10 +14,10 @@ import {
   cutStrategySeriesRows,
   loadStrategySeries,
   loadStrategySeriesRows,
-  sharedStrategySeriesLoader,
+  runInputsSha256,
   StrategySeriesStoreError,
   StrategySeriesSymbolError,
-  runInputsSha256,
+  sharedStrategySeriesLoader,
   strategySeriesInput,
   strategySeriesRowsSha256,
   strategySeriesStoreIds,
@@ -93,6 +93,17 @@ describe("strategy series loader", () => {
       "IRX",
       "SPY",
     ]);
+  });
+
+  it("lets a backtest read the health board macro series DXY, MOVE and US02Y from the store", async () => {
+    const reads = definition({
+      entry: { all: [expr("DXY"), expr("MOVE"), expr("US02Y"), expr("TNX")] },
+    });
+    const ids = strategySeriesStoreIds(reads, "SPY");
+    expect(ids).toEqual(["DXY", "MOVE", "US02Y", "TNX"]);
+    const repository = store();
+    await expect(loadStrategySeriesRows(repository, ids)).rejects.toThrow();
+    expect(repository.loadSeries).toHaveBeenCalledWith(ids, {});
   });
 
   it("loads the rows up to `to` in id order and fails on a missing id or store", async () => {

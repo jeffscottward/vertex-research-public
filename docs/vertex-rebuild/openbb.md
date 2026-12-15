@@ -176,7 +176,7 @@ manual import.
 Provenance rule (`upsertPoints`; it and `replaceSeries` take
 `pg_advisory_xact_lock(hashtextextended('market_daily_series:' || id, 0))` first): for Cboe vol
 indices a series missing from storage is created with source `cboe` (`createIfMissing: true`),
-for the 19 `cross-asset-prices` series it is created with source
+for the 21 `cross-asset-prices` series it is created with source
 `vertex-openbb cross-asset-prices: Yahoo chart` (`createIfMissing: true`), while for `daily-prices` price series `openbb.ingest` passes `createIfMissing: false` and refuses
 a missing series with `BAD_REQUEST`; a series whose source matches the writer gets a full upsert
 by date; a series another source owns (a `vertex:series:import` file) keeps its source and its
@@ -267,10 +267,12 @@ futures). A stored row never changes.
 
 ## Cross-asset prices (cross-asset-prices)
 
-Design: `docs/vertex-rebuild/designs/fom-cross-asset-series/plan.md`. Daily closes of 19 series
+Design: `docs/vertex-rebuild/designs/fom-cross-asset-series/plan.md`. Daily closes of 21 series
 for the @figuringoutmoney cross-asset readouts (`crossAsset.get`, card on `/markets`): `BTC-USD`,
 `SPX` (`^GSPC`), `HGX` (`^HGX`), `DXY` (`DX-Y.NYB`), `DBC`, `KWEB`, `SOXX`, `JETS` and the 11 SPDR
-sector ETFs (`OPENBB_CROSS_ASSET_SERIES_KINDS`).
+sector ETFs (`OPENBB_CROSS_ASSET_SERIES_KINDS`), plus `MOVE` (`^MOVE`, ICE BofA bond volatility) and
+`US02Y` (2-year Treasury constant maturity from keyless FRED `DGS2`; Yahoo has no 2-year yield
+history) for the market health board macro tiles and backtests (card vertex-health-board-macro-tickers).
 
 - **Source:** Yahoo chart v8 only (`interval=1d&events=split`), one request per series, 0.25 s
   apart. This is a recorded exception to the IBKR-first source order
