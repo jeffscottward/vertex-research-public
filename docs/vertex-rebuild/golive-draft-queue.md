@@ -126,7 +126,7 @@ A stored draft with its strikes the wrong way round gets no size and no order. N
 
 The generator runs three times on a trading day. A draft has the same id in every run of the day (plan, plan version, trading day, sleeve, symbol, structure, expiry and strikes), so a later run adds no second draft. For a candidate whose id is stored:
 
-- The draft is proposed, and its quote, its facts or its entry basis differ from the candidate: the three fields are replaced and the draft gets the next revision (see Approved order). A draft first sent as `signal_today` and later sent as `model_holds_account_does_not` is a late entry from then on, and cannot be approved.
+- The draft is proposed, and its quote, its facts, its entry basis or its top-down thesis differ from the candidate: the fields are replaced and the draft gets the next revision (see Approved order). A draft first sent as `signal_today` and later sent as `model_holds_account_does_not` is a late entry from then on, and cannot be approved.
 - The draft was expired by an earlier run of the same trading day: it goes back to proposed, with the content of this run.
 - The draft is proposed and nothing differs: nothing is written.
 - The draft is approved or rejected: nothing is written, whatever the run sends.
@@ -216,6 +216,7 @@ Limits of this version:
 | `PRECHECK_DENIED` | The web final order gate denies the sized order. |
 | `DRAFT_NOT_PROPOSED` | The draft is approved, rejected or expired. |
 | `DRAFT_EXPIRED` | The draft is expired. |
+| `MISSING_TOP_DOWN_THESIS` | Opening draft (`kind: "entry"`) is missing any of the four required macro-first top-down pre-trade thesis answers. Closing/exit drafts (`kind: "exit"`) are exempt. |
 
 `approve` also refuses when the order in the request is not exactly the order the server sized: same symbol, quantity, limit and legs. One cent or one contract of difference refuses. The owner must have seen the exact order.
 

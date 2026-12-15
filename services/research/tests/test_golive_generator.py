@@ -1986,6 +1986,19 @@ def test_candidates_carry_macro_first_top_down_thesis_and_check_candidate_enforc
     assert len(clamped.encode("utf-16-le")) // 2 <= 1000
     assert clamped.endswith("...")
 
+    # Long signal facts clamp before appending the server-side preCheck disclosure so it is never dropped.
+    plan = _plan()
+    sleeve = plan["sleeves"][0]
+    runs = qi.family(_facts())
+    built = gl.build_definition(sleeve, runs, _facts())
+    definition = built[0]
+    pending = gl.with_pending_days(data, gl.pending_days(data.calendar, "2026-11-12"))
+    trade = next(t for t in gl.model_trades({sleeve["key"]: built}, pending, plan).trades)
+    long_facts = [f"Factor {i}: " + ("x" * 160) for i in range(12)]
+    long_thesis = gl.top_down_thesis(plan, sleeve, trade, definition, pending, "2026-11-11", long_facts)
+    assert len(long_thesis["ideaDriver"].encode("utf-16-le")) // 2 <= gl.TOP_DOWN_THESIS_MAX_CHARS
+    assert "evaluated server-side in Vertex preCheck before owner approval." in long_thesis["ideaDriver"]
+
 
 def test_main_needs_its_arguments(capsys):
     with pytest.raises(SystemExit) as usage:

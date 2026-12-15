@@ -22,7 +22,7 @@ Vertex trade drafts (`goLiveDrafts.*`) currently capture contract strikes, delay
 
 ### 1. Shared Top-Down Thesis Contract (`packages/api/src/contracts/top-down-thesis.ts`)
 
-- Pure Zod-only module (no order-route imports or identifiers, no UI prose) re-exported from `packages/api/src/contracts/golive-drafts.ts` and `packages/api/src/index.ts`.
+- Pure Zod-only module (no order-route imports or identifiers, no UI prose) imported by `packages/api/src/contracts/golive-drafts.ts` and re-exported from `packages/api/src/index.ts`.
 - Define `TOP_DOWN_THESIS_KEYS = ["macroTopDown", "portfolioVolatilityTarget", "ideaDriver", "systematicProcess"] as const` in strict top-down order (macro first):
   1. `macroTopDown`: macro regime, rate/liquidity/cycle backdrop, and sector/asset-class tailwind or headwind.
   2. `portfolioVolatilityTarget`: active risk-reward and portfolio volatility target versus passive exposure within existing risk caps.
@@ -41,12 +41,12 @@ Vertex trade drafts (`goLiveDrafts.*`) currently capture contract strikes, delay
   - Append `"MISSING_TOP_DOWN_THESIS"` at the end of `GOLIVE_NOT_APPROVABLE_VALUES` (after `"DRAFT_EXPIRED"`).
   - Add required `topDownThesis: TopDownThesisSchema` to `GoLiveDraftCandidateSchema` so `goLiveDrafts.collect` rejects opening candidates missing any of the four answers or submitting blank/extra-key objects.
   - Add `topDownThesis: TopDownThesisSchema.nullable()` to `GoLiveDraftSchema` (`null` for exit drafts or legacy pre-migration rows).
-- **`packages/db/src/schema/golive.ts`, `packages/db/src/schema/index.ts`, and Migration `0113_golive_topdown_thesis.sql`:**
-  - Export `GOLIVE_TOP_DOWN_THESIS_KEYS` and `GoLiveTopDownThesisValue` from `packages/db/src/schema/golive.ts` and re-export from `packages/db/src/schema/index.ts` and `packages/db/src/server/golive-drafts.ts`. Verify key parity with `TOP_DOWN_THESIS_KEYS` in a unit test.
+- **`packages/db/src/schema/golive.ts` and Migration `0113_golive_topdown_thesis.sql`:**
+  - Export `GOLIVE_TOP_DOWN_THESIS_KEYS` and `GoLiveTopDownThesisValue` from `packages/db/src/schema/golive.ts` (already wildcard re-exported by `packages/db/src/schema/index.ts`) and re-export `type GoLiveTopDownThesisValue` from `packages/db/src/server/golive-drafts.ts` (Biome `noBarrelFile` keeps runtime arrays on `@darkfactory/db/schema`). Verify key parity with `TOP_DOWN_THESIS_KEYS` in a unit test.
   - Add nullable `topDownThesis: jsonb("top_down_thesis").$type<GoLiveTopDownThesisValue>()` column to `goLiveDrafts`.
   - Add check constraint `golive_drafts_top_down_thesis_check` enforcing:
     - `kind <> 'exit' or top_down_thesis is null`
-    - When `top_down_thesis is not null`: `jsonb_typeof(top_down_thesis) = 'object'`, exact four keys (`(top_down_thesis - 'macroTopDown' - 'portfolioVolatilityTarget' - 'ideaDriver' - 'systematicProcess') = '{}'::jsonb`), and each key has `jsonb_typeof(top_down_thesis->k) = 'string'` and `char_length(btrim(top_down_thesis->>k)) between 1 and 1000`.
+    - When `top_down_thesis is not null`: `jsonb_typeof(top_down_thesis) = 'object'`, exact four keys (`(top_down_thesis - 'macroTopDown' - 'portfolioVolatilityTarget' - 'ideaDriver' - 'systematicProcess') = '{}'::jsonb`), explicit `(top_down_thesis->k) is not null` presence checks (preventing PostgreSQL three-valued-logic NULL bypass on partial objects), `jsonb_typeof(top_down_thesis->k) = 'string'`, and `char_length(btrim(top_down_thesis->>k, E' \t\n\r')) between 1 and 1000`.
   - Generate Drizzle migration `packages/db/migrations/0113_golive_topdown_thesis.sql` (plus snapshot and `_journal.json` entry) via `pnpm db:generate`.
   - Add `packages/db/rollback/0113_golive_topdown_thesis.down.sql` guarded with `IF EXISTS (SELECT 1 FROM "public"."golive_drafts" WHERE "top_down_thesis" IS NOT NULL) THEN RAISE EXCEPTION ...` (no `CASCADE`, no `IF EXISTS` on `DROP`).
   - Update `packages/db/src/server/golive-drafts-migration.test.ts` to combine `0067` + `0090` + `0113` columns and check constraints and add a `describe("0113_golive_topdown_thesis migration", ...)` block.
@@ -99,7 +99,7 @@ Vertex trade drafts (`goLiveDrafts.*`) currently capture contract strikes, delay
 | Modify | `packages/api/src/index.ts` | Export `contracts/top-down-thesis.ts` |
 | Modify | `packages/api/openapi.json` | Regenerate OpenAPI spec via `bun run openapi:generate` |
 | Modify | `packages/db/src/schema/golive.ts` | Add `GOLIVE_TOP_DOWN_THESIS_KEYS`, `GoLiveTopDownThesisValue`, `top_down_thesis` column, and check constraint |
-| Modify | `packages/db/src/schema/index.ts` | Re-export `GOLIVE_TOP_DOWN_THESIS_KEYS` and `GoLiveTopDownThesisValue` |
+| Modify | `apps/web/src/lab/fixtures/automation.ts` | Add `topDownThesis` fixture to `LAB_GOLIVE_QUEUE` |
 | Create | `packages/db/migrations/0113_golive_topdown_thesis.sql` | Drizzle migration (+ snapshot and `_journal.json` update) |
 | Create | `packages/db/rollback/0113_golive_topdown_thesis.down.sql` | Guarded down migration script |
 | Modify | `packages/db/src/server/golive-drafts.ts` | Persist, select, diff (`sameTopDownThesis`), clone, and refresh `topDownThesis` |

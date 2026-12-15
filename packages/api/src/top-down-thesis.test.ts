@@ -102,14 +102,16 @@ describe("validateTopDownThesis", () => {
   });
 
   it("fails opening drafts when topDownThesis is null, non-object, or missing/blank fields (reporting macroTopDown first)", () => {
-    expect(
-      validateTopDownThesis({ kind: "entry", topDownThesis: null })
-    ).toEqual({
-      exempt: false,
-      missingFields: [...TOP_DOWN_THESIS_KEYS],
-      ok: false,
-      thesis: null,
-    });
+    for (const invalid of [null, undefined, "not-an-object", 42]) {
+      expect(
+        validateTopDownThesis({ kind: "entry", topDownThesis: invalid })
+      ).toEqual({
+        exempt: false,
+        missingFields: [...TOP_DOWN_THESIS_KEYS],
+        ok: false,
+        thesis: null,
+      });
+    }
     expect(
       validateTopDownThesis({
         kind: "opening",

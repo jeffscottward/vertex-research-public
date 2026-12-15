@@ -1,5 +1,5 @@
 {
-  "id": "2754b4fb-a8f2-421d-8c47-d38cb8f0e4cd",
+  "id": "2485cfa1-b5b5-493c-8f00-b4d220f17ab3",
   "prevId": "2b98d200-d192-4a08-b191-79d1c36f3203",
   "version": "7",
   "dialect": "postgresql",
@@ -31539,7 +31539,7 @@
         },
         "golive_drafts_top_down_thesis_check": {
           "name": "golive_drafts_top_down_thesis_check",
-          "value": "(\"golive_drafts\".\"kind\" <> 'exit' or \"golive_drafts\".\"top_down_thesis\" is null) and (\"golive_drafts\".\"top_down_thesis\" is null or (jsonb_typeof(\"golive_drafts\".\"top_down_thesis\") = 'object' and (\"golive_drafts\".\"top_down_thesis\" - 'macroTopDown' - 'portfolioVolatilityTarget' - 'ideaDriver' - 'systematicProcess') = '{}'::jsonb and jsonb_typeof(\"golive_drafts\".\"top_down_thesis\"->'macroTopDown') = 'string' and char_length(btrim(\"golive_drafts\".\"top_down_thesis\"->>'macroTopDown')) between 1 and 1000 and jsonb_typeof(\"golive_drafts\".\"top_down_thesis\"->'portfolioVolatilityTarget') = 'string' and char_length(btrim(\"golive_drafts\".\"top_down_thesis\"->>'portfolioVolatilityTarget')) between 1 and 1000 and jsonb_typeof(\"golive_drafts\".\"top_down_thesis\"->'ideaDriver') = 'string' and char_length(btrim(\"golive_drafts\".\"top_down_thesis\"->>'ideaDriver')) between 1 and 1000 and jsonb_typeof(\"golive_drafts\".\"top_down_thesis\"->'systematicProcess') = 'string' and char_length(btrim(\"golive_drafts\".\"top_down_thesis\"->>'systematicProcess')) between 1 and 1000))"
+          "value": "(\"golive_drafts\".\"kind\" <> 'exit' or \"golive_drafts\".\"top_down_thesis\" is null) and (\"golive_drafts\".\"top_down_thesis\" is null or (jsonb_typeof(\"golive_drafts\".\"top_down_thesis\") = 'object' and (\"golive_drafts\".\"top_down_thesis\" - 'macroTopDown' - 'portfolioVolatilityTarget' - 'ideaDriver' - 'systematicProcess') = '{}'::jsonb and (\"golive_drafts\".\"top_down_thesis\"->'macroTopDown') is not null and jsonb_typeof(\"golive_drafts\".\"top_down_thesis\"->'macroTopDown') = 'string' and char_length(btrim(\"golive_drafts\".\"top_down_thesis\"->>'macroTopDown', E' \\t\\n\\r')) between 1 and 1000 and (\"golive_drafts\".\"top_down_thesis\"->'portfolioVolatilityTarget') is not null and jsonb_typeof(\"golive_drafts\".\"top_down_thesis\"->'portfolioVolatilityTarget') = 'string' and char_length(btrim(\"golive_drafts\".\"top_down_thesis\"->>'portfolioVolatilityTarget', E' \\t\\n\\r')) between 1 and 1000 and (\"golive_drafts\".\"top_down_thesis\"->'ideaDriver') is not null and jsonb_typeof(\"golive_drafts\".\"top_down_thesis\"->'ideaDriver') = 'string' and char_length(btrim(\"golive_drafts\".\"top_down_thesis\"->>'ideaDriver', E' \\t\\n\\r')) between 1 and 1000 and (\"golive_drafts\".\"top_down_thesis\"->'systematicProcess') is not null and jsonb_typeof(\"golive_drafts\".\"top_down_thesis\"->'systematicProcess') = 'string' and char_length(btrim(\"golive_drafts\".\"top_down_thesis\"->>'systematicProcess', E' \\t\\n\\r')) between 1 and 1000))"
         }
       },
       "isRLSEnabled": false

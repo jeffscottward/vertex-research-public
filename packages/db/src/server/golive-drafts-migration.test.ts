@@ -296,8 +296,14 @@ describe("0113_golive_topdown_thesis migration", () => {
       "portfolioVolatilityTarget",
       "ideaDriver",
       "systematicProcess",
-    ])
-      expect(migration).toContain(`'${key}'`);
+    ]) {
+      expect(migration).toContain(
+        `("golive_drafts"."top_down_thesis"->'${key}') is not null`
+      );
+      expect(migration).toContain(
+        `btrim("golive_drafts"."top_down_thesis"->>'${key}', E' \\t\\n\\r')`
+      );
+    }
     const column = getTableConfig(goLiveDrafts).columns.find(
       (entry) => entry.name === "top_down_thesis"
     );

@@ -998,11 +998,13 @@ def top_down_thesis(plan: Mapping, sleeve: Mapping, trade: PricedTrade, definiti
     )
 
     driver_facts = [line for line in facts if not line.startswith("Data last day ") and not line.startswith("Timing:")]
-    idea_driver = (
-        "Signal & strike inputs: " + " ".join(driver_facts) + " "
+    precheck_disclosure = (
         "Offline generator supplies price/vol/macro inputs only; live JEV sentiment and options flow "
         "(gamma + net drift) are evaluated server-side in Vertex preCheck before owner approval."
     )
+    facts_budget = TOP_DOWN_THESIS_MAX_CHARS - (len(precheck_disclosure.encode("utf-16-le")) // 2) - 1
+    clamped_facts = _clamp_utf16("Signal & strike inputs: " + " ".join(driver_facts), max_units=facts_budget)
+    idea_driver = f"{clamped_facts} {precheck_disclosure}"
 
     sleeve_name = sleeve.get("name") or sleeve["key"]
     plan_name = plan.get("name") or plan["id"]

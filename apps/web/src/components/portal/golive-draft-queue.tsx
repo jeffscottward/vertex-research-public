@@ -54,7 +54,6 @@ import {
   type GoLiveDecisionFailure,
   type GoLiveDraftContext,
   type GoLiveSendResult,
-  type GoLiveTopDownThesisItem,
   generatorText,
   groupDrafts,
   keyedLines,
@@ -756,9 +755,11 @@ const DIALOG_SUBMIT: Readonly<Record<Decision["type"], string>> = {
 };
 
 const DialogTopDownThesis = ({
-  items,
-}: Readonly<{ items: readonly GoLiveTopDownThesisItem[] }>) =>
-  items.length === 0 ? null : (
+  draft,
+  type,
+}: Readonly<{ draft: GoLiveDraftOutput; type: Decision["type"] }>) => {
+  const items = type === "approve" ? topDownThesisView(draft).items : [];
+  return items.length === 0 ? null : (
     <div
       className="max-h-48 space-y-1.5 overflow-y-auto rounded-md border border-border bg-muted/30 p-2.5 text-xs"
       data-golive-dialog-topdown-thesis=""
@@ -776,6 +777,7 @@ const DialogTopDownThesis = ({
       </ol>
     </div>
   );
+};
 
 const DecisionDialog = ({
   busy,
@@ -817,8 +819,6 @@ const DecisionDialog = ({
         : orderSummaryRows(order, draft.sizing, context);
   const needsTick =
     decision.type === "approve" && decision.outsideTestedEntryRule;
-  const dialogThesisItems =
-    decision.type === "approve" ? topDownThesisView(draft).items : [];
   // Record approval stays disabled until the tick: submit never runs without it.
   const submit = () => {
     if (type === "reject" && note.trim() === "") return setNoteMissing(true);
@@ -897,7 +897,7 @@ const DecisionDialog = ({
                 </Field>
               ))}
             </dl>
-            <DialogTopDownThesis items={dialogThesisItems} />
+            <DialogTopDownThesis draft={draft} type={type} />
             {needsTick ? (
               <div className="flex items-start gap-2">
                 <input
