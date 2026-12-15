@@ -198,6 +198,18 @@ describe("autopilot gate", () => {
     expect(dsrCheck?.detail).toContain(
       "1.5 effective independent trials (from 1000000 raw trials)"
     );
+    // When effectiveTrials matches raw total (within 0.05), keep concise raw-trial wording.
+    const equalReport = evaluateGate({
+      bars,
+      costBps: 2,
+      definition: momentum,
+      inSample,
+      ledger: { ...ledger(10, 0.004), effectiveTrials: 10 },
+      seed: "a",
+    });
+    expect(
+      equalReport.checks.find((item) => item.id === "deflatedSharpe")?.detail
+    ).toContain("deflated for 10 trials on this series");
   });
 
   it("rejects a candidate without trades and explains every check", () => {

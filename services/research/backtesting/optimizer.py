@@ -673,9 +673,23 @@ class OptimizationResult:
 
     def to_dict(self, include_timing: bool = True) -> dict:
         data = _jsonable(asdict(self))
+        _omit_none_effective_trials(data.get("diagnostics"))
+        validation = data.get("validation")
+        if isinstance(validation, dict):
+            for fold in validation.get("folds") or ():
+                if isinstance(fold, dict):
+                    _omit_none_effective_trials(fold.get("diagnostics"))
         if not include_timing:
             data.pop("timing")
         return data
+
+
+def _omit_none_effective_trials(diagnostics: Any) -> None:
+    if not isinstance(diagnostics, dict):
+        return
+    dsr = diagnostics.get("deflated_sharpe")
+    if isinstance(dsr, dict) and dsr.get("effective_trials") is None:
+        dsr.pop("effective_trials", None)
 
 
 def _jsonable(value: Any) -> Any:
@@ -960,13 +974,17 @@ def effective_trials(
              f"At most {MAX_EFFECTIVE_TRIALS_MATRIX} return streams are supported; got {m}")
     _require(isinstance(min_overlap, int) and not isinstance(min_overlap, bool) and min_overlap >= _MIN_OVERLAP_FLOOR,
              f"min_overlap must be an integer >= {_MIN_OVERLAP_FLOOR}")
+    _require(
+        total_trials is None or (isinstance(total_trials, int) and not isinstance(total_trials, bool) and total_trials >= 0),
+        "total_trials must be a non-negative integer",
+    )
     raw_trials = m if total_trials is None else total_trials
     if m == 0:
-        eff = float(raw_trials) if (_is_number(raw_trials) and math.isfinite(raw_trials) and raw_trials >= 1) else 0.0
-        return EffectiveTrials(eff, int(raw_trials), 0, 0.0, 0.0)
+        eff = float(raw_trials) if raw_trials >= 1 else 0.0
+        return EffectiveTrials(eff, raw_trials, 0, 0.0, 0.0)
     if m == 1:
-        eff = float(raw_trials) if (_is_number(raw_trials) and math.isfinite(raw_trials) and raw_trials > 1) else 1.0
-        return EffectiveTrials(eff, int(raw_trials), 1, 0.0, 0.0)
+        eff = float(raw_trials) if raw_trials > 1 else 1.0
+        return EffectiveTrials(eff, raw_trials, 1, 0.0, 0.0)
     r_pos = [[1.0 if i == j else 0.0 for j in range(m)] for i in range(m)]
     sum_rho = 0.0
     sum_pos_rho = 0.0

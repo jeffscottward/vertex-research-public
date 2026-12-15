@@ -427,6 +427,27 @@ class DiagnosticsTests(unittest.TestCase):
         self.assertGreater(cal_dsr.probability, raw_dsr.probability)
         psr = deflated_sharpe_ratio(0.15, 2000, 0.01, 250, effective_trials=1.0)
         self.assertEqual(psr.expected_max_sharpe, 0.0)
+        # Pairwise correlation edge cases: NaN/Inf skipping, zero variance, and < min_overlap.
+        with_nan = [basis[0] + [math.nan], basis[0] + [math.inf]]
+        self.assertAlmostEqual(effective_trials(with_nan).effective_trials, 1.0, places=10)
+        self.assertAlmostEqual(effective_trials([basis[0], [0.01] * 64]).effective_trials, 2.0, places=10)
+        self.assertAlmostEqual(effective_trials([basis[0][:10], basis[0][:10]], min_overlap=20).effective_trials, 2.0, places=10)
+        # scale_effective_trials edge cases.
+        self.assertEqual(scale_effective_trials(5.0, 10, 0), 0.0)
+        self.assertEqual(scale_effective_trials(math.nan, 10, 200), 200.0)
+        self.assertEqual(scale_effective_trials(4.0, 10, 8), 4.0)
+        # OptimizationResult.to_dict() omits effective_trials when None (preserves strict API schema).
+        opt_space = ParameterSpace((IntegerParam("x", 0, 2),))
+        opt_res = optimize(lambda p, w, m: {"sharpe": [0.5, 1.0, 2.0][p["x"]]}, opt_space,
+                           config("grid", metric="sharpe", n=252, sharpe_periods_per_year=252))
+        opt_dict = opt_res.to_dict()
+        self.assertNotIn("effective_trials", opt_dict["diagnostics"]["deflated_sharpe"])
+        wf_res = optimize(lambda p, w, m: {"sharpe": [0.5, 1.0, 2.0][p["x"]]}, opt_space,
+                          config("grid", metric="sharpe", n=252, sharpe_periods_per_year=252,
+                                 validation=ValidationConfig("walk_forward", 100, train_length=40, test_length=20)))
+        for fold in wf_res.to_dict()["validation"]["folds"]:
+            if fold["diagnostics"]["deflated_sharpe"] is not None:
+                self.assertNotIn("effective_trials", fold["diagnostics"]["deflated_sharpe"])
         # Validation errors.
         with self.assertRaises(ValueError):
             effective_trials([[0.0]] * (MAX_EFFECTIVE_TRIALS_MATRIX + 1))
@@ -434,6 +455,9 @@ class DiagnosticsTests(unittest.TestCase):
             effective_trials(basis[:2], min_overlap=2)
         with self.assertRaises(ValueError):
             effective_trials([basis[0], {"2024-01-01": 0.01}])
+        for bad_total in (math.nan, math.inf, True, -1, 1.5):
+            with self.assertRaises(ValueError):
+                effective_trials([], total_trials=bad_total)  # type: ignore[arg-type]
 
     def test_optimizer_dsr_uses_trial_sharpes(self):
         space = ParameterSpace((IntegerParam("x", 0, 4),))

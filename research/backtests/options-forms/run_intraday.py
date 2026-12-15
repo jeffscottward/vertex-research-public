@@ -127,6 +127,26 @@ def load_prior_returns(prior_path: Path, explicit_path: Path | None) -> dict[str
     return payload
 
 
+def resolve_effective_trials(
+    prior_returns: dict[str, dict[str, float]] | None,
+    intraday_returns: dict[str, dict[str, float]],
+    prior_effective: float | None,
+    n_trials: int,
+) -> tuple[float | None, str, object | None]:
+    """Select joint correlation calibration, conservative additive bound, or raw trials fallback."""
+    if prior_returns:
+        merged_returns = {**prior_returns, **intraday_returns}
+        if len(merged_returns) >= 2:
+            estimate = compute_effective_trials(
+                [merged_returns[key] for key in sorted(merged_returns)], total_trials=n_trials,
+            )
+            return estimate.effective_trials, "joint_correlations", estimate
+    if prior_effective is not None and intraday_returns:
+        intra_est = compute_effective_trials([intraday_returns[key] for key in sorted(intraday_returns)])
+        return min(float(n_trials), float(prior_effective) + intra_est.effective_trials), "additive_bound", None
+    return None, "raw_trials", None
+
+
 def cost_facts(result, priced, capital: float) -> dict:
     """What the option costs take, as shares of the capital: the costs of all trades (commissions and half
     spreads) and their P&L before costs. And the bars a spread is held (median over the priced trades)."""
@@ -255,21 +275,9 @@ def main() -> None:
     exact = prior["sharpes"] is not None
     trial_variance = variance([*prior["sharpes"].values(), *trials.values()]) if exact else prior["variance"]
     prior_returns = load_prior_returns(args.prior, args.prior_returns)
-    neff_estimate = None
-    if prior_returns is not None and len(prior_returns) + len(intraday_returns) >= 2:
-        merged_returns = {**prior_returns, **intraday_returns}
-        neff_estimate = compute_effective_trials(
-            [merged_returns[key] for key in sorted(merged_returns)], total_trials=n_trials,
-        )
-        n_eff: float | None = neff_estimate.effective_trials
-        neff_source = "joint_correlations"
-    elif prior["effectiveTrials"] is not None and intraday_returns:
-        intra_est = compute_effective_trials([intraday_returns[key] for key in sorted(intraday_returns)])
-        n_eff = min(float(n_trials), float(prior["effectiveTrials"]) + intra_est.effective_trials)
-        neff_source = "additive_bound"
-    else:
-        n_eff = None
-        neff_source = "raw_trials"
+    n_eff, neff_source, neff_estimate = resolve_effective_trials(
+        prior_returns, intraday_returns, prior["effectiveTrials"], n_trials,
+    )
     baseline_sharpe = {key: mean(run["phases"]) for key, run in done.items() if run["phases"]}
     rows = []
     for item in forms:

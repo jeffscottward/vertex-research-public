@@ -140,7 +140,14 @@ export const scaleEffectiveTrials = (
   totalTrials: number
 ): number => {
   if (!(Number.isFinite(totalTrials) && totalTrials >= 1)) return 0;
-  if (sampleSize < 2 || !Number.isFinite(sampleEffective)) return totalTrials;
+  if (
+    !(
+      Number.isFinite(sampleSize) &&
+      sampleSize >= 2 &&
+      Number.isFinite(sampleEffective)
+    )
+  )
+    return totalTrials;
   const clampedSample = Math.max(1, Math.min(sampleSize, sampleEffective));
   if (totalTrials <= sampleSize) return Math.min(clampedSample, totalTrials);
   const noveltyRatio = (clampedSample - 1) / (sampleSize - 1);
@@ -161,10 +168,10 @@ export const effectiveTrialsFromSeries = (
       `At most ${MAX_EFFECTIVE_TRIALS_MATRIX} return series are supported; got ${m}`
     );
   }
-  const minOverlap = Math.max(
-    MIN_OVERLAP_FLOOR,
-    Math.floor(options?.minOverlap ?? DEFAULT_EFFECTIVE_TRIALS_MIN_OVERLAP)
-  );
+  const minOverlap =
+    options?.minOverlap !== undefined && Number.isFinite(options.minOverlap)
+      ? Math.max(MIN_OVERLAP_FLOOR, Math.floor(options.minOverlap))
+      : DEFAULT_EFFECTIVE_TRIALS_MIN_OVERLAP;
   const rawTrials = options?.totalTrials ?? m;
   if (m === 0) {
     return {

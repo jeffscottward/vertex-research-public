@@ -201,6 +201,7 @@ describe("effectiveTrialsFromSeries", () => {
   it("scales subsamples linearly and handles edge cases in scaleEffectiveTrials", () => {
     expect(scaleEffectiveTrials(5, 10, 0)).toBe(0);
     expect(scaleEffectiveTrials(5, 1, 200)).toBe(200);
+    expect(scaleEffectiveTrials(5, Number.NaN, 200)).toBe(200);
     expect(scaleEffectiveTrials(Number.NaN, 10, 200)).toBe(200);
     expect(scaleEffectiveTrials(4, 10, 8)).toBe(4);
     expect(scaleEffectiveTrials(1, 20, 2000)).toBe(1);
@@ -216,6 +217,21 @@ describe("effectiveTrialsFromSeries", () => {
     expect(scaled.sampled).toBe(4);
     // sampleEffective = 2, m = 4 -> r = 1/3 -> 1 + 99/3 = 34.
     expect(scaled.effectiveTrials).toBeCloseTo(34, 9);
+    // Explicit minOverlap clamping (>= 3) and NaN fallback to default (20).
+    const short = [0.01, -0.02, 0.03, -0.01, 0.02];
+    expect(
+      effectiveTrialsFromSeries([short, short], { minOverlap: 5 })
+        .effectiveTrials
+    ).toBeCloseTo(1, 10);
+    expect(
+      effectiveTrialsFromSeries([short.slice(0, 2), short.slice(0, 2)], {
+        minOverlap: 1,
+      }).effectiveTrials
+    ).toBeCloseTo(2, 10);
+    expect(
+      effectiveTrialsFromSeries([short, short], { minOverlap: Number.NaN })
+        .effectiveTrials
+    ).toBeCloseTo(2, 10);
     // Uncorrelated fallback for zero-variance peer (null correlation -> rho = 0).
     const withFlat = effectiveTrialsFromSeries([o0, new Array(64).fill(0)]);
     expect(withFlat.effectiveTrials).toBeCloseTo(2, 10);

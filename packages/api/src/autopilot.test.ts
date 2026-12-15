@@ -1968,6 +1968,8 @@ describe("autopilot gate engine comparison", () => {
         deflatedSharpe?: { trials: number; effectiveTrials?: number } | null;
       } | null
     )?.deflatedSharpe;
+    // Refine inserted neighbours beyond the initial 6-candidate population and rescaled N_eff.
+    expect(dsr?.trials).toBeGreaterThan(6);
     expect(dsr?.effectiveTrials).toBeGreaterThanOrEqual(1);
     expect(dsr?.effectiveTrials).toBeLessThanOrEqual(dsr?.trials ?? 0);
     // When fewer than 2 peers evaluate cleanly, effectiveTrials falls back to undefined (raw total).
@@ -1997,5 +1999,24 @@ describe("autopilot gate engine comparison", () => {
       } | null
     )?.deflatedSharpe;
     expect(fallbackDsr?.effectiveTrials).toBeUndefined();
+    // When total < 2, ledgerDefinitions is not invoked and effectiveTrials stays undefined.
+    const singleMemory = memoryAutopilot();
+    const fetchDefs = vi.fn(async () => []);
+    const singleClient = clientFor({
+      autopilot: {
+        ...singleMemory.repository,
+        ledger: async () => ({ others: [], total: 1 }),
+        ledgerDefinitions: fetchDefs,
+      },
+    });
+    await singleClient.autopilot.campaigns.create({
+      budget: { ...budget, gatePerGeneration: 1, populationSize: 4 },
+      name: "Single trial skip",
+      seed: 13,
+      symbol: "TEST",
+      timeframe: "1d",
+    });
+    await singleClient.autopilot.campaigns.tick({});
+    expect(fetchDefs).not.toHaveBeenCalled();
   });
 });
