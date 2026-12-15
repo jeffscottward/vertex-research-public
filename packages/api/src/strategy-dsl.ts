@@ -164,7 +164,9 @@ const OffsetSchema = z
  * Daily series that filters and series expressions may read (Core 7 ETFs, their total-return
  * closes `<ETF>:TR`, futures, volatility and rate indices, EY_TNX_RATIO: Shiller earnings
  * yield lagged 6 months over the 10-year yield, and NYSE_UPVOL_PCT: NYSE up-volume as a percent of
- * up plus down volume from the final breadth-90 sessions, 20 or less on a heavy down-volume day).
+ * up plus down volume from the final breadth-90 sessions, 20 or less on a heavy down-volume day;
+ * DXY, MOVE and US02Y: the US dollar index, the ICE BofA MOVE bond volatility index and the
+ * 2-year Treasury yield of the job cross-asset-prices; the 10Y-2Y curve is `TNX - US02Y`).
  * Each series is one value per date (the close; for `<ETF>:TR` the adjusted close, dividends
  * included).
  */
@@ -202,6 +204,9 @@ export const STRATEGY_SERIES_IDS = [
   "TNX",
   "EY_TNX_RATIO",
   "NYSE_UPVOL_PCT",
+  "DXY",
+  "MOVE",
+  "US02Y",
 ] as const;
 export type StrategySeriesId = (typeof STRATEGY_SERIES_IDS)[number];
 

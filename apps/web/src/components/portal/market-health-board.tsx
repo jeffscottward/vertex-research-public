@@ -26,6 +26,7 @@ import {
   type MarketHealthGateway,
 } from "./market-health-client.ts";
 import type { MarketSourceStatus } from "./market-source-status.ts";
+
 const GROUP_META: readonly Readonly<{
   badge: string;
   group: MarketHealthGroup;
@@ -71,13 +72,18 @@ const formatPrice = (value: number | null, unit: MarketHealthUnit): string => {
   });
   if (unit === "price") return `$${formatted}`;
   if (unit === "yield_pct") return `${formatted}%`;
+  if (unit === "spread_bp") return `${formatted} bp`;
   return formatted;
 };
 
 const formatChange = (
   change: number | null,
-  changePct: number | null
+  changePct: number | null,
+  unit: MarketHealthUnit
 ): string => {
+  if (unit === "spread_bp" && change !== null) {
+    return `${change > 0 ? "+" : ""}${change.toFixed(2)} bp`;
+  }
   if (change === null || changePct === null) return "No change";
   const sign = change > 0 ? "+" : "";
   const pctSign = changePct > 0 ? "+" : "";
@@ -167,7 +173,7 @@ const TickerCardBody = ({
           <div
             className={`font-medium text-xs tabular-nums ${changeToneClass(ticker.dayChange)}`}
           >
-            {formatChange(ticker.dayChange, ticker.dayChangePct)}
+            {formatChange(ticker.dayChange, ticker.dayChangePct, ticker.unit)}
           </div>
         </div>
         {path === null ? null : (

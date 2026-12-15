@@ -6,11 +6,11 @@ import type { HistorySecType } from "../contracts/market-data.ts";
 import {
   type MarketHealthGroup,
   type MarketHealthSnapshotOutput,
+  MarketHealthSnapshotOutputSchema,
   type MarketHealthSource,
   type MarketHealthStatus,
   type MarketHealthTicker,
   type MarketHealthUnit,
-  MarketHealthSnapshotOutputSchema,
 } from "../contracts/market-health.ts";
 import type { ApiContext } from "./context.ts";
 import type { DeployStatusConfig } from "./deploy-status.ts";
@@ -192,12 +192,138 @@ export const MARKET_HEALTH_UNIVERSE: readonly MarketHealthTickerSpec[] =
       group: "macro",
       href: null,
       ibkr: null,
-      name: "10Y Treasury Yield",
-      symbol: "TNX",
+      name: "US 10Y Treasury Yield (CBOE TNX)",
+      symbol: "US10Y",
       unit: "yield_pct",
       yahooSymbol: "^TNX",
     },
+    {
+      group: "macro",
+      href: null,
+      ibkr: null,
+      name: "US 2Y Treasury Yield (CBOT 2YY futures)",
+      symbol: "US02Y",
+      unit: "yield_pct",
+      yahooSymbol: "2YY=F",
+    },
+    {
+      group: "macro",
+      href: null,
+      ibkr: null,
+      name: "ICE BofA MOVE Bond Volatility Index",
+      symbol: "MOVE",
+      unit: "points",
+      yahooSymbol: "^MOVE",
+    },
   ]);
+
+/**
+ * Derived tiles: `symbol` = `long` minus `short`, in basis points. Both legs are tickers of
+ * MARKET_HEALTH_UNIVERSE with unit yield_pct.
+ */
+export type MarketHealthSpreadSpec = Readonly<{
+  long: string;
+  name: string;
+  short: string;
+  symbol: string;
+}>;
+
+export const MARKET_HEALTH_SPREADS: readonly MarketHealthSpreadSpec[] =
+  Object.freeze([
+    {
+      long: "US10Y",
+      name: "US 10Y minus 2Y yield spread (bp)",
+      short: "US02Y",
+      symbol: "10Y-2Y",
+    },
+  ]);
+
+const STATUS_RANK: Readonly<Record<MarketHealthStatus, number>> = {
+  ibkr_delayed: 1,
+  ibkr_live: 0,
+  no_quote: 3,
+  yahoo_delayed: 2,
+};
+
+const toBp = (longPct: number, shortPct: number): number =>
+  Math.round((longPct - shortPct) * 10_000) / 100;
+
+/**
+ * The spread tile of two yield tickers: value, previous close and sparkline in basis points
+ * (long minus short). The tile takes the less live status and the older time of its legs; the
+ * sparkline pairs the legs' last points from the end. A missing leg or previous close gives
+ * no_quote or a null change; never a zero.
+ */
+export const buildMarketHealthSpread = (
+  spec: MarketHealthSpreadSpec,
+  long: MarketHealthTicker | undefined,
+  short: MarketHealthTicker | undefined
+): MarketHealthTicker => {
+  const base = {
+    dayHigh: null,
+    dayLow: null,
+    group: "macro" as const,
+    href: null,
+    name: spec.name,
+    rangePosition: null,
+    symbol: spec.symbol,
+    unit: "spread_bp" as const,
+  };
+  if (
+    long === undefined ||
+    short === undefined ||
+    long.lastPrice === null ||
+    short.lastPrice === null ||
+    long.source === null ||
+    short.source === null
+  ) {
+    return {
+      ...base,
+      asOf: null,
+      dayChange: null,
+      dayChangePct: null,
+      lastPrice: null,
+      note: `No quote for ${spec.long} or ${spec.short}`,
+      previousClose: null,
+      source: null,
+      sparkline: [],
+      status: "no_quote",
+    };
+  }
+  const lastPrice = toBp(long.lastPrice, short.lastPrice);
+  const previousClose =
+    long.previousClose === null || short.previousClose === null
+      ? null
+      : toBp(long.previousClose, short.previousClose);
+  const dayChange =
+    previousClose === null
+      ? null
+      : Math.round((lastPrice - previousClose) * 100) / 100;
+  const pairs = Math.min(long.sparkline.length, short.sparkline.length);
+  const sparkline = Array.from({ length: pairs }, (_, index) =>
+    toBp(
+      long.sparkline[long.sparkline.length - pairs + index] as number,
+      short.sparkline[short.sparkline.length - pairs + index] as number
+    )
+  );
+  const worse =
+    STATUS_RANK[long.status] >= STATUS_RANK[short.status] ? long : short;
+  const asOfs = [long.asOf, short.asOf].filter(
+    (value): value is string => value !== null
+  );
+  return {
+    ...base,
+    asOf: asOfs.length === 2 ? (asOfs.sort()[0] as string) : null,
+    dayChange,
+    dayChangePct: null,
+    lastPrice,
+    note: `Derived: ${spec.long} minus ${spec.short}, basis points`,
+    previousClose,
+    source: worse.source,
+    sparkline,
+    status: worse.status,
+  };
+};
 
 export type MarketHealthQuoteSample = Readonly<{
   asOf: string | null;
@@ -502,12 +628,23 @@ export const loadMarketHealthSnapshot = async (
     now: nowFn,
   };
 
-  const tickers = await Promise.all(
+  const quoted = await Promise.all(
     MARKET_HEALTH_UNIVERSE.map(async (spec) => {
       const sample = await provider.fetchQuote(spec, providerOptions);
       return buildMarketHealthTicker(spec, sample);
     })
   );
+  const bySymbol = new Map(quoted.map((ticker) => [ticker.symbol, ticker]));
+  const tickers = [
+    ...quoted,
+    ...MARKET_HEALTH_SPREADS.map((spec) =>
+      buildMarketHealthSpread(
+        spec,
+        bySymbol.get(spec.long),
+        bySymbol.get(spec.short)
+      )
+    ),
+  ];
 
   const snapshot = MarketHealthSnapshotOutputSchema.parse({
     generatedAt: nowDate.toISOString(),

@@ -113,6 +113,25 @@ const SAMPLE_SNAPSHOT: MarketHealthSnapshotOutput = {
       symbol: "TNX",
       unit: "yield_pct",
     },
+    {
+      asOf: "2026-12-03T15:55:00.000Z",
+      dayChange: -3.5,
+      dayChangePct: null,
+      dayHigh: null,
+      dayLow: null,
+      group: "macro",
+      href: null,
+      lastPrice: -12.25,
+      name: "US 10Y minus 2Y yield spread (bp)",
+      note: "Derived: US10Y minus US02Y, basis points",
+      previousClose: -8.75,
+      rangePosition: null,
+      source: "yahoo",
+      sparkline: [-8.75, -12.25],
+      status: "yahoo_delayed",
+      symbol: "10Y-2Y",
+      unit: "spread_bp",
+    },
   ],
 };
 
@@ -156,6 +175,9 @@ describe("MarketHealthBoard", () => {
     expect(text).toContain("6,042.50");
     expect(text).toContain("$602.40");
     expect(text).toContain("4.22%");
+    expect(text).toContain("10Y-2Y");
+    expect(text).toContain("-12.25 bp");
+    expect(text).toContain("-3.50 bp");
     expect(text).toContain("IBKR Delayed");
     expect(text).toContain("Yahoo Delayed");
     expect(text).toContain("IBKR Live");

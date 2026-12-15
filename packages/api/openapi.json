@@ -396,6 +396,9 @@
                   "TNX",
                   "EY_TNX_RATIO",
                   "NYSE_UPVOL_PCT",
+                  "DXY",
+                  "MOVE",
+                  "US02Y",
                   "$tr",
                   "$iv",
                   "$future"
@@ -948,6 +951,9 @@
                   "TNX",
                   "EY_TNX_RATIO",
                   "NYSE_UPVOL_PCT",
+                  "DXY",
+                  "MOVE",
+                  "US02Y",
                   "$tr",
                   "$iv",
                   "$future"
@@ -58466,6 +58472,9 @@
                                             "TNX",
                                             "EY_TNX_RATIO",
                                             "NYSE_UPVOL_PCT",
+                                            "DXY",
+                                            "MOVE",
+                                            "US02Y",
                                             "$tr",
                                             "$iv",
                                             "$future"
@@ -59476,6 +59485,9 @@
                                 "TNX",
                                 "EY_TNX_RATIO",
                                 "NYSE_UPVOL_PCT",
+                                "DXY",
+                                "MOVE",
+                                "US02Y",
                                 "$tr",
                                 "$iv",
                                 "$future"
@@ -59876,6 +59888,9 @@
                                       "TNX",
                                       "EY_TNX_RATIO",
                                       "NYSE_UPVOL_PCT",
+                                      "DXY",
+                                      "MOVE",
+                                      "US02Y",
                                       "$tr",
                                       "$iv",
                                       "$future"
@@ -60915,6 +60930,9 @@
                                           "TNX",
                                           "EY_TNX_RATIO",
                                           "NYSE_UPVOL_PCT",
+                                          "DXY",
+                                          "MOVE",
+                                          "US02Y",
                                           "$tr",
                                           "$iv",
                                           "$future"
@@ -62911,6 +62929,9 @@
                                       "TNX",
                                       "EY_TNX_RATIO",
                                       "NYSE_UPVOL_PCT",
+                                      "DXY",
+                                      "MOVE",
+                                      "US02Y",
                                       "$tr",
                                       "$iv",
                                       "$future"
@@ -64952,6 +64973,9 @@
                                       "TNX",
                                       "EY_TNX_RATIO",
                                       "NYSE_UPVOL_PCT",
+                                      "DXY",
+                                      "MOVE",
+                                      "US02Y",
                                       "$tr",
                                       "$iv",
                                       "$future"
@@ -65507,6 +65531,9 @@
                                                 "TNX",
                                                 "EY_TNX_RATIO",
                                                 "NYSE_UPVOL_PCT",
+                                                "DXY",
+                                                "MOVE",
+                                                "US02Y",
                                                 "$tr",
                                                 "$iv",
                                                 "$future"
@@ -66018,6 +66045,9 @@
                                             "TNX",
                                             "EY_TNX_RATIO",
                                             "NYSE_UPVOL_PCT",
+                                            "DXY",
+                                            "MOVE",
+                                            "US02Y",
                                             "$tr",
                                             "$iv",
                                             "$future"
@@ -66570,6 +66600,9 @@
                                             "TNX",
                                             "EY_TNX_RATIO",
                                             "NYSE_UPVOL_PCT",
+                                            "DXY",
+                                            "MOVE",
+                                            "US02Y",
                                             "$tr",
                                             "$iv",
                                             "$future"
@@ -67502,6 +67535,9 @@
                                                   "TNX",
                                                   "EY_TNX_RATIO",
                                                   "NYSE_UPVOL_PCT",
+                                                  "DXY",
+                                                  "MOVE",
+                                                  "US02Y",
                                                   "$tr",
                                                   "$iv",
                                                   "$future"
@@ -67989,6 +68025,9 @@
                                                             "TNX",
                                                             "EY_TNX_RATIO",
                                                             "NYSE_UPVOL_PCT",
+                                                            "DXY",
+                                                            "MOVE",
+                                                            "US02Y",
                                                             "$tr",
                                                             "$iv",
                                                             "$future"
@@ -68500,6 +68539,9 @@
                                                         "TNX",
                                                         "EY_TNX_RATIO",
                                                         "NYSE_UPVOL_PCT",
+                                                        "DXY",
+                                                        "MOVE",
+                                                        "US02Y",
                                                         "$tr",
                                                         "$iv",
                                                         "$future"
@@ -69052,6 +69094,9 @@
                                                         "TNX",
                                                         "EY_TNX_RATIO",
                                                         "NYSE_UPVOL_PCT",
+                                                        "DXY",
+                                                        "MOVE",
+                                                        "US02Y",
                                                         "$tr",
                                                         "$iv",
                                                         "$future"
@@ -73091,6 +73136,9 @@
                                                         "TNX",
                                                         "EY_TNX_RATIO",
                                                         "NYSE_UPVOL_PCT",
+                                                        "DXY",
+                                                        "MOVE",
+                                                        "US02Y",
                                                         "$tr",
                                                         "$iv",
                                                         "$future"
@@ -75090,6 +75138,9 @@
                                             "TNX",
                                             "EY_TNX_RATIO",
                                             "NYSE_UPVOL_PCT",
+                                            "DXY",
+                                            "MOVE",
+                                            "US02Y",
                                             "$tr",
                                             "$iv",
                                             "$future"
@@ -75570,6 +75621,9 @@
                                                       "TNX",
                                                       "EY_TNX_RATIO",
                                                       "NYSE_UPVOL_PCT",
+                                                      "DXY",
+                                                      "MOVE",
+                                                      "US02Y",
                                                       "$tr",
                                                       "$iv",
                                                       "$future"
@@ -76081,6 +76135,9 @@
                                                   "TNX",
                                                   "EY_TNX_RATIO",
                                                   "NYSE_UPVOL_PCT",
+                                                  "DXY",
+                                                  "MOVE",
+                                                  "US02Y",
                                                   "$tr",
                                                   "$iv",
                                                   "$future"
@@ -76633,6 +76690,9 @@
                                                   "TNX",
                                                   "EY_TNX_RATIO",
                                                   "NYSE_UPVOL_PCT",
+                                                  "DXY",
+                                                  "MOVE",
+                                                  "US02Y",
                                                   "$tr",
                                                   "$iv",
                                                   "$future"
@@ -78892,6 +78952,9 @@
                                                   "TNX",
                                                   "EY_TNX_RATIO",
                                                   "NYSE_UPVOL_PCT",
+                                                  "DXY",
+                                                  "MOVE",
+                                                  "US02Y",
                                                   "$tr",
                                                   "$iv",
                                                   "$future"
@@ -79683,6 +79746,9 @@
                                                         "TNX",
                                                         "EY_TNX_RATIO",
                                                         "NYSE_UPVOL_PCT",
+                                                        "DXY",
+                                                        "MOVE",
+                                                        "US02Y",
                                                         "$tr",
                                                         "$iv",
                                                         "$future"
@@ -80225,6 +80291,9 @@
                                                         "TNX",
                                                         "EY_TNX_RATIO",
                                                         "NYSE_UPVOL_PCT",
+                                                        "DXY",
+                                                        "MOVE",
+                                                        "US02Y",
                                                         "$tr",
                                                         "$iv",
                                                         "$future"
@@ -83006,6 +83075,9 @@
                                                   "TNX",
                                                   "EY_TNX_RATIO",
                                                   "NYSE_UPVOL_PCT",
+                                                  "DXY",
+                                                  "MOVE",
+                                                  "US02Y",
                                                   "$tr",
                                                   "$iv",
                                                   "$future"
@@ -83797,6 +83869,9 @@
                                                         "TNX",
                                                         "EY_TNX_RATIO",
                                                         "NYSE_UPVOL_PCT",
+                                                        "DXY",
+                                                        "MOVE",
+                                                        "US02Y",
                                                         "$tr",
                                                         "$iv",
                                                         "$future"
@@ -84339,6 +84414,9 @@
                                                         "TNX",
                                                         "EY_TNX_RATIO",
                                                         "NYSE_UPVOL_PCT",
+                                                        "DXY",
+                                                        "MOVE",
+                                                        "US02Y",
                                                         "$tr",
                                                         "$iv",
                                                         "$future"
@@ -89910,6 +89988,9 @@
                                                           "TNX",
                                                           "EY_TNX_RATIO",
                                                           "NYSE_UPVOL_PCT",
+                                                          "DXY",
+                                                          "MOVE",
+                                                          "US02Y",
                                                           "$tr",
                                                           "$iv",
                                                           "$future"
@@ -90426,6 +90507,9 @@
                                                                 "TNX",
                                                                 "EY_TNX_RATIO",
                                                                 "NYSE_UPVOL_PCT",
+                                                                "DXY",
+                                                                "MOVE",
+                                                                "US02Y",
                                                                 "$tr",
                                                                 "$iv",
                                                                 "$future"
@@ -90758,6 +90842,9 @@
                                                                 "TNX",
                                                                 "EY_TNX_RATIO",
                                                                 "NYSE_UPVOL_PCT",
+                                                                "DXY",
+                                                                "MOVE",
+                                                                "US02Y",
                                                                 "$tr",
                                                                 "$iv",
                                                                 "$future"
@@ -161702,7 +161789,6 @@
                           "dayHigh": {
                             "anyOf": [
                               {
-                                "exclusiveMinimum": 0,
                                 "type": "number"
                               },
                               {
@@ -161713,7 +161799,6 @@
                           "dayLow": {
                             "anyOf": [
                               {
-                                "exclusiveMinimum": 0,
                                 "type": "number"
                               },
                               {
@@ -161743,7 +161828,6 @@
                           "lastPrice": {
                             "anyOf": [
                               {
-                                "exclusiveMinimum": 0,
                                 "type": "number"
                               },
                               {
@@ -161771,7 +161855,6 @@
                           "previousClose": {
                             "anyOf": [
                               {
-                                "exclusiveMinimum": 0,
                                 "type": "number"
                               },
                               {
@@ -161807,7 +161890,6 @@
                           },
                           "sparkline": {
                             "items": {
-                              "exclusiveMinimum": 0,
                               "type": "number"
                             },
                             "maxItems": 120,
@@ -161831,7 +161913,8 @@
                             "enum": [
                               "price",
                               "points",
-                              "yield_pct"
+                              "yield_pct",
+                              "spread_bp"
                             ],
                             "type": "string"
                           }
@@ -169319,6 +169402,9 @@
                                             "TNX",
                                             "EY_TNX_RATIO",
                                             "NYSE_UPVOL_PCT",
+                                            "DXY",
+                                            "MOVE",
+                                            "US02Y",
                                             "$tr",
                                             "$iv",
                                             "$future"
@@ -169799,6 +169885,9 @@
                                                       "TNX",
                                                       "EY_TNX_RATIO",
                                                       "NYSE_UPVOL_PCT",
+                                                      "DXY",
+                                                      "MOVE",
+                                                      "US02Y",
                                                       "$tr",
                                                       "$iv",
                                                       "$future"
@@ -170310,6 +170399,9 @@
                                                   "TNX",
                                                   "EY_TNX_RATIO",
                                                   "NYSE_UPVOL_PCT",
+                                                  "DXY",
+                                                  "MOVE",
+                                                  "US02Y",
                                                   "$tr",
                                                   "$iv",
                                                   "$future"
@@ -170862,6 +170954,9 @@
                                                   "TNX",
                                                   "EY_TNX_RATIO",
                                                   "NYSE_UPVOL_PCT",
+                                                  "DXY",
+                                                  "MOVE",
+                                                  "US02Y",
                                                   "$tr",
                                                   "$iv",
                                                   "$future"
@@ -178395,8 +178490,10 @@
                                     "HGX",
                                     "JETS",
                                     "KWEB",
+                                    "MOVE",
                                     "SOXX",
                                     "SPX",
+                                    "US02Y",
                                     "XLB",
                                     "XLC",
                                     "XLE",
@@ -244935,6 +245032,9 @@
                                     "TNX",
                                     "EY_TNX_RATIO",
                                     "NYSE_UPVOL_PCT",
+                                    "DXY",
+                                    "MOVE",
+                                    "US02Y",
                                     "$tr",
                                     "$iv",
                                     "$future"
@@ -245490,6 +245590,9 @@
                                               "TNX",
                                               "EY_TNX_RATIO",
                                               "NYSE_UPVOL_PCT",
+                                              "DXY",
+                                              "MOVE",
+                                              "US02Y",
                                               "$tr",
                                               "$iv",
                                               "$future"
@@ -246001,6 +246104,9 @@
                                           "TNX",
                                           "EY_TNX_RATIO",
                                           "NYSE_UPVOL_PCT",
+                                          "DXY",
+                                          "MOVE",
+                                          "US02Y",
                                           "$tr",
                                           "$iv",
                                           "$future"
@@ -246553,6 +246659,9 @@
                                           "TNX",
                                           "EY_TNX_RATIO",
                                           "NYSE_UPVOL_PCT",
+                                          "DXY",
+                                          "MOVE",
+                                          "US02Y",
                                           "$tr",
                                           "$iv",
                                           "$future"
@@ -247420,6 +247529,9 @@
                                           "TNX",
                                           "EY_TNX_RATIO",
                                           "NYSE_UPVOL_PCT",
+                                          "DXY",
+                                          "MOVE",
+                                          "US02Y",
                                           "$tr",
                                           "$iv",
                                           "$future"
@@ -247978,6 +248090,9 @@
                                                     "TNX",
                                                     "EY_TNX_RATIO",
                                                     "NYSE_UPVOL_PCT",
+                                                    "DXY",
+                                                    "MOVE",
+                                                    "US02Y",
                                                     "$tr",
                                                     "$iv",
                                                     "$future"
@@ -248489,6 +248604,9 @@
                                                 "TNX",
                                                 "EY_TNX_RATIO",
                                                 "NYSE_UPVOL_PCT",
+                                                "DXY",
+                                                "MOVE",
+                                                "US02Y",
                                                 "$tr",
                                                 "$iv",
                                                 "$future"
@@ -249041,6 +249159,9 @@
                                                 "TNX",
                                                 "EY_TNX_RATIO",
                                                 "NYSE_UPVOL_PCT",
+                                                "DXY",
+                                                "MOVE",
+                                                "US02Y",
                                                 "$tr",
                                                 "$iv",
                                                 "$future"
@@ -250370,6 +250491,9 @@
                                           "TNX",
                                           "EY_TNX_RATIO",
                                           "NYSE_UPVOL_PCT",
+                                          "DXY",
+                                          "MOVE",
+                                          "US02Y",
                                           "$tr",
                                           "$iv",
                                           "$future"
@@ -250928,6 +251052,9 @@
                                                     "TNX",
                                                     "EY_TNX_RATIO",
                                                     "NYSE_UPVOL_PCT",
+                                                    "DXY",
+                                                    "MOVE",
+                                                    "US02Y",
                                                     "$tr",
                                                     "$iv",
                                                     "$future"
@@ -251439,6 +251566,9 @@
                                                 "TNX",
                                                 "EY_TNX_RATIO",
                                                 "NYSE_UPVOL_PCT",
+                                                "DXY",
+                                                "MOVE",
+                                                "US02Y",
                                                 "$tr",
                                                 "$iv",
                                                 "$future"
@@ -251991,6 +252121,9 @@
                                                 "TNX",
                                                 "EY_TNX_RATIO",
                                                 "NYSE_UPVOL_PCT",
+                                                "DXY",
+                                                "MOVE",
+                                                "US02Y",
                                                 "$tr",
                                                 "$iv",
                                                 "$future"
@@ -253263,6 +253396,9 @@
                                           "TNX",
                                           "EY_TNX_RATIO",
                                           "NYSE_UPVOL_PCT",
+                                          "DXY",
+                                          "MOVE",
+                                          "US02Y",
                                           "$tr",
                                           "$iv",
                                           "$future"
@@ -253821,6 +253957,9 @@
                                                     "TNX",
                                                     "EY_TNX_RATIO",
                                                     "NYSE_UPVOL_PCT",
+                                                    "DXY",
+                                                    "MOVE",
+                                                    "US02Y",
                                                     "$tr",
                                                     "$iv",
                                                     "$future"
@@ -254332,6 +254471,9 @@
                                                 "TNX",
                                                 "EY_TNX_RATIO",
                                                 "NYSE_UPVOL_PCT",
+                                                "DXY",
+                                                "MOVE",
+                                                "US02Y",
                                                 "$tr",
                                                 "$iv",
                                                 "$future"
@@ -254884,6 +255026,9 @@
                                                 "TNX",
                                                 "EY_TNX_RATIO",
                                                 "NYSE_UPVOL_PCT",
+                                                "DXY",
+                                                "MOVE",
+                                                "US02Y",
                                                 "$tr",
                                                 "$iv",
                                                 "$future"
@@ -262595,6 +262740,9 @@
                                             "TNX",
                                             "EY_TNX_RATIO",
                                             "NYSE_UPVOL_PCT",
+                                            "DXY",
+                                            "MOVE",
+                                            "US02Y",
                                             "$tr",
                                             "$iv",
                                             "$future"
@@ -263075,6 +263223,9 @@
                                                       "TNX",
                                                       "EY_TNX_RATIO",
                                                       "NYSE_UPVOL_PCT",
+                                                      "DXY",
+                                                      "MOVE",
+                                                      "US02Y",
                                                       "$tr",
                                                       "$iv",
                                                       "$future"
@@ -263586,6 +263737,9 @@
                                                   "TNX",
                                                   "EY_TNX_RATIO",
                                                   "NYSE_UPVOL_PCT",
+                                                  "DXY",
+                                                  "MOVE",
+                                                  "US02Y",
                                                   "$tr",
                                                   "$iv",
                                                   "$future"
@@ -264138,6 +264292,9 @@
                                                   "TNX",
                                                   "EY_TNX_RATIO",
                                                   "NYSE_UPVOL_PCT",
+                                                  "DXY",
+                                                  "MOVE",
+                                                  "US02Y",
                                                   "$tr",
                                                   "$iv",
                                                   "$future"

@@ -39,7 +39,12 @@ describe("marketHealth contract schemas", () => {
       "no_quote",
     ]);
     expect(MARKET_HEALTH_SOURCES).toEqual(["ibkr", "yahoo"]);
-    expect(MARKET_HEALTH_UNITS).toEqual(["price", "points", "yield_pct"]);
+    expect(MARKET_HEALTH_UNITS).toEqual([
+      "price",
+      "points",
+      "yield_pct",
+      "spread_bp",
+    ]);
   });
 
   it("accepts valid ibkr_delayed, ibkr_live, yahoo_delayed, and unavailable tickers", () => {
