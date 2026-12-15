@@ -1,47 +1,236 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 420" role="img" aria-label="Before: an untested reel claim. After: ES, NQ and ZN bars feed a rolling fit, the gap is traded only past P90, and the result is split into train, validation and last week">
-  <rect width="960" height="420" fill="#0f1419"/>
-  <text x="240" y="40" fill="#9aa5b1" font-family="sans-serif" font-size="20" text-anchor="middle">Before</text>
-  <text x="720" y="40" fill="#f2c14e" font-family="sans-serif" font-size="20" text-anchor="middle">After</text>
-  <line x1="480" y1="20" x2="480" y2="400" stroke="#2a323b" stroke-width="2"/>
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  viewBox="0 0 960 420"
+  role="img"
+  aria-label="Before: an untested reel claim. After: ES, NQ and ZN bars feed a rolling fit, the gap is traded only past P90, and the result is split into train, validation and last week"
+>
+  <rect width="960" height="420" fill="#0f1419" />
+  <text
+    x="240"
+    y="40"
+    fill="#9aa5b1"
+    font-family="sans-serif"
+    font-size="20"
+    text-anchor="middle"
+  >
+    Before
+  </text>
+  <text
+    x="720"
+    y="40"
+    fill="#f2c14e"
+    font-family="sans-serif"
+    font-size="20"
+    text-anchor="middle"
+  >
+    After
+  </text>
+  <line x1="480" y1="20" x2="480" y2="400" stroke="#2a323b" stroke-width="2" />
   <!-- Before: phone with reel and a question mark -->
-  <rect x="170" y="80" width="140" height="250" rx="18" fill="#1b232c" stroke="#55606b" stroke-width="3"/>
-  <polygon points="225,165 225,235 280,200" fill="#55606b"/>
-  <text x="240" y="300" fill="#9aa5b1" font-family="sans-serif" font-size="16" text-anchor="middle">+$265 claim</text>
-  <circle cx="340" cy="100" r="30" fill="#2a323b"/>
-  <text x="340" y="112" fill="#ff8a80" font-family="sans-serif" font-size="34" text-anchor="middle">?</text>
-  <text x="240" y="370" fill="#9aa5b1" font-family="sans-serif" font-size="15" text-anchor="middle">no data, no costs, no test</text>
+  <rect
+    x="170"
+    y="80"
+    width="140"
+    height="250"
+    rx="18"
+    fill="#1b232c"
+    stroke="#55606b"
+    stroke-width="3"
+  />
+  <polygon points="225,165 225,235 280,200" fill="#55606b" />
+  <text
+    x="240"
+    y="300"
+    fill="#9aa5b1"
+    font-family="sans-serif"
+    font-size="16"
+    text-anchor="middle"
+  >
+    +$265 claim
+  </text>
+  <circle cx="340" cy="100" r="30" fill="#2a323b" />
+  <text
+    x="340"
+    y="112"
+    fill="#ff8a80"
+    font-family="sans-serif"
+    font-size="34"
+    text-anchor="middle"
+  >
+    ?
+  </text>
+  <text
+    x="240"
+    y="370"
+    fill="#9aa5b1"
+    font-family="sans-serif"
+    font-size="15"
+    text-anchor="middle"
+  >
+    no data, no costs, no test
+  </text>
   <!-- After: three market lines -->
   <g font-family="sans-serif" font-size="14">
     <text x="510" y="92" fill="#5cc8ff">ES</text>
-    <polyline points="540,88 560,80 580,86 600,72 620,78" fill="none" stroke="#5cc8ff" stroke-width="2.5"/>
+    <polyline
+      points="540,88 560,80 580,86 600,72 620,78"
+      fill="none"
+      stroke="#5cc8ff"
+      stroke-width="2.5"
+    />
     <text x="510" y="132" fill="#f2c14e">NQ</text>
-    <polyline points="540,128 560,118 580,126 600,124 620,130" fill="none" stroke="#f2c14e" stroke-width="2.5"/>
+    <polyline
+      points="540,128 560,118 580,126 600,124 620,130"
+      fill="none"
+      stroke="#f2c14e"
+      stroke-width="2.5"
+    />
     <text x="510" y="172" fill="#9be38f">ZN</text>
-    <polyline points="540,166 560,170 580,164 600,168 620,166" fill="none" stroke="#9be38f" stroke-width="2.5"/>
+    <polyline
+      points="540,166 560,170 580,164 600,168 620,166"
+      fill="none"
+      stroke="#9be38f"
+      stroke-width="2.5"
+    />
   </g>
   <!-- arrow to fit -->
-  <path d="M630 125 L680 125" stroke="#9aa5b1" stroke-width="2.5" marker-end="url(#a)"/>
-  <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#9aa5b1"/></marker></defs>
+  <path
+    d="M630 125 L680 125"
+    stroke="#9aa5b1"
+    stroke-width="2.5"
+    marker-end="url(#a)"
+  />
+  <defs>
+    <marker
+      id="a"
+      viewBox="0 0 10 10"
+      refX="9"
+      refY="5"
+      markerWidth="7"
+      markerHeight="7"
+      orient="auto"
+    >
+      <path d="M0,0 L10,5 L0,10 z" fill="#9aa5b1" />
+    </marker>
+  </defs>
   <!-- scatter + fit line -->
-  <rect x="690" y="70" width="110" height="110" rx="10" fill="#1b232c"/>
+  <rect x="690" y="70" width="110" height="110" rx="10" fill="#1b232c" />
   <g fill="#5cc8ff" opacity="0.8">
-    <circle cx="705" cy="160" r="2.5"/><circle cx="715" cy="150" r="2.5"/><circle cx="725" cy="146" r="2.5"/>
-    <circle cx="735" cy="132" r="2.5"/><circle cx="745" cy="128" r="2.5"/><circle cx="755" cy="116" r="2.5"/>
-    <circle cx="765" cy="110" r="2.5"/><circle cx="775" cy="98" r="2.5"/><circle cx="785" cy="92" r="2.5"/>
+    <circle cx="705" cy="160" r="2.5" />
+    <circle cx="715" cy="150" r="2.5" />
+    <circle cx="725" cy="146" r="2.5" />
+    <circle cx="735" cy="132" r="2.5" />
+    <circle cx="745" cy="128" r="2.5" />
+    <circle cx="755" cy="116" r="2.5" />
+    <circle cx="765" cy="110" r="2.5" />
+    <circle cx="775" cy="98" r="2.5" />
+    <circle cx="785" cy="92" r="2.5" />
   </g>
-  <line x1="700" y1="166" x2="792" y2="84" stroke="#f2c14e" stroke-width="2"/>
-  <circle cx="760" cy="150" r="5" fill="#ff8a80"/>
-  <line x1="760" y1="150" x2="760" y2="114" stroke="#ff8a80" stroke-width="2" stroke-dasharray="3 3"/>
-  <text x="810" y="138" fill="#ff8a80" font-family="sans-serif" font-size="14">gap &gt; P90</text>
+  <line x1="700" y1="166" x2="792" y2="84" stroke="#f2c14e" stroke-width="2" />
+  <circle cx="760" cy="150" r="5" fill="#ff8a80" />
+  <line
+    x1="760"
+    y1="150"
+    x2="760"
+    y2="114"
+    stroke="#ff8a80"
+    stroke-width="2"
+    stroke-dasharray="3 3"
+  />
+  <text x="810" y="138" fill="#ff8a80" font-family="sans-serif" font-size="14">
+    gap &gt; P90
+  </text>
   <!-- arrow down to trade -->
-  <path d="M745 190 L745 222" stroke="#9aa5b1" stroke-width="2.5" marker-end="url(#a)"/>
-  <rect x="660" y="230" width="62" height="34" rx="6" fill="#1f3a2a"/><text x="691" y="252" fill="#9be38f" font-family="sans-serif" font-size="14" text-anchor="middle">+1 NQ</text>
-  <rect x="768" y="230" width="62" height="34" rx="6" fill="#3a1f22"/><text x="799" y="252" fill="#ff8a80" font-family="sans-serif" font-size="14" text-anchor="middle">−2 ES</text>
-  <text x="745" y="284" fill="#9aa5b1" font-family="sans-serif" font-size="13" text-anchor="middle">exit after 5 min, minus fees</text>
+  <path
+    d="M745 190 L745 222"
+    stroke="#9aa5b1"
+    stroke-width="2.5"
+    marker-end="url(#a)"
+  />
+  <rect x="660" y="230" width="62" height="34" rx="6" fill="#1f3a2a" />
+  <text
+    x="691"
+    y="252"
+    fill="#9be38f"
+    font-family="sans-serif"
+    font-size="14"
+    text-anchor="middle"
+  >
+    +1 NQ
+  </text>
+  <rect x="768" y="230" width="62" height="34" rx="6" fill="#3a1f22" />
+  <text
+    x="799"
+    y="252"
+    fill="#ff8a80"
+    font-family="sans-serif"
+    font-size="14"
+    text-anchor="middle"
+  >
+    −2 ES
+  </text>
+  <text
+    x="745"
+    y="284"
+    fill="#9aa5b1"
+    font-family="sans-serif"
+    font-size="13"
+    text-anchor="middle"
+  >
+    exit after 5 min, minus fees
+  </text>
   <!-- timeline split -->
-  <rect x="520" y="310" width="210" height="22" fill="#2a323b"/><text x="625" y="326" fill="#9aa5b1" font-family="sans-serif" font-size="13" text-anchor="middle">train (pick variant)</text>
-  <rect x="732" y="310" width="120" height="22" fill="#1d3346"/><text x="792" y="326" fill="#5cc8ff" font-family="sans-serif" font-size="13" text-anchor="middle">validation</text>
-  <rect x="854" y="310" width="60" height="22" fill="#4a3d17"/><text x="884" y="326" fill="#f2c14e" font-family="sans-serif" font-size="13" text-anchor="middle">last wk</text>
-  <text x="720" y="365" fill="#e6edf3" font-family="sans-serif" font-size="15" text-anchor="middle">verdict: edge / weak / no edge</text>
-  <text x="720" y="392" fill="#9aa5b1" font-family="sans-serif" font-size="13" text-anchor="middle">research only · no orders</text>
+  <rect x="520" y="310" width="210" height="22" fill="#2a323b" />
+  <text
+    x="625"
+    y="326"
+    fill="#9aa5b1"
+    font-family="sans-serif"
+    font-size="13"
+    text-anchor="middle"
+  >
+    train (pick variant)
+  </text>
+  <rect x="732" y="310" width="120" height="22" fill="#1d3346" />
+  <text
+    x="792"
+    y="326"
+    fill="#5cc8ff"
+    font-family="sans-serif"
+    font-size="13"
+    text-anchor="middle"
+  >
+    validation
+  </text>
+  <rect x="854" y="310" width="60" height="22" fill="#4a3d17" />
+  <text
+    x="884"
+    y="326"
+    fill="#f2c14e"
+    font-family="sans-serif"
+    font-size="13"
+    text-anchor="middle"
+  >
+    last wk
+  </text>
+  <text
+    x="720"
+    y="365"
+    fill="#e6edf3"
+    font-family="sans-serif"
+    font-size="15"
+    text-anchor="middle"
+  >
+    verdict: edge / weak / no edge
+  </text>
+  <text
+    x="720"
+    y="392"
+    fill="#9aa5b1"
+    font-family="sans-serif"
+    font-size="13"
+    text-anchor="middle"
+  >
+    research only · no orders
+  </text>
 </svg>
