@@ -28,6 +28,7 @@ import type {
   GoLiveQuoteSourceValue,
   GoLiveStoredQuoteValue,
   GoLiveStructureValue,
+  GoLiveTopDownThesisValue,
 } from "../schema/index.ts";
 import {
   GOLIVE_EXIT_RULE_VALUE,
@@ -66,6 +67,7 @@ export type {
   GoLiveQuoteSourceValue,
   GoLiveStoredQuoteValue,
   GoLiveStructureValue,
+  GoLiveTopDownThesisValue,
 } from "../schema/index.ts";
 
 export type GoLivePlanRecord = Readonly<{
@@ -118,6 +120,8 @@ export type GoLiveDraftRecord = Readonly<{
   revision: number;
   /** The order the owner approved, as stored with the approval. null unless state is approved. */
   approvedOrder: GoLiveApprovedOrderValue | null;
+  /** 4-part macro-first pre-trade thesis; null on closing (exit) drafts or legacy rows. */
+  topDownThesis: GoLiveTopDownThesisValue | null;
   createdAt: Date;
   updatedAt: Date;
 }>;
@@ -155,6 +159,7 @@ export type GoLiveDraftCandidateInput = Readonly<{
   sleeveKey: string;
   structure: GoLiveStructureValue;
   symbol: string;
+  topDownThesis: Readonly<GoLiveTopDownThesisValue>;
 }>;
 
 export type GoLiveCollectRecord = Readonly<{
@@ -372,6 +377,7 @@ const draftOf = (row: GoLiveDraftRow): GoLiveDraftRecord => ({
   state: row.state,
   structure: row.structure,
   symbol: row.symbol,
+  topDownThesis: row.topDownThesis,
   tradingDay: row.tradingDay,
   updatedAt: row.updatedAt,
 });
@@ -432,6 +438,16 @@ const storedQuote = (
         source: quote.source,
       };
 
+/** The top-down thesis as stored: a plain 4-key clone in macro-first order. */
+const storedTopDownThesis = (
+  thesis: Readonly<GoLiveTopDownThesisValue>
+): GoLiveTopDownThesisValue => ({
+  macroTopDown: thesis.macroTopDown,
+  portfolioVolatilityTarget: thesis.portfolioVolatilityTarget,
+  ideaDriver: thesis.ideaDriver,
+  systematicProcess: thesis.systematicProcess,
+});
+
 /** The approved order as stored: a new object with the order fields and nothing else. */
 const storedOrder = (
   order: GoLiveApprovedOrderInput
@@ -472,6 +488,7 @@ const draftValues = (
   state: "proposed" as const,
   structure: candidate.structure,
   symbol: candidate.symbol,
+  topDownThesis: storedTopDownThesis(candidate.topDownThesis),
   tradingDay: run.tradingDay,
   updatedAt: at,
 });
@@ -511,10 +528,22 @@ const sameQuote = (
       a.shortBid === b.shortBid &&
       a.source === b.source;
 
+// Field-by-field comparison (never JSON.stringify: Postgres jsonb reorders object keys).
+const sameTopDownThesis = (
+  a: GoLiveTopDownThesisValue | null,
+  b: Readonly<GoLiveTopDownThesisValue>
+): boolean =>
+  a !== null &&
+  Object.keys(a).length === 4 &&
+  a.macroTopDown === b.macroTopDown &&
+  a.portfolioVolatilityTarget === b.portfolioVolatilityTarget &&
+  a.ideaDriver === b.ideaDriver &&
+  a.systematicProcess === b.systematicProcess;
+
 /**
  * true when collect must write a stored draft that a run sends again: the draft has no decision
- * and it is expired (it goes back to proposed), or its quote, its facts or its entry basis
- * differ from the candidate. Approved and rejected drafts are never written.
+ * and it is expired (it goes back to proposed), or its quote, its facts, its entry basis or its
+ * top-down thesis differ from the candidate. Approved and rejected drafts are never written.
  */
 const needsRefresh = (
   row: Readonly<{
@@ -522,6 +551,7 @@ const needsRefresh = (
     quote: GoLiveStoredQuoteValue | null;
     signalFacts: readonly string[];
     state: GoLiveDraftStateValue;
+    topDownThesis: GoLiveTopDownThesisValue | null;
   }>,
   candidate: GoLiveDraftCandidateInput
 ): boolean => {
@@ -530,6 +560,7 @@ const needsRefresh = (
     row.state === "expired" ||
     row.entryBasis !== candidate.entryBasis ||
     !sameQuote(row.quote, storedQuote(candidate.quote)) ||
+    !sameTopDownThesis(row.topDownThesis, candidate.topDownThesis) ||
     row.signalFacts.length !== candidate.signalFacts.length ||
     row.signalFacts.some((fact, index) => fact !== candidate.signalFacts[index])
   );
@@ -569,6 +600,7 @@ const storeWanted = async (
       quote: goLiveDrafts.quote,
       signalFacts: goLiveDrafts.signalFacts,
       state: goLiveDrafts.state,
+      topDownThesis: goLiveDrafts.topDownThesis,
     })
     .from(goLiveDrafts)
     .where(eq(goLiveDrafts.tradingDay, run.tradingDay))
@@ -610,6 +642,7 @@ const storeWanted = async (
         revision: NEXT_REVISION,
         signalFacts: [...candidate.signalFacts],
         state: "proposed",
+        topDownThesis: storedTopDownThesis(candidate.topDownThesis),
         updatedAt: at,
       })
       .where(

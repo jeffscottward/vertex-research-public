@@ -36,6 +36,14 @@ const candidate = (overrides: Record<string, unknown> = {}) => ({
   sleeveKey: "qqq-put",
   structure: "longPut",
   symbol: "QQQ",
+  topDownThesis: {
+    ideaDriver: "Macro tail hedge with dry preCheck JEV and flow verification.",
+    macroTopDown: "VXN elevated, rates firm, defensive Nasdaq hedge regime.",
+    portfolioVolatilityTarget:
+      "Defined-risk long put max loss equals premium inside 2% NLV cap.",
+    systematicProcess:
+      "Vertex sleeve qqq-put systematic hedge playbook (not an ad-hoc tip).",
+  },
   ...overrides,
 });
 

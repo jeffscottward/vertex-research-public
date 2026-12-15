@@ -30,9 +30,13 @@ describe(`${TAG} migration`, () => {
     "utf8"
   );
   // 0090 lets golive_drafts hold single long options: it replaces the fields check and adds the
-  // short strike check. The schema is 0067 plus these statements.
+  // short strike check. 0113 adds the nullable top_down_thesis jsonb column and its check.
   const singleLeg = readFileSync(
     new URL("../../migrations/0090_golive_single_leg.sql", import.meta.url),
+    "utf8"
+  );
+  const topDownThesis = readFileSync(
+    new URL("../../migrations/0113_golive_topdown_thesis.sql", import.meta.url),
     "utf8"
   );
   const journal = JSON.parse(
@@ -68,14 +72,23 @@ describe(`${TAG} migration`, () => {
     "matches the drizzle columns, checks, keys and indexes of $name",
     (config) => {
       const body = tableBody(config.name);
-      const sqlColumns = [...body.matchAll(/^\s+"([a-z_0-9]+)" /gm)].map(
-        (match) => match[1]
-      );
+      const addedColumns =
+        config.name === "golive_drafts"
+          ? [
+              ...topDownThesis.matchAll(
+                /ALTER TABLE "golive_drafts" ADD COLUMN "([a-z_0-9]+)"/g
+              ),
+            ].map((match) => match[1])
+          : [];
+      const sqlColumns = [
+        ...[...body.matchAll(/^\s+"([a-z_0-9]+)" /gm)].map((match) => match[1]),
+        ...addedColumns,
+      ];
       expect([...sqlColumns].sort()).toEqual(
         config.columns.map((column) => column.name).sort()
       );
       for (const check of config.checks)
-        expect(`${body}\n${singleLeg}`).toContain(
+        expect(`${body}\n${singleLeg}\n${topDownThesis}`).toContain(
           `CONSTRAINT "${check.name}" CHECK`
         );
       for (const index of config.indexes)
@@ -247,5 +260,65 @@ describe("0090_golive_single_leg migration", () => {
     expect(rollback).toContain(
       'DROP CONSTRAINT "golive_drafts_short_strike_check"'
     );
+  });
+});
+
+describe("0113_golive_topdown_thesis migration", () => {
+  const migration = readFileSync(
+    new URL("../../migrations/0113_golive_topdown_thesis.sql", import.meta.url),
+    "utf8"
+  );
+  const rollback = readFileSync(
+    new URL(
+      "../../rollback/0113_golive_topdown_thesis.down.sql",
+      import.meta.url
+    ),
+    "utf8"
+  );
+  const journal = JSON.parse(
+    readFileSync(
+      new URL("../../migrations/meta/_journal.json", import.meta.url),
+      "utf8"
+    )
+  ) as { entries: { idx: number; tag: string; when: number }[] };
+
+  it("adds nullable top_down_thesis jsonb with exact 4-key check and exit exemption", () => {
+    expect(migration).not.toMatch(/^\s*(TRUNCATE|UPDATE|DELETE|INSERT)\s/im);
+    expect(migration).toContain(
+      'ALTER TABLE "golive_drafts" ADD COLUMN "top_down_thesis" jsonb'
+    );
+    expect(migration).toContain(
+      'CONSTRAINT "golive_drafts_top_down_thesis_check" CHECK'
+    );
+    expect(migration).toContain(`"golive_drafts"."kind" <> 'exit'`);
+    for (const key of [
+      "macroTopDown",
+      "portfolioVolatilityTarget",
+      "ideaDriver",
+      "systematicProcess",
+    ])
+      expect(migration).toContain(`'${key}'`);
+    const column = getTableConfig(goLiveDrafts).columns.find(
+      (entry) => entry.name === "top_down_thesis"
+    );
+    expect(column?.getSQLType()).toBe("jsonb");
+    expect(column?.notNull).toBe(false);
+    expect(
+      journal.entries.filter(
+        (entry) => entry.tag === "0113_golive_topdown_thesis"
+      )
+    ).toHaveLength(1);
+  });
+
+  it("rolls back only when no stored top_down_thesis exists and never cascades", () => {
+    expect(rollback).toContain(
+      `IF EXISTS (SELECT 1 FROM "public"."golive_drafts" WHERE "top_down_thesis" IS NOT NULL) THEN`
+    );
+    expect(rollback).toContain("RAISE EXCEPTION");
+    expect(rollback).not.toMatch(/CASCADE|TRUNCATE|IF EXISTS "/u);
+    expect(rollback).toContain(
+      'DROP CONSTRAINT "golive_drafts_top_down_thesis_check";'
+    );
+    expect(rollback).toContain('DROP COLUMN "top_down_thesis";');
   });
 });

@@ -55,6 +55,7 @@ import {
   JEV_STANCE_WORDS,
   JEV_STATE_WORDS,
   keyedLines,
+  lateEntryOnlyBlocker,
   LIVE_QUOTE_MAX_AGE_SECONDS,
   LOAD_ERROR_WORDS,
   limitText,
@@ -108,6 +109,11 @@ import {
   staleDialogReason,
   strikesText,
   structureText,
+  TOP_DOWN_THESIS_EXEMPT_TEXT,
+  TOP_DOWN_THESIS_HEADING,
+  TOP_DOWN_THESIS_MISSING_TEXT,
+  TOP_DOWN_THESIS_STEPS,
+  topDownThesisView,
   VERTEX_ORDERS_TAB_LABEL,
   VERTEX_ORDERS_TAB_VALUE,
   wideSpreadWords,
@@ -184,6 +190,16 @@ const draft = (
   state: "proposed",
   structure: "callDebitVertical",
   symbol: "SPY",
+  topDownThesis: {
+    macroTopDown:
+      "VIX 19.5 contango, 3M rate 4.10%, constructive equity macro backdrop.",
+    portfolioVolatilityTarget:
+      "1.25% position budget inside 2% standing max-loss and per-name caps.",
+    ideaDriver:
+      "Systematic entry + vol gate; live JEV and net drift checked in preCheck.",
+    systematicProcess:
+      "Vertex allocation plan plan-1 v3 sleeve trend (repeatable backtest).",
+  },
   tradingDay: "2026-11-11",
   updatedAt: AT,
   ...overrides,
@@ -2444,5 +2460,66 @@ describe("sendOutcomeText", () => {
     ).toBe(
       "Approved; nothing was sent: the order bridge refused it before IBKR (V3_REFUSED snapshot_stale: old). Its row shows whether it can be sent again."
     );
+  });
+
+  it("formats complete macro-first thesis, flags missing opening thesis in approveBlockers, and exempts exits", () => {
+    const complete = topDownThesisView(draft());
+    expect(complete.status).toBe("complete");
+    expect(complete.heading).toBe(TOP_DOWN_THESIS_HEADING);
+    expect(complete.message).toBeNull();
+    expect(complete.items.map((item) => [item.step, item.key])).toEqual(
+      TOP_DOWN_THESIS_STEPS.map((step) => [step.step, step.key])
+    );
+    expect(complete.items[0]?.key).toBe("macroTopDown");
+
+    const exempt = topDownThesisView(
+      draft({
+        entryBasis: null,
+        exitReason: "loser_3_trading_days_before_expiry",
+        kind: "exit",
+        topDownThesis: null,
+      })
+    );
+    expect(exempt).toEqual({
+      heading: TOP_DOWN_THESIS_HEADING,
+      items: [],
+      message: TOP_DOWN_THESIS_EXEMPT_TEXT,
+      status: "exempt",
+    });
+
+    const missing = topDownThesisView(draft({ topDownThesis: null }));
+    expect(missing).toEqual({
+      heading: TOP_DOWN_THESIS_HEADING,
+      items: [],
+      message: TOP_DOWN_THESIS_MISSING_TEXT,
+      status: "missing",
+    });
+
+    // Client-side approveBlockers refuses an opening draft missing its thesis even if an older
+    // server omitted MISSING_TOP_DOWN_THESIS from notApprovable.
+    expect(approveBlockers(draft({ topDownThesis: null }), CONTEXT)).toEqual([
+      NOT_APPROVABLE_WORDS.MISSING_TOP_DOWN_THESIS,
+    ]);
+    expect(
+      approveBlockers(
+        draft({
+          notApprovable: ["MISSING_TOP_DOWN_THESIS"],
+          topDownThesis: null,
+        }),
+        CONTEXT
+      )
+    ).toEqual([NOT_APPROVABLE_WORDS.MISSING_TOP_DOWN_THESIS]);
+
+    // Late-entry checkbox cannot bypass a missing top-down thesis.
+    expect(
+      lateEntryOnlyBlocker(
+        draft({
+          entryBasis: "model_holds_account_does_not",
+          notApprovable: ["LATE_ENTRY_NOT_TESTED", "MISSING_TOP_DOWN_THESIS"],
+          topDownThesis: null,
+        }),
+        CONTEXT
+      )
+    ).toBe(false);
   });
 });

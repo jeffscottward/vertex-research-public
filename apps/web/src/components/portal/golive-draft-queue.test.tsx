@@ -153,6 +153,16 @@ const draft = (
   state: "proposed",
   structure: "callDebitVertical",
   symbol: "SPY",
+  topDownThesis: {
+    macroTopDown:
+      "Macro regime risk-on: VIX 19.5 contango, rates stable, equity tailwind.",
+    portfolioVolatilityTarget:
+      "1.25% NLV risk target within standing 2% max-loss and per-name caps.",
+    ideaDriver:
+      "Multi-factor confluence: macro filter + momentum + JEV/net-drift pre-check.",
+    systematicProcess:
+      "Systematic Vertex plan-1 v3 sleeve trend playbook (anti-tip verified).",
+  },
   tradingDay: "2026-11-11",
   updatedAt: AT,
   ...overrides,
@@ -2559,6 +2569,92 @@ describe("createBrowserGoLiveDraftsGateway", () => {
       message: "bridge",
       sent: "unknown",
     });
+  });
+
+  it("renders the 4-part macro-first thesis on opening drafts, in the Approve dialog, exempt on exits, and warning when missing", async () => {
+    const openDraft = draft({ id: "d-open" });
+    const missingDraft = draft({
+      id: "d-missing",
+      notApprovable: ["MISSING_TOP_DOWN_THESIS"],
+      symbol: "IWM",
+      topDownThesis: null,
+    });
+    const exitDraft = draft({
+      entryBasis: null,
+      exitReason: "loser_3_trading_days_before_expiry",
+      id: "d-exit",
+      kind: "exit",
+      notApprovable: [],
+      order: null,
+      parentDraftId: "d-open",
+      symbol: "QQQ",
+      topDownThesis: null,
+    });
+    const container = await mount(
+      gatewayOf(queue({ drafts: [openDraft, missingDraft, exitDraft] }))
+    );
+
+    // Opening draft displays all 4 answers in strict macro-first order.
+    const openSection = one(
+      container,
+      "[data-golive-draft='d-open'] [data-golive-topdown-thesis='complete']"
+    );
+    const steps = [
+      ...openSection.querySelectorAll<HTMLElement>("[data-thesis-step]"),
+    ].map((el) => [
+      el.getAttribute("data-thesis-step"),
+      el.getAttribute("data-thesis-key"),
+    ]);
+    expect(steps).toEqual([
+      ["1", "macroTopDown"],
+      ["2", "portfolioVolatilityTarget"],
+      ["3", "ideaDriver"],
+      ["4", "systematicProcess"],
+    ]);
+    expect(openSection.textContent).toContain("Macro regime risk-on");
+    expect(openSection.textContent).toContain("Systematic Vertex plan-1");
+
+    // Missing opening thesis displays warning and disables Approve.
+    const missingSection = one(
+      container,
+      "[data-golive-draft='d-missing'] [data-golive-topdown-thesis='missing']"
+    );
+    expect(missingSection.textContent).toContain("missing or incomplete");
+    expect(
+      (
+        one(
+          container,
+          "[data-golive-draft='d-missing'] [data-golive-action='approve']"
+        ) as HTMLButtonElement
+      ).disabled
+    ).toBe(true);
+
+    // Closing / exit draft is explicitly marked exempt.
+    const exitSection = one(
+      container,
+      "[data-golive-draft='d-exit'] [data-golive-topdown-thesis='exempt']"
+    );
+    expect(exitSection.textContent).toContain("exempt");
+
+    // Opening Approve dialog on the complete opening draft shows the ordered thesis summary.
+    await click(
+      one(
+        container,
+        "[data-golive-draft='d-open'] [data-golive-action='approve']"
+      )
+    );
+    const dialogThesis = one(
+      document.body,
+      "[data-golive-dialog-topdown-thesis]"
+    );
+    expect(
+      [
+        ...dialogThesis.querySelectorAll<HTMLElement>(
+          "[data-dialog-thesis-step]"
+        ),
+      ].map((el) => el.getAttribute("data-dialog-thesis-step"))
+    ).toEqual(["1", "2", "3", "4"]);
+    expect(dialogThesis.textContent).toContain("Macro regime risk-on");
   });
 
   it("is what the queue uses when no gateway is supplied", async () => {

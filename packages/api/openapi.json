@@ -136816,7 +136816,8 @@
                           "SIZED_TO_ZERO",
                           "PRECHECK_DENIED",
                           "DRAFT_NOT_PROPOSED",
-                          "DRAFT_EXPIRED"
+                          "DRAFT_EXPIRED",
+                          "MISSING_TOP_DOWN_THESIS"
                         ],
                         "type": "string"
                       },
@@ -137361,6 +137362,45 @@
                     "symbol": {
                       "type": "string"
                     },
+                    "topDownThesis": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "ideaDriver": {
+                              "maxLength": 1000,
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "macroTopDown": {
+                              "maxLength": 1000,
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "portfolioVolatilityTarget": {
+                              "maxLength": 1000,
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "systematicProcess": {
+                              "maxLength": 1000,
+                              "minLength": 1,
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "macroTopDown",
+                            "portfolioVolatilityTarget",
+                            "ideaDriver",
+                            "systematicProcess"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "tradingDay": {
                       "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
                       "type": "string"
@@ -137404,6 +137444,7 @@
                     "state",
                     "structure",
                     "symbol",
+                    "topDownThesis",
                     "tradingDay",
                     "updatedAt"
                   ],
@@ -138309,7 +138350,8 @@
                           "SIZED_TO_ZERO",
                           "PRECHECK_DENIED",
                           "DRAFT_NOT_PROPOSED",
-                          "DRAFT_EXPIRED"
+                          "DRAFT_EXPIRED",
+                          "MISSING_TOP_DOWN_THESIS"
                         ],
                         "type": "string"
                       },
@@ -138854,6 +138896,45 @@
                     "symbol": {
                       "type": "string"
                     },
+                    "topDownThesis": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "ideaDriver": {
+                              "maxLength": 1000,
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "macroTopDown": {
+                              "maxLength": 1000,
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "portfolioVolatilityTarget": {
+                              "maxLength": 1000,
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "systematicProcess": {
+                              "maxLength": 1000,
+                              "minLength": 1,
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "macroTopDown",
+                            "portfolioVolatilityTarget",
+                            "ideaDriver",
+                            "systematicProcess"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "tradingDay": {
                       "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
                       "type": "string"
@@ -138897,6 +138978,7 @@
                     "state",
                     "structure",
                     "symbol",
+                    "topDownThesis",
                     "tradingDay",
                     "updatedAt"
                   ],
@@ -139535,6 +139617,38 @@
                         "symbol": {
                           "pattern": "^[A-Z][A-Z0-9.]{0,9}$",
                           "type": "string"
+                        },
+                        "topDownThesis": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "ideaDriver": {
+                              "maxLength": 1000,
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "macroTopDown": {
+                              "maxLength": 1000,
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "portfolioVolatilityTarget": {
+                              "maxLength": 1000,
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "systematicProcess": {
+                              "maxLength": 1000,
+                              "minLength": 1,
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "macroTopDown",
+                            "portfolioVolatilityTarget",
+                            "ideaDriver",
+                            "systematicProcess"
+                          ],
+                          "type": "object"
                         }
                       },
                       "required": [
@@ -139546,7 +139660,8 @@
                         "signalFacts",
                         "sleeveKey",
                         "structure",
-                        "symbol"
+                        "symbol",
+                        "topDownThesis"
                       ],
                       "type": "object"
                     },
@@ -140553,7 +140668,8 @@
                                 "SIZED_TO_ZERO",
                                 "PRECHECK_DENIED",
                                 "DRAFT_NOT_PROPOSED",
-                                "DRAFT_EXPIRED"
+                                "DRAFT_EXPIRED",
+                                "MISSING_TOP_DOWN_THESIS"
                               ],
                               "type": "string"
                             },
@@ -141098,6 +141214,45 @@
                           "symbol": {
                             "type": "string"
                           },
+                          "topDownThesis": {
+                            "anyOf": [
+                              {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "ideaDriver": {
+                                    "maxLength": 1000,
+                                    "minLength": 1,
+                                    "type": "string"
+                                  },
+                                  "macroTopDown": {
+                                    "maxLength": 1000,
+                                    "minLength": 1,
+                                    "type": "string"
+                                  },
+                                  "portfolioVolatilityTarget": {
+                                    "maxLength": 1000,
+                                    "minLength": 1,
+                                    "type": "string"
+                                  },
+                                  "systematicProcess": {
+                                    "maxLength": 1000,
+                                    "minLength": 1,
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "macroTopDown",
+                                  "portfolioVolatilityTarget",
+                                  "ideaDriver",
+                                  "systematicProcess"
+                                ],
+                                "type": "object"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "tradingDay": {
                             "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
                             "type": "string"
@@ -141141,6 +141296,7 @@
                           "state",
                           "structure",
                           "symbol",
+                          "topDownThesis",
                           "tradingDay",
                           "updatedAt"
                         ],

@@ -9,6 +9,7 @@ import {
   type GoLiveSizing,
   goLiveStrikesFitStructure,
 } from "../contracts/golive-drafts.ts";
+import { validateTopDownThesis } from "../contracts/top-down-thesis.ts";
 import {
   type VertexComboInput,
   VertexComboInputSchema,
@@ -624,10 +625,12 @@ const isLiveQuote = (
 export type GoLiveNotApprovableInput = Readonly<{
   draft: Readonly<{
     entryBasis: GoLiveDraftOutput["entryBasis"];
+    kind: GoLiveDraftOutput["kind"];
     planId: string;
     planVersion: number;
     quote: Pick<GoLiveQuote, "asOf" | "source"> | null;
     state: DraftState;
+    topDownThesis: GoLiveDraftOutput["topDownThesis"];
   }>;
   nlv: number | null;
   now: Date;
@@ -663,5 +666,12 @@ export const notApprovableReasons = (
   if (input.webFinalGate === "deny") reasons.push("PRECHECK_DENIED");
   if (draft.state !== "proposed") reasons.push("DRAFT_NOT_PROPOSED");
   if (draft.state === "expired") reasons.push("DRAFT_EXPIRED");
+  if (
+    !validateTopDownThesis({
+      kind: draft.kind,
+      topDownThesis: draft.topDownThesis,
+    }).ok
+  )
+    reasons.push("MISSING_TOP_DOWN_THESIS");
   return reasons;
 };

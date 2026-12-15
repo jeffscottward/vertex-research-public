@@ -92,12 +92,14 @@ from .tested_gaps import TESTED_GAPS
 __all__ = [
     "BUILDERS", "FACT_MAX_CHARS", "FACTS_MAX", "HOLES_SHOWN", "LONG_STRIKE_IS_LOWER", "MAX_AGE_TRADING_DAYS",
     "MODEL_HOLDS", "PIE_SCRIPT", "QUOTE_SOURCE", "RATE_SERIES", "SIGNAL_TODAY", "SNAPSHOT_SCRIPT", "TESTED_GAPS",
+    "TOP_DOWN_THESIS_KEYS", "TOP_DOWN_THESIS_MAX_CHARS",
     "ChainStoreError", "Gaps", "GoLiveError", "NoChainError", "NotTradingDayError", "Snapshot", "StaleDataError",
     "UnsafeOutputError",
     "bars_name", "build_definition", "chain_quotes", "check_candidate", "check_document", "check_history",
     "check_series", "check_sleeve", "checked_plan", "data_gaps", "filter_facts", "funded_pie", "generate",
     "has_chains", "history_readers", "last_data_day", "model_trades", "pending_days", "price_candidate",
-    "required_series", "signal_facts", "snapshots", "stored_dte_range", "strike_input_facts", "with_pending_days",
+    "required_series", "signal_facts", "snapshots", "stored_dte_range", "strike_input_facts", "top_down_thesis",
+    "with_pending_days",
 ]
 
 SIGNAL_TODAY = "signal_today"
@@ -121,6 +123,14 @@ LONG_STRIKE_IS_LOWER: Mapping[str, bool] = {"callDebitVertical": True, "putCredi
 # Limits of GoLiveDraftCandidateSchema.signalFacts.
 FACTS_MAX = 20
 FACT_MAX_CHARS = 200
+# Limits and macro-first key order of GoLiveDraftCandidateSchema.topDownThesis (TopDownThesisSchema).
+TOP_DOWN_THESIS_KEYS = (
+    "macroTopDown",
+    "portfolioVolatilityTarget",
+    "ideaDriver",
+    "systematicProcess",
+)
+TOP_DOWN_THESIS_MAX_CHARS = 1000
 PIE_SCRIPT = Path(__file__).resolve().parents[3] / "research" / "backtests" / "allocation" / "funded_pie.py"
 # The option-chain snapshot script: its DTE_RANGE says which expiries the chain store keeps (stored_dte_range).
 SNAPSHOT_SCRIPT = PIE_SCRIPT.parents[1] / "option-chain" / "snapshot.py"
@@ -923,6 +933,92 @@ def check_candidate(candidate: Mapping, trading_day: str) -> None:
     if quote is not None and quote.get("source") != QUOTE_SOURCE:
         raise refuse(f"the quote source is {quote.get('source')!r}; this generator reads delayed snapshots only "
                      f"({QUOTE_SOURCE})")
+    thesis = candidate.get("topDownThesis")
+    if not isinstance(thesis, Mapping):
+        raise refuse("topDownThesis must be a mapping with all four macro-first fields")
+    if set(thesis.keys()) != set(TOP_DOWN_THESIS_KEYS):
+        raise refuse(f"topDownThesis keys must be exactly {', '.join(TOP_DOWN_THESIS_KEYS)}")
+    for key in TOP_DOWN_THESIS_KEYS:
+        value = thesis[key]
+        if not isinstance(value, str) or not value.strip():
+            raise refuse(f"topDownThesis.{key} must be a non-empty string")
+        utf16_len = len(value.strip().encode("utf-16-le")) // 2
+        if utf16_len > TOP_DOWN_THESIS_MAX_CHARS:
+            raise refuse(f"topDownThesis.{key} exceeds {TOP_DOWN_THESIS_MAX_CHARS} UTF-16 code units ({utf16_len})")
+
+
+def _clamp_utf16(text: str, max_units: int = TOP_DOWN_THESIS_MAX_CHARS) -> str:
+    """Trim and bound text to at most `max_units` UTF-16 code units (matching JS/Zod .max())."""
+    cleaned = " ".join(text.split())
+    if len(cleaned.encode("utf-16-le")) // 2 <= max_units:
+        return cleaned
+    ellipsis = "..."
+    budget = max_units - len(ellipsis)
+    out: list[str] = []
+    used = 0
+    for ch in cleaned:
+        units = len(ch.encode("utf-16-le")) // 2
+        if used + units > budget:
+            break
+        out.append(ch)
+        used += units
+    return "".join(out).rstrip() + ellipsis
+
+
+def top_down_thesis(plan: Mapping, sleeve: Mapping, trade: PricedTrade, definition: Mapping,
+                    data: pf.Dataset, last_day: str, facts: Sequence[str]) -> dict[str, str]:
+    """Build truthful offline 4-part top-down pre-trade thesis (macro first) for an opening candidate.
+
+    Reads only data already validated in `plan`, `sleeve`, `trade`, `definition`, `data`, and `facts`.
+    Does not fabricate live JEV sentiment or gamma/net-drift flow: notes those run server-side in preCheck.
+    """
+    symbol = trade.symbol
+    index_id = IV_INDEX[symbol]
+    iv_day, iv_level = _latest(data.series, index_id, last_day)
+    rate_day, rate_level = _latest(data.series, RATE_SERIES, last_day)
+    leg = next(item for item in pf.run_legs(definition) if item.symbol == symbol)
+    filter_lines = [line for f in (leg.definition.get("filters") or ())
+                    for line in filter_facts(f, symbol, last_day, data.series)]
+    macro_parts = [
+        f"Macro/vol backdrop on {last_day}: {index_id} {_fmt(iv_level)} ({iv_day}), {RATE_SERIES} {_fmt(rate_level)}% ({rate_day}).",
+    ]
+    if filter_lines:
+        macro_parts.append("Regime filters: " + " ".join(filter_lines))
+    else:
+        macro_parts.append(f"Asset-class sleeve '{sleeve['key']}' ({', '.join(sleeve['symbols'])}) active without extra macro filter.")
+
+    limits = plan["limits"]
+    vol_target = (
+        f"Defined-risk {trade.structure} on {symbol} (DTE target {sleeve['dteTarget']}, min {sleeve['dteMin']}, "
+        f"anchor delta {_fmt(float(sleeve['anchorDelta']))}, width {_fmt(float(sleeve['widthSigma']))} sigma). "
+        f"Sleeve budget {_fmt(float(sleeve['budgetPct']))}% NLV inside plan caps: "
+        f"{_fmt(float(limits['positionRiskPct']))}% per position (<= 2% standing max-loss gate), "
+        f"{_fmt(float(limits['nameRiskCapPct']))}% per name, {_fmt(float(limits['openRiskCapPct']))}% total open risk "
+        f"across max {limits['maxPositions']} positions."
+    )
+
+    driver_facts = [line for line in facts if not line.startswith("Data last day ") and not line.startswith("Timing:")]
+    idea_driver = (
+        "Signal & strike inputs: " + " ".join(driver_facts) + " "
+        "Offline generator supplies price/vol/macro inputs only; live JEV sentiment and options flow "
+        "(gamma + net drift) are evaluated server-side in Vertex preCheck before owner approval."
+    )
+
+    sleeve_name = sleeve.get("name") or sleeve["key"]
+    plan_name = plan.get("name") or plan["id"]
+    systematic_process = (
+        f"Systematic Vertex allocation plan '{plan['id']}' v{plan['version']} ({plan_name}), "
+        f"sleeve '{sleeve['key']}' ({sleeve_name}), study run '{sleeve['runKey']}' "
+        f"(variant: {sleeve['definitionVariant']}); model entry {trade.entry_date} from {last_day} close data. "
+        "Repeatable backtest-derived process, not an ad-hoc tip."
+    )
+
+    return {
+        "macroTopDown": _clamp_utf16(" ".join(macro_parts)),
+        "portfolioVolatilityTarget": _clamp_utf16(vol_target),
+        "ideaDriver": _clamp_utf16(idea_driver),
+        "systematicProcess": _clamp_utf16(systematic_process),
+    }
 
 
 def check_document(document: dict) -> dict:
@@ -932,8 +1028,9 @@ def check_document(document: dict) -> dict:
     return document
 
 
-def _candidate(basis: str, sleeve_key: str, trade: PricedTrade, definition: Mapping, data: pf.Dataset, last_day: str,
-               trading_day: str, runs: Sequence[Snapshot]) -> dict:
+def _candidate(basis: str, plan: Mapping, sleeve: Mapping, trade: PricedTrade, definition: Mapping, data: pf.Dataset,
+               last_day: str, trading_day: str, runs: Sequence[Snapshot]) -> dict:
+    sleeve_key = sleeve["key"]
     facts = [f"Data last day {last_day}.", *signal_facts(trade, definition, data), *strike_input_facts(trade, data)]
     if basis == SIGNAL_TODAY:
         close = data.bars[trade.symbol].close[trade.entry_index - 1]
@@ -949,9 +1046,10 @@ def _candidate(basis: str, sleeve_key: str, trade: PricedTrade, definition: Mapp
     if len(facts) > FACTS_MAX or any(len(fact) > FACT_MAX_CHARS for fact in facts):
         raise GoLiveError(f"Sleeve {sleeve_key} {trade.symbol}: the facts pass the limit of {FACTS_MAX} lines of "
                           f"{FACT_MAX_CHARS} characters")
+    thesis = top_down_thesis(plan, sleeve, trade, definition, data, last_day, facts)
     return {"entryBasis": basis, "expiry": trade.expiry.replace("-", ""), "longStrike": long_strike, "quote": quote,
             "shortStrike": short_strike, "signalFacts": facts, "sleeveKey": sleeve_key, "structure": trade.structure,
-            "symbol": trade.symbol}
+            "symbol": trade.symbol, "topDownThesis": thesis}
 
 
 def generate(plan: object, data: pf.Dataset, facts: qi.Facts, chain_store: Path, trading_day: str,
@@ -994,9 +1092,10 @@ def generate(plan: object, data: pf.Dataset, facts: qi.Facts, chain_store: Path,
         elif trade.entry_date <= last_day < trade.exit_date:
             chosen.append((1, order[key], trade.symbol, MODEL_HOLDS, key, trade))
     chosen.sort(key=lambda item: item[:3])
+    sleeves_by_key = {sleeve["key"]: sleeve for sleeve in plan["sleeves"]}
     return check_document({
         "planId": plan["id"], "planVersion": plan["version"], "tradingDay": trading_day,
         "generatedAt": now.astimezone(UTC).isoformat(timespec="seconds").replace("+00:00", "Z"),
-        "candidates": [_candidate(basis, key, trade, made[key][0], pending, last_day, trading_day, stored)
+        "candidates": [_candidate(basis, plan, sleeves_by_key[key], trade, made[key][0], pending, last_day, trading_day, stored)
                        for _group, _order, _symbol, basis, key, trade in chosen],
     })

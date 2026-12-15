@@ -178,7 +178,7 @@ def mid_month(tmp_path_factory) -> dict:
 
 STRUCTURES = {"callDebitVertical", "putDebitVertical", "putCreditVertical", "callCreditVertical"}
 CANDIDATE_KEYS = {"entryBasis", "expiry", "longStrike", "quote", "shortStrike", "signalFacts", "sleeveKey",
-                  "structure", "symbol"}
+                  "structure", "symbol", "topDownThesis"}
 QUOTE_KEYS = {"asOf", "longAsk", "longBid", "shortAsk", "shortBid", "source"}
 
 
@@ -207,6 +207,9 @@ def assert_collect_input(document: dict) -> None:
         assert isinstance(item["sleeveKey"], str) and 1 <= len(item["sleeveKey"]) <= 40
         assert item["structure"] in STRUCTURES
         assert re.fullmatch(r"[A-Z][A-Z0-9.]{0,9}", item["symbol"])
+        thesis = item["topDownThesis"]
+        assert isinstance(thesis, dict) and tuple(thesis.keys()) == gl.TOP_DOWN_THESIS_KEYS
+        assert all(isinstance(v, str) and 1 <= len(v.strip().encode("utf-16-le")) // 2 <= 1000 for v in thesis.values())
         quote = item["quote"]
         if quote is not None:
             assert set(quote) == QUOTE_KEYS
@@ -1671,8 +1674,15 @@ def test_facts_over_the_contract_limit_are_an_error_not_a_cut(tmp_path, monkeypa
 # --------------------------------------------------------------------------- output rules
 
 def _safe(**changes) -> dict:
+    thesis = {
+        "macroTopDown": "Macro/vol backdrop on 2026-11-30: VIX 18.0, IRX 4.00%.",
+        "portfolioVolatilityTarget": "Defined-risk callDebitVertical inside 1% position and 2% name caps.",
+        "ideaDriver": "Offline signal + strike inputs; server preCheck runs live JEV and flow.",
+        "systematicProcess": "Systematic Vertex plan funded-lower-bar-pie v3 sleeve long-index (not an ad-hoc tip).",
+    }
     return {"entryBasis": "signal_today", "expiry": "20270115", "longStrike": 756.0, "quote": None, "shortStrike": 807.0,
-            "signalFacts": [], "sleeveKey": "long-index", "structure": "callDebitVertical", "symbol": "SPY", **changes}
+            "signalFacts": [], "sleeveKey": "long-index", "structure": "callDebitVertical", "symbol": "SPY",
+            "topDownThesis": thesis, **changes}
 
 
 def _quote(**changes) -> dict:
@@ -1933,6 +1943,48 @@ def test_main_keeps_the_model_strikes_of_a_held_spread_only_below_the_range_the_
     # Tuesday 2026-12-01: the held spreads are exempt, the entries of the day are not.
     code, out, err = _main(monkeypatch, tmp_path, "2026-11-30", "2026-12-01")
     assert (code, out) == (1, "") and err.startswith("golive: No listed strikes for the 2027-01-15 calls of QQQ")
+
+
+def test_candidates_carry_macro_first_top_down_thesis_and_check_candidate_enforces_it(tmp_path):
+    (tmp_path / "chains").mkdir()
+    data = _dataset("2026-11-11")
+    _list_model_strikes(tmp_path / "chains", data, "2026-11-12")
+    document = gl.generate(_plan(), data, _facts(), tmp_path / "chains", "2026-11-12", NOW)
+    assert document["candidates"]
+    for item in document["candidates"]:
+        thesis = item["topDownThesis"]
+        assert tuple(thesis.keys()) == gl.TOP_DOWN_THESIS_KEYS
+        assert list(thesis.keys())[0] == "macroTopDown"
+        for value in thesis.values():
+            assert isinstance(value, str) and value.strip()
+            assert len(value.encode("utf-16-le")) // 2 <= gl.TOP_DOWN_THESIS_MAX_CHARS
+        assert "preCheck" in thesis["ideaDriver"]
+        assert "not an ad-hoc tip" in thesis["systematicProcess"]
+
+    valid = copy.deepcopy(document["candidates"][0])
+    gl.check_candidate(valid, "2026-11-12")
+
+    # Missing, non-mapping, extra key, blank, or over-1000 UTF-16 unit values are rejected.
+    bad_theses = [
+        None,
+        "not a dict",
+        {k: v for k, v in valid["topDownThesis"].items() if k != "macroTopDown"},
+        {**valid["topDownThesis"], "extra": "nope"},
+        {**valid["topDownThesis"], "macroTopDown": "   "},
+        {**valid["topDownThesis"], "ideaDriver": "a" * (gl.TOP_DOWN_THESIS_MAX_CHARS + 1)},
+        # 501 emoji = 1,002 UTF-16 code units (> 1000 even though Python len() is 501).
+        {**valid["topDownThesis"], "systematicProcess": "\U0001f680" * 501},
+    ]
+    for bad in bad_theses:
+        broken = copy.deepcopy(valid)
+        broken["topDownThesis"] = bad
+        with pytest.raises(gl.UnsafeOutputError):
+            gl.check_candidate(broken, "2026-11-12")
+
+    # _clamp_utf16 preserves UTF-16 code-unit bound even with surrogate-pair characters.
+    clamped = gl._clamp_utf16("\U0001f680" * 600, max_units=1000)
+    assert len(clamped.encode("utf-16-le")) // 2 <= 1000
+    assert clamped.endswith("...")
 
 
 def test_main_needs_its_arguments(capsys):
