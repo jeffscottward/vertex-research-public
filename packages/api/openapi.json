@@ -137058,6 +137058,7 @@
                                     "break-risk",
                                     "no-read",
                                     "no-data",
+                                    "not-applicable",
                                     "skipped"
                                   ],
                                   "type": "string"
@@ -138592,6 +138593,7 @@
                                     "break-risk",
                                     "no-read",
                                     "no-data",
+                                    "not-applicable",
                                     "skipped"
                                   ],
                                   "type": "string"
@@ -140910,6 +140912,7 @@
                                           "break-risk",
                                           "no-read",
                                           "no-data",
+                                          "not-applicable",
                                           "skipped"
                                         ],
                                         "type": "string"
@@ -197334,6 +197337,7 @@
                                     "break-risk",
                                     "no-read",
                                     "no-data",
+                                    "not-applicable",
                                     "skipped"
                                   ],
                                   "type": "string"
@@ -199901,6 +199905,7 @@
                                     "break-risk",
                                     "no-read",
                                     "no-data",
+                                    "not-applicable",
                                     "skipped"
                                   ],
                                   "type": "string"
@@ -271275,6 +271280,7 @@
                                     "break-risk",
                                     "no-read",
                                     "no-data",
+                                    "not-applicable",
                                     "skipped"
                                   ],
                                   "type": "string"
@@ -273033,6 +273039,7 @@
                                     "break-risk",
                                     "no-read",
                                     "no-data",
+                                    "not-applicable",
                                     "skipped"
                                   ],
                                   "type": "string"

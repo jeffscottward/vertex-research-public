@@ -1,0 +1,23 @@
+# Scheduled JEV verdict refresh every 45 minutes on weekdays in New York time (08:45 through 15:30).
+# 45 minutes is above JEV_MIN_INTERVAL_SECONDS (30 min) and below JEV_STALE_AFTER_SECONDS (60 min),
+# keeping up to 4 active Go-Live symbols fresh (~5.3 calls/hour, well below JEV_MAX_CALLS_PER_HOUR=12).
+# Persistent=false avoids burst catch-up calls after downtime.
+[Unit]
+Description=Vertex scheduled JEV verdict refresh timer (no orders)
+
+[Timer]
+OnCalendar=Mon..Fri *-*-* 08:45:00 America/New_York
+OnCalendar=Mon..Fri *-*-* 09:30:00 America/New_York
+OnCalendar=Mon..Fri *-*-* 10:15:00 America/New_York
+OnCalendar=Mon..Fri *-*-* 11:00:00 America/New_York
+OnCalendar=Mon..Fri *-*-* 11:45:00 America/New_York
+OnCalendar=Mon..Fri *-*-* 12:30:00 America/New_York
+OnCalendar=Mon..Fri *-*-* 13:15:00 America/New_York
+OnCalendar=Mon..Fri *-*-* 14:00:00 America/New_York
+OnCalendar=Mon..Fri *-*-* 14:45:00 America/New_York
+OnCalendar=Mon..Fri *-*-* 15:30:00 America/New_York
+AccuracySec=30s
+Persistent=false
+
+[Install]
+WantedBy=timers.target

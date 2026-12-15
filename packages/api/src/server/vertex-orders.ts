@@ -30,7 +30,7 @@ import {
 } from "./golive-drafts-sizing.ts";
 import { goLiveOrderRef } from "./golive-order-ref.ts";
 import { goLiveSendRefusals } from "./golive-send-gate.ts";
-import { readCachedJevVerdict } from "./jev-verdict.ts";
+import { ensureFreshJevVerdicts, readCachedJevVerdict } from "./jev-verdict.ts";
 import { nautilusArmRouter } from "./nautilus-arm.ts";
 import { requireOperator } from "./operator-access.ts";
 import type { VertexOrdersConfig } from "./service-config.ts";
@@ -658,8 +658,17 @@ const finalGateFor = async (
   order: FinalGateOrder,
   now: Date
 ): Promise<FinalGateDecision> => {
+  const reducing = isRiskReducing(order, account.positions);
+  if (
+    !reducing &&
+    deps().jevVerdict === undefined &&
+    context.agentApiKeyPresented !== true &&
+    context.callerCanWrite === true
+  ) {
+    await ensureFreshJevVerdicts([order.symbol], context);
+  }
   const reader = deps().netDrift;
-  const netDrift = isRiskReducing(order, account.positions)
+  const netDrift = reducing
     ? null
     : reader === undefined
       ? await readFinalGateNetDrift(

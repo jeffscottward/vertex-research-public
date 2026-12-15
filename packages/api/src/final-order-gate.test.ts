@@ -766,4 +766,60 @@ describe("evaluateFinalOrderGate net drift + gamma validation", () => {
       });
     }
   });
+
+  it("allows non-index symbols with explicit not-applicable while keeping 2% max-loss, no-shares, and JEV gates", () => {
+    const usoOrder = { ...bullishOrder, symbol: "USO" };
+    const allowed = gate({
+      jev: verdict("BULLISH"),
+      netDrift: { kind: "not-applicable" },
+      order: usoOrder,
+    });
+    expect(allowed).toMatchObject({
+      decision: "allow",
+      netDriftDirection: null,
+      netDriftRead: "not-applicable",
+      reasons: [],
+    });
+
+    const overMaxLoss = gate({
+      accountValue: 10_000,
+      jev: verdict("BULLISH"),
+      netDrift: { kind: "not-applicable" },
+      order: usoOrder,
+    });
+    expect(overMaxLoss).toMatchObject({
+      decision: "deny",
+      netDriftRead: "not-applicable",
+    });
+    expect(overMaxLoss.reasons.join(" ")).toMatch(/limit is 2%/);
+
+    const opposingJev = gate({
+      jev: verdict("BEARISH"),
+      netDrift: { kind: "not-applicable" },
+      order: usoOrder,
+    });
+    expect(opposingJev).toMatchObject({
+      decision: "deny",
+      netDriftRead: "not-applicable",
+    });
+    expect(opposingJev.reasons.join(" ")).toMatch(/JEV stance BEARISH opposes/);
+  });
+
+  it("fails closed if not-applicable is passed for any collected index ticker or empty symbol", () => {
+    for (const symbol of ["SPY", "spy ", "SPX", "QQQ", "NDX", "", "   "]) {
+      const denied = gate({
+        jev: verdict("BULLISH"),
+        netDrift: { kind: "not-applicable" },
+        order: { ...bullishOrder, symbol },
+      });
+      expect(denied).toMatchObject({
+        decision: "deny",
+        netDriftDirection: null,
+        netDriftRead: "no-data",
+      });
+      expect(denied.reasons.join(" ")).toMatch(
+        /cannot be marked not-applicable for collected index symbol/
+      );
+    }
+  });
 });

@@ -6,6 +6,7 @@ import {
   JEV_MIN_INTERVAL_SECONDS,
   JEV_STALE_AFTER_SECONDS,
   type JevFailureCode,
+  JevVerdictInputSchema,
   type JevVerdictOutput,
 } from "../contracts/jev-verdict.ts";
 import {
@@ -170,6 +171,7 @@ export const refreshJevVerdict = async (
 
 // One store per server process, shared by every request.
 let store: JevVerdictStore = createJevVerdictStore(LIMITS);
+let inFlightRefreshes = new Map<string, Promise<JevVerdictOutput>>();
 const systemClock = (): Date => new Date();
 let clock: () => Date = systemClock;
 let jevOptions: JevClientOptions = {};
@@ -183,6 +185,7 @@ export const setJevVerdictForTesting = (
   }> = {}
 ): void => {
   store = createJevVerdictStore(LIMITS);
+  inFlightRefreshes = new Map();
   clock = options.now ?? systemClock;
   jevOptions = options.jev ?? {};
   barsOptions = options.bars ?? {};
@@ -195,6 +198,68 @@ export const readCachedJevVerdict = (symbol: string): JevVerdictOutput =>
     refreshed: false,
     throttled: false,
   });
+
+export type EnsureJevVerdictContext = Pick<
+  ApiContext,
+  "jev" | "marketHistory" | "repositories" | "scheduleDatabaseTask"
+>;
+
+// Single-flight refresh per symbol: concurrent callers join the running promise instead of
+// receiving a premature throttled/none read while a refresh is in flight.
+const refreshSymbol = (
+  symbol: string,
+  context: EnsureJevVerdictContext,
+  jev: JevConfig,
+  history: DeployStatusConfig,
+  logVerdict: boolean
+): Promise<JevVerdictOutput> => {
+  const active = inFlightRefreshes;
+  const existing = active.get(symbol);
+  if (existing !== undefined) return existing;
+  const pending = refreshJevVerdict(symbol, {
+    barsOptions,
+    history,
+    jev,
+    jevOptions,
+    logVerdict: logVerdict ? verdictLogWriter(context) : undefined,
+    now: clock,
+    store,
+  }).finally(() => {
+    active.delete(symbol);
+  });
+  active.set(symbol, pending);
+  return pending;
+};
+
+/**
+ * Refreshes any missing or stale JEV verdicts for valid symbols in parallel using only public
+ * daily price features (JEV_PUBLIC_FIELDS). Never throws and skips symbols that are already fresh.
+ * Callers that already released the request database scope pass `{ logVerdict: false }`.
+ */
+export const ensureFreshJevVerdicts = async (
+  symbols: readonly string[],
+  context: EnsureJevVerdictContext,
+  options: Readonly<{ logVerdict?: boolean }> = {}
+): Promise<void> => {
+  const jev = context.jev ?? null;
+  const history = context.marketHistory ?? null;
+  if (jev === null || history === null) return;
+  const unique = new Set<string>();
+  for (const raw of symbols) {
+    const parsed = JevVerdictInputSchema.safeParse({ symbol: raw });
+    if (parsed.success) unique.add(parsed.data.symbol);
+  }
+  const stale = [...unique].filter(
+    (symbol) => readCachedJevVerdict(symbol).state !== "fresh"
+  );
+  if (stale.length === 0) return;
+  const logVerdict = options.logVerdict !== false;
+  await Promise.allSettled(
+    stale.map((symbol) =>
+      refreshSymbol(symbol, context, jev, history, logVerdict)
+    )
+  );
+};
 
 const api = implement(appContract).$context<ApiContext>();
 
@@ -216,15 +281,7 @@ const refresh = api.jevVerdict.refresh
     const jev = context.jev ?? null;
     const history = context.marketHistory ?? null;
     if (jev === null || history === null) throw errors.NOT_CONFIGURED();
-    return await refreshJevVerdict(input.symbol, {
-      barsOptions,
-      history,
-      jev,
-      jevOptions,
-      logVerdict: verdictLogWriter(context),
-      now: clock,
-      store,
-    });
+    return await refreshSymbol(input.symbol, context, jev, history, true);
   });
 
 export const jevVerdictRouter = { get, refresh };

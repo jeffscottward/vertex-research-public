@@ -1,0 +1,15 @@
+# Scheduled JEV verdict refresh for active Go-Live draft symbols. READ + PUBLIC-BAR JEV REFRESH
+# ONLY: reads active draft symbols via goLiveDrafts.queue (API keys never receive account values)
+# and refreshes stale verdicts via jevVerdict.refresh. Install on the rig: copy this file and the
+# .timer to ~/.config/systemd/user/, copy vertex-jev-refresh-run to ~/.local/bin/ (mode 0755) and
+# run systemctl --user daemon-reload && systemctl --user enable --now vertex-jev-refresh.timer.
+[Unit]
+Description=Vertex scheduled JEV verdict refresh for active Go-Live symbols (no orders)
+After=network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=-%h/.config/vertex/golive-drafts.env
+ExecStart=%h/.local/bin/vertex-jev-refresh-run
+TimeoutStartSec=300
+NoNewPrivileges=yes

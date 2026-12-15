@@ -290,6 +290,7 @@ describe("agent API key scope", () => {
       "marketReadouts.get",
       "goLiveDrafts.collect",
       "goLiveDrafts.queue",
+      "jevVerdict.refresh",
       "instantBacktest.run",
       "academy.backtest",
       "marketNotes.add",
@@ -313,6 +314,8 @@ describe("agent API key scope", () => {
     expect(isAgentApiKeyProcedurePath(["autopilot", "campaigns", "tick"])).toBe(
       true
     );
+    expect(isAgentApiKeyProcedurePath(["jevVerdict", "refresh"])).toBe(true);
+    expect(isAgentApiKeyProcedurePath(["jevVerdict", "get"])).toBe(false);
     expect(isAgentApiKeyProcedurePath(["sectorRotation", "snapshot"])).toBe(
       true
     );

@@ -83,7 +83,7 @@ from nautilus_backtest import signals as sig
 from strategies.qc_ports import allocation as al
 from strategies.qc_ports import ideas as qi
 from strategies.qc_ports import portfolio as pf
-from strategies.qc_ports.book import STRUCTURES, PricedTrade, parse_options
+from strategies.qc_ports.book import STRUCTURES, PricedTrade, SignalEvent, build_book, parse_options
 from strategies.qc_ports.calendar import TradingCalendar
 from strategies.qc_ports.data import IV_INDEX, Bars
 
@@ -1030,9 +1030,108 @@ def check_document(document: dict) -> dict:
     return document
 
 
-def _candidate(basis: str, plan: Mapping, sleeve: Mapping, trade: PricedTrade, definition: Mapping, data: pf.Dataset,
-               last_day: str, trading_day: str, runs: Sequence[Snapshot]) -> dict:
+def _is_monthly_sleeve(definition: Mapping) -> bool:
+    """True when the sleeve enters on a monthly roll or month-end cadence."""
+    block = definition.get("portfolio") or {}
+    return block.get("policy") == "roll" or block.get("cadence") == "monthEnd"
+
+
+def _loser_close_day(expiry: str, calendar: TradingCalendar) -> str:
+    """3 NYSE trading days before `expiry` (matches OWNER_LOSER_EXIT_DTE and exitScheduleOf)."""
+    day = date.fromisoformat(expiry)
+    for _step in range(al.OWNER_LOSER_EXIT_DTE):
+        day = calendar.previous_trading_day(day)
+    return day.isoformat()
+
+
+def _next_month_first(day_iso: str) -> str:
+    """First calendar day of the month after `day_iso`, used to evaluate `last_day` as a month-end."""
+    day = date.fromisoformat(day_iso)
+    year = day.year + (1 if day.month == 12 else 0)
+    month = 1 if day.month == 12 else day.month + 1
+    return date(year, month, 1).isoformat()
+
+
+def _monthly_eligible_on_last_day(definition: Mapping, data: pf.Dataset, last_day: str, symbol: str) -> bool:
+    """True when the sleeve's entry conditions, filters and selection rank hold for `symbol` on `last_day`.
+
+    For `frame="monthly"` sleeves, appends one synthetic bar on the first day of the next month so
+    `month_end_indices` evaluates `last_day` through the real DSL compiler and `_selection`.
+    """
+    legs = pf.run_legs(definition)
+    target = next(leg for leg in legs if leg.symbol == symbol)
+    eval_data = with_pending_days(data, (_next_month_first(last_day),)) if target.frame == "monthly" else data
+    entries_by_order = {leg.order: pf.leg_signals(leg, eval_data)[0] for leg in legs}
+    bar_index = len(data.bars[symbol].dates) - 1
+    if not entries_by_order[target.order][bar_index]:
+        return False
+    select = (definition.get("portfolio") or {}).get("select")
+    if select is not None:
+        selected = pf._selection(legs, eval_data, select, entries_by_order)
+        if last_day not in selected[target.order]:
+            return False
+    return True
+
+
+def _price_refreshed_monthly(trade: PricedTrade, definition: Mapping, data: pf.Dataset,
+                             pending: pf.Dataset) -> PricedTrade | None:
+    """Prices one refreshed entry on `last_day` (entry bar `trading_day`) via `al.hold_options`."""
+    leg = next(item for item in pf.run_legs(definition) if item.symbol == trade.symbol)
+    signal_index = len(data.bars[trade.symbol].dates) - 1
+    market = pf.market_of(pending, trade.symbol)
+    book = build_book([SignalEvent(trade.symbol, signal_index, None)], al.hold_options(leg.definition["options"]),
+                      {trade.symbol: market})
+    return book.trades[0] if book.trades else None
+
+
+def _refreshed_signal_facts(refreshed: PricedTrade, original: PricedTrade, definition: Mapping, data: pf.Dataset,
+                            last_day: str, trading_day: str) -> list[str]:
+    """Fact lines for a monthly trade refreshed into the current entry window (no monthly-frame NaNs)."""
+    leg = next(item for item in pf.run_legs(definition) if item.symbol == refreshed.symbol)
+    spec = parse_options(definition["options"])
+    dte = (date.fromisoformat(refreshed.expiry) - date.fromisoformat(refreshed.entry_date)).days
+    close = data.bars[refreshed.symbol].close[refreshed.entry_index - 1]
+    out = [
+        f"Data last day {last_day}.",
+        f"Monthly entry window refreshed on {trading_day} (model entered {original.entry_date}, "
+        f"original expiry {original.expiry}).",
+        TIMING_FACT,
+    ]
+    for filter_ in leg.definition.get("filters") or ():
+        out.extend(filter_facts(filter_, refreshed.symbol, last_day, data.series))
+    out.append(f"Model expiry {refreshed.expiry}: {dte} days after the entry date (target {spec.dte_target}, "
+               f"minimum {spec.dte_min}).")
+    out.extend(strike_input_facts(refreshed, data))
+    out.append(f"Model strikes {refreshed.long_strike:g}/{refreshed.short_strike:g} use the {last_day} close "
+               f"({refreshed.symbol} {close:.2f}); refreshed into current monthly window.")
+    return out
+
+
+def _is_today_only_dte_boundary(expiry: str, last_day: str, trading_day: str) -> bool:
+    """True when `expiry` is inside DTE_RANGE after `trading_day` but past `high` after `last_day`."""
+    _low, high = stored_dte_range()
+    return ((date.fromisoformat(expiry) - date.fromisoformat(trading_day)).days <= high
+            and (date.fromisoformat(expiry) - date.fromisoformat(last_day)).days > high)
+
+
+def _build_candidate(basis: str, plan: Mapping, sleeve: Mapping, trade: PricedTrade, definition: Mapping,
+                     data: pf.Dataset, facts: list[str], last_day: str, trading_day: str,
+                     runs: Sequence[Snapshot]) -> dict:
     sleeve_key = sleeve["key"]
+    # The freshness rule: the last data day is the oldest day anything may be of.
+    long_strike, short_strike, quote, priced = price_candidate(trade, runs, last_day, trading_day)
+    all_facts = [*facts, *priced]
+    if len(all_facts) > FACTS_MAX or any(len(fact) > FACT_MAX_CHARS for fact in all_facts):
+        raise GoLiveError(f"Sleeve {sleeve_key} {trade.symbol}: the facts pass the limit of {FACTS_MAX} lines of "
+                          f"{FACT_MAX_CHARS} characters")
+    thesis = top_down_thesis(plan, sleeve, trade, definition, data, last_day, all_facts)
+    return {"entryBasis": basis, "expiry": trade.expiry.replace("-", ""), "longStrike": long_strike, "quote": quote,
+            "shortStrike": short_strike, "signalFacts": all_facts, "sleeveKey": sleeve_key, "structure": trade.structure,
+            "symbol": trade.symbol, "topDownThesis": thesis}
+
+
+def _candidate(basis: str, plan: Mapping, sleeve: Mapping, trade: PricedTrade, definition: Mapping, data: pf.Dataset,
+               last_day: str, trading_day: str, runs: Sequence[Snapshot], extra_facts: Sequence[str] = ()) -> dict:
     facts = [f"Data last day {last_day}.", *signal_facts(trade, definition, data), *strike_input_facts(trade, data)]
     if basis == SIGNAL_TODAY:
         close = data.bars[trade.symbol].close[trade.entry_index - 1]
@@ -1042,16 +1141,8 @@ def _candidate(basis: str, plan: Mapping, sleeve: Mapping, trade: PricedTrade, d
         # A position that expires on the trading day is no candidate (generate), so only a signal closes one here.
         facts.append(f"The model closes this position at the close of {trading_day} (exit signal at the {last_day} "
                      "close).")
-    # The freshness rule: the last data day is the oldest day anything may be of.
-    long_strike, short_strike, quote, priced = price_candidate(trade, runs, last_day, trading_day)
-    facts.extend(priced)
-    if len(facts) > FACTS_MAX or any(len(fact) > FACT_MAX_CHARS for fact in facts):
-        raise GoLiveError(f"Sleeve {sleeve_key} {trade.symbol}: the facts pass the limit of {FACTS_MAX} lines of "
-                          f"{FACT_MAX_CHARS} characters")
-    thesis = top_down_thesis(plan, sleeve, trade, definition, data, last_day, facts)
-    return {"entryBasis": basis, "expiry": trade.expiry.replace("-", ""), "longStrike": long_strike, "quote": quote,
-            "shortStrike": short_strike, "signalFacts": facts, "sleeveKey": sleeve_key, "structure": trade.structure,
-            "symbol": trade.symbol, "topDownThesis": thesis}
+    facts.extend(extra_facts)
+    return _build_candidate(basis, plan, sleeve, trade, definition, data, facts, last_day, trading_day, runs)
 
 
 def generate(plan: object, data: pf.Dataset, facts: qi.Facts, chain_store: Path, trading_day: str,
@@ -1083,21 +1174,69 @@ def generate(plan: object, data: pf.Dataset, facts: qi.Facts, chain_store: Path,
     stored = snapshots(Path(chain_store), now)
     pending = with_pending_days(data, pending_days(data.calendar, trading_day))
     combined = model_trades(made, pending, plan)
+    calendar = TradingCalendar(data.calendar)
     order = {sleeve["key"]: position for position, sleeve in enumerate(plan["sleeves"])}
-    chosen = []
+    native_signal_keys = {
+        (combined.owner[trade.trade_id], trade.symbol)
+        for trade in combined.trades
+        if trade.expiry > trading_day and trade.entry_date == trading_day
+    }
+    # Plan each candidate first, sort deterministically by (group, sleeve order, symbol), then price chains.
+    planned: list[tuple[int, int, str, str, str, PricedTrade, PricedTrade | None, tuple[str, ...], str | None]] = []
     for trade in combined.trades:
         key = combined.owner[trade.trade_id]
+        definition = made[key][0]
         if trade.expiry <= trading_day:
             continue  # not an entry anyone can take; the contract refuses the whole batch for one such expiry
         if trade.entry_date == trading_day:
-            chosen.append((0, order[key], trade.symbol, SIGNAL_TODAY, key, trade))
-        elif trade.entry_date <= last_day < trade.exit_date:
-            chosen.append((1, order[key], trade.symbol, MODEL_HOLDS, key, trade))
-    chosen.sort(key=lambda item: item[:3])
+            planned.append((0, order[key], trade.symbol, SIGNAL_TODAY, key, trade, None, (), None))
+            continue
+        if not (trade.entry_date <= last_day < trade.exit_date):
+            continue
+        if (not _is_monthly_sleeve(definition)
+                or trade.exit_date == trading_day
+                or (key, trade.symbol) in native_signal_keys):
+            planned.append((1, order[key], trade.symbol, MODEL_HOLDS, key, trade, None, (), None))
+            continue
+        loser_close = _loser_close_day(trade.expiry, calendar)
+        if _monthly_eligible_on_last_day(definition, data, last_day, trade.symbol):
+            refreshed = _price_refreshed_monthly(trade, definition, data, pending)
+            if refreshed is not None and refreshed.expiry > trading_day:
+                planned.append((0, order[key], trade.symbol, SIGNAL_TODAY, key, refreshed, trade, (), loser_close))
+                continue
+            if trading_day >= loser_close:
+                continue
+            planned.append((1, order[key], trade.symbol, MODEL_HOLDS, key, trade, None, (), None))
+            continue
+        if trading_day >= loser_close:
+            continue  # past the 3-trading-day loser-close cutoff while entry rules fail
+        skip_fact = (f"Monthly entry window refresh skipped on {trading_day}: "
+                     f"entry rules or filters failed on {last_day}.")
+        planned.append((1, order[key], trade.symbol, MODEL_HOLDS, key, trade, None, (skip_fact,), None))
+    planned.sort(key=lambda item: item[:3])
     sleeves_by_key = {sleeve["key"]: sleeve for sleeve in plan["sleeves"]}
+    candidates_with_sort: list[tuple[int, int, str, dict]] = []
+    for group, sleeve_ord, symbol, basis, key, trade, original, extra_facts, loser_close in planned:
+        definition = made[key][0]
+        sleeve = sleeves_by_key[key]
+        if original is None:
+            built = _candidate(basis, plan, sleeve, trade, definition, pending, last_day, trading_day, stored, extra_facts)
+            candidates_with_sort.append((group, sleeve_ord, symbol, built))
+            continue
+        refreshed_facts = _refreshed_signal_facts(trade, original, definition, pending, last_day, trading_day)
+        try:
+            built = _build_candidate(SIGNAL_TODAY, plan, sleeve, trade, definition, pending, refreshed_facts, last_day, trading_day, stored)
+            candidates_with_sort.append((0, sleeve_ord, symbol, built))
+        except NoChainError:
+            if not _is_today_only_dte_boundary(trade.expiry, last_day, trading_day):
+                raise
+            if loser_close is not None and trading_day >= loser_close:
+                continue
+            built = _candidate(MODEL_HOLDS, plan, sleeve, original, definition, pending, last_day, trading_day, stored)
+            candidates_with_sort.append((1, sleeve_ord, symbol, built))
+    candidates_with_sort.sort(key=lambda item: item[:3])
     return check_document({
         "planId": plan["id"], "planVersion": plan["version"], "tradingDay": trading_day,
         "generatedAt": now.astimezone(UTC).isoformat(timespec="seconds").replace("+00:00", "Z"),
-        "candidates": [_candidate(basis, plan, sleeves_by_key[key], trade, made[key][0], pending, last_day, trading_day, stored)
-                       for _group, _order, _symbol, basis, key, trade in chosen],
+        "candidates": [built for _group, _order, _symbol, built in candidates_with_sort],
     })

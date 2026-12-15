@@ -85,7 +85,14 @@ export const VertexFinalGateSchema = z.object({
     .nullable()
     .optional(),
   netDriftRead: z
-    .enum(["hold-A", "break-risk", "no-read", "no-data", "skipped"])
+    .enum([
+      "hold-A",
+      "break-risk",
+      "no-read",
+      "no-data",
+      "not-applicable",
+      "skipped",
+    ])
     .optional(),
   reasons: z.array(z.string()),
   structure: z.enum([
