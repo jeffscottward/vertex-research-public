@@ -61208,6 +61208,9 @@
                                     "anyOf": [
                                       {
                                         "properties": {
+                                          "effectiveTrials": {
+                                            "type": "number"
+                                          },
                                           "expectedMaxSharpe": {
                                             "type": "number"
                                           },
@@ -61669,6 +61672,9 @@
                                     "anyOf": [
                                       {
                                         "properties": {
+                                          "effectiveTrials": {
+                                            "type": "number"
+                                          },
                                           "expectedMaxSharpe": {
                                             "type": "number"
                                           },
@@ -63743,6 +63749,9 @@
                                   "anyOf": [
                                     {
                                       "properties": {
+                                        "effectiveTrials": {
+                                          "type": "number"
+                                        },
                                         "expectedMaxSharpe": {
                                           "type": "number"
                                         },
@@ -64202,6 +64211,9 @@
                                     "anyOf": [
                                       {
                                         "properties": {
+                                          "effectiveTrials": {
+                                            "type": "number"
+                                          },
                                           "expectedMaxSharpe": {
                                             "type": "number"
                                           },
@@ -69666,6 +69678,9 @@
                                     "anyOf": [
                                       {
                                         "properties": {
+                                          "effectiveTrials": {
+                                            "type": "number"
+                                          },
                                           "expectedMaxSharpe": {
                                             "type": "number"
                                           },
@@ -70721,6 +70736,9 @@
                                   "anyOf": [
                                     {
                                       "properties": {
+                                        "effectiveTrials": {
+                                          "type": "number"
+                                        },
                                         "expectedMaxSharpe": {
                                           "type": "number"
                                         },
