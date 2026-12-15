@@ -224,6 +224,12 @@ def main(argv: list[str] | None = None) -> int:
         raise SystemExit(f"commit the study first; uncommitted: {dirty}")
     if (out / "results.json").exists():
         raise SystemExit(f"{out / 'results.json'} exists: the study runs once")
+    if args.round == 2:
+        first = outside_repository(args.out) / "results.json"
+        labels = ({v["label"] for v in json.loads(first.read_text())["verdicts"].values()}  # json-data-ignore: research report outside the repository
+                  if first.exists() else set())
+        if labels != {"No edge"}:
+            raise SystemExit("round 2 runs only after a round-1 run whose every verdict is 'No edge'")
 
     train = {v.name: run(v, "train") for v in variants}
     chosen_name = study.choose(train, [v.name for v in variants])
@@ -251,7 +257,7 @@ def main(argv: list[str] | None = None) -> int:
 
     series = {f"{v.name} {'(reel)' if v is VARIANTS[0] else '(chosen)' if v.round == 1 else '(round 2)'}": cumulative(
         trades[(v.name, "train")] + trades[(v.name, "validation")] + trades[(v.name, "holdout")]) for v in picks}
-    bounds = [(name, int(datetime.fromisoformat(start + "T14:30:00").replace(tzinfo=UTC).timestamp()))
+    bounds = [(name, int(datetime.fromisoformat(start + "T09:30:00").replace(tzinfo=study.NEW_YORK).timestamp()))
               for name, (start, _) in windows.items()]
     (out / "equity.svg").write_text(equity_svg(series, bounds))
 

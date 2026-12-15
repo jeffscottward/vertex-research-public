@@ -321,3 +321,11 @@ Single runs at commits `5ecdaccf4` (round 1) and `c7b1ddb8a` (round 2), 2026-12-
 All 8 round-1 variants lost money on train after costs; V0's gross P&L before costs was −$600 over 260 trades. The
 reel's 5-minute gap does not close often enough on IBKR 5-minute bars to pay the costs. R5 and R6 (depth) stay
 untested. Every number is USD per 1 NQ and its ES hedge.
+
+Errata (found by the code review after the runs; the frozen text above stays as it was hashed):
+
+- Section 6 says 2026-11-26 was closed. The CME equity and Treasury futures had an early close that day: the data
+  holds 42 observations (09:30 to 13:00) on 2026-11-26 and 45 on 2026-11-27. The code keeps the bars that exist, as
+  intended.
+- Section 11 does not list `Params.direction` and the `run.py` options `--round` and `--scan`; the round-2 amendment
+  in section 8 adds them.

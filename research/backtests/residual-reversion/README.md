@@ -16,7 +16,8 @@ Logic: `services/research/strategies/residual_reversion/study.py`; tests:
 
 2. Check the counts (no P&L): `python3 research/backtests/residual-reversion/run.py --dry-run`
 3. Commit everything, then run once: `python3 research/backtests/residual-reversion/run.py`.
-   The runner refuses a changed design, uncommitted tracked files and an existing `results.json`.
+   The runner refuses a changed design, uncommitted or untracked files of the study and an existing
+   `results.json`.
 4. Report page: `report-page ~/Documents/reports/web/vertex-residual-reversion/report.md vertex-residual-reversion`.
 
 Outputs (outside the repository): `~/Documents/reports/web/vertex-residual-reversion/{results.json,report.md,equity.svg}`

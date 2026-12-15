@@ -22,6 +22,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import math
 import os
 import sys
 import time
@@ -79,14 +80,39 @@ def fetch_week(base: str, token: str, symbol: str, monday: date, month: str) -> 
             document = json.loads(response.body.decode("utf-8"))
             if document.get("schema") != ibkr_history.SCHEMA:
                 raise ibkr_history.IbkrHistoryError("UPSTREAM_ERROR", "unexpected schema")
-            local = document.get("contract", {}).get("localSymbol", "")
-            return [{"t": int(b["t"]), "contract": local, "open": b["o"], "high": b["h"], "low": b["l"],
-                     "close": b["c"], "volume": b.get("v")} for b in document["bars"]]
+            return parse_bars(document, symbol)
         error = ibkr_history._failure(response)
         if error.code != "PACED":
             raise error
         time.sleep(min(error.retry_after or 25.0, 660.0))
     raise ibkr_history.IbkrHistoryError("PACED", "pacing retries exhausted")
+
+
+def _finite(value: object) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+
+
+def parse_bars(document: dict, symbol: str) -> list[dict]:
+    """Rows of one bars answer. The contract's localSymbol must name the symbol (for example ESZ6): the same-contract
+    rules of the study depend on it. Every bar needs an integer time and finite prices."""
+    bad = ibkr_history.IbkrHistoryError("UPSTREAM_ERROR", "History response failed validation")
+    local = (document.get("contract") or {}).get("localSymbol")
+    if not isinstance(local, str) or not local.startswith(symbol) or len(local) <= len(symbol):
+        raise bad
+    rows = []
+    for b in document.get("bars") or []:
+        if not isinstance(b.get("t"), int) or not all(_finite(b.get(k)) for k in ("o", "h", "l", "c")):
+            raise bad
+        rows.append({"t": b["t"], "contract": local, "open": b["o"], "high": b["h"], "low": b["l"], "close": b["c"],
+                     "volume": b.get("v")})
+    return rows
+
+
+def outside_repository(path: Path) -> Path:
+    resolved, top = path.expanduser().resolve(), ROOT.resolve()
+    if resolved == top or top in resolved.parents:
+        raise SystemExit(f"refusing a folder inside the repository: {resolved}")
+    return resolved
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -97,6 +123,10 @@ def main(argv: list[str] | None = None) -> int:
     if not base.strip() or not token.strip():
         print("set VERTEX_HISTORY_URL and VERTEX_DEPLOY_STATUS_TOKEN", file=sys.stderr)
         return 2
+    if urllib.parse.urlsplit(base.strip()).scheme not in ("http", "https"):
+        print("VERTEX_HISTORY_URL must be an http(s) URL", file=sys.stderr)
+        return 2
+    args.out = outside_repository(args.out)
     args.out.mkdir(parents=True, exist_ok=True)
     for symbol in ("ES", "NQ", "ZN"):
         rows: dict[int, dict] = {}
