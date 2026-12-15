@@ -201,3 +201,4 @@ tests/test_gann_bar_extremes.py
 ../execution/tests/test_forward_paper_runner.py
 tests/test_forward_paper_runner_nautilus.py
 tests/test_chex_0dte_backtest.py
+tests/test_residual_reversion.py
