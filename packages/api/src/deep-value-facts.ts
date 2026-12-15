@@ -35,7 +35,7 @@ export type XbrlRow = z.infer<typeof XbrlRowSchema>;
 export type CompanyFacts = z.infer<typeof CompanyFactsSchema>;
 type FactGroups = CompanyFacts["facts"];
 
-const REVENUE = [
+export const REVENUE = [
   "Revenues",
   "RevenueFromContractWithCustomerExcludingAssessedTax",
   "SalesRevenueNet",
@@ -46,11 +46,11 @@ const CASH = [
   "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents",
   "Cash",
 ];
-const EQUITY = [
+export const EQUITY = [
   "StockholdersEquity",
   "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest",
 ];
-const DEBT_PARTS = [
+export const DEBT_PARTS = [
   ["LongTermDebtAndCapitalLeaseObligationsIncludingCurrentMaturities"],
   [
     "LongTermDebtAndCapitalLeaseObligations",
@@ -317,6 +317,11 @@ export const factsFromBars = (
     low52: Math.min(...year),
     price: last.close,
     priceAdjusted: closes.at(-1) as number,
+    // A recent listing (under about one trading year of bars) has no 1-year return.
+    return1y:
+      year.length < 240
+        ? null
+        : (closes.at(-1) as number) / (year[0] as number) - 1,
     sma50:
       last50.length === 50
         ? last50.reduce((sum, value) => sum + value, 0) / 50

@@ -9,6 +9,7 @@ import {
   SectorRotationMapOutputSchema,
   SmartMoneyRankingOutputSchema,
   SmartMoneyUnusualActivityOutputSchema,
+  ValuationScreenRowSchema,
 } from "@darkfactory/api";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -16,6 +17,7 @@ import {
   LAB_MARKET_CONTEXT,
   LAB_MARKET_VOLATILITY,
   labQuadrant,
+  labValuationScreenGateway,
 } from "../fixtures/lenses.ts";
 import { mountLab, unmountLab } from "../test-support.tsx";
 import {
@@ -42,6 +44,7 @@ const EXPECTED: Readonly<Record<string, readonly [string, string]>> = {
   "rotation-matrix": ["Rotation matrix", "Demo Semiconductors"],
   "sector-rotation": ["Sector rotation", "Technology"],
   "smart-money": ["Smart money", "Demo large options trades (fake data)"],
+  "valuation-screen": ["Valuation screen", "MNST Demo Co (fake)"],
 };
 
 describe("lenses lab entries", () => {
@@ -65,6 +68,14 @@ describe("lenses lab entries", () => {
     expect(score.symbol).toBe("NVDA");
     MarketVolatilityOutputSchema.parse(LAB_MARKET_VOLATILITY);
     MarketContextOutputSchema.parse(LAB_MARKET_CONTEXT);
+    for (const symbol of ["MNST", "VSXY", "CAKE", "KO", "PEP", "DECK"])
+      ValuationScreenRowSchema.parse(
+        await labValuationScreenGateway.screen(symbol)
+      );
+    expect(await labValuationScreenGateway.favorites()).toBeNull();
+    await expect(
+      labValuationScreenGateway.saveFavorites(["MNST"], "2026-10-30")
+    ).resolves.toBeUndefined();
   });
 
   it("maps stored sectors and custom lists daily or weekly", async () => {

@@ -65,6 +65,7 @@ const PORTAL_PATH_ROOTS = [
   "/rotation-matrix",
   "/sector-rotation",
   "/deep-value",
+  "/valuation-screen",
   "/congress-trades",
   "/smart-money",
   "/insider-clusters",

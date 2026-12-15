@@ -38,6 +38,7 @@ import {
   ResearchLensError,
   type ResearchLensOptions,
   scoreDeepValueSymbol,
+  screenValuationSymbol,
   setResearchLensOptionsForTesting,
 } from "./server/research-lenses.ts";
 
@@ -650,6 +651,95 @@ describe("on-demand TRUE SLAP score", () => {
   });
 });
 
+describe("valuation screen", () => {
+  it("screens one ticker from the same price and SEC fetch", async () => {
+    const { fetch } = router(marketRoutes());
+    const row = await screenValuationSymbol("AAA", options(fetch));
+    expect(row).toMatchObject({
+      balanceDate: "2025-12-31",
+      equity: 100e6,
+      errors: [],
+      // No net income in the fixture: net margin unknown, so the list is unknown.
+      list: "unknown",
+      longTermDebt: 10e6,
+      longTermDebtReported: true,
+      marketCap: 80e6,
+      name: "Alpha Industries",
+      netIncomeTtm: null,
+      nonUsdFiler: false,
+      price: 8,
+      priceAsOf: "2025-12-07",
+      revenueTtm: 200e6,
+      symbol: "AAA",
+      ttmThrough: "2025-12-31",
+      underFiveBillion: true,
+    });
+    return expect(row.rules.map((rule) => rule.status)).toEqual([
+      "pass",
+      "pass",
+      "unknown",
+      "pass",
+    ]);
+  });
+
+  it("drops the fundamentals of a filer that reports in another currency", async () => {
+    const { fetch } = router({
+      ...marketRoutes(),
+      "https://data.sec.gov/api/xbrl/companyfacts/": () =>
+        jsonResponse({
+          facts: {
+            "us-gaap": {
+              Revenues: {
+                units: { EUR: [fy("2025-12-31", 1), fy("2024-12-31", 1)] },
+              },
+              StockholdersEquity: {
+                units: { USD: [{ end: "2025-12-31", val: 100e6 }] },
+              },
+            },
+          },
+        }),
+    });
+    const row = await screenValuationSymbol("AAA", options(fetch));
+    expect(row).toMatchObject({
+      equity: null,
+      list: "unknown",
+      nonUsdFiler: true,
+      revenueTtm: null,
+    });
+    return expect(row.rules.every((rule) => rule.status === "unknown")).toBe(
+      true
+    );
+  });
+
+  it("returns an all-unknown row when prices fail and SEC does not list the ticker", async () => {
+    const { fetch } = router({
+      "https://www.sec.gov/files/company_tickers.json": () =>
+        jsonResponse({ "0": { cik_str: 1, ticker: "OTHER", title: "Other" } }),
+    });
+    const row = await screenValuationSymbol("ZZZ", options(fetch));
+    expect(row.errors).toHaveLength(1);
+    return expect(row).toMatchObject({
+      list: "unknown",
+      marketCap: null,
+      name: null,
+      price: null,
+      priceAsOf: null,
+      return1y: null,
+    });
+  });
+
+  return it("fails with NOT_FOUND when neither source answers", async () => {
+    const fetch = vi.fn(async () => new Response("", { status: 404 }));
+    const failure = await screenValuationSymbol("ZZZZ", options(fetch)).catch(
+      (error: unknown) => error
+    );
+    return expect(failure).toMatchObject({
+      code: "NOT_FOUND",
+      message: expect.stringContaining("No price or SEC data for ZZZZ"),
+    });
+  });
+});
+
 const session = (userId: string): SafeAuthSession => ({
   principal: { role: "member", status: "active", userId },
   session: {
@@ -756,6 +846,13 @@ describe("researchLenses procedures", () => {
       "FORBIDDEN",
       403
     );
+    await expectCode(
+      clientFor(session("outsider"), config).researchLenses.valuationScreen({
+        symbol: "AAA",
+      }),
+      "FORBIDDEN",
+      403
+    );
     return expect(doFetch).not.toHaveBeenCalled();
   });
 
@@ -770,7 +867,11 @@ describe("researchLenses procedures", () => {
     const score = await client.researchLenses.deepValueScore({
       symbol: " aaa ",
     });
-    return expect(score.symbol).toBe("AAA");
+    expect(score.symbol).toBe("AAA");
+    const valuation = await client.researchLenses.valuationScreen({
+      symbol: "aaa",
+    });
+    return expect(valuation).toMatchObject({ list: "unknown", symbol: "AAA" });
   });
 
   it("map typed and unexpected failures", async () => {
@@ -798,6 +899,11 @@ describe("researchLenses procedures", () => {
       client.researchLenses.deepValueScore({ symbol: "not a ticker" }),
       "BAD_REQUEST",
       400
+    );
+    await expectCode(
+      client.researchLenses.valuationScreen({ symbol: "ZZZZ" }),
+      "NOT_FOUND",
+      404
     );
     setResearchLensOptionsForTesting({
       fetch: async () => new Response("", { status: 404 }),

@@ -1,21 +1,26 @@
-# Research lenses: rotation matrix and deep value screen
+# Research lenses: rotation matrix, deep value screen and valuation screen
 
-Updated: 2026-11-16. Research use only. Nothing in this feature creates, routes or simulates broker orders.
+Updated: 2026-12-15. Research use only. Nothing in this feature creates, routes or simulates broker orders.
 
 ## Purpose
 
-Two read-only portal pages, ported from the vertex-research workspace views `?view=rotation` and `?view=deep-value`:
+Three read-only portal pages. The first two are ported from the vertex-research workspace views `?view=rotation` and `?view=deep-value`:
 
 - `/rotation-matrix`: sector → industry → cap bucket median returns for 1D, 1M, 3M and 6M, leading and lagging industries, standouts (more than 2σ from their industry) and our names (wish list, re-entry, held) tagged as leading, middle or lagging. Click a cell to list its symbols.
 - `/deep-value`: the TRUE SLAP scorecard from IG reel Dew5OAejyOH (@willbchou). TRUE (Time horizon, Risk, Upside, Entry) and SLAP (Substance, Longevity, Alignment, Price) each score 0–2 with written evidence. The page shows the stored ranking (our names plus an optional low-price universe), filters for role, minimum score and penny/illiquid/dilution flags, and scores any ticker on demand.
 
 The reel gives no numbers. Every proxy and cutoff is ours, not the reel's, and the page says so. The creator's claims are unverified.
 
+- `/valuation-screen`: the four Finviz "Valuation" filters from IG reel DeuEgdKxJMe (Steven Jacobson): P/S < 2, long-term debt/equity < 0.5, net margin > 0, P/B < 5, with a "market cap under $5B" tag. Each ticker lands in one list: full screen (all four pass), wide net (P/S passes, another rule fails), outside (P/S fails) or unknown. The page screens the owner's favorites (the pick list `owner`/`consumer-favorites`; MNST, VSXY and CAKE until it is saved) and 38 consumer peers, at most 2 requests at a time. Design and metric definitions: [designs/valuation-screen/design.md](designs/valuation-screen/design.md).
+
 ## Parts
 
 | Part | File |
 | --- | --- |
-| oRPC contract `researchLenses.rotationMatrix`, `researchLenses.deepValue`, `researchLenses.deepValueScore` | `packages/api/src/contracts/research-lenses.ts` |
+| oRPC contract `researchLenses.rotationMatrix`, `researchLenses.deepValue`, `researchLenses.deepValueScore`, `researchLenses.valuationScreen` | `packages/api/src/contracts/research-lenses.ts` |
+| Valuation screen row schema, rules, favorites and peer constants | `packages/api/src/contracts/valuation-screen.ts` |
+| Valuation screen TTM, debt and list logic (pure) | `packages/api/src/valuation-screen.ts` |
+| Valuation screen page, gateway, data hook | `apps/web/src/app/(portal)/valuation-screen/`, `apps/web/src/components/portal/{valuation-screen-workspace.tsx,valuation-screen-client.ts,valuation-screen-model.ts,use-valuation-screen.ts}` |
 | TRUE SLAP scoring (pure) | `packages/api/src/deep-value-score.ts` |
 | SEC companyfacts and Yahoo chart parsing (pure) | `packages/api/src/deep-value-facts.ts` |
 | Procedures, operator gate, bounded fetch, 60 s cache | `packages/api/src/server/research-lenses.ts` |
@@ -26,7 +31,7 @@ The reel gives no numbers. Every proxy and cutoff is ours, not the reel's, and t
 | Tailnet Caddy route | `infra/quant-vps/status/Caddyfile.tailnet` (`@lens_caller`) |
 | Browser test | `tests/e2e/research-lenses.spec.ts` |
 
-All three procedures are operator-only (`requireOperator`). Agent API keys and MCP tools cannot reach them.
+All four procedures are operator-only (`requireOperator`). Agent API keys and MCP tools cannot reach them. `researchLenses.valuationScreen` computes each row on demand from the same SEC companyfacts and price fetch as `deepValueScore`; it reads no stored document.
 
 ## Data path
 

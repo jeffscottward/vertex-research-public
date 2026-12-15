@@ -215,6 +215,7 @@ const OPERATOR_ONLY_SIDEBAR_HREFS = [
   "/rotation-matrix",
   "/sector-rotation",
   "/deep-value",
+  "/valuation-screen",
   "/congress-trades",
   "/smart-money",
   "/risk-allocator",
