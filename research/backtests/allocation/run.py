@@ -78,8 +78,9 @@ def nautilus_run(trades, capital: float, dates):
     return ledger, gap, other.engine
 
 
-def run_stats(result, priced, capital: float, n_trials: int, trial_variance: float | None) -> dict:
-    stats = summarize(result, n_trials=n_trials, sharpe_variance=trial_variance)
+def run_stats(result, priced, capital: float, n_trials: int, trial_variance: float | None, *,
+              effective_trials: float | None = None) -> dict:
+    stats = summarize(result, n_trials=n_trials, sharpe_variance=trial_variance, effective_trials=effective_trials)
     returns = al.daily_returns(result.equity)
     split_day, oos = al.out_of_sample_sharpe(result)
     carlo = al.monte_carlo([t["pnl"] for t in result.trades], capital)
@@ -88,8 +89,9 @@ def run_stats(result, priced, capital: float, n_trials: int, trial_variance: flo
     for trade in result.trades:
         reasons[trade["exitReason"]] = reasons.get(trade["exitReason"], 0) + 1
     return {
-        **{key: stats[key] for key in ("start", "end", "days", "cagr", "sharpe", "deflatedSharpe", "nTrials",
-                                       "maxDrawdown", "worstMonth", "worstMonthReturn", "trades", "winRate", "totalReturn")},
+        **{key: stats[key] for key in ("start", "end", "days", "cagr", "sharpe", "deflatedSharpe", "expectedMaxSharpe",
+                                       "nTrials", "effectiveTrials", "maxDrawdown", "worstMonth", "worstMonthReturn",
+                                       "trades", "winRate", "totalReturn")},
         "volatility": (stdev(returns) * math.sqrt(al.TRADING_DAYS)) if len(returns) > 1 else 0.0,
         "oosStart": split_day, "oosSharpe": oos, "monteCarlo": carlo,
         "timeInCash": 1 - exposure_days / len(result.open_positions),

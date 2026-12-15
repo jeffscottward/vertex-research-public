@@ -1925,4 +1925,77 @@ describe("autopilot gate engine comparison", () => {
     expect(result).toEqual({ dropped: 0, queued: 0 });
     expect(createMany).not.toHaveBeenCalled();
   });
+
+  it("calibrates DSR effectiveTrials from sampled peer definitions, skips incompatible peers, and rescales after refine", async () => {
+    clearInstantBacktestCacheForTesting();
+    const memory = memoryAutopilot();
+    const client = clientFor({
+      autopilot: {
+        ...memory.repository,
+        ledgerDefinitions: async ({ series, excludeId, limit }) => {
+          const valid = memory.candidates
+            .filter(
+              (row) =>
+                row.series === series &&
+                row.id !== excludeId &&
+                row.returnsStd > 0
+            )
+            .slice(0, limit)
+            .map((row) => ({ definition: row.definition, id: row.id }));
+          // Include one malformed/incompatible cross-campaign peer that must be skipped cleanly.
+          return [{ definition: { invalid: true }, id: "bad-peer" }, ...valid];
+        },
+      },
+    });
+    await client.autopilot.campaigns.create({
+      budget: { ...budget, gatePerGeneration: 1, populationSize: 6 },
+      name: "Calibrated N_eff",
+      seed: 11,
+      symbol: "TEST",
+      timeframe: "1d",
+    });
+    // Force pass so refine() runs and rescales cached effectiveTrials for the larger post-refine total.
+    control.forcePass = true;
+    try {
+      const [result] = (await client.autopilot.campaigns.tick({})).results;
+      expect(result?.gated).toBeGreaterThan(0);
+    } finally {
+      control.forcePass = false;
+    }
+    const gated = memory.candidates.find((row) => row.gate !== null);
+    const dsr = (
+      gated?.gate as {
+        deflatedSharpe?: { trials: number; effectiveTrials?: number } | null;
+      } | null
+    )?.deflatedSharpe;
+    expect(dsr?.effectiveTrials).toBeGreaterThanOrEqual(1);
+    expect(dsr?.effectiveTrials).toBeLessThanOrEqual(dsr?.trials ?? 0);
+    // When fewer than 2 peers evaluate cleanly, effectiveTrials falls back to undefined (raw total).
+    const fallbackMemory = memoryAutopilot();
+    const fallbackClient = clientFor({
+      autopilot: {
+        ...fallbackMemory.repository,
+        ledgerDefinitions: async () => [
+          { definition: { invalid: true }, id: "only-bad" },
+        ],
+      },
+    });
+    await fallbackClient.autopilot.campaigns.create({
+      budget: { ...budget, gatePerGeneration: 1, populationSize: 4 },
+      name: "Fallback raw N",
+      seed: 12,
+      symbol: "TEST",
+      timeframe: "1d",
+    });
+    await fallbackClient.autopilot.campaigns.tick({});
+    const fallbackGated = fallbackMemory.candidates.find(
+      (row) => row.gate !== null
+    );
+    const fallbackDsr = (
+      fallbackGated?.gate as {
+        deflatedSharpe?: { trials: number; effectiveTrials?: number } | null;
+      } | null
+    )?.deflatedSharpe;
+    expect(fallbackDsr?.effectiveTrials).toBeUndefined();
+  });
 });

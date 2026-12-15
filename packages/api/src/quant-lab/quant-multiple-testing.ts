@@ -11,14 +11,227 @@ import {
 const EULER_GAMMA = 0.577_215_664_901_532_9;
 const YEAR_MS = 365.25 * 24 * 60 * 60 * 1000;
 const FDR_ALPHA = 0.05;
+export const MAX_EFFECTIVE_TRIALS_MATRIX = 500;
+const DEFAULT_EFFECTIVE_TRIALS_MIN_OVERLAP = 20;
+const MIN_OVERLAP_FLOOR = 3;
+const JACOBI_TOLERANCE = 1e-10;
+const JACOBI_MAX_SWEEPS = 100;
+
+// Pearson correlation over overlapping finite index positions; null when fewer than minOverlap
+// finite observations overlap or either overlapping slice has zero variance.
+export const pairwiseCorrelation = (
+  left: readonly number[],
+  right: readonly number[],
+  minOverlap = DEFAULT_EFFECTIVE_TRIALS_MIN_OVERLAP
+): number | null => {
+  const limit = Math.min(left.length, right.length);
+  let count = 0;
+  let sumX = 0;
+  let sumY = 0;
+  for (let index = 0; index < limit; index += 1) {
+    const x = at(left, index);
+    const y = at(right, index);
+    if (Number.isFinite(x) && Number.isFinite(y)) {
+      count += 1;
+      sumX += x;
+      sumY += y;
+    }
+  }
+  if (count < minOverlap) return null;
+  const meanX = sumX / count;
+  const meanY = sumY / count;
+  let sxx = 0;
+  let syy = 0;
+  let sxy = 0;
+  for (let index = 0; index < limit; index += 1) {
+    const x = at(left, index);
+    const y = at(right, index);
+    if (Number.isFinite(x) && Number.isFinite(y)) {
+      const dx = x - meanX;
+      const dy = y - meanY;
+      sxx += dx * dx;
+      syy += dy * dy;
+      sxy += dx * dy;
+    }
+  }
+  if (
+    !(
+      hasSpread(meanX, Math.sqrt(sxx / count)) &&
+      hasSpread(meanY, Math.sqrt(syy / count))
+    )
+  )
+    return null;
+  return Math.max(-1, Math.min(1, sxy / Math.sqrt(sxx * syy)));
+};
+
+const jacobiRotate = (work: number[][], p: number, q: number): void => {
+  const rowP = at(work, p);
+  const rowQ = at(work, q);
+  const app = at(rowP, p);
+  const aqq = at(rowQ, q);
+  const apq = at(rowP, q);
+  const tau = (aqq - app) / (2 * apq);
+  const t =
+    tau >= 0
+      ? 1 / (tau + Math.sqrt(1 + tau * tau))
+      : -1 / (-tau + Math.sqrt(1 + tau * tau));
+  const c = 1 / Math.sqrt(1 + t * t);
+  const s = t * c;
+  rowP[p] = app - t * apq;
+  rowQ[q] = aqq + t * apq;
+  rowP[q] = 0;
+  rowQ[p] = 0;
+  for (let k = 0; k < work.length; k += 1) {
+    if (k === p || k === q) continue;
+    const rowK = at(work, k);
+    const akp = at(rowK, p);
+    const akq = at(rowK, q);
+    const nextP = c * akp - s * akq;
+    const nextQ = s * akp + c * akq;
+    rowK[p] = nextP;
+    rowP[k] = nextP;
+    rowK[q] = nextQ;
+    rowQ[k] = nextQ;
+  }
+};
+
+const jacobiSweep = (work: number[][]): number => {
+  const n = work.length;
+  let maxOff = 0;
+  for (let p = 0; p < n - 1; p += 1) {
+    const rowP = at(work, p);
+    for (let q = p + 1; q < n; q += 1) {
+      const absApq = Math.abs(at(rowP, q));
+      if (absApq > maxOff) maxOff = absApq;
+      if (absApq > JACOBI_TOLERANCE) jacobiRotate(work, p, q);
+    }
+  }
+  return maxOff;
+};
+
+// Deterministic upper-triangular cyclic Jacobi eigenvalues of a symmetric matrix, sorted descending.
+export const symmetricEigenvalues = (
+  matrix: readonly (readonly number[])[]
+): number[] => {
+  const n = matrix.length;
+  if (n === 0) return [];
+  if (n === 1) return [at(at(matrix, 0), 0)];
+  const work = matrix.map((row) => [...row]);
+  for (let sweep = 0; sweep < JACOBI_MAX_SWEEPS; sweep += 1) {
+    if (jacobiSweep(work) <= JACOBI_TOLERANCE) break;
+  }
+  return work
+    .map((row, index) => at(row, index))
+    .sort((left, right) => right - left);
+};
+
+export type EffectiveTrialsResult = Readonly<{
+  effectiveTrials: number;
+  rawTrials: number;
+  sampled: number;
+  averageCorrelation: number;
+  averagePositiveCorrelation: number;
+}>;
+
+// Linear clipped-trace scaling from a correlation sample of size `sampleSize` to `totalTrials`.
+export const scaleEffectiveTrials = (
+  sampleEffective: number,
+  sampleSize: number,
+  totalTrials: number
+): number => {
+  if (!(Number.isFinite(totalTrials) && totalTrials >= 1)) return 0;
+  if (sampleSize < 2 || !Number.isFinite(sampleEffective)) return totalTrials;
+  const clampedSample = Math.max(1, Math.min(sampleSize, sampleEffective));
+  if (totalTrials <= sampleSize) return Math.min(clampedSample, totalTrials);
+  const noveltyRatio = (clampedSample - 1) / (sampleSize - 1);
+  const scaled = 1 + noveltyRatio * (totalTrials - 1);
+  return Math.max(clampedSample, Math.min(totalTrials, scaled));
+};
+
+// Monotone clipped-trace PSD spectral effective trials: sum_k min(1, max(0, lambda_k)) of R+,
+// where R+[i][j] = max(0, corr(r_i, r_j)). Negative correlations clip to 0 so opposite-sign
+// pairs never collapse below 2 independent trials.
+export const effectiveTrialsFromSeries = (
+  series: readonly (readonly number[])[],
+  options?: Readonly<{ totalTrials?: number; minOverlap?: number }>
+): EffectiveTrialsResult => {
+  const m = series.length;
+  if (m > MAX_EFFECTIVE_TRIALS_MATRIX) {
+    throw new RangeError(
+      `At most ${MAX_EFFECTIVE_TRIALS_MATRIX} return series are supported; got ${m}`
+    );
+  }
+  const minOverlap = Math.max(
+    MIN_OVERLAP_FLOOR,
+    Math.floor(options?.minOverlap ?? DEFAULT_EFFECTIVE_TRIALS_MIN_OVERLAP)
+  );
+  const rawTrials = options?.totalTrials ?? m;
+  if (m === 0) {
+    return {
+      averageCorrelation: 0,
+      averagePositiveCorrelation: 0,
+      effectiveTrials:
+        Number.isFinite(rawTrials) && rawTrials >= 1 ? rawTrials : 0,
+      rawTrials,
+      sampled: 0,
+    };
+  }
+  if (m === 1) {
+    return {
+      averageCorrelation: 0,
+      averagePositiveCorrelation: 0,
+      effectiveTrials:
+        Number.isFinite(rawTrials) && rawTrials > 1 ? rawTrials : 1,
+      rawTrials,
+      sampled: 1,
+    };
+  }
+  const rPos: number[][] = Array.from({ length: m }, (_row, rowIdx) =>
+    Array.from({ length: m }, (_col, colIdx) => (rowIdx === colIdx ? 1 : 0))
+  );
+  let sumRho = 0;
+  let sumPosRho = 0;
+  const pairs = (m * (m - 1)) / 2;
+  for (let i = 0; i < m - 1; i += 1) {
+    const left = at(series, i);
+    const rowI = at(rPos, i);
+    for (let j = i + 1; j < m; j += 1) {
+      const rho = pairwiseCorrelation(left, at(series, j), minOverlap) ?? 0;
+      const pos = Math.max(0, rho);
+      sumRho += rho;
+      sumPosRho += pos;
+      rowI[j] = pos;
+      at(rPos, j)[i] = pos;
+    }
+  }
+  const eigenvalues = symmetricEigenvalues(rPos);
+  const clipped = eigenvalues.reduce(
+    (total, value) => total + Math.min(1, Math.max(0, value)),
+    0
+  );
+  const sampleEffective = Math.max(1, Math.min(m, clipped));
+  const effectiveTrials =
+    options?.totalTrials === undefined
+      ? sampleEffective
+      : scaleEffectiveTrials(sampleEffective, m, options.totalTrials);
+  return {
+    averageCorrelation: sumRho / pairs,
+    averagePositiveCorrelation: sumPosRho / pairs,
+    effectiveTrials,
+    rawTrials,
+    sampled: m,
+  };
+};
 
 // Expected maximum Sharpe ratio of nTrials unskilled trials whose Sharpe ratios have the given
-// variance (same units as the variance). One trial gives 0: nothing was selected.
+// variance (same units as the variance). One trial gives 0: nothing was selected. Fractional
+// effective trial counts in (1, 2) interpolate linearly from 0 to expectedMaxSharpe(2, V).
 export const expectedMaxSharpe = (
   nTrials: number,
   sharpeVariance: number
 ): number => {
-  if (nTrials < 2) return 0;
+  if (nTrials <= 1) return 0;
+  if (nTrials < 2) return (nTrials - 1) * expectedMaxSharpe(2, sharpeVariance);
   return (
     Math.sqrt(sharpeVariance) *
     ((1 - EULER_GAMMA) * normalQuantile(1 - 1 / nTrials) +
@@ -29,6 +242,7 @@ export const expectedMaxSharpe = (
 export type DeflatedSharpe = Readonly<{
   sharpe: number;
   trials: number;
+  effectiveTrials?: number;
   sharpeVariance: number;
   observations: number;
   expectedMaxSharpe: number;
@@ -41,13 +255,15 @@ export const deflatedSharpe = (
   input: Readonly<{
     sharpe: number;
     trials: number;
+    effectiveTrials?: number;
     sharpeVariance: number;
     observations: number;
     skew: number;
     kurtosis: number;
   }>
 ): DeflatedSharpe | null => {
-  const benchmark = expectedMaxSharpe(input.trials, input.sharpeVariance);
+  const activeTrials = input.effectiveTrials ?? input.trials;
+  const benchmark = expectedMaxSharpe(activeTrials, input.sharpeVariance);
   const radicand =
     1 -
     input.skew * input.sharpe +
@@ -57,6 +273,9 @@ export const deflatedSharpe = (
     ((input.sharpe - benchmark) * Math.sqrt(input.observations - 1)) /
     Math.sqrt(radicand);
   return {
+    ...(input.effectiveTrials === undefined
+      ? {}
+      : { effectiveTrials: input.effectiveTrials }),
     expectedMaxSharpe: benchmark,
     observations: input.observations,
     probability: normalCdfPrecise(z),
@@ -102,6 +321,8 @@ export type TrialLedger<Scope extends LedgerScope = "strategy" | "task"> =
     scope: Scope;
     key: string;
     total: number;
+    // Correlation-calibrated effective independent trials in [1, total]; omitted uses raw total.
+    effectiveTrials?: number | null;
     // Other trials in the scope, newest first; at most a bounded number.
     others: readonly TrialReturns[];
   }>;
@@ -199,8 +420,19 @@ export const multipleTesting = <Scope extends LedgerScope>(
       : annual.reduce((total, value) => total + (value - average) ** 2, 0) /
         (annual.length - 1);
   const varianceKnown = ledger.total === 1 || annual.length >= 2;
+  const calibratedTrials =
+    ledger.effectiveTrials !== undefined &&
+    ledger.effectiveTrials !== null &&
+    Number.isFinite(ledger.effectiveTrials) &&
+    ledger.effectiveTrials >= 1 &&
+    ledger.effectiveTrials <= ledger.total
+      ? ledger.effectiveTrials
+      : undefined;
   const dsr = varianceKnown
     ? deflatedSharpe({
+        ...(calibratedTrials === undefined
+          ? {}
+          : { effectiveTrials: calibratedTrials }),
         kurtosis: current.excessKurtosis + 3,
         observations: current.returns.returns,
         sharpe: self.annualSharpe / Math.sqrt(current.periodsPerYear),

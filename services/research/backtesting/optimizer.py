@@ -574,6 +574,15 @@ class OutOfSampleReport:
 
 
 @dataclass(frozen=True)
+class EffectiveTrials:
+    effective_trials: float
+    raw_trials: int
+    sampled: int
+    average_correlation: float
+    average_positive_correlation: float
+
+
+@dataclass(frozen=True)
 class DeflatedSharpe:
     sharpe: float
     n_trials: int
@@ -584,6 +593,7 @@ class DeflatedSharpe:
     expected_max_sharpe: float
     z: float
     probability: float
+    effective_trials: float | None = None
 
 
 @dataclass(frozen=True)
@@ -831,29 +841,195 @@ def pareto_front(points: Sequence[Sequence[float]], directions: Sequence[str]) -
 # --------------------------------------------------------------------------- overfitting diagnostics
 
 
+MAX_EFFECTIVE_TRIALS_MATRIX = 500
+DEFAULT_EFFECTIVE_TRIALS_MIN_OVERLAP = 20
+_MIN_OVERLAP_FLOOR = 3
+_JACOBI_TOLERANCE = 1e-10
+_JACOBI_MAX_SWEEPS = 100
+
+
+def _has_spread(average: float, deviation: float) -> bool:
+    return deviation > 1e-12 * abs(average)
+
+
+def _pairwise_correlation(left: Sequence[float] | Mapping[str, float],
+                          right: Sequence[float] | Mapping[str, float],
+                          min_overlap: int) -> float | None:
+    if isinstance(left, Mapping) and isinstance(right, Mapping):
+        xs: list[float] = []
+        ys: list[float] = []
+        for key in sorted(left.keys() & right.keys()):
+            x = left[key]
+            y = right[key]
+            if _is_number(x) and _is_number(y) and math.isfinite(x) and math.isfinite(y):
+                xs.append(float(x))
+                ys.append(float(y))
+    elif not isinstance(left, Mapping) and not isinstance(right, Mapping):
+        xs = []
+        ys = []
+        for x, y in zip(left, right):
+            if _is_number(x) and _is_number(y) and math.isfinite(x) and math.isfinite(y):
+                xs.append(float(x))
+                ys.append(float(y))
+    else:
+        raise ValueError("All return streams must be uniformly sequences or uniformly mappings")
+    count = len(xs)
+    if count < min_overlap:
+        return None
+    mean_x = math.fsum(xs) / count
+    mean_y = math.fsum(ys) / count
+    sxx = math.fsum((x - mean_x) ** 2 for x in xs)
+    syy = math.fsum((y - mean_y) ** 2 for y in ys)
+    if not (_has_spread(mean_x, math.sqrt(sxx / count)) and _has_spread(mean_y, math.sqrt(syy / count))):
+        return None
+    sxy = math.fsum((x - mean_x) * (y - mean_y) for x, y in zip(xs, ys))
+    return max(-1.0, min(1.0, sxy / math.sqrt(sxx * syy)))
+
+
+def symmetric_eigenvalues(matrix: Sequence[Sequence[float]]) -> list[float]:
+    """Deterministic upper-triangular cyclic Jacobi eigenvalues of a symmetric matrix, sorted descending."""
+    n = len(matrix)
+    if n == 0:
+        return []
+    if n == 1:
+        return [float(matrix[0][0])]
+    work = [[float(value) for value in row] for row in matrix]
+    for _ in range(_JACOBI_MAX_SWEEPS):
+        max_off = 0.0
+        for p in range(n - 1):
+            row_p = work[p]
+            for q in range(p + 1, n):
+                apq = row_p[q]
+                abs_apq = abs(apq)
+                if abs_apq > max_off:
+                    max_off = abs_apq
+                if abs_apq <= _JACOBI_TOLERANCE:
+                    continue
+                row_q = work[q]
+                app = row_p[p]
+                aqq = row_q[q]
+                tau = (aqq - app) / (2.0 * apq)
+                if tau >= 0.0:
+                    t = 1.0 / (tau + math.sqrt(1.0 + tau * tau))
+                else:
+                    t = -1.0 / (-tau + math.sqrt(1.0 + tau * tau))
+                c = 1.0 / math.sqrt(1.0 + t * t)
+                s = t * c
+                row_p[p] = app - t * apq
+                row_q[q] = aqq + t * apq
+                row_p[q] = 0.0
+                row_q[p] = 0.0
+                for k in range(n):
+                    if k == p or k == q:
+                        continue
+                    row_k = work[k]
+                    akp = row_k[p]
+                    akq = row_k[q]
+                    next_p = c * akp - s * akq
+                    next_q = s * akp + c * akq
+                    row_k[p] = row_p[k] = next_p
+                    row_k[q] = row_q[k] = next_q
+        if max_off <= _JACOBI_TOLERANCE:
+            break
+    return sorted((work[i][i] for i in range(n)), reverse=True)
+
+
+def scale_effective_trials(sample_effective: float, sample_size: int, total_trials: int) -> float:
+    """Linear clipped-trace scaling from a correlation sample of size ``sample_size`` to ``total_trials``."""
+    if not (_is_number(total_trials) and math.isfinite(total_trials) and total_trials >= 1):
+        return 0.0
+    if sample_size < 2 or not (_is_number(sample_effective) and math.isfinite(sample_effective)):
+        return float(total_trials)
+    clamped = max(1.0, min(float(sample_size), float(sample_effective)))
+    if total_trials <= sample_size:
+        return min(clamped, float(total_trials))
+    novelty_ratio = (clamped - 1.0) / (sample_size - 1.0)
+    scaled = 1.0 + novelty_ratio * (total_trials - 1.0)
+    return max(clamped, min(float(total_trials), scaled))
+
+
+def effective_trials(
+    return_streams: Sequence[Sequence[float] | Mapping[str, float]],
+    *,
+    total_trials: int | None = None,
+    min_overlap: int = DEFAULT_EFFECTIVE_TRIALS_MIN_OVERLAP,
+) -> EffectiveTrials:
+    """Monotone clipped-trace PSD spectral effective trials: sum_k min(1, max(0, lambda_k)) of R+."""
+    m = len(return_streams)
+    _require(m <= MAX_EFFECTIVE_TRIALS_MATRIX,
+             f"At most {MAX_EFFECTIVE_TRIALS_MATRIX} return streams are supported; got {m}")
+    _require(isinstance(min_overlap, int) and not isinstance(min_overlap, bool) and min_overlap >= _MIN_OVERLAP_FLOOR,
+             f"min_overlap must be an integer >= {_MIN_OVERLAP_FLOOR}")
+    raw_trials = m if total_trials is None else total_trials
+    if m == 0:
+        eff = float(raw_trials) if (_is_number(raw_trials) and math.isfinite(raw_trials) and raw_trials >= 1) else 0.0
+        return EffectiveTrials(eff, int(raw_trials), 0, 0.0, 0.0)
+    if m == 1:
+        eff = float(raw_trials) if (_is_number(raw_trials) and math.isfinite(raw_trials) and raw_trials > 1) else 1.0
+        return EffectiveTrials(eff, int(raw_trials), 1, 0.0, 0.0)
+    r_pos = [[1.0 if i == j else 0.0 for j in range(m)] for i in range(m)]
+    sum_rho = 0.0
+    sum_pos_rho = 0.0
+    pairs = m * (m - 1) // 2
+    for i in range(m - 1):
+        left = return_streams[i]
+        for j in range(i + 1, m):
+            corr = _pairwise_correlation(left, return_streams[j], min_overlap)
+            rho = 0.0 if corr is None else corr
+            pos = max(0.0, rho)
+            sum_rho += rho
+            sum_pos_rho += pos
+            r_pos[i][j] = r_pos[j][i] = pos
+    eigenvalues = symmetric_eigenvalues(r_pos)
+    clipped = math.fsum(min(1.0, max(0.0, value)) for value in eigenvalues)
+    sample_eff = max(1.0, min(float(m), clipped))
+    final_eff = sample_eff if total_trials is None else scale_effective_trials(sample_eff, m, total_trials)
+    return EffectiveTrials(final_eff, int(raw_trials), m, sum_rho / pairs, sum_pos_rho / pairs)
+
+
+def _expected_max_sharpe_continuous(n_eff: float, sharpe_variance: float) -> float:
+    _require(_is_number(n_eff) and math.isfinite(n_eff) and n_eff >= 1.0, "Effective trials must be finite and >= 1")
+    _require(_is_number(sharpe_variance) and math.isfinite(sharpe_variance) and sharpe_variance >= 0.0,
+             "Sharpe variance must be >= 0")
+    if n_eff <= 1.0:
+        return 0.0
+    if n_eff < 2.0:
+        return (n_eff - 1.0) * _expected_max_sharpe_continuous(2.0, sharpe_variance)
+    return math.sqrt(sharpe_variance) * ((1 - EULER_GAMMA) * _NORMAL.inv_cdf(1 - 1 / n_eff)
+                                         + EULER_GAMMA * _NORMAL.inv_cdf(1 - 1 / (n_eff * math.e)))
+
+
 def expected_max_sharpe(n_trials: int, sharpe_variance: float) -> float:
     """Expected maximum Sharpe of ``n_trials`` unskilled trials (False Strategy Theorem)."""
-    _require(isinstance(n_trials, int) and n_trials >= 2, "Need at least two trials")
+    _require(isinstance(n_trials, int) and not isinstance(n_trials, bool) and n_trials >= 2, "Need at least two trials")
     _require(sharpe_variance >= 0, "Sharpe variance must be >= 0")
-    return math.sqrt(sharpe_variance) * ((1 - EULER_GAMMA) * _NORMAL.inv_cdf(1 - 1 / n_trials)
-                                         + EULER_GAMMA * _NORMAL.inv_cdf(1 - 1 / (n_trials * math.e)))
+    return _expected_max_sharpe_continuous(float(n_trials), sharpe_variance)
 
 
 def deflated_sharpe_ratio(sharpe: float, n_trials: int, sharpe_variance: float, n_observations: int,
-                          skew: float = 0.0, kurtosis: float = 3.0) -> DeflatedSharpe:
+                          skew: float = 0.0, kurtosis: float = 3.0, *,
+                          effective_trials: float | None = None) -> DeflatedSharpe:
     """Bailey and Lopez de Prado (2014) deflated Sharpe ratio.
 
     All Sharpe inputs are per observation (not annualized). ``kurtosis`` is
-    the raw (non-excess) kurtosis; 3 means normal returns.
+    the raw (non-excess) kurtosis; 3 means normal returns. When ``effective_trials``
+    is provided (finite float >= 1), it replaces ``n_trials`` in the null expected
+    maximum Sharpe benchmark while preserving integer ``n_trials``.
     """
     _require(isinstance(n_observations, int) and n_observations >= 2, "Need at least two observations")
     for value in (sharpe, sharpe_variance, skew, kurtosis):
         _require(_is_number(value) and math.isfinite(value), "DSR inputs must be finite")
-    benchmark = expected_max_sharpe(n_trials, sharpe_variance)
+    if effective_trials is None:
+        benchmark = expected_max_sharpe(n_trials, sharpe_variance)
+    else:
+        _require(isinstance(n_trials, int) and not isinstance(n_trials, bool) and n_trials >= 1,
+                 "n_trials must be an integer >= 1")
+        benchmark = _expected_max_sharpe_continuous(effective_trials, sharpe_variance)
     radicand = 1 - skew * sharpe + (kurtosis - 1) / 4 * sharpe ** 2
     _require(radicand > 0, "Non-positive Sharpe standard error term")
     z = (sharpe - benchmark) * math.sqrt(n_observations - 1) / math.sqrt(radicand)
-    return DeflatedSharpe(sharpe, n_trials, sharpe_variance, n_observations, skew, kurtosis, benchmark, z, _NORMAL.cdf(z))
+    return DeflatedSharpe(sharpe, n_trials, sharpe_variance, n_observations, skew, kurtosis,
+                          benchmark, z, _NORMAL.cdf(z), effective_trials)
 
 
 def _performance(total: float, square: float, count: int, metric: str) -> float:

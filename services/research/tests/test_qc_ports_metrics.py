@@ -48,3 +48,21 @@ def test_summarize_flat_and_volatile_runs():
     assert spiky["deflatedSharpe"] is None or 0.0 <= spiky["deflatedSharpe"] <= 1.0
     with pytest.raises(ValueError):
         metrics.summarize(_result([100.0] * 5), 0)
+
+
+def test_effective_trials_calibration_and_validation():
+    raw = metrics._deflated(0.05, 111, 0.0005, 1000, 0.0, 3.0)
+    calibrated = metrics._deflated(0.05, 111, 0.0005, 1000, 0.0, 3.0, effective_trials=12.5)
+    assert raw["effectiveTrials"] is None
+    assert calibrated["effectiveTrials"] == 12.5
+    assert calibrated["expectedMaxSharpe"] < raw["expectedMaxSharpe"]
+    assert calibrated["deflatedSharpe"] > raw["deflatedSharpe"]
+    # Fractional effective_trials in (1, 2) works cleanly without falling into integer N=1 branch.
+    between = metrics._deflated(0.05, 111, 0.0005, 1000, 0.0, 3.0, effective_trials=1.5)
+    assert 0.0 < between["expectedMaxSharpe"] < calibrated["expectedMaxSharpe"]
+    summary = metrics.summarize(_result([100.0, 101.0, 102.5, 102.0, 104.0]), 111, 0.0005, effective_trials=5.0)
+    assert summary["nTrials"] == 111
+    assert summary["effectiveTrials"] == 5.0
+    for bad in (0.5, True, math.nan, math.inf):
+        with pytest.raises(ValueError, match="effective_trials"):
+            metrics.summarize(_result([100.0, 101.0, 102.0]), 10, 0.0005, effective_trials=bad)

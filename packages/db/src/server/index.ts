@@ -106,6 +106,7 @@ export type {
   AutopilotCandidateInput,
   AutopilotCandidateRecord,
   AutopilotCandidateSummary,
+  AutopilotLedgerDefinition,
   AutopilotLedgerTrial,
   AutopilotPopulationMember,
   AutopilotProgressInput,
@@ -114,6 +115,7 @@ export type {
 export {
   AUTOPILOT_CAMPAIGN_LIST_MAX,
   AUTOPILOT_CANDIDATE_LIST_MAX,
+  AUTOPILOT_LEDGER_DEFINITIONS_MAX,
   AUTOPILOT_LEDGER_SAMPLE_MAX,
   autopilotTransitionSources,
   createAutopilotRepository,
