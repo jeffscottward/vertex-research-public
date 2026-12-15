@@ -146,6 +146,24 @@ describe("market health 10Y-2Y spread", () => {
     expect(inverted.asOf).toBeNull();
     expect(inverted.status).toBe("yahoo_delayed");
     expect(MarketHealthTickerSchema.parse(inverted).lastPrice).toBe(-50);
+    expect(inverted.note).toBe("Derived: US10Y minus US02Y, basis points");
+
+    const mixedDays = buildMarketHealthSpread(
+      spec,
+      leg("US10Y", { asOf: "2026-12-15T14:41:44.000Z" }),
+      leg("US02Y", { asOf: "2026-12-11T03:32:12.000Z" })
+    );
+    expect(mixedDays.note).toBe(
+      "Legs from different days: US10Y 2026-12-15, US02Y 2026-12-11"
+    );
+    expect(mixedDays.asOf).toBe("2026-12-11T03:32:12.000Z");
+    expect(
+      buildMarketHealthSpread(
+        spec,
+        leg("US10Y", { asOf: null }),
+        leg("US02Y", {})
+      ).asOf
+    ).toBeNull();
   });
 
   it("gives no_quote, never zero, when a leg has no quote", () => {

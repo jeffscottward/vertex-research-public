@@ -132,6 +132,25 @@ const SAMPLE_SNAPSHOT: MarketHealthSnapshotOutput = {
       symbol: "10Y-2Y",
       unit: "spread_bp",
     },
+    {
+      asOf: null,
+      dayChange: null,
+      dayChangePct: null,
+      dayHigh: null,
+      dayLow: null,
+      group: "macro",
+      href: null,
+      lastPrice: 0,
+      name: "Spread without a previous close",
+      note: null,
+      previousClose: null,
+      rangePosition: null,
+      source: "yahoo",
+      sparkline: [],
+      status: "yahoo_delayed",
+      symbol: "SPRD",
+      unit: "spread_bp",
+    },
   ],
 };
 
@@ -178,6 +197,9 @@ describe("MarketHealthBoard", () => {
     expect(text).toContain("10Y-2Y");
     expect(text).toContain("-12.25 bp");
     expect(text).toContain("-3.50 bp");
+    expect(text).toContain("12-03 15:55 UTC");
+    expect(text).toContain("Derived: US10Y minus US02Y, basis points");
+    expect(text).toContain("0.00 bp");
     expect(text).toContain("IBKR Delayed");
     expect(text).toContain("Yahoo Delayed");
     expect(text).toContain("IBKR Live");

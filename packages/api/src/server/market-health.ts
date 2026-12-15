@@ -311,13 +311,19 @@ export const buildMarketHealthSpread = (
   const asOfs = [long.asOf, short.asOf].filter(
     (value): value is string => value !== null
   );
+  const longDay = long.asOf?.slice(0, 10) ?? null;
+  const shortDay = short.asOf?.slice(0, 10) ?? null;
+  const note =
+    longDay !== null && shortDay !== null && longDay !== shortDay
+      ? `Legs from different days: ${spec.long} ${longDay}, ${spec.short} ${shortDay}`
+      : `Derived: ${spec.long} minus ${spec.short}, basis points`;
   return {
     ...base,
     asOf: asOfs.length === 2 ? (asOfs.sort()[0] as string) : null,
     dayChange,
     dayChangePct: null,
     lastPrice,
-    note: `Derived: ${spec.long} minus ${spec.short}, basis points`,
+    note,
     previousClose,
     source: worse.source,
     sparkline,

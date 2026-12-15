@@ -208,13 +208,17 @@ const TickerCardBody = ({
         </div>
       )}
 
+      {ticker.unit === "spread_bp" && ticker.note !== null ? (
+        <p className="text-[11px] text-muted-foreground">{ticker.note}</p>
+      ) : null}
+
       <div className="flex items-center justify-between gap-2 pt-1">
         <StatusBadge data-health-status={ticker.status} status={status.tone}>
           {status.label}
         </StatusBadge>
         {ticker.asOf === null ? null : (
           <span className="truncate text-[11px] text-muted-foreground tabular-nums">
-            {ticker.asOf.slice(11, 16)} UTC
+            {ticker.asOf.slice(5, 10)} {ticker.asOf.slice(11, 16)} UTC
           </span>
         )}
       </div>
