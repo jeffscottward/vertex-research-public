@@ -270,23 +270,38 @@ export function SignalAlertsSection({
     }
   }, []);
 
-  const load = useCallback(async () => {
-    try {
-      const [list, recent] = await Promise.all([
-        gateway.list(),
-        gateway.events(null),
-      ]);
+  const mounted = useRef(false);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      let list: SignalAlertListOutput;
+      let recent: SignalAlertEvent[];
+      try {
+        [list, recent] = await Promise.all([
+          gateway.list(),
+          gateway.events(null),
+        ]);
+      } catch (error) {
+        if (active) setFeedback(describePriceAlertFailure(error));
+        return;
+      }
+      if (!active) return;
       setData(list);
       setEvents(recent);
       remember(recent);
-    } catch (error) {
-      setFeedback(describePriceAlertFailure(error));
-    }
+    })();
+    return () => {
+      active = false;
+    };
   }, [gateway, remember]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
 
   useEffect(() => {
     setPermission(notifier.permission());
@@ -295,6 +310,7 @@ export function SignalAlertsSection({
   // New fires since the last poll become in-app rows and, when allowed, browser/OS notifications.
   useEffect(() => {
     if (pollMs <= 0) return;
+    let active = true;
     const timer = setInterval(() => {
       void (async () => {
         try {
@@ -304,6 +320,7 @@ export function SignalAlertsSection({
               ? null
               : new Date(seenRef.current.getTime() - POLL_OVERLAP_MS);
           const fresh = await gateway.events(since);
+          if (!active) return;
           const unseen = fresh.filter(
             (event) => !knownRef.current.has(event.id)
           );
@@ -321,17 +338,29 @@ export function SignalAlertsSection({
         }
       })();
     }, pollMs);
-    return () => clearInterval(timer);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
   }, [gateway, notifier, pollMs, remember]);
 
-  const run = async (action: () => Promise<string>) => {
+  const run = async <T,>(
+    action: () => Promise<T>,
+    apply: (result: T) => string
+  ) => {
     setBusy(true);
     try {
-      setFeedback(await action());
+      const result = await action();
+      if (!mounted.current) return;
+      setFeedback(apply(result));
     } catch (error) {
-      setFeedback(describePriceAlertFailure(error));
+      if (mounted.current) {
+        setFeedback(describePriceAlertFailure(error));
+      }
     } finally {
-      setBusy(false);
+      if (mounted.current) {
+        setBusy(false);
+      }
     }
   };
 
@@ -348,76 +377,97 @@ export function SignalAlertsSection({
   });
 
   const propose = () =>
-    run(async () => {
-      const result = await gateway.propose(request);
-      if (!result.ok)
-        return `Quant could not turn that into a watch: ${result.reason}`;
-      setProposal(result);
-      withRule(result.rule);
-      return "Quant suggests a watch.";
-    });
+    run(
+      () => gateway.propose(request),
+      (result) => {
+        if (!result.ok)
+          return `Quant could not turn that into a watch: ${result.reason}`;
+        setProposal(result);
+        withRule(result.rule);
+        return "Quant suggests a watch.";
+      }
+    );
 
   const startWatch = (id: string) =>
-    run(async () => {
-      const rule = await gateway.start(id);
-      withRule(rule);
-      setProposal(null);
-      return `Watching ${rule.symbol}.`;
-    });
+    run(
+      () => gateway.start(id),
+      (rule) => {
+        withRule(rule);
+        setProposal(null);
+        return `Watching ${rule.symbol}.`;
+      }
+    );
 
   const dismiss = (id: string) =>
-    run(async () => {
-      const rule = await gateway.dismiss(id);
-      withRule(rule);
-      if (proposal?.rule.id === id) setProposal(null);
-      return `${rule.kind === "watch" ? "Watch" : "Alert"} stopped.`;
-    });
+    run(
+      () => gateway.dismiss(id),
+      (rule) => {
+        withRule(rule);
+        if (proposal?.rule.id === id) setProposal(null);
+        return `${rule.kind === "watch" ? "Watch" : "Alert"} stopped.`;
+      }
+    );
 
   const remove = (rule: SignalAlertRule) =>
-    run(async () => {
-      await gateway.remove(rule.id);
-      setData((current) => ({
-        ...current,
-        rules: current.rules.filter((entry) => entry.id !== rule.id),
-      }));
-      return "Removed.";
-    });
+    run(
+      () => gateway.remove(rule.id),
+      () => {
+        setData((current) => ({
+          ...current,
+          rules: current.rules.filter((entry) => entry.id !== rule.id),
+        }));
+        return "Removed.";
+      }
+    );
 
   const previewBackfill = () =>
-    run(async () => {
-      const result = await gateway.backfill(draft());
-      setBackfill(result);
-      return describeBackfill(result.backfill);
-    });
+    run(
+      () => gateway.backfill(draft()),
+      (result) => {
+        setBackfill(result);
+        return describeBackfill(result.backfill);
+      }
+    );
 
   const create = () =>
-    run(async () => {
-      const rule = await gateway.create({
-        ...draft(),
-        frequency,
-        origin: form.preset === "price-level" ? "manual" : "strategy",
-      });
-      withRule(rule);
-      return `Alert created: ${rule.name}.`;
-    });
+    run(
+      () =>
+        gateway.create({
+          ...draft(),
+          frequency,
+          origin: form.preset === "price-level" ? "manual" : "strategy",
+        }),
+      (rule) => {
+        withRule(rule);
+        return `Alert created: ${rule.name}.`;
+      }
+    );
 
   const check = () =>
-    run(async () => {
-      const result = await gateway.check();
-      remember(result.events);
-      setEvents((current) => mergeEvents(result.events, current));
-      setData(await gateway.list());
-      return `Checked ${result.checked}; ${result.events.length} fired.${seriesErrorsText(result.seriesErrors)}`;
-    });
+    run(
+      async () => {
+        const result = await gateway.check();
+        const list = await gateway.list();
+        return { list, result };
+      },
+      ({ list, result }) => {
+        remember(result.events);
+        setEvents((current) => mergeEvents(result.events, current));
+        setData(list);
+        return `Checked ${result.checked}; ${result.events.length} fired.${seriesErrorsText(result.seriesErrors)}`;
+      }
+    );
 
   const enableNotifications = () =>
-    run(async () => {
-      const next = await notifier.request();
-      setPermission(next);
-      return next === "granted"
-        ? "Browser notifications on while a Vertex tab is open."
-        : "Browser notifications are not allowed.";
-    });
+    run(
+      () => notifier.request(),
+      (next) => {
+        setPermission(next);
+        return next === "granted"
+          ? "Browser notifications on while a Vertex tab is open."
+          : "Browser notifications are not allowed.";
+      }
+    );
 
   const needsPeriod = form.preset !== "price-level";
   const missingValue = !needsPeriod && form.value.trim() === "";
