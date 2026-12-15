@@ -101,6 +101,9 @@ export default defineConfig({
       fileURLToPath(
         new URL("./scripts/lib/test-timeout-setup.ts", import.meta.url)
       ),
+      fileURLToPath(
+        new URL("./scripts/lib/jsdom-fetch-guard-setup.ts", import.meta.url)
+      ),
     ],
     fsModuleCachePath,
     coverage: {

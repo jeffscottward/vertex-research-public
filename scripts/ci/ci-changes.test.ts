@@ -306,6 +306,8 @@ describe("ci-changes.sh", () => {
       ["packages/shared/src/vertex/index.ts"],
       ["scripts/lib/coverage-shards.ts"],
       ["scripts/lib/coverage-lane.ts"],
+      ["scripts/lib/jsdom-fetch-guard.ts"],
+      ["scripts/lib/jsdom-fetch-guard-setup.ts"],
       ["scripts/lib/test-timeout-scale.ts"],
       ["scripts/lib/test-timeout-setup.ts"],
       ["scripts/ci/ci-changes.sh"],

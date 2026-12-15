@@ -181,6 +181,14 @@ The default deadlines (5 s per test, 10 s per hook) scale with the CPU shortage 
 - A test or suite with its own budget uses `scaledTimeout(ms)`, which multiplies the budget by the scale of the current file.
 - `VITEST_TIMEOUT_SCALE=<n>` (a number of at least 1; values above 8 count as 8) pins the scale for a run: no floor and no per-file measurement. Nested Vitest runs inherit the value. A `--testTimeout` or `--hookTimeout` option on the command line that differs from the scaled default also turns off the floor and the per-file measurement.
 
+## jsdom fetch guard
+
+Vitest registers `scripts/lib/jsdom-fetch-guard-setup.ts` in root `test.setupFiles` (card `vertex-web-unit-fetch-guard`). Before each `// @vitest-environment jsdom` test file runs, `scripts/lib/jsdom-fetch-guard.ts` assigns a guard directly to `globalThis.fetch` that rejects immediately with an `Error` naming the target URL instead of opening a real socket to `localhost`.
+
+- Node-environment test files (`window === undefined`) are left untouched.
+- Because the guard is assigned directly rather than installed with `vi.stubGlobal`, `vi.stubGlobal("fetch", ...)` + `vi.unstubAllGlobals()` and `vi.spyOn(globalThis, "fetch")` + `vi.restoreAllMocks()` restore `globalThis.fetch` back to the guard.
+- In Vitest 5, `jsdom.teardown` does not restore `globalThis.fetch`; keeping Node-environment tests unaffected relies on Vitest's default `isolate: true` (fresh worker per file). If worker reuse (`--no-isolate`) is ever enabled, the guard must save and restore the original `fetch` during jsdom teardown.
+
 ## Writing good tests
 
 - Use fakes from each brick's `./test` export instead of mocking SDKs.
