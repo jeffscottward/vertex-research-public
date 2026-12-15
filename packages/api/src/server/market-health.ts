@@ -290,33 +290,35 @@ export const buildMarketHealthSpread = (
       status: "no_quote",
     };
   }
+  const longDay = long.asOf?.slice(0, 10) ?? null;
+  const shortDay = short.asOf?.slice(0, 10) ?? null;
+  // Legs quoted on different days, or of unknown day, cannot give a same-session change or
+  // history: the tile keeps only the current value and says why.
+  const sameDay = longDay !== null && longDay === shortDay;
   const lastPrice = toBp(long.lastPrice, short.lastPrice);
   const previousClose =
-    long.previousClose === null || short.previousClose === null
+    !sameDay || long.previousClose === null || short.previousClose === null
       ? null
       : toBp(long.previousClose, short.previousClose);
   const dayChange =
     previousClose === null
       ? null
       : Math.round((lastPrice - previousClose) * 100) / 100;
-  const pairs = Math.min(long.sparkline.length, short.sparkline.length);
-  const sparkline = Array.from({ length: pairs }, (_, index) =>
-    toBp(
-      long.sparkline[long.sparkline.length - pairs + index] as number,
-      short.sparkline[short.sparkline.length - pairs + index] as number
-    )
-  );
+  // Points pair from the end only when both legs hold the same number of sessions.
+  const sparkline =
+    sameDay && long.sparkline.length === short.sparkline.length
+      ? long.sparkline.map((value, index) =>
+          toBp(value, short.sparkline[index] as number)
+        )
+      : [];
   const worse =
     STATUS_RANK[long.status] >= STATUS_RANK[short.status] ? long : short;
   const asOfs = [long.asOf, short.asOf].filter(
     (value): value is string => value !== null
   );
-  const longDay = long.asOf?.slice(0, 10) ?? null;
-  const shortDay = short.asOf?.slice(0, 10) ?? null;
-  const note =
-    longDay !== null && shortDay !== null && longDay !== shortDay
-      ? `Legs from different days: ${spec.long} ${longDay}, ${spec.short} ${shortDay}`
-      : `Derived: ${spec.long} minus ${spec.short}, basis points`;
+  const note = sameDay
+    ? `Derived: ${spec.long} minus ${spec.short}, basis points`
+    : `Legs not from one day: ${spec.long} ${longDay ?? "unknown"}, ${spec.short} ${shortDay ?? "unknown"}`;
   return {
     ...base,
     asOf: asOfs.length === 2 ? (asOfs.sort()[0] as string) : null,

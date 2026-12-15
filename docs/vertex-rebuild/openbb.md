@@ -177,7 +177,7 @@ Provenance rule (`upsertPoints`; it and `replaceSeries` take
 `pg_advisory_xact_lock(hashtextextended('market_daily_series:' || id, 0))` first): for Cboe vol
 indices a series missing from storage is created with source `cboe` (`createIfMissing: true`),
 for the 19 `cross-asset-prices` series it is created with source
-`vertex-openbb cross-asset-prices: Yahoo chart` (`createIfMissing: true`), while for `daily-prices` price series `openbb.ingest` passes `createIfMissing: false` and refuses
+`vertex-openbb cross-asset-prices: Yahoo chart; FRED DGS2 for US02Y` (`createIfMissing: true`), while for `daily-prices` price series `openbb.ingest` passes `createIfMissing: false` and refuses
 a missing series with `BAD_REQUEST`; a series whose source matches the writer gets a full upsert
 by date; a series another source owns (a `vertex:series:import` file) keeps its source and its
 stored closes, and openbb.ingest only appends dates after its `last_date`. After every write

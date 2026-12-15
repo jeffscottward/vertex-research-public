@@ -110,7 +110,7 @@ describe("market health 10Y-2Y spread", () => {
         lastPrice: 4.871,
         previousClose: 4.937,
         source: "ibkr",
-        sparkline: [4.9, 4.95, 4.871],
+        sparkline: [4.95, 4.871],
         status: "ibkr_delayed",
       }),
       leg("US02Y", {
@@ -146,7 +146,10 @@ describe("market health 10Y-2Y spread", () => {
     expect(inverted.asOf).toBeNull();
     expect(inverted.status).toBe("yahoo_delayed");
     expect(MarketHealthTickerSchema.parse(inverted).lastPrice).toBe(-50);
-    expect(inverted.note).toBe("Derived: US10Y minus US02Y, basis points");
+    expect(inverted.note).toBe(
+      "Legs not from one day: US10Y 2026-12-03, US02Y unknown"
+    );
+    expect(inverted.sparkline).toEqual([]);
 
     const mixedDays = buildMarketHealthSpread(
       spec,
@@ -154,9 +157,19 @@ describe("market health 10Y-2Y spread", () => {
       leg("US02Y", { asOf: "2026-12-11T03:32:12.000Z" })
     );
     expect(mixedDays.note).toBe(
-      "Legs from different days: US10Y 2026-12-15, US02Y 2026-12-11"
+      "Legs not from one day: US10Y 2026-12-15, US02Y 2026-12-11"
     );
     expect(mixedDays.asOf).toBe("2026-12-11T03:32:12.000Z");
+    expect(mixedDays.dayChange).toBeNull();
+    expect(mixedDays.previousClose).toBeNull();
+    expect(mixedDays.sparkline).toEqual([]);
+    const unequal = buildMarketHealthSpread(
+      spec,
+      leg("US10Y", { sparkline: [4, 4.1, 4.2] }),
+      leg("US02Y", { sparkline: [3.9, 4] })
+    );
+    expect(unequal.sparkline).toEqual([]);
+    expect(unequal.dayChange).toBe(0);
     expect(
       buildMarketHealthSpread(
         spec,
