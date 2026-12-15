@@ -5,7 +5,7 @@ import type {
   PaperOrdersStatus,
   PaperSinglePreviewOutput,
 } from "@darkfactory/api";
-import { act } from "react";
+import { act, StrictMode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -20,6 +20,7 @@ import {
   buildPaperVerticalInput,
   PaperOrders,
 } from "./paper-orders.tsx";
+import { settleAfterTeardown } from "../../test/settle-after-teardown.ts";
 import {
   createBrowserPaperOrdersGateway,
   type PaperOrdersGateway,
@@ -628,5 +629,207 @@ describe("PaperOrders component", () => {
         );
     });
     expect(container.textContent).toContain("Preview failed");
+  });
+
+  it("aborts in-flight refresh on unmount and ignores late resolve or reject after teardown", async () => {
+    const signals: (AbortSignal | undefined)[] = [];
+    let resolveLate: ((value: PaperOrdersStatus) => void) | undefined;
+    let rejectLate: ((reason: unknown) => void) | undefined;
+
+    const gwResolve = makeGateway({
+      status: vi.fn(
+        (_input, options) =>
+          new Promise<PaperOrdersStatus>((resolve) => {
+            signals.push(options?.signal);
+            resolveLate = resolve;
+          })
+      ),
+    });
+    const gwReject = makeGateway({
+      status: vi.fn(
+        (_input, options) =>
+          new Promise<PaperOrdersStatus>((_resolve, reject) => {
+            signals.push(options?.signal);
+            rejectLate = reject;
+          })
+      ),
+    });
+
+    const secondHost = document.createElement("div");
+    document.body.appendChild(secondHost);
+    const secondRoot = createRoot(secondHost);
+
+    await act(async () => {
+      root.render(<PaperOrders gateway={gwResolve} />);
+      secondRoot.render(<PaperOrders gateway={gwReject} />);
+    });
+
+    expect(signals).toHaveLength(2);
+    expect(signals[0]?.aborted).toBe(false);
+    expect(signals[1]?.aborted).toBe(false);
+
+    const unhandled = await settleAfterTeardown(async () => {
+      await act(async () => {
+        root.unmount();
+        secondRoot.unmount();
+      });
+      secondHost.remove();
+    }, [
+      () => resolveLate?.(BASE_STATUS),
+      () => rejectLate?.(new Error("late status failure")),
+    ]);
+
+    expect(signals[0]?.aborted).toBe(true);
+    expect(signals[1]?.aborted).toBe(true);
+    expect(unhandled).toEqual([]);
+  });
+
+  it("aborts a pending refresh when a newer refresh supersedes it", async () => {
+    const signals: (AbortSignal | undefined)[] = [];
+    const resolvers: ((value: PaperOrdersStatus) => void)[] = [];
+    const gw = makeGateway({
+      status: vi.fn(
+        (_input, options) =>
+          new Promise<PaperOrdersStatus>((resolve) => {
+            signals.push(options?.signal);
+            resolvers.push(resolve);
+          })
+      ),
+    });
+
+    await act(async () => {
+      root.render(<PaperOrders gateway={gw} />);
+    });
+    expect(signals).toHaveLength(1);
+    expect(signals[0]?.aborted).toBe(false);
+
+    // Submit preview and confirm while the initial status refresh is still pending.
+    await act(async () => {
+      container
+        .querySelector("form")
+        ?.dispatchEvent(
+          new Event("submit", { bubbles: true, cancelable: true })
+        );
+    });
+    await act(async () => {
+      buttonByText("Confirm & fill paper order").click();
+    });
+
+    expect(signals).toHaveLength(2);
+    expect(signals[0]?.aborted).toBe(true);
+    expect(signals[1]?.aborted).toBe(false);
+
+    // Stale first response is ignored; second response populates status.
+    await act(async () => {
+      resolvers[0]?.(EMPTY_STATUS);
+      resolvers[1]?.(BASE_STATUS);
+    });
+    expect(container.textContent).toContain("SPY 20270115 500C BUY x1");
+  });
+
+  it("ignores runAction completions that resolve or reject after unmount", async () => {
+    let resolvePreview: ((value: PaperSinglePreviewOutput) => void) | undefined;
+    let rejectPreview: ((reason: unknown) => void) | undefined;
+
+    const gwResolve = makeGateway({
+      preview: vi.fn(
+        () =>
+          new Promise<PaperSinglePreviewOutput>((resolve) => {
+            resolvePreview = resolve;
+          })
+      ),
+    });
+    const gwReject = makeGateway({
+      preview: vi.fn(
+        () =>
+          new Promise<PaperSinglePreviewOutput>((_resolve, reject) => {
+            rejectPreview = reject;
+          })
+      ),
+    });
+
+    const secondHost = document.createElement("div");
+    document.body.appendChild(secondHost);
+    const secondRoot = createRoot(secondHost);
+
+    await act(async () => {
+      root.render(<PaperOrders gateway={gwResolve} />);
+      secondRoot.render(<PaperOrders gateway={gwReject} />);
+    });
+
+    await act(async () => {
+      container
+        .querySelector("form")
+        ?.dispatchEvent(
+          new Event("submit", { bubbles: true, cancelable: true })
+        );
+      secondHost
+        .querySelector("form")
+        ?.dispatchEvent(
+          new Event("submit", { bubbles: true, cancelable: true })
+        );
+    });
+
+    const unhandled = await settleAfterTeardown(async () => {
+      await act(async () => {
+        root.unmount();
+        secondRoot.unmount();
+      });
+      secondHost.remove();
+    }, [
+      () => resolvePreview?.(SINGLE_PREVIEW),
+      () => rejectPreview?.(new Error("late preview failure")),
+    ]);
+
+    expect(unhandled).toEqual([]);
+  });
+
+  it("ignores post-submit refresh and busy reset when unmounted mid-submit refresh", async () => {
+    let statusCalls = 0;
+    let resolveSecondStatus: ((value: PaperOrdersStatus) => void) | undefined;
+    const gw = makeGateway({
+      status: vi.fn(() => {
+        statusCalls += 1;
+        if (statusCalls === 1) return Promise.resolve(BASE_STATUS);
+        return new Promise<PaperOrdersStatus>((resolve) => {
+          resolveSecondStatus = resolve;
+        });
+      }),
+    });
+
+    await act(async () => {
+      root.render(<PaperOrders gateway={gw} />);
+    });
+    await act(async () => {
+      container
+        .querySelector("form")
+        ?.dispatchEvent(
+          new Event("submit", { bubbles: true, cancelable: true })
+        );
+    });
+    await act(async () => {
+      buttonByText("Confirm & fill paper order").click();
+    });
+    expect(statusCalls).toBe(2);
+
+    const unhandled = await settleAfterTeardown(async () => {
+      await act(async () => {
+        root.unmount();
+      });
+    }, [() => resolveSecondStatus?.(BASE_STATUS)]);
+
+    expect(unhandled).toEqual([]);
+  });
+
+  it("loads status cleanly under React StrictMode", async () => {
+    const gw = makeGateway();
+    await act(async () => {
+      root.render(
+        <StrictMode>
+          <PaperOrders gateway={gw} />
+        </StrictMode>
+      );
+    });
+    expect(container.textContent).toContain("SPY 20270115 500C BUY x1");
   });
 });

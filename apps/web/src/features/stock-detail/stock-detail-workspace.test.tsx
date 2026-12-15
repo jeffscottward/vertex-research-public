@@ -86,6 +86,7 @@ const workspace = (
   gateways: ReturnType<typeof spies>
 ): ReactElement => (
   <StockDetailWorkspace
+    ivHistory={{ ivHistory: vi.fn(() => new Promise<never>(() => undefined)) }}
     marketData={gateways.market}
     optionsAnalytics={gateways.analytics}
     optionsChain={gateways.chain}

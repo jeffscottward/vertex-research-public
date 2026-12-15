@@ -632,7 +632,12 @@ describe("autopilot gateway", () => {
 describe("AutopilotWorkspace", () => {
   it("shows campaigns, the live leaderboard and the gated candidates", async () => {
     const gateway = gatewayOf();
-    await mount(<AutopilotWorkspace gateway={gateway} />);
+    await mount(
+      <AutopilotWorkspace
+        comparisonGateway={comparisonsOf([])}
+        gateway={gateway}
+      />
+    );
     expect(gateway.get).toHaveBeenCalledWith("c1");
     expect(text()).toContain("Leaderboard (best in-sample fitness)");
     expect(text()).toContain("Trials on the series (all campaigns)300");
@@ -656,7 +661,12 @@ describe("AutopilotWorkspace", () => {
       get,
       list: vi.fn(async () => [campaign(), done]),
     });
-    await mount(<AutopilotWorkspace gateway={gateway} />);
+    await mount(
+      <AutopilotWorkspace
+        comparisonGateway={comparisonsOf([])}
+        gateway={gateway}
+      />
+    );
     expect(get).toHaveBeenCalledTimes(1);
     expect(get).toHaveBeenCalledWith("c2");
     const detail = document.querySelector("section[aria-label='Campaign']");
@@ -676,7 +686,12 @@ describe("AutopilotWorkspace", () => {
   it("opens the campaign in the URL and writes selection changes", async () => {
     window.history.replaceState(null, "", "/autopilot?campaign=c2&keep=1");
     const gateway = gatewayOf();
-    await mount(<AutopilotWorkspace gateway={gateway} />);
+    await mount(
+      <AutopilotWorkspace
+        comparisonGateway={comparisonsOf([])}
+        gateway={gateway}
+      />
+    );
     expect(gateway.get).toHaveBeenCalledTimes(1);
     expect(gateway.get).toHaveBeenCalledWith("c2");
     expect(window.location.search).toBe("?campaign=c2&keep=1");
@@ -692,7 +707,12 @@ describe("AutopilotWorkspace", () => {
   it("falls back to the default campaign for an unknown id in the URL", async () => {
     window.history.replaceState(null, "", "/autopilot?campaign=gone");
     const gateway = gatewayOf();
-    await mount(<AutopilotWorkspace gateway={gateway} />);
+    await mount(
+      <AutopilotWorkspace
+        comparisonGateway={comparisonsOf([])}
+        gateway={gateway}
+      />
+    );
     expect(gateway.get).toHaveBeenCalledTimes(1);
     expect(gateway.get).toHaveBeenCalledWith("c1");
     expect(window.location.search).toBe("");
@@ -706,7 +726,12 @@ describe("AutopilotWorkspace", () => {
         Object.assign(new Error("Too few bars"), { code: "VALIDATION_ERROR" })
       );
     const gateway = gatewayOf({ create });
-    await mount(<AutopilotWorkspace gateway={gateway} />);
+    await mount(
+      <AutopilotWorkspace
+        comparisonGateway={comparisonsOf([])}
+        gateway={gateway}
+      />
+    );
     await setNative(field("Name"), "Mine");
     await setNative(field("Bar series"), "SPY:1d");
     await setNative(field("Population per generation"), "20");
@@ -781,6 +806,7 @@ describe("AutopilotWorkspace", () => {
     ];
     await mount(
       <AutopilotWorkspace
+        comparisonGateway={comparisonsOf([])}
         gateway={gatewayOf({ create, series: vi.fn(async () => series) })}
       />
     );
@@ -804,6 +830,7 @@ describe("AutopilotWorkspace", () => {
   it("shows every stored series when no Core 7 future is stored", async () => {
     await mount(
       <AutopilotWorkspace
+        comparisonGateway={comparisonsOf([])}
         gateway={gatewayOf({
           series: vi.fn(async () => [SPY, { ...SPY, symbol: "TEST" }]),
         })}
@@ -839,7 +866,12 @@ describe("AutopilotWorkspace", () => {
         })
       );
     const gateway = gatewayOf({ get, setStatus });
-    await mount(<AutopilotWorkspace gateway={gateway} />);
+    await mount(
+      <AutopilotWorkspace
+        comparisonGateway={comparisonsOf([])}
+        gateway={gateway}
+      />
+    );
     await click(button("Run one tick now"));
     expect(gateway.tick).toHaveBeenCalledWith("c1");
     await click(button("Stop campaign"));
@@ -865,7 +897,12 @@ describe("AutopilotWorkspace", () => {
       .mockRejectedValueOnce(new Error("Library unavailable"))
       .mockResolvedValueOnce({ id: "request-1", status: "requested" });
     const gateway = gatewayOf({ sendToPaper, submitBacktest });
-    await mount(<AutopilotWorkspace gateway={gateway} />);
+    await mount(
+      <AutopilotWorkspace
+        comparisonGateway={comparisonsOf([])}
+        gateway={gateway}
+      />
+    );
     await click(button("Verified one"));
     expect(text()).toContain("Gate checklist");
     expect(text()).toContain("Deflated Sharpe ratio: fail");
@@ -924,7 +961,12 @@ describe("AutopilotWorkspace", () => {
             curve: verifiedDetail.curve,
           }
     );
-    await mount(<AutopilotWorkspace gateway={gatewayOf({ candidate })} />);
+    await mount(
+      <AutopilotWorkspace
+        comparisonGateway={comparisonsOf([])}
+        gateway={gatewayOf({ candidate })}
+      />
+    );
     await click(button("Verified one"));
     expect(document.querySelector("a[href='/deployments']")?.textContent).toBe(
       "request-7"
@@ -940,12 +982,20 @@ describe("AutopilotWorkspace", () => {
   it("reports candidate and detail failures", async () => {
     const get = vi.fn().mockRejectedValue(new Error("Detail down"));
     const candidate = vi.fn().mockRejectedValue(new Error("Candidate down"));
-    await mount(<AutopilotWorkspace gateway={gatewayOf({ candidate, get })} />);
+    await mount(
+      <AutopilotWorkspace
+        comparisonGateway={comparisonsOf([])}
+        gateway={gatewayOf({ candidate, get })}
+      />
+    );
     expect(text()).toContain("Detail down");
     const loaded = vi.fn().mockResolvedValue(detailOf());
     document.body.replaceChildren();
     await mount(
-      <AutopilotWorkspace gateway={gatewayOf({ candidate, get: loaded })} />
+      <AutopilotWorkspace
+        comparisonGateway={comparisonsOf([])}
+        gateway={gatewayOf({ candidate, get: loaded })}
+      />
     );
     await click(button("Verified one"));
     expect(text()).toContain("Candidate down");
@@ -954,7 +1004,12 @@ describe("AutopilotWorkspace", () => {
   it("refreshes a running campaign every few seconds", async () => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
     const gateway = gatewayOf();
-    await mount(<AutopilotWorkspace gateway={gateway} />);
+    await mount(
+      <AutopilotWorkspace
+        comparisonGateway={comparisonsOf([])}
+        gateway={gateway}
+      />
+    );
     const calls = vi.mocked(gateway.get).mock.calls.length;
     await act(async () => {
       vi.advanceTimersByTime(5000);
@@ -966,6 +1021,7 @@ describe("AutopilotWorkspace", () => {
   it("shows empty, forbidden and error states", async () => {
     await mount(
       <AutopilotWorkspace
+        comparisonGateway={comparisonsOf([])}
         gateway={gatewayOf({
           list: vi.fn(async () => []),
           series: vi.fn(async () => []),
@@ -978,6 +1034,7 @@ describe("AutopilotWorkspace", () => {
     document.body.replaceChildren();
     await mount(
       <AutopilotWorkspace
+        comparisonGateway={comparisonsOf([])}
         gateway={gatewayOf({
           list: vi
             .fn()
@@ -993,6 +1050,7 @@ describe("AutopilotWorkspace", () => {
     document.body.replaceChildren();
     await mount(
       <AutopilotWorkspace
+        comparisonGateway={comparisonsOf([])}
         gateway={gatewayOf({
           series: vi.fn().mockRejectedValue(new Error("Down")),
         })}

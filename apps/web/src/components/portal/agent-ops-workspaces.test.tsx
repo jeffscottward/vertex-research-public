@@ -217,6 +217,8 @@ const mount = async (element: ReactElement) => {
   return container;
 };
 
+const pendingSectorRotation = () => new Promise<never>(() => undefined);
+
 describe("mission control", () => {
   it("shows counters and splits tasks into needs-you, running and recent results", async () => {
     const gateway = agentGateway([
@@ -225,7 +227,12 @@ describe("mission control", () => {
       task("c", { metrics: { sharpe: 0.7 }, status: "succeeded" }),
       task("d", { status: "failed" }),
     ]);
-    const container = await mount(<MissionControl gateway={gateway} />);
+    const container = await mount(
+      <MissionControl
+        gateway={gateway}
+        sectorRotation={pendingSectorRotation}
+      />
+    );
     expect(
       container.querySelector('[data-counter="Failed 24 h"]')?.textContent
     ).toBe("1");
@@ -264,7 +271,10 @@ describe("mission control", () => {
 
   it("shows one-line empty states when there is no activity", async () => {
     const container = await mount(
-      <MissionControl gateway={agentGateway([])} />
+      <MissionControl
+        gateway={agentGateway([])}
+        sectorRotation={pendingSectorRotation}
+      />
     );
     expect(container.textContent).toContain("Nothing needs you.");
     expect(container.textContent).toContain("No task is running.");
@@ -275,6 +285,7 @@ describe("mission control", () => {
     const timedOut = await mount(
       <MissionControl
         gateway={agentGateway([])}
+        sectorRotation={pendingSectorRotation}
         summaryState={{
           failure: {
             at: "2026-10-09T14:05:00.000Z",
@@ -301,6 +312,7 @@ describe("mission control", () => {
     const deadline = await mount(
       <MissionControl
         gateway={agentGateway([])}
+        sectorRotation={pendingSectorRotation}
         summaryState={{
           failure: {
             at: "2026-10-09T14:05:00.000Z",
@@ -319,6 +331,7 @@ describe("mission control", () => {
     const failed = await mount(
       <MissionControl
         gateway={agentGateway([])}
+        sectorRotation={pendingSectorRotation}
         summaryState={{
           failure: {
             at: "2026-10-09T14:05:00.000Z",
@@ -339,6 +352,7 @@ describe("mission control", () => {
     const legacy = await mount(
       <MissionControl
         gateway={agentGateway([])}
+        sectorRotation={pendingSectorRotation}
         summaryState={{ type: "error" }}
       />
     );
@@ -351,6 +365,7 @@ describe("mission control", () => {
     const ready = await mount(
       <MissionControl
         gateway={agentGateway([])}
+        sectorRotation={pendingSectorRotation}
         summaryState={{ type: "ready" }}
       />
     );
@@ -389,7 +404,12 @@ describe("mission control", () => {
         });
       }),
     });
-    const container = await mount(<MissionControl gateway={gateway} />);
+    const container = await mount(
+      <MissionControl
+        gateway={gateway}
+        sectorRotation={pendingSectorRotation}
+      />
+    );
     return expect(
       container.querySelector('[role="alert"]')?.textContent
     ).toContain(`Storage error (503): ${notConfigured}`);

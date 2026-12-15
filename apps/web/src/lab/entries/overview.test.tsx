@@ -17,7 +17,7 @@ import {
   VertexPortfolioStatusReadSchema,
 } from "@darkfactory/api/vertex";
 import { act } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { localDayKey } from "../../components/portal/portfolio-monitor-model.ts";
 import { PORTFOLIO_VIEW_STORAGE_KEY } from "../../components/portal/portfolio-tabs.tsx";
@@ -44,9 +44,28 @@ import {
   OVERVIEW_LAB_ENTRIES,
 } from "./overview.tsx";
 
+beforeEach(() => {
+  const guard = globalThis.fetch;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+      const url =
+        typeof input === "string"
+          ? input
+          : "url" in input
+            ? input.url
+            : input.href;
+      return url.includes("goLiveDrafts/queue")
+        ? new Promise<never>(() => undefined)
+        : guard(input, init);
+    })
+  );
+});
+
 afterEach(async () => {
   await unmountLab();
   window.localStorage.clear();
+  vi.unstubAllGlobals();
 });
 
 const render = (id: string, query = ""): Promise<HTMLElement> => {

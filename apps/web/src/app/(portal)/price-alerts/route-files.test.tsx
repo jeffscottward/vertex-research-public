@@ -16,6 +16,10 @@ vi.mock("../../../components/portal/price-alerts-workspace.tsx", () => ({
   PriceAlertsWorkspace: () => <div data-workspace="price-alerts" />,
 }));
 
+vi.mock("../../../components/portal/signal-alerts-section.tsx", () => ({
+  SignalAlertsSection: () => <div data-workspace="signal-alerts" />,
+}));
+
 const testGlobal: typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean } =
   globalThis;
 const roots: Root[] = [];

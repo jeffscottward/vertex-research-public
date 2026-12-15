@@ -11,7 +11,7 @@ import {
   SmartMoneyUnusualActivityOutputSchema,
   ValuationScreenRowSchema,
 } from "@darkfactory/api";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   LAB_MARKET_CONTEXT,
@@ -30,8 +30,27 @@ import {
   labSmartMoneyGateway,
 } from "./lenses.tsx";
 
+beforeEach(() => {
+  const guard = globalThis.fetch;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+      const url =
+        typeof input === "string"
+          ? input
+          : "url" in input
+            ? input.url
+            : input.href;
+      return url.includes("marketHealth/snapshot")
+        ? new Promise<never>(() => undefined)
+        : guard(input, init);
+    })
+  );
+});
+
 afterEach(async () => {
   await unmountLab();
+  vi.unstubAllGlobals();
 });
 
 const EXPECTED: Readonly<Record<string, readonly [string, string]>> = {
