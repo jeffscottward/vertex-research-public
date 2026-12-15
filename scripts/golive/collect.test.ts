@@ -82,6 +82,15 @@ const candidate = (overrides: Record<string, unknown> = {}) => ({
   sleeveKey: "long-index",
   structure: "callDebitVertical",
   symbol: "SPY",
+  topDownThesis: {
+    ideaDriver:
+      "Offline signal + strike inputs; server preCheck runs JEV/flow.",
+    macroTopDown: "Macro/vol backdrop on 2026-11-30: VIX 18.0, IRX 4.00%.",
+    portfolioVolatilityTarget:
+      "Defined-risk callDebitVertical inside 1% position and 2% name caps.",
+    systematicProcess:
+      "Systematic Vertex plan funded-lower-bar-pie v3 sleeve long-index.",
+  },
   ...overrides,
 });
 

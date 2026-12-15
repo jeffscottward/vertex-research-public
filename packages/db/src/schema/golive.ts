@@ -74,6 +74,13 @@ export const GOLIVE_QUOTE_SOURCES = [
   "yahoo_delayed_snapshot",
   "model",
 ] as const;
+// Mirrors TOP_DOWN_THESIS_KEYS in packages/api/src/contracts/top-down-thesis.ts (macro first).
+export const GOLIVE_TOP_DOWN_THESIS_KEYS = [
+  "macroTopDown",
+  "portfolioVolatilityTarget",
+  "ideaDriver",
+  "systematicProcess",
+] as const;
 
 export type GoLivePlanStatusValue = (typeof GOLIVE_PLAN_STATUSES)[number];
 export type GoLivePlanApprovalBasisValue =
@@ -141,6 +148,14 @@ export interface GoLiveStoredQuoteValue {
   shortAsk: number;
   shortBid: number;
   source: GoLiveQuoteSourceValue;
+}
+
+/** golive_drafts.top_down_thesis: required 4-part macro-first thesis on opening drafts. */
+export interface GoLiveTopDownThesisValue {
+  macroTopDown: string;
+  portfolioVolatilityTarget: string;
+  ideaDriver: string;
+  systematicProcess: string;
 }
 
 const utcTimestamp = (name: string) =>
@@ -254,6 +269,8 @@ export const goLiveDrafts = pgTable(
     state: text("state").$type<GoLiveDraftStateValue>().notNull(),
     structure: text("structure").$type<GoLiveStructureValue>().notNull(),
     symbol: text("symbol").notNull(),
+    /** 4-part macro-first thesis; null on closing (exit) drafts or legacy pre-migration rows. */
+    topDownThesis: jsonb("top_down_thesis").$type<GoLiveTopDownThesisValue>(),
     tradingDay: date("trading_day", { mode: "string" }).notNull(),
     updatedAt: utcTimestamp("updated_at").defaultNow().notNull(),
   },
@@ -288,6 +305,13 @@ export const goLiveDrafts = pgTable(
     check(
       "golive_drafts_approved_order_check",
       sql`(${table.state} = 'approved') = (${table.approvedOrder} is not null) and (${table.approvedOrder} is null or jsonb_typeof(${table.approvedOrder}) = 'object')`
+    ),
+    // Closing (exit) drafts carry no opening thesis; when present, top_down_thesis holds exactly
+    // the four trimmed non-empty strings (1..1000 chars) in macro-first contract shape. Explicit
+    // `-> key is not null` guards prevent Postgres 3-valued-logic NULL from passing partial objects.
+    check(
+      "golive_drafts_top_down_thesis_check",
+      sql`(${table.kind} <> 'exit' or ${table.topDownThesis} is null) and (${table.topDownThesis} is null or (jsonb_typeof(${table.topDownThesis}) = 'object' and (${table.topDownThesis} - 'macroTopDown' - 'portfolioVolatilityTarget' - 'ideaDriver' - 'systematicProcess') = '{}'::jsonb and (${table.topDownThesis}->'macroTopDown') is not null and jsonb_typeof(${table.topDownThesis}->'macroTopDown') = 'string' and char_length(btrim(${table.topDownThesis}->>'macroTopDown', E' \\t\\n\\r')) between 1 and 1000 and (${table.topDownThesis}->'portfolioVolatilityTarget') is not null and jsonb_typeof(${table.topDownThesis}->'portfolioVolatilityTarget') = 'string' and char_length(btrim(${table.topDownThesis}->>'portfolioVolatilityTarget', E' \\t\\n\\r')) between 1 and 1000 and (${table.topDownThesis}->'ideaDriver') is not null and jsonb_typeof(${table.topDownThesis}->'ideaDriver') = 'string' and char_length(btrim(${table.topDownThesis}->>'ideaDriver', E' \\t\\n\\r')) between 1 and 1000 and (${table.topDownThesis}->'systematicProcess') is not null and jsonb_typeof(${table.topDownThesis}->'systematicProcess') = 'string' and char_length(btrim(${table.topDownThesis}->>'systematicProcess', E' \\t\\n\\r')) between 1 and 1000))`
     ),
   ]
 );

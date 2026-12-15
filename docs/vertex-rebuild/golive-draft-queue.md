@@ -115,6 +115,7 @@ If an approved draft has no stored order, a stored value that is not an order, o
 - No quote carries the label `ibkr_live` (see Live quotes do not exist yet).
 - No quote is dated more than 60 seconds after the server clock. A quote dated ahead would count as live later without being read again. 60 seconds is the clock difference the approval rule allows.
 - Every time (`generatedAt` and the `asOf` of a quote) is ISO-8601 date-time text with `Z` or a numeric offset, for example `2026-11-11T20:45:02Z`. Nothing is coerced: `null`, `true`, a number and a time without an offset are refused.
+- Every opening candidate carries a 4-part Top-Down Pre-Trade Thesis (`topDownThesis`) in macro-first order (`macroTopDown`, `portfolioVolatilityTarget`, `ideaDriver`, `systematicProcess`), each a non-empty trimmed string of at most 1,000 characters (`packages/api/src/contracts/top-down-thesis.ts`). Closing/risk-reducing drafts (`kind: "exit"`) are exempt and store `topDownThesis: null`. Pre-migration opening drafts without a thesis are flagged `MISSING_TOP_DOWN_THESIS` and cannot be approved until refreshed with all four answers.
 - The trading day holds at most 200 drafts after the run (`GOLIVE_DRAFT_LIST_MAX`), counting every state. A batch that would go above it is refused, so the queue always lists every draft of the day.
 
 The strike rule exists because the limit and the max loss use the strike width without its sign. A call debit vertical with swapped strikes is really a call credit vertical with another max loss, and it would be sized as the position it is not.
@@ -125,7 +126,7 @@ A stored draft with its strikes the wrong way round gets no size and no order. N
 
 The generator runs three times on a trading day. A draft has the same id in every run of the day (plan, plan version, trading day, sleeve, symbol, structure, expiry and strikes), so a later run adds no second draft. For a candidate whose id is stored:
 
-- The draft is proposed, and its quote, its facts or its entry basis differ from the candidate: the three fields are replaced and the draft gets the next revision (see Approved order). A draft first sent as `signal_today` and later sent as `model_holds_account_does_not` is a late entry from then on, and cannot be approved.
+- The draft is proposed, and its quote, its facts, its entry basis or its top-down thesis differ from the candidate: the fields are replaced and the draft gets the next revision (see Approved order). A draft first sent as `signal_today` and later sent as `model_holds_account_does_not` is a late entry from then on, and cannot be approved.
 - The draft was expired by an earlier run of the same trading day: it goes back to proposed, with the content of this run.
 - The draft is proposed and nothing differs: nothing is written.
 - The draft is approved or rejected: nothing is written, whatever the run sends.
@@ -215,6 +216,7 @@ Limits of this version:
 | `PRECHECK_DENIED` | The web final order gate denies the sized order. |
 | `DRAFT_NOT_PROPOSED` | The draft is approved, rejected or expired. |
 | `DRAFT_EXPIRED` | The draft is expired. |
+| `MISSING_TOP_DOWN_THESIS` | Opening draft (`kind: "entry"`) is missing any of the four required macro-first top-down pre-trade thesis answers. Closing/exit drafts (`kind: "exit"`) are exempt. |
 
 `approve` also refuses when the order in the request is not exactly the order the server sized: same symbol, quantity, limit and legs. One cent or one contract of difference refuses. The owner must have seen the exact order.
 

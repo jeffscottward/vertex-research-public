@@ -706,6 +706,16 @@ export const LAB_GOLIVE_QUEUE: GoLiveQueueOutput = {
       state: "proposed",
       structure: "callDebitVertical",
       symbol: "SPY",
+      topDownThesis: {
+        ideaDriver:
+          "Demo multi-factor confluence: macro trend, price momentum, and dry pre-check.",
+        macroTopDown:
+          "Demo macro backdrop: calm implied volatility and constructive broad equity trend.",
+        portfolioVolatilityTarget:
+          "Demo 2% per-position risk budget with defined max loss inside plan caps.",
+        systematicProcess:
+          "Demo systematic lab sleeve demo-trend (not an ad-hoc tip).",
+      },
       tradingDay: LAB_GOLIVE_DAY,
       updatedAt: LAB_GOLIVE_RAN_AT,
     },

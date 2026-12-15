@@ -150,6 +150,17 @@ const liveQuote = (
   ...overrides,
 });
 
+const THESIS = {
+  macroTopDown:
+    "Macro/vol backdrop: VIX 19.5 contango, 3M rate 4.10%, broad equity tailwind.",
+  portfolioVolatilityTarget:
+    "2% NLV position risk budget within standing 2% max-loss and per-name caps.",
+  ideaDriver:
+    "Trend signal + vol gate; live JEV and net drift checked in preCheck.",
+  systematicProcess:
+    "Vertex allocation plan pie v1 sleeve trend (repeatable backtest, anti-tip).",
+} as const;
+
 const record = (
   id: string,
   overrides: Partial<GoLiveDraftRecord> = {}
@@ -178,6 +189,7 @@ const record = (
   state: "proposed",
   structure: "callDebitVertical",
   symbol: "SPY",
+  topDownThesis: { ...THESIS },
   tradingDay: TODAY,
   updatedAt: NOW,
   ...overrides,
@@ -238,6 +250,7 @@ const createMemoryRepository = (seed: Seed = {}) => {
                     asOf: candidate.quote.asOf.toISOString(),
                   },
             signalFacts: [...candidate.signalFacts],
+            topDownThesis: { ...candidate.topDownThesis },
           };
           const stored = drafts.get(id);
           if (stored === undefined) {
@@ -259,6 +272,7 @@ const createMemoryRepository = (seed: Seed = {}) => {
               entryBasis: stored.entryBasis,
               quote: stored.quote,
               signalFacts: stored.signalFacts,
+              topDownThesis: stored.topDownThesis,
             });
           if (
             !(stored.state === "expired" || stored.state === "proposed") ||
@@ -1673,6 +1687,7 @@ const candidate = (
   sleeveKey: "trend",
   structure: "callDebitVertical",
   symbol: "SPY",
+  topDownThesis: { ...THESIS },
   ...overrides,
 });
 
@@ -3436,6 +3451,80 @@ describe("go-live draft queue import boundary", () => {
       .match(/nautilusArmRouter(?:\s*\.\s*\w+)?/gu) ?? [];
   const onlyStatus = (source: string): boolean =>
     routerUses(source).every((use) => use === "nautilusArmRouter.status");
+
+  it("requires topDownThesis for opening drafts, blocks approval when missing, fails loud on corrupt stored thesis, and exempts exit drafts", async () => {
+    const legacyOpening = record("d-legacy", { topDownThesis: null });
+    const closingExit = record("d-exit", {
+      entryBasis: null,
+      exitReason: "loser_3_trading_days_before_expiry",
+      kind: "exit",
+      parentDraftId: "d-parent",
+      topDownThesis: null,
+    });
+    const memory = createMemoryRepository({
+      drafts: [legacyOpening, closingExit],
+    });
+    const ownerClient = clientFor({
+      repository: memory.repository,
+    });
+    const queue = await ownerClient.goLiveDrafts.queue({});
+    expect(
+      queue.drafts.find((d) => d.id === "d-legacy")?.notApprovable
+    ).toContain("MISSING_TOP_DOWN_THESIS");
+    expect(
+      queue.drafts.find((d) => d.id === "d-exit")?.notApprovable
+    ).not.toContain("MISSING_TOP_DOWN_THESIS");
+
+    await expect(
+      ownerClient.goLiveDrafts.approve({
+        confirm: true,
+        id: "d-legacy",
+        order: ORDER,
+        revision: 1,
+      })
+    ).rejects.toMatchObject({
+      code: "CONFLICT",
+      message: expect.stringContaining("MISSING_TOP_DOWN_THESIS"),
+    });
+
+    // Late entry outsideTestedEntryRule cannot bypass a missing top-down thesis.
+    const lateMissing = record("d-late-missing", {
+      entryBasis: "model_holds_account_does_not",
+      topDownThesis: null,
+    });
+    const lateClient = clientFor({
+      repository: createMemoryRepository({ drafts: [lateMissing] }).repository,
+    });
+    await expect(
+      lateClient.goLiveDrafts.approve({
+        confirm: true,
+        id: "d-late-missing",
+        order: ORDER,
+        outsideTestedEntryRule: true,
+        revision: 1,
+      })
+    ).rejects.toMatchObject({
+      code: "CONFLICT",
+      message: expect.stringContaining("MISSING_TOP_DOWN_THESIS"),
+    });
+
+    // Corrupt non-null stored thesis fails loud with STORAGE_ERROR naming the draft.
+    const corrupt = record("d-corrupt", {
+      topDownThesis: {
+        ideaDriver: "ok",
+        macroTopDown: "   ",
+        portfolioVolatilityTarget: "ok",
+        systematicProcess: "ok",
+      },
+    });
+    const corruptClient = clientFor({
+      repository: createMemoryRepository({ drafts: [corrupt] }).repository,
+    });
+    await expect(corruptClient.goLiveDrafts.queue({})).rejects.toMatchObject({
+      code: "STORAGE_ERROR",
+      message: "Draft d-corrupt has a stored top-down thesis that is not valid",
+    });
+  });
 
   it("uses only the status procedure of the Nautilus arm router", () => {
     const source = readFileSync(

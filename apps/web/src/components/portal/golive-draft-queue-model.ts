@@ -18,7 +18,9 @@ import {
   type GoLiveQuote,
   type GoLiveSizing,
   ORDER_INTENT_LOOKBACK_MS,
+  type TopDownThesisKey,
   type VertexOrderResult,
+  validateTopDownThesis,
 } from "@darkfactory/api";
 
 import { unknownView } from "./nautilus-arm-model.ts";
@@ -214,6 +216,8 @@ export const NOT_APPROVABLE_WORDS: Readonly<
   DRAFT_EXPIRED: "The draft has expired",
   DRAFT_NOT_PROPOSED: "The draft is no longer proposed",
   LATE_ENTRY_NOT_TESTED: "Late entry is not in the backtest",
+  MISSING_TOP_DOWN_THESIS:
+    "The top-down pre-trade thesis is missing or incomplete",
   // The cause and data time of the queue's account reading: notApprovableText adds them.
   NLV_UNAVAILABLE: "No account value from the portfolio monitor",
   // The cause depends on the quote: notApprovableText gives it.
@@ -223,6 +227,100 @@ export const NOT_APPROVABLE_WORDS: Readonly<
   PRECHECK_DENIED: "The dry pre-check (web final gate) denied the order",
   SIZED_TO_ZERO: "The quantity is 0",
 });
+
+// Ordered 4-part Top-Down Pre-Trade Thesis display metadata (macro first).
+export const TOP_DOWN_THESIS_HEADING =
+  "Top-down pre-trade thesis (macro first)";
+export const TOP_DOWN_THESIS_EXEMPT_TEXT =
+  "Closing or risk-reducing order: top-down opening thesis is exempt.";
+export const TOP_DOWN_THESIS_MISSING_TEXT =
+  "Top-down pre-trade thesis is missing or incomplete. Opening trades require all four answers in macro-first order.";
+
+export type GoLiveTopDownThesisStepMeta = Readonly<{
+  key: TopDownThesisKey;
+  label: string;
+  prompt: string;
+  step: 1 | 2 | 3 | 4;
+}>;
+
+export const TOP_DOWN_THESIS_STEPS: readonly GoLiveTopDownThesisStepMeta[] =
+  Object.freeze([
+    Object.freeze({
+      key: "macroTopDown",
+      label: "Macro top-down context (first)",
+      prompt:
+        "Current macro regime, rate/liquidity/cycle backdrop, and sector or asset-class tailwind/headwind",
+      step: 1,
+    }),
+    Object.freeze({
+      key: "portfolioVolatilityTarget",
+      label: "Portfolio volatility target",
+      prompt:
+        "Active risk-reward and portfolio volatility target versus passive exposure within existing risk caps",
+      step: 2,
+    }),
+    Object.freeze({
+      key: "ideaDriver",
+      label: "Idea driver and multi-factor confluence",
+      prompt:
+        "Macro, fundamental, technical, sentiment, and options flow (gamma + net drift) drivers behind the position",
+      step: 3,
+    }),
+    Object.freeze({
+      key: "systematicProcess",
+      label: "Systematic process and source (anti-tip check)",
+      prompt:
+        "Repeatable Vertex process, scanner, or playbook that generated this trade",
+      step: 4,
+    }),
+  ]);
+
+export type GoLiveTopDownThesisItem = Readonly<
+  GoLiveTopDownThesisStepMeta & { value: string }
+>;
+
+export type GoLiveTopDownThesisView = Readonly<{
+  heading: string;
+  items: readonly GoLiveTopDownThesisItem[];
+  message: string | null;
+  status: "complete" | "exempt" | "missing";
+}>;
+
+/** Ordered 4-part macro-first thesis view for a draft row or approval dialog. */
+export const topDownThesisView = (
+  draft: Pick<GoLiveDraftOutput, "kind"> &
+    Readonly<{ topDownThesis?: GoLiveDraftOutput["topDownThesis"] }>
+): GoLiveTopDownThesisView => {
+  const checked = validateTopDownThesis({
+    kind: draft.kind,
+    topDownThesis: draft.topDownThesis,
+  });
+  if (checked.exempt) {
+    return {
+      heading: TOP_DOWN_THESIS_HEADING,
+      items: [],
+      message: TOP_DOWN_THESIS_EXEMPT_TEXT,
+      status: "exempt",
+    };
+  }
+  if (!checked.ok) {
+    return {
+      heading: TOP_DOWN_THESIS_HEADING,
+      items: [],
+      message: TOP_DOWN_THESIS_MISSING_TEXT,
+      status: "missing",
+    };
+  }
+  return {
+    heading: TOP_DOWN_THESIS_HEADING,
+    items: TOP_DOWN_THESIS_STEPS.map((step) => ({
+      ...step,
+      value: checked.thesis[step.key],
+    })),
+    message: null,
+    status: "complete",
+  };
+};
 
 export const NODE_BADGE_WORDS: Readonly<Record<GoLiveNodeBadge, string>> =
   Object.freeze({
@@ -834,7 +932,8 @@ type GoLiveApproveFacts = GoLiveBlockerFacts &
     | "preCheck"
     | "sizing"
     | "structure"
-  >;
+  > &
+  Readonly<{ topDownThesis?: GoLiveDraftOutput["topDownThesis"] }>;
 
 /**
  * A value of the draft this page version has no words for. The page does not offer Approve on a
@@ -901,6 +1000,11 @@ export const approveBlockers = (
     !listed("PRECHECK_DENIED")
   )
     reasons.push(NOT_APPROVABLE_WORDS.PRECHECK_DENIED);
+  if (
+    topDownThesisView(draft).status === "missing" &&
+    !listed("MISSING_TOP_DOWN_THESIS")
+  )
+    reasons.push(NOT_APPROVABLE_WORDS.MISSING_TOP_DOWN_THESIS);
   reasons.push(...unknownValueBlockers(draft));
   // Approve repeats the exact order; without one there is nothing to confirm.
   return reasons.length === 0 && draft.order === null

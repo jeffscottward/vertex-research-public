@@ -173,6 +173,17 @@ const planRow = (overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 });
 
+const THESIS = {
+  macroTopDown:
+    "VIX 19.5 contango, 3M rate 4.1%, constructive broad equity backdrop.",
+  portfolioVolatilityTarget:
+    "1% NLV position risk budget within standing 2% max-loss and name caps.",
+  ideaDriver:
+    "Systematic entry signal + vol gate; live JEV and net drift checked in preCheck.",
+  systematicProcess:
+    "Vertex allocation plan test-plan v3 sleeve long-index (repeatable backtest).",
+} as const;
+
 const candidate = (
   overrides: Partial<GoLiveDraftCandidateInput> = {}
 ): GoLiveDraftCandidateInput => ({
@@ -185,6 +196,7 @@ const candidate = (
   sleeveKey: "long-index",
   structure: "callDebitVertical",
   symbol: "SPY",
+  topDownThesis: { ...THESIS },
   ...overrides,
 });
 
@@ -224,6 +236,7 @@ const draftRow = (overrides: Record<string, unknown> = {}) => ({
   state: "proposed",
   structure: "callDebitVertical",
   symbol: "SPY",
+  topDownThesis: { ...THESIS },
   tradingDay: DAY,
   updatedAt: NOW,
   ...overrides,
@@ -507,6 +520,7 @@ describe("createGoLiveDraftsRepository", () => {
         : { ...wanted.quote, asOf: wanted.quote.asOf.toISOString() },
     signalFacts: [...wanted.signalFacts],
     state: "proposed",
+    topDownThesis: { ...wanted.topDownThesis },
     ...overrides,
   });
   const QUOTE = {
@@ -595,6 +609,7 @@ describe("createGoLiveDraftsRepository", () => {
         state: "proposed",
         structure: "callDebitVertical",
         symbol: "SPY",
+        topDownThesis: THESIS,
         tradingDay: DAY,
         updatedAt: NOW,
       },
@@ -648,6 +663,7 @@ describe("createGoLiveDraftsRepository", () => {
         revision: NEXT_REVISION,
         signalFacts: wanted.signalFacts,
         state: "proposed",
+        topDownThesis: wanted.topDownThesis,
         updatedAt: NOW,
       });
       // Only a draft without a decision: an approved or rejected draft is never matched.
@@ -1187,6 +1203,74 @@ describe("createGoLiveDraftsRepository", () => {
       message: "Go-live draft draft-9 is no longer proposed",
       name: "GoLiveDraftConflictError",
     });
+  });
+
+  it("treats reordered jsonb thesis keys as unchanged and refreshes on any field or legacy null diff", async () => {
+    const spy = candidate();
+    const spyId = await goLiveEntryDraftId(RUN, spy);
+    // Postgres jsonb reorders keys by length then lexicographically: must still count unchanged.
+    const reorderedStored = {
+      ideaDriver: THESIS.ideaDriver,
+      macroTopDown: THESIS.macroTopDown,
+      systematicProcess: THESIS.systematicProcess,
+      portfolioVolatilityTarget: THESIS.portfolioVolatilityTarget,
+    };
+    const sameRun = createDouble([
+      [planRow()],
+      [await storedOf(spy, { topDownThesis: reorderedStored })],
+      [],
+      [],
+    ]);
+    await expect(
+      repositoryFor(sameRun.database).collect({ ...RUN, candidates: [spy] })
+    ).resolves.toEqual({ created: 0, expired: 0, unchanged: 1, updated: 0 });
+
+    // Legacy null thesis or any changed thesis field refreshes and bumps revision.
+    for (const storedThesis of [
+      null,
+      { ...THESIS, macroTopDown: "Updated macro regime" },
+      { ...THESIS, portfolioVolatilityTarget: "Updated vol target" },
+      { ...THESIS, ideaDriver: "Updated idea driver" },
+      { ...THESIS, systematicProcess: "Updated systematic process" },
+      { ...THESIS, extraKey: "legacy extra" },
+    ]) {
+      const refreshRun = createDouble([
+        [planRow()],
+        [await storedOf(spy, { topDownThesis: storedThesis })],
+        [{ id: spyId }],
+        [],
+        [],
+      ]);
+      await expect(
+        repositoryFor(refreshRun.database).collect({
+          ...RUN,
+          candidates: [spy],
+        })
+      ).resolves.toEqual({ created: 0, expired: 0, unchanged: 0, updated: 1 });
+      const updateOp = refreshRun.operations.find(
+        (op) => op.kind === "update" && op.table === goLiveDrafts
+      );
+      expect(setOf(updateOp)).toMatchObject({
+        revision: NEXT_REVISION,
+        topDownThesis: THESIS,
+      });
+    }
+
+    // Approved/rejected drafts never mutate even when thesis differs.
+    for (const state of ["approved", "rejected"] as const) {
+      const decidedRun = createDouble([
+        [planRow()],
+        [await storedOf(spy, { state, topDownThesis: null })],
+        [],
+        [],
+      ]);
+      await expect(
+        repositoryFor(decidedRun.database).collect({
+          ...RUN,
+          candidates: [spy],
+        })
+      ).resolves.toEqual({ created: 0, expired: 0, unchanged: 1, updated: 0 });
+    }
   });
 
   it("uses the current time by default", async () => {

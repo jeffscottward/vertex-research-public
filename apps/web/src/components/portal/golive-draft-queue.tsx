@@ -94,6 +94,8 @@ import {
   staleDialogReason,
   strikesText,
   structureText,
+  TOP_DOWN_THESIS_HEADING,
+  topDownThesisView,
 } from "./golive-draft-queue-model.ts";
 
 // Go-live order draft queue (/drafts): the allocation plan in force, the state of the account,
@@ -493,6 +495,51 @@ const DraftActions = ({
   );
 };
 
+const TopDownThesisSection = ({
+  draft,
+}: Readonly<{ draft: GoLiveDraftOutput }>) => {
+  const headingId = useId();
+  const view = topDownThesisView(draft);
+  return (
+    <section
+      aria-labelledby={headingId}
+      className="space-y-2 rounded-md border border-border bg-muted/20 p-3"
+      data-golive-topdown-thesis={view.status}
+    >
+      <h5 className="font-medium text-sm" id={headingId}>
+        {view.heading}
+      </h5>
+      {view.status === "complete" ? (
+        <ol className="space-y-2 text-sm">
+          {view.items.map((item) => (
+            <li
+              className="space-y-0.5"
+              data-thesis-key={item.key}
+              data-thesis-step={item.step}
+              key={item.key}
+            >
+              <div className="font-medium text-muted-foreground text-xs">
+                {item.step}. {item.label}
+              </div>
+              <p className="text-foreground">{item.value}</p>
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <p
+          className={
+            view.status === "missing"
+              ? "text-sm text-warning-foreground"
+              : "text-muted-foreground text-sm"
+          }
+        >
+          {view.message}
+        </p>
+      )}
+    </section>
+  );
+};
+
 const DraftRow = ({
   busy,
   canDecide,
@@ -621,6 +668,7 @@ const DraftRow = ({
             <Field label="Decision note">{draft.decisionNote}</Field>
           )}
         </dl>
+        <TopDownThesisSection draft={draft} />
         {draft.state === "proposed" && canDecide ? (
           <DraftActions
             busy={busy}
@@ -706,6 +754,31 @@ const DIALOG_SUBMIT: Readonly<Record<Decision["type"], string>> = {
   send: "Send order",
 };
 
+const DialogTopDownThesis = ({
+  draft,
+  type,
+}: Readonly<{ draft: GoLiveDraftOutput; type: Decision["type"] }>) => {
+  const items = type === "approve" ? topDownThesisView(draft).items : [];
+  return items.length === 0 ? null : (
+    <div
+      className="max-h-48 space-y-1.5 overflow-y-auto rounded-md border border-border bg-muted/30 p-2.5 text-xs"
+      data-golive-dialog-topdown-thesis=""
+    >
+      <p className="font-medium text-foreground">{TOP_DOWN_THESIS_HEADING}</p>
+      <ol className="space-y-1.5">
+        {items.map((item) => (
+          <li data-dialog-thesis-step={item.step} key={item.key}>
+            <span className="font-medium text-muted-foreground">
+              {item.step}. {item.label}:
+            </span>{" "}
+            <span>{item.value}</span>
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+};
+
 const DecisionDialog = ({
   busy,
   context,
@@ -763,7 +836,7 @@ const DecisionDialog = ({
     >
       <DialogContent
         aria-modal="true"
-        className="max-w-md"
+        className="max-h-[85vh] max-w-lg overflow-y-auto"
         closeLabel="Cancel and close"
         data-golive-dialog={type}
         description={
@@ -824,6 +897,7 @@ const DecisionDialog = ({
                 </Field>
               ))}
             </dl>
+            <DialogTopDownThesis draft={draft} type={type} />
             {needsTick ? (
               <div className="flex items-start gap-2">
                 <input

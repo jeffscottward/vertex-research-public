@@ -4,6 +4,7 @@ import { z } from "zod";
 import { AGENT_OPS_API_ERRORS } from "./agent-ops.ts";
 import { CalendarDateSchema } from "./calendar-date.ts";
 import { NautilusArmStatusOutputSchema } from "./nautilus-arm.ts";
+import { TopDownThesisSchema } from "./top-down-thesis.ts";
 import {
   VertexComboInputSchema,
   VertexComboLegSchema,
@@ -88,6 +89,7 @@ export const GOLIVE_NOT_APPROVABLE_VALUES = [
   "PRECHECK_DENIED",
   "DRAFT_NOT_PROPOSED",
   "DRAFT_EXPIRED",
+  "MISSING_TOP_DOWN_THESIS",
 ] as const;
 // The send of an approved entry draft, read from the order intent store: not_sent (no send has
 // run), refused (the order bridge refused the last send before IBKR: nothing was sent), sent
@@ -392,6 +394,8 @@ export const GoLiveDraftCandidateSchema = z
     sleeveKey: z.string().min(1).max(40),
     structure: GoLiveStructureSchema,
     symbol: SymbolSchema,
+    // Required 4-part macro-first pre-trade thesis for every opening entry candidate.
+    topDownThesis: TopDownThesisSchema,
   })
   .strict()
   .refine((draft) => draft.longStrike !== draft.shortStrike, {
@@ -537,6 +541,8 @@ export const GoLiveDraftSchema = z
     state: GoLiveDraftStateSchema,
     structure: GoLiveStructureSchema,
     symbol: z.string(),
+    // 4-part macro-first pre-trade thesis (null for closing/exit drafts or legacy pre-migration rows).
+    topDownThesis: TopDownThesisSchema.nullable(),
     tradingDay: CalendarDateSchema,
     updatedAt: z.date(),
   })

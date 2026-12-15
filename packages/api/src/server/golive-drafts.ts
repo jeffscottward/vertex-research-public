@@ -19,6 +19,7 @@ import {
   goLiveStrikesFitStructure,
 } from "../contracts/golive-drafts.ts";
 import type { JevVerdictOutput } from "../contracts/jev-verdict.ts";
+import { TopDownThesisSchema } from "../contracts/top-down-thesis.ts";
 import { type ApiContext, releaseRequestDatabase } from "./context.ts";
 import {
   evaluateFinalOrderGate,
@@ -539,9 +540,30 @@ const strikesProblem = (
     : `Draft ${broken.id} has strikes that are the wrong way round for ${broken.structure} and cannot be sized`;
 };
 
+/**
+ * The first stored draft carrying a non-null top-down thesis that fails the 4-part schema, or
+ * null. SQL NULL is valid for closing (exit) drafts and pre-migration legacy rows (opening rows
+ * with NULL are flagged MISSING_TOP_DOWN_THESIS in notApprovableReasons); a corrupt non-null JSON
+ * value fails loud here rather than crashing the queue response.
+ */
+const topDownThesisProblem = (
+  records: readonly GoLiveDraftRecord[]
+): string | null => {
+  const broken = records.find(
+    (record) =>
+      record.topDownThesis !== null &&
+      !TopDownThesisSchema.safeParse(record.topDownThesis).success
+  );
+  return broken === undefined
+    ? null
+    : `Draft ${broken.id} has a stored top-down thesis that is not valid`;
+};
+
 // The stored drafts that the sizing would refuse, by name: wrong strikes first.
 const draftsProblem = (records: readonly GoLiveDraftRecord[]): string | null =>
-  strikesProblem(records) ?? approvedOrderProblem(records);
+  strikesProblem(records) ??
+  approvedOrderProblem(records) ??
+  topDownThesisProblem(records);
 
 // What the store holds is checked before it is sized and returned: a problem is named, so it
 // never fails the answer as an unexplained 500 and never reaches the page.

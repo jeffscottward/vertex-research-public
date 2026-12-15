@@ -1266,16 +1266,26 @@ describe("sameCombo", () => {
 });
 
 describe("notApprovableReasons", () => {
+  const validThesis = {
+    macroTopDown:
+      "VIX 18.0 contango, 3M rate 4.0%, constructive equity backdrop.",
+    portfolioVolatilityTarget: "2% max-loss position budget inside plan caps.",
+    ideaDriver:
+      "Trend signal + vol gate; live JEV/net drift checked server-side.",
+    systematicProcess: "Vertex plan v2 sleeve systematic playbook.",
+  };
   const approvable = (
     overrides: Partial<GoLiveNotApprovableInput> = {},
     draftOverrides: Partial<GoLiveNotApprovableInput["draft"]> = {}
   ): GoLiveNotApprovableInput => ({
     draft: {
       entryBasis: "signal_today",
+      kind: "entry",
       planId: "plan",
       planVersion: 2,
       quote: { asOf: new Date(NOW.getTime() - 30_000), source: "ibkr_live" },
       state: "proposed",
+      topDownThesis: validThesis,
       ...draftOverrides,
     },
     nlv: NLV,
@@ -1355,6 +1365,12 @@ describe("notApprovableReasons", () => {
         approvable({}, { state: "expired" }),
         ["DRAFT_NOT_PROPOSED", "DRAFT_EXPIRED"],
       ],
+      [approvable({}, { topDownThesis: null }), ["MISSING_TOP_DOWN_THESIS"]],
+      // Closing / risk-reducing exit orders are exempt from the opening top-down thesis requirement.
+      [
+        approvable({}, { entryBasis: null, kind: "exit", topDownThesis: null }),
+        [],
+      ],
     ];
     for (const [input, expected] of cases)
       expect(notApprovableReasons(input)).toEqual(expected);
@@ -1369,6 +1385,7 @@ describe("notApprovableReasons", () => {
             entryBasis: "model_holds_account_does_not",
             quote: null,
             state: "expired",
+            topDownThesis: null,
           }
         )
       )
