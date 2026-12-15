@@ -185,6 +185,26 @@ under the knowledge base's limit of 10). Round 2 procedure: add V8 and its reaso
 `<out>/round-2/`. A round-2 result is capped at "Weak edge (exploratory)", because validation and holdout are no
 longer untouched; "Edge shown" then needs data after 2026-12-11.
 
+### Round 2 amendment (2026-12-15, after round 1 gave "No edge")
+
+Round 1 result (section 12): every variant lost money on train after costs, and V0's gross P&L before costs was
+about 0 (−$600 over 260 trades). Before choosing V8, one train-only diagnostic ran (validation and holdout not
+read): the mean gross P&L per trade of the round-1 rules for quantiles 0.90, 0.95, 0.97 and holds of 1, 2, 3, 4, 6,
+9 and 12 bars (21 cells, read in both directions, so 42 looks). Holds of 4 bars or more had a negative mean gross for
+the reel's direction (for example −$282 per trade at quantile 0.97 and 12 bars, 39 trades; `run.py --scan` repeats the scan): the gap continued
+instead of closing. V8 trades with the gap. Among the reversed cells with at least 30 train trades, V8 is the one
+with the highest train net P&L, the section 8 choice rule.
+
+|#|Fit lookback (obs)|Quantile|Hold (bars)|Skip open / close (min)|Direction|Reason|
+|---|---|---|---|---|---|---|
+|V8|663|0.97|12|0 / 0|With the gap (`direction = −1`)|The train-only scan shows that gaps continue over 30-60 minutes|
+
+V8 runs alone (`run.py --round 2`, output `<out>/round-2/`). Its verdict is capped at "Weak edge (exploratory)": the
+42 looks at train plus the round-1 validation and holdout results make every V8 number exploratory. "Edge shown"
+for V8 needs data after 2026-12-11 that no run has read.
+
+### Run guards
+
 Run guards (as in `fom-netflow-veto` and `trend-trio`): `run.py` refuses to run when the design text above the
 results heading has a different SHA-256 than `study.DESIGN_SHA256`, when a file of the study (design folder,
 `residual_reversion` package, test file, backtest folder) is not committed, tracked or not, when `results.json`

@@ -31,7 +31,7 @@ from strategies.pairs import ols
 
 DESIGN = (Path(__file__).resolve().parents[4] / "docs" / "vertex-rebuild" / "designs"
           / "vertex-reel-residual-reversion" / "design.md")
-DESIGN_SHA256 = "1a2ae790d959a50c501b82096f15e060f65e11c44680811e60a17b64c7bca5da"
+DESIGN_SHA256 = "d71c32bd52cf9afbf9cc9fea07cdb38c386505bceabe87450580fdbd8d1cacf3"
 RESULTS_HEADING = "## 12. Results"
 
 NEW_YORK = ZoneInfo("America/New_York")
@@ -95,6 +95,7 @@ class Params:
     hold: int = 1
     skip_open_minutes: int = 0  # ignore signals in the first N minutes of the session
     skip_close_minutes: int = 0  # and in the last N minutes (by bar close)
+    direction: int = 1  # +1 trades against the gap (the reel); -1 trades with it (round-2 continuation variant)
 
 
 @dataclass(frozen=True)
@@ -243,7 +244,7 @@ def backtest(obs: Sequence[Observation], signals: Sequence[Mapping[float, Signal
                or b.es.contract != a.es.contract for a, b in zip(path, path[1:])):
             continue
         entry, exit_ = obs[i + 1], obs[last]
-        side = 1 if s.gap < 0 else -1
+        side = params.direction * (1 if s.gap < 0 else -1)
         n_es = hedge_contracts(s.beta_es, o.nq.close, o.es.close)
         nq_pnl = side * (exit_.nq.close - entry.nq.open) * MULTIPLIER["NQ"]
         es_pnl = -side * n_es * (exit_.es.close - entry.es.open) * MULTIPLIER["ES"]

@@ -52,6 +52,9 @@ VARIANTS = (
     Variant("V6", Params(window=200), 1, "A shorter fit window follows the current ES/NQ relation"),
     Variant("V7", Params(skip_open_minutes=30, skip_close_minutes=15), 1, "Open and close bars are noisy"),
 )
+# Round 2 (design section 8): one variant, run alone, output to <out>/round-2/, verdict capped.
+ROUND2 = Variant("V8", Params(quantile=0.97, hold=12, direction=-1), 2,
+                 "Train-only horizon scan: gaps continue over 30-60 minutes; trade with the gap, hold 60 minutes")
 
 
 def load(path: Path) -> list[study.Bar]:
@@ -170,16 +173,20 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--data", type=Path, default=DEFAULT_OUT / "data")
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT)
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--round", type=int, choices=(1, 2), default=1)
+    parser.add_argument("--scan", action="store_true", help="train-only horizon scan that chose V8 (no validation or holdout)")
     args = parser.parse_args(argv)
+    variants = VARIANTS if args.round == 1 else (ROUND2,)
     design = study.design_sha256()
     if design != study.DESIGN_SHA256:
         raise SystemExit(f"design text above '{study.RESULTS_HEADING}' changed: {design} != {study.DESIGN_SHA256}")
-    data_dir, out = outside_repository(args.data), outside_repository(args.out)
+    data_dir = outside_repository(args.data)
+    out = outside_repository(args.out if args.round == 1 else args.out / "round-2")
     files = [data_dir / f"{s}_5min.csv" for s in SYMBOLS]
     obs = study.observations(*(load(f) for f in files))
     hashed = data_hash(files)
     rows_by_lookback = {w: study.gap_series(obs, w, (0.90, 0.95, 0.97))
-                        for w in sorted({v.params.window for v in VARIANTS})}
+                        for w in sorted({v.params.window for v in (*VARIANTS, ROUND2)})}
     train_start = study.first_full_day(obs, max(rows_by_lookback))
     if train_start is None:
         raise SystemExit("not enough observations for the longest fit lookback")
@@ -192,8 +199,19 @@ def main(argv: list[str] | None = None) -> int:
     def days(window: str) -> list[str]:
         return study.session_days(obs, *windows[window])
 
+    if args.scan:
+        for q in (0.90, 0.95, 0.97):
+            for hold in (1, 2, 3, 4, 6, 9, 12):
+                cells = []
+                for direction in (1, -1):
+                    v = Variant("scan", Params(quantile=q, hold=hold, direction=direction), 2, "scan")
+                    got = run(v, "train")
+                    cells.append(f"direction {direction:+d}: {len(got)} trades, gross/trade "
+                                 f"{sum(t.gross for t in got) / max(1, len(got)):.1f}, net {study.total(got):.1f}")
+                print(f"q {q:.2f} hold {hold:2d} | " + " | ".join(cells))
+        return 0
     if args.dry_run:
-        for v in VARIANTS:
+        for v in variants:
             counts = []
             for w, (start, end) in windows.items():
                 n = sum(1 for r in rows_by_lookback[v.params.window]
@@ -207,10 +225,10 @@ def main(argv: list[str] | None = None) -> int:
     if (out / "results.json").exists():
         raise SystemExit(f"{out / 'results.json'} exists: the study runs once")
 
-    train = {v.name: run(v, "train") for v in VARIANTS}
-    chosen_name = study.choose(train, [v.name for v in VARIANTS])
-    reel = VARIANTS[0]
-    by_name = {v.name: v for v in VARIANTS}
+    train = {v.name: run(v, "train") for v in variants}
+    chosen_name = study.choose(train, [v.name for v in variants])
+    reel = variants[0]
+    by_name = {v.name: v for v in variants}
     picks = [reel] if chosen_name in (None, reel.name) else [reel, by_name[chosen_name]]
     trades = {(v.name, "train"): train[v.name] for v in picks}
     trades |= {(v.name, w): run(v, w) for v in picks for w in WINDOWS}
@@ -220,7 +238,7 @@ def main(argv: list[str] | None = None) -> int:
         verdicts[reel.name] = study.Verdict("No edge", verdicts[reel.name].checks)
     windows_m = {f"{v.name} {w}": metrics(trades[(v.name, w)], days(w)) for v in picks for w in windows}
     log = [{"variant": v.name, "round": v.round, "reason": v.reason, "params": asdict(v.params),
-            "train": metrics(train[v.name], days("train"))} for v in VARIANTS]
+            "train": metrics(train[v.name], days("train"))} for v in variants]
     commit = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
     holdout_trades = {v.name: [asdict(t) | {"net": t.net} for t in trades[(v.name, "holdout")]] for v in picks}
     result = {"generatedAt": datetime.now(UTC).isoformat(timespec="seconds"), "commit": commit, "designSha256": design,
@@ -231,7 +249,7 @@ def main(argv: list[str] | None = None) -> int:
     out.mkdir(parents=True, exist_ok=True)
     (out / "results.json").write_text(json.dumps(result, indent=1))  # json-data-ignore: research report outside the repository
 
-    series = {f"{v.name} {'(reel)' if v is reel else '(chosen)'}": cumulative(
+    series = {f"{v.name} {'(reel)' if v is VARIANTS[0] else '(chosen)' if v.round == 1 else '(round 2)'}": cumulative(
         trades[(v.name, "train")] + trades[(v.name, "validation")] + trades[(v.name, "holdout")]) for v in picks}
     bounds = [(name, int(datetime.fromisoformat(start + "T14:30:00").replace(tzinfo=UTC).timestamp()))
               for name, (start, _) in windows.items()]
@@ -242,7 +260,8 @@ def main(argv: list[str] | None = None) -> int:
                      "docs/vertex-rebuild/designs/vertex-reel-residual-reversion/design.md.\n", "## Answer\n"]
     for v in picks:
         vd, hold = verdicts[v.name], trades[(v.name, "holdout")]
-        md.append(f"- **{v.name}{' (reel rules)' if v is reel else ' (chosen on train)'}: {vd.label}.** Last week "
+        label = " (reel rules)" if v is VARIANTS[0] else " (chosen on train)" if v.round == 1 else " (round 2)"
+        md.append(f"- **{v.name}{label}: {vd.label}.** Last week "
                   f"(2026-12-07 to 12-11): {len(hold)} trades, net {usd(study.total(hold))} after costs; validation "
                   f"net {usd(study.total(trades[(v.name, 'validation')]))}.")
         md.extend(f"  - {'✅' if ok else '❌'} {name}: {value}" for name, ok, value in vd.checks)

@@ -245,3 +245,13 @@ def test_contract_specs_match_the_backtesting_presets():
 
 def test_the_committed_design_matches_the_frozen_hash():
     assert study.design_sha256() == study.DESIGN_SHA256
+
+
+def test_direction_minus_one_trades_with_the_gap():
+    nq, es, zn = _market(60, shock_at=45)
+    obs = study.observations(nq, es, zn)
+    rows = study.gap_series(obs, 20, (0.9,))
+    base = [t for t in study.backtest(obs, rows, Params(window=20), Costs()) if t.gap < -20][0]
+    flipped = [t for t in study.backtest(obs, rows, Params(window=20, direction=-1), Costs()) if t.gap < -20][0]
+    assert flipped.side == -base.side and flipped.gross == pytest.approx(-base.gross)
+    assert flipped.fees == base.fees
