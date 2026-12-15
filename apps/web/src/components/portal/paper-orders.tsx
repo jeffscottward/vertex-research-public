@@ -12,7 +12,14 @@ import type {
   VertexOrderInput,
 } from "@darkfactory/api";
 import { Button, Input, Label, StatusBadge } from "@darkfactory/ui";
-import { type FormEvent, useCallback, useEffect, useId, useState } from "react";
+import {
+  type FormEvent,
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
 
 import {
   type PaperOrdersGateway,
@@ -526,18 +533,39 @@ export const PaperOrders = ({ gateway, initialDraft }: PaperOrdersProps) => {
   const [resetCash, setResetCash] = useState("100000");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const mounted = useRef(false);
+  const refreshAbort = useRef<AbortController | null>(null);
+
+  const abortPendingRefresh = useCallback(() => {
+    refreshAbort.current?.abort();
+  }, []);
 
   const refresh = useCallback(async () => {
+    abortPendingRefresh();
+    const controller = new AbortController();
+    refreshAbort.current = controller;
+    let next: PaperOrdersStatus;
     try {
-      setStatus(await gateway.status({}));
+      next = await gateway.status({}, { signal: controller.signal });
     } catch (error) {
-      setMessage(paperOrderErrorMessage(error));
+      if (!controller.signal.aborted) {
+        setMessage(paperOrderErrorMessage(error));
+      }
+      return;
     }
-  }, [gateway]);
+    if (!controller.signal.aborted) {
+      setStatus(next);
+    }
+  }, [abortPendingRefresh, gateway]);
 
   useEffect(() => {
+    mounted.current = true;
     void refresh();
-  }, [refresh]);
+    return () => {
+      mounted.current = false;
+      abortPendingRefresh();
+    };
+  }, [abortPendingRefresh, refresh]);
 
   useEffect(() => {
     if (initialDraft === undefined || initialDraft === null) return;
@@ -567,95 +595,119 @@ export const PaperOrders = ({ gateway, initialDraft }: PaperOrdersProps) => {
     }
   }, [initialDraft]);
 
-  const runAction = async (step: () => Promise<void>) => {
+  const runAction = async <T,>(
+    request: () => Promise<T>,
+    apply: (result: T) => Promise<void> | void
+  ) => {
     setBusy(true);
     setMessage(null);
     try {
-      await step();
+      const result = await request();
+      if (!mounted.current) return;
+      await apply(result);
     } catch (error) {
-      setMessage(paperOrderErrorMessage(error));
+      if (mounted.current) {
+        setMessage(paperOrderErrorMessage(error));
+      }
     } finally {
-      setBusy(false);
+      if (mounted.current) {
+        setBusy(false);
+      }
     }
   };
 
   const handleSinglePreview = (event: FormEvent) => {
     event.preventDefault();
-    void runAction(async () => {
-      const result = await gateway.preview(buildPaperSingleInput(singleForm));
-      setSinglePreview(result);
-      setComboPreview(null);
-    });
+    void runAction(
+      () => gateway.preview(buildPaperSingleInput(singleForm)),
+      (result) => {
+        setSinglePreview(result);
+        setComboPreview(null);
+      }
+    );
   };
 
   const handleComboPreview = (event: FormEvent) => {
     event.preventDefault();
-    void runAction(async () => {
-      const result = await gateway.comboPreview(
-        buildPaperVerticalInput(verticalForm)
-      );
-      setComboPreview(result);
-      setSinglePreview(null);
-    });
+    void runAction(
+      () => gateway.comboPreview(buildPaperVerticalInput(verticalForm)),
+      (result) => {
+        setComboPreview(result);
+        setSinglePreview(null);
+      }
+    );
   };
 
   const handleSingleSubmit = (token: string, order: VertexOrderInput) => {
-    void runAction(async () => {
-      const res = await gateway.submit({
-        confirm: true,
-        confirmToken: token,
-        fillImmediately,
-        order,
-      });
-      setSinglePreview(null);
-      setMessage(res.message);
-      await refresh();
-    });
+    void runAction(
+      () =>
+        gateway.submit({
+          confirm: true,
+          confirmToken: token,
+          fillImmediately,
+          order,
+        }),
+      async (res) => {
+        setSinglePreview(null);
+        setMessage(res.message);
+        await refresh();
+      }
+    );
   };
 
   const handleComboSubmit = (token: string, order: VertexComboInput) => {
-    void runAction(async () => {
-      const res = await gateway.comboSubmit({
-        confirm: true,
-        confirmToken: token,
-        fillImmediately,
-        order,
-      });
-      setComboPreview(null);
-      setMessage(res.message);
-      await refresh();
-    });
+    void runAction(
+      () =>
+        gateway.comboSubmit({
+          confirm: true,
+          confirmToken: token,
+          fillImmediately,
+          order,
+        }),
+      async (res) => {
+        setComboPreview(null);
+        setMessage(res.message);
+        await refresh();
+      }
+    );
   };
 
   const handleFillWorking = (orderId: string) => {
-    void runAction(async () => {
-      const res = await gateway.fill({ orderId });
-      setMessage(res.message);
-      await refresh();
-    });
+    void runAction(
+      () => gateway.fill({ orderId }),
+      async (res) => {
+        setMessage(res.message);
+        await refresh();
+      }
+    );
   };
 
   const handleCancelWorking = (orderId: string) => {
-    void runAction(async () => {
-      const res = await gateway.cancel({ orderId });
-      setMessage(res.message);
-      await refresh();
-    });
+    void runAction(
+      () => gateway.cancel({ orderId }),
+      async (res) => {
+        setMessage(res.message);
+        await refresh();
+      }
+    );
   };
 
   const handleResetConfirm = (event: FormEvent) => {
     event.preventDefault();
-    void runAction(async () => {
-      const res = await gateway.reset({
-        confirm: true,
-        startingCash: Number(resetCash),
-      });
-      setResetOpen(false);
-      setSinglePreview(null);
-      setComboPreview(null);
-      setMessage(res.message);
-      await refresh();
-    });
+    void runAction(
+      () =>
+        gateway.reset({
+          confirm: true,
+          startingCash: Number(resetCash),
+        }),
+      async (res) => {
+        setResetOpen(false);
+        setSinglePreview(null);
+        setComboPreview(null);
+        setMessage(res.message);
+        await refresh();
+      }
+    );
   };
 
   const handlePrepareClose = (pos: PaperPositionRecordOutput) => {
