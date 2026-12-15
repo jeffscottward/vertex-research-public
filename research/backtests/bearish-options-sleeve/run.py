@@ -49,7 +49,7 @@ def _build_equity_svg(data: dict) -> str:
     plot_w, plot_h = w - left - right, h - top - bottom
 
     series_defs = [
-        ("RB-PUT-TP50", "#10b981", "RB-PUT-TP50 (#1: 50% TP, +0.07 SR)"),
+        ("RB-PUT-TP50", "#10b981", "RB-PUT-TP50 (50% TP)"),
         ("RB-PUT-TP65", "#38bdf8", "RB-PUT-TP65 (65% TP)"),
         ("RB-PUT-HOLD", "#60a5fa", "RB-PUT-HOLD (Owner Hold)"),
         ("RB-BCALL-HOLD", "#a855f7", "RB-BCALL-HOLD (Bear Call)"),
@@ -290,8 +290,10 @@ def _build_report_md(data: dict) -> str:
     all_recs = [data["candidates"][cid] for cid in st.CANDIDATE_IDS] + [data["isolated3Etf"]]
     passers = [r["id"] for r in all_recs if r["gates"]["allPass"]]
     top_thin = data["thinSpread167"]
-    parity_all = all(v.get("pass") is True for v in data["nautilusParity"].values() if v.get("checked"))
     parity_checked = sum(1 for v in data["nautilusParity"].values() if v.get("checked"))
+    parity_all = parity_checked > 0 and all(
+        v.get("pass") is True for v in data["nautilusParity"].values() if v.get("checked")
+    )
 
     lines = [
         "# Bearish / Downtrend Defined-Risk Options Sleeve Backtest",

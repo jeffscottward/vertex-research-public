@@ -293,6 +293,8 @@ def test_neff_identities_zero_var_exclusion_and_no_cliff() -> None:
     assert abs(b_at - b_below) < 1e-3
     assert abs(b_above - b_at) < 1e-3
     assert val.continuous_expected_max_sharpe(1.0, v) == 0.0
+    with pytest.raises(ValueError):
+        val.continuous_expected_max_sharpe(-1.0, v)
 
     # DSR(N_eff) >= DSR(N_raw) when N_eff < N_raw
     rets = [0.003 if i % 3 != 0 else -0.002 for i in range(400)]
@@ -313,3 +315,25 @@ def test_holdout_and_monte_carlo_determinism() -> None:
     mc1 = val.date_clustered_ror_monte_carlo(res.trades, paths=200, seed=42)
     mc2 = val.date_clustered_ror_monte_carlo(res.trades, paths=200, seed=42)
     assert mc1 == mc2
+
+
+def test_stale_iv_carries_forward_previous_bar_not_entry_bar() -> None:
+    # Entry bar has IV=20, bar 2 rises to IV=50, bar 3 is missing (stale-iv exit).
+    # Exit valuation on bar 3 must carry forward IV=50 from bar 2, not IV=20 from entry bar.
+    closes = [400.0] * 60
+    ivs_jump: list[float | None] = [20.0, 20.0, 50.0, None] + [20.0] * 56
+    ivs_flat: list[float | None] = [20.0, 20.0, 20.0, None] + [20.0] * 56
+    spec = pr.VerticalSpec("putDebitVertical", 45, 30, 60, 0.50, 0.25, max_loss_pct=2.0, max_debit_pct_width=0.60)
+    t_jump, _ = pr.price_vertical_series(
+        _make_market("SPY", closes, iv=ivs_jump, start=date(2024, 1, 2)),
+        [spec] + [None] * 59,
+        start_date="2024-01-02",
+    )
+    t_flat, _ = pr.price_vertical_series(
+        _make_market("SPY", closes, iv=ivs_flat, start=date(2024, 1, 2)),
+        [spec] + [None] * 59,
+        start_date="2024-01-02",
+    )
+    assert len(t_jump) == 1 and t_jump[0].exit_reason == "stale-iv"
+    assert len(t_flat) == 1 and t_flat[0].exit_reason == "stale-iv"
+    assert t_jump[0].exit_price != t_flat[0].exit_price

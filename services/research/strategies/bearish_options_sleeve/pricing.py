@@ -81,7 +81,7 @@ class CostModel:
         if self.override_half_spread is not None:
             pct = self.override_half_spread
             floor = om.MIN_HALF_SPREAD
-            if self.vol_scale_floor is not None and vix_level is not None and vix_level > 0:
+            if self.vol_scale_floor is not None and vix_level is not None and math.isfinite(vix_level) and vix_level > 0:
                 mult = max(1.0, vix_level / self.vol_scale_floor)
                 pct *= mult
                 floor *= mult
@@ -181,7 +181,7 @@ def choose_expiry_bounded(
     entry_day = parse(entry)
     candidates = [
         exp
-        for exp in expirations_after(entry_day, dte_max + 35, calendar)
+        for exp in expirations_after(entry_day, dte_max // 28 + 2, calendar)
         if dte_min <= (exp - entry_day).days <= dte_max
     ]
     if not candidates:
@@ -385,8 +385,12 @@ def _price_single_entry(
 
     for bar in range(entry + 1, last + 1):
         bar_day = parse(market.dates[bar])
-        cur_iv = market.iv_index[bar] if market.iv_index[bar] is not None else iv_level
-        cur_rate = market.rate[bar] if market.rate[bar] is not None else rate
+        if market.iv_index[bar] is not None:
+            iv_level = market.iv_index[bar]
+        if market.rate[bar] is not None:
+            rate = market.rate[bar]
+        cur_iv = iv_level
+        cur_rate = rate
         stale += market.iv_index[bar] is None or market.rate[bar] is None
         days_left = (expiry - bar_day).days + day_left(market.dates[bar])
         cur_vix3m = None if vix3m_aligned is None else vix3m_aligned[bar]

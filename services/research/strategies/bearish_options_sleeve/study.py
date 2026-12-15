@@ -339,7 +339,7 @@ def run_study(
         n_eff_ctx = neff_ctx["nEff"]
         sr_var_ctx = neff_ctx["dailySharpeVariance"]
 
-        summ_1x = val.summarize_ledger(r1, n_trials=n_raw_ctx)
+        summ_1x = val.summarize_ledger(r1, n_trials=n_raw_ctx, sharpe_variance=sr_var_ctx)
         summ_2x = val.summarize_ledger(r2, n_trials=n_raw_ctx)
         summ_vol = val.summarize_ledger(rv, n_trials=n_raw_ctx)
         holdouts = val.holdout_breakdown(r1)
@@ -427,7 +427,9 @@ def run_study(
         rank_pool,
         key=lambda cid: (
             candidates_out[cid]["summary"]["sharpe"] if candidates_out[cid]["summary"]["sharpe"] is not None else -1e9,
-            candidates_out[cid]["holdouts"]["autopilotOosSharpe"] or -1e9,
+            candidates_out[cid]["holdouts"]["autopilotOosSharpe"]
+            if candidates_out[cid]["holdouts"]["autopilotOosSharpe"] is not None
+            else -1e9,
         ),
     )
     r_thin, _t_thin, _d_thin, _dt_thin = _run_ledger_bundle(top_id, bundle, capital, cost_thin)

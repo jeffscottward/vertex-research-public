@@ -160,7 +160,7 @@ def effective_trial_count(return_maps: Mapping[str, Mapping[str, float]]) -> dic
 
 def continuous_expected_max_sharpe(n_eff: float, sharpe_variance: float) -> float:
     """Continuous Bailey & Lopez de Prado (2014) expected max Sharpe with zero cliff at N_eff = 2."""
-    if not (math.isfinite(n_eff) and math.isfinite(sharpe_variance) and sharpe_variance >= 0.0):
+    if not (math.isfinite(n_eff) and n_eff >= 0.0 and math.isfinite(sharpe_variance) and sharpe_variance >= 0.0):
         raise ValueError("n_eff and sharpe_variance must be finite and non-negative")
     if n_eff <= 1.0 or sharpe_variance == 0.0:
         return 0.0
@@ -492,6 +492,10 @@ def verify_nautilus_parity(
     }
 
 
-def summarize_ledger(result: lg.LedgerResult, n_trials: int = 1) -> dict:
+def summarize_ledger(
+    result: lg.LedgerResult,
+    n_trials: int = 1,
+    sharpe_variance: float | None = None,
+) -> dict:
     """Wrapper around `qc_ports.metrics.summarize` with full summary fields."""
-    return qm.summarize(result, n_trials=n_trials)
+    return qm.summarize(result, n_trials=n_trials, sharpe_variance=sharpe_variance)

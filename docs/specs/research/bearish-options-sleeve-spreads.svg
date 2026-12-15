@@ -154,7 +154,7 @@
     16.7%
   </text>
 
-  <!-- Right chart: 20-Year Walk-Forward & Bear Regime Timeline -->
+  <!-- Right chart: 20-Year Chronological Holdout & Bear Regime Timeline -->
   <rect
     x="566"
     y="84"
@@ -165,7 +165,7 @@
     stroke="#1f2937"
   />
   <text x="588" y="112" fill="#e2e8f0" font-size="14" font-weight="700">
-    20-Year Timeline: Walk-Forward OOS Folds &amp; Bear Regimes
+    20-Year Timeline: Chronological OOS Holdouts &amp; Bear Regimes
   </text>
   <text x="588" y="130" fill="#94a3b8" font-size="11">
     Common measured window: 2007-01-03 to 2026-12-14 (VIX3M + 200-day SMA
@@ -319,9 +319,9 @@
     Dec
   </text>
 
-  <!-- 3 Anchored Walk-Forward OOS Folds below axis -->
+  <!-- 3 Chronological OOS Holdout Windows below axis -->
   <text x="588" y="264" fill="#cbd5e1" font-size="11.5" font-weight="700">
-    Anchored Walk-Forward OOS Folds (Zero Lookahead)
+    Chronological OOS Holdout Windows (Fixed Rules, Zero Lookahead)
   </text>
 
   <!-- Fold 1: Train 2007-2016, OOS 2017-2019 (captures 2018 Q4 bear) -->
@@ -335,7 +335,7 @@
     stroke="#475569"
   />
   <text x="710" y="294" text-anchor="middle" fill="#94a3b8" font-size="10.5">
-    Train: 2007-2016
+    Prior: 2007-2016
   </text>
   <rect
     x="827"
@@ -368,7 +368,7 @@
     stroke="#475569"
   />
   <text x="744" y="328" text-anchor="middle" fill="#94a3b8" font-size="10.5">
-    Train: 2007-2019
+    Prior: 2007-2019
   </text>
   <rect
     x="896"
@@ -401,7 +401,7 @@
     stroke="#475569"
   />
   <text x="790" y="362" text-anchor="middle" fill="#94a3b8" font-size="10.5">
-    Train: 2007-2023
+    Prior: 2007-2023
   </text>
   <rect
     x="988"

@@ -339,7 +339,7 @@
     Bear Call Credit
   </text>
   <text x="833" y="291" text-anchor="middle" fill="#94a3b8" font-size="10">
-    0.25/0.10d · 45 DTE
+    0.30/0.15d · 45 DTE
   </text>
   <text x="833" y="308" text-anchor="middle" fill="#cbd5e1" font-size="10">
     Hold · TP50 (+theta)
@@ -426,8 +426,8 @@
     4. FULL VALIDATION &amp; GATE BATTERY
   </text>
   <text x="620" y="470" fill="#e2e8f0" font-size="11.5">
-    • 3-Fold Walk-Forward OOS (incl. 2018 Q4, 2022 Bear, Dec 2026) vs Always-On
-    Baseline
+    • 3 Chronological OOS Holdouts (incl. 2018 Q4, 2022 Bear, Dec 2026) vs
+    Always-On Baseline
   </text>
   <text x="620" y="489" fill="#e2e8f0" font-size="11.5">
     • 1,000-Path Monte Carlo · 2x Cost Stress + 16.7% Counterfactual · Raw &amp;
