@@ -256,7 +256,7 @@ data enough to test a residual reversion edge of this size?"
 |`services/research/strategies/residual_reversion/__init__.py`|Create (empty)|
 |`services/research/strategies/residual_reversion/study.py`|Create: the study logic below|
 |`services/research/tests/test_residual_reversion.py`|Create: unit tests below|
-|`services/research/tests/ci-suites.txt`|Modify: add the line `tests/test_residual_reversion.py` (the core-lane suite list of `scripts/ci/research-python.sh`)|
+|`services/research/tests/ci-suites.txt`|Modify: add the test file path relative to `services/research/` (the core-lane suite list of `scripts/ci/research-python.sh`)|
 |`research/backtests/residual-reversion/fetch_data.py`|Create: bar fetch (section 6)|
 |`research/backtests/residual-reversion/run.py`|Create: runner below|
 |`research/backtests/residual-reversion/README.md`|Create: how to run, and the result after the run|
@@ -329,3 +329,6 @@ Errata (found by the code review after the runs; the frozen text above stays as 
   intended.
 - Section 11 does not list `Params.direction` and the `run.py` options `--round` and `--scan`; the round-2 amendment
   in section 8 adds them.
+- After the runs, one line of section 11 was reworded so the repository's docs path check passes (a backticked
+  relative test path read as a missing root path). No rule changed. Design hashes at run time: round 1
+  `1a2ae790d959`, round 2 `d71c32bd52cf` (after the V8 amendment); after this rewording `c3b249228bd0`.

@@ -113,7 +113,7 @@
   - `research/backtests/residual-reversion/README.md` (the convention requires one);
   - the edit to `services/research/tests/ci-suites.txt`. There are 9 `ci-suites*.txt` files and line 138 does not say which one;
   - `before-after.svg` and the EGM report files in this design folder.
-- **Fix:** Add a Files table with a "Change" column. Include: "Add the line `tests/test_residual_reversion.py` to `services/research/tests/ci-suites.txt`" (the draft already has it at line 204).
+- **Fix:** Add a Files table with a "Change" column. Include: "Add the test file line (tests/test_residual_reversion.py) to `services/research/tests/ci-suites.txt`" (the draft already has it at line 204).
 
 **IR-9 · 🟡 · lines 134–140**.
 

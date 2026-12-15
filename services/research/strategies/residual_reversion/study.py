@@ -31,7 +31,7 @@ from strategies.pairs import ols
 
 DESIGN = (Path(__file__).resolve().parents[4] / "docs" / "vertex-rebuild" / "designs"
           / "vertex-reel-residual-reversion" / "design.md")
-DESIGN_SHA256 = "d71c32bd52cf9afbf9cc9fea07cdb38c386505bceabe87450580fdbd8d1cacf3"
+DESIGN_SHA256 = "c3b249228bd04c0acce3ef17762d2c1bc77d64269bc18b423ecb4a9351cb5906"
 RESULTS_HEADING = "## 12. Results"
 
 NEW_YORK = ZoneInfo("America/New_York")
