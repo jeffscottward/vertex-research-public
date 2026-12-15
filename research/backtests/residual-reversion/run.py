@@ -148,7 +148,7 @@ def equity_svg(series: dict[str, list[tuple[int, float]]], bounds: list[tuple[st
                      f'font-family="sans-serif">{html.escape(name)}: {html.escape(usd(last))}</text>')
     parts.append(f'<text x="{width - pad}" y="{zero - 6:.1f}" fill="#9aa5b1" font-size="12" text-anchor="end" '
                  f'font-family="sans-serif">$0</text>')
-    parts.append(f'<text x="{width - pad}" y="{pad / 2 + 12}" fill="#9aa5b1" font-size="12" text-anchor="end" '
+    parts.append(f'<text x="{width - pad}" y="{pad / 2 + 32}" fill="#9aa5b1" font-size="12" text-anchor="end" '
                  f'font-family="sans-serif">{html.escape(usd(hi))}</text>')
     parts.append(f'<text x="{width - pad}" y="{height - pad + 16}" fill="#9aa5b1" font-size="12" text-anchor="end" '
                  f'font-family="sans-serif">{html.escape(usd(lo))}</text>')

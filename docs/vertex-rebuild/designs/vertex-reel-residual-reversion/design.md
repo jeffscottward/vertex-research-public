@@ -309,4 +309,15 @@ contract specs equal to the backtesting presets.
 
 ## 12. Results
 
-Pending the single run.
+Single runs at commits `5ecdaccf4` (round 1) and `c7b1ddb8a` (round 2), 2026-12-15, data hash `d94407c2687e`.
+5001 observations; first train day 2026-09-25. Report page (tailnet): `/reports/vertex-residual-reversion/`.
+
+|Run|Trades|Net (base)|Net (stress)|t|Verdict|
+|---|---|---|---|---|---|
+|V0 (reel) train / validation / last week|260 / 134 / 38|−$11,910 / +$1,571 / −$4,428|−$27,510 / −$6,469 / −$6,708|−1.85 / 0.32 / −1.87|No edge|
+|V5 (chosen on train) train / validation / last week|99 / 44 / 14|−$946 / −$2,169 / +$5,621|−$6,886 / −$4,809 / +$4,781|−0.15 / −0.49 / 2.15|No edge|
+|V8 (round 2) train / validation / last week|39 / 23 / 5|+$9,304 / −$7,340 / −$3,742|+$6,964 / −$8,720 / −$4,042|1.37 / −1.49 / −1.53|No edge|
+
+All 8 round-1 variants lost money on train after costs; V0's gross P&L before costs was −$600 over 260 trades. The
+reel's 5-minute gap does not close often enough on IBKR 5-minute bars to pay the costs. R5 and R6 (depth) stay
+untested. Every number is USD per 1 NQ and its ES hedge.

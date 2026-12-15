@@ -22,6 +22,8 @@ Logic: `services/research/strategies/residual_reversion/study.py`; tests:
 Outputs (outside the repository): `~/Documents/reports/web/vertex-residual-reversion/{results.json,report.md,equity.svg}`
 and the bars in `data/`.
 
-## Result
+## Result (2026-12-15)
 
-Pending the single run.
+No edge. The reel's rules (V0) lost $4,428 net last week (38 trades) and $11,910 on train; the best train variant
+(V5) and the round-2 variant (V8) lost on validation. Details: design section 12 and the report page
+`/reports/vertex-residual-reversion/` on the tailnet. Round 2 (`--round 2`) writes to `<out>/round-2/`.
