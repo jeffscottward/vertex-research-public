@@ -254,7 +254,7 @@ export const OPENBB_CROSS_ASSET_SERIES_IDS = keysOf(
 );
 /** `source` passed to `upsertPoints` for `cross-asset-prices`. */
 export const OPENBB_CROSS_ASSET_SOURCE =
-  "vertex-openbb cross-asset-prices: Yahoo chart; FRED DGS2 for US02Y";
+  "vertex-openbb cross-asset-prices: Yahoo chart";
 
 export type OpenbbJob = (typeof OPENBB_JOBS)[number];
 export type OpenbbTable = (typeof OPENBB_TABLES)[number];

@@ -248,16 +248,24 @@ const STATUS_RANK: Readonly<Record<MarketHealthStatus, number>> = {
 const toBp = (longPct: number, shortPct: number): number =>
   Math.round((longPct - shortPct) * 10_000) / 100;
 
+/** Session date (YYYY-MM-DD, exchange time) of each leg's last daily bar; null when unknown. */
+export type MarketHealthSpreadSessions = Readonly<{
+  long: string | null;
+  short: string | null;
+}>;
+
 /**
  * The spread tile of two yield tickers: value, previous close and sparkline in basis points
- * (long minus short). The tile takes the less live status and the older time of its legs; the
- * sparkline pairs the legs' last points from the end. A missing leg or previous close gives
- * no_quote or a null change; never a zero.
+ * (long minus short). The tile takes the less live status and the older time of its legs. The
+ * change and sparkline need both legs' last daily bars in one session (a futures leg can already
+ * be in the next session in the evening) and sparklines of equal length. A missing leg or
+ * previous close gives no_quote or a null change; never a zero.
  */
 export const buildMarketHealthSpread = (
   spec: MarketHealthSpreadSpec,
   long: MarketHealthTicker | undefined,
-  short: MarketHealthTicker | undefined
+  short: MarketHealthTicker | undefined,
+  sessions: MarketHealthSpreadSessions
 ): MarketHealthTicker => {
   const base = {
     dayHigh: null,
@@ -290,9 +298,9 @@ export const buildMarketHealthSpread = (
       status: "no_quote",
     };
   }
-  const longDay = long.asOf?.slice(0, 10) ?? null;
-  const shortDay = short.asOf?.slice(0, 10) ?? null;
-  // Legs quoted on different days, or of unknown day, cannot give a same-session change or
+  const longDay = sessions.long;
+  const shortDay = sessions.short;
+  // Legs from different sessions, or of unknown session, cannot give a same-session change or
   // history: the tile keeps only the current value and says why.
   const sameDay = longDay !== null && longDay === shortDay;
   const lastPrice = toBp(long.lastPrice, short.lastPrice);
@@ -318,7 +326,7 @@ export const buildMarketHealthSpread = (
   );
   const note = sameDay
     ? `Derived: ${spec.long} minus ${spec.short}, basis points`
-    : `Legs not from one day: ${spec.long} ${longDay ?? "unknown"}, ${spec.short} ${shortDay ?? "unknown"}`;
+    : `Legs not from one session: ${spec.long} ${longDay ?? "unknown"}, ${spec.short} ${shortDay ?? "unknown"}`;
   return {
     ...base,
     asOf: asOfs.length === 2 ? (asOfs.sort()[0] as string) : null,
@@ -335,6 +343,8 @@ export const buildMarketHealthSpread = (
 
 export type MarketHealthQuoteSample = Readonly<{
   asOf: string | null;
+  /** Session date (YYYY-MM-DD, exchange time) of the last daily bar; null when unknown. */
+  sessionDate?: string | null;
   dayHigh: number | null;
   dayLow: number | null;
   lastPrice: number;
@@ -377,6 +387,7 @@ const YahooHealthChartSchema = z.object({
           meta: z
             .object({
               chartPreviousClose: z.number().optional(),
+              exchangeTimezoneName: z.string().optional(),
               previousClose: z.number().optional(),
               regularMarketDayHigh: z.number().optional(),
               regularMarketDayLow: z.number().optional(),
@@ -384,11 +395,37 @@ const YahooHealthChartSchema = z.object({
               regularMarketTime: z.number().optional(),
             })
             .optional(),
+          timestamp: z.array(z.number().nullable()).optional(),
         })
       )
       .nullable(),
   }),
 });
+
+/**
+ * YYYY-MM-DD of an epoch-seconds bar time in the exchange time zone (Yahoo daily bars are stamped
+ * at the start of their session, so a futures bar opened in the evening carries the next trade
+ * date). New York when the zone is absent or unknown; null for a time that is not a date.
+ */
+export const yahooSessionDate = (
+  epochSeconds: number,
+  timeZone: string | undefined
+): string | null => {
+  const at = new Date(epochSeconds * 1000);
+  if (!Number.isFinite(at.getTime())) return null;
+  const format = (zone: string): string =>
+    new Intl.DateTimeFormat("en-CA", {
+      day: "2-digit",
+      month: "2-digit",
+      timeZone: zone,
+      year: "numeric",
+    }).format(at);
+  try {
+    return format(timeZone ?? "America/New_York");
+  } catch {
+    return format("America/New_York");
+  }
+};
 
 const positiveOrNull = (value: number | null | undefined): number | null =>
   typeof value === "number" && Number.isFinite(value) && value > 0
@@ -520,6 +557,7 @@ const fetchIbkrQuote = async (
       ? "IBKR history cache is stale"
       : "IBKR historical bars (delayed)",
     previousClose: prior === undefined ? null : prior.close,
+    sessionDate: latest.timeIso.slice(0, 10),
     source: "ibkr",
     sparkline: merged.bars.map((row) => row.close),
     status: "ibkr_delayed",
@@ -551,11 +589,13 @@ const fetchYahooQuote = async (
     const entry = parsed.data.chart.result?.[0];
     if (entry === undefined) return null;
 
-    const closes = (entry.indicators?.quote?.[0]?.close ?? []).filter(
-      (value): value is number =>
-        typeof value === "number" && Number.isFinite(value) && value > 0
-    );
+    const rawCloses = entry.indicators?.quote?.[0]?.close ?? [];
+    const isClose = (value: number | null | undefined): value is number =>
+      typeof value === "number" && Number.isFinite(value) && value > 0;
+    const closes = rawCloses.filter(isClose);
     const meta = entry.meta;
+    const lastBar = rawCloses.findLastIndex(isClose);
+    const lastStamp = lastBar < 0 ? null : (entry.timestamp?.[lastBar] ?? null);
     const lastPrice =
       positiveOrNull(meta?.regularMarketPrice) ?? closes.at(-1) ?? null;
     if (lastPrice === null) return null;
@@ -579,6 +619,10 @@ const fetchYahooQuote = async (
       lastPrice,
       note: "Yahoo Finance delayed quote",
       previousClose,
+      sessionDate:
+        lastStamp === null
+          ? null
+          : yahooSessionDate(lastStamp, meta?.exchangeTimezoneName),
       source: "yahoo",
       sparkline: closes.length > 0 ? closes : [lastPrice],
       status: "yahoo_delayed",
@@ -639,19 +683,23 @@ export const loadMarketHealthSnapshot = async (
   const quoted = await Promise.all(
     MARKET_HEALTH_UNIVERSE.map(async (spec) => {
       const sample = await provider.fetchQuote(spec, providerOptions);
-      return buildMarketHealthTicker(spec, sample);
+      return {
+        sessionDate: sample?.sessionDate ?? null,
+        ticker: buildMarketHealthTicker(spec, sample),
+      };
     })
   );
-  const bySymbol = new Map(quoted.map((ticker) => [ticker.symbol, ticker]));
+  const bySymbol = new Map(quoted.map((leg) => [leg.ticker.symbol, leg]));
   const tickers = [
-    ...quoted,
-    ...MARKET_HEALTH_SPREADS.map((spec) =>
-      buildMarketHealthSpread(
-        spec,
-        bySymbol.get(spec.long),
-        bySymbol.get(spec.short)
-      )
-    ),
+    ...quoted.map((leg) => leg.ticker),
+    ...MARKET_HEALTH_SPREADS.map((spec) => {
+      const long = bySymbol.get(spec.long);
+      const short = bySymbol.get(spec.short);
+      return buildMarketHealthSpread(spec, long?.ticker, short?.ticker, {
+        long: long?.sessionDate ?? null,
+        short: short?.sessionDate ?? null,
+      });
+    }),
   ];
 
   const snapshot = MarketHealthSnapshotOutputSchema.parse({

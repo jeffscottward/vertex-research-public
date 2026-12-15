@@ -140,7 +140,7 @@ const SAMPLE_SNAPSHOT: MarketHealthSnapshotOutput = {
       dayLow: null,
       group: "macro",
       href: null,
-      lastPrice: 0,
+      lastPrice: 12,
       name: "Spread without a previous close",
       note: null,
       previousClose: null,
@@ -199,7 +199,13 @@ describe("MarketHealthBoard", () => {
     expect(text).toContain("-3.50 bp");
     expect(text).toContain("12-03 15:55 UTC");
     expect(text).toContain("Derived: US10Y minus US02Y, basis points");
-    expect(text).toContain("0.00 bp");
+    expect(text).toContain("12.00 bp");
+    const sprd = Array.from(host.querySelectorAll("span")).find(
+      (span) => span.textContent === "SPRD"
+    );
+    const sprdCard = sprd?.closest(".flex-col");
+    expect(sprdCard?.textContent).toContain("No change");
+    expect(sprdCard?.textContent).not.toContain("bp)");
     expect(text).toContain("IBKR Delayed");
     expect(text).toContain("Yahoo Delayed");
     expect(text).toContain("IBKR Live");

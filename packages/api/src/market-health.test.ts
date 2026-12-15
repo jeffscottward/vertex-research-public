@@ -12,6 +12,7 @@ import {
   MARKET_HEALTH_UNIVERSE,
   type MarketHealthQuoteProvider,
   marketHealthRouter,
+  yahooSessionDate,
 } from "./server/market-health.ts";
 import {
   HISTORY_CONFIG,
@@ -117,7 +118,8 @@ describe("market health 10Y-2Y spread", () => {
         lastPrice: 4.82,
         previousClose: 4.815,
         sparkline: [4.82, 4.84],
-      })
+      }),
+      { long: "2026-12-03", short: "2026-12-03" }
     );
     expect(spread.lastPrice).toBe(5.1);
     expect(spread.previousClose).toBe(12.2);
@@ -138,7 +140,8 @@ describe("market health 10Y-2Y spread", () => {
         lastPrice: 4.5,
         source: "ibkr",
         status: "ibkr_live",
-      })
+      }),
+      { long: "2026-12-03", short: null }
     );
     expect(inverted.lastPrice).toBe(-50);
     expect(inverted.previousClose).toBeNull();
@@ -147,17 +150,19 @@ describe("market health 10Y-2Y spread", () => {
     expect(inverted.status).toBe("yahoo_delayed");
     expect(MarketHealthTickerSchema.parse(inverted).lastPrice).toBe(-50);
     expect(inverted.note).toBe(
-      "Legs not from one day: US10Y 2026-12-03, US02Y unknown"
+      "Legs not from one session: US10Y 2026-12-03, US02Y unknown"
     );
     expect(inverted.sparkline).toEqual([]);
 
     const mixedDays = buildMarketHealthSpread(
       spec,
       leg("US10Y", { asOf: "2026-12-15T14:41:44.000Z" }),
-      leg("US02Y", { asOf: "2026-12-11T03:32:12.000Z" })
+      leg("US02Y", { asOf: "2026-12-11T03:32:12.000Z" }),
+      // The futures leg reopened in the evening: its last bar is already the next session.
+      { long: "2026-12-15", short: "2026-12-16" }
     );
     expect(mixedDays.note).toBe(
-      "Legs not from one day: US10Y 2026-12-15, US02Y 2026-12-11"
+      "Legs not from one session: US10Y 2026-12-15, US02Y 2026-12-16"
     );
     expect(mixedDays.asOf).toBe("2026-12-11T03:32:12.000Z");
     expect(mixedDays.dayChange).toBeNull();
@@ -166,7 +171,8 @@ describe("market health 10Y-2Y spread", () => {
     const unequal = buildMarketHealthSpread(
       spec,
       leg("US10Y", { sparkline: [4, 4.1, 4.2] }),
-      leg("US02Y", { sparkline: [3.9, 4] })
+      leg("US02Y", { sparkline: [3.9, 4] }),
+      { long: "2026-12-03", short: "2026-12-03" }
     );
     expect(unequal.sparkline).toEqual([]);
     expect(unequal.dayChange).toBe(0);
@@ -174,13 +180,17 @@ describe("market health 10Y-2Y spread", () => {
       buildMarketHealthSpread(
         spec,
         leg("US10Y", { asOf: null }),
-        leg("US02Y", {})
+        leg("US02Y", {}),
+        { long: null, short: null }
       ).asOf
     ).toBeNull();
   });
 
   it("gives no_quote, never zero, when a leg has no quote", () => {
-    const missing = buildMarketHealthSpread(spec, undefined, leg("US02Y", {}));
+    const missing = buildMarketHealthSpread(spec, undefined, leg("US02Y", {}), {
+      long: null,
+      short: null,
+    });
     expect(missing.status).toBe("no_quote");
     expect(missing.lastPrice).toBeNull();
     expect(missing.note).toBe("No quote for US10Y or US02Y");
@@ -194,11 +204,15 @@ describe("market health 10Y-2Y spread", () => {
         source: null,
         sparkline: [],
         status: "no_quote",
-      })
+      }),
+      { long: "2026-12-03", short: "2026-12-03" }
     );
     expect(noPrice.status).toBe("no_quote");
     expect(
-      buildMarketHealthSpread(spec, leg("US10Y", {}), undefined).status
+      buildMarketHealthSpread(spec, leg("US10Y", {}), undefined, {
+        long: null,
+        short: null,
+      }).status
     ).toBe("no_quote");
   });
 
@@ -329,6 +343,12 @@ describe("marketHealth service", () => {
 
     const es = snapshot.tickers.find((t) => t.symbol === "ES");
     expect(es?.status).toBe("ibkr_delayed");
+    resetIbkrPacing();
+    const esSample = await createDefaultMarketHealthProvider().fetchQuote(
+      MARKET_HEALTH_UNIVERSE[0] as (typeof MARKET_HEALTH_UNIVERSE)[number],
+      { config: HISTORY_CONFIG, fetchImpl, now: () => FIXED_NOW }
+    );
+    expect(esSample?.sessionDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(es?.source).toBe("ibkr");
     expect(es?.lastPrice).toBe(6042.5);
     expect(es?.previousClose).toBe(6000);
@@ -353,6 +373,71 @@ describe("marketHealth service", () => {
     expect(spread?.symbol).toBe("10Y-2Y");
     expect(spread?.status).toBe("no_quote");
     expect(snapshot.tickers).toHaveLength(MARKET_HEALTH_UNIVERSE.length + 1);
+  });
+
+  it("dates each Yahoo bar in its exchange zone and pairs spread legs of one session", async () => {
+    // ES=F stamps its 2026-12-15 session at 00:00 New York (05:00 UTC).
+    expect(yahooSessionDate(1_797_310_800, "America/New_York")).toBe(
+      "2026-12-15"
+    );
+    expect(yahooSessionDate(1_797_310_800, "Not/AZone")).toBe("2026-12-15");
+    expect(yahooSessionDate(1_797_310_800, undefined)).toBe("2026-12-15");
+    expect(yahooSessionDate(Number.NaN, undefined)).toBeNull();
+
+    const chart = (
+      closes: (number | null)[],
+      timestamp: (number | null)[] | undefined
+    ) =>
+      jsonResponse({
+        chart: {
+          result: [
+            {
+              indicators: { quote: [{ close: closes }] },
+              meta: {
+                exchangeTimezoneName: "America/New_York",
+                previousClose: 4.8,
+                regularMarketPrice: 4.85,
+                regularMarketTime: 1_797_346_000,
+              },
+              ...(timestamp === undefined ? {} : { timestamp }),
+            },
+          ],
+        },
+      });
+    const fetchImpl: typeof fetch = vi.fn(async (input) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url.includes("%5ETNX"))
+        return chart([4.8, 4.85, null], [1_797_224_400, 1_797_310_800, null]);
+      if (url.includes("2YY%3DF"))
+        return chart([4.7, 4.75], [1_797_224_400, 1_797_310_800]);
+      return jsonResponse({ chart: { result: [] } });
+    });
+    const snapshot = await loadMarketHealthSnapshot({
+      fetchImpl,
+      now: () => FIXED_NOW,
+      skipCache: true,
+    });
+    const spread = snapshot.tickers.at(-1);
+    expect(spread?.note).toBe("Derived: US10Y minus US02Y, basis points");
+    expect(spread?.lastPrice).toBe(0);
+    expect(spread?.dayChange).toBe(0);
+    expect(spread?.sparkline).toEqual([10, 10]);
+
+    const provider = createDefaultMarketHealthProvider();
+    const us02y = MARKET_HEALTH_UNIVERSE.find((t) => t.symbol === "US02Y");
+    if (us02y === undefined) throw new Error("missing US02Y");
+    const noStamps = await provider.fetchQuote(us02y, {
+      config: null,
+      fetchImpl: vi.fn(async () => chart([4.7], undefined)),
+      now: () => FIXED_NOW,
+    });
+    expect(noStamps?.sessionDate).toBeNull();
+    const noBar = await provider.fetchQuote(us02y, {
+      config: null,
+      fetchImpl: vi.fn(async () => chart([null], [1_797_310_800])),
+      now: () => FIXED_NOW,
+    });
+    expect(noBar?.sessionDate).toBeNull();
   });
 
   it("handles malformed Yahoo responses and fallback to closes when meta lacks price", async () => {
