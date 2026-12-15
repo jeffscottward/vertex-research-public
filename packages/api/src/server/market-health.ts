@@ -326,7 +326,7 @@ export const buildMarketHealthSpread = (
   );
   const note = sameDay
     ? `Derived: ${spec.long} minus ${spec.short}, basis points`
-    : `Legs not from one session: ${spec.long} ${longDay ?? "unknown"}, ${spec.short} ${shortDay ?? "unknown"}`;
+    : `Legs not from one session: ${spec.long} ${longDay ?? "no bar date"}, ${spec.short} ${shortDay ?? "no bar date"}`;
   return {
     ...base,
     asOf: asOfs.length === 2 ? (asOfs.sort()[0] as string) : null,

@@ -150,7 +150,7 @@ describe("market health 10Y-2Y spread", () => {
     expect(inverted.status).toBe("yahoo_delayed");
     expect(MarketHealthTickerSchema.parse(inverted).lastPrice).toBe(-50);
     expect(inverted.note).toBe(
-      "Legs not from one session: US10Y 2026-12-03, US02Y unknown"
+      "Legs not from one session: US10Y 2026-12-03, US02Y no bar date"
     );
     expect(inverted.sparkline).toEqual([]);
 
