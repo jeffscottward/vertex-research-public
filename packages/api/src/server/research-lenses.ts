@@ -1,8 +1,8 @@
+import type { SemanticEvent } from "@darkfactory/observability/port";
 import {
   evaluateDeepValueHorizonAlignment,
   rotationMatrixHorizonAlignment,
 } from "@darkfactory/shared/horizon-drivers";
-import type { SemanticEvent } from "@darkfactory/observability/port";
 import { implement } from "@orpc/server";
 import type { z } from "zod";
 import { appContract } from "../contract.ts";
@@ -16,8 +16,10 @@ import {
   type RotationMatrixOutput,
   type RotationPeriod,
 } from "../contracts/research-lenses.ts";
+import type { ValuationScreenRow } from "../contracts/valuation-screen.ts";
 import {
   barsFromYahooChart,
+  type CompanyFacts,
   CompanyFactsSchema,
   type DailyBar,
   factsFromBars,
@@ -30,6 +32,11 @@ import {
   scoreDeepValueTicker,
   withDeepValuePeers,
 } from "../deep-value-score.ts";
+import {
+  classifyValuation,
+  type ValuationFacts,
+  valuationFactsFromCompanyFacts,
+} from "../valuation-screen.ts";
 import type { ApiContext } from "./context.ts";
 import type { DeployStatusConfig, DeployStatusFetch } from "./deploy-status.ts";
 import {
@@ -448,13 +455,21 @@ const priceFacts = async (
   };
 };
 
-/** Gather price facts and SEC fundamentals for one ticker. Errors per source are recorded. */
+/**
+ * Gather price facts and SEC fundamentals for one ticker. Errors per source are recorded. The parsed
+ * SEC document is returned too, for screens that read more tags (the valuation screen).
+ */
 export const gatherDeepValueFacts = async (
   symbol: string,
   industry: string | undefined,
   options: ResearchLensOptions = {}
-): Promise<{ facts: DeepValueFacts; errors: string[] }> => {
+): Promise<{
+  facts: DeepValueFacts;
+  errors: string[];
+  companyFacts: CompanyFacts | null;
+}> => {
   const errors: string[] = [];
+  let companyFacts: CompanyFacts | null = null;
   let facts: DeepValueFacts = {
     roles: ["requested"],
     symbol,
@@ -484,19 +499,21 @@ export const gatherDeepValueFacts = async (
           return null;
         throw error;
       });
-      if (raw !== null)
+      if (raw !== null) {
+        companyFacts = parseWith(CompanyFactsSchema, raw, "SEC companyfacts");
         facts = {
           ...facts,
           ...factsFromCompanyFacts(
-            parseWith(CompanyFactsSchema, raw, "SEC companyfacts"),
+            companyFacts,
             (options.now ?? (() => new Date()))()
           ),
         };
+      }
     }
   } catch (error) {
     errors.push(`sec: ${reason(error)}`);
   }
-  return { errors, facts };
+  return { companyFacts, errors, facts };
 };
 
 export const scoreDeepValueSymbol = async (
@@ -527,6 +544,54 @@ export const scoreDeepValueSymbol = async (
       ? null
       : { evSales: peered.peerEvSales, n: peered.peerCount as number };
   return { ...scoreDeepValueTicker(peered), errors, peerMedian: median };
+};
+
+/** One ticker on the valuation screen (reel DeuEgdKxJMe), from the same SEC and price fetch. */
+export const screenValuationSymbol = async (
+  symbol: string,
+  options: ResearchLensOptions = {}
+): Promise<ValuationScreenRow> => {
+  const { facts, errors, companyFacts } = await gatherDeepValueFacts(
+    symbol,
+    undefined,
+    options
+  );
+  if (errors.length === 2)
+    throw new ResearchLensError(
+      "NOT_FOUND",
+      `No price or SEC data for ${symbol} (${errors.join("; ")})`
+    );
+  // A filer that reports mainly in another currency gets no fundamentals (as in the deep value score).
+  const sec: ValuationFacts =
+    companyFacts === null || facts.nonUsdFiler === true
+      ? {}
+      : valuationFactsFromCompanyFacts(companyFacts);
+  const metrics = classifyValuation({
+    equity: sec.equity ?? null,
+    longTermDebt: sec.longTermDebt ?? null,
+    netIncomeTtm: sec.netIncomeTtm?.value ?? null,
+    price: facts.price ?? null,
+    revenueTtm: sec.revenueTtm?.value ?? null,
+    sharesOutstanding: facts.sharesOutstanding ?? null,
+  });
+  return {
+    ...metrics,
+    balanceDate: sec.balanceDate ?? null,
+    equity: sec.equity ?? null,
+    errors,
+    longTermDebt: sec.longTermDebt ?? null,
+    longTermDebtReported: sec.longTermDebtReported ?? null,
+    name: facts.name ?? null,
+    netIncomeTtm: sec.netIncomeTtm?.value ?? null,
+    nonUsdFiler: facts.nonUsdFiler === true,
+    price: facts.price ?? null,
+    priceAsOf: facts.asOf ?? null,
+    return1y: facts.return1y ?? null,
+    revenueTtm: sec.revenueTtm?.value ?? null,
+    rules: [...metrics.rules],
+    symbol,
+    ttmThrough: sec.revenueTtm?.through ?? null,
+  };
 };
 
 const api = implement(appContract).$context<ApiContext>();
@@ -563,7 +628,11 @@ const mapFailure = (
 // fails the request.
 const reportLensFailure = async (
   context: ApiContext,
-  procedure: "rotationMatrix" | "deepValue" | "deepValueScore",
+  procedure:
+    | "rotationMatrix"
+    | "deepValue"
+    | "deepValueScore"
+    | "valuationScreen",
   error: unknown,
   attributes: Readonly<Record<string, string>> = {}
 ): Promise<void> => {
@@ -645,8 +714,25 @@ const deepValueScore = api.researchLenses.deepValueScore
     }
   });
 
+const valuationScreen = api.researchLenses.valuationScreen
+  .use(requireOperator)
+  .handler(async ({ context, input, errors }) => {
+    try {
+      return await screenValuationSymbol(input.symbol, {
+        ...researchLensOptions,
+        marketHistory: context.marketHistory ?? null,
+      });
+    } catch (error) {
+      await reportLensFailure(context, "valuationScreen", error, {
+        symbol: input.symbol,
+      });
+      throw mapFailure(errors, error, "Valuation screen failed");
+    }
+  });
+
 export const researchLensesRouter = {
   deepValue,
   deepValueScore,
   rotationMatrix,
+  valuationScreen,
 };

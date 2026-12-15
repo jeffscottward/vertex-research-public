@@ -281,6 +281,8 @@ describe("daily bar facts", () => {
       low52: 10,
       avgVolume: 100,
     });
+    // First of the last 252 adjusted closes (index 48: 18) to the last (19).
+    expect(facts.return1y).toBeCloseTo(19 / 18 - 1, 9);
     return expect(facts.sma50).toBeCloseTo(14.5, 6);
   });
 
@@ -292,6 +294,7 @@ describe("daily bar facts", () => {
       low52: 4,
       sma50: null,
       avgVolume: null,
+      return1y: null,
     });
   });
 });

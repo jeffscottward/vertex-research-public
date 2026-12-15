@@ -43,6 +43,7 @@ export default function robots() {
         "/rotation-matrix",
         "/sector-rotation",
         "/deep-value",
+        "/valuation-screen",
         "/congress-trades",
         "/smart-money",
         "/insider-clusters",

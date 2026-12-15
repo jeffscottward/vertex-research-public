@@ -360,6 +360,7 @@ const REVIEWED_READS: readonly string[] = [
   "researchLenses.deepValue",
   "researchLenses.deepValueScore",
   "researchLenses.rotationMatrix",
+  "researchLenses.valuationScreen",
   "researchReports.companyResearch",
   "researchReports.dataset",
   "researchReports.list",

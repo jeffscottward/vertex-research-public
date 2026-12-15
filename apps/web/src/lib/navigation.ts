@@ -21,6 +21,7 @@ import {
   FileCheck,
   FileText,
   FlaskConical,
+  Funnel,
   Gauge,
   Gem,
   GitCompareArrows,
@@ -144,6 +145,7 @@ export const PORTAL_RESEARCH_NAVIGATION: readonly NavigationItem[] =
     { href: "/rotation-matrix", icon: Grid3x3, label: "Rotation matrix" },
     { href: "/sector-rotation", icon: Orbit, label: "Sector rotation" },
     { href: "/deep-value", icon: Gem, label: "Deep value screen" },
+    { href: "/valuation-screen", icon: Funnel, label: "Valuation screen" },
     { href: "/congress-trades", icon: Landmark, label: "Congress trades" },
     { href: "/smart-money", icon: Coins, label: "Smart money" },
     { href: "/risk-allocator", icon: Scale, label: "Risk allocator" },
@@ -193,9 +195,24 @@ export const PORTAL_SMART_MONEY: NavigationDisclosure = Object.freeze({
   label: "Smart money lists",
 });
 
+/**
+ * Stock screens: the deep value and valuation screens under one collapsible sidebar entry, for the
+ * same 1440x900 fit. The items stay in PORTAL_RESEARCH_NAVIGATION, adjacent.
+ */
+const PORTAL_STOCK_SCREENS: NavigationDisclosure = Object.freeze({
+  hrefs: Object.freeze(["/deep-value", "/valuation-screen"]),
+  icon: Gem,
+  id: "stock-screens",
+  label: "Stock screens",
+});
+
 /** Every collapsible sidebar entry. */
 export const PORTAL_SIDEBAR_DISCLOSURES: readonly NavigationDisclosure[] =
-  Object.freeze([PORTAL_BACKTEST_LAB, PORTAL_SMART_MONEY]);
+  Object.freeze([
+    PORTAL_BACKTEST_LAB,
+    PORTAL_STOCK_SCREENS,
+    PORTAL_SMART_MONEY,
+  ]);
 
 /** Strategies & Backtests: strategy records, reviews, backtests and optimizations. */
 export const PORTAL_STRATEGY_NAVIGATION: readonly NavigationItem[] =
@@ -348,6 +365,7 @@ const VERTEX_PORTAL_ROUTE_PATHS = Object.freeze([
   "/rotation-matrix",
   "/sector-rotation",
   "/deep-value",
+  "/valuation-screen",
   "/congress-trades",
   "/smart-money",
   "/insider-clusters",
@@ -425,6 +443,7 @@ export const OPERATOR_PORTAL_ROUTE_PATHS = Object.freeze([
   "/rotation-matrix",
   "/sector-rotation",
   "/deep-value",
+  "/valuation-screen",
   "/congress-trades",
   "/smart-money",
   "/insider-clusters",

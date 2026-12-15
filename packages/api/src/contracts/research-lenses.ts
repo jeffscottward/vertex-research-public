@@ -1,6 +1,7 @@
 import { oc } from "@orpc/contract";
 import { z } from "zod";
 import { HorizonAlignmentSummarySchema } from "./horizon-drivers.ts";
+import { ValuationScreenRowSchema } from "./valuation-screen.ts";
 
 // Read-only research lenses (ported from the vertex-research workspace views ?view=rotation and
 // ?view=deep-value). Source: JSON documents written by the rig data jobs and served on the QuantVPS
@@ -308,10 +309,23 @@ const deepValueScore = researchLens
   .input(DeepValueScoreInputSchema)
   .output(DeepValueScoreOutputSchema);
 
+const valuationScreen = researchLens
+  .route({
+    method: "GET",
+    operationId: "researchLenses.valuationScreen",
+    path: "/research-lenses/valuation-screen",
+    summary:
+      "Screen one ticker on the four valuation rules (P/S, LT debt/equity, net margin, P/B) from SEC XBRL facts and daily bars",
+    tags: ["Research lenses"],
+  })
+  .input(DeepValueScoreInputSchema)
+  .output(ValuationScreenRowSchema);
+
 export const researchLensesContract = {
   deepValue,
   deepValueScore,
   rotationMatrix,
+  valuationScreen,
 };
 
 export type RotationPeriod = (typeof ROTATION_PERIODS)[number];

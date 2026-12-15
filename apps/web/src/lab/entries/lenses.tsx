@@ -40,6 +40,7 @@ import { SectorRotationWorkspace } from "../../components/portal/sector-rotation
 import type { SmartMoneyGateway } from "../../components/portal/smart-money/smart-money-client.ts";
 import { parseSmartMoneyParams } from "../../components/portal/smart-money/smart-money-params.ts";
 import { SmartMoneyWorkspace } from "../../components/portal/smart-money/smart-money-workspace.tsx";
+import { ValuationScreenWorkspace } from "../../components/portal/valuation-screen-workspace.tsx";
 import { LAB_NOW, labDaysAgo } from "../fixtures/core.ts";
 import {
   LAB_MARKET_CONTEXT,
@@ -54,6 +55,7 @@ import {
   labSectorRotationMap,
   labSmartMoneyRanking,
   labSmartMoneyUnusualActivity,
+  labValuationScreenGateway,
 } from "../fixtures/lenses.ts";
 import { LAB_WATCHLIST } from "../fixtures/research.ts";
 import type { LabEntry } from "../registry.ts";
@@ -251,6 +253,15 @@ export const LENSES_LAB_ENTRIES: readonly LabEntry[] = [
     ),
     route: "/deep-value",
     title: "Deep value screen",
+  },
+  {
+    group: GROUP,
+    id: "valuation-screen",
+    render: () => (
+      <ValuationScreenWorkspace gateway={labValuationScreenGateway} />
+    ),
+    route: "/valuation-screen",
+    title: "Valuation screen",
   },
   {
     group: GROUP,

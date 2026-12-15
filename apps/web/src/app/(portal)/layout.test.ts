@@ -362,6 +362,7 @@ describe("portal route manifests", () =>
       "/rotation-matrix",
       "/sector-rotation",
       "/deep-value",
+      "/valuation-screen",
       "/congress-trades",
       "/smart-money",
       "/insider-clusters",
