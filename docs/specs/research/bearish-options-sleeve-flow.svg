@@ -1,0 +1,436 @@
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  viewBox="0 0 1120 560"
+  width="1120"
+  height="560"
+  font-family="ui-sans-serif, system-ui, -apple-system, sans-serif"
+>
+  <title>
+    Bearish Defined-Risk Options Sleeve: Before vs After Architecture
+  </title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b101b" />
+      <stop offset="100%" stop-color="#111827" />
+    </linearGradient>
+    <marker
+      id="arr"
+      viewBox="0 0 10 10"
+      refX="8"
+      refY="5"
+      markerWidth="7"
+      markerHeight="7"
+      orient="auto-start-reverse"
+    >
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#94a3b8" />
+    </marker>
+    <marker
+      id="arrGold"
+      viewBox="0 0 10 10"
+      refX="8"
+      refY="5"
+      markerWidth="7"
+      markerHeight="7"
+      orient="auto-start-reverse"
+    >
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#f59e0b" />
+    </marker>
+    <marker
+      id="arrRed"
+      viewBox="0 0 10 10"
+      refX="8"
+      refY="5"
+      markerWidth="7"
+      markerHeight="7"
+      orient="auto-start-reverse"
+    >
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#f43f5e" />
+    </marker>
+    <marker
+      id="arrGreen"
+      viewBox="0 0 10 10"
+      refX="8"
+      refY="5"
+      markerWidth="7"
+      markerHeight="7"
+      orient="auto-start-reverse"
+    >
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#10b981" />
+    </marker>
+  </defs>
+  <rect width="1120" height="560" fill="url(#bg)" rx="14" />
+  <text x="36" y="42" fill="#f8fafc" font-size="22" font-weight="700">
+    Bearish Defined-Risk Options Sleeve: Before vs After Architecture
+  </text>
+  <text x="36" y="64" fill="#94a3b8" font-size="13">
+    Liquid SPY/QQQ measured chains (0.45%-0.48% half-spread) · 2007-2026 (2018
+    &amp; 2022 bears) · NautilusTrader 1.227.0 parity · N_eff DSR
+  </text>
+
+  <!-- BEFORE panel -->
+  <rect
+    x="36"
+    y="86"
+    width="490"
+    height="440"
+    rx="12"
+    fill="#16121b"
+    stroke="#7f1d1d"
+    stroke-width="1.5"
+  />
+  <text x="58" y="116" fill="#fda4af" font-size="16" font-weight="700">
+    BEFORE: Zero Validated Bearish Sleeves
+  </text>
+  <text x="58" y="136" fill="#9ca3af" font-size="12">
+    Go-Live is 100% bullish; prior short tests failed or lacked formal gates
+  </text>
+
+  <!-- Before flow icons -->
+  <rect
+    x="64"
+    y="158"
+    width="434"
+    height="62"
+    rx="8"
+    fill="#1f1726"
+    stroke="#4c1d3d"
+  />
+  <circle
+    cx="94"
+    cy="189"
+    r="16"
+    fill="#450a0a"
+    stroke="#f43f5e"
+    stroke-width="1.5"
+  />
+  <path
+    d="M88 183 L100 195 M100 183 L88 195"
+    stroke="#f43f5e"
+    stroke-width="2.2"
+    stroke-linecap="round"
+  />
+  <text x="122" y="184" fill="#f8fafc" font-size="13" font-weight="600">
+    Thin ETF Spreads (16.7% median half-spread)
+  </text>
+  <text x="122" y="203" fill="#cbd5e1" font-size="11.5">
+    Killed 32/41 equity-to-options forms; SMH unmeasured, XLF 7.23%
+  </text>
+
+  <line
+    x1="281"
+    y1="220"
+    x2="281"
+    y2="246"
+    stroke="#f43f5e"
+    stroke-width="1.8"
+    marker-end="url(#arrRed)"
+  />
+
+  <rect
+    x="64"
+    y="250"
+    width="434"
+    height="62"
+    rx="8"
+    fill="#1f1726"
+    stroke="#4c1d3d"
+  />
+  <circle
+    cx="94"
+    cy="281"
+    r="16"
+    fill="#450a0a"
+    stroke="#f43f5e"
+    stroke-width="1.5"
+  />
+  <path
+    d="M84 287 L91 279 L97 284 L104 273"
+    fill="none"
+    stroke="#f43f5e"
+    stroke-width="2"
+    stroke-linecap="round"
+  />
+  <text x="122" y="276" fill="#f8fafc" font-size="13" font-weight="600">
+    Chased Lows &amp; Lagging Death-Cross Entries
+  </text>
+  <text x="122" y="295" fill="#cbd5e1" font-size="11.5">
+    SPY death-cross put debit lost -82.5% (2018) &amp; -81.9% (2022) on
+    snap-backs
+  </text>
+
+  <line
+    x1="281"
+    y1="312"
+    x2="281"
+    y2="338"
+    stroke="#f43f5e"
+    stroke-width="1.8"
+    marker-end="url(#arrRed)"
+  />
+
+  <rect
+    x="64"
+    y="342"
+    width="434"
+    height="62"
+    rx="8"
+    fill="#1f1726"
+    stroke="#4c1d3d"
+  />
+  <circle
+    cx="94"
+    cy="373"
+    r="16"
+    fill="#450a0a"
+    stroke="#f43f5e"
+    stroke-width="1.5"
+  />
+  <text
+    x="94"
+    y="378"
+    text-anchor="middle"
+    fill="#fda4af"
+    font-size="12"
+    font-weight="700"
+  >
+    DSR
+  </text>
+  <text x="122" y="368" fill="#f8fafc" font-size="13" font-weight="600">
+    Raw Trial-Count DSR (341-5,588 raw trials)
+  </text>
+  <text x="122" y="387" fill="#cbd5e1" font-size="11.5">
+    Treats correlated variants as orthogonal -> E[max SR] unreachable
+  </text>
+
+  <rect
+    x="64"
+    y="424"
+    width="434"
+    height="82"
+    rx="8"
+    fill="#2a0f18"
+    stroke="#be123c"
+    stroke-width="1.2"
+  />
+  <text
+    x="281"
+    y="454"
+    text-anchor="middle"
+    fill="#fecdd3"
+    font-size="14"
+    font-weight="700"
+  >
+    Result: 0 / 3 Go-Live Sleeves Cover Downtrends
+  </text>
+  <text x="281" y="476" text-anchor="middle" fill="#fda4af" font-size="12">
+    nautilus-bear-replay un-gated · bearish-put-spread -1.1 pp · no walk-forward
+  </text>
+  <text x="281" y="494" text-anchor="middle" fill="#9ca3af" font-size="11">
+    All 3 current sleeves (SPY/QQQ call debit, top-1 call, SPY put credit) are
+    bullish
+  </text>
+
+  <!-- Arrow between panels -->
+  <line
+    x1="532"
+    y1="306"
+    x2="574"
+    y2="306"
+    stroke="#f59e0b"
+    stroke-width="3"
+    marker-end="url(#arrGold)"
+  />
+
+  <!-- AFTER panel -->
+  <rect
+    x="582"
+    y="86"
+    width="502"
+    height="440"
+    rx="12"
+    fill="#0d1824"
+    stroke="#0f766e"
+    stroke-width="1.5"
+  />
+  <text x="604" y="116" fill="#5eead4" font-size="16" font-weight="700">
+    AFTER: Gated Liquid Bearish Sleeve Research Pipeline
+  </text>
+  <text x="604" y="136" fill="#94a3b8" font-size="12">
+    7+1 pre-registered defined-risk variants · 0 shares · &lt;= 2% NLV max loss
+  </text>
+
+  <!-- Step 1: Liquid Data -->
+  <rect
+    x="604"
+    y="154"
+    width="458"
+    height="60"
+    rx="8"
+    fill="#112233"
+    stroke="#1e40af"
+  />
+  <text x="620" y="176" fill="#93c5fd" font-size="12" font-weight="700">
+    1. MEASURED DATA (2007-2026-12-14)
+  </text>
+  <text x="620" y="196" fill="#e2e8f0" font-size="11.5">
+    SPY (0.45% HS) + QQQ (0.48% HS) + VIX/VIX3M/VXN/IRX · GLD (1.86%) arm
+  </text>
+
+  <line
+    x1="833"
+    y1="214"
+    x2="833"
+    y2="232"
+    stroke="#10b981"
+    stroke-width="1.8"
+    marker-end="url(#arrGreen)"
+  />
+
+  <!-- Step 2: 3 Signal / Structure Families -->
+  <rect
+    x="604"
+    y="236"
+    width="146"
+    height="86"
+    rx="8"
+    fill="#13262f"
+    stroke="#0ea5e9"
+  />
+  <text
+    x="677"
+    y="257"
+    text-anchor="middle"
+    fill="#38bdf8"
+    font-size="11.5"
+    font-weight="700"
+  >
+    Relief-Bounce
+  </text>
+  <text x="677" y="274" text-anchor="middle" fill="#e2e8f0" font-size="11">
+    Put Debit Vertical
+  </text>
+  <text x="677" y="291" text-anchor="middle" fill="#94a3b8" font-size="10">
+    0.50/0.25d · 45 DTE
+  </text>
+  <text x="677" y="308" text-anchor="middle" fill="#cbd5e1" font-size="10">
+    Hold · TP65 · TP50
+  </text>
+
+  <rect
+    x="760"
+    y="236"
+    width="146"
+    height="86"
+    rx="8"
+    fill="#13262f"
+    stroke="#a855f7"
+  />
+  <text
+    x="833"
+    y="257"
+    text-anchor="middle"
+    fill="#d8b4fe"
+    font-size="11.5"
+    font-weight="700"
+  >
+    Relief-Bounce
+  </text>
+  <text x="833" y="274" text-anchor="middle" fill="#e2e8f0" font-size="11">
+    Bear Call Credit
+  </text>
+  <text x="833" y="291" text-anchor="middle" fill="#94a3b8" font-size="10">
+    0.25/0.10d · 45 DTE
+  </text>
+  <text x="833" y="308" text-anchor="middle" fill="#cbd5e1" font-size="10">
+    Hold · TP50 (+theta)
+  </text>
+
+  <rect
+    x="916"
+    y="236"
+    width="146"
+    height="86"
+    rx="8"
+    fill="#13262f"
+    stroke="#f59e0b"
+  />
+  <text
+    x="989"
+    y="257"
+    text-anchor="middle"
+    fill="#fcd34d"
+    font-size="11.5"
+    font-weight="700"
+  >
+    5-ETF Funnel A
+  </text>
+  <text x="989" y="274" text-anchor="middle" fill="#e2e8f0" font-size="11">
+    Vol-Zone Verticals
+  </text>
+  <text x="989" y="291" text-anchor="middle" fill="#94a3b8" font-size="10">
+    0.55/0.30-0.35d · 60d
+  </text>
+  <text x="989" y="308" text-anchor="middle" fill="#cbd5e1" font-size="10">
+    SPY/QQQ · +GLD arm
+  </text>
+
+  <line
+    x1="833"
+    y1="322"
+    x2="833"
+    y2="340"
+    stroke="#10b981"
+    stroke-width="1.8"
+    marker-end="url(#arrGreen)"
+  />
+
+  <!-- Step 3: Pricing + Owner Risk Engine -->
+  <rect
+    x="604"
+    y="344"
+    width="458"
+    height="62"
+    rx="8"
+    fill="#102521"
+    stroke="#10b981"
+  />
+  <text x="620" y="366" fill="#6ee7b7" font-size="12" font-weight="700">
+    3. PRICING, OWNER EXIT &amp; NAUTILUS 1.227.0 PARITY
+  </text>
+  <text x="620" y="385" fill="#e2e8f0" font-size="11.5">
+    BSM + measured WingSlope · Losers cut 3 NYSE TD pre-expiry · &lt;=2% cap ·
+    1e-6 parity
+  </text>
+
+  <line
+    x1="833"
+    y1="406"
+    x2="833"
+    y2="424"
+    stroke="#10b981"
+    stroke-width="1.8"
+    marker-end="url(#arrGreen)"
+  />
+
+  <!-- Step 4: Validation Battery -->
+  <rect
+    x="604"
+    y="428"
+    width="458"
+    height="78"
+    rx="8"
+    fill="#162133"
+    stroke="#38bdf8"
+  />
+  <text x="620" y="450" fill="#7dd3fc" font-size="12" font-weight="700">
+    4. FULL VALIDATION &amp; GATE BATTERY
+  </text>
+  <text x="620" y="470" fill="#e2e8f0" font-size="11.5">
+    • 3-Fold Walk-Forward OOS (incl. 2018 Q4, 2022 Bear, Dec 2026) vs Always-On
+    Baseline
+  </text>
+  <text x="620" y="489" fill="#e2e8f0" font-size="11.5">
+    • 1,000-Path Monte Carlo · 2x Cost Stress + 16.7% Counterfactual · Raw &amp;
+    N_eff DSR
+  </text>
+</svg>

@@ -1,0 +1,435 @@
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  viewBox="0 0 1120 460"
+  width="1120"
+  height="460"
+  font-family="ui-sans-serif, system-ui, -apple-system, sans-serif"
+>
+  <title>Measured Option Half-Spread and Historical Bear Regime Coverage</title>
+  <rect width="1120" height="460" fill="#0b101b" rx="14" />
+  <text x="36" y="40" fill="#f8fafc" font-size="20" font-weight="700">
+    Measured Option Half-Spread &amp; Historical Bear Regime Coverage
+  </text>
+  <text x="36" y="62" fill="#94a3b8" font-size="12.5">
+    Source: 20-day Yahoo option-chain calibration (2026-11-11 to 2026-12-09)
+    &amp; golive-data daily series through 2026-12-14
+  </text>
+
+  <!-- Left chart: Half-spread horizontal bars -->
+  <rect
+    x="36"
+    y="84"
+    width="510"
+    height="346"
+    rx="12"
+    fill="#111827"
+    stroke="#1f2937"
+  />
+  <text x="58" y="112" fill="#e2e8f0" font-size="14" font-weight="700">
+    Median Quoted Option Half-Spread (% of Mid)
+  </text>
+  <text x="58" y="130" fill="#94a3b8" font-size="11">
+    Lower is cheaper per leg; 2-leg vertical pays 4 half-spreads round-trip if
+    closed early
+  </text>
+
+  <!-- Scale: 0% to 18% -> x=165 to x=495 (330px = 18%, 18.33px per 1%) -->
+  <!-- Gridlines -->
+  <line x1="165" y1="145" x2="165" y2="390" stroke="#374151" stroke-width="1" />
+  <line
+    x1="257"
+    y1="145"
+    x2="257"
+    y2="390"
+    stroke="#1f2937"
+    stroke-dasharray="3,3"
+  />
+  <line
+    x1="348"
+    y1="145"
+    x2="348"
+    y2="390"
+    stroke="#1f2937"
+    stroke-dasharray="3,3"
+  />
+  <line
+    x1="440"
+    y1="145"
+    x2="440"
+    y2="390"
+    stroke="#1f2937"
+    stroke-dasharray="3,3"
+  />
+  <text x="165" y="408" text-anchor="middle" fill="#64748b" font-size="10.5">
+    0%
+  </text>
+  <text x="257" y="408" text-anchor="middle" fill="#64748b" font-size="10.5">
+    5%
+  </text>
+  <text x="348" y="408" text-anchor="middle" fill="#64748b" font-size="10.5">
+    10%
+  </text>
+  <text x="440" y="408" text-anchor="middle" fill="#64748b" font-size="10.5">
+    15%
+  </text>
+
+  <!-- Bars -->
+  <!-- SPY 0.45% -->
+  <text
+    x="155"
+    y="172"
+    text-anchor="end"
+    fill="#6ee7b7"
+    font-size="12"
+    font-weight="700"
+  >
+    SPY (20d)
+  </text>
+  <rect x="165" y="157" width="8.3" height="22" rx="3" fill="#10b981" />
+  <text x="180" y="172" fill="#6ee7b7" font-size="11.5" font-weight="600">
+    0.45% — Primary Liquid
+  </text>
+
+  <!-- QQQ 0.48% -->
+  <text
+    x="155"
+    y="206"
+    text-anchor="end"
+    fill="#6ee7b7"
+    font-size="12"
+    font-weight="700"
+  >
+    QQQ (20d)
+  </text>
+  <rect x="165" y="191" width="8.8" height="22" rx="3" fill="#10b981" />
+  <text x="181" y="206" fill="#6ee7b7" font-size="11.5" font-weight="600">
+    0.48% — Primary Liquid
+  </text>
+
+  <!-- IWM 0.81% -->
+  <text x="155" y="240" text-anchor="end" fill="#93c5fd" font-size="12">
+    IWM (20d)
+  </text>
+  <rect x="165" y="225" width="14.9" height="22" rx="3" fill="#3b82f6" />
+  <text x="187" y="240" fill="#cbd5e1" font-size="11.5">0.81%</text>
+
+  <!-- GLD 1.86% -->
+  <text x="155" y="274" text-anchor="end" fill="#fcd34d" font-size="12">
+    GLD (20d)
+  </text>
+  <rect x="165" y="259" width="34.1" height="22" rx="3" fill="#f59e0b" />
+  <text x="206" y="274" fill="#fcd34d" font-size="11.5">
+    1.86% — Funnel Defensive Arm
+  </text>
+
+  <!-- TLT 2.48% -->
+  <text x="155" y="308" text-anchor="end" fill="#fdba74" font-size="12">
+    TLT (3d only)
+  </text>
+  <rect x="165" y="293" width="45.5" height="22" rx="3" fill="#f97316" />
+  <text x="218" y="308" fill="#fdba74" font-size="11.5">
+    2.48% — No VXTLT / ends Nov 2026
+  </text>
+
+  <!-- XLF 7.23% -->
+  <text x="155" y="342" text-anchor="end" fill="#fda4af" font-size="12">
+    XLF (3d only)
+  </text>
+  <rect x="165" y="327" width="132.5" height="22" rx="3" fill="#e11d48" />
+  <text x="305" y="342" fill="#fda4af" font-size="11.5">7.23% (16x SPY)</text>
+
+  <!-- Thin ETF median 16.7% -->
+  <text
+    x="155"
+    y="376"
+    text-anchor="end"
+    fill="#fb7185"
+    font-size="12"
+    font-weight="700"
+  >
+    Thin ETF Med.
+  </text>
+  <rect x="165" y="361" width="306" height="22" rx="3" fill="#9f1239" />
+  <text x="478" y="376" fill="#fecdd3" font-size="11.5" font-weight="700">
+    16.7%
+  </text>
+
+  <!-- Right chart: 20-Year Walk-Forward & Bear Regime Timeline -->
+  <rect
+    x="566"
+    y="84"
+    width="518"
+    height="346"
+    rx="12"
+    fill="#111827"
+    stroke="#1f2937"
+  />
+  <text x="588" y="112" fill="#e2e8f0" font-size="14" font-weight="700">
+    20-Year Timeline: Walk-Forward OOS Folds &amp; Bear Regimes
+  </text>
+  <text x="588" y="130" fill="#94a3b8" font-size="11">
+    Common measured window: 2007-01-03 to 2026-12-14 (VIX3M + 200-day SMA
+    warmup)
+  </text>
+
+  <!-- Timeline axis 2007..2026 (20 yrs -> x=595 to x=1055, 460px = 20 yrs, 23px/yr) -->
+  <line
+    x1="595"
+    y1="210"
+    x2="1055"
+    y2="210"
+    stroke="#475569"
+    stroke-width="2"
+  />
+  <text x="595" y="232" text-anchor="middle" fill="#94a3b8" font-size="10.5">
+    2007
+  </text>
+  <text x="687" y="232" text-anchor="middle" fill="#94a3b8" font-size="10.5">
+    2011
+  </text>
+  <text x="779" y="232" text-anchor="middle" fill="#94a3b8" font-size="10.5">
+    2015
+  </text>
+  <text x="848" y="232" text-anchor="middle" fill="#94a3b8" font-size="10.5">
+    2018
+  </text>
+  <text x="940" y="232" text-anchor="middle" fill="#94a3b8" font-size="10.5">
+    2022
+  </text>
+  <text x="1055" y="232" text-anchor="middle" fill="#94a3b8" font-size="10.5">
+    Dec 26
+  </text>
+
+  <!-- Bear regime markers above axis -->
+  <rect
+    x="615"
+    y="156"
+    width="32"
+    height="46"
+    rx="4"
+    fill="#7f1d1d"
+    stroke="#f43f5e"
+  />
+  <text
+    x="631"
+    y="176"
+    text-anchor="middle"
+    fill="#fecdd3"
+    font-size="10"
+    font-weight="700"
+  >
+    2008
+  </text>
+  <text x="631" y="191" text-anchor="middle" fill="#fda4af" font-size="9">
+    GFC
+  </text>
+
+  <rect
+    x="845"
+    y="156"
+    width="26"
+    height="46"
+    rx="4"
+    fill="#7f1d1d"
+    stroke="#f59e0b"
+    stroke-width="1.5"
+  />
+  <text
+    x="858"
+    y="176"
+    text-anchor="middle"
+    fill="#fef3c7"
+    font-size="10"
+    font-weight="700"
+  >
+    2018
+  </text>
+  <text x="858" y="191" text-anchor="middle" fill="#fcd34d" font-size="9">
+    Q4
+  </text>
+
+  <rect
+    x="893"
+    y="156"
+    width="22"
+    height="46"
+    rx="4"
+    fill="#4c1d3d"
+    stroke="#c084fc"
+  />
+  <text
+    x="904"
+    y="176"
+    text-anchor="middle"
+    fill="#e9d5ff"
+    font-size="9.5"
+    font-weight="700"
+  >
+    2020
+  </text>
+  <text x="904" y="191" text-anchor="middle" fill="#d8b4fe" font-size="8.5">
+    Shock
+  </text>
+
+  <rect
+    x="938"
+    y="156"
+    width="30"
+    height="46"
+    rx="4"
+    fill="#7f1d1d"
+    stroke="#f59e0b"
+    stroke-width="1.5"
+  />
+  <text
+    x="953"
+    y="176"
+    text-anchor="middle"
+    fill="#fef3c7"
+    font-size="10"
+    font-weight="700"
+  >
+    2022
+  </text>
+  <text x="953" y="191" text-anchor="middle" fill="#fcd34d" font-size="9">
+    Bear
+  </text>
+
+  <rect
+    x="1032"
+    y="156"
+    width="24"
+    height="46"
+    rx="4"
+    fill="#1e3a5f"
+    stroke="#38bdf8"
+    stroke-width="1.5"
+  />
+  <text
+    x="1044"
+    y="176"
+    text-anchor="middle"
+    fill="#e0f2fe"
+    font-size="9.5"
+    font-weight="700"
+  >
+    2026
+  </text>
+  <text x="1044" y="191" text-anchor="middle" fill="#7dd3fc" font-size="8.5">
+    Dec
+  </text>
+
+  <!-- 3 Anchored Walk-Forward OOS Folds below axis -->
+  <text x="588" y="264" fill="#cbd5e1" font-size="11.5" font-weight="700">
+    Anchored Walk-Forward OOS Folds (Zero Lookahead)
+  </text>
+
+  <!-- Fold 1: Train 2007-2016, OOS 2017-2019 (captures 2018 Q4 bear) -->
+  <rect
+    x="595"
+    y="278"
+    width="230"
+    height="24"
+    rx="4"
+    fill="#1e293b"
+    stroke="#475569"
+  />
+  <text x="710" y="294" text-anchor="middle" fill="#94a3b8" font-size="10.5">
+    Train: 2007-2016
+  </text>
+  <rect
+    x="827"
+    y="278"
+    width="69"
+    height="24"
+    rx="4"
+    fill="#065f46"
+    stroke="#10b981"
+  />
+  <text
+    x="861"
+    y="294"
+    text-anchor="middle"
+    fill="#d1fae5"
+    font-size="10"
+    font-weight="700"
+  >
+    OOS 1 (17-19)
+  </text>
+
+  <!-- Fold 2: Train 2007-2019, OOS 2020-2023 (captures 2020 & 2022 bear) -->
+  <rect
+    x="595"
+    y="312"
+    width="299"
+    height="24"
+    rx="4"
+    fill="#1e293b"
+    stroke="#475569"
+  />
+  <text x="744" y="328" text-anchor="middle" fill="#94a3b8" font-size="10.5">
+    Train: 2007-2019
+  </text>
+  <rect
+    x="896"
+    y="312"
+    width="92"
+    height="24"
+    rx="4"
+    fill="#065f46"
+    stroke="#10b981"
+  />
+  <text
+    x="942"
+    y="328"
+    text-anchor="middle"
+    fill="#d1fae5"
+    font-size="10"
+    font-weight="700"
+  >
+    OOS 2 (20-23)
+  </text>
+
+  <!-- Fold 3: Train 2007-2023, OOS 2024-2026-12-14 (captures Dec 2026) -->
+  <rect
+    x="595"
+    y="346"
+    width="391"
+    height="24"
+    rx="4"
+    fill="#1e293b"
+    stroke="#475569"
+  />
+  <text x="790" y="362" text-anchor="middle" fill="#94a3b8" font-size="10.5">
+    Train: 2007-2023
+  </text>
+  <rect
+    x="988"
+    y="346"
+    width="67"
+    height="24"
+    rx="4"
+    fill="#065f46"
+    stroke="#10b981"
+  />
+  <text
+    x="1021"
+    y="362"
+    text-anchor="middle"
+    fill="#d1fae5"
+    font-size="10"
+    font-weight="700"
+  >
+    OOS 3 (24-26)
+  </text>
+
+  <!-- Summary note -->
+  <text x="588" y="396" fill="#94a3b8" font-size="11">
+    All 3 OOS folds are non-overlapping (2017-2026 = 10 yrs OOS); Autopilot
+    60/40 split also reported.
+  </text>
+  <text x="588" y="414" fill="#fcd34d" font-size="11">
+    SMH excluded from measured backtest: 0 option-chain snapshots, only 374 bars
+    (2025-2026).
+  </text>
+</svg>
