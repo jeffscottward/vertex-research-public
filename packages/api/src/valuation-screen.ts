@@ -228,7 +228,7 @@ const status = (
   value: number | null,
   passes: (value: number) => boolean
 ): ValuationRuleStatus =>
-  value === null ? "unknown" : passes(value) ? "pass" : "fail";
+  value === null ? "noData" : passes(value) ? "pass" : "fail";
 
 /** Rule values, statuses and the list for one ticker. Negative or zero equity fails P/B and LT debt/equity. */
 export const classifyValuation = (input: ValuationInput): ValuationMetrics => {
@@ -293,13 +293,13 @@ export const classifyValuation = (input: ValuationInput): ValuationMetrics => {
 };
 
 /**
- * One list per ticker: a P/S fail is `outside`; an unknown P/S is `unknown`; with P/S passing, all
- * pass is `full`, any fail is `wide`, and pass-or-unknown is `unknown`.
+ * One list per ticker: a P/S fail is `outside`; a P/S without data is `undecided`; with P/S passing, all
+ * pass is `full`, any fail is `wide`, and pass-or-no-data is `undecided`.
  */
 const listOf = (rules: readonly ValuationRuleResult[]): ValuationList => {
   const [priceToSales, ...others] = rules.map((rule) => rule.status);
   if (priceToSales === "fail") return "outside";
-  if (priceToSales === "unknown") return "unknown";
+  if (priceToSales === "noData") return "undecided";
   if (others.includes("fail")) return "wide";
-  return others.every((rule) => rule === "pass") ? "full" : "unknown";
+  return others.every((rule) => rule === "pass") ? "full" : "undecided";
 };

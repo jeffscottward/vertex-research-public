@@ -10,7 +10,7 @@ The owner asked to build the stock screener from the Instagram [reel DeuEgdKxJMe
 
 ## Goals
 
-1. Show the list (`full`, `wide`, `outside` or `unknown`) of each favorite, with each rule value and the reason for each failed rule.
+1. Show the list (`full`, `wide`, `outside` or `undecided`) of each favorite, with each rule value and the reason for each failed rule.
 2. Screen a fixed consumer peer list and show the peers in `full` or `wide`, `full` before `wide`, then the highest 1-year return first.
 3. Keep the favorites as an owner pick list in Postgres, so the owner can change them on `/pick-lists`.
 4. Show the data date of every row, and the note "Values can differ from Finviz (data dates, trailing-twelve-month method)".
@@ -39,17 +39,17 @@ A value equal to its limit fails. The full transcript, the caption and the claim
 Each stock lands in exactly one list. Decision rules, in order:
 
 1. If P/S fails: `outside`.
-2. If P/S is unknown: `unknown`. The page names the failed rules, if any.
+2. If P/S is unknown: `undecided`. The page names the failed rules, if any.
 3. If P/S passes and another rule fails: `wide`.
 4. If P/S passes and the other three pass: `full`.
-5. Otherwise (P/S passes, no rule fails, at least one rule unknown): `unknown`.
+5. Otherwise (P/S passes, no rule fails, at least one rule unknown): `undecided`.
 
 | List | Meaning | Creator's own figure (unverified) |
 | --- | --- | --- |
 | `full` | All four rules pass. | 522 names |
 | `wide` | P/S passes and at least one other rule fails. | about 1,000 names with P/S < 2, `full` included, so `wide` is about 480 |
 | `outside` | P/S fails. | — |
-| `unknown` | The list cannot be decided from the data. | — |
+| `undecided` | The list cannot be decided from the data. | — |
 
 ## Metric definitions
 
@@ -127,7 +127,7 @@ Phase A (API, one buildable step; check: `bun run typecheck`, `pnpm exec vitest 
 
 1. Create `packages/api/src/contracts/valuation-screen.ts`: `VALUATION_RULE_IDS`, `VALUATION_LISTS`, `VALUATION_RULE_STATUSES`, `VALUATION_LIMITS`, `VALUATION_SMALL_CAP_LIMIT`, `VALUATION_DEFAULT_FAVORITES` (MNST, VSXY, CAKE), `VALUATION_FAVORITES_LIST` (`source: owner`, `sourceLabel: Owner`, `slug: consumer-favorites`, `name: Consumer favorites`), `VALUATION_CONSUMER_PEERS` (38 tickers: CELH KO PEP KDP COKE FIZZ DECK CROX ONON NKE BIRK LULU RL TPR ANF URBN AEO BKE GAP BOOT BURL TJX ROST ULTA BBWI COST SFM TXRH EAT WING CMG DRI CAVA SHAK DPZ ELF PLNT YETI), `ValuationRuleResultSchema` (`id`, `limit`, `status`, `value | null`) and `ValuationScreenRowSchema` (`symbol`, `name`, `list`, `rules[4]`, `price`, `priceAsOf`, `marketCap`, `underFiveBillion`, `revenueTtm`, `netIncomeTtm`, `ttmThrough`, `equity`, `longTermDebt`, `longTermDebtReported`, `balanceDate`, `return1y`, `nonUsdFiler`, `errors[≤10]`; numbers and dates nullable). Export it from `packages/api/src/index.ts`.
 2. Modify `packages/api/src/contracts/research-lenses.ts`: route `researchLenses.valuationScreen`, GET `/research-lenses/valuation-screen`, input `DeepValueScoreInputSchema` (ticker regex `^[A-Z]{1,5}(?:[.-][A-Z])?$`), output `ValuationScreenRowSchema`, errors `RESEARCH_LENS_ERRORS`.
-3. Create `packages/api/src/valuation-screen.ts` (pure): `trailingTwelveMonths(rows)` (annual row: 10-K/20-F/40-F, over 340 days; year-to-date row: starts within 10 days after the fiscal-year end, under 340 days; prior row: ends within 10 days of one year before, duration within 10 days; newest-ending tag wins), `valuationFactsFromCompanyFacts(doc)` (reuses `REVENUE`, `EQUITY`, `DEBT_PARTS` exported from `deep-value-facts.ts`) and `classifyValuation(input)`. Tests: `packages/api/src/valuation-screen.test.ts`, synthetic fixtures for every list branch and edge (equal to the limit, equity ≤ 0, P/S unknown with a failed rule → `unknown`, 52/53-week years, the three debt cases, net income on another date).
+3. Create `packages/api/src/valuation-screen.ts` (pure): `trailingTwelveMonths(rows)` (annual row: 10-K/20-F/40-F, over 340 days; year-to-date row: starts within 10 days after the fiscal-year end, under 340 days; prior row: ends within 10 days of one year before, duration within 10 days; newest-ending tag wins), `valuationFactsFromCompanyFacts(doc)` (reuses `REVENUE`, `EQUITY`, `DEBT_PARTS` exported from `deep-value-facts.ts`) and `classifyValuation(input)`. Tests: `packages/api/src/valuation-screen.test.ts`, synthetic fixtures for every list branch and edge (equal to the limit, equity ≤ 0, P/S unknown with a failed rule → `undecided`, 52/53-week years, the three debt cases, net income on another date).
 4. Modify `packages/api/src/deep-value-facts.ts`: `factsFromBars` adds `return1y` (null under 240 bars); `DeepValueFacts` in `deep-value-score.ts` gains `return1y?: number | null`; update `deep-value-facts.test.ts`. `scripts/research-lenses/deep-value-sources.ts` is out of scope.
 5. Modify `packages/api/src/server/research-lenses.ts`: `gatherDeepValueFacts` also returns the parsed `companyFacts` (already in memory; callers that do not need it ignore it); add `screenValuationSymbol(symbol, options)` (NOT_FOUND when both the price and the SEC fetch record an error; a ticker missing from the SEC list returns a price-only row) and the `valuationScreen` handler (`requireOperator`, `marketHistory: context.marketHistory ?? null`, `reportLensFailure` union gains `valuationScreen`). The function lives in this file because `researchLensOptions`, `mapFailure` and `reportLensFailure` are private here, and a separate server file would form an import cycle. Tests in `packages/api/src/research-lenses.test.ts`: outsider → FORBIDDEN, operator row, both sources fail → NOT_FOUND, non-USD filer → rules unknown.
 6. Generated and guard files: `bun run openapi:generate` (`packages/api/openapi.json`); add `researchLenses.valuationScreen` after `researchLenses.rotationMatrix` in `REVIEWED_READS` (`packages/api/src/agent-viewer.test.ts`).
@@ -147,7 +147,7 @@ Phase C (docs and evidence):
 
 ## Acceptance
 
-- `valuation-screen.test.ts` proves each list on synthetic fixtures: P/S ≥ 2 → `outside`; P/S < 2 with LT debt/equity ≥ 0.5 → `wide`; all four pass → `full`; P/S unknown → `unknown`.
+- `valuation-screen.test.ts` proves each list on synthetic fixtures: P/S ≥ 2 → `outside`; P/S < 2 with LT debt/equity ≥ 0.5 → `wide`; all four pass → `full`; P/S unknown → `undecided`.
 - `research-lenses.test.ts` proves the procedure is operator-only and returns a row.
 - The workspace test proves: the defaults and the Save button when no list exists, the exact import payload, at most 2 requests in flight, one fetch per symbol, a failed row with Retry, the toggle and the sort.
 - The dated screenshot shows MNST, VSXY and CAKE, each with a list or a failure reason, and the `full`/`wide` peers.

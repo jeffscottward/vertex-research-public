@@ -42,7 +42,7 @@ describe("valuation screen formats", () => {
         row({ longTermDebt: 0, longTermDebtReported: false, rules: pass })
       )
     ).toBe("All four rules pass; no debt reported");
-    const statuses = ["fail", "unknown", "pass", "pass"] as const;
+    const statuses = ["fail", "noData", "pass", "pass"] as const;
     expect(
       ruleSummary(
         row({
@@ -91,7 +91,7 @@ describe("valuation screen peer order", () => {
       row({ list: "full", return1y: null, symbol: "N" }),
       row({ list: "full", return1y: 0.1, symbol: "B" }),
       row({ list: "full", return1y: 0.1, symbol: "A" }),
-      row({ list: "unknown", return1y: 0.5, symbol: "U" }),
+      row({ list: "undecided", return1y: 0.5, symbol: "U" }),
       row({ list: "outside", return1y: 0.5, symbol: "O" }),
     ].sort(compareRows);
     expect(rows.map((item) => item.symbol)).toEqual([

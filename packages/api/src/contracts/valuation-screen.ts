@@ -13,9 +13,17 @@ export const VALUATION_RULE_IDS = [
   "priceToBook",
 ] as const;
 
-/** full: all four rules pass. wide: P/S passes, another rule fails. outside: P/S fails. */
-export const VALUATION_LISTS = ["full", "wide", "outside", "unknown"] as const;
-export const VALUATION_RULE_STATUSES = ["pass", "fail", "unknown"] as const;
+/**
+ * full: all four rules pass. wide: P/S passes, another rule fails. outside: P/S fails.
+ * undecided: a rule has no data, so the list cannot be decided.
+ */
+export const VALUATION_LISTS = [
+  "full",
+  "wide",
+  "outside",
+  "undecided",
+] as const;
+export const VALUATION_RULE_STATUSES = ["pass", "fail", "noData"] as const;
 
 /** A rule passes when the value is strictly below its limit (net margin: strictly above 0). */
 export const VALUATION_LIMITS = {

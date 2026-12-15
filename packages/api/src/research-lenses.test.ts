@@ -660,7 +660,7 @@ describe("valuation screen", () => {
       equity: 100e6,
       errors: [],
       // No net income in the fixture: net margin unknown, so the list is unknown.
-      list: "unknown",
+      list: "undecided",
       longTermDebt: 10e6,
       longTermDebtReported: true,
       marketCap: 80e6,
@@ -677,7 +677,7 @@ describe("valuation screen", () => {
     return expect(row.rules.map((rule) => rule.status)).toEqual([
       "pass",
       "pass",
-      "unknown",
+      "noData",
       "pass",
     ]);
   });
@@ -702,11 +702,11 @@ describe("valuation screen", () => {
     const row = await screenValuationSymbol("AAA", options(fetch));
     expect(row).toMatchObject({
       equity: null,
-      list: "unknown",
+      list: "undecided",
       nonUsdFiler: true,
       revenueTtm: null,
     });
-    return expect(row.rules.every((rule) => rule.status === "unknown")).toBe(
+    return expect(row.rules.every((rule) => rule.status === "noData")).toBe(
       true
     );
   });
@@ -719,7 +719,7 @@ describe("valuation screen", () => {
     const row = await screenValuationSymbol("ZZZ", options(fetch));
     expect(row.errors).toHaveLength(1);
     return expect(row).toMatchObject({
-      list: "unknown",
+      list: "undecided",
       marketCap: null,
       name: null,
       price: null,
@@ -871,7 +871,10 @@ describe("researchLenses procedures", () => {
     const valuation = await client.researchLenses.valuationScreen({
       symbol: "aaa",
     });
-    return expect(valuation).toMatchObject({ list: "unknown", symbol: "AAA" });
+    return expect(valuation).toMatchObject({
+      list: "undecided",
+      symbol: "AAA",
+    });
   });
 
   it("map typed and unexpected failures", async () => {

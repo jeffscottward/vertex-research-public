@@ -22,7 +22,7 @@ export const RULE_LABELS: Readonly<Record<ValuationRuleId, string>> = {
 export const LIST_LABELS: Readonly<Record<ValuationList, string>> = {
   full: "Full screen",
   outside: "Outside",
-  unknown: "Missing data",
+  undecided: "Missing data",
   wide: "Wide net",
 };
 
@@ -31,14 +31,14 @@ export const LIST_STATUS: Readonly<
 > = {
   full: "success",
   outside: "neutral",
-  unknown: "warning",
+  undecided: "warning",
   wide: "info",
 };
 
 const LIST_ORDER: Readonly<Record<ValuationList, number>> = {
   full: 0,
   outside: 2,
-  unknown: 3,
+  undecided: 3,
   wide: 1,
 };
 
@@ -67,7 +67,7 @@ export const ruleSummary = (row: ValuationScreenRow): string => {
     .filter((rule) => rule.status === "fail")
     .map((rule) => `fails ${RULE_LABELS[rule.id]}`);
   const unknown = row.rules
-    .filter((rule) => rule.status === "unknown")
+    .filter((rule) => rule.status === "noData")
     .map((rule) => `no data for ${RULE_LABELS[rule.id]}`);
   const parts =
     failed.length + unknown.length === 0

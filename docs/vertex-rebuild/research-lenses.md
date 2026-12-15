@@ -11,7 +11,7 @@ Three read-only portal pages. The first two are ported from the vertex-research 
 
 The reel gives no numbers. Every proxy and cutoff is ours, not the reel's, and the page says so. The creator's claims are unverified.
 
-- `/valuation-screen`: the four Finviz "Valuation" filters from IG reel DeuEgdKxJMe (Steven Jacobson): P/S < 2, long-term debt/equity < 0.5, net margin > 0, P/B < 5, with a "market cap under $5B" tag. Each ticker lands in one list: full screen (all four pass), wide net (P/S passes, another rule fails), outside (P/S fails) or unknown. The page screens the owner's favorites (the pick list `owner`/`consumer-favorites`; MNST, VSXY and CAKE until it is saved) and 38 consumer peers, at most 2 requests at a time. Design and metric definitions: [designs/valuation-screen/design.md](designs/valuation-screen/design.md).
+- `/valuation-screen`: the four Finviz "Valuation" filters from IG reel DeuEgdKxJMe (Steven Jacobson): P/S < 2, long-term debt/equity < 0.5, net margin > 0, P/B < 5, with a "market cap under $5B" tag. Each ticker lands in one list: full screen (all four pass), wide net (P/S passes, another rule fails), outside (P/S fails) or missing data (`undecided`). The page screens the owner's favorites (the pick list `owner`/`consumer-favorites`; MNST, VSXY and CAKE until it is saved) and 38 consumer peers, at most 2 requests at a time. Design and metric definitions: [designs/valuation-screen/design.md](designs/valuation-screen/design.md).
 
 ## Parts
 

@@ -307,22 +307,24 @@ describe("classifyValuation", () => {
   });
 
   it("is unknown when P/S is unknown, even with a failed rule", () => {
-    expect(classifyValuation({ ...base, price: null }).list).toBe("unknown");
+    expect(classifyValuation({ ...base, price: null }).list).toBe("undecided");
     expect(
       classifyValuation({ ...base, netIncomeTtm: -5, revenueTtm: null }).list
-    ).toBe("unknown");
-    expect(classifyValuation({ ...base, revenueTtm: -1 }).list).toBe("unknown");
+    ).toBe("undecided");
+    expect(classifyValuation({ ...base, revenueTtm: -1 }).list).toBe(
+      "undecided"
+    );
   });
 
   it("is unknown when P/S passes and no rule fails but one is unknown", () => {
     const result = classifyValuation({ ...base, longTermDebt: null });
-    expect(result.list).toBe("unknown");
-    expect(result.rules[1]).toMatchObject({ status: "unknown", value: null });
+    expect(result.list).toBe("undecided");
+    expect(result.rules[1]).toMatchObject({ status: "noData", value: null });
   });
 
   it("has no market cap or size tag without price or shares", () => {
     expect(classifyValuation({})).toMatchObject({
-      list: "unknown",
+      list: "undecided",
       marketCap: null,
       underFiveBillion: null,
     });

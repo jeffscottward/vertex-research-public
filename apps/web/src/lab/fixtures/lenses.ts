@@ -1053,7 +1053,7 @@ const SHAPES: readonly Shape[] = [
     values: [0.9, 0, 0.12, 2.0],
   },
   {
-    list: "unknown",
+    list: "undecided",
     marketCap: null,
     return1y: null,
     values: [null, null, null, null],
@@ -1064,7 +1064,7 @@ const status = (
   id: (typeof VALUATION_RULE_IDS)[number],
   value: number | null
 ) => {
-  if (value === null) return "unknown" as const;
+  if (value === null) return "noData" as const;
   const pass =
     id === "netMargin"
       ? value > VALUATION_LIMITS[id]
@@ -1077,17 +1077,17 @@ export const labValuationRow = (symbol: string): ValuationScreenRow => {
   const code = [...symbol].reduce((sum, char) => sum + char.charCodeAt(0), 0);
   const shape = SHAPES[code % SHAPES.length] as Shape;
   return {
-    balanceDate: shape.list === "unknown" ? null : "2026-09-30",
-    equity: shape.list === "unknown" ? null : 1e9,
+    balanceDate: shape.list === "undecided" ? null : "2026-09-30",
+    equity: shape.list === "undecided" ? null : 1e9,
     errors: [],
     list: shape.list,
     longTermDebt: shape.values[1] === null ? null : shape.values[1] * 1e9,
-    longTermDebtReported: shape.list === "unknown" ? null : true,
+    longTermDebtReported: shape.list === "undecided" ? null : true,
     marketCap: shape.marketCap,
     name: `${symbol} Demo Co (fake)`,
     netIncomeTtm: null,
     nonUsdFiler: false,
-    price: shape.list === "unknown" ? null : 42,
+    price: shape.list === "undecided" ? null : 42,
     priceAsOf: "2026-12-14",
     return1y: shape.return1y,
     revenueTtm: null,
@@ -1098,7 +1098,7 @@ export const labValuationRow = (symbol: string): ValuationScreenRow => {
       value: shape.values[index] ?? null,
     })),
     symbol,
-    ttmThrough: shape.list === "unknown" ? null : "2026-09-30",
+    ttmThrough: shape.list === "undecided" ? null : "2026-09-30",
     underFiveBillion: shape.marketCap === null ? null : shape.marketCap < 5e9,
   };
 };

@@ -228156,7 +228156,7 @@
                         "full",
                         "wide",
                         "outside",
-                        "unknown"
+                        "undecided"
                       ],
                       "type": "string"
                     },
@@ -228274,7 +228274,7 @@
                             "enum": [
                               "pass",
                               "fail",
-                              "unknown"
+                              "noData"
                             ],
                             "type": "string"
                           },
