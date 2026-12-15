@@ -69,11 +69,14 @@ export const ruleSummary = (row: ValuationScreenRow): string => {
   const unknown = row.rules
     .filter((rule) => rule.status === "unknown")
     .map((rule) => `no data for ${RULE_LABELS[rule.id]}`);
-  const parts = [...failed, ...unknown];
+  const parts =
+    failed.length + unknown.length === 0
+      ? ["All four rules pass"]
+      : [...failed, ...unknown];
   if (row.nonUsdFiler) parts.push("reports mainly in another currency");
   if (row.longTermDebtReported === false && row.longTermDebt === 0)
     parts.push("no debt reported");
-  return parts.length === 0 ? "All four rules pass" : parts.join("; ");
+  return parts.join("; ");
 };
 
 /** Which data dates the row uses. */

@@ -37,6 +37,11 @@ describe("valuation screen formats", () => {
 
   it("names the failed and unknown rules and the data notes", () => {
     expect(ruleSummary(row({ rules: pass }))).toBe("All four rules pass");
+    expect(
+      ruleSummary(
+        row({ longTermDebt: 0, longTermDebtReported: false, rules: pass })
+      )
+    ).toBe("All four rules pass; no debt reported");
     const statuses = ["fail", "unknown", "pass", "pass"] as const;
     expect(
       ruleSummary(
