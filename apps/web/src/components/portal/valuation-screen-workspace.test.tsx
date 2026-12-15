@@ -229,6 +229,9 @@ describe("valuation screen workspace", () => {
       "MNST"
     );
     expect(container.textContent).not.toContain("Save as pick list");
+    expect(container.textContent).toContain(
+      "Could not read your pick lists; showing the defaults."
+    );
   });
 
   it("uses the defaults when the saved list is empty, retries a favorite and reports a failed save", async () => {
@@ -301,7 +304,8 @@ describe("valuation screen workspace", () => {
     pending.get("MNST")?.resolve(row("MNST", "outside"));
     pending.get("VSXY")?.reject(new Error("late"));
     await settle();
-    expect(pending.size).toBeGreaterThanOrEqual(2);
+    // The queue stops at unmount: no request for the third favorite.
+    expect([...pending.keys()]).toEqual(["MNST", "VSXY"]);
   });
 
   it("uses the browser gateway when none is given", async () => {

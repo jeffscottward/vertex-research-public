@@ -129,7 +129,7 @@ const ScreenTable = ({
               {symbol}
             </TableHead>
             <TableCell colSpan={HEADERS.length - 1}>
-              <span className="text-destructive" role="alert">
+              <span className="text-destructive">
                 Could not screen {symbol}: {message}
               </span>
               {retryable ? (
@@ -255,9 +255,13 @@ export const ValuationScreenWorkspace = ({
           )
         }
         description={
-          favorites.type === "ready" && !favorites.saved
-            ? "Defaults. Save them as the pick list “Consumer favorites” to keep and edit them."
-            : "Your pick list “Consumer favorites”."
+          favorites.type === "loading"
+            ? undefined
+            : favorites.loadFailed
+              ? "Could not read your pick lists; showing the defaults."
+              : favorites.saved
+                ? "Your pick list “Consumer favorites”."
+                : "Defaults. Save them as the pick list “Consumer favorites” to keep and edit them."
         }
         flush
         headingId="valuation-favorites-heading"
@@ -310,6 +314,8 @@ export const ValuationScreenWorkspace = ({
         title="Consumer peers in the screen"
       >
         <p
+          // One announcement when screening ends, not one per arriving row.
+          aria-live={pendingTotal > 0 ? "off" : "polite"}
           className="border-b px-4 py-2 text-muted-foreground text-xs"
           role="status"
         >

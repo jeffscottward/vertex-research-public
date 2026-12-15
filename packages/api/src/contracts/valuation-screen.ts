@@ -103,7 +103,10 @@ export const ValuationScreenRowSchema = z.object({
   errors: z.array(z.string().max(300)).max(10),
   list: z.enum(VALUATION_LISTS),
   longTermDebt: num,
-  /** false: no long-term debt tag at the balance date, so the debt is taken as 0. */
+  /**
+   * false: no debt tag at the balance date; longTermDebt is then 0 (no debt tag in the 400 days
+   * before) or null (unknown).
+   */
   longTermDebtReported: z.boolean().nullable(),
   marketCap: num,
   name: z.string().max(200).nullable(),

@@ -28,7 +28,13 @@ export const VALUATION_CONCURRENCY = 2;
 
 export type ValuationFavorites =
   | Readonly<{ type: "loading" }>
-  | Readonly<{ type: "ready"; symbols: readonly string[]; saved: boolean }>;
+  | Readonly<{
+      type: "ready";
+      symbols: readonly string[];
+      saved: boolean;
+      /** The pick list could not be read: the symbols are the defaults and no save is offered. */
+      loadFailed: boolean;
+    }>;
 
 export type ValuationSaveState =
   | "idle"
@@ -74,6 +80,8 @@ export const useValuationScreen = ({
 
   const screenOne = useCallback(
     async (symbol: string) => {
+      // The page closed: the queue stops instead of downloading the remaining SEC documents.
+      if (!mounted.current) return;
       setStates((map) => new Map(map).set(symbol, { type: "loading" }));
       try {
         const row = await gateway.screen(symbol);
@@ -99,6 +107,7 @@ export const useValuationScreen = ({
       try {
         const saved = await gateway.favorites();
         next = {
+          loadFailed: false,
           // No list yet: the defaults with a Save button. An empty list: the defaults.
           saved: saved !== null,
           symbols:
@@ -110,6 +119,7 @@ export const useValuationScreen = ({
       } catch {
         // The pick list could not be read: screen the defaults and offer no save.
         next = {
+          loadFailed: true,
           saved: true,
           symbols: VALUATION_DEFAULT_FAVORITES,
           type: "ready",
@@ -145,7 +155,12 @@ export const useValuationScreen = ({
     gateway.saveFavorites(favoriteSymbols, newYorkDate(now())).then(
       () => {
         setSave("saved");
-        setFavorites({ saved: true, symbols: favoriteSymbols, type: "ready" });
+        setFavorites({
+          loadFailed: false,
+          saved: true,
+          symbols: favoriteSymbols,
+          type: "ready",
+        });
       },
       (error: unknown) => setSave({ error: describeResearchLensFailure(error) })
     );

@@ -197,7 +197,7 @@ describe("valuationFactsFromCompanyFacts", () => {
     });
   });
 
-  it("sums notes and credit lines at the date when no noncurrent tag is there", () => {
+  it("takes the first other debt tag at the date, never a sum of overlapping tags", () => {
     const result = valuationFactsFromCompanyFacts(
       facts({
         LongTermLineOfCredit: [instant("2026-09-30", 50)],
@@ -206,7 +206,7 @@ describe("valuationFactsFromCompanyFacts", () => {
       })
     );
     expect(result).toMatchObject({
-      longTermDebt: 200,
+      longTermDebt: 150,
       longTermDebtReported: true,
     });
   });

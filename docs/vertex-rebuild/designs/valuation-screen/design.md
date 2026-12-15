@@ -63,7 +63,7 @@ All values come from existing Vertex sources, through the same fetch as the deep
 | P/S | Market cap / revenue TTM. Revenue of 0 or less makes P/S unknown. |
 | Net margin | Net income TTM / revenue TTM. |
 | Equity | Stockholders' equity at the latest balance-sheet date (the deep value score's equity tags). |
-| Long-term debt | Noncurrent long-term debt at the equity date. When the filer reports only total long-term debt at that date, that total is used (it can only overstate). When the filer has no debt tag in its whole history, the debt is 0 and the row says "no debt reported". When debt tags exist but none has a value at the equity date, the rule is unknown. Operating lease liabilities are not debt here. |
+| Long-term debt | At the equity date, in order: noncurrent long-term debt (`LongTermDebtNoncurrent`, `LongTermDebtAndCapitalLeaseObligations`, `LongTermNotesPayable`, `ConvertibleLongTermNotesPayable`, then total `LongTermDebt`); else the first other debt tag the deep value score knows (totals before notes and credit lines; tags are never added, so overlaps cannot double-count); else 0 when only current debt is reported (for example convertible notes due within a year). With no debt tag at that date: 0 when no debt tag was reported in the 400 days before (debt paid off or never taken; the row says "no debt reported"), else unknown. Operating lease liabilities are not debt here. Decision 2026-12-15 after the real-data run: the stricter "unknown unless no debt tag ever" rule left 10 of 41 names (MNST, URBN, DECK and other debt-free filers) unknown. |
 | P/B | Market cap / equity. Equity of 0 or less fails P/B and LT debt/equity. |
 | 1-year return | Last adjusted close / first adjusted close of the last 252 daily bars, minus 1. Unknown with fewer than 240 bars (a recent listing). |
 
@@ -115,7 +115,7 @@ A filer that reports mainly in another currency (more non-USD rows than USD rows
 
 | Risk | Mitigation |
 | --- | --- |
-| SEC tag gaps make values missing. | A missing value makes its rule unknown, never pass. The only 0 is "no debt tag in the whole history", shown on the row. |
+| SEC tag gaps make values missing. | A missing value makes its rule unknown, never pass. Debt is the one exception: no debt tag at the date and none in the 400 days before counts as 0, and the row says "no debt reported". Risk: a filer that moved its debt to a tag Vertex does not read shows 0; the note makes that visible. |
 | Load: each row downloads one SEC company-facts document (64 MiB cap, a few MB for these names) and 1 year of bars. 41 symbols per page view; repeat views fetch again. | At most 2 requests in flight per page. The SEC limit is 10 requests per second; 2 concurrent multi-MB downloads stay far below it. Accepted for v1; option (a) removes it. |
 | IBKR pacing is shared with other pages. | `loadMergedBars` already paces IBKR and falls back to Yahoo; most rows use Yahoo. |
 | Request runtime limits (CPU, memory) on large SEC documents. | The same parse already runs per deep value score request. Rows fail one at a time with a Retry button. |

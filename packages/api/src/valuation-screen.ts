@@ -142,10 +142,11 @@ const STALE_DEBT_DAYS = 400;
 type Debt = Pick<ValuationFacts, "longTermDebt" | "longTermDebtReported">;
 
 /**
- * Long-term debt at the balance date, in order: the noncurrent chain; else the sum of other debt
- * tags (notes, lines of credit; overstates, never understates); else 0 when only current debt is
- * reported. With no debt tag at that date: 0 when no debt tag was reported in the 400 days before
- * (debt paid off or never taken), else unknown.
+ * Long-term debt at the balance date, in order: the noncurrent chain; else the first other debt tag
+ * (totals before notes and credit lines, so overlapping tags are never added; a total overstates,
+ * never understates); else 0 when only current debt is reported. With no debt tag at that date: 0
+ * when no debt tag was reported in the 400 days before (debt paid off or never taken), else unknown.
+ * The page marks every 0 without a debt value as "no debt reported".
  */
 const debtAt = (groups: Groups, end: string): Debt => {
   const at = (tag: string) =>
@@ -153,12 +154,9 @@ const debtAt = (groups: Groups, end: string): Debt => {
   const chain = LONG_TERM_DEBT.map(at).find((row) => row !== undefined);
   if (chain !== undefined)
     return { longTermDebt: chain.val, longTermDebtReported: true };
-  const other = OTHER_DEBT.flatMap((tag) => at(tag) ?? []);
-  if (other.length > 0)
-    return {
-      longTermDebt: other.reduce((sum, row) => sum + row.val, 0),
-      longTermDebtReported: true,
-    };
+  const other = OTHER_DEBT.map(at).find((row) => row !== undefined);
+  if (other !== undefined)
+    return { longTermDebt: other.val, longTermDebtReported: true };
   if (CURRENT_DEBT.some((tag) => at(tag) !== undefined))
     return { longTermDebt: 0, longTermDebtReported: true };
   const since = new Date(Date.parse(end) - STALE_DEBT_DAYS * DAY_MS)
