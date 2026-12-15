@@ -27,7 +27,23 @@ type ColumnKey =
   | "theta"
   | "vega"
   | "rho"
-  | "lambda";
+  | "lambda"
+  | HigherOrderKey;
+
+// Higher-order Greeks (Black-Scholes from the chosen IV), shown in their own column set.
+type HigherOrderKey =
+  | "epsilon"
+  | "vanna"
+  | "charm"
+  | "vomma"
+  | "veta"
+  | "vera"
+  | "speed"
+  | "zomma"
+  | "color"
+  | "ultima"
+  | "dualDelta"
+  | "dualGamma";
 
 type Column = Readonly<{ key: ColumnKey; label: string; title: string }>;
 
@@ -49,7 +65,85 @@ const COLUMNS: readonly Column[] = [
     title: "Lambda (Λ) — % option move per 1% underlying move",
   },
 ];
-const CALL_COLUMNS = [...COLUMNS].reverse();
+
+const HIGHER_ORDER_COLUMNS: readonly (Column & { key: HigherOrderKey })[] = [
+  {
+    key: "epsilon",
+    label: "ε",
+    title: "Epsilon (psi): price change per +1 dividend-yield point",
+  },
+  {
+    key: "vanna",
+    label: "Vanna",
+    title: "Vanna: delta change per +1 volatility point",
+  },
+  {
+    key: "charm",
+    label: "Charm",
+    title: "Charm: delta change per day as time passes",
+  },
+  {
+    key: "vomma",
+    label: "Vomma",
+    title: "Vomma (volga): vega change per +1 volatility point",
+  },
+  {
+    key: "veta",
+    label: "Veta",
+    title: "Veta: vega change per day as time passes",
+  },
+  {
+    key: "vera",
+    label: "Vera",
+    title: "Vera: rho change per +1 volatility point",
+  },
+  {
+    key: "speed",
+    label: "Speed",
+    title: "Speed: gamma change per $1 of the underlying",
+  },
+  {
+    key: "zomma",
+    label: "Zomma",
+    title: "Zomma: gamma change per +1 volatility point",
+  },
+  {
+    key: "color",
+    label: "Color",
+    title: "Color: gamma change per day as time passes",
+  },
+  {
+    key: "ultima",
+    label: "Ultima",
+    title: "Ultima: vomma change per +1 volatility point",
+  },
+  {
+    key: "dualDelta",
+    label: "Dual Δ",
+    title: "Dual delta: price change per $1 of strike",
+  },
+  {
+    key: "dualGamma",
+    label: "Dual Γ",
+    title: "Dual gamma: dual delta change per $1 of strike",
+  },
+];
+
+export const GREEK_SETS = ["core", "higher"] as const;
+export type GreekSet = (typeof GREEK_SETS)[number];
+const GREEK_SET_LABELS: Readonly<Record<GreekSet, string>> = {
+  core: "Core Greeks",
+  higher: "Higher-order Greeks",
+};
+
+// The quote and IV columns stay in both sets, so each Greek still reads against its price.
+const COLUMN_SETS: Readonly<Record<GreekSet, readonly Column[]>> = {
+  core: COLUMNS,
+  higher: [
+    ...COLUMNS.filter((column) => ["bid", "ask", "iv"].includes(column.key)),
+    ...HIGHER_ORDER_COLUMNS,
+  ],
+};
 
 export const STRIKE_WINDOWS = [10, 20, 40, "all"] as const;
 export type StrikeWindow = (typeof STRIKE_WINDOWS)[number];
@@ -92,7 +186,8 @@ const NO_LAMBDA_PRICE: MissingCell = {
 };
 
 // The reason shown in place of a null value (status language rule 2), by column.
-const MISSING_CELLS: Readonly<Record<ColumnKey, MissingCell>> = {
+// Greek columns without an entry (the higher-order set) use NO_GREEKS.
+const MISSING_CELLS: Readonly<Partial<Record<ColumnKey, MissingCell>>> = {
   ask: NO_QUOTE,
   bid: NO_QUOTE,
   delta: NO_GREEKS,
@@ -117,7 +212,7 @@ const missingCell = (
   if (contract === null) return NO_CONTRACT;
   if (cellValue(contract, key) !== null) return null;
   if (key === "lambda" && contract.greeks !== null) return NO_LAMBDA_PRICE;
-  return MISSING_CELLS[key];
+  return MISSING_CELLS[key] ?? NO_GREEKS;
 };
 
 const valueText = (value: number, key: ColumnKey): string => {
@@ -134,8 +229,14 @@ const valueText = (value: number, key: ColumnKey): string => {
       return `${(value * 100).toFixed(1)}%`;
     case "gamma":
       return fixed(value, 4);
-    default:
+    case "delta":
+    case "theta":
+    case "vega":
+    case "rho":
       return fixed(value, 3);
+    default:
+      // Higher-order Greeks span many magnitudes: three significant digits.
+      return Number(value.toPrecision(3)) === 0 ? "0" : value.toPrecision(3);
   }
 };
 
@@ -148,7 +249,7 @@ export const formatCell = (
   const value = cellValue(contract, key);
   if (value !== null) return valueText(value, key);
   if (key === "lambda" && contract.greeks !== null) return NO_LAMBDA_PRICE.text;
-  return MISSING_CELLS[key].text;
+  return (MISSING_CELLS[key] ?? NO_GREEKS).text;
 };
 /** The `title` of a cell without a value: the full cause, when the short reason needs one. */
 export const cellTitle = (
@@ -278,76 +379,84 @@ type TableProps = Readonly<{
   chain: OptionsChainOutput;
   rows: readonly OptionsChainRow[];
   atmStrike: number | null;
+  columns: readonly Column[];
 }>;
 
-const SplitTable = ({ chain, rows, atmStrike }: TableProps) => (
-  <table
-    className="w-full min-w-[64rem] border-collapse text-xs"
-    data-chain-layout="split"
-  >
-    <caption className="sr-only">
-      {chain.symbol} options expiring {chain.expiry}: calls, strike, puts
-    </caption>
-    <thead>
-      <tr className="border-border border-b bg-muted/60">
-        <th
-          className={cn(headClass, "text-center")}
-          colSpan={COLUMNS.length}
-          scope="colgroup"
-        >
-          Calls
-        </th>
-        <th className={cn(headClass, "text-center")} scope="col">
-          Strike
-        </th>
-        <th
-          className={cn(headClass, "text-center")}
-          colSpan={COLUMNS.length}
-          scope="colgroup"
-        >
-          Puts
-        </th>
-      </tr>
-      <tr className="border-border border-b bg-muted/60">
-        <HeadCells columns={CALL_COLUMNS} />
-        <th className={cn(headClass, "text-center")} scope="col">
-          <span className="sr-only">Strike</span>
-        </th>
-        <HeadCells columns={COLUMNS} />
-      </tr>
-    </thead>
-    <tbody>
-      {rows.map((row) => {
-        const atm = row.strike === atmStrike;
-        return (
-          <tr
-            className={cn("border-border/60 border-b", atm && "font-semibold")}
-            data-atm={atm ? "" : undefined}
-            data-strike={row.strike}
-            key={row.strike}
+const SplitTable = ({ chain, rows, atmStrike, columns }: TableProps) => {
+  const callColumns = [...columns].reverse();
+  return (
+    <table
+      className="w-full min-w-[64rem] border-collapse text-xs"
+      data-chain-layout="split"
+    >
+      <caption className="sr-only">
+        {chain.symbol} options expiring {chain.expiry}: calls, strike, puts
+      </caption>
+      <thead>
+        <tr className="border-border border-b bg-muted/60">
+          <th
+            className={cn(headClass, "text-center")}
+            colSpan={columns.length}
+            scope="colgroup"
           >
-            <ContractCells
-              columns={CALL_COLUMNS}
-              contract={row.call}
-              shaded={inTheMoney("call", row, chain.spot)}
-            />
-            <StrikeCell atm={atm} row={row} />
-            <ContractCells
-              columns={COLUMNS}
-              contract={row.put}
-              shaded={inTheMoney("put", row, chain.spot)}
-            />
-          </tr>
-        );
-      })}
-    </tbody>
-  </table>
-);
+            Calls
+          </th>
+          <th className={cn(headClass, "text-center")} scope="col">
+            Strike
+          </th>
+          <th
+            className={cn(headClass, "text-center")}
+            colSpan={columns.length}
+            scope="colgroup"
+          >
+            Puts
+          </th>
+        </tr>
+        <tr className="border-border border-b bg-muted/60">
+          <HeadCells columns={callColumns} />
+          <th className={cn(headClass, "text-center")} scope="col">
+            <span className="sr-only">Strike</span>
+          </th>
+          <HeadCells columns={columns} />
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((row) => {
+          const atm = row.strike === atmStrike;
+          return (
+            <tr
+              className={cn(
+                "border-border/60 border-b",
+                atm && "font-semibold"
+              )}
+              data-atm={atm ? "" : undefined}
+              data-strike={row.strike}
+              key={row.strike}
+            >
+              <ContractCells
+                columns={callColumns}
+                contract={row.call}
+                shaded={inTheMoney("call", row, chain.spot)}
+              />
+              <StrikeCell atm={atm} row={row} />
+              <ContractCells
+                columns={columns}
+                contract={row.put}
+                shaded={inTheMoney("put", row, chain.spot)}
+              />
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  );
+};
 
 const SideTable = ({
   chain,
   rows,
   atmStrike,
+  columns,
   side,
 }: TableProps & Readonly<{ side: "call" | "put" }>) => (
   <table
@@ -366,7 +475,7 @@ const SideTable = ({
         >
           Strike
         </th>
-        <HeadCells columns={COLUMNS} />
+        <HeadCells columns={columns} />
       </tr>
     </thead>
     <tbody>
@@ -380,7 +489,7 @@ const SideTable = ({
           >
             <StrikeCell atm={atm} row={row} sticky />
             <ContractCells
-              columns={COLUMNS}
+              columns={columns}
               contract={row[side]}
               shaded={inTheMoney(side, row, chain.spot)}
             />
@@ -401,6 +510,8 @@ export const OptionsChainTable = ({
   strikes,
 }: OptionsChainTableProps) => {
   const [side, setSide] = useState<"call" | "put">("call");
+  const [greekSet, setGreekSet] = useState<GreekSet>("core");
+  const columns = COLUMN_SETS[greekSet];
   const atm = atmIndex(chain.rows, chain.spot);
   const rows = windowRows(chain.rows, atm, strikes);
   const atmStrike = chain.rows[atm]?.strike ?? null;
@@ -416,9 +527,33 @@ export const OptionsChainTable = ({
       </p>
     );
   return (
-    <div data-options-chain={chain.expiry}>
+    <div data-greek-set={greekSet} data-options-chain={chain.expiry}>
+      <fieldset className="flex flex-wrap gap-1 px-3 pt-3">
+        <legend className="sr-only">Greek columns</legend>
+        {GREEK_SETS.map((option) => (
+          <button
+            aria-pressed={greekSet === option}
+            className={cn(
+              "min-h-11 rounded-md border border-border-strong px-3 font-medium text-sm",
+              greekSet === option
+                ? "border-foreground bg-muted"
+                : "text-muted-foreground"
+            )}
+            key={option}
+            onClick={() => setGreekSet(option)}
+            type="button"
+          >
+            {GREEK_SET_LABELS[option]}
+          </button>
+        ))}
+      </fieldset>
       <div className="hidden overflow-x-auto lg:block">
-        <SplitTable atmStrike={atmStrike} chain={chain} rows={rows} />
+        <SplitTable
+          atmStrike={atmStrike}
+          chain={chain}
+          columns={columns}
+          rows={rows}
+        />
       </div>
       <div className="lg:hidden">
         <fieldset className="flex gap-1 p-3">
@@ -444,6 +579,7 @@ export const OptionsChainTable = ({
           <SideTable
             atmStrike={atmStrike}
             chain={chain}
+            columns={columns}
             rows={rows}
             side={side}
           />

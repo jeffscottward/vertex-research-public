@@ -358,6 +358,7 @@ const mergeContract = (
       model === null || delta.value === null
         ? null
         : {
+            ...model.higherOrder,
             delta: delta.value,
             gamma: model.gamma,
             lambda: optionLambda(delta.value, facts.spot, mark),

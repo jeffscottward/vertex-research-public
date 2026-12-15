@@ -12,6 +12,22 @@ import {
   OptionsLambdaChart,
 } from "./options-lambda-chart.tsx";
 
+// Higher-order Greeks are not under test here.
+const HIGHER_ORDER = {
+  charm: 0,
+  color: 0,
+  dualDelta: 0,
+  dualGamma: 0,
+  epsilon: 0,
+  speed: 0,
+  ultima: 0,
+  vanna: 0,
+  vera: 0,
+  veta: 0,
+  vomma: 0,
+  zomma: 0,
+} as const;
+
 const testGlobal: typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean } =
   globalThis;
 const roots: Root[] = [];
@@ -44,6 +60,7 @@ const baseContract: OptionContract = {
   contractSymbol: "DEMO261106C00100000",
   flow: null,
   greeks: {
+    ...HIGHER_ORDER,
     delta: 0.5,
     gamma: 0.02,
     lambda: 25,

@@ -180,6 +180,7 @@ const fakeContract = (
       model === null
         ? null
         : {
+            ...model.higherOrder,
             delta: model.delta,
             gamma: model.gamma,
             lambda: optionLambda(model.delta, spot, mark),

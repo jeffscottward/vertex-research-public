@@ -13,6 +13,22 @@ import {
   windowRows,
 } from "./options-chain-table.tsx";
 
+// Higher-order Greeks are not under test here.
+const HIGHER_ORDER = {
+  charm: 0,
+  color: 0,
+  dualDelta: 0,
+  dualGamma: 0,
+  epsilon: 0,
+  speed: 0,
+  ultima: 0,
+  vanna: 0,
+  vera: 0,
+  veta: 0,
+  vomma: 0,
+  zomma: 0,
+} as const;
+
 const testGlobal: typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean } =
   globalThis;
 const roots: Root[] = [];
@@ -42,6 +58,7 @@ const contract: OptionContract = {
   contractSymbol: "DEMO261106C00100000",
   flow: null,
   greeks: {
+    ...HIGHER_ORDER,
     delta: 0.5234,
     gamma: 0.019_12,
     lambda: 38.77,
@@ -113,6 +130,31 @@ describe("formatCell", () => {
         "theta"
       )
     ).toBe("0.000");
+  });
+
+  it("formats higher-order Greeks to three significant digits", () => {
+    const greeks = contract.greeks!;
+    const withHigher = (values: Partial<typeof greeks>) => ({
+      ...contract,
+      greeks: { ...greeks, ...values },
+    });
+    expect(formatCell(withHigher({ vanna: 0.012_345 }), "vanna")).toBe(
+      "0.0123"
+    );
+    expect(formatCell(withHigher({ speed: -0.000_012_34 }), "speed")).toBe(
+      "-0.0000123"
+    );
+    expect(formatCell(withHigher({ ultima: 1.234e-9 }), "ultima")).toBe(
+      "1.23e-9"
+    );
+    expect(formatCell(withHigher({ charm: 0 }), "charm")).toBe("0");
+    expect(formatCell(withHigher({ vega: 0.1234 }), "vega")).toBe("0.123");
+    expect(formatCell({ ...contract, greeks: null }, "zomma")).toBe(
+      "no greeks"
+    );
+    expect(cellTitle({ ...contract, greeks: null }, "color")).toBe(
+      "Greeks not sent by the source"
+    );
   });
 });
 
@@ -345,6 +387,60 @@ describe("OptionsChainTable", () => {
     ]);
     await press(callOnly, "Puts");
     expect(legends(callOnly)).toEqual([["split", "hidden lg:inline"]]);
+  });
+
+  it("switches to the higher-order Greek columns and back", async () => {
+    const data = await chain();
+    const container = await render(data, 10);
+    const titles = () =>
+      [
+        ...(container.querySelectorAll(
+          "[data-chain-layout=split] thead tr:nth-child(2) th abbr"
+        ) ?? []),
+      ].map((node) => node.getAttribute("title") ?? "");
+    const button = (text: string) =>
+      [...container.querySelectorAll("button")].find(
+        (node) => node.textContent === text
+      );
+    expect(titles()).toContain("Delta");
+    expect(titles().some((title) => title.startsWith("Vanna"))).toBe(false);
+    await act(async () => button("Higher-order Greeks")?.click());
+    expect(
+      container
+        .querySelector("[data-greek-set]")
+        ?.getAttribute("data-greek-set")
+    ).toBe("higher");
+    for (const name of [
+      "Epsilon",
+      "Vanna",
+      "Charm",
+      "Vomma",
+      "Veta",
+      "Vera",
+      "Speed",
+      "Zomma",
+      "Color",
+      "Ultima",
+      "Dual delta",
+      "Dual gamma",
+      "Bid",
+      "Ask",
+      "Implied volatility",
+    ])
+      expect(
+        titles().filter((title) => title.startsWith(name)),
+        name
+      ).toHaveLength(2);
+    expect(titles()).not.toContain("Delta");
+    const atm = container.querySelector(
+      "[data-chain-layout=split] tr[data-atm]"
+    );
+    expect(atm?.textContent).not.toContain("no greeks");
+    expect(
+      container.querySelector("[data-chain-layout=calls] thead")?.textContent
+    ).toContain("Vanna");
+    await act(async () => button("Core Greeks")?.click());
+    expect(titles()).toContain("Delta");
   });
 
   it("switches between calls and puts on narrow screens", async () => {
