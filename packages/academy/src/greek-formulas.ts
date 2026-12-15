@@ -1,7 +1,8 @@
 // What: Formulas of the higher-order option Greeks for the formula panel: MathML and a plain-text
 // form. Black-Scholes-Merton with dividend yield q (Haug, "The Complete Guide to Option Pricing
 // Formulas", 2nd ed., ch. 2.3). The same values are computed per contract in
-// packages/api/src/options/options-chain-greeks.ts and shown in the options chain.
+// packages/api/src/options/options-chain-greeks.ts and shown in the options chain. The MathML
+// shows the raw derivative; the plain text adds the display scaling the chain uses.
 import type { Formula } from "./formulas.ts";
 import type { GreekFormulaId } from "./greek-ids.ts";
 import {
@@ -134,13 +135,13 @@ export const GREEK_FORMULAS: Readonly<Record<GreekFormulaId, Formula>> = {
         )
       )
     ),
-    text: "Ultima = -(ν / σ²) [d1 d2 (1 - d1 d2) + d1² + d2²]",
+    text: "Ultima = -(ν / σ²) [d1 d2 (1 - d1 d2) + d1² + d2²] (ν = raw vega); per volatility point: × 0.000001",
     title: "Ultima (vomma per volatility point)",
   },
   vanna: {
     id: "vanna",
     mathml: named("Vanna", minus, frac(row(exp(mi("q")), phi(d1), d2), sigma)),
-    text: "Vanna = -e^(-qT) φ(d1) d2 / σ",
+    text: "Vanna = -e^(-qT) φ(d1) d2 / σ; per volatility point: × 0.01",
     title: "Vanna (delta per volatility point)",
   },
   vera: {
@@ -150,7 +151,7 @@ export const GREEK_FORMULAS: Readonly<Record<GreekFormulaId, Formula>> = {
       minus,
       frac(row(K, T, exp(mi("r")), phi(d2), d1), sigma)
     ),
-    text: "Vera = -K T e^(-rT) φ(d2) d1 / σ",
+    text: "Vera = -K T e^(-rT) φ(d2) d1 / σ; per rate point and volatility point: × 0.0001",
     title: "Vera (rho per volatility point)",
   },
   veta: {
@@ -171,13 +172,13 @@ export const GREEK_FORMULAS: Readonly<Record<GreekFormulaId, Formula>> = {
         )
       )
     ),
-    text: "Veta = S e^(-qT) φ(d1) √T [q + (r - q) d1 / (σ√T) - (1 + d1 d2) / (2T)], per day: / 365",
+    text: "Veta = S e^(-qT) φ(d1) √T [q + (r - q) d1 / (σ√T) - (1 + d1 d2) / (2T)]; per volatility point and day: × 0.01 / 365",
     title: "Veta (vega decay per day)",
   },
   vomma: {
     id: "vomma",
     mathml: named("Vomma", frac(row(mi("ν"), d1, d2), sigma)),
-    text: "Vomma = ν d1 d2 / σ",
+    text: "Vomma = ν d1 d2 / σ (ν = raw vega S e^(-qT) φ(d1) √T); per volatility point: × 0.0001",
     title: "Vomma / volga (vega per volatility point)",
   },
   zomma: {
@@ -186,7 +187,7 @@ export const GREEK_FORMULAS: Readonly<Record<GreekFormulaId, Formula>> = {
       "Zomma",
       frac(row(mi("Γ"), paren(row(d1, d2, minus, mn("1")))), sigma)
     ),
-    text: "Zomma = Γ (d1 d2 - 1) / σ",
+    text: "Zomma = Γ (d1 d2 - 1) / σ; per volatility point: × 0.01",
     title: "Zomma (gamma per volatility point)",
   },
 };

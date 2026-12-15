@@ -235,8 +235,12 @@ const valueText = (value: number, key: ColumnKey): string => {
     case "rho":
       return fixed(value, 3);
     default:
-      // Higher-order Greeks span many magnitudes: three significant digits.
-      return Number(value.toPrecision(3)) === 0 ? "0" : value.toPrecision(3);
+      // Higher-order Greeks span many magnitudes: three significant digits, with an
+      // exponent below 0.001 so small values stay short.
+      if (value === 0) return "0";
+      return Math.abs(value) < 0.001
+        ? value.toExponential(2)
+        : value.toPrecision(3);
   }
 };
 

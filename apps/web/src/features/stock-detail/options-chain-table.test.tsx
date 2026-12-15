@@ -142,7 +142,7 @@ describe("formatCell", () => {
       "0.0123"
     );
     expect(formatCell(withHigher({ speed: -0.000_012_34 }), "speed")).toBe(
-      "-0.0000123"
+      "-1.23e-5"
     );
     expect(formatCell(withHigher({ ultima: 1.234e-9 }), "ultima")).toBe(
       "1.23e-9"
