@@ -54,13 +54,14 @@ const STATUS_META: Readonly<
     MarketHealthStatus,
     Readonly<{
       label: string;
-      tone: "success" | "warning" | "destructive";
+      tone: "success" | "warning" | "destructive" | "info";
     }>
   >
 > = {
   ibkr_delayed: { label: "IBKR Delayed", tone: "warning" },
   ibkr_live: { label: "IBKR Live", tone: "success" },
   no_quote: { label: "No quote", tone: "destructive" },
+  stored_daily: { label: "Stored Daily", tone: "info" },
   yahoo_delayed: { label: "Yahoo Delayed", tone: "warning" },
 };
 
@@ -208,7 +209,10 @@ const TickerCardBody = ({
         </div>
       )}
 
-      {ticker.unit === "spread_bp" && ticker.note !== null ? (
+      {ticker.note !== null &&
+      (ticker.unit === "spread_bp" ||
+        ticker.status === "stored_daily" ||
+        ticker.status === "no_quote") ? (
         <p className="text-[11px] text-muted-foreground">{ticker.note}</p>
       ) : null}
 
@@ -218,7 +222,9 @@ const TickerCardBody = ({
         </StatusBadge>
         {ticker.asOf === null ? null : (
           <span className="truncate text-[11px] text-muted-foreground tabular-nums">
-            {ticker.asOf.slice(5, 10)} {ticker.asOf.slice(11, 16)} UTC
+            {ticker.asOf.length === 10
+              ? `${ticker.asOf} daily`
+              : `${ticker.asOf.slice(5, 10)} ${ticker.asOf.slice(11, 16)} UTC`}
           </span>
         )}
       </div>
@@ -299,7 +305,8 @@ export const MarketHealthBoard = ({
             Market Health — Main Tickers &amp; Futures
           </CardTitle>
           <p className="text-muted-foreground text-xs">
-            IBKR first, Yahoo Finance delayed gap-fill. Read-only.
+            IBKR first, Yahoo Finance delayed gap-fill, stored daily series for
+            2Y and 10Y-2Y. Read-only.
           </p>
         </div>
         {state.kind === "error" ? (

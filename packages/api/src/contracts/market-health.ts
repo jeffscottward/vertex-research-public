@@ -2,9 +2,11 @@ import { oc } from "@orpc/contract";
 import { z } from "zod";
 
 import { AGENT_OPS_API_ERRORS } from "./agent-ops.ts";
+import { CalendarDateSchema } from "./calendar-date.ts";
 
 // Main Tickers & Futures Market Health board on /markets (card vertex-markets-futures-health-board).
-// Read-only public market data: IBKR (vertex-history) first, Yahoo Finance as delayed gap-filler.
+// Read-only public market data: IBKR (vertex-history) first, Yahoo Finance as delayed gap-filler,
+// and stored daily series (market_daily_series) for US02Y and date-paired 10Y-2Y.
 // Never places orders, never arms trading, and never coerces missing quotes to zero.
 
 export const MARKET_HEALTH_GROUPS = ["futures", "etf", "macro"] as const;
@@ -14,11 +16,12 @@ export const MARKET_HEALTH_STATUSES = [
   "ibkr_live",
   "ibkr_delayed",
   "yahoo_delayed",
+  "stored_daily",
   "no_quote",
 ] as const;
 export type MarketHealthStatus = (typeof MARKET_HEALTH_STATUSES)[number];
 
-export const MARKET_HEALTH_SOURCES = ["ibkr", "yahoo"] as const;
+export const MARKET_HEALTH_SOURCES = ["ibkr", "yahoo", "stored_daily"] as const;
 export type MarketHealthSource = (typeof MARKET_HEALTH_SOURCES)[number];
 
 /**
@@ -40,10 +43,21 @@ export const MARKET_HEALTH_API_ERRORS = {
 const PORTAL_HREF_RE = /^\/(charts(\?[^#]*)?|stock\/[A-Z0-9.-]+)$/;
 
 const finite = z.number().finite();
+const isoDatetime = z.iso.datetime();
+const asOfValue = z.union([isoDatetime, CalendarDateSchema]).nullable();
+
+const REQUIRED_SOURCE_BY_STATUS: Readonly<
+  Record<Exclude<MarketHealthStatus, "no_quote">, MarketHealthSource>
+> = {
+  ibkr_delayed: "ibkr",
+  ibkr_live: "ibkr",
+  stored_daily: "stored_daily",
+  yahoo_delayed: "yahoo",
+};
 
 export const MarketHealthTickerSchema = z
   .strictObject({
-    asOf: z.iso.datetime().nullable(),
+    asOf: asOfValue,
     dayChange: z.number().nullable(),
     dayChangePct: z.number().nullable(),
     dayHigh: finite.nullable(),
@@ -100,20 +114,32 @@ export const MarketHealthTickerSchema = z
       });
     }
 
-    if (ticker.status === "yahoo_delayed" && ticker.source !== "yahoo") {
+    const requiredSource = REQUIRED_SOURCE_BY_STATUS[ticker.status];
+    if (ticker.source !== requiredSource) {
       ctx.addIssue({
         code: "custom",
-        message: "yahoo_delayed ticker must have source 'yahoo'",
+        message: `${ticker.status} ticker must have source '${requiredSource}'`,
       });
     }
 
-    if (
-      (ticker.status === "ibkr_live" || ticker.status === "ibkr_delayed") &&
-      ticker.source !== "ibkr"
-    ) {
+    if (ticker.status === "stored_daily") {
+      if (
+        ticker.asOf === null ||
+        !CalendarDateSchema.safeParse(ticker.asOf).success
+      ) {
+        ctx.addIssue({
+          code: "custom",
+          message:
+            "stored_daily ticker must have a YYYY-MM-DD calendar date asOf",
+        });
+      }
+      return;
+    }
+
+    if (ticker.asOf !== null && !isoDatetime.safeParse(ticker.asOf).success) {
       ctx.addIssue({
         code: "custom",
-        message: "IBKR ticker status must have source 'ibkr'",
+        message: "Live or delayed ticker asOf must be an ISO datetime or null",
       });
     }
   });
@@ -133,7 +159,7 @@ const snapshot = oc
   .errors(MARKET_HEALTH_API_ERRORS)
   .route({
     description:
-      "Read-only market health snapshot for main CME/CBOT index futures, index ETFs, and cross-asset macro tickers (IBKR first, Yahoo delayed gap-fill).",
+      "Read-only market health snapshot for main CME/CBOT index futures, index ETFs, and cross-asset macro tickers (IBKR first, Yahoo delayed gap-fill, stored daily series for US02Y and 10Y-2Y).",
     method: "GET",
     path: "/market-health/snapshot",
     summary: "Read main tickers and futures market health snapshot",

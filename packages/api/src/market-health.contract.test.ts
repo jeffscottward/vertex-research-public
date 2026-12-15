@@ -29,6 +29,26 @@ const baseTicker = {
   unit: "points" as const,
 };
 
+const storedDailyTicker = {
+  asOf: "2026-12-12",
+  dayChange: 0.05,
+  dayChangePct: 1.2,
+  dayHigh: null,
+  dayLow: null,
+  group: "macro" as const,
+  href: null,
+  lastPrice: 4.2,
+  name: "US 2Y Treasury Yield (FRED DGS2)",
+  note: "Stored daily (FRED DGS2)",
+  previousClose: 4.15,
+  rangePosition: null,
+  source: "stored_daily" as const,
+  sparkline: [4.15, 4.2],
+  status: "stored_daily" as const,
+  symbol: "US02Y",
+  unit: "yield_pct" as const,
+};
+
 describe("marketHealth contract schemas", () => {
   it("exports the expected enums", () => {
     expect(MARKET_HEALTH_GROUPS).toEqual(["futures", "etf", "macro"]);
@@ -36,9 +56,10 @@ describe("marketHealth contract schemas", () => {
       "ibkr_live",
       "ibkr_delayed",
       "yahoo_delayed",
+      "stored_daily",
       "no_quote",
     ]);
-    expect(MARKET_HEALTH_SOURCES).toEqual(["ibkr", "yahoo"]);
+    expect(MARKET_HEALTH_SOURCES).toEqual(["ibkr", "yahoo", "stored_daily"]);
     expect(MARKET_HEALTH_UNITS).toEqual([
       "price",
       "points",
@@ -47,7 +68,7 @@ describe("marketHealth contract schemas", () => {
     ]);
   });
 
-  it("accepts valid ibkr_delayed, ibkr_live, yahoo_delayed, and unavailable tickers", () => {
+  it("accepts valid ibkr_delayed, ibkr_live, yahoo_delayed, stored_daily, and unavailable tickers", () => {
     expect(MarketHealthTickerSchema.safeParse(baseTicker).success).toBe(true);
     expect(
       MarketHealthTickerSchema.safeParse({
@@ -64,6 +85,22 @@ describe("marketHealth contract schemas", () => {
         status: "yahoo_delayed",
         symbol: "SPY",
         unit: "price",
+      }).success
+    ).toBe(true);
+    expect(MarketHealthTickerSchema.safeParse(storedDailyTicker).success).toBe(
+      true
+    );
+    expect(
+      MarketHealthTickerSchema.safeParse({
+        ...storedDailyTicker,
+        dayChange: -3.5,
+        dayChangePct: null,
+        lastPrice: -15,
+        name: "US 10Y minus 2Y yield spread (bp)",
+        previousClose: -11.5,
+        sparkline: [-11.5, -15],
+        symbol: "10Y-2Y",
+        unit: "spread_bp",
       }).success
     ).toBe(true);
     expect(
@@ -119,7 +156,7 @@ describe("marketHealth contract schemas", () => {
     ).toBe(false);
   });
 
-  it("rejects mismatched status and source or missing lastPrice on available tickers", () => {
+  it("rejects mismatched status and source, missing lastPrice, or invalid asOf format", () => {
     expect(
       MarketHealthTickerSchema.safeParse({
         ...baseTicker,
@@ -149,11 +186,53 @@ describe("marketHealth contract schemas", () => {
         status: "ibkr_delayed",
       }).success
     ).toBe(false);
+    expect(
+      MarketHealthTickerSchema.safeParse({
+        ...storedDailyTicker,
+        source: "yahoo",
+      }).success
+    ).toBe(false);
+    expect(
+      MarketHealthTickerSchema.safeParse({
+        ...storedDailyTicker,
+        asOf: null,
+      }).success
+    ).toBe(false);
+    expect(
+      MarketHealthTickerSchema.safeParse({
+        ...storedDailyTicker,
+        asOf: "2026-12-12T00:00:00.000Z",
+      }).success
+    ).toBe(false);
+    expect(
+      MarketHealthTickerSchema.safeParse({
+        ...storedDailyTicker,
+        asOf: "2026-02-30",
+      }).success
+    ).toBe(false);
+    expect(
+      MarketHealthTickerSchema.safeParse({
+        ...baseTicker,
+        asOf: "2026-12-12",
+      }).success
+    ).toBe(false);
+    expect(
+      MarketHealthTickerSchema.safeParse({
+        ...baseTicker,
+        asOf: "2026-12-12",
+        source: "yahoo",
+        status: "yahoo_delayed",
+      }).success
+    ).toBe(false);
   });
 
-  it("rejects zero prices, external hrefs, and unknown fields", () => {
+  it("rejects zero prices on non-spread units, external hrefs, and unknown fields", () => {
     expect(
       MarketHealthTickerSchema.safeParse({ ...baseTicker, lastPrice: 0 })
+        .success
+    ).toBe(false);
+    expect(
+      MarketHealthTickerSchema.safeParse({ ...baseTicker, sparkline: [0] })
         .success
     ).toBe(false);
     expect(

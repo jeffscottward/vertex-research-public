@@ -161737,7 +161737,7 @@
     },
     "/market-health/snapshot": {
       "get": {
-        "description": "Read-only market health snapshot for main CME/CBOT index futures, index ETFs, and cross-asset macro tickers (IBKR first, Yahoo delayed gap-fill).",
+        "description": "Read-only market health snapshot for main CME/CBOT index futures, index ETFs, and cross-asset macro tickers (IBKR first, Yahoo delayed gap-fill, stored daily series for US02Y and 10Y-2Y).",
         "operationId": "marketHealth.snapshot",
         "parameters": [],
         "responses": {
@@ -161758,8 +161758,16 @@
                           "asOf": {
                             "anyOf": [
                               {
-                                "format": "date-time",
-                                "type": "string"
+                                "anyOf": [
+                                  {
+                                    "format": "date-time",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                                    "type": "string"
+                                  }
+                                ]
                               },
                               {
                                 "type": "null"
@@ -161879,7 +161887,8 @@
                               {
                                 "enum": [
                                   "ibkr",
-                                  "yahoo"
+                                  "yahoo",
+                                  "stored_daily"
                                 ],
                                 "type": "string"
                               },
@@ -161900,6 +161909,7 @@
                               "ibkr_live",
                               "ibkr_delayed",
                               "yahoo_delayed",
+                              "stored_daily",
                               "no_quote"
                             ],
                             "type": "string"
