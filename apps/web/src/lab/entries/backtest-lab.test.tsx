@@ -13,7 +13,7 @@ import {
   SetupReplayPresetsOutputSchema,
   SetupReplayRunOutputSchema,
 } from "@darkfactory/api";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../../features/charts/backtest-series.tsx", () => ({
   BacktestSeriesChart: () => <div data-chart="" />,
@@ -31,8 +31,27 @@ import {
   labSetupReplayGateway,
 } from "./backtest-lab.tsx";
 
+beforeEach(() => {
+  const guard = globalThis.fetch;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+      const url =
+        typeof input === "string"
+          ? input
+          : "url" in input
+            ? input.url
+            : input.href;
+      return url.includes("backtestRuns/comparisons/list")
+        ? new Promise<never>(() => undefined)
+        : guard(input, init);
+    })
+  );
+});
+
 afterEach(async () => {
   await unmountLab();
+  vi.unstubAllGlobals();
 });
 
 const EXPECTED: Readonly<Record<string, readonly [string, string]>> = {

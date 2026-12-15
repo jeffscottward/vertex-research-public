@@ -23,6 +23,10 @@ vi.mock("@darkfactory/auth/client", () => ({
   authClient: { useSession: { subscribe: session.subscribe } },
 }));
 
+vi.mock("../features/click-log/listener.tsx", () => ({
+  ClickLogListener: () => null,
+}));
+
 import { portalBreadcrumb, portalPageTitle } from "../lib/portal-page-title.ts";
 import { PORTAL_RESEARCH_NOTICE } from "../lib/research-notice.ts";
 import { DEFAULT_ANONYMOUS_THEME } from "../lib/theme.ts";
