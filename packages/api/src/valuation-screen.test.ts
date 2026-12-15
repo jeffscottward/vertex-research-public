@@ -197,16 +197,16 @@ describe("valuationFactsFromCompanyFacts", () => {
     });
   });
 
-  it("takes the first other debt tag at the date, never a sum of overlapping tags", () => {
+  it("takes the largest other debt tag at the date, never a sum of overlapping tags", () => {
     const result = valuationFactsFromCompanyFacts(
       facts({
-        LongTermLineOfCredit: [instant("2026-09-30", 50)],
+        LongTermLineOfCredit: [instant("2026-09-30", 500)],
         SeniorNotes: [instant("2026-09-30", 150)],
         StockholdersEquity: [instant("2026-09-30", 500)],
       })
     );
     expect(result).toMatchObject({
-      longTermDebt: 150,
+      longTermDebt: 500,
       longTermDebtReported: true,
     });
   });

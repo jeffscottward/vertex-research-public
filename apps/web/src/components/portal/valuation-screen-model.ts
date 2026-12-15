@@ -22,7 +22,7 @@ export const RULE_LABELS: Readonly<Record<ValuationRuleId, string>> = {
 export const LIST_LABELS: Readonly<Record<ValuationList, string>> = {
   full: "Full screen",
   outside: "Outside",
-  unknown: "Unknown",
+  unknown: "Missing data",
   wide: "Wide net",
 };
 
@@ -42,20 +42,20 @@ const LIST_ORDER: Readonly<Record<ValuationList, number>> = {
   wide: 1,
 };
 
-/** "1.23", or "n/a" for a missing value. */
+/** "1.23", or "no data" for a missing value. */
 export const formatRatio = (value: number | null): string =>
-  value === null ? "n/a" : value.toFixed(2);
+  value === null ? "no data" : value.toFixed(2);
 
-/** "12.3%" with a sign for returns, or "n/a". */
+/** "12.3%" with a sign for returns, or "no data". */
 export const formatPercent = (value: number | null, signed = false): string => {
-  if (value === null) return "n/a";
+  if (value === null) return "no data";
   const text = `${(value * 100).toFixed(1)}%`;
   return signed && value > 0 ? `+${text}` : text;
 };
 
-/** "$4.8B", "$950M", or "n/a". */
+/** "$4.8B", "$950M", or "no data". */
 export const formatCap = (value: number | null): string => {
-  if (value === null) return "n/a";
+  if (value === null) return "no data";
   return value >= 1e9
     ? `$${(value / 1e9).toFixed(1)}B`
     : `$${Math.round(value / 1e6)}M`;

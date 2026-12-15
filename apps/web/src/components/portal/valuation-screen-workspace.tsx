@@ -112,7 +112,10 @@ const ScreenTable = ({
       <TableBody>
         {rows.map((row) => (
           <TableRow key={row.symbol}>
-            <TableHead className="font-medium" scope="row">
+            <TableHead
+              className="h-auto whitespace-normal font-medium"
+              scope="row"
+            >
               <TickerLink symbol={row.symbol} />
               {row.name === null ? null : (
                 <span className="block font-normal text-muted-foreground text-xs">
@@ -125,7 +128,10 @@ const ScreenTable = ({
         ))}
         {failed.map(([symbol, message, retryable]) => (
           <TableRow key={symbol}>
-            <TableHead className="font-medium" scope="row">
+            <TableHead
+              className="h-auto whitespace-normal font-medium"
+              scope="row"
+            >
               {symbol}
             </TableHead>
             <TableCell colSpan={HEADERS.length - 1}>
@@ -148,7 +154,10 @@ const ScreenTable = ({
         ))}
         {pending.map((symbol) => (
           <TableRow key={symbol}>
-            <TableHead className="font-medium" scope="row">
+            <TableHead
+              className="h-auto whitespace-normal font-medium"
+              scope="row"
+            >
               {symbol}
             </TableHead>
             <TableCell
@@ -222,8 +231,9 @@ export const ValuationScreenWorkspace = ({
         <p className="mt-3 text-sm">
           <strong>Full screen</strong>: all four pass. <strong>Wide net</strong>
           : P/S under 2 but another rule fails. <strong>Outside</strong>: P/S 2
-          or more. <strong>Unknown</strong>: data missing. The creator mostly
-          reviews names under $5B market cap; that is a tag, not a filter.
+          or more. <strong>Missing data</strong>: a rule has no value, so the
+          list cannot be decided. The creator mostly reviews names under $5B
+          market cap; that is a tag, not a filter.
         </p>
         <p className="mt-2 text-muted-foreground text-xs">
           Source: Instagram reel DeuEgdKxJMe (Steven Jacobson); his counts are

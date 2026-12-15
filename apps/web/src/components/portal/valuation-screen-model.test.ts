@@ -24,13 +24,13 @@ const pass = base.rules.map((rule) => ({ ...rule, status: "pass" as const }));
 
 describe("valuation screen formats", () => {
   it("prints ratios, percents and market caps", () => {
-    expect(formatRatio(null)).toBe("n/a");
+    expect(formatRatio(null)).toBe("no data");
     expect(formatRatio(1.234)).toBe("1.23");
-    expect(formatPercent(null)).toBe("n/a");
+    expect(formatPercent(null)).toBe("no data");
     expect(formatPercent(0.123)).toBe("12.3%");
     expect(formatPercent(0.123, true)).toBe("+12.3%");
     expect(formatPercent(-0.05, true)).toBe("-5.0%");
-    expect(formatCap(null)).toBe("n/a");
+    expect(formatCap(null)).toBe("no data");
     expect(formatCap(4.8e9)).toBe("$4.8B");
     expect(formatCap(950e6)).toBe("$950M");
   });
