@@ -1,6 +1,6 @@
 # Autopilot
 
-Updated: 2026-10-30. Research and paper hand-off only. Nothing in this feature creates, routes, arms or submits broker orders, and nothing requests live trading.
+Updated: 2026-12-16. Research and paper hand-off only. Nothing in this feature creates, routes, arms or submits broker orders, and nothing requests live trading.
 
 ## Purpose
 
@@ -104,6 +104,8 @@ Other `autopilot.*` procedures are outside the agent-key scope list (`AGENT_API_
 ## Scheduler
 
 Install the timer (every minute on `:00`, `OnCalendar=*-*-* *:*:00` with `AccuracySec=1s`) on the research host that runs the Vertex web app. Sharing the `:00` boundary with `infra/flow/quant-vps/vertex-flow.timer` prevents phase drift from splitting the minute into `<35 s` gaps and blocking `infra/quant-vps/web/restart-when-idle.sh`. A tick works for each running campaign's slice and never runs in a trading tick loop.
+
+On HTTP 429 (`TOO_MANY_REQUESTS`), `scripts/autopilot/tick.ts` (via `scripts/lib/http-429-backoff.ts`) retries up to 3 times with equal-jittered exponential backoff (`500`, `1000`, `2000 ms` base steps) capped at a `4 s` total wait budget so backoff plus a default `20 s` campaign slice still preserves the `>= 35 s` quiet window for `restart-when-idle.sh`. Valid `Retry-After` headers are honored when they fit within the remaining budget and fail fast with zero sleep when they exceed it. Non-429 `4xx`, `5xx`, and transport errors fail immediately without retrying.
 
 ```sh
 install -m 0600 /dev/null ~/.config/vertex/autopilot.env   # then add VERTEX_ORIGIN and VERTEX_AGENT_API_KEY (operator write key)

@@ -1,0 +1,600 @@
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  viewBox="0 0 1200 620"
+  width="1200"
+  height="620"
+  font-family="system-ui, -apple-system, sans-serif"
+>
+  <title>
+    Vertex Autopilot Tick: HTTP 429 Bounded Exponential Backoff Before vs After
+  </title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0a0e17" />
+      <stop offset="100%" stop-color="#111827" />
+    </linearGradient>
+    <marker
+      id="arr-red"
+      viewBox="0 0 10 10"
+      refX="8"
+      refY="5"
+      markerWidth="7"
+      markerHeight="7"
+      orient="auto-start-reverse"
+    >
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#ef4444" />
+    </marker>
+    <marker
+      id="arr-green"
+      viewBox="0 0 10 10"
+      refX="8"
+      refY="5"
+      markerWidth="7"
+      markerHeight="7"
+      orient="auto-start-reverse"
+    >
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#22c55e" />
+    </marker>
+    <marker
+      id="arr-slate"
+      viewBox="0 0 10 10"
+      refX="8"
+      refY="5"
+      markerWidth="7"
+      markerHeight="7"
+      orient="auto-start-reverse"
+    >
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#94a3b8" />
+    </marker>
+  </defs>
+
+  <rect width="1200" height="620" fill="url(#bg)" />
+
+  <!-- Header -->
+  <text x="48" y="54" fill="#f8fafc" font-size="26" font-weight="700">
+    Vertex Autopilot Tick: HTTP 429 Bounded Exponential Backoff
+  </text>
+  <text x="48" y="82" fill="#94a3b8" font-size="14">
+    60 s timer (:00 boundary) • Server rate limit unchanged • Max 3 retries • 4
+    s wait cap (&gt;=35 s quiet window preserved)
+  </text>
+
+  <!-- BEFORE panel -->
+  <rect
+    x="44"
+    y="108"
+    width="440"
+    height="468"
+    rx="16"
+    fill="#131a26"
+    stroke="#334155"
+    stroke-width="1.5"
+  />
+  <rect
+    x="64"
+    y="128"
+    width="94"
+    height="28"
+    rx="14"
+    fill="#3f1519"
+    stroke="#ef4444"
+    stroke-width="1.2"
+  />
+  <text
+    x="111"
+    y="147"
+    text-anchor="middle"
+    fill="#fca5a5"
+    font-size="13"
+    font-weight="700"
+  >
+    BEFORE
+  </text>
+  <text x="172" y="147" fill="#e2e8f0" font-size="16" font-weight="600">
+    Immediate Failure on First 429
+  </text>
+
+  <!-- Clock icon :00 -->
+  <circle
+    cx="110"
+    cy="226"
+    r="26"
+    fill="#1e293b"
+    stroke="#94a3b8"
+    stroke-width="2"
+  />
+  <line
+    x1="110"
+    y1="226"
+    x2="110"
+    y2="208"
+    stroke="#f8fafc"
+    stroke-width="2.5"
+    stroke-linecap="round"
+  />
+  <line
+    x1="110"
+    y1="226"
+    x2="122"
+    y2="226"
+    stroke="#d4a843"
+    stroke-width="2.5"
+    stroke-linecap="round"
+  />
+  <text
+    x="110"
+    y="272"
+    text-anchor="middle"
+    fill="#cbd5e1"
+    font-size="13"
+    font-weight="600"
+  >
+    :00 Tick
+  </text>
+
+  <!-- Arrow to API -->
+  <line
+    x1="142"
+    y1="226"
+    x2="218"
+    y2="226"
+    stroke="#94a3b8"
+    stroke-width="2.5"
+    marker-end="url(#arr-slate)"
+  />
+  <text x="180" y="216" text-anchor="middle" fill="#94a3b8" font-size="11">
+    POST #1
+  </text>
+
+  <!-- Server / Rate Limit Shield -->
+  <rect
+    x="228"
+    y="192"
+    width="106"
+    height="68"
+    rx="10"
+    fill="#1f1722"
+    stroke="#ef4444"
+    stroke-width="2"
+  />
+  <text
+    x="281"
+    y="220"
+    text-anchor="middle"
+    fill="#f87171"
+    font-size="18"
+    font-weight="700"
+  >
+    429
+  </text>
+  <text x="281" y="242" text-anchor="middle" fill="#fca5a5" font-size="11">
+    Rate Limited
+  </text>
+
+  <!-- Arrow to Red X -->
+  <line
+    x1="340"
+    y1="226"
+    x2="388"
+    y2="226"
+    stroke="#ef4444"
+    stroke-width="2.5"
+    marker-end="url(#arr-red)"
+  />
+
+  <!-- Red X circle -->
+  <circle
+    cx="424"
+    cy="226"
+    r="24"
+    fill="#3f1519"
+    stroke="#ef4444"
+    stroke-width="2.5"
+  />
+  <path
+    d="M 414 216 L 434 236 M 434 216 L 414 236"
+    stroke="#f87171"
+    stroke-width="3.2"
+    stroke-linecap="round"
+  />
+  <text
+    x="424"
+    y="272"
+    text-anchor="middle"
+    fill="#fca5a5"
+    font-size="13"
+    font-weight="700"
+  >
+    exit 1
+  </text>
+
+  <!-- Before 60s Timeline bar -->
+  <text x="68" y="346" fill="#94a3b8" font-size="13" font-weight="600">
+    60 s Timer Window
+  </text>
+  <rect
+    x="68"
+    y="362"
+    width="392"
+    height="34"
+    rx="8"
+    fill="#0f172a"
+    stroke="#334155"
+    stroke-width="1.2"
+  />
+  <rect x="68" y="362" width="14" height="34" rx="4" fill="#ef4444" />
+  <text x="270" y="384" text-anchor="middle" fill="#94a3b8" font-size="12">
+    Unit failed • Campaign tick skipped until next minute
+  </text>
+  <text x="68" y="416" fill="#64748b" font-size="11">0 s</text>
+  <text x="260" y="416" text-anchor="middle" fill="#64748b" font-size="11">
+    30 s
+  </text>
+  <text x="460" y="416" text-anchor="end" fill="#64748b" font-size="11">
+    60 s
+  </text>
+
+  <!-- Before impact badge -->
+  <rect
+    x="68"
+    y="458"
+    width="392"
+    height="86"
+    rx="10"
+    fill="#1c1419"
+    stroke="#7f1d1d"
+    stroke-width="1.2"
+  />
+  <circle cx="96" cy="501" r="14" fill="#ef4444" />
+  <text
+    x="96"
+    y="506"
+    text-anchor="middle"
+    fill="#fff"
+    font-size="16"
+    font-weight="700"
+  >
+    !
+  </text>
+  <text x="124" y="492" fill="#fecaca" font-size="14" font-weight="700">
+    No retry or Retry-After handling
+  </text>
+  <text x="124" y="514" fill="#94a3b8" font-size="12">
+    Brief :00 burst triggers unit-down failure alert
+  </text>
+  <text x="124" y="532" fill="#94a3b8" font-size="12">
+    even when quota clears 1–3 seconds later
+  </text>
+
+  <!-- AFTER panel -->
+  <rect
+    x="512"
+    y="108"
+    width="644"
+    height="468"
+    rx="16"
+    fill="#131a26"
+    stroke="#d4a843"
+    stroke-width="1.8"
+  />
+  <rect
+    x="532"
+    y="128"
+    width="84"
+    height="28"
+    rx="14"
+    fill="#143322"
+    stroke="#22c55e"
+    stroke-width="1.2"
+  />
+  <text
+    x="574"
+    y="147"
+    text-anchor="middle"
+    fill="#86efac"
+    font-size="13"
+    font-weight="700"
+  >
+    AFTER
+  </text>
+  <text x="630" y="147" fill="#f8fafc" font-size="16" font-weight="600">
+    Bounded Jittered Backoff + Fail-Fast Retry-After
+  </text>
+
+  <!-- Backoff stair-step chart -->
+  <text x="536" y="180" fill="#cbd5e1" font-size="13" font-weight="600">
+    Delay Curve (Equal Jitter 0.5x–1.0x • 4 s total cap • fail-fast if
+    Retry-After &gt; cap)
+  </text>
+
+  <!-- Chart axes -->
+  <line
+    x1="564"
+    y1="316"
+    x2="900"
+    y2="316"
+    stroke="#475569"
+    stroke-width="1.5"
+  />
+  <line
+    x1="564"
+    y1="206"
+    x2="564"
+    y2="316"
+    stroke="#475569"
+    stroke-width="1.5"
+  />
+  <text x="556" y="216" text-anchor="end" fill="#64748b" font-size="10">
+    2s
+  </text>
+  <text x="556" y="266" text-anchor="end" fill="#64748b" font-size="10">
+    1s
+  </text>
+  <text x="556" y="292" text-anchor="end" fill="#64748b" font-size="10">
+    0.5s
+  </text>
+  <text x="556" y="318" text-anchor="end" fill="#64748b" font-size="10">0</text>
+
+  <!-- Bar 1: Retry 1 (0.25-0.5s) -->
+  <rect
+    x="594"
+    y="289"
+    width="54"
+    height="27"
+    rx="4"
+    fill="#d4a843"
+    fill-opacity="0.28"
+    stroke="#d4a843"
+    stroke-width="1.5"
+  />
+  <rect x="594" y="302" width="54" height="14" rx="3" fill="#d4a843" />
+  <circle cx="621" cy="296" r="4" fill="#fef08a" />
+  <text x="621" y="334" text-anchor="middle" fill="#cbd5e1" font-size="11">
+    Retry 1
+  </text>
+  <text x="621" y="281" text-anchor="middle" fill="#fcd34d" font-size="11">
+    0.25–0.5s
+  </text>
+
+  <!-- Bar 2: Retry 2 (0.5-1.0s) -->
+  <rect
+    x="684"
+    y="262"
+    width="54"
+    height="54"
+    rx="4"
+    fill="#d4a843"
+    fill-opacity="0.28"
+    stroke="#d4a843"
+    stroke-width="1.5"
+  />
+  <rect x="684" y="289" width="54" height="27" rx="3" fill="#d4a843" />
+  <circle cx="711" cy="276" r="4" fill="#fef08a" />
+  <text x="711" y="334" text-anchor="middle" fill="#cbd5e1" font-size="11">
+    Retry 2
+  </text>
+  <text x="711" y="254" text-anchor="middle" fill="#fcd34d" font-size="11">
+    0.5–1.0s
+  </text>
+
+  <!-- Bar 3: Retry 3 (1.0-2.0s) -->
+  <rect
+    x="774"
+    y="208"
+    width="54"
+    height="108"
+    rx="4"
+    fill="#d4a843"
+    fill-opacity="0.28"
+    stroke="#d4a843"
+    stroke-width="1.5"
+  />
+  <rect x="774" y="262" width="54" height="54" rx="3" fill="#d4a843" />
+  <circle cx="801" cy="232" r="4" fill="#fef08a" />
+  <text x="801" y="334" text-anchor="middle" fill="#cbd5e1" font-size="11">
+    Retry 3
+  </text>
+  <text x="801" y="200" text-anchor="middle" fill="#fcd34d" font-size="11">
+    1.0–2.0s
+  </text>
+
+  <!-- Recovery arrow & Green check -->
+  <path
+    d="M 836 258 L 882 258"
+    stroke="#22c55e"
+    stroke-width="2.5"
+    marker-end="url(#arr-green)"
+  />
+  <circle
+    cx="912"
+    cy="258"
+    r="22"
+    fill="#143322"
+    stroke="#22c55e"
+    stroke-width="2.5"
+  />
+  <path
+    d="M 902 258 L 909 266 L 924 249"
+    fill="none"
+    stroke="#4ade80"
+    stroke-width="3.2"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <text
+    x="912"
+    y="298"
+    text-anchor="middle"
+    fill="#86efac"
+    font-size="12"
+    font-weight="700"
+  >
+    200 OK
+  </text>
+
+  <!-- Right-side guardrail rules -->
+  <rect
+    x="962"
+    y="200"
+    width="174"
+    height="66"
+    rx="10"
+    fill="#182234"
+    stroke="#38bdf8"
+    stroke-width="1.4"
+  />
+  <text
+    x="1049"
+    y="221"
+    text-anchor="middle"
+    fill="#7dd3fc"
+    font-size="12"
+    font-weight="700"
+  >
+    Retry-After Header
+  </text>
+  <text x="1049" y="239" text-anchor="middle" fill="#cbd5e1" font-size="11">
+    Wait if &lt;= remaining cap
+  </text>
+  <text x="1049" y="255" text-anchor="middle" fill="#94a3b8" font-size="10">
+    Fail fast if &gt; cap (0 sleep)
+  </text>
+
+  <rect
+    x="962"
+    y="278"
+    width="174"
+    height="66"
+    rx="10"
+    fill="#1f1722"
+    stroke="#f97316"
+    stroke-width="1.4"
+  />
+  <text
+    x="1049"
+    y="299"
+    text-anchor="middle"
+    fill="#fdba74"
+    font-size="12"
+    font-weight="700"
+  >
+    400 / 401 / 403 / 5xx
+  </text>
+  <text x="1049" y="317" text-anchor="middle" fill="#cbd5e1" font-size="11">
+    Fail immediately (0 retries)
+  </text>
+  <text x="1049" y="333" text-anchor="middle" fill="#94a3b8" font-size="10">
+    No duplicate side effects
+  </text>
+
+  <!-- After 60s Timeline Bar (10px per second = 600px) -->
+  <text x="536" y="382" fill="#cbd5e1" font-size="13" font-weight="600">
+    60 s Timer Budget Allocation (Preserves &gt;=35 s restart-when-idle Quiet
+    Window)
+  </text>
+  <rect
+    x="536"
+    y="396"
+    width="600"
+    height="38"
+    rx="8"
+    fill="#0f172a"
+    stroke="#334155"
+    stroke-width="1.2"
+  />
+  <!-- Backoff cap: 4s (+1s accuracy = 5s = 50px; draw 56px for readable label) -->
+  <rect
+    x="536"
+    y="396"
+    width="60"
+    height="38"
+    rx="6"
+    fill="#d4a843"
+    fill-opacity="0.9"
+  />
+  <text
+    x="566"
+    y="420"
+    text-anchor="middle"
+    fill="#0a0e17"
+    font-size="11"
+    font-weight="700"
+  >
+    &lt;=4 s
+  </text>
+  <!-- Tick slice: 20s = 190px -->
+  <rect
+    x="598"
+    y="396"
+    width="190"
+    height="38"
+    rx="4"
+    fill="#2563eb"
+    fill-opacity="0.82"
+  />
+  <text
+    x="693"
+    y="420"
+    text-anchor="middle"
+    fill="#f8fafc"
+    font-size="12"
+    font-weight="700"
+  >
+    Campaign Slice (~20 s)
+  </text>
+  <!-- Remaining quiet margin: >=35s = 346px -->
+  <rect
+    x="790"
+    y="396"
+    width="346"
+    height="38"
+    rx="6"
+    fill="#143322"
+    stroke="#22c55e"
+    stroke-width="1.2"
+  />
+  <text
+    x="963"
+    y="420"
+    text-anchor="middle"
+    fill="#86efac"
+    font-size="12"
+    font-weight="600"
+  >
+    Quiet Window before next :00 (&gt;= 35 s)
+  </text>
+
+  <text x="536" y="452" fill="#64748b" font-size="11">0 s</text>
+  <text x="596" y="452" text-anchor="middle" fill="#d4a843" font-size="11">
+    5 s
+  </text>
+  <text x="788" y="452" text-anchor="middle" fill="#93c5fd" font-size="11">
+    25 s
+  </text>
+  <text x="1136" y="452" text-anchor="end" fill="#64748b" font-size="11">
+    60 s
+  </text>
+
+  <!-- Exhaustion / Log summary footer strip -->
+  <rect
+    x="536"
+    y="476"
+    width="600"
+    height="72"
+    rx="10"
+    fill="#0f172a"
+    stroke="#334155"
+    stroke-width="1.2"
+  />
+  <text x="556" y="502" fill="#e2e8f0" font-size="13" font-weight="700">
+    Clean Exhaustion &amp; Secret-Safe Diagnostics
+  </text>
+  <text x="556" y="523" fill="#94a3b8" font-size="12">
+    • Single-line stderr logs: status, attempt/max, delay, source, remaining
+    budget (never x-api-key)
+  </text>
+  <text x="556" y="540" fill="#94a3b8" font-size="12">
+    • Exhausted retries/budget exit 1 with attempt count, sanitized body
+    snippet, and key redaction
+  </text>
+</svg>
