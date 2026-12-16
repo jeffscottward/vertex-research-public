@@ -63,8 +63,13 @@ const EXPECTED_TABLES = [
 const VERTEX_PRIMARY_KEYS: Readonly<Record<string, string>> = {
   academy_lesson_sources: "source_id",
   academy_lesson_specs: "slug",
+  agent_alert_events: "id",
+  agent_alert_rules: "id",
+  agent_memory_entries: "id",
   agent_model_run_events: "id",
   agent_model_runs: "id",
+  agent_rollout_experiments: "id",
+  agent_steering_directives: "id",
   agent_task_events: "id",
   agent_tasks: "id",
   apikey: "id",

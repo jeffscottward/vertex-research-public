@@ -24,6 +24,10 @@ import {
   type OrderConfirmNonceRepository,
 } from "./order-confirm-nonces.ts";
 import {
+  type AgentProductionRepository,
+  createAgentProductionRepository,
+} from "./agent-production-repository.ts";
+import {
   type Address,
   type AddressType,
   addresses,
@@ -4608,6 +4612,7 @@ export type Repositories = Readonly<{
   viewerGrantAudit?: ViewerGrantAuditRepository;
   sealedHoldout?: SealedHoldoutRepository;
   orderConfirmNonces?: OrderConfirmNonceRepository;
+  agentProduction?: AgentProductionRepository;
 }>;
 
 export const createRepositories = (
@@ -4740,4 +4745,8 @@ export const createRepositories = (
     resolveDependencies(dependencies)
   ),
   orderConfirmNonces: createOrderConfirmNonceRepository(database),
+  agentProduction: createAgentProductionRepository(
+    database,
+    resolveDependencies(dependencies)
+  ),
 });
