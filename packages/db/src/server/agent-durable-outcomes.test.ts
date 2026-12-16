@@ -1104,7 +1104,7 @@ describe("createAgentDurableOutcomesRepository", () => {
           ],
         },
       },
-      { op: "execute", error: new Error("txn-b-dropped") },
+      { op: "select", error: new Error("txn-b-dropped") },
       { op: "update", error: new Error("fallback-update-boom") },
     ]);
     await expect(
