@@ -93,7 +93,58 @@ const LISTED_LINK = [
 ] as const;
 const SENTENCE = /(?<=[.!?][*_)"']*)\s+(?=[A-Z*_`[(])/u;
 const BLOCK_ITEM = /^\s*(?:\||[-*+]\s|\d+\.\s)/u;
+const LIST_ITEM = /^(\s*)(?:[-*+]|(\d+)\.)\s/u;
+const ORDERED_ITEM = /^(\s*)(\d+)(\.\s.*)$/u;
 const FENCE = /^\s*(?:```|~~~)/u;
+
+interface OrderedListState {
+  count: number;
+  renumber: boolean;
+}
+
+const indentOf = (line: string): number =>
+  line.length - line.trimStart().length;
+
+const resetOrderedFrom = (
+  ordered: Map<number, OrderedListState>,
+  minIndent: number
+): void => {
+  for (const indent of ordered.keys()) {
+    if (indent >= minIndent) ordered.delete(indent);
+  }
+};
+
+const recordDroppedListItem = (
+  line: string,
+  ordered: Map<number, OrderedListState>
+): number | undefined => {
+  const item = LIST_ITEM.exec(line);
+  if (item === null) return undefined;
+  const indent = (item[1] as string).length;
+  if (item[2] !== undefined) {
+    resetOrderedFrom(ordered, indent + 1);
+    const current = ordered.get(indent);
+    ordered.set(indent, { count: current?.count ?? 0, renumber: true });
+  }
+  return indent;
+};
+
+const rewriteOrderedLine = (
+  line: string,
+  ordered: Map<number, OrderedListState>
+): string => {
+  const match = ORDERED_ITEM.exec(line);
+  if (match === null) {
+    resetOrderedFrom(ordered, indentOf(line));
+    return line;
+  }
+  const indent = (match[1] as string).length;
+  resetOrderedFrom(ordered, indent + 1);
+  const state = ordered.get(indent) ?? { count: 0, renumber: false };
+  state.count += 1;
+  ordered.set(indent, state);
+  return state.renumber ? `${match[1]}${state.count}${match[3]}` : line;
+};
 
 const mentions = (text: string, from: string, footprint: Footprint) =>
   [...text.matchAll(CODE_SPAN)].some((match) =>
@@ -132,25 +183,55 @@ const pruneLine = (
   return sentences.length === 0 ? undefined : `${prefix}${sentences.join(" ")}`;
 };
 
+const formatKeptMarkdownLine = (
+  next: string,
+  fence: boolean,
+  fenced: boolean,
+  ordered: Map<number, OrderedListState>
+): string => {
+  if (!(fence || fenced) && next !== "") {
+    return rewriteOrderedLine(next, ordered);
+  }
+  if (fence && fenced) resetOrderedFrom(ordered, indentOf(next));
+  return next;
+};
+
+const isDroppedListChild = (
+  line: string,
+  droppedListIndent: number | undefined
+): boolean =>
+  droppedListIndent !== undefined &&
+  line !== "" &&
+  indentOf(line) > droppedListIndent;
+
 const pruneMarkdown = (
   source: string,
   from: string,
   footprint: Footprint
 ): string => {
   const kept: string[] = [];
+  const ordered = new Map<number, OrderedListState>();
   let fenced = false;
   let dropped = false;
+  let droppedListIndent: number | undefined;
   for (const line of source.split("\n")) {
     const fence = FENCE.test(line);
     if (fence) fenced = !fenced;
-    const next = fence || fenced ? line : pruneLine(line, from, footprint);
-    if (next === undefined) {
+    if (isDroppedListChild(line, droppedListIndent)) {
       dropped = true;
       continue;
     }
+    if (line !== "") droppedListIndent = undefined;
+    const next = fence || fenced ? line : pruneLine(line, from, footprint);
+    if (next === undefined) {
+      dropped = true;
+      droppedListIndent = recordDroppedListItem(line, ordered);
+      continue;
+    }
     // Dropping a paragraph must not leave two blank lines behind.
-    if (!(dropped && next === "" && kept.at(-1) === "")) kept.push(next);
+    if (dropped && next === "" && kept.at(-1) === "") continue;
     dropped = false;
+    kept.push(formatKeptMarkdownLine(next, fence, fenced, ordered));
   }
   return kept.join("\n");
 };
