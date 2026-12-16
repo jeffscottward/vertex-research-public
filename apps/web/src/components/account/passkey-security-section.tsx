@@ -14,6 +14,7 @@ import {
 type PasskeySectionLoadState =
   | Readonly<{ kind: "loading" }>
   | Readonly<{ kind: "ready"; enrolledCount: number }>
+  | Readonly<{ kind: "forbidden"; message: string }>
   | Readonly<{ kind: "error"; message: string }>;
 
 export const PasskeySecuritySection = () => {
@@ -32,6 +33,10 @@ export const PasskeySecuritySection = () => {
       if (!mountedRef.current) return;
       if (result.ok) {
         setLoadState({ enrolledCount: result.enrolledCount, kind: "ready" });
+        return;
+      }
+      if (result.forbidden) {
+        setLoadState({ kind: "forbidden", message: result.message });
         return;
       }
       setLoadState({ kind: "error", message: result.message });
@@ -85,11 +90,29 @@ export const PasskeySecuritySection = () => {
   return (
     <section aria-labelledby="account-passkeys" className="space-y-3">
       <SectionHeader headingLevel={3} id="account-passkeys" title="Passkeys" />
-      <div className="space-y-4 rounded-md border border-border p-4">
+      <div className="max-w-2xl space-y-4 rounded-xl border border-border bg-card p-5">
         {loadState.kind === "loading" ? (
           <p className="text-muted-foreground text-sm" role="status">
             Checking passkey status…
           </p>
+        ) : null}
+
+        {loadState.kind === "forbidden" ? (
+          <div
+            className="flex flex-wrap items-center justify-between gap-3"
+            data-viewer-restricted="passkeys"
+            role="status"
+          >
+            <div className="min-w-0 space-y-1">
+              <p className="font-medium text-foreground text-sm">
+                Passkeys (WebAuthn)
+              </p>
+              <p className="text-muted-foreground text-sm">
+                {loadState.message}
+              </p>
+            </div>
+            <StatusBadge status="neutral">Viewer restricted</StatusBadge>
+          </div>
         ) : null}
 
         {loadState.kind === "error" ? (

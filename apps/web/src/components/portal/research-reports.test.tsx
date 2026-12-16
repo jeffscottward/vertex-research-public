@@ -194,7 +194,7 @@ const kpis = (container: HTMLElement) =>
   ]);
 
 describe("research dossier catalog", () => {
-  it("shows a header, KPIs and one panel per group with dossier and ticker links", async () => {
+  it("shows a header, KPIs and one consolidated sortable table with dossier and ticker links", async () => {
     const container = await mount(
       <ResearchReportsCatalog gateway={gatewayOf()} />
     );
@@ -215,14 +215,13 @@ describe("research dossier catalog", () => {
       ["Company research", "1"],
       ["Last updated", "2026-11-03"],
     ]);
-    expect(text(container, "#research-group-group")).toBe("Group");
-    const group = container.querySelector("[data-research-group='group']");
-    expect(group?.getAttribute("data-slot")).toBe("panel");
+    const tablePanel = container.querySelector("[data-research-catalog-table]");
+    expect(tablePanel?.getAttribute("data-slot")).toBe("panel");
     expect(
-      group
+      tablePanel
         ?.querySelector("[data-slot='table-scroll']")
         ?.getAttribute("aria-label")
-    ).toBe("Group dossiers");
+    ).toBe("Research dossiers");
     const dossier = container.querySelector(
       "[data-research-report='AAA'] [data-research-dossier-link]"
     );
@@ -234,21 +233,41 @@ describe("research dossier catalog", () => {
     expect(ticker?.getAttribute("href")).toBe("/stock/AAA");
     expect(ticker?.textContent).toBe("AAA");
     const other = container.querySelector("[data-research-report='BBB']");
-    expect(
-      other
-        ?.closest("[data-research-group]")
-        ?.getAttribute("data-research-group")
-    ).toBe("other");
+    expect(other?.getAttribute("data-research-groups")).toBe("other");
     expect(other?.textContent).toContain("Accepted");
     expect(text(container, "[data-research-reports-shown]")).toBe(
       "2 of 2 dossiers"
     );
   });
 
-  it("filters by symbol or name and keeps the filter in ?q=", async () => {
+  it("filters by symbol, name, category pills, freshness pills, and sorts rows", async () => {
+    const baseReports = catalog().reports;
+    const multiCategoryCatalog = {
+      categories: [
+        {
+          description: "Group",
+          id: "group",
+          label: "Group",
+          reportIds: ["AAA"],
+        },
+        {
+          description: "Secondary",
+          id: "secondary",
+          label: "Secondary",
+          reportIds: ["AAA"],
+        },
+      ],
+      reports: baseReports.map((entry) =>
+        entry.id === "BBB"
+          ? { ...entry, freshness: { ...entry.freshness, isStale: true } }
+          : entry
+      ),
+    };
     window.history.replaceState(null, "", "/research/reports?q=fixture+b#top");
     const container = await mount(
-      <ResearchReportsCatalog gateway={gatewayOf()} />
+      <ResearchReportsCatalog
+        gateway={gatewayOf({ list: async () => multiCategoryCatalog })}
+      />
     );
     // A well-known node: the catalog renders one search box once it is ready.
     const input = container.querySelector(
@@ -268,10 +287,57 @@ describe("research dossier catalog", () => {
     expect(container.querySelector("[data-research-report='BBB']")).toBeNull();
     await typeInto(input, "zzz");
     expect(container.textContent).toContain("No dossier matches “zzz”.");
-    expect(container.querySelector("[data-research-group]")).toBeNull();
+    expect(container.querySelector("[data-research-catalog-table]")).toBeNull();
     await typeInto(input, " ");
     expect(window.location.search).toBe("");
-    expect(container.querySelectorAll("[data-research-group]")).toHaveLength(2);
+    expect(container.querySelectorAll("[data-research-report]")).toHaveLength(
+      2
+    );
+
+    // Filter by freshness across all groups first, then by category pill.
+    const freshPill = container.querySelector<HTMLButtonElement>(
+      '[aria-label="Filter dossiers by freshness"] [data-pill-value="fresh"]'
+    );
+    await act(async () => freshPill?.click());
+    expect(
+      container.querySelector("[data-research-report='AAA']")
+    ).not.toBeNull();
+    expect(container.querySelector("[data-research-report='BBB']")).toBeNull();
+
+    const groupPill = container.querySelector<HTMLButtonElement>(
+      '[aria-label="Filter dossiers by category"] [data-pill-value="group"]'
+    );
+    await act(async () => groupPill?.click());
+    expect(container.querySelector("[data-research-report='BBB']")).toBeNull();
+
+    const stalePill = container.querySelector<HTMLButtonElement>(
+      '[aria-label="Filter dossiers by freshness"] [data-pill-value="stale"]'
+    );
+    await act(async () => stalePill?.click());
+    expect(container.textContent).toContain(
+      "No dossier matches the active filters."
+    );
+
+    // Reset pills and exercise sorting across columns + toggle asc/desc.
+    await act(async () => {
+      container
+        .querySelector<HTMLButtonElement>(
+          '[aria-label="Filter dossiers by category"] [data-pill-value="all"]'
+        )
+        ?.click();
+      container
+        .querySelector<HTMLButtonElement>(
+          '[aria-label="Filter dossiers by freshness"] [data-pill-value="all"]'
+        )
+        ?.click();
+    });
+    const sortButtons = [
+      ...container.querySelectorAll<HTMLButtonElement>("thead th button"),
+    ];
+    for (const button of sortButtons) {
+      await act(async () => button.click());
+      await act(async () => button.click());
+    }
     const submit = new Event("submit", { bubbles: true, cancelable: true });
     await act(async () =>
       container.querySelector("form[role='search']")?.dispatchEvent(submit)

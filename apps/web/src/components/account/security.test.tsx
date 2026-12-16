@@ -270,12 +270,18 @@ describe("security page states and actions", () => {
       "unauthorized",
       "/sign-in?callbackURL=%2Fsettings%2Faccount%2Fsecurity",
       "Sign in",
+      'role="alert"',
     ],
-    ["forbidden", 'href="/settings/account/profile"', "Back to account"],
-    ["retryable", "Try again", "Try again"],
+    [
+      "forbidden",
+      'href="/settings/account/profile"',
+      "Back to account",
+      'role="status"',
+    ],
+    ["retryable", "Try again", "Try again", 'role="alert"'],
   ] as const)(
     "renders the accessible %s recovery path",
-    (kind, destination, action) => {
+    (kind, destination, action, expectedRole) => {
       const html = renderToStaticMarkup(
         <SecurityPanel
           state={{
@@ -285,9 +291,12 @@ describe("security page states and actions", () => {
           }}
         />
       );
-      expect(html).toContain('role="alert"');
+      expect(html).toContain(expectedRole);
       expect(html).toContain("Security details are unavailable");
       expect(html).toContain(destination);
+      if (kind === "forbidden") {
+        expect(html).toContain("Read-only viewer session");
+      }
       return expect(html).toContain(action);
     }
   );
@@ -321,6 +330,8 @@ describe("security page states and actions", () => {
     expect(html).toContain("disabled");
     expect(html).toContain('autoComplete="current-password"');
     expect(html).toContain('autoComplete="new-password"');
+    expect(html).toContain('role="switch"');
+    expect(html).not.toContain('type="checkbox"');
     return expect(html).toContain("Sign out other sessions");
   });
 });

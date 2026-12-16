@@ -79,6 +79,7 @@ test("an operator records paper results that drift from the backtest and acknowl
   const open = Number(
     /\((\d+)\)/u.exec((await inboxHeading.textContent()) ?? "")?.[1]
   );
+  await page.getByRole("button", { name: "New drift monitor" }).click();
   await page.getByLabel("Monitor name", { exact: true }).fill("TEST paper");
   await page.getByRole("button", { name: "Create monitor" }).click();
 

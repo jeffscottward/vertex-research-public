@@ -13,6 +13,11 @@ import {
   type PaperForwardTickResult,
 } from "@darkfactory/api";
 import {
+  Button,
+  Input,
+  KpiCard,
+  KpiRow,
+  Panel,
   StatusBadge,
   Table,
   TableBody,
@@ -21,7 +26,9 @@ import {
   TableHead,
   TableHeader,
   TableRow,
+  TableScroll,
 } from "@darkfactory/ui";
+import { Activity, AlertTriangle, Plus, ShieldCheck, X } from "lucide-react";
 import {
   useCallback,
   useEffect,
@@ -37,6 +44,7 @@ import {
 } from "./agent-ops-client.tsx";
 import { describeMarketDataFailure } from "./market-data-client.ts";
 import { describeRun } from "./portfolio-combos-workspace.tsx";
+import { DarkSelect } from "./wave4-controls.tsx";
 
 // Forward drift: pin a finished backtest run as the baseline, record paper equity points and closed
 // paper trades, and read five drift checks with warn/alert levels. Open alerts form the in-app
@@ -298,14 +306,15 @@ const AlertList = ({
               {alert.acknowledgedAt === null ? "Open" : "Acknowledged"}
             </span>
           ) : (
-            <button
-              className="min-h-11 rounded-md border px-4 font-medium"
+            <Button
               disabled={busy}
               onClick={() => onAcknowledge(alert.id)}
+              size="sm"
               type="button"
+              variant="outline"
             >
               Acknowledge
-            </button>
+            </Button>
           )}
         </li>
       ))}
@@ -477,16 +486,17 @@ const RecordForm = ({
         </div>
       </div>
       <div>
-        <button
-          className="min-h-11 rounded-md border px-4 font-medium text-sm"
+        <Button
           disabled={busy || (points.trim() === "" && trades.trim() === "")}
           onClick={() => {
             void submit();
           }}
+          size="sm"
           type="button"
+          variant="outline"
         >
           Record and check drift
-        </button>
+        </Button>
       </div>
       {failure === null ? null : (
         <p className="text-destructive text-sm" role="alert">
@@ -557,19 +567,19 @@ const PaperRunner = ({
         {monitor.paper.note === null ? "" : ` (${monitor.paper.note})`}
       </p>
       <div className="flex flex-wrap gap-3">
-        <button
-          className="min-h-11 rounded-md border px-4 font-medium text-sm"
+        <Button
           disabled={busy}
           onClick={() => {
             setMessage(null);
             void run(() => gateway.paperSet(monitor.id, !running));
           }}
+          size="sm"
           type="button"
+          variant="outline"
         >
           {running ? "Stop paper runner" : "Start paper runner"}
-        </button>
-        <button
-          className="min-h-11 rounded-md border px-4 font-medium text-sm"
+        </Button>
+        <Button
           disabled={busy}
           onClick={() => {
             void run(async () => {
@@ -577,10 +587,12 @@ const PaperRunner = ({
               return gateway.get(monitor.id);
             });
           }}
+          size="sm"
           type="button"
+          variant="secondary"
         >
           Run one tick now
-        </button>
+        </Button>
       </div>
       {message === null ? null : (
         <p className="text-sm" role="status">
@@ -688,6 +700,35 @@ const DriftPanel = ({
   );
 };
 
+const SPARK_PATHS: Readonly<Record<Level, { d: string; stroke: string }>> = {
+  alert: {
+    d: "M2 6 L18 10 L36 16 L54 20 L70 22",
+    stroke: "var(--destructive)",
+  },
+  insufficient: {
+    d: "M2 13 L70 13",
+    stroke: "var(--muted-foreground)",
+  },
+  ok: { d: "M2 18 L18 14 L36 15 L54 9 L70 6", stroke: "var(--success)" },
+  warn: { d: "M2 10 L18 12 L36 15 L54 14 L70 17", stroke: "var(--warning)" },
+};
+
+const DriftSparkline = ({ level }: Readonly<{ level: Level }>) => {
+  const spark = SPARK_PATHS[level];
+  return (
+    <svg aria-hidden="true" className="h-6 w-18 shrink-0" viewBox="0 0 72 24">
+      <path
+        d={spark.d}
+        fill="none"
+        stroke={spark.stroke}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth={2}
+      />
+    </svg>
+  );
+};
+
 const NewMonitorForm = ({
   busy,
   first,
@@ -701,42 +742,42 @@ const NewMonitorForm = ({
 }>) => {
   const [baselineId, setBaselineId] = useState(first.id);
   const [label, setLabel] = useState("");
+  const baselineLabelId = useId();
   const baselineFieldId = useId();
   const labelFieldId = useId();
   const baseline = runs.find((run) => run.id === baselineId) ?? first;
+  const runOptions = runs.map((run) => ({
+    label: describeRun(run),
+    value: run.id,
+  }));
   return (
-    <div className="flex flex-wrap items-end gap-3">
-      <div className="grid min-w-0 grid-cols-1 gap-1">
-        <label className="font-medium text-sm" htmlFor={baselineFieldId}>
+    <div className="grid gap-4 sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_auto] sm:items-end">
+      <div className="grid min-w-0 grid-cols-1 gap-1.5">
+        <span className="font-medium text-sm" id={baselineLabelId}>
           Baseline backtest run
-        </label>
-        <select
-          className="min-h-11 min-w-0 max-w-full rounded-md border bg-background px-3 text-sm"
+        </span>
+        <DarkSelect
+          ariaLabelledBy={baselineLabelId}
           id={baselineFieldId}
-          onChange={(event) => setBaselineId(event.target.value)}
+          onChange={setBaselineId}
+          options={runOptions}
           value={baseline.id}
-        >
-          {runs.map((run) => (
-            <option key={run.id} value={run.id}>
-              {describeRun(run)}
-            </option>
-          ))}
-        </select>
+        />
       </div>
-      <div className="grid min-w-0 grid-cols-1 gap-1">
+      <div className="grid min-w-0 grid-cols-1 gap-1.5">
         <label className="font-medium text-sm" htmlFor={labelFieldId}>
           Monitor name
         </label>
-        <input
-          className="min-h-11 min-w-0 max-w-full rounded-md border bg-background px-3 text-sm"
+        <Input
+          className="min-h-11"
           id={labelFieldId}
           maxLength={120}
           onChange={(event) => setLabel(event.target.value)}
+          placeholder="e.g. SPY VRP Paper Monitor"
           value={label}
         />
       </div>
-      <button
-        className="min-h-11 rounded-md border px-4 font-medium text-sm"
+      <Button
         disabled={busy || label.trim() === ""}
         onClick={() => {
           onCreate({
@@ -749,7 +790,7 @@ const NewMonitorForm = ({
         type="button"
       >
         Create monitor
-      </button>
+      </Button>
     </div>
   );
 };
@@ -777,6 +818,7 @@ export const ForwardDriftWorkspace = ({
   const [raised, setRaised] = useState<readonly ForwardDriftAlert[]>([]);
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [createOpen, setCreateOpen] = useState(false);
 
   const reload = useCallback(async () => {
     try {
@@ -856,14 +898,190 @@ export const ForwardDriftWorkspace = ({
   const labels = Object.fromEntries(
     state.monitors.map((monitor) => [monitor.id, monitor.label])
   );
+  const runningCount = state.monitors.filter(
+    (monitor) => monitor.paper.status === "running"
+  ).length;
+  const withinBandCount = state.monitors.filter(
+    (monitor) => monitor.level === "ok"
+  ).length;
 
   return (
     // One column of minmax(0, 1fr): a long run name or a wide table cannot widen the page.
-    <div className="grid grid-cols-1 gap-8">
-      <p className="text-muted-foreground text-sm">
-        Paper data only. An alert compares paper results with the backtest that
-        is the baseline; it does not change, stop or place anything.
-      </p>
+    <div className="grid grid-cols-1 gap-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-muted-foreground text-sm">
+          Paper data only. An alert compares paper results with the backtest
+          that is the baseline; it does not change, stop or place anything.
+        </p>
+        <Button
+          aria-expanded={createOpen}
+          onClick={() => setCreateOpen((open) => !open)}
+          size="sm"
+          type="button"
+        >
+          {createOpen ? (
+            <X aria-hidden="true" className="size-4" />
+          ) : (
+            <Plus aria-hidden="true" className="size-4" />
+          )}
+          <span>{createOpen ? "Close drawer" : "New drift monitor"}</span>
+        </Button>
+      </div>
+
+      <KpiRow label="Forward drift summary">
+        <KpiCard
+          hint={`${runningCount} paper runner${runningCount === 1 ? "" : "s"} active`}
+          icon={<Activity />}
+          label="Active monitors"
+          value={state.monitors.length}
+        />
+        <KpiCard
+          hint="Read-only alerts comparing paper vs baseline"
+          icon={<AlertTriangle />}
+          label="Open drift alerts"
+          value={state.openAlerts.length}
+        />
+        <KpiCard
+          hint="Monitors passing all drift checks"
+          icon={<ShieldCheck />}
+          label="Within band"
+          value={withinBandCount}
+        />
+      </KpiRow>
+
+      {createOpen ? (
+        <Panel
+          data-drift-create-drawer=""
+          description="Pin a finished backtest run as the baseline for a new paper drift monitor."
+          headingId="forward-drift-new-monitor"
+          title="New monitor"
+        >
+          <section aria-label="New monitor" className="grid grid-cols-1 gap-3">
+            {state.runs[0] === undefined ? (
+              <p className="text-muted-foreground text-sm">
+                No finished backtest runs. Run a backtest on the Backtest runs
+                page first.
+              </p>
+            ) : (
+              <NewMonitorForm
+                busy={busy}
+                first={state.runs[0]}
+                onCreate={(input) => {
+                  shownId.current = null;
+                  void act(async () => {
+                    const created = await api.create(input);
+                    setRaised([]);
+                    setSelected(created);
+                    setCreateOpen(false);
+                  });
+                }}
+                runs={state.runs}
+              />
+            )}
+            {failure === null ? null : (
+              <p className="text-destructive text-sm" role="alert">
+                {failure}
+              </p>
+            )}
+          </section>
+        </Panel>
+      ) : null}
+
+      <Panel
+        flush
+        headingId="forward-drift-monitors"
+        title={`Monitors (${state.monitors.length})`}
+      >
+        <section aria-label="Monitors">
+          {state.monitors.length === 0 ? (
+            <p className="p-4 text-muted-foreground text-sm">
+              No drift monitors yet. Create one from a finished backtest run.
+            </p>
+          ) : (
+            <TableScroll label="Forward drift monitors" minWidth="42rem">
+              <Table data-click-private="">
+                <TableCaption className="sr-only">
+                  Forward drift monitors
+                </TableCaption>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead scope="col">Monitor</TableHead>
+                    <TableHead scope="col">Drift spark</TableHead>
+                    <TableHead scope="col">Paper runner</TableHead>
+                    <TableHead numeric scope="col">
+                      Samples
+                    </TableHead>
+                    <TableHead scope="col">Status</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {state.monitors.map((monitor) => (
+                    <TableRow
+                      className={
+                        selected?.id === monitor.id
+                          ? "bg-primary/10"
+                          : undefined
+                      }
+                      key={monitor.id}
+                    >
+                      <TableHead
+                        className="h-auto whitespace-normal font-medium"
+                        scope="row"
+                      >
+                        <button
+                          aria-current={
+                            selected?.id === monitor.id ? "true" : undefined
+                          }
+                          className="wrap-anywhere inline-flex min-h-11 max-w-full cursor-pointer items-center text-left font-medium text-foreground underline-offset-4 hover:underline focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+                          disabled={busy}
+                          onClick={() => {
+                            // A recording for the old monitor that ends now must not change this panel.
+                            shownId.current = monitor.id;
+                            void act(async () => {
+                              const next = await api.get(monitor.id);
+                              setRaised([]);
+                              setSelected(next);
+                            });
+                          }}
+                          type="button"
+                        >
+                          {monitor.label}
+                        </button>
+                      </TableHead>
+                      <TableCell>
+                        <DriftSparkline level={monitor.level} />
+                      </TableCell>
+                      <TableCell>
+                        <StatusBadge
+                          status={
+                            monitor.paper.status === "running"
+                              ? "success"
+                              : "neutral"
+                          }
+                        >
+                          {monitor.paper.status === "running"
+                            ? "Running"
+                            : "Stopped"}
+                        </StatusBadge>
+                      </TableCell>
+                      <TableCell className="tabular-nums" numeric>
+                        {monitor.pointCount} points, {monitor.tradeCount} trades
+                        {monitor.paper.status === "running"
+                          ? ", paper runner on"
+                          : ""}
+                      </TableCell>
+                      <TableCell>
+                        <LevelBadge level={monitor.level} />
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </TableScroll>
+          )}
+        </section>
+      </Panel>
+
       <section
         aria-label="Open drift alerts"
         className="grid grid-cols-1 gap-3"
@@ -883,85 +1101,16 @@ export const ForwardDriftWorkspace = ({
           }}
         />
       </section>
-      <section aria-label="Monitors" className="grid grid-cols-1 gap-3">
-        <h2 className="font-semibold text-lg">Monitors</h2>
-        {state.monitors.length === 0 ? (
-          <p className="text-muted-foreground text-sm">
-            No drift monitors yet. Create one from a finished backtest run.
-          </p>
-        ) : (
-          <ul className="grid grid-cols-1 gap-2" data-click-private="">
-            {state.monitors.map((monitor) => (
-              <li
-                className="flex flex-wrap items-center gap-3 text-sm"
-                key={monitor.id}
-              >
-                <LevelBadge level={monitor.level} />
-                <button
-                  aria-current={
-                    selected?.id === monitor.id ? "true" : undefined
-                  }
-                  className="wrap-anywhere min-h-11 max-w-full rounded-md border px-4 font-medium"
-                  disabled={busy}
-                  onClick={() => {
-                    // A recording for the old monitor that ends now must not change this panel.
-                    shownId.current = monitor.id;
-                    void act(async () => {
-                      const next = await api.get(monitor.id);
-                      setRaised([]);
-                      setSelected(next);
-                    });
-                  }}
-                  type="button"
-                >
-                  {monitor.label}
-                </button>
-                <span className="text-muted-foreground tabular-nums">
-                  {monitor.pointCount} points, {monitor.tradeCount} trades
-                  {monitor.paper.status === "running"
-                    ? ", paper runner on"
-                    : ""}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-      <section aria-label="New monitor" className="grid grid-cols-1 gap-3">
-        <h2 className="font-semibold text-lg">New monitor</h2>
-        {state.runs[0] === undefined ? (
-          <p className="text-sm">
-            No finished backtest runs. Run a backtest on the Backtest runs page
-            first.
-          </p>
-        ) : (
-          <NewMonitorForm
-            busy={busy}
-            first={state.runs[0]}
-            onCreate={(input) => {
-              shownId.current = null;
-              void act(async () => {
-                const created = await api.create(input);
-                setRaised([]);
-                setSelected(created);
-              });
-            }}
-            runs={state.runs}
-          />
-        )}
-        {failure === null ? null : (
-          <p className="text-destructive text-sm" role="alert">
-            {failure}
-          </p>
-        )}
-      </section>
+
       {selected === null ? null : (
-        <DriftPanel
-          gateway={api}
-          monitor={selected}
-          onRecorded={onRecorded}
-          raised={raised}
-        />
+        <Panel headingId="forward-drift-selected" title="Selected monitor">
+          <DriftPanel
+            gateway={api}
+            monitor={selected}
+            onRecorded={onRecorded}
+            raised={raised}
+          />
+        </Panel>
       )}
     </div>
   );

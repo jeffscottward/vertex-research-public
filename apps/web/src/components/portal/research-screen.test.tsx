@@ -362,6 +362,78 @@ describe("research screen workspace", () => {
     }
     expect(text).toContain("Screen values are research only.");
     expect(text).not.toMatch(VAGUE);
+
+    // Exercise action pills, symbol search, and sorting on the compact tabular grid.
+    const sortButtons = [
+      ...host.querySelectorAll<HTMLButtonElement>("thead th button"),
+    ];
+    for (const button of sortButtons) {
+      await act(async () => button.click());
+      await act(async () => button.click());
+    }
+    const filterInput = host.querySelector<HTMLInputElement>(
+      'input[aria-label="Filter screened symbols"]'
+    );
+    const setter = Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value"
+    )?.set;
+    await act(async () => {
+      setter?.call(filterInput, "zzz");
+      filterInput?.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(host.textContent).toContain(
+      "No screened symbol matches the active filter."
+    );
+    await act(async () => {
+      setter?.call(filterInput, "");
+      filterInput?.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    const actionPill = host.querySelector<HTMLButtonElement>(
+      '[aria-label="Filter screen rows by action"] [data-pill-value="Review entry"]'
+    );
+    await act(async () => actionPill?.click());
+    expect(host.querySelector('[data-research-screen-row="BBB"]')).toBeNull();
+    await act(async () =>
+      host
+        .querySelector<HTMLButtonElement>(
+          '[aria-label="Filter screen rows by action"] [data-pill-value="all"]'
+        )
+        ?.click()
+    );
+  });
+
+  it("renders dash when a screened row has no notes or warnings and sorts missing numbers last", async () => {
+    const cleanRow = row({
+      blockingWarnings: [],
+      errorCode: null,
+      reasons: [],
+      warnings: [],
+    });
+    const missingPriceRow = row({
+      price: null,
+      reportId: "MISSING",
+      symbol: "ZZZ",
+    });
+    const { host } = await mount(
+      <ResearchScreenWorkspace
+        gateway={gatewayOf(async () =>
+          status({ rows: [cleanRow, missingPriceRow] })
+        )}
+      />
+    );
+    expect(
+      host.querySelector('[data-research-screen-row="AAA"] details')
+    ).toBeNull();
+    const priceSort = [
+      ...host.querySelectorAll<HTMLButtonElement>("thead th button"),
+    ].find((button) => button.textContent?.includes("Price"));
+    await act(async () => priceSort?.click());
+    expect(
+      [...host.querySelectorAll("tr[data-research-screen-row]")].map((tr) =>
+        tr.getAttribute("data-research-screen-row")
+      )
+    ).toEqual(["AAA", "MISSING"]);
   });
 
   it("shows the empty parts of an idle screen without a snapshot", async () => {
