@@ -1,0 +1,941 @@
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  viewBox="0 0 1120 560"
+  width="1120"
+  height="560"
+  role="img"
+  aria-label="Before vs After: Step-Level Checkpoints, Resume Tokens, Turn Idempotency, and Stale-Run Reaper"
+>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b0f17" />
+      <stop offset="100%" stop-color="#111827" />
+    </linearGradient>
+    <marker
+      id="arr-red"
+      viewBox="0 0 10 10"
+      refX="8"
+      refY="5"
+      markerWidth="7"
+      markerHeight="7"
+      orient="auto-start-reverse"
+    >
+      <path d="M0,1 L9,5 L0,9 z" fill="#f87171" />
+    </marker>
+    <marker
+      id="arr-gold"
+      viewBox="0 0 10 10"
+      refX="8"
+      refY="5"
+      markerWidth="7"
+      markerHeight="7"
+      orient="auto-start-reverse"
+    >
+      <path d="M0,1 L9,5 L0,9 z" fill="#eab308" />
+    </marker>
+    <marker
+      id="arr-green"
+      viewBox="0 0 10 10"
+      refX="8"
+      refY="5"
+      markerWidth="7"
+      markerHeight="7"
+      orient="auto-start-reverse"
+    >
+      <path d="M0,1 L9,5 L0,9 z" fill="#34d399" />
+    </marker>
+    <marker
+      id="arr-blue"
+      viewBox="0 0 10 10"
+      refX="8"
+      refY="5"
+      markerWidth="7"
+      markerHeight="7"
+      orient="auto-start-reverse"
+    >
+      <path d="M0,1 L9,5 L0,9 z" fill="#60a5fa" />
+    </marker>
+  </defs>
+
+  <rect width="1120" height="560" rx="16" fill="url(#bg)" />
+  <text
+    x="36"
+    y="42"
+    fill="#f8fafc"
+    font-family="system-ui, -apple-system, sans-serif"
+    font-size="22"
+    font-weight="700"
+  >
+    Vertex Agent Crash Recovery &amp; Stale-Run Reaper
+  </text>
+  <text
+    x="36"
+    y="64"
+    fill="#94a3b8"
+    font-family="system-ui, -apple-system, sans-serif"
+    font-size="13"
+  >
+    Durable per-step checkpoints + resume tokens (TS &amp; Python), client
+    idempotencyKey, and agent_model_runs heartbeat reaper
+  </text>
+
+  <!-- BEFORE PANEL -->
+  <rect
+    x="28"
+    y="84"
+    width="516"
+    height="448"
+    rx="14"
+    fill="#161b26"
+    stroke="#7f1d1d"
+    stroke-width="1.5"
+  />
+  <rect x="44" y="98" width="96" height="26" rx="13" fill="#7f1d1d" />
+  <text
+    x="92"
+    y="116"
+    text-anchor="middle"
+    fill="#fecaca"
+    font-family="system-ui, sans-serif"
+    font-size="12"
+    font-weight="700"
+  >
+    BEFORE
+  </text>
+  <text
+    x="152"
+    y="116"
+    fill="#fca5a5"
+    font-family="system-ui, sans-serif"
+    font-size="14"
+    font-weight="600"
+  >
+    Ephemeral loops &amp; orphaned runs
+  </text>
+
+  <!-- Before flow 1: Assistant & Python loops -->
+  <text
+    x="48"
+    y="152"
+    fill="#cbd5e1"
+    font-family="system-ui, sans-serif"
+    font-size="12"
+    font-weight="700"
+  >
+    1. Assistant / Python Agent Loop (in-memory only)
+  </text>
+  <circle
+    cx="80"
+    cy="196"
+    r="22"
+    fill="#1e293b"
+    stroke="#64748b"
+    stroke-width="2"
+  />
+  <text
+    x="80"
+    y="200"
+    text-anchor="middle"
+    fill="#e2e8f0"
+    font-family="system-ui, sans-serif"
+    font-size="11"
+    font-weight="700"
+  >
+    S1
+  </text>
+  <line
+    x1="102"
+    y1="196"
+    x2="150"
+    y2="196"
+    stroke="#64748b"
+    stroke-width="2"
+    marker-end="url(#arr-red)"
+  />
+
+  <circle
+    cx="176"
+    cy="196"
+    r="22"
+    fill="#1e293b"
+    stroke="#64748b"
+    stroke-width="2"
+  />
+  <text
+    x="176"
+    y="200"
+    text-anchor="middle"
+    fill="#e2e8f0"
+    font-family="system-ui, sans-serif"
+    font-size="11"
+    font-weight="700"
+  >
+    S2
+  </text>
+  <line
+    x1="198"
+    y1="196"
+    x2="246"
+    y2="196"
+    stroke="#f87171"
+    stroke-width="2"
+    stroke-dasharray="4 3"
+    marker-end="url(#arr-red)"
+  />
+
+  <!-- Crash icon -->
+  <polygon
+    points="274,172 282,188 300,184 288,198 302,212 284,208 276,224 268,208 250,212 262,198 248,184 266,188"
+    fill="#dc2626"
+    opacity="0.9"
+  />
+  <text
+    x="275"
+    y="201"
+    text-anchor="middle"
+    fill="#fff"
+    font-family="system-ui, sans-serif"
+    font-size="11"
+    font-weight="800"
+  >
+    !
+  </text>
+  <text
+    x="275"
+    y="242"
+    text-anchor="middle"
+    fill="#fca5a5"
+    font-family="system-ui, sans-serif"
+    font-size="11"
+  >
+    Crash / disconnect
+  </text>
+
+  <!-- Lost state arrow -->
+  <path
+    d="M 304 196 C 345 196, 355 170, 396 170"
+    fill="none"
+    stroke="#f87171"
+    stroke-width="2"
+    marker-end="url(#arr-red)"
+  />
+  <rect
+    x="400"
+    y="152"
+    width="124"
+    height="36"
+    rx="8"
+    fill="#2b161b"
+    stroke="#dc2626"
+  />
+  <text
+    x="462"
+    y="174"
+    text-anchor="middle"
+    fill="#fecaca"
+    font-family="system-ui, sans-serif"
+    font-size="11"
+    font-weight="600"
+  >
+    Steps S1-S2 lost
+  </text>
+
+  <path
+    d="M 304 196 C 345 196, 355 224, 396 224"
+    fill="none"
+    stroke="#f87171"
+    stroke-width="2"
+    marker-end="url(#arr-red)"
+  />
+  <rect
+    x="400"
+    y="206"
+    width="124"
+    height="36"
+    rx="8"
+    fill="#2b161b"
+    stroke="#dc2626"
+  />
+  <text
+    x="462"
+    y="228"
+    text-anchor="middle"
+    fill="#fecaca"
+    font-family="system-ui, sans-serif"
+    font-size="11"
+    font-weight="600"
+  >
+    Retry duplicates turn
+  </text>
+
+  <!-- Before flow 2: agent_model_runs -->
+  <line x1="48" y1="274" x2="524" y2="274" stroke="#334155" stroke-width="1" />
+  <text
+    x="48"
+    y="302"
+    fill="#cbd5e1"
+    font-family="system-ui, sans-serif"
+    font-size="12"
+    font-weight="700"
+  >
+    2. agent_model_runs (no heartbeat, no reaper)
+  </text>
+
+  <rect
+    x="56"
+    y="324"
+    width="110"
+    height="44"
+    rx="10"
+    fill="#1e293b"
+    stroke="#eab308"
+    stroke-width="1.5"
+  />
+  <text
+    x="111"
+    y="344"
+    text-anchor="middle"
+    fill="#fde047"
+    font-family="system-ui, sans-serif"
+    font-size="12"
+    font-weight="700"
+  >
+    running
+  </text>
+  <text
+    x="111"
+    y="360"
+    text-anchor="middle"
+    fill="#94a3b8"
+    font-family="system-ui, sans-serif"
+    font-size="10"
+  >
+    worker killed
+  </text>
+
+  <line
+    x1="166"
+    y1="346"
+    x2="270"
+    y2="346"
+    stroke="#f87171"
+    stroke-width="2"
+    stroke-dasharray="6 4"
+    marker-end="url(#arr-red)"
+  />
+  <text
+    x="218"
+    y="336"
+    text-anchor="middle"
+    fill="#fca5a5"
+    font-family="system-ui, sans-serif"
+    font-size="11"
+  >
+    hours / days...
+  </text>
+
+  <rect
+    x="278"
+    y="324"
+    width="234"
+    height="44"
+    rx="10"
+    fill="#2b161b"
+    stroke="#dc2626"
+    stroke-width="1.5"
+  />
+  <text
+    x="395"
+    y="344"
+    text-anchor="middle"
+    fill="#fecaca"
+    font-family="system-ui, sans-serif"
+    font-size="12"
+    font-weight="700"
+  >
+    Stuck in "running" forever
+  </text>
+  <text
+    x="395"
+    y="360"
+    text-anchor="middle"
+    fill="#fca5a5"
+    font-family="system-ui, sans-serif"
+    font-size="10"
+  >
+    no heartbeat_at · no reaper · polls forever
+  </text>
+
+  <!-- Before flow 3: Python runners -->
+  <line x1="48" y1="396" x2="524" y2="396" stroke="#334155" stroke-width="1" />
+  <text
+    x="48"
+    y="424"
+    fill="#cbd5e1"
+    font-family="system-ui, sans-serif"
+    font-size="12"
+    font-weight="700"
+  >
+    3. Python Orchestrator &amp; ChatConsumer
+  </text>
+  <rect
+    x="56"
+    y="444"
+    width="214"
+    height="60"
+    rx="10"
+    fill="#1e293b"
+    stroke="#475569"
+  />
+  <text
+    x="163"
+    y="468"
+    text-anchor="middle"
+    fill="#e2e8f0"
+    font-family="system-ui, sans-serif"
+    font-size="12"
+    font-weight="700"
+  >
+    ResearchOrchestrator
+  </text>
+  <text
+    x="163"
+    y="488"
+    text-anchor="middle"
+    fill="#fca5a5"
+    font-family="system-ui, sans-serif"
+    font-size="11"
+  >
+    All phases restart from zero
+  </text>
+
+  <rect
+    x="294"
+    y="444"
+    width="218"
+    height="60"
+    rx="10"
+    fill="#1e293b"
+    stroke="#475569"
+  />
+  <text
+    x="403"
+    y="468"
+    text-anchor="middle"
+    fill="#e2e8f0"
+    font-family="system-ui, sans-serif"
+    font-size="12"
+    font-weight="700"
+  >
+    ApprovedChatConsumer
+  </text>
+  <text
+    x="403"
+    y="488"
+    text-anchor="middle"
+    fill="#fca5a5"
+    font-family="system-ui, sans-serif"
+    font-size="11"
+  >
+    No tokenized/completed resume
+  </text>
+
+  <!-- AFTER PANEL -->
+  <rect
+    x="576"
+    y="84"
+    width="516"
+    height="448"
+    rx="14"
+    fill="#141c24"
+    stroke="#065f46"
+    stroke-width="1.5"
+  />
+  <rect x="592" y="98" width="84" height="26" rx="13" fill="#065f46" />
+  <text
+    x="634"
+    y="116"
+    text-anchor="middle"
+    fill="#a7f3d0"
+    font-family="system-ui, sans-serif"
+    font-size="12"
+    font-weight="700"
+  >
+    AFTER
+  </text>
+  <text
+    x="688"
+    y="116"
+    fill="#6ee7b7"
+    font-family="system-ui, sans-serif"
+    font-size="14"
+    font-weight="600"
+  >
+    Durable checkpoints, idempotency &amp; reaper
+  </text>
+
+  <!-- After flow 1: Assistant checkpoints + idempotencyKey -->
+  <text
+    x="596"
+    y="152"
+    fill="#cbd5e1"
+    font-family="system-ui, sans-serif"
+    font-size="12"
+    font-weight="700"
+  >
+    1. Assistant Turn (idempotencyKey + Postgres checkpoints)
+  </text>
+
+  <rect
+    x="596"
+    y="168"
+    width="94"
+    height="36"
+    rx="8"
+    fill="#172554"
+    stroke="#60a5fa"
+  />
+  <text
+    x="643"
+    y="185"
+    text-anchor="middle"
+    fill="#bfdbfe"
+    font-family="system-ui, sans-serif"
+    font-size="10"
+    font-weight="700"
+  >
+    idempotencyKey
+  </text>
+  <text
+    x="643"
+    y="198"
+    text-anchor="middle"
+    fill="#93c5fd"
+    font-family="system-ui, sans-serif"
+    font-size="9"
+  >
+    dedup / replay
+  </text>
+  <line
+    x1="690"
+    y1="186"
+    x2="722"
+    y2="186"
+    stroke="#60a5fa"
+    stroke-width="2"
+    marker-end="url(#arr-blue)"
+  />
+
+  <circle
+    cx="748"
+    cy="186"
+    r="20"
+    fill="#064e3b"
+    stroke="#34d399"
+    stroke-width="2"
+  />
+  <text
+    x="748"
+    y="190"
+    text-anchor="middle"
+    fill="#d1fae5"
+    font-family="system-ui, sans-serif"
+    font-size="11"
+    font-weight="700"
+  >
+    S1
+  </text>
+  <line
+    x1="768"
+    y1="186"
+    x2="808"
+    y2="186"
+    stroke="#34d399"
+    stroke-width="2"
+    marker-end="url(#arr-green)"
+  />
+
+  <circle
+    cx="834"
+    cy="186"
+    r="20"
+    fill="#064e3b"
+    stroke="#34d399"
+    stroke-width="2"
+  />
+  <text
+    x="834"
+    y="190"
+    text-anchor="middle"
+    fill="#d1fae5"
+    font-family="system-ui, sans-serif"
+    font-size="11"
+    font-weight="700"
+  >
+    S2
+  </text>
+  <line
+    x1="854"
+    y1="186"
+    x2="894"
+    y2="186"
+    stroke="#eab308"
+    stroke-width="2"
+    stroke-dasharray="4 3"
+    marker-end="url(#arr-gold)"
+  />
+
+  <!-- Resume cylinder + S3 -->
+  <circle
+    cx="920"
+    cy="186"
+    r="20"
+    fill="#1e3a8a"
+    stroke="#60a5fa"
+    stroke-width="2"
+  />
+  <text
+    x="920"
+    y="190"
+    text-anchor="middle"
+    fill="#dbeafe"
+    font-family="system-ui, sans-serif"
+    font-size="11"
+    font-weight="700"
+  >
+    S3
+  </text>
+  <line
+    x1="940"
+    y1="186"
+    x2="982"
+    y2="186"
+    stroke="#34d399"
+    stroke-width="2"
+    marker-end="url(#arr-green)"
+  />
+  <rect
+    x="988"
+    y="168"
+    width="84"
+    height="36"
+    rx="8"
+    fill="#064e3b"
+    stroke="#34d399"
+  />
+  <text
+    x="1030"
+    y="190"
+    text-anchor="middle"
+    fill="#d1fae5"
+    font-family="system-ui, sans-serif"
+    font-size="11"
+    font-weight="700"
+  >
+    Done ✓
+  </text>
+
+  <!-- Postgres cylinder below S1/S2/S3 -->
+  <ellipse
+    cx="834"
+    cy="236"
+    rx="96"
+    ry="12"
+    fill="#1e293b"
+    stroke="#eab308"
+    stroke-width="1.5"
+  />
+  <rect x="738" y="236" width="192" height="22" fill="#1e293b" />
+  <path
+    d="M738,236 L738,258 A96,12 0 0,0 930,258 L930,236"
+    fill="#1e293b"
+    stroke="#eab308"
+    stroke-width="1.5"
+  />
+  <text
+    x="834"
+    y="254"
+    text-anchor="middle"
+    fill="#fde047"
+    font-family="system-ui, sans-serif"
+    font-size="10"
+    font-weight="700"
+  >
+    Postgres: assistant_turn_checkpoints
+  </text>
+  <line
+    x1="748"
+    y1="206"
+    x2="778"
+    y2="225"
+    stroke="#eab308"
+    stroke-width="1.5"
+    marker-end="url(#arr-gold)"
+  />
+  <line
+    x1="834"
+    y1="206"
+    x2="834"
+    y2="222"
+    stroke="#eab308"
+    stroke-width="1.5"
+    marker-end="url(#arr-gold)"
+  />
+  <line
+    x1="890"
+    y1="224"
+    x2="914"
+    y2="207"
+    stroke="#60a5fa"
+    stroke-width="1.5"
+    marker-end="url(#arr-blue)"
+  />
+  <text
+    x="970"
+    y="246"
+    fill="#93c5fd"
+    font-family="system-ui, sans-serif"
+    font-size="10"
+    font-weight="600"
+  >
+    resumeToken
+  </text>
+
+  <!-- After flow 2: agent_model_runs heartbeat + reaper -->
+  <line
+    x1="596"
+    y1="274"
+    x2="1072"
+    y2="274"
+    stroke="#334155"
+    stroke-width="1"
+  />
+  <text
+    x="596"
+    y="302"
+    fill="#cbd5e1"
+    font-family="system-ui, sans-serif"
+    font-size="12"
+    font-weight="700"
+  >
+    2. agent_model_runs Heartbeat &amp; Atomic Stale-Run Reaper
+  </text>
+
+  <rect
+    x="604"
+    y="322"
+    width="128"
+    height="48"
+    rx="10"
+    fill="#064e3b"
+    stroke="#34d399"
+    stroke-width="1.5"
+  />
+  <text
+    x="668"
+    y="342"
+    text-anchor="middle"
+    fill="#a7f3d0"
+    font-family="system-ui, sans-serif"
+    font-size="11"
+    font-weight="700"
+  >
+    heartbeat()
+  </text>
+  <text
+    x="668"
+    y="358"
+    text-anchor="middle"
+    fill="#6ee7b7"
+    font-family="system-ui, sans-serif"
+    font-size="10"
+  >
+    updates heartbeat_at
+  </text>
+
+  <line
+    x1="732"
+    y1="346"
+    x2="778"
+    y2="346"
+    stroke="#eab308"
+    stroke-width="2"
+    marker-end="url(#arr-gold)"
+  />
+
+  <rect
+    x="784"
+    y="322"
+    width="122"
+    height="48"
+    rx="10"
+    fill="#1e293b"
+    stroke="#eab308"
+    stroke-width="1.5"
+  />
+  <text
+    x="845"
+    y="342"
+    text-anchor="middle"
+    fill="#fde047"
+    font-family="system-ui, sans-serif"
+    font-size="11"
+    font-weight="700"
+  >
+    reapStale()
+  </text>
+  <text
+    x="845"
+    y="358"
+    text-anchor="middle"
+    fill="#cbd5e1"
+    font-family="system-ui, sans-serif"
+    font-size="10"
+  >
+    SKIP LOCKED
+  </text>
+
+  <line
+    x1="906"
+    y1="346"
+    x2="942"
+    y2="346"
+    stroke="#34d399"
+    stroke-width="2"
+    marker-end="url(#arr-green)"
+  />
+
+  <rect
+    x="948"
+    y="322"
+    width="126"
+    height="48"
+    rx="10"
+    fill="#172554"
+    stroke="#60a5fa"
+    stroke-width="1.5"
+  />
+  <text
+    x="1011"
+    y="342"
+    text-anchor="middle"
+    fill="#bfdbfe"
+    font-family="system-ui, sans-serif"
+    font-size="11"
+    font-weight="700"
+  >
+    status = failed
+  </text>
+  <text
+    x="1011"
+    y="358"
+    text-anchor="middle"
+    fill="#93c5fd"
+    font-family="system-ui, sans-serif"
+    font-size="10"
+  >
+    reaped_at + flag
+  </text>
+
+  <!-- After flow 3: Python runners -->
+  <line
+    x1="596"
+    y1="396"
+    x2="1072"
+    y2="396"
+    stroke="#334155"
+    stroke-width="1"
+  />
+  <text
+    x="596"
+    y="424"
+    fill="#cbd5e1"
+    font-family="system-ui, sans-serif"
+    font-size="12"
+    font-weight="700"
+  >
+    3. Python Digest-Bound Checkpoints (Fail-Closed)
+  </text>
+
+  <rect
+    x="604"
+    y="444"
+    width="222"
+    height="60"
+    rx="10"
+    fill="#0f2922"
+    stroke="#34d399"
+  />
+  <text
+    x="715"
+    y="466"
+    text-anchor="middle"
+    fill="#d1fae5"
+    font-family="system-ui, sans-serif"
+    font-size="12"
+    font-weight="700"
+  >
+    ResearchOrchestrator
+  </text>
+  <text
+    x="715"
+    y="484"
+    text-anchor="middle"
+    fill="#6ee7b7"
+    font-family="system-ui, sans-serif"
+    font-size="10"
+  >
+    CheckpointStore + resume_token
+  </text>
+  <text
+    x="715"
+    y="497"
+    text-anchor="middle"
+    fill="#94a3b8"
+    font-family="system-ui, sans-serif"
+    font-size="9"
+  >
+    re-checks rights, freshness &amp; budget
+  </text>
+
+  <rect
+    x="844"
+    y="444"
+    width="230"
+    height="60"
+    rx="10"
+    fill="#0f2922"
+    stroke="#34d399"
+  />
+  <text
+    x="959"
+    y="466"
+    text-anchor="middle"
+    fill="#d1fae5"
+    font-family="system-ui, sans-serif"
+    font-size="12"
+    font-weight="700"
+  >
+    ApprovedChatConsumer
+  </text>
+  <text
+    x="959"
+    y="484"
+    text-anchor="middle"
+    fill="#6ee7b7"
+    font-family="system-ui, sans-serif"
+    font-size="10"
+  >
+    tokenized / completed checkpoints
+  </text>
+  <text
+    x="959"
+    y="497"
+    text-anchor="middle"
+    fill="#94a3b8"
+    font-family="system-ui, sans-serif"
+    font-size="9"
+  >
+    never retries ChatTransportUnknown
+  </text>
+</svg>

@@ -133,6 +133,31 @@ class VertexRunRecorder:
         return sum(1 for run in runs
                    if isinstance(run, dict) and (accept is None or accept(run)))
 
+    def heartbeat(self, run_id: str) -> Mapping[str, Any]:
+        if not isinstance(run_id, str) or not run_id.strip():
+            raise ValueError("run_id must be a non-empty string")
+        updated = self._call("heartbeat", {"id": run_id})
+        if not isinstance(updated, dict) or updated.get("id") != run_id:
+            raise RecorderError("heartbeat", 0, "BAD_RESPONSE", "heartbeat response did not match run id")
+        return updated
+
+    def reap_stale(self, *, stale_after_ms: int | None = None,
+                   limit: int | None = None,
+                   reason: str | None = None) -> Mapping[str, Any]:
+        payload: dict[str, Any] = {}
+        if stale_after_ms is not None:
+            payload["staleAfterMs"] = stale_after_ms
+        if limit is not None:
+            payload["limit"] = limit
+        if reason is not None:
+            payload["reason"] = reason
+        result = self._call("reapStale", payload)
+        if (not isinstance(result, dict)
+                or type(result.get("reapedCount")) is not int
+                or not isinstance(result.get("reaped"), list)):
+            raise RecorderError("reapStale", 0, "BAD_RESPONSE", "reapStale response shape is invalid")
+        return result
+
 
 def _error_of(procedure: str, error: urllib.error.HTTPError) -> RecorderError:
     code, message = "HTTP_ERROR", ""

@@ -7,17 +7,22 @@ clock before/after every call but does not launch threads or pretend to preempt 
 from __future__ import annotations
 
 from dataclasses import replace
-from typing import Mapping
+from hashlib import sha256
+from typing import Callable, Mapping
 
-from .budget import BudgetLedger, integer
+from .budget import BudgetLedger, integer, usd_text
 from .evidence import EvidenceGate, canonical, check_freshness, check_output, check_proposal, identifier, text
 from .memory import MemoryPolicy, MemoryPort, PolicyGuardedMemoryPort
-from .ports import Cancellation, CanonicalCodec, ModelPort, RetrievalPort, RightsPort, RunAdmission, TimePort, Validator
+from .ports import (
+    Cancellation, CanonicalCodec, CheckpointStore, ModelPort, RetrievalPort,
+    RightsPort, RunAdmission, TimePort, Validator,
+)
 from .steering import SteeringAck, SteeringPort
 from .types import (
     ALLOWED_TOOLS, PHASES, SYSTEM_INSTRUCTION, AdvisoryOutput, AgentFault,
-    Evidence, LifecycleEvent, ModelRequest, ModelResponse, Proposal,
-    RunRequest, RunResult, Scope, ToolRequest, ToolResult,
+    AttemptRecord, Evidence, LifecycleEvent, ModelRequest, ModelResponse,
+    OrchestratorCheckpoint, Proposal, RunRequest, RunResult, Scope,
+    ToolRequest, ToolResult,
 )
 from .wire import internal_value
 
@@ -36,6 +41,7 @@ _SAFE_CODES = frozenset({
     "duplicate-tool-call", "clock-regressed", "adapter-failed", "empty-evidence",
     "run-admission-denied", "steering-paused", "subagent-depth-exceeded",
     "subagent-budget-exceeded", "subagent-scope-denied", "memory-policy-denied",
+    "checkpoint-not-found", "checkpoint-invalid", "checkpoint-save-failed",
 })
 
 
@@ -45,6 +51,8 @@ class ResearchOrchestrator:
                  rights: RightsPort | None, time: TimePort,
                  cancellation: Cancellation, authorization: object,
                  admission: RunAdmission | None = None,
+                 checkpoint_store: CheckpointStore[OrchestratorCheckpoint] | None = None,
+                 on_heartbeat: Callable[[str, int], None] | None = None,
                  steering: SteeringPort | None = None,
                  parent_run_id: str | None = None,
                  memory: MemoryPort | None = None,
@@ -54,13 +62,21 @@ class ResearchOrchestrator:
         self.validator, self.codec, self.rights = validator, codec, rights
         self.time, self.cancellation, self.authorization = time, cancellation, authorization
         self.admission = admission
+        self.checkpoint_store = checkpoint_store
+        self.on_heartbeat = on_heartbeat
         self.steering = steering
         self.parent_run_id = parent_run_id
         self.memory = memory
         self.memory_policy = memory_policy
         self.memory_scope_key = memory_scope_key
 
-    def run(self, request: RunRequest) -> RunResult:
+    @staticmethod
+    def _checkpoint_digest(checkpoint: OrchestratorCheckpoint, codec: CanonicalCodec) -> str:
+        payload = internal_value(replace(checkpoint, resume_token="", checkpoint_digest=""))
+        _, digest = canonical(payload, codec)
+        return digest
+
+    def run(self, request: RunRequest, *, resume_token: str | None = None) -> RunResult:
         # Mutable state belongs only to this invocation, never a module/global cache.
         events: list[LifecycleEvent] = []
         evidence: dict[str, Evidence] = {}
@@ -74,11 +90,15 @@ class ResearchOrchestrator:
         admitted_memories: list[Mapping[str, object]] = []
         started: int | None = None
         last_time: int | None = None
+        event_offset = 0
+        step_index = 0
+        resumed_from_step = 0
+        last_resume_token: str | None = None
 
         def event(kind: str, code: str, attempt_id: str | None = None, *,
                   input_digest: str | None = None, output_digest: str | None = None,
                   tool_name: str | None = None) -> None:
-            events.append(LifecycleEvent(request.run_id, request.trace_id, len(events) + 1,
+            events.append(LifecycleEvent(request.run_id, request.trace_id, event_offset + len(events) + 1,
                                          kind, code, attempt_id, tuple(sorted(evidence)),
                                          input_digest, output_digest, tool_name))
 
@@ -206,6 +226,70 @@ class ResearchOrchestrator:
                 return ToolResult(call.call_id, call.name, tuple(sorted(evidence)))
             raise AgentFault("tool-denied")
 
+        def save_checkpoint(next_phase_index: int, *,
+                            pending_attempt: tuple[str, str] | None = None,
+                            advance_step: bool = True) -> None:
+            nonlocal step_index, last_resume_token
+            if self.checkpoint_store is None:
+                return
+            assert ledger is not None and self.codec is not None and started is not None
+            if advance_step:
+                step_index += 1
+            records = tuple(ledger.records)
+            if pending_attempt is not None:
+                pending_id, pending_phase = pending_attempt
+                records = records + (AttemptRecord(
+                    pending_id, pending_phase,
+                    request.budget.attempt_tokens, request.budget.attempt_usd,
+                    request.budget.attempt_tokens, request.budget.attempt_usd,
+                    "reserved-in-flight", False,
+                ),)
+            draft = OrchestratorCheckpoint(
+                schema_version="1.0.0",
+                resume_token="",
+                run_id=request.run_id,
+                trace_id=request.trace_id,
+                actor_id=request.actor_id,
+                request_digest=request_digest,
+                started_ns=started,
+                step_index=step_index,
+                next_phase_index=next_phase_index,
+                evidence=tuple(evidence[k] for k in sorted(evidence)),
+                prior=tuple(prior),
+                tool_results=tuple(tool_results),
+                tool_ids=tuple(sorted(tool_ids)),
+                proposals=tuple(proposals[k] for k in sorted(proposals)),
+                attempts=records,
+                spent_tokens=ledger.tokens,
+                spent_usd=usd_text(ledger.usd),
+                tool_calls=ledger.tool_count,
+                breached=ledger.breached,
+                event_sequence=event_offset + len(events) + 1,
+                checkpoint_digest="",
+                steering_notes=tuple(steering_notes),
+                steering_after_seq=steering_after_seq,
+            )
+            digest = self._checkpoint_digest(draft, self.codec)
+            token = f"orch-{digest[:24]}-{step_index}"
+            checkpoint = replace(draft, resume_token=token, checkpoint_digest=digest)
+            try:
+                confirmed = self.checkpoint_store.save(
+                    checkpoint, deadline_ns=request.deadline_ns, cancellation=self.cancellation,
+                )
+            except AgentFault:
+                raise
+            except Exception:
+                raise AgentFault("checkpoint-save-failed") from None
+            if confirmed != token:
+                raise AgentFault("checkpoint-save-failed")
+            last_resume_token = confirmed
+            event("checkpoint", "checkpoint-saved", output_digest=digest)
+            if self.on_heartbeat is not None:
+                try:
+                    self.on_heartbeat(request.run_id, step_index)
+                except Exception:
+                    pass
+
         try:
             self._request(request)
             ledger = BudgetLedger(request.budget)
@@ -216,37 +300,143 @@ class ResearchOrchestrator:
             assert self.validator is not None and self.codec is not None and self.rights is not None
             assert self.admission is not None
             _, request_digest = canonical(internal_value(request), self.codec)
-            if self.admission.claim(actor_id=request.actor_id, run_id=request.run_id,
-                                    trace_id=request.trace_id, request_digest=request_digest,
-                                    token_budget=request.budget.tokens,
-                                    cost_budget_usd=request.budget.usd,
-                                    deadline_ns=request.deadline_ns,
-                                    cancellation=self.cancellation) is not True:
-                raise AgentFault("run-admission-denied")
-            check()
             gate = EvidenceGate(validator=self.validator, codec=self.codec, rights=self.rights,
                                 time=self.time, authorization=self.authorization)
-            event("lifecycle", "running")
-            if self.memory is not None and self.memory_policy is not None and self.memory_policy.enabled:
-                now, _ = check()
-                guarded = PolicyGuardedMemoryPort(
-                    store=self.memory, policy=self.memory_policy
+
+            def load_admitted_memories() -> None:
+                if (self.memory is not None and self.memory_policy is not None
+                        and self.memory_policy.enabled):
+                    now_mem, _ = check()
+                    guarded = PolicyGuardedMemoryPort(
+                        store=self.memory, policy=self.memory_policy
+                    )
+                    entries = guarded.read_entries(
+                        namespaces=self.memory_policy.allowed_namespaces,
+                        scope_key=self.memory_scope_key,
+                        now_ns=now_mem,
+                        limit=self.memory_policy.max_entries,
+                    )
+                    for entry in entries:
+                        admitted_memories.append(entry.to_untrusted_payload())
+                    if admitted_memories:
+                        event("memory", "memory-admitted")
+
+            start_phase_index = 0
+            if resume_token is not None:
+                if self.checkpoint_store is None:
+                    raise AgentFault("ports-unavailable")
+                identifier(resume_token)
+                try:
+                    loaded = self.checkpoint_store.load(
+                        run_id=request.run_id, resume_token=resume_token,
+                        deadline_ns=request.deadline_ns, cancellation=self.cancellation,
+                    )
+                except AgentFault:
+                    raise
+                except Exception:
+                    raise AgentFault("checkpoint-invalid") from None
+                if loaded is None:
+                    raise AgentFault("checkpoint-not-found")
+                if not isinstance(loaded, OrchestratorCheckpoint):
+                    raise AgentFault("checkpoint-invalid")
+                if (loaded.schema_version != "1.0.0"
+                        or loaded.resume_token != resume_token
+                        or (loaded.run_id, loaded.trace_id, loaded.actor_id, loaded.request_digest)
+                        != (request.run_id, request.trace_id, request.actor_id, request_digest)
+                        or type(loaded.step_index) is not int or loaded.step_index < 0
+                        or type(loaded.next_phase_index) is not int
+                        or not 0 <= loaded.next_phase_index <= len(request.phases)
+                        or type(loaded.started_ns) is not int or loaded.started_ns < 0
+                        or type(loaded.event_sequence) is not int or loaded.event_sequence < 0
+                        or type(loaded.steering_after_seq) is not int or loaded.steering_after_seq < 0
+                        or not isinstance(loaded.steering_notes, tuple)
+                        or any(not isinstance(note, str) for note in loaded.steering_notes)):
+                    raise AgentFault("checkpoint-invalid")
+                expected_digest = self._checkpoint_digest(loaded, self.codec)
+                if loaded.checkpoint_digest != expected_digest:
+                    raise AgentFault("checkpoint-invalid")
+                verify_resume = getattr(self.admission, "verify_resume", None)
+                if callable(verify_resume):
+                    if verify_resume(
+                        actor_id=request.actor_id, run_id=request.run_id,
+                        trace_id=request.trace_id, request_digest=request_digest,
+                        resume_token=resume_token, step_index=loaded.step_index,
+                        deadline_ns=request.deadline_ns, cancellation=self.cancellation,
+                    ) is not True:
+                        raise AgentFault("run-admission-denied")
+                if last_time is not None and last_time < loaded.started_ns:
+                    raise AgentFault("clock-regressed")
+                started = loaded.started_ns
+                _, reference = check()
+                if (not isinstance(loaded.evidence, tuple) or not loaded.evidence
+                        or len(loaded.evidence) > request.max_evidence):
+                    raise AgentFault("checkpoint-invalid")
+                allowed_scopes = set(request.scopes)
+                for item in loaded.evidence:
+                    if (not isinstance(item, Evidence)
+                            or item.untrusted_content is not True
+                            or Scope(item.collection_id, item.snapshot_id) not in allowed_scopes
+                            or item.accepted_review_revision < 1
+                            or sha256(item.excerpt.encode("utf-8")).hexdigest() != item.excerpt_digest
+                            or item.evidence_id in evidence):
+                        raise AgentFault("checkpoint-invalid")
+                    evidence[item.evidence_id] = item
+                check_freshness(tuple(evidence.values()), request, reference)
+                if (not isinstance(loaded.prior, tuple)
+                        or len(loaded.prior) != loaded.next_phase_index):
+                    raise AgentFault("checkpoint-invalid")
+                for output_item in loaded.prior:
+                    check_output(output_item, evidence)
+                    prior.append(output_item)
+                if not isinstance(loaded.proposals, tuple) or len(loaded.proposals) > 8:
+                    raise AgentFault("checkpoint-invalid")
+                for prop in loaded.proposals:
+                    stage_proposal(prop)
+                if not isinstance(loaded.tool_results, tuple) or not isinstance(loaded.tool_ids, tuple):
+                    raise AgentFault("checkpoint-invalid")
+                for tid in loaded.tool_ids:
+                    identifier(tid)
+                    tool_ids.add(tid)
+                for tr in loaded.tool_results:
+                    if not isinstance(tr, ToolResult):
+                        raise AgentFault("checkpoint-invalid")
+                    tool_results.append(tr)
+                ledger = BudgetLedger.restore(
+                    request.budget,
+                    attempts=loaded.attempts,
+                    spent_tokens=loaded.spent_tokens,
+                    spent_usd=loaded.spent_usd,
+                    tool_calls=loaded.tool_calls,
+                    breached=loaded.breached,
                 )
-                entries = guarded.read_entries(
-                    namespaces=self.memory_policy.allowed_namespaces,
-                    scope_key=self.memory_scope_key,
-                    now_ns=now,
-                    limit=self.memory_policy.max_entries,
-                )
-                for entry in entries:
-                    admitted_memories.append(entry.to_untrusted_payload())
-                if admitted_memories:
-                    event("memory", "memory-admitted")
-            for scope in request.scopes:
-                retrieve(scope, request.task, request.max_evidence)
-            if not evidence:
-                raise AgentFault("empty-evidence")
-            for phase in request.phases:
+                steering_notes.extend(loaded.steering_notes)
+                steering_after_seq = loaded.steering_after_seq
+                event_offset = loaded.event_sequence
+                step_index = loaded.step_index
+                resumed_from_step = loaded.step_index
+                last_resume_token = resume_token
+                start_phase_index = loaded.next_phase_index
+                event("lifecycle", "resumed")
+                load_admitted_memories()
+            else:
+                if self.admission.claim(actor_id=request.actor_id, run_id=request.run_id,
+                                        trace_id=request.trace_id, request_digest=request_digest,
+                                        token_budget=request.budget.tokens,
+                                        cost_budget_usd=request.budget.usd,
+                                        deadline_ns=request.deadline_ns,
+                                        cancellation=self.cancellation) is not True:
+                    raise AgentFault("run-admission-denied")
+                check()
+                event("lifecycle", "running")
+                load_admitted_memories()
+                for scope in request.scopes:
+                    retrieve(scope, request.task, request.max_evidence)
+                if not evidence:
+                    raise AgentFault("empty-evidence")
+                save_checkpoint(0, advance_step=False)
+
+            for phase_index in range(start_phase_index, len(request.phases)):
+                phase = request.phases[phase_index]
                 retries = 0
                 while True:
                     now, reference = check()
@@ -265,6 +455,8 @@ class ResearchOrchestrator:
                     _, input_digest = canonical(internal_value(model_request), self.codec)
                     ledger.reserve(attempt_id, phase)
                     event("attempt", "reserved", attempt_id, input_digest=input_digest)
+                    # Persist reservation BEFORE dispatch so a mid-invoke crash never grants a free retry.
+                    save_checkpoint(phase_index, pending_attempt=(attempt_id, phase), advance_step=True)
                     assert self.model is not None
                     try:
                         response = self.model.invoke(model_request, cancellation=self.cancellation)
@@ -305,6 +497,7 @@ class ResearchOrchestrator:
                         retries = 0
                         _, response_digest = canonical(internal_value(response), self.codec)
                         event("attempt", "response-cited", attempt_id, output_digest=response_digest)
+                        save_checkpoint(phase_index, advance_step=True)
                         continue
                     assert response.output is not None
                     check_output(response.output, evidence)
@@ -313,6 +506,7 @@ class ResearchOrchestrator:
                     prior.append(response.output)
                     _, response_digest = canonical(internal_value(response), self.codec)
                     event("phase", "phase-completed", attempt_id, output_digest=response_digest)
+                    save_checkpoint(phase_index + 1, advance_step=True)
                     break
             _, reference = check()
             check_freshness(tuple(evidence.values()), request, reference)
@@ -321,7 +515,9 @@ class ResearchOrchestrator:
             event("lifecycle", "completed")
             return RunResult(request.run_id, request.trace_id, "completed", output,
                              tuple(evidence[k] for k in sorted(evidence)), tuple(ledger.records),
-                             tuple(events), ())
+                             tuple(events), (),
+                             resume_token=last_resume_token,
+                             resumed_from_step=resumed_from_step)
         except Exception as error:
             code = (error.code if isinstance(error, AgentFault) and error.code in _SAFE_CODES
                     else "adapter-failed")
@@ -332,7 +528,9 @@ class ResearchOrchestrator:
             event("lifecycle", code)
             return RunResult(request.run_id, request.trace_id, status, None,
                              tuple(evidence[k] for k in sorted(evidence)),
-                             tuple(ledger.records) if ledger else (), tuple(events), (code,))
+                             tuple(ledger.records) if ledger else (), tuple(events), (code,),
+                             resume_token=last_resume_token,
+                             resumed_from_step=resumed_from_step)
 
     @staticmethod
     def _request(request: RunRequest) -> None:

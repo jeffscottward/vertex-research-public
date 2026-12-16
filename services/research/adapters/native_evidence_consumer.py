@@ -147,6 +147,7 @@ def parse_native_evidence_call(raw: bytes, *, model: str, input_tokens: int,
 
 
 class NativeEvidenceConsumer(ApprovedChatConsumer):
+    SUPPORTS_STEP_CHECKPOINTS = False
     def __init__(self, job: Any, recipe: dict[str, Any]):
         self.phase_ordinal = 1
         self.phase_two = None

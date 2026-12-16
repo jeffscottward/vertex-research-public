@@ -95,3 +95,40 @@ class BudgetLedger:
         if self.tool_count >= self.budget.max_tool_calls:
             raise AgentFault("tool-budget-exhausted")
         self.tool_count += 1
+
+    @classmethod
+    def restore(cls, budget: Budget, *, attempts: tuple[AttemptRecord, ...],
+                spent_tokens: int, spent_usd: str, tool_calls: int,
+                breached: bool) -> BudgetLedger:
+        """Rebuild a BudgetLedger from a verified checkpoint without ever resetting spend."""
+        ledger = cls(budget)
+        if not isinstance(attempts, tuple) or type(breached) is not bool:
+            raise AgentFault("checkpoint-invalid")
+        if len(attempts) > budget.max_attempts:
+            raise AgentFault("checkpoint-invalid")
+        tokens = integer(spent_tokens, 0, 2**53 - 1)
+        usd = usd_units(spent_usd)
+        tools = integer(tool_calls, 0, budget.max_tool_calls)
+        total_tokens = 0
+        total_usd = 0
+        closed: set[str] = set()
+        for record in attempts:
+            if not isinstance(record, AttemptRecord) or record.attempt_id in closed:
+                raise AgentFault("checkpoint-invalid")
+            charged_tokens = integer(record.charged_tokens, 0, 2**53 - 1)
+            charged_usd = usd_units(record.charged_usd)
+            total_tokens += charged_tokens
+            total_usd += charged_usd
+            closed.add(record.attempt_id)
+        if total_tokens != tokens or total_usd != usd:
+            raise AgentFault("checkpoint-invalid")
+        if tokens > budget.tokens or usd > ledger.limit_usd:
+            raise AgentFault("budget-exhausted")
+        ledger.records = list(attempts)
+        ledger._closed_ids = closed
+        ledger.attempt_count = len(attempts)
+        ledger.tokens = tokens
+        ledger.usd = usd
+        ledger.tool_count = tools
+        ledger.breached = breached
+        return ledger

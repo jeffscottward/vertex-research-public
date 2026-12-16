@@ -810,8 +810,15 @@
     {
       "idx": 115,
       "version": "7",
+      "when": 1797380918753,
+      "tag": "0115_agent_step_checkpoints_reaper",
+      "breakpoints": true
+    },
+    {
+      "idx": 116,
+      "version": "7",
       "when": 1797382071024,
-      "tag": "0115_agent_durable_outcomes",
+      "tag": "0116_agent_durable_outcomes",
       "breakpoints": true
     }
   ]
