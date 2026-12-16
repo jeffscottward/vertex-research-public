@@ -814,6 +814,16 @@ export const PortfolioMonitor = ({
               </p>
             ) : (
               (() => {
+                const withheld = accountDataWithheld(snapshot, nowMs);
+                if (withheld !== null)
+                  return (
+                    <p
+                      className="text-muted-foreground text-xs"
+                      data-risk-withheld="true"
+                    >
+                      {withheld}
+                    </p>
+                  );
                 const nlv = snapshot.summary.netLiquidation ?? 0;
                 const optionPositions =
                   snapshot.positions.filter(isOptionPosition);

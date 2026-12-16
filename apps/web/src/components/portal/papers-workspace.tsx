@@ -312,13 +312,9 @@ export const PapersWorkspace = ({
     });
   };
 
-  const toggleManual = (): void => {
-    setManualOpen((open) => {
-      const next = !open;
-      if (next) queueMicrotask(() => titleRef.current?.focus());
-      return next;
-    });
-  };
+  useEffect(() => {
+    if (addDrawerOpen && manualOpen) titleRef.current?.focus();
+  }, [addDrawerOpen, manualOpen]);
 
   const changeStage = (value: string): void => {
     const next = isStage(value) ? value : null;
@@ -410,7 +406,7 @@ export const PapersWorkspace = ({
             <Button
               aria-controls="papers-manual-entry"
               aria-expanded={manualOpen}
-              onClick={toggleManual}
+              onClick={() => setManualOpen((open) => !open)}
               type="button"
               variant="ghost"
             >

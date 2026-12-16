@@ -193,6 +193,38 @@ describe("terminal-controls", () => {
       );
     });
     expect(document.activeElement).toBe(actionBtn);
+    // Shift+Tab while dialog container itself holds focus wraps to last.
+    dialog.focus();
+    await act(async () => {
+      dialog.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          bubbles: true,
+          key: "Tab",
+          shiftKey: true,
+        })
+      );
+    });
+    expect(document.activeElement).toBe(actionBtn);
+
+    // Re-rendering with a new inline onClose callback preserves focus inside inputs.
+    await act(async () =>
+      root.render(
+        <TerminalDrawer onClose={() => onClose()} open={true} title="Typing">
+          <input aria-label="Ticker" value="A" onChange={() => undefined} />
+        </TerminalDrawer>
+      )
+    );
+    const input = host.querySelector("input") as HTMLInputElement;
+    input.focus();
+    expect(document.activeElement).toBe(input);
+    await act(async () =>
+      root.render(
+        <TerminalDrawer onClose={() => onClose()} open={true} title="Typing">
+          <input aria-label="Ticker" value="AA" onChange={() => undefined} />
+        </TerminalDrawer>
+      )
+    );
+    expect(document.activeElement).toBe(input);
 
     // Focus restores to the trigger button when closing.
     const trigger = document.createElement("button");

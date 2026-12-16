@@ -8,7 +8,7 @@
 
 import { Button, cn } from "@darkfactory/ui";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
-import { type ReactNode, useEffect, useId, useState } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 
 export interface SegmentedOption<T extends string = string> {
   readonly count?: number | undefined;
@@ -149,13 +149,15 @@ export const TerminalDrawer = ({
 }: TerminalDrawerProps) => {
   const titleId = useId();
   const [panel, setPanel] = useState<HTMLDivElement | null>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
   useEffect(() => {
     if (!open || panel === null) return;
     const previous = document.activeElement;
     panel.focus();
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
-        onClose();
+        onCloseRef.current();
         return;
       }
       if (event.key !== "Tab") return;
@@ -164,7 +166,10 @@ export const TerminalDrawer = ({
       ];
       const first = focusables[0];
       const last = focusables.at(-1);
-      if (event.shiftKey && document.activeElement === first) {
+      if (
+        event.shiftKey &&
+        (document.activeElement === first || document.activeElement === panel)
+      ) {
         event.preventDefault();
         last?.focus();
       } else if (!event.shiftKey && document.activeElement === last) {
@@ -177,7 +182,7 @@ export const TerminalDrawer = ({
       window.removeEventListener("keydown", onKeyDown);
       if (previous instanceof HTMLElement) previous.focus();
     };
-  }, [onClose, open, panel]);
+  }, [open, panel]);
 
   if (!open) return null;
 
