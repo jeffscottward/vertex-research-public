@@ -4,13 +4,15 @@ import {
   type SafeAuthSession,
 } from "@darkfactory/auth/server";
 import type { AssistantMessage, AssistantThread } from "@darkfactory/db/schema";
-import type {
-  AssistantActionRecord,
-  AssistantActionsRepository,
-  AssistantRepository,
-  MarketNoteRecord,
-  MarketNotesRepository,
-  Repositories,
+import {
+  type AgentDurableOutcomesRepository,
+  type AssistantActionRecord,
+  type AssistantActionsRepository,
+  type AssistantRepository,
+  DatabasePersistenceError,
+  type MarketNoteRecord,
+  type MarketNotesRepository,
+  type Repositories,
 } from "@darkfactory/db/server";
 import type {
   SemanticEvent,
@@ -1056,7 +1058,8 @@ const denied = () =>
 const repositoriesFor = (
   assistant: AssistantRepository,
   assistantActions: AssistantActionsRepository | undefined,
-  marketNotes?: MarketNotesRepository
+  marketNotes?: MarketNotesRepository,
+  agentDurableOutcomes?: AgentDurableOutcomesRepository
 ): Repositories => ({
   addresses: {} as Repositories["addresses"],
   adminUsers: {} as Repositories["adminUsers"],
@@ -1067,6 +1070,7 @@ const repositoriesFor = (
   userPreferences: {} as Repositories["userPreferences"],
   ...(assistantActions === undefined ? {} : { assistantActions }),
   ...(marketNotes === undefined ? {} : { marketNotes }),
+  ...(agentDurableOutcomes === undefined ? {} : { agentDurableOutcomes }),
 });
 
 const writeKeys = () => {
@@ -1103,6 +1107,8 @@ type Harness = Readonly<{
   chatUrl?: string;
   /** The owner market notes store; absent means the deployment has none. */
   marketNotes?: MarketNotesRepository;
+  /** Optional durable agent outcomes repository for cross-isolate leases and trace persistence. */
+  agentDurableOutcomes?: AgentDurableOutcomesRepository;
   /** Receives the structured events of the request. */
   semanticEvents?: SemanticEventPort;
 }>;
@@ -1114,7 +1120,8 @@ const contextFor = (request: Request, harness: Harness) => {
       harness.actions === null
         ? undefined
         : (harness.actions ?? memoryAssistant().actionsRepository),
-      harness.marketNotes
+      harness.marketNotes,
+      harness.agentDurableOutcomes
     ),
     requestId: "request-1",
     ...(harness.semanticEvents === undefined
@@ -4782,5 +4789,142 @@ describe("production-agent assurances: retries, concurrency limiter, and metrics
         },
       })
     ).resolves.toMatchObject({ content: "fine" });
+  });
+
+  it("acquires/releases PostgreSQL concurrency leases and persists durable traces best-effort", async () => {
+    const memory = memoryAssistant();
+    const acquireLease = vi.fn().mockResolvedValue({
+      leaseId: "lease-pg-1",
+      scopeKey: "assistant:user-a",
+      holderId: "request-1",
+      acquiredAt: at.toISOString(),
+      expiresAt: new Date(at.getTime() + 600_000).toISOString(),
+    });
+    const releaseLease = vi.fn().mockResolvedValue(true);
+    const upsertTrace = vi.fn().mockResolvedValue(undefined);
+    const durableOutcomes = {
+      acquireConcurrencyLease: acquireLease,
+      releaseConcurrencyLease: releaseLease,
+      upsertTrace,
+    } as unknown as AgentDurableOutcomesRepository;
+
+    const client = clientFor({
+      agentDurableOutcomes: durableOutcomes,
+      model: scriptedModel([() => completion({ content: "Durable reply" })]),
+      repository: memory.repository,
+    });
+    const thread = await client.assistant.threads.create({ title: "Durable" });
+    const events = await collect(
+      client.assistant.send({
+        threadId: thread.id,
+        mode: "plan",
+        message: "Check durable path",
+      })
+    );
+    expect(events.some((event) => event.type === "done")).toBe(true);
+    expect(acquireLease).toHaveBeenCalledWith({
+      scopeKey: "assistant:user-a",
+      holderId: "request-1",
+      maxConcurrent: ASSISTANT_MAX_CONCURRENT_TURNS_PER_USER,
+      leaseTtlMs: 600_000,
+    });
+    expect(upsertTrace).toHaveBeenCalledTimes(1);
+    expect(upsertTrace.mock.calls[0]?.[0]).toMatchObject({
+      name: "assistant.turn",
+      sessionId: thread.id,
+      status: "ok",
+    });
+    expect(releaseLease).toHaveBeenCalledWith("lease-pg-1");
+
+    // Rejects with RATE_LIMITED when Postgres lease cap is reached.
+    acquireLease.mockResolvedValueOnce(null);
+    await expectCode(
+      client.assistant.send({
+        threadId: thread.id,
+        mode: "plan",
+        message: "Over cap",
+      }),
+      "RATE_LIMITED",
+      429
+    );
+
+    // Fails closed with STORAGE_ERROR on Postgres outage during lease acquisition.
+    acquireLease.mockRejectedValueOnce(
+      new DatabasePersistenceError("acquireConcurrencyLease")
+    );
+    await expectCode(
+      client.assistant.send({
+        threadId: thread.id,
+        mode: "plan",
+        message: "DB outage",
+      }),
+      "STORAGE_ERROR",
+      503
+    );
+
+    // Releases acquired lease if pre-stream setup fails.
+    const failingSetupRepo = {
+      ...memory.repository,
+      listMessages: vi
+        .fn()
+        .mockRejectedValueOnce(new DatabasePersistenceError("listMessages")),
+    };
+    const failingSetupClient = clientFor({
+      agentDurableOutcomes: durableOutcomes,
+      model: scriptedModel([]),
+      repository: failingSetupRepo,
+    });
+    await expectCode(
+      failingSetupClient.assistant.send({
+        threadId: thread.id,
+        mode: "plan",
+        message: "Setup failure",
+      }),
+      "STORAGE_ERROR",
+      503
+    );
+    expect(releaseLease).toHaveBeenCalledTimes(2);
+
+    // Best-effort trace persistence and lease release failures never abort a completed turn.
+    upsertTrace.mockRejectedValueOnce(new Error("trace db down"));
+    releaseLease.mockRejectedValueOnce(new Error("lease db down"));
+    const resilientClient = clientFor({
+      agentDurableOutcomes: durableOutcomes,
+      model: scriptedModel([() => completion({ content: "Still works" })]),
+      repository: memory.repository,
+    });
+    const resilientEvents = await collect(
+      resilientClient.assistant.send({
+        threadId: thread.id,
+        mode: "plan",
+        message: "Resilient turn",
+      })
+    );
+    expect(resilientEvents.some((event) => event.type === "done")).toBe(true);
+    expect(upsertTrace).toHaveBeenCalledTimes(2);
+    expect(releaseLease).toHaveBeenCalledTimes(3);
+
+    // Error turns still persist their failed trace and release the lease.
+    const failingTurnClient = clientFor({
+      agentDurableOutcomes: durableOutcomes,
+      model: scriptedModel([() => new Response("boom", { status: 500 })]),
+      repository: memory.repository,
+    });
+    await expectCode(
+      collect(
+        failingTurnClient.assistant.send({
+          threadId: thread.id,
+          mode: "plan",
+          message: "Fail turn",
+        })
+      ),
+      "UPSTREAM_ERROR",
+      502
+    );
+    expect(upsertTrace).toHaveBeenCalledTimes(3);
+    expect(upsertTrace.mock.calls[2]?.[0]).toMatchObject({
+      status: "error",
+    });
+    expect(releaseLease).toHaveBeenCalledTimes(4);
   });
 });

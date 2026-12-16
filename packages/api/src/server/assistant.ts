@@ -14,6 +14,7 @@ import {
   DatabasePersistenceError,
   InvalidRepositoryInputError,
 } from "@darkfactory/db/server";
+import type { ChatTracer } from "@darkfactory/observability/chat-trace";
 import { createLogger } from "@darkfactory/observability/logger";
 import { implement, ORPCError } from "@orpc/server";
 
@@ -49,6 +50,7 @@ import {
 import type { ApiContext } from "./context.ts";
 import { marketNoteAssistantLines } from "./market-notes.ts";
 import { processChatTracer } from "./observability.ts";
+import { mapDurableStorageError } from "./observability-durable.ts";
 import { requireOperator } from "./operator-access.ts";
 import { storageNotConfiguredMessage } from "./storage-not-configured.ts";
 import {
@@ -69,6 +71,10 @@ const api = implement(appContract).$context<ApiContext>();
 const assistantActionLogger = createLogger({
   module: "assistant",
   op: "action",
+});
+const assistantDurableLogger = createLogger({
+  module: "assistant",
+  op: "durable-outcomes",
 });
 
 export const ASSISTANT_SESSION_REQUIRED_MESSAGE =
@@ -596,12 +602,48 @@ export const assistantSend = api.assistant.send
         message: `Daily assistant budget used up (${runtime.dailyRequestLimit} model calls or ${runtime.dailyTokenLimit} tokens per day)`,
       });
     }
-    const limiter = runtime.concurrencyLimiter ?? processAssistantTurnLimiter;
-    const releaseSlot = limiter.acquire(userId);
-    if (releaseSlot === null) {
-      throw failures.RATE_LIMITED({
-        message: `Too many concurrent assistant turns (limit ${ASSISTANT_MAX_CONCURRENT_TURNS_PER_USER} per user)`,
-      });
+    const durableOutcomes = context.repositories.agentDurableOutcomes;
+    let releaseSlot: () => Promise<void>;
+    if (
+      runtime.concurrencyLimiter === undefined &&
+      durableOutcomes !== undefined
+    ) {
+      const lease = await durableOutcomes
+        .acquireConcurrencyLease({
+          scopeKey: `assistant:${userId}`,
+          holderId: context.requestId,
+          maxConcurrent: ASSISTANT_MAX_CONCURRENT_TURNS_PER_USER,
+          leaseTtlMs: ASSISTANT_CONCURRENCY_LEASE_TTL_MS,
+        })
+        .catch((error: unknown) => mapDurableStorageError(error, errors));
+      if (lease === null) {
+        throw failures.RATE_LIMITED({
+          message: `Too many concurrent assistant turns (limit ${ASSISTANT_MAX_CONCURRENT_TURNS_PER_USER} per user)`,
+        });
+      }
+      releaseSlot = async () => {
+        try {
+          await durableOutcomes.releaseConcurrencyLease(lease.leaseId);
+        } catch {
+          assistantDurableLogger
+            .withCorrelation({ requestId: context.requestId })
+            .warn("failed to release durable assistant concurrency lease", {
+              leaseId: lease.leaseId,
+            });
+        }
+      };
+    } else {
+      const limiter = runtime.concurrencyLimiter ?? processAssistantTurnLimiter;
+      const releaseLocalSlot = limiter.acquire(userId);
+      if (releaseLocalSlot === null) {
+        throw failures.RATE_LIMITED({
+          message: `Too many concurrent assistant turns (limit ${ASSISTANT_MAX_CONCURRENT_TURNS_PER_USER} per user)`,
+        });
+      }
+      releaseSlot = () => {
+        releaseLocalSlot();
+        return Promise.resolve();
+      };
     }
 
     let userMessage: AssistantMessage;
@@ -779,7 +821,7 @@ export const assistantSend = api.assistant.send
             outcome.checkpoint.status === "completed" ||
             outcome.checkpoint.status === "stopped"
           ) {
-            releaseSlot();
+            await releaseSlot();
             return await replayFinished(outcome.checkpoint);
           }
           checkRestorableBeforeClaim(outcome.checkpoint);
@@ -809,7 +851,7 @@ export const assistantSend = api.assistant.send
         }
       }
     } catch (error) {
-      releaseSlot();
+      await releaseSlot();
       throw error;
     }
 
@@ -876,6 +918,15 @@ export const assistantSend = api.assistant.send
           }),
     });
     const runTurn = async (): Promise<void> => {
+      let capturedTraceId: string | null = null;
+      const turnTracer: ChatTracer = {
+        ...processChatTracer,
+        start: (startInput) => {
+          const handle = processChatTracer.start(startInput);
+          capturedTraceId = handle.traceId;
+          return handle;
+        },
+      };
       try {
         const checkpoint = activeCheckpoint;
         let latestSnapshot: AssistantTurnCheckpointSnapshot | null =
@@ -935,8 +986,8 @@ export const assistantSend = api.assistant.send
             requestId: context.requestId,
             sessionId: thread.id,
             signal: stopper.signal,
-            // Chat trace for observability.snapshot: spans with counts and timings, no text.
-            tracer: processChatTracer,
+            // Chat trace for observability.snapshot and best-effort durable PostgreSQL storage.
+            tracer: turnTracer,
             // Chart drawing ids of this turn: quant-<end of the user message id>-<n>.
             turnId: userMessage.id,
             ...(runtime.variant === undefined
@@ -1117,7 +1168,24 @@ export const assistantSend = api.assistant.send
           type: "done",
         });
       } finally {
-        releaseSlot();
+        if (durableOutcomes !== undefined && capturedTraceId !== null) {
+          const completedTrace = processChatTracer.get(capturedTraceId);
+          if (completedTrace !== null) {
+            try {
+              await durableOutcomes.upsertTrace(completedTrace);
+            } catch {
+              assistantDurableLogger
+                .withCorrelation({
+                  requestId: context.requestId,
+                  traceId: capturedTraceId,
+                })
+                .warn("failed to persist durable assistant trace", {
+                  traceId: capturedTraceId,
+                });
+            }
+          }
+        }
+        await releaseSlot();
       }
     };
     // The response returns before the turn ends, and the request scope closes its database

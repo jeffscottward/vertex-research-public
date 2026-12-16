@@ -173,6 +173,7 @@ export * from "./contracts/market-regime.ts";
 export * from "./contracts/monkey-test.ts";
 export * from "./contracts/nautilus-arm.ts";
 export * from "./contracts/observability.ts";
+export * from "./contracts/observability-durable.ts";
 export * from "./contracts/openbb.ts";
 export * from "./contracts/openbb-overdue.ts";
 export * from "./contracts/optimizations.ts";

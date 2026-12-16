@@ -40,6 +40,7 @@ export * from "./option-chain-snapshots.ts";
 export * from "./vertex-order-claims.ts";
 export * from "./paper-orders.ts";
 export * from "./sealed-holdout.ts";
+export * from "./agent-durable-outcomes.ts";
 import type {
   SealedHoldoutScope,
   SealedHoldoutStatus,
