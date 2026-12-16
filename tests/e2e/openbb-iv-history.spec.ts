@@ -92,6 +92,11 @@ test("shows IV history provenance without viewport overflow", async ({
   await expect(
     page.getByRole("heading", { level: 1, name: "Market context" })
   ).toBeVisible();
+  await page
+    .locator(
+      '[aria-label="Market context sections"] button[data-value="macro"]'
+    )
+    .click();
   await expect(
     table.getByRole("columnheader", { name: "IV history" })
   ).toBeVisible();

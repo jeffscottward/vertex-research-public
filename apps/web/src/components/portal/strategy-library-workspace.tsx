@@ -500,13 +500,9 @@ const CreateForm = ({
   };
 
   return (
-    <section aria-labelledby="strategy-create-heading" className="space-y-2">
-      <h2 className="font-medium text-sm" id="strategy-create-heading">
-        New strategy
-        <InfoGlyph text="The slug is derived from the name and must be unique. Status starts as Idea." />
-      </h2>
+    <div className="space-y-3">
       <form
-        className="grid gap-2 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_2fr_1fr_auto] lg:items-end"
+        className="grid grid-cols-1 gap-3"
         data-strategy-create=""
         onSubmit={(event) => {
           event.preventDefault();
@@ -522,7 +518,7 @@ const CreateForm = ({
             value={name}
           />
         </label>
-        <div className="space-y-1 text-xs sm:col-span-2 lg:col-span-5">
+        <div className="space-y-1 text-xs">
           <span className="block">Kind</span>
           <SegmentedPills
             ariaLabel="Strategy kind"
@@ -552,7 +548,7 @@ const CreateForm = ({
             value={section}
           />
         </label>
-        <Button disabled={busy} type="submit">
+        <Button className="w-full" disabled={busy} type="submit">
           <Plus aria-hidden="true" className="size-4" />
           Create strategy
         </Button>
@@ -565,7 +561,7 @@ const CreateForm = ({
           {message.text}
         </p>
       )}
-    </section>
+    </div>
   );
 };
 
@@ -760,7 +756,8 @@ export const StrategyLibraryWorkspace = ({
           value={status}
         />
         <Button onClick={() => setCreateOpen(true)} type="button">
-          <Plus aria-hidden="true" className="size-4" />+ New Strategy
+          <Plus aria-hidden="true" className="size-4" />
+          New Strategy
         </Button>
       </div>
       <TerminalDrawer

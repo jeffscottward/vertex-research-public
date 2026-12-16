@@ -116,7 +116,7 @@ describe("PapersWorkspace layout", () => {
     expect(
       container.querySelector('[aria-label="arXiv ID or URL"]')
     ).toBeNull();
-    await click(button(container, "+ Add arXiv / Paper"));
+    await click(button(container, "Add paper"));
     expect(
       container.querySelector('[aria-label="arXiv ID or URL"]')
     ).not.toBeNull();
@@ -135,6 +135,12 @@ describe("PapersWorkspace layout", () => {
     ).not.toBeNull();
     await click(toggle);
     expect(container.querySelector('[aria-label="Paper title"]')).toBeNull();
+    await click(
+      container.querySelector(
+        'button[aria-label="Close Add paper"]'
+      ) as HTMLElement
+    );
+    expect(container.querySelector('[role="dialog"]')).toBeNull();
   });
 
   it("opens and focuses the manual form from the header action", async () => {
@@ -142,6 +148,7 @@ describe("PapersWorkspace layout", () => {
     const container = await render(<PapersWorkspace gateway={gateway} />);
     expect(status(container)).toBe("2 papers");
     await click(button(container, "Add paper"));
+    await click(button(container, "Add paper manually"));
     const title = container.querySelector<HTMLInputElement>(
       '[aria-label="Paper title"]'
     );
@@ -156,6 +163,7 @@ describe("PapersWorkspace layout", () => {
       title: "Manual",
     });
     expect(status(container)).toBe("3 papers");
+    expect(container.querySelector('[role="dialog"]')).toBeNull();
   });
 
   it("shows loading, unavailable and forbidden header states", async () => {
@@ -280,29 +288,35 @@ describe("PapersWorkspace layout", () => {
     };
     const container = await render(<PapersWorkspace gateway={gateway} />);
     expect(container.textContent).toContain("No papers.");
-    await click(button(container, "+ Add arXiv / Paper"));
-    const input = container.querySelector('[aria-label="arXiv ID or URL"]');
+    await click(button(container, "Add paper"));
+    const arxivInput = () =>
+      container.querySelector<HTMLInputElement>(
+        '[aria-label="arXiv ID or URL"]'
+      );
     const feedback = () =>
       container.querySelector('[role="status"][aria-live="polite"]')
         ?.textContent;
     await click(button(container, "Add from arXiv"));
     expect(feedback()).toBe("arXiv ID or URL is required.");
-    await setValue(input, " 2402.05272 ");
+    await setValue(arxivInput(), " 2402.05272 ");
     await click(button(container, "Add from arXiv"));
     expect(gateway.addFromArxiv).toHaveBeenCalledWith("2402.05272");
     expect(feedback()).toBe("Added 2402.05272v3 from the arXiv API");
-    expect((input as HTMLInputElement).value).toBe("");
-    await setValue(input, "2402.05272");
+    await click(button(container, "Add paper"));
+    expect(arxivInput()?.value).toBe("");
+    await setValue(arxivInput(), "2402.05272");
     await click(button(container, "Add from arXiv"));
     expect(feedback()).toBe("Already listed: Untitled");
     expect(rowIds(container)).toEqual(["ax"]);
-    await setValue(input, "x");
+    await click(button(container, "Add paper"));
+    await setValue(arxivInput(), "x");
     await click(button(container, "Add from arXiv"));
     expect(feedback()).toBe("Already listed: Paper plain");
-    await setValue(input, "y");
+    await click(button(container, "Add paper"));
+    await setValue(arxivInput(), "y");
     await click(button(container, "Add from arXiv"));
     expect(feedback()).toContain("503");
-    expect((input as HTMLInputElement).value).toBe("y");
+    expect(arxivInput()?.value).toBe("y");
   });
 
   it("reports manual add failures and ignores results while the list is unavailable", async () => {
@@ -318,7 +332,7 @@ describe("PapersWorkspace layout", () => {
         .mockResolvedValueOnce([paper("p1")]),
     };
     const container = await render(<PapersWorkspace gateway={gateway} />);
-    await click(button(container, "+ Add arXiv / Paper"));
+    await click(button(container, "Add paper"));
     await setValue(
       container.querySelector('[aria-label="arXiv ID or URL"]'),
       "1"
@@ -326,13 +340,9 @@ describe("PapersWorkspace layout", () => {
     await click(button(container, "Add from arXiv"));
     expect(rowIds(container)).toEqual([]);
     expect(status(container)).toMatch(/^Load failed \d\d:\d\d UTC$/u);
-    await click(
-      container.querySelector(
-        'button[aria-label="Close Add from arXiv"]'
-      ) as HTMLElement
-    );
 
     await click(button(container, "Add paper"));
+    await click(button(container, "Add paper manually"));
     await setValue(container.querySelector('[aria-label="Paper title"]'), "T");
     const urlInput = [...document.querySelectorAll("label")]
       .find((label) => /^Source URL/u.test(label.textContent ?? ""))

@@ -404,7 +404,7 @@ export const MissionControl = ({
               className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7"
             >
               {RESEARCH_PAPER_STAGE_VALUES.map((stage) => {
-                const count = summary.paperStageCounts[stage];
+                const count = summary.paperStageCounts[stage] ?? 0;
                 return (
                   <div
                     className="min-w-0 rounded-lg border border-border bg-background/50 px-3 py-2"

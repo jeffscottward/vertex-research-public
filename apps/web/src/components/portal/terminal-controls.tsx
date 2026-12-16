@@ -8,7 +8,7 @@
 
 import { Button, cn } from "@darkfactory/ui";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
-import { type ReactNode, useEffect, useId } from "react";
+import { type ReactNode, useEffect, useId, useState } from "react";
 
 export interface SegmentedOption<T extends string = string> {
   readonly count?: number | undefined;
@@ -47,7 +47,7 @@ export const SegmentedPills = <T extends string>({
         <button
           aria-pressed={active}
           className={cn(
-            "inline-flex min-h-11 items-center gap-1.5 rounded-md border px-3 py-1.5 font-medium text-xs outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
+            "inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-md border px-3 py-1.5 font-medium text-xs outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
             active
               ? "border-[var(--vx-viz-gold-accent)] bg-[var(--vx-viz-gold-accent)]/15 text-[var(--vx-viz-gold)]"
               : "border-transparent text-muted-foreground hover:bg-card/80 hover:text-foreground"
@@ -137,6 +137,9 @@ export interface TerminalDrawerProps {
 }
 
 /** Slide-over drawer for secondary creation/import forms so primary data sits above the fold. */
+const FOCUSABLE_SELECTOR =
+  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
 export const TerminalDrawer = ({
   children,
   description,
@@ -145,14 +148,36 @@ export const TerminalDrawer = ({
   title,
 }: TerminalDrawerProps) => {
   const titleId = useId();
+  const [panel, setPanel] = useState<HTMLDivElement | null>(null);
   useEffect(() => {
-    if (!open) return;
+    if (!open || panel === null) return;
+    const previous = document.activeElement;
+    panel.focus();
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
+      if (event.key === "Escape") {
+        onClose();
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const focusables = [
+        ...panel.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR),
+      ];
+      const first = focusables[0];
+      const last = focusables.at(-1);
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last?.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first?.focus();
+      }
     };
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [onClose, open]);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      if (previous instanceof HTMLElement) previous.focus();
+    };
+  }, [onClose, open, panel]);
 
   if (!open) return null;
 
@@ -169,9 +194,11 @@ export const TerminalDrawer = ({
       <div
         aria-labelledby={titleId}
         aria-modal="true"
-        className="relative z-10 flex h-full w-full max-w-lg flex-col border-border border-l bg-background shadow-lg"
+        className="relative z-10 flex h-full w-full max-w-lg flex-col border-border border-l bg-background shadow-lg outline-none"
         data-slot="terminal-drawer"
+        ref={setPanel}
         role="dialog"
+        tabIndex={-1}
       >
         <div className="flex items-start justify-between gap-3 border-border border-b px-5 py-4">
           <div className="min-w-0">

@@ -688,7 +688,7 @@ export const SmartMoneyWorkspace = ({
         </Button>
       </form>
 
-      <div className="sticky top-0 z-10 -mx-1 border-border border-b bg-background/95 px-1 py-2 backdrop-blur supports-[backdrop-filter]:bg-background/80">
+      <div className="sticky top-(--sticky-tabs-top) z-10 -mx-1 border-border border-b bg-background/95 px-1 py-2 backdrop-blur supports-[backdrop-filter]:bg-background/80">
         <SegmentedPills
           ariaLabel="Smart money feeds"
           onChange={setActiveFeed}

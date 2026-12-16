@@ -644,13 +644,13 @@ describe("strategy library board", () => {
       />
     );
     expect(empty.textContent).toContain("No strategies match.");
-    await click(button("+ New Strategy"));
+    await click(button("New Strategy"));
     await click(
       container.querySelector(
         'button[aria-label="Close New strategy"]'
       ) as HTMLElement
     );
-    await click(button("+ New Strategy"));
+    await click(button("New Strategy"));
     await click(button("Create strategy"));
     expect(container.textContent).toContain("Name is required.");
     expect(gateway.create).not.toHaveBeenCalled();

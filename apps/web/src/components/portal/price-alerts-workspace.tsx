@@ -207,6 +207,7 @@ export const PriceAlertsWorkspace = ({
       withRules([rule, ...data.rules]);
       setLevel("");
       setNote("");
+      setDrawerOpen(false);
       return `Alert created for ${rule.symbol}.`;
     });
 
@@ -267,13 +268,16 @@ export const PriceAlertsWorkspace = ({
             onClick={() => setDrawerOpen(true)}
             type="button"
           >
-            <Plus aria-hidden="true" className="size-4" />+ New Alert Rule
+            <Plus aria-hidden="true" className="size-4" />
+            New Alert Rule
           </Button>
         </div>
       </div>
-      <div aria-live="polite" className="min-h-5 text-sm" role="status">
-        {feedback}
-      </div>
+      {drawerOpen ? null : (
+        <div aria-live="polite" className="min-h-5 text-sm" role="status">
+          {feedback}
+        </div>
+      )}
       {data.symbols.length === 0 ? (
         <p className="rounded-lg border border-border bg-card p-4 text-sm">
           Your watchlist is empty. Add symbols on the{" "}
@@ -369,6 +373,9 @@ export const PriceAlertsWorkspace = ({
               <Plus aria-hidden="true" className="size-4" />
               Create alert
             </Button>
+            <div aria-live="polite" className="min-h-5 text-sm" role="status">
+              {feedback}
+            </div>
           </div>
         )}
       </TerminalDrawer>

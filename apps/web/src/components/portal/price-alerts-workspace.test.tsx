@@ -222,7 +222,7 @@ describe("PriceAlertsWorkspace", () => {
     expect(fired?.textContent).toContain(
       "Triggered at 348.15 on 2026-10-13 20:05 UTC · Notification sent"
     );
-    await click(container, "+ New Alert Rule");
+    await click(container, "New Alert Rule");
     const symbolGroup = labelled(container, "Symbol");
     expect(
       [...symbolGroup.querySelectorAll("button")].map((b) => b.dataset["value"])
@@ -250,7 +250,7 @@ describe("PriceAlertsWorkspace", () => {
   it("creates an alert from the pills and the level, and asks for a missing level", async () => {
     const gateway = gatewayWith();
     const container = await mount(gateway);
-    await click(container, "+ New Alert Rule");
+    await click(container, "New Alert Rule");
     await click(container, "Create alert");
     expect(status(container)).toBe("Enter a level.");
     expect(gateway.create).not.toHaveBeenCalled();
@@ -269,6 +269,8 @@ describe("PriceAlertsWorkspace", () => {
     });
     expect(status(container)).toBe("Alert created for BAC.");
     expect(container.textContent).toContain("Active (2)");
+    expect(container.querySelector('[role="dialog"]')).toBeNull();
+    await click(container, "New Alert Rule");
     expect(labelled<HTMLInputElement>(container, "Level").value).toBe("");
   });
 
@@ -282,7 +284,7 @@ describe("PriceAlertsWorkspace", () => {
       }),
     });
     const container = await mount(gateway);
-    await click(container, "+ New Alert Rule");
+    await click(container, "New Alert Rule");
     await setValue(labelled(container, "Level"), "1");
     await click(container, "Create alert");
     expect(status(container)).toBe(

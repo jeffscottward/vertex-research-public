@@ -144,7 +144,7 @@ describe("watchlist workspace", () => {
     const container = await mount(gateway);
     expect(container.textContent).toContain("No symbols.");
 
-    await clickButton("+ Add Symbols");
+    await clickButton("Add Symbols");
     await setValue(
       byLabel<HTMLTextAreaElement>("Symbols to add"),
       "aaa, bbb.x\n9ZZ"
@@ -278,7 +278,7 @@ describe("watchlist workspace", () => {
       return await flush();
     });
 
-    await clickButton("+ Add Symbols");
+    await clickButton("Add Symbols");
     await clickButton("Add symbols");
     expect(status()).toBe(
       "Nothing to add. Paste symbols separated by commas, spaces or newlines."
@@ -300,7 +300,10 @@ describe("watchlist workspace", () => {
     expect(status()).toBe("Not permitted for this session.");
     await clickButton("Add symbols");
     expect(status()).toBe("Added 1 · already listed 1 · rejected 0");
+    expect(container.querySelector('[role="dialog"]')).toBeNull();
+    await clickButton("Add Symbols");
     expect(byLabel<HTMLTextAreaElement>("Symbols to add").value).toBe("");
+    await clickButton("Close Add symbols");
 
     const rowAlert = () =>
       container.querySelector('tr[data-symbol="AAA"] [role="alert"]')

@@ -233,6 +233,7 @@ export const PapersWorkspace = ({
       replace(paper);
       setTitle("");
       setUrl("");
+      setAddDrawerOpen(false);
       setFeedback(`Added ${paper.title}`);
     } catch (error) {
       setFeedback(describeAgentOpsFailure(error));
@@ -251,6 +252,7 @@ export const PapersWorkspace = ({
       const result = await gateway.addFromArxiv(arxiv.trim());
       replace(result.paper);
       setArxiv("");
+      setAddDrawerOpen(false);
       setFeedback(
         result.created
           ? `Added ${result.paper.identifier ?? result.paper.title} from the arXiv API`
@@ -310,11 +312,12 @@ export const PapersWorkspace = ({
     });
   };
 
-  const openManual = (): void => {
-    setAddDrawerOpen(true);
-    setManualOpen(true);
-    // Focus after the form renders.
-    queueMicrotask(() => titleRef.current?.focus());
+  const toggleManual = (): void => {
+    setManualOpen((open) => {
+      const next = !open;
+      if (next) queueMicrotask(() => titleRef.current?.focus());
+      return next;
+    });
   };
 
   const changeStage = (value: string): void => {
@@ -328,7 +331,7 @@ export const PapersWorkspace = ({
     <PageHeader
       actions={
         state.type === "forbidden" ? undefined : (
-          <Button onClick={openManual} type="button">
+          <Button onClick={() => setAddDrawerOpen(true)} type="button">
             <Plus aria-hidden="true" className="size-4" />
             Add paper
           </Button>
@@ -374,17 +377,12 @@ export const PapersWorkspace = ({
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="min-w-0 flex-1">{header}</div>
-        <Button onClick={() => setAddDrawerOpen(true)} type="button">
-          <Plus aria-hidden="true" className="size-4" />+ Add arXiv / Paper
-        </Button>
-      </div>
+      {header}
       <TerminalDrawer
         description="Import from official arXiv API (sets stage to Ingested) or enter SSRN/DOI metadata manually."
         onClose={() => setAddDrawerOpen(false)}
         open={addDrawerOpen}
-        title="Add from arXiv"
+        title="Add paper"
       >
         <div className="space-y-4">
           <div className="space-y-2">
@@ -412,7 +410,7 @@ export const PapersWorkspace = ({
             <Button
               aria-controls="papers-manual-entry"
               aria-expanded={manualOpen}
-              onClick={() => setManualOpen((open) => !open)}
+              onClick={toggleManual}
               type="button"
               variant="ghost"
             >
@@ -463,11 +461,16 @@ export const PapersWorkspace = ({
               </section>
             ) : null}
           </div>
+          <div aria-live="polite" className="min-h-5 text-sm" role="status">
+            {feedback}
+          </div>
         </div>
       </TerminalDrawer>
-      <div aria-live="polite" className="min-h-5 text-sm" role="status">
-        {feedback}
-      </div>
+      {addDrawerOpen ? null : (
+        <div aria-live="polite" className="min-h-5 text-sm" role="status">
+          {feedback}
+        </div>
+      )}
       <Panel
         actions={
           <SegmentedPills

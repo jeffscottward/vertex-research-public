@@ -1646,4 +1646,40 @@ describe("round-number flags on open orders", () => {
     expect(document.querySelector("[data-round-handle]")).toBeNull();
     return expect(find("[data-round-handle-state='failed']")).not.toBeNull();
   });
+
+  it("groups multi-contract option exposure per underlying in the risk rail", async () => {
+    const snapshot = fixtureSnapshot({
+      positions: [
+        fixturePosition({
+          id: "opt-1",
+          marketValue: 1200,
+          position: 2,
+          secType: "OPT",
+          symbol: "AAPL",
+        }),
+        fixturePosition({
+          id: "opt-2",
+          marketValue: 800,
+          position: 1,
+          secType: "OPT",
+          symbol: "AAPL",
+        }),
+        fixturePosition({
+          id: "opt-3",
+          marketValue: 500,
+          position: 1,
+          secType: "OPT",
+          symbol: "MSFT",
+        }),
+      ],
+    });
+    await mount(
+      <PortfolioMonitor defaultTab="positions" gateway={gatewayOf(snapshot)} />
+    );
+    const rail = find("[data-slot='portfolio-risk-panel']");
+    expect(rail.textContent).toContain("Largest Option Position (2% Cap)");
+    expect(rail.textContent).toContain("Largest Underlying Options (2% Cap)");
+    expect(rail.textContent).toContain("Total Option Exposure (6% Ref)");
+    expect(rail.textContent).toContain("3");
+  });
 });

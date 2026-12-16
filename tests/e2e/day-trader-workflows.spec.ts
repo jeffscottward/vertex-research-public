@@ -131,17 +131,15 @@ const addToWatchlist = async (page: Page, symbols: readonly string[]) => {
   await openPage(page, "/watchlist", "Watchlist");
   // The list must have loaded before an add, or its answer races the first read.
   await expect(page.getByText("Loading watchlist…")).toHaveCount(0);
-  await page
-    .getByRole("button", { exact: true, name: "+ Add Symbols" })
-    .click();
+  await page.getByRole("button", { exact: true, name: "Add Symbols" }).click();
   await page.getByLabel("Symbols to add").fill(symbols.join(", "));
   await page.getByRole("button", { exact: true, name: "Add symbols" }).click();
   await expect(
     page.getByRole("status").filter({ hasText: /^Added \d+/u })
   ).toContainText("rejected 0");
-  await page
-    .getByRole("button", { exact: true, name: "Close Add symbols" })
-    .click();
+  await expect(
+    page.getByRole("dialog", { exact: true, name: "Add symbols" })
+  ).toHaveCount(0);
 };
 
 /** The feed table, or the alert that says the House Clerk could not be read. */
@@ -195,7 +193,7 @@ const createPriceAlert = async (
   const form = priceAlertForm(page);
   if ((await form.count()) === 0) {
     await page
-      .getByRole("button", { exact: true, name: "+ New Alert Rule" })
+      .getByRole("button", { exact: true, name: "New Alert Rule" })
       .click();
   }
   await form
@@ -257,7 +255,7 @@ for (const viewport of VIEWPORTS) {
 
     await openPriceAlerts(page);
     await expect(
-      priceAlertForm(page).getByRole("link", { exact: true, name: "watchlist" })
+      page.getByRole("link", { exact: true, name: "watchlist" })
     ).toHaveAttribute("href", "/watchlist");
     await expect(priceAlertCheckNow(page)).toBeDisabled();
     await expectNoPageOverflow(page, viewport.width);
@@ -319,9 +317,7 @@ test("an operator creates a price alert for a watchlist symbol", async ({
   await expect(
     page.getByRole("status").filter({ hasText: "Alert created for KO." })
   ).toBeVisible();
-  await page
-    .getByRole("button", { exact: true, name: "Close New alert" })
-    .click();
+  await expect(priceAlertForm(page)).toHaveCount(0);
 
   const active = page.getByRole("region", { name: "Active (1)" });
   await expect(active).toBeVisible();
@@ -372,10 +368,8 @@ test("live screenshots of the four day-trader pages", async ({
     await expect(
       page.getByRole("status").filter({ hasText: "Alert created for KO." })
     ).toBeVisible();
+    await expect(priceAlertForm(page)).toHaveCount(0);
   }
-  await page
-    .getByRole("button", { exact: true, name: "Close New alert" })
-    .click();
   await priceAlertCheckNow(page).click();
   await expect(
     page.getByRole("status").filter({ hasText: /^Checked \d+ rule/u })

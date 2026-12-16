@@ -150,11 +150,97 @@ describe("terminal-controls", () => {
     await act(async () =>
       root.render(
         <TerminalDrawer onClose={onClose} open={true} title="No Desc">
-          <p>Only body</p>
+          <button type="button">Action</button>
         </TerminalDrawer>
       )
     );
-    expect(host.textContent).toContain("Only body");
+    expect(host.textContent).toContain("Action");
+    const dialog = host.querySelector("[role='dialog']") as HTMLDivElement;
+    const closeBtn = host.querySelector(
+      "button[aria-label='Close No Desc']"
+    ) as HTMLButtonElement;
+    const actionBtn = host.querySelectorAll("button")[2] as HTMLButtonElement;
+
+    // Non-Tab key inside dialog is ignored by the Tab trap.
+    await act(async () => {
+      dialog.dispatchEvent(
+        new KeyboardEvent("keydown", { bubbles: true, key: "ArrowDown" })
+      );
+    });
+    // Tab when focus is not on first/last does not wrap.
+    dialog.focus();
+    await act(async () => {
+      dialog.dispatchEvent(
+        new KeyboardEvent("keydown", { bubbles: true, key: "Tab" })
+      );
+    });
+    // Tab on last focusable wraps to first.
+    actionBtn.focus();
+    await act(async () => {
+      actionBtn.dispatchEvent(
+        new KeyboardEvent("keydown", { bubbles: true, key: "Tab" })
+      );
+    });
+    expect(document.activeElement).toBe(closeBtn);
+    // Shift+Tab on first focusable wraps to last.
+    await act(async () => {
+      closeBtn.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          bubbles: true,
+          key: "Tab",
+          shiftKey: true,
+        })
+      );
+    });
+    expect(document.activeElement).toBe(actionBtn);
+
+    // Focus restores to the trigger button when closing.
+    const trigger = document.createElement("button");
+    document.body.append(trigger);
+    await act(async () =>
+      root.render(
+        <TerminalDrawer onClose={onClose} open={false} title="Restore">
+          <p>Closed</p>
+        </TerminalDrawer>
+      )
+    );
+    trigger.focus();
+    await act(async () =>
+      root.render(
+        <TerminalDrawer onClose={onClose} open={true} title="Restore">
+          <p>Open</p>
+        </TerminalDrawer>
+      )
+    );
+    expect(document.activeElement).toBe(host.querySelector("[role='dialog']"));
+    await act(async () =>
+      root.render(
+        <TerminalDrawer onClose={onClose} open={false} title="Restore">
+          <p>Closed</p>
+        </TerminalDrawer>
+      )
+    );
+    expect(document.activeElement).toBe(trigger);
+
+    // Non-HTMLElement activeElement (e.g. SVG) does not fail on close.
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("tabindex", "0");
+    document.body.append(svg);
+    svg.focus();
+    await act(async () =>
+      root.render(
+        <TerminalDrawer onClose={onClose} open={true} title="SvgRestore">
+          <p>Open</p>
+        </TerminalDrawer>
+      )
+    );
+    await act(async () =>
+      root.render(
+        <TerminalDrawer onClose={onClose} open={false} title="SvgRestore">
+          <p>Closed</p>
+        </TerminalDrawer>
+      )
+    );
   });
 
   it("renders TerminalPagination for zero and multi-page datasets", async () => {

@@ -229,7 +229,11 @@ const Notice = ({
       role="note"
     >
       <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 font-medium text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring">
-        <span>Policy: Armed Engine + Hard 2% Cap Only · Details</span>
+        <span>
+          {plan?.status === "approved"
+            ? `Policy: Armed Engine + ${plan.limits.positionRiskPct}% Position Cap · Details`
+            : "Policy: Armed Engine + Plan Risk Caps · Details"}
+        </span>
         <span className="text-[11px] opacity-80">Expand</span>
       </summary>
       <p

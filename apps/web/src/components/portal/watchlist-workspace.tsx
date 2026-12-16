@@ -198,6 +198,7 @@ export const WatchlistWorkspace = ({
       setFeedback(parts.join(" · "));
       // Keep rejected tokens in the box so they can be corrected.
       setPaste(result.rejected.join("\n"));
+      if (result.rejected.length === 0) setAddOpen(false);
     } catch (error) {
       setFeedback(describeWatchlistFailure(error));
     } finally {
@@ -353,7 +354,8 @@ export const WatchlistWorkspace = ({
           value={filter}
         />
         <Button onClick={() => setAddOpen(true)} type="button">
-          <Plus aria-hidden="true" className="size-4" />+ Add Symbols
+          <Plus aria-hidden="true" className="size-4" />
+          Add Symbols
         </Button>
       </div>
       <TerminalDrawer
@@ -377,11 +379,16 @@ export const WatchlistWorkspace = ({
               Add symbols
             </Button>
           </div>
+          <div aria-live="polite" className="min-h-5 text-sm" role="status">
+            {feedback}
+          </div>
         </div>
       </TerminalDrawer>
-      <div aria-live="polite" className="min-h-5 text-sm" role="status">
-        {feedback}
-      </div>
+      {addOpen ? null : (
+        <div aria-live="polite" className="min-h-5 text-sm" role="status">
+          {feedback}
+        </div>
+      )}
       <Panel
         flush={state.type === "ready" && state.items.length > 0}
         title={
@@ -405,7 +412,7 @@ export const WatchlistWorkspace = ({
           </div>
         ) : state.items.length === 0 ? (
           <p className="text-muted-foreground text-sm">
-            No symbols. Open + Add Symbols to start the list.
+            No symbols. Open Add Symbols to start the list.
           </p>
         ) : (
           (() => {

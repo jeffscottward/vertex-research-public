@@ -817,33 +817,45 @@ export const PortfolioMonitor = ({
                 const nlv = snapshot.summary.netLiquidation ?? 0;
                 const optionPositions =
                   snapshot.positions.filter(isOptionPosition);
+                const byUnderlying = new Map<string, number>();
                 let largestOptionValue = 0;
                 let totalOptionValue = 0;
                 for (const pos of optionPositions) {
                   const value = Math.abs(pos.marketValue ?? 0);
                   totalOptionValue += value;
                   if (value > largestOptionValue) largestOptionValue = value;
+                  byUnderlying.set(
+                    pos.symbol,
+                    (byUnderlying.get(pos.symbol) ?? 0) + value
+                  );
+                }
+                let largestUnderlyingValue = 0;
+                for (const sum of byUnderlying.values()) {
+                  if (sum > largestUnderlyingValue)
+                    largestUnderlyingValue = sum;
                 }
                 const largestOptionPct =
                   nlv > 0 ? (largestOptionValue / nlv) * 100 : 0;
+                const largestUnderlyingPct =
+                  nlv > 0 ? (largestUnderlyingValue / nlv) * 100 : 0;
                 const totalOptionPct =
                   nlv > 0 ? (totalOptionValue / nlv) * 100 : 0;
                 return (
                   <div className="space-y-4">
                     <RiskCapBar
                       currentPct={largestOptionPct}
-                      label="Single-Position Max Loss Cap"
+                      label="Largest Option Position (2% Cap)"
                       limitPct={2}
                     />
                     <RiskCapBar
-                      currentPct={largestOptionPct}
-                      label="Short-Dated Name Cap"
+                      currentPct={largestUnderlyingPct}
+                      label="Largest Underlying Options (2% Cap)"
                       limitPct={2}
                       tone="info"
                     />
                     <RiskCapBar
                       currentPct={totalOptionPct}
-                      label="LEAPS Name Cap (≥365 DTE)"
+                      label="Total Option Exposure (6% Ref)"
                       limitPct={6}
                       tone="gold"
                     />

@@ -347,8 +347,8 @@ export const PickListProposalPanel = ({
                 )}
               </p>
             </div>
-            <details className="rounded-md border border-border bg-muted/30 px-3 py-1.5 text-muted-foreground text-xs">
-              <summary className="cursor-pointer font-medium">
+            <details className="rounded-md border border-border bg-muted/30 px-3 text-muted-foreground text-xs">
+              <summary className="flex min-h-11 cursor-pointer items-center font-medium">
                 {`Sizing rules: Options only · ≤ ${data.rules.maxLossGatePct}% NLV max loss · ${data.rules.dteMin}–${data.rules.dteMax} DTE`}
               </summary>
               <p className="mt-1.5 border-border border-t pt-1.5">

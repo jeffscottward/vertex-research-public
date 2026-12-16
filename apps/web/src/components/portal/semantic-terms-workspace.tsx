@@ -746,7 +746,8 @@ export const SemanticTermsWorkspace = ({
                 value: "uncertified",
               },
               {
-                count: data.attributes.length,
+                count: data.terms.filter((term) => sqlTermIds.has(term.id))
+                  .length,
                 label: "SQL Attributes",
                 value: "sql",
               },
@@ -754,10 +755,10 @@ export const SemanticTermsWorkspace = ({
             value={filter}
           />
           <Input
-            aria-label="Filter term, ID, or synonym"
+            aria-label="Filter terms or synonyms"
             className="h-11 w-full sm:w-64"
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="Filter term, ID, or synonym…"
+            placeholder="Filter terms or synonyms…"
             type="search"
             value={query}
           />

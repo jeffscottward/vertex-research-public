@@ -661,6 +661,7 @@ describe("papers workspace", () => {
     expect(container.textContent).toContain("Article");
 
     await clickButton("Add paper");
+    await clickButton("Add paper manually");
     await setValue(byLabel<HTMLInputElement>("Paper title"), "SSRN paper");
     await setValue(
       [...document.querySelectorAll("label")]
@@ -709,6 +710,7 @@ describe("papers workspace", () => {
     };
     const container = await mount(<PapersWorkspace gateway={gateway} />);
     await clickButton("Add paper");
+    await clickButton("Add paper manually");
     await clickButton("Save paper");
     expect(gateway.add).not.toHaveBeenCalled();
     return expect(container.textContent).toContain("Title is required.");
