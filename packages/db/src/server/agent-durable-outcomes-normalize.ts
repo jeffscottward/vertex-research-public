@@ -104,6 +104,42 @@ const isSecretKey = (key: string): boolean => {
   return SECRET_KEY_TOKENS.some((token) => normalized.includes(token));
 };
 
+// Upper bound matching PostgreSQL jsonb::text (jsonb_out): expands scientific-notation numbers
+// into full decimal form and adds ": " and ", " spacing between object keys and entries.
+const jsonbNumberTextBytes = (value: number): number => {
+  const text = String(value);
+  const exponent = /e[+-](\d+)$/u.exec(text);
+  if (exponent === null) return text.length;
+  const digits = text.slice(0, exponent.index).replace(".", "").length;
+  return digits + Number(exponent[1]) + 2;
+};
+
+const jsonbAttributeValueBytes = (value: DurableChatAttributeValue): number => {
+  if (typeof value === "string") {
+    return Buffer.byteLength(JSON.stringify(value), "utf8");
+  }
+  if (typeof value === "number") {
+    return jsonbNumberTextBytes(value);
+  }
+  return value ? 4 : 5;
+};
+
+const jsonbAttributesTextBytes = (
+  record: Readonly<Record<string, DurableChatAttributeValue>>
+): number => {
+  const entries = Object.entries(record);
+  let total = 2;
+  for (let i = 0; i < entries.length; i += 1) {
+    const [key, value] = entries[i] as [string, DurableChatAttributeValue];
+    if (i > 0) total += 2;
+    total +=
+      Buffer.byteLength(JSON.stringify(key), "utf8") +
+      2 +
+      jsonbAttributeValueBytes(value);
+  }
+  return total;
+};
+
 export const sanitizeDurableAttributes = (
   input: Readonly<Record<string, unknown>> | undefined
 ): DurableChatAttributes => {
@@ -125,7 +161,7 @@ export const sanitizeDurableAttributes = (
     }
     if (nextValue === undefined) continue;
     if (
-      Buffer.byteLength(JSON.stringify({ ...out, [key]: nextValue }), "utf8") >
+      jsonbAttributesTextBytes({ ...out, [key]: nextValue }) >
       DURABLE_ATTRIBUTES_MAX_BYTES
     ) {
       break;

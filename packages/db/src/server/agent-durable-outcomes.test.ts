@@ -245,6 +245,25 @@ describe("agent durable outcomes normalization helpers", () => {
     expect(
       Buffer.byteLength(JSON.stringify(bounded), "utf8")
     ).toBeLessThanOrEqual(8192);
+
+    // Compact JSON at exactly 8192 bytes expands past 8192 under Postgres jsonb::text
+    // (": " and ", " spacing + scientific-notation decimal expansion).
+    const boundary: Record<string, unknown> = {};
+    for (let i = 0; i < 15; i += 1) {
+      boundary[`${"漢".repeat(95)}${i.toString(16)}`] = "漢".repeat(73);
+    }
+    boundary[`${"漢".repeat(95)}f`] = "漢".repeat(78);
+    expect(Buffer.byteLength(JSON.stringify(boundary), "utf8")).toBe(8192);
+    const pgBounded = sanitizeDurableAttributes(boundary);
+    expect(Object.keys(pgBounded)).toHaveLength(15);
+
+    const sciBoundary: Record<string, unknown> = {
+      flag: false,
+      huge: 1e308,
+    };
+    const sciClean = sanitizeDurableAttributes(sciBoundary);
+    expect(sciClean["huge"]).toBe(1e308);
+    expect(sciClean["flag"]).toBe(false);
   });
 
   it("clamps [0, 1] scores and computes exponential decay accurately", () => {
