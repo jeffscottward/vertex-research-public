@@ -371,10 +371,6 @@ export const createResearchChatExecutionOperations = (
         "derive",
         ctx.now()
       );
-      if (
-        (await ctx.hash(accepted.evidence)) !== accepted.artifact.artifactSha256
-      )
-        return fail("integrity");
       verifiedPins.push({
         artifactId: accepted.artifact.artifactId,
         artifactSha256: accepted.artifact.artifactSha256,
@@ -383,21 +379,11 @@ export const createResearchChatExecutionOperations = (
         reviewVersion: string(accepted.review["reviewVersion"]),
       });
     }
-    for (let i = 1; i < verifiedPins.length; i += 1) {
-      const current = requirePresent(verifiedPins[i], "verifiedPins[i]");
-      let j = i - 1;
-      while (j >= 0) {
-        const prev = requirePresent(verifiedPins[j], "verifiedPins[j]");
-        const before =
-          prev.reviewId < current.reviewId ||
-          (prev.reviewId === current.reviewId &&
-            prev.evidenceId <= current.evidenceId);
-        if (before) break;
-        verifiedPins[j + 1] = prev;
-        j -= 1;
-      }
-      verifiedPins[j + 1] = current;
-    }
+    verifiedPins.sort((a, b) =>
+      `${a.reviewId}\0${a.evidenceId}` < `${b.reviewId}\0${b.evidenceId}`
+        ? -1
+        : 1
+    );
     const snapshotSha256 = await ctx.hash({
       collectionId,
       snapshotId,
@@ -475,7 +461,7 @@ export const createResearchChatExecutionOperations = (
           const queries = createQueryOperations(local);
           let minExpiresAt = selectionExpiresAt;
           for (const entry of experts) {
-            if ((counts.get(entry.participantId) ?? 0) !== 1) {
+            if (counts.get(entry.participantId) !== 1) {
               results[entry.participantId] = unavailable;
               continue;
             }

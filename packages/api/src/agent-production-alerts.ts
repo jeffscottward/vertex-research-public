@@ -66,16 +66,15 @@ const IBKR_ACCOUNT_PATTERN = /\b(?:DU|DF|U|F)\d{5,9}\b/i;
 const EMAIL_PATTERN = /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/i;
 const JWT_PATTERN =
   /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/;
-const URL_USERINFO_PATTERN = /:\/\/[^/\s@]+:[^/\s@]+@/;
 const TAILNET_HOST_PATTERN = /\.ts\.net\b/i;
 // C0/C1 control characters (excluding \t, \n, \r) plus Unicode bidi overrides.
 const CONTROL_OR_BIDI_PATTERN =
   /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u202A-\u202E\u2066-\u2069]/;
 
 /**
- * Rejects secrets, credentials, IBKR account IDs, emails, JWTs, URL userinfo,
- * tailnet hostnames, and control/bidi-override characters while allowing benign
- * research prose (such as "prompt:" or "body:").
+ * Rejects secrets, credentials, IBKR account IDs, emails, JWTs, URL userinfo
+ * (covered by containsCredential), tailnet hostnames, and control/bidi-override
+ * characters while allowing benign research prose (such as "prompt:" or "body:").
  */
 export const containsDisallowedAgentText = (value: string): boolean =>
   containsCredential(value) ||
@@ -83,7 +82,6 @@ export const containsDisallowedAgentText = (value: string): boolean =>
   IBKR_ACCOUNT_PATTERN.test(value) ||
   EMAIL_PATTERN.test(value) ||
   JWT_PATTERN.test(value) ||
-  URL_USERINFO_PATTERN.test(value) ||
   TAILNET_HOST_PATTERN.test(value) ||
   CONTROL_OR_BIDI_PATTERN.test(value);
 

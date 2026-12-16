@@ -55,6 +55,16 @@ describe("agent-production-alerts", () => {
       containsDisallowedAgentText("https://user:pass@internal.local/path")
     ).toBe(true);
     expect(
+      containsDisallowedAgentText(
+        "https://docs.example.org:8443/path?x=1#frag and http://host/path?a=b@c"
+      )
+    ).toBe(false);
+    expect(
+      containsDisallowedAgentText(
+        "https://user@host/path and ://!:!:!:!:!:!:!:!:"
+      )
+    ).toBe(false);
+    expect(
       containsDisallowedAgentText("see omarchy-rig.example.ts.net/reports")
     ).toBe(true);
     expect(containsDisallowedAgentText("bidi\u202eoverride")).toBe(true);

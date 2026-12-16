@@ -204,7 +204,7 @@ const RolloutsPanel = ({
 
       <div className="flex flex-wrap items-end gap-3">
         <label className="space-y-1 text-sm">
-          <span className="font-medium">Preview subject ID</span>
+          <span className="font-medium">Sample routing subject</span>
           <Input
             className="min-h-11 w-60 font-mono"
             onChange={(e) => setPreviewSubject(e.target.value)}
@@ -707,7 +707,7 @@ const MemoryPanel = ({
           />
         </label>
         <label className="space-y-1 text-sm">
-          <span className="font-medium">Scope key</span>
+          <span className="font-medium">Target ticker or desk</span>
           <Input
             className="min-h-11 font-mono"
             onChange={(e) => setMemScopeKey(e.target.value)}
@@ -859,7 +859,7 @@ const SteeringPanel = ({
         }}
       >
         <label className="space-y-1 text-sm">
-          <span className="font-medium">Parent run ID</span>
+          <span className="font-medium">Parent task key</span>
           <Input
             className="min-h-11 font-mono"
             onChange={(e) => onParentChange(e.target.value)}
@@ -869,7 +869,7 @@ const SteeringPanel = ({
           />
         </label>
         <label className="space-y-1 text-sm">
-          <span className="font-medium">Child run ID</span>
+          <span className="font-medium">Subagent task key</span>
           <Input
             className="min-h-11 font-mono"
             onChange={(e) => setSteerChild(e.target.value)}
