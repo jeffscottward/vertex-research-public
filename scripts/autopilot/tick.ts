@@ -1,12 +1,25 @@
 // Autopilot tick client for the scheduler (user systemd timer on the research host).
 // Usage: VERTEX_ORIGIN=http://vertex.localhost VERTEX_AGENT_API_KEY=... bun run vertex:autopilot:tick [-- <campaign id>]
 // It calls autopilot.campaigns.tick with an operator agent WRITE key. Each running campaign then
-// breeds and gates strategy candidates for one time slice on stored bars (research only). The
-// client sends one HTTP request to Vertex and nothing else; the key is never printed.
+// breeds and gates strategy candidates for one time slice on stored bars (research only). On HTTP
+// 429 (TOO_MANY_REQUESTS) the client retries with bounded jittered exponential backoff and
+// Retry-After handling inside a quiet-window-safe budget; the key is never printed.
+
+import {
+  type BackoffPolicy,
+  format429RetryLog,
+  formatHttpError,
+  postWith429Backoff,
+} from "../lib/http-429-backoff.ts";
 
 export type AutopilotTickIo = Readonly<{
+  backoff?: Partial<BackoffPolicy> | undefined;
   env: Readonly<Record<string, string | undefined>>;
+  monotonicNow?: (() => number) | undefined;
+  now?: (() => number) | undefined;
   post: (url: string, init: RequestInit) => Promise<Response>;
+  random?: (() => number) | undefined;
+  sleep?: ((ms: number) => Promise<void>) | undefined;
   stdout: Readonly<{ write: (text: string) => unknown }>;
   stderr: Readonly<{ write: (text: string) => unknown }>;
 }>;
@@ -30,7 +43,8 @@ export const runAutopilotTick = async (
     const origin = new URL(required(io.env, "VERTEX_ORIGIN")).origin;
     const apiKey = required(io.env, "VERTEX_AGENT_API_KEY");
     const [id] = argv;
-    const response = await io.post(
+    const result = await postWith429Backoff(
+      io.post,
       `${origin}/api/orpc/autopilot/campaigns/tick`,
       {
         body: JSON.stringify({ json: id === undefined ? {} : { id } }),
@@ -40,14 +54,22 @@ export const runAutopilotTick = async (
           "x-api-key": apiKey,
         },
         method: "POST",
+      },
+      {
+        backoff: io.backoff,
+        monotonicNow: io.monotonicNow,
+        now: io.now,
+        onRetry: (event) => {
+          io.stderr.write(`${format429RetryLog("autopilot tick", event)}\n`);
+        },
+        random: io.random,
+        sleep: io.sleep,
       }
     );
-    const text = await response.text();
-    if (!response.ok)
-      throw new Error(
-        `autopilot tick returned HTTP ${response.status}: ${text.slice(0, 300)}`
-      );
-    const body = JSON.parse(text) as { json?: unknown };
+    if (!result.response.ok) {
+      throw new Error(formatHttpError("autopilot tick", result, apiKey));
+    }
+    const body = JSON.parse(result.text) as { json?: unknown };
     io.stdout.write(`${JSON.stringify(body.json ?? null)}\n`);
     return 0;
   } catch (error) {
