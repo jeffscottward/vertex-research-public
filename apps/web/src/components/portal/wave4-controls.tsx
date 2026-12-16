@@ -278,9 +278,8 @@ export const DarkSelect = <T extends string>({
     <div className={cn("relative", className)} ref={containerRef}>
       <button
         aria-busy={ariaBusy}
-        aria-controls={listId}
+        aria-controls={isOpen ? listId : undefined}
         aria-expanded={isOpen}
-        aria-haspopup="listbox"
         aria-label={ariaLabel}
         aria-labelledby={ariaLabelledBy}
         className="flex min-h-11 w-full cursor-pointer items-center justify-between gap-2 rounded-md border border-input bg-background px-3 text-left text-foreground text-sm transition-colors hover:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50"
