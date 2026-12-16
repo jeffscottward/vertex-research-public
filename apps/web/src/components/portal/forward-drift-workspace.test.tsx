@@ -743,6 +743,24 @@ describe("ForwardDriftWorkspace", () => {
     );
   });
 
+  it("shows acknowledge failures even when the create drawer is closed", async () => {
+    const gateway = gatewayOf({
+      acknowledge: vi.fn(async () =>
+        Promise.reject({ code: "ERROR", message: "ack failed" })
+      ),
+    });
+    await mount(<ForwardDriftWorkspace gateway={gateway} />);
+    expect(document.querySelector("[data-drift-create-drawer]")).toBeNull();
+    await click(
+      document
+        .querySelector('[aria-label="Open drift alerts"]')
+        ?.querySelector("button") as HTMLButtonElement | null
+    );
+    expect(document.querySelector('[role="alert"]')?.textContent).toBe(
+      "ack failed"
+    );
+  });
+
   it("shows empty, loading, forbidden and error states", async () => {
     const { root } = await mount(
       <ForwardDriftWorkspace

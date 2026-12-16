@@ -575,6 +575,11 @@ const compareScreenRows = (
     return a.actionLabel.localeCompare(b.actionLabel, "en-US") * factor;
   const numA = numericValue(a[key]);
   const numB = numericValue(b[key]);
+  const finiteA = Number.isFinite(numA);
+  const finiteB = Number.isFinite(numB);
+  if (!(finiteA || finiteB)) return 0;
+  if (!finiteA) return 1;
+  if (!finiteB) return -1;
   return (numA - numB) * factor;
 };
 
@@ -600,14 +605,21 @@ const ScreenBody = ({ view }: { readonly view: ResearchScreenViewModel }) => {
     ];
   }, [view.rows]);
 
+  const effectiveActionFilter =
+    actionFilter === "all" ||
+    actionOptions.some((option) => option.value === actionFilter)
+      ? actionFilter
+      : "all";
+
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
     return view.rows.filter(
       (row) =>
-        (actionFilter === "all" || row.actionLabel === actionFilter) &&
+        (effectiveActionFilter === "all" ||
+          row.actionLabel === effectiveActionFilter) &&
         (needle === "" || row.symbol.toLowerCase().includes(needle))
     );
-  }, [actionFilter, query, view.rows]);
+  }, [effectiveActionFilter, query, view.rows]);
 
   const sorted = useMemo(
     () =>
@@ -705,7 +717,7 @@ const ScreenBody = ({ view }: { readonly view: ResearchScreenViewModel }) => {
               setPage(0);
             }}
             options={actionOptions}
-            value={actionFilter}
+            value={effectiveActionFilter}
           />
           <Input
             aria-label="Filter screened symbols"

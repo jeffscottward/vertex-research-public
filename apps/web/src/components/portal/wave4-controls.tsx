@@ -228,24 +228,40 @@ export const DarkSelect = <T extends string>({
   value,
 }: DarkSelectProps<T>) => {
   const [open, setOpen] = useState(false);
+  const isOpen = open && !disabled;
   const generatedId = useId();
   const listId = `${id ?? generatedId}-listbox`;
   const containerRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const selected = options.find((option) => option.value === value);
 
   useEffect(() => {
-    if (!open) return;
-    const onPointerDown = (event: MouseEvent) => {
+    if (!isOpen) return;
+    const closeIfOutside = (target: EventTarget | null) => {
       if (
         containerRef.current !== null &&
-        !containerRef.current.contains(event.target as Node)
+        !containerRef.current.contains(target as Node)
       ) {
         setOpen(false);
       }
     };
+    const onPointerDown = (event: MouseEvent) => closeIfOutside(event.target);
+    const onFocusIn = (event: FocusEvent) => closeIfOutside(event.target);
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setOpen(false);
+        triggerRef.current?.focus();
+      }
+    };
     document.addEventListener("mousedown", onPointerDown);
-    return () => document.removeEventListener("mousedown", onPointerDown);
-  }, [open]);
+    document.addEventListener("focusin", onFocusIn);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("focusin", onFocusIn);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [isOpen]);
 
   const stepSelection = (delta: 1 | -1) => {
     if (options.length === 0) return;
@@ -263,7 +279,7 @@ export const DarkSelect = <T extends string>({
       <button
         aria-busy={ariaBusy}
         aria-controls={listId}
-        aria-expanded={open}
+        aria-expanded={isOpen}
         aria-haspopup="listbox"
         aria-label={ariaLabel}
         aria-labelledby={ariaLabelledBy}
@@ -275,10 +291,6 @@ export const DarkSelect = <T extends string>({
         onBlur={onBlur}
         onClick={() => setOpen((current) => !current)}
         onKeyDown={(event) => {
-          if (event.key === "Escape") {
-            setOpen(false);
-            return;
-          }
           if (event.key === "ArrowDown") {
             event.preventDefault();
             stepSelection(1);
@@ -289,6 +301,7 @@ export const DarkSelect = <T extends string>({
             stepSelection(-1);
           }
         }}
+        ref={triggerRef}
         role="combobox"
         type="button"
       >
@@ -297,11 +310,11 @@ export const DarkSelect = <T extends string>({
           aria-hidden="true"
           className={cn(
             "size-4 shrink-0 text-muted-foreground transition-transform",
-            open && "rotate-180"
+            isOpen && "rotate-180"
           )}
         />
       </button>
-      {open ? (
+      {isOpen ? (
         <div
           aria-label={ariaLabel}
           aria-labelledby={ariaLabelledBy}
@@ -323,6 +336,7 @@ export const DarkSelect = <T extends string>({
                 onClick={() => {
                   onChange(option.value);
                   setOpen(false);
+                  triggerRef.current?.focus();
                 }}
                 role="option"
                 type="button"

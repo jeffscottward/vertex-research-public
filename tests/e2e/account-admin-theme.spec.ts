@@ -1115,7 +1115,8 @@ test.describe
           ).toBeVisible();
           await freshPage.goto("/settings/account/preferences");
           await waitForAccountPage(freshPage, "Preferences");
-          await expect(freshPage.locator("#profileVisibility")).toHaveValue(
+          await expect(freshPage.locator("#profileVisibility")).toHaveAttribute(
+            "data-select-value",
             "public"
           );
           await freshPage.goto("/account");

@@ -978,14 +978,15 @@ export const ForwardDriftWorkspace = ({
                 runs={state.runs}
               />
             )}
-            {failure === null ? null : (
-              <p className="text-destructive text-sm" role="alert">
-                {failure}
-              </p>
-            )}
           </section>
         </Panel>
       ) : null}
+
+      {failure === null ? null : (
+        <p className="text-destructive text-sm" role="alert">
+          {failure}
+        </p>
+      )}
 
       <Panel
         flush

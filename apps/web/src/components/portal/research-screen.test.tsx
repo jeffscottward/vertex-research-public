@@ -410,30 +410,66 @@ describe("research screen workspace", () => {
       reasons: [],
       warnings: [],
     });
-    const missingPriceRow = row({
+    const missingPriceRowA = row({
+      action: "wait",
       price: null,
-      reportId: "MISSING",
+      reportId: "MISSING_A",
+      symbol: "YYY",
+    });
+    const missingPriceRowB = row({
+      action: "wait",
+      price: null,
+      reportId: "MISSING_B",
       symbol: "ZZZ",
     });
-    const { host } = await mount(
-      <ResearchScreenWorkspace
-        gateway={gatewayOf(async () =>
-          status({ rows: [cleanRow, missingPriceRow] })
-        )}
-      />
-    );
-    expect(
-      host.querySelector('[data-research-screen-row="AAA"] details')
-    ).toBeNull();
-    const priceSort = [
-      ...host.querySelectorAll<HTMLButtonElement>("thead th button"),
-    ].find((button) => button.textContent?.includes("Price"));
-    await act(async () => priceSort?.click());
-    expect(
-      [...host.querySelectorAll("tr[data-research-screen-row]")].map((tr) =>
-        tr.getAttribute("data-research-screen-row")
-      )
-    ).toEqual(["AAA", "MISSING"]);
+    vi.useFakeTimers();
+    try {
+      let phase = 0;
+      const { host } = await mount(
+        <ResearchScreenWorkspace
+          gateway={gatewayOf(async () =>
+            phase === 0
+              ? status({ rows: [missingPriceRowA, cleanRow, missingPriceRowB] })
+              : status({ rows: [cleanRow] })
+          )}
+        />
+      );
+      expect(
+        host.querySelector('[data-research-screen-row="AAA"] details')
+      ).toBeNull();
+      const priceSort = [
+        ...host.querySelectorAll<HTMLButtonElement>("thead th button"),
+      ].find((button) => button.textContent?.includes("Price"));
+      // Desc then asc: missing prices stay last in both directions and tie cleanly.
+      await act(async () => priceSort?.click());
+      expect(
+        [...host.querySelectorAll("tr[data-research-screen-row]")].map((tr) =>
+          tr.getAttribute("data-research-screen-row")
+        )
+      ).toEqual(["AAA", "MISSING_A", "MISSING_B"]);
+      await act(async () => priceSort?.click());
+      expect(
+        [...host.querySelectorAll("tr[data-research-screen-row]")].map((tr) =>
+          tr.getAttribute("data-research-screen-row")
+        )
+      ).toEqual(["AAA", "MISSING_A", "MISSING_B"]);
+
+      // Selecting an action pill that vanishes after a quiet background refresh falls back cleanly to "all".
+      const waitPill = host.querySelector<HTMLButtonElement>(
+        '[aria-label="Filter screen rows by action"] [data-pill-value="Wait"]'
+      );
+      await act(async () => waitPill?.click());
+      expect(host.querySelector('[data-research-screen-row="AAA"]')).toBeNull();
+      phase = 1;
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5 * RESEARCH_SCREEN_RELOAD_MS);
+      });
+      expect(
+        host.querySelector('[data-research-screen-row="AAA"]')
+      ).not.toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("shows the empty parts of an idle screen without a snapshot", async () => {

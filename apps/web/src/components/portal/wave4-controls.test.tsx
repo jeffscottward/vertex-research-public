@@ -89,13 +89,14 @@ describe("wave4-controls", () => {
         options={[
           { count: 10, label: "All", value: "all" },
           { count: 3, label: "Fresh", value: "fresh" },
+          { label: "Other", value: "other" },
         ]}
         value="all"
       />
     );
 
     const buttons = container.querySelectorAll<HTMLButtonElement>("button");
-    expect(buttons).toHaveLength(2);
+    expect(buttons).toHaveLength(3);
     expect(buttons[0]?.getAttribute("aria-pressed")).toBe("true");
     expect(buttons[1]?.getAttribute("aria-pressed")).toBe("false");
     expect(buttons[0]?.textContent).toContain("(10)");
@@ -159,12 +160,14 @@ describe("wave4-controls", () => {
     expect(options).toHaveLength(3);
 
     act(() => {
+      options[1]?.focus();
       options[1]?.click();
     });
     expect(onChange).toHaveBeenCalledWith("members");
     expect(container.querySelector('[role="listbox"]')).toBeNull();
+    expect(document.activeElement).toBe(trigger);
 
-    // Keyboard stepping (ArrowDown, ArrowUp, Escape) and outside mousedown.
+    // Keyboard stepping (ArrowDown, ArrowUp, Escape from focused option) and outside focus/mousedown.
     act(() => {
       trigger?.dispatchEvent(
         new KeyboardEvent("keydown", { bubbles: true, key: "ArrowDown" })
@@ -181,28 +184,72 @@ describe("wave4-controls", () => {
     expect(onChange).toHaveBeenCalledWith("public");
     expect(container.querySelector('[role="listbox"]')).not.toBeNull();
 
+    const firstOption = container.querySelector<HTMLButtonElement>(
+      'button[role="option"]'
+    );
     act(() => {
-      trigger?.dispatchEvent(
+      firstOption?.focus();
+      firstOption?.dispatchEvent(
+        new KeyboardEvent("keydown", { bubbles: true, key: "Tab" })
+      );
+      firstOption?.dispatchEvent(
         new KeyboardEvent("keydown", { bubbles: true, key: "Escape" })
       );
     });
     expect(container.querySelector('[role="listbox"]')).toBeNull();
+    expect(document.activeElement).toBe(trigger);
 
-    // Re-open and close by clicking outside; inside click keeps it open.
+    // Re-open and close by clicking or focusing outside; inside click/focus keeps it open.
     act(() => {
       trigger?.click();
     });
     act(() => {
       trigger?.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+      trigger?.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
     });
     expect(container.querySelector('[role="listbox"]')).not.toBeNull();
 
+    const outsideButton = document.createElement("button");
+    document.body.appendChild(outsideButton);
+    act(() => {
+      outsideButton.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+    });
+    expect(container.querySelector('[role="listbox"]')).toBeNull();
+
+    act(() => {
+      trigger?.click();
+    });
+    expect(container.querySelector('[role="listbox"]')).not.toBeNull();
     act(() => {
       document.body.dispatchEvent(
         new MouseEvent("mousedown", { bubbles: true })
       );
     });
     expect(container.querySelector('[role="listbox"]')).toBeNull();
+
+    // Disabling an open DarkSelect hides its listbox immediately.
+    act(() => {
+      trigger?.click();
+    });
+    expect(container.querySelector('[role="listbox"]')).not.toBeNull();
+    act(() => {
+      root?.render(
+        <DarkSelect
+          ariaLabel="Visibility"
+          disabled={true}
+          id="visibility"
+          onChange={onChange}
+          options={[
+            { label: "Private", value: "private" },
+            { label: "Members", value: "members" },
+            { label: "Public", value: "public" },
+          ]}
+          value="private"
+        />
+      );
+    });
+    expect(container.querySelector('[role="listbox"]')).toBeNull();
+    outsideButton.remove();
   });
 
   it("handles DarkSelect placeholder and empty options edge cases", () => {
