@@ -1,4 +1,6 @@
+import { summarizeTrajectories } from "@darkfactory/observability/agent-assurances";
 import {
+  type ChatTrace,
   type ChatTracer,
   createChatTracer,
 } from "@darkfactory/observability/chat-trace";
@@ -97,23 +99,30 @@ export const procedureTelemetryInterceptor =
     slowMs: SLOW_PROCEDURE_MS,
   });
 
+const toChatTraceOutput = (trace: ChatTrace) => ({
+  ...trace,
+  outcome: { ...trace.outcome },
+  attributes: { ...trace.attributes },
+  spans: trace.spans.map((span) => ({
+    ...span,
+    attributes: { ...span.attributes },
+  })),
+});
+
 export const observabilitySnapshot = (
   recorder: TelemetryRecorder,
   tracer: ChatTracer,
   traceLimit: number,
   now: Date
-): ObservabilitySnapshot => ({
-  generatedAt: now.toISOString(),
-  procedures: [...recorder.snapshot()],
-  chatTraces: tracer.list(traceLimit).map((trace) => ({
-    ...trace,
-    attributes: { ...trace.attributes },
-    spans: trace.spans.map((span) => ({
-      ...span,
-      attributes: { ...span.attributes },
-    })),
-  })),
-});
+): ObservabilitySnapshot => {
+  const traces = tracer.list(traceLimit);
+  return {
+    generatedAt: now.toISOString(),
+    procedures: [...recorder.snapshot()],
+    chatTraces: traces.map(toChatTraceOutput),
+    trajectorySummary: { ...summarizeTrajectories(traces) },
+  };
+};
 
 const api = implement(appContract).$context<ApiContext>();
 
@@ -131,4 +140,36 @@ const snapshot = api.observability.snapshot
     );
   });
 
-export const observabilityRouter = { snapshot };
+const recordOutcome = api.observability.recordOutcome
+  .use(requireOperator)
+  .handler(({ context, errors, input }) => {
+    if (context.callerCanWrite !== true) throw errors.FORBIDDEN();
+    if (
+      !processChatTracer.setOutcome(input.traceId, {
+        status: input.status,
+        ...(input.score === undefined ? {} : { score: input.score }),
+        ...(input.reason === undefined ? {} : { reason: input.reason }),
+      })
+    ) {
+      throw errors.NOT_FOUND();
+    }
+    const trace = processChatTracer.get(input.traceId) as ChatTrace;
+    if (trace.outcome.score !== null) {
+      context.span?.recordMetric({
+        name: "agent.outcome_score",
+        kind: "histogram",
+        value: trace.outcome.score,
+        attributes: {
+          agent: trace.name,
+          outcomeStatus: trace.outcome.status,
+          ...(trace.variant === null ? {} : { variant: trace.variant }),
+        },
+      });
+    }
+    return {
+      recorded: true as const,
+      trace: toChatTraceOutput(trace),
+    };
+  });
+
+export const observabilityRouter = { snapshot, recordOutcome };

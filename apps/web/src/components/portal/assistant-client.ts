@@ -164,6 +164,9 @@ export const describeAssistantFailure = (
     case "BUDGET_EXCEEDED": {
       return message ?? "Daily assistant budget used up.";
     }
+    case "RATE_LIMITED": {
+      return message ?? "Too many concurrent assistant turns.";
+    }
     case "UPSTREAM_ERROR": {
       return message ?? "Model provider failed.";
     }

@@ -24,6 +24,7 @@ import type {
   ChatTracer,
 } from "@darkfactory/observability/chat-trace";
 import { createLogger } from "@darkfactory/observability/logger";
+import type { MetricObservation } from "@darkfactory/observability/port";
 
 import type { AssistantArtifact } from "../contracts/assistant.ts";
 import {
@@ -57,7 +58,16 @@ export type AssistantStopReason =
 
 export const OPENROUTER_CHAT_URL =
   "https://openrouter.ai/api/v1/chat/completions";
+export const ASSISTANT_PROMPT_VERSION = "assistant-prompt-v1";
+export const ASSISTANT_TOOLSET_VERSION = "assistant-tools-v1";
+const ASSISTANT_DEFAULT_MAX_RETRIES = 2;
+const ASSISTANT_DEFAULT_RETRY_DELAY_MS = 250;
+const ASSISTANT_DEFAULT_TOTAL_TIMEOUT_MS = 90_000;
+const ASSISTANT_MAX_RETRY_WAIT_MS = 10_000;
+export const ASSISTANT_MAX_CONCURRENT_TURNS_PER_USER = 2;
+export const ASSISTANT_CONCURRENCY_LEASE_TTL_MS = 10 * 60_000;
 const ASSISTANT_MODEL_TIMEOUT_MS = 60_000;
+const ASSISTANT_MIN_RETRY_REMAINING_MS = 1000;
 const ASSISTANT_RESPONSE_MAX_BYTES = 2 * 1024 * 1024;
 export const ASSISTANT_MAX_STEPS = 8;
 const ASSISTANT_MAX_OUTPUT_TOKENS = 1500;
@@ -274,6 +284,7 @@ export type AssistantCompletion = Readonly<{
   inputTokens: number;
   outputTokens: number;
   finishReason: string | null;
+  retries?: number;
 }>;
 
 export type AssistantCompletionRequest = Readonly<{
@@ -298,12 +309,30 @@ export type AssistantModelClient = Readonly<{
 
 export type AssistantModelErrorCode = "NOT_CONFIGURED" | "UPSTREAM_ERROR";
 
+export type AssistantModelErrorOptions = Readonly<{
+  retryable?: boolean;
+  retries?: number;
+  retryAfterMs?: number;
+}>;
+
 export class AssistantModelError extends Error {
-  code: AssistantModelErrorCode;
-  constructor(code: AssistantModelErrorCode, message: string) {
+  readonly code: AssistantModelErrorCode;
+  readonly retryable: boolean;
+  readonly retries: number;
+  readonly retryAfterMs?: number;
+  constructor(
+    code: AssistantModelErrorCode,
+    message: string,
+    options: AssistantModelErrorOptions = {}
+  ) {
     super(message);
     this.name = "AssistantModelError";
     this.code = code;
+    this.retryable = options.retryable === true;
+    this.retries = options.retries ?? 0;
+    if (options.retryAfterMs !== undefined) {
+      this.retryAfterMs = options.retryAfterMs;
+    }
   }
 }
 
@@ -312,6 +341,11 @@ export type AssistantFetch = (
   init: RequestInit
 ) => Promise<Response>;
 
+export type AssistantSleep = (
+  ms: number,
+  signal?: AbortSignal
+) => Promise<void>;
+
 export type OpenRouterClientOptions = Readonly<{
   apiKey: string | null;
   model: string;
@@ -319,8 +353,90 @@ export type OpenRouterClientOptions = Readonly<{
   // Chat completions endpoint; defaults to OPENROUTER_CHAT_URL. Only the E2E fixture overrides it.
   chatUrl?: string;
   timeoutMs?: number;
+  totalTimeoutMs?: number;
+  maxRetries?: number;
+  retryDelayMs?: number;
+  sleep?: AssistantSleep;
+  random?: () => number;
+  clock?: () => number;
   maxBytes?: number;
 }>;
+
+export type ConcurrencyLimiterOptions = Readonly<{
+  leaseTtlMs?: number;
+  now?: () => number;
+}>;
+
+export interface ConcurrencyLimiter {
+  acquire: (key: string) => (() => void) | null;
+  active: (key: string) => number;
+  reset: () => void;
+}
+
+/**
+ * Per-process concurrency limiter with self-expiring leases so hung operations cannot permanently
+ * lock a user out. Single-use release deletes empty entries to keep memory bounded.
+ */
+export const createConcurrencyLimiter = (
+  maxPerKey: number,
+  options: ConcurrencyLimiterOptions = {}
+): ConcurrencyLimiter => {
+  const limit =
+    Number.isInteger(maxPerKey) && maxPerKey > 0
+      ? maxPerKey
+      : ASSISTANT_MAX_CONCURRENT_TURNS_PER_USER;
+  const leaseTtlMs =
+    options.leaseTtlMs !== undefined &&
+    Number.isFinite(options.leaseTtlMs) &&
+    options.leaseTtlMs > 0
+      ? Math.trunc(options.leaseTtlMs)
+      : ASSISTANT_CONCURRENCY_LEASE_TTL_MS;
+  const now = options.now ?? (() => Date.now());
+  const leases = new Map<string, Set<Readonly<{ expiresAtMs: number }>>>();
+
+  const prune = (
+    key: string,
+    nowMs: number
+  ): Set<Readonly<{ expiresAtMs: number }>> | undefined => {
+    const entries = leases.get(key);
+    if (entries === undefined) return undefined;
+    for (const entry of entries) {
+      if (nowMs >= entry.expiresAtMs) entries.delete(entry);
+    }
+    if (entries.size === 0) {
+      leases.delete(key);
+      return undefined;
+    }
+    return entries;
+  };
+
+  const acquire = (key: string): (() => void) | null => {
+    const nowMs = now();
+    const existing = prune(key, nowMs);
+    if (existing !== undefined && existing.size >= limit) return null;
+    const token = Object.freeze({ expiresAtMs: nowMs + leaseTtlMs });
+    const entries = existing ?? new Set<Readonly<{ expiresAtMs: number }>>();
+    entries.add(token);
+    if (existing === undefined) leases.set(key, entries);
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      entries.delete(token);
+      if (entries.size === 0 && leases.get(key) === entries) {
+        leases.delete(key);
+      }
+    };
+  };
+
+  const active = (key: string): number => prune(key, now())?.size ?? 0;
+
+  return Object.freeze({
+    acquire,
+    active,
+    reset: () => leases.clear(),
+  });
+};
 
 // Removes control characters, the key and anything key-shaped from provider text.
 const redactProviderText = (text: string, apiKey: string | null): string => {
@@ -346,11 +462,34 @@ const providerMessage = (body: unknown): string => {
   return "";
 };
 
+const parseRetryAfterMs = (
+  header: string | null,
+  nowMs: number
+): number | undefined => {
+  if (header === null) return undefined;
+  const trimmed = header.trim();
+  if (trimmed.length === 0) return undefined;
+  const seconds = Number(trimmed);
+  if (Number.isFinite(seconds) && seconds >= 0) {
+    return Math.round(seconds * 1000);
+  }
+  const timestamp = Date.parse(trimmed);
+  if (Number.isFinite(timestamp)) {
+    return Math.max(0, timestamp - nowMs);
+  }
+  return undefined;
+};
+
 const mapOpenRouterStatus = (
   status: number,
-  detail: string
+  detail: string,
+  retryAfterMs?: number
 ): AssistantModelError => {
   const suffix = detail.length > 0 ? `: ${detail}` : "";
+  const retryOptions: AssistantModelErrorOptions = {
+    retryable: true,
+    ...(retryAfterMs === undefined ? {} : { retryAfterMs }),
+  };
   if (status === 401 || status === 403)
     return new AssistantModelError(
       "NOT_CONFIGURED",
@@ -364,12 +503,14 @@ const mapOpenRouterStatus = (
   if (status === 408)
     return new AssistantModelError(
       "UPSTREAM_ERROR",
-      "Model provider timed out (408)"
+      "Model provider timed out (408)",
+      retryOptions
     );
   if (status === 429)
     return new AssistantModelError(
       "UPSTREAM_ERROR",
-      "Model provider rate limited the request (429); retry shortly"
+      "Model provider rate limited the request (429); retry shortly",
+      retryOptions
     );
   if (status >= 300 && status < 400)
     return new AssistantModelError(
@@ -383,7 +524,8 @@ const mapOpenRouterStatus = (
     );
   return new AssistantModelError(
     "UPSTREAM_ERROR",
-    `Model provider error (HTTP ${status})${suffix}`
+    `Model provider error (HTTP ${status})${suffix}`,
+    status >= 500 && status < 600 ? retryOptions : {}
   );
 };
 
@@ -553,7 +695,8 @@ const readOpenRouterStream = async (
   maxBytes: number,
   apiKey: string | null,
   onText: (delta: string) => void,
-  abort: Readonly<{ signal: AbortSignal; stopped: () => boolean }>
+  abort: Readonly<{ signal: AbortSignal; stopped: () => boolean }>,
+  onDelta?: () => void
 ): Promise<AssistantCompletion> => {
   const reader = body.getReader();
   const decoder = new TextDecoder();
@@ -593,12 +736,14 @@ const readOpenRouterStream = async (
     const text = delta["content"];
     if (typeof text === "string" && text.length > 0) {
       content += text;
+      onDelta?.();
       onText(text);
     }
     const calls = delta["tool_calls"];
     if (!Array.isArray(calls)) return null;
     calls.forEach((entry: unknown, position) => {
       if (!isRecord(entry)) return;
+      onDelta?.();
       const index =
         typeof entry["index"] === "number" ? entry["index"] : position;
       const call = toolCalls.get(index) ?? { arguments: "", id: "", name: "" };
@@ -695,13 +840,15 @@ const readOpenRouterStream = async (
   if (chunks === 0)
     throw new AssistantModelError(
       "UPSTREAM_ERROR",
-      "Model stream ended without a reply"
+      "Model stream ended without a reply",
+      { retryable: true }
     );
   // A clean close without [DONE] or a finish reason is a cut reply, not a complete one.
   if (!(finished || finishReason !== null))
     throw new AssistantModelError(
       "UPSTREAM_ERROR",
-      "Model stream ended before the reply finished"
+      "Model stream ended before the reply finished",
+      { retryable: true }
     );
   return {
     content,
@@ -712,6 +859,43 @@ const readOpenRouterStream = async (
   };
 };
 
+const clampIntOption = (
+  value: number | undefined,
+  fallback: number,
+  min: number,
+  max: number
+): number => {
+  if (value === undefined || !Number.isFinite(value)) return fallback;
+  return Math.min(max, Math.max(min, Math.trunc(value)));
+};
+
+const sleepWithAbort: AssistantSleep = (ms, signal) => {
+  if (ms <= 0 || signal?.aborted === true) return Promise.resolve();
+  return new Promise<void>((resolve) => {
+    const onAbort = (): void => {
+      clearTimeout(timer);
+      resolve();
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
+};
+
+const withRetryCount = (
+  error: AssistantModelError,
+  retries: number
+): AssistantModelError =>
+  new AssistantModelError(error.code, error.message, {
+    retryable: error.retryable,
+    retries,
+    ...(error.retryAfterMs === undefined
+      ? {}
+      : { retryAfterMs: error.retryAfterMs }),
+  });
+
 export const createOpenRouterClient = (
   options: OpenRouterClientOptions
 ): AssistantModelClient => {
@@ -720,42 +904,50 @@ export const createOpenRouterClient = (
   const doFetch =
     options.fetch ??
     ((url: string, init: RequestInit) => globalThis.fetch(url, init));
-  const complete = async (
-    request: AssistantCompletionRequest
+  const maxRetries = clampIntOption(options.maxRetries, 0, 0, 5);
+  const retryDelayMs = clampIntOption(
+    options.retryDelayMs,
+    ASSISTANT_DEFAULT_RETRY_DELAY_MS,
+    0,
+    5000
+  );
+  const timeoutMs = clampIntOption(
+    options.timeoutMs,
+    ASSISTANT_MODEL_TIMEOUT_MS,
+    1,
+    300_000
+  );
+  const totalTimeoutMs = clampIntOption(
+    options.totalTimeoutMs,
+    ASSISTANT_DEFAULT_TOTAL_TIMEOUT_MS,
+    1,
+    300_000
+  );
+  const sleep = options.sleep ?? sleepWithAbort;
+  const random = options.random ?? (() => Math.random());
+  const clock = options.clock ?? (() => Date.now());
+  const maxBytes = options.maxBytes ?? ASSISTANT_RESPONSE_MAX_BYTES;
+  const minRemainingForRetry = Math.min(
+    ASSISTANT_MIN_RETRY_REMAINING_MS,
+    Math.max(1, Math.floor(totalTimeoutMs / 2))
+  );
+
+  const runAttempt = async (
+    body: Record<string, unknown>,
+    onText: AssistantCompletionRequest["onText"],
+    stopSignal: AbortSignal | undefined,
+    attemptTimeoutMs: number,
+    onDelta: () => void
   ): Promise<AssistantCompletion> => {
-    if (apiKey === null || apiKey.length === 0)
-      throw new AssistantModelError(
-        "NOT_CONFIGURED",
-        "Assistant model not configured (OPENROUTER_API_KEY)"
-      );
-    const body: Record<string, unknown> = {
-      max_tokens: request.maxTokens,
-      messages: request.messages,
-      model: options.model,
-      temperature: 0.2,
-    };
-    if (request.tools.length > 0) {
-      body["tools"] = request.tools;
-      body["tool_choice"] = request.toolChoice;
-    }
-    const onText = request.onText;
-    if (onText !== undefined) {
-      body["stream"] = true;
-      // OpenRouter sends token counts in the last chunk only when asked.
-      body["usage"] = { include: true };
-    }
-    // One controller aborts the upstream request: the timeout or the caller's Stop signal.
     const controller = new AbortController();
-    const timeoutMs = options.timeoutMs ?? ASSISTANT_MODEL_TIMEOUT_MS;
-    const timedOutMessage = `Model provider timed out after ${Math.round(timeoutMs / 1000)} s`;
+    const timedOutMessage = `Model provider timed out after ${Math.round(attemptTimeoutMs / 1000)} s`;
     let timedOut = false;
     const timer = setTimeout(() => {
       // A Stop that already cancelled the request stays a Stop, not a timeout.
       if (controller.signal.aborted) return;
       timedOut = true;
       controller.abort();
-    }, timeoutMs);
-    const stopSignal = request.signal;
+    }, attemptTimeoutMs);
     const stop = (): void => controller.abort();
     stopSignal?.addEventListener("abort", stop, { once: true });
     if (stopSignal?.aborted === true) stop();
@@ -791,24 +983,32 @@ export const createOpenRouterClient = (
         if (stopped()) return nothingYet;
         throw new AssistantModelError(
           "UPSTREAM_ERROR",
-          timedOut ? timedOutMessage : "Model provider unreachable"
+          timedOut ? timedOutMessage : "Model provider unreachable",
+          { retryable: true }
         );
       }
-      const maxBytes = options.maxBytes ?? ASSISTANT_RESPONSE_MAX_BYTES;
       const readFailure = (error: unknown): AssistantModelError =>
         error instanceof AssistantModelError
           ? error
           : new AssistantModelError(
               "UPSTREAM_ERROR",
-              timedOut ? timedOutMessage : "Model response could not be read"
+              timedOut ? timedOutMessage : "Model response could not be read",
+              { retryable: true }
             );
       const stream = eventStreamOf(response);
       if (onText !== undefined && stream !== null) {
         try {
-          return await readOpenRouterStream(stream, maxBytes, apiKey, onText, {
-            signal: controller.signal,
-            stopped,
-          });
+          return await readOpenRouterStream(
+            stream,
+            maxBytes,
+            apiKey,
+            onText,
+            {
+              signal: controller.signal,
+              stopped,
+            },
+            onDelta
+          );
         } catch (error) {
           throw readFailure(error);
         }
@@ -829,7 +1029,8 @@ export const createOpenRouterClient = (
       if (response.status !== 200) {
         throw mapOpenRouterStatus(
           response.status,
-          redactProviderText(providerMessage(parsed), apiKey)
+          redactProviderText(providerMessage(parsed), apiKey),
+          parseRetryAfterMs(response.headers.get("retry-after"), clock())
         );
       }
       if (parsed === null)
@@ -841,6 +1042,102 @@ export const createOpenRouterClient = (
     } finally {
       clearTimeout(timer);
       stopSignal?.removeEventListener("abort", stop);
+    }
+  };
+
+  const complete = async (
+    request: AssistantCompletionRequest
+  ): Promise<AssistantCompletion> => {
+    if (apiKey === null || apiKey.length === 0)
+      throw new AssistantModelError(
+        "NOT_CONFIGURED",
+        "Assistant model not configured (OPENROUTER_API_KEY)"
+      );
+    const body: Record<string, unknown> = {
+      max_tokens: request.maxTokens,
+      messages: request.messages,
+      model: options.model,
+      temperature: 0.2,
+    };
+    if (request.tools.length > 0) {
+      body["tools"] = request.tools;
+      body["tool_choice"] = request.toolChoice;
+    }
+    const onText = request.onText;
+    if (onText !== undefined) {
+      body["stream"] = true;
+      // OpenRouter sends token counts in the last chunk only when asked.
+      body["usage"] = { include: true };
+    }
+    const stopSignal = request.signal;
+    const isStopped = (): boolean => stopSignal?.aborted === true;
+    const deadline = clock() + totalTimeoutMs;
+    let attempt = 0;
+    while (true) {
+      let emittedAnyDelta = false;
+      const remainingBefore = Math.max(1, deadline - clock());
+      const attemptTimeoutMs =
+        maxRetries === 0 ? timeoutMs : Math.min(timeoutMs, remainingBefore);
+      try {
+        const result = await runAttempt(
+          body,
+          onText,
+          stopSignal,
+          attemptTimeoutMs,
+          () => {
+            emittedAnyDelta = true;
+          }
+        );
+        return attempt > 0 ? { ...result, retries: attempt } : result;
+      } catch (error) {
+        const failure = withRetryCount(error as AssistantModelError, attempt);
+        const remainingAfter = deadline - clock();
+        const canRetry =
+          failure.retryable &&
+          !emittedAnyDelta &&
+          !isStopped() &&
+          attempt < maxRetries &&
+          remainingAfter >= minRemainingForRetry;
+        if (!canRetry) throw failure;
+        const maxWaitBudget = Math.max(
+          0,
+          Math.min(
+            ASSISTANT_MAX_RETRY_WAIT_MS,
+            remainingAfter - minRemainingForRetry
+          )
+        );
+        if (
+          failure.retryAfterMs !== undefined &&
+          failure.retryAfterMs > maxWaitBudget
+        ) {
+          throw failure;
+        }
+        const jitterFactor = 0.5 + 0.5 * Math.min(1, Math.max(0, random()));
+        const backoffMs = Math.round(
+          retryDelayMs * 2 ** attempt * jitterFactor
+        );
+        const waitMs = Math.min(
+          maxWaitBudget,
+          Math.max(0, failure.retryAfterMs ?? backoffMs)
+        );
+        if (waitMs > 0) {
+          await sleep(waitMs, stopSignal);
+        }
+        if (isStopped()) {
+          return {
+            content: "",
+            finishReason: null,
+            inputTokens: 0,
+            outputTokens: 0,
+            toolCalls: [],
+            retries: attempt,
+          };
+        }
+        if (deadline - clock() < minRemainingForRetry) {
+          throw failure;
+        }
+        attempt += 1;
+      }
     }
   };
   return { complete, model: options.model };
@@ -871,7 +1168,12 @@ export type AssistantLogEntry = Readonly<{
   event: "assistant.turn";
   model: string;
   mode: AssistantMode;
+  promptVersion: string;
+  toolsetVersion: string;
+  sessionId?: string;
+  variant?: string;
   modelCalls: number;
+  retries: number;
   steps: number;
   inputTokens: number;
   outputTokens: number;
@@ -936,6 +1238,14 @@ export type AssistantTurnInput = Readonly<{
   tracer?: ChatTracer;
   // The oRPC request id, linked to the trace.
   requestId?: string;
+  // Session identifier (thread id) linking multi-turn traces together.
+  sessionId?: string;
+  // Optional parent trace id when invoked from a parent agent run.
+  parentTraceId?: string;
+  // Rollout variant tag recorded on traces and metrics (defaults to "control").
+  variant?: string;
+  // Optional metric hook (e.g. SpanHandle.recordMetric) for domain-neutral agent.* metrics.
+  recordMetric?: (metric: MetricObservation) => void;
 }>;
 
 const assistantTurnLogger = createLogger({ module: "assistant", op: "turn" });
@@ -1202,11 +1512,19 @@ export const runAssistantTurn = async (
       })),
     { content: input.message, role: "user" },
   ];
+  const variant = input.variant ?? "control";
   const traced = input.tracer?.start({
     attributes: { mode: input.mode, teach: input.teach === true },
     model: input.client.model,
     name: "assistant.turn",
+    promptVersion: ASSISTANT_PROMPT_VERSION,
+    toolsetVersion: ASSISTANT_TOOLSET_VERSION,
+    variant,
     ...(input.requestId === undefined ? {} : { requestId: input.requestId }),
+    ...(input.sessionId === undefined ? {} : { sessionId: input.sessionId }),
+    ...(input.parentTraceId === undefined
+      ? {}
+      : { parentTraceId: input.parentTraceId }),
   });
   traced
     ?.span({
@@ -1222,20 +1540,33 @@ export const runAssistantTurn = async (
   let inputTokens = 0;
   let outputTokens = 0;
   let modelCalls = 0;
+  let totalRetries = 0;
   let steps = 0;
+
+  const emitMetric = (metric: MetricObservation): void => {
+    if (input.recordMetric === undefined) return;
+    try {
+      input.recordMetric(metric);
+    } catch {
+      // Telemetry never changes the turn.
+    }
+  };
 
   const logTurn = (
     turnStopReason: AssistantLogEntry["stopReason"],
     errorCode?: string
   ): void => {
+    const durationMs = Math.max(0, Math.round(clock() - startedAt));
     const entry: AssistantLogEntry = {
-      durationMs: Math.max(0, Math.round(clock() - startedAt)),
+      durationMs,
       event: "assistant.turn",
       inputTokens,
       mode: input.mode,
       model: input.client.model,
       modelCalls,
       outputTokens,
+      promptVersion: ASSISTANT_PROMPT_VERSION,
+      retries: totalRetries,
       steps,
       stopReason: turnStopReason,
       tools: trace.map((row) => ({
@@ -1243,14 +1574,57 @@ export const runAssistantTurn = async (
         ok: row.ok,
         tool: row.tool,
       })),
+      toolsetVersion: ASSISTANT_TOOLSET_VERSION,
+      variant,
+      ...(input.sessionId === undefined ? {} : { sessionId: input.sessionId }),
       ...(errorCode === undefined ? {} : { errorCode }),
     };
     traced?.end({
-      attributes: { modelCalls, steps, stopReason: turnStopReason },
+      attributes: {
+        modelCalls,
+        retries: totalRetries,
+        steps,
+        stopReason: turnStopReason,
+      },
       status: errorCode === undefined ? "ok" : "error",
       usage: { inputTokens, outputTokens },
       ...(errorCode === undefined ? {} : { errorCode }),
     });
+    const metricAttrs = {
+      agent: "assistant.turn",
+      mode: input.mode,
+      stopReason: turnStopReason,
+      variant,
+    } as const;
+    emitMetric({
+      name: "agent.turn_duration_ms",
+      kind: "histogram",
+      value: durationMs,
+      attributes: metricAttrs,
+    });
+    emitMetric({
+      name: "agent.step_count",
+      kind: "histogram",
+      value: steps,
+      attributes: metricAttrs,
+    });
+    emitMetric({
+      name: "agent.tokens",
+      value: inputTokens + outputTokens,
+      attributes: metricAttrs,
+    });
+    emitMetric({
+      name: "agent.tool_calls",
+      value: trace.length,
+      attributes: metricAttrs,
+    });
+    if (totalRetries > 0) {
+      emitMetric({
+        name: "agent.retries",
+        value: totalRetries,
+        attributes: metricAttrs,
+      });
+    }
     try {
       (
         input.log ??
@@ -1304,7 +1678,12 @@ export const runAssistantTurn = async (
         error instanceof AssistantModelError
           ? error
           : new AssistantModelError("UPSTREAM_ERROR", "Model call failed");
-      modelSpan?.end({ errorCode: failure.code, status: "error" });
+      totalRetries += failure.retries;
+      modelSpan?.end({
+        attributes: { retries: failure.retries },
+        errorCode: failure.code,
+        status: "error",
+      });
       logTurn("error", failure.code);
       throw new AssistantTurnError(
         failure,
@@ -1314,6 +1693,8 @@ export const runAssistantTurn = async (
         proposals
       );
     }
+    const callRetries = completion.retries ?? 0;
+    totalRetries += callRetries;
     // A stopped call rarely gets the provider's token counts (they come in the last chunk), but the
     // provider still bills it. Missing counts are estimated so Stop cannot bypass the budget.
     const usage = stopRequested()
@@ -1336,6 +1717,7 @@ export const runAssistantTurn = async (
     modelSpan?.end({
       attributes: {
         replyChars: completion.content.length,
+        retries: callRetries,
         toolCalls: completion.toolCalls.length,
       },
       usage,
@@ -1563,6 +1945,11 @@ export type AssistantDependencies = Readonly<{
   dailyRequestLimit?: number;
   dailyTokenLimit?: number;
   maxSteps?: number;
+  maxRetries?: number;
+  retryDelayMs?: number;
+  totalTimeoutMs?: number;
+  variant?: string;
+  concurrencyLimiter?: ConcurrencyLimiter;
   log?: (entry: AssistantLogEvent) => void;
   now?: () => Date;
 }>;
@@ -1575,6 +1962,8 @@ export type AssistantRuntime = Readonly<{
   dailyRequestLimit: number;
   dailyTokenLimit: number;
   maxSteps: number;
+  variant?: string;
+  concurrencyLimiter?: ConcurrencyLimiter;
   log?: (entry: AssistantLogEvent) => void;
   now: () => Date;
 }>;
@@ -1594,6 +1983,13 @@ export const createAssistantRuntime = (
     client: createOpenRouterClient({
       apiKey,
       model: dependencies.model,
+      maxRetries: dependencies.maxRetries ?? ASSISTANT_DEFAULT_MAX_RETRIES,
+      ...(dependencies.retryDelayMs === undefined
+        ? {}
+        : { retryDelayMs: dependencies.retryDelayMs }),
+      ...(dependencies.totalTimeoutMs === undefined
+        ? {}
+        : { totalTimeoutMs: dependencies.totalTimeoutMs }),
       ...(dependencies.fetch === undefined
         ? {}
         : { fetch: dependencies.fetch }),
@@ -1608,6 +2004,12 @@ export const createAssistantRuntime = (
       dependencies.dailyTokenLimit ?? ASSISTANT_DAILY_TOKEN_LIMIT,
     maxSteps: dependencies.maxSteps ?? ASSISTANT_MAX_STEPS,
     model: dependencies.model,
+    ...(dependencies.variant === undefined
+      ? {}
+      : { variant: dependencies.variant }),
+    ...(dependencies.concurrencyLimiter === undefined
+      ? {}
+      : { concurrencyLimiter: dependencies.concurrencyLimiter }),
     ...(dependencies.log === undefined ? {} : { log: dependencies.log }),
     now: dependencies.now ?? (() => new Date()),
   };

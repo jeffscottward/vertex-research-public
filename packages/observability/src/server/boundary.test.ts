@@ -30,6 +30,9 @@ describe("observability package boundaries", () => {
     expect(
       resolveExport("@darkfactory/observability/redaction", ["browser"])
     ).toMatch(/\/src\/redaction\.ts$/);
+    expect(
+      resolveExport("@darkfactory/observability/agent-assurances", ["browser"])
+    ).toMatch(/\/src\/agent-assurances\.ts$/);
     return expect(
       resolveExport("@darkfactory/observability/test", ["browser"])
     ).toMatch(/\/src\/test\.ts$/);

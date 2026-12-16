@@ -30,6 +30,7 @@ export const ASSISTANT_API_ERRORS = {
   NOT_CONFIGURED: { status: 503, message: "Assistant model not configured" },
   UPSTREAM_ERROR: { status: 502, message: "Model provider failed" },
   BUDGET_EXCEEDED: { status: 429, message: "Daily assistant budget used up" },
+  RATE_LIMITED: { status: 429, message: "Too many concurrent assistant turns" },
 } as const;
 
 export const ASSISTANT_ACTION_STATUS_VALUES = [

@@ -14,6 +14,7 @@ export const OBSERVABILITY_TRACE_LIMIT_DEFAULT = 20;
 
 export const OBSERVABILITY_API_ERRORS = {
   FORBIDDEN: { message: "Forbidden", status: 403 },
+  NOT_FOUND: { message: "Trace not found", status: 404 },
   UNAUTHORIZED: { message: "Authentication required", status: 401 },
 } as const;
 
@@ -64,14 +65,34 @@ export const ChatSpanSchema = z.object({
   attributes: AttributesSchema,
 });
 
+export const ChatTraceOutcomeStatusSchema = z.enum([
+  "pending",
+  "scored",
+  "expired",
+]);
+
+export const ChatTraceOutcomeSchema = z.object({
+  status: ChatTraceOutcomeStatusSchema,
+  score: z.number().min(0).max(1).nullable(),
+  reason: z.string().nullable(),
+  updatedAt: z.string().nullable(),
+});
+export type ChatTraceOutcomeOutput = z.infer<typeof ChatTraceOutcomeSchema>;
+
 export const ChatTraceSchema = z.object({
   traceId: z.string(),
+  sessionId: z.string().nullable(),
+  parentTraceId: z.string().nullable(),
   name: z.string(),
   requestId: z.string().nullable(),
   model: z.string().nullable(),
+  promptVersion: z.string().nullable(),
+  toolsetVersion: z.string().nullable(),
+  variant: z.string().nullable(),
   startedAt: z.string(),
   durationMs: z.number().nonnegative().nullable(),
   status: z.enum(["ok", "error", "open"]),
+  outcome: ChatTraceOutcomeSchema,
   inputTokens: z.number().int().nonnegative(),
   outputTokens: z.number().int().nonnegative(),
   errorCode: z.string().nullable(),
@@ -81,12 +102,54 @@ export const ChatTraceSchema = z.object({
 });
 export type ChatTraceOutput = z.infer<typeof ChatTraceSchema>;
 
+export const TrajectorySummarySchema = z.object({
+  golden: z.number().int().nonnegative(),
+  failure: z.number().int().nonnegative(),
+  middling: z.number().int().nonnegative(),
+  pending: z.number().int().nonnegative(),
+  total: z.number().int().nonnegative(),
+});
+export type TrajectorySummaryOutput = z.infer<typeof TrajectorySummarySchema>;
+
 export const ObservabilitySnapshotSchema = z.object({
   generatedAt: z.string(),
   procedures: z.array(ProcedureStatsSchema),
   chatTraces: z.array(ChatTraceSchema),
+  trajectorySummary: TrajectorySummarySchema,
 });
 export type ObservabilitySnapshot = z.infer<typeof ObservabilitySnapshotSchema>;
+
+export const ObservabilityRecordOutcomeInputSchema = z
+  .object({
+    traceId: z.string().trim().min(1).max(128),
+    status: ChatTraceOutcomeStatusSchema,
+    score: z.number().min(0).max(1).nullable().optional(),
+    reason: z.string().max(240).nullable().optional(),
+  })
+  .strict()
+  .superRefine((value, ctx) => {
+    if (
+      value.status === "scored" &&
+      (value.score === undefined || value.score === null)
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        message: "Scored outcome requires a score between 0 and 1",
+        path: ["score"],
+      });
+    }
+  });
+export type ObservabilityRecordOutcomeInput = z.infer<
+  typeof ObservabilityRecordOutcomeInputSchema
+>;
+
+export const ObservabilityRecordOutcomeOutputSchema = z.object({
+  recorded: z.literal(true),
+  trace: ChatTraceSchema,
+});
+export type ObservabilityRecordOutcomeOutput = z.infer<
+  typeof ObservabilityRecordOutcomeOutputSchema
+>;
 
 const snapshot = oc
   .errors(OBSERVABILITY_API_ERRORS)
@@ -101,4 +164,17 @@ const snapshot = oc
   .input(ObservabilitySnapshotInputSchema)
   .output(ObservabilitySnapshotSchema);
 
-export const observabilityContract = { snapshot };
+const recordOutcome = oc
+  .errors(OBSERVABILITY_API_ERRORS)
+  .route({
+    method: "POST",
+    operationId: "observability.recordOutcome",
+    path: "/observability/outcomes",
+    summary:
+      "Attach a non-binary [0, 1] or pending/expired outcome score to an in-process agent chat trace",
+    tags: ["Observability"],
+  })
+  .input(ObservabilityRecordOutcomeInputSchema)
+  .output(ObservabilityRecordOutcomeOutputSchema);
+
+export const observabilityContract = { snapshot, recordOutcome };
