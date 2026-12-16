@@ -1,0 +1,905 @@
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  viewBox="0 0 1200 680"
+  width="1200"
+  height="680"
+  role="img"
+  aria-label="Before and after architecture for Vertex Macro Re-Entry Signals"
+>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b0f17" />
+      <stop offset="100%" stop-color="#111827" />
+    </linearGradient>
+    <linearGradient id="accentGold" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#d4a74a" />
+      <stop offset="100%" stop-color="#f3cf7a" />
+    </linearGradient>
+    <marker
+      id="arrowGold"
+      viewBox="0 0 10 10"
+      refX="8"
+      refY="5"
+      markerWidth="7"
+      markerHeight="7"
+      orient="auto-start-reverse"
+    >
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#d4a74a" />
+    </marker>
+    <marker
+      id="arrowGreen"
+      viewBox="0 0 10 10"
+      refX="8"
+      refY="5"
+      markerWidth="7"
+      markerHeight="7"
+      orient="auto-start-reverse"
+    >
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#34d399" />
+    </marker>
+    <marker
+      id="arrowMuted"
+      viewBox="0 0 10 10"
+      refX="8"
+      refY="5"
+      markerWidth="7"
+      markerHeight="7"
+      orient="auto-start-reverse"
+    >
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748b" />
+    </marker>
+  </defs>
+
+  <!-- Canvas -->
+  <rect width="1200" height="680" fill="url(#bg)" />
+
+  <!-- Header bar -->
+  <rect x="0" y="0" width="1200" height="68" fill="#0f172a" />
+  <rect x="0" y="66" width="1200" height="2" fill="url(#accentGold)" />
+  <text
+    x="32"
+    y="34"
+    fill="#f8fafc"
+    font-family="system-ui, -apple-system, sans-serif"
+    font-size="22"
+    font-weight="700"
+  >
+    Vertex Macro Re-Entry Checklist (3-Gate Weekly Regime Turn)
+  </text>
+  <text
+    x="32"
+    y="55"
+    fill="#94a3b8"
+    font-family="system-ui, -apple-system, sans-serif"
+    font-size="13"
+  >
+    Postgres-only (market_daily_series + openbb_macro_points) · Research context
+    only · Defined-risk options only (no shares)
+  </text>
+  <rect
+    x="1080"
+    y="18"
+    width="92"
+    height="28"
+    rx="14"
+    fill="#3b2f12"
+    stroke="#d4a74a"
+    stroke-width="1.5"
+  />
+  <text
+    x="1126"
+    y="37"
+    fill="#f3cf7a"
+    font-family="system-ui, -apple-system, sans-serif"
+    font-size="12"
+    font-weight="700"
+    text-anchor="middle"
+  >
+    MOCK UI
+  </text>
+
+  <!-- BEFORE Panel (Left) -->
+  <rect
+    x="28"
+    y="92"
+    width="330"
+    height="556"
+    rx="14"
+    fill="#131c2e"
+    stroke="#334155"
+    stroke-width="1.5"
+  />
+  <rect
+    x="48"
+    y="110"
+    width="90"
+    height="26"
+    rx="13"
+    fill="#2d1b22"
+    stroke="#f87171"
+    stroke-width="1"
+  />
+  <text
+    x="93"
+    y="127"
+    fill="#fca5a5"
+    font-family="system-ui, -apple-system, sans-serif"
+    font-size="12"
+    font-weight="700"
+    text-anchor="middle"
+  >
+    BEFORE
+  </text>
+  <text
+    x="150"
+    y="128"
+    fill="#e2e8f0"
+    font-family="system-ui, -apple-system, sans-serif"
+    font-size="15"
+    font-weight="600"
+  >
+    Scattered / Missing KRE
+  </text>
+
+  <!-- Scattered source pills -->
+  <rect
+    x="48"
+    y="160"
+    width="290"
+    height="62"
+    rx="10"
+    fill="#1e293b"
+    stroke="#475569"
+  />
+  <circle cx="74" cy="191" r="14" fill="#1e3a5f" />
+  <text
+    x="74"
+    y="196"
+    fill="#93c5fd"
+    font-family="system-ui, sans-serif"
+    font-size="14"
+    font-weight="700"
+    text-anchor="middle"
+  >
+    $
+  </text>
+  <text
+    x="100"
+    y="186"
+    fill="#f1f5f9"
+    font-family="system-ui, sans-serif"
+    font-size="14"
+    font-weight="600"
+  >
+    DXY in market_daily_series
+  </text>
+  <text
+    x="100"
+    y="206"
+    fill="#94a3b8"
+    font-family="system-ui, sans-serif"
+    font-size="12"
+  >
+    No 1w re-entry gate
+  </text>
+
+  <rect
+    x="48"
+    y="238"
+    width="290"
+    height="62"
+    rx="10"
+    fill="#1e293b"
+    stroke="#475569"
+  />
+  <circle cx="74" cy="269" r="14" fill="#1e3a5f" />
+  <text
+    x="74"
+    y="274"
+    fill="#93c5fd"
+    font-family="system-ui, sans-serif"
+    font-size="12"
+    font-weight="700"
+    text-anchor="middle"
+  >
+    HY
+  </text>
+  <text
+    x="100"
+    y="264"
+    fill="#f1f5f9"
+    font-family="system-ui, sans-serif"
+    font-size="14"
+    font-weight="600"
+  >
+    HY_OAS in openbb_macro
+  </text>
+  <text
+    x="100"
+    y="284"
+    fill="#94a3b8"
+    font-family="system-ui, sans-serif"
+    font-size="12"
+  >
+    Only 20d bps in regime pillar
+  </text>
+
+  <rect
+    x="48"
+    y="316"
+    width="290"
+    height="62"
+    rx="10"
+    fill="#2a161c"
+    stroke="#f87171"
+    stroke-dasharray="5 4"
+  />
+  <circle cx="74" cy="347" r="14" fill="#451a1f" />
+  <text
+    x="74"
+    y="352"
+    fill="#fca5a5"
+    font-family="system-ui, sans-serif"
+    font-size="14"
+    font-weight="700"
+    text-anchor="middle"
+  >
+    ?
+  </text>
+  <text
+    x="100"
+    y="342"
+    fill="#fecaca"
+    font-family="system-ui, sans-serif"
+    font-size="14"
+    font-weight="600"
+  >
+    KRE not ingested
+  </text>
+  <text
+    x="100"
+    y="362"
+    fill="#fca5a5"
+    font-family="system-ui, sans-serif"
+    font-size="12"
+  >
+    No KRE vs SPY 1w relative check
+  </text>
+
+  <rect
+    x="48"
+    y="394"
+    width="290"
+    height="62"
+    rx="10"
+    fill="#1e293b"
+    stroke="#475569"
+  />
+  <circle cx="74" cy="425" r="14" fill="#1e3a5f" />
+  <text
+    x="74"
+    y="430"
+    fill="#93c5fd"
+    font-family="system-ui, sans-serif"
+    font-size="11"
+    font-weight="700"
+    text-anchor="middle"
+  >
+    SPY
+  </text>
+  <text
+    x="100"
+    y="420"
+    fill="#f1f5f9"
+    font-family="system-ui, sans-serif"
+    font-size="14"
+    font-weight="600"
+  >
+    SPY in market_daily_series
+  </text>
+  <text
+    x="100"
+    y="440"
+    fill="#94a3b8"
+    font-family="system-ui, sans-serif"
+    font-size="12"
+  >
+    No paired bank-breadth view
+  </text>
+
+  <!-- Broken dashed arrow -->
+  <line
+    x1="193"
+    y1="466"
+    x2="193"
+    y2="520"
+    stroke="#64748b"
+    stroke-width="2"
+    stroke-dasharray="6 5"
+    marker-end="url(#arrowMuted)"
+  />
+  <rect
+    x="48"
+    y="532"
+    width="290"
+    height="90"
+    rx="10"
+    fill="#0f172a"
+    stroke="#334155"
+  />
+  <text
+    x="193"
+    y="566"
+    fill="#94a3b8"
+    font-family="system-ui, sans-serif"
+    font-size="15"
+    font-weight="600"
+    text-anchor="middle"
+  >
+    No Unified Re-Entry View
+  </text>
+  <text
+    x="193"
+    y="592"
+    fill="#64748b"
+    font-family="system-ui, sans-serif"
+    font-size="12"
+    text-anchor="middle"
+  >
+    Manual chart checks across 3 tools
+  </text>
+
+  <!-- Divider arrow -->
+  <line
+    x1="366"
+    y1="370"
+    x2="404"
+    y2="370"
+    stroke="#d4a74a"
+    stroke-width="3"
+    marker-end="url(#arrowGold)"
+  />
+
+  <!-- AFTER Panel (Right) -->
+  <rect
+    x="414"
+    y="92"
+    width="758"
+    height="556"
+    rx="14"
+    fill="#131c2e"
+    stroke="#d4a74a"
+    stroke-width="1.5"
+  />
+  <rect
+    x="434"
+    y="110"
+    width="84"
+    height="26"
+    rx="13"
+    fill="#0f2f26"
+    stroke="#34d399"
+    stroke-width="1"
+  />
+  <text
+    x="476"
+    y="127"
+    fill="#6ee7b7"
+    font-family="system-ui, sans-serif"
+    font-size="12"
+    font-weight="700"
+    text-anchor="middle"
+  >
+    AFTER
+  </text>
+  <text
+    x="530"
+    y="128"
+    fill="#f8fafc"
+    font-family="system-ui, sans-serif"
+    font-size="15"
+    font-weight="600"
+  >
+    oRPC macroReentry.get → /markets Macro Re-Entry Checklist
+  </text>
+
+  <!-- Column 1: 3 Signals (Postgres) -->
+  <!-- Signal 1: DXY -->
+  <rect
+    x="434"
+    y="156"
+    width="240"
+    height="106"
+    rx="10"
+    fill="#0f172a"
+    stroke="#34d399"
+    stroke-width="1.5"
+  />
+  <text
+    x="450"
+    y="180"
+    fill="#f8fafc"
+    font-family="system-ui, sans-serif"
+    font-size="14"
+    font-weight="700"
+  >
+    1. Dollar (DXY)
+  </text>
+  <rect x="610" y="164" width="52" height="20" rx="10" fill="#064e3b" />
+  <text
+    x="636"
+    y="178"
+    fill="#6ee7b7"
+    font-family="system-ui, sans-serif"
+    font-size="11"
+    font-weight="700"
+    text-anchor="middle"
+  >
+    PASS
+  </text>
+  <!-- Mini downward sparkline icon -->
+  <polyline
+    points="452,218 470,210 488,214 506,226 524,234"
+    fill="none"
+    stroke="#34d399"
+    stroke-width="2.5"
+    stroke-linecap="round"
+  />
+  <text
+    x="538"
+    y="216"
+    fill="#6ee7b7"
+    font-family="ui-monospace, monospace"
+    font-size="15"
+    font-weight="700"
+  >
+    -1.15%
+  </text>
+  <text
+    x="538"
+    y="234"
+    fill="#94a3b8"
+    font-family="ui-monospace, monospace"
+    font-size="11"
+  >
+    103.2 → 102.0
+  </text>
+  <text
+    x="450"
+    y="252"
+    fill="#64748b"
+    font-family="system-ui, sans-serif"
+    font-size="11"
+  >
+    1w &lt; 0 · obs 2026-12-15 · Fresh
+  </text>
+
+  <!-- Signal 2: HY_OAS -->
+  <rect
+    x="434"
+    y="278"
+    width="240"
+    height="106"
+    rx="10"
+    fill="#0f172a"
+    stroke="#34d399"
+    stroke-width="1.5"
+  />
+  <text
+    x="450"
+    y="302"
+    fill="#f8fafc"
+    font-family="system-ui, sans-serif"
+    font-size="14"
+    font-weight="700"
+  >
+    2. Credit (HY_OAS)
+  </text>
+  <rect x="610" y="286" width="52" height="20" rx="10" fill="#064e3b" />
+  <text
+    x="636"
+    y="300"
+    fill="#6ee7b7"
+    font-family="system-ui, sans-serif"
+    font-size="11"
+    font-weight="700"
+    text-anchor="middle"
+  >
+    PASS
+  </text>
+  <!-- Mini narrowing bar icon -->
+  <rect x="452" y="330" width="14" height="24" rx="2" fill="#475569" />
+  <rect x="472" y="336" width="14" height="18" rx="2" fill="#64748b" />
+  <rect x="492" y="342" width="14" height="12" rx="2" fill="#34d399" />
+  <text
+    x="518"
+    y="338"
+    fill="#6ee7b7"
+    font-family="ui-monospace, monospace"
+    font-size="15"
+    font-weight="700"
+  >
+    -18 bps
+  </text>
+  <text
+    x="518"
+    y="356"
+    fill="#94a3b8"
+    font-family="ui-monospace, monospace"
+    font-size="11"
+  >
+    3.48% → 3.30%
+  </text>
+  <text
+    x="450"
+    y="374"
+    fill="#64748b"
+    font-family="system-ui, sans-serif"
+    font-size="11"
+  >
+    FRED BAMLH0A0HYM2 · 2026-12-14
+  </text>
+
+  <!-- Signal 3: KRE vs SPY -->
+  <rect
+    x="434"
+    y="400"
+    width="240"
+    height="114"
+    rx="10"
+    fill="#0f172a"
+    stroke="#34d399"
+    stroke-width="1.5"
+  />
+  <text
+    x="450"
+    y="424"
+    fill="#f8fafc"
+    font-family="system-ui, sans-serif"
+    font-size="14"
+    font-weight="700"
+  >
+    3. KRE vs SPY (NEW)
+  </text>
+  <rect x="610" y="408" width="52" height="20" rx="10" fill="#064e3b" />
+  <text
+    x="636"
+    y="422"
+    fill="#6ee7b7"
+    font-family="system-ui, sans-serif"
+    font-size="11"
+    font-weight="700"
+    text-anchor="middle"
+  >
+    PASS
+  </text>
+  <!-- Dual upward lines: KRE steeper than SPY -->
+  <polyline
+    points="452,478 480,472 510,466"
+    fill="none"
+    stroke="#94a3b8"
+    stroke-width="2"
+    stroke-dasharray="3 2"
+  />
+  <polyline
+    points="452,478 480,464 510,446"
+    fill="none"
+    stroke="#34d399"
+    stroke-width="2.5"
+  />
+  <text
+    x="522"
+    y="458"
+    fill="#6ee7b7"
+    font-family="ui-monospace, monospace"
+    font-size="14"
+    font-weight="700"
+  >
+    KRE +3.4%
+  </text>
+  <text
+    x="522"
+    y="476"
+    fill="#94a3b8"
+    font-family="ui-monospace, monospace"
+    font-size="12"
+  >
+    SPY +1.1% (+2.3%)
+  </text>
+  <text
+    x="450"
+    y="502"
+    fill="#64748b"
+    font-family="system-ui, sans-serif"
+    font-size="11"
+  >
+    Paired dates · KRE &gt; 0 &amp; KRE &gt; SPY
+  </text>
+
+  <!-- Converging arrows to AND gate -->
+  <path
+    d="M 674 209 C 712 209, 712 315, 748 315"
+    fill="none"
+    stroke="#34d399"
+    stroke-width="2.2"
+    marker-end="url(#arrowGreen)"
+  />
+  <line
+    x1="674"
+    y1="331"
+    x2="748"
+    y2="331"
+    stroke="#34d399"
+    stroke-width="2.2"
+    marker-end="url(#arrowGreen)"
+  />
+  <path
+    d="M 674 457 C 712 457, 712 347, 748 347"
+    fill="none"
+    stroke="#34d399"
+    stroke-width="2.2"
+    marker-end="url(#arrowGreen)"
+  />
+
+  <!-- Strict AND Gate node -->
+  <rect
+    x="756"
+    y="280"
+    width="128"
+    height="104"
+    rx="14"
+    fill="#1e293b"
+    stroke="#d4a74a"
+    stroke-width="2"
+  />
+  <text
+    x="820"
+    y="314"
+    fill="#f3cf7a"
+    font-family="system-ui, sans-serif"
+    font-size="16"
+    font-weight="700"
+    text-anchor="middle"
+  >
+    STRICT AND
+  </text>
+  <text
+    x="820"
+    y="338"
+    fill="#e2e8f0"
+    font-family="system-ui, sans-serif"
+    font-size="12"
+    text-anchor="middle"
+  >
+    3/3 pass AND
+  </text>
+  <text
+    x="820"
+    y="356"
+    fill="#e2e8f0"
+    font-family="system-ui, sans-serif"
+    font-size="12"
+    text-anchor="middle"
+  >
+    0 stale · 0 missing
+  </text>
+  <text
+    x="820"
+    y="374"
+    fill="#94a3b8"
+    font-family="system-ui, sans-serif"
+    font-size="11"
+    text-anchor="middle"
+  >
+    (stale &gt; 5 cal days)
+  </text>
+
+  <!-- Arrow to Composite Output states -->
+  <line
+    x1="884"
+    y1="332"
+    x2="918"
+    y2="332"
+    stroke="#d4a74a"
+    stroke-width="2.5"
+    marker-end="url(#arrowGold)"
+  />
+
+  <!-- Composite States Stack -->
+  <rect
+    x="926"
+    y="170"
+    width="226"
+    height="82"
+    rx="10"
+    fill="#064e3b"
+    stroke="#34d399"
+    stroke-width="2"
+  />
+  <text
+    x="942"
+    y="196"
+    fill="#ecfdf5"
+    font-family="system-ui, sans-serif"
+    font-size="14"
+    font-weight="700"
+  >
+    3/3 Risk-On Re-Entry
+  </text>
+  <text
+    x="942"
+    y="216"
+    fill="#a7f3d0"
+    font-family="system-ui, sans-serif"
+    font-size="12"
+  >
+    reentryActive = true
+  </text>
+  <text
+    x="942"
+    y="236"
+    fill="#6ee7b7"
+    font-family="system-ui, sans-serif"
+    font-size="11"
+  >
+    All 3 fresh &amp; aligned
+  </text>
+
+  <rect
+    x="926"
+    y="268"
+    width="226"
+    height="74"
+    rx="10"
+    fill="#1e293b"
+    stroke="#64748b"
+    stroke-width="1.5"
+  />
+  <text
+    x="942"
+    y="294"
+    fill="#f1f5f9"
+    font-family="system-ui, sans-serif"
+    font-size="14"
+    font-weight="700"
+  >
+    0/3 · 1/3 · 2/3 Not Aligned
+  </text>
+  <text
+    x="942"
+    y="314"
+    fill="#cbd5e1"
+    font-family="system-ui, sans-serif"
+    font-size="12"
+  >
+    reentryActive = false
+  </text>
+  <text
+    x="942"
+    y="330"
+    fill="#94a3b8"
+    font-family="system-ui, sans-serif"
+    font-size="11"
+  >
+    Exact passing count shown
+  </text>
+
+  <rect
+    x="926"
+    y="358"
+    width="226"
+    height="74"
+    rx="10"
+    fill="#3b2810"
+    stroke="#f59e0b"
+    stroke-width="1.5"
+  />
+  <text
+    x="942"
+    y="384"
+    fill="#fef3c7"
+    font-family="system-ui, sans-serif"
+    font-size="14"
+    font-weight="700"
+  >
+    Stale (Never Green)
+  </text>
+  <text
+    x="942"
+    y="404"
+    fill="#fde68a"
+    font-family="system-ui, sans-serif"
+    font-size="12"
+  >
+    reentryActive = false
+  </text>
+  <text
+    x="942"
+    y="420"
+    fill="#fcd34d"
+    font-family="system-ui, sans-serif"
+    font-size="11"
+  >
+    Any series &gt; 5 days old
+  </text>
+
+  <rect
+    x="926"
+    y="448"
+    width="226"
+    height="74"
+    rx="10"
+    fill="#2a161c"
+    stroke="#f87171"
+    stroke-width="1.5"
+  />
+  <text
+    x="942"
+    y="474"
+    fill="#fee2e2"
+    font-family="system-ui, sans-serif"
+    font-size="14"
+    font-weight="700"
+  >
+    Incomplete (Fail Closed)
+  </text>
+  <text
+    x="942"
+    y="494"
+    fill="#fecaca"
+    font-family="system-ui, sans-serif"
+    font-size="12"
+  >
+    reentryActive = false
+  </text>
+  <text
+    x="942"
+    y="510"
+    fill="#fca5a5"
+    font-family="system-ui, sans-serif"
+    font-size="11"
+  >
+    Missing series or 1w pair
+  </text>
+
+  <!-- Bottom guardrail strip inside AFTER -->
+  <rect
+    x="434"
+    y="538"
+    width="718"
+    height="90"
+    rx="10"
+    fill="#0f172a"
+    stroke="#334155"
+  />
+  <text
+    x="454"
+    y="566"
+    fill="#f3cf7a"
+    font-family="system-ui, sans-serif"
+    font-size="13"
+    font-weight="700"
+  >
+    GUARDRAILS &amp; PARITY
+  </text>
+  <text
+    x="454"
+    y="588"
+    fill="#cbd5e1"
+    font-family="system-ui, sans-serif"
+    font-size="12"
+  >
+    • Research context only: never places, sizes, or authorizes an order.
+    Defined-risk options under 2% max-loss gate — never shares.
+  </text>
+  <text
+    x="454"
+    y="610"
+    fill="#cbd5e1"
+    font-family="system-ui, sans-serif"
+    font-size="12"
+  >
+    • KRE added to OpenBB cross-asset-prices, OPENBB_CROSS_ASSET_SERIES_KINDS,
+    STRATEGY_SERIES_IDS &amp; worker SERIES_IDS (37).
+  </text>
+</svg>

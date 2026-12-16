@@ -37,6 +37,7 @@ YAHOO_SYMBOLS: dict[str, str] = {
     "MOVE": "^MOVE",
     "DBC": "DBC",
     "KWEB": "KWEB",
+    "KRE": "KRE",
     "SOXX": "SOXX",
     "JETS": "JETS",
     "XLB": "XLB",
