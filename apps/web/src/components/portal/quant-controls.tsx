@@ -112,12 +112,12 @@ export const TerminalSelect = <T extends string = string>({
       }
     };
     document.addEventListener("mousedown", handlePointerDown);
-    document.addEventListener("keydown", handleKeyDown, true);
+    window.addEventListener("keydown", handleKeyDown, true);
     window.addEventListener("resize", updatePosition);
     window.addEventListener("scroll", updatePosition, true);
     return () => {
       document.removeEventListener("mousedown", handlePointerDown);
-      document.removeEventListener("keydown", handleKeyDown, true);
+      window.removeEventListener("keydown", handleKeyDown, true);
       window.removeEventListener("resize", updatePosition);
       window.removeEventListener("scroll", updatePosition, true);
     };
@@ -394,7 +394,7 @@ export const TerminalSlider = ({
   };
 
   const handlePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (disabled) {
+    if (disabled || event.button !== 0) {
       return;
     }
     draggingRef.current = true;
@@ -440,13 +440,14 @@ export const TerminalSlider = ({
       aria-valuemin={min}
       aria-valuenow={value}
       className={cn(
-        "relative flex min-h-11 w-full cursor-pointer select-none items-center focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",
+        "relative flex min-h-11 w-full cursor-pointer touch-none select-none items-center focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",
         disabled && "cursor-not-allowed opacity-50",
         className
       )}
       data-terminal-slider=""
       id={id}
       onKeyDown={handleKeyDown}
+      onLostPointerCapture={handlePointerEnd}
       onPointerCancel={handlePointerEnd}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
@@ -494,6 +495,13 @@ export const TerminalDrawer = ({
       )}
       closeLabel="Close drawer"
       description={description}
+      onEscapeKeyDown={(event) => {
+        if (
+          document.querySelector('[role="dialog"] [role="listbox"]') !== null
+        ) {
+          event.preventDefault();
+        }
+      }}
       title={title}
     >
       <DialogBody className="flex-1 overflow-y-auto pt-2">

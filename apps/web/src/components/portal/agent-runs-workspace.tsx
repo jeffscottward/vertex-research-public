@@ -373,7 +373,7 @@ export const AgentRunsWorkspace = ({
         description="Manual entry. Agents create tasks through agentOps.tasks.create with the same fields."
         onOpenChange={(next) => {
           setCreateOpen(next);
-          if (next) setCreateFeedback(null);
+          if (!next) setCreateFeedback(null);
         }}
         open={createOpen}
         title="Create task"

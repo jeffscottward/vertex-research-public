@@ -118,8 +118,8 @@ describe("TerminalSelect", () => {
     });
     expect(container.querySelector('[role="listbox"]')).not.toBeNull();
     await act(async () => {
-      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
-      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
     });
     expect(container.querySelector('[role="listbox"]')).toBeNull();
     expect(document.activeElement).toBe(trigger);
@@ -233,8 +233,10 @@ describe("TerminalSelect", () => {
     expect(listbox?.getAttribute("aria-labelledby")).toBe("sel-labelled");
     expect(listbox?.style.position).toBe("fixed");
     expect(listbox?.style.bottom).not.toBe("");
+  });
 
-    // Inside TerminalDrawer: listbox uses absolute positioning and Escape closes only the listbox, not the drawer
+  it("closes only the listbox on Escape inside TerminalDrawer, then closes the drawer on a second Escape", async () => {
+    const onChange = vi.fn();
     const onOpenChange = vi.fn();
     await mount(
       <TerminalDrawer
@@ -260,8 +262,10 @@ describe("TerminalSelect", () => {
       '[role="dialog"] [role="listbox"]'
     );
     expect(drawerListbox?.style.position).toBe("");
+
+    // First Escape on trigger closes only the listbox (window capture runs before Radix document capture)
     await act(async () => {
-      document.dispatchEvent(
+      drawerTrigger?.dispatchEvent(
         new KeyboardEvent("keydown", {
           bubbles: true,
           cancelable: true,
@@ -272,6 +276,42 @@ describe("TerminalSelect", () => {
     expect(
       document.querySelector('[role="dialog"] [role="listbox"]')
     ).toBeNull();
+    expect(onOpenChange).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(drawerTrigger);
+
+    // Second Escape with no open listbox closes the drawer
+    await act(async () => {
+      drawerTrigger?.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          bubbles: true,
+          cancelable: true,
+          key: "Escape",
+        })
+      );
+    });
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it("blocks TerminalDrawer Escape dismissal if an unmanaged listbox is present inside the drawer", async () => {
+    const onOpenChange = vi.fn();
+    await mount(
+      <TerminalDrawer
+        onOpenChange={onOpenChange}
+        open={true}
+        title="Drawer Guard"
+      >
+        <div role="listbox" />
+      </TerminalDrawer>
+    );
+    await act(async () => {
+      document.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          bubbles: true,
+          cancelable: true,
+          key: "Escape",
+        })
+      );
+    });
     expect(onOpenChange).not.toHaveBeenCalled();
   });
 });
@@ -366,8 +406,15 @@ describe("TerminalSlider", () => {
     (
       slider as HTMLDivElement & { setPointerCapture?: (id: number) => void }
     ).setPointerCapture = setPointerCapture;
-    // Pointer move before pointerdown is ignored
+    // Non-primary button and pointer move before pointerdown are ignored
     await act(async () => {
+      slider?.dispatchEvent(
+        new MouseEvent("pointerdown", {
+          bubbles: true,
+          button: 2,
+          clientX: 250,
+        })
+      );
       slider?.dispatchEvent(
         new MouseEvent("pointermove", { bubbles: true, clientX: 200 })
       );
