@@ -143,7 +143,8 @@ test("browser latency on real stored history", async ({ page }) => {
   const results: Record<string, unknown>[] = [];
   for (const entry of loaded) {
     const key = `${entry.series.symbol}:${entry.series.timeframe}`;
-    await page.getByLabel("Bars", { exact: true }).selectOption(key);
+    await page.getByLabel("Bars", { exact: true }).click();
+    await page.locator(`[role="option"][data-option-value="${key}"]`).click();
     await expect(status).toHaveAttribute("data-instant-status", "ready", {
       timeout: 60_000,
     });

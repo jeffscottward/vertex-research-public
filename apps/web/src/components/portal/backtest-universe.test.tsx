@@ -51,13 +51,20 @@ const mount = async (element: ReactElement) => {
   return container;
 };
 
-const choose = async (select: HTMLSelectElement, value: string) => {
+const choose = async (
+  container: HTMLElement,
+  trigger: HTMLButtonElement,
+  value: string
+) => {
   await act(async () => {
-    Object.getOwnPropertyDescriptor(
-      HTMLSelectElement.prototype,
-      "value"
-    )?.set?.call(select, value);
-    select.dispatchEvent(new Event("change", { bubbles: true }));
+    trigger.click();
+    await Promise.resolve();
+  });
+  const option = container.querySelector<HTMLButtonElement>(
+    `[role="option"][data-option-value="${value}"]`
+  );
+  await act(async () => {
+    option?.click();
     await Promise.resolve();
   });
 };
@@ -166,17 +173,26 @@ describe("UniverseSelect", () => {
     );
     const label = container.querySelector("label");
     expect(label?.textContent).toBe("Universe");
-    const select = container.querySelector("select") as HTMLSelectElement;
+    expect(container.querySelector("select")).toBeNull();
+    const select = container.querySelector<HTMLButtonElement>(
+      '[role="combobox"]'
+    ) as HTMLButtonElement;
     expect(label?.getAttribute("for")).toBe(select.id);
-    expect(select.value).toBe("core7-futures");
-    expect(select.className).toBe(
-      "min-h-11 rounded-md border bg-background px-3 text-sm"
-    );
-    expect([...select.options].map((option) => option.textContent)).toEqual([
-      "Core 7 futures",
-      "Core 7 ETF twins",
-      "All stored series",
-    ]);
+    expect(select.dataset["value"]).toBe("core7-futures");
+    expect(select.className).toContain("border-border");
+    await act(async () => {
+      select.click();
+      await Promise.resolve();
+    });
+    expect(
+      [...container.querySelectorAll('[role="option"]')].map(
+        (option) => option.textContent
+      )
+    ).toEqual(["Core 7 futures", "Core 7 ETF twins", "All stored series"]);
+    await act(async () => {
+      select.click();
+      await Promise.resolve();
+    });
     const members = container.querySelector("[data-universe-members]");
     expect(members?.textContent).toBe(
       "ES=F S&P 500 · NQ=F Nasdaq-100 (no bars) · YM=F Dow 30 (no bars) · RTY=F Russell 2000 (no bars) · GC=F Gold (no bars) · SI=F Silver (no bars) · CL=F WTI crude oil"
@@ -184,13 +200,13 @@ describe("UniverseSelect", () => {
     expect(select.getAttribute("aria-describedby")).toBe(members?.id);
     expect(container.querySelector("[data-universe-fallback]")).toBeNull();
 
-    await choose(select, "core7-etf-twins");
+    await choose(container, select, "core7-etf-twins");
     expect(onPick).toHaveBeenLastCalledWith("core7-etf-twins");
     expect(
       container.querySelector("[data-universe-members]")?.textContent
     ).toMatch(/^SPY S&P 500 · QQQ Nasdaq-100 \(no bars\)/u);
 
-    await choose(select, "all");
+    await choose(container, select, "all");
     expect(onPick).toHaveBeenLastCalledWith("all");
     expect(container.querySelector("[data-universe-members]")).toBeNull();
     expect(select.hasAttribute("aria-describedby")).toBe(false);
@@ -207,9 +223,11 @@ describe("UniverseSelect", () => {
         value="core7-etf-twins"
       />
     );
-    const select = container.querySelector("select") as HTMLSelectElement;
+    const select = container.querySelector<HTMLButtonElement>(
+      '[role="combobox"]'
+    ) as HTMLButtonElement;
     expect(select.id).toBe("universe");
-    expect(select.className).toBe("custom");
+    expect(select.className).toContain("custom");
     const note = container.querySelector("[data-universe-fallback]");
     expect(note?.textContent).toBe(
       "No stored bars for Core 7 ETF twins yet. Showing all stored series."

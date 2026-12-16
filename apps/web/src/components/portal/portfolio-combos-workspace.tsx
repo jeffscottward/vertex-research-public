@@ -14,6 +14,9 @@ import {
   DEFAULT_BACKTEST_UNIVERSE_ID,
 } from "@darkfactory/shared/universes";
 import {
+  Badge,
+  Button,
+  Input,
   Table,
   TableBody,
   TableCaption,
@@ -44,6 +47,7 @@ import {
   writeQuery,
 } from "./backtest-lab-query.ts";
 import { describeMarketDataFailure } from "./market-data-client.ts";
+import { TerminalSlider, TerminalSwitch } from "./quant-controls.tsx";
 
 // Portfolio combos: pick finished backtest runs, give each a weight of one shared deposit and read
 // the combined equity, drawdown overlap, return correlation and a robust/degrading verdict per slot.
@@ -250,156 +254,239 @@ type LoadState =
 const NO_RUNS: readonly BacktestRunSummary[] = [];
 const CACHE_LIMIT = 20;
 
-const ComboReport = ({ combo }: Readonly<{ combo: BacktestCombo }>) => (
-  <section aria-label="Combined portfolio" className="grid gap-4">
-    <h2 className="font-semibold text-lg">Combined portfolio</h2>
-    <dl className="grid grid-cols-2 gap-3 text-sm md:grid-cols-4">
-      {[
-        ["Deposit", money.format(combo.deposit)],
-        ["Final equity", money.format(combo.finalEquity)],
-        ["Net profit", money.format(combo.netProfit)],
-        ["Cash (unallocated)", money.format(combo.cash)],
-        ["CAGR", percent(combo.stats.cagr, combo.stats.cagrReason)],
-        ["Sharpe", ratio(combo.stats.sharpe, combo.stats.sharpeReason)],
-        ["Max drawdown", percent(combo.stats.maxDrawdownPct)],
-        ["Joint drawdown share", percent(combo.jointDrawdownShare)],
-      ].map(([label, value]) => (
-        <div className="rounded-md border p-3" key={label}>
-          <dt className="text-muted-foreground">{label}</dt>
-          <dd className="font-medium tabular-nums">{value}</dd>
+const correlationCellTone = (
+  value: number | null,
+  isDiagonal: boolean
+): string => {
+  if (isDiagonal) return "bg-info-subtle/60 text-foreground";
+  if (value === null) return "bg-muted/40 text-muted-foreground";
+  if (value <= 0.25) return "bg-success-subtle/60 text-success";
+  if (value <= 0.6) return "bg-warning-subtle/60 text-warning";
+  return "bg-destructive-subtle/60 text-destructive";
+};
+
+const ComboReport = ({ combo }: Readonly<{ combo: BacktestCombo }>) => {
+  const linePath = equityPath(combo.points, CHART_WIDTH, CHART_HEIGHT);
+  const areaPath =
+    linePath === ""
+      ? ""
+      : `${linePath} L${CHART_WIDTH},${CHART_HEIGHT} L0,${CHART_HEIGHT} Z`;
+  return (
+    <section aria-label="Combined portfolio" className="grid min-w-0 gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="font-semibold text-lg">Combined portfolio</h2>
+        <Badge
+          variant={combo.diversification.diversified ? "default" : "secondary"}
+        >
+          {combo.diversification.diversified
+            ? "Diversified"
+            : "Not diversified"}
+        </Badge>
+      </div>
+      <dl className="grid grid-cols-2 gap-3 text-sm xl:grid-cols-4">
+        {[
+          ["Sharpe", ratio(combo.stats.sharpe, combo.stats.sharpeReason)],
+          ["Max drawdown", percent(combo.stats.maxDrawdownPct)],
+          ["Final equity", money.format(combo.finalEquity)],
+          ["CAGR", percent(combo.stats.cagr, combo.stats.cagrReason)],
+          ["Deposit", money.format(combo.deposit)],
+          ["Net profit", money.format(combo.netProfit)],
+          ["Cash (unallocated)", money.format(combo.cash)],
+          ["Joint drawdown share", percent(combo.jointDrawdownShare)],
+        ].map(([label, value]) => (
+          <div
+            className="rounded-lg border border-border bg-card p-3"
+            key={label}
+          >
+            <dt className="text-muted-foreground text-xs">{label}</dt>
+            <dd className="mt-1 font-mono font-semibold text-base tabular-nums">
+              {value}
+            </dd>
+          </div>
+        ))}
+      </dl>
+      <div className="rounded-xl border border-border bg-card p-4">
+        <div className="mb-2 flex items-center justify-between text-xs">
+          <span className="font-medium text-foreground">
+            Combined Equity Curve
+          </span>
+          <span className="font-mono text-muted-foreground tabular-nums">
+            {combo.points.length} pts
+          </span>
         </div>
-      ))}
-    </dl>
-    <svg
-      aria-label="Combined equity curve"
-      className="h-auto w-full rounded-md border bg-background"
-      role="img"
-      viewBox={`0 0 ${CHART_WIDTH} ${CHART_HEIGHT}`}
-    >
-      <path
-        d={equityPath(combo.points, CHART_WIDTH, CHART_HEIGHT)}
-        fill="none"
-        stroke="var(--vx-gold)"
-        strokeWidth={1.5}
-      />
-    </svg>
-    <p className="text-sm">
-      Diversification:{" "}
-      <strong>
-        {combo.diversification.diversified ? "diversified" : "not diversified"}
-      </strong>{" "}
-      (combined max drawdown{" "}
-      {percent(combo.diversification.combinedDrawdownPct)} against weighted slot
-      max drawdown {percent(combo.diversification.weightedSlotDrawdownPct)},
-      volatility ratio{" "}
-      {ratio(combo.diversification.ratio, combo.diversification.ratioReason)})
-    </p>
-    <div className="overflow-x-auto">
-      <Table className="w-full text-sm">
-        <TableCaption className="mt-0 caption-top text-left font-medium text-foreground">
-          Slots
-        </TableCaption>
-        <TableHeader>
-          <TableRow className="text-left">
-            <TableHead scope="col">#</TableHead>
-            <TableHead scope="col">Slot</TableHead>
-            <TableHead scope="col">Weight</TableHead>
-            <TableHead scope="col">P&amp;L</TableHead>
-            <TableHead scope="col">Full Sharpe</TableHead>
-            <TableHead scope="col">Recent Sharpe</TableHead>
-            <TableHead scope="col">Full max DD</TableHead>
-            <TableHead scope="col">Recent max DD</TableHead>
-            <TableHead scope="col">Verdict</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {combo.slots.map((slot, index) => (
-            <TableRow key={slot.runId}>
-              <TableCell className="whitespace-normal">{index + 1}</TableCell>
-              <TableCell className="whitespace-normal">
-                {slot.label}
-                <span className="block text-muted-foreground text-xs">
-                  Revision{" "}
-                  {slot.strategyRevision === null
-                    ? "none (no linked strategy)"
-                    : slot.strategyRevision.slice(0, 12)}
-                </span>
-              </TableCell>
-              <TableCell className="whitespace-normal">
-                {percent(slot.weight)}
-              </TableCell>
-              <TableCell className="whitespace-normal tabular-nums">
-                {money.format(slot.pnl)}
-              </TableCell>
-              <TableCell className="whitespace-normal">
-                {ratio(slot.full.sharpe, slot.full.sharpeReason)}
-              </TableCell>
-              <TableCell className="whitespace-normal">
-                {ratio(slot.recent.sharpe, slot.recent.sharpeReason)}
-              </TableCell>
-              <TableCell className="whitespace-normal">
-                {percent(slot.full.maxDrawdownPct)}
-              </TableCell>
-              <TableCell className="whitespace-normal">
-                {percent(slot.recent.maxDrawdownPct)}
-              </TableCell>
-              <TableCell className="whitespace-normal">
-                {slot.verdict}
-                <span className="block text-muted-foreground text-xs">
-                  {slot.verdictReason}
-                </span>
-              </TableCell>
-            </TableRow>
+        <svg
+          aria-label="Combined equity curve"
+          className="h-auto w-full rounded-md border border-border/60 bg-background"
+          role="img"
+          viewBox={`0 0 ${CHART_WIDTH} ${CHART_HEIGHT}`}
+        >
+          {[0.25, 0.5, 0.75].map((fraction) => (
+            <line
+              key={fraction}
+              stroke="var(--border)"
+              strokeDasharray="4 4"
+              strokeWidth={1}
+              x1={0}
+              x2={CHART_WIDTH}
+              y1={CHART_HEIGHT * fraction}
+              y2={CHART_HEIGHT * fraction}
+            />
           ))}
-        </TableBody>
-      </Table>
-    </div>
-    <div className="overflow-x-auto">
-      <Table className="w-auto text-sm">
-        <TableCaption className="mt-0 caption-top text-left font-medium text-foreground">
-          Return correlation / drawdown overlap
-        </TableCaption>
-        <TableHeader>
-          <TableRow>
-            <TableHead scope="col">Slot</TableHead>
-            {combo.slots.map((slot, index) => (
-              <TableHead key={slot.runId} scope="col">
-                {index + 1}
-              </TableHead>
-            ))}
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {combo.slots.map((slot, row) => (
-            <TableRow key={slot.runId}>
-              <TableHead className="h-auto whitespace-normal" scope="row">
-                {row + 1}
-              </TableHead>
-              {combo.slots.map((other, column) => (
-                <TableCell
-                  className="whitespace-normal px-2 tabular-nums"
-                  key={other.runId}
-                >
-                  {ratio(
-                    (combo.correlation[row] as (number | null)[])[column] as
-                      | number
-                      | null,
-                    // The server reasons over the dates both runs cover.
-                    combo.correlationReasons?.[row]?.[column] ?? undefined
-                  )}{" "}
-                  /{" "}
-                  {percent(
-                    (combo.drawdownOverlap[row] as number[])[column] as number
-                  )}
-                </TableCell>
+          {areaPath === "" ? null : (
+            <path d={areaPath} fill="var(--vx-gold)" fillOpacity={0.12} />
+          )}
+          <path
+            d={linePath}
+            fill="none"
+            stroke="var(--vx-gold)"
+            strokeWidth={2}
+          />
+        </svg>
+        <p className="mt-3 text-muted-foreground text-xs">
+          Diversification:{" "}
+          <strong className="text-foreground">
+            {combo.diversification.diversified
+              ? "diversified"
+              : "not diversified"}
+          </strong>{" "}
+          (combined max drawdown{" "}
+          {percent(combo.diversification.combinedDrawdownPct)} against weighted
+          slot max drawdown{" "}
+          {percent(combo.diversification.weightedSlotDrawdownPct)}, volatility
+          ratio{" "}
+          {ratio(
+            combo.diversification.ratio,
+            combo.diversification.ratioReason
+          )}
+          )
+        </p>
+      </div>
+      <div className="overflow-x-auto rounded-xl border border-border bg-card p-4">
+        <Table className="w-full text-sm">
+          <TableCaption className="mt-0 caption-top text-left font-medium text-foreground">
+            Return correlation / drawdown overlap
+          </TableCaption>
+          <TableHeader>
+            <TableRow>
+              <TableHead scope="col">Slot</TableHead>
+              {combo.slots.map((slot, index) => (
+                <TableHead className="text-right" key={slot.runId} scope="col">
+                  #{index + 1}
+                </TableHead>
               ))}
             </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    </div>
-  </section>
-);
+          </TableHeader>
+          <TableBody>
+            {combo.slots.map((slot, row) => (
+              <TableRow key={slot.runId}>
+                <TableHead className="h-auto whitespace-normal" scope="row">
+                  #{row + 1}
+                </TableHead>
+                {combo.slots.map((other, column) => {
+                  const corrValue = (
+                    combo.correlation[row] as (number | null)[]
+                  )[column] as number | null;
+                  return (
+                    <TableCell
+                      className={`whitespace-normal px-2 text-right font-mono text-xs tabular-nums ${correlationCellTone(corrValue, row === column)}`}
+                      key={other.runId}
+                    >
+                      {ratio(
+                        corrValue,
+                        // The server reasons over the dates both runs cover.
+                        combo.correlationReasons?.[row]?.[column] ?? undefined
+                      )}{" "}
+                      /{" "}
+                      {percent(
+                        (combo.drawdownOverlap[row] as number[])[
+                          column
+                        ] as number
+                      )}
+                    </TableCell>
+                  );
+                })}
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+      <div className="overflow-x-auto rounded-xl border border-border bg-card p-4">
+        <Table className="w-full text-sm">
+          <TableCaption className="mt-0 caption-top text-left font-medium text-foreground">
+            Slots
+          </TableCaption>
+          <TableHeader>
+            <TableRow className="text-left">
+              <TableHead scope="col">#</TableHead>
+              <TableHead scope="col">Slot</TableHead>
+              <TableHead className="text-right" scope="col">
+                Weight
+              </TableHead>
+              <TableHead className="text-right" scope="col">
+                P&amp;L
+              </TableHead>
+              <TableHead className="text-right" scope="col">
+                Full Sharpe
+              </TableHead>
+              <TableHead className="text-right" scope="col">
+                Recent Sharpe
+              </TableHead>
+              <TableHead className="text-right" scope="col">
+                Full max DD
+              </TableHead>
+              <TableHead className="text-right" scope="col">
+                Recent max DD
+              </TableHead>
+              <TableHead scope="col">Verdict</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {combo.slots.map((slot, index) => (
+              <TableRow key={slot.runId}>
+                <TableCell className="whitespace-normal font-mono tabular-nums">
+                  {index + 1}
+                </TableCell>
+                <TableCell className="whitespace-normal">
+                  {slot.label}
+                  <span className="block text-muted-foreground text-xs">
+                    Revision{" "}
+                    {slot.strategyRevision === null
+                      ? "none (no linked strategy)"
+                      : slot.strategyRevision.slice(0, 12)}
+                  </span>
+                </TableCell>
+                <TableCell className="whitespace-normal text-right font-mono tabular-nums">
+                  {percent(slot.weight)}
+                </TableCell>
+                <TableCell className="whitespace-normal text-right font-mono tabular-nums">
+                  {money.format(slot.pnl)}
+                </TableCell>
+                <TableCell className="whitespace-normal text-right font-mono tabular-nums">
+                  {ratio(slot.full.sharpe, slot.full.sharpeReason)}
+                </TableCell>
+                <TableCell className="whitespace-normal text-right font-mono tabular-nums">
+                  {ratio(slot.recent.sharpe, slot.recent.sharpeReason)}
+                </TableCell>
+                <TableCell className="whitespace-normal text-right font-mono tabular-nums">
+                  {percent(slot.full.maxDrawdownPct)}
+                </TableCell>
+                <TableCell className="whitespace-normal text-right font-mono tabular-nums">
+                  {percent(slot.recent.maxDrawdownPct)}
+                </TableCell>
+                <TableCell className="whitespace-normal">
+                  <Badge variant="outline">{slot.verdict}</Badge>
+                  <span className="mt-0.5 block text-muted-foreground text-xs">
+                    {slot.verdictReason}
+                  </span>
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+    </section>
+  );
+};
 
 export const PortfolioCombosWorkspace = ({
   gateway,
@@ -486,6 +573,10 @@ export const PortfolioCombosWorkspace = ({
         },
         (error: unknown) => {
           if (latest.current !== ticket) return;
+          if (isOperatorAccessDenied(error)) {
+            setState({ type: "forbidden" });
+            return;
+          }
           setCombo(null);
           setFailure(describeMarketDataFailure(error).message);
           setBusy(false);
@@ -527,115 +618,172 @@ export const PortfolioCombosWorkspace = ({
 
   const weightSum = weightTotal(request);
   const slotLimit = slotLimitMessage(request);
+  const activeIds = request.slots.map((slot) => slot.runId);
+  const overWeight = weightSum > 1 + WEIGHT_TOLERANCE;
   return (
     <div className="grid gap-6">
-      <section aria-label="Slots" className="grid gap-3">
-        <h2 className="font-semibold text-lg">Slots</h2>
-        <p className="text-muted-foreground text-sm">
-          Research only. A combination is a screening result; it does not
-          authorize a trade.
-        </p>
-        {runs.length === 0 ? (
-          <p className="text-sm">
-            No finished backtest runs. Run backtests on the Backtest runs page
-            first.
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3">
+        <div className="min-w-0">
+          <p className="font-medium text-foreground text-sm">
+            Strategy Sleeves ({activeIds.length} Active of {runs.length})
           </p>
-        ) : (
-          <>
-            <p className="text-muted-foreground text-sm">
-              The page starts with the newest finished runs, Core 7 futures
-              first. Tick runs or change weights to combine another mix.
-            </p>
-            <ul className="grid gap-2" data-click-private="">
-              {runs.map((run) => {
-                const label = describeRun(run);
-                const weight = weights[run.id];
-                return (
-                  <li
-                    className="flex flex-wrap items-center gap-3"
-                    key={run.id}
-                  >
-                    <label className="flex min-h-11 items-center gap-2 text-sm">
-                      <input
-                        checked={weight !== undefined}
-                        className="size-5"
-                        onChange={(event) =>
-                          setWeights((current) => {
-                            const next = { ...current };
-                            if (event.target.checked) next[run.id] = 0.25;
-                            else delete next[run.id];
-                            return next;
-                          })
-                        }
-                        type="checkbox"
-                      />
-                      {label}
-                    </label>
-                    {weight === undefined ? null : (
-                      <input
-                        aria-label={`Weight for ${label}`}
-                        className="min-h-11 w-24 rounded-md border bg-background px-3 text-sm"
-                        max={1}
-                        min={0}
-                        onChange={(event) =>
-                          setWeights((current) => ({
-                            ...current,
-                            [run.id]: Number(event.target.value),
-                          }))
-                        }
-                        step={0.05}
-                        type="number"
-                        value={weight}
-                      />
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          </>
-        )}
-        <div className="flex flex-wrap items-end gap-3">
-          <div className="grid gap-1">
-            <label className="font-medium text-sm" htmlFor={depositId}>
-              Shared deposit
-            </label>
-            <input
-              className="min-h-11 rounded-md border bg-background px-3 text-sm"
-              id={depositId}
-              min={1}
-              onChange={(event) => setDeposit(Number(event.target.value))}
-              type="number"
-              value={deposit}
-            />
-          </div>
-          <button
-            className="min-h-11 rounded-md border px-4 font-medium text-sm"
+          <p className="text-muted-foreground text-xs">
+            Research only. A combination is a screening result; it does not
+            authorize a trade.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <span
+            className={`inline-flex min-h-9 items-center rounded-md border px-2.5 font-mono text-xs tabular-nums ${
+              overWeight
+                ? "border-destructive-border bg-destructive-subtle text-destructive"
+                : "border-success-border bg-success-subtle text-success"
+            }`}
+          >
+            Weights total {percent(weightSum)}
+            {overWeight ? " (above 100%)" : ""}
+          </span>
+          <Button
+            disabled={activeIds.length === 0}
+            onClick={() => setWeights(equalWeights(activeIds))}
+            type="button"
+            variant="outline"
+          >
+            Equal Weight
+          </Button>
+          <Button
             disabled={busy || !canCombine(request)}
             onClick={() => send(request)}
             type="button"
           >
             Combine
-          </button>
-          <span className="text-sm">
-            Weights total {percent(weightSum)}
-            {weightSum > 1 + WEIGHT_TOLERANCE ? " (above 100%)" : ""}
-          </span>
+          </Button>
+        </div>
+      </div>
+
+      <div className="grid gap-6 xl:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] xl:items-start">
+        <section
+          aria-label="Slots"
+          className="grid min-w-0 gap-4 rounded-xl border border-border bg-card p-4"
+        >
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <h2 className="font-semibold text-base">Slots</h2>
+              <p className="text-muted-foreground text-xs">
+                The page starts with the newest finished runs, Core 7 futures
+                first. Toggle sleeves or adjust weights to combine another mix.
+              </p>
+            </div>
+            <div className="grid gap-1">
+              <label className="font-medium text-xs" htmlFor={depositId}>
+                Shared deposit
+              </label>
+              <Input
+                className="w-36 text-right font-mono tabular-nums"
+                id={depositId}
+                min={1}
+                onChange={(event) => setDeposit(Number(event.target.value))}
+                type="number"
+                value={deposit}
+              />
+            </div>
+          </div>
           {slotLimit === null ? null : (
-            <span className="text-sm">{slotLimit}</span>
+            <p className="text-destructive text-xs">{slotLimit}</p>
           )}
           {busy ? (
-            <span className="text-sm" role="status">
+            <p className="text-muted-foreground text-xs" role="status">
               Combining runs
-            </span>
+            </p>
           ) : null}
-        </div>
-        {failure === null ? null : (
-          <p className="text-destructive text-sm" role="alert">
-            {failure}
-          </p>
-        )}
-      </section>
-      {combo === null ? null : <ComboReport combo={combo} />}
+          {failure === null ? null : (
+            <p className="text-destructive text-sm" role="alert">
+              {failure}
+            </p>
+          )}
+          {runs.length === 0 ? (
+            <p className="text-muted-foreground text-sm">
+              No finished backtest runs. Run backtests on the Backtest runs page
+              first.
+            </p>
+          ) : (
+            <ul
+              className="max-h-[38rem] divide-y divide-border overflow-y-auto rounded-lg border border-border bg-background/50"
+              data-click-private=""
+            >
+              {runs.map((run) => {
+                const label = describeRun(run);
+                const weight = weights[run.id];
+                const isActive = weight !== undefined;
+                return (
+                  <li
+                    className={`flex flex-wrap items-center gap-3 px-3 py-2 transition-colors ${
+                      isActive ? "bg-primary-subtle/20" : ""
+                    }`}
+                    key={run.id}
+                  >
+                    <TerminalSwitch
+                      ariaLabel={label}
+                      checked={isActive}
+                      onCheckedChange={(checked) =>
+                        setWeights((current) => {
+                          const next = { ...current };
+                          if (checked) next[run.id] = 0.25;
+                          else delete next[run.id];
+                          return next;
+                        })
+                      }
+                    />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate font-medium text-foreground text-sm">
+                        {label}
+                      </p>
+                    </div>
+                    {weight === undefined ? (
+                      <span className="font-mono text-muted-foreground text-xs tabular-nums">
+                        0%
+                      </span>
+                    ) : (
+                      <div className="flex w-full items-center gap-2 sm:w-52">
+                        <TerminalSlider
+                          ariaLabel={`Weight slider for ${label}`}
+                          className="min-w-0 flex-1"
+                          max={1}
+                          min={0}
+                          onChange={(nextWeight) =>
+                            setWeights((current) => ({
+                              ...current,
+                              [run.id]: nextWeight,
+                            }))
+                          }
+                          step={0.05}
+                          value={weight}
+                        />
+                        <Input
+                          aria-label={`Weight for ${label}`}
+                          className="w-20 text-right font-mono text-xs tabular-nums"
+                          max={1}
+                          min={0}
+                          onChange={(event) =>
+                            setWeights((current) => ({
+                              ...current,
+                              [run.id]: Number(event.target.value),
+                            }))
+                          }
+                          step={0.05}
+                          type="number"
+                          value={weight}
+                        />
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
+        {combo === null ? null : <ComboReport combo={combo} />}
+      </div>
     </div>
   );
 };

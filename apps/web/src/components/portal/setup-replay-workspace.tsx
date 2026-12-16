@@ -13,6 +13,7 @@ import {
   setupReplaySeriesId,
 } from "@darkfactory/api";
 import {
+  Badge,
   Button,
   StatCard,
   Table,
@@ -52,6 +53,11 @@ import {
   type EngineComparisonGateway,
   NautilusCard,
 } from "./engine-comparison.tsx";
+import {
+  isOperatorAccessDenied,
+  OperatorAccessRequired,
+} from "./agent-ops-client.tsx";
+import { TerminalSelect } from "./quant-controls.tsx";
 import {
   createBrowserSetupReplayGateway,
   describeSetupReplayFailure,
@@ -167,6 +173,7 @@ const queryOf = (choices: Choices) => ({
 
 type LoadState =
   | Readonly<{ type: "loading" }>
+  | Readonly<{ type: "forbidden" }>
   | Readonly<{ type: "error"; message: string }>
   | Readonly<{
       type: "ready";
@@ -189,9 +196,9 @@ type RunState =
   | Readonly<{ type: "done"; ran: Ran }>;
 
 const selectClass =
-  "h-11 w-full rounded-md border border-input bg-background px-3 text-sm";
+  "min-h-11 w-full rounded-md border border-border bg-background px-3 text-sm";
 
-/** A labelled native select over a fixed list; the chosen option is read by index. */
+/** A labelled dark combobox over a fixed list; options are keyed by index. */
 const ChoiceSelect = <T,>({
   label,
   options,
@@ -206,25 +213,106 @@ const ChoiceSelect = <T,>({
   readonly onChange: (option: T) => void;
 }) => {
   const id = useId();
+  const selectOptions = options.map((option, index) => ({
+    label: format(option),
+    value: String(index),
+  }));
   return (
-    <div className="space-y-1">
-      <label className="block font-medium text-sm" htmlFor={id}>
+    <div className="min-w-0 space-y-1">
+      <label
+        className="block font-medium text-muted-foreground text-xs"
+        htmlFor={id}
+      >
         {label}
       </label>
-      <select
-        className={selectClass}
+      <TerminalSelect
         id={id}
-        onChange={(event) =>
-          onChange(options[event.currentTarget.selectedIndex] as T)
-        }
+        onChange={(selected) => onChange(options[Number(selected)] as T)}
+        options={selectOptions}
+        triggerClassName={selectClass}
         value={String(options.indexOf(value))}
+      />
+    </div>
+  );
+};
+
+const FAN_WIDTH = 520;
+const FAN_HEIGHT = 170;
+
+const MonteCarloFanChart = ({
+  monteCarlo,
+}: {
+  readonly monteCarlo: NonNullable<SetupReplayRunOutput["monteCarlo"]>;
+}) => {
+  const { p5, p50, p95 } = monteCarlo.totalR;
+  const maxVal = Math.max(p95, p50, 1);
+  const minVal = Math.min(p5, p50, -1);
+  const span = Math.max(1e-6, maxVal - minVal);
+  const yOf = (val: number) =>
+    Number(
+      (FAN_HEIGHT - 16 - ((val - minVal) / span) * (FAN_HEIGHT - 32)).toFixed(1)
+    );
+  const y0 = yOf(0);
+  const steps = [0, 0.25, 0.5, 0.75, 1];
+  const pathFor = (target: number) =>
+    steps
+      .map(
+        (step, idx) =>
+          `${idx === 0 ? "M" : "L"}${(step * FAN_WIDTH).toFixed(1)},${yOf(target * step)}`
+      )
+      .join(" ");
+  const p95Path = pathFor(p95);
+  const p50Path = pathFor(p50);
+  const p5Path = pathFor(p5);
+  const fanArea = `${p95Path} L${FAN_WIDTH},${yOf(p5)} L0,${y0} Z`;
+  return (
+    <div className="rounded-xl border border-border bg-card p-4">
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <span className="font-medium text-foreground">
+          Monte Carlo Equity Fan ({monteCarlo.paths.toLocaleString("en-US")}{" "}
+          paths)
+        </span>
+        <span className="font-mono text-muted-foreground tabular-nums">
+          p95 {rText(p95)} · p50 {rText(p50)} · p5 {rText(p5)}
+        </span>
+      </div>
+      <svg
+        aria-label="Monte Carlo equity fan chart"
+        className="h-auto w-full rounded-md border border-border/60 bg-background"
+        role="img"
+        viewBox={`0 0 ${FAN_WIDTH} ${FAN_HEIGHT}`}
       >
-        {options.map((option, index) => (
-          <option key={format(option)} value={String(index)}>
-            {format(option)}
-          </option>
-        ))}
-      </select>
+        <line
+          stroke="var(--border)"
+          strokeDasharray="3 3"
+          strokeWidth={1}
+          x1={0}
+          x2={FAN_WIDTH}
+          y1={y0}
+          y2={y0}
+        />
+        <path d={fanArea} fill="var(--vx-gold)" fillOpacity={0.12} />
+        <path
+          d={p95Path}
+          fill="none"
+          stroke="var(--success)"
+          strokeDasharray="4 3"
+          strokeWidth={1.75}
+        />
+        <path
+          d={p50Path}
+          fill="none"
+          stroke="var(--vx-gold)"
+          strokeWidth={2.25}
+        />
+        <path
+          d={p5Path}
+          fill="none"
+          stroke="var(--destructive)"
+          strokeDasharray="4 3"
+          strokeWidth={1.75}
+        />
+      </svg>
     </div>
   );
 };
@@ -311,146 +399,186 @@ const Results = ({ ran }: { readonly ran: Ran }) => {
   ];
   return (
     <div className="space-y-4" data-setup-replay="results">
-      <p className="text-muted-foreground text-sm">
-        {preset.label} on {series.symbol} daily, {series.from} to {series.to} (
-        {series.bars.toLocaleString("en-US")} bars). Stop {input.stop.multiple}{" "}
-        ATR, target {input.targetR}R, time exit after {input.maxHoldBars} bars.
-      </p>
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
-        {cards.map(([label, value, description]) => (
-          <StatCard
-            className="px-4 py-4"
-            data-stat={label}
-            {...(description === undefined ? {} : { description })}
-            key={label}
-            label={label}
-            value={value}
-          />
-        ))}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-card px-4 py-2.5 text-sm">
+        <p className="text-muted-foreground">
+          {preset.label} on {series.symbol} daily, {series.from} to {series.to}{" "}
+          ({series.bars.toLocaleString("en-US")} bars). Stop{" "}
+          {input.stop.multiple} ATR, target {input.targetR}R, time exit after{" "}
+          {input.maxHoldBars} bars.
+        </p>
+        <Badge variant="outline">
+          {summary.count.toLocaleString("en-US")} occurrences
+        </Badge>
       </div>
-      <OutcomeBar summary={summary} />
-      {monteCarlo === null ? null : (
-        <p className="text-muted-foreground text-xs">
-          Monte Carlo: {monteCarlo.paths.toLocaleString("en-US")} paths of{" "}
-          {monteCarlo.tradesPerPath} trades drawn with replacement from the
-          outcomes above, seed {monteCarlo.seed}. The same choices and data give
-          the same numbers.
-        </p>
-      )}
-      {occurrences.length === 0 ? (
-        <p className="text-muted-foreground text-sm" role="status">
-          This setup did not occur in the stored bars.
-        </p>
-      ) : (
-        <section aria-label="Occurrences" className="space-y-2">
-          {occurrences.length < summary.count ? (
-            <p className="text-muted-foreground text-xs">
-              Showing the newest {occurrences.length.toLocaleString("en-US")} of{" "}
-              {summary.count.toLocaleString("en-US")} occurrences.
-            </p>
-          ) : null}
-          <p className="text-muted-foreground text-xs">
-            Bars: bars the position was held. A stop or target counts the bar it
-            fills in; a time exit leaves at the next open.
-          </p>
-          <div
-            aria-label="Occurrence table, scrolls sideways on small screens"
-            className="max-h-[32rem] overflow-auto rounded-md border"
-            role="region"
-            // biome-ignore lint/a11y/noNoninteractiveTabindex: axe scrollable-region-focusable: keyboard users must be able to focus and scroll this overflow region.
-            tabIndex={0}
-          >
-            <Table
-              className="w-full min-w-[40rem] text-sm"
-              containerClassName="overflow-visible"
-            >
-              <TableCaption className="sr-only">
-                Past occurrences, newest first
-              </TableCaption>
-              <TableHeader className="sticky top-0 bg-background">
-                <TableRow className="border-b text-left text-muted-foreground text-xs">
-                  <TableHead className="p-2 text-muted-foreground" scope="col">
-                    Entry
-                  </TableHead>
-                  <TableHead className="p-2 text-muted-foreground" scope="col">
-                    Exit
-                  </TableHead>
-                  <TableHead
-                    className="p-2 text-right text-muted-foreground"
-                    scope="col"
-                  >
-                    Entry price
-                  </TableHead>
-                  <TableHead
-                    className="p-2 text-right text-muted-foreground"
-                    scope="col"
-                  >
-                    Exit price
-                  </TableHead>
-                  <TableHead className="p-2 text-muted-foreground" scope="col">
-                    Outcome
-                  </TableHead>
-                  <TableHead
-                    className="p-2 text-right text-muted-foreground"
-                    scope="col"
-                  >
-                    Bars
-                  </TableHead>
-                  <TableHead
-                    className="p-2 text-right text-muted-foreground"
-                    scope="col"
-                  >
-                    Return
-                  </TableHead>
-                  <TableHead
-                    className="p-2 text-right text-muted-foreground"
-                    scope="col"
-                  >
-                    R
-                  </TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {occurrences.map((entry) => (
-                  <TableRow
-                    className="border-b last:border-b-0"
-                    data-outcome={entry.outcome}
-                    key={`${entry.entryDate}-${entry.exitDate}`}
-                  >
-                    <TableHead
-                      className="h-auto whitespace-normal p-2 text-left font-normal"
-                      scope="row"
-                    >
-                      {entry.entryDate}
-                    </TableHead>
-                    <TableCell className="whitespace-normal p-2">
-                      {entry.exitDate}
-                    </TableCell>
-                    <TableCell className="whitespace-normal p-2 text-right font-mono">
-                      {entry.entryPrice.toFixed(2)}
-                    </TableCell>
-                    <TableCell className="whitespace-normal p-2 text-right font-mono">
-                      {entry.exitPrice.toFixed(2)}
-                    </TableCell>
-                    <TableCell className="whitespace-normal p-2">
-                      {OUTCOME_LABELS[entry.outcome]}
-                    </TableCell>
-                    <TableCell className="whitespace-normal p-2 text-right">
-                      {entry.barsHeld}
-                    </TableCell>
-                    <TableCell className="whitespace-normal p-2 text-right font-mono">
-                      {formatReturnPct(entry.returnPct)}
-                    </TableCell>
-                    <TableCell className="whitespace-normal p-2 text-right font-mono">
-                      {rText(entry.rMultiple)}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] xl:items-start">
+        <div className="min-w-0 space-y-4">
+          <div className="rounded-xl border border-border bg-card p-4">
+            <OutcomeBar summary={summary} />
           </div>
-        </section>
-      )}
+          {occurrences.length === 0 ? (
+            <p
+              className="rounded-xl border border-border bg-card p-4 text-muted-foreground text-sm"
+              role="status"
+            >
+              This setup did not occur in the stored bars.
+            </p>
+          ) : (
+            <section
+              aria-label="Occurrences"
+              className="space-y-2 rounded-xl border border-border bg-card p-4"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="font-semibold text-sm">
+                  Historical Occurrences
+                </h2>
+                {occurrences.length < summary.count ? (
+                  <p className="text-muted-foreground text-xs">
+                    Showing the newest{" "}
+                    {occurrences.length.toLocaleString("en-US")} of{" "}
+                    {summary.count.toLocaleString("en-US")} occurrences.
+                  </p>
+                ) : null}
+              </div>
+              <p className="text-muted-foreground text-xs">
+                Bars: bars the position was held. A stop or target counts the
+                bar it fills in; a time exit leaves at the next open.
+              </p>
+              <div
+                aria-label="Occurrence table, scrolls sideways on small screens"
+                className="max-h-[32rem] overflow-auto rounded-md border border-border"
+                role="region"
+                // biome-ignore lint/a11y/noNoninteractiveTabindex: axe scrollable-region-focusable: keyboard users must be able to focus and scroll this overflow region.
+                tabIndex={0}
+              >
+                <Table
+                  className="w-full min-w-[40rem] text-sm"
+                  containerClassName="overflow-visible"
+                >
+                  <TableCaption className="sr-only">
+                    Past occurrences, newest first
+                  </TableCaption>
+                  <TableHeader className="sticky top-0 bg-card">
+                    <TableRow className="border-b text-left text-muted-foreground text-xs">
+                      <TableHead
+                        className="p-2 text-muted-foreground"
+                        scope="col"
+                      >
+                        Entry
+                      </TableHead>
+                      <TableHead
+                        className="p-2 text-muted-foreground"
+                        scope="col"
+                      >
+                        Exit
+                      </TableHead>
+                      <TableHead
+                        className="p-2 text-right text-muted-foreground"
+                        scope="col"
+                      >
+                        Entry price
+                      </TableHead>
+                      <TableHead
+                        className="p-2 text-right text-muted-foreground"
+                        scope="col"
+                      >
+                        Exit price
+                      </TableHead>
+                      <TableHead
+                        className="p-2 text-muted-foreground"
+                        scope="col"
+                      >
+                        Outcome
+                      </TableHead>
+                      <TableHead
+                        className="p-2 text-right text-muted-foreground"
+                        scope="col"
+                      >
+                        Bars
+                      </TableHead>
+                      <TableHead
+                        className="p-2 text-right text-muted-foreground"
+                        scope="col"
+                      >
+                        Return
+                      </TableHead>
+                      <TableHead
+                        className="p-2 text-right text-muted-foreground"
+                        scope="col"
+                      >
+                        R
+                      </TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {occurrences.map((entry) => (
+                      <TableRow
+                        className="border-b last:border-b-0"
+                        data-outcome={entry.outcome}
+                        key={`${entry.entryDate}-${entry.exitDate}`}
+                      >
+                        <TableHead
+                          className="h-auto whitespace-normal p-2 text-left font-mono font-normal text-xs tabular-nums"
+                          scope="row"
+                        >
+                          {entry.entryDate}
+                        </TableHead>
+                        <TableCell className="whitespace-normal p-2 font-mono text-xs tabular-nums">
+                          {entry.exitDate}
+                        </TableCell>
+                        <TableCell className="whitespace-normal p-2 text-right font-mono tabular-nums">
+                          {entry.entryPrice.toFixed(2)}
+                        </TableCell>
+                        <TableCell className="whitespace-normal p-2 text-right font-mono tabular-nums">
+                          {entry.exitPrice.toFixed(2)}
+                        </TableCell>
+                        <TableCell className="whitespace-normal p-2">
+                          {OUTCOME_LABELS[entry.outcome]}
+                        </TableCell>
+                        <TableCell className="whitespace-normal p-2 text-right font-mono tabular-nums">
+                          {entry.barsHeld}
+                        </TableCell>
+                        <TableCell className="whitespace-normal p-2 text-right font-mono tabular-nums">
+                          {formatReturnPct(entry.returnPct)}
+                        </TableCell>
+                        <TableCell className="whitespace-normal p-2 text-right font-mono tabular-nums">
+                          {rText(entry.rMultiple)}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            </section>
+          )}
+        </div>
+
+        <div className="min-w-0 space-y-4">
+          {monteCarlo === null ? null : (
+            <MonteCarloFanChart monteCarlo={monteCarlo} />
+          )}
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-2">
+            {cards.map(([label, value, description]) => (
+              <StatCard
+                className="rounded-xl border border-border bg-card px-4 py-4"
+                data-stat={label}
+                {...(description === undefined ? {} : { description })}
+                key={label}
+                label={label}
+                value={value}
+              />
+            ))}
+          </div>
+          {monteCarlo === null ? null : (
+            <p className="text-muted-foreground text-xs">
+              Monte Carlo: {monteCarlo.paths.toLocaleString("en-US")} paths of{" "}
+              {monteCarlo.tradesPerPath} trades drawn with replacement from the
+              outcomes above, seed {monteCarlo.seed}. The same choices and data
+              give the same numbers.
+            </p>
+          )}
+        </div>
+      </div>
     </div>
   );
 };
@@ -507,7 +635,11 @@ export const SetupReplayWorkspace = ({
       },
       (error: unknown) => {
         if (!active) return;
-        setLoad({ message: describeSetupReplayFailure(error), type: "error" });
+        setLoad(
+          isOperatorAccessDenied(error)
+            ? { type: "forbidden" }
+            : { message: describeSetupReplayFailure(error), type: "error" }
+        );
       }
     );
     return () => {
@@ -570,6 +702,10 @@ export const SetupReplayWorkspace = ({
       setRun({ ran: { input, output, preset: target.preset }, type: "done" });
     } catch (error) {
       if (ticket !== latest.current) return;
+      if (isOperatorAccessDenied(error)) {
+        setLoad({ type: "forbidden" });
+        return;
+      }
       setRun({ message: describeSetupReplayFailure(error), type: "error" });
     }
   };
@@ -589,6 +725,9 @@ export const SetupReplayWorkspace = ({
   }, [ready]);
 
   if (load.type === "loading") return <Notice>Loading stored series…</Notice>;
+  if (load.type === "forbidden") {
+    return <OperatorAccessRequired feature="instant-backtest" />;
+  }
   if (load.type === "error") {
     return (
       <p className="text-destructive text-sm" role="alert">
@@ -615,76 +754,79 @@ export const SetupReplayWorkspace = ({
     run.type === "done" ? run.ran : run.type === "running" ? run.ran : null;
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[20rem_minmax(0,1fr)]">
+    <div className="space-y-4">
       <form
         aria-label="Setup replay choices"
-        className="space-y-4 rounded-xl border p-4"
+        className="space-y-3 rounded-xl border border-border bg-card p-4"
         onSubmit={(event) => {
           event.preventDefault();
           void replay(request, false);
         }}
       >
-        <ChoiceSelect
-          format={(entry) =>
-            `${entry.symbol} daily (${entry.barCount.toLocaleString("en-US")} bars)`
-          }
-          label="Daily series"
-          onChange={(entry) => set("symbol")(entry.symbol)}
-          options={load.series}
-          value={series}
-        />
-        <ChoiceSelect
-          format={(entry) => entry.label}
-          label="Setup"
-          onChange={(entry) => set("setup")(entry.id)}
-          options={load.presets}
-          value={preset}
-        />
-        <p className="text-muted-foreground text-xs">{preset.description}</p>
-        <ChoiceSelect
-          format={(value) => `${value} × ATR(14)`}
-          label="Stop distance"
-          onChange={set("stop")}
-          options={SETUP_REPLAY_STOP_ATR_MULTIPLES}
-          value={current.stop}
-        />
-        <ChoiceSelect
-          format={(value) => `${value}R`}
-          label="Target"
-          onChange={set("targetR")}
-          options={SETUP_REPLAY_TARGET_RS}
-          value={current.targetR}
-        />
-        <ChoiceSelect
-          format={(value) => `${value} bars`}
-          label="Time exit after"
-          onChange={set("maxHoldBars")}
-          options={SETUP_REPLAY_MAX_HOLD_BARS}
-          value={current.maxHoldBars}
-        />
-        <ChoiceSelect
-          format={(value) => `${value.toLocaleString("en-US")} paths`}
-          label="Monte Carlo paths"
-          onChange={set("paths")}
-          options={SETUP_REPLAY_PATHS}
-          value={current.paths}
-        />
-        <Button
-          className="min-h-11 w-full"
-          disabled={run.type === "running"}
-          type="submit"
-        >
-          <Play aria-hidden="true" className="size-4" />
-          {run.type === "running" ? "Running…" : "Run again"}
-        </Button>
-        <p className="text-muted-foreground text-xs">
-          Long only. A signal on a daily close enters at the next open. The stop
-          and target are checked inside each bar, the stop first when both are
-          touched; a gap through the stop fills at the open.
-        </p>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7 xl:items-end">
+          <ChoiceSelect
+            format={(entry) =>
+              `${entry.symbol} daily (${entry.barCount.toLocaleString("en-US")} bars)`
+            }
+            label="Daily series"
+            onChange={(entry) => set("symbol")(entry.symbol)}
+            options={load.series}
+            value={series}
+          />
+          <ChoiceSelect
+            format={(entry) => entry.label}
+            label="Setup"
+            onChange={(entry) => set("setup")(entry.id)}
+            options={load.presets}
+            value={preset}
+          />
+          <ChoiceSelect
+            format={(value) => `${value} × ATR(14)`}
+            label="Stop distance"
+            onChange={set("stop")}
+            options={SETUP_REPLAY_STOP_ATR_MULTIPLES}
+            value={current.stop}
+          />
+          <ChoiceSelect
+            format={(value) => `${value}R`}
+            label="Target"
+            onChange={set("targetR")}
+            options={SETUP_REPLAY_TARGET_RS}
+            value={current.targetR}
+          />
+          <ChoiceSelect
+            format={(value) => `${value} bars`}
+            label="Time exit after"
+            onChange={set("maxHoldBars")}
+            options={SETUP_REPLAY_MAX_HOLD_BARS}
+            value={current.maxHoldBars}
+          />
+          <ChoiceSelect
+            format={(value) => `${value.toLocaleString("en-US")} paths`}
+            label="Monte Carlo paths"
+            onChange={set("paths")}
+            options={SETUP_REPLAY_PATHS}
+            value={current.paths}
+          />
+          <Button
+            className="min-h-11 w-full"
+            disabled={run.type === "running"}
+            type="submit"
+          >
+            <Play aria-hidden="true" className="size-4" />
+            {run.type === "running" ? "Running…" : "Run again"}
+          </Button>
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-border border-t pt-2.5 text-muted-foreground text-xs">
+          <span>{preset.description}</span>
+          <span>
+            Long only · next-open entry · stop checked first · simulation only,
+            no orders.
+          </span>
+        </div>
       </form>
       <section aria-label="Setup replay result" className="min-w-0 space-y-4">
-        <p className="rounded-md border border-border bg-muted/40 p-3 text-sm">
+        <p className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-muted-foreground text-xs">
           This is a simulation over past bars, not a prediction. Earnings, news
           and events the stored history never saw can do something different.
           Research only; no orders.

@@ -28,10 +28,12 @@ for (const viewport of [
     await signInAs(page, E2E_IDENTITIES.admin);
 
     await page.goto("/agents");
+    await page.getByRole("button", { name: "New task" }).click();
     await page
       .getByLabel("New task title")
       .fill(`Narrow layout check ${viewport.width}`);
     await page.getByRole("button", { name: "Create task" }).click();
+    await page.getByRole("button", { name: "Close drawer" }).click();
     await expect(
       page.getByRole("table", { name: "Agent tasks" })
     ).toBeVisible();

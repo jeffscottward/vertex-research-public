@@ -152,9 +152,10 @@ const smartMoneyOutcome = (page: Page) =>
 
 /** The replay runs by itself on load and on every choice; there is no Run button to press. */
 const runReplay = async (page: Page): Promise<Locator> => {
+  await page.getByLabel("Daily series", { exact: true }).click();
   await page
-    .getByLabel("Daily series", { exact: true })
-    .selectOption({ label: "TEST daily (1,200 bars)" });
+    .getByRole("option", { exact: true, name: "TEST daily (1,200 bars)" })
+    .click();
   const results = page.locator('[data-setup-replay="results"]');
   await expect(results).toBeVisible();
   await expect(results).toContainText(

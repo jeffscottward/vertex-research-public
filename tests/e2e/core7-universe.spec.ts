@@ -51,23 +51,31 @@ test.beforeAll(async () => {
   }
 });
 
-for (const { path, heading, seriesLabel } of [
+for (const { path, heading, seriesLabel, openButton } of [
   {
-    path: "/instant-backtest",
     heading: "Instant backtest",
+    openButton: null,
+    path: "/instant-backtest",
     seriesLabel: "Bars",
   },
   {
-    path: "/backtest-runs",
     heading: "Backtest runs",
+    openButton: "Run New Backtest",
+    path: "/backtest-runs",
     seriesLabel: "Symbol and timeframe",
   },
   {
-    path: "/backtest-sweeps",
     heading: "Parameter sweeps",
+    openButton: null,
+    path: "/backtest-sweeps",
     seriesLabel: "Symbol and timeframe",
   },
-  { path: "/autopilot", heading: "Autopilot", seriesLabel: "Bar series" },
+  {
+    heading: "Autopilot",
+    openButton: "New Campaign",
+    path: "/autopilot",
+    seriesLabel: "Bar series",
+  },
 ] as const) {
   test(`${path} opens with Core 7 futures and ES=F preselected`, async ({
     page,
@@ -77,14 +85,22 @@ for (const { path, heading, seriesLabel } of [
     await expect(
       page.getByRole("heading", { level: 1, name: heading })
     ).toBeVisible();
+    if (openButton !== null) {
+      await page.getByRole("button", { name: openButton }).click();
+    }
     const universe = page.getByLabel("Universe", { exact: true });
-    await expect(universe).toHaveValue("core7-futures");
+    await expect(universe).toHaveAttribute("data-value", "core7-futures");
     const series = page.getByLabel(seriesLabel, { exact: true });
-    await expect(series).toHaveValue("ES=F:1d");
+    await expect(series).toHaveAttribute("data-value", "ES=F:1d");
     // Members in market order only: ES=F, then NQ=F; SPY and TEST are not Core 7 futures.
-    await expect(series.locator("option")).toHaveCount(2);
-    await universe.selectOption("core7-etf-twins");
-    await expect(series).toHaveValue("SPY:1d");
+    await series.click();
+    await expect(page.getByRole("option")).toHaveCount(2);
+    await series.click();
+    await universe.click();
+    await page
+      .locator('[role="option"][data-option-value="core7-etf-twins"]')
+      .click();
+    await expect(series).toHaveAttribute("data-value", "SPY:1d");
   });
 }
 
@@ -94,7 +110,7 @@ test("/strategy-builder opens on ES=F", async ({ page }) => {
   await page.goto("/strategy-builder");
   await expect(
     page.getByLabel("Symbol and timeframe", { exact: true })
-  ).toHaveValue("ES=F:1d");
+  ).toHaveAttribute("data-value", "ES=F:1d");
 });
 
 test("/setup-replay opens on ES=F and replays it without input", async ({
@@ -102,8 +118,8 @@ test("/setup-replay opens on ES=F and replays it without input", async ({
 }) => {
   await signInAs(page, E2E_IDENTITIES.alice);
   await page.goto("/setup-replay");
-  await expect(
-    page.getByLabel("Daily series", { exact: true }).locator("option:checked")
-  ).toHaveText(/^ES=F daily/u);
+  await expect(page.getByLabel("Daily series", { exact: true })).toHaveText(
+    /^ES=F daily/u
+  );
   await expect(page.locator('[data-setup-replay="results"]')).toBeVisible();
 });

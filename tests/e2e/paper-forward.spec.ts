@@ -59,12 +59,14 @@ test("an operator starts the paper runner, records one tick and stops it", async
     .getByRole("region", { name: "Recent runs" })
     .getByText(/TEST 1d .* succeeded/u);
   const before = await succeeded.count();
+  await page.getByRole("button", { name: "Run New Backtest" }).click();
   await page.getByLabel("Fast average (bars)", { exact: true }).fill("10");
   await page.getByLabel("Slow average (bars)", { exact: true }).fill("40");
   await page.getByLabel("From", { exact: true }).fill("1970-06-01");
   // The stored bars end in February 1974, so about 500 bars follow the backtest end date.
   await page.getByLabel("To", { exact: true }).fill("1972-09-30");
   await page.getByRole("button", { name: "Run backtest" }).click();
+  await page.getByRole("button", { name: "Close drawer" }).click();
   await expect(succeeded).toHaveCount(before + 1, { timeout: 30_000 });
 
   await page.goto("/forward-drift");

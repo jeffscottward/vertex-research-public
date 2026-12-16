@@ -80,6 +80,7 @@ import {
 } from "./engine-comparison.tsx";
 import { DEFAULT_INSTANT_PARAMS } from "./instant-backtest-workspace.tsx";
 import { describeMarketDataFailure } from "./market-data-client.ts";
+import { TerminalSelect } from "./quant-controls.tsx";
 import { NumberField } from "./number-field.tsx";
 import {
   Table,
@@ -101,7 +102,8 @@ const RANKED_ROWS = 20;
 const SWEEP_TRADES_NOT_REPORTED = "Not reported by this sweep run";
 const AUTO_RUN_DELAY_MS = 350;
 const CACHED_SWEEPS = 20;
-const selectClass = "min-h-11 rounded-md border bg-background px-3 text-sm";
+const selectClass =
+  "min-h-11 w-full rounded-md border border-border bg-background px-3 text-sm";
 
 export interface BacktestSweepsGateway {
   readonly series: () => Promise<readonly InstantBacktestSeries[]>;
@@ -157,21 +159,16 @@ const Select = ({
   const id = useId();
   return (
     <div className="grid min-w-0 gap-1">
-      <label className="font-medium text-sm" htmlFor={id}>
+      <label className="font-medium text-muted-foreground text-xs" htmlFor={id}>
         {label}
       </label>
-      <select
-        className={selectClass}
+      <TerminalSelect
         id={id}
-        onChange={(event) => onChange(event.target.value)}
+        onChange={onChange}
+        options={options}
+        triggerClassName={selectClass}
         value={value}
-      >
-        {options.map((option) => (
-          <option key={option.value} value={option.value}>
-            {option.label}
-          </option>
-        ))}
-      </select>
+      />
     </div>
   );
 };
@@ -762,6 +759,7 @@ export const BacktestSweepsWorkspace = ({
       const ticket = latest.current;
       let outcome:
         | Readonly<{ output: BacktestSweepOutput; roundTripMs: number | null }>
+        | Readonly<{ forbidden: true }>
         | Readonly<{ message: string }>;
       const cached = cache.get(key);
       if (cached === undefined) {
@@ -773,12 +771,18 @@ export const BacktestSweepsWorkspace = ({
           cache.set(key, output);
           outcome = { output, roundTripMs: performance.now() - started };
         } catch (error) {
-          outcome = { message: describeMarketDataFailure(error).message };
+          outcome = isOperatorAccessDenied(error)
+            ? { forbidden: true }
+            : { message: describeMarketDataFailure(error).message };
         }
         // A newer sweep started meanwhile; its answer wins.
         if (ticket !== latest.current) return;
       } else outcome = { output: cached, roundTripMs: null };
       setRunning(false);
+      if ("forbidden" in outcome) {
+        setLoad({ type: "forbidden" });
+        return;
+      }
       if ("message" in outcome) {
         setMessage(outcome.message);
         return;
@@ -871,199 +875,245 @@ export const BacktestSweepsWorkspace = ({
           ["trendSma", "Trend average (bars, 0 = off)"],
         ] as const);
 
+  const plateauScore =
+    result === null
+      ? null
+      : Math.round(
+          ((result.output.cells.length -
+            robustnessFor(result.output, form.metric).spike.filter(Boolean)
+              .length) /
+            Math.max(1, result.output.cells.length)) *
+            100
+        );
+
   return (
-    <div className="grid gap-8">
+    <div className="grid gap-6">
       {load.series.length === 0 ? (
         <p className="text-sm">
           No stored bar series. Import bars with
           scripts/vertex-market-bars-import.ts first.
         </p>
       ) : null}
-      <form
-        className="grid gap-4 rounded-md border p-4"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (request !== null && "input" in request) void run(request.input);
-        }}
-      >
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-          <UniverseSelect
-            fallback={visible.fallback}
-            onChange={(choice) => {
-              setUniverse(choice);
-              applySeries(visibleSeries(load.series, choice).series[0]);
-            }}
-            storedSymbols={load.series.map((entry) => entry.symbol)}
-            value={universe}
-          />
-          <Select
-            label="Symbol and timeframe"
-            onChange={(value) => {
-              const next = load.series.find(
-                (entry) => seriesKey(entry) === value
-              ) as InstantBacktestSeries;
-              setSelectedSeries(value);
-              setForm((current) => ({
-                ...current,
-                from: isoDate(next.firstT),
-                to: isoDate(next.lastT),
-              }));
-            }}
-            options={visible.series.map((entry) => ({
-              label: `${entry.symbol} ${entry.timeframe} (${isoDate(entry.firstT)} to ${isoDate(entry.lastT)})`,
-              value: seriesKey(entry),
-            }))}
-            value={selectedSeries}
-          />
-          <Select
-            label="Rule"
-            onChange={(value) => {
-              const ruleKind = value === "breakout" ? "breakout" : "smaCross";
-              setForm((current) => ({
-                ...current,
-                dimensions: defaultDimensions(ruleKind),
-                params: { ...current.params, ruleKind },
-              }));
-            }}
-            options={[
-              { label: "Moving-average cross", value: "smaCross" },
-              { label: "Breakout", value: "breakout" },
-            ]}
-            value={params.ruleKind}
-          />
-          <div className="grid gap-1">
-            <label className="font-medium text-sm" htmlFor={fromId}>
-              From
-            </label>
-            <input
-              className={selectClass}
-              id={fromId}
-              onChange={(event) =>
-                setForm((current) => ({ ...current, from: event.target.value }))
-              }
-              type="date"
-              value={form.from}
-            />
+      <div className="grid gap-6 xl:grid-cols-[22rem_minmax(0,1fr)] xl:items-start">
+        <form
+          className="grid gap-4 rounded-xl border border-border bg-card p-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (request !== null && "input" in request) void run(request.input);
+          }}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="font-semibold text-foreground text-sm">
+              Sweep Axes &amp; Fixed Controls
+            </h2>
+            <button
+              className="min-h-11 rounded-md bg-primary px-3 font-medium text-primary-foreground text-sm disabled:opacity-60"
+              disabled={running || request === null || "error" in request}
+              type="submit"
+            >
+              {running ? "Running sweep…" : "Run sweep"}
+            </button>
           </div>
-          <div className="grid gap-1">
-            <label className="font-medium text-sm" htmlFor={toId}>
-              To
-            </label>
-            <input
-              className={selectClass}
-              id={toId}
-              onChange={(event) =>
-                setForm((current) => ({ ...current, to: event.target.value }))
-              }
-              type="date"
-              value={form.to}
+          <div className="grid gap-3">
+            <UniverseSelect
+              fallback={visible.fallback}
+              onChange={(choice) => {
+                setUniverse(choice);
+                applySeries(visibleSeries(load.series, choice).series[0]);
+              }}
+              storedSymbols={load.series.map((entry) => entry.symbol)}
+              value={universe}
             />
+            <Select
+              label="Symbol and timeframe"
+              onChange={(value) => {
+                const next = load.series.find(
+                  (entry) => seriesKey(entry) === value
+                ) as InstantBacktestSeries;
+                setSelectedSeries(value);
+                setForm((current) => ({
+                  ...current,
+                  from: isoDate(next.firstT),
+                  to: isoDate(next.lastT),
+                }));
+              }}
+              options={visible.series.map((entry) => ({
+                label: `${entry.symbol} ${entry.timeframe} (${isoDate(entry.firstT)} to ${isoDate(entry.lastT)})`,
+                value: seriesKey(entry),
+              }))}
+              value={selectedSeries}
+            />
+            <Select
+              label="Rule"
+              onChange={(value) => {
+                const ruleKind = value === "breakout" ? "breakout" : "smaCross";
+                setForm((current) => ({
+                  ...current,
+                  dimensions: defaultDimensions(ruleKind),
+                  params: { ...current.params, ruleKind },
+                }));
+              }}
+              options={[
+                { label: "Moving-average cross", value: "smaCross" },
+                { label: "Breakout", value: "breakout" },
+              ]}
+              value={params.ruleKind}
+            />
+            <div className="grid grid-cols-2 gap-2">
+              <div className="grid gap-1">
+                <label
+                  className="font-medium text-muted-foreground text-xs"
+                  htmlFor={fromId}
+                >
+                  From
+                </label>
+                <input
+                  className={selectClass}
+                  id={fromId}
+                  onChange={(event) =>
+                    setForm((current) => ({
+                      ...current,
+                      from: event.target.value,
+                    }))
+                  }
+                  type="date"
+                  value={form.from}
+                />
+              </div>
+              <div className="grid gap-1">
+                <label
+                  className="font-medium text-muted-foreground text-xs"
+                  htmlFor={toId}
+                >
+                  To
+                </label>
+                <input
+                  className={selectClass}
+                  id={toId}
+                  onChange={(event) =>
+                    setForm((current) => ({
+                      ...current,
+                      to: event.target.value,
+                    }))
+                  }
+                  type="date"
+                  value={form.to}
+                />
+              </div>
+            </div>
           </div>
-        </div>
-        <fieldset className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-          <legend className="font-medium text-sm">
-            Fixed settings (a swept parameter replaces its fixed value)
-          </legend>
-          {ruleFields.map(([key, label]) => (
-            <NumberField
-              key={key}
-              label={label}
-              onChange={(value) => setParam(key, value)}
-              value={params[key]}
+          {form.dimensions.map((dimension, position) => (
+            <DimensionRow
+              available={[
+                dimension.param,
+                ...unused.filter((param) => param !== dimension.param),
+              ]}
+              dimension={dimension}
+              key={dimension.param}
+              onChange={(next) =>
+                setDimensions(
+                  form.dimensions.map((entry, at) =>
+                    at === position ? next : entry
+                  )
+                )
+              }
+              onRemove={
+                form.dimensions.length > 1
+                  ? () =>
+                      setDimensions(
+                        form.dimensions.filter((_entry, at) => at !== position)
+                      )
+                  : null
+              }
+              position={position}
             />
           ))}
-          <NumberField
-            label="Stop-loss (%)"
-            onChange={(value) => setParam("stopLossPct", value)}
-            step={0.5}
-            value={params.stopLossPct}
-          />
-          <NumberField
-            label="Take-profit (%)"
-            onChange={(value) => setParam("takeProfitPct", value)}
-            value={params.takeProfitPct}
-          />
-          <NumberField
-            label="Cost per side (bps)"
-            onChange={(value) => setParam("costBps", value)}
-            step={0.5}
-            value={params.costBps}
-          />
-        </fieldset>
-        {form.dimensions.map((dimension, position) => (
-          <DimensionRow
-            available={[
-              dimension.param,
-              ...unused.filter((param) => param !== dimension.param),
-            ]}
-            dimension={dimension}
-            key={dimension.param}
-            onChange={(next) =>
-              setDimensions(
-                form.dimensions.map((entry, at) =>
-                  at === position ? next : entry
-                )
-              )
-            }
-            onRemove={
-              form.dimensions.length > 1
-                ? () =>
-                    setDimensions(
-                      form.dimensions.filter((_entry, at) => at !== position)
-                    )
-                : null
-            }
-            position={position}
-          />
-        ))}
-        <div className="flex flex-wrap items-end gap-3">
-          <button
-            className="min-h-11 rounded-md border px-4 text-sm disabled:opacity-60"
-            disabled={
-              unused.length === 0 ||
-              form.dimensions.length >= BACKTEST_SWEEP_MAX_DIMENSIONS
-            }
-            onClick={() => {
-              const param = unused[0] as SweepDimensionForm["param"];
-              const value = params[param];
-              setDimensions([
-                ...form.dimensions,
-                { from: value, param, step: 1, to: value + 4 },
-              ]);
-            }}
-            type="button"
-          >
-            Add dimension
-          </button>
-          <button
-            className="min-h-11 rounded-md bg-primary px-4 font-medium text-primary-foreground text-sm disabled:opacity-60"
-            disabled={running || request === null || "error" in request}
-            type="submit"
-          >
-            {running ? "Running sweep…" : "Run sweep"}
-          </button>
+          <fieldset className="grid grid-cols-2 gap-3 rounded-lg border border-border bg-background/40 p-3">
+            <legend className="px-1 font-medium text-muted-foreground text-xs">
+              Fixed settings
+            </legend>
+            {ruleFields.map(([key, label]) => (
+              <NumberField
+                key={key}
+                label={label}
+                onChange={(value) => setParam(key, value)}
+                value={params[key]}
+              />
+            ))}
+            <NumberField
+              label="Stop-loss (%)"
+              onChange={(value) => setParam("stopLossPct", value)}
+              step={0.5}
+              value={params.stopLossPct}
+            />
+            <NumberField
+              label="Take-profit (%)"
+              onChange={(value) => setParam("takeProfitPct", value)}
+              value={params.takeProfitPct}
+            />
+            <NumberField
+              label="Cost per side (bps)"
+              onChange={(value) => setParam("costBps", value)}
+              step={0.5}
+              value={params.costBps}
+            />
+          </fieldset>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              className="min-h-11 rounded-md border border-border px-3 text-sm hover:bg-muted disabled:opacity-60"
+              disabled={
+                unused.length === 0 ||
+                form.dimensions.length >= BACKTEST_SWEEP_MAX_DIMENSIONS
+              }
+              onClick={() => {
+                const param = unused[0] as SweepDimensionForm["param"];
+                const value = params[param];
+                setDimensions([
+                  ...form.dimensions,
+                  { from: value, param, step: 1, to: value + 4 },
+                ]);
+              }}
+              type="button"
+            >
+              Add dimension
+            </button>
+          </div>
+          {plateauScore === null ? null : (
+            <div className="rounded-lg border border-border bg-background/50 p-3">
+              <p className="text-muted-foreground text-xs">
+                Plateau Robustness Score
+              </p>
+              <p className="mt-1 font-mono font-semibold text-foreground text-xl tabular-nums">
+                {plateauScore} / 100
+              </p>
+            </div>
+          )}
           {request !== null && "error" in request ? (
             <p className="text-sm" role="status">
               {request.error}
             </p>
           ) : null}
           {message === null ? null : (
-            <p className="text-sm" role="alert">
+            <p className="text-destructive text-sm" role="alert">
               {message}
             </p>
           )}
+        </form>
+        <div className="min-w-0 space-y-4">
+          {result === null ? null : (
+            <SweepResults
+              comparisonGateway={comparisonGateway}
+              gateway={gateway}
+              key={sweeps}
+              metric={form.metric}
+              onMetric={(metric) =>
+                setForm((current) => ({ ...current, metric }))
+              }
+              result={result}
+            />
+          )}
         </div>
-      </form>
-      {result === null ? null : (
-        <SweepResults
-          comparisonGateway={comparisonGateway}
-          gateway={gateway}
-          key={sweeps}
-          metric={form.metric}
-          onMetric={(metric) => setForm((current) => ({ ...current, metric }))}
-          result={result}
-        />
-      )}
+      </div>
       <p className="text-muted-foreground text-xs">
         Each cell is one instant backtest (long only, next-open fills). A sweep
         is a screening result; it does not authorize a trade. Research only; no

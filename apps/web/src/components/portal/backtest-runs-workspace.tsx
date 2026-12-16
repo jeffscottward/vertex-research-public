@@ -10,6 +10,8 @@ import {
   type InstantBacktestSeries,
 } from "@darkfactory/api";
 import {
+  Badge,
+  Button,
   Table,
   TableBody,
   TableCell,
@@ -17,6 +19,7 @@ import {
   TableHeader,
   TableRow,
 } from "@darkfactory/ui";
+import { Plus } from "lucide-react";
 import {
   Tabs,
   TabsContent,
@@ -89,6 +92,12 @@ import {
 } from "./backtest-universe.tsx";
 import { DEFAULT_INSTANT_PARAMS } from "./instant-backtest-workspace.tsx";
 import { describeMarketDataFailure } from "./market-data-client.ts";
+import {
+  SegmentedControl,
+  TerminalDrawer,
+  TerminalSelect,
+  TerminalSlider,
+} from "./quant-controls.tsx";
 import { NumberField } from "./number-field.tsx";
 
 // Backtest runs: queue a run over a date range, follow it until it finishes, then read the report
@@ -251,13 +260,14 @@ const RunReplay = ({
         <label className="sr-only" htmlFor={sliderId}>
           Trades shown
         </label>
-        <input
-          className="min-h-11 flex-1"
+        <TerminalSlider
+          ariaLabel="Trades shown"
+          className="min-w-0 flex-1"
           id={sliderId}
           max={total}
           min={0}
-          onChange={(event) => setStep(Number(event.target.value))}
-          type="range"
+          onChange={setStep}
+          step={1}
           value={step}
         />
         <button
@@ -585,11 +595,9 @@ const RuleFields = ({
         <label className="font-medium text-sm" htmlFor={ruleId}>
           Rule
         </label>
-        <select
-          className="min-h-11 w-full min-w-0 rounded-md border bg-background px-3 text-sm"
+        <TerminalSelect
           id={ruleId}
-          onChange={(event) => {
-            const value = event.target.value;
+          onChange={(value) => {
             setForm((current) => {
               const nextDefinition =
                 value === "definition" ? linkedDefinition : null;
@@ -613,16 +621,21 @@ const RuleFields = ({
               };
             });
           }}
+          options={[
+            { label: "Moving-average cross", value: "smaCross" },
+            { label: "Breakout", value: "breakout" },
+            ...(linkedDefinition === null
+              ? []
+              : [
+                  {
+                    label: `Stored definition: ${linkedDefinition.name}`,
+                    value: "definition",
+                  },
+                ]),
+          ]}
+          triggerClassName="min-h-11 w-full min-w-0 rounded-md border border-border bg-background px-3 text-sm"
           value={definition === null ? params.ruleKind : "definition"}
-        >
-          <option value="smaCross">Moving-average cross</option>
-          <option value="breakout">Breakout</option>
-          {linkedDefinition === null ? null : (
-            <option value="definition">
-              Stored definition: {linkedDefinition.name}
-            </option>
-          )}
-        </select>
+        />
       </div>
       {definition === null ? (
         params.ruleKind === "smaCross" ? (
@@ -721,26 +734,25 @@ const CostFields = ({
         <label className="font-medium text-sm" htmlFor={costProfileId}>
           Cost profile
         </label>
-        <select
-          className="min-h-11 w-full min-w-0 rounded-md border bg-background px-3 text-sm disabled:opacity-60"
+        <TerminalSelect
           disabled={locked}
           id={costProfileId}
-          onChange={(event) => {
-            const value = event.target.value;
+          onChange={(value) => {
             setForm((current) => ({
               ...current,
               costProfile: isCostProfilePresetId(value) ? value : "",
             }));
           }}
+          options={[
+            { label: "None (flat cost only)", value: "" },
+            ...COST_PROFILE_OPTIONS.map((option) => ({
+              label: option.label,
+              value: option.id,
+            })),
+          ]}
+          triggerClassName="min-h-11 w-full min-w-0 rounded-md border border-border bg-background px-3 text-sm"
           value={locked ? "" : form.costProfile}
-        >
-          <option value="">None (flat cost only)</option>
-          {COST_PROFILE_OPTIONS.map((option) => (
-            <option key={option.id} value={option.id}>
-              {option.label}
-            </option>
-          ))}
-        </select>
+        />
       </div>
       {locked ? (
         <p
@@ -776,19 +788,17 @@ const StoreSymbolField = ({
       <label className="font-medium text-sm" htmlFor={id}>
         Symbol (daily series store, 1d)
       </label>
-      <select
-        aria-describedby={helpId}
-        className="min-h-11 w-full min-w-0 rounded-md border bg-background px-3 text-sm"
+      <TerminalSelect
+        ariaDescribedBy={helpId}
         id={id}
-        onChange={(event) => onChange(event.target.value)}
+        onChange={onChange}
+        options={optionsRunSymbols(definition).map((symbol) => ({
+          label: symbol,
+          value: symbol,
+        }))}
+        triggerClassName="min-h-11 w-full min-w-0 rounded-md border border-border bg-background px-3 text-sm"
         value={value}
-      >
-        {optionsRunSymbols(definition).map((symbol) => (
-          <option key={symbol} value={symbol}>
-            {symbol}
-          </option>
-        ))}
-      </select>
+      />
       <p className="text-muted-foreground text-sm" id={helpId}>
         Options runs use the daily series store, not the stored bar series: the
         run reads the store from From to To (a To after the last stored day is
@@ -845,6 +855,10 @@ export const BacktestRunsWorkspace = ({
   const [reload, setReload] = useState(0);
   const [message, setMessage] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [statusFilter, setStatusFilter] = useState<
+    "all" | "succeeded" | "running" | "failed"
+  >("all");
   // The symbol of an options definition run (daily series store); "" until a definition loads.
   const [optionsSymbol, setOptionsSymbol] = useState("");
   const seriesId = useId();
@@ -906,6 +920,7 @@ export const BacktestRunsWorkspace = ({
           (loaded) => {
             if (!active) return;
             setLinkedDefinition(loaded);
+            setDrawerOpen(true);
             // Options runs read the daily series store, not the stored bar series: any allowed
             // symbol runs, from the link's start to its end or today (UTC).
             const options = loaded.definition.options !== undefined;
@@ -1092,180 +1107,116 @@ export const BacktestRunsWorkspace = ({
     setSubmitting(false);
   };
 
+  const filteredRuns = runs.filter((entry) => {
+    if (statusFilter === "all") return true;
+    if (statusFilter === "running") {
+      return entry.status === "queued" || entry.status === "running";
+    }
+    return entry.status === statusFilter;
+  });
+  const succeededCount = runs.filter(
+    (entry) => entry.status === "succeeded"
+  ).length;
+  const runningCount = runs.filter(
+    (entry) => entry.status === "queued" || entry.status === "running"
+  ).length;
+  const failedCount = runs.filter((entry) => entry.status === "failed").length;
   return (
-    <div className="grid gap-8">
+    <div className="grid gap-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3">
+        <SegmentedControl
+          ariaLabel="Filter runs by status"
+          onChange={setStatusFilter}
+          options={[
+            { count: runs.length, label: "All Runs", value: "all" },
+            { count: succeededCount, label: "Succeeded", value: "succeeded" },
+            { count: runningCount, label: "Running", value: "running" },
+            { count: failedCount, label: "Failed", value: "failed" },
+          ]}
+          value={statusFilter}
+        />
+        <Button onClick={() => setDrawerOpen(true)} type="button">
+          <Plus aria-hidden="true" className="size-4" />
+          Run New Backtest
+        </Button>
+      </div>
+
       {load.series.length === 0 && !storeRun ? (
-        <p className="text-sm">
+        <p className="rounded-lg border border-border bg-card px-4 py-3 text-muted-foreground text-sm">
           No stored bar series. Import bars with
           scripts/vertex-market-bars-import.ts first.
         </p>
       ) : null}
-      <form
-        className="grid gap-4 rounded-md border p-4 md:grid-cols-2 lg:grid-cols-3"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void submit();
-        }}
+
+      {message === null || drawerOpen ? null : (
+        <p
+          className="rounded-lg border border-destructive-border bg-destructive-subtle px-4 py-3 text-destructive text-sm"
+          role="alert"
+        >
+          {message}
+        </p>
+      )}
+
+      <section
+        aria-label="Recent runs"
+        className="grid gap-3 rounded-xl border border-border bg-card p-4"
       >
-        {storeRun ? (
-          <StoreSymbolField
-            form={form}
-            onChange={setOptionsSymbol}
-            value={optionsSymbol}
-          />
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-semibold text-base">Recent runs</h2>
+          <span className="font-mono text-muted-foreground text-xs tabular-nums">
+            {filteredRuns.length} shown
+          </span>
+        </div>
+        {filteredRuns.length === 0 ? (
+          <p className="text-muted-foreground text-sm">No runs yet.</p>
         ) : (
-          <>
-            <UniverseSelect
-              fallback={visible.fallback}
-              onChange={(choice) => {
-                setUniverse(choice);
-                writeQuery(
-                  { universe: choice },
-                  { universe: DEFAULT_UNIVERSE_CHOICE }
-                );
-                applySeries(visibleSeries(load.series, choice).series[0]);
-              }}
-              selectClassName="min-h-11 w-full min-w-0 rounded-md border bg-background px-3 text-sm"
-              storedSymbols={load.series.map((entry) => entry.symbol)}
-              value={universe}
-            />
-            <div className="grid gap-1">
-              <label className="font-medium text-sm" htmlFor={seriesId}>
-                Symbol and timeframe
-              </label>
-              <select
-                className="min-h-11 w-full min-w-0 rounded-md border bg-background px-3 text-sm"
-                id={seriesId}
-                onChange={(event) => {
-                  const next = load.series.find(
-                    (entry) => seriesKey(entry) === event.target.value
-                  );
-                  setSelectedSeries(event.target.value);
-                  if (next !== undefined)
-                    setForm((current) => ({
-                      ...current,
-                      from: isoDate(next.firstT),
-                      to: isoDate(next.lastT),
-                    }));
-                }}
-                value={selectedSeries}
-              >
-                {visible.series.map((entry) => (
-                  <option key={seriesKey(entry)} value={seriesKey(entry)}>
-                    {entry.symbol} {entry.timeframe} ({isoDate(entry.firstT)} to{" "}
-                    {isoDate(entry.lastT)})
-                  </option>
-                ))}
-              </select>
-            </div>
-          </>
+          <div className="max-h-80 overflow-y-auto rounded-lg border border-border">
+            <ul className="divide-y divide-border" data-click-private="">
+              {filteredRuns.map((entry) => (
+                <li key={entry.id}>
+                  <button
+                    aria-current={entry.id === runId ? "true" : undefined}
+                    className={`flex min-h-11 w-full flex-wrap items-center justify-between gap-2 px-3 py-2 text-left text-sm transition-colors hover:bg-muted/50 ${
+                      entry.id === runId
+                        ? "border-primary border-l-2 bg-primary-subtle/25 font-medium"
+                        : ""
+                    }`}
+                    onClick={() => {
+                      setRun(null);
+                      setMessage(null);
+                      setRunId(entry.id);
+                      // Re-reads the run even when it is already selected.
+                      setReload((count) => count + 1);
+                    }}
+                    type="button"
+                  >
+                    <span className="min-w-0 truncate">
+                      {entry.spec.symbol} {entry.spec.timeframe} ·{" "}
+                      {describeRule(entry.spec)}
+                      {entry.strategySnapshot === null
+                        ? ""
+                        : ` · ${entry.strategySnapshot.name}`}
+                    </span>
+                    <span className="flex items-center gap-2 font-mono text-muted-foreground text-xs tabular-nums">
+                      <span>
+                        {" · "}
+                        {entry.spec.from} to {entry.spec.to}
+                      </span>
+                      <Badge variant="outline">{entry.status}</Badge>
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
         )}
-        <div className="grid gap-1">
-          <label className="font-medium text-sm" htmlFor={strategyId}>
-            Strategy (optional)
-          </label>
-          <select
-            className="min-h-11 w-full min-w-0 rounded-md border bg-background px-3 text-sm"
-            id={strategyId}
-            onChange={(event) =>
-              setForm((current) => ({
-                ...current,
-                strategyId: event.target.value,
-              }))
-            }
-            value={form.strategyId}
-          >
-            <option value="">No linked strategy</option>
-            {load.strategies.map((strategy) => (
-              <option key={strategy.id} value={strategy.id}>
-                {strategy.name}
-              </option>
-            ))}
-          </select>
-        </div>
-        <RuleFields
-          form={form}
-          linkedDefinition={linkedDefinition}
-          series={series}
-          setForm={setForm}
-        />
-        <CostFields form={form} setForm={setForm} />
-        <NumberField
-          label="Initial capital"
-          onChange={(v) =>
-            setForm((current) => ({ ...current, initialCapital: v }))
-          }
-          step={100}
-          value={form.initialCapital}
-        />
-        <div className="grid gap-1">
-          <label className="font-medium text-sm" htmlFor={fromId}>
-            From
-          </label>
-          <input
-            className="min-h-11 w-full min-w-0 rounded-md border bg-background px-3 text-sm"
-            id={fromId}
-            onChange={(event) =>
-              setForm((current) => ({ ...current, from: event.target.value }))
-            }
-            type="date"
-            value={form.from}
-          />
-        </div>
-        <div className="grid gap-1">
-          <label className="font-medium text-sm" htmlFor={toId}>
-            To
-          </label>
-          <input
-            className="min-h-11 w-full min-w-0 rounded-md border bg-background px-3 text-sm"
-            id={toId}
-            onChange={(event) =>
-              setForm((current) => ({ ...current, to: event.target.value }))
-            }
-            type="date"
-            value={form.to}
-          />
-        </div>
-        <div className="flex flex-wrap items-end gap-3 md:col-span-2 lg:col-span-3">
-          <button
-            className="min-h-11 rounded-md bg-primary px-4 font-medium text-primary-foreground text-sm disabled:opacity-60"
-            disabled={submitting || !canRun}
-            type="submit"
-          >
-            {submitting ? "Queuing…" : "Run backtest"}
-          </button>
-          {batchReady ? (
-            <button
-              className="min-h-11 rounded-md border px-4 font-medium text-sm disabled:opacity-60"
-              disabled={submitting || !canRun || plan.inputs.length === 0}
-              onClick={() => {
-                void submitUniverse();
-              }}
-              type="button"
-            >
-              Run on every series in {universeChoiceLabel(universe)}
-            </button>
-          ) : null}
-          {batchReady ? (
-            <p className="text-muted-foreground text-sm" data-universe-plan="">
-              {describeUniversePlan(plan)}
-            </p>
-          ) : null}
-          {request !== null && "error" in request ? (
-            <p className="text-sm" role="status">
-              {request.error}
-            </p>
-          ) : null}
-          {message === null ? null : (
-            <p className="text-sm" role="alert">
-              {message}
-            </p>
-          )}
-        </div>
-      </form>
+      </section>
 
       {run === null ? null : (
-        <section aria-label="Backtest report" className="grid gap-4">
+        <section
+          aria-label="Backtest report"
+          className="grid gap-4 rounded-xl border border-border bg-card p-4"
+        >
           <h2 className="font-semibold text-lg">
             {run.spec.symbol} {run.spec.timeframe}, {describeRule(run.spec)},{" "}
             {run.spec.from} to {run.spec.to}
@@ -1274,38 +1225,178 @@ export const BacktestRunsWorkspace = ({
         </section>
       )}
 
-      <section aria-label="Recent runs" className="grid gap-2">
-        <h2 className="font-semibold text-lg">Recent runs</h2>
-        {runs.length === 0 ? (
-          <p className="text-muted-foreground text-sm">No runs yet.</p>
-        ) : (
-          <ul className="grid gap-1" data-click-private="">
-            {runs.map((entry) => (
-              <li key={entry.id}>
-                <button
-                  aria-current={entry.id === runId ? "true" : undefined}
-                  className="min-h-11 w-full rounded-md border px-3 text-left text-sm aria-[current=true]:border-primary"
-                  onClick={() => {
-                    setRun(null);
-                    setMessage(null);
-                    setRunId(entry.id);
-                    // Re-reads the run even when it is already selected.
-                    setReload((count) => count + 1);
+      <TerminalDrawer
+        description="Configure parameters and submit a research backtest run. No live orders."
+        onOpenChange={setDrawerOpen}
+        open={drawerOpen}
+        title="Run New Backtest"
+      >
+        <form
+          className="grid gap-4 md:grid-cols-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void submit();
+          }}
+        >
+          {storeRun ? (
+            <StoreSymbolField
+              form={form}
+              onChange={setOptionsSymbol}
+              value={optionsSymbol}
+            />
+          ) : (
+            <>
+              <UniverseSelect
+                fallback={visible.fallback}
+                onChange={(choice) => {
+                  setUniverse(choice);
+                  writeQuery(
+                    { universe: choice },
+                    { universe: DEFAULT_UNIVERSE_CHOICE }
+                  );
+                  applySeries(visibleSeries(load.series, choice).series[0]);
+                }}
+                selectClassName="min-h-11 w-full min-w-0 rounded-md border border-border bg-background px-3 text-sm"
+                storedSymbols={load.series.map((entry) => entry.symbol)}
+                value={universe}
+              />
+              <div className="grid gap-1">
+                <label className="font-medium text-sm" htmlFor={seriesId}>
+                  Symbol and timeframe
+                </label>
+                <TerminalSelect
+                  id={seriesId}
+                  onChange={(value) => {
+                    const next = load.series.find(
+                      (entry) => seriesKey(entry) === value
+                    ) as InstantBacktestSeries;
+                    setSelectedSeries(value);
+                    setForm((current) => ({
+                      ...current,
+                      from: isoDate(next.firstT),
+                      to: isoDate(next.lastT),
+                    }));
                   }}
-                  type="button"
-                >
-                  {entry.spec.symbol} {entry.spec.timeframe} ·{" "}
-                  {describeRule(entry.spec)} · {entry.spec.from} to{" "}
-                  {entry.spec.to} · {entry.status}
-                  {entry.strategySnapshot === null
-                    ? ""
-                    : ` · ${entry.strategySnapshot.name}`}
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+                  options={visible.series.map((entry) => ({
+                    label: `${entry.symbol} ${entry.timeframe} (${isoDate(entry.firstT)} to ${isoDate(entry.lastT)})`,
+                    value: seriesKey(entry),
+                  }))}
+                  triggerClassName="min-h-11 w-full min-w-0 rounded-md border border-border bg-background px-3 text-sm"
+                  value={selectedSeries}
+                />
+              </div>
+            </>
+          )}
+          <div className="grid gap-1">
+            <label className="font-medium text-sm" htmlFor={strategyId}>
+              Strategy (optional)
+            </label>
+            <TerminalSelect
+              id={strategyId}
+              onChange={(value) =>
+                setForm((current) => ({
+                  ...current,
+                  strategyId: value,
+                }))
+              }
+              options={[
+                { label: "No linked strategy", value: "" },
+                ...load.strategies.map((strategy) => ({
+                  label: strategy.name,
+                  value: strategy.id,
+                })),
+              ]}
+              triggerClassName="min-h-11 w-full min-w-0 rounded-md border border-border bg-background px-3 text-sm"
+              value={form.strategyId}
+            />
+          </div>
+          <RuleFields
+            form={form}
+            linkedDefinition={linkedDefinition}
+            series={series}
+            setForm={setForm}
+          />
+          <CostFields form={form} setForm={setForm} />
+          <NumberField
+            label="Initial capital"
+            onChange={(v) =>
+              setForm((current) => ({ ...current, initialCapital: v }))
+            }
+            step={100}
+            value={form.initialCapital}
+          />
+          <div className="grid gap-1">
+            <label className="font-medium text-sm" htmlFor={fromId}>
+              From
+            </label>
+            <input
+              className="min-h-11 w-full min-w-0 rounded-md border border-border bg-background px-3 text-sm"
+              id={fromId}
+              onChange={(event) =>
+                setForm((current) => ({
+                  ...current,
+                  from: event.target.value,
+                }))
+              }
+              type="date"
+              value={form.from}
+            />
+          </div>
+          <div className="grid gap-1">
+            <label className="font-medium text-sm" htmlFor={toId}>
+              To
+            </label>
+            <input
+              className="min-h-11 w-full min-w-0 rounded-md border border-border bg-background px-3 text-sm"
+              id={toId}
+              onChange={(event) =>
+                setForm((current) => ({ ...current, to: event.target.value }))
+              }
+              type="date"
+              value={form.to}
+            />
+          </div>
+          <div className="flex flex-wrap items-end gap-3 md:col-span-2">
+            <button
+              className="min-h-11 rounded-md bg-primary px-4 font-medium text-primary-foreground text-sm disabled:opacity-60"
+              disabled={submitting || !canRun}
+              type="submit"
+            >
+              {submitting ? "Queuing…" : "Run backtest"}
+            </button>
+            {batchReady ? (
+              <button
+                className="min-h-11 rounded-md border border-border px-4 font-medium text-sm disabled:opacity-60"
+                disabled={submitting || !canRun || plan.inputs.length === 0}
+                onClick={() => {
+                  void submitUniverse();
+                }}
+                type="button"
+              >
+                Run on every series in {universeChoiceLabel(universe)}
+              </button>
+            ) : null}
+            {batchReady ? (
+              <p
+                className="text-muted-foreground text-sm"
+                data-universe-plan=""
+              >
+                {describeUniversePlan(plan)}
+              </p>
+            ) : null}
+            {request !== null && "error" in request ? (
+              <p className="text-sm" role="status">
+                {request.error}
+              </p>
+            ) : null}
+            {message === null ? null : (
+              <p className="text-destructive text-sm" role="alert">
+                {message}
+              </p>
+            )}
+          </div>
+        </form>
+      </TerminalDrawer>
     </div>
   );
 };

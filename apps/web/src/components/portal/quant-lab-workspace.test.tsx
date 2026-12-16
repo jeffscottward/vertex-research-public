@@ -27,6 +27,7 @@ beforeAll(() => {
 afterEach(async () => {
   for (const root of roots.splice(0)) await act(async () => root.unmount());
   document.body.replaceChildren();
+  window.history.replaceState(null, "", "/quant-lab");
 });
 
 const render = async () => {
@@ -40,7 +41,16 @@ const render = async () => {
   return container;
 };
 
-/** Types into a controlled React field the way a user would. */
+const selectView = async (container: HTMLElement, id: string) => {
+  const button = container.querySelector<HTMLButtonElement>(
+    `[data-calculator-nav="${id}"]`
+  );
+  if (button === null) throw new Error(`missing nav ${id}`);
+  await act(async () => {
+    button.click();
+  });
+};
+
 const typeInto = async (
   element: HTMLInputElement | HTMLTextAreaElement,
   value: string
@@ -62,10 +72,22 @@ const panel = (container: HTMLElement, section: string) => {
 };
 
 describe("QuantLabWorkspace", () => {
-  it("renders a labelled panel with results for every calculator", async () => {
+  it("renders a categorized sidebar and focused workbench for every calculator", async () => {
     const container = await render();
     expect(container.querySelector("h1")?.textContent).toBe("Quant lab");
+    expect(
+      container.querySelectorAll(
+        'nav[aria-label="Quant lab calculators"] button'
+      )
+    ).toHaveLength(CALCULATORS.length + 2);
+
+    // Default active calculator renders with SVG distribution chart and KPI tiles
+    expect(
+      container.querySelector('svg[aria-label*="distribution chart"]')
+    ).not.toBeNull();
+
     for (const calculator of CALCULATORS) {
+      await selectView(container, calculator.section);
       const section = panel(container, calculator.section);
       expect(section.querySelector("h2")?.textContent).toBe(calculator.title);
       expect(
@@ -83,9 +105,8 @@ describe("QuantLabWorkspace", () => {
         ).toBe(field.label);
       }
     }
-    expect(
-      container.querySelectorAll('nav[aria-label="Quant lab calculators"] a')
-    ).toHaveLength(CALCULATORS.length + 1);
+
+    await selectView(container, "yield-curve");
     expect(container.querySelector("#yield-curve h2")?.textContent).toBe(
       "US Treasury yield curve"
     );
@@ -93,7 +114,8 @@ describe("QuantLabWorkspace", () => {
     expect(browserMacro).not.toHaveBeenCalled();
   });
 
-  it("recomputes as the user types and shows an alert for bad input", async () => {
+  it("recomputes as the user types, resets defaults, and handles hash deep-links", async () => {
+    window.history.replaceState(null, "", "/quant-lab#sizing");
     const container = await render();
     const section = panel(container, "sizing");
     const win = section.querySelector<HTMLInputElement>("#sizing-win");
@@ -107,7 +129,15 @@ describe("QuantLabWorkspace", () => {
     expect(section.querySelector('[role="status"]')?.textContent).toBe(
       "Win rate must be a number."
     );
+    const resetBtn = [...section.querySelectorAll("button")].find(
+      (btn) => btn.textContent === "Reset defaults"
+    );
+    await act(async () => {
+      resetBtn?.click();
+    });
+    expect(section.querySelector('[role="status"]')?.textContent).toBe("");
 
+    await selectView(container, "value-at-risk");
     const vaR = panel(container, "value-at-risk");
     const returns = vaR.querySelector<HTMLTextAreaElement>(
       "#value-at-risk-returns"
@@ -125,9 +155,15 @@ describe("QuantLabWorkspace", () => {
         .querySelector("#value-at-risk-confidence")
         ?.hasAttribute("aria-describedby")
     ).toBe(false);
+    // Too few numbers hides the distribution chart cleanly
+    await typeInto(returns, "1%");
+    expect(
+      vaR.querySelector('svg[aria-label*="distribution chart"]')
+    ).toBeNull();
   });
 
   it("reads Treasury yields through the browser OpenBB gateway by default", async () => {
+    window.history.replaceState(null, "", "/quant-lab#yield-curve");
     const container = document.createElement("div");
     document.body.append(container);
     const root = createRoot(container);
@@ -136,8 +172,9 @@ describe("QuantLabWorkspace", () => {
     expect(browserMacro).toHaveBeenCalledTimes(1);
   });
 
-  it("lists every LSE tool with its Vertex home", async () => {
+  it("lists every LSE tool with its Vertex home and jumps to quant-lab calculators", async () => {
     const container = await render();
+    await selectView(container, "coverage");
     const rows = container.querySelectorAll(
       '[aria-labelledby="quant-lab-coverage"] tbody tr'
     );
@@ -145,9 +182,16 @@ describe("QuantLabWorkspace", () => {
     const text = container.textContent;
     expect(text).toContain("Data gap: Needs an AIS vessel-position feed");
     expect(text).toContain("Not rebuilt: A text glossary");
-    expect(container.querySelector('a[href="#value-at-risk"]')).not.toBeNull();
+    const varLink = container.querySelector<HTMLAnchorElement>(
+      'a[href="#value-at-risk"]'
+    );
+    expect(varLink).not.toBeNull();
     expect(
       container.querySelector('tbody a[href="/calendar"]')?.textContent
     ).toBe("/calendar");
+    await act(async () => {
+      varLink?.click();
+    });
+    expect(panel(container, "value-at-risk")).not.toBeNull();
   });
 });

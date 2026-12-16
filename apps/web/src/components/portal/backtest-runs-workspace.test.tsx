@@ -114,18 +114,22 @@ const mount = async (element: ReactElement) => {
   return container;
 };
 const setNative = async (
-  element: HTMLInputElement | HTMLSelectElement,
+  element: HTMLInputElement | HTMLButtonElement,
   value: string
 ) => {
-  const prototype =
-    element instanceof HTMLSelectElement
-      ? HTMLSelectElement.prototype
-      : HTMLInputElement.prototype;
-  await settle(() => {
-    Object.getOwnPropertyDescriptor(prototype, "value")?.set?.call(
-      element,
-      value
+  if (element.getAttribute("role") === "combobox") {
+    await settle(() => element.click());
+    const opt = document.querySelector<HTMLButtonElement>(
+      `[role="option"][data-option-value="${value}"]`
     );
+    await settle(() => opt?.click());
+    return;
+  }
+  await settle(() => {
+    Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value"
+    )?.set?.call(element, value);
     element.dispatchEvent(new Event("input", { bubbles: true }));
     element.dispatchEvent(new Event("change", { bubbles: true }));
   });
@@ -136,12 +140,22 @@ const field = (label: string) => {
   );
   return document.getElementById(
     target?.getAttribute("for") ?? ""
-  ) as HTMLInputElement & HTMLSelectElement;
+  ) as HTMLInputElement & HTMLButtonElement;
 };
 const button = (text: string) =>
   [...document.querySelectorAll("button")].find(
     (node) => node.textContent === text
   ) as HTMLButtonElement;
+const openDrawer = () => settle(() => button("Run New Backtest").click());
+const optionValues = async (label: string) => {
+  const trigger = field(label);
+  await settle(() => trigger.click());
+  const values = [
+    ...document.querySelectorAll<HTMLButtonElement>('[role="option"]'),
+  ].map((option) => option.dataset["optionValue"]);
+  await settle(() => trigger.click());
+  return values;
+};
 
 // Promise.withResolvers is outside this package's TypeScript lib target.
 const deferred = <T,>() => {
@@ -641,6 +655,7 @@ describe("BacktestRunsWorkspace", () => {
       list: vi.fn(async () => []),
     });
     await mount(<BacktestRunsWorkspace gateway={gateway} pollMs={1} />);
+    await openDrawer();
     expect(field("From").value).toBe("1970-01-01");
     expect(field("To").value).toBe("1970-04-10");
     await setNative(field("Strategy (optional)"), "s-1");
@@ -665,9 +680,13 @@ describe("BacktestRunsWorkspace", () => {
     expect(document.body.textContent).toContain("Trade 2 of 2");
     await settle(() => button("Previous trade").click());
     expect(document.body.textContent).toContain("Trade 1 of 2");
-    await setNative(
-      document.querySelector('input[type="range"]') as HTMLInputElement,
-      "0"
+    const replaySlider = document.querySelector<HTMLDivElement>(
+      '[role="slider"][aria-label="Trades shown"]'
+    );
+    await settle(() =>
+      replaySlider?.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Home", bubbles: true })
+      )
     );
     expect(document.body.textContent).toContain("No trades shown (2 total)");
     await settle(() => button("Next trade").click());
@@ -675,7 +694,7 @@ describe("BacktestRunsWorkspace", () => {
     expect(document.querySelectorAll("tbody tr")).toHaveLength(2);
     expect(document.querySelectorAll("figure")).toHaveLength(2);
     // 375 px: a padded wrapper scrolls the tab bar (the list itself must not clip the 44 px
-    // trigger boxes), triggers keep their width, and the form selects shrink to the column.
+    // trigger boxes), triggers keep their width, and the form comboboxes shrink to the column.
     const tabList = document.querySelector('[role="tablist"]');
     expect(tabList?.className).not.toContain("overflow");
     const scroller = tabList?.parentElement;
@@ -688,10 +707,11 @@ describe("BacktestRunsWorkspace", () => {
       expect(tab.className).toContain("flex-none");
       expect(tab.className).not.toMatch(/(^|\s)flex-1(\s|$)/);
     }
-    const selects = document.querySelectorAll("form select");
-    expect(selects.length).toBeGreaterThanOrEqual(5);
-    for (const select of selects) {
-      expect(select.className).toContain("min-w-0");
+    expect(document.querySelector("form select")).toBeNull();
+    const combos = document.querySelectorAll('form [role="combobox"]');
+    expect(combos.length).toBeGreaterThanOrEqual(5);
+    for (const combo of combos) {
+      expect(combo.className).toContain("min-w-0");
     }
   });
 
@@ -700,6 +720,7 @@ describe("BacktestRunsWorkspace", () => {
       submit: vi.fn(async () => Promise.reject(new Error("boom"))),
     });
     await mount(<BacktestRunsWorkspace gateway={gateway} />);
+    await openDrawer();
     await setNative(field("Rule"), "breakout");
     expect(field("Entry lookback (bars)").value).toBe("20");
     await setNative(field("Entry lookback (bars)"), "30");
@@ -753,6 +774,7 @@ describe("BacktestRunsWorkspace", () => {
     );
     await settle(() => listed[2]?.click());
     expect(window.location.search).toBe("?run=run-1");
+    await openDrawer();
     await setNative(field("Universe"), "all");
     expect(window.location.search).toBe("?run=run-1&universe=all");
     await setNative(field("Universe"), "core7-futures");
@@ -960,15 +982,12 @@ describe("BacktestRunsWorkspace", () => {
         gateway={gatewayOf({ series: vi.fn(async () => [SPY, QQQ]) })}
       />
     );
+    await openDrawer();
     await setNative(field("Symbol and timeframe"), "QQQ:1d");
     expect(field("From").value).toBe("1970-01-11");
     expect(field("To").value).toBe("1970-01-21");
-    await setNative(field("Symbol and timeframe"), "missing");
-    expect(field("From").value).toBe("1970-01-11");
   });
 
-  const optionValues = (label: string) =>
-    [...field(label).options].map((option) => option.value);
   const batchButton = (label: string) =>
     button(`Run on every series in ${label}`) as HTMLButtonElement | undefined;
 
@@ -985,20 +1004,21 @@ describe("BacktestRunsWorkspace", () => {
         })}
       />
     );
+    await openDrawer();
     expect(field("Universe").value).toBe("core7-futures");
     expect(field("Symbol and timeframe").value).toBe("NQ=F:1d");
-    expect(optionValues("Symbol and timeframe")).toEqual(["NQ=F:1d"]);
+    expect(await optionValues("Symbol and timeframe")).toEqual(["NQ=F:1d"]);
     expect(field("From").value).toBe("1970-01-11");
     expect(field("To").value).toBe("1970-01-21");
     // One stored member: no batch button.
     expect(batchButton("Core 7 futures")).toBeUndefined();
 
     await setNative(field("Universe"), "core7-etf-twins");
-    expect(optionValues("Symbol and timeframe")).toEqual(["SPY:1d"]);
+    expect(await optionValues("Symbol and timeframe")).toEqual(["SPY:1d"]);
     expect(field("From").value).toBe("1970-01-01");
     expect(field("To").value).toBe("1970-04-10");
     await setNative(field("Universe"), "all");
-    expect(optionValues("Symbol and timeframe")).toHaveLength(4);
+    expect(await optionValues("Symbol and timeframe")).toHaveLength(4);
     expect(field("Symbol and timeframe").value).toBe("BTCUSDT:1d");
   });
 
@@ -1008,15 +1028,19 @@ describe("BacktestRunsWorkspace", () => {
         gateway={gatewayOf({ series: vi.fn(async () => [SPY, TEST]) })}
       />
     );
+    await openDrawer();
     expect(field("Universe").value).toBe("core7-futures");
     expect(field("Symbol and timeframe").value).toBe("SPY:1d");
-    expect(optionValues("Symbol and timeframe")).toEqual(["SPY:1d", "TEST:1d"]);
+    expect(await optionValues("Symbol and timeframe")).toEqual([
+      "SPY:1d",
+      "TEST:1d",
+    ]);
     expect(document.body.textContent).toContain(
       "No stored bars for Core 7 futures yet. Showing all stored series."
     );
     expect(batchButton("Core 7 futures")).toBeUndefined();
     await setNative(field("Universe"), "core7-etf-twins");
-    expect(optionValues("Symbol and timeframe")).toEqual(["SPY:1d"]);
+    expect(await optionValues("Symbol and timeframe")).toEqual(["SPY:1d"]);
   });
 
   it("reads universe and strategy from the URL", async () => {
@@ -1031,6 +1055,7 @@ describe("BacktestRunsWorkspace", () => {
           gateway={gatewayOf({ series: vi.fn(async () => [ES, SPY]) })}
         />
       );
+      await openDrawer();
       expect(field("Universe").value).toBe("core7-etf-twins");
       expect(field("Symbol and timeframe").value).toBe("SPY:1d");
       expect(field("Strategy (optional)").value).toBe("s-1");
@@ -1047,6 +1072,7 @@ describe("BacktestRunsWorkspace", () => {
           gateway={gatewayOf({ series: vi.fn(async () => [SPY, ES]) })}
         />
       );
+      await openDrawer();
       expect(field("Universe").value).toBe("core7-futures");
       expect(field("Symbol and timeframe").value).toBe("ES=F:1d");
       expect(field("Strategy (optional)").value).toBe("");
@@ -1067,8 +1093,9 @@ describe("BacktestRunsWorkspace", () => {
         })}
       />
     );
+    await openDrawer();
     expect(field("Symbol and timeframe").value).toBe("ES=F:1d");
-    expect(optionValues("Symbol and timeframe")).toEqual([
+    expect(await optionValues("Symbol and timeframe")).toEqual([
       "ES=F:1d",
       "NQ=F:1d",
       "CL=F:1d",
@@ -1122,6 +1149,7 @@ describe("BacktestRunsWorkspace", () => {
         gateway={gatewayOf({ series: vi.fn(async () => [ES, NQ]), submit })}
       />
     );
+    await openDrawer();
     await settle(() => batchButton("Core 7 futures")?.click());
     expect(submit).toHaveBeenCalledTimes(2);
     expect(document.querySelector('[role="alert"]')?.textContent).toBe(
@@ -1133,6 +1161,7 @@ describe("BacktestRunsWorkspace", () => {
   it("ignores form submits while the input is invalid", async () => {
     const gateway = gatewayOf();
     await mount(<BacktestRunsWorkspace gateway={gateway} />);
+    await openDrawer();
     await setNative(field("From"), "");
     await settle(() =>
       document
@@ -1228,6 +1257,47 @@ describe("BacktestRunsWorkspace", () => {
     await expect(gateway.get("run-1")).rejects.toBeDefined();
     expect(fetch.mock.calls.length).toBeGreaterThanOrEqual(5);
     vi.unstubAllGlobals();
+  });
+
+  it("filters the leaderboard by status and closes the drawer cleanly", async () => {
+    await mount(
+      <BacktestRunsWorkspace
+        gateway={gatewayOf({
+          list: vi.fn(async () => [
+            runOf({ id: "r-ok", status: "succeeded" }),
+            runOf({ id: "r-run", status: "running" }),
+            runOf({ id: "r-fail", status: "failed" }),
+          ]),
+        })}
+      />
+    );
+    const radios = [
+      ...document.querySelectorAll<HTMLButtonElement>('[role="radio"]'),
+    ];
+    expect(radios).toHaveLength(4);
+    await settle(() => radios[1]?.click());
+    expect(
+      document.querySelectorAll('section[aria-label="Recent runs"] li')
+    ).toHaveLength(1);
+    await settle(() => radios[2]?.click());
+    expect(
+      document.querySelectorAll('section[aria-label="Recent runs"] li')
+    ).toHaveLength(1);
+    await settle(() => radios[3]?.click());
+    expect(
+      document.querySelectorAll('section[aria-label="Recent runs"] li')
+    ).toHaveLength(1);
+    await settle(() => radios[0]?.click());
+    expect(
+      document.querySelectorAll('section[aria-label="Recent runs"] li')
+    ).toHaveLength(3);
+
+    await openDrawer();
+    const closeBtn = document.querySelector<HTMLButtonElement>(
+      'button[aria-label="Close drawer"]'
+    );
+    await settle(() => closeBtn?.click());
+    expect(document.querySelector("form")).toBeNull();
   });
 
   it("shows empty, forbidden, error and read-failure states", async () => {
@@ -1888,7 +1958,7 @@ describe("BacktestRunsWorkspace: options book and stored definitions", () => {
     expect(field("Symbol and timeframe")).toBeNull();
     const symbol = field("Symbol (daily series store, 1d)");
     expect(symbol.value).toBe("SPY");
-    expect(Array.from(symbol.options, (option) => option.value)).toEqual([
+    expect(await optionValues("Symbol (daily series store, 1d)")).toEqual([
       "SPY",
       "QQQ",
     ]);
@@ -2130,6 +2200,7 @@ describe("BacktestRunsWorkspace: options book and stored definitions", () => {
   it("ignores a definition link without a definitions API", async () => {
     window.history.replaceState(null, "", "/backtest-runs?definition=qc");
     await mount(<BacktestRunsWorkspace gateway={gatewayOf()} />);
+    await openDrawer();
     expect(field("Rule").value).toBe("smaCross");
     expect(document.querySelector("[data-linked-definition]")).toBeNull();
   });
@@ -2148,6 +2219,7 @@ describe("BacktestRunsWorkspace: options book and stored definitions", () => {
     expect(document.querySelector('[role="alert"]')?.textContent).toContain(
       "The strategy definition missing could not be loaded."
     );
+    await openDrawer();
     expect(field("Rule").value).toBe("smaCross");
   });
 

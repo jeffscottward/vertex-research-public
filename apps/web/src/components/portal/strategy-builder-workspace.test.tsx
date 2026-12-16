@@ -92,15 +92,21 @@ const mount = async (element: ReactElement) => {
   await settle(() => root.render(element));
   return container;
 };
-type Control = HTMLInputElement & HTMLSelectElement & HTMLTextAreaElement;
+type Control = HTMLInputElement & HTMLButtonElement & HTMLTextAreaElement;
 const setNative = async (element: Control, value: string) => {
   const node: Element = element;
+  if (node.getAttribute("role") === "combobox") {
+    await settle(() => (node as HTMLButtonElement).click());
+    const opt = document.querySelector<HTMLButtonElement>(
+      `[role="option"][data-option-value="${value}"]`
+    );
+    await settle(() => (opt ?? (node as HTMLButtonElement)).click());
+    return;
+  }
   const prototype =
-    node instanceof HTMLSelectElement
-      ? HTMLSelectElement.prototype
-      : node instanceof HTMLTextAreaElement
-        ? HTMLTextAreaElement.prototype
-        : HTMLInputElement.prototype;
+    node instanceof HTMLTextAreaElement
+      ? HTMLTextAreaElement.prototype
+      : HTMLInputElement.prototype;
   await settle(() => {
     Object.getOwnPropertyDescriptor(prototype, "value")?.set?.call(
       element,
@@ -413,12 +419,14 @@ describe("StrategyBuilderWorkspace", () => {
       op: ">=",
       right: { length: 50, name: "atr", source: "close", type: "indicator" },
     });
+    await settle(() => field("Entry 1 right indicator").click());
     expect(
       Array.from(
-        field("Entry 1 right indicator").querySelectorAll("option"),
+        document.querySelectorAll('[role="option"]'),
         (option) => option.textContent
       )
     ).toContain("ADX (trend strength)");
+    await settle(() => field("Entry 1 right indicator").click());
     await setNative(field("Entry 1 right indicator"), "rvol");
     expect(has("Entry 1 right length (sessions)")).toBe(true);
     await setNative(field("Entry 1 right indicator"), "atr");
@@ -455,9 +463,11 @@ describe("StrategyBuilderWorkspace", () => {
     await setNative(field("Position sizing"), "allIn");
     expect(definitionText().sizing).toEqual({ mode: "allIn" });
 
-    const sessionBox = document.querySelector(
-      'input[type="checkbox"]'
-    ) as HTMLInputElement;
+    expect(document.querySelector("select")).toBeNull();
+    expect(document.querySelector('input[type="checkbox"]')).toBeNull();
+    const sessionBox = document.querySelector<HTMLButtonElement>(
+      '[role="switch"][aria-label="Limit entries to a UTC session"]'
+    ) as HTMLButtonElement;
     await settle(() => sessionBox.click());
     expect(document.body.textContent).toContain(
       "Daily bars are stamped 00:00 UTC."
@@ -475,6 +485,21 @@ describe("StrategyBuilderWorkspace", () => {
     expect(definitionText().name).toBe("Donchian breakout");
     await setNative(field("Template"), "");
     expect(definitionText().name).toBe("Donchian breakout");
+
+    // Copy JSON and view-mode pills
+    const copyBtn = [...document.querySelectorAll("button")].find((btn) =>
+      btn.textContent?.includes("Copy JSON")
+    );
+    await settle(() => copyBtn?.click());
+    expect(document.body.textContent).toContain("Copied");
+    const modeRadios = [
+      ...document.querySelectorAll<HTMLButtonElement>('[role="radio"]'),
+    ];
+    await settle(() => modeRadios[1]?.click());
+    expect(document.querySelector("textarea")).toBeNull();
+    await settle(() => modeRadios[2]?.click());
+    expect(document.querySelector("textarea")).not.toBeNull();
+    await settle(() => modeRadios[0]?.click());
   });
 
   it("validates text edits and disables the visual builder while invalid", async () => {
@@ -1444,19 +1469,22 @@ describe("StrategyBuilderWorkspace: newer definitions", () => {
       "change(series $future, 252)"
     );
     expect(field("Entry 1 left input").value).toBe("change");
-    const disabled =
-      field("Entry 1 left input").querySelector("option:disabled");
+    await settle(() => field("Entry 1 left input").click());
+    const disabled = document.querySelector('[role="option"]:disabled');
     expect(disabled?.textContent).toBe("Expression (edit as JSON)");
+    await settle(() => field("Entry 1 left input").click());
     expect(
       document.querySelector('[data-expr-readonly="math"] code')?.textContent
     ).toBe("(close / series SPY:TR)");
     expect(has("Entry 1 right value")).toBe(true);
 
     // Filters: the series select offers ids, total-return ids and the relative refs.
+    await settle(() => field("Filter 1 series").click());
     const options = Array.from(
-      field("Filter 1 series").querySelectorAll("option"),
-      (option) => option.value
+      document.querySelectorAll<HTMLButtonElement>('[role="option"]'),
+      (option) => option.dataset["optionValue"]
     );
+    await settle(() => field("Filter 1 series").click());
     expect(options).toEqual(
       expect.arrayContaining([
         "SPY",
