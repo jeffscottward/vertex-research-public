@@ -205,22 +205,55 @@ const press = async (element: HTMLElement) =>
 const pager = (container: HTMLElement) =>
   container.querySelector('[aria-label="Trade pages"] p')?.textContent;
 
-const choose = async (select: HTMLSelectElement, value: string) =>
+const pickPill = async (
+  container: HTMLElement,
+  groupLabel: string,
+  value: string
+) =>
   await act(async () => {
-    Object.getOwnPropertyDescriptor(
-      HTMLSelectElement.prototype,
-      "value"
-    )?.set?.call(select, value);
-    select.dispatchEvent(new Event("change", { bubbles: true }));
+    const btn = container.querySelector<HTMLButtonElement>(
+      `[aria-label="${groupLabel}"] [data-pill-value="${value}"]`
+    );
+    if (!btn) throw new Error(`No pill ${value} in ${groupLabel}`);
+    btn.click();
     return await flush();
   });
 
-const selects = (container: HTMLElement) =>
-  [...container.querySelectorAll("select")] as [
-    HTMLSelectElement,
-    HTMLSelectElement,
-    HTMLSelectElement,
-  ];
+const memberTrigger = (container: HTMLElement) => {
+  const trigger = container.querySelector<HTMLButtonElement>(
+    'button[role="combobox"][aria-label="Member"]'
+  );
+  if (!trigger) throw new Error("No member combobox");
+  return trigger;
+};
+
+const memberOptionValues = async (container: HTMLElement) => {
+  const trigger = memberTrigger(container);
+  await act(async () => trigger.click());
+  const values = [
+    ...container.querySelectorAll<HTMLButtonElement>(
+      '[role="listbox"] [data-option-value]'
+    ),
+  ].map((button) => ({
+    label: button.textContent ?? "",
+    value: button.getAttribute("data-option-value") ?? "",
+  }));
+  await act(async () => trigger.click());
+  return values;
+};
+
+const chooseMember = async (container: HTMLElement, value: string) => {
+  const trigger = memberTrigger(container);
+  await act(async () => trigger.click());
+  await act(async () => {
+    const option = container.querySelector<HTMLButtonElement>(
+      `[role="listbox"] [data-option-value="${value}"]`
+    );
+    if (!option) throw new Error(`No member option ${value}`);
+    option.click();
+    return await flush();
+  });
+};
 
 const typeTicker = async (container: HTMLElement, value: string) =>
   await act(async () => {
@@ -330,19 +363,25 @@ describe("congress trades workspace", () => {
     );
   });
 
-  it("sends each filter to the server and keeps the URL in sync", async () => {
+  it("sends each filter to the server, filters transaction type client-side, and keeps the URL in sync", async () => {
     window.history.replaceState(null, "", "/congress-trades?theme=dark");
     const feed = vi.fn(async () => sample);
     const container = await render({ feed });
-    const [days, chamber, member] = selects(container);
-    await choose(days, "90");
+    expect(container.querySelector("select")).toBeNull();
+    await pickPill(container, "Filed window", "90");
     expect(feed).toHaveBeenLastCalledWith({ ...defaults, days: 90 });
-    await choose(chamber, "senate");
+    await pickPill(container, "Chamber", "senate");
     expect(feed).toHaveBeenLastCalledWith({
       ...defaults,
       chamber: "senate",
       days: 90,
     });
+    await pickPill(container, "Transaction type", "purchase");
+    expect(tableRows(tables(container)[0])).toHaveLength(1);
+    await pickPill(container, "Transaction type", "sale");
+    expect(tableRows(tables(container)[0])).toHaveLength(1);
+    await pickPill(container, "Transaction type", "all");
+    expect(tableRows(tables(container)[0])).toHaveLength(2);
     await typeTicker(container, " exwd ");
     expect(feed).toHaveBeenLastCalledWith({
       chamber: "senate",
@@ -356,7 +395,7 @@ describe("congress trades workspace", () => {
     const calls = feed.mock.calls.length;
     await typeTicker(container, "exwd");
     expect(feed).toHaveBeenCalledTimes(calls);
-    await choose(member, "Sen. Jordan Sample");
+    await chooseMember(container, "Sen. Jordan Sample");
     expect(feed).toHaveBeenLastCalledWith({
       chamber: "senate",
       days: 90,
@@ -385,10 +424,12 @@ describe("congress trades workspace", () => {
     });
     const container = await render({ feed }, initial);
     expect(feed).toHaveBeenCalledWith(initial);
-    const [, , member] = selects(container);
-    expect(member.value).toBe("Hon. Riley Placeholder");
+    const member = memberTrigger(container);
+    expect(member.getAttribute("data-select-value")).toBe(
+      "Hon. Riley Placeholder"
+    );
     return expect(
-      [...member.options].map((option) => option.textContent)
+      (await memberOptionValues(container)).map((option) => option.label)
     ).toEqual(["All members", "Hon. Riley Placeholder"]);
   });
 
@@ -407,28 +448,24 @@ describe("congress trades workspace", () => {
       .mockRejectedValueOnce(new Error("Database not configured"))
       .mockResolvedValue(sample);
     const container = await render({ feed });
-    const [days, , member] = selects(container);
-    member.focus();
-    await choose(member, "Sen. Jordan Sample");
+    const member = memberTrigger(container);
+    await chooseMember(container, "Sen. Jordan Sample");
     expect(container.textContent).toContain("Loading trades…");
     expect(member.disabled).toBe(false);
-    expect(document.activeElement).toBe(member);
-    expect([...member.options].map((option) => option.value)).toEqual([
-      "",
-      "Sen. Jordan Sample",
-      "Hon. Avery Example",
-    ]);
-    await choose(days, "7");
+    expect(
+      (await memberOptionValues(container)).map((option) => option.value)
+    ).toEqual(["", "Sen. Jordan Sample", "Hon. Avery Example"]);
+    await pickPill(container, "Filed window", "7");
     await act(async () => {
       resolvePending(sample);
       return await flush();
     });
     expect(status(container)).toMatch(/^Load failed \d{2}:\d{2} UTC$/);
     expect(member.disabled).toBe(false);
-    expect(member.value).toBe("Sen. Jordan Sample");
-    await choose(member, "");
+    expect(member.getAttribute("data-select-value")).toBe("Sen. Jordan Sample");
+    await chooseMember(container, "");
     expect(feed).toHaveBeenLastCalledWith({ ...defaults, days: 7 });
-    expect(member.value).toBe("");
+    expect(member.getAttribute("data-select-value")).toBe("");
     return expect(status(container)).toBe("2 trades");
   });
 
@@ -440,9 +477,11 @@ describe("congress trades workspace", () => {
       { feed },
       parseCongressTradesParams({ member: "  Hon. Riley Placeholder  " })
     );
-    const [, , member] = selects(container);
+    const member = memberTrigger(container);
     expect(member.disabled).toBe(false);
-    expect(member.value).toBe("Hon. Riley Placeholder");
+    expect(member.getAttribute("data-select-value")).toBe(
+      "Hon. Riley Placeholder"
+    );
     return expect(feed).toHaveBeenCalledWith({
       ...defaults,
       member: "Hon. Riley Placeholder",
@@ -456,21 +495,26 @@ describe("congress trades workspace", () => {
   });
 
   it("pages long feeds", async () => {
+    const total = CONGRESS_TRADES_PAGE_SIZE + 3;
     const many = feedOf(
-      Array.from({ length: CONGRESS_TRADES_PAGE_SIZE + 3 }, (_, index) =>
+      Array.from({ length: total }, (_, index) =>
         trade({ rowNumber: index + 1 })
       )
     );
     const container = await render({ feed: async () => many });
     expect(pager(container)).toBe(
-      `Showing 1–50 of ${CONGRESS_TRADES_PAGE_SIZE + 3}`
+      `Showing 1 to ${CONGRESS_TRADES_PAGE_SIZE} of ${total} · Page 1 of 2`
     );
     expect(buttonNamed(container, "Previous").disabled).toBe(true);
     await press(buttonNamed(container, "Next"));
-    expect(pager(container)).toBe("Showing 51–53 of 53");
+    expect(pager(container)).toBe(
+      `Showing ${CONGRESS_TRADES_PAGE_SIZE + 1} to ${total} of ${total} · Page 2 of 2`
+    );
     expect(buttonNamed(container, "Next").disabled).toBe(true);
     await press(buttonNamed(container, "Previous"));
-    return expect(pager(container)).toBe("Showing 1–50 of 53");
+    return expect(pager(container)).toBe(
+      `Showing 1 to ${CONGRESS_TRADES_PAGE_SIZE} of ${total} · Page 1 of 2`
+    );
   });
 
   it("shows a load failure and retries; refresh reloads", async () => {
@@ -503,7 +547,7 @@ describe("congress trades workspace", () => {
       .mockResolvedValue(feedOf([]));
     const container = await render({ feed });
     expect(container.textContent).toContain("Loading trades…");
-    await choose(selects(container)[0], "7");
+    await pickPill(container, "Filed window", "7");
     expect(status(container)).toBe("0 trades");
     await act(async () => {
       resolveFirst(sample);

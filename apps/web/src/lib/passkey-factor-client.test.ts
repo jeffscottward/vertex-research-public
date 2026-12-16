@@ -416,6 +416,29 @@ describe("passkey-factor-client", () => {
       unauthorized: true,
     });
 
+    const fetchForbiddenJson = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        jsonResponse({ code: "FORBIDDEN", message: "Viewer restricted" }, 403)
+      );
+    expect(await getPasskeyFactorStatus(fetchForbiddenJson)).toEqual({
+      code: "FORBIDDEN",
+      forbidden: true,
+      message: "Viewer restricted",
+      ok: false,
+    });
+
+    const fetchForbiddenFallback = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response("forbidden", { status: 403 }));
+    expect(await getPasskeyFactorStatus(fetchForbiddenFallback)).toEqual({
+      code: "FORBIDDEN",
+      forbidden: true,
+      message:
+        "Passkey management is restricted for read-only viewer sessions.",
+      ok: false,
+    });
+
     const fetchServerJson = vi
       .fn<typeof fetch>()
       .mockResolvedValueOnce(

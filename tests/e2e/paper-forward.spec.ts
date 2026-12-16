@@ -68,6 +68,7 @@ test("an operator starts the paper runner, records one tick and stops it", async
   await expect(succeeded).toHaveCount(before + 1, { timeout: 30_000 });
 
   await page.goto("/forward-drift");
+  await page.getByRole("button", { name: "New drift monitor" }).click();
   await page.getByLabel("Monitor name", { exact: true }).fill("TEST runner");
   await page.getByRole("button", { name: "Create monitor" }).click();
   const runner = page.getByRole("region", { name: "Paper forward runner" });

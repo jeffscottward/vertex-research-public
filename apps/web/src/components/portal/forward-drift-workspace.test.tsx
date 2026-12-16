@@ -651,16 +651,28 @@ describe("ForwardDriftWorkspace", () => {
   it("creates a monitor pinned to the chosen run's revision", async () => {
     const gateway = gatewayOf();
     await mount(<ForwardDriftWorkspace gateway={gateway} />);
-    const options = [...document.querySelectorAll("option")].map(
-      (option) => option.textContent
+    expect(document.querySelector("select")).toBeNull();
+    await click(buttonNamed("New drift monitor"));
+    const trigger = document.querySelector<HTMLButtonElement>(
+      'button[role="combobox"]'
     );
+    await click(trigger);
+    const options = [
+      ...document.querySelectorAll<HTMLButtonElement>(
+        '[role="listbox"] [data-option-value]'
+      ),
+    ].map((option) => option.textContent);
     expect(options).toEqual([
       "TEST 1d SMA 5/20 2020-01-01..2021-01-01",
       "Alpha TEST 1d SMA 5/20 2020-01-01..2021-01-01",
     ]);
+    await click(
+      document.querySelector<HTMLButtonElement>(
+        '[role="listbox"] [data-option-value="r2"]'
+      )
+    );
     const create = buttonNamed("Create monitor");
     expect(create.disabled).toBe(true);
-    await setValue(document.querySelector("select") as HTMLSelectElement, "r2");
     await setValue(
       document.querySelector<HTMLInputElement>(
         'input[maxlength="120"]'
@@ -684,13 +696,26 @@ describe("ForwardDriftWorkspace", () => {
       .mockResolvedValueOnce([runOf("r1"), runOf("r2")])
       .mockResolvedValue([runOf("r1")]);
     await mount(<ForwardDriftWorkspace gateway={gatewayOf({ runs })} />);
-    await setValue(document.querySelector("select") as HTMLSelectElement, "r2");
+    await click(buttonNamed("New drift monitor"));
+    const trigger = document.querySelector<HTMLButtonElement>(
+      'button[role="combobox"]'
+    );
+    await click(trigger);
+    await click(
+      document.querySelector<HTMLButtonElement>(
+        '[role="listbox"] [data-option-value="r2"]'
+      )
+    );
     await click(
       document
         .querySelector('[aria-label="Open drift alerts"]')
         ?.querySelector("button") as HTMLButtonElement | null
     );
-    expect(document.querySelector("select")?.value).toBe("r1");
+    expect(
+      document
+        .querySelector<HTMLButtonElement>('button[role="combobox"]')
+        ?.getAttribute("data-select-value")
+    ).toBe("r1");
   });
 
   it("shows create failures", async () => {
@@ -700,6 +725,7 @@ describe("ForwardDriftWorkspace", () => {
       ),
     });
     await mount(<ForwardDriftWorkspace gateway={gateway} />);
+    await click(buttonNamed("New drift monitor"));
     await setValue(
       document.querySelector<HTMLInputElement>(
         'input[maxlength="120"]'
@@ -714,6 +740,24 @@ describe("ForwardDriftWorkspace", () => {
     });
     expect(document.querySelector('[role="alert"]')?.textContent).toBe(
       "not pinned"
+    );
+  });
+
+  it("shows acknowledge failures even when the create drawer is closed", async () => {
+    const gateway = gatewayOf({
+      acknowledge: vi.fn(async () =>
+        Promise.reject({ code: "ERROR", message: "ack failed" })
+      ),
+    });
+    await mount(<ForwardDriftWorkspace gateway={gateway} />);
+    expect(document.querySelector("[data-drift-create-drawer]")).toBeNull();
+    await click(
+      document
+        .querySelector('[aria-label="Open drift alerts"]')
+        ?.querySelector("button") as HTMLButtonElement | null
+    );
+    expect(document.querySelector('[role="alert"]')?.textContent).toBe(
+      "ack failed"
     );
   });
 
@@ -738,7 +782,10 @@ describe("ForwardDriftWorkspace", () => {
     );
     expect(document.body.textContent).toContain("No open drift alerts.");
     expect(document.body.textContent).toContain("No drift monitors yet.");
+    await click(buttonNamed("New drift monitor"));
     expect(document.body.textContent).toContain("No finished backtest runs.");
+    await click(buttonNamed("Close drawer"));
+    expect(document.querySelector("[data-drift-create-drawer]")).toBeNull();
     document.body.replaceChildren();
 
     await mount(

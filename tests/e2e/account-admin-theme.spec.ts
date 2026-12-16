@@ -922,8 +922,11 @@ const restoreAliceAccount = async (page: Page): Promise<void> => {
   await setCheckbox(page, "#analyticsConsent", true);
   await setCheckbox(page, "#personalizationConsent", true);
   const visibility = page.locator("#profileVisibility");
-  if ((await visibility.inputValue()) !== "members") {
-    await visibility.selectOption("members");
+  if ((await visibility.getAttribute("data-select-value")) !== "members") {
+    await visibility.click();
+    await page
+      .locator('[role="listbox"] [data-option-value="members"]')
+      .click();
   }
   const save = page.getByRole("button", { name: "Save preferences" });
   if (await save.isEnabled()) {
@@ -1067,7 +1070,10 @@ test.describe
         await setCheckbox(page, "#productUpdates", false);
         await setCheckbox(page, "#analyticsConsent", false);
         await setCheckbox(page, "#personalizationConsent", false);
-        await page.locator("#profileVisibility").selectOption("public");
+        await page.locator("#profileVisibility").click();
+        await page
+          .locator('[role="listbox"] [data-option-value="public"]')
+          .click();
         await page.getByRole("button", { name: "Save preferences" }).click();
         await expect(page.getByText("Preferences saved.")).toBeVisible();
         await page.reload();
@@ -1075,7 +1081,10 @@ test.describe
         await expect(page.locator("#productUpdates")).not.toBeChecked();
         await expect(page.locator("#analyticsConsent")).not.toBeChecked();
         await expect(page.locator("#personalizationConsent")).not.toBeChecked();
-        await expect(page.locator("#profileVisibility")).toHaveValue("public");
+        await expect(page.locator("#profileVisibility")).toHaveAttribute(
+          "data-select-value",
+          "public"
+        );
 
         const originalSession = await sessionToken(context, resolvedBaseURL);
         const freshContext = await newConfiguredContext(
@@ -1106,7 +1115,8 @@ test.describe
           ).toBeVisible();
           await freshPage.goto("/settings/account/preferences");
           await waitForAccountPage(freshPage, "Preferences");
-          await expect(freshPage.locator("#profileVisibility")).toHaveValue(
+          await expect(freshPage.locator("#profileVisibility")).toHaveAttribute(
+            "data-select-value",
             "public"
           );
           await freshPage.goto("/account");

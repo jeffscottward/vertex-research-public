@@ -1,12 +1,13 @@
 "use client";
 
-import { Button, TableBody, TableRow } from "@darkfactory/ui";
-
+import { Button, StatusBadge, TableBody, TableRow } from "@darkfactory/ui";
+import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { timestampToEpochNanoseconds } from "@darkfactory/shared/vertex";
 import type { AcceptedReview } from "@darkfactory/api/vertex";
 import type { SectorRotationSnapshot } from "@darkfactory/api";
 import { SectorRotationChanges } from "../../components/portal/sector-rotation/sector-rotation-changes.tsx";
+import { SegmentedPills } from "../../components/portal/wave4-controls.tsx";
 import { ResearchTableHeading } from "../../components/research/research-table-heading.tsx";
 import type { DecisionInbox, ExperienceScope } from "./ports.ts";
 import { serverClock } from "./research-chat-status.ts";
@@ -50,7 +51,17 @@ const kindLabels: Record<InboxKind, string> = {
   strategy: "Pending exact-version reviews",
   continuity: "Continuity issues",
 };
+const kindTones: Record<
+  InboxKind,
+  "warning" | "destructive" | "info" | "neutral"
+> = {
+  approval: "warning",
+  blocked: "destructive",
+  strategy: "info",
+  continuity: "warning",
+};
 const PAGE_SIZE = 20;
+const MISSING_DIGEST = "Unknown — not supplied";
 
 const currentReview = (review: AcceptedReview, now: bigint): boolean => {
   try {
@@ -234,11 +245,22 @@ export const TodayDecisionInbox = ({
   const [kind, setKind] = useState<"all" | InboxKind>("all");
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(0);
+  const [selectedKey, setSelectedKey] = useState<string | null>(null);
   // Review currency is evaluated at this read, never represented as a grant of authority.
   const items = useMemo(
     () => actionableInbox(inbox, scope, BigInt(Date.now()) * 1_000_000n),
     [inbox, scope]
   );
+  const counts = useMemo(() => {
+    const totals: Record<InboxKind, number> = {
+      approval: 0,
+      blocked: 0,
+      continuity: 0,
+      strategy: 0,
+    };
+    for (const item of items) totals[item.kind] += 1;
+    return totals;
+  }, [items]);
   const matches = useMemo(() => {
     const text = query.trim().toLowerCase();
     return items.filter(
@@ -256,6 +278,9 @@ export const TodayDecisionInbox = ({
     currentPage * PAGE_SIZE,
     (currentPage + 1) * PAGE_SIZE
   );
+  const selected =
+    visible.find((item) => item.key === selectedKey) ?? visible[0];
+
   return (
     <section
       className="rounded-xl border border-border bg-card px-5 pt-4 pb-5 text-card-foreground [&>:first-child]:mt-0 [:not(.grid,.flex)>&+&]:mt-6"
@@ -269,129 +294,218 @@ export const TodayDecisionInbox = ({
         </p>
         <p>Links do not include the account scope or private artifact IDs.</p>
       </ResearchTableHeading>
-      <div className="my-4 flex flex-wrap items-center gap-4 [&>label]:flex-[1_1_16rem]">
-        <label>
-          Item type
-          <select
-            value={kind}
-            onChange={(event) => {
-              setKind(event.target.value as "all" | InboxKind);
-              return setPage(0);
-            }}
-          >
-            <option value="all">All item types</option>
-            <option value="approval">Agent approval requests</option>
-            <option value="blocked">Blocked or failed jobs</option>
-            <option value="strategy">Pending exact-version reviews</option>
-            <option value="continuity">Continuity issues</option>
-          </select>
-        </label>
-        <label>
-          Search decision inbox
+      <div className="my-4 flex flex-wrap items-center justify-between gap-3">
+        <SegmentedPills
+          ariaLabel="Item type"
+          onChange={(next) => {
+            setKind(next);
+            setPage(0);
+          }}
+          options={[
+            { count: items.length, label: "All", value: "all" },
+            { count: counts.approval, label: "Approvals", value: "approval" },
+            {
+              count: counts.strategy,
+              label: "Strategy verdicts",
+              value: "strategy",
+            },
+            { count: counts.blocked, label: "Blocked", value: "blocked" },
+            {
+              count: counts.continuity,
+              label: "Continuity",
+              value: "continuity",
+            },
+          ]}
+          value={kind}
+        />
+        <div className="flex flex-wrap items-center gap-2">
           <input
-            type="search"
-            value={query}
-            maxLength={160}
+            aria-label="Search decision inbox"
             autoComplete="off"
+            className="flex min-h-11 w-full rounded-md border border-input bg-background px-3 py-2 text-foreground text-sm shadow-xs placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:w-64"
+            maxLength={160}
             onChange={(event) => {
               setQuery(event.target.value);
-              return setPage(0);
+              setPage(0);
             }}
+            placeholder="Filter decisions..."
+            type="search"
+            value={query}
           />
-        </label>
-        {query.length > 0 || kind !== "all" ? (
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => {
-              setQuery("");
-              setKind("all");
-              return setPage(0);
-            }}
-          >
-            Clear filters
-          </Button>
-        ) : null}
+          {query.length > 0 || kind !== "all" ? (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                setQuery("");
+                setKind("all");
+                setPage(0);
+              }}
+            >
+              Clear filters
+            </Button>
+          ) : null}
+        </div>
       </div>
       {items.length === 0 ? (
-        <EmptyCollection title="No pending items supplied">
-          This read contains no pending item in the supported categories. It
-          does not confirm portfolio status, current broker connectivity or
-          permission to trade.
-        </EmptyCollection>
-      ) : matches.length === 0 ? (
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
+          <EmptyCollection title="No pending items supplied">
+            This read contains no pending item in the supported categories. It
+            does not confirm portfolio status, current broker connectivity or
+            permission to trade.
+          </EmptyCollection>
+          <aside
+            aria-label="Evidence preview"
+            className="rounded-lg border border-border bg-muted/20 p-4 text-sm"
+          >
+            <h3 className="font-semibold text-foreground text-sm">
+              Evidence inspector
+            </h3>
+            <p className="mt-2 text-muted-foreground">
+              Select a decision item once supplied to inspect its condition,
+              immutable source identity, and digest. Research context only;
+              nothing here authorizes a trade.
+            </p>
+          </aside>
+        </div>
+      ) : selected === undefined ? (
         <EmptyCollection title="No matching decisions">
           Change the item type or clear the search. Other supplied items may
           still require a decision.
         </EmptyCollection>
       ) : (
-        <div>
-          <div
-            className={experienceTableScroll}
-            role="region"
-            aria-label="Decision inbox; scroll horizontally for all fields"
-            // biome-ignore lint/a11y/noNoninteractiveTabindex: axe scrollable-region-focusable: keyboard users must be able to focus and scroll this overflow region.
-            tabIndex={0}
-          >
-            <ExperienceTable aria-labelledby="decision-inbox-title">
-              <ExperienceTableCaption>
-                Pending decisions — supplied records only
-              </ExperienceTableCaption>
-              <ExperienceTableHeader>
-                <TableRow>
-                  <ExperienceTableHead scope="col">
-                    Item type
-                  </ExperienceTableHead>
-                  <ExperienceTableHead scope="col">
-                    Decision
-                  </ExperienceTableHead>
-                  <ExperienceTableHead scope="col">
-                    Condition
-                  </ExperienceTableHead>
-                  <ExperienceTableHead scope="col">
-                    Source identity
-                  </ExperienceTableHead>
-                  <ExperienceTableHead scope="col">
-                    Source hash
-                  </ExperienceTableHead>
-                  <ExperienceTableHead scope="col">
-                    Next action
-                  </ExperienceTableHead>
-                </TableRow>
-              </ExperienceTableHeader>
-              <TableBody>
-                {visible.map((item) => (
-                  <TableRow key={item.key}>
-                    <ExperienceTableCell>
-                      {kindLabels[item.kind]}
-                    </ExperienceTableCell>
-                    <ExperienceTableHead scope="row">
-                      {item.title}
+        <div className="space-y-4">
+          <div className="grid gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+            <div
+              className={experienceTableScroll}
+              role="region"
+              aria-label="Decision inbox; scroll horizontally for all fields"
+              // biome-ignore lint/a11y/noNoninteractiveTabindex: axe scrollable-region-focusable: keyboard users must be able to focus and scroll this overflow region.
+              tabIndex={0}
+            >
+              <ExperienceTable aria-labelledby="decision-inbox-title">
+                <ExperienceTableCaption>
+                  Pending decisions — supplied records only
+                </ExperienceTableCaption>
+                <ExperienceTableHeader>
+                  <TableRow>
+                    <ExperienceTableHead scope="col">
+                      Item type
                     </ExperienceTableHead>
-                    <ExperienceTableCell>{item.detail}</ExperienceTableCell>
-                    <ExperienceTableCell>
-                      {item.kind === "strategy" ? (
-                        <span className="text-muted-foreground text-sm leading-relaxed">
-                          Immutable strategy version
-                          <br />
-                        </span>
-                      ) : null}
-                      {item.identity}
-                    </ExperienceTableCell>
-                    <ExperienceTableCell>
-                      {item.digest === null
-                        ? "Unknown — not supplied"
-                        : item.digest}
-                    </ExperienceTableCell>
-                    <ExperienceTableCell>
-                      <a className="vx-text-link" href={item.href}>
-                        {item.action}
-                      </a>
-                    </ExperienceTableCell>
+                    <ExperienceTableHead scope="col">
+                      Decision
+                    </ExperienceTableHead>
+                    <ExperienceTableHead scope="col">
+                      Condition
+                    </ExperienceTableHead>
+                    <ExperienceTableHead scope="col">
+                      Source identity
+                    </ExperienceTableHead>
+                    <ExperienceTableHead scope="col">
+                      Source hash
+                    </ExperienceTableHead>
+                    <ExperienceTableHead scope="col">
+                      Next action
+                    </ExperienceTableHead>
                   </TableRow>
-                ))}
-              </TableBody>
-            </ExperienceTable>
+                </ExperienceTableHeader>
+                <TableBody>
+                  {visible.map((item) => {
+                    const isSelected = selected?.key === item.key;
+                    return (
+                      <TableRow
+                        className={isSelected ? "bg-primary/10" : undefined}
+                        data-inbox-item={item.key}
+                        key={item.key}
+                      >
+                        <ExperienceTableCell>
+                          <StatusBadge status={kindTones[item.kind]}>
+                            {kindLabels[item.kind]}
+                          </StatusBadge>
+                        </ExperienceTableCell>
+                        <ExperienceTableHead scope="row">
+                          <button
+                            aria-pressed={isSelected}
+                            className="inline-flex min-h-11 cursor-pointer items-center text-left font-medium text-foreground underline-offset-4 hover:underline focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            onClick={() => setSelectedKey(item.key)}
+                            type="button"
+                          >
+                            {item.title}
+                          </button>
+                        </ExperienceTableHead>
+                        <ExperienceTableCell>{item.detail}</ExperienceTableCell>
+                        <ExperienceTableCell>
+                          {item.kind === "strategy" ? (
+                            <span className="text-muted-foreground text-sm leading-relaxed">
+                              Immutable strategy version
+                              <br />
+                            </span>
+                          ) : null}
+                          {item.identity}
+                        </ExperienceTableCell>
+                        <ExperienceTableCell>
+                          {item.digest ?? MISSING_DIGEST}
+                        </ExperienceTableCell>
+                        <ExperienceTableCell>
+                          <a className="vx-text-link" href={item.href}>
+                            {item.action}
+                          </a>
+                        </ExperienceTableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </ExperienceTable>
+            </div>
+
+            <aside
+              aria-label="Evidence preview"
+              className="flex flex-col justify-between gap-4 rounded-lg border border-border bg-muted/20 p-4 text-sm"
+              data-inbox-inspector=""
+            >
+              <div className="space-y-4">
+                <div className="flex flex-wrap items-start justify-between gap-2 border-border border-b pb-3">
+                  <div className="min-w-0 space-y-1">
+                    <StatusBadge status={kindTones[selected.kind]}>
+                      {kindLabels[selected.kind]}
+                    </StatusBadge>
+                    <h3 className="font-semibold text-base text-foreground">
+                      {selected.title}
+                    </h3>
+                  </div>
+                  <Button asChild size="sm" variant="outline">
+                    <Link href={selected.href} prefetch={false}>
+                      {selected.action}
+                    </Link>
+                  </Button>
+                </div>
+                <div className="space-y-2 rounded-md border border-border bg-card p-3">
+                  <p className="font-medium text-muted-foreground text-xs uppercase tracking-wide">
+                    Condition &amp; evidence
+                  </p>
+                  <p className="text-foreground text-sm leading-relaxed">
+                    {selected.detail}
+                  </p>
+                </div>
+                <dl className="grid gap-3 rounded-md border border-border bg-card p-3 text-xs">
+                  <div>
+                    <dt className="text-muted-foreground">Source identity</dt>
+                    <dd className="mt-0.5 break-all font-mono text-foreground">
+                      {selected.identity}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-muted-foreground">Source hash</dt>
+                    <dd className="mt-0.5 break-all font-mono text-foreground">
+                      {selected.digest ?? MISSING_DIGEST}
+                    </dd>
+                  </div>
+                </dl>
+              </div>
+              <p className="text-muted-foreground text-xs">
+                Research context only; nothing here authorizes a trade.
+              </p>
+            </aside>
           </div>
           <nav
             className="text-(length:--text-sm) my-4 flex flex-wrap items-center gap-4 border-border border-t pt-4 @min-[42rem]:[&>p]:mr-auto [&>p]:flex-[1_1_100%] @min-[42rem]:[&>p]:basis-auto"

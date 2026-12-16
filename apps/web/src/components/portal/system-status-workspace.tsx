@@ -135,6 +135,12 @@ const OverallIcon = ({
   );
 };
 
+const ROW_TINT: Readonly<Partial<Record<SystemServiceItem["state"], string>>> =
+  {
+    degraded: "bg-warning-subtle/30",
+    outage: "bg-destructive-subtle/30",
+  };
+
 const ServiceRow = ({
   expanded,
   now,
@@ -154,13 +160,15 @@ const ServiceRow = ({
   return (
     <article
       aria-labelledby={headingId}
-      className="space-y-3 border-b p-4 last:border-b-0"
+      className={cn(
+        "space-y-1.5 border-b px-3.5 py-2.5 last:border-b-0",
+        ROW_TINT[service.state]
+      )}
       data-service-id={service.id}
       data-service-state={service.state}
     >
-      {/* The text asks for 16rem before the buttons: on a narrow screen they wrap below it instead
-          of squeezing the summary into a thin column (card vertex-status-mobile-row-wrap). */}
-      <div className="flex flex-wrap items-start justify-between gap-3">
+      {/* Compact matrix row: summary asks for 16rem before actions wrap on narrow viewports. */}
+      <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1.5">
         <div
           className="min-w-0 grow basis-64 space-y-1"
           data-service-summary=""
@@ -171,14 +179,33 @@ const ServiceRow = ({
             </h3>
             <StatusBadge status={badge.tone}>{badge.label}</StatusBadge>
           </div>
-          <p className="text-foreground text-sm">{service.reason}</p>
           <p className="text-muted-foreground text-xs">
+            <span className="text-foreground">{service.reason}</span>
+            {" · "}
             Next step: {service.nextStep}
           </p>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {service.metrics.map((metric) => (
+              <span
+                className="inline-flex items-center gap-1 rounded-md bg-muted/50 px-2 py-0.5 text-xs tabular-nums"
+                key={`${service.id}-${metric.label}`}
+              >
+                <span className="text-muted-foreground">{metric.label}:</span>
+                <span className="font-medium text-foreground">
+                  {metric.value}
+                </span>
+              </span>
+            ))}
+            <span className="text-muted-foreground text-xs tabular-nums">
+              {service.since === null
+                ? "Source reports no time for this state"
+                : `Since ${statusTime(service.since, now)}`}
+            </span>
+          </div>
         </div>
 
         <div
-          className="flex flex-wrap items-center gap-2"
+          className="flex shrink-0 flex-wrap items-center gap-1.5"
           data-service-actions=""
         >
           {hasDetails ? (
@@ -213,23 +240,6 @@ const ServiceRow = ({
             </Button>
           )}
         </div>
-      </div>
-
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs">
-        {service.metrics.map((metric) => (
-          <span
-            className="inline-flex items-center gap-1 rounded-md bg-muted/50 px-2 py-0.5 tabular-nums"
-            key={`${service.id}-${metric.label}`}
-          >
-            <span className="text-muted-foreground">{metric.label}:</span>
-            <span className="font-medium text-foreground">{metric.value}</span>
-          </span>
-        ))}
-        <span className="text-muted-foreground tabular-nums">
-          {service.since === null
-            ? "Source reports no time for this state"
-            : `Since ${statusTime(service.since, now)}`}
-        </span>
       </div>
 
       {hasDetails && expanded ? (
@@ -279,33 +289,18 @@ const EntityCard = ({
   return (
     <article
       aria-labelledby={headingId}
-      className="flex flex-col justify-between gap-3 rounded-lg border bg-card p-4"
+      className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b px-3.5 py-2.5 last:border-b-0"
       data-entity-id={entity.id}
       data-entity-state={entity.state}
     >
-      <div className="space-y-2">
-        <div className="flex flex-wrap items-start justify-between gap-2">
-          <div className="min-w-0 space-y-1">
-            <h3 className="font-medium text-sm" id={headingId}>
-              {entity.name}
-            </h3>
-            <StatusBadge status={badge.tone}>{badge.label}</StatusBadge>
-          </div>
-          <span
-            className={cn(
-              "font-semibold tabular-nums",
-              entity.total === null
-                ? "text-base text-muted-foreground"
-                : "text-2xl"
-            )}
-            data-entity-total=""
-          >
-            {entityTotalText(entity)}
-          </span>
+      <div className="min-w-0 flex-1 basis-48 space-y-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <h3 className="font-medium text-sm" id={headingId}>
+            {entity.name}
+          </h3>
+          <StatusBadge status={badge.tone}>{badge.label}</StatusBadge>
         </div>
-
         <p className="text-muted-foreground text-xs">{entity.summary}</p>
-
         {entity.breakdown.length > 0 ? (
           <div className="flex flex-wrap gap-1.5">
             {entity.breakdown.map((entry) => (
@@ -320,12 +315,25 @@ const EntityCard = ({
         ) : null}
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-2.5 text-xs">
-        <span className="text-muted-foreground tabular-nums">
-          {entity.updatedAt === null
-            ? "No record time read"
-            : `Updated ${statusTime(entity.updatedAt, now)}`}
-        </span>
+      <div className="flex shrink-0 items-center gap-3">
+        <div className="text-right">
+          <span
+            className={cn(
+              "block font-semibold tabular-nums",
+              entity.total === null
+                ? "text-muted-foreground text-xs"
+                : "text-base"
+            )}
+            data-entity-total=""
+          >
+            {entityTotalText(entity)}
+          </span>
+          <span className="block text-muted-foreground text-xs tabular-nums">
+            {entity.updatedAt === null
+              ? "No record time read"
+              : `Updated ${statusTime(entity.updatedAt, now)}`}
+          </span>
+        </div>
         <Button asChild size="sm" variant="ghost">
           <Link
             aria-label={`Inspect ${entity.name}`}
@@ -752,42 +760,67 @@ const StatusOverview = ({
         />
       )}
 
-      {serviceGroups.map((group) => (
-        <Panel
-          description={group.description}
-          flush
-          headingId={`status-group-${group.group}`}
-          key={group.group}
-          title={`${group.label} (${group.items.length})`}
+      {serviceGroups.length > 0 || entityGroups.length > 0 ? (
+        <div
+          className={cn(
+            "grid gap-5 xl:items-start",
+            serviceGroups.length > 0 && entityGroups.length > 0
+              ? "xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]"
+              : "grid-cols-1"
+          )}
+          data-status-matrix=""
         >
-          <div>
-            {group.items.map((service) => (
-              <ServiceRow
-                expanded={Boolean(expandedIds[service.id])}
-                key={service.id}
-                now={currentNow}
-                onToggle={toggleExpanded}
-                service={service}
-              />
-            ))}
-          </div>
-        </Panel>
-      ))}
+          {serviceGroups.length > 0 ? (
+            <div className="space-y-4">
+              {serviceGroups.map((group) => (
+                <Panel
+                  description={group.description}
+                  flush
+                  headingId={`status-group-${group.group}`}
+                  key={group.group}
+                  title={`${group.label} (${group.items.length})`}
+                >
+                  <div>
+                    {group.items.map((service) => (
+                      <ServiceRow
+                        expanded={Boolean(expandedIds[service.id])}
+                        key={service.id}
+                        now={currentNow}
+                        onToggle={toggleExpanded}
+                        service={service}
+                      />
+                    ))}
+                  </div>
+                </Panel>
+              ))}
+            </div>
+          ) : null}
 
-      {entityGroups.map((group) => (
-        <Panel
-          description={group.description}
-          headingId={`status-entity-group-${group.group}`}
-          key={group.group}
-          title={`${group.label} (${group.items.length})`}
-        >
-          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-            {group.items.map((entity) => (
-              <EntityCard entity={entity} key={entity.id} now={currentNow} />
-            ))}
-          </div>
-        </Panel>
-      ))}
+          {entityGroups.length > 0 ? (
+            <div className="space-y-4">
+              {entityGroups.map((group) => (
+                <Panel
+                  description={group.description}
+                  flush
+                  headingId={`status-entity-group-${group.group}`}
+                  key={group.group}
+                  title={`${group.label} (${group.items.length})`}
+                >
+                  <div>
+                    {group.items.map((entity) => (
+                      <EntityCard
+                        entity={entity}
+                        key={entity.id}
+                        now={currentNow}
+                      />
+                    ))}
+                  </div>
+                </Panel>
+              ))}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
     </div>
   );
 };

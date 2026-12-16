@@ -72,6 +72,7 @@ import {
   sourceKindLabel,
 } from "./portfolio.tsx";
 import { continuityStateLabel } from "./status-labels.ts";
+import { SegmentedPills } from "../../components/portal/wave4-controls.tsx";
 import { TodayDecisionInbox, TodayWorkspace } from "./today.tsx";
 import { ResourcePanel, ScopeChooser } from "./shared.tsx";
 import { ExperienceTableCell } from "./experience-table.tsx";
@@ -253,7 +254,7 @@ type Interactive = ReactElement<{
   readonly disabled?: boolean;
   readonly href?: string;
   readonly scope?: ExperienceScope;
-  readonly onChange?: (event: { target: { value: string } }) => void;
+  readonly onChange?: (event: { target: { value: string } } | string) => void;
   readonly onClick?: () => void;
   readonly onSelect?: (value: ExperienceScope) => void;
   readonly onRetire?: () => void;
@@ -970,8 +971,8 @@ describe("Today decision inbox", () => {
   return it("filters actionable kinds and distinguishes filtered-empty from an empty source", () => {
     let tree = render(() => TodayDecisionInbox({ inbox, scope }));
     elements(tree)
-      .find((node) => node.type === "select")
-      ?.props.onChange?.({ target: { value: "blocked" } });
+      .find((node) => node.type === SegmentedPills)
+      ?.props.onChange?.("blocked");
     tree = render(() => TodayDecisionInbox({ inbox, scope }));
     expect(
       elements(tree)

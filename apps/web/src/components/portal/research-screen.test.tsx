@@ -362,6 +362,114 @@ describe("research screen workspace", () => {
     }
     expect(text).toContain("Screen values are research only.");
     expect(text).not.toMatch(VAGUE);
+
+    // Exercise action pills, symbol search, and sorting on the compact tabular grid.
+    const sortButtons = [
+      ...host.querySelectorAll<HTMLButtonElement>("thead th button"),
+    ];
+    for (const button of sortButtons) {
+      await act(async () => button.click());
+      await act(async () => button.click());
+    }
+    const filterInput = host.querySelector<HTMLInputElement>(
+      'input[aria-label="Filter screened symbols"]'
+    );
+    const setter = Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value"
+    )?.set;
+    await act(async () => {
+      setter?.call(filterInput, "zzz");
+      filterInput?.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(host.textContent).toContain(
+      "No screened symbol matches the active filter."
+    );
+    await act(async () => {
+      setter?.call(filterInput, "");
+      filterInput?.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    const actionPill = host.querySelector<HTMLButtonElement>(
+      '[aria-label="Filter screen rows by action"] [data-pill-value="Review entry"]'
+    );
+    await act(async () => actionPill?.click());
+    expect(host.querySelector('[data-research-screen-row="BBB"]')).toBeNull();
+    await act(async () =>
+      host
+        .querySelector<HTMLButtonElement>(
+          '[aria-label="Filter screen rows by action"] [data-pill-value="all"]'
+        )
+        ?.click()
+    );
+  });
+
+  it("renders dash when a screened row has no notes or warnings and sorts missing numbers last", async () => {
+    const cleanRow = row({
+      blockingWarnings: [],
+      errorCode: null,
+      reasons: [],
+      warnings: [],
+    });
+    const missingPriceRowA = row({
+      action: "wait",
+      price: null,
+      reportId: "MISSING_A",
+      symbol: "YYY",
+    });
+    const missingPriceRowB = row({
+      action: "wait",
+      price: null,
+      reportId: "MISSING_B",
+      symbol: "ZZZ",
+    });
+    vi.useFakeTimers();
+    try {
+      let phase = 0;
+      const { host } = await mount(
+        <ResearchScreenWorkspace
+          gateway={gatewayOf(async () =>
+            phase === 0
+              ? status({ rows: [missingPriceRowA, cleanRow, missingPriceRowB] })
+              : status({ rows: [cleanRow] })
+          )}
+        />
+      );
+      expect(
+        host.querySelector('[data-research-screen-row="AAA"] details')
+      ).toBeNull();
+      const priceSort = [
+        ...host.querySelectorAll<HTMLButtonElement>("thead th button"),
+      ].find((button) => button.textContent?.includes("Price"));
+      // Desc then asc: missing prices stay last in both directions and tie cleanly.
+      await act(async () => priceSort?.click());
+      expect(
+        [...host.querySelectorAll("tr[data-research-screen-row]")].map((tr) =>
+          tr.getAttribute("data-research-screen-row")
+        )
+      ).toEqual(["AAA", "MISSING_A", "MISSING_B"]);
+      await act(async () => priceSort?.click());
+      expect(
+        [...host.querySelectorAll("tr[data-research-screen-row]")].map((tr) =>
+          tr.getAttribute("data-research-screen-row")
+        )
+      ).toEqual(["AAA", "MISSING_A", "MISSING_B"]);
+
+      // Selecting an action pill that vanishes after a quiet background refresh falls back cleanly to "all".
+      const waitPill = host.querySelector<HTMLButtonElement>(
+        '[aria-label="Filter screen rows by action"] [data-pill-value="Wait"]'
+      );
+      await act(async () => waitPill?.click());
+      expect(host.querySelector('[data-research-screen-row="AAA"]')).toBeNull();
+      phase = 1;
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5 * RESEARCH_SCREEN_RELOAD_MS);
+      });
+      expect(
+        host.querySelector('[data-research-screen-row="AAA"]')
+      ).not.toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("shows the empty parts of an idle screen without a snapshot", async () => {

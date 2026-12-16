@@ -85,14 +85,20 @@ describe("SectorBreadthCalendarCard", () => {
   it("switches the selected session list with the session picker", async () => {
     const calendar = labSectorBreadthCalendar();
     const container = await render(gatewayOf(async () => calendar));
-    const select = container.querySelector("select") as HTMLSelectElement;
-    expect(select.value).toBe(calendar.sessions.at(-1));
+    expect(container.querySelector("select")).toBeNull();
+    const trigger = container.querySelector<HTMLButtonElement>(
+      'button[role="combobox"][aria-label="Session"]'
+    );
+    expect(trigger?.getAttribute("data-select-value")).toBe(
+      calendar.sessions.at(-1)
+    );
     const gap = calendar.sessions[30] as string;
-    await act(async () => {
-      select.value = gap;
-      select.dispatchEvent(new Event("change", { bubbles: true }));
-    });
-    expect(select.value).toBe(gap);
+    await act(async () => trigger?.click());
+    const option = container.querySelector<HTMLButtonElement>(
+      `[role="listbox"] [data-option-value="${gap}"]`
+    );
+    await act(async () => option?.click());
+    expect(trigger?.getAttribute("data-select-value")).toBe(gap);
     const list = container.querySelector(
       'ul[aria-label="Sectors on the selected session"]'
     ) as HTMLElement;

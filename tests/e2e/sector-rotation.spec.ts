@@ -35,7 +35,9 @@ test("the sector rotation page reports a map that is not yet collected", async (
   await expect(page.getByRole("button", { name: "Refresh" })).toBeEnabled();
   // The controls live in the map panel header.
   await expect(
-    page.getByRole("region", { name: "Rotation map" }).getByLabel("Tail length")
+    page
+      .getByRole("region", { name: "Rotation map" })
+      .getByRole("group", { name: "Tail length" })
   ).toBeVisible();
   // The daily map is stored; the tab switch reloads and draws it.
   await page.getByRole("tab", { name: "Daily" }).click();
@@ -52,16 +54,24 @@ test("the sector rotation page reports a map that is not yet collected", async (
   await expect(page.getByRole("alert")).toHaveCount(0);
   // Settings are kept in the URL and restored on reload.
   await expect(page).toHaveURL(/[?&]timeframe=daily/u);
-  await page.getByLabel("Tail length").selectOption("20");
+  await page
+    .getByRole("group", { name: "Tail length" })
+    .getByRole("button", { name: "20P" })
+    .click();
   await expect(page).toHaveURL(/[?&]tail=20/u);
   await page.reload();
   await expect(page.getByRole("tab", { name: "Daily" })).toHaveAttribute(
     "aria-selected",
     "true"
   );
-  await expect(page.getByLabel("Tail length")).toHaveValue("20");
+  await expect(
+    page
+      .getByRole("group", { name: "Tail length" })
+      .getByRole("button", { name: "20P" })
+  ).toHaveAttribute("aria-pressed", "true");
   // A custom list waits for Apply and does not call the map.
-  await page.getByLabel("Universe").selectOption("custom");
+  await page.getByRole("combobox", { name: "Universe" }).click();
+  await page.locator('[role="listbox"] [data-option-value="custom"]').click();
   await expect(
     page.getByText("Type up to 30 tickers and select Apply to draw them.")
   ).toBeVisible();

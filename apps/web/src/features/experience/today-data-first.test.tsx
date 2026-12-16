@@ -1,4 +1,5 @@
 import { Button } from "@darkfactory/ui";
+import { SegmentedPills } from "../../components/portal/wave4-controls.tsx";
 import {
   Children,
   isValidElement,
@@ -112,12 +113,13 @@ const visibleMarkup = (value: DecisionInbox): string =>
   ).replace(/<aside\b[^>]*popover="auto"[^>]*>[\s\S]*?<\/aside>/g, "");
 
 type Interactive = ReactElement<{
+  readonly "aria-pressed"?: boolean;
   readonly children?: ReactNode;
   readonly disabled?: boolean;
   readonly value?: string;
   readonly type?: string;
   readonly onClick?: () => void;
-  readonly onChange?: (event: { target: { value: string } }) => void;
+  readonly onChange?: (event: { target: { value: string } } | string) => void;
   readonly onSelect?: (value: ExperienceScope) => void;
   readonly onRetire?: () => void;
 }>;
@@ -374,6 +376,16 @@ describe("Today data-first decision inbox", () => {
           node.props.children === "Previous"
       )?.props.disabled
     ).toBe(true);
+    const secondItemButton = elements(tree).find(
+      (node) =>
+        node.type === "button" &&
+        node.props["aria-pressed"] === false &&
+        typeof node.props.onClick === "function"
+    );
+    expect(secondItemButton).toBeDefined();
+    secondItemButton?.props.onClick?.();
+    tree = render(many);
+    expect(renderToStaticMarkup(tree)).toContain("data-inbox-inspector");
     click(tree, "Next");
     tree = render(many);
     expect(renderToStaticMarkup(tree)).toContain("Page 2 of 2");
@@ -384,6 +396,9 @@ describe("Today data-first decision inbox", () => {
           node.props.children === "Next"
       )?.props.disabled
     ).toBe(true);
+    click(tree, "Previous");
+    tree = render(many);
+    expect(renderToStaticMarkup(tree)).toContain("Page 1 of 2");
     elements(tree)
       .find((node) => node.type === "input")
       ?.props.onChange?.({ target: { value: "not-supplied" } });
@@ -393,8 +408,8 @@ describe("Today data-first decision inbox", () => {
     tree = render(many);
     expect(renderToStaticMarkup(tree)).toContain("Page 1 of 2");
     elements(tree)
-      .find((node) => node.type === "select")
-      ?.props.onChange?.({ target: { value: "approval" } });
+      .find((node) => node.type === SegmentedPills)
+      ?.props.onChange?.("approval");
     return expect(renderToStaticMarkup(render(many))).toContain(
       "No matching decisions"
     );
