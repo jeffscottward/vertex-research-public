@@ -74,18 +74,24 @@ class AgnoAdvisoryAdapter:
             raise AgentFault("tool-denied")
         if cancellation.cancelled() is not False:
             raise AgentFault("cancelled")
-        # There is exactly one fixed trusted system instruction. All source and
-        # previous-model prose stay within this untrusted user-data envelope.
+        # There is exactly one fixed trusted system instruction. All source,
+        # steering, memory, and previous-model prose stay within this untrusted
+        # user-data envelope. AgnoCall.memory_enabled remains unconditionally False.
+        user_data: dict[str, Any] = {
+            "phase": request.phase, "task": request.untrusted_task,
+            "evidence": [asdict(item) for item in request.untrusted_evidence],
+            "prior_analyses": [asdict(item) for item in request.untrusted_prior_analyses],
+            "tool_results": [asdict(item) for item in request.untrusted_tool_results],
+            "untrusted_content": True,
+        }
+        if request.untrusted_steering:
+            user_data["steering"] = list(request.untrusted_steering)
+        if request.untrusted_memories:
+            user_data["memories"] = [dict(item) for item in request.untrusted_memories]
         call = AgnoCall(
             request.run_id, request.trace_id, request.attempt_id, request.model_version,
-            SYSTEM_INSTRUCTION, {
-                "phase": request.phase, "task": request.untrusted_task,
-                "evidence": [asdict(item) for item in request.untrusted_evidence],
-                "prior_analyses": [asdict(item) for item in request.untrusted_prior_analyses],
-                "tool_results": [asdict(item) for item in request.untrusted_tool_results],
-                "untrusted_content": True,
-            }, request.allowed_tools, 0, request.max_tokens, request.max_cost_usd,
-            request.deadline_ns,
+            SYSTEM_INSTRUCTION, user_data, request.allowed_tools, 0, request.max_tokens,
+            request.max_cost_usd, request.deadline_ns,
         )
         inputs = integer(self.meter.input_tokens(call))
         outputs = request.max_tokens - inputs
@@ -204,6 +210,10 @@ class ExistingChatAdapter:
                 "phase-completed": "Cited advisory phase completed.",
                 "tool-staged": "Allowlisted research result staged; no external action performed.",
                 "response-cited": "Typed advisory response recorded.",
+                "steering-applied": "Parent steering directive recorded inside untrusted context.",
+                "steering-paused": "Research paused by parent steering directive.",
+                "steering-cancelled": "Research cancelled by parent steering directive.",
+                "memory-admitted": "Policy-approved redacted memory admitted into untrusted context.",
             }.get(event.code, "Research unavailable or stopped by a safety boundary.")
             events.append(ChatEvent(thread_id, result.run_id, result.trace_id,
                                     len(events) + 1, "research-lifecycle", label))

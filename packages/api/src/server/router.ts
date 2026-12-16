@@ -50,6 +50,7 @@ import {
 import { agentApiKeysRouter } from "./agent-api-keys.ts";
 import { agentModelRunsRouter } from "./agent-model-runs.ts";
 import { agentOpsRouter, papersRouter } from "./agent-ops.ts";
+import { agentProductionRouter } from "./agent-production.ts";
 import { assistantRouter } from "./assistant.ts";
 import { autopilotRouter } from "./autopilot.ts";
 import { backtestRunEngineRouter } from "./backtest-run-engine.ts";
@@ -1779,6 +1780,7 @@ export const appRouter = api.router({
     optimizations: optimizationsRouter,
     sealedHoldout: sealedHoldoutRouter,
   },
+  agentProduction: agentProductionRouter,
   assistant: assistantRouter,
   autopilot: autopilotRouter,
   backtestRuns: {
@@ -1790,7 +1792,6 @@ export const appRouter = api.router({
   },
   baskets: basketsRouter,
   breadth90: breadth90Router,
-  marketReadouts: marketReadoutsRouter,
   clickLog: clickLogRouter,
   congressTrades: congressTradesRouter,
   connectivity: connectivityRouter,
@@ -1811,6 +1812,7 @@ export const appRouter = api.router({
   marketHealth: marketHealthRouter,
   marketNews: marketNewsRouter,
   marketNotes: marketNotesRouter,
+  marketReadouts: marketReadoutsRouter,
   marketRegime: marketRegimeRouter,
   masterRules: masterRulesRouter,
   monkeyTest: monkeyTestRouter,

@@ -33,6 +33,29 @@ import { createResearchChatOperations } from "./vertex-research-chat-store.ts";
 // not the public AcceptedReview/StrategySpec catalog or its foreign keys.
 import { createResearchChatStorageReviewOperations } from "./vertex-research-chat-storage-review.ts";
 
+export type ExpertRosterAvailability = Readonly<
+  | {
+      availability: "ready";
+      reasonCodes: readonly [];
+      corpus: Readonly<{
+        status: "reviewed";
+        collectionId: string;
+        snapshotSha256: string;
+        reviewId: string;
+      }>;
+    }
+  | {
+      availability: "unavailable";
+      reasonCodes: readonly ["corpus-not-qualified"];
+      corpus: Readonly<{
+        status: "incomplete";
+        collectionId: null;
+        snapshotSha256: null;
+        reviewId: null;
+      }>;
+    }
+>;
+
 // This owner stores metadata only. Original query/context echoes exist only in
 // invocation memory until the separately governed copy writer consumes them.
 // No unavailable receipt is upgraded and no model or ordinary stage is called.
@@ -265,6 +288,233 @@ export const createResearchChatExecutionOperations = (
     } catch {
       return unavailable;
     }
+  };
+  const verifyExpertForRoster = async (
+    tx: Transaction,
+    principal: VertexPrincipal,
+    scope: VertexScope,
+    participantId: string,
+    artifact: VertexRecord,
+    selectedResearch: VertexRecord,
+    selectionExpiresAt: string,
+    queries: ReturnType<typeof createQueryOperations>,
+    at: string
+  ): Promise<
+    Readonly<{ availability: ExpertRosterAvailability; expiresAt: string }>
+  > => {
+    if (participantId === "first-mate") return fail("denied");
+    const configuration = await validate(
+      "configuration",
+      await readPin(tx, principal, scope, artifact)
+    );
+    if (
+      configuration["format"] !==
+        "vertex-research-chat-expert-configuration-v1" ||
+      configuration["participantId"] !== participantId ||
+      configuration["accountAlias"] !== scope.accountAlias ||
+      configuration["environment"] !== "research" ||
+      time(configuration["expiresAt"]) <= time(ctx.now()) ||
+      selectedResearch["taskContract"] !== configuration["taskContract"] ||
+      selectedResearch["modelVersion"] !==
+        object(configuration["provider"])["modelVersion"]
+    )
+      return fail("denied");
+    const collectionId = identifier(configuration["collectionId"]);
+    const snapshotId = identifier(configuration["snapshotId"]);
+    const reviewPins = array(configuration["reviewPins"], 16).map(object);
+    const seenEvidenceIds = new Set<string>();
+    const verifiedPins: Readonly<{
+      artifactId: string;
+      artifactSha256: string;
+      evidenceId: string;
+      reviewId: string;
+      reviewVersion: string;
+    }>[] = [];
+    for (const pin of reviewPins) {
+      const evidenceId = identifier(pin["evidenceId"]);
+      if (
+        pin["collectionId"] !== collectionId ||
+        seenEvidenceIds.has(evidenceId)
+      )
+        return fail("denied");
+      seenEvidenceIds.add(evidenceId);
+      const accepted = await queries.getAcceptedEvidence(
+        principal,
+        scope,
+        collectionId,
+        evidenceId
+      );
+      if (
+        !accepted ||
+        accepted.artifact.artifactId !== pin["artifactId"] ||
+        accepted.artifact.artifactSha256 !== pin["artifactSha256"] ||
+        accepted.review["reviewId"] !== pin["reviewId"] ||
+        accepted.review["reviewVersion"] !== pin["reviewVersion"] ||
+        accepted.artifact.rights.policyId !== pin["rightsPolicyId"] ||
+        accepted.artifact.rights.version !== pin["rightsVersion"] ||
+        accepted.evidence["snapshotId"] !== snapshotId
+      )
+        return fail("denied");
+      await ctx.authorize(
+        { actorId: identifier(accepted.review["actorId"]) },
+        scope,
+        collectionId,
+        accepted.artifact.artifactId,
+        "review",
+        ctx.now()
+      );
+      await ctx.rights(
+        tx,
+        scope,
+        collectionId,
+        accepted.artifact.rights,
+        "derive",
+        ctx.now()
+      );
+      if (
+        (await ctx.hash(accepted.evidence)) !== accepted.artifact.artifactSha256
+      )
+        return fail("integrity");
+      verifiedPins.push({
+        artifactId: accepted.artifact.artifactId,
+        artifactSha256: accepted.artifact.artifactSha256,
+        evidenceId,
+        reviewId: identifier(accepted.review["reviewId"]),
+        reviewVersion: string(accepted.review["reviewVersion"]),
+      });
+    }
+    for (let i = 1; i < verifiedPins.length; i += 1) {
+      const current = requirePresent(verifiedPins[i], "verifiedPins[i]");
+      let j = i - 1;
+      while (j >= 0) {
+        const prev = requirePresent(verifiedPins[j], "verifiedPins[j]");
+        const before =
+          prev.reviewId < current.reviewId ||
+          (prev.reviewId === current.reviewId &&
+            prev.evidenceId <= current.evidenceId);
+        if (before) break;
+        verifiedPins[j + 1] = prev;
+        j -= 1;
+      }
+      verifiedPins[j + 1] = current;
+    }
+    const snapshotSha256 = await ctx.hash({
+      collectionId,
+      snapshotId,
+      reviewPins: verifiedPins,
+    });
+    const configExpiresAt = string(configuration["expiresAt"]);
+    const expiresAt =
+      time(configExpiresAt) <= time(selectionExpiresAt)
+        ? configExpiresAt
+        : selectionExpiresAt;
+    finalCurrent(at, expiresAt);
+    return {
+      availability: Object.freeze({
+        availability: "ready" as const,
+        reasonCodes: Object.freeze([] as readonly []),
+        corpus: Object.freeze({
+          status: "reviewed" as const,
+          collectionId,
+          snapshotSha256,
+          reviewId: requirePresent(verifiedPins[0], "verifiedPins[0]").reviewId,
+        }),
+      }),
+      expiresAt,
+    };
+  };
+  // Roster-read verification only: validates governed selection, expert
+  // configurations, and accepted review pins against Postgres metadata without
+  // external object storage reads. Always fails closed per expert.
+  const readExpertRosterAvailability = async (
+    principal: VertexPrincipal,
+    rawScope: VertexScope
+  ): Promise<Readonly<Record<string, ExpertRosterAvailability>>> => {
+    const scope = ctx.capture(rawScope);
+    const unavailable: ExpertRosterAvailability = Object.freeze({
+      availability: "unavailable" as const,
+      reasonCodes: Object.freeze(["corpus-not-qualified"] as const),
+      corpus: Object.freeze({
+        status: "incomplete" as const,
+        collectionId: null,
+        snapshotSha256: null,
+        reviewId: null,
+      }),
+    });
+    if (experts.length === 0) return Object.freeze({});
+    const counts = new Map<string, number>();
+    for (const entry of experts)
+      counts.set(
+        entry.participantId,
+        (counts.get(entry.participantId) ?? 0) + 1
+      );
+    const results: Record<string, ExpertRosterAvailability> = {};
+    if (scope.environment !== "research") {
+      for (const entry of experts) results[entry.participantId] = unavailable;
+      return Object.freeze(results);
+    }
+    try {
+      const observed = await ctx.run(
+        principal,
+        scope,
+        null,
+        "research-chat",
+        "read",
+        async (tx, at) => {
+          const selection = await options.readSelection(tx, principal, scope);
+          const selectionExpiresAt = string(selection["expiresAt"]);
+          if (
+            selection["accountAlias"] !== scope.accountAlias ||
+            selection["environment"] !== "research" ||
+            time(selection["issuedAt"]) > time(at) ||
+            time(selectionExpiresAt) <= time(ctx.now())
+          )
+            return fail("denied");
+          const selectedResearch = object(selection["research"]);
+          const local = chatExecutionTransactionContext(ctx, tx, at);
+          const queries = createQueryOperations(local);
+          let minExpiresAt = selectionExpiresAt;
+          for (const entry of experts) {
+            if ((counts.get(entry.participantId) ?? 0) !== 1) {
+              results[entry.participantId] = unavailable;
+              continue;
+            }
+            try {
+              const verified = await verifyExpertForRoster(
+                tx,
+                principal,
+                scope,
+                entry.participantId,
+                object(entry.artifact),
+                selectedResearch,
+                selectionExpiresAt,
+                queries,
+                at
+              );
+              results[entry.participantId] = verified.availability;
+              if (time(verified.expiresAt) < time(minExpiresAt))
+                minExpiresAt = verified.expiresAt;
+            } catch {
+              results[entry.participantId] = unavailable;
+            }
+          }
+          await ctx.authorize(
+            principal,
+            scope,
+            null,
+            "research-chat",
+            "read",
+            ctx.now()
+          );
+          finalCurrent(at, minExpiresAt);
+          return { at, minExpiresAt };
+        }
+      );
+      finalCurrent(observed.at, observed.minExpiresAt);
+    } catch {
+      for (const entry of experts) results[entry.participantId] = unavailable;
+    }
+    return Object.freeze(results);
   };
   const resolve = async (
     tx: Transaction,
@@ -1607,6 +1857,7 @@ export const createResearchChatExecutionOperations = (
     withSourceInputs,
     recheckSourceInputsForTransaction,
     readFirstMateAdvisoryConfiguration,
+    readExpertRosterAvailability,
     ...reviews,
   };
 };

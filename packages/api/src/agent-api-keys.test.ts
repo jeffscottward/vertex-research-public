@@ -306,6 +306,18 @@ describe("agent API key scope", () => {
       "optionsChain.chain",
       "optionsChain.ingestSnapshot",
       "optionsChain.snapshot",
+      "agentProduction.alerts.listRules",
+      "agentProduction.alerts.listEvents",
+      "agentProduction.alerts.evaluateNow",
+      "agentProduction.rollouts.list",
+      "agentProduction.rollouts.assign",
+      "agentProduction.rollouts.compare",
+      "agentProduction.steering.list",
+      "agentProduction.steering.send",
+      "agentProduction.steering.acknowledge",
+      "agentProduction.steering.supersede",
+      "agentProduction.memory.list",
+      "agentProduction.memory.upsert",
     ]);
     expect(isAgentApiKeyProcedurePath(["flow", "snapshot"])).toBe(true);
     expect(isAgentApiKeyProcedurePath(["flow", "control"])).toBe(true);
@@ -420,7 +432,7 @@ describe("agent API key scope", () => {
     });
     await expect(keyed.watchlist.list({})).rejects.toMatchObject({
       message: expect.stringMatching(
-        /^API keys may call only agentOps\.\*, papers\.\*, .*openbb\.\*, lseData\.\* procedures, and autopilot\.campaigns\.tick, .*connectivity\.health, .*optionsChain\.snapshot$/u
+        /^API keys may call only agentOps\.\*, papers\.\*, .*openbb\.\*, lseData\.\* procedures, and autopilot\.campaigns\.tick, .*connectivity\.health, .*optionsChain\.snapshot, .*agentProduction\.memory\.upsert$/u
       ),
     });
     await expectCode(

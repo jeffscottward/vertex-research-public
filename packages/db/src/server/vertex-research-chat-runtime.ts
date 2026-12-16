@@ -19,7 +19,10 @@ export {
   type ResearchChatDebateSourceOptions,
 } from "./vertex-research-chat-debate-store.ts";
 export type { VertexResearchChatExecutionOptions } from "./vertex-research-chat-execution-ports.ts";
-export { createResearchChatExecutionOperations } from "./vertex-research-chat-execution-store.ts";
+export {
+  createResearchChatExecutionOperations,
+  type ExpertRosterAvailability,
+} from "./vertex-research-chat-execution-store.ts";
 export {
   createResearchChatNativePhaseStore,
   isNativeEvidencePlan,
@@ -34,6 +37,10 @@ export type {
   ResearchChatOutputPort,
   ResearchChatOutputPrepared,
 } from "./vertex-research-chat-output-ports.ts";
+export {
+  reusePredecessorRead,
+  withPredecessorWalk,
+} from "./vertex-research-chat-predecessor-walk.ts";
 export type {
   ResearchChatPreparedSources,
   ResearchChatSourceInputPort,
@@ -41,10 +48,6 @@ export type {
   ResearchChatSourceRecheck,
   ResearchChatSourceRequest,
 } from "./vertex-research-chat-source-ports.ts";
-export {
-  reusePredecessorRead,
-  withPredecessorWalk,
-} from "./vertex-research-chat-predecessor-walk.ts";
 export { createResearchChatOperations } from "./vertex-research-chat-store.ts";
 export {
   createResearchChatWorkerOperations,

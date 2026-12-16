@@ -113,6 +113,18 @@ export const AGENT_API_KEY_PROCEDURE_PATHS: readonly string[] = Object.freeze([
   "optionsChain.chain",
   "optionsChain.ingestSnapshot",
   "optionsChain.snapshot",
+  "agentProduction.alerts.listRules",
+  "agentProduction.alerts.listEvents",
+  "agentProduction.alerts.evaluateNow",
+  "agentProduction.rollouts.list",
+  "agentProduction.rollouts.assign",
+  "agentProduction.rollouts.compare",
+  "agentProduction.steering.list",
+  "agentProduction.steering.send",
+  "agentProduction.steering.acknowledge",
+  "agentProduction.steering.supersede",
+  "agentProduction.memory.list",
+  "agentProduction.memory.upsert",
 ]);
 
 export const isAgentApiKeyProcedurePath = (
