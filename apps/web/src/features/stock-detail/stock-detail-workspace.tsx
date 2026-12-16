@@ -21,6 +21,7 @@ import {
 import type { OptionsAnalyticsGateway } from "../../components/portal/options-analytics-client.ts";
 import { OptionsAnalyticsPanel } from "../../components/portal/options-analytics-panel.tsx";
 import { localClock } from "../../components/portal/portfolio-monitor-model.ts";
+import { TerminalSelect } from "../../components/portal/terminal-controls.tsx";
 import type { IvHistoryGateway, OpenbbGateway } from "../openbb/gateway.ts";
 import { OpenbbFilingsTab } from "../openbb/openbb-panels.tsx";
 import {
@@ -231,9 +232,9 @@ const KpiRow = ({ state }: { readonly state: ChainState }) => {
   const quoteTime = chain?.quoteTime ?? null;
   const spotSource = chain?.spotSource ?? null;
   return (
-    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" data-stock-kpis="">
+    <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4" data-stock-kpis="">
       <StatCard
-        className="px-4 py-4"
+        className="px-3.5 py-2.5"
         description={
           // The quote time when the source sends one, else the name of the source.
           quoteTime === null
@@ -246,7 +247,7 @@ const KpiRow = ({ state }: { readonly state: ChainState }) => {
         value={kpis.price}
       />
       <StatCard
-        className="px-4 py-4"
+        className="px-3.5 py-2.5"
         description={
           chain === null
             ? "Nearest listed expiry"
@@ -256,18 +257,145 @@ const KpiRow = ({ state }: { readonly state: ChainState }) => {
         value={kpis.expiry}
       />
       <StatCard
-        className="px-4 py-4"
+        className="px-3.5 py-2.5"
         description={kpis.strike}
         label="ATM IV"
         value={kpis.atmIv}
       />
       <StatCard
-        className="px-4 py-4"
+        className="px-3.5 py-2.5"
         description={kpis.putCallOiDetail}
         label="Put/call OI"
         value={kpis.putCallOiValue}
       />
     </div>
+  );
+};
+
+const StockInspector = ({
+  chain,
+  symbol,
+}: Readonly<{
+  chain: OptionsChainOutput | null;
+  symbol: string;
+}>) => {
+  if (chain === null) {
+    return (
+      <aside
+        aria-label={`${symbol} options snapshot`}
+        className="rounded-xl border border-border bg-card p-3.5 text-muted-foreground text-xs"
+        data-stock-inspector={symbol}
+      >
+        Loading {symbol} options snapshot…
+      </aside>
+    );
+  }
+  const center = atmIndex(chain.rows, chain.spot);
+  const start = Math.max(0, center - 2);
+  const nearAtm = chain.rows.slice(start, start + 5);
+  const prints = chain.rows
+    .flatMap((row) => [
+      ...(row.call?.flow === undefined || row.call.flow === null
+        ? []
+        : [
+            {
+              contract: `${row.strike}C`,
+              premium: row.call.flow.premium,
+              side: "Call" as const,
+            },
+          ]),
+      ...(row.put?.flow === undefined || row.put.flow === null
+        ? []
+        : [
+            {
+              contract: `${row.strike}P`,
+              premium: row.put.flow.premium,
+              side: "Put" as const,
+            },
+          ]),
+    ])
+    .sort((a, b) => b.premium - a.premium)
+    .slice(0, 6);
+
+  return (
+    <aside
+      aria-label={`${symbol} options snapshot`}
+      className="space-y-3.5 rounded-xl border border-border bg-card p-3.5"
+      data-stock-inspector={symbol}
+    >
+      <header className="flex items-center justify-between gap-2 border-border border-b pb-2">
+        <h2 className="font-semibold text-foreground text-xs uppercase tracking-wide">
+          Options snapshot
+        </h2>
+        <span className="font-mono text-muted-foreground text-xs tabular-nums">
+          {formatExpiry(chain.expiry)} · {chain.dte}d
+        </span>
+      </header>
+      <div className="space-y-1.5">
+        <h3 className="font-medium text-muted-foreground text-xs">
+          Near-ATM strikes
+        </h3>
+        {nearAtm.length === 0 ? (
+          <p className="text-muted-foreground text-xs">
+            No strikes in this expiry snapshot.
+          </p>
+        ) : (
+          <ul className="space-y-1 font-mono text-xs tabular-nums">
+            {nearAtm.map((row) => (
+              <li
+                className={cn(
+                  "flex items-center justify-between gap-2 rounded px-2 py-1",
+                  row.strike === chain.rows[center]?.strike
+                    ? "border border-[var(--vx-viz-gold-accent)]/50 bg-[var(--vx-viz-gold-accent)]/10 text-foreground"
+                    : "bg-background/60 text-muted-foreground"
+                )}
+                key={row.strike}
+              >
+                <span className="font-semibold text-foreground">
+                  {row.strike}
+                </span>
+                <span className="text-[var(--vx-viz-bull)]">
+                  C {row.call?.ask?.toFixed(2) ?? "—"}
+                </span>
+                <span className="text-[var(--vx-viz-bear)]">
+                  P {row.put?.ask?.toFixed(2) ?? "—"}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+      <div className="space-y-1.5 border-border border-t pt-2.5">
+        <h3 className="font-medium text-muted-foreground text-xs">
+          Options flow prints
+        </h3>
+        {prints.length === 0 ? (
+          <p className="text-muted-foreground text-xs">
+            No flow prints reported for this expiry.
+          </p>
+        ) : (
+          <ul className="space-y-1 font-mono text-xs tabular-nums">
+            {prints.map((item, idx) => (
+              <li
+                className="flex items-center justify-between gap-2 rounded bg-background/60 px-2 py-1"
+                key={`${item.contract}-${idx}`}
+              >
+                <span className="text-foreground">{item.contract}</span>
+                <span
+                  className={
+                    item.side === "Call"
+                      ? "text-[var(--vx-viz-bull)]"
+                      : "text-[var(--vx-viz-bear)]"
+                  }
+                >
+                  {compactMoney.format(item.premium)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </aside>
   );
 };
 
@@ -360,8 +488,6 @@ const ChainPanel = ({
   const strikesId = useId();
   const [strikes, setStrikes] = useState<StrikeWindow>(20);
   const chain = lastChain;
-  const selectClass =
-    "h-11 rounded-md border border-border-strong bg-surface px-2 text-sm";
   return (
     <Panel
       actions={
@@ -370,41 +496,35 @@ const ChainPanel = ({
             <label className="sr-only" htmlFor={expiryId}>
               Expiry
             </label>
-            <select
-              aria-label="Expiry"
-              className={selectClass}
+            <TerminalSelect
+              ariaLabel="Expiry"
+              className="min-w-44"
               id={expiryId}
-              onChange={(event) => onExpiry(event.target.value)}
+              onChange={onExpiry}
+              options={chain.expiries.map((item) => ({
+                label: `${formatExpiry(item.date)} · ${item.dte}d`,
+                value: item.date,
+              }))}
               value={selectedExpiry ?? chain.expiry}
-            >
-              {chain.expiries.map((item) => (
-                <option key={item.date} value={item.date}>
-                  {formatExpiry(item.date)} · {item.dte}d
-                </option>
-              ))}
-            </select>
+            />
             <label className="sr-only" htmlFor={strikesId}>
               Strikes
             </label>
-            <select
-              aria-label="Strikes"
-              className={selectClass}
+            <TerminalSelect
+              ariaLabel="Strikes"
+              className="min-w-32"
               id={strikesId}
-              onChange={(event) =>
+              onChange={(value) =>
                 setStrikes(
-                  event.target.value === "all"
-                    ? "all"
-                    : (Number(event.target.value) as StrikeWindow)
+                  value === "all" ? "all" : (Number(value) as StrikeWindow)
                 )
               }
+              options={STRIKE_WINDOWS.map((size) => ({
+                label: size === "all" ? "All strikes" : `${size} strikes`,
+                value: String(size),
+              }))}
               value={String(strikes)}
-            >
-              {STRIKE_WINDOWS.map((size) => (
-                <option key={size} value={size}>
-                  {size === "all" ? "All strikes" : `${size} strikes`}
-                </option>
-              ))}
-            </select>
+            />
           </>
         )
       }
@@ -607,7 +727,7 @@ export const StockDetailWorkspace = ({
   );
 
   return (
-    <div className="space-y-6" data-stock-detail={symbol}>
+    <div className="space-y-4" data-stock-detail={symbol}>
       <div className="space-y-2">
         <KpiRow state={chain} />
         {chain.type === "ready" ? <SourceLines chain={chain.chain} /> : null}
@@ -619,9 +739,9 @@ export const StockDetailWorkspace = ({
               <a
                 aria-current={query.tab === tab ? "page" : undefined}
                 className={cn(
-                  "-mb-px inline-flex min-h-11 items-center border-b-2 px-4 font-medium text-sm",
+                  "-mb-px inline-flex min-h-11 items-center border-b-2 px-4 font-medium text-sm transition-colors",
                   query.tab === tab
-                    ? "border-foreground text-foreground"
+                    ? "border-[var(--vx-viz-gold-accent)] text-foreground"
                     : "border-transparent text-muted-foreground hover:text-foreground"
                 )}
                 href={stockQueryString({ ...query, tab }) || "?"}
@@ -650,19 +770,22 @@ export const StockDetailWorkspace = ({
       ) : (
         <>
           {query.tab === "chart" ? (
-            <StockChartPanel
-              expectedMove={{
-                expiries: lastChain?.expiries ?? [],
-                onExpiry: (next) => navigate({ expiry: next }),
-                onRetry: () => setAttempt(attempt + 1),
-                selectedExpiry: query.expiry ?? lastChain?.expiry ?? null,
-                state: expectedMoveState,
-              }}
-              interval={query.interval}
-              marketData={marketData}
-              onInterval={(interval) => navigate({ interval })}
-              symbol={symbol}
-            />
+            <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_21rem]">
+              <StockChartPanel
+                expectedMove={{
+                  expiries: lastChain?.expiries ?? [],
+                  onExpiry: (next) => navigate({ expiry: next }),
+                  onRetry: () => setAttempt(attempt + 1),
+                  selectedExpiry: query.expiry ?? lastChain?.expiry ?? null,
+                  state: expectedMoveState,
+                }}
+                interval={query.interval}
+                marketData={marketData}
+                onInterval={(interval) => navigate({ interval })}
+                symbol={symbol}
+              />
+              <StockInspector chain={lastChain} symbol={symbol} />
+            </div>
           ) : null}
           {chainPanel}
         </>

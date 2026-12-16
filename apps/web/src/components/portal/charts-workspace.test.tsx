@@ -109,31 +109,68 @@ const mount = async (element: ReactElement) => {
   return container;
 };
 
-const select = (label: string): HTMLSelectElement => {
-  const element = document.querySelector<HTMLSelectElement>(
-    `select[aria-label="${label}"]`
+const select = (label: string): HTMLButtonElement => {
+  const element = document.querySelector<HTMLButtonElement>(
+    `[role="combobox"][aria-label="${label}"]`
   );
   if (element === null) throw new Error(`Missing select ${label}`);
   return element;
 };
+const selectValue = (label: string): string =>
+  select(label).getAttribute("data-value") ?? "";
+const selectOptions = async (
+  label: string
+): Promise<readonly Readonly<{ text: string; value: string }>[]> => {
+  const trigger = select(label);
+  await act(async () => {
+    trigger.click();
+    return await flush();
+  });
+  const listbox = document.getElementById(
+    trigger.getAttribute("aria-controls") ?? ""
+  );
+  const items = [
+    ...(listbox?.querySelectorAll<HTMLElement>('[role="option"]') ?? []),
+  ].map((node) => ({
+    text: node.textContent ?? "",
+    value: node.getAttribute("data-option-value") ?? "",
+  }));
+  await act(async () => {
+    trigger.click();
+    return await flush();
+  });
+  return items;
+};
 const change = async (
-  element: HTMLSelectElement | HTMLInputElement,
+  element: HTMLButtonElement | HTMLInputElement,
   value: string
 ) => {
+  if (element instanceof HTMLButtonElement) {
+    await act(async () => {
+      element.click();
+      return await flush();
+    });
+    const listbox = document.getElementById(
+      element.getAttribute("aria-controls") ?? ""
+    );
+    const option = listbox?.querySelector<HTMLElement>(
+      `[data-option-value="${value}"]`
+    );
+    return await act(async () => {
+      if (option === null || option === undefined) {
+        element.click();
+      } else {
+        option.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+      }
+      return await flush();
+    });
+  }
   return await act(async () => {
-    const prototype =
-      element instanceof HTMLSelectElement
-        ? HTMLSelectElement.prototype
-        : HTMLInputElement.prototype;
-    Object.getOwnPropertyDescriptor(prototype, "value")!.set!.call(
-      element,
-      value
-    );
-    element.dispatchEvent(
-      new Event(element instanceof HTMLSelectElement ? "change" : "input", {
-        bubbles: true,
-      })
-    );
+    Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value"
+    )!.set!.call(element, value);
+    element.dispatchEvent(new Event("input", { bubbles: true }));
     return await flush();
   });
 };
@@ -359,11 +396,12 @@ describe("ChartsWorkspace", () => {
         optionsAnalytics={optionsGateway()}
       />
     );
+    expect(document.querySelector("select")).toBeNull();
     await change(select("Bar size"), "1 min");
     expect(
-      [...select("Duration").options].map((option) => option.value)
+      (await selectOptions("Duration")).map((option) => option.value)
     ).toEqual(["1 D", "2 D"]);
-    expect(select("Duration").value).toBe("2 D");
+    expect(selectValue("Duration")).toBe("2 D");
     await change(select("Security type"), "FUT");
     const exchange = document.querySelector<HTMLInputElement>(
       'input[aria-label="Exchange"]'
@@ -409,27 +447,29 @@ describe("ChartsWorkspace", () => {
     );
     const exchange = () =>
       document.querySelector<HTMLInputElement>('input[aria-label="Exchange"]')!;
-    const dataOptions = () =>
-      [...select("Data").options].map((option) => option.value);
-    expect(
-      [...select("Security type").options].map((option) => option.value)
-    ).toEqual(["STK", "FUT", "CONTFUT", "CASH"]);
-    expect(
-      [...select("Security type").options].map((option) => option.text)
-    ).toContain("Forex (CASH)");
-    expect(dataOptions()).toEqual(["TRADES", "MIDPOINT"]);
+    const dataOptions = async () =>
+      (await selectOptions("Data")).map((option) => option.value);
+    const secOptions = await selectOptions("Security type");
+    expect(secOptions.map((option) => option.value)).toEqual([
+      "STK",
+      "FUT",
+      "CONTFUT",
+      "CASH",
+    ]);
+    expect(secOptions.map((option) => option.text)).toContain("Forex (CASH)");
+    expect(await dataOptions()).toEqual(["TRADES", "MIDPOINT"]);
     // Forex is MIDPOINT only on IDEALPRO; the operator's own Data choice comes back after forex.
     await change(select("Security type"), "CASH");
     expect(exchange().value).toBe("IDEALPRO");
-    expect(dataOptions()).toEqual(["MIDPOINT"]);
-    expect(select("Data").value).toBe("MIDPOINT");
+    expect(await dataOptions()).toEqual(["MIDPOINT"]);
+    expect(selectValue("Data")).toBe("MIDPOINT");
     await change(select("Security type"), "FUT");
     expect(exchange().value).toBe("CME");
     await change(select("Security type"), "CASH");
     await change(select("Security type"), "STK");
     expect(exchange().value).toBe("SMART");
-    expect(dataOptions()).toEqual(["TRADES", "MIDPOINT"]);
-    expect(select("Data").value).toBe("TRADES");
+    expect(await dataOptions()).toEqual(["TRADES", "MIDPOINT"]);
+    expect(selectValue("Data")).toBe("TRADES");
     // A custom venue survives a sec type switch; presets follow it.
     await change(exchange(), "ARCA");
     await change(select("Security type"), "FUT");
@@ -443,7 +483,7 @@ describe("ChartsWorkspace", () => {
     expect(exchange().value).toBe("SMART");
 
     expect(
-      [...select("Quick pick").options].slice(1).map((option) => option.value)
+      (await selectOptions("Quick pick")).map((option) => option.value)
     ).toEqual([
       "ES (E-mini S&P)",
       "NQ (E-mini Nasdaq)",
@@ -456,7 +496,7 @@ describe("ChartsWorkspace", () => {
     const panelTitle = () =>
       container.querySelector("[data-chart-panel] h2")?.textContent;
     await change(select("Quick pick"), "USD.JPY");
-    expect(select("Quick pick").value).toBe("");
+    expect(selectValue("Quick pick")).toBe("");
     await submit();
     expect(market.bars).toHaveBeenLastCalledWith({
       barSize: "1 day",
@@ -492,7 +532,7 @@ describe("ChartsWorkspace", () => {
     expect(panelTitle()).toBe("ES · 1D");
     expect(container.querySelector("[data-order-flow]")).not.toBeNull();
     await change(select("Data"), "MIDPOINT");
-    expect(select("Data").value).toBe("MIDPOINT");
+    expect(selectValue("Data")).toBe("MIDPOINT");
     // An unknown pick changes nothing.
     await change(select("Quick pick"), "BTC");
     expect(symbolInput().value).toBe("ES");
@@ -592,9 +632,36 @@ describe("ChartsWorkspace", () => {
     const panel = container.querySelector('[data-order-flow="ES"]');
     expect(panel).not.toBeNull();
     expect(panel?.querySelector("h2")?.textContent).toBe("Order flow");
+    // Order flow is the default active bottom dock tab; Return analysis switches cleanly on click.
     expect(
-      container.querySelector("[data-return-analysis]")?.nextElementSibling
-    ).toBe(panel);
+      container
+        .querySelector('[data-charts-dock-panel="order-flow"]')
+        ?.hasAttribute("hidden")
+    ).toBe(false);
+    expect(
+      container
+        .querySelector('[data-charts-dock-panel="return-analysis"]')
+        ?.hasAttribute("hidden")
+    ).toBe(true);
+    const returnTab = container.querySelector<HTMLButtonElement>(
+      '[data-charts-dock-tab="return-analysis"]'
+    );
+    await act(async () => {
+      returnTab?.click();
+      return await flush();
+    });
+    expect(
+      container
+        .querySelector('[data-charts-dock-panel="return-analysis"]')
+        ?.hasAttribute("hidden")
+    ).toBe(false);
+    const flowTab = container.querySelector<HTMLButtonElement>(
+      '[data-charts-dock-tab="order-flow"]'
+    );
+    await act(async () => {
+      flowTab?.click();
+      return await flush();
+    });
     // Lazy: the chart load does not fetch order flow.
     expect(orderFlow.ticks).not.toHaveBeenCalled();
     expect(market.bars).toHaveBeenCalledTimes(1);
@@ -1149,9 +1216,10 @@ describe("ChartsWorkspace futures open interest", () => {
       title: "OI change",
     });
     const panel = container.querySelector('[data-futures-oi="ES"]');
-    expect(panel?.previousElementSibling).toBe(
-      container.querySelector("[data-market-source]")?.parentElement ?? null
-    );
+    expect(panel).not.toBeNull();
+    expect(
+      container.querySelector('[data-charts-dock-tab="futures-oi"]')
+    ).not.toBeNull();
     expect(panel?.textContent).toContain(
       "Open interest, ES futures, all contract months (CME, preliminary): 118 contracts on 2024-01-04, -2 against 2024-01-03."
     );
@@ -1908,7 +1976,7 @@ describe("ChartsWorkspace loads that settle after the page is gone", () => {
       "5"
     );
     expect(
-      [...select("Backtest trades").options].map((option) => option.value)
+      (await selectOptions("Backtest trades")).map((option) => option.value)
     ).toEqual(["", "bt-1"]);
   });
 
@@ -1930,7 +1998,9 @@ describe("ChartsWorkspace loads that settle after the page is gone", () => {
         })
       );
       expect(
-        container.querySelector('select[aria-label="Backtest trades"]')
+        container.querySelector(
+          '[role="combobox"][aria-label="Backtest trades"]'
+        )
       ).toBeNull();
       // Exact text: the error branch would print "Operator access required."
       expect(
@@ -1967,12 +2037,12 @@ describe("ChartsWorkspace loads that settle after the page is gone", () => {
           backtests: { ...backtestsGateway(), get: vi.fn(() => detail) },
         })
       );
-      const picker = container.querySelector<HTMLSelectElement>(
-        'select[aria-label="Backtest trades"]'
+      const picker = container.querySelector<HTMLButtonElement>(
+        '[role="combobox"][aria-label="Backtest trades"]'
       );
       if (picker === null) throw new Error("Missing Backtest trades");
       await change(picker, "bt-1");
-      expect(picker.value).toBe("bt-1");
+      expect(picker.getAttribute("data-value")).toBe("bt-1");
     }
     expect(await settleAfterTeardown(settlers)).toEqual([]);
   });

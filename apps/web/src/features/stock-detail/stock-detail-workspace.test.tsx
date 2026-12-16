@@ -192,11 +192,17 @@ describe("StockDetailWorkspace", () => {
     expect(
       container.querySelector("[data-stock-chart=NVDA] h2")?.textContent
     ).toBe("NVDA price · 1D");
-    const select = container.querySelector<HTMLSelectElement>(
-      'select[aria-label="Expiry"]'
+    expect(container.querySelector("select")).toBeNull();
+    expect(
+      container.querySelector('[data-stock-inspector="NVDA"]')
+    ).not.toBeNull();
+    const select = container.querySelector<HTMLButtonElement>(
+      '[role="combobox"][aria-label="Expiry"]'
     );
-    expect(select?.value).toBe("2026-11-06");
-    expect(select?.options.length).toBe(10);
+    expect(select?.getAttribute("data-value")).toBe("2026-11-06");
+    await run(() => select?.click());
+    expect(container.querySelectorAll('[role="option"]')).toHaveLength(10);
+    await run(() => select?.click());
     expect(
       container.querySelectorAll("[data-chain-layout=split] tbody tr")
     ).toHaveLength(20);
@@ -215,35 +221,29 @@ describe("StockDetailWorkspace", () => {
     window.history.replaceState(null, "", "/stock/NVDA");
     const gateways = spies();
     const container = await mount(workspace("NVDA", gateways));
-    const expiry = container.querySelector<HTMLSelectElement>(
-      'select[aria-label="Expiry"]'
-    );
-    await run(() => {
-      if (expiry === null) return;
-      expiry.value = "2026-12-18";
-      expiry.dispatchEvent(new Event("change", { bubbles: true }));
-    });
+    const pickCombo = async (label: string, value: string) => {
+      const trigger = container.querySelector<HTMLButtonElement>(
+        `[role="combobox"][aria-label="${label}"]`
+      );
+      await run(() => trigger?.click());
+      const option = container.querySelector<HTMLElement>(
+        `[data-option-value="${value}"]`
+      );
+      await run(() => {
+        option?.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+      });
+    };
+    await pickCombo("Expiry", "2026-12-18");
     expect(gateways.chain.chain).toHaveBeenLastCalledWith({
       expiry: "2026-12-18",
       symbol: "NVDA",
     });
     expect(window.location.search).toBe("?expiry=2026-12-18");
-    const strikes = container.querySelector<HTMLSelectElement>(
-      'select[aria-label="Strikes"]'
-    );
-    await run(() => {
-      if (strikes === null) return;
-      strikes.value = "all";
-      strikes.dispatchEvent(new Event("change", { bubbles: true }));
-    });
+    await pickCombo("Strikes", "all");
     expect(
       container.querySelectorAll("[data-chain-layout=split] tbody tr")
     ).toHaveLength(41);
-    await run(() => {
-      if (strikes === null) return;
-      strikes.value = "10";
-      strikes.dispatchEvent(new Event("change", { bubbles: true }));
-    });
+    await pickCombo("Strikes", "10");
     expect(
       container.querySelectorAll("[data-chain-layout=split] tbody tr")
     ).toHaveLength(10);
@@ -289,23 +289,25 @@ describe("StockDetailWorkspace", () => {
     window.history.replaceState(null, "", "/stock/NVDA");
     const gateways = spies();
     const container = await mount(workspace("NVDA", gateways));
-    const expiry = container.querySelector<HTMLSelectElement>(
-      'select[aria-label="Expiry"]'
+    const expiry = container.querySelector<HTMLButtonElement>(
+      '[role="combobox"][aria-label="Expiry"]'
     );
     expiry?.focus();
     gateways.chain.chain.mockImplementation(() => new Promise(() => undefined));
+    await run(() => expiry?.click());
+    const opt = container.querySelector<HTMLElement>(
+      '[data-option-value="2026-11-13"]'
+    );
     await run(() => {
-      if (expiry === null) return;
-      expiry.value = "2026-11-13";
-      expiry.dispatchEvent(new Event("change", { bubbles: true }));
+      opt?.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
     });
     expect(container.textContent).toContain("Loading NVDA options");
-    const during = container.querySelector<HTMLSelectElement>(
-      'select[aria-label="Expiry"]'
+    const during = container.querySelector<HTMLButtonElement>(
+      '[role="combobox"][aria-label="Expiry"]'
     );
     expect(during).toBe(expiry);
     expect(document.activeElement).toBe(expiry);
-    expect(during?.value).toBe("2026-11-13");
+    expect(during?.getAttribute("data-value")).toBe("2026-11-13");
   });
 
   it("falls back to the nearest expiry for an unlisted expiry link", async () => {
@@ -325,13 +327,15 @@ describe("StockDetailWorkspace", () => {
     expect(container.textContent).toContain(
       "No options expire on 2030-01-18. Showing the nearest expiry."
     );
-    const expiry = container.querySelector<HTMLSelectElement>(
-      'select[aria-label="Expiry"]'
+    const expiry = container.querySelector<HTMLButtonElement>(
+      '[role="combobox"][aria-label="Expiry"]'
+    );
+    await run(() => expiry?.click());
+    const opt = container.querySelector<HTMLElement>(
+      '[data-option-value="2026-11-13"]'
     );
     await run(() => {
-      if (expiry === null) return;
-      expiry.value = "2026-11-13";
-      expiry.dispatchEvent(new Event("change", { bubbles: true }));
+      opt?.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
     });
     expect(container.textContent).not.toContain("No options expire on");
   });
@@ -942,17 +946,18 @@ describe("expected move on stock chart tab", () => {
     const bar = host.querySelector("[data-expected-move-bar]");
     expect(bar).not.toBeNull();
     expect(bar?.textContent).toContain("±1σ move");
-    const expirySelect = host.querySelector<HTMLSelectElement>(
+    const expirySelect = host.querySelector<HTMLButtonElement>(
       "[data-expected-move-expiry]"
     );
     expect(expirySelect).not.toBeNull();
-    const secondDate = expirySelect?.options[1]?.value ?? "";
+    await run(() => expirySelect?.click());
+    const options = host.querySelectorAll<HTMLElement>(
+      '[data-expected-move-bar] [role="option"]'
+    );
+    const secondDate = options[1]?.getAttribute("data-option-value") ?? "";
     expect(secondDate).not.toBe("");
     await run(() => {
-      if (expirySelect) {
-        expirySelect.value = secondDate;
-        expirySelect.dispatchEvent(new Event("change", { bubbles: true }));
-      }
+      options[1]?.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
     });
     expect(gateways.chain.chain).toHaveBeenLastCalledWith({
       expiry: secondDate,
@@ -978,6 +983,54 @@ describe("expected move on stock chart tab", () => {
     const beforeCalls = failed.chain.chain.mock.calls.length;
     await run(() => retryBtn?.click());
     expect(failed.chain.chain.mock.calls.length).toBe(beforeCalls + 1);
+  });
+
+  it("renders StockInspector empty strikes, null asks, and call/put flow prints cleanly", async () => {
+    const baseChain = await createFakeOptionsChainGateway().chain({
+      symbol: "NVDA",
+    });
+    const emptyGateways = spies();
+    emptyGateways.chain.chain.mockResolvedValue({ ...baseChain, rows: [] });
+    const emptyHost = await mount(workspace("NVDA", emptyGateways));
+    expect(
+      emptyHost.querySelector('[data-stock-inspector="NVDA"]')?.textContent
+    ).toContain("No strikes in this expiry snapshot.");
+
+    const flowGateways = spies();
+    flowGateways.chain.chain.mockResolvedValue({
+      ...baseChain,
+      rows: [
+        {
+          call:
+            baseChain.rows[0]?.call === null ||
+            baseChain.rows[0]?.call === undefined
+              ? null
+              : {
+                  ...baseChain.rows[0].call,
+                  ask: null,
+                  flow: { premium: 250_000, trades: 2, volume: 100 },
+                },
+          put:
+            baseChain.rows[0]?.put === null ||
+            baseChain.rows[0]?.put === undefined
+              ? null
+              : {
+                  ...baseChain.rows[0].put,
+                  ask: null,
+                  flow: { premium: 120_000, trades: 1, volume: 50 },
+                },
+          strike: 100,
+        },
+      ],
+    });
+    const flowHost = await mount(workspace("NVDA", flowGateways));
+    const inspector =
+      flowHost.querySelector('[data-stock-inspector="NVDA"]')?.textContent ??
+      "";
+    expect(inspector).toContain("C —");
+    expect(inspector).toContain("P —");
+    expect(inspector).toContain("100C");
+    expect(inspector).toContain("100P");
   });
 });
 

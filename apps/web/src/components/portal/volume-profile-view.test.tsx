@@ -118,15 +118,18 @@ describe("VolumeProfileView", () => {
     expect(el.textContent).toContain("VAL");
     expect(el.textContent).toContain("102.00");
 
-    const select = el.querySelector<HTMLSelectElement>(
+    const select = el.querySelector<HTMLButtonElement>(
       "[data-volume-profile-session]"
     );
     expect(select?.className).toContain("min-h-11");
     act(() => {
-      if (select !== null) {
-        select.value = "2026-11-19";
-        select.dispatchEvent(new Event("change", { bubbles: true }));
-      }
+      select?.click();
+    });
+    const option = el.querySelector<HTMLElement>(
+      '[data-option-value="2026-11-19"]'
+    );
+    act(() => {
+      option?.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
     });
     expect(
       el.querySelector('[data-volume-profile="2026-11-19"]')

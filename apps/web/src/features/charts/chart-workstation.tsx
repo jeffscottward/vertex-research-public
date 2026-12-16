@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { TerminalSelect } from "../../components/portal/terminal-controls.tsx";
 import {
   applyDrawingCommand,
   type ChartCommand,
@@ -46,7 +47,6 @@ import {
   type DrawingTool,
   describeDrawing,
   drawingsStorageKey,
-  isChartType,
   parseDrawings,
   screenshotFileName,
   upsertDrawing,
@@ -411,24 +411,21 @@ export const ChartWorkstation = ({
         className="flex flex-wrap items-center gap-1.5 px-3 sm:px-4"
         role="toolbar"
       >
-        <label className="flex h-7 items-center gap-1.5 text-muted-foreground text-xs">
-          Chart type
-          <select
-            className={CHART_FIELD}
-            data-chart-type=""
-            onChange={(event) => {
-              if (isChartType(event.target.value))
-                setChartType(event.target.value);
-            }}
+        <div className="flex h-7 items-center gap-1.5 text-muted-foreground text-xs">
+          <span>Chart type</span>
+          <TerminalSelect
+            ariaLabel="Chart type"
+            className="min-w-28"
+            onChange={(value) => setChartType(value as ChartType)}
+            options={CHART_TYPES.map((type) => ({
+              label: type.label,
+              value: type.id,
+            }))}
+            size="compact"
+            triggerDataAttrs={{ "data-chart-type": "" }}
             value={chartType}
-          >
-            {CHART_TYPES.map((type) => (
-              <option key={type.id} value={type.id}>
-                {type.label}
-              </option>
-            ))}
-          </select>
-        </label>
+          />
+        </div>
         {DRAWING_TOOLS.map((tool) => (
           <button
             className={BUTTON}

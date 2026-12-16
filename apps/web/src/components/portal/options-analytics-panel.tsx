@@ -41,6 +41,7 @@ import {
 } from "./options-analytics-client.ts";
 import { ProviderFailureAlert } from "./provider-failure-alert.tsx";
 import { StrikeProfilesPanel } from "./strike-profiles-panel.tsx";
+import { TerminalSelect } from "./terminal-controls.tsx";
 import { UnusualActivityScreener } from "./unusual-activity-screener.tsx";
 import type { OptionsAnalyticsReport } from "./use-gamma-levels.ts";
 import { StockWallDrift } from "./wall-drift-badge.tsx";
@@ -704,18 +705,17 @@ export const OptionsAnalyticsPanel = ({
             <label className="block text-muted-foreground" htmlFor={selectId}>
               Flow window
             </label>
-            <select
-              className="h-11 rounded-md border border-border bg-background px-2 text-sm"
+            <TerminalSelect
+              ariaLabel="Flow window"
+              className="min-w-24"
               id={selectId}
-              onChange={(event) => setHours(Number(event.target.value))}
-              value={hours}
-            >
-              {OPTIONS_FLOW_HOURS.map((option) => (
-                <option key={option} value={option}>
-                  {option} h
-                </option>
-              ))}
-            </select>
+              onChange={(value) => setHours(Number(value))}
+              options={OPTIONS_FLOW_HOURS.map((option) => ({
+                label: `${option} h`,
+                value: String(option),
+              }))}
+              value={String(hours)}
+            />
           </div>
           <button
             className="h-11 rounded-md border border-border px-4 text-sm disabled:opacity-60"

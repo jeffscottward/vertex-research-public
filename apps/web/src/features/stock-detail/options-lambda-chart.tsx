@@ -3,6 +3,8 @@
 import type { OptionsChainOutput, OptionsChainRow } from "@darkfactory/api";
 import { useId, useState } from "react";
 
+import { TerminalSelect } from "../../components/portal/terminal-controls.tsx";
+
 import {
   atmIndex,
   type StrikeWindow,
@@ -259,27 +261,23 @@ export const OptionsLambdaChart = ({
           className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs tabular-nums"
           data-lambda-readout=""
         >
-          <label
-            className="inline-flex items-center gap-1.5"
-            htmlFor={selectId}
-          >
-            <span className="text-muted-foreground">Strike</span>
-            <select
-              className="min-h-11 rounded-md border border-border-strong bg-background px-2 font-mono text-foreground text-xs"
+          <div className="inline-flex items-center gap-1.5">
+            <label className="text-muted-foreground" htmlFor={selectId}>
+              Strike
+            </label>
+            <TerminalSelect
+              ariaLabel="Strike"
+              className="min-w-28 font-mono"
               id={selectId}
-              onChange={(event) =>
-                setSelectedStrike(Number(event.target.value))
-              }
-              value={activeRow.strike}
-            >
-              {rows.map((row) => (
-                <option key={row.strike} value={row.strike}>
-                  {formatStrike(row.strike)}
-                  {row.strike === atmStrike ? " (ATM)" : ""}
-                </option>
-              ))}
-            </select>
-          </label>
+              onChange={(value) => setSelectedStrike(Number(value))}
+              options={rows.map((row) => ({
+                label: `${formatStrike(row.strike)}${row.strike === atmStrike ? " (ATM)" : ""}`,
+                value: String(row.strike),
+              }))}
+              size="compact"
+              value={String(activeRow.strike)}
+            />
+          </div>
           <span className="inline-flex items-center gap-1.5 text-muted-foreground">
             <span
               aria-hidden="true"

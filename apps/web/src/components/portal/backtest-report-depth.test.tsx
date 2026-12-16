@@ -260,16 +260,26 @@ describe("bar replay", () => {
       });
     };
     const slider = container.querySelector("input[type=range]");
-    const speed = container.querySelector("select");
+    const speed = container.querySelector(
+      '[role="combobox"][aria-label="Speed"]'
+    );
     if (
       !(
-        slider instanceof HTMLInputElement && speed instanceof HTMLSelectElement
+        slider instanceof HTMLInputElement && speed instanceof HTMLButtonElement
       )
     )
       throw new Error("no controls");
     setValue(slider, "3");
     expect(seen.at(-1)?.candles).toBe(4);
-    setValue(speed, "10");
+    act(() => {
+      speed.click();
+    });
+    const speedOpt = container.querySelector<HTMLElement>(
+      '[data-option-value="10"]'
+    );
+    act(() => {
+      speedOpt?.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+    });
     click("Play");
     click("Pause");
     expect(container.textContent).toContain("Play");

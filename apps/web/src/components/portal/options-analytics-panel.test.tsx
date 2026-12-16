@@ -595,28 +595,36 @@ describe("OptionsAnalyticsPanel", () => {
           })
       )
       .mockResolvedValue(fixture({ spot: null }));
+    const chooseWindow = async (rootEl: HTMLElement, value: string) => {
+      const trigger = rootEl.querySelector<HTMLButtonElement>(
+        '[role="combobox"][aria-label="Flow window"]'
+      );
+      if (trigger === null) throw new Error("no combobox");
+      await act(async () => trigger.click());
+      const option = rootEl.querySelector<HTMLElement>(
+        `[data-option-value="${value}"]`
+      );
+      if (option === null) throw new Error(`no option ${value}`);
+      await act(async () => {
+        option.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+      });
+    };
     const view = await render({ snapshot });
-    const select = view.querySelector("select");
-    await act(async () => {
-      if (select === null) throw new Error("no select");
-      select.value = "6";
-      select.dispatchEvent(new Event("change", { bubbles: true }));
-    });
+    await chooseWindow(view, "6");
     expect(snapshot).toHaveBeenLastCalledWith({ flowHours: 6, symbol: "NVDA" });
     expect(view.textContent).toContain("Loading options analytics");
-    await act(async () => {
-      if (select === null) throw new Error("no select");
-      select.value = "72";
-      select.dispatchEvent(new Event("change", { bubbles: true }));
-    });
+    await chooseWindow(view, "72");
     await act(async () => {
       release(fixture({ symbol: "STALE" }));
     });
     expect(view.textContent).toContain(
       "· spot not received from QuantData · received 15:00:00 UTC"
     );
+    const refreshButton = [...view.querySelectorAll("button")].find(
+      (btn) => btn.textContent === "Refresh"
+    );
     await act(async () => {
-      view.querySelector("button")?.click();
+      refreshButton?.click();
     });
     expect(snapshot).toHaveBeenCalledTimes(4);
     return expect(view.querySelector("[data-spot-row]")).toBeNull();
@@ -756,11 +764,14 @@ describe("OptionsAnalyticsPanel", () => {
             );
       },
     });
-    const select = view.querySelector("select");
+    const trigger = view.querySelector<HTMLButtonElement>(
+      '[role="combobox"][aria-label="Flow window"]'
+    );
+    if (trigger === null) throw new Error("no combobox");
+    await act(async () => trigger.click());
+    const opt1 = view.querySelector<HTMLElement>('[data-option-value="1"]');
     await act(async () => {
-      if (select === null) throw new Error("no select");
-      select.value = "1";
-      select.dispatchEvent(new Event("change", { bubbles: true }));
+      opt1?.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
     });
     await act(async () => {
       fail(new Error("late"));

@@ -17,6 +17,10 @@ import {
   useRef,
   useState,
 } from "react";
+import {
+  TerminalSelect,
+  TerminalToggleChip,
+} from "../../components/portal/terminal-controls.tsx";
 import { CHART_BUTTON, CHART_FIELD } from "./chart-ui.ts";
 import { SCRIPT_LAYERS_MAX } from "./kline-adapter.ts";
 import {
@@ -678,26 +682,29 @@ export const ScriptPanel = ({
               <h4 className="font-semibold" id={`${ids}-library`}>
                 Indicator library
               </h4>
-              <label className="mt-2 flex flex-col gap-1">
-                Template
-                <select
-                  aria-describedby={`${ids}-template-help`}
-                  className={CHART_FIELD}
-                  data-script-template=""
-                  onChange={(event) => setTemplateId(event.target.value)}
-                  value={templateId}
+              <div className="mt-2 flex flex-col gap-1">
+                <label
+                  className="text-muted-foreground text-xs"
+                  htmlFor={`${ids}-template`}
                 >
-                  {TEMPLATE_GROUPS.map((group) => (
-                    <optgroup key={group.id} label={group.label}>
-                      {group.templates.map((entry) => (
-                        <option key={entry.id} value={entry.id}>
-                          {entry.title}
-                        </option>
-                      ))}
-                    </optgroup>
-                  ))}
-                </select>
-              </label>
+                  Template
+                </label>
+                <TerminalSelect
+                  ariaLabel="Template"
+                  className="w-full"
+                  id={`${ids}-template`}
+                  onChange={setTemplateId}
+                  options={TEMPLATE_GROUPS.flatMap((group) =>
+                    group.templates.map((entry) => ({
+                      label: `${group.label} · ${entry.title}`,
+                      value: entry.id,
+                    }))
+                  )}
+                  size="compact"
+                  triggerDataAttrs={{ "data-script-template": "" }}
+                  value={templateId}
+                />
+              </div>
               <p
                 className="mt-1 text-muted-foreground text-xs"
                 id={`${ids}-template-help`}
@@ -822,33 +829,30 @@ const ScriptInputControl = ({
   const label = spec.title || spec.id;
   if (spec.kind === "bool")
     return (
-      <label className="flex min-h-11 items-center gap-2">
-        <input
-          checked={value === true}
-          className="size-5"
-          onChange={(event) => onChange(event.target.checked)}
-          type="checkbox"
-        />
-        {label}
-      </label>
+      <TerminalToggleChip
+        checked={value === true}
+        label={label}
+        onChange={onChange}
+        size="default"
+      />
     );
   const options = inputOptions(spec);
   if (options.length > 0)
     return (
-      <label className="flex min-h-11 items-center gap-2">
-        {label}
-        <select
-          className={CHART_FIELD}
-          onChange={(event) => onChange(event.target.value)}
+      <div className="flex min-h-11 items-center gap-2">
+        <span className="text-muted-foreground text-xs">{label}</span>
+        <TerminalSelect
+          ariaLabel={label}
+          className="min-w-28"
+          onChange={onChange}
+          options={options.map((option) => ({
+            label: option,
+            value: option,
+          }))}
+          size="compact"
           value={String(value)}
-        >
-          {options.map((option) => (
-            <option key={option} value={option}>
-              {option}
-            </option>
-          ))}
-        </select>
-      </label>
+        />
+      </div>
     );
   if (spec.kind === "int" || spec.kind === "float")
     return (

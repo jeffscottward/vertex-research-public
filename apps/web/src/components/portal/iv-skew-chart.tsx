@@ -6,7 +6,6 @@
 
 import type { VolatilitySection } from "@darkfactory/api";
 import { useId, useState } from "react";
-
 import {
   VIZ_SURFACE_CLASS,
   VIZ_VAR,
@@ -16,6 +15,7 @@ import {
   IV_SKEW_WIDTH,
   toIvSkewChartModel,
 } from "../../features/viz/iv-skew-chart-model.ts";
+import { TerminalSelect } from "./terminal-controls.tsx";
 
 export interface IvSkewChartProps {
   readonly skew: VolatilitySection["skew"];
@@ -71,19 +71,18 @@ export const IvSkewChart = ({ skew, termStructure }: IvSkewChartProps) => {
             <label htmlFor={selectId} style={{ color: VIZ_VAR.muted }}>
               Expiry
             </label>
-            <select
-              className="min-h-11 rounded-md border border-[#d8dce2] bg-[#ffffff] px-2.5 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:border-[#2a2c31] dark:bg-[#1d1f23] dark:text-[#dbdee1]"
-              data-iv-skew-expiry=""
+            <TerminalSelect
+              ariaLabel="Expiry"
+              className="min-w-32"
               id={selectId}
-              onChange={(event) => setSelectedExpiry(event.target.value)}
+              onChange={setSelectedExpiry}
+              options={model.expiries.map((expiry) => ({
+                label: expiry,
+                value: expiry,
+              }))}
+              triggerDataAttrs={{ "data-iv-skew-expiry": "" }}
               value={model.expiry}
-            >
-              {model.expiries.map((expiry) => (
-                <option key={expiry} value={expiry}>
-                  {expiry}
-                </option>
-              ))}
-            </select>
+            />
           </div>
         ) : null}
       </div>
