@@ -137,6 +137,23 @@ export {
   createAutopilotRepository,
 } from "./autopilot.ts";
 export type {
+  AssistantCheckpointProposalInput,
+  AssistantCheckpointsRepository,
+  CommitAssistantTurnCompletionInput,
+  CommitAssistantTurnCompletionResult,
+  CreateOrFindAssistantCheckpointInput,
+  CreateOrFindAssistantCheckpointResult,
+  MarkAssistantCheckpointFailedInput,
+  SaveAssistantCheckpointStepInput,
+} from "./assistant-checkpoints.ts";
+export {
+  ASSISTANT_CHECKPOINT_MESSAGES_FETCH_MAX,
+  ASSISTANT_CHECKPOINT_STALE_AFTER_MS,
+  ASSISTANT_CHECKPOINT_STALE_MIN_MS,
+  AssistantCheckpointLeaseLostError,
+  createAssistantCheckpointsRepository,
+} from "./assistant-checkpoints.ts";
+export type {
   AssistantActionCreateInput,
   AssistantActionFinish,
   AssistantActionRecord,
@@ -162,9 +179,18 @@ export {
   AGENT_MODEL_RUN_FACETS,
   AGENT_MODEL_RUN_GROUP_BY,
   AGENT_MODEL_RUN_HORIZON_BUCKETS,
+  AGENT_MODEL_RUN_HEARTBEAT_STALE_DEFAULT_MS,
+  AGENT_MODEL_RUN_HEARTBEAT_STALE_MAX_MS,
+  AGENT_MODEL_RUN_HEARTBEAT_STALE_MIN_MS,
   AGENT_MODEL_RUN_HORIZON_RULES,
   AGENT_MODEL_RUN_LIST_MAX,
+  AGENT_MODEL_RUN_REAP_LIMIT_DEFAULT,
+  AGENT_MODEL_RUN_REAP_LIMIT_MAX,
+  AGENT_MODEL_RUN_STALE_FLAG,
+  AGENT_MODEL_RUN_STALE_REASON_DEFAULT,
   type AgentModelRunAppendResult,
+  type AgentModelRunReapStaleInput,
+  type AgentModelRunReapStaleResult,
   type AgentModelRunBreakdownRow,
   AgentModelRunClosedError,
   AgentModelRunSearchTimeoutError,

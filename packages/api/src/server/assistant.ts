@@ -1,49 +1,63 @@
+import type {
+  AssistantMessage,
+  AssistantThread,
+  AssistantTurnCheckpoint,
+} from "@darkfactory/db/schema";
 import {
-  DatabasePersistenceError,
-  InvalidRepositoryInputError,
-  assistantBudgetDay,
   type AssistantActionRecord,
   type AssistantActionsRepository,
+  AssistantCheckpointLeaseLostError,
+  type AssistantCheckpointsRepository,
   type AssistantRepository,
   type AssistantUsageTotals,
+  assistantBudgetDay,
+  DatabasePersistenceError,
+  InvalidRepositoryInputError,
 } from "@darkfactory/db/server";
-import type { AssistantMessage, AssistantThread } from "@darkfactory/db/schema";
 import { createLogger } from "@darkfactory/observability/logger";
-import { ORPCError, implement } from "@orpc/server";
+import { implement, ORPCError } from "@orpc/server";
 
 import { appContract } from "../contract.ts";
 import {
-  AssistantArtifactSchema,
   type AssistantActionOutput,
+  AssistantArtifactSchema,
   type AssistantMessageOutput,
   type AssistantSendEvent,
   type AssistantThreadOutput,
   type AssistantUsageOutput,
 } from "../contracts/assistant.ts";
 import {
+  AGENT_VIEWER_PLAN_ONLY_MESSAGE,
+  isAgentViewerEmail,
+} from "./agent-viewer.ts";
+import { storableTrace } from "./assistant-chart-tools.ts";
+import {
   ASSISTANT_CONCURRENCY_LEASE_TTL_MS,
   ASSISTANT_MAX_CONCURRENT_TURNS_PER_USER,
-  AssistantBudgetError,
-  AssistantTurnError,
   type AssistantActionLogEntry,
+  AssistantBudgetError,
   type AssistantProposal,
   type AssistantRuntime,
+  type AssistantTurnCheckpointSnapshot,
+  AssistantTurnError,
   type AssistantTurnResult,
   type ConcurrencyLimiter,
   createConcurrencyLimiter,
   runAssistantTurn,
   runConfirmedAction,
 } from "./assistant-runtime.ts";
-import { storableTrace } from "./assistant-chart-tools.ts";
 import type { ApiContext } from "./context.ts";
 import { marketNoteAssistantLines } from "./market-notes.ts";
 import { processChatTracer } from "./observability.ts";
-import {
-  AGENT_VIEWER_PLAN_ONLY_MESSAGE,
-  isAgentViewerEmail,
-} from "./agent-viewer.ts";
 import { requireOperator } from "./operator-access.ts";
 import { storageNotConfiguredMessage } from "./storage-not-configured.ts";
+import {
+  canonicalAssistantRequestHash,
+  generateAssistantResumeToken,
+  isRestorableCheckpointMessages,
+  prepareStorableCheckpointState,
+  restoreCheckpointMessages,
+} from "./turn-checkpoints.ts";
 
 // Research assistant procedures: operator session only (any API key is refused before the operator
 // check). Threads are owner-scoped. The tool loop runs server-side; tool calls go through the existing
@@ -160,9 +174,9 @@ const storedAction = <T>(
 const toAssistantThreadOutput = (
   row: AssistantThread
 ): AssistantThreadOutput => ({
+  createdAt: row.createdAt,
   id: row.id,
   title: row.title,
-  createdAt: row.createdAt,
   updatedAt: row.updatedAt,
 });
 
@@ -177,40 +191,40 @@ const storedArtifact = (value: unknown) => {
 const toAssistantMessageOutput = (
   row: AssistantMessage
 ): AssistantMessageOutput => ({
-  id: row.id,
-  threadId: row.threadId,
-  role: row.role,
-  mode: row.mode,
   content: row.content,
+  createdAt: row.createdAt,
+  id: row.id,
+  inputTokens: row.inputTokens,
+  mode: row.mode,
+  model: row.model ?? null,
+  outputTokens: row.outputTokens,
+  role: row.role,
+  threadId: row.threadId,
   toolCalls: (row.toolCalls ?? []).map((entry) => ({
-    tool: entry.tool,
     args: entry.args,
-    ok: entry.ok,
-    error: entry.error ?? null,
     durationMs: entry.durationMs,
+    error: entry.error ?? null,
+    ok: entry.ok,
+    tool: entry.tool,
     ...storedArtifact(entry.artifact),
   })),
-  model: row.model ?? null,
-  inputTokens: row.inputTokens,
-  outputTokens: row.outputTokens,
-  createdAt: row.createdAt,
 });
 
 const toAssistantActionOutput = (
   row: AssistantActionRecord
 ): AssistantActionOutput => ({
-  id: row.id,
-  threadId: row.threadId,
-  messageId: row.messageId,
-  tool: row.tool,
-  summary: row.summary,
   args: row.args,
-  status: row.status,
-  result: row.result,
-  error: row.error,
   createdAt: row.createdAt,
   decidedAt: row.decidedAt,
+  error: row.error,
   finishedAt: row.finishedAt,
+  id: row.id,
+  messageId: row.messageId,
+  result: row.result,
+  status: row.status,
+  summary: row.summary,
+  threadId: row.threadId,
+  tool: row.tool,
 });
 
 const HISTORY_ACTION_RESULT_MAX = 300;
@@ -239,10 +253,10 @@ const usageOutput = (
   runtime: AssistantRuntime | undefined
 ): AssistantUsageOutput => ({
   day: usage.day,
-  requests: usage.requests,
   inputTokens: usage.inputTokens,
   outputTokens: usage.outputTokens,
   requestLimit: runtime?.dailyRequestLimit ?? 1,
+  requests: usage.requests,
   tokenLimit: runtime?.dailyTokenLimit ?? 1,
 });
 
@@ -316,11 +330,6 @@ export const createAssistantEventStream = <T>(
     },
   };
   return Object.freeze({
-    push: (event: T) => {
-      if (ended) return;
-      queue.push(event);
-      notify();
-    },
     end: (error?: unknown) => {
       if (ended) return;
       ended = true;
@@ -328,6 +337,11 @@ export const createAssistantEventStream = <T>(
       notify();
     },
     iterator,
+    push: (event: T) => {
+      if (ended) return;
+      queue.push(event);
+      notify();
+    },
   });
 };
 
@@ -346,13 +360,13 @@ const assistantThreadsList = api.assistant.threads.list
       errors
     );
     return {
-      threads: threads.map(toAssistantThreadOutput),
       status: {
         configured: context.assistant?.configured ?? false,
-        model: context.assistant?.model ?? "",
         maxSteps: context.assistant?.maxSteps ?? 1,
+        model: context.assistant?.model ?? "",
         usage: usageOutput(usage, context.assistant),
       },
+      threads: threads.map(toAssistantThreadOutput),
     };
   });
 
@@ -364,8 +378,8 @@ const assistantThreadsCreate = api.assistant.threads.create
     const row = await stored(
       () =>
         repository.createThread({
-          userId: context.principal.userId,
           title: input.title ?? null,
+          userId: context.principal.userId,
         }),
       errors
     );
@@ -400,9 +414,9 @@ const assistantThreadsGet = api.assistant.threads.get
       errors
     );
     return {
-      thread: toAssistantThreadOutput(thread),
-      messages: messages.map(toAssistantMessageOutput),
       actions: actions.map(toAssistantActionOutput),
+      messages: messages.map(toAssistantMessageOutput),
+      thread: toAssistantThreadOutput(thread),
     };
   });
 
@@ -421,15 +435,16 @@ export const assistantSend = api.assistant.send
       )
     )
       throw new ORPCError("FORBIDDEN", {
-        status: 403,
         message: AGENT_VIEWER_PLAN_ONLY_MESSAGE,
+        status: 403,
       });
     const repository = repositoryFor(context, errors);
     const actionsRepository = actionsRepositoryFor(context, errors);
-    const runtime = runtimeFor(context, errors);
-    if (!runtime.configured)
-      throw failures.NOT_CONFIGURED({
-        message: "Assistant model not configured (OPENROUTER_API_KEY)",
+    const checkpointsRepository: AssistantCheckpointsRepository | undefined =
+      context.repositories.assistantCheckpoints;
+    if (input.resumeToken !== undefined && checkpointsRepository === undefined)
+      throw failures.STORAGE_ERROR({
+        message: storageNotConfiguredMessage("Assistant checkpoint"),
       });
     const userId = context.principal.userId;
     const thread = await stored(
@@ -439,6 +454,138 @@ export const assistantSend = api.assistant.send
     if (thread === null)
       throw failures.NOT_FOUND({ message: "Thread not found" });
     const day = todayFor(context);
+
+    const replayFinished = async (
+      finishedCheckpoint: AssistantTurnCheckpoint
+    ) => {
+      if (
+        checkpointsRepository === undefined ||
+        finishedCheckpoint.replyMessageId === null
+      )
+        throw failures.STORAGE_ERROR({
+          message: "Completed checkpoint is missing its stored reply",
+        });
+      const rows = await stored(
+        () =>
+          checkpointsRepository.getMessagesByIds({
+            ids: [
+              finishedCheckpoint.userMessageId,
+              finishedCheckpoint.replyMessageId as string,
+            ],
+            threadId: thread.id,
+          }),
+        errors
+      );
+      const storedUser = rows.find(
+        (row) => row.id === finishedCheckpoint.userMessageId
+      );
+      const storedReply = rows.find(
+        (row) => row.id === finishedCheckpoint.replyMessageId
+      );
+      if (storedUser === undefined || storedReply === undefined)
+        throw failures.STORAGE_ERROR({
+          message: "Stored messages for checkpoint replay were not found",
+        });
+      const storedActions = await storedAction(
+        () => actionsRepository.listForMessages(thread.id, [storedReply.id]),
+        errors
+      );
+      const refreshed = await stored(
+        () => repository.getThread({ id: thread.id, userId }),
+        errors
+      );
+      const usage = await stored(() => repository.usage(userId, day), errors);
+      const userOut = toAssistantMessageOutput(storedUser);
+      const replyOut = toAssistantMessageOutput(storedReply);
+      const replayStream = createAssistantEventStream<AssistantSendEvent>(
+        () => undefined
+      );
+      replayStream.push({
+        resumedFromStep: finishedCheckpoint.step,
+        resumeToken: finishedCheckpoint.resumeToken,
+        thread: toAssistantThreadOutput(refreshed ?? thread),
+        type: "started",
+        userMessage: userOut,
+      });
+      replayStream.push({
+        result: {
+          actions: storedActions.map(toAssistantActionOutput),
+          reply: replyOut,
+          resumedFromStep: finishedCheckpoint.step,
+          resumeToken: finishedCheckpoint.resumeToken,
+          steps: finishedCheckpoint.step,
+          stopReason: finishedCheckpoint.stopReason ?? "completed",
+          thread: toAssistantThreadOutput(refreshed ?? thread),
+          trace: replyOut.toolCalls.map((entry) => ({ ...entry })),
+          usage: usageOutput(usage, context.assistant),
+          userMessage: userOut,
+        },
+        type: "done",
+      });
+      replayStream.end();
+      return replayStream.iterator;
+    };
+
+    const requestHash = canonicalAssistantRequestHash({
+      message: input.message,
+      mode: input.mode,
+      ...(input.page === undefined ? {} : { page: input.page }),
+      ...(input.teach === undefined ? {} : { teach: input.teach }),
+    });
+
+    // Completed/stopped replay runs BEFORE runtime.configured and budgetLeft so replaying an
+    // already-finished turn never fails with 503 or 429.
+    let preloadedResume: AssistantTurnCheckpoint | null = null;
+    if (
+      input.resumeToken !== undefined &&
+      checkpointsRepository !== undefined
+    ) {
+      const found = await stored(
+        () =>
+          checkpointsRepository.getByResumeToken({
+            resumeToken: input.resumeToken as string,
+            threadId: thread.id,
+            userId,
+          }),
+        errors
+      );
+      if (found === null)
+        throw failures.NOT_FOUND({ message: "Checkpoint not found" });
+      if (found.mode !== input.mode)
+        throw failures.CONFLICT({
+          message: "Resume mode does not match the checkpoint",
+        });
+      if (found.status === "completed" || found.status === "stopped")
+        return await replayFinished(found);
+      preloadedResume = found;
+    } else if (
+      input.idempotencyKey !== undefined &&
+      checkpointsRepository !== undefined
+    ) {
+      const found = await stored(
+        () =>
+          checkpointsRepository.getByIdempotencyKey({
+            idempotencyKey: input.idempotencyKey as string,
+            threadId: thread.id,
+            userId,
+          }),
+        errors
+      );
+      if (found !== null) {
+        if (found.requestHash !== requestHash)
+          throw failures.CONFLICT({
+            message: "Idempotency key already used for a different request",
+          });
+        if (found.status === "completed" || found.status === "stopped")
+          return await replayFinished(found);
+      }
+    }
+
+    const runtime = runtimeFor(context, errors);
+    if (!runtime.configured)
+      throw failures.NOT_CONFIGURED({
+        message: "Assistant model not configured (OPENROUTER_API_KEY)",
+      });
     if (
       !budgetLeft(
         await stored(() => repository.usage(userId, day), errors),
@@ -456,10 +603,216 @@ export const assistantSend = api.assistant.send
         message: `Too many concurrent assistant turns (limit ${ASSISTANT_MAX_CONCURRENT_TURNS_PER_USER} per user)`,
       });
     }
-    let history: AssistantMessage[];
-    let earlierActions: AssistantActionRecord[];
-    let marketNotes: readonly string[];
+
     let userMessage: AssistantMessage;
+    let activeCheckpoint: AssistantTurnCheckpoint | null = null;
+    let resumeSnapshot: AssistantTurnCheckpointSnapshot | undefined;
+    let history: AssistantMessage[] = [];
+    let earlierActions: AssistantActionRecord[] = [];
+    let marketNotes: readonly string[] = [];
+
+    const restoreSnapshot = (
+      checkpointRow: AssistantTurnCheckpoint
+    ): AssistantTurnCheckpointSnapshot => {
+      if (!isRestorableCheckpointMessages(checkpointRow.state.messages))
+        throw failures.STORAGE_ERROR({
+          message: "Stored checkpoint state is missing its system prompt",
+        });
+      return {
+        artifactBytesUsed: checkpointRow.state.artifactBytesUsed,
+        drawingNumber: checkpointRow.state.drawingNumber,
+        inputTokens: checkpointRow.inputTokens,
+        messages: restoreCheckpointMessages(checkpointRow.state.messages),
+        modelCalls: checkpointRow.modelCalls,
+        outputTokens: checkpointRow.outputTokens,
+        proposals: checkpointRow.state.proposals,
+        step: checkpointRow.step,
+        trace: checkpointRow.state.trace.map((entry) => ({
+          args: entry.args,
+          durationMs: entry.durationMs,
+          error: entry.error,
+          ok: entry.ok,
+          tool: entry.tool,
+          ...storedArtifact(entry.artifact),
+        })),
+      };
+    };
+
+    const checkRestorableBeforeClaim = (
+      checkpointRow: AssistantTurnCheckpoint
+    ): void => {
+      const emptyStepZero =
+        checkpointRow.step === 0 && checkpointRow.state.messages.length === 0;
+      if (
+        !(
+          emptyStepZero ||
+          isRestorableCheckpointMessages(checkpointRow.state.messages)
+        )
+      )
+        throw failures.STORAGE_ERROR({
+          message: "Stored checkpoint state is missing its system prompt",
+        });
+    };
+
+    try {
+      if (preloadedResume !== null && checkpointsRepository !== undefined) {
+        checkRestorableBeforeClaim(preloadedResume);
+        const claimed = await stored(
+          () =>
+            checkpointsRepository.claimForResume({
+              id: preloadedResume.id,
+              threadId: thread.id,
+              userId,
+            }),
+          errors
+        );
+        if (claimed === null)
+          throw failures.CONFLICT({
+            message: "Turn is already running; wait or retry after it settles",
+          });
+        const [storedUser] = await stored(
+          () =>
+            checkpointsRepository.getMessagesByIds({
+              ids: [claimed.userMessageId],
+              threadId: thread.id,
+            }),
+          errors
+        );
+        if (storedUser === undefined)
+          throw failures.STORAGE_ERROR({
+            message: "Checkpoint user message not found",
+          });
+        userMessage = storedUser;
+        activeCheckpoint = claimed;
+        if (isRestorableCheckpointMessages(claimed.state.messages)) {
+          resumeSnapshot = restoreSnapshot(claimed);
+        } else if (claimed.step === 0 && claimed.state.messages.length === 0) {
+          history = (
+            await stored(() => repository.listMessages(thread.id, 40), errors)
+          ).filter((row) => row.id !== claimed.userMessageId);
+          earlierActions = await storedAction(
+            () =>
+              actionsRepository.listForMessages(
+                thread.id,
+                history.map((row) => row.id)
+              ),
+            errors
+          );
+          marketNotes = await marketNoteAssistantLines(context, runtime.now());
+        } else {
+          throw failures.STORAGE_ERROR({
+            message: "Stored checkpoint state is missing its system prompt",
+          });
+        }
+      } else if (checkpointsRepository === undefined) {
+        history = await stored(
+          () => repository.listMessages(thread.id, 40),
+          errors
+        );
+        earlierActions = await storedAction(
+          () =>
+            actionsRepository.listForMessages(
+              thread.id,
+              history.map((row) => row.id)
+            ),
+          errors
+        );
+        // Optional research context: a notes failure never fails the turn (it is reported as an event).
+        marketNotes = await marketNoteAssistantLines(context, runtime.now());
+        userMessage = await stored(
+          () =>
+            repository.appendMessage({
+              content: input.message,
+              mode: input.mode,
+              role: "user",
+              threadId: thread.id,
+            }),
+          errors
+        );
+      } else {
+        history = await stored(
+          () => repository.listMessages(thread.id, 40),
+          errors
+        );
+        earlierActions = await storedAction(
+          () =>
+            actionsRepository.listForMessages(
+              thread.id,
+              history.map((row) => row.id)
+            ),
+          errors
+        );
+        // Optional research context: a notes failure never fails the turn (it is reported as an event).
+        marketNotes = await marketNoteAssistantLines(context, runtime.now());
+        const initialState = prepareStorableCheckpointState({
+          artifactBytesUsed: 0,
+          drawingNumber: 0,
+          messages: [],
+          proposals: [],
+          trace: [],
+        });
+        const outcome = await stored(
+          () =>
+            checkpointsRepository.createOrFind({
+              ...(input.idempotencyKey === undefined
+                ? {}
+                : { idempotencyKey: input.idempotencyKey }),
+              initialState,
+              messageContent: input.message,
+              mode: input.mode,
+              requestHash,
+              resumeToken: generateAssistantResumeToken(),
+              threadId: thread.id,
+              userId,
+            }),
+          errors
+        );
+        if (outcome.created) {
+          userMessage = outcome.userMessage;
+          activeCheckpoint = outcome.checkpoint;
+        } else {
+          if (outcome.checkpoint.requestHash !== requestHash)
+            throw failures.CONFLICT({
+              message: "Idempotency key already used for a different request",
+            });
+          if (
+            outcome.checkpoint.status === "completed" ||
+            outcome.checkpoint.status === "stopped"
+          ) {
+            releaseSlot();
+            return await replayFinished(outcome.checkpoint);
+          }
+          checkRestorableBeforeClaim(outcome.checkpoint);
+          const claimed = await stored(
+            () =>
+              checkpointsRepository.claimForResume({
+                id: outcome.checkpoint.id,
+                threadId: thread.id,
+                userId,
+              }),
+            errors
+          );
+          if (claimed === null)
+            throw failures.CONFLICT({
+              message:
+                "Turn is already running; wait or retry after it settles",
+            });
+          userMessage = outcome.userMessage;
+          activeCheckpoint = claimed;
+          if (isRestorableCheckpointMessages(claimed.state.messages)) {
+            resumeSnapshot = restoreSnapshot(claimed);
+          } else {
+            history = history.filter(
+              (row) => row.id !== outcome.userMessage.id
+            );
+          }
+        }
+      }
+    } catch (error) {
+      releaseSlot();
+      throw error;
+    }
+
     const storeProposals = (
       messageId: string,
       proposals: readonly AssistantProposal[]
@@ -468,66 +821,37 @@ export const assistantSend = api.assistant.send
         () =>
           actionsRepository.createMany(
             proposals.map((proposal) => ({
-              threadId: thread.id,
-              messageId,
-              userId,
-              tool: proposal.tool,
               args: proposal.args,
+              messageId,
               summary: proposal.summary,
+              threadId: thread.id,
+              tool: proposal.tool,
+              userId,
             }))
           ),
         errors
       );
-    try {
-      history = await stored(
-        () => repository.listMessages(thread.id, 40),
-        errors
-      );
-      earlierActions = await storedAction(
-        () =>
-          actionsRepository.listForMessages(
-            thread.id,
-            history.map((row) => row.id)
-          ),
-        errors
-      );
-      // Optional research context: a notes failure never fails the turn (it is reported as an event).
-      marketNotes = await marketNoteAssistantLines(context, runtime.now());
-      userMessage = await stored(
-        () =>
-          repository.appendMessage({
-            threadId: thread.id,
-            role: "user",
-            mode: input.mode,
-            content: input.message,
-          }),
-        errors
-      );
-    } catch (error) {
-      releaseSlot();
-      throw error;
-    }
     const budget = {
+      record: (
+        tokenUsage: Readonly<{ inputTokens: number; outputTokens: number }>
+      ) => {
+        return stored(
+          () => repository.recordTokens({ day, userId, ...tokenUsage }),
+          errors
+        );
+      },
       reserve: async () => {
         return (
           (await stored(
             () =>
               repository.reserveRequest({
-                userId,
                 day,
                 maxRequests: runtime.dailyRequestLimit,
                 maxTokens: runtime.dailyTokenLimit,
+                userId,
               }),
             errors
           )) !== null
-        );
-      },
-      record: (
-        tokenUsage: Readonly<{ inputTokens: number; outputTokens: number }>
-      ) => {
-        return stored(
-          () => repository.recordTokens({ userId, day, ...tokenUsage }),
-          errors
         );
       },
     };
@@ -541,40 +865,80 @@ export const assistantSend = api.assistant.send
       stopper.abort()
     );
     stream.push({
-      type: "started",
       thread: toAssistantThreadOutput(thread),
+      type: "started",
       userMessage: toAssistantMessageOutput(userMessage),
+      ...(activeCheckpoint === null
+        ? {}
+        : {
+            resumedFromStep: resumeSnapshot?.step ?? 0,
+            resumeToken: activeCheckpoint.resumeToken,
+          }),
     });
     const runTurn = async (): Promise<void> => {
       try {
+        const checkpoint = activeCheckpoint;
+        let latestSnapshot: AssistantTurnCheckpointSnapshot | null =
+          resumeSnapshot ?? null;
+        const markLatestCheckpointFailed = async (
+          override?: Readonly<{
+            checkpoint?: AssistantTurnCheckpointSnapshot | undefined;
+            inputTokens?: number | undefined;
+            outputTokens?: number | undefined;
+          }>
+        ): Promise<void> => {
+          if (checkpoint === null || checkpointsRepository === undefined)
+            return;
+          const snapshot = override?.checkpoint ?? latestSnapshot;
+          await checkpointsRepository
+            .markFailed({
+              id: checkpoint.id,
+              inputTokens:
+                override?.inputTokens ??
+                snapshot?.inputTokens ??
+                checkpoint.inputTokens,
+              leaseEpoch: checkpoint.leaseEpoch,
+              modelCalls: snapshot?.modelCalls ?? checkpoint.modelCalls,
+              outputTokens:
+                override?.outputTokens ??
+                snapshot?.outputTokens ??
+                checkpoint.outputTokens,
+              state:
+                snapshot === null
+                  ? checkpoint.state
+                  : prepareStorableCheckpointState(snapshot),
+              step: snapshot?.step ?? checkpoint.step,
+            })
+            .catch(() => undefined);
+        };
         let result: AssistantTurnResult;
         try {
           result = await runAssistantTurn({
-            mode: input.mode,
             history: history.map((row) => ({
-              role: row.role,
               content: historyContent(
                 row.content,
                 earlierActions.filter((action) => action.messageId === row.id)
               ),
+              role: row.role,
             })),
-            message: input.message,
+            message: userMessage.content,
+            mode: input.mode,
             ...(input.page === undefined ? {} : { page: input.page }),
             ...(input.teach === true ? { teach: true } : {}),
-            marketNotes,
-            // Chart drawing ids of this turn: quant-<end of the user message id>-<n>.
-            turnId: userMessage.id,
-            client: runtime.client,
-            callProcedure: runtime.callProcedure,
             budget,
+            callProcedure: runtime.callProcedure,
+            client: runtime.client,
+            marketNotes,
             maxSteps: runtime.maxSteps,
             now: runtime.now,
-            signal: stopper.signal,
             onEvent: (event) => stream.push(event),
-            // Chat trace for observability.snapshot: spans with counts and timings, no text.
-            tracer: processChatTracer,
             requestId: context.requestId,
             sessionId: thread.id,
+            signal: stopper.signal,
+            // Chat trace for observability.snapshot: spans with counts and timings, no text.
+            tracer: processChatTracer,
+            // Chart drawing ids of this turn: quant-<end of the user message id>-<n>.
+            turnId: userMessage.id,
             ...(runtime.variant === undefined
               ? {}
               : { variant: runtime.variant }),
@@ -584,72 +948,173 @@ export const assistantSend = api.assistant.send
                   recordMetric: (metric) => context.span?.recordMetric(metric),
                 }),
             ...(runtime.log === undefined ? {} : { log: runtime.log }),
+            ...(resumeSnapshot === undefined
+              ? {}
+              : { checkpoint: resumeSnapshot }),
+            ...(checkpoint === null || checkpointsRepository === undefined
+              ? {}
+              : {
+                  onCheckpoint: async (snap) => {
+                    const saved = await stored(
+                      () =>
+                        checkpointsRepository.saveStep({
+                          id: checkpoint.id,
+                          inputTokens: snap.inputTokens,
+                          leaseEpoch: checkpoint.leaseEpoch,
+                          modelCalls: snap.modelCalls,
+                          outputTokens: snap.outputTokens,
+                          state: prepareStorableCheckpointState(snap),
+                          step: snap.step,
+                        }),
+                      errors
+                    );
+                    if (saved === null)
+                      throw new AssistantCheckpointLeaseLostError(
+                        checkpoint.id,
+                        checkpoint.leaseEpoch
+                      );
+                    latestSnapshot = snap;
+                  },
+                  onHeartbeat: async () => {
+                    const alive = await stored(
+                      () =>
+                        checkpointsRepository.heartbeat({
+                          id: checkpoint.id,
+                          leaseEpoch: checkpoint.leaseEpoch,
+                        }),
+                      errors
+                    );
+                    if (!alive)
+                      throw new AssistantCheckpointLeaseLostError(
+                        checkpoint.id,
+                        checkpoint.leaseEpoch
+                      );
+                  },
+                  resumeToken: checkpoint.resumeToken,
+                }),
           });
         } catch (error) {
+          if (error instanceof AssistantCheckpointLeaseLostError) {
+            throw failures.CONFLICT({
+              message: "Turn lease was superseded by another worker",
+            });
+          }
           if (error instanceof AssistantBudgetError) {
+            await markLatestCheckpointFailed();
             throw failures.BUDGET_EXCEEDED({
               message: "Daily assistant budget used up",
             });
           }
           if (error instanceof AssistantTurnError) {
-            // Keep the transcript honest: record the failed turn with whatever tools already ran and
-            // the confirm cards it proposed.
-            await stored(
-              () =>
-                repository.appendMessage({
-                  threadId: thread.id,
-                  role: "assistant",
-                  mode: input.mode,
-                  content: `No reply: ${error.failure.message}`,
-                  toolCalls: storableTrace(error.trace),
-                  model: runtime.model,
-                  inputTokens: error.inputTokens,
-                  outputTokens: error.outputTokens,
-                }),
-              errors
-            )
-              .then((failed) => storeProposals(failed.id, error.proposals))
-              .catch(() => undefined);
+            if (checkpoint !== null && checkpointsRepository !== undefined) {
+              // Leave replyMessageId null and defer confirm cards so resuming later writes one
+              // final reply with zero duplicate messages or confirm cards.
+              await markLatestCheckpointFailed({
+                checkpoint: error.checkpoint,
+                inputTokens: error.inputTokens,
+                outputTokens: error.outputTokens,
+              });
+            } else {
+              // Keep the transcript honest when checkpoints are not configured.
+              await stored(
+                () =>
+                  repository.appendMessage({
+                    content: `No reply: ${error.failure.message}`,
+                    inputTokens: error.inputTokens,
+                    mode: input.mode,
+                    model: runtime.model,
+                    outputTokens: error.outputTokens,
+                    role: "assistant",
+                    threadId: thread.id,
+                    toolCalls: storableTrace(error.trace),
+                  }),
+                errors
+              )
+                .then((failed) => storeProposals(failed.id, error.proposals))
+                .catch(() => undefined);
+            }
             throw failures[error.failure.code]({
               message: error.failure.message,
             });
           }
+          await markLatestCheckpointFailed();
           throw error;
         }
         // The trace as the row check accepts it (size, entries, clean text), so the reply is always kept.
         const trace = storableTrace(result.trace);
-        const reply = await stored(
-          () =>
-            repository.appendMessage({
-              threadId: thread.id,
-              role: "assistant",
-              mode: input.mode,
-              content: result.content,
-              toolCalls: trace,
-              model: runtime.model,
+        let reply: AssistantMessage;
+        let actions: AssistantActionRecord[];
+        if (checkpoint !== null && checkpointsRepository !== undefined) {
+          try {
+            const committed = await checkpointsRepository.commitTurnCompletion({
+              id: checkpoint.id,
               inputTokens: result.inputTokens,
+              leaseEpoch: checkpoint.leaseEpoch,
+              mode: input.mode,
+              model: runtime.model,
+              modelCalls: result.modelCalls,
               outputTokens: result.outputTokens,
-            }),
-          errors
-        );
-        const actions = await storeProposals(reply.id, result.proposals);
+              proposals: result.proposals,
+              replyContent: result.content,
+              state:
+                result.checkpoint === undefined
+                  ? checkpoint.state
+                  : prepareStorableCheckpointState(result.checkpoint),
+              step: result.steps,
+              stopReason: result.stopReason,
+              threadId: thread.id,
+              toolCalls: trace,
+              userId,
+            });
+            reply = committed.reply;
+            actions = committed.actions;
+          } catch (error) {
+            if (error instanceof AssistantCheckpointLeaseLostError)
+              throw failures.CONFLICT({
+                message: "Turn lease was superseded by another worker",
+              });
+            return mapStorageError(error, errors);
+          }
+        } else {
+          reply = await stored(
+            () =>
+              repository.appendMessage({
+                content: result.content,
+                inputTokens: result.inputTokens,
+                mode: input.mode,
+                model: runtime.model,
+                outputTokens: result.outputTokens,
+                role: "assistant",
+                threadId: thread.id,
+                toolCalls: trace,
+              }),
+            errors
+          );
+          actions = await storeProposals(reply.id, result.proposals);
+        }
         const refreshed = await stored(
           () => repository.getThread({ id: thread.id, userId }),
           errors
         );
         const usage = await stored(() => repository.usage(userId, day), errors);
         stream.push({
-          type: "done",
           result: {
-            thread: toAssistantThreadOutput(refreshed ?? thread),
-            userMessage: toAssistantMessageOutput(userMessage),
-            reply: toAssistantMessageOutput(reply),
-            trace: trace.map((entry) => ({ ...entry })),
-            stopReason: result.stopReason,
-            steps: result.steps,
-            usage: usageOutput(usage, runtime),
             actions: actions.map(toAssistantActionOutput),
+            reply: toAssistantMessageOutput(reply),
+            steps: result.steps,
+            stopReason: result.stopReason,
+            thread: toAssistantThreadOutput(refreshed ?? thread),
+            trace: trace.map((entry) => ({ ...entry })),
+            usage: usageOutput(usage, runtime),
+            userMessage: toAssistantMessageOutput(userMessage),
+            ...(checkpoint === null
+              ? {}
+              : {
+                  resumedFromStep: resumeSnapshot?.step ?? 0,
+                  resumeToken: checkpoint.resumeToken,
+                }),
           },
+          type: "done",
         });
       } finally {
         releaseSlot();
@@ -679,7 +1144,7 @@ const assistantActionsDecide = api.assistant.actions.decide
     const userId = context.principal.userId;
     const decided = await storedAction(
       () =>
-        repository.decide({ id: input.id, userId, decision: input.decision }),
+        repository.decide({ decision: input.decision, id: input.id, userId }),
       errors
     );
     if (decided === null)
@@ -698,10 +1163,10 @@ const assistantActionsDecide = api.assistant.actions.decide
       errors
     );
     const entry: AssistantActionLogEntry = {
-      event: "assistant.action",
-      tool: decided.tool,
-      status: outcome.status,
       durationMs: Math.max(0, Date.now() - started),
+      event: "assistant.action",
+      status: outcome.status,
+      tool: decided.tool,
     };
     try {
       if (runtime.log === undefined)
@@ -713,19 +1178,19 @@ const assistantActionsDecide = api.assistant.actions.decide
     return toAssistantActionOutput(
       finished ?? {
         ...decided,
-        status: outcome.status,
-        result: outcome.status === "executed" ? outcome.result : null,
         error: outcome.status === "failed" ? outcome.error : null,
+        result: outcome.status === "executed" ? outcome.result : null,
+        status: outcome.status,
       }
     );
   });
 
 export const assistantRouter = {
+  actions: { decide: assistantActionsDecide },
+  send: assistantSend,
   threads: {
-    list: assistantThreadsList,
     create: assistantThreadsCreate,
     get: assistantThreadsGet,
+    list: assistantThreadsList,
   },
-  send: assistantSend,
-  actions: { decide: assistantActionsDecide },
 };

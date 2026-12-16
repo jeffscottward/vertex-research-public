@@ -82,6 +82,15 @@ class FakeRecorder:
         return sum(1 for run in self.runs.values()
                    if matches(run) and (accept is None or accept(run)))
 
+    def heartbeat(self, run_id: str) -> Mapping[str, Any]:
+        with self.lock:
+            return dict(self.by_id(run_id))
+
+    def reap_stale(self, *, stale_after_ms: int | None = None,
+                   limit: int | None = None,
+                   reason: str | None = None) -> Mapping[str, Any]:
+        return {"cutoff": "2026-09-04T00:00:00Z", "reapedCount": 0, "reaped": []}
+
 
 class FakeFramework:
     """Scripted framework: `script[(ticker, n)]` is a result or an exception for the nth call."""

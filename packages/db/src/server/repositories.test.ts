@@ -1120,6 +1120,7 @@ describe("feature item mutation repository", () => {
       "orderIntents",
       "strategyDefinitions",
       "assistantActions",
+      "assistantCheckpoints",
       "autopilot",
       "priceAlerts",
       "signalAlerts",

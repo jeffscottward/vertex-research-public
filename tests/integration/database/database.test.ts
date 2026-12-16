@@ -76,6 +76,7 @@ const VERTEX_PRIMARY_KEYS: Readonly<Record<string, string>> = {
   assistant_actions: "id",
   assistant_messages: "id",
   assistant_threads: "id",
+  assistant_turn_checkpoints: "id",
   assistant_usage: "user_id,day",
   autopilot_campaigns: "id",
   autopilot_candidates: "id",
