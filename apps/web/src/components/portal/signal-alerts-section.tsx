@@ -579,7 +579,7 @@ export function SignalAlertsSection({
               value={timeframe}
             />
           </div>
-          <div className="space-y-1.5 sm:col-span-4">
+          <div className="space-y-1.5 sm:col-span-2 lg:col-span-4">
             <span className="block text-sm">Alert on</span>
             <SegmentedPills
               ariaLabel="Signal alert type"

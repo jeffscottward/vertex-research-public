@@ -8,7 +8,7 @@
 
 import { Button, cn } from "@darkfactory/ui";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
-import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useRef } from "react";
 
 export interface SegmentedOption<T extends string = string> {
   readonly count?: number | undefined;
@@ -148,13 +148,14 @@ export const TerminalDrawer = ({
   title,
 }: TerminalDrawerProps) => {
   const titleId = useId();
-  const [panel, setPanel] = useState<HTMLDivElement | null>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
   useEffect(() => {
-    if (!open || panel === null) return;
+    if (!open) return;
+    const panel = panelRef.current;
     const previous = document.activeElement;
-    panel.focus();
+    panel?.focus();
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         onCloseRef.current();
@@ -162,8 +163,8 @@ export const TerminalDrawer = ({
       }
       if (event.key !== "Tab") return;
       const focusables = [
-        ...panel.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR),
-      ];
+        ...document.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR),
+      ].filter((el) => panel?.contains(el));
       const first = focusables[0];
       const last = focusables.at(-1);
       if (
@@ -182,7 +183,7 @@ export const TerminalDrawer = ({
       window.removeEventListener("keydown", onKeyDown);
       if (previous instanceof HTMLElement) previous.focus();
     };
-  }, [open, panel]);
+  }, [open]);
 
   if (!open) return null;
 
@@ -201,7 +202,7 @@ export const TerminalDrawer = ({
         aria-modal="true"
         className="relative z-10 flex h-full w-full max-w-lg flex-col border-border border-l bg-background shadow-lg outline-none"
         data-slot="terminal-drawer"
-        ref={setPanel}
+        ref={panelRef}
         role="dialog"
         tabIndex={-1}
       >

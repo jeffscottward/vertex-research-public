@@ -164,6 +164,20 @@ describe("PapersWorkspace layout", () => {
     });
     expect(status(container)).toBe("3 papers");
     expect(container.querySelector('[role="dialog"]')).toBeNull();
+
+    // Re-opening with manual entry already expanded focuses Paper title and restores focus to Add paper on close.
+    const addTrigger = button(container, "Add paper");
+    addTrigger.focus();
+    await click(addTrigger);
+    expect(document.activeElement).toBe(
+      container.querySelector<HTMLInputElement>('[aria-label="Paper title"]')
+    );
+    await click(
+      container.querySelector(
+        'button[aria-label="Close Add paper"]'
+      ) as HTMLElement
+    );
+    expect(document.activeElement).toBe(addTrigger);
   });
 
   it("shows loading, unavailable and forbidden header states", async () => {
