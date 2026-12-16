@@ -53,7 +53,7 @@ def test_summarize_flat_and_volatile_runs():
 def test_effective_trials_calibration_and_validation():
     raw = metrics._deflated(0.05, 111, 0.0005, 1000, 0.0, 3.0)
     calibrated = metrics._deflated(0.05, 111, 0.0005, 1000, 0.0, 3.0, effective_trials=12.5)
-    assert raw["effectiveTrials"] is None
+    assert "effectiveTrials" not in raw
     assert calibrated["effectiveTrials"] == 12.5
     assert calibrated["expectedMaxSharpe"] < raw["expectedMaxSharpe"]
     assert calibrated["deflatedSharpe"] > raw["deflatedSharpe"]

@@ -90,8 +90,9 @@ def run_stats(result, priced, capital: float, n_trials: int, trial_variance: flo
         reasons[trade["exitReason"]] = reasons.get(trade["exitReason"], 0) + 1
     return {
         **{key: stats[key] for key in ("start", "end", "days", "cagr", "sharpe", "deflatedSharpe", "expectedMaxSharpe",
-                                       "nTrials", "effectiveTrials", "maxDrawdown", "worstMonth", "worstMonthReturn",
+                                       "nTrials", "maxDrawdown", "worstMonth", "worstMonthReturn",
                                        "trades", "winRate", "totalReturn")},
+        "effectiveTrials": stats.get("effectiveTrials"),
         "volatility": (stdev(returns) * math.sqrt(al.TRADING_DAYS)) if len(returns) > 1 else 0.0,
         "oosStart": split_day, "oosSharpe": oos, "monteCarlo": carlo,
         "timeInCash": 1 - exposure_days / len(result.open_positions),

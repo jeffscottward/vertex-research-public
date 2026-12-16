@@ -86,9 +86,10 @@ def _deflated(sharpe: float, n_trials: int, variance: float | None, n: int, skew
         variance = radicand / (n - 1) if n >= 2 else None
     # The Sharpe standard error needs a positive radicand and a finite, non-negative trial variance;
     # otherwise the deflated Sharpe is undefined (None), never a square root of a negative number.
+    extra = {"effectiveTrials": eff} if eff is not None else {}
     if n < 2 or not (math.isfinite(radicand) and radicand > 0) or variance is None or not (
             math.isfinite(variance) and variance >= 0):
-        return {"deflatedSharpe": None, "expectedMaxSharpe": None, "sharpeVariance": variance, "effectiveTrials": eff}
+        return {"deflatedSharpe": None, "expectedMaxSharpe": None, "sharpeVariance": variance, **extra}
     if eff is not None:
         result = deflated_sharpe_ratio(sharpe, n_trials, variance, n, skew, kurt, effective_trials=eff)
         return {"deflatedSharpe": result.probability, "expectedMaxSharpe": result.expected_max_sharpe,
@@ -96,10 +97,9 @@ def _deflated(sharpe: float, n_trials: int, variance: float | None, n: int, skew
     if n_trials >= 2:
         result = deflated_sharpe_ratio(sharpe, n_trials, variance, n, skew, kurt)
         return {"deflatedSharpe": result.probability, "expectedMaxSharpe": result.expected_max_sharpe,
-                "sharpeVariance": variance, "effectiveTrials": None}
+                "sharpeVariance": variance}
     z = sharpe * math.sqrt(n - 1) / math.sqrt(radicand)
-    return {"deflatedSharpe": NormalDist().cdf(z), "expectedMaxSharpe": 0.0,
-            "sharpeVariance": variance, "effectiveTrials": None}
+    return {"deflatedSharpe": NormalDist().cdf(z), "expectedMaxSharpe": 0.0, "sharpeVariance": variance}
 
 
 def summarize(result: LedgerResult, n_trials: int, sharpe_variance: float | None = None, *,
@@ -121,7 +121,8 @@ def summarize(result: LedgerResult, n_trials: int, sharpe_variance: float | None
         "finalEquity": equity[-1], "totalReturn": equity[-1] / result.capital - 1,
         "cagr": (equity[-1] / result.capital) ** (1 / years) - 1 if years > 0 and equity[-1] > 0 else None,
         "sharpe": None, "deflatedSharpe": None, "expectedMaxSharpe": None, "sharpeVariance": None,
-        "nTrials": n_trials, "effectiveTrials": eff, "maxDrawdown": max_drawdown([result.capital, *equity]),
+        "nTrials": n_trials, **({"effectiveTrials": eff} if eff is not None else {}),
+        "maxDrawdown": max_drawdown([result.capital, *equity]),
         "worstMonth": None if month is None else month[0], "worstMonthReturn": None if month is None else month[1],
         "trades": len(trades), "winRate": wins / len(trades) if trades else None,
         "exposure": sum(1 for count in result.open_positions if count > 0) / len(dates),
