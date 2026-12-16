@@ -99,6 +99,7 @@
     "vertex:signal-alerts:tick": "bun --no-env-file scripts/vertex-signal-alerts-tick.ts",
     "vertex:openbb:tick": "bun --no-env-file scripts/vertex-openbb-tick.ts",
     "vertex:openbb-overdue:tick": "bun --no-env-file scripts/vertex-openbb-overdue-tick.ts",
+    "vertex:agent-outcomes:tick": "bun --no-env-file scripts/vertex-agent-outcomes-tick.ts",
     "vertex:price-freshness:tick": "bun --no-env-file scripts/vertex-price-freshness-tick.ts",
     "vertex:breadth-90:tick": "bun --no-env-file scripts/vertex-breadth-90-tick.ts",
     "vertex:research-screen:tick": "bun --no-env-file scripts/vertex-research-screen-tick.ts",

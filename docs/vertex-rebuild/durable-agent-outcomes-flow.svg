@@ -1,0 +1,955 @@
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  viewBox="0 0 1200 720"
+  width="1200"
+  height="720"
+  role="img"
+  aria-label="Before and after architecture moving agent assurances from ephemeral per-isolate memory to shared PostgreSQL persistence"
+>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b1018" />
+      <stop offset="100%" stop-color="#131b26" />
+    </linearGradient>
+    <linearGradient id="pgGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1d3557" />
+      <stop offset="100%" stop-color="#14233b" />
+    </linearGradient>
+    <linearGradient id="goldGrad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#c9a227" />
+      <stop offset="100%" stop-color="#e5c158" />
+    </linearGradient>
+    <marker
+      id="arrowGold"
+      viewBox="0 0 10 10"
+      refX="8"
+      refY="5"
+      markerWidth="7"
+      markerHeight="7"
+      orient="auto-start-reverse"
+    >
+      <path d="M0,1 L9,5 L0,9 z" fill="#e5c158" />
+    </marker>
+    <marker
+      id="arrowBlue"
+      viewBox="0 0 10 10"
+      refX="8"
+      refY="5"
+      markerWidth="7"
+      markerHeight="7"
+      orient="auto-start-reverse"
+    >
+      <path d="M0,1 L9,5 L0,9 z" fill="#60a5fa" />
+    </marker>
+    <marker
+      id="arrowGreen"
+      viewBox="0 0 10 10"
+      refX="8"
+      refY="5"
+      markerWidth="7"
+      markerHeight="7"
+      orient="auto-start-reverse"
+    >
+      <path d="M0,1 L9,5 L0,9 z" fill="#34d399" />
+    </marker>
+  </defs>
+
+  <rect width="1200" height="720" fill="url(#bg)" />
+
+  <!-- Title bar -->
+  <text
+    x="40"
+    y="46"
+    fill="#f8fafc"
+    font-family="Manrope, Public Sans, sans-serif"
+    font-size="24"
+    font-weight="700"
+  >
+    Durable PostgreSQL Persistence for Agent Assurances
+  </text>
+  <text
+    x="40"
+    y="70"
+    fill="#94a3b8"
+    font-family="Public Sans, sans-serif"
+    font-size="13"
+  >
+    Before (ephemeral per-isolate RAM) vs. After (shared PostgreSQL + fenced
+    outbox worker + minimal eval dataset table)
+  </text>
+  <line x1="40" y1="84" x2="1160" y2="84" stroke="#243244" stroke-width="1" />
+
+  <!-- BEFORE panel -->
+  <rect
+    x="40"
+    y="104"
+    width="340"
+    height="580"
+    rx="14"
+    fill="#121822"
+    stroke="#3b2630"
+    stroke-width="1.5"
+  />
+  <rect
+    x="56"
+    y="120"
+    width="90"
+    height="24"
+    rx="12"
+    fill="#3f1d28"
+    stroke="#f87171"
+    stroke-width="1"
+  />
+  <text
+    x="101"
+    y="136"
+    text-anchor="middle"
+    fill="#fca5a5"
+    font-family="Public Sans, sans-serif"
+    font-size="12"
+    font-weight="700"
+  >
+    BEFORE
+  </text>
+  <text
+    x="158"
+    y="136"
+    fill="#cbd5e1"
+    font-family="Public Sans, sans-serif"
+    font-size="13"
+    font-weight="600"
+  >
+    Ephemeral Per-Isolate RAM
+  </text>
+
+  <!-- Isolate A -->
+  <rect
+    x="64"
+    y="166"
+    width="136"
+    height="120"
+    rx="10"
+    fill="#182230"
+    stroke="#475569"
+    stroke-width="1.2"
+    stroke-dasharray="5 4"
+  />
+  <circle cx="84" cy="186" r="8" fill="#475569" />
+  <text
+    x="98"
+    y="191"
+    fill="#e2e8f0"
+    font-family="Public Sans, sans-serif"
+    font-size="12"
+    font-weight="700"
+  >
+    Isolate A
+  </text>
+  <text
+    x="76"
+    y="216"
+    fill="#94a3b8"
+    font-family="Public Sans, sans-serif"
+    font-size="11"
+  >
+    RAM Traces (50)
+  </text>
+  <text
+    x="76"
+    y="236"
+    fill="#94a3b8"
+    font-family="Public Sans, sans-serif"
+    font-size="11"
+  >
+    RAM Watchers
+  </text>
+  <text
+    x="76"
+    y="256"
+    fill="#94a3b8"
+    font-family="Public Sans, sans-serif"
+    font-size="11"
+  >
+    Local cap: 2/user
+  </text>
+  <text
+    x="76"
+    y="274"
+    fill="#f87171"
+    font-family="Public Sans, sans-serif"
+    font-size="10"
+  >
+    Lost on eviction
+  </text>
+
+  <!-- Isolate B -->
+  <rect
+    x="220"
+    y="166"
+    width="136"
+    height="120"
+    rx="10"
+    fill="#182230"
+    stroke="#475569"
+    stroke-width="1.2"
+    stroke-dasharray="5 4"
+  />
+  <circle cx="240" cy="186" r="8" fill="#475569" />
+  <text
+    x="254"
+    y="191"
+    fill="#e2e8f0"
+    font-family="Public Sans, sans-serif"
+    font-size="12"
+    font-weight="700"
+  >
+    Isolate B
+  </text>
+  <text
+    x="232"
+    y="216"
+    fill="#94a3b8"
+    font-family="Public Sans, sans-serif"
+    font-size="11"
+  >
+    Empty RAM
+  </text>
+  <text
+    x="232"
+    y="236"
+    fill="#94a3b8"
+    font-family="Public Sans, sans-serif"
+    font-size="11"
+  >
+    No Watchers
+  </text>
+  <text
+    x="232"
+    y="256"
+    fill="#94a3b8"
+    font-family="Public Sans, sans-serif"
+    font-size="11"
+  >
+    Local cap: 2/user
+  </text>
+  <text
+    x="232"
+    y="274"
+    fill="#f87171"
+    font-family="Public Sans, sans-serif"
+    font-size="10"
+  >
+    404 on A's traces
+  </text>
+
+  <!-- Broken sync icon between A and B -->
+  <line
+    x1="200"
+    y1="226"
+    x2="220"
+    y2="226"
+    stroke="#f87171"
+    stroke-width="2"
+    stroke-dasharray="3 3"
+  />
+  <circle
+    cx="210"
+    cy="226"
+    r="9"
+    fill="#3f1d28"
+    stroke="#f87171"
+    stroke-width="1.2"
+  />
+  <path
+    d="M206,222 L214,230 M214,222 L206,230"
+    stroke="#fca5a5"
+    stroke-width="1.8"
+  />
+
+  <!-- Gap pictograms -->
+  <g transform="translate(64, 314)">
+    <rect width="292" height="68" rx="10" fill="#1a1620" stroke="#522c38" />
+    <circle cx="28" cy="34" r="14" fill="#3f1d28" />
+    <path
+      d="M22,34 L34,34 M28,28 L28,40"
+      stroke="#f87171"
+      stroke-width="2"
+      transform="rotate(45 28 34)"
+    />
+    <text
+      x="54"
+      y="28"
+      fill="#fca5a5"
+      font-family="Public Sans, sans-serif"
+      font-size="12"
+      font-weight="700"
+    >
+      Cross-Isolate Concurrency Bypass
+    </text>
+    <text
+      x="54"
+      y="48"
+      fill="#94a3b8"
+      font-family="Public Sans, sans-serif"
+      font-size="11"
+    >
+      N isolates allow 2N concurrent turns/user
+    </text>
+  </g>
+
+  <g transform="translate(64, 398)">
+    <rect width="292" height="68" rx="10" fill="#1a1620" stroke="#522c38" />
+    <circle cx="28" cy="34" r="14" fill="#3f1d28" />
+    <circle
+      cx="28"
+      cy="34"
+      r="7"
+      fill="none"
+      stroke="#f87171"
+      stroke-width="1.8"
+    />
+    <path
+      d="M28,30 L28,34 L31,36"
+      stroke="#f87171"
+      stroke-width="1.8"
+      fill="none"
+    />
+    <text
+      x="54"
+      y="28"
+      fill="#fca5a5"
+      font-family="Public Sans, sans-serif"
+      font-size="12"
+      font-weight="700"
+    >
+      Dropped Deferred Outcomes
+    </text>
+    <text
+      x="54"
+      y="48"
+      fill="#94a3b8"
+      font-family="Public Sans, sans-serif"
+      font-size="11"
+    >
+      Delayed events miss evicted RAM watchers
+    </text>
+  </g>
+
+  <g transform="translate(64, 482)">
+    <rect width="292" height="68" rx="10" fill="#1a1620" stroke="#522c38" />
+    <circle cx="28" cy="34" r="14" fill="#3f1d28" />
+    <rect
+      x="21"
+      y="27"
+      width="14"
+      height="14"
+      rx="2"
+      fill="none"
+      stroke="#f87171"
+      stroke-width="1.8"
+    />
+    <line x1="21" y1="34" x2="35" y2="34" stroke="#f87171" stroke-width="1.4" />
+    <text
+      x="54"
+      y="28"
+      fill="#fca5a5"
+      font-family="Public Sans, sans-serif"
+      font-size="12"
+      font-weight="700"
+    >
+      No Durable Eval Datasets
+    </text>
+    <text
+      x="54"
+      y="48"
+      fill="#94a3b8"
+      font-family="Public Sans, sans-serif"
+      font-size="11"
+    >
+      Golden/failure buckets vanish on restart
+    </text>
+  </g>
+
+  <g transform="translate(64, 566)">
+    <rect width="292" height="92" rx="10" fill="#161d29" stroke="#293548" />
+    <text
+      x="16"
+      y="26"
+      fill="#cbd5e1"
+      font-family="Public Sans, sans-serif"
+      font-size="12"
+      font-weight="700"
+    >
+      Safety Boundary (Unchanged)
+    </text>
+    <text
+      x="16"
+      y="48"
+      fill="#94a3b8"
+      font-family="Public Sans, sans-serif"
+      font-size="11"
+    >
+      Zero edits to live orders, arming, or risk limits.
+    </text>
+    <text
+      x="16"
+      y="68"
+      fill="#94a3b8"
+      font-family="Public Sans, sans-serif"
+      font-size="11"
+    >
+      Prompt/tool/reply bodies omitted; text scrubbed.
+    </text>
+  </g>
+
+  <!-- AFTER panel -->
+  <rect
+    x="404"
+    y="104"
+    width="756"
+    height="580"
+    rx="14"
+    fill="#101824"
+    stroke="#2c445e"
+    stroke-width="1.5"
+  />
+  <rect
+    x="422"
+    y="120"
+    width="84"
+    height="24"
+    rx="12"
+    fill="#16362c"
+    stroke="#34d399"
+    stroke-width="1"
+  />
+  <text
+    x="464"
+    y="136"
+    text-anchor="middle"
+    fill="#6ee7b7"
+    font-family="Public Sans, sans-serif"
+    font-size="12"
+    font-weight="700"
+  >
+    AFTER
+  </text>
+  <text
+    x="518"
+    y="136"
+    fill="#e2e8f0"
+    font-family="Public Sans, sans-serif"
+    font-size="13"
+    font-weight="600"
+  >
+    Shared PostgreSQL Authority + Fenced Outbox Worker + Cross-Isolate Leases
+  </text>
+
+  <!-- Top row: Isolates A/B, Unified Observability oRPC, and Outbox Worker -->
+  <rect
+    x="430"
+    y="162"
+    width="176"
+    height="72"
+    rx="10"
+    fill="#182434"
+    stroke="#60a5fa"
+    stroke-width="1.3"
+  />
+  <circle cx="450" cy="184" r="7" fill="#60a5fa" />
+  <text
+    x="464"
+    y="189"
+    fill="#f8fafc"
+    font-family="Public Sans, sans-serif"
+    font-size="12"
+    font-weight="700"
+  >
+    Isolates A &amp; B
+  </text>
+  <text
+    x="444"
+    y="209"
+    fill="#93c5fd"
+    font-family="Public Sans, sans-serif"
+    font-size="11"
+  >
+    assistant.send
+  </text>
+  <text
+    x="444"
+    y="224"
+    fill="#94a3b8"
+    font-family="Public Sans, sans-serif"
+    font-size="10"
+  >
+    PG lease + save trace
+  </text>
+
+  <rect
+    x="632"
+    y="162"
+    width="224"
+    height="72"
+    rx="10"
+    fill="#182434"
+    stroke="#e5c158"
+    stroke-width="1.3"
+  />
+  <circle cx="652" cy="184" r="7" fill="#e5c158" />
+  <text
+    x="666"
+    y="189"
+    fill="#f8fafc"
+    font-family="Public Sans, sans-serif"
+    font-size="12"
+    font-weight="700"
+  >
+    Unified observability.*
+  </text>
+  <text
+    x="646"
+    y="209"
+    fill="#fde68a"
+    font-family="Public Sans, sans-serif"
+    font-size="11"
+  >
+    traces · watchers · evalDataset
+  </text>
+  <text
+    x="646"
+    y="224"
+    fill="#94a3b8"
+    font-family="Public Sans, sans-serif"
+    font-size="10"
+  >
+    + durable recordOutcome
+  </text>
+
+  <rect
+    x="882"
+    y="162"
+    width="252"
+    height="72"
+    rx="10"
+    fill="#182434"
+    stroke="#34d399"
+    stroke-width="1.3"
+  />
+  <circle cx="902" cy="184" r="7" fill="#34d399" />
+  <text
+    x="916"
+    y="189"
+    fill="#f8fafc"
+    font-family="Public Sans, sans-serif"
+    font-size="12"
+    font-weight="700"
+  >
+    Outbox Timeout Worker
+  </text>
+  <text
+    x="896"
+    y="209"
+    fill="#6ee7b7"
+    font-family="Public Sans, sans-serif"
+    font-size="11"
+  >
+    Txn A claim + Txn B fenced settle
+  </text>
+  <text
+    x="896"
+    y="224"
+    fill="#94a3b8"
+    font-family="Public Sans, sans-serif"
+    font-size="10"
+  >
+    QuantVPS tick CLI + retention GC
+  </text>
+
+  <!-- Postgres cylinder backdrop -->
+  <rect
+    x="430"
+    y="282"
+    width="704"
+    height="378"
+    rx="16"
+    fill="url(#pgGrad)"
+    stroke="#3b82f6"
+    stroke-width="1.5"
+  />
+  <ellipse cx="476" cy="306" rx="18" ry="7" fill="#2563eb" opacity="0.65" />
+  <path
+    d="M458,306 L458,324 A18,7 0 0,0 494,324 L494,306"
+    fill="#1d4ed8"
+    opacity="0.55"
+    stroke="#93c5fd"
+    stroke-width="1.2"
+  />
+  <ellipse
+    cx="476"
+    cy="306"
+    rx="18"
+    ry="7"
+    fill="none"
+    stroke="#93c5fd"
+    stroke-width="1.2"
+  />
+  <text
+    x="506"
+    y="315"
+    fill="#f8fafc"
+    font-family="Manrope, Public Sans, sans-serif"
+    font-size="15"
+    font-weight="700"
+  >
+    PostgreSQL (Canonical Lock Order: traces → watchers → outbox)
+  </text>
+  <text
+    x="506"
+    y="332"
+    fill="#93c5fd"
+    font-family="Public Sans, sans-serif"
+    font-size="11"
+  >
+    Scores in [0, 1] · Hashed matchKey · Hard-deleted leases · Zero JSON data
+    files
+  </text>
+
+  <!-- Arrows from top services into Postgres -->
+  <path
+    d="M518,234 L518,356"
+    stroke="#60a5fa"
+    stroke-width="2"
+    marker-end="url(#arrowBlue)"
+  />
+  <path
+    d="M744,234 L744,356"
+    stroke="#e5c158"
+    stroke-width="2"
+    marker-end="url(#arrowGold)"
+  />
+  <path
+    d="M1008,234 L1008,356"
+    stroke="#34d399"
+    stroke-width="2"
+    marker-end="url(#arrowGreen)"
+  />
+
+  <!-- 1. Concurrency Leases -->
+  <rect
+    x="450"
+    y="362"
+    width="204"
+    height="122"
+    rx="10"
+    fill="#0f1b2d"
+    stroke="#60a5fa"
+    stroke-width="1.3"
+  />
+  <rect
+    x="466"
+    y="382"
+    width="16"
+    height="12"
+    rx="2"
+    fill="none"
+    stroke="#60a5fa"
+    stroke-width="1.8"
+  />
+  <path
+    d="M470,382 L470,377 A4,4 0 0,1 478,377 L478,382"
+    fill="none"
+    stroke="#60a5fa"
+    stroke-width="1.8"
+  />
+  <text
+    x="490"
+    y="391"
+    fill="#e2e8f0"
+    font-family="Public Sans, sans-serif"
+    font-size="12"
+    font-weight="700"
+  >
+    agent_concurrency_leases
+  </text>
+  <text
+    x="464"
+    y="413"
+    fill="#93c5fd"
+    font-family="Public Sans, sans-serif"
+    font-size="11"
+  >
+    Namespaced advisory lock
+  </text>
+  <text
+    x="464"
+    y="431"
+    fill="#94a3b8"
+    font-family="Public Sans, sans-serif"
+    font-size="10"
+  >
+    lock_timeout = 3s · cap 2/user
+  </text>
+  <text
+    x="464"
+    y="446"
+    fill="#94a3b8"
+    font-family="Public Sans, sans-serif"
+    font-size="10"
+  >
+    Auto-expires after 10m TTL
+  </text>
+  <text
+    x="464"
+    y="468"
+    fill="#6ee7b7"
+    font-family="Public Sans, sans-serif"
+    font-size="10"
+  >
+    Hard DELETE on release (no bloat)
+  </text>
+
+  <!-- 2. Traces + Spans -->
+  <rect
+    x="676"
+    y="362"
+    width="214"
+    height="122"
+    rx="10"
+    fill="#0f1b2d"
+    stroke="#e5c158"
+    stroke-width="1.3"
+  />
+  <circle cx="694" cy="382" r="4" fill="#e5c158" />
+  <circle cx="708" cy="392" r="3" fill="#fde68a" />
+  <circle cx="694" cy="396" r="3" fill="#fde68a" />
+  <path
+    d="M694,386 L694,393 M697,384 L705,390"
+    stroke="#e5c158"
+    stroke-width="1.4"
+  />
+  <text
+    x="720"
+    y="390"
+    fill="#f8fafc"
+    font-family="Public Sans, sans-serif"
+    font-size="12"
+    font-weight="700"
+  >
+    agent_chat_traces + spans
+  </text>
+  <text
+    x="690"
+    y="413"
+    fill="#fde68a"
+    font-family="Public Sans, sans-serif"
+    font-size="11"
+  >
+    sessionId · parentTraceId
+  </text>
+  <text
+    x="690"
+    y="431"
+    fill="#94a3b8"
+    font-family="Public Sans, sans-serif"
+    font-size="10"
+  >
+    promptVersion · toolsetVersion
+  </text>
+  <text
+    x="690"
+    y="446"
+    fill="#94a3b8"
+    font-family="Public Sans, sans-serif"
+    font-size="10"
+  >
+    variant · outcome_score [0, 1]
+  </text>
+  <text
+    x="690"
+    y="468"
+    fill="#cbd5e1"
+    font-family="Public Sans, sans-serif"
+    font-size="10"
+  >
+    Max 200 spans · scrubbed metadata
+  </text>
+
+  <!-- 3. Watchers + Outbox -->
+  <rect
+    x="912"
+    y="362"
+    width="204"
+    height="122"
+    rx="10"
+    fill="#0f1b2d"
+    stroke="#34d399"
+    stroke-width="1.3"
+  />
+  <circle
+    cx="932"
+    cy="384"
+    r="8"
+    fill="none"
+    stroke="#34d399"
+    stroke-width="1.8"
+  />
+  <path
+    d="M932,379 L932,384 L936,386"
+    fill="none"
+    stroke="#34d399"
+    stroke-width="1.8"
+  />
+  <text
+    x="948"
+    y="389"
+    fill="#f8fafc"
+    font-family="Public Sans, sans-serif"
+    font-size="12"
+    font-weight="700"
+  >
+    agent_outcome_watchers
+  </text>
+  <text
+    x="926"
+    y="411"
+    fill="#6ee7b7"
+    font-family="Public Sans, sans-serif"
+    font-size="11"
+  >
+    + outbox_events (shared)
+  </text>
+  <text
+    x="926"
+    y="429"
+    fill="#94a3b8"
+    font-family="Public Sans, sans-serif"
+    font-size="10"
+  >
+    1 open watcher/trace (UNIQUE)
+  </text>
+  <text
+    x="926"
+    y="444"
+    fill="#94a3b8"
+    font-family="Public Sans, sans-serif"
+    font-size="10"
+  >
+    Event → decay score · TTL → expired
+  </text>
+  <text
+    x="926"
+    y="466"
+    fill="#fca5a5"
+    font-family="Public Sans, sans-serif"
+    font-size="10"
+  >
+    Retry backoff + dead-letter (5 tries)
+  </text>
+
+  <!-- Arrow from Watchers to Traces -->
+  <path
+    d="M912,424 L894,424"
+    stroke="#34d399"
+    stroke-width="2"
+    marker-end="url(#arrowGreen)"
+  />
+
+  <!-- 4. Minimal Eval Dataset Table -->
+  <path
+    d="M783,484 L783,522"
+    stroke="#e5c158"
+    stroke-width="2"
+    marker-end="url(#arrowGold)"
+  />
+  <text
+    x="795"
+    y="509"
+    fill="#fde68a"
+    font-family="Public Sans, sans-serif"
+    font-size="10"
+    font-weight="600"
+  >
+    classify (golden ≥ 0.85 | failure ≤ 0.40, error, or expired)
+  </text>
+
+  <rect
+    x="450"
+    y="528"
+    width="666"
+    height="112"
+    rx="12"
+    fill="#0d1726"
+    stroke="url(#goldGrad)"
+    stroke-width="1.5"
+  />
+  <circle
+    cx="484"
+    cy="566"
+    r="16"
+    fill="#3a2f12"
+    stroke="#e5c158"
+    stroke-width="1.4"
+  />
+  <path
+    d="M477,566 L482,571 L492,559"
+    fill="none"
+    stroke="#e5c158"
+    stroke-width="2.2"
+  />
+  <circle
+    cx="484"
+    cy="610"
+    r="16"
+    fill="#3f1d28"
+    stroke="#f87171"
+    stroke-width="1.4"
+  />
+  <path
+    d="M478,604 L490,616 M490,604 L478,616"
+    fill="none"
+    stroke="#f87171"
+    stroke-width="2.2"
+  />
+
+  <text
+    x="516"
+    y="556"
+    fill="#f8fafc"
+    font-family="Manrope, Public Sans, sans-serif"
+    font-size="14"
+    font-weight="700"
+  >
+    agent_eval_dataset_entries (Minimal Curation Table — Zero Span Duplication)
+  </text>
+  <text
+    x="516"
+    y="578"
+    fill="#fde68a"
+    font-family="Public Sans, sans-serif"
+    font-size="11"
+  >
+    Stores (id, trace_id UNIQUE FK, bucket, curated_note, timestamps) — joins
+    traces + spans on read
+  </text>
+  <text
+    x="516"
+    y="598"
+    fill="#fca5a5"
+    font-family="Public Sans, sans-serif"
+    font-size="11"
+  >
+    Golden (score ≥ 0.85, ok) · Failure (score ≤ 0.40, error, or expired) ·
+    Preserves curated_note across re-scores
+  </text>
+  <text
+    x="516"
+    y="620"
+    fill="#94a3b8"
+    font-family="Public Sans, sans-serif"
+    font-size="11"
+  >
+    Re-scoring to middling or pending removes the eval row · Protected from
+    90-day trace retention pruning
+  </text>
+</svg>

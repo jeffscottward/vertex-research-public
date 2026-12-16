@@ -151,6 +151,10 @@ import {
   type JevVerdictLogRepository,
 } from "./jev-verdict-log.ts";
 import {
+  type AgentDurableOutcomesRepository,
+  createAgentDurableOutcomesRepository,
+} from "./agent-durable-outcomes.ts";
+import {
   createSealedHoldoutRepository,
   isSealedHoldoutRetestError,
   type SealedHoldoutRepository,
@@ -4608,6 +4612,7 @@ export type Repositories = Readonly<{
   viewerGrantAudit?: ViewerGrantAuditRepository;
   sealedHoldout?: SealedHoldoutRepository;
   orderConfirmNonces?: OrderConfirmNonceRepository;
+  agentDurableOutcomes?: AgentDurableOutcomesRepository;
 }>;
 
 export const createRepositories = (
@@ -4740,4 +4745,8 @@ export const createRepositories = (
     resolveDependencies(dependencies)
   ),
   orderConfirmNonces: createOrderConfirmNonceRepository(database),
+  agentDurableOutcomes: createAgentDurableOutcomesRepository(
+    database,
+    resolveDependencies(dependencies)
+  ),
 });
