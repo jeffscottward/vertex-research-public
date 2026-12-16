@@ -780,6 +780,15 @@ describe("assistant client helpers", () =>
     expect(describeAssistantFailure({ code: "FORBIDDEN" })).toBe(
       "Operator access required."
     );
+    expect(
+      describeAssistantFailure({
+        code: "RATE_LIMITED",
+        message: "Too many concurrent assistant turns (limit 2 per user)",
+      })
+    ).toBe("Too many concurrent assistant turns (limit 2 per user)");
+    expect(describeAssistantFailure({ code: "RATE_LIMITED" })).toBe(
+      "Too many concurrent assistant turns."
+    );
     expect(describeAssistantFailure({ code: "UNAUTHORIZED" })).toBe(
       "Session expired. Sign in again."
     );
