@@ -1138,6 +1138,7 @@ describe("feature item mutation repository", () => {
       "viewerGrantAudit",
       "sealedHoldout",
       "orderConfirmNonces",
+      "agentProduction",
       "agentDurableOutcomes",
     ]);
     return expect(repositories.generated).toEqual({});

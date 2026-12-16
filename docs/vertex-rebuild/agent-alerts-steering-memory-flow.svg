@@ -1,0 +1,857 @@
+<svg
+  aria-label="Before and after architecture for agent production alerting, A/B rollout config UI, Research Chat roster enablement, parent-to-child steering, context-isolated subagents, and accessible long-term memory"
+  height="720"
+  role="img"
+  viewBox="0 0 1200 720"
+  width="1200"
+  xmlns="http://www.w3.org/2000/svg"
+>
+  <defs>
+    <linearGradient id="bg" x1="0" x2="0" y1="0" y2="1">
+      <stop offset="0%" stop-color="#0b0f17" />
+      <stop offset="100%" stop-color="#111827" />
+    </linearGradient>
+    <marker
+      id="arrowGold"
+      markerHeight="7"
+      markerWidth="7"
+      orient="auto-start-reverse"
+      refX="8"
+      refY="5"
+      viewBox="0 0 10 10"
+    >
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#eab308" />
+    </marker>
+    <marker
+      id="arrowGreen"
+      markerHeight="7"
+      markerWidth="7"
+      orient="auto-start-reverse"
+      refX="8"
+      refY="5"
+      viewBox="0 0 10 10"
+    >
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#22c55e" />
+    </marker>
+    <marker
+      id="arrowBlue"
+      markerHeight="7"
+      markerWidth="7"
+      orient="auto-start-reverse"
+      refX="8"
+      refY="5"
+      viewBox="0 0 10 10"
+    >
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8" />
+    </marker>
+  </defs>
+
+  <rect fill="url(#bg)" height="720" width="1200" />
+
+  <!-- Header -->
+  <text
+    fill="#f8fafc"
+    font-family="ui-sans-serif, system-ui, sans-serif"
+    font-size="24"
+    font-weight="700"
+    x="48"
+    y="48"
+  >
+    Vertex Research — Production Agent Alerting, A/B Rollouts, Steering &amp;
+    Memory
+  </text>
+  <text
+    fill="#94a3b8"
+    font-family="ui-sans-serif, system-ui, sans-serif"
+    font-size="14"
+    x="48"
+    y="74"
+  >
+    Before vs. After Architecture (v2 EGM-Resolved) · Read-Only Research Scope ·
+    Zero Live Trading / Risk / Arming Changes
+  </text>
+
+  <!-- BEFORE Panel -->
+  <rect
+    fill="#131926"
+    height="584"
+    rx="14"
+    stroke="#334155"
+    stroke-width="1.5"
+    width="540"
+    x="40"
+    y="96"
+  />
+  <rect fill="#1e293b" height="44" rx="14" width="540" x="40" y="96" />
+  <rect fill="#1e293b" height="14" width="540" x="40" y="126" />
+  <circle cx="68" cy="118" fill="#ef4444" r="7" />
+  <text
+    fill="#f8fafc"
+    font-family="ui-sans-serif, system-ui, sans-serif"
+    font-size="15"
+    font-weight="700"
+    x="86"
+    y="123"
+  >
+    BEFORE — Static &amp; Unalerted
+  </text>
+
+  <!-- Before Pillar 1 -->
+  <rect
+    fill="#0f172a"
+    height="106"
+    rx="10"
+    stroke="#475569"
+    stroke-dasharray="5 4"
+    width="492"
+    x="64"
+    y="162"
+  />
+  <g
+    fill="none"
+    stroke="#ef4444"
+    stroke-width="2"
+    transform="translate(84,186)"
+  >
+    <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
+    <path d="M10.3 21a2 2 0 0 0 3.4 0" />
+    <line x1="2" x2="22" y1="2" y2="22" />
+  </g>
+  <text
+    fill="#e2e8f0"
+    font-family="ui-sans-serif, system-ui, sans-serif"
+    font-size="14"
+    font-weight="600"
+    x="124"
+    y="196"
+  >
+    No Agent Production Alerts
+  </text>
+  <text
+    fill="#94a3b8"
+    font-family="ui-sans-serif, system-ui, sans-serif"
+    font-size="12"
+    x="124"
+    y="218"
+  >
+    Error spikes, p95 latency spikes, and outcome drops
+  </text>
+  <text
+    fill="#94a3b8"
+    font-family="ui-sans-serif, system-ui, sans-serif"
+    font-size="12"
+    x="124"
+    y="236"
+  >
+    remain silent until manually inspected in logs.
+  </text>
+  <rect
+    fill="#450a0a"
+    height="24"
+    rx="6"
+    stroke="#ef4444"
+    width="108"
+    x="430"
+    y="182"
+  />
+  <text
+    fill="#fca5a5"
+    font-family="ui-monospace, monospace"
+    font-size="11"
+    text-anchor="middle"
+    x="484"
+    y="198"
+  >
+    0 alert rules
+  </text>
+
+  <!-- Before Pillar 2 -->
+  <rect
+    fill="#0f172a"
+    height="106"
+    rx="10"
+    stroke="#475569"
+    stroke-dasharray="5 4"
+    width="492"
+    x="64"
+    y="286"
+  />
+  <g
+    fill="none"
+    stroke="#f59e0b"
+    stroke-width="2"
+    transform="translate(84,310)"
+  >
+    <line x1="4" x2="20" y1="6" y2="6" />
+    <circle cx="9" cy="6" fill="#0f172a" r="2.5" />
+    <line x1="4" x2="20" y1="14" y2="14" />
+    <circle cx="15" cy="14" fill="#0f172a" r="2.5" />
+    <line x1="4" x2="20" y1="22" y2="22" />
+    <circle cx="11" cy="22" fill="#0f172a" r="2.5" />
+  </g>
+  <text
+    fill="#e2e8f0"
+    font-family="ui-sans-serif, system-ui, sans-serif"
+    font-size="14"
+    font-weight="600"
+    x="124"
+    y="320"
+  >
+    No Postgres A/B Rollout UI
+  </text>
+  <text
+    fill="#94a3b8"
+    font-family="ui-sans-serif, system-ui, sans-serif"
+    font-size="12"
+    x="124"
+    y="342"
+  >
+    Variant tags exist in agent_model_runs, but traffic
+  </text>
+  <text
+    fill="#94a3b8"
+    font-family="ui-sans-serif, system-ui, sans-serif"
+    font-size="12"
+    x="124"
+    y="360"
+  >
+    weights and opt-in overrides have no DB store or UI.
+  </text>
+  <rect
+    fill="#422006"
+    height="24"
+    rx="6"
+    stroke="#f59e0b"
+    width="108"
+    x="430"
+    y="306"
+  />
+  <text
+    fill="#fde68a"
+    font-family="ui-monospace, monospace"
+    font-size="11"
+    text-anchor="middle"
+    x="484"
+    y="322"
+  >
+    code-only
+  </text>
+
+  <!-- Before Pillar 3 -->
+  <rect
+    fill="#0f172a"
+    height="106"
+    rx="10"
+    stroke="#475569"
+    stroke-dasharray="5 4"
+    width="492"
+    x="64"
+    y="410"
+  />
+  <g
+    fill="none"
+    stroke="#94a3b8"
+    stroke-width="2"
+    transform="translate(84,434)"
+  >
+    <circle cx="9" cy="8" r="3.5" />
+    <path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6" />
+    <rect height="7" rx="1.5" width="7" x="16" y="11" />
+    <path d="M17.5 11V9a2 2 0 0 1 4 0v2" />
+  </g>
+  <text
+    fill="#e2e8f0"
+    font-family="ui-sans-serif, system-ui, sans-serif"
+    font-size="14"
+    font-weight="600"
+    x="124"
+    y="444"
+  >
+    Hardcoded Roster &amp; No Steering Bus
+  </text>
+  <text
+    fill="#94a3b8"
+    font-family="ui-sans-serif, system-ui, sans-serif"
+    font-size="12"
+    x="124"
+    y="466"
+  >
+    All 17 Research Chat experts hardcoded unavailable.
+  </text>
+  <text
+    fill="#94a3b8"
+    font-family="ui-sans-serif, system-ui, sans-serif"
+    font-size="12"
+    x="124"
+    y="484"
+  >
+    Parent runs cannot steer or pause active child runs.
+  </text>
+  <rect
+    fill="#1e293b"
+    height="24"
+    rx="6"
+    stroke="#64748b"
+    width="108"
+    x="430"
+    y="430"
+  />
+  <text
+    fill="#cbd5e1"
+    font-family="ui-monospace, monospace"
+    font-size="11"
+    text-anchor="middle"
+    x="484"
+    y="446"
+  >
+    17/17 locked
+  </text>
+
+  <!-- Before Pillar 4 -->
+  <rect
+    fill="#0f172a"
+    height="122"
+    rx="10"
+    stroke="#475569"
+    stroke-dasharray="5 4"
+    width="492"
+    x="64"
+    y="534"
+  />
+  <g
+    fill="none"
+    stroke="#94a3b8"
+    stroke-width="2"
+    transform="translate(84,562)"
+  >
+    <rect height="16" rx="3" width="18" x="3" y="4" />
+    <line x1="7" x2="17" y1="9" y2="9" />
+    <line x1="7" x2="13" y1="14" y2="14" />
+  </g>
+  <text
+    fill="#e2e8f0"
+    font-family="ui-sans-serif, system-ui, sans-serif"
+    font-size="14"
+    font-weight="600"
+    x="124"
+    y="572"
+  >
+    Single-Context Runs &amp; No Accessible Memory
+  </text>
+  <text
+    fill="#94a3b8"
+    font-family="ui-sans-serif, system-ui, sans-serif"
+    font-size="12"
+    x="124"
+    y="594"
+  >
+    No context-isolated subagent coordinator in Python.
+  </text>
+  <text
+    fill="#94a3b8"
+    font-family="ui-sans-serif, system-ui, sans-serif"
+    font-size="12"
+    x="124"
+    y="612"
+  >
+    No inspectable long-term agent memory table or
+  </text>
+  <text
+    fill="#94a3b8"
+    font-family="ui-sans-serif, system-ui, sans-serif"
+    font-size="12"
+    x="124"
+    y="630"
+  >
+    policy-guarded untrusted-envelope memory port.
+  </text>
+
+  <!-- Center Arrow -->
+  <line
+    marker-end="url(#arrowGold)"
+    stroke="#eab308"
+    stroke-width="3"
+    x1="586"
+    x2="614"
+    y1="388"
+    y2="388"
+  />
+
+  <!-- AFTER Panel -->
+  <rect
+    fill="#131926"
+    height="584"
+    rx="14"
+    stroke="#22c55e"
+    stroke-width="1.5"
+    width="540"
+    x="620"
+    y="96"
+  />
+  <rect fill="#052e16" height="44" rx="14" width="540" x="620" y="96" />
+  <rect fill="#052e16" height="14" width="540" x="620" y="126" />
+  <circle cx="648" cy="118" fill="#22c55e" r="7" />
+  <text
+    fill="#dcfce7"
+    font-family="ui-sans-serif, system-ui, sans-serif"
+    font-size="15"
+    font-weight="700"
+    x="666"
+    y="123"
+  >
+    AFTER — Governed Control Plane + Isolated Python
+  </text>
+
+  <!-- After Pillar 1: Alerting -->
+  <rect
+    fill="#0f172a"
+    height="106"
+    rx="10"
+    stroke="#22c55e"
+    width="492"
+    x="644"
+    y="162"
+  />
+  <text
+    fill="#86efac"
+    font-family="ui-sans-serif, system-ui, sans-serif"
+    font-size="13"
+    font-weight="700"
+    x="662"
+    y="185"
+  >
+    1. Agent Production Alerting (atomic cooldown + ntfy)
+  </text>
+  <rect
+    fill="#1e293b"
+    height="52"
+    rx="7"
+    stroke="#38bdf8"
+    width="124"
+    x="662"
+    y="198"
+  />
+  <text
+    fill="#e0f2fe"
+    font-family="ui-monospace, monospace"
+    font-size="11"
+    text-anchor="middle"
+    x="724"
+    y="219"
+  >
+    agent_model_runs
+  </text>
+  <text
+    fill="#94a3b8"
+    font-family="ui-sans-serif, system-ui, sans-serif"
+    font-size="10"
+    text-anchor="middle"
+    x="724"
+    y="236"
+  >
+    framework · purpose
+  </text>
+  <line
+    marker-end="url(#arrowBlue)"
+    stroke="#38bdf8"
+    stroke-width="2"
+    x1="786"
+    x2="818"
+    y1="224"
+    y2="224"
+  />
+  <rect
+    fill="#1e293b"
+    height="52"
+    rx="7"
+    stroke="#eab308"
+    width="136"
+    x="822"
+    y="198"
+  />
+  <text
+    fill="#fef08a"
+    font-family="ui-monospace, monospace"
+    font-size="11"
+    text-anchor="middle"
+    x="890"
+    y="219"
+  >
+    agent_alert_rules
+  </text>
+  <text
+    fill="#94a3b8"
+    font-family="ui-sans-serif, system-ui, sans-serif"
+    font-size="10"
+    text-anchor="middle"
+    x="890"
+    y="236"
+  >
+    bucket unique claim
+  </text>
+  <line
+    marker-end="url(#arrowGreen)"
+    stroke="#22c55e"
+    stroke-width="2"
+    x1="958"
+    x2="990"
+    y1="224"
+    y2="224"
+  />
+  <rect
+    fill="#14532d"
+    height="52"
+    rx="7"
+    stroke="#22c55e"
+    width="124"
+    x="994"
+    y="198"
+  />
+  <text
+    fill="#dcfce7"
+    font-family="ui-monospace, monospace"
+    font-size="11"
+    text-anchor="middle"
+    x="1056"
+    y="219"
+  >
+    events + ntfy
+  </text>
+  <text
+    fill="#86efac"
+    font-family="ui-sans-serif, system-ui, sans-serif"
+    font-size="10"
+    text-anchor="middle"
+    x="1056"
+    y="236"
+  >
+    operational-alert
+  </text>
+
+  <!-- After Pillar 2: A/B Rollouts -->
+  <rect
+    fill="#0f172a"
+    height="106"
+    rx="10"
+    stroke="#eab308"
+    width="492"
+    x="644"
+    y="286"
+  />
+  <text
+    fill="#fde047"
+    font-family="ui-sans-serif, system-ui, sans-serif"
+    font-size="13"
+    font-weight="700"
+    x="662"
+    y="309"
+  >
+    2. Postgres A/B Rollout Config UI + Live Assign (/agents)
+  </text>
+  <rect fill="#1d4ed8" height="24" rx="5" width="210" x="662" y="324" />
+  <text
+    fill="#eff6ff"
+    font-family="ui-monospace, monospace"
+    font-size="11"
+    text-anchor="middle"
+    x="767"
+    y="340"
+  >
+    control · 8,000 bps (80%)
+  </text>
+  <rect fill="#a16207" height="24" rx="5" width="110" x="876" y="324" />
+  <text
+    fill="#fef9c3"
+    font-family="ui-monospace, monospace"
+    font-size="11"
+    text-anchor="middle"
+    x="931"
+    y="340"
+  >
+    canary · 2,000
+  </text>
+  <rect
+    fill="#1e293b"
+    height="24"
+    rx="5"
+    stroke="#38bdf8"
+    width="128"
+    x="990"
+    y="324"
+  />
+  <text
+    fill="#7dd3fc"
+    font-family="ui-monospace, monospace"
+    font-size="11"
+    text-anchor="middle"
+    x="1054"
+    y="340"
+  >
+    dogfood 0 bps
+  </text>
+  <text
+    fill="#94a3b8"
+    font-family="ui-sans-serif, system-ui, sans-serif"
+    font-size="11"
+    x="662"
+    y="372"
+  >
+    1 active per framework · UTF-8 FNV-1a assign/preview · live variant run
+    summary
+  </text>
+
+  <!-- After Pillar 3: Independent Roster & Steering -->
+  <rect
+    fill="#0f172a"
+    height="106"
+    rx="10"
+    stroke="#38bdf8"
+    width="492"
+    x="644"
+    y="410"
+  />
+  <text
+    fill="#7dd3fc"
+    font-family="ui-sans-serif, system-ui, sans-serif"
+    font-size="13"
+    font-weight="700"
+    x="662"
+    y="433"
+  >
+    3. Reviewed Roster Enablement &amp; Parent-to-Child Steering
+  </text>
+  <rect
+    fill="#1e293b"
+    height="54"
+    rx="7"
+    stroke="#22c55e"
+    width="220"
+    x="662"
+    y="446"
+  />
+  <text
+    fill="#dcfce7"
+    font-family="ui-monospace, monospace"
+    font-size="11"
+    text-anchor="middle"
+    x="772"
+    y="467"
+  >
+    Research Chat Roster
+  </text>
+  <text
+    fill="#94a3b8"
+    font-family="ui-sans-serif, system-ui, sans-serif"
+    font-size="10"
+    text-anchor="middle"
+    x="772"
+    y="484"
+  >
+    ready iff reviewPins verified in DB
+  </text>
+  <rect
+    fill="#1e293b"
+    height="54"
+    rx="7"
+    stroke="#eab308"
+    width="220"
+    x="898"
+    y="446"
+  />
+  <text
+    fill="#fef08a"
+    font-family="ui-monospace, monospace"
+    font-size="11"
+    text-anchor="middle"
+    x="1008"
+    y="467"
+  >
+    Steering DB + HttpSteeringPort
+  </text>
+  <text
+    fill="#94a3b8"
+    font-family="ui-sans-serif, system-ui, sans-serif"
+    font-size="10"
+    text-anchor="middle"
+    x="1008"
+    y="484"
+  >
+    advisory-locked seq · per-child ack
+  </text>
+
+  <!-- After Pillar 4: Subagents & Opt-in Read Memory -->
+  <rect
+    fill="#0f172a"
+    height="122"
+    rx="10"
+    stroke="#22c55e"
+    width="492"
+    x="644"
+    y="534"
+  />
+  <text
+    fill="#86efac"
+    font-family="ui-sans-serif, system-ui, sans-serif"
+    font-size="13"
+    font-weight="700"
+    x="662"
+    y="557"
+  >
+    4. Context-Isolated Subagents &amp; Opt-In Policy-Guarded Memory
+  </text>
+  <rect
+    fill="#14532d"
+    height="64"
+    rx="7"
+    stroke="#22c55e"
+    width="128"
+    x="662"
+    y="572"
+  />
+  <text
+    fill="#dcfce7"
+    font-family="ui-monospace, monospace"
+    font-size="10"
+    text-anchor="middle"
+    x="726"
+    y="594"
+  >
+    agent_memory_entries
+  </text>
+  <text
+    fill="#86efac"
+    font-family="ui-sans-serif, system-ui, sans-serif"
+    font-size="9"
+    text-anchor="middle"
+    x="726"
+    y="610"
+  >
+    Postgres · redacted
+  </text>
+  <text
+    fill="#bbf7d0"
+    font-family="ui-monospace, monospace"
+    font-size="9"
+    text-anchor="middle"
+    x="726"
+    y="625"
+  >
+    opt-in read only
+  </text>
+  <line
+    marker-end="url(#arrowGreen)"
+    stroke="#22c55e"
+    stroke-width="2"
+    x1="790"
+    x2="818"
+    y1="604"
+    y2="604"
+  />
+  <rect
+    fill="#1e293b"
+    height="64"
+    rx="7"
+    stroke="#eab308"
+    width="126"
+    x="822"
+    y="572"
+  />
+  <text
+    fill="#fef08a"
+    font-family="ui-monospace, monospace"
+    font-size="10"
+    text-anchor="middle"
+    x="885"
+    y="594"
+  >
+    Parent Coordinator
+  </text>
+  <text
+    fill="#94a3b8"
+    font-family="ui-sans-serif, system-ui, sans-serif"
+    font-size="9"
+    text-anchor="middle"
+    x="885"
+    y="610"
+  >
+    depth=1 · budget slice
+  </text>
+  <text
+    fill="#cbd5e1"
+    font-family="ui-monospace, monospace"
+    font-size="9"
+    text-anchor="middle"
+    x="885"
+    y="625"
+  >
+    untrusted envelope
+  </text>
+  <line
+    marker-end="url(#arrowBlue)"
+    stroke="#38bdf8"
+    stroke-width="1.8"
+    x1="948"
+    x2="976"
+    y1="590"
+    y2="584"
+  />
+  <line
+    marker-end="url(#arrowBlue)"
+    stroke="#38bdf8"
+    stroke-width="1.8"
+    x1="948"
+    x2="976"
+    y1="618"
+    y2="624"
+  />
+  <rect
+    fill="#0c4a6e"
+    height="32"
+    rx="6"
+    stroke="#38bdf8"
+    width="138"
+    x="980"
+    y="568"
+  />
+  <text
+    fill="#e0f2fe"
+    font-family="ui-monospace, monospace"
+    font-size="10"
+    text-anchor="middle"
+    x="1049"
+    y="588"
+  >
+    Subagent A (isolated)
+  </text>
+  <rect
+    fill="#0c4a6e"
+    height="32"
+    rx="6"
+    stroke="#38bdf8"
+    width="138"
+    x="980"
+    y="608"
+  />
+  <text
+    fill="#e0f2fe"
+    font-family="ui-monospace, monospace"
+    font-size="10"
+    text-anchor="middle"
+    x="1049"
+    y="628"
+  >
+    Subagent B (isolated)
+  </text>
+
+  <!-- Footer -->
+  <text
+    fill="#64748b"
+    font-family="ui-sans-serif, system-ui, sans-serif"
+    font-size="11"
+    x="48"
+    y="704"
+  >
+    Invariants preserved: executionAuthorized=false · no shares ever · Agno SDK
+    memory_enabled=False · benchmarks memory=False · Postgres + oRPC only
+  </text>
+</svg>

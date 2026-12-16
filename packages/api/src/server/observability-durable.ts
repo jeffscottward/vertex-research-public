@@ -77,7 +77,7 @@ export const mapDurableStorageError = (
   if (error instanceof DatabasePersistenceError) {
     throw failures.STORAGE_ERROR({
       message:
-        "Durable agent outcome database query failed. Check the PostgreSQL connection and apply migration 0114 if tables are missing.",
+        "Durable agent outcome database query failed. Check the PostgreSQL connection and apply migration 0115 if tables are missing.",
     });
   }
   throw error;

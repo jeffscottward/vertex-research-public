@@ -113,6 +113,22 @@ export {
   createInMemoryOrderConfirmNonceRepository,
   createOrderConfirmNonceRepository,
 } from "./order-confirm-nonces.ts";
+export type {
+  AgentAlertClaimInput,
+  AgentAlertEventListFilter,
+  AgentAlertRuleCreateInput,
+  AgentAlertRuleUpdateInput,
+  AgentMemoryListFilter,
+  AgentMemoryUpsertInput,
+  AgentProductionModelRunSample,
+  AgentProductionRepository,
+  AgentRolloutCreateInput,
+  AgentRolloutListFilter,
+  AgentRolloutUpdateInput,
+  AgentSteeringListFilter,
+  AgentSteeringSendInput,
+} from "./agent-production-repository.ts";
+export { createAgentProductionRepository } from "./agent-production-repository.ts";
 export {
   AdminUsersPersistenceError,
   createAdminUsersRepository,

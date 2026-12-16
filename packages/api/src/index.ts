@@ -1,3 +1,5 @@
+export * from "./agent-production-alerts.ts";
+export * from "./agent-rollouts.ts";
 export {
   COST_PROFILE_PRESET_IDS,
   COST_PROFILE_PRESETS,
@@ -117,6 +119,7 @@ export * from "./contracts/academy.ts";
 export * from "./contracts/agent-api-keys.ts";
 export * from "./contracts/agent-model-runs.ts";
 export * from "./contracts/agent-ops.ts";
+export * from "./contracts/agent-production.ts";
 export * from "./contracts/assistant.ts";
 export {
   type AttachedExitPlan,
