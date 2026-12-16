@@ -107,7 +107,11 @@ describe("PickListImportPanel", () => {
     expect(button(container, "Preview").disabled).toBe(true);
     expect(save.disabled).toBe(true);
 
-    await setValue(container.querySelector("select"), "propicks");
+    await click(
+      container.querySelector(
+        '[aria-label="Import source"] button[data-value="propicks"]'
+      ) as HTMLElement
+    );
     await setValue(
       container.querySelector('input[maxlength="80"]'),
       "Tech Titans"
@@ -191,7 +195,6 @@ describe("PickListImportPanel", () => {
       />
     );
     await setValue(container.querySelector('input[maxlength="80"]'), "!!!");
-    await setValue(container.querySelector("select"), "unknown");
     await setValue(container.querySelector("textarea"), "AAPL");
     await click(button(container, "Preview"));
     expect(button(container, "Save list").disabled).toBe(true);

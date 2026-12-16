@@ -44,10 +44,22 @@ const click = async (element: HTMLElement) => {
   await settle();
 };
 const setValue = async (element: Element | null, value: string) => {
-  const target = element as HTMLInputElement | HTMLSelectElement;
+  if (
+    element instanceof HTMLElement &&
+    element.dataset["slot"] === "segmented-pills"
+  ) {
+    const btn = element.querySelector<HTMLButtonElement>(
+      `button[data-value="${value}"]`
+    );
+    if (btn === null) throw new Error(`Missing pill ${value}`);
+    await act(async () => btn.click());
+    await settle();
+    return;
+  }
+  const target = element as HTMLInputElement | HTMLTextAreaElement;
   const proto =
-    target instanceof HTMLSelectElement
-      ? HTMLSelectElement.prototype
+    target instanceof HTMLTextAreaElement
+      ? HTMLTextAreaElement.prototype
       : HTMLInputElement.prototype;
   await act(async () => {
     Object.getOwnPropertyDescriptor(proto, "value")?.set?.call(target, value);
@@ -101,6 +113,10 @@ describe("PapersWorkspace layout", () => {
     );
     expect(container.querySelector("h1")?.textContent).toBe("Papers");
     expect(status(container)).toBe("1 paper");
+    expect(
+      container.querySelector('[aria-label="arXiv ID or URL"]')
+    ).toBeNull();
+    await click(button(container, "+ Add arXiv / Paper"));
     expect(
       container.querySelector('[aria-label="arXiv ID or URL"]')
     ).not.toBeNull();
@@ -180,10 +196,21 @@ describe("PapersWorkspace layout", () => {
       <PapersWorkspace gateway={gateway} initialStatus="implemented" />
     );
     expect(rowIds(container)).toEqual(["p2"]);
-    // A paper without blockers says so in its row.
-    expect(container.querySelector("tbody")?.textContent).toContain(
-      "No blockers recorded"
+    // A paper without blockers says so in its docked Paper Dossier pane.
+    expect(
+      container.querySelector('[data-slot="paper-dossier"]')?.textContent
+    ).toContain("No blockers recorded");
+    await click(
+      container.querySelector(
+        'button[aria-label="Inspect Paper p2"]'
+      ) as HTMLElement
     );
+    await click(
+      container.querySelector(
+        'button[aria-label="Edit dossier Paper p2"]'
+      ) as HTMLElement
+    );
+    await click(button(container, "Cancel"));
     const filter = container.querySelector('[aria-label="Filter by stage"]');
     await setValue(filter, "backtested");
     expect(container.textContent).toContain("No papers at this stage.");
@@ -199,9 +226,11 @@ describe("PapersWorkspace layout", () => {
     );
     expect(rowIds(container)).toEqual(["p1"]);
     expect(
-      container.querySelector<HTMLSelectElement>(
-        '[aria-label="Filter by stage"]'
-      )?.value
+      container
+        .querySelector(
+          '[aria-label="Filter by stage"] button[aria-pressed="true"]'
+        )
+        ?.getAttribute("data-value")
     ).toBe("");
   });
 
@@ -251,6 +280,7 @@ describe("PapersWorkspace layout", () => {
     };
     const container = await render(<PapersWorkspace gateway={gateway} />);
     expect(container.textContent).toContain("No papers.");
+    await click(button(container, "+ Add arXiv / Paper"));
     const input = container.querySelector('[aria-label="arXiv ID or URL"]');
     const feedback = () =>
       container.querySelector('[role="status"][aria-live="polite"]')
@@ -288,6 +318,7 @@ describe("PapersWorkspace layout", () => {
         .mockResolvedValueOnce([paper("p1")]),
     };
     const container = await render(<PapersWorkspace gateway={gateway} />);
+    await click(button(container, "+ Add arXiv / Paper"));
     await setValue(
       container.querySelector('[aria-label="arXiv ID or URL"]'),
       "1"
@@ -295,6 +326,11 @@ describe("PapersWorkspace layout", () => {
     await click(button(container, "Add from arXiv"));
     expect(rowIds(container)).toEqual([]);
     expect(status(container)).toMatch(/^Load failed \d\d:\d\d UTC$/u);
+    await click(
+      container.querySelector(
+        'button[aria-label="Close Add from arXiv"]'
+      ) as HTMLElement
+    );
 
     await click(button(container, "Add paper"));
     await setValue(container.querySelector('[aria-label="Paper title"]'), "T");

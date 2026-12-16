@@ -259,7 +259,7 @@ describe("PickListProposalPanel", () => {
       "$1,234.00max profit $2,516.00",
       "0.50%",
       "Enter NLV to size",
-      fullRow.notes,
+      "All Pass",
     ]);
     expect(cells(rowFor(container, "XOM"))).toEqual([
       "TPROP",
@@ -268,14 +268,81 @@ describe("PickListProposalPanel", () => {
       "No structure: no entry. See the Why column.",
       "No entry",
       "No entry",
-      noneRow.notes,
+      "Gate Fail",
     ]);
-    // The only button refreshes the proposal; nothing can place an order.
+    // Full unclipped notes appear in the docked right Gate Inspector.
     expect(
-      [...container.querySelectorAll("button")].map(
-        (button) => button.textContent
+      container.querySelector('[data-slot="pick-list-gate-inspector"]')
+        ?.textContent
+    ).toContain(fullRow.notes);
+    await act(async () =>
+      (
+        container.querySelector(
+          '[aria-label="Inspect XOM gate"]'
+        ) as HTMLElement
+      ).click()
+    );
+    expect(
+      container.querySelector('[data-slot="pick-list-gate-inspector"]')
+        ?.textContent
+    ).toContain(noneRow.notes);
+    // Filter pills filter rows cleanly and no button places an order.
+    await act(async () =>
+      (
+        container.querySelector(
+          '[aria-label="Filter proposal buckets"] button[data-value="proposed"]'
+        ) as HTMLElement
+      ).click()
+    );
+    expect(rowFor(container, "XOM")).toBeUndefined();
+    await act(async () =>
+      (
+        container.querySelector(
+          '[aria-label="Filter proposal buckets"] button[data-value="TMOBY"]'
+        ) as HTMLElement
+      ).click()
+    );
+    expect(rowFor(container, "NVDA")).toBeDefined();
+    await act(async () =>
+      (
+        container.querySelector(
+          '[aria-label="Filter proposal buckets"] button[data-value="all"]'
+        ) as HTMLElement
+      ).click()
+    );
+    expect(
+      [...container.querySelectorAll("button")].some((b) =>
+        /order|buy|sell|arm/i.test(b.textContent ?? "")
       )
-    ).toEqual(["Refresh proposal"]);
+    ).toBe(false);
+    // Empty bucket filter state
+    const emptyBucketGateway = gatewayWith(async () =>
+      proposal({
+        buckets: [
+          { listId: "b", listName: "Empty", memberCount: 0, symbol: "EMPTY" },
+        ],
+        rows: [noneRow],
+      })
+    );
+    const { container: c2 } = await mount(
+      <PickListProposalPanel
+        gateway={emptyBucketGateway}
+        lists={[list("EMPTY")]}
+      />
+    );
+    await act(async () =>
+      (
+        c2.querySelector(
+          '[aria-label="Filter proposal buckets"] button[data-value="EMPTY"]'
+        ) as HTMLElement
+      ).click()
+    );
+    expect(c2.textContent).toContain("No names match this bucket filter.");
+    expect(
+      [...container.querySelectorAll("button")].some((b) =>
+        /order|buy|sell|arm/i.test(b.textContent ?? "")
+      )
+    ).toBe(false);
     expect(container.textContent).not.toContain("Not proposed");
   });
 

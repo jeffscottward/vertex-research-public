@@ -161,10 +161,17 @@ const agentGateway = (
   ...overrides,
 });
 
-const setValue = async (
-  element: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement,
-  value: string
-) => {
+const setValue = async (element: HTMLElement, value: string) => {
+  if (element.dataset["slot"] === "segmented-pills") {
+    const btn = element.querySelector<HTMLButtonElement>(
+      `button[data-value="${value}"]`
+    );
+    if (btn === null) throw new Error(`Missing pill ${value}`);
+    return await act(async () => {
+      btn.click();
+      return await flush();
+    });
+  }
   const prototype =
     element instanceof HTMLTextAreaElement
       ? HTMLTextAreaElement.prototype
@@ -221,12 +228,35 @@ const pendingSectorRotation = () => new Promise<never>(() => undefined);
 
 describe("mission control", () => {
   it("shows counters and splits tasks into needs-you, running and recent results", async () => {
-    const gateway = agentGateway([
-      task("a", { status: "needs_review" }),
-      task("b", { startedAt: at, status: "running" }),
-      task("c", { metrics: { sharpe: 0.7 }, status: "succeeded" }),
-      task("d", { status: "failed" }),
-    ]);
+    const gateway = agentGateway(
+      [
+        task("a", { status: "needs_review" }),
+        task("b", { startedAt: at, status: "running" }),
+        task("c", {
+          metrics: { sharpe: 0.7 },
+          status: "succeeded",
+          summary: "Walk-forward passed",
+        }),
+        task("d", { status: "failed" }),
+      ],
+      {
+        summary: vi.fn(async () =>
+          summary({
+            latestEvents: [
+              {
+                at: new Date("2026-10-23T12:00:00Z"),
+                id: "ev-1",
+                level: "info",
+                message: "Backtest completed",
+                taskId: "c",
+                taskKind: "backtest",
+                taskTitle: "Task c",
+              },
+            ],
+          })
+        ),
+      }
+    );
     const container = await mount(
       <MissionControl
         gateway={gateway}
@@ -244,7 +274,7 @@ describe("mission control", () => {
       container.querySelector('[data-stage="queued"]')?.closest("dl")
     ).not.toBeNull();
     const scrollers = [...container.querySelectorAll("[data-table-scroll]")];
-    expect(scrollers).toHaveLength(3);
+    expect(scrollers).toHaveLength(4);
     expect(
       scrollers.every((node) => node.getAttribute("tabindex") === "0")
     ).toBe(true);
@@ -266,7 +296,30 @@ describe("mission control", () => {
           ?.querySelectorAll("td") ?? []),
       ].map((cell) => cell.textContent)
     ).toContain("Backtest");
-    return expect(container.textContent).toContain("No events recorded.");
+    const tabButtons = [
+      ...container.querySelectorAll("[data-slot='segmented-pills'] button"),
+    ] as HTMLButtonElement[];
+    await act(async () => tabButtons[1]?.click());
+    expect(
+      (container.querySelector("[data-mc-tab='recent']") as HTMLElement).hidden
+    ).toBe(false);
+    await act(async () => tabButtons[2]?.click());
+    expect(
+      (container.querySelector("[data-mc-tab='events']") as HTMLElement).hidden
+    ).toBe(false);
+    await act(async () => tabButtons[0]?.click());
+    expect(
+      (container.querySelector("[data-mc-tab='running']") as HTMLElement).hidden
+    ).toBe(false);
+    await act(async () =>
+      (
+        container.querySelector(
+          'button[aria-label="Reload mission control"]'
+        ) as HTMLButtonElement
+      ).click()
+    );
+    expect(gateway.summary).toHaveBeenCalledTimes(2);
+    return expect(container.textContent).toContain("Backtest completed");
   });
 
   it("shows one-line empty states when there is no activity", async () => {
@@ -362,6 +415,22 @@ describe("mission control", () => {
       "Workspace session summary not loaded: the request failed. Agent data below loads separately. Reload"
     );
 
+    const invalidTime = await mount(
+      <MissionControl
+        gateway={agentGateway([])}
+        sectorRotation={pendingSectorRotation}
+        summaryState={{
+          failure: {
+            at: "not-a-date",
+            code: null,
+            kind: "cancelled",
+          },
+          type: "error",
+        }}
+      />
+    );
+    expect(invalidTime.textContent).toContain("the request was cancelled.");
+
     const ready = await mount(
       <MissionControl
         gateway={agentGateway([])}
@@ -410,9 +479,11 @@ describe("mission control", () => {
         sectorRotation={pendingSectorRotation}
       />
     );
-    return expect(
-      container.querySelector('[role="alert"]')?.textContent
-    ).toContain(`Storage error (503): ${notConfigured}`);
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain(
+      `Storage error (503): ${notConfigured}`
+    );
+    await clickButton("Retry");
+    return expect(gateway.summary).toHaveBeenCalledTimes(2);
   });
 });
 

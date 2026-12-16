@@ -119,10 +119,21 @@ const mount = async (gateway: PriceAlertsGateway) => {
   return container;
 };
 
+const PILL_ARIA: Record<string, string> = {
+  Condition: "Alert condition",
+  Role: "Alert role",
+  Symbol: "Alert symbol",
+};
+
 const labelled = <T extends HTMLElement>(
   container: HTMLElement,
   text: string
 ) => {
+  const pillAria = PILL_ARIA[text];
+  if (pillAria !== undefined) {
+    const group = container.querySelector<T>(`[aria-label="${pillAria}"]`);
+    if (group !== null) return group;
+  }
   const label = [...container.querySelectorAll("label")].find(
     (node) => node.textContent === text
   );
@@ -133,24 +144,24 @@ const labelled = <T extends HTMLElement>(
   return control;
 };
 
-const setValue = async (
-  element: HTMLInputElement | HTMLSelectElement,
-  value: string
-) => {
-  const prototype =
-    element instanceof HTMLSelectElement
-      ? HTMLSelectElement.prototype
-      : HTMLInputElement.prototype;
+const setValue = async (element: HTMLElement, value: string) => {
+  if (element.dataset["slot"] === "segmented-pills") {
+    const btn = element.querySelector<HTMLButtonElement>(
+      `button[data-value="${value}"]`
+    );
+    if (btn === null) throw new Error(`Missing pill ${value}`);
+    await act(async () => {
+      btn.click();
+      await flush();
+    });
+    return;
+  }
   await act(async () => {
-    Object.getOwnPropertyDescriptor(prototype, "value")?.set?.call(
-      element,
-      value
-    );
-    element.dispatchEvent(
-      new Event(element instanceof HTMLSelectElement ? "change" : "input", {
-        bubbles: true,
-      })
-    );
+    Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value"
+    )?.set?.call(element, value);
+    element.dispatchEvent(new Event("input", { bubbles: true }));
     await flush();
   });
 };
@@ -211,17 +222,35 @@ describe("PriceAlertsWorkspace", () => {
     expect(fired?.textContent).toContain(
       "Triggered at 348.15 on 2026-10-13 20:05 UTC · Notification sent"
     );
-    const symbol = labelled<HTMLSelectElement>(container, "Symbol");
-    expect([...symbol.options].map((option) => option.value)).toEqual([
-      "AAPL",
-      "BAC",
-    ]);
-    expect(symbol.value).toBe("AAPL");
+    await click(container, "+ New Alert Rule");
+    const symbolGroup = labelled(container, "Symbol");
+    expect(
+      [...symbolGroup.querySelectorAll("button")].map((b) => b.dataset["value"])
+    ).toEqual(["AAPL", "BAC"]);
+    expect(
+      symbolGroup.querySelector<HTMLButtonElement>(
+        "button[aria-pressed='true']"
+      )?.dataset["value"]
+    ).toBe("AAPL");
+    await click(container, "Close New alert");
+    await setValue(
+      container.querySelector(
+        '[aria-label="Price alert views"]'
+      ) as HTMLElement,
+      "triggered"
+    );
+    await setValue(
+      container.querySelector(
+        '[aria-label="Price alert views"]'
+      ) as HTMLElement,
+      "active"
+    );
   });
 
-  it("creates an alert from the selects and the level, and asks for a missing level", async () => {
+  it("creates an alert from the pills and the level, and asks for a missing level", async () => {
     const gateway = gatewayWith();
     const container = await mount(gateway);
+    await click(container, "+ New Alert Rule");
     await click(container, "Create alert");
     expect(status(container)).toBe("Enter a level.");
     expect(gateway.create).not.toHaveBeenCalled();
@@ -253,6 +282,7 @@ describe("PriceAlertsWorkspace", () => {
       }),
     });
     const container = await mount(gateway);
+    await click(container, "+ New Alert Rule");
     await setValue(labelled(container, "Level"), "1");
     await click(container, "Create alert");
     expect(status(container)).toBe(

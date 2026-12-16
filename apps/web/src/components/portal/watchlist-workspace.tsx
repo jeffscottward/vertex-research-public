@@ -8,6 +8,7 @@ import {
 import { Button, Input, KpiCard, KpiRow, Panel } from "@darkfactory/ui";
 import { DataTable } from "@darkfactory/ui/client/data-table";
 import {
+  ExternalLink,
   ListChecks,
   NotebookPen,
   Pencil,
@@ -15,6 +16,7 @@ import {
   Target,
   Trash2,
 } from "lucide-react";
+import Link from "next/link";
 import {
   type ReactNode,
   useCallback,
@@ -34,6 +36,11 @@ import {
   createBrowserPortfolioMonitorGateway,
   type PortfolioMonitorGateway,
 } from "./portfolio-monitor-client.ts";
+import {
+  SegmentedPills,
+  TerminalDrawer,
+  TerminalSplitPane,
+} from "./terminal-controls.tsx";
 import {
   createBrowserJournalLoader,
   type JournalSource,
@@ -56,6 +63,11 @@ export interface WatchlistWorkspaceProps {
   readonly gateway?: WatchlistGateway;
   /** Daily bars for the Relationships and Exposure tabs (read on first open). */
   readonly marketData?: MarketDataGateway;
+  /**
+   * From the page session. Relationships and Exposure read operator-only data (bars, IBKR
+   * positions); non-operators see one operator-access message there and send no requests.
+   */
+  readonly operator?: boolean;
   /** Portfolio positions for the Exposure tab (read on first open). */
   readonly portfolio?: PortfolioMonitorGateway;
   /**
@@ -63,11 +75,6 @@ export interface WatchlistWorkspaceProps {
    * server like the journal (ibkr-monitor preferred). null falls back to portfolioMonitor.
    */
   readonly portfolioSource?: JournalSource | null;
-  /**
-   * From the page session. Relationships and Exposure read operator-only data (bars, IBKR
-   * positions); non-operators see one operator-access message there and send no requests.
-   */
-  readonly operator?: boolean;
 }
 
 const WATCHLIST_VIEWS = [
@@ -144,6 +151,9 @@ export const WatchlistWorkspace = ({
   const [busyId, setBusyId] = useState<string | null>(null);
   const [rowError, setRowError] = useState<string | null>(null);
   const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null);
+  const [addOpen, setAddOpen] = useState(false);
+  const [filter, setFilter] = useState<"all" | "zone" | "notes">("all");
+  const [selectedSymbol, setSelectedSymbol] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setState({ type: "loading" });
@@ -309,11 +319,53 @@ export const WatchlistWorkspace = ({
           />
         </KpiRow>
       ) : null}
-      <Panel headingId="watchlist-add-heading" title="Add symbols">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <SegmentedPills
+          ariaLabel="Filter watchlist symbols"
+          onChange={setFilter}
+          options={[
+            {
+              count: state.type === "ready" ? state.items.length : undefined,
+              label: "All",
+              value: "all",
+            },
+            {
+              count:
+                state.type === "ready"
+                  ? state.items.filter(
+                      (i) => i.buyZoneLow !== null || i.buyZoneHigh !== null
+                    ).length
+                  : undefined,
+              label: "In Buy Zone",
+              value: "zone",
+            },
+            {
+              count:
+                state.type === "ready"
+                  ? state.items.filter(
+                      (i) => i.note !== null && i.note.trim() !== ""
+                    ).length
+                  : undefined,
+              label: "Has Notes",
+              value: "notes",
+            },
+          ]}
+          value={filter}
+        />
+        <Button onClick={() => setAddOpen(true)} type="button">
+          <Plus aria-hidden="true" className="size-4" />+ Add Symbols
+        </Button>
+      </div>
+      <TerminalDrawer
+        description="Paste tickers separated by commas, spaces, or newlines. Uppercased; duplicates merged."
+        onClose={() => setAddOpen(false)}
+        open={addOpen}
+        title="Add symbols"
+      >
         <div className="space-y-3">
           <textarea
             aria-label="Symbols to add"
-            className="min-h-20 w-full rounded-md border border-border bg-background p-2 font-mono text-sm"
+            className="min-h-28 w-full rounded-md border border-border bg-background p-2 font-mono text-sm"
             id="watchlist-paste"
             onChange={(event) => setPaste(event.target.value)}
             placeholder="AAA, BBB.X CCC"
@@ -324,13 +376,9 @@ export const WatchlistWorkspace = ({
               <Plus aria-hidden="true" className="size-4" />
               Add symbols
             </Button>
-            <span className="text-muted-foreground text-xs">
-              Separators: comma, space, newline. Uppercased; duplicates merged;
-              invalid tokens listed, not dropped.
-            </span>
           </div>
         </div>
-      </Panel>
+      </TerminalDrawer>
       <div aria-live="polite" className="min-h-5 text-sm" role="status">
         {feedback}
       </div>
@@ -357,205 +405,294 @@ export const WatchlistWorkspace = ({
           </div>
         ) : state.items.length === 0 ? (
           <p className="text-muted-foreground text-sm">
-            No symbols. Paste tickers above to start the list.
+            No symbols. Open + Add Symbols to start the list.
           </p>
         ) : (
-          <DataTable
-            caption={<span className="sr-only">Watchlist symbols</span>}
-            className="text-sm"
-            columns={[
-              {
-                cell: (item) => <TickerLink symbol={item.symbol} />,
-                header: "Symbol",
-                id: "symbol",
-                rowHeader: true,
-                value: (item) => item.symbol,
-              },
-              {
-                cell: (item) => {
-                  const editingDraft =
-                    draft !== null && draft.id === item.id ? draft : null;
-                  const zoneErrorId =
-                    rowError === null ? undefined : `${item.id}-zone-error`;
-                  return (
-                    <div className="font-mono">
-                      {editingDraft ? (
-                        <div className="space-y-1">
-                          <div className="flex gap-1">
-                            <Input
-                              aria-describedby={zoneErrorId}
-                              aria-invalid={rowError !== null}
-                              aria-label={`${item.symbol} buy zone low`}
-                              inputMode="decimal"
-                              onChange={(event) =>
-                                setDraft({
-                                  ...editingDraft,
-                                  low: event.target.value,
-                                })
-                              }
-                              value={editingDraft.low}
-                            />
-                            <Input
-                              aria-describedby={zoneErrorId}
-                              aria-invalid={rowError !== null}
-                              aria-label={`${item.symbol} buy zone high`}
-                              inputMode="decimal"
-                              onChange={(event) =>
-                                setDraft({
-                                  ...editingDraft,
-                                  high: event.target.value,
-                                })
-                              }
-                              value={editingDraft.high}
-                            />
-                          </div>
-                          {rowError !== null && (
-                            <p
-                              className="text-destructive text-xs"
-                              id={`${item.id}-zone-error`}
-                              role="alert"
-                            >
-                              {rowError}
-                            </p>
-                          )}
-                        </div>
-                      ) : (
-                        zoneText(item)
-                      )}
+          (() => {
+            const filteredItems = state.items.filter((item) =>
+              filter === "all"
+                ? true
+                : filter === "zone"
+                  ? item.buyZoneLow !== null || item.buyZoneHigh !== null
+                  : (item.note ?? "").trim() !== ""
+            );
+            const activeItem =
+              filteredItems.find((item) => item.symbol === selectedSymbol) ??
+              filteredItems[0];
+            return activeItem === undefined ? (
+              <p className="p-4 text-muted-foreground text-sm">
+                No watchlist symbols match this filter.
+              </p>
+            ) : (
+              <TerminalSplitPane
+                className="rounded-none border-0"
+                detail={
+                  <div className="space-y-3" data-slot="watchlist-quick-view">
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="font-semibold text-sm">
+                        Quick View · {activeItem.symbol}
+                      </h3>
+                      <Link
+                        className="inline-flex min-h-11 items-center gap-1 rounded-md border border-border px-2.5 font-medium text-xs hover:bg-muted"
+                        href={`/charts?symbol=${encodeURIComponent(activeItem.symbol)}`}
+                        prefetch={false}
+                      >
+                        Open Chart
+                        <ExternalLink aria-hidden="true" className="size-3.5" />
+                      </Link>
                     </div>
-                  );
-                },
-                header: "Buy zone (low – high)",
-                id: "zone",
-                value: (item) => item.buyZoneLow,
-              },
-              {
-                cell: (item) => {
-                  const editingDraft =
-                    draft !== null && draft.id === item.id ? draft : null;
-                  return editingDraft ? (
-                    <Input
-                      aria-label={`${item.symbol} note`}
-                      maxLength={500}
-                      onChange={(event) =>
-                        setDraft({
-                          ...editingDraft,
-                          note: event.target.value,
-                        })
-                      }
-                      value={editingDraft.note}
-                    />
-                  ) : (
-                    (item.note ?? "—")
-                  );
-                },
-                clamp: true,
-                header: "Note",
-                id: "note",
-                value: (item) => item.note,
-              },
-              {
-                cell: (item) => (
-                  <span className="font-mono text-muted-foreground text-xs">
-                    {item.updatedAt
-                      .toISOString()
-                      .slice(0, 16)
-                      .replace("T", " ")}
-                  </span>
-                ),
-                header: "Updated",
-                id: "updated",
-                value: (item) => item.updatedAt,
-              },
-              {
-                align: "right",
-                cell: (item) => {
-                  const editingDraft =
-                    draft !== null && draft.id === item.id ? draft : null;
-                  return editingDraft ? (
-                    <span className="inline-flex gap-1">
-                      <Button
-                        disabled={busyId === item.id}
-                        onClick={() => void save(editingDraft)}
-                        type="button"
-                      >
-                        Save
-                      </Button>
-                      <Button
-                        onClick={() => {
-                          setDraft(null);
-                          return setRowError(null);
-                        }}
-                        type="button"
-                        variant="secondary"
-                      >
-                        Cancel
-                      </Button>
-                    </span>
-                  ) : (
-                    <span className="inline-flex gap-1">
-                      <Button
-                        aria-label={`Edit ${item.symbol}`}
-                        onClick={() => {
-                          setRowError(null);
-                          setConfirmRemoveId(null);
-                          return setDraft({
-                            high: item.buyZoneHigh ?? "",
-                            id: item.id,
-                            low: item.buyZoneLow ?? "",
-                            note: item.note ?? "",
-                          });
-                        }}
-                        type="button"
-                        variant="secondary"
-                      >
-                        <Pencil aria-hidden="true" className="size-4" />
-                        Edit
-                      </Button>
-                      {confirmRemoveId === item.id ? (
-                        <>
-                          <Button
-                            aria-label={`Confirm remove ${item.symbol}`}
-                            disabled={busyId === item.id}
-                            onClick={() => void remove(item)}
-                            type="button"
-                            variant="destructive"
-                          >
-                            <Trash2 aria-hidden="true" className="size-4" />
-                            Confirm remove
-                          </Button>
-                          <Button
-                            aria-label={`Keep ${item.symbol}`}
-                            onClick={() => setConfirmRemoveId(null)}
-                            type="button"
-                            variant="secondary"
-                          >
-                            Keep
-                          </Button>
-                        </>
-                      ) : (
-                        <Button
-                          aria-label={`Remove ${item.symbol}`}
-                          disabled={busyId === item.id}
-                          onClick={() => setConfirmRemoveId(item.id)}
-                          type="button"
-                          variant="secondary"
-                        >
-                          <Trash2 aria-hidden="true" className="size-4" />
-                          Remove
-                        </Button>
-                      )}
-                    </span>
-                  );
-                },
-                header: <span className="sr-only">Actions</span>,
-                id: "actions",
-              },
-            ]}
-            rowKey={(item) => item.id}
-            rowProps={(item) => ({ "data-symbol": item.symbol })}
-            rows={state.items}
-          />
+                    <div className="rounded-lg border border-border bg-card p-3">
+                      <p className="font-medium text-muted-foreground text-xs">
+                        Buy Zone Ladder
+                      </p>
+                      <p className="mt-1 font-mono text-[var(--vx-viz-gold)] text-sm">
+                        {zoneText(activeItem)}
+                      </p>
+                    </div>
+                    <div className="rounded-lg border border-border bg-card p-3">
+                      <p className="font-medium text-muted-foreground text-xs">
+                        Research Notes
+                      </p>
+                      <p className="mt-1 text-sm leading-relaxed">
+                        {(activeItem.note ?? "").trim() ||
+                          "No research notes saved for this ticker."}
+                      </p>
+                    </div>
+                  </div>
+                }
+                main={
+                  <DataTable
+                    caption={<span className="sr-only">Watchlist symbols</span>}
+                    className="text-sm"
+                    columns={[
+                      {
+                        cell: (item) => (
+                          <div className="flex items-center gap-1.5">
+                            <TickerLink symbol={item.symbol} />
+                            <Button
+                              aria-label={`Quick view ${item.symbol}`}
+                              aria-pressed={activeItem.symbol === item.symbol}
+                              onClick={() => setSelectedSymbol(item.symbol)}
+                              size="sm"
+                              type="button"
+                              variant={
+                                activeItem.symbol === item.symbol
+                                  ? "secondary"
+                                  : "ghost"
+                              }
+                            >
+                              View
+                            </Button>
+                          </div>
+                        ),
+                        header: "Symbol",
+                        id: "symbol",
+                        rowHeader: true,
+                        value: (item) => item.symbol,
+                      },
+                      {
+                        cell: (item) => {
+                          const editingDraft =
+                            draft !== null && draft.id === item.id
+                              ? draft
+                              : null;
+                          const zoneErrorId =
+                            rowError === null
+                              ? undefined
+                              : `${item.id}-zone-error`;
+                          return (
+                            <div className="font-mono">
+                              {editingDraft ? (
+                                <div className="space-y-1">
+                                  <div className="flex gap-1">
+                                    <Input
+                                      aria-describedby={zoneErrorId}
+                                      aria-invalid={rowError !== null}
+                                      aria-label={`${item.symbol} buy zone low`}
+                                      inputMode="decimal"
+                                      onChange={(event) =>
+                                        setDraft({
+                                          ...editingDraft,
+                                          low: event.target.value,
+                                        })
+                                      }
+                                      value={editingDraft.low}
+                                    />
+                                    <Input
+                                      aria-describedby={zoneErrorId}
+                                      aria-invalid={rowError !== null}
+                                      aria-label={`${item.symbol} buy zone high`}
+                                      inputMode="decimal"
+                                      onChange={(event) =>
+                                        setDraft({
+                                          ...editingDraft,
+                                          high: event.target.value,
+                                        })
+                                      }
+                                      value={editingDraft.high}
+                                    />
+                                  </div>
+                                  {rowError !== null && (
+                                    <p
+                                      className="text-destructive text-xs"
+                                      id={`${item.id}-zone-error`}
+                                      role="alert"
+                                    >
+                                      {rowError}
+                                    </p>
+                                  )}
+                                </div>
+                              ) : (
+                                zoneText(item)
+                              )}
+                            </div>
+                          );
+                        },
+                        header: "Buy zone (low – high)",
+                        id: "zone",
+                        value: (item) => item.buyZoneLow,
+                      },
+                      {
+                        cell: (item) => {
+                          const editingDraft =
+                            draft !== null && draft.id === item.id
+                              ? draft
+                              : null;
+                          return editingDraft ? (
+                            <Input
+                              aria-label={`${item.symbol} note`}
+                              maxLength={500}
+                              onChange={(event) =>
+                                setDraft({
+                                  ...editingDraft,
+                                  note: event.target.value,
+                                })
+                              }
+                              value={editingDraft.note}
+                            />
+                          ) : (
+                            (item.note ?? "—")
+                          );
+                        },
+                        clamp: true,
+                        header: "Note",
+                        id: "note",
+                        value: (item) => item.note,
+                      },
+                      {
+                        cell: (item) => (
+                          <span className="font-mono text-muted-foreground text-xs">
+                            {item.updatedAt
+                              .toISOString()
+                              .slice(0, 16)
+                              .replace("T", " ")}
+                          </span>
+                        ),
+                        header: "Updated",
+                        id: "updated",
+                        value: (item) => item.updatedAt,
+                      },
+                      {
+                        align: "right",
+                        cell: (item) => {
+                          const editingDraft =
+                            draft !== null && draft.id === item.id
+                              ? draft
+                              : null;
+                          return editingDraft ? (
+                            <span className="inline-flex gap-1">
+                              <Button
+                                disabled={busyId === item.id}
+                                onClick={() => void save(editingDraft)}
+                                type="button"
+                              >
+                                Save
+                              </Button>
+                              <Button
+                                onClick={() => {
+                                  setDraft(null);
+                                  return setRowError(null);
+                                }}
+                                type="button"
+                                variant="secondary"
+                              >
+                                Cancel
+                              </Button>
+                            </span>
+                          ) : (
+                            <span className="inline-flex gap-1">
+                              <Button
+                                aria-label={`Edit ${item.symbol}`}
+                                onClick={() => {
+                                  setRowError(null);
+                                  setConfirmRemoveId(null);
+                                  return setDraft({
+                                    high: item.buyZoneHigh ?? "",
+                                    id: item.id,
+                                    low: item.buyZoneLow ?? "",
+                                    note: item.note ?? "",
+                                  });
+                                }}
+                                type="button"
+                                variant="secondary"
+                              >
+                                <Pencil aria-hidden="true" className="size-4" />
+                                Edit
+                              </Button>
+                              {confirmRemoveId === item.id ? (
+                                <>
+                                  <Button
+                                    aria-label={`Confirm remove ${item.symbol}`}
+                                    disabled={busyId === item.id}
+                                    onClick={() => void remove(item)}
+                                    type="button"
+                                    variant="destructive"
+                                  >
+                                    <Trash2
+                                      aria-hidden="true"
+                                      className="size-4"
+                                    />
+                                    Confirm remove
+                                  </Button>
+                                  <Button
+                                    aria-label={`Keep ${item.symbol}`}
+                                    onClick={() => setConfirmRemoveId(null)}
+                                    type="button"
+                                    variant="secondary"
+                                  >
+                                    Keep
+                                  </Button>
+                                </>
+                              ) : (
+                                <Button
+                                  aria-label={`Remove ${item.symbol}`}
+                                  disabled={busyId === item.id}
+                                  onClick={() => setConfirmRemoveId(item.id)}
+                                  type="button"
+                                  variant="secondary"
+                                >
+                                  <Trash2
+                                    aria-hidden="true"
+                                    className="size-4"
+                                  />
+                                  Remove
+                                </Button>
+                              )}
+                            </span>
+                          );
+                        },
+                        header: <span className="sr-only">Actions</span>,
+                        id: "actions",
+                      },
+                    ]}
+                    rowKey={(item) => item.id}
+                    rowProps={(item) => ({ "data-symbol": item.symbol })}
+                    rows={filteredItems}
+                  />
+                }
+              />
+            );
+          })()
         )}
       </Panel>
     </div>

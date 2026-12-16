@@ -28,13 +28,25 @@ import {
   type MarketSourceStatus,
   summarizeMarketStatus,
 } from "./market-source-status.ts";
+import { SegmentedPills } from "./terminal-controls.tsx";
+
+type MarketTab = "health" | "volatility" | "macro" | "news";
+
+const MARKET_TABS = [
+  { label: "Market Health", value: "health" },
+  { label: "Volatility & Gamma", value: "volatility" },
+  { label: "Macro Curves", value: "macro" },
+  { label: "Macro News", value: "news" },
+] as const;
 
 export interface MarketContextPageProps {
-  /** Rendered under the regime section, above both workspaces (owner market notes, breadth-90). */
+  /** Rendered inside the Volatility & Gamma tab alongside the volatility workspace. */
   readonly belowHeader?: ReactNode;
   readonly contextGateway?: MarketContextGateway;
   readonly feedsGateway?: MarketFeedsGateway;
   readonly healthGateway?: MarketHealthGateway;
+  /** Rendered inside the Macro Curves tab (yield curve, VIX term structure, FRED macro). */
+  readonly macroCurves?: ReactNode;
   /** Clock for the S&P 500 quote age; the lab passes its fixed time. */
   readonly now?: () => Date;
   readonly regimeGateway?: MarketRegimeGateway;
@@ -45,9 +57,11 @@ export const MarketContextPage = ({
   contextGateway,
   feedsGateway,
   healthGateway,
+  macroCurves,
   now,
   regimeGateway,
 }: MarketContextPageProps) => {
+  const [activeTab, setActiveTab] = useState<MarketTab>("health");
   const [health, setHealth] = useState<MarketSourceStatus>("loading");
   const [regime, setRegime] = useState<MarketSourceStatus>("loading");
   const [volatility, setVolatility] = useState<MarketSourceStatus>("loading");
@@ -60,7 +74,7 @@ export const MarketContextPage = ({
   const [refreshSignal, setRefreshSignal] = useState(0);
   const summary = summarizeMarketStatus([health, regime, volatility, feeds]);
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <PageHeader
         actions={
           <Button
@@ -76,7 +90,7 @@ export const MarketContextPage = ({
             Refresh
           </Button>
         }
-        description="Volatility, gamma exposure, macro series and macro news. Public data, refreshed every minute; read-only."
+        description="Volatility, gamma exposure, macro curves and macro news. Public data, refreshed every minute; read-only."
         status={
           <StatusBadge data-market-status={summary.label} status={summary.tone}>
             {summary.label}
@@ -84,32 +98,72 @@ export const MarketContextPage = ({
         }
         title="Market context"
       />
-      <MarketHealthBoard
-        {...(healthGateway === undefined ? {} : { gateway: healthGateway })}
-        onBusyChange={setHealthBusy}
-        onStatusChange={setHealth}
-        refreshSignal={refreshSignal}
-      />
-      <MarketRegimeSection
-        {...(regimeGateway === undefined ? {} : { gateway: regimeGateway })}
-        onBusyChange={setRegimeBusy}
-        onStatusChange={setRegime}
-        refreshSignal={refreshSignal}
-      />
-      {belowHeader}
-      <MarketContextWorkspace
-        {...(contextGateway === undefined ? {} : { gateway: contextGateway })}
-        {...(now === undefined ? {} : { now })}
-        onBusyChange={setVolatilityBusy}
-        onStatusChange={setVolatility}
-        refreshSignal={refreshSignal}
-      />
-      <MarketFeedsWorkspace
-        {...(feedsGateway === undefined ? {} : { gateway: feedsGateway })}
-        onBusyChange={setFeedsBusy}
-        onStatusChange={setFeeds}
-        refreshSignal={refreshSignal}
-      />
+      <div
+        className="sticky top-0 z-10 -mx-1 border-border border-b bg-background/95 px-1 py-2 backdrop-blur supports-[backdrop-filter]:bg-background/80"
+        data-slot="markets-sticky-tabs"
+      >
+        <SegmentedPills
+          ariaLabel="Market context sections"
+          onChange={setActiveTab}
+          options={MARKET_TABS}
+          value={activeTab}
+        />
+      </div>
+      <div
+        className="space-y-6"
+        data-market-panel="health"
+        hidden={activeTab !== "health"}
+      >
+        <MarketHealthBoard
+          {...(healthGateway === undefined ? {} : { gateway: healthGateway })}
+          onBusyChange={setHealthBusy}
+          onStatusChange={setHealth}
+          refreshSignal={refreshSignal}
+        />
+        <MarketRegimeSection
+          {...(regimeGateway === undefined ? {} : { gateway: regimeGateway })}
+          onBusyChange={setRegimeBusy}
+          onStatusChange={setRegime}
+          refreshSignal={refreshSignal}
+        />
+      </div>
+      <div
+        className="space-y-6"
+        data-market-panel="volatility"
+        hidden={activeTab !== "volatility"}
+      >
+        <MarketContextWorkspace
+          {...(contextGateway === undefined ? {} : { gateway: contextGateway })}
+          {...(now === undefined ? {} : { now })}
+          onBusyChange={setVolatilityBusy}
+          onStatusChange={setVolatility}
+          refreshSignal={refreshSignal}
+        />
+        {belowHeader}
+      </div>
+      <div
+        className="space-y-6"
+        data-market-panel="macro"
+        hidden={activeTab !== "macro"}
+      >
+        {macroCurves ?? (
+          <p className="rounded-xl border border-border bg-card p-4 text-muted-foreground text-sm">
+            Select Volatility &amp; Gamma or Macro News for live feed panels.
+          </p>
+        )}
+      </div>
+      <div
+        className="space-y-6"
+        data-market-panel="news"
+        hidden={activeTab !== "news"}
+      >
+        <MarketFeedsWorkspace
+          {...(feedsGateway === undefined ? {} : { gateway: feedsGateway })}
+          onBusyChange={setFeedsBusy}
+          onStatusChange={setFeeds}
+          refreshSignal={refreshSignal}
+        />
+      </div>
     </div>
   );
 };

@@ -34,6 +34,7 @@ import {
   OperatorAccessRequired,
 } from "./agent-ops-client.tsx";
 import { utcTime } from "./owner-market-notes-model.ts";
+import { SegmentedPills } from "./terminal-controls.tsx";
 
 // Semantic terms (docs/vertex-rebuild/agent-semantic-layer.md): the operator reads the catalog of
 // business terms the assistant may answer, edits a term, its SQL attribute or a relationship
@@ -437,23 +438,48 @@ const TermView = ({
     description={term.description}
     title={term.label}
   >
-    <div className="space-y-3">
-      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
-        <dt className="text-muted-foreground">Id</dt>
-        <dd>
-          <code className="font-mono">{term.id}</code>
-        </dd>
-        <dt className="text-muted-foreground">Source</dt>
-        <dd>{term.source}</dd>
-        <dt className="text-muted-foreground">Unit</dt>
-        <dd>{term.unit === "" ? "none (unitless)" : term.unit}</dd>
-        <dt className="text-muted-foreground">Synonyms</dt>
-        <dd>
-          {term.synonyms.length === 0
-            ? "none recorded"
-            : term.synonyms.join(", ")}
-        </dd>
+    <div className="space-y-4">
+      <dl className="grid grid-cols-1 gap-2 text-sm sm:grid-cols-2 lg:grid-cols-4">
+        <div className="rounded-lg border border-border bg-background/50 p-3">
+          <dt className="text-muted-foreground text-xs">ID</dt>
+          <dd className="mt-1">
+            <code className="font-mono text-xs">{term.id}</code>
+          </dd>
+        </div>
+        <div className="rounded-lg border border-border bg-background/50 p-3">
+          <dt className="text-muted-foreground text-xs">Source</dt>
+          <dd className="mt-1 font-mono text-xs">{term.source}</dd>
+        </div>
+        <div className="rounded-lg border border-border bg-background/50 p-3">
+          <dt className="text-muted-foreground text-xs">Unit</dt>
+          <dd className="mt-1 font-mono text-xs">
+            {term.unit === "" ? "none (unitless)" : term.unit}
+          </dd>
+        </div>
+        <div className="rounded-lg border border-border bg-background/50 p-3">
+          <dt className="text-muted-foreground text-xs">Certification</dt>
+          <dd className="mt-1 font-mono text-xs">
+            {term.certified ? when(term.certifiedAt) : "Uncertified"}
+          </dd>
+        </div>
       </dl>
+      <div className="rounded-lg border border-border bg-background/50 p-3 text-sm">
+        <p className="text-muted-foreground text-xs">Synonyms</p>
+        {term.synonyms.length === 0 ? (
+          <p className="mt-1 text-muted-foreground text-xs">none recorded</p>
+        ) : (
+          <div className="mt-1.5 flex flex-wrap gap-1.5">
+            {term.synonyms.map((synonym) => (
+              <span
+                className="rounded-full border border-border bg-muted/60 px-2.5 py-0.5 text-xs"
+                key={synonym}
+              >
+                {synonym}
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
       <CertificationBlock
         id={term.id}
         item={term}
@@ -604,6 +630,7 @@ type State =
   | Readonly<{ type: "ready"; data: SemanticCatalog }>;
 
 type Notice = Readonly<{ tone: "success" | "error"; text: string }>;
+type TermFilter = "all" | "certified" | "uncertified" | "sql";
 
 export const SemanticTermsWorkspace = ({
   gateway: supplied,
@@ -614,6 +641,9 @@ export const SemanticTermsWorkspace = ({
   const [state, setState] = useState<State>({ type: "loading" });
   const [notice, setNotice] = useState<Notice | null>(null);
   const [pending, setPending] = useState(false);
+  const [filter, setFilter] = useState<TermFilter>("all");
+  const [query, setQuery] = useState("");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -677,14 +707,62 @@ export const SemanticTermsWorkspace = ({
     );
 
   const { data } = state;
-  const uncertified = data.terms.filter((term) => !term.certified).length;
+  const certifiedCount = data.terms.filter((term) => term.certified).length;
+  const uncertified = data.terms.length - certifiedCount;
+  const sqlTermIds = new Set(data.attributes.map((attr) => attr.termId));
   const uncertifiedSql = data.attributes.filter(
     (attribute) => !attribute.certified
   ).length;
+  const needle = query.trim().toLowerCase();
+  const filteredTerms = data.terms.filter((term) => {
+    const matchesFilter =
+      filter === "all" ||
+      (filter === "certified" && term.certified) ||
+      (filter === "uncertified" && !term.certified) ||
+      (filter === "sql" && sqlTermIds.has(term.id));
+    const matchesQuery =
+      needle === "" ||
+      `${term.id} ${term.label} ${term.description} ${term.synonyms.join(" ")}`
+        .toLowerCase()
+        .includes(needle);
+    return matchesFilter && matchesQuery;
+  });
+  const activeTerm =
+    filteredTerms.find((term) => term.id === selectedId) ?? filteredTerms[0];
+
   return (
     <CanWriteContext.Provider value={data.canWrite}>
-      <div className="space-y-6" data-semantic-state="ready">
-        <p className="text-muted-foreground text-sm">
+      <div className="space-y-5" data-semantic-state="ready">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <SegmentedPills
+            ariaLabel="Filter semantic terms"
+            onChange={setFilter}
+            options={[
+              { count: data.terms.length, label: "All", value: "all" },
+              { count: certifiedCount, label: "Certified", value: "certified" },
+              {
+                count: uncertified,
+                label: "Uncertified",
+                value: "uncertified",
+              },
+              {
+                count: data.attributes.length,
+                label: "SQL Attributes",
+                value: "sql",
+              },
+            ]}
+            value={filter}
+          />
+          <Input
+            aria-label="Filter term, ID, or synonym"
+            className="h-11 w-full sm:w-64"
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Filter term, ID, or synonym…"
+            type="search"
+            value={query}
+          />
+        </div>
+        <p className="text-muted-foreground text-xs">
           {`${data.terms.length} terms, ${uncertified} not certified; ${data.attributes.length} SQL attributes, ${uncertifiedSql} need owner certification. The assistant answers only certified terms and runs only certified SQL; editing anything removes its certification.`}
         </p>
         {notice === null ? null : (
@@ -702,18 +780,85 @@ export const SemanticTermsWorkspace = ({
           <p className="text-muted-foreground text-sm">
             The catalog has no terms.
           </p>
+        ) : activeTerm === undefined ? (
+          <p className="rounded-xl border border-border bg-card p-4 text-muted-foreground text-sm">
+            No semantic terms match that filter.
+          </p>
         ) : (
-          data.terms.map((term) => (
-            <TermView
-              attributes={data.attributes.filter(
-                (attribute) => attribute.termId === term.id
-              )}
-              key={term.id}
-              pending={pending}
-              term={term}
-              write={write}
-            />
-          ))
+          <div
+            className="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-[320px_minmax(0,1fr)]"
+            data-slot="semantic-split-view"
+          >
+            <section
+              aria-label="Glossary index"
+              className="flex flex-col overflow-hidden rounded-xl border border-border bg-card"
+            >
+              <div className="flex items-center justify-between border-border border-b px-4 py-2.5 text-xs">
+                <span className="font-semibold text-foreground">
+                  Glossary Index
+                </span>
+                <span className="font-mono text-muted-foreground tabular-nums">
+                  {filteredTerms.length} terms
+                </span>
+              </div>
+              <ul className="max-h-[680px] divide-y divide-border overflow-y-auto">
+                {filteredTerms.map((term) => {
+                  const selected = activeTerm?.id === term.id;
+                  return (
+                    <li key={term.id}>
+                      <button
+                        aria-current={selected ? "true" : undefined}
+                        className={
+                          selected
+                            ? "flex min-h-11 w-full items-center justify-between gap-2 bg-[var(--vx-viz-gold-accent)]/12 px-4 py-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            : "flex min-h-11 w-full items-center justify-between gap-2 px-4 py-2.5 text-left outline-none transition-colors hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring"
+                        }
+                        data-term-index={term.id}
+                        onClick={() => setSelectedId(term.id)}
+                        type="button"
+                      >
+                        <div className="min-w-0">
+                          <p
+                            className={
+                              selected
+                                ? "truncate font-mono font-semibold text-[var(--vx-viz-gold)] text-xs"
+                                : "truncate font-medium font-mono text-foreground text-xs"
+                            }
+                          >
+                            {term.id}
+                          </p>
+                          <p className="truncate text-muted-foreground text-xs">
+                            {term.source}
+                            {term.unit === "" ? "" : ` · ${term.unit}`}
+                          </p>
+                        </div>
+                        <span
+                          className={
+                            term.certified
+                              ? "shrink-0 rounded-full border border-success-border/40 bg-success-subtle px-2 py-0.5 font-medium text-[11px] text-success-foreground"
+                              : "shrink-0 rounded-full border border-destructive-border/40 bg-destructive-subtle px-2 py-0.5 font-medium text-[11px] text-destructive"
+                          }
+                        >
+                          {term.certified ? "Certified" : "Uncertified"}
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+            <div className="min-w-0">
+              <TermView
+                attributes={data.attributes.filter(
+                  (attribute) => attribute.termId === activeTerm.id
+                )}
+                key={activeTerm.id}
+                pending={pending}
+                term={activeTerm}
+                write={write}
+              />
+            </div>
+          </div>
         )}
         <RelationshipsTable
           pending={pending}

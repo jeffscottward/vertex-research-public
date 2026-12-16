@@ -1,13 +1,12 @@
 "use client";
 
 import Link from "next/link";
-
+import type { DashboardSummaryFailure } from "../../features/dashboard/view-model.ts";
 import {
   isRouteExposed,
   OPERATOR_PORTAL_ROUTE_PATHS,
   PORTAL_SIDEBAR_GROUPS,
 } from "../../lib/navigation.ts";
-import type { DashboardSummaryFailure } from "../../features/dashboard/view-model.ts";
 import { AccountGlance, type AccountGlanceProps } from "./account-glance.tsx";
 import { OperatorAccessRequired } from "./agent-ops-client.tsx";
 import {
@@ -96,7 +95,7 @@ export const DashboardViews = ({
   if (!operator)
     return <MemberMissionControl summaryState={agentProps.summaryState} />;
   return (
-    <div className="space-y-8" data-dashboard-view="operator">
+    <div className="space-y-4" data-dashboard-view="operator">
       <AccountGlance {...account} />
       <MissionControl {...agentProps} />
     </div>

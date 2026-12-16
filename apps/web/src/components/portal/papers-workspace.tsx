@@ -41,6 +41,11 @@ import {
   upsertById,
 } from "./agent-ops-client.tsx";
 import { utcTime } from "./owner-market-notes-model.ts";
+import {
+  SegmentedPills,
+  TerminalDrawer,
+  TerminalSplitPane,
+} from "./terminal-controls.tsx";
 
 export interface PapersWorkspaceProps {
   readonly gateway?: PapersGateway;
@@ -87,8 +92,6 @@ type Draft = Readonly<{
   reproduced: string;
 }>;
 
-const selectClass =
-  "h-11 rounded-md border border-border bg-background px-2 text-sm";
 const areaClass =
   "min-h-20 w-full rounded-md border border-border bg-background p-2 text-xs";
 
@@ -165,6 +168,8 @@ export const PapersWorkspace = ({
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState("");
   const [manualOpen, setManualOpen] = useState(false);
+  const [addDrawerOpen, setAddDrawerOpen] = useState(false);
+  const [selectedPaperId, setSelectedPaperId] = useState<string | null>(null);
   const [stageFilter, setStageFilter] =
     useState<ResearchPaperStageValue | null>(
       isStage(initialStatus) ? initialStatus : null
@@ -306,6 +311,7 @@ export const PapersWorkspace = ({
   };
 
   const openManual = (): void => {
+    setAddDrawerOpen(true);
     setManualOpen(true);
     // Focus after the form renders.
     queueMicrotask(() => titleRef.current?.focus());
@@ -363,21 +369,26 @@ export const PapersWorkspace = ({
     (currentPage + 1) * PAPERS_PAGE_SIZE
   );
 
+  const activePaper =
+    pageRows.find((paper) => paper.id === selectedPaperId) ?? pageRows[0];
+
   return (
-    <div className="space-y-6">
-      {header}
-      <Panel
-        headingId="papers-arxiv-heading"
-        title={
-          <>
-            Add from arXiv
-            <InfoGlyph text="Fetches title, authors, year, versioned identifier and abstract from the official arXiv API (export.arxiv.org). Stage is set to Ingested. An identifier already listed returns the existing row." />
-          </>
-        }
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0 flex-1">{header}</div>
+        <Button onClick={() => setAddDrawerOpen(true)} type="button">
+          <Plus aria-hidden="true" className="size-4" />+ Add arXiv / Paper
+        </Button>
+      </div>
+      <TerminalDrawer
+        description="Import from official arXiv API (sets stage to Ingested) or enter SSRN/DOI metadata manually."
+        onClose={() => setAddDrawerOpen(false)}
+        open={addDrawerOpen}
+        title="Add from arXiv"
       >
-        <div className="space-y-3">
-          <div className="flex flex-wrap items-end gap-2">
-            <label className="min-w-64 flex-1 text-xs">
+        <div className="space-y-4">
+          <div className="space-y-2">
+            <label className="block text-xs">
               arXiv ID or URL
               <Input
                 aria-label="arXiv ID or URL"
@@ -388,6 +399,7 @@ export const PapersWorkspace = ({
               />
             </label>
             <Button
+              className="w-full"
               disabled={busy}
               onClick={() => void addArxiv()}
               type="button"
@@ -396,31 +408,31 @@ export const PapersWorkspace = ({
               Add from arXiv
             </Button>
           </div>
-          <Button
-            aria-controls="papers-manual-entry"
-            aria-expanded={manualOpen}
-            onClick={() => setManualOpen((open) => !open)}
-            type="button"
-            variant="ghost"
-          >
-            <ChevronDown
-              aria-hidden="true"
-              className={manualOpen ? "size-4 rotate-180" : "size-4"}
-            />
-            Add paper manually
-          </Button>
-          {manualOpen ? (
-            <section
-              aria-labelledby="papers-add-heading"
-              className="space-y-2"
-              id="papers-manual-entry"
+          <div className="border-border border-t pt-3">
+            <Button
+              aria-controls="papers-manual-entry"
+              aria-expanded={manualOpen}
+              onClick={() => setManualOpen((open) => !open)}
+              type="button"
+              variant="ghost"
             >
-              <h3 className="font-medium text-sm" id="papers-add-heading">
-                Manual entry
-                <InfoGlyph text="Title is required. URL is optional (http or https). Use this form for SSRN, DOI and other sources." />
-              </h3>
-              <div className="flex flex-wrap items-end gap-2">
-                <label className="min-w-64 flex-1 text-xs">
+              <ChevronDown
+                aria-hidden="true"
+                className={manualOpen ? "size-4 rotate-180" : "size-4"}
+              />
+              Add paper manually
+            </Button>
+            {manualOpen ? (
+              <section
+                aria-labelledby="papers-add-heading"
+                className="mt-3 space-y-3"
+                id="papers-manual-entry"
+              >
+                <h3 className="font-medium text-sm" id="papers-add-heading">
+                  Manual entry
+                  <InfoGlyph text="Title is required. URL is optional (http or https). Use this form for SSRN, DOI and other sources." />
+                </h3>
+                <label className="block text-xs">
                   Title
                   <Input
                     aria-label="Paper title"
@@ -430,7 +442,7 @@ export const PapersWorkspace = ({
                     value={title}
                   />
                 </label>
-                <label className="min-w-64 flex-1 text-xs">
+                <label className="block text-xs">
                   Source URL (optional)
                   <Input
                     inputMode="url"
@@ -440,6 +452,7 @@ export const PapersWorkspace = ({
                   />
                 </label>
                 <Button
+                  className="w-full"
                   disabled={busy}
                   onClick={() => void add()}
                   type="button"
@@ -447,32 +460,32 @@ export const PapersWorkspace = ({
                   <Plus aria-hidden="true" className="size-4" />
                   Save paper
                 </Button>
-              </div>
-            </section>
-          ) : null}
+              </section>
+            ) : null}
+          </div>
         </div>
-      </Panel>
+      </TerminalDrawer>
       <div aria-live="polite" className="min-h-5 text-sm" role="status">
         {feedback}
       </div>
       <Panel
         actions={
-          <label className="flex items-center gap-2 text-xs">
-            Stage
-            <select
-              aria-label="Filter by stage"
-              className={selectClass}
-              onChange={(event) => changeStage(event.target.value)}
-              value={stageFilter ?? ""}
-            >
-              <option value="">All stages</option>
-              {RESEARCH_PAPER_STAGE_VALUES.map((stage) => (
-                <option key={stage} value={stage}>
-                  {labelFor(STAGE_LABELS, stage)}
-                </option>
-              ))}
-            </select>
-          </label>
+          <SegmentedPills
+            ariaLabel="Filter by stage"
+            onChange={changeStage}
+            options={[
+              {
+                count: state.type === "ready" ? state.papers.length : undefined,
+                label: "All stages",
+                value: "",
+              },
+              ...RESEARCH_PAPER_STAGE_VALUES.map((stage) => ({
+                label: labelFor(STAGE_LABELS, stage),
+                value: stage,
+              })),
+            ]}
+            value={stageFilter ?? ""}
+          />
         }
         flush
         headingId="papers-library-heading"
@@ -496,271 +509,329 @@ export const PapersWorkspace = ({
             No papers. Add one above, or apply migration 0015 to load the four
             seeded references.
           </p>
-        ) : filtered.length === 0 ? (
+        ) : activePaper === undefined ? (
           <p className="p-4 text-muted-foreground text-sm">
             No papers at this stage.
           </p>
         ) : (
           <>
-            <TableScroll label="Research papers table" minWidth="72rem">
-              <Table className="w-full text-sm" data-click-private="">
-                <TableCaption className="sr-only">Research papers</TableCaption>
-                <TableHeader>
-                  <TableRow className="border-border border-b text-left text-muted-foreground text-xs">
-                    <TableHead
-                      className="whitespace-normal text-muted-foreground"
-                      scope="col"
+            <TerminalSplitPane
+              className="rounded-none border-0"
+              detail={
+                <div className="space-y-3" data-slot="paper-dossier">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <h3 className="font-semibold text-sm">
+                        Paper Dossier · Blockers &amp; Audit
+                      </h3>
+                      <p className="mt-0.5 truncate text-muted-foreground text-xs">
+                        {activePaper.title}
+                      </p>
+                    </div>
+                    <Button
+                      aria-label={`Edit dossier ${activePaper.title}`}
+                      onClick={() => edit(activePaper)}
+                      size="sm"
+                      type="button"
+                      variant="outline"
                     >
-                      Paper
-                    </TableHead>
-                    <TableHead
-                      className="whitespace-normal text-muted-foreground"
-                      scope="col"
-                    >
-                      Stage
-                      <InfoGlyph text="Queued → ingested → spec extracted → implemented → backtested → forward tested → verdict." />
-                    </TableHead>
-                    <TableHead
-                      className="whitespace-normal text-muted-foreground"
-                      scope="col"
-                    >
-                      Verdict
-                      <InfoGlyph text="Pending until a reproduced backtest and forward test exist." />
-                    </TableHead>
-                    <TableHead
-                      className="whitespace-normal text-muted-foreground"
-                      scope="col"
-                    >
-                      Blockers
-                      <InfoGlyph text="Unresolved specification details or missing data that stop the next stage." />
-                    </TableHead>
-                    <TableHead
-                      className="whitespace-normal text-muted-foreground"
-                      scope="col"
-                    >
-                      Reported / reproduced
-                      <InfoGlyph text="Reported: values claimed by the source, unverified. Reproduced: values from our own runs." />
-                    </TableHead>
-                    <TableHead
-                      className="whitespace-normal text-muted-foreground"
-                      scope="col"
-                    >
-                      Updated (UTC)
-                    </TableHead>
-                    <TableHead
-                      className="whitespace-normal text-muted-foreground"
-                      scope="col"
-                    >
-                      <span className="sr-only">Actions</span>
-                    </TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {pageRows.map((paper) => {
-                    const editingDraft =
-                      draft !== null && draft.id === paper.id ? draft : null;
-                    return (
-                      <TableRow
-                        className="border-border border-b [&>td]:align-top [&>th]:align-top"
-                        data-paper-id={paper.id}
-                        key={paper.id}
-                      >
+                      <Pencil aria-hidden="true" className="size-3.5" />
+                      Edit
+                    </Button>
+                  </div>
+                  <div className="rounded-lg border border-border bg-card p-3">
+                    <p className="font-medium text-muted-foreground text-xs">
+                      Summary &amp; Notes
+                    </p>
+                    <p className="mt-1 text-sm leading-relaxed">
+                      {activePaper.notes === null
+                        ? "No summary notes recorded."
+                        : formatPaperNotes(activePaper.notes)}
+                    </p>
+                  </div>
+                  <div className="rounded-lg border border-warning-border/40 bg-card p-3">
+                    <p className="font-medium text-warning-foreground text-xs">
+                      Reproduction Blockers
+                    </p>
+                    <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed">
+                      {activePaper.blockers ?? "No blockers recorded"}
+                    </p>
+                  </div>
+                </div>
+              }
+              main={
+                <TableScroll label="Research papers table" minWidth="48rem">
+                  <Table className="w-full text-sm" data-click-private="">
+                    <TableCaption className="sr-only">
+                      Research papers
+                    </TableCaption>
+                    <TableHeader>
+                      <TableRow className="border-border border-b text-left text-muted-foreground text-xs">
                         <TableHead
-                          className="h-auto min-w-72 max-w-md whitespace-normal py-1 font-normal"
-                          scope="row"
+                          className="whitespace-normal text-muted-foreground"
+                          scope="col"
                         >
-                          {paper.sourceUrl === null ? (
-                            paper.title
-                          ) : (
-                            <a
-                              className="underline underline-offset-2"
-                              href={paper.sourceUrl}
-                              rel="noreferrer noopener"
-                              target="_blank"
-                            >
-                              {paper.title}
-                            </a>
-                          )}
-                          <div className="text-muted-foreground text-xs">
-                            {[
-                              paper.kind === "article" ? "Article" : null,
-                              paper.authors,
-                              paper.year === null ? null : String(paper.year),
-                              paper.identifier,
-                            ]
-                              .filter((part) => part !== null)
-                              .join(" · ")}
-                          </div>
-                          {editingDraft ? (
-                            <textarea
-                              aria-label={`${paper.title} notes`}
-                              className={areaClass}
-                              maxLength={4000}
-                              onChange={(event) =>
-                                setDraft({
-                                  ...editingDraft,
-                                  notes: event.target.value,
-                                })
-                              }
-                              placeholder="Notes"
-                              value={editingDraft.notes}
-                            />
-                          ) : paper.notes === null ? null : (
-                            <p className="mt-1 text-xs">
-                              {formatPaperNotes(paper.notes)}
-                            </p>
-                          )}
+                          Paper
                         </TableHead>
-                        <TableCell
-                          className="whitespace-normal py-1"
-                          data-stage={paper.stage}
+                        <TableHead
+                          className="whitespace-normal text-muted-foreground"
+                          scope="col"
                         >
-                          {editingDraft ? (
-                            <select
-                              aria-label={`${paper.title} stage`}
-                              className={selectClass}
-                              onChange={(event) =>
-                                setDraft({
-                                  ...editingDraft,
-                                  stage: event.target
-                                    .value as ResearchPaperStageValue,
-                                })
-                              }
-                              value={editingDraft.stage}
-                            >
-                              {RESEARCH_PAPER_STAGE_VALUES.map((stage) => (
-                                <option key={stage} value={stage}>
-                                  {labelFor(STAGE_LABELS, stage)}
-                                </option>
-                              ))}
-                            </select>
-                          ) : (
-                            labelFor(STAGE_LABELS, paper.stage)
-                          )}
-                        </TableCell>
-                        <TableCell
-                          className="whitespace-normal py-1"
-                          data-verdict={paper.verdict}
+                          Stage
+                          <InfoGlyph text="Queued → ingested → spec extracted → implemented → backtested → forward tested → verdict." />
+                        </TableHead>
+                        <TableHead
+                          className="whitespace-normal text-muted-foreground"
+                          scope="col"
                         >
-                          {editingDraft ? (
-                            <select
-                              aria-label={`${paper.title} verdict`}
-                              className={selectClass}
-                              onChange={(event) =>
-                                setDraft({
-                                  ...editingDraft,
-                                  verdict: event.target
-                                    .value as ResearchPaperVerdictValue,
-                                })
-                              }
-                              value={editingDraft.verdict}
-                            >
-                              {RESEARCH_PAPER_VERDICT_VALUES.map((verdict) => (
-                                <option key={verdict} value={verdict}>
-                                  {verdict}
-                                </option>
-                              ))}
-                            </select>
-                          ) : (
-                            paper.verdict
-                          )}
-                        </TableCell>
-                        <TableCell className="min-w-56 max-w-sm whitespace-normal py-1 text-xs">
-                          {editingDraft ? (
-                            <textarea
-                              aria-label={`${paper.title} blockers`}
-                              className={areaClass}
-                              maxLength={4000}
-                              onChange={(event) =>
-                                setDraft({
-                                  ...editingDraft,
-                                  blockers: event.target.value,
-                                })
-                              }
-                              value={editingDraft.blockers}
-                            />
-                          ) : (
-                            (paper.blockers ?? "No blockers recorded")
-                          )}
-                        </TableCell>
-                        <TableCell className="min-w-40 whitespace-normal py-1 font-mono text-xs">
-                          {editingDraft ? (
-                            <div className="space-y-1">
-                              <textarea
-                                aria-label={`${paper.title} reported metrics`}
-                                className={areaClass}
-                                onChange={(event) =>
-                                  setDraft({
-                                    ...editingDraft,
-                                    reported: event.target.value,
-                                  })
-                                }
-                                placeholder="sharpe=1.13"
-                                value={editingDraft.reported}
-                              />
-                              <textarea
-                                aria-label={`${paper.title} reproduced metrics`}
-                                className={areaClass}
-                                onChange={(event) =>
-                                  setDraft({
-                                    ...editingDraft,
-                                    reproduced: event.target.value,
-                                  })
-                                }
-                                placeholder="sharpe=0.9"
-                                value={editingDraft.reproduced}
-                              />
-                            </div>
-                          ) : (
-                            <div>
-                              <div>
-                                R: {formatMetrics(paper.reportedMetrics)}
-                              </div>
-                              <div>
-                                P: {formatMetrics(paper.reproducedMetrics)}
-                              </div>
-                            </div>
-                          )}
-                        </TableCell>
-                        <TableCell className="whitespace-normal py-1 font-mono text-muted-foreground text-xs">
-                          {formatTimestamp(paper.updatedAt)}
-                        </TableCell>
-                        <TableCell className="whitespace-normal py-1 text-right">
-                          {editingDraft ? (
-                            <span className="inline-flex gap-1">
-                              <Button
-                                disabled={busy}
-                                onClick={() => void save(editingDraft)}
-                                type="button"
-                              >
-                                Save
-                              </Button>
-                              <Button
-                                onClick={() => setDraft(null)}
-                                type="button"
-                                variant="secondary"
-                              >
-                                Cancel
-                              </Button>
-                            </span>
-                          ) : (
-                            <Button
-                              aria-label={`Edit ${paper.title}`}
-                              onClick={() => edit(paper)}
-                              type="button"
-                              variant="secondary"
-                            >
-                              <Pencil aria-hidden="true" className="size-4" />
-                              Edit
-                            </Button>
-                          )}
-                        </TableCell>
+                          Verdict
+                          <InfoGlyph text="Pending until a reproduced backtest and forward test exist." />
+                        </TableHead>
+                        <TableHead
+                          className="whitespace-normal text-muted-foreground"
+                          scope="col"
+                        >
+                          Reported / reproduced
+                          <InfoGlyph text="Reported: values claimed by the source, unverified. Reproduced: values from our own runs." />
+                        </TableHead>
+                        <TableHead
+                          className="whitespace-normal text-muted-foreground"
+                          scope="col"
+                        >
+                          Updated (UTC)
+                        </TableHead>
+                        <TableHead
+                          className="whitespace-normal text-muted-foreground"
+                          scope="col"
+                        >
+                          <span className="sr-only">Actions</span>
+                        </TableHead>
                       </TableRow>
-                    );
-                  })}
-                </TableBody>
-              </Table>
-            </TableScroll>
+                    </TableHeader>
+                    <TableBody>
+                      {pageRows.map((paper) => {
+                        const editingDraft =
+                          draft !== null && draft.id === paper.id
+                            ? draft
+                            : null;
+                        const selected = activePaper.id === paper.id;
+                        return (
+                          <TableRow
+                            className={
+                              selected
+                                ? "border-border border-b bg-[var(--vx-viz-gold-accent)]/10 [&>td]:align-top [&>th]:align-top"
+                                : "border-border border-b hover:bg-muted/40 [&>td]:align-top [&>th]:align-top"
+                            }
+                            data-paper-id={paper.id}
+                            data-selected={String(selected)}
+                            key={paper.id}
+                          >
+                            <TableHead
+                              className="h-auto min-w-72 max-w-md whitespace-normal py-1 font-normal"
+                              scope="row"
+                            >
+                              {paper.sourceUrl === null ? (
+                                paper.title
+                              ) : (
+                                <a
+                                  className="underline underline-offset-2"
+                                  href={paper.sourceUrl}
+                                  rel="noreferrer noopener"
+                                  target="_blank"
+                                >
+                                  {paper.title}
+                                </a>
+                              )}
+                              <div className="text-muted-foreground text-xs">
+                                {[
+                                  paper.kind === "article" ? "Article" : null,
+                                  paper.authors,
+                                  paper.year === null
+                                    ? null
+                                    : String(paper.year),
+                                  paper.identifier,
+                                ]
+                                  .filter((part) => part !== null)
+                                  .join(" · ")}
+                              </div>
+                              {editingDraft ? (
+                                <textarea
+                                  aria-label={`${paper.title} notes`}
+                                  className={areaClass}
+                                  maxLength={4000}
+                                  onChange={(event) =>
+                                    setDraft({
+                                      ...editingDraft,
+                                      notes: event.target.value,
+                                    })
+                                  }
+                                  placeholder="Notes"
+                                  value={editingDraft.notes}
+                                />
+                              ) : paper.notes === null ? null : (
+                                <p className="mt-1 text-xs">
+                                  {formatPaperNotes(paper.notes)}
+                                </p>
+                              )}
+                            </TableHead>
+                            <TableCell
+                              className="whitespace-normal py-1"
+                              data-stage={paper.stage}
+                            >
+                              {editingDraft ? (
+                                <SegmentedPills
+                                  ariaLabel={`${paper.title} stage`}
+                                  onChange={(stage) =>
+                                    setDraft({ ...editingDraft, stage })
+                                  }
+                                  options={RESEARCH_PAPER_STAGE_VALUES.map(
+                                    (stage) => ({
+                                      label: labelFor(STAGE_LABELS, stage),
+                                      value: stage,
+                                    })
+                                  )}
+                                  value={editingDraft.stage}
+                                />
+                              ) : (
+                                <span className="inline-flex rounded-full border border-border bg-muted/50 px-2 py-0.5 text-xs">
+                                  {labelFor(STAGE_LABELS, paper.stage)}
+                                </span>
+                              )}
+                            </TableCell>
+                            <TableCell
+                              className="whitespace-normal py-1"
+                              data-verdict={paper.verdict}
+                            >
+                              {editingDraft ? (
+                                <div className="space-y-2">
+                                  <SegmentedPills
+                                    ariaLabel={`${paper.title} verdict`}
+                                    onChange={(verdict) =>
+                                      setDraft({ ...editingDraft, verdict })
+                                    }
+                                    options={RESEARCH_PAPER_VERDICT_VALUES.map(
+                                      (verdict) => ({
+                                        label: verdict,
+                                        value: verdict,
+                                      })
+                                    )}
+                                    value={editingDraft.verdict}
+                                  />
+                                  <textarea
+                                    aria-label={`${paper.title} blockers`}
+                                    className={areaClass}
+                                    maxLength={4000}
+                                    onChange={(event) =>
+                                      setDraft({
+                                        ...editingDraft,
+                                        blockers: event.target.value,
+                                      })
+                                    }
+                                    placeholder="Reproduction blockers"
+                                    value={editingDraft.blockers}
+                                  />
+                                </div>
+                              ) : (
+                                <span className="inline-flex rounded-full border border-border bg-muted/50 px-2 py-0.5 text-xs">
+                                  {paper.verdict}
+                                </span>
+                              )}
+                            </TableCell>
+                            <TableCell className="min-w-40 whitespace-normal py-1 font-mono text-xs">
+                              {editingDraft ? (
+                                <div className="space-y-1">
+                                  <textarea
+                                    aria-label={`${paper.title} reported metrics`}
+                                    className={areaClass}
+                                    onChange={(event) =>
+                                      setDraft({
+                                        ...editingDraft,
+                                        reported: event.target.value,
+                                      })
+                                    }
+                                    placeholder="sharpe=1.13"
+                                    value={editingDraft.reported}
+                                  />
+                                  <textarea
+                                    aria-label={`${paper.title} reproduced metrics`}
+                                    className={areaClass}
+                                    onChange={(event) =>
+                                      setDraft({
+                                        ...editingDraft,
+                                        reproduced: event.target.value,
+                                      })
+                                    }
+                                    placeholder="sharpe=0.9"
+                                    value={editingDraft.reproduced}
+                                  />
+                                </div>
+                              ) : (
+                                <div>
+                                  <div>
+                                    R: {formatMetrics(paper.reportedMetrics)}
+                                  </div>
+                                  <div>
+                                    P: {formatMetrics(paper.reproducedMetrics)}
+                                  </div>
+                                </div>
+                              )}
+                            </TableCell>
+                            <TableCell className="whitespace-normal py-1 font-mono text-muted-foreground text-xs">
+                              {formatTimestamp(paper.updatedAt)}
+                            </TableCell>
+                            <TableCell className="whitespace-normal py-1 text-right">
+                              {editingDraft ? (
+                                <span className="inline-flex gap-1">
+                                  <Button
+                                    disabled={busy}
+                                    onClick={() => void save(editingDraft)}
+                                    type="button"
+                                  >
+                                    Save
+                                  </Button>
+                                  <Button
+                                    onClick={() => setDraft(null)}
+                                    type="button"
+                                    variant="secondary"
+                                  >
+                                    Cancel
+                                  </Button>
+                                </span>
+                              ) : (
+                                <span className="inline-flex gap-1">
+                                  <Button
+                                    aria-label={`Inspect ${paper.title}`}
+                                    aria-pressed={selected}
+                                    onClick={() => setSelectedPaperId(paper.id)}
+                                    size="sm"
+                                    type="button"
+                                    variant={selected ? "secondary" : "ghost"}
+                                  >
+                                    Dossier
+                                  </Button>
+                                  <Button
+                                    aria-label={`Edit ${paper.title}`}
+                                    onClick={() => edit(paper)}
+                                    type="button"
+                                    variant="secondary"
+                                  >
+                                    <Pencil
+                                      aria-hidden="true"
+                                      className="size-4"
+                                    />
+                                    Edit
+                                  </Button>
+                                </span>
+                              )}
+                            </TableCell>
+                          </TableRow>
+                        );
+                      })}
+                    </TableBody>
+                  </Table>
+                </TableScroll>
+              }
+            />
             <PapersPager
               onPage={setPage}
               page={currentPage}

@@ -5,11 +5,11 @@ import {
   BACKTEST_STUDY_TAG,
   QC_IDEA_TAG,
   STRATEGY_STATUS_VALUES,
-  strategyDeploymentBlock,
   type StrategyGetOutput,
   type StrategyParamOutput,
   type StrategyPresetOutput,
   type StrategyStatusValue,
+  strategyDeploymentBlock,
 } from "@darkfactory/api";
 import {
   Badge,
@@ -62,8 +62,9 @@ import {
   type StrategyTab,
   strategyBadges,
 } from "./strategy-library-model.ts";
-import { ParamField, selectClass } from "./strategy-param-field.tsx";
+import { ParamField } from "./strategy-param-field.tsx";
 import { StrategyReelStudy } from "./strategy-reel-study.tsx";
+import { SegmentedPills } from "./terminal-controls.tsx";
 
 // External links from a strategy description (source dashboard, code), opened in a new tab.
 export const StrategyLinks = ({
@@ -312,25 +313,18 @@ const OverviewTab = ({
             value={name}
           />
         </label>
-        <label className="text-xs">
-          Status
-          <select
-            aria-label="Status"
-            className={selectClass}
-            onChange={(event) =>
-              setStatus(event.target.value as StrategyStatusValue)
-            }
+        <div className="space-y-1 text-xs md:col-span-2">
+          <span className="block">Status</span>
+          <SegmentedPills
+            ariaLabel="Status"
+            onChange={setStatus}
+            options={STRATEGY_STATUS_VALUES.map((value) => ({
+              label: STRATEGY_STATUS_LABELS[value],
+              value,
+            }))}
             value={status}
-          >
-            {STRATEGY_STATUS_VALUES.map((value) => {
-              return (
-                <option key={value} value={value}>
-                  {STRATEGY_STATUS_LABELS[value]}
-                </option>
-              );
-            })}
-          </select>
-        </label>
+          />
+        </div>
         <label className="text-xs">
           Section
           <InfoGlyph text="Operator folder for grouping the board. Blank means Unsorted." />

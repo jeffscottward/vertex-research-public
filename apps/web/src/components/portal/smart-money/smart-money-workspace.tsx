@@ -47,6 +47,8 @@ import { writeQuery } from "../backtest-lab-query.ts";
 import { FlowSentimentGauge } from "../flow/flow-sentiment-gauge.tsx";
 import { PremiumTreemapChart } from "../premium-treemap-chart.tsx";
 import { describeResearchLensFailure } from "../research-lenses-client.ts";
+import { SegmentedPills } from "../terminal-controls.tsx";
+import { UnusualActivityScreener } from "../unusual-activity-screener.tsx";
 import {
   createBrowserSmartMoneyGateway,
   type SmartMoneyGateway,
@@ -67,14 +69,17 @@ import {
   SmartMoneyFreshnessStrip,
   SmartMoneyInsiderClustersPanel,
 } from "./smart-money-sections.tsx";
-import { UnusualActivityScreener } from "../unusual-activity-screener.tsx";
+
+type SmartMoneyFeedTab =
+  | "options"
+  | "unusual"
+  | "insiders"
+  | "congress"
+  | "f13";
 
 // Smart money, PR 2: market-wide options premium from large trades (at least $100,000 each),
 // summed per ticker from QuantData gainers-losers captures. The server ranks and filters.
 // Research only: these lists are not trade signals, and nothing here places an order.
-
-const selectClass =
-  "h-11 min-w-0 flex-1 rounded-md border border-input bg-background px-3 text-sm sm:w-44 sm:flex-none";
 const inputClass =
   "h-11 w-full min-w-0 rounded-md border border-input bg-background px-3 font-mono text-sm uppercase placeholder:normal-case sm:w-28";
 const linkClass =
@@ -454,6 +459,7 @@ export const SmartMoneyWorkspace = ({
   }));
   const [tickerDraft, setTickerDraft] = useState(settings.ticker);
   const [congressPurchasesOnly, setCongressPurchasesOnly] = useState(true);
+  const [activeFeed, setActiveFeed] = useState<SmartMoneyFeedTab>("options");
   const [state, setState] = useState<RankingState>({ type: "loading" });
   const [statusState, setStatusState] = useState<
     SectionLoadState<OpenbbStatusOutput>
@@ -605,40 +611,26 @@ export const SmartMoneyWorkspace = ({
 
   const controls = (
     <div className="flex w-full flex-wrap items-center gap-3">
-      <label className="flex w-full items-center gap-2 text-sm sm:w-auto">
-        <span>Sessions</span>
-        <select
-          className={selectClass}
-          onChange={(event) =>
-            update({
-              sessions: Number(event.target.value) as SmartMoneySessionWindow,
-            })
-          }
-          value={settings.sessions}
-        >
-          {SESSION_WINDOWS.map((span) => (
-            <option key={span} value={span}>
-              {sessionsLabel(span)}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label className="flex w-full items-center gap-2 text-sm sm:w-auto">
-        <span>Sort</span>
-        <select
-          className={selectClass}
-          onChange={(event) =>
-            update({ sort: event.target.value as SmartMoneySort })
-          }
-          value={settings.sort}
-        >
-          {SORTS.map((name) => (
-            <option key={name} value={name}>
-              {SORT_LABELS[name]}
-            </option>
-          ))}
-        </select>
-      </label>
+      <SegmentedPills
+        ariaLabel="Sessions"
+        onChange={(next) =>
+          update({ sessions: Number(next) as SmartMoneySessionWindow })
+        }
+        options={SESSION_WINDOWS.map((span) => ({
+          label: sessionsLabel(span),
+          value: String(span),
+        }))}
+        value={String(settings.sessions)}
+      />
+      <SegmentedPills
+        ariaLabel="Sort"
+        onChange={(next) => update({ sort: next as SmartMoneySort })}
+        options={SORTS.map((name) => ({
+          label: SORT_LABELS[name],
+          value: name,
+        }))}
+        value={settings.sort}
+      />
     </div>
   );
 
@@ -696,68 +688,49 @@ export const SmartMoneyWorkspace = ({
         </Button>
       </form>
 
-      <Panel
-        flush
-        headingId="smart-money-premium-heading"
-        title="Large options trades (QuantData)"
-      >
-        <div className="border-b px-4 py-3">{controls}</div>
-        {state.type === "loading" ? (
-          <p
-            aria-busy="true"
-            className="p-4 text-muted-foreground text-sm"
-            role="status"
-          >
-            Loading ranking…
-          </p>
-        ) : null}
-        {state.type === "error" ? (
-          <div className="space-y-2 p-4" role="alert">
-            <p className="text-sm">Ranking not loaded: {state.message}</p>
-            <Button
-              className="min-h-11"
-              onClick={() => void load(settings)}
-              size="sm"
-              variant="secondary"
-            >
-              <RotateCcw aria-hidden="true" className="size-4" />
-              Try again
-            </Button>
-          </div>
-        ) : null}
-        {ranking === null ? null : (
-          <RankingBody ranking={ranking} settings={settings} />
-        )}
-        <p className="border-t px-4 py-3 text-muted-foreground text-xs">
-          Premium is the dollar value of option trades of at least $100,000
-          each, summed per ticker. Bullish and bearish follow the trade side
-          QuantData reports; net is bullish minus bearish. A ranking shows where
-          large money traded, not why. Research only; not a trade signal; no
-          orders.
-        </p>
-      </Panel>
+      <div className="sticky top-0 z-10 -mx-1 border-border border-b bg-background/95 px-1 py-2 backdrop-blur supports-[backdrop-filter]:bg-background/80">
+        <SegmentedPills
+          ariaLabel="Smart money feeds"
+          onChange={setActiveFeed}
+          options={[
+            { label: "Options Flow", value: "options" },
+            ...(gateway.unusualActivity === undefined
+              ? []
+              : [{ label: "Unusual Activity", value: "unusual" as const }]),
+            { label: "Form 4 Insiders", value: "insiders" },
+            ...(gateway.congressFeed === undefined
+              ? []
+              : [{ label: "Congress", value: "congress" as const }]),
+            ...(gateway.changes13f === undefined
+              ? []
+              : [{ label: "13F Institutional", value: "f13" as const }]),
+          ]}
+          value={activeFeed}
+        />
+      </div>
 
-      {gateway.unusualActivity === undefined ? null : (
+      <div data-smart-money-tab="options" hidden={activeFeed !== "options"}>
         <Panel
-          description="Stored option prints flagged unusual or with volume above open interest, sorted by total premium."
-          title="Unusual options activity"
+          flush
+          headingId="smart-money-premium-heading"
+          title="Large options trades (QuantData)"
         >
-          {unusualState.type === "loading" ? (
+          <div className="border-b px-4 py-3">{controls}</div>
+          {state.type === "loading" ? (
             <p
-              aria-live="polite"
+              aria-busy="true"
               className="p-4 text-muted-foreground text-sm"
               role="status"
             >
-              Loading unusual options activity…
+              Loading ranking…
             </p>
-          ) : unusualState.type === "error" ? (
+          ) : null}
+          {state.type === "error" ? (
             <div className="space-y-2 p-4" role="alert">
-              <p className="text-sm">
-                Unusual options activity not loaded: {unusualState.message}
-              </p>
+              <p className="text-sm">Ranking not loaded: {state.message}</p>
               <Button
                 className="min-h-11"
-                onClick={() => void loadUnusual(settings.ticker)}
+                onClick={() => void load(settings)}
                 size="sm"
                 variant="secondary"
               >
@@ -765,61 +738,111 @@ export const SmartMoneyWorkspace = ({
                 Try again
               </Button>
             </div>
-          ) : (
-            <div className="space-y-2 p-4">
-              <UnusualActivityScreener
-                emptyMessage={
-                  settings.ticker !== ALL_TICKERS &&
-                  !unusualState.data.coveredTickers.includes(settings.ticker)
-                    ? `Stored contract-level unusual flow covers ${unusualState.data.coveredTickers.join(", ")}. Open /stock/${settings.ticker}?tab=analytics for ${settings.ticker} live unusual flow.`
-                    : "No unusual option contracts stored in this window."
-                }
-                linkTickers
-                rows={fromSmartMoneyUnusual(unusualState.data.rows)}
-                subtitle={`Covered tickers: ${unusualState.data.coveredTickers.join(", ")} · last ${unusualState.data.hours} h`}
-              />
-              <p className="text-muted-foreground text-xs">
-                Source: {unusualState.data.source} · Delay:{" "}
-                {unusualState.data.delay}
-              </p>
-            </div>
+          ) : null}
+          {ranking === null ? null : (
+            <RankingBody ranking={ranking} settings={settings} />
           )}
+          <p className="border-t px-4 py-3 text-muted-foreground text-xs">
+            Premium is the dollar value of option trades of at least $100,000
+            each, summed per ticker. Bullish and bearish follow the trade side
+            QuantData reports; net is bullish minus bearish. A ranking shows
+            where large money traded, not why. Research only; not a trade
+            signal; no orders.
+          </p>
         </Panel>
+      </div>
+
+      {gateway.unusualActivity === undefined ? null : (
+        <div data-smart-money-tab="unusual" hidden={activeFeed !== "unusual"}>
+          <Panel
+            description="Stored option prints flagged unusual or with volume above open interest, sorted by total premium."
+            title="Unusual options activity"
+          >
+            {unusualState.type === "loading" ? (
+              <p
+                aria-live="polite"
+                className="p-4 text-muted-foreground text-sm"
+                role="status"
+              >
+                Loading unusual options activity…
+              </p>
+            ) : unusualState.type === "error" ? (
+              <div className="space-y-2 p-4" role="alert">
+                <p className="text-sm">
+                  Unusual options activity not loaded: {unusualState.message}
+                </p>
+                <Button
+                  className="min-h-11"
+                  onClick={() => void loadUnusual(settings.ticker)}
+                  size="sm"
+                  variant="secondary"
+                >
+                  <RotateCcw aria-hidden="true" className="size-4" />
+                  Try again
+                </Button>
+              </div>
+            ) : (
+              <div className="space-y-2 p-4">
+                <UnusualActivityScreener
+                  emptyMessage={
+                    settings.ticker !== ALL_TICKERS &&
+                    !unusualState.data.coveredTickers.includes(settings.ticker)
+                      ? `Stored contract-level unusual flow covers ${unusualState.data.coveredTickers.join(", ")}. Open /stock/${settings.ticker}?tab=analytics for ${settings.ticker} live unusual flow.`
+                      : "No unusual option contracts stored in this window."
+                  }
+                  linkTickers
+                  rows={fromSmartMoneyUnusual(unusualState.data.rows)}
+                  subtitle={`Covered tickers: ${unusualState.data.coveredTickers.join(", ")} · last ${unusualState.data.hours} h`}
+                />
+                <p className="text-muted-foreground text-xs">
+                  Source: {unusualState.data.source} · Delay:{" "}
+                  {unusualState.data.delay}
+                </p>
+              </div>
+            )}
+          </Panel>
+        </div>
       )}
 
-      {gateway.insiderClusters === undefined ? (
-        <p className="text-sm">
-          <a
-            className="inline-flex min-h-11 items-center underline underline-offset-4"
-            href="/insider-clusters"
-          >
-            Insider cluster buys (SEC Form 4)
-          </a>
-        </p>
-      ) : (
-        <SmartMoneyInsiderClustersPanel
-          onRetry={() => void loadInsiders(settings.ticker)}
-          state={insidersState}
-          ticker={settings.ticker}
-        />
-      )}
+      <div data-smart-money-tab="insiders" hidden={activeFeed !== "insiders"}>
+        {gateway.insiderClusters === undefined ? (
+          <p className="text-sm">
+            <a
+              className="inline-flex min-h-11 items-center underline underline-offset-4"
+              href="/insider-clusters"
+            >
+              Insider cluster buys (SEC Form 4)
+            </a>
+          </p>
+        ) : (
+          <SmartMoneyInsiderClustersPanel
+            onRetry={() => void loadInsiders(settings.ticker)}
+            state={insidersState}
+            ticker={settings.ticker}
+          />
+        )}
+      </div>
 
       {gateway.congressFeed === undefined ? null : (
-        <SmartMoneyCongressPanel
-          onModeChange={setCongressPurchasesOnly}
-          onRetry={() => void loadCongress(settings.ticker)}
-          purchasesOnly={congressPurchasesOnly}
-          state={congressState}
-          ticker={settings.ticker}
-        />
+        <div data-smart-money-tab="congress" hidden={activeFeed !== "congress"}>
+          <SmartMoneyCongressPanel
+            onModeChange={setCongressPurchasesOnly}
+            onRetry={() => void loadCongress(settings.ticker)}
+            purchasesOnly={congressPurchasesOnly}
+            state={congressState}
+            ticker={settings.ticker}
+          />
+        </div>
       )}
 
       {gateway.changes13f === undefined ? null : (
-        <SmartMoney13fChangesPanel
-          onRetry={() => void loadChanges13f(settings.ticker)}
-          state={changes13fState}
-          ticker={settings.ticker}
-        />
+        <div data-smart-money-tab="f13" hidden={activeFeed !== "f13"}>
+          <SmartMoney13fChangesPanel
+            onRetry={() => void loadChanges13f(settings.ticker)}
+            state={changes13fState}
+            ticker={settings.ticker}
+          />
+        </div>
       )}
     </div>
   );

@@ -58,6 +58,11 @@ import {
   roundHandleFlags,
 } from "./portfolio-monitor-tables.tsx";
 import { usePositionActions } from "./position-actions.tsx";
+import {
+  RiskCapBar,
+  SegmentedPills,
+  TerminalSplitPane,
+} from "./terminal-controls.tsx";
 import type { VertexOrdersGateway } from "./vertex-orders-client.ts";
 
 export const INTERVAL_STORAGE_KEY = "vertex.monitor.interval.v1";
@@ -757,28 +762,23 @@ export const PortfolioMonitor = ({
             <AccountBadge account={snapshot.account} />
           )}
           <IbkrRecoveryButton model={recoveryModel} nowMs={nowMs} />
-          <label
+          <span
             className="text-muted-foreground text-xs"
-            htmlFor="pm-interval"
+            id="pm-interval-label"
           >
             Refresh
-          </label>
-          <select
-            className="min-h-11 rounded-md border border-border-strong bg-surface px-2 text-foreground text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            id="pm-interval"
-            onChange={(event) =>
-              setIntervalS(normalizeInterval(Number(event.target.value)))
-            }
-            value={intervalS}
-          >
-            {REFRESH_INTERVALS.map((seconds) => {
-              return (
-                <option key={seconds} value={seconds}>
-                  {`every ${seconds} s`}
-                </option>
-              );
-            })}
-          </select>
+          </span>
+          <div id="pm-interval">
+            <SegmentedPills
+              ariaLabel="Refresh interval"
+              onChange={(val) => setIntervalS(normalizeInterval(Number(val)))}
+              options={REFRESH_INTERVALS.map((seconds) => ({
+                label: `${seconds}s`,
+                value: String(seconds),
+              }))}
+              value={String(intervalS)}
+            />
+          </div>
         </div>
       </header>
       <IbkrRecoveryPanel model={recoveryModel} nowMs={nowMs} />
@@ -801,18 +801,96 @@ export const PortfolioMonitor = ({
           </p>
         </div>
       </CollapsibleSummary>
-      <StickyTabs
-        defaultValue={defaultTab}
-        {...(initialTab === undefined ? {} : { initialValue: initialTab })}
-        label="Portfolio views"
-        tabs={[...sectionTabs, ...extraTabs].map((tab) => ({
-          ...tab,
-          content: (
-            <TabShown onShown={onTabShown} value={tab.value}>
-              {tab.content}
-            </TabShown>
-          ),
-        }))}
+      <TerminalSplitPane
+        detail={
+          <div className="space-y-4" data-slot="portfolio-risk-panel">
+            <h3 className="font-semibold text-sm">
+              Risk Cap Utilization (Hard Gates)
+            </h3>
+            {snapshot === null ? (
+              <p className="text-muted-foreground text-xs">
+                Waiting for IBKR account snapshot to compute live cap
+                utilization.
+              </p>
+            ) : (
+              (() => {
+                const nlv = snapshot.summary.netLiquidation ?? 0;
+                const optionPositions =
+                  snapshot.positions.filter(isOptionPosition);
+                let largestOptionValue = 0;
+                let totalOptionValue = 0;
+                for (const pos of optionPositions) {
+                  const value = Math.abs(pos.marketValue ?? 0);
+                  totalOptionValue += value;
+                  if (value > largestOptionValue) largestOptionValue = value;
+                }
+                const largestOptionPct =
+                  nlv > 0 ? (largestOptionValue / nlv) * 100 : 0;
+                const totalOptionPct =
+                  nlv > 0 ? (totalOptionValue / nlv) * 100 : 0;
+                return (
+                  <div className="space-y-4">
+                    <RiskCapBar
+                      currentPct={largestOptionPct}
+                      label="Single-Position Max Loss Cap"
+                      limitPct={2}
+                    />
+                    <RiskCapBar
+                      currentPct={largestOptionPct}
+                      label="Short-Dated Name Cap"
+                      limitPct={2}
+                      tone="info"
+                    />
+                    <RiskCapBar
+                      currentPct={totalOptionPct}
+                      label="LEAPS Name Cap (≥365 DTE)"
+                      limitPct={6}
+                      tone="gold"
+                    />
+                    <div className="rounded-lg border border-border bg-card p-3 text-xs">
+                      <p className="font-medium text-muted-foreground">
+                        Positions Summary
+                      </p>
+                      <dl className="mt-2 grid grid-cols-2 gap-2 font-mono tabular-nums">
+                        <div>
+                          <dt className="text-muted-foreground">Total</dt>
+                          <dd className="font-semibold text-foreground">
+                            {snapshot.positions.length}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="text-muted-foreground">Options</dt>
+                          <dd className="font-semibold text-foreground">
+                            {optionPositions.length}
+                          </dd>
+                        </div>
+                      </dl>
+                    </div>
+                  </div>
+                );
+              })()
+            )}
+          </div>
+        }
+        main={
+          <div className="p-4">
+            <StickyTabs
+              defaultValue={defaultTab}
+              {...(initialTab === undefined
+                ? {}
+                : { initialValue: initialTab })}
+              label="Portfolio views"
+              tabs={[...sectionTabs, ...extraTabs].map((tab) => ({
+                ...tab,
+                content: (
+                  <TabShown onShown={onTabShown} value={tab.value}>
+                    {tab.content}
+                  </TabShown>
+                ),
+              }))}
+            />
+          </div>
+        }
       />
       {snapshot === null ? null : <MessageList messages={snapshot.messages} />}
       {orderActions?.dialog}

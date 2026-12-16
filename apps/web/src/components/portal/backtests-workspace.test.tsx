@@ -513,6 +513,7 @@ describe("papers arXiv intake", () => {
         .mockResolvedValueOnce({ paper: paper(), created: false }),
     };
     const container = await mount(<PapersWorkspace gateway={gateway} />);
+    await clickButton("+ Add arXiv / Paper");
     const input = document.querySelector<HTMLInputElement>(
       '[aria-label="arXiv ID or URL"]'
     )!;
@@ -543,6 +544,7 @@ describe("papers arXiv intake", () => {
       addFromArxiv: vi.fn(),
     };
     const container = await mount(<PapersWorkspace gateway={gateway} />);
+    await clickButton("+ Add arXiv / Paper");
     await clickButton("Add from arXiv");
     expect(gateway.addFromArxiv).not.toHaveBeenCalled();
     return expect(container.textContent).toContain(

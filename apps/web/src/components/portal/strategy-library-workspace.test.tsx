@@ -93,10 +93,17 @@ const click = async (element: HTMLElement) => {
   });
 };
 
-const setValue = async (
-  element: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement,
-  value: string
-) => {
+const setValue = async (element: HTMLElement, value: string) => {
+  if (element.dataset["slot"] === "segmented-pills") {
+    const btn = element.querySelector<HTMLButtonElement>(
+      `button[data-value="${value}"]`
+    );
+    if (btn === null) throw new Error(`Missing pill ${value}`);
+    return await act(async () => {
+      btn.click();
+      return await flush();
+    });
+  }
   return await act(async () => {
     const prototype =
       element instanceof HTMLTextAreaElement
@@ -118,49 +125,49 @@ const setValue = async (
 };
 
 const lookback = {
-  name: "lookback",
-  type: "integer" as const,
-  title: "Lookback bars",
   default: 20,
-  min: 5,
   max: 250,
+  min: 5,
+  name: "lookback",
   step: 1,
+  title: "Lookback bars",
+  type: "integer" as const,
 };
 const venue = {
-  name: "venue",
-  type: "choice" as const,
-  title: "Venue",
   default: "cme",
+  name: "venue",
   options: ["cme", "cboe"],
+  title: "Venue",
+  type: "choice" as const,
 };
 const stops = {
-  name: "use_stops",
-  type: "boolean" as const,
-  title: "Use stops",
   default: true,
+  name: "use_stops",
+  title: "Use stops",
+  type: "boolean" as const,
 };
 
 const summary = (
   overrides: Partial<StrategySummaryOutput> = {}
 ): StrategySummaryOutput => ({
-  id: "s-hmm",
-  slug: "hmm",
-  name: "HMM forward filter",
-  description: "Forward filtering only.",
-  kind: "python",
-  status: "researching",
-  sourceRef: "services/research/strategies/hmm.py",
-  tags: ["regime"],
-  favorite: false,
-  section: null,
-  params: [],
+  backtestCount: 0,
   createdAt: at,
-  updatedAt: at,
+  description: "Forward filtering only.",
+  externalValidation: null,
+  favorite: false,
+  id: "s-hmm",
+  kind: "python",
+  latestBacktest: null,
+  name: "HMM forward filter",
+  params: [],
   presetCount: 0,
   priority: "normal",
-  externalValidation: null,
-  backtestCount: 0,
-  latestBacktest: null,
+  section: null,
+  slug: "hmm",
+  sourceRef: "services/research/strategies/hmm.py",
+  status: "researching",
+  tags: ["regime"],
+  updatedAt: at,
   vertexStudy: null,
   ...overrides,
 });
@@ -168,26 +175,26 @@ const summary = (
 const rows = (): StrategySummaryOutput[] => [
   summary(),
   summary({
-    id: "s-jump",
-    slug: "jump",
-    name: "Jump model",
-    section: "Regime",
     backtestCount: 1,
+    id: "s-jump",
     latestBacktest: {
-      id: "bt-1",
+      cagr: 0.05,
       createdAt: at,
+      id: "bt-1",
+      maxDrawdown: -0.08,
       sharpe: 1.234,
       totalReturn: 0.1,
-      cagr: 0.05,
-      maxDrawdown: -0.08,
     },
+    name: "Jump model",
+    section: "Regime",
+    slug: "jump",
   }),
   summary({
+    favorite: true,
     id: "s-wheel",
-    slug: "wheel",
     name: "Options wheel",
     section: "Options",
-    favorite: true,
+    slug: "wheel",
   }),
 ];
 
@@ -195,9 +202,9 @@ const detailFor = (
   row: StrategySummaryOutput,
   extra: Partial<StrategyGetOutput> = {}
 ): StrategyGetOutput => ({
-  strategy: row,
-  presets: [],
   backtests: [],
+  presets: [],
+  strategy: row,
   ...extra,
 });
 
@@ -218,25 +225,25 @@ const gatewayWith = (
   [K in keyof StrategyLibraryGateway]: ReturnType<typeof vi.fn>;
 } => {
   return {
-    list: vi.fn(async () => rows()),
+    create: vi.fn(async (input) =>
+      toStrategy(summary({ id: "s-new", kind: input.kind, name: input.name }))
+    ),
     get: vi.fn(async (id: string) =>
       detailFor(rows().find((row) => row.id === id) ?? summary({ id }))
     ),
-    create: vi.fn(async (input) =>
-      toStrategy(summary({ id: "s-new", name: input.name, kind: input.kind }))
-    ),
-    update: vi.fn(async (input) =>
-      toStrategy(summary({ id: input.id, favorite: input.favorite ?? false }))
-    ),
-    savePreset: vi.fn(async (input) => ({
-      id: "p-1",
-      strategyId: input.strategyId,
-      name: input.name,
-      values: input.values,
-      createdAt: at,
-      updatedAt: at,
-    })),
+    list: vi.fn(async () => rows()),
     removePreset: vi.fn(async () => undefined),
+    savePreset: vi.fn(async (input) => ({
+      createdAt: at,
+      id: "p-1",
+      name: input.name,
+      strategyId: input.strategyId,
+      updatedAt: at,
+      values: input.values,
+    })),
+    update: vi.fn(async (input) =>
+      toStrategy(summary({ favorite: input.favorite ?? false, id: input.id }))
+    ),
     ...overrides,
   } as unknown as StrategyLibraryGateway & {
     [K in keyof StrategyLibraryGateway]: ReturnType<typeof vi.fn>;
@@ -264,7 +271,7 @@ describe("strategy library board", () => {
     expect(
       container.querySelector('[data-strategy-row="s-hmm"] [data-col="sharpe"]')
         ?.textContent
-    ).toBe("No linked backtest");
+    ).toBe("—");
     expect(
       container.querySelector('[data-strategy-row="s-hmm"]')?.textContent
     ).not.toContain("Not reported");
@@ -297,22 +304,22 @@ describe("strategy library board", () => {
         "sharpe"
       );
       expect(gateway.list).toHaveBeenLastCalledWith({
-        status: "researching",
         favorite: true,
         sort: "sharpe",
+        status: "researching",
       });
-      const source = container.querySelector<HTMLSelectElement>(
+      const source = container.querySelector<HTMLElement>(
         '[aria-label="Source filter"]'
       )!;
-      expect([...source.options].map((option) => option.text)).toContain(
-        "QuantJourney"
-      );
+      expect(
+        [...source.querySelectorAll("button")].map((b) => b.textContent)
+      ).toContain("QuantJourney");
       await setValue(source, "quantjourney");
       expect(gateway.list).toHaveBeenLastCalledWith({
-        status: "researching",
-        tag: "quantjourney",
         favorite: true,
         sort: "sharpe",
+        status: "researching",
+        tag: "quantjourney",
       });
       await setValue(source, "");
       await setValue(
@@ -326,10 +333,10 @@ describe("strategy library board", () => {
         return await flush();
       });
       expect(gateway.list).toHaveBeenLastCalledWith({
-        search: "jump",
-        status: "researching",
         favorite: true,
+        search: "jump",
         sort: "sharpe",
+        status: "researching",
       });
       expect(button("Favorites only").getAttribute("aria-pressed")).toBe(
         "true"
@@ -355,8 +362,8 @@ describe("strategy library board", () => {
       )
     );
     expect(gateway.update).toHaveBeenCalledWith({
-      id: "s-hmm",
       favorite: true,
+      id: "s-hmm",
     });
     expect(container.textContent).toContain("Favorited HMM forward filter.");
     await click(button("Cards"));
@@ -366,32 +373,32 @@ describe("strategy library board", () => {
 
   it("shows the Vertex result before the external claim in rows and cards", async () => {
     const external = {
-      sourceUrl: "https://youtu.be/XLMG6-SATRk",
-      sourceTitle: "I Backtested 10,000 Strategies",
-      sourceAuthor: "Lil Fish, YouTube",
-      publishedOn: "2026-09-24",
       claimedMethod: "10,500 strategies ranked by total net R.",
       claimedMetrics: [{ label: "Rank", value: "1 of 10,500" }],
+      publishedOn: "2026-09-24",
+      sourceAuthor: "Lil Fish, YouTube",
+      sourceTitle: "I Backtested 10,000 Strategies",
+      sourceUrl: "https://youtu.be/XLMG6-SATRk",
     };
     const studied = summary({
-      id: "s-study",
-      slug: "volume-spike-breakout",
-      name: "Volume spike breakout",
-      tags: ["backtest-study", "externally-pre-validated"],
       externalValidation: external,
+      id: "s-study",
+      name: "Volume spike breakout",
+      slug: "volume-spike-breakout",
+      tags: ["backtest-study", "externally-pre-validated"],
       vertexStudy: { kind: "strategy-backtest", verdict: "no-edge" },
     });
     const tagged = summary({
-      id: "s-failed",
-      slug: "tagged-failed",
-      name: "Tagged failed",
-      tags: ["failed"],
       externalValidation: external,
+      id: "s-failed",
+      name: "Tagged failed",
+      slug: "tagged-failed",
+      tags: ["failed"],
     });
     const pending = summary({
       id: "s-pending",
-      slug: "pending-study",
       name: "Pending study",
+      slug: "pending-study",
       tags: ["quantconnect-idea"],
     });
     const gateway = gatewayWith({
@@ -444,20 +451,20 @@ describe("strategy library board", () => {
 
   it("shows the High priority and Externally pre-validated badges in rows and cards, and none otherwise", async () => {
     const claimed = summary({
-      id: "s-spike",
-      slug: "volume-spike-breakout",
-      name: "Volume spike breakout",
-      section: "Reel ideas",
-      tags: ["research-only", "externally-pre-validated"],
-      priority: "high",
       externalValidation: {
-        sourceUrl: "https://youtu.be/XLMG6-SATRk",
-        sourceTitle: "I Backtested 10,000 Strategies",
-        sourceAuthor: "Lil Fish, YouTube",
-        publishedOn: "2026-09-24",
         claimedMethod: "10,500 strategies ranked by total net R.",
         claimedMetrics: [{ label: "Rank", value: "1 of 10,500" }],
+        publishedOn: "2026-09-24",
+        sourceAuthor: "Lil Fish, YouTube",
+        sourceTitle: "I Backtested 10,000 Strategies",
+        sourceUrl: "https://youtu.be/XLMG6-SATRk",
       },
+      id: "s-spike",
+      name: "Volume spike breakout",
+      priority: "high",
+      section: "Reel ideas",
+      slug: "volume-spike-breakout",
+      tags: ["research-only", "externally-pre-validated"],
     });
     const urgent = summary({
       id: "s-urgent",
@@ -587,14 +594,14 @@ describe("strategy library board", () => {
 
   it("links the source dashboard and code named in a description", async () => {
     const linked = summary({
-      id: "s-qj",
-      name: "QuantJourney W01",
       description:
         "Re-run in Vertex. Dashboard: https://backtester.quantjourney.cloud/strategies/w01. GitHub: https://github.com/QuantJourneyOrg/quantjourney-bt/blob/main/strategies/w01.py",
+      id: "s-qj",
+      name: "QuantJourney W01",
     });
     const gateway = gatewayWith({
-      list: vi.fn(async () => [linked]),
       get: vi.fn(async () => detailFor(linked)),
+      list: vi.fn(async () => [linked]),
     });
     const container = await mount(
       <StrategyLibraryWorkspace gateway={gateway} initialStrategyId={null} />
@@ -626,6 +633,24 @@ describe("strategy library board", () => {
     const container = await mount(
       <StrategyLibraryWorkspace gateway={gateway} initialStrategyId={null} />
     );
+    await click(button("Open Detail"));
+    expect(gateway.get).toHaveBeenCalled();
+    await click(button("Cards"));
+    await click(button("Rows"));
+    const empty = await mount(
+      <StrategyLibraryWorkspace
+        gateway={gatewayWith({ list: vi.fn(async () => []) })}
+        initialStrategyId={null}
+      />
+    );
+    expect(empty.textContent).toContain("No strategies match.");
+    await click(button("+ New Strategy"));
+    await click(
+      container.querySelector(
+        'button[aria-label="Close New strategy"]'
+      ) as HTMLElement
+    );
+    await click(button("+ New Strategy"));
     await click(button("Create strategy"));
     expect(container.textContent).toContain("Name is required.");
     expect(gateway.create).not.toHaveBeenCalled();
@@ -649,9 +674,9 @@ describe("strategy library board", () => {
     );
     await click(button("Create strategy"));
     expect(gateway.create).toHaveBeenCalledWith({
-      name: "Mean reversion",
-      kind: "native",
       description: "",
+      kind: "native",
+      name: "Mean reversion",
       section: "Equities",
     });
     expect(gateway.get).toHaveBeenCalledWith("s-new");
@@ -698,24 +723,24 @@ describe("strategy detail", () => {
   it("opens from ?id=&tab=, supports arrow-key tabs and saves the overview", async () => {
     window.history.replaceState(null, "", "/library?id=s-jump&tab=backtests");
     const backtest = {
-      id: "bt-1",
-      taskId: "task-1",
-      paperId: null,
-      strategyId: "s-jump",
-      strategy: "jump v1",
-      instruments: "SPY",
-      periodStart: "2020-01-01",
-      periodEnd: "2020-12-31",
-      dataSource: "fixture",
-      isSplit: null,
-      metrics: { sharpe: 0.7 },
-      maxDrawdown: -0.08,
-      tradeCount: 3,
-      notes: null,
       createdAt: at,
-      pointCount: 10,
+      dataSource: "fixture",
       foldCount: 0,
+      id: "bt-1",
+      instruments: "SPY",
+      isSplit: null,
+      maxDrawdown: -0.08,
+      metrics: { sharpe: 0.7 },
+      notes: null,
+      paperId: null,
+      periodEnd: "2020-12-31",
+      periodStart: "2020-01-01",
+      pointCount: 10,
+      strategy: "jump v1",
+      strategyId: "s-jump",
+      taskId: "task-1",
       taskTitle: "Backtest jump",
+      tradeCount: 3,
     };
     const gateway = gatewayWith({
       get: vi.fn(async () => detailFor(rows()[1]!, { backtests: [backtest] })),
@@ -745,7 +770,7 @@ describe("strategy detail", () => {
     const tablist = section.querySelector<HTMLElement>('[role="tablist"]')!;
     await act(async () => {
       tablist.dispatchEvent(
-        new KeyboardEvent("keydown", { key: "Home", bubbles: true })
+        new KeyboardEvent("keydown", { bubbles: true, key: "Home" })
       );
       return await flush();
     });
@@ -756,14 +781,14 @@ describe("strategy detail", () => {
     expect(window.location.search).toBe("?id=s-jump");
     await act(async () => {
       tablist.dispatchEvent(
-        new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true })
+        new KeyboardEvent("keydown", { bubbles: true, key: "ArrowLeft" })
       );
       return await flush();
     });
     expect(window.location.search).toBe("?id=s-jump&tab=backtests");
     await act(async () => {
       tablist.dispatchEvent(
-        new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })
+        new KeyboardEvent("keydown", { bubbles: true, key: "ArrowRight" })
       );
       return await flush();
     });
@@ -779,13 +804,13 @@ describe("strategy detail", () => {
     await setValue(inputs[2]!, " regime, hmm ,, ");
     await click(button("Save overview", section));
     expect(gateway.update).toHaveBeenCalledWith({
+      description: "Forward filtering only.",
       id: "s-jump",
       name: "Jump model",
-      status: "backtested",
       section: "Regime",
-      tags: ["regime", "hmm"],
       sourceRef: "services/research/strategies/hmm.py",
-      description: "Forward filtering only.",
+      status: "backtested",
+      tags: ["regime", "hmm"],
     });
     return expect(section.textContent).toContain("Saved.");
   });
@@ -832,12 +857,12 @@ describe("strategy detail", () => {
 
   return it("saves a preset from typed inputs, copies it as text and deletes it", async () => {
     const preset = {
-      id: "p-1",
-      strategyId: "s-hmm",
-      name: "fast",
-      values: { lookback: 10, venue: "cboe", use_stops: false },
       createdAt: at,
+      id: "p-1",
+      name: "fast",
+      strategyId: "s-hmm",
       updatedAt: at,
+      values: { lookback: 10, use_stops: false, venue: "cboe" },
     };
     const gateway = gatewayWith({
       get: vi.fn(async () =>
@@ -880,9 +905,9 @@ describe("strategy detail", () => {
     );
     await click(button("Save preset", form));
     expect(gateway.savePreset).toHaveBeenCalledWith({
-      strategyId: "s-hmm",
       name: "slow",
-      values: { lookback: 60, venue: "cboe", use_stops: false },
+      strategyId: "s-hmm",
+      values: { lookback: 60, use_stops: false, venue: "cboe" },
     });
     expect(container.textContent).toContain("Saved preset slow.");
 
@@ -944,12 +969,12 @@ describe("strategy library helpers", () =>
       presetExportText(
         "x",
         {
-          id: "p",
-          strategyId: "s",
-          name: "n",
-          values: { z: 1, lookback: 2 },
           createdAt: at,
+          id: "p",
+          name: "n",
+          strategyId: "s",
           updatedAt: at,
+          values: { lookback: 2, z: 1 },
         },
         [lookback]
       )

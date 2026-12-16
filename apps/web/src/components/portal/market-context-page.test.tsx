@@ -268,25 +268,59 @@ describe("Market context page", () => {
     expect(refreshButton(container)?.disabled).toBe(true);
   });
 
-  it("renders the regime section under the header, followed by belowHeader and both workspaces", async () => {
+  it("renders sticky category tabs with Market Health active first and switches between panels", async () => {
     const container = await mount({
       belowHeader: <section data-slot="below-header" />,
       contextGateway: { volatility: () => new Promise(() => undefined) },
       feedsGateway: { context: () => new Promise(() => undefined) },
+      macroCurves: <section data-slot="macro-curves" />,
       regimeGateway: { get: () => new Promise(() => undefined) },
     });
-    const body = container.firstElementChild;
-    expect(body?.children[0]?.querySelector("h1")?.textContent).toBe(
-      "Market context"
-    );
-    expect(body?.children[1]?.hasAttribute("data-market-health-board")).toBe(
-      true
-    );
-    expect(body?.children[2]?.getAttribute("data-regime-state")).toBe(
-      "loading"
-    );
-    expect(body?.children[3]?.getAttribute("data-slot")).toBe("below-header");
-    expect(body?.children.length).toBeGreaterThan(4);
+    expect(container.querySelector("h1")?.textContent).toBe("Market context");
+    const healthPanel = container.querySelector(
+      "[data-market-panel='health']"
+    ) as HTMLElement;
+    const volPanel = container.querySelector(
+      "[data-market-panel='volatility']"
+    ) as HTMLElement;
+    const macroPanel = container.querySelector(
+      "[data-market-panel='macro']"
+    ) as HTMLElement;
+    const newsPanel = container.querySelector(
+      "[data-market-panel='news']"
+    ) as HTMLElement;
+
+    expect(healthPanel.hidden).toBe(false);
+    expect(
+      healthPanel.querySelector("[data-market-health-board]")
+    ).not.toBeNull();
+    expect(
+      healthPanel.querySelector("[data-regime-state='loading']")
+    ).not.toBeNull();
+    expect(volPanel.hidden).toBe(true);
+    expect(volPanel.querySelector("[data-slot='below-header']")).not.toBeNull();
+    expect(macroPanel.hidden).toBe(true);
+    expect(
+      macroPanel.querySelector("[data-slot='macro-curves']")
+    ).not.toBeNull();
+    expect(newsPanel.hidden).toBe(true);
+
+    const buttons = [
+      ...container.querySelectorAll("[data-slot='segmented-pills'] button"),
+    ];
+    const clickTab = async (label: string) => {
+      const btn = buttons.find(
+        (b) => b.textContent === label
+      ) as HTMLButtonElement;
+      await act(async () => btn.click());
+    };
+    await clickTab("Volatility & Gamma");
+    expect(healthPanel.hidden).toBe(true);
+    expect(volPanel.hidden).toBe(false);
+    await clickTab("Macro Curves");
+    expect(macroPanel.hidden).toBe(false);
+    await clickTab("Macro News");
+    expect(newsPanel.hidden).toBe(false);
   });
 
   it("sums regime and both feeds into the chip and refreshes all on Refresh", async () => {

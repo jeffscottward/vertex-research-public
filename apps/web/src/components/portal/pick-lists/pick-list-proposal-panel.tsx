@@ -29,6 +29,11 @@ import { RefreshCw, ShieldAlert } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 
 import {
+  RiskCapBar,
+  SegmentedPills,
+  TerminalSplitPane,
+} from "../terminal-controls.tsx";
+import {
   describePickListFailure,
   type PickListGateway,
 } from "./pick-lists-client.ts";
@@ -140,19 +145,34 @@ const StructureCells = ({
 };
 
 const ProposalRow = ({
-  row,
   nlv,
-}: Readonly<{ row: PickListProposalRowOutput; nlv: number | null }>) => {
+  onSelect,
+  row,
+  selected,
+}: Readonly<{
+  nlv: number | null;
+  onSelect: (symbol: string) => void;
+  row: PickListProposalRowOutput;
+  selected: boolean;
+}>) => {
   return (
-    <TableRow data-tier={row.tier}>
+    <TableRow
+      className={
+        selected ? "bg-[var(--vx-viz-gold-accent)]/10" : "hover:bg-muted/40"
+      }
+      data-selected={String(selected)}
+      data-tier={row.tier}
+    >
       <TableHead
         className="h-auto whitespace-normal font-medium font-mono"
         scope="row"
       >
         {row.symbol}
       </TableHead>
-      <TableCell className="font-mono">{row.buckets.join(", ")}</TableCell>
-      <TableCell className="text-right">
+      <TableCell className="font-mono text-xs">
+        {row.buckets.join(", ")}
+      </TableCell>
+      <TableCell className="text-right font-mono tabular-nums">
         {row.last === null ? "No daily close" : row.last.toFixed(2)}
       </TableCell>
       <TableCell>
@@ -161,11 +181,24 @@ const ProposalRow = ({
         </StatusBadge>
       </TableCell>
       <StructureCells row={row} />
-      <TableCell className="text-right">
+      <TableCell className="text-right font-mono tabular-nums">
         {row.tier === "none" ? "No entry" : percent(row.maxLossPctNlv)}
       </TableCell>
-      <TableCell className="text-right">{spreadsText(row, nlv)}</TableCell>
-      <TableCell className="min-w-64 text-sm">{row.notes}</TableCell>
+      <TableCell className="text-right font-mono tabular-nums">
+        {spreadsText(row, nlv)}
+      </TableCell>
+      <TableCell>
+        <Button
+          aria-label={`Inspect ${row.symbol} gate`}
+          aria-pressed={selected}
+          onClick={() => onSelect(row.symbol)}
+          size="sm"
+          type="button"
+          variant={selected ? "secondary" : "outline"}
+        >
+          {row.tier === "none" ? "Gate Fail" : "All Pass"}
+        </Button>
+      </TableCell>
     </TableRow>
   );
 };
@@ -184,6 +217,8 @@ export const PickListProposalPanel = ({
   const [loading, setLoading] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [nlvText, setNlvText] = useState("");
+  const [bucketFilter, setBucketFilter] = useState("all");
+  const [selectedSymbol, setSelectedSymbol] = useState<string | null>(null);
   const request = useRef(0);
 
   const load = useCallback(async () => {
@@ -211,46 +246,65 @@ export const PickListProposalPanel = ({
 
   const nlv = parseNlv(nlvText);
   const proposed = data?.rows.filter((row) => row.tier !== "none") ?? [];
+  const filteredRows =
+    data?.rows.filter((row) =>
+      bucketFilter === "all"
+        ? true
+        : bucketFilter === "proposed"
+          ? row.tier !== "none"
+          : row.buckets.includes(bucketFilter)
+    ) ?? [];
+  const activeRow =
+    filteredRows.find((row) => row.symbol === selectedSymbol) ??
+    filteredRows[0];
+
   return (
     <Card aria-label="Buy proposal" role="region">
-      <CardHeader>
-        <CardTitle headingLevel={2}>Buy proposal</CardTitle>
-        <CardDescription>
-          Defined-risk option structures for the members of every bucket.
-        </CardDescription>
+      <CardHeader className="pb-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <CardTitle headingLevel={2}>Buy proposal</CardTitle>
+            <CardDescription>
+              Defined-risk option structures for the members of every bucket.
+            </CardDescription>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <label
+              className="flex items-center gap-2 text-xs"
+              htmlFor={fieldId}
+            >
+              <span className="text-muted-foreground">
+                NLV for sizing (USD, optional; stays in this tab)
+              </span>
+              <Input
+                className="h-11 w-36 font-mono"
+                id={fieldId}
+                inputMode="decimal"
+                onChange={(event) => setNlvText(event.target.value)}
+                placeholder="100000"
+                value={nlvText}
+              />
+            </label>
+            <Button
+              loading={loading}
+              loadingLabel="Building proposal"
+              onClick={() => void load()}
+              type="button"
+              variant="secondary"
+            >
+              <RefreshCw aria-hidden="true" className="size-4" />
+              Refresh proposal
+            </Button>
+          </div>
+        </div>
       </CardHeader>
-      <CardContent className="space-y-4">
-        <div className="flex gap-3 rounded-md border border-warning-border bg-warning-subtle p-3 text-sm text-warning-foreground">
-          <ShieldAlert aria-hidden="true" className="size-5 shrink-0" />
+      <CardContent className="space-y-3">
+        <div className="flex items-center gap-2.5 rounded-md border border-warning-border bg-warning-subtle px-3 py-2 text-warning-foreground text-xs">
+          <ShieldAlert aria-hidden="true" className="size-4 shrink-0" />
           <p>
             <strong>Proposal only — no orders.</strong> Nothing on this page
             places, stages or changes an order. Trading stays an owner decision.
           </p>
-        </div>
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <label className="space-y-1 text-sm" htmlFor={fieldId}>
-            <span className="block">
-              NLV for sizing (USD, optional; stays in this tab)
-            </span>
-            <Input
-              className="w-48 max-w-full font-mono"
-              id={fieldId}
-              inputMode="decimal"
-              onChange={(event) => setNlvText(event.target.value)}
-              placeholder="100000"
-              value={nlvText}
-            />
-          </label>
-          <Button
-            loading={loading}
-            loadingLabel="Building proposal"
-            onClick={() => void load()}
-            type="button"
-            variant="secondary"
-          >
-            <RefreshCw aria-hidden="true" className="size-4" />
-            Refresh proposal
-          </Button>
         </div>
         {failure === null ? null : (
           <p className="text-destructive text-sm" role="alert">
@@ -264,53 +318,123 @@ export const PickListProposalPanel = ({
           </p>
         ) : (
           <>
-            <p className="text-sm">
-              <span role="status">
-                {`${data.rows.length} names · ${proposed.length} proposed · total max loss ${percent(data.totalMaxLossPct)} NLV · computed ${data.computedAt}`}
-              </span>
-              {nlv === null ? null : (
-                <span data-nlv-total="">
-                  {` · at this NLV: ${usd.format((data.totalMaxLossPct / 100) * nlv)}`}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <SegmentedPills
+                ariaLabel="Filter proposal buckets"
+                onChange={setBucketFilter}
+                options={[
+                  { count: data.rows.length, label: "All", value: "all" },
+                  {
+                    count: proposed.length,
+                    label: "Proposed",
+                    value: "proposed",
+                  },
+                  ...data.buckets.map((bucket) => ({
+                    label: bucket.symbol,
+                    value: bucket.symbol,
+                  })),
+                ]}
+                value={bucketFilter}
+              />
+              <p className="text-xs">
+                <span role="status">
+                  {`${data.rows.length} names · ${proposed.length} proposed · total max loss ${percent(data.totalMaxLossPct)} NLV · computed ${data.computedAt}`}
                 </span>
-              )}
-            </p>
-            <p className="text-muted-foreground text-xs">
-              {`Rules: options only, defined risk. Max loss per new position ≤ ${data.rules.maxLossGatePct}% NLV; premium per name ≤ ${data.rules.namePremiumCapPct}% NLV (< 365 DTE). Full size ${data.rules.fullMaxLossPct}% NLV, half size ${data.rules.halfMaxLossPct}% NLV. Call debit spread ${data.rules.dteMin}-${data.rules.dteMax} DTE, long ~${data.rules.longDelta} delta, short ~${data.rules.shortDelta} delta. Estimates: Black-Scholes on 1-year realized volatility, r = ${data.rules.riskFreeRate * 100}%. Strikes and expiry are picked from the live chain at entry.`}
-            </p>
-            <Table>
-              <TableCaption className="sr-only">
-                Buy proposal by bucket member (proposal only, no orders)
-              </TableCaption>
-              <TableHeader>
-                <TableRow>
-                  <TableHead scope="col">Symbol</TableHead>
-                  <TableHead scope="col">Bucket</TableHead>
-                  <TableHead className="text-right" scope="col">
-                    Last
-                  </TableHead>
-                  <TableHead scope="col">Size</TableHead>
-                  <TableHead scope="col">Structure</TableHead>
-                  <TableHead className="text-right" scope="col">
-                    Est. debit
-                  </TableHead>
-                  <TableHead className="text-right" scope="col">
-                    Max loss / spread
-                  </TableHead>
-                  <TableHead className="text-right" scope="col">
-                    Max loss % NLV
-                  </TableHead>
-                  <TableHead className="text-right" scope="col">
-                    Spreads at NLV
-                  </TableHead>
-                  <TableHead scope="col">Notes</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {data.rows.map((row) => (
-                  <ProposalRow key={row.symbol} nlv={nlv} row={row} />
-                ))}
-              </TableBody>
-            </Table>
+                {nlv === null ? null : (
+                  <span data-nlv-total="">
+                    {` · at this NLV: ${usd.format((data.totalMaxLossPct / 100) * nlv)}`}
+                  </span>
+                )}
+              </p>
+            </div>
+            <details className="rounded-md border border-border bg-muted/30 px-3 py-1.5 text-muted-foreground text-xs">
+              <summary className="cursor-pointer font-medium">
+                {`Sizing rules: Options only · ≤ ${data.rules.maxLossGatePct}% NLV max loss · ${data.rules.dteMin}–${data.rules.dteMax} DTE`}
+              </summary>
+              <p className="mt-1.5 border-border border-t pt-1.5">
+                {`Rules: options only, defined risk. Max loss per new position ≤ ${data.rules.maxLossGatePct}% NLV; premium per name ≤ ${data.rules.namePremiumCapPct}% NLV (< 365 DTE). Full size ${data.rules.fullMaxLossPct}% NLV, half size ${data.rules.halfMaxLossPct}% NLV. Call debit spread ${data.rules.dteMin}-${data.rules.dteMax} DTE, long ~${data.rules.longDelta} delta, short ~${data.rules.shortDelta} delta. Estimates: Black-Scholes on 1-year realized volatility, r = ${data.rules.riskFreeRate * 100}%. Strikes and expiry are picked from the live chain at entry.`}
+              </p>
+            </details>
+            {activeRow === undefined ? (
+              <p className="rounded-lg border border-border p-4 text-muted-foreground text-sm">
+                No names match this bucket filter.
+              </p>
+            ) : (
+              <TerminalSplitPane
+                detail={
+                  <div
+                    className="space-y-3"
+                    data-slot="pick-list-gate-inspector"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="font-semibold text-sm">
+                        Gate Inspector · {activeRow.symbol}
+                      </h3>
+                      <StatusBadge status={TIER_TONE[activeRow.tier]}>
+                        {TIER_LABELS[activeRow.tier]}
+                      </StatusBadge>
+                    </div>
+                    <RiskCapBar
+                      currentPct={
+                        activeRow.tier === "none" ? 0 : activeRow.maxLossPctNlv
+                      }
+                      label="Position Max Loss Cap"
+                      limitPct={data.rules.maxLossGatePct}
+                    />
+                    <div className="rounded-lg border border-border bg-card p-3">
+                      <p className="font-medium text-muted-foreground text-xs">
+                        Gate Reasoning (Unclipped)
+                      </p>
+                      <p className="mt-1 text-sm leading-relaxed">
+                        {activeRow.notes}
+                      </p>
+                    </div>
+                  </div>
+                }
+                main={
+                  <Table>
+                    <TableCaption className="sr-only">
+                      Buy proposal by bucket member (proposal only, no orders)
+                    </TableCaption>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead scope="col">Symbol</TableHead>
+                        <TableHead scope="col">Bucket</TableHead>
+                        <TableHead className="text-right" scope="col">
+                          Last
+                        </TableHead>
+                        <TableHead scope="col">Size</TableHead>
+                        <TableHead scope="col">Structure</TableHead>
+                        <TableHead className="text-right" scope="col">
+                          Est. debit
+                        </TableHead>
+                        <TableHead className="text-right" scope="col">
+                          Max loss / spread
+                        </TableHead>
+                        <TableHead className="text-right" scope="col">
+                          Max loss % NLV
+                        </TableHead>
+                        <TableHead className="text-right" scope="col">
+                          Spreads at NLV
+                        </TableHead>
+                        <TableHead scope="col">Gate</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {filteredRows.map((row) => (
+                        <ProposalRow
+                          key={row.symbol}
+                          nlv={nlv}
+                          onSelect={setSelectedSymbol}
+                          row={row}
+                          selected={activeRow.symbol === row.symbol}
+                        />
+                      ))}
+                    </TableBody>
+                  </Table>
+                }
+              />
+            )}
             {data.notProposed.length === 0 ? null : (
               <p className="text-muted-foreground text-sm">
                 {`Not proposed (first ${PICK_LIST_SCREEN_MAX_MEMBERS} names per run): ${data.notProposed.join(", ")}.`}

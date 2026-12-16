@@ -59,8 +59,8 @@ test("an operator filters the library by source and opens the source links", asy
       (candidate.request().postData() ?? "").includes("quantjourney")
   );
   await page
-    .getByLabel("Source filter", { exact: true })
-    .selectOption("quantjourney");
+    .locator('[aria-label="Source filter"] button[data-value="quantjourney"]')
+    .click();
   expect((await listed).ok()).toBe(true);
   await expect(page.getByText("Fictional unsourced idea")).toHaveCount(0);
   await expect(page.getByText("Fictional sourced trend")).toBeVisible();

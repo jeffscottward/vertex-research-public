@@ -80,20 +80,24 @@ test("the deep value page keeps the ticker form and screen controls usable witho
   await expect(score.getByRole("region")).toHaveCount(0);
 
   // The screen filters live in the ranking panel header and in the URL.
-  await ranking.getByLabel("Show", { exact: true }).selectOption("ours");
+  await ranking
+    .locator('[aria-label="Show universe"] button[data-value="ours"]')
+    .click();
   await ranking.getByLabel("Min score", { exact: true }).fill("6");
-  await ranking.getByLabel("Hide penny / illiquid / dilution").check();
+  await ranking
+    .getByRole("switch", { name: "Hide penny / illiquid / dilution" })
+    .click();
   await expect(page).toHaveURL(/\/deep-value\?show=ours&min=6&hide=1$/u);
 
   await page.goto("/deep-value?show=re-entry&q=ore");
   await expect(
     page
       .getByRole("region", { exact: true, name: "TRUE SLAP ranking" })
-      .getByLabel("Show", { exact: true })
-  ).toHaveValue("re-entry");
+      .locator('[aria-label="Show universe"] button[aria-pressed="true"]')
+  ).toHaveAttribute("data-value", "re-entry");
   await expect(
     page
       .getByRole("region", { exact: true, name: "TRUE SLAP ranking" })
-      .getByLabel("Filter", { exact: true })
+      .getByLabel("Filter symbol, name or industry", { exact: true })
   ).toHaveValue("ore");
 });

@@ -21,16 +21,9 @@ import {
   TableRow,
   TableScroll,
 } from "@darkfactory/ui";
-import { ChevronDown, RefreshCw, RotateCcw } from "lucide-react";
-import {
-  Fragment,
-  useCallback,
-  useEffect,
-  useId,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { ExternalLink, RefreshCw, RotateCcw } from "lucide-react";
+import Link from "next/link";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { TickerLink } from "../ticker-link.tsx";
 
@@ -52,6 +45,12 @@ import {
   isRetryableResearchLensFailure,
   type ResearchLensesGateway,
 } from "./research-lenses-client.ts";
+import {
+  SegmentedPills,
+  TerminalPagination,
+  TerminalSplitPane,
+  TerminalSwitch,
+} from "./terminal-controls.tsx";
 
 // Deep value screen (port of the vertex-research ?view=deep-value lens): TRUE SLAP scorecard from IG reel
 // Dew5OAejyOH (@willbchou). 8 criteria, 0-2 points each, with written evidence. Every proxy and cutoff is
@@ -76,9 +75,14 @@ const HIDDEN_FLAGS: Readonly<Record<string, true>> = {
   illiquid: true,
   penny: true,
 };
-const MAX_TABLE_ROWS = 300;
+const PAGE_SIZE = 25;
 // Longest ticker the shared pattern accepts: five letters, a dot or dash and a class letter.
 const MAX_TICKER_LENGTH = 7;
+const SCORE_PRESETS = [
+  { label: "All", value: "0" },
+  { label: "Score ≥ 12", value: "12" },
+  { label: "Score ≥ 14", value: "14" },
+] as const;
 
 /** Filter rows by role, text, flags and minimum total. "ours" = every role except the optional universe. */
 export const filterDeepValueRows = (
@@ -342,9 +346,6 @@ const AdhocResult = ({
   </>
 );
 
-const selectClass =
-  "h-11 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-sm sm:flex-none";
-
 export interface DeepValueWorkspaceProps {
   readonly gateway?: ResearchLensesGateway;
   /** Settings restored from the URL; the workspace keeps the URL in sync. */
@@ -363,14 +364,14 @@ export const DeepValueWorkspace = ({
   const [text, setText] = useState(initial.text);
   const [hideFlagged, setHideFlagged] = useState(initial.hideFlagged);
   const [minTotal, setMinTotal] = useState(initial.minTotal);
-  const [open, setOpen] = useState<string | null>(null);
+  const [page, setPage] = useState(1);
+  const [selectedSymbol, setSelectedSymbol] = useState<string | null>(null);
   const [ticker, setTicker] = useState(initial.symbol ?? "");
   const [symbol, setSymbol] = useState<string | null>(initial.symbol);
   const [tickerError, setTickerError] = useState(false);
   // Bumped on every submit, so scoring the same ticker again asks the server again.
   const [scoreRequest, setScoreRequest] = useState(0);
   const [adhoc, setAdhoc] = useState<AdhocState>({ type: "idle" });
-  const showId = useId();
   // Date of the last scorecard that loaded, kept so a failed reload can name it.
   const lastScored = useRef<string | null>(null);
 
@@ -453,11 +454,22 @@ export const DeepValueWorkspace = ({
     [scorecard, role, text, hideFlagged, minTotal]
   );
 
+  const totalPages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
+  const currentPage = Math.min(page, totalPages);
+  const visibleRows = rows.slice(
+    (currentPage - 1) * PAGE_SIZE,
+    currentPage * PAGE_SIZE
+  );
+  const activeRow =
+    visibleRows.find((entry) => entry.symbol === selectedSymbol) ??
+    visibleRows[0];
+
   const resetFilters = () => {
     setRole(DEFAULT_SETTINGS.role);
     setText(DEFAULT_SETTINGS.text);
     setHideFlagged(DEFAULT_SETTINGS.hideFlagged);
     setMinTotal(DEFAULT_SETTINGS.minTotal);
+    setPage(1);
   };
 
   const status =
@@ -534,56 +546,64 @@ export const DeepValueWorkspace = ({
   );
 
   const screenControls = (
-    <>
-      {/* A sibling label: a label wrapping the select would also hold every option's text. */}
-      <div className="flex w-full items-center gap-2 text-sm sm:w-auto">
-        <label htmlFor={showId}>Show</label>
-        <select
-          className={selectClass}
-          id={showId}
-          onChange={(event) => setRole(event.target.value)}
-          value={role}
-        >
-          {DEEP_VALUE_ROLE_FILTERS.map((entry) => (
-            <option key={entry} value={entry}>
-              {entry}
-            </option>
-          ))}
-        </select>
-      </div>
-      <label className="flex w-full items-center gap-2 text-sm sm:w-auto">
+    <div className="flex flex-wrap items-center gap-2">
+      <SegmentedPills
+        ariaLabel="Show universe"
+        onChange={(next) => {
+          setRole(next);
+          setPage(1);
+        }}
+        options={DEEP_VALUE_ROLE_FILTERS.map((entry) => ({
+          label: entry,
+          value: entry,
+        }))}
+        value={role}
+      />
+      <SegmentedPills
+        ariaLabel="Score threshold presets"
+        onChange={(next) => {
+          setMinTotal(Number(next));
+          setPage(1);
+        }}
+        options={SCORE_PRESETS}
+        value={String(minTotal)}
+      />
+      <label className="flex items-center gap-1.5 text-muted-foreground text-xs">
         <span>Min score</span>
         <Input
-          className="h-11 w-20"
+          aria-label="Min score"
+          className="h-11 w-20 font-mono tabular-nums"
           max={MAX_TOTAL}
           min={0}
-          onChange={(event) =>
-            setMinTotal(clampMinTotal(Number(event.target.value)))
-          }
+          onChange={(event) => {
+            setMinTotal(clampMinTotal(Number(event.target.value)));
+            setPage(1);
+          }}
           type="number"
           value={minTotal}
         />
       </label>
-      <label className="flex min-h-11 w-full items-center gap-2 text-sm sm:w-auto">
-        <input
-          checked={hideFlagged}
-          onChange={(event) => setHideFlagged(event.target.checked)}
-          type="checkbox"
-        />
-        Hide penny / illiquid / dilution
-      </label>
-      <label className="flex w-full items-center gap-2 text-sm sm:w-auto">
-        <span>Filter</span>
-        <Input
-          className="h-11 min-w-0 flex-1 sm:w-44 sm:flex-none"
-          maxLength={MAX_FILTER_TEXT}
-          onChange={(event) => setText(event.target.value)}
-          placeholder="Symbol, name or industry"
-          type="search"
-          value={text}
-        />
-      </label>
-    </>
+      <TerminalSwitch
+        checked={hideFlagged}
+        label="Hide penny / illiquid / dilution"
+        onCheckedChange={(checked) => {
+          setHideFlagged(checked);
+          setPage(1);
+        }}
+      />
+      <Input
+        aria-label="Filter symbol, name or industry"
+        className="h-11 min-w-0 flex-1 sm:w-48 sm:flex-none"
+        maxLength={MAX_FILTER_TEXT}
+        onChange={(event) => {
+          setText(event.target.value);
+          setPage(1);
+        }}
+        placeholder="Search symbol or industry…"
+        type="search"
+        value={text}
+      />
+    </div>
   );
 
   return (
@@ -665,12 +685,10 @@ export const DeepValueWorkspace = ({
               className="border-b px-4 py-2 text-muted-foreground text-xs"
               role="status"
             >
-              {rows.length} shown
-              {rows.length > MAX_TABLE_ROWS
-                ? ` (first ${MAX_TABLE_ROWS} listed)`
-                : ""}
+              {rows.length} shown · Page {currentPage} of {totalPages} (
+              {PAGE_SIZE} / page)
             </p>
-            {rows.length === 0 ? (
+            {activeRow === undefined ? (
               <div className="flex flex-wrap items-center gap-3 p-4 text-sm">
                 <p>No scored name matches these filters.</p>
                 <Button onClick={resetFilters} size="sm" variant="outline">
@@ -678,124 +696,167 @@ export const DeepValueWorkspace = ({
                 </Button>
               </div>
             ) : (
-              <TableScroll label="TRUE SLAP ranking" minWidth="60rem">
-                <Table className="w-full text-sm">
-                  <TableCaption className="sr-only">
-                    TRUE SLAP ranking
-                  </TableCaption>
-                  <TableHeader>
-                    <TableRow className="border-border border-b text-left text-muted-foreground text-xs">
-                      <TableHead scope="col">#</TableHead>
-                      <TableHead scope="col">Symbol</TableHead>
-                      <TableHead scope="col">Total</TableHead>
-                      {criteria.map((criterion) => (
-                        <TableHead
-                          key={criterion.id}
-                          scope="col"
-                          title={criterion.proxy}
-                        >
-                          {criterion.label}
-                        </TableHead>
-                      ))}
-                      <TableHead scope="col">Price</TableHead>
-                      <TableHead scope="col">Cap</TableHead>
-                      <TableHead scope="col">Flags</TableHead>
-                      <TableHead scope="col">Why it passed</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {rows.slice(0, MAX_TABLE_ROWS).map((row) => (
-                      <Fragment key={row.symbol}>
-                        <TableRow className="border-border border-b [&>td]:align-top [&>th]:align-top">
-                          <RankCell row={row} />
-                          <TableHead
-                            className="h-auto whitespace-normal text-left font-normal"
-                            scope="row"
-                          >
-                            <span className="flex items-center gap-1">
-                              <TickerLink symbol={row.symbol} />
-                              <Button
-                                aria-expanded={open === row.symbol}
-                                aria-label={`Scorecard for ${row.symbol}`}
-                                onClick={() =>
-                                  setOpen(
-                                    open === row.symbol ? null : row.symbol
-                                  )
-                                }
-                                size="icon-sm"
-                                variant="ghost"
-                              >
-                                <ChevronDown
-                                  aria-hidden="true"
-                                  className={
-                                    open === row.symbol
-                                      ? "size-4 rotate-180"
-                                      : "size-4"
-                                  }
-                                />
-                              </Button>
-                            </span>
-                            <span className="text-muted-foreground text-xs">
-                              {row.roles
-                                .filter((entry) => entry !== UNIVERSE_ROLE)
-                                .join(", ")}
-                            </span>
-                          </TableHead>
-                          <TableCell>
-                            <b>{row.total}</b>
-                            <span className="text-muted-foreground text-xs">
-                              /{row.coverage * 2}
-                            </span>
-                          </TableCell>
-                          {criteria.map((criterion) => {
-                            const result = row.criteria[criterion.id];
-                            return (
-                              <TableCell
-                                className={`text-center font-mono ${scoreTone(result?.score)}`}
+              <TerminalSplitPane
+                className="rounded-none border-0"
+                detail={
+                  <div className="space-y-3" data-slot="deep-value-drawer">
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="font-semibold text-sm">
+                        Scorecard Drawer · {activeRow.symbol} ({activeRow.total}
+                        /{activeRow.coverage * 2})
+                      </h3>
+                      <Link
+                        className="inline-flex min-h-11 items-center gap-1 rounded-md border border-border px-2.5 font-medium text-xs hover:bg-muted"
+                        href={`/charts?symbol=${encodeURIComponent(activeRow.symbol)}`}
+                        prefetch={false}
+                      >
+                        Open Chart
+                        <ExternalLink aria-hidden="true" className="size-3.5" />
+                      </Link>
+                    </div>
+                    <div className="rounded-lg border border-border bg-card p-3">
+                      <p className="font-medium text-muted-foreground text-xs">
+                        Why It Passed
+                      </p>
+                      <p className="mt-1 text-sm leading-relaxed">
+                        {activeRow.reasons.join(" · ") ||
+                          "No criterion scored 2."}
+                      </p>
+                    </div>
+                    <Scorecard criteria={criteria} row={activeRow} />
+                  </div>
+                }
+                main={
+                  <>
+                    <TableScroll label="TRUE SLAP ranking" minWidth="48rem">
+                      <Table className="w-full text-sm">
+                        <TableCaption className="sr-only">
+                          TRUE SLAP ranking
+                        </TableCaption>
+                        <TableHeader>
+                          <TableRow className="border-border border-b text-left text-muted-foreground text-xs">
+                            <TableHead scope="col">#</TableHead>
+                            <TableHead scope="col">Symbol</TableHead>
+                            <TableHead className="text-right" scope="col">
+                              Total
+                            </TableHead>
+                            {criteria.map((criterion) => (
+                              <TableHead
+                                className="text-center"
                                 key={criterion.id}
-                                title={
-                                  result?.evidence ??
-                                  `No data for ${criterion.label}`
-                                }
+                                scope="col"
+                                title={criterion.proxy}
                               >
-                                {result?.score ?? "no data"}
-                              </TableCell>
+                                {criterion.label}
+                              </TableHead>
+                            ))}
+                            <TableHead className="text-right" scope="col">
+                              Price
+                            </TableHead>
+                            <TableHead className="text-right" scope="col">
+                              Cap
+                            </TableHead>
+                            <TableHead scope="col">Flags</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {visibleRows.map((row) => {
+                            const selected = activeRow?.symbol === row.symbol;
+                            return (
+                              <TableRow
+                                className={
+                                  selected
+                                    ? "border-border border-b bg-[var(--vx-viz-gold-accent)]/10 [&>td]:align-middle [&>th]:align-middle"
+                                    : "border-border border-b hover:bg-muted/40 [&>td]:align-middle [&>th]:align-middle"
+                                }
+                                data-selected={String(selected)}
+                                key={row.symbol}
+                              >
+                                <RankCell row={row} />
+                                <TableHead
+                                  className="h-auto whitespace-normal text-left font-normal"
+                                  scope="row"
+                                >
+                                  <div className="flex items-center gap-1.5">
+                                    <TickerLink symbol={row.symbol} />
+                                    <Button
+                                      aria-label={`Scorecard for ${row.symbol}`}
+                                      aria-pressed={selected}
+                                      onClick={() =>
+                                        setSelectedSymbol(row.symbol)
+                                      }
+                                      size="sm"
+                                      type="button"
+                                      variant={selected ? "secondary" : "ghost"}
+                                    >
+                                      Inspect
+                                    </Button>
+                                  </div>
+                                  <span className="text-muted-foreground text-xs">
+                                    {row.roles
+                                      .filter(
+                                        (entry) => entry !== UNIVERSE_ROLE
+                                      )
+                                      .join(", ")}
+                                  </span>
+                                </TableHead>
+                                <TableCell className="text-right font-mono tabular-nums">
+                                  <b>{row.total}</b>
+                                  <span className="text-muted-foreground text-xs">
+                                    /{row.coverage * 2}
+                                  </span>
+                                </TableCell>
+                                {criteria.map((criterion) => {
+                                  const result = row.criteria[criterion.id];
+                                  return (
+                                    <TableCell
+                                      className={`text-center font-mono tabular-nums ${scoreTone(result?.score)}`}
+                                      key={criterion.id}
+                                      title={
+                                        result?.evidence ??
+                                        `No data for ${criterion.label}`
+                                      }
+                                    >
+                                      {result?.score ?? "—"}
+                                    </TableCell>
+                                  );
+                                })}
+                                <PriceCell row={row} />
+                                <TableCell className="text-right font-mono tabular-nums">
+                                  {formatMoney(row.marketCap)}
+                                </TableCell>
+                                <TableCell className="space-x-1 whitespace-normal">
+                                  {row.flags.length === 0 ? (
+                                    <span className="rounded-full border border-success-border/40 bg-success-subtle px-2 py-0.5 text-success-foreground text-xs">
+                                      Clean
+                                    </span>
+                                  ) : (
+                                    row.flags.map((flag) => (
+                                      <span
+                                        className="rounded-full border border-warning-border/40 bg-warning-subtle px-2 py-0.5 text-warning-foreground text-xs"
+                                        key={flag.id}
+                                        title={flag.label}
+                                      >
+                                        {flag.id}
+                                      </span>
+                                    ))
+                                  )}
+                                </TableCell>
+                              </TableRow>
                             );
                           })}
-                          <PriceCell row={row} />
-                          <TableCell>{formatMoney(row.marketCap)}</TableCell>
-                          <TableCell className="space-x-1 whitespace-normal">
-                            {row.flags.map((flag) => (
-                              <span
-                                className="rounded bg-amber-500/15 px-1 text-xs"
-                                key={flag.id}
-                                title={flag.label}
-                              >
-                                {flag.id}
-                              </span>
-                            ))}
-                          </TableCell>
-                          <TableCell className="whitespace-normal text-xs">
-                            {row.reasons
-                              .map((entry) => entry.split(":")[0])
-                              .join(", ") || "no criterion scored 2"}
-                          </TableCell>
-                        </TableRow>
-                        {open === row.symbol ? (
-                          <TableRow>
-                            <TableCell
-                              className="whitespace-normal"
-                              colSpan={7 + criteria.length}
-                            >
-                              <Scorecard criteria={criteria} row={row} />
-                            </TableCell>
-                          </TableRow>
-                        ) : null}
-                      </Fragment>
-                    ))}
-                  </TableBody>
-                </Table>
-              </TableScroll>
+                        </TableBody>
+                      </Table>
+                    </TableScroll>
+                    <TerminalPagination
+                      onPageChange={setPage}
+                      page={currentPage}
+                      pageSize={PAGE_SIZE}
+                      totalItems={rows.length}
+                    />
+                  </>
+                }
+              />
             )}
             <p className="border-t px-4 py-3 text-muted-foreground text-xs">
               Sources: {Object.values(scorecard.sources).join("; ")}.{" "}
