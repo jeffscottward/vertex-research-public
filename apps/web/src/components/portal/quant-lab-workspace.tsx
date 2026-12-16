@@ -18,7 +18,7 @@ import {
   Textarea,
 } from "@darkfactory/ui";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { createBrowserOpenbbGateway } from "../../features/openbb/gateway.ts";
 import {
@@ -366,17 +366,20 @@ const homeCell = (home: ToolHome, onSelect: (section: string) => void) => {
 
 const systemNow = () => new Date();
 
-const initialSection = (): string => {
-  const hash = window.location.hash.replace(/^#/u, "");
-  return ALL_VIEW_IDS.has(hash) ? hash : (CALCULATORS[0] as Calculator).section;
-};
-
 export const QuantLabWorkspace = ({
   gateway: supplied,
   now = systemNow,
 }: Readonly<{ gateway?: YieldCurveGateway; now?: () => Date }>) => {
   const [gateway] = useState(() => supplied ?? createBrowserOpenbbGateway());
-  const [activeId, setActiveId] = useState(initialSection);
+  const [activeId, setActiveId] = useState<string>(
+    () => (CALCULATORS[0] as Calculator).section
+  );
+  useEffect(() => {
+    const hash = window.location.hash.replace(/^#/u, "");
+    if (ALL_VIEW_IDS.has(hash)) {
+      setActiveId(hash);
+    }
+  }, []);
   const activeCalculator = CALCULATORS.find((c) => c.section === activeId);
 
   return (

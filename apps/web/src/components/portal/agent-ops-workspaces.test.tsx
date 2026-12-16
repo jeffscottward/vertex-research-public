@@ -524,6 +524,10 @@ describe("agent runs workspace", () => {
     await setValue(byLabel<HTMLButtonElement>("New task kind"), "ops");
     await setValue(byLabel<HTMLInputElement>("New task agent"), "rig");
     await setValue(byLabel<HTMLInputElement>("New task summary"), "Check");
+    await clickButton("Create task");
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain(
+      "Title and agent are required."
+    );
     await clickButton("Close drawer");
 
     await clickButton("Expand Task a");

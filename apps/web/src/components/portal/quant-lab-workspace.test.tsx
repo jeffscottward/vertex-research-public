@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { CALCULATORS } from "../../features/quant-lab/calculators.ts";
@@ -170,6 +171,24 @@ describe("QuantLabWorkspace", () => {
     roots.push(root);
     await act(async () => root.render(<QuantLabWorkspace />));
     expect(browserMacro).toHaveBeenCalledTimes(1);
+  });
+
+  it("renders during SSR without reading window.location", () => {
+    const originalWindow = globalThis.window;
+    Reflect.deleteProperty(globalThis, "window");
+    try {
+      const html = renderToStaticMarkup(
+        <QuantLabWorkspace gateway={fakeGateway} />
+      );
+      expect(html).toContain("Quant lab");
+      expect(html).toContain(CALCULATORS[0]?.title ?? "");
+    } finally {
+      Object.defineProperty(globalThis, "window", {
+        configurable: true,
+        value: originalWindow,
+        writable: true,
+      });
+    }
   });
 
   it("lists every LSE tool with its Vertex home and jumps to quant-lab calculators", async () => {

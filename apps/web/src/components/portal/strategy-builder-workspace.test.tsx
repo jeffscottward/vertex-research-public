@@ -486,12 +486,21 @@ describe("StrategyBuilderWorkspace", () => {
     await setNative(field("Template"), "");
     expect(definitionText().name).toBe("Donchian breakout");
 
-    // Copy JSON and view-mode pills
+    // Copy JSON (clipboard unavailable catch branch, then mocked success) and view-mode pills
     const copyBtn = [...document.querySelectorAll("button")].find((btn) =>
       btn.textContent?.includes("Copy JSON")
     );
     await settle(() => copyBtn?.click());
+    expect(copyBtn?.textContent).toContain("Copy JSON");
+    const writeText = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText },
+    });
+    await settle(() => copyBtn?.click());
+    expect(writeText).toHaveBeenCalledTimes(1);
     expect(document.body.textContent).toContain("Copied");
+    Reflect.deleteProperty(navigator, "clipboard");
     const modeRadios = [
       ...document.querySelectorAll<HTMLButtonElement>('[role="radio"]'),
     ];

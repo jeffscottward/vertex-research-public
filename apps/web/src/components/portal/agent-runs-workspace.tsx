@@ -177,6 +177,7 @@ export const AgentRunsWorkspace = ({
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState("");
+  const [createFeedback, setCreateFeedback] = useState<string | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
 
   const load = useCallback(async () => {
@@ -269,10 +270,11 @@ export const AgentRunsWorkspace = ({
 
   const create = async (): Promise<void> => {
     if (draft.title.trim() === "" || draft.agent.trim() === "") {
-      setFeedback("Title and agent are required.");
+      setCreateFeedback("Title and agent are required.");
       return;
     }
     setBusy(true);
+    setCreateFeedback(null);
     try {
       const task = await gateway.createTask({
         kind: draft.kind,
@@ -282,9 +284,11 @@ export const AgentRunsWorkspace = ({
       });
       replaceTask(task);
       setDraft({ ...BLANK_DRAFT, kind: draft.kind, agent: draft.agent });
-      setFeedback(`Created ${task.title}`);
+      const created = `Created ${task.title}`;
+      setCreateFeedback(created);
+      setFeedback(created);
     } catch (error) {
-      setFeedback(describeAgentOpsFailure(error));
+      setCreateFeedback(describeAgentOpsFailure(error));
     } finally {
       setBusy(false);
     }
@@ -367,7 +371,10 @@ export const AgentRunsWorkspace = ({
 
       <TerminalDrawer
         description="Manual entry. Agents create tasks through agentOps.tasks.create with the same fields."
-        onOpenChange={setCreateOpen}
+        onOpenChange={(next) => {
+          setCreateOpen(next);
+          if (next) setCreateFeedback(null);
+        }}
         open={createOpen}
         title="Create task"
       >
@@ -435,6 +442,15 @@ export const AgentRunsWorkspace = ({
               <Plus aria-hidden="true" className="size-4" />
               Create task
             </Button>
+            {createFeedback === null ? null : (
+              <p
+                aria-live="polite"
+                className="text-foreground text-sm"
+                role="status"
+              >
+                {createFeedback}
+              </p>
+            )}
           </div>
         </section>
       </TerminalDrawer>

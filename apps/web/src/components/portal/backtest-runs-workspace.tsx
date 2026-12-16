@@ -197,7 +197,6 @@ const RunReplay = ({
     [report, step]
   );
   const current = report.trades[step - 1];
-  const sliderId = useId();
   return (
     <section aria-label="Trade replay" className="grid gap-3">
       <h3 className="font-semibold text-base">Trade replay</h3>
@@ -257,13 +256,9 @@ const RunReplay = ({
         >
           Previous trade
         </button>
-        <label className="sr-only" htmlFor={sliderId}>
-          Trades shown
-        </label>
         <TerminalSlider
           ariaLabel="Trades shown"
           className="min-w-0 flex-1"
-          id={sliderId}
           max={total}
           min={0}
           onChange={setStep}

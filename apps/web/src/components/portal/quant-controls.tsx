@@ -8,6 +8,7 @@ import {
 } from "@darkfactory/ui/client/dialog";
 import { Check, ChevronDown } from "lucide-react";
 import {
+  type CSSProperties,
   type KeyboardEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
@@ -36,6 +37,33 @@ export type TerminalSelectProps<T extends string = string> = Readonly<{
   triggerClassName?: string | undefined;
 }>;
 
+const LISTBOX_MAX_HEIGHT = 288;
+
+const computeMenuStyle = (
+  trigger: HTMLButtonElement
+): CSSProperties | undefined => {
+  if (trigger.closest('[role="dialog"]') !== null) {
+    return undefined;
+  }
+  const rect = trigger.getBoundingClientRect();
+  const openUp =
+    rect.bottom + LISTBOX_MAX_HEIGHT > window.innerHeight &&
+    rect.top > LISTBOX_MAX_HEIGHT;
+  return openUp
+    ? {
+        bottom: window.innerHeight - rect.top + 4,
+        left: rect.left,
+        minWidth: rect.width,
+        position: "fixed",
+      }
+    : {
+        left: rect.left,
+        minWidth: rect.width,
+        position: "fixed",
+        top: rect.bottom + 4,
+      };
+};
+
 export const TerminalSelect = <T extends string = string>({
   id,
   value,
@@ -49,15 +77,24 @@ export const TerminalSelect = <T extends string = string>({
   triggerClassName,
 }: TerminalSelectProps<T>) => {
   const [open, setOpen] = useState(false);
+  const [menuStyle, setMenuStyle] = useState<CSSProperties | undefined>(
+    undefined
+  );
   const generatedId = useId();
   const triggerId = id ?? generatedId;
   const listboxId = `${triggerId}-listbox`;
   const containerRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (!open) {
       return;
     }
+    const trigger = triggerRef.current as HTMLButtonElement;
+    const updatePosition = () => {
+      setMenuStyle(computeMenuStyle(trigger));
+    };
+    updatePosition();
     const handlePointerDown = (event: MouseEvent) => {
       if (
         containerRef.current !== null &&
@@ -68,14 +105,21 @@ export const TerminalSelect = <T extends string = string>({
     };
     const handleKeyDown = (event: globalThis.KeyboardEvent) => {
       if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
         setOpen(false);
+        trigger.focus();
       }
     };
     document.addEventListener("mousedown", handlePointerDown);
-    document.addEventListener("keydown", handleKeyDown);
+    document.addEventListener("keydown", handleKeyDown, true);
+    window.addEventListener("resize", updatePosition);
+    window.addEventListener("scroll", updatePosition, true);
     return () => {
       document.removeEventListener("mousedown", handlePointerDown);
-      document.removeEventListener("keydown", handleKeyDown);
+      document.removeEventListener("keydown", handleKeyDown, true);
+      window.removeEventListener("resize", updatePosition);
+      window.removeEventListener("scroll", updatePosition, true);
     };
   }, [open]);
 
@@ -123,6 +167,7 @@ export const TerminalSelect = <T extends string = string>({
         id={triggerId}
         onClick={() => setOpen((was) => !was)}
         onKeyDown={handleTriggerKeyDown}
+        ref={triggerRef}
         type="button"
         value={value}
       >
@@ -138,9 +183,14 @@ export const TerminalSelect = <T extends string = string>({
       {open ? (
         <div
           aria-label={ariaLabel}
-          className="absolute right-0 left-0 z-50 mt-1 max-h-72 overflow-y-auto rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-lg"
+          aria-labelledby={ariaLabel === undefined ? triggerId : undefined}
+          className={cn(
+            "z-50 max-h-72 overflow-y-auto rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-lg",
+            menuStyle === undefined && "absolute right-0 left-0 mt-1"
+          )}
           id={listboxId}
           role="listbox"
+          style={menuStyle}
         >
           {options.map((option) => {
             const isSelected = option.value === value;
@@ -331,18 +381,36 @@ export const TerminalSlider = ({
   disabled = false,
   className,
 }: TerminalSliderProps) => {
+  const draggingRef = useRef(false);
   const pct =
     max > min
       ? Math.min(100, Math.max(0, ((value - min) / (max - min)) * 100))
       : 0;
 
+  const emitFromPointer = (element: HTMLDivElement, clientX: number) => {
+    const rect = element.getBoundingClientRect();
+    const ratio = rect.width > 0 ? (clientX - rect.left) / rect.width : 0;
+    onChange(clampSnap(min + ratio * (max - min), min, max, step));
+  };
+
   const handlePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (disabled) {
       return;
     }
-    const rect = event.currentTarget.getBoundingClientRect();
-    const ratio = rect.width > 0 ? (event.clientX - rect.left) / rect.width : 0;
-    onChange(clampSnap(min + ratio * (max - min), min, max, step));
+    draggingRef.current = true;
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+    emitFromPointer(event.currentTarget, event.clientX);
+  };
+
+  const handlePointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (disabled || !draggingRef.current) {
+      return;
+    }
+    emitFromPointer(event.currentTarget, event.clientX);
+  };
+
+  const handlePointerEnd = () => {
+    draggingRef.current = false;
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -379,7 +447,10 @@ export const TerminalSlider = ({
       data-terminal-slider=""
       id={id}
       onKeyDown={handleKeyDown}
+      onPointerCancel={handlePointerEnd}
       onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={handlePointerEnd}
       role="slider"
       tabIndex={disabled ? -1 : 0}
     >
@@ -418,7 +489,7 @@ export const TerminalDrawer = ({
   <Dialog onOpenChange={onOpenChange} open={open}>
     <DialogContent
       className={cn(
-        "fixed inset-y-0 top-0 right-0 left-auto flex h-dvh max-h-dvh w-full max-w-xl translate-x-0 translate-y-0 flex-col overflow-y-auto rounded-none border-border border-y-0 border-r-0 border-l bg-card p-6",
+        "fixed inset-y-0 top-0 right-0 left-auto flex h-dvh max-h-dvh w-full max-w-xl translate-x-0 translate-y-0 flex-col overflow-y-auto rounded-none border-border border-y-0 border-r-0 border-l bg-card p-6 sm:max-w-xl",
         className
       )}
       closeLabel="Close drawer"

@@ -260,8 +260,8 @@ const correlationCellTone = (
 ): string => {
   if (isDiagonal) return "bg-info-subtle/60 text-foreground";
   if (value === null) return "bg-muted/40 text-muted-foreground";
-  if (value <= 0.25) return "bg-success-subtle/60 text-success";
-  if (value <= 0.6) return "bg-warning-subtle/60 text-warning";
+  if (value <= 0.25) return "bg-success-subtle/60 text-success-foreground";
+  if (value <= 0.6) return "bg-warning-subtle/60 text-warning-foreground";
   return "bg-destructive-subtle/60 text-destructive";
 };
 
@@ -637,7 +637,7 @@ export const PortfolioCombosWorkspace = ({
             className={`inline-flex min-h-9 items-center rounded-md border px-2.5 font-mono text-xs tabular-nums ${
               overWeight
                 ? "border-destructive-border bg-destructive-subtle text-destructive"
-                : "border-success-border bg-success-subtle text-success"
+                : "border-success-border bg-success-subtle text-success-foreground"
             }`}
           >
             Weights total {percent(weightSum)}

@@ -357,7 +357,7 @@ const ConditionList = ({
         >
           <div className="flex flex-wrap items-center justify-between gap-2 border-border border-b pb-2">
             <div className="flex flex-wrap items-center gap-1.5 font-mono text-xs">
-              <span className="rounded-md border border-info-border bg-info-subtle px-2 py-0.5 text-info">
+              <span className="rounded-md border border-info-border bg-info-subtle px-2 py-0.5 text-info-foreground">
                 {describeExpr(condition.left)}
               </span>
               <span
@@ -413,7 +413,7 @@ const ConditionList = ({
     {lockedNote === undefined ? null : (
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-success-border/60 bg-success-subtle/30 px-3 py-2 text-xs">
         <span className="font-mono text-foreground">{lockedNote}</span>
-        <span className="inline-flex items-center gap-1 rounded-full border border-success-border bg-success-subtle px-2.5 py-0.5 font-medium text-success">
+        <span className="inline-flex items-center gap-1 rounded-full border border-success-border bg-success-subtle px-2.5 py-0.5 font-medium text-success-foreground">
           <Lock aria-hidden="true" className="size-3" />
           Master Rule Locked
         </span>
@@ -912,7 +912,7 @@ export const StrategyBuilderWorkspace = ({
             <h2 className="font-semibold text-base">Visual builder</h2>
             {textOutOfSync ? (
               <p
-                className="rounded-lg border border-warning-border bg-warning-subtle p-3 text-sm text-warning"
+                className="rounded-lg border border-warning-border bg-warning-subtle p-3 text-sm text-warning-foreground"
                 role="note"
               >
                 The visual builder shows the last valid definition. Fix the
@@ -1108,9 +1108,13 @@ export const StrategyBuilderWorkspace = ({
                 Definition text (JSON)
               </h2>
               <Button
-                onClick={() => {
-                  void navigator.clipboard?.writeText(text);
-                  setCopiedJson(true);
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(text);
+                    setCopiedJson(true);
+                  } catch {
+                    setCopiedJson(false);
+                  }
                 }}
                 size="sm"
                 type="button"

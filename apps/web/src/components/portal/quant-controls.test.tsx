@@ -112,7 +112,7 @@ describe("TerminalSelect", () => {
     expect(onChange).toHaveBeenCalledWith("c");
     expect(container.querySelector('[role="listbox"]')).toBeNull();
 
-    // Open and close via Escape
+    // Open and close via Escape (returns focus to trigger)
     await act(async () => {
       trigger?.click();
     });
@@ -122,6 +122,7 @@ describe("TerminalSelect", () => {
       document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
     });
     expect(container.querySelector('[role="listbox"]')).toBeNull();
+    expect(document.activeElement).toBe(trigger);
 
     // Open and close via outside mousedown (and ignore inside mousedown)
     await act(async () => {
@@ -195,6 +196,83 @@ describe("TerminalSelect", () => {
       );
     });
     expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("sets aria-labelledby when ariaLabel is omitted, flips above when near viewport bottom, and stays inside drawer on Escape", async () => {
+    const onChange = vi.fn();
+    const container = await mount(
+      <div>
+        <label htmlFor="sel-labelled">Labelled choice</label>
+        <TerminalSelect
+          id="sel-labelled"
+          onChange={onChange}
+          options={OPTIONS}
+          value="a"
+        />
+      </div>
+    );
+    const trigger = container.querySelector<HTMLButtonElement>("#sel-labelled");
+    vi.spyOn(
+      trigger as HTMLButtonElement,
+      "getBoundingClientRect"
+    ).mockReturnValue({
+      bottom: window.innerHeight - 20,
+      height: 44,
+      left: 40,
+      right: 240,
+      top: window.innerHeight - 64,
+      width: 200,
+      x: 40,
+      y: window.innerHeight - 64,
+      toJSON: () => ({}),
+    });
+    await act(async () => {
+      trigger?.click();
+    });
+    const listbox = container.querySelector<HTMLDivElement>('[role="listbox"]');
+    expect(listbox?.getAttribute("aria-labelledby")).toBe("sel-labelled");
+    expect(listbox?.style.position).toBe("fixed");
+    expect(listbox?.style.bottom).not.toBe("");
+
+    // Inside TerminalDrawer: listbox uses absolute positioning and Escape closes only the listbox, not the drawer
+    const onOpenChange = vi.fn();
+    await mount(
+      <TerminalDrawer
+        onOpenChange={onOpenChange}
+        open={true}
+        title="Drawer Select"
+      >
+        <TerminalSelect
+          ariaLabel="Drawer choice"
+          onChange={onChange}
+          options={OPTIONS}
+          value="a"
+        />
+      </TerminalDrawer>
+    );
+    const drawerTrigger = document.querySelector<HTMLButtonElement>(
+      '[role="dialog"] [role="combobox"]'
+    );
+    await act(async () => {
+      drawerTrigger?.click();
+    });
+    const drawerListbox = document.querySelector<HTMLDivElement>(
+      '[role="dialog"] [role="listbox"]'
+    );
+    expect(drawerListbox?.style.position).toBe("");
+    await act(async () => {
+      document.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          bubbles: true,
+          cancelable: true,
+          key: "Escape",
+        })
+      );
+    });
+    expect(
+      document.querySelector('[role="dialog"] [role="listbox"]')
+    ).toBeNull();
+    expect(onOpenChange).not.toHaveBeenCalled();
   });
 });
 
@@ -284,12 +362,43 @@ describe("TerminalSlider", () => {
         toJSON: () => ({}),
       }
     );
+    const setPointerCapture = vi.fn();
+    (
+      slider as HTMLDivElement & { setPointerCapture?: (id: number) => void }
+    ).setPointerCapture = setPointerCapture;
+    // Pointer move before pointerdown is ignored
+    await act(async () => {
+      slider?.dispatchEvent(
+        new MouseEvent("pointermove", { bubbles: true, clientX: 200 })
+      );
+    });
+    expect(onChange).not.toHaveBeenCalled();
+
+    // Pointer down -> drag move -> pointer up
     await act(async () => {
       slider?.dispatchEvent(
         new MouseEvent("pointerdown", { bubbles: true, clientX: 250 })
       );
     });
+    expect(setPointerCapture).toHaveBeenCalledTimes(1);
     expect(onChange).toHaveBeenLastCalledWith(0.75);
+    await act(async () => {
+      slider?.dispatchEvent(
+        new MouseEvent("pointermove", { bubbles: true, clientX: 200 })
+      );
+    });
+    expect(onChange).toHaveBeenLastCalledWith(0.5);
+    await act(async () => {
+      slider?.dispatchEvent(new MouseEvent("pointerup", { bubbles: true }));
+    });
+    onChange.mockClear();
+    await act(async () => {
+      slider?.dispatchEvent(
+        new MouseEvent("pointermove", { bubbles: true, clientX: 250 })
+      );
+    });
+    expect(onChange).not.toHaveBeenCalled();
+    Reflect.deleteProperty(slider as HTMLDivElement, "setPointerCapture");
 
     // Zero-width rect fallback
     vi.spyOn(slider as HTMLDivElement, "getBoundingClientRect").mockReturnValue(
