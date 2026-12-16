@@ -2792,4 +2792,38 @@ describe("FlowWorkspace off-exchange print levels", () => {
       container.querySelector("[data-flow-off-exchange-chart]")
     ).not.toBeNull();
   });
+
+  it("navigates desk tabs with keyboard arrows and ignores unrelated keys", async () => {
+    const { gateway } = fixed(({ minutes, symbol }) =>
+      labFlowSnapshot(symbol, minutes)
+    );
+    const container = await render(<FlowWorkspace gateway={gateway} />);
+    const overviewTab = container.querySelector<HTMLButtonElement>(
+      '[data-flow-tab="overview"]'
+    );
+    const depthTab = container.querySelector<HTMLButtonElement>(
+      '[data-flow-tab="depth"]'
+    );
+    if (overviewTab === null || depthTab === null)
+      throw new Error("Missing flow desk tabs");
+    expect(overviewTab.getAttribute("aria-controls")).toBe(
+      "flow-panel-overview"
+    );
+    expect(depthTab.getAttribute("aria-controls")).toBeNull();
+
+    await act(async () => {
+      overviewTab.dispatchEvent(
+        new KeyboardEvent("keydown", { bubbles: true, key: "a" })
+      );
+    });
+    expect(overviewTab.getAttribute("aria-selected")).toBe("true");
+
+    await act(async () => {
+      overviewTab.dispatchEvent(
+        new KeyboardEvent("keydown", { bubbles: true, key: "ArrowRight" })
+      );
+    });
+    expect(depthTab.getAttribute("aria-selected")).toBe("true");
+    expect(depthTab.getAttribute("aria-controls")).toBe("flow-panel-depth");
+  });
 });

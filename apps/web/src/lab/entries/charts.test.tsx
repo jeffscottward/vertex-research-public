@@ -46,7 +46,7 @@ describe("charts lab entry", () => {
       '[data-option-value="ES (E-mini S&P)"]'
     );
     await act(async () => {
-      esOpt?.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+      esOpt?.click();
     });
     const open = [...host.querySelectorAll("button")].find(
       (node) => node.textContent?.trim() === "Open"

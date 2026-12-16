@@ -145,9 +145,9 @@ const PlayDossier = ({ play }: Readonly<{ play: Play }>) => {
                 )}
               >
                 {leg.side}
-              </span>
-              <span className="tabular-nums">{leg.quantity}</span>
-              <span className="text-muted-foreground">{leg.expiry}</span>
+              </span>{" "}
+              <span className="tabular-nums">{leg.quantity}</span>{" "}
+              <span className="text-muted-foreground">{leg.expiry}</span>{" "}
               <span className="font-medium tabular-nums">
                 {leg.strike} {leg.right}
               </span>
@@ -214,7 +214,7 @@ const PlayDossier = ({ play }: Readonly<{ play: Play }>) => {
       <footer className="flex items-center justify-between gap-2 border-border border-t pt-2.5 text-muted-foreground text-xs">
         <span>Source</span>
         {href === null ? (
-          <span>—</span>
+          <span>No source link</span>
         ) : (
           <a
             className="inline-flex min-h-11 items-center gap-1 font-medium text-foreground underline underline-offset-4"
@@ -388,7 +388,10 @@ export const PlaysWorkspace = ({
                       key={play.id}
                       onClick={() => setSelectedId(play.id)}
                     >
-                      <TableHead className="h-auto px-2.5 py-2" scope="row">
+                      <TableHead
+                        className="h-auto whitespace-normal px-2.5 py-2"
+                        scope="row"
+                      >
                         <button
                           aria-pressed={active}
                           className="flex min-h-11 w-full flex-col justify-center text-left focus-visible:outline-2 focus-visible:outline-ring"

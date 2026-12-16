@@ -457,7 +457,7 @@ export const AcademyCatalog = ({
       courses.map((listing) => ({
         ...(listing.readFailed === undefined
           ? { count: listing.lessons.length }
-          : { badge: "Unavailable" }),
+          : { badge: "Read failed" }),
         label: COURSES[listing.course].title,
         value: listing.course,
       })),

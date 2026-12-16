@@ -252,7 +252,7 @@ describe("chart workstation", () => {
       '[data-option-value="heikin-ashi"]'
     );
     await act(async () => {
-      heikin?.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+      heikin?.click();
     });
     expect(fake.renderer.setChartType).toHaveBeenLastCalledWith("heikin-ashi");
     expect(fake.renderer.replace).toHaveBeenLastCalledWith([

@@ -68,7 +68,7 @@ const changeTerminalSelect = async (
   if (option === null || option === undefined)
     throw new Error(`missing option ${value}`);
   await act(async () => {
-    option.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+    option.click();
   });
 };
 

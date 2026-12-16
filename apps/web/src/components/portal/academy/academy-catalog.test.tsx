@@ -162,12 +162,12 @@ describe("AcademyCatalog", () => {
         sourceCount: 0,
       },
     ]);
-    // Unavailable indicator visible even before switching tabs.
+    // Read-failed indicator visible even before switching tabs.
     expect(
       container.querySelector(
         '[data-academy-courses] button[data-pill-value="quantfinancetogo"]'
       )?.textContent
-    ).toContain("Unavailable");
+    ).toContain("Read failed");
     expect(
       container.querySelectorAll(
         '[data-academy-course="dyr"] [data-lesson-card]'

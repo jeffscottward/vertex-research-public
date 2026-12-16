@@ -7,6 +7,7 @@ import {
   SegmentedPills,
   TerminalSelect,
   TerminalToggleChip,
+  tablistNextIndex,
 } from "./terminal-controls.tsx";
 
 const testGlobal: typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean } =
@@ -79,12 +80,9 @@ describe("TerminalSelect", () => {
     const items = container.querySelectorAll<HTMLElement>('[role="option"]');
     await act(async () => {
       items[1]?.dispatchEvent(new MouseEvent("mouseenter", { bubbles: true }));
-      items[1]?.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+      items[1]?.click();
     });
     expect(onChange).not.toHaveBeenCalled();
-    await act(async () => {
-      items[2]?.dispatchEvent(new MouseEvent("mouseenter", { bubbles: true }));
-    });
     // Pointerdown inside root keeps open; pointerdown on body closes.
     await act(async () => {
       trigger.dispatchEvent(new Event("pointerdown", { bubbles: true }));
@@ -95,13 +93,16 @@ describe("TerminalSelect", () => {
     });
     expect(trigger.getAttribute("aria-expanded")).toBe("false");
 
-    // Open and commit Beta by mousedown.
+    // Open, preventDefault on mousedown (keeps focus), and commit Beta by click.
     await act(async () => trigger.click());
     const beta = container.querySelector(
       '[data-option-value="b"]'
     ) as HTMLElement;
     await act(async () => {
-      beta.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+      beta.dispatchEvent(
+        new MouseEvent("mousedown", { bubbles: true, cancelable: true })
+      );
+      beta.click();
     });
     expect(onChange).toHaveBeenCalledWith("b");
     expect(trigger.getAttribute("aria-expanded")).toBe("false");
@@ -278,5 +279,17 @@ describe("SegmentedPills", () => {
     expect(buttons[1]?.textContent).toContain("Err");
     await act(async () => buttons[1]?.click());
     expect(onChange).toHaveBeenCalledWith("failed");
+  });
+});
+
+describe("tablistNextIndex", () => {
+  it("computes next index for ArrowRight, ArrowLeft, Home, End, and ignores others/empty", () => {
+    expect(tablistNextIndex(0, 0, "ArrowRight")).toBeNull();
+    expect(tablistNextIndex(0, 4, "ArrowRight")).toBe(1);
+    expect(tablistNextIndex(3, 4, "ArrowRight")).toBe(0);
+    expect(tablistNextIndex(0, 4, "ArrowLeft")).toBe(3);
+    expect(tablistNextIndex(2, 4, "Home")).toBe(0);
+    expect(tablistNextIndex(1, 4, "End")).toBe(3);
+    expect(tablistNextIndex(1, 4, "x")).toBeNull();
   });
 });

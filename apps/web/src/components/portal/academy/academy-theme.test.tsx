@@ -62,10 +62,10 @@ describe("AcademyThemeScope", () => {
     await act(async () => {
       document.documentElement.dataset["theme"] = "unknown-theme";
     });
-    expect(scope?.getAttribute("data-academy-theme")).toBe("dark");
+    expect(scope?.getAttribute("data-academy-theme")).toBe("light");
   });
 
-  it("follows prefers-color-scheme when data-theme is system or unset", async () => {
+  it("follows prefers-color-scheme: dark when data-theme is system", async () => {
     let matches = true;
     const listeners: Array<() => void> = [];
     const original = window.matchMedia;
@@ -86,35 +86,47 @@ describe("AcademyThemeScope", () => {
         </AcademyThemeScope>
       );
       const scope = container.querySelector("[data-academy-theme]");
-      expect(scope?.getAttribute("data-academy-theme")).toBe("light");
+      expect(scope?.getAttribute("data-academy-theme")).toBe("dark");
 
       matches = false;
       await act(async () => {
         for (const listener of listeners) listener();
       });
-      expect(scope?.getAttribute("data-academy-theme")).toBe("dark");
+      expect(scope?.getAttribute("data-academy-theme")).toBe("light");
     } finally {
       window.matchMedia = original;
     }
   });
 
-  it("defaults to dark when outside the scope or when matchMedia is unavailable", async () => {
+  it("defaults to light when data-theme is unset or matchMedia is unavailable, and dark outside the scope", async () => {
     const original = Object.getOwnPropertyDescriptor(window, "matchMedia");
     Object.defineProperty(window, "matchMedia", {
       configurable: true,
       value: undefined,
     });
     try {
-      const container = await render(
+      const unsetContainer = await render(
         <AcademyThemeScope>
           <Probe />
         </AcademyThemeScope>
       );
       expect(
-        container
+        unsetContainer
           .querySelector("[data-academy-theme]")
           ?.getAttribute("data-academy-theme")
-      ).toBe("dark");
+      ).toBe("light");
+
+      document.documentElement.dataset["theme"] = "system";
+      const systemContainer = await render(
+        <AcademyThemeScope>
+          <Probe />
+        </AcademyThemeScope>
+      );
+      expect(
+        systemContainer
+          .querySelector("[data-academy-theme]")
+          ?.getAttribute("data-academy-theme")
+      ).toBe("light");
     } finally {
       if (original === undefined) Reflect.deleteProperty(window, "matchMedia");
       else Object.defineProperty(window, "matchMedia", original);

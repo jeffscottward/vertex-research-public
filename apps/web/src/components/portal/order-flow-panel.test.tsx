@@ -546,7 +546,7 @@ const choose = async (trigger: HTMLButtonElement, value: string) => {
     `[data-option-value="${value}"]`
   );
   await act(async () => {
-    option?.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+    option?.click();
     await flush();
   });
 };

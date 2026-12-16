@@ -128,7 +128,7 @@ import {
 import { loadFailedLabel } from "../../status-time.ts";
 import { OperatorAccessRequired } from "../agent-ops-client.tsx";
 import { describeApiFailure } from "../api-failure.ts";
-import { SegmentedPills } from "../terminal-controls.tsx";
+import { SegmentedPills, tablistNextIndex } from "../terminal-controls.tsx";
 import { WallDriftBadge } from "../wall-drift-badge.tsx";
 import { FlowControlPanel } from "./flow-control-panel.tsx";
 import { FlowGammaLevelsChart } from "./flow-gamma-levels-chart.tsx";
@@ -1571,13 +1571,30 @@ export const FlowWorkspace = ({
         aria-label="Flow desk views"
         className="flex flex-wrap items-center gap-1 border-border border-b pb-2"
         data-flow-tabs=""
+        onKeyDown={(event) => {
+          const current = FLOW_DESK_TABS.findIndex(
+            (tab) => tab.id === activeTab
+          );
+          const next = tablistNextIndex(
+            current,
+            FLOW_DESK_TABS.length,
+            event.key
+          );
+          if (next === null) return;
+          const target = FLOW_DESK_TABS[
+            next
+          ] as (typeof FLOW_DESK_TABS)[number];
+          event.preventDefault();
+          setActiveTab(target.id);
+          document.getElementById(`flow-tab-${target.id}`)?.focus();
+        }}
         role="tablist"
       >
         {FLOW_DESK_TABS.map((tab) => {
           const selected = activeTab === tab.id;
           return (
             <button
-              aria-controls={`flow-panel-${tab.id}`}
+              aria-controls={selected ? `flow-panel-${tab.id}` : undefined}
               aria-selected={selected}
               className={
                 selected
@@ -1589,6 +1606,7 @@ export const FlowWorkspace = ({
               key={tab.id}
               onClick={() => setActiveTab(tab.id)}
               role="tab"
+              tabIndex={selected ? 0 : -1}
               type="button"
             >
               {tab.label}

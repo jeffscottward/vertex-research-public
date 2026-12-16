@@ -160,7 +160,7 @@ const change = async (
       if (option === null || option === undefined) {
         element.click();
       } else {
-        option.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+        option.click();
       }
       return await flush();
     });
@@ -2045,5 +2045,40 @@ describe("ChartsWorkspace loads that settle after the page is gone", () => {
       expect(picker.getAttribute("data-value")).toBe("bt-1");
     }
     expect(await settleAfterTeardown(settlers)).toEqual([]);
+  });
+
+  it("supports keyboard navigation and matching aria-controls on the bottom dock tablist", async () => {
+    const container = await mount(workspace({}));
+    const tabs = [
+      ...container.querySelectorAll<HTMLButtonElement>(
+        '[data-charts-dock] [role="tab"]'
+      ),
+    ];
+    expect(tabs.length).toBeGreaterThanOrEqual(2);
+    const firstTab = tabs[0];
+    const secondTab = tabs[1];
+    if (firstTab === undefined || secondTab === undefined)
+      throw new Error("Missing dock tabs");
+    const firstPanelId = firstTab.getAttribute("aria-controls");
+    expect(firstPanelId).toBeTruthy();
+    expect(
+      container
+        .querySelector(`#${firstPanelId}`)
+        ?.getAttribute("aria-labelledby")
+    ).toBe(firstTab.id);
+
+    await act(async () => {
+      firstTab.dispatchEvent(
+        new KeyboardEvent("keydown", { bubbles: true, key: "a" })
+      );
+    });
+    expect(firstTab.getAttribute("aria-selected")).toBe("true");
+
+    await act(async () => {
+      firstTab.dispatchEvent(
+        new KeyboardEvent("keydown", { bubbles: true, key: "ArrowRight" })
+      );
+    });
+    expect(secondTab.getAttribute("aria-selected")).toBe("true");
   });
 });

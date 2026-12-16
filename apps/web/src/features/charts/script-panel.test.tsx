@@ -265,7 +265,7 @@ describe("script panel", () => {
     const hl2 = host.querySelector<HTMLElement>('[data-option-value="hl2"]');
     expect(hl2).not.toBeNull();
     await act(async () => {
-      hl2?.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+      hl2?.click();
     });
     await flush();
     expect(fake.calls.at(-1)?.inputs).toMatchObject({ src: "hl2" });
@@ -430,9 +430,7 @@ describe("script panel", () => {
       `[data-option-value="${template.id}"]`
     );
     await act(async () => {
-      templateOpt?.dispatchEvent(
-        new MouseEvent("mousedown", { bubbles: true })
-      );
+      templateOpt?.click();
     });
     expect(host.querySelector("[data-script-library]")?.textContent).toContain(
       template.description

@@ -185,7 +185,7 @@ describe("OptionsLambdaChart", () => {
     const firstOption = firstOpt?.getAttribute("data-option-value") ?? "";
     expect(firstOption).not.toBe("");
     await act(async () => {
-      firstOpt?.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+      firstOpt?.click();
     });
     expect(select.getAttribute("data-value")).toBe(firstOption);
     // Accessible fallback table lists every visible strike.
@@ -339,7 +339,7 @@ describe("OptionsLambdaChart", () => {
       `[data-option-value="${outerStrike}"]`
     ) as HTMLElement;
     await act(async () => {
-      outerOpt.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+      outerOpt.click();
     });
     expect(select.getAttribute("data-value")).toBe(outerStrike);
     await act(async () =>

@@ -129,7 +129,7 @@ describe("VolumeProfileView", () => {
       '[data-option-value="2026-11-19"]'
     );
     act(() => {
-      option?.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+      option?.click();
     });
     expect(
       el.querySelector('[data-volume-profile="2026-11-19"]')

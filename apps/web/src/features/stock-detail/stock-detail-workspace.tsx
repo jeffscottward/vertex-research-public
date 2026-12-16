@@ -274,9 +274,11 @@ const KpiRow = ({ state }: { readonly state: ChainState }) => {
 
 const StockInspector = ({
   chain,
+  loading,
   symbol,
 }: Readonly<{
   chain: OptionsChainOutput | null;
+  loading: boolean;
   symbol: string;
 }>) => {
   if (chain === null) {
@@ -286,7 +288,9 @@ const StockInspector = ({
         className="rounded-xl border border-border bg-card p-3.5 text-muted-foreground text-xs"
         data-stock-inspector={symbol}
       >
-        Loading {symbol} options snapshot…
+        {loading
+          ? `Loading ${symbol} options snapshot…`
+          : `${symbol} options chain did not load.`}
       </aside>
     );
   }
@@ -355,10 +359,10 @@ const StockInspector = ({
                   {row.strike}
                 </span>
                 <span className="text-[var(--vx-viz-bull)]">
-                  C {row.call?.ask?.toFixed(2) ?? "—"}
+                  C {row.call?.ask?.toFixed(2) ?? "no ask"}
                 </span>
                 <span className="text-[var(--vx-viz-bear)]">
-                  P {row.put?.ask?.toFixed(2) ?? "—"}
+                  P {row.put?.ask?.toFixed(2) ?? "no ask"}
                 </span>
               </li>
             ))}
@@ -784,7 +788,11 @@ export const StockDetailWorkspace = ({
                 onInterval={(interval) => navigate({ interval })}
                 symbol={symbol}
               />
-              <StockInspector chain={lastChain} symbol={symbol} />
+              <StockInspector
+                chain={lastChain}
+                loading={chain.type === "loading"}
+                symbol={symbol}
+              />
             </div>
           ) : null}
           {chainPanel}

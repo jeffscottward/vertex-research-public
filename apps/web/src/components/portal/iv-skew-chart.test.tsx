@@ -73,7 +73,7 @@ describe("IvSkewChart", () => {
       '[data-option-value="2027-01-15"]'
     );
     act(() => {
-      option?.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+      option?.click();
     });
     expect(
       el.querySelector('[data-iv-skew-chart="2027-01-15"]')

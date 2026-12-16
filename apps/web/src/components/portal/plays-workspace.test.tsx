@@ -145,7 +145,7 @@ describe("PlaysWorkspace", () => {
       [...(dossier()?.querySelectorAll("[data-play-leg]") ?? [])].map((leg) =>
         leg.textContent?.replace(/\s+/g, " ").trim()
       )
-    ).toEqual(["buy12099-01-1650 call", "sell12099-01-1655 call"]);
+    ).toEqual(["buy 1 2099-01-16 50 call", "sell 1 2099-01-16 55 call"]);
 
     const link = dossier()?.querySelector("a");
     expect(link?.getAttribute("href")).toBe("https://example.test/mockx");
@@ -165,7 +165,7 @@ describe("PlaysWorkspace", () => {
     await act(async () => secondRow.click());
     expect(dossier()?.getAttribute("data-play-dossier")).toBe("mockx-put");
     expect(dossier()?.querySelector("a")).toBeNull();
-    expect(dossier()?.textContent).toContain("—");
+    expect(dossier()?.textContent).toContain("No source link");
 
     // Keyboard/button selection inside row also selects cleanly.
     const firstSelectBtn = container.querySelector(

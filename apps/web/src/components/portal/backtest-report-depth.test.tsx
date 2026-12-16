@@ -278,7 +278,7 @@ describe("bar replay", () => {
       '[data-option-value="10"]'
     );
     act(() => {
-      speedOpt?.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+      speedOpt?.click();
     });
     click("Play");
     click("Pause");

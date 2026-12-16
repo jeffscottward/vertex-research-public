@@ -606,7 +606,7 @@ describe("OptionsAnalyticsPanel", () => {
       );
       if (option === null) throw new Error(`no option ${value}`);
       await act(async () => {
-        option.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+        option.click();
       });
     };
     const view = await render({ snapshot });
@@ -771,7 +771,7 @@ describe("OptionsAnalyticsPanel", () => {
     await act(async () => trigger.click());
     const opt1 = view.querySelector<HTMLElement>('[data-option-value="1"]');
     await act(async () => {
-      opt1?.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+      opt1?.click();
     });
     await act(async () => {
       fail(new Error("late"));

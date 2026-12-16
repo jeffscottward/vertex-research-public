@@ -230,7 +230,7 @@ describe("StockDetailWorkspace", () => {
         `[data-option-value="${value}"]`
       );
       await run(() => {
-        option?.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+        option?.click();
       });
     };
     await pickCombo("Expiry", "2026-12-18");
@@ -299,7 +299,7 @@ describe("StockDetailWorkspace", () => {
       '[data-option-value="2026-11-13"]'
     );
     await run(() => {
-      opt?.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+      opt?.click();
     });
     expect(container.textContent).toContain("Loading NVDA options");
     const during = container.querySelector<HTMLButtonElement>(
@@ -335,7 +335,7 @@ describe("StockDetailWorkspace", () => {
       '[data-option-value="2026-11-13"]'
     );
     await run(() => {
-      opt?.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+      opt?.click();
     });
     expect(container.textContent).not.toContain("No options expire on");
   });
@@ -957,7 +957,7 @@ describe("expected move on stock chart tab", () => {
     const secondDate = options[1]?.getAttribute("data-option-value") ?? "";
     expect(secondDate).not.toBe("");
     await run(() => {
-      options[1]?.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+      options[1]?.click();
     });
     expect(gateways.chain.chain).toHaveBeenLastCalledWith({
       expiry: secondDate,
@@ -1027,8 +1027,8 @@ describe("expected move on stock chart tab", () => {
     const inspector =
       flowHost.querySelector('[data-stock-inspector="NVDA"]')?.textContent ??
       "";
-    expect(inspector).toContain("C —");
-    expect(inspector).toContain("P —");
+    expect(inspector).toContain("C no ask");
+    expect(inspector).toContain("P no ask");
     expect(inspector).toContain("100C");
     expect(inspector).toContain("100P");
   });

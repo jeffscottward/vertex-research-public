@@ -24,22 +24,19 @@ type AcademyTheme = Readonly<{
 const KNOWN_THEMES: ReadonlySet<string> = new Set(THEME_NAMES);
 
 const resolvePortalTheme = (): ResolvedAcademyTheme => {
-  if (typeof document === "undefined") return "dark";
-  const raw = document.documentElement.dataset["theme"] ?? "system";
+  const raw = document.documentElement.dataset["theme"];
+  if (raw === undefined) return "light";
   const themeName: ThemeName = KNOWN_THEMES.has(raw)
     ? (raw as ThemeName)
     : "system";
   const scheme = themeColorScheme(themeName);
   if (scheme !== "system") return scheme;
-  if (
-    typeof window !== "undefined" &&
-    typeof window.matchMedia === "function"
-  ) {
-    return window.matchMedia("(prefers-color-scheme: light)").matches
-      ? "light"
-      : "dark";
+  if (typeof window.matchMedia === "function") {
+    return window.matchMedia("(prefers-color-scheme: dark)").matches
+      ? "dark"
+      : "light";
   }
-  return "dark";
+  return "light";
 };
 
 const AcademyThemeContext = createContext<AcademyTheme>({
@@ -55,7 +52,8 @@ export const AcademyThemeScope = ({
 }: {
   readonly children: ReactNode;
 }) => {
-  const [theme, setTheme] = useState<ResolvedAcademyTheme>(resolvePortalTheme);
+  // Match SSR initial render ("dark") during hydration, then sync to the live portal theme.
+  const [theme, setTheme] = useState<ResolvedAcademyTheme>("dark");
 
   useEffect(() => {
     const sync = () => setTheme(resolvePortalTheme());
@@ -67,7 +65,7 @@ export const AcademyThemeScope = ({
     });
     const media =
       typeof window.matchMedia === "function"
-        ? window.matchMedia("(prefers-color-scheme: light)")
+        ? window.matchMedia("(prefers-color-scheme: dark)")
         : null;
     media?.addEventListener("change", sync);
     return () => {

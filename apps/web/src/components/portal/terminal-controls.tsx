@@ -18,6 +18,7 @@ export type TerminalSelectOption = Readonly<{
 
 export type TerminalSelectProps = Readonly<{
   id?: string;
+  ariaDescribedBy?: string | undefined;
   ariaLabel?: string;
   ariaLabelledBy?: string;
   value: string;
@@ -46,6 +47,7 @@ const enabledIndices = (options: readonly TerminalSelectOption[]): number[] => {
  */
 export const TerminalSelect = ({
   id,
+  ariaDescribedBy,
   ariaLabel,
   ariaLabelledBy,
   value,
@@ -171,6 +173,7 @@ export const TerminalSelect = ({
       <button
         aria-activedescendant={activeOptionId}
         aria-controls={listboxId}
+        aria-describedby={ariaDescribedBy}
         aria-expanded={open}
         aria-haspopup="listbox"
         aria-label={ariaLabel}
@@ -217,6 +220,7 @@ export const TerminalSelect = ({
       {open ? (
         <div
           aria-label={ariaLabel}
+          aria-labelledby={ariaLabelledBy}
           className={cn(
             "absolute top-full left-0 z-30 mt-1 max-h-64 min-w-full overflow-y-auto rounded-md border border-border-strong bg-popover p-1 text-popover-foreground shadow-md",
             menuClassName
@@ -228,11 +232,11 @@ export const TerminalSelect = ({
             const selected = option.value === value;
             const highlighted = index === activeIndex;
             return (
-              <div
+              <button
                 aria-disabled={option.disabled === true ? true : undefined}
                 aria-selected={selected}
                 className={cn(
-                  "flex cursor-pointer select-none items-center justify-between gap-2 rounded-sm px-2.5 text-xs transition-colors",
+                  "flex w-full cursor-pointer select-none items-center justify-between gap-2 rounded-sm px-2.5 text-left text-xs transition-colors",
                   size === "compact"
                     ? "min-h-8 py-1"
                     : "min-h-10 py-1.5 text-sm",
@@ -246,12 +250,11 @@ export const TerminalSelect = ({
                 data-option-value={option.value}
                 id={`${triggerId}-opt-${index}`}
                 key={option.value}
-                onMouseDown={(event) => {
-                  event.preventDefault();
-                  commit(option);
-                }}
+                onClick={() => commit(option)}
+                onMouseDown={(event) => event.preventDefault()}
                 role="option"
                 tabIndex={-1}
+                type="button"
               >
                 <span className="truncate">{option.label}</span>
                 {selected ? (
@@ -260,7 +263,7 @@ export const TerminalSelect = ({
                     className="size-3.5 shrink-0 text-[var(--vx-viz-gold)]"
                   />
                 ) : null}
-              </div>
+              </button>
             );
           })}
         </div>
@@ -348,6 +351,20 @@ export type SegmentedPillsProps<Value extends string> = Readonly<{
   className?: string;
   groupDataAttrs?: Readonly<Record<string, string>>;
 }>;
+
+/** Next tab index for WAI-ARIA horizontal tablist navigation, or null for unhandled keys. */
+export const tablistNextIndex = (
+  current: number,
+  count: number,
+  key: string
+): number | null => {
+  if (count <= 0) return null;
+  if (key === "ArrowRight") return (current + 1) % count;
+  if (key === "ArrowLeft") return (current - 1 + count) % count;
+  if (key === "Home") return 0;
+  if (key === "End") return count - 1;
+  return null;
+};
 
 /** Compact segmented pill selector with gold/primary active terminal highlight. */
 export const SegmentedPills = <Value extends string>({

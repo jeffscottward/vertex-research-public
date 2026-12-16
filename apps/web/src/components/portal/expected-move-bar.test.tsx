@@ -217,7 +217,7 @@ describe("ExpectedMoveBar", () => {
       '[data-option-value="2026-11-06"]'
     )!;
     await act(async () => {
-      opt.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+      opt.click();
     });
     expect(onExpiry).toHaveBeenCalledWith("2026-11-06");
 

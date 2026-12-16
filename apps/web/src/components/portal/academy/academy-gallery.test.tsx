@@ -74,7 +74,7 @@ const chooseSelect = async (
     `#${id}-listbox [data-option-value="${value}"]`
   ) as HTMLElement;
   await act(async () => {
-    option.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+    option.click();
   });
 };
 

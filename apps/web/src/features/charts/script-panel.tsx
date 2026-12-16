@@ -690,6 +690,7 @@ export const ScriptPanel = ({
                   Template
                 </label>
                 <TerminalSelect
+                  ariaDescribedBy={`${ids}-template-help`}
                   ariaLabel="Template"
                   className="w-full"
                   id={`${ids}-template`}

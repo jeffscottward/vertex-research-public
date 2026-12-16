@@ -149,7 +149,11 @@ import {
   createBrowserPaperOrdersGateway,
   type PaperOrdersGateway,
 } from "./paper-orders-client.ts";
-import { TerminalSelect, TerminalToggleChip } from "./terminal-controls.tsx";
+import {
+  TerminalSelect,
+  TerminalToggleChip,
+  tablistNextIndex,
+} from "./terminal-controls.tsx";
 import { useExpectedMoveView } from "./use-expected-move.ts";
 import { useFuturesOi } from "./use-futures-oi.ts";
 import {
@@ -1492,12 +1496,29 @@ export const ChartsWorkspace = ({
           <div
             aria-label="Chart analysis views"
             className="flex flex-wrap items-center gap-1 border-border border-b"
+            onKeyDown={(event) => {
+              const current = dockTabs.findIndex(
+                (tab) => tab.id === activeDockTab
+              );
+              const next = tablistNextIndex(
+                current,
+                dockTabs.length,
+                event.key
+              );
+              if (next === null) return;
+              const target = dockTabs[next];
+              if (target === undefined) return;
+              event.preventDefault();
+              setDockTab(target.id);
+              document.getElementById(`charts-dock-tab-${target.id}`)?.focus();
+            }}
             role="tablist"
           >
             {dockTabs.map((tab) => {
               const selected = tab.id === activeDockTab;
               return (
                 <button
+                  aria-controls={`charts-dock-panel-${tab.id}`}
                   aria-selected={selected}
                   className={cn(
                     "-mb-px inline-flex min-h-11 items-center border-b-2 px-3.5 font-medium text-xs transition-colors focus-visible:outline-2 focus-visible:outline-ring",
@@ -1506,9 +1527,11 @@ export const ChartsWorkspace = ({
                       : "border-transparent text-muted-foreground hover:text-foreground"
                   )}
                   data-charts-dock-tab={tab.id}
+                  id={`charts-dock-tab-${tab.id}`}
                   key={tab.id}
                   onClick={() => setDockTab(tab.id)}
                   role="tab"
+                  tabIndex={selected ? 0 : -1}
                   type="button"
                 >
                   {tab.label}
@@ -1518,8 +1541,10 @@ export const ChartsWorkspace = ({
           </div>
           {hasOrderFlow ? (
             <div
+              aria-labelledby="charts-dock-tab-order-flow"
               data-charts-dock-panel="order-flow"
               hidden={activeDockTab !== "order-flow"}
+              id="charts-dock-panel-order-flow"
               role="tabpanel"
             >
               <OrderFlowPanel
@@ -1543,8 +1568,10 @@ export const ChartsWorkspace = ({
             </div>
           ) : null}
           <div
+            aria-labelledby="charts-dock-tab-return-analysis"
             data-charts-dock-panel="return-analysis"
             hidden={activeDockTab !== "return-analysis"}
+            id="charts-dock-panel-return-analysis"
             role="tabpanel"
           >
             <Panel data-return-analysis="" title="Return analysis">
@@ -1555,8 +1582,10 @@ export const ChartsWorkspace = ({
             <>
               {/* Mounted while hidden so onReport always feeds GammaLevelsBar on load. */}
               <div
+                aria-labelledby="charts-dock-tab-options-analytics"
                 data-charts-dock-panel="options-analytics"
                 hidden={activeDockTab !== "options-analytics"}
+                id="charts-dock-panel-options-analytics"
                 role="tabpanel"
               >
                 <OptionsAnalyticsPanel
@@ -1566,8 +1595,10 @@ export const ChartsWorkspace = ({
                 />
               </div>
               <div
+                aria-labelledby="charts-dock-tab-iv-rank"
                 data-charts-dock-panel="iv-rank"
                 hidden={activeDockTab !== "iv-rank"}
+                id="charts-dock-panel-iv-rank"
                 role="tabpanel"
               >
                 <IvRankHistoryPanel
@@ -1576,8 +1607,10 @@ export const ChartsWorkspace = ({
                 />
               </div>
               <div
+                aria-labelledby="charts-dock-tab-jev-verdict"
                 data-charts-dock-panel="jev-verdict"
                 hidden={activeDockTab !== "jev-verdict"}
+                id="charts-dock-panel-jev-verdict"
                 role="tabpanel"
               >
                 <JevVerdictPanel
@@ -1589,8 +1622,10 @@ export const ChartsWorkspace = ({
           ) : null}
           {hasFuturesOi && oi.market !== null ? (
             <div
+              aria-labelledby="charts-dock-tab-futures-oi"
               data-charts-dock-panel="futures-oi"
               hidden={activeDockTab !== "futures-oi"}
+              id="charts-dock-panel-futures-oi"
               role="tabpanel"
             >
               <FuturesOiPanel
