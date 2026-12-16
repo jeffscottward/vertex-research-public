@@ -164,6 +164,7 @@ export * from "./contracts/ibkr-monitor.ts";
 export * from "./contracts/ibkr-recovery.ts";
 export * from "./contracts/instant-backtest.ts";
 export * from "./contracts/jev-verdict.ts";
+export * from "./contracts/macro-reentry.ts";
 export * from "./contracts/market-context.ts";
 export * from "./contracts/market-data.ts";
 export * from "./contracts/market-health.ts";

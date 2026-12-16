@@ -20,6 +20,10 @@ vi.mock("../../../components/portal/cross-asset-card.tsx", () => ({
   CrossAssetCard: () => <div data-workspace="cross-asset" />,
 }));
 
+vi.mock("../../../components/portal/macro-reentry-card.tsx", () => ({
+  MacroReentryCard: () => <div data-workspace="macro-reentry" />,
+}));
+
 vi.mock("../../../components/portal/market-context-page.tsx", () => ({
   MarketContextPage: (props: { belowHeader?: ReactNode }) => (
     <div data-workspace="markets">{props.belowHeader}</div>
@@ -79,6 +83,7 @@ describe("market context route files", () => {
     ).toEqual([
       "owner-market-notes",
       "breadth-90",
+      "macro-reentry",
       "market-readouts",
       "cross-asset",
     ]);

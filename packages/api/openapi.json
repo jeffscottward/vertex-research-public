@@ -399,6 +399,7 @@
                   "DXY",
                   "MOVE",
                   "US02Y",
+                  "KRE",
                   "$tr",
                   "$iv",
                   "$future"
@@ -954,6 +955,7 @@
                   "DXY",
                   "MOVE",
                   "US02Y",
+                  "KRE",
                   "$tr",
                   "$iv",
                   "$future"
@@ -72215,6 +72217,7 @@
                                             "DXY",
                                             "MOVE",
                                             "US02Y",
+                                            "KRE",
                                             "$tr",
                                             "$iv",
                                             "$future"
@@ -73228,6 +73231,7 @@
                                 "DXY",
                                 "MOVE",
                                 "US02Y",
+                                "KRE",
                                 "$tr",
                                 "$iv",
                                 "$future"
@@ -73631,6 +73635,7 @@
                                       "DXY",
                                       "MOVE",
                                       "US02Y",
+                                      "KRE",
                                       "$tr",
                                       "$iv",
                                       "$future"
@@ -74673,6 +74678,7 @@
                                           "DXY",
                                           "MOVE",
                                           "US02Y",
+                                          "KRE",
                                           "$tr",
                                           "$iv",
                                           "$future"
@@ -76678,6 +76684,7 @@
                                       "DXY",
                                       "MOVE",
                                       "US02Y",
+                                      "KRE",
                                       "$tr",
                                       "$iv",
                                       "$future"
@@ -78728,6 +78735,7 @@
                                       "DXY",
                                       "MOVE",
                                       "US02Y",
+                                      "KRE",
                                       "$tr",
                                       "$iv",
                                       "$future"
@@ -79286,6 +79294,7 @@
                                                 "DXY",
                                                 "MOVE",
                                                 "US02Y",
+                                                "KRE",
                                                 "$tr",
                                                 "$iv",
                                                 "$future"
@@ -79800,6 +79809,7 @@
                                             "DXY",
                                             "MOVE",
                                             "US02Y",
+                                            "KRE",
                                             "$tr",
                                             "$iv",
                                             "$future"
@@ -80355,6 +80365,7 @@
                                             "DXY",
                                             "MOVE",
                                             "US02Y",
+                                            "KRE",
                                             "$tr",
                                             "$iv",
                                             "$future"
@@ -81290,6 +81301,7 @@
                                                   "DXY",
                                                   "MOVE",
                                                   "US02Y",
+                                                  "KRE",
                                                   "$tr",
                                                   "$iv",
                                                   "$future"
@@ -81780,6 +81792,7 @@
                                                             "DXY",
                                                             "MOVE",
                                                             "US02Y",
+                                                            "KRE",
                                                             "$tr",
                                                             "$iv",
                                                             "$future"
@@ -82294,6 +82307,7 @@
                                                         "DXY",
                                                         "MOVE",
                                                         "US02Y",
+                                                        "KRE",
                                                         "$tr",
                                                         "$iv",
                                                         "$future"
@@ -82849,6 +82863,7 @@
                                                         "DXY",
                                                         "MOVE",
                                                         "US02Y",
+                                                        "KRE",
                                                         "$tr",
                                                         "$iv",
                                                         "$future"
@@ -86897,6 +86912,7 @@
                                                         "DXY",
                                                         "MOVE",
                                                         "US02Y",
+                                                        "KRE",
                                                         "$tr",
                                                         "$iv",
                                                         "$future"
@@ -88899,6 +88915,7 @@
                                             "DXY",
                                             "MOVE",
                                             "US02Y",
+                                            "KRE",
                                             "$tr",
                                             "$iv",
                                             "$future"
@@ -89382,6 +89399,7 @@
                                                       "DXY",
                                                       "MOVE",
                                                       "US02Y",
+                                                      "KRE",
                                                       "$tr",
                                                       "$iv",
                                                       "$future"
@@ -89896,6 +89914,7 @@
                                                   "DXY",
                                                   "MOVE",
                                                   "US02Y",
+                                                  "KRE",
                                                   "$tr",
                                                   "$iv",
                                                   "$future"
@@ -90451,6 +90470,7 @@
                                                   "DXY",
                                                   "MOVE",
                                                   "US02Y",
+                                                  "KRE",
                                                   "$tr",
                                                   "$iv",
                                                   "$future"
@@ -92713,6 +92733,7 @@
                                                   "DXY",
                                                   "MOVE",
                                                   "US02Y",
+                                                  "KRE",
                                                   "$tr",
                                                   "$iv",
                                                   "$future"
@@ -93507,6 +93528,7 @@
                                                         "DXY",
                                                         "MOVE",
                                                         "US02Y",
+                                                        "KRE",
                                                         "$tr",
                                                         "$iv",
                                                         "$future"
@@ -94052,6 +94074,7 @@
                                                         "DXY",
                                                         "MOVE",
                                                         "US02Y",
+                                                        "KRE",
                                                         "$tr",
                                                         "$iv",
                                                         "$future"
@@ -96836,6 +96859,7 @@
                                                   "DXY",
                                                   "MOVE",
                                                   "US02Y",
+                                                  "KRE",
                                                   "$tr",
                                                   "$iv",
                                                   "$future"
@@ -97630,6 +97654,7 @@
                                                         "DXY",
                                                         "MOVE",
                                                         "US02Y",
+                                                        "KRE",
                                                         "$tr",
                                                         "$iv",
                                                         "$future"
@@ -98175,6 +98200,7 @@
                                                         "DXY",
                                                         "MOVE",
                                                         "US02Y",
+                                                        "KRE",
                                                         "$tr",
                                                         "$iv",
                                                         "$future"
@@ -103749,6 +103775,7 @@
                                                           "DXY",
                                                           "MOVE",
                                                           "US02Y",
+                                                          "KRE",
                                                           "$tr",
                                                           "$iv",
                                                           "$future"
@@ -104268,6 +104295,7 @@
                                                                 "DXY",
                                                                 "MOVE",
                                                                 "US02Y",
+                                                                "KRE",
                                                                 "$tr",
                                                                 "$iv",
                                                                 "$future"
@@ -104603,6 +104631,7 @@
                                                                 "DXY",
                                                                 "MOVE",
                                                                 "US02Y",
+                                                                "KRE",
                                                                 "$tr",
                                                                 "$iv",
                                                                 "$future"
@@ -174626,6 +174655,692 @@
         ]
       }
     },
+    "/macro-reentry": {
+      "get": {
+        "description": "Read-only weekly broad macro re-entry checklist (DXY 1w lower, FRED HY_OAS 1w narrower, KRE 1w positive and outperforming SPY) from stored PostgreSQL series. Research context only; never authorizes a trade.",
+        "operationId": "macroReentry.get",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "asOf": {
+                      "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                      "type": "string"
+                    },
+                    "generatedAt": {
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "passedCount": {
+                      "maximum": 3,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "reentryActive": {
+                      "type": "boolean"
+                    },
+                    "researchGrade": {
+                      "const": "not graded"
+                    },
+                    "researchOnlyNote": {
+                      "const": "Research context only. Never places, sizes, or authorizes a trade. Broad bullish re-entry context applies only to defined-risk option structures under the 2% max-loss gate — never share purchases."
+                    },
+                    "signals": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "dxy": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "ageDays": {
+                              "anyOf": [
+                                {
+                                  "maximum": 9007199254740991,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "change": {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "changePct": {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "conditionMet": {
+                              "anyOf": [
+                                {
+                                  "type": "boolean"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "latestValue": {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "observationDate": {
+                              "anyOf": [
+                                {
+                                  "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "priorDate": {
+                              "anyOf": [
+                                {
+                                  "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "priorValue": {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "reason": {
+                              "anyOf": [
+                                {
+                                  "maxLength": 300,
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "stale": {
+                              "type": "boolean"
+                            },
+                            "status": {
+                              "enum": [
+                                "pass",
+                                "fail",
+                                "stale",
+                                "missing"
+                              ],
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "ageDays",
+                            "conditionMet",
+                            "observationDate",
+                            "priorDate",
+                            "reason",
+                            "stale",
+                            "status",
+                            "change",
+                            "changePct",
+                            "latestValue",
+                            "priorValue"
+                          ],
+                          "type": "object"
+                        },
+                        "hyOas": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "ageDays": {
+                              "anyOf": [
+                                {
+                                  "maximum": 9007199254740991,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "changeBps": {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "changePctPts": {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "conditionMet": {
+                              "anyOf": [
+                                {
+                                  "type": "boolean"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "fredSeriesId": {
+                              "const": "BAMLH0A0HYM2"
+                            },
+                            "latestValue": {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "observationDate": {
+                              "anyOf": [
+                                {
+                                  "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "priorDate": {
+                              "anyOf": [
+                                {
+                                  "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "priorValue": {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "reason": {
+                              "anyOf": [
+                                {
+                                  "maxLength": 300,
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "stale": {
+                              "type": "boolean"
+                            },
+                            "status": {
+                              "enum": [
+                                "pass",
+                                "fail",
+                                "stale",
+                                "missing"
+                              ],
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "ageDays",
+                            "conditionMet",
+                            "observationDate",
+                            "priorDate",
+                            "reason",
+                            "stale",
+                            "status",
+                            "changeBps",
+                            "changePctPts",
+                            "fredSeriesId",
+                            "latestValue",
+                            "priorValue"
+                          ],
+                          "type": "object"
+                        },
+                        "kreVsSpy": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "ageDays": {
+                              "anyOf": [
+                                {
+                                  "maximum": 9007199254740991,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "conditionMet": {
+                              "anyOf": [
+                                {
+                                  "type": "boolean"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "kreLastDate": {
+                              "anyOf": [
+                                {
+                                  "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "kreLatest": {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "krePrior": {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "kreReturnPct": {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "kreUp": {
+                              "anyOf": [
+                                {
+                                  "type": "boolean"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "observationDate": {
+                              "anyOf": [
+                                {
+                                  "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "outperformingSpy": {
+                              "anyOf": [
+                                {
+                                  "type": "boolean"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "priorDate": {
+                              "anyOf": [
+                                {
+                                  "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "reason": {
+                              "anyOf": [
+                                {
+                                  "maxLength": 300,
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "relativeReturnPct": {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "spyLastDate": {
+                              "anyOf": [
+                                {
+                                  "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "spyLatest": {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "spyPrior": {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "spyReturnPct": {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "stale": {
+                              "type": "boolean"
+                            },
+                            "status": {
+                              "enum": [
+                                "pass",
+                                "fail",
+                                "stale",
+                                "missing"
+                              ],
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "ageDays",
+                            "conditionMet",
+                            "observationDate",
+                            "priorDate",
+                            "reason",
+                            "stale",
+                            "status",
+                            "kreLastDate",
+                            "kreLatest",
+                            "krePrior",
+                            "kreReturnPct",
+                            "kreUp",
+                            "outperformingSpy",
+                            "relativeReturnPct",
+                            "spyLastDate",
+                            "spyLatest",
+                            "spyPrior",
+                            "spyReturnPct"
+                          ],
+                          "type": "object"
+                        }
+                      },
+                      "required": [
+                        "dxy",
+                        "hyOas",
+                        "kreVsSpy"
+                      ],
+                      "type": "object"
+                    },
+                    "skewReason": {
+                      "anyOf": [
+                        {
+                          "maxLength": 300,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "staleLimitDays": {
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991,
+                      "minimum": -9007199254740991,
+                      "type": "integer"
+                    },
+                    "status": {
+                      "enum": [
+                        "reentry_aligned",
+                        "not_aligned",
+                        "stale",
+                        "incomplete"
+                      ],
+                      "type": "string"
+                    },
+                    "totalCount": {
+                      "const": 3
+                    }
+                  },
+                  "required": [
+                    "asOf",
+                    "generatedAt",
+                    "passedCount",
+                    "reentryActive",
+                    "researchGrade",
+                    "researchOnlyNote",
+                    "signals",
+                    "skewReason",
+                    "staleLimitDays",
+                    "status",
+                    "totalCount"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "UNAUTHORIZED"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Authentication required",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 401
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "401"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "FORBIDDEN"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Forbidden",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 403
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "403"
+          }
+        },
+        "summary": "Read weekly broad macro re-entry checklist (DXY, HY_OAS, KRE vs SPY)",
+        "tags": [
+          "Market context"
+        ]
+      }
+    },
     "/market-context": {
       "get": {
         "operationId": "marketContext.get",
@@ -186382,6 +187097,7 @@
                                             "DXY",
                                             "MOVE",
                                             "US02Y",
+                                            "KRE",
                                             "$tr",
                                             "$iv",
                                             "$future"
@@ -186865,6 +187581,7 @@
                                                       "DXY",
                                                       "MOVE",
                                                       "US02Y",
+                                                      "KRE",
                                                       "$tr",
                                                       "$iv",
                                                       "$future"
@@ -187379,6 +188096,7 @@
                                                   "DXY",
                                                   "MOVE",
                                                   "US02Y",
+                                                  "KRE",
                                                   "$tr",
                                                   "$iv",
                                                   "$future"
@@ -187934,6 +188652,7 @@
                                                   "DXY",
                                                   "MOVE",
                                                   "US02Y",
+                                                  "KRE",
                                                   "$tr",
                                                   "$iv",
                                                   "$future"
@@ -201819,6 +202538,7 @@
                                     "DXY",
                                     "HGX",
                                     "JETS",
+                                    "KRE",
                                     "KWEB",
                                     "MOVE",
                                     "SOXX",
@@ -268367,6 +269087,7 @@
                                     "DXY",
                                     "MOVE",
                                     "US02Y",
+                                    "KRE",
                                     "$tr",
                                     "$iv",
                                     "$future"
@@ -268925,6 +269646,7 @@
                                               "DXY",
                                               "MOVE",
                                               "US02Y",
+                                              "KRE",
                                               "$tr",
                                               "$iv",
                                               "$future"
@@ -269439,6 +270161,7 @@
                                           "DXY",
                                           "MOVE",
                                           "US02Y",
+                                          "KRE",
                                           "$tr",
                                           "$iv",
                                           "$future"
@@ -269994,6 +270717,7 @@
                                           "DXY",
                                           "MOVE",
                                           "US02Y",
+                                          "KRE",
                                           "$tr",
                                           "$iv",
                                           "$future"
@@ -270864,6 +271588,7 @@
                                           "DXY",
                                           "MOVE",
                                           "US02Y",
+                                          "KRE",
                                           "$tr",
                                           "$iv",
                                           "$future"
@@ -271425,6 +272150,7 @@
                                                     "DXY",
                                                     "MOVE",
                                                     "US02Y",
+                                                    "KRE",
                                                     "$tr",
                                                     "$iv",
                                                     "$future"
@@ -271939,6 +272665,7 @@
                                                 "DXY",
                                                 "MOVE",
                                                 "US02Y",
+                                                "KRE",
                                                 "$tr",
                                                 "$iv",
                                                 "$future"
@@ -272494,6 +273221,7 @@
                                                 "DXY",
                                                 "MOVE",
                                                 "US02Y",
+                                                "KRE",
                                                 "$tr",
                                                 "$iv",
                                                 "$future"
@@ -273826,6 +274554,7 @@
                                           "DXY",
                                           "MOVE",
                                           "US02Y",
+                                          "KRE",
                                           "$tr",
                                           "$iv",
                                           "$future"
@@ -274387,6 +275116,7 @@
                                                     "DXY",
                                                     "MOVE",
                                                     "US02Y",
+                                                    "KRE",
                                                     "$tr",
                                                     "$iv",
                                                     "$future"
@@ -274901,6 +275631,7 @@
                                                 "DXY",
                                                 "MOVE",
                                                 "US02Y",
+                                                "KRE",
                                                 "$tr",
                                                 "$iv",
                                                 "$future"
@@ -275456,6 +276187,7 @@
                                                 "DXY",
                                                 "MOVE",
                                                 "US02Y",
+                                                "KRE",
                                                 "$tr",
                                                 "$iv",
                                                 "$future"
@@ -276731,6 +277463,7 @@
                                           "DXY",
                                           "MOVE",
                                           "US02Y",
+                                          "KRE",
                                           "$tr",
                                           "$iv",
                                           "$future"
@@ -277292,6 +278025,7 @@
                                                     "DXY",
                                                     "MOVE",
                                                     "US02Y",
+                                                    "KRE",
                                                     "$tr",
                                                     "$iv",
                                                     "$future"
@@ -277806,6 +278540,7 @@
                                                 "DXY",
                                                 "MOVE",
                                                 "US02Y",
+                                                "KRE",
                                                 "$tr",
                                                 "$iv",
                                                 "$future"
@@ -278361,6 +279096,7 @@
                                                 "DXY",
                                                 "MOVE",
                                                 "US02Y",
+                                                "KRE",
                                                 "$tr",
                                                 "$iv",
                                                 "$future"
@@ -286075,6 +286811,7 @@
                                             "DXY",
                                             "MOVE",
                                             "US02Y",
+                                            "KRE",
                                             "$tr",
                                             "$iv",
                                             "$future"
@@ -286558,6 +287295,7 @@
                                                       "DXY",
                                                       "MOVE",
                                                       "US02Y",
+                                                      "KRE",
                                                       "$tr",
                                                       "$iv",
                                                       "$future"
@@ -287072,6 +287810,7 @@
                                                   "DXY",
                                                   "MOVE",
                                                   "US02Y",
+                                                  "KRE",
                                                   "$tr",
                                                   "$iv",
                                                   "$future"
@@ -287627,6 +288366,7 @@
                                                   "DXY",
                                                   "MOVE",
                                                   "US02Y",
+                                                  "KRE",
                                                   "$tr",
                                                   "$iv",
                                                   "$future"
