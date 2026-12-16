@@ -262,7 +262,12 @@ describe("dayTrading.snapshot server handler", () => {
       marketContext: { fetch: fetchMock as unknown as typeof globalThis.fetch },
     });
 
-    const flow = makeFlowRepo();
+    const spyClosedAnchor = new Date("2026-12-16T15:10:00.000Z");
+    const flow = makeFlowRepo({
+      newestDataAt: vi.fn(async (sym) =>
+        sym === "SPY" ? spyClosedAnchor : new Date("2026-12-16T15:25:00.000Z")
+      ),
+    });
     const client = makeClient({
       engineStatus: "http://127.0.0.1:9999",
       repositories: {
@@ -279,6 +284,13 @@ describe("dayTrading.snapshot server handler", () => {
     });
     expect(spy.symbol).toBe("SPY");
     expect(spy.windowEnd).toBe("2026-12-16T15:25:00.000Z");
+    expect(flow.readEvents).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kinds: ["off_exchange_print"],
+        symbol: "SPY",
+        to: spyClosedAnchor,
+      })
+    );
     expect(spy.optionsAndGamma.etfZeroDte?.ticker).toBe("SPY");
     expect(spy.programAndBreadth.breadth90.status).toBe("ok");
     expect(spy.programAndBreadth.sectorBreadth.status).toBe("ok");

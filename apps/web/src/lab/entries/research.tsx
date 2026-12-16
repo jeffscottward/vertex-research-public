@@ -321,8 +321,8 @@ const LAB_DAY_TRADING_SNAPSHOT: DayTradingSnapshot = {
     book: {
       askSize: 820,
       at: "2026-12-16T15:30:00.000Z",
-      bestAsk: 605.45,
-      bestBid: 605.4,
+      bestAsk: 6050.25,
+      bestBid: 6050,
       bidSize: 1180,
       levels: 10,
       pressure: 0.18,

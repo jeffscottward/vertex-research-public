@@ -76,6 +76,12 @@ describe("day-trading view-model", () => {
       label: "Load failed",
       tone: "destructive",
     });
+    expect(
+      overallStatusBadge(makeSummarySnapshot(4, 0, 0), false, true)
+    ).toEqual({
+      label: "Refresh failed",
+      tone: "warning",
+    });
     expect(overallStatusBadge(null, true, false)).toEqual({
       label: "Loading",
       tone: "info",
@@ -126,7 +132,7 @@ describe("day-trading view-model", () => {
         source: "depth",
         state: "never",
       })
-    ).toBe("Never · never ago · no sample");
+    ).toBe("Never · no sample");
     expect(
       formatFreshnessLine({
         ageSeconds: 45,

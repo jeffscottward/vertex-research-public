@@ -10,7 +10,7 @@ import {
   type DayTradingWindowMinutes,
 } from "@darkfactory/api";
 import { Button, PageHeader, Skeleton, StatusBadge } from "@darkfactory/ui";
-import { ArrowUpRight, RotateCcw } from "lucide-react";
+import { ArrowUpRight, ChevronRight, RotateCcw } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -280,11 +280,17 @@ export const DayTradingWorkspace = ({
       ) : snapshot === null ? null : (
         <>
           <div className="rounded-xl border bg-card p-4 text-card-foreground shadow-xs">
-            <details open>
-              <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-2 font-semibold text-foreground text-sm [&::-webkit-details-marker]:hidden">
-                <span>
-                  Intraday driver summary · {snapshot.symbol} (
-                  {dayTradingGroupLabel(snapshot.group)})
+            <details className="group/summary" open>
+              <summary className="flex min-h-11 cursor-pointer list-none flex-wrap items-center justify-between gap-2 rounded-md font-semibold text-foreground text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+                <span className="inline-flex items-center gap-2">
+                  <ChevronRight
+                    aria-hidden="true"
+                    className="size-4 shrink-0 text-muted-foreground transition-transform group-open/summary:rotate-90"
+                  />
+                  <span>
+                    Intraday driver summary · {snapshot.symbol} (
+                    {dayTradingGroupLabel(snapshot.group)})
+                  </span>
                 </span>
                 <span className="font-mono font-normal text-muted-foreground text-xs">
                   Window end {formatNyDateTime(snapshot.windowEnd)} ·{" "}

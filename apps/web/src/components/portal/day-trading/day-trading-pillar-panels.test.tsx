@@ -138,8 +138,8 @@ const fullSnapshot = (): DayTradingSnapshot => ({
     book: {
       askSize: 900,
       at: NOW,
-      bestAsk: 605.05,
-      bestBid: 605,
+      bestAsk: 6050.25,
+      bestBid: 6050,
       bidSize: 1350,
       levels: 10,
       pressure: 0.2,
@@ -374,6 +374,7 @@ describe("day-trading pillar panels", () => {
     expect(text).toContain("(2 gap)");
     expect(text).toContain("Pinning near 605");
     expect(text).toContain("Price-Change Algos & Tape Regime");
+    expect(text).toContain("SPY session");
     expect(text).toContain("4.5x");
     expect(text).toContain("Signals lean bullish");
     expect(text).toContain("Program Buying & Breadth Waves");

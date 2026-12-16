@@ -530,7 +530,10 @@ export const AlgosTapePanel = ({
       </div>
 
       {ctrl?.levels === null || ctrl === null ? null : (
-        <div className="flex flex-wrap gap-x-5 gap-y-1 rounded-md border border-border bg-muted/25 p-3 font-mono text-xs tabular-nums">
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-1 rounded-md border border-border bg-muted/25 p-3 font-mono text-xs tabular-nums">
+          <div className="whitespace-nowrap font-medium font-sans text-foreground">
+            {ctrl.levels.ticker} session
+          </div>
           <div className="whitespace-nowrap">
             <span className="text-muted-foreground">Open: </span>
             {formatPrice(ctrl.levels.sessionOpen, "no value")}

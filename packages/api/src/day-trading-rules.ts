@@ -14,6 +14,7 @@ import {
   type DayTradingSymbol,
 } from "./contracts/day-trading.ts";
 import type {
+  FlowBook,
   FlowControl,
   FlowFreshness,
   FlowGroupId,
@@ -70,13 +71,50 @@ const findFreshness = (
 ): FlowFreshness | null =>
   snapshot?.freshness.find((entry) => entry.source === source) ?? null;
 
+const bookFromHeatmap = (
+  heatmap: FlowLiquidityHeatmap | null
+): FlowBook | null => {
+  if (heatmap === null || heatmap.currentDom.length === 0) return null;
+  let bidSize = 0;
+  let askSize = 0;
+  let bestBid: number | null = null;
+  let bestAsk: number | null = null;
+  let bidLevels = 0;
+  let askLevels = 0;
+  for (const level of heatmap.currentDom) {
+    if (level.bidSize > 0) {
+      bidSize += level.bidSize;
+      bidLevels += 1;
+      if (bestBid === null || level.price > bestBid) bestBid = level.price;
+    }
+    if (level.askSize > 0) {
+      askSize += level.askSize;
+      askLevels += 1;
+      if (bestAsk === null || level.price < bestAsk) bestAsk = level.price;
+    }
+  }
+  const total = bidSize + askSize;
+  return {
+    askSize,
+    at: heatmap.depth.lastOkAt ?? heatmap.windowEnd,
+    bestAsk,
+    bestBid,
+    bidSize,
+    levels: Math.max(bidLevels, askLevels),
+    pressure:
+      total > 0
+        ? Math.round(((bidSize - askSize) / total) * 1000) / 1000
+        : null,
+  };
+};
+
 const buildIcebergsPillar = (
   inputs: DayTradingAssemblyInputs,
   pairedFuture: FlowTapeSymbol
 ): DayTradingIcebergsPillar => {
   const heatmap = inputs.heatmap;
   const events = inputs.microstructureEvents;
-  const book = inputs.orderFlowSnapshot?.orderFlow.book ?? null;
+  const book = bookFromHeatmap(heatmap);
   const depthFreshness = heatmap?.depth ?? null;
   const icebergs = heatmap?.icebergs ?? [];
   const activeIcebergs = icebergs
@@ -205,7 +243,11 @@ const buildOptionsGammaPillar = (
   );
 
   let status: DayTradingPillarStatus = "partial";
-  if (inputs.symbolSnapshot === null && etfZeroDte === null) {
+  if (
+    inputs.symbolSnapshot === null &&
+    etfZeroDte === null &&
+    hedgingPressure.status !== "ok"
+  ) {
     status = "offline";
   } else {
     const hedgingOk =

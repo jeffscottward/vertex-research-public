@@ -77,11 +77,11 @@ const settleRead = async <T>(read: () => Promise<T>): Promise<Settled<T>> => {
 
 const resolveWindowEnd = async (
   flow: FlowRepository | undefined,
-  pairedFuture: FlowTapeSymbol,
+  anchorSymbol: DayTradingSymbol,
   now: Date
 ): Promise<Date> => {
   if (flow === undefined) return now;
-  const settled = await settleRead(() => flow.newestDataAt(pairedFuture));
+  const settled = await settleRead(() => flow.newestDataAt(anchorSymbol));
   const newest = settled.data;
   if (newest === null || newest.getTime() > now.getTime()) return now;
   return newest;
@@ -95,6 +95,8 @@ const loadFlowReads = async (
     now: Date;
     orderFlowSymbol: DayTradingSymbol;
     pairedFuture: FlowTapeSymbol;
+    spyWindowEnd: Date;
+    spyWindowStart: Date;
     symbol: DayTradingSymbol;
     windowEnd: Date;
     windowStart: Date;
@@ -188,11 +190,11 @@ const loadFlowReads = async (
       ? settleRead(async () =>
           (
             await flow.readEvents({
-              from: params.windowStart,
+              from: params.spyWindowStart,
               kinds: ["off_exchange_print"],
               limit: 6,
               symbol: "SPY",
-              to: params.windowEnd,
+              to: params.spyWindowEnd,
             })
           ).map(eventView)
         )
@@ -286,12 +288,14 @@ const loadDayTradingSnapshot = async (
   const orderFlowSymbol: DayTradingSymbol =
     instrument.ticks === "none" ? pairedFuture : symbol;
 
-  const windowEnd = await resolveWindowEnd(
-    context.repositories.flow,
-    pairedFuture,
-    now
-  );
+  const [windowEnd, spyWindowEnd] = await Promise.all([
+    resolveWindowEnd(context.repositories.flow, pairedFuture, now),
+    group === "sp500"
+      ? resolveWindowEnd(context.repositories.flow, "SPY", now)
+      : Promise.resolve(now),
+  ]);
   const windowStart = new Date(windowEnd.getTime() - minutes * 60_000);
+  const spyWindowStart = new Date(spyWindowEnd.getTime() - minutes * 60_000);
 
   const [flowReads, breadthReads] = await Promise.all([
     loadFlowReads(context, {
@@ -300,6 +304,8 @@ const loadDayTradingSnapshot = async (
       now,
       orderFlowSymbol,
       pairedFuture,
+      spyWindowEnd,
+      spyWindowStart,
       symbol,
       windowEnd,
       windowStart,

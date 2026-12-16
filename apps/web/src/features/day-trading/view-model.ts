@@ -85,6 +85,7 @@ export const overallStatusBadge = (
 ): BadgeView => {
   if (hasError && snapshot === null)
     return { label: "Load failed", tone: "destructive" };
+  if (hasError) return { label: "Refresh failed", tone: "warning" };
   if (snapshot === null) {
     return loading
       ? { label: "Loading", tone: "info" }
@@ -118,10 +119,11 @@ export const formatFreshnessLine = (
   fallback = "No source sample recorded"
 ): string => {
   if (freshness === null) return fallback;
-  const age = formatAge(freshness.ageSeconds);
   const stamp =
     freshness.lastOkAt === null
       ? "no sample"
       : formatNyTime(freshness.lastOkAt);
-  return `${formatTokenLabel(freshness.state)} · ${age} ago · ${stamp}`;
+  if (freshness.ageSeconds === null)
+    return `${formatTokenLabel(freshness.state)} · ${stamp}`;
+  return `${formatTokenLabel(freshness.state)} · ${formatAge(freshness.ageSeconds)} ago · ${stamp}`;
 };

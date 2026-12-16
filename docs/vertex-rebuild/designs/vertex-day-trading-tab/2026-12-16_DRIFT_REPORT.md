@@ -36,6 +36,15 @@ branch `ws/day-trading-tab`.
 - **Route loading skeleton (`apps/web/src/app/(portal)/day-trading/loading.tsx`):** Renders 2
   `h-72` cards above the fold while `day-trading-workspace.tsx` renders all 4 `h-72` cards during
   initial client fetch.
+- **Round-1 review refinements (`packages/api/src/day-trading-rules.ts`,
+  `packages/api/src/server/day-trading.ts`,
+  `apps/web/src/components/portal/day-trading/day-trading-pillar-panels.tsx`,
+  `apps/web/src/features/day-trading/view-model.ts`):** Derived Pillar 1 `book` directly from
+  futures `heatmap.currentDom` so `SPY` IEX book never renders under an `ES L2` badge; anchored
+  `SPY` `off_exchange_print` queries to `SPY`'s own `newestDataAt` instead of `ES`'s Globex
+  window; classified Pillar 2 as `"partial"` when `symbolSnapshot` is null but `etfZeroDte` or
+  `hedgingPressure` succeeded; added explicit `{levels.ticker} session` label in Pillar 3; and
+  surfaced `"Refresh failed"` when a manual refresh errors while retaining prior snapshot data.
 
 All contract routes, schemas, error maps, canonical group/symbol pairings, window alignment
 (`windowEnd`), server loaders, route registrations, and 100% file coverage match `design.md`.

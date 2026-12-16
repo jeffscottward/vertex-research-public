@@ -74,7 +74,14 @@ const makeHeatmap = (
   columnSeconds: 60,
   columns: [],
   contract: "ESZ6",
-  currentDom: [],
+  currentDom: [
+    { askSize: 0, bidSize: 80, p: 1, price: 6049.75 },
+    { askSize: 0, bidSize: 200, p: 2, price: 6050 },
+    { askSize: 0, bidSize: 40, p: 0, price: 6049.5 },
+    { askSize: 80, bidSize: 0, p: 4, price: 6050.5 },
+    { askSize: 150, bidSize: 0, p: 3, price: 6050.25 },
+    { askSize: 30, bidSize: 0, p: 5, price: 6050.75 },
+  ],
   depth: makeFreshness("depth", depthState),
   icebergs: [makeIceberg("active", 6050), makeIceberg("exhausted", 6045)],
   minTick: 0.25,
@@ -650,6 +657,13 @@ describe("day-trading-rules", () => {
     expect(result.icebergsAndStops.activeIcebergs).toHaveLength(1);
     expect(result.icebergsAndStops.exhaustedIcebergs).toHaveLength(1);
     expect(result.icebergsAndStops.topWalls).toHaveLength(1);
+    expect(result.icebergsAndStops.book).toMatchObject({
+      askSize: 260,
+      bestAsk: 6050.25,
+      bestBid: 6050,
+      bidSize: 320,
+      levels: 3,
+    });
     expect(result.optionsAndGamma.etfZeroDte?.ticker).toBe("SPY");
     expect(result.optionsAndGamma.hedgingPressure.status).toBe("ok");
     expect(result.optionsAndGamma.hedgingPressure.unreadGapRanges).toBe(2);
@@ -834,5 +848,24 @@ describe("day-trading-rules", () => {
       })
     );
     expect(nqDown.programAndBreadth.status).toBe("offline");
+
+    // Pillar 2 stays partial (not offline) when only hedgingPressure is live;
+    // bookFromHeatmap handles zero-total DOM and null lastOkAt cleanly.
+    const hedgeOnly = DayTradingSnapshotSchema.parse(
+      buildDayTradingSnapshot({
+        ...fullInputs({
+          heatmap: {
+            ...makeHeatmap("fresh"),
+            currentDom: [{ askSize: 0, bidSize: 0, p: 0, price: 6050 }],
+            depth: { ...makeFreshness("depth", "fresh"), lastOkAt: null },
+          },
+          marketContext: null,
+          symbolSnapshot: null,
+        }),
+      })
+    );
+    expect(hedgeOnly.optionsAndGamma.status).toBe("partial");
+    expect(hedgeOnly.icebergsAndStops.book?.pressure).toBeNull();
+    expect(hedgeOnly.icebergsAndStops.book?.at).toBe(NOW.toISOString());
   });
 });
