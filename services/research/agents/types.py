@@ -284,6 +284,8 @@ class OrchestratorCheckpoint:
     breached: bool
     event_sequence: int
     checkpoint_digest: str
+    steering_notes: tuple[str, ...] = ()
+    steering_after_seq: int = 0
 
 
 @dataclass(frozen=True)

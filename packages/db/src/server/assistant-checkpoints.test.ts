@@ -158,7 +158,7 @@ const repoFor = (outcomes: Array<readonly unknown[] | Error>) => {
   };
 };
 
-describe("assistant_turn_checkpoints schema and 0114 migration", () => {
+describe("assistant_turn_checkpoints schema and 0115 migration", () => {
   it("declares foreign keys, indexes, and check constraints", () => {
     const config = getTableConfig(assistantTurnCheckpoints);
     expect(config.foreignKeys.map((fk) => fk.reference().foreignTable)).toEqual(
@@ -203,7 +203,7 @@ describe("assistant_turn_checkpoints schema and 0114 migration", () => {
       'GRANT SELECT, INSERT, UPDATE ON TABLE "assistant_turn_checkpoints" TO "vertex_research";'
     );
     expect(rollback).toContain("LOCK TABLE");
-    expect(rollback).toContain("0114 rollback refused");
+    expect(rollback).toContain("0115 rollback refused");
     expect(rollback).toContain(
       'REVOKE SELECT, INSERT, UPDATE ON TABLE "assistant_turn_checkpoints" FROM "vertex_research";'
     );

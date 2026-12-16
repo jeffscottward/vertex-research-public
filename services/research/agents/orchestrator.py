@@ -266,6 +266,8 @@ class ResearchOrchestrator:
                 breached=ledger.breached,
                 event_sequence=event_offset + len(events) + 1,
                 checkpoint_digest="",
+                steering_notes=tuple(steering_notes),
+                steering_after_seq=steering_after_seq,
             )
             digest = self._checkpoint_digest(draft, self.codec)
             token = f"orch-{digest[:24]}-{step_index}"
@@ -345,7 +347,10 @@ class ResearchOrchestrator:
                         or type(loaded.next_phase_index) is not int
                         or not 0 <= loaded.next_phase_index <= len(request.phases)
                         or type(loaded.started_ns) is not int or loaded.started_ns < 0
-                        or type(loaded.event_sequence) is not int or loaded.event_sequence < 0):
+                        or type(loaded.event_sequence) is not int or loaded.event_sequence < 0
+                        or type(loaded.steering_after_seq) is not int or loaded.steering_after_seq < 0
+                        or not isinstance(loaded.steering_notes, tuple)
+                        or any(not isinstance(note, str) for note in loaded.steering_notes)):
                     raise AgentFault("checkpoint-invalid")
                 expected_digest = self._checkpoint_digest(loaded, self.codec)
                 if loaded.checkpoint_digest != expected_digest:
@@ -404,6 +409,8 @@ class ResearchOrchestrator:
                     tool_calls=loaded.tool_calls,
                     breached=loaded.breached,
                 )
+                steering_notes.extend(loaded.steering_notes)
+                steering_after_seq = loaded.steering_after_seq
                 event_offset = loaded.event_sequence
                 step_index = loaded.step_index
                 resumed_from_step = loaded.step_index

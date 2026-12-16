@@ -10,14 +10,14 @@ LOCK TABLE "public"."agent_model_runs", "public"."assistant_turn_checkpoints" IN
 DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM "public"."assistant_turn_checkpoints") THEN
-    RAISE EXCEPTION '0114 rollback refused: assistant_turn_checkpoints contains rows';
+    RAISE EXCEPTION '0115 rollback refused: assistant_turn_checkpoints contains rows';
   END IF;
   IF EXISTS (
     SELECT 1
     FROM "public"."agent_model_runs"
     WHERE "heartbeat_at" IS NOT NULL OR "reaped_at" IS NOT NULL
   ) THEN
-    RAISE EXCEPTION '0114 rollback refused: agent_model_runs rows with heartbeat_at or reaped_at exist';
+    RAISE EXCEPTION '0115 rollback refused: agent_model_runs rows with heartbeat_at or reaped_at exist';
   END IF;
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'vertex_research') THEN
     IF NOT EXISTS (

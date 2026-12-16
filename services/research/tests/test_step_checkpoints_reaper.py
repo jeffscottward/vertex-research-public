@@ -19,6 +19,7 @@ from adapters.native_evidence_consumer import NativeEvidenceConsumer
 from adapters.ports import AdapterUnavailable
 from adapters.tests.test_chat_consumer import build_boundary
 from adapters.vertex_run_recorder import RecorderError, VertexRunRecorder
+from agents.steering import InMemorySteeringBus
 from agents.types import AgentFault, Budget, OrchestratorCheckpoint, Usage
 from tests.test_quant_agents_safety import (
     Admission,
@@ -419,3 +420,69 @@ def test_python_runners_reject_mismatched_save_token(monkeypatch):
     outcome = run_research_chat(f.job(), f.recipe, checkpoint_store=_MismatchedStore())
     assert outcome["status"] == "completed"
     assert "resumeToken" not in outcome
+
+
+def test_orchestrator_resume_preserves_acknowledged_steering_notes():
+    store = MemoryCheckpointStore()
+    bus = InMemorySteeringBus()
+    req = orch_request(phases=("analyst", "counterpoint", "synthesis"))
+    bus.send(
+        parent_run_id=req.run_id,
+        child_run_id=req.run_id,
+        kind="focus",
+        instruction="Prioritize vol-regime evidence",
+    )
+
+    seen_first: list[tuple[str, tuple[str, ...]]] = []
+
+    def crash_on_counterpoint(model_request):
+        seen_first.append((model_request.phase, model_request.untrusted_steering))
+        if model_request.phase == "counterpoint":
+            raise AgentFault("model-unavailable")
+        return orch_response(model_request)
+
+    runner1, _ = orch_setup(
+        model=Model(crash_on_counterpoint),
+        checkpoint_store=store,
+        steering=bus,
+    )
+    first = runner1.run(req)
+    assert first.status == "failed" and first.resume_token is not None
+    assert seen_first[0] == ("analyst", ("[focus#1] Prioritize vol-regime evidence",))
+
+    # Send a second directive before resume; resumed phases must retain #1 and pick up #2.
+    bus.send(
+        parent_run_id=req.run_id,
+        child_run_id=req.run_id,
+        kind="constrain",
+        instruction="Avoid illiquid strikes",
+    )
+    seen_resumed: list[tuple[str, tuple[str, ...]]] = []
+
+    def finish_resumed(model_request):
+        seen_resumed.append((model_request.phase, model_request.untrusted_steering))
+        return orch_response(model_request)
+
+    runner2, _ = orch_setup(
+        model=Model(finish_resumed),
+        checkpoint_store=store,
+        steering=bus,
+    )
+    resumed = runner2.run(req, resume_token=first.resume_token)
+    assert resumed.status == "completed"
+    assert seen_resumed == [
+        (
+            "counterpoint",
+            (
+                "[focus#1] Prioritize vol-regime evidence",
+                "[constrain#2] Avoid illiquid strikes",
+            ),
+        ),
+        (
+            "synthesis",
+            (
+                "[focus#1] Prioritize vol-regime evidence",
+                "[constrain#2] Avoid illiquid strikes",
+            ),
+        ),
+    ]
