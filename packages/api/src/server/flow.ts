@@ -20,6 +20,7 @@ import {
   FLOW_PUT_CALL_RATIO_MAX_DAYS,
   type FlowControl,
   type FlowControlInput,
+  type FlowHedgingPressure,
   type FlowHedgingPressureInput,
   type FlowLiquidityHeatmapParsedInput,
   type FlowLiveDomParsedInput,
@@ -32,6 +33,7 @@ import {
   type FlowSnapshotParsedInput,
   type FlowStrikeHeatmapParsedInput,
   type FlowSymbol,
+  type FlowTapeSpeed,
   type FlowTapeSpeedParsedInput,
   type FlowTradeBubblesParsedInput,
 } from "../contracts/flow.ts";
@@ -385,6 +387,14 @@ const readFlowTapeSpeedRows = async (
   };
 };
 
+/** Reads one streamed future's per-second counts and assembles flow-tape-speed.v1. */
+export const readFlowTapeSpeed = async (
+  repository: FlowRepository,
+  input: FlowTapeSpeedParsedInput,
+  now: Date
+): Promise<FlowTapeSpeed> =>
+  buildFlowTapeSpeed(await readFlowTapeSpeedRows(repository, input, now));
+
 const tapeSpeed = api.flow.tapeSpeed
   .use(requireOperator)
   .handler(async ({ context, input, errors }) => {
@@ -431,6 +441,16 @@ const readFlowHedgingPressureRows = async (
     symbol: input.symbol,
   };
 };
+
+/** Reads one symbol's options session and assembles flow-hedging-pressure.v1. */
+export const readFlowHedgingPressure = async (
+  repository: FlowRepository,
+  input: FlowHedgingPressureInput,
+  now: Date
+): Promise<FlowHedgingPressure> =>
+  buildFlowHedgingPressure(
+    await readFlowHedgingPressureRows(repository, input, now)
+  );
 
 const hedgingPressure = api.flow.hedgingPressure
   .use(requireOperator)

@@ -77,6 +77,7 @@ const PORTAL_PATH_ROOTS = [
   "/autopilot",
   "/charts",
   "/flow",
+  "/day-trading",
   "/deployments",
   "/drafts",
   "/engines",

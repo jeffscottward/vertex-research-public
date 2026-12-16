@@ -114,4 +114,29 @@ describe("flow-liquidity-heatmap server assembly", () => {
     expect(doc.bubbles).toHaveLength(1);
     expect(doc.bubbles[0]?.size).toBe(12);
   });
+
+  it("anchors windowEnd to an explicit override when provided", async () => {
+    const now = new Date("2026-11-23T22:00:00.000Z");
+    const closedAnchor = new Date("2026-11-23T21:00:00.000Z");
+    const repo = {
+      latestSamples: vi.fn(async () => ({ latest: [], latestOk: [] })),
+      readBookSnapshots: vi.fn(async () => []),
+      readLargeTrades: vi.fn(async () => []),
+      readTapeSecondBubbles: vi.fn(async () => []),
+    };
+    const rows = await readFlowLiquidityHeatmapRows(
+      repo,
+      { minutes: 15, symbol: "ES" },
+      now,
+      closedAnchor
+    );
+    expect(rows.windowEnd).toEqual(closedAnchor);
+    expect(rows.windowStart).toEqual(new Date("2026-11-23T20:45:00.000Z"));
+    expect(repo.readBookSnapshots).toHaveBeenCalledWith({
+      from: new Date("2026-11-23T20:42:00.000Z"),
+      limit: FLOW_BOOK_SNAPSHOTS_READ_LIMIT,
+      symbol: "ES",
+      to: closedAnchor,
+    });
+  });
 });

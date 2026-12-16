@@ -377,4 +377,16 @@ describe("research lab entries", () => {
     expect(host.querySelector("[data-flow-off-exchange-table]")).not.toBeNull();
     expect(host.querySelector("[data-flow-off-exchange-finra]")).not.toBeNull();
   });
+
+  it("renders the day-trading lab entry with all four intraday drivers", async () => {
+    const entry = RESEARCH_LAB_ENTRIES.find(
+      (item) => item.id === "day-trading"
+    );
+    expect(entry?.route).toBe("/day-trading");
+    const host = await render("day-trading");
+    await vi.waitFor(() =>
+      expect(host.querySelectorAll("[data-pillar]")).toHaveLength(4)
+    );
+    expect(host.textContent).toContain("4/4 Live");
+  });
 });

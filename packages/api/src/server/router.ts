@@ -67,6 +67,7 @@ import {
 } from "./contact-service.ts";
 import type { ApiContext } from "./context.ts";
 import { crossAssetRouter } from "./cross-asset.ts";
+import { dayTradingRouter } from "./day-trading.ts";
 import {
   createDashboardService,
   DashboardServiceError,
@@ -1797,6 +1798,7 @@ export const appRouter = api.router({
   connectivity: connectivityRouter,
   contact: { submit: contactSubmit },
   crossAsset: crossAssetRouter,
+  dayTrading: dayTradingRouter,
   dashboard: { summary: dashboardSummary },
   deploymentRequests: deploymentRequestsRouter,
   engines: enginesRouter,

@@ -1,0 +1,489 @@
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  viewBox="0 0 1040 500"
+  width="1040"
+  height="500"
+  font-family="DejaVu Sans, sans-serif"
+  role="img"
+  aria-label="Before and after: Day Trading tab in Vertex Research showing all 4 intraday market drivers (MOCK)"
+>
+  <rect width="1040" height="500" fill="#0f1013" />
+  <text x="24" y="34" font-size="20" fill="#e8e9ec" font-weight="700">
+    Vertex Research · /day-trading (4 Intraday Market Drivers)
+  </text>
+  <text
+    x="1016"
+    y="34"
+    font-size="14"
+    fill="#f5b942"
+    text-anchor="end"
+    font-weight="700"
+  >
+    MOCK
+  </text>
+
+  <!-- BEFORE BOX -->
+  <rect
+    x="24"
+    y="56"
+    width="290"
+    height="420"
+    rx="10"
+    fill="#17181c"
+    stroke="#2a2c31"
+  />
+  <text x="44" y="86" font-size="14" fill="#9aa0a8" font-weight="700">
+    BEFORE · SPLIT ACROSS 3 PAGES
+  </text>
+
+  <!-- Fragmented boxes -->
+  <rect
+    x="44"
+    y="108"
+    width="250"
+    height="72"
+    rx="8"
+    fill="#1e2026"
+    stroke="#343740"
+    stroke-dasharray="4 3"
+  />
+  <text x="60" y="134" font-size="13" fill="#e8e9ec" font-weight="700">
+    /flow
+  </text>
+  <text x="60" y="156" font-size="11" fill="#9aa0a8">
+    Icebergs, tape speed, GEX, hedging
+  </text>
+  <text x="60" y="170" font-size="10" fill="#6f7682">
+    No breadth or 0DTE breakdown
+  </text>
+
+  <rect
+    x="44"
+    y="198"
+    width="250"
+    height="72"
+    rx="8"
+    fill="#1e2026"
+    stroke="#343740"
+    stroke-dasharray="4 3"
+  />
+  <text x="60" y="224" font-size="13" fill="#e8e9ec" font-weight="700">
+    /markets
+  </text>
+  <text x="60" y="246" font-size="11" fill="#9aa0a8">
+    Breadth-90 UVOL/DVOL, 0DTE GEX
+  </text>
+  <text x="60" y="260" font-size="10" fill="#6f7682">
+    No L2 book or tape bursts
+  </text>
+
+  <rect
+    x="44"
+    y="288"
+    width="250"
+    height="72"
+    rx="8"
+    fill="#1e2026"
+    stroke="#343740"
+    stroke-dasharray="4 3"
+  />
+  <text x="60" y="314" font-size="13" fill="#e8e9ec" font-weight="700">
+    /sector-rotation
+  </text>
+  <text x="60" y="336" font-size="11" fill="#9aa0a8">
+    11 GICS sector breadth participation
+  </text>
+  <text x="60" y="350" font-size="10" fill="#6f7682">
+    Disconnected from intraday tape
+  </text>
+
+  <!-- No unified view marker -->
+  <circle
+    cx="169"
+    cy="410"
+    r="22"
+    fill="#26191b"
+    stroke="#e06c75"
+    stroke-width="2"
+  />
+  <path
+    d="M159 400 L179 420 M179 400 L159 420"
+    stroke="#e06c75"
+    stroke-width="2.5"
+    stroke-linecap="round"
+  />
+  <text
+    x="169"
+    y="454"
+    font-size="12"
+    fill="#e06c75"
+    text-anchor="middle"
+    font-weight="700"
+  >
+    No Day Trading tab
+  </text>
+
+  <!-- ARROW -->
+  <path d="M326 266 L362 266" stroke="#d4af37" stroke-width="4" />
+  <path d="M362 254 L380 266 L362 278 Z" fill="#d4af37" />
+
+  <!-- AFTER BOX -->
+  <rect
+    x="392"
+    y="56"
+    width="624"
+    height="420"
+    rx="10"
+    fill="#17181c"
+    stroke="#d4af37"
+    stroke-width="1.5"
+  />
+  <text x="412" y="84" font-size="14" fill="#d4af37" font-weight="700">
+    AFTER · /day-trading (READ-ONLY · OPTIONS-ONLY RESEARCH)
+  </text>
+
+  <!-- Top bar: Symbol + Window + Summary strip -->
+  <rect
+    x="412"
+    y="98"
+    width="584"
+    height="44"
+    rx="6"
+    fill="#1e2026"
+    stroke="#2f323a"
+  />
+  <rect x="422" y="108" width="44" height="24" rx="4" fill="#d4af37" />
+  <text
+    x="444"
+    y="124"
+    font-size="11"
+    fill="#0f1013"
+    text-anchor="middle"
+    font-weight="700"
+  >
+    SPY
+  </text>
+  <rect x="472" y="108" width="44" height="24" rx="4" fill="#262932" />
+  <text x="494" y="124" font-size="11" fill="#9aa0a8" text-anchor="middle">
+    QQQ
+  </text>
+  <rect x="522" y="108" width="38" height="24" rx="4" fill="#262932" />
+  <text x="541" y="124" font-size="11" fill="#9aa0a8" text-anchor="middle">
+    ES
+  </text>
+  <rect x="566" y="108" width="38" height="24" rx="4" fill="#262932" />
+  <text x="585" y="124" font-size="11" fill="#9aa0a8" text-anchor="middle">
+    NQ
+  </text>
+  <rect
+    x="620"
+    y="108"
+    width="60"
+    height="24"
+    rx="4"
+    fill="#262932"
+    stroke="#3a3d48"
+  />
+  <text x="650" y="124" font-size="11" fill="#e8e9ec" text-anchor="middle">
+    60 min
+  </text>
+  <rect
+    x="854"
+    y="108"
+    width="132"
+    height="24"
+    rx="4"
+    fill="#172c21"
+    stroke="#34d399"
+  />
+  <text
+    x="920"
+    y="124"
+    font-size="11"
+    fill="#34d399"
+    text-anchor="middle"
+    font-weight="700"
+  >
+    4/4 Pillars Live
+  </text>
+
+  <!-- Pillar 1: Icebergs & Stops -->
+  <rect
+    x="412"
+    y="156"
+    width="284"
+    height="148"
+    rx="8"
+    fill="#1e2026"
+    stroke="#2f323a"
+  />
+  <text x="426" y="178" font-size="12" fill="#e8e9ec" font-weight="700">
+    1. Icebergs &amp; Stops
+  </text>
+  <rect x="626" y="164" width="58" height="18" rx="9" fill="#172c21" />
+  <text x="655" y="177" font-size="10" fill="#34d399" text-anchor="middle">
+    ES L2
+  </text>
+  <!-- Iceberg + DOM ladder graphic -->
+  <line
+    x1="430"
+    y1="224"
+    x2="540"
+    y2="224"
+    stroke="#60a5fa"
+    stroke-width="1.5"
+    stroke-dasharray="3 2"
+  />
+  <polygon points="485,196 510,224 460,224" fill="#93c5fd" opacity="0.85" />
+  <polygon
+    points="460,226 510,226 522,262 448,262"
+    fill="#3b82f6"
+    opacity="0.55"
+  />
+  <!-- DOM bars -->
+  <rect
+    x="556"
+    y="198"
+    width="58"
+    height="10"
+    rx="2"
+    fill="#f87171"
+    opacity="0.75"
+  />
+  <rect
+    x="556"
+    y="212"
+    width="38"
+    height="10"
+    rx="2"
+    fill="#f87171"
+    opacity="0.55"
+  />
+  <rect
+    x="556"
+    y="232"
+    width="76"
+    height="10"
+    rx="2"
+    fill="#34d399"
+    opacity="0.75"
+  />
+  <rect
+    x="556"
+    y="246"
+    width="52"
+    height="10"
+    rx="2"
+    fill="#34d399"
+    opacity="0.55"
+  />
+  <text x="426" y="290" font-size="10" fill="#9aa0a8">
+    Active icebergs · Walls · Sweep/absorption events
+  </text>
+
+  <!-- Pillar 2: Options Flow & 0DTE Gamma -->
+  <rect
+    x="712"
+    y="156"
+    width="284"
+    height="148"
+    rx="8"
+    fill="#1e2026"
+    stroke="#2f323a"
+  />
+  <text x="726" y="178" font-size="12" fill="#e8e9ec" font-weight="700">
+    2. Options Flow &amp; 0DTE GEX
+  </text>
+  <rect x="920" y="164" width="64" height="18" rx="9" fill="#2a2414" />
+  <text x="952" y="177" font-size="10" fill="#d4af37" text-anchor="middle">
+    0DTE
+  </text>
+  <!-- Gamma bar chart -->
+  <line x1="726" y1="234" x2="980" y2="234" stroke="#4b5160" stroke-width="1" />
+  <rect x="738" y="234" width="18" height="28" rx="2" fill="#f87171" />
+  <rect
+    x="764"
+    y="234"
+    width="18"
+    height="18"
+    rx="2"
+    fill="#f87171"
+    opacity="0.7"
+  />
+  <line
+    x1="798"
+    y1="194"
+    x2="798"
+    y2="268"
+    stroke="#d4af37"
+    stroke-width="2"
+    stroke-dasharray="3 2"
+  />
+  <text x="802" y="204" font-size="9" fill="#d4af37">Flip</text>
+  <rect
+    x="822"
+    y="212"
+    width="18"
+    height="22"
+    rx="2"
+    fill="#34d399"
+    opacity="0.75"
+  />
+  <rect x="848" y="198" width="18" height="36" rx="2" fill="#34d399" />
+  <rect
+    x="874"
+    y="206"
+    width="18"
+    height="28"
+    rx="2"
+    fill="#34d399"
+    opacity="0.85"
+  />
+  <path
+    d="M908 252 L930 236 L952 240 L974 212"
+    fill="none"
+    stroke="#60a5fa"
+    stroke-width="2.5"
+  />
+  <text x="726" y="290" font-size="10" fill="#9aa0a8">
+    0DTE GEX · Walls · Dealer hedge · Sweeps
+  </text>
+
+  <!-- Pillar 3: Price-Change Algos / Tape Regime -->
+  <rect
+    x="412"
+    y="316"
+    width="284"
+    height="144"
+    rx="8"
+    fill="#1e2026"
+    stroke="#2f323a"
+  />
+  <text x="426" y="338" font-size="12" fill="#e8e9ec" font-weight="700">
+    3. Price-Change Algos &amp; Tape
+  </text>
+  <rect x="626" y="324" width="58" height="18" rx="9" fill="#1d2436" />
+  <text x="655" y="337" font-size="10" fill="#60a5fa" text-anchor="middle">
+    Tape
+  </text>
+  <!-- Tape speed burst bars + VWAP curve -->
+  <rect x="428" y="406" width="12" height="22" rx="1" fill="#4b5563" />
+  <rect x="446" y="396" width="12" height="32" rx="1" fill="#4b5563" />
+  <rect x="464" y="364" width="12" height="64" rx="1" fill="#f5b942" />
+  <rect x="482" y="392" width="12" height="36" rx="1" fill="#4b5563" />
+  <rect x="500" y="356" width="12" height="72" rx="1" fill="#f5b942" />
+  <rect x="518" y="398" width="12" height="30" rx="1" fill="#4b5563" />
+  <rect x="536" y="408" width="12" height="20" rx="1" fill="#4b5563" />
+  <path
+    d="M566 416 Q604 396 634 388 T680 368"
+    fill="none"
+    stroke="#34d399"
+    stroke-width="2.5"
+  />
+  <path
+    d="M566 404 Q610 398 680 392"
+    fill="none"
+    stroke="#9aa0a8"
+    stroke-width="1.5"
+    stroke-dasharray="4 3"
+  />
+  <text x="426" y="448" font-size="10" fill="#9aa0a8">
+    Tape bursts · Control state · Delta · VWAP
+  </text>
+
+  <!-- Pillar 4: Program Buying / Selling & Breadth -->
+  <rect
+    x="712"
+    y="316"
+    width="284"
+    height="144"
+    rx="8"
+    fill="#1e2026"
+    stroke="#2f323a"
+  />
+  <text x="726" y="338" font-size="12" fill="#e8e9ec" font-weight="700">
+    4. Program Buying &amp; Breadth
+  </text>
+  <rect x="916" y="324" width="68" height="18" rx="9" fill="#172c21" />
+  <text x="950" y="337" font-size="10" fill="#34d399" text-anchor="middle">
+    Breadth
+  </text>
+  <!-- UVOL/DVOL stacked wave bar -->
+  <rect x="726" y="362" width="176" height="18" rx="4" fill="#34d399" />
+  <rect x="904" y="362" width="76" height="18" rx="4" fill="#f87171" />
+  <text x="732" y="375" font-size="10" fill="#0f1013" font-weight="700">
+    UVOL 70%
+  </text>
+  <text
+    x="974"
+    y="375"
+    font-size="10"
+    fill="#0f1013"
+    text-anchor="end"
+    font-weight="700"
+  >
+    30%
+  </text>
+  <!-- Sector heatmap squares -->
+  <rect x="726" y="392" width="20" height="20" rx="3" fill="#34d399" />
+  <rect
+    x="750"
+    y="392"
+    width="20"
+    height="20"
+    rx="3"
+    fill="#34d399"
+    opacity="0.8"
+  />
+  <rect
+    x="774"
+    y="392"
+    width="20"
+    height="20"
+    rx="3"
+    fill="#34d399"
+    opacity="0.6"
+  />
+  <rect
+    x="798"
+    y="392"
+    width="20"
+    height="20"
+    rx="3"
+    fill="#60a5fa"
+    opacity="0.7"
+  />
+  <rect
+    x="822"
+    y="392"
+    width="20"
+    height="20"
+    rx="3"
+    fill="#f87171"
+    opacity="0.7"
+  />
+  <rect
+    x="846"
+    y="392"
+    width="20"
+    height="20"
+    rx="3"
+    fill="#34d399"
+    opacity="0.9"
+  />
+  <rect
+    x="876"
+    y="392"
+    width="104"
+    height="20"
+    rx="4"
+    fill="#2a2414"
+    stroke="#f5b942"
+  />
+  <text x="928" y="406" font-size="9" fill="#f5b942" text-anchor="middle">
+    $TICK: Not wired
+  </text>
+  <text x="726" y="448" font-size="10" fill="#9aa0a8">
+    UVOL/DVOL · Net drift · Dark pool · Sectors
+  </text>
+</svg>

@@ -55,6 +55,7 @@ export default function robots() {
         "/autopilot",
         "/charts",
         "/flow",
+        "/day-trading",
         "/deployments",
         "/drafts",
         "/engines",
