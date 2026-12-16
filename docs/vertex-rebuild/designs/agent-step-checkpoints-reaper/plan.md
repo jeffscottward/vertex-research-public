@@ -15,7 +15,7 @@ This card (`vertex-agent-step-checkpoints-reaper`) is the follow-up from `vertex
 ## Goals and Non-Goals
 
 - **Goals:**
-  1. Add Postgres schema + migration `0114_agent_step_checkpoints_reaper.sql` (with guarded rollback and `vertex_research` app-role grants) introducing `assistant_turn_checkpoints` plus `heartbeat_at` and `reaped_at` columns on `agent_model_runs`.
+  1. Add Postgres schema + migration `0115_agent_step_checkpoints_reaper.sql` (with guarded rollback and `vertex_research` app-role grants) introducing `assistant_turn_checkpoints` plus `heartbeat_at` and `reaped_at` columns on `agent_model_runs`.
   2. Add durable per-step checkpoints with monotonic `lease_epoch` fencing, server-issued `resumeToken`, and client `idempotencyKey` deduplication/replay to `assistant.send`, `runAssistantTurn`, and `assistant-client.ts` / `assistant-workspace.tsx`.
   3. Add `agentModelRuns.heartbeat` and atomic `agentModelRuns.reapStale` (using `FOR UPDATE SKIP LOCKED`), refresh `heartbeat_at` on active `record`/`update`/`appendEvents`, and expose them through oRPC, MCP, and Python `RunRecorder` / `VertexRunRecorder`.
   4. Add fail-closed, digest-bound per-step checkpoints and `resume_token` recovery to Python `ResearchOrchestrator` and `ApprovedChatConsumer` (and `run_research_chat`), preserving 100% backwards compatibility when no checkpoint store is injected and strictly preserving `ChatTransportUnknown` no-retry safety.
@@ -27,7 +27,7 @@ This card (`vertex-agent-step-checkpoints-reaper`) is the follow-up from `vertex
 
 ## Requirement Classification
 
-- **Core:** Strict Zod oRPC contracts (`packages/api/src/contracts/assistant.ts`, `packages/api/src/contracts/agent-model-runs.ts`), OpenAPI parity (`packages/api/openapi.json`), explicit XState v5 lifecycle machine (`packages/state/src/assistant-turn-checkpoint-lifecycle.ts`), PostgreSQL Drizzle schema + migration (`packages/db/migrations/0114_agent_step_checkpoints_reaper.sql`) + guarded rollback (`packages/db/rollback/0114_agent_step_checkpoints_reaper.down.sql`) + `vertex_research` grants, and 100% test coverage on all new TS source files without lowering any baseline minimum.
+- **Core:** Strict Zod oRPC contracts (`packages/api/src/contracts/assistant.ts`, `packages/api/src/contracts/agent-model-runs.ts`), OpenAPI parity (`packages/api/openapi.json`), explicit XState v5 lifecycle machine (`packages/state/src/assistant-turn-checkpoint-lifecycle.ts`), PostgreSQL Drizzle schema + migration (`packages/db/migrations/0115_agent_step_checkpoints_reaper.sql`) + guarded rollback (`packages/db/rollback/0115_agent_step_checkpoints_reaper.down.sql`) + `vertex_research` grants, and 100% test coverage on all new TS source files without lowering any baseline minimum.
 - **Convention:** Keep `packages/db` free of `@darkfactory/api` and `@darkfactory/observability` imports; run `scrubSecretText` / `containsCredential` in `packages/api`; reuse `agentModelRunLifecycleMachine` for state transitions; never log secrets or message contents; never run network/LLM/tool I/O inside a Postgres transaction.
 - **Implementation:** Constants/types in `packages/db/src/schema/assistant-checkpoints.ts` (zero imports from `./index.ts`), `assistantTurnCheckpoints` table in `packages/db/src/schema/index.ts`, repository in `packages/db/src/server/assistant-checkpoints.ts` wired in `packages/db/src/server/repositories.ts`; unified generic `CheckpointStore[T]` in `services/research/agents/ports.py`.
 
@@ -91,11 +91,11 @@ Add check constraint and partial index:
   - `assistant_turn_checkpoints_state_check`: `jsonb_typeof(state) = 'object' and octet_length(state::text) <= 524288`
   - `assistant_turn_checkpoints_finished_check`: `((status = 'running') = (finished_at is null)) and (status <> 'running' or (stop_reason is null and reply_message_id is null)) and (status <> 'completed' or (stop_reason is not null and reply_message_id is not null)) and (status <> 'stopped' or (stop_reason = 'stopped' and reply_message_id is not null))`
 
-#### 1c. Migration `0114_agent_step_checkpoints_reaper.sql` and Guarded Rollback
+#### 1c. Migration `0115_agent_step_checkpoints_reaper.sql` and Guarded Rollback
 
 - Generate DDL via `pnpm db:generate`, then append `--> statement-breakpoint` followed by the guarded app-role grant block:
   `DO $$ BEGIN IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'vertex_research') THEN GRANT SELECT, INSERT, UPDATE ON TABLE "assistant_turn_checkpoints" TO "vertex_research"; END IF; END $$;`
-- Guarded rollback `packages/db/rollback/0114_agent_step_checkpoints_reaper.down.sql` following `0113` + `0054`:
+- Guarded rollback `packages/db/rollback/0115_agent_step_checkpoints_reaper.down.sql` following `0113` + `0054`:
   - `BEGIN; SET LOCAL search_path = pg_catalog, public; SET LOCAL row_security = off;`
   - `LOCK TABLE "public"."agent_model_runs", "public"."assistant_turn_checkpoints" IN ACCESS EXCLUSIVE MODE;`
   - Refuse with `RAISE EXCEPTION` if any row exists in `assistant_turn_checkpoints` or any `agent_model_runs` row has `heartbeat_at IS NOT NULL OR reaped_at IS NOT NULL` (commenting how operators clear those columns intentionally if rolling back after traffic).
@@ -210,13 +210,13 @@ Add check constraint and partial index:
 
 ## Risks, Cutover, and Rollback
 
-- **Deployment order:** Apply migration `0114_agent_step_checkpoints_reaper.sql` to Postgres before deploying `vertex-web` so `agent_model_runs.heartbeat_at`, `reaped_at`, and `assistant_turn_checkpoints` exist before new queries run.
+- **Deployment order:** Apply migration `0115_agent_step_checkpoints_reaper.sql` to Postgres before deploying `vertex-web` so `agent_model_runs.heartbeat_at`, `reaped_at`, and `assistant_turn_checkpoints` exist before new queries run.
 - **Legacy compatibility:** Existing `agent_model_runs` rows with `heartbeat_at IS NULL` remain valid; `reapStale` uses `coalesce(heartbeat_at, updated_at, created_at)`. Existing assistant callers without `idempotencyKey`/`resumeToken` and existing Python callers without `checkpoint_store` work unchanged.
 - **Rollback:** Revert merge commit (`git revert -m 1 <merge-sha>`). Guarded down script locks both tables and refuses to drop data while checkpoint or heartbeat/reaped rows exist.
 
 ## Acceptance Criteria
 
-1. Migration `0114_agent_step_checkpoints_reaper.sql` and rollback pass migration + app-role grant tests (`agent-model-run-grants-migration.test.ts` and new migration test).
+1. Migration `0115_agent_step_checkpoints_reaper.sql` and rollback pass migration + app-role grant tests (`agent-model-run-grants-migration.test.ts` and new migration test).
 2. `assistant.send` with `idempotencyKey` deduplicates concurrent and sequential retries with zero duplicate user messages (replays completed/stopped turns even when daily budget is exhausted; rejects payload mismatch or active in-flight turn with `CONFLICT`; resumes failed/stale turns cleanly).
 3. `runAssistantTurn` + `assistant.send` persist fenced per-step checkpoints (`lease_epoch`), refresh heartbeats before model calls, jump straight to `callModel("none")` when resuming at `step === maxSteps`, never corrupt history on mid-step Stop, and commit reply + confirm cards + checkpoint atomically.
 4. `agentModelRuns.heartbeat` refreshes `heartbeat_at` (rejects terminal runs with `CONFLICT`, preserves terminal label updates); `agentModelRuns.reapStale` atomically fails stale active runs (`SKIP LOCKED`, `reaped_at` set, `"stale_reaped"` flag bounded by both count and 1024-byte cap).

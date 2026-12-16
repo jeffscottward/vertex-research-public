@@ -12,10 +12,12 @@ from typing import Callable, Mapping
 
 from .budget import BudgetLedger, integer, usd_text
 from .evidence import EvidenceGate, canonical, check_freshness, check_output, check_proposal, identifier, text
+from .memory import MemoryPolicy, MemoryPort, PolicyGuardedMemoryPort
 from .ports import (
     Cancellation, CanonicalCodec, CheckpointStore, ModelPort, RetrievalPort,
     RightsPort, RunAdmission, TimePort, Validator,
 )
+from .steering import SteeringAck, SteeringPort
 from .types import (
     ALLOWED_TOOLS, PHASES, SYSTEM_INSTRUCTION, AdvisoryOutput, AgentFault,
     AttemptRecord, Evidence, LifecycleEvent, ModelRequest, ModelResponse,
@@ -37,10 +39,9 @@ _SAFE_CODES = frozenset({
     "invalid-output", "output-bound-exceeded", "duplicate-proposal", "invalid-request",
     "invalid-model-response", "model-identity-mismatch", "tool-denied", "invalid-tool",
     "duplicate-tool-call", "clock-regressed", "adapter-failed", "empty-evidence",
-    "run-admission-denied",
-    "checkpoint-not-found",
-    "checkpoint-invalid",
-    "checkpoint-save-failed",
+    "run-admission-denied", "steering-paused", "subagent-depth-exceeded",
+    "subagent-budget-exceeded", "subagent-scope-denied", "memory-policy-denied",
+    "checkpoint-not-found", "checkpoint-invalid", "checkpoint-save-failed",
 })
 
 
@@ -51,13 +52,23 @@ class ResearchOrchestrator:
                  cancellation: Cancellation, authorization: object,
                  admission: RunAdmission | None = None,
                  checkpoint_store: CheckpointStore[OrchestratorCheckpoint] | None = None,
-                 on_heartbeat: Callable[[str, int], None] | None = None) -> None:
+                 on_heartbeat: Callable[[str, int], None] | None = None,
+                 steering: SteeringPort | None = None,
+                 parent_run_id: str | None = None,
+                 memory: MemoryPort | None = None,
+                 memory_policy: MemoryPolicy | None = None,
+                 memory_scope_key: str | None = None) -> None:
         self.model, self.retrieval = model, retrieval
         self.validator, self.codec, self.rights = validator, codec, rights
         self.time, self.cancellation, self.authorization = time, cancellation, authorization
         self.admission = admission
         self.checkpoint_store = checkpoint_store
         self.on_heartbeat = on_heartbeat
+        self.steering = steering
+        self.parent_run_id = parent_run_id
+        self.memory = memory
+        self.memory_policy = memory_policy
+        self.memory_scope_key = memory_scope_key
 
     @staticmethod
     def _checkpoint_digest(checkpoint: OrchestratorCheckpoint, codec: CanonicalCodec) -> str:
@@ -74,6 +85,9 @@ class ResearchOrchestrator:
         tool_results: list[ToolResult] = []
         tool_ids: set[str] = set()
         proposals: dict[str, Proposal] = {}
+        steering_notes: list[str] = []
+        steering_after_seq = 0
+        admitted_memories: list[Mapping[str, object]] = []
         started: int | None = None
         last_time: int | None = None
         event_offset = 0
@@ -102,8 +116,43 @@ class ResearchOrchestrator:
                 raise AgentFault("timeout")
             return now, request.reference_ns + now - started
 
+        def poll_steering(now_ns: int) -> None:
+            nonlocal steering_after_seq
+            if self.steering is None:
+                return
+            parent_id = self.parent_run_id or request.run_id
+            batch = self.steering.poll(
+                parent_run_id=parent_id,
+                child_run_id=request.run_id,
+                after_seq=steering_after_seq,
+                now_ns=now_ns,
+            )
+            if not batch:
+                return
+            for item in batch:
+                if item.seq > steering_after_seq:
+                    steering_after_seq = item.seq
+                self.steering.acknowledge(
+                    SteeringAck(
+                        directive_id=item.directive_id,
+                        child_run_id=request.run_id,
+                        seq=item.seq,
+                        status="acknowledged",
+                    )
+                )
+            if any(item.kind == "cancel" for item in batch):
+                event("steering", "steering-cancelled", f"steering-seq-{steering_after_seq}")
+                raise AgentFault("cancelled")
+            if any(item.kind == "pause" for item in batch):
+                event("steering", "steering-paused", f"steering-seq-{steering_after_seq}")
+                raise AgentFault("steering-paused")
+            for item in batch:
+                steering_notes.append(f"[{item.kind}#{item.seq}] {item.instruction}")
+                event("steering", "steering-applied", f"steering-seq-{item.seq}")
+
         def retrieve(scope: Scope, query: str, limit: int) -> tuple[str, ...]:
             now, _ = check()
+            poll_steering(now)
             assert self.retrieval is not None
             deadline = min(request.deadline_ns, now + request.per_attempt_timeout_ns)
             result = self.retrieval.retrieve(
@@ -131,7 +180,8 @@ class ResearchOrchestrator:
             proposals[proposal.proposal_id] = proposal
 
         def tool(call: ToolRequest) -> ToolResult:
-            check()
+            now, _ = check()
+            poll_steering(now)
             assert ledger is not None
             ledger.tool()
             if not isinstance(call, ToolRequest) or call.name not in request.allowed_tools:
@@ -250,6 +300,25 @@ class ResearchOrchestrator:
             _, request_digest = canonical(internal_value(request), self.codec)
             gate = EvidenceGate(validator=self.validator, codec=self.codec, rights=self.rights,
                                 time=self.time, authorization=self.authorization)
+
+            def load_admitted_memories() -> None:
+                if (self.memory is not None and self.memory_policy is not None
+                        and self.memory_policy.enabled):
+                    now_mem, _ = check()
+                    guarded = PolicyGuardedMemoryPort(
+                        store=self.memory, policy=self.memory_policy
+                    )
+                    entries = guarded.read_entries(
+                        namespaces=self.memory_policy.allowed_namespaces,
+                        scope_key=self.memory_scope_key,
+                        now_ns=now_mem,
+                        limit=self.memory_policy.max_entries,
+                    )
+                    for entry in entries:
+                        admitted_memories.append(entry.to_untrusted_payload())
+                    if admitted_memories:
+                        event("memory", "memory-admitted")
+
             start_phase_index = 0
             if resume_token is not None:
                 if self.checkpoint_store is None:
@@ -341,6 +410,7 @@ class ResearchOrchestrator:
                 last_resume_token = resume_token
                 start_phase_index = loaded.next_phase_index
                 event("lifecycle", "resumed")
+                load_admitted_memories()
             else:
                 if self.admission.claim(actor_id=request.actor_id, run_id=request.run_id,
                                         trace_id=request.trace_id, request_digest=request_digest,
@@ -351,6 +421,7 @@ class ResearchOrchestrator:
                     raise AgentFault("run-admission-denied")
                 check()
                 event("lifecycle", "running")
+                load_admitted_memories()
                 for scope in request.scopes:
                     retrieve(scope, request.task, request.max_evidence)
                 if not evidence:
@@ -362,6 +433,7 @@ class ResearchOrchestrator:
                 retries = 0
                 while True:
                     now, reference = check()
+                    poll_steering(now)
                     check_freshness(tuple(evidence.values()), request, reference)
                     attempt_id = f"attempt-{ledger.attempt_count + 1}"
                     deadline = min(request.deadline_ns, now + request.per_attempt_timeout_ns)
@@ -371,6 +443,7 @@ class ResearchOrchestrator:
                         tuple(evidence[k] for k in sorted(evidence)), tuple(prior), tuple(tool_results),
                         request.allowed_tools, request.budget.attempt_tokens,
                         request.budget.attempt_usd, deadline,
+                        tuple(steering_notes), tuple(admitted_memories),
                     )
                     _, input_digest = canonical(internal_value(model_request), self.codec)
                     ledger.reserve(attempt_id, phase)
@@ -444,7 +517,7 @@ class ResearchOrchestrator:
             status = "cancelled" if code == "cancelled" else (
                 "blocked" if code in {"ports-unavailable", "rights-denied", "empty-evidence",
                                      "evidence-unavailable", "budget-exhausted",
-                                     "run-admission-denied"} else "failed")
+                                     "run-admission-denied", "steering-paused"} else "failed")
             event("lifecycle", code)
             return RunResult(request.run_id, request.trace_id, status, None,
                              tuple(evidence[k] for k in sorted(evidence)),

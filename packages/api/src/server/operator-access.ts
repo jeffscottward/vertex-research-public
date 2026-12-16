@@ -125,6 +125,12 @@ export const AGENT_API_KEY_READ_PROCEDURES: ReadonlySet<string> = new Set([
   "lseData.reference",
   "lseData.backtest",
   "lseData.factorModel",
+  "agentProduction.alerts.listRules",
+  "agentProduction.alerts.listEvents",
+  "agentProduction.rollouts.list",
+  "agentProduction.rollouts.compare",
+  "agentProduction.steering.list",
+  "agentProduction.memory.list",
 ]);
 
 type OperatorErrorFactories = Readonly<{

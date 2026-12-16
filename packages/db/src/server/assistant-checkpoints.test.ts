@@ -178,17 +178,17 @@ describe("assistant_turn_checkpoints schema and 0114 migration", () => {
     ]);
   });
 
-  it("has migration 0114 with statement-breakpoint grant and guarded rollback", () => {
+  it("has migration 0115 with statement-breakpoint grant and guarded rollback", () => {
     const migration = readFileSync(
       new URL(
-        "../../migrations/0114_agent_step_checkpoints_reaper.sql",
+        "../../migrations/0115_agent_step_checkpoints_reaper.sql",
         import.meta.url
       ),
       "utf8"
     );
     const rollback = readFileSync(
       new URL(
-        "../../rollback/0114_agent_step_checkpoints_reaper.down.sql",
+        "../../rollback/0115_agent_step_checkpoints_reaper.down.sql",
         import.meta.url
       ),
       "utf8"
@@ -659,10 +659,10 @@ describe("createAssistantCheckpointsRepository", () => {
     ).rejects.toBeInstanceOf(DatabasePersistenceError);
   });
 
-  it("uses ON DELETE cascade on reply_message_id in migration 0114 so deletes never violate finished_check", () => {
+  it("uses ON DELETE cascade on reply_message_id in migration 0115 so deletes never violate finished_check", () => {
     const sql = readFileSync(
       new URL(
-        "../../migrations/0114_agent_step_checkpoints_reaper.sql",
+        "../../migrations/0115_agent_step_checkpoints_reaper.sql",
         import.meta.url
       ),
       "utf8"

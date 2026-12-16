@@ -446,9 +446,20 @@ export const getResearchChatRoster = (
           // The conversation runtime is not wired: a deployment fact, not an outage.
           reasonCodes: ["research-runtime-not-configured" as const],
         };
-    const participants = roster.map((entry) =>
-      entry.kind === "first-mate" ? { ...entry, advisory } : entry
-    );
+    const expertAvailability = conversation?.readExpertRosterAvailability
+      ? await conversation.readExpertRosterAvailability(actor, scope)
+      : {};
+    const participants = roster.map((entry) => {
+      if (entry.kind === "first-mate") return { ...entry, advisory };
+      const resolved = expertAvailability[entry.participantId];
+      if (resolved?.availability !== "ready") return entry;
+      return {
+        ...entry,
+        availability: resolved.availability,
+        reasonCodes: [...resolved.reasonCodes],
+        corpus: { ...resolved.corpus },
+      };
+    });
     return vertexSource(VertexResearchChatRosterOutputSchema, {
       ...envelope,
       ...scope,

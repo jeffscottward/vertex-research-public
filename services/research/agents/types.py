@@ -213,6 +213,8 @@ class ModelRequest:
     max_tokens: int
     max_cost_usd: str
     deadline_ns: int
+    untrusted_steering: tuple[str, ...] = ()
+    untrusted_memories: tuple[Mapping[str, Any], ...] = ()
 
 
 @dataclass(frozen=True)

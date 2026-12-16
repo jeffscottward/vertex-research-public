@@ -1,4 +1,4 @@
--- Reversal of 0114_agent_step_checkpoints_reaper only.
+-- Reversal of 0115_agent_step_checkpoints_reaper only.
 -- Refuses when any assistant_turn_checkpoints row exists or any agent_model_runs row records
 -- heartbeat_at or reaped_at so crash-recovery or audit data is never dropped silently.
 -- To roll back intentionally after traffic, archive and clear those rows/columns by hand first.
