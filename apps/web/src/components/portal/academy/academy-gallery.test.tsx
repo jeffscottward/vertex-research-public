@@ -6,8 +6,8 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { AcademyGallery } from "./academy-gallery.tsx";
 import {
-  type AcademyGalleryQuery,
   ACADEMY_PAGE_SIZE,
+  type AcademyGalleryQuery,
   DEFAULT_ACADEMY_QUERY,
 } from "./academy-gallery-query.ts";
 
@@ -53,31 +53,34 @@ const mount = async (initialQuery?: AcademyGalleryQuery) => {
   return container;
 };
 
-const change = async (
-  element: HTMLInputElement | HTMLSelectElement,
+const changeInput = async (element: HTMLInputElement, value: string) => {
+  Object.getOwnPropertyDescriptor(
+    HTMLInputElement.prototype,
+    "value"
+  )?.set?.call(element, value);
+  await act(async () =>
+    element.dispatchEvent(new Event("input", { bubbles: true }))
+  );
+};
+
+const chooseSelect = async (
+  container: HTMLElement,
+  id: string,
   value: string
 ) => {
-  const prototype =
-    element instanceof HTMLSelectElement
-      ? HTMLSelectElement.prototype
-      : HTMLInputElement.prototype;
-  Object.getOwnPropertyDescriptor(prototype, "value")?.set?.call(
-    element,
-    value
-  );
-  await act(async () =>
-    element.dispatchEvent(
-      new Event(element instanceof HTMLSelectElement ? "change" : "input", {
-        bubbles: true,
-      })
-    )
-  );
+  const trigger = container.querySelector(`#${id}`) as HTMLButtonElement;
+  await act(async () => trigger.click());
+  const option = container.querySelector(
+    `#${id}-listbox [data-option-value="${value}"]`
+  ) as HTMLElement;
+  await act(async () => {
+    option.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+  });
 };
 
 const cards = (container: HTMLElement) =>
   container.querySelectorAll("[data-lesson-card]");
 
-/** Cards on the first page when `count` lessons match. */
 const firstPage = (count: number) => Math.min(count, ACADEMY_PAGE_SIZE);
 
 const button = (container: HTMLElement, label: string) =>
@@ -88,35 +91,38 @@ const button = (container: HTMLElement, label: string) =>
 const pageCount = Math.ceil(lessons.length / ACADEMY_PAGE_SIZE);
 
 describe("AcademyGallery", () => {
-  it("shows every lesson with a thumbnail where media exists and a chart label otherwise", async () => {
+  it("renders inline SVG previews with zero <img> 404 requests and zero native <select> elements", async () => {
     const container = await mount();
     expect(cards(container).length).toBe(firstPage(lessons.length));
+    expect(container.querySelector("img")).toBeNull();
+    expect(container.querySelector("select")).toBeNull();
     const card = container.querySelector(`[data-lesson-card="${first.slug}"]`);
-    expect(card?.querySelector("img")?.getAttribute("src")).toBe("/thumb.jpg");
-    expect(card?.textContent).toContain("62 s");
-    // The tags print as one line of plain text with separators.
+    expect(card?.querySelector("svg[data-academy-preview]")).not.toBeNull();
+    expect(card?.textContent).toContain("62s");
     expect(card?.textContent).toContain(" · ");
     expect(card?.querySelector('[data-slot="badge"]')).toBeNull();
-    const other = cards(container)[1];
-    expect(other?.querySelector("img")).toBeNull();
-    expect(other?.textContent).toContain("chart");
     expect(container.textContent).toContain("from 7 Define Your Risk");
     expect(container.textContent).toContain("Strategy");
     expect(container.textContent).toContain("Concept");
   });
 
-  it("filters by every control, reports no match, and clears", async () => {
+  it("filters by pill bar, every combobox, search, reports no match, and clears", async () => {
     const container = await mount();
-    const select = (id: string) =>
-      container.querySelector(`#${id}`) as HTMLSelectElement;
-    await change(select("academy-kind"), "concept");
+    const conceptPill = container.querySelector(
+      '[data-academy-kind] button[data-pill-value="concept"]'
+    ) as HTMLButtonElement;
+    await act(async () => conceptPill.click());
     const concepts = lessons.filter((lesson) => lesson.kind === "concept");
     expect(cards(container).length).toBe(firstPage(concepts.length));
     expect(container.textContent).toContain(
       `Showing ${concepts.length} of ${lessons.length} lessons`
     );
     expect(window.location.search).toBe("?type=concept");
-    await change(select("academy-kind"), "");
+    const allPill = container.querySelector(
+      '[data-academy-kind] button[data-pill-value=""]'
+    ) as HTMLButtonElement;
+    await act(async () => allPill.click());
+
     for (const [id, value, keep] of [
       [
         "academy-regime",
@@ -142,20 +148,20 @@ describe("AcademyGallery", () => {
         (l: (typeof lessons)[number]) => l.sceneType === first.sceneType,
       ],
     ] as const) {
-      await change(select(id), value);
+      await chooseSelect(container, id, value);
       expect(cards(container).length).toBe(
         firstPage(lessons.filter(keep).length)
       );
-      await change(select(id), "");
+      await chooseSelect(container, id, "");
     }
     const search = container.querySelector(
       "#academy-search"
     ) as HTMLInputElement;
-    await change(search, `  ${first.title.toUpperCase()}  `);
+    await changeInput(search, `  ${first.title.toUpperCase()}  `);
     expect(
       container.querySelector(`[data-lesson-card="${first.slug}"]`)
     ).not.toBeNull();
-    await change(search, "zzzz no such lesson zzzz");
+    await changeInput(search, "zzzz no such lesson zzzz");
     expect(cards(container).length).toBe(0);
     expect(container.textContent).toContain("No lesson matches these filters.");
     expect(container.textContent).toContain(`Showing 0 of ${lessons.length}`);
@@ -165,10 +171,9 @@ describe("AcademyGallery", () => {
     expect(cards(container).length).toBe(firstPage(lessons.length));
     expect(search.value).toBe("");
     expect(window.location.search).toBe("");
-    // Many filter steps re-render the whole gallery; a loaded runner needs more than the 5 s default.
   }, 30_000);
 
-  it("puts the title, lesson count chip and theme toggle in the page header", async () => {
+  it("puts the title and lesson count chip in the page header with no rogue theme toggle", async () => {
     const container = await mount();
     const header = container.querySelector("header[data-variant=portal]");
     expect(header?.querySelector("h1")?.textContent).toBe("Academy");
@@ -177,8 +182,7 @@ describe("AcademyGallery", () => {
     ).toContain(`${lessons.length} lessons`);
     expect(
       header?.querySelector('button[aria-label^="Switch the Academy"]')
-    ).not.toBeNull();
-    // The lesson cards sit under a heading with no panel border around them.
+    ).toBeNull();
     expect(container.querySelector("[data-slot=panel]")).toBeNull();
     const section = container.querySelector("section[data-academy-course]");
     expect(section?.querySelector("h2")?.textContent).toBe("Lessons");
@@ -191,7 +195,6 @@ describe("AcademyGallery", () => {
     Element.prototype.scrollIntoView = scroll;
     const replace = vi.spyOn(window.history, "replaceState");
     const container = await mount();
-    // The default view already matches the bare URL: nothing is written on mount.
     expect(replace).not.toHaveBeenCalled();
     const pager = () => container.querySelector("[data-academy-pager]");
     expect(pager()?.textContent).toContain(`Page 1 of ${pageCount}`);
@@ -214,8 +217,7 @@ describe("AcademyGallery", () => {
     expect(cards(container).length).toBe(
       lessons.length - ACADEMY_PAGE_SIZE * (pageCount - 1)
     );
-    // A filter change starts again from the first page.
-    await change(
+    await changeInput(
       container.querySelector("#academy-search") as HTMLInputElement,
       "a"
     );
@@ -233,19 +235,20 @@ describe("AcademyGallery", () => {
     const container = await mount({
       ...DEFAULT_ACADEMY_QUERY,
       kind: "concept",
-      scene: "bogus",
       page: 2,
+      scene: "bogus",
     });
     expect(
-      (container.querySelector("#academy-kind") as HTMLSelectElement).value
+      container
+        .querySelector("[data-academy-kind]")
+        ?.getAttribute("data-academy-kind")
     ).toBe("concept");
     expect(
-      (container.querySelector("#academy-scene") as HTMLSelectElement).value
+      container.querySelector("#academy-scene")?.getAttribute("data-value")
     ).toBe("");
     expect(cards(container)[0]?.getAttribute("data-lesson-card")).toBe(
       concepts[ACADEMY_PAGE_SIZE]?.slug
     );
-    // The unknown chart value is dropped from the address; the rest stays.
     expect(
       `${window.location.pathname}${window.location.search}${window.location.hash}`
     ).toBe("/academy?type=concept&page=2#top");

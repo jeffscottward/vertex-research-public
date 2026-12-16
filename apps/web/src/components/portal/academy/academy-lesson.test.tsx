@@ -248,7 +248,7 @@ describe("AcademyLesson", () => {
     expect(header?.textContent).toContain(lesson.summary);
     expect(
       header?.querySelector('button[aria-label^="Switch the Academy"]')
-    ).not.toBeNull();
+    ).toBeNull();
     expect(
       [
         ...container.querySelectorAll('nav[aria-label="Lesson sections"] a'),

@@ -1,31 +1,50 @@
 "use client";
 
-// Academy theme scope: dark by default (owner request), light on demand. The choice is stored in this
-// browser only and re-scopes the design tokens for the Academy subtree; charts use the matching palette.
+// Academy theme scope: follows the portal Appearance theme (light, dark, or system across all
+// 12 themes in @darkfactory/ui) so charts and interactive visuals match the surrounding portal
+// without forcing a rogue local Light/Dark toggle.
 import { type Palette, paletteFor } from "@darkfactory/academy/chart";
-import { Moon, Sun } from "lucide-react";
+import { THEME_NAMES, type ThemeName, themeColorScheme } from "@darkfactory/ui";
 import {
   createContext,
   type ReactNode,
-  useCallback,
   useContext,
   useEffect,
   useMemo,
   useState,
 } from "react";
 
-const ACADEMY_THEME_STORAGE_KEY = "vertex-academy-theme";
+type ResolvedAcademyTheme = "dark" | "light";
 
 type AcademyTheme = Readonly<{
-  theme: "dark" | "light";
+  theme: ResolvedAcademyTheme;
   palette: Palette;
-  toggle: () => void;
 }>;
 
+const KNOWN_THEMES: ReadonlySet<string> = new Set(THEME_NAMES);
+
+const resolvePortalTheme = (): ResolvedAcademyTheme => {
+  if (typeof document === "undefined") return "dark";
+  const raw = document.documentElement.dataset["theme"] ?? "system";
+  const themeName: ThemeName = KNOWN_THEMES.has(raw)
+    ? (raw as ThemeName)
+    : "system";
+  const scheme = themeColorScheme(themeName);
+  if (scheme !== "system") return scheme;
+  if (
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function"
+  ) {
+    return window.matchMedia("(prefers-color-scheme: light)").matches
+      ? "light"
+      : "dark";
+  }
+  return "dark";
+};
+
 const AcademyThemeContext = createContext<AcademyTheme>({
-  theme: "dark",
   palette: paletteFor("dark"),
-  toggle: () => undefined,
+  theme: "dark",
 });
 
 export const useAcademyTheme = (): AcademyTheme =>
@@ -36,71 +55,34 @@ export const AcademyThemeScope = ({
 }: {
   readonly children: ReactNode;
 }) => {
-  const [theme, setTheme] = useState<"dark" | "light">("dark");
-  // Storage can be blocked (privacy settings, sandboxed frames) or full; the in-memory theme still applies.
+  const [theme, setTheme] = useState<ResolvedAcademyTheme>(resolvePortalTheme);
+
   useEffect(() => {
-    try {
-      if (window.localStorage.getItem(ACADEMY_THEME_STORAGE_KEY) === "light")
-        setTheme("light");
-    } catch {
-      return;
-    }
-  }, []);
-  const toggle = useCallback(() => {
-    setTheme((current) => {
-      const next = current === "dark" ? "light" : "dark";
-      try {
-        window.localStorage.setItem(ACADEMY_THEME_STORAGE_KEY, next);
-      } catch {
-        // Keep the new theme for this page view only.
-      }
-      return next;
+    const sync = () => setTheme(resolvePortalTheme());
+    sync();
+    const observer = new MutationObserver(sync);
+    observer.observe(document.documentElement, {
+      attributeFilter: ["data-theme"],
+      attributes: true,
     });
+    const media =
+      typeof window.matchMedia === "function"
+        ? window.matchMedia("(prefers-color-scheme: light)")
+        : null;
+    media?.addEventListener("change", sync);
+    return () => {
+      observer.disconnect();
+      media?.removeEventListener("change", sync);
+    };
   }, []);
-  const value = useMemo(
-    () => ({ theme, palette: paletteFor(theme), toggle }),
-    [theme, toggle]
-  );
+
+  const value = useMemo(() => ({ palette: paletteFor(theme), theme }), [theme]);
+
   return (
     <AcademyThemeContext.Provider value={value}>
-      <div
-        className="-m-4 min-h-full bg-background p-4 text-foreground sm:-m-6 sm:p-6"
-        data-academy-theme={theme}
-        data-theme={theme === "dark" ? "default-dark" : "default-light"}
-      >
+      <div className="min-h-full text-foreground" data-academy-theme={theme}>
         {children}
       </div>
     </AcademyThemeContext.Provider>
-  );
-};
-
-export const AcademyThemeToggle = () => {
-  const { theme, toggle } = useAcademyTheme();
-  return (
-    <button
-      aria-label={
-        theme === "dark"
-          ? "Switch the Academy to light mode"
-          : "Switch the Academy to dark mode"
-      }
-      className="inline-flex min-h-11 items-center gap-2 rounded-md border border-border px-3 text-sm hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
-      onClick={toggle}
-      type="button"
-    >
-      <span aria-hidden="true" className="icon-swap">
-        <Sun className="size-4" data-state={theme === "dark" ? "on" : "off"} />
-        <Moon className="size-4" data-state={theme === "dark" ? "off" : "on"} />
-      </span>
-      {/* Both labels share one grid cell; the hidden one reserves the wider
-          width, so the button keeps its size when the label changes. */}
-      <span className="grid">
-        <span className="col-start-1 row-start-1" data-academy-theme-label="">
-          {theme === "dark" ? "Light mode" : "Dark mode"}
-        </span>
-        <span aria-hidden="true" className="invisible col-start-1 row-start-1">
-          {theme === "dark" ? "Dark mode" : "Light mode"}
-        </span>
-      </span>
-    </button>
   );
 };
