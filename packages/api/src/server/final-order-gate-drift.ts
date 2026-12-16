@@ -1,6 +1,8 @@
 // What: reads live/stored QuantData net drift (flow_net_drift) and GEX wall levels (flow_gex)
-// from Postgres for the final order gate (evaluateFinalOrderGate). Always fails closed (returns
-// explicit missing inputs) for uncollected tickers, off-hours, missing storage, or storage errors.
+// from Postgres for the final order gate (evaluateFinalOrderGate). Non-index symbols outside
+// FLOW_INDEX_OPTION_TICKERS (SPY, SPX, QQQ, NDX) have no dealer GEX/net-drift feed and return an
+// explicit `{ kind: "not-applicable" }` sentinel. Collected index tickers always fail closed
+// (explicit missing inputs) for off-hours, missing storage, missing rows, or storage errors.
 // Pure assembly matches flow-control (options-side.ts): otm-clean.v1 total rows of the current
 // New York session, dropping the newest unsettled minute while the net drift session is open.
 import type {
@@ -39,9 +41,10 @@ const missingInput = (detail: string): FinalGateNetDriftInput => ({
 
 /**
  * Loads the current session's settled cumulative net drift series and newest GEX wall levels for
- * one order symbol. Any gap (uncollected ticker, closed market session, unconfigured repository,
- * database failure, missing rows) returns an explicit missing input so evaluateFinalOrderGate
- * fails closed on opening orders.
+ * one order symbol. Symbols outside FLOW_INDEX_OPTION_TICKERS have no dealer GEX/net-drift feed
+ * and return `{ kind: "not-applicable" }`. For collected index tickers, any gap (closed market
+ * session, unconfigured repository, database failure, missing rows) returns an explicit missing
+ * input so evaluateFinalOrderGate fails closed on opening orders.
  */
 export const readFinalGateNetDrift = async (
   flow: FlowRepository | undefined,
@@ -50,9 +53,7 @@ export const readFinalGateNetDrift = async (
 ): Promise<FinalGateNetDriftInput> => {
   const upper = symbol.trim().toUpperCase();
   if (!isCollectedTicker(upper)) {
-    return missingInput(
-      `Net drift is not collected for ${upper} (collected tickers: ${FLOW_INDEX_OPTION_TICKERS.join(", ")})`
-    );
+    return { kind: "not-applicable" };
   }
   const flowSymbol = flowSymbolForTicker(upper);
   if (!flowSessionOpen("options", flowSymbol, now)) {

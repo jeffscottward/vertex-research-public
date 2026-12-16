@@ -679,7 +679,7 @@ describe("GoLiveDraftQueue", () => {
       Limit: "$2.35 debit per spread",
       "Market notes": "Breadth thrust: bullish (unverified)Rates: neutral",
       "Max loss": "$470.00 (0.47% of account)",
-      "Pre-check": `Dry pre-check (web final gate; positions, kill switch and options-only gate not included): allow. Not a clearance to send.Max loss 0.47% is within 2%JEV stance used by the check: bullish (the JEV read is fresh)${ENGINE_POLICY_LINE}`,
+      "Pre-check": `Dry pre-check (web final gate; positions, kill switch and options-only gate not included): allow. Not a clearance to send.Max loss 0.47% is within 2%JEV stance used by the check: bullish (the JEV read is fresh)Net drift + GEX gate: Not reported by this server version${ENGINE_POLICY_LINE}`,
       Quantity: "2 spreads (sized from the plan's risk per position)",
       Quote: "IBKR live, as of 2026-11-11 10:30 ET",
       "Signal facts": "VIX 19.5 on 2026-11-11",

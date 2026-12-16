@@ -277,8 +277,10 @@ Limits:
 `preCheck.webFinalGate` is the web final order gate run dry on the sized order. It is empty when the quantity is 0.
 
 - The account value is the NLV used for sizing.
-- The JEV verdict is the cached verdict of the shared store. Without a fresh verdict the gate denies.
-- Held positions are not read: the order is checked as a new position.
+- The JEV verdict is refreshed automatically for active Go-Live draft symbols on operator queue loads (with single-flight coalescing; never for API keys or read-only agent viewers), on single-symbol approve and order-gate calls, and on a 45-minute weekday schedule (`infra/jev-verdict/`, `bun run vertex:jev:tick`, operator write API key on `jevVerdict.refresh`). Only public daily price features leave the server; without a fresh verdict the gate still denies.
+- Net drift + GEX validation (`netDriftRead`) stays strictly fail-closed on collected index tickers (`SPY`, `SPX`, `QQQ`, `NDX`). Non-index symbols (`USO`, `TLT`, `GLD`, `XLF`, single stocks) have no dealer GEX/net-drift feed and return explicit `netDriftRead: "not-applicable"` without denying.
+- Monthly-sleeve drafts in `services/research/golive/generator.py` re-evaluate entry rules, filters, and selection rank on `last_day` and roll eligible open positions into the current valid entry window (`signal_today`, fresh expiry `>= dteMin`, fresh strikes via `al.hold_options`). Spreads whose rules fail on `last_day` do not roll: they are omitted when at or past the 3-trading-day loser-close cutoff, and otherwise stay `model_holds_account_does_not` (`LATE_ENTRY_NOT_TESTED`).
+- Held positions are not read in the dry pre-check: `golive-send-gate.ts` enforces live held positions and plan caps at send time.
 - The kill switch and the OPTIONS_ONLY setting are not read here. The order screen checks them when an order is sent.
 
 The dry web gate is run without the account's positions and without the kill-switch and options-only gates, so a real order review can still refuse an order that the pre-check allowed. Approve sends a vertical only through the checks in "Placing an approved order". The pre-check is not a clearance to send.

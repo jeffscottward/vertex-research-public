@@ -86,6 +86,7 @@
     "vertex:plays:upsert": "bun --no-env-file scripts/vertex-plays-upsert.ts",
     "vertex:golive:seed-plan": "bun --no-env-file scripts/vertex-golive-seed-plan.ts",
     "vertex:golive:collect": "bun --no-env-file scripts/vertex-golive-collect.ts",
+    "vertex:jev:tick": "bun --no-env-file scripts/vertex-jev-refresh-tick.ts",
     "vertex:exec:safe-restart": "bun --no-env-file scripts/vertex-exec-restart.ts",
     "vertex:clicks": "bun --no-env-file scripts/vertex-click-log.ts",
     "vertex:engine-comparison-report": "bun --no-env-file scripts/vertex-engine-comparison-report.ts",

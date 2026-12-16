@@ -230,5 +230,61 @@ describe("VerticalTicket", () => {
     );
     expect(host.textContent).toContain("$800");
     expect(host.textContent).not.toContain("% of account");
+    expect(host.textContent).toContain("Not reported by this server version");
+  });
+
+  it("renders explicit Net drift + GEX state labels for every read value and future fallback", async () => {
+    const cases: Readonly<{
+      direction?: "bullish" | "bearish" | "neutral" | null;
+      expected: string;
+      read:
+        | "hold-A"
+        | "break-risk"
+        | "no-read"
+        | "no-data"
+        | "not-applicable"
+        | "skipped"
+        | undefined;
+    }>[] = [
+      {
+        direction: "bullish",
+        expected: "Hold A (price at wall, flow supports hold) · bullish drift",
+        read: "hold-A",
+      },
+      {
+        direction: null,
+        expected:
+          "Not applicable (no dealer GEX/net-drift feed for non-index symbol; collected for SPY, SPX, QQQ, NDX)",
+        read: "not-applicable",
+      },
+      {
+        expected: "Skipped (risk-reducing order)",
+        read: "skipped",
+      },
+      {
+        direction: "future" as unknown as "bullish",
+        expected: "No data (feed missing, stale, or off-hours)",
+        read: "no-data",
+      },
+      {
+        expected:
+          "Unrecognized gate read (future-read) · reload after deploying the matching web build",
+        read: "future-read" as unknown as "no-data",
+      },
+    ];
+    for (const item of cases) {
+      await act(async () =>
+        root.render(
+          <FinalGatePanel
+            gate={{
+              ...allow,
+              netDriftDirection: item.direction,
+              netDriftRead: item.read,
+            }}
+          />
+        )
+      );
+      expect(host.textContent).toContain(item.expected);
+    }
   });
 });

@@ -23,6 +23,7 @@ import {
   validateTopDownThesis,
 } from "@darkfactory/api";
 
+import { netDriftReadText } from "./final-gate-model.ts";
 import { unknownView } from "./nautilus-arm-model.ts";
 import { pct, price, usd } from "./portfolio-monitor-model.ts";
 
@@ -877,6 +878,8 @@ export const currentSizingText = (
 export type GoLivePreCheckView = Readonly<{
   decision: string;
   enginePolicy: string;
+  /** The net drift + GEX gate read in plain words; null when the gate did not run. */
+  netDrift: string | null;
   reasons: readonly string[];
   /** The JEV stance the gate used with the state of that read; null when the gate did not run. */
   stance: string | null;
@@ -896,6 +899,10 @@ export const preCheckView = (
         ? "Dry pre-check (web final gate): not run, because there is no sized order to check."
         : `Dry pre-check (web final gate; positions, kill switch and options-only gate not included): ${wordsOf(PRECHECK_DECISION_WORDS, gate.decision)}. Not a clearance to send.`,
     enginePolicy: ENGINE_POLICY_LINE,
+    netDrift:
+      gate === null
+        ? null
+        : `Net drift + GEX gate: ${netDriftReadText(gate.netDriftRead, gate.netDriftDirection)}`,
     reasons: gate === null ? [] : gate.reasons,
     stance:
       gate === null

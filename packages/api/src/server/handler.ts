@@ -65,6 +65,10 @@ export const AGENT_API_KEY_PROCEDURE_ROOTS: readonly string[] = Object.freeze([
 // stored snapshots with a read key (optionsChain.snapshot).
 // Research agents read the unified market regime view with a read key (marketRegime.get, research
 // only: Postgres and loopback reads, no order path).
+// The scheduled JEV verdict refresh timer (infra/jev-verdict, scripts/jev/refresh-active.ts)
+// refreshes active Go-Live symbols with an operator write key (jevVerdict.refresh; not in
+// AGENT_API_KEY_READ_PROCEDURES). Only public daily price features leave the server, and the
+// server enforces per-symbol and hourly call limits. jevVerdict.get stays session-only.
 // systemStatus.overview is not a key path: no script or MCP tool reads it, and its payload holds
 // the rig unit names, the IBKR gateway state and the account mode. It answers operator sessions
 // and read-only agent viewer sessions only.
@@ -93,6 +97,7 @@ export const AGENT_API_KEY_PROCEDURE_PATHS: readonly string[] = Object.freeze([
   "marketReadouts.get",
   "goLiveDrafts.collect",
   "goLiveDrafts.queue",
+  "jevVerdict.refresh",
   "instantBacktest.run",
   "academy.backtest",
   "marketNotes.add",

@@ -232,25 +232,35 @@ describe("readFinalGateNetDrift", () => {
     });
   });
 
-  it("fails closed for uncollected tickers, off-hours, missing repository, DB errors, and missing rows", async () => {
+  it("returns explicit not-applicable for non-index symbols without deadlocking, during and outside market hours", async () => {
     const repo = makeFlowRepo();
-    const uncollected = await readFinalGateNetDrift(repo, "MSFT", OPEN_NOW);
-    expect(
-      evaluateFinalOrderGate({
-        accountValue: 100_000,
-        jev: jev("BULLISH"),
-        netDrift: uncollected,
-        now: OPEN_NOW,
-        order: { ...spyBullVertical, symbol: "MSFT" },
-        positions: [],
-      })
-    ).toMatchObject({
-      decision: "deny",
-      netDriftRead: "no-data",
-      reasons: [expect.stringMatching(/not collected for MSFT/)],
-    });
+    for (const symbol of ["USO", "TLT", "GLD", "XLF", "MSFT"]) {
+      for (const when of [OPEN_NOW, CLOSED_NOW]) {
+        const input = await readFinalGateNetDrift(repo, symbol, when);
+        expect(input).toEqual({ kind: "not-applicable" });
+        expect(
+          evaluateFinalOrderGate({
+            accountValue: 100_000,
+            jev: jev("BULLISH"),
+            netDrift: input,
+            now: when,
+            order: { ...spyBullVertical, symbol },
+            positions: [],
+          })
+        ).toMatchObject({
+          decision: "allow",
+          netDriftDirection: null,
+          netDriftRead: "not-applicable",
+          reasons: [],
+        });
+      }
+    }
     expect(repo.readNetDrift).not.toHaveBeenCalled();
+    expect(repo.readWindow).not.toHaveBeenCalled();
+  });
 
+  it("fails closed for collected index tickers on off-hours, missing repository, DB errors, and missing rows", async () => {
+    const repo = makeFlowRepo();
     const offHours = await readFinalGateNetDrift(repo, "SPY", CLOSED_NOW);
     expect(
       evaluateFinalOrderGate({

@@ -129,15 +129,26 @@ def _list_model_strikes(store, data: pf.Dataset, trading_day: str, plan: dict | 
     if not store.is_dir() or (store / day / f"{clock}Z").exists():
         return None
     made = {sleeve["key"]: gl.build_definition(sleeve, qi.family(facts), facts) for sleeve in plan["sleeves"]}
-    combined = gl.model_trades(made, gl.with_pending_days(data, gl.pending_days(data.calendar, trading_day)), plan)
+    pending = gl.with_pending_days(data, gl.pending_days(data.calendar, trading_day))
+    combined = gl.model_trades(made, pending, plan)
     chains: dict[tuple[str, str, str], dict] = {}
+
+    def record_trade(trade) -> None:
+        side = "calls" if trade.structure.startswith("call") else "puts"
+        chains.setdefault((trade.symbol, trade.expiry, side), {}).update(
+            {trade.long_strike + shift: (2.0, 2.1), trade.short_strike + shift: (1.0, 1.2),
+             1.0: (0.0, 0.05), 5000.0: (0.0, 0.05)})  # the wings of a listing
+
     for trade in combined.trades:
         wanted = trade.entry_date == trading_day or trade.entry_date <= last_day < trade.exit_date
         if wanted and trade.expiry > trading_day:
-            side = "calls" if trade.structure.startswith("call") else "puts"
-            chains.setdefault((trade.symbol, trade.expiry, side), {}).update(
-                {trade.long_strike + shift: (2.0, 2.1), trade.short_strike + shift: (1.0, 1.2),
-                 1.0: (0.0, 0.05), 5000.0: (0.0, 0.05)})  # the wings of a listing
+            record_trade(trade)
+            key = combined.owner[trade.trade_id]
+            definition = made[key][0]
+            if trade.entry_date <= last_day < trade.exit_date and gl._is_monthly_sleeve(definition):
+                refreshed = gl._price_refreshed_monthly(trade, definition, data, pending)
+                if refreshed is not None and refreshed.expiry > trading_day:
+                    record_trade(refreshed)
     run = _run(store, day, clock, symbols=qi.CORE7)
     for (symbol, expiry, side), quotes in chains.items():
         _chain(run, symbol, expiry, side, quotes)
@@ -415,8 +426,10 @@ def test_one_etf_with_older_bars_is_stale_data(tmp_path):
     with pytest.raises(gl.StaleDataError, match="The GLD bars end on 2026-11-27, the data on 2026-11-30"):
         gl.generate(_plan(), data, _facts(), tmp_path, "2026-12-01", NOW)
     # A plan that does not trade GLD is not held up by it.
-    document = gl.generate(_plan(sleeves=[_sleeve("vol-premium")]), data, _facts(), tmp_path, "2026-12-01", NOW)
-    assert _picked(document, gl.MODEL_HOLDS) == [("vol-premium", "SPY")]
+    vol_plan = _plan(sleeves=[_sleeve("vol-premium")])
+    _list_model_strikes(tmp_path, data, "2026-12-01", vol_plan)
+    document = gl.generate(vol_plan, data, _facts(), tmp_path, "2026-12-01", NOW)
+    assert _picked(document, gl.SIGNAL_TODAY) == [("vol-premium", "SPY")]
 
 
 def _made(plan: dict) -> dict:
@@ -471,10 +484,12 @@ def test_a_stale_volatility_index_of_one_etf_refuses_the_run(tmp_path):
         "Trading day 2026-12-01 needs its value of 2026-11-30; a value carried forward does not count. Read by: "
         "long-index (strike-width volatility of QQQ); rotation (gate of QQQ, strike-width volatility of QQQ).")
     # A plan without a sleeve that reads VXN is not held up by it.
-    document = gl.generate(_plan(sleeves=[_sleeve("vol-premium")]), stale, _facts(), tmp_path, "2026-12-01", NOW)
-    assert document["candidates"] == gl.generate(_plan(sleeves=[_sleeve("vol-premium")]), data, _facts(), tmp_path,
+    vol_plan = _plan(sleeves=[_sleeve("vol-premium")])
+    _list_model_strikes(tmp_path, data, "2026-12-01", vol_plan)
+    document = gl.generate(vol_plan, stale, _facts(), tmp_path, "2026-12-01", NOW)
+    assert document["candidates"] == gl.generate(vol_plan, data, _facts(), tmp_path,
                                                  "2026-12-01", NOW)["candidates"]
-    assert _picked(document, gl.MODEL_HOLDS) == [("vol-premium", "SPY")]
+    assert _picked(document, gl.SIGNAL_TODAY) == [("vol-premium", "SPY")]
 
 
 def test_a_stale_rate_refuses_the_run(tmp_path):
@@ -812,9 +827,10 @@ def test_a_model_entry_dated_on_the_trading_day_is_a_signal_today(roll_day):
     assert_collect_input(roll_day)
     assert (roll_day["planId"], roll_day["planVersion"], roll_day["tradingDay"], roll_day["generatedAt"]) == (
         "funded-lower-bar-pie", 3, "2026-12-01", "2026-12-01T14:00:00Z")
-    # The monthly roll: both index verticals and the momentum pick. The put credit sleeve still holds its
-    # November spread (one spread at a time), so it has no entry today.
-    assert _picked(roll_day, gl.SIGNAL_TODAY) == [("long-index", "QQQ"), ("long-index", "SPY"), ("rotation", "GLD")]
+    # The monthly roll: both index verticals, the momentum pick, plus vol-premium refreshed into the
+    # current monthly window (its gate holds on 2026-11-30 and its November spread is not closing today).
+    assert _picked(roll_day, gl.SIGNAL_TODAY) == [
+        ("long-index", "QQQ"), ("long-index", "SPY"), ("rotation", "GLD"), ("vol-premium", "SPY")]
     spy = _one(roll_day, gl.SIGNAL_TODAY, "long-index", "SPY")
     assert spy["structure"] == "callDebitVertical" and spy["quote"]["asOf"] == "2026-11-30T20:30:00Z"
     assert spy["expiry"] == choose_expiry("2026-12-01", 60, 45).strftime("%Y%m%d") == "20270115"
@@ -874,62 +890,104 @@ def test_the_rotation_pick_states_its_momentum_and_its_rank(roll_day):
     assert momentum > 0.3
 
 
-def test_an_older_open_model_trade_is_model_holds_account_does_not(mid_month):
+def test_eligible_mid_month_monthly_trades_refresh_into_current_entry_window(mid_month):
     assert_collect_input(mid_month)
-    # No entry on a day in the middle of the month: the rule fires at the monthly roll only.
-    assert _picked(mid_month, gl.SIGNAL_TODAY) == []
-    assert _picked(mid_month, gl.MODEL_HOLDS) == [
+    # Eligible monthly sleeves roll cleanly into the current valid entry window instead of deadlocking
+    # on LATE_ENTRY_NOT_TESTED (model_holds_account_does_not) with stale month-start strikes.
+    assert _picked(mid_month, gl.SIGNAL_TODAY) == [
         ("long-index", "QQQ"), ("long-index", "SPY"), ("rotation", "GLD"), ("vol-premium", "SPY")]
-    put = _one(mid_month, gl.MODEL_HOLDS, "vol-premium", "SPY")
-    assert put["structure"] == "putCreditVertical" and put["expiry"] == "20261218"
-    assert put["longStrike"] < put["shortStrike"]  # the short put is the anchor, the long put is below it
+    assert _picked(mid_month, gl.MODEL_HOLDS) == []
+    put = _one(mid_month, gl.SIGNAL_TODAY, "vol-premium", "SPY")
+    assert put["structure"] == "putCreditVertical"
+    assert put["expiry"] == choose_expiry("2026-11-12", 45, 30).strftime("%Y%m%d") == "20261218"
+    assert put["longStrike"] < put["shortStrike"]
     spy = _dataset("2026-11-11").series["SPY"]
-    closes = [close for day, close in sorted(spy.items()) if day <= "2026-10-30"]
+    closes = [close for day, close in sorted(spy.items()) if day <= "2026-11-11"]
     assert put["signalFacts"][:6] == [
         "Data last day 2026-11-11.",
-        "Model entry date 2026-11-02; its signal is the close of 2026-10-30.",
+        "Monthly entry window refreshed on 2026-11-12 (model entered 2026-11-02, original expiry 2026-12-18).",
         "Timing: a signal at one close is traded at the close of the next trading day (the tested entry time).",
-        "VIX 18.00 on 2026-10-30 (gate: at most 25).",
-        "VIX/VIX3M ratio 0.900 on 2026-10-30 (gate: at most 1).",
-        f"SPY close {closes[-1]:.2f}, its 200-day average {sum(closes[-200:]) / 200:.2f} on 2026-10-30 "
+        "VIX 18.00 on 2026-11-11 (gate: at most 25).",
+        "VIX/VIX3M ratio 0.900 on 2026-11-11 (gate: at most 1).",
+        f"SPY close {closes[-1]:.2f}, its 200-day average {sum(closes[-200:]) / 200:.2f} on 2026-11-11 "
         "(gate: close above the average).",
     ]
-    assert not any("the tested entry sets them" in fact or "The model closes" in fact for fact in put["signalFacts"])
+    # Monthly-frame sleeves refreshed mid-month must never emit NaN / "no value" entry facts.
+    rot = _one(mid_month, gl.SIGNAL_TODAY, "rotation", "GLD")
+    assert rot["expiry"] == choose_expiry("2026-11-12", 60, 45).strftime("%Y%m%d") == "20270115"
+    assert not any("no value" in fact for fact in rot["signalFacts"])
 
 
-def test_the_open_list_is_the_open_today_list_of_the_data_without_pending_days(mid_month):
+def test_red_gate_monthly_trade_stays_late_entry_and_drops_past_loser_close_cutoff(tmp_path):
+    # Mid-month with VIX=30 on last_day (fails volRegime gate <= 25): vol-premium must NOT roll into
+    # signal_today; while > 3 trading days remain before 2026-12-18 it stays model_holds_account_does_not.
+    (tmp_path / "mid").mkdir()
+    data_mid = _dataset("2026-11-11", last_vix=30.0)
+    mid_doc = _generate("2026-11-11", "2026-11-12", tmp_path / "mid", data=data_mid)
+    assert ("vol-premium", "SPY") not in _picked(mid_doc, gl.SIGNAL_TODAY)
+    assert _picked(mid_doc, gl.MODEL_HOLDS) == [("vol-premium", "SPY")]
+    held = _one(mid_doc, gl.MODEL_HOLDS, "vol-premium", "SPY")
+    assert "Monthly entry window refresh skipped on 2026-11-12: entry rules or filters failed on 2026-11-11." in held["signalFacts"]
+    # On 2026-12-15 (3 NYSE trading days before 2026-12-18 expiry = loser-close cutoff) with VIX=30,
+    # the expiring vol-premium spread is omitted completely instead of stalling as an un-enterable draft.
+    (tmp_path / "cut").mkdir()
+    data_cut = _dataset("2026-12-14", last_vix=30.0)
+    cut_doc = _generate("2026-12-14", "2026-12-15", tmp_path / "cut", data=data_cut)
+    assert ("vol-premium", "SPY") not in [(item["sleeveKey"], item["symbol"]) for item in cut_doc["candidates"]]
+    assert _picked(cut_doc, gl.SIGNAL_TODAY) == [("long-index", "QQQ"), ("long-index", "SPY"), ("rotation", "GLD")]
+
+
+def test_today_only_75_dte_boundary_falls_back_cleanly_before_midday_snapshot(tmp_path, monkeypatch):
+    # When a refreshed monthly expiry is at the upper DTE boundary (<= high after trading_day, > high
+    # after last_day) and only yesterday's snapshot exists (e.g., 07:15 AM run), fall back to the
+    # original held trade instead of aborting the entire collect batch with NoChainError.
+    data = _dataset("2026-11-11")
+    plan = _plan(sleeves=[_sleeve("long-index", symbols=["SPY", "QQQ"])])
+    # Refreshed long-index expiry on 2026-11-12 is 2027-01-15: 64 days after 2026-11-12, 65 after 2026-11-11.
+    # Pin stored_dte_range to (30, 64) so 2027-01-15 is a today-only DTE boundary, and list only 2026-12-18.
+    monkeypatch.setattr(gl, "stored_dte_range", lambda: (30, 64))
+    run = _run(tmp_path, "2026-11-11", "203000", symbols=qi.CORE7)
+    combined = gl.model_trades(_made(plan), gl.with_pending_days(data, gl.pending_days(data.calendar, "2026-11-12")), plan)
+    for trade in combined.trades:
+        if trade.entry_date <= "2026-11-11" < trade.exit_date and trade.expiry > "2026-11-12":
+            _chain(run, trade.symbol, trade.expiry, "calls", {
+                trade.long_strike: (2.0, 2.1), trade.short_strike: (1.0, 1.2), 1.0: (0.0, 0.05), 5000.0: (0.0, 0.05)})
+    doc = gl.generate(plan, data, _facts(), tmp_path, "2026-11-12", _at("2026-11-12"))
+    assert _picked(doc, gl.MODEL_HOLDS) == [("long-index", "QQQ"), ("long-index", "SPY")]
+
+
+def test_the_open_list_matches_the_open_today_sleeves_and_symbols(mid_month):
     data, facts, plan = _dataset("2026-11-11"), _facts(), _plan()
     made = {sleeve["key"]: gl.build_definition(sleeve, qi.family(facts), facts) for sleeve in plan["sleeves"]}
     plain = gl.model_trades(made, data, plan)
-    # funded_pie.py openToday: the trades the run ends with on the last data day.
-    open_today = sorted((plain.owner[trade.trade_id], trade.symbol, trade.expiry.replace("-", ""))
+    # funded_pie.py openToday: the trades the run ends with on the last data day (rolled to fresh expiries).
+    open_today = sorted((plain.owner[trade.trade_id], trade.symbol)
                         for trade in plain.trades if trade.exit_reason == "end" and trade.exit_date == "2026-11-11")
-    assert open_today == sorted((item["sleeveKey"], item["symbol"], item["expiry"])
-                                for item in mid_month["candidates"])
+    assert open_today == sorted((item["sleeveKey"], item["symbol"]) for item in mid_month["candidates"])
     assert len(open_today) == 4
 
 
 def test_on_the_roll_day_the_held_spreads_say_when_the_model_closes_them(roll_day):
     assert _picked(roll_day, gl.MODEL_HOLDS) == [
-        ("long-index", "QQQ"), ("long-index", "SPY"), ("rotation", "GLD"), ("vol-premium", "SPY")]
+        ("long-index", "QQQ"), ("long-index", "SPY"), ("rotation", "GLD")]
     closing = "The model closes this position at the close of 2026-12-01 (exit signal at the 2026-11-30 close)."
     for sleeve, symbol in (("long-index", "QQQ"), ("long-index", "SPY"), ("rotation", "GLD")):
         held = _one(roll_day, gl.MODEL_HOLDS, sleeve, symbol)
         assert held["expiry"] == "20261218" and closing in held["signalFacts"]
         assert "Model entry date 2026-11-02; its signal is the close of 2026-10-30." in held["signalFacts"]
-    assert closing not in _one(roll_day, gl.MODEL_HOLDS, "vol-premium", "SPY")["signalFacts"]
-    # Signal-today candidates first, then the held ones; in each group the plan's sleeve order.
-    assert [item["entryBasis"] for item in roll_day["candidates"]] == [gl.SIGNAL_TODAY] * 3 + [gl.MODEL_HOLDS] * 4
+    # Signal-today candidates first (3 native + 1 refreshed vol-premium), then the 3 closing held spreads.
+    assert [item["entryBasis"] for item in roll_day["candidates"]] == [gl.SIGNAL_TODAY] * 4 + [gl.MODEL_HOLDS] * 3
 
 
-def test_an_entry_made_on_the_last_data_day_is_held_by_the_model(tmp_path):
+def test_an_entry_made_on_the_last_data_day_refreshes_into_current_window(tmp_path):
     # Tuesday 2026-11-03 from data through Monday 2026-11-02, the roll day itself. The data alone has no
-    # bar after that entry, so the book cannot price it; with the pending days it is an open model trade.
+    # bar after that entry, so the book cannot price it; with pending days it is an active monthly trade
+    # that refreshes cleanly into the current valid entry window.
     document = _generate("2026-11-02", "2026-11-03", tmp_path)
-    assert _picked(document, gl.SIGNAL_TODAY) == []
-    assert _picked(document, gl.MODEL_HOLDS) == [
+    assert _picked(document, gl.SIGNAL_TODAY) == [
         ("long-index", "QQQ"), ("long-index", "SPY"), ("rotation", "GLD"), ("vol-premium", "SPY")]
-    assert all("Model entry date 2026-11-02; its signal is the close of 2026-10-30." in item["signalFacts"]
+    assert _picked(document, gl.MODEL_HOLDS) == []
+    assert all("Monthly entry window refreshed on 2026-11-03 (model entered 2026-11-02" in item["signalFacts"][1]
                for item in document["candidates"])
     data, facts, plan = _dataset("2026-11-02"), _facts(), _plan()
     made = {sleeve["key"]: gl.build_definition(sleeve, qi.family(facts), facts) for sleeve in plan["sleeves"]}
@@ -940,11 +998,11 @@ def test_a_model_trade_that_expires_on_the_trading_day_is_no_candidate(tmp_path)
     # Friday 2026-12-18: the put credit spread of November expires today. The contract refuses a whole batch
     # for one expiry on or before the trading day, so it is left out and the other candidates stay.
     before = _generate("2026-12-16", "2026-12-17", tmp_path)
-    assert ("vol-premium", "SPY", "20261218") in [(item["sleeveKey"], item["symbol"], item["expiry"])
-                                                   for item in before["candidates"]]
+    assert ("vol-premium", "SPY") in [(item["sleeveKey"], item["symbol"]) for item in before["candidates"]]
     document = _generate("2026-12-17", "2026-12-18", tmp_path)
     assert_collect_input(document)
-    assert _picked(document, gl.MODEL_HOLDS) == [("long-index", "QQQ"), ("long-index", "SPY"), ("rotation", "GLD")]
+    assert _picked(document, gl.SIGNAL_TODAY) == [("long-index", "QQQ"), ("long-index", "SPY"), ("rotation", "GLD")]
+    assert _picked(document, gl.MODEL_HOLDS) == []
     assert all(item["expiry"] > "20261218" for item in document["candidates"])
     # The model itself still holds the spread until that close.
     plan = _plan()
@@ -961,15 +1019,19 @@ def test_every_candidate_states_the_date_of_the_volatility_and_the_rate_that_set
     # An entry of today: both values are of the last data day (check_series refuses any other).
     assert ("Strike inputs: VXN 18.00 of 2026-11-30 (implied volatility), IRX 4.00 of 2026-11-30 (rate)."
             in _one(roll_day, gl.SIGNAL_TODAY, "long-index", "QQQ")["signalFacts"])
-    # A held spread: the values of its entry day, not of today.
-    assert ("Strike inputs: VIX 18.00 of 2026-11-02 (implied volatility), IRX 4.00 of 2026-11-02 (rate)."
-            in _one(mid_month, gl.MODEL_HOLDS, "vol-premium", "SPY")["signalFacts"])
-    # The date is always the entry date (for an entry of today: the last data day): a run that would carry an
-    # older value is refused (test_a_volatility_index_without_the_value_of_an_entry_day_refuses_the_run).
+    # A refreshed mid-month trade uses the last data day's volatility and rate.
+    assert ("Strike inputs: VIX 18.00 of 2026-11-11 (implied volatility), IRX 4.00 of 2026-11-11 (rate)."
+            in _one(mid_month, gl.SIGNAL_TODAY, "vol-premium", "SPY")["signalFacts"])
+    # A held closing spread on roll_day keeps the values of its original entry day.
+    assert ("Strike inputs: VXN 18.00 of 2026-11-02 (implied volatility), IRX 4.00 of 2026-11-02 (rate)."
+            in _one(roll_day, gl.MODEL_HOLDS, "long-index", "QQQ")["signalFacts"])
     for document in (roll_day, mid_month):
+        last_day = "2026-11-30" if document is roll_day else "2026-11-11"
         for item in document["candidates"]:
-            entered = re.search(r"Model entry date (\d{4}-\d{2}-\d{2})", item["signalFacts"][1]).group(1)
-            day = "2026-11-30" if item["entryBasis"] == gl.SIGNAL_TODAY else entered
+            if item["entryBasis"] == gl.SIGNAL_TODAY:
+                day = last_day
+            else:
+                day = re.search(r"Model entry date (\d{4}-\d{2}-\d{2})", item["signalFacts"][1]).group(1)
             assert sum(fact.count(f" of {day} ") for fact in item["signalFacts"] if fact.startswith("Strike inputs")) == 2
 
 
@@ -1003,7 +1065,7 @@ def test_the_plan_caps_decide_which_model_trades_exist(tmp_path):
     assert len(document["candidates"]) == 1
     # The sleeve budget is a cap too: 1% holds one index vertical, not two.
     small = _plan(sleeves=[_sleeve("long-index", budgetPct=1), _sleeve("rotation"), _sleeve("vol-premium")])
-    assert _picked(_generate("2026-11-11", "2026-11-12", tmp_path, small), gl.MODEL_HOLDS) == [
+    assert _picked(_generate("2026-11-11", "2026-11-12", tmp_path, small), gl.SIGNAL_TODAY) == [
         ("long-index", "SPY"), ("rotation", "GLD"), ("vol-premium", "SPY")]
 
 
@@ -1537,15 +1599,15 @@ def test_a_store_without_a_chain_of_a_candidate_refuses_the_run(tmp_path):
     # An empty store is no fault of its own on a day without a candidate ...
     assert _generate(FIRST_DAY, "2025-07-02", tmp_path, listed=False)["candidates"] == []
     # ... but a candidate without a listed chain is no order: no document, not model strikes.
-    with pytest.raises(gl.NoChainError, match=r"No listed strikes for the 2026-12-18 calls of QQQ \(model strikes "
+    with pytest.raises(gl.NoChainError, match=r"No listed strikes for the 2027-01-15 calls of QQQ \(model strikes "
                                               r"\d+/\d+\): the chain store has no snapshot of QQQ\. A draft names "
                                               r"listed strikes only; no document\.$"):
         _generate("2026-11-11", "2026-11-12", tmp_path, listed=False)
     # One chain missing among the others refuses the run too.
     run = _list_model_strikes(tmp_path, _dataset("2026-11-11"), "2026-11-12")
-    (run / "SPY-2026-12-18-calls.csv").unlink()  # the puts of SPY are still there
-    with pytest.raises(gl.NoChainError, match="No listed strikes for the 2026-12-18 calls of SPY .*: the snapshot of "
-                                              "2026-11-11T20:30:00Z has no 2026-12-18 calls chain of SPY"):
+    (run / "SPY-2027-01-15-calls.csv").unlink()  # the puts of SPY are still there
+    with pytest.raises(gl.NoChainError, match="No listed strikes for the 2027-01-15 calls of SPY .*: the snapshot of "
+                                              "2026-11-11T20:30:00Z has no 2027-01-15 calls chain of SPY"):
         _generate("2026-11-11", "2026-11-12", tmp_path)
 
 
@@ -1569,7 +1631,7 @@ def test_a_chain_store_that_cannot_be_read_refuses_the_run(tmp_path, mid_month, 
     assert _identity(_generate("2026-11-11", "2026-11-12", store)) == _identity(mid_month)
     run = store / "2026-11-11" / "203000Z"
     path = {"store": store, "day": run.parent, "run": run, "summary": run / "summary.json",
-            "chain": run / "SPY-2026-12-18-calls.csv"}[locked]
+            "chain": run / "SPY-2027-01-15-calls.csv"}[locked]
     mode = path.stat().st_mode
     path.chmod(0)
     try:
@@ -1618,20 +1680,20 @@ def test_the_runs_of_one_trading_day_never_print_different_strikes(tmp_path, mid
     _run(tmp_path, "2026-11-12", "150000", symbols=qi.CORE7, errors=dict.fromkeys(qi.CORE7, NO_YAHOO))
     run_at("15:30:00")
     late = _list_model_strikes(tmp_path, data, "2026-11-12", shift=2.0, day="2026-11-12", clock="170000")
-    (late / "SPY-2026-12-18-calls.csv").unlink()  # the run still has the puts of SPY
+    (late / "SPY-2027-01-15-calls.csv").unlink()  # the run still has the puts of SPY
     run_at("17:40:00")
     assert refused == 1 and len(printed) == 4
     assert all(identity == _identity(mid_month) for identity in printed)  # the strikes of the first usable snapshot
     # The quote follows the newest usable chain: here it does not list the strikes of the first one.
     last = _generate("2026-11-11", "2026-11-12", tmp_path, listed=False,
                      now=datetime.fromisoformat("2026-11-12T17:40:00+00:00"))
-    qqq = _one(last, gl.MODEL_HOLDS, "long-index", "QQQ")
+    qqq = _one(last, gl.SIGNAL_TODAY, "long-index", "QQQ")
     assert qqq["quote"] is None and qqq["signalFacts"][-1:] == [
         "No quote: the chain snapshot of 2026-11-12T17:00:00Z does not list both strikes."]
-    spy = _one(last, gl.MODEL_HOLDS, "long-index", "SPY")
+    spy = _one(last, gl.SIGNAL_TODAY, "long-index", "SPY")
     assert spy["quote"] is None and spy["signalFacts"][-4].startswith("Newest snapshot not read: ") and [
         spy["signalFacts"][-4], spy["signalFacts"][-1]] == [
-        "Newest snapshot not read: the snapshot of 2026-11-12T17:00:00Z has no 2026-12-18 calls chain of SPY.",
+        "Newest snapshot not read: the snapshot of 2026-11-12T17:00:00Z has no 2027-01-15 calls chain of SPY.",
         "No quote: the chain snapshot of 2026-11-11T20:30:00Z does not list both strikes."]
 
 
@@ -1786,11 +1848,11 @@ def test_main_prints_one_json_document_and_nothing_else(monkeypatch, tmp_path):
     document = json.loads(out)
     assert_collect_input(document)
     assert document["generatedAt"] == "2026-11-12T14:00:00Z"  # --now without an offset is UTC
-    assert _picked(document, gl.MODEL_HOLDS) == [
+    assert _picked(document, gl.SIGNAL_TODAY) == [
         ("long-index", "QQQ"), ("long-index", "SPY"), ("rotation", "GLD"), ("vol-premium", "SPY")]
-    spy = _one(document, gl.MODEL_HOLDS, "long-index", "SPY")
+    spy = _one(document, gl.SIGNAL_TODAY, "long-index", "SPY")
     assert spy["quote"]["source"] == "yahoo_delayed_snapshot" and spy["quote"]["asOf"] == "2026-11-11T20:30:00Z"
-    assert _one(document, gl.MODEL_HOLDS, "vol-premium", "SPY")["quote"] is None
+    assert _one(document, gl.SIGNAL_TODAY, "vol-premium", "SPY")["quote"] is None
 
 
 def test_main_refuses_stale_data_with_the_named_day_and_prints_nothing(monkeypatch, tmp_path):
@@ -1868,11 +1930,12 @@ def test_main_refuses_a_chain_store_that_does_not_exist(monkeypatch, tmp_path):
 
 def test_main_leaves_out_a_position_that_expires_on_the_trading_day(monkeypatch, tmp_path):
     (tmp_path / "chains").mkdir()
+    _list_model_strikes(tmp_path / "chains", _dataset("2026-12-17"), "2026-12-18")
     code, out, err = _main(monkeypatch, tmp_path, "2026-12-17", "2026-12-18")
     assert (code, err) == (0, "")
     document = json.loads(out)
     assert_collect_input(document)
-    assert _picked(document, gl.MODEL_HOLDS) == [("long-index", "QQQ"), ("long-index", "SPY"), ("rotation", "GLD")]
+    assert _picked(document, gl.SIGNAL_TODAY) == [("long-index", "QQQ"), ("long-index", "SPY"), ("rotation", "GLD")]
     assert "20261218" not in [item["expiry"] for item in document["candidates"]]
 
 
@@ -1917,27 +1980,29 @@ def test_main_refuses_a_candidate_without_listed_strikes(monkeypatch, tmp_path):
     (tmp_path / "chains").mkdir()  # a store without a snapshot
     code, out, err = _main(monkeypatch, tmp_path, "2026-11-11", "2026-11-12")
     assert (code, out) == (1, "")
-    assert re.fullmatch(r"golive: No listed strikes for the 2026-12-18 calls of QQQ \(model strikes \d+/\d+\): the "
+    assert re.fullmatch(r"golive: No listed strikes for the 2027-01-15 calls of QQQ \(model strikes \d+/\d+\): the "
                         r"chain store has no snapshot of QQQ\. A draft names listed strikes only; no document\.\n", err)
 
 
 def test_main_keeps_the_model_strikes_of_a_held_spread_only_below_the_range_the_store_keeps(monkeypatch, tmp_path):
     (tmp_path / "chains").mkdir()  # a store without a snapshot
-    # Thursday 2026-11-19: the spreads held expire on 2026-12-18, 30 days after the last data day. The snapshots of
-    # that day keep the expiry, so a store without them is a fault.
-    code, out, err = _main(monkeypatch, tmp_path, "2026-11-18", "2026-11-19")
-    assert (code, out) == (1, "") and err.startswith("golive: No listed strikes for the 2026-12-18 calls of QQQ")
-    # Friday 2026-11-20: 29 days after the last data day. Not stored by design: the model strikes, no quote, no error.
-    code, out, err = _main(monkeypatch, tmp_path, "2026-11-19", "2026-11-20")
+    # Red-gate vol-premium stays model_holds_account_does_not with its original 2026-12-18 expiry.
+    vol_plan = _plan(sleeves=[_sleeve("vol-premium")])
+    # Thursday 2026-11-19: 30 days after last data day (inside DTE_RANGE) -> empty store is a fault.
+    code, out, err = _main(monkeypatch, tmp_path, "2026-11-18", "2026-11-19",
+                           data=_dataset("2026-11-18", last_vix=30.0), stdin=json.dumps(vol_plan))
+    assert (code, out) == (1, "") and err.startswith("golive: No listed strikes for the 2026-12-18 puts of SPY")
+    # Friday 2026-11-20: 29 days after last data day. Not stored by design: model strikes, no quote, no error.
+    data_19 = _dataset("2026-11-19", last_vix=30.0)
+    code, out, err = _main(monkeypatch, tmp_path, "2026-11-19", "2026-11-20",
+                           data=data_19, stdin=json.dumps(vol_plan))
     assert (code, err) == (0, "")
     document = json.loads(out)
     assert_collect_input(document)
-    assert _picked(document, gl.MODEL_HOLDS) == [
-        ("long-index", "QQQ"), ("long-index", "SPY"), ("rotation", "GLD"), ("vol-premium", "SPY")]
+    assert _picked(document, gl.MODEL_HOLDS) == [("vol-premium", "SPY")]
     assert all(item["quote"] is None and item["signalFacts"][-2:] == NOT_STORED for item in document["candidates"])
-    plan, data = _plan(), _dataset("2026-11-19")
     model = {(key, symbol): (long_strike, short_strike) for key, symbol, long_strike, short_strike
-             in _held(data, "2026-11-20", plan)}
+             in _held(data_19, "2026-11-20", vol_plan)}
     assert all((item["longStrike"], item["shortStrike"]) == model[item["sleeveKey"], item["symbol"]]
                for item in document["candidates"])
     # Tuesday 2026-12-01: the held spreads are exempt, the entries of the day are not.

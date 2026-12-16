@@ -39,7 +39,7 @@ import {
 } from "./golive-drafts-sizing.ts";
 import type { GoLiveQuotesPort } from "./golive-live-quotes.ts";
 import { goLiveOrderRef } from "./golive-order-ref.ts";
-import { readCachedJevVerdict } from "./jev-verdict.ts";
+import { ensureFreshJevVerdicts, readCachedJevVerdict } from "./jev-verdict.ts";
 import { readNautilusArmStatus } from "./nautilus-arm.ts";
 import { requireOperator } from "./operator-access.ts";
 import {
@@ -427,12 +427,28 @@ const readNetDriftBySymbol = async (
   return new Map(entries);
 };
 
+const activeJevSymbols = (
+  records: readonly GoLiveDraftRecord[],
+  onlyDraftId?: string
+): string[] => {
+  const active = records.filter((record) =>
+    onlyDraftId === undefined
+      ? record.kind === "entry" &&
+        (record.state === "proposed" || record.state === "approved")
+      : record.id === onlyDraftId
+  );
+  return [...new Set(active.map((record) => record.symbol))];
+};
+
 const load = async (
   context: ApiContext,
   repository: GoLiveDraftsRepositoryPort,
   tradingDay: string,
   now: Date,
-  options: Readonly<{ releaseDbBeforeExternal?: boolean }> = {}
+  options: Readonly<{
+    refreshJev?: "active" | Readonly<{ draftId: string }>;
+    releaseDbBeforeExternal?: boolean;
+  }> = {}
 ): Promise<Loaded> => {
   const forKey = context.agentApiKeyPresented === true;
   const listed = repository.listDrafts({ tradingDay });
@@ -447,10 +463,26 @@ const load = async (
   ]);
   if (options.releaseDbBeforeExternal === true)
     await releaseRequestDatabase(context);
+  const refreshJev = options.refreshJev;
+  const jevRefresh =
+    refreshJev !== undefined &&
+    !forKey &&
+    context.callerCanWrite === true &&
+    dependencies.jevVerdict === undefined
+      ? ensureFreshJevVerdicts(
+          activeJevSymbols(
+            records,
+            refreshJev === "active" ? undefined : refreshJev.draftId
+          ),
+          context,
+          { logVerdict: options.releaseDbBeforeExternal !== true }
+        )
+      : Promise.resolve();
   const [quoted, account, node] = await Promise.all([
     forKey ? Promise.resolve(records) : withLiveQuotes(context, records),
     forKey ? KEY_ACCOUNT : (dependencies.account ?? readAccount)(context, now),
     (dependencies.node ?? readNode)(context),
+    jevRefresh,
   ]);
   const notes =
     dependencies.marketNotes === undefined
@@ -731,6 +763,7 @@ const queue = api.goLiveDrafts.queue
     const tradingDay = input.tradingDay ?? orderSessionDay(now);
     const refusal = await decisionRefusal(context);
     const loaded = await load(context, repository, tradingDay, now, {
+      refreshJev: "active",
       releaseDbBeforeExternal: true,
     });
     const problem = storedProblem(loaded);
@@ -847,7 +880,9 @@ const approve = api.goLiveDrafts.approve
     const repository = repositoryFor(context, failures);
     const now = clock();
     const tradingDay = orderSessionDay(now);
-    const loaded = await load(context, repository, tradingDay, now);
+    const loaded = await load(context, repository, tradingDay, now, {
+      refreshJev: { draftId: input.id },
+    });
     // Nothing is approved while a stored record of the day cannot be shown.
     const problem = storedProblem(loaded);
     if (problem !== null) throw failures.STORAGE_ERROR({ message: problem });
