@@ -207,6 +207,7 @@ export const STRATEGY_SERIES_IDS = [
   "DXY",
   "MOVE",
   "US02Y",
+  "KRE",
 ] as const;
 export type StrategySeriesId = (typeof STRATEGY_SERIES_IDS)[number];
 

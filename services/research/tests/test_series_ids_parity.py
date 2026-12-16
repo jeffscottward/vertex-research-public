@@ -20,7 +20,7 @@ def _contract_ids() -> tuple[str, ...]:
 
 def test_worker_series_ids_equal_the_contract() -> None:
     ids = _contract_ids()
-    assert len(ids) == 36
+    assert len(ids) == 37
     assert signals.SERIES_IDS == ids
 
 

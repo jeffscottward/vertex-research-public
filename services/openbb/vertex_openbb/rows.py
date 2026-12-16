@@ -30,7 +30,7 @@ PRICE_SERIES_IDS = ETF_IDS + FUTURE_IDS + YIELD_INDEX_IDS + DERIVED_IDS
 DAILY_BAR_SYMBOLS = ETF_IDS + FUTURE_IDS
 # Series of the job cross-asset-prices (OPENBB_CROSS_ASSET_SERIES_KINDS in the contract).
 CROSS_ASSET_IDS = (
-    "BTC-USD", "SPX", "HGX", "DXY", "MOVE", "US02Y", "DBC", "KWEB", "SOXX", "JETS",
+    "BTC-USD", "SPX", "HGX", "DXY", "MOVE", "US02Y", "DBC", "KWEB", "KRE", "SOXX", "JETS",
     "XLB", "XLC", "XLE", "XLF", "XLI", "XLK", "XLP", "XLRE", "XLU", "XLV", "XLY",
 )
 COT_CATEGORIES = (

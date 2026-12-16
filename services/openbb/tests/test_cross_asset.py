@@ -193,6 +193,23 @@ def test_us02y_reads_keyless_fred_and_move_reads_yahoo(monkeypatch: pytest.Monke
     assert "fred DGS2: no observation since 2026-11-02" in " | ".join(empty.document["warnings"])
 
 
+def test_kre_reads_yahoo_chart_daily_bars(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("vertex_openbb.jobs.cross_asset.REQUEST_SPACING_S", 0.0)
+    since = date(2026, 11, 2)
+    calls = [
+        call(
+            _url("KRE", since),
+            _chart([_ts(date(2026, 11, 2)), _ts(date(2026, 11, 5))], [58.2, 60.45]),
+        )
+    ]
+    result = run(["cross-asset-prices", "--since", since.isoformat(), "--symbols", "KRE"], calls, today=TODAY)
+    assert result.code == 0, result.stderr
+    assert [(r["seriesId"], r["date"], r["close"]) for r in result.table("daily_series")] == [
+        ("KRE", "2026-11-02", 58.2),
+        ("KRE", "2026-11-05", 60.45),
+    ]
+
+
 def test_symbols_must_be_cross_asset_ids() -> None:
     result = run(["cross-asset-prices", "--symbols", "SPY"], [], today=TODAY)
     assert result.code == 2

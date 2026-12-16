@@ -230,6 +230,7 @@ export const OPENBB_CROSS_ASSET_SERIES_KINDS = {
   DXY: "index",
   HGX: "index",
   JETS: "etf",
+  KRE: "etf",
   KWEB: "etf",
   MOVE: "index",
   SOXX: "etf",
