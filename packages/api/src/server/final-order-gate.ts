@@ -1,3 +1,4 @@
+import { FLOW_INDEX_OPTION_TICKERS } from "../contracts/flow.ts";
 import type { JevVerdictOutput } from "../contracts/jev-verdict.ts";
 import {
   type GexDriftDirection,
@@ -33,6 +34,9 @@ import {
 
 const MULTIPLIER = 100;
 const FINAL_GATE_MAX_LOSS_PCT = 2;
+const COLLECTED_INDEX_TICKERS: ReadonlySet<string> = new Set(
+  FLOW_INDEX_OPTION_TICKERS
+);
 
 export type FinalGateLeg = Readonly<{
   secType: string;
@@ -177,12 +181,18 @@ export const isRiskReducing = (
   });
 };
 
-export type FinalGateNetDriftInput = Pick<
-  GexWallDriftInput,
-  "drift" | "levels"
->;
+export type FinalGateNetDriftNotApplicable = Readonly<{
+  kind: "not-applicable";
+}>;
 
-export type FinalGateNetDriftRead = GexWallDriftReadValue | "skipped";
+export type FinalGateNetDriftInput =
+  | Pick<GexWallDriftInput, "drift" | "levels">
+  | FinalGateNetDriftNotApplicable;
+
+export type FinalGateNetDriftRead =
+  | GexWallDriftReadValue
+  | "not-applicable"
+  | "skipped";
 
 export type FinalGateInput = Readonly<{
   order: FinalGateOrder;
@@ -234,11 +244,12 @@ const jevReasons = (
 
 const evaluateNetDrift = (
   netDrift: FinalGateNetDriftInput | null | undefined,
+  orderSymbol: string,
   direction: Direction | null,
   now: Date
 ): Readonly<{
   direction: GexDriftDirection | null;
-  read: GexWallDriftReadValue;
+  read: GexWallDriftReadValue | "not-applicable";
   reasons: readonly string[];
 }> => {
   if (netDrift === null || netDrift === undefined) {
@@ -248,6 +259,26 @@ const evaluateNetDrift = (
       reasons: [
         `Net drift + gamma validation missing at ${utcClock(now, now)}: fresh net drift (<= 5 min) and GEX wall levels are required for opening orders.`,
       ],
+    };
+  }
+  if ("kind" in netDrift) {
+    const normalizedSymbol = orderSymbol.trim().toUpperCase();
+    if (
+      normalizedSymbol === "" ||
+      COLLECTED_INDEX_TICKERS.has(normalizedSymbol)
+    ) {
+      return {
+        direction: null,
+        read: "no-data",
+        reasons: [
+          `Net drift + gamma validation cannot be marked not-applicable for collected index symbol ${normalizedSymbol || "(empty)"}: fresh net drift (<= 5 min) and GEX wall levels are required.`,
+        ],
+      };
+    }
+    return {
+      direction: null,
+      read: "not-applicable",
+      reasons: [],
     };
   }
   const graded = gradeGexWallDrift({
@@ -351,6 +382,7 @@ export const evaluateFinalOrderGate = (
   reasons.push(...jevReasons(jev, structure.direction));
   const netDriftCheck = evaluateNetDrift(
     input.netDrift,
+    order.symbol,
     structure.direction,
     now
   );

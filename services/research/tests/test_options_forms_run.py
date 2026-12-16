@@ -430,8 +430,10 @@ def test_main_end_to_end_measured_quotes_and_per_name_skips(forms_run, monkeypat
         intraday = importlib.util.module_from_spec(spec)
         sys.modules["options_forms_intraday_mod"] = intraday
         spec.loader.exec_module(intraday)
+        assert forms_run.returns_sidecar_path(out_json).is_file()
         loaded_prior = intraday.prior_trials(out_json, 1.0, True)
         assert loaded_prior["count"] == doc["trials"]["count"]
+        assert loaded_prior["effectiveTrials"] == doc["trials"]["effectiveTrials"]
         with pytest.raises(SystemExit, match="another option model"):
             intraday.prior_trials(out_json, 1.0, False)
     finally:
@@ -513,3 +515,56 @@ def test_load_measured_quotes_and_build_proxy_models_support_partial_wing_entrie
     }), encoding="utf-8")
     with pytest.raises(ValueError, match="must not be negative"):
         forms_run.load_measured_quotes([bad])
+
+
+def test_intraday_load_prior_returns_sidecar_and_missing(tmp_path: Path) -> None:
+    import gzip
+
+    isolated = ("options_forms_intraday_mod", "options_forms_daily", "funded_pie", "sensitivity", "universe", "run")
+    saved_path = list(sys.path)
+    saved_modules = {name: sys.modules.pop(name, None) for name in isolated}
+    try:
+        spec = importlib.util.spec_from_file_location("options_forms_intraday_mod", INTRADAY_SCRIPT)
+        assert spec is not None and spec.loader is not None
+        intraday = importlib.util.module_from_spec(spec)
+        sys.modules["options_forms_intraday_mod"] = intraday
+        spec.loader.exec_module(intraday)
+
+        prior = tmp_path / "results.json"
+        prior.write_text(json.dumps({
+            "costScale": 1.0, "measuredCore7": None,
+            "trials": {"count": 10, "dailySharpeVariance": 0.001, "dailySharpes": None, "effectiveTrials": 4.5},
+        }), encoding="utf-8")
+        assert intraday.load_prior_returns(prior, None) is None
+        sidecar = intraday.daily.returns_sidecar_path(prior)
+        payload = {"family:S0": {"2024-01-02": 0.01, "2024-01-03": -0.005}}
+        with gzip.open(sidecar, "wt", encoding="utf-8") as handle:
+            json.dump(payload, handle)
+        assert intraday.load_prior_returns(prior, None) == payload
+        with pytest.raises(SystemExit, match="Missing --prior-returns"):
+            intraday.load_prior_returns(prior, tmp_path / "missing.json.gz")
+        # Plain uncompressed JSON file and non-dict payload rejection.
+        plain = tmp_path / "plain.json"
+        plain.write_text(json.dumps(payload), encoding="utf-8")
+        assert intraday.load_prior_returns(prior, plain) == payload
+        bad_json = tmp_path / "bad.json"
+        bad_json.write_text(json.dumps([1, 2, 3]), encoding="utf-8")
+        with pytest.raises(SystemExit, match="Invalid prior returns payload"):
+            intraday.load_prior_returns(prior, bad_json)
+        # resolve_effective_trials covers joint_correlations, empty prior_returns guard, additive_bound, and raw_trials.
+        dates = [f"2024-01-{day:02d}" for day in range(1, 31)]
+        s1 = {d: (0.01 if i % 2 == 0 else -0.005) for i, d in enumerate(dates)}
+        s2 = {d: (0.02 if i % 3 == 0 else -0.01) for i, d in enumerate(dates)}
+        n_eff_j, src_j, est_j = intraday.resolve_effective_trials({"prior:a": s1}, {"form:b": s2}, 4.5, 10)
+        assert src_j == "joint_correlations" and est_j is not None and n_eff_j is not None
+        # Empty prior_returns dict falls back to additive_bound rather than extrapolating intraday-only streams.
+        n_eff_a, src_a, est_a = intraday.resolve_effective_trials({}, {"form:b": s1, "form:c": s1}, 4.5, 10)
+        assert src_a == "additive_bound" and est_a is None and n_eff_a == pytest.approx(5.5)
+        n_eff_r, src_r, est_r = intraday.resolve_effective_trials(None, {"form:b": s1}, None, 10)
+        assert (n_eff_r, src_r, est_r) == (None, "raw_trials", None)
+    finally:
+        sys.path[:] = saved_path
+        for name, mod in saved_modules.items():
+            sys.modules.pop(name, None)
+            if mod is not None:
+                sys.modules[name] = mod

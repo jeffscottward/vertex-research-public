@@ -35,6 +35,7 @@ import {
   AGENT_API_KEY_PROCEDURE_ROOTS,
   handleApiRequest,
 } from "./server/handler.ts";
+import { setJevVerdictForTesting } from "./server/jev-verdict.ts";
 import { MCP_TOOLS } from "./server/mcp.ts";
 import {
   setVertexOrdersDependenciesForTesting as setOrdersDependencies,
@@ -158,6 +159,8 @@ type Options = Readonly<{
   intents?: OrderIntentRepository;
   goLiveDrafts?: unknown;
   flow?: FlowRepository;
+  jev?: Readonly<{ apiKey: string; model: string }> | null;
+  marketHistory?: Readonly<{ token: string; url: string }> | null;
 }>;
 
 const clientFor = ({
@@ -170,6 +173,8 @@ const clientFor = ({
   intents,
   goLiveDrafts,
   flow,
+  jev,
+  marketHistory,
 }: Options = {}) => {
   const fetch = async (request: Request): Promise<Response> => {
     const denied = () =>
@@ -181,6 +186,8 @@ const clientFor = ({
         emailDelivery: false,
         telemetryExport: false,
       },
+      jev: jev ?? null,
+      marketHistory: marketHistory ?? null,
       operatorEmails: ["operator@domain.test", "member-op@domain.test"],
       repositories: {
         ...(intents === undefined ? {} : { orderIntents: intents }),
@@ -3074,5 +3081,104 @@ describe("net drift + gamma final order gate on vertexOrders", () => {
       netDriftRead: "skipped",
       structure: "risk-reducing",
     });
+  });
+
+  it("auto-refreshes a missing JEV verdict on opening order preview for non-index symbols without deadlocking", async () => {
+    const barsFetch = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            as_of: "2026-11-04T00:00:00Z",
+            bars: [
+              { c: 75, h: 76, l: 74, o: 74.5, t: 1_762_214_400, v: 1000 },
+              { c: 76, h: 77, l: 75, o: 75.5, t: 1_762_300_800, v: 1200 },
+            ],
+            cache: {
+              age_seconds: 1,
+              hit: true,
+              stale: false,
+              ttl_seconds: 3600,
+            },
+            client_id: 77,
+            contract: {
+              conId: 1,
+              currency: "USD",
+              exchange: "SMART",
+              lastTradeDateOrContractMonth: null,
+              localSymbol: "USO",
+              longName: null,
+              matches: 1,
+              multiplier: null,
+              secType: "STK",
+              timeZoneId: "US/Eastern",
+            },
+            count: 2,
+            fetched_at: "2026-11-05T14:59:00Z",
+            request: {
+              barSize: "1 day",
+              contractMonth: null,
+              currency: "USD",
+              duration: "1 Y",
+              exchange: "SMART",
+              secType: "STK",
+              symbol: "USO",
+              useRTH: true,
+              whatToShow: "TRADES",
+            },
+            schema: "vertex-history-bars-v2",
+            source: "ibkr-gateway",
+            volume_unit: "shares",
+          }),
+          { headers: { "content-type": "application/json" }, status: 200 }
+        )
+    );
+    const jevFetch = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            answers: {
+              decision: {
+                choice: "BULLISH",
+                probabilities: { BEARISH: 0.1, BULLISH: 0.8, NEUTRAL: 0.1 },
+              },
+            },
+            model: "~typesafe/jev-latest",
+          }),
+          { headers: { "content-type": "application/json" }, status: 200 }
+        )
+    );
+    setJevVerdictForTesting({
+      bars: { fetch: barsFetch },
+      jev: { fetch: jevFetch },
+      now: () => at,
+    });
+    setOrdersDependencies({
+      mock: createMockOrderGateway(),
+      now: () => at,
+    });
+    const client = clientFor({
+      jev: {
+        apiKey: `fictional-jev-${"k".repeat(20)}`,
+        model: "~typesafe/jev-latest",
+      },
+      marketHistory: {
+        token: "h".repeat(43),
+        url: "https://history.example/bars",
+      },
+    });
+    const preview = await client.vertexOrders.preview({
+      ...spyCall(),
+      symbol: "USO",
+    });
+    expect(jevFetch).toHaveBeenCalledTimes(1);
+    expect(preview.review.accepted).toBe(true);
+    expect(preview.review.finalGate).toMatchObject({
+      decision: "allow",
+      jevStance: "BULLISH",
+      jevState: "fresh",
+      netDriftDirection: null,
+      netDriftRead: "not-applicable",
+    });
+    setJevVerdictForTesting();
   });
 });

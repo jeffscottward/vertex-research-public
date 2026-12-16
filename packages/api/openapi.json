@@ -61333,6 +61333,9 @@
                                     "anyOf": [
                                       {
                                         "properties": {
+                                          "effectiveTrials": {
+                                            "type": "number"
+                                          },
                                           "expectedMaxSharpe": {
                                             "type": "number"
                                           },
@@ -61794,6 +61797,9 @@
                                     "anyOf": [
                                       {
                                         "properties": {
+                                          "effectiveTrials": {
+                                            "type": "number"
+                                          },
                                           "expectedMaxSharpe": {
                                             "type": "number"
                                           },
@@ -63868,6 +63874,9 @@
                                   "anyOf": [
                                     {
                                       "properties": {
+                                        "effectiveTrials": {
+                                          "type": "number"
+                                        },
                                         "expectedMaxSharpe": {
                                           "type": "number"
                                         },
@@ -64327,6 +64336,9 @@
                                     "anyOf": [
                                       {
                                         "properties": {
+                                          "effectiveTrials": {
+                                            "type": "number"
+                                          },
                                           "expectedMaxSharpe": {
                                             "type": "number"
                                           },
@@ -69791,6 +69803,9 @@
                                     "anyOf": [
                                       {
                                         "properties": {
+                                          "effectiveTrials": {
+                                            "type": "number"
+                                          },
                                           "expectedMaxSharpe": {
                                             "type": "number"
                                           },
@@ -70846,6 +70861,9 @@
                                   "anyOf": [
                                     {
                                       "properties": {
+                                        "effectiveTrials": {
+                                          "type": "number"
+                                        },
                                         "expectedMaxSharpe": {
                                           "type": "number"
                                         },
@@ -137183,6 +137201,7 @@
                                     "break-risk",
                                     "no-read",
                                     "no-data",
+                                    "not-applicable",
                                     "skipped"
                                   ],
                                   "type": "string"
@@ -138717,6 +138736,7 @@
                                     "break-risk",
                                     "no-read",
                                     "no-data",
+                                    "not-applicable",
                                     "skipped"
                                   ],
                                   "type": "string"
@@ -141035,6 +141055,7 @@
                                           "break-risk",
                                           "no-read",
                                           "no-data",
+                                          "not-applicable",
                                           "skipped"
                                         ],
                                         "type": "string"
@@ -198254,6 +198275,7 @@
                                     "break-risk",
                                     "no-read",
                                     "no-data",
+                                    "not-applicable",
                                     "skipped"
                                   ],
                                   "type": "string"
@@ -200821,6 +200843,7 @@
                                     "break-risk",
                                     "no-read",
                                     "no-data",
+                                    "not-applicable",
                                     "skipped"
                                   ],
                                   "type": "string"
@@ -272195,6 +272218,7 @@
                                     "break-risk",
                                     "no-read",
                                     "no-data",
+                                    "not-applicable",
                                     "skipped"
                                   ],
                                   "type": "string"
@@ -273953,6 +273977,7 @@
                                     "break-risk",
                                     "no-read",
                                     "no-data",
+                                    "not-applicable",
                                     "skipped"
                                   ],
                                   "type": "string"

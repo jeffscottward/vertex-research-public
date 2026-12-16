@@ -354,7 +354,13 @@ type ClientOptions = Readonly<{
   apiKey?: string;
   flow?: FlowRepository;
   ibkrRecovery?: Readonly<{ token: string; url: string }>;
+  jev?: Readonly<{ apiKey: string; model: string }> | null;
+  jevVerdictLog?: Readonly<{
+    append: (entry: unknown) => Promise<Readonly<{ id: string }>>;
+    listForecasts: () => Promise<unknown[]>;
+  }>;
   keyAccess?: "read" | "write";
+  marketHistory?: Readonly<{ token: string; url: string }> | null;
   // The order intent store (only what the queue reads of it); absent: not configured.
   orderIntents?: Pick<OrderIntentRepository, "sendStates">;
   portfolioMonitor?: Readonly<{ token: string; url: string }>;
@@ -380,6 +386,9 @@ const contextFor = (request: Request, options: ClientOptions) => {
     ...(options.orderIntents === undefined
       ? {}
       : { orderIntents: options.orderIntents }),
+    ...(options.jevVerdictLog === undefined
+      ? {}
+      : { jevVerdictLog: options.jevVerdictLog }),
   } as Repositories;
   const requireSession = async () => {
     if (user === null) throw authError(401);
@@ -408,6 +417,8 @@ const contextFor = (request: Request, options: ClientOptions) => {
       telemetryExport: false,
     },
     ibkrRecovery: options.ibkrRecovery ?? null,
+    jev: options.jev ?? null,
+    marketHistory: options.marketHistory ?? null,
     operatorEmails: ["owner@domain.test", "operator@domain.test"],
     portfolioMonitor: options.portfolioMonitor ?? null,
     repositories,
@@ -3524,6 +3535,182 @@ describe("go-live draft queue import boundary", () => {
       code: "STORAGE_ERROR",
       message: "Draft d-corrupt has a stored top-down thesis that is not valid",
     });
+  });
+
+  it("auto-refreshes missing JEV verdicts on operator queue and approve, never on viewer, API key or reject", async () => {
+    const barsFetch = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            as_of: "2026-11-12T00:00:00Z",
+            bars: [
+              { c: 75, h: 76, l: 74, o: 74.5, t: 1_762_905_600, v: 1000 },
+              { c: 76, h: 77, l: 75, o: 75.5, t: 1_762_992_000, v: 1200 },
+            ],
+            cache: {
+              age_seconds: 1,
+              hit: true,
+              stale: false,
+              ttl_seconds: 3600,
+            },
+            client_id: 77,
+            contract: {
+              conId: 1,
+              currency: "USD",
+              exchange: "SMART",
+              lastTradeDateOrContractMonth: null,
+              localSymbol: "USO",
+              longName: null,
+              matches: 1,
+              multiplier: null,
+              secType: "STK",
+              timeZoneId: "US/Eastern",
+            },
+            count: 2,
+            fetched_at: "2026-11-13T14:59:00Z",
+            request: {
+              barSize: "1 day",
+              contractMonth: null,
+              currency: "USD",
+              duration: "1 Y",
+              exchange: "SMART",
+              secType: "STK",
+              symbol: "USO",
+              useRTH: true,
+              whatToShow: "TRADES",
+            },
+            schema: "vertex-history-bars-v2",
+            source: "ibkr-gateway",
+            volume_unit: "shares",
+          }),
+          { headers: { "content-type": "application/json" }, status: 200 }
+        )
+    );
+    const jevFetch = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            answers: {
+              decision: {
+                choice: "BULLISH",
+                probabilities: { BEARISH: 0.1, BULLISH: 0.8, NEUTRAL: 0.1 },
+              },
+            },
+            model: "~typesafe/jev-latest",
+          }),
+          { headers: { "content-type": "application/json" }, status: 200 }
+        )
+    );
+    const append = vi.fn(async () => ({ id: "log-1" }));
+    const jevCfg = {
+      apiKey: `fictional-jev-${"k".repeat(20)}`,
+      model: "~typesafe/jev-latest",
+    };
+    const historyCfg = {
+      token: "h".repeat(43),
+      url: "https://history.example/bars",
+    };
+    setJevVerdictForTesting({
+      bars: { fetch: barsFetch },
+      jev: { fetch: jevFetch },
+      now: () => NOW,
+    });
+    // Remove test double jevVerdict so the real shared store + auto-refresh path runs.
+    injectWithout("jevVerdict", {
+      netDrift: async () => ({ kind: "not-applicable" }),
+    });
+    const memory = createMemoryRepository({
+      drafts: [
+        record("d-uso", { symbol: "USO" }),
+        record("d-gld", {
+          approvedOrder: { ...ORDER, symbol: "GLD" },
+          decidedAt: NOW,
+          decidedBy: "owner",
+          state: "approved",
+          symbol: "GLD",
+        }),
+        record("d-rej", {
+          decidedAt: NOW,
+          decidedBy: "owner",
+          decisionNote: "no",
+          state: "rejected",
+          symbol: "TLT",
+        }),
+      ],
+    });
+    const sharedOpts = {
+      jev: jevCfg,
+      jevVerdictLog: { append, listForecasts: vi.fn() },
+      marketHistory: historyCfg,
+      repository: memory.repository,
+    };
+
+    // Read-only Agent Viewer and API key never trigger external JEV refreshes.
+    await clientFor({
+      ...sharedOpts,
+      admin: false,
+      agentViewerEmails: ["viewer@domain.test"],
+      sessionUser: "viewer",
+    }).goLiveDrafts.queue({});
+    await clientFor({
+      ...sharedOpts,
+      apiKey: PLAINTEXT,
+      keyAccess: "read",
+    }).goLiveDrafts.queue({});
+    expect(jevFetch).not.toHaveBeenCalled();
+
+    // Operator queue auto-refreshes proposed (USO) and approved (GLD) drafts, skipping rejected (TLT),
+    // without logging on the released DB scope.
+    const queued = await clientFor(sharedOpts).goLiveDrafts.queue({});
+    expect(jevFetch).toHaveBeenCalledTimes(2);
+    expect(append).not.toHaveBeenCalled();
+    expect(queued.drafts[0]).toMatchObject({
+      notApprovable: [],
+      preCheck: {
+        webFinalGate: {
+          decision: "allow",
+          jevStance: "BULLISH",
+          jevState: "fresh",
+          netDriftRead: "not-applicable",
+        },
+      },
+    });
+
+    // Reject never refreshes JEV even after clearing the cache.
+    setJevVerdictForTesting({
+      bars: { fetch: barsFetch },
+      jev: { fetch: jevFetch },
+      now: () => NOW,
+    });
+    const rejectMem = createMemoryRepository({
+      drafts: [record("d-uso", { symbol: "USO" })],
+    });
+    await clientFor({
+      ...sharedOpts,
+      repository: rejectMem.repository,
+    }).goLiveDrafts.reject({
+      id: "d-uso",
+      note: "skip",
+    });
+    expect(jevFetch).toHaveBeenCalledTimes(2);
+
+    // Approve refreshes only the target draft's symbol when missing (with logVerdict enabled).
+    const approveMem = createMemoryRepository({
+      drafts: [record("d-uso", { symbol: "USO" })],
+    });
+    const approved = await clientFor({
+      ...sharedOpts,
+      repository: approveMem.repository,
+    }).goLiveDrafts.approve({
+      confirm: true,
+      id: "d-uso",
+      order: { ...ORDER, symbol: "USO" },
+      revision: 1,
+    });
+    expect(jevFetch).toHaveBeenCalledTimes(3);
+    expect(append).toHaveBeenCalledTimes(1);
+    expect(approved.state).toBe("approved");
+    setJevVerdictForTesting();
   });
 
   it("uses only the status procedure of the Nautilus arm router", () => {

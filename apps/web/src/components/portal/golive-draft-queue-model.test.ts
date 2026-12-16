@@ -1165,6 +1165,7 @@ describe("drafts", () => {
       decision:
         "Dry pre-check (web final gate): not run, because there is no sized order to check.",
       enginePolicy: ENGINE_POLICY_LINE,
+      netDrift: null,
       reasons: [],
       stance: null,
     });
@@ -1177,6 +1178,8 @@ describe("drafts", () => {
           jevState: "fresh",
           maxLoss: 470,
           maxLossPct: 0.47,
+          netDriftDirection: null,
+          netDriftRead: "not-applicable",
           reasons: [],
           structure: "debit-vertical",
         },
@@ -1185,6 +1188,8 @@ describe("drafts", () => {
       decision:
         "Dry pre-check (web final gate; positions, kill switch and options-only gate not included): allow. Not a clearance to send.",
       enginePolicy: ENGINE_POLICY_LINE,
+      netDrift:
+        "Net drift + GEX gate: Not applicable (no dealer GEX/net-drift feed for non-index symbol; collected for SPY, SPX, QQQ, NDX)",
       reasons: [],
       stance: "JEV stance used by the check: bullish (the JEV read is fresh)",
     });
@@ -1197,6 +1202,8 @@ describe("drafts", () => {
           jevState: "stale",
           maxLoss: 470,
           maxLossPct: 2.4,
+          netDriftDirection: "bearish",
+          netDriftRead: "break-risk",
           reasons: ["Max loss 2.4% is above 2%", "JEV is stale"],
           structure: "debit-vertical",
         },
@@ -1205,6 +1212,8 @@ describe("drafts", () => {
       decision:
         "Dry pre-check (web final gate; positions, kill switch and options-only gate not included): deny. Not a clearance to send.",
       enginePolicy: ENGINE_POLICY_LINE,
+      netDrift:
+        "Net drift + GEX gate: Break risk (price at wall, flow pushes through) · bearish drift",
       reasons: ["Max loss 2.4% is above 2%", "JEV is stale"],
       stance: "JEV stance used by the check: none (the JEV read is stale)",
     });

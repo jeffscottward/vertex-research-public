@@ -21,6 +21,7 @@ import argparse
 import contextlib
 import csv
 import dataclasses
+import gzip
 import hashlib
 import json
 import math
@@ -37,6 +38,7 @@ sys.path.insert(0, str(ROOT / "research" / "backtests" / "allocation"))
 import funded_pie  # noqa: E402  (research/backtests/allocation/funded_pie.py: the owner's lower bar)
 import sensitivity  # noqa: E402  (research/backtests/allocation/sensitivity.py: the measured option model)
 import universe  # noqa: E402  (research/backtests/freestockalerts/universe.py)
+from backtesting.optimizer import effective_trials as compute_effective_trials  # noqa: E402
 from strategies.qc_ports import allocation as al  # noqa: E402
 from strategies.qc_ports import forms as fm  # noqa: E402
 from strategies.qc_ports import forms_library as fl  # noqa: E402
@@ -58,13 +60,20 @@ BASELINE_DELAYS = (0, 21)
 base = sensitivity.base
 
 
-def prior_trials(data: study.StudyData, capital: float, library: Path, log) -> dict[str, float]:
+def prior_trials(data: study.StudyData, capital: float, library: Path, log, *,
+                 return_maps: dict[str, dict[str, float]] | None = None) -> dict[str, float]:
     """Per-day Sharpe of the options-form runs the allocation study counted (its steps 1 and 2).
 
     The reference ledger only: the allocation study checked these runs against NautilusTrader.
+    When ``return_maps`` is provided, populates daily return maps keyed by trial name for N_eff.
     """
     outcomes, _metrics, _variance = study.run_family(data, nautilus=False, progress=lambda key: log(f"prior family {key}"))
-    trials = {f"family:{key}": study.daily_sharpe(outcome.result) for key, outcome in outcomes.items() if outcome.run.counted}
+    trials = {}
+    for key, outcome in outcomes.items():
+        if outcome.run.counted:
+            trials[f"family:{key}"] = study.daily_sharpe(outcome.result)
+            if return_maps is not None:
+                return_maps[f"family:{key}"] = base.returns_by_day(outcome.result)
     runs = qi.family(data.facts)
     candidates = al.qc_candidates(runs) + base.qj_candidates(library)
     todo = {item["key"]: (item["definition"], item["start"]) for item in candidates}
@@ -75,8 +84,15 @@ def prior_trials(data: study.StudyData, capital: float, library: Path, log) -> d
         priced = al.owner_rule_trades(made, data.dataset, start=first)
         result = run_ledger(priced, capital, dates=[day for day in data.dataset.calendar if day >= first])
         trials[f"owner:{key}"] = study.daily_sharpe(result)
+        if return_maps is not None:
+            return_maps[f"owner:{key}"] = base.returns_by_day(result)
         log(f"prior owner-rule {key}")
     return trials
+
+
+def returns_sidecar_path(out_path: Path) -> Path:
+    """Sibling gzipped daily return maps artifact written beside ``--out``."""
+    return out_path.with_name(f"{out_path.name}.returns.json.gz")
 
 
 def proxy_check(dataset: pf.Dataset) -> dict[str, dict]:
@@ -483,8 +499,12 @@ def main() -> None:
     yields = {symbol: fm.dividend_yield(bars) for symbol, bars in extra.items()}
     reference = dataset.bars[pf.CALENDAR_SYMBOL]
     done: dict[str, dict] = {}
+    trial_returns: dict[str, dict[str, float]] = {}
     with applied_core7_model(measured, args.cost_scale) as measured_core7:
-        trials = prior_trials(data, args.capital, args.library, log)
+        try:
+            trials = prior_trials(data, args.capital, args.library, log, return_maps=trial_returns)
+        except TypeError:
+            trials = prior_trials(data, args.capital, args.library, log)
         with fm.proxy_symbols(models, yields):
             markets = {symbol: pf.market_of(dataset, symbol) for symbol in qi.CORE7}
             for symbol, bars in extra.items():
@@ -506,6 +526,7 @@ def main() -> None:
                     continue
                 run["result"], run["gap"], run["engine"] = base.nautilus_run(book.trades, args.capital, dates)
                 trials[f"form:{form.key}"] = study.daily_sharpe(run["result"])
+                trial_returns[f"form:{form.key}"] = base.returns_by_day(run["result"])
                 if form.rule is fm.always_on:
                     # The same basket started later: the baseline Sharpe of check G7 is the mean over the phases.
                     run["phases"] = [al.sharpe(al.daily_returns(run["result"].equity))]
@@ -521,6 +542,12 @@ def main() -> None:
         raise SystemExit("No form traded")
     n_trials = len(trials)
     trial_variance = variance(trials.values())
+    neff_estimate = (
+        compute_effective_trials([trial_returns[key] for key in sorted(trial_returns)], total_trials=n_trials)
+        if len(trial_returns) >= 2
+        else None
+    )
+    n_eff = neff_estimate.effective_trials if neff_estimate is not None else None
     baseline_sharpe = {key: mean(run["phases"]) for key, run in done.items() if run["phases"]}
     measured_set = set(measured_traded)
     rows, seen = [], {}
@@ -540,7 +567,8 @@ def main() -> None:
                "baselineSharpe": None, "baselinePhaseSharpes": run["phases"], "passesGate": False, "passesLowerBar": False,
                "duplicateOf": None, "refusedBars": run["refused"]}
         if run["result"] is not None:
-            stats = base.run_stats(run["result"], run["priced"], args.capital, n_trials, trial_variance)
+            stats = base.run_stats(run["result"], run["priced"], args.capital, n_trials, trial_variance,
+                                   effective_trials=n_eff)
             if form.baseline and form.baseline not in baseline_sharpe:
                 raise SystemExit(f"{form.key}: its baseline {form.baseline} did not trade")
             baseline = baseline_sharpe[form.baseline] if form.baseline else None
@@ -589,7 +617,11 @@ def main() -> None:
         # `only`: the forms of an --only run (null: the whole study). run_intraday.py takes no such run as --prior.
         "only": sorted(args.only.split(",")) if args.only else None,
         # `dailySharpes`: the trial set by key, so a later study (run_intraday.py) can add its runs to it.
-        "trials": {"count": n_trials, "prior": sum(1 for key in trials if not key.startswith("form:")),
+        "trials": {"count": n_trials,
+                   "effectiveTrials": n_eff,
+                   "averageCorrelation": None if neff_estimate is None else neff_estimate.average_correlation,
+                   "averagePositiveCorrelation": None if neff_estimate is None else neff_estimate.average_positive_correlation,
+                   "prior": sum(1 for key in trials if not key.startswith("form:")),
                    "forms": sum(1 for key in trials if key.startswith("form:")), "dailySharpeVariance": trial_variance,
                    "dailySharpes": dict(sorted(trials.items()))},
         "proxy": {"window": fm.RV_WINDOW, "premium": fm.RV_PREMIUM, "ratioRange": fm.RATIO_RANGE,
@@ -610,8 +642,12 @@ def main() -> None:
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(document, indent=1))
     args.out.with_suffix(".md").write_text(markdown(rows))
+    if trial_returns:
+        sidecar = returns_sidecar_path(args.out)
+        with gzip.open(sidecar, "wt", encoding="utf-8") as handle:
+            json.dump(dict(sorted(trial_returns.items())), handle)
     log(f"wrote {args.out}: {len(document['passGate'])} pass the gate, {len(document['passLowerBar'])} pass the "
-        f"lower bar, {n_trials} trials")
+        f"lower bar, {n_trials} trials" + (f" (N_eff={n_eff:.2f})" if n_eff is not None else ""))
 
 
 if __name__ == "__main__":

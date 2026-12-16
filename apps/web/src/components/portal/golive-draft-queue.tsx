@@ -646,6 +646,11 @@ const DraftRow = ({
                 {preCheck.stance}
               </span>
             )}
+            {preCheck.netDrift === null ? null : (
+              <span className="block" data-golive-precheck-net-drift="">
+                {preCheck.netDrift}
+              </span>
+            )}
             <span className="block text-muted-foreground text-xs">
               {preCheck.enginePolicy}
             </span>

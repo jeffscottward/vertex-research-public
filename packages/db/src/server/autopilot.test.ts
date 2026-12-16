@@ -194,6 +194,15 @@ describe("autopilot repository", () => {
         })
       ).total
     ).toBe(0);
+    const defs = repositoryWith([[{ definition: { name: "A" }, id: "c2" }]]);
+    expect(
+      await defs.repository.ledgerDefinitions?.({
+        excludeId: "c1",
+        limit: 999,
+        series: "SPY/1d",
+      })
+    ).toEqual([{ definition: { name: "A" }, id: "c2" }]);
+    expect(defs.operations[0]?.limit).toBe(64);
   });
 
   it("records gates, hand-offs, progress and transitions", async () => {
