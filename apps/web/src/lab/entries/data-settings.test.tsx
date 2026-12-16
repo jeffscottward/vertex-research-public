@@ -67,6 +67,10 @@ const content = (host: HTMLElement): string =>
             : ""
           : `value:${field.value}`
     ),
+    ...Array.from(
+      host.querySelectorAll("[data-select-value]"),
+      (el) => `value:${el.getAttribute("data-select-value") ?? ""}`
+    ),
   ].join("\n");
 
 const CASES: ReadonlyArray<readonly [string, string, string]> = [

@@ -5,7 +5,9 @@ import type {
   CongressTradeWindow,
 } from "@darkfactory/api";
 import {
+  Badge,
   Button,
+  Input,
   KpiCard,
   KpiRow,
   PageHeader,
@@ -53,17 +55,19 @@ import {
 } from "./congress-trades-params.ts";
 import { loadFailedLabel } from "../../status-time.ts";
 import { describeResearchLensFailure } from "../research-lenses-client.ts";
+import {
+  DarkSelect,
+  PaginationBar,
+  SegmentedPills,
+} from "../wave4-controls.tsx";
 
 // Congress trades: House and Senate STOCK Act periodic transaction report (PTR) rows, parsed
 // by the rig into a database ledger. Filings the parser could not read are listed with a link.
 // Filters run on the server. Research only; no orders.
 
 // The feed may carry up to 5000 trades (CONGRESS_TRADES_MAX_ROWS); the page lists them in pages.
-export const CONGRESS_TRADES_PAGE_SIZE = 50;
-const selectClass =
-  "h-11 min-w-0 flex-1 rounded-md border border-input bg-background px-3 text-sm sm:w-40 sm:flex-none";
-const inputClass =
-  "h-11 w-full min-w-0 rounded-md border border-input bg-background px-3 font-mono text-sm uppercase placeholder:normal-case sm:w-28";
+export const CONGRESS_TRADES_PAGE_SIZE = 25;
+type TransactionTypeFilter = "all" | "purchase" | "sale";
 const linkClass =
   "inline-flex min-h-11 items-center gap-1 underline-offset-2 hover:underline";
 // Shown in a cell when the filing did not report the value.
@@ -98,6 +102,15 @@ const TYPE_LABELS: Readonly<Record<Trade["transactionType"], string>> = {
   purchase: "Purchase",
   sale: "Sale",
   sale_partial: "Partial sale",
+};
+
+const TYPE_STYLES: Readonly<Record<Trade["transactionType"], string>> = {
+  exchange: "",
+  other: "",
+  purchase: "border-success-border bg-success-subtle text-success-foreground",
+  sale: "border-destructive-border bg-destructive-subtle text-destructive",
+  sale_partial:
+    "border-destructive-border bg-destructive-subtle text-destructive",
 };
 
 const REASON_LABELS: Readonly<Record<NonNullable<Filing["reason"]>, string>> = {
@@ -203,19 +216,37 @@ const TradesTable = ({ trades }: { readonly trades: readonly Trade[] }) => (
                 </StatusBadge>
               ) : null}
             </TableHead>
-            <TableCell>{CHAMBER_LABELS[trade.chamber]}</TableCell>
+            <TableCell>
+              <Badge
+                className={
+                  trade.chamber === "senate"
+                    ? "border-info-border bg-info-subtle text-info-foreground"
+                    : undefined
+                }
+                variant="outline"
+              >
+                {CHAMBER_LABELS[trade.chamber]}
+              </Badge>
+            </TableCell>
             <TableCell>
               {trade.holder === null
                 ? NOT_REPORTED
                 : HOLDER_LABELS[trade.holder]}
             </TableCell>
-            <TableCell className="font-mono text-xs">
+            <TableCell className="font-medium font-mono text-xs">
               {trade.ticker ?? NOT_REPORTED}
             </TableCell>
             <TableCell className="max-w-64 whitespace-normal">
               {trade.asset}
             </TableCell>
-            <TableCell>{TYPE_LABELS[trade.transactionType]}</TableCell>
+            <TableCell>
+              <Badge
+                className={TYPE_STYLES[trade.transactionType]}
+                variant="outline"
+              >
+                {TYPE_LABELS[trade.transactionType]}
+              </Badge>
+            </TableCell>
             <TableCell className="whitespace-nowrap font-mono text-xs">
               {trade.amountLabel}
             </TableCell>
@@ -303,50 +334,6 @@ const UnparsedFilings = ({
   </section>
 );
 
-const TradesPager = ({
-  onPage,
-  page,
-  shown,
-  total,
-}: {
-  readonly onPage: (page: number) => void;
-  readonly page: number;
-  readonly shown: number;
-  readonly total: number;
-}) => {
-  const first = page * CONGRESS_TRADES_PAGE_SIZE;
-  return (
-    <nav
-      aria-label="Trade pages"
-      className="flex flex-wrap items-center justify-between gap-3 border-t px-4 py-2 text-sm"
-    >
-      <p aria-live="polite">
-        Showing {first + 1}–{first + shown} of {total}
-      </p>
-      <div className="flex gap-2">
-        <Button
-          className="min-h-11"
-          disabled={page === 0}
-          onClick={() => onPage(page - 1)}
-          size="sm"
-          variant="outline"
-        >
-          Previous
-        </Button>
-        <Button
-          className="min-h-11"
-          disabled={first + shown >= total}
-          onClick={() => onPage(page + 1)}
-          size="sm"
-          variant="outline"
-        >
-          Next
-        </Button>
-      </div>
-    </nav>
-  );
-};
-
 const FeedStatus = ({ state }: { readonly state: FeedState }) => {
   if (state.type === "loading")
     return <StatusBadge status="info">Loading</StatusBadge>;
@@ -416,6 +403,7 @@ export const CongressTradesWorkspace = ({
     ticker: initial?.ticker ?? ALL_TICKERS,
   }));
   const [tickerDraft, setTickerDraft] = useState(settings.ticker);
+  const [txType, setTxType] = useState<TransactionTypeFilter>("all");
   const [page, setPage] = useState(0);
   const [state, setState] = useState<FeedState>({ type: "loading" });
   // The member list from the last loaded feed; it stays while a new load runs or fails,
@@ -473,7 +461,16 @@ export const CongressTradesWorkspace = ({
   };
 
   const feed = state.type === "ready" ? state.feed : null;
-  const trades = feed?.trades ?? [];
+  const allTrades = feed?.trades ?? [];
+  const trades = allTrades.filter((trade) => {
+    if (txType === "purchase") return trade.transactionType === "purchase";
+    if (txType === "sale")
+      return (
+        trade.transactionType === "sale" ||
+        trade.transactionType === "sale_partial"
+      );
+    return true;
+  });
   // Always list the chosen member, also before the first load and after an error.
   const members = [
     ...new Set(
@@ -481,6 +478,10 @@ export const CongressTradesWorkspace = ({
         ? knownMembers
         : [settings.member, ...knownMembers]
     ),
+  ];
+  const memberOptions = [
+    { label: "All members", value: ALL_MEMBERS },
+    ...members.map((name) => ({ label: name, value: name })),
   ];
   const unparsed =
     feed?.filings.filter((filing) => filing.status === "unparsed") ?? [];
@@ -497,76 +498,70 @@ export const CongressTradesWorkspace = ({
 
   const controls = (
     <div className="flex w-full flex-wrap items-center gap-3">
-      <label className="flex w-full items-center gap-2 text-sm sm:w-auto">
-        <span className="whitespace-nowrap">Filed in the last</span>
-        <select
-          className={selectClass}
-          onChange={(event) =>
-            update({ days: Number(event.target.value) as CongressTradeWindow })
-          }
-          value={settings.days}
-        >
-          {WINDOWS.map((span) => (
-            <option key={span} value={span}>
-              {span} days
-            </option>
-          ))}
-        </select>
-      </label>
-      <label className="flex w-full items-center gap-2 text-sm sm:w-auto">
-        <span>Chamber</span>
-        <select
-          className={selectClass}
-          onChange={(event) =>
-            update({ chamber: event.target.value as CongressChamberFilter })
-          }
-          value={settings.chamber}
-        >
-          <option value={ALL_CHAMBERS}>Both chambers</option>
-          {CHAMBERS.map((name) => (
-            <option key={name} value={name}>
-              {CHAMBER_LABELS[name]}
-            </option>
-          ))}
-        </select>
-      </label>
+      <SegmentedPills
+        ariaLabel="Filed window"
+        onChange={(next) =>
+          update({ days: Number(next) as CongressTradeWindow })
+        }
+        options={WINDOWS.map((span) => ({
+          label: `${span}D`,
+          value: String(span),
+        }))}
+        value={String(settings.days)}
+      />
+      <SegmentedPills
+        ariaLabel="Chamber"
+        onChange={(next) => update({ chamber: next as CongressChamberFilter })}
+        options={[
+          { label: "Both", value: ALL_CHAMBERS },
+          ...CHAMBERS.map((name) => ({
+            label: CHAMBER_LABELS[name],
+            value: name,
+          })),
+        ]}
+        value={settings.chamber}
+      />
+      <SegmentedPills
+        ariaLabel="Transaction type"
+        onChange={(next) => {
+          setTxType(next);
+          setPage(0);
+        }}
+        options={[
+          { label: "All", value: "all" },
+          { label: "Purchase", value: "purchase" },
+          { label: "Sale", value: "sale" },
+        ]}
+        value={txType}
+      />
       <form
         aria-label="Ticker filter"
         className="flex w-full items-center gap-2 text-sm sm:w-auto"
         onSubmit={applyTicker}
       >
-        <label className="flex min-w-0 flex-1 items-center gap-2">
-          <span>Ticker</span>
-          <input
-            autoCapitalize="characters"
-            className={inputClass}
-            maxLength={16}
-            onChange={(event) => setTickerDraft(event.target.value)}
-            placeholder="All"
-            spellCheck={false}
-            type="text"
-            value={tickerDraft}
-          />
-        </label>
+        <Input
+          aria-label="Ticker"
+          autoCapitalize="characters"
+          className="min-h-11 w-full font-mono uppercase placeholder:normal-case sm:w-36"
+          maxLength={16}
+          onChange={(event) => setTickerDraft(event.target.value)}
+          placeholder="Ticker..."
+          spellCheck={false}
+          type="search"
+          value={tickerDraft}
+        />
         <Button className="min-h-11" size="sm" type="submit" variant="outline">
-          Apply
+          Filter
         </Button>
       </form>
-      <label className="flex w-full items-center gap-2 text-sm sm:w-auto">
-        <span>Member</span>
-        <select
-          className={selectClass}
-          onChange={(event) => update({ member: event.target.value })}
-          value={settings.member}
-        >
-          <option value={ALL_MEMBERS}>All members</option>
-          {members.map((name) => (
-            <option key={name} value={name}>
-              {name}
-            </option>
-          ))}
-        </select>
-      </label>
+      <DarkSelect
+        ariaLabel="Member"
+        className="w-full sm:w-52"
+        id="congress-member-select"
+        onChange={(value) => update({ member: value })}
+        options={memberOptions}
+        value={settings.member}
+      />
     </div>
   );
 
@@ -636,10 +631,11 @@ export const CongressTradesWorkspace = ({
               <>
                 <TradesTable trades={pageRows} />
                 {pageCount === 1 ? null : (
-                  <TradesPager
-                    onPage={setPage}
+                  <PaginationBar
+                    ariaLabel="Trade pages"
+                    onPageChange={setPage}
                     page={currentPage}
-                    shown={pageRows.length}
+                    pageSize={CONGRESS_TRADES_PAGE_SIZE}
                     total={trades.length}
                   />
                 )}

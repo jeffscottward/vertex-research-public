@@ -7,30 +7,36 @@ import type {
 import { Button, Label } from "@darkfactory/ui";
 import { useForm } from "@tanstack/react-form";
 
+import { DarkSelect, DarkSwitch } from "../portal/wave4-controls.tsx";
 import {
   type AccountFeedback,
   AccountFeedbackMessage,
 } from "./account-feedback.tsx";
 
-const visibilities = ["private", "members", "public"] as const;
-
-const labelFor = (value: string): string =>
-  value.charAt(0).toUpperCase() + value.slice(1);
+const visibilityOptions = [
+  { label: "Private", value: "private" },
+  { label: "Members", value: "members" },
+  { label: "Public", value: "public" },
+] as const;
 
 const preferenceToggles = [
   {
+    description: "Account alerts and critical system digests",
     label: "Email notifications",
     name: "emailNotifications",
   },
   {
+    description: "Release notes and workflow improvements",
     label: "Product updates",
     name: "productUpdates",
   },
   {
+    description: "Anonymous usage metrics for UI diagnostics",
     label: "Analytics consent",
     name: "analyticsConsent",
   },
   {
+    description: "Tailored workspace layout defaults",
     label: "Personalization consent",
     name: "personalizationConsent",
   },
@@ -79,7 +85,7 @@ export const PreferencesForm = ({
 
   return (
     <form
-      className="space-y-4"
+      className="max-w-2xl space-y-5"
       noValidate
       onSubmit={(event) => {
         event.preventDefault();
@@ -88,57 +94,50 @@ export const PreferencesForm = ({
       }}
     >
       <AccountFeedbackMessage feedback={feedback} />
-      <fieldset className="space-y-1">
-        <legend className="mb-1 font-heading font-semibold text-base text-foreground">
+      <fieldset className="space-y-3">
+        <legend className="font-heading font-semibold text-base text-foreground">
           Notifications and consent
         </legend>
-        {preferenceToggles.map((definition) => (
-          <form.Field key={definition.name} name={definition.name}>
-            {(field) => (
-              <label
-                className="flex min-h-11 cursor-pointer items-center gap-2"
-                htmlFor={definition.name}
-              >
-                <input
+        <div className="divide-y divide-border rounded-xl border border-border bg-card px-4">
+          {preferenceToggles.map((definition) => (
+            <form.Field key={definition.name} name={definition.name}>
+              {(field) => (
+                <DarkSwitch
                   checked={field.state.value}
-                  className="size-4 accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                  description={definition.description}
                   id={definition.name}
+                  label={definition.label}
                   name={definition.name}
                   onBlur={field.handleBlur}
-                  onChange={(event) => field.handleChange(event.target.checked)}
-                  type="checkbox"
+                  onCheckedChange={(checked) => field.handleChange(checked)}
                 />
-                <span className="font-medium text-foreground text-sm">
-                  {definition.label}
-                </span>
-              </label>
-            )}
-          </form.Field>
-        ))}
+              )}
+            </form.Field>
+          ))}
+        </div>
       </fieldset>
 
       <form.Field name="profileVisibility">
         {(field) => (
-          <div className="max-w-md space-y-1 border-border border-t pt-3">
-            <Label htmlFor="profileVisibility">Profile visibility</Label>
-            <select
-              className="min-h-11 w-full rounded-sm border border-border-strong bg-surface px-3 text-base text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+          <div className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0 space-y-0.5">
+              <Label htmlFor="profileVisibility" id="profileVisibility-label">
+                Profile visibility
+              </Label>
+              <p className="text-muted-foreground text-xs">
+                Control who can view your workspace profile details.
+              </p>
+            </div>
+            <DarkSelect
+              ariaLabelledBy="profileVisibility-label"
+              className="w-full sm:w-48"
               id="profileVisibility"
               name="profileVisibility"
               onBlur={field.handleBlur}
-              onChange={(event) =>
-                field.handleChange(
-                  event.target.value as PreferencesOutput["profileVisibility"]
-                )
-              }
+              onChange={(value) => field.handleChange(value)}
+              options={visibilityOptions}
               value={field.state.value}
-            >
-              {visibilities.map((visibility) => (
-                <option key={visibility} value={visibility}>
-                  {labelFor(visibility)}
-                </option>
-              ))}
-            </select>
+            />
           </div>
         )}
       </form.Field>

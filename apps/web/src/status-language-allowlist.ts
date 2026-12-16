@@ -210,13 +210,6 @@ export const STATUS_LANGUAGE_ALLOWLIST: readonly StatusLanguageEntry[] = [
   },
   {
     file: "components/portal/smart-money/congress-trades-workspace.tsx",
-    text: "–",
-    count: 1,
-    reason:
-      'Kept: the en dash is the range in the pager text "Showing 1–50 of N", not a missing value.',
-  },
-  {
-    file: "components/portal/smart-money/congress-trades-workspace.tsx",
     text: "—",
     count: 1,
     reason:
