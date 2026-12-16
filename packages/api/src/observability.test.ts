@@ -4,15 +4,18 @@ import {
   type SafeAuthSession,
 } from "@darkfactory/auth/server";
 import type { Repositories } from "@darkfactory/db/server";
+import type { SpanHandle } from "@darkfactory/observability/port";
 import { createChatTracer } from "@darkfactory/observability/chat-trace";
 import { createLogger, type LogLevel } from "@darkfactory/observability/logger";
 import { createTelemetryRecorder } from "@darkfactory/observability/telemetry-hooks";
 import { ORPCError } from "@orpc/client";
+import { call } from "@orpc/server";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { createApiClient } from "./client.ts";
 import {
   OBSERVABILITY_TRACE_LIMIT_MAX,
+  ObservabilityRecordOutcomeInputSchema,
   ObservabilitySnapshotInputSchema,
   ObservabilitySnapshotSchema,
 } from "./contracts/observability.ts";
@@ -23,6 +26,7 @@ import {
 } from "./server/handler.ts";
 import {
   createProcedureTelemetryInterceptor,
+  observabilityRouter,
   observabilitySnapshot,
   processChatTracer,
   processProcedureTelemetry,
@@ -55,10 +59,14 @@ const session = (email: string): SafeAuthSession => ({
   },
 });
 
-const clientFor = (requestSession: SafeAuthSession | null) => {
+const clientFor = (
+  requestSession: SafeAuthSession | null,
+  span?: SpanHandle
+) => {
   const fetch = async (request: Request): Promise<Response> => {
     const context = createApiContext(request, {
       agentViewerEmails: ["viewer@domain.test"],
+      ...(span === undefined ? {} : { span }),
       capabilities: {
         ai: false,
         analytics: false,
@@ -255,6 +263,159 @@ describe("observability.snapshot procedure", () => {
     ).rejects.toMatchObject({ code: "FORBIDDEN" });
     await expect(
       clientFor(session("viewer@domain.test")).observability.snapshot({})
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
+});
+
+describe("observability.recordOutcome procedure", () => {
+  it("attaches non-binary outcome scores, updates trajectorySummary, and emits agent.outcome_score", async () => {
+    const trace = processChatTracer.start({
+      name: "assistant.turn",
+      sessionId: "thread-99",
+      variant: "canary",
+    });
+    trace.end({ status: "ok" });
+
+    const recordedMetrics: unknown[] = [];
+    const span: SpanHandle = {
+      correlation: { requestId: "req-outcome" },
+      addEvent: () => undefined,
+      recordMetric: (metric) => {
+        recordedMetrics.push(metric);
+      },
+    };
+    const client = clientFor(session("operator@domain.test"), span);
+
+    const result = await client.observability.recordOutcome({
+      traceId: trace.traceId,
+      status: "scored",
+      score: 0.91,
+      reason: "Operator adopted backtest proposal",
+    });
+    expect(result.recorded).toBe(true);
+    expect(result.trace.outcome).toMatchObject({
+      status: "scored",
+      score: 0.91,
+      reason: "Operator adopted backtest proposal",
+    });
+    expect(recordedMetrics).toEqual([
+      {
+        name: "agent.outcome_score",
+        kind: "histogram",
+        value: 0.91,
+        attributes: {
+          agent: "assistant.turn",
+          outcomeStatus: "scored",
+          variant: "canary",
+        },
+      },
+    ]);
+
+    const snapshot = await client.observability.snapshot({ traceLimit: 5 });
+    expect(snapshot.trajectorySummary).toEqual({
+      golden: 1,
+      failure: 0,
+      middling: 0,
+      pending: 0,
+      total: 1,
+    });
+
+    await expect(
+      client.observability.recordOutcome({
+        traceId: "missing-trace",
+        status: "scored",
+        score: 0.5,
+      })
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+
+    const pendingResult = await client.observability.recordOutcome({
+      traceId: trace.traceId,
+      status: "pending",
+    });
+    expect(pendingResult.trace.outcome.score).toBeNull();
+    expect(recordedMetrics).toHaveLength(1);
+
+    const noVariantTrace = processChatTracer.start({ name: "assistant.turn" });
+    noVariantTrace.end({ status: "ok" });
+    await client.observability.recordOutcome({
+      traceId: noVariantTrace.traceId,
+      status: "scored",
+      score: 0.75,
+    });
+    expect(recordedMetrics).toHaveLength(2);
+
+    // Also works when no request telemetry span is attached.
+    await clientFor(
+      session("operator@domain.test")
+    ).observability.recordOutcome({
+      traceId: noVariantTrace.traceId,
+      status: "scored",
+      score: 0.8,
+    });
+
+    // Direct defense-in-depth check when callerCanWrite is false (bypassing HTTP interceptor).
+    const readOnlyContext = createApiContext(
+      new Request("https://darkfactory.localhost/api/orpc"),
+      {
+        agentViewerEmails: ["viewer@domain.test"],
+        capabilities: {
+          ai: false,
+          analytics: false,
+          emailDelivery: false,
+          telemetryExport: false,
+        },
+        operatorEmails: ["operator@domain.test"],
+        repositories: {} as unknown as Repositories,
+        requestId: "req-readonly",
+        requireRole: async () => {
+          throw new AuthAuthorizationError(
+            AUTHORIZATION_ERROR_CODES.AUTH_REQUIRED,
+            401
+          );
+        },
+        requireSession: async () => session("viewer@domain.test"),
+      }
+    );
+    await expect(
+      call(
+        observabilityRouter.recordOutcome,
+        { traceId: noVariantTrace.traceId, status: "scored", score: 0.5 },
+        { context: readOnlyContext }
+      )
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+
+    expect(
+      ObservabilityRecordOutcomeInputSchema.safeParse({
+        traceId: "t1",
+        status: "scored",
+      }).success
+    ).toBe(false);
+  });
+
+  it("refuses anonymous callers, members, read-only viewers, and API keys", async () => {
+    expect(isAgentApiKeyProcedurePath(["observability", "recordOutcome"])).toBe(
+      false
+    );
+    await expect(
+      clientFor(null).observability.recordOutcome({
+        traceId: "t1",
+        status: "scored",
+        score: 0.8,
+      })
+    ).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+    await expect(
+      clientFor(session("member@domain.test")).observability.recordOutcome({
+        traceId: "t1",
+        status: "scored",
+        score: 0.8,
+      })
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(
+      clientFor(session("viewer@domain.test")).observability.recordOutcome({
+        traceId: "t1",
+        status: "scored",
+        score: 0.8,
+      })
     ).rejects.toMatchObject({ code: "FORBIDDEN" });
   });
 });

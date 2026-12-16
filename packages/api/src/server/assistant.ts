@@ -21,14 +21,18 @@ import {
   type AssistantUsageOutput,
 } from "../contracts/assistant.ts";
 import {
+  ASSISTANT_CONCURRENCY_LEASE_TTL_MS,
+  ASSISTANT_MAX_CONCURRENT_TURNS_PER_USER,
   AssistantBudgetError,
   AssistantTurnError,
-  runAssistantTurn,
-  runConfirmedAction,
   type AssistantActionLogEntry,
   type AssistantProposal,
   type AssistantRuntime,
   type AssistantTurnResult,
+  type ConcurrencyLimiter,
+  createConcurrencyLimiter,
+  runAssistantTurn,
+  runConfirmedAction,
 } from "./assistant-runtime.ts";
 import { storableTrace } from "./assistant-chart-tools.ts";
 import type { ApiContext } from "./context.ts";
@@ -56,6 +60,11 @@ const assistantActionLogger = createLogger({
 export const ASSISTANT_SESSION_REQUIRED_MESSAGE =
   "The assistant requires a signed-in operator session; API keys are refused";
 
+const processAssistantTurnLimiter: ConcurrencyLimiter =
+  createConcurrencyLimiter(ASSISTANT_MAX_CONCURRENT_TURNS_PER_USER, {
+    leaseTtlMs: ASSISTANT_CONCURRENCY_LEASE_TTL_MS,
+  });
+
 type AssistantErrorCode =
   | "FORBIDDEN"
   | "NOT_FOUND"
@@ -64,7 +73,8 @@ type AssistantErrorCode =
   | "STORAGE_ERROR"
   | "NOT_CONFIGURED"
   | "UPSTREAM_ERROR"
-  | "BUDGET_EXCEEDED";
+  | "BUDGET_EXCEEDED"
+  | "RATE_LIMITED";
 type AssistantErrorFactories = Readonly<
   Record<AssistantErrorCode, (options?: { message?: string }) => Error>
 >;
@@ -439,20 +449,17 @@ export const assistantSend = api.assistant.send
         message: `Daily assistant budget used up (${runtime.dailyRequestLimit} model calls or ${runtime.dailyTokenLimit} tokens per day)`,
       });
     }
-    const history = await stored(
-      () => repository.listMessages(thread.id, 40),
-      errors
-    );
-    const earlierActions = await storedAction(
-      () =>
-        actionsRepository.listForMessages(
-          thread.id,
-          history.map((row) => row.id)
-        ),
-      errors
-    );
-    // Optional research context: a notes failure never fails the turn (it is reported as an event).
-    const marketNotes = await marketNoteAssistantLines(context, runtime.now());
+    const limiter = runtime.concurrencyLimiter ?? processAssistantTurnLimiter;
+    const releaseSlot = limiter.acquire(userId);
+    if (releaseSlot === null) {
+      throw failures.RATE_LIMITED({
+        message: `Too many concurrent assistant turns (limit ${ASSISTANT_MAX_CONCURRENT_TURNS_PER_USER} per user)`,
+      });
+    }
+    let history: AssistantMessage[];
+    let earlierActions: AssistantActionRecord[];
+    let marketNotes: readonly string[];
+    let userMessage: AssistantMessage;
     const storeProposals = (
       messageId: string,
       proposals: readonly AssistantProposal[]
@@ -471,16 +478,35 @@ export const assistantSend = api.assistant.send
           ),
         errors
       );
-    const userMessage = await stored(
-      () =>
-        repository.appendMessage({
-          threadId: thread.id,
-          role: "user",
-          mode: input.mode,
-          content: input.message,
-        }),
-      errors
-    );
+    try {
+      history = await stored(
+        () => repository.listMessages(thread.id, 40),
+        errors
+      );
+      earlierActions = await storedAction(
+        () =>
+          actionsRepository.listForMessages(
+            thread.id,
+            history.map((row) => row.id)
+          ),
+        errors
+      );
+      // Optional research context: a notes failure never fails the turn (it is reported as an event).
+      marketNotes = await marketNoteAssistantLines(context, runtime.now());
+      userMessage = await stored(
+        () =>
+          repository.appendMessage({
+            threadId: thread.id,
+            role: "user",
+            mode: input.mode,
+            content: input.message,
+          }),
+        errors
+      );
+    } catch (error) {
+      releaseSlot();
+      throw error;
+    }
     const budget = {
       reserve: async () => {
         return (
@@ -520,101 +546,114 @@ export const assistantSend = api.assistant.send
       userMessage: toAssistantMessageOutput(userMessage),
     });
     const runTurn = async (): Promise<void> => {
-      let result: AssistantTurnResult;
       try {
-        result = await runAssistantTurn({
-          mode: input.mode,
-          history: history.map((row) => ({
-            role: row.role,
-            content: historyContent(
-              row.content,
-              earlierActions.filter((action) => action.messageId === row.id)
-            ),
-          })),
-          message: input.message,
-          ...(input.page === undefined ? {} : { page: input.page }),
-          ...(input.teach === true ? { teach: true } : {}),
-          marketNotes,
-          // Chart drawing ids of this turn: quant-<end of the user message id>-<n>.
-          turnId: userMessage.id,
-          client: runtime.client,
-          callProcedure: runtime.callProcedure,
-          budget,
-          maxSteps: runtime.maxSteps,
-          now: runtime.now,
-          signal: stopper.signal,
-          onEvent: (event) => stream.push(event),
-          // Chat trace for observability.snapshot: spans with counts and timings, no text.
-          tracer: processChatTracer,
-          requestId: context.requestId,
-          ...(runtime.log === undefined ? {} : { log: runtime.log }),
-        });
-      } catch (error) {
-        if (error instanceof AssistantBudgetError) {
-          throw failures.BUDGET_EXCEEDED({
-            message: "Daily assistant budget used up",
-          });
-        }
-        if (error instanceof AssistantTurnError) {
-          // Keep the transcript honest: record the failed turn with whatever tools already ran and
-          // the confirm cards it proposed.
-          await stored(
-            () =>
-              repository.appendMessage({
-                threadId: thread.id,
-                role: "assistant",
-                mode: input.mode,
-                content: `No reply: ${error.failure.message}`,
-                toolCalls: storableTrace(error.trace),
-                model: runtime.model,
-                inputTokens: error.inputTokens,
-                outputTokens: error.outputTokens,
-              }),
-            errors
-          )
-            .then((failed) => storeProposals(failed.id, error.proposals))
-            .catch(() => undefined);
-          throw failures[error.failure.code]({
-            message: error.failure.message,
-          });
-        }
-        throw error;
-      }
-      // The trace as the row check accepts it (size, entries, clean text), so the reply is always kept.
-      const trace = storableTrace(result.trace);
-      const reply = await stored(
-        () =>
-          repository.appendMessage({
-            threadId: thread.id,
-            role: "assistant",
+        let result: AssistantTurnResult;
+        try {
+          result = await runAssistantTurn({
             mode: input.mode,
-            content: result.content,
-            toolCalls: trace,
-            model: runtime.model,
-            inputTokens: result.inputTokens,
-            outputTokens: result.outputTokens,
-          }),
-        errors
-      );
-      const actions = await storeProposals(reply.id, result.proposals);
-      const refreshed = await stored(
-        () => repository.getThread({ id: thread.id, userId }),
-        errors
-      );
-      const usage = await stored(() => repository.usage(userId, day), errors);
-      stream.push({
-        type: "done",
-        result: {
-          thread: toAssistantThreadOutput(refreshed ?? thread),
-          userMessage: toAssistantMessageOutput(userMessage),
-          reply: toAssistantMessageOutput(reply),
-          trace: trace.map((entry) => ({ ...entry })),
-          stopReason: result.stopReason,
-          steps: result.steps,
-          usage: usageOutput(usage, runtime),
-          actions: actions.map(toAssistantActionOutput),
-        },
-      });
+            history: history.map((row) => ({
+              role: row.role,
+              content: historyContent(
+                row.content,
+                earlierActions.filter((action) => action.messageId === row.id)
+              ),
+            })),
+            message: input.message,
+            ...(input.page === undefined ? {} : { page: input.page }),
+            ...(input.teach === true ? { teach: true } : {}),
+            marketNotes,
+            // Chart drawing ids of this turn: quant-<end of the user message id>-<n>.
+            turnId: userMessage.id,
+            client: runtime.client,
+            callProcedure: runtime.callProcedure,
+            budget,
+            maxSteps: runtime.maxSteps,
+            now: runtime.now,
+            signal: stopper.signal,
+            onEvent: (event) => stream.push(event),
+            // Chat trace for observability.snapshot: spans with counts and timings, no text.
+            tracer: processChatTracer,
+            requestId: context.requestId,
+            sessionId: thread.id,
+            ...(runtime.variant === undefined
+              ? {}
+              : { variant: runtime.variant }),
+            ...(context.span === undefined
+              ? {}
+              : {
+                  recordMetric: (metric) => context.span?.recordMetric(metric),
+                }),
+            ...(runtime.log === undefined ? {} : { log: runtime.log }),
+          });
+        } catch (error) {
+          if (error instanceof AssistantBudgetError) {
+            throw failures.BUDGET_EXCEEDED({
+              message: "Daily assistant budget used up",
+            });
+          }
+          if (error instanceof AssistantTurnError) {
+            // Keep the transcript honest: record the failed turn with whatever tools already ran and
+            // the confirm cards it proposed.
+            await stored(
+              () =>
+                repository.appendMessage({
+                  threadId: thread.id,
+                  role: "assistant",
+                  mode: input.mode,
+                  content: `No reply: ${error.failure.message}`,
+                  toolCalls: storableTrace(error.trace),
+                  model: runtime.model,
+                  inputTokens: error.inputTokens,
+                  outputTokens: error.outputTokens,
+                }),
+              errors
+            )
+              .then((failed) => storeProposals(failed.id, error.proposals))
+              .catch(() => undefined);
+            throw failures[error.failure.code]({
+              message: error.failure.message,
+            });
+          }
+          throw error;
+        }
+        // The trace as the row check accepts it (size, entries, clean text), so the reply is always kept.
+        const trace = storableTrace(result.trace);
+        const reply = await stored(
+          () =>
+            repository.appendMessage({
+              threadId: thread.id,
+              role: "assistant",
+              mode: input.mode,
+              content: result.content,
+              toolCalls: trace,
+              model: runtime.model,
+              inputTokens: result.inputTokens,
+              outputTokens: result.outputTokens,
+            }),
+          errors
+        );
+        const actions = await storeProposals(reply.id, result.proposals);
+        const refreshed = await stored(
+          () => repository.getThread({ id: thread.id, userId }),
+          errors
+        );
+        const usage = await stored(() => repository.usage(userId, day), errors);
+        stream.push({
+          type: "done",
+          result: {
+            thread: toAssistantThreadOutput(refreshed ?? thread),
+            userMessage: toAssistantMessageOutput(userMessage),
+            reply: toAssistantMessageOutput(reply),
+            trace: trace.map((entry) => ({ ...entry })),
+            stopReason: result.stopReason,
+            steps: result.steps,
+            usage: usageOutput(usage, runtime),
+            actions: actions.map(toAssistantActionOutput),
+          },
+        });
+      } finally {
+        releaseSlot();
+      }
     };
     // The response returns before the turn ends, and the request scope closes its database
     // connection once the response is returned and its tracked tasks are done. Tracking the turn

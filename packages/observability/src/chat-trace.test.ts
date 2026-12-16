@@ -191,4 +191,128 @@ describe("createChatTracer", () => {
       trace.span({ kind: "tool", name: "s" });
     expect(tracer.get(trace.traceId)?.droppedSpans).toBe(10);
   });
+
+  it("tracks session lineage, versions, sanitized metadata, and non-binary outcomes", () => {
+    let tick = 1000;
+    const tracer = createChatTracer({
+      createId: counterIds(),
+      now: () => new Date(tick),
+    });
+    const parent = tracer.start({
+      name: "assistant.turn",
+      sessionId: "thread-1",
+      promptVersion: "assistant-prompt-v1",
+      toolsetVersion: "assistant-tools-v1",
+      variant: "canary-a",
+    });
+    parent.end({ status: "ok" });
+
+    tick = 2000;
+    const child = tracer.start({
+      name: "subagent.research",
+      sessionId: "thread-1",
+      parentTraceId: parent.traceId,
+      variant: "  sk-secret12345678901234567890123456  ",
+    });
+    child.end({ status: "ok" });
+
+    const other = tracer.start({
+      name: "assistant.turn",
+      sessionId: "thread-2",
+    });
+    other.end({ status: "ok" });
+
+    const initial = tracer.get(parent.traceId);
+    expect(initial).toMatchObject({
+      sessionId: "thread-1",
+      parentTraceId: null,
+      promptVersion: "assistant-prompt-v1",
+      toolsetVersion: "assistant-tools-v1",
+      variant: "canary-a",
+      outcome: {
+        status: "pending",
+        score: null,
+        reason: null,
+        updatedAt: null,
+      },
+    });
+    expect(Object.isFrozen(initial?.outcome)).toBe(true);
+
+    const childTrace = tracer.get(child.traceId);
+    expect(childTrace?.parentTraceId).toBe(parent.traceId);
+    expect(childTrace?.variant).not.toContain("sk-secret");
+
+    expect(tracer.listBySession("thread-1").map((t) => t.traceId)).toEqual([
+      child.traceId,
+      parent.traceId,
+    ]);
+    expect(tracer.listBySession("thread-1", 1).map((t) => t.traceId)).toEqual([
+      child.traceId,
+    ]);
+    expect(tracer.listBySession("thread-1", 0)).toHaveLength(2);
+    expect(tracer.listBySession("   ")).toEqual([]);
+
+    expect(tracer.setOutcome("missing", { status: "scored", score: 0.9 })).toBe(
+      false
+    );
+    expect(() =>
+      tracer.setOutcome(parent.traceId, { status: "scored" })
+    ).toThrow(RangeError);
+    expect(() =>
+      tracer.setOutcome(parent.traceId, { status: "scored", score: Number.NaN })
+    ).toThrow(RangeError);
+
+    tick = 3000;
+    expect(
+      tracer.setOutcome(parent.traceId, {
+        status: "scored",
+        score: 1.4,
+        reason: "Accepted by U1234567 with Bearer secret_token_12345",
+      })
+    ).toBe(true);
+    expect(tracer.get(parent.traceId)?.outcome).toEqual({
+      status: "scored",
+      score: 1,
+      reason: expect.not.stringContaining("U1234567"),
+      updatedAt: "1970-01-01T00:00:03.000Z",
+    });
+    expect(tracer.get(parent.traceId)?.outcome.reason).not.toContain(
+      "secret_token_12345"
+    );
+
+    expect(
+      tracer.setOutcome(parent.traceId, {
+        status: "scored",
+        score: -0.5,
+        reason: "   ",
+      })
+    ).toBe(true);
+    expect(tracer.get(parent.traceId)?.outcome).toMatchObject({
+      status: "scored",
+      score: 0,
+      reason: null,
+    });
+
+    expect(tracer.setOutcome(child.traceId, { status: "expired" })).toBe(true);
+    expect(tracer.get(child.traceId)?.outcome).toMatchObject({
+      status: "expired",
+      score: null,
+    });
+
+    expect(
+      tracer.setOutcome(child.traceId, { status: "expired", score: 0.25 })
+    ).toBe(true);
+    expect(tracer.get(child.traceId)?.outcome).toMatchObject({
+      status: "expired",
+      score: 0.25,
+    });
+
+    expect(
+      tracer.setOutcome(child.traceId, { status: "pending", score: 0.8 })
+    ).toBe(true);
+    expect(tracer.get(child.traceId)?.outcome).toMatchObject({
+      status: "pending",
+      score: null,
+    });
+  });
 });

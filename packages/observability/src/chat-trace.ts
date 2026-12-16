@@ -1,4 +1,5 @@
-import { redactLogFields } from "./logger.ts";
+import { redactLogFields, scrubLogText } from "./logger.ts";
+import { scrubSecretText } from "./redaction.ts";
 
 // Agent chat tracing: one trace per chat turn, with spans for the prompt build, each model call,
 // each tool step and each tool call. Spans carry timing, token counts, status and small metadata
@@ -16,6 +17,20 @@ const NAME_MAX = 96;
 export type ChatSpanKind = "prompt" | "model" | "step" | "tool";
 export type ChatSpanStatus = "ok" | "error" | "open";
 export type ChatTraceStatus = "ok" | "error" | "open";
+export type ChatTraceOutcomeStatus = "pending" | "scored" | "expired";
+
+export type ChatTraceOutcome = Readonly<{
+  status: ChatTraceOutcomeStatus;
+  score: number | null;
+  reason: string | null;
+  updatedAt: string | null;
+}>;
+
+export type ChatTraceOutcomeInput = Readonly<{
+  status: ChatTraceOutcomeStatus;
+  score?: number | null;
+  reason?: string | null;
+}>;
 
 export type ChatAttributeValue = string | number | boolean;
 export type ChatAttributes = Readonly<Record<string, ChatAttributeValue>>;
@@ -41,12 +56,18 @@ export type ChatSpan = Readonly<{
 
 export type ChatTrace = Readonly<{
   traceId: string;
+  sessionId: string | null;
+  parentTraceId: string | null;
   name: string;
   requestId: string | null;
   model: string | null;
+  promptVersion: string | null;
+  toolsetVersion: string | null;
+  variant: string | null;
   startedAt: string;
   durationMs: number | null;
   status: ChatTraceStatus;
+  outcome: ChatTraceOutcome;
   inputTokens: number;
   outputTokens: number;
   errorCode: string | null;
@@ -82,8 +103,13 @@ export interface ChatTraceHandle {
 
 export type ChatTraceStart = Readonly<{
   name: string;
+  sessionId?: string;
+  parentTraceId?: string;
   requestId?: string;
   model?: string;
+  promptVersion?: string;
+  toolsetVersion?: string;
+  variant?: string;
   attributes?: Readonly<Record<string, unknown>>;
 }>;
 
@@ -99,7 +125,10 @@ export interface ChatTracer {
   start: (start: ChatTraceStart) => ChatTraceHandle;
   /** Newest first. */
   list: (limit?: number) => readonly ChatTrace[];
+  /** Newest first, filtered to traces with matching sessionId. */
+  listBySession: (sessionId: string, limit?: number) => readonly ChatTrace[];
   get: (traceId: string) => ChatTrace | null;
+  setOutcome: (traceId: string, outcome: ChatTraceOutcomeInput) => boolean;
   reset: () => void;
 }
 
@@ -112,6 +141,27 @@ type MutableTrace = {
 
 const shortText = (value: string, max: number): string =>
   value.replace(/[\r\n\t]+/gu, " ").slice(0, max);
+
+const sanitizeTraceText = (value: string, max: number): string =>
+  shortText(scrubLogText(scrubSecretText(value)), max).trim();
+
+const optionalTraceText = (
+  value: string | null | undefined,
+  max: number
+): string | null => {
+  if (value === undefined || value === null) return null;
+  const cleaned = sanitizeTraceText(value, max);
+  return cleaned.length > 0 ? cleaned : null;
+};
+
+const clampTraceScore = (value: number): number => {
+  if (!Number.isFinite(value)) {
+    throw new RangeError("Outcome score must be a finite number");
+  }
+  const clamped = Math.min(1, Math.max(0, value));
+  const rounded = Math.round(clamped * 10_000) / 10_000;
+  return rounded === 0 ? 0 : rounded;
+};
 
 const tokenCount = (value: number): number =>
   Number.isFinite(value) && value > 0 ? Math.floor(value) : 0;
@@ -142,6 +192,7 @@ const freezeTrace = (trace: MutableTrace): ChatTrace => {
   const { startedClock: _startedClock, spans, ...rest } = trace;
   return Object.freeze({
     ...rest,
+    outcome: Object.freeze({ ...rest.outcome }),
     attributes: Object.freeze({ ...rest.attributes }),
     spans: Object.freeze(
       spans.map((span) =>
@@ -174,16 +225,23 @@ export const createChatTracer = (
   const start = (input: ChatTraceStart): ChatTraceHandle => {
     const trace: MutableTrace = {
       traceId: createId(),
+      sessionId: optionalTraceText(input.sessionId, NAME_MAX),
+      parentTraceId: optionalTraceText(input.parentTraceId, NAME_MAX),
       name: shortText(input.name, NAME_MAX),
-      requestId:
-        input.requestId === undefined
-          ? null
-          : shortText(input.requestId, NAME_MAX),
-      model:
-        input.model === undefined ? null : shortText(input.model, NAME_MAX),
+      requestId: optionalTraceText(input.requestId, NAME_MAX),
+      model: optionalTraceText(input.model, NAME_MAX),
+      promptVersion: optionalTraceText(input.promptVersion, NAME_MAX),
+      toolsetVersion: optionalTraceText(input.toolsetVersion, NAME_MAX),
+      variant: optionalTraceText(input.variant, NAME_MAX),
       startedAt: now().toISOString(),
       durationMs: null,
       status: "open",
+      outcome: {
+        status: "pending",
+        score: null,
+        reason: null,
+        updatedAt: null,
+      },
       inputTokens: 0,
       outputTokens: 0,
       errorCode: null,
@@ -268,10 +326,60 @@ export const createChatTracer = (
     return all.slice(0, count).map(freezeTrace);
   };
 
+  const listBySession = (
+    sessionId: string,
+    limit?: number
+  ): readonly ChatTrace[] => {
+    const normalized = optionalTraceText(sessionId, NAME_MAX);
+    if (normalized === null) return [];
+    const matching = [...traces.values()]
+      .reverse()
+      .filter((trace) => trace.sessionId === normalized);
+    const count =
+      limit === undefined || limit <= 0 ? matching.length : Math.floor(limit);
+    return matching.slice(0, count).map(freezeTrace);
+  };
+
   const get = (traceId: string): ChatTrace | null => {
     const trace = traces.get(traceId);
     return trace === undefined ? null : freezeTrace(trace);
   };
 
-  return Object.freeze({ start, list, get, reset: () => traces.clear() });
+  const setOutcome = (
+    traceId: string,
+    input: ChatTraceOutcomeInput
+  ): boolean => {
+    const trace = traces.get(traceId);
+    if (trace === undefined) return false;
+    let score: number | null;
+    if (input.status === "pending") {
+      score = null;
+    } else if (input.status === "scored") {
+      if (input.score === undefined || input.score === null) {
+        throw new RangeError("Scored outcome requires a finite score");
+      }
+      score = clampTraceScore(input.score);
+    } else {
+      score =
+        input.score === undefined || input.score === null
+          ? null
+          : clampTraceScore(input.score);
+    }
+    trace.outcome = {
+      status: input.status,
+      score,
+      reason: optionalTraceText(input.reason, ATTRIBUTE_TEXT_MAX),
+      updatedAt: now().toISOString(),
+    };
+    return true;
+  };
+
+  return Object.freeze({
+    start,
+    list,
+    listBySession,
+    get,
+    setOutcome,
+    reset: () => traces.clear(),
+  });
 };

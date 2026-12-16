@@ -18,6 +18,10 @@
       "import": "./src/index.ts",
       "default": "./src/index.ts"
     },
+    "./agent-assurances": {
+      "import": "./src/agent-assurances.ts",
+      "default": "./src/agent-assurances.ts"
+    },
     "./chat-trace": {
       "import": "./src/chat-trace.ts",
       "default": "./src/chat-trace.ts"
