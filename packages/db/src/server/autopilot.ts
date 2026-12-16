@@ -32,6 +32,7 @@ import {
 export const AUTOPILOT_CAMPAIGN_LIST_MAX = 100;
 export const AUTOPILOT_CANDIDATE_LIST_MAX = 500;
 export const AUTOPILOT_LEDGER_SAMPLE_MAX = 2000;
+export const AUTOPILOT_LEDGER_DEFINITIONS_MAX = 64;
 
 export type AutopilotCampaignRecord = typeof autopilotCampaigns.$inferSelect;
 export type AutopilotCandidateRecord = typeof autopilotCandidates.$inferSelect;
@@ -109,6 +110,11 @@ export type AutopilotLedgerTrial = Readonly<{
   lastT: Date;
 }>;
 
+export type AutopilotLedgerDefinition = Readonly<{
+  id: string;
+  definition: Record<string, unknown>;
+}>;
+
 export type AutopilotCandidateFilters = Readonly<{
   campaignId: string;
   status?: AutopilotCandidateStatus;
@@ -176,6 +182,13 @@ export type AutopilotRepository = Readonly<{
   ledger: (
     input: Readonly<{ series: string; excludeId: string; sample: number }>
   ) => Promise<Readonly<{ total: number; others: AutopilotLedgerTrial[] }>>;
+  /**
+   * Deterministic uniform pseudorandom sample of candidate definitions across the series
+   * (ordered by md5(id)) for return-stream correlation calibration of N_eff.
+   */
+  ledgerDefinitions?: (
+    input: Readonly<{ series: string; excludeId: string; limit: number }>
+  ) => Promise<AutopilotLedgerDefinition[]>;
   /** Null when the candidate is not verified or already has a deployment request. */
   recordHandoff: (
     input: Readonly<{
@@ -347,6 +360,22 @@ export const createAutopilotRepository = (
       .limit(bound(input.sample, AUTOPILOT_LEDGER_SAMPLE_MAX));
     return { others, total: Number(count?.total ?? 0) };
   },
+  ledgerDefinitions: async (input) =>
+    await database
+      .select({
+        definition: candidates.definition,
+        id: candidates.id,
+      })
+      .from(candidates)
+      .where(
+        and(
+          eq(candidates.series, input.series),
+          ne(candidates.id, input.excludeId),
+          gt(candidates.returnsStd, 0)
+        )
+      )
+      .orderBy(sql`md5(${candidates.id})`)
+      .limit(bound(input.limit, AUTOPILOT_LEDGER_DEFINITIONS_MAX)),
   listCampaigns: async (limit) =>
     await database
       .select()

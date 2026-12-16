@@ -202,3 +202,5 @@ tests/test_gann_bar_extremes.py
 tests/test_forward_paper_runner_nautilus.py
 tests/test_chex_0dte_backtest.py
 tests/test_residual_reversion.py
+tests/test_bearish_options_sleeve.py
+tests/test_bearish_options_sleeve_nautilus.py

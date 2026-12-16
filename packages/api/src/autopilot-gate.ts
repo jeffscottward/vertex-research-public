@@ -91,6 +91,8 @@ export type AutopilotLedger = Readonly<{
   key: string;
   /** Every trial on the series, including the candidate itself. */
   total: number;
+  /** Correlation-calibrated effective independent trials in [1, total]; omitted uses raw total. */
+  effectiveTrials?: number | null;
   /** A sample of other trials, without the candidate. */
   others: readonly TrialReturns[];
 }>;
@@ -115,6 +117,7 @@ export type GateReport = Readonly<{
     finalP50: number;
   }> | null;
   deflatedSharpe: Readonly<{
+    effectiveTrials?: number;
     probability: number;
     sharpe: number;
     expectedMaxSharpe: number;
@@ -201,6 +204,33 @@ const runDefinition = (
     series === undefined ? {} : { series: true },
     series
   );
+
+/** Per-bar in-sample returns of one definition; used for correlation calibration of N_eff. */
+export const inSampleReturns = (
+  bars: BarColumns,
+  definition: StrategyDefinition,
+  costBps: number,
+  sectorQuadrants?: SectorQuadrantSeries,
+  dailySeries?: StrategySeriesInput
+): number[] => {
+  requireBars(bars);
+  const end = splitIndex(bars.c.length);
+  const inSample = slice(bars, end);
+  const run = runDefinition(
+    inSample,
+    definition,
+    costBps,
+    sectorQuadrants,
+    dailySeries
+  );
+  const returns: number[] = [];
+  for (let index = 1; index < end; index += 1) {
+    returns.push(
+      (run.equity[index] as number) / (run.equity[index - 1] as number) - 1
+    );
+  }
+  return returns;
+};
 
 /** Runs the definition on the in-sample bars only and scores it. Breeding uses nothing else. */
 export const evaluateInSample = (
@@ -299,6 +329,24 @@ const curveOf = (bars: BarColumns, equity: Float64Array) =>
     t: iso(bars, index),
   }));
 
+const dsrCheckDetail = (
+  dsr: Readonly<{
+    effectiveTrials?: number;
+    expectedMaxSharpe: number;
+  }> | null,
+  reason: string | null,
+  total: number
+): string => {
+  if (dsr === null) return String(reason);
+  if (
+    dsr.effectiveTrials !== undefined &&
+    Math.abs(dsr.effectiveTrials - total) >= 0.05
+  ) {
+    return `In-sample Sharpe deflated for ${dsr.effectiveTrials.toFixed(1)} effective independent trials (from ${total} raw trials) on this series (expected maximum ${format(dsr.expectedMaxSharpe, 4)} per bar).`;
+  }
+  return `In-sample Sharpe deflated for ${total} trials on this series (expected maximum ${format(dsr.expectedMaxSharpe, 4)} per bar).`;
+};
+
 /**
  * Runs the fixed gate (all checks except the neighbour check, which the refine step adds). The
  * ledger total must count every trial on the series: every bred, random and neighbour candidate.
@@ -351,6 +399,9 @@ export const evaluateGate = (
   );
   const testing = multipleTesting(
     {
+      ...(ledger.effectiveTrials === undefined
+        ? {}
+        : { effectiveTrials: ledger.effectiveTrials }),
       key: ledger.key,
       others: ledger.others,
       scope: "autopilot",
@@ -402,9 +453,7 @@ export const evaluateGate = (
       dsr !== null && dsr.probability >= gate.deflatedSharpeMin,
       dsr?.probability ?? null,
       `>= ${gate.deflatedSharpeMin}`,
-      dsr === null
-        ? String(testing.deflatedSharpeReason)
-        : `In-sample Sharpe deflated for ${ledger.total} trials on this series (expected maximum ${format(dsr.expectedMaxSharpe, 4)} per bar).`
+      dsrCheckDetail(dsr, testing.deflatedSharpeReason, ledger.total)
     ),
     check(
       "fdr",
@@ -444,6 +493,9 @@ export const evaluateGate = (
       dsr === null
         ? null
         : {
+            ...(dsr.effectiveTrials === undefined
+              ? {}
+              : { effectiveTrials: dsr.effectiveTrials }),
             expectedMaxSharpe: dsr.expectedMaxSharpe,
             probability: dsr.probability,
             sharpe: dsr.sharpe,

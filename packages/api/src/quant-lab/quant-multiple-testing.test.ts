@@ -4,8 +4,13 @@ import {
   benjaminiHochberg,
   type CurrentTrial,
   deflatedSharpe,
+  effectiveTrialsFromSeries,
   expectedMaxSharpe,
+  MAX_EFFECTIVE_TRIALS_MATRIX,
   multipleTesting,
+  pairwiseCorrelation,
+  scaleEffectiveTrials,
+  symmetricEigenvalues,
   type TrialReturns,
   usableTrial,
 } from "./quant-multiple-testing.ts";
@@ -43,7 +48,198 @@ describe("expectedMaxSharpe", () => {
       0.113_172_001_865_132_14,
       8
     );
-    return expect(expectedMaxSharpe(1, 0.5)).toBe(0);
+    expect(expectedMaxSharpe(1, 0.5)).toBe(0);
+    expect(expectedMaxSharpe(0.5, 0.5)).toBe(0);
+    // Linear interpolation on (1, 2) stays continuous and non-negative.
+    expect(expectedMaxSharpe(1.5, 0.01)).toBeCloseTo(
+      0.5 * expectedMaxSharpe(2, 0.01),
+      12
+    );
+    return expect(expectedMaxSharpe(1.25, 0.01)).toBeGreaterThan(0);
+  });
+});
+
+describe("effectiveTrialsFromSeries", () => {
+  const wave = (phase: number, freq: number, length = 60): number[] =>
+    Array.from({ length }, (_, index) =>
+      Math.sin(((index + 1) * freq + phase) * 0.37)
+    );
+
+  // Build K mutually orthogonal zero-mean streams using the discrete cosine basis (DCT-II).
+  const orthogonalBasis = (count: number, length = 64): number[][] =>
+    Array.from({ length: count }, (_, row) =>
+      Array.from(
+        { length },
+        (_, col) =>
+          0.01 * Math.cos((Math.PI * (row + 1) * (col + 0.5)) / length)
+      )
+    );
+
+  it("handles pairwiseCorrelation edge cases and non-finite entries", () => {
+    const a = wave(0, 1, 25);
+    const b = a.map((value) => 2 * value + 0.5);
+    expect(pairwiseCorrelation(a, b, 20)).toBeCloseTo(1, 12);
+    expect(
+      pairwiseCorrelation(
+        a,
+        a.map((value) => -value),
+        20
+      )
+    ).toBeCloseTo(-1, 12);
+    // Skips non-finite entries when enough finite pairs overlap.
+    expect(
+      pairwiseCorrelation(
+        [...a, Number.NaN],
+        [...b, Number.POSITIVE_INFINITY],
+        20
+      )
+    ).toBeCloseTo(1, 12);
+    // Too few finite overlapping observations returns null.
+    expect(
+      pairwiseCorrelation(
+        [1, 2, Number.NaN, 4, 5],
+        [1, 2, 3, Number.POSITIVE_INFINITY, 5],
+        4
+      )
+    ).toBeNull();
+    // Zero-variance stream returns null.
+    expect(pairwiseCorrelation(a, new Array(25).fill(0.01), 20)).toBeNull();
+    return expect(
+      pairwiseCorrelation(new Array(25).fill(0.01), a, 20)
+    ).toBeNull();
+  });
+
+  it("computes symmetricEigenvalues for empty, 1x1, diagonal, and correlated matrices", () => {
+    expect(symmetricEigenvalues([])).toEqual([]);
+    expect(symmetricEigenvalues([[3.5]])).toEqual([3.5]);
+    expect(
+      symmetricEigenvalues([
+        [1, 0],
+        [0, 1],
+      ])
+    ).toEqual([1, 1]);
+    // 2x2 matrix with negative tau branch: a_00 = 3, a_11 = 1, a_01 = 1 -> 2 +/- sqrt(2).
+    const eigs = symmetricEigenvalues([
+      [3, 1],
+      [1, 1],
+    ]);
+    expect(eigs[0]).toBeCloseTo(2 + Math.SQRT2, 10);
+    return expect(eigs[1]).toBeCloseTo(2 - Math.SQRT2, 10);
+  });
+
+  it("returns exact boundary counts for N=0, N=1, identical, orthogonal, and opposite streams", () => {
+    expect(effectiveTrialsFromSeries([])).toEqual({
+      averageCorrelation: 0,
+      averagePositiveCorrelation: 0,
+      effectiveTrials: 0,
+      rawTrials: 0,
+      sampled: 0,
+    });
+    expect(effectiveTrialsFromSeries([], { totalTrials: 12 })).toMatchObject({
+      effectiveTrials: 12,
+      rawTrials: 12,
+      sampled: 0,
+    });
+    const single = wave(0, 1, 40);
+    expect(effectiveTrialsFromSeries([single])).toEqual({
+      averageCorrelation: 0,
+      averagePositiveCorrelation: 0,
+      effectiveTrials: 1,
+      rawTrials: 1,
+      sampled: 1,
+    });
+    // Single sampled stream with totalTrials > 1 falls back conservatively to totalTrials.
+    expect(
+      effectiveTrialsFromSeries([single], { totalTrials: 500 }).effectiveTrials
+    ).toBe(500);
+    // Identical streams collapse to N_eff = 1.
+    const clones = effectiveTrialsFromSeries([single, single, single, single]);
+    expect(clones.effectiveTrials).toBeCloseTo(1, 10);
+    expect(clones.averageCorrelation).toBeCloseTo(1, 10);
+    expect(clones.averagePositiveCorrelation).toBeCloseTo(1, 10);
+    // Orthogonal streams stay at N_eff = M.
+    const orth = orthogonalBasis(6);
+    const orthResult = effectiveTrialsFromSeries(orth);
+    expect(orthResult.effectiveTrials).toBeCloseTo(6, 10);
+    expect(orthResult.averageCorrelation).toBeCloseTo(0, 10);
+    // Exact opposite pair (+r, -r) stays at N_eff = 2 (no false discount for negative correlation).
+    const opposite = effectiveTrialsFromSeries([
+      single,
+      single.map((value) => -value),
+    ]);
+    expect(opposite.averageCorrelation).toBeCloseTo(-1, 10);
+    expect(opposite.averagePositiveCorrelation).toBe(0);
+    return expect(opposite.effectiveTrials).toBeCloseTo(2, 10);
+  });
+
+  it("preserves exact cluster counts under unequal cluster sizes (strict monotonicity)", () => {
+    const basis = orthogonalBasis(5);
+    const [b0, b1, b2, b3, b4] = basis as [
+      number[],
+      number[],
+      number[],
+      number[],
+      number[],
+    ];
+    // 10 clones of b0 plus 4 orthogonal streams -> exact K = 5 independent trials.
+    const imbalanced = [
+      ...Array.from({ length: 10 }, () => b0),
+      b1,
+      b2,
+      b3,
+      b4,
+    ];
+    const result = effectiveTrialsFromSeries(imbalanced);
+    expect(result.effectiveTrials).toBeCloseTo(5, 9);
+    // Adding more clones of b0 never reduces N_eff.
+    const moreClones = [...imbalanced, b0, b0, b0, b0, b0];
+    return expect(
+      effectiveTrialsFromSeries(moreClones).effectiveTrials
+    ).toBeCloseTo(5, 9);
+  });
+
+  it("scales subsamples linearly and handles edge cases in scaleEffectiveTrials", () => {
+    expect(scaleEffectiveTrials(5, 10, 0)).toBe(0);
+    expect(scaleEffectiveTrials(5, 1, 200)).toBe(200);
+    expect(scaleEffectiveTrials(5, Number.NaN, 200)).toBe(200);
+    expect(scaleEffectiveTrials(Number.NaN, 10, 200)).toBe(200);
+    expect(scaleEffectiveTrials(4, 10, 8)).toBe(4);
+    expect(scaleEffectiveTrials(1, 20, 2000)).toBe(1);
+    expect(scaleEffectiveTrials(20, 20, 2000)).toBe(2000);
+    // Equicorrelated rho = 0.75: N_eff(20) = 1 + 19*0.25 = 5.75 -> N_eff(2000) = 1 + 1999*0.25 = 500.75.
+    expect(scaleEffectiveTrials(5.75, 20, 2000)).toBeCloseTo(500.75, 10);
+    // Integration via totalTrials option and matrix limit guard.
+    const [o0, o1] = orthogonalBasis(2) as [number[], number[]];
+    const scaled = effectiveTrialsFromSeries([o0, o0, o1, o1], {
+      totalTrials: 100,
+    });
+    expect(scaled.rawTrials).toBe(100);
+    expect(scaled.sampled).toBe(4);
+    // sampleEffective = 2, m = 4 -> r = 1/3 -> 1 + 99/3 = 34.
+    expect(scaled.effectiveTrials).toBeCloseTo(34, 9);
+    // Explicit minOverlap clamping (>= 3) and NaN fallback to default (20).
+    const short = [0.01, -0.02, 0.03, -0.01, 0.02];
+    expect(
+      effectiveTrialsFromSeries([short, short], { minOverlap: 5 })
+        .effectiveTrials
+    ).toBeCloseTo(1, 10);
+    expect(
+      effectiveTrialsFromSeries([short.slice(0, 2), short.slice(0, 2)], {
+        minOverlap: 1,
+      }).effectiveTrials
+    ).toBeCloseTo(2, 10);
+    expect(
+      effectiveTrialsFromSeries([short, short], { minOverlap: Number.NaN })
+        .effectiveTrials
+    ).toBeCloseTo(2, 10);
+    // Uncorrelated fallback for zero-variance peer (null correlation -> rho = 0).
+    const withFlat = effectiveTrialsFromSeries([o0, new Array(64).fill(0)]);
+    expect(withFlat.effectiveTrials).toBeCloseTo(2, 10);
+    return expect(() =>
+      effectiveTrialsFromSeries(
+        Array.from({ length: MAX_EFFECTIVE_TRIALS_MATRIX + 1 }, () => [0])
+      )
+    ).toThrow(RangeError);
   });
 });
 
@@ -144,6 +340,7 @@ describe("multipleTesting", () => {
       usableTrials: 3,
     });
     expect(result.deflatedSharpe?.trials).toBe(4);
+    expect(result.deflatedSharpe?.effectiveTrials).toBeUndefined();
     expect(result.deflatedSharpe?.expectedMaxSharpe).toBeGreaterThan(0);
     expect(result.deflatedSharpeReason).toBeNull();
     expect(result.benjaminiHochberg).toMatchObject({
@@ -207,6 +404,47 @@ describe("multipleTesting", () => {
     );
     return expect(flat.benjaminiHochbergReason).toContain(
       "three equity returns"
+    );
+  });
+
+  it("deflates with effectiveTrials while preserving integer raw trials", () => {
+    const others = [trial("b", 0.0002), trial("c", -0.0004)];
+    const raw = multipleTesting(
+      { key: "series-1", others, scope: "autopilot", total: 2000 },
+      current(0.0015)
+    );
+    const calibrated = multipleTesting(
+      {
+        effectiveTrials: 5,
+        key: "series-1",
+        others,
+        scope: "autopilot",
+        total: 2000,
+      },
+      current(0.0015)
+    );
+    expect(calibrated.deflatedSharpe?.trials).toBe(2000);
+    expect(calibrated.deflatedSharpe?.effectiveTrials).toBe(5);
+    expect(calibrated.deflatedSharpe!.expectedMaxSharpe).toBeLessThan(
+      raw.deflatedSharpe!.expectedMaxSharpe
+    );
+    expect(calibrated.deflatedSharpe!.probability).toBeGreaterThan(
+      raw.deflatedSharpe!.probability
+    );
+    // Out-of-range effectiveTrials is ignored and falls back to raw total.
+    const invalid = multipleTesting(
+      {
+        effectiveTrials: 5000,
+        key: "series-1",
+        others,
+        scope: "autopilot",
+        total: 2000,
+      },
+      current(0.0015)
+    );
+    expect(invalid.deflatedSharpe?.effectiveTrials).toBeUndefined();
+    return expect(invalid.deflatedSharpe?.expectedMaxSharpe).toBe(
+      raw.deflatedSharpe?.expectedMaxSharpe
     );
   });
 });

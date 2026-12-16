@@ -6,10 +6,11 @@ import statistics
 import unittest
 
 from backtesting.optimizer import (
-    MAX_GRID_SIZE, MAX_MARKETS, BooleanParam, ChoiceParam, DecimalParam, EvolutionSettings, IntegerParam, NSGASettings,
-    Objective, OptimizerConfig, OptimizerLimitError, ParameterSpace, ValidationConfig, Window, deflated_sharpe_ratio,
-    expected_max_sharpe, optimize, pareto_front, probability_of_backtest_overfitting, robust_score,
-    split_in_out_of_sample, stitch_metrics, walk_forward_windows,
+    MAX_EFFECTIVE_TRIALS_MATRIX, MAX_GRID_SIZE, MAX_MARKETS, BooleanParam, ChoiceParam, DecimalParam,
+    EvolutionSettings, IntegerParam, NSGASettings, Objective, OptimizerConfig, OptimizerLimitError, ParameterSpace,
+    ValidationConfig, Window, deflated_sharpe_ratio, effective_trials, expected_max_sharpe, optimize, pareto_front,
+    probability_of_backtest_overfitting, robust_score, scale_effective_trials, split_in_out_of_sample, stitch_metrics,
+    symmetric_eigenvalues, walk_forward_windows,
 )
 
 SMOOTH = ParameterSpace((DecimalParam("x", -2.0, 2.0), DecimalParam("y", -2.0, 2.0)))
@@ -364,6 +365,99 @@ class DiagnosticsTests(unittest.TestCase):
         self.assertEqual(expected_max_sharpe(10, 0.0), 0.0)
         with self.assertRaises(ValueError):
             deflated_sharpe_ratio(0.3, 1, 0.01, 100)
+
+    def test_effective_trials_edges_clusters_monotonicity_and_dsr(self):
+        # Walsh/Hadamard orthogonal basis of length 64 (exact parity with TS unit tests).
+        def orthogonal_basis(count: int, length: int = 64) -> list[list[float]]:
+            rows = []
+            for row in range(count):
+                series = []
+                for col in range(length):
+                    bits = (row + 1) & col
+                    parity = 0
+                    while bits > 0:
+                        parity ^= bits & 1
+                        bits >>= 1
+                    series.append(0.01 if parity == 0 else -0.01)
+                rows.append(series)
+            return rows
+
+        # Empty & N=1 boundaries.
+        self.assertEqual(effective_trials([]).effective_trials, 0.0)
+        self.assertEqual(effective_trials([], total_trials=12).effective_trials, 12.0)
+        basis = orthogonal_basis(6)
+        self.assertEqual(effective_trials([basis[0]]).effective_trials, 1.0)
+        self.assertEqual(effective_trials([basis[0]], total_trials=500).effective_trials, 500.0)
+        # Identical streams collapse to N_eff = 1.
+        clones = effective_trials([basis[0]] * 5)
+        self.assertAlmostEqual(clones.effective_trials, 1.0, places=10)
+        self.assertAlmostEqual(clones.average_correlation, 1.0, places=10)
+        # Orthogonal streams stay at N_eff = M.
+        orth = effective_trials(basis)
+        self.assertAlmostEqual(orth.effective_trials, 6.0, places=10)
+        self.assertAlmostEqual(orth.average_correlation, 0.0, places=10)
+        # Opposite pair (+r, -r) stays at N_eff = 2 (no false discount for negative correlation).
+        opposite = effective_trials([basis[0], [-v for v in basis[0]]])
+        self.assertAlmostEqual(opposite.average_correlation, -1.0, places=10)
+        self.assertEqual(opposite.average_positive_correlation, 0.0)
+        self.assertAlmostEqual(opposite.effective_trials, 2.0, places=10)
+        # Unequal clusters: 10 clones + 4 orthogonal streams -> exact K = 5; adding more clones stays 5.
+        imbalanced = [basis[0]] * 10 + basis[1:5]
+        self.assertAlmostEqual(effective_trials(imbalanced).effective_trials, 5.0, places=9)
+        self.assertAlmostEqual(effective_trials(imbalanced + [basis[0]] * 5).effective_trials, 5.0, places=9)
+        # Date-keyed return maps match sequence-aligned streams.
+        dates = [f"2024-01-{day:02d}" for day in range(1, 65)]
+        mapped = [{d: v for d, v in zip(dates, row)} for row in [basis[0], basis[0], basis[1], basis[1]]]
+        res_map = effective_trials(mapped, total_trials=100)
+        self.assertAlmostEqual(res_map.effective_trials, 34.0, places=9)
+        # Subsample scaling & eigenvalue sanity.
+        self.assertAlmostEqual(scale_effective_trials(5.75, 20, 2000), 500.75, places=10)
+        self.assertEqual(scale_effective_trials(5.0, 1, 200), 200.0)
+        self.assertEqual(symmetric_eigenvalues([]), [])
+        self.assertEqual(symmetric_eigenvalues([[3.5]]), [3.5])
+        eigs = symmetric_eigenvalues([[3.0, 1.0], [1.0, 1.0]])
+        self.assertAlmostEqual(eigs[0], 2.0 + math.sqrt(2.0), places=10)
+        self.assertAlmostEqual(eigs[1], 2.0 - math.sqrt(2.0), places=10)
+        # Continuous effective_trials in deflated_sharpe_ratio (including 1.0 <= N_eff < 2.0).
+        raw_dsr = deflated_sharpe_ratio(0.15, 2000, 0.01, 250)
+        cal_dsr = deflated_sharpe_ratio(0.15, 2000, 0.01, 250, effective_trials=1.5)
+        self.assertEqual(cal_dsr.n_trials, 2000)
+        self.assertEqual(cal_dsr.effective_trials, 1.5)
+        self.assertAlmostEqual(cal_dsr.expected_max_sharpe, 0.5 * expected_max_sharpe(2, 0.01), places=12)
+        self.assertGreater(cal_dsr.probability, raw_dsr.probability)
+        psr = deflated_sharpe_ratio(0.15, 2000, 0.01, 250, effective_trials=1.0)
+        self.assertEqual(psr.expected_max_sharpe, 0.0)
+        # Pairwise correlation edge cases: NaN/Inf skipping, zero variance, and < min_overlap.
+        with_nan = [basis[0] + [math.nan], basis[0] + [math.inf]]
+        self.assertAlmostEqual(effective_trials(with_nan).effective_trials, 1.0, places=10)
+        self.assertAlmostEqual(effective_trials([basis[0], [0.01] * 64]).effective_trials, 2.0, places=10)
+        self.assertAlmostEqual(effective_trials([basis[0][:10], basis[0][:10]], min_overlap=20).effective_trials, 2.0, places=10)
+        # scale_effective_trials edge cases.
+        self.assertEqual(scale_effective_trials(5.0, 10, 0), 0.0)
+        self.assertEqual(scale_effective_trials(math.nan, 10, 200), 200.0)
+        self.assertEqual(scale_effective_trials(4.0, 10, 8), 4.0)
+        # OptimizationResult.to_dict() omits effective_trials when None (preserves strict API schema).
+        opt_space = ParameterSpace((IntegerParam("x", 0, 2),))
+        opt_res = optimize(lambda p, w, m: {"sharpe": [0.5, 1.0, 2.0][p["x"]]}, opt_space,
+                           config("grid", metric="sharpe", n=252, sharpe_periods_per_year=252))
+        opt_dict = opt_res.to_dict()
+        self.assertNotIn("effective_trials", opt_dict["diagnostics"]["deflated_sharpe"])
+        wf_res = optimize(lambda p, w, m: {"sharpe": [0.5, 1.0, 2.0][p["x"]]}, opt_space,
+                          config("grid", metric="sharpe", n=252, sharpe_periods_per_year=252,
+                                 validation=ValidationConfig("walk_forward", 100, train_length=40, test_length=20)))
+        for fold in wf_res.to_dict()["validation"]["folds"]:
+            if fold["diagnostics"]["deflated_sharpe"] is not None:
+                self.assertNotIn("effective_trials", fold["diagnostics"]["deflated_sharpe"])
+        # Validation errors.
+        with self.assertRaises(ValueError):
+            effective_trials([[0.0]] * (MAX_EFFECTIVE_TRIALS_MATRIX + 1))
+        with self.assertRaises(ValueError):
+            effective_trials(basis[:2], min_overlap=2)
+        with self.assertRaises(ValueError):
+            effective_trials([basis[0], {"2024-01-01": 0.01}])
+        for bad_total in (math.nan, math.inf, True, -1, 1.5):
+            with self.assertRaises(ValueError):
+                effective_trials([], total_trials=bad_total)  # type: ignore[arg-type]
 
     def test_optimizer_dsr_uses_trial_sharpes(self):
         space = ParameterSpace((IntegerParam("x", 0, 4),))

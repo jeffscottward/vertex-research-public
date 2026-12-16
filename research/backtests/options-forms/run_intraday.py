@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import argparse
 import dataclasses
+import gzip
 import importlib.util
 import json
 import sys
@@ -42,6 +43,7 @@ def _daily_study():
 
 daily = _daily_study()
 
+from backtesting.optimizer import effective_trials as compute_effective_trials  # noqa: E402
 from strategies import noise_band_retest as five_minute  # noqa: E402
 from strategies import noise_band_run as one_minute  # noqa: E402
 from strategies.qc_ports import forms as fm  # noqa: E402
@@ -104,7 +106,45 @@ def prior_trials(path: Path, cost_scale: float, has_measured_core7: bool) -> dic
     sharpes = trials.get("dailySharpes")
     if sharpes is not None and len(sharpes) != trials["count"]:
         raise SystemExit(f"{path}: {len(sharpes)} trial values for {trials['count']} trials")
-    return {"count": trials["count"], "variance": trials["dailySharpeVariance"], "sharpes": sharpes}
+    return {"count": trials["count"], "variance": trials["dailySharpeVariance"], "sharpes": sharpes,
+            "effectiveTrials": trials.get("effectiveTrials")}
+
+
+def load_prior_returns(prior_path: Path, explicit_path: Path | None) -> dict[str, dict[str, float]] | None:
+    """Load daily return maps from --prior-returns or the auto-detected <prior>.returns.json.gz sidecar."""
+    target = explicit_path if explicit_path is not None else daily.returns_sidecar_path(prior_path)
+    if not target.is_file():
+        if explicit_path is not None:
+            raise SystemExit(f"Missing --prior-returns file: {target}")
+        return None
+    if target.suffix == ".gz":
+        with gzip.open(target, "rt", encoding="utf-8") as handle:
+            payload = json.load(handle)
+    else:
+        payload = json.loads(target.read_text(encoding="utf-8"))
+    if not isinstance(payload, dict):
+        raise SystemExit(f"Invalid prior returns payload in {target}")
+    return payload
+
+
+def resolve_effective_trials(
+    prior_returns: dict[str, dict[str, float]] | None,
+    intraday_returns: dict[str, dict[str, float]],
+    prior_effective: float | None,
+    n_trials: int,
+) -> tuple[float | None, str, object | None]:
+    """Select joint correlation calibration, conservative additive bound, or raw trials fallback."""
+    if prior_returns:
+        merged_returns = {**prior_returns, **intraday_returns}
+        if len(merged_returns) >= 2:
+            estimate = compute_effective_trials(
+                [merged_returns[key] for key in sorted(merged_returns)], total_trials=n_trials,
+            )
+            return estimate.effective_trials, "joint_correlations", estimate
+    if prior_effective is not None and intraday_returns:
+        intra_est = compute_effective_trials([intraday_returns[key] for key in sorted(intraday_returns)])
+        return min(float(n_trials), float(prior_effective) + intra_est.effective_trials), "additive_bound", None
+    return None, "raw_trials", None
 
 
 def cost_facts(result, priced, capital: float) -> dict:
@@ -150,6 +190,8 @@ def main() -> None:
     parser.add_argument("--ib", required=True, type=Path, help="directory with <SYMBOL>/*.csv 5-minute bars")
     parser.add_argument("--spy-1min", required=True, type=Path, help="SPY 1-minute bars (2008 to 2021)")
     parser.add_argument("--prior", required=True, type=Path, help="results.json of run.py under the same option model")
+    parser.add_argument("--prior-returns", type=Path, default=None,
+                        help="optional daily return maps JSON(.gz) sidecar from run.py for joint N_eff calibration")
     parser.add_argument("--out", required=True, type=Path)
     parser.add_argument("--capital", type=float, required=True, help="account value for sizing (rounded)")
     parser.add_argument("--cost-scale", type=float, default=1.0,
@@ -164,6 +206,7 @@ def main() -> None:
     daily._finite_number(args.cost_scale, "--cost-scale", non_negative=True)
     measured = daily.load_measured_quotes(args.chain) if args.chain else None
     trials: dict[str, float] = {}
+    intraday_returns: dict[str, dict[str, float]] = {}
     forms = fi.study_forms()
     if args.only:
         wanted = set(args.only.split(","))
@@ -212,6 +255,7 @@ def main() -> None:
             run["result"], run["gap"], run["engine"] = base.nautilus_run(book.trades, args.capital, keys)
             run["daily"] = it.daily_result(run["result"])
             trials[f"form:{form.key}"] = study.daily_sharpe(run["daily"])
+            intraday_returns[f"form:{form.key}"] = base.returns_by_day(run["daily"])
             if form.rule is fm.always_on:
                 # The same basket started later: the baseline Sharpe of check G7 is the mean over the phases.
                 run["phases"] = [al.sharpe(al.daily_returns(run["daily"].equity))]
@@ -230,6 +274,10 @@ def main() -> None:
     # runs far from them (a form that loses on every trade) would raise it and lower every deflated Sharpe.
     exact = prior["sharpes"] is not None
     trial_variance = variance([*prior["sharpes"].values(), *trials.values()]) if exact else prior["variance"]
+    prior_returns = load_prior_returns(args.prior, args.prior_returns)
+    n_eff, neff_source, neff_estimate = resolve_effective_trials(
+        prior_returns, intraday_returns, prior["effectiveTrials"], n_trials,
+    )
     baseline_sharpe = {key: mean(run["phases"]) for key, run in done.items() if run["phases"]}
     rows = []
     for item in forms:
@@ -241,7 +289,8 @@ def main() -> None:
                "checks": [], "baselineSharpe": None, "baselinePhaseSharpes": run["phases"], "passesGate": False,
                "passesLowerBar": False, "refusedBars": run["refused"]}
         if run["result"] is not None:
-            stats = base.run_stats(run["daily"], run["priced"], args.capital, n_trials, trial_variance)
+            stats = base.run_stats(run["daily"], run["priced"], args.capital, n_trials, trial_variance,
+                                   effective_trials=n_eff)
             # At the close of a bar, not of a day: a spread that opens and closes inside one day counts.
             stats["maxOpenRisk"] = it.max_open_risk(run["result"], run["priced"])
             stats.update(cost_facts(run["result"], run["priced"], args.capital))
@@ -259,7 +308,10 @@ def main() -> None:
         "lowerBar": daily.funded_pie.LOWER_BAR, "start": daily.START, "costScale": args.cost_scale,
         "measuredCore7": measured_core7,
         "baselinePhaseDays": list(PHASE_DAYS),
-        "trials": {"count": n_trials, "prior": prior["count"], "forms": len(trials),
+        "trials": {"count": n_trials, "effectiveTrials": n_eff, "effectiveTrialsSource": neff_source,
+                   "averageCorrelation": None if neff_estimate is None else neff_estimate.average_correlation,
+                   "averagePositiveCorrelation": None if neff_estimate is None else neff_estimate.average_positive_correlation,
+                   "prior": prior["count"], "forms": len(trials),
                    "dailySharpeVariance": trial_variance, "varianceIncludesIntradayRuns": exact,
                    "dailySharpes": dict(sorted(trials.items()))},
         "ivRule": "last bar of a day: the index value of that day; earlier bars: the last value before that day",
