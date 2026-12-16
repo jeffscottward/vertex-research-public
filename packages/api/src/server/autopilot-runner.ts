@@ -17,9 +17,14 @@ import {
   evaluateInSample,
   type GateReport,
   type InSampleResult,
+  inSampleReturns,
   neighbourCheck,
   outOfSampleSharpe,
 } from "../autopilot-gate.ts";
+import {
+  effectiveTrialsFromSeries,
+  scaleEffectiveTrials,
+} from "../quant-lab/quant-multiple-testing.ts";
 import {
   type AutopilotGenome,
   genomeDefinition,
@@ -71,6 +76,8 @@ import {
 // Research only: no broker client, order path, deployment or network call is reachable from here.
 
 const AUTOPILOT_LEDGER_SAMPLE = 500;
+/** Peer definitions sampled per generation to estimate return-stream correlations for N_eff. */
+const AUTOPILOT_CORRELATION_SAMPLE = 64;
 /** Autopilot loads the daily series of campaign filters; it never runs options blocks. */
 export const AUTOPILOT_SUPPORT = { series: true } as const;
 const MINUTE_MS = 60_000;
@@ -127,13 +134,18 @@ export const seriesKey = (campaign: AutopilotCampaignRecord): string =>
 const toRecord = (value: unknown): Record<string, unknown> =>
   JSON.parse(JSON.stringify(value)) as Record<string, unknown>;
 
+type CachedLedger = AutopilotLedger &
+  Readonly<{
+    correlationSample?: Readonly<{ effective: number; size: number }>;
+  }>;
+
 type Context = Readonly<{
   dependencies: AutopilotRunnerDependencies;
   campaign: AutopilotCampaignRecord;
   config: AutopilotCampaignConfig;
   bars: BarColumns;
   keys: Set<string>;
-  ledger: { value: AutopilotLedger | null };
+  ledger: { value: CachedLedger | null };
   /** Series for the campaign's sector filters; undefined without filters. */
   sectorQuadrants: SectorQuadrantSeries | undefined;
   /** Daily series of the campaign's series filters; undefined when they read none. */
@@ -194,6 +206,40 @@ const candidateRow = (
   };
 };
 
+const sampleCorrelationEffective = async (
+  context: Context,
+  series: string,
+  total: number
+): Promise<Readonly<{ effective: number; size: number }> | undefined> => {
+  const fetchDefinitions = context.dependencies.autopilot.ledgerDefinitions;
+  if (fetchDefinitions === undefined || total < 2) return undefined;
+  const peers = await fetchDefinitions({
+    excludeId: "",
+    limit: AUTOPILOT_CORRELATION_SAMPLE,
+    series,
+  });
+  const streams: number[][] = [];
+  for (const peer of peers) {
+    try {
+      const parsed = StrategyDefinitionSchema.parse(peer.definition);
+      streams.push(
+        inSampleReturns(
+          context.bars,
+          parsed,
+          context.config.costBps,
+          context.sectorQuadrants,
+          context.series
+        )
+      );
+    } catch {
+      // Skip cross-campaign peers whose filters require series/quadrants absent in this campaign.
+    }
+  }
+  if (streams.length < 2) return undefined;
+  const estimate = effectiveTrialsFromSeries(streams);
+  return { effective: estimate.effectiveTrials, size: estimate.sampled };
+};
+
 // The series ledger is read once per generation (after its children are stored) and then kept
 // current in memory: refine neighbours add to the total as they are stored. The candidate itself
 // is never one of the "others".
@@ -208,7 +254,22 @@ const ledgerFor = async (
       sample: AUTOPILOT_LEDGER_SAMPLE,
       series,
     });
+    const correlationSample = await sampleCorrelationEffective(
+      context,
+      series,
+      ledger.total
+    );
     context.ledger.value = {
+      ...(correlationSample === undefined
+        ? {}
+        : {
+            correlationSample,
+            effectiveTrials: scaleEffectiveTrials(
+              correlationSample.effective,
+              correlationSample.size,
+              ledger.total
+            ),
+          }),
       key: series,
       others: ledger.others.map((trial) => ({
         firstT: trial.firstT.toISOString(),
@@ -277,8 +338,21 @@ const refine = async (
     }
   }
   const inserted = await context.dependencies.autopilot.insertCandidates(rows);
-  const ledger = context.ledger.value as AutopilotLedger;
-  context.ledger.value = { ...ledger, total: ledger.total + inserted.length };
+  const ledger = context.ledger.value as CachedLedger;
+  const nextTotal = ledger.total + inserted.length;
+  context.ledger.value = {
+    ...ledger,
+    ...(ledger.correlationSample === undefined
+      ? {}
+      : {
+          effectiveTrials: scaleEffectiveTrials(
+            ledger.correlationSample.effective,
+            ledger.correlationSample.size,
+            nextTotal
+          ),
+        }),
+    total: nextTotal,
+  };
   return neighbours;
 };
 

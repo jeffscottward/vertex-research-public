@@ -69,15 +69,31 @@ def _moments(returns: Sequence[float]) -> tuple[float, float, float, float]:
     return mean, std, m3 / m2 ** 1.5, m4 / m2 ** 2
 
 
-def _deflated(sharpe: float, n_trials: int, variance: float | None, n: int, skew: float, kurt: float) -> dict:
+def _validate_effective_trials(effective_trials: float | None) -> float | None:
+    if effective_trials is None:
+        return None
+    if (isinstance(effective_trials, bool) or not isinstance(effective_trials, (int, float))
+            or not math.isfinite(effective_trials) or effective_trials < 1.0):
+        raise ValueError("effective_trials must be a finite number >= 1")
+    return float(effective_trials)
+
+
+def _deflated(sharpe: float, n_trials: int, variance: float | None, n: int, skew: float, kurt: float,
+              effective_trials: float | None = None) -> dict:
+    eff = _validate_effective_trials(effective_trials)
     radicand = 1 - skew * sharpe + (kurt - 1) / 4 * sharpe ** 2
     if variance is None:
         variance = radicand / (n - 1) if n >= 2 else None
     # The Sharpe standard error needs a positive radicand and a finite, non-negative trial variance;
     # otherwise the deflated Sharpe is undefined (None), never a square root of a negative number.
+    extra = {"effectiveTrials": eff} if eff is not None else {}
     if n < 2 or not (math.isfinite(radicand) and radicand > 0) or variance is None or not (
             math.isfinite(variance) and variance >= 0):
-        return {"deflatedSharpe": None, "expectedMaxSharpe": None, "sharpeVariance": variance}
+        return {"deflatedSharpe": None, "expectedMaxSharpe": None, "sharpeVariance": variance, **extra}
+    if eff is not None:
+        result = deflated_sharpe_ratio(sharpe, n_trials, variance, n, skew, kurt, effective_trials=eff)
+        return {"deflatedSharpe": result.probability, "expectedMaxSharpe": result.expected_max_sharpe,
+                "sharpeVariance": variance, "effectiveTrials": eff}
     if n_trials >= 2:
         result = deflated_sharpe_ratio(sharpe, n_trials, variance, n, skew, kurt)
         return {"deflatedSharpe": result.probability, "expectedMaxSharpe": result.expected_max_sharpe,
@@ -86,10 +102,12 @@ def _deflated(sharpe: float, n_trials: int, variance: float | None, n: int, skew
     return {"deflatedSharpe": NormalDist().cdf(z), "expectedMaxSharpe": 0.0, "sharpeVariance": variance}
 
 
-def summarize(result: LedgerResult, n_trials: int, sharpe_variance: float | None = None) -> dict:
+def summarize(result: LedgerResult, n_trials: int, sharpe_variance: float | None = None, *,
+              effective_trials: float | None = None) -> dict:
     """Statistics of one run. `n_trials` = configurations tried in the search that produced it."""
     if isinstance(n_trials, bool) or not isinstance(n_trials, int) or n_trials < 1:
         raise ValueError("n_trials must be an integer >= 1")
+    eff = _validate_effective_trials(effective_trials)
     dates, equity = result.dates, result.equity
     if len(equity) < 2:
         raise InputError("Need at least two run days")
@@ -103,7 +121,8 @@ def summarize(result: LedgerResult, n_trials: int, sharpe_variance: float | None
         "finalEquity": equity[-1], "totalReturn": equity[-1] / result.capital - 1,
         "cagr": (equity[-1] / result.capital) ** (1 / years) - 1 if years > 0 and equity[-1] > 0 else None,
         "sharpe": None, "deflatedSharpe": None, "expectedMaxSharpe": None, "sharpeVariance": None,
-        "nTrials": n_trials, "maxDrawdown": max_drawdown([result.capital, *equity]),
+        "nTrials": n_trials, **({"effectiveTrials": eff} if eff is not None else {}),
+        "maxDrawdown": max_drawdown([result.capital, *equity]),
         "worstMonth": None if month is None else month[0], "worstMonthReturn": None if month is None else month[1],
         "trades": len(trades), "winRate": wins / len(trades) if trades else None,
         "exposure": sum(1 for count in result.open_positions if count > 0) / len(dates),
@@ -113,7 +132,7 @@ def summarize(result: LedgerResult, n_trials: int, sharpe_variance: float | None
     if std > 0:
         sharpe = mean / std
         stats["sharpe"] = sharpe * math.sqrt(TRADING_DAYS)
-        stats.update(_deflated(sharpe, n_trials, sharpe_variance, len(returns), skew, kurt))
+        stats.update(_deflated(sharpe, n_trials, sharpe_variance, len(returns), skew, kurt, effective_trials=eff))
     return stats
 
 

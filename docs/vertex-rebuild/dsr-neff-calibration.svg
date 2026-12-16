@@ -1,0 +1,407 @@
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  viewBox="0 0 1080 540"
+  width="1080"
+  height="540"
+  font-family="ui-sans-serif, system-ui, -apple-system, sans-serif"
+>
+  <title>
+    G5 Deflated Sharpe Ratio calibration: raw N versus effective independent
+    trials
+  </title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b1018" />
+      <stop offset="100%" stop-color="#111827" />
+    </linearGradient>
+    <marker
+      id="arrRed"
+      viewBox="0 0 10 10"
+      refX="8"
+      refY="5"
+      markerWidth="7"
+      markerHeight="7"
+      orient="auto"
+    >
+      <path d="M0,1 L9,5 L0,9 z" fill="#f87171" />
+    </marker>
+    <marker
+      id="arrGold"
+      viewBox="0 0 10 10"
+      refX="8"
+      refY="5"
+      markerWidth="7"
+      markerHeight="7"
+      orient="auto"
+    >
+      <path d="M0,1 L9,5 L0,9 z" fill="#eab308" />
+    </marker>
+    <marker
+      id="arrGreen"
+      viewBox="0 0 10 10"
+      refX="8"
+      refY="5"
+      markerWidth="7"
+      markerHeight="7"
+      orient="auto"
+    >
+      <path d="M0,1 L9,5 L0,9 z" fill="#34d399" />
+    </marker>
+  </defs>
+
+  <rect width="1080" height="540" rx="14" fill="url(#bg)" />
+  <text x="40" y="44" fill="#f8fafc" font-size="22" font-weight="700">
+    G5 Deflated Sharpe Ratio Calibration: Raw N vs Effective Trials (N_eff)
+  </text>
+  <text x="40" y="68" fill="#94a3b8" font-size="13">
+    Monotone clipped-trace PSD spectrum: N_eff = sum min(1, max(0, lambda_k)) of
+    R+ = max(0, corr)
+  </text>
+
+  <!-- BEFORE LANE -->
+  <rect
+    x="36"
+    y="92"
+    width="1008"
+    height="142"
+    rx="10"
+    fill="#17121a"
+    stroke="#7f1d1d"
+    stroke-width="1.5"
+  />
+  <rect x="52" y="106" width="84" height="24" rx="5" fill="#7f1d1d" />
+  <text
+    x="94"
+    y="122"
+    text-anchor="middle"
+    fill="#fecaca"
+    font-size="12"
+    font-weight="700"
+  >
+    BEFORE
+  </text>
+
+  <g transform="translate(64, 146)">
+    <rect width="150" height="68" rx="6" fill="#0f172a" stroke="#334155" />
+    <path
+      d="M10,52 L34,40 L58,44 L82,26 L108,30 L138,14"
+      fill="none"
+      stroke="#f87171"
+      stroke-width="2"
+      opacity="0.95"
+    />
+    <path
+      d="M10,54 L34,42 L58,46 L82,28 L108,32 L138,16"
+      fill="none"
+      stroke="#fb923c"
+      stroke-width="1.6"
+      opacity="0.8"
+    />
+    <path
+      d="M10,50 L34,38 L58,43 L82,25 L108,29 L138,12"
+      fill="none"
+      stroke="#fca5a5"
+      stroke-width="1.4"
+      opacity="0.7"
+    />
+    <text x="75" y="63" text-anchor="middle" fill="#cbd5e1" font-size="10">
+      Correlated trial variants
+    </text>
+  </g>
+  <line
+    x1="224"
+    y1="180"
+    x2="280"
+    y2="180"
+    stroke="#f87171"
+    stroke-width="2.5"
+    marker-end="url(#arrRed)"
+  />
+
+  <g transform="translate(290, 146)">
+    <rect width="170" height="68" rx="6" fill="#1f1418" stroke="#991b1b" />
+    <text
+      x="85"
+      y="30"
+      text-anchor="middle"
+      fill="#fecaca"
+      font-size="18"
+      font-weight="700"
+    >
+      Raw N
+    </text>
+    <text x="85" y="52" text-anchor="middle" fill="#94a3b8" font-size="11">
+      111 to 2,918 trials
+    </text>
+  </g>
+  <line
+    x1="470"
+    y1="180"
+    x2="526"
+    y2="180"
+    stroke="#f87171"
+    stroke-width="2.5"
+    marker-end="url(#arrRed)"
+  />
+
+  <g transform="translate(536, 146)">
+    <rect width="210" height="68" rx="6" fill="#0f172a" stroke="#334155" />
+    <rect x="18" y="42" width="110" height="12" rx="3" fill="#38bdf8" />
+    <text x="134" y="52" fill="#94a3b8" font-size="10">SR</text>
+    <line
+      x1="170"
+      y1="12"
+      x2="170"
+      y2="58"
+      stroke="#ef4444"
+      stroke-width="2.5"
+      stroke-dasharray="4,3"
+    />
+    <text
+      x="170"
+      y="24"
+      text-anchor="end"
+      dx="-6"
+      fill="#fca5a5"
+      font-size="10"
+      font-weight="700"
+    >
+      E[max SR | N]
+    </text>
+    <text x="18" y="24" fill="#cbd5e1" font-size="10">
+      Inflated null hurdle
+    </text>
+  </g>
+  <line
+    x1="756"
+    y1="180"
+    x2="814"
+    y2="180"
+    stroke="#f87171"
+    stroke-width="2.5"
+    marker-end="url(#arrRed)"
+  />
+
+  <g transform="translate(824, 146)">
+    <rect width="200" height="68" rx="6" fill="#2a1215" stroke="#dc2626" />
+    <text
+      x="100"
+      y="30"
+      text-anchor="middle"
+      fill="#f87171"
+      font-size="15"
+      font-weight="700"
+    >
+      Over-Penalized G5
+    </text>
+    <text x="100" y="50" text-anchor="middle" fill="#cbd5e1" font-size="11">
+      Clones inflate raw N
+    </text>
+  </g>
+
+  <!-- AFTER LANE -->
+  <rect
+    x="36"
+    y="252"
+    width="1008"
+    height="148"
+    rx="10"
+    fill="#0f1a18"
+    stroke="#065f46"
+    stroke-width="1.5"
+  />
+  <rect x="52" y="266" width="84" height="24" rx="5" fill="#065f46" />
+  <text
+    x="94"
+    y="282"
+    text-anchor="middle"
+    fill="#a7f3d0"
+    font-size="12"
+    font-weight="700"
+  >
+    AFTER
+  </text>
+
+  <g transform="translate(64, 304)">
+    <rect width="150" height="74" rx="6" fill="#0f172a" stroke="#334155" />
+    <g transform="translate(43, 8)">
+      <rect x="0" y="0" width="14" height="14" fill="#eab308" />
+      <rect x="16" y="0" width="14" height="14" fill="#ca8a04" />
+      <rect x="32" y="0" width="14" height="14" fill="#1e293b" />
+      <rect x="48" y="0" width="14" height="14" fill="#1e293b" />
+      <rect x="0" y="16" width="14" height="14" fill="#ca8a04" />
+      <rect x="16" y="16" width="14" height="14" fill="#eab308" />
+      <rect x="32" y="16" width="14" height="14" fill="#1e293b" />
+      <rect x="48" y="16" width="14" height="14" fill="#1e293b" />
+      <rect x="0" y="32" width="14" height="14" fill="#1e293b" />
+      <rect x="16" y="32" width="14" height="14" fill="#1e293b" />
+      <rect x="32" y="32" width="14" height="14" fill="#34d399" />
+      <rect x="48" y="32" width="14" height="14" fill="#059669" />
+      <rect x="0" y="48" width="14" height="14" fill="#1e293b" />
+      <rect x="16" y="48" width="14" height="14" fill="#1e293b" />
+      <rect x="32" y="48" width="14" height="14" fill="#059669" />
+      <rect x="48" y="48" width="14" height="14" fill="#34d399" />
+    </g>
+    <text x="75" y="72" text-anchor="middle" fill="#cbd5e1" font-size="10">
+      R+ = max(0, corr)
+    </text>
+  </g>
+  <line
+    x1="224"
+    y1="341"
+    x2="280"
+    y2="341"
+    stroke="#eab308"
+    stroke-width="2.5"
+    marker-end="url(#arrGold)"
+  />
+
+  <g transform="translate(290, 304)">
+    <rect width="170" height="74" rx="6" fill="#141c24" stroke="#eab308" />
+    <line
+      x1="14"
+      y1="30"
+      x2="108"
+      y2="30"
+      stroke="#94a3b8"
+      stroke-width="1"
+      stroke-dasharray="3,2"
+    />
+    <rect
+      x="18"
+      y="10"
+      width="14"
+      height="36"
+      rx="2"
+      fill="#eab308"
+      opacity="0.35"
+    />
+    <rect x="18" y="30" width="14" height="16" rx="2" fill="#eab308" />
+    <rect x="38" y="30" width="14" height="16" rx="2" fill="#facc15" />
+    <rect x="58" y="34" width="14" height="12" rx="2" fill="#34d399" />
+    <rect x="78" y="40" width="14" height="6" rx="2" fill="#64748b" />
+    <text x="112" y="25" fill="#fef08a" font-size="12" font-weight="700">
+      min(1, l)
+    </text>
+    <text x="112" y="41" fill="#94a3b8" font-size="10">monotone</text>
+    <text x="85" y="64" text-anchor="middle" fill="#cbd5e1" font-size="10">
+      Clipped-trace N_eff
+    </text>
+  </g>
+  <line
+    x1="470"
+    y1="341"
+    x2="526"
+    y2="341"
+    stroke="#34d399"
+    stroke-width="2.5"
+    marker-end="url(#arrGreen)"
+  />
+
+  <g transform="translate(536, 304)">
+    <rect width="210" height="74" rx="6" fill="#0f172a" stroke="#334155" />
+    <rect x="18" y="44" width="148" height="12" rx="3" fill="#34d399" />
+    <text x="172" y="54" fill="#a7f3d0" font-size="10">SR</text>
+    <line
+      x1="114"
+      y1="12"
+      x2="114"
+      y2="62"
+      stroke="#eab308"
+      stroke-width="2.5"
+      stroke-dasharray="4,3"
+    />
+    <text
+      x="114"
+      y="25"
+      text-anchor="start"
+      dx="6"
+      fill="#fde047"
+      font-size="10"
+      font-weight="700"
+    >
+      E[max SR | N_eff]
+    </text>
+    <text x="18" y="25" fill="#cbd5e1" font-size="10">Calibrated hurdle</text>
+  </g>
+  <line
+    x1="756"
+    y1="341"
+    x2="814"
+    y2="341"
+    stroke="#34d399"
+    stroke-width="2.5"
+    marker-end="url(#arrGreen)"
+  />
+
+  <g transform="translate(824, 304)">
+    <rect width="200" height="74" rx="6" fill="#0d261f" stroke="#10b981" />
+    <text
+      x="100"
+      y="32"
+      text-anchor="middle"
+      fill="#34d399"
+      font-size="14"
+      font-weight="700"
+    >
+      Monotone G5 DSR
+    </text>
+    <text x="100" y="52" text-anchor="middle" fill="#cbd5e1" font-size="11">
+      Clones never drop hurdle
+    </text>
+  </g>
+
+  <!-- VERIFIED INVARIANTS BAR CHART (Bottom strip) -->
+  <rect
+    x="36"
+    y="416"
+    width="1008"
+    height="102"
+    rx="10"
+    fill="#0f172a"
+    stroke="#1e293b"
+  />
+  <text x="56" y="440" fill="#e2e8f0" font-size="13" font-weight="700">
+    Verified Properties (Clipped-Trace PSD Spectrum)
+  </text>
+  <g transform="translate(56, 452)">
+    <rect width="224" height="52" rx="6" fill="#1e293b" />
+    <text x="12" y="20" fill="#94a3b8" font-size="11">
+      50 orth + 150 clones (K=51)
+    </text>
+    <rect x="12" y="30" width="90" height="10" rx="2" fill="#34d399" />
+    <text x="110" y="39" fill="#a7f3d0" font-size="12" font-weight="700">
+      51.00 (exact)
+    </text>
+  </g>
+  <g transform="translate(296, 452)">
+    <rect width="224" height="52" rx="6" fill="#1e293b" />
+    <text x="12" y="20" fill="#94a3b8" font-size="11">
+      100 clones + 1 orth (K=2)
+    </text>
+    <rect x="12" y="30" width="20" height="10" rx="2" fill="#eab308" />
+    <text x="40" y="39" fill="#fef08a" font-size="12" font-weight="700">
+      2.00 (exact)
+    </text>
+  </g>
+  <g transform="translate(536, 452)">
+    <rect width="224" height="52" rx="6" fill="#1e293b" />
+    <text x="12" y="20" fill="#94a3b8" font-size="11">
+      111 daily options trials
+    </text>
+    <rect x="12" y="30" width="66" height="10" rx="2" fill="#38bdf8" />
+    <text x="86" y="39" fill="#bae6fd" font-size="12" font-weight="700">
+      40.66 (-63%)
+    </text>
+  </g>
+  <g transform="translate(776, 452)">
+    <rect width="248" height="52" rx="6" fill="#1e293b" />
+    <text x="12" y="20" fill="#94a3b8" font-size="11">
+      Opposite pair (+r, -r; rho = -1)
+    </text>
+    <rect x="12" y="30" width="38" height="10" rx="2" fill="#f87171" />
+    <text x="58" y="39" fill="#fecaca" font-size="12" font-weight="700">
+      2.00 (no false discount)
+    </text>
+  </g>
+</svg>
