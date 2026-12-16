@@ -74,7 +74,7 @@ export const MarketContextPage = ({
   const [refreshSignal, setRefreshSignal] = useState(0);
   const summary = summarizeMarketStatus([health, regime, volatility, feeds]);
   return (
-    <div className="space-y-5">
+    <div className="space-y-5" data-slot="sticky-tabs">
       <PageHeader
         actions={
           <Button

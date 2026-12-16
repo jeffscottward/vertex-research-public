@@ -644,7 +644,7 @@ export const SmartMoneyWorkspace = ({
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6" data-slot="sticky-tabs">
       <PageHeader
         actions={
           <Button
