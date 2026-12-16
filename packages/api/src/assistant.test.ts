@@ -4492,11 +4492,20 @@ describe("production-agent assurances: retries, concurrency limiter, and metrics
     s1?.();
     expect(limiter.active("user-1")).toBe(1);
 
-    // Lease expiration automatically reclaims abandoned slots.
+    // Lease expiration automatically reclaims abandoned slots; a late release from the expired
+    // lease must never delete the newly active lease set.
     nowMs = 7000;
     expect(limiter.active("user-1")).toBe(0);
     const s3 = limiter.acquire("user-1");
+    const s4 = limiter.acquire("user-1");
     expect(s3).not.toBeNull();
+    expect(s4).not.toBeNull();
+    s2?.();
+    expect(limiter.active("user-1")).toBe(2);
+    expect(limiter.acquire("user-1")).toBeNull();
+    s3?.();
+    s4?.();
+    expect(limiter.active("user-1")).toBe(0);
     limiter.reset();
     expect(limiter.active("user-1")).toBe(0);
 
@@ -4682,6 +4691,77 @@ describe("production-agent assurances: retries, concurrency limiter, and metrics
     } finally {
       vi.useRealTimers();
     }
+
+    // Oversized Retry-After fails immediately without sleeping, and post-sleep deadline
+    // exhaustion fails without launching a doomed attempt.
+    const oversizedSleeps: number[] = [];
+    let oversizedCalls = 0;
+    const oversizedClient = createOpenRouterClient({
+      apiKey: "sk-or-test",
+      model: MODEL,
+      maxRetries: 2,
+      sleep: async (ms) => {
+        oversizedSleeps.push(ms);
+      },
+      fetch: async () => {
+        oversizedCalls += 1;
+        return new Response(
+          JSON.stringify({ error: { message: "slow down" } }),
+          {
+            status: 429,
+            headers: {
+              "content-type": "application/json",
+              "retry-after": "120",
+            },
+          }
+        );
+      },
+    });
+    await expect(
+      oversizedClient.complete({
+        maxTokens: 100,
+        messages: [{ role: "user", content: "hi" }],
+        toolChoice: "none",
+        tools: [],
+      })
+    ).rejects.toMatchObject({ code: "UPSTREAM_ERROR", retries: 0 });
+    expect(oversizedCalls).toBe(1);
+    expect(oversizedSleeps).toEqual([]);
+
+    let virtualNow = 10_000;
+    let deadlineCalls = 0;
+    const deadlineClient = createOpenRouterClient({
+      apiKey: "sk-or-test",
+      model: MODEL,
+      maxRetries: 2,
+      retryDelayMs: 500,
+      totalTimeoutMs: 3000,
+      clock: () => virtualNow,
+      random: () => 1,
+      sleep: async () => {
+        // Simulate clock advancing past the total deadline during sleep.
+        virtualNow += 2500;
+      },
+      fetch: async () => {
+        deadlineCalls += 1;
+        return new Response(
+          JSON.stringify({ error: { message: "transient" } }),
+          {
+            status: 503,
+            headers: { "content-type": "application/json" },
+          }
+        );
+      },
+    });
+    await expect(
+      deadlineClient.complete({
+        maxTokens: 100,
+        messages: [{ role: "user", content: "hi" }],
+        toolChoice: "none",
+        tools: [],
+      })
+    ).rejects.toMatchObject({ code: "UPSTREAM_ERROR", retries: 0 });
+    expect(deadlineCalls).toBe(1);
 
     // Throwing recordMetric never breaks the turn; invalid limiter defaults safely.
     const fallbackLimiter = createConcurrencyLimiter(0, { leaseTtlMs: -1 });

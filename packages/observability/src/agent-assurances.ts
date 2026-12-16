@@ -1,7 +1,7 @@
 // Production-agent assurance primitives: non-binary [0, 1] outcome scoring with exponential
 // time decay, bounded deferred event-driven outcome watchers with lazy expiry, deterministic
-// FNV-1a basis-point A/B variant routing, variant outcome summaries, and redacted 4-bucket
-// trajectory classification. Web-standard APIs only (browser and Worker safe).
+// Park-Miller modular basis-point A/B variant routing, variant outcome summaries, and redacted
+// 4-bucket trajectory classification. Web-standard APIs only (browser and Worker safe).
 import type { ChatTrace, ChatTraceOutcomeInput } from "./chat-trace.ts";
 
 export const DEFAULT_WATCHER_CAPACITY = 500;
@@ -327,7 +327,7 @@ const buildAssignment = (
 ): VariantAssignment =>
   Object.freeze({
     experimentId,
-    variant: arm.name,
+    variant: arm.name.trim(),
     bucket,
     matchedOverride,
     promptVersion: arm.promptVersion ?? null,
@@ -349,7 +349,8 @@ export const assignVariant = (
       ? config.optInOverrides[normalizedSubject]
       : undefined;
   if (overrideName !== undefined) {
-    const overrideArm = byName.get(overrideName);
+    const normalizedOverride = overrideName.trim();
+    const overrideArm = byName.get(normalizedOverride);
     if (overrideArm === undefined) {
       throw new RangeError(`Unknown override variant: ${overrideName}`);
     }

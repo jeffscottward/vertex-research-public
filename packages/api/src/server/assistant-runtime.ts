@@ -63,6 +63,7 @@ export const ASSISTANT_TOOLSET_VERSION = "assistant-tools-v1";
 const ASSISTANT_DEFAULT_MAX_RETRIES = 2;
 const ASSISTANT_DEFAULT_RETRY_DELAY_MS = 250;
 const ASSISTANT_DEFAULT_TOTAL_TIMEOUT_MS = 90_000;
+const ASSISTANT_MAX_RETRY_WAIT_MS = 10_000;
 export const ASSISTANT_MAX_CONCURRENT_TURNS_PER_USER = 2;
 export const ASSISTANT_CONCURRENCY_LEASE_TTL_MS = 10 * 60_000;
 const ASSISTANT_MODEL_TIMEOUT_MS = 60_000;
@@ -422,7 +423,9 @@ export const createConcurrencyLimiter = (
       if (released) return;
       released = true;
       entries.delete(token);
-      if (entries.size === 0) leases.delete(key);
+      if (entries.size === 0 && leases.get(key) === entries) {
+        leases.delete(key);
+      }
     };
   };
 
@@ -1096,14 +1099,26 @@ export const createOpenRouterClient = (
           attempt < maxRetries &&
           remainingAfter >= minRemainingForRetry;
         if (!canRetry) throw failure;
+        const maxWaitBudget = Math.max(
+          0,
+          Math.min(
+            ASSISTANT_MAX_RETRY_WAIT_MS,
+            remainingAfter - minRemainingForRetry
+          )
+        );
+        if (
+          failure.retryAfterMs !== undefined &&
+          failure.retryAfterMs > maxWaitBudget
+        ) {
+          throw failure;
+        }
         const jitterFactor = 0.5 + 0.5 * Math.min(1, Math.max(0, random()));
         const backoffMs = Math.round(
           retryDelayMs * 2 ** attempt * jitterFactor
         );
-        const requestedWait = failure.retryAfterMs ?? backoffMs;
         const waitMs = Math.min(
-          Math.max(0, remainingAfter - minRemainingForRetry),
-          Math.max(0, requestedWait)
+          maxWaitBudget,
+          Math.max(0, failure.retryAfterMs ?? backoffMs)
         );
         if (waitMs > 0) {
           await sleep(waitMs, stopSignal);
@@ -1117,6 +1132,9 @@ export const createOpenRouterClient = (
             toolCalls: [],
             retries: attempt,
           };
+        }
+        if (deadline - clock() < minRemainingForRetry) {
+          throw failure;
         }
         attempt += 1;
       }

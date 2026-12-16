@@ -284,7 +284,7 @@ describe("assignVariant & summarizeVariants", () => {
     const minimal = assignVariant(
       {
         experimentId: "minimal",
-        variants: [{ name: "only", weightBps: 10_000 }],
+        variants: [{ name: "  only  ", weightBps: 10_000 }],
       },
       "user-1"
     );
@@ -294,6 +294,22 @@ describe("assignVariant & summarizeVariants", () => {
       promptVersion: null,
       toolsetVersion: null,
       model: null,
+    });
+
+    const trimmedOverride = assignVariant(
+      {
+        experimentId: "trim-exp",
+        variants: [
+          { name: "control", weightBps: 10_000 },
+          { name: "  canary  ", weightBps: 0 },
+        ],
+        optInOverrides: { "user-1": "  canary  " },
+      },
+      "user-1"
+    );
+    expect(trimmedOverride).toMatchObject({
+      variant: "canary",
+      matchedOverride: true,
     });
 
     expect(() =>
