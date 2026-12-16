@@ -168,9 +168,9 @@ const ServiceRow = ({
       data-service-state={service.state}
     >
       {/* Compact matrix row: summary asks for 16rem before actions wrap on narrow viewports. */}
-      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
+      <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1.5">
         <div
-          className="min-w-0 grow basis-64 space-y-0.5"
+          className="min-w-0 grow basis-64 space-y-1"
           data-service-summary=""
         >
           <div className="flex flex-wrap items-center gap-2">
@@ -184,28 +184,30 @@ const ServiceRow = ({
             {" · "}
             Next step: {service.nextStep}
           </p>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {service.metrics.map((metric) => (
+              <span
+                className="inline-flex items-center gap-1 rounded-md bg-muted/50 px-2 py-0.5 text-xs tabular-nums"
+                key={`${service.id}-${metric.label}`}
+              >
+                <span className="text-muted-foreground">{metric.label}:</span>
+                <span className="font-medium text-foreground">
+                  {metric.value}
+                </span>
+              </span>
+            ))}
+            <span className="text-muted-foreground text-xs tabular-nums">
+              {service.since === null
+                ? "Source reports no time for this state"
+                : `Since ${statusTime(service.since, now)}`}
+            </span>
+          </div>
         </div>
 
         <div
-          className="flex flex-wrap items-center gap-1.5"
+          className="flex shrink-0 flex-wrap items-center gap-1.5"
           data-service-actions=""
         >
-          {service.metrics.map((metric) => (
-            <span
-              className="inline-flex items-center gap-1 rounded-md bg-muted/50 px-2 py-0.5 text-xs tabular-nums"
-              key={`${service.id}-${metric.label}`}
-            >
-              <span className="text-muted-foreground">{metric.label}:</span>
-              <span className="font-medium text-foreground">
-                {metric.value}
-              </span>
-            </span>
-          ))}
-          <span className="text-muted-foreground text-xs tabular-nums">
-            {service.since === null
-              ? "Source reports no time for this state"
-              : `Since ${statusTime(service.since, now)}`}
-          </span>
           {hasDetails ? (
             // One label for both states (the state is aria-expanded and the chevron), so the
             // button keeps its width. aria-controls names the list only while it is in the page.
